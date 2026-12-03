@@ -1,0 +1,635 @@
+'use strict';
+/* ============================================================
+   SofiaNights · world, economy and simulation
+   ============================================================ */
+
+const SAVE_KEY = 'sofianights.save.v1';
+const TAX_SCALE = 2.2;
+const COV_TYPES = ['water', 'health', 'culture', 'transport', 'safety', 'food'];
+
+class Game {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.occ = new Int32Array(GRID * GRID);
+    this.road = new Uint8Array(GRID * GRID);
+    this.blocked = new Uint8Array(GRID * GRID);
+    this.props = [];
+    this.buildings = [];
+    this.nextId = 1;
+    this.res = { coins: 3000, mats: 240, food: 120, rose: 0 };
+    this.pop = 0;
+    this.happiness = 62;
+    this.level = 1;
+    this.xp = 0;
+    this.districtIndex = 0;
+    this.stats = { taxCollected: 0, matsCollected: 0, foodCollected: 0, roseCollected: 0, coinsEarned: 0, collected: 0 };
+    this.questIndex = 0;
+    this.t = 0;
+    this.weather = 'clear';
+    this.weatherUntil = 90;
+    this.eventTimer = 55;
+    this.eventHappy = 0;
+    this.hunger = 0;
+    this.starving = false;
+    this.landmarksPlaced = 0;
+    this.tutorial = 0;
+    this.floats = [];
+    this.soundOn = true;
+    this.lastSave = 0;
+    this.cov = {};
+    for (const k of COV_TYPES) this.cov[k] = new Float32Array(GRID * GRID);
+    this.generate();
+    this.seedCity();
+    this.recomputeCoverage();
+    this.updateHappiness();
+  }
+
+  /* ---------------- terrain ---------------- */
+  generate() {
+    const r = rng(77123);
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const i = y * GRID + x;
+        // river Vladaya-ish, curving down the east side
+        const rx = 68 + Math.sin(y * 0.085) * 5 + Math.sin(y * 0.03) * 2;
+        let water = Math.abs(x - rx) < 1.6;
+        // Pancharevo lake in the south-west
+        const dx = x - 22, dy = y - 79;
+        if (dx * dx + dy * dy < 82) water = true;
+        if (water) { this.blocked[i] = 1; continue; }
+        const h = hash2(x, y);
+        const core = x > 36 && x < 60 && y > 36 && y < 60;
+        if (!core && h > 0.855) {
+          this.props.push({ x, y, kind: y > 60 ? (h > 0.94 ? 'chestnut' : 'pine') : (h > 0.93 ? 'chestnut' : 'tree'), s: 0.55 + h * 0.5, seed: h });
+        } else if (!core && h > 0.82) {
+          this.props.push({ x, y, kind: 'bush', s: 0.5 + h * 0.4, seed: h });
+        }
+      }
+    }
+  }
+
+  seedCity() {
+    const cx = GRID / 2;
+    // main streets
+    for (let x = 39; x <= 56; x++) { this.road[48 * GRID + x] = 1; this.road[47 * GRID + x] = 1; }
+    for (let y = 39; y <= 56; y++) { this.road[y * GRID + 47] = 1; this.road[y * GRID + 48] = 1; }
+    // yellow plaza
+    for (let y = 50; y <= 53; y++) for (let x = 50; x <= 53; x++) this.road[y * GRID + x] = 2;
+
+    const start = [
+      ['oldhouse', 41, 42], ['oldhouse', 42, 42], ['oldhouse', 41, 43],
+      ['bakery', 44, 45], ['kiosk', 45, 50], ['garden', 50, 51],
+      ['mineralfountain', 49, 45], ['tramstop', 49, 49],
+      ['tree', 51, 41], ['tree', 52, 41], ['tree', 41, 51], ['tree', 52, 52],
+      ['bench', 51, 50], ['lamp', 49, 47], ['lamp', 46, 49]
+    ];
+    for (const [type, x, y] of start) this.place(type, x, y, true);
+    for (const b of this.buildings) { b.state = 'idle'; b.buildEnd = 0; b.taxAcc = 0; }
+    this.pop = 18;
+  }
+
+  /* ---------------- helpers ---------------- */
+  idx(x, y) { return y * GRID + x; }
+  unlockedSize() { return DISTRICTS[this.districtIndex].size; }
+  unlocked(x, y) {
+    const s = this.unlockedSize();
+    const o = (GRID - s) / 2;
+    return x >= o && y >= o && x < o + s && y < o + s;
+  }
+  def(type) { return BUILDINGS[type]; }
+  buildingAt(x, y) {
+    if (x < 0 || y < 0 || x >= GRID || y >= GRID) return null;
+    const id = this.occ[this.idx(x, y)];
+    if (!id) return null;
+    for (const b of this.buildings) if (b.id === id) return b;
+    return null;
+  }
+  costOf(d) {
+    const c = 1 - this.perk('buildcost');
+    return { coins: Math.round((d.cost.coins || 0) * c), mats: Math.round((d.cost.mats || 0) * c) };
+  }
+  canAfford(c) { return this.res.coins >= (c.coins || 0) && this.res.mats >= (c.mats || 0); }
+  pay(c) { this.res.coins -= c.coins || 0; this.res.mats -= c.mats || 0; }
+
+  perk(type) {
+    let v = 0;
+    const i = this.districtIndex;
+    if (type === 'tax') { if (i >= 1) v += .05; if (i >= 7) v += .10; }
+    if (type === 'culture' && i >= 2) v += .06;
+    if (type === 'buildcost' && i >= 3) v += .08;
+    if (type === 'housing' && i >= 4) v += .10;
+    if (type === 'produce' && i >= 5) v += .08;
+    if (type === 'rose' && i >= 6) v += .15;
+    if (type === 'xp' && i >= 8) v += .12;
+    if (type === 'happy' && i >= 9) v += .10;
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (d && d.bonus && d.bonus.type === type) v += d.bonus.pct / 100;
+    }
+    return v;
+  }
+
+  countBuilt(kind, val) {
+    let n = 0;
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d) continue;
+      if (kind === 'cat' ? d.cat === val : b.type === val) n++;
+    }
+    return n;
+  }
+
+  /* ---------------- placement ---------------- */
+  canPlace(type, x, y) {
+    const d = BUILDINGS[type];
+    if (!d) return 'unknown';
+    const w = d.size[0], h = d.size[1];
+    if (x < 0 || y < 0 || x + w > GRID || y + h > GRID) return 'bounds';
+    for (let j = y; j < y + h; j++) {
+      for (let i = x; i < x + w; i++) {
+        const k = this.idx(i, j);
+        if (!this.unlocked(i, j)) return 'locked';
+        if (this.blocked[k]) return 'water';
+        if (this.occ[k]) return 'occupied';
+      }
+    }
+    if (d.unique && this.countBuilt('id', type) > 0) return 'unique';
+    return true;
+  }
+
+  place(type, x, y, free) {
+    const d = BUILDINGS[type];
+    if (!d) return { ok: false, reason: 'unknown' };
+    if (d.tile) return this.paint(type, x, y, free);
+    const ok = this.canPlace(type, x, y);
+    if (ok !== true) return { ok: false, reason: ok };
+    const cost = this.costOf(d);
+    if (!free && !this.canAfford(cost)) return { ok: false, reason: 'cost' };
+    if (!free) this.pay(cost);
+    const nowMs = Date.now();
+    const b = {
+      id: this.nextId++, type, x, y, w: d.size[0], h: d.size[1], level: 1,
+      variant: (hash2(x * 3, y * 7) * 3) | 0,
+      builtAt: nowMs,
+      buildEnd: nowMs + (d.buildTime || 0) * 1000,
+      state: (d.buildTime || 0) > 0 ? 'build' : 'idle',
+      prodEnd: 0, taxAcc: 0, cov: {}
+    };
+    for (let j = y; j < y + b.h; j++) for (let i = x; i < x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
+    this.buildings.push(b);
+    if (d.cat === 'landmark') this.landmarksPlaced++;
+    this.removeProps(x, y, b.w, b.h);
+    if (!free) this.addXP(d.xp || 5);
+    this.recomputeCoverage();
+    this.updateHappiness();
+    if (typeof SFX !== 'undefined') SFX.build();
+    return { ok: true, b };
+  }
+
+  paint(type, x, y, free) {
+    const d = BUILDINGS[type];
+    if (x < 0 || y < 0 || x >= GRID || y >= GRID) return { ok: false, reason: 'bounds' };
+    const k = this.idx(x, y);
+    if (!this.unlocked(x, y)) return { ok: false, reason: 'locked' };
+    if (this.blocked[k] || this.occ[k]) return { ok: false, reason: 'occupied' };
+    const val = type === 'yellow' ? 2 : 1;
+    if (this.road[k] === val) return { ok: false, reason: 'same' };
+    const cost = this.costOf(d);
+    if (!free && !this.canAfford(cost)) return { ok: false, reason: 'cost' };
+    if (!free) { this.pay(cost); this.addXP(1); }
+    this.road[k] = val;
+    this.updateHappiness();
+    return { ok: true };
+  }
+
+  removeProps(x, y, w, h) {
+    this.props = this.props.filter(p => !(p.x >= x && p.x < x + w && p.y >= y && p.y < y + h));
+  }
+
+  canMoveTo(b, x, y) {
+    if (x < 0 || y < 0 || x + b.w > GRID || y + b.h > GRID) return false;
+    for (let j = y; j < y + b.h; j++) {
+      for (let i = x; i < x + b.w; i++) {
+        const k = this.idx(i, j);
+        if (!this.unlocked(i, j) || this.blocked[k]) return false;
+        const o = this.occ[k];
+        if (o && o !== b.id) return false;
+      }
+    }
+    return true;
+  }
+  moveBuilding(b, x, y) {
+    if (!this.canMoveTo(b, x, y)) return { ok: false };
+    for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
+    b.x = x; b.y = y;
+    for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
+    this.removeProps(x, y, b.w, b.h);
+    this.recomputeCoverage();
+    this.updateHappiness();
+    return { ok: true };
+  }
+
+  demolish(b) {
+    const d = BUILDINGS[b.type];
+    const refund = Math.round((d.cost.coins || 0) * .35 * b.level);
+    this.res.coins += refund;
+    for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
+    this.buildings = this.buildings.filter(o => o.id !== b.id);
+    if (d.cat === 'landmark') this.landmarksPlaced = Math.max(0, this.landmarksPlaced - 1);
+    this.recomputeCoverage();
+    this.updateHappiness();
+    return refund;
+  }
+
+  upgradeCost(b) {
+    const d = BUILDINGS[b.type];
+    const f = .85 * b.level + .2;
+    return { coins: Math.round((d.cost.coins || 100) * f), mats: Math.round((d.cost.mats || 0) * f * .8) };
+  }
+  upgrade(b) {
+    if (b.level >= 3) return { ok: false, reason: 'max' };
+    const c = this.upgradeCost(b);
+    if (!this.canAfford(c)) return { ok: false, reason: 'cost' };
+    this.pay(c);
+    b.level++;
+    b.buildEnd = Date.now() + 1200;
+    this.recomputeCoverage();
+    this.updateHappiness();
+    this.addXP(6);
+    if (typeof SFX !== 'undefined') SFX.upgrade();
+    return { ok: true };
+  }
+
+  /* ---------------- coverage & happiness ---------------- */
+  recomputeCoverage() {
+    for (const k of COV_TYPES) this.cov[k].fill(0);
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d || !d.service) continue;
+      const s = d.service;
+      const boost = s.type === 'culture' ? this.perk('culture') : 0;
+      const cx = b.x + b.w / 2 - .5, cy = b.y + b.h / 2 - .5;
+      const R = s.radius;
+      for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) {
+        for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
+          if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+          const dist = Math.hypot(x - cx, y - cy);
+          if (dist > R) continue;
+          this.cov[s.type][this.idx(x, y)] += s.value * (1 - .55 * (dist / R)) * (1 + boost);
+        }
+      }
+    }
+    // per-home coverage
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d || d.cat !== 'home') continue;
+      b.cov = {};
+      for (const k of COV_TYPES) {
+        let sum = 0, n = 0;
+        for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) { sum += this.cov[k][this.idx(i, j)]; n++; }
+        b.cov[k] = n ? sum / n : 0;
+      }
+    }
+  }
+
+  capacity() {
+    let c = 0;
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (d && d.pop) c += d.pop * (1 + .38 * (b.level - 1));
+    }
+    return Math.round(c * (1 + this.perk('housing')));
+  }
+
+  avgCoverage() {
+    let n = 0, sum = {};
+    for (const k of COV_TYPES) sum[k] = 0;
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d || d.cat !== 'home' || !b.cov) continue;
+      const w = d.pop || 1;
+      n += w;
+      for (const k of COV_TYPES) sum[k] += b.cov[k] * w;
+    }
+    const out = {};
+    for (const k of COV_TYPES) out[k] = n ? sum[k] / n : 0;
+    return out;
+  }
+
+  amenityHappiness() {
+    let h = 0;
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d) continue;
+      if (d.cat === 'park' || d.cat === 'deco' || d.cat === 'landmark') h += (d.happy || 0) * (d.cat === 'landmark' ? 1 : 1) * (1 + .15 * (b.level - 1));
+    }
+    return h;
+  }
+  pollution() {
+    let p = 0;
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (d && (d.cat === 'prod')) p += 1.1;
+    }
+    return p;
+  }
+
+  updateHappiness() {
+    const cov = this.avgCoverage();
+    const amen = Math.min(46, this.amenityHappiness());
+    const pol = Math.min(20, this.pollution() * 1.1);
+    const foodOk = this.res.food > 0 || this.starving === false;
+    let h = 40
+      + cov.culture * .42 + cov.health * .28 + cov.water * .24 + cov.transport * .2 + cov.safety * .15 + cov.food * .18
+      + amen - pol
+      + (this.starving ? -16 : 4)
+      + this.eventHappy;
+    h *= 1 + this.perk('happy');
+    this.happiness = clamp(h, 5, 100);
+    this.covAvg = cov;
+  }
+
+  happinessLabel() {
+    return this.happiness >= 78 ? 'happy_great' : this.happiness >= 48 ? 'happy_ok' : 'happy_low';
+  }
+
+  /* ---------------- economy ---------------- */
+  taxRate(b) {
+    const d = BUILDINGS[b.type];
+    if (!d.tax) return 0;
+    const road = this.roadBonus(b);
+    const base = d.tax.amount * (1 + .38 * (b.level - 1)) / d.tax.time;
+    return base * TAX_SCALE * (1 + this.perk('tax')) * (1 + road) * (.55 + this.happiness / 140);
+  }
+  roadBonus(b) {
+    let n = 0;
+    for (let j = b.y - 1; j <= b.y + b.h; j++) {
+      for (let i = b.x - 1; i <= b.x + b.w; i++) {
+        if (i >= b.x && i < b.x + b.w && j >= b.y && j < b.y + b.h) continue;
+        if (i < 0 || j < 0 || i >= GRID || j >= GRID) continue;
+        if (this.road[this.idx(i, j)]) n++;
+      }
+    }
+    return Math.min(.2, n * .035);
+  }
+  taxCap(b) { const d = BUILDINGS[b.type]; return d.tax.amount * 5; }
+
+  prodAmount(b) {
+    const d = BUILDINGS[b.type];
+    if (!d.prod) return 0;
+    let a = d.prod.amount * (1 + .4 * (b.level - 1));
+    if (d.prod.res === 'rose') a *= 1 + this.perk('rose');
+    if (d.prod.res === 'food') a *= 1 + this.perk('food');
+    return Math.round(a);
+  }
+  prodSpeed(b) {
+    const d = BUILDINGS[b.type];
+    let s = 1 + this.perk('produce');
+    if (d.prod && d.prod.res === 'rose') s += this.perk('rose') * .5;
+    return s;
+  }
+
+  startProd(b) {
+    const d = BUILDINGS[b.type];
+    if (!d.prod || b.state !== 'idle') return false;
+    b.state = 'prod';
+    b.prodEnd = Date.now() + (d.prod.time * 1000) / this.prodSpeed(b);
+    if (typeof SFX !== 'undefined') SFX.click();
+    return true;
+  }
+
+  collect(b) {
+    const d = BUILDINGS[b.type];
+    if (!d) return null;
+    if (d.cat === 'home') {
+      const amt = Math.floor(b.taxAcc);
+      if (amt <= 0) return null;
+      b.taxAcc -= amt;
+      this.res.coins += amt;
+      this.stats.taxCollected++;
+      this.stats.coinsEarned += amt;
+      this.addXP(1);
+      if (typeof SFX !== 'undefined') SFX.coin();
+      return { res: 'coins', amount: amt };
+    }
+    if (d.prod && b.state === 'done') {
+      const amt = this.prodAmount(b);
+      const res = d.prod.res;
+      this.res[res] += amt;
+      this.stats.collected++;
+      this.stats[res + 'Collected'] = (this.stats[res + 'Collected'] || 0) + amt;
+      if (res === 'rose') {
+        const bonus = amt * 9;
+        this.res.coins += bonus;
+        this.stats.coinsEarned += bonus;
+      }
+      b.state = 'idle'; b.prodEnd = 0;
+      this.addXP(2);
+      if (typeof SFX !== 'undefined') SFX.coin();
+      return { res, amount: amt };
+    }
+    return null;
+  }
+
+  addRes(res, n) { this.res[res] = Math.max(0, (this.res[res] || 0) + n); }
+
+  addXP(n) {
+    n = Math.round(n * (1 + this.perk('xp')));
+    this.xp += n;
+    let lv = this.level;
+    while (this.xp >= xpForLevel(lv)) { this.xp -= xpForLevel(lv); lv++; }
+    if (lv !== this.level) {
+      this.level = lv;
+      if (typeof UI !== 'undefined') UI.onLevelUp(lv);
+      if (typeof SFX !== 'undefined') SFX.level();
+    }
+  }
+  xpProgress() {
+    return { cur: this.xp, need: xpForLevel(this.level) };
+  }
+
+  expandCost() {
+    const d = DISTRICTS[this.districtIndex + 1];
+    return d ? { coins: d.cost, level: d.level, name: d.name } : null;
+  }
+  expand() {
+    if (this.districtIndex >= DISTRICTS.length - 1) return { ok: false, reason: 'max' };
+    const d = DISTRICTS[this.districtIndex + 1];
+    if (this.level < d.level) return { ok: false, reason: 'level' };
+    if (this.res.coins < d.cost) return { ok: false, reason: 'cost' };
+    this.res.coins -= d.cost;
+    this.districtIndex++;
+    this.addXP(40);
+    this.updateHappiness();
+    if (typeof SFX !== 'undefined') SFX.expand();
+    return { ok: true, district: d };
+  }
+
+  /* ---------------- quests ---------------- */
+  currentQuest() {
+    return this.questIndex < QUESTS.length ? QUESTS[this.questIndex] : null;
+  }
+  questProgress(q) {
+    return clamp(q.get(this), 0, q.goal);
+  }
+  claimQuest() {
+    const q = this.currentQuest();
+    if (!q) return null;
+    if (this.questProgress(q) < q.goal) return null;
+    const r = q.reward || {};
+    if (r.coins) this.res.coins += r.coins;
+    if (r.mats) this.res.mats += r.mats;
+    if (r.food) this.res.food += r.food;
+    if (r.rose) this.res.rose += r.rose;
+    if (r.xp) this.addXP(r.xp);
+    this.questIndex++;
+    if (typeof SFX !== 'undefined') SFX.quest();
+    return q;
+  }
+
+  /* ---------------- tick ---------------- */
+  tick(dt) {
+    dt = Math.min(dt, .12);
+    this.t += dt;
+    const nowMs = Date.now();
+
+    // buildings
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d) continue;
+      if (b.state === 'build' && nowMs >= b.buildEnd) {
+        b.state = 'idle';
+        if (typeof SFX !== 'undefined') SFX.ready();
+      }
+      if (b.state === 'prod' && nowMs >= b.prodEnd) b.state = 'done';
+      if (d.cat === 'home' && b.state !== 'build') {
+        b.taxAcc = Math.min(this.taxCap(b), b.taxAcc + this.taxRate(b) * dt);
+      }
+    }
+
+    // population
+    const cap = this.capacity();
+    if (cap > this.pop) {
+      if (this.happiness > 36 && !this.starving) this.pop = Math.min(cap, this.pop + Math.max(.5, cap * .012) * dt);
+    } else if (this.pop > cap) {
+      this.pop = Math.max(cap, this.pop - Math.max(1, cap * .02) * dt);
+    }
+
+    // food
+    this.hunger += dt;
+    if (this.hunger >= 30) {
+      this.hunger = 0;
+      const need = this.pop * .03;
+      if (this.res.food >= need) { this.res.food -= need; this.starving = false; }
+      else { this.res.food = 0; this.starving = true; this.pop = Math.max(0, this.pop - this.pop * .01); }
+      this.updateHappiness();
+    }
+
+    // weather
+    this.weatherUntil -= dt;
+    if (this.weatherUntil <= 0) {
+      const r = Math.random();
+      this.weather = r < .52 ? 'clear' : r < .78 ? 'cloud' : r < .92 ? 'rain' : 'snow';
+      this.weatherUntil = 80 + Math.random() * 90;
+    }
+
+    // ambient events
+    this.eventTimer -= dt;
+    if (this.eventTimer <= 0) {
+      this.eventTimer = 70 + Math.random() * 70;
+      const e = EVENTS[(Math.random() * EVENTS.length) | 0];
+      this.eventHappy = (this.eventHappy || 0) * .4 + (e.happy || 0) * .5;
+      if (typeof UI !== 'undefined') UI.toast(pick(e.t), 'info', e.icon);
+      if (typeof SFX !== 'undefined') SFX.chime();
+    }
+    this.eventHappy *= (1 - dt * .02);
+
+    // autosave
+    if (this.t - this.lastSave > 15) { this.lastSave = this.t; this.save(); }
+  }
+
+  dayTime() { return ((this.t / 420) + .665) % 1; }
+  nightFactor() {
+    const d = this.dayTime();
+    // dusk around .72, dawn around .24
+    if (d < .2) return 1;
+    if (d < .3) return 1 - (d - .2) / .1;
+    if (d < .68) return 0;
+    if (d < .8) return (d - .68) / .12;
+    return 1;
+  }
+  season() { return Math.floor(this.t / 1200) % 4; }
+
+  /* ---------------- persistence ---------------- */
+  save() {
+    try {
+      const data = {
+        v: 1, res: this.res, pop: this.pop, level: this.level, xp: this.xp,
+        districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
+        t: this.t, weather: this.weather, tutorial: this.tutorial, soundOn: this.soundOn,
+        road: Array.from(this.road),
+        buildings: this.buildings.map(b => ({
+          type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
+          state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtAt: b.builtAt
+        })),
+        savedAt: Date.now()
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch (e) { console.warn('save failed', e); }
+  }
+
+  load() {
+    let raw;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
+    if (!raw) return false;
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { return false; }
+    if (!data || data.v !== 1) return false;
+    try {
+      this.reset();
+      this.buildings = [];
+      this.occ.fill(0);
+      this.road.fill(0);
+      if (data.road && data.road.length === this.road.length) this.road.set(data.road);
+      this.res = Object.assign({ coins: 0, mats: 0, food: 0, rose: 0 }, data.res);
+      this.pop = data.pop || 0;
+      this.level = data.level || 1;
+      this.xp = data.xp || 0;
+      this.districtIndex = clamp(data.districtIndex || 0, 0, DISTRICTS.length - 1);
+      this.stats = Object.assign({ taxCollected: 0, matsCollected: 0, foodCollected: 0, roseCollected: 0, coinsEarned: 0, collected: 0 }, data.stats);
+      this.questIndex = data.questIndex || 0;
+      this.t = data.t || 0;
+      this.weather = data.weather || 'clear';
+      this.tutorial = data.tutorial == null ? 99 : data.tutorial;
+      this.soundOn = data.soundOn !== false;
+      this.landmarksPlaced = 0;
+      const nowMs = Date.now();
+      const offline = Math.min(8 * 3600, Math.max(0, (nowMs - (data.savedAt || nowMs)) / 1000));
+      for (const sb of (data.buildings || [])) {
+        const d = BUILDINGS[sb.type];
+        if (!d) continue;
+        const b = {
+          id: this.nextId++, type: sb.type, x: sb.x, y: sb.y, w: d.size[0], h: d.size[1],
+          level: sb.level || 1, variant: sb.variant || 0, builtAt: sb.builtAt || nowMs,
+          buildEnd: sb.buildEnd || 0, prodEnd: sb.prodEnd || 0, taxAcc: sb.taxAcc || 0,
+          state: sb.state || 'idle', cov: {}
+        };
+        if (b.state === 'build' && nowMs >= b.buildEnd) b.state = 'idle';
+        if (b.state === 'prod' && nowMs >= b.prodEnd) b.state = 'done';
+        for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
+        this.buildings.push(b);
+        if (d.cat === 'landmark') this.landmarksPlaced++;
+        if (d.cat === 'home' && offline > 0 && b.state !== 'build') {
+          b.taxAcc = Math.min(this.taxCap(b), b.taxAcc + this.taxRate(b) * offline);
+        }
+      }
+      this.recomputeCoverage();
+      this.updateHappiness();
+      return offline;
+    } catch (e) {
+      console.warn('load failed', e);
+      return false;
+    }
+  }
+}

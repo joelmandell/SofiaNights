@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SofiaNights</title>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="SofiaNights city"></canvas>
+  <div id="grade"></div>
+
+  <header id="hud">
+    <button id="btn-level" class="lvl" title="Level">
+      <span class="lvl-num">1</span>
+      <svg class="lvl-ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/><circle id="xp-arc" cx="18" cy="18" r="16"/></svg>
+    </button>
+    <div id="res-strip" class="res-strip"></div>
+  </header>
+
+  <div id="city-chip" class="city-chip"></div>
+
+  <nav id="side-buttons">
+    <button id="btn-quests" class="round-btn" title="Quests"></button>
+    <button id="btn-districts" class="round-btn" title="Districts"></button>
+    <button id="btn-codex" class="round-btn" title="Codex"></button>
+    <div class="spacer"></div>
+    <button id="btn-sound" class="round-btn" title="Sound"></button>
+    <button id="btn-settings" class="round-btn" title="Menu"></button>
+    <button id="btn-zoom-in" class="round-btn small" title="Zoom in">+</button>
+    <button id="btn-zoom-out" class="round-btn small" title="Zoom out">−</button>
+    <button id="btn-center" class="round-btn small" title="Center"></button>
+  </nav>
+
+  <div id="build-bar" class="build-bar hidden">
+    <div class="build-info">
+      <div class="bi-name">—</div>
+      <div class="bi-cost">—</div>
+    </div>
+    <button id="btn-build-cancel" class="ghost-btn">Cancel</button>
+    <button id="btn-build-ok" class="gold-btn">Place</button>
+  </div>
+
+  <div id="dock" class="dock">
+    <div id="cats" class="cats"></div>
+    <div id="cards" class="cards"></div>
+  </div>
+
+  <div id="sheet" class="sheet hidden"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+  <div id="coach" class="coach hidden"></div>
+
+  <div id="loading">
+    <div class="load-sky">
+      <div class="load-stars"></div>
+      <div class="load-moon"></div>
+      <svg class="load-hills" viewBox="0 0 400 160" preserveAspectRatio="none">
+        <path d="M0 120 L40 78 L78 112 L120 62 L168 108 L214 70 L262 116 L306 84 L352 122 L400 96 L400 160 L0 160 Z" fill="#2b2140" opacity=".85"/>
+        <path d="M0 142 L48 116 L96 138 L150 110 L204 140 L258 114 L312 142 L360 120 L400 138 L400 160 L0 160 Z" fill="#1a1428"/>
+      </svg>
+      <svg class="load-city" viewBox="0 0 400 120" preserveAspectRatio="none">
+        <g fill="#120d1c">
+          <rect x="14" y="66" width="34" height="54"/><rect x="52" y="78" width="26" height="42"/>
+          <rect x="82" y="52" width="22" height="68"/><rect x="108" y="72" width="40" height="48"/>
+          <rect x="152" y="40" width="30" height="80"/><rect x="186" y="64" width="24" height="56"/>
+          <rect x="214" y="54" width="42" height="66"/><rect x="260" y="76" width="28" height="44"/>
+          <rect x="292" y="48" width="26" height="72"/><rect x="322" y="70" width="38" height="50"/>
+          <rect x="364" y="60" width="24" height="60"/>
+        </g>
+        <g fill="#f2c45c" opacity=".55">
+          <rect x="158" y="48" width="4" height="5"/><rect x="168" y="48" width="4" height="5"/>
+          <rect x="158" y="60" width="4" height="5"/><rect x="168" y="60" width="4" height="5"/>
+          <rect x="298" y="58" width="4" height="5"/><rect x="306" y="58" width="4" height="5"/>
+          <rect x="222" y="64" width="4" height="5"/><rect x="232" y="64" width="4" height="5"/>
+          <rect x="222" y="78" width="4" height="5"/><rect x="90" y="62" width="4" height="5"/>
+        </g>
+        <g fill="#f2c45c">
+          <circle cx="204" cy="34" r="9" opacity=".9"/>
+          <rect x="201" y="34" width="6" height="14" opacity=".9"/>
+          <path d="M197 20 l7 -10 l7 10 z" opacity=".9"/>
+        </g>
+      </svg>
+    </div>
+    <div class="load-content">
+      <div class="logo">
+        <div class="logo-sofia">Sofia</div>
+        <div class="logo-nights">Nights</div>
+      </div>
+      <div class="tagline">Градът, който расте с теб · The city that grows with you</div>
+      <div class="load-bar"><div id="load-fill"></div></div>
+      <div id="load-text" class="load-text">Waking up the city…</div>
+    </div>
+  </div>
+</div>
+
+<script src="js/util.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/data.js"></script>
+<script src="js/art.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/landmarks.js"></script>
+<script src="js/world.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

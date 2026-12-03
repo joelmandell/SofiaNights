@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1028"/>
+      <stop offset=".45" stop-color="#3d2350"/>
+      <stop offset=".78" stop-color="#8a4a5c"/>
+      <stop offset="1" stop-color="#e0915f"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe6a6"/>
+      <stop offset=".45" stop-color="#f7cf74"/>
+      <stop offset="1" stop-color="#b9802a"/>
+    </linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf0d8"/>
+      <stop offset="1" stop-color="#dcc59f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".42" r=".5">
+      <stop offset="0" stop-color="#ffd98a" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(512 512) scale(0.62) translate(-512 -512)">
+  <circle cx="512" cy="430" r="420" fill="url(#glow)"/>
+  <g fill="#fff6df">
+    <circle cx="212" cy="180" r="4" opacity=".9"/>
+    <circle cx="318" cy="120" r="3" opacity=".7"/>
+    <circle cx="742" cy="150" r="4" opacity=".85"/>
+    <circle cx="842" cy="250" r="3" opacity=".65"/>
+    <circle cx="650" cy="96" r="2.6" opacity=".6"/>
+    <circle cx="146" cy="330" r="3" opacity=".55"/>
+    <circle cx="884" cy="380" r="2.6" opacity=".5"/>
+  </g>
+  <circle cx="770" cy="210" r="46" fill="#fff3d2" opacity=".9"/>
+  <circle cx="770" cy="210" r="70" fill="#fff3d2" opacity=".12"/>
+  <!-- Vitosha -->
+  <path d="M0 760 L180 600 L300 720 L470 540 L640 730 L760 640 L900 760 L1024 690 L1024 1024 L0 1024 Z" fill="#1a1226" opacity=".92"/>
+  <!-- cathedral -->
+  <g>
+    <!-- platform -->
+    <path d="M232 790 L512 700 L792 790 L512 880 Z" fill="#c9b99c"/>
+    <path d="M232 790 L512 880 L512 900 L232 810 Z" fill="#a8957a"/>
+    <path d="M792 790 L512 880 L512 900 L792 810 Z" fill="#8d7c64"/>
+    <!-- body -->
+    <path d="M330 760 L512 700 L694 760 L694 620 L512 560 L330 620 Z" fill="url(#wall)"/>
+    <path d="M330 760 L512 820 L512 680 L330 620 Z" fill="#e8d4b0"/>
+    <path d="M694 760 L512 820 L512 680 L694 620 Z" fill="#cbb38d"/>
+    <!-- arches -->
+    <g fill="#6f8fa8">
+      <path d="M360 700 q0 -22 24 -22 q24 0 24 22 v34 h-48 z"/>
+      <path d="M424 722 q0 -22 24 -22 q24 0 24 22 v34 h-48 z"/>
+      <path d="M556 722 q0 -22 24 -22 q24 0 24 22 v34 h-48 z"/>
+      <path d="M620 700 q0 -22 24 -22 q24 0 24 22 v34 h-48 z"/>
+      <path d="M490 742 q0 -22 22 -22 q22 0 22 22 v34 h-44 z" fill="#4a2f22"/>
+    </g>
+    <!-- roof -->
+    <path d="M330 620 L512 560 L694 620 L512 676 Z" fill="#a34e38"/>
+    <!-- central drum -->
+    <rect x="452" y="520" width="120" height="60" fill="#f2e3c4"/>
+    <rect x="452" y="520" width="120" height="10" fill="#d8c5a2"/>
+    <!-- main dome -->
+    <path d="M448 530 C448 470 476 430 512 396 C548 430 576 470 576 530 Z" fill="url(#gold)"/>
+    <ellipse cx="512" cy="530" rx="64" ry="12" fill="#e6b95c"/>
+    <rect x="506" y="360" width="12" height="46" rx="4" fill="#ffe9a8"/>
+    <rect x="490" y="372" width="44" height="10" rx="4" fill="#ffe9a8"/>
+    <!-- side domes -->
+    <g>
+      <rect x="330" y="600" width="66" height="26" fill="#f2e3c4"/>
+      <path d="M324 604 C324 574 344 550 363 532 C382 550 402 574 402 604 Z" fill="url(#gold)"/>
+      <rect x="358" y="510" width="8" height="30" rx="3" fill="#ffe9a8"/>
+      <rect x="348" y="518" width="28" height="7" rx="3" fill="#ffe9a8"/>
+    </g>
+    <g>
+      <rect x="628" y="600" width="66" height="26" fill="#f2e3c4"/>
+      <path d="M622 604 C622 574 642 550 661 532 C680 550 700 574 700 604 Z" fill="url(#gold)"/>
+      <rect x="656" y="510" width="8" height="30" rx="3" fill="#ffe9a8"/>
+      <rect x="646" y="518" width="28" height="7" rx="3" fill="#ffe9a8"/>
+    </g>
+    <g>
+      <rect x="214" y="700" width="66" height="26" fill="#f2e3c4"/>
+      <path d="M208 704 C208 674 228 650 247 632 C266 650 286 674 286 704 Z" fill="url(#gold)"/>
+      <rect x="242" y="610" width="8" height="30" rx="3" fill="#ffe9a8"/>
+      <rect x="232" y="618" width="28" height="7" rx="3" fill="#ffe9a8"/>
+    </g>
+    <!-- bell tower -->
+    <rect x="282" y="560" width="78" height="230" fill="#f2e3c4"/>
+    <rect x="282" y="560" width="78" height="14" fill="#d8c5a2"/>
+    <rect x="300" y="626" width="42" height="38" rx="18" fill="#6f8fa8"/>
+    <rect x="316" y="506" width="12" height="54" fill="#f2e3c4"/>
+    <path d="M294 512 C294 476 310 450 322 432 C334 450 350 476 350 512 Z" fill="url(#gold)"/>
+    <rect x="317" y="396" width="8" height="36" rx="3" fill="#ffe9a8"/>
+    <rect x="307" y="404" width="28" height="7" rx="3" fill="#ffe9a8"/>
+  </g>
+  <!-- foreground bushes -->
+  <path d="M120 880 q40 -40 84 0 q30 -30 60 6 l0 40 l-150 0 z" fill="#233a2a" opacity=".9"/>
+  <path d="M760 900 q46 -44 92 0 q30 -28 58 8 l0 40 l-156 0 z" fill="#233a2a" opacity=".9"/>
+
+</g></svg>

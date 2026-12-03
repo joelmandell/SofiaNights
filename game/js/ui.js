@@ -1,0 +1,688 @@
+'use strict';
+/* ============================================================
+   SofiaNights · interface
+   ============================================================ */
+
+const UI = {
+  g: null, r: null, cat: 'home', buildType: null, moving: null, ghost: null,
+  sheetB: null, lastHud: 0, tutorial: 0, modals: 0,
+
+  init(g, r) {
+    this.g = g; this.r = r;
+    this.tutorial = g.tutorial;
+    r.onTap = (x, y) => this.tap(x, y);
+    this.buildHUD();
+    this.renderCats();
+    this.renderCards();
+    this.bindStatic();
+    this.refreshHUD();
+    this.r.centerOn(48, 47.5);
+    if (this.tutorial === 0) setTimeout(() => this.welcome(), 420);
+    else if (g.districtIndex === 0) setTimeout(() => this.hint('tap_landmark'), 1200);
+  },
+
+  /* ---------------- HUD ---------------- */
+  buildHUD() {
+    const strip = $('#res-strip');
+    strip.innerHTML = ['coins', 'mats', 'food', 'rose'].map(k =>
+      `<button class="res ${k}" data-res="${k}">${icon(k)}<b id="res-${k}">0</b></button>`).join('');
+    strip.addEventListener('click', e => {
+      const b = e.target.closest('.res');
+      if (!b) return;
+      SFX.click();
+      this.explainRes(b.dataset.res);
+    });
+    $('#btn-sound').innerHTML = I.sound;
+    $('#btn-settings').innerHTML = I.settings;
+    $('#btn-quests').innerHTML = I.quest + '<span class="badge" id="q-badge" style="display:none">1</span>';
+    $('#btn-districts').innerHTML = I.map;
+    $('#btn-codex').innerHTML = I.codex;
+    $('#btn-zoom-in').textContent = '+';
+    $('#btn-zoom-out').textContent = '−';
+    $('#btn-center').innerHTML = I.target;
+    $('#city-chip').innerHTML = `<div class="row"><span class="dot"></span><span id="chip-text">СОФИЯ · SREDETS</span></div>
+      <div class="city-stats"><span id="chip-pop">${I.pop}0</span><span id="chip-happy">${I.happy}0%</span></div>`;
+  },
+
+  refreshHUD() {
+    const g = this.g;
+    const set = (id, v) => { const n = document.getElementById('res-' + id); if (n && n.textContent !== v) n.textContent = v; };
+    set('coins', fmt(g.res.coins));
+    set('mats', fmt(g.res.mats));
+    set('food', fmt(g.res.food));
+    set('rose', fmt(g.res.rose));
+    const cp = document.getElementById('chip-pop');
+    if (cp) cp.innerHTML = I.pop + Math.floor(g.pop) + '/' + fmt(g.capacity());
+    const ch = document.getElementById('chip-happy');
+    if (ch) ch.innerHTML = I.happy + Math.round(g.happiness) + '%';
+    const chip = document.getElementById('chip-text');
+    if (chip) chip.textContent = 'СОФИЯ · ' + pick(DISTRICTS[g.districtIndex].name).toUpperCase();
+    const lvl = document.querySelector('.lvl-num');
+    if (lvl) lvl.textContent = g.level;
+    const xp = g.xpProgress();
+    const arc = document.getElementById('xp-arc');
+    if (arc) {
+      const p = clamp(xp.cur / xp.need, 0, 1);
+      arc.style.strokeDashoffset = String(100 - p * 100);
+    }
+    const q = g.currentQuest();
+    const badge = document.getElementById('q-badge');
+    if (badge) badge.style.display = (q && g.questProgress(q) >= q.goal) ? 'grid' : 'none';
+    const happyEl = document.querySelector('.res.happy');
+    if (happyEl) happyEl.classList.toggle('pulse', g.happiness < 40);
+    this.lastHud = now();
+  },
+
+  /* ---------------- dock ---------------- */
+  renderCats() {
+    $('#cats').innerHTML = CATS.map(c =>
+      `<button class="cat ${c.id === this.cat ? 'on' : ''}" data-cat="${c.id}">${I[c.icon]}<span>${T(c.name)}</span></button>`).join('');
+  },
+  renderCards() {
+    const g = this.g;
+    const list = buildingsOfCat(this.cat);
+    const html = list.map(d => {
+      const locked = g.level < d.level;
+      const built = d.unique && g.countBuilt('id', d.id) > 0;
+      const c = g.costOf(d);
+      const afford = g.canAfford(c);
+      const lockHtml = locked ? `<div class="lock"><div class="l">${I.lock}<span>${T('level')} ${d.level}</span></div></div>`
+        : built ? `<div class="lock"><div class="l">${I.check}<span>${T('unique')}</span></div></div>` : '';
+      return `<button class="card ${locked || built ? 'locked' : ''}" data-type="${d.id}">
+        <div class="thumb"><img src="${thumb(d.id, 96)}" alt="">${lockHtml}</div>
+        <div class="nm">${pick(d.name)}</div>
+        <div class="cost" style="${afford ? '' : 'color:#ff9d9d'}">
+          ${d.cost.coins ? `${I.coins}${fmt(c.coins)}` : ''}
+          ${d.cost.mats ? `<span class="m">${I.mats}${fmt(c.mats)}</span>` : ''}
+          ${!d.cost.coins && !d.cost.mats ? `<span style="color:#8fe08a">${T('free')}</span>` : ''}
+        </div>
+      </button>`;
+    }).join('');
+    $('#cards').innerHTML = html;
+  },
+  setCat(id) {
+    if (this.cat === id) return;
+    this.cat = id;
+    this.renderCats(); this.renderCards();
+    const c = $('#cards'); if (c) c.scrollLeft = 0;
+    SFX.click();
+  },
+
+  /* ---------------- binding ---------------- */
+  bindStatic() {
+    $('#cats').addEventListener('click', e => {
+      const b = e.target.closest('.cat'); if (b) this.setCat(b.dataset.cat);
+    });
+    $('#cards').addEventListener('click', e => {
+      const card = e.target.closest('.card'); if (!card) return;
+      const d = BUILDINGS[card.dataset.type];
+      if (this.g.level < d.level) { SFX.error(); this.toast(T('unlocked_at', { n: d.level }), 'bad', 'lock'); return; }
+      if (d.unique && this.g.countBuilt('id', d.id) > 0) { SFX.error(); this.toast(T('unique'), 'bad', 'lock'); return; }
+      this.startBuild(d.id);
+    });
+    $('#btn-quests').onclick = () => { SFX.click(); this.openQuests(); };
+    $('#btn-districts').onclick = () => { SFX.click(); this.openDistricts(); };
+    $('#btn-codex').onclick = () => { SFX.click(); this.openCodex(); };
+    $('#btn-settings').onclick = () => { SFX.click(); this.openSettings(); };
+    $('#btn-sound').onclick = () => {
+      this.g.soundOn = !this.g.soundOn;
+      SFX.setEnabled(this.g.soundOn);
+      $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
+      this.toast(T(this.g.soundOn ? 'sound_on' : 'sound_off'), 'info');
+      if (this.g.soundOn) SFX.click();
+      this.g.save();
+    };
+    $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
+    $('#btn-zoom-in').onclick = () => { SFX.click(); this.r.zoomAt(this.r.w / 2, this.r.h / 2, 1.18); };
+    $('#btn-zoom-out').onclick = () => { SFX.click(); this.r.zoomAt(this.r.w / 2, this.r.h / 2, .85); };
+    $('#btn-center').onclick = () => { SFX.click(); this.r.centerOn(48, 47.5); };
+    $('#btn-level').onclick = () => { SFX.click(); this.openLevelInfo(); };
+    $('#btn-build-ok').onclick = () => this.placeGhost();
+    $('#btn-build-cancel').onclick = () => { SFX.click(); this.cancelBuild(); };
+    $('#sheet').addEventListener('click', e => {
+      const act = e.target.closest('[data-act]');
+      if (act) this.sheetAction(act.dataset.act);
+    });
+    window.addEventListener('resize', () => this.r.resize());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.g.save(); });
+  },
+
+  /* ---------------- build mode ---------------- */
+  startBuild(type) {
+    const d = BUILDINGS[type];
+    this.buildType = type;
+    this.moving = null;
+    this.closeSheet();
+    if (d.tile) {
+      this.ghost = null;
+      this.r.ghost = null;
+      $('#dock').classList.add('hidden');
+      $('#build-bar').classList.remove('hidden');
+      $('.bi-name').textContent = pick(d.name);
+      $('.bi-cost').textContent = `${T('cost')}: ${fmt(d.cost.coins)} ${T('coins')}`;
+      $('#btn-build-ok').textContent = T('done');
+      $('#btn-build-ok').disabled = false;
+      this.painting = true;
+      return;
+    }
+    this.painting = false;
+    const c = this.r.screenToWorld(this.r.w / 2, this.r.h / 2 - 20);
+    const gx = Math.round(c.x - d.size[0] / 2), gy = Math.round(c.y - d.size[1] / 2);
+    this.setGhost(gx, gy);
+    $('#dock').classList.add('hidden');
+    $('#build-bar').classList.remove('hidden');
+    $('#btn-build-ok').textContent = T('place');
+    this.updateBuildBar();
+  },
+  setGhost(x, y) {
+    if (!this.buildType) return;
+    const d = BUILDINGS[this.buildType];
+    let valid = this.g.canPlace(this.buildType, x, y);
+    if (valid === true && this.moving) valid = this.g.canMoveTo(this.moving, x, y);
+    this.ghost = { type: this.buildType, x, y, valid: valid === true };
+    this.r.ghost = this.ghost;
+    this.updateBuildBar();
+  },
+  updateBuildBar() {
+    if (!this.buildType) return;
+    const d = BUILDINGS[this.buildType];
+    const gh = this.ghost;
+    const c = this.g.costOf(d);
+    const ok = this.g.canAfford(c);
+    const bi = $('.bi-name'), bc = $('.bi-cost'), btn = $('#btn-build-ok');
+    if (!bi) return;
+    bi.textContent = pick(d.name) + (this.moving ? ' · ' + T('move') : '');
+    if (gh) {
+      const valid = gh.valid;
+      let msg = `${fmt(c.coins)} ${T('coins')}${c.mats ? ' · ' + fmt(c.mats) + ' ' + T('mats') : ''}`;
+      if (!valid) msg = T('cannot_place_here');
+      else if (!ok) msg = T('not_enough');
+      bc.textContent = msg;
+      bc.classList.toggle('bad', !valid || !ok);
+      btn.disabled = !valid || !ok;
+    } else {
+      bc.textContent = `${fmt(c.coins)} ${T('coins')} · ${T('done')}`;
+      bc.classList.remove('bad');
+      btn.disabled = false;
+    }
+  },
+  placeGhost() {
+    const g = this.g, gh = this.ghost;
+    if (this.painting) { this.cancelBuild(); return; }
+    if (!gh) return;
+    if (!gh.valid) { SFX.error(); this.toast(T('cannot_place_here'), 'bad'); return; }
+    if (this.moving) {
+      const res = g.moveBuilding(this.moving, gh.x, gh.y);
+      if (!res.ok) { SFX.error(); this.toast(T('cannot_place_here'), 'bad'); return; }
+      SFX.build();
+      this.cancelBuild();
+      this.afterChange();
+      return;
+    }
+    const res = g.place(this.buildType, gh.x, gh.y);
+    if (!res.ok) {
+      SFX.error();
+      this.toast(res.reason === 'cost' ? T('not_enough') : T('cannot_place_here'), 'bad');
+      return;
+    }
+    this.afterChange();
+    if (res.b) {
+      const d = BUILDINGS[res.b.type];
+      if (d.cat === 'landmark') {
+        this.cancelBuild();
+        setTimeout(() => this.showLandmark(res.b), 260);
+      } else {
+        this.setGhost(gh.x, gh.y);
+      }
+    }
+    this.maybeTutorial('placed', res.b);
+  },
+  cancelBuild() {
+    this.buildType = null; this.moving = null; this.ghost = null; this.painting = false;
+    this.r.ghost = null;
+    $('#build-bar').classList.add('hidden');
+    $('#dock').classList.remove('hidden');
+  },
+  afterChange() {
+    this.refreshHUD();
+    this.renderCards();
+    if (this.sheetB) this.renderSheet(this.sheetB);
+  },
+
+  /* ---------------- taps ---------------- */
+  tap(sx, sy) {
+    const w = this.r.screenToWorld(sx, sy);
+    const tx = Math.floor(w.x), ty = Math.floor(w.y);
+    if (this.buildType && BUILDINGS[this.buildType].tile) {
+      const res = this.g.paint(this.buildType, tx, ty);
+      if (res.ok) { SFX.tap(); this.refreshHUD(); }
+      else if (res.reason === 'cost') { SFX.error(); this.toast(T('not_enough'), 'bad'); }
+      else if (res.reason !== 'same') { SFX.error(); }
+      return;
+    }
+    if (this.buildType) {
+      if (this.ghost && this.ghost.x === tx && this.ghost.y === ty) this.placeGhost();
+      else { this.setGhost(tx, ty); SFX.tap(); }
+      return;
+    }
+    const b = this.g.buildingAt(tx, ty);
+    if (b) {
+      const d = BUILDINGS[b.type];
+      const ready = (d.cat === 'home' && b.taxAcc >= 1) || (d.prod && b.state === 'done');
+      if (ready) this.collect(b);
+      else { SFX.tap(); this.openSheet(b); }
+    } else {
+      this.closeSheet();
+      this.r.selected = null;
+    }
+  },
+  collect(b) {
+    const res = this.g.collect(b);
+    if (!res) return;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const col = res.res === 'coins' ? '#ffd98a' : res.res === 'mats' ? '#e0b58c' : res.res === 'food' ? '#ffc46a' : '#ffa8c4';
+    this.r.addFloat(cx, cy, '+' + fmt(res.amount), col, 44);
+    this.r.addBurst(cx, cy, col);
+    this.refreshHUD();
+    if (this.sheetB && this.sheetB.id === b.id) this.renderSheet(b);
+    this.maybeTutorial('collected', b);
+  },
+
+  /* ---------------- sheet ---------------- */
+  openSheet(b) {
+    this.sheetB = b;
+    this.r.selected = b;
+    this.renderSheet(b);
+    $('#sheet').classList.remove('hidden');
+  },
+  closeSheet() {
+    this.sheetB = null;
+    this.r.selected = null;
+    $('#sheet').classList.add('hidden');
+  },
+  renderSheet(b) {
+    const g = this.g, d = BUILDINGS[b.type];
+    const sh = $('#sheet');
+    if (!sh) return;
+    const stars = '★'.repeat(b.level) + '☆'.repeat(3 - b.level);
+    let stats = '';
+    const add = (k, v, gold) => { stats += `<div class="stat"><div class="k">${k}</div><div class="v ${gold ? 'gold' : ''}">${v}</div></div>`; };
+    if (d.cat === 'home') {
+      add(T('capacity'), Math.round(d.pop * (1 + .38 * (b.level - 1))) + ' ' + T('pop'));
+      add(T('income'), Math.round(g.taxRate(b) * 60) + ' ' + T('coins') + '/min', true);
+      add(T('happy'), '+' + (d.happy || 0));
+      const cov = b.cov || {};
+      const best = Object.keys(cov).sort((a, c) => cov[c] - cov[a])[0];
+      add(T('coverage'), best ? `${T(best)} ${Math.round(cov[best])}` : '—');
+    } else if (d.prod) {
+      add(T('produces'), `${fmt(g.prodAmount(b))} ${T(d.prod.res)}`, true);
+      add(T('every'), fmtTime(d.prod.time / g.prodSpeed(b)));
+      add(T('storage'), fmt(g.prodAmount(b) * 2));
+      add(T('level'), stars);
+    } else if (d.service) {
+      add(T('service'), T(d.service.type));
+      add(T('radius'), d.service.radius + ' ' + T('size').toLowerCase());
+      add(T('coverage'), d.service.value);
+      add(T('happy'), '+' + (d.happy || 0));
+    } else if (d.cat === 'park' || d.cat === 'deco') {
+      add(T('happy'), '+' + (d.happy || 0), true);
+      add(T('level'), stars);
+    } else if (d.cat === 'landmark') {
+      add(T('prestige'), '+' + (d.prestige || 0), true);
+      add(T('happy'), '+' + (d.happy || 0));
+      add(T('level'), stars);
+      add(T('size'), d.size[0] + '×' + d.size[1]);
+    } else {
+      add(T('level'), stars);
+      add(T('size'), d.size[0] + '×' + d.size[1]);
+    }
+    let actions = '';
+    const ready = (d.cat === 'home' && b.taxAcc >= 1) || (d.prod && b.state === 'done');
+    if (ready) actions += `<button class="act primary" data-act="collect">${I.check}${T('collect')}</button>`;
+    else if (d.prod && b.state === 'idle') actions += `<button class="act primary" data-act="start">${I.hammer}${T('produces')}</button>`;
+    else if (d.prod && b.state === 'prod') actions += `<button class="act" id="sh-timer" disabled>${I.clock}${fmtTime((b.prodEnd - Date.now()) / 1000)}</button>`;
+    const up = g.upgradeCost(b);
+    if (b.level < 3) actions += `<button class="act" data-act="upgrade" ${g.canAfford(up) ? '' : 'disabled'}>${I.upgrade}${T('upgrade')} ${fmt(up.coins)}</button>`;
+    const sub = pick(d.desc);
+    sh.innerHTML = `<div class="handle"></div>
+      <div class="sheet-head">
+        <div class="s-ic"><img src="${thumb(b.type, 96)}" alt=""></div>
+        <div style="flex:1;min-width:0">
+          <h3>${pick(d.name)}</h3>
+          <div class="sub">${LANG === 'bg' ? pick(d.name) && d.name.en : d.name.bg} · ${T('level')} ${b.level} ${stars}</div>
+        </div>
+        <button class="x-btn close" data-act="close">${I.close}</button>
+      </div>
+      <div class="m-body" style="font-size:12px;color:#cbbfd8">${sub}</div>
+      <div class="stat-grid">${stats}</div>
+      ${d.cat === 'landmark' && d.fact && pick(d.fact) !== sub ? `<div class="fact">${I.bulb}<span>${pick(d.fact)}</span></div>` : ''}
+      <div class="row-actions">${actions}</div>
+      <div class="row-actions">
+        <button class="act" data-act="move">${I.move}${T('move')}</button>
+        <button class="act danger" data-act="demolish">${I.trash}${T('demolish')}</button>
+      </div>`;
+  },
+  sheetAction(act) {
+    const b = this.sheetB;
+    if (act === 'close') { this.closeSheet(); SFX.click(); return; }
+    if (!b) return;
+    const g = this.g;
+    if (act === 'collect') { this.collect(b); return; }
+    if (act === 'start') {
+      if (g.startProd(b)) { SFX.click(); this.renderSheet(b); this.r.addFloat(b.x + b.w / 2, b.y + b.h / 2, T('prod_started'), '#ffd98a', 44); }
+      return;
+    }
+    if (act === 'upgrade') {
+      const res = g.upgrade(b);
+      if (res.ok) {
+        this.r.addBurst(b.x + b.w / 2, b.y + b.h / 2, '#ffd98a');
+        this.renderSheet(b); this.afterChange();
+      } else { SFX.error(); this.toast(T('not_enough'), 'bad'); }
+      return;
+    }
+    if (act === 'move') {
+      this.buildType = b.type; this.moving = b;
+      this.ghost = { type: b.type, x: b.x, y: b.y, valid: true };
+      this.r.ghost = this.ghost;
+      this.closeSheet();
+      $('#dock').classList.add('hidden');
+      $('#build-bar').classList.remove('hidden');
+      $('#btn-build-ok').textContent = T('move');
+      this.updateBuildBar();
+      this.toast(T('move_hint'), 'info', 'move');
+      return;
+    }
+    if (act === 'demolish') {
+      this.confirm(T('demolish_q'), () => {
+        const refund = g.demolish(b);
+        this.closeSheet();
+        this.toast('+' + fmt(refund) + ' ' + T('coins'), 'good', 'coins');
+        this.afterChange();
+        SFX.build();
+      });
+      return;
+    }
+  },
+
+  /* ---------------- modals ---------------- */
+  modal(opts) {
+    const root = $('#modal-root');
+    const back = el('div', 'modal-back');
+    const hero = opts.hero ? `<div class="modal-hero"><img src="${opts.hero}" alt=""></div>` : '';
+    const actions = (opts.actions || []).map((a, i) =>
+      `<button class="act ${a.cls || ''}" data-i="${i}">${a.icon ? I[a.icon] : ''}${a.label}</button>`).join('');
+    back.innerHTML = `<div class="modal" style="position:relative">
+      ${opts.closable === false ? '' : `<button class="x-btn m-close" data-x="1">${I.close}</button>`}
+      ${hero}
+      <h2>${opts.title || ''}</h2>
+      ${opts.sub ? `<div class="m-sub">${opts.sub}</div>` : ''}
+      <div class="m-body">${opts.body || ''}</div>
+      ${opts.fact ? `<div class="fact">${I.bulb}<span>${opts.fact}</span></div>` : ''}
+      ${actions ? `<div class="row-actions" style="margin-top:14px">${actions}</div>` : ''}
+    </div>`;
+    root.appendChild(back);
+    this.modals++;
+    const close = () => { back.remove(); this.modals = Math.max(0, this.modals - 1); };
+    back.addEventListener('click', e => {
+      if (e.target === back || e.target.closest('[data-x]')) { close(); if (opts.onClose) opts.onClose(); }
+      const btn = e.target.closest('[data-i]');
+      if (btn) {
+        const a = opts.actions[+btn.dataset.i];
+        SFX.click();
+        if (a.keepOpen !== true) close();
+        if (a.onClick) a.onClick(close);
+      }
+    });
+    return close;
+  },
+  confirm(text, onYes) {
+    this.modal({
+      title: T('confirm'), body: `<div style="font-size:13.5px">${text}</div>`,
+      actions: [
+        { label: T('no'), cls: '', onClick: () => {} },
+        { label: T('yes'), cls: 'primary', onClick: () => onYes() }
+      ]
+    });
+  },
+  toast(text, kind, iconName) {
+    const root = $('#toast-root');
+    if (!root) return;
+    const t = el('div', 'toast ' + (kind || ''));
+    t.innerHTML = (iconName && I[iconName] ? I[iconName] : '') + `<span>${text}</span>`;
+    root.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, 2400);
+    while (root.children.length > 3) root.firstChild.remove();
+  },
+  hint(key) { this.toast(T(key), 'info', 'bulb'); },
+
+  /* ---------------- panels ---------------- */
+  openQuests() {
+    const g = this.g;
+    const items = QUESTS.map((q, i) => {
+      const done = i < g.questIndex;
+      const cur = i === g.questIndex;
+      const prog = done ? q.goal : cur ? g.questProgress(q) : 0;
+      const pct = Math.round(prog / q.goal * 100);
+      return `<div class="q-item ${done ? 'done' : ''}" style="${cur ? 'border-color:rgba(244,201,106,.45);background:rgba(244,201,106,.07)' : ''}">
+        <div class="q-ic">${I[cur ? 'sparkle' : done ? 'check' : 'quest']}</div>
+        <div class="q-main">
+          <div class="q-t">${pick(q.t)}</div>
+          <div class="q-d">${pick(q.d)}</div>
+          <div class="progress"><i style="width:${pct}%"></i></div>
+          <div class="q-reward">${T('reward')}: ${q.reward.coins ? fmt(q.reward.coins) + ' ' + T('coins') : ''}${q.reward.mats ? ' · ' + fmt(q.reward.mats) + ' ' + T('mats') : ''}${q.reward.xp ? ' · ' + q.reward.xp + ' XP' : ''}</div>
+        </div>
+        ${cur && prog >= q.goal ? `<button class="act primary q-btn" data-claim="1">${T('claim')}</button>` : ''}
+      </div>`;
+    }).join('');
+    const close = this.modal({
+      title: T('quests'), sub: `${Math.min(g.questIndex, QUESTS.length)} / ${QUESTS.length}`,
+      body: items || `<div class="m-body">${T('quest_all_done')}</div>`
+    });
+    const root = $('#modal-root');
+    const btn = root.querySelector('[data-claim]');
+    if (btn) btn.onclick = () => {
+      const q = g.claimQuest();
+      if (q) {
+        this.toast('+' + fmt(q.reward.coins || 0) + ' ' + T('coins') + (q.reward.mats ? ' · +' + fmt(q.reward.mats) + ' ' + T('mats') : ''), 'good', 'sparkle');
+        this.r.addBurst(48, 48, '#ffd98a');
+        this.afterChange();
+        close();
+        setTimeout(() => this.openQuests(), 240);
+        this.maybeTutorial('quest');
+      }
+    };
+  },
+
+  openDistricts() {
+    const g = this.g;
+    const items = DISTRICTS.map((d, i) => {
+      const on = i <= g.districtIndex;
+      const next = i === g.districtIndex + 1;
+      const req = g.level >= d.level && g.res.coins >= d.cost;
+      return `<div class="d-item ${on ? 'on' : ''} ${next ? 'next' : ''}">
+        <div class="d-num">${on ? '✓' : i + 1}</div>
+        <div class="d-main">
+          <div class="d-t">${pick(d.name)} <span style="color:#9a8fab;font-weight:700">· ${d.size}×${d.size}</span></div>
+          <div class="d-p">${pick(d.perk)}</div>
+          ${!on ? `<div class="d-req">${fmt(d.cost)} ${T('coins')} · ${T('level')} ${d.level}</div>` : ''}
+        </div>
+        ${next ? `<button class="act ${req ? 'primary' : ''}" data-expand="1" ${req ? '' : 'disabled'}>${T('expand')}</button>` : ''}
+      </div>`;
+    }).join('');
+    const close = this.modal({
+      title: T('districts'),
+      sub: T('expand_to', { name: pick(DISTRICTS[Math.min(g.districtIndex + 1, DISTRICTS.length - 1)].name) }),
+      body: items
+    });
+    const btn = $('#modal-root').querySelector('[data-expand]');
+    if (btn) btn.onclick = () => {
+      const res = g.expand();
+      if (res.ok) {
+        SFX.expand();
+        this.r.addBurst(48, 48, '#8fe08a');
+        this.toast(T('district_unlocked') + ' · ' + pick(res.district.name), 'good', 'map');
+        this.afterChange();
+        close();
+        setTimeout(() => this.openDistricts(), 260);
+      } else {
+        SFX.error();
+        this.toast(T(res.reason === 'level' ? 'locked' : 'not_enough'), 'bad');
+      }
+    };
+  },
+
+  openCodex() {
+    const g = this.g;
+    const items = LANDMARK_LIST.map(d => {
+      const built = g.countBuilt('id', d.id) > 0;
+      return `<div class="q-item" style="align-items:flex-start">
+        <div class="s-ic" style="width:56px;height:56px;flex:0 0 auto"><img src="${thumb(d.id, 96)}" style="width:50px;height:50px;object-fit:contain;${built ? '' : 'filter:grayscale(1) brightness(.5)'}"></div>
+        <div class="q-main">
+          <div class="q-t">${built ? pick(d.name) : '???'}</div>
+          <div class="q-d" style="line-height:1.4">${built ? pick(d.fact) : T('codex_empty')}</div>
+        </div>
+      </div>`;
+    }).join('');
+    this.modal({
+      title: T('codex'), sub: `${g.countBuilt('cat', 'landmark')} / ${LANDMARK_LIST.length} · ${T('codex_intro')}`,
+      body: items
+    });
+  },
+
+  openLevelInfo() {
+    const g = this.g;
+    const xp = g.xpProgress();
+    const unlocked = Object.values(BUILDINGS).filter(d => d.level === g.level + 1);
+    this.modal({
+      title: T('level') + ' ' + g.level,
+      sub: `${xp.cur} / ${xp.need} XP`,
+      body: `<div class="progress" style="height:8px"><i style="width:${clamp(xp.cur / xp.need, 0, 1) * 100}%"></i></div>
+        <div class="stat-grid" style="margin-top:12px">
+          <div class="stat"><div class="k">${T('pop')}</div><div class="v">${Math.floor(g.pop)} / ${fmt(g.capacity())}</div></div>
+          <div class="stat"><div class="k">${T('happy')}</div><div class="v gold">${Math.round(g.happiness)}%</div></div>
+          <div class="stat"><div class="k">${T('districts')}</div><div class="v">${g.districtIndex + 1} / ${DISTRICTS.length}</div></div>
+          <div class="stat"><div class="k">${T('landmark')}</div><div class="v">${g.landmarksPlaced}</div></div>
+        </div>
+        ${unlocked.length ? `<div class="m-sub" style="margin-top:6px">${T('new_unlocks')}</div>` + unlocked.map(d => `<div class="q-item"><div class="s-ic" style="width:44px;height:44px"><img src="${thumb(d.id, 72)}" style="width:40px;height:40px;object-fit:contain"></div><div class="q-main"><div class="q-t">${pick(d.name)}</div><div class="q-d">${pick(d.desc)}</div></div></div>`).join('') : ''}`
+    });
+  },
+
+  openSettings() {
+    const g = this.g;
+    const close = this.modal({
+      title: T('settings'),
+      body: `<div class="lang-row">
+          <button data-lang="en" class="${LANG === 'en' ? 'on' : ''}">English</button>
+          <button data-lang="bg" class="${LANG === 'bg' ? 'on' : ''}">Български</button>
+        </div>
+        <div class="row-actions" style="margin-top:12px">
+          <button class="act" data-sound="1">${g.soundOn ? I.sound : I.mute}${T(g.soundOn ? 'sound_on' : 'sound_off')}</button>
+          <button class="act" data-save="1">${I.check}${T('save_now')}</button>
+        </div>
+        <div class="row-actions">
+          <button class="act danger" data-restart="1">${I.trash}${T('restart')}</button>
+        </div>
+        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br><span style="opacity:.6">v1.0 · ${T('bg_note')}</span></div>`
+    });
+    const root = $('#modal-root');
+    root.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {
+      LANG = b.dataset.lang;
+      this.setLang();
+      close();
+      setTimeout(() => this.openSettings(), 100);
+    });
+    root.querySelector('[data-sound]').onclick = () => {
+      g.soundOn = !g.soundOn; SFX.setEnabled(g.soundOn);
+      $('#btn-sound').innerHTML = g.soundOn ? I.sound : I.mute;
+      close(); this.openSettings();
+    };
+    root.querySelector('[data-save]').onclick = () => { g.save(); this.toast(T('saved'), 'good', 'check'); close(); };
+    root.querySelector('[data-restart]').onclick = () => {
+      close();
+      this.confirm(T('restart_q'), () => {
+        localStorage.removeItem(SAVE_KEY);
+        location.reload();
+      });
+    };
+  },
+
+  setLang() {
+    this.renderCats();
+    this.renderCards();
+    this.refreshHUD();
+    $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
+    if (this.sheetB) this.renderSheet(this.sheetB);
+  },
+
+  /* ---------------- landmark & level ---------------- */
+  showLandmark(b) {
+    const d = BUILDINGS[b.type];
+    this.modal({
+      title: pick(d.name),
+      sub: T('landmark'),
+      hero: thumb(b.type, 240),
+      body: `<div style="font-size:13px;line-height:1.55">${pick(d.desc)}</div>`,
+      fact: pick(d.fact),
+      actions: [{ label: T('ok'), cls: 'primary' }]
+    });
+    SFX.level();
+    this.r.addBurst(b.x + b.w / 2, b.y + b.h / 2, '#ffd98a');
+    this.afterChange();
+  },
+  onLevelUp(lv) {
+    this.refreshHUD();
+    this.renderCards();
+    const unlocked = Object.values(BUILDINGS).filter(d => d.level === lv);
+    this.modal({
+      title: T('level_up', { n: lv }),
+      sub: unlocked.length ? T('new_unlocks') : '',
+      body: unlocked.map(d => `<div class="q-item">
+          <div class="s-ic" style="width:44px;height:44px"><img src="${thumb(d.id, 72)}" style="width:40px;height:40px;object-fit:contain"></div>
+          <div class="q-main"><div class="q-t">${pick(d.name)}</div><div class="q-d">${pick(d.desc)}</div></div>
+        </div>`).join('') || `<div style="font-size:13px">${T('city_grew')}</div>`,
+      actions: [{ label: T('ok'), cls: 'primary' }]
+    });
+  },
+
+  /* ---------------- tutorial ---------------- */
+  welcome() {
+    const close = this.modal({
+      title: 'SofiaNights',
+      sub: LANG === 'bg' ? 'София след залез' : 'Sofia after sunset',
+      hero: thumb('nevsky', 240),
+      body: `<div style="font-size:13px;line-height:1.55">${T('tutorial_welcome_p')}</div>`,
+      actions: [{ label: LANG === 'bg' ? 'Да строим' : "Let's build", cls: 'primary', onClick: () => { this.g.tutorial = 1; this.tutorial = 1; this.g.save(); } }]
+    });
+  },
+  maybeTutorial(kind, b) {
+    const g = this.g;
+    if (this.tutorial === 1 && kind === 'placed' && b && BUILDINGS[b.type].cat === 'home') {
+      this.tutorial = 2; g.tutorial = 2;
+      this.toast(T('tutorial_collect_p'), 'info', 'coins');
+    } else if (this.tutorial === 2 && kind === 'collected' && b && BUILDINGS[b.type].cat === 'home') {
+      this.tutorial = 3; g.tutorial = 3;
+      this.setCat('prod');
+      this.toast(T('tutorial_prod_p'), 'info', 'factory');
+    } else if (this.tutorial === 3 && kind === 'placed' && b && b.type === 'bakery') {
+      this.tutorial = 4; g.tutorial = 4;
+      this.toast(T('tutorial_quest_p'), 'info', 'quest');
+      $('#btn-quests').classList.add('pulse');
+      setTimeout(() => $('#btn-quests').classList.remove('pulse'), 12000);
+    } else if (this.tutorial === 4 && kind === 'quest') {
+      this.tutorial = 5; g.tutorial = 5;
+    }
+    g.save();
+  },
+
+  explainRes(k) {
+    const g = this.g;
+    let title = T(k), body = '';
+    if (k === 'coins') body = LANG === 'bg' ? 'Данъците от домовете пълнят хазната. Събирай ги редовно.' : 'Taxes from homes fill the treasury. Collect them often.';
+    if (k === 'mats') body = LANG === 'bg' ? 'Дърво и камък от дъскорезници и каменоломни. Нужни за строеж.' : 'Timber and stone from sawmills and quarries. Needed to build.';
+    if (k === 'food') body = LANG === 'bg' ? 'Баница, зеленчуци и мляко. Гладните граждани не са щастливи.' : 'Banitsa, vegetables and dairy. Hungry citizens are not happy.';
+    if (k === 'rose') body = LANG === 'bg' ? 'Розовото масло е най-скъпият износ на София. Продава се за монети.' : 'Rose oil is Sofia\'s most valuable export. It sells for coins.';
+    if (k === 'pop') body = LANG === 'bg' ? 'Жителите растат, когато има жилища, храна и щастие.' : 'Citizens grow when there are homes, food and happiness.';
+    if (k === 'happy') body = LANG === 'bg' ? 'Щастието идва от услуги, паркове и забележителности — и от чистия въздух.' : 'Happiness comes from services, parks and landmarks — and clean air.';
+    this.modal({ title, body: `<div style="font-size:13px;line-height:1.55">${body}</div>` });
+  }
+};

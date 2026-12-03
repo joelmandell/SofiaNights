@@ -1,0 +1,824 @@
+'use strict';
+/* ============================================================
+   SofiaNights · canvas renderer
+   ============================================================ */
+
+/* ---------- cached ground tiles ---------- */
+const TILE_CACHE = new Map();
+function tileCanvas(kind) {
+  if (TILE_CACHE.has(kind)) return TILE_CACHE.get(kind);
+  const S = 2;
+  const cv = document.createElement('canvas');
+  cv.width = TW * S; cv.height = TH * S;
+  const c = cv.getContext('2d');
+  c.scale(S, S);
+  const A = [HW, 0], B = [TW, HH], C = [HW, TH], D = [0, HH];
+  const path = () => { c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.lineTo(C[0], C[1]); c.lineTo(D[0], D[1]); c.closePath(); };
+  const palettes = [
+    ['#6f9a52', '#7aa65c', '#648f49'],
+    ['#739e56', '#7faa60', '#698f4d'],
+    ['#6b9650', '#78a45a', '#5f8a47'],
+    ['#779f59', '#83ab63', '#6b9450']
+  ];
+  if (kind.startsWith('grass')) {
+    const p = palettes[+kind.slice(5) % 4];
+    path(); c.fillStyle = p[0]; c.fill();
+    // texture
+    const r = rng(kind.length * 977 + (+kind.slice(5)) * 31 + 7);
+    for (let k = 0; k < 16; k++) {
+      const u = r(), v = r();
+      const x = lerp(lerp(D[0], A[0], u), lerp(C[0], B[0], u), v);
+      const y = lerp(lerp(D[1], A[1], u), lerp(C[1], B[1], u), v);
+      c.fillStyle = k % 5 === 0 ? p[1] : p[2];
+      c.globalAlpha = .35;
+      c.beginPath(); c.arc(x, y, .9 + r() * 1.4, 0, 7); c.fill();
+    }
+    c.globalAlpha = 1;
+    // top-left light edge
+    c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(D[0], D[1]); c.lineTo(C[0], C[1]);
+    c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1; c.stroke();
+  } else if (kind === 'water') {
+    const g = c.createLinearGradient(0, 0, 0, TH);
+    g.addColorStop(0, '#79aec2'); g.addColorStop(.5, '#5b8fa8'); g.addColorStop(1, '#3d6b82');
+    path(); c.fillStyle = g; c.fill();
+    c.strokeStyle = 'rgba(230,250,255,.18)'; c.lineWidth = .8;
+    for (let k = 0; k < 3; k++) {
+      const y = 8 + k * 8;
+      c.beginPath(); c.moveTo(HW - 14 + k * 3, y); c.lineTo(HW + 10 - k * 2, y + 3); c.stroke();
+    }
+  } else if (kind === 'road') {
+    path(); c.fillStyle = '#8d8579'; c.fill();
+    c.strokeStyle = 'rgba(55,50,46,.35)'; c.lineWidth = .6;
+    for (let k = 1; k < 4; k++) {
+      c.beginPath(); c.moveTo(lerp(D[0], A[0], k / 4), lerp(D[1], A[1], k / 4)); c.lineTo(lerp(C[0], B[0], k / 4), lerp(C[1], B[1], k / 4)); c.stroke();
+      c.beginPath(); c.moveTo(lerp(A[0], B[0], k / 4), lerp(A[1], B[1], k / 4)); c.lineTo(lerp(D[0], C[0], k / 4), lerp(D[1], C[1], k / 4)); c.stroke();
+    }
+    c.strokeStyle = 'rgba(240,232,214,.42)'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(lerp(D[0], A[0], .5), lerp(D[1], A[1], .5)); c.lineTo(lerp(C[0], B[0], .5), lerp(C[1], B[1], .5)); c.stroke();
+  } else if (kind === 'yellow') {
+    path(); c.fillStyle = '#d9bc63'; c.fill();
+    c.strokeStyle = 'rgba(150,120,50,.38)'; c.lineWidth = .6;
+    for (let k = 1; k < 4; k++) {
+      c.beginPath(); c.moveTo(lerp(D[0], A[0], k / 4), lerp(D[1], A[1], k / 4)); c.lineTo(lerp(C[0], B[0], k / 4), lerp(C[1], B[1], k / 4)); c.stroke();
+      c.beginPath(); c.moveTo(lerp(A[0], B[0], k / 4), lerp(A[1], B[1], k / 4)); c.lineTo(lerp(D[0], C[0], k / 4), lerp(D[1], C[1], k / 4)); c.stroke();
+    }
+    c.fillStyle = 'rgba(255,255,255,.12)';
+    c.beginPath(); c.arc(HW - 6, HH + 3, 1.6, 0, 7); c.fill();
+  } else if (kind === 'mist') {
+    path(); c.fillStyle = '#ccd6ee'; c.fill();
+    c.strokeStyle = '#ccd6ee'; c.lineWidth = 1.4; c.stroke();
+  } else if (kind === 'cloud') {
+    const g = c.createRadialGradient(TW, TH * .5, 0, TW, TH * .5, TW);
+    g.addColorStop(0, 'rgba(238,242,255,.85)');
+    g.addColorStop(.45, 'rgba(224,230,250,.45)');
+    g.addColorStop(1, 'rgba(220,228,250,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.ellipse(TW, TH * .5, TW, TH * .5, 0, 0, 7); c.fill();
+  }
+  TILE_CACHE.set(kind, cv);
+  return cv;
+}
+
+function resGlyph(c, res, x, y, s) {
+  c.save();
+  if (res === 'coins') {
+    const g = c.createLinearGradient(x - s, y - s, x + s, y + s);
+    g.addColorStop(0, '#ffe7a6'); g.addColorStop(1, '#d99a2b');
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(120,75,10,.55)'; c.lineWidth = s * .16; c.stroke();
+    c.fillStyle = 'rgba(120,75,10,.55)';
+    c.font = `800 ${s * 1.1}px Nunito`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('лв', x, y + s * .08);
+  } else if (res === 'mats') {
+    c.fillStyle = '#c9a98a';
+    c.fillRect(x - s, y - s * .2, s * 2, s * .55);
+    c.fillRect(x - s * .7, y - s * .85, s * 1.4, s * .6);
+    c.strokeStyle = 'rgba(90,60,40,.45)'; c.lineWidth = s * .12;
+    c.strokeRect(x - s, y - s * .2, s * 2, s * .55);
+  } else if (res === 'food') {
+    c.fillStyle = '#e9b25a';
+    c.beginPath(); c.ellipse(x, y, s * 1.05, s * .72, 0, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(150,90,30,.5)'; c.lineWidth = s * .14; c.stroke();
+    c.strokeStyle = 'rgba(255,240,200,.7)'; c.lineWidth = s * .16;
+    for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(x + k * s * .45, y - s * .4); c.lineTo(x + k * s * .3, y + s * .35); c.stroke(); }
+  } else if (res === 'rose') {
+    c.fillStyle = '#ef7fa0';
+    for (let k = 0; k < 5; k++) {
+      const a = k / 5 * Math.PI * 2 - Math.PI / 2;
+      c.beginPath(); c.arc(x + Math.cos(a) * s * .55, y + Math.sin(a) * s * .55, s * .48, 0, 7); c.fill();
+    }
+    c.fillStyle = '#ffd0dd'; c.beginPath(); c.arc(x, y, s * .38, 0, 7); c.fill();
+  } else if (res === 'pop') {
+    c.fillStyle = '#a9c8ff';
+    c.beginPath(); c.arc(x, y - s * .3, s * .38, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(x, y + s * .5, s * .62, s * .5, 0, 0, 7); c.fill();
+  } else if (res === 'happy') {
+    c.fillStyle = '#b7f0a6'; c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
+    c.strokeStyle = '#3a6a30'; c.lineWidth = s * .14;
+    c.beginPath(); c.arc(x, y, s * .6, .35, Math.PI - .35); c.stroke();
+    c.fillStyle = '#3a6a30';
+    c.beginPath(); c.arc(x - s * .3, y - s * .25, s * .1, 0, 7); c.fill();
+    c.beginPath(); c.arc(x + s * .3, y - s * .25, s * .1, 0, 7); c.fill();
+  } else if (res === 'build') {
+    c.strokeStyle = '#ffd98a'; c.lineWidth = s * .22; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x - s * .6, y + s * .6); c.lineTo(x + s * .4, y - s * .4); c.stroke();
+    c.fillStyle = '#c9c0ad'; c.fillRect(x + s * .15, y - s * .85, s * .7, s * .5);
+  } else if (res === 'clock') {
+    c.strokeStyle = '#ffd98a'; c.lineWidth = s * .2;
+    c.beginPath(); c.arc(x, y, s * .8, 0, 7); c.stroke();
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - s * .45); c.moveTo(x, y); c.lineTo(x + s * .35, y + s * .2); c.stroke();
+  }
+  c.restore();
+}
+
+class Renderer {
+  constructor(canvas, game) {
+    this.cv = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.g = game;
+    this.z = 1;
+    this.cam = { x: 0, y: 0 };
+    this.w = 1; this.h = 1;
+    this.quality = 2;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this._ft = 0; this._fn = 0;
+    this.nf = 0;
+    this.nightPrepared = false;
+    this.nightQueue = [];
+    this.floats = [];
+    this.peds = [];
+    this.cars = [];
+    this.tram = { t: 0, dir: 1 };
+    this.birds = [];
+    this.clouds = [];
+    this.stars = [];
+    this.weatherParts = [];
+    this.ghost = null;
+    this.selected = null;
+    this.hover = null;
+    this.onTap = null;
+    this.onLongPress = null;
+    this._pointers = new Map();
+    this._pinch = 0;
+    this._dragging = false;
+    this._moved = 0;
+    this._last = null;
+    this.resize();
+    this.initAmbient();
+    this.bindInput();
+  }
+
+  setQuality(q) {
+    q = clamp(q, 0, 2);
+    if (q === this.quality) return;
+    this.quality = q;
+    this.dpr = Math.min(window.devicePixelRatio || 1, [1.1, 1.4, 2][q]);
+    this.resize();
+  }
+
+  resize() {
+    const r = this.cv.getBoundingClientRect();
+    this.w = Math.max(1, r.width);
+    this.h = Math.max(1, r.height);
+    this.cv.width = Math.round(this.w * this.dpr);
+    this.cv.height = Math.round(this.h * this.dpr);
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  }
+
+  initAmbient() {
+    const r = rng(4242);
+    for (let k = 0; k < 26; k++) {
+      this.stars.push({ x: r(), y: r() * .5, s: .6 + r() * 1.4, p: r() * 6.28 });
+    }
+    for (let k = 0; k < 7; k++) {
+      this.clouds.push({ x: r() * 1.4 - .2, y: .04 + r() * .3, s: .6 + r() * .9, v: .003 + r() * .006, a: .1 + r() * .12 });
+    }
+    for (let k = 0; k < 4; k++) this.birds.push({ x: r(), y: .1 + r() * .25, v: .006 + r() * .008, p: r() * 6.28 });
+    this.spawnPeds(26);
+  }
+
+  spawnPeds(n) {
+    for (let k = 0; k < n; k++) {
+      const a = this.randomWalkTile();
+      this.peds.push({ x: a.x + Math.random(), y: a.y + Math.random(), tx: a.x + .5, ty: a.y + .5, sp: .5 + Math.random() * .6, ph: Math.random() * 6.28 });
+    }
+  }
+  randomWalkTile() {
+    const g = this.g;
+    for (let k = 0; k < 60; k++) {
+      const x = 40 + ((Math.random() * 16) | 0), y = 40 + ((Math.random() * 16) | 0);
+      if (g.road[g.idx(x, y)] && !g.occ[g.idx(x, y)]) return { x, y };
+    }
+    return { x: 47, y: 47 };
+  }
+
+  /* ---------- camera ---------- */
+  worldToScreen(x, y, z) {
+    return {
+      x: (x - y) * HW * this.z + this.cam.x,
+      y: (x + y) * HH * this.z + this.cam.y - (z || 0) * this.z
+    };
+  }
+  screenToWorld(sx, sy) {
+    const a = (sx - this.cam.x) / (HW * this.z);
+    const b = (sy - this.cam.y) / (HH * this.z);
+    return { x: (a + b) / 2, y: (b - a) / 2 };
+  }
+  centerOn(x, y, instant) {
+    this.cam.x = this.w / 2 - (x - y) * HW * this.z;
+    this.cam.y = this.h / 2 - (x + y) * HH * this.z + 30;
+  }
+  clampCam() {
+    const c = this.screenToWorld(this.w / 2, this.h / 2);
+    const cx = clamp(c.x, 2, GRID - 2), cy = clamp(c.y, 2, GRID - 2);
+    if (cx !== c.x || cy !== c.y) {
+      this.cam.x += ((c.x - cx) + (c.y - cy)) / 2 * HW * this.z;
+      this.cam.y += ((c.x - cx) - (c.y - cy)) / 2 * HH * this.z;
+    }
+  }
+  zoomAt(sx, sy, factor) {
+    const before = this.screenToWorld(sx, sy);
+    this.z = clamp(this.z * factor, .45, 2.1);
+    const after = this.screenToWorld(sx, sy);
+    this.cam.x += (after.x - before.x - (after.y - before.y)) / 2 * HW * this.z;
+    this.cam.y += (after.x - before.x + after.y - before.y) / 2 * HH * this.z;
+    this.clampCam();
+  }
+
+  /* ---------- input ---------- */
+  bindInput() {
+    const cv = this.cv;
+    cv.addEventListener('pointerdown', e => {
+      cv.setPointerCapture(e.pointerId);
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: now() });
+      if (this._pointers.size === 2) {
+        const [a, b] = Array.from(this._pointers.values());
+        this._pinch = Math.hypot(a.x - b.x, a.y - b.y);
+        this._dragging = false;
+      }
+      this._moved = 0;
+      this._last = { x: e.clientX, y: e.clientY };
+      this._dragging = this._pointers.size === 1;
+      this._downTime = now();
+    });
+    cv.addEventListener('pointermove', e => {
+      const p = this._pointers.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      this._moved += Math.hypot(dx, dy);
+      if (this._pointers.size === 2) {
+        const [a, b] = Array.from(this._pointers.values());
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (this._pinch > 0) {
+          const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          const r = this.cv.getBoundingClientRect();
+          this.zoomAt(mid.x - r.left, mid.y - r.top, d / this._pinch);
+        }
+        this._pinch = d;
+      } else if (this._dragging) {
+        this.cam.x += dx; this.cam.y += dy;
+        this.clampCam();
+      }
+    });
+    const up = e => {
+      const p = this._pointers.get(e.pointerId);
+      if (!p) return;
+      this._pointers.delete(e.pointerId);
+      if (this._pointers.size < 2) this._pinch = 0;
+      const dt = now() - (p.t || now());
+      if (this._moved < 12 && dt < 420 && this._pointers.size === 0) {
+        const r = this.cv.getBoundingClientRect();
+        if (this.onTap) this.onTap(e.clientX - r.left, e.clientY - r.top, e);
+      }
+      if (this._pointers.size === 0) this._dragging = false;
+    };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = this.cv.getBoundingClientRect();
+      this.zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.12 : .89);
+    }, { passive: false });
+  }
+
+  /* ---------- effects ---------- */
+  addFloat(x, y, text, color, z) {
+    this.floats.push({ x, y, z: z || 30, text, color: color || '#f4c96a', t: 0 });
+  }
+  addBurst(x, y, color) {
+    for (let k = 0; k < 10; k++) {
+      const a = Math.random() * 6.28, sp = 20 + Math.random() * 40;
+      this.floats.push({ x, y, z: 20, spark: true, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, color: color || '#ffd98a' });
+    }
+  }
+
+  /* ---------- update ---------- */
+  update(dt) {
+    const g = this.g;
+    this._ft += dt; this._fn++;
+    if (this._fn >= 120) {
+      if (this._fn / this._ft < 42 && this.quality > 0) this.setQuality(this.quality - 1);
+      this._ft = 0; this._fn = 0;
+    }
+    this.nf = g.nightFactor();
+    // night sprites
+    if (this.nf > .35 && !this.nightPrepared) {
+      this.nightPrepared = true;
+      this.nightQueue = [];
+      for (const b of g.buildings) this.nightQueue.push(b.type + '|' + b.w + '|' + b.h + '|' + b.level);
+    }
+    if (this.nf < .1) this.nightPrepared = false;
+    if (this.nf > .5 && this.nightQueue.length) {
+      const item = this.nightQueue.shift();
+      const [type, w, h, lvl] = item.split('|');
+      getSprite(type, +w, +h, +lvl, true);
+    }
+    // pedestrians
+    for (const p of this.peds) {
+      const dx = p.tx - p.x, dy = p.ty - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d < .08) {
+        const t = this.randomWalkTile();
+        p.tx = t.x + .5; p.ty = t.y + .5;
+      } else {
+        p.x += dx / d * p.sp * dt; p.y += dy / d * p.sp * dt;
+        p.ph += dt * 7;
+      }
+    }
+    // cars
+    if (!this.cars.length) {
+      for (let k = 0; k < 5; k++) {
+        this.cars.push({ axis: k % 2 ? 'v' : 'h', p: Math.random(), dir: Math.random() < .5 ? -1 : 1, sp: .045 + Math.random() * .04, col: ['#c9483c', '#4a7aa8', '#e8e4dc', '#5a6a4a', '#d9a63e'][k] });
+      }
+    }
+    for (const c of this.cars) {
+      c.p += c.dir * c.sp * dt;
+      if (c.p > 1) { c.p = 1; c.dir = -1; }
+      if (c.p < 0) { c.p = 0; c.dir = 1; }
+    }
+    this.tram.t += dt * .035 * this.tram.dir;
+    if (this.tram.t > 1) { this.tram.t = 1; this.tram.dir = -1; }
+    if (this.tram.t < 0) { this.tram.t = 0; this.tram.dir = 1; }
+    // floats
+    for (const f of this.floats) f.t += dt;
+    this.floats = this.floats.filter(f => f.t < (f.spark ? .7 : 1.4));
+    // weather
+    const wantRain = g.weather === 'rain', wantSnow = g.weather === 'snow';
+    const target = wantRain ? 90 : wantSnow ? 70 : 0;
+    while (this.weatherParts.length < target) {
+      this.weatherParts.push({ x: Math.random() * this.w, y: Math.random() * this.h, v: 180 + Math.random() * 160, s: .5 + Math.random(), a: Math.random() * 6.28 });
+    }
+    if (this.weatherParts.length > target) this.weatherParts.length = target;
+    for (const p of this.weatherParts) {
+      p.y += (wantSnow ? p.v * .22 : p.v) * dt;
+      p.x += (wantSnow ? Math.sin(p.a + p.y * .01) * 14 : 26) * dt;
+      if (p.y > this.h + 8) { p.y = -10; p.x = Math.random() * this.w; }
+    }
+    // birds
+    for (const b of this.birds) {
+      b.x += b.v * dt;
+      if (b.x > 1.2) b.x = -.2;
+      b.p += dt * 3;
+    }
+  }
+
+  /* ---------- sky ---------- */
+  skyColors() {
+    const d = this.g.dayTime();
+    const keys = [
+      [0, '#120c22', '#2a1c3a'],
+      [.2, '#241636', '#4a2a48'],
+      [.28, '#4a3358', '#e8906a'],
+      [.36, '#5a86ac', '#bcd8e8'],
+      [.62, '#5a86ac', '#cfe2ee'],
+      [.74, '#3f2a52', '#f0a06a'],
+      [.84, '#241636', '#5a2f45'],
+      [1, '#120c22', '#2a1c3a']
+    ];
+    let a = keys[0], b = keys[keys.length - 1];
+    for (let k = 0; k < keys.length - 1; k++) if (d >= keys[k][0] && d <= keys[k + 1][0]) { a = keys[k]; b = keys[k + 1]; break; }
+    const t = inv(a[0], b[0], d);
+    return [mix(a[1], b[1], t), mix(a[2], b[2], t)];
+  }
+  drawSky() {
+    const c = this.ctx, W = this.w, H = this.h;
+    const [c1, c2] = this.skyColors();
+    const g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // stars
+    if (this.nf > .25) {
+      c.save();
+      for (const s of this.stars) {
+        const tw = .55 + .45 * Math.sin(this.g.t * 1.4 + s.p);
+        c.globalAlpha = (this.nf - .25) * tw * .9;
+        c.fillStyle = '#fff6df';
+        c.beginPath(); c.arc(s.x * W, s.y * H, s.s, 0, 7); c.fill();
+      }
+      c.restore();
+    }
+    // sun / moon
+    const d = this.g.dayTime();
+    const isDay = d > .26 && d < .78;
+    const t = isDay ? inv(.26, .78, d) : (d >= .78 ? inv(.78, 1.26, d) : inv(-.22, .26, d));
+    const px = W * (.1 + .8 * (isDay ? t : t));
+    const py = H * (.46 - Math.sin(Math.PI * t) * .34);
+    c.save();
+    if (isDay) {
+      const gg = c.createRadialGradient(px, py, 0, px, py, 70);
+      gg.addColorStop(0, 'rgba(255,244,206,.95)');
+      gg.addColorStop(.25, 'rgba(255,224,150,.55)');
+      gg.addColorStop(1, 'rgba(255,200,120,0)');
+      c.fillStyle = gg; c.beginPath(); c.arc(px, py, 70, 0, 7); c.fill();
+      c.fillStyle = '#fff6dc'; c.beginPath(); c.arc(px, py, 18, 0, 7); c.fill();
+    } else {
+      const gg = c.createRadialGradient(px, py, 0, px, py, 60);
+      gg.addColorStop(0, 'rgba(240,236,220,.55)');
+      gg.addColorStop(1, 'rgba(240,236,220,0)');
+      c.fillStyle = gg; c.beginPath(); c.arc(px, py, 60, 0, 7); c.fill();
+      c.fillStyle = '#f4f0e2'; c.beginPath(); c.arc(px, py, 15, 0, 7); c.fill();
+      c.fillStyle = 'rgba(190,190,175,.5)';
+      c.beginPath(); c.arc(px - 4, py - 3, 3, 0, 7); c.fill();
+      c.beginPath(); c.arc(px + 4, py + 4, 2, 0, 7); c.fill();
+    }
+    c.restore();
+    // clouds
+    c.save();
+    for (const cl of this.clouds) {
+      const x = ((cl.x + this.g.t * cl.v) % 1.5 - .25) * W;
+      const y = cl.y * H;
+      const r = 46 * cl.s;
+      const gg = c.createRadialGradient(x, y, 0, x, y, r);
+      gg.addColorStop(0, `rgba(255,255,255,${cl.a})`);
+      gg.addColorStop(.6, `rgba(255,255,255,${cl.a * .5})`);
+      gg.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = gg;
+      c.beginPath(); c.ellipse(x, y, r * 1.7, r * .62, 0, 0, 7); c.fill();
+    }
+    c.restore();
+  }
+
+  /* ---------- world ---------- */
+  visibleRange() {
+    const pts = [[0, 0], [this.w, 0], [0, this.h], [this.w, this.h]].map(p => this.screenToWorld(p[0], p[1]));
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    return { x0: Math.floor(x0) - 2, x1: Math.ceil(x1) + 2, y0: Math.floor(y0) - 4, y1: Math.ceil(y1) + 2 };
+  }
+
+  drawGround(r) {
+    const c = this.ctx, g = this.g, z = this.z;
+    const tw = TW * z, th = TH * z;
+    for (let y = r.y0; y <= r.y1; y++) {
+      for (let x = r.x0; x <= r.x1; x++) {
+        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+        const sx = (x - y) * HW * z + this.cam.x;
+        const sy = (x + y) * HH * z + this.cam.y;
+        const k = g.idx(x, y);
+        if (g.blocked[k]) {
+          c.drawImage(tileCanvas('water'), sx - HW * z, sy, tw, th);
+          continue;
+        }
+        const v = (hash2(x, y) * 4) | 0;
+        c.drawImage(tileCanvas('grass' + v), sx - HW * z, sy, tw, th);
+        if (g.road[k]) {
+          c.drawImage(tileCanvas(g.road[k] === 2 ? 'yellow' : 'road'), sx - HW * z, sy, tw, th);
+          if (y === 48 && g.road[k]) {
+            c.strokeStyle = 'rgba(60,55,50,.55)'; c.lineWidth = Math.max(.6, z);
+            c.beginPath(); c.moveTo(sx - HW * z * .8, sy + HH * z * .5); c.lineTo(sx + HW * z * .8, sy + HH * z * 1.5); c.stroke();
+            c.beginPath(); c.moveTo(sx - HW * z * .5, sy + HH * z * .5); c.lineTo(sx + HW * z * 1.1, sy + HH * z * 1.5); c.stroke();
+          }
+        }
+        if (!g.unlocked(x, y)) {
+          c.drawImage(tileCanvas('mist'), sx - HW * z, sy, tw, th);
+          const h = hash2(x * 13 + 5, y * 7 + 3);
+          if (h > .6) {
+            const s2 = (1.5 + h * 1.4) * TW * z;
+            c.globalAlpha = .35 + h * .35;
+            c.drawImage(tileCanvas('cloud'), sx - s2 * .5, sy + HH * z - s2 * .3, s2, s2 * .6);
+            c.globalAlpha = 1;
+          }
+        }
+      }
+    }
+  }
+
+  drawBuilding(b) {
+    const c = this.ctx, g = this.g, z = this.z;
+    const d = BUILDINGS[b.type];
+    if (!d) return;
+    const sx = (b.x - b.y) * HW * z + this.cam.x;
+    const sy = (b.x + b.y) * HH * z + this.cam.y;
+    const sp = getSprite(b.type, b.w, b.h, b.level, false);
+    const dx = sx - sp.ax * z, dy = sy - sp.ay * z;
+    if (b.state === 'build') {
+      c.globalAlpha = .5;
+      c.drawImage(sp.cv, dx, dy, sp.w * z, sp.h * z);
+      c.globalAlpha = 1;
+      // footprint outline + progress ring
+      const p = 1 - clamp((b.buildEnd - Date.now()) / Math.max(1, (b.buildEnd - b.builtAt)), 0, 1);
+      const pts = [
+        this.worldToScreen(b.x, b.y), this.worldToScreen(b.x + b.w, b.y),
+        this.worldToScreen(b.x + b.w, b.y + b.h), this.worldToScreen(b.x, b.y + b.h)
+      ];
+      c.save();
+      c.setLineDash([5 * z, 4 * z]);
+      c.strokeStyle = 'rgba(244,201,106,.75)'; c.lineWidth = 1.4 * z;
+      c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < 4; k++) c.lineTo(pts[k].x, pts[k].y);
+      c.closePath(); c.stroke();
+      c.restore();
+      const cx = (pts[0].x + pts[2].x) / 2, cy = (pts[0].y + pts[2].y) / 2 - 18 * z;
+      c.beginPath(); c.arc(cx, cy, 8 * z, 0, 7);
+      c.fillStyle = 'rgba(20,12,30,.55)'; c.fill();
+      c.beginPath(); c.arc(cx, cy, 8 * z, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
+      c.strokeStyle = '#f4c96a'; c.lineWidth = 2.6 * z; c.stroke();
+      return;
+    }
+    c.drawImage(sp.cv, dx, dy, sp.w * z, sp.h * z);
+    if (this.nf > .02) {
+      const ns = getSprite(b.type, b.w, b.h, b.level, true);
+      if (ns !== sp) {
+        c.globalAlpha = this.nf;
+        c.drawImage(ns.cv, sx - ns.ax * z, sy - ns.ay * z, ns.w * z, ns.h * z);
+        c.globalAlpha = 1;
+      }
+    }
+  }
+
+  drawProp(p) {
+    const c = this.ctx, z = this.z;
+    if (p.kind === 'bush') {
+      const s = this.worldToScreen(p.x + .5, p.y + .5, 0);
+      c.fillStyle = 'rgba(30,60,30,.25)';
+      c.beginPath(); c.ellipse(s.x, s.y, 7 * z, 3 * z, 0, 0, 7); c.fill();
+      for (let k = 0; k < 3; k++) {
+        c.beginPath(); c.arc(s.x - 4 * z + k * 4 * z, s.y - 3 * z, 4.5 * z, 0, 7);
+        c.fillStyle = k % 2 ? '#4f8a41' : '#3d7233'; c.fill();
+      }
+      return;
+    }
+    const sp = getSprite(p.kind, 1, 1, 1, false);
+    const s = this.worldToScreen(p.x + .5, p.y + .5, 0);
+    const sc = p.s || 1;
+    c.drawImage(sp.cv, s.x - sp.ax * z * sc, s.y - sp.ay * z * sc + (1 - sc) * 6 * z, sp.w * z * sc, sp.h * z * sc);
+  }
+
+  drawTram() {
+    const c = this.ctx, z = this.z, g = this.g;
+    const x = lerp(38, 56, this.tram.t);
+    const s = this.worldToScreen(x, 48.5, 0);
+    const w = 54 * z, h = 20 * z;
+    // shadow
+    c.fillStyle = 'rgba(20,10,25,.35)';
+    c.beginPath(); c.ellipse(s.x + 6 * z, s.y + 2 * z, w * .52, 7 * z, 0, 0, 7); c.fill();
+    // body
+    c.fillStyle = '#e8b53c';
+    c.beginPath();
+    c.moveTo(s.x - w / 2, s.y - h);
+    c.lineTo(s.x + w / 2 - 4 * z, s.y - h);
+    c.lineTo(s.x + w / 2, s.y - h + 5 * z);
+    c.lineTo(s.x + w / 2, s.y - 3 * z);
+    c.lineTo(s.x - w / 2, s.y - 3 * z);
+    c.closePath(); c.fill();
+    c.fillStyle = '#c99427';
+    c.fillRect(s.x - w / 2, s.y - 6 * z, w, 3 * z);
+    // windows
+    const lit = this.nf > .4;
+    for (let k = 0; k < 4; k++) {
+      c.fillStyle = lit ? '#ffe4a6' : '#8fb6cc';
+      c.fillRect(s.x - w / 2 + 5 * z + k * 11 * z, s.y - h + 4 * z, 7 * z, 7 * z);
+    }
+    // roof + pole
+    c.strokeStyle = '#6b6f74'; c.lineWidth = 1.4 * z;
+    c.beginPath(); c.moveTo(s.x, s.y - h); c.lineTo(s.x + 6 * z, s.y - h - 12 * z); c.stroke();
+    if (lit) {
+      const gg = c.createRadialGradient(s.x, s.y - 8 * z, 0, s.x, s.y - 8 * z, 30 * z);
+      gg.addColorStop(0, 'rgba(255,220,150,.25)'); gg.addColorStop(1, 'rgba(255,220,150,0)');
+      c.fillStyle = gg; c.beginPath(); c.arc(s.x, s.y - 8 * z, 30 * z, 0, 7); c.fill();
+    }
+  }
+
+  drawCar(car) {
+    const c = this.ctx, z = this.z;
+    let x, y;
+    if (car.axis === 'h') { x = lerp(39, 56, car.p); y = car.dir > 0 ? 47.72 : 48.28; }
+    else { x = car.dir > 0 ? 47.72 : 48.28; y = lerp(39, 56, car.p); }
+    const s = this.worldToScreen(x, y, 0);
+    c.fillStyle = 'rgba(20,10,25,.3)';
+    c.beginPath(); c.ellipse(s.x + 3 * z, s.y, 9 * z, 3.4 * z, 0, 0, 7); c.fill();
+    c.fillStyle = car.col;
+    c.fillRect(s.x - 7 * z, s.y - 7 * z, 14 * z, 7 * z);
+    c.fillStyle = 'rgba(180,220,240,.75)';
+    c.fillRect(s.x - 5 * z, s.y - 6.4 * z, 5 * z, 4 * z);
+    if (this.nf > .4) {
+      c.fillStyle = '#fff0c0';
+      c.fillRect(s.x + (car.dir > 0 ? 6 : -7) * z, s.y - 3.4 * z, 1.6 * z, 1.6 * z);
+    }
+  }
+
+  drawPed(p) {
+    const c = this.ctx, z = this.z;
+    const s = this.worldToScreen(p.x, p.y, 0);
+    const bob = Math.abs(Math.sin(p.ph)) * 1.4 * z;
+    c.fillStyle = 'rgba(20,10,25,.28)';
+    c.beginPath(); c.ellipse(s.x, s.y, 2.4 * z, 1.2 * z, 0, 0, 7); c.fill();
+    c.fillStyle = '#3a2a3a';
+    c.beginPath(); c.arc(s.x, s.y - 3.4 * z - bob, 1.5 * z, 0, 7); c.fill();
+    c.fillStyle = p.ph % 2 > 1 ? '#c96a52' : '#4a6a8a';
+    c.fillRect(s.x - 1.2 * z, s.y - 3 * z - bob, 2.4 * z, 3 * z);
+  }
+
+  drawObjects(r) {
+    const c = this.ctx, g = this.g, z = this.z;
+    const list = [];
+    for (const b of g.buildings) {
+      if (b.x + b.w < r.x0 - 3 || b.x > r.x1 + 3 || b.y + b.h < r.y0 - 3 || b.y > r.y1 + 3) continue;
+      list.push({ k: (b.x + b.w - 1) + (b.y + b.h - 1), t: 'b', o: b });
+    }
+    for (const p of g.props) {
+      if (p.x < r.x0 - 1 || p.x > r.x1 + 1 || p.y < r.y0 - 1 || p.y > r.y1 + 1) continue;
+      list.push({ k: p.x + p.y, t: 'p', o: p });
+    }
+    for (const p of this.peds) list.push({ k: p.x + p.y, t: 'ped', o: p });
+    for (const car of this.cars) {
+      const x = car.axis === 'h' ? lerp(39, 56, car.p) : (car.dir > 0 ? 47.72 : 48.28);
+      const y = car.axis === 'h' ? (car.dir > 0 ? 47.72 : 48.28) : lerp(39, 56, car.p);
+      list.push({ k: x + y, t: 'car', o: car });
+    }
+    if (this.tram.t > 0 || this.tram.t < 1) list.push({ k: 38 + 48.5 + this.tram.t * 18, t: 'tram' });
+    list.sort((a, b) => a.k - b.k);
+    for (const it of list) {
+      if (it.t === 'b') this.drawBuilding(it.o);
+      else if (it.t === 'p') this.drawProp(it.o);
+      else if (it.t === 'ped') this.drawPed(it.o);
+      else if (it.t === 'car') this.drawCar(it.o);
+      else if (it.t === 'tram') this.drawTram();
+    }
+  }
+
+  /* ---------- overlays ---------- */
+  drawSelection() {
+    const c = this.ctx, z = this.z;
+    if (this.selected) {
+      const b = this.selected;
+      const pulse = .5 + .5 * Math.sin(this.g.t * 4);
+      c.save();
+      c.strokeStyle = `rgba(244,201,106,${.5 + pulse * .45})`;
+      c.lineWidth = 2 * z;
+      c.shadowColor = 'rgba(244,201,106,.8)'; c.shadowBlur = 10;
+      const pts = [
+        this.worldToScreen(b.x, b.y), this.worldToScreen(b.x + b.w, b.y),
+        this.worldToScreen(b.x + b.w, b.y + b.h), this.worldToScreen(b.x, b.y + b.h)
+      ];
+      c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < 4; k++) c.lineTo(pts[k].x, pts[k].y);
+      c.closePath(); c.stroke();
+      c.restore();
+    }
+    if (this.ghost) {
+      const gh = this.ghost;
+      const d = BUILDINGS[gh.type];
+      const ok = gh.valid;
+      const z0 = .25;
+      c.save();
+      c.fillStyle = ok ? 'rgba(120,220,140,.32)' : 'rgba(255,110,110,.32)';
+      const pts = [
+        this.worldToScreen(gh.x, gh.y), this.worldToScreen(gh.x + d.size[0], gh.y),
+        this.worldToScreen(gh.x + d.size[0], gh.y + d.size[1]), this.worldToScreen(gh.x, gh.y + d.size[1])
+      ];
+      c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < 4; k++) c.lineTo(pts[k].x, pts[k].y);
+      c.closePath(); c.fill();
+      c.strokeStyle = ok ? 'rgba(160,240,170,.95)' : 'rgba(255,130,130,.95)';
+      c.lineWidth = 2 * z; c.stroke();
+      const sp = getSprite(gh.type, d.size[0], d.size[1], 1, false);
+      const sx = (gh.x - gh.y) * HW * z + this.cam.x;
+      const sy = (gh.x + gh.y) * HH * z + this.cam.y;
+      c.globalAlpha = .72;
+      c.drawImage(sp.cv, sx - sp.ax * z, sy - sp.ay * z, sp.w * z, sp.h * z);
+      c.restore();
+    }
+  }
+
+  drawBubbles() {
+    const c = this.ctx, g = this.g, z = this.z;
+    const t = g.t;
+    for (const b of g.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d) continue;
+      let res = null, txt = '', state = null;
+      if (b.state === 'build') { state = 'build'; }
+      else if (d.cat === 'home') {
+        if (b.taxAcc >= 1) { res = 'coins'; txt = fmt(Math.floor(b.taxAcc)); state = 'ready'; }
+      } else if (d.prod) {
+        if (b.state === 'done') { res = d.prod.res; txt = fmt(this.g.prodAmount(b)); state = 'ready'; }
+        else if (b.state === 'prod') { state = 'timer'; txt = fmtTime((b.prodEnd - Date.now()) / 1000); }
+        else { state = 'idle'; }
+      }
+      if (!state) continue;
+      if (state === 'idle') continue;
+      const sx = (b.x + b.w / 2 - (b.y + b.h / 2)) * HW * z + this.cam.x;
+      const sy = (b.x + b.w / 2 + b.y + b.h / 2) * HH * z + this.cam.y;
+      const bob = Math.sin(t * 2.4 + b.id) * 2.4 * z;
+      const top = sy - (28 + (b.w + b.h) * 9) * z + bob;
+      // check on screen
+      if (sx < -60 || sx > this.w + 60 || top < -60 || top > this.h + 60) continue;
+      const rr = 11 * z;
+      const ww = (state === 'timer' || state === 'build') ? 38 * z : 34 * z;
+      c.save();
+      c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 8; c.shadowOffsetY = 3;
+      c.fillStyle = state === 'ready' ? 'rgba(38,24,48,.94)' : 'rgba(28,18,36,.86)';
+      c.beginPath();
+      const x0 = sx - ww / 2, y0 = top - rr, w2 = ww, h2 = rr * 2;
+      const rad = rr;
+      c.moveTo(x0 + rad, y0); c.arcTo(x0 + w2, y0, x0 + w2, y0 + h2, rad);
+      c.arcTo(x0 + w2, y0 + h2, x0, y0 + h2, rad); c.arcTo(x0, y0 + h2, x0, y0, rad);
+      c.arcTo(x0, y0, x0 + w2, y0, rad); c.closePath();
+      c.fill();
+      c.strokeStyle = state === 'ready' ? 'rgba(244,201,106,.8)' : 'rgba(255,255,255,.22)';
+      c.lineWidth = 1.4 * z; c.stroke();
+      c.shadowColor = 'transparent';
+      if (res) resGlyph(c, res, x0 + rr * .95, top, 5.4 * z);
+      c.fillStyle = state === 'ready' ? '#ffe9b0' : '#e8e0f0';
+      c.font = `800 ${7.6 * z}px Nunito`; c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText(txt, x0 + rr * 1.75, top + .5 * z);
+      if (state === 'build') {
+        resGlyph(c, 'build', x0 + rr * .95, top, 5.4 * z);
+      } else if (state === 'timer') {
+        resGlyph(c, 'clock', x0 + rr * .95, top, 5.2 * z);
+      }
+      c.restore();
+    }
+  }
+
+  drawFloats() {
+    const c = this.ctx, z = this.z;
+    for (const f of this.floats) {
+      const s = this.worldToScreen(f.x, f.y, 0);
+      const p = f.t / (f.spark ? .7 : 1.4);
+      c.save();
+      c.globalAlpha = 1 - p;
+      if (f.spark) {
+        c.fillStyle = f.color;
+        c.beginPath();
+        c.arc(s.x + f.vx * f.t, s.y - f.z * z - f.vy * f.t + 40 * f.t * f.t, 2.2 * z, 0, 7);
+        c.fill();
+      } else {
+        const y = s.y - f.z * z - easeOut(p) * 46 * z;
+        c.font = `900 ${13 * z}px Nunito`;
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.lineWidth = 3 * z; c.strokeStyle = 'rgba(20,10,30,.75)';
+        c.strokeText(f.text, s.x, y);
+        c.fillStyle = f.color;
+        c.fillText(f.text, s.x, y);
+      }
+      c.restore();
+    }
+  }
+
+  drawWeather() {
+    const c = this.ctx;
+    if (!this.weatherParts.length) return;
+    const snow = this.g.weather === 'snow';
+    c.save();
+    c.strokeStyle = snow ? 'rgba(255,255,255,.8)' : 'rgba(180,215,240,.55)';
+    c.fillStyle = snow ? 'rgba(255,255,255,.85)' : 'rgba(180,215,240,.6)';
+    c.lineWidth = 1.2;
+    for (const p of this.weatherParts) {
+      if (snow) { c.beginPath(); c.arc(p.x, p.y, 1.4 * p.s, 0, 7); c.fill(); }
+      else { c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - 2, p.y + 8 * p.s); c.stroke(); }
+    }
+    c.restore();
+  }
+
+  drawTint() {
+    const c = this.ctx;
+    if (this.nf > .02) {
+      c.fillStyle = `rgba(26,22,64,${this.nf * .38})`;
+      c.fillRect(0, 0, this.w, this.h);
+    }
+    const d = this.g.dayTime();
+    if (d > .62 && d < .84) {
+      const k = Math.sin(inv(.62, .84, d) * Math.PI);
+      const g = c.createLinearGradient(0, 0, 0, this.h);
+      g.addColorStop(0, `rgba(255,150,90,${.1 * k})`);
+      g.addColorStop(.7, `rgba(255,110,70,0)`);
+      c.fillStyle = g; c.fillRect(0, 0, this.w, this.h);
+    }
+  }
+
+  draw() {
+    const c = this.ctx;
+    this.drawSky();
+    const r = this.visibleRange();
+    this.drawGround(r);
+    this.drawObjects(r);
+    this.drawSelection();
+    this.drawBubbles();
+    this.drawFloats();
+    this.drawWeather();
+    this.drawTint();
+  }
+}

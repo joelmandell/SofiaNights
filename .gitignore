@@ -1,0 +1,8 @@
+build/
+dist/
+android/app/src/main/assets/
+android/.gradle/
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/

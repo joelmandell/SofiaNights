@@ -1,0 +1,161 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="SofiaNights icon">
+
+# SofiaNights
+
+**A cosy isometric city-builder set in Sofia, Bulgaria — after sunset.**
+
+Build the Largo, raise panel blocks in Mladost, plant rose gardens in Vitosha,
+and keep expanding until your Sofia is bigger than the real one.
+
+[**Download the APK**](../../releases/latest) · [Play in a browser](game/index.html) · [How to build](docs/BUILDING.md)
+
+</div>
+
+---
+
+## What is this?
+
+`SofiaNights` is a complete, offline, single-file-ish HTML5 game wrapped in a tiny
+Android WebView shell. It plays like *Township* — tap to build, collect coins from
+houses, run production buildings, upgrade, expand the map — but every building,
+street and quest is rooted in Sofia: banitsa bakeries, tram stops, rose oil
+distilleries, the yellow paving stones of the Largo, and 24 hand-drawn landmarks.
+
+The city starts as a 16×16 block of Sredets and grows district by district to a
+96×96 metropolitan area — roughly three times the size of the real city centre.
+
+<div align="center">
+<img src="docs/screenshots/01-hero.png" width="260" alt="Sofia at dusk">
+<img src="docs/screenshots/02-city.png" width="260" alt="City with HUD">
+<img src="docs/screenshots/03-night.png" width="260" alt="Night in Sofia">
+</div>
+
+## Features
+
+- **75 buildings in 7 categories** — homes, production, services, parks, streets,
+  landmarks and decoration, all with three upgrade levels.
+- **24 Sofia landmarks**, each with its own artwork, prestige bonus and codex entry:
+  Alexander Nevsky Cathedral, NDK, the National Theatre, the Largo, Serdica,
+  Banya Bashi Mosque, the Synagogue, Vitosha cable car, Lions' Bridge and more.
+- **11 districts** from Sredets (16×16) to *Sofia Metropolitan* (96×96), each with a
+  permanent perk — cheaper construction, faster production, more housing, rose bonuses.
+- **Living city** — trams run along the boulevards, pedestrians wander the streets,
+  smoke rises from chimneys, street lamps pool warm light, and the sky cycles
+  through dawn, golden hour, night and rain.
+- **Economy loop** — taxes from homes, timed production, road bonuses, coverage from
+  services and culture, happiness that feeds back into income.
+- **18 quests**, a 24-entry landmark codex, and XP levels that unlock new buildings.
+- **Bulgarian and English** — switch languages any time from the menu.
+- **Offline and autosaving** — progress is written to `localStorage`, including
+  offline earnings while the app was closed.
+- **Touch-first** — drag to pan, pinch to zoom, tap to build, long-press for details.
+  Hardware back button closes panels before leaving the game.
+
+## Screenshots
+
+| Build menu | Landmark sheet | Districts | Codex |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/05-build.png" width="200"> | <img src="docs/screenshots/04-landmark.png" width="200"> | <img src="docs/screenshots/06-districts.png" width="200"> | <img src="docs/screenshots/08-codex.png" width="200"> |
+
+| Quests | Welcome | Landmark gallery |
+| --- | --- | --- |
+| <img src="docs/screenshots/09-quests.png" width="200"> | <img src="docs/screenshots/07-welcome.png" width="200"> | <img src="docs/screenshots/10-landmarks.png" width="200"> |
+
+## Install the APK
+
+1. Download `SofiaNights-1.0.0.apk` from the [latest release](../../releases/latest).
+2. On Android, allow installing from this source when prompted (the APK is signed
+   with a self-signed key, so Play Protect may ask for confirmation).
+3. Open **SofiaNights**. Android 6.0 (API 23) or newer is required.
+
+The APK is ~700 KB and contains everything — no network permission is requested.
+
+## Play without installing
+
+The game is plain HTML/CSS/JS. Open `game/index.html` in any modern browser
+(Chrome, Firefox, Safari) or serve the folder:
+
+```bash
+python3 -m http.server 8000 --directory game
+# then open http://localhost:8000
+```
+
+## Build
+
+Everything is reproducible from the command line — no Gradle, no Android Studio.
+
+```bash
+# 1. Android SDK command-line tools with build-tools 35.0.0 and platform android-35
+export ANDROID_HOME=/path/to/android-sdk
+bash tools/build-apk.sh          # -> dist/SofiaNights-1.0.0.apk (signed)
+```
+
+The script stages `game/` into the APK assets, compiles resources with `aapt2`,
+compiles `MainActivity`, dexes with `d8`, zipaligns and signs with the bundled
+keystore (`android/keystore/sofianights.jks`, password `sofianights`).
+
+See [docs/BUILDING.md](docs/BUILDING.md) for the full toolchain notes, the
+project layout and the verification steps.
+
+### Verify
+
+```bash
+python3 tools/test-game.py     # 40 headless gameplay assertions
+python3 tools/capture.py       # regenerate docs/screenshots from the real game
+```
+
+Both need `pip install playwright && playwright install chromium`.
+
+## Project layout
+
+```
+game/                 the whole game (no build step, no dependencies)
+  index.html          markup, HUD, dock, sheets
+  css/style.css       design tokens, layout, modal styling
+  js/
+    util.js           math, RNG, storage, formatting
+    i18n.js           Bulgarian / English strings
+    data.js           75 buildings, 11 districts, 18 quests
+    art.js            isometric drawing primitives (Pen)
+    sprites.js        procedural building sprites + thumbnail cache
+    landmarks.js      24 landmark drawings
+    world.js          grid, placement, economy, save/load
+    render.js         camera, ground, objects, weather, day/night
+    audio.js          WebAudio ambience and UI sounds
+    ui.js             HUD, build menu, sheets, modals, input
+    main.js           bootstrap and Android bridge
+  assets/fonts/       Nunito (latin + cyrillic subsets)
+android/              manifest, WebView activity, resources, icons, keystore
+tools/                build-apk.sh, capture.py, test-game.py, icon.svg
+docs/                 screenshots and build notes
+dist/                 built APK (git-ignored)
+```
+
+## How the art works
+
+There are no image assets for the city. Every building is drawn at runtime with
+Canvas2D using an isometric helper (`Pen`) that projects grid coordinates into
+screen space: `(x - y) * 32, (x + y) * 16 - z`. Sprites are rendered once into
+offscreen canvases and cached per `type|size|level|night`, so the per-frame cost is
+just `drawImage`. Night variants light individual windows with a shadow blur, and
+the renderer lowers its own resolution if a device cannot hold 42 fps.
+
+## Landmarks included
+
+National Library · Alexander Nevsky Cathedral · National Palace of Culture ·
+Ivan Vazov National Theatre · Central Market Hall · Banya Bashi Mosque ·
+Sofia Synagogue · Statue of Saint Sofia · The Largo · Sofia University ·
+Ancient Serdica · Sveta Nedelya Church · Boyana Church · Kopitoto TV Tower ·
+Vitosha Cable Car · Borisova Garden · Central Mineral Baths · Lions' Bridge ·
+Eagles' Bridge · Women's Market · Royal Palace · National Assembly · Sofia Zoo ·
+Vitosha Nature Park
+
+All artwork is a stylised interpretation, drawn from scratch — no photos, no
+trademarked logos, no assets from other games.
+
+## License
+
+[MIT](LICENSE). The game is a fan-made tribute; landmark names are used
+descriptively.
