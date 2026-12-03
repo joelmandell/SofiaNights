@@ -9,7 +9,7 @@
 Build the Largo, raise panel blocks in Mladost, plant rose gardens in Vitosha,
 and keep expanding until your Sofia is bigger than the real one.
 
-[**Download the APK**](../../releases/latest) · [Play in a browser](game/index.html) · [How to build](docs/BUILDING.md)
+[**Download the APK**](../../releases/latest) · [Game source](game/index.html) · [How to build](docs/BUILDING.md)
 
 </div>
 
@@ -74,8 +74,9 @@ The APK is ~700 KB and contains everything — no network permission is requeste
 
 ## Play without installing
 
-The game is plain HTML/CSS/JS. Open `game/index.html` in any modern browser
-(Chrome, Firefox, Safari) or serve the folder:
+The game is plain HTML/CSS/JS with no server-side code. Clone the repository and
+serve the folder (opening the file directly also works in Chrome and Firefox,
+but a local server is closer to the Android build):
 
 ```bash
 python3 -m http.server 8000 --directory game
