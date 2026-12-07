@@ -6,7 +6,7 @@
 
 **A cosy isometric city-builder set in Sofia, Bulgaria — after sunset.**
 
-*Version 1.1 — richer world, one-tap collecting, and a Bulgarian rose for a face.*
+*Version 1.2 — prices in euro, clearer building rules, and a city that moves.*
 
 Build the Largo, raise panel blocks in Mladost, plant rose gardens in Vitosha,
 and keep expanding until your Sofia is bigger than the real one.
@@ -40,16 +40,22 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   landmarks and decoration, all with three upgrade levels.
 - **Collect all** — one button sweeps every ready house and workshop, with a 10%
   bonus once five or more are waiting.
+- **Prices in euro** — Sofia switched currency in 2026, so the treasury, taxes and
+  every price tag are in €.
 - **Smooth camera** — pinch zooms exactly under your fingers, double-tap zooms in
   and out, and the view can never drift off the island.
+- **Clear building rules** — while you place a building the edge of your city is
+  drawn as a golden line, and a blocked spot tells you exactly why: closed land,
+  water, something already standing there, or a landmark Sofia only has one of.
 - **24 Sofia landmarks**, each with its own artwork, prestige bonus and codex entry:
   Alexander Nevsky Cathedral, NDK, the National Theatre, the Largo, Serdica,
   Banya Bashi Mosque, the Synagogue, Vitosha cable car, Lions' Bridge and more.
 - **11 districts** from Sredets (16×16) to *Sofia Metropolitan* (96×96), each with a
   permanent perk — cheaper construction, faster production, more housing, rose bonuses.
-- **Living city** — trams run along the boulevards, pedestrians wander the streets,
-  smoke rises from chimneys, street lamps pool warm light, and the sky cycles
-  through dawn, golden hour, night and rain.
+- **Living city** — trams run along the boulevards, three-dimensional cars with
+  cabins, glass and wheels drive the streets, pedestrians in nine shirt colours
+  walk with a proper gait, smoke rises from chimneys, street lamps pool warm light,
+  and the sky cycles through dawn, golden hour, night and rain.
 - **Economy loop** — taxes from homes, timed production, road bonuses, coverage from
   services and culture, happiness that feeds back into income.
 - **18 quests**, a 24-entry landmark codex, and XP levels that unlock new buildings.

@@ -1015,14 +1015,14 @@ sprite('rosealley', 82, (p, w, h, lvl) => {
 
 /* ==================== DECO ==================== */
 sprite('tree', 96, (p, w, h, lvl) => {
-  p.shadow(.15, .15, .7, .7, .3);
-  diamond(p, .2, .2, .6, .6, 0, 'rgba(90,120,60,.45)');
+  p.softShadow(0, 32 + 2, 21, 10, .34);
+  diamond(p, .26, .26, .48, .48, 0, 'rgba(96,126,64,.22)');
   p.tree(p.P(.5, .5, 0)[0], p.P(.5, .5, 0)[1], 1.25, { c1: '#4f8a41', c2: '#2f5f2a', c3: '#7fb45c', blobs: [[0, -24, 12], [-7, -17, 8.5], [7, -18, 8], [0, -13, 7]] });
 });
 
 sprite('chestnut', 104, (p, w, h, lvl) => {
-  p.shadow(.15, .15, .7, .7, .3);
-  diamond(p, .2, .2, .6, .6, 0, 'rgba(90,120,60,.45)');
+  p.softShadow(0, 32 + 2, 23, 11, .34);
+  diamond(p, .26, .26, .48, .48, 0, 'rgba(96,126,64,.22)');
   p.tree(p.P(.5, .5, 0)[0], p.P(.5, .5, 0)[1], 1.4, { c1: '#3f7a3a', c2: '#245024', c3: '#6aa84f', blobs: [[0, -28, 13], [-8, -19, 9], [8, -20, 9], [0, -14, 8]] });
   // white blossom candles
   const c = p.c;
@@ -1036,7 +1036,7 @@ sprite('chestnut', 104, (p, w, h, lvl) => {
 });
 
 sprite('bench', 36, (p, w, h, lvl) => {
-  p.shadow(.25, .3, .5, .4, .22);
+  p.softShadow(0, 32 + 1, 11, 4.5, .28);
   const a = p.P(.5, .5, 0);
   p.c.fillStyle = '#6d4a32';
   p.c.fillRect(a[0] - 9, a[1] - 3, 2, 4); p.c.fillRect(a[0] + 7, a[1] - 3, 2, 4);
@@ -1046,7 +1046,7 @@ sprite('bench', 36, (p, w, h, lvl) => {
 });
 
 sprite('lamp', 78, (p, w, h, lvl) => {
-  p.shadow(.35, .35, .3, .3, .25);
+  p.softShadow(0, 32 + 0, 6, 3, .3);
   const a = p.P(.5, .5, 0);
   p.c.strokeStyle = '#4a4a52'; p.c.lineWidth = 2;
   p.c.beginPath(); p.c.moveTo(a[0], a[1]); p.c.lineTo(a[0], a[1] - 34); p.c.stroke();
@@ -1059,7 +1059,7 @@ sprite('lamp', 78, (p, w, h, lvl) => {
 });
 
 sprite('flowerbed', 34, (p, w, h, lvl) => {
-  p.shadow(.2, .2, .6, .6, .2);
+  p.softShadow(0, 32 + 1, 14, 6, .24);
   diamond(p, .12, .12, .76, .76, 0, '#8a6647');
   diamond(p, .16, .16, .68, .68, .4, '#6d4e35');
   for (let k = 0; k < 12; k++) {
@@ -1100,8 +1100,8 @@ sprite('statue', 80, (p, w, h, lvl) => {
 
 /* ==================== STREETS ==================== */
 sprite('pine', 96, (p, w, h, lvl) => {
-  p.shadow(.15, .15, .7, .7, .3);
-  diamond(p, .2, .2, .6, .6, 0, 'rgba(80,105,60,.4)');
+  p.softShadow(0, 32 + 1, 18, 8.5, .32);
+  diamond(p, .26, .26, .48, .48, 0, 'rgba(86,112,62,.2)');
   const a = p.P(.5, .5, 0);
   p.c.fillStyle = '#5b4232'; p.c.fillRect(a[0] - 2, a[1] - 12, 4, 12);
   for (let k = 0; k < 4; k++) {
@@ -1112,7 +1112,7 @@ sprite('pine', 96, (p, w, h, lvl) => {
 });
 
 sprite('bush', 44, (p, w, h, lvl) => {
-  p.shadow(.25, .25, .5, .5, .25);
+  p.softShadow(0, 32 + 1, 12, 5.5, .3);
   const a = p.P(.5, .5, 0);
   for (let k = 0; k < 3; k++) {
     p.c.beginPath(); p.c.arc(a[0] - 5 + k * 5, a[1] - 4 - (k % 2) * 2, 5.5, 0, 7);

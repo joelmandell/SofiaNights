@@ -80,7 +80,7 @@ function on(node, ev, fn, opts) { node.addEventListener(ev, fn, opts); return ()
 
 /* ---- icons ---- */
 const I = {
-  coins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M9 9.5h4.2a2 2 0 0 1 0 4H9.5m0 0h4.2a2 2 0 0 1 0 4H9M11 7.2v1.6m0 9.4v1.6"/></svg>',
+  coins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M15.4 8.3a4.3 4.3 0 1 0 0 7.4"/><path d="M7.2 10.9h5.6M7.2 13.1h5.6"/></svg>',
   mats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8.4 12 4l9 4.4-9 4.4z"/><path d="M3 8.4v7.2L12 20l9-4.4V8.4"/><path d="M12 12.8V20"/></svg>',
   food: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.5c2-2 4.5-2 6.5 0s4.5 2 6.5 0 3-1.6 3-1.6"/><path d="M4 11c2-2 4.5-2 6.5 0s4.5 2 6.5 0 3-1.6 3-1.6"/><path d="M4 19.5c2-2 4.5-2 6.5 0"/></svg>',
   rose: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c-2.4 0-4.2-1.7-4.2-3.8S9.6 4.4 12 4.4s4.2 1.7 4.2 3.8S14.4 12 12 12z"/><path d="M12 12c1.7 0 3-1.2 3-2.7S13.7 6.6 12 6.6"/><path d="M12 12v8"/><path d="M12 16c-2.2 0-4-1.4-4-3.2"/><path d="M12 18.5c2.2 0 4-1.4 4-3.2"/></svg>',

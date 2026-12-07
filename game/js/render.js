@@ -3,6 +3,12 @@
    SofiaNights · canvas renderer
    ============================================================ */
 
+const shadeHex = shade;
+const PED_SHIRT = ['#c9584a', '#4a6a8a', '#6a8a4a', '#b0894a', '#8a4a6a', '#3f6f6a', '#d8d2c4', '#7a5aa0', '#e0a13c'];
+const PED_TROUSER = ['#3a3448', '#4a3f38', '#2f3a4a', '#55524a'];
+const PED_HAIR = ['#2a2028', '#4a3020', '#6a4a2a', '#8a7a6a', '#1f1a22', '#c9b48a'];
+const PED_SKIN = ['#e8b48f', '#d9a077', '#c08556', '#a9714a'];
+
 /* ---------- cached ground tiles ---------- */
 const TILE_CACHE = new Map();
 function tileCanvas(kind) {
@@ -92,9 +98,9 @@ function resGlyph(c, res, x, y, s) {
     g.addColorStop(0, '#ffe7a6'); g.addColorStop(1, '#d99a2b');
     c.fillStyle = g; c.beginPath(); c.arc(x, y, s, 0, 7); c.fill();
     c.strokeStyle = 'rgba(120,75,10,.55)'; c.lineWidth = s * .16; c.stroke();
-    c.fillStyle = 'rgba(120,75,10,.55)';
-    c.font = `800 ${s * 1.1}px Nunito`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('лв', x, y + s * .08);
+    c.fillStyle = 'rgba(120,75,10,.62)';
+    c.font = `800 ${s * 1.18}px Nunito`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('€', x, y + s * .06);
   } else if (res === 'mats') {
     c.fillStyle = '#c9a98a';
     c.fillRect(x - s, y - s * .2, s * 2, s * .55);
@@ -160,6 +166,7 @@ class Renderer {
     this.stars = [];
     this.weatherParts = [];
     this.ghost = null;
+    this.showBounds = false;
     this.selected = null;
     this.hover = null;
     this.onTap = null;
@@ -206,7 +213,14 @@ class Renderer {
   spawnPeds(n) {
     for (let k = 0; k < n; k++) {
       const a = this.randomWalkTile();
-      this.peds.push({ x: a.x + Math.random(), y: a.y + Math.random(), tx: a.x + .5, ty: a.y + .5, sp: .5 + Math.random() * .6, ph: Math.random() * 6.28 });
+      this.peds.push({
+        x: a.x + Math.random(), y: a.y + Math.random(), tx: a.x + .5, ty: a.y + .5,
+        sp: .5 + Math.random() * .6, ph: Math.random() * 6.28,
+        sh: PED_SHIRT[(Math.random() * PED_SHIRT.length) | 0],
+        tr: PED_TROUSER[(Math.random() * PED_TROUSER.length) | 0],
+        hr: PED_HAIR[(Math.random() * PED_HAIR.length) | 0],
+        sk: PED_SKIN[(Math.random() * PED_SKIN.length) | 0]
+      });
     }
   }
   randomWalkTile() {
@@ -754,29 +768,80 @@ class Renderer {
     let x, y;
     if (car.axis === 'h') { x = lerp(39, 56, car.p); y = car.dir > 0 ? 47.72 : 48.28; }
     else { x = car.dir > 0 ? 47.72 : 48.28; y = lerp(39, 56, car.p); }
-    const s = this.worldToScreen(x, y, 0);
-    c.fillStyle = 'rgba(20,10,25,.3)';
-    c.beginPath(); c.ellipse(s.x + 3 * z, s.y, 9 * z, 3.4 * z, 0, 0, 7); c.fill();
-    c.fillStyle = car.col;
-    c.fillRect(s.x - 7 * z, s.y - 7 * z, 14 * z, 7 * z);
-    c.fillStyle = 'rgba(180,220,240,.75)';
-    c.fillRect(s.x - 5 * z, s.y - 6.4 * z, 5 * z, 4 * z);
-    if (this.nf > .4) {
-      c.fillStyle = '#fff0c0';
-      c.fillRect(s.x + (car.dir > 0 ? 6 : -7) * z, s.y - 3.4 * z, 1.6 * z, 1.6 * z);
+    const alongX = car.axis === 'h';
+    const L = .33, W = .15, BH = 2.5, CH = 2.2;
+    const f = car.dir > 0 ? 1 : -1;
+    const pt = (u, v, h) => this.worldToScreen(alongX ? x + u : x + v, alongX ? y + v : y + u, h);
+    const face = (pts, fill) => {
+      c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < pts.length; k++) c.lineTo(pts[k].x, pts[k].y);
+      c.closePath(); c.fillStyle = fill; c.fill();
+    };
+    const body = car.col;
+    const g0 = pt(-L, -W, 0), g1 = pt(L, -W, 0), g2 = pt(L, W, 0), g3 = pt(-L, W, 0);
+    c.save();
+    c.shadowColor = 'rgba(18,8,26,.4)'; c.shadowBlur = 5 * z; c.shadowOffsetY = 1.5 * z;
+    face([g0, g1, g2, g3], 'rgba(24,12,34,.38)');
+    c.restore();
+    c.fillStyle = 'rgba(26,20,28,.92)';
+    for (const [u, v] of [[-L * .55, -W], [L * .55, -W], [-L * .55, W], [L * .55, W]]) {
+      const w = pt(u, v, .6);
+      c.beginPath(); c.ellipse(w.x, w.y, 1.7 * z, .95 * z, 0, 0, 7); c.fill();
+    }
+    face([pt(-L, W, 0), pt(L, W, 0), pt(L, W, BH), pt(-L, W, BH)], shadeHex(body, -.26));
+    face([pt(L, -W, 0), pt(L, W, 0), pt(L, W, BH), pt(L, -W, BH)], shadeHex(body, -.4));
+    face([pt(-L, -W, BH), pt(L, -W, BH), pt(L, W, BH), pt(-L, W, BH)], shadeHex(body, .18));
+    const u0 = -L * .78 * f, u1 = L * .06 * f, cw = W * .68;
+    const a0 = Math.min(u0, u1), a1 = Math.max(u0, u1);
+    face([pt(a0, -cw, BH), pt(a1, -cw, BH), pt(a1, cw, BH), pt(a0, cw, BH)], shadeHex(body, .08));
+    face([pt(a0, -cw, BH + CH), pt(a1, -cw, BH + CH), pt(a1, cw, BH + CH), pt(a0, cw, BH + CH)], shadeHex(body, .34));
+    const front = f > 0 ? a1 : a0;
+    face([pt(front, -cw, BH), pt(front, cw, BH), pt(front, cw, BH + CH), pt(front, -cw, BH + CH)], 'rgba(168,208,230,.9)');
+    face([pt(a0, cw, BH), pt(a1, cw, BH), pt(a1, cw, BH + CH), pt(a0, cw, BH + CH)], 'rgba(124,168,198,.75)');
+    face([pt(a0, -cw, BH), pt(a0, cw, BH), pt(a0, cw, BH + CH), pt(a0, -cw, BH + CH)], 'rgba(100,144,172,.62)');
+    if (this.nf > .3) {
+      const lit = Math.min(1, this.nf);
+      c.fillStyle = `rgba(255,240,196,${.95 * lit})`;
+      for (const v of [-W * .52, W * .52]) {
+        const hp = pt(L * f, v, BH * .5);
+        c.beginPath(); c.arc(hp.x, hp.y, 1.25 * z, 0, 7); c.fill();
+      }
+      c.fillStyle = `rgba(255,86,74,${.9 * lit})`;
+      for (const v of [-W * .52, W * .52]) {
+        const tp = pt(-L * f, v, BH * .5);
+        c.beginPath(); c.arc(tp.x, tp.y, 1 * z, 0, 7); c.fill();
+      }
     }
   }
 
   drawPed(p) {
     const c = this.ctx, z = this.z;
     const s = this.worldToScreen(p.x, p.y, 0);
-    const bob = Math.abs(Math.sin(p.ph)) * 1.4 * z;
-    c.fillStyle = 'rgba(20,10,25,.28)';
-    c.beginPath(); c.ellipse(s.x, s.y, 2.4 * z, 1.2 * z, 0, 0, 7); c.fill();
-    c.fillStyle = '#3a2a3a';
-    c.beginPath(); c.arc(s.x, s.y - 3.4 * z - bob, 1.5 * z, 0, 7); c.fill();
-    c.fillStyle = p.ph % 2 > 1 ? '#c96a52' : '#4a6a8a';
-    c.fillRect(s.x - 1.2 * z, s.y - 3 * z - bob, 2.4 * z, 3 * z);
+    const bob = Math.abs(Math.sin(p.ph)) * .7 * z;
+    const sw = Math.sin(p.ph) * 1.5 * z;
+    const base = s.y - bob;
+    c.save();
+    c.fillStyle = 'rgba(20,10,25,.26)';
+    c.beginPath(); c.ellipse(s.x, s.y, 3.1 * z, 1.45 * z, 0, 0, 7); c.fill();
+    c.lineCap = 'round';
+    c.strokeStyle = p.tr; c.lineWidth = 1.3 * z;
+    c.beginPath(); c.moveTo(s.x - .45 * z, base - 2.5 * z); c.lineTo(s.x - .55 * z + sw, s.y - .2 * z); c.stroke();
+    c.beginPath(); c.moveTo(s.x + .45 * z, base - 2.5 * z); c.lineTo(s.x + .55 * z - sw, s.y - .2 * z); c.stroke();
+    c.fillStyle = p.sh;
+    c.beginPath();
+    c.moveTo(s.x - 1.5 * z, base - 5.6 * z);
+    c.lineTo(s.x + 1.5 * z, base - 5.6 * z);
+    c.lineTo(s.x + 1.2 * z, base - 2.3 * z);
+    c.lineTo(s.x - 1.2 * z, base - 2.3 * z);
+    c.closePath(); c.fill();
+    c.strokeStyle = shadeHex(p.sh, -.3); c.lineWidth = .9 * z;
+    c.beginPath(); c.moveTo(s.x - 1.4 * z, base - 4.6 * z); c.lineTo(s.x - 1.9 * z, base - 3.1 * z + sw * .3); c.stroke();
+    c.beginPath(); c.moveTo(s.x + 1.4 * z, base - 4.6 * z); c.lineTo(s.x + 1.9 * z, base - 3.1 * z - sw * .3); c.stroke();
+    c.fillStyle = p.sk;
+    c.beginPath(); c.arc(s.x, base - 6.6 * z, 1.35 * z, 0, 7); c.fill();
+    c.fillStyle = p.hr;
+    c.beginPath(); c.arc(s.x, base - 6.85 * z, 1.35 * z, Math.PI * 1.05, Math.PI * 1.95); c.fill();
+    c.restore();
   }
 
   drawObjects(r) {
@@ -808,6 +873,22 @@ class Renderer {
   }
 
   /* ---------- overlays ---------- */
+  drawBuildBounds() {
+    const g = this.g, c = this.ctx, z = this.z;
+    const s = g.unlockedSize(), o = (GRID - s) / 2;
+    const p0 = this.worldToScreen(o, o), p1 = this.worldToScreen(o + s, o);
+    const p2 = this.worldToScreen(o + s, o + s), p3 = this.worldToScreen(o, o + s);
+    c.save();
+    c.setLineDash([9 * z, 7 * z]);
+    c.lineDashOffset = -(g.t * 22) % 1000;
+    c.lineWidth = Math.max(1.6, 2.6 * z);
+    c.strokeStyle = 'rgba(244,201,106,.9)';
+    c.shadowColor = 'rgba(244,201,106,.55)'; c.shadowBlur = 10;
+    c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y);
+    c.lineTo(p2.x, p2.y); c.lineTo(p3.x, p3.y); c.closePath(); c.stroke();
+    c.restore();
+  }
+
   drawSelection() {
     const c = this.ctx, z = this.z;
     if (this.selected) {
@@ -972,6 +1053,7 @@ class Renderer {
     this.drawIslandEdge();
     this.drawObjects(r);
     this.drawAerial();
+    if (this.showBounds) this.drawBuildBounds();
     this.drawSelection();
     this.drawBubbles();
     this.drawFloats();

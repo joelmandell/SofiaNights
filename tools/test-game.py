@@ -123,6 +123,18 @@ JS = r"""
   __sn.UI.cancelBuild();
   ok('ui build cancel', !__sn.UI.buildType && document.querySelector('#build-bar').classList.contains('hidden'));
 
+  // building rules: locked land says why, and the boundary overlay follows build mode
+  __sn.UI.startBuild('oldhouse');
+  const boundsOn = __sn.renderer.showBounds === true;
+  const outX = g.unlockedSize() ? (GRID - g.unlockedSize()) / 2 - 3 : 0;
+  __sn.UI.setGhost(outX, outX);
+  const lockedReason = __sn.UI.ghost.reason;
+  const lockedMsg = document.querySelector('.bi-cost').textContent;
+  ok('locked land explains itself', lockedReason === 'locked' && lockedMsg === T('reason_locked'), [lockedReason, lockedMsg]);
+  __sn.UI.cancelBuild();
+  ok('build bounds overlay toggles', boundsOn && __sn.renderer.showBounds === false);
+  ok('currency is euro', T('coins') === 'Euro' || T('coins') === 'Евро', T('coins'));
+
   // collect-all
   const homes = g.buildings.filter(x => BUILDINGS[x.type].cat === 'home');
   homes[0].taxAcc = 40;

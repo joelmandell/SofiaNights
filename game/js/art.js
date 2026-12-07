@@ -240,6 +240,17 @@ class Pen {
       }
     }
   }
+  softShadow(x, y, rx, ry, a) {
+    const c = this.c;
+    c.save();
+    c.translate(x, y); c.scale(1, ry / rx);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, `rgba(22,12,30,${a})`);
+    g.addColorStop(.6, `rgba(22,12,30,${a * .5})`);
+    g.addColorStop(1, 'rgba(22,12,30,0)');
+    c.beginPath(); c.arc(0, 0, rx, 0, 7); c.fillStyle = g; c.fill();
+    c.restore();
+  }
   lampGlow(x, y, r, col) {
     const c = this.c;
     const g = c.createRadialGradient(x, y, 0, x, y, r);

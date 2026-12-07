@@ -4,7 +4,7 @@
    ============================================================ */
 const STRINGS = {
   en: {
-    coins: 'Coins', mats: 'Materials', food: 'Food', rose: 'Rose oil', pop: 'Citizens', happy: 'Happiness',
+    coins: 'Euro', mats: 'Materials', food: 'Food', rose: 'Rose oil', pop: 'Citizens', happy: 'Happiness',
     cat_home: 'Homes', cat_prod: 'Production', cat_service: 'Services', cat_park: 'Greenery',
     cat_road: 'Streets', cat_landmark: 'Landmarks', cat_deco: 'Details',
     place: 'Place', cancel: 'Cancel', close: 'Close', collect: 'Collect', upgrade: 'Upgrade',
@@ -37,6 +37,12 @@ const STRINGS = {
     tax_rate: 'Tax rate', income_bonus: 'Neighbourhood bonus', district_perk: 'Perk',
     welcome_back: 'Welcome back', offline_earnings: 'While you were away',
     cannot_place_here: 'Cannot build here', too_expensive: 'Too expensive',
+    reason_locked: 'This land is still closed — open the map and expand the city',
+    reason_water: 'You cannot build on water — try the river bank',
+    reason_occupied: 'Something already stands here',
+    reason_unique: 'Sofia has only one of these',
+    reason_bounds: 'That is the edge of the map',
+    build_hint_bounds: 'Build inside the golden line. Tap the map icon to expand the city.',
     confirm: 'Confirm', tap_landmark: 'Tap a landmark to learn its story',
     empty_slot: 'Empty plot', build_here: 'Build here', expand_to: 'Expand to {name}',
     cost: 'Cost', time: 'Time', size: 'Size', xp: 'XP', prestige: 'Prestige',
@@ -50,7 +56,7 @@ const STRINGS = {
     buy: 'Buy', free: 'Free', tap_anywhere: 'Tap anywhere to continue'
   },
   bg: {
-    coins: 'Монети', mats: 'Материали', food: 'Храна', rose: 'Розово масло', pop: 'Жители', happy: 'Щастие',
+    coins: 'Евро', mats: 'Материали', food: 'Храна', rose: 'Розово масло', pop: 'Жители', happy: 'Щастие',
     cat_home: 'Домове', cat_prod: 'Производство', cat_service: 'Услуги', cat_park: 'Зеленина',
     cat_road: 'Улици', cat_landmark: 'Забележителности', cat_deco: 'Детайли',
     place: 'Постави', cancel: 'Отказ', close: 'Затвори', collect: 'Събери', upgrade: 'Подобри',
@@ -83,6 +89,12 @@ const STRINGS = {
     tax_rate: 'Данъчна ставка', income_bonus: 'Бонус от квартала', district_perk: 'Бонус',
     welcome_back: 'Добре дошъл отново', offline_earnings: 'Докато те нямаше',
     cannot_place_here: 'Тук не може да се строи', too_expensive: 'Твърде скъпо',
+    reason_locked: 'Тази земя е още затворена — отвори картата и разшири града',
+    reason_water: 'Не може да се строи във вода — опитай на брега',
+    reason_occupied: 'Тук вече има сграда',
+    reason_unique: 'София има само една такава',
+    reason_bounds: 'Това е краят на картата',
+    build_hint_bounds: 'Строй вътре в златната линия. Натисни иконата на картата, за да разшириш града.',
     confirm: 'Потвърди', tap_landmark: 'Докосни забележителност, за да научиш историята ѝ',
     empty_slot: 'Празен парцел', build_here: 'Строи тук', expand_to: 'Разшири до {name}',
     cost: 'Цена', time: 'Време', size: 'Размер', xp: 'Опит', prestige: 'Престиж',

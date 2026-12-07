@@ -199,17 +199,21 @@ const UI = {
     this.setGhost(gx, gy);
     $('#dock').classList.add('hidden');
     $('#build-bar').classList.remove('hidden');
+    this.r.showBounds = true;
     $('#btn-build-ok').textContent = T('place');
     this.updateBuildBar();
   },
   setGhost(x, y) {
     if (!this.buildType) return;
-    const d = BUILDINGS[this.buildType];
-    let valid = this.g.canPlace(this.buildType, x, y);
-    if (valid === true && this.moving) valid = this.g.canMoveTo(this.moving, x, y);
-    this.ghost = { type: this.buildType, x, y, valid: valid === true };
+    let res = this.g.canPlace(this.buildType, x, y);
+    if (res === true && this.moving) res = this.g.canMoveTo(this.moving, x, y);
+    this.ghost = { type: this.buildType, x, y, valid: res === true, reason: res === true ? null : res };
     this.r.ghost = this.ghost;
     this.updateBuildBar();
+  },
+  reasonText(r) {
+    const k = { locked: 'reason_locked', water: 'reason_water', occupied: 'reason_occupied', unique: 'reason_unique', bounds: 'reason_bounds' }[r];
+    return k ? T(k) : T('cannot_place_here');
   },
   updateBuildBar() {
     if (!this.buildType) return;
@@ -223,7 +227,7 @@ const UI = {
     if (gh) {
       const valid = gh.valid;
       let msg = `${fmt(c.coins)} ${T('coins')}${c.mats ? ' · ' + fmt(c.mats) + ' ' + T('mats') : ''}`;
-      if (!valid) msg = T('cannot_place_here');
+      if (!valid) msg = this.reasonText(gh.reason);
       else if (!ok) msg = T('not_enough');
       bc.textContent = msg;
       bc.classList.toggle('bad', !valid || !ok);
@@ -238,7 +242,7 @@ const UI = {
     const g = this.g, gh = this.ghost;
     if (this.painting) { this.cancelBuild(); return; }
     if (!gh) return;
-    if (!gh.valid) { SFX.error(); this.toast(T('cannot_place_here'), 'bad'); return; }
+    if (!gh.valid) { SFX.error(); this.toast(this.reasonText(gh.reason), 'bad', 'lock'); return; }
     if (this.moving) {
       const res = g.moveBuilding(this.moving, gh.x, gh.y);
       if (!res.ok) { SFX.error(); this.toast(T('cannot_place_here'), 'bad'); return; }
@@ -250,7 +254,7 @@ const UI = {
     const res = g.place(this.buildType, gh.x, gh.y);
     if (!res.ok) {
       SFX.error();
-      this.toast(res.reason === 'cost' ? T('not_enough') : T('cannot_place_here'), 'bad');
+      this.toast(res.reason === 'cost' ? T('not_enough') : this.reasonText(res.reason), 'bad', 'lock');
       return;
     }
     this.afterChange();
@@ -268,6 +272,7 @@ const UI = {
   cancelBuild() {
     this.buildType = null; this.moving = null; this.ghost = null; this.painting = false;
     this.r.ghost = null;
+    this.r.showBounds = false;
     $('#build-bar').classList.add('hidden');
     $('#dock').classList.remove('hidden');
   },
