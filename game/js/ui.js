@@ -258,6 +258,7 @@ const UI = {
     };
     $('#btn-tilt').onclick = () => {
       SFX.click();
+      if (this.g.view3d && Sofia3D.running) { Sofia3D.cycleTilt(); return; }
       const steps = [.82, 1, 1.18], i = steps.findIndex(v => Math.abs(v - this.r.pitchT) < .02);
       this.r.tiltTo(steps[(i + 1) % steps.length]);
     };

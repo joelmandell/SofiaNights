@@ -868,6 +868,79 @@ async def main():
                    "landmark models are detailed :: min " + str(min(vals) if vals else 0) +
                    " tris, max " + str(max(vals) if vals else 0))
 
+        # ---- the 3D view and the board must agree about where things are ----
+        align = await pg.evaluate("""() => {
+          __sn.renderer.pitchT = 1; __sn.renderer.pitch = 1;
+          Sofia3D.focusCity();
+          const r = __sn.renderer;
+          const pts = [[20, 20], [40, 20], [20, 40]];
+          const two = pts.map(([x, y]) => r.worldToScreen(x + .5, y + .5, 0));
+          const three = pts.map(([x, y]) => Sofia3D.project(x + .5, 0, y + .5));
+          const slope = a => (a[1].y - a[0].y) / (a[1].x - a[0].x);
+          return { two: slope(two), three: slope(three), pitch: Sofia3D.cam.pitch };
+        }""")
+        res.append(("PASS " if abs(align["two"] - align["three"]) < .02 else "FAIL ") +
+                   "3D sees the board at the board's angle :: 2D %.3f 3D %.3f" % (align["two"], align["three"]))
+
+        # ---- a sawmill must not draw the same mesh as a rose garden ----
+        art = await pg.evaluate("""() => {
+          const g = __sn.game;
+          const names = ['sawmill', 'brewery', 'farm', 'quarry', 'rosegarden', 'vineyard',
+                         'playground', 'bakery', 'cafe', 'townhouse', 'panel'];
+          const spot = (() => {
+            for (let y = 20; y < 60; y++) for (let x = 20; x < 60; x++) {
+              if (g.canPlace('panel', x, y, true) === true) return { x, y };
+            }
+            return null;
+          })();
+          if (!spot) return { error: 'no free plot' };
+          const out = {};
+          for (const n of names) {
+            const r = g.place(n, spot.x, spot.y, true, true);
+            if (!r.ok) { out[n] = null; continue; }
+            r.b.state = 'idle'; r.b.buildEnd = 0;
+            Sofia3D.rebuild();
+            out[n] = { h: Sofia3D.hash, v: Sofia3D.counts.city, s: BUILDINGS[n].size.join('x') };
+            g.demolish(r.b);
+            Sofia3D.rebuild();
+          }
+          return { out, spot };
+        }""")
+        groups = {}
+        for n, v in (art.get("out") or {}).items():
+            if v:
+                groups.setdefault(v["s"], []).append((n, v["h"]))
+        clashes = []
+        for size, items in groups.items():
+            if len(items) < 2:
+                continue
+            hs = [h for _, h in items]
+            if len(set(hs)) != len(hs):
+                clashes.append([n for n, _ in items])
+        res.append(("PASS " if not clashes and groups else "FAIL ") +
+                   "each art draws its own mesh :: " + str(clashes) +
+                   " plots " + str({k: len(v) for k, v in groups.items()}))
+
+        # ---- a plot under construction is drawn, and it is not the finished one ----
+        site = await pg.evaluate("""() => {
+          const g = __sn.game;
+          let r = { ok: false };
+          for (let y = 20; y < 60 && !r.ok; y++) for (let x = 20; x < 60 && !r.ok; x++) r = g.place('panel', x, y, true, true);
+          if (!r.ok) return { error: 'no plot' };
+          const b = r.b;
+          const idle = Sofia3D.counts.city;
+          b.state = 'build'; b.builtTurn = g.turn; b.buildEnd = g.turn + 4;
+          Sofia3D.rebuild();
+          const building = { v: Sofia3D.counts.city, h: Sofia3D.hash };
+          g.demolish(b);
+          Sofia3D.rebuild();
+          const bare = Sofia3D.counts.city;
+          return { idle, site: building.v, bare, h: building.h };
+        }""")
+        ok_site = site.get("site", 0) > site.get("bare", 0) and site.get("site") != site.get("idle")
+        res.append(("PASS " if ok_site else "FAIL ") +
+                   "a plot under construction is drawn :: " + str(site))
+
         night = await pg.evaluate("""() => {
           const t0 = __sn.game.t;
           __sn.game.t = 900;

@@ -29,6 +29,31 @@ const Sofia3D = (() => {
     0, 0, -2 / (f - n), 0,
     -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1
   ]);
+  /* The 2D board is a 2:1 isometric projection: one tile right is twice as
+     many pixels across as it is down, which is a camera at 30 degrees with a
+     square yaw. The 3D camera sits at that angle and projects orthographically,
+     so a building lands in the same place in both views and only its depth is
+     new. Perspective would make the near corner larger than the far one, and
+     that is what makes a 3D city look like a different city. */
+  const FOV = .72;
+  const ISO_PITCH = Math.PI / 6, ISO_YAW = Math.PI / 4;
+
+  const camEye = () => {
+    const cp = Math.cos(cam.pitch);
+    return [cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
+            cam.ty + Math.sin(cam.pitch) * cam.dist,
+            cam.tz + Math.cos(cam.yaw) * cp * cam.dist];
+  };
+  function camMatrix(w, h) {
+    const eye = camEye();
+    const view = lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]);
+    const halfH = Math.tan(FOV / 2) * cam.dist;
+    const proj = cam.persp
+      ? perspective(FOV, w / h, .5, 900)
+      : ortho(-halfH * w / h, halfH * w / h, -halfH, halfH, .5, 1400);
+    return mul(proj, view);
+  }
+
   const lookAt = (eye, at, up) => {
     let zx = eye[0] - at[0], zy = eye[1] - at[1], zz = eye[2] - at[2];
     let l = Math.hypot(zx, zy, zz) || 1; zx /= l; zy /= l; zz /= l;
@@ -101,6 +126,15 @@ const Sofia3D = (() => {
          and walls, so a lawn reads as grass and not as a painted plane */
       float g = hash(floor(vPos.xz * 3.0) + floor(vPos.y * 3.0));
       c *= 1.0 + (g - .5) * .05;
+      /* a glint off glass and a cool rim on the silhouette: without them a lit
+         box is flat, and the whole street reads as one material */
+      vec3 V = normalize(uEye - vPos);
+      vec3 n = normalize(vNrm);
+      vec3 H = normalize(uSun + V);
+      float spec = pow(max(dot(n, H), 0.0), 42.0) * (0.22 + vEm * 0.55);
+      c += vec3(1.0, .95, .86) * spec * sh * (1.0 - vFlat) * (1.0 - uNight * .7);
+      float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0);
+      c += uFogCol * rim * 0.12 * (1.0 - vFlat);
       float fog = clamp((length(vPos - uEye) - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
       gl_FragColor = vec4(mix(c, uFogCol, fog), 1.0);
     }`;
@@ -451,7 +485,7 @@ const Sofia3D = (() => {
   const instOffA = [], instSizeA = [], instTintA = [];
   let wxBuf = null, wxV = [], wxN = 0, flash = 0, onTap = null;
   const lightVP = new Float32Array(16);
-  const cam = { yaw: .78, pitch: .95, dist: 52, tx: 48, ty: 1.2, tz: 48 };
+  const cam = { yaw: Math.PI / 4, pitch: Math.PI / 6, dist: 52, tx: 48, ty: 1.2, tz: 48, persp: false };
   const dynV = [];
   let out = null, dynArr = new Float32Array(0);
   /* scratch typed buffers, reused: converting a million numbers into a fresh
@@ -462,7 +496,10 @@ const Sofia3D = (() => {
     glBuf.bufferData(gl.ARRAY_BUFFER, a.subarray(0, src.length), gl.STATIC_DRAW);
     return a;
   }
-  const sun = { dir: [0.4, 0.8, 0.35], col: [1, .96, .9], night: 0 };
+  /* raking light from the front-right: the two faces the camera can see both
+     catch sun, and the shadows fall away from the viewer instead of into the
+     street we are looking at */
+  const sun = { dir: [0.52, 0.66, 0.54], col: [1, .96, .9], night: 0 };
 
   let shaderLogs = [];
   function shader(type, src) {
@@ -509,19 +546,43 @@ const Sofia3D = (() => {
 
   const GLASS = rgb('#2c3a4a'), GLASS_LIT = rgb('#ffd48a');
 
+  const FRAME = rgb('#efe7d6');
+
+  /* a pane with a frame round it, a mullion and a sill: at arm's length the
+     difference between a wall with holes and a wall with windows */
   function windows(x0, z0, x1, z1, y0, y1) {
     const floors = Math.min(5, Math.max(1, Math.round((y1 - y0) / .5)));
     const fh = (y1 - y0) / floors;
+    const near = detail <= 1;
     const face = (u0, u1, at, along, n) => {
       const cols = Math.min(3, Math.max(1, Math.round(Math.abs(u1 - u0) / .45)));
       const w = (u1 - u0) / cols;
+      /* 16-bit depth buffers on phones resolve about 2 cm at the far plane
+         used here, so a pane 3 mm proud of its frame came out as static */
+      const out = along === 'x' ? (n[2] > 0 ? .03 : -.03) : (n[0] > 0 ? .03 : -.03);
       for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) {
         const a = u0 + w * (c + .5) - w * .2, b = u0 + w * (c + .5) + w * .2;
         const yb = y0 + fh * f + fh * .32, yt = yb + fh * .4;
         const k = Math.abs(Math.sin((u0 * 12.9898 + at * 78.233 + f * 3.7 + c * 9.1) * 43758.5)) % 1;
         const em = k > .28 ? .35 + k * .65 : 0;
-        if (along === 'x') quad([a, yb, at], [b, yb, at], [b, yt, at], [a, yt, at], n, GLASS, em);
-        else quad([at, yb, a], [at, yb, b], [at, yt, b], [at, yt, a], n, GLASS, em);
+        const at2 = at + out * .4, at3 = at + out;
+        if (along === 'x') {
+          quad([a - .017, yb - .02, at2], [b + .017, yb - .02, at2], [b + .017, yt + .02, at2], [a - .017, yt + .02, at2], n, FRAME);
+          quad([a, yb, at3], [b, yb, at3], [b, yt, at3], [a, yt, at3], n, GLASS, em);
+          if (near) {
+            const m = (a + b) / 2;
+            quad([m - .006, yb, at3 + out * .3], [m + .006, yb, at3 + out * .3], [m + .006, yt, at3 + out * .3], [m - .006, yt, at3 + out * .3], n, FRAME);
+            box(a - .022, at, b + .022, at + out * 1.4, yb - .032, yb - .012, FRAME, false);
+          }
+        } else {
+          quad([at2, yb - .02, a - .017], [at2, yb - .02, b + .017], [at2, yt + .02, b + .017], [at2, yt + .02, a - .017], n, FRAME);
+          quad([at3, yb, a], [at3, yb, b], [at3, yt, b], [at3, yt, a], n, GLASS, em);
+          if (near) {
+            const m = (a + b) / 2;
+            quad([at3 + out * .3, yb, m - .006], [at3 + out * .3, yb, m + .006], [at3 + out * .3, yt, m + .006], [at3 + out * .3, yt, m - .006], n, FRAME);
+            box(at, a - .022, at + out * 1.4, b + .022, yb - .032, yb - .012, FRAME, false);
+          }
+        }
       }
     };
     face(x0 + .06, x1 - .06, z0 - .01, 'x', [0, 0, -1]);
@@ -530,22 +591,37 @@ const Sofia3D = (() => {
     face(z0 + .06, z1 - .06, x1 + .01, 'z', [1, 0, 0]);
   }
 
+  const lerp3 = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t];
+
+  /* a slope laid in courses: the tile lines are what make a roof read as a
+     roof and not as a coloured triangle */
+  function courses(p0, p1, q0, q1, n, col, rows) {
+    for (let i = 0; i < rows; i++) {
+      const t0 = i / rows, t1 = (i + 1) / rows;
+      quad(lerp3(p0, q0, t0), lerp3(p1, q1, t0), lerp3(p1, q1, t1), lerp3(p0, q0, t1), n,
+           shade(col, 1 - (i % 2) * .03 - t0 * .05));
+    }
+  }
+
   /* a pitched roof with two slopes; `axis` is the direction of the ridge */
   function gable(x0, z0, x1, z1, y, rise, axis, col, over) {
     const o = over === undefined ? .06 : over;
     const ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o;
+    const rows = Math.max(2, Math.min(4, Math.round(rise / .13)));
     if (axis === 'x') {
       const zc = (az0 + az1) / 2, ry = y + rise;
-      quad([ax0, y, az0], [ax1, y, az0], [ax1, ry, zc], [ax0, ry, zc], [0, .72, -.7], shade(col, 1.06));
-      quad([ax1, y, az1], [ax0, y, az1], [ax0, ry, zc], [ax1, ry, zc], [0, .72, .7], shade(col, .95));
+      courses([ax0, y, az0], [ax1, y, az0], [ax0, ry, zc], [ax1, ry, zc], [0, .72, -.7], shade(col, 1.08), rows);
+      courses([ax1, y, az1], [ax0, y, az1], [ax1, ry, zc], [ax0, ry, zc], [0, .72, .7], shade(col, .95), rows);
       tri([ax0, y, az0], [ax0, y, az1], [ax0, ry, zc], [-1, 0, 0], shade(col, .8));
       tri([ax1, y, az1], [ax1, y, az0], [ax1, ry, zc], [1, 0, 0], shade(col, .74));
+      box(ax0 - .01, zc - .035, ax1 + .01, zc + .035, ry - .005, ry + .035, shade(col, 1.14), false);
     } else {
       const xc = (ax0 + ax1) / 2, ry = y + rise;
-      quad([ax1, y, az0], [ax1, y, az1], [xc, ry, az1], [xc, ry, az0], [.7, .72, 0], shade(col, 1.06));
-      quad([ax0, y, az1], [ax0, y, az0], [xc, ry, az0], [xc, ry, az1], [-.7, .72, 0], shade(col, .95));
+      courses([ax1, y, az0], [ax1, y, az1], [xc, ry, az1], [xc, ry, az0], [.7, .72, 0], shade(col, 1.08), rows);
+      courses([ax0, y, az1], [ax0, y, az0], [xc, ry, az0], [xc, ry, az1], [-.7, .72, 0], shade(col, .95), rows);
       tri([ax0, y, az0], [ax1, y, az0], [xc, ry, az0], [0, 0, -1], shade(col, .8));
       tri([ax1, y, az1], [ax0, y, az1], [xc, ry, az1], [0, 0, 1], shade(col, .74));
+      box(xc - .035, az0 - .01, xc + .035, az1 + .01, ry - .005, ry + .035, shade(col, 1.14), false);
     }
   }
 
@@ -555,16 +631,17 @@ const Sofia3D = (() => {
     const ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o;
     const long = (ax1 - ax0) >= (az1 - az0);
     const ry = y + rise;
+    const rows = Math.max(2, Math.min(4, Math.round(rise / .13)));
     if (long) {
       const zc = (az0 + az1) / 2, k = Math.min((ax1 - ax0) * .3, (az1 - az0) * .5);
-      quad([ax0, y, az1], [ax1, y, az1], [ax1 - k, ry, zc], [ax0 + k, ry, zc], [0, .7, .7], shade(col, 1.02));
-      quad([ax1, y, az0], [ax0, y, az0], [ax0 + k, ry, zc], [ax1 - k, ry, zc], [0, .7, -.7], shade(col, 1.08));
+      courses([ax0, y, az1], [ax1, y, az1], [ax0 + k, ry, zc], [ax1 - k, ry, zc], [0, .7, .7], shade(col, 1.02), rows);
+      courses([ax1, y, az0], [ax0, y, az0], [ax1 - k, ry, zc], [ax0 + k, ry, zc], [0, .7, -.7], shade(col, 1.08), rows);
       tri([ax0, y, az0], [ax0, y, az1], [ax0 + k, ry, zc], [-.7, .7, 0], shade(col, .88));
       tri([ax1, y, az1], [ax1, y, az0], [ax1 - k, ry, zc], [.7, .7, 0], shade(col, .78));
     } else {
       const xc = (ax0 + ax1) / 2, k = Math.min((az1 - az0) * .3, (ax1 - ax0) * .5);
-      quad([ax1, y, az0], [ax1, y, az1], [xc, ry, az1 - k], [xc, ry, az0 + k], [.7, .7, 0], shade(col, 1.02));
-      quad([ax0, y, az1], [ax0, y, az0], [xc, ry, az0 + k], [xc, ry, az1 - k], [-.7, .7, 0], shade(col, 1.08));
+      courses([ax1, y, az0], [ax1, y, az1], [xc, ry, az0 + k], [xc, ry, az1 - k], [.7, .7, 0], shade(col, 1.02), rows);
+      courses([ax0, y, az1], [ax0, y, az0], [xc, ry, az1 - k], [xc, ry, az0 + k], [-.7, .7, 0], shade(col, 1.08), rows);
       tri([ax0, y, az0], [ax1, y, az0], [xc, ry, az0 + k], [0, .7, -.7], shade(col, .88));
       tri([ax1, y, az1], [ax0, y, az1], [xc, ry, az1 - k], [0, .7, .7], shade(col, .78));
     }
@@ -820,6 +897,11 @@ const Sofia3D = (() => {
     mineral: { roof: 'flat', wall: '#e0e6e4', roofc: '#8a9a96' }
   };
 
+  /* buildings of one art are not one colour: a street of six identical creams
+     reads as a texture, six creams with a shift read as six houses */
+  const WALL_TINT = [[1, 1, 1], [1.03, .99, .93], [.95, 1, .97], [1.04, .97, .9], [.94, .97, 1.03], [1.02, 1, .88]];
+  const tint = (c, t) => [c[0] * t[0], c[1] * t[1], c[2] * t[2]];
+
   const heightOf = b => {
     const base = { home: 1.15, prod: 1.25, service: 1.2, park: .25, deco: .45, landmark: 2.2 }[b.cat] || 1.1;
     const defn = BUILDINGS[b.type] || {};
@@ -863,23 +945,399 @@ const Sofia3D = (() => {
 
   /* One building into `out`. Kept apart from build() so its vertices can be
      cached: a placed house must not cost a redraw of every other house. */
+
+
+  /* how far along a plot under construction is, from the turn it was placed */
+  const progressOf = b => {
+    const t = (game && game.turn) || 0;
+    const from = b.builtTurn === undefined ? t : b.builtTurn;
+    const span = Math.max(1, (b.buildEnd || from + 1) - from);
+    return Math.max(0, Math.min(1, (t - from) / span));
+  };
+
+  /* a plot under construction: earth, a rising shell, scaffold and materials.
+     It is what the 2D board draws, so the two views agree while you wait. */
+  function emitSite(b) {
+    const x0 = b.x + .09, z0 = b.y + .09, x1 = b.x + b.w - .09, z1 = b.y + b.h - .09;
+    const h = Math.max(.6, heightOf(b)), p = progressOf(b);
+    const earth = rgb('#b3a486'), shell = rgb('#d9d0c0'), timber = rgb('#c2a469');
+    quad([x0, .015, z0], [x1, .015, z0], [x1, .015, z1], [x0, .015, z1], [0, 1, 0], earth);
+    const up = Math.max(.1, h * p);
+    box(x0 + .04, z0 + .04, x1 - .04, z1 - .04, 0, up, shell, false);
+    for (const sx of [0, 1]) for (const sz of [0, 1]) {
+      const px = sx ? x1 - .03 : x0 + .03, pz = sz ? z1 - .03 : z0 + .03;
+      box(px - .022, pz - .022, px + .022, pz + .022, 0, h * 1.04, timber, false);
+    }
+    for (const f of [.34, .68]) {
+      const y = h * f;
+      box(x0 + .03, z0 + .015, x1 - .03, z0 + .045, y, y + .03, timber, false);
+      box(x0 + .03, z1 - .045, x1 - .03, z1 - .015, y, y + .03, timber, false);
+    }
+    /* a sand heap and a stack of blocks by the gate */
+    cone(x0 + .18, z1 - .16, .02, .11, .16, 10, rgb('#d6c69c'));
+    stack(x1 - .2, z1 - .18, .24, .18, .16, rgb('#c8bda8'));
+  }
+
+  /* ---------- the plots that are not buildings ----------
+     A garden is not a green rectangle with three trees on it: a rose garden is
+     beds and a pergola, a vineyard is rows on posts, a playground is sand and a
+     slide. Each one is drawn from the plot, so the same art works at 1x1 and
+     at 3x3. */
+  function groundProps(kind, b, x0, z0, x1, z1) {
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const near = detail <= 1;
+    const lawn = rgb('#7f9f5e'), gravel = rgb('#c2b79f'), water = rgb('#6f97b5');
+    const edge = Math.min(w, d) * .12;
+
+    const lawnQuad = (col) => quad([x0, .015, z0], [x1, .015, z0], [x1, .015, z1], [x0, .015, z1], [0, 1, 0], col);
+
+    if (kind === 'rosegarden' || kind === 'rosealley' || kind === 'borisovagarden' || kind === 'garden' || kind === 'flowerbed') {
+      lawnQuad(shade(lawn, 1.04));
+      /* a gravel walk down the middle, beds either side of it */
+      quad([x0, .025, cz - .11], [x1, .025, cz - .11], [x1, .025, cz + .11], [x0, .025, cz + .11], [0, 1, 0], gravel);
+      const rows = w > 1.3 ? 3 : 2;
+      for (let r = 0; r < rows; r++) {
+        const zz = z0 + .1 + (r + .5) * ((d - .2) / rows);
+        if (Math.abs(zz - cz) < .16) continue;
+        const hue = rgb([PROP.rose, PROP.rose2, '#e8c96a', '#e8e2d6'][r % 4]);
+        bed(x0 + .1, zz - .075, x1 - .1, zz + .075, hue);
+      }
+      /* a hedge along the back, a pergola over the walk when there is room */
+      box(x0, z0, x1, z0 + .07, .02, .34, rgb(PROP.leaf), false);
+      if (near && w > 1.15 && d > 1.15) {
+        pergola(cx, z0 + d * .22, Math.min(w * .5, 1.1), Math.min(d * .22, .5), rgb(PROP.rose2));
+      }
+      tree(x0 + .22, z1 - .22, .75);
+      if (w > 1.5) tree(x1 - .22, z1 - .22, .68);
+      return;
+    }
+    if (kind === 'vineyard') {
+      lawnQuad(shade(lawn, .96));
+      const rows = Math.max(2, Math.round(d / .34));
+      for (let r = 0; r < rows; r++) {
+        const zz = z0 + .12 + r * ((d - .24) / Math.max(1, rows - 1));
+        for (let i = 0; i < 3; i++) box(x0 + .12 + i * ((w - .24) / 2) - .02, zz - .02, x0 + .12 + i * ((w - .24) / 2) + .02, zz + .02, .02, .42, rgb(PROP.dark), false);
+        box(x0 + .1, zz - .06, x1 - .1, zz + .06, .42, .56, rgb(PROP.leaf), false);
+      }
+      if (near && w > 1.1) {
+        box(x1 - .42, z0 + .1, x1 - .12, z0 + .36, .02, .5, rgb('#cdc4ae'), false);
+        gable(x1 - .44, z0 + .08, x1 - .1, z0 + .38, .5, .18, 'z', rgb('#9a5b4a'), .02);
+      }
+      return;
+    }
+    if (kind === 'playground') {
+      quad([x0 + .08, .02, z0 + .08], [x1 - .08, .02, z0 + .08], [x1 - .08, .02, z1 - .08], [x0 + .08, .02, z1 - .08], [0, 1, 0], rgb('#d8c9a4'));
+      box(x0 + .16, z1 - .44, x0 + .3, z1 - .3, .02, .5, rgb('#c85a48'), false);
+      quad([x0 + .3, .5, z1 - .44], [x0 + .52, .02, z1 - .3], [x0 + .52, .02, z1 - .2], [x0 + .3, .5, z1 - .22], [.6, .6, 0], rgb('#e0b45c'));
+      for (const sx of [-1, 1]) box(cx + sx * .26 - .02, z1 - .2, cx + sx * .26 + .02, z1 - .16, .02, .72, rgb(PROP.steel), false);
+      box(cx - .28, z1 - .2, cx + .28, z1 - .16, .7, .74, rgb('#c85a48'), false);
+      return;
+    }
+    if (kind === 'pond') {
+      lawnQuad(lawn);
+      quad([x0 + .12, .03, z0 + .12], [x1 - .12, .03, z0 + .12], [x1 - .12, .03, z1 - .12], [x0 + .12, .03, z1 - .12], [0, 1, 0], water);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.3, r = .22 + (i % 3) * .07;
+        box(cx + Math.cos(a) * r - .05, cz + Math.sin(a) * r - .05, cx + Math.cos(a) * r + .05, cz + Math.sin(a) * r + .05, .02, .09, rgb('#9a9689'), false);
+      }
+      return;
+    }
+    if (kind === 'zoo' || kind === 'stadium' || kind === 'square' || kind === 'serdica') {
+      lawnQuad(shade(lawn, .98));
+      /* a low stone edge and a few ruins of columns, which is what Serdica is */
+      for (let i = 0; i < 4; i++) {
+        const px = x0 + .2 + (i % 2) * (w - .4);
+        const pz = z0 + .2 + ((i / 2) | 0) * (d - .4);
+        cylinder(px, pz, .02, .38 + (i % 2) * .12, .05, 10, rgb('#d9d2c2'));
+      }
+      if (near && w > 1.2) box(x0 + .12, z1 - .16, x1 - .12, z1 - .08, .02, .22, rgb('#c9c2b2'), false);
+      return;
+    }
+    /* everything else keeps a lawn and a tree or two */
+    lawnQuad(lawn);
+    const n = w > 1.4 ? 3 : 2;
+    for (let k = 0; k < n; k++) {
+      tree(x0 + .3 + ((k * 1.7) % Math.max(.2, w - .6)), z0 + .3 + ((k * 2.3) % Math.max(.2, d - .6)), .9 + (k % 2) * .25);
+    }
+  }
+
+  /* ---------- props ----------
+     Two boxes with the same roof are the same building at a glance, which is
+     why a sawmill read as a rose garden. Every art gets a prop that says what
+     happens inside it: logs and a chimney for the mill, beds and a pergola for
+     the roses, a pit and blocks for the quarry. They are sized from the plot,
+     so they fit a 1x1 kiosk and a 3x3 works the same way. */
+  const PROP = {
+    wood: '#8a6a44', dark: '#63482f', copper: '#b06a3c', steel: '#8d979c',
+    stone: '#b3ada0', brick: '#a4644c', canvas: '#ded3bb', soil: '#7a5f42',
+    rose: '#c8495c', rose2: '#e07a92', leaf: '#5f8046', leaf2: '#789a55',
+    gold: '#d8b34f', white: '#efe9dc'
+  };
+
+  /* a bar lying along x or z: logs, planks, rails, barrels on their side */
+  function barX(x0, x1, z, y, r, seg, col) {
+    const n = seg || 8, cx0 = x0, cx1 = x1;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+      const y0 = y + Math.cos(a0) * r, z0 = z + Math.sin(a0) * r;
+      const y1 = y + Math.cos(a1) * r, z1 = z + Math.sin(a1) * r;
+      triN([cx0, y0, z0], [0, Math.cos(a0), Math.sin(a0)], [cx1, y0, z0], [0, Math.cos(a0), Math.sin(a0)],
+           [cx1, y1, z1], [0, Math.cos(a1), Math.sin(a1)], col);
+      triN([cx0, y0, z0], [0, Math.cos(a0), Math.sin(a0)], [cx1, y1, z1], [0, Math.cos(a1), Math.sin(a1)],
+           [cx0, y1, z1], [0, Math.cos(a1), Math.sin(a1)], col);
+    }
+    for (const x of [x0, x1]) {
+      const sx = x === x0 ? -1 : 1;
+      for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+        triN([x, y, z], [sx, 0, 0],
+             [x, y + Math.cos(a0) * r, z + Math.sin(a0) * r], [sx, 0, 0],
+             [x, y + Math.cos(a1) * r, z + Math.sin(a1) * r], [sx, 0, 0], shade(col, .9));
+      }
+    }
+  }
+  function barZ(x, z0, z1, y, r, seg, col) {
+    const n = seg || 8;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+      const y0 = y + Math.cos(a0) * r, x0 = x + Math.sin(a0) * r;
+      const y1 = y + Math.cos(a1) * r, x1 = x + Math.sin(a1) * r;
+      triN([x0, y0, z0], [Math.sin(a0), Math.cos(a0), 0], [x0, y0, z1], [Math.sin(a0), Math.cos(a0), 0],
+           [x1, y1, z1], [Math.sin(a1), Math.cos(a1), 0], col);
+      triN([x0, y0, z0], [Math.sin(a0), Math.cos(a0), 0], [x1, y1, z1], [Math.sin(a1), Math.cos(a1), 0],
+           [x1, y1, z0], [Math.sin(a1), Math.cos(a1), 0], col);
+    }
+  }
+
+  /* a stack of logs, the way a mill keeps them: lying across the yard */
+  function logPile(cx, cz, w, d, rows) {
+    const col = rgb(PROP.wood), dark = rgb(PROP.dark);
+    for (let r = 0; r < rows; r++) {
+      const n = Math.max(1, Math.round(d / .15) - (r % 2));
+      for (let i = 0; i < n; i++) {
+        const z = cz - d / 2 + .07 + i * .15 + (r % 2) * .07;
+        barX(cx - w / 2, cx + w / 2, z, .075 + r * .14, .07, 6, i % 3 ? col : dark);
+      }
+    }
+  }
+
+  /* a plank or brick stack: three courses, shrinking */
+  function stack(cx, cz, w, d, h, col) {
+    let ww = w, dd = d;
+    for (let i = 0; i < 3; i++) {
+      box(cx - ww / 2, cz - dd / 2, cx + ww / 2, cz + dd / 2, i * h / 3, (i + 1) * h / 3, shade(col, 1 - i * .03));
+      ww *= .86; dd *= .86;
+    }
+  }
+
+  /* the works chimney, with a soot cap */
+  function worksChimney(x, z, y, tall, col) {
+    const r = .075;
+    cylinder(x, z, y, y + tall, r, 10, col);
+    cylinder(x, z, y + tall, y + tall + .05, r * 1.35, 10, shade(col, .78));
+  }
+
+  /* a sign board over the door: the cheapest way to tell two shops apart */
+  function signBoard(cx, z, y, w, col) {
+    box(cx - w / 2, z + .01, cx + w / 2, z + .05, y, y + .13, shade(col, .96), false);
+    box(cx - w / 2 + .03, z + .05, cx + w / 2 - .03, z + .06, y + .04, y + .09, rgb(PROP.white), false, .55);
+  }
+
+  /* a flower bed: soil, a hedge of leaves and a row of blooms */
+  function bed(x0, z0, x1, z1, hue) {
+    box(x0, z0, x1, z1, .01, .05, rgb(PROP.soil), false);
+    const n = Math.max(2, Math.round((x1 - x0) / .1));
+    for (let i = 0; i < n; i++) {
+      const x = x0 + (x1 - x0) * ((i + .5) / n);
+      box(x - .04, z0 + .03, x + .04, z1 - .03, .05, .12, rgb(PROP.leaf2), false);
+      box(x - .03, z0 + .04, x + .03, z1 - .04, .12, .16, hue, false);
+    }
+  }
+
+  /* an arch of roses over a path */
+  function pergola(cx, cz, w, d, col) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      box(cx + sx * w / 2 - .03, cz + sz * d / 2 - .03, cx + sx * w / 2 + .03, cz + sz * d / 2 + .03,
+          .02, 1.05, rgb(PROP.wood), false);
+    }
+    for (const sz of [-1, 1]) box(cx - w / 2, cz + sz * d / 2 - .04, cx + w / 2, cz + sz * d / 2 + .04, 1.02, 1.1, rgb(PROP.wood), false);
+    for (let i = 0; i < 4; i++) {
+      const z = cz - d / 2 + d * (i / 3);
+      box(cx - w / 2, z - .02, cx + w / 2, z + .02, 1.1, 1.15, rgb(PROP.leaf), false);
+    }
+    box(cx - w / 2, cz - d / 2, cx + w / 2, cz - d / 2 + .06, 1.05, 1.2, col, false);
+    box(cx - w / 2, cz + d / 2 - .06, cx + w / 2, cz + d / 2, 1.05, 1.2, col, false);
+  }
+
+  /* which arts pull the building back and keep a working yard in front */
+  const YARD = {
+    sawmill: 1, quarry: 1, farm: 1, brewery: 1, winery: 1, distillery: 1, rakia: 1,
+    brick: 1, halite: 1, market: 1, womensmarket: 1, metro: 1, school: 1
+  };
+
+  /* the thing that makes a building read at a glance */
+  function props(kind, x0, x1, yz0, yz1, bz, h, wall, roofCol) {
+    const w = x1 - x0, d = Math.max(.14, yz1 - yz0), cx = (x0 + x1) / 2, cz = (yz0 + yz1) / 2;
+    const near = detail <= 1;
+    switch (kind) {
+      case 'sawmill': {
+        logPile(x0 + w * .27, cz, Math.min(w * .44, .95), d * .78, near ? 3 : 1);
+        stack(x1 - w * .17, cz, Math.min(w * .24, .4), d * .58, .24, rgb(PROP.wood));
+        worksChimney(x1 - .09, yz0 + .1, 0, h + .5, rgb(PROP.brick));
+        if (near) {
+          /* the blade over a bench, open to the street */
+          box(x0 + .05, yz0 + .02, x0 + .34, yz0 + .12, .02, .38, shade(wall, .92), false);
+          cylinder(x0 + .2, yz0 + .07, .38, .46, .1, 12, rgb(PROP.steel));
+        }
+        break;
+      }
+      case 'quarry': {
+        const pit = rgb(PROP.stone);
+        quad([x0 + .1, .03, yz0 + .03], [x1 - .1, .03, yz0 + .03],
+             [x1 - .16, -.12, yz1 - .03], [x0 + .16, -.12, yz1 - .03], [0, 1, 0], shade(pit, .68));
+        for (let i = 0; i < 3; i++) {
+          const bx = x0 + .18 + (i % 2) * .34, bz = cz + ((i / 2) | 0) * .16;
+          box(bx - .1, bz - .07, bx + .1, bz + .07, .02, .15, shade(pit, 1.02 + i * .02), false);
+        }
+        box(x1 - .22, yz0 + .04, x1 - .06, yz1 - .04, .02, .42, rgb(PROP.steel), false);
+        break;
+      }
+      case 'farm': {
+        const crop = rgb('#a8b45c');
+        for (let i = 0; i < 3; i++) {
+          const z = yz0 + .02 + i * (d - .04) / 3;
+          box(x0 + .06, z, x1 - w * .3, z + Math.max(.06, d / 3 - .04), .02, .18, shade(crop, 1 - i * .05), false);
+        }
+        if (near) {
+          cylinder(x1 - w * .14, cz, .02, h * .78, .14, 12, rgb(PROP.white));
+          dome(x1 - w * .14, cz, h * .78, .14, .16, 12, shade(rgb(PROP.steel), 1.1));
+        }
+        break;
+      }
+      case 'brewery': case 'winery': case 'distillery': case 'rakia': {
+        for (let i = 0; i < 2; i++) {
+          const bx = x0 + .16 + i * .26;
+          cylinder(bx, cz, .02, .34, .12, 12, rgb(PROP.copper));
+          cone(bx, cz, .34, .13, .13, 12, shade(rgb(PROP.copper), 1.14));
+        }
+        if (near) for (let i = 0; i < 3; i++) {
+          barX(x1 - .34, x1 - .12, cz - d * .22 + i * d * .22, .1, .075, 8, rgb(PROP.dark));
+        }
+        worksChimney(x1 - .07, yz0 + .08, 0, h + .35, rgb(PROP.brick));
+        break;
+      }
+      case 'brick': {
+        stack(x0 + .2, cz, .3, d * .6, .28, rgb(PROP.brick));
+        stack(x0 + .5, cz + .04, .22, d * .45, .2, shade(rgb(PROP.brick), .9));
+        worksChimney(x1 - .08, yz0 + .08, 0, h + .7, rgb(PROP.brick));
+        break;
+      }
+      case 'halite': {
+        for (let i = 0; i < 2; i++) cone(x0 + .2 + i * .3, cz, .02, .18, .28 - i * .06, 12, rgb('#e8e6df'));
+        break;
+      }
+      case 'school': {
+        box(x1 - .1, yz0 + .04, x1 - .04, yz0 + .1, 0, h + .8, rgb(PROP.steel), false);
+        quad([x1 - .04, h + .8, yz0 + .07], [x1 + .3, h + .8, yz0 + .07],
+             [x1 + .3, h + .58, yz0 + .07], [x1 - .04, h + .58, yz0 + .07], [0, 0, -1], rgb('#c8d8e8'), .25);
+        break;
+      }
+      case 'metro': {
+        box(x0 + .06, yz0 + .02, x1 - .06, yz1 - .02, .02, .05, rgb('#c9c2b2'), false);
+        for (const sx of [.18, .82]) box(x0 + w * sx - .02, yz0 + .04, x0 + w * sx + .02, yz0 + .08, .05, .46, rgb(PROP.steel), false);
+        box(x0 + .1, yz0 + .04, x1 - .1, yz0 + .12, .46, .52, rgb('#c8493f'), false, .3);
+        break;
+      }
+      case 'market': case 'womensmarket': {
+        const n = w > 1.6 ? 3 : 2;
+        for (let i = 0; i < n; i++) {
+          const sx = x0 + w * ((i + .5) / n), sw = Math.min(w / n - .08, .42);
+          box(sx - sw / 2, cz - d * .3, sx + sw / 2, cz + d * .3, .02, .28, rgb(PROP.canvas), false);
+          for (let k = 0; k < 4; k++) {
+            box(sx - sw / 2 + k * sw / 4, cz + d * .3 - .02, sx - sw / 2 + (k + 1) * sw / 4, cz + d * .3 + .02,
+                .28, .4, rgb(k % 2 ? '#c8493f' : PROP.white), false);
+          }
+        }
+        break;
+      }
+      case 'hospital': case 'clinic': {
+        const red = rgb('#c8493f');
+        box(cx - .04, bz - .2, cx + .04, bz + .2, h + .14, h + .2, red, false, .3);
+        box(cx - .2, bz - .04, cx + .2, bz + .04, h + .14, h + .2, red, false, .3);
+        break;
+      }
+      case 'police': {
+        box(cx - .07, bz - .07, cx + .07, bz + .07, h + .14, h + .26, rgb('#3a6fd8'), false, .8);
+        break;
+      }
+      case 'firestation': {
+        for (let i = 0; i < 2; i++) {
+          const gx = x0 + w * (.22 + i * .38);
+          quad([gx - .16, .02, yz0 + .005], [gx + .16, .02, yz0 + .005],
+               [gx + .16, h * .62, yz0 + .005], [gx - .16, h * .62, yz0 + .005], [0, 0, -1], rgb('#5b5f63'), false);
+        }
+        break;
+      }
+      case 'pharmacy': {
+        const g = rgb('#4f9d6a');
+        box(cx - .035, yz0 + .01, cx + .035, yz0 + .05, .5, .78, g, false, .5);
+        box(cx - .12, yz0 + .025, cx + .12, yz0 + .04, .62, .66, g, false, .5);
+        break;
+      }
+      case 'bakery': case 'cafe': case 'grocery': case 'kiosk': {
+        if (near) signBoard(cx, yz0, .74, Math.min(w * .5, .42), rgb((ART[kind] && ART[kind].shop) || '#b06a3c'));
+        break;
+      }
+      case 'watertower': {
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          box(cx + sx * .2 - .025, bz + sz * .18 - .025, cx + sx * .2 + .025, bz + sz * .18 + .025, h, h + .7, rgb(PROP.steel), false);
+        }
+        cylinder(cx, bz, h + .7, h + 1.25, .3, 14, rgb('#9aa4a8'));
+        cone(cx, bz, h + 1.25, .32, .2, 14, rgb('#7d878b'));
+        break;
+      }
+      default: {
+        /* every other building still gets one mark of its own */
+        if (near && h > .8) signBoard(cx, yz0, h * .72, Math.min(w * .45, .36), shade(rgb(art_colour(kind)), .95));
+        break;
+      }
+    }
+  }
+
+  /* a stable colour per art, for the sign board */
+  const ART_HUE = {
+    bakery: '#c25a3e', cafe: '#7d4a34', grocery: '#5d7a58', kiosk: '#8a9a6a', pharmacy: '#4f9d6a',
+    clinic: '#6f8a83', hospital: '#c8493f', police: '#3a6fd8', school: '#8d7f6b', metro: '#c8493f',
+    library: '#8f887c', theater: '#7c6a58', firestation: '#a4503c', dairy: '#7d8a84',
+    breadfactory: '#a4793e', brewery: '#b06a3c', winery: '#7a5646', distillery: '#8a6a44'
+  };
+  const art_colour = k => ART_HUE[k] || '#9a8f7c';
+
   function emitBuilding(b, roadAt, paved) {
     const defn = BUILDINGS[b.type] || {};
     const art = ART[defn.art] || ART[b.type] || {};
+    const kind = defn.art || b.type;
     const pal = PALETTE[b.cat] || PALETTE.home;
     const v = ((b.id || 0) * 37) % 11;
-    const wall = shade(rgb(art.wall || '#e8dfc9'), .95 + v * .012);
-    const roofCol = shade(rgb(art.roofc || '#8b6b52'), .95 + ((v * 7) % 5) * .02);
-    const x0 = b.x + .07, z0 = b.y + .07, x1 = b.x + b.w - .07, z1 = b.y + b.h - .07;
+    const wall = tint(shade(rgb(art.wall || '#e8dfc9'), .95 + v * .012), WALL_TINT[v % WALL_TINT.length]);
+    const roofCol = tint(shade(rgb(art.roofc || '#8b6b52'), .95 + ((v * 7) % 5) * .02),
+                         WALL_TINT[(v * 3 + 1) % WALL_TINT.length]);
+    const x0 = b.x + .07, z0 = b.y + .07, x1 = b.x + b.w - .07;
+    const zEnd = b.y + b.h - .07;
+    /* a works needs a yard: the building pulls back from the street and the
+       strip in front is where the logs, the silo or the stalls go. Without it
+       the prop sits inside the walls and the plot still reads as a plain box */
+    const yard = YARD[kind] ? Math.min(.55, (zEnd - z0) * .34) : 0;
+    const z1 = zEnd - yard;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const h = heightOf(b);
 
     /* a landmark with a real model is drawn from its own buffer, in buildCity */
     if (MODELS[b.type]) return;
+    if (b.state === 'build') { emitSite(b); return; }
 
     if (art.roof === 'none') {
       /* gardens, benches, statues: what the 2D sprite shows, roughly */
-      const kind = defn.art || b.type;
       if (b.type === 'tree' || kind === 'tree') { tree(cx, cz, 1.15); return; }
       if (kind === 'lamp') {
         cylinder(cx, cz, .11, 1.5, .035, 10, rgb('#4a4f52'));
@@ -908,13 +1366,11 @@ const Sofia3D = (() => {
         }
         return;
       }
-      if (b.cat === 'park' || b.art === 'park' || b.art === 'rosegarden' || b.art === 'vineyard') {
-        quad([x0, .02, z0], [x1, .02, z0], [x1, .02, z1], [x0, .02, z1], [0, 1, 0], rgb('#7f9f5e'));
-        for (let k = 0; k < 3; k++) {
-          const tx = x0 + .35 + ((k * 1.7) % Math.max(.2, x1 - x0 - .7));
-          const tz = z0 + .35 + ((k * 2.3) % Math.max(.2, z1 - z0 - .7));
-          tree(tx, tz, .9 + (k % 2) * .25);
-        }
+      if (b.cat === 'park' || kind === 'park' || kind === 'rosegarden' || kind === 'vineyard' ||
+          kind === 'playground' || kind === 'pond' || kind === 'square' || kind === 'serdica' ||
+          kind === 'zoo' || kind === 'stadium' || kind === 'garden' || kind === 'flowerbed' ||
+          kind === 'borisovagarden' || kind === 'rosealley' || kind === 'vitoshapark') {
+        groundProps(kind === 'vitoshapark' ? 'park' : kind, b, x0, z0, x1, z1);
       } else if (b.art === 'statue' || defn.art === 'statue') {
         box(cx - .16, cz - .16, cx + .16, cz + .16, 0, .3, rgb('#b9b3a6'), false);
         box(cx - .07, cz - .07, cx + .07, cz + .07, .3, .62, rgb('#6d7a6a'), false);
@@ -998,6 +1454,7 @@ const Sofia3D = (() => {
         }
       }
     }
+    props(kind, x0, x1, z1, zEnd, cz, h, wall, roofCol);
   }
 
   /* ---------- the city, in chunks ----------
@@ -1205,7 +1662,8 @@ const Sofia3D = (() => {
     streetTrees(x0, z0, x1, z1, roadAt, paved, blocked);
     for (const b of list) {
       const key = b.type + '|' + b.id + '|' + b.level + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
-        '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail;
+        '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail +
+        (b.state === 'build' ? '|p' + Math.round(progressOf(b) * 6) : '');
       let ent = bCache.get(key);
       if (ent === undefined) {
         if (MODELS[b.type]) {
@@ -1336,7 +1794,9 @@ const Sofia3D = (() => {
       return hh;
     };
     for (const b of g.buildings) {
-      if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
+      /* a plot under construction is drawn as a site, not skipped: the 2D board
+         shows the works from the moment it is placed, and a 3D view where the
+         building simply is not there reads as a building in the wrong place */
       const ck = chunkKey(b.x + b.w / 2, b.y + b.h / 2);
       (groups.get(ck) || groups.set(ck, []).get(ck)).push(b);
       if (MODEL_FILES[b.type] && !MODELS[b.type]) wantModel(b.type);
@@ -1599,7 +2059,7 @@ const Sofia3D = (() => {
     sun.night = night;
     const warm = Math.max(0, 1 - up * 1.6);
     const dayCol = mix([1, .93, .78], [1, .99, .95], Math.min(1, up * 1.3));
-    sun.col = mix(mix(dayCol, [1, .72, .45], warm * .8), [.34, .42, .62], night).map(v => v * .74 * (1 - night * .55));
+    sun.col = mix(mix(dayCol, [1, .72, .45], warm * .8), [.34, .42, .62], night).map(v => v * .86 * (1 - night * .55));
     const skyTop = mix(mix([.36, .55, .82], [.5, .62, .82], warm * .5), [.05, .08, .16], night);
     const skyLow = mix(mix([.72, .82, .9], [.96, .78, .6], warm * .7), [.12, .16, .28], night);
     return { top: skyTop, low: skyLow, night };
@@ -2072,12 +2532,8 @@ const Sofia3D = (() => {
     gl.clearColor(sk.low[0] + lift * .5, sk.low[1] + lift * .5, sk.low[2] + lift * .5, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    const cp = Math.cos(cam.pitch), eye = [
-      cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
-      cam.ty + Math.sin(cam.pitch) * cam.dist,
-      cam.tz + Math.cos(cam.yaw) * cp * cam.dist
-    ];
-    const mvp = mul(perspective(.72, aspect, .5, 700), lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]));
+    const eye = camEye();
+    const mvp = camMatrix(canvas.width, canvas.height);
 
     /* the street first: the shadow pass draws it too */
     instN = 0; instOffA.length = 0; instSizeA.length = 0; instTintA.length = 0;
@@ -2127,8 +2583,11 @@ const Sofia3D = (() => {
     gl.uniform3f(loc.sunCol, sunC[0], sunC[1], sunC[2]);
     /* less bounce than before: a strong key and a soft fill are what make a
        low-poly city read as modelled rather than painted */
-    gl.uniform3f(loc.sky, sk.top[0] * .40 + .10, sk.top[1] * .40 + .10, sk.top[2] * .40 + .10);
-    gl.uniform3f(loc.ground, .17, .17, .14);
+    /* a wall in shadow still catches a lot of sky in a city; at .17 it went
+       grey and every facade read as the same muddy colour */
+    const amb = .17 * (1 - sk.night * .62);
+    gl.uniform3f(loc.sky, sk.top[0] * .52 + amb, sk.top[1] * .52 + amb, sk.top[2] * .52 + amb);
+    gl.uniform3f(loc.ground, .26 - sk.night * .12, .26 - sk.night * .12, .21 - sk.night * .1);
     gl.uniform3f(loc.eye, eye[0], eye[1], eye[2]);
     const fogTint = kind === 'snow' ? [.86, .89, .94] : (kind === 'rain' || kind === 'storm') ? [.62, .66, .72] : sk.low;
     gl.uniform3f(loc.fogCol, fogTint[0] + lift * .3, fogTint[1] + lift * .3, fogTint[2] + lift * .3);
@@ -2157,25 +2616,31 @@ const Sofia3D = (() => {
     const r = canvas.getBoundingClientRect();
     const w = r.width || 1, h = r.height || 1;
     const nx = (px / w) * 2 - 1, ny = 1 - (py / h) * 2;
-    const cp = Math.cos(cam.pitch);
-    const eye = [
-      cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
-      cam.ty + Math.sin(cam.pitch) * cam.dist,
-      cam.tz + Math.cos(cam.yaw) * cp * cam.dist
-    ];
+    const eye = camEye();
     let zx = eye[0] - cam.tx, zy = eye[1] - cam.ty, zz = eye[2] - cam.tz;
     const lz = Math.hypot(zx, zy, zz) || 1; zx /= lz; zy /= lz; zz /= lz;
     let xx = zz, xy = 0, xz = -zx;            /* cross([0,1,0], z) */
     const lx = Math.hypot(xx, xy, xz) || 1; xx /= lx; xy /= lx; xz /= lx;
     const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
-    const tf = Math.tan(.72 / 2) * (w / h);
-    const dx = -zx + xx * nx * tf + yx * ny * Math.tan(.72 / 2);
-    const dy = -zy + xy * nx * tf + yy * ny * Math.tan(.72 / 2);
-    const dz = -zz + xz * nx * tf + yz * ny * Math.tan(.72 / 2);
+    const halfH = Math.tan(FOV / 2) * cam.dist, halfW = halfH * (w / h);
+    let ox, oy, oz, dx, dy, dz;
+    if (cam.persp) {
+      /* a fan of rays from one point */
+      ox = eye[0]; oy = eye[1]; oz = eye[2];
+      dx = -zx + xx * nx * (halfW / cam.dist) + yx * ny * (halfH / cam.dist);
+      dy = -zy + xy * nx * (halfW / cam.dist) + yy * ny * (halfH / cam.dist);
+      dz = -zz + xz * nx * (halfW / cam.dist) + yz * ny * (halfH / cam.dist);
+    } else {
+      /* parallel rays: the camera plane slides, the direction does not */
+      ox = eye[0] + xx * nx * halfW + yx * ny * halfH;
+      oy = eye[1] + xy * nx * halfW + yy * ny * halfH;
+      oz = eye[2] + xz * nx * halfW + yz * ny * halfH;
+      dx = -zx; dy = -zy; dz = -zz;
+    }
     if (Math.abs(dy) < 1e-5) return null;
-    const t = -eye[1] / dy;
+    const t = -oy / dy;
     if (t <= 0) return null;
-    return { x: eye[0] + dx * t, z: eye[2] + dz * t };
+    return { x: ox + dx * t, z: oz + dz * t };
   }
 
   function orbit() {
@@ -2331,13 +2796,7 @@ const Sofia3D = (() => {
     project(x, y, z) {
       const r = canvas.getBoundingClientRect();
       const w = r.width || 1, h = r.height || 1;
-      const cp = Math.cos(cam.pitch);
-      const eye = [
-        cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
-        cam.ty + Math.sin(cam.pitch) * cam.dist,
-        cam.tz + Math.cos(cam.yaw) * cp * cam.dist
-      ];
-      const m = mul(perspective(.72, w / h, .5, 700), lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]));
+      const m = camMatrix(w, h);
       const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
       const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
       const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
@@ -2369,22 +2828,44 @@ const Sofia3D = (() => {
       cam.tx = tx;
       cam.tz = tz;
       cam.ty = 1.2;
-      cam.pitch = .62;
+      cam.pitch = ISO_PITCH;
+      cam.yaw = ISO_YAW;
       cam.dist = Math.max(17, Math.min(64, Math.max(x1 - x0, z1 - z0) * 1.9 + 18));
+      /* open at the scale the 2D board is showing, so switching views keeps the
+         city the same size on the glass instead of jumping */
+      if (renderer && renderer.worldToScreen) {
+        const a = renderer.worldToScreen(0, 0, 0), b2 = renderer.worldToScreen(1, 0, 0);
+        const tilePx = Math.abs(b2.x - a.x), box = canvas.getBoundingClientRect();
+        if (tilePx > 1 && box.height > 1) {
+          /* a tile is one unit wide, and an ortho camera at 45 degrees shows
+             it at (h/2)/(halfH*sqrt2) pixels: invert that for the height */
+          const halfH = box.height / (2 * Math.SQRT2 * tilePx);
+          cam.dist = Math.max(14, Math.min(96, halfH / Math.tan(FOV / 2)));
+        }
+      }
       /* the bottom quarter is the build sheet and the top the HUD */
       const r = canvas.getBoundingClientRect();
       const top = 70, bottom = (r.height || 1) * .74, left = 16, right = (r.width || 1) - 16;
+      /* fit the buildings, not the corners of their bounding box: the box is a
+         diamond and its four corners are empty grass, so fitting them threw
+         away half the screen on a phone in portrait */
+      const marks = list.map(b => this.project(b.x + (b.w || 1) / 2, 0, b.y + (b.h || 1) / 2)).filter(Boolean);
       const fits = () => {
-        for (let i = 0; i < 8; i++) {
-          const px = i & 1 ? x1 : x0, pz = i & 2 ? z1 : z0, py = i & 4 ? tall : 0;
-          const q = this.project(px, py, pz);
-          if (!q || q.x < left || q.x > right || q.y < top || q.y > bottom) return false;
-        }
+        if (!marks.length) return true;
+        for (const q of marks) if (q.x < left || q.x > right || q.y < top || q.y > bottom) return false;
         return true;
       };
       /* pull back if the city does not fit, but never so far that the fog eats
          it: at 96 tiles the far edge of Sofia is already hazy */
-      for (let i = 0; i < 12 && !fits(); i++) cam.dist = Math.min(96, cam.dist * 1.07);
+      for (let i = 0; i < 40 && !fits(); i++) cam.dist = Math.min(96, cam.dist * 1.08);
+    },
+    /* the 2D tilt button has three steps; the 3D camera takes the same three
+       angles, converted from the board's slope to an elevation */
+    cycleTilt() {
+      const steps = [.82, 1, 1.18].map(v => Math.asin(Math.min(.95, .5 * v)));
+      const i = steps.findIndex(v => Math.abs(v - cam.pitch) < .03);
+      cam.pitch = steps[(i + 1) % steps.length];
+      return cam.pitch;
     },
     /* the +/- buttons and a pinch both end up here */
     zoom(f) {

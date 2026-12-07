@@ -317,6 +317,36 @@ installed ones.
   `lodWanted()` holds the hysteresis band (46 tiles out, 38 back); the frame
   only asks for a rebuild when a square actually crosses it. The sky is its own program (`POST_VERT` + `SKY_FRAG`,
   one full-screen triangle) and is drawn before the city with depth off.
+- **The camera is the board's camera.** The 2D view is a 2:1 isometric
+  projection (`worldToScreen`: one tile right is `HW` across and `HW/2` down),
+  which is a camera at 30 degrees of elevation with a 45 degree yaw, seen
+  orthographically. `camMatrix()` in `render3d.js` builds exactly that:
+  `ISO_PITCH = PI/6`, `ISO_YAW = PI/4`, `ortho()`. `frame()` and `project()`
+  must both go through `camMatrix()`, and `groundAt()` has a separate branch
+  for the orthographic tap ray (parallel rays, sliding origin). Switching to a
+  perspective camera, or to a steeper pitch, makes the same building land in a
+  different place than on the board, and that is the "rendered in the wrong
+  place" bug. `test-game.py` asserts the two slopes agree to .02.
+- **`focusCity()` frames the buildings, not the bounding box.** The box is a
+  diamond and its corners are empty grass; fitting them threw away half the
+  screen in portrait. It also starts from the 2D board's own tile size
+  (`renderer.worldToScreen`), so switching views keeps the city the same size.
+- **A building is its prop.** `emitBuilding()` draws a box, a roof and a
+  facade; what makes a sawmill not a rose garden is `props()` — logs, a plank
+  stack and a chimney for the mill, beds and a pergola for the roses
+  (`groundProps()` for plots with no roof), a silo and crop rows for the farm.
+  Arts in `YARD` pull the building back from the street so the prop has a strip
+  to stand in; without that the prop hides inside the walls. Add a case when
+  you add an art, and add the art to `test-game.py`'s "each art draws its own
+  mesh" list if it should be distinguishable at a glance.
+- **Decals are 3 cm proud, not 3 mm.** Mobile depth buffers are 16-bit: at the
+  1400-unit far plane that resolves about 2 cm, so the window frame, pane and
+  mullion are spaced 0.012 apart in `windows()`. Anything finer comes out as
+  static. The same applies to any new coplanar overlay.
+- **A plot under construction is drawn.** `emitSite()` renders earth, a rising
+  shell, scaffold and materials for `b.state === 'build'`, with the progress in
+  the cache key. Skipping these made 3D disagree with the board about what was
+  on a plot.
 - **Contact shadows.** `groundTiles()` darkens the tile beside a wall and lays a
   penumbra quad along it, and it skips the tiles a building stands on. It needs
   `blocked`, so the street layer is rebuilt when a wall lands in or beside the
