@@ -39,6 +39,7 @@ class Game {
     this.tutorial = 0;
     this.floats = [];
     this.soundOn = true;
+    this.geoOn = false;      // real-city walking (see geo.js)
     this.lastSave = 0;
     this.turn = 1;
     this.raceOver = null;
@@ -146,7 +147,7 @@ class Game {
   }
 
   /* ---------------- placement ---------------- */
-  canPlace(type, x, y) {
+  canPlace(type, x, y, anywhere) {
     const d = BUILDINGS[type];
     if (!d) return 'unknown';
     const w = d.size[0], h = d.size[1];
@@ -154,7 +155,7 @@ class Game {
     for (let j = y; j < y + h; j++) {
       for (let i = x; i < x + w; i++) {
         const k = this.idx(i, j);
-        if (!this.unlocked(i, j)) return 'locked';
+        if (!anywhere && !this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         if (this.occ[k]) return 'occupied';
@@ -164,11 +165,11 @@ class Game {
     return true;
   }
 
-  place(type, x, y, free) {
+  place(type, x, y, free, anywhere) {
     const d = BUILDINGS[type];
     if (!d) return { ok: false, reason: 'unknown' };
     if (d.tile) return this.paint(type, x, y, free);
-    const ok = this.canPlace(type, x, y);
+    const ok = this.canPlace(type, x, y, anywhere);
     if (ok !== true) return { ok: false, reason: ok };
     const cost = this.costOf(d);
     if (!free && !this.canAfford(cost)) return { ok: false, reason: 'cost' };
@@ -654,6 +655,7 @@ class Game {
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
         t: this.t, weather: this.weather, tutorial: this.tutorial, soundOn: this.soundOn,
+        geoOn: this.geoOn,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
         buildings: this.buildings.map(b => ({
@@ -693,6 +695,7 @@ class Game {
       this.liveWeather = data.liveWeather && typeof data.liveWeather.kind === 'string' ? data.liveWeather : null;
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
+      this.geoOn = data.geoOn === true;
       this.landmarksPlaced = 0;
       const legacy = data.v === 1;
       for (const sb of (data.buildings || [])) {

@@ -100,6 +100,7 @@ const UI = {
   refreshHUD() {
     const g = this.g;
     this.refreshWeatherChip();
+    this.refreshWalk();
     const set = (id, v) => { const n = document.getElementById('res-' + id); if (n && n.textContent !== v) n.textContent = v; };
     set('coins', fmt(g.res.coins));
     set('mats', fmt(g.res.mats));
@@ -225,6 +226,8 @@ const UI = {
     $('#btn-districts').onclick = () => { SFX.click(); this.openDistricts(); };
     $('#btn-codex').onclick = () => { SFX.click(); this.openCodex(); };
     $('#btn-settings').onclick = () => { SFX.click(); this.openSettings(); };
+    $('#btn-walk').onclick = () => { SFX.click(); this.openWalk(); };
+    $('#btn-walk').innerHTML = I.walk;
     $('#btn-sound').onclick = () => {
       this.g.soundOn = !this.g.soundOn;
       SFX.setEnabled(this.g.soundOn);
@@ -805,6 +808,141 @@ const UI = {
     });
   },
 
+  /* ---------------- walk Sofia: the real city ---------------- */
+  fmtDist(m) {
+    if (m == null) return '—';
+    if (m < 950) return Math.round(m / 10) * 10 + ' m';
+    return (m / 1000).toFixed(m < 9500 ? 1 : 0) + ' km';
+  },
+
+  fmtWait(ms) {
+    const mins = Math.ceil(ms / 60000);
+    if (mins < 60) return mins + ' min';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return h + ' h' + (m ? ' ' + m + ' min' : '');
+  },
+
+  walkRow(p) {
+    const geo = SofiaGeo;
+    const d = geo.distanceTo(p);
+    const can = geo.canVisit(p.id);
+    const isTarget = geo.target === p.id;
+    const name = pick(p.name);
+    const bits = [];
+    if (d != null) bits.push(this.fmtDist(d) + (d > 25 ? ' ' + geoCompass(geo.bearingTo(p)) : ''));
+    bits.push('+' + p.reward + ' €');
+    bits.push(can.ok
+      ? (LANG === 'bg' ? can.left + ' от 4 днес' : can.left + ' of 4 today')
+      : (can.reason === 'cooldown'
+        ? T('geo_wait', { t: this.fmtWait(can.wait) })
+        : T('geo_spent')));
+    const here = geo.fix && geo.placeAt(geo.fix.lat, geo.fix.lon) === p;
+    const built = geo.built(p);
+    const btn = built
+      ? `<button class="act" disabled style="margin:0 0 0 6px;padding:7px 10px;font-size:11px;opacity:.5">${T('geo_built')}</button>`
+      : here
+        ? `<button class="act" data-build="${p.id}" style="margin:0 0 0 6px;padding:7px 10px;font-size:11px;border-color:var(--gold);color:var(--gold)">${T('geo_build_here')}</button>`
+        : `<button class="act" data-go="${p.id}" style="margin:0 0 0 6px;padding:7px 10px;font-size:11px;${isTarget ? 'border-color:var(--gold);color:var(--gold)' : ''}">${isTarget ? T('geo_targeted') : T('geo_go')}</button>`;
+    return `<div class="q-item" data-place="${p.id}">
+      <div class="s-ic" style="width:44px;height:44px;flex:0 0 auto"><img src="${thumb(p.art, 72)}" style="width:40px;height:40px;object-fit:contain"></div>
+      <div class="q-main">
+        <div class="q-t">${name}</div>
+        <div class="q-d">${bits.join(' · ')}</div>
+      </div>
+      ${btn}
+    </div>`;
+  },
+
+  walkBody() {
+    const geo = SofiaGeo;
+    const fix = geo.fix;
+    const head = !geo.on
+      ? `<div class="m-sub" style="line-height:1.5">${T('geo_off_note')}</div>
+         <div class="row-actions" style="margin-top:12px">
+           <button class="act" data-geo-on="1">${I.walk}${T('geo_enable')}</button>
+         </div>`
+      : `<div class="m-sub" style="line-height:1.5">${fix
+          ? T('geo_fix', { acc: Math.round(fix.acc || 0) }) + ' · ' + T('geo_where', { lat: fix.lat.toFixed(5), lon: fix.lon.toFixed(5) })
+          : (geo.status === 'denied' ? T('geo_denied') : T('geo_waiting'))}</div>`;
+    const rows = PLACES.slice().sort((a, b) => {
+      const da = geo.distanceTo(a), db = geo.distanceTo(b);
+      if (da == null || db == null) return b.reward - a.reward;
+      return da - db;
+    }).map(p => this.walkRow(p)).join('');
+    return `${head}
+      <div class="m-sub" style="margin-top:14px">${T('geo_missions')}</div>
+      <div style="max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch">${rows}</div>
+      <div class="m-sub" style="margin-top:12px;opacity:.6;line-height:1.45">${T('geo_rules')}</div>`;
+  },
+
+  openWalk() {
+    const close = this.modal({
+      title: T('geo_title'),
+      sub: T('geo_sub'),
+      body: this.walkBody()
+    });
+    this.bindWalk(close);
+  },
+
+  bindWalk(close) {
+    const root = $('#modal-root');
+    const on = root.querySelector('[data-geo-on]');
+    if (on) on.onclick = () => {
+      SFX.click();
+      SofiaGeo.setOn(true);
+      close();
+      setTimeout(() => this.openWalk(), 120);
+    };
+    root.querySelectorAll('[data-build]').forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const p = SofiaGeo.place(b.dataset.build);
+      const res = SofiaGeo.buildHere(p);
+      if (!res.ok) { SFX.error(); this.toast(T('geo_build_no'), 'bad', 'lock'); return; }
+      SFX.build();
+      this.r.centerOn(res.tile.x + 1, res.tile.y + 1);
+      this.toast(T('geo_built_ok', { n: pick(p.name) }), 'good', 'landmark');
+      this.refreshHUD();
+      close();
+      this.openWalk();
+    });
+    root.querySelectorAll('[data-go]').forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const p = SofiaGeo.place(b.dataset.go);
+      SofiaGeo.setTarget(p.id);
+      SFX.click();
+      if (p && SofiaGeo.inMap(p)) this.r.centerOn(p.tile.x, p.tile.y);
+      this.toast(T('geo_heading', { n: pick(p.name) }), 'good', 'pin');
+      close();
+      this.openWalk();
+    });
+  },
+
+  refreshWalk() {
+    const chip = $('#walk-chip');
+    if (!chip) return;
+    const geo = SofiaGeo;
+    if (!geo.on) { chip.hidden = true; return; }
+    chip.hidden = false;
+    const p = geo.targetPlace();
+    const d = p ? geo.distanceTo(p) : null;
+    const label = p ? pick(p.name) : T('geo_no_target');
+    chip.innerHTML = `<span class="wk-ico">${I.pin}</span>
+      <span class="wk-main"><b>${d == null ? label : this.fmtDist(d)}</b>
+      <i>${d == null ? T('geo_waiting') : label}</i></span>`;
+    chip.onclick = () => { SFX.click(); this.openWalk(); };
+  },
+
+  geoArrived(res) {
+    const p = res.place;
+    if (!this.r) return;
+    SFX.coin();
+    const c = this.r.screenToWorld(this.r.w / 2, this.r.h / 2);
+    this.r.addFloat(c.x, c.y, '+' + fmt(res.coins), '#ffd98a', 52);
+    this.r.addBurst(c.x, c.y, '#ffd98a');
+    this.toast(T('geo_arrived', { n: pick(p.name), c: res.coins }), 'good', 'pin');
+    this.refreshHUD();
+  },
+
   openSettings() {
     const g = this.g;
     const close = this.modal({
@@ -819,10 +957,11 @@ const UI = {
         </div>
         <div class="row-actions">
           <button class="act" data-3d="1">${I.map}${LANG === 'bg' ? '3D изглед (бета)' : '3D view (beta)'}</button>
+          <button class="act ${g.geoOn ? 'on' : ''}" data-geo="1">${I.pin}${T('geo_setting')} · ${g.geoOn ? T('on') : T('off')}</button>
           <button class="act" data-music="1">${I.sound}${T('music_credits')}</button>
           <button class="act danger" data-restart="1">${I.trash}${T('restart')}</button>
         </div>
-        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br><span style="opacity:.6">v${g.version} · ${T('bg_note')}</span></div>`
+        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br><span style="opacity:.6">v${(window.SofiaNights && SofiaNights.version) || g.version || ''} · ${T('bg_note')}</span></div>`
     });
     const root = $('#modal-root');
     root.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {
@@ -838,6 +977,10 @@ const UI = {
     };
     root.querySelector('[data-save]').onclick = () => { g.save(); this.toast(T('saved'), 'good', 'check'); close(); };
     root.querySelector('[data-3d]').onclick = () => { close(); this.open3D(); };
+    root.querySelector('[data-geo]').onclick = () => {
+      SofiaGeo.setOn(!SofiaGeo.on);
+      close(); this.openSettings();
+    };
     root.querySelector('[data-music]').onclick = () => { close(); setTimeout(() => this.openMusicCredits(), 100); };
     root.querySelector('[data-restart]').onclick = () => {
       close();

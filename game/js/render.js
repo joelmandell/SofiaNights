@@ -1908,6 +1908,93 @@ class Renderer {
     }
   }
 
+  /* ---------------- the real city: places, you, your target ---------------- */
+  isoRing(cx, cy, rTiles, steps) {
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const a = i / steps * Math.PI * 2;
+      pts.push(this.worldToScreen(cx + Math.cos(a) * rTiles, cy + Math.sin(a) * rTiles, .05));
+    }
+    return pts;
+  }
+
+  drawGeo() {
+    const geo = window.SofiaGeo;
+    if (!geo || !geo.on || typeof PLACES === 'undefined') return;
+    const c = this.ctx;
+    const t = performance.now() / 1000;
+    const mid = this.screenToWorld(this.w / 2, this.h / 2);
+    const reach = 34 / this.z + 6;
+    c.save();
+    c.lineJoin = 'round';
+
+    for (const p of PLACES) {
+      if (Math.abs(p.tile.x - mid.x) > reach || Math.abs(p.tile.y - mid.y) > reach) continue;
+      const rT = Math.max(.45, p.r / GEO.mPerTile);
+      const pts = this.isoRing(p.tile.x, p.tile.y, rT, 26);
+      const isTarget = geo.target === p.id || (!geo.target && geo.targetPlace() === p);
+      const can = geo.canVisit(p.id);
+      const col = isTarget ? '255,206,110' : (can.ok ? '150,220,180' : '170,170,190');
+      c.beginPath();
+      c.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+      c.closePath();
+      c.fillStyle = `rgba(${col},${isTarget ? .14 : .07})`;
+      c.fill();
+      c.setLineDash(isTarget ? [7, 5] : [4, 6]);
+      c.lineWidth = isTarget ? 2.2 : 1.4;
+      c.strokeStyle = `rgba(${col},${isTarget ? .95 : .55})`;
+      c.stroke();
+      c.setLineDash([]);
+
+      const head = this.worldToScreen(p.tile.x, p.tile.y, .05);
+      c.beginPath();
+      c.arc(head.x, head.y, isTarget ? 5 : 3.4, 0, Math.PI * 2);
+      c.fillStyle = `rgba(${col},.95)`;
+      c.fill();
+      if (isTarget) {
+        c.font = '700 11px system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.fillStyle = 'rgba(20,13,28,.85)';
+        const label = pick(p.name);
+        const wd = c.measureText(label).width;
+        c.fillRect(head.x - wd / 2 - 6, head.y - 30, wd + 12, 17);
+        c.fillStyle = '#ffd98a';
+        c.fillText(label, head.x, head.y - 18);
+      }
+    }
+
+    /* a dashed line from you to your target */
+    const target = geo.targetPlace();
+    if (geo.fix && target) {
+      const a = this.worldToScreen(geo.fix.tile.x, geo.fix.tile.y, .08);
+      const b = this.worldToScreen(target.tile.x, target.tile.y, .08);
+      c.setLineDash([9, 8]);
+      c.lineWidth = 1.8;
+      c.strokeStyle = 'rgba(255,206,110,.45)';
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      c.setLineDash([]);
+    }
+
+    /* you */
+    if (geo.fix) {
+      const s = this.worldToScreen(geo.fix.tile.x, geo.fix.tile.y, .1);
+      const pulse = (Math.sin(t * 2.4) + 1) / 2;
+      c.beginPath();
+      c.arc(s.x, s.y, 9 + pulse * 9, 0, Math.PI * 2);
+      c.fillStyle = `rgba(120,200,255,${.18 - pulse * .1})`;
+      c.fill();
+      c.beginPath();
+      c.arc(s.x, s.y, 5.2, 0, Math.PI * 2);
+      c.fillStyle = '#eaf6ff';
+      c.fill();
+      c.lineWidth = 2;
+      c.strokeStyle = 'rgba(70,150,230,.95)';
+      c.stroke();
+    }
+    c.restore();
+  }
+
   drawBubbles() {
     const c = this.ctx, g = this.g, z = this.z;
     const t = g.vt;
@@ -2120,6 +2207,7 @@ class Renderer {
     this.drawAerial();
     if (this.showBounds) this.drawBuildBounds();
     this.drawSelection();
+    this.drawGeo();
     this.drawBubbles();
     this.drawFloats();
     this.drawWeather();

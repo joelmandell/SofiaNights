@@ -357,6 +357,7 @@ body.clean #end-turn, body.clean #rival-chip{display:none !important}
 .q-main{flex:1;min-width:0}
 .q-t{font-size:12.5px;font-weight:800;line-height:1.25}
 .q-d{font-size:11px;color:var(--muted);margin-top:2px;font-weight:700}
+.q-d svg,.q-t svg{width:12px;height:12px;vertical-align:-2px}
 .q-reward{font-size:11px;color:var(--gold);font-weight:800;margin-top:3px}
 .q-btn{flex:0 0 auto}
 
@@ -457,6 +458,24 @@ body.clean #end-turn, body.clean #rival-chip{display:none !important}
 /* screenshot mode: hide chrome */
 body.clean #hud, body.clean #dock, body.clean #side-buttons,
 body.clean #city-chip, body.clean #build-bar { display: none !important; }
+
+/* ---------- walk Sofia ---------- */
+.walk-chip{
+  position:absolute;top:calc(92px + var(--safe-t));right:64px;z-index:26;
+  display:flex;align-items:center;gap:7px;padding:5px 11px 5px 8px;border-radius:14px;
+  background:var(--glass);border:1px solid rgba(255,206,110,.4);color:var(--cream);
+  font:inherit;font-size:11px;font-weight:800;letter-spacing:.4px;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer;
+  box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:58vw;
+}
+.walk-chip[hidden]{display:none}
+.walk-chip:active{transform:scale(.96)}
+.walk-chip .wk-ico{display:grid;place-items:center;width:16px;height:16px;color:#ffce6e}
+.walk-chip .wk-ico svg{width:16px;height:16px}
+.walk-chip .wk-main{display:flex;flex-direction:column;line-height:1.15;text-align:left;min-width:0}
+.walk-chip .wk-main b{font-family:Unbounded,sans-serif;font-size:12px;letter-spacing:0}
+.walk-chip .wk-main i{font-style:normal;font-size:9.5px;font-weight:700;opacity:.72;letter-spacing:.2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
 
 /* ---------- 3D preview (beta) ---------- */
 #gl3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 40; touch-action: none;

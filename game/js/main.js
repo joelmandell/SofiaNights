@@ -38,6 +38,11 @@
     }
     setLoad(.96);
 
+    SofiaGeo.init(game);
+    SofiaGeo.onArrive = res => { try { UI.geoArrived(res); } catch (e) { console.warn(e); } };
+    SofiaGeo.onChange = () => { try { UI.refreshWalk(); } catch (e) { } };
+    if (SofiaGeo.on) UI.pendingWalkHint = true;
+
     UI.init(game, renderer);
 
     // live weather for Sofia: once at boot, then every three hours
@@ -88,7 +93,7 @@
     }
     requestAnimationFrame(frame);
 
-    window.__sn = { game, renderer, UI, SFX };
+    window.__sn = { game, renderer, UI, SFX, SofiaGeo };
 
     // android back button bridge
     window.SofiaNights = {
@@ -100,7 +105,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '2.7.0'
+      version: '3.0.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

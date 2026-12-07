@@ -557,40 +557,96 @@ const Sofia3D = (() => {
   }
 
   /* ---------- the street ---------- */
+  /* one unit is about eight metres, so a walker is a quarter of a tile tall */
+  const PED_S = .52;
+  function person(p, dx, dz) {
+    const x = p.x + (dx || 0), y = p.y + (dz || 0), k = PED_S;
+    const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
+    const hair = rgb(p.hr || '#3a2f2b');
+    const seed = Math.abs((p.ph * 1000) | 0);
+    const wet = game && (game.weather === 'rain' || game.weather === 'storm');
+    const step = Math.sin(p.ph) * .05 * k;
+    const hw = .055 * k, aw = .02 * k;
+    box(x - hw, y - .028 * k + step, x - .014 * k, y + .028 * k + step, 0, .3 * k, trouser, false);
+    box(x + .014 * k, y - .028 * k - step, x + hw, y + .028 * k - step, 0, .3 * k, trouser, false);
+    box(x - .058 * k, y - .05 * k, x + .058 * k, y + .05 * k, .28 * k, .7 * k, shirt, false);
+    box(x - .075 * k, y - .028 * k - step * .6, x - .058 * k, y + .028 * k - step * .6, .4 * k, .7 * k, shirt, false);
+    box(x + .058 * k, y - .028 * k + step * .6, x + .075 * k, y + .028 * k + step * .6, .4 * k, .7 * k, shirt, false);
+    box(x - .04 * k, y - .04 * k, x + .04 * k, y + .04 * k, .7 * k, .93 * k, skin, false);
+    box(x - .043 * k, y - .043 * k, x + .043 * k, y + .043 * k, .9 * k, 1 * k, hair, false);
+    if (seed % 3 === 0) box(x + .05 * k, y - .03 * k, x + .075 * k, y + .03 * k, .32 * k, .6 * k, rgb('#6b5a44'), false);
+    if (wet && seed % 2 === 0) {
+      box(x - .008 * k, y - .008 * k, x + .008 * k, y + .008 * k, 1 * k, 1.5 * k, rgb('#5b5b60'), false);
+      dome(x, y, 1.48 * k, .42 * k, .18 * k, 8, rgb(seed % 4 === 0 ? '#2f3a4a' : '#7a3a3a'));
+    }
+  }
+
+  function car(c) {
+    const col = rgb(c.col), h = c.axis === 'h';
+    const px = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
+    const pz = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
+    const L = h ? .27 : .13, W = h ? .13 : .27;
+    const glass = rgb('#1d2833'), wheel = rgb('#232326'), chrome = rgb('#b9bec2');
+    box(px - L, pz - W, px + L, pz + W, .05, .21, col, false);
+    box(px - L * .58, pz - W * .84, px + L * .58, pz + W * .84, .21, .33, shade(col, 1.06), false);
+    /* windscreen and side glass, then the roof */
+    box(px - L * .5, pz - W * .74, px + L * .5, pz + W * .74, .22, .32, glass, false);
+    box(px - L * .46, pz - W * .7, px + L * .46, pz + W * .7, .33, .345, shade(col, 1.02), false);
+    /* wheels */
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const wx = px + sx * L * .62, wz = pz + sz * W * .92;
+      box(wx - (h ? .055 : .022), wz - (h ? .022 : .055),
+          wx + (h ? .055 : .022), wz + (h ? .022 : .055), 0, .085, wheel, false);
+    }
+    /* lamps: white ahead, red behind, and a pool of light on the road at night */
+    const fx = h ? px + L * c.dir : px, fz = h ? pz : pz + L * c.dir;
+    const lampCol = sun.night > .25 ? [1, .95, .78] : chrome;
+    const backCol = sun.night > .25 ? [1, .3, .24] : rgb('#8d3b34');
+    for (const s2 of [-1, 1]) {
+      const ox = h ? 0 : s2 * W * .62, oz = h ? s2 * W * .62 : 0;
+      box(fx + ox - .022, fz + oz - .022, fx + ox + .022, fz + oz + .022, .11, .17, lampCol, false, sun.night * .95);
+      const bx = h ? px - L * c.dir : px, bz = h ? pz : pz - L * c.dir;
+      box(bx + ox - .018, bz + oz - .018, bx + ox + .018, bz + oz + .018, .12, .17, backCol, false, sun.night * .7);
+    }
+    if (sun.night > .3) {
+      const reach = 1.5;
+      const q = h
+        ? [[fx, fz - W * .7], [fx + c.dir * reach, fz - W * .9], [fx + c.dir * reach, fz + W * .9], [fx, fz + W * .7]]
+        : [[fx - W * .7, fz], [fx - W * .9, fz + c.dir * reach], [fx + W * .9, fz + c.dir * reach], [fx + W * .7, fz]];
+      quad([q[0][0], .03, q[0][1]], [q[1][0], .03, q[1][1]],
+           [q[2][0], .03, q[2][1]], [q[3][0], .03, q[3][1]], [0, 1, 0], [1, .93, .72], .5 * sun.night);
+    }
+  }
+
+  function tram() {
+    const [a, b] = renderer.tramSpan();
+    if (b - a <= 2) return;
+    const x = renderer.tramX();
+    box(x - 1.05, TRAM_V - .14, x + 1.05, TRAM_V + .14, .1, .62, rgb('#f2ecdb'), false);
+    box(x - 1.05, TRAM_V - .14, x + 1.05, TRAM_V + .14, .1, .24, rgb('#e8b64c'), false);
+    /* the window band, lit from inside after dark */
+    const lit = sun.night > .3;
+    box(x - .95, TRAM_V - .142, x + .95, TRAM_V - .138, .3, .52, rgb('#2a3a46'), false, lit ? .8 : 0);
+    box(x - .95, TRAM_V + .138, x + .95, TRAM_V + .142, .3, .52, rgb('#2a3a46'), false, lit ? .8 : 0);
+    quad([x - .95, .62, TRAM_V - .15], [x + .95, .62, TRAM_V - .15], [x + .95, .62, TRAM_V + .15], [x - .95, .62, TRAM_V + .15], [0, 1, 0], rgb('#c9ced2'));
+    /* pantograph */
+    box(x - .02, TRAM_V - .02, x + .02, TRAM_V + .02, .62, .86, rgb('#6c6f72'), false);
+    box(x - .3, TRAM_V - .02, x + .3, TRAM_V + .02, .84, .88, rgb('#6c6f72'), false);
+  }
+
   function actors() {
     dynV.length = 0;
     if (!renderer) return;
     out = dynV;
+    let i = 0;
     for (const p of renderer.peds) {
       if (p.state === 'inside' || p.gone || p.boarding) continue;
-      const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
-      box(p.x - .055, p.y - .055, p.x + .055, p.y + .055, .12, .34, shirt, false);
-      box(p.x - .045, p.y - .045, p.x + .045, p.y + .045, .36, .48, skin, false);
-      const step = Math.sin(p.ph) * .045;
-      box(p.x - .05, p.y - .03 + step, p.x - .015, p.y + .03 + step, 0, .13, trouser, false);
-      box(p.x + .015, p.y - .03 - step, p.x + .05, p.y + .03 - step, 0, .13, trouser, false);
+      person(p);
+      /* every fifth walker has company: a crew, a couple, a pair of friends */
+      if ((i++ % 5) === 2) person(p, .13, .13);
     }
-    for (const c of renderer.cars) {
-      const col = rgb(c.col), h = c.axis === 'h';
-      const px = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
-      const pz = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
-      const L = h ? .27 : .13, W = h ? .13 : .27;
-      box(px - L, pz - W, px + L, pz + W, .06, .22, col, false);
-      box(px - L * .55, pz - W * .82, px + L * .55, pz + W * .82, .22, .34, shade(col, 1.05), false);
-      quad([px - L * .5, .345, pz - W * .6], [px + L * .5, .345, pz - W * .6],
-           [px + L * .5, .345, pz + W * .6], [px - L * .5, .345, pz + W * .6], [0, 1, 0], GLASS, 1);
-      const wheel = rgb('#2a2a2c');
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        box(px + sx * L * .55 - .05, pz + sz * W * .95 - .03, px + sx * L * .55 + .05, pz + sz * W * .95 + .03, 0, .12, wheel, false);
-      }
-    }
-    const [a, b] = renderer.tramSpan();
-    if (b - a > 2) {
-      const x = renderer.tramX();
-      box(x - 1.05, TRAM_V - .14, x + 1.05, TRAM_V + .14, .1, .62, rgb('#f2ecdb'), false);
-      box(x - 1.05, TRAM_V - .14, x + 1.05, TRAM_V + .14, .1, .22, rgb('#e8b64c'), false);
-      quad([x - .95, .62, TRAM_V - .15], [x + .95, .62, TRAM_V - .15], [x + .95, .62, TRAM_V + .15], [x - .95, .62, TRAM_V + .15], [0, 1, 0], rgb('#b9bec2'));
-    }
+    for (const c of renderer.cars) car(c);
+    tram();
     out = staticV;
     if (!dbuf) dbuf = gl.createBuffer();
     if (dynArr.length < dynV.length) dynArr = new Float32Array(dynV.length * 2);

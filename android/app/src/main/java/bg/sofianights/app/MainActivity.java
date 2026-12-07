@@ -1,7 +1,12 @@
 package bg.sofianights.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -31,6 +36,9 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    private LocationManager lm;
+    private LocationListener geoListener;
+    private static final int GEO_PERM = 71;
 
     /**
      * Weather proxy for the web layer. The WebView keeps its default
@@ -83,6 +91,98 @@ public class MainActivity extends Activity {
                     });
                 }
             });
+        }
+    }
+
+    /**
+     * Location proxy. The web layer asks for a fix and gets streamed
+     * updates; nothing leaves the phone.
+     */
+    public class GeoBridge {
+        @JavascriptInterface
+        public boolean available() { return true; }
+
+        @JavascriptInterface
+        public String status() {
+            return hasGeoPerm() ? "granted" : "unknown";
+        }
+
+        @JavascriptInterface
+        public void ask() { runOnUiThread(new Runnable() { public void run() { startGeo(); } }); }
+
+        @JavascriptInterface
+        public void start() { runOnUiThread(new Runnable() { public void run() { startGeo(); } }); }
+
+        @JavascriptInterface
+        public void stop() { runOnUiThread(new Runnable() { public void run() { stopGeo(); } }); }
+    }
+
+    private boolean hasGeoPerm() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void startGeo() {
+        if (!hasGeoPerm()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                requestPermissions(new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION}, GEO_PERM);
+            }
+            return;
+        }
+        if (lm == null) lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null) return;
+        if (geoListener == null) {
+            geoListener = new LocationListener() {
+                @Override public void onLocationChanged(Location l) { deliverGeo(l); }
+                @Override public void onStatusChanged(String p, int s, Bundle b) { }
+                @Override public void onProviderEnabled(String p) { }
+                @Override public void onProviderDisabled(String p) { }
+            };
+        }
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 4000, 2f, geoListener, getMainLooper());
+        } catch (Exception e) { /* no gps on this device */ }
+        try {
+            lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 8000, 5f, geoListener, getMainLooper());
+        } catch (Exception e) { /* no network provider */ }
+        try {
+            Location last = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (last == null) last = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            if (last != null) deliverGeo(last);
+        } catch (Exception e) { /* ignore */ }
+    }
+
+    private void stopGeo() {
+        if (lm != null && geoListener != null) {
+            try { lm.removeUpdates(geoListener); } catch (Exception e) { /* ignore */ }
+        }
+    }
+
+    private void deliverGeo(final Location l) {
+        if (l == null || web == null) return;
+        final String js = "try{SofiaGeo.update(" + l.getLatitude() + "," + l.getLongitude()
+                + "," + (l.hasAccuracy() ? l.getAccuracy() : 0) + "," + l.getTime() + ")}catch(e){}";
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) web.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] granted) {
+        super.onRequestPermissionsResult(code, perms, granted);
+        if (code != GEO_PERM) return;
+        boolean any = false;
+        for (int g : granted) if (g == PackageManager.PERMISSION_GRANTED) any = true;
+        if (any) {
+            startGeo();
+        } else if (web != null) {
+            web.evaluateJavascript("try{SofiaGeo.status='denied';SofiaGeo.changed()}catch(e){}", null);
         }
     }
 
@@ -140,9 +240,17 @@ public class MainActivity extends Activity {
             s.setForceDark(WebSettings.FORCE_DARK_OFF);
         }
 
+        s.setGeolocationEnabled(true);
         web.addJavascriptInterface(new WeatherBridge(), "AndroidWeather");
+        web.addJavascriptInterface(new GeoBridge(), "AndroidGeo");
         web.setWebViewClient(new WebViewClient());
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin,
+                    android.webkit.GeolocationPermissions.Callback cb) {
+                cb.invoke(origin, hasGeoPerm(), false);
+            }
+        });
 
         setContentView(web);
         web.loadUrl("file:///android_asset/www/index.html");

@@ -241,6 +241,26 @@ installed ones.
 - A pedestrian counts as arrived within 0.28 tiles, not 0.12: a queue in front of
   a door would otherwise keep everybody circling for ever.
 
+- `geo.js` is the real city. `GEO.anchor` (42.6930, 23.3280 — the City Garden)
+  maps to tile (48, 48), one tile is 25 m, so the 96-tile board is 2.4 km of real
+  Sofia. `geoToTile()`/`tileToGeo()` must stay exact inverses; the tests check it.
+  Every entry in `PLACES` keeps its true lat/lon, a boundary radius `r` in metres,
+  a reward, and `build` — the building id that `buildHere()` raises on arrival.
+- `SofiaGeo` owns the position: `on` mirrors `game.geoOn` (persisted with the
+  save), `fix` is `{lat, lon, acc, ts, tile}`, `update()` is the only way in.
+  On Android `AndroidGeo` (MainActivity `GeoBridge`) streams fixes from
+  `LocationManager`; in a browser it falls back to `watchPosition`. Nothing is
+  uploaded — see `docs/real-city.md`.
+- Visits are four a day per place, two hours apart, ledgered in
+  `localStorage['sofia.geo.v1']`; `canVisit()` is the single source of truth and
+  returns `{ok, left, wait, reason}`.
+- `buildHere()` calls `game.place(type, x, y, true, true)` — `free` and
+  `anywhere` — so a walked-to landmark ignores the district lock but still needs
+  free ground; it spirals outwards to the nearest free plot.
+- The overlay is `renderer.drawGeo()`: dashed rings on each boundary, a gold ring
+  and label on the target, a dashed line to it, and a pulsing dot for you. It
+  draws only when `SofiaGeo.on`.
+
 ## Style
 
 - Vanilla JS, no dependencies, no build step for the game.

@@ -37,6 +37,15 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 
 ## Features
 
+- **The real city, to scale** — the board is pinned to Sofia: one tile is 25 m and
+  the map is 96 tiles across, 2.4 km of real ground. Every landmark keeps its true
+  latitude, longitude and boundary, so the cathedral sits 700 m east of the City
+  Garden here exactly as it does outside. Switch on **Real city (GPS)** in Settings
+  and your position walks the camera through the same map.
+- **Walk to a place, and it is yours** — stand inside a landmark's real boundary and
+  the city pays you: 200–900 euro and XP per visit, four visits a day per place with
+  at least two hours between them. While you are there, one tap raises that landmark
+  on its true spot in your city, free, even on land the district has not unlocked.
 - **Live Sofia weather** — the sky is the real one. Temperature, condition and
   wind come from Open-Meteo for 42.70°N 23.32°E, refreshed every three hours and
   shown in the top-right corner: snow falls when it snows in Sofia, storms bring
@@ -157,6 +166,14 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 | --- | --- | --- |
 | <img src="docs/screenshots/19-3d.png" width="220"> | <img src="docs/screenshots/21-3d-night.png" width="220"> | <img src="docs/screenshots/22-3d-landmarks.png" width="220"> |
 
+| Walk the real city | The same walk on the board |
+| --- | --- |
+| <img src="docs/screenshots/23-walk.png" width="220"> | <img src="docs/screenshots/24-walk-map.png" width="220"> |
+
+| Night street, detailed walkers and traffic |
+| --- |
+| <img src="docs/screenshots/25-3d-street.png" width="260"> |
+
 ## Install the APK
 
 1. Download the newest `SofiaNights-x.y.z.apk` from the [latest release](../../releases/latest).
@@ -164,10 +181,13 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
    with a self-signed key, so Play Protect may ask for confirmation).
 3. Open **SofiaNights**. Android 6.0 (API 23) or newer is required.
 
-The APK is ~630 KB and contains the whole game. It asks for one permission,
-`INTERNET`, and only to read the current Sofia weather; the request goes through a
-native bridge pinned to `api.open-meteo.com`, so the WebView itself stays sandboxed.
-Without a connection everything still works — the city just uses its own sky.
+The APK is ~13 MB and contains the whole game. It asks for two permissions:
+`INTERNET`, only to read the current Sofia weather through a native bridge pinned to
+`api.open-meteo.com`, and `ACCESS_FINE_LOCATION`, only while **Real city (GPS)** is
+switched on. Your position is read on the phone and never leaves it — the game only
+compares it with the boundaries stored in `game/js/geo.js`. With location off, or
+without a connection, everything still works: the city uses its own sky and you can
+play without walking anywhere.
 
 ## Play without installing
 

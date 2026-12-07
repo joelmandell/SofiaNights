@@ -487,6 +487,56 @@ JS = r"""
     R.peds = peds;
     return moved > 1.2;
   })());
+  /* ---------------- the real city ---------------- */
+  const geo = SofiaGeo;
+  const anchorTile = geoToTile(GEO.anchor.lat, GEO.anchor.lon);
+  ok('the map is anchored on Sofia', Math.abs(anchorTile.x - 48) < 1e-9 && Math.abs(anchorTile.y - 48) < 1e-9, anchorTile);
+  const back = tileToGeo(63.5, 35.25);
+  const round = geoToTile(back.lat, back.lon);
+  ok('tile and lat/lon convert both ways', Math.abs(round.x - 63.5) < 1e-6 && Math.abs(round.y - 35.25) < 1e-6, round);
+  ok('one tile is 25 m', Math.abs(GEO.mPerTile - 25) < 1e-9);
+  const dm = geoDistance({ lat: 42.69573, lon: 23.33287 }, { lat: 42.69642, lon: 23.33165 });
+  ok('distances are real metres', dm > 100 && dm < 200, Math.round(dm));
+  ok('every place keeps its boundary', PLACES.every(p => p.r > 0 && p.lat && p.lon));
+  ok('the cathedral sits where it really is', (() => {
+    const p = PLACE_BY_ID.nevsky;
+    return geoDistance(p, { lat: 42.69573, lon: 23.33287 }) < 60 && p.tile.x > 48;
+  })());
+  ok('standing outside is not a visit', geo.placeAt(48, 48) === null);
+  ok('standing inside is a visit', geo.placeAt(PLACE_BY_ID.nevsky.lat, PLACE_BY_ID.nevsky.lon).id === 'nevsky');
+
+  /* four a day, two hours apart */
+  geo.visits = {};
+  geo.game = g;
+  geo.fix = { lat: PLACE_BY_ID.nevsky.lat, lon: PLACE_BY_ID.nevsky.lon };
+  const day = new Date(); day.setHours(10, 0, 0, 0);
+  const g0 = day.getTime();
+  const geoCoins = g.res.coins;
+  const a1 = geo.arrive(g0);
+  ok('arriving pays coins', a1 && a1.granted === true && g.res.coins === geoCoins + PLACE_BY_ID.nevsky.reward, [a1 && a1.granted, g.res.coins]);
+  const a2 = geo.arrive(g0 + 60 * 1000);
+  ok('a second visit waits two hours', a2 && a2.granted === false && a2.reason === 'cooldown', a2 && a2.reason);
+  const a3 = geo.arrive(g0 + 2 * 3600 * 1000 + 1000);
+  ok('two hours later it pays again', a3 && a3.granted === true, a3 && a3.granted);
+  geo.record('nevsky', g0 + 4 * 3600 * 1000);
+  geo.record('nevsky', g0 + 6 * 3600 * 1000);
+  const a4 = geo.arrive(g0 + 8 * 3600 * 1000);
+  ok('the fifth visit is refused', a4 && a4.granted === false && a4.reason === 'spent', a4 && a4.reason);
+  ok('the day starts fresh', geo.canVisit('nevsky', g0 + 24 * 3600 * 1000).ok === true);
+
+  /* walking to a place lets you raise it on its true spot */
+  const pth = PLACE_BY_ID.theatre;
+  const built = geo.buildHere(pth);
+  ok('a walked-to place can be built', built.ok === true, built.reason);
+  ok('it lands on its real spot', built.ok && Math.abs(built.tile.x - pth.tile.x) < 3 && Math.abs(built.tile.y - pth.tile.y) < 3, built.tile);
+  ok('the plot is marked as built', geo.built(pth) === true);
+
+  /* the setting survives a reload */
+  g.geoOn = true; g.save();
+  const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+  ok('the GPS setting is saved', saved.geoOn === true);
+  g.geoOn = false; g.save();
+
   return R;
 }
 """
