@@ -644,7 +644,7 @@ class Renderer {
   drawAerial() {
     const c = this.ctx;
     const [c1] = this.skyColors();
-    const a = 1 - this.nf * .45;
+    const a = (1 - this.nf * .45) * (this.w > this.h ? .34 : 1);
     const g = c.createLinearGradient(0, 0, 0, this.h * .46);
     g.addColorStop(0, hexA(c1, .95 * a));
     g.addColorStop(.42, hexA(c1, .55 * a));
