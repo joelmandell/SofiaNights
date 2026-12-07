@@ -307,7 +307,14 @@ const UI = {
     } else {
       this.closeSheet();
       this.r.selected = null;
+      if (!this.g.unlocked(tx, ty)) this.hintClosedLand();
     }
+  },
+  hintClosedLand() {
+    const now = Date.now();
+    if (now - (this._closedHint || 0) < 6000) return;
+    this._closedHint = now;
+    this.toast(T('reason_locked'), 'info', 'lock');
   },
   collect(b) {
     const res = this.g.collect(b);
