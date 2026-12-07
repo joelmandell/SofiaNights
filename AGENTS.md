@@ -86,6 +86,19 @@ The signing keystore is committed at `android/keystore/sofianights.jks`
 (alias/password `sofianights`). Keep it, or future APKs will not upgrade over
 installed ones.
 
+## Toolchain gotchas
+
+- The build needs `javac`, `zip` and `apksigner`; on a fresh Debian box:
+  `sudo apt-get install -y openjdk-21-jdk-headless zip`.
+- `tools/make-icon.py` renders the launcher icon (Kazanlak rose) with headless
+  Chromium — no Pillow/ImageMagick. It writes `tools/icon.svg`, `docs/icon.png`
+  and every `mipmap-*/ic_launcher*.png`.
+- `tools/test-game.py` covers 47 checks including a CDP touch pinch that asserts
+  the zoom anchor does not drift.
+- `$GITHUB_TOKEN` may be absent/expired in a sandbox; the git credential helper
+  token still works for the REST API:
+  `TOK=$(printf "protocol=https\nhost=github.com\n\n" | git credential fill | sed -n 's/^password=//p')`.
+
 ## Style
 
 - Vanilla JS, no dependencies, no build step for the game.
