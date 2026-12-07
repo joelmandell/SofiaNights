@@ -119,13 +119,22 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 - **Tilt the view** — the ⇅ button cycles three camera angles, and a two-finger
   vertical drag tips the world between a low street-level look and a flatter,
   more map-like one. The middle of the screen stays put while it moves.
-- **3D preview (beta)** — Settings → *3D view* renders the same city in WebGL
-  from an orbitable perspective camera. Houses get gable and hip roofs with
-  chimneys, dormers and balconies; panel blocks get flat roofs with a parapet and
-  a lift box; the cathedral gets its drum, gold dome, four corner domes and cross.
-  Streets have raised kerbs, lane markings, zebra crossings and tram rails, trees
-  have trunks and leafy crowns, and every building throws a shadow away from the
-  sun.
+- **The 3D city** — SofiaNights opens in a WebGL perspective view of the same
+  city, and you can orbit it, tilt it, zoom it and build in it. Houses get gable
+  and hip roofs with chimneys, dormers and balconies; panel blocks get flat roofs
+  with a parapet and a lift box. Streets have raised kerbs, lane markings, zebra
+  crossings and tram rails, trees have trunks and leafy crowns, and every building
+  throws a shadow away from the sun.
+- **Landmarks that are modelled, not stacked** — Alexander Nevsky, the Synagogue
+  and Banya Bashi are real glTF meshes (`game/assets/models/*.glb`, built by
+  `tools/make-landmarks.py`): lathed onion domes of 56–64 segments, arched windows
+  with gold frames, drums, crosses and a minaret, smooth-shaded so the gold runs
+  over the curve the way it does on the real cathedral. They stream in after the
+  first frame and swap over the boxy placeholder without a hitch.
+- **A city that scales** — the static mesh is cut into 24×24-tile squares with a
+  street layer and a city layer each, so placing a house rebuilds and re-uploads
+  one square instead of the whole map, and squares behind the camera are never
+  drawn. An idle rebuild costs a hash of sixteen numbers.
 - **Light that follows the clock** — the 3D sun rises, crosses the sky and sets
   with the game's own day. At dusk the light turns orange, the sky darkens, and
   the windows come on one by one: a different handful in every building, warm

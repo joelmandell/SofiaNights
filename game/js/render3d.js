@@ -155,9 +155,14 @@ const Sofia3D = (() => {
   const GROUND = { grass: rgb('#75995a'), road: rgb('#54565a'), kerb: rgb('#b6b0a4'), rail: rgb('#9aa0a4') };
 
   /* ---------- state ---------- */
-  let gl, prog, buf, dbuf, loc, canvas, game, renderer, raf = 0, shadowTris = 0;
+  let gl, prog, dbuf, loc, canvas, game, renderer, raf = 0, shadowTris = 0;
   /* one entry per building: its vertices, and the shadow triangles it counted */
   const bCache = new Map(), used = new Set();
+  const treeCache = new Map(), treeUsed = new Set();
+  /* landmark meshes, loaded from game/assets/models once the first frame is up */
+  const MODELS = {};
+  const MODEL_FILES = { nevsky: 'nevsky.glb', synagogue: 'synagogue.glb', mosque: 'mosque.glb' };
+  let modelsAsked = false;
   let depthProg = null, depthLoc = null, instProg = null, instLoc = null, ext = null;
   let fbo = null, shadowTex = null, shadowSize = 0, shadowOK = false, shadowFrame = 0;
   let boxV = null, instOff = null, instSize = null, instTint = null, instN = 0;
@@ -165,11 +170,11 @@ const Sofia3D = (() => {
   let wxBuf = null, wxV = [], wxN = 0, flash = 0, onTap = null;
   const lightVP = new Float32Array(16);
   const cam = { yaw: .78, pitch: .95, dist: 52, tx: 48, ty: 1.2, tz: 48 };
-  const staticV = [], dynV = [], skyV = [];
-  let out = staticV, dynArr = new Float32Array(0);
+  const dynV = [], skyV = [];
+  let out = null, dynArr = new Float32Array(0);
   /* scratch typed buffers, reused: converting a million numbers into a fresh
      Float32Array on every rebuild was most of the cost of placing a house */
-  let staticF = new Float32Array(0), skyF = new Float32Array(0);
+  let skyF = new Float32Array(0);
   function toGL(src, dst, glBuf) {
     const a = dst.length < src.length ? new Float32Array(src.length * 1.4 | 0) : dst;
     a.set(src, 0);
@@ -188,6 +193,12 @@ const Sofia3D = (() => {
   /* ---------- geometry primitives ---------- */
   function tri(a, b, c, n, col, em) {
     for (const p of [a, b, c]) out.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], em || 0);
+  }
+  /* one normal per corner: the difference between a barrel and a prism */
+  function triN(a, na, b, nb, c, nc, col, em) {
+    out.push(a[0], a[1], a[2], na[0], na[1], na[2], col[0], col[1], col[2], em || 0,
+             b[0], b[1], b[2], nb[0], nb[1], nb[2], col[0], col[1], col[2], em || 0,
+             c[0], c[1], c[2], nc[0], nc[1], nc[2], col[0], col[1], col[2], em || 0);
   }
   function quad(a, b, c, d, n, col, em) { tri(a, b, c, n, col, em); tri(a, c, d, n, col, em); }
 
@@ -264,30 +275,57 @@ const Sofia3D = (() => {
     }
   }
 
+  /* Round things are smooth-shaded and properly tessellated. A cone used to be
+     eight flat wedges; the difference at the top of a tower is the difference
+     between a hat and a hexagon. */
   function cone(cx, cz, y, r, h, seg, col) {
+    const apex = [cx, y + h, cz];
+    const tipN = [], l = Math.hypot(r, h) || 1;
+    for (let i = 0; i <= seg; i++) {
+      const a = i / seg * 6.2832;
+      tipN.push([Math.cos(a) * (h / l) * .5, r / l, Math.sin(a) * (h / l) * .5]);
+    }
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
       const p0 = [cx + Math.cos(a0) * r, y, cz + Math.sin(a0) * r];
       const p1 = [cx + Math.cos(a1) * r, y, cz + Math.sin(a1) * r];
-      const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
-      tri(p0, p1, [cx, y + h, cz], [nx * .8, .5, nz * .8], shade(col, .8 + .2 * Math.max(0, nz)));
+      const n0 = [Math.cos(a0), 0, Math.sin(a0)], n1 = [Math.cos(a1), 0, Math.sin(a1)];
+      const nt = [(tipN[i][0] + tipN[i + 1][0]) / 2, tipN[i][1], (tipN[i][2] + tipN[i + 1][2]) / 2];
+      triN(p0, [n0[0] * .6, .55, n0[2] * .6], p1, [n1[0] * .6, .55, n1[2] * .6], apex, nt,
+           shade(col, .82 + .18 * Math.max(0, Math.sin((a0 + a1) / 2))));
     }
   }
 
+  /* An onion dome, lathed: it swells above the drum and draws in to a point,
+     which is what the real ones do and what three flat rings never did. */
   function dome(cx, cz, y, r, h, seg, col) {
-    const rings = 3;
-    for (let r0 = 0; r0 < rings; r0++) {
-      const t0 = r0 / rings, t1 = (r0 + 1) / rings;
-      const y0 = y + Math.sin(t0 * 1.5708) * h, y1 = y + Math.sin(t1 * 1.5708) * h;
-      const rad0 = Math.cos(t0 * 1.5708) * r, rad1 = Math.cos(t1 * 1.5708) * r;
-      for (let i = 0; i < seg; i++) {
-        const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
-        const p0 = [cx + Math.cos(a0) * rad0, y0, cz + Math.sin(a0) * rad0];
-        const p1 = [cx + Math.cos(a1) * rad0, y0, cz + Math.sin(a1) * rad0];
-        const p2 = [cx + Math.cos(a1) * rad1, y1, cz + Math.sin(a1) * rad1];
-        const p3 = [cx + Math.cos(a0) * rad1, y1, cz + Math.sin(a0) * rad1];
-        const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
-        quad(p0, p1, p2, p3, [nx * .8, .55, nz * .8], shade(col, .92 + .16 * Math.max(0, nz)));
+    const rings = Math.max(4, Math.min(9, Math.round(h * 16)));
+    const prof = [];
+    for (let i = 0; i <= rings; i++) {
+      const t = i / rings;
+      const bulge = 1 + .18 * Math.sin(t * Math.PI) * (1 - t);
+      prof.push([r * Math.pow(Math.cos(t * Math.PI / 2), .8) * bulge, h * t]);
+    }
+    prof[0][0] = r;
+    const normals = prof.map((p, i) => {
+      const a = prof[Math.max(0, i - 1)], b = prof[Math.min(prof.length - 1, i + 1)];
+      const dr = b[0] - a[0], dh = b[1] - a[1], l = Math.hypot(dr, dh) || 1;
+      return [dh / l, -dr / l];
+    });
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const shade0 = .9 + .1 * Math.max(0, s0);
+      for (let j = 0; j < rings; j++) {
+        const [r0, y0] = prof[j], [r1, y1] = prof[j + 1];
+        const [nr0, ny0] = normals[j], [nr1, ny1] = normals[j + 1];
+        const p00 = [cx + c0 * r0, y + y0, cz + s0 * r0], p10 = [cx + c1 * r0, y + y0, cz + s1 * r0];
+        const p11 = [cx + c1 * r1, y + y1, cz + s1 * r1], p01 = [cx + c0 * r1, y + y1, cz + s0 * r1];
+        const n00 = [c0 * nr0, ny0, s0 * nr0], n10 = [c1 * nr0, ny0, s1 * nr0];
+        const n11 = [c1 * nr1, ny1, s1 * nr1], n01 = [c0 * nr1, ny1, s0 * nr1];
+        const cA = shade(col, shade0), cB = shade(col, shade0 * .97);
+        triN(p00, n00, p10, n10, p11, n11, cA);
+        triN(p00, n00, p11, n11, p01, n01, cB);
       }
     }
   }
@@ -295,14 +333,13 @@ const Sofia3D = (() => {
   function cylinder(cx, cz, y0, y1, r, seg, col) {
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
-      const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
-      quad(
-        [cx + Math.cos(a0) * r, y0, cz + Math.sin(a0) * r],
-        [cx + Math.cos(a1) * r, y0, cz + Math.sin(a1) * r],
-        [cx + Math.cos(a1) * r, y1, cz + Math.sin(a1) * r],
-        [cx + Math.cos(a0) * r, y1, cz + Math.sin(a0) * r],
-        [nx, 0, nz], shade(col, .86 + .18 * Math.max(0, nz))
-      );
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const p00 = [cx + c0 * r, y0, cz + s0 * r], p10 = [cx + c1 * r, y0, cz + s1 * r];
+      const p11 = [cx + c1 * r, y1, cz + s1 * r], p01 = [cx + c0 * r, y1, cz + s0 * r];
+      const n0 = [c0, 0, s0], n1 = [c1, 0, s1];
+      const cA = shade(col, .88 + .16 * Math.max(0, s0)), cB = shade(col, .88 + .16 * Math.max(0, s1));
+      triN(p00, n0, p10, n1, p11, n1, cA);
+      triN(p00, n0, p11, n1, p01, n0, cB);
     }
   }
 
@@ -496,6 +533,34 @@ const Sofia3D = (() => {
     return base * (0.82 + (b.level || 1) * 0.09) * tall;
   };
 
+  /* A landmark from a .glb, fitted to the plot it stands on. Flat colours are
+     baked per vertex by the generator, so it goes through the same shader as
+     the rest of the city. */
+  function emitModel(b, model, h) {
+    const d = BUILDINGS[b.type] || {};
+    const w = (d.size && d.size[0]) || b.w || 1, dep = (d.size && d.size[1]) || b.h || 1;
+    const s = Math.min((w - .12) / model.size[0], (dep - .12) / model.size[2]);
+    const cx = b.x + b.w / 2, cz = b.y + b.h / 2;
+    const P = model.pos.data, N = model.nrm && model.nrm.data, C = model.col && model.col.data;
+    const E = model.em && model.em.data, I = model.idx && model.idx.data;
+    const nrmScale = model.nrm && model.nrm.normalized ? (model.nrm.bytes === 2 ? 1 / 32767 : 1 / 255) : 1;
+    const colScale = model.col && model.col.normalized ? 1 / 255 : 1;
+    const emScale = model.em && model.em.normalized ? 1 / 255 : 1;
+    const n = I ? I.length : model.count;
+    for (let t = 0; t < n; t++) {
+      const i = I ? I[t] : t;
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      let nx = N ? N[i * 3] * nrmScale : 0, ny = N ? N[i * 3 + 1] * nrmScale : 1, nz = N ? N[i * 3 + 2] * nrmScale : 0;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      out.push(
+        cx + (x - model.centre[0]) * s, y * s, cz + (z - model.centre[1]) * s,
+        nx / l, ny / l, nz / l,
+        C ? C[i * 3] * colScale : .9, C ? C[i * 3 + 1] * colScale : .88, C ? C[i * 3 + 2] * colScale : .82,
+        E ? E[i] * emScale : 0
+      );
+    }
+  }
+
   /* One building into `out`. Kept apart from build() so its vertices can be
      cached: a placed house must not cost a redraw of every other house. */
   function emitBuilding(b, roadAt, paved) {
@@ -509,12 +574,15 @@ const Sofia3D = (() => {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const h = heightOf(b);
 
+    /* a landmark with a real model draws that and nothing else */
+    if (MODELS[b.type]) { emitModel(b, MODELS[b.type], h); return; }
+
     if (art.roof === 'none') {
       /* gardens, benches, statues: what the 2D sprite shows, roughly */
       const kind = defn.art || b.type;
       if (b.type === 'tree' || kind === 'tree') { tree(cx, cz, 1.15); return; }
       if (kind === 'lamp') {
-        cylinder(cx, cz, .11, 1.5, .035, 6, rgb('#4a4f52'));
+        cylinder(cx, cz, .11, 1.5, .035, 10, rgb('#4a4f52'));
         box(cx - .07, cz - .07, cx + .07, cz + .07, 1.5, 1.62, rgb('#e8e2c8'), false, .8);
         return;
       }
@@ -577,8 +645,8 @@ const Sofia3D = (() => {
       const r = Math.min(x1 - x0, z1 - z0) * .34;
       quad([x0, h + .02, z0], [x1, h + .02, z0], [x1, h + .02, z1], [x0, h + .02, z1], [0, 1, 0], shade(roofCol, .82));
       const drum = art.domes ? r * .5 : 0;
-      if (drum) cylinder(cx, cz, h, h + drum, r * .78, 10, shade(wall, 1.03));
-      dome(cx, cz, h + drum, r, r * .95, 10, roofCol);
+      if (drum) cylinder(cx, cz, h, h + drum, r * .78, 20, shade(wall, 1.03));
+      dome(cx, cz, h + drum, r, r * .95, 22, roofCol);
       if (art.domes) {
         /* the gold cross above the altar */
         const top = h + drum + r * .95;
@@ -587,14 +655,14 @@ const Sofia3D = (() => {
         const dr = r * .42;
         for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
           const px = cx + ox * (x1 - x0) * .3, pz = cz + oz * (z1 - z0) * .3;
-          cylinder(px, pz, h, h + .34, dr * .46, 8, shade(wall, .97));
-          dome(px, pz, h + .34, dr * .5, dr * .85, 8, roofCol);
+          cylinder(px, pz, h, h + .34, dr * .46, 14, shade(wall, .97));
+          dome(px, pz, h + .34, dr * .5, dr * .85, 16, roofCol);
         }
       }
       if (art.minaret) {
         const mx = x1 - .3, mz = z0 + .3;
-        cylinder(mx, mz, 0, h + 1.1, .11, 8, shade(wall, 1.02));
-        cone(mx, mz, h + 1.1, .14, .45, 8, roofCol);
+        cylinder(mx, mz, 0, h + 1.1, .11, 14, shade(wall, 1.02));
+        cone(mx, mz, h + 1.1, .14, .45, 14, roofCol);
       }
     } else {
       /* flat roof: a dark deck inside a light parapet, plus a lift box */
@@ -610,7 +678,7 @@ const Sofia3D = (() => {
       if (art.columns) {
         for (let i = 0; i < 4; i++) {
           const px = x0 + .18 + i * ((x1 - x0 - .36) / 3);
-          cylinder(px, z0 + .1, .11, h * .85, .055, 6, shade(wall, 1.06));
+          cylinder(px, z0 + .1, .11, h * .85, .055, 12, shade(wall, 1.06));
         }
       }
       if (art.glassy) {
@@ -622,20 +690,66 @@ const Sofia3D = (() => {
     }
   }
 
-  /* ---------- the city ---------- */
-  function build() {
-    shadowTris = 0;
-    staticV.length = 0;
-    skyV.length = 0;
-    out = staticV;
-    const g = game, N = GRID;
-    const roadAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && g.road[g.idx(x, y)] === 1;
-    const paved = (x, y) => roadAt(x - 1, y) || roadAt(x + 1, y) || roadAt(x, y - 1) || roadAt(x, y + 1);
+  /* ---------- the city, in chunks ----------
+     The static mesh is cut into 24-tile squares, each with its own buffer.
+     Placing a house rebuilds and re-uploads the one square it stands in and
+     leaves every other square sitting on the GPU, so a district costs what a
+     district costs instead of what the whole map costs. */
+  const CHUNK = 24;
+  const chunks = new Map();
+  let farChunk = null, totalV = 0, lastBuild = { chunks: 0, ms: 0, verts: 0 };
+  /* bumped when the landmark meshes arrive, so every square rebuilds once */
+  let meshRev = 0;
 
-    /* ground */
-    const far = 300;
-    quad([-far, -.02, -far], [-far, -.02, N + far], [N + far, -.02, N + far], [N + far, -.02, -far], [0, 1, 0], GROUND.grass);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+  const chunkKey = (x, z) => ((z / CHUNK) | 0) * 16 + ((x / CHUNK) | 0);
+
+  const typeIds = new Map(), stateIds = new Map();
+  const typeId = t => { let v = typeIds.get(t); if (v === undefined) typeIds.set(t, v = typeIds.size + 1); return v; };
+  const stateId = t => { let v = stateIds.get(t); if (v === undefined) stateIds.set(t, v = stateIds.size + 1); return v; };
+
+  /* a square has two layers: the street (roads, kerbs, markings, the
+     patchwork of fields) and the city on top of it (buildings and the trees
+     between them). Roads change once in a while, buildings change all the
+     time, so a placement re-uploads the building layer alone. */
+  function chunkRec(k) {
+    let c = chunks.get(k);
+    if (!c) {
+      c = {
+        v: [], f: new Float32Array(0), buf: null, n: 0, sig: null,
+        g: [], gf: new Float32Array(0), gbuf: null, gn: 0, gsig: null,
+        cx: 0, cz: 0, r: 0
+      };
+      chunks.set(k, c);
+    }
+    return c;
+  }
+
+  /* a square's bounds, so the frame can skip what is behind the camera */
+  function measure(c) {
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, top = 0;
+    for (const v of [c.g, c.v]) {
+      for (let i = 0; i < v.length; i += 10) {
+        const x = v[i], y = v[i + 1], z = v[i + 2];
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (z < z0) z0 = z; if (z > z1) z1 = z;
+        if (y > top) top = y;
+      }
+    }
+    if (x0 > x1) { x0 = z0 = 0; x1 = z1 = 1; }
+    c.cx = (x0 + x1) / 2; c.cz = (z0 + z1) / 2;
+    c.r = Math.hypot(x1 - x0, z1 - z0) / 2 + top;
+  }
+
+  function uploadLayer(arr, holder, key) {
+    if (!holder[key === 'g' ? 'gbuf' : 'buf']) holder[key === 'g' ? 'gbuf' : 'buf'] = gl.createBuffer();
+    const b = holder[key === 'g' ? 'gbuf' : 'buf'];
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    if (key === 'g') { holder.gf = toGL(arr, holder.gf, gl); holder.gn = arr.length; }
+    else { holder.f = toGL(arr, holder.f, gl); holder.n = arr.length; }
+  }
+
+  function groundTiles(x0, z0, x1, z1, roadAt, paved) {
+    for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
       const t = .97 + ((x * 7 + y * 13) % 5) * .012;
       if (roadAt(x, y)) {
         quad([x, .012, y], [x, .012, y + 1], [x + 1, .012, y + 1], [x + 1, .012, y], [0, 1, 0], shade(GROUND.road, t));
@@ -649,37 +763,39 @@ const Sofia3D = (() => {
         if (roadAt(x, y + 1)) quad([x + 1, 0, y + 1], [x, 0, y + 1], [x, h, y + 1], [x + 1, h, y + 1], [0, 0, 1], shade(c, .78));
         if (roadAt(x - 1, y)) quad([x, 0, y + 1], [x, 0, y], [x, h, y], [x, h, y + 1], [-1, 0, 0], shade(c, .74));
         if (roadAt(x + 1, y)) quad([x + 1, 0, y], [x + 1, 0, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [1, 0, 0], shade(c, .74));
-        continue;
       }
       /* plain grass is the big ground plane already */
     }
+  }
 
-    /* lane markings, crossings and the tram rails */
+  function markings(x0, z0, x1, z1, roadAt) {
     const white = rgb('#e8e6de'), railCol = GROUND.rail;
-    for (let x = 0; x < N; x++) {
+    for (let x = x0; x < x1; x++) {
       if (!roadAt(x, 47) || !roadAt(x, 48)) continue;
       if (x % 2 === 0) quad([x + .3, .02, 47.94], [x + .85, .02, 47.94], [x + .85, .02, 48.06], [x + .3, .02, 48.06], [0, 1, 0], white);
-      const rail = x % 4 === 0 ? 1 : 0;
-      if (rail) {
+      if (x % 4 === 0) {
         quad([x, .018, TRAM_V - .2], [x + 1, .018, TRAM_V - .2], [x + 1, .018, TRAM_V - .16], [x, .018, TRAM_V - .16], [0, 1, 0], railCol);
         quad([x, .018, TRAM_V + .16], [x + 1, .018, TRAM_V + .16], [x + 1, .018, TRAM_V + .2], [x, .018, TRAM_V + .2], [0, 1, 0], railCol);
       }
     }
-    for (let y = 0; y < N; y++) {
+    for (let y = z0; y < z1; y++) {
       if (!roadAt(47, y) || !roadAt(48, y)) continue;
       if (y % 2 === 0) quad([47.94, .02, y + .3], [47.94, .02, y + .85], [48.06, .02, y + .85], [48.06, .02, y + .3], [0, 1, 0], white);
     }
     /* zebra stripes at the crossroads */
     for (const [cx, cy] of [[47, 47], [47, 48], [48, 47], [48, 48]]) {
+      if (cx < x0 || cx >= x1 || cy < z0 || cy >= z1) continue;
       if (!roadAt(cx, cy)) continue;
       for (let i = 0; i < 5; i++) {
         const z = cy + .1 + i * .18;
         quad([cx + .08, .022, z], [cx + .92, .022, z], [cx + .92, .022, z + .09], [cx + .08, .022, z + .09], [0, 1, 0], white);
       }
     }
+  }
 
-    /* the empty land: a gentle patchwork so a field is not one flat green */
-    for (let py = 0; py < N; py += 8) for (let px = 0; px < N; px += 8) {
+  /* the empty land: a gentle patchwork so a field is not one flat green */
+  function patches(x0, z0, x1, z1, roadAt, paved) {
+    for (let py = Math.ceil(z0 / 8) * 8; py < z1; py += 8) for (let px = Math.ceil(x0 / 8) * 8; px < x1; px += 8) {
       let built = false;
       for (let y = py; y < py + 8 && !built; y++) for (let x = px; x < px + 8; x++) {
         if (roadAt(x, y) || paved(x, y)) { built = true; break; }
@@ -689,11 +805,51 @@ const Sofia3D = (() => {
       const c = shade(GROUND.grass, .975 + k * .007);
       quad([px, .006, py], [px + 8, .006, py], [px + 8, .006, py + 8], [px, .006, py + 8], [0, 1, 0], c);
     }
+  }
 
-    /* buildings: each one is drawn once and kept, so placing a house costs
-       that house and a copy of the rest, not the whole city again */
-    for (const b of g.buildings) {
-      if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
+  /* trees along the pavement, cached per tile so a placement copies foliage
+     instead of re-lathing it */
+  function streetTrees(x0, z0, x1, z1, roadAt, paved, blocked) {
+    for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
+      if (roadAt(x, y) || !paved(x, y)) continue;
+      if ((x * 5 + y * 3) % 11 !== 0) continue;
+      if (blocked && blocked(x, y)) continue;
+      const key = x * 128 + y;
+      let ent = treeCache.get(key);
+      if (ent === undefined) {
+        const keep = out;
+        out = [];
+        tree(x + .5, y + .5, 1.05);
+        ent = out;
+        out = keep;
+        treeCache.set(key, ent);
+      }
+      treeUsed.add(key);
+      if (ent.length <= 8192) out.push.apply(out, ent);
+      else for (let i = 0; i < ent.length; i += 8192) out.push.apply(out, ent.slice(i, i + 8192));
+    }
+  }
+
+  function buildStreet(c, k, roadAt, paved) {
+    c.g.length = 0;
+    out = c.g;
+    const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
+    const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
+    groundTiles(x0, z0, x1, z1, roadAt, paved);
+    markings(x0, z0, x1, z1, roadAt);
+    patches(x0, z0, x1, z1, roadAt, paved);
+    uploadLayer(c.g, c, 'g');
+    out = null;
+  }
+
+  function buildCity(c, k, roadAt, paved, list, blocked) {
+    const t0 = performance.now();
+    c.v.length = 0;
+    out = c.v;
+    const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
+    const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
+    streetTrees(x0, z0, x1, z1, roadAt, paved, blocked);
+    for (const b of list) {
       const key = b.type + '|' + b.id + '|' + b.level + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
         '|' + b.state + '|' + (shadowOK ? 'map' : 'hull');
       let ent = bCache.get(key);
@@ -707,18 +863,27 @@ const Sofia3D = (() => {
       }
       used.add(key);
       shadowTris += ent.s;
-      for (let i = 0; i < ent.v.length; i++) out.push(ent.v[i]);
+      /* bulk copy: per-element push was a measurable slice of a placement */
+      const ev = ent.v;
+      if (ev.length <= 8192) out.push.apply(out, ev);
+      else for (let i = 0; i < ev.length; i += 8192) out.push.apply(out, ev.slice(i, i + 8192));
     }
-    for (const k of bCache.keys()) if (!used.has(k)) bCache.delete(k);
-    used.clear();
+    const t1 = performance.now();
+    measure(c);
+    const t2 = performance.now();
+    uploadLayer(c.v, c, 'v');
+    const t3 = performance.now();
+    c.parts = { emit: +(t1 - t0).toFixed(2), measure: +(t2 - t1).toFixed(2), upload: +(t3 - t2).toFixed(2), verts: c.n / 10 };
+  }
 
-    /* trees along the pavement */
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (roadAt(x, y) || !paved(x, y)) continue;
-      if ((x * 5 + y * 3) % 11 !== 0) continue;
-      if (g.buildings.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)) continue;
-      tree(x + .5, y + .5, 1.05);
-    }
+  /* the board is not the world: the far blocks and Vitosha never change, so
+     they live in one buffer that is built once */
+  function farScenery() {
+    const c = { v: [], f: new Float32Array(0), buf: null, n: 0, sig: 'far', cx: 0, cz: 0, r: 1e9 };
+    farChunk = c;
+    out = c.v;
+    const N = GRID, far = 300;
+    quad([-far, -.02, -far], [-far, -.02, N + far], [N + far, -.02, N + far], [N + far, -.02, -far], [0, 1, 0], GROUND.grass);
 
     /* the city does not stop at the edge of the board: three rows of hazy
        blocks just outside it, so the horizon reads as Sofia and not as a field */
@@ -729,13 +894,11 @@ const Sofia3D = (() => {
       const lo = -gap, hi = N + gap;
       for (let t = lo; t <= hi; t += 4.4) {
         for (const side of [0, 1]) {
-          for (const far of [0, 1]) {
+          for (const ff of [0, 1]) {
             const w = 2.2 + ((fi * 7) % 5) * .5, d = 2.2 + ((fi * 3) % 4) * .6;
             const hh = hgt * (.7 + ((fi * 13) % 9) * .12);
-            const bx = far ? (side ? hi : lo) + (side ? 0 : -w) : (side ? hi : lo);
-            const bz = far ? t : (side ? hi : lo);
-            const x = far ? (side ? N + gap : -gap - w) : (side ? hi : lo);
-            const z = far ? (side ? hi : lo) : (side ? N + gap : -gap - d);
+            const x = ff ? (side ? N + gap : -gap - w) : (side ? hi : lo);
+            const z = ff ? (side ? hi : lo) : (side ? N + gap : -gap - d);
             const wall = shade(rgb(FAR[fi % FAR.length]), .93 + (fi % 5) * .015);
             box(x, z, x + w, z + d, 0, hh, wall, false);
             quad([x, hh + .01, z], [x + w, hh + .01, z], [x + w, hh + .01, z + d], [x, hh + .01, z + d],
@@ -748,25 +911,94 @@ const Sofia3D = (() => {
 
     /* Vitosha on the southern horizon: the mountain is why the city looks
        the way it does, and it gives the far edge something to sit against */
-    {
-      const ridge = rgb('#6f8578'), far = rgb('#8fa2ad'), base = 120;
-      for (let i = 0; i < 46; i++) {
-        const px = -90 + i * 6.2;
-        const hh = 5.5 + ((i * 37) % 13) * .85;
-        const pz = base + ((i * 53) % 9) * 1.6;
-        const c = mix(ridge, far, Math.min(1, hh / 18));
-        tri([px - 5.4, 0, pz], [px + 5.4, 0, pz], [px, hh, pz + .5], [0, .6, -.8], c);
-        tri([px - 5.4, 0, pz], [px - 5.4, 0, pz + 3], [px, hh, pz + .5], [-.4, .6, 0], shade(c, .86));
-        tri([px + 5.4, 0, pz], [px + 5.4, 0, pz + 3], [px, hh, pz + .5], [.4, .6, 0], shade(c, .92));
-        /* snow on the high ones */
-        if (hh > 12) {
-          tri([px - 1.6, hh - 1.5, pz + .2], [px + 1.6, hh - 1.5, pz + .2], [px, hh, pz + .5], [0, .6, -.8], rgb('#e8eef2'));
+    const ridge = rgb('#6f8578'), pale = rgb('#8fa2ad'), base = 120;
+    for (let i = 0; i < 46; i++) {
+      const px = -90 + i * 6.2;
+      const hh = 5.5 + ((i * 37) % 13) * .85;
+      const pz = base + ((i * 53) % 9) * 1.6;
+      const col = mix(ridge, pale, Math.min(1, hh / 18));
+      tri([px - 5.4, 0, pz], [px + 5.4, 0, pz], [px, hh, pz + .5], [0, .6, -.8], col);
+      tri([px - 5.4, 0, pz], [px - 5.4, 0, pz + 3], [px, hh, pz + .5], [-.4, .6, 0], shade(col, .86));
+      tri([px + 5.4, 0, pz], [px + 5.4, 0, pz + 3], [px, hh, pz + .5], [.4, .6, 0], shade(col, .92));
+      if (hh > 12) tri([px - 1.6, hh - 1.5, pz + .2], [px + 1.6, hh - 1.5, pz + .2], [px, hh, pz + .5], [0, .6, -.8], rgb('#e8eef2'));
+    }
+    quad([-120, -.5, base + 4], [190, -.5, base + 4], [190, -.5, base + 60], [-120, -.5, base + 60], [0, 1, 0], shade(ridge, .8));
+    uploadLayer(c.v, c, 'v');
+    out = null;
+  }
+
+  function build() {
+    shadowTris = 0;
+    const g = game, N = GRID;
+    const roadAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && g.road[g.idx(x, y)] === 1;
+    const paved = (x, y) => roadAt(x - 1, y) || roadAt(x + 1, y) || roadAt(x, y - 1) || roadAt(x, y + 1);
+
+    if (!farChunk) farScenery();
+
+    /* which square each building stands in, and which squares it touches.
+       Numbers, not strings: this runs on every placement and a tag string per
+       building per tile was most of what was left of the cost. */
+    const groups = new Map(), extra = new Map(), blockedAt = new Map();
+    for (const b of g.buildings) {
+      if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
+      const ck = chunkKey(b.x + b.w / 2, b.y + b.h / 2);
+      (groups.get(ck) || groups.set(ck, []).get(ck)).push(b);
+      let h = 2166136261;
+      h = Math.imul(h ^ (b.id | 0), 16777619);
+      h = Math.imul(h ^ (b.level | 0), 16777619);
+      h = Math.imul(h ^ (b.x * 131 + b.y * 7), 16777619);
+      h = Math.imul(h ^ (b.w * 17 + b.h * 5), 16777619);
+      h = Math.imul(h ^ typeId(b.type), 16777619);
+      h = Math.imul(h ^ stateId(b.state), 16777619);
+      /* only the tiles the building stands on: a halo made every house on a
+         border repaint its neighbour as well */
+      for (let z = b.y; z < b.y + b.h; z += 1) {
+        for (let x = b.x; x < b.x + b.w; x += 1) {
+          const k = chunkKey(Math.max(0, Math.min(N - 1, x)), Math.max(0, Math.min(N - 1, z)));
+          extra.set(k, Math.imul((extra.get(k) || 2166136261) ^ h, 16777619));
+          let set = blockedAt.get(k);
+          if (!set) { set = new Set(); blockedAt.set(k, set); }
+          set.add(x * 128 + z);
         }
       }
-      quad([-120, -.5, base + 4], [190, -.5, base + 4], [190, -.5, base + 60], [-120, -.5, base + 60], [0, 1, 0], shade(ridge, .8));
     }
 
+    totalV = 0;
+    const t0 = performance.now();
+    let built = 0, builtParts = null;
+    for (let cz = 0; cz < N; cz += CHUNK) for (let cx = 0; cx < N; cx += CHUNK) {
+      const k = chunkKey(cx, cz);
+      const list = groups.get(k) || [];
+      /* a square is stale when a road under it moved or a building on it
+         changed; the signature is what the square was built from */
+      let h = 2166136261;
+      for (let z = cz - 1; z <= cz + CHUNK; z++) for (let x = cx - 1; x <= cx + CHUNK; x++) {
+        const v = x >= 0 && z >= 0 && x < N && z < N ? g.road[g.idx(x, z)] : 0;
+        h = Math.imul(h ^ v, 16777619);
+      }
+      const c = chunkRec(k);
+      if (c.gsig !== h) {
+        buildStreet(c, k, roadAt, paved);
+        c.gsig = h;
+      }
+      const sig = Math.imul(h ^ (extra.get(k) || 0) ^ (shadowOK ? 1 : 2) ^ (meshRev * 0x9e37), 16777619);
+      if (c.sig !== sig) {
+        const mine = blockedAt.get(k);
+        buildCity(c, k, roadAt, paved, list, mine ? ((x, y) => mine.has(x * 128 + y)) : null);
+        c.sig = sig;
+        built++;
+        builtParts = { k, n: list.length, ...c.parts };
+      }
+      totalV += c.n + c.gn;
+    }
+    lastBuild = { chunks: built, ms: +(performance.now() - t0).toFixed(2), verts: totalV / 10, parts: builtParts };
+    for (const k of bCache.keys()) if (!used.has(k)) bCache.delete(k);
+    used.clear();
+    for (const k of treeCache.keys()) if (!treeUsed.has(k)) treeCache.delete(k);
+    treeUsed.clear();
+
     /* sky dome */
+    skyV.length = 0;
     out = skyV;
     const skyR = 240, seg = 16;
     for (let i = 0; i < seg; i++) {
@@ -782,42 +1014,50 @@ const Sofia3D = (() => {
       const n = skyV.length;
       for (let v = n - 60; v < n; v += 10) skyV[v + 6] = skyV[v + 7] = skyV[v + 8] = v < n - 30 ? b0 : b1;
     }
-    out = staticV;
+    out = null;
 
-    if (buf) gl.deleteBuffer(buf);
     if (skyBuf) gl.deleteBuffer(skyBuf);
-    buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    staticF = toGL(staticV, staticF, gl);
     skyBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
     skyF = toGL(skyV, skyF, gl);
   }
 
+  /* the squares in front of the camera, nearest first */
+  function drawCity(eye) {
+    const reach = cam.dist + 55;
+    for (const c of chunks.values()) {
+      if (!c.n && !c.gn) continue;
+      if (Math.hypot(c.cx - eye[0], c.cz - eye[2]) > c.r + reach) continue;
+      if (c.gn) bind(c.gbuf, c.gn);
+      if (c.n) bind(c.buf, c.n);
+    }
+    if (farChunk && farChunk.n) bind(farChunk.buf, farChunk.n);
+  }
+
   let skyBuf = null;
 
+  /* a smooth-shaded ball: the foliage on a tree, the head of a fountain */
   function sphere(cx, cy, cz, r, col) {
-    const seg = 7, rings = 4;
+    const seg = 8, rings = 5;
+    const at = (t, a) => {
+      const s = Math.sqrt(Math.max(0, 1 - t * t)), c = Math.cos(a);
+      return [[cx + c * s * r, cy + t * r, cz + Math.sin(a) * s * r], [c * s, t, Math.sin(a) * s]];
+    };
     for (let i = 0; i < rings; i++) {
       const t0 = -1 + 2 * i / rings, t1 = -1 + 2 * (i + 1) / rings;
-      const y0 = cy + t0 * r, y1 = cy + t1 * r;
-      const r0 = Math.sqrt(Math.max(0, 1 - t0 * t0)) * r, r1 = Math.sqrt(Math.max(0, 1 - t1 * t1)) * r;
       for (let j = 0; j < seg; j++) {
         const a0 = j / seg * 6.2832, a1 = (j + 1) / seg * 6.2832;
-        const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
-        quad(
-          [cx + Math.cos(a0) * r0, y0, cz + Math.sin(a0) * r0],
-          [cx + Math.cos(a1) * r0, y0, cz + Math.sin(a1) * r0],
-          [cx + Math.cos(a1) * r1, y1, cz + Math.sin(a1) * r1],
-          [cx + Math.cos(a0) * r1, y1, cz + Math.sin(a0) * r1],
-          [nx * .7, (t0 + t1) * .5 + .3, nz * .7], shade(col, .9 + .16 * Math.max(0, nz) + .06 * (t0 + t1))
-        );
+        const [p00, n00] = at(t0, a0), [p10, n10] = at(t0, a1);
+        const [p11, n11] = at(t1, a1), [p01, n01] = at(t1, a0);
+        const lit = shade(col, .9 + .16 * Math.max(0, n00[2]) + .06 * t0);
+        triN(p00, n00, p10, n10, p11, n11, lit);
+        triN(p00, n00, p11, n11, p01, n01, lit);
       }
     }
   }
 
   function tree(x, z, s) {
-    cylinder(x, z, .11, .62 * s, .055 * s, 5, rgb('#6f5237'));
+    cylinder(x, z, .11, .62 * s, .055 * s, 8, rgb('#6f5237'));
     sphere(x, 1.02 * s, z, .40 * s, rgb('#4e7a3e'));
     sphere(x - .16 * s, .88 * s, z + .1 * s, .28 * s, rgb('#5d8a49'));
     sphere(x + .17 * s, .92 * s, z - .12 * s, .26 * s, rgb('#46703a'));
@@ -916,7 +1156,7 @@ const Sofia3D = (() => {
     }
     for (const c of renderer.cars) car(c);
     tram();
-    out = staticV;
+    out = null;
     if (!dbuf) dbuf = gl.createBuffer();
     if (dynArr.length < dynV.length) dynArr = new Float32Array(dynV.length * 2);
     for (let i = 0; i < dynV.length; i++) dynArr[i] = dynV[i];
@@ -1004,9 +1244,15 @@ const Sofia3D = (() => {
     gl.useProgram(depthProg);
     gl.uniformMatrix4fv(depthLoc.lightVP, false, lightVP);
     gl.enableVertexAttribArray(depthLoc.pos);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, staticV.length / 10);
+    /* only the squares the sun can reach: the map covers 32 tiles around the
+       camera, so the far half of the city is wasted work */
+    for (const c of chunks.values()) {
+      if (!c.n) continue;
+      if (Math.hypot(c.cx - cam.tx, c.cz - cam.tz) > c.r + 40) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
+      gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, c.n / 10);
+    }
     if (dynV.length) {
       gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
       gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
@@ -1202,7 +1448,7 @@ const Sofia3D = (() => {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowTex);
     gl.uniform1i(loc.shadow, 0);
-    bind(buf, staticV.length);
+    drawCity(eye);
     bind(dbuf, dynV.length);
     drawInstanced(mvp, sk);
   }
@@ -1326,8 +1572,25 @@ const Sofia3D = (() => {
     }
     build();
     resize();
+    loadModels();
     if (!raf) raf = requestAnimationFrame(frame);
     return true;
+  }
+
+  /* The landmark meshes are a megabyte; the city is playable before they
+     arrive and swaps over the moment they do. */
+  function loadModels() {
+    if (modelsAsked || typeof SofiaGltf === 'undefined') return;
+    modelsAsked = true;
+    for (const type in MODEL_FILES) {
+      SofiaGltf.load('assets/models/' + MODEL_FILES[type]).then(m => {
+        if (!m) return;
+        MODELS[type] = m;
+        bCache.clear();
+        meshRev++;
+        if (gl) build();
+      });
+    }
   }
 
   function stop() {
@@ -1337,7 +1600,11 @@ const Sofia3D = (() => {
 
   return {
     start, stop,
-    rebuild() { if (gl) build(); },
+    rebuild(force) {
+      if (!gl) return;
+      if (force) for (const c of chunks.values()) { c.sig = null; c.gsig = null; }
+      build();
+    },
     set onTap(fn) { onTap = fn; },
     get onTap() { return onTap; },
     groundAt,
@@ -1346,8 +1613,20 @@ const Sofia3D = (() => {
        "the same city" from "the same number of vertices" */
     get hash() {
       let h = 2166136261;
-      for (let i = 0; i < staticV.length; i += 3) h = Math.imul(h ^ (staticV[i] * 64 | 0), 16777619);
+      const keys = [...chunks.keys()].sort((a, b) => a - b);
+      for (const k of keys) {
+        const c = chunks.get(k);
+        for (const v of [c.g, c.v]) for (let i = 0; i < v.length; i += 3) h = Math.imul(h ^ (v[i] * 64 | 0), 16777619);
+      }
       return h >>> 0;
+    },
+    /* how the city is split, so a test can see that placing a house touched
+       one square and not sixteen */
+    get chunkInfo() {
+      const list = [];
+      for (const [k, c] of chunks) list.push({ k, n: (c.n + c.gn) / 10, sig: c.sig });
+      list.sort((a, b) => a.k - b.k);
+      return list;
     },
     get running() { return !!raf; },
     setTarget(x, y) { cam.tx = x; cam.tz = y; cam.ty = 1.2; },
@@ -1404,12 +1683,15 @@ const Sofia3D = (() => {
       for (let i = 0; i < 30 && !fits(); i++) cam.dist *= 1.08;
     },
     get cam() { return cam; },
+    get models() { return MODELS; },
     get counts() {
       return {
-        city: staticV.length / 10, street: dynV.length / 10, shadows: shadowTris,
+        city: totalV / 10, street: dynV.length / 10, shadows: shadowTris, chunks: chunks.size,
+        lastBuild, models: Object.keys(MODELS),
+        triangles: totalV / 10 / 3,
         shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext
       };
     },
-    get ready() { return !!(gl && staticV.length); }
+    get ready() { return !!(gl && totalV); }
   };
 })();

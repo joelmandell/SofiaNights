@@ -55,8 +55,13 @@ from a perspective camera you can orbit, tap and build in.
    roof, a chimney and a dormer; blocks get a parapet, a dark roof deck, a lift
    box, an antenna and a water tank; the cathedral gets a drum, a gold dome, four
    corner domes and a cross; gardens, lamps, benches and tram stops have their own
-   shapes; every facade carries its cornice, bands, door and awning. Still open:
-   glTF models for the landmark set and a mesh budget per district.
+   shapes; every facade carries its cornice, bands, door and awning. Done: the
+   three domed landmarks (Alexander Nevsky, the Synagogue, Banya Bashi) are real
+   glTF meshes from `tools/make-landmarks.py` — lathed onions of 56-64 segments,
+   arched windows, crosses — loaded by `js/gltf.js` and fitted to their plot.
+   Round things everywhere else are lathed too and smooth-shaded, so a tower is
+   a cylinder and not a decagon. Still open: models for the modern landmarks
+   (NDK, the National Theatre, the university) and a mesh budget per district.
 2. **A shared camera.** The 3D camera has orbit, tilt, zoom and a
    `groundAt(px, py)` that turns a tap into a tile. Still open: one gesture set
    for both renderers and one set of culling bounds.
@@ -65,12 +70,15 @@ from a perspective camera you can orbit, tap and build in.
    the same clock; the sun renders a 2048² shadow map with PCF; weather fills the
    air and the fog; storms flash.
 4. **A city that keeps growing.** Placing a house used to redraw every house.
-   Done: each building's vertices are cached and only new or changed buildings
-   are drawn again, and the mesh is uploaded through a reused `Float32Array` —
-   about 4 ms per rebuild for a young city and 20 ms for a 330-building one in
-   headless Chromium, down from 34 ms. Still open: chunk the static mesh into
-   24×24-tile pieces so a placement uploads one chunk instead of the whole
-   city, which is what a board that outgrows real Sofia will need.
+   Done: each building's vertices are cached, only new or changed buildings are
+   drawn again, and the mesh is uploaded through a reused `Float32Array`.
+   Done: the static mesh is **chunked** — 24×24-tile squares, each with a
+   street layer (roads, kerbs, markings, fields) and a city layer (buildings and
+   the trees between them). A placement hashes the squares, rebuilds the one it
+   stands on and leaves the rest on the GPU; an idle rebuild is a 0.2 ms hash of
+   sixteen numbers. Squares are also culled by distance at draw time, and the
+   shadow pass only draws the squares the sun can reach. Still open: an
+   adaptive chunk size for a board far larger than the 96×96 of today.
 5. **Population and traffic in 3D.** Done: people, cars and the tram come from
    the live simulation, the crowd is instanced, and the figures have legs, arms,
    hair, bags and umbrellas. Still open: wheels that turn, and culling so a very
@@ -84,8 +92,8 @@ from a perspective camera you can orbit, tap and build in.
 - Do not fork the simulation. Both renderers must read the same `game` state; the
   moment the 3D view has its own copy of the city, the two will disagree and the
   bugs will be impossible to reason about.
-- Do not load the whole city into one buffer on every change. `build()` still
-  rebuilds everything when a building goes up; it needs chunking before a full
-  96×96 district is on screen.
+- Do not load the whole city into one buffer on every change, and do not make a
+  square's signature depend on its neighbours: a halo of one tile around each
+  building made every house on a border repaint the square next to it.
 - Do not let the two views drift: every new building shape must be added to
   `render3d.js` as well as to the sprite painter.

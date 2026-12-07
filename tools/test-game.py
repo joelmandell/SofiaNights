@@ -607,6 +607,11 @@ async def main():
           __sn.UI.open3D();
         }""")
         await pg.wait_for_timeout(500)
+        # the landmark .glb files arrive after the first frame
+        try:
+            await pg.wait_for_function("Sofia3D.counts.models.length >= 3", timeout=8000)
+        except Exception:
+            pass
         st = await pg.evaluate("""() => ({ on: Sofia3D.running, ok: Sofia3D.ok, counts: Sofia3D.counts })""")
         res.append(("PASS " if st["on"] else "FAIL ") + "3D view starts")
         res.append(("PASS " if st["ok"] else "FAIL ") + "3D shader program links")
@@ -623,6 +628,26 @@ async def main():
         # the crowd is instanced: one box drawn many times
         res.append(("PASS " if st["counts"]["instancing"] and st["counts"]["instanced"] > 20 else "FAIL ") +
                    "3D crowd is instanced :: " + str(st["counts"]["instanced"]))
+        res.append(("PASS " if len(st["counts"]["models"]) == 3 else "FAIL ") +
+                   "3D landmark models load :: " + ",".join(st["counts"]["models"]))
+
+        # a landmark with a model is a real mesh, not the old hand-built dome
+        lm = await pg.evaluate("""() => {
+          const g = __sn.game;
+          const before = Sofia3D.counts.city;
+          let r = { ok: false };
+          for (let y = 30; y < 70 && !r.ok; y++) for (let x = 30; x < 70 && !r.ok; x++) r = g.place('synagogue', x, y, true);
+          if (!r.ok) return { ok: false };
+          r.b.state = 'idle'; r.b.buildEnd = 0;
+          Sofia3D.rebuild();
+          const m = Sofia3D.models.synagogue;
+          return { ok: true, grew: Sofia3D.counts.city - before, tris: m && m.tris,
+                   size: m && m.size.map(v => +v.toFixed(2)) };
+        }""")
+        res.append(("PASS " if lm["ok"] and lm["tris"] > 2000 else "FAIL ") +
+                   "3D landmark is a tessellated model :: " + str(lm))
+        res.append(("PASS " if lm["ok"] and lm["grew"] > lm["tris"] * 2.5 else "FAIL ") +
+                   "3D cathedral adds real geometry :: +" + str(lm.get("grew")) + " verts")
         # facades: cornices, doors, awnings, balconies push the mesh past a plain box city
         res.append(("PASS " if st["counts"]["city"] > 9000 else "FAIL ") +
                    "3D facades add detail :: " + str(st["counts"]["city"]))
@@ -649,6 +674,44 @@ async def main():
                    "3D mesh cache replays the same city :: " + str(cache["v"]) + " verts")
         res.append(("PASS " if cache["moved"] and cache["back"] else "FAIL ") +
                    "3D mesh cache follows a moved building")
+
+        # the static mesh is cut into squares: a placement rebuilds the square
+        # it stands in, not the whole city
+        chunked = await pg.evaluate("""() => {
+          /* let any late model arrive settle first, or the timed rebuild is
+             the one that has to repaint every square */
+          for (let i = 0; i < 6; i++) {
+            Sofia3D.rebuild();
+            if (Sofia3D.counts.lastBuild.chunks === 0) break;
+          }
+          const info0 = Sofia3D.chunkInfo;
+          const before = Sofia3D.counts.lastBuild;
+          const x = __sn.game.buildings.find(b => (BUILDINGS[b.type] || {}).art === 'oldhouse');
+          let r = { ok: false };
+          for (let ty = 18; ty < 60 && !r.ok; ty++) for (let tx = 18; tx < 60 && !r.ok; tx++) {
+            r = __sn.game.place('oldhouse', tx, ty, true);
+          }
+          if (r.ok) { r.b.state = 'idle'; r.b.buildEnd = 0; }
+          Sofia3D.rebuild();
+          const after = Sofia3D.counts.lastBuild;
+          const info1 = Sofia3D.chunkInfo;
+          const changed = info1.filter(c => {
+            const old = info0.find(o => o.k === c.k);
+            return !old || old.sig !== c.sig;
+          }).length;
+          const grew = info1.reduce((a, c) => a + c.n, 0) - info0.reduce((a, c) => a + c.n, 0);
+          return { ok: r.ok, squares: info1.length, cold: before.chunks, changed, grew,
+                   ms: after.ms, verts: info1.reduce((a, c) => a + c.n, 0) };
+        }""")
+        res.append(("PASS " if chunked["squares"] == 16 and chunked["ok"] else "FAIL ") +
+                   "3D city is cut into 16 squares :: " + str(chunked["squares"]))
+        res.append(("PASS " if chunked["changed"] == 1 else "FAIL ") +
+                   "3D placement rebuilds one square :: " + str(chunked["changed"]) + " of 16")
+        res.append(("PASS " if chunked["grew"] > 0 else "FAIL ") +
+                   "3D placement adds to that square :: +" + str(chunked["grew"]) + " verts")
+        res.append(("PASS " if chunked["ms"] < 25 else "FAIL ") +
+                   "3D placement rebuild stays in a frame :: " + str(chunked["ms"]) + " ms of "
+                   + str(chunked["verts"]) + " verts")
 
         # weather fills the air with instanced drops, then snow
         wx = await pg.evaluate("""() => {

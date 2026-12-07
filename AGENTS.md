@@ -224,6 +224,26 @@ installed ones.
   `renderer` directly and must never own simulation state. The static city mesh
   is rebuilt in `build()`; people, cars and the tram are rebuilt into a reused
   dynamic buffer every frame in `actors()` and drawn with instancing.
+- **Chunked static mesh.** `build()` does not make one buffer: the board is cut
+  into 24-tile squares (`CHUNK`, `chunks` keyed by `chunkKey(x, z)`), and each
+  square owns two layers — `g` (roads, kerbs, markings, field patches: rebuilt
+  only when a road under it changes) and `v` (buildings plus the trees between
+  them). A square is rebuilt only when its signature changes: an FNV hash of the
+  roads under it, the `shadowOK` mode, `meshRev`, and the hash of every building
+  standing on its tiles. Keep that signature complete — a stale square is an
+  invisible building — but do not make it depend on neighbouring tiles, or every
+  house on a border repaints two squares. Trees are cached per tile in
+  `treeCache`; buildings in `bCache`. `drawCity(eye)` culls squares by their
+  measured bounds, and the shadow pass draws only squares within 40 tiles of the
+  camera target. `counts.lastBuild` reports how many squares a rebuild touched.
+- **Landmark models.** `game/assets/models/*.glb` are built by
+  `tools/make-landmarks.py` (a tiny glTF writer plus lathe/arch/onion helpers)
+  and read by `js/gltf.js` — one scene, one primitive, POSITION/NORMAL/COLOR_0
+  plus the `_EMISSIVE` attribute the generator writes. They are fetched after the
+  first frame; each arrival bumps `meshRev` so the squares repaint. A type in
+  `MODELS` is drawn by `emitModel()` and skips the procedural geometry entirely.
+  Models are authored for a 3×3 plot, ground at y=0, and fitted by their bounding
+  box, so re-run the generator after changing one.
 - Camera model: `cam = { yaw, pitch, dist, tx, ty, tz }`, eye on a sphere around
   the target, `perspective(.72, w/h, .5, 700)`. `groundAt(px, py)` unprojects a
   tap onto y=0 and returns the tile — that is what `orbit()` uses for picking.
@@ -234,23 +254,24 @@ installed ones.
   PCF and a slope-scaled bias from `vNrm`. If the depth target or the instancing
   extension is unavailable, `shadowOK`/`ext` go false and the renderer falls back
   to the hull shadows — the city must still look right.
-- **Rebuild cost.** `build()` walks the whole board, so it is not free: about
-  4 ms for a young city and about 20 ms for a 330-building one in headless
-  Chromium (a phone is slower). Two things keep placing a house cheap: each
-  building's vertices are cached by `type|id|level|x,y,w,h|state` in `bCache`
-  and only new or changed buildings are drawn again, and the static mesh is
-  uploaded through a reused `Float32Array` instead of a fresh one. The cache key
-  must cover everything the geometry depends on — add to it rather than letting
-  a building go stale. Hull shadows are the exception: `castShadow` bakes
-  `sun.dir`, so it only runs when the shadow map is unavailable.
+- **Rebuild cost.** Placing a house rebuilds one square, not the board: an idle
+  rebuild is the sixteen-signature hash (about 0.2 ms) and a placement is that
+  plus one square's buildings and trees copied out of `bCache`/`treeCache`
+  (1–10 ms depending on how packed the square is, in headless Chromium). The
+  cache keys must cover everything the geometry depends on — add to them rather
+  than letting a building go stale. Hull shadows are the exception:
+  `castShadow` bakes `sun.dir`, so it only runs when the shadow map is
+  unavailable.
 - **Shader precision:** `FRAG` starts with `precision mediump float`. Any uniform
   declared in both `VERT` and `FRAG` must be given the same precision or the
   program fails to link (this broke 3.1 once: `uniform highp vec3 uSun`). A link
   failure returns `false` from `start()` and leaves a blank canvas, so
   `Sofia3D.ok` exists to be asserted in tests.
-- Geometry goes through `tri`/`quad` into `out`, which points at `staticV` during
-  `build()` and `dynV` during `actors()`; vertex layout is pos, normal, colour,
-  emissive (10 floats). `em` is what makes windows and lamps glow at night.
+- Geometry goes through `tri`/`quad`/`triN` into `out`, which points at a chunk
+  layer during `build()` and at `dynV` during `actors()`; vertex layout is pos,
+  normal, colour, emissive (10 floats). `em` is what makes windows and lamps glow
+  at night. `triN` takes a normal per corner and is what makes domes, drums and
+  tree crowns look round: use it for anything curved, `tri`/`quad` for walls.
 - Building art comes from `BUILDINGS[b.type].art`, never `b.art` — instances only
   carry `type`. `ART` maps an art id to a roof kind (`gable`, `hip`, `dome`,
   `flat`, `none`); unknown ids fall back to a flat roof.
