@@ -344,6 +344,64 @@ const Sofia3D = (() => {
   let aoW = 0, aoH = 0, aoProg = null, aoLoc = null;
   let bloomTex = [null, null], bloomFBO = [null, null];
   let postW = 0, postH = 0, bloomW = 0, bloomH = 0, postOK = false, frameMs = 16.7, slowFrames = 0;
+  /* a frame that draws nothing looks exactly like a frame that draws only
+     sky, so the renderer measures its own output and steps down until it
+     draws something: 0 graded + occluded, 1 graded, 2 straight to the canvas */
+  let rung = 0, probeAt = 0, startedAt = 0, probeSpreads = [], probeDone = false;
+  let fault = null, onFallback = null, lastBuildMs = 0;
+  function report(where, e) {
+    fault = where + ': ' + ((e && (e.message || e)) || 'unknown');
+    console.warn('3D ' + fault);
+  }
+  function cityVerts() {
+    let n = 0;
+    for (const c of chunks.values()) n += c.n;
+    return n / 10;
+  }
+  /* the luminance spread of a few patches of the canvas we are showing */
+  function frameSpread() {
+    if (!canvas || !canvas.width) return 0;
+    const w = canvas.width, h = canvas.height, px = new Uint8Array(4 * 12 * 12);
+    let lo = 255, hi = 0;
+    for (let i = 0; i < 9; i++) {
+      const x = Math.max(0, Math.min(w - 12, Math.round(w * (.18 + .32 * (i % 3)))));
+      const y = Math.max(0, Math.min(h - 12, Math.round(h * (.22 + .26 * ((i / 3) | 0)))));
+      gl.readPixels(x, y, 12, 12, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      for (let k = 0; k < px.length; k += 4) {
+        const l = (px[k] * 299 + px[k + 1] * 587 + px[k + 2] * 114) / 1000;
+        if (l < lo) lo = l;
+        if (l > hi) hi = l;
+      }
+    }
+    return hi - lo;
+  }
+  function probe(now) {
+    if (probeDone || !gl) return;
+    const verts = cityVerts();
+    if (verts < 400) {
+      /* a city with buildings but no geometry is a fault of its own */
+      if (startedAt && now - startedAt > 8000 && game && game.buildings && game.buildings.length) {
+        probeDone = true;
+        if (onFallback) onFallback(fault || 'the city built no geometry');
+      }
+      return;
+    }
+    if (!probeAt) { probeAt = now + 1200; return; }
+    if (now < probeAt) return;
+    probeAt = now + 1800;
+    const spread = Math.round(frameSpread());
+    probeSpreads.push([rung, spread]);
+    if (spread >= 8) { probeDone = true; return; }
+    if (rung === 0) {
+      /* the graded target draws nothing here: try it without the depth
+         texture and without occlusion before giving up on it */
+      rung = 1; ssao = false; ssaoOK = false; depthTexOK = false; postW = postH = 0;
+      return;
+    }
+    if (rung === 1) { rung = 2; postOK = false; return; }
+    probeDone = true;
+    if (onFallback) onFallback(fault || 'the graded path drew a flat frame');
+  }
   let sceneTarget = null, lastFrameT = 0, bootT = 0;
   /* one entry per building: its vertices, and the shadow triangles it counted */
   const bCache = new Map(), used = new Set();
@@ -1335,6 +1393,7 @@ const Sofia3D = (() => {
     }
     lastBuild = { chunks: built, ms: +(performance.now() - t0).toFixed(2), verts: totalV / 10, parts: builtParts,
       near: nearSquares, far: farSquares };
+    lastBuildMs = lastBuild.ms;
     for (const k of bCache.keys()) if (!used.has(k)) bCache.delete(k);
     used.clear();
     for (const k of treeCache.keys()) if (!treeUsed.has(k)) treeCache.delete(k);
@@ -1750,6 +1809,7 @@ const Sofia3D = (() => {
     if (!postOK) return false;
     if (w === postW && h === postH) return true;
     for (const t of [sceneTex, bloomTex[0], bloomTex[1], aoTex[0], aoTex[1]]) if (t) gl.deleteTexture(t);
+    if (sceneDepthTex) { gl.deleteTexture(sceneDepthTex); sceneDepthTex = null; }
     for (const f of [sceneFBO, bloomFBO[0], bloomFBO[1], aoFBO[0], aoFBO[1]]) if (f) {
       if (f.rb) gl.deleteRenderbuffer(f.rb);
       gl.deleteFramebuffer(f);
@@ -1800,7 +1860,7 @@ const Sofia3D = (() => {
          either missing the composite is built without the AO block */
       ssaoOK = depthTexOK;
       postProg = shaderProgram(POST_VERT, POST_FRAG);
-      if (ssaoOK) {
+      if (ssaoOK && rung === 0) {
         aoProg = shaderProgram(POST_VERT, AO_FRAG);
         aoLoc = {
           depth: gl.getUniformLocation(aoProg, 'uDepth'), radius: gl.getUniformLocation(aoProg, 'uAOradius'),
@@ -1978,7 +2038,7 @@ const Sofia3D = (() => {
         if (c.lod !== undefined && c.lod !== lodWanted(c, cam.tx, cam.tz)) { rebuildQueued = true; break; }
       }
     }
-    if (rebuildQueued) { rebuildQueued = false; if (gl) build(); }
+    if (rebuildQueued) { rebuildQueued = false; if (gl) { try { build(); } catch (e) { report('build', e); } } }
     const aspect = resize();
     const sk = sky();
     const dt = 1 / 60;
@@ -2075,10 +2135,11 @@ const Sofia3D = (() => {
 
     /* grade it and hand it to the screen */
     if (target) {
-      aoPass();
+      if (rung === 0) aoPass();
       bloomPass(sk.night);
       composite(sk.night, tsec);
     }
+    probe(now);
   }
 
   /* where a tap on the glass lands on the ground */
@@ -2140,6 +2201,8 @@ const Sofia3D = (() => {
   function start(g, r) {
     game = g;
     renderer = r;
+    startedAt = performance.now();
+    probeAt = 0;
     if (!canvas) {
       canvas = document.getElementById('gl3d');
       gl = canvas.getContext('webgl', { antialias: true, alpha: false });
@@ -2317,6 +2380,29 @@ const Sofia3D = (() => {
     get ssao() { return ssao; },
     set ssao(v) { ssao = !!v; },
     get ssaoSupported() { return ssaoOK; },
+    /* what the renderer thinks of this device, for the settings sheet */
+    get diag() {
+      let renderer = '', vendor = '', glver = '';
+      try {
+        const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+        renderer = gl ? gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'no context';
+        vendor = gl ? gl.getParameter(dbg ? dbg.UNMASKED_VENDOR_WEBGL : gl.VENDOR) : '';
+        glver = gl ? gl.getParameter(gl.VERSION) : '';
+      } catch (e) { renderer = 'unreadable'; }
+      return {
+        version: (typeof SofiaNights !== 'undefined' && SofiaNights.version) || '',
+        renderer, vendor, glver,
+        rung, probeDone, probeSpreads, fault,
+        ok: !!loc, postOK, ssaoOK, depthTexOK, shadowOK: !!shadowOK, instanced: !!ext,
+        chunks: chunks.size, verts: cityVerts(),
+        canvas: canvas ? [canvas.width, canvas.height] : null,
+        dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
+        lastBuild: lastBuildMs,
+        ua: navigator.userAgent
+      };
+    },
+    /* when the ladder runs out of rungs the shell puts the 2D view back */
+    set onFallback(fn) { onFallback = typeof fn === 'function' ? fn : null; },
     /* the watchdog's own view of the frame time, and its input */
     get frameMs() { return frameMs; },
     noteFrame,

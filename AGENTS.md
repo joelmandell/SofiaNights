@@ -282,6 +282,18 @@ installed ones.
   first 2.5 s after `start()` because that is shader compiles and model
   arrivals. Anything new that renders must draw into `sceneFBO` (bind
   `sceneTarget`) or it will be wiped by the composite.
+- **The render ladder.** A frame that draws nothing is indistinguishable from a
+  frame that draws only sky, and that is exactly what one phone reported. So
+  `probe()` reads nine 12×12 patches of the canvas back every ~1.8 s and asks
+  whether they differ by 8 luminance levels; if they do not, it steps down:
+  rung 0 graded + occluded, rung 1 graded without the depth texture and the
+  occlusion, rung 2 straight to the canvas, and after that `onFallback` hands
+  the player the 2D city. `Sofia3D.diag` is the report the settings sheet
+  prints (renderer, rungs, spreads, fault). Do not remove the ladder to "clean
+  up": it is the only thing standing between a driver quirk and a blue screen.
+  `frame()` also wraps `build()` in try/catch and records the message in
+  `fault` — one throw must never leave the city empty for the rest of the
+  session.
 - **Ambient occlusion.** `sceneFBO` carries a real depth texture, not a
   renderbuffer, when the device has `WEBGL_depth_texture` (`depthTexOK`).
   `aoPass()` reads it at a quarter of the resolution, reconstructs view-space

@@ -962,6 +962,31 @@ const UI = {
     this.refreshHUD();
   },
 
+  /* what the 3D renderer found on this device, in one screen */
+  openDiag() {
+    let d;
+    try { d = Sofia3D.diag; } catch (e) { d = { fault: String(e) }; }
+    const rows = [
+      ['renderer', d.renderer], ['vendor', d.vendor], ['webgl', d.glver],
+      ['rung', d.rung + ' (0 grade+ao, 1 grade, 2 direct)'],
+      ['probe', JSON.stringify(d.probeSpreads)],
+      ['ok / post / ssao / depth', [d.ok, d.postOK, d.ssaoOK, d.depthTexOK].join(' / ')],
+      ['shadow / instanced', [d.shadowOK, d.instanced].join(' / ')],
+      ['chunks / verts', d.chunks + ' / ' + Math.round(d.verts || 0)],
+      ['canvas / dpr', JSON.stringify(d.canvas) + ' / ' + d.dpr],
+      ['last build ms', d.lastBuild],
+      ['fault', d.fault || '—'],
+      ['ua', d.ua]
+    ].map(([k, v]) => `<div style="display:flex;gap:8px;font-size:11px;line-height:1.5">
+        <b style="min-width:104px;opacity:.7">${k}</b><span style="word-break:break-word">${String(v)}</span></div>`).join('');
+    const close = this.modal({
+      title: (LANG === 'bg' ? '3D диагностика' : '3D diagnostics'),
+      sub: 'v' + (d.version || '') + ' — ' + (LANG === 'bg' ? 'направете снимка на този екран' : 'screenshot this screen'),
+      body: rows
+    });
+    return close;
+  },
+
   openSettings() {
     const g = this.g;
     const close = this.modal({
@@ -980,6 +1005,9 @@ const UI = {
           <button class="act" data-music="1">${I.sound}${T('music_credits')}</button>
           <button class="act danger" data-restart="1">${I.trash}${T('restart')}</button>
         </div>
+        <div class="row-actions">
+          <button class="act" data-diag="1">${I.map}${LANG === 'bg' ? '3D диагностика' : '3D diagnostics'}</button>
+        </div>
         <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br><span style="opacity:.6">v${(window.SofiaNights && SofiaNights.version) || g.version || ''} · ${T('bg_note')}</span></div>`
     });
     const root = $('#modal-root');
@@ -995,6 +1023,8 @@ const UI = {
       close(); this.openSettings();
     };
     root.querySelector('[data-save]').onclick = () => { g.save(); this.toast(T('saved'), 'good', 'check'); close(); };
+    const diagBtn = root.querySelector('[data-diag]');
+    if (diagBtn) diagBtn.onclick = () => { close(); this.openDiag(); };
     root.querySelector('[data-3d]').onclick = () => {
       if (Sofia3D.running) this.close3D(); else this.open3D();
       close(); this.openSettings();
@@ -1025,6 +1055,15 @@ const UI = {
     }
     Sofia3D.focusCity();
     Sofia3D.onTap = (x, y) => { if (x >= 0 && y >= 0 && x < GRID && y < GRID) { SFX.tap(); this.tapTile(x, y); } };
+    /* the renderer steps itself down when the graded path draws nothing; if
+       it runs out of steps, the 2D city is a better answer than a blue sky */
+    Sofia3D.onFallback = why => {
+      console.warn('3D fell back to 2D:', why);
+      if (Sofia3D.running) this.close3D();
+      this.toast(LANG === 'bg'
+        ? '3D не можа да се нарисува тук — показвам 2D града'
+        : '3D could not draw here — showing the 2D city', 'bad', 'x');
+    };
     back.hidden = true;
     this.g.view3d = true;
     this.g.save();

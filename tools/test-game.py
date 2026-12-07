@@ -922,6 +922,15 @@ async def main():
             res.append(("PASS " if .002 < changed < .8 else "FAIL ")
                        + "occlusion darkens the frame :: " + str(changed))
 
+        # ---- the renderer measures its own output and steps down if it must ----
+        healthy = await pg.evaluate("""() => {
+          const d = Sofia3D.diag;
+          return { done: d.probeDone, rung: d.rung, spreads: d.probeSpreads, fault: d.fault };
+        }""")
+        res.append(("PASS " if healthy["done"] and healthy["rung"] == 0
+                    and healthy["spreads"] and healthy["spreads"][0][1] >= 8 else "FAIL ")
+                   + "3D measures its own frame :: " + str(healthy))
+
         # ---- level of detail: near squares keep detail, far ones drop it ----
         lod = await pg.evaluate("""() => {
           const t = Sofia3D.cam;
@@ -955,6 +964,29 @@ async def main():
         }""")
         res.append(("PASS " if shadow_grow.get("placed") and shadow_grow["grew"] > 0 else "FAIL ")
                    + "a new wall darkens the ground beside it :: " + str(shadow_grow))
+
+        # a device whose graded path draws nothing gets the 2D city, not sky
+        pg2 = await b.new_page(viewport={"width": 420, "height": 780})
+        await pg2.add_init_script("""
+          const rp = WebGLRenderingContext.prototype.readPixels;
+          WebGLRenderingContext.prototype.readPixels = function (x, y, w, h, f, t, buf) {
+            rp.call(this, x, y, w, h, f, t, buf);
+            for (let i = 0; i < buf.length; i += 4) { buf[i] = 120; buf[i+1] = 180; buf[i+2] = 230; buf[i+3] = 255; }
+          };
+        """)
+        await pg2.goto(URL)
+        await pg2.wait_for_timeout(1500)
+        await pg2.click("button:has-text(\"Let's build\")")
+        await pg2.wait_for_timeout(14000)
+        fell = await pg2.evaluate("""() => {
+          const d = Sofia3D.diag;
+          return { rung: d.rung, done: d.probeDone, spreads: d.probeSpreads,
+                   view3d: __sn.game.view3d, running: Sofia3D.running };
+        }""")
+        await pg2.close()
+        res.append(("PASS " if fell["rung"] == 2 and fell["done"] and fell["view3d"] is False
+                    and fell["running"] is False else "FAIL ")
+                   + "3D steps down to the 2D city when it draws nothing :: " + str(fell))
 
         off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
         res.append(("PASS " if not off else "FAIL ") + "3D view stops")
