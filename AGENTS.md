@@ -330,11 +330,18 @@ installed ones.
   than letting a building go stale. Hull shadows are the exception:
   `castShadow` bakes `sun.dir`, so it only runs when the shadow map is
   unavailable.
-- **Shader precision:** `FRAG` starts with `precision mediump float`. Any uniform
-  declared in both `VERT` and `FRAG` must be given the same precision or the
-  program fails to link (this broke 3.1 once: `uniform highp vec3 uSun`). A link
-  failure returns `false` from `start()` and leaves a blank canvas, so
-  `Sofia3D.ok` exists to be asserted in tests.
+- **Shader precision: every stage is `precision highp float`.** A varying or
+  uniform shared between stages must carry the *same* precision in both, and a
+  vertex stage's default is highp while a fragment stage's default used to be
+  mediump here. Desktop ANGLE resolves that quietly; Adreno does not — it
+  refuses to link, `start()` returns false, and the player gets a blank canvas
+  that reads as "blue sky". That is exactly what happened on a Galaxy S25
+  (Adreno 830, Chrome 158): `vCol`, `vUV`, `uEye` and `uSunCol` were highp in
+  the vertex stage and mediump in the fragment stage. Keep every fragment stage
+  on highp, and run the static check in `test-game.py` ("shader stages agree on
+  precision") after touching any GLSL. A link failure now returns `false`,
+  nulls `prog` so the next attempt really retries, and is reported through
+  `Sofia3D.lastError` and the diagnostics sheet.
 - Geometry goes through `tri`/`quad`/`triN` into `out`, which points at a chunk
   layer during `build()` and at `dynV` during `actors()`; vertex layout is pos,
   normal, colour, emissive (10 floats). `em` is what makes windows and lamps glow

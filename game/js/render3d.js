@@ -63,10 +63,13 @@ const Sofia3D = (() => {
       gl_Position = uMVP * vec4(aPos, 1.0);
     }`;
   const FRAG = `
-    precision mediump float;
+    /* highp, not mediump: every uniform shared with VERT must carry the same
+       precision there, and a vertex shader's default is highp. Adreno treats a
+       mismatch as a link error and draws nothing at all. */
+    precision highp float;
     uniform vec3 uFogCol; uniform float uNight; uniform vec3 uEye;
     uniform sampler2D uShadow; uniform float uShadowOn; uniform vec2 uShadowTexel; uniform float uFogK;
-    uniform highp vec3 uSun;
+    uniform vec3 uSun;
     uniform vec3 uSunCol;
     varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
     varying vec4 vLight; varying vec3 vNrm;
@@ -138,7 +141,7 @@ const Sofia3D = (() => {
       gl_Position = uMVP * vec4(w, 1.0);
     }`;
   const INST_FRAG = `
-    precision mediump float;
+    precision highp float;
     varying vec3 vCol;
     void main() { gl_FragColor = vec4(vCol, 1.0); }`;
 
@@ -152,7 +155,7 @@ const Sofia3D = (() => {
     void main() { vUV = aPos * .5 + .5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
   const SKY_FRAG = `
-    precision mediump float;
+    precision highp float;
     uniform vec3 uTop; uniform vec3 uLow; uniform vec3 uSunDir; uniform vec3 uSunCol;
     uniform vec3 uFwd; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uTan;
     uniform float uNight; uniform float uTime; uniform float uCloud; uniform float uFlash;
@@ -213,7 +216,7 @@ const Sofia3D = (() => {
 
   /* ---------- post: bright pass, separable blur, filmic composite ---------- */
   const BRIGHT_FRAG = `
-    precision mediump float;
+    precision highp float;
     uniform sampler2D uTex; uniform vec2 uTexel;
     varying vec2 vUV;
     void main() {
@@ -228,7 +231,7 @@ const Sofia3D = (() => {
     }`;
 
   const BLUR_FRAG = `
-    precision mediump float;
+    precision highp float;
     uniform sampler2D uTex; uniform vec2 uDir;
     varying vec2 vUV;
     void main() {
@@ -242,7 +245,7 @@ const Sofia3D = (() => {
     }`;
 
   const POST_FRAG = `
-    precision mediump float;
+    precision highp float;
     uniform sampler2D uScene; uniform sampler2D uBloom;
     uniform float uBloomK; uniform float uTime; uniform float uVig; uniform float uExpose;
     varying vec2 vUV;
@@ -347,7 +350,7 @@ const Sofia3D = (() => {
   /* a frame that draws nothing looks exactly like a frame that draws only
      sky, so the renderer measures its own output and steps down until it
      draws something: 0 graded + occluded, 1 graded, 2 straight to the canvas */
-  let rung = 0, probeAt = 0, startedAt = 0, probeSpreads = [], probeDone = false;
+  let rung = 0, probeAt = 0, startedAt = 0, probeSpreads = [], probeDone = false, orbitDone = false;
   let fault = null, onFallback = null, lastBuildMs = 0;
   function report(where, e) {
     fault = where + ': ' + ((e && (e.message || e)) || 'unknown');
@@ -461,10 +464,15 @@ const Sofia3D = (() => {
   }
   const sun = { dir: [0.4, 0.8, 0.35], col: [1, .96, .9], night: 0 };
 
+  let shaderLogs = [];
   function shader(type, src) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(s) || 'compile failed';
+      shaderLogs.push((type === gl.VERTEX_SHADER ? 'vs: ' : 'fs: ') + log.slice(0, 300));
+      throw new Error(log);
+    }
     return s;
   }
 
@@ -2030,6 +2038,8 @@ const Sofia3D = (() => {
 
   function frame() {
     raf = requestAnimationFrame(frame);
+    /* a half-initialised renderer must stop, not throw once per frame */
+    if (!prog || !loc) { raf = 0; return; }
     const now = performance.now();
     if (lastFrameT) noteFrame(now - lastFrameT);
     lastFrameT = now;
@@ -2203,17 +2213,22 @@ const Sofia3D = (() => {
     renderer = r;
     startedAt = performance.now();
     probeAt = 0;
-    if (!canvas) {
-      canvas = document.getElementById('gl3d');
-      gl = canvas.getContext('webgl', { antialias: true, alpha: false });
+    if (!canvas || !prog) {
+      canvas = canvas || document.getElementById('gl3d');
+      gl = gl || canvas.getContext('webgl', { antialias: true, alpha: false });
       if (!gl) return false;
+      shaderLogs = [];
       depthTexOK = !!gl.getExtension('WEBGL_depth_texture');
       prog = gl.createProgram();
       gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
       gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG));
       gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        console.error('3D shader link failed', gl.getProgramInfoLog(prog));
+        const log = gl.getProgramInfoLog(prog) || 'link failed';
+        shaderLogs.push('city: ' + log.slice(0, 300));
+        console.error('3D shader link failed', log);
+        gl.deleteProgram(prog);
+        prog = null;
         return false;
       }
       loc = {
@@ -2235,7 +2250,11 @@ const Sofia3D = (() => {
         gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs));
         gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
         gl.linkProgram(pr);
-        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+          const log = gl.getProgramInfoLog(pr) || 'link failed';
+          shaderLogs.push('link: ' + log.slice(0, 300));
+          throw new Error(log);
+        }
         return pr;
       };
       try {
@@ -2261,8 +2280,9 @@ const Sofia3D = (() => {
         console.warn('3D extras unavailable', e);
         depthProg = null; instProg = null; ext = null; shadowOK = false;
       }
-      orbit();
+      if (!orbitDone) { orbit(); orbitDone = true; }
     }
+    if (!prog) return false;
     build();
     resize();
     bootT = performance.now();
@@ -2392,7 +2412,7 @@ const Sofia3D = (() => {
       return {
         version: (typeof SofiaNights !== 'undefined' && SofiaNights.version) || '',
         renderer, vendor, glver,
-        rung, probeDone, probeSpreads, fault,
+        rung, probeDone, probeSpreads, fault, logs: shaderLogs.slice(0, 6),
         ok: !!loc, postOK, ssaoOK, depthTexOK, shadowOK: !!shadowOK, instanced: !!ext,
         chunks: chunks.size, verts: cityVerts(),
         canvas: canvas ? [canvas.width, canvas.height] : null,
@@ -2401,6 +2421,14 @@ const Sofia3D = (() => {
         ua: navigator.userAgent
       };
     },
+    /* the GLSL the renderer links, so the suite can check the stages agree */
+    get shaderSources() {
+      return { vs: VERT, fs: FRAG, instVs: INST_VERT, instFs: INST_FRAG,
+               postVs: POST_VERT, postFs: POST_FRAG, depthVs: DEPTH_VERT, depthFs: DEPTH_FRAG,
+               skyFs: SKY_FRAG, brightFs: BRIGHT_FRAG, blurFs: BLUR_FRAG, aoFs: AO_FRAG };
+    },
+    /* the first shader complaint, for the toast when start() fails */
+    get lastError() { return shaderLogs.length ? shaderLogs[0] : (fault || ''); },
     /* when the ladder runs out of rungs the shell puts the 2D view back */
     set onFallback(fn) { onFallback = typeof fn === 'function' ? fn : null; },
     /* the watchdog's own view of the frame time, and its input */

@@ -922,6 +922,34 @@ async def main():
             res.append(("PASS " if .002 < changed < .8 else "FAIL ")
                        + "occlusion darkens the frame :: " + str(changed))
 
+        # ---- the two stages of every program agree on precision ----
+        # Adreno refuses to link a program whose varying is highp in the vertex
+        # stage and mediump in the fragment stage; desktop ANGLE quietly fixes
+        # it up, so only a phone ever sees the failure. This check is static.
+        srcs = await pg.evaluate("() => Sofia3D.shaderSources")
+        import re as _re
+
+        def _precision_map(src, default):
+            m = _re.search(r"precision\s+(lowp|mediump|highp)\s+float\s*;", src)
+            base = m.group(1) if m else default
+            out = {}
+            for kind, qual, typ, name in _re.findall(
+                    r"\b(uniform|varying)\s+(?:(lowp|mediump|highp)\s+)?"
+                    r"(float|vec2|vec3|vec4|mat2|mat3|mat4)\s+(\w+)", src):
+                out[name] = qual or base
+            return out
+
+        bad = []
+        for vs, fs in (("vs", "fs"), ("instVs", "instFs"), ("postVs", "postFs"), ("depthVs", "depthFs"),
+                       ("postVs", "skyFs"), ("postVs", "brightFs"), ("postVs", "blurFs"), ("postVs", "aoFs")):
+            v = _precision_map(srcs[vs], "highp")
+            f = _precision_map(srcs[fs], "highp")
+            for name in set(v) & set(f):
+                if v[name] != f[name]:
+                    bad.append(vs + "/" + fs + " " + name + " " + v[name] + " vs " + f[name])
+        res.append(("PASS " if not bad else "FAIL ")
+                   + "shader stages agree on precision :: " + (", ".join(bad) or "all shared uniforms and varyings match"))
+
         # ---- the renderer measures its own output and steps down if it must ----
         healthy = await pg.evaluate("""() => {
           const d = Sofia3D.diag;
@@ -964,6 +992,38 @@ async def main():
         }""")
         res.append(("PASS " if shadow_grow.get("placed") and shadow_grow["grew"] > 0 else "FAIL ")
                    + "a new wall darkens the ground beside it :: " + str(shadow_grow))
+
+        # a device that cannot link the city program must say so and stay in 2D,
+        # and a second tap on the button must not leave a half-built 3D view
+        pg3 = await b.new_page(viewport={"width": 420, "height": 780})
+        await pg3.add_init_script("""
+          const gp = WebGLRenderingContext.prototype.getProgramParameter;
+          WebGLRenderingContext.prototype.getProgramParameter = function (p, n) {
+            if (n === this.LINK_STATUS) return false;
+            return gp.call(this, p, n);
+          };
+        """)
+        await pg3.goto(URL)
+        await pg3.wait_for_timeout(1500)
+        await pg3.click("button:has-text(\"Let's build\")")
+        await pg3.wait_for_timeout(2500)
+        first = await pg3.evaluate("""() => {
+          const d = Sofia3D.diag;
+          return { ok: d.ok, postOK: d.postOK, view3d: __sn.game.view3d, running: Sofia3D.running,
+                   logs: d.logs, err: Sofia3D.lastError };
+        }""")
+        second = await pg3.evaluate("""() => {
+          __sn.UI.open3D(true);
+          return { ok: Sofia3D.ok, view3d: __sn.game.view3d, running: Sofia3D.running,
+                   chunks: Sofia3D.counts.chunks };
+        }""")
+        await pg3.close()
+        res.append(("PASS " if first["ok"] is False and first["view3d"] is False
+                    and first["running"] is False and first["logs"] else "FAIL ")
+                   + "a device that cannot link the city stays in 2D :: " + str(first)[:180])
+        res.append(("PASS " if second["ok"] is False and second["running"] is False
+                    and second["view3d"] is False else "FAIL ")
+                   + "a second attempt does not fake a 3D view :: " + str(second))
 
         # a device whose graded path draws nothing gets the 2D city, not sky
         pg2 = await b.new_page(viewport={"width": 420, "height": 780})

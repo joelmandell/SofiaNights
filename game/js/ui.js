@@ -976,6 +976,7 @@ const UI = {
       ['canvas / dpr', JSON.stringify(d.canvas) + ' / ' + d.dpr],
       ['last build ms', d.lastBuild],
       ['fault', d.fault || '—'],
+      ['shader log', (d.logs && d.logs.length) ? d.logs.join(' | ') : '—'],
       ['ua', d.ua]
     ].map(([k, v]) => `<div style="display:flex;gap:8px;font-size:11px;line-height:1.5">
         <b style="min-width:104px;opacity:.7">${k}</b><span style="word-break:break-word">${String(v)}</span></div>`).join('');
@@ -1050,7 +1051,11 @@ const UI = {
     if (!Sofia3D.start(this.g, this.r)) {
       cv.hidden = true;
       this.g.view3d = false;
-      if (!silent) this.toast(LANG === 'bg' ? '3D не е достъпно на това устройство' : '3D is not available on this device', 'bad', 'x');
+      if (!silent) {
+        const why = (Sofia3D.lastError || '').slice(0, 90);
+        this.toast((LANG === 'bg' ? '3D не е достъпно на това устройство' : '3D is not available on this device')
+          + (why ? ' — ' + why : ''), 'bad', 'x');
+      }
       return false;
     }
     Sofia3D.focusCity();
