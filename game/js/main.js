@@ -58,8 +58,10 @@
     // audio needs a gesture
     const unlockAudio = () => {
       SFX.resume();
-      SFX.startAmbient();
       SFX.setEnabled(game.soundOn);
+      Music.setEnabled(game.soundOn);
+      Music.setWeather(game.weather, game.nightFactor() < .5);
+      Music.start();
       document.removeEventListener('pointerdown', unlockAudio);
       document.removeEventListener('touchstart', unlockAudio);
     };
@@ -72,6 +74,9 @@
       const dt = Math.min(.1, Math.max(0, (now - last) / 1000));
       last = now;
       try {
+        if (Music.started && (game.weather !== Music.mood || (game.nightFactor() < .5) !== Music.day)) {
+          Music.setWeather(game.weather, game.nightFactor() < .5);
+        }
         game.tick(dt);
         renderer.update(dt);
         renderer.draw();
@@ -95,7 +100,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '2.1.1'
+      version: '2.2.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

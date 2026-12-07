@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     String body = null;
+                    String err = null;
                     HttpURLConnection conn = null;
                     try {
                         URL u = new URL(url);
@@ -54,6 +55,9 @@ public class MainActivity extends Activity {
                         conn.setConnectTimeout(8000);
                         conn.setReadTimeout(8000);
                         conn.setRequestProperty("Accept", "application/json");
+                        conn.setRequestProperty("User-Agent", "SofiaNights/" + version());
+                        int code = conn.getResponseCode();
+                        if (code < 200 || code >= 300) throw new IllegalStateException("http " + code);
                         InputStream in = conn.getInputStream();
                         ByteArrayOutputStream bo = new ByteArrayOutputStream();
                         byte[] buf = new byte[4096];
@@ -63,12 +67,14 @@ public class MainActivity extends Activity {
                         body = bo.toString("UTF-8");
                     } catch (Exception e) {
                         body = null;
+                        err = describe(e);
                     } finally {
                         if (conn != null) conn.disconnect();
                     }
-                    final String js = "window.SofiaWeather&&SofiaWeather.deliver("
+                    final String js = "try{SofiaWeather.deliver("
                             + JSONObject.quote(cb) + ","
-                            + (body == null ? "null" : JSONObject.quote(body)) + ")";
+                            + (body == null ? "null" : JSONObject.quote(body)) + ","
+                            + (err == null ? "null" : JSONObject.quote(err)) + ")}catch(e){}";
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
@@ -78,6 +84,24 @@ public class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    private String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "1";
+        }
+    }
+
+    /* short, user-visible reasons instead of a stack trace */
+    private static String describe(Exception e) {
+        if (e instanceof java.net.SocketTimeoutException) return "timeout";
+        if (e instanceof java.net.UnknownHostException) return "no dns";
+        if (e instanceof java.net.ConnectException) return "no route";
+        if (e instanceof javax.net.ssl.SSLException) return "tls";
+        String m = e.getMessage();
+        return m == null ? e.getClass().getSimpleName() : m;
     }
 
     @Override

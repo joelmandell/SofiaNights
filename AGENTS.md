@@ -102,6 +102,14 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   `drawGround()` — inside the tile loop, neighbouring tiles' bleed paints over
   it and leaves stripes. Roofs use `getSnowSprite()`, a source-atop white
   gradient over the top of the sprite, cached in `SNOW_CACHE`.
+- The soundtrack is generated (`js/music.js`), never sampled: `playBar()` runs
+  from a lookahead timer in `tick()`, `moodProfile()` maps weather to cutoff,
+  tempo, drum density and lead probability, and `CHORDS`/`SCALE`/`HIJAZ` give it
+  the Balkan colour. The two `.ogg` beds are CC0 recordings looped underneath.
+- **Top-level `const` is not `window`.** `const SofiaWeather = {...}` is a global
+  lexical binding, so `window.SofiaWeather` is `undefined`; the Android bridge
+  called `window.SofiaWeather && ...` and silently dropped every reading. Any
+  object the native layer calls into must be assigned to `window` explicitly.
 - Cars obey the signals: they share `trafficPhase()` with the lamps (corners 0/2
   = E-W, 1/3 = N-S) and clamp at `CAR_STOP_LO/HI` instead of stepping past, so a
   long frame cannot teleport one through a red light.

@@ -83,7 +83,10 @@ const UI = {
         <div><span>${T('wx_feels')}</span><b>${w.feels}°</b></div>
         <div><span>${T('wx_wind')}</span><b>${w.wind} km/h</b></div>
         <div><span>${T('wx_updated')}</span><b>${SofiaWeather.ageText()}</b></div>
-      </div>` : `<div class="m-body">${T('wx_offline')}</div>`;
+      </div>
+      ${SofiaWeather.error ? `<div class="wx-status bad">${SofiaWeather.statusText()}</div>` : ''}`
+      : `<div class="m-body">${T('wx_offline')}</div>
+         <div class="wx-status bad">${SofiaWeather.statusText()}</div>`;
     this.modal({
       title: T('wx_live'),
       body: rows,
@@ -225,6 +228,7 @@ const UI = {
     $('#btn-sound').onclick = () => {
       this.g.soundOn = !this.g.soundOn;
       SFX.setEnabled(this.g.soundOn);
+      Music.setEnabled(this.g.soundOn);
       $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
       this.toast(T(this.g.soundOn ? 'sound_on' : 'sound_off'), 'info');
       if (this.g.soundOn) SFX.click();
@@ -821,7 +825,7 @@ const UI = {
       setTimeout(() => this.openSettings(), 100);
     });
     root.querySelector('[data-sound]').onclick = () => {
-      g.soundOn = !g.soundOn; SFX.setEnabled(g.soundOn);
+      g.soundOn = !g.soundOn; SFX.setEnabled(g.soundOn); Music.setEnabled(g.soundOn);
       $('#btn-sound').innerHTML = g.soundOn ? I.sound : I.mute;
       close(); this.openSettings();
     };

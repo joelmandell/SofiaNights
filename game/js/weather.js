@@ -19,6 +19,8 @@ const SofiaWeather = {
   pending: null,
   lastTry: 0,
   onChange: null,
+  error: null,
+  via: null,
 
   init(game) {
     this.game = game;
@@ -62,11 +64,11 @@ const SofiaWeather = {
     return true;
   },
 
-  /* one poll every three hours, plus a retry window after a failure */
+  /* one poll every three hours; a failure retries sooner */
   due() {
     const t = Date.now();
     if (this.fresh()) return false;
-    return t - this.lastTry > 10 * 60 * 1000;
+    return t - this.lastTry > (this.error ? 2 * 60 * 1000 : 10 * 60 * 1000);
   },
 
   refresh(force) {
@@ -76,35 +78,54 @@ const SofiaWeather = {
     this.lastTry = Date.now();
     const id = 'w' + Math.random().toString(36).slice(2, 9);
     this.pending = id;
-    const done = text => this.deliver(id, text);
-    if (window.AndroidWeather && typeof window.AndroidWeather.get === 'function') {
-      try { window.AndroidWeather.get(this.URL, id); return; } catch (e) { }
+    this.error = null;
+    const bridge = window.AndroidWeather;
+    if (bridge && typeof bridge.get === 'function') {
+      this.via = 'bridge';
+      try { bridge.get(this.URL, id); return; } catch (e) { this.via = null; }
     }
     if (typeof fetch === 'function') {
+      this.via = 'fetch';
       fetch(this.URL, { cache: 'no-store' })
-        .then(r => (r && r.ok ? r.text() : ''))
-        .then(done)
-        .catch(() => { this.busy = false; this.pending = null; });
+        .then(r => (r && r.ok ? r.text() : Promise.reject(new Error('http ' + (r && r.status)))))
+        .then(text => this.deliver(id, text))
+        .catch(e => this.deliver(id, null, String((e && e.message) || e)));
       return;
     }
+    this.via = null;
     this.busy = false;
     this.pending = null;
+    this.error = 'no transport';
+    if (typeof this.onChange === 'function') this.onChange();
   },
 
   /* called by the native bridge, or by our own fetch */
-  deliver(id, text) {
+  deliver(id, text, err) {
     if (id !== this.pending) return;
     this.pending = null;
     this.busy = false;
-    if (!text) return;
+    if (!text) {
+      this.error = err || 'empty response';
+      if (typeof this.onChange === 'function') this.onChange();
+      return;
+    }
     let j;
-    try { j = JSON.parse(text); } catch (e) { return; }
+    try { j = JSON.parse(text); } catch (e) {
+      this.error = 'bad payload';
+      if (typeof this.onChange === 'function') this.onChange();
+      return;
+    }
     this.ingest(j);
   },
 
   ingest(j) {
     const cur = j && j.current;
-    if (!cur || typeof cur.temperature_2m !== 'number') return false;
+    if (!cur || typeof cur.temperature_2m !== 'number') {
+      this.error = 'no current block';
+      if (typeof this.onChange === 'function') this.onChange();
+      return false;
+    }
+    this.error = null;
     const code = cur.weather_code | 0;
     this.data = {
       temp: Math.round(cur.temperature_2m),
@@ -137,6 +158,12 @@ const SofiaWeather = {
     return 'sun';
   },
 
+  statusText() {
+    if (this.error) return T('wx_err') + ' · ' + this.error;
+    if (this.busy) return T('wx_loading');
+    return '';
+  },
+
   tempText() {
     return this.data ? this.data.temp + '°' : '--°';
   },
@@ -149,3 +176,6 @@ const SofiaWeather = {
     return T('wx_hr_ago').replace('{n}', Math.round(m / 60));
   }
 };
+
+/* the native bridge calls in by name, so it has to live on window */
+window.SofiaWeather = SofiaWeather;

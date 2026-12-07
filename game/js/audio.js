@@ -66,42 +66,5 @@ const SFX = {
     this.tone(58, 1.7, 'sine', .10, d, 34);
     this.tone(92, .9, 'triangle', .05, d + .06, 48);
   },
-  tramBell() { this.tone(1180, .5, 'sine', .045); this.tone(1770, .55, 'sine', .02, .02); },
-
-  startAmbient() {
-    this.init();
-    if (!this.ctx || this.started) return;
-    this.started = true;
-    const ctx = this.ctx;
-    const bus = ctx.createGain();
-    bus.gain.value = 0;
-    bus.connect(this.master);
-    const filt = ctx.createBiquadFilter();
-    filt.type = 'lowpass'; filt.frequency.value = 780; filt.Q.value = .6;
-    filt.connect(bus);
-    const notes = [110, 164.81, 220, 277.18, 329.63];
-    this.pad = [];
-    notes.forEach((f, i) => {
-      const o = ctx.createOscillator();
-      o.type = i % 2 ? 'sine' : 'triangle';
-      o.frequency.value = f;
-      o.detune.value = (i - 2) * 4;
-      const g = ctx.createGain();
-      g.gain.value = .035 / (1 + i * .35);
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = .05 + i * .017;
-      const lg = ctx.createGain(); lg.gain.value = .012 / (1 + i * .3);
-      lfo.connect(lg); lg.connect(g.gain);
-      o.connect(g); g.connect(filt);
-      o.start(); lfo.start();
-      this.pad.push(o, lfo);
-    });
-    // slow filter sweep
-    const sweep = ctx.createOscillator(); sweep.frequency.value = .017;
-    const sg = ctx.createGain(); sg.gain.value = 220;
-    sweep.connect(sg); sg.connect(filt.frequency); sweep.start();
-    this.pad.push(sweep);
-    bus.gain.setTargetAtTime(this.enabled ? .5 : 0, ctx.currentTime, 1.6);
-    this.bus = bus;
-  }
+  tramBell() { this.tone(1180, .5, 'sine', .045); this.tone(1770, .55, 'sine', .02, .02); }
 };

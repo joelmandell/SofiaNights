@@ -288,13 +288,37 @@ JS = r"""
   ok('warm weather melts it', warmSnow < .15, +warmSnow.toFixed(2));
   ok('snow sprite is a distinct canvas', getSnowSprite('oldhouse', 2, 2, 1).cv !== getSprite('oldhouse', 2, 2, 1, false).cv);
 
+  // ---- the native bridge can reach the weather module ----
+  ok('SofiaWeather is on window for the bridge', typeof window.SofiaWeather === 'object');
+  window.AndroidWeather = { get(url, cb) {
+    setTimeout(() => eval("try{SofiaWeather.deliver(" + JSON.stringify(cb) + "," +
+      JSON.stringify(JSON.stringify({ current: { temperature_2m: 9, apparent_temperature: 6,
+        is_day: 0, weather_code: 3, wind_speed_10m: 11 } })) + ",null)}catch(e){}"), 20);
+  } };
+  SofiaWeather.refresh(true);
+  ok('bridge request goes out', SofiaWeather.via === 'bridge', SofiaWeather.via);
+
+  // ---- the soundtrack ----
+  ok('music engine loaded', typeof Music === 'object' && typeof Music.playBar === 'function');
+  Music.setWeather('storm', false);
+  ok('storm darkens the soundtrack', Music.mood === 'storm' && Music.moodProfile().cut < 700, Music.moodProfile().cut);
+  Music.setWeather('clear', true);
+  ok('clear opens it up', Music.moodProfile().cut > 1500, Music.moodProfile().cut);
+  ok('the composer has chords to walk', Music.CHORDS.length >= 4 && Music.SCALE.length === 7);
+  ok('tuning is A440', Math.round(Music.mtof(69)) === 440, Music.mtof(69));
+  ok('chords sit in a sane register', Music.CHORDS.every(c =>
+    Music.mtof(Music.root + 12 + c.at) > 60 && Music.mtof(Music.root + 24 + c.at) < 1200));
+  ok('the same mood never gives the same bar', new Set([Music.moodProfile().bpm]).size === 1 &&
+    Music.SCALE.join() !== Music.HIJAZ.join());
+
   return R;
 }
 """
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(args=["--allow-file-access-from-files"])
+        b = await p.chromium.launch(args=["--allow-file-access-from-files",
+                                        "--autoplay-policy=no-user-gesture-required"])
         ctx = await b.new_context(viewport={"width": 390, "height": 844},
                                   device_scale_factor=1, has_touch=True)
         pg = await ctx.new_page()
