@@ -99,6 +99,14 @@ installed ones.
   token still works for the REST API:
   `TOK=$(printf "protocol=https\nhost=github.com\n\n" | git credential fill | sed -n 's/^password=//p')`.
 
+## Release notes
+
+- GitHub rejects a second asset with the same name on a release (HTTP 422).
+  Delete the old asset first, then upload.
+- Move the tag when you rebuild: `git tag -f v<ver> HEAD && git push -f origin refs/tags/v<ver>`.
+- Currency is **euro** (Bulgaria adopted it in 2026). The internal resource key is
+  still `coins`, but every label and glyph shows `€`.
+
 ## Style
 
 - Vanilla JS, no dependencies, no build step for the game.
