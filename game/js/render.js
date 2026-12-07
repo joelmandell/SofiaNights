@@ -769,7 +769,7 @@ class Renderer {
     if (car.axis === 'h') { x = lerp(39, 56, car.p); y = car.dir > 0 ? 47.72 : 48.28; }
     else { x = car.dir > 0 ? 47.72 : 48.28; y = lerp(39, 56, car.p); }
     const alongX = car.axis === 'h';
-    const L = .33, W = .15, BH = 2.5, CH = 2.2;
+    const L = .31, W = .145, BH = 2.4, CH = 1.8, IN = .93;
     const f = car.dir > 0 ? 1 : -1;
     const pt = (u, v, h) => this.worldToScreen(alongX ? x + u : x + v, alongX ? y + v : y + u, h);
     const face = (pts, fill) => {
@@ -777,39 +777,61 @@ class Renderer {
       for (let k = 1; k < pts.length; k++) c.lineTo(pts[k].x, pts[k].y);
       c.closePath(); c.fillStyle = fill; c.fill();
     };
+    const vgrad = (pts, c0, c1) => {
+      const g = c.createLinearGradient(0, pts[0].y, 0, pts[2].y);
+      g.addColorStop(0, c0); g.addColorStop(1, c1);
+      return g;
+    };
     const body = car.col;
-    const g0 = pt(-L, -W, 0), g1 = pt(L, -W, 0), g2 = pt(L, W, 0), g3 = pt(-L, W, 0);
+    const top = shadeHex(body, .26), lit = shadeHex(body, .12), mid = shadeHex(body, -.18), dark = shadeHex(body, -.5);
     c.save();
-    c.shadowColor = 'rgba(18,8,26,.4)'; c.shadowBlur = 5 * z; c.shadowOffsetY = 1.5 * z;
-    face([g0, g1, g2, g3], 'rgba(24,12,34,.38)');
+    c.shadowColor = 'rgba(18,8,26,.42)'; c.shadowBlur = 6 * z; c.shadowOffsetX = 1.5 * z; c.shadowOffsetY = 2.5 * z;
+    face([pt(-L, -W, 0), pt(L, -W, 0), pt(L, W, 0), pt(-L, W, 0)], 'rgba(24,12,34,.4)');
     c.restore();
-    c.fillStyle = 'rgba(26,20,28,.92)';
-    for (const [u, v] of [[-L * .55, -W], [L * .55, -W], [-L * .55, W], [L * .55, W]]) {
-      const w = pt(u, v, .6);
-      c.beginPath(); c.ellipse(w.x, w.y, 1.7 * z, .95 * z, 0, 0, 7); c.fill();
+    c.fillStyle = 'rgba(22,16,22,.95)';
+    for (const [u, v] of [[-L * .6, -W], [L * .6, -W], [-L * .6, W], [L * .6, W]]) {
+      const w = pt(u, v, .7);
+      c.beginPath(); c.ellipse(w.x, w.y, 2.0 * z, 1.15 * z, 0, 0, 7); c.fill();
+      c.fillStyle = 'rgba(120,118,124,.9)';
+      c.beginPath(); c.ellipse(w.x, w.y, .75 * z, .45 * z, 0, 0, 7); c.fill();
+      c.fillStyle = 'rgba(22,16,22,.95)';
     }
-    face([pt(-L, W, 0), pt(L, W, 0), pt(L, W, BH), pt(-L, W, BH)], shadeHex(body, -.26));
-    face([pt(L, -W, 0), pt(L, W, 0), pt(L, W, BH), pt(L, -W, BH)], shadeHex(body, -.4));
-    face([pt(-L, -W, BH), pt(L, -W, BH), pt(L, W, BH), pt(-L, W, BH)], shadeHex(body, .18));
-    const u0 = -L * .78 * f, u1 = L * .06 * f, cw = W * .68;
+    const sideW = [pt(-L, W, 0), pt(L, W, 0), pt(L * IN, W * IN, BH), pt(-L * IN, W * IN, BH)];
+    const sideL = [pt(L, -W, 0), pt(L, W, 0), pt(L * IN, W * IN, BH), pt(L * IN, -W * IN, BH)];
+    face(sideW, vgrad(sideW, lit, dark));
+    face(sideL, vgrad(sideL, mid, shadeHex(body, -.6)));
+    face([pt(-L * IN, -W * IN, BH), pt(L * IN, -W * IN, BH), pt(L * IN, W * IN, BH), pt(-L * IN, W * IN, BH)], top);
+    face([pt(-L * IN, W * IN * .98, BH - .5), pt(L * IN, W * IN * .98, BH - .5), pt(L * IN, W * IN, BH), pt(-L * IN, W * IN, BH)], shadeHex(body, .45));
+    const u0 = -L * .62 * f, u1 = L * .08 * f, cw = W * .67;
     const a0 = Math.min(u0, u1), a1 = Math.max(u0, u1);
-    face([pt(a0, -cw, BH), pt(a1, -cw, BH), pt(a1, cw, BH), pt(a0, cw, BH)], shadeHex(body, .08));
-    face([pt(a0, -cw, BH + CH), pt(a1, -cw, BH + CH), pt(a1, cw, BH + CH), pt(a0, cw, BH + CH)], shadeHex(body, .34));
-    const front = f > 0 ? a1 : a0;
-    face([pt(front, -cw, BH), pt(front, cw, BH), pt(front, cw, BH + CH), pt(front, -cw, BH + CH)], 'rgba(168,208,230,.9)');
-    face([pt(a0, cw, BH), pt(a1, cw, BH), pt(a1, cw, BH + CH), pt(a0, cw, BH + CH)], 'rgba(124,168,198,.75)');
-    face([pt(a0, -cw, BH), pt(a0, cw, BH), pt(a0, cw, BH + CH), pt(a0, -cw, BH + CH)], 'rgba(100,144,172,.62)');
+    const gTop = BH + CH * .58, cabTop = BH + CH;
+    const front = f > 0 ? a1 : a0, back = f > 0 ? a0 : a1;
+    const glassF = (p0, p1) => vgrad([p0, p1, p1, p0], '#d2e9f5', '#86aec4');
+    const gSide = [pt(a0, cw, BH), pt(a1, cw, BH), pt(a1, cw, gTop), pt(a0, cw, gTop)];
+    face(gSide, vgrad(gSide, '#c4e0ef', '#7ba3ba'));
+    face([pt(a0, cw, gTop), pt(a1, cw, gTop), pt(a1 * .97, cw * .97, cabTop), pt(a0 * .97, cw * .97, cabTop)], vgrad(gSide, 'rgba(62,66,80,.96)', 'rgba(34,36,46,.96)'));
+    const gFront = [pt(front, -cw, BH), pt(front, cw, BH), pt(front, cw, gTop), pt(front, -cw, gTop)];
+    face(gFront, vgrad(gFront, '#dcefF8', '#8fb6cb'));
+    face([pt(front, -cw, gTop), pt(front, cw, gTop), pt(front * .97, cw * .97, cabTop), pt(front * .97, -cw * .97, cabTop)], vgrad(gFront, 'rgba(74,78,92,.96)', 'rgba(40,42,54,.96)'));
+    const gBack = [pt(back, -cw, BH), pt(back, cw, BH), pt(back, cw, gTop), pt(back, -cw, gTop)];
+    face(gBack, vgrad(gBack, '#a9c9db', '#6f95ae'));
+    face([pt(back, -cw, gTop), pt(back, cw, gTop), pt(back * .97, cw * .97, cabTop), pt(back * .97, -cw * .97, cabTop)], vgrad(gBack, 'rgba(52,56,70,.96)', 'rgba(28,30,40,.96)'));
+    face([pt(a0 * .97, -cw * .97, cabTop), pt(a1 * .97, -cw * .97, cabTop), pt(a1 * .97, cw * .97, cabTop), pt(a0 * .97, cw * .97, cabTop)], 'rgba(58,62,76,.97)');
+    const sh0 = pt(front, -cw * .4, BH + CH * .1), sh1 = pt(front, cw * .1, BH + CH * .5);
+    c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.1 * z;
+    c.beginPath(); c.moveTo(sh0.x, sh0.y); c.lineTo(sh1.x, sh1.y); c.stroke();
+    face([pt(-L, W, 0), pt(L, W, 0), pt(L, W, .55), pt(-L, W, .55)], 'rgba(18,14,20,.5)');
     if (this.nf > .3) {
-      const lit = Math.min(1, this.nf);
-      c.fillStyle = `rgba(255,240,196,${.95 * lit})`;
-      for (const v of [-W * .52, W * .52]) {
-        const hp = pt(L * f, v, BH * .5);
-        c.beginPath(); c.arc(hp.x, hp.y, 1.25 * z, 0, 7); c.fill();
+      const n = Math.min(1, this.nf);
+      c.fillStyle = `rgba(255,242,204,${.95 * n})`;
+      for (const v of [-W * .48, W * .48]) {
+        const hp = pt(L * .99 * f, v, BH * .45);
+        c.beginPath(); c.arc(hp.x, hp.y, 1.2 * z, 0, 7); c.fill();
       }
-      c.fillStyle = `rgba(255,86,74,${.9 * lit})`;
-      for (const v of [-W * .52, W * .52]) {
-        const tp = pt(-L * f, v, BH * .5);
-        c.beginPath(); c.arc(tp.x, tp.y, 1 * z, 0, 7); c.fill();
+      c.fillStyle = `rgba(255,86,74,${.9 * n})`;
+      for (const v of [-W * .48, W * .48]) {
+        const tp = pt(-L * .99 * f, v, BH * .45);
+        c.beginPath(); c.arc(tp.x, tp.y, .95 * z, 0, 7); c.fill();
       }
     }
   }
@@ -817,31 +839,44 @@ class Renderer {
   drawPed(p) {
     const c = this.ctx, z = this.z;
     const s = this.worldToScreen(p.x, p.y, 0);
-    const bob = Math.abs(Math.sin(p.ph)) * .7 * z;
-    const sw = Math.sin(p.ph) * 1.5 * z;
+    const K = 1.32, u = z * K;
+    const bob = Math.abs(Math.sin(p.ph)) * .7 * u;
+    const sw = Math.sin(p.ph) * 1.6 * u;
     const base = s.y - bob;
     c.save();
-    c.fillStyle = 'rgba(20,10,25,.26)';
-    c.beginPath(); c.ellipse(s.x, s.y, 3.1 * z, 1.45 * z, 0, 0, 7); c.fill();
-    c.lineCap = 'round';
-    c.strokeStyle = p.tr; c.lineWidth = 1.3 * z;
-    c.beginPath(); c.moveTo(s.x - .45 * z, base - 2.5 * z); c.lineTo(s.x - .55 * z + sw, s.y - .2 * z); c.stroke();
-    c.beginPath(); c.moveTo(s.x + .45 * z, base - 2.5 * z); c.lineTo(s.x + .55 * z - sw, s.y - .2 * z); c.stroke();
-    c.fillStyle = p.sh;
-    c.beginPath();
-    c.moveTo(s.x - 1.5 * z, base - 5.6 * z);
-    c.lineTo(s.x + 1.5 * z, base - 5.6 * z);
-    c.lineTo(s.x + 1.2 * z, base - 2.3 * z);
-    c.lineTo(s.x - 1.2 * z, base - 2.3 * z);
-    c.closePath(); c.fill();
-    c.strokeStyle = shadeHex(p.sh, -.3); c.lineWidth = .9 * z;
-    c.beginPath(); c.moveTo(s.x - 1.4 * z, base - 4.6 * z); c.lineTo(s.x - 1.9 * z, base - 3.1 * z + sw * .3); c.stroke();
-    c.beginPath(); c.moveTo(s.x + 1.4 * z, base - 4.6 * z); c.lineTo(s.x + 1.9 * z, base - 3.1 * z - sw * .3); c.stroke();
-    c.fillStyle = p.sk;
-    c.beginPath(); c.arc(s.x, base - 6.6 * z, 1.35 * z, 0, 7); c.fill();
-    c.fillStyle = p.hr;
-    c.beginPath(); c.arc(s.x, base - 6.85 * z, 1.35 * z, Math.PI * 1.05, Math.PI * 1.95); c.fill();
+    c.translate(s.x + 1.3 * u, s.y + .5 * u); c.scale(1, .5);
+    const gs = c.createRadialGradient(0, 0, 0, 0, 0, 3.6 * u);
+    gs.addColorStop(0, 'rgba(18,10,26,.34)'); gs.addColorStop(.65, 'rgba(18,10,26,.14)'); gs.addColorStop(1, 'rgba(18,10,26,0)');
+    c.beginPath(); c.arc(0, 0, 3.6 * u, 0, 7); c.fillStyle = gs; c.fill();
     c.restore();
+    c.lineCap = 'round';
+    c.strokeStyle = p.tr; c.lineWidth = 1.35 * u;
+    c.beginPath(); c.moveTo(s.x - .45 * u, base - 2.6 * u); c.lineTo(s.x - .6 * u + sw, s.y - .15 * u); c.stroke();
+    c.beginPath(); c.moveTo(s.x + .45 * u, base - 2.6 * u); c.lineTo(s.x + .6 * u - sw, s.y - .15 * u); c.stroke();
+    c.strokeStyle = shadeHex(p.tr, -.45); c.lineWidth = .9 * u;
+    c.beginPath(); c.moveTo(s.x - .45 * u, base - 1.1 * u); c.lineTo(s.x - .6 * u + sw * .5, s.y - .15 * u); c.stroke();
+    c.strokeStyle = p.sh; c.lineWidth = 1.15 * u;
+    c.beginPath(); c.moveTo(s.x - 1.5 * u, base - 5.4 * u); c.lineTo(s.x - 2.0 * u, base - 3.0 * u + sw * .35); c.stroke();
+    c.beginPath(); c.moveTo(s.x + 1.5 * u, base - 5.4 * u); c.lineTo(s.x + 2.0 * u, base - 3.0 * u - sw * .35); c.stroke();
+    c.strokeStyle = shadeHex(p.sh, -.35); c.lineWidth = .85 * u;
+    c.beginPath(); c.moveTo(s.x - 1.9 * u, base - 3.2 * u + sw * .3); c.lineTo(s.x - 2.0 * u, base - 3.0 * u + sw * .35); c.stroke();
+    const tg = c.createLinearGradient(0, base - 6.0 * u, 0, base - 2.2 * u);
+    tg.addColorStop(0, shadeHex(p.sh, .16)); tg.addColorStop(1, shadeHex(p.sh, -.28));
+    c.fillStyle = tg;
+    c.beginPath();
+    c.moveTo(s.x - 1.55 * u, base - 5.9 * u);
+    c.lineTo(s.x + 1.55 * u, base - 5.9 * u);
+    c.lineTo(s.x + 1.2 * u, base - 2.2 * u);
+    c.lineTo(s.x - 1.2 * u, base - 2.2 * u);
+    c.closePath(); c.fill();
+    c.fillStyle = p.sk;
+    c.beginPath(); c.arc(s.x, base - 6.85 * u, 1.45 * u, 0, 7); c.fill();
+    c.fillStyle = shadeHex(p.sk, -.22);
+    c.beginPath(); c.arc(s.x, base - 6.85 * u, 1.45 * u, Math.PI * .35, Math.PI * .8); c.fill();
+    c.fillStyle = p.hr;
+    c.beginPath(); c.arc(s.x, base - 7.0 * u, 1.45 * u, Math.PI * 1.02, Math.PI * 1.98); c.fill();
+    c.fillStyle = shadeHex(p.hr, .3);
+    c.beginPath(); c.arc(s.x - .45 * u, base - 7.5 * u, .55 * u, 0, 7); c.fill();
   }
 
   drawObjects(r) {

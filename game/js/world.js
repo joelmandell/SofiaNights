@@ -207,19 +207,21 @@ class Game {
   }
 
   canMoveTo(b, x, y) {
-    if (x < 0 || y < 0 || x + b.w > GRID || y + b.h > GRID) return false;
+    if (x < 0 || y < 0 || x + b.w > GRID || y + b.h > GRID) return 'bounds';
     for (let j = y; j < y + b.h; j++) {
       for (let i = x; i < x + b.w; i++) {
         const k = this.idx(i, j);
-        if (!this.unlocked(i, j) || this.blocked[k]) return false;
+        if (!this.unlocked(i, j)) return 'locked';
+        if (this.blocked[k]) return 'water';
         const o = this.occ[k];
-        if (o && o !== b.id) return false;
+        if (o && o !== b.id) return 'occupied';
       }
     }
     return true;
   }
   moveBuilding(b, x, y) {
-    if (!this.canMoveTo(b, x, y)) return { ok: false };
+    const can = this.canMoveTo(b, x, y);
+    if (can !== true) return { ok: false, reason: can };
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
     b.x = x; b.y = y;
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = b.id;

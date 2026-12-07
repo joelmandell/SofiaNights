@@ -135,6 +135,17 @@ JS = r"""
   ok('build bounds overlay toggles', boundsOn && __sn.renderer.showBounds === false);
   ok('currency is euro', T('coins') === 'Euro' || T('coins') === 'Евро', T('coins'));
 
+  // placing must not leave the ghost on top of the building it just created
+  g.res.coins = 9e6; g.res.mats = 9e6;
+  __sn.UI.startBuild('oldhouse');
+  __sn.UI.setGhost(g.unlockedSize() ? (GRID - g.unlockedSize()) / 2 + 2 : 44, 44);
+  const gx = __sn.UI.ghost.x, gy = __sn.UI.ghost.y;
+  __sn.UI.placeGhost();
+  const bar = document.querySelector('.bi-cost').textContent;
+  ok('ghost advances after placing', __sn.UI.ghost.valid === true && !(gx === __sn.UI.ghost.x && gy === __sn.UI.ghost.y),
+     [__sn.UI.ghost.x, __sn.UI.ghost.y, __sn.UI.ghost.reason, bar]);
+  __sn.UI.cancelBuild();
+
   // collect-all
   const homes = g.buildings.filter(x => BUILDINGS[x.type].cat === 'home');
   homes[0].taxAcc = 40;

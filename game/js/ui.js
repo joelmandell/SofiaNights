@@ -196,7 +196,8 @@ const UI = {
     this.painting = false;
     const c = this.r.screenToWorld(this.r.w / 2, this.r.h / 2 - 20);
     const gx = Math.round(c.x - d.size[0] / 2), gy = Math.round(c.y - d.size[1] / 2);
-    this.setGhost(gx, gy);
+    const free = this.nearestFree(type, gx, gy);
+    this.setGhost(free ? free.x : gx, free ? free.y : gy);
     $('#dock').classList.add('hidden');
     $('#build-bar').classList.remove('hidden');
     this.r.showBounds = true;
@@ -210,6 +211,19 @@ const UI = {
     this.ghost = { type: this.buildType, x, y, valid: res === true, reason: res === true ? null : res };
     this.r.ghost = this.ghost;
     this.updateBuildBar();
+  },
+  nearestFree(type, x, y) {
+    const g = this.g;
+    if (g.canPlace(type, x, y) === true) return { x, y };
+    for (let r = 1; r <= 12; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          if (g.canPlace(type, x + dx, y + dy) === true) return { x: x + dx, y: y + dy };
+        }
+      }
+    }
+    return null;
   },
   reasonText(r) {
     const k = { locked: 'reason_locked', water: 'reason_water', occupied: 'reason_occupied', unique: 'reason_unique', bounds: 'reason_bounds' }[r];
@@ -245,7 +259,7 @@ const UI = {
     if (!gh.valid) { SFX.error(); this.toast(this.reasonText(gh.reason), 'bad', 'lock'); return; }
     if (this.moving) {
       const res = g.moveBuilding(this.moving, gh.x, gh.y);
-      if (!res.ok) { SFX.error(); this.toast(T('cannot_place_here'), 'bad'); return; }
+      if (!res.ok) { SFX.error(); this.toast(this.reasonText(res.reason), 'bad', 'lock'); return; }
       SFX.build();
       this.cancelBuild();
       this.afterChange();
@@ -264,7 +278,9 @@ const UI = {
         this.cancelBuild();
         setTimeout(() => this.showLandmark(res.b), 260);
       } else {
-        this.setGhost(gh.x, gh.y);
+        const next = this.nearestFree(this.buildType, gh.x, gh.y);
+        if (next) this.setGhost(next.x, next.y);
+        else { this.setGhost(gh.x, gh.y); this.toast(T('no_room_left'), 'bad'); }
       }
     }
     this.maybeTutorial('placed', res.b);
