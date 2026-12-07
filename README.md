@@ -132,7 +132,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   the NDK's terraced podium and colonnade, the National Theatre's portico, the
   Central Market Hall's glass barrel vault, the Roman ruins under their canopy,
   the Vitosha lift with its braced pylons and cabins, Kopitoto's red-and-white
-  mast, the bridges with their lions and eagles. Each is fetched the first time
+  mast, the bridges with their lions and eagles. The meshes run from 640 to
+  27,000 triangles — the domes are lathed at 1.75× the segments of the first
+  pass, so their silhouettes curve instead of stepping — and each one is
+  uploaded once, the first time that landmark is raised. Each is fetched the first time
   you build that landmark, so a player who never raises a cathedral never
   downloads one, and it swaps in over the placeholder without a hitch.
 - **A camera that stays in the city** — the ◎ button (and opening 3D) frames the

@@ -16,6 +16,9 @@ the ground at y=0, and is scaled to the building's real footprint at draw time.
 import json
 import math
 import struct
+
+# how much rounder than the first pass every lathed, arched or sphered part is
+DETAIL = 1.75
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,6 +69,7 @@ class Mesh:
         """Surface of revolution. `profile` is [(radius, height)] from the
         bottom of the shape to the top; normals come from the profile's own
         tangent, so the shading is smooth all the way over the crown."""
+        segments = max(6, int(round(segments * DETAIL)))
         pts = []
         for i, (r, h) in enumerate(profile):
             p0 = profile[max(0, i - 1)]
@@ -100,6 +104,7 @@ class Mesh:
 
     def cylinder(self, cx, cz, y0, y1, r0, r1, segments, colour, em=0.0, top=False):
         self.lathe([(r0, 0.0), (r1, y1 - y0)], cx, cz, y0, segments, colour, em)
+        segments = max(6, int(round(segments * DETAIL)))
         if top:
             a = [(cx + math.cos(i / segments * math.tau) * r1, y1, cz + math.sin(i / segments * math.tau) * r1)
                  for i in range(segments)]
@@ -110,6 +115,7 @@ class Mesh:
         """A window with a round head, drawn just off the wall it sits in."""
         o = 0.012 * facing
         half, base = w / 2, h - w / 2
+        steps = max(6, int(round(steps * DETAIL)))
         pts = [(cx - half, y0), (cx - half, y0 + base)]
         for i in range(steps + 1):
             a = math.pi - i / steps * math.pi
@@ -122,6 +128,7 @@ class Mesh:
     def onion(self, cx, cz, y0, r, h, segments, colour, em=0.0, rings=18):
         """The dome. A true onion: it swells just above the drum, then draws in
         to a point, which is what makes Sofia's cathedral look like Sofia."""
+        rings = int(round(rings * DETAIL))
         prof = []
         for i in range(rings + 1):
             t = i / rings
@@ -201,6 +208,8 @@ class Mesh:
             self.sphere(x + .15 * s, .92 * s, z - .1 * s, .24 * s, shade(leaf, .9))
 
     def sphere(self, cx, cy, cz, r, colour, seg=12, rings=7, em=0.0):
+        seg = max(8, int(round(seg * DETAIL)))
+        rings = max(5, int(round(rings * DETAIL)))
         for i in range(rings):
             t0, t1 = -1 + 2 * i / rings, -1 + 2 * (i + 1) / rings
             s0, s1 = math.sqrt(max(0, 1 - t0 * t0)), math.sqrt(max(0, 1 - t1 * t1))

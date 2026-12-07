@@ -765,7 +765,10 @@ const Sofia3D = (() => {
   /* A landmark from a .glb, fitted to the plot it stands on. Flat colours are
      baked per vertex by the generator, so it goes through the same shader as
      the rest of the city. */
-  function emitModel(b, model, h) {
+  /* A landmark mesh is a typed array of its own: pushing eighty thousand
+     vertices through the array sink cost 30 ms in the square the cathedral
+     stands in, and the copy into the chunk buffer can be a memcpy instead. */
+  function emitModel(b, model) {
     const d = BUILDINGS[b.type] || {};
     const w = (d.size && d.size[0]) || b.w || 1, dep = (d.size && d.size[1]) || b.h || 1;
     const s = Math.min((w - .12) / model.size[0], (dep - .12) / model.size[2]);
@@ -776,18 +779,20 @@ const Sofia3D = (() => {
     const colScale = model.col && model.col.normalized ? 1 / 255 : 1;
     const emScale = model.em && model.em.normalized ? 1 / 255 : 1;
     const n = I ? I.length : model.count;
-    for (let t = 0; t < n; t++) {
+    const v = new Float32Array(n * 10);
+    for (let t = 0, o = 0; t < n; t++, o += 10) {
       const i = I ? I[t] : t;
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
       let nx = N ? N[i * 3] * nrmScale : 0, ny = N ? N[i * 3 + 1] * nrmScale : 1, nz = N ? N[i * 3 + 2] * nrmScale : 0;
       const l = Math.hypot(nx, ny, nz) || 1;
-      out.push(
-        cx + (x - model.centre[0]) * s, y * s, cz + (z - model.centre[1]) * s,
-        nx / l, ny / l, nz / l,
-        C ? C[i * 3] * colScale : .9, C ? C[i * 3 + 1] * colScale : .88, C ? C[i * 3 + 2] * colScale : .82,
-        E ? E[i] * emScale : 0
-      );
+      v[o] = cx + (x - model.centre[0]) * s; v[o + 1] = y * s; v[o + 2] = cz + (z - model.centre[1]) * s;
+      v[o + 3] = nx / l; v[o + 4] = ny / l; v[o + 5] = nz / l;
+      v[o + 6] = C ? C[i * 3] * colScale : .9;
+      v[o + 7] = C ? C[i * 3 + 1] * colScale : .88;
+      v[o + 8] = C ? C[i * 3 + 2] * colScale : .82;
+      v[o + 9] = E ? E[i] * emScale : 0;
     }
+    return v;
   }
 
   /* One building into `out`. Kept apart from build() so its vertices can be
@@ -803,8 +808,8 @@ const Sofia3D = (() => {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const h = heightOf(b);
 
-    /* a landmark with a real model draws that and nothing else */
-    if (MODELS[b.type]) { emitModel(b, MODELS[b.type], h); return; }
+    /* a landmark with a real model is drawn from its own buffer, in buildCity */
+    if (MODELS[b.type]) return;
 
     if (art.roof === 'none') {
       /* gardens, benches, statues: what the 2D sprite shows, roughly */
@@ -964,7 +969,7 @@ const Sofia3D = (() => {
     let c = chunks.get(k);
     if (!c) {
       c = {
-        v: [], f: new Float32Array(0), buf: null, n: 0, sig: null,
+        f: new Float32Array(0), buf: null, n: 0, sig: null,
         g: [], gf: new Float32Array(0), gbuf: null, gn: 0, gsig: null,
         cx: 0, cz: 0, r: 0
       };
@@ -974,9 +979,9 @@ const Sofia3D = (() => {
   }
 
   /* a square's bounds, so the frame can skip what is behind the camera */
-  function measure(c) {
+  function measure(c, v2) {
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, top = 0;
-    for (const v of [c.g, c.v]) {
+    for (const v of [c.g, v2 || c.v]) {
       for (let i = 0; i < v.length; i += 10) {
         const x = v[i], y = v[i + 1], z = v[i + 2];
         if (x < x0) x0 = x; if (x > x1) x1 = x;
@@ -994,7 +999,12 @@ const Sofia3D = (() => {
     const b = holder[key === 'g' ? 'gbuf' : 'buf'];
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     if (key === 'g') { holder.gf = toGL(arr, holder.gf, gl); holder.gn = arr.length; }
-    else { holder.f = toGL(arr, holder.f, gl); holder.n = arr.length; }
+    else {
+      const a = arr instanceof Float32Array ? arr : Float32Array.from(arr);
+      holder.f = a;
+      holder.n = a.length;
+      gl.bufferData(gl.ARRAY_BUFFER, a, gl.DYNAMIC_DRAW);
+    }
   }
 
   function groundTiles(x0, z0, x1, z1, roadAt, paved, blocked) {
@@ -1122,8 +1132,8 @@ const Sofia3D = (() => {
   function buildCity(c, k, roadAt, paved, list, blocked, lod) {
     const t0 = performance.now();
     detail = lod === undefined ? 1 : lod;
-    c.v.length = 0;
-    out = c.v;
+    let pieces = null;
+    out = [];
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
     streetTrees(x0, z0, x1, z1, roadAt, paved, blocked);
@@ -1132,24 +1142,37 @@ const Sofia3D = (() => {
         '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail;
       let ent = bCache.get(key);
       if (ent === undefined) {
-        const keep = out, before = shadowTris;
-        out = [];
-        emitBuilding(b, roadAt, paved);
-        ent = { v: out, s: shadowTris - before };
-        out = keep;
+        if (MODELS[b.type]) {
+          ent = { v: null, f32: emitModel(b, MODELS[b.type]), s: 0 };
+        } else {
+          const keep = out, before = shadowTris;
+          out = [];
+          emitBuilding(b, roadAt, paved);
+          ent = { v: out, s: shadowTris - before };
+          out = keep;
+        }
         bCache.set(key, ent);
       }
       used.add(key);
       shadowTris += ent.s;
-      /* bulk copy: per-element push was a measurable slice of a placement */
-      const ev = ent.v;
-      if (ev.length <= 8192) out.push.apply(out, ev);
-      else for (let i = 0; i < ev.length; i += 8192) out.push.apply(out, ev.slice(i, i + 8192));
+      if (ent.f32) (pieces || (pieces = [])).push(ent.f32);
+      else {
+        /* bulk copy: per-element push was a measurable slice of a placement */
+        const ev = ent.v;
+        if (ev.length <= 8192) out.push.apply(out, ev);
+        else for (let i = 0; i < ev.length; i += 8192) out.push.apply(out, ev.slice(i, i + 8192));
+      }
     }
+    let total = out.length;
+    if (pieces) for (const f of pieces) total += f.length;
+    const buf = new Float32Array(total);
+    buf.set(out, 0);
+    let at = out.length;
+    if (pieces) for (const f of pieces) { buf.set(f, at); at += f.length; }
     const t1 = performance.now();
-    measure(c);
+    measure(c, buf);
     const t2 = performance.now();
-    uploadLayer(c.v, c, 'v');
+    uploadLayer(buf, c, 'v');
     const t3 = performance.now();
     c.parts = { emit: +(t1 - t0).toFixed(2), measure: +(t2 - t1).toFixed(2), upload: +(t3 - t2).toFixed(2), verts: c.n / 10 };
     c.lod = detail;
@@ -2207,7 +2230,7 @@ const Sofia3D = (() => {
       const keys = [...chunks.keys()].sort((a, b) => a - b);
       for (const k of keys) {
         const c = chunks.get(k);
-        for (const v of [c.g, c.v]) for (let i = 0; i < v.length; i += 3) h = Math.imul(h ^ (v[i] * 64 | 0), 16777619);
+        for (const v of [c.g, c.f]) if (v) for (let i = 0; i < v.length; i += 3) h = Math.imul(h ^ (v[i] * 64 | 0), 16777619);
       }
       return h >>> 0;
     },
@@ -2264,7 +2287,7 @@ const Sofia3D = (() => {
       cam.tz = tz;
       cam.ty = 1.2;
       cam.pitch = .62;
-      cam.dist = Math.max(26, Math.min(64, Math.max(x1 - x0, z1 - z0) * 1.9 + 18));
+      cam.dist = Math.max(17, Math.min(64, Math.max(x1 - x0, z1 - z0) * 1.9 + 18));
       /* the bottom quarter is the build sheet and the top the HUD */
       const r = canvas.getBoundingClientRect();
       const top = 70, bottom = (r.height || 1) * .74, left = 16, right = (r.width || 1) - 16;

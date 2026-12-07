@@ -292,6 +292,12 @@ installed ones.
   turned every frame black. `ssaoOK` is false without the extension and the
   pass is skipped; `Sofia3D.ssao` is the A/B switch. The program is built after
   `ssaoOK` is set in `setupPost()` — building it before made it null in silence.
+- **Landmark meshes are typed arrays.** `emitModel()` returns a `Float32Array`
+  of the placed mesh and `bCache` holds it; `buildCity()` assembles the square
+  from the small JS array of procedural parts plus those arrays with
+  `Float32Array.set()`, and `uploadLayer()` hands the result straight to
+  `bufferData`. Do not push model vertices through the array sink again: 820k
+  `push` calls in the cathedral's square were 34 ms of a 40 ms placement.
 - **Level of detail.** `detail` is 1 or 0 while a square builds, and the fine
   parts of a building (`facade()`, roof furniture, church corner domes, small
   props) sit behind it. The level is part of the square's signature and of the
