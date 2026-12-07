@@ -235,7 +235,7 @@ const SofiaGeo = {
     this.fix.tile = geoToTile(lat, lon);
     if (!this.centred && typeof window !== 'undefined' && window.__sn && window.__sn.renderer) {
       window.__sn.renderer.centerOn(this.fix.tile.x, this.fix.tile.y);
-      if (window.Sofia3D && Sofia3D.running) Sofia3D.setTarget(this.fix.tile.x, this.fix.tile.y);
+      if (typeof Sofia3D !== 'undefined' && Sofia3D.running) Sofia3D.setTarget(this.fix.tile.x, this.fix.tile.y);
       this.centred = true;
     }
     const hit = this.arrive();

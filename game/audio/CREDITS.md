@@ -1,20 +1,21 @@
 # Sound credits
 
-SofiaNights plays nine recordings under CC0 and CC BY licences. They were
-found by tag (`ambient`, `lofi`, `calm`, `balkan`, `drone`, `acoustic`) through
-the Openverse audio index, then checked for length, loudness and tonal content
-before being normalised to one loudness and re-encoded to mono Ogg Vorbis.
+SofiaNights plays seven recordings under CC0, CC BY and public-domain terms.
+They were chosen for one thing above all: the game should sound like a good day
+out. The gloomy drones and the sad piano that shipped with 3.0 were dropped in
+3.1.1 — a city builder has no business sounding like a funeral — and two bright
+public recordings were added in their place. Every track is cut to at most four
+minutes, faded at both ends, mixed to mono at 24 kHz and normalised to
+−19 dBFS RMS so the playlist never jumps in volume.
 
 | track | artist | licence | source |
 | --- | --- | --- | --- |
-| Lofi Fusion Background Music (`music/lofi-fusion.ogg`) | Seth_Makes_Sounds | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/655516/ |
 | Balkan Dance (`music/balkan-dance.ogg`) | Bards in Exile | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://www.jamendo.com/track/1944189 |
-| PAD VintageFlick — Dark Soul (`music/dark-soul.ogg`) | Karma-Ron | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/240623/ |
-| Horizon (`music/horizon.ogg`) | Andrewkn | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/509740/ |
-| image31 — ambient pad (`music/ambient-pad.ogg`) | Karma-Ron | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/240622/ |
-| PianoAmbient (`music/piano-ambient.ogg`) | TheWorkingBamboo | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/108487/ |
+| Polka from The Bartered Bride (`music/polka.ogg`) | Bedřich Smetana, transcription Lt. Col. Jack Kline, United States Marine Band | Public domain | https://commons.wikimedia.org/wiki/File:Three_Dances_from_the_Bartered_Bride_-_I._Polka_-_U.S._Marine_Band.ogg |
+| Macedonian tambura improvisation (`music/tambura.ogg`) | Boris Todorović (Tomlija) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/110333/ |
+| The Rose Tree (`music/rose-tree.ogg`) | peakfiddler | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://commons.wikimedia.org/wiki/File:The_Rose_Tree.ogg |
+| Lofi Fusion Background Music (`music/lofi-fusion.ogg`) | Seth_Makes_Sounds | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/655516/ |
 | Ambient Piano Guitar Texture E (`music/texture-e.ogg`) | deadrobotmusic | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/703137/ |
-| Macedonian tambura improvisation (Boris Todorović) (`music/tambura.ogg`) | Tomlija | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/110333/ |
 | Soundscape — Dust — Ambient Guitar (`music/dust-guitar.ogg`) | Tri-Tachyon | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/478318/ |
 
 ## Ambience beds
@@ -24,7 +25,5 @@ before being normalised to one loudness and re-encoded to mono Ogg Vorbis.
 | `city.ogg` | *Distant BG city traffic*, USC Cinema / Sunset Editorial Collection, [SSE Library: AMBIENCE](https://archive.org/details/SSE_Library_AMBIENCE) | CC0 1.0 |
 | `tram.ogg` | *Light traffic with a few streetcars; voices*, USC Cinema / Sunset Editorial Collection, [SSE Library: AMBIENCE](https://archive.org/details/SSE_Library_AMBIENCE) | CC0 1.0 |
 
-Every track was cut to at most four minutes, faded at both ends, mixed to
-mono at 24 kHz and normalised to −19 dBFS RMS so the playlist never jumps in
-volume. CC BY requires attribution: it is shown in the game under Settings →
-Music, and here.
+CC BY requires attribution: it is shown in the game under Settings → Music, and
+here.

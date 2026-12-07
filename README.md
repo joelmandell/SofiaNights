@@ -63,11 +63,13 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 - **Street life** — a tram on rails under a catenary wire, traffic lights cycling
   at the crossroads, zebra crossings, and cars that queue at the stop line and
   wait for green before crossing.
-- **A radio that reads the sky** — nine real recordings under CC0 and CC BY,
-  crossfaded with no gaps and picked by tags: lo-fi beats and a Balkan dance for
-  a clear day, dark pads for a storm, piano for rain, tambura for snow. Each
-  track is normalised to one loudness, starts at a random point so a repeat is
-  never obvious, and the whole set is credited in-game under Settings → Music.
+- **A radio that reads the sky** — seven real recordings under CC0, CC BY and
+  public domain, crossfaded with no gaps and picked by tags. It is cheerful at
+  every hour on purpose: a Balkan dance and a Smetana polka for a clear day,
+  tambura and fiddle for snow, lo-fi beats at night, and no drones anywhere —
+  the gloomy pads that shipped in 3.0 are gone. Each track is normalised to one
+  loudness, starts at a random point so a repeat is never obvious, and the whole
+  set is credited in-game under Settings → Music.
   City and tram ambience hum underneath, plus synthesised rain and wind that
   follow the weather.
 - **A city that queues** — residents pick the shop on their own corner and line

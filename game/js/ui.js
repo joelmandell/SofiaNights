@@ -243,7 +243,11 @@ const UI = {
     $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
     $('#btn-zoom-in').onclick = () => { SFX.click(); this.r.zoomAt(this.r.w / 2, this.r.h / 2, 1.18); };
     $('#btn-zoom-out').onclick = () => { SFX.click(); this.r.zoomAt(this.r.w / 2, this.r.h / 2, .85); };
-    $('#btn-center').onclick = () => { SFX.click(); this.r.centerOn(48, 47.5); };
+    $('#btn-center').onclick = () => {
+      SFX.click();
+      if (this.g.view3d && Sofia3D.running) Sofia3D.focusCity();
+      else this.r.centerOn(48, 47.5);
+    };
     $('#btn-tilt').onclick = () => {
       SFX.click();
       const steps = [.82, 1, 1.18], i = steps.findIndex(v => Math.abs(v - this.r.pitchT) < .02);
@@ -1011,15 +1015,7 @@ const UI = {
       if (!silent) this.toast(LANG === 'bg' ? '3D не е достъпно на това устройство' : '3D is not available on this device', 'bad', 'x');
       return false;
     }
-    const bs = this.g.buildings;
-    if (bs.length) {
-      const cx = bs.reduce((a, b) => a + b.x + b.w / 2, 0) / bs.length;
-      const cy = bs.reduce((a, b) => a + b.y + b.h / 2, 0) / bs.length;
-      Sofia3D.setTarget(cx, cy);
-      /* a young city wants a close view, a district wants the whole street */
-      const n = bs.length;
-      Sofia3D.cam.dist = n < 25 ? 40 : n < 70 ? 48 : 56;
-    }
+    Sofia3D.focusCity();
     Sofia3D.onTap = (x, y) => { if (x >= 0 && y >= 0 && x < GRID && y < GRID) { SFX.tap(); this.tapTile(x, y); } };
     back.hidden = true;
     this.g.view3d = true;

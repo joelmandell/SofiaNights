@@ -1,40 +1,39 @@
 'use strict';
 /* ============================================================
    SofiaNights · soundtrack player
-   Nine CC0 / CC-BY recordings, crossfaded and chosen by the
-   weather. Nothing is synthesised: the tracks were picked by
-   their tags (calm, beat, dark, balkan, ...) and normalised to
-   one loudness so the radio never jumps.
+   Seven CC0 / CC-BY / public-domain recordings, crossfaded and
+   chosen by the weather. Nothing is synthesised: the tracks were
+   picked by their tags (bright, beat, balkan, acoustic, ...) and
+   normalised to one loudness so the radio never jumps.
    ============================================================ */
 const TRACKS = [
-  { id: 'lofi-fusion', file: 'music/lofi-fusion.ogg', tags: ['beat', 'bright', 'day'],
-    title: 'Lofi Fusion Background Music', artist: 'Seth_Makes_Sounds', license: 'CC0 1.0' },
-  { id: 'balkan-dance', file: 'music/balkan-dance.ogg', tags: ['balkan', 'beat', 'bright'],
+  { id: 'balkan-dance', file: 'music/balkan-dance.ogg', tags: ['balkan', 'beat', 'bright', 'day'],
     title: 'Balkan Dance', artist: 'Bards in Exile', license: 'CC BY 3.0' },
-  { id: 'dark-soul', file: 'music/dark-soul.ogg', tags: ['calm', 'dark', 'night', 'storm'],
-    title: 'PAD VintageFlick — Dark Soul', artist: 'Karma-Ron', license: 'CC0 1.0' },
-  { id: 'horizon', file: 'music/horizon.ogg', tags: ['calm', 'beat', 'dusk', 'cloud'],
-    title: 'Horizon', artist: 'Andrewkn', license: 'CC BY 4.0' },
-  { id: 'ambient-pad', file: 'music/ambient-pad.ogg', tags: ['calm', 'pad', 'fog'],
-    title: 'image31 — ambient pad', artist: 'Karma-Ron', license: 'CC0 1.0' },
-  { id: 'piano-ambient', file: 'music/piano-ambient.ogg', tags: ['calm', 'piano', 'rain'],
-    title: 'PianoAmbient', artist: 'TheWorkingBamboo', license: 'CC BY 4.0' },
-  { id: 'texture-e', file: 'music/texture-e.ogg', tags: ['calm', 'pad', 'snow'],
-    title: 'Ambient Piano Guitar Texture E', artist: 'deadrobotmusic', license: 'CC0 1.0' },
-  { id: 'tambura', file: 'music/tambura.ogg', tags: ['balkan', 'acoustic', 'snow', 'calm'],
+  { id: 'polka', file: 'music/polka.ogg', tags: ['balkan', 'beat', 'bright', 'day', 'brass'],
+    title: 'Polka from The Bartered Bride', artist: 'Bedřich Smetana · United States Marine Band',
+    license: 'Public domain' },
+  { id: 'tambura', file: 'music/tambura.ogg', tags: ['balkan', 'acoustic', 'bright', 'day'],
     title: 'Macedonian tambura improvisation', artist: 'Boris Todorović (Tomlija)', license: 'CC BY 3.0' },
-  { id: 'dust-guitar', file: 'music/dust-guitar.ogg', tags: ['calm', 'guitar', 'rain', 'cloud'],
+  { id: 'rose-tree', file: 'music/rose-tree.ogg', tags: ['acoustic', 'bright', 'day', 'folk'],
+    title: 'The Rose Tree', artist: 'peakfiddler', license: 'CC BY 3.0' },
+  { id: 'lofi-fusion', file: 'music/lofi-fusion.ogg', tags: ['beat', 'bright', 'day', 'night', 'lofi'],
+    title: 'Lofi Fusion Background Music', artist: 'Seth_Makes_Sounds', license: 'CC0 1.0' },
+  { id: 'texture-e', file: 'music/texture-e.ogg', tags: ['calm', 'guitar', 'day', 'night'],
+    title: 'Ambient Piano Guitar Texture E', artist: 'deadrobotmusic', license: 'CC0 1.0' },
+  { id: 'dust-guitar', file: 'music/dust-guitar.ogg', tags: ['calm', 'guitar', 'night', 'cloud'],
     title: 'Soundscape — Dust — Ambient Guitar', artist: 'Tri-Tachyon', license: 'CC BY 4.0' }
 ];
 
-/* what each sky asks for */
+/* What each sky asks for. There is no "dark" tag in here on purpose: a city
+   builder should sound like a good day out, so even a storm at three in the
+   morning gets strings and a beat, not a drone. */
 const MOOD_TAGS = {
-  clear: { day: ['beat', 'bright', 'day'], night: ['calm', 'night', 'dark'] },
-  cloud: { day: ['calm', 'cloud', 'dusk'], night: ['calm', 'dark', 'night'] },
-  fog: { day: ['pad', 'calm', 'fog'], night: ['pad', 'calm', 'dark'] },
-  rain: { day: ['rain', 'calm', 'piano', 'guitar'], night: ['rain', 'calm', 'dark'] },
-  snow: { day: ['snow', 'calm', 'pad', 'acoustic'], night: ['snow', 'calm', 'pad'] },
-  storm: { day: ['storm', 'dark', 'calm', 'pad'], night: ['storm', 'dark', 'calm'] }
+  clear: { day: ['bright', 'beat', 'day'], night: ['calm', 'beat', 'night'] },
+  cloud: { day: ['bright', 'acoustic', 'day'], night: ['calm', 'guitar', 'night'] },
+  fog: { day: ['acoustic', 'calm', 'guitar'], night: ['calm', 'guitar', 'night'] },
+  rain: { day: ['guitar', 'acoustic', 'calm'], night: ['calm', 'guitar', 'night'] },
+  snow: { day: ['acoustic', 'bright', 'folk'], night: ['calm', 'acoustic', 'night'] },
+  storm: { day: ['bright', 'beat', 'balkan'], night: ['calm', 'beat', 'night'] }
 };
 
 const Music = {

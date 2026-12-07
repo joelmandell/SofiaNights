@@ -102,8 +102,9 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   `drawGround()` — inside the tile loop, neighbouring tiles' bleed paints over
   it and leaves stripes. Roofs use `getSnowSprite()`, a source-atop white
   gradient over the top of the sprite, cached in `SNOW_CACHE`.
-- `js/music.js` is a playlist player, not a synth: `TRACKS` holds the nine
-  CC0/CC BY records with `tags`, `MOOD_TAGS` maps weather to wanted tags,
+- `js/music.js` is a playlist player, not a synth: `TRACKS` holds the seven
+  CC0/CC BY/public-domain records with `tags`, `MOOD_TAGS` maps weather to wanted
+  tags (there is deliberately no `dark` tag — the game stays cheerful),
   `pick()` weights by tag score and skips the last `TRACKS.length - 3` ids,
   `playNext()` crossfades two `Audio` elements over 4-6 s. Playback uses plain
   `Audio` elements (not Web Audio) so it still works from `file://` in the APK,

@@ -1351,6 +1351,58 @@ const Sofia3D = (() => {
     },
     get running() { return !!raf; },
     setTarget(x, y) { cam.tx = x; cam.tz = y; cam.ty = 1.2; },
+    /* world -> CSS pixels, through the same matrices the frame uses */
+    project(x, y, z) {
+      const r = canvas.getBoundingClientRect();
+      const w = r.width || 1, h = r.height || 1;
+      const cp = Math.cos(cam.pitch);
+      const eye = [
+        cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
+        cam.ty + Math.sin(cam.pitch) * cam.dist,
+        cam.tz + Math.cos(cam.yaw) * cp * cam.dist
+      ];
+      const m = mul(perspective(.72, w / h, .5, 700), lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]));
+      const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+      const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+      const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+      if (!(cw > 0)) return null;
+      return { x: (cx / cw * .5 + .5) * w, y: (.5 - cy / cw * .5) * h };
+    },
+    /* Aim at the city and back off until it fits: the buildings a player
+       actually built, not the lamps and trees around them, and never off
+       screen. Called on open, from the centre button and after a jump. */
+    focusCity() {
+      const bs = (game && game.buildings) || [];
+      const walled = bs.filter(b => b.cat !== 'park' && b.cat !== 'deco' &&
+        (BUILDINGS[b.type] || {}).art !== 'tree');
+      const list = walled.length ? walled : bs;
+      let x0 = 48, x1 = 48, z0 = 47.5, z1 = 47.5, tall = 2;
+      if (list.length) {
+        x0 = z0 = 1e9; x1 = z1 = -1e9;
+        for (const b of list) {
+          x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + (b.w || 1));
+          z0 = Math.min(z0, b.y); z1 = Math.max(z1, b.y + (b.h || 1));
+          tall = Math.max(tall, heightOf(b) + .5);
+        }
+      }
+      cam.tx = (x0 + x1) / 2;
+      cam.tz = (z0 + z1) / 2;
+      cam.ty = 1.2;
+      cam.pitch = .62;
+      cam.dist = Math.max(28, Math.min(70, Math.max(x1 - x0, z1 - z0) * 2.4 + 16));
+      /* the bottom quarter is the build sheet and the top the HUD */
+      const r = canvas.getBoundingClientRect();
+      const top = 70, bottom = (r.height || 1) * .74, left = 16, right = (r.width || 1) - 16;
+      const fits = () => {
+        for (let i = 0; i < 8; i++) {
+          const px = i & 1 ? x1 : x0, pz = i & 2 ? z1 : z0, py = i & 4 ? tall : 0;
+          const q = this.project(px, py, pz);
+          if (!q || q.x < left || q.x > right || q.y < top || q.y > bottom) return false;
+        }
+        return true;
+      };
+      for (let i = 0; i < 30 && !fits(); i++) cam.dist *= 1.08;
+    },
     get cam() { return cam; },
     get counts() {
       return {

@@ -301,15 +301,31 @@ JS = r"""
   ok('bridge request goes out', SofiaWeather.via === 'bridge', SofiaWeather.via);
 
   // ---- the soundtrack ----
-  ok('nine records in the playlist', TRACKS.length === 9, TRACKS.length);
-  ok('every record is licensed', TRACKS.every(t => /^CC/.test(t.license)));
-  Music.setWeather('storm', true);
-  ok('a storm wants something dark', Music.score(TRACKS.find(t => t.id === 'dark-soul')) >= 2);
-  ok('a storm does not want a dance', Music.score(TRACKS.find(t => t.id === 'balkan-dance')) === 0);
+  ok('a playlist worth having', TRACKS.length >= 7, TRACKS.length);
+  ok('every record is licensed', TRACKS.every(t => /^(CC|Public domain)/.test(t.license)));
+  ok('nothing gloomy in the playlist', TRACKS.every(t => t.tags.indexOf('dark') < 0));
+  ok('no sky asks for a dark record', Object.values(MOOD_TAGS).every(m =>
+    m.day.indexOf('dark') < 0 && m.night.indexOf('dark') < 0));
   Music.setWeather('clear', true);
   ok('a clear day wants a beat', Music.score(TRACKS.find(t => t.id === 'lofi-fusion')) >= 2);
+  ok('a clear night still wants a tune', Music.score(TRACKS.find(t => t.id === 'lofi-fusion')) >= 1);
   ok('snow wants something acoustic', Music.setWeather('snow', true) || Music.score(TRACKS.find(t => t.id === 'tambura')) >= 2);
+  ok('a storm keeps its good mood', (() => {
+    Music.setWeather('storm', true);
+    const want = Music.moodTags();
+    return want.indexOf('dark') < 0 && TRACKS.filter(t => Music.score(t) > 0).length >= 3;
+  })());
   Music.setWeather('clear', true);
+  ok('noon is mostly bright', (() => {
+    Music.day = true; Music.recent = [];
+    let bright = 0;
+    for (let i = 0; i < 120; i++) {
+      const t = Music.pick();
+      if (t.tags.indexOf('bright') >= 0 || t.tags.indexOf('beat') >= 0) bright++;
+    }
+    Music.recent = [];
+    return bright >= 84 ? bright : false;
+  })());
   ok('the picker skips what just played', (() => {
     Music.recent = TRACKS.slice(0, 6).map(t => t.id);
     for (let i = 0; i < 80; i++) if (Music.recent.indexOf(Music.pick().id) >= 0) return false;
@@ -681,6 +697,26 @@ async def main():
         }""")
         res.append(("PASS " if main_view["saved"] is False and main_view["on"] else "FAIL ") +
                    "3D view is the main view :: " + str(main_view))
+
+        # the centre button must land on the buildings, not on empty ground
+        centre = await pg.evaluate("""() => {
+          const cv = document.getElementById('gl3d').getBoundingClientRect();
+          const offScreen = () => __sn.game.buildings.filter(b => {
+            const q = Sofia3D.project(b.x + .5, 1, b.y + .5);
+            return !q || q.x < 0 || q.x > cv.width || q.y < 0 || q.y > cv.height;
+          }).length;
+          const atBoot = offScreen();
+          Sofia3D.setTarget(80, 20);
+          Sofia3D.cam.dist = 70;
+          const panned = offScreen();
+          document.getElementById('btn-center').click();
+          const after = offScreen();
+          return { atBoot, panned, after, cam: { tx: +Sofia3D.cam.tx.toFixed(1), tz: +Sofia3D.cam.tz.toFixed(1) } };
+        }""")
+        res.append(("PASS " if centre["atBoot"] == 0 else "FAIL ") +
+                   "3D opens on the city :: " + str(centre["atBoot"]) + " off screen")
+        res.append(("PASS " if centre["panned"] > 0 and centre["after"] == 0 else "FAIL ") +
+                   "3D centre button finds the city again :: " + str(centre))
 
         night = await pg.evaluate("""() => {
           const t0 = __sn.game.t;
