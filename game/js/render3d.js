@@ -2,11 +2,11 @@
 /* ============================================================
    SofiaNights · 3D preview
    A WebGL look at the same city the isometric renderer draws.
-   It is deliberately a prototype: the buildings are extruded
-   boxes standing in for the sprites, so the data pipeline, the
-   camera and the lighting can be proved before real meshes
-   replace them.  Everything below reads from the same `game`
-   object the 2D renderer uses, which is the point.
+   It is deliberately a prototype: buildings are extruded boxes
+   standing in for the sprites, so the data pipeline, the camera
+   and the lighting can be proved before real meshes replace
+   them.  Everything below reads from the same `game` and
+   `renderer` objects the 2D city uses, which is the point.
    ============================================================ */
 
 const Sofia3D = (() => {
@@ -46,14 +46,14 @@ const Sofia3D = (() => {
       float d = max(dot(normalize(aNrm), uLight), 0.0);
       vCol = aCol * (0.55 + 0.45 * d);
       vec4 p = uMVP * vec4(aPos, 1.0);
-      vFog = clamp((length(aPos - uEye) - 34.0) / 90.0, 0.0, 1.0);
+      vFog = clamp((length(aPos - uEye) - 30.0) / 60.0, 0.0, 1.0);
       gl_Position = p;
     }`;
   const FRAG = `
     precision mediump float;
     uniform vec3 uSky;
     varying vec3 vCol; varying float vFog;
-    void main() { gl_FragColor = vec4(mix(vCol, uSky, vFog * 0.75), 1.0); }`;
+    void main() { gl_FragColor = vec4(mix(vCol, uSky, vFog * 0.8), 1.0); }`;
 
   const PALETTE = {
     home: { wall: [.93, .87, .76], roof: [.62, .29, .22] },
@@ -63,9 +63,13 @@ const Sofia3D = (() => {
     deco: { wall: [.80, .77, .71], roof: [.55, .52, .47] },
     landmark: { wall: [.95, .90, .78], roof: [.85, .66, .30] }
   };
+  const GROUND = { grass: [.46, .60, .34], road: [.34, .34, .36], kerb: [.62, .60, .55] };
 
-  let gl, prog, buf, loc, mesh, canvas, game, raf = 0;
+  let gl, prog, buf, dbuf, loc, canvas, game, renderer, raf = 0;
   const cam = { yaw: .78, pitch: .52, dist: 34, tx: 48, ty: 1.2, tz: 48 };
+  const staticV = [], dynV = [];
+  let dynArr = new Float32Array(0);
+  let out = staticV;
 
   function shader(type, src) {
     const s = gl.createShader(type);
@@ -75,26 +79,48 @@ const Sofia3D = (() => {
   }
 
   /* ---------- geometry ---------- */
-  const verts = [];
   function tri(a, b, c, n, col) {
-    for (const p of [a, b, c]) verts.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2]);
+    for (const p of [a, b, c]) out.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2]);
   }
   function quad(a, b, c, d, n, col) { tri(a, b, c, n, col); tri(a, c, d, n, col); }
 
-  function box(x0, z0, x1, z1, y0, y1, col, roofCol) {
-    const top = y1, bot = y0;
-    quad([x0, top, z0], [x0, top, z1], [x1, top, z1], [x1, top, z0], [0, 1, 0], col.map(v => v * 1.06));
-    quad([x0, bot, z0], [x1, bot, z0], [x1, top, z0], [x0, top, z0], [0, 0, -1], col);
-    quad([x1, bot, z1], [x0, bot, z1], [x0, top, z1], [x1, top, z1], [0, 0, 1], col.map(v => v * .92));
-    quad([x0, bot, z1], [x0, bot, z0], [x0, top, z0], [x0, top, z1], [-1, 0, 0], col.map(v => v * .84));
-    quad([x1, bot, z0], [x1, bot, z1], [x1, top, z1], [x1, top, z0], [1, 0, 0], col.map(v => v * .78));
+  const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+
+  function box(x0, z0, x1, z1, y0, y1, col, roofCol, win) {
+    quad([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [0, 1, 0], shade(col, 1.06));
+    quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, -1], col);
+    quad([x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [0, 0, 1], shade(col, .92));
+    quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [-1, 0, 0], shade(col, .84));
+    quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], shade(col, .78));
     if (roofCol) {
-      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = top + Math.max(.5, (x1 - x0 + z1 - z0) * .22);
-      tri([x0, top, z0], [x1, top, z0], [cx, ry, cz], [0, .6, -.8], roofCol.map(v => v * 1.05));
-      tri([x1, top, z1], [x0, top, z1], [cx, ry, cz], [0, .6, .8], roofCol);
-      tri([x0, top, z1], [x0, top, z0], [cx, ry, cz], [-.8, .6, 0], roofCol.map(v => v * .9));
-      tri([x1, top, z0], [x1, top, z1], [cx, ry, cz], [.8, .6, 0], roofCol.map(v => v * .82));
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = y1 + Math.max(.5, (x1 - x0 + z1 - z0) * .22);
+      tri([x0, y1, z0], [x1, y1, z0], [cx, ry, cz], [0, .6, -.8], shade(roofCol, 1.05));
+      tri([x1, y1, z1], [x0, y1, z1], [cx, ry, cz], [0, .6, .8], roofCol);
+      tri([x0, y1, z1], [x0, y1, z0], [cx, ry, cz], [-.8, .6, 0], shade(roofCol, .9));
+      tri([x1, y1, z0], [x1, y1, z1], [cx, ry, cz], [.8, .6, 0], shade(roofCol, .82));
     }
+    if (win) windows(x0, z0, x1, z1, y0, y1);
+  }
+
+  /* glass, one small pane at a time, so a box reads as a building */
+  function windows(x0, z0, x1, z1, y0, y1) {
+    const glass = [.20, .26, .33];
+    const floors = Math.min(4, Math.max(1, Math.round((y1 - y0) / .55)));
+    const fh = (y1 - y0) / floors;
+    const face = (u0, u1, at, along, n) => {
+      const cols = Math.min(3, Math.max(1, Math.round(Math.abs(u1 - u0) / .5)));
+      const w = (u1 - u0) / cols;
+      for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) {
+        const a = u0 + w * (c + .5) - w * .22, b = u0 + w * (c + .5) + w * .22;
+        const yb = y0 + fh * f + fh * .3, yt = yb + fh * .42;
+        if (along === 'x') quad([a, yb, at], [b, yb, at], [b, yt, at], [a, yt, at], n, glass);
+        else quad([at, yb, a], [at, yb, b], [at, yt, b], [at, yt, a], n, glass);
+      }
+    };
+    face(x0 + .06, x1 - .06, z0 - .012, 'x', [0, 0, -1]);
+    face(x0 + .06, x1 - .06, z1 + .012, 'x', [0, 0, 1]);
+    face(z0 + .06, z1 - .06, x0 - .012, 'z', [-1, 0, 0]);
+    face(z0 + .06, z1 - .06, x1 + .012, 'z', [1, 0, 0]);
   }
 
   const heightOf = b => {
@@ -103,21 +129,25 @@ const Sofia3D = (() => {
   };
 
   function build() {
-    verts.length = 0;
+    staticV.length = 0;
+    out = staticV;
     const g = game, N = GRID;
     const flat = (x, y, c, h) => quad([x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [0, 1, 0], c);
-    flat(0, 0, [.46, .60, .34], 0);
-    quad([0, 0, 0], [0, 0, N], [N, 0, N], [N, 0, 0], [0, 1, 0], [.46, .60, .34]);
+    quad([0, 0, 0], [0, 0, N], [N, 0, N], [N, 0, 0], [0, 1, 0], GROUND.grass);
     const roadAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && g.road[g.idx(x, y)] === 1;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (roadAt(x, y)) { flat(x, y, [.34, .34, .36], .01); continue; }
+      if (roadAt(x, y)) { flat(x, y, GROUND.road, .01); continue; }
       const near = roadAt(x - 1, y) || roadAt(x + 1, y) || roadAt(x, y - 1) || roadAt(x, y + 1);
-      if (near) flat(x, y, [.62, .60, .55], .012);          // pavement
+      if (near) flat(x, y, GROUND.kerb, .012);
     }
+    /* the sun leans south-west, so shadows fall north-east */
+    const SX = -.42, SZ = -.36;
     for (const b of g.buildings) {
       if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
       const p = PALETTE[b.cat] || PALETTE.home;
       const h = heightOf(b);
+      const tint = .94 + ((b.x * 7 + b.y * 13) % 5) * .03;   // neighbouring houses are never identical
+      const x0 = b.x + .08, z0 = b.y + .08, x1 = b.x + b.w - .08, z1 = b.y + b.h - .08;
       if (b.cat === 'park') {
         for (let k = 0; k < 3; k++) {
           const tx = b.x + .3 + ((k * 1.7) % Math.max(.2, b.w - .6));
@@ -130,11 +160,52 @@ const Sofia3D = (() => {
         }
         continue;
       }
-      box(b.x + .08, b.y + .08, b.x + b.w - .08, b.y + b.h - .08, 0, h, p.wall, p.roof);
+      const gx = Math.floor(b.x + b.w / 2), gy = Math.floor(b.y + b.h / 2);
+      const paved = roadAt(gx - 1, gy) || roadAt(gx + 1, gy) || roadAt(gx, gy - 1) || roadAt(gx, gy + 1);
+      const floorCol = roadAt(gx, gy) ? GROUND.road : (paved ? GROUND.kerb : GROUND.grass);
+      quad([x0, .02, z0], [x1, .02, z0], [x1 + SX * h, .02, z1 + SZ * h], [x0 + SX * h, .02, z0 + SZ * h], [0, 1, 0], shade(floorCol, .62));
+      box(x0, z0, x1, z1, 0, h, shade(p.wall, tint), p.roof, true);
     }
     buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(staticV), gl.STATIC_DRAW);
+  }
+
+  /* ---------- who is on the street right now ---------- */
+  const hex = c => {
+    const s = String(c || '#888888').replace('#', '');
+    const n = parseInt(s.length === 3 ? s.split('').map(x => x + x).join('') : s, 16) || 0x888888;
+    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  };
+
+  function actors() {
+    dynV.length = 0;
+    if (!renderer) return;
+    out = dynV;
+    for (const p of renderer.peds) {
+      if (p.state === 'inside' || p.gone || p.boarding) continue;
+      box(p.x - .07, p.y - .07, p.x + .07, p.y + .07, 0, .38, hex(p.sh), null, false);
+      box(p.x - .05, p.y - .05, p.x + .05, p.y + .05, .40, .52, hex(p.sk), null, false);
+    }
+    for (const c of renderer.cars) {
+      const col = hex(c.col), h = c.axis === 'h';
+      const px = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
+      const pz = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
+      box(px - .26, pz - .13, px + .26, pz + .13, .03, .28, col, null, false);
+      quad([px - .14, .30, pz - .09], [px + .14, .30, pz - .09], [px + .14, .30, pz + .09], [px - .14, .30, pz + .09], [0, 1, 0], [.55, .68, .78]);
+    }
+    const [a, b] = renderer.tramSpan();
+    if (b - a > 2) {
+      const x = renderer.tramX();
+      box(x - 1.05, TRAM_V - .15, x + 1.05, TRAM_V + .15, .05, .58, [.94, .90, .79], null, false);
+      quad([x - 1.0, .60, TRAM_V - .16], [x + 1.0, .60, TRAM_V - .16], [x + 1.0, .60, TRAM_V + .16], [x - 1.0, .60, TRAM_V + .16], [0, 1, 0], [.82, .84, .86]);
+    }
+    out = staticV;
+    if (!dbuf) dbuf = gl.createBuffer();
+    if (dynArr.length < dynV.length) dynArr = new Float32Array(dynV.length * 2);
+    for (let i = 0; i < dynV.length; i++) dynArr[i] = dynV[i];
+    gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
+    gl.bufferData(gl.ARRAY_BUFFER, dynArr.subarray(0, dynV.length), gl.DYNAMIC_DRAW);
   }
 
   function resize() {
@@ -145,6 +216,15 @@ const Sofia3D = (() => {
     }
     gl.viewport(0, 0, canvas.width, canvas.height);
     return canvas.width / canvas.height;
+  }
+
+  function bind(b, n) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    const stride = 9 * 4;
+    gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(loc.nrm); gl.vertexAttribPointer(loc.nrm, 3, gl.FLOAT, false, stride, 12);
+    gl.enableVertexAttribArray(loc.col); gl.vertexAttribPointer(loc.col, 3, gl.FLOAT, false, stride, 24);
+    gl.drawArrays(gl.TRIANGLES, 0, n / 9);
   }
 
   function frame() {
@@ -165,20 +245,16 @@ const Sofia3D = (() => {
     gl.uniform3f(loc.light, .38, .86, .34);
     gl.uniform3f(loc.eye, eye[0], eye[1], eye[2]);
     gl.uniform3f(loc.sky, .68, .78, .88);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    const stride = 9 * 4;
-    gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(loc.nrm); gl.vertexAttribPointer(loc.nrm, 3, gl.FLOAT, false, stride, 12);
-    gl.enableVertexAttribArray(loc.col); gl.vertexAttribPointer(loc.col, 3, gl.FLOAT, false, stride, 24);
-    gl.drawArrays(gl.TRIANGLES, 0, verts.length / 9);
+    bind(buf, staticV.length);
+    actors();
+    bind(dbuf, dynV.length);
   }
 
   function orbit() {
-    let drag = null, pinch = 0;
+    let drag = null;
     canvas.addEventListener('pointerdown', e => {
       canvas.setPointerCapture(e.pointerId);
       drag = { x: e.clientX, y: e.clientY };
-      if (pinch) pinch = 0;
     });
     canvas.addEventListener('pointermove', e => {
       if (!drag) return;
@@ -195,8 +271,9 @@ const Sofia3D = (() => {
     }, { passive: false });
   }
 
-  function start(g) {
+  function start(g, r) {
     game = g;
+    renderer = r;
     if (!canvas) {
       canvas = document.getElementById('gl3d');
       gl = canvas.getContext('webgl', { antialias: true, alpha: true });
@@ -229,6 +306,7 @@ const Sofia3D = (() => {
     start, stop,
     get running() { return !!raf; },
     setTarget(x, y) { cam.tx = x; cam.tz = y; cam.ty = 1.2; },
-    get cam() { return cam; }
+    get cam() { return cam; },
+    get counts() { return { city: staticV.length / 9, street: dynV.length / 9 }; }
   };
 })();

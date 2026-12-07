@@ -8,8 +8,8 @@ BT="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 OUT="$ROOT/build"
 DIST="$ROOT/dist"
-VERSION="2.5.0"
-VERSION_CODE="12"
+VERSION="2.6.0"
+VERSION_CODE="13"
 APK="SofiaNights-$VERSION.apk"
 
 if [ ! -x "$BT/aapt2" ]; then
@@ -25,11 +25,17 @@ cp -R "$ROOT/game" "$ROOT/android/app/src/main/assets/www"
 echo "==> compiling resources"
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$DIST"
+# aapt2's --version-* flags lose against attributes written in the manifest,
+# so stamp the numbers into a copy of it instead
+MANIFEST="$OUT/AndroidManifest.xml"
+sed -e "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$VERSION_CODE\"/" \
+    -e "s/android:versionName=\"[^\"]*\"/android:versionName=\"$VERSION\"/" \
+    "$ROOT/android/AndroidManifest.xml" > "$MANIFEST"
 "$BT/aapt2" compile --dir "$ROOT/android/res" -o "$OUT/res.zip"
 "$BT/aapt2" link \
   -o "$OUT/base.apk" \
   -I "$PLATFORM" \
-  --manifest "$ROOT/android/AndroidManifest.xml" \
+  --manifest "$MANIFEST" \
   -R "$OUT/res.zip" \
   --java "$OUT/gen" \
   -A "$ROOT/android/app/src/main/assets" \

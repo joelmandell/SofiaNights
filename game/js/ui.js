@@ -852,7 +852,7 @@ const UI = {
     const cv = $('#gl3d'), back = $('#gl3d-back');
     if (!cv || !back) return;
     cv.hidden = false;
-    if (!Sofia3D.start(this.g)) {
+    if (!Sofia3D.start(this.g, this.r)) {
       cv.hidden = true;
       this.toast(LANG === 'bg' ? '3D не е достъпно на това устройство' : '3D is not available on this device', 'bad', 'x');
       return;

@@ -67,6 +67,11 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   through each other, people cross in small groups and hurry over the tarmac,
   nobody idles in a lane or on the rails, and a tram blocked by a straggler
   nudges them off the track rather than waiting for ever.
+- **People have shoulders** — nobody walks through anybody. Walkers slow down for
+  the person in front, step aside for someone coming the other way, and shoulders
+  are solid: a crowd squeezes past, it never merges. Shoppers hold their place in
+  the line, and a long queue gets its own slot each, so a busy bakery door never
+  turns into a pile of people standing in the same square metre.
 - **Snow that stays** — below freezing the city keeps a white coat: snow on the
   ground, on every roof and awning, a dusting on the tarmac. It is not the
   falling that paints it, it is the temperature.
@@ -94,9 +99,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   vertical drag tips the world between a low street-level look and a flatter,
   more map-like one. The middle of the screen stays put while it moves.
 - **3D preview (beta)** — Settings → *3D view* renders the same city in WebGL
-  from an orbitable perspective camera: real boxes with roofs, pavements, trees.
-  It is the first step towards a full three-dimensional city; see the roadmap in
-  `docs/3d-roadmap.md`.
+  from an orbitable perspective camera: extruded buildings with pitched roofs and
+  window panes, pavements, trees, sun shadows on the ground, and the street alive
+  with pedestrians, cars and the tram moving through it. It is the first step
+  towards a full three-dimensional city; see the roadmap in `docs/3d-roadmap.md`.
 - **Clear building rules** — while you place a building the edge of your city is
   drawn as a golden line, and a blocked spot tells you exactly why: closed land,
   water, something already standing there, or a landmark Sofia only has one of.
@@ -135,6 +141,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 | Low camera tilt | 3D preview (beta) |
 | --- | --- |
 | <img src="docs/screenshots/18-tilt.png" width="240"> | <img src="docs/screenshots/19-3d.png" width="240"> |
+
+| A crowded pavement |
+| --- |
+| <img src="docs/screenshots/20-crowd.png" width="260"> |
 
 ## Install the APK
 
@@ -179,7 +189,7 @@ project layout and the verification steps.
 ### Verify
 
 ```bash
-python3 tools/test-game.py     # 105 headless gameplay assertions
+python3 tools/test-game.py     # 106 headless gameplay assertions
 python3 tools/capture.py       # regenerate docs/screenshots from the real game
 ```
 

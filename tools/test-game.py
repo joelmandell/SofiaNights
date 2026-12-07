@@ -325,7 +325,8 @@ JS = r"""
     q.tx = 51.5; q.ty = 47.72; q.state = 'walk'; q.dest = null; q.photoSpot = false;
     R.peds = [q];
     let blocked = false;
-    for (let i = 0; i < 300; i++) { R.update(.016); if (q.wait > 0 && q.x < 49.6) blocked = true; }
+    /* the tram drops passengers into R.peds; keep this test to one walker */
+    for (let i = 0; i < 300; i++) { R.update(.016); R.peds = [q]; if (q.wait > 0 && q.x < 49.6) blocked = true; }
     R.cars = cars;
     return blocked;
   })());
@@ -377,8 +378,9 @@ JS = r"""
     for (let i = 0; i < 600; i++) { R.update(.016); peak = Math.max(peak, (b.queue || []).length); }
     const slots = [0, 1, 2].map(i => R.queuePoint(b, i));
     const spread = Math.hypot(slots[0].x - slots[2].x, slots[0].y - slots[2].y) > .6;
+    const road = R.onCarriageway(slots[0].x, slots[0].y);
     R.peds = peds;
-    return peak >= 2 && spread && !R.onCarriageway(slots[0].x, slots[0].y);
+    return peak >= 2 && spread && !road;
   })());
   ok('a tourist photographs a landmark', (() => {
     const R = __sn.renderer, g = __sn.game;
@@ -400,6 +402,24 @@ JS = r"""
     R.peds = peds;
     return peakFlash > 0 && peaked === 1;
   })());
+  (() => {
+    const R = __sn.renderer, keep = R.peds;
+    R.peds = [];
+    for (let i = 0; i < 24; i++) R.peds.push(R.makePed(44 + Math.random() * 4, 44 + Math.random() * 4));
+    let worst = 9, at = null, crowded = 0;
+    for (let i = 0; i < 900; i++) {
+      R.update(.016);
+      for (let a = 0; a < R.peds.length; a++) for (let c = a + 1; c < R.peds.length; c++) {
+        const p = R.peds[a], q = R.peds[c];
+        if (p.state === 'inside' || q.state === 'inside') continue;
+        const d = Math.hypot(p.x - q.x, p.y - q.y);
+        if (d < .1) crowded++;
+        if (d < worst) { worst = d; at = { i, a: p.state, b: q.state, d: +d.toFixed(3), pa: [+p.x.toFixed(2), +p.y.toFixed(2)], pb: [+q.x.toFixed(2), +q.y.toFixed(2)] }; }
+      }
+    }
+    R.peds = keep;
+    ok('people do not walk through each other', crowded < 20, { frames: crowded, worst: +worst.toFixed(3), at });
+  })();
   ok('cars keep their distance from the one in front', (() => {
     const R = __sn.renderer, cars = R.cars;
     R.cars = [

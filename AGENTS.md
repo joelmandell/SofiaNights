@@ -180,7 +180,7 @@ installed ones.
 - `tools/make-icon.py` renders the launcher icon (Kazanlak rose) with headless
   Chromium — no Pillow/ImageMagick. It writes `tools/icon.svg`, `docs/icon.png`
   and every `mipmap-*/ic_launcher*.png`.
-- `tools/test-game.py` covers 105 checks including a CDP touch pinch that asserts
+- `tools/test-game.py` covers 106 checks including a CDP touch pinch that asserts
   the zoom anchor does not drift.
 - `$GITHUB_TOKEN` may be absent/expired in a sandbox; the git credential helper
   token still works for the REST API:
@@ -219,7 +219,16 @@ installed ones.
 - Tilting must hold the world point under the screen centre still; the update loop
   rescales `cam.y` by `hh1/hh0` to do it.
 - `render3d.js` is a WebGL prototype of the same city (Settings → 3D view). It
-  reads `game` directly and must never own simulation state.
+  reads `game` and `renderer` directly and must never own simulation state. The
+  static city mesh is rebuilt in `build()`; people, cars and the tram are rebuilt
+  into a reused dynamic buffer every frame in `actors()`.
+- Pedestrians are separated in `separatePeds()` after every update, using the grid
+  from `buildPedGrid()`. Boarders are obstacles but are never pushed; queue members
+  are nudged gently so they still reach their slot. `queuePoint()` must always
+  return a distinct point per slot — a shared fallback piles the whole line onto
+  the door.
+- A pedestrian counts as arrived within 0.28 tiles, not 0.12: a queue in front of
+  a door would otherwise keep everybody circling for ever.
 
 ## Style
 

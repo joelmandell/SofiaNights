@@ -25,6 +25,12 @@ look at Sofia from an angle the 2D renderer cannot show.
   is the one the simulation uses, not a copy.
 - One directional light, lambert shading per face, distance fog, and a CSS sky
   gradient behind an alpha-cleared canvas.
+- Window panes punched into every facade, per-building wall tint, and a soft
+  shadow thrown on the ground in the sun's direction, so the boxes read as
+  houses rather than as blocks.
+- The street is alive: pedestrians (shirt and skin colours from the 2D crowd),
+  cars in their paint, and the tram are rebuilt into a dynamic vertex buffer
+  every frame from the live simulation. Nothing is copied, nothing is guessed.
 - Falls back cleanly: if `getContext('webgl')` returns nothing the button reports
   it and the 2D city is untouched.
 
@@ -43,9 +49,11 @@ look at Sofia from an angle the 2D renderer cannot show.
    weather and the snow. Feed the same values into the 3D light direction, colour
    and fog so dawn, storm and snowfall look right from any angle. Shadow maps next,
    once the geometry is real.
-4. **Population and traffic in 3D.** Pedestrians and cars are the last to move: they
-   need instanced meshes and a navigation graph. The simulation already produces
-   positions every frame, so this is a rendering problem, not a logic one.
+4. **Population and traffic in 3D.** Done in 2.6 as boxes: people, cars and the
+   tram are drawn from the live simulation each frame. What is left is quality and
+   cost — instanced meshes instead of a rebuilt buffer, real figures with legs and
+   coats instead of boxes, wheels that turn, and culling so a full district does
+   not push the whole crowd through the GPU.
 5. **Pick a path and commit.** Either the 2D renderer becomes a fallback for weak
    devices and 3D becomes the default, or 3D stays a showcase mode. Deciding early
    stops the two from drifting apart.

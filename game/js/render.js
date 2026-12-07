@@ -28,6 +28,7 @@ const MAX_QUEUE = 8;
 const MAX_CROSSING = 4;   // people in the road at once, so traffic keeps moving    // the shelter on the boulevard platform
 const CAR_LO = 39, CAR_HI = 56;          // the stretch of lane cars drive
 const CAR_GAP = 1.3;                     // bumper to bumper, in tiles
+const PED_R = .19;                       // half a pedestrian's shoulder width
 const CAR_STOP_LO = 45.5, CAR_STOP_HI = 50.5;  // bumper position when waiting
 
 /* phase for the axis that runs east-west (0 = red, 1 = green) */
@@ -294,6 +295,59 @@ class Renderer {
     return false;
   }
 
+  /* pedestrians are kept in a coarse grid so nobody has to look at everybody */
+  buildPedGrid() {
+    const cell = .6, g = new Map();
+    for (const p of this.peds) {
+      if (p.state === 'inside') continue;
+      const k = Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell);
+      let a = g.get(k);
+      if (!a) g.set(k, a = []);
+      a.push(p);
+    }
+    this._pg = g; this._pgc = cell;
+  }
+
+  nearPeds(x, y, r, skip) {
+    const g = this._pg;
+    if (!g) return [];
+    const cell = this._pgc, out = [];
+    const i0 = Math.floor((x - r) / cell), i1 = Math.floor((x + r) / cell);
+    const j0 = Math.floor((y - r) / cell), j1 = Math.floor((y + r) / cell);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const a = g.get(i + ',' + j);
+      if (!a) continue;
+      for (const q of a) if (q !== skip && Math.hypot(q.x - x, q.y - y) < r) out.push(q);
+    }
+    return out;
+  }
+
+  /* shoulders are solid: nobody walks through anybody.  Queues and people
+     posing for a photo hold their ground, everyone else gives way. */
+  separatePeds(dt) {
+    const R = PED_R * 2, max = dt * 2.6;
+    for (const p of this.peds) {
+      if (p.state === 'inside' || p.boarding) continue;   // boarders are obstacles, not shoved
+      /* someone standing on their own spot is barely nudged, not shoved off it */
+      const settled = Math.hypot(p.tx - p.x, p.ty - p.y) < .3;
+      for (const q of this.nearPeds(p.x, p.y, R, p)) {
+        if (q.state === 'inside' || q.boarding) continue;
+        let dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy);
+        if (d >= R) continue;
+        if (d < 1e-3) {
+          const a = (p.ph + q.ph) * 2.7;
+          dx = Math.cos(a); dy = Math.sin(a); d = 1;
+        }
+        const give = (q.state === 'queue' || q.boarding ? 1 : .5) * (settled ? .25 : 1) * (p.state === 'queue' ? .6 : 1);
+        const push = Math.min((R - d) * give, max);
+        const nx = p.x + dx / d * push, ny = p.y + dy / d * push;
+        const clearBefore = !this.onCarriageway(p.x, p.y) && !this.onTrack(p.y);
+        if (clearBefore && (this.onCarriageway(nx, ny) || this.onTrack(ny))) continue;
+        p.x = nx; p.y = ny;
+      }
+    }
+  }
+
   /* how far this spot is from the middle of a traffic lane */
   laneDist(x, y) {
     const ix = Math.floor(x), iy = Math.floor(y);
@@ -526,10 +580,12 @@ class Renderer {
       getSprite(type, +w, +h, +lvl, true);
     }
     // pedestrians
+    this.buildPedGrid();
     for (const p of this.peds) {
-      if (p.boarding && Math.hypot(p.tx - p.x, p.ty - p.y) < .1) { p.gone = true; continue; }
+      if (p.boarding && (Math.hypot(p.tx - p.x, p.ty - p.y) < .1 || (p.boardT = (p.boardT || 0) + dt) > 4)) { p.gone = true; continue; }
       this.updatePed(p, dt);
     }
+    this.separatePeds(dt);
     for (const f of this.flashes) f.t += dt;
     this.flashes = this.flashes.filter(f => f.t < 2.6);
     if (this.peds.some(p => p.gone)) {
@@ -1070,18 +1126,20 @@ class Renderer {
     const d = this.doorOf(b);
     const n = Math.hypot(d.ox, d.oy) || 1;
     const ux = d.ox / n, uy = d.oy / n;
-    const gap = .46 + i * .36;
+    const gap = .52 + i * .40;
     const cands = [
       [d.x + ux * gap, d.y + uy * gap],
       [d.x - uy * gap * .85, d.y + ux * gap * .85],   // the line turns the corner
       [d.x + uy * gap * .85, d.y - ux * gap * .85],
       [d.x + ux * gap, d.y + uy * gap + .55],
-      [d.x + ux * gap * .8, d.y + uy * gap * .8 + .55]
+      [d.x + ux * gap * .8, d.y + uy * gap * .8 + .55],
+      [d.x - uy * gap * .6, d.y + ux * gap * .6]
     ];
     for (const [x, y] of cands) {
       if (this.walkable(x, y) && !this.onCarriageway(x, y) && Math.abs(y - TRAM_V) > .5) return { x, y };
     }
-    return { x: d.x, y: d.y };
+    /* every slot still needs its own spot, or the whole line piles onto the door */
+    return { x: d.x + ux * gap, y: d.y + uy * gap };
   }
 
   queueTail(b) {
@@ -1110,8 +1168,23 @@ class Renderer {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
     if (d < (tol || .1)) return d;
     const inRoad = this.onCarriageway(p.x, p.y) || this.onTrack(p.y);
-    const step = Math.min(p.sp * dt * (inRoad ? 1.45 : 1), d);
-    const nx = p.x + dx / d * step, ny = p.y + dy / d * step;
+    let step = Math.min(p.sp * dt * (inRoad ? 1.45 : 1), d);
+    /* slow down for the person right in front, then step around them */
+    const crowd = this.nearPeds(p.x + dx / d * .2, p.y + dy / d * .2, .38, p);
+    if (crowd.length) step *= .45;
+    let nx = p.x + dx / d * step, ny = p.y + dy / d * step;
+    /* step around whoever is in the way rather than through them */
+    const ahead = this.nearPeds(nx + dx / d * .16, ny + dy / d * .16, .30, p);
+    if (ahead.length) {
+      const q = ahead[0], px = -dy / d, py = dx / d;
+      const perp = (q.x - p.x) * px + (q.y - p.y) * py;
+      /* head-on pairs pick opposite sides, so they pass instead of meeting */
+      const side = Math.abs(perp) > .04 ? (perp > 0 ? -1 : 1) : (p.ph < q.ph ? 1 : -1);
+      const s = Math.min(.11, step * .9);
+      nx += px * side * s; ny += py * side * s;
+      const clearBefore = !this.onCarriageway(p.x, p.y) && !this.onTrack(p.y);
+      if (clearBefore && (this.onCarriageway(nx, ny) || this.onTrack(ny))) { nx -= px * side * s; ny -= py * side * s; }
+    }
     const lx = nx + dx / d * .14, ly = ny + dy / d * .14;
     /* wait on the kerb for a gap rather than stepping in front of a car.
        Anyone already in the road keeps going: a crowd at the kerb must never
@@ -1262,7 +1335,9 @@ class Renderer {
     p.idle = false;
     if ((p.wait || 0) > .5) this.clearOfRoad(p);
     const d = this.moveTo(p, p.tx, p.ty, dt, .1);
-    if (d < .12) {
+    /* someone standing where you are heading counts as arrived: a crowd in
+       front of a door must not keep everybody circling for ever */
+    if (d < .28) {
       if (p.dest) this.pedArrive(p);
       else this.pedNewWalk(p);
     }
