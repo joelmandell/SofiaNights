@@ -871,6 +871,41 @@ async def main():
         res.append(("PASS " if night["night"] > .9 and len(errs) == before_err else "FAIL ") +
                    "3D draws the night :: " + str(night["night"]))
 
+        # ---- the graded pipeline ----
+        graded = await pg.evaluate("""() => {
+          const on = Sofia3D.post;
+          const v0 = Sofia3D.counts.city;
+          Sofia3D.post = false;
+          const off = Sofia3D.post;
+          Sofia3D.post = true;
+          return { on, off, back: Sofia3D.post, v0, v1: Sofia3D.counts.city };
+        }""")
+        await pg.wait_for_timeout(200)
+        res.append(("PASS " if graded["on"] and not graded["off"] and graded["back"] and len(errs) == before_err else "FAIL ")
+                   + "3D grades through an offscreen pass :: " + str(graded["on"]))
+
+        # a wall dropped on bare grass darkens the tiles around it
+        shadow_grow = await pg.evaluate("""() => {
+          const g = __sn.game;
+          const free = [];
+          for (let y = 70; y < 92 && free.length < 40; y++) for (let x = 4; x < 92; x++)
+            if (!g.occ[g.idx(x, y)] && g.road[g.idx(x, y)] !== 1) free.push([x, y]);
+          const tx = free.length ? free[free.length - 1][0] : 60;
+          const ty = free.length ? free[free.length - 1][1] : 70;
+          Sofia3D.rebuild();
+          const before = Sofia3D.counts.city;
+          const r = g.place('oldhouse', tx, ty, true, true);
+          if (!r.ok) return { placed: false, reason: r.reason };
+          r.b.state = 'idle'; r.b.buildEnd = 0;
+          Sofia3D.rebuild();
+          const after = Sofia3D.counts.city;
+          g.demolish(r.b);
+          Sofia3D.rebuild();
+          return { placed: true, before, after, grew: after - before, back: Sofia3D.counts.city };
+        }""")
+        res.append(("PASS " if shadow_grow.get("placed") and shadow_grow["grew"] > 0 else "FAIL ")
+                   + "a new wall darkens the ground beside it :: " + str(shadow_grow))
+
         off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
         res.append(("PASS " if not off else "FAIL ") + "3D view stops")
 

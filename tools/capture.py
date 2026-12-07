@@ -261,6 +261,18 @@ async def main():
         await page.wait_for_timeout(1200)
         await shot("31-3d-nevsky.png")
 
+        # the horizon: the sky pass, the ridge and the haze behind the roofs
+        await page.evaluate("""() => {
+          const g = __sn.game;
+          g.t = 420;
+          SofiaWeather.ingest({ current: { temperature_2m: 16.8, apparent_temperature: 16,
+            is_day: 1, weather_code: 1, wind_speed_10m: 6 } });
+          Sofia3D.setTarget(48, 46);
+          Sofia3D.cam.dist = 52; Sofia3D.cam.pitch = .17; Sofia3D.cam.yaw = 2.55;
+        }""")
+        await page.wait_for_timeout(1200)
+        await shot("32-3d-horizon.png")
+
         print("page errors:", errors[:5])
 
         # wide landmark gallery

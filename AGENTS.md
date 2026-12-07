@@ -257,11 +257,28 @@ installed ones.
   the screen is looked at from inside it, because past that distance the fog
   leaves the player staring at empty sky. Zoom is clamped to 10–96 everywhere
   (`zoom(f)` is what the +/− buttons and the wheel use).
-- Shadow map: the sun renders `staticV` and `dynV` into a 2048² RGBA8 target with
-  packed depth (`DEPTH_VERT`/`DEPTH_FRAG`), and the main pass samples it with 3×3
-  PCF and a slope-scaled bias from `vNrm`. If the depth target or the instancing
-  extension is unavailable, `shadowOK`/`ext` go false and the renderer falls back
-  to the hull shadows — the city must still look right.
+- Shadow map: the sun renders every visible square and `dynV` into a 2048² RGBA8
+  target with packed depth (`DEPTH_VERT`/`DEPTH_FRAG`), and the main pass samples
+  it with 3×3 PCF and a slope-scaled bias from `vNrm`; the nine-tap average goes
+  through `smoothstep(.30, .92)`, which is what turns the staircase into a
+  penumbra. `shadowPass()` must hand the framebuffer back to `sceneTarget`, not to
+  null — it runs in the middle of a frame now that the scene has its own FBO.
+  If the depth target or the instancing extension is unavailable, `shadowOK`/`ext`
+  go false and the renderer falls back to the hull shadows.
+- **The graded path.** `frame()` draws into `sceneFBO` (`ensurePost()` sizes it to
+  the canvas), then `bloomPass()` runs a bright pass at a quarter of the
+  resolution and blurs it across and down, and `composite()` blends the bloom,
+  rolls off the highlights, applies a split tone, saturation, grain and a
+  vignette. `Sofia3D.post` reads and writes whether that chain is live; the frame
+  turns it off by itself if `frameMs` stays above 32 for four seconds. Anything
+  new that renders must draw into `sceneFBO` (bind `sceneTarget`) or it will be
+  wiped by the composite. The sky is its own program (`POST_VERT` + `SKY_FRAG`,
+  one full-screen triangle) and is drawn before the city with depth off.
+- **Contact shadows.** `groundTiles()` darkens the tile beside a wall and lays a
+  penumbra quad along it, and it skips the tiles a building stands on. It needs
+  `blocked`, so the street layer is rebuilt when a wall lands in or beside the
+  square — `blockOlder()` hashes the blocked tiles of the one-tile halo. That is
+  the *only* neighbour dependency the street signature may have.
 - **Rebuild cost.** Placing a house rebuilds one square, not the board: an idle
   rebuild is the sixteen-signature hash (about 0.2 ms) and a placement is that
   plus one square's buildings and trees copied out of `bCache`/`treeCache`
@@ -284,9 +301,9 @@ installed ones.
   carry `type`. `ART` maps an art id to a roof kind (`gable`, `hip`, `dome`,
   `flat`, `none`); unknown ids fall back to a flat roof.
 - `sun` is recomputed every frame from `game.dayTime()` / `nightFactor()`, so the
-  3D light, sky, fog and lit windows agree with the 2D city. The sky dome is
-  repainted from the same clock; weather (rain, snow, mist, storm flashes) comes
-  from `game.weather` and is drawn as instanced boxes around the camera.
+  3D light, sky, fog and lit windows agree with the 2D city. The sky is a shader
+  fed from the same clock; weather (rain, snow, mist, storm flashes) comes from
+  `game.weather` and is drawn as instanced boxes around the camera.
 - The 3D canvas renders at most at 1.5 device pixel ratio; the shader does the
   lighting per vertex and the fog per fragment.
 - Pedestrians are separated in `separatePeds()` after every update, using the grid

@@ -147,8 +147,23 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 - **Light that follows the clock** — the 3D sun rises, crosses the sky and sets
   with the game's own day. At dusk the light turns orange, the sky darkens, and
   the windows come on one by one: a different handful in every building, warm
-  amber, the way a real street lights up. Street lamps glow too. See the roadmap
-  in `docs/3d-roadmap.md`.
+  amber, the way a real street lights up. Street lamps lay cones of light on the
+  pavement too, and after dark the city's own glow sits on the cloud base.
+- **A sky, not a backdrop** — the sky is a shader that turns each pixel into a
+  ray: a gradient from horizon to zenith, the sun as a disc inside its halo, a
+  cloud deck of three octaves of value noise drifting with the wind, stars on a
+  sparse grid that come out as the night comes on, the moon opposite the sun,
+  and Vitosha on the southern horizon in two hazy ridges with snow on the tops.
+- **A graded picture** — the scene is drawn into an offscreen texture and then
+  composited: a bright pass and a separable blur feed a bloom that makes lit
+  windows and gold domes glow, a shoulder curve rolls off the highlights instead
+  of clipping them, a split tone warms the light and cools the shade, and a
+  little grain and vignette finish it. If a phone cannot keep 30 fps the
+  offscreen chain switches itself off and the game draws straight to the canvas.
+- **Buildings that sit on the earth** — every wall darkens the ground beside it
+  in two steps, so a building is planted in the street rather than floating a
+  centimetre above it, and the shadow map throws a softened penumbra rather than
+  a staircase. See the roadmap in `docs/3d-roadmap.md`.
 - **Clear building rules** — while you place a building the edge of your city is
   drawn as a golden line, and a blocked spot tells you exactly why: closed land,
   water, something already standing there, or a landmark Sofia only has one of.
@@ -207,6 +222,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 | Snow | Alexander Nevsky, up close |
 | --- | --- |
 | <img src="docs/screenshots/30-3d-snow.png" width="220"> | <img src="docs/screenshots/31-3d-nevsky.png" width="220"> |
+
+| The horizon, Vitosha behind the roofs |
+| --- |
+| <img src="docs/screenshots/32-3d-horizon.png" width="480"> |
 
 | Walk the real city | The same walk on the board |
 | --- | --- |

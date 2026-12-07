@@ -21,9 +21,24 @@ from a perspective camera you can orbit, tap and build in.
   level-1 cottage.
 - Roads and the pavement ring around them read from `g.road`, so the street layout
   is the one the simulation uses, not a copy.
-- One directional light, lambert shading per face, distance fog, and a sky dome
-  painted from the game clock every frame, so dawn, noon, dusk and night are all
-  the real gradient.
+- One directional light, lambert shading per face, distance fog, and a **sky pass**
+  that turns each pixel into a ray and paints it: the gradient, the sun as a disc
+  in its halo, three octaves of value noise for the cloud deck drifting with the
+  wind, stars that come out as the night comes on, the moon opposite the sun, and
+  a warm band of the city's own light on the low cloud after dark. Dawn, noon,
+  dusk and night are all the real thing, from `game.dayTime()`.
+- **A graded image.** The scene renders into an offscreen texture; a bright pass
+  and a separable blur build the bloom that makes lit windows and gold domes
+  glow; the composite applies a shoulder curve so highlights roll off instead of
+  clipping, a split tone (warm light, cool shade), saturation, a whisper of grain
+  and a vignette. If the frame time stays above 32 ms for four seconds the chain
+  turns itself off and the renderer draws straight to the canvas, so the slowest
+  phones lose the grade and keep the frames.
+- **Contact shadows in the street layer.** Ground tiles beside a wall are darkened
+  in two steps and get a penumbra quad along the wall, so a building is planted in
+  the street rather than floating above it. The street layer's signature now hashes
+  the walls within one tile of the square, which is the one neighbour dependency
+  it needs; it costs a hash over the tiles it already walks for the roads.
 - **A real shadow map.** The sun renders the city (static mesh and the moving
   street) into a 2048² RGBA target with packed depth, and the main pass samples
   it with a 3×3 PCF kernel. Shadows fall across walls, pavements and roads, and
@@ -73,9 +88,12 @@ from a perspective camera you can orbit, tap and build in.
    and zoom is clamped to 10-96 for the buttons, the wheel and the pinch alike.
    Still open: one gesture set for both renderers and one set of culling bounds.
 3. **Lighting that matches the sky.** Done: sun direction, colour and ambient
-   come from `game.dayTime()` and `nightFactor()`; the sky dome is repainted from
-   the same clock; the sun renders a 2048² shadow map with PCF; weather fills the
-   air and the fog; storms flash.
+   come from `game.dayTime()` and `nightFactor()`; the sky is a shader fed from
+   the same clock; the sun renders a 2048² shadow map with a 3×3 PCF whose result
+   is put through a curve so the edge is a penumbra rather than a staircase;
+   weather fills the air and the fog; storms flash. Done: the grade — bloom,
+   shoulder, split tone — in a composite pass, with a fallback. Still open:
+   soft shadows from a real area light, and screen-space ambient occlusion.
 4. **A city that keeps growing.** Placing a house used to redraw every house.
    Done: each building's vertices are cached, only new or changed buildings are
    drawn again, and the mesh is uploaded through a reused `Float32Array`.
@@ -100,7 +118,8 @@ from a perspective camera you can orbit, tap and build in.
   moment the 3D view has its own copy of the city, the two will disagree and the
   bugs will be impossible to reason about.
 - Do not load the whole city into one buffer on every change, and do not make a
-  square's signature depend on its neighbours: a halo of one tile around each
-  building made every house on a border repaint the square next to it.
+  square's signature depend on its neighbours beyond the one tile the contact
+  shadows need: a wider halo made every house on a border repaint the square
+  next to it, and that is why the street signature hashes walls, not buildings.
 - Do not let the two views drift: every new building shape must be added to
   `render3d.js` as well as to the sprite painter.

@@ -70,6 +70,7 @@ const Sofia3D = (() => {
     uniform vec3 uSunCol;
     varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
     varying vec4 vLight; varying vec3 vNrm;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float unpack(vec4 c) {
       return dot(c, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
     }
@@ -84,7 +85,8 @@ const Sofia3D = (() => {
           sum += (p.z - bias > d) ? 0.0 : 1.0;
         }
       }
-      return sum / 9.0;
+      /* nine taps give a stepped edge; the curve widens it into a penumbra */
+      return smoothstep(.30, .92, sum / 9.0);
     }
     void main() {
       vec3 p = vLight.xyz / vLight.w * 0.5 + 0.5;
@@ -92,6 +94,10 @@ const Sofia3D = (() => {
       float sh = (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) ? 1.0 : lit(p, slope);
       sh = mix(1.0, 0.42 + 0.58 * sh, 1.0 - vFlat);
       vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (vEm * uNight * 1.15);
+      /* a whisper of surface grain: triad noise on the ground, none on roofs
+         and walls, so a lawn reads as grass and not as a painted plane */
+      float g = hash(floor(vPos.xz * 3.0) + floor(vPos.y * 3.0));
+      c *= 1.0 + (g - .5) * .05;
       float fog = clamp((length(vPos - uEye) - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
       gl_FragColor = vec4(mix(c, uFogCol, fog), 1.0);
     }`;
@@ -136,6 +142,130 @@ const Sofia3D = (() => {
     varying vec3 vCol;
     void main() { gl_FragColor = vec4(vCol, 1.0); }`;
 
+  /* ---------- the sky, as a shader rather than a painted dome ----------
+     A full-screen pass that turns each pixel into a ray, then paints the
+     gradient, the sun with its halo, a cloud deck that drifts with the wind,
+     and stars that come out as the night comes on. */
+  const POST_VERT = `
+    attribute vec2 aPos;
+    varying vec2 vUV;
+    void main() { vUV = aPos * .5 + .5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const SKY_FRAG = `
+    precision mediump float;
+    uniform vec3 uTop; uniform vec3 uLow; uniform vec3 uSunDir; uniform vec3 uSunCol;
+    uniform vec3 uFwd; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uTan;
+    uniform float uNight; uniform float uTime; uniform float uCloud; uniform float uFlash;
+    varying vec2 vUV;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      return noise(p) * .55 + noise(p * 2.13) * .28 + noise(p * 4.31) * .17;
+    }
+    void main() {
+      vec2 s = vUV * 2.0 - 1.0;
+      vec3 dir = normalize(uFwd + uRight * (s.x * uTan.x) + uUp * (s.y * uTan.y));
+      float h = clamp(dir.y * 1.45, 0.0, 1.0);
+      vec3 c = mix(uLow, uTop, pow(h, .75));
+      /* the sun: a disc inside a halo, washed over the horizon it is near */
+      float sd = max(dot(dir, uSunDir), 0.0);
+      float above = smoothstep(-.10, .07, uSunDir.y);
+      c += uSunCol * pow(sd, 6.0) * .26 * above;
+      c += uSunCol * pow(sd, 180.0) * 1.15 * above;
+      c += uSunCol * pow(sd, 2200.0) * 2.2 * above;
+      /* stars, on a sparse grid that only shows once the sky is dark */
+      if (uNight > .04 && dir.y > 0.02) {
+        vec2 g = dir.xz / (dir.y + .38) * 26.0;
+        vec2 id = floor(g);
+        float r = hash(id);
+        if (r > .972) {
+          vec2 f = fract(g) - .5;
+          float tw = .55 + .45 * sin(uTime * 1.6 + r * 61.0);
+          c += vec3(.88, .92, 1.0) * smoothstep(.17, .0, length(f)) * uNight * tw * 1.7;
+        }
+      }
+      /* the moon, opposite the sun, with the same soft halo */
+      if (uNight > .05) {
+        float md = max(dot(dir, -uSunDir), 0.0);
+        c += vec3(.72, .78, .95) * pow(md, 90.0) * .30 * uNight;
+        c += vec3(.95, .96, 1.0) * pow(md, 3000.0) * 1.5 * uNight;
+      }
+      /* the cloud deck: a flat plane of fbm, lit by the sun, drifting */
+      if (uCloud > .01 && dir.y > .004) {
+        vec2 p = dir.xz / dir.y * .85 + vec2(uTime * .013, uTime * .0045);
+        float n = fbm(p * 1.1);
+        float m = smoothstep(.47, .76, n) * smoothstep(.004, .10, dir.y) * uCloud;
+        float lit = .55 + .45 * pow(sd, 2.0);
+        vec3 cc = mix(vec3(.62, .67, .74), vec3(1.0, .96, .89), lit) * (1.0 - uNight * .70);
+        c = mix(c, cc, clamp(m, 0.0, .95));
+      }
+      /* Sofia lights its own cloud base: a warm band over the roofs */
+      float band = (1.0 - smoothstep(0.0, .34, abs(dir.y))) * uNight;
+      c += vec3(1.0, .70, .38) * band * .16;
+      c += vec3(uFlash);
+      gl_FragColor = vec4(c, 1.0);
+    }`;
+
+  /* ---------- post: bright pass, separable blur, filmic composite ---------- */
+  const BRIGHT_FRAG = `
+    precision mediump float;
+    uniform sampler2D uTex; uniform vec2 uTexel;
+    varying vec2 vUV;
+    void main() {
+      vec3 c = vec3(0.0);
+      for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) {
+        float w = exp(-float(i * i + j * j) * .3);
+        vec3 s = texture2D(uTex, vUV + vec2(float(i), float(j)) * uTexel).rgb;
+        float l = dot(s, vec3(.2126, .7152, .0722));
+        c += s * w * smoothstep(.58, 1.15, l);
+      }
+      gl_FragColor = vec4(c / 16.0, 1.0);
+    }`;
+
+  const BLUR_FRAG = `
+    precision mediump float;
+    uniform sampler2D uTex; uniform vec2 uDir;
+    varying vec2 vUV;
+    void main() {
+      vec3 c = vec3(0.0); float wsum = 0.0;
+      for (int i = -4; i <= 4; i++) {
+        float w = exp(-float(i * i) * .16);
+        c += texture2D(uTex, vUV + uDir * float(i)).rgb * w;
+        wsum += w;
+      }
+      gl_FragColor = vec4(c / wsum, 1.0);
+    }`;
+
+  const POST_FRAG = `
+    precision mediump float;
+    uniform sampler2D uScene; uniform sampler2D uBloom;
+    uniform float uBloomK; uniform float uTime; uniform float uVig; uniform float uExpose;
+    varying vec2 vUV;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main() {
+      vec3 c = texture2D(uScene, vUV).rgb;
+      c += texture2D(uBloom, vUV).rgb * uBloomK;
+      c *= uExpose;
+      /* a shoulder rather than a curve: the authored colours stay, only the
+         highlights roll off, so lamps and lit windows glow instead of clipping */
+      c = c / (1.0 + max(vec3(0.0), c - .86) * 1.7);
+      float l = dot(c, vec3(.2126, .7152, .0722));
+      /* split tone: a little warmth in the light, a little blue in the shade */
+      c = mix(c, c * vec3(1.05, 1.005, .945), smoothstep(.42, 1.0, l) * .8);
+      c = mix(c, c * vec3(.955, .99, 1.055), (1.0 - smoothstep(.0, .42, l)) * .45);
+      c = mix(vec3(l), c, 1.15);
+      c = (c - .5) * 1.05 + .5;
+      vec2 q = vUV - .5;
+      c *= 1.0 - dot(q, q) * uVig;
+      c += (hash(vUV * 1024.0 + uTime) - .5) * .010;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`;
+
   /* ---------- colours ---------- */
   const rgb = h => {
     const n = parseInt(String(h).replace('#', ''), 16) || 0x888888;
@@ -156,6 +286,13 @@ const Sofia3D = (() => {
 
   /* ---------- state ---------- */
   let gl, prog, dbuf, loc, canvas, game, renderer, raf = 0, shadowTris = 0;
+  /* the offscreen chain: scene texture -> bright pass -> blur -> composite */
+  let skyProg = null, brightProg = null, blurProg = null, postProg = null;
+  let skyLoc = null, brightLoc = null, blurLoc = null, postLoc = null;
+  let quadBuf = null, sceneTex = null, sceneFBO = null, sceneRB = null;
+  let bloomTex = [null, null], bloomFBO = [null, null];
+  let postW = 0, postH = 0, bloomW = 0, bloomH = 0, postOK = false, frameMs = 16.7, slowFrames = 0;
+  let sceneTarget = null, lastFrameT = 0;
   /* one entry per building: its vertices, and the shadow triangles it counted */
   const bCache = new Map(), used = new Set();
   let rebuildQueued = false;
@@ -202,11 +339,10 @@ const Sofia3D = (() => {
   let wxBuf = null, wxV = [], wxN = 0, flash = 0, onTap = null;
   const lightVP = new Float32Array(16);
   const cam = { yaw: .78, pitch: .95, dist: 52, tx: 48, ty: 1.2, tz: 48 };
-  const dynV = [], skyV = [];
+  const dynV = [];
   let out = null, dynArr = new Float32Array(0);
   /* scratch typed buffers, reused: converting a million numbers into a fresh
      Float32Array on every rebuild was most of the cost of placing a house */
-  let skyF = new Float32Array(0);
   function toGL(src, dst, glBuf) {
     const a = dst.length < src.length ? new Float32Array(src.length * 1.4 | 0) : dst;
     a.set(src, 0);
@@ -220,6 +356,15 @@ const Sofia3D = (() => {
     gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     return s;
+  }
+
+  function shaderProgram(vs, fs) {
+    const pr = gl.createProgram();
+    gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs));
+    gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    return pr;
   }
 
   /* ---------- geometry primitives ---------- */
@@ -616,6 +761,15 @@ const Sofia3D = (() => {
       if (kind === 'lamp') {
         cylinder(cx, cz, .11, 1.5, .035, 10, rgb('#4a4f52'));
         box(cx - .07, cz - .07, cx + .07, cz + .07, 1.5, 1.62, rgb('#e8e2c8'), false, .8);
+        /* the pool the lamp throws: emissive, so it only appears after dark,
+           and in steps, because a single square reads as a bright tile */
+        const warm = [1, .84, .56];
+        const base = paved ? (paved(b.x, b.y) ? .118 : .022) : .022;
+        for (let i = 0; i < 6; i++) {
+          const r = .16 + i * .17, f = base + i * .0012;
+          quad([cx - r, f, cz - r], [cx + r, f, cz - r], [cx + r, f, cz + r], [cx - r, f, cz + r],
+               [0, 1, 0], warm, .30 * Math.pow(.62, i));
+        }
         return;
       }
       if (kind === 'bench') {
@@ -780,23 +934,51 @@ const Sofia3D = (() => {
     else { holder.f = toGL(arr, holder.f, gl); holder.n = arr.length; }
   }
 
-  function groundTiles(x0, z0, x1, z1, roadAt, paved) {
+  function groundTiles(x0, z0, x1, z1, roadAt, paved, blocked) {
     for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
       const t = .97 + ((x * 7 + y * 13) % 5) * .012;
+      /* the ground a wall stands on is never seen, and the tiles beside it are
+         darkened: a two-step contact shadow is what makes a building sit on the
+         earth instead of float a centimetre above it */
+      const near = blocked ? (blocked(x - 1, y) ? 1 : 0) + (blocked(x + 1, y) ? 1 : 0) +
+        (blocked(x, y - 1) ? 1 : 0) + (blocked(x, y + 1) ? 1 : 0) : 0;
+      if (blocked && blocked(x, y)) continue;
       if (roadAt(x, y)) {
-        quad([x, .012, y], [x, .012, y + 1], [x + 1, .012, y + 1], [x + 1, .012, y], [0, 1, 0], shade(GROUND.road, t));
+        quad([x, .012, y], [x, .012, y + 1], [x + 1, .012, y + 1], [x + 1, .012, y], [0, 1, 0],
+          shade(GROUND.road, t * (1 - near * .07)));
         continue;
       }
       if (paved(x, y)) {
         /* a raised kerb, with its own little wall facing the road */
-        const h = .11, c = shade(GROUND.kerb, t);
+        const h = .11, c = shade(GROUND.kerb, t * (1 - near * .07));
         quad([x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [0, 1, 0], c);
         if (roadAt(x, y - 1)) quad([x, 0, y], [x + 1, 0, y], [x + 1, h, y], [x, h, y], [0, 0, -1], shade(c, .78));
         if (roadAt(x, y + 1)) quad([x + 1, 0, y + 1], [x, 0, y + 1], [x, h, y + 1], [x + 1, h, y + 1], [0, 0, 1], shade(c, .78));
         if (roadAt(x - 1, y)) quad([x, 0, y + 1], [x, 0, y], [x, h, y], [x, h, y + 1], [-1, 0, 0], shade(c, .74));
         if (roadAt(x + 1, y)) quad([x + 1, 0, y], [x + 1, 0, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [1, 0, 0], shade(c, .74));
       }
-      /* plain grass is the big ground plane already */
+      if (!near) continue;
+      /* the penumbra along a wall, in two steps, on grass or on paving */
+      const base = paved(x, y) ? .11 : .008;
+      const dirt = paved(x, y) ? GROUND.kerb : GROUND.grass;
+      const w1 = .26, c1 = shade(mix(dirt, [.26, .24, .19], .30), t * (1 - near * .045));
+      const c2 = shade(mix(dirt, [.22, .21, .17], .42), t);
+      if (blocked(x - 1, y)) {
+        quad([x, base + .002, y], [x + w1, base + .002, y], [x + w1, base + .002, y + 1], [x, base + .002, y + 1], [0, 1, 0], c1);
+        quad([x, base + .004, y], [x + .09, base + .004, y], [x + .09, base + .004, y + 1], [x, base + .004, y + 1], [0, 1, 0], c2);
+      }
+      if (blocked(x + 1, y)) {
+        quad([x + 1 - w1, base + .002, y], [x + 1, base + .002, y], [x + 1, base + .002, y + 1], [x + 1 - w1, base + .002, y + 1], [0, 1, 0], c1);
+        quad([x + 1 - .09, base + .004, y], [x + 1, base + .004, y], [x + 1, base + .004, y + 1], [x + 1 - .09, base + .004, y + 1], [0, 1, 0], c2);
+      }
+      if (blocked(x, y - 1)) {
+        quad([x, base + .002, y], [x + 1, base + .002, y], [x + 1, base + .002, y + w1], [x, base + .002, y + w1], [0, 1, 0], c1);
+        quad([x, base + .004, y], [x + 1, base + .004, y], [x + 1, base + .004, y + .09], [x, base + .004, y + .09], [0, 1, 0], c2);
+      }
+      if (blocked(x, y + 1)) {
+        quad([x, base + .002, y + 1 - w1], [x + 1, base + .002, y + 1 - w1], [x + 1, base + .002, y + 1], [x, base + .002, y + 1], [0, 1, 0], c1);
+        quad([x, base + .004, y + 1 - .09], [x + 1, base + .004, y + 1 - .09], [x + 1, base + .004, y + 1], [x, base + .004, y + 1], [0, 1, 0], c2);
+      }
     }
   }
 
@@ -862,12 +1044,12 @@ const Sofia3D = (() => {
     }
   }
 
-  function buildStreet(c, k, roadAt, paved) {
+  function buildStreet(c, k, roadAt, paved, blocked) {
     c.g.length = 0;
     out = c.g;
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
-    groundTiles(x0, z0, x1, z1, roadAt, paved);
+    groundTiles(x0, z0, x1, z1, roadAt, paved, blocked);
     markings(x0, z0, x1, z1, roadAt);
     patches(x0, z0, x1, z1, roadAt, paved);
     uploadLayer(c.g, c, 'g');
@@ -941,20 +1123,35 @@ const Sofia3D = (() => {
       }
     }
 
-    /* Vitosha on the southern horizon: the mountain is why the city looks
-       the way it does, and it gives the far edge something to sit against */
-    const ridge = rgb('#6f8578'), pale = rgb('#8fa2ad'), base = 120;
-    for (let i = 0; i < 46; i++) {
-      const px = -90 + i * 6.2;
-      const hh = 5.5 + ((i * 37) % 13) * .85;
-      const pz = base + ((i * 53) % 9) * 1.6;
-      const col = mix(ridge, pale, Math.min(1, hh / 18));
-      tri([px - 5.4, 0, pz], [px + 5.4, 0, pz], [px, hh, pz + .5], [0, .6, -.8], col);
-      tri([px - 5.4, 0, pz], [px - 5.4, 0, pz + 3], [px, hh, pz + .5], [-.4, .6, 0], shade(col, .86));
-      tri([px + 5.4, 0, pz], [px + 5.4, 0, pz + 3], [px, hh, pz + .5], [.4, .6, 0], shade(col, .92));
-      if (hh > 12) tri([px - 1.6, hh - 1.5, pz + .2], [px + 1.6, hh - 1.5, pz + .2], [px, hh, pz + .5], [0, .6, -.8], rgb('#e8eef2'));
+    /* Vitosha on the southern horizon: two ridges, the far one paler and
+       bluer, so the mountain reads as distance and not as a row of cones */
+    const base = 120;
+    const ridges = [
+      { z: base + 34, half: 9.5, tint: '#8fa2ad', scale: 1.5, dark: .93 },
+      { z: base + 8, half: 8.2, tint: '#5d7466', scale: 1.0, dark: .88 }
+    ];
+    for (let li = 0; li < ridges.length; li++) {
+      const R = ridges[li];
+      const flat = rgb(R.tint);
+      for (let i = -16; i < 40; i++) {
+        const px = i * 8.6;
+        const hh = (6.2 + Math.sin(i * .47 + li * 1.7) * 3.1 + Math.sin(i * .19 + 2.4 + li) * 4.4
+          + ((i * 37) % 5) * .45) * R.scale;
+        const pz = R.z + ((i * 53) % 7) * 1.1;
+        const col = mix(flat, [0.86, 0.9, 0.95], Math.min(1, hh / (16 * R.scale)) * .55);
+        quad([px - R.half, 0, pz], [px - R.half, 0, pz + 6], [px, hh, pz + 3], [px, hh, pz + 3], [-.4, .6, 0], shade(col, R.dark));
+        tri([px, hh, pz + 3], [px + R.half, 0, pz + 6], [px + R.half, 0, pz], [.4, .6, 0], shade(col, R.dark + .05));
+        tri([px - R.half, 0, pz], [px + R.half, 0, pz], [px, hh, pz + 3], [0, .55, -.83], col);
+        if (hh > 9 * R.scale) {
+          const cap = hh * .16;
+          tri([px - cap * 1.5, hh - cap, pz + 2.2], [px + cap * 1.5, hh - cap, pz + 2.2], [px, hh, pz + 3],
+              [0, .6, -.8], mix(col, [0.93, 0.96, 0.99], .85));
+        }
+      }
     }
-    quad([-120, -.5, base + 4], [190, -.5, base + 4], [190, -.5, base + 60], [-120, -.5, base + 60], [0, 1, 0], shade(ridge, .8));
+    /* the slope the ridge sits on, so the mountain has a foot and not a cut */
+    quad([-120, -.5, base - 2], [190, -.5, base - 2], [190, -.5, base + 70], [-120, -.5, base + 70], [0, 1, 0],
+      shade(GROUND.grass, .87));
     uploadLayer(c.v, c, 'v');
     out = null;
   }
@@ -970,7 +1167,19 @@ const Sofia3D = (() => {
     /* which square each building stands in, and which squares it touches.
        Numbers, not strings: this runs on every placement and a tag string per
        building per tile was most of what was left of the cost. */
-    const groups = new Map(), extra = new Map(), blockedAt = new Map();
+    const groups = new Map(), extra = new Map(), blockedAt = new Map(), blockTiles = new Set();
+    const blocked = (x, y) => x >= 0 && y >= 0 && x < N && y < N && blockTiles.has(x * 128 + y);
+    /* a square must also rebuild when a wall lands just across its border */
+    const blockOlder = (k, tiles, n) => {
+      const cx = (k % 16) * CHUNK, cz = ((k / 16) | 0) * CHUNK;
+      let hh = 0;
+      for (let z = Math.max(0, cz - 1); z <= Math.min(n - 1, cz + CHUNK); z++) {
+        for (let x = Math.max(0, cx - 1); x <= Math.min(n - 1, cx + CHUNK); x++) {
+          if (tiles.has(x * 128 + z)) hh = Math.imul(hh ^ (x * 131 + z * 7 + 1), 16777619);
+        }
+      }
+      return hh;
+    };
     for (const b of g.buildings) {
       if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
       const ck = chunkKey(b.x + b.w / 2, b.y + b.h / 2);
@@ -987,6 +1196,7 @@ const Sofia3D = (() => {
          border repaint its neighbour as well */
       for (let z = b.y; z < b.y + b.h; z += 1) {
         for (let x = b.x; x < b.x + b.w; x += 1) {
+          blockTiles.add(x * 128 + z);
           const k = chunkKey(Math.max(0, Math.min(N - 1, x)), Math.max(0, Math.min(N - 1, z)));
           extra.set(k, Math.imul((extra.get(k) || 2166136261) ^ h, 16777619));
           let set = blockedAt.get(k);
@@ -1010,9 +1220,12 @@ const Sofia3D = (() => {
         h = Math.imul(h ^ v, 16777619);
       }
       const c = chunkRec(k);
-      if (c.gsig !== h) {
-        buildStreet(c, k, roadAt, paved);
-        c.gsig = h;
+      /* the street layer carries the contact shadows, so it is stale when a
+         wall appears beside it as well as when a road moves */
+      const gsig = Math.imul(h ^ (extra.get(k) || 0) ^ (blockOlder(k, blockTiles, N) | 0), 16777619);
+      if (c.gsig !== gsig) {
+        buildStreet(c, k, roadAt, paved, blocked);
+        c.gsig = gsig;
       }
       const sig = Math.imul(h ^ (extra.get(k) || 0) ^ (shadowOK ? 1 : 2) ^ (meshRev * 0x9e37), 16777619);
       if (c.sig !== sig) {
@@ -1029,30 +1242,6 @@ const Sofia3D = (() => {
     used.clear();
     for (const k of treeCache.keys()) if (!treeUsed.has(k)) treeCache.delete(k);
     treeUsed.clear();
-
-    /* sky dome */
-    skyV.length = 0;
-    out = skyV;
-    const skyR = 240, seg = 16;
-    for (let i = 0; i < seg; i++) {
-      const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
-      const y0 = -8, y1 = 90;
-      /* the colour slot carries the height so the frame can paint the gradient */
-      const b0 = (y0 + 8) / 98, b1 = (y1 + 8) / 98;
-      quad(
-        [Math.cos(a0) * skyR, y0, Math.sin(a0) * skyR], [Math.cos(a1) * skyR, y0, Math.sin(a1) * skyR],
-        [Math.cos(a1) * skyR, y1, Math.sin(a1) * skyR], [Math.cos(a0) * skyR, y1, Math.sin(a0) * skyR],
-        [0, 1, 0], [1, 1, 1]
-      );
-      const n = skyV.length;
-      for (let v = n - 60; v < n; v += 10) skyV[v + 6] = skyV[v + 7] = skyV[v + 8] = v < n - 30 ? b0 : b1;
-    }
-    out = null;
-
-    if (skyBuf) gl.deleteBuffer(skyBuf);
-    skyBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
-    skyF = toGL(skyV, skyF, gl);
   }
 
   /* the squares in front of the camera, nearest first */
@@ -1067,7 +1256,6 @@ const Sofia3D = (() => {
     if (farChunk && farChunk.n) bind(farChunk.buf, farChunk.n);
   }
 
-  let skyBuf = null;
 
   /* a smooth-shaded ball: the foliage on a tree, the head of a fountain */
   function sphere(cx, cy, cz, r, col) {
@@ -1235,6 +1423,15 @@ const Sofia3D = (() => {
     return { top: skyTop, low: skyLow, night };
   }
 
+  /* how much cloud the sky pass paints for each kind of weather */
+  function cloudCover(kind) {
+    if (kind === 'fog') return .18;
+    if (kind === 'storm') return .95;
+    if (kind === 'rain') return .88;
+    if (kind === 'snow') return .8;
+    return .55;
+  }
+
   /* ---------- the sun's own view of the city ---------- */
   function setupShadow() {
     const hi = gl.getShaderPrecisionFormat
@@ -1292,7 +1489,8 @@ const Sofia3D = (() => {
       gl.drawArrays(gl.TRIANGLES, 0, dynV.length / 10);
     }
     gl.disableVertexAttribArray(depthLoc.pos);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget);
+    gl.viewport(0, 0, canvas.width, canvas.height);
   }
 
   /* ---------- instancing: the crowd and the weather ---------- */
@@ -1386,8 +1584,197 @@ const Sofia3D = (() => {
   }
 
   /* ---------- the frame ---------- */
+  /* ---------- the offscreen chain ---------- */
+  function makeTex(w, h) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  function makeFBO(tex, w, h, depth) {
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    let rb = null;
+    if (depth) {
+      rb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    }
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) {
+      if (rb) gl.deleteRenderbuffer(rb);
+      gl.deleteFramebuffer(f);
+      return null;
+    }
+    f.rb = rb;
+    return f;
+  }
+
+  /* the scene target follows the canvas; the bloom targets are a quarter of it */
+  function ensurePost(w, h) {
+    if (!postOK) return false;
+    if (w === postW && h === postH) return true;
+    for (const t of [sceneTex, bloomTex[0], bloomTex[1]]) if (t) gl.deleteTexture(t);
+    for (const f of [sceneFBO, bloomFBO[0], bloomFBO[1]]) if (f) {
+      if (f.rb) gl.deleteRenderbuffer(f.rb);
+      gl.deleteFramebuffer(f);
+    }
+    postW = w; postH = h;
+    bloomW = Math.max(2, w >> 2); bloomH = Math.max(2, h >> 2);
+    sceneTex = makeTex(w, h);
+    sceneFBO = makeFBO(sceneTex, w, h, true);
+    bloomTex[0] = makeTex(bloomW, bloomH);
+    bloomTex[1] = makeTex(bloomW, bloomH);
+    bloomFBO[0] = makeFBO(bloomTex[0], bloomW, bloomH, false);
+    bloomFBO[1] = makeFBO(bloomTex[1], bloomW, bloomH, false);
+    if (!sceneFBO || !bloomFBO[0] || !bloomFBO[1]) {
+      postOK = false;
+      return false;
+    }
+    return true;
+  }
+
+  function setupPost() {
+    try {
+      skyProg = shaderProgram(POST_VERT, SKY_FRAG);
+      skyLoc = {
+        top: gl.getUniformLocation(skyProg, 'uTop'), low: gl.getUniformLocation(skyProg, 'uLow'),
+        sunDir: gl.getUniformLocation(skyProg, 'uSunDir'), sunCol: gl.getUniformLocation(skyProg, 'uSunCol'),
+        fwd: gl.getUniformLocation(skyProg, 'uFwd'), right: gl.getUniformLocation(skyProg, 'uRight'),
+        up: gl.getUniformLocation(skyProg, 'uUp'), tan: gl.getUniformLocation(skyProg, 'uTan'),
+        night: gl.getUniformLocation(skyProg, 'uNight'), time: gl.getUniformLocation(skyProg, 'uTime'),
+        cloud: gl.getUniformLocation(skyProg, 'uCloud'), flash: gl.getUniformLocation(skyProg, 'uFlash'),
+        pos: gl.getAttribLocation(skyProg, 'aPos')
+      };
+      brightProg = shaderProgram(POST_VERT, BRIGHT_FRAG);
+      brightLoc = {
+        tex: gl.getUniformLocation(brightProg, 'uTex'), texel: gl.getUniformLocation(brightProg, 'uTexel'),
+        pos: gl.getAttribLocation(brightProg, 'aPos')
+      };
+      blurProg = shaderProgram(POST_VERT, BLUR_FRAG);
+      blurLoc = {
+        tex: gl.getUniformLocation(blurProg, 'uTex'), dir: gl.getUniformLocation(blurProg, 'uDir'),
+        pos: gl.getAttribLocation(blurProg, 'aPos')
+      };
+      postProg = shaderProgram(POST_VERT, POST_FRAG);
+      postLoc = {
+        scene: gl.getUniformLocation(postProg, 'uScene'), bloom: gl.getUniformLocation(postProg, 'uBloom'),
+        bloomK: gl.getUniformLocation(postProg, 'uBloomK'), time: gl.getUniformLocation(postProg, 'uTime'),
+        vig: gl.getUniformLocation(postProg, 'uVig'), expose: gl.getUniformLocation(postProg, 'uExpose'),
+        pos: gl.getAttribLocation(postProg, 'aPos')
+      };
+      quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      postOK = true;
+      return true;
+    } catch (e) {
+      console.warn('3D post-processing unavailable', e);
+      skyProg = brightProg = blurProg = postProg = null;
+      postOK = false;
+      return false;
+    }
+  }
+
+  function fullscreen(program, posLoc) {
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(posLoc);
+  }
+
+  function drawSky(sk, eye, lift, cloud, time) {
+    const fwd = [cam.tx - eye[0], cam.ty - eye[1], cam.tz - eye[2]];
+    const fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1;
+    fwd[0] /= fl; fwd[1] /= fl; fwd[2] /= fl;
+    /* right = fwd x worldUp, up = right x fwd */
+    let rx = fwd[1] * 0 - fwd[2] * 1, ry = fwd[2] * 0 - fwd[0] * 0, rz = fwd[0] * 1 - fwd[1] * 0;
+    let rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
+    const ux = ry * fwd[2] - rz * fwd[1], uy = rz * fwd[0] - rx * fwd[2], uz = rx * fwd[1] - ry * fwd[0];
+    const aspect = canvas.width / Math.max(1, canvas.height);
+    const tanH = Math.tan(.72 / 2);
+    gl.useProgram(skyProg);
+    gl.disable(gl.DEPTH_TEST);
+    gl.uniform3f(skyLoc.top, sk.top[0], sk.top[1], sk.top[2]);
+    gl.uniform3f(skyLoc.low, sk.low[0], sk.low[1], sk.low[2]);
+    gl.uniform3f(skyLoc.sunDir, sun.dir[0], sun.dir[1], sun.dir[2]);
+    gl.uniform3f(skyLoc.sunCol, sun.col[0] * 1.4, sun.col[1] * 1.4, sun.col[2] * 1.4);
+    gl.uniform3f(skyLoc.fwd, fwd[0], fwd[1], fwd[2]);
+    gl.uniform3f(skyLoc.right, rx, ry, rz);
+    gl.uniform3f(skyLoc.up, ux, uy, uz);
+    gl.uniform2f(skyLoc.tan, tanH * aspect, tanH);
+    gl.uniform1f(skyLoc.night, sk.night);
+    gl.uniform1f(skyLoc.time, time);
+    gl.uniform1f(skyLoc.cloud, cloud);
+    gl.uniform1f(skyLoc.flash, lift);
+    fullscreen(skyProg, skyLoc.pos);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  /* bright pass at quarter res, then a blur across and down */
+  function bloomPass(night) {
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[0]);
+    gl.viewport(0, 0, bloomW, bloomH);
+    gl.useProgram(brightProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+    gl.uniform1i(brightLoc.tex, 0);
+    gl.uniform2f(brightLoc.texel, 1 / bloomW, 1 / bloomH);
+    fullscreen(brightProg, brightLoc.pos);
+
+    for (const [src, dst, dx, dy] of [[0, 1, 1, 0], [1, 0, 0, 1]]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBO[dst]);
+      gl.useProgram(blurProg);
+      gl.bindTexture(gl.TEXTURE_2D, bloomTex[src]);
+      gl.uniform1i(blurLoc.tex, 0);
+      gl.uniform2f(blurLoc.dir, dx / bloomW, dy / bloomH);
+      fullscreen(blurProg, blurLoc.pos);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  function composite(night, time) {
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(postProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+    gl.uniform1i(postLoc.scene, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bloomTex[0]);
+    gl.uniform1i(postLoc.bloom, 1);
+    gl.uniform1f(postLoc.bloomK, .55 + night * .75);
+    gl.uniform1f(postLoc.time, time);
+    gl.uniform1f(postLoc.vig, .30);
+    gl.uniform1f(postLoc.expose, 1.0);
+    fullscreen(postProg, postLoc.pos);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
   function frame() {
     raf = requestAnimationFrame(frame);
+    const now = performance.now();
+    if (lastFrameT) {
+      frameMs = frameMs * .92 + (now - lastFrameT) * .08;
+      /* 30 fps for four seconds on a phone: give up the offscreen chain rather
+         than the frame rate */
+      if (postOK && frameMs > 32) { if (++slowFrames > 120) { postOK = false; slowFrames = 0; } }
+      else slowFrames = 0;
+    }
+    lastFrameT = now;
     if (rebuildQueued) { rebuildQueued = false; if (gl) build(); }
     const aspect = resize();
     const sk = sky();
@@ -1398,8 +1785,17 @@ const Sofia3D = (() => {
     flash = Math.max(0, flash - dt * 2.6);
     if (kind === 'storm' && Math.random() < .006) flash = 1;
     const lift = flash * .85;
-    const sunC = [sun.col[0] + lift, sun.col[1] + lift, sun.col[2] + lift];
+    /* a little blue moonlight keeps the night readable without lifting the fog */
+    const moon = sk.night * .11;
+    const sunC = [sun.col[0] * 1.12 + lift + moon, sun.col[1] * 1.12 + lift + moon, sun.col[2] * 1.12 + lift + moon * 1.5];
 
+    /* draw the city into a texture, then grade it: the sky pass, the bloom and
+       the filmic curve all live in that composite. If the device cannot make
+       the targets, fall back to drawing straight to the canvas. */
+    const target = postOK && ensurePost(canvas.width, canvas.height) ? sceneFBO : null;
+    sceneTarget = target;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(sk.low[0] + lift * .5, sk.low[1] + lift * .5, sk.low[2] + lift * .5, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -1443,35 +1839,23 @@ const Sofia3D = (() => {
     }
     if ((shadowFrame++ & 1) === 0) shadowPass();
 
-    /* sky: unlit, no depth, a gradient that follows the clock */
-    for (let i = 0; i < skyV.length; i += 10) {
-      const t = skyV[i + 6];
-      skyV[i + 6] = sk.low[0] + (sk.top[0] - sk.low[0]) * t + lift * .5;
-      skyV[i + 7] = sk.low[1] + (sk.top[1] - sk.low[1]) * t + lift * .5;
-      skyV[i + 8] = sk.low[2] + (sk.top[2] - sk.low[2]) * t + lift * .5;
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(skyV), gl.DYNAMIC_DRAW);
-    gl.useProgram(prog);
-    gl.disable(gl.DEPTH_TEST);
-    gl.uniform1f(loc.flat, 1);
-    gl.uniformMatrix4fv(loc.lightVP, false, lightVP);
-    gl.disableVertexAttribArray(loc.em);
-    gl.vertexAttrib1f(loc.em, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
-    gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, 40, 0);
-    gl.enableVertexAttribArray(loc.nrm); gl.vertexAttribPointer(loc.nrm, 3, gl.FLOAT, false, 40, 12);
-    gl.enableVertexAttribArray(loc.col); gl.vertexAttribPointer(loc.col, 3, gl.FLOAT, false, 40, 24);
-    gl.drawArrays(gl.TRIANGLES, 0, skyV.length / 10);
+    /* the sky: a shader that paints the gradient, the sun, the clouds and the
+       stars from the same clock the city is lit by */
+    const tsec = performance.now() * .001;
+    if (skyProg) drawSky(sk, eye, lift, cloudCover(kind), tsec);
 
     /* the city, then the people in it */
+    gl.useProgram(prog);
     gl.enable(gl.DEPTH_TEST);
     gl.uniform1f(loc.flat, 0);
     gl.uniformMatrix4fv(loc.mvp, false, mvp);
+    gl.uniformMatrix4fv(loc.lightVP, false, lightVP);
     gl.uniform3f(loc.sun, sun.dir[0], sun.dir[1], sun.dir[2]);
     gl.uniform3f(loc.sunCol, sunC[0], sunC[1], sunC[2]);
-    gl.uniform3f(loc.sky, sk.top[0] * .58 + .2, sk.top[1] * .58 + .19, sk.top[2] * .58 + .19);
-    gl.uniform3f(loc.ground, .24, .24, .19);
+    /* less bounce than before: a strong key and a soft fill are what make a
+       low-poly city read as modelled rather than painted */
+    gl.uniform3f(loc.sky, sk.top[0] * .40 + .10, sk.top[1] * .40 + .10, sk.top[2] * .40 + .10);
+    gl.uniform3f(loc.ground, .17, .17, .14);
     gl.uniform3f(loc.eye, eye[0], eye[1], eye[2]);
     const fogTint = kind === 'snow' ? [.86, .89, .94] : (kind === 'rain' || kind === 'storm') ? [.62, .66, .72] : sk.low;
     gl.uniform3f(loc.fogCol, fogTint[0] + lift * .3, fogTint[1] + lift * .3, fogTint[2] + lift * .3);
@@ -1485,6 +1869,12 @@ const Sofia3D = (() => {
     drawCity(eye);
     bind(dbuf, dynV.length);
     drawInstanced(mvp, sk);
+
+    /* grade it and hand it to the screen */
+    if (target) {
+      bloomPass(sk.night);
+      composite(sk.night, tsec);
+    }
   }
 
   /* where a tap on the glass lands on the ground */
@@ -1595,6 +1985,7 @@ const Sofia3D = (() => {
           off: gl.getAttribLocation(instProg, 'aOff'), size: gl.getAttribLocation(instProg, 'aSize'),
           tint: gl.getAttribLocation(instProg, 'aTint')
         };
+        setupPost();
         shadowOK = setupShadow();
         ext = gl.getExtension('ANGLE_instanced_arrays');
         if (ext) unitBox(); else ext = null;
@@ -1713,6 +2104,9 @@ const Sofia3D = (() => {
     },
     /* fetch one landmark mesh; resolves with the model, or null if it has none */
     loadModel(type) { return wantModel(type); },
+    /* the graded path can be turned off, for a slow device or an A/B look */
+    get post() { return postOK; },
+    set post(on) { postOK = !!on && !!postProg; },
     get cam() { return cam; },
     get models() { return MODELS; },
     get counts() {
