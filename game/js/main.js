@@ -40,6 +40,15 @@
 
     UI.init(game, renderer);
 
+    // live weather for Sofia: once at boot, then every three hours
+    SofiaWeather.init(game);
+    SofiaWeather.onChange = () => UI.refreshWeatherChip();
+    setTimeout(() => SofiaWeather.refresh(), 900);
+    setInterval(() => { if (SofiaWeather.due()) SofiaWeather.refresh(); }, 10 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && SofiaWeather.due()) SofiaWeather.refresh();
+    });
+
     setLoad(1);
     if (loading) {
       loading.classList.add('out');
@@ -86,7 +95,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '2.0.1'
+      version: '2.1.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

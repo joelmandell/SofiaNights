@@ -167,6 +167,25 @@ async def main():
         await shot("12-race.png")
         await page.evaluate("document.querySelectorAll('.modal-back').forEach(e => e.remove())")
 
+        # live weather: a thunderstorm over the crossroads
+        await page.evaluate("""() => {
+          const g = __sn.game;
+          g.districtIndex = 1;
+          SofiaWeather.ingest({ current: { temperature_2m: 6.4, apparent_temperature: 3.1,
+            is_day: 1, weather_code: 95, wind_speed_10m: 28 } });
+          document.querySelectorAll('.modal-back').forEach(e => e.remove());
+          __sn.renderer.z = 1.15;
+          __sn.renderer.centerOn(47.6, 48.2);
+          __sn.renderer.flash = 1; __sn.renderer.bolt = __sn.renderer.makeBolt();
+          __sn.UI.refreshHUD();
+        }""")
+        await page.wait_for_timeout(300)
+        await shot("13-weather.png")
+
+        await page.evaluate("() => __sn.UI.openWeather()")
+        await shot("14-weather-panel.png")
+        await page.evaluate("document.querySelectorAll('.modal-back').forEach(e => e.remove())")
+
         print("page errors:", errors[:5])
 
         # wide landmark gallery

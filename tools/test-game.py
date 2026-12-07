@@ -228,6 +228,40 @@ JS = r"""
   const us = g.unlockedSize(), oo = (GRID - us) / 2;
   ok('camera clamped to island', cw.x <= oo + us + 3 && cw.y >= oo - 3, [cw.x, cw.y, oo + us]);
 
+  // ---- live weather ----
+  const wmap = [[0,'clear'],[2,'cloud'],[45,'fog'],[61,'rain'],[71,'snow'],[80,'rain'],[85,'snow'],[95,'storm'],[99,'storm']];
+  const bad = wmap.filter(([c, k]) => SofiaWeather.kindOf(c) !== k);
+  ok('wmo codes map to game weather', bad.length === 0, bad);
+
+  SofiaWeather.ingest({ current: { temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 0, weather_code: 95, wind_speed_10m: 21 } });
+  ok('live weather sets temperature', g.liveWeather && g.liveWeather.temp === 8, g.liveWeather);
+  ok('storm drives the sky', g.weather === 'storm', g.weather);
+  ok('live weather is fresh', g.liveFresh() === true);
+  ok('live weather survives a turn', (() => { g.turn += 3; g.endTurn(); return g.weather === 'storm'; })(), g.weather);
+  ok('stale weather falls back', (() => {
+    g.liveWeather.at = Date.now() - 4 * 3600 * 1000;
+    return g.liveFresh() === false;
+  })());
+  ok('bad payload is ignored', SofiaWeather.ingest({ current: {} }) === false);
+  ok('chip shows the temperature', (() => {
+    SofiaWeather.ingest({ current: { temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 1, weather_code: 95, wind_speed_10m: 21 } });
+    __sn.UI.refreshWeatherChip();
+    const t = document.getElementById('weather-chip').textContent;
+    return t.indexOf('8°') >= 0 && t.toLowerCase().indexOf('thunder') >= 0;
+  })(), document.getElementById('weather-chip').textContent);
+  ok('weather icon exists', !!I.storm && !!I.fog && !!I.moon);
+
+  // ---- road furniture ----
+  ok('traffic phase cycles', (() => {
+    const a = trafficPhase(0, 0), b2 = trafficPhase(11, 0), c = trafficPhase(15.5, 0);
+    return a.green && b2.red && c.red;
+  })());
+  ok('crossings only with a paved crossroads', (() => {
+    const k = g.idx(47, 47), save = g.road[k];
+    g.road[k] = 0; const r1 = __sn.renderer.drawCrosswalks(); g.road[k] = save;
+    return r1 === undefined;
+  })());
+
   return R;
 }
 """

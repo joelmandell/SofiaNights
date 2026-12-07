@@ -60,6 +60,13 @@ const SFX = {
   error() { this.tone(200, .12, 'square', .04, 0, 150); },
   chime() { this.tone(1318, .5, 'sine', .03); this.tone(1760, .6, 'sine', .02, .1); },
   tap() { this.tone(880, .05, 'sine', .03); },
+  thunder(delay) {
+    const d = delay || .4;
+    this.noise(1.9, .11);
+    this.tone(58, 1.7, 'sine', .10, d, 34);
+    this.tone(92, .9, 'triangle', .05, d + .06, 48);
+  },
+  tramBell() { this.tone(1180, .5, 'sine', .045); this.tone(1770, .55, 'sine', .02, .02); },
 
   startAmbient() {
     this.init();

@@ -8,10 +8,20 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * SofiaNights — a tiny native shell around the offline HTML5 game.
@@ -20,6 +30,55 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
 
     private WebView web;
+    private final ExecutorService pool = Executors.newSingleThreadExecutor();
+
+    /**
+     * Weather proxy for the web layer. The WebView keeps its default
+     * file:// sandbox; this is the only network path the game gets, and it
+     * is pinned to one https host.
+     */
+    public class WeatherBridge {
+        @JavascriptInterface
+        public void get(final String url, final String cb) {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    String body = null;
+                    HttpURLConnection conn = null;
+                    try {
+                        URL u = new URL(url);
+                        if (!"https".equals(u.getProtocol()) || !"api.open-meteo.com".equals(u.getHost())) {
+                            throw new IllegalArgumentException("host not allowed");
+                        }
+                        conn = (HttpURLConnection) u.openConnection();
+                        conn.setConnectTimeout(8000);
+                        conn.setReadTimeout(8000);
+                        conn.setRequestProperty("Accept", "application/json");
+                        InputStream in = conn.getInputStream();
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        int n;
+                        while ((n = in.read(buf)) > 0 && bo.size() < 131072) bo.write(buf, 0, n);
+                        in.close();
+                        body = bo.toString("UTF-8");
+                    } catch (Exception e) {
+                        body = null;
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                    final String js = "window.SofiaWeather&&SofiaWeather.deliver("
+                            + JSONObject.quote(cb) + ","
+                            + (body == null ? "null" : JSONObject.quote(body)) + ")";
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (web != null) web.evaluateJavascript(js, null);
+                        }
+                    });
+                }
+            });
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +116,7 @@ public class MainActivity extends Activity {
             s.setForceDark(WebSettings.FORCE_DARK_OFF);
         }
 
+        web.addJavascriptInterface(new WeatherBridge(), "AndroidWeather");
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient());
 
@@ -117,6 +177,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        pool.shutdownNow();
         if (web != null) {
             web.loadUrl("about:blank");
             web.destroy();

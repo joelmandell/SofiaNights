@@ -19,8 +19,8 @@ and keep expanding until your Sofia is bigger than the real one.
 
 ## What is this?
 
-`SofiaNights` is a complete, offline, single-file-ish HTML5 game wrapped in a tiny
-Android WebView shell. It plays like *Township* with a *Civilization* rhythm: build,
+`SofiaNights` is a complete, offline-first, single-file-ish HTML5 game wrapped in a
+tiny Android WebView shell. It plays like *Township* with a *Civilization* rhythm: build,
 then **end the turn** to let the city work — builders finish, taxes land, and
 **Plovdiv**, your rival city, expands its own territory across the map. Every
 building, street and quest is rooted in Sofia: banitsa bakeries, tram stops, rose
@@ -37,6 +37,13 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 
 ## Features
 
+- **Live Sofia weather** — the sky is the real one. Temperature, condition and
+  wind come from Open-Meteo for 42.70°N 23.32°E, refreshed every three hours and
+  shown in the top-right corner: snow falls when it snows in Sofia, storms bring
+  lightning and thunder. No connection? The city falls back to its own weather.
+- **Street life** — a tram on rails under a catenary wire, traffic lights cycling
+  at the crossroads, zebra crossings, and cars, trams and pedestrians that share
+  the road.
 - **Turn-based play** — one tap on *End turn* advances the whole city: construction
   completes, taxes accrue on every home, production finishes, weather turns,
   population grows, and the rival city makes its move. A turn report tells you what
@@ -99,7 +106,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
    with a self-signed key, so Play Protect may ask for confirmation).
 3. Open **SofiaNights**. Android 6.0 (API 23) or newer is required.
 
-The APK is ~700 KB and contains everything — no network permission is requested.
+The APK is ~630 KB and contains the whole game. It asks for one permission,
+`INTERNET`, and only to read the current Sofia weather; the request goes through a
+native bridge pinned to `api.open-meteo.com`, so the WebView itself stays sandboxed.
+Without a connection everything still works — the city just uses its own sky.
 
 ## Play without installing
 

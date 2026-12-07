@@ -30,6 +30,7 @@ class Game {
     this.t = 0;
     this.weather = 'clear';
     this.weatherUntil = 90;
+    this.liveWeather = null;   // {kind, temp, isDay, at} from SofiaWeather
     this.eventTimer = 55;
     this.eventHappy = 0;
     this.hunger = 0;
@@ -586,7 +587,7 @@ class Game {
     if (this.res.food >= need) { this.res.food -= need; this.starving = false; }
     else { this.res.food = 0; this.starving = true; this.pop = Math.max(0, this.pop - this.pop * .02); }
 
-    if (this.turn % 3 === 0) {
+    if (this.turn % 3 === 0 && !this.liveFresh()) {
       const r = Math.random();
       this.weather = r < .55 ? 'clear' : r < .8 ? 'cloud' : r < .93 ? 'rain' : 'snow';
       rep.weather = this.weather;
@@ -632,6 +633,19 @@ class Game {
   }
   season() { return Math.floor(this.t / 1200) % 4; }
 
+  liveFresh() {
+    return !!(this.liveWeather && Date.now() - this.liveWeather.at < 3 * 3600 * 1000);
+  }
+
+  setLiveWeather(rec) {
+    if (!rec || typeof rec.kind !== 'string') return;
+    this.liveWeather = {
+      kind: rec.kind, temp: rec.temp, isDay: !!rec.isDay,
+      feels: rec.feels, wind: rec.wind, at: rec.at || Date.now()
+    };
+    if (this.liveFresh()) this.weather = rec.kind;
+  }
+
   /* ---------------- persistence ---------------- */
   save() {
     try {
@@ -640,6 +654,7 @@ class Game {
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
         t: this.t, weather: this.weather, tutorial: this.tutorial, soundOn: this.soundOn,
+        liveWeather: this.liveWeather,
         road: Array.from(this.road),
         buildings: this.buildings.map(b => ({
           type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
@@ -675,6 +690,7 @@ class Game {
       this.turn = data.turn || 1;
       this.raceOver = data.raceOver || null;
       this.weather = data.weather || 'clear';
+      this.liveWeather = data.liveWeather && typeof data.liveWeather.kind === 'string' ? data.liveWeather : null;
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
       this.landmarksPlaced = 0;

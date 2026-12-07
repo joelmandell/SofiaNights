@@ -16,6 +16,19 @@ const TRAM_POLE_V = 48.99;   // catenary poles on the south kerb
 const TRAM_POLE_H = 19.0;
 const TRAM_WIRE_H = 16.6;
 
+/* ---------- traffic lights ---------- */
+const TL_CYCLE = 16;               // seconds for a full red/amber/green round
+const TL_CORNERS = [[46.78, 46.78], [49.22, 46.78], [49.22, 49.22], [46.78, 49.22]];
+const TL_H = 13.5;
+
+/* phase for the axis that runs east-west (0 = red, 1 = green) */
+function trafficPhase(t, offset) {
+  const p = ((t / TL_CYCLE) + (offset || 0)) % 1;
+  if (p < .5) return { green: true, amber: false, red: false };
+  if (p < .58) return { green: false, amber: true, red: false };
+  return { green: false, amber: false, red: true };
+}
+
 /* ---------- cached ground tiles ---------- */
 const TILE_CACHE = new Map();
 function tileCanvas(kind) {
@@ -172,6 +185,9 @@ class Renderer {
     this.clouds = [];
     this.stars = [];
     this.weatherParts = [];
+    this.strikeIn = 2.5;
+    this.flash = 0;
+    this.bolt = null;
     this.ghost = null;
     this.showBounds = false;
     this.selected = null;
@@ -437,17 +453,34 @@ class Renderer {
     for (const f of this.floats) f.t += dt;
     this.floats = this.floats.filter(f => f.t < (f.spark ? .7 : 1.4));
     // weather
-    const wantRain = g.weather === 'rain', wantSnow = g.weather === 'snow';
-    const target = wantRain ? 90 : wantSnow ? 70 : 0;
+    const storm = g.weather === 'storm';
+    const wantRain = g.weather === 'rain' || storm, wantSnow = g.weather === 'snow';
+    const target = storm ? 170 : wantRain ? 90 : wantSnow ? 70 : 0;
     while (this.weatherParts.length < target) {
       this.weatherParts.push({ x: Math.random() * this.w, y: Math.random() * this.h, v: 180 + Math.random() * 160, s: .5 + Math.random(), a: Math.random() * 6.28 });
     }
     if (this.weatherParts.length > target) this.weatherParts.length = target;
+    const slant = storm ? 120 : 26;
     for (const p of this.weatherParts) {
-      p.y += (wantSnow ? p.v * .22 : p.v) * dt;
-      p.x += (wantSnow ? Math.sin(p.a + p.y * .01) * 14 : 26) * dt;
+      p.y += (wantSnow ? p.v * .22 : p.v * (storm ? 1.35 : 1)) * dt;
+      p.x += (wantSnow ? Math.sin(p.a + p.y * .01) * 14 : slant) * dt;
       if (p.y > this.h + 8) { p.y = -10; p.x = Math.random() * this.w; }
+      else if (p.x > this.w + 10) p.x = -10;
     }
+    // lightning
+    if (storm) {
+      this.strikeIn -= dt;
+      if (this.strikeIn <= 0) {
+        this.strikeIn = 4 + Math.random() * 9;
+        this.flash = 1;
+        this.bolt = this.makeBolt();
+        if (typeof SFX !== 'undefined') SFX.thunder(.35 + Math.random() * 1.6);
+      }
+    } else {
+      this.strikeIn = 1.5;
+      this.bolt = null;
+    }
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.6);
     // birds
     for (const b of this.birds) {
       b.x += b.v * dt;
@@ -947,6 +980,85 @@ class Renderer {
     }
   }
 
+  /* zebra crossings + stop lines on the four approaches to the crossroads.
+     Stripes run across the carriageway and repeat along the road axis. */
+  drawCrosswalks() {
+    const g = this.g;
+    if (g.road[g.idx(47, 47)] !== 1) return;
+    const c = this.ctx;
+    const bar = (u0, u1, v0, v1) => {
+      const a = this.worldToScreen(u0, v0), b = this.worldToScreen(u1, v0),
+            d = this.worldToScreen(u1, v1), e = this.worldToScreen(u0, v1);
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y);
+      c.closePath(); c.fill();
+    };
+    const stripes = (from, to, across) => {
+      const n = 3, step = (to - from) / n;
+      for (let i = 0; i < n; i++) {
+        const o = from + i * step;
+        if (across === 'v') bar(47.1, 48.9, o, o + step * .52);
+        else bar(o, o + step * .52, 47.1, 48.9);
+      }
+    };
+    c.save();
+    c.fillStyle = 'rgba(232,234,229,.42)';
+    stripes(46.05, 46.72, 'v');
+    stripes(49.28, 49.95, 'v');
+    stripes(46.05, 46.72, 'u');
+    stripes(49.28, 49.95, 'u');
+    c.fillStyle = 'rgba(232,234,229,.34)';
+    bar(46.78, 46.9, 47.1, 48.9);
+    bar(49.1, 49.22, 47.1, 48.9);
+    bar(47.1, 48.9, 46.78, 46.9);
+    bar(47.1, 48.9, 49.1, 49.22);
+    c.restore();
+  }
+
+  drawTrafficLight(i) {
+    const c = this.ctx, z = this.z;
+    const [x, y] = TL_CORNERS[i];
+    const base = this.worldToScreen(x, y, 0);
+    const top = this.worldToScreen(x, y, TL_H);
+    const head = this.worldToScreen(x, y, TL_H - 4.2);
+    // pole + shadow
+    c.fillStyle = 'rgba(16,10,22,.34)';
+    c.beginPath(); c.ellipse(base.x, base.y + .6 * z, 3 * z, 1.3 * z, 0, 0, 7); c.fill();
+    c.strokeStyle = '#33383f'; c.lineWidth = 1.9 * z; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(base.x, base.y); c.lineTo(top.x, top.y); c.stroke();
+    c.strokeStyle = 'rgba(200,212,226,.28)'; c.lineWidth = .7 * z;
+    c.beginPath(); c.moveTo(base.x - .6 * z, base.y); c.lineTo(top.x - .6 * z, top.y); c.stroke();
+    // head
+    const hw = 3.2 * z, hh = 8.2 * z;
+    c.fillStyle = '#23272d';
+    c.beginPath();
+    c.roundRect ? c.roundRect(head.x - hw, head.y - hh * .18, hw * 2, hh, 2.2 * z)
+                : c.rect(head.x - hw, head.y - hh * .18, hw * 2, hh);
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = .8 * z; c.stroke();
+    const ph = trafficPhase(this.g.vt, i < 2 ? 0 : .5);
+    const lamps = [
+      { on: ph.red, col: '#ff4b46', glow: 'rgba(255,75,70,.55)', y: .06 },
+      { on: ph.amber, col: '#ffc247', glow: 'rgba(255,194,71,.5)', y: .40 },
+      { on: ph.green, col: '#63e07a', glow: 'rgba(99,224,122,.5)', y: .74 }
+    ];
+    for (const L of lamps) {
+      const ly = head.y - hh * .18 + hh * L.y;
+      c.beginPath(); c.arc(head.x, ly, 2.1 * z, 0, 7);
+      c.fillStyle = L.on ? L.col : 'rgba(255,255,255,.10)';
+      c.fill();
+      if (L.on) {
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        const gr = c.createRadialGradient(head.x, ly, 0, head.x, ly, 7 * z);
+        gr.addColorStop(0, L.glow);
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = gr;
+        c.beginPath(); c.arc(head.x, ly, 7 * z, 0, 7); c.fill();
+        c.restore();
+      }
+    }
+  }
+
   drawTramPole(x) {
     const c = this.ctx, z = this.z;
     const base = this.worldToScreen(x, TRAM_POLE_V, 0);
@@ -1105,6 +1217,7 @@ class Renderer {
 
   drawObjects(r) {
     const c = this.ctx, g = this.g, z = this.z;
+    this.drawCrosswalks();
     this.drawTramWire(r);
     const list = [];
     for (const b of g.buildings) {
@@ -1132,6 +1245,13 @@ class Renderer {
       if (px < r.x0 - 2 || px > r.x1 + 2) continue;
       list.push({ k: px + TRAM_POLE_V, t: 'pole', o: px });
     }
+    if (g.road[g.idx(47, 47)] === 1) {
+      for (let i = 0; i < TL_CORNERS.length; i++) {
+        const [tx, ty] = TL_CORNERS[i];
+        if (tx < r.x0 - 2 || tx > r.x1 + 2 || ty < r.y0 - 2 || ty > r.y1 + 2) continue;
+        list.push({ k: tx + ty, t: 'light', o: i });
+      }
+    }
     list.sort((a, b) => a.k - b.k);
     for (const it of list) {
       if (it.t === 'b') this.drawBuilding(it.o);
@@ -1141,6 +1261,7 @@ class Renderer {
       else if (it.t === 'rb') this.drawRivalBuilding(it.o);
       else if (it.t === 'tram') this.drawTram();
       else if (it.t === 'pole') this.drawTramPole(it.o);
+      else if (it.t === 'light') this.drawTrafficLight(it.o);
     }
   }
 
@@ -1283,20 +1404,72 @@ class Renderer {
   drawWeather() {
     const c = this.ctx;
     if (!this.weatherParts.length) return;
-    const snow = this.g.weather === 'snow';
+    const snow = this.g.weather === 'snow', storm = this.g.weather === 'storm';
     c.save();
-    c.strokeStyle = snow ? 'rgba(255,255,255,.8)' : 'rgba(180,215,240,.55)';
+    c.strokeStyle = snow ? 'rgba(255,255,255,.8)'
+      : storm ? 'rgba(196,222,248,.62)' : 'rgba(180,215,240,.55)';
     c.fillStyle = snow ? 'rgba(255,255,255,.85)' : 'rgba(180,215,240,.6)';
-    c.lineWidth = 1.2;
+    c.lineWidth = storm ? 1.5 : 1.2;
     for (const p of this.weatherParts) {
       if (snow) { c.beginPath(); c.arc(p.x, p.y, 1.4 * p.s, 0, 7); c.fill(); }
-      else { c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - 2, p.y + 8 * p.s); c.stroke(); }
+      else {
+        const dx = storm ? -5.5 : -2;
+        c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + dx, p.y + (storm ? 13 : 8) * p.s); c.stroke();
+      }
+    }
+    c.restore();
+  }
+
+  makeBolt() {
+    const w = this.w, h = this.h;
+    const x0 = w * (.15 + Math.random() * .7);
+    const pts = [{ x: x0, y: -10 }];
+    let x = x0, y = -10;
+    const steps = 7 + ((Math.random() * 4) | 0);
+    const dy = h * (.3 + Math.random() * .25) / steps;
+    for (let i = 0; i < steps; i++) {
+      x += (Math.random() - .5) * w * .12;
+      y += dy;
+      pts.push({ x, y });
+    }
+    return pts;
+  }
+
+  drawLightning() {
+    if (this.flash <= .01 || !this.bolt) return;
+    const c = this.ctx, f = this.flash;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = `rgba(214,226,255,${.26 * f * f})`;
+    c.fillRect(0, 0, this.w, this.h);
+    if (f > .35) {
+      c.strokeStyle = `rgba(236,244,255,${.85 * (f - .35) / .65})`;
+      c.lineWidth = 2.2;
+      c.lineJoin = 'round';
+      c.shadowColor = 'rgba(180,210,255,.9)';
+      c.shadowBlur = 16;
+      c.beginPath();
+      c.moveTo(this.bolt[0].x, this.bolt[0].y);
+      for (let i = 1; i < this.bolt.length; i++) c.lineTo(this.bolt[i].x, this.bolt[i].y);
+      c.stroke();
     }
     c.restore();
   }
 
   drawTint() {
     const c = this.ctx;
+    const wx = this.g.weather;
+    if (wx === 'fog') {
+      const fg = c.createLinearGradient(0, 0, 0, this.h);
+      fg.addColorStop(0, 'rgba(206,212,220,.30)');
+      fg.addColorStop(.55, 'rgba(198,206,214,.17)');
+      fg.addColorStop(1, 'rgba(190,198,208,.09)');
+      c.fillStyle = fg;
+      c.fillRect(0, 0, this.w, this.h);
+    } else if (wx === 'storm') {
+      c.fillStyle = 'rgba(18,20,38,.22)';
+      c.fillRect(0, 0, this.w, this.h);
+    }
     if (this.nf > .02) {
       c.fillStyle = `rgba(14,10,46,${this.nf * .48})`;
       c.fillRect(0, 0, this.w, this.h);
@@ -1331,5 +1504,6 @@ class Renderer {
     this.drawFloats();
     this.drawWeather();
     this.drawTint();
+    this.drawLightning();
   }
 }

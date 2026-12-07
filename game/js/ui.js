@@ -45,6 +45,8 @@ const UI = {
     $('#btn-collect').innerHTML = I.coins + '<span class="badge" id="c-badge">0</span>';
     $('#end-turn .et-ico').innerHTML = I.clock;
     $('#end-turn .et-label').textContent = T('end_turn');
+    const wx = $('#weather-chip');
+    if (wx) wx.addEventListener('click', () => { SFX.click(); this.openWeather(); });
     $('#btn-zoom-in').textContent = '+';
     $('#btn-zoom-out').textContent = '−';
     $('#btn-center').innerHTML = I.target;
@@ -52,8 +54,49 @@ const UI = {
       <div class="city-stats"><span id="chip-pop">${I.pop}0</span><span id="chip-happy">${I.happy}0%</span></div>`;
   },
 
+  refreshWeatherChip() {
+    const chip = $('#weather-chip');
+    if (!chip) return;
+    const w = this.g.liveWeather;
+    const kind = w ? w.kind : this.g.weather;
+    const live = !!(w && this.g.liveFresh());
+    chip.classList.toggle('live', live);
+    chip.classList.toggle('offline', !live);
+    chip.innerHTML =
+      `<span class="wx-ico">${I[SofiaWeather.iconName(kind)] || I.sun}</span>` +
+      `<b class="wx-temp">${w ? w.temp + '°' : '--°'}</b>` +
+      `<span class="wx-kind">${SofiaWeather.label(kind)}</span>`;
+    chip.setAttribute('aria-label', SofiaWeather.label(kind) + ' ' + (w ? w.temp + '°' : ''));
+  },
+
+  openWeather() {
+    const w = this.g.liveWeather;
+    const kind = w ? w.kind : this.g.weather;
+    const live = !!(w && this.g.liveFresh());
+    const rows = w ? `
+      <div class="wx-big">
+        <span class="wx-big-ico">${I[SofiaWeather.iconName(kind)] || I.sun}</span>
+        <span class="wx-big-temp">${w.temp}°</span>
+      </div>
+      <div class="wx-cond">${SofiaWeather.label(kind)}</div>
+      <div class="wx-grid">
+        <div><span>${T('wx_feels')}</span><b>${w.feels}°</b></div>
+        <div><span>${T('wx_wind')}</span><b>${w.wind} km/h</b></div>
+        <div><span>${T('wx_updated')}</span><b>${SofiaWeather.ageText()}</b></div>
+      </div>` : `<div class="m-body">${T('wx_offline')}</div>`;
+    this.modal({
+      title: T('wx_live'),
+      body: rows,
+      actions: [
+        { label: T('wx_refresh'), icon: 'arrow', onClick: () => { SofiaWeather.refresh(true); setTimeout(() => this.refreshWeatherChip(), 900); } },
+        { label: T('close'), cls: 'primary' }
+      ]
+    });
+  },
+
   refreshHUD() {
     const g = this.g;
+    this.refreshWeatherChip();
     const set = (id, v) => { const n = document.getElementById('res-' + id); if (n && n.textContent !== v) n.textContent = v; };
     set('coins', fmt(g.res.coins));
     set('mats', fmt(g.res.mats));

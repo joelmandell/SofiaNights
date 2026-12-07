@@ -99,6 +99,35 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block;touch
 .city-stats svg{width:12px;height:12px;opacity:.85}
 .city-chip .dot{width:5px;height:5px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold)}
 
+/* ---------- live weather ---------- */
+.weather-chip{
+  position:absolute;top:calc(52px + var(--safe-t));right:10px;z-index:26;
+  display:flex;align-items:center;gap:6px;padding:5px 10px 5px 8px;border-radius:14px;
+  background:var(--glass);border:1px solid var(--stroke-2);color:var(--cream);
+  font:inherit;font-size:11px;font-weight:800;letter-spacing:.4px;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer;
+  box-shadow:0 6px 18px rgba(0,0,0,.3);
+}
+.weather-chip:active{transform:scale(.95)}
+.weather-chip .wx-ico{display:grid;place-items:center;width:16px;height:16px;opacity:.9}
+.weather-chip .wx-ico svg{width:16px;height:16px}
+.weather-chip .wx-temp{font-family:Unbounded,sans-serif;font-size:13px;letter-spacing:0}
+.weather-chip .wx-kind{font-size:9.5px;font-weight:700;opacity:.66;text-transform:uppercase;letter-spacing:.7px}
+.weather-chip.live .wx-ico{color:var(--gold)}
+.weather-chip.offline{opacity:.75}
+@media (max-width:382px){ .weather-chip .wx-kind{display:none} }
+body.clean #weather-chip{display:none !important}
+
+.wx-big{display:flex;align-items:center;gap:14px;justify-content:center;margin:4px 0 2px}
+.wx-big-ico{display:grid;place-items:center;width:54px;height:54px;color:var(--gold)}
+.wx-big-ico svg{width:54px;height:54px}
+.wx-big-temp{font-family:Unbounded,sans-serif;font-size:40px;font-weight:700;color:var(--cream)}
+.wx-cond{text-align:center;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:rgba(251,243,228,.7);margin-bottom:12px}
+.wx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wx-grid>div{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 6px;text-align:center}
+.wx-grid span{display:block;font-size:9px;letter-spacing:.8px;text-transform:uppercase;opacity:.55;margin-bottom:3px}
+.wx-grid b{font-size:12.5px;font-weight:700}
+
 /* ---------- turn controls ---------- */
 .end-turn{
   position:absolute;left:12px;bottom:calc(var(--dock-h) + 14px + var(--safe-b));z-index:30;
@@ -145,7 +174,7 @@ body.clean #end-turn, body.clean #rival-chip{display:none !important}
 
 /* ---------- side buttons ---------- */
 #side-buttons{
-  position:absolute;right:10px;top:calc(64px + var(--safe-t));bottom:calc(var(--dock-h) + 20px + var(--safe-b));
+  position:absolute;right:10px;top:calc(90px + var(--safe-t));bottom:calc(var(--dock-h) + 20px + var(--safe-b));
   display:flex;flex-direction:column;gap:8px;z-index:26;pointer-events:none;
 }
 #side-buttons .spacer{flex:1}

@@ -4,7 +4,7 @@ Repository notes for future sessions. Read this before changing anything.
 
 ## What this repo is
 
-`SofiaNights` — an offline isometric city-builder set in Sofia, Bulgaria. It is
+`SofiaNights` — an offline-first isometric city-builder set in Sofia, Bulgaria. It is
 plain HTML/CSS/JS (no framework, no bundler, no npm) wrapped in a ~130-line
 Android `WebView` activity. The shipped artifact is a signed APK attached to a
 GitHub release.
@@ -15,7 +15,7 @@ GitHub release.
 # play / iterate
 python3 -m http.server 8000 --directory game      # http://localhost:8000
 
-# headless gameplay tests (40 assertions) — must stay green
+# headless gameplay tests (78 assertions) — must stay green
 python3 tools/test-game.py
 
 # screenshots used by the README
@@ -81,6 +81,21 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   rival mask too.
 - The rival sprite tint is a 6th argument to `getSprite(..., tint)` — cached per
   tint string, composited with `source-atop`.
+
+## Live weather
+
+- `game/js/weather.js` (`SofiaWeather`) polls Open-Meteo for 42.6977/23.3219 and
+  maps WMO codes to the six renderer states: `clear, cloud, fog, rain, snow,
+  storm`. It caches in `localStorage` under `sofianights.weather.v1` with a 3 h TTL.
+- In the APK the request goes through the `AndroidWeather` JavaScript bridge
+  (`MainActivity.WeatherBridge`), which only allows `https://api.open-meteo.com`.
+  On the web it falls back to `fetch()`; with neither, the game keeps its own sky.
+- `Game.setLiveWeather(rec)` stores the reading and sets `game.weather` only when
+  the reading is fresh (`liveFresh()`), so a stale cache still shows its
+  temperature but stops dictating the sky. `endTurn` skips its random weather roll
+  while the reading is fresh.
+- Storm adds lightning (`renderer.flash`, `makeBolt`, `drawLightning`) and
+  `SFX.thunder()`; fog is a gradient overlay in `drawTint`.
 
 ## The tramway
 
