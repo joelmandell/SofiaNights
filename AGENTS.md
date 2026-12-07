@@ -82,6 +82,21 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
 - The rival sprite tint is a 6th argument to `getSprite(..., tint)` — cached per
   tint string, composited with `source-atop`.
 
+## The tramway
+
+- `TRAM_V` (48.66) is the track centre in the south lane of the boulevard; rails
+  are drawn per ground tile at `TRAM_V ± TRAM_RAIL`, and only where
+  `road[k] === 1` on row 48.
+- `tramSpan()` walks the contiguous paved run on row 48, intersects it with the
+  unlocked island and returns `[0, 0]` when there is no usable run — `drawTram`,
+  `tramPoleXs` and `drawTramWire` all bail out on that.
+- `drawTram` is fully procedural in world space (`P(u,v,h)`), so it stays
+  isometric at any zoom: body → livery bands → window band + pillars → roof deck →
+  pantograph → lamps. Heights are in the renderer's px-per-unit scale (a car body
+  is 2.4, a tram body 13).
+- Catenary poles are pushed into the object list with `k = x + TRAM_POLE_V` so
+  they occlude correctly; the wire is drawn before the object pass.
+
 ## Invariants and gotchas
 
 - **Art ids must resolve through `BUILDINGS[type].art`** — `getSprite` does this

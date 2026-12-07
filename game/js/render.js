@@ -9,6 +9,13 @@ const PED_TROUSER = ['#3a3448', '#4a3f38', '#2f3a4a', '#55524a'];
 const PED_HAIR = ['#2a2028', '#4a3020', '#6a4a2a', '#8a7a6a', '#1f1a22', '#c9b48a'];
 const PED_SKIN = ['#e8b48f', '#d9a077', '#c08556', '#a9714a'];
 
+/* ---------- tramway geometry (world units) ---------- */
+const TRAM_V = 48.66;        // track centre, south lane of the boulevard
+const TRAM_RAIL = .13;       // half gauge
+const TRAM_POLE_V = 48.99;   // catenary poles on the south kerb
+const TRAM_POLE_H = 19.0;
+const TRAM_WIRE_H = 16.6;
+
 /* ---------- cached ground tiles ---------- */
 const TILE_CACHE = new Map();
 function tileCanvas(kind) {
@@ -160,7 +167,7 @@ class Renderer {
     this.floats = [];
     this.peds = [];
     this.cars = [];
-    this.tram = { t: 0, dir: 1 };
+    this.tram = { t: 0, dir: 1, wait: 0 };
     this.birds = [];
     this.clouds = [];
     this.stars = [];
@@ -419,9 +426,13 @@ class Renderer {
       if (c.p > 1) { c.p = 1; c.dir = -1; }
       if (c.p < 0) { c.p = 0; c.dir = 1; }
     }
-    this.tram.t += dt * .035 * this.tram.dir;
-    if (this.tram.t > 1) { this.tram.t = 1; this.tram.dir = -1; }
-    if (this.tram.t < 0) { this.tram.t = 0; this.tram.dir = 1; }
+    const tr = this.tram;
+    if (tr.wait > 0) tr.wait -= dt;
+    else {
+      tr.t += dt * .052 * tr.dir;
+      if (tr.t >= 1) { tr.t = 1; tr.dir = -1; tr.wait = 5; }
+      if (tr.t <= 0) { tr.t = 0; tr.dir = 1; tr.wait = 5; }
+    }
     // floats
     for (const f of this.floats) f.t += dt;
     this.floats = this.floats.filter(f => f.t < (f.spark ? .7 : 1.4));
@@ -588,10 +599,17 @@ class Renderer {
             if (g.road[g.idx(nx, ny)] || g.blocked[g.idx(nx, ny)]) continue;
             c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
           }
-          if (y === 48 && g.road[k]) {
-            c.strokeStyle = 'rgba(60,55,50,.55)'; c.lineWidth = Math.max(.6, z);
-            c.beginPath(); c.moveTo(sx - HW * z * .8, sy + HH * z * .5); c.lineTo(sx + HW * z * .8, sy + HH * z * 1.5); c.stroke();
-            c.beginPath(); c.moveTo(sx - HW * z * .5, sy + HH * z * .5); c.lineTo(sx + HW * z * 1.1, sy + HH * z * 1.5); c.stroke();
+          if (y === 48 && g.road[k] === 1) {
+            for (const rv of [TRAM_V - TRAM_RAIL, TRAM_V + TRAM_RAIL]) {
+              const p0 = this.worldToScreen(x, rv, 0), p1 = this.worldToScreen(x + 1, rv, 0);
+              c.lineCap = 'butt';
+              c.strokeStyle = 'rgba(34,30,28,.55)'; c.lineWidth = 2.6 * z;
+              c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
+              c.strokeStyle = 'rgba(168,176,188,.72)'; c.lineWidth = 1.15 * z;
+              c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
+              c.strokeStyle = 'rgba(238,244,255,.5)'; c.lineWidth = .45 * z;
+              c.beginPath(); c.moveTo(p0.x, p0.y - .3 * z); c.lineTo(p1.x, p1.y - .3 * z); c.stroke();
+            }
           }
         }
         if (!g.unlocked(x, y)) {
@@ -778,39 +796,195 @@ class Renderer {
     c.drawImage(sp.cv, s.x - sp.ax * z * sc, s.y - sp.ay * z * sc + (1 - sc) * 6 * z, sp.w * z * sc, sp.h * z * sc);
   }
 
+  /* the tram only runs where the boulevard is actually paved */
+  tramSpan() {
+    const g = this.g, row = 48;
+    let a = 48, b = 48;
+    if (g.road[g.idx(a, row)] !== 1) return [0, 0];
+    while (a > 0 && g.road[g.idx(a - 1, row)] === 1) a--;
+    while (b < GRID - 1 && g.road[g.idx(b + 1, row)] === 1) b++;
+    const s = g.unlockedSize(), o = (GRID - s) / 2;
+    const lo = Math.max(a + .5, o + 1.4), hi = Math.min(b + .5, o + s - 1.4);
+    return hi - lo > 2 ? [lo, hi] : [0, 0];
+  }
+
+  tramX() {
+    const [a, b] = this.tramSpan();
+    return lerp(a, b, this.tram.t);
+  }
+
+  tramPoleXs() {
+    const [a, b] = this.tramSpan(), out = [];
+    for (let x = Math.ceil(a) + 1; x <= b; x += 4) out.push(x);
+    return out;
+  }
+
+  /* Sofia tram: cream body, yellow skirt, red waistline, steel roof gear */
   drawTram() {
-    const c = this.ctx, z = this.z, g = this.g;
-    const x = lerp(38, 56, this.tram.t);
-    const s = this.worldToScreen(x, 48.5, 0);
-    const w = 54 * z, h = 20 * z;
-    // shadow
-    c.fillStyle = 'rgba(20,10,25,.35)';
-    c.beginPath(); c.ellipse(s.x + 6 * z, s.y + 2 * z, w * .52, 7 * z, 0, 0, 7); c.fill();
-    // body
-    c.fillStyle = '#e8b53c';
+    const [spanA, spanB] = this.tramSpan();
+    if (spanB <= spanA) return;
+    const c = this.ctx, z = this.z, nf = this.nf;
+    const V = TRAM_V, W = .18, L = 1.12;
+    const x = this.tramX(), f = this.tram.dir > 0 ? 1 : -1;
+    const h0 = 1.0, h1 = 13.0, h2 = 13.7;
+    const P = (u, v, h) => this.worldToScreen(u, v, h);
+    const poly = (pts, fill) => {
+      c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+      c.closePath(); c.fillStyle = fill; c.fill();
+    };
+    const side = (u0, u1, v, ha, hb, fill) => poly([P(u0, v, ha), P(u1, v, ha), P(u1, v, hb), P(u0, v, hb)], fill);
+    const end = (u, v0, v1, ha, hb, fill) => poly([P(u, v0, ha), P(u, v1, ha), P(u, v1, hb), P(u, v0, hb)], fill);
+    const deck = (u0, u1, v0, v1, h, fill) => poly([P(u0, v0, h), P(u1, v0, h), P(u1, v1, h), P(u0, v1, h)], fill);
+
+    const x0 = x - L, x1 = x + L, vO = V + W, vI = V - W;
+    const cream = '#f6efdd', creamD = '#ddd2b8', skirt = '#f0b52e', skirtD = '#d29a1c';
+    const red = '#c0392b', glass = nf > .45 ? '#f7d9a0' : '#2f4257';
+
+    // shadow on the rails
+    c.save();
+    c.translate(P(x, V, 0).x, P(x, V, 0).y);
+    c.scale(1, .34);
+    const sh = c.createRadialGradient(0, 0, 0, 0, 0, L * HW * z * 1.25);
+    sh.addColorStop(0, 'rgba(14,8,20,.42)');
+    sh.addColorStop(.7, 'rgba(14,8,20,.2)');
+    sh.addColorStop(1, 'rgba(14,8,20,0)');
+    c.fillStyle = sh;
+    c.beginPath(); c.arc(0, 0, L * HW * z * 1.25, 0, 7); c.fill();
+    c.restore();
+
+    // bogies + wheels
+    for (const bu of [x - .82, x + .82]) {
+      for (const bv of [vI + .03, vO - .03]) {
+        const w = P(bu, bv, .28);
+        c.fillStyle = 'rgba(24,22,26,.95)';
+        c.beginPath(); c.ellipse(w.x, w.y, 2.6 * z, 1.5 * z, 0, 0, 7); c.fill();
+        c.fillStyle = 'rgba(126,126,134,.85)';
+        c.beginPath(); c.ellipse(w.x, w.y, .95 * z, .55 * z, 0, 0, 7); c.fill();
+      }
+    }
+
+    // body side (camera-facing) and end face
+    side(x0, x1, vO, h0, h1, cream);
+    end(x1, vI, vO, h0, h1, creamD);
+    // yellow lower body, red waistline, cream upper
+    side(x0, x1, vO, h0, h0 + 4.0, skirt);
+    end(x1, vI, vO, h0, h0 + 4.0, skirtD);
+    side(x0, x1, vO, h0 + 4.0, h0 + 4.8, red);
+    end(x1, vI, vO, h0 + 4.0, h0 + 4.8, '#a83024');
+    // window band
+    const wb0 = h0 + 5.1, wb1 = h1 - .95;
+    side(x0 + .1, x1 - .1, vO, wb0, wb1, glass);
+    end(x1, vI + .04, vO - .04, wb0, wb1, nf > .45 ? 'rgba(247,217,160,.9)' : 'rgba(38,54,72,.94)');
+
+    if (z > .5) {
+      // window pillars + doors
+      const pil = 'rgba(246,239,221,.95)';
+      for (const u of [x - .88, x - .5, x - .12, x + .26, x + .64, x + 1.0]) {
+        side(u - .018, u + .018, vO, wb0, wb1, pil);
+      }
+      // doors (two leaves per side, slightly recessed)
+      for (const u of [x - .78, x + .44]) {
+        side(u, u + .16, vO, h0 + .3, wb1, 'rgba(232,220,196,.95)');
+        side(u + .012, u + .148, vO, h0 + .3, wb1, 'rgba(40,56,74,.5)');
+      }
+      // articulation seams
+      for (const u of [x - .36, x + .36]) {
+        side(u - .03, u + .03, vO, h0 + .1, h1, 'rgba(58,50,40,.55)');
+      }
+      // roof edge shadow, then the deck
+      side(x0, x1, vO, h1 - .45, h1, 'rgba(96,90,80,.35)');
+      deck(x0, x1, vI, vO, h1, '#767d87');
+      deck(x0 + .04, x1 - .04, vI + .015, vO - .015, h1 + .01, '#8b939d');
+      // roof equipment
+      deck(x - .42, x + .16, V - .1, V + .1, h2 - .5, '#5f666f');
+      deck(x - .4, x + .14, V - .08, V + .08, h2 - .46, '#7e8791');
+      // pantograph
+      const pTop = TRAM_WIRE_H - .05;
+      const a0 = P(x - .17, V, h2 - .45), a1 = P(x + .05, V, pTop);
+      const b0 = P(x + .17, V, h2 - .45), b1 = P(x - .05, V, pTop);
+      c.strokeStyle = '#4e535b'; c.lineWidth = Math.max(.7, 1.05 * z);
+      c.beginPath(); c.moveTo(a0.x, a0.y); c.lineTo(a1.x, a1.y);
+      c.moveTo(b0.x, b0.y); c.lineTo(b1.x, b1.y); c.stroke();
+      const barA = P(x - .13, V, pTop), barB = P(x + .13, V, pTop);
+      c.strokeStyle = '#d8dde4'; c.lineWidth = Math.max(1, 1.5 * z);
+      c.beginPath(); c.moveTo(barA.x, barA.y); c.lineTo(barB.x, barB.y); c.stroke();
+      // destination sign + windscreen on the cab
+      end(x1 - .01, V - .11, V + .11, h1 - .75, h1 - .2, 'rgba(24,22,28,.92)');
+      end(x1 - .01, V - .08, V + .08, h1 - .62, h1 - .33, `rgba(255,196,84,${nf > .3 ? .95 : .6})`);
+    }
+
+    // lamps
+    const front = f > 0 ? x1 : x0, back = f > 0 ? x0 : x1;
+    const n = Math.min(1, Math.max(0, nf));
+    c.fillStyle = `rgba(255,246,214,${.55 + .45 * n})`;
+    for (const v of [V - .13, V + .13]) {
+      const hp = P(front, v, h0 + 1.1);
+      c.beginPath(); c.arc(hp.x, hp.y, 1.1 * z, 0, 7); c.fill();
+    }
+    c.fillStyle = `rgba(232,72,64,${.5 + .45 * n})`;
+    for (const v of [V - .13, V + .13]) {
+      const tp = P(back, v, h0 + 1.1);
+      c.beginPath(); c.arc(tp.x, tp.y, .95 * z, 0, 7); c.fill();
+    }
+    if (nf > .3) {
+      // interior spill along the window band
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      const gl = c.createLinearGradient(0, P(x, vO, wb1).y, 0, P(x, vO, wb0).y);
+      gl.addColorStop(0, `rgba(255,206,132,${.22 * n})`);
+      gl.addColorStop(1, 'rgba(255,206,132,0)');
+      c.fillStyle = gl;
+      side(x0, x1, vO, h0 - 1.6, wb0, gl);
+      // headlight beam
+      const fp = P(front, V, h0 + 1.1), bp = P(front + f * 1.5, V, 0);
+      const bg = c.createRadialGradient(fp.x, fp.y, 0, fp.x, fp.y, 26 * z);
+      bg.addColorStop(0, `rgba(255,240,190,${.3 * n})`);
+      bg.addColorStop(1, 'rgba(255,240,190,0)');
+      c.fillStyle = bg;
+      c.beginPath(); c.arc(fp.x, fp.y, 26 * z, 0, 7); c.fill();
+      c.restore();
+    }
+  }
+
+  drawTramPole(x) {
+    const c = this.ctx, z = this.z;
+    const base = this.worldToScreen(x, TRAM_POLE_V, 0);
+    const top = this.worldToScreen(x, TRAM_POLE_V, TRAM_POLE_H);
+    const arm = this.worldToScreen(x, TRAM_V, TRAM_WIRE_H + .1);
+    c.fillStyle = 'rgba(16,10,22,.32)';
+    c.beginPath(); c.ellipse(base.x, base.y + .6 * z, 3.2 * z, 1.4 * z, 0, 0, 7); c.fill();
+    c.strokeStyle = '#454b54'; c.lineWidth = 2.3 * z; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(base.x, base.y); c.lineTo(top.x, top.y); c.stroke();
+    c.strokeStyle = 'rgba(206,216,230,.32)'; c.lineWidth = .9 * z;
+    c.beginPath(); c.moveTo(base.x - .7 * z, base.y); c.lineTo(top.x - .7 * z, top.y); c.stroke();
+    c.strokeStyle = '#4d545d'; c.lineWidth = 1.5 * z;
     c.beginPath();
-    c.moveTo(s.x - w / 2, s.y - h);
-    c.lineTo(s.x + w / 2 - 4 * z, s.y - h);
-    c.lineTo(s.x + w / 2, s.y - h + 5 * z);
-    c.lineTo(s.x + w / 2, s.y - 3 * z);
-    c.lineTo(s.x - w / 2, s.y - 3 * z);
-    c.closePath(); c.fill();
-    c.fillStyle = '#c99427';
-    c.fillRect(s.x - w / 2, s.y - 6 * z, w, 3 * z);
-    // windows
-    const lit = this.nf > .4;
-    for (let k = 0; k < 4; k++) {
-      c.fillStyle = lit ? '#ffe4a6' : '#8fb6cc';
-      c.fillRect(s.x - w / 2 + 5 * z + k * 11 * z, s.y - h + 4 * z, 7 * z, 7 * z);
+    c.moveTo(top.x, top.y);
+    c.quadraticCurveTo((top.x + arm.x) / 2, top.y - 4 * z, arm.x, arm.y);
+    c.stroke();
+    c.fillStyle = '#cfd6df';
+    c.beginPath(); c.arc(arm.x, arm.y, 1.1 * z, 0, 7); c.fill();
+  }
+
+  drawTramWire(r) {
+    const c = this.ctx, z = this.z;
+    const [a, b] = this.tramSpan();
+    const xs = this.tramPoleXs();
+    if (xs.length < 2) return;
+    const x0 = Math.max(xs[0], r.x0 - 2), x1 = Math.min(xs[xs.length - 1], r.x1 + 2);
+    if (x1 <= x0) return;
+    c.strokeStyle = 'rgba(198,208,222,.62)';
+    c.lineWidth = Math.max(.8, 1.25 * z);
+    c.beginPath();
+    let started = false;
+    for (let x = x0; x <= x1; x += .5) {
+      const seg = (x - xs[0]) / 4;
+      const sag = Math.abs(Math.sin(seg * Math.PI)) * .55;
+      const p = this.worldToScreen(x, TRAM_V, TRAM_WIRE_H - sag);
+      if (!started) { c.moveTo(p.x, p.y); started = true; } else c.lineTo(p.x, p.y);
     }
-    // roof + pole
-    c.strokeStyle = '#6b6f74'; c.lineWidth = 1.4 * z;
-    c.beginPath(); c.moveTo(s.x, s.y - h); c.lineTo(s.x + 6 * z, s.y - h - 12 * z); c.stroke();
-    if (lit) {
-      const gg = c.createRadialGradient(s.x, s.y - 8 * z, 0, s.x, s.y - 8 * z, 30 * z);
-      gg.addColorStop(0, 'rgba(255,220,150,.25)'); gg.addColorStop(1, 'rgba(255,220,150,0)');
-      c.fillStyle = gg; c.beginPath(); c.arc(s.x, s.y - 8 * z, 30 * z, 0, 7); c.fill();
-    }
+    c.stroke();
   }
 
   drawCar(car) {
@@ -931,6 +1105,7 @@ class Renderer {
 
   drawObjects(r) {
     const c = this.ctx, g = this.g, z = this.z;
+    this.drawTramWire(r);
     const list = [];
     for (const b of g.buildings) {
       if (b.x + b.w < r.x0 - 3 || b.x > r.x1 + 3 || b.y + b.h < r.y0 - 3 || b.y > r.y1 + 3) continue;
@@ -952,7 +1127,11 @@ class Renderer {
       const y = car.axis === 'h' ? (car.dir > 0 ? 47.72 : 48.28) : lerp(39, 56, car.p);
       list.push({ k: x + y, t: 'car', o: car });
     }
-    if (this.tram.t > 0 || this.tram.t < 1) list.push({ k: 38 + 48.5 + this.tram.t * 18, t: 'tram' });
+    list.push({ k: this.tramX() + TRAM_V, t: 'tram' });
+    for (const px of this.tramPoleXs()) {
+      if (px < r.x0 - 2 || px > r.x1 + 2) continue;
+      list.push({ k: px + TRAM_POLE_V, t: 'pole', o: px });
+    }
     list.sort((a, b) => a.k - b.k);
     for (const it of list) {
       if (it.t === 'b') this.drawBuilding(it.o);
@@ -961,6 +1140,7 @@ class Renderer {
       else if (it.t === 'car') this.drawCar(it.o);
       else if (it.t === 'rb') this.drawRivalBuilding(it.o);
       else if (it.t === 'tram') this.drawTram();
+      else if (it.t === 'pole') this.drawTramPole(it.o);
     }
   }
 
