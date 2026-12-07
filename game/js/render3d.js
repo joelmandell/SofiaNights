@@ -1,16 +1,16 @@
 'use strict';
 /* ============================================================
    SofiaNights · 3D preview
-   A WebGL look at the same city the isometric renderer draws.
-   It is deliberately a prototype: buildings are extruded boxes
-   standing in for the sprites, so the data pipeline, the camera
-   and the lighting can be proved before real meshes replace
-   them.  Everything below reads from the same `game` and
-   `renderer` objects the 2D city uses, which is the point.
+   The same city, drawn in WebGL from a perspective camera.
+   Buildings are built from real geometry — walls, gable and hip
+   roofs, chimneys, balconies, domes — from the same `game`
+   state the isometric renderer draws. The light follows the
+   game clock, so the 3D city has dawn, noon, dusk and windows
+   that come on at night.
    ============================================================ */
 
 const Sofia3D = (() => {
-  /* ---------- tiny matrix helpers ---------- */
+  /* ---------- small matrix helpers ---------- */
   const mul = (a, b) => {
     const o = new Float32Array(16);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
@@ -39,37 +39,52 @@ const Sofia3D = (() => {
   };
 
   const VERT = `
-    attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol;
-    uniform mat4 uMVP; uniform vec3 uLight; uniform vec3 uEye;
-    varying vec3 vCol; varying float vFog;
+    attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol; attribute float aEm;
+    uniform mat4 uMVP; uniform vec3 uSun; uniform vec3 uSunCol;
+    uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uEye; uniform float uFlat;
+    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
     void main() {
-      float d = max(dot(normalize(aNrm), uLight), 0.0);
-      vCol = aCol * (0.55 + 0.45 * d);
-      vec4 p = uMVP * vec4(aPos, 1.0);
-      vFog = clamp((length(aPos - uEye) - 30.0) / 60.0, 0.0, 1.0);
-      gl_Position = p;
+      vec3 n = normalize(aNrm);
+      float d = max(dot(n, uSun), 0.0);
+      vec3 amb = mix(uGround, uSky, n.y * 0.5 + 0.5);
+      vCol = mix(aCol * (amb + uSunCol * d), aCol, uFlat);
+      vEm = aEm; vPos = aPos; vFlat = uFlat;
+      gl_Position = uMVP * vec4(aPos, 1.0);
     }`;
   const FRAG = `
     precision mediump float;
-    uniform vec3 uSky;
-    varying vec3 vCol; varying float vFog;
-    void main() { gl_FragColor = vec4(mix(vCol, uSky, vFog * 0.8), 1.0); }`;
+    uniform vec3 uFogCol; uniform float uNight; uniform vec3 uEye;
+    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
+    void main() {
+      vec3 c = vCol + vec3(1.0, 0.78, 0.42) * (vEm * uNight * 1.15);
+      float fog = clamp((length(vPos - uEye) - 38.0) / 74.0, 0.0, 1.0) * (1.0 - vFlat);
+      gl_FragColor = vec4(mix(c, uFogCol, fog), 1.0);
+    }`;
+
+  /* ---------- colours ---------- */
+  const rgb = h => {
+    const n = parseInt(String(h).replace('#', ''), 16) || 0x888888;
+    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  };
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
   const PALETTE = {
-    home: { wall: [.93, .87, .76], roof: [.62, .29, .22] },
-    prod: { wall: [.78, .75, .70], roof: [.44, .46, .48] },
-    service: { wall: [.90, .87, .79], roof: [.36, .44, .50] },
-    park: { wall: [.42, .62, .35], roof: [.36, .55, .30] },
-    deco: { wall: [.80, .77, .71], roof: [.55, .52, .47] },
-    landmark: { wall: [.95, .90, .78], roof: [.85, .66, .30] }
+    home: { wall: rgb('#efe3cb'), roof: rgb('#a8493c') },
+    prod: { wall: rgb('#d9cfbc'), roof: rgb('#6d6f70') },
+    service: { wall: rgb('#e8e2d2'), roof: rgb('#5a6b74') },
+    park: { wall: rgb('#6b9a55'), roof: rgb('#4d7a3e') },
+    deco: { wall: rgb('#cfc7b6'), roof: rgb('#8b8378') },
+    landmark: { wall: rgb('#f2e6cd'), roof: rgb('#c9a24a') }
   };
-  const GROUND = { grass: [.46, .60, .34], road: [.34, .34, .36], kerb: [.62, .60, .55] };
+  const GROUND = { grass: rgb('#75995a'), road: rgb('#54565a'), kerb: rgb('#b6b0a4'), rail: rgb('#9aa0a4') };
 
-  let gl, prog, buf, dbuf, loc, canvas, game, renderer, raf = 0;
+  /* ---------- state ---------- */
+  let gl, prog, buf, dbuf, loc, canvas, game, renderer, raf = 0, shadowTris = 0;
   const cam = { yaw: .78, pitch: .52, dist: 34, tx: 48, ty: 1.2, tz: 48 };
-  const staticV = [], dynV = [];
-  let dynArr = new Float32Array(0);
-  let out = staticV;
+  const staticV = [], dynV = [], skyV = [];
+  let out = staticV, dynArr = new Float32Array(0);
+  const sun = { dir: [0.4, 0.8, 0.35], col: [1, .96, .9], night: 0 };
 
   function shader(type, src) {
     const s = gl.createShader(type);
@@ -78,127 +93,503 @@ const Sofia3D = (() => {
     return s;
   }
 
-  /* ---------- geometry ---------- */
-  function tri(a, b, c, n, col) {
-    for (const p of [a, b, c]) out.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2]);
+  /* ---------- geometry primitives ---------- */
+  function tri(a, b, c, n, col, em) {
+    for (const p of [a, b, c]) out.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], em || 0);
   }
-  function quad(a, b, c, d, n, col) { tri(a, b, c, n, col); tri(a, c, d, n, col); }
+  function quad(a, b, c, d, n, col, em) { tri(a, b, c, n, col, em); tri(a, c, d, n, col, em); }
 
-  const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-
-  function box(x0, z0, x1, z1, y0, y1, col, roofCol, win) {
-    quad([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [0, 1, 0], shade(col, 1.06));
-    quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, -1], col);
-    quad([x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [0, 0, 1], shade(col, .92));
-    quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [-1, 0, 0], shade(col, .84));
-    quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], shade(col, .78));
-    if (roofCol) {
-      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = y1 + Math.max(.5, (x1 - x0 + z1 - z0) * .22);
-      tri([x0, y1, z0], [x1, y1, z0], [cx, ry, cz], [0, .6, -.8], shade(roofCol, 1.05));
-      tri([x1, y1, z1], [x0, y1, z1], [cx, ry, cz], [0, .6, .8], roofCol);
-      tri([x0, y1, z1], [x0, y1, z0], [cx, ry, cz], [-.8, .6, 0], shade(roofCol, .9));
-      tri([x1, y1, z0], [x1, y1, z1], [cx, ry, cz], [.8, .6, 0], shade(roofCol, .82));
-    }
+  /* a rectangular block; `win` punches window panes into all four walls */
+  function box(x0, z0, x1, z1, y0, y1, col, win, em) {
+    quad([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [0, 1, 0], shade(col, 1.05), em);
+    quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, -1], shade(col, .96), em);
+    quad([x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [0, 0, 1], shade(col, .9), em);
+    quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [-1, 0, 0], shade(col, .86), em);
+    quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], shade(col, .8), em);
     if (win) windows(x0, z0, x1, z1, y0, y1);
   }
 
-  /* glass, one small pane at a time, so a box reads as a building */
+  const GLASS = rgb('#2c3a4a'), GLASS_LIT = rgb('#ffd48a');
+
   function windows(x0, z0, x1, z1, y0, y1) {
-    const glass = [.20, .26, .33];
-    const floors = Math.min(4, Math.max(1, Math.round((y1 - y0) / .55)));
+    const floors = Math.min(5, Math.max(1, Math.round((y1 - y0) / .5)));
     const fh = (y1 - y0) / floors;
     const face = (u0, u1, at, along, n) => {
-      const cols = Math.min(3, Math.max(1, Math.round(Math.abs(u1 - u0) / .5)));
+      const cols = Math.min(3, Math.max(1, Math.round(Math.abs(u1 - u0) / .45)));
       const w = (u1 - u0) / cols;
       for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) {
-        const a = u0 + w * (c + .5) - w * .22, b = u0 + w * (c + .5) + w * .22;
-        const yb = y0 + fh * f + fh * .3, yt = yb + fh * .42;
-        if (along === 'x') quad([a, yb, at], [b, yb, at], [b, yt, at], [a, yt, at], n, glass);
-        else quad([at, yb, a], [at, yb, b], [at, yt, b], [at, yt, a], n, glass);
+        const a = u0 + w * (c + .5) - w * .2, b = u0 + w * (c + .5) + w * .2;
+        const yb = y0 + fh * f + fh * .32, yt = yb + fh * .4;
+        const k = Math.abs(Math.sin((u0 * 12.9898 + at * 78.233 + f * 3.7 + c * 9.1) * 43758.5)) % 1;
+        const em = k > .28 ? .35 + k * .65 : 0;
+        if (along === 'x') quad([a, yb, at], [b, yb, at], [b, yt, at], [a, yt, at], n, GLASS, em);
+        else quad([at, yb, a], [at, yb, b], [at, yt, b], [at, yt, a], n, GLASS, em);
       }
     };
-    face(x0 + .06, x1 - .06, z0 - .012, 'x', [0, 0, -1]);
-    face(x0 + .06, x1 - .06, z1 + .012, 'x', [0, 0, 1]);
-    face(z0 + .06, z1 - .06, x0 - .012, 'z', [-1, 0, 0]);
-    face(z0 + .06, z1 - .06, x1 + .012, 'z', [1, 0, 0]);
+    face(x0 + .06, x1 - .06, z0 - .01, 'x', [0, 0, -1]);
+    face(x0 + .06, x1 - .06, z1 + .01, 'x', [0, 0, 1]);
+    face(z0 + .06, z1 - .06, x0 - .01, 'z', [-1, 0, 0]);
+    face(z0 + .06, z1 - .06, x1 + .01, 'z', [1, 0, 0]);
   }
 
-  const heightOf = b => {
-    const base = { home: 1.5, prod: 1.9, service: 1.6, park: .35, deco: 1.0, landmark: 2.4 }[b.cat] || 1.4;
-    return base * (0.75 + (b.level || 1) * 0.2);
+  /* a pitched roof with two slopes; `axis` is the direction of the ridge */
+  function gable(x0, z0, x1, z1, y, rise, axis, col, over) {
+    const o = over === undefined ? .06 : over;
+    const ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o;
+    if (axis === 'x') {
+      const zc = (az0 + az1) / 2, ry = y + rise;
+      quad([ax0, y, az0], [ax1, y, az0], [ax1, ry, zc], [ax0, ry, zc], [0, .72, -.7], shade(col, 1.06));
+      quad([ax1, y, az1], [ax0, y, az1], [ax0, ry, zc], [ax1, ry, zc], [0, .72, .7], shade(col, .95));
+      tri([ax0, y, az0], [ax0, y, az1], [ax0, ry, zc], [-1, 0, 0], shade(col, .8));
+      tri([ax1, y, az1], [ax1, y, az0], [ax1, ry, zc], [1, 0, 0], shade(col, .74));
+    } else {
+      const xc = (ax0 + ax1) / 2, ry = y + rise;
+      quad([ax1, y, az0], [ax1, y, az1], [xc, ry, az1], [xc, ry, az0], [.7, .72, 0], shade(col, 1.06));
+      quad([ax0, y, az1], [ax0, y, az0], [xc, ry, az0], [xc, ry, az1], [-.7, .72, 0], shade(col, .95));
+      tri([ax0, y, az0], [ax1, y, az0], [xc, ry, az0], [0, 0, -1], shade(col, .8));
+      tri([ax1, y, az1], [ax0, y, az1], [xc, ry, az1], [0, 0, 1], shade(col, .74));
+    }
+  }
+
+  /* four slopes meeting at a short ridge: the hip roof of a villa or a church */
+  function hip(x0, z0, x1, z1, y, rise, col, over) {
+    const o = over === undefined ? .06 : over;
+    const ax0 = x0 - o, ax1 = x1 + o, az0 = z0 - o, az1 = z1 + o;
+    const long = (ax1 - ax0) >= (az1 - az0);
+    const ry = y + rise;
+    if (long) {
+      const zc = (az0 + az1) / 2, k = Math.min((ax1 - ax0) * .3, (az1 - az0) * .5);
+      quad([ax0, y, az1], [ax1, y, az1], [ax1 - k, ry, zc], [ax0 + k, ry, zc], [0, .7, .7], shade(col, 1.02));
+      quad([ax1, y, az0], [ax0, y, az0], [ax0 + k, ry, zc], [ax1 - k, ry, zc], [0, .7, -.7], shade(col, 1.08));
+      tri([ax0, y, az0], [ax0, y, az1], [ax0 + k, ry, zc], [-.7, .7, 0], shade(col, .88));
+      tri([ax1, y, az1], [ax1, y, az0], [ax1 - k, ry, zc], [.7, .7, 0], shade(col, .78));
+    } else {
+      const xc = (ax0 + ax1) / 2, k = Math.min((az1 - az0) * .3, (ax1 - ax0) * .5);
+      quad([ax1, y, az0], [ax1, y, az1], [xc, ry, az1 - k], [xc, ry, az0 + k], [.7, .7, 0], shade(col, 1.02));
+      quad([ax0, y, az1], [ax0, y, az0], [xc, ry, az0 + k], [xc, ry, az1 - k], [-.7, .7, 0], shade(col, 1.08));
+      tri([ax0, y, az0], [ax1, y, az0], [xc, ry, az0 + k], [0, .7, -.7], shade(col, .88));
+      tri([ax1, y, az1], [ax0, y, az1], [xc, ry, az1 - k], [0, .7, .7], shade(col, .78));
+    }
+  }
+
+  function cone(cx, cz, y, r, h, seg, col) {
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
+      const p0 = [cx + Math.cos(a0) * r, y, cz + Math.sin(a0) * r];
+      const p1 = [cx + Math.cos(a1) * r, y, cz + Math.sin(a1) * r];
+      const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
+      tri(p0, p1, [cx, y + h, cz], [nx * .8, .5, nz * .8], shade(col, .8 + .2 * Math.max(0, nz)));
+    }
+  }
+
+  function dome(cx, cz, y, r, h, seg, col) {
+    const rings = 3;
+    for (let r0 = 0; r0 < rings; r0++) {
+      const t0 = r0 / rings, t1 = (r0 + 1) / rings;
+      const y0 = y + Math.sin(t0 * 1.5708) * h, y1 = y + Math.sin(t1 * 1.5708) * h;
+      const rad0 = Math.cos(t0 * 1.5708) * r, rad1 = Math.cos(t1 * 1.5708) * r;
+      for (let i = 0; i < seg; i++) {
+        const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
+        const p0 = [cx + Math.cos(a0) * rad0, y0, cz + Math.sin(a0) * rad0];
+        const p1 = [cx + Math.cos(a1) * rad0, y0, cz + Math.sin(a1) * rad0];
+        const p2 = [cx + Math.cos(a1) * rad1, y1, cz + Math.sin(a1) * rad1];
+        const p3 = [cx + Math.cos(a0) * rad1, y1, cz + Math.sin(a0) * rad1];
+        const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
+        quad(p0, p1, p2, p3, [nx * .8, .55, nz * .8], shade(col, .92 + .16 * Math.max(0, nz)));
+      }
+    }
+  }
+
+  function cylinder(cx, cz, y0, y1, r, seg, col) {
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
+      const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
+      quad(
+        [cx + Math.cos(a0) * r, y0, cz + Math.sin(a0) * r],
+        [cx + Math.cos(a1) * r, y0, cz + Math.sin(a1) * r],
+        [cx + Math.cos(a1) * r, y1, cz + Math.sin(a1) * r],
+        [cx + Math.cos(a0) * r, y1, cz + Math.sin(a0) * r],
+        [nx, 0, nz], shade(col, .86 + .18 * Math.max(0, nz))
+      );
+    }
+  }
+
+  /* ---------- shadows ---------- */
+  const hull = pts => {
+    const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lower = [], upper = [];
+    for (const q of p) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+      lower.push(q);
+    }
+    for (let i = p.length - 1; i >= 0; i--) {
+      const q = p[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+      upper.push(q);
+    }
+    lower.pop(); upper.pop();
+    return lower.concat(upper);
   };
 
+  /* the shadow a block of height h throws on the ground: a soft outer edge and
+     a darker core, both riding just above the kerb so they read on pavement too */
+  function castShadow(x0, z0, x1, z1, h, col) {
+    const sx = sun.dir[0] / Math.max(.25, sun.dir[1]), sz = sun.dir[2] / Math.max(.25, sun.dir[1]);
+    const dx = -sx * h, dz = -sz * h;
+    const pts = [[x0, z0], [x1, z0], [x1, z1], [x0, z1],
+                 [x0 + dx, z0 + dz], [x1 + dx, z0 + dz], [x1 + dx, z1 + dz], [x0 + dx, z1 + dz]];
+    const poly = hull(pts);
+    if (poly.length < 3) return;
+    let cx = 0, cz = 0;
+    for (const q of poly) { cx += q[0]; cz += q[1]; }
+    cx /= poly.length; cz /= poly.length;
+    const layer = (k, y, c) => {
+      shadowTris += poly.length - 2;
+      for (let i = 1; i < poly.length - 1; i++) {
+        tri([cx + (poly[0][0] - cx) * k, y, cz + (poly[0][1] - cz) * k],
+            [cx + (poly[i][0] - cx) * k, y, cz + (poly[i][1] - cz) * k],
+            [cx + (poly[i + 1][0] - cx) * k, y, cz + (poly[i + 1][1] - cz) * k], [0, 1, 0], c);
+      }
+    };
+    layer(1.12, .055, mix(col, [.34, .38, .46], .35));
+    layer(1, .06, shade(col, .74));
+  }
+
+  /* ---------- building shapes ---------- */
+  const ART = {
+    oldhouse: { roof: 'gable', rise: .42, wall: '#f0e5cf', roofc: '#a8493c', chimney: true },
+    townhouse: { roof: 'gable', rise: .5, wall: '#e9dcc4', roofc: '#8f4a3e', chimney: true, dormer: true },
+    villa: { roof: 'hip', rise: .55, wall: '#f3e8d2', roofc: '#9d4636', balcony: true },
+    panel: { roof: 'flat', wall: '#cfc9bd', roofc: '#8d8b86', floors: true },
+    modern: { roof: 'flat', wall: '#dfe4e6', roofc: '#7d8489', floors: true, glassy: true },
+    tower: { roof: 'flat', wall: '#d8dde0', roofc: '#6f767b', floors: true, tall: true },
+    dorm: { roof: 'flat', wall: '#d5cec2', roofc: '#7f7c77', floors: true },
+    nevsky: { roof: 'dome', wall: '#efe6d2', roofc: '#d8b34f', domes: true },
+    svetasofia: { roof: 'dome', wall: '#b4644c', roofc: '#7c8a6a', domes: true },
+    synagogue: { roof: 'dome', wall: '#e6dcc6', roofc: '#b9964f', domes: true },
+    mosque: { roof: 'dome', wall: '#efe7d6', roofc: '#8a9a7c', domes: true, minaret: true },
+    ndk: { roof: 'flat', wall: '#e4e0d6', roofc: '#9a958b', floors: true, slab: true },
+    parliament: { roof: 'flat', wall: '#efe7d3', roofc: '#8d8577', columns: true },
+    nationaltheatre: { roof: 'hip', rise: .4, wall: '#e8dfc9', roofc: '#7d6b58', columns: true },
+    university: { roof: 'flat', wall: '#e9dfc9', roofc: '#8b7f6c', columns: true },
+    palace: { roof: 'hip', rise: .5, wall: '#f0e6d1', roofc: '#8d6a52', domes: false },
+    nationallibrary: { roof: 'flat', wall: '#e6ddc8', roofc: '#8f887c', columns: true },
+    library: { roof: 'flat', wall: '#e6ddc8', roofc: '#8f887c', columns: true },
+    theater: { roof: 'hip', rise: .35, wall: '#e8dcc4', roofc: '#7c6a58', columns: true },
+    bakery: { roof: 'gable', rise: .35, wall: '#f4e7cd', roofc: '#b05a3e' },
+    cafe: { roof: 'gable', rise: .32, wall: '#eddfc6', roofc: '#8a5a44' },
+    grocery: { roof: 'gable', rise: .3, wall: '#e9e2d3', roofc: '#6f7d6a' },
+    kiosk: { roof: 'flat', wall: '#e7dfcd', roofc: '#7c8a6a' },
+    school: { roof: 'gable', rise: .45, wall: '#e9dfc9', roofc: '#8d7f6b' },
+    hospital: { roof: 'flat', wall: '#eef0ec', roofc: '#8b9096', floors: true },
+    clinic: { roof: 'gable', rise: .4, wall: '#eee9dc', roofc: '#7f8a83' },
+    pharmacy: { roof: 'gable', rise: .35, wall: '#eae4d5', roofc: '#6f8a72' },
+    police: { roof: 'flat', wall: '#dfe2e6', roofc: '#6c7683', floors: true },
+    firestation: { roof: 'flat', wall: '#e6dcd0', roofc: '#8a6a5c', floors: true },
+    metro: { roof: 'flat', wall: '#dcdcd8', roofc: '#7e8286', floors: true },
+    sawmill: { roof: 'gable', rise: .3, wall: '#c9b79c', roofc: '#6d6154' },
+    brick: { roof: 'flat', wall: '#b96a52', roofc: '#8a5a44', chimney: true },
+    brewery: { roof: 'gable', rise: .38, wall: '#d6c6a8', roofc: '#6f5f4e' },
+    winery: { roof: 'gable', rise: .35, wall: '#e3d6bd', roofc: '#7a5646' },
+    distillery: { roof: 'gable', rise: .4, wall: '#ded2bb', roofc: '#6f5a4a', chimney: true },
+    dairy: { roof: 'gable', rise: .3, wall: '#eae3d3', roofc: '#7d8a84' },
+    breadfactory: { roof: 'flat', wall: '#e5d9c4', roofc: '#8a7a66', floors: true },
+    quarry: { roof: 'flat', wall: '#b9ae9c', roofc: '#8b8478' },
+    farm: { roof: 'gable', rise: .28, wall: '#d8c8a8', roofc: '#7d6a52' },
+    rosegarden: { roof: 'none' },
+    vineyard: { roof: 'none' },
+    park: { roof: 'none' },
+    tree: { roof: 'none' },
+    bench: { roof: 'none' },
+    statue: { roof: 'none' },
+    fountain: { roof: 'none' },
+    mineralbath: { roof: 'flat', wall: '#e8dcc6', roofc: '#8a8071', floors: true },
+    mineral: { roof: 'flat', wall: '#e0e6e4', roofc: '#8a9a96' }
+  };
+
+  const heightOf = b => {
+    const base = { home: 1.15, prod: 1.25, service: 1.2, park: .25, deco: .45, landmark: 2.2 }[b.cat] || 1.1;
+    const defn = BUILDINGS[b.type] || {};
+    const art = ART[defn.art] || ART[b.type] || {};
+    const tall = art.tall ? 1.7 : 1;
+    return base * (0.82 + (b.level || 1) * 0.09) * tall;
+  };
+
+  /* ---------- the city ---------- */
   function build() {
+    shadowTris = 0;
     staticV.length = 0;
+    skyV.length = 0;
     out = staticV;
     const g = game, N = GRID;
-    const flat = (x, y, c, h) => quad([x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [0, 1, 0], c);
-    quad([0, 0, 0], [0, 0, N], [N, 0, N], [N, 0, 0], [0, 1, 0], GROUND.grass);
     const roadAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && g.road[g.idx(x, y)] === 1;
+    const paved = (x, y) => roadAt(x - 1, y) || roadAt(x + 1, y) || roadAt(x, y - 1) || roadAt(x, y + 1);
+
+    /* ground */
+    const far = 300;
+    quad([-far, -.02, -far], [-far, -.02, N + far], [N + far, -.02, N + far], [N + far, -.02, -far], [0, 1, 0], GROUND.grass);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (roadAt(x, y)) { flat(x, y, GROUND.road, .01); continue; }
-      const near = roadAt(x - 1, y) || roadAt(x + 1, y) || roadAt(x, y - 1) || roadAt(x, y + 1);
-      if (near) flat(x, y, GROUND.kerb, .012);
+      const t = .97 + ((x * 7 + y * 13) % 5) * .012;
+      if (roadAt(x, y)) {
+        quad([x, .012, y], [x, .012, y + 1], [x + 1, .012, y + 1], [x + 1, .012, y], [0, 1, 0], shade(GROUND.road, t));
+        continue;
+      }
+      if (paved(x, y)) {
+        /* a raised kerb, with its own little wall facing the road */
+        const h = .11, c = shade(GROUND.kerb, t);
+        quad([x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [0, 1, 0], c);
+        if (roadAt(x, y - 1)) quad([x, 0, y], [x + 1, 0, y], [x + 1, h, y], [x, h, y], [0, 0, -1], shade(c, .78));
+        if (roadAt(x, y + 1)) quad([x + 1, 0, y + 1], [x, 0, y + 1], [x, h, y + 1], [x + 1, h, y + 1], [0, 0, 1], shade(c, .78));
+        if (roadAt(x - 1, y)) quad([x, 0, y + 1], [x, 0, y], [x, h, y], [x, h, y + 1], [-1, 0, 0], shade(c, .74));
+        if (roadAt(x + 1, y)) quad([x + 1, 0, y], [x + 1, 0, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [1, 0, 0], shade(c, .74));
+        continue;
+      }
+      /* plain grass is the big ground plane already */
     }
-    /* the sun leans south-west, so shadows fall north-east */
-    const SX = -.42, SZ = -.36;
+
+    /* lane markings, crossings and the tram rails */
+    const white = rgb('#e8e6de'), railCol = GROUND.rail;
+    for (let x = 0; x < N; x++) {
+      if (!roadAt(x, 47) || !roadAt(x, 48)) continue;
+      if (x % 2 === 0) quad([x + .3, .02, 47.94], [x + .85, .02, 47.94], [x + .85, .02, 48.06], [x + .3, .02, 48.06], [0, 1, 0], white);
+      const rail = x % 4 === 0 ? 1 : 0;
+      if (rail) {
+        quad([x, .018, TRAM_V - .2], [x + 1, .018, TRAM_V - .2], [x + 1, .018, TRAM_V - .16], [x, .018, TRAM_V - .16], [0, 1, 0], railCol);
+        quad([x, .018, TRAM_V + .16], [x + 1, .018, TRAM_V + .16], [x + 1, .018, TRAM_V + .2], [x, .018, TRAM_V + .2], [0, 1, 0], railCol);
+      }
+    }
+    for (let y = 0; y < N; y++) {
+      if (!roadAt(47, y) || !roadAt(48, y)) continue;
+      if (y % 2 === 0) quad([47.94, .02, y + .3], [47.94, .02, y + .85], [48.06, .02, y + .85], [48.06, .02, y + .3], [0, 1, 0], white);
+    }
+    /* zebra stripes at the crossroads */
+    for (const [cx, cy] of [[47, 47], [47, 48], [48, 47], [48, 48]]) {
+      if (!roadAt(cx, cy)) continue;
+      for (let i = 0; i < 5; i++) {
+        const z = cy + .1 + i * .18;
+        quad([cx + .08, .022, z], [cx + .92, .022, z], [cx + .92, .022, z + .09], [cx + .08, .022, z + .09], [0, 1, 0], white);
+      }
+    }
+
+    /* buildings */
     for (const b of g.buildings) {
       if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
-      const p = PALETTE[b.cat] || PALETTE.home;
+      const defn = BUILDINGS[b.type] || {};
+      const art = ART[defn.art] || ART[b.type] || {};
+      const pal = PALETTE[b.cat] || PALETTE.home;
+      const v = ((b.id || 0) * 37) % 11;
+      const wall = shade(rgb(art.wall || '#e8dfc9'), .95 + v * .012);
+      const roofCol = shade(rgb(art.roofc || '#8b6b52'), .95 + ((v * 7) % 5) * .02);
+      const x0 = b.x + .07, z0 = b.y + .07, x1 = b.x + b.w - .07, z1 = b.y + b.h - .07;
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       const h = heightOf(b);
-      const tint = .94 + ((b.x * 7 + b.y * 13) % 5) * .03;   // neighbouring houses are never identical
-      const x0 = b.x + .08, z0 = b.y + .08, x1 = b.x + b.w - .08, z1 = b.y + b.h - .08;
-      if (b.cat === 'park') {
-        for (let k = 0; k < 3; k++) {
-          const tx = b.x + .3 + ((k * 1.7) % Math.max(.2, b.w - .6));
-          const ty = b.y + .3 + ((k * 2.3) % Math.max(.2, b.h - .6));
-          const t = 1.6 + (k % 2) * .5;
-          quad([tx - .1, 0, ty], [tx - .1, 0, ty + .2], [tx - .1, t, ty + .2], [tx - .1, t, ty], [-1, 0, 0], [.30, .42, .24]);
-          quad([tx + .1, 0, ty], [tx + .1, 0, ty + .2], [tx + .1, t, ty + .2], [tx + .1, t, ty], [1, 0, 0], [.36, .50, .28]);
-          tri([tx - .8, t, ty - .8], [tx + .8, t, ty - .8], [tx, t + .9, ty + .1], [0, .8, -.4], [.34, .50, .26]);
-          tri([tx + .8, t, ty + .8], [tx - .8, t, ty + .8], [tx, t + .9, ty + .1], [0, .8, .4], [.26, .40, .20]);
+
+      if (art.roof === 'none') {
+        /* gardens, benches, statues: what the 2D sprite shows, roughly */
+        const kind = defn.art || b.type;
+        if (b.type === 'tree' || kind === 'tree') { tree(cx, cz, 1.15); continue; }
+        if (kind === 'lamp') {
+          cylinder(cx, cz, .11, 1.5, .035, 6, rgb('#4a4f52'));
+          box(cx - .07, cz - .07, cx + .07, cz + .07, 1.5, 1.62, rgb('#e8e2c8'), false, .8);
+          continue;
+        }
+        if (kind === 'bench') {
+          box(cx - .26, cz - .1, cx + .26, cz + .1, .14, .2, rgb('#8a6a4a'), false);
+          box(cx - .26, cz - .12, cx + .26, cz - .08, .2, .34, rgb('#7d5f42'), false);
+          continue;
+        }
+        if (kind === 'tramstop') {
+          box(cx - .42, cz - .16, cx + .42, cz + .16, 1.25, 1.33, rgb('#6d7f86'), false);
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+            cylinder(cx + sx * .38, cz + sz * .12, .11, 1.25, .022, 4, rgb('#5a6468'));
+          }
+          continue;
+        }
+        if (b.cat === 'park' || b.art === 'park' || b.art === 'rosegarden' || b.art === 'vineyard') {
+          quad([x0, .02, z0], [x1, .02, z0], [x1, .02, z1], [x0, .02, z1], [0, 1, 0], rgb('#7f9f5e'));
+          for (let k = 0; k < 3; k++) {
+            const tx = x0 + .35 + ((k * 1.7) % Math.max(.2, x1 - x0 - .7));
+            const tz = z0 + .35 + ((k * 2.3) % Math.max(.2, z1 - z0 - .7));
+            tree(tx, tz, .9 + (k % 2) * .25);
+          }
+        } else if (b.art === 'statue' || defn.art === 'statue') {
+          box(cx - .16, cz - .16, cx + .16, cz + .16, 0, .3, rgb('#b9b3a6'), false);
+          box(cx - .07, cz - .07, cx + .07, cz + .07, .3, .62, rgb('#6d7a6a'), false);
+        } else if (b.art === 'fountain' || defn.art === 'fountain' || b.art === 'mineralfountain') {
+          box(cx - .3, cz - .3, cx + .3, cz + .3, 0, .18, rgb('#cfc9bb'), false);
+          quad([cx - .24, .19, cz - .24], [cx + .24, .19, cz - .24], [cx + .24, .19, cz + .24], [cx - .24, .19, cz + .24], [0, 1, 0], rgb('#6f97b5'));
+        } else {
+          box(cx - .3, cz - .2, cx + .3, cz + .2, 0, Math.max(.16, h * .4), pal.wall, false);
         }
         continue;
       }
-      const gx = Math.floor(b.x + b.w / 2), gy = Math.floor(b.y + b.h / 2);
-      const paved = roadAt(gx - 1, gy) || roadAt(gx + 1, gy) || roadAt(gx, gy - 1) || roadAt(gx, gy + 1);
-      const floorCol = roadAt(gx, gy) ? GROUND.road : (paved ? GROUND.kerb : GROUND.grass);
-      quad([x0, .02, z0], [x1, .02, z0], [x1 + SX * h, .02, z1 + SZ * h], [x0 + SX * h, .02, z0 + SZ * h], [0, 1, 0], shade(floorCol, .62));
-      box(x0, z0, x1, z1, 0, h, shade(p.wall, tint), p.roof, true);
+
+      const gx = Math.floor(cx), gy = Math.floor(cz);
+      const floorCol = roadAt(gx, gy) ? GROUND.road : (paved(gx, gy) ? GROUND.kerb : GROUND.grass);
+      castShadow(x0, z0, x1, z1, h, shade(floorCol, .62));
+
+      box(x0, z0, x1, z1, 0, h, wall, true);
+
+      if (art.roof === 'gable') {
+        const rise = art.rise || .4;
+        gable(x0, z0, x1, z1, h, rise, (x1 - x0) >= (z1 - z0) ? 'x' : 'z', roofCol);
+        if (art.chimney) {
+          const chx = x0 + (x1 - x0) * .72, chz = z0 + (z1 - z0) * .28;
+          box(chx - .09, chz - .09, chx + .09, chz + .09, h, h + rise + .35, rgb('#a9776a'));
+        }
+        if (art.dormer) {
+          const dx = cx, dz = z0 + (z1 - z0) * .22;
+          box(dx - .16, dz - .16, dx + .16, dz + .16, h + .1, h + rise * .85, shade(wall, 1.02));
+          gable(dx - .16, dz - .16, dx + .16, dz + .16, h + rise * .85, .2, 'x', roofCol, .02);
+        }
+      } else if (art.roof === 'hip') {
+        hip(x0, z0, x1, z1, h, art.rise || .45, roofCol);
+        if (art.balcony) {
+          box(x0 + .1, z0 - .12, x0 + .55, z0 + .02, h * .55, h * .55 + .06, shade(wall, 1.04));
+        }
+      } else if (art.roof === 'dome') {
+        const r = Math.min(x1 - x0, z1 - z0) * .34;
+        quad([x0, h + .02, z0], [x1, h + .02, z0], [x1, h + .02, z1], [x0, h + .02, z1], [0, 1, 0], shade(roofCol, .82));
+        const drum = art.domes ? r * .5 : 0;
+        if (drum) cylinder(cx, cz, h, h + drum, r * .78, 10, shade(wall, 1.03));
+        dome(cx, cz, h + drum, r, r * .95, 10, roofCol);
+        if (art.domes) {
+          /* the gold cross above the altar */
+          const top = h + drum + r * .95;
+          box(cx - .015, cz - .015, cx + .015, cz + .015, top, top + .38, rgb('#e6c86a'), false, .35);
+          box(cx - .1, cz - .012, cx + .1, cz + .012, top + .26, top + .29, rgb('#e6c86a'), false, .35);
+          const dr = r * .42;
+          for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const px = cx + ox * (x1 - x0) * .3, pz = cz + oz * (z1 - z0) * .3;
+            cylinder(px, pz, h, h + .34, dr * .46, 8, shade(wall, .97));
+            dome(px, pz, h + .34, dr * .5, dr * .85, 8, roofCol);
+          }
+        }
+        if (art.minaret) {
+          const mx = x1 - .3, mz = z0 + .3;
+          cylinder(mx, mz, 0, h + 1.1, .11, 8, shade(wall, 1.02));
+          cone(mx, mz, h + 1.1, .14, .45, 8, roofCol);
+        }
+      } else {
+        /* flat roof: a dark deck inside a light parapet, plus a lift box */
+        const par = .13;
+        quad([x0, h + .02, z0], [x1, h + .02, z0], [x1, h + .02, z1], [x0, h + .02, z1], [0, 1, 0], shade(roofCol, .92));
+        const t = .07;
+        box(x0 - .02, z0 - .02, x1 + .02, z0 + t, h, h + par, shade(wall, .99), false);
+        box(x0 - .02, z1 - t, x1 + .02, z1 + .02, h, h + par, shade(wall, .99), false);
+        box(x0 - .02, z0 + t, x0 + t, z1 - t, h, h + par, shade(wall, .96), false);
+        box(x1 - t, z0 + t, x1 + .02, z1 - t, h, h + par, shade(wall, .96), false);
+        if (art.floors) box(cx - .22, cz - .18, cx + .22, cz + .18, h, h + .42, shade(roofCol, 1.05), false);
+        if (art.slab) box(cx - .5, cz - .25, cx + .5, cz + .25, h + par, h + .7, shade(wall, 1.03), false);
+        if (art.columns) {
+          for (let i = 0; i < 4; i++) {
+            const px = x0 + .18 + i * ((x1 - x0 - .36) / 3);
+            cylinder(px, z0 + .1, .11, h * .85, .055, 6, shade(wall, 1.06));
+          }
+        }
+        if (art.glassy) {
+          for (let f = 0; f < Math.min(4, Math.round(h / .5)); f++) {
+            const yy = .3 + f * .5;
+            quad([x0 - .012, yy, z0 + .05], [x0 - .012, yy, z1 - .05], [x0 - .012, yy + .3, z1 - .05], [x0 - .012, yy + .3, z0 + .05], [-1, 0, 0], GLASS, 1);
+          }
+        }
+      }
     }
+
+    /* trees along the pavement */
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (roadAt(x, y) || !paved(x, y)) continue;
+      if ((x * 5 + y * 3) % 11 !== 0) continue;
+      if (g.buildings.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)) continue;
+      tree(x + .5, y + .5, 1.05);
+    }
+
+    /* sky dome */
+    out = skyV;
+    const skyR = 240, seg = 16;
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
+      const y0 = -8, y1 = 90;
+      quad(
+        [Math.cos(a0) * skyR, y0, Math.sin(a0) * skyR], [Math.cos(a1) * skyR, y0, Math.sin(a1) * skyR],
+        [Math.cos(a1) * skyR, y1, Math.sin(a1) * skyR], [Math.cos(a0) * skyR, y1, Math.sin(a0) * skyR],
+        [0, 1, 0], [1, 1, 1]
+      );
+    }
+    out = staticV;
+
     buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(staticV), gl.STATIC_DRAW);
+    skyBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(skyV), gl.STATIC_DRAW);
   }
 
-  /* ---------- who is on the street right now ---------- */
-  const hex = c => {
-    const s = String(c || '#888888').replace('#', '');
-    const n = parseInt(s.length === 3 ? s.split('').map(x => x + x).join('') : s, 16) || 0x888888;
-    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
-  };
+  let skyBuf = null;
 
+  function sphere(cx, cy, cz, r, col) {
+    const seg = 7, rings = 4;
+    for (let i = 0; i < rings; i++) {
+      const t0 = -1 + 2 * i / rings, t1 = -1 + 2 * (i + 1) / rings;
+      const y0 = cy + t0 * r, y1 = cy + t1 * r;
+      const r0 = Math.sqrt(Math.max(0, 1 - t0 * t0)) * r, r1 = Math.sqrt(Math.max(0, 1 - t1 * t1)) * r;
+      for (let j = 0; j < seg; j++) {
+        const a0 = j / seg * 6.2832, a1 = (j + 1) / seg * 6.2832;
+        const nx = Math.cos((a0 + a1) / 2), nz = Math.sin((a0 + a1) / 2);
+        quad(
+          [cx + Math.cos(a0) * r0, y0, cz + Math.sin(a0) * r0],
+          [cx + Math.cos(a1) * r0, y0, cz + Math.sin(a1) * r0],
+          [cx + Math.cos(a1) * r1, y1, cz + Math.sin(a1) * r1],
+          [cx + Math.cos(a0) * r1, y1, cz + Math.sin(a0) * r1],
+          [nx * .7, (t0 + t1) * .5 + .3, nz * .7], shade(col, .9 + .16 * Math.max(0, nz) + .06 * (t0 + t1))
+        );
+      }
+    }
+  }
+
+  function tree(x, z, s) {
+    cylinder(x, z, .11, .62 * s, .055 * s, 5, rgb('#6f5237'));
+    sphere(x, 1.02 * s, z, .40 * s, rgb('#4e7a3e'));
+    sphere(x - .16 * s, .88 * s, z + .1 * s, .28 * s, rgb('#5d8a49'));
+    sphere(x + .17 * s, .92 * s, z - .12 * s, .26 * s, rgb('#46703a'));
+  }
+
+  /* ---------- the street ---------- */
   function actors() {
     dynV.length = 0;
     if (!renderer) return;
     out = dynV;
     for (const p of renderer.peds) {
       if (p.state === 'inside' || p.gone || p.boarding) continue;
-      box(p.x - .07, p.y - .07, p.x + .07, p.y + .07, 0, .38, hex(p.sh), null, false);
-      box(p.x - .05, p.y - .05, p.x + .05, p.y + .05, .40, .52, hex(p.sk), null, false);
+      const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
+      box(p.x - .055, p.y - .055, p.x + .055, p.y + .055, .12, .34, shirt, false);
+      box(p.x - .045, p.y - .045, p.x + .045, p.y + .045, .36, .48, skin, false);
+      const step = Math.sin(p.ph) * .045;
+      box(p.x - .05, p.y - .03 + step, p.x - .015, p.y + .03 + step, 0, .13, trouser, false);
+      box(p.x + .015, p.y - .03 - step, p.x + .05, p.y + .03 - step, 0, .13, trouser, false);
     }
     for (const c of renderer.cars) {
-      const col = hex(c.col), h = c.axis === 'h';
+      const col = rgb(c.col), h = c.axis === 'h';
       const px = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
       const pz = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
-      box(px - .26, pz - .13, px + .26, pz + .13, .03, .28, col, null, false);
-      quad([px - .14, .30, pz - .09], [px + .14, .30, pz - .09], [px + .14, .30, pz + .09], [px - .14, .30, pz + .09], [0, 1, 0], [.55, .68, .78]);
+      const L = h ? .27 : .13, W = h ? .13 : .27;
+      box(px - L, pz - W, px + L, pz + W, .06, .22, col, false);
+      box(px - L * .55, pz - W * .82, px + L * .55, pz + W * .82, .22, .34, shade(col, 1.05), false);
+      quad([px - L * .5, .345, pz - W * .6], [px + L * .5, .345, pz - W * .6],
+           [px + L * .5, .345, pz + W * .6], [px - L * .5, .345, pz + W * .6], [0, 1, 0], GLASS, 1);
+      const wheel = rgb('#2a2a2c');
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        box(px + sx * L * .55 - .05, pz + sz * W * .95 - .03, px + sx * L * .55 + .05, pz + sz * W * .95 + .03, 0, .12, wheel, false);
+      }
     }
     const [a, b] = renderer.tramSpan();
     if (b - a > 2) {
       const x = renderer.tramX();
-      box(x - 1.05, TRAM_V - .15, x + 1.05, TRAM_V + .15, .05, .58, [.94, .90, .79], null, false);
-      quad([x - 1.0, .60, TRAM_V - .16], [x + 1.0, .60, TRAM_V - .16], [x + 1.0, .60, TRAM_V + .16], [x - 1.0, .60, TRAM_V + .16], [0, 1, 0], [.82, .84, .86]);
+      box(x - 1.05, TRAM_V - .14, x + 1.05, TRAM_V + .14, .1, .62, rgb('#f2ecdb'), false);
+      box(x - 1.05, TRAM_V - .14, x + 1.05, TRAM_V + .14, .1, .22, rgb('#e8b64c'), false);
+      quad([x - .95, .62, TRAM_V - .15], [x + .95, .62, TRAM_V - .15], [x + .95, .62, TRAM_V + .15], [x - .95, .62, TRAM_V + .15], [0, 1, 0], rgb('#b9bec2'));
     }
     out = staticV;
     if (!dbuf) dbuf = gl.createBuffer();
@@ -209,7 +600,7 @@ const Sofia3D = (() => {
   }
 
   function resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
@@ -220,31 +611,69 @@ const Sofia3D = (() => {
 
   function bind(b, n) {
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
-    const stride = 9 * 4;
+    const stride = 10 * 4;
     gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, stride, 0);
     gl.enableVertexAttribArray(loc.nrm); gl.vertexAttribPointer(loc.nrm, 3, gl.FLOAT, false, stride, 12);
     gl.enableVertexAttribArray(loc.col); gl.vertexAttribPointer(loc.col, 3, gl.FLOAT, false, stride, 24);
-    gl.drawArrays(gl.TRIANGLES, 0, n / 9);
+    gl.enableVertexAttribArray(loc.em); gl.vertexAttribPointer(loc.em, 1, gl.FLOAT, false, stride, 36);
+    gl.drawArrays(gl.TRIANGLES, 0, n / 10);
+  }
+
+  /* the sun goes round with the game clock */
+  function sky() {
+    const d = game && game.dayTime ? game.dayTime() : .45;
+    const a = (d - .5) * Math.PI * 1.6;
+    const up = Math.max(.34, .58 + Math.cos(a) * .22);
+    sun.dir = [-Math.sin(a) * .85, up, .5];
+    const l = Math.hypot(sun.dir[0], sun.dir[1], sun.dir[2]);
+    sun.dir = sun.dir.map(v => v / l);
+    const night = game && game.nightFactor ? game.nightFactor() : 0;
+    sun.night = night;
+    const warm = Math.max(0, 1 - up * 1.6);
+    const dayCol = mix([1, .93, .78], [1, .99, .95], Math.min(1, up * 1.3));
+    sun.col = mix(mix(dayCol, [1, .72, .45], warm * .8), [.34, .42, .62], night).map(v => v * .74 * (1 - night * .55));
+    const skyTop = mix(mix([.36, .55, .82], [.5, .62, .82], warm * .5), [.05, .08, .16], night);
+    const skyLow = mix(mix([.72, .82, .9], [.96, .78, .6], warm * .7), [.12, .16, .28], night);
+    return { top: skyTop, low: skyLow, night };
   }
 
   function frame() {
     raf = requestAnimationFrame(frame);
     const aspect = resize();
-    gl.clearColor(0, 0, 0, 0);
+    const sk = sky();
+    gl.clearColor(sk.low[0], sk.low[1], sk.low[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
 
     const cp = Math.cos(cam.pitch), eye = [
       cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
       cam.ty + Math.sin(cam.pitch) * cam.dist,
       cam.tz + Math.cos(cam.yaw) * cp * cam.dist
     ];
-    const mvp = mul(perspective(.72, aspect, .5, 400), lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]));
+    const mvp = mul(perspective(.72, aspect, .5, 700), lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]));
     gl.useProgram(prog);
     gl.uniformMatrix4fv(loc.mvp, false, mvp);
-    gl.uniform3f(loc.light, .38, .86, .34);
+    gl.uniform3f(loc.sun, sun.dir[0], sun.dir[1], sun.dir[2]);
+    gl.uniform3f(loc.sunCol, sun.col[0], sun.col[1], sun.col[2]);
+    gl.uniform3f(loc.sky, sk.top[0] * .58 + .2, sk.top[1] * .58 + .19, sk.top[2] * .58 + .19);
+    gl.uniform3f(loc.ground, .24, .24, .19);
     gl.uniform3f(loc.eye, eye[0], eye[1], eye[2]);
-    gl.uniform3f(loc.sky, .68, .78, .88);
+    gl.uniform3f(loc.fogCol, sk.low[0], sk.low[1], sk.low[2]);
+    gl.uniform1f(loc.night, sk.night);
+
+    /* sky: unlit, no depth */
+    gl.disable(gl.DEPTH_TEST);
+    gl.uniform1f(loc.flat, 1);
+    gl.disableVertexAttribArray(loc.em);
+    gl.vertexAttrib1f(loc.em, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+    gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, 40, 0);
+    gl.enableVertexAttribArray(loc.nrm); gl.vertexAttribPointer(loc.nrm, 3, gl.FLOAT, false, 40, 12);
+    gl.enableVertexAttribArray(loc.col); gl.vertexAttribPointer(loc.col, 3, gl.FLOAT, false, 40, 24);
+    gl.drawArrays(gl.TRIANGLES, 0, skyV.length / 10);
+
+    /* the city, then the people in it */
+    gl.enable(gl.DEPTH_TEST);
+    gl.uniform1f(loc.flat, 0);
     bind(buf, staticV.length);
     actors();
     bind(dbuf, dynV.length);
@@ -259,7 +688,7 @@ const Sofia3D = (() => {
     canvas.addEventListener('pointermove', e => {
       if (!drag) return;
       cam.yaw -= (e.clientX - drag.x) * .008;
-      cam.pitch = Math.max(.18, Math.min(1.35, cam.pitch + (e.clientY - drag.y) * .006));
+      cam.pitch = Math.max(.16, Math.min(1.4, cam.pitch + (e.clientY - drag.y) * .006));
       drag = { x: e.clientX, y: e.clientY };
     });
     const stop = () => { drag = null; };
@@ -267,7 +696,7 @@ const Sofia3D = (() => {
     canvas.addEventListener('pointercancel', stop);
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
-      cam.dist = Math.max(14, Math.min(150, cam.dist + Math.sign(e.deltaY) * 6));
+      cam.dist = Math.max(12, Math.min(160, cam.dist + Math.sign(e.deltaY) * 6));
     }, { passive: false });
   }
 
@@ -276,7 +705,7 @@ const Sofia3D = (() => {
     renderer = r;
     if (!canvas) {
       canvas = document.getElementById('gl3d');
-      gl = canvas.getContext('webgl', { antialias: true, alpha: true });
+      gl = canvas.getContext('webgl', { antialias: true, alpha: false });
       if (!gl) return false;
       prog = gl.createProgram();
       gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
@@ -284,10 +713,13 @@ const Sofia3D = (() => {
       gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
       loc = {
-        mvp: gl.getUniformLocation(prog, 'uMVP'), light: gl.getUniformLocation(prog, 'uLight'),
-        eye: gl.getUniformLocation(prog, 'uEye'), sky: gl.getUniformLocation(prog, 'uSky'),
+        mvp: gl.getUniformLocation(prog, 'uMVP'), sun: gl.getUniformLocation(prog, 'uSun'),
+        sunCol: gl.getUniformLocation(prog, 'uSunCol'), sky: gl.getUniformLocation(prog, 'uSky'),
+        ground: gl.getUniformLocation(prog, 'uGround'), eye: gl.getUniformLocation(prog, 'uEye'),
+        flat: gl.getUniformLocation(prog, 'uFlat'), fogCol: gl.getUniformLocation(prog, 'uFogCol'),
+        night: gl.getUniformLocation(prog, 'uNight'),
         pos: gl.getAttribLocation(prog, 'aPos'), nrm: gl.getAttribLocation(prog, 'aNrm'),
-        col: gl.getAttribLocation(prog, 'aCol')
+        col: gl.getAttribLocation(prog, 'aCol'), em: gl.getAttribLocation(prog, 'aEm')
       };
       orbit();
     }
@@ -307,6 +739,6 @@ const Sofia3D = (() => {
     get running() { return !!raf; },
     setTarget(x, y) { cam.tx = x; cam.tz = y; cam.ty = 1.2; },
     get cam() { return cam; },
-    get counts() { return { city: staticV.length / 9, street: dynV.length / 9 }; }
+    get counts() { return { city: staticV.length / 10, street: dynV.length / 10, shadows: shadowTris }; }
   };
 })();

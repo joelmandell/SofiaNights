@@ -532,6 +532,35 @@ async def main():
         zoomed = await pg.evaluate("() => __sn.renderer.z")
         res.append(("PASS " if zoomed > 1.4 else "FAIL ") + "pinch zooms :: " + f"{zoomed:.2f}")
 
+        # ---- 3D preview ----
+        before_err = len(errs)
+        await pg.evaluate("""() => {
+          const R = __sn.renderer;
+          if (!R.peds.length) for (let i = 0; i < 6; i++) R.peds.push(R.makePed(46 + i * .4, 45));
+          __sn.UI.open3D();
+        }""")
+        await pg.wait_for_timeout(500)
+        st = await pg.evaluate("""() => ({ on: Sofia3D.running, counts: Sofia3D.counts })""")
+        res.append(("PASS " if st["on"] else "FAIL ") + "3D view starts")
+        res.append(("PASS " if st["counts"]["city"] > 3000 else "FAIL ") +
+                   "3D city has geometry :: " + str(st["counts"]["city"]))
+        res.append(("PASS " if st["counts"]["street"] > 0 else "FAIL ") +
+                   "3D street has people :: " + str(st["counts"]["street"]))
+        res.append(("PASS " if st["counts"]["shadows"] > 0 else "FAIL ") +
+                   "3D buildings cast shadows :: " + str(st["counts"]["shadows"]))
+
+        night = await pg.evaluate("""() => {
+          const t0 = __sn.game.t;
+          __sn.game.t = 900;
+          return { night: __sn.game.nightFactor(), t: __sn.game.t };
+        }""")
+        await pg.wait_for_timeout(300)
+        res.append(("PASS " if night["night"] > .9 and len(errs) == before_err else "FAIL ") +
+                   "3D draws the night :: " + str(night["night"]))
+
+        off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
+        res.append(("PASS " if not off else "FAIL ") + "3D view stops")
+
         fails = [r for r in res if r.startswith("FAIL")]
         print("\n".join(res))
         print("\nSUMMARY", len(res) - len(fails), "passed,", len(fails), "failed")

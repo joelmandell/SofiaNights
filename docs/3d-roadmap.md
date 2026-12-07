@@ -36,19 +36,21 @@ look at Sofia from an angle the 2D renderer cannot show.
 
 ## The order of work
 
-1. **Meshes instead of boxes.** Replace `box()` with real geometry per building
-   type: gables, balconies, chimneys, the cathedral's domes, the NDK's slabs. The
-   art direction is already settled by the 2D sprites; the job is translating it.
-   Author them as small JS builders (no binary assets, keeps the APK small) or as
-   glTF if the size budget allows.
+1. **Meshes instead of boxes.** Started in 2.7: houses are built from walls, a
+   gable or hip roof, a chimney and a dormer; blocks get a parapet, a dark roof
+   deck and a lift box; the cathedral gets a drum, a gold dome, four corner domes
+   and a cross; gardens, lamps, benches and tram stops have their own shapes.
+   Still open: the NDK's slabs, the parliament's columns at full size, glTF
+   models for the landmark set, and a mesh budget per district.
 2. **A shared camera.** The renderer and the game both need one camera model:
    position, yaw, pitch, zoom, and a `worldToScreen` / `screenToWorld` pair. The
    tilt added in 2.5 is the first half of that; the 3D camera is the second.
    Unifying them means one set of gestures and one set of culling bounds.
-3. **Lighting that matches the sky.** The 2D renderer already knows the hour, the
-   weather and the snow. Feed the same values into the 3D light direction, colour
-   and fog so dawn, storm and snowfall look right from any angle. Shadow maps next,
-   once the geometry is real.
+3. **Lighting that matches the sky.** Done in 2.7 for the sun: direction, colour,
+   ambient, fog and the lit windows all come from `game.dayTime()` and
+   `nightFactor()`, so the 3D city has dawn, noon, dusk and night. Still open:
+   weather (rain, snow on roofs, storm light) and real shadow maps instead of the
+   projected hull, which cannot fall across a neighbour's wall.
 4. **Population and traffic in 3D.** Done in 2.6 as boxes: people, cars and the
    tram are drawn from the live simulation each frame. What is left is quality and
    cost — instanced meshes instead of a rebuilt buffer, real figures with legs and

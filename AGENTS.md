@@ -180,7 +180,7 @@ installed ones.
 - `tools/make-icon.py` renders the launcher icon (Kazanlak rose) with headless
   Chromium — no Pillow/ImageMagick. It writes `tools/icon.svg`, `docs/icon.png`
   and every `mipmap-*/ic_launcher*.png`.
-- `tools/test-game.py` covers 106 checks including a CDP touch pinch that asserts
+- `tools/test-game.py` covers 112 checks including a CDP touch pinch that asserts
   the zoom anchor does not drift.
 - `$GITHUB_TOKEN` may be absent/expired in a sandbox; the git credential helper
   token still works for the REST API:
@@ -218,10 +218,21 @@ installed ones.
   consistently. Never use `HH`/`TH` directly in scene code.
 - Tilting must hold the world point under the screen centre still; the update loop
   rescales `cam.y` by `hh1/hh0` to do it.
-- `render3d.js` is a WebGL prototype of the same city (Settings → 3D view). It
+- `render3d.js` is a WebGL renderer of the same city (Settings → 3D view). It
   reads `game` and `renderer` directly and must never own simulation state. The
   static city mesh is rebuilt in `build()`; people, cars and the tram are rebuilt
   into a reused dynamic buffer every frame in `actors()`.
+- Geometry goes through `tri`/`quad` into `out`, which points at `staticV` during
+  `build()` and `dynV` during `actors()`; vertex layout is pos, normal, colour,
+  emissive (10 floats). `em` is what makes windows and lamps glow at night.
+- Building art comes from `BUILDINGS[b.type].art`, never `b.art` — instances only
+  carry `type`. `ART` maps an art id to a roof kind (`gable`, `hip`, `dome`,
+  `flat`, `none`); unknown ids fall back to a flat roof.
+- `sun` is recomputed every frame from `game.dayTime()` / `nightFactor()`, so the
+  3D light, sky and lit windows agree with the 2D city. Shadows are convex hulls
+  of the footprint plus its projection along `sun.dir`, drawn just above the kerb.
+- The 3D canvas renders at most at 1.5 device pixel ratio; the shader does the
+  lighting per vertex and the fog per fragment.
 - Pedestrians are separated in `separatePeds()` after every update, using the grid
   from `buildPedGrid()`. Boarders are obstacles but are never pushed; queue members
   are nudged gently so they still reach their slot. `queuePoint()` must always

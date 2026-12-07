@@ -99,10 +99,17 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   vertical drag tips the world between a low street-level look and a flatter,
   more map-like one. The middle of the screen stays put while it moves.
 - **3D preview (beta)** — Settings → *3D view* renders the same city in WebGL
-  from an orbitable perspective camera: extruded buildings with pitched roofs and
-  window panes, pavements, trees, sun shadows on the ground, and the street alive
-  with pedestrians, cars and the tram moving through it. It is the first step
-  towards a full three-dimensional city; see the roadmap in `docs/3d-roadmap.md`.
+  from an orbitable perspective camera. Houses get gable and hip roofs with
+  chimneys, dormers and balconies; panel blocks get flat roofs with a parapet and
+  a lift box; the cathedral gets its drum, gold dome, four corner domes and cross.
+  Streets have raised kerbs, lane markings, zebra crossings and tram rails, trees
+  have trunks and leafy crowns, and every building throws a shadow away from the
+  sun.
+- **Light that follows the clock** — the 3D sun rises, crosses the sky and sets
+  with the game's own day. At dusk the light turns orange, the sky darkens, and
+  the windows come on one by one: a different handful in every building, warm
+  amber, the way a real street lights up. Street lamps glow too. See the roadmap
+  in `docs/3d-roadmap.md`.
 - **Clear building rules** — while you place a building the edge of your city is
   drawn as a golden line, and a blocked spot tells you exactly why: closed land,
   water, something already standing there, or a landmark Sofia only has one of.
@@ -145,6 +152,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 | A crowded pavement |
 | --- |
 | <img src="docs/screenshots/20-crowd.png" width="260"> |
+
+| 3D at noon | 3D at night | Landmarks in 3D |
+| --- | --- | --- |
+| <img src="docs/screenshots/19-3d.png" width="220"> | <img src="docs/screenshots/21-3d-night.png" width="220"> | <img src="docs/screenshots/22-3d-landmarks.png" width="220"> |
 
 ## Install the APK
 
@@ -189,7 +200,7 @@ project layout and the verification steps.
 ### Verify
 
 ```bash
-python3 tools/test-game.py     # 106 headless gameplay assertions
+python3 tools/test-game.py     # 112 headless gameplay assertions
 python3 tools/capture.py       # regenerate docs/screenshots from the real game
 ```
 
