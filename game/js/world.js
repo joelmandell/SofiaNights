@@ -37,6 +37,9 @@ class Game {
     this.starving = false;
     this.landmarksPlaced = 0;
     this.tutorial = 0;
+    /* the pedometer: steps counted, the tenths of a material carried over,
+       and whether it is running */
+    this.steps = { on: false, total: 0, today: 0, day: '', carry: 0 };
     this.floats = [];
     this.soundOn = true;
     this.geoOn = false;      // real-city walking (see geo.js)
@@ -656,7 +659,7 @@ class Game {
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
         t: this.t, weather: this.weather, tutorial: this.tutorial, soundOn: this.soundOn,
-        geoOn: this.geoOn, view3d: this.view3d,
+        geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
         buildings: this.buildings.map(b => ({
@@ -697,6 +700,7 @@ class Game {
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
       this.geoOn = data.geoOn === true;
+      this.steps = Object.assign({ on: false, total: 0, today: 0, day: '', carry: 0 }, data.steps || {});
       this.view3d = data.view3d !== false;
       this.landmarksPlaced = 0;
       const legacy = data.v === 1;

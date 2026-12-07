@@ -137,6 +137,7 @@ const I = {
   cube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 8 4.4v9.2L12 21l-8-4.4V7.4z"/><path d="M4 7.4 12 12l8-4.6M12 12v9"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21.5s7-6.2 7-11.3A7 7 0 0 0 5 10.2c0 5.1 7 11.3 7 11.3z"/><circle cx="12" cy="10" r="2.6"/></svg>',
   walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.4" r="1.9"/><path d="M11 21l1.8-5.2-2.4-2.4.9-4.2 3.2 2 2.5.9"/><path d="M9.6 9.6 7.2 12l.8 3.4"/><path d="M12.8 15.8 15.6 21"/></svg>',
+  foot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 3.2c2 0 3.3 1.8 3.3 4.2 0 1.3-.3 2.3-.7 3.3-.3.9-.4 1.6-.4 2.4 0 1.5-.9 2.4-2.2 2.4S4.4 14.6 4.4 13.1c0-.8-.1-1.5-.4-2.4-.4-1-.7-2-.7-3.3 0-2.4 1.3-4.2 3.3-4.2Z"/><circle cx="16" cy="18.4" r="2.3"/><circle cx="10" cy="19.4" r="1.5"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3.5a5.5 5.5 0 0 0-3 10.1V15h6v-1.4A5.5 5.5 0 0 0 12 3.5z"/></svg>'
 };
 function icon(name, cls) { return `<span class="ic ${cls || ''}">${I[name] || ''}</span>`; }

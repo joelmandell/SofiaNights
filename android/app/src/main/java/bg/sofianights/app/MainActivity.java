@@ -4,6 +4,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -39,6 +43,11 @@ public class MainActivity extends Activity {
     private LocationManager lm;
     private LocationListener geoListener;
     private static final int GEO_PERM = 71;
+    private static final int STEP_PERM = 72;
+    private SensorManager sensors;
+    private SensorEventListener stepListener;
+    private float stepBase = -1f;
+    private boolean stepsWanted = false;
 
     /**
      * Weather proxy for the web layer. The WebView keeps its default
@@ -92,6 +101,104 @@ public class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    /**
+     * Pedometer. The phone counts the steps; the game pays for them. Nothing
+     * leaves the device and the count is only ever a delta since the last
+     * batch, so a reboot cannot be mistaken for a walk.
+     */
+    public class StepBridge {
+        @JavascriptInterface
+        public boolean available() {
+            SensorManager m = (SensorManager) getSystemService(SENSOR_SERVICE);
+            return m != null && (m.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
+                    || m.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null);
+        }
+
+        @JavascriptInterface
+        public String status() { return hasStepPerm() ? "granted" : "unknown"; }
+
+        @JavascriptInterface
+        public void ask() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (!hasStepPerm() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION}, STEP_PERM);
+                    } else {
+                        startSteps();
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void start() { runOnUiThread(new Runnable() { public void run() { startSteps(); } }); }
+
+        @JavascriptInterface
+        public void stop() { runOnUiThread(new Runnable() { public void run() { stopSteps(); } }); }
+    }
+
+    private boolean hasStepPerm() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true;
+        return checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void startSteps() {
+        stepsWanted = true;
+        if (!hasStepPerm()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION}, STEP_PERM);
+            }
+            return;
+        }
+        if (sensors == null) sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+        if (sensors == null) return;
+        if (stepListener == null) {
+            stepListener = new SensorEventListener() {
+                @Override
+                public void onSensorChanged(SensorEvent e) {
+                    if (e.sensor.getType() == Sensor.TYPE_STEP_COUNTER) {
+                        float total = e.values[0];
+                        /* the first reading is the whole day: it is the baseline,
+                           not a walk we owe money for */
+                        if (stepBase < 0) { stepBase = total; return; }
+                        int delta = Math.round(total - stepBase);
+                        if (delta > 0) { stepBase = total; deliverSteps(delta); }
+                    } else if (e.sensor.getType() == Sensor.TYPE_STEP_DETECTOR) {
+                        deliverSteps(1);
+                    }
+                }
+                @Override public void onAccuracyChanged(Sensor s, int a) { }
+            };
+        }
+        Sensor counter = sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        if (counter != null) {
+            stepBase = -1f;
+            sensors.registerListener(stepListener, counter, SensorManager.SENSOR_DELAY_NORMAL);
+            return;
+        }
+        Sensor detector = sensors.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        if (detector != null) sensors.registerListener(stepListener, detector, SensorManager.SENSOR_DELAY_NORMAL);
+    }
+
+    private void stopSteps() {
+        stepsWanted = false;
+        if (sensors != null && stepListener != null) {
+            try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
+        }
+    }
+
+    private void deliverSteps(final int n) {
+        if (web == null || n <= 0) return;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) {
+                    web.evaluateJavascript("try{SofiaSteps.update(" + n + ")}catch(e){}", null);
+                }
+            }
+        });
     }
 
     /**
@@ -176,6 +283,15 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] granted) {
         super.onRequestPermissionsResult(code, perms, granted);
+        if (code == STEP_PERM) {
+            boolean any = false;
+            for (int g : granted) if (g == PackageManager.PERMISSION_GRANTED) any = true;
+            if (any) startSteps();
+            else if (web != null) {
+                web.evaluateJavascript("try{SofiaSteps.stop()}catch(e){}", null);
+            }
+            return;
+        }
         if (code != GEO_PERM) return;
         boolean any = false;
         for (int g : granted) if (g == PackageManager.PERMISSION_GRANTED) any = true;
@@ -246,6 +362,7 @@ public class MainActivity extends Activity {
         s.setGeolocationEnabled(true);
         web.addJavascriptInterface(new WeatherBridge(), "AndroidWeather");
         web.addJavascriptInterface(new GeoBridge(), "AndroidGeo");
+        web.addJavascriptInterface(new StepBridge(), "AndroidSteps");
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -303,7 +420,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (stepsWanted) startSteps();
+    }
+
+    @Override
     protected void onPause() {
+        /* the sensor costs battery; the count resumes from where it stopped */
+        if (sensors != null && stepListener != null) {
+            try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
+        }
         if (web != null) {
             web.evaluateJavascript("window.SofiaNights && SofiaNights.save && SofiaNights.save()", null);
         }

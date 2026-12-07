@@ -105,6 +105,16 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   `drawGround()` — inside the tile loop, neighbouring tiles' bleed paints over
   it and leaves stripes. Roofs use `getSnowSprite()`, a source-atop white
   gradient over the top of the sprite, cached in `SNOW_CACHE`.
+- **The 3D view draws the same weather.** `render3d.js` keeps `uSnow` and
+  `uWet` as fragment-only uniforms: `uSnow` is read straight from
+  `renderer.snow`, so the two views always agree about how deep the snow is,
+  and `uWet` eases toward 1 while `game.weather` is rain or storm. Snow whitens
+  whatever faces the sky (`n.y^2`), dusts the walls, and is dimmed at night;
+  rain darkens and slicks the flat faces and boosts the specular. A **negative
+  emissive** (`em: -.72`) marks a surface that sheds snow — roads and kerbs keep
+  their colour while the verges go white, exactly as the board's `.3` alpha
+  does. The shader clamps `max(vEm, 0)` for lamps and sheen, so a negative value
+  is never light.
 - `js/music.js` is a playlist player, not a synth: `TRACKS` holds the seven
   CC0/CC BY/public-domain records with `tags`, `MOOD_TAGS` maps weather to wanted
   tags (there is deliberately no `dark` tag — the game stays cheerful),
@@ -133,6 +143,25 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
 - Cars obey the signals: they share `trafficPhase()` with the lamps (corners 0/2
   = E-W, 1/3 = N-S) and clamp at `CAR_STOP_LO/HI` instead of stepping past, so a
   long frame cannot teleport one through a red light.
+
+## Pedometer
+
+- `game/js/steps.js` (`Steps`) pays **one euro and a tenth of a material per
+  real step**. Materials are whole numbers in the purse, so `carry` holds the
+  tenths and pays out when the tenth one lands — ten steps is one material,
+  exactly. State lives in `game.steps` (`{on, total, today, day, carry}`) and
+  rides in the normal save.
+- Two sources: `AndroidSteps` (`MainActivity.StepBridge`, `TYPE_STEP_COUNTER`
+  with `TYPE_STEP_DETECTOR` as a fallback, `ACTIVITY_RECOGNITION` on API 29+)
+  sends **deltas** via `SofiaSteps.update(n)`, so a reboot or a day of walking
+  before the game opened can never be paid twice; and `devicemotion` on the web,
+  where `onMotion()` compares a fast and a slow average of `|a| - 9.81` and
+  needs a trough to re-arm (280 ms refractory).
+- `Steps.update()` ignores batches over 4000 steps as a bad read. `Steps.grant()`
+  is the only place that touches the purse, and `Steps.onChange` is what the UI
+  listens to (`UI.onSteps` refreshes the chip and toasts every ten steps).
+- The panel sits at the top of the Walk Sofia modal (`UI.stepsBody()`) because
+  it needs no GPS; `#steps-chip` shows today's count while it runs.
 
 ## The tramway
 
@@ -231,6 +260,15 @@ installed ones.
   `renderer` directly and must never own simulation state. The static city mesh
   is rebuilt in `build()`; people, cars and the tram are rebuilt into a reused
   dynamic buffer every frame in `actors()` and drawn with instancing.
+- **The glass is the board's glass.** `gestures()` in `render3d.js` binds the
+  pointer events on `#gl3d`: one finger pans, two pinch and pan together, a tap
+  picks a tile, a double tap zooms, the wheel zooms at the cursor. It must not
+  orbit yaw or pitch — the camera is the board's camera and rotating it breaks
+  the 2D/3D agreement that the whole view rests on. Pan and pinch are
+  **anchored**: the ground point grabbed at the start of the gesture is held
+  under the finger (`hold()`), because an incremental pan drifts as soon as the
+  zoom changes under it. `Sofia3D.panScreen`, `zoomAt`, `groundAt` and
+  `gesture()` are exported for the tests, which dispatch real `PointerEvent`s.
 - **Chunked static mesh.** `build()` does not make one buffer: the board is cut
   into 24-tile squares (`CHUNK`, `chunks` keyed by `chunkKey(x, z)`), and each
   square owns two layers — `g` (roads, kerbs, markings, field patches: rebuilt

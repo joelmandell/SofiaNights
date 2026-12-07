@@ -800,6 +800,108 @@ async def main():
         res.append(("PASS " if centre["panned"] > slack and centre["after"] <= slack else "FAIL ") +
                    "3D centre button finds the city again :: " + str(centre))
 
+        # ---- gestures in 3D: a drag pans, a pinch zooms, both keep the city
+        # under the finger. These dispatch real pointer events at the canvas. -
+        gestures = await pg.evaluate("""() => {
+          const c = document.getElementById('gl3d');
+          const ev = (t, id, x, y) => c.dispatchEvent(new PointerEvent(t, {
+            pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }));
+          const at = (x, z) => Sofia3D.project(x, 0, z);
+          if (!Sofia3D.running) return { skipped: true };
+          Sofia3D.focusCity();
+          const w = c.clientWidth, h = c.clientHeight;
+          const sx = w / 2, sy = h / 2;
+          const cam0 = { tx: Sofia3D.cam.tx, tz: Sofia3D.cam.tz, d: Sofia3D.cam.dist };
+
+          /* the ground point under the finger must stay under the finger */
+          const probe = { x: cam0.tx, z: cam0.tz };
+          const before = at(probe.x, probe.z);
+          ev('pointerdown', 11, sx, sy);
+          for (let i = 1; i <= 12; i++) ev('pointermove', 11, sx + i * 5, sy + i * 3);
+          ev('pointerup', 11, sx + 60, sy + 36);
+          const after = at(probe.x, probe.z);
+          const drag = { dx: after.x - before.x, dy: after.y - before.y,
+                         moved: Math.hypot(Sofia3D.cam.tx - cam0.tx, Sofia3D.cam.tz - cam0.tz) };
+
+          /* pinch out with two fingers: the zoom must come in, and the ground
+             point between the fingers must not slide away */
+          const d0 = Sofia3D.cam.dist;
+          const midX = w / 2, midY = h / 2;
+          const grabbed = Sofia3D.groundAt(midX, midY);
+          const p0 = at(grabbed.x, grabbed.z);
+          ev('pointerdown', 21, midX - 40, midY);
+          ev('pointerdown', 22, midX + 40, midY);
+          for (let i = 1; i <= 12; i++) {
+            ev('pointermove', 21, midX - 40 - i * 5, midY);
+            ev('pointermove', 22, midX + 40 + i * 5, midY);
+          }
+          ev('pointerup', 21, midX - 100, midY);
+          ev('pointerup', 22, midX + 100, midY);
+          const p1 = at(grabbed.x, grabbed.z);
+          const d1 = Sofia3D.cam.dist;
+          Sofia3D.focusCity();
+          return { skipped: false, drag, zoom: { from: d0, to: d1 },
+                   slide: { x: Math.abs(p1.x - midX), y: Math.abs(p1.y - midY) } };
+        }""")
+        if gestures["skipped"]:
+            res.append(("FAIL ", "3D drag pans the city", "the 3D view was not running"))
+        else:
+            d = gestures["drag"]
+            res.append(("PASS " if abs(d["dx"] - 60) <= 6 and abs(d["dy"] - 36) <= 6 else "FAIL ") +
+                       "3D drag pans the city :: finger 60,36 px, city moved " +
+                       f"{d['dx']:.0f},{d['dy']:.0f}")
+            z = gestures["zoom"]
+            res.append(("PASS " if z["to"] < z["from"] * .9 else "FAIL ") +
+                       "3D pinch zooms in :: " + f"{z['from']:.1f} -> {z['to']:.1f}")
+            res.append(("PASS " if gestures["slide"]["x"] <= 8 and gestures["slide"]["y"] <= 8 else "FAIL ") +
+                       "3D pinch holds the point between the fingers :: " + str(gestures["slide"]))
+
+        # ---- the pedometer: a step is a euro and a tenth of a material ----
+        ped = await pg.evaluate("""() => {
+          const g = __sn.game, S = Steps;
+          const c0 = g.res.coins, m0 = g.res.mats;
+          S.grant(10);
+          const ten = { coins: g.res.coins - c0, mats: g.res.mats - m0, carry: S.carry };
+          S.grant(4);
+          const four = { coins: g.res.coins - c0 - ten.coins, mats: g.res.mats - m0 - ten.mats,
+                         carry: S.carry, steps: S.steps, today: S.today };
+          S.persist(true);
+          const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+          const saved = raw.steps || {};
+          return { ten, four, saved, source: S.source, avail: S.available() };
+        }""")
+        res.append(("PASS " if ped["ten"]["coins"] == 10 and ped["ten"]["mats"] == 1 else "FAIL ") +
+                   "pedometer pays a euro and a material every ten steps :: " + str(ped["ten"]))
+        res.append(("PASS " if ped["four"]["mats"] == 0 and abs(ped["four"]["carry"] - .4) < 1e-6 else "FAIL ") +
+                   "pedometer carries the tenths :: " + str(ped["four"]))
+        res.append(("PASS " if ped["saved"].get("total") == ped["four"]["steps"] else "FAIL ") +
+                   "pedometer steps are saved :: " + str(ped["saved"].get("total")))
+
+        walk = await pg.evaluate("""async () => {
+          const S = Steps, g = __sn.game;
+          const c0 = g.res.coins, s0 = S.steps;
+          S.start();
+          const send = async (z, ms) => {
+            window.dispatchEvent(new DeviceMotionEvent('devicemotion',
+              { accelerationIncludingGravity: { x: 0, y: 0, z: z } }));
+            await new Promise(r => setTimeout(r, ms));
+          };
+          for (let i = 0; i < 24; i++) {
+            await send(14.8, 20);            /* the foot lands */
+            await send(9.81, 20);
+            await send(8.8, 20);             /* the trough that re-arms */
+            await send(9.81, 20);
+            await send(9.81, 20);
+            await send(9.81, 20);
+          }
+          const walked = S.steps - s0;
+          const paid = g.res.coins - c0;
+          S.stop();
+          return { walked, paid, on: S.on };
+        }""")
+        res.append(("PASS " if walk["walked"] >= 3 and walk["paid"] == walk["walked"] and not walk["on"] else "FAIL ") +
+                   "a simulated walk pays the steps :: " + str(walk))
+
         # a city that outgrows the screen: the camera must stay inside it, not
         # back off into the fog until the player sees nothing but sky
         sprawl = await pg.evaluate("""() => {

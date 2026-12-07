@@ -45,6 +45,11 @@
 
     UI.init(game, renderer);
 
+    /* the pedometer: it pays into the same purse the city does */
+    Steps.init(game);
+    Steps.onChange = p => { try { UI.onSteps(p); } catch (e) { console.warn(e); } };
+    UI.refreshSteps();
+
     // live weather for Sofia: once at boot, then every three hours
     SofiaWeather.init(game);
     SofiaWeather.onChange = () => UI.refreshWeatherChip();
@@ -93,7 +98,7 @@
     }
     requestAnimationFrame(frame);
 
-    window.__sn = { game, renderer, UI, SFX, SofiaGeo };
+    window.__sn = { game, renderer, UI, SFX, SofiaGeo, Steps };
 
     // android back button bridge
     window.SofiaNights = {
@@ -105,7 +110,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.6.0'
+      version: '3.7.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

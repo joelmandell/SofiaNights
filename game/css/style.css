@@ -469,6 +469,8 @@ body.clean #city-chip, body.clean #build-bar { display: none !important; }
   box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:58vw;
 }
 .walk-chip[hidden]{display:none}
+/* the pedometer chip sits under the walk chip, so both can be up at once */
+.steps-chip{top:calc(140px + var(--safe-t))}
 .walk-chip:active{transform:scale(.96)}
 .walk-chip .wk-ico{display:grid;place-items:center;width:16px;height:16px;color:#ffce6e}
 .walk-chip .wk-ico svg{width:16px;height:16px}

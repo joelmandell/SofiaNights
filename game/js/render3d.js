@@ -96,6 +96,10 @@ const Sofia3D = (() => {
     uniform sampler2D uShadow; uniform float uShadowOn; uniform vec2 uShadowTexel; uniform float uFogK;
     uniform vec3 uSun;
     uniform vec3 uSunCol;
+    /* weather lying on the surfaces: snow whitens what faces the sky, rain
+       darkens and slicks the same faces. Both are fragment-only, so they do
+       not join the shared-uniform precision rule. */
+    uniform float uSnow; uniform float uWet;
     varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
     varying vec4 vLight; varying vec3 vNrm;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -121,7 +125,11 @@ const Sofia3D = (() => {
       float slope = 1.0 - clamp(dot(normalize(vNrm), normalize(uSun)), 0.0, 1.0);
       float sh = (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) ? 1.0 : lit(p, slope);
       sh = mix(1.0, 0.42 + 0.58 * sh, 1.0 - vFlat);
-      vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (vEm * uNight * 1.15);
+      /* a negative emissive marks a surface that sheds snow, so it is not
+         light: clamp before it reaches the lamps and the sheen */
+      float em = max(vEm, 0.0);
+      float shed = max(-vEm, 0.0);
+      vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (em * uNight * 1.15);
       /* a whisper of surface grain: triad noise on the ground, none on roofs
          and walls, so a lawn reads as grass and not as a painted plane */
       float g = hash(floor(vPos.xz * 3.0) + floor(vPos.y * 3.0));
@@ -131,10 +139,29 @@ const Sofia3D = (() => {
       vec3 V = normalize(uEye - vPos);
       vec3 n = normalize(vNrm);
       vec3 H = normalize(uSun + V);
-      float spec = pow(max(dot(n, H), 0.0), 42.0) * (0.22 + vEm * 0.55);
+      float spec = pow(max(dot(n, H), 0.0), 42.0) * (0.22 + em * 0.55);
       c += vec3(1.0, .95, .86) * spec * sh * (1.0 - vFlat) * (1.0 - uNight * .7);
       float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0);
       c += uFogCol * rim * 0.12 * (1.0 - vFlat);
+      /* weather on the surfaces: a wet street is darker and slicker, snow lies
+         on whatever faces the sky, and roofs hold it long after the flakes
+         stop. uSnow follows the board's own snow depth, so the two views agree
+         about how much has fallen. */
+      float up = clamp(n.y, 0.0, 1.0);
+      float flat2 = up * up;
+      if (uWet > 0.002) {
+        c *= 1.0 - 0.26 * uWet * flat2;
+        c += vec3(.62, .72, .86) * spec * uWet * 2.2;
+        c += uFogCol * flat2 * uWet * .05;
+      }
+      if (uSnow > 0.002) {
+        /* never quite all the way: the tile courses and the grass grain have
+           to show through or a snowy city reads as a white model */
+        float cover = clamp(uSnow * (0.10 + 0.90 * flat2), 0.0, 0.92) * (1.0 - shed);
+        vec3 snowC = mix(vec3(.94, .96, 1.0), vec3(.30, .36, .52), uNight) * (0.66 + 0.34 * sh);
+        snowC *= 1.0 + (g - .5) * .07;
+        c = mix(c, snowC, cover);
+      }
       float fog = clamp((length(vPos - uEye) - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
       gl_FragColor = vec4(mix(c, uFogCol, fog), 1.0);
     }`;
@@ -502,6 +529,8 @@ const Sofia3D = (() => {
   const sun = { dir: [0.52, 0.66, 0.54], col: [1, .96, .9], night: 0 };
 
   let shaderLogs = [];
+  /* rain wets the streets over a second or two and dries the same way */
+  let wetAmt = 0;
   function shader(type, src) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src); gl.compileShader(s);
@@ -1540,14 +1569,17 @@ const Sofia3D = (() => {
         (blocked(x, y - 1) ? 1 : 0) + (blocked(x, y + 1) ? 1 : 0) : 0;
       if (blocked && blocked(x, y)) continue;
       if (roadAt(x, y)) {
+        /* a negative emissive is not light: it is how a surface tells the
+           shader it sheds snow. Roads are ploughed and salted, so they keep
+           their colour while the verges go white. */
         quad([x, .012, y], [x, .012, y + 1], [x + 1, .012, y + 1], [x + 1, .012, y], [0, 1, 0],
-          shade(GROUND.road, t * (1 - near * .07)));
+          shade(GROUND.road, t * (1 - near * .07)), -.72);
         continue;
       }
       if (paved(x, y)) {
         /* a raised kerb, with its own little wall facing the road */
         const h = .11, c = shade(GROUND.kerb, t * (1 - near * .07));
-        quad([x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [0, 1, 0], c);
+        quad([x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [0, 1, 0], c, -.4);
         if (roadAt(x, y - 1)) quad([x, 0, y], [x + 1, 0, y], [x + 1, h, y], [x, h, y], [0, 0, -1], shade(c, .78));
         if (roadAt(x, y + 1)) quad([x + 1, 0, y + 1], [x, 0, y + 1], [x, h, y + 1], [x + 1, h, y + 1], [0, 0, 1], shade(c, .78));
         if (roadAt(x - 1, y)) quad([x, 0, y + 1], [x, 0, y], [x, h, y], [x, h, y + 1], [-1, 0, 0], shade(c, .74));
@@ -2592,6 +2624,12 @@ const Sofia3D = (() => {
     const fogTint = kind === 'snow' ? [.86, .89, .94] : (kind === 'rain' || kind === 'storm') ? [.62, .66, .72] : sk.low;
     gl.uniform3f(loc.fogCol, fogTint[0] + lift * .3, fogTint[1] + lift * .3, fogTint[2] + lift * .3);
     gl.uniform1f(loc.fogK, kind === 'fog' ? 3.2 : kind === 'snow' ? 2.1 : (kind === 'rain' || kind === 'storm') ? 1.7 : 1);
+    /* the board keeps the depth of the snow on the ground (it also settles on
+       a clear cold day), so read it rather than counting flakes here */
+    const snowAmt = Math.max(0, Math.min(1, (renderer && renderer.snow) || 0));
+    wetAmt += (((kind === 'rain' || kind === 'storm') ? 1 : 0) - wetAmt) * .06;
+    if (loc.snow) gl.uniform1f(loc.snow, snowAmt);
+    if (loc.wet) gl.uniform1f(loc.wet, wetAmt);
     gl.uniform1f(loc.night, sk.night);
     gl.uniform1f(loc.shadowOn, shadowOK ? 1 : 0);
     gl.uniform2f(loc.shadowTexel, 1 / shadowSize, 1 / shadowSize);
@@ -2643,33 +2681,137 @@ const Sofia3D = (() => {
     return { x: ox + dx * t, z: oz + dz * t };
   }
 
-  function orbit() {
-    let drag = null, down = null;
-    canvas.addEventListener('pointerdown', e => {
-      canvas.setPointerCapture(e.pointerId);
-      drag = { x: e.clientX, y: e.clientY };
-      down = { x: e.clientX, y: e.clientY, t: performance.now() };
-    });
-    canvas.addEventListener('pointermove', e => {
-      if (!drag) return;
-      cam.yaw -= (e.clientX - drag.x) * .008;
-      cam.pitch = Math.max(.16, Math.min(1.4, cam.pitch + (e.clientY - drag.y) * .006));
-      drag = { x: e.clientX, y: e.clientY };
-    });
-    const stop = e => {
-      if (down && e && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12
-          && performance.now() - down.t < 450) {
-        const r = canvas.getBoundingClientRect();
-        const g = groundAt(e.clientX - r.left, e.clientY - r.top);
-        if (g && onTap) onTap(Math.floor(g.x), Math.floor(g.z));
-      }
-      drag = null; down = null;
+  /* the fingers on the glass, kept where a test can see them */
+  const gPts = new Map();
+  let gPinch = null, gDrag = null;
+
+  /* world -> CSS pixels, the same matrices the frame draws with */
+  function screenOf(x, y, z) {
+    const r = canvas.getBoundingClientRect();
+    const w = r.width || 1, h = r.height || 1;
+    const m = camMatrix(w, h);
+    const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+    const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+    const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (!(cw > 0)) return null;
+    return { x: (cx / cw * .5 + .5) * w, y: (.5 - cy / cw * .5) * h };
+  }
+
+  /* drag the city with the finger: screen pixels in, camera target out,
+     through the same basis the camera projects with */
+  function panScreen(sx, sy) {
+    const a = screenOf(cam.tx, 0, cam.tz);
+    const bx = screenOf(cam.tx + 1, 0, cam.tz);
+    const bz = screenOf(cam.tx, 0, cam.tz + 1);
+    if (!a || !bx || !bz) return cam;
+    const ux = bx.x - a.x, uy = bx.y - a.y;
+    const vx = bz.x - a.x, vy = bz.y - a.y;
+    const det = ux * vy - vx * uy;
+    if (Math.abs(det) < 1e-6) return cam;
+    cam.tx -= (sx * vy - vx * sy) / det;
+    cam.tz -= (ux * sy - sx * uy) / det;
+    cam.tx = Math.max(-24, Math.min(GRID + 24, cam.tx));
+    cam.tz = Math.max(-24, Math.min(GRID + 24, cam.tz));
+    return cam;
+  }
+
+  /* pinch and wheel: the ground point under the fingers stays under them */
+  function zoomAt(f, px, py) {
+    const before = groundAt(px, py);
+    cam.dist = Math.max(10, Math.min(96, cam.dist / Math.max(.05, f)));
+    const after = groundAt(px, py);
+    if (before && after) {
+      cam.tx = Math.max(-24, Math.min(GRID + 24, cam.tx - (after.x - before.x)));
+      cam.tz = Math.max(-24, Math.min(GRID + 24, cam.tz - (after.z - before.z)));
+    }
+    return cam.dist;
+  }
+
+  /* ---------- the glass: one finger pans, two pinch, a tap picks a tile ----------
+     It used to orbit yaw and pitch, which fought the one thing the 3D view has
+     to hold: the camera is the board's camera, at the board's angle. Dragging
+     now moves the city under the finger, exactly like the board. */
+  function gestures() {
+    const pts = gPts;
+    let moved = 0, downAt = 0, lastTap = 0, tapX = 0, tapY = 0;
+    const box = () => canvas.getBoundingClientRect();
+    const under = p => {
+      const r = box();
+      return groundAt(p.x - r.left, p.y - r.top);
     };
-    canvas.addEventListener('pointerup', stop);
-    canvas.addEventListener('pointercancel', () => { drag = null; down = null; });
+    const two = () => {
+      const [a, b] = [...pts.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+    };
+    /* hold the ground point the fingers grabbed, not the sum of a thousand
+       little steps: an incremental pan drifts as soon as the zoom changes
+       under it */
+    const hold = (anchor, at) => {
+      const cur = under(at);
+      if (!anchor || !cur) return;
+      cam.tx += anchor.x - cur.x;
+      cam.tz += anchor.z - cur.z;
+      cam.tx = Math.max(-24, Math.min(GRID + 24, cam.tx));
+      cam.tz = Math.max(-24, Math.min(GRID + 24, cam.tz));
+    };
+
+    canvas.addEventListener('pointerdown', e => {
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) {
+        const t = two();
+        gPinch = { d: t.d, dist: cam.dist, w: under(t.mid) };
+        gDrag = null;
+        moved = 99;
+      } else if (pts.size === 1) {
+        gDrag = { w: under({ x: e.clientX, y: e.clientY }) };
+        moved = 0;
+        downAt = performance.now();
+      }
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      moved += Math.hypot(e.clientX - p.x, e.clientY - p.y);
+      p.x = e.clientX; p.y = e.clientY;
+      if (pts.size >= 2) {
+        if (!gPinch || !(gPinch.d > 1)) return;
+        const t = two();
+        cam.dist = Math.max(10, Math.min(96, gPinch.dist * (gPinch.d / Math.max(1, t.d))));
+        hold(gPinch.w, t.mid);
+        return;
+      }
+      if (gDrag) hold(gDrag.w, { x: e.clientX, y: e.clientY });
+    });
+
+    const lift = e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId);
+      if (pts.size < 2) gPinch = null;
+      if (pts.size === 1) { gDrag = null; moved = 99; }
+      if (pts.size || moved > 14 || performance.now() - downAt > 520) return;
+      const r = box();
+      const x = e.clientX - r.left, y = e.clientY - r.top, now = performance.now();
+      if (now - lastTap < 320 && Math.hypot(x - tapX, y - tapY) < 48) {
+        lastTap = 0;
+        zoomAt(cam.dist > 34 ? 1.6 : 1 / 1.6, x, y);
+        return;
+      }
+      lastTap = now; tapX = x; tapY = y;
+      const g = groundAt(x, y);
+      if (g && onTap) onTap(Math.floor(g.x), Math.floor(g.z));
+    };
+    canvas.addEventListener('pointerup', lift);
+    canvas.addEventListener('pointercancel', e => {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) gPinch = null;
+      gDrag = null;
+    });
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
-      cam.dist = Math.max(10, Math.min(96, cam.dist + Math.sign(e.deltaY) * 6));
+      const r = box();
+      zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
   }
 
@@ -2707,6 +2849,7 @@ const Sofia3D = (() => {
         shadowOn: gl.getUniformLocation(prog, 'uShadowOn'),
         shadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
         fogK: gl.getUniformLocation(prog, 'uFogK'),
+        snow: gl.getUniformLocation(prog, 'uSnow'), wet: gl.getUniformLocation(prog, 'uWet'),
         pos: gl.getAttribLocation(prog, 'aPos'), nrm: gl.getAttribLocation(prog, 'aNrm'),
         col: gl.getAttribLocation(prog, 'aCol'), em: gl.getAttribLocation(prog, 'aEm')
       };
@@ -2745,7 +2888,7 @@ const Sofia3D = (() => {
         console.warn('3D extras unavailable', e);
         depthProg = null; instProg = null; ext = null; shadowOK = false;
       }
-      if (!orbitDone) { orbit(); orbitDone = true; }
+      if (!orbitDone) { gestures(); orbitDone = true; }
     }
     if (!prog) return false;
     build();
@@ -2872,6 +3015,9 @@ const Sofia3D = (() => {
       cam.dist = Math.max(10, Math.min(96, cam.dist * f));
       return cam.dist;
     },
+    panScreen, zoomAt, groundAt,
+    /* what the fingers are doing, for the tests */
+    gesture() { return { pointers: gPts.size, pinch: !!gPinch, drag: !!gDrag, dist: cam.dist }; },
     /* fetch one landmark mesh; resolves with the model, or null if it has none */
     loadModel(type) { return wantModel(type); },
     /* the graded path can be turned off, for a slow device or an A/B look */

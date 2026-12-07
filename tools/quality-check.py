@@ -140,6 +140,65 @@ async def main():
             check(f"{name} frame is not blown out", m["clipped"] <= .06, round(m["clipped"], 3))
             check(f"{name} frame is not crushed", m["crushed"] <= .12, round(m["crushed"], 3))
 
+        # ---- snow lies on the city, and the roads keep their colour ----
+        await page.evaluate("() => { __sn.game.t = 12 * 60; __sn.game.weather = 'clear'; __sn.renderer.snow = 0; }")
+        await page.wait_for_timeout(900)
+        dry = OUT / "quality-snow-off.png"
+        await page.screenshot(path=str(dry))
+        await page.evaluate("() => { __sn.renderer.snow = 1; }")
+        await page.wait_for_timeout(900)
+        snowy = OUT / "quality-snow-on.png"
+        await page.screenshot(path=str(snowy))
+        m_dry, m_snow = metrics(dry), metrics(snowy)
+        check("snow whitens the city", m_snow["mean"] >= m_dry["mean"] + 12,
+              f"{m_dry['mean']:.0f} -> {m_snow['mean']:.0f}")
+        check("a snowy city keeps its detail", m_snow["edges"] >= m_dry["edges"] * .55,
+              f"{m_dry['edges']:.3f} -> {m_snow['edges']:.3f}")
+        # the road is drawn with a snow-shedding marker, so it stays dark while
+        # the grass beside it goes white: sample both pixels and compare
+        spots = await page.evaluate("""() => {
+          const g = __sn.game;
+          const pick = want => {
+            for (let y = 6; y < 90; y++) for (let x = 6; x < 90; x++) {
+              const r = g.road[g.idx(x, y)] === 1;
+              if (r !== want) continue;
+              const p = Sofia3D.project(x + .5, .03, y + .5);
+              if (p && p.x > 60 && p.x < 840 && p.y > 60 && p.y < 560) return { x: p.x, y: p.y };
+            }
+            return null;
+          };
+          return { road: pick(true), grass: pick(false) };
+        }""")
+        def lum_at(path, pt, scale=1.5):
+            im = Image.open(path).convert("RGB")
+            px = im.load()
+            x, y = int(pt["x"] * scale), int(pt["y"] * scale)
+            x = max(0, min(im.size[0] - 1, x))
+            y = max(0, min(im.size[1] - 1, y))
+            return sum(px[x, y]) / 3
+        if spots["road"] and spots["grass"]:
+            dry_road = lum_at(dry, spots["road"])
+            snow_road = lum_at(snowy, spots["road"])
+            snow_grass = lum_at(snowy, spots["grass"])
+            check("roads shed snow", snow_road <= snow_grass - 18 and snow_road >= dry_road - 22,
+                  f"road {dry_road:.0f}->{snow_road:.0f}, grass {snow_grass:.0f}")
+        else:
+            check("roads shed snow", False, "no road tile on screen")
+        await page.evaluate("() => { __sn.renderer.snow = 0; }")
+        await page.wait_for_timeout(500)
+
+        # ---- rain wets the streets: darker than dry, brighter than night ----
+        await page.evaluate("() => { __sn.game.weather = 'rain'; }")
+        await page.wait_for_timeout(2600)
+        wet = OUT / "quality-rain.png"
+        await page.screenshot(path=str(wet))
+        m_wet = metrics(wet)
+        check("rain darkens the streets", m_wet["mean"] <= m_dry["mean"] - 2,
+              f"{m_dry['mean']:.0f} -> {m_wet['mean']:.0f}")
+        check("rain still draws a city", m_wet["edges"] >= .035, round(m_wet["edges"], 3))
+        await page.evaluate("() => { __sn.game.weather = 'clear'; }")
+        await page.wait_for_timeout(800)
+
         # occlusion: the same frame with and without, measured on the pixels
         await page.evaluate("() => { __sn.game.t = 12 * 60; Sofia3D.ssao = false; }")
         await page.wait_for_timeout(700)

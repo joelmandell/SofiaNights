@@ -873,6 +873,22 @@ const UI = {
     </div>`;
   },
 
+  /* the pedometer, at the top of the walk panel: it needs no GPS */
+  stepsBody() {
+    const st = Steps, av = st.available(), e = st.earned();
+    const state = st.on ? T('step_off') : T('step_on');
+    return `<div class="q-item" style="align-items:flex-start">
+      <div class="s-ic" style="width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;color:#ffce6e">${I.foot}</div>
+      <div class="q-main">
+        <div class="q-t">${T('step_title')}</div>
+        <div class="q-d">${av ? T('step_rate') : T('step_none')}</div>
+        <div class="q-d">${T('step_today', { n: st.today })} · ${T('step_earned', { c: e.coins, m: e.mats })}</div>
+        ${av ? `<div class="q-d" style="opacity:.55">${T('step_src', { s: st.sourceName() })}</div>` : ''}
+      </div>
+      ${av ? `<button class="act" data-steps="${st.on ? 0 : 1}" style="margin:0 0 0 6px;padding:7px 10px;font-size:11px;${st.on ? 'border-color:var(--gold);color:var(--gold)' : ''}">${state}</button>` : ''}
+    </div>`;
+  },
+
   walkBody() {
     const geo = SofiaGeo;
     const fix = geo.fix;
@@ -889,7 +905,8 @@ const UI = {
       if (da == null || db == null) return b.reward - a.reward;
       return da - db;
     }).map(p => this.walkRow(p)).join('');
-    return `${head}
+    return `${this.stepsBody()}
+      ${head}
       <div class="m-sub" style="margin-top:14px">${T('geo_missions')}</div>
       <div style="max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch">${rows}</div>
       <div class="m-sub" style="margin-top:12px;opacity:.6;line-height:1.45">${T('geo_rules')}</div>`;
@@ -906,6 +923,15 @@ const UI = {
 
   bindWalk(close) {
     const root = $('#modal-root');
+    const st = root.querySelector('[data-steps]');
+    if (st) st.onclick = () => {
+      SFX.click();
+      const on = Steps.toggle();
+      this.refreshSteps();
+      this.toast(T(on ? 'step_started' : 'step_stopped'), on ? 'good' : '', 'foot');
+      close();
+      setTimeout(() => this.openWalk(), 120);
+    };
     const on = root.querySelector('[data-geo-on]');
     if (on) on.onclick = () => {
       SFX.click();
@@ -935,6 +961,31 @@ const UI = {
       close();
       this.openWalk();
     });
+  },
+
+  /* the chip under the walk chip: steps today while the counter runs */
+  refreshSteps() {
+    const chip = $('#steps-chip');
+    if (!chip) return;
+    if (!Steps.on) { chip.hidden = true; return; }
+    chip.hidden = false;
+    const e = Steps.earned();
+    chip.innerHTML = `<span class="wk-ico">${I.foot}</span>
+      <span class="wk-main"><b>${Steps.today}</b><i>${T('step_chip', { c: e.coins, m: e.mats })}</i></span>`;
+    chip.onclick = () => { SFX.click(); this.openWalk(); };
+  },
+
+  /* called by the pedometer for every batch of steps it pays out */
+  onSteps(payload) {
+    this.refreshSteps();
+    if (!payload) return;
+    this._stepsPaid = (this._stepsPaid || 0) + payload.n;
+    if (this._stepsPaid < 10) return;
+    this._stepsPaid = 0;
+    const e = Steps.earned();
+    SFX.coin();
+    this.toast(T('step_gain', { n: Steps.today, c: e.coins, m: e.mats }), 'good', 'foot');
+    this.refreshHUD();
   },
 
   refreshWalk() {
