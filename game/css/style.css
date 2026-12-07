@@ -457,3 +457,15 @@ body.clean #end-turn, body.clean #rival-chip{display:none !important}
 /* screenshot mode: hide chrome */
 body.clean #hud, body.clean #dock, body.clean #side-buttons,
 body.clean #city-chip, body.clean #build-bar { display: none !important; }
+
+/* ---------- 3D preview (beta) ---------- */
+#gl3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 40; touch-action: none;
+  background: linear-gradient(180deg, #7fa8d6 0%, #a9c6e4 38%, #d7e3ee 68%, #e8eef2 100%); }
+#gl3d[hidden] { display: none; }
+.gl3d-back {
+  position: fixed; left: 16px; top: 16px; z-index: 41;
+  padding: 10px 16px; border-radius: 999px; border: 0; cursor: pointer;
+  background: rgba(24, 20, 30, .82); color: #ffe6b0; font: 600 14px/1 system-ui, sans-serif;
+  box-shadow: 0 6px 18px rgba(0,0,0,.35); backdrop-filter: blur(8px);
+}
+.gl3d-back[hidden] { display: none; }

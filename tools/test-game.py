@@ -400,21 +400,72 @@ JS = r"""
     R.peds = peds;
     return peakFlash > 0 && peaked === 1;
   })());
-  ok('the tram waits for someone on the rails', (() => {
+  ok('cars keep their distance from the one in front', (() => {
+    const R = __sn.renderer, cars = R.cars;
+    R.cars = [
+      { axis: 'h', p: .30, dir: 1, sp: .07, col: '#c00' },
+      { axis: 'h', p: .42, dir: 1, sp: .03, col: '#0c0' }
+    ];
+    let closest = 99;
+    for (let i = 0; i < 600; i++) {
+      R.update(.016);
+      closest = Math.min(closest, Math.abs(R.cars[0].p - R.cars[1].p) * (56 - 39));
+    }
+    R.cars = cars;
+    return closest > 1.0;
+  })());
+  ok('nobody stands still in the road', (() => {
+    const R = __sn.renderer, peds = R.peds;
+    const q = R.makePed(47.5, 48.2);
+    q.state = 'photo'; q.timer = 99; q.idle = true;
+    R.peds = [q];
+    for (let i = 0; i < 30; i++) R.update(.016);
+    const clear = !R.onCarriageway(q.x, q.y) && !R.onTrack(q.y);
+    R.peds = peds;
+    return clear;
+  })());
+  ok('the camera can be tilted without losing the city', (() => {
+    const R = __sn.renderer;
+    const before = R.screenToWorld(R.w / 2, R.h / 2);
+    R.tiltTo(1.18);
+    for (let i = 0; i < 120; i++) R.update(.016);
+    const after = R.screenToWorld(R.w / 2, R.h / 2);
+    const tilted = Math.abs(R.pitch - 1.18) < .02;
+    const held = Math.hypot(before.x - after.x, before.y - after.y) < .05;
+    R.tiltTo(1);
+    for (let i = 0; i < 120; i++) R.update(.016);
+    return tilted && held;
+  })());
+  ok('the tram never drives over someone crossing the rails', (() => {
     const R = __sn.renderer, tr = R.tram;
     const peds = R.peds;
     R.peds = [];
-    tr.wait = 0; tr.dwell = 0; tr.t = .3; tr.dir = 1;
+    tr.wait = 0; tr.dwell = 0; tr.t = .25; tr.dir = 1; tr.hold = 0;
     const x0 = R.tramX();
-    const q = R.makePed(x0 + 1.1, 48.66); q.state = 'photo'; q.timer = 99; q.idle = true;
+    const q = R.makePed(x0 + 2.2, 49.6);
+    q.state = 'walk'; q.dest = null; q.photoSpot = false; q.tx = x0 + 2.2; q.ty = 47.0;
     R.peds.push(q);
-    for (let i = 0; i < 200; i++) R.update(.016);
-    const stoppedShort = R.tramX() < q.x - .3;
-    const a1 = R.tramX();
-    for (let i = 0; i < 40; i++) R.update(.016);
-    const stillThere = Math.abs(R.tramX() - a1) < .01;
+    let hit = false;
+    for (let i = 0; i < 420; i++) {
+      R.update(.016);
+      if (Math.abs(q.y - 48.66) < .34 && Math.abs(R.tramX() - q.x) < 1.0) hit = true;
+    }
+    const crossed = q.y < 48.2;
     R.peds = peds;
-    return stoppedShort && stillThere;
+    return !hit && crossed;
+  })());
+  ok('the tram is never stuck for good', (() => {
+    const R = __sn.renderer, tr = R.tram;
+    const peds = R.peds;
+    R.peds = [];
+    tr.wait = 0; tr.dwell = 0; tr.t = .3; tr.dir = 1; tr.hold = 0;
+    const q = R.makePed(R.tramX() + 1.1, 48.66);
+    q.state = 'photo'; q.timer = 99; q.idle = true;
+    R.peds.push(q);
+    for (let i = 0; i < 400; i++) R.update(.016);
+    const moved = R.tramX() - R.tramSpan()[0];
+    R.peds = peds;
+    return moved > 1.2;
   })());
   return R;
 }

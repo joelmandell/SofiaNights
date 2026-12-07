@@ -238,6 +238,11 @@ const UI = {
     $('#btn-zoom-in').onclick = () => { SFX.click(); this.r.zoomAt(this.r.w / 2, this.r.h / 2, 1.18); };
     $('#btn-zoom-out').onclick = () => { SFX.click(); this.r.zoomAt(this.r.w / 2, this.r.h / 2, .85); };
     $('#btn-center').onclick = () => { SFX.click(); this.r.centerOn(48, 47.5); };
+    $('#btn-tilt').onclick = () => {
+      SFX.click();
+      const steps = [.82, 1, 1.18], i = steps.findIndex(v => Math.abs(v - this.r.pitchT) < .02);
+      this.r.tiltTo(steps[(i + 1) % steps.length]);
+    };
     $('#btn-level').onclick = () => { SFX.click(); this.openLevelInfo(); };
     $('#btn-build-ok').onclick = () => this.placeGhost();
     $('#btn-build-cancel').onclick = () => { SFX.click(); this.cancelBuild(); };
@@ -813,6 +818,7 @@ const UI = {
           <button class="act" data-save="1">${I.check}${T('save_now')}</button>
         </div>
         <div class="row-actions">
+          <button class="act" data-3d="1">${I.map}${LANG === 'bg' ? '3D изглед (бета)' : '3D view (beta)'}</button>
           <button class="act" data-music="1">${I.sound}${T('music_credits')}</button>
           <button class="act danger" data-restart="1">${I.trash}${T('restart')}</button>
         </div>
@@ -831,6 +837,7 @@ const UI = {
       close(); this.openSettings();
     };
     root.querySelector('[data-save]').onclick = () => { g.save(); this.toast(T('saved'), 'good', 'check'); close(); };
+    root.querySelector('[data-3d]').onclick = () => { close(); this.open3D(); };
     root.querySelector('[data-music]').onclick = () => { close(); setTimeout(() => this.openMusicCredits(), 100); };
     root.querySelector('[data-restart]').onclick = () => {
       close();
@@ -839,6 +846,26 @@ const UI = {
         location.reload();
       });
     };
+  },
+
+  open3D() {
+    const cv = $('#gl3d'), back = $('#gl3d-back');
+    if (!cv || !back) return;
+    cv.hidden = false;
+    if (!Sofia3D.start(this.g)) {
+      cv.hidden = true;
+      this.toast(LANG === 'bg' ? '3D не е достъпно на това устройство' : '3D is not available on this device', 'bad', 'x');
+      return;
+    }
+    const bs = this.g.buildings;
+    if (bs.length) {
+      const cx = bs.reduce((a, b) => a + b.x + b.w / 2, 0) / bs.length;
+      const cy = bs.reduce((a, b) => a + b.y + b.h / 2, 0) / bs.length;
+      Sofia3D.setTarget(cx, cy);
+    }
+    back.hidden = false;
+    back.textContent = LANG === 'bg' ? '← назад към града' : '← back to the city';
+    back.onclick = () => { Sofia3D.stop(); cv.hidden = true; back.hidden = true; };
   },
 
   openMusicCredits() {

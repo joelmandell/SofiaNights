@@ -38,7 +38,11 @@
     <button id="btn-zoom-in" class="round-btn small" title="Zoom in">+</button>
     <button id="btn-zoom-out" class="round-btn small" title="Zoom out">−</button>
     <button id="btn-center" class="round-btn small" title="Center"></button>
+    <button id="btn-tilt" class="round-btn small" title="Tilt the view">⇅</button>
   </nav>
+
+  <canvas id="gl3d" hidden></canvas>
+  <button id="gl3d-back" class="gl3d-back" hidden></button>
 
   <button id="end-turn" class="end-turn">
     <span class="et-ico"></span>
@@ -121,6 +125,7 @@
 <script src="js/rival.js"></script>
 <script src="js/world.js"></script>
 <script src="js/render.js"></script>
+<script src="js/render3d.js"></script>
 <script src="js/weather.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/music.js"></script>

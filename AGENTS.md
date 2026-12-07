@@ -180,7 +180,7 @@ installed ones.
 - `tools/make-icon.py` renders the launcher icon (Kazanlak rose) with headless
   Chromium — no Pillow/ImageMagick. It writes `tools/icon.svg`, `docs/icon.png`
   and every `mipmap-*/ic_launcher*.png`.
-- `tools/test-game.py` covers 47 checks including a CDP touch pinch that asserts
+- `tools/test-game.py` covers 105 checks including a CDP touch pinch that asserts
   the zoom anchor does not drift.
 - `$GITHUB_TOKEN` may be absent/expired in a sandbox; the git credential helper
   token still works for the REST API:
@@ -193,6 +193,33 @@ installed ones.
 - Move the tag when you rebuild: `git tag -f v<ver> HEAD && git push -f origin refs/tags/v<ver>`.
 - Currency is **euro** (Bulgaria adopted it in 2026). The internal resource key is
   still `coins`, but every label and glyph shows `€`.
+
+## Traffic and pedestrians
+
+- Cars follow each other: `carAhead()` + `CAR_GAP` (1.3 tiles) keep a queue, and
+  `c.hold` marks a car that stopped for someone. A held car is skipped by
+  `vehicleAt()`/`vehicleNear()`, so people walk past it — that is what stops the
+  car/pedestrian deadlock.
+- People wait at the kerb (`vehicleNear` inside `moveTo`) instead of stepping in
+  front of a moving car, cross in groups capped by `MAX_CROSSING`, and hurry while
+  on the tarmac. `clearOfRoad()` shoves anyone who idles in a lane or on the rails
+  back onto the pavement — queues (`queuePoint`) and photo spots must never land
+  there in the first place.
+- Anything already committed (waiting > 2.5 s, or closer than 0.6 to a lane
+  centre) is allowed to finish crossing; without that the crowd at the kerb locks
+  itself in and traffic never restarts.
+- The tram holds for anyone on the rails (`tramPedAhead` returns the ped) and
+  clears them after 4 s, so it can never be stuck for good.
+
+## Camera
+
+- `worldToScreen`/`screenToWorld` are the only projections; both go through the
+  `hh`/`th` getters so the tilt (`pitch`, 0.78–1.22) scales the whole ground plane
+  consistently. Never use `HH`/`TH` directly in scene code.
+- Tilting must hold the world point under the screen centre still; the update loop
+  rescales `cam.y` by `hh1/hh0` to do it.
+- `render3d.js` is a WebGL prototype of the same city (Settings → 3D view). It
+  reads `game` directly and must never own simulation state.
 
 ## Style
 

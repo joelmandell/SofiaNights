@@ -24,8 +24,10 @@ const QUEUE_SHOPS = new Set(['bakery', 'kiosk', 'grocery', 'cafe', 'pharmacy', '
 const DOOR_ONLY = new Set(['library', 'theater', 'school', 'clinic', 'hospital', 'metro', 'stadium',
   'gym', 'museum', 'church', 'police', 'firestation', 'office', 'mall', 'cityhall', 'university', 'pool']);
 const TRAM_STOP_X = 49.5;
-const MAX_QUEUE = 8;    // the shelter on the boulevard platform
+const MAX_QUEUE = 8;
+const MAX_CROSSING = 4;   // people in the road at once, so traffic keeps moving    // the shelter on the boulevard platform
 const CAR_LO = 39, CAR_HI = 56;          // the stretch of lane cars drive
+const CAR_GAP = 1.3;                     // bumper to bumper, in tiles
 const CAR_STOP_LO = 45.5, CAR_STOP_HI = 50.5;  // bumper position when waiting
 
 /* phase for the axis that runs east-west (0 = red, 1 = green) */
@@ -176,6 +178,8 @@ class Renderer {
     this.ctx = canvas.getContext('2d');
     this.g = game;
     this.z = 1;
+    this.pitch = 1;      // camera tilt: 1 = the classic isometric angle
+    this.pitchT = 1;
     this.cam = { x: 0, y: 0 };
     this.w = 1; this.h = 1;
     this.quality = 2;
@@ -262,6 +266,17 @@ class Renderer {
     };
   }
 
+  /* nearest car in the same lane ahead, as a p value */
+  carAhead(c) {
+    let best = null;
+    for (const o of this.cars) {
+      if (o === c || o.axis !== c.axis || o.dir !== c.dir) continue;
+      const d = (o.p - c.p) * c.dir;
+      if (d > 0 && (best === null || d < (best - c.p) * c.dir)) best = o.p;
+    }
+    return best;
+  }
+
   /* somebody in the road ahead of this car? then it waits */
   pedInLane(c, np) {
     const h = c.axis === 'h';
@@ -275,6 +290,39 @@ class Renderer {
       if (along < -.25 || along > 1.15) continue;
       const lat = Math.abs(dx * fy - dy * fx);
       if (lat < .42) return true;
+    }
+    return false;
+  }
+
+  /* how far this spot is from the middle of a traffic lane */
+  laneDist(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    let d = 9;
+    if (iy === 47 || iy === 48) d = Math.min(Math.abs(y - 47.72), Math.abs(y - 48.28));
+    if (ix === 47 || ix === 48) d = Math.min(d, Math.abs(x - 47.72), Math.abs(x - 48.28));
+    return d;
+  }
+  crossingCount() {
+    let n = 0;
+    for (const p of this.peds) if (this.onCarriageway(p.x, p.y)) n++;
+    return n;
+  }
+
+  /* is a vehicle close enough that stepping out now would make it brake? */
+  vehicleNear(x, y, r) {
+    for (const c of this.cars) {
+      if (c.hold) continue;
+      const h = c.axis === 'h';
+      const cx = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
+      const cy = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
+      if ((h ? Math.abs(y - cy) : Math.abs(x - cx)) > .7) continue;
+      const d = (h ? x - cx : y - cy) * c.dir;   // tiles it still has to cover to reach us
+      if (d > -1.3 && d < r) return true;
+    }
+    const tx = this.tramX();
+    if (tx > 0 && Math.abs(y - TRAM_V) < .6) {
+      const d = (x - tx) * this.tram.dir;
+      if (d > -1.5 && d < r + 1.2) return true;
     }
     return false;
   }
@@ -301,20 +349,24 @@ class Renderer {
   }
 
   /* ---------- camera ---------- */
+  tiltTo(v) { this.pitchT = clamp(v, .78, 1.22); }
+  get hh() { return HH * (this.pitch || 1); }
+  get th() { return TH * (this.pitch || 1); }
+
   worldToScreen(x, y, z) {
     return {
       x: (x - y) * HW * this.z + this.cam.x,
-      y: (x + y) * HH * this.z + this.cam.y - (z || 0) * this.z
+      y: (x + y) * this.hh * this.z + this.cam.y - (z || 0) * this.z
     };
   }
   screenToWorld(sx, sy) {
     const a = (sx - this.cam.x) / (HW * this.z);
-    const b = (sy - this.cam.y) / (HH * this.z);
+    const b = (sy - this.cam.y) / (this.hh * this.z);
     return { x: (a + b) / 2, y: (b - a) / 2 };
   }
   centerOn(x, y, instant) {
     this.cam.x = this.w / 2 - (x - y) * HW * this.z;
-    this.cam.y = this.h / 2 - (x + y) * HH * this.z + 30;
+    this.cam.y = this.h / 2 - (x + y) * this.hh * this.z + 30;
   }
   clampCam() {
     const s = this.g.unlockedSize();
@@ -324,7 +376,7 @@ class Renderer {
     const cx = clamp(c.x, o - m, o + s + m), cy = clamp(c.y, o - m, o + s + m);
     if (cx !== c.x || cy !== c.y) {
       this.cam.x += (c.x - cx - (c.y - cy)) * HW * this.z;
-      this.cam.y += (c.x - cx + (c.y - cy)) * HH * this.z;
+      this.cam.y += (c.x - cx + (c.y - cy)) * this.hh * this.z;
     }
   }
   zoomAt(sx, sy, factor) {
@@ -337,7 +389,7 @@ class Renderer {
     this.z = clamp(target, .45, 2.1);
     const after = this.screenToWorld(sx, sy);
     this.cam.x += (after.x - before.x - (after.y - before.y)) * HW * this.z;
-    this.cam.y += (after.x - before.x + after.y - before.y) * HH * this.z;
+    this.cam.y += (after.x - before.x + after.y - before.y) * this.hh * this.z;
     this.clampCam();
   }
 
@@ -374,8 +426,12 @@ class Renderer {
           const prev = this.screenToWorld(this._pinchMid.x - r.left, this._pinchMid.y - r.top);
           this.z = clamp(this.z * (d / this._pinch), .45, 2.1);
           this.cam.x = (mid.x - r.left) - (prev.x - prev.y) * HW * this.z;
-          this.cam.y = (mid.y - r.top) - (prev.x + prev.y) * HH * this.z;
+          this.cam.y = (mid.y - r.top) - (prev.x + prev.y) * this.hh * this.z;
           this.clampCam();
+        }
+        if (this._pinchMid) {
+          const dy = mid.y - this._pinchMid.y;
+          if (Math.abs(dy) > .4) this.tiltTo(this.pitchT - dy * .006);
         }
         this._pinch = d;
         this._pinchMid = mid;
@@ -433,6 +489,11 @@ class Renderer {
   /* ---------- update ---------- */
   update(dt) {
     const g = this.g;
+    if (Math.abs(this.pitchT - this.pitch) > .0005) {
+      const hh0 = this.hh, sy = this.h / 2, cy0 = this.cam.y;
+      this.pitch += (this.pitchT - this.pitch) * Math.min(1, dt * 9);
+      this.cam.y = sy - (sy - cy0) * (this.hh / hh0);   // hold the middle of the screen still
+    }
     if (this._zt) {
       const z = this._zt;
       z.t += dt * 1000;
@@ -442,7 +503,7 @@ class Renderer {
       this.z = lerp(z.from, z.to, e);
       const after = this.screenToWorld(z.sx, z.sy);
       this.cam.x += (after.x - before.x - (after.y - before.y)) * HW * this.z;
-      this.cam.y += (after.x - before.x + after.y - before.y) * HH * this.z;
+      this.cam.y += (after.x - before.x + after.y - before.y) * this.hh * this.z;
       this.clampCam();
       if (k >= 1) this._zt = null;
     }
@@ -511,6 +572,14 @@ class Renderer {
           np = (line - CAR_LO) / (CAR_HI - CAR_LO);
         }
       }
+      /* never drive into the car in front */
+      const ahead = this.carAhead(c);
+      if (ahead !== null) {
+        const span = CAR_HI - CAR_LO;
+        const room = (ahead - c.p) * c.dir * span - CAR_GAP;
+        if (room <= 0) np = c.p;
+        else if ((np - c.p) * c.dir * span > room) np = c.p + c.dir * room / span;
+      }
       c.hold = this.pedInLane(c, np);
       if (c.hold) np = c.p;
       c.p = np;
@@ -520,8 +589,12 @@ class Renderer {
     const tr = this.tram;
     if (tr.wait > 0) tr.wait -= dt;
     else if (tr.dwell > 0) tr.dwell -= dt;
-    else if (this.tramPedAhead()) { /* wait, someone is on the rails */ }
+    else if (this.tramPedAhead()) {
+      tr.hold = (tr.hold || 0) + dt;
+      if (tr.hold > 4) { this.clearOfRoad(this.tramPedAhead()); tr.hold = 0; }
+    }
     else {
+      tr.hold = 0;
       const prev = tr.t;
       tr.t += dt * .052 * tr.dir;
       if (tr.t >= 1) { tr.t = 1; tr.dir = -1; tr.wait = 5; tr.pass = (tr.pass || 0) + 1; }
@@ -661,7 +734,7 @@ class Renderer {
   drawSnow(r) {
     if (this.snow < .02) return;
     const c = this.ctx, g = this.g, z = this.z;
-    const ew = HW * z * 1.04, eh = HH * z * 1.04, et = TH * z * 1.04, drop = (et - TH * z) * .5;
+    const ew = HW * z * 1.04, eh = this.hh * z * 1.04, et = this.th * z * 1.04, drop = (et - this.th * z) * .5;
     for (let y = r.y0; y <= r.y1; y++) {
       for (let x = r.x0; x <= r.x1; x++) {
         if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
@@ -669,7 +742,7 @@ class Renderer {
         if (g.blocked[k] || !g.unlocked(x, y)) continue;
         const sa = this.snow * (g.road[k] ? .3 : .88);
         const sx = (x - y) * HW * z + this.cam.x;
-        const sy = (x + y) * HH * z + this.cam.y;
+        const sy = (x + y) * this.hh * z + this.cam.y;
         c.globalAlpha = sa;
         c.fillStyle = g.road[k] ? '#e2edff' : '#f7fbff';
         c.beginPath();
@@ -685,14 +758,14 @@ class Renderer {
 
   drawGround(r) {
     const c = this.ctx, g = this.g, z = this.z;
-    const tw = TW * z, th = TH * z;
+    const tw = TW * z, th = this.th * z;
     const bl = Math.max(1, 1.4 * z);
     const bw = tw + bl * 2, bh = th + bl * 2;
     for (let y = r.y0; y <= r.y1; y++) {
       for (let x = r.x0; x <= r.x1; x++) {
         if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
         const sx = (x - y) * HW * z + this.cam.x;
-        const sy = (x + y) * HH * z + this.cam.y;
+        const sy = (x + y) * this.hh * z + this.cam.y;
         const k = g.idx(x, y);
         if (g.blocked[k]) {
           c.drawImage(tileCanvas('water'), sx - HW * z - bl, sy - bl, bw, bh);
@@ -701,8 +774,8 @@ class Renderer {
             c.globalAlpha = .1 + .1 * (Math.sin(ph) * .5 + .5);
             c.strokeStyle = '#eaf8ff'; c.lineWidth = 1.1 * z;
             c.beginPath();
-            c.moveTo(sx - HW * z * .55, sy + HH * z * 1.15);
-            c.lineTo(sx + HW * z * .15, sy + HH * z * 1.3);
+            c.moveTo(sx - HW * z * .55, sy + this.hh * z * 1.15);
+            c.lineTo(sx + HW * z * .15, sy + this.hh * z * 1.3);
             c.stroke();
             c.globalAlpha = 1;
           }
@@ -715,14 +788,14 @@ class Renderer {
         if (bn > .66 || bn < .2) {
           c.fillStyle = bn > .66 ? 'rgba(48,80,38,.1)' : 'rgba(158,186,104,.09)';
           c.beginPath();
-          c.moveTo(sx, sy); c.lineTo(sx + HW * z, sy + HH * z);
-          c.lineTo(sx, sy + TH * z); c.lineTo(sx - HW * z, sy + HH * z);
+          c.moveTo(sx, sy); c.lineTo(sx + HW * z, sy + this.hh * z);
+          c.lineTo(sx, sy + this.th * z); c.lineTo(sx - HW * z, sy + this.hh * z);
           c.closePath(); c.fill();
         }
         if (z > .85) {
           const h = hash2(x * 3 + 1, y * 5 + 2);
           if (h > .55) {
-            const fx = sx + (h - .5) * HW * z * 1.1, fy = sy + HH * z * (0.4 + h * .7);
+            const fx = sx + (h - .5) * HW * z * 1.1, fy = sy + this.hh * z * (0.4 + h * .7);
             c.fillStyle = h > .8 ? '#f3e7a8' : (h > .68 ? '#e8a8c6' : '#f6f2e2');
             c.fillRect(fx, fy, 1.5 * z, 1.5 * z);
             c.fillRect(fx + 2.4 * z, fy + 1.2 * z, 1.4 * z, 1.4 * z);
@@ -731,10 +804,10 @@ class Renderer {
         if (g.road[k]) {
           c.drawImage(tileCanvas(g.road[k] === 2 ? 'yellow' : 'road'), sx - HW * z - bl, sy - bl, bw, bh);
           // kerbs where the street meets grass
-          const nb = [[0, -1, sx, sy + HH * z, sx + HW * z, sy + HH * z, sx - HW * z, sy + HH * z],
-                      [0, 1, sx, sy + TH * z, sx + HW * z, sy + TH * z, sx - HW * z, sy + TH * z],
-                      [-1, 0, sx - HW * z, sy + HH * z, sx, sy, sx, sy + TH * z],
-                      [1, 0, sx + HW * z, sy + HH * z, sx, sy, sx, sy + TH * z]];
+          const nb = [[0, -1, sx, sy + this.hh * z, sx + HW * z, sy + this.hh * z, sx - HW * z, sy + this.hh * z],
+                      [0, 1, sx, sy + this.th * z, sx + HW * z, sy + this.th * z, sx - HW * z, sy + this.th * z],
+                      [-1, 0, sx - HW * z, sy + this.hh * z, sx, sy, sx, sy + this.th * z],
+                      [1, 0, sx + HW * z, sy + this.hh * z, sx, sy, sx, sy + this.th * z]];
           c.strokeStyle = 'rgba(238,232,214,.5)'; c.lineWidth = Math.max(.8, 1.5 * z);
           for (const [dx, dy, x1, y1, x2, y2] of nb) {
             const nx = x + dx, ny = y + dy;
@@ -761,7 +834,7 @@ class Renderer {
           if (h > .6) {
             const s2 = (1.5 + h * 1.4) * TW * z;
             c.globalAlpha = .35 + h * .35;
-            c.drawImage(tileCanvas('cloud'), sx - s2 * .5, sy + HH * z - s2 * .3, s2, s2 * .6);
+            c.drawImage(tileCanvas('cloud'), sx - s2 * .5, sy + this.hh * z - s2 * .3, s2, s2 * .6);
             c.globalAlpha = 1;
           }
         }
@@ -775,7 +848,7 @@ class Renderer {
     for (let y = r.y0; y <= r.y1; y++) {
       for (let x = r.x0; x <= r.x1; x++) {
         if (!g.rival.has(x, y)) continue;
-        this.drawRivalTile(x, y, (x - y) * HW * z + this.cam.x, (x + y) * HH * z + this.cam.y, z);
+        this.drawRivalTile(x, y, (x - y) * HW * z + this.cam.x, (x + y) * this.hh * z + this.cam.y, z);
       }
     }
   }
@@ -841,7 +914,7 @@ class Renderer {
 
   drawRivalTile(x, y, sx, sy, z) {
     const c = this.ctx, g = this.g;
-    const N = [sx, sy], E = [sx + HW * z, sy + HH * z], S = [sx, sy + TH * z], W = [sx - HW * z, sy + HH * z];
+    const N = [sx, sy], E = [sx + HW * z, sy + this.hh * z], S = [sx, sy + this.th * z], W = [sx - HW * z, sy + this.hh * z];
     const contested = g.unlocked(x, y);
     c.beginPath();
     c.moveTo(N[0], N[1]); c.lineTo(E[0], E[1]); c.lineTo(S[0], S[1]); c.lineTo(W[0], W[1]);
@@ -864,7 +937,7 @@ class Renderer {
     const d = BUILDINGS[b.type];
     if (!d) return;
     const sx = (b.x - b.y) * HW * z + this.cam.x;
-    const sy = (b.x + b.y) * HH * z + this.cam.y;
+    const sy = (b.x + b.y) * this.hh * z + this.cam.y;
     const sp = getSprite(b.type, 1, 1, b.level, false, 'rgba(170,46,66,.18)');
     c.globalAlpha = .98;
     c.drawImage(sp.cv, sx - sp.ax * z, sy - sp.ay * z, sp.w * z, sp.h * z);
@@ -883,7 +956,7 @@ class Renderer {
     const d = BUILDINGS[b.type];
     if (!d) return;
     const sx = (b.x - b.y) * HW * z + this.cam.x;
-    const sy = (b.x + b.y) * HH * z + this.cam.y;
+    const sy = (b.x + b.y) * this.hh * z + this.cam.y;
     const sp = getSprite(b.type, b.w, b.h, b.level, false);
     const dx = sx - sp.ax * z, dy = sy - sp.ay * z;
     if (b.state === 'build') {
@@ -998,15 +1071,17 @@ class Renderer {
     const n = Math.hypot(d.ox, d.oy) || 1;
     const ux = d.ox / n, uy = d.oy / n;
     const gap = .46 + i * .36;
-    let x = d.x + ux * gap, y = d.y + uy * gap;
-    if (!this.walkable(x, y)) {            // the line turns the corner
-      x = d.x - uy * gap * .85; y = d.y + ux * gap * .85;
+    const cands = [
+      [d.x + ux * gap, d.y + uy * gap],
+      [d.x - uy * gap * .85, d.y + ux * gap * .85],   // the line turns the corner
+      [d.x + uy * gap * .85, d.y - ux * gap * .85],
+      [d.x + ux * gap, d.y + uy * gap + .55],
+      [d.x + ux * gap * .8, d.y + uy * gap * .8 + .55]
+    ];
+    for (const [x, y] of cands) {
+      if (this.walkable(x, y) && !this.onCarriageway(x, y) && Math.abs(y - TRAM_V) > .5) return { x, y };
     }
-    if (this.onCarriageway(x, y)) {        // and never stands in the road
-      const kerb = y < 48 ? 47.08 : 48.92;
-      y = kerb; x = d.x + (i + 1) * .38 * (x > d.x ? 1 : -1);
-    }
-    return { x, y };
+    return { x: d.x, y: d.y };
   }
 
   queueTail(b) {
@@ -1034,10 +1109,18 @@ class Renderer {
   moveTo(p, tx, ty, dt, tol) {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
     if (d < (tol || .1)) return d;
-    const step = Math.min(p.sp * dt, d);
+    const inRoad = this.onCarriageway(p.x, p.y) || this.onTrack(p.y);
+    const step = Math.min(p.sp * dt * (inRoad ? 1.45 : 1), d);
     const nx = p.x + dx / d * step, ny = p.y + dy / d * step;
     const lx = nx + dx / d * .14, ly = ny + dy / d * .14;
-    if (p.boarding || p.off > 0 || !this.vehicleAt(lx, ly)) {
+    /* wait on the kerb for a gap rather than stepping in front of a car.
+       Anyone already in the road keeps going: a crowd at the kerb must never
+       lock itself in. */
+    const committed = (p.wait || 0) > 2.5;
+    const capBlocks = this.crossingCount() >= MAX_CROSSING && this.laneDist(p.x, p.y) > .6;
+    const steppingIn = !inRoad && !committed && (this.onCarriageway(nx, ny) || this.onTrack(ny)) &&
+                       (this.vehicleNear(nx, ny, 2.6) || capBlocks);
+    if (p.boarding || p.off > 0 || (!this.vehicleAt(lx, ly) && !steppingIn)) {
       p.x = nx; p.y = ny; p.ph += dt * 7; p.wait = 0;
       if (p.off > 0) p.off -= dt;
     } else {
@@ -1056,6 +1139,23 @@ class Renderer {
     if (hLane && !vLane) y = t.y === 47 ? t.y + .06 : t.y + .94;
     else if (vLane && !hLane) x = t.x === 47 ? t.x + .06 : t.x + .94;
     return { x, y };
+  }
+
+  /* the rails are as dangerous as the lanes */
+  onTrack(y) { return Math.abs(y - TRAM_V) < .34; }
+
+  /* a nudge back onto the pavement, used when someone ends up in the road */
+  clearOfRoad(p) {
+    const road = this.onCarriageway(p.x, p.y);
+    if (!road && !this.onTrack(p.y)) return;
+    const ix = Math.floor(p.x), iy = Math.floor(p.y);
+    if (this.onTrack(p.y)) p.y = p.y < TRAM_V ? TRAM_V - .52 : TRAM_V + .52;
+    if (road) {
+      const onH = iy === 47 || iy === 48, onV = ix === 47 || ix === 48;
+      if (onH) p.y = iy === 47 ? 47.02 : 48.98;
+      if (onV) p.x = ix === 47 ? 47.02 : 48.98;
+      if (!onH && !onV) p.y = p.y < 48 ? 47.02 : 48.98;
+    }
   }
 
   onCarriageway(x, y) {
@@ -1139,6 +1239,7 @@ class Renderer {
       return;
     }
     if (p.state === 'queue') {
+      this.clearOfRoad(p);
       const b = p.dest;
       if (!b || !b.queue || b.queue.indexOf(p) < 0) { this.pedNewWalk(p); return; }
       const slot = this.queuePoint(b, p.qSlot);
@@ -1151,6 +1252,7 @@ class Renderer {
       return;
     }
     if (p.state === 'photo') {
+      this.clearOfRoad(p);
       p.idle = true;
       p.timer -= dt;
       p.photo = Math.max(0, p.timer);
@@ -1158,6 +1260,7 @@ class Renderer {
       return;
     }
     p.idle = false;
+    if ((p.wait || 0) > .5) this.clearOfRoad(p);
     const d = this.moveTo(p, p.tx, p.ty, dt, .1);
     if (d < .12) {
       if (p.dest) this.pedArrive(p);
@@ -1196,12 +1299,12 @@ class Renderer {
   tramPedAhead() {
     const x = this.tramX(), step = .052 * 1.6 + .7;
     for (const p of this.peds) {
-      if (p.boarding || p.off > 0) continue;
-      if (Math.abs(p.y - TRAM_V) > .55) continue;
+      if (p.boarding || p.off > 0 || p.state === 'inside') continue;
+      if (Math.abs(p.y - TRAM_V) > .34) continue;
       const d = (p.x - x) * this.tram.dir;
-      if (d > -.4 && d < step) return true;
+      if (d > -.4 && d < step) return p;
     }
-    return false;
+    return null;
   }
 
   tramX() {
@@ -1723,7 +1826,7 @@ class Renderer {
       c.lineWidth = 2 * z; c.stroke();
       const sp = getSprite(gh.type, d.size[0], d.size[1], 1, false);
       const sx = (gh.x - gh.y) * HW * z + this.cam.x;
-      const sy = (gh.x + gh.y) * HH * z + this.cam.y;
+      const sy = (gh.x + gh.y) * this.hh * z + this.cam.y;
       c.globalAlpha = .72;
       c.drawImage(sp.cv, sx - sp.ax * z, sy - sp.ay * z, sp.w * z, sp.h * z);
       c.restore();
@@ -1748,7 +1851,7 @@ class Renderer {
       if (!state) continue;
       if (state === 'idle') continue;
       const sx = (b.x + b.w / 2 - (b.y + b.h / 2)) * HW * z + this.cam.x;
-      const sy = (b.x + b.w / 2 + b.y + b.h / 2) * HH * z + this.cam.y;
+      const sy = (b.x + b.w / 2 + b.y + b.h / 2) * this.hh * z + this.cam.y;
       const bob = Math.sin(t * 2.4 + b.id) * 2.4 * z;
       const top = sy - (28 + (b.w + b.h) * 9) * z + bob;
       // check on screen

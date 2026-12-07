@@ -63,6 +63,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   kerb; drivers brake for anyone in the carriageway and wait until the road is
   clear. Cars that have stopped are treated as safe to walk past, so a crossing
   can never deadlock.
+- **Traffic that keeps moving** — cars hold their distance instead of driving
+  through each other, people cross in small groups and hurry over the tarmac,
+  nobody idles in a lane or on the rails, and a tram blocked by a straggler
+  nudges them off the track rather than waiting for ever.
 - **Snow that stays** — below freezing the city keeps a white coat: snow on the
   ground, on every roof and awning, a dusting on the tarmac. It is not the
   falling that paints it, it is the temperature.
@@ -86,6 +90,13 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   every price tag are in €.
 - **Smooth camera** — pinch zooms exactly under your fingers, double-tap zooms in
   and out, and the view can never drift off the island.
+- **Tilt the view** — the ⇅ button cycles three camera angles, and a two-finger
+  vertical drag tips the world between a low street-level look and a flatter,
+  more map-like one. The middle of the screen stays put while it moves.
+- **3D preview (beta)** — Settings → *3D view* renders the same city in WebGL
+  from an orbitable perspective camera: real boxes with roofs, pavements, trees.
+  It is the first step towards a full three-dimensional city; see the roadmap in
+  `docs/3d-roadmap.md`.
 - **Clear building rules** — while you place a building the edge of your city is
   drawn as a golden line, and a blocked spot tells you exactly why: closed land,
   water, something already standing there, or a landmark Sofia only has one of.
@@ -121,9 +132,13 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 | --- | --- |
 | <img src="docs/screenshots/11-rival.png" width="240"> | <img src="docs/screenshots/12-race.png" width="240"> |
 
+| Low camera tilt | 3D preview (beta) |
+| --- | --- |
+| <img src="docs/screenshots/18-tilt.png" width="240"> | <img src="docs/screenshots/19-3d.png" width="240"> |
+
 ## Install the APK
 
-1. Download `SofiaNights-1.0.0.apk` from the [latest release](../../releases/latest).
+1. Download the newest `SofiaNights-x.y.z.apk` from the [latest release](../../releases/latest).
 2. On Android, allow installing from this source when prompted (the APK is signed
    with a self-signed key, so Play Protect may ask for confirmation).
 3. Open **SofiaNights**. Android 6.0 (API 23) or newer is required.
@@ -164,7 +179,7 @@ project layout and the verification steps.
 ### Verify
 
 ```bash
-python3 tools/test-game.py     # 40 headless gameplay assertions
+python3 tools/test-game.py     # 105 headless gameplay assertions
 python3 tools/capture.py       # regenerate docs/screenshots from the real game
 ```
 
@@ -183,6 +198,7 @@ game/                 the whole game (no build step, no dependencies)
     art.js            isometric drawing primitives (Pen)
     sprites.js        procedural building sprites + thumbnail cache
     landmarks.js      24 landmark drawings
+    render3d.js       WebGL preview of the same city (beta)
     world.js          grid, placement, economy, save/load
     render.js         camera, ground, objects, weather, day/night
     audio.js          WebAudio ambience and UI sounds
