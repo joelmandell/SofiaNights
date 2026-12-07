@@ -1028,15 +1028,15 @@ const Sofia3D = (() => {
     const wet = kind === 'rain' || kind === 'storm';
     const snow = kind === 'snow';
     if (!wet && !snow) return;
-    const n = wet ? 320 : 240;
-    const R = 26;
+    const n = wet ? 460 : 520;
+    const R = 30;
     const t = performance.now() / 1000;
     const fall = wet ? 17 : 2.2;
     const dropCol = wet ? mix([.62, .72, .82], [.5, .6, .75], night) : [.95, .97, 1];
     for (let i = 0; i < n; i++) {
       const a = i * 2.399963, rr = Math.sqrt((i + .5) / n) * R;
       const bx = cam.tx + Math.cos(a) * rr, bz = cam.tz + Math.sin(a) * rr;
-      const h = wet ? 16 : 9;
+      const h = wet ? 22 : 16;
       const y = h - ((t * fall + i * 1.37) % h);
       const sway = snow ? Math.sin(t * 1.3 + i) * .35 : 0;
       if (wet) instBox(bx + sway - .012, y - .5, bz - .012, bx + sway + .012, y + .1, bz + .012, dropCol);

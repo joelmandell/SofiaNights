@@ -205,41 +205,58 @@ async def main():
         # ---- the 3D city, the way the game opens now ----
         await page.evaluate("""() => {
           const g = __sn.game;
-          g.t = 330; g.weather = 'clear';
+          g.t = 330;
+          SofiaWeather.ingest({ current: { temperature_2m: 14.5, apparent_temperature: 13,
+            is_day: 1, weather_code: 1, wind_speed_10m: 7 } });
           __sn.UI.open3D(true);
-          Sofia3D.setTarget(47.6, 46.4);
-          Sofia3D.cam.dist = 26; Sofia3D.cam.pitch = .52; Sofia3D.cam.yaw = .82;
+          Sofia3D.setTarget(47.4, 46.6);
+          Sofia3D.cam.dist = 34; Sofia3D.cam.pitch = .62; Sofia3D.cam.yaw = .82;
         }""")
         await shot("26-3d-day.png")
 
-        await page.evaluate("() => { __sn.game.t = 118; }")
+        await page.evaluate("() => { __sn.game.t = 116; }")
         await page.wait_for_timeout(700)
         await shot("27-3d-dusk.png")
 
-        await page.evaluate("() => { __sn.game.t = 900; }")
-        await page.wait_for_timeout(700)
+        await page.evaluate("""() => {
+          __sn.game.t = 900;
+          SofiaWeather.ingest({ current: { temperature_2m: 11.2, apparent_temperature: 9,
+            is_day: 0, weather_code: 1, wind_speed_10m: 5 } });
+        }""")
+        await page.wait_for_timeout(800)
         await shot("28-3d-night.png")
 
-        await page.evaluate("() => { __sn.game.t = 420; __sn.game.weather = 'rain'; }")
-        await page.wait_for_timeout(900)
+        await page.evaluate("""() => {
+          const g = __sn.game;
+          g.t = 430;
+          SofiaWeather.ingest({ current: { temperature_2m: 9.4, apparent_temperature: 6.5,
+            is_day: 1, weather_code: 63, wind_speed_10m: 18 } });
+          Sofia3D.setTarget(47.2, 46.2);
+          Sofia3D.cam.dist = 30; Sofia3D.cam.pitch = .45; Sofia3D.cam.yaw = 2.2;
+        }""")
+        await page.wait_for_timeout(1400)
         await shot("29-3d-rain.png")
 
         await page.evaluate("""() => {
           const g = __sn.game;
-          g.weather = 'snow'; g.t = 300;
-          Sofia3D.setTarget(46.5, 44.5);
-          Sofia3D.cam.dist = 22; Sofia3D.cam.pitch = .46; Sofia3D.cam.yaw = 1.9;
+          g.t = 300;
+          SofiaWeather.ingest({ current: { temperature_2m: -4.2, apparent_temperature: -9.5,
+            is_day: 1, weather_code: 73, wind_speed_10m: 9 } });
+          Sofia3D.setTarget(46.4, 44.6);
+          Sofia3D.cam.dist = 40; Sofia3D.cam.pitch = .62; Sofia3D.cam.yaw = 1.75;
         }""")
-        await page.wait_for_timeout(900)
+        await page.wait_for_timeout(1400)
         await shot("30-3d-snow.png")
 
         await page.evaluate("""() => {
           const b = __sn.game.buildings.find(b => b.type === 'nevsky');
-          __sn.game.weather = 'clear'; __sn.game.t = 360;
+          __sn.game.t = 360;
+          SofiaWeather.ingest({ current: { temperature_2m: 18.4, apparent_temperature: 18,
+            is_day: 1, weather_code: 0, wind_speed_10m: 4 } });
           Sofia3D.setTarget(b.x + 1.4, b.y + 1.4);
           Sofia3D.cam.dist = 15; Sofia3D.cam.pitch = .3; Sofia3D.cam.yaw = .6;
         }""")
-        await page.wait_for_timeout(900)
+        await page.wait_for_timeout(1200)
         await shot("31-3d-nevsky.png")
 
         print("page errors:", errors[:5])
