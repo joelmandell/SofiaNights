@@ -139,6 +139,104 @@ class Mesh:
         self.box(cx - s * .28, cz - t / 2.4, cx + s * .28, cz + t / 2.4, y0 + s * .62, y0 + s * .62 + t, colour, colour, em)
 
 
+    # ---- building kit: what the rest of the set is made of ----
+    def columns(self, xs, z, y0, h, colour, r=0.05, em=0.0):
+        for x in xs:
+            self.cylinder(x, z, y0, y0 + h, r, r, 12, colour, em)
+            self.box(x - r * 1.5, z - r * 1.5, x + r * 1.5, z + r * 1.5, y0, y0 + .03, colour)
+            self.box(x - r * 1.4, z - r * 1.4, x + r * 1.4, z + r * 1.4, y0 + h - .03, y0 + h, colour)
+
+    def pediment(self, x0, x1, y, z, h, colour, d=.10, em=0.0):
+        """A triangular gable facing +z: the classical signature."""
+        mx = (x0 + x1) / 2
+        self.tri((x0, y, z + d), (x1, y, z + d), (mx, y + h, z + d), colour, em)
+        self.tri((x1, y, z), (x0, y, z), (mx, y + h, z), colour, em)
+        self.quad((x0, y, z), (x0, y, z + d), (mx, y + h, z + d), (mx, y + h, z), shade(colour, .92), em)
+        self.quad((x1, y, z + d), (x1, y, z), (mx, y + h, z), (mx, y + h, z + d), shade(colour, .92), em)
+
+    def hip(self, x0, z0, x1, z1, y, h, colour, em=0.0):
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        for a, b in (((x0, z0), (x1, z0)), ((x1, z0), (x1, z1)), ((x1, z1), (x0, z1)), ((x0, z1), (x0, z0))):
+            self.tri((a[0], y, a[1]), (b[0], y, b[1]), (cx, y + h, cz), shade(colour, .9 + .06 * (a[0] > b[0])), em)
+
+    def gable(self, x0, z0, x1, z1, y, h, colour, along='x', em=0.0):
+        if along == 'x':
+            mz = (z0 + z1) / 2
+            self.quad((x0, y, z0), (x1, y, z0), (x1, y + h, mz), (x0, y + h, mz), colour, em)
+            self.quad((x1, y, z1), (x0, y, z1), (x0, y + h, mz), (x1, y + h, mz), shade(colour, .9), em)
+            self.tri((x0, y, z1), (x0, y, z0), (x0, y + h, mz), shade(colour, .95), em)
+            self.tri((x1, y, z0), (x1, y, z1), (x1, y + h, mz), shade(colour, .95), em)
+        else:
+            mx = (x0 + x1) / 2
+            self.quad((x0, y, z1), (x0, y, z0), (mx, y + h, z0), (mx, y + h, z1), colour, em)
+            self.quad((x1, y, z0), (x1, y, z1), (mx, y + h, z1), (mx, y + h, z0), shade(colour, .9), em)
+            self.tri((x0, y, z0), (x1, y, z0), (mx, y + h, z0), shade(colour, .95), em)
+            self.tri((x1, y, z1), (x0, y, z1), (mx, y + h, z1), shade(colour, .95), em)
+
+    def arch_x(self, cz, y0, x, w, h, colour, em=0.0, facing=1, steps=10):
+        o = 0.012 * facing
+        half, base = w / 2, h - w / 2
+        pts = [(cz - half, y0), (cz - half, y0 + base)]
+        for i in range(steps + 1):
+            a = math.pi - i / steps * math.pi
+            pts.append((cz + math.cos(a) * half, y0 + base + math.sin(a) * half))
+        pts.append((cz + half, y0))
+        for i in range(len(pts) - 2):
+            self.tri((x + o, pts[0][1], pts[0][0]), (x + o, pts[i + 1][1], pts[i + 1][0]),
+                     (x + o, pts[i + 2][1], pts[i + 2][0]), colour, em)
+
+    def stairs(self, x0, x1, z, y0, steps, colour, rise=.03, run=.05, em=0.0):
+        for i in range(steps):
+            self.box(x0, z + i * run, x1, z + (i + 1) * run, y0, y0 + rise * (steps - i), colour, colour, em)
+
+    def tree(self, x, z, s, leaf, trunk=(.34, .24, .16), pine=False):
+        self.cylinder(x, z, .0, .55 * s, .035 * s, .03 * s, 8, trunk)
+        if pine:
+            for i in range(3):
+                r = (0.34 - i * 0.09) * s
+                self.lathe([(r, 0), (r * .55, .30 * s), (0.0, .58 * s)], x, z, (.40 + i * .34) * s, 12, leaf)
+        else:
+            self.sphere(x, 1.0 * s, z, .38 * s, leaf)
+            self.sphere(x - .14 * s, .88 * s, z + .1 * s, .26 * s, shade(leaf, 1.08))
+            self.sphere(x + .15 * s, .92 * s, z - .1 * s, .24 * s, shade(leaf, .9))
+
+    def sphere(self, cx, cy, cz, r, colour, seg=12, rings=7, em=0.0):
+        for i in range(rings):
+            t0, t1 = -1 + 2 * i / rings, -1 + 2 * (i + 1) / rings
+            s0, s1 = math.sqrt(max(0, 1 - t0 * t0)), math.sqrt(max(0, 1 - t1 * t1))
+            for j in range(seg):
+                a0, a1 = j / seg * math.tau, (j + 1) / seg * math.tau
+                p = lambda t, s, a: (cx + math.cos(a) * s * r, cy + t * r, cz + math.sin(a) * s * r)
+                n = lambda t, s, a: (math.cos(a) * s, t, math.sin(a) * s)
+                A, B, C, D = p(t0, s0, a0), p(t0, s0, a1), p(t1, s1, a1), p(t1, s1, a0)
+                NA, NB, NC, ND = n(t0, s0, a0), n(t0, s0, a1), n(t1, s1, a1), n(t1, s1, a0)
+                self.smooth_tri(A, NA, B, NB, C, NC, colour, em)
+                self.smooth_tri(A, NA, C, NC, D, ND, colour, em)
+
+    def figure(self, x, z, y, s, colour, em=0.0):
+        """A person, roughly: a body, a head, two arms. Reads at two tiles away."""
+        self.lathe([(.12 * s, 0), (.10 * s, .55 * s), (.07 * s, .78 * s)], x, z, y, 10, colour, em)
+        self.sphere(x, y + .86 * s, z, .085 * s, colour, 10, 6, em)
+        for sx in (-1, 1):
+            self.box(x + sx * .10 * s - .02 * s, z - .02 * s, x + sx * .10 * s + .02 * s, z + .02 * s,
+                     y + .45 * s, y + .72 * s, colour, colour, em)
+
+    def flag(self, x, z, y, h, pole, cloth):
+        self.cylinder(x, z, y, y + h, .014, .011, 8, pole)
+        self.quad((x, y + h * .78, z), (x + .26, y + h * .70, z), (x + .26, y + h * .56, z),
+                  (x, y + h * .62, z), cloth)
+        self.quad((x + .26, y + h * .70, z), (x, y + h * .78, z), (x, y + h * .62, z),
+                  (x + .26, y + h * .56, z), cloth)
+
+    def lamp(self, x, z, y, h, pole, glow):
+        self.cylinder(x, z, y, y + h, .018, .014, 6, pole)
+        self.sphere(x, y + h, z, .05, glow, 8, 5, .6)
+
+
+def shade(c, k):
+    return (min(1.0, c[0] * k), min(1.0, c[1] * k), min(1.0, c[2] * k))
+
+
 # --------------------------------------------------------------- the models ---
 WALL = (0.937, 0.902, 0.824)
 WALL_DARK = (0.847, 0.804, 0.714)
@@ -291,6 +389,547 @@ def mosque():
 
 
 # ------------------------------------------------------------------ writer ---
+
+# more of the palette: the rest of the set is not all gold and cream
+CONCRETE = (0.741, 0.729, 0.694)
+CONCRETE_D = (0.635, 0.624, 0.592)
+WHITE = (0.945, 0.933, 0.902)
+OCHRE = (0.831, 0.647, 0.365)
+RED_ROOF = (0.639, 0.302, 0.243)
+BRICK = (0.678, 0.412, 0.318)
+MAJOLICA_Y = (0.882, 0.706, 0.286)
+MAJOLICA_O = (0.788, 0.478, 0.227)
+BRONZE = (0.408, 0.361, 0.286)
+STEEL = (0.612, 0.631, 0.639)
+WATER = (0.365, 0.529, 0.639)
+PINE = (0.204, 0.376, 0.243)
+LEAF = (0.306, 0.478, 0.243)
+GRASS = (0.494, 0.624, 0.369)
+SAND = (0.784, 0.741, 0.639)
+RED = (0.753, 0.227, 0.192)
+DARK = (0.157, 0.184, 0.208)
+
+
+def ndk():
+    """The National Palace of Culture: a concrete mass that steps down to the
+    boulevard, a slab with fins, and the fountains in front."""
+    m = Mesh()
+    m.box(-1.45, -0.95, 1.45, 0.95, 0.0, 0.06, SAND, STONE)
+    m.stairs(-1.30, -0.20, 0.95, 0.06, 5, STONE)
+    # the podium: three terraces stepping back towards the slab
+    m.box(-1.25, -0.72, 1.05, 0.72, 0.06, 0.46, CONCRETE, CONCRETE_D)
+    m.box(-1.10, -0.66, 0.95, 0.66, 0.46, 0.74, CONCRETE, CONCRETE_D)
+    m.box(-1.00, -0.60, 0.90, 0.60, 0.74, 1.02, CONCRETE, CONCRETE_D)
+    for x0, z0, x1, z1, y in ((-1.25, -0.72, 1.05, 0.72, 0.46), (-1.10, -0.66, 0.95, 0.66, 0.74)):
+        for i in range(9):
+            xx = x0 + 0.06 + i * (x1 - x0 - 0.12) / 8
+            m.box(xx, z0 - 0.02, xx + 0.03, z0 + 0.02, y, y + 0.16, CONCRETE_D)
+            m.box(xx, z1 - 0.02, xx + 0.03, z1 + 0.02, y, y + 0.16, CONCRETE_D)
+    # the slab, cantilevered over a colonnade
+    m.box(-1.20, -0.62, -0.15, 0.62, 1.02, 1.92, CONCRETE, CONCRETE_D)
+    m.box(-1.24, -0.66, -0.11, 0.66, 1.92, 2.00, CONCRETE_D, CONCRETE)
+    for i in range(14):
+        x = -1.16 + i * 0.073
+        m.box(x, -0.64, x + 0.028, -0.585, 1.05, 1.90, CONCRETE_D)
+        m.box(x, 0.585, x + 0.028, 0.64, 1.05, 1.90, CONCRETE_D)
+    for i in range(6):
+        m.box(-1.02 + i * 0.15, -0.585, -1.00 + i * 0.15, 0.585, 1.05, 1.88, CONCRETE)
+    for y in (0.35, 0.52, 0.66, 1.12, 1.28, 1.55, 1.72):
+        m.box(-1.26, -0.73, 1.06, 0.73, y, y + 0.10, GLASS, None, 0.35)
+    # the wing on the east side and its roof plant
+    m.box(0.25, -0.55, 1.02, 0.55, 1.02, 1.32, CONCRETE, CONCRETE_D)
+    m.box(0.30, -0.50, 0.97, 0.50, 1.32, 1.38, CONCRETE_D)
+    for i in range(4):
+        m.box(0.28, -0.52 + i * 0.26, 1.00, -0.50 + i * 0.26, 1.06, 1.30, GLASS, None, 0.3)
+    # the tulip fountain and the basin in front
+    m.box(0.10, 0.62, 1.30, 0.90, 0.06, 0.14, STONE, CONCRETE_D)
+    m.box(0.16, 0.67, 1.24, 0.85, 0.12, 0.145, WATER)
+    for i in range(5):
+        m.cylinder(0.30 + i * 0.22, 0.76, 0.14, 0.24 + 0.06 * (i % 3), 0.02, 0.012, 8, WATER, 0.15)
+        m.sphere(0.30 + i * 0.22, 0.30 + 0.06 * (i % 3), 0.76, 0.035, WATER, 8, 5, 0.2)
+    for x in (-1.30, -0.60, 0.10):
+        m.lamp(x, 0.86, 0.06, 0.42, CONCRETE_D, (1.0, 0.86, 0.62))
+    m.flag(-0.60, -0.66, 2.00, 0.42, CONCRETE_D, (0.9, 0.92, 0.94))
+    return m
+
+
+def theatre():
+    """Ivan Vazov National Theatre: a portico of columns, a pediment, and the
+    stage house behind it under a shallow roof."""
+    m = Mesh()
+    m.box(-0.92, -0.86, 0.92, 0.86, 0.0, 0.10, STONE, WALL_DARK)
+    m.stairs(-0.55, 0.55, 0.86, 0.0, 4, STONE)
+    m.box(-0.82, -0.80, 0.82, 0.62, 0.10, 0.92, WALL, WALL_DARK)
+    m.box(-0.55, -0.80, 0.55, -0.10, 0.10, 1.30, WALL, WALL_DARK)
+    m.hip(-0.58, -0.83, 0.58, -0.07, 1.30, 0.22, RED_ROOF)
+    m.box(-0.66, 0.52, 0.66, 0.80, 0.10, 0.24, WALL_DARK, STONE)
+    m.columns([-0.56 + i * 0.224 for i in range(6)], 0.66, 0.24, 0.72, WHITE, 0.045)
+    m.box(-0.68, 0.50, 0.68, 0.82, 0.96, 1.04, WALL_DARK)
+    m.pediment(-0.68, 0.68, 1.04, 0.82, 0.30, WALL)
+    for x in (-0.52, -0.18, 0.18, 0.52):
+        m.figure(x, 0.66, 1.08, 0.30, shade(WALL, 1.02))
+    for z in (-0.55, -0.15, 0.25):
+        for x in (-0.83, 0.83):
+            m.arch_x(z, 0.35, x, 0.16, 0.34, GLASS, 0.4, 1 if x > 0 else -1, 8)
+    m.box(-0.22, 0.80, 0.22, 0.83, 0.10, 0.55, GLASS, None, 0.4)
+    return m
+
+
+def halite():
+    """Central Market Hall: iron and glass over stone, with a clock over the door."""
+    m = Mesh()
+    m.box(-0.92, -0.72, 0.92, 0.72, 0.0, 0.14, STONE, WALL_DARK)
+    m.box(-0.86, -0.66, 0.86, 0.66, 0.14, 0.72, WALL, WALL_DARK)
+    for x in (-0.62, -0.30, 0.02, 0.34, 0.66):
+        m.arch(x, 0.28, 0.661, 0.16, 0.34, GLASS, 0.45, 1, 8)
+        m.arch(x, 0.28, -0.661, 0.16, 0.34, GLASS, 0.45, -1, 8)
+    y0, rise, half, steps = 0.72, 0.46, 0.60, 12
+    for i in range(steps):
+        a0, a1 = math.pi * i / steps, math.pi * (i + 1) / steps
+        for x0, x1 in ((-0.86, -0.80), (0.80, 0.86)):
+            m.quad((x0, y0 + math.sin(a0) * rise, math.cos(a0) * half),
+                   (x0, y0 + math.sin(a1) * rise, math.cos(a1) * half),
+                   (x1, y0 + math.sin(a1) * rise, math.cos(a1) * half),
+                   (x1, y0 + math.sin(a0) * rise, math.cos(a0) * half), GLASS, 0.25)
+    for x in (-0.86, -0.5, -0.15, 0.2, 0.55, 0.86):
+        for i in range(steps):
+            a0, a1 = math.pi * i / steps, math.pi * (i + 1) / steps
+            m.quad((x - .015, y0 + math.sin(a0) * rise, math.cos(a0) * half),
+                   (x - .015, y0 + math.sin(a1) * rise, math.cos(a1) * half),
+                   (x + .015, y0 + math.sin(a1) * rise, math.cos(a1) * half),
+                   (x + .015, y0 + math.sin(a0) * rise, math.cos(a0) * half), WALL_DARK)
+    m.cylinder(0, 0.70, 0.86, 0.90, 0.10, 0.10, 20, WALL_DARK)
+    m.cylinder(0, 0.71, 0.90, 0.905, 0.085, 0.085, 20, GOLD_HI, 0.4)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box(sx * .80 - .08, sz * .60 - .08, sx * .80 + .08, sz * .60 + .08, 0.72, 1.02, WALL)
+            m.cylinder(sx * .80, sz * .60, 1.02, 1.06, 0.10, 0.09, 12, WALL_DARK)
+            m.onion(sx * .80, sz * .60, 1.06, 0.09, 0.16, 20, GREEN, 0, rings=10)
+    return m
+
+
+def svetasofia():
+    """Saint Sofia: bronze on a stone column, owl in hand, gold face."""
+    m = Mesh()
+    m.box(-0.34, -0.34, 0.34, 0.34, 0.0, 0.12, STONE, WALL_DARK)
+    m.box(-0.26, -0.26, 0.26, 0.26, 0.12, 0.30, WALL, STONE)
+    m.cylinder(0, 0, 0.30, 0.92, 0.10, 0.085, 16, STONE)
+    m.box(-0.16, -0.16, 0.16, 0.16, 0.92, 0.98, STONE)
+    m.lathe([(.14, 0), (.12, .28), (.11, .48), (.13, .56)], 0, 0, 0.98, 16, BRONZE)
+    m.sphere(0, 1.62, 0, 0.085, GOLD_HI, 14, 8)
+    m.cylinder(0, 0, 1.68, 1.74, 0.07, 0.05, 12, GOLD, 0.2)
+    m.box(0.10, -0.04, 0.26, 0.04, 1.44, 1.47, BRONZE)
+    m.sphere(0.20, 1.52, 0, 0.055, GOLD, 10, 6)
+    return m
+
+
+def largo():
+    """The Largo: three socialist-classicist blocks around an open corner."""
+    m = Mesh()
+    m.box(-1.45, -0.95, 1.45, 0.95, 0.0, 0.08, STONE, WALL_DARK)
+    m.box(-1.40, -0.80, -0.30, 0.80, 0.08, 1.28, WALL, WALL_DARK)
+    m.box(-0.30, 0.20, 1.30, 0.80, 0.08, 1.28, WALL, WALL_DARK)
+    m.box(-0.34, -0.84, 0.30, 0.84, 0.08, 1.62, WALL, WALL_DARK)
+    for y in (0.46, 0.86, 1.22):
+        m.box(-1.42, -0.82, -0.28, 0.82, y, y + 0.05, WALL_DARK)
+        m.box(-0.32, 0.18, 1.32, 0.82, y, y + 0.05, WALL_DARK)
+        m.box(-0.36, -0.86, 0.32, 0.86, y, y + 0.05, WALL_DARK)
+    for x in (-1.20, -0.95, -0.70, -0.45):
+        for y in (0.20, 0.60, 1.00):
+            m.box(x - .05, 0.795, x + .05, 0.81, y, y + 0.20, GLASS, None, 0.3)
+    for x in (0.0, 0.35, 0.70, 1.05):
+        for y in (0.20, 0.60, 1.00):
+            m.box(x - .05, 0.795, x + .05, 0.81, y, y + 0.20, GLASS, None, 0.3)
+    m.columns([-0.20 + i * 0.135 for i in range(4)], 0.84, 0.95, 0.50, WHITE, 0.038)
+    m.box(-0.34, 0.80, 0.30, 0.88, 1.45, 1.52, WALL_DARK)
+    m.flag(-0.02, 0.0, 1.62, 0.55, STEEL, RED)
+    return m
+
+
+def university():
+    """Sofia University: a long neoclassical facade, a clock over the door."""
+    m = Mesh()
+    m.box(-1.42, -0.82, 1.42, 0.82, 0.0, 0.10, STONE, WALL_DARK)
+    m.stairs(-0.45, 0.45, 0.82, 0.0, 4, STONE)
+    m.box(-1.38, -0.72, 1.38, 0.62, 0.10, 1.06, WALL, WALL_DARK)
+    m.box(-0.55, 0.40, 0.55, 0.70, 0.10, 0.24, WALL_DARK, STONE)
+    m.columns([-0.46 + i * 0.184 for i in range(6)], 0.56, 0.24, 0.78, WHITE, 0.045)
+    m.box(-0.58, 0.36, 0.58, 0.72, 1.02, 1.10, WALL_DARK)
+    m.pediment(-0.58, 0.58, 1.10, 0.72, 0.26, WALL)
+    m.box(-0.26, -0.34, 0.26, 0.10, 1.06, 1.66, WALL, WALL_DARK)
+    m.cylinder(0, -0.12, 1.62, 1.66, 0.115, 0.115, 22, WALL_DARK)
+    m.cylinder(0, -0.125, 1.66, 1.665, 0.10, 0.10, 22, GOLD_HI, 0.45)
+    m.hip(-0.30, -0.38, 0.30, 0.14, 1.66, 0.26, RED_ROOF)
+    m.cylinder(0, -0.12, 1.92, 2.06, 0.012, 0.008, 8, GOLD)
+    for y in (0.26, 0.66):
+        for i in range(9):
+            x = -1.24 + i * 0.31
+            if -0.60 < x < 0.60 and y < 0.30:
+                continue
+            m.arch(x, y, 0.621, 0.13, 0.28, GLASS, 0.4, 1, 8)
+    return m
+
+
+def library():
+    """The National Library: a white modern block with a glass front, an older
+    wing, and the shallow dome over the reading room."""
+    m = Mesh()
+    m.box(-0.92, -0.86, 0.92, 0.86, 0.0, 0.10, STONE, WALL_DARK)
+    m.box(-0.86, -0.60, 0.20, 0.80, 0.10, 1.12, WHITE, WALL_DARK)
+    m.box(-0.60, -0.84, 0.60, -0.30, 0.10, 0.86, WHITE, WALL_DARK)
+    for y in (0.22, 0.50, 0.78):
+        m.box(-0.84, 0.795, 0.18, 0.815, y, y + 0.20, GLASS, None, 0.35)
+    for x in (-0.70, -0.44, -0.18, 0.08):
+        m.box(x - .02, 0.80, x + .02, 0.83, 0.10, 1.10, WHITE)
+    m.box(-0.88, 0.74, 0.22, 0.86, 1.10, 1.18, WALL_DARK)
+    m.cylinder(0, -0.58, 0.86, 0.98, 0.34, 0.33, 28, WHITE)
+    m.onion(0, -0.58, 0.98, 0.33, 0.22, 32, shade(WHITE, .96), 0, rings=10)
+    m.box(-0.92, -0.90, 0.92, -0.84, 0.0, 0.16, STONE, WALL_DARK)
+    return m
+
+
+def serdica():
+    """Ancient Serdica: Roman walls under glass, a mosaic floor, columns."""
+    m = Mesh()
+    m.box(-0.94, -0.94, 0.94, 0.94, 0.0, 0.05, SAND, STONE)
+    for i in range(6):
+        for j in range(6):
+            c = (0.72, 0.62, 0.48) if (i + j) % 2 else (0.62, 0.50, 0.38)
+            x0, z0 = -0.5 + i * 0.17, -0.5 + j * 0.17
+            m.quad((x0, 0.052, z0), (x0 + 0.16, 0.052, z0), (x0 + 0.16, 0.052, z0 + 0.16),
+                   (x0, 0.052, z0 + 0.16), c)
+    for (x0, z0, x1, z1) in ((-0.90, -0.90, 0.90, -0.80), (-0.90, 0.80, 0.90, 0.90),
+                             (-0.90, -0.90, -0.80, 0.90), (0.80, -0.90, 0.90, 0.90),
+                             (-0.20, -0.80, -0.10, 0.30), (0.10, -0.10, 0.70, 0.0)):
+        m.box(x0, z0, x1, z1, 0.0, 0.22, STONE, SAND)
+    for (x, z, h) in ((-0.55, -0.45, 0.62), (-0.55, 0.30, 0.62), (-0.20, 0.55, 0.28),
+                      (0.35, -0.55, 0.62), (0.55, 0.45, 0.62), (0.20, 0.10, 0.18)):
+        m.cylinder(x, z, 0.05, 0.05 + h, 0.055, 0.048, 16, shade(WHITE, .96))
+        if h > 0.5:
+            m.box(x - .075, z - .075, x + .075, z + .075, 0.05 + h, 0.10 + h, WHITE)
+    for (x, z) in ((-0.88, -0.88), (0.88, -0.88), (-0.88, 0.88), (0.88, 0.88)):
+        m.cylinder(x, z, 0.05, 0.92, 0.022, 0.018, 8, STEEL)
+    m.box(-0.92, -0.92, 0.92, 0.92, 0.92, 0.95, GLASS, None, 0.2)
+    return m
+
+
+def nedelya():
+    """Sveta Nedelya: a domed church with a tall bell tower on the corner."""
+    m = Mesh()
+    m.box(-0.86, -0.86, 0.86, 0.86, 0.0, 0.10, STONE, WALL_DARK)
+    m.box(-0.62, -0.62, 0.62, 0.62, 0.10, 0.86, WALL, WALL_DARK)
+    m.box(-0.30, -0.80, 0.30, 0.80, 0.10, 0.92, WALL, WALL_DARK)
+    for x in (-0.40, 0.0, 0.40):
+        m.arch(x, 0.34, 0.621, 0.16, 0.36, GLASS, 0.4, 1, 8)
+    m.cylinder(0, 0, 0.86, 1.00, 0.32, 0.31, 28, WALL)
+    m.onion(0, 0, 1.00, 0.31, 0.34, 40, GREEN, 0.02, rings=12)
+    m.cross(0, 0, 1.32, 0.14, GOLD_HI)
+    m.box(-0.82, -0.20, -0.46, 0.18, 0.10, 1.42, WALL, WALL_DARK)
+    m.arch_x(-0.01, 1.10, -0.83, 0.14, 0.24, GLASS, 0.4, -1, 6)
+    m.cylinder(-0.64, -0.01, 1.42, 1.48, 0.19, 0.17, 20, WALL_DARK)
+    m.onion(-0.64, -0.01, 1.48, 0.17, 0.24, 28, GREEN, 0.02, rings=10)
+    m.cross(-0.64, -0.01, 1.70, 0.11, GOLD_HI)
+    return m
+
+
+def boyana():
+    """Boyana Church: small, stone, cross-planned, painted inside like a jewel."""
+    m = Mesh()
+    m.box(-0.86, -0.86, 0.86, 0.86, 0.0, 0.10, STONE, WALL_DARK)
+    m.box(-0.46, -0.30, 0.46, 0.30, 0.10, 0.62, shade(STONE, .96), WALL_DARK)
+    m.box(-0.28, -0.52, 0.28, 0.52, 0.10, 0.58, shade(STONE, .93), WALL_DARK)
+    m.box(-0.20, -0.16, 0.20, 0.16, 0.10, 0.74, shade(STONE, .99), WALL_DARK)
+    for x in (-0.30, 0.0, 0.30):
+        m.arch(x, 0.24, 0.301, 0.10, 0.22, GLASS, 0.35, 1, 6)
+    m.cylinder(0, 0, 0.74, 0.84, 0.17, 0.16, 20, shade(STONE, .97))
+    m.onion(0, 0, 0.84, 0.16, 0.20, 24, shade(STONE, .9), 0, rings=9)
+    m.cross(0, 0, 1.02, 0.09, GOLD)
+    m.box(0.30, 0.40, 0.46, 0.56, 0.10, 0.78, shade(STONE, .95))
+    m.hip(0.28, 0.38, 0.48, 0.58, 0.78, 0.12, RED_ROOF)
+    for i in range(7):
+        m.box(-0.86 + i * 0.26, 0.84, -0.72 + i * 0.26, 0.90, 0.0, 0.16, STONE)
+    return m
+
+
+def kopitoto():
+    """Kopitoto TV tower: a red-and-white needle on the mountain."""
+    m = Mesh()
+    m.box(-0.34, -0.34, 0.34, 0.34, 0.0, 0.10, CONCRETE, CONCRETE_D)
+    m.cylinder(0, 0, 0.10, 0.30, 0.16, 0.12, 20, CONCRETE)
+    y = 0.30
+    for i in range(11):
+        m.cylinder(0, 0, y, y + 0.18, 0.12 - i * 0.008, 0.112 - i * 0.008, 16,
+                   RED if i % 2 else WHITE)
+        y += 0.18
+    m.cylinder(0, 0, 0.86, 0.92, 0.30, 0.28, 24, CONCRETE)
+    m.cylinder(0, 0, 1.62, 1.68, 0.22, 0.20, 24, CONCRETE)
+    m.cylinder(0, 0, y, y + 0.42, 0.035, 0.012, 10, STEEL)
+    m.sphere(0, y + 0.44, 0, 0.035, RED, 8, 5, .5)
+    return m
+
+
+def lift():
+    """The Vitosha cabin lift: a station, two pylons, cables and cabins."""
+    m = Mesh()
+    m.box(-0.94, -0.94, 0.94, 0.94, 0.0, 0.04, GRASS, shade(GRASS, .9))
+    m.box(-0.90, 0.20, -0.20, 0.90, 0.04, 0.62, WALL, WALL_DARK)
+    m.hip(-0.94, 0.16, -0.16, 0.94, 0.62, 0.18, RED_ROOF)
+    m.box(-0.86, 0.24, -0.24, 0.30, 0.04, 0.34, GLASS, None, 0.35)
+    for (x, z, h) in ((0.30, 0.30, 1.10), (0.80, -0.40, 1.30)):
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                m.box(x + sx * .09 - .02, z + sz * .09 - .02, x + sx * .09 + .02, z + sz * .09 + .02, 0.04, h, STEEL)
+        for k in range(3):
+            m.box(x - .10, z - .10, x + .10, z + .10, h * (0.3 + k * 0.22), h * (0.3 + k * 0.22) + .03, STEEL)
+        m.box(x - .16, z - .16, x + .16, z + .16, h, h + .05, STEEL)
+    for zc in (0.26, 0.34):
+        m.box(-0.90, zc - .012, 0.80, zc + .012, 1.28, 1.30, STEEL)
+    for (x, zc) in ((0.05, 0.26), (0.42, 0.34), (0.68, 0.26)):
+        m.box(x - .07, zc - .06, x + .07, zc + .06, 0.92, 1.06, RED)
+        m.box(x - .05, zc - .045, x + .05, zc + .045, 0.96, 1.03, GLASS, None, 0.4)
+        m.box(x - .015, zc - .015, x + .015, zc + .015, 1.06, 1.29, STEEL)
+        m.box(x - .075, zc - .065, x + .075, zc + .065, 1.06, 1.075, STEEL)
+    # a third pylon further up the slope, with cross bracing
+    for (x, z, h) in ((0.30, 0.30, 1.10), (0.80, -0.40, 1.30), (-0.55, -0.80, 1.45)):
+        for k in range(6):
+            y = 0.06 + (h - 0.10) * k / 5
+            m.box(x - .075, z - .075, x + .075, z + .075, y, y + .018, STEEL)
+        m.box(x - .14, z - .14, x + .14, z + .14, h, h + .04, STEEL)
+    for (xa, za, xb, zb) in ((0.30, 0.30, 0.80, -0.40), (0.80, -0.40, -0.55, -0.80)):
+        for i in range(6):
+            t0, t1 = i / 6, (i + 1) / 6
+            ax, az = xa + (xb - xa) * t0, za + (zb - za) * t0
+            bx, bz = xa + (xb - xa) * t1, za + (zb - za) * t1
+            m.box(min(ax, bx) - .008, min(az, bz) - .008, max(ax, bx) + .008, max(az, bz) + .008, 1.30, 1.315, STEEL)
+    # the ticket hall: a glass wall, a canopy, a bench and a lamp
+    m.box(-0.90, 0.20, -0.20, 0.90, 0.62, 0.68, shade(RED_ROOF, .95))
+    m.box(-0.78, 0.30, -0.30, 0.36, 0.04, 0.30, WALL, WALL_DARK)
+    m.columns([-0.84, -0.62, -0.40, -0.22], 0.92, 0.04, 0.58, STEEL, 0.02)
+    for i in range(3):
+        m.tree(0.55 + i * 0.16, 0.78, 0.26 + 0.05 * (i % 2), PINE, pine=True)
+    m.lamp(-0.10, 0.94, 0.04, 0.50, STEEL, (1.0, 0.88, 0.66))
+    return m
+
+
+def borisova():
+    """Borisova Garden: the lake, the alleys, the pavilion and the trees."""
+    m = Mesh()
+    m.box(-1.44, -1.44, 1.44, 1.44, 0.0, 0.04, GRASS, shade(GRASS, .92))
+    m.cylinder(-0.35, 0.35, 0.04, 0.05, 0.52, 0.52, 40, WATER)
+    for (x0, z0, x1, z1) in ((-1.40, -0.10, 1.40, 0.02), (-0.10, -1.40, 0.02, 1.40)):
+        m.quad((x0, 0.045, z0), (x1, 0.045, z0), (x1, 0.045, z1), (x0, 0.045, z1), SAND)
+    m.cylinder(0.75, -0.70, 0.04, 0.06, 0.30, 0.30, 8, STONE)
+    for i in range(6):
+        a = i / 6 * math.tau
+        m.cylinder(0.75 + math.cos(a) * .22, -0.70 + math.sin(a) * .22, 0.06, 0.50, 0.02, 0.02, 8, WHITE)
+    m.lathe([(0.34, 0), (0.10, 0.14), (0.0, 0.24)], 0.75, -0.70, 0.50, 16, shade(RED_ROOF, 1.0))
+    for (x, z, s) in ((-1.10, -1.05, 1.15), (-0.55, -1.20, 1.0), (0.10, -1.10, 1.2), (0.70, -1.20, 1.0),
+                      (1.15, -0.55, 1.1), (1.20, 0.30, 1.2), (1.10, 0.95, 1.0), (0.30, 1.15, 1.15),
+                      (-0.45, 1.20, 1.0), (-1.15, 1.10, 1.1), (-1.20, 0.35, 1.0), (-0.90, -0.45, 0.95)):
+        m.tree(x, z, s, LEAF)
+    for x in (-1.0, -0.4, 0.4, 1.0):
+        m.box(x - .10, 0.06, x + .10, 0.14, 0.05, 0.09, shade(LEAF, .7))
+    return m
+
+
+def mineralbath():
+    """The Central Mineral Baths: majolica, arches and a tower."""
+    m = Mesh()
+    m.box(-0.94, -0.80, 0.94, 0.80, 0.0, 0.12, STONE, WALL_DARK)
+    m.box(-0.88, -0.72, 0.88, 0.66, 0.12, 0.92, MAJOLICA_Y, shade(MAJOLICA_Y, .9))
+    for x in (-0.62, -0.31, 0.0, 0.31, 0.62):
+        m.arch(x, 0.26, 0.661, 0.22, 0.44, MAJOLICA_O, 0.15, 1, 10)
+        m.arch(x, 0.30, 0.665, 0.16, 0.36, GLASS, 0.45, 1, 10)
+    m.box(-0.90, -0.74, 0.90, 0.68, 0.92, 1.00, shade(MAJOLICA_O, 1.0))
+    m.box(-0.20, -0.72, 0.20, -0.24, 0.92, 1.40, MAJOLICA_Y, shade(MAJOLICA_Y, .9))
+    m.cylinder(0, -0.48, 1.40, 1.46, 0.22, 0.20, 20, MAJOLICA_O)
+    m.onion(0, -0.48, 1.46, 0.20, 0.22, 26, GREEN, 0.02, rings=10)
+    m.hip(-0.92, -0.76, -0.24, 0.70, 1.00, 0.22, RED_ROOF)
+    m.hip(0.24, -0.76, 0.92, 0.70, 1.00, 0.22, RED_ROOF)
+    return m
+
+
+def lionsbridge():
+    """Lions' Bridge: four bronze lions on stone pedestals over the Vladaya."""
+    m = Mesh()
+    m.box(-0.94, -0.94, 0.94, 0.94, 0.0, 0.02, shade(WATER, .8))
+    m.box(-0.94, -0.34, 0.94, 0.34, 0.26, 0.34, STONE, WALL_DARK)
+    for x in (-0.62, 0.0, 0.62):
+        for i in range(7):
+            a0, a1 = math.pi * i / 7, math.pi * (i + 1) / 7
+            m.quad((x + math.cos(a0) * .22, 0.02 + math.sin(a0) * .22, 0.341),
+                   (x + math.cos(a1) * .22, 0.02 + math.sin(a1) * .22, 0.341),
+                   (x + math.cos(a1) * .22, 0.02 + math.sin(a1) * .22, 0.36),
+                   (x + math.cos(a0) * .22, 0.02 + math.sin(a0) * .22, 0.36), shade(STONE, .9))
+            m.quad((x + math.cos(a1) * .22, 0.02 + math.sin(a1) * .22, -0.36),
+                   (x + math.cos(a0) * .22, 0.02 + math.sin(a0) * .22, -0.36),
+                   (x + math.cos(a0) * .22, 0.02 + math.sin(a0) * .22, -0.341),
+                   (x + math.cos(a1) * .22, 0.02 + math.sin(a1) * .22, -0.341), shade(STONE, .9))
+    for z in (-0.40, 0.34):
+        m.box(-0.94, z, 0.94, z + 0.06, 0.34, 0.44, shade(STONE, 1.0))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, z = sx * 0.72, sz * 0.40
+            m.box(x - .13, z - .13, x + .13, z + .13, 0.34, 0.62, STONE)
+            m.box(x - .16, z - .16, x + .16, z + .16, 0.62, 0.66, shade(STONE, 1.04))
+            m.sphere(x, 0.78, z, 0.10, BRONZE, 12, 7)
+            m.sphere(x + sx * .09, 0.88, z, 0.06, BRONZE, 10, 6)
+            m.box(x - .06, z - .05, x + .06, z + .05, 0.66, 0.74, BRONZE)
+    return m
+
+
+def eaglesbridge():
+    """Eagles' Bridge: four bronze eagles on tall pylons, wings open."""
+    m = Mesh()
+    m.box(-0.94, -0.94, 0.94, 0.94, 0.0, 0.02, shade(WATER, .8))
+    m.box(-0.94, -0.34, 0.94, 0.34, 0.24, 0.32, STONE, WALL_DARK)
+    for x in (-0.6, 0.0, 0.6):
+        for i in range(7):
+            a0, a1 = math.pi * i / 7, math.pi * (i + 1) / 7
+            m.quad((x + math.cos(a0) * .22, 0.02 + math.sin(a0) * .22, 0.341),
+                   (x + math.cos(a1) * .22, 0.02 + math.sin(a1) * .22, 0.341),
+                   (x + math.cos(a1) * .22, 0.02 + math.sin(a1) * .22, 0.36),
+                   (x + math.cos(a0) * .22, 0.02 + math.sin(a0) * .22, 0.36), shade(STONE, .9))
+    for z in (-0.40, 0.34):
+        m.box(-0.94, z, 0.94, z + 0.06, 0.32, 0.42, STONE)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, z = sx * 0.70, sz * 0.40
+            m.box(x - .07, z - .07, x + .07, z + .07, 0.32, 0.96, shade(STONE, 1.02))
+            m.box(x - .10, z - .10, x + .10, z + .10, 0.96, 1.00, shade(STONE, 1.06))
+            m.sphere(x, 1.10, z, 0.055, BRONZE, 10, 6)
+            for wx in (-1, 1):
+                m.quad((x, 1.10, z), (x + wx * .26, 1.24, z - .10), (x + wx * .22, 1.06, z + .10),
+                       (x, 1.04, z), BRONZE)
+                m.quad((x + wx * .26, 1.24, z - .10), (x, 1.10, z), (x, 1.04, z),
+                       (x + wx * .22, 1.06, z + .10), BRONZE)
+    return m
+
+
+def womensmarket():
+    """The Women's Market: a hall, striped awnings and crates of peppers."""
+    m = Mesh()
+    m.box(-0.94, -0.94, 0.94, 0.94, 0.0, 0.03, SAND, STONE)
+    m.box(-0.80, -0.80, 0.80, 0.10, 0.03, 0.76, WALL, WALL_DARK)
+    m.hip(-0.84, -0.84, 0.84, 0.14, 0.76, 0.26, RED_ROOF)
+    for x in (-0.55, -0.20, 0.15, 0.50):
+        m.arch(x, 0.26, 0.101, 0.18, 0.32, GLASS, 0.4, 1, 8)
+    for i, x in enumerate((-0.62, -0.20, 0.22, 0.64)):
+        z0 = 0.30 + (i % 2) * 0.22
+        m.box(x - .16, z0, x + .16, z0 + .24, 0.03, 0.30, BRICK)
+        for k in range(4):
+            m.quad((x - .20 + k * .10, 0.46, z0 - .02), (x - .10 + k * .10, 0.46, z0 - .02),
+                   (x - .10 + k * .10, 0.44, z0 + .30), (x - .20 + k * .10, 0.44, z0 + .30),
+                   RED if k % 2 else WHITE)
+        m.box(x - .02, z0 + .04, x + .02, z0 + .08, 0.30, 0.46, STEEL)
+        m.box(x - .13, z0 + .02, x + .13, z0 + .12, 0.30, 0.36, shade(LEAF, 1.0))
+        m.sphere(x, 0.40, z0 + .07, 0.05, RED, 8, 5)
+        m.sphere(x + .08, 0.39, z0 + .10, 0.04, MAJOLICA_Y, 8, 5)
+    return m
+
+
+def palace():
+    """The Royal Palace: a long ochre facade, a flag, a guard box."""
+    m = Mesh()
+    m.box(-0.94, -0.80, 0.94, 0.80, 0.0, 0.08, STONE, WALL_DARK)
+    m.box(-0.90, -0.66, 0.90, 0.62, 0.08, 1.00, OCHRE, shade(OCHRE, .9))
+    m.box(-0.94, -0.70, 0.94, 0.66, 1.00, 1.08, shade(OCHRE, 1.05))
+    for i in range(9):
+        x = -0.78 + i * 0.195
+        for y in (0.20, 0.62):
+            m.arch(x, y, 0.621, 0.11, 0.26, GLASS, 0.4, 1, 8)
+        if i in (2, 3, 5, 6):
+            m.box(x - .08, 0.60, x + .08, 0.70, 0.56, 0.60, shade(OCHRE, 1.1))
+    m.flag(0.0, -0.20, 1.08, 0.55, STEEL, RED)
+    m.box(-0.88, 0.66, -0.72, 0.80, 0.08, 0.34, shade(OCHRE, .95))
+    for x in (-0.55, 0.35, 0.62):
+        m.box(x - .07, 0.70, x + .07, 0.80, 0.08, 0.22, STONE)
+        m.figure(x, 0.75, 0.22, 0.22, shade(STONE, 1.05))
+    return m
+
+
+def parliament():
+    """The National Assembly: columns, a pediment, and the golden motto."""
+    m = Mesh()
+    m.box(-0.94, -0.86, 0.94, 0.86, 0.0, 0.10, STONE, WALL_DARK)
+    m.stairs(-0.60, 0.60, 0.72, 0.0, 4, STONE)
+    m.box(-0.88, -0.72, 0.88, 0.60, 0.10, 0.96, WALL, WALL_DARK)
+    m.box(-0.66, 0.40, 0.66, 0.68, 0.10, 0.26, WALL_DARK, STONE)
+    m.columns([-0.56 + i * 0.224 for i in range(6)], 0.54, 0.26, 0.70, WHITE, 0.05)
+    m.box(-0.70, 0.36, 0.70, 0.70, 0.96, 1.04, WALL_DARK)
+    m.pediment(-0.70, 0.70, 1.04, 0.70, 0.30, WALL)
+    m.box(-0.60, 0.695, 0.60, 0.705, 0.96, 1.00, GOLD_HI, None, 0.35)
+    m.flag(0.0, -0.30, 1.04, 0.62, STEEL, RED)
+    for x in (-0.55, -0.25, 0.25, 0.55):
+        m.arch(x, 0.30, 0.601, 0.14, 0.30, GLASS, 0.4, 1, 8)
+    m.box(-0.88, -0.80, 0.88, -0.72, 0.10, 0.30, shade(WALL, .95))
+    # the wings: pilasters, cornice, windows with sills
+    for sx in (-1, 1):
+        x0, x1 = (0.90, 0.94) if sx > 0 else (-0.94, -0.90)
+        for i in range(5):
+            z = -0.62 + i * 0.28
+            m.box(x0, z, x1, z + 0.05, 0.10, 0.92, shade(WALL, .96))
+        m.box(x0 - 0.01, -0.66, x1 + 0.01, 0.60, 0.92, 0.98, WALL_DARK)
+    for z in (-0.55, -0.20, 0.15):
+        for sx in (-1, 1):
+            m.box(0.905 * sx - 0.005, z, 0.905 * sx + 0.005, z + 0.13, 0.34, 0.72, GLASS, None, 0.32)
+            m.box(0.90 * sx - 0.012, z - 0.015, 0.90 * sx + 0.012, z + 0.145, 0.31, 0.34, WHITE)
+    for z in (-0.45, -0.05, 0.35):
+        m.box(-0.62, z, -0.50, z + 0.10, 0.30, 0.62, GLASS, None, 0.3)
+    m.box(-0.94, -0.90, 0.94, -0.80, 0.10, 0.12, STONE, WALL_DARK)
+    for x in (-0.80, -0.40, 0.40, 0.80):
+        m.lamp(x, -0.86, 0.12, 0.42, WALL_DARK, (1.0, 0.9, 0.7))
+    return m
+
+
+def zoo():
+    """Sofia Zoo: the gate, the trees, a pond and the animal house."""
+    m = Mesh()
+    m.box(-1.44, -1.44, 1.44, 1.44, 0.0, 0.04, GRASS, shade(GRASS, .92))
+    m.box(-0.60, 1.10, -0.34, 1.30, 0.04, 1.00, BRICK, shade(BRICK, .9))
+    m.box(0.34, 1.10, 0.60, 1.30, 0.04, 1.00, BRICK, shade(BRICK, .9))
+    for i in range(9):
+        a0, a1 = math.pi * i / 9, math.pi * (i + 1) / 9
+        m.quad((-0.34 + math.cos(a0) * .34, 1.00 + math.sin(a0) * .34, 1.10),
+               (-0.34 + math.cos(a1) * .34, 1.00 + math.sin(a1) * .34, 1.10),
+               (-0.34 + math.cos(a1) * .34, 1.00 + math.sin(a1) * .34, 1.30),
+               (-0.34 + math.cos(a0) * .34, 1.00 + math.sin(a0) * .34, 1.30), BRICK)
+        m.quad((0.34 + math.cos(a1) * .34, 1.00 + math.sin(a1) * .34, 1.10),
+               (0.34 + math.cos(a0) * .34, 1.00 + math.sin(a0) * .34, 1.10),
+               (0.34 + math.cos(a0) * .34, 1.00 + math.sin(a0) * .34, 1.30),
+               (0.34 + math.cos(a1) * .34, 1.00 + math.sin(a1) * .34, 1.30), BRICK)
+    m.box(-1.20, -1.10, -0.30, -0.30, 0.04, 0.56, WALL, WALL_DARK)
+    m.hip(-1.24, -1.14, -0.26, -0.26, 0.56, 0.20, RED_ROOF)
+    for i in range(8):
+        m.box(-1.20 + i * 0.13, -0.24, -1.16 + i * 0.13, -0.22, 0.04, 0.28, STEEL)
+    m.cylinder(0.55, -0.55, 0.04, 0.05, 0.46, 0.46, 36, WATER)
+    for (x, z, s) in ((-1.15, 0.55, 1.1), (-0.60, 0.80, 1.0), (0.05, 0.70, 1.2), (0.95, 0.55, 1.0),
+                      (1.20, -0.05, 1.15), (1.05, -1.05, 1.0), (0.20, -1.15, 1.1), (-0.70, -1.15, 0.95)):
+        m.tree(x, z, s, LEAF)
+    m.lamp(-0.45, 1.35, 0.04, 0.7, STEEL, GOLD_HI)
+    m.lamp(0.45, 1.35, 0.04, 0.7, STEEL, GOLD_HI)
+    return m
+
+
+def vitoshapark():
+    """Vitosha Nature Park: pine forest, the stone rivers, a path."""
+    m = Mesh()
+    m.box(-1.44, -1.44, 1.44, 1.44, 0.0, 0.04, shade(PINE, 1.35))
+    for i in range(26):
+        x = -1.30 + i * 0.10
+        z = 0.30 + math.sin(i * 0.6) * 0.18
+        m.sphere(x, 0.06, z, 0.055 + (i % 3) * 0.012, shade(SAND, .95), 8, 5)
+        m.sphere(x + .04, 0.06, z + .12, 0.045 + (i % 2) * 0.01, shade(SAND, .88), 8, 5)
+    m.quad((-1.44, 0.045, -0.75), (1.44, 0.045, -0.70), (1.44, 0.045, -0.45), (-1.44, 0.045, -0.50), SAND)
+    for (x, z, s) in ((-1.15, -1.15, 1.35), (-0.65, -1.25, 1.15), (-0.10, -1.10, 1.30),
+                      (0.55, -1.25, 1.10), (1.10, -1.05, 1.25), (-1.25, 0.95, 1.20),
+                      (-0.60, 1.20, 1.05), (0.15, 1.10, 1.30), (0.85, 1.20, 1.10), (1.25, 0.65, 1.20),
+                      (-0.20, 0.55, 0.95), (0.55, 0.75, 0.90)):
+        m.tree(x, z, s, PINE, pine=True)
+    m.box(-1.30, -0.62, -1.24, -0.56, 0.04, 0.42, shade(BRICK, .8))
+    m.box(-1.36, -0.66, -1.18, -0.52, 0.42, 0.54, shade(BRICK, .95))
+    return m
+
 def glb(mesh, name):
     """A minimal but valid binary glTF: one mesh, one material, indexed."""
     pos = struct.pack("<%df" % len(mesh.pos), *mesh.pos)
@@ -343,13 +982,27 @@ def glb(mesh, name):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, build in (("nevsky", nevsky), ("synagogue", synagogue), ("mosque", mosque)):
+    builders = (
+        ("nevsky", nevsky), ("ndk", ndk), ("theatre", theatre), ("halite", halite),
+        ("mosque", mosque), ("synagogue", synagogue), ("svetasofia", svetasofia),
+        ("largo", largo), ("university", university), ("library", library),
+        ("serdica", serdica), ("nedelya", nedelya), ("boyana", boyana),
+        ("kopitoto", kopitoto), ("lift", lift), ("borisova", borisova),
+        ("mineralbath", mineralbath), ("lionsbridge", lionsbridge),
+        ("eaglesbridge", eaglesbridge), ("womensmarket", womensmarket),
+        ("palace", palace), ("parliament", parliament), ("zoo", zoo),
+        ("vitoshapark", vitoshapark),
+    )
+    total = 0
+    for name, build in builders:
         m = build()
         path = OUT / (name + ".glb")
         path.write_bytes(glb(m, name))
         tris = len(m.idx) // 3
-        print("%-10s %6d triangles  %6d verts  %5.1f kB" %
+        total += tris
+        print("%-13s %6d triangles  %6d verts  %5.1f kB" %
               (name, tris, len(m.em), path.stat().st_size / 1024))
+    print("%-13s %6d triangles" % ("all", total))
 
 
 if __name__ == "__main__":

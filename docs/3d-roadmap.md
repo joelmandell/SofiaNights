@@ -56,15 +56,22 @@ from a perspective camera you can orbit, tap and build in.
    box, an antenna and a water tank; the cathedral gets a drum, a gold dome, four
    corner domes and a cross; gardens, lamps, benches and tram stops have their own
    shapes; every facade carries its cornice, bands, door and awning. Done: the
-   three domed landmarks (Alexander Nevsky, the Synagogue, Banya Bashi) are real
-   glTF meshes from `tools/make-landmarks.py` — lathed onions of 56-64 segments,
-   arched windows, crosses — loaded by `js/gltf.js` and fitted to their plot.
-   Round things everywhere else are lathed too and smooth-shaded, so a tower is
-   a cylinder and not a decagon. Still open: models for the modern landmarks
-   (NDK, the National Theatre, the university) and a mesh budget per district.
+   **all twenty-four landmarks** are real glTF meshes from
+   `tools/make-landmarks.py` — lathed onions of 56-64 segments on Nevsky, the
+   synagogue's rose window, Banya Bashi's minaret, the NDK's terraced podium and
+   colonnade, the theatre's portico, the market hall's glass vault, the ruins
+   under their canopy, the lift's braced pylons and cabins, the mast on Kopitoto,
+   the lions and eagles on the bridges, the parks with their trees. 51k triangles
+   in total, loaded by `js/gltf.js` and fitted to their plot; each type is fetched
+   the first time you build one. Round things everywhere else are lathed too and
+   smooth-shaded, so a tower is a cylinder and not a decagon. Still open: a mesh
+   budget per district, and LODs for the far squares.
 2. **A shared camera.** The 3D camera has orbit, tilt, zoom and a
-   `groundAt(px, py)` that turns a tap into a tile. Still open: one gesture set
-   for both renderers and one set of culling bounds.
+   `groundAt(px, py)` that turns a tap into a tile. Done: `focusCity()` frames
+   what you have actually built (median centre, 15-85% box, 96-tile cap) so
+   opening 3D or tapping ◎ lands on the city on a phone as well as on a desktop,
+   and zoom is clamped to 10-96 for the buttons, the wheel and the pinch alike.
+   Still open: one gesture set for both renderers and one set of culling bounds.
 3. **Lighting that matches the sky.** Done: sun direction, colour and ambient
    come from `game.dayTime()` and `nightFactor()`; the sky dome is repainted from
    the same clock; the sun renders a 2048² shadow map with PCF; weather fills the

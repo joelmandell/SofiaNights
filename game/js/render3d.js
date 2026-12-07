@@ -158,11 +158,43 @@ const Sofia3D = (() => {
   let gl, prog, dbuf, loc, canvas, game, renderer, raf = 0, shadowTris = 0;
   /* one entry per building: its vertices, and the shadow triangles it counted */
   const bCache = new Map(), used = new Set();
+  let rebuildQueued = false;
   const treeCache = new Map(), treeUsed = new Set();
-  /* landmark meshes, loaded from game/assets/models once the first frame is up */
-  const MODELS = {};
-  const MODEL_FILES = { nevsky: 'nevsky.glb', synagogue: 'synagogue.glb', mosque: 'mosque.glb' };
-  let modelsAsked = false;
+  /* Landmark meshes, from game/assets/models (tools/make-landmarks.py). They
+     are fetched the first time a landmark of that type is actually built, so a
+     player who never raises a cathedral never downloads one. */
+  const MODELS = {}, modelPending = {};
+  const MODEL_FILES = {
+    nevsky: 'nevsky.glb', ndk: 'ndk.glb', theatre: 'theatre.glb', halite: 'halite.glb',
+    banyabashi: 'mosque.glb', synagogue: 'synagogue.glb', svetasofia: 'svetasofia.glb',
+    largo: 'largo.glb', university: 'university.glb', library: 'library.glb',
+    serdica: 'serdica.glb', nedelya: 'nedelya.glb', boyana: 'boyana.glb',
+    kopitoto: 'kopitoto.glb', lift: 'lift.glb', borisova: 'borisova.glb',
+    mineralbath: 'mineralbath.glb', lionsbridge: 'lionsbridge.glb',
+    eaglesbridge: 'eaglesbridge.glb', womensmarket: 'womensmarket.glb',
+    palace: 'palace.glb', parliament: 'parliament.glb', zoo: 'zoo.glb',
+    vitoshapark: 'vitoshapark.glb'
+  };
+
+  function wantModel(type) {
+    if (MODELS[type]) return Promise.resolve(MODELS[type]);
+    if (modelPending[type]) return modelPending[type];
+    const file = MODEL_FILES[type];
+    if (!file || typeof SofiaGltf === 'undefined') return Promise.resolve(null);
+    modelPending[type] = SofiaGltf.load('assets/models/' + file).then(m => {
+      delete modelPending[type];
+      if (!m) return null;
+      MODELS[type] = m;
+      /* only this type's buildings are stale; the rest of the city keeps its
+         cached meshes. The rebuild itself waits for the next frame so that a
+         street of landmarks arriving together costs one pass, not one each. */
+      for (const k of bCache.keys()) if (k.startsWith(type + '|')) bCache.delete(k);
+      meshRev++;
+      rebuildQueued = true;
+      return m;
+    });
+    return modelPending[type];
+  }
   let depthProg = null, depthLoc = null, instProg = null, instLoc = null, ext = null;
   let fbo = null, shadowTex = null, shadowSize = 0, shadowOK = false, shadowFrame = 0;
   let boxV = null, instOff = null, instSize = null, instTint = null, instN = 0;
@@ -943,6 +975,7 @@ const Sofia3D = (() => {
       if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
       const ck = chunkKey(b.x + b.w / 2, b.y + b.h / 2);
       (groups.get(ck) || groups.set(ck, []).get(ck)).push(b);
+      if (MODEL_FILES[b.type] && !MODELS[b.type]) wantModel(b.type);
       let h = 2166136261;
       h = Math.imul(h ^ (b.id | 0), 16777619);
       h = Math.imul(h ^ (b.level | 0), 16777619);
@@ -1355,6 +1388,7 @@ const Sofia3D = (() => {
   /* ---------- the frame ---------- */
   function frame() {
     raf = requestAnimationFrame(frame);
+    if (rebuildQueued) { rebuildQueued = false; if (gl) build(); }
     const aspect = resize();
     const sk = sky();
     const dt = 1 / 60;
@@ -1505,7 +1539,7 @@ const Sofia3D = (() => {
     canvas.addEventListener('pointercancel', () => { drag = null; down = null; });
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
-      cam.dist = Math.max(12, Math.min(160, cam.dist + Math.sign(e.deltaY) * 6));
+      cam.dist = Math.max(10, Math.min(96, cam.dist + Math.sign(e.deltaY) * 6));
     }, { passive: false });
   }
 
@@ -1572,25 +1606,8 @@ const Sofia3D = (() => {
     }
     build();
     resize();
-    loadModels();
     if (!raf) raf = requestAnimationFrame(frame);
     return true;
-  }
-
-  /* The landmark meshes are a megabyte; the city is playable before they
-     arrive and swaps over the moment they do. */
-  function loadModels() {
-    if (modelsAsked || typeof SofiaGltf === 'undefined') return;
-    modelsAsked = true;
-    for (const type in MODEL_FILES) {
-      SofiaGltf.load('assets/models/' + MODEL_FILES[type]).then(m => {
-        if (!m) return;
-        MODELS[type] = m;
-        bCache.clear();
-        meshRev++;
-        if (gl) build();
-      });
-    }
   }
 
   function stop() {
@@ -1655,20 +1672,25 @@ const Sofia3D = (() => {
       const walled = bs.filter(b => b.cat !== 'park' && b.cat !== 'deco' &&
         (BUILDINGS[b.type] || {}).art !== 'tree');
       const list = walled.length ? walled : bs;
-      let x0 = 48, x1 = 48, z0 = 47.5, z1 = 47.5, tall = 2;
+      let x0 = 48, x1 = 48, z0 = 47.5, z1 = 47.5, tall = 2, tx = 48, tz = 47.5;
       if (list.length) {
-        x0 = z0 = 1e9; x1 = z1 = -1e9;
-        for (const b of list) {
-          x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + (b.w || 1));
-          z0 = Math.min(z0, b.y); z1 = Math.max(z1, b.y + (b.h || 1));
-          tall = Math.max(tall, heightOf(b) + .5);
-        }
+        /* the middle of the city, not the middle of its bounding box, and the
+           15-85% box rather than the full one: one villa on the edge of a
+           metropolis must not drag the camera off the centre, and a sprawl
+           that cannot fit the screen must still be looked at from inside */
+        const xs = list.map(b => b.x + (b.w || 1) / 2).sort((a, b) => a - b);
+        const zs = list.map(b => b.y + (b.h || 1) / 2).sort((a, b) => a - b);
+        const q = (a, f) => a[Math.max(0, Math.min(a.length - 1, Math.round(f * (a.length - 1))))];
+        tx = q(xs, .5); tz = q(zs, .5);
+        x0 = q(xs, .12); x1 = q(xs, .88);
+        z0 = q(zs, .12); z1 = q(zs, .88);
+        for (const b of list) tall = Math.max(tall, heightOf(b) + .5);
       }
-      cam.tx = (x0 + x1) / 2;
-      cam.tz = (z0 + z1) / 2;
+      cam.tx = tx;
+      cam.tz = tz;
       cam.ty = 1.2;
       cam.pitch = .62;
-      cam.dist = Math.max(28, Math.min(70, Math.max(x1 - x0, z1 - z0) * 2.4 + 16));
+      cam.dist = Math.max(26, Math.min(64, Math.max(x1 - x0, z1 - z0) * 1.9 + 18));
       /* the bottom quarter is the build sheet and the top the HUD */
       const r = canvas.getBoundingClientRect();
       const top = 70, bottom = (r.height || 1) * .74, left = 16, right = (r.width || 1) - 16;
@@ -1680,8 +1702,17 @@ const Sofia3D = (() => {
         }
         return true;
       };
-      for (let i = 0; i < 30 && !fits(); i++) cam.dist *= 1.08;
+      /* pull back if the city does not fit, but never so far that the fog eats
+         it: at 96 tiles the far edge of Sofia is already hazy */
+      for (let i = 0; i < 12 && !fits(); i++) cam.dist = Math.min(96, cam.dist * 1.07);
     },
+    /* the +/- buttons and a pinch both end up here */
+    zoom(f) {
+      cam.dist = Math.max(10, Math.min(96, cam.dist * f));
+      return cam.dist;
+    },
+    /* fetch one landmark mesh; resolves with the model, or null if it has none */
+    loadModel(type) { return wantModel(type); },
     get cam() { return cam; },
     get models() { return MODELS; },
     get counts() {

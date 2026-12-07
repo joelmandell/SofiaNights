@@ -236,19 +236,27 @@ installed ones.
   `treeCache`; buildings in `bCache`. `drawCity(eye)` culls squares by their
   measured bounds, and the shadow pass draws only squares within 40 tiles of the
   camera target. `counts.lastBuild` reports how many squares a rebuild touched.
-- **Landmark models.** `game/assets/models/*.glb` are built by
-  `tools/make-landmarks.py` (a tiny glTF writer plus lathe/arch/onion helpers)
-  and read by `js/gltf.js` — one scene, one primitive, POSITION/NORMAL/COLOR_0
-  plus the `_EMISSIVE` attribute the generator writes. They are fetched after the
-  first frame; each arrival bumps `meshRev` so the squares repaint. A type in
-  `MODELS` is drawn by `emitModel()` and skips the procedural geometry entirely.
-  Models are authored for a 3×3 plot, ground at y=0, and fitted by their bounding
-  box, so re-run the generator after changing one.
+- **Landmark models.** All 24 landmarks have one: `game/assets/models/*.glb`,
+  built by `tools/make-landmarks.py` (a tiny glTF writer plus lathe/arch/onion
+  helpers) and read by `js/gltf.js` — one scene, one primitive,
+  POSITION/NORMAL/COLOR_0 plus the `_EMISSIVE` attribute the generator writes.
+  `wantModel(type)` returns a promise and is called from `build()` the first time
+  a landmark of that type stands; the arrival drops only that type's `bCache`
+  entries, bumps `meshRev` and sets `rebuildQueued`, so a street of landmarks
+  arriving together costs one rebuild on the next frame. `Sofia3D.loadModel(type)`
+  exposes the promise. A type in `MODELS` is drawn by `emitModel()` and skips the
+  procedural geometry entirely. Models are authored for a 3×3 plot, ground at
+  y=0, and fitted by their bounding box, so re-run the generator after changing
+  one.
 - Camera model: `cam = { yaw, pitch, dist, tx, ty, tz }`, eye on a sphere around
   the target, `perspective(.72, w/h, .5, 700)`. `groundAt(px, py)` unprojects a
   tap onto y=0 and returns the tile — that is what `orbit()` uses for picking.
-  `setTarget(x, y)` moves the look-at point; `UI.open3D` also picks `cam.dist`
-  from the number of buildings.
+  `setTarget(x, y)` moves the look-at point. `focusCity()` is what `UI.open3D`
+  and the ◎ button call: it centres on the *median* building, sizes the fit from
+  the 15–85% box, and never pulls back past 96 tiles — a sprawl that cannot fit
+  the screen is looked at from inside it, because past that distance the fog
+  leaves the player staring at empty sky. Zoom is clamped to 10–96 everywhere
+  (`zoom(f)` is what the +/− buttons and the wheel use).
 - Shadow map: the sun renders `staticV` and `dynV` into a 2048² RGBA8 target with
   packed depth (`DEPTH_VERT`/`DEPTH_FRAG`), and the main pass samples it with 3×3
   PCF and a slope-scaled bias from `vNrm`. If the depth target or the instancing

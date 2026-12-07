@@ -209,14 +209,9 @@ async def main():
           SofiaWeather.ingest({ current: { temperature_2m: 14.5, apparent_temperature: 13,
             is_day: 1, weather_code: 1, wind_speed_10m: 7 } });
           __sn.UI.open3D(true);
-          /* frame the whole district, whatever it grew into */
-          const bs = __sn.game.buildings;
-          const cx = bs.reduce((a, b) => a + b.x + b.w / 2, 0) / bs.length;
-          const cy = bs.reduce((a, b) => a + b.y + b.h / 2, 0) / bs.length;
-          let far = 0;
-          for (const b of bs) far = Math.max(far, Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy));
-          Sofia3D.setTarget(cx, cy);
-          Sofia3D.cam.dist = Math.min(90, Math.max(40, far * 2.3));
+          /* the same framing the player gets from the centre button */
+          Sofia3D.focusCity();
+          Sofia3D.zoom(1.15);
           Sofia3D.cam.pitch = .66; Sofia3D.cam.yaw = .8;
         }""")
         await shot("26-3d-day.png")
@@ -281,6 +276,34 @@ async def main():
         await wp.wait_for_timeout(1200)
         await wp.screenshot(path=str(out / "10-landmarks.png"))
         print("wrote 10-landmarks.png")
+
+        # the modelled landmarks, in 3D: six rows of four on the big board
+        await wp.evaluate("""async () => {
+          const g = __sn.game;
+          g.districtIndex = 10;
+          g.res.coins = 9e9; g.res.mats = 9e9; g.level = 20;
+          g.buildings = []; g.occ.fill(0); g.props = []; g.road.fill(0);
+          const types = Object.keys(BUILDINGS).filter(t => BUILDINGS[t].cat === 'landmark');
+          types.forEach((t, i) => {
+            const r = g.place(t, 16 + (i % 6) * 8, 16 + Math.floor(i / 6) * 8, true, true);
+            if (r.ok) { r.b.state = 'idle'; r.b.buildEnd = 0; }
+          });
+          __sn.UI.open3D(true);
+          await Promise.all(types.map(t => Sofia3D.loadModel(t)));
+          Sofia3D.rebuild();
+        }""")
+        await wp.evaluate("""() => {
+          const g = __sn.game;
+          g.t = 400;
+          SofiaWeather.ingest({ current: { temperature_2m: 17.2, apparent_temperature: 16,
+            is_day: 1, weather_code: 0, wind_speed_10m: 5 } });
+          Sofia3D.focusCity();
+          Sofia3D.cam.dist = 74; Sofia3D.cam.pitch = .6; Sofia3D.cam.yaw = .78;
+          Sofia3D.setTarget(36, 28);
+        }""")
+        await wp.wait_for_timeout(2500)
+        await wp.screenshot(path=str(out / "22-3d-landmarks.png"))
+        print("wrote 22-3d-landmarks.png")
 
         await browser.close()
 

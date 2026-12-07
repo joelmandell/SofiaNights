@@ -241,8 +241,16 @@ const UI = {
       this.g.save();
     };
     $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
-    $('#btn-zoom-in').onclick = () => { SFX.click(); this.r.zoomAt(this.r.w / 2, this.r.h / 2, 1.18); };
-    $('#btn-zoom-out').onclick = () => { SFX.click(); this.r.zoomAt(this.r.w / 2, this.r.h / 2, .85); };
+    $('#btn-zoom-in').onclick = () => {
+      SFX.click();
+      if (this.g.view3d && Sofia3D.running) Sofia3D.zoom(1 / 1.18);
+      else this.r.zoomAt(this.r.w / 2, this.r.h / 2, 1.18);
+    };
+    $('#btn-zoom-out').onclick = () => {
+      SFX.click();
+      if (this.g.view3d && Sofia3D.running) Sofia3D.zoom(1.18);
+      else this.r.zoomAt(this.r.w / 2, this.r.h / 2, .85);
+    };
     $('#btn-center').onclick = () => {
       SFX.click();
       if (this.g.view3d && Sofia3D.running) Sofia3D.focusCity();

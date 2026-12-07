@@ -125,12 +125,21 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   with a parapet and a lift box. Streets have raised kerbs, lane markings, zebra
   crossings and tram rails, trees have trunks and leafy crowns, and every building
   throws a shadow away from the sun.
-- **Landmarks that are modelled, not stacked** — Alexander Nevsky, the Synagogue
-  and Banya Bashi are real glTF meshes (`game/assets/models/*.glb`, built by
-  `tools/make-landmarks.py`): lathed onion domes of 56–64 segments, arched windows
-  with gold frames, drums, crosses and a minaret, smooth-shaded so the gold runs
-  over the curve the way it does on the real cathedral. They stream in after the
-  first frame and swap over the boxy placeholder without a hitch.
+- **Landmarks that are modelled, not stacked** — all twenty-four landmarks are
+  real glTF meshes (`game/assets/models/*.glb`, built by `tools/make-landmarks.py`):
+  Alexander Nevsky with its lathed onion domes of 56–64 segments and gold-framed
+  arches, the Synagogue's rose window and towers, Banya Bashi's dome and minaret,
+  the NDK's terraced podium and colonnade, the National Theatre's portico, the
+  Central Market Hall's glass barrel vault, the Roman ruins under their canopy,
+  the Vitosha lift with its braced pylons and cabins, Kopitoto's red-and-white
+  mast, the bridges with their lions and eagles. Each is fetched the first time
+  you build that landmark, so a player who never raises a cathedral never
+  downloads one, and it swaps in over the placeholder without a hitch.
+- **A camera that stays in the city** — the ◎ button (and opening 3D) frames the
+  middle of what you have built, measured on the 15–85% box so one villa on the
+  far edge cannot drag the view off into the fog, and the distance is capped at
+  96 tiles where the haze is still readable. A metropolis that no longer fits the
+  screen is looked at from inside it, not from orbit.
 - **A city that scales** — the static mesh is cut into 24×24-tile squares with a
   street layer and a city layer each, so placing a house rebuilds and re-uploads
   one square instead of the whole map, and squares behind the camera are never
@@ -253,7 +262,7 @@ project layout and the verification steps.
 ### Verify
 
 ```bash
-python3 tools/test-game.py     # 112 headless gameplay assertions
+python3 tools/test-game.py     # 157 headless gameplay assertions
 python3 tools/capture.py       # regenerate docs/screenshots from the real game
 ```
 

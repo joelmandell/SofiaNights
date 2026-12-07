@@ -12,6 +12,14 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL = (ROOT / "game" / "index.html").as_uri()
 
+# every landmark that ships a glTF model
+LANDMARKS = [
+    "nevsky", "ndk", "theatre", "halite", "banyabashi", "synagogue", "svetasofia",
+    "largo", "university", "library", "serdica", "nedelya", "boyana", "kopitoto",
+    "lift", "borisova", "mineralbath", "lionsbridge", "eaglesbridge", "womensmarket",
+    "palace", "parliament", "zoo", "vitoshapark",
+]
+
 JS = r"""
 () => {
   const R = [];
@@ -607,11 +615,6 @@ async def main():
           __sn.UI.open3D();
         }""")
         await pg.wait_for_timeout(500)
-        # the landmark .glb files arrive after the first frame
-        try:
-            await pg.wait_for_function("Sofia3D.counts.models.length >= 3", timeout=8000)
-        except Exception:
-            pass
         st = await pg.evaluate("""() => ({ on: Sofia3D.running, ok: Sofia3D.ok, counts: Sofia3D.counts })""")
         res.append(("PASS " if st["on"] else "FAIL ") + "3D view starts")
         res.append(("PASS " if st["ok"] else "FAIL ") + "3D shader program links")
@@ -628,26 +631,32 @@ async def main():
         # the crowd is instanced: one box drawn many times
         res.append(("PASS " if st["counts"]["instancing"] and st["counts"]["instanced"] > 20 else "FAIL ") +
                    "3D crowd is instanced :: " + str(st["counts"]["instanced"]))
-        res.append(("PASS " if len(st["counts"]["models"]) == 3 else "FAIL ") +
-                   "3D landmark models load :: " + ",".join(st["counts"]["models"]))
-
-        # a landmark with a model is a real mesh, not the old hand-built dome
+        # the models are fetched when a landmark is actually built, not at boot
         lm = await pg.evaluate("""() => {
           const g = __sn.game;
-          const before = Sofia3D.counts.city;
+          window.__before = Sofia3D.counts.city;
           let r = { ok: false };
           for (let y = 30; y < 70 && !r.ok; y++) for (let x = 30; x < 70 && !r.ok; x++) r = g.place('synagogue', x, y, true);
           if (!r.ok) return { ok: false };
           r.b.state = 'idle'; r.b.buildEnd = 0;
           Sofia3D.rebuild();
-          const m = Sofia3D.models.synagogue;
-          return { ok: true, grew: Sofia3D.counts.city - before, tris: m && m.tris,
-                   size: m && m.size.map(v => +v.toFixed(2)) };
+          return { ok: true, asked: Sofia3D.counts.models.indexOf('synagogue') >= 0 };
         }""")
-        res.append(("PASS " if lm["ok"] and lm["tris"] > 2000 else "FAIL ") +
-                   "3D landmark is a tessellated model :: " + str(lm))
-        res.append(("PASS " if lm["ok"] and lm["grew"] > lm["tris"] * 2.5 else "FAIL ") +
-                   "3D cathedral adds real geometry :: +" + str(lm.get("grew")) + " verts")
+        try:
+            await pg.wait_for_function("() => !!(Sofia3D.models && Sofia3D.models.synagogue)", timeout=10000)
+        except Exception:
+            pass
+        lm2 = await pg.evaluate("""() => {
+          Sofia3D.rebuild();
+          const m = Sofia3D.models.synagogue;
+          return { grew: Sofia3D.counts.city - (window.__before || 0), tris: m ? m.tris : null,
+                   size: m ? m.size.map(v => +v.toFixed(2)) : null, models: Sofia3D.counts.models.length };
+        }""")
+        res.append(("PASS " if lm["ok"] and lm2["tris"] and lm2["tris"] > 2000 else "FAIL ") +
+                   "3D landmark is a tessellated model :: " + str(lm2))
+        lm = lm2
+        res.append(("PASS " if lm2["grew"] > lm2["tris"] * 2.5 else "FAIL ") +
+                   "3D cathedral adds real geometry :: +" + str(lm2.get("grew")) + " verts")
         # facades: cornices, doors, awnings, balconies push the mesh past a plain box city
         res.append(("PASS " if st["counts"]["city"] > 9000 else "FAIL ") +
                    "3D facades add detail :: " + str(st["counts"]["city"]))
@@ -774,12 +783,84 @@ async def main():
           const panned = offScreen();
           document.getElementById('btn-center').click();
           const after = offScreen();
-          return { atBoot, panned, after, cam: { tx: +Sofia3D.cam.tx.toFixed(1), tz: +Sofia3D.cam.tz.toFixed(1) } };
+          return { atBoot, panned, after, total: __sn.game.buildings.length,
+                   cam: { tx: +Sofia3D.cam.tx.toFixed(1), tz: +Sofia3D.cam.tz.toFixed(1) } };
         }""")
-        res.append(("PASS " if centre["atBoot"] == 0 else "FAIL ") +
-                   "3D opens on the city :: " + str(centre["atBoot"]) + " off screen")
-        res.append(("PASS " if centre["panned"] > 0 and centre["after"] == 0 else "FAIL ") +
+        # the camera frames the bulk of the city; a lone villa on the far edge
+        # may sit outside the frame, which is the point of the quantile box
+        slack = max(1, int(centre["total"] * .06))
+        res.append(("PASS " if centre["atBoot"] <= slack else "FAIL ") +
+                   "3D opens on the city :: " + str(centre["atBoot"]) + " off screen of " + str(centre["total"]))
+        res.append(("PASS " if centre["panned"] > slack and centre["after"] <= slack else "FAIL ") +
                    "3D centre button finds the city again :: " + str(centre))
+
+        # a city that outgrows the screen: the camera must stay inside it, not
+        # back off into the fog until the player sees nothing but sky
+        sprawl = await pg.evaluate("""() => {
+          const g = __sn.game;
+          const added = [], district = g.districtIndex;
+          g.districtIndex = 10;               /* the whole 96x96 metropolis */
+          const N = g.unlockedSize();
+          for (let y = 6; y < N - 3; y += 9)
+            for (let x = 6; x < N - 3; x += 9) {
+              const r = g.place('oldhouse', x, y, true, true);
+              if (r.ok) { r.b.state = 'idle'; r.b.buildEnd = 0; added.push(r.b); }
+            }
+          Sofia3D.rebuild();
+          Sofia3D.focusCity();
+          const cv = document.getElementById('gl3d').getBoundingClientRect();
+          let on = 0;
+          for (const b of g.buildings) {
+            const q = Sofia3D.project(b.x + .5, 1, b.y + .5);
+            if (q && q.x > 0 && q.x < cv.width && q.y > 0 && q.y < cv.height) on++;
+          }
+          const out = { dist: +Sofia3D.cam.dist.toFixed(1), on, total: g.buildings.length };
+          for (const b of added) g.demolish(b);
+          g.districtIndex = district;
+          Sofia3D.rebuild();
+          Sofia3D.focusCity();
+          return out;
+        }""")
+        res.append(("PASS " if sprawl["dist"] <= 96 and sprawl["on"] >= 5 and sprawl["total"] > 40 else "FAIL ") +
+                   "3D camera stays inside a sprawling city :: " + str(sprawl))
+
+        # every landmark type must have a model that actually reaches the mesh
+        await pg.evaluate("""() => {
+          const g = __sn.game;
+          g.level = 20; g.coins = 9e9; g.mats = 9e9; g.districtIndex = 10;
+          for (const b of g.buildings.slice()) if ((BUILDINGS[b.type] || {}).cat === 'landmark') g.demolish(b);
+          Sofia3D.rebuild();
+        }""")
+        tris = await pg.evaluate("""async (names) => {
+          const out = {};
+          for (const n of names) { const m = await Sofia3D.loadModel(n); out[n] = m ? m.tris : 0; }
+          return out;
+        }""", LANDMARKS)
+        per = {}
+        for name in LANDMARKS:
+            per[name] = await pg.evaluate("""(name) => {
+              const g = __sn.game;
+              for (const b of g.buildings.slice()) if (b.type === name) g.demolish(b);
+              let r = { ok: false };
+              for (let y = 10; y < 86 && !r.ok; y += 2) for (let x = 10; x < 86 && !r.ok; x += 2) r = g.place(name, x, y, true, true);
+              if (!r.ok) return { placed: false, reason: r.reason };
+              r.b.state = 'idle'; r.b.buildEnd = 0;
+              Sofia3D.rebuild();
+              const withIt = Sofia3D.counts.city;
+              g.demolish(r.b);
+              Sofia3D.rebuild();
+              return { placed: true, verts: withIt - Sofia3D.counts.city };
+            }""", name)
+        missing = [k for k, v in tris.items() if not v]
+        thin = [k for k, v in per.items() if not v.get("placed") or v["verts"] < tris[k] * 2.5]
+        res.append(("PASS " if not missing else "FAIL ") +
+                   "every landmark has a model :: %d/%d %s" % (len(tris) - len(missing), len(tris), missing))
+        res.append(("PASS " if not thin else "FAIL ") +
+                   "every landmark model reaches the mesh :: " + str(thin))
+        vals = [v for v in tris.values() if v]
+        res.append(("PASS " if vals and min(vals) > 300 else "FAIL ") +
+                   "landmark models are detailed :: min " + str(min(vals) if vals else 0) +
+                   " tris, max " + str(max(vals) if vals else 0))
 
         night = await pg.evaluate("""() => {
           const t0 = __sn.game.t;
