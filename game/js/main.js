@@ -23,8 +23,7 @@
     const game = new Game();
     setLoad(.18);
 
-    let offline = false;
-    try { offline = game.load(); } catch (e) { console.warn(e); }
+    try { game.load(); } catch (e) { console.warn(e); }
     setLoad(.28);
 
     const canvas = document.getElementById('game');
@@ -40,18 +39,6 @@
     setLoad(.96);
 
     UI.init(game, renderer);
-    if (typeof offline === 'number' && offline > 90) {
-      setTimeout(() => {
-        UI.modal({
-          title: T('welcome_back'),
-          sub: T('offline_earnings') + ': ' + fmtTime(offline),
-          body: LANG === 'bg'
-            ? 'Домовете ти са събрали данъци, докато те нямаше. Градът те чакаше.'
-            : 'Your homes collected taxes while you were away. The city waited for you.',
-          actions: [{ label: T('ok'), cls: 'primary' }]
-        });
-      }, 900);
-    }
 
     setLoad(1);
     if (loading) {
@@ -99,7 +86,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '1.0.0'
+      version: '2.0.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

@@ -30,10 +30,11 @@ JS = r"""
   ok('cannot overlap', g.place('oldhouse', 45, 43).ok === false);
 
   const b = p.b;
-  b.buildEnd = Date.now() - 1; g.tick(0.1);
+  ok('build takes turns', b.state === 'build' && b.buildEnd > g.turn, [b.state, b.buildEnd, g.turn]);
+  b.buildEnd = g.turn; g.endTurn();
   ok('construction completes', b.state === 'idle', b.state);
 
-  b.taxAcc = 0; for (let i=0;i<80;i++) g.tick(0.1);
+  b.taxAcc = 0; g.endTurn();
   ok('tax accrues', b.taxAcc > 0, b.taxAcc);
   const coinsBefore = g.res.coins;
   const col = g.collect(b);
@@ -43,11 +44,12 @@ JS = r"""
   const bk = g.place('bakery', 46, 43);
   ok('place bakery', bk.ok === true, bk.reason);
   const bak = bk.b;
-  bak.buildEnd = Date.now() - 1; g.tick(0.1);
+  bak.buildEnd = g.turn; g.endTurn();
   ok('bakery idle', bak.state === 'idle', bak.state);
   ok('start production', g.startProd(bak) === true && bak.state === 'prod', bak.state);
   ok('cannot double-start', g.startProd(bak) === false);
-  bak.prodEnd = Date.now() - 1; g.tick(0.1);
+  ok('production takes turns', bak.prodEnd > g.turn, [bak.prodEnd, g.turn]);
+  bak.prodEnd = g.turn; g.endTurn();
   ok('production done', bak.state === 'done', bak.state);
   const foodBefore = g.res.food;
   const c2 = g.collect(bak);
@@ -97,7 +99,7 @@ JS = r"""
   g.save();
   const snap = { coins: g.res.coins, n: g.buildings.length, dist: g.districtIndex, lvl: g.level, q: g.questIndex };
   const off = g.load();
-  ok('load returns offline seconds', typeof off === 'number', off);
+  ok('load restores the city', off === true, off);
   ok('load state', g.buildings.length === snap.n && g.districtIndex === snap.dist && g.level === snap.lvl && g.questIndex === snap.q,
     [g.buildings.length, snap.n, g.districtIndex, snap.dist]);
   ok('load keeps landmark', g.countBuilt('id', 'nevsky') === 1, g.countBuilt('id', 'nevsky'));
@@ -145,6 +147,67 @@ JS = r"""
   ok('ghost advances after placing', __sn.UI.ghost.valid === true && !(gx === __sn.UI.ghost.x && gy === __sn.UI.ghost.y),
      [__sn.UI.ghost.x, __sn.UI.ghost.y, __sn.UI.ghost.reason, bar]);
   __sn.UI.cancelBuild();
+
+  // ---- turn engine ----
+  const t0 = g.turn;
+  const rep = g.endTurn();
+  ok('end turn advances', g.turn === t0 + 1 && rep.turn === g.turn, [t0, g.turn, rep.turn]);
+  ok('turn report has fields', Array.isArray(rep.built) && typeof rep.taxes === 'number' && !!rep.rival, rep);
+
+  // ---- rival city ----
+  const rv = g.rival;
+  ok('rival seeded', rv.count() > 0 && rv.buildings.length > 0, [rv.count(), rv.buildings.length]);
+  let insideMine = 0;
+  const usz = g.unlockedSize(), oo0 = (GRID - usz) / 2;
+  for (let y = oo0; y < oo0 + usz; y++) for (let x = oo0; x < oo0 + usz; x++) if (rv.has(x, y)) insideMine++;
+  ok('rival stays out of your districts', insideMine === 0, insideMine);
+
+  const rt = (() => { for (let i = 0; i < rv.own.length; i++) if (rv.own[i]) return [i % GRID, (i / GRID) | 0]; return null; })();
+  ok('rival tile found', !!rt, rt);
+  ok('closed rival land reads as closed', g.canPlace('oldhouse', rt[0], rt[1]) === 'locked', g.canPlace('oldhouse', rt[0], rt[1]));
+  ok('rival reason text', __sn.UI.reasonText('rival').length > 10, __sn.UI.reasonText('rival'));
+
+  const tiles0 = rv.count(), pres0 = rv.prestige;
+  for (let i = 0; i < 20; i++) g.endTurn();
+  ok('rival grows each turn', rv.prestige > pres0 && rv.count() >= tiles0, [pres0, rv.prestige, tiles0, rv.count()]);
+
+  // buy back a plot that fell inside the city
+  g.districtIndex = DISTRICTS.length - 1; g.res.coins = 1e7;
+  const inCity = (() => {
+    for (let i = 0; i < rv.own.length; i++) if (rv.own[i]) {
+      const x = i % GRID, y = (i / GRID) | 0;
+      if (g.unlocked(x, y) && !g.blocked[i] && !g.occ[i]) return [x, y];
+    }
+    return null;
+  })();
+  ok('contested tile is blocked', inCity ? g.canPlace('oldhouse', inCity[0], inCity[1]) === 'rival' : true,
+     inCity ? g.canPlace('oldhouse', inCity[0], inCity[1]) : 'none');
+  if (inCity) {
+    const before = g.res.coins;
+    const bo = g.buyout(inCity[0], inCity[1]);
+    ok('buyout works', bo.ok === true && !rv.has(inCity[0], inCity[1]) && g.res.coins === before - bo.cost, [bo, g.res.coins]);
+  } else {
+    ok('buyout works', true, 'no contested tile');
+  }
+  g.res.coins = 0;
+
+  g.districtIndex = 0;
+  // persistence of turn + rival
+  g.turn = 42; g.save();
+  const rvTiles = rv.count(), rvP = Math.round(rv.prestige);
+  g.load();
+  ok('load keeps turn', g.turn === 42, g.turn);
+  ok('load keeps rival', g.rival.count() === rvTiles && Math.round(g.rival.prestige) === rvP, [g.rival.count(), rvTiles, g.rival.prestige, rvP]);
+
+  // race resolution
+  g.raceOver = null; g.rival.prestige = RACE_TARGET + 1; g.checkRace();
+  ok('race can be lost', g.raceOver === 'lose', g.raceOver);
+  g.raceOver = null; g.rival.prestige = 10;
+  g.prestige = function () { return RACE_TARGET + 5; };
+  g.checkRace();
+  ok('race can be won', g.raceOver === 'win', g.raceOver);
+  delete g.prestige;
+  g.raceOver = null;
 
   // collect-all
   const homes = g.buildings.filter(x => BUILDINGS[x.type].cat === 'home');

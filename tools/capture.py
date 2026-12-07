@@ -152,6 +152,21 @@ async def main():
         await shot("09-quests.png")
         await page.evaluate("document.querySelectorAll('.modal-back').forEach(e => e.remove())")
 
+        # rival city and the prestige race
+        await page.evaluate("""() => {
+          const g = __sn.game;
+          for (let i = 0; i < 45; i++) g.endTurn();
+          document.querySelectorAll('#toast-root > *').forEach(e => e.remove());
+          __sn.renderer.z = 1.0;
+          __sn.renderer.centerOn(g.rival.core.x, g.rival.core.y);
+          __sn.UI.refreshHUD();
+        }""")
+        await page.wait_for_timeout(1200)
+        await shot("11-rival.png")
+        await page.evaluate("__sn.UI.rivalPanel()")
+        await shot("12-race.png")
+        await page.evaluate("document.querySelectorAll('.modal-back').forEach(e => e.remove())")
+
         print("page errors:", errors[:5])
 
         # wide landmark gallery

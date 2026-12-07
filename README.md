@@ -6,7 +6,7 @@
 
 **A cosy isometric city-builder set in Sofia, Bulgaria — after sunset.**
 
-*Version 1.2 — prices in euro, clearer building rules, and a city that moves.*
+*Version 2.0 — turn-based play and a rival city racing you for the map.*
 
 Build the Largo, raise panel blocks in Mladost, plant rose gardens in Vitosha,
 and keep expanding until your Sofia is bigger than the real one.
@@ -20,10 +20,11 @@ and keep expanding until your Sofia is bigger than the real one.
 ## What is this?
 
 `SofiaNights` is a complete, offline, single-file-ish HTML5 game wrapped in a tiny
-Android WebView shell. It plays like *Township* — tap to build, collect coins from
-houses, run production buildings, upgrade, expand the map — but every building,
-street and quest is rooted in Sofia: banitsa bakeries, tram stops, rose oil
-distilleries, the yellow paving stones of the Largo, and 24 hand-drawn landmarks.
+Android WebView shell. It plays like *Township* with a *Civilization* rhythm: build,
+then **end the turn** to let the city work — builders finish, taxes land, and
+**Plovdiv**, your rival city, expands its own territory across the map. Every
+building, street and quest is rooted in Sofia: banitsa bakeries, tram stops, rose
+oil distilleries, the yellow paving stones of the Largo, and 24 hand-drawn landmarks.
 
 The city starts as a 16×16 block of Sredets and grows district by district to a
 96×96 metropolitan area — roughly three times the size of the real city centre.
@@ -36,6 +37,18 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 
 ## Features
 
+- **Turn-based play** — one tap on *End turn* advances the whole city: construction
+  completes, taxes accrue on every home, production finishes, weather turns,
+  population grows, and the rival city makes its move. A turn report tells you what
+  happened, and the End turn button badges every plot that is ready to collect.
+- **A rival city: Plovdiv** — starts in the south-east corner, grows its prestige
+  every turn, claims free land, and raises its own red-flagged blocks. It never
+  takes land inside your districts, but when your city expands over its territory
+  the plots are *contested*: tap one and buy it out, or build around it. First to
+  **700 prestige** wins the race; losing costs you nothing but pride.
+- **Prestige race** — your prestige comes from landmarks, population, level and rose
+  oil. The rival chip in the HUD shows Plovdiv's score at all times, and the panel
+  shows both progress bars and jumps the camera to their city.
 - **75 buildings in 7 categories** — homes, production, services, parks, streets,
   landmarks and decoration, all with three upgrade levels.
 - **Collect all** — one button sweeps every ready house and workshop, with a 10%
@@ -60,8 +73,8 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   services and culture, happiness that feeds back into income.
 - **18 quests**, a 24-entry landmark codex, and XP levels that unlock new buildings.
 - **Bulgarian and English** — switch languages any time from the menu.
-- **Offline and autosaving** — progress is written to `localStorage`, including
-  offline earnings while the app was closed.
+- **Offline and autosaving** — progress is written to `localStorage`; the city waits
+  exactly where you left it, turn included.
 - **Touch-first** — drag to pan, pinch to zoom, tap to build, long-press for details.
   Hardware back button closes panels before leaving the game.
 
@@ -74,6 +87,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 | Quests | Welcome | Landmark gallery |
 | --- | --- | --- |
 | <img src="docs/screenshots/09-quests.png" width="200"> | <img src="docs/screenshots/07-welcome.png" width="200"> | <img src="docs/screenshots/10-landmarks.png" width="200"> |
+
+| Rival city: Plovdiv | Race for prestige |
+| --- | --- |
+| <img src="docs/screenshots/11-rival.png" width="240"> | <img src="docs/screenshots/12-race.png" width="240"> |
 
 ## Install the APK
 

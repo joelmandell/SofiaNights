@@ -43,6 +43,8 @@ const UI = {
     $('#btn-districts').innerHTML = I.map;
     $('#btn-codex').innerHTML = I.codex;
     $('#btn-collect').innerHTML = I.coins + '<span class="badge" id="c-badge">0</span>';
+    $('#end-turn .et-ico').innerHTML = I.clock;
+    $('#end-turn .et-label').textContent = T('end_turn');
     $('#btn-zoom-in').textContent = '+';
     $('#btn-zoom-out').textContent = '−';
     $('#btn-center').innerHTML = I.target;
@@ -63,6 +65,29 @@ const UI = {
     if (ch) ch.innerHTML = I.happy + Math.round(g.happiness) + '%';
     const chip = document.getElementById('chip-text');
     if (chip) chip.textContent = 'СОФИЯ · ' + pick(DISTRICTS[g.districtIndex].name).toUpperCase();
+    const et = document.querySelector('#end-turn .et-turn');
+    if (et) et.textContent = T('turn') + ' ' + g.turn;
+    let ready = 0;
+    for (const b of g.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d) continue;
+      if (d.cat === 'home' && b.taxAcc >= 1) ready++;
+      else if (d.prod && b.state === 'done') ready++;
+    }
+    const etBadge = document.getElementById('et-badge');
+    if (etBadge) {
+      etBadge.textContent = ready;
+      etBadge.classList.toggle('on', ready > 0);
+      const btn = document.getElementById('end-turn');
+      if (btn) btn.classList.toggle('ready', ready > 0);
+    }
+    const rc = document.getElementById('rival-chip');
+    if (rc && g.rival) {
+      const mine = g.prestige(), theirs = Math.round(g.rival.prestige);
+      const sc = rc.querySelector('.rc-score');
+      if (sc) sc.textContent = fmt(theirs);
+      rc.classList.toggle('lead', mine > theirs);
+    }
     const lvl = document.querySelector('.lvl-num');
     if (lvl) lvl.textContent = g.level;
     const xp = g.xpProgress();
@@ -138,6 +163,8 @@ const UI = {
 
   bindStatic() {
     $('#btn-collect').addEventListener('click', () => this.collectAll());
+    $('#end-turn').addEventListener('click', () => this.endTurn());
+    $('#rival-chip').addEventListener('click', () => this.rivalPanel());
     $('#cats').addEventListener('click', e => {
       const b = e.target.closest('.cat'); if (b) this.setCat(b.dataset.cat);
     });
@@ -186,6 +213,7 @@ const UI = {
       this.r.ghost = null;
       $('#dock').classList.add('hidden');
       $('#build-bar').classList.remove('hidden');
+      document.body.classList.add('building');
       $('.bi-name').textContent = pick(d.name);
       $('.bi-cost').textContent = `${T('cost')}: ${fmt(d.cost.coins)} ${T('coins')}`;
       $('#btn-build-ok').textContent = T('done');
@@ -226,7 +254,7 @@ const UI = {
     return null;
   },
   reasonText(r) {
-    const k = { locked: 'reason_locked', water: 'reason_water', occupied: 'reason_occupied', unique: 'reason_unique', bounds: 'reason_bounds' }[r];
+    const k = { locked: 'reason_locked', water: 'reason_water', occupied: 'reason_occupied', unique: 'reason_unique', bounds: 'reason_bounds', rival: 'reason_rival' }[r];
     return k ? T(k) : T('cannot_place_here');
   },
   updateBuildBar() {
@@ -291,6 +319,7 @@ const UI = {
     this.r.showBounds = false;
     $('#build-bar').classList.add('hidden');
     $('#dock').classList.remove('hidden');
+    document.body.classList.remove('building');
   },
   afterChange() {
     this.refreshHUD();
@@ -323,8 +352,98 @@ const UI = {
     } else {
       this.closeSheet();
       this.r.selected = null;
+      const rv = this.g.rival;
+      if (rv && rv.has(tx, ty)) {
+        if (this.g.unlocked(tx, ty)) this.buyoutPrompt(tx, ty);
+        else this.toast(T('reason_rival'), 'bad', 'lock');
+        return;
+      }
       if (!this.g.unlocked(tx, ty)) this.hintClosedLand();
     }
+  },
+
+  buyoutPrompt(x, y) {
+    const g = this.g, rv = g.rival;
+    const cost = rv.buyoutCost(g, x, y);
+    SFX.click();
+    this.modal({
+      title: T('buyout'),
+      sub: pick(rv.name) + ' · ' + pick(DISTRICTS[g.districtIndex].name),
+      body: `<p>${T('buyout_ask')} <b>${fmt(cost)} ${T('coins')}</b>.</p>
+        <p class="muted">${T('reason_rival')}</p>`,
+      actions: [
+        { label: T('cancel') },
+        {
+          label: T('buyout'), cls: 'primary', icon: 'coins',
+          onClick: () => {
+            const res = g.buyout(x, y);
+            if (!res.ok) { SFX.error(); this.toast(res.reason === 'cost' ? T('not_enough') : T('cannot_place_here'), 'bad'); return; }
+            SFX.coin();
+            this.r.addFloat(x + .5, y + .5, '−' + fmt(res.cost), '#ffd98a', 40);
+            this.toast(T('buyout') + ' · ' + fmt(res.cost) + ' ' + T('coins'), 'good', 'coins');
+            this.afterChange();
+          }
+        }
+      ]
+    });
+  },
+
+  /* ---------------- turns ---------------- */
+  endTurn() {
+    if (this.buildType) return;
+    const g = this.g;
+    const rep = g.endTurn();
+    SFX.tap();
+    this.afterChange();
+    const lines = [];
+    if (rep.built.length) lines.push(rep.built.length + ' × ' + T('built_n'));
+    if (rep.done.length) lines.push(rep.done.length + ' × ' + T('produced_n'));
+    if (rep.taxes > 0) lines.push('+' + fmt(Math.round(rep.taxes)) + ' ' + T('coins') + ' ' + T('taxes_next').toLowerCase());
+    if (rep.rival && rep.rival.expanded) lines.push(T('rival_grew'));
+    if (rep.rival && rep.rival.built) lines.push(T('rival_built'));
+    this.maybeTutorial('turn');
+    const head = T('turn') + ' ' + rep.turn;
+    this.toast(lines.length ? head + ' · ' + lines.join(' · ') : head, 'info', 'clock');
+    if (rep.event) setTimeout(() => this.toast(pick(rep.event.t), 'info', rep.event.icon), 700);
+    if (g.raceOver) setTimeout(() => this.raceModal(), 900);
+  },
+
+  raceModal() {
+    const g = this.g, win = g.raceOver === 'win';
+    this.modal({
+      title: win ? T('race_win') : T('race_lose'),
+      sub: T('rival_race'),
+      body: `<p>${win ? T('race_win_body') : T('race_lose_body')}</p>
+        <div class="race-row"><span>СОФИЯ</span><b>${fmt(g.prestige())}</b></div>
+        <div class="race-row"><span>${pick(g.rival.name).toUpperCase()}</span><b>${fmt(Math.round(g.rival.prestige))}</b></div>`,
+      actions: [{ label: T('ok'), cls: 'primary' }]
+    });
+  },
+
+  rivalPanel() {
+    const g = this.g, rv = g.rival;
+    const mine = g.prestige(), theirs = Math.round(rv.prestige);
+    const pct = v => clamp(v / RACE_TARGET, 0, 1) * 100;
+    SFX.click();
+    this.modal({
+      title: T('rival_race'),
+      sub: pick(rv.name) + ' · ' + T('race_target') + ' ' + fmt(RACE_TARGET),
+      body: `
+        <div class="race-bar"><span class="rb-fill me" style="width:${pct(mine)}%"></span></div>
+        <div class="race-row"><span>СОФИЯ</span><b>${fmt(mine)}</b></div>
+        <div class="race-bar"><span class="rb-fill them" style="width:${pct(theirs)}%"></span></div>
+        <div class="race-row"><span>${pick(rv.name).toUpperCase()}</span><b>${fmt(theirs)}</b></div>
+        <p class="muted">${LANG === 'bg'
+          ? 'Пловдив расте всеки ход и заема свободната земя. Строи паметници и вдигай престижа си, за да го задминеш.'
+          : 'Plovdiv grows every turn and claims the free land. Raise landmarks and grow your city to outrun it.'}</p>`,
+      actions: [
+        { label: T('show_map'), icon: 'map', keepOpen: false, onClick: () => {
+            this.r.centerOn(rv.core.x, rv.core.y);
+            this.r.zoomTo(.95, this.r.w / 2, this.r.h / 2, 320);
+          } },
+        { label: T('ok'), cls: 'primary' }
+      ]
+    });
   },
   hintClosedLand() {
     const now = Date.now();
@@ -396,7 +515,7 @@ const UI = {
     const ready = (d.cat === 'home' && b.taxAcc >= 1) || (d.prod && b.state === 'done');
     if (ready) actions += `<button class="act primary" data-act="collect">${I.check}${T('collect')}</button>`;
     else if (d.prod && b.state === 'idle') actions += `<button class="act primary" data-act="start">${I.hammer}${T('produces')}</button>`;
-    else if (d.prod && b.state === 'prod') actions += `<button class="act" id="sh-timer" disabled>${I.clock}${fmtTime((b.prodEnd - Date.now()) / 1000)}</button>`;
+    else if (d.prod && b.state === 'prod') actions += `<button class="act" id="sh-timer" disabled>${I.clock}${fmtTurns(this.g.turnsLeft(b.prodEnd))}</button>`;
     const up = g.upgradeCost(b);
     if (b.level < 3) actions += `<button class="act" data-act="upgrade" ${g.canAfford(up) ? '' : 'disabled'}>${I.upgrade}${T('upgrade')} ${fmt(up.coins)}</button>`;
     const sub = pick(d.desc);
@@ -579,12 +698,23 @@ const UI = {
         this.toast(T('district_unlocked') + ' · ' + pick(res.district.name), 'good', 'map');
         this.afterChange();
         close();
+        const held = this.contestedCount();
+        if (held) setTimeout(() => this.toast(T('contested', { n: held }), 'bad', 'map'), 600);
         setTimeout(() => this.openDistricts(), 260);
       } else {
         SFX.error();
         this.toast(T(res.reason === 'level' ? 'locked' : 'not_enough'), 'bad');
       }
     };
+  },
+
+  contestedCount() {
+    const g = this.g;
+    if (!g.rival) return 0;
+    let n = 0;
+    const s = g.unlockedSize(), o = (GRID - s) / 2;
+    for (let y = o; y < o + s; y++) for (let x = o; x < o + s; x++) if (g.rival.has(x, y)) n++;
+    return n;
   },
 
   openCodex() {
@@ -714,18 +844,23 @@ const UI = {
     const g = this.g;
     if (this.tutorial === 1 && kind === 'placed' && b && BUILDINGS[b.type].cat === 'home') {
       this.tutorial = 2; g.tutorial = 2;
-      this.toast(T('tutorial_collect_p'), 'info', 'coins');
-    } else if (this.tutorial === 2 && kind === 'collected' && b && BUILDINGS[b.type].cat === 'home') {
+      this.toast(T('tutorial_turn_p'), 'info', 'clock');
+      $('#end-turn').classList.add('ready');
+      setTimeout(() => $('#end-turn').classList.remove('ready'), 12000);
+    } else if (this.tutorial === 2 && kind === 'turn') {
       this.tutorial = 3; g.tutorial = 3;
+      this.toast(T('tutorial_collect_p'), 'info', 'coins');
+    } else if (this.tutorial === 3 && kind === 'collected' && b && BUILDINGS[b.type].cat === 'home') {
+      this.tutorial = 4; g.tutorial = 4;
       this.setCat('prod');
       this.toast(T('tutorial_prod_p'), 'info', 'factory');
-    } else if (this.tutorial === 3 && kind === 'placed' && b && b.type === 'bakery') {
-      this.tutorial = 4; g.tutorial = 4;
+    } else if (this.tutorial === 4 && kind === 'placed' && b && b.type === 'bakery') {
+      this.tutorial = 5; g.tutorial = 5;
       this.toast(T('tutorial_quest_p'), 'info', 'quest');
       $('#btn-quests').classList.add('pulse');
       setTimeout(() => $('#btn-quests').classList.remove('pulse'), 12000);
-    } else if (this.tutorial === 4 && kind === 'quest') {
-      this.tutorial = 5; g.tutorial = 5;
+    } else if (this.tutorial === 5 && kind === 'quest') {
+      this.tutorial = 6; g.tutorial = 6;
     }
     g.save();
   },

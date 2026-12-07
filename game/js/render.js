@@ -473,7 +473,7 @@ class Renderer {
     if (this.nf > .25) {
       c.save();
       for (const s of this.stars) {
-        const tw = .55 + .45 * Math.sin(this.g.t * 1.4 + s.p);
+        const tw = .55 + .45 * Math.sin(this.g.vt * 1.4 + s.p);
         c.globalAlpha = (this.nf - .25) * tw * .9;
         c.fillStyle = '#fff6df';
         c.beginPath(); c.arc(s.x * W, s.y * H, s.s, 0, 7); c.fill();
@@ -508,7 +508,7 @@ class Renderer {
     // clouds
     c.save();
     for (const cl of this.clouds) {
-      const x = ((cl.x + this.g.t * cl.v) % 1.5 - .25) * W;
+      const x = ((cl.x + this.g.vt * cl.v) % 1.5 - .25) * W;
       const y = cl.y * H;
       const r = 46 * cl.s;
       const gg = c.createRadialGradient(x, y, 0, x, y, r);
@@ -543,7 +543,7 @@ class Renderer {
         if (g.blocked[k]) {
           c.drawImage(tileCanvas('water'), sx - HW * z - bl, sy - bl, bw, bh);
           if (z > .5) {
-            const ph = this.g.t * 1.3 + hash2(x, y) * 9;
+            const ph = this.g.vt * 1.3 + hash2(x, y) * 9;
             c.globalAlpha = .1 + .1 * (Math.sin(ph) * .5 + .5);
             c.strokeStyle = '#eaf8ff'; c.lineWidth = 1.1 * z;
             c.beginPath();
@@ -604,6 +604,17 @@ class Renderer {
             c.globalAlpha = 1;
           }
         }
+      }
+    }
+    if (g.rival) this.drawRivalLand(r);
+  }
+
+  drawRivalLand(r) {
+    const g = this.g, z = this.z;
+    for (let y = r.y0; y <= r.y1; y++) {
+      for (let x = r.x0; x <= r.x1; x++) {
+        if (!g.rival.has(x, y)) continue;
+        this.drawRivalTile(x, y, (x - y) * HW * z + this.cam.x, (x + y) * HH * z + this.cam.y, z);
       }
     }
   }
@@ -667,6 +678,45 @@ class Renderer {
     c.fillRect(0, 0, this.w, this.h * .46);
   }
 
+  drawRivalTile(x, y, sx, sy, z) {
+    const c = this.ctx, g = this.g;
+    const N = [sx, sy], E = [sx + HW * z, sy + HH * z], S = [sx, sy + TH * z], W = [sx - HW * z, sy + HH * z];
+    const contested = g.unlocked(x, y);
+    c.beginPath();
+    c.moveTo(N[0], N[1]); c.lineTo(E[0], E[1]); c.lineTo(S[0], S[1]); c.lineTo(W[0], W[1]);
+    c.closePath();
+    c.fillStyle = contested ? 'rgba(198,56,72,.4)' : 'rgba(180,48,66,.3)';
+    c.fill();
+    if (z < .45) return;
+    c.strokeStyle = contested ? 'rgba(255,186,186,.95)' : 'rgba(246,132,140,.92)';
+    c.lineWidth = 2.4 * z;
+    const edge = (a, b) => { c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); };
+    const rv = g.rival;
+    if (!rv.has(x + 1, y)) edge(N, E);
+    if (!rv.has(x, y + 1)) edge(E, S);
+    if (!rv.has(x - 1, y)) edge(S, W);
+    if (!rv.has(x, y - 1)) edge(W, N);
+  }
+
+  drawRivalBuilding(b) {
+    const c = this.ctx, z = this.z;
+    const d = BUILDINGS[b.type];
+    if (!d) return;
+    const sx = (b.x - b.y) * HW * z + this.cam.x;
+    const sy = (b.x + b.y) * HH * z + this.cam.y;
+    const sp = getSprite(b.type, 1, 1, b.level, false, 'rgba(170,46,66,.18)');
+    c.globalAlpha = .98;
+    c.drawImage(sp.cv, sx - sp.ax * z, sy - sp.ay * z, sp.w * z, sp.h * z);
+    c.globalAlpha = 1;
+    const px = sx + 3 * z, py = sy - (18 + (d.h || 0)) * z;
+    c.strokeStyle = 'rgba(40,26,34,.85)'; c.lineWidth = 1.1 * z;
+    c.beginPath(); c.moveTo(px, py); c.lineTo(px, py - 12 * z); c.stroke();
+    c.fillStyle = '#d8434f';
+    c.beginPath();
+    c.moveTo(px, py - 12 * z); c.lineTo(px + 8 * z, py - 9.4 * z); c.lineTo(px, py - 6.8 * z);
+    c.closePath(); c.fill();
+  }
+
   drawBuilding(b) {
     const c = this.ctx, g = this.g, z = this.z;
     const d = BUILDINGS[b.type];
@@ -680,7 +730,7 @@ class Renderer {
       c.drawImage(sp.cv, dx, dy, sp.w * z, sp.h * z);
       c.globalAlpha = 1;
       // footprint outline + progress ring
-      const p = 1 - clamp((b.buildEnd - Date.now()) / Math.max(1, (b.buildEnd - b.builtAt)), 0, 1);
+      const p = 1 - clamp((b.buildEnd - g.turn) / Math.max(1, (b.buildEnd - (b.builtTurn || 0))), 0, 1);
       const pts = [
         this.worldToScreen(b.x, b.y), this.worldToScreen(b.x + b.w, b.y),
         this.worldToScreen(b.x + b.w, b.y + b.h), this.worldToScreen(b.x, b.y + b.h)
@@ -886,6 +936,12 @@ class Renderer {
       if (b.x + b.w < r.x0 - 3 || b.x > r.x1 + 3 || b.y + b.h < r.y0 - 3 || b.y > r.y1 + 3) continue;
       list.push({ k: (b.x + b.w - 1) + (b.y + b.h - 1), t: 'b', o: b });
     }
+    if (g.rival) {
+      for (const b of g.rival.buildings) {
+        if (b.x < r.x0 - 3 || b.x > r.x1 + 3 || b.y < r.y0 - 3 || b.y > r.y1 + 3) continue;
+        list.push({ k: b.x + b.y, t: 'rb', o: b });
+      }
+    }
     for (const p of g.props) {
       if (p.x < r.x0 - 1 || p.x > r.x1 + 1 || p.y < r.y0 - 1 || p.y > r.y1 + 1) continue;
       list.push({ k: p.x + p.y, t: 'p', o: p });
@@ -903,6 +959,7 @@ class Renderer {
       else if (it.t === 'p') this.drawProp(it.o);
       else if (it.t === 'ped') this.drawPed(it.o);
       else if (it.t === 'car') this.drawCar(it.o);
+      else if (it.t === 'rb') this.drawRivalBuilding(it.o);
       else if (it.t === 'tram') this.drawTram();
     }
   }
@@ -915,7 +972,7 @@ class Renderer {
     const p2 = this.worldToScreen(o + s, o + s), p3 = this.worldToScreen(o, o + s);
     c.save();
     c.setLineDash([9 * z, 7 * z]);
-    c.lineDashOffset = -(g.t * 22) % 1000;
+    c.lineDashOffset = -(g.vt * 22) % 1000;
     c.lineWidth = Math.max(1.6, 2.6 * z);
     c.strokeStyle = 'rgba(244,201,106,.9)';
     c.shadowColor = 'rgba(244,201,106,.55)'; c.shadowBlur = 10;
@@ -928,7 +985,7 @@ class Renderer {
     const c = this.ctx, z = this.z;
     if (this.selected) {
       const b = this.selected;
-      const pulse = .5 + .5 * Math.sin(this.g.t * 4);
+      const pulse = .5 + .5 * Math.sin(this.g.vt * 4);
       c.save();
       c.strokeStyle = `rgba(244,201,106,${.5 + pulse * .45})`;
       c.lineWidth = 2 * z;
@@ -969,7 +1026,7 @@ class Renderer {
 
   drawBubbles() {
     const c = this.ctx, g = this.g, z = this.z;
-    const t = g.t;
+    const t = g.vt;
     for (const b of g.buildings) {
       const d = BUILDINGS[b.type];
       if (!d) continue;
@@ -979,7 +1036,7 @@ class Renderer {
         if (b.taxAcc >= 1) { res = 'coins'; txt = fmt(Math.floor(b.taxAcc)); state = 'ready'; }
       } else if (d.prod) {
         if (b.state === 'done') { res = d.prod.res; txt = fmt(this.g.prodAmount(b)); state = 'ready'; }
-        else if (b.state === 'prod') { state = 'timer'; txt = fmtTime((b.prodEnd - Date.now()) / 1000); }
+        else if (b.state === 'prod') { state = 'timer'; txt = fmtTurns(this.g.turnsLeft(b.prodEnd)); }
         else { state = 'idle'; }
       }
       if (!state) continue;

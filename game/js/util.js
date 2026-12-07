@@ -58,6 +58,12 @@ function fmt(n) {
   if (n >= 1e4) return (n / 1e3).toFixed(1) + 'k';
   return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
+function fmtTurns(n) {
+  n = Math.max(0, Math.round(n));
+  if (LANG === 'bg') return n === 1 ? '1 ход' : n + ' хода';
+  return n === 1 ? '1 turn' : n + ' turns';
+}
+
 function fmtTime(s) {
   s = Math.max(0, Math.ceil(s));
   if (s < 60) return s + 's';

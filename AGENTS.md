@@ -48,8 +48,10 @@ for f in game/js/*.js; do node --check "$f"; done
   for UI.
 - `game/js/landmarks.js` — the 24 landmark drawings, registered via `sprite()`.
 - `game/js/world.js` — `Game`: grid arrays (`occ`, `road`, `blocked`, `cov`),
-  placement rules, economy tick, save/load (`localStorage`, key
-  `sofianights.save.v1`), `TAX_SCALE`.
+  placement rules, the turn engine, save/load (`localStorage`, key
+  `sofianights.save.v1`, payload `v: 2`), `TAX_SCALE`, `TURN_SEC`, `RACE_TARGET`.
+- `game/js/rival.js` — `Rival`: Plovdiv's territory mask (`Uint8Array`), its own
+  1×1 buildings, prestige growth, `endTurn(game)`, and `buyoutCost`.
 - `game/js/render.js` — `Renderer`: camera, sky, ground tiles, depth-sorted
   objects, weather, day/night overlay, adaptive quality (`setQuality`, drops DPR
   below 42 fps).
@@ -57,6 +59,28 @@ for f in game/js/*.js; do node --check "$f"; done
 - `game/js/main.js` — boot, RAF loop, `window.SofiaNights` bridge
   (`save`, `handleBack`), and `window.__sn` (game/renderer/UI/SFX) used by the
   tools.
+
+## Turn engine (v2.0)
+
+The game is turn-based. `Game.tick(dt)` now only advances the visual clock
+(`vt`) and autosaves — it does not touch the economy.
+
+- `Game.endTurn()` increments `turn`, advances the day clock by `TURN_SEC`,
+  completes construction (`buildEnd <= turn`), finishes production, accrues home
+  taxes, grows/shrinks population, consumes food, rolls weather every 3rd turn,
+  fires an ambient event every 4th, runs `rival.endTurn()`, checks the race and
+  saves. It returns a report object the UI turns into a toast.
+- **Timers are turn numbers, not timestamps.** `b.buildEnd` and `b.prodEnd` hold
+  `turn` values; `builtTurn` replaces the old `builtAt`. Use
+  `g.turnsFor(seconds)` to convert `buildTime`/`prod.time` and
+  `g.turnsLeft(end)` for badges. Never reintroduce `Date.now()` into the
+  economy.
+- Rival tiles are never inside the player's unlocked square *when claimed*;
+  `canPlace` returns `'rival'` for a contested tile inside your district, and
+  `Game.buyout(x, y)` releases it for euro. `paint()` and `canMoveTo()` check the
+  rival mask too.
+- The rival sprite tint is a 6th argument to `getSprite(..., tint)` — cached per
+  tint string, composited with `source-atop`.
 
 ## Invariants and gotchas
 
@@ -67,8 +91,8 @@ for f in game/js/*.js; do node --check "$f"; done
   every window drawn before it. It now draws only the top face + parapet.
 - **Signs are deferred.** `p.signLater(...)` queues a sign; `getSprite` flushes the
   queue after the main draw so roofs/awnings cannot cover it.
-- **`game.tick(dt)` clamps `dt` to 0.12 s.** Tests must loop `tick(0.1)` instead of
-  passing a large number.
+- **Economy advances only through `endTurn()`.** Tests should call `g.endTurn()`
+  (or set `b.buildEnd = g.turn`) — looping `tick()` will no longer finish anything.
 - Sprites are drawn with a per-sprite `maxH`; taller buildings need a bigger
   `maxH` or they clip at the top of the canvas.
 - `#dock` hides during build mode; `#build-bar` takes over.

@@ -5,6 +5,8 @@
 
 const SAVE_KEY = 'sofianights.save.v1';
 const TAX_SCALE = 2.2;
+const TURN_SEC = 20;          // game seconds that pass in one turn
+const RACE_TARGET = 700;     // prestige needed to win the race
 const COV_TYPES = ['water', 'health', 'culture', 'transport', 'safety', 'food'];
 
 class Game {
@@ -37,10 +39,13 @@ class Game {
     this.floats = [];
     this.soundOn = true;
     this.lastSave = 0;
+    this.turn = 1;
+    this.raceOver = null;
     this.cov = {};
     for (const k of COV_TYPES) this.cov[k] = new Float32Array(GRID * GRID);
     this.generate();
     this.seedCity();
+    this.rival = new Rival(this);
     this.recomputeCoverage();
     this.updateHappiness();
   }
@@ -150,6 +155,7 @@ class Game {
         const k = this.idx(i, j);
         if (!this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
+        if (this.rival && this.rival.has(i, j)) return 'rival';
         if (this.occ[k]) return 'occupied';
       }
     }
@@ -166,13 +172,13 @@ class Game {
     const cost = this.costOf(d);
     if (!free && !this.canAfford(cost)) return { ok: false, reason: 'cost' };
     if (!free) this.pay(cost);
-    const nowMs = Date.now();
+    const turns = this.turnsFor(d.buildTime || 0);
     const b = {
       id: this.nextId++, type, x, y, w: d.size[0], h: d.size[1], level: 1,
       variant: (hash2(x * 3, y * 7) * 3) | 0,
-      builtAt: nowMs,
-      buildEnd: nowMs + (d.buildTime || 0) * 1000,
-      state: (d.buildTime || 0) > 0 ? 'build' : 'idle',
+      builtTurn: this.turn,
+      buildEnd: this.turn + turns,
+      state: turns > 0 ? 'build' : 'idle',
       prodEnd: 0, taxAcc: 0, cov: {}
     };
     for (let j = y; j < y + b.h; j++) for (let i = x; i < x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
@@ -191,6 +197,7 @@ class Game {
     if (x < 0 || y < 0 || x >= GRID || y >= GRID) return { ok: false, reason: 'bounds' };
     const k = this.idx(x, y);
     if (!this.unlocked(x, y)) return { ok: false, reason: 'locked' };
+    if (this.rival && this.rival.has(x, y)) return { ok: false, reason: 'rival' };
     if (this.blocked[k] || this.occ[k]) return { ok: false, reason: 'occupied' };
     const val = type === 'yellow' ? 2 : 1;
     if (this.road[k] === val) return { ok: false, reason: 'same' };
@@ -213,6 +220,7 @@ class Game {
         const k = this.idx(i, j);
         if (!this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
+        if (this.rival && this.rival.has(i, j)) return 'rival';
         const o = this.occ[k];
         if (o && o !== b.id) return 'occupied';
       }
@@ -254,7 +262,9 @@ class Game {
     if (!this.canAfford(c)) return { ok: false, reason: 'cost' };
     this.pay(c);
     b.level++;
-    b.buildEnd = Date.now() + 1200;
+    b.builtTurn = this.turn;
+    b.buildEnd = this.turn + 1;
+    b.state = 'build';
     this.recomputeCoverage();
     this.updateHappiness();
     this.addXP(6);
@@ -395,7 +405,7 @@ class Game {
     const d = BUILDINGS[b.type];
     if (!d.prod || b.state !== 'idle') return false;
     b.state = 'prod';
-    b.prodEnd = Date.now() + (d.prod.time * 1000) / this.prodSpeed(b);
+    b.prodEnd = this.turn + this.turnsFor(d.prod.time / this.prodSpeed(b));
     if (typeof SFX !== 'undefined') SFX.click();
     return true;
   }
@@ -515,65 +525,99 @@ class Game {
     return q;
   }
 
-  /* ---------------- tick ---------------- */
-  tick(dt) {
-    dt = Math.min(dt, .12);
-    this.t += dt;
-    const nowMs = Date.now();
+  /* ---------------- turns ---------------- */
+  turnsFor(sec) { return Math.max(0, Math.round((sec || 0) / TURN_SEC)); }
+  turnsLeft(endTurn) { return Math.max(0, endTurn - this.turn); }
 
-    // buildings
+  prestige() {
+    let p = this.level * 10 + Math.floor(this.pop / 8) + Math.floor(this.res.rose / 4);
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (d && d.cat === 'landmark') p += (d.prestige || 10) * b.level;
+    }
+    return Math.round(p);
+  }
+
+  buyout(x, y) {
+    if (!this.rival || !this.rival.has(x, y)) return { ok: false, reason: 'none' };
+    if (!this.unlocked(x, y)) return { ok: false, reason: 'locked' };
+    const cost = this.rival.buyoutCost(this, x, y);
+    if (this.res.coins < cost) return { ok: false, reason: 'cost', cost };
+    this.res.coins -= cost;
+    this.rival.release(x, y);
+    this.addXP(8);
+    this.save();
+    return { ok: true, cost };
+  }
+
+  /* one turn: construction, taxes, production, population, the rival */
+  endTurn() {
+    this.turn++;
+    this.t += TURN_SEC;
+    const rep = { turn: this.turn, taxes: 0, built: [], done: [], pop: 0, weather: null, rival: null, event: null };
+
     for (const b of this.buildings) {
       const d = BUILDINGS[b.type];
       if (!d) continue;
-      if (b.state === 'build' && nowMs >= b.buildEnd) {
+      if (b.state === 'build' && this.turn >= b.buildEnd) {
         b.state = 'idle';
+        rep.built.push(b);
         if (typeof SFX !== 'undefined') SFX.ready();
       }
-      if (b.state === 'prod' && nowMs >= b.prodEnd) b.state = 'done';
+      if (b.state === 'prod' && this.turn >= b.prodEnd) {
+        b.state = 'done';
+        rep.done.push(b);
+      }
       if (d.cat === 'home' && b.state !== 'build') {
-        b.taxAcc = Math.min(this.taxCap(b), b.taxAcc + this.taxRate(b) * dt);
+        const add = Math.max(0, Math.min(this.taxCap(b) - b.taxAcc, this.taxRate(b) * TURN_SEC));
+        b.taxAcc += add;
+        rep.taxes += add;
       }
     }
 
-    // population
     const cap = this.capacity();
     if (cap > this.pop) {
-      if (this.happiness > 36 && !this.starving) this.pop = Math.min(cap, this.pop + Math.max(.5, cap * .012) * dt);
+      if (this.happiness > 36 && !this.starving) this.pop = Math.min(cap, this.pop + Math.max(1, cap * .04));
     } else if (this.pop > cap) {
-      this.pop = Math.max(cap, this.pop - Math.max(1, cap * .02) * dt);
+      this.pop = Math.max(cap, this.pop - Math.max(1, cap * .03));
     }
 
-    // food
-    this.hunger += dt;
-    if (this.hunger >= 30) {
-      this.hunger = 0;
-      const need = this.pop * .03;
-      if (this.res.food >= need) { this.res.food -= need; this.starving = false; }
-      else { this.res.food = 0; this.starving = true; this.pop = Math.max(0, this.pop - this.pop * .01); }
-      this.updateHappiness();
-    }
+    const need = this.pop * .06;
+    if (this.res.food >= need) { this.res.food -= need; this.starving = false; }
+    else { this.res.food = 0; this.starving = true; this.pop = Math.max(0, this.pop - this.pop * .02); }
 
-    // weather
-    this.weatherUntil -= dt;
-    if (this.weatherUntil <= 0) {
+    if (this.turn % 3 === 0) {
       const r = Math.random();
-      this.weather = r < .52 ? 'clear' : r < .78 ? 'cloud' : r < .92 ? 'rain' : 'snow';
-      this.weatherUntil = 80 + Math.random() * 90;
+      this.weather = r < .55 ? 'clear' : r < .8 ? 'cloud' : r < .93 ? 'rain' : 'snow';
+      rep.weather = this.weather;
     }
-
-    // ambient events
-    this.eventTimer -= dt;
-    if (this.eventTimer <= 0) {
-      this.eventTimer = 70 + Math.random() * 70;
+    if (this.turn % 4 === 0) {
       const e = EVENTS[(Math.random() * EVENTS.length) | 0];
       this.eventHappy = (this.eventHappy || 0) * .4 + (e.happy || 0) * .5;
-      if (typeof UI !== 'undefined') UI.toast(pick(e.t), 'info', e.icon);
-      if (typeof SFX !== 'undefined') SFX.chime();
+      rep.event = e;
+    } else {
+      this.eventHappy *= .82;
     }
-    this.eventHappy *= (1 - dt * .02);
 
-    // autosave
-    if (this.t - this.lastSave > 15) { this.lastSave = this.t; this.save(); }
+    if (this.rival) rep.rival = this.rival.endTurn(this);
+
+    this.updateHappiness();
+    this.checkRace();
+    this.save();
+    return rep;
+  }
+
+  checkRace() {
+    if (this.raceOver) return;
+    if (this.prestige() >= RACE_TARGET) this.raceOver = 'win';
+    else if (this.rival && this.rival.prestige >= RACE_TARGET) this.raceOver = 'lose';
+  }
+
+  /* animation-only tick; the economy advances a turn at a time */
+  tick(dt) {
+    this.t2 = (this.t2 || 0) + dt;
+    this.vt = (this.vt || 0) + dt;
+    if (this.t2 - this.lastSave > 15) { this.lastSave = this.t2; this.save(); }
   }
 
   dayTime() { return ((this.t / 420) + .665) % 1; }
@@ -592,13 +636,14 @@ class Game {
   save() {
     try {
       const data = {
-        v: 1, res: this.res, pop: this.pop, level: this.level, xp: this.xp,
+        v: 2, res: this.res, pop: this.pop, level: this.level, xp: this.xp,
+        turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
         t: this.t, weather: this.weather, tutorial: this.tutorial, soundOn: this.soundOn,
         road: Array.from(this.road),
         buildings: this.buildings.map(b => ({
           type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
-          state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtAt: b.builtAt
+          state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
         })),
         savedAt: Date.now()
       };
@@ -612,7 +657,7 @@ class Game {
     if (!raw) return false;
     let data;
     try { data = JSON.parse(raw); } catch (e) { return false; }
-    if (!data || data.v !== 1) return false;
+    if (!data || (data.v !== 1 && data.v !== 2)) return false;
     try {
       this.reset();
       this.buildings = [];
@@ -627,33 +672,35 @@ class Game {
       this.stats = Object.assign({ taxCollected: 0, matsCollected: 0, foodCollected: 0, roseCollected: 0, coinsEarned: 0, collected: 0 }, data.stats);
       this.questIndex = data.questIndex || 0;
       this.t = data.t || 0;
+      this.turn = data.turn || 1;
+      this.raceOver = data.raceOver || null;
       this.weather = data.weather || 'clear';
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
       this.landmarksPlaced = 0;
-      const nowMs = Date.now();
-      const offline = Math.min(8 * 3600, Math.max(0, (nowMs - (data.savedAt || nowMs)) / 1000));
+      const legacy = data.v === 1;
       for (const sb of (data.buildings || [])) {
         const d = BUILDINGS[sb.type];
         if (!d) continue;
         const b = {
           id: this.nextId++, type: sb.type, x: sb.x, y: sb.y, w: d.size[0], h: d.size[1],
-          level: sb.level || 1, variant: sb.variant || 0, builtAt: sb.builtAt || nowMs,
-          buildEnd: sb.buildEnd || 0, prodEnd: sb.prodEnd || 0, taxAcc: sb.taxAcc || 0,
-          state: sb.state || 'idle', cov: {}
+          level: sb.level || 1, variant: sb.variant || 0,
+          builtTurn: sb.builtTurn || this.turn,
+          buildEnd: legacy ? this.turn + 1 : (sb.buildEnd || 0),
+          prodEnd: legacy ? this.turn + 1 : (sb.prodEnd || 0),
+          taxAcc: sb.taxAcc || 0,
+          state: sb.state === 'build' || sb.state === 'prod' ? sb.state : 'idle', cov: {}
         };
-        if (b.state === 'build' && nowMs >= b.buildEnd) b.state = 'idle';
-        if (b.state === 'prod' && nowMs >= b.prodEnd) b.state = 'done';
+        if (b.state === 'build' && this.turn >= b.buildEnd) b.state = 'idle';
+        if (b.state === 'prod' && this.turn >= b.prodEnd) b.state = 'done';
         for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
         this.buildings.push(b);
         if (d.cat === 'landmark') this.landmarksPlaced++;
-        if (d.cat === 'home' && offline > 0 && b.state !== 'build') {
-          b.taxAcc = Math.min(this.taxCap(b), b.taxAcc + this.taxRate(b) * offline);
-        }
       }
+      if (data.rival) this.rival.load(data.rival, this);
       this.recomputeCoverage();
       this.updateHappiness();
-      return offline;
+      return true;
     } catch (e) {
       console.warn('load failed', e);
       return false;

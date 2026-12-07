@@ -1153,12 +1153,12 @@ const SPRITE_CACHE = new Map();
 const SPRITE_BUDGET = 58e6;
 let _spritePx = 0;
 
-function getSprite(artId, w, h, level, night) {
+function getSprite(artId, w, h, level, night, tint) {
   const bd = BUILDINGS[artId];
   const art = (bd && bd.art) || artId;
   const def = SPRITES[art] || SPRITES.tree;
   const lv = def.single ? 1 : Math.min(level || 1, 3);
-  const key = art + '|' + w + '|' + h + '|' + lv + '|' + (night ? 1 : 0);
+  const key = art + '|' + w + '|' + h + '|' + lv + '|' + (night ? 1 : 0) + '|' + (tint || '');
   let s = SPRITE_CACHE.get(key);
   if (s) { SPRITE_CACHE.delete(key); SPRITE_CACHE.set(key, s); return s; }
   const S = 2, pad = 12;
@@ -1174,6 +1174,14 @@ function getSprite(artId, w, h, level, night) {
   CURRENT_PEN = p;
   try { def.draw(p, w, h, lv, 0, !!night); } catch (e) { console.warn('sprite error', art, e); }
   if (p._signs) for (const a of p._signs) { try { p.sign.apply(p, a); } catch (e) { } }
+  if (tint) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.restore();
+  }
   s = { cv, w: W, h: H, ax: pad + h * HW, ay: pad + def.maxH, px: cv.width * cv.height };
   SPRITE_CACHE.set(key, s);
   _spritePx += s.px;
