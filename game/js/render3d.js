@@ -247,8 +247,11 @@ const Sofia3D = (() => {
     uniform float uBloomK; uniform float uTime; uniform float uVig; uniform float uExpose;
     varying vec2 vUV;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    /* the occlusion is computed at half resolution, blurred, and handed in */
+    uniform sampler2D uAOtex; uniform float uAO, uAOon;
     void main() {
       vec3 c = texture2D(uScene, vUV).rgb;
+      if (uAOon > .5) c *= mix(1.0, texture2D(uAOtex, vUV).r, uAO);
       c += texture2D(uBloom, vUV).rgb * uBloomK;
       c *= uExpose;
       /* a shoulder rather than a curve: the authored colours stay, only the
@@ -264,6 +267,52 @@ const Sofia3D = (() => {
       c *= 1.0 - dot(q, q) * uVig;
       c += (hash(vUV * 1024.0 + uTime) - .5) * .010;
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`;
+
+  /* screen-space ambient occlusion, drawn at half resolution: each pixel asks
+     how much of its hemisphere its neighbours in the depth buffer block */
+  const AO_FRAG = `
+    precision highp float;
+    uniform sampler2D uDepth;
+    uniform float uAOradius, uAOk, uNear, uFar, uTan, uAspect;
+    uniform vec2 uPx;
+    varying vec2 vUV;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    vec3 viewPos(vec2 uv, float d) {
+      float z = (2.0 * uNear * uFar) / (uFar + uNear - (d * 2.0 - 1.0) * (uFar - uNear));
+      vec2 n = uv * 2.0 - 1.0;
+      return vec3(n.x * uTan * uAspect * z, n.y * uTan * z, -z);
+    }
+    void main() {
+      float d = texture2D(uDepth, vUV).r;
+      if (d > .99995) { gl_FragColor = vec4(1.0); return; }
+      vec3 vp = viewPos(vUV, d);
+      /* the normal comes from two more depth reads rather than from
+         derivatives: mediump noise in dFdx made the whole frame go black */
+      vec3 vx = viewPos(vUV + vec2(uPx.x, 0.0), texture2D(uDepth, vUV + vec2(uPx.x, 0.0)).r);
+      vec3 vy = viewPos(vUV + vec2(0.0, uPx.y), texture2D(uDepth, vUV + vec2(0.0, uPx.y)).r);
+      vec3 nrm = normalize(cross(vx - vp, vy - vp));
+      if (nrm.z < 0.0) nrm = -nrm;
+      float z = max(1.0, -vp.z);
+      float rnd = hash(vUV * 941.0) * 6.2831853;
+      float ca = cos(rnd), sa = sin(rnd);
+      float rad = uAOradius / z;
+      float occ = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 2.3999632;
+        float rr = sqrt((float(i) + 1.0) / 8.0) * rad;
+        vec2 o = vec2(cos(a) * ca - sin(a) * sa, cos(a) * sa + sin(a) * ca) * rr;
+        o.x /= uAspect;
+        vec2 u2 = vUV + o;
+        if (u2.x < 0.0 || u2.x > 1.0 || u2.y < 0.0 || u2.y > 1.0) continue;
+        vec3 sp = viewPos(u2, texture2D(uDepth, u2).r);
+        vec3 dv = sp - vp;
+        float l = length(dv);
+        if (l < 1e-4 || l > uAOradius * 1.6) continue;
+        occ += max(0.0, dot(dv / l, nrm)) * (1.0 - l / (uAOradius * 1.6));
+      }
+      float ao = clamp(1.0 - (occ / 8.0) * uAOk, 0.0, 1.0);
+      gl_FragColor = vec4(ao, ao, ao, 1.0);
     }`;
 
   /* ---------- colours ---------- */
@@ -290,9 +339,12 @@ const Sofia3D = (() => {
   let skyProg = null, brightProg = null, blurProg = null, postProg = null;
   let skyLoc = null, brightLoc = null, blurLoc = null, postLoc = null;
   let quadBuf = null, sceneTex = null, sceneFBO = null, sceneRB = null;
+  let sceneDepthTex = null, depthTexOK = false, ssaoOK = false, ssao = true;
+  const aoTex = [null, null], aoFBO = [null, null];
+  let aoW = 0, aoH = 0, aoProg = null, aoLoc = null;
   let bloomTex = [null, null], bloomFBO = [null, null];
   let postW = 0, postH = 0, bloomW = 0, bloomH = 0, postOK = false, frameMs = 16.7, slowFrames = 0;
-  let sceneTarget = null, lastFrameT = 0;
+  let sceneTarget = null, lastFrameT = 0, bootT = 0;
   /* one entry per building: its vertices, and the shadow triangles it counted */
   const bCache = new Map(), used = new Set();
   let rebuildQueued = false;
@@ -622,7 +674,7 @@ const Sofia3D = (() => {
     const shop = art.shop ? art.shop : null;
     entrance(cx, z1, wall, shop);
     /* balconies on the tall blocks and the villas */
-    if (art.balconies && h > 1) {
+    if (detail && art.balconies && h > 1) {
       const n = Math.min(2, Math.max(1, Math.round(w / .9)));
       for (let i = 0; i < n; i++) {
         const bx = x0 + w * ((i + .5) / n);
@@ -631,12 +683,12 @@ const Sofia3D = (() => {
       }
     }
     /* shutters either side of the door for the old houses */
-    if (art.shutters) {
+    if (detail && art.shutters) {
       for (const sx of [-1, 1]) {
         box(cx + sx * .26 - .05, z1 - .01, cx + sx * .26 + .05, z1 + .015, .18, .46, shade(wall, .93), false);
       }
     }
-    if (art.roof === 'flat' && h > 1.3) {
+    if (detail && art.roof === 'flat' && h > 1.3) {
       antenna(x0 + w * .22, z0 + d * .3, h + .12);
       if (w > 1.2) {
         /* a water tank on legs, the way every block has one */
@@ -645,7 +697,7 @@ const Sofia3D = (() => {
         cylinder(tx, tz, h + .5, h + .54, .135, 8, rgb('#7c8286'));
       }
     }
-    if (art.chimney && art.roof !== 'gable') {
+    if (detail && art.chimney && art.roof !== 'gable') {
       chimneyPot(x0 + w * .3, z0 + d * .3, h + .3, rgb('#a9776a'));
     }
   }
@@ -773,6 +825,7 @@ const Sofia3D = (() => {
         return;
       }
       if (kind === 'bench') {
+        if (!detail) { box(cx - .26, cz - .1, cx + .26, cz + .1, .14, .2, rgb('#8a6a4a'), false); return; }
         box(cx - .26, cz - .1, cx + .26, cz + .1, .14, .2, rgb('#8a6a4a'), false);
         box(cx - .26, cz - .12, cx + .26, cz - .08, .2, .34, rgb('#7d5f42'), false);
         return;
@@ -813,18 +866,18 @@ const Sofia3D = (() => {
     if (art.roof === 'gable') {
       const rise = art.rise || .4;
       gable(x0, z0, x1, z1, h, rise, (x1 - x0) >= (z1 - z0) ? 'x' : 'z', roofCol);
-      if (art.chimney) {
+      if (detail && art.chimney) {
         const chx = x0 + (x1 - x0) * .72, chz = z0 + (z1 - z0) * .28;
         box(chx - .09, chz - .09, chx + .09, chz + .09, h, h + rise + .35, rgb('#a9776a'));
       }
-      if (art.dormer) {
+      if (detail && art.dormer) {
         const dx = cx, dz = z0 + (z1 - z0) * .22;
         box(dx - .16, dz - .16, dx + .16, dz + .16, h + .1, h + rise * .85, shade(wall, 1.02));
         gable(dx - .16, dz - .16, dx + .16, dz + .16, h + rise * .85, .2, 'x', roofCol, .02);
       }
     } else if (art.roof === 'hip') {
       hip(x0, z0, x1, z1, h, art.rise || .45, roofCol);
-      if (art.balcony) {
+      if (detail && art.balcony) {
         box(x0 + .1, z0 - .12, x0 + .55, z0 + .02, h * .55, h * .55 + .06, shade(wall, 1.04));
       }
     } else if (art.roof === 'dome') {
@@ -833,7 +886,7 @@ const Sofia3D = (() => {
       const drum = art.domes ? r * .5 : 0;
       if (drum) cylinder(cx, cz, h, h + drum, r * .78, 20, shade(wall, 1.03));
       dome(cx, cz, h + drum, r, r * .95, 22, roofCol);
-      if (art.domes) {
+      if (detail && art.domes) {
         /* the gold cross above the altar */
         const top = h + drum + r * .95;
         box(cx - .015, cz - .015, cx + .015, cz + .015, top, top + .38, rgb('#e6c86a'), false, .35);
@@ -861,13 +914,13 @@ const Sofia3D = (() => {
       box(x1 - t, z0 + t, x1 + .02, z1 - t, h, h + par, shade(wall, .96), false);
       if (art.floors) box(cx - .22, cz - .18, cx + .22, cz + .18, h, h + .42, shade(roofCol, 1.05), false);
       if (art.slab) box(cx - .5, cz - .25, cx + .5, cz + .25, h + par, h + .7, shade(wall, 1.03), false);
-      if (art.columns) {
+      if (detail && art.columns) {
         for (let i = 0; i < 4; i++) {
           const px = x0 + .18 + i * ((x1 - x0 - .36) / 3);
           cylinder(px, z0 + .1, .11, h * .85, .055, 12, shade(wall, 1.06));
         }
       }
-      if (art.glassy) {
+      if (detail && art.glassy) {
         for (let f = 0; f < Math.min(4, Math.round(h / .5)); f++) {
           const yy = .3 + f * .5;
           quad([x0 - .012, yy, z0 + .05], [x0 - .012, yy, z1 - .05], [x0 - .012, yy + .3, z1 - .05], [x0 - .012, yy + .3, z0 + .05], [-1, 0, 0], GLASS, 1);
@@ -882,12 +935,22 @@ const Sofia3D = (() => {
      leaves every other square sitting on the GPU, so a district costs what a
      district costs instead of what the whole map costs. */
   const CHUNK = 24;
+  /* detail level: 1 near the camera, 0 for a square far enough that a chimney
+     pot and a balcony rail are a pixel wide. Set per square while it builds. */
+  const LOD_FAR = 46;
+  let detail = 1;
   const chunks = new Map();
   let farChunk = null, totalV = 0, lastBuild = { chunks: 0, ms: 0, verts: 0 };
   /* bumped when the landmark meshes arrive, so every square rebuilds once */
   let meshRev = 0;
 
   const chunkKey = (x, z) => ((z / CHUNK) | 0) * 16 + ((x / CHUNK) | 0);
+  /* the level a square wants, with a band between the two thresholds so a
+     camera hovering on the line does not rebuild the same square forever */
+  const lodWanted = (c, tx, tz) => {
+    const d = Math.hypot((c.k % 16) * CHUNK + CHUNK / 2 - tx, (((c.k / 16) | 0) * CHUNK) + CHUNK / 2 - tz);
+    return c.lod === 0 ? (d > LOD_FAR * .82 ? 0 : 1) : (d > LOD_FAR ? 0 : 1);
+  };
 
   const typeIds = new Map(), stateIds = new Map();
   const typeId = t => { let v = typeIds.get(t); if (v === undefined) typeIds.set(t, v = typeIds.size + 1); return v; };
@@ -1056,8 +1119,9 @@ const Sofia3D = (() => {
     out = null;
   }
 
-  function buildCity(c, k, roadAt, paved, list, blocked) {
+  function buildCity(c, k, roadAt, paved, list, blocked, lod) {
     const t0 = performance.now();
+    detail = lod === undefined ? 1 : lod;
     c.v.length = 0;
     out = c.v;
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
@@ -1065,7 +1129,7 @@ const Sofia3D = (() => {
     streetTrees(x0, z0, x1, z1, roadAt, paved, blocked);
     for (const b of list) {
       const key = b.type + '|' + b.id + '|' + b.level + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
-        '|' + b.state + '|' + (shadowOK ? 'map' : 'hull');
+        '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail;
       let ent = bCache.get(key);
       if (ent === undefined) {
         const keep = out, before = shadowTris;
@@ -1088,6 +1152,8 @@ const Sofia3D = (() => {
     uploadLayer(c.v, c, 'v');
     const t3 = performance.now();
     c.parts = { emit: +(t1 - t0).toFixed(2), measure: +(t2 - t1).toFixed(2), upload: +(t3 - t2).toFixed(2), verts: c.n / 10 };
+    c.lod = detail;
+    detail = 1;
   }
 
   /* the board is not the world: the far blocks and Vitosha never change, so
@@ -1207,6 +1273,7 @@ const Sofia3D = (() => {
     }
 
     totalV = 0;
+    let nearSquares = 0, farSquares = 0;
     const t0 = performance.now();
     let built = 0, builtParts = null;
     for (let cz = 0; cz < N; cz += CHUNK) for (let cx = 0; cx < N; cx += CHUNK) {
@@ -1227,17 +1294,24 @@ const Sofia3D = (() => {
         buildStreet(c, k, roadAt, paved, blocked);
         c.gsig = gsig;
       }
-      const sig = Math.imul(h ^ (extra.get(k) || 0) ^ (shadowOK ? 1 : 2) ^ (meshRev * 0x9e37), 16777619);
+      /* a square keeps its fine detail while it is near the eye and loses it
+         when it is far: same city, fewer triangles where nobody can see them */
+      c.k = k;
+      const lod = lodWanted(c, cam.tx, cam.tz);
+      const sig = Math.imul(h ^ (extra.get(k) || 0) ^ (shadowOK ? 1 : 2) ^ (meshRev * 0x9e37) ^ (lod ? 0x51 : 0x9d), 16777619);
       if (c.sig !== sig) {
         const mine = blockedAt.get(k);
-        buildCity(c, k, roadAt, paved, list, mine ? ((x, y) => mine.has(x * 128 + y)) : null);
+        buildCity(c, k, roadAt, paved, list, mine ? ((x, y) => mine.has(x * 128 + y)) : null, lod);
         c.sig = sig;
         built++;
         builtParts = { k, n: list.length, ...c.parts };
-      }
+        if (lod) nearSquares++; else farSquares++;
+      } else if (c.lod === 0) farSquares++;
+      else nearSquares++;
       totalV += c.n + c.gn;
     }
-    lastBuild = { chunks: built, ms: +(performance.now() - t0).toFixed(2), verts: totalV / 10, parts: builtParts };
+    lastBuild = { chunks: built, ms: +(performance.now() - t0).toFixed(2), verts: totalV / 10, parts: builtParts,
+      near: nearSquares, far: farSquares };
     for (const k of bCache.keys()) if (!used.has(k)) bCache.delete(k);
     used.clear();
     for (const k of treeCache.keys()) if (!treeUsed.has(k)) treeCache.delete(k);
@@ -1309,6 +1383,20 @@ const Sofia3D = (() => {
     }
   }
 
+  /* how far each car has driven, in radians of wheel spin. The renderer keeps
+     this beside the simulation rather than in it. */
+  const spinOf = new WeakMap();
+  function wheelAngle(c) {
+    let s = spinOf.get(c);
+    if (!s) { s = { p: c.p, a: 0 }; spinOf.set(c, s); }
+    let d = c.p - s.p;
+    if (d > .5) d -= 1;
+    if (d < -.5) d += 1;
+    s.a = (s.a + Math.abs(d) * (CAR_HI - CAR_LO) / .085) % (Math.PI * 2);
+    s.p = c.p;
+    return s.a;
+  }
+
   function car(c) {
     const col = rgb(c.col), h = c.axis === 'h';
     const px = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
@@ -1320,11 +1408,15 @@ const Sofia3D = (() => {
     /* windscreen and side glass, then the roof */
     box(px - L * .5, pz - W * .74, px + L * .5, pz + W * .74, .22, .32, glass, false);
     box(px - L * .46, pz - W * .7, px + L * .46, pz + W * .7, .33, .345, shade(col, 1.02), false);
-    /* wheels */
+    /* wheels, and a hub marker that orbits the axle so the car reads as rolling */
+    const spin = wheelAngle(c), cs = Math.cos(spin) * .034, sn = Math.sin(spin) * .034;
+    const hub = rgb('#8d9296');
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const wx = px + sx * L * .62, wz = pz + sz * W * .92;
       box(wx - (h ? .055 : .022), wz - (h ? .022 : .055),
           wx + (h ? .055 : .022), wz + (h ? .022 : .055), 0, .085, wheel, false);
+      const mx = wx + (h ? cs : 0), mz = wz + (h ? 0 : cs), my = .0425 + sn;
+      box(mx - .012, mz - .012, mx + .012, mz + .012, my - .012, my + .012, hub, false);
     }
     /* lamps: white ahead, red behind, and a pool of light on the road at night */
     const fx = h ? px + L * c.dir : px, fz = h ? pz : pz + L * c.dir;
@@ -1602,10 +1694,22 @@ const Sofia3D = (() => {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     let rb = null;
     if (depth) {
-      rb = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+      if (depthTexOK) {
+        gl.deleteTexture(sceneDepthTex);
+        sceneDepthTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, sceneDepthTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sceneDepthTex, 0);
+      } else {
+        rb = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+      }
     }
     const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1622,8 +1726,8 @@ const Sofia3D = (() => {
   function ensurePost(w, h) {
     if (!postOK) return false;
     if (w === postW && h === postH) return true;
-    for (const t of [sceneTex, bloomTex[0], bloomTex[1]]) if (t) gl.deleteTexture(t);
-    for (const f of [sceneFBO, bloomFBO[0], bloomFBO[1]]) if (f) {
+    for (const t of [sceneTex, bloomTex[0], bloomTex[1], aoTex[0], aoTex[1]]) if (t) gl.deleteTexture(t);
+    for (const f of [sceneFBO, bloomFBO[0], bloomFBO[1], aoFBO[0], aoFBO[1]]) if (f) {
       if (f.rb) gl.deleteRenderbuffer(f.rb);
       gl.deleteFramebuffer(f);
     }
@@ -1635,6 +1739,11 @@ const Sofia3D = (() => {
     bloomTex[1] = makeTex(bloomW, bloomH);
     bloomFBO[0] = makeFBO(bloomTex[0], bloomW, bloomH, false);
     bloomFBO[1] = makeFBO(bloomTex[1], bloomW, bloomH, false);
+    aoW = Math.max(2, w >> 2); aoH = Math.max(2, h >> 2);
+    for (let i = 0; i < 2; i++) {
+      aoTex[i] = makeTex(aoW, aoH);
+      aoFBO[i] = makeFBO(aoTex[i], aoW, aoH, false);
+    }
     if (!sceneFBO || !bloomFBO[0] || !bloomFBO[1]) {
       postOK = false;
       return false;
@@ -1664,11 +1773,31 @@ const Sofia3D = (() => {
         tex: gl.getUniformLocation(blurProg, 'uTex'), dir: gl.getUniformLocation(blurProg, 'uDir'),
         pos: gl.getAttribLocation(blurProg, 'aPos')
       };
+      /* the screen-space occlusion needs a depth texture and derivatives; with
+         either missing the composite is built without the AO block */
+      ssaoOK = depthTexOK;
       postProg = shaderProgram(POST_VERT, POST_FRAG);
+      if (ssaoOK) {
+        aoProg = shaderProgram(POST_VERT, AO_FRAG);
+        aoLoc = {
+          depth: gl.getUniformLocation(aoProg, 'uDepth'), radius: gl.getUniformLocation(aoProg, 'uAOradius'),
+          k: gl.getUniformLocation(aoProg, 'uAOk'), near: gl.getUniformLocation(aoProg, 'uNear'),
+          far: gl.getUniformLocation(aoProg, 'uFar'), tan: gl.getUniformLocation(aoProg, 'uTan'),
+          aspect: gl.getUniformLocation(aoProg, 'uAspect'), px: gl.getUniformLocation(aoProg, 'uPx'),
+          pos: gl.getAttribLocation(aoProg, 'aPos')
+        };
+        if (!aoProg) ssaoOK = false;
+      }
+
       postLoc = {
         scene: gl.getUniformLocation(postProg, 'uScene'), bloom: gl.getUniformLocation(postProg, 'uBloom'),
         bloomK: gl.getUniformLocation(postProg, 'uBloomK'), time: gl.getUniformLocation(postProg, 'uTime'),
         vig: gl.getUniformLocation(postProg, 'uVig'), expose: gl.getUniformLocation(postProg, 'uExpose'),
+        aoTex: gl.getUniformLocation(postProg, 'uAOtex'), ao: gl.getUniformLocation(postProg, 'uAO'),
+        aoK: gl.getUniformLocation(postProg, 'uAOk'), aoR: gl.getUniformLocation(postProg, 'uAOradius'),
+        aoOn: gl.getUniformLocation(postProg, 'uAOon'), near: gl.getUniformLocation(postProg, 'uNear'),
+        far: gl.getUniformLocation(postProg, 'uFar'), tan: gl.getUniformLocation(postProg, 'uTan'),
+        aspect: gl.getUniformLocation(postProg, 'uAspect'),
         pos: gl.getAttribLocation(postProg, 'aPos')
       };
       quadBuf = gl.createBuffer();
@@ -1746,6 +1875,40 @@ const Sofia3D = (() => {
     gl.enable(gl.DEPTH_TEST);
   }
 
+  /* half-resolution occlusion, then a separable blur so the eight taps per
+     pixel do not show as a stipple */
+  function aoPass() {
+    if (!ssaoOK || !ssao || !aoProg || !aoLoc || !aoFBO[0] || !aoFBO[1] || !sceneDepthTex) return;
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, aoFBO[0]);
+    gl.viewport(0, 0, aoW, aoH);
+    gl.useProgram(aoProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, sceneDepthTex);
+    gl.uniform1i(aoLoc.depth, 0);
+    gl.uniform1f(aoLoc.radius, .38);
+    gl.uniform1f(aoLoc.k, 2.4);
+    gl.uniform1f(aoLoc.near, .5);
+    gl.uniform1f(aoLoc.far, 700);
+    gl.uniform1f(aoLoc.tan, Math.tan(.36));
+    gl.uniform1f(aoLoc.aspect, canvas.width / Math.max(1, canvas.height));
+    gl.uniform2f(aoLoc.px, 1 / Math.max(1, canvas.width), 1 / Math.max(1, canvas.height));
+    fullscreen(aoProg, aoLoc.pos);
+
+    gl.useProgram(blurProg);
+    for (const [src, dst, dx, dy] of [[0, 1, 1, 0], [1, 0, 0, 1]]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, aoFBO[dst]);
+      gl.viewport(0, 0, aoW, aoH);
+      gl.bindTexture(gl.TEXTURE_2D, aoTex[src]);
+      gl.uniform1i(blurLoc.tex, 0);
+      gl.uniform2f(blurLoc.dir, dx / aoW, dy / aoH);
+      fullscreen(blurProg, blurLoc.pos);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
   function composite(night, time) {
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(postProg);
@@ -1755,6 +1918,13 @@ const Sofia3D = (() => {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, bloomTex[0]);
     gl.uniform1i(postLoc.bloom, 1);
+    if (ssaoOK) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, aoTex[0]);
+      gl.uniform1i(postLoc.aoTex, 2);
+      gl.uniform1f(postLoc.ao, .9);
+      gl.uniform1f(postLoc.aoOn, ssao ? 1 : 0);
+    }
     gl.uniform1f(postLoc.bloomK, .55 + night * .75);
     gl.uniform1f(postLoc.time, time);
     gl.uniform1f(postLoc.vig, .30);
@@ -1764,17 +1934,27 @@ const Sofia3D = (() => {
     gl.enable(gl.DEPTH_TEST);
   }
 
+  /* 30 fps for four seconds on a phone: give up the offscreen chain rather than
+     the frame rate. Named so a test can feed it frame times directly. */
+  function noteFrame(ms) {
+    frameMs = frameMs * .92 + ms * .08;
+    /* the first seconds are shader compiles and model arrivals, not the game */
+    if (performance.now() - bootT < 2500) return frameMs;
+    if (postOK && frameMs > 32) { if (++slowFrames > 120) { postOK = false; slowFrames = 0; } }
+    else slowFrames = 0;
+    return frameMs;
+  }
+
   function frame() {
     raf = requestAnimationFrame(frame);
     const now = performance.now();
-    if (lastFrameT) {
-      frameMs = frameMs * .92 + (now - lastFrameT) * .08;
-      /* 30 fps for four seconds on a phone: give up the offscreen chain rather
-         than the frame rate */
-      if (postOK && frameMs > 32) { if (++slowFrames > 120) { postOK = false; slowFrames = 0; } }
-      else slowFrames = 0;
-    }
+    if (lastFrameT) noteFrame(now - lastFrameT);
     lastFrameT = now;
+    if (!rebuildQueued && gl && chunks.size) {
+      for (const c of chunks.values()) {
+        if (c.lod !== undefined && c.lod !== lodWanted(c, cam.tx, cam.tz)) { rebuildQueued = true; break; }
+      }
+    }
     if (rebuildQueued) { rebuildQueued = false; if (gl) build(); }
     const aspect = resize();
     const sk = sky();
@@ -1872,6 +2052,7 @@ const Sofia3D = (() => {
 
     /* grade it and hand it to the screen */
     if (target) {
+      aoPass();
       bloomPass(sk.night);
       composite(sk.night, tsec);
     }
@@ -1940,6 +2121,7 @@ const Sofia3D = (() => {
       canvas = document.getElementById('gl3d');
       gl = canvas.getContext('webgl', { antialias: true, alpha: false });
       if (!gl) return false;
+      depthTexOK = !!gl.getExtension('WEBGL_depth_texture');
       prog = gl.createProgram();
       gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
       gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG));
@@ -1997,6 +2179,7 @@ const Sofia3D = (() => {
     }
     build();
     resize();
+    bootT = performance.now();
     if (!raf) raf = requestAnimationFrame(frame);
     return true;
   }
@@ -2106,11 +2289,19 @@ const Sofia3D = (() => {
     loadModel(type) { return wantModel(type); },
     /* the graded path can be turned off, for a slow device or an A/B look */
     get post() { return postOK; },
-    set post(on) { postOK = !!on && !!postProg; },
+    set post(on) { postOK = !!on && !!postProg; slowFrames = 0; },
+    /* screen-space ambient occlusion, and whether this device can do it */
+    get ssao() { return ssao; },
+    set ssao(v) { ssao = !!v; },
+    get ssaoSupported() { return ssaoOK; },
+    /* the watchdog's own view of the frame time, and its input */
+    get frameMs() { return frameMs; },
+    noteFrame,
     get cam() { return cam; },
     get models() { return MODELS; },
     get counts() {
       return {
+        near: lastBuild.near || 0, far: lastBuild.far || 0,
         city: totalV / 10, street: dynV.length / 10, shadows: shadowTris, chunks: chunks.size,
         lastBuild, models: Object.keys(MODELS),
         triangles: totalV / 10 / 3,

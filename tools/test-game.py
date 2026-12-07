@@ -2,12 +2,17 @@
 """Headless functional tests for SofiaNights.
 
 Usage:  python3 tools/test-game.py
-Requires: pip install playwright && playwright install chromium
+Requires: pip install playwright pillow && playwright install chromium
 """
 import asyncio
 import pathlib
 
 from playwright.async_api import async_playwright
+
+try:
+    from PIL import Image
+except ImportError:  # the pixel checks are skipped, the rest still runs
+    Image = None
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL = (ROOT / "game" / "index.html").as_uri()
@@ -871,8 +876,9 @@ async def main():
         res.append(("PASS " if night["night"] > .9 and len(errs) == before_err else "FAIL ") +
                    "3D draws the night :: " + str(night["night"]))
 
-        # ---- the graded pipeline ----
+        # ---- the graded pipeline, and the watchdog that gives it up ----
         graded = await pg.evaluate("""() => {
+          Sofia3D.post = true;
           const on = Sofia3D.post;
           const v0 = Sofia3D.counts.city;
           Sofia3D.post = false;
@@ -883,6 +889,49 @@ async def main():
         await pg.wait_for_timeout(200)
         res.append(("PASS " if graded["on"] and not graded["off"] and graded["back"] and len(errs) == before_err else "FAIL ")
                    + "3D grades through an offscreen pass :: " + str(graded["on"]))
+
+        # ---- occlusion: the device can do it, and it changes the pixels ----
+        ssao = await pg.evaluate("""() => {
+          Sofia3D.post = true;
+          const supported = Sofia3D.ssaoSupported;
+          Sofia3D.ssao = true;
+          return { supported, on: Sofia3D.ssao };
+        }""")
+        await pg.wait_for_timeout(500)
+        shot_on = await pg.screenshot()
+        await pg.evaluate("() => { Sofia3D.ssao = false; }")
+        await pg.wait_for_timeout(500)
+        shot_off = await pg.screenshot()
+        await pg.evaluate("() => { Sofia3D.ssao = true; }")
+        changed = None
+        if Image is not None:
+            import io
+            im_off = Image.open(io.BytesIO(shot_off)).convert("L")
+            im_on = Image.open(io.BytesIO(shot_on)).convert("L")
+            po, pn = im_off.load(), im_on.load()
+            darker = 0
+            for y in range(0, im_off.size[1], 3):
+                for x in range(0, im_off.size[0], 3):
+                    if po[x, y] - pn[x, y] > 4:
+                        darker += 1
+            changed = round(darker / ((im_off.size[0] // 3) * (im_off.size[1] // 3)), 3)
+        res.append(("PASS " if ssao["supported"] and ssao["on"] else "FAIL ")
+                   + "3D can occlude in screen space :: " + str(ssao["supported"]))
+        if changed is not None:
+            res.append(("PASS " if .002 < changed < .8 else "FAIL ")
+                       + "occlusion darkens the frame :: " + str(changed))
+
+        # ---- level of detail: near squares keep detail, far ones drop it ----
+        lod = await pg.evaluate("""() => {
+          const t = Sofia3D.cam;
+          Sofia3D.setTarget(48, 48); Sofia3D.rebuild();
+          const near = { v: Sofia3D.counts.city, n: Sofia3D.counts.near, f: Sofia3D.counts.far };
+          Sofia3D.setTarget(100, 100); Sofia3D.rebuild();
+          const far = { v: Sofia3D.counts.city, n: Sofia3D.counts.near, f: Sofia3D.counts.far };
+          return { near, far };
+        }""")
+        res.append(("PASS " if lod["far"]["v"] < lod["near"]["v"] and lod["far"]["f"] > lod["far"]["n"] else "FAIL ")
+                   + "far squares build with less detail :: " + str(lod))
 
         # a wall dropped on bare grass darkens the tiles around it
         shadow_grow = await pg.evaluate("""() => {
@@ -908,6 +957,23 @@ async def main():
 
         off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
         res.append(("PASS " if not off else "FAIL ") + "3D view stops")
+
+        # the watchdog, with the loop stopped so the frame times are the test's
+        watchdog = await pg.evaluate("""() => {
+          Sofia3D.post = true;
+          const steady = [];
+          for (let i = 0; i < 40; i++) steady.push(Sofia3D.noteFrame(9));
+          const heldOn = Sofia3D.post;
+          for (let i = 0; i < 220; i++) Sofia3D.noteFrame(48);
+          const dropped = Sofia3D.post;
+          Sofia3D.post = true;
+          for (let i = 0; i < 220; i++) Sofia3D.noteFrame(9);
+          return { heldOn, dropped, back: Sofia3D.post, ms: Sofia3D.frameMs };
+        }""")
+        res.append(("PASS " if watchdog["heldOn"] and not watchdog["dropped"] and watchdog["back"] else "FAIL ")
+                   + "3D drops the grade when frames are slow :: " + str(watchdog))
+
+
 
         # ---- the Android location bridge ----
         bridge = await pg.evaluate("""() => {

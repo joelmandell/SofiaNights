@@ -143,7 +143,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 - **A city that scales** — the static mesh is cut into 24×24-tile squares with a
   street layer and a city layer each, so placing a house rebuilds and re-uploads
   one square instead of the whole map, and squares behind the camera are never
-  drawn. An idle rebuild costs a hash of sixteen numbers.
+  drawn. An idle rebuild costs a hash of sixteen numbers. A square more than 46
+  tiles from the eye also drops its fine parts — balcony rails, shutters,
+  chimneys, aerials, water tanks, church corner domes, columns — and gets them
+  back when you walk towards it, one square at a time.
 - **Light that follows the clock** — the 3D sun rises, crosses the sky and sets
   with the game's own day. At dusk the light turns orange, the sky darkens, and
   the windows come on one by one: a different handful in every building, warm
@@ -158,8 +161,11 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   composited: a bright pass and a separable blur feed a bloom that makes lit
   windows and gold domes glow, a shoulder curve rolls off the highlights instead
   of clipping them, a split tone warms the light and cools the shade, and a
-  little grain and vignette finish it. If a phone cannot keep 30 fps the
-  offscreen chain switches itself off and the game draws straight to the canvas.
+  little grain and vignette finish it. A quarter-resolution ambient-occlusion
+  pass reads the depth buffer and darkens the corners: under the eaves, between
+  the towers of a cathedral, where a wall meets the pavement. If a phone cannot
+  keep 30 fps the offscreen chain switches itself off and the game draws
+  straight to the canvas.
 - **Buildings that sit on the earth** — every wall darkens the ground beside it
   in two steps, so a building is planted in the street rather than floating a
   centimetre above it, and the shadow map throws a softened penumbra rather than

@@ -21,6 +21,9 @@ python3 tools/test-game.py
 # screenshots used by the README
 python3 tools/capture.py
 
+# the 3D look and its cost, measured on the pixels — must stay green
+python3 tools/quality-check.py
+
 # signed APK -> dist/SofiaNights-1.0.0.apk
 ANDROID_HOME=/workspace/android-sdk bash tools/build-apk.sh
 
@@ -28,9 +31,9 @@ ANDROID_HOME=/workspace/android-sdk bash tools/build-apk.sh
 for f in game/js/*.js; do node --check "$f"; done
 ```
 
-`tools/test-game.py` and `tools/capture.py` need Playwright + Chromium
-(`pip install playwright && playwright install chromium`). They load
-`game/index.html` over `file://`.
+`tools/test-game.py`, `tools/capture.py` and `tools/quality-check.py` need
+Playwright + Chromium (`pip install playwright pillow && playwright install
+chromium`). They load `game/index.html` over `file://`.
 
 ## Architecture
 
@@ -181,8 +184,12 @@ installed ones.
 - `tools/make-icon.py` renders the launcher icon (Kazanlak rose) with headless
   Chromium — no Pillow/ImageMagick. It writes `tools/icon.svg`, `docs/icon.png`
   and every `mipmap-*/ic_launcher*.png`.
-- `tools/test-game.py` covers 112 checks including a CDP touch pinch that asserts
-  the zoom anchor does not drift.
+- `tools/test-game.py` covers the gameplay and the renderer, including a CDP
+  touch pinch that asserts the zoom anchor does not drift, an A/B of the
+  occlusion pass measured on the screenshot, and the watchdog's own frame
+  times. `tools/quality-check.py` is the acceptance run for the look: colour
+  count, edge density, contrast, clipping, occlusion strength, the near/far
+  vertex split and a frame-time floor, each with a threshold it must beat.
 - `$GITHUB_TOKEN` may be absent/expired in a sandbox; the git credential helper
   token still works for the REST API:
   `TOK=$(printf "protocol=https\nhost=github.com\n\n" | git credential fill | sed -n 's/^password=//p')`.
@@ -269,10 +276,28 @@ installed ones.
   the canvas), then `bloomPass()` runs a bright pass at a quarter of the
   resolution and blurs it across and down, and `composite()` blends the bloom,
   rolls off the highlights, applies a split tone, saturation, grain and a
-  vignette. `Sofia3D.post` reads and writes whether that chain is live; the frame
-  turns it off by itself if `frameMs` stays above 32 for four seconds. Anything
-  new that renders must draw into `sceneFBO` (bind `sceneTarget`) or it will be
-  wiped by the composite. The sky is its own program (`POST_VERT` + `SKY_FRAG`,
+  vignette. `Sofia3D.post` reads and writes whether that chain is live;
+  `noteFrame(ms)` is the watchdog — the frame turns the chain off by itself if
+  the smoothed frame time stays above 32 ms for 120 frames, and it ignores the
+  first 2.5 s after `start()` because that is shader compiles and model
+  arrivals. Anything new that renders must draw into `sceneFBO` (bind
+  `sceneTarget`) or it will be wiped by the composite.
+- **Ambient occlusion.** `sceneFBO` carries a real depth texture, not a
+  renderbuffer, when the device has `WEBGL_depth_texture` (`depthTexOK`).
+  `aoPass()` reads it at a quarter of the resolution, reconstructs view-space
+  positions from the projection constants, builds the normal from two more
+  depth reads, and takes eight spiral taps per pixel; a separable blur with the
+  bloom's own `blurProg` hides the taps, and `composite()` multiplies it in
+  under `uAO`. Do not go back to `dFdx` for the normal: mediump noise there
+  turned every frame black. `ssaoOK` is false without the extension and the
+  pass is skipped; `Sofia3D.ssao` is the A/B switch. The program is built after
+  `ssaoOK` is set in `setupPost()` — building it before made it null in silence.
+- **Level of detail.** `detail` is 1 or 0 while a square builds, and the fine
+  parts of a building (`facade()`, roof furniture, church corner domes, small
+  props) sit behind it. The level is part of the square's signature and of the
+  `bCache` key, so a near and a far version of the same building can coexist.
+  `lodWanted()` holds the hysteresis band (46 tiles out, 38 back); the frame
+  only asks for a rebuild when a square actually crosses it. The sky is its own program (`POST_VERT` + `SKY_FRAG`,
   one full-screen triangle) and is drawn before the city with depth off.
 - **Contact shadows.** `groundTiles()` darkens the tile beside a wall and lays a
   penumbra quad along it, and it skips the tiles a building stands on. It needs

@@ -92,8 +92,17 @@ from a perspective camera you can orbit, tap and build in.
    the same clock; the sun renders a 2048² shadow map with a 3×3 PCF whose result
    is put through a curve so the edge is a penumbra rather than a staircase;
    weather fills the air and the fog; storms flash. Done: the grade — bloom,
-   shoulder, split tone — in a composite pass, with a fallback. Still open:
-   soft shadows from a real area light, and screen-space ambient occlusion.
+   shoulder, split tone — in a composite pass, with a fallback.
+   Done: **screen-space ambient occlusion**. The scene target carries a real
+   depth texture (`WEBGL_depth_texture`), a quarter-resolution pass asks eight
+   taps per pixel how much of the hemisphere the neighbours block, a separable
+   blur hides the taps, and the composite multiplies it in. The normal is
+   rebuilt from two more depth reads rather than from `dFdx`: mediump noise in
+   the derivatives turned the whole frame black on the first attempt. Devices
+   without the extension, or without a depth texture that samples, skip the
+   pass and keep the grade; `Sofia3D.ssao` turns it off for an A/B look.
+   Still open: soft shadows from a real area light, and occlusion that knows
+   about screen-space silhouettes.
 4. **A city that keeps growing.** Placing a house used to redraw every house.
    Done: each building's vertices are cached, only new or changed buildings are
    drawn again, and the mesh is uploaded through a reused `Float32Array`.
@@ -106,7 +115,10 @@ from a perspective camera you can orbit, tap and build in.
    adaptive chunk size for a board far larger than the 96×96 of today.
 5. **Population and traffic in 3D.** Done: people, cars and the tram come from
    the live simulation, the crowd is instanced, and the figures have legs, arms,
-   hair, bags and umbrellas. Still open: wheels that turn, and culling so a very
+   hair, bags and umbrellas that swing with the step. Done: **wheels that
+   turn** — each wheel carries a hub marker that orbits the axle, driven by the
+   distance the car has actually driven (the renderer keeps the spin in a
+   `WeakMap` beside the simulation, never in it). Still open: culling so a very
    full district does not draw every walker.
 5. **Pick a path and commit.** Done: 3D is the view the game opens in, the 2D
    isometric city is the fallback and the alternate view, and the choice is
