@@ -9,11 +9,9 @@ It also caps what the city can become. A sprite can only be viewed from one angl
 so the camera can zoom and now tilt, but it can never orbit; a building cannot
 cast a shadow on its neighbour; and a street can never be walked down at eye level.
 
-`js/render3d.js` is the first step out of that corner. It reads the same `game`
-object and draws the same city in WebGL from a perspective camera you can orbit.
-Right now each building is an extruded box with a pitched roof — enough to prove
-the data pipeline, the camera, the lighting and the depth buffer, and enough to
-look at Sofia from an angle the 2D renderer cannot show.
+`js/render3d.js` is the way out of that corner, and since 3.1 it is the view the
+game opens in. It reads the same `game` object and draws the same city in WebGL
+from a perspective camera you can orbit, tap and build in.
 
 ## What already works
 
@@ -23,50 +21,64 @@ look at Sofia from an angle the 2D renderer cannot show.
   level-1 cottage.
 - Roads and the pavement ring around them read from `g.road`, so the street layout
   is the one the simulation uses, not a copy.
-- One directional light, lambert shading per face, distance fog, and a CSS sky
-  gradient behind an alpha-cleared canvas.
-- Window panes punched into every facade, per-building wall tint, and a soft
-  shadow thrown on the ground in the sun's direction, so the boxes read as
-  houses rather than as blocks.
+- One directional light, lambert shading per face, distance fog, and a sky dome
+  painted from the game clock every frame, so dawn, noon, dusk and night are all
+  the real gradient.
+- **A real shadow map.** The sun renders the city (static mesh and the moving
+  street) into a 2048² RGBA target with packed depth, and the main pass samples
+  it with a 3×3 PCF kernel. Shadows fall across walls, pavements and roads, and
+  cars and people cast them too. Devices without `highp` in the fragment shader
+  fall back to the old projected hull.
+- **Weather in the air.** Rain and snow are drawn as instanced boxes around the
+  camera, falling and drifting; fog tightens and tints for rain, snow and mist;
+  storms throw a lightning flash across the sky and the light.
+- **Facades, not boxes.** Every building gets a cornice, a band at each floor, a
+  door with a step and a lintel, an awning over the shop door, shutters on the
+  old houses, balconies with rails on the blocks, a chimney pot, a roof antenna
+  and a water tank on legs.
+- Window panes punched into every facade and a per-building wall tint.
 - The street is alive: pedestrians (shirt and skin colours from the 2D crowd),
-  cars in their paint, and the tram are rebuilt into a dynamic vertex buffer
-  every frame from the live simulation. Nothing is copied, nothing is guessed.
+  cars in their paint, and the tram come from the live simulation every frame.
+  The crowd is **instanced** — one unit box, `ANGLE_instanced_arrays`, an offset,
+  a size and a tint per instance — so a full district costs one draw call
+  instead of a rebuilt buffer.
+- **The 3D city is playable.** Tap the ground to pick a tile; tapping a building
+  opens the same sheet the 2D view opens, and in build mode the tile shows a
+  green or red frame and the second tap raises the building. The choice of view
+  is saved with the game.
 - Falls back cleanly: if `getContext('webgl')` returns nothing the button reports
   it and the 2D city is untouched.
 
 ## The order of work
 
-1. **Meshes instead of boxes.** Started in 2.7: houses are built from walls, a
-   gable or hip roof, a chimney and a dormer; blocks get a parapet, a dark roof
-   deck and a lift box; the cathedral gets a drum, a gold dome, four corner domes
-   and a cross; gardens, lamps, benches and tram stops have their own shapes.
-   Still open: the NDK's slabs, the parliament's columns at full size, glTF
-   models for the landmark set, and a mesh budget per district.
-2. **A shared camera.** The renderer and the game both need one camera model:
-   position, yaw, pitch, zoom, and a `worldToScreen` / `screenToWorld` pair. The
-   tilt added in 2.5 is the first half of that; the 3D camera is the second.
-   Unifying them means one set of gestures and one set of culling bounds.
-3. **Lighting that matches the sky.** Done in 2.7 for the sun: direction, colour,
-   ambient, fog and the lit windows all come from `game.dayTime()` and
-   `nightFactor()`, so the 3D city has dawn, noon, dusk and night. Still open:
-   weather (rain, snow on roofs, storm light) and real shadow maps instead of the
-   projected hull, which cannot fall across a neighbour's wall.
-4. **Population and traffic in 3D.** Done in 2.6 as boxes: people, cars and the
-   tram are drawn from the live simulation each frame. What is left is quality and
-   cost — instanced meshes instead of a rebuilt buffer, real figures with legs and
-   coats instead of boxes, wheels that turn, and culling so a full district does
-   not push the whole crowd through the GPU.
-5. **Pick a path and commit.** Either the 2D renderer becomes a fallback for weak
-   devices and 3D becomes the default, or 3D stays a showcase mode. Deciding early
-   stops the two from drifting apart.
+1. **Meshes instead of boxes.** Done: houses are built from walls, a gable or hip
+   roof, a chimney and a dormer; blocks get a parapet, a dark roof deck, a lift
+   box, an antenna and a water tank; the cathedral gets a drum, a gold dome, four
+   corner domes and a cross; gardens, lamps, benches and tram stops have their own
+   shapes; every facade carries its cornice, bands, door and awning. Still open:
+   glTF models for the landmark set and a mesh budget per district.
+2. **A shared camera.** The 3D camera has orbit, tilt, zoom and a
+   `groundAt(px, py)` that turns a tap into a tile. Still open: one gesture set
+   for both renderers and one set of culling bounds.
+3. **Lighting that matches the sky.** Done: sun direction, colour and ambient
+   come from `game.dayTime()` and `nightFactor()`; the sky dome is repainted from
+   the same clock; the sun renders a 2048² shadow map with PCF; weather fills the
+   air and the fog; storms flash.
+4. **Population and traffic in 3D.** Done: people, cars and the tram come from
+   the live simulation, the crowd is instanced, and the figures have legs, arms,
+   hair, bags and umbrellas. Still open: wheels that turn, and culling so a very
+   full district does not draw every walker.
+5. **Pick a path and commit.** Done: 3D is the view the game opens in, the 2D
+   isometric city is the fallback and the alternate view, and the choice is
+   saved with the save file.
 
 ## What not to do
 
 - Do not fork the simulation. Both renderers must read the same `game` state; the
   moment the 3D view has its own copy of the city, the two will disagree and the
   bugs will be impossible to reason about.
-- Do not load the whole city into one buffer on every change. The current
-  `build()` is a prototype shortcut; it needs chunking before districts reach
-  96×96.
-- Do not ship the prototype as the default view until it holds 60 fps on a
-  mid-range phone with a full district on screen.
+- Do not load the whole city into one buffer on every change. `build()` still
+  rebuilds everything when a building goes up; it needs chunking before a full
+  96×96 district is on screen.
+- Do not let the two views drift: every new building shape must be added to
+  `render3d.js` as well as to the sprite painter.

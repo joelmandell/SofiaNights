@@ -566,6 +566,7 @@ async def main():
         await pg.evaluate("""() => {
           document.querySelectorAll('.modal-back').forEach(e => e.remove());
           __sn.UI.closeSheet(); __sn.UI.cancelBuild();
+          if (Sofia3D.running) __sn.UI.close3D();
           __sn.renderer.z = 1; __sn.renderer.centerOn(48, 48);
         }""")
         anchor = await world(195, 420)
@@ -590,14 +591,73 @@ async def main():
           __sn.UI.open3D();
         }""")
         await pg.wait_for_timeout(500)
-        st = await pg.evaluate("""() => ({ on: Sofia3D.running, counts: Sofia3D.counts })""")
+        st = await pg.evaluate("""() => ({ on: Sofia3D.running, ok: Sofia3D.ok, counts: Sofia3D.counts })""")
         res.append(("PASS " if st["on"] else "FAIL ") + "3D view starts")
+        res.append(("PASS " if st["ok"] else "FAIL ") + "3D shader program links")
         res.append(("PASS " if st["counts"]["city"] > 3000 else "FAIL ") +
                    "3D city has geometry :: " + str(st["counts"]["city"]))
         res.append(("PASS " if st["counts"]["street"] > 0 else "FAIL ") +
                    "3D street has people :: " + str(st["counts"]["street"]))
-        res.append(("PASS " if st["counts"]["shadows"] > 0 else "FAIL ") +
-                   "3D buildings cast shadows :: " + str(st["counts"]["shadows"]))
+        res.append(("PASS " if st["counts"]["shadows"] > 0 or st["counts"]["shadowMap"] else "FAIL ") +
+                   "3D buildings cast shadows :: " + str(st["counts"]["shadows"] or "map"))
+
+        # the sun renders a real shadow map, not painted blobs
+        res.append(("PASS " if st["counts"]["shadowMap"] and st["counts"]["shadowSize"] >= 1024 else "FAIL ") +
+                   "3D shadow map is real :: " + str(st["counts"]["shadowSize"]))
+        # the crowd is instanced: one box drawn many times
+        res.append(("PASS " if st["counts"]["instancing"] and st["counts"]["instanced"] > 20 else "FAIL ") +
+                   "3D crowd is instanced :: " + str(st["counts"]["instanced"]))
+        # facades: cornices, doors, awnings, balconies push the mesh past a plain box city
+        res.append(("PASS " if st["counts"]["city"] > 9000 else "FAIL ") +
+                   "3D facades add detail :: " + str(st["counts"]["city"]))
+
+        # weather fills the air with instanced drops, then snow
+        wx = await pg.evaluate("""() => {
+          const out = {};
+          __sn.game.weather = 'rain';
+          return new Promise(r => setTimeout(() => { out.rain = Sofia3D.counts.instanced;
+            __sn.game.weather = 'snow';
+            setTimeout(() => { out.snow = Sofia3D.counts.instanced; __sn.game.weather = 'clear'; r(out); }, 260);
+          }, 260));
+        }""")
+        res.append(("PASS " if wx["rain"] > st["counts"]["instanced"] + 200 else "FAIL ") +
+                   "3D rain falls :: " + str(wx["rain"]))
+        res.append(("PASS " if wx["snow"] > st["counts"]["instanced"] + 150 else "FAIL ") +
+                   "3D snow falls :: " + str(wx["snow"]))
+
+        # tapping the 3D ground lands on a real tile
+        pick = await pg.evaluate("""() => {
+          const g = Sofia3D.groundAt(195, 430);
+          return g ? { x: Math.floor(g.x), y: Math.floor(g.z) } : null;
+        }""")
+        res.append(("PASS " if pick and 0 <= pick["x"] < 96 and 0 <= pick["y"] < 96 else "FAIL ") +
+                   "3D tap picks a tile :: " + str(pick))
+
+        # and a tap on a building opens its sheet, the same as in 2D
+        tap = await pg.evaluate("""() => {
+          const B = BUILDINGS;
+          const b = __sn.game.buildings.find(b => {
+            const d = B[b.type] || {};
+            return d.art !== 'tree' && !(d.cat === 'home' && b.taxAcc >= 1);
+          });
+          if (!b) return { ok: false };
+          __sn.UI.tapTile(b.x, b.y);
+          return { ok: !document.querySelector('#sheet').classList.contains('hidden'), type: b.type };
+        }""")
+        res.append(("PASS " if tap["ok"] else "FAIL ") + "3D tap opens a building :: " + str(tap.get("type")))
+        await pg.evaluate("() => __sn.UI.closeSheet()")
+
+        # the 3D city is the view the game opens in, and the choice is saved
+        main_view = await pg.evaluate("""() => {
+          const g = __sn.game;
+          const before = g.view3d;
+          g.view3d = false; g.save();
+          const saved = JSON.parse(localStorage.getItem('sofianights.save.v1') || '{}').view3d;
+          g.view3d = true;
+          return { before, saved, on: Sofia3D.running };
+        }""")
+        res.append(("PASS " if main_view["saved"] is False and main_view["on"] else "FAIL ") +
+                   "3D view is the main view :: " + str(main_view))
 
         night = await pg.evaluate("""() => {
           const t0 = __sn.game.t;
@@ -610,6 +670,33 @@ async def main():
 
         off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
         res.append(("PASS " if not off else "FAIL ") + "3D view stops")
+
+        # ---- the Android location bridge ----
+        bridge = await pg.evaluate("""() => {
+          const calls = [];
+          window.AndroidGeo = {
+            available: () => true, status: () => 'granted',
+            start() { calls.push('start'); }, stop() { calls.push('stop'); }, ask() { calls.push('ask'); }
+          };
+          SofiaGeo.centred = false;
+          SofiaGeo.setOn(true);
+          const started = calls.slice();
+          SofiaGeo.update(42.6977, 23.3219, 4, Date.now());
+          const fix = SofiaGeo.fix && { x: SofiaGeo.fix.tile.x, y: SofiaGeo.fix.tile.y };
+          const back = fix && tileToGeo(fix.x, fix.y);
+          const backErr = back ? geoDistance({ lat: 42.6977, lon: 23.3219 }, back) : 1e9;
+          const st = SofiaGeo.status;
+          SofiaGeo.setOn(false);
+          const stopped = calls.slice();
+          delete window.AndroidGeo;
+          return { started, stopped, fix, st, backErr };
+        }""")
+        res.append(("PASS " if bridge["started"] == ["start"] and bridge["stopped"][-1] == "stop" else "FAIL ") +
+                   "Android bridge drives location :: " + str(bridge["started"]) + str(bridge["stopped"][-1:]))
+        on_board = bridge["fix"] and 0 <= bridge["fix"]["x"] < 96 and 0 <= bridge["fix"]["y"] < 96
+        res.append(("PASS " if bridge["st"] == "ok" and on_board and bridge["backErr"] < 5 else "FAIL ") +
+                   "Android fix lands on the board :: " + str(bridge["fix"]) +
+                   " round-trip " + str(round(bridge["backErr"], 2)) + "m")
 
         fails = [r for r in res if r.startswith("FAIL")]
         print("\n".join(res))

@@ -22,6 +22,7 @@ const UI = {
     this.bindStatic();
     this.refreshHUD();
     this.r.centerOn(48, 47.5);
+    if (g.view3d) setTimeout(() => { if (!Sofia3D.running) this.open3D(true); }, 90);
     if (this.tutorial === 0) setTimeout(() => this.welcome(), 420);
     else if (g.districtIndex === 0) setTimeout(() => this.hint('tap_landmark'), 1200);
   },
@@ -227,6 +228,8 @@ const UI = {
     $('#btn-codex').onclick = () => { SFX.click(); this.openCodex(); };
     $('#btn-settings').onclick = () => { SFX.click(); this.openSettings(); };
     $('#btn-walk').onclick = () => { SFX.click(); this.openWalk(); };
+    $('#btn-view').onclick = () => this.toggleView();
+    $('#btn-view').innerHTML = I.cube;
     $('#btn-walk').innerHTML = I.walk;
     $('#btn-sound').onclick = () => {
       this.g.soundOn = !this.g.soundOn;
@@ -380,12 +383,16 @@ const UI = {
     this.refreshHUD();
     this.renderCards();
     if (this.sheetB) this.renderSheet(this.sheetB);
+    if (Sofia3D.running) Sofia3D.rebuild();
   },
 
   /* ---------------- taps ---------------- */
   tap(sx, sy) {
     const w = this.r.screenToWorld(sx, sy);
-    const tx = Math.floor(w.x), ty = Math.floor(w.y);
+    this.tapTile(Math.floor(w.x), Math.floor(w.y));
+  },
+
+  tapTile(tx, ty) {
     if (this.buildType && BUILDINGS[this.buildType].tile) {
       const res = this.g.paint(this.buildType, tx, ty);
       if (res.ok) { SFX.tap(); this.refreshHUD(); }
@@ -956,7 +963,7 @@ const UI = {
           <button class="act" data-save="1">${I.check}${T('save_now')}</button>
         </div>
         <div class="row-actions">
-          <button class="act" data-3d="1">${I.map}${LANG === 'bg' ? '3D изглед (бета)' : '3D view (beta)'}</button>
+          <button class="act ${g.view3d ? 'on' : ''}" data-3d="1">${I.map}${T('view_3d')} · ${g.view3d ? T('on') : T('off')}</button>
           <button class="act ${g.geoOn ? 'on' : ''}" data-geo="1">${I.pin}${T('geo_setting')} · ${g.geoOn ? T('on') : T('off')}</button>
           <button class="act" data-music="1">${I.sound}${T('music_credits')}</button>
           <button class="act danger" data-restart="1">${I.trash}${T('restart')}</button>
@@ -976,7 +983,10 @@ const UI = {
       close(); this.openSettings();
     };
     root.querySelector('[data-save]').onclick = () => { g.save(); this.toast(T('saved'), 'good', 'check'); close(); };
-    root.querySelector('[data-3d]').onclick = () => { close(); this.open3D(); };
+    root.querySelector('[data-3d]').onclick = () => {
+      if (Sofia3D.running) this.close3D(); else this.open3D();
+      close(); this.openSettings();
+    };
     root.querySelector('[data-geo]').onclick = () => {
       SofiaGeo.setOn(!SofiaGeo.on);
       close(); this.openSettings();
@@ -991,24 +1001,48 @@ const UI = {
     };
   },
 
-  open3D() {
+  open3D(silent) {
     const cv = $('#gl3d'), back = $('#gl3d-back');
-    if (!cv || !back) return;
+    if (!cv || !back) return false;
     cv.hidden = false;
     if (!Sofia3D.start(this.g, this.r)) {
       cv.hidden = true;
-      this.toast(LANG === 'bg' ? '3D не е достъпно на това устройство' : '3D is not available on this device', 'bad', 'x');
-      return;
+      this.g.view3d = false;
+      if (!silent) this.toast(LANG === 'bg' ? '3D не е достъпно на това устройство' : '3D is not available on this device', 'bad', 'x');
+      return false;
     }
     const bs = this.g.buildings;
     if (bs.length) {
       const cx = bs.reduce((a, b) => a + b.x + b.w / 2, 0) / bs.length;
       const cy = bs.reduce((a, b) => a + b.y + b.h / 2, 0) / bs.length;
       Sofia3D.setTarget(cx, cy);
+      /* a young city wants a close view, a district wants the whole street */
+      const n = bs.length;
+      Sofia3D.cam.dist = n < 25 ? 34 : n < 70 ? 44 : 54;
     }
-    back.hidden = false;
-    back.textContent = LANG === 'bg' ? '← назад към града' : '← back to the city';
-    back.onclick = () => { Sofia3D.stop(); cv.hidden = true; back.hidden = true; };
+    Sofia3D.onTap = (x, y) => { if (x >= 0 && y >= 0 && x < GRID && y < GRID) { SFX.tap(); this.tapTile(x, y); } };
+    back.hidden = true;
+    this.g.view3d = true;
+    this.g.save();
+    $('#btn-view').innerHTML = I.layers;
+    $('#btn-view').title = LANG === 'bg' ? 'Към 2D изгледа' : 'Switch to the 2D view';
+    return true;
+  },
+
+  close3D() {
+    Sofia3D.stop();
+    const cv = $('#gl3d');
+    if (cv) cv.hidden = true;
+    this.g.view3d = false;
+    this.g.save();
+    $('#btn-view').innerHTML = I.cube;
+    $('#btn-view').title = LANG === 'bg' ? 'Към 3D града' : 'Switch to the 3D city';
+  },
+
+  toggleView() {
+    if (Sofia3D.running) this.close3D();
+    else this.open3D();
+    SFX.click();
   },
 
   openMusicCredits() {

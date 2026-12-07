@@ -40,6 +40,7 @@ class Game {
     this.floats = [];
     this.soundOn = true;
     this.geoOn = false;      // real-city walking (see geo.js)
+    this.view3d = true;      // the 3D city is the main view
     this.lastSave = 0;
     this.turn = 1;
     this.raceOver = null;
@@ -655,7 +656,7 @@ class Game {
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
         t: this.t, weather: this.weather, tutorial: this.tutorial, soundOn: this.soundOn,
-        geoOn: this.geoOn,
+        geoOn: this.geoOn, view3d: this.view3d,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
         buildings: this.buildings.map(b => ({
@@ -696,6 +697,7 @@ class Game {
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
       this.geoOn = data.geoOn === true;
+      this.view3d = data.view3d !== false;
       this.landmarksPlaced = 0;
       const legacy = data.v === 1;
       for (const sb of (data.buildings || [])) {

@@ -218,10 +218,26 @@ installed ones.
   consistently. Never use `HH`/`TH` directly in scene code.
 - Tilting must hold the world point under the screen centre still; the update loop
   rescales `cam.y` by `hh1/hh0` to do it.
-- `render3d.js` is a WebGL renderer of the same city (Settings → 3D view). It
-  reads `game` and `renderer` directly and must never own simulation state. The
-  static city mesh is rebuilt in `build()`; people, cars and the tram are rebuilt
-  into a reused dynamic buffer every frame in `actors()`.
+- `render3d.js` draws the same city in WebGL and is the view the game opens in
+  (`g.view3d`, toggled by `#btn-view`, saved with the save). It reads `game` and
+  `renderer` directly and must never own simulation state. The static city mesh
+  is rebuilt in `build()`; people, cars and the tram are rebuilt into a reused
+  dynamic buffer every frame in `actors()` and drawn with instancing.
+- Camera model: `cam = { yaw, pitch, dist, tx, ty, tz }`, eye on a sphere around
+  the target, `perspective(.72, w/h, .5, 700)`. `groundAt(px, py)` unprojects a
+  tap onto y=0 and returns the tile — that is what `orbit()` uses for picking.
+  `setTarget(x, y)` moves the look-at point; `UI.open3D` also picks `cam.dist`
+  from the number of buildings.
+- Shadow map: the sun renders `staticV` and `dynV` into a 2048² RGBA8 target with
+  packed depth (`DEPTH_VERT`/`DEPTH_FRAG`), and the main pass samples it with 3×3
+  PCF and a slope-scaled bias from `vNrm`. If the depth target or the instancing
+  extension is unavailable, `shadowOK`/`ext` go false and the renderer falls back
+  to the hull shadows — the city must still look right.
+- **Shader precision:** `FRAG` starts with `precision mediump float`. Any uniform
+  declared in both `VERT` and `FRAG` must be given the same precision or the
+  program fails to link (this broke 3.1 once: `uniform highp vec3 uSun`). A link
+  failure returns `false` from `start()` and leaves a blank canvas, so
+  `Sofia3D.ok` exists to be asserted in tests.
 - Geometry goes through `tri`/`quad` into `out`, which points at `staticV` during
   `build()` and `dynV` during `actors()`; vertex layout is pos, normal, colour,
   emissive (10 floats). `em` is what makes windows and lamps glow at night.
@@ -229,8 +245,9 @@ installed ones.
   carry `type`. `ART` maps an art id to a roof kind (`gable`, `hip`, `dome`,
   `flat`, `none`); unknown ids fall back to a flat roof.
 - `sun` is recomputed every frame from `game.dayTime()` / `nightFactor()`, so the
-  3D light, sky and lit windows agree with the 2D city. Shadows are convex hulls
-  of the footprint plus its projection along `sun.dir`, drawn just above the kerb.
+  3D light, sky, fog and lit windows agree with the 2D city. The sky dome is
+  repainted from the same clock; weather (rain, snow, mist, storm flashes) comes
+  from `game.weather` and is drawn as instanced boxes around the camera.
 - The 3D canvas renders at most at 1.5 device pixel ratio; the shader does the
   lighting per vertex and the fog per fragment.
 - Pedestrians are separated in `separatePeds()` after every update, using the grid

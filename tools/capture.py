@@ -105,6 +105,7 @@ async def main():
         await shot("07-welcome.png")
 
         await page.evaluate("document.querySelectorAll('.modal-back').forEach(e => e.remove())")
+        await page.evaluate("() => { if (Sofia3D.running) __sn.UI.close3D(); }")
         await page.evaluate(SCENE)
         await page.wait_for_timeout(900)
 
@@ -200,6 +201,46 @@ async def main():
         await page.wait_for_timeout(500)
         await shot("15-snow.png")
         await page.evaluate("document.querySelectorAll('.modal-back').forEach(e => e.remove())")
+
+        # ---- the 3D city, the way the game opens now ----
+        await page.evaluate("""() => {
+          const g = __sn.game;
+          g.t = 330; g.weather = 'clear';
+          __sn.UI.open3D(true);
+          Sofia3D.setTarget(47.6, 46.4);
+          Sofia3D.cam.dist = 26; Sofia3D.cam.pitch = .52; Sofia3D.cam.yaw = .82;
+        }""")
+        await shot("26-3d-day.png")
+
+        await page.evaluate("() => { __sn.game.t = 118; }")
+        await page.wait_for_timeout(700)
+        await shot("27-3d-dusk.png")
+
+        await page.evaluate("() => { __sn.game.t = 900; }")
+        await page.wait_for_timeout(700)
+        await shot("28-3d-night.png")
+
+        await page.evaluate("() => { __sn.game.t = 420; __sn.game.weather = 'rain'; }")
+        await page.wait_for_timeout(900)
+        await shot("29-3d-rain.png")
+
+        await page.evaluate("""() => {
+          const g = __sn.game;
+          g.weather = 'snow'; g.t = 300;
+          Sofia3D.setTarget(46.5, 44.5);
+          Sofia3D.cam.dist = 22; Sofia3D.cam.pitch = .46; Sofia3D.cam.yaw = 1.9;
+        }""")
+        await page.wait_for_timeout(900)
+        await shot("30-3d-snow.png")
+
+        await page.evaluate("""() => {
+          const b = __sn.game.buildings.find(b => b.type === 'nevsky');
+          __sn.game.weather = 'clear'; __sn.game.t = 360;
+          Sofia3D.setTarget(b.x + 1.4, b.y + 1.4);
+          Sofia3D.cam.dist = 15; Sofia3D.cam.pitch = .3; Sofia3D.cam.yaw = .6;
+        }""")
+        await page.wait_for_timeout(900)
+        await shot("31-3d-nevsky.png")
 
         print("page errors:", errors[:5])
 

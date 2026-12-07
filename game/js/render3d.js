@@ -24,6 +24,11 @@ const Sofia3D = (() => {
     const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
     return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
   };
+  const ortho = (l, r, b, t, n, f) => new Float32Array([
+    2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0,
+    0, 0, -2 / (f - n), 0,
+    -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1
+  ]);
   const lookAt = (eye, at, up) => {
     let zx = eye[0] - at[0], zy = eye[1] - at[1], zz = eye[2] - at[2];
     let l = Math.hypot(zx, zy, zz) || 1; zx /= l; zy /= l; zz /= l;
@@ -38,28 +43,98 @@ const Sofia3D = (() => {
     ]);
   };
 
+  /* the light, sampled from a shadow map the sun renders each other frame */
+  const SHADOW_MAX = 2048;
+
   const VERT = `
     attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol; attribute float aEm;
-    uniform mat4 uMVP; uniform vec3 uSun; uniform vec3 uSunCol;
+    uniform mat4 uMVP; uniform mat4 uLightVP;
+    uniform vec3 uSun; uniform vec3 uSunCol;
     uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uEye; uniform float uFlat;
     varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
+    varying vec4 vLight; varying vec3 vNrm;
     void main() {
       vec3 n = normalize(aNrm);
       float d = max(dot(n, uSun), 0.0);
       vec3 amb = mix(uGround, uSky, n.y * 0.5 + 0.5);
       vCol = mix(aCol * (amb + uSunCol * d), aCol, uFlat);
-      vEm = aEm; vPos = aPos; vFlat = uFlat;
+      vEm = aEm; vPos = aPos; vFlat = uFlat; vNrm = n;
+      vLight = uLightVP * vec4(aPos, 1.0);
       gl_Position = uMVP * vec4(aPos, 1.0);
     }`;
   const FRAG = `
     precision mediump float;
     uniform vec3 uFogCol; uniform float uNight; uniform vec3 uEye;
+    uniform sampler2D uShadow; uniform float uShadowOn; uniform vec2 uShadowTexel; uniform float uFogK;
+    uniform highp vec3 uSun;
+    uniform vec3 uSunCol;
     varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
+    varying vec4 vLight; varying vec3 vNrm;
+    float unpack(vec4 c) {
+      return dot(c, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
+    }
+    float lit(vec3 p, float slope) {
+      if (uShadowOn < 0.5) return 1.0;
+      float bias = 0.0016 + 0.009 * slope;
+      float sum = 0.0;
+      for (int i = -1; i <= 1; i++) {
+        for (int j = -1; j <= 1; j++) {
+          vec2 uv = p.xy + vec2(float(i), float(j)) * uShadowTexel;
+          float d = unpack(texture2D(uShadow, uv));
+          sum += (p.z - bias > d) ? 0.0 : 1.0;
+        }
+      }
+      return sum / 9.0;
+    }
     void main() {
-      vec3 c = vCol + vec3(1.0, 0.78, 0.42) * (vEm * uNight * 1.15);
-      float fog = clamp((length(vPos - uEye) - 38.0) / 74.0, 0.0, 1.0) * (1.0 - vFlat);
+      vec3 p = vLight.xyz / vLight.w * 0.5 + 0.5;
+      float slope = 1.0 - clamp(dot(normalize(vNrm), normalize(uSun)), 0.0, 1.0);
+      float sh = (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) ? 1.0 : lit(p, slope);
+      sh = mix(1.0, 0.42 + 0.58 * sh, 1.0 - vFlat);
+      vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (vEm * uNight * 1.15);
+      float fog = clamp((length(vPos - uEye) - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
       gl_FragColor = vec4(mix(c, uFogCol, fog), 1.0);
     }`;
+
+  /* depth only, packed into an RGBA8 target so it runs on every WebGL1 device */
+  const DEPTH_VERT = `
+    attribute vec3 aPos;
+    uniform mat4 uLightVP;
+    varying float vDepth;
+    void main() {
+      vec4 p = uLightVP * vec4(aPos, 1.0);
+      vDepth = p.z / p.w * 0.5 + 0.5;
+      gl_Position = p;
+    }`;
+  const DEPTH_FRAG = `
+    precision highp float;
+    varying float vDepth;
+    vec4 pack(float d) {
+      vec4 e = vec4(1.0, 255.0, 65025.0, 16581375.0) * d;
+      e = fract(e);
+      e -= e.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
+      return e;
+    }
+    void main() { gl_FragColor = pack(clamp(vDepth, 0.0, 1.0)); }`;
+
+  /* one unit box drawn many times: the crowd, the rain, the snow */
+  const INST_VERT = `
+    attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol;
+    attribute vec3 aOff; attribute vec3 aSize; attribute vec3 aTint;
+    uniform mat4 uMVP; uniform vec3 uSun; uniform vec3 uSunCol;
+    uniform vec3 uSky; uniform vec3 uGround; uniform float uFlat;
+    varying vec3 vCol;
+    void main() {
+      vec3 w = aPos * aSize + aOff;
+      float d = max(dot(normalize(aNrm), uSun), 0.0);
+      vec3 amb = mix(uGround, uSky, aNrm.y * 0.5 + 0.5);
+      vCol = mix(aTint * (amb + uSunCol * d), aTint, uFlat);
+      gl_Position = uMVP * vec4(w, 1.0);
+    }`;
+  const INST_FRAG = `
+    precision mediump float;
+    varying vec3 vCol;
+    void main() { gl_FragColor = vec4(vCol, 1.0); }`;
 
   /* ---------- colours ---------- */
   const rgb = h => {
@@ -81,7 +156,13 @@ const Sofia3D = (() => {
 
   /* ---------- state ---------- */
   let gl, prog, buf, dbuf, loc, canvas, game, renderer, raf = 0, shadowTris = 0;
-  const cam = { yaw: .78, pitch: .52, dist: 34, tx: 48, ty: 1.2, tz: 48 };
+  let depthProg = null, depthLoc = null, instProg = null, instLoc = null, ext = null;
+  let fbo = null, shadowTex = null, shadowSize = 0, shadowOK = false, shadowFrame = 0;
+  let boxV = null, instOff = null, instSize = null, instTint = null, instN = 0;
+  const instOffA = [], instSizeA = [], instTintA = [];
+  let wxBuf = null, wxV = [], wxN = 0, flash = 0, onTap = null;
+  const lightVP = new Float32Array(16);
+  const cam = { yaw: .78, pitch: .95, dist: 52, tx: 48, ty: 1.2, tz: 48 };
   const staticV = [], dynV = [], skyV = [];
   let out = staticV, dynArr = new Float32Array(0);
   const sun = { dir: [0.4, 0.8, 0.35], col: [1, .96, .9], night: 0 };
@@ -256,13 +337,101 @@ const Sofia3D = (() => {
     layer(1, .06, shade(col, .74));
   }
 
+  /* ---------- facade detail ---------- */
+  /* a frame of four thin boxes: cornices, floor bands, window sills */
+  function band(x0, z0, x1, z1, y0, y1, col, out) {
+    const o = out === undefined ? .035 : out, t = .05;
+    box(x0 - o, z0 - o, x1 + o, z0 + t, y0, y1, shade(col, 1.03), false);
+    box(x0 - o, z1 - t, x1 + o, z1 + o, y0, y1, shade(col, .99), false);
+    box(x0 - o, z0 + t, x0 + t, z1 - t, y0, y1, shade(col, .96), false);
+    box(x1 - t, z0 + t, x1 + o, z1 - t, y0, y1, shade(col, .96), false);
+  }
+
+  /* the front door, its step, and the awning a shop pulls out over it */
+  function entrance(cx, z, wall, shop) {
+    box(cx - .11, z - .03, cx + .11, z + .012, .11, .42, rgb('#4b3a2c'), false);
+    box(cx - .13, z - .02, cx + .13, z + .02, .42, .46, shade(wall, 1.05), false);
+    box(cx - .2, z - .06, cx + .2, z + .1, .02, .11, rgb('#c9c2b2'), false);
+    if (shop) {
+      const a = rgb(shop);
+      quad([cx - .26, .56, z + .02], [cx + .26, .56, z + .02],
+           [cx + .26, .42, z + .2], [cx - .26, .42, z + .2], [0, .6, .8], a);
+      box(cx - .26, z + .18, cx + .26, z + .2, .4, .43, shade(a, .9), false);
+    }
+  }
+
+  /* a balcony with a slab and three rails, hung on the front wall */
+  function balcony(cx, z, w, y, col) {
+    box(cx - w / 2, z - .02, cx + w / 2, z + .22, y, y + .05, shade(col, 1.04), false);
+    for (let i = 0; i < 3; i++) {
+      const px = cx - w / 2 + .03 + i * (w - .06) / 2;
+      box(px - .012, z + .18, px + .012, z + .2, y + .05, y + .22, shade(col, .88), false);
+    }
+    box(cx - w / 2, z + .18, cx + w / 2, z + .2, y + .21, y + .24, shade(col, .92), false);
+  }
+
+  function antenna(x, z, y) {
+    box(x - .008, z - .008, x + .008, z + .008, y, y + .55, rgb('#6a6f72'), false);
+    for (let i = 0; i < 3; i++) {
+      const w = .16 - i * .04, yy = y + .38 + i * .07;
+      box(x - w, z - .006, x + w, z + .006, yy, yy + .012, rgb('#7c8286'), false);
+    }
+  }
+
+  function chimneyPot(x, z, y, col) {
+    cylinder(x, z, y, y + .16, .045, 6, col);
+  }
+
+  /* everything that stops a block from reading as a plain box */
+  function facade(b, art, x0, z0, x1, z1, h, wall, roofCol) {
+    const cx = (x0 + x1) / 2, w = x1 - x0, d = z1 - z0;
+    const floors = Math.max(1, Math.round(h / .5));
+    if (h > .6) band(x0, z0, x1, z1, h - .07, h, shade(wall, 1.05), .045);
+    if (h > 1.2) {
+      for (let f = 1; f < floors; f++) {
+        const y = .11 + (h - .22) * (f / floors);
+        band(x0, z0, x1, z1, y - .018, y + .018, shade(wall, 1.02), .022);
+      }
+    }
+    /* a door on the street side, with a shop awning where it makes sense */
+    const shop = art.shop ? art.shop : null;
+    entrance(cx, z1, wall, shop);
+    /* balconies on the tall blocks and the villas */
+    if (art.balconies && h > 1) {
+      const n = Math.min(2, Math.max(1, Math.round(w / .9)));
+      for (let i = 0; i < n; i++) {
+        const bx = x0 + w * ((i + .5) / n);
+        balcony(bx, z1, Math.min(.6, w / n - .1), h * .52, wall);
+        if (h > 1.6) balcony(bx, z1, Math.min(.6, w / n - .1), h * .8, wall);
+      }
+    }
+    /* shutters either side of the door for the old houses */
+    if (art.shutters) {
+      for (const sx of [-1, 1]) {
+        box(cx + sx * .26 - .05, z1 - .01, cx + sx * .26 + .05, z1 + .015, .18, .46, shade(wall, .93), false);
+      }
+    }
+    if (art.roof === 'flat' && h > 1.3) {
+      antenna(x0 + w * .22, z0 + d * .3, h + .12);
+      if (w > 1.2) {
+        /* a water tank on legs, the way every block has one */
+        const tx = x1 - w * .25, tz = z0 + d * .5;
+        cylinder(tx, tz, h + .18, h + .5, .13, 8, rgb('#9aa0a4'));
+        cylinder(tx, tz, h + .5, h + .54, .135, 8, rgb('#7c8286'));
+      }
+    }
+    if (art.chimney && art.roof !== 'gable') {
+      chimneyPot(x0 + w * .3, z0 + d * .3, h + .3, rgb('#a9776a'));
+    }
+  }
+
   /* ---------- building shapes ---------- */
   const ART = {
-    oldhouse: { roof: 'gable', rise: .42, wall: '#f0e5cf', roofc: '#a8493c', chimney: true },
-    townhouse: { roof: 'gable', rise: .5, wall: '#e9dcc4', roofc: '#8f4a3e', chimney: true, dormer: true },
-    villa: { roof: 'hip', rise: .55, wall: '#f3e8d2', roofc: '#9d4636', balcony: true },
-    panel: { roof: 'flat', wall: '#cfc9bd', roofc: '#8d8b86', floors: true },
-    modern: { roof: 'flat', wall: '#dfe4e6', roofc: '#7d8489', floors: true, glassy: true },
+    oldhouse: { roof: 'gable', rise: .42, wall: '#f0e5cf', roofc: '#a8493c', chimney: true, shutters: true },
+    townhouse: { roof: 'gable', rise: .5, wall: '#e9dcc4', roofc: '#8f4a3e', chimney: true, dormer: true, shutters: true },
+    villa: { roof: 'hip', rise: .55, wall: '#f3e8d2', roofc: '#9d4636', balcony: true, balconies: true },
+    panel: { roof: 'flat', wall: '#cfc9bd', roofc: '#8d8b86', floors: true, balconies: true },
+    modern: { roof: 'flat', wall: '#dfe4e6', roofc: '#7d8489', floors: true, glassy: true, balconies: true },
     tower: { roof: 'flat', wall: '#d8dde0', roofc: '#6f767b', floors: true, tall: true },
     dorm: { roof: 'flat', wall: '#d5cec2', roofc: '#7f7c77', floors: true },
     nevsky: { roof: 'dome', wall: '#efe6d2', roofc: '#d8b34f', domes: true },
@@ -277,10 +446,10 @@ const Sofia3D = (() => {
     nationallibrary: { roof: 'flat', wall: '#e6ddc8', roofc: '#8f887c', columns: true },
     library: { roof: 'flat', wall: '#e6ddc8', roofc: '#8f887c', columns: true },
     theater: { roof: 'hip', rise: .35, wall: '#e8dcc4', roofc: '#7c6a58', columns: true },
-    bakery: { roof: 'gable', rise: .35, wall: '#f4e7cd', roofc: '#b05a3e' },
-    cafe: { roof: 'gable', rise: .32, wall: '#eddfc6', roofc: '#8a5a44' },
-    grocery: { roof: 'gable', rise: .3, wall: '#e9e2d3', roofc: '#6f7d6a' },
-    kiosk: { roof: 'flat', wall: '#e7dfcd', roofc: '#7c8a6a' },
+    bakery: { roof: 'gable', rise: .35, wall: '#f4e7cd', roofc: '#b05a3e', shop: '#c25a3e' },
+    cafe: { roof: 'gable', rise: .32, wall: '#eddfc6', roofc: '#8a5a44', shop: '#7d4a34' },
+    grocery: { roof: 'gable', rise: .3, wall: '#e9e2d3', roofc: '#6f7d6a', shop: '#5d7a58' },
+    kiosk: { roof: 'flat', wall: '#e7dfcd', roofc: '#7c8a6a', shop: '#8a9a6a' },
     school: { roof: 'gable', rise: .45, wall: '#e9dfc9', roofc: '#8d7f6b' },
     hospital: { roof: 'flat', wall: '#eef0ec', roofc: '#8b9096', floors: true },
     clinic: { roof: 'gable', rise: .4, wall: '#eee9dc', roofc: '#7f8a83' },
@@ -372,6 +541,18 @@ const Sofia3D = (() => {
       }
     }
 
+    /* the empty land: a gentle patchwork so a field is not one flat green */
+    for (let py = 0; py < N; py += 8) for (let px = 0; px < N; px += 8) {
+      let built = false;
+      for (let y = py; y < py + 8 && !built; y++) for (let x = px; x < px + 8; x++) {
+        if (roadAt(x, y) || paved(x, y)) { built = true; break; }
+      }
+      if (built) continue;
+      const k = ((px * 73856093) ^ (py * 19349663)) % 5;
+      const c = shade(GROUND.grass, .975 + k * .007);
+      quad([px, .006, py], [px + 8, .006, py], [px + 8, .006, py + 8], [px, .006, py + 8], [0, 1, 0], c);
+    }
+
     /* buildings */
     for (const b of g.buildings) {
       if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
@@ -427,9 +608,10 @@ const Sofia3D = (() => {
 
       const gx = Math.floor(cx), gy = Math.floor(cz);
       const floorCol = roadAt(gx, gy) ? GROUND.road : (paved(gx, gy) ? GROUND.kerb : GROUND.grass);
-      castShadow(x0, z0, x1, z1, h, shade(floorCol, .62));
+      if (!shadowOK) castShadow(x0, z0, x1, z1, h, shade(floorCol, .62));
 
       box(x0, z0, x1, z1, 0, h, wall, true);
+      facade(b, art, x0, z0, x1, z1, h, wall, roofCol);
 
       if (art.roof === 'gable') {
         const rise = art.rise || .4;
@@ -505,20 +687,72 @@ const Sofia3D = (() => {
       tree(x + .5, y + .5, 1.05);
     }
 
+    /* the city does not stop at the edge of the board: three rows of hazy
+       blocks just outside it, so the horizon reads as Sofia and not as a field */
+    const FAR = ['#c9c0ae', '#d6cdb9', '#bfb8a8', '#d9d2c2', '#c2b7a4', '#cfc4ae'];
+    const rows = [[-4, -2.2], [-8, -2.6], [-12, -3]];
+    let fi = 0;
+    for (const [gap, hgt] of rows) {
+      const lo = -gap, hi = N + gap;
+      for (let t = lo; t <= hi; t += 4.4) {
+        for (const side of [0, 1]) {
+          for (const far of [0, 1]) {
+            const w = 2.2 + ((fi * 7) % 5) * .5, d = 2.2 + ((fi * 3) % 4) * .6;
+            const hh = hgt * (.7 + ((fi * 13) % 9) * .12);
+            const bx = far ? (side ? hi : lo) + (side ? 0 : -w) : (side ? hi : lo);
+            const bz = far ? t : (side ? hi : lo);
+            const x = far ? (side ? N + gap : -gap - w) : (side ? hi : lo);
+            const z = far ? (side ? hi : lo) : (side ? N + gap : -gap - d);
+            const wall = shade(rgb(FAR[fi % FAR.length]), .93 + (fi % 5) * .015);
+            box(x, z, x + w, z + d, 0, hh, wall, false);
+            quad([x, hh + .01, z], [x + w, hh + .01, z], [x + w, hh + .01, z + d], [x, hh + .01, z + d],
+                 [0, 1, 0], shade(wall, .78));
+            fi++;
+          }
+        }
+      }
+    }
+
+    /* Vitosha on the southern horizon: the mountain is why the city looks
+       the way it does, and it gives the far edge something to sit against */
+    {
+      const ridge = rgb('#6f8578'), far = rgb('#8fa2ad'), base = 120;
+      for (let i = 0; i < 46; i++) {
+        const px = -90 + i * 6.2;
+        const hh = 5.5 + ((i * 37) % 13) * .85;
+        const pz = base + ((i * 53) % 9) * 1.6;
+        const c = mix(ridge, far, Math.min(1, hh / 18));
+        tri([px - 5.4, 0, pz], [px + 5.4, 0, pz], [px, hh, pz + .5], [0, .6, -.8], c);
+        tri([px - 5.4, 0, pz], [px - 5.4, 0, pz + 3], [px, hh, pz + .5], [-.4, .6, 0], shade(c, .86));
+        tri([px + 5.4, 0, pz], [px + 5.4, 0, pz + 3], [px, hh, pz + .5], [.4, .6, 0], shade(c, .92));
+        /* snow on the high ones */
+        if (hh > 12) {
+          tri([px - 1.6, hh - 1.5, pz + .2], [px + 1.6, hh - 1.5, pz + .2], [px, hh, pz + .5], [0, .6, -.8], rgb('#e8eef2'));
+        }
+      }
+      quad([-120, -.5, base + 4], [190, -.5, base + 4], [190, -.5, base + 60], [-120, -.5, base + 60], [0, 1, 0], shade(ridge, .8));
+    }
+
     /* sky dome */
     out = skyV;
     const skyR = 240, seg = 16;
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * 6.2832, a1 = (i + 1) / seg * 6.2832;
       const y0 = -8, y1 = 90;
+      /* the colour slot carries the height so the frame can paint the gradient */
+      const b0 = (y0 + 8) / 98, b1 = (y1 + 8) / 98;
       quad(
         [Math.cos(a0) * skyR, y0, Math.sin(a0) * skyR], [Math.cos(a1) * skyR, y0, Math.sin(a1) * skyR],
         [Math.cos(a1) * skyR, y1, Math.sin(a1) * skyR], [Math.cos(a0) * skyR, y1, Math.sin(a0) * skyR],
         [0, 1, 0], [1, 1, 1]
       );
+      const n = skyV.length;
+      for (let v = n - 60; v < n; v += 10) skyV[v + 6] = skyV[v + 7] = skyV[v + 8] = v < n - 30 ? b0 : b1;
     }
     out = staticV;
 
+    if (buf) gl.deleteBuffer(buf);
+    if (skyBuf) gl.deleteBuffer(skyBuf);
     buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(staticV), gl.STATIC_DRAW);
@@ -638,12 +872,14 @@ const Sofia3D = (() => {
     dynV.length = 0;
     if (!renderer) return;
     out = dynV;
-    let i = 0;
-    for (const p of renderer.peds) {
-      if (p.state === 'inside' || p.gone || p.boarding) continue;
-      person(p);
-      /* every fifth walker has company: a crew, a couple, a pair of friends */
-      if ((i++ % 5) === 2) person(p, .13, .13);
+    if (!ext) {
+      let i = 0;
+      for (const p of renderer.peds) {
+        if (p.state === 'inside' || p.gone || p.boarding) continue;
+        person(p);
+        /* every fifth walker has company: a crew, a couple, a pair of friends */
+        if ((i++ % 5) === 2) person(p, .13, .13);
+      }
     }
     for (const c of renderer.cars) car(c);
     tram();
@@ -693,11 +929,165 @@ const Sofia3D = (() => {
     return { top: skyTop, low: skyLow, night };
   }
 
+  /* ---------- the sun's own view of the city ---------- */
+  function setupShadow() {
+    const hi = gl.getShaderPrecisionFormat
+      ? gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT) : null;
+    if (!hi || hi.precision < 23) return false;
+    shadowSize = Math.min(SHADOW_MAX, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    shadowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, shadowSize, shadowSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, shadowSize, shadowSize);
+    fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return ok;
+  }
+
+  function lightMatrix() {
+    const R = 32, c = [cam.tx, 1.6, cam.tz];
+    const eye = [c[0] + sun.dir[0] * 90, c[1] + sun.dir[1] * 90, c[2] + sun.dir[2] * 90];
+    lightVP.set(mul(ortho(-R, R, -R, R, 1, 200), lookAt(eye, c, [0, 1, 0])));
+  }
+
+  function shadowPass() {
+    if (!shadowOK) return;
+    lightMatrix();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, shadowSize, shadowSize);
+    gl.clearColor(1, 1, 1, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(depthProg);
+    gl.uniformMatrix4fv(depthLoc.lightVP, false, lightVP);
+    gl.enableVertexAttribArray(depthLoc.pos);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, staticV.length / 10);
+    if (dynV.length) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
+      gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, dynV.length / 10);
+    }
+    gl.disableVertexAttribArray(depthLoc.pos);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /* ---------- instancing: the crowd and the weather ---------- */
+  function instBox(x0, y0, z0, x1, y1, z1, col) {
+    instOffA.push((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    instSizeA.push(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
+    instTintA.push(col[0], col[1], col[2]);
+    instN++;
+  }
+
+  function unitBox() {
+    const v = [];
+    const face = (n, a, b, c, d) => {
+      for (const p of [a, b, c, a, c, d]) v.push(p[0], p[1], p[2], n[0], n[1], n[2]);
+    };
+    face([0, 1, 0], [-.5, .5, -.5], [-.5, .5, .5], [.5, .5, .5], [.5, .5, -.5]);
+    face([0, -1, 0], [-.5, -.5, .5], [-.5, -.5, -.5], [.5, -.5, -.5], [.5, -.5, .5]);
+    face([0, 0, 1], [-.5, -.5, .5], [.5, -.5, .5], [.5, .5, .5], [-.5, .5, .5]);
+    face([0, 0, -1], [.5, -.5, -.5], [-.5, -.5, -.5], [-.5, .5, -.5], [.5, .5, -.5]);
+    face([1, 0, 0], [.5, -.5, .5], [.5, -.5, -.5], [.5, .5, -.5], [.5, .5, .5]);
+    face([-1, 0, 0], [-.5, -.5, -.5], [-.5, -.5, .5], [-.5, .5, .5], [-.5, .5, -.5]);
+    boxV = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, boxV);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+    instOff = gl.createBuffer(); instSize = gl.createBuffer(); instTint = gl.createBuffer();
+  }
+
+  function pushPerson(p, dx, dz) {
+    const x = p.x + (dx || 0), y = p.y + (dz || 0), k = PED_S;
+    const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr), hair = rgb(p.hr || '#3a2f2b');
+    const seed = Math.abs((p.ph * 1000) | 0);
+    const step = Math.sin(p.ph) * .05 * k;
+    instBox(x - .055 * k, 0, y - .028 * k + step, x - .014 * k, .3 * k, y + .028 * k + step, trouser);
+    instBox(x + .014 * k, 0, y - .028 * k - step, x + .055 * k, .3 * k, y + .028 * k - step, trouser);
+    instBox(x - .058 * k, .28 * k, y - .05 * k, x + .058 * k, .7 * k, y + .05 * k, shirt);
+    instBox(x - .075 * k, .4 * k, y - .028 * k - step * .6, x - .058 * k, .7 * k, y + .028 * k - step * .6, shirt);
+    instBox(x + .058 * k, .4 * k, y - .028 * k + step * .6, x + .075 * k, .7 * k, y + .028 * k + step * .6, shirt);
+    instBox(x - .04 * k, .7 * k, y - .04 * k, x + .04 * k, .93 * k, y + .04 * k, skin);
+    instBox(x - .043 * k, .9 * k, y - .043 * k, x + .043 * k, 1 * k, y + .043 * k, hair);
+    if (seed % 3 === 0) instBox(x + .05 * k, .32 * k, y - .03 * k, x + .075 * k, .6 * k, y + .03 * k, rgb('#6b5a44'));
+  }
+
+  function pushWeather(dt, night) {
+    const kind = (game && game.weather) || 'clear';
+    const wet = kind === 'rain' || kind === 'storm';
+    const snow = kind === 'snow';
+    if (!wet && !snow) return;
+    const n = wet ? 320 : 240;
+    const R = 26;
+    const t = performance.now() / 1000;
+    const fall = wet ? 17 : 2.2;
+    const dropCol = wet ? mix([.62, .72, .82], [.5, .6, .75], night) : [.95, .97, 1];
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.399963, rr = Math.sqrt((i + .5) / n) * R;
+      const bx = cam.tx + Math.cos(a) * rr, bz = cam.tz + Math.sin(a) * rr;
+      const h = wet ? 16 : 9;
+      const y = h - ((t * fall + i * 1.37) % h);
+      const sway = snow ? Math.sin(t * 1.3 + i) * .35 : 0;
+      if (wet) instBox(bx + sway - .012, y - .5, bz - .012, bx + sway + .012, y + .1, bz + .012, dropCol);
+      else instBox(bx + sway - .035, y - .035, bz - .035, bx + sway + .035, y + .035, bz + .035, dropCol);
+    }
+  }
+
+  function drawInstanced(mvp, sk) {
+    if (!ext || !instN) return;
+    gl.useProgram(instProg);
+    gl.uniformMatrix4fv(instLoc.mvp, false, mvp);
+    gl.uniform3f(instLoc.sun, sun.dir[0], sun.dir[1], sun.dir[2]);
+    gl.uniform3f(instLoc.sunCol, sun.col[0], sun.col[1], sun.col[2]);
+    gl.uniform3f(instLoc.sky, sk.top[0] * .58 + .2, sk.top[1] * .58 + .19, sk.top[2] * .58 + .19);
+    gl.uniform3f(instLoc.ground, .24, .24, .19);
+    gl.uniform1f(instLoc.flat, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, boxV);
+    gl.enableVertexAttribArray(instLoc.pos);
+    gl.vertexAttribPointer(instLoc.pos, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(instLoc.nrm);
+    gl.vertexAttribPointer(instLoc.nrm, 3, gl.FLOAT, false, 24, 12);
+    const trio = [[instOff, instLoc.off, instOffA], [instSize, instLoc.size, instSizeA], [instTint, instLoc.tint, instTintA]];
+    for (const [b, l, arr] of trio) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(l);
+      gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0);
+      ext.vertexAttribDivisorANGLE(l, 1);
+    }
+    ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, 36, instN);
+    for (const l of [instLoc.off, instLoc.size, instLoc.tint]) {
+      ext.vertexAttribDivisorANGLE(l, 0);
+      gl.disableVertexAttribArray(l);
+    }
+  }
+
+  /* ---------- the frame ---------- */
   function frame() {
     raf = requestAnimationFrame(frame);
     const aspect = resize();
     const sk = sky();
-    gl.clearColor(sk.low[0], sk.low[1], sk.low[2], 1);
+    const dt = 1 / 60;
+    const kind = (game && game.weather) || 'clear';
+
+    /* a storm now and then lights the whole sky for a moment */
+    flash = Math.max(0, flash - dt * 2.6);
+    if (kind === 'storm' && Math.random() < .006) flash = 1;
+    const lift = flash * .85;
+    const sunC = [sun.col[0] + lift, sun.col[1] + lift, sun.col[2] + lift];
+
+    gl.clearColor(sk.low[0] + lift * .5, sk.low[1] + lift * .5, sk.low[2] + lift * .5, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const cp = Math.cos(cam.pitch), eye = [
@@ -706,19 +1096,53 @@ const Sofia3D = (() => {
       cam.tz + Math.cos(cam.yaw) * cp * cam.dist
     ];
     const mvp = mul(perspective(.72, aspect, .5, 700), lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]));
-    gl.useProgram(prog);
-    gl.uniformMatrix4fv(loc.mvp, false, mvp);
-    gl.uniform3f(loc.sun, sun.dir[0], sun.dir[1], sun.dir[2]);
-    gl.uniform3f(loc.sunCol, sun.col[0], sun.col[1], sun.col[2]);
-    gl.uniform3f(loc.sky, sk.top[0] * .58 + .2, sk.top[1] * .58 + .19, sk.top[2] * .58 + .19);
-    gl.uniform3f(loc.ground, .24, .24, .19);
-    gl.uniform3f(loc.eye, eye[0], eye[1], eye[2]);
-    gl.uniform3f(loc.fogCol, sk.low[0], sk.low[1], sk.low[2]);
-    gl.uniform1f(loc.night, sk.night);
 
-    /* sky: unlit, no depth */
+    /* the street first: the shadow pass draws it too */
+    instN = 0; instOffA.length = 0; instSizeA.length = 0; instTintA.length = 0;
+    actors();
+    if (ext) {
+      let i = 0;
+      for (const p of renderer.peds) {
+        if (p.state === 'inside' || p.gone || p.boarding) continue;
+        pushPerson(p);
+        if ((i++ % 5) === 2) pushPerson(p, .13, .13);
+      }
+      pushWeather(dt, sk.night);
+      /* where the next building would go, when the player is placing one */
+      if (typeof UI !== 'undefined' && UI.ghost) {
+        const gh = UI.ghost, defn = BUILDINGS[UI.buildType] || {};
+        const w = defn.w || 1, h = defn.h || 1;
+        const col = gh.valid ? [.42, .86, .5] : [.92, .38, .34];
+        const x0 = gh.x + .04, z0 = gh.y + .04, x1 = gh.x + w - .04, z1 = gh.y + h - .04;
+        instBox(x0, .02, z0, x1, .07, z0 + .06, col);
+        instBox(x0, .02, z1 - .06, x1, .07, z1, col);
+        instBox(x0, .02, z0, x0 + .06, .07, z1, col);
+        instBox(x1 - .06, .02, z0, x1, .07, z1, col);
+        for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) {
+          instBox(px - .04, .02, pz - .04, px + .04, 1.15, pz + .04, col);
+        }
+        /* the roof line of what is about to go up */
+        instBox(x0, 1.12, z0, x1, 1.17, z0 + .05, col);
+        instBox(x0, 1.12, z1 - .05, x1, 1.17, z1, col);
+        instBox(x0, 1.12, z0, x0 + .05, 1.17, z1, col);
+        instBox(x1 - .05, 1.12, z0, x1, 1.17, z1, col);
+      }
+    }
+    if ((shadowFrame++ & 1) === 0) shadowPass();
+
+    /* sky: unlit, no depth, a gradient that follows the clock */
+    for (let i = 0; i < skyV.length; i += 10) {
+      const t = skyV[i + 6];
+      skyV[i + 6] = sk.low[0] + (sk.top[0] - sk.low[0]) * t + lift * .5;
+      skyV[i + 7] = sk.low[1] + (sk.top[1] - sk.low[1]) * t + lift * .5;
+      skyV[i + 8] = sk.low[2] + (sk.top[2] - sk.low[2]) * t + lift * .5;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(skyV), gl.DYNAMIC_DRAW);
+    gl.useProgram(prog);
     gl.disable(gl.DEPTH_TEST);
     gl.uniform1f(loc.flat, 1);
+    gl.uniformMatrix4fv(loc.lightVP, false, lightVP);
     gl.disableVertexAttribArray(loc.em);
     gl.vertexAttrib1f(loc.em, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
@@ -730,16 +1154,58 @@ const Sofia3D = (() => {
     /* the city, then the people in it */
     gl.enable(gl.DEPTH_TEST);
     gl.uniform1f(loc.flat, 0);
+    gl.uniformMatrix4fv(loc.mvp, false, mvp);
+    gl.uniform3f(loc.sun, sun.dir[0], sun.dir[1], sun.dir[2]);
+    gl.uniform3f(loc.sunCol, sunC[0], sunC[1], sunC[2]);
+    gl.uniform3f(loc.sky, sk.top[0] * .58 + .2, sk.top[1] * .58 + .19, sk.top[2] * .58 + .19);
+    gl.uniform3f(loc.ground, .24, .24, .19);
+    gl.uniform3f(loc.eye, eye[0], eye[1], eye[2]);
+    const fogTint = kind === 'snow' ? [.86, .89, .94] : (kind === 'rain' || kind === 'storm') ? [.62, .66, .72] : sk.low;
+    gl.uniform3f(loc.fogCol, fogTint[0] + lift * .3, fogTint[1] + lift * .3, fogTint[2] + lift * .3);
+    gl.uniform1f(loc.fogK, kind === 'fog' ? 3.2 : kind === 'snow' ? 2.1 : (kind === 'rain' || kind === 'storm') ? 1.7 : 1);
+    gl.uniform1f(loc.night, sk.night);
+    gl.uniform1f(loc.shadowOn, shadowOK ? 1 : 0);
+    gl.uniform2f(loc.shadowTexel, 1 / shadowSize, 1 / shadowSize);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.uniform1i(loc.shadow, 0);
     bind(buf, staticV.length);
-    actors();
     bind(dbuf, dynV.length);
+    drawInstanced(mvp, sk);
+  }
+
+  /* where a tap on the glass lands on the ground */
+  function groundAt(px, py) {
+    const r = canvas.getBoundingClientRect();
+    const w = r.width || 1, h = r.height || 1;
+    const nx = (px / w) * 2 - 1, ny = 1 - (py / h) * 2;
+    const cp = Math.cos(cam.pitch);
+    const eye = [
+      cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
+      cam.ty + Math.sin(cam.pitch) * cam.dist,
+      cam.tz + Math.cos(cam.yaw) * cp * cam.dist
+    ];
+    let zx = eye[0] - cam.tx, zy = eye[1] - cam.ty, zz = eye[2] - cam.tz;
+    const lz = Math.hypot(zx, zy, zz) || 1; zx /= lz; zy /= lz; zz /= lz;
+    let xx = zz, xy = 0, xz = -zx;            /* cross([0,1,0], z) */
+    const lx = Math.hypot(xx, xy, xz) || 1; xx /= lx; xy /= lx; xz /= lx;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    const tf = Math.tan(.72 / 2) * (w / h);
+    const dx = -zx + xx * nx * tf + yx * ny * Math.tan(.72 / 2);
+    const dy = -zy + xy * nx * tf + yy * ny * Math.tan(.72 / 2);
+    const dz = -zz + xz * nx * tf + yz * ny * Math.tan(.72 / 2);
+    if (Math.abs(dy) < 1e-5) return null;
+    const t = -eye[1] / dy;
+    if (t <= 0) return null;
+    return { x: eye[0] + dx * t, z: eye[2] + dz * t };
   }
 
   function orbit() {
-    let drag = null;
+    let drag = null, down = null;
     canvas.addEventListener('pointerdown', e => {
       canvas.setPointerCapture(e.pointerId);
       drag = { x: e.clientX, y: e.clientY };
+      down = { x: e.clientX, y: e.clientY, t: performance.now() };
     });
     canvas.addEventListener('pointermove', e => {
       if (!drag) return;
@@ -747,9 +1213,17 @@ const Sofia3D = (() => {
       cam.pitch = Math.max(.16, Math.min(1.4, cam.pitch + (e.clientY - drag.y) * .006));
       drag = { x: e.clientX, y: e.clientY };
     });
-    const stop = () => { drag = null; };
+    const stop = e => {
+      if (down && e && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12
+          && performance.now() - down.t < 450) {
+        const r = canvas.getBoundingClientRect();
+        const g = groundAt(e.clientX - r.left, e.clientY - r.top);
+        if (g && onTap) onTap(Math.floor(g.x), Math.floor(g.z));
+      }
+      drag = null; down = null;
+    };
     canvas.addEventListener('pointerup', stop);
-    canvas.addEventListener('pointercancel', stop);
+    canvas.addEventListener('pointercancel', () => { drag = null; down = null; });
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       cam.dist = Math.max(12, Math.min(160, cam.dist + Math.sign(e.deltaY) * 6));
@@ -767,16 +1241,54 @@ const Sofia3D = (() => {
       gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
       gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG));
       gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error('3D shader link failed', gl.getProgramInfoLog(prog));
+        return false;
+      }
       loc = {
         mvp: gl.getUniformLocation(prog, 'uMVP'), sun: gl.getUniformLocation(prog, 'uSun'),
         sunCol: gl.getUniformLocation(prog, 'uSunCol'), sky: gl.getUniformLocation(prog, 'uSky'),
         ground: gl.getUniformLocation(prog, 'uGround'), eye: gl.getUniformLocation(prog, 'uEye'),
         flat: gl.getUniformLocation(prog, 'uFlat'), fogCol: gl.getUniformLocation(prog, 'uFogCol'),
         night: gl.getUniformLocation(prog, 'uNight'),
+        lightVP: gl.getUniformLocation(prog, 'uLightVP'),
+        shadow: gl.getUniformLocation(prog, 'uShadow'),
+        shadowOn: gl.getUniformLocation(prog, 'uShadowOn'),
+        shadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
+        fogK: gl.getUniformLocation(prog, 'uFogK'),
         pos: gl.getAttribLocation(prog, 'aPos'), nrm: gl.getAttribLocation(prog, 'aNrm'),
         col: gl.getAttribLocation(prog, 'aCol'), em: gl.getAttribLocation(prog, 'aEm')
       };
+      const link = (vs, fs) => {
+        const pr = gl.createProgram();
+        gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs));
+        gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
+        gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+        return pr;
+      };
+      try {
+        depthProg = link(DEPTH_VERT, DEPTH_FRAG);
+        depthLoc = {
+          lightVP: gl.getUniformLocation(depthProg, 'uLightVP'),
+          pos: gl.getAttribLocation(depthProg, 'aPos')
+        };
+        instProg = link(INST_VERT, INST_FRAG);
+        instLoc = {
+          mvp: gl.getUniformLocation(instProg, 'uMVP'), sun: gl.getUniformLocation(instProg, 'uSun'),
+          sunCol: gl.getUniformLocation(instProg, 'uSunCol'), sky: gl.getUniformLocation(instProg, 'uSky'),
+          ground: gl.getUniformLocation(instProg, 'uGround'), flat: gl.getUniformLocation(instProg, 'uFlat'),
+          pos: gl.getAttribLocation(instProg, 'aPos'), nrm: gl.getAttribLocation(instProg, 'aNrm'),
+          off: gl.getAttribLocation(instProg, 'aOff'), size: gl.getAttribLocation(instProg, 'aSize'),
+          tint: gl.getAttribLocation(instProg, 'aTint')
+        };
+        shadowOK = setupShadow();
+        ext = gl.getExtension('ANGLE_instanced_arrays');
+        if (ext) unitBox(); else ext = null;
+      } catch (e) {
+        console.warn('3D extras unavailable', e);
+        depthProg = null; instProg = null; ext = null; shadowOK = false;
+      }
       orbit();
     }
     build();
@@ -792,9 +1304,20 @@ const Sofia3D = (() => {
 
   return {
     start, stop,
+    rebuild() { if (gl) build(); },
+    set onTap(fn) { onTap = fn; },
+    get onTap() { return onTap; },
+    groundAt,
+    get ok() { return !!loc; },
     get running() { return !!raf; },
     setTarget(x, y) { cam.tx = x; cam.tz = y; cam.ty = 1.2; },
     get cam() { return cam; },
-    get counts() { return { city: staticV.length / 10, street: dynV.length / 10, shadows: shadowTris }; }
+    get counts() {
+      return {
+        city: staticV.length / 10, street: dynV.length / 10, shadows: shadowTris,
+        shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext
+      };
+    },
+    get ready() { return !!(gl && staticV.length); }
   };
 })();

@@ -37,6 +37,16 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 
 ## Features
 
+- **The city is 3D, and it is the game** — SofiaNights opens in a real perspective
+  city you can orbit, tilt and zoom. The sun renders a shadow map, so buildings
+  throw their shadows across the street and across each other's walls; the sky is
+  repainted from the game clock every frame; rain, snow and fog fill the air and
+  storms flash. Tap a building to open it, tap the ground to build, and the
+  isometric view is still there behind the layers button if you want it.
+- **A street with weight** — walkers have legs, arms, hair, bags and umbrellas in
+  the rain; cars have glass, wheels, headlights and a pool of light on the tarmac
+  after dark; the tram has a lit window band and a pantograph. The crowd is drawn
+  with instancing, so a full district is one draw call.
 - **The real city, to scale** — the board is pinned to Sofia: one tile is 25 m and
   the map is 96 tiles across, 2.4 km of real ground. Every landmark keeps its true
   latitude, longitude and boundary, so the cathedral sits 700 m east of the City
@@ -165,6 +175,18 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 | 3D at noon | 3D at night | Landmarks in 3D |
 | --- | --- | --- |
 | <img src="docs/screenshots/19-3d.png" width="220"> | <img src="docs/screenshots/21-3d-night.png" width="220"> | <img src="docs/screenshots/22-3d-landmarks.png" width="220"> |
+
+| The 3D city, at noon | Dusk |
+| --- | --- |
+| <img src="docs/screenshots/26-3d-day.png" width="220"> | <img src="docs/screenshots/27-3d-dusk.png" width="220"> |
+
+| Night | Rain |
+| --- | --- |
+| <img src="docs/screenshots/28-3d-night.png" width="220"> | <img src="docs/screenshots/29-3d-rain.png" width="220"> |
+
+| Snow | Alexander Nevsky, up close |
+| --- | --- |
+| <img src="docs/screenshots/30-3d-snow.png" width="220"> | <img src="docs/screenshots/31-3d-nevsky.png" width="220"> |
 
 | Walk the real city | The same walk on the board |
 | --- | --- |
