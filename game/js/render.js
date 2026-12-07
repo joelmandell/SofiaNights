@@ -520,6 +520,7 @@ class Renderer {
     const tr = this.tram;
     if (tr.wait > 0) tr.wait -= dt;
     else if (tr.dwell > 0) tr.dwell -= dt;
+    else if (this.tramPedAhead()) { /* wait, someone is on the rails */ }
     else {
       const prev = tr.t;
       tr.t += dt * .052 * tr.dir;
@@ -1190,6 +1191,17 @@ class Renderer {
       p.ty = y + .1;
       taken++;
     }
+  }
+
+  tramPedAhead() {
+    const x = this.tramX(), step = .052 * 1.6 + .7;
+    for (const p of this.peds) {
+      if (p.boarding || p.off > 0) continue;
+      if (Math.abs(p.y - TRAM_V) > .55) continue;
+      const d = (p.x - x) * this.tram.dir;
+      if (d > -.4 && d < step) return true;
+    }
+    return false;
   }
 
   tramX() {

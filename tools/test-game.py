@@ -321,9 +321,11 @@ JS = r"""
   ok('a car stops a pedestrian', (() => {
     const R = __sn.renderer, cars = R.cars;
     R.cars = [{ axis: 'h', p: (50 - 39) / 17, dir: 1, sp: 0, col: '#c00' }];
-    R.peds = [{ x: 48.5, y: 47.72, tx: 51.5, ty: 47.72, sp: 1, ph: 0, sh: '#c33', tr: '#333', hr: '#222', sk: '#e8c' }];
-    for (let i = 0; i < 300; i++) R.update(.016);
-    const blocked = R.peds[0].x < 49.6 && R.peds[0].wait > 0;
+    const q = R.makePed(48.5, 47.72);
+    q.tx = 51.5; q.ty = 47.72; q.state = 'walk'; q.dest = null; q.photoSpot = false;
+    R.peds = [q];
+    let blocked = false;
+    for (let i = 0; i < 300; i++) { R.update(.016); if (q.wait > 0 && q.x < 49.6) blocked = true; }
     R.cars = cars;
     return blocked;
   })());
@@ -397,6 +399,22 @@ JS = r"""
     }
     R.peds = peds;
     return peakFlash > 0 && peaked === 1;
+  })());
+  ok('the tram waits for someone on the rails', (() => {
+    const R = __sn.renderer, tr = R.tram;
+    const peds = R.peds;
+    R.peds = [];
+    tr.wait = 0; tr.dwell = 0; tr.t = .3; tr.dir = 1;
+    const x0 = R.tramX();
+    const q = R.makePed(x0 + 1.1, 48.66); q.state = 'photo'; q.timer = 99; q.idle = true;
+    R.peds.push(q);
+    for (let i = 0; i < 200; i++) R.update(.016);
+    const stoppedShort = R.tramX() < q.x - .3;
+    const a1 = R.tramX();
+    for (let i = 0; i < 40; i++) R.update(.016);
+    const stillThere = Math.abs(R.tramX() - a1) < .01;
+    R.peds = peds;
+    return stoppedShort && stillThere;
   })());
   return R;
 }
