@@ -20,6 +20,8 @@ const TRAM_WIRE_H = 16.6;
 const TL_CYCLE = 16;               // seconds for a full red/amber/green round
 const TL_CORNERS = [[46.78, 46.78], [49.22, 46.78], [49.22, 49.22], [46.78, 49.22]];
 const TL_H = 13.5;
+const CAR_LO = 39, CAR_HI = 56;          // the stretch of lane cars drive
+const CAR_STOP_LO = 45.5, CAR_STOP_HI = 50.5;  // bumper position when waiting
 
 /* phase for the axis that runs east-west (0 = red, 1 = green) */
 function trafficPhase(t, offset) {
@@ -185,6 +187,7 @@ class Renderer {
     this.clouds = [];
     this.stars = [];
     this.weatherParts = [];
+    this.snow = 0;
     this.strikeIn = 2.5;
     this.flash = 0;
     this.bolt = null;
@@ -431,14 +434,39 @@ class Renderer {
         p.ph += dt * 7;
       }
     }
+    // snow lying on the ground: cold enough, or actually snowing
+    const sw = this.g.liveWeather;
+    let snowTarget = 0;
+    if (sw) {
+      if (sw.kind === 'snow') snowTarget = 1;
+      else if (typeof sw.temp === 'number') {
+        snowTarget = sw.temp <= 0 ? 1 : sw.temp <= 2 ? .6 : sw.temp <= 4 ? .25 : 0;
+      }
+    }
+    if (this.g.weather === 'snow') snowTarget = Math.max(snowTarget, 1);
+    this.snow += (snowTarget - this.snow) * Math.min(1, dt * 1.4);
+
     // cars
     if (!this.cars.length) {
       for (let k = 0; k < 5; k++) {
         this.cars.push({ axis: k % 2 ? 'v' : 'h', p: Math.random(), dir: Math.random() < .5 ? -1 : 1, sp: .045 + Math.random() * .04, col: ['#c9483c', '#4a7aa8', '#e8e4dc', '#5a6a4a', '#d9a63e'][k] });
       }
     }
+    const hGreen = trafficPhase(this.g.vt, 0).green;
+    const vGreen = trafficPhase(this.g.vt, .5).green;
+    const lit = this.g.road[this.g.idx(47, 47)] === 1;
     for (const c of this.cars) {
-      c.p += c.dir * c.sp * dt;
+      const pos = lerp(CAR_LO, CAR_HI, c.p);
+      const green = c.axis === 'h' ? hGreen : vGreen;
+      let np = c.p + c.dir * c.sp * dt;
+      if (lit && !green) {
+        const line = c.dir > 0 ? CAR_STOP_LO : CAR_STOP_HI;
+        const next = lerp(CAR_LO, CAR_HI, np);
+        if (c.dir > 0 ? (pos <= line && next > line) : (pos >= line && next < line)) {
+          np = (line - CAR_LO) / (CAR_HI - CAR_LO);
+        }
+      }
+      c.p = np;
       if (c.p > 1) { c.p = 1; c.dir = -1; }
       if (c.p < 0) { c.p = 0; c.dir = 1; }
     }
@@ -571,6 +599,32 @@ class Renderer {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
     return { x0: Math.floor(x0) - 2, x1: Math.ceil(x1) + 2, y0: Math.floor(y0) - 4, y1: Math.ceil(y1) + 2 };
+  }
+
+  /* snow is a second pass: tile bleed would otherwise cut it into stripes */
+  drawSnow(r) {
+    if (this.snow < .02) return;
+    const c = this.ctx, g = this.g, z = this.z;
+    const ew = HW * z * 1.04, eh = HH * z * 1.04, et = TH * z * 1.04, drop = (et - TH * z) * .5;
+    for (let y = r.y0; y <= r.y1; y++) {
+      for (let x = r.x0; x <= r.x1; x++) {
+        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+        const k = g.idx(x, y);
+        if (g.blocked[k] || !g.unlocked(x, y)) continue;
+        const sa = this.snow * (g.road[k] ? .3 : .88);
+        const sx = (x - y) * HW * z + this.cam.x;
+        const sy = (x + y) * HH * z + this.cam.y;
+        c.globalAlpha = sa;
+        c.fillStyle = g.road[k] ? '#e2edff' : '#f7fbff';
+        c.beginPath();
+        c.moveTo(sx, sy - drop);
+        c.lineTo(sx + ew, sy + eh - drop);
+        c.lineTo(sx, sy + et);
+        c.lineTo(sx - ew, sy + eh - drop);
+        c.closePath(); c.fill();
+      }
+    }
+    c.globalAlpha = 1;
   }
 
   drawGround(r) {
@@ -809,6 +863,12 @@ class Renderer {
         c.globalAlpha = 1;
       }
     }
+    if (this.snow > .02) {
+      const sn = getSnowSprite(b.type, b.w, b.h, b.level);
+      c.globalAlpha = Math.min(1, this.snow * .95);
+      c.drawImage(sn.cv, sx - sn.ax * z, sy - sn.ay * z, sn.w * z, sn.h * z);
+      c.globalAlpha = 1;
+    }
   }
 
   drawProp(p) {
@@ -821,12 +881,25 @@ class Renderer {
         c.beginPath(); c.arc(s.x - 4 * z + k * 4 * z, s.y - 3 * z, 4.5 * z, 0, 7);
         c.fillStyle = k % 2 ? '#4f8a41' : '#3d7233'; c.fill();
       }
+      if (this.snow > .05) {
+        c.globalAlpha = this.snow * .9; c.fillStyle = '#f6fbff';
+        for (let k = 0; k < 3; k++) {
+          c.beginPath(); c.arc(s.x - 4 * z + k * 4 * z, s.y - 5 * z, 3.6 * z, Math.PI, 0); c.fill();
+        }
+        c.globalAlpha = 1;
+      }
       return;
     }
     const sp = getSprite(p.kind, 1, 1, 1, false);
     const s = this.worldToScreen(p.x + .5, p.y + .5, 0);
     const sc = p.s || 1;
     c.drawImage(sp.cv, s.x - sp.ax * z * sc, s.y - sp.ay * z * sc + (1 - sc) * 6 * z, sp.w * z * sc, sp.h * z * sc);
+    if (this.snow > .02) {
+      const sn = getSnowSprite(p.kind, 1, 1, 1);
+      c.globalAlpha = Math.min(1, this.snow * .9);
+      c.drawImage(sn.cv, s.x - sn.ax * z * sc, s.y - sn.ay * z * sc + (1 - sc) * 6 * z, sn.w * z * sc, sn.h * z * sc);
+      c.globalAlpha = 1;
+    }
   }
 
   /* the tram only runs where the boulevard is actually paved */
@@ -1007,10 +1080,10 @@ class Renderer {
     stripes(46.05, 46.72, 'u');
     stripes(49.28, 49.95, 'u');
     c.fillStyle = 'rgba(232,234,229,.34)';
-    bar(46.78, 46.9, 47.1, 48.9);
-    bar(49.1, 49.22, 47.1, 48.9);
-    bar(47.1, 48.9, 46.78, 46.9);
-    bar(47.1, 48.9, 49.1, 49.22);
+    bar(45.84, 45.94, 47.1, 48.9);
+    bar(50.06, 50.16, 47.1, 48.9);
+    bar(47.1, 48.9, 45.84, 45.94);
+    bar(47.1, 48.9, 50.06, 50.16);
     c.restore();
   }
 
@@ -1035,7 +1108,7 @@ class Renderer {
                 : c.rect(head.x - hw, head.y - hh * .18, hw * 2, hh);
     c.fill();
     c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = .8 * z; c.stroke();
-    const ph = trafficPhase(this.g.vt, i < 2 ? 0 : .5);
+    const ph = trafficPhase(this.g.vt, i % 2 === 0 ? 0 : .5);
     const lamps = [
       { on: ph.red, col: '#ff4b46', glow: 'rgba(255,75,70,.55)', y: .06 },
       { on: ph.amber, col: '#ffc247', glow: 'rgba(255,194,71,.5)', y: .40 },
@@ -1459,6 +1532,10 @@ class Renderer {
   drawTint() {
     const c = this.ctx;
     const wx = this.g.weather;
+    if (this.snow > .02) {
+      c.fillStyle = `rgba(208,228,255,${.09 * this.snow})`;
+      c.fillRect(0, 0, this.w, this.h);
+    }
     if (wx === 'fog') {
       const fg = c.createLinearGradient(0, 0, 0, this.h);
       fg.addColorStop(0, 'rgba(206,212,220,.30)');
@@ -1495,6 +1572,7 @@ class Renderer {
     this.drawSky();
     const r = this.visibleRange();
     this.drawGround(r);
+    this.drawSnow(r);
     this.drawIslandEdge();
     this.drawObjects(r);
     this.drawAerial();

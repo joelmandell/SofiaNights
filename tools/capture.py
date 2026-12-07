@@ -186,6 +186,21 @@ async def main():
         await shot("14-weather-panel.png")
         await page.evaluate("document.querySelectorAll('.modal-back').forEach(e => e.remove())")
 
+        # a snowy morning: cold and clear, snow lying on every roof
+        await page.evaluate("""() => {
+          const g = __sn.game;
+          SofiaWeather.ingest({ current: { temperature_2m: -4.2, apparent_temperature: -9.5,
+            is_day: 1, weather_code: 1, wind_speed_10m: 6 } });
+          g.t = 300;   // late morning
+          const R = __sn.renderer;
+          for (let i = 0; i < 120; i++) R.update(.05);
+          R.z = 1.05; R.centerOn(48.2, 47.4);
+          __sn.UI.refreshHUD();
+        }""")
+        await page.wait_for_timeout(500)
+        await shot("15-snow.png")
+        await page.evaluate("document.querySelectorAll('.modal-back').forEach(e => e.remove())")
+
         print("page errors:", errors[:5])
 
         # wide landmark gallery

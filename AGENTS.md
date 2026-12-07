@@ -96,6 +96,15 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   while the reading is fresh.
 - Storm adds lightning (`renderer.flash`, `makeBolt`, `drawLightning`) and
   `SFX.thunder()`; fog is a gradient overlay in `drawTint`.
+- Snow lying on the ground is separate from snow falling: `renderer.snow` eases
+  toward a target from the live temperature (`<=0` full, `<=2` .6, `<=4` .25)
+  or from `game.weather === 'snow'`. `drawSnow()` is a second pass after
+  `drawGround()` — inside the tile loop, neighbouring tiles' bleed paints over
+  it and leaves stripes. Roofs use `getSnowSprite()`, a source-atop white
+  gradient over the top of the sprite, cached in `SNOW_CACHE`.
+- Cars obey the signals: they share `trafficPhase()` with the lamps (corners 0/2
+  = E-W, 1/3 = N-S) and clamp at `CAR_STOP_LO/HI` instead of stepping past, so a
+  long frame cannot teleport one through a red light.
 
 ## The tramway
 

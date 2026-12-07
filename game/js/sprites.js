@@ -1153,6 +1153,33 @@ const SPRITE_CACHE = new Map();
 const SPRITE_BUDGET = 58e6;
 let _spritePx = 0;
 
+/* White-capped copy of a sprite: snow on roofs, tree crowns and awnings.
+   Built once per sprite with source-atop so it follows the silhouette. */
+const SNOW_CACHE = new Map();
+
+function getSnowSprite(artId, w, h, level) {
+  const key = artId + '|' + w + '|' + h + '|' + (level || 1);
+  let s = SNOW_CACHE.get(key);
+  if (s) return s;
+  const base = getSprite(artId, w, h, level, false);
+  const cv = document.createElement('canvas');
+  cv.width = base.cv.width; cv.height = base.cv.height;
+  const ctx = cv.getContext('2d');
+  ctx.drawImage(base.cv, 0, 0);
+  const S = base.cv.width / base.w;
+  ctx.globalCompositeOperation = 'source-atop';
+  const g = ctx.createLinearGradient(0, 0, 0, Math.max(1, base.ay * S * 1.15));
+  g.addColorStop(0, 'rgba(252,254,255,.98)');
+  g.addColorStop(.55, 'rgba(248,252,255,.92)');
+  g.addColorStop(.85, 'rgba(240,248,255,.5)');
+  g.addColorStop(1, 'rgba(240,248,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  s = { cv, w: base.w, h: base.h, ax: base.ax, ay: base.ay, px: base.px };
+  SNOW_CACHE.set(key, s);
+  return s;
+}
+
 function getSprite(artId, w, h, level, night, tint) {
   const bd = BUILDINGS[artId];
   const art = (bd && bd.art) || artId;

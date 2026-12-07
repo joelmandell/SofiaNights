@@ -42,8 +42,11 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   shown in the top-right corner: snow falls when it snows in Sofia, storms bring
   lightning and thunder. No connection? The city falls back to its own weather.
 - **Street life** — a tram on rails under a catenary wire, traffic lights cycling
-  at the crossroads, zebra crossings, and cars, trams and pedestrians that share
-  the road.
+  at the crossroads, zebra crossings, and cars that queue at the stop line and
+  wait for green before crossing.
+- **Snow that stays** — below freezing the city keeps a white coat: snow on the
+  ground, on every roof and awning, a dusting on the tarmac. It is not the
+  falling that paints it, it is the temperature.
 - **Turn-based play** — one tap on *End turn* advances the whole city: construction
   completes, taxes accrue on every home, production finishes, weather turns,
   population grows, and the rival city makes its move. A turn report tells you what

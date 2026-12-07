@@ -262,6 +262,32 @@ JS = r"""
     return r1 === undefined;
   })());
 
+  // ---- traffic obeys the signals ----
+  const carPos = c => 39 + c.p * 17;
+  const drive = (vt, from, dir, secs) => {
+    g.vt = vt;
+    __sn.renderer.cars = [{ axis: 'h', p: (from - 39) / 17, dir, sp: .06, col: '#c9483c' }];
+    __sn.renderer.update(secs);
+    const x = carPos(__sn.renderer.cars[0]);
+    __sn.renderer.cars = [];
+    return x;
+  };
+  ok('red stops eastbound traffic', Math.abs(drive(11.2, 45.0, 1, 5) - 45.5) < .05, drive(11.2, 45.0, 1, 5));
+  ok('red stops westbound traffic', Math.abs(drive(11.2, 52.0, -1, 5) - 50.5) < .05, drive(11.2, 52.0, -1, 5));
+  ok('green lets traffic through', drive(1.0, 45.0, 1, 3) > 47, drive(1.0, 45.0, 1, 3));
+  ok('a car in the box clears the junction', drive(11.2, 47.6, 1, 1) > 48.3, drive(11.2, 47.6, 1, 1));
+  ok('the two axes are opposed', trafficPhase(1.0, 0).green !== trafficPhase(1.0, .5).green);
+
+  // ---- snow lies on the ground when it is cold ----
+  const settle = () => { for (let i = 0; i < 90; i++) __sn.renderer.update(.05); return __sn.renderer.snow; };
+  SofiaWeather.ingest({ current: { temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 1, wind_speed_10m: 9 } });
+  const coldSnow = settle();
+  ok('cold clear weather leaves snow on the ground', coldSnow > .8, +coldSnow.toFixed(2));
+  SofiaWeather.ingest({ current: { temperature_2m: 24, apparent_temperature: 26, is_day: 1, weather_code: 1, wind_speed_10m: 5 } });
+  const warmSnow = settle();
+  ok('warm weather melts it', warmSnow < .15, +warmSnow.toFixed(2));
+  ok('snow sprite is a distinct canvas', getSnowSprite('oldhouse', 2, 2, 1).cv !== getSprite('oldhouse', 2, 2, 1, false).cv);
+
   return R;
 }
 """
