@@ -110,7 +110,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.7.0'
+      version: '3.8.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

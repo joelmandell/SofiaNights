@@ -100,6 +100,11 @@ const Sofia3D = (() => {
        darkens and slicks the same faces. Both are fragment-only, so they do
        not join the shared-uniform precision rule. */
     uniform float uSnow; uniform float uWet;
+    /* the normal maps — brick, limestone, roof tile — and a switch, because a
+       phone that cannot afford the taps can turn the relief off without
+       losing anything else */
+    uniform sampler2D uBrick; uniform sampler2D uStone; uniform sampler2D uTile;
+    uniform float uBump;
     varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
     varying vec4 vLight; varying vec3 vNrm;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -120,6 +125,20 @@ const Sofia3D = (() => {
       /* nine taps give a stepped edge; the curve widens it into a penumbra */
       return smoothstep(.30, .92, sum / 9.0);
     }
+    /* the tangent frame of a box face. Walls take a vertical tangent so a
+       course stays level on every facade; roofs and the ground take the x
+       axis. Nothing here branches on a varying, so the sampler keeps the
+       derivatives it needs to pick a mip. */
+    void frame(vec3 n, vec3 pos, out vec3 t, out vec3 b, out vec2 uv) {
+      float up = clamp(n.y, 0.0, 1.0);
+      if (up > 0.42) {
+        t = vec3(1.0, 0.0, 0.0); b = vec3(0.0, 0.0, 1.0);
+        uv = pos.xz * 2.0;
+      } else {
+        t = normalize(cross(vec3(0.0, 1.0, 0.0), n)); b = cross(n, t);
+        uv = vec2(dot(pos, t), pos.y) * 2.0;
+      }
+    }
     void main() {
       vec3 p = vLight.xyz / vLight.w * 0.5 + 0.5;
       float slope = 1.0 - clamp(dot(normalize(vNrm), normalize(uSun)), 0.0, 1.0);
@@ -138,16 +157,57 @@ const Sofia3D = (() => {
          box is flat, and the whole street reads as one material */
       vec3 V = normalize(uEye - vPos);
       vec3 n = normalize(vNrm);
-      vec3 H = normalize(uSun + V);
-      float spec = pow(max(dot(n, H), 0.0), 42.0) * (0.22 + em * 0.55);
+      /* the relief: brick, limestone or tile, chosen from the face and the
+         paint. A wall takes the sun at a slightly different angle on every
+         brick and every course, which is what stops a painted box from
+         reading as a painted box. It fades out with distance, where the
+         pattern would only alias. */
+      vec3 nn = n;
+      float up = clamp(n.y, 0.0, 1.0);
+      /* only a box face takes a map: a dome, a tree or a wheel has no
+         sensible tangent frame, and a pattern wrapped round one reads as
+         stripes rather than as material. The ground is left alone too — it
+         has its own grain, and it covers half the screen */
+      float axial = max(max(abs(n.x), abs(n.z)), abs(n.y));
+      if (uBump > 0.5 && vFlat < 0.5 && up < .86) {
+        float relief = smoothstep(46.0, 15.0, length(vPos - uEye)) * smoothstep(.97, .995, axial);
+        if (relief > .01) {
+          vec3 t, b; vec2 uv;
+          frame(n, vPos, t, b, uv);
+          vec3 nmv; float k;
+          /* the branch is uniform across a face — every triangle of this city
+             carries one normal — so the sampler keeps its derivatives and one
+             tap is enough */
+          if (up > .55) {
+            nmv = texture2D(uTile, uv).xyz * 2.0 - 1.0; k = .6;
+          } else if (vCol.r - vCol.g > .10) {
+            nmv = texture2D(uBrick, uv).xyz * 2.0 - 1.0; k = .72;
+          } else {
+            nmv = texture2D(uStone, uv).xyz * 2.0 - 1.0;
+            /* plaster is smooth, so a pale wall takes only a whisper of the
+               ashlar and keeps its painted face */
+            k = (vCol.r > .85 && vCol.r - vCol.b > .05) ? .34 : .14;
+          }
+          nn = normalize(n + (t * nmv.x + b * nmv.y) * k * relief);
+          float d0 = max(dot(n, uSun), 0.0), d1 = max(dot(nn, uSun), 0.0);
+          c *= 1.0 + clamp((d1 - d0) * 1.8, -0.45, 0.6) * relief;
+          /* mortar and pits are cavities: a face whose normal leans away from
+             the wall darkens, which is what makes a joint read even where the
+             sun does not reach it. The floor of .16 keeps a mip that has
+             averaged the joints away from darkening the whole wall */
+          float cav = clamp((1.0 - nmv.z - .16) * 1.9, 0.0, 1.0);
+          c *= 1.0 - cav * .42 * relief * clamp(k * 1.4, 0.0, 1.0);
+        }
+      }
+      vec3 H = normalize(uSun + nn);
+      float spec = pow(max(dot(nn, H), 0.0), 42.0) * (0.22 + em * 0.55);
       c += vec3(1.0, .95, .86) * spec * sh * (1.0 - vFlat) * (1.0 - uNight * .7);
-      float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0);
+      float rim = pow(1.0 - max(dot(nn, V), 0.0), 3.0);
       c += uFogCol * rim * 0.12 * (1.0 - vFlat);
       /* weather on the surfaces: a wet street is darker and slicker, snow lies
          on whatever faces the sky, and roofs hold it long after the flakes
          stop. uSnow follows the board's own snow depth, so the two views agree
          about how much has fallen. */
-      float up = clamp(n.y, 0.0, 1.0);
       float flat2 = up * up;
       if (uWet > 0.002) {
         c *= 1.0 - 0.26 * uWet * flat2;
@@ -165,6 +225,80 @@ const Sofia3D = (() => {
       float fog = clamp((length(vPos - uEye) - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
       gl_FragColor = vec4(mix(c, uFogCol, fog), 1.0);
     }`;
+
+
+  /* The normal maps, drawn once at boot: brick, limestone ashlar and roof
+     tile. Each one is a height field first and its normals come from that
+     field's own gradient, so a brick's bevel, the mortar between the courses
+     and the lip of a roof tile all agree with each other.
+
+     They are three textures and not one atlas on purpose. An atlas has to be
+     wrapped with fract(), and fract() breaks the derivative the sampler uses
+     to choose a mip, which draws a bright seam along every tile edge. Three
+     small textures wrap on their own, and a face needs only the one it is
+     made of.
+
+     One tile covers half a world unit — three metres — so a brick course is
+     about twenty pixels and stays legible at street zoom. */
+  const BUMP_SIZE = 256;
+  function bumpCanvas(kind) {
+    const S = BUMP_SIZE;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(S, S);
+    const h = new Float32Array(S * S);
+    const hash = (x, y) => {
+      let v = (x | 0) * 374761393 + (y | 0) * 668265263;
+      v = (v ^ (v >> 13)) * 1274126177;
+      return ((v ^ (v >> 16)) >>> 0) / 4294967296;
+    };
+    /* value noise on a wrapping lattice, so the tile has no seam */
+    const vnoise = (u, v, f) => {
+      const x = u * f, y = v * f;
+      const x0 = Math.floor(x), y0 = Math.floor(y);
+      const fx = x - x0, fy = y - y0;
+      const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      const w = (a, b) => hash(((a % f) + f) % f, ((b % f) + f) % f);
+      const a = w(x0, y0) + (w(x0 + 1, y0) - w(x0, y0)) * sx;
+      const b = w(x0, y0 + 1) + (w(x0 + 1, y0 + 1) - w(x0, y0 + 1)) * sx;
+      return a + (b - a) * sy;
+    };
+    const frac = v => v - Math.floor(v);
+    /* courses in a running bond: the face stands proud, the joint is a trench */
+    const courses = (u, v, rows, cols, jointY, jointX, face) => {
+      const off = (Math.floor(v * rows) & 1) * .5;
+      const fy = frac(v * rows), fx = frac(u * cols + off);
+      if (fy < jointY || fx < jointX) return .14 + vnoise(u, v, 64) * .1;
+      const edge = Math.min(fy, 1 - fy, fx, 1 - fx);
+      return face + Math.min(edge, .25) * .55 + vnoise(u, v, 44) * .09;
+    };
+    const fn = kind === 'brick' ? (u, v) => courses(u, v, 12, 6, .14, .06, .62)
+      : kind === 'stone' ? (u, v) => courses(u, v, 5, 3, .07, .035, .78)
+      : (u, v) => {
+        /* roof tiles: courses of barrel tiles, each row lapping the last */
+        const rows = 7, fy = frac(v * rows), fx = frac(u * 8);
+        const barrel = Math.sin(fx * Math.PI);
+        const lip = Math.min(fy, (1 - fy) * 1.6);
+        return .22 + barrel * .55 * Math.min(1, lip * 3.4) + vnoise(u, v, 48) * .09;
+      };
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) h[y * S + x] = fn(x / S, y / S);
+    /* the gradient of the height, wrapped, becomes the normal */
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const at = (dx, dy) => h[((y + dy + S) % S) * S + ((x + dx + S) % S)];
+        const nx = (at(-1, 0) - at(1, 0)) * 5.4, ny = (at(0, -1) - at(0, 1)) * 5.4, nz = 1;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        const o = (y * S + x) * 4;
+        img.data[o] = (nx / l * .5 + .5) * 255;
+        img.data[o + 1] = (ny / l * .5 + .5) * 255;
+        img.data[o + 2] = (nz / l * .5 + .5) * 255;
+        img.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return cv;
+  }
 
   /* depth only, packed into an RGBA8 target so it runs on every WebGL1 device */
   const DEPTH_VERT = `
@@ -508,6 +642,8 @@ const Sofia3D = (() => {
   }
   let depthProg = null, depthLoc = null, instProg = null, instLoc = null, ext = null;
   let fbo = null, shadowTex = null, shadowSize = 0, shadowOK = false, shadowFrame = 0;
+  /* the wall relief: one atlas, and a flag a slow phone can switch off */
+  let bumpTex = null, bump = true, slowBump = 0;
   let boxV = null, instOff = null, instSize = null, instTint = null, instN = 0;
   const instOffA = [], instSizeA = [], instTintA = [];
   let wxBuf = null, wxV = [], wxN = 0, flash = 0, onTap = null;
@@ -570,48 +706,94 @@ const Sofia3D = (() => {
     quad([x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [0, 0, 1], shade(col, .9), em);
     quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [-1, 0, 0], shade(col, .86), em);
     quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], shade(col, .8), em);
-    if (win) windows(x0, z0, x1, z1, y0, y1);
+    if (win) windows(x0, z0, x1, z1, y0, y1, col);
   }
 
   const GLASS = rgb('#2c3a4a'), GLASS_LIT = rgb('#ffd48a');
 
   const FRAME = rgb('#efe7d6');
 
-  /* a pane with a frame round it, a mullion and a sill: at arm's length the
-     difference between a wall with holes and a wall with windows */
-  function windows(x0, z0, x1, z1, y0, y1) {
+  /* A window is a hole into a room, not a decal on a wall. The frame stands
+     proud of the wall, four reveals step back from it, the glass sits halfway
+     down, and behind the glass is a lit interior: a floor line, a curtain, a
+     lamp. The camera looks down at 30 degrees, so the dark top reveal is the
+     thing that reads as depth. */
+  function windows(x0, z0, x1, z1, y0, y1, wall) {
     const floors = Math.min(5, Math.max(1, Math.round((y1 - y0) / .5)));
     const fh = (y1 - y0) / floors;
     const near = detail <= 1;
+    /* 16-bit depth buffers on phones resolve about 2 cm at the far plane used
+       here, so every step is at least that */
+    const OUT = .13, GLASSY = .085, BACK = .03;
+    const inner = shade(mix(wall || FRAME, [.07, .06, .09], .84), 1);
+    const innerLit = rgb('#e8b877');
+    const revealTop = shade(inner, .55), revealBot = shade(inner, 1.9);
+    const CURTAIN = [rgb('#d8c7c0'), rgb('#c3b0a4'), rgb('#9fb3a8'), rgb('#b9a6bd')];
     const face = (u0, u1, at, along, n) => {
       const cols = Math.min(3, Math.max(1, Math.round(Math.abs(u1 - u0) / .45)));
       const w = (u1 - u0) / cols;
-      /* 16-bit depth buffers on phones resolve about 2 cm at the far plane
-         used here, so a pane 3 mm proud of its frame came out as static */
-      const out = along === 'x' ? (n[2] > 0 ? .03 : -.03) : (n[0] > 0 ? .03 : -.03);
+      const dir = along === 'x' ? (n[2] > 0 ? 1 : -1) : (n[0] > 0 ? 1 : -1);
+      /* a quad in this wall plane, `d` metres along the face normal */
+      const rect = (ua, ub, ya, yb, d, nn, col, em) => {
+        if (along === 'x') quad([ua, ya, at + d], [ub, ya, at + d], [ub, yb, at + d], [ua, yb, at + d], nn, col, em);
+        else quad([at + d, ya, ua], [at + d, ya, ub], [at + d, yb, ub], [at + d, yb, ua], nn, col, em);
+      };
+      /* a side of the reveal: spans the depth from the frame to the back */
+      const side = (u, ya, yb, d0, d1, nn, col) => {
+        if (along === 'x') quad([u, ya, at + d0], [u, yb, at + d0], [u, yb, at + d1], [u, ya, at + d1], nn, col);
+        else quad([at + d0, ya, u], [at + d0, yb, u], [at + d1, yb, u], [at + d1, ya, u], nn, col);
+      };
+      /* the head and the sill of the reveal */
+      const head = (ua, ub, y, d0, d1, nn, col) => {
+        if (along === 'x') quad([ua, y, at + d0], [ub, y, at + d0], [ub, y, at + d1], [ua, y, at + d1], nn, col);
+        else quad([at + d0, y, ua], [at + d0, y, ub], [at + d1, y, ub], [at + d1, y, ua], nn, col);
+      };
       for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) {
         const a = u0 + w * (c + .5) - w * .2, b = u0 + w * (c + .5) + w * .2;
         const yb = y0 + fh * f + fh * .32, yt = yb + fh * .4;
         const k = Math.abs(Math.sin((u0 * 12.9898 + at * 78.233 + f * 3.7 + c * 9.1) * 43758.5)) % 1;
-        const em = k > .28 ? .35 + k * .65 : 0;
-        const at2 = at + out * .4, at3 = at + out;
-        if (along === 'x') {
-          quad([a - .017, yb - .02, at2], [b + .017, yb - .02, at2], [b + .017, yt + .02, at2], [a - .017, yt + .02, at2], n, FRAME);
-          quad([a, yb, at3], [b, yb, at3], [b, yt, at3], [a, yt, at3], n, GLASS, em);
-          if (near) {
-            const m = (a + b) / 2;
-            quad([m - .006, yb, at3 + out * .3], [m + .006, yb, at3 + out * .3], [m + .006, yt, at3 + out * .3], [m - .006, yt, at3 + out * .3], n, FRAME);
-            box(a - .022, at, b + .022, at + out * 1.4, yb - .032, yb - .012, FRAME, false);
-          }
-        } else {
-          quad([at2, yb - .02, a - .017], [at2, yb - .02, b + .017], [at2, yt + .02, b + .017], [at2, yt + .02, a - .017], n, FRAME);
-          quad([at3, yb, a], [at3, yb, b], [at3, yt, b], [at3, yt, a], n, GLASS, em);
-          if (near) {
-            const m = (a + b) / 2;
-            quad([at3 + out * .3, yb, m - .006], [at3 + out * .3, yb, m + .006], [at3 + out * .3, yt, m + .006], [at3 + out * .3, yt, m - .006], n, FRAME);
-            box(at, a - .022, at + out * 1.4, b + .022, yb - .032, yb - .012, FRAME, false);
+        const litRoom = k > .28;
+        const em = litRoom ? .35 + k * .65 : 0;
+        const o = OUT * dir, gl_ = GLASSY * dir, bk = BACK * dir;
+        const o2 = (OUT + .02) * dir;
+
+        /* the room behind the glass */
+        rect(a, b, yb, yt, bk, n, inner);
+        /* a floor line just inside the sill, and the warm wash of a lit lamp */
+        rect(a, b, yb, yb + (yt - yb) * .22, bk + .004 * dir, n, litRoom ? shade(innerLit, .34) : shade(inner, 1.35));
+        if (litRoom) rect(a, b, yb + (yt - yb) * .22, yt, bk + .002 * dir, n, shade(inner, 1.25), em * .8);
+        /* the four reveals, darkest at the head, brightest on the sill */
+        head(a, b, yt, o, bk, [0, -1, 0], revealTop);
+        head(a, b, yb, o, bk, [0, 1, 0], revealBot);
+        side(a, yb, yt, o, bk, along === 'x' ? [1, 0, 0] : [0, 0, 1], shade(inner, .8));
+        side(b, yb, yt, o, bk, along === 'x' ? [-1, 0, 0] : [0, 0, -1], shade(inner, 1.5));
+        /* curtains pulled to the sides, only where they can be seen */
+        if (near) {
+          const cc = CURTAIN[(Math.floor(k * 97) + f + c) % CURTAIN.length];
+          const cw = (b - a) * .19;
+          rect(a, a + cw, yb, yt - (yt - yb) * .04, bk + .008 * dir, n, cc);
+          rect(b - cw, b, yb, yt - (yt - yb) * .04, bk + .008 * dir, n, cc);
+          /* a plant on the sill, in silhouette against the room */
+          if (k > .62) {
+            const p0 = a + (b - a) * .18, p1 = a + (b - a) * .34;
+            if (along === 'x') box(p0, at + bk, p1, at + bk + .026 * dir, yb, yb + .022, rgb('#3f5a3a'), false);
+            else box(at + bk, p0, at + bk + .026 * dir, p1, yb, yb + .022, rgb('#3f5a3a'), false);
           }
         }
+        /* the glass, a touch brighter at the top where it catches the sky */
+        rect(a, b, yb, yt, gl_, n, GLASS, em);
+        rect(a, b, (yb + yt) / 2, yt, gl_ + .002 * dir, n, shade(GLASS, 1.35), em * .55);
+        /* the frame: four strips standing proud, and the bars in the opening */
+        rect(a - .022, b + .022, yt, yt + .022, o, n, FRAME);
+        rect(a - .022, b + .022, yb - .022, yb, o, n, FRAME);
+        rect(a - .022, a, yb, yt, o, n, FRAME);
+        rect(b, b + .022, yb, yt, o, n, FRAME);
+        const m = (a + b) / 2;
+        rect(m - .006, m + .006, yb, yt, o2, n, FRAME);
+        if (near) rect(a, b, (yb + yt) / 2 - .005, (yb + yt) / 2 + .005, o2, n, FRAME);
+        /* the sill outside and the lintel above */
+        if (along === 'x') box(a - .03, at, b + .03, at + (OUT + .04) * dir, yb - .032, yb - .012, FRAME, false);
+        else box(at, a - .03, at + (OUT + .04) * dir, b + .03, yb - .032, yb - .012, FRAME, false);
       }
     };
     face(x0 + .06, x1 - .06, z0 - .01, 'x', [0, 0, -1]);
@@ -809,14 +991,78 @@ const Sofia3D = (() => {
     }
   }
 
-  /* a balcony with a slab and three rails, hung on the front wall */
+  const WOOD = rgb('#8a6a4a'), CLOTH = [rgb('#e9e2d4'), rgb('#cfd8e2'), rgb('#e8cfc4'), rgb('#cfe0d2')];
+
+  /* A balcony with a slab, a railing and the things people actually keep on
+     one. Furniture scale is set by the sill: a chair seat is as high as the
+     window sill, the table a hand above it. Only near balconies get the small
+     props — at 60 metres they are sub-pixel and cost triangles for nothing. */
   function balcony(cx, z, w, y, col) {
-    box(cx - w / 2, z - .02, cx + w / 2, z + .22, y, y + .05, shade(col, 1.04), false);
-    for (let i = 0; i < 3; i++) {
-      const px = cx - w / 2 + .03 + i * (w - .06) / 2;
-      box(px - .012, z + .18, px + .012, z + .2, y + .05, y + .22, shade(col, .88), false);
+    const near = detail >= 1;
+    /* the floor is .5 units to three metres, so a metre is a sixth of a unit:
+       everything below is the size of the real thing, not a doll's house */
+    const M = 1 / 6;
+    const D = .34;                        /* a 2 m balcony */
+    const x0 = cx - w / 2, x1 = cx + w / 2, fy = y + .05, rz = z + D - .02;
+    const k = Math.abs(Math.sin(cx * 12.9898 + z * 78.233 + y * 3.7)) % 1;
+    const railTop = y + 1.05 * M;
+    box(x0, z - .02, x1, z + D, y, fy, shade(col, 1.04), false);
+    box(x0, rz - .012, x1, rz + .012, railTop - .03 * M, railTop, shade(col, .92), false);
+    const posts = near ? 5 : 3;
+    for (let i = 0; i < posts; i++) {
+      const px = x0 + .02 + i * (w - .04) / (posts - 1);
+      box(px - .011, rz - .008, px + .011, rz + .008, fy, railTop - .03 * M, shade(col, .88), false);
     }
-    box(cx - w / 2, z + .18, cx + w / 2, z + .2, y + .21, y + .24, shade(col, .92), false);
+    /* a flower box along the rail: the thing every Sofia balcony has, and the
+       only prop that reads from straight above */
+    box(x0 + .04, rz - .045, x1 - .04, rz + .025, railTop, railTop + .09 * M, rgb('#9a6448'), false);
+    for (let i = 0; i < 5; i++) {
+      const fx = x0 + .06 + i * (w - .12) / 4;
+      box(fx - .012, rz - .035, fx + .012, rz + .015, railTop + .09 * M, railTop + .17 * M,
+          i % 2 ? rgb('#5d8a4d') : (k > .5 ? rgb('#c4553f') : rgb('#d8a3b4')), false);
+    }
+    if (!near) return;
+    /* three horizontal bars, the railing every Sofia block has: vertical
+       balusters would hide the table, and a railing you cannot see through
+       makes the furniture pointless */
+    for (let i = 1; i <= 3; i++) {
+      const ry = fy + (railTop - fy) * (i / 3.4);
+      box(x0 + .02, rz - .005, x1 - .02, rz + .005, ry, ry + .012, shade(col, .97), false);
+    }
+    /* a table and two chairs, set back against the wall where the eye lands */
+    const tx = cx + (w > .5 ? -w * .12 : 0), tz = z + .1;
+    const th = fy + .75 * M, tw = .78 * M;
+    box(tx - tw / 2, tz - tw * .34, tx + tw / 2, tz + tw * .34, th, th + .05 * M, WOOD, false);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1])
+      box(tx + sx * (tw * .42) - .005, tz + sz * (tw * .27) - .005, tx + sx * (tw * .42) + .005, tz + sz * (tw * .27) + .005, fy, th, shade(WOOD, .82), false);
+    for (const sx of [-1, 1]) {
+      const chx = tx + sx * .105, chz = tz + .04, sh = fy + .45 * M, cw = .46 * M;
+      box(chx - cw / 2, chz - cw / 2, chx + cw / 2, chz + cw / 2, sh, sh + .05 * M, shade(WOOD, 1.08), false);
+      box(chx - cw / 2, chz + cw / 2, chx + cw / 2, chz + cw / 2 + .012, sh + .05 * M, fy + .95 * M, shade(WOOD, .95), false);
+      for (const lx of [-1, 1]) for (const lz of [-1, 1])
+        box(chx + lx * (cw * .4) - .004, chz + lz * (cw * .4) - .004, chx + lx * (cw * .4) + .004, chz + lz * (cw * .4) + .004, fy, sh, shade(WOOD, .78), false);
+    }
+    /* a potted plant in the free corner, 1.2 m to the leaf */
+    const px2 = x1 - .07, pz2 = z + .1;
+    cylinder(px2, pz2, fy, fy + .4 * M, .022, 6, rgb('#a4654a'));
+    box(px2 - .022, pz2 - .022, px2 + .022, pz2 + .022, fy + .4 * M, fy + 1.2 * M, rgb('#4f7a44'), false);
+    box(px2 - .032, pz2 - .015, px2 + .032, pz2 + .015, fy + .55 * M, fy + .95 * M, rgb('#5d8a4d'), false);
+    /* washing on a line across the front, on some balconies only */
+    if (k > .45) {
+      const ly = fy + 1.55 * M;
+      box(x0 + .03, rz - .003, x1 - .03, rz + .003, ly, ly + .006, rgb('#8d8a84'), false);
+      for (let i = 0; i < 3; i++) {
+        const wx = x0 + .09 + i * (w - .18) / 3, ww = .05 - (i % 2) * .012;
+        const cc = CLOTH[(Math.floor(k * 41) + i) % CLOTH.length];
+        box(wx - ww / 2, rz - .004, wx + ww / 2, rz + .004, ly - .42 * M + (i % 2) * .06 * M, ly, cc, false);
+      }
+    }
+    /* a parasol over the table, on the sunny balconies */
+    if (k > .7) {
+      const sy = fy + 1.9 * M;
+      cylinder(tx, tz, fy, sy, .005, 5, rgb('#6f6a60'));
+      cone(tx, tz, sy, .11, .07, 8, k > .85 ? rgb('#c4553f') : rgb('#5f7f9c'));
+    }
   }
 
   function antenna(x, z, y) {
@@ -2525,6 +2771,10 @@ const Sofia3D = (() => {
     if (performance.now() - bootT < 2500) return frameMs;
     if (postOK && frameMs > 32) { if (++slowFrames > 120) { postOK = false; slowFrames = 0; } }
     else slowFrames = 0;
+    /* the relief is the last thing to go on a phone that cannot hold the
+       frame rate: a flat wall costs nothing and beats a stuttering one */
+    if (bump && frameMs > 40) { if (++slowBump > 180) { bump = false; slowBump = 0; } }
+    else slowBump = 0;
     return frameMs;
   }
 
@@ -2636,6 +2886,15 @@ const Sofia3D = (() => {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowTex);
     gl.uniform1i(loc.shadow, 0);
+    for (let i = 0; i < 3; i++) {
+      gl.activeTexture(gl.TEXTURE1 + i);
+      gl.bindTexture(gl.TEXTURE_2D, bumpTex ? bumpTex[i] : null);
+    }
+    gl.uniform1i(loc.brick, 1);
+    gl.uniform1i(loc.stone, 2);
+    gl.uniform1i(loc.tile, 3);
+    gl.uniform1f(loc.bump, bump ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0);
     drawCity(eye);
     bind(dbuf, dynV.length);
     drawInstanced(mvp, sk);
@@ -2850,9 +3109,23 @@ const Sofia3D = (() => {
         shadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
         fogK: gl.getUniformLocation(prog, 'uFogK'),
         snow: gl.getUniformLocation(prog, 'uSnow'), wet: gl.getUniformLocation(prog, 'uWet'),
+        brick: gl.getUniformLocation(prog, 'uBrick'), stone: gl.getUniformLocation(prog, 'uStone'),
+        tile: gl.getUniformLocation(prog, 'uTile'), bump: gl.getUniformLocation(prog, 'uBump'),
         pos: gl.getAttribLocation(prog, 'aPos'), nrm: gl.getAttribLocation(prog, 'aNrm'),
         col: gl.getAttribLocation(prog, 'aCol'), em: gl.getAttribLocation(prog, 'aEm')
       };
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      bumpTex = ['brick', 'stone', 'tile'].map(kind => {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bumpCanvas(kind));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        return tex;
+      });
       const link = (vs, fs) => {
         const pr = gl.createProgram();
         gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs));
@@ -3027,6 +3300,9 @@ const Sofia3D = (() => {
     get ssao() { return ssao; },
     set ssao(v) { ssao = !!v; },
     get ssaoSupported() { return ssaoOK; },
+    /* the wall relief (brick, plaster, roof tiles): off costs no tap at all */
+    get bump() { return bump; },
+    set bump(v) { bump = !!v; },
     /* what the renderer thinks of this device, for the settings sheet */
     get diag() {
       let renderer = '', vendor = '', glver = '';

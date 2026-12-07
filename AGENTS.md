@@ -196,8 +196,9 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
 
 ## Versioning / release
 
-1. Bump `VERSION` in `tools/build-apk.sh` and `versionCode`/`versionName` in
-   `android/AndroidManifest.xml`.
+1. Bump `VERSION` in `tools/build-apk.sh`, `versionCode`/`versionName` in
+   `android/AndroidManifest.xml`, and `version` in `game/js/main.js` (it is what
+   the in-game settings sheet shows).
 2. `bash tools/build-apk.sh`.
 3. Create a GitHub release tagged `v<version>` and upload `dist/*.apk`.
 4. The README links to `/releases/latest`, so no README edit is needed.
@@ -293,6 +294,31 @@ installed ones.
   procedural geometry entirely. Models are authored for a 3×3 plot, ground at
   y=0, and fitted by their bounding box, so re-run the generator after changing
   one.
+- **Facades: depth, furniture and material.** Three passes do the work at street
+  zoom, all inside `facade()`/`balcony()` in `render3d.js`:
+  - `windows()` draws a real hole, not a painted rectangle: the frame stands
+    proud of the wall, four reveals step back to a glass plane set halfway
+    down, and behind the glass sit a floor line, a curtain and a silhouetted
+    plant or lamp. The interior is unlit when the room is dark and warm when it
+    is lit, so a window reads as a room from an angle.
+  - `balcony()` hangs a slab 2 m deep with a railing of three horizontal bars
+    (not balusters — a fence you cannot see through makes the furniture
+    pointless) and fills it with props at real sizes: a table and two chairs, a
+    flower box on the rail, a potted plant, a parasol and a line of washing,
+    each chosen from a hash of the balcony's position so no two match.
+    `const M = 1/6` is the metre: a floor is .5 units to 3 m, so anything
+    smaller than `M` is doll's-house furniture and reads as nothing.
+  - Wall relief is a normal map, not a texture: `bumpCanvas('brick' | 'stone'
+    | 'tile')` builds a height field at boot and takes its normals from the
+    field's own gradient. Three separate textures, **never one atlas** — an
+    atlas has to be wrapped with `fract()`, and `fract()` breaks the derivative
+    the sampler uses to choose a mip, which draws a bright seam along every
+    tile edge. One tap per face, chosen by the face normal and the wall paint
+    (warm render is brick, pale limestone is ashlar, the rest plaster), plus a
+    cavity term so mortar reads even out of the sun. The ground is skipped: it
+    covers half the screen and has its own grain. `Sofia3D.bump` turns it off,
+    and `noteFrame()` does that by itself on a phone that cannot hold 25 fps.
+
 - Camera model: `cam = { yaw, pitch, dist, tx, ty, tz }`, eye on a sphere around
   the target, `perspective(.72, w/h, .5, 700)`. `groundAt(px, py)` unprojects a
   tap onto y=0 and returns the tile — that is what `orbit()` uses for picking.
