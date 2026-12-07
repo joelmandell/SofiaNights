@@ -20,7 +20,11 @@ const TRAM_WIRE_H = 16.6;
 const TL_CYCLE = 16;               // seconds for a full red/amber/green round
 const TL_CORNERS = [[46.78, 46.78], [49.22, 46.78], [49.22, 49.22], [46.78, 49.22]];
 const TL_H = 13.5;
-const TRAM_STOP_X = 49.5;    // the shelter on the boulevard platform
+const QUEUE_SHOPS = new Set(['bakery', 'kiosk', 'grocery', 'cafe', 'pharmacy', 'breadfactory', 'brewery', 'halite']);
+const DOOR_ONLY = new Set(['library', 'theater', 'school', 'clinic', 'hospital', 'metro', 'stadium',
+  'gym', 'museum', 'church', 'police', 'firestation', 'office', 'mall', 'cityhall', 'university', 'pool']);
+const TRAM_STOP_X = 49.5;
+const MAX_QUEUE = 8;    // the shelter on the boulevard platform
 const CAR_LO = 39, CAR_HI = 56;          // the stretch of lane cars drive
 const CAR_STOP_LO = 45.5, CAR_STOP_HI = 50.5;  // bumper position when waiting
 
@@ -182,6 +186,7 @@ class Renderer {
     this.nightQueue = [];
     this.floats = [];
     this.peds = [];
+    this.flashes = [];
     this.cars = [];
     this.tram = { t: 0, dir: 1, wait: 0, dwell: 0, pass: 0, stopped: -1 };
     this.birds = [];
@@ -245,9 +250,10 @@ class Renderer {
   }
 
   makePed(x, y) {
-    const t = this.randomWalkTile();
+    const t = this.walkPoint(this.randomWalkTile());
     return {
-      x, y, tx: t.x + .5, ty: t.y + .5,
+      x, y, tx: t.x, ty: t.y,
+      state: 'walk', dest: null, qSlot: -1, timer: 0, tourist: Math.random() < .18,
       sp: .5 + Math.random() * .6, ph: Math.random() * 6.28,
       sh: PED_SHIRT[(Math.random() * PED_SHIRT.length) | 0],
       tr: PED_TROUSER[(Math.random() * PED_TROUSER.length) | 0],
@@ -256,9 +262,27 @@ class Renderer {
     };
   }
 
+  /* somebody in the road ahead of this car? then it waits */
+  pedInLane(c, np) {
+    const h = c.axis === 'h';
+    const x = h ? lerp(CAR_LO, CAR_HI, np) : (c.dir > 0 ? 47.72 : 48.28);
+    const y = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, np);
+    const fx = h ? c.dir : 0, fy = h ? 0 : c.dir;
+    for (const p of this.peds) {
+      if (p.state === 'inside' || p.boarding) continue;
+      const dx = p.x - x, dy = p.y - y;
+      const along = dx * fx + dy * fy;
+      if (along < -.25 || along > 1.15) continue;
+      const lat = Math.abs(dx * fy - dy * fx);
+      if (lat < .42) return true;
+    }
+    return false;
+  }
+
   /* is this spot inside a moving car or the tram? */
   vehicleAt(x, y) {
     for (const c of this.cars) {
+      if (c.hold) continue;          // it is waiting for us, it will not roll on
       const h = c.axis === 'h';
       const cx = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
       const cy = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
@@ -442,28 +466,11 @@ class Renderer {
     }
     // pedestrians
     for (const p of this.peds) {
-      const dx = p.tx - p.x, dy = p.ty - p.y;
-      const d = Math.hypot(dx, dy);
-      if (d < .08) {
-        const t = this.randomWalkTile();
-        p.tx = t.x + .5; p.ty = t.y + .5;
-      } else {
-        const step = p.sp * dt;
-        const nx = p.x + dx / d * step, ny = p.y + dy / d * step;
-        /* look a little ahead, and never step into a car or the tram */
-        const lx = nx + dx / d * .14, ly = ny + dy / d * .14;
-        const clear = p.boarding || p.off > 0 || !this.vehicleAt(lx, ly);
-        if (clear) {
-          p.x = nx; p.y = ny; p.ph += dt * 7;
-          p.wait = 0;
-          if (p.off > 0) p.off -= dt;
-          if (p.boarding && d < .1) p.gone = true;
-        } else {
-          p.wait = (p.wait || 0) + dt;
-          p.ph += dt * .9;          // idle sway while standing
-        }
-      }
+      if (p.boarding && Math.hypot(p.tx - p.x, p.ty - p.y) < .1) { p.gone = true; continue; }
+      this.updatePed(p, dt);
     }
+    for (const f of this.flashes) f.t += dt;
+    this.flashes = this.flashes.filter(f => f.t < 2.6);
     if (this.peds.some(p => p.gone)) {
       const gone = this.peds.filter(p => p.gone).length;
       this.peds = this.peds.filter(p => !p.gone);
@@ -504,6 +511,8 @@ class Renderer {
           np = (line - CAR_LO) / (CAR_HI - CAR_LO);
         }
       }
+      c.hold = this.pedInLane(c, np);
+      if (c.hold) np = c.p;
       c.p = np;
       if (c.p > 1) { c.p = 1; c.dir = -1; }
       if (c.p < 0) { c.p = 0; c.dir = 1; }
@@ -960,6 +969,201 @@ class Renderer {
     return hi - lo > 2 ? [lo, hi] : [0, 0];
   }
 
+  /* ---------- where buildings are entered, and who waits outside ---------- */
+  walkable(x, y) {
+    const g = this.g;
+    const ix = Math.floor(x), iy = Math.floor(y);
+    if (ix < 0 || iy < 0 || ix >= GRID || iy >= GRID) return false;
+    const k = g.idx(ix, iy);
+    return !g.occ[k] && !g.blocked[k];
+  }
+
+  doorOf(b) {
+    const cache = this._doors || (this._doors = {});
+    const key = b.x + ',' + b.y + ',' + b.w + ',' + b.h;
+    if (cache[key]) return cache[key];
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const cands = [[cx, b.y + b.h + .45], [b.x + b.w + .45, cy], [b.x - .45, cy], [cx, b.y - .45]];
+    for (const [x, y] of cands) {
+      if (this.walkable(x, y)) { cache[key] = { x, y, ox: x - cx, oy: y - cy }; return cache[key]; }
+    }
+    cache[key] = { x: cx, y: b.y + b.h + .45, ox: 0, oy: 1 };
+    return cache[key];
+  }
+
+  /* slot i of the line, walking away from the counter */
+  queuePoint(b, i) {
+    const d = this.doorOf(b);
+    const n = Math.hypot(d.ox, d.oy) || 1;
+    const ux = d.ox / n, uy = d.oy / n;
+    const gap = .46 + i * .36;
+    let x = d.x + ux * gap, y = d.y + uy * gap;
+    if (!this.walkable(x, y)) {            // the line turns the corner
+      x = d.x - uy * gap * .85; y = d.y + ux * gap * .85;
+    }
+    if (this.onCarriageway(x, y)) {        // and never stands in the road
+      const kerb = y < 48 ? 47.08 : 48.92;
+      y = kerb; x = d.x + (i + 1) * .38 * (x > d.x ? 1 : -1);
+    }
+    return { x, y };
+  }
+
+  queueTail(b) {
+    return (b.queue ? b.queue.length : 0);
+  }
+
+  serviceBuildings() {
+    const g = this.g;
+    return g.buildings.filter(b => b.state !== 'build' &&
+      (QUEUE_SHOPS.has(b.type) || DOOR_ONLY.has(b.type)));
+  }
+
+  photoSpots() {
+    return this.g.buildings.filter(b => b.state !== 'build' &&
+      (b.cat === 'landmark' || b.type === 'theater' || b.type === 'stadium' || b.type === 'museum'));
+  }
+
+  /* a spot in front of a landmark to stand and photograph from */
+  photoPoint(b) {
+    const d = this.doorOf(b);
+    const n = Math.hypot(d.ox, d.oy) || 1;
+    return { x: d.x + d.ox / n * 1.1, y: d.y + d.oy / n * 1.1 };
+  }
+
+  moveTo(p, tx, ty, dt, tol) {
+    const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+    if (d < (tol || .1)) return d;
+    const step = Math.min(p.sp * dt, d);
+    const nx = p.x + dx / d * step, ny = p.y + dy / d * step;
+    const lx = nx + dx / d * .14, ly = ny + dy / d * .14;
+    if (p.boarding || p.off > 0 || !this.vehicleAt(lx, ly)) {
+      p.x = nx; p.y = ny; p.ph += dt * 7; p.wait = 0;
+      if (p.off > 0) p.off -= dt;
+    } else {
+      p.wait = (p.wait || 0) + dt;
+      p.ph += dt * .9;
+    }
+    return d;
+  }
+
+  /* the middle of the boulevard is for cars; people walk the kerb */
+  walkPoint(t) {
+    let x = t.x + .5, y = t.y + .5;
+    const g = this.g;
+    const hLane = (t.y === 47 || t.y === 48) && g.road[g.idx(t.x, t.y)] === 1;
+    const vLane = (t.x === 47 || t.x === 48) && g.road[g.idx(t.x, t.y)] === 1;
+    if (hLane && !vLane) y = t.y === 47 ? t.y + .06 : t.y + .94;
+    else if (vLane && !hLane) x = t.x === 47 ? t.x + .06 : t.x + .94;
+    return { x, y };
+  }
+
+  onCarriageway(x, y) {
+    const g = this.g;
+    const ix = Math.floor(x), iy = Math.floor(y);
+    if (ix < 0 || iy < 0 || ix >= GRID || iy >= GRID) return false;
+    if (g.road[g.idx(ix, iy)] !== 1) return false;
+    const h = (iy === 47 || iy === 48) && Math.abs(y - (iy + .5)) < .34;
+    const v = (ix === 47 || ix === 48) && Math.abs(x - (ix + .5)) < .34;
+    return h || v;
+  }
+
+  pedNewWalk(p) {
+    p.state = 'walk'; p.dest = null; p.qSlot = -1; p.timer = 0; p.photo = 0;
+    if (p.tourist && Math.random() < .6) {
+      const spots = this.photoSpots();
+      if (spots.length) {
+        const b = spots[(Math.random() * spots.length) | 0];
+        const pt = this.photoPoint(b);
+        p.dest = b; p.photoSpot = true; p.tx = pt.x; p.ty = pt.y;
+        return;
+      }
+    }
+    if (Math.random() < .45) {
+      const shops = this.serviceBuildings().filter(b => !b.queue || b.queue.length < MAX_QUEUE);
+      if (shops.length) {
+        /* most people go to the shop on their own corner */
+        shops.sort((a, c) => Math.hypot(a.x + a.w / 2 - p.x, a.y + a.h / 2 - p.y) -
+                             Math.hypot(c.x + c.w / 2 - p.x, c.y + c.h / 2 - p.y));
+        const b = Math.random() < .62 ? shops[0] : shops[(Math.random() * shops.length) | 0];
+        p.dest = b; p.photoSpot = false;
+        const spot = QUEUE_SHOPS.has(b.type) ? this.queuePoint(b, this.queueTail(b)) : this.doorOf(b);
+        p.tx = spot.x; p.ty = spot.y;
+        return;
+      }
+    }
+    const t = this.randomWalkTile();
+    const wp = this.walkPoint(t);
+    p.photoSpot = false;
+    p.tx = wp.x; p.ty = wp.y;
+  }
+
+  pedArrive(p) {
+    const b = p.dest;
+    if (!b) { this.pedNewWalk(p); return; }
+    if (p.photoSpot) {
+      p.state = 'photo'; p.timer = 2.2 + Math.random() * 2.4; p.photo = p.timer;
+      this.flashes.push({ x: p.x, y: p.y, t: 0, delay: .6 + Math.random() * 1.2 });
+      return;
+    }
+    if (QUEUE_SHOPS.has(b.type)) {
+      if (!b.queue) b.queue = [];
+      if (b.queue.length >= MAX_QUEUE) { this.pedNewWalk(p); return; }
+      b.queue.push(p);
+      p.state = 'queue'; p.qSlot = b.queue.length - 1;
+      p.timer = 2.6 + Math.random() * 2.6;
+      return;
+    }
+    /* a building with no window: in you go */
+    p.state = 'inside'; p.timer = 2.5 + Math.random() * 3.5;
+    const d = this.doorOf(b);
+    p.x = d.x; p.y = d.y;
+  }
+
+  pedServed(p) {
+    const b = p.dest;
+    if (b && b.queue) {
+      const i = b.queue.indexOf(p);
+      if (i >= 0) b.queue.splice(i, 1);
+      for (let k = 0; k < b.queue.length; k++) b.queue[k].qSlot = k;
+    }
+    p.state = 'inside';
+    p.timer = 2.4 + Math.random() * 3.2;
+    if (b) { const d = this.doorOf(b); p.x = d.x; p.y = d.y; }
+  }
+
+  updatePed(p, dt) {
+    if (p.state === 'inside') {
+      p.timer -= dt;
+      if (p.timer <= 0) this.pedNewWalk(p);
+      return;
+    }
+    if (p.state === 'queue') {
+      const b = p.dest;
+      if (!b || !b.queue || b.queue.indexOf(p) < 0) { this.pedNewWalk(p); return; }
+      const slot = this.queuePoint(b, p.qSlot);
+      p.idle = true;
+      const d = this.moveTo(p, slot.x, slot.y, dt, .12);
+      if (d < .14) {
+        p.timer -= dt;
+        if (p.qSlot === 0 && p.timer <= 0) this.pedServed(p);
+      }
+      return;
+    }
+    if (p.state === 'photo') {
+      p.idle = true;
+      p.timer -= dt;
+      p.photo = Math.max(0, p.timer);
+      if (p.timer <= 0) this.pedNewWalk(p);
+      return;
+    }
+    p.idle = false;
+    const d = this.moveTo(p, p.tx, p.ty, dt, .1);
+    if (d < .12) {
+      if (p.dest) this.pedArrive(p);
+      else this.pedNewWalk(p);
+    }
+  }
+
   tramStopT() {
     const [a, b] = this.tramSpan();
     if (b - a < 2) return 0;
@@ -1125,6 +1329,34 @@ class Renderer {
       c.beginPath(); c.arc(fp.x, fp.y, 26 * z, 0, 7); c.fill();
       c.restore();
     }
+  }
+
+  /* a tourist's flash going off */
+  drawFlash(f) {
+    const t = f.t - f.delay;
+    if (t < 0 || t > .5) return;
+    const k = 1 - t / .5;
+    const c = this.ctx, z = this.z;
+    const s = this.worldToScreen(f.x, f.y, 7);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const R = (4 + 16 * (1 - k)) * z;
+    const g = c.createRadialGradient(s.x, s.y, 0, s.x, s.y, R);
+    g.addColorStop(0, `rgba(255,255,255,${.9 * k})`);
+    g.addColorStop(.35, `rgba(255,246,214,${.5 * k})`);
+    g.addColorStop(1, 'rgba(255,240,200,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(s.x, s.y, R, 0, 7); c.fill();
+    c.strokeStyle = `rgba(255,255,255,${.75 * k})`;
+    c.lineWidth = 1.6 * z;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + .4;
+      c.beginPath();
+      c.moveTo(s.x + Math.cos(a) * R * .55, s.y + Math.sin(a) * R * .55);
+      c.lineTo(s.x + Math.cos(a) * R * 1.5, s.y + Math.sin(a) * R * 1.5);
+      c.stroke();
+    }
+    c.restore();
   }
 
   /* zebra crossings + stop lines on the four approaches to the crossroads.
@@ -1323,8 +1555,8 @@ class Renderer {
     const c = this.ctx, z = this.z;
     const s = this.worldToScreen(p.x, p.y, 0);
     const K = 1.32, u = z * K;
-    const bob = Math.abs(Math.sin(p.ph)) * .7 * u;
-    const sw = Math.sin(p.ph) * 1.6 * u;
+    const bob = Math.abs(Math.sin(p.ph)) * .7 * u * (p.idle ? .25 : 1);
+    const sw = Math.sin(p.ph) * 1.6 * u * (p.idle ? .22 : 1);
     const base = s.y - bob;
     c.save();
     c.translate(s.x + 1.3 * u, s.y + .5 * u); c.scale(1, .5);
@@ -1360,6 +1592,18 @@ class Renderer {
     c.beginPath(); c.arc(s.x, base - 7.0 * u, 1.45 * u, Math.PI * 1.02, Math.PI * 1.98); c.fill();
     c.fillStyle = shadeHex(p.hr, .3);
     c.beginPath(); c.arc(s.x - .45 * u, base - 7.5 * u, .55 * u, 0, 7); c.fill();
+    if (p.photo > 0) {
+      /* camera held up to the face */
+      c.fillStyle = '#2b2f38';
+      c.fillRect(s.x - 1.5 * u, base - 6.5 * u, 3.0 * u, 2.0 * u);
+      c.fillStyle = '#141821';
+      c.beginPath(); c.arc(s.x, base - 5.5 * u, .62 * u, 0, 7); c.fill();
+      c.fillStyle = 'rgba(190,225,255,.75)';
+      c.beginPath(); c.arc(s.x - .2 * u, base - 5.7 * u, .2 * u, 0, 7); c.fill();
+      c.strokeStyle = p.sk; c.lineWidth = .95 * u;
+      c.beginPath(); c.moveTo(s.x - 1.3 * u, base - 4.6 * u); c.lineTo(s.x - 1.5 * u, base - 6.4 * u); c.stroke();
+      c.beginPath(); c.moveTo(s.x + 1.3 * u, base - 4.6 * u); c.lineTo(s.x + 1.5 * u, base - 6.4 * u); c.stroke();
+    }
   }
 
   drawObjects(r) {
@@ -1381,7 +1625,8 @@ class Renderer {
       if (p.x < r.x0 - 1 || p.x > r.x1 + 1 || p.y < r.y0 - 1 || p.y > r.y1 + 1) continue;
       list.push({ k: p.x + p.y, t: 'p', o: p });
     }
-    for (const p of this.peds) list.push({ k: p.x + p.y, t: 'ped', o: p });
+    for (const p of this.peds) if (p.state !== 'inside') list.push({ k: p.x + p.y, t: 'ped', o: p });
+    for (const f of this.flashes) list.push({ k: f.x + f.y + .01, t: 'flash', o: f });
     for (const car of this.cars) {
       const x = car.axis === 'h' ? lerp(39, 56, car.p) : (car.dir > 0 ? 47.72 : 48.28);
       const y = car.axis === 'h' ? (car.dir > 0 ? 47.72 : 48.28) : lerp(39, 56, car.p);
@@ -1405,6 +1650,7 @@ class Renderer {
       else if (it.t === 'p') this.drawProp(it.o);
       else if (it.t === 'ped') this.drawPed(it.o);
       else if (it.t === 'car') this.drawCar(it.o);
+      else if (it.t === 'flash') this.drawFlash(it.o);
       else if (it.t === 'rb') this.drawRivalBuilding(it.o);
       else if (it.t === 'tram') this.drawTram();
       else if (it.t === 'pole') this.drawTramPole(it.o);
@@ -1641,6 +1887,38 @@ class Renderer {
     }
   }
 
+  /* rain leaves the paving glassy */
+  drawWet() {
+    const w = this.g.liveWeather;
+    if (!w || (w.kind !== 'rain' && w.kind !== 'storm')) return;
+    const c = this.ctx;
+    const k = w.kind === 'storm' ? .16 : .11;
+    c.save();
+    c.globalCompositeOperation = 'screen';
+    const g = c.createLinearGradient(0, this.h * .25, 0, this.h);
+    g.addColorStop(0, 'rgba(120,150,190,0)');
+    g.addColorStop(.55, `rgba(126,158,196,${k * .7})`);
+    g.addColorStop(1, `rgba(150,180,214,${k})`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, this.w, this.h);
+    c.restore();
+  }
+
+  /* a soft edge so the eye stays on the city */
+  drawVignette() {
+    const c = this.ctx;
+    if (!this._vig || this._vigW !== this.w || this._vigH !== this.h) {
+      const g = c.createRadialGradient(this.w * .5, this.h * .48, Math.min(this.w, this.h) * .28,
+                                       this.w * .5, this.h * .48, Math.max(this.w, this.h) * .78);
+      g.addColorStop(0, 'rgba(10,6,18,0)');
+      g.addColorStop(.7, 'rgba(10,6,18,.10)');
+      g.addColorStop(1, 'rgba(10,6,18,.30)');
+      this._vig = g; this._vigW = this.w; this._vigH = this.h;
+    }
+    c.fillStyle = this._vig;
+    c.fillRect(0, 0, this.w, this.h);
+  }
+
   draw() {
     const c = this.ctx;
     this.drawSky();
@@ -1656,6 +1934,8 @@ class Renderer {
     this.drawFloats();
     this.drawWeather();
     this.drawTint();
+    this.drawWet();
+    this.drawVignette();
     this.drawLightning();
   }
 }

@@ -266,10 +266,12 @@ JS = r"""
   const carPos = c => 39 + c.p * 17;
   const drive = (vt, from, dir, secs) => {
     g.vt = vt;
+    const keep = __sn.renderer.peds; __sn.renderer.peds = [];
     __sn.renderer.cars = [{ axis: 'h', p: (from - 39) / 17, dir, sp: .06, col: '#c9483c' }];
     __sn.renderer.update(secs);
     const x = carPos(__sn.renderer.cars[0]);
     __sn.renderer.cars = [];
+    __sn.renderer.peds = keep;
     return x;
   };
   ok('red stops eastbound traffic', Math.abs(drive(11.2, 45.0, 1, 5) - 45.5) < .05, drive(11.2, 45.0, 1, 5));
@@ -329,7 +331,11 @@ JS = r"""
     const R = __sn.renderer;
     R.tram = { t: 0, dir: 1, wait: 0, dwell: 0, pass: 0, stopped: -1 };
     R.peds = [];
-    for (let i = 0; i < 5; i++) R.peds.push(R.makePed(49.2 + i * .15, 49.3));
+    for (let i = 0; i < 5; i++) {
+      const q = R.makePed(49.2 + i * .15, 49.3);
+      q.state = 'photo'; q.timer = 999; q.idle = true;
+      R.peds.push(q);
+    }
     let dwelled = false, boarded = 0;
     for (let i = 0; i < 900; i++) {
       R.update(.016);
@@ -337,6 +343,60 @@ JS = r"""
       boarded = Math.max(boarded, R.peds.filter(p => p.boarding).length);
     }
     return dwelled && boarded > 0;
+  })());
+
+  // ---- residents queue, enter, and photograph ----
+  ok('a car brakes for someone in the road', (() => {
+    const R = __sn.renderer, cars = R.cars, peds = R.peds;
+    R.cars = [{ axis: 'h', p: .1, dir: 1, sp: .06, col: '#c00' }];
+    R.peds = [{ x: 46, y: 47.72, tx: 46, ty: 47.72, sp: 0, ph: 0, state: 'photo', timer: 99,
+                sh: '#c33', tr: '#333', hr: '#222', sk: '#e8c' }];
+    for (let i = 0; i < 400; i++) R.update(.016);
+    const carX = lerp(39, 56, R.cars[0].p);
+    const okBrake = carX < 45.8;
+    R.cars = cars; R.peds = peds;
+    return okBrake;
+  })());
+  ok('a queue forms at the bakery', (() => {
+    const R = __sn.renderer, g = __sn.game;
+    g.place('bakery', 43, 44, true);
+    const b = g.buildings.find(x => x.type === 'bakery');
+    if (!b) return false;
+    const peds = R.peds;
+    R.peds = [];
+    for (let i = 0; i < 4; i++) {
+      const q = R.makePed(44.5, 47);
+      q.state = 'walk'; q.dest = b; q.photoSpot = false;
+      const d = R.doorOf(b);
+      q.tx = d.x; q.ty = d.y;
+      R.peds.push(q);
+    }
+    let peak = 0;
+    for (let i = 0; i < 600; i++) { R.update(.016); peak = Math.max(peak, (b.queue || []).length); }
+    const slots = [0, 1, 2].map(i => R.queuePoint(b, i));
+    const spread = Math.hypot(slots[0].x - slots[2].x, slots[0].y - slots[2].y) > .6;
+    R.peds = peds;
+    return peak >= 2 && spread && !R.onCarriageway(slots[0].x, slots[0].y);
+  })());
+  ok('a tourist photographs a landmark', (() => {
+    const R = __sn.renderer, g = __sn.game;
+    const b = g.buildings.find(x => x.type === 'nevsky');
+    if (!b) return false;
+    b.state = 'idle';
+    const peds = R.peds;
+    R.peds = []; R.flashes = [];
+    const pt = R.photoPoint(b);
+    const q = R.makePed(b.x, b.y + b.h + 2); q.tourist = true; q.state = 'walk'; q.dest = b;
+    q.tx = pt.x; q.ty = pt.y; q.photoSpot = true;
+    R.peds.push(q);
+    let peakFlash = 0, peaked = 0;
+    for (let i = 0; i < 900; i++) {
+      R.update(.016);
+      peakFlash = Math.max(peakFlash, R.flashes.length);
+      peaked = Math.max(peaked, q.photo > 0 ? 1 : 0);
+    }
+    R.peds = peds;
+    return peakFlash > 0 && peaked === 1;
   })());
   return R;
 }

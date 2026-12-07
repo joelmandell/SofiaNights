@@ -119,6 +119,13 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   dwells 3.4 s at `TRAM_STOP_X` once per pass and `tramDoors()` swaps riders:
   `p.off` peds step off and walk away, nearby peds get `p.boarding` and vanish
   at the door (replaced so the crowd count holds).
+- Life in the street is a state machine on each ped (`state` = `walk`, `queue`,
+  `inside`, `photo`). `pedNewWalk()` picks a target: a landmark to photograph
+  (tourists, 60% of the time), the nearest service building (45%, weighted 62%
+  toward the closest), or a random kerb tile. `queuePoint(b, i)` spaces the line
+  0.46 + 0.36*i tiles from the door, turns the corner when blocked, and clamps
+  out of the carriageway; `MAX_QUEUE` caps it at 8. `doorOf(b)` caches the first
+  walkable neighbour of the footprint.
 - Cars obey the signals: they share `trafficPhase()` with the lamps (corners 0/2
   = E-W, 1/3 = N-S) and clamp at `CAR_STOP_LO/HI` instead of stepping past, so a
   long frame cannot teleport one through a red light.

@@ -51,6 +51,18 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   never obvious, and the whole set is credited in-game under Settings → Music.
   City and tram ambience hum underneath, plus synthesised rain and wind that
   follow the weather.
+- **A city that queues** — residents pick the shop on their own corner and line
+  up at the window: banitsa bakeries, kiosks, the grocery, the café, the
+  pharmacy. The line shuffles forward as each customer is served, bends around
+  the corner when it gets long, and never stands in the road. Buildings without
+  a service window (the library, the theatre, the metro) take people in through
+  the door and let them out again a few seconds later.
+- **Tourists with cameras** — about one resident in five is a visitor. They walk
+  to a landmark, raise a camera, and the flash goes off.
+- **Nobody is run over** — pedestrians look before they step and wait at the
+  kerb; drivers brake for anyone in the carriageway and wait until the road is
+  clear. Cars that have stopped are treated as safe to walk past, so a crossing
+  can never deadlock.
 - **Snow that stays** — below freezing the city keeps a white coat: snow on the
   ground, on every roof and awning, a dusting on the tarmac. It is not the
   falling that paints it, it is the temperature.
