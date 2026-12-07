@@ -209,8 +209,15 @@ async def main():
           SofiaWeather.ingest({ current: { temperature_2m: 14.5, apparent_temperature: 13,
             is_day: 1, weather_code: 1, wind_speed_10m: 7 } });
           __sn.UI.open3D(true);
-          Sofia3D.setTarget(47.4, 46.6);
-          Sofia3D.cam.dist = 34; Sofia3D.cam.pitch = .62; Sofia3D.cam.yaw = .82;
+          /* frame the whole district, whatever it grew into */
+          const bs = __sn.game.buildings;
+          const cx = bs.reduce((a, b) => a + b.x + b.w / 2, 0) / bs.length;
+          const cy = bs.reduce((a, b) => a + b.y + b.h / 2, 0) / bs.length;
+          let far = 0;
+          for (const b of bs) far = Math.max(far, Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy));
+          Sofia3D.setTarget(cx, cy);
+          Sofia3D.cam.dist = Math.min(90, Math.max(40, far * 2.3));
+          Sofia3D.cam.pitch = .66; Sofia3D.cam.yaw = .8;
         }""")
         await shot("26-3d-day.png")
 

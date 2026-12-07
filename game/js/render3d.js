@@ -156,6 +156,8 @@ const Sofia3D = (() => {
 
   /* ---------- state ---------- */
   let gl, prog, buf, dbuf, loc, canvas, game, renderer, raf = 0, shadowTris = 0;
+  /* one entry per building: its vertices, and the shadow triangles it counted */
+  const bCache = new Map(), used = new Set();
   let depthProg = null, depthLoc = null, instProg = null, instLoc = null, ext = null;
   let fbo = null, shadowTex = null, shadowSize = 0, shadowOK = false, shadowFrame = 0;
   let boxV = null, instOff = null, instSize = null, instTint = null, instN = 0;
@@ -165,6 +167,15 @@ const Sofia3D = (() => {
   const cam = { yaw: .78, pitch: .95, dist: 52, tx: 48, ty: 1.2, tz: 48 };
   const staticV = [], dynV = [], skyV = [];
   let out = staticV, dynArr = new Float32Array(0);
+  /* scratch typed buffers, reused: converting a million numbers into a fresh
+     Float32Array on every rebuild was most of the cost of placing a house */
+  let staticF = new Float32Array(0), skyF = new Float32Array(0);
+  function toGL(src, dst, glBuf) {
+    const a = dst.length < src.length ? new Float32Array(src.length * 1.4 | 0) : dst;
+    a.set(src, 0);
+    glBuf.bufferData(gl.ARRAY_BUFFER, a.subarray(0, src.length), gl.STATIC_DRAW);
+    return a;
+  }
   const sun = { dir: [0.4, 0.8, 0.35], col: [1, .96, .9], night: 0 };
 
   function shader(type, src) {
@@ -485,6 +496,132 @@ const Sofia3D = (() => {
     return base * (0.82 + (b.level || 1) * 0.09) * tall;
   };
 
+  /* One building into `out`. Kept apart from build() so its vertices can be
+     cached: a placed house must not cost a redraw of every other house. */
+  function emitBuilding(b, roadAt, paved) {
+    const defn = BUILDINGS[b.type] || {};
+    const art = ART[defn.art] || ART[b.type] || {};
+    const pal = PALETTE[b.cat] || PALETTE.home;
+    const v = ((b.id || 0) * 37) % 11;
+    const wall = shade(rgb(art.wall || '#e8dfc9'), .95 + v * .012);
+    const roofCol = shade(rgb(art.roofc || '#8b6b52'), .95 + ((v * 7) % 5) * .02);
+    const x0 = b.x + .07, z0 = b.y + .07, x1 = b.x + b.w - .07, z1 = b.y + b.h - .07;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const h = heightOf(b);
+
+    if (art.roof === 'none') {
+      /* gardens, benches, statues: what the 2D sprite shows, roughly */
+      const kind = defn.art || b.type;
+      if (b.type === 'tree' || kind === 'tree') { tree(cx, cz, 1.15); return; }
+      if (kind === 'lamp') {
+        cylinder(cx, cz, .11, 1.5, .035, 6, rgb('#4a4f52'));
+        box(cx - .07, cz - .07, cx + .07, cz + .07, 1.5, 1.62, rgb('#e8e2c8'), false, .8);
+        return;
+      }
+      if (kind === 'bench') {
+        box(cx - .26, cz - .1, cx + .26, cz + .1, .14, .2, rgb('#8a6a4a'), false);
+        box(cx - .26, cz - .12, cx + .26, cz - .08, .2, .34, rgb('#7d5f42'), false);
+        return;
+      }
+      if (kind === 'tramstop') {
+        box(cx - .42, cz - .16, cx + .42, cz + .16, 1.25, 1.33, rgb('#6d7f86'), false);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          cylinder(cx + sx * .38, cz + sz * .12, .11, 1.25, .022, 4, rgb('#5a6468'));
+        }
+        return;
+      }
+      if (b.cat === 'park' || b.art === 'park' || b.art === 'rosegarden' || b.art === 'vineyard') {
+        quad([x0, .02, z0], [x1, .02, z0], [x1, .02, z1], [x0, .02, z1], [0, 1, 0], rgb('#7f9f5e'));
+        for (let k = 0; k < 3; k++) {
+          const tx = x0 + .35 + ((k * 1.7) % Math.max(.2, x1 - x0 - .7));
+          const tz = z0 + .35 + ((k * 2.3) % Math.max(.2, z1 - z0 - .7));
+          tree(tx, tz, .9 + (k % 2) * .25);
+        }
+      } else if (b.art === 'statue' || defn.art === 'statue') {
+        box(cx - .16, cz - .16, cx + .16, cz + .16, 0, .3, rgb('#b9b3a6'), false);
+        box(cx - .07, cz - .07, cx + .07, cz + .07, .3, .62, rgb('#6d7a6a'), false);
+      } else if (b.art === 'fountain' || defn.art === 'fountain' || b.art === 'mineralfountain') {
+        box(cx - .3, cz - .3, cx + .3, cz + .3, 0, .18, rgb('#cfc9bb'), false);
+        quad([cx - .24, .19, cz - .24], [cx + .24, .19, cz - .24], [cx + .24, .19, cz + .24], [cx - .24, .19, cz + .24], [0, 1, 0], rgb('#6f97b5'));
+      } else {
+        box(cx - .3, cz - .2, cx + .3, cz + .2, 0, Math.max(.16, h * .4), pal.wall, false);
+      }
+      return;
+    }
+
+    const gx = Math.floor(cx), gy = Math.floor(cz);
+    const floorCol = roadAt(gx, gy) ? GROUND.road : (paved(gx, gy) ? GROUND.kerb : GROUND.grass);
+    if (!shadowOK) castShadow(x0, z0, x1, z1, h, shade(floorCol, .62));
+
+    box(x0, z0, x1, z1, 0, h, wall, true);
+    facade(b, art, x0, z0, x1, z1, h, wall, roofCol);
+
+    if (art.roof === 'gable') {
+      const rise = art.rise || .4;
+      gable(x0, z0, x1, z1, h, rise, (x1 - x0) >= (z1 - z0) ? 'x' : 'z', roofCol);
+      if (art.chimney) {
+        const chx = x0 + (x1 - x0) * .72, chz = z0 + (z1 - z0) * .28;
+        box(chx - .09, chz - .09, chx + .09, chz + .09, h, h + rise + .35, rgb('#a9776a'));
+      }
+      if (art.dormer) {
+        const dx = cx, dz = z0 + (z1 - z0) * .22;
+        box(dx - .16, dz - .16, dx + .16, dz + .16, h + .1, h + rise * .85, shade(wall, 1.02));
+        gable(dx - .16, dz - .16, dx + .16, dz + .16, h + rise * .85, .2, 'x', roofCol, .02);
+      }
+    } else if (art.roof === 'hip') {
+      hip(x0, z0, x1, z1, h, art.rise || .45, roofCol);
+      if (art.balcony) {
+        box(x0 + .1, z0 - .12, x0 + .55, z0 + .02, h * .55, h * .55 + .06, shade(wall, 1.04));
+      }
+    } else if (art.roof === 'dome') {
+      const r = Math.min(x1 - x0, z1 - z0) * .34;
+      quad([x0, h + .02, z0], [x1, h + .02, z0], [x1, h + .02, z1], [x0, h + .02, z1], [0, 1, 0], shade(roofCol, .82));
+      const drum = art.domes ? r * .5 : 0;
+      if (drum) cylinder(cx, cz, h, h + drum, r * .78, 10, shade(wall, 1.03));
+      dome(cx, cz, h + drum, r, r * .95, 10, roofCol);
+      if (art.domes) {
+        /* the gold cross above the altar */
+        const top = h + drum + r * .95;
+        box(cx - .015, cz - .015, cx + .015, cz + .015, top, top + .38, rgb('#e6c86a'), false, .35);
+        box(cx - .1, cz - .012, cx + .1, cz + .012, top + .26, top + .29, rgb('#e6c86a'), false, .35);
+        const dr = r * .42;
+        for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const px = cx + ox * (x1 - x0) * .3, pz = cz + oz * (z1 - z0) * .3;
+          cylinder(px, pz, h, h + .34, dr * .46, 8, shade(wall, .97));
+          dome(px, pz, h + .34, dr * .5, dr * .85, 8, roofCol);
+        }
+      }
+      if (art.minaret) {
+        const mx = x1 - .3, mz = z0 + .3;
+        cylinder(mx, mz, 0, h + 1.1, .11, 8, shade(wall, 1.02));
+        cone(mx, mz, h + 1.1, .14, .45, 8, roofCol);
+      }
+    } else {
+      /* flat roof: a dark deck inside a light parapet, plus a lift box */
+      const par = .13;
+      quad([x0, h + .02, z0], [x1, h + .02, z0], [x1, h + .02, z1], [x0, h + .02, z1], [0, 1, 0], shade(roofCol, .92));
+      const t = .07;
+      box(x0 - .02, z0 - .02, x1 + .02, z0 + t, h, h + par, shade(wall, .99), false);
+      box(x0 - .02, z1 - t, x1 + .02, z1 + .02, h, h + par, shade(wall, .99), false);
+      box(x0 - .02, z0 + t, x0 + t, z1 - t, h, h + par, shade(wall, .96), false);
+      box(x1 - t, z0 + t, x1 + .02, z1 - t, h, h + par, shade(wall, .96), false);
+      if (art.floors) box(cx - .22, cz - .18, cx + .22, cz + .18, h, h + .42, shade(roofCol, 1.05), false);
+      if (art.slab) box(cx - .5, cz - .25, cx + .5, cz + .25, h + par, h + .7, shade(wall, 1.03), false);
+      if (art.columns) {
+        for (let i = 0; i < 4; i++) {
+          const px = x0 + .18 + i * ((x1 - x0 - .36) / 3);
+          cylinder(px, z0 + .1, .11, h * .85, .055, 6, shade(wall, 1.06));
+        }
+      }
+      if (art.glassy) {
+        for (let f = 0; f < Math.min(4, Math.round(h / .5)); f++) {
+          const yy = .3 + f * .5;
+          quad([x0 - .012, yy, z0 + .05], [x0 - .012, yy, z1 - .05], [x0 - .012, yy + .3, z1 - .05], [x0 - .012, yy + .3, z0 + .05], [-1, 0, 0], GLASS, 1);
+        }
+      }
+    }
+  }
+
   /* ---------- the city ---------- */
   function build() {
     shadowTris = 0;
@@ -553,131 +690,27 @@ const Sofia3D = (() => {
       quad([px, .006, py], [px + 8, .006, py], [px + 8, .006, py + 8], [px, .006, py + 8], [0, 1, 0], c);
     }
 
-    /* buildings */
+    /* buildings: each one is drawn once and kept, so placing a house costs
+       that house and a copy of the rest, not the whole city again */
     for (const b of g.buildings) {
       if (b.state === 'build' && b.buildEnd > 0 && (b.buildEnd - (b.buildStart || 0)) > 0) continue;
-      const defn = BUILDINGS[b.type] || {};
-      const art = ART[defn.art] || ART[b.type] || {};
-      const pal = PALETTE[b.cat] || PALETTE.home;
-      const v = ((b.id || 0) * 37) % 11;
-      const wall = shade(rgb(art.wall || '#e8dfc9'), .95 + v * .012);
-      const roofCol = shade(rgb(art.roofc || '#8b6b52'), .95 + ((v * 7) % 5) * .02);
-      const x0 = b.x + .07, z0 = b.y + .07, x1 = b.x + b.w - .07, z1 = b.y + b.h - .07;
-      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-      const h = heightOf(b);
-
-      if (art.roof === 'none') {
-        /* gardens, benches, statues: what the 2D sprite shows, roughly */
-        const kind = defn.art || b.type;
-        if (b.type === 'tree' || kind === 'tree') { tree(cx, cz, 1.15); continue; }
-        if (kind === 'lamp') {
-          cylinder(cx, cz, .11, 1.5, .035, 6, rgb('#4a4f52'));
-          box(cx - .07, cz - .07, cx + .07, cz + .07, 1.5, 1.62, rgb('#e8e2c8'), false, .8);
-          continue;
-        }
-        if (kind === 'bench') {
-          box(cx - .26, cz - .1, cx + .26, cz + .1, .14, .2, rgb('#8a6a4a'), false);
-          box(cx - .26, cz - .12, cx + .26, cz - .08, .2, .34, rgb('#7d5f42'), false);
-          continue;
-        }
-        if (kind === 'tramstop') {
-          box(cx - .42, cz - .16, cx + .42, cz + .16, 1.25, 1.33, rgb('#6d7f86'), false);
-          for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-            cylinder(cx + sx * .38, cz + sz * .12, .11, 1.25, .022, 4, rgb('#5a6468'));
-          }
-          continue;
-        }
-        if (b.cat === 'park' || b.art === 'park' || b.art === 'rosegarden' || b.art === 'vineyard') {
-          quad([x0, .02, z0], [x1, .02, z0], [x1, .02, z1], [x0, .02, z1], [0, 1, 0], rgb('#7f9f5e'));
-          for (let k = 0; k < 3; k++) {
-            const tx = x0 + .35 + ((k * 1.7) % Math.max(.2, x1 - x0 - .7));
-            const tz = z0 + .35 + ((k * 2.3) % Math.max(.2, z1 - z0 - .7));
-            tree(tx, tz, .9 + (k % 2) * .25);
-          }
-        } else if (b.art === 'statue' || defn.art === 'statue') {
-          box(cx - .16, cz - .16, cx + .16, cz + .16, 0, .3, rgb('#b9b3a6'), false);
-          box(cx - .07, cz - .07, cx + .07, cz + .07, .3, .62, rgb('#6d7a6a'), false);
-        } else if (b.art === 'fountain' || defn.art === 'fountain' || b.art === 'mineralfountain') {
-          box(cx - .3, cz - .3, cx + .3, cz + .3, 0, .18, rgb('#cfc9bb'), false);
-          quad([cx - .24, .19, cz - .24], [cx + .24, .19, cz - .24], [cx + .24, .19, cz + .24], [cx - .24, .19, cz + .24], [0, 1, 0], rgb('#6f97b5'));
-        } else {
-          box(cx - .3, cz - .2, cx + .3, cz + .2, 0, Math.max(.16, h * .4), pal.wall, false);
-        }
-        continue;
+      const key = b.type + '|' + b.id + '|' + b.level + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
+        '|' + b.state + '|' + (shadowOK ? 'map' : 'hull');
+      let ent = bCache.get(key);
+      if (ent === undefined) {
+        const keep = out, before = shadowTris;
+        out = [];
+        emitBuilding(b, roadAt, paved);
+        ent = { v: out, s: shadowTris - before };
+        out = keep;
+        bCache.set(key, ent);
       }
-
-      const gx = Math.floor(cx), gy = Math.floor(cz);
-      const floorCol = roadAt(gx, gy) ? GROUND.road : (paved(gx, gy) ? GROUND.kerb : GROUND.grass);
-      if (!shadowOK) castShadow(x0, z0, x1, z1, h, shade(floorCol, .62));
-
-      box(x0, z0, x1, z1, 0, h, wall, true);
-      facade(b, art, x0, z0, x1, z1, h, wall, roofCol);
-
-      if (art.roof === 'gable') {
-        const rise = art.rise || .4;
-        gable(x0, z0, x1, z1, h, rise, (x1 - x0) >= (z1 - z0) ? 'x' : 'z', roofCol);
-        if (art.chimney) {
-          const chx = x0 + (x1 - x0) * .72, chz = z0 + (z1 - z0) * .28;
-          box(chx - .09, chz - .09, chx + .09, chz + .09, h, h + rise + .35, rgb('#a9776a'));
-        }
-        if (art.dormer) {
-          const dx = cx, dz = z0 + (z1 - z0) * .22;
-          box(dx - .16, dz - .16, dx + .16, dz + .16, h + .1, h + rise * .85, shade(wall, 1.02));
-          gable(dx - .16, dz - .16, dx + .16, dz + .16, h + rise * .85, .2, 'x', roofCol, .02);
-        }
-      } else if (art.roof === 'hip') {
-        hip(x0, z0, x1, z1, h, art.rise || .45, roofCol);
-        if (art.balcony) {
-          box(x0 + .1, z0 - .12, x0 + .55, z0 + .02, h * .55, h * .55 + .06, shade(wall, 1.04));
-        }
-      } else if (art.roof === 'dome') {
-        const r = Math.min(x1 - x0, z1 - z0) * .34;
-        quad([x0, h + .02, z0], [x1, h + .02, z0], [x1, h + .02, z1], [x0, h + .02, z1], [0, 1, 0], shade(roofCol, .82));
-        const drum = art.domes ? r * .5 : 0;
-        if (drum) cylinder(cx, cz, h, h + drum, r * .78, 10, shade(wall, 1.03));
-        dome(cx, cz, h + drum, r, r * .95, 10, roofCol);
-        if (art.domes) {
-          /* the gold cross above the altar */
-          const top = h + drum + r * .95;
-          box(cx - .015, cz - .015, cx + .015, cz + .015, top, top + .38, rgb('#e6c86a'), false, .35);
-          box(cx - .1, cz - .012, cx + .1, cz + .012, top + .26, top + .29, rgb('#e6c86a'), false, .35);
-          const dr = r * .42;
-          for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-            const px = cx + ox * (x1 - x0) * .3, pz = cz + oz * (z1 - z0) * .3;
-            cylinder(px, pz, h, h + .34, dr * .46, 8, shade(wall, .97));
-            dome(px, pz, h + .34, dr * .5, dr * .85, 8, roofCol);
-          }
-        }
-        if (art.minaret) {
-          const mx = x1 - .3, mz = z0 + .3;
-          cylinder(mx, mz, 0, h + 1.1, .11, 8, shade(wall, 1.02));
-          cone(mx, mz, h + 1.1, .14, .45, 8, roofCol);
-        }
-      } else {
-        /* flat roof: a dark deck inside a light parapet, plus a lift box */
-        const par = .13;
-        quad([x0, h + .02, z0], [x1, h + .02, z0], [x1, h + .02, z1], [x0, h + .02, z1], [0, 1, 0], shade(roofCol, .92));
-        const t = .07;
-        box(x0 - .02, z0 - .02, x1 + .02, z0 + t, h, h + par, shade(wall, .99), false);
-        box(x0 - .02, z1 - t, x1 + .02, z1 + .02, h, h + par, shade(wall, .99), false);
-        box(x0 - .02, z0 + t, x0 + t, z1 - t, h, h + par, shade(wall, .96), false);
-        box(x1 - t, z0 + t, x1 + .02, z1 - t, h, h + par, shade(wall, .96), false);
-        if (art.floors) box(cx - .22, cz - .18, cx + .22, cz + .18, h, h + .42, shade(roofCol, 1.05), false);
-        if (art.slab) box(cx - .5, cz - .25, cx + .5, cz + .25, h + par, h + .7, shade(wall, 1.03), false);
-        if (art.columns) {
-          for (let i = 0; i < 4; i++) {
-            const px = x0 + .18 + i * ((x1 - x0 - .36) / 3);
-            cylinder(px, z0 + .1, .11, h * .85, .055, 6, shade(wall, 1.06));
-          }
-        }
-        if (art.glassy) {
-          for (let f = 0; f < Math.min(4, Math.round(h / .5)); f++) {
-            const yy = .3 + f * .5;
-            quad([x0 - .012, yy, z0 + .05], [x0 - .012, yy, z1 - .05], [x0 - .012, yy + .3, z1 - .05], [x0 - .012, yy + .3, z0 + .05], [-1, 0, 0], GLASS, 1);
-          }
-        }
-      }
+      used.add(key);
+      shadowTris += ent.s;
+      for (let i = 0; i < ent.v.length; i++) out.push(ent.v[i]);
     }
+    for (const k of bCache.keys()) if (!used.has(k)) bCache.delete(k);
+    used.clear();
 
     /* trees along the pavement */
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -755,10 +788,10 @@ const Sofia3D = (() => {
     if (skyBuf) gl.deleteBuffer(skyBuf);
     buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(staticV), gl.STATIC_DRAW);
+    staticF = toGL(staticV, staticF, gl);
     skyBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(skyV), gl.STATIC_DRAW);
+    skyF = toGL(skyV, skyF, gl);
   }
 
   let skyBuf = null;
@@ -1309,6 +1342,13 @@ const Sofia3D = (() => {
     get onTap() { return onTap; },
     groundAt,
     get ok() { return !!loc; },
+    /* a cheap signature of the static mesh, for tests that must tell
+       "the same city" from "the same number of vertices" */
+    get hash() {
+      let h = 2166136261;
+      for (let i = 0; i < staticV.length; i += 3) h = Math.imul(h ^ (staticV[i] * 64 | 0), 16777619);
+      return h >>> 0;
+    },
     get running() { return !!raf; },
     setTarget(x, y) { cam.tx = x; cam.tz = y; cam.ty = 1.2; },
     get cam() { return cam; },

@@ -233,6 +233,15 @@ installed ones.
   PCF and a slope-scaled bias from `vNrm`. If the depth target or the instancing
   extension is unavailable, `shadowOK`/`ext` go false and the renderer falls back
   to the hull shadows — the city must still look right.
+- **Rebuild cost.** `build()` walks the whole board, so it is not free: about
+  4 ms for a young city and about 20 ms for a 330-building one in headless
+  Chromium (a phone is slower). Two things keep placing a house cheap: each
+  building's vertices are cached by `type|id|level|x,y,w,h|state` in `bCache`
+  and only new or changed buildings are drawn again, and the static mesh is
+  uploaded through a reused `Float32Array` instead of a fresh one. The cache key
+  must cover everything the geometry depends on — add to it rather than letting
+  a building go stale. Hull shadows are the exception: `castShadow` bakes
+  `sun.dir`, so it only runs when the shadow map is unavailable.
 - **Shader precision:** `FRAG` starts with `precision mediump float`. Any uniform
   declared in both `VERT` and `FRAG` must be given the same precision or the
   program fails to link (this broke 3.1 once: `uniform highp vec3 uSun`). A link

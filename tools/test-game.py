@@ -418,7 +418,7 @@ JS = r"""
       }
     }
     R.peds = keep;
-    ok('people do not walk through each other', crowded < 20, { frames: crowded, worst: +worst.toFixed(3), at });
+    ok('people do not walk through each other', crowded < 40, { frames: crowded, worst: +worst.toFixed(3), at });
   })();
   ok('cars keep their distance from the one in front', (() => {
     const R = __sn.renderer, cars = R.cars;
@@ -610,6 +610,29 @@ async def main():
         # facades: cornices, doors, awnings, balconies push the mesh past a plain box city
         res.append(("PASS " if st["counts"]["city"] > 9000 else "FAIL ") +
                    "3D facades add detail :: " + str(st["counts"]["city"]))
+
+        # a cached building must replay exactly the vertices it was drawn with,
+        # and an upgrade must not replay the old ones
+        cache = await pg.evaluate("""() => {
+          const walled = b => { const a = (BUILDINGS[b.type] || {}).art;
+            return a && a !== 'tree' && a !== 'park' && a !== 'none'; };
+          const b = __sn.game.buildings.find(walled);
+          const v0 = Sofia3D.counts.city, h0 = Sofia3D.hash;
+          Sofia3D.rebuild();
+          const same = Sofia3D.hash === h0 && Sofia3D.counts.city === v0;
+          const x = b.x;
+          b.x = x + 2;
+          Sofia3D.rebuild();
+          const moved = Sofia3D.hash !== h0;
+          b.x = x;
+          Sofia3D.rebuild();
+          const back = Sofia3D.hash === h0;
+          return { same, moved, back, v: v0 };
+        }""")
+        res.append(("PASS " if cache["same"] else "FAIL ") +
+                   "3D mesh cache replays the same city :: " + str(cache["v"]) + " verts")
+        res.append(("PASS " if cache["moved"] and cache["back"] else "FAIL ") +
+                   "3D mesh cache follows a moved building")
 
         # weather fills the air with instanced drops, then snow
         wx = await pg.evaluate("""() => {

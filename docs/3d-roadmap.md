@@ -64,7 +64,14 @@ from a perspective camera you can orbit, tap and build in.
    come from `game.dayTime()` and `nightFactor()`; the sky dome is repainted from
    the same clock; the sun renders a 2048² shadow map with PCF; weather fills the
    air and the fog; storms flash.
-4. **Population and traffic in 3D.** Done: people, cars and the tram come from
+4. **A city that keeps growing.** Placing a house used to redraw every house.
+   Done: each building's vertices are cached and only new or changed buildings
+   are drawn again, and the mesh is uploaded through a reused `Float32Array` —
+   about 4 ms per rebuild for a young city and 20 ms for a 330-building one in
+   headless Chromium, down from 34 ms. Still open: chunk the static mesh into
+   24×24-tile pieces so a placement uploads one chunk instead of the whole
+   city, which is what a board that outgrows real Sofia will need.
+5. **Population and traffic in 3D.** Done: people, cars and the tram come from
    the live simulation, the crowd is instanced, and the figures have legs, arms,
    hair, bags and umbrellas. Still open: wheels that turn, and culling so a very
    full district does not draw every walker.

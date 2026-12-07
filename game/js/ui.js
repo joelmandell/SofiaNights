@@ -1018,7 +1018,7 @@ const UI = {
       Sofia3D.setTarget(cx, cy);
       /* a young city wants a close view, a district wants the whole street */
       const n = bs.length;
-      Sofia3D.cam.dist = n < 25 ? 34 : n < 70 ? 44 : 54;
+      Sofia3D.cam.dist = n < 25 ? 40 : n < 70 ? 48 : 56;
     }
     Sofia3D.onTap = (x, y) => { if (x >= 0 && y >= 0 && x < GRID && y < GRID) { SFX.tap(); this.tapTile(x, y); } };
     back.hidden = true;
