@@ -8,7 +8,8 @@ BT="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 OUT="$ROOT/build"
 DIST="$ROOT/dist"
-VERSION="1.0.0"
+VERSION="1.1.0"
+VERSION_CODE="2"
 APK="SofiaNights-$VERSION.apk"
 
 if [ ! -x "$BT/aapt2" ]; then
@@ -34,7 +35,7 @@ mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$DIST"
   -A "$ROOT/android/app/src/main/assets" \
   --min-sdk-version 23 \
   --target-sdk-version 35 \
-  --version-code 1 \
+  --version-code "$VERSION_CODE" \
   --version-name "$VERSION" \
   --auto-add-overlay
 

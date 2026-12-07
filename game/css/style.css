@@ -121,6 +121,12 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block;touch
   display:grid;place-items:center;border:1.5px solid #2a1a38;box-shadow:0 2px 8px rgba(232,86,63,.5);
 }
 .round-btn.pulse{animation:pulseGold 2.4s infinite}
+#btn-collect{display:none;background:linear-gradient(160deg,rgba(244,201,106,.26),rgba(244,201,106,.1));border-color:rgba(244,201,106,.55)}
+#btn-collect.show{display:grid;animation:collectIn .28s ease-out}
+#btn-collect.ready{animation:pulseGold 1.6s infinite}
+#btn-collect svg{width:22px;height:22px}
+#btn-collect .badge{background:linear-gradient(160deg,#ffd98a,#e0a63a);color:#3a2508;border-color:#2a1a38}
+@keyframes collectIn{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes pulseGold{0%,100%{box-shadow:0 8px 20px rgba(0,0,0,.35),0 0 0 0 rgba(244,201,106,.35)}50%{box-shadow:0 8px 20px rgba(0,0,0,.35),0 0 0 8px rgba(244,201,106,0)}}
 
 /* ---------- dock ---------- */

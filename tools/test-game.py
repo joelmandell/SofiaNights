@@ -123,6 +123,25 @@ JS = r"""
   __sn.UI.cancelBuild();
   ok('ui build cancel', !__sn.UI.buildType && document.querySelector('#build-bar').classList.contains('hidden'));
 
+  // collect-all
+  const homes = g.buildings.filter(x => BUILDINGS[x.type].cat === 'home');
+  homes[0].taxAcc = 40;
+  const prods = g.buildings.filter(x => BUILDINGS[x.type].prod);
+  if (prods.length) { prods[0].state = 'done'; prods[0].prodEnd = 0; }
+  const cnt = g.collectibleCount();
+  ok('collectible count', cnt >= 1, cnt);
+  const ca = g.collectAll();
+  ok('collect all', ca.n >= 1 && ca.coins > 0, ca);
+  ok('collect all clears', g.collectibleCount() === 0, g.collectibleCount());
+  ok('collect button wired', !!document.getElementById('btn-collect'));
+
+  // camera stays on the unlocked island
+  const r = __sn.renderer;
+  r.z = 1; r.cam.x = 1e6; r.cam.y = -1e6; r.clampCam();
+  const cw = r.screenToWorld(r.w / 2, r.h / 2);
+  const us = g.unlockedSize(), oo = (GRID - us) / 2;
+  ok('camera clamped to island', cw.x <= oo + us + 3 && cw.y >= oo - 3, [cw.x, cw.y, oo + us]);
+
   return R;
 }
 """
@@ -130,13 +149,43 @@ JS = r"""
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(args=["--allow-file-access-from-files"])
-        ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+        ctx = await b.new_context(viewport={"width": 390, "height": 844},
+                                  device_scale_factor=1, has_touch=True)
         pg = await ctx.new_page()
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(URL)
         await pg.wait_for_timeout(3800)
         res = await pg.evaluate(JS)
+
+        cdp = await ctx.new_cdp_session(pg)
+
+        async def touch(kind, pts):
+            await cdp.send("Input.dispatchTouchEvent", {"type": kind,
+                "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(pts)]})
+
+        async def world(x, y):
+            return await pg.evaluate("([x, y]) => { const w = __sn.renderer.screenToWorld(x, y); return [w.x, w.y]; }", [x, y])
+
+        await pg.evaluate("""() => {
+          document.querySelectorAll('.modal-back').forEach(e => e.remove());
+          __sn.UI.closeSheet(); __sn.UI.cancelBuild();
+          __sn.renderer.z = 1; __sn.renderer.centerOn(48, 48);
+        }""")
+        anchor = await world(195, 420)
+        await touch("touchStart", [(145, 420), (245, 420)])
+        for k in range(1, 9):
+            await touch("touchMove", [(145 - 8 * k, 420), (245 + 8 * k, 420)])
+            await pg.wait_for_timeout(16)
+        await touch("touchEnd", [])
+        await pg.wait_for_timeout(150)
+        after = await world(195, 420)
+        drift = max(abs(after[0] - anchor[0]), abs(after[1] - anchor[1]))
+        res.append(("PASS " if drift < 0.08 else "FAIL ") + "pinch keeps anchor :: " + f"{drift:.3f}")
+
+        zoomed = await pg.evaluate("() => __sn.renderer.z")
+        res.append(("PASS " if zoomed > 1.4 else "FAIL ") + "pinch zooms :: " + f"{zoomed:.2f}")
+
         fails = [r for r in res if r.startswith("FAIL")]
         print("\n".join(res))
         print("\nSUMMARY", len(res) - len(fails), "passed,", len(fails), "failed")

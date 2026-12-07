@@ -75,9 +75,12 @@ python3 tools/test-game.py     # 40 assertions: economy, placement, save/load, U
 ## Regenerating art and screenshots
 
 ```bash
-rsvg-convert -w 1024 -h 1024 tools/icon.svg -o /tmp/icon.png   # then resize with Pillow
-python3 tools/capture.py                                       # docs/screenshots/*
+python3 tools/make-icon.py    # tools/icon.svg, docs/icon.png and every mipmap density
+python3 tools/capture.py      # docs/screenshots/*
 ```
+
+`tools/make-icon.py` draws the launcher icon (a Kazanlak oil rose) as SVG and
+renders it with headless Chromium, so no ImageMagick or Pillow is needed.
 
 `tools/capture.py` drives the real game in Chromium at 390×844 (portrait) and
 1200×640 (landmark gallery), builds a curated city through the game's own API and

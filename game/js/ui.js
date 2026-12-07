@@ -11,6 +11,11 @@ const UI = {
     this.g = g; this.r = r;
     this.tutorial = g.tutorial;
     r.onTap = (x, y) => this.tap(x, y);
+    r.onDoubleTap = (x, y) => {
+      if (this.buildType) return;
+      SFX.tap();
+      this.r.zoomTo(this.r.z > 1.15 ? .85 : 1.85, x, y, 260);
+    };
     this.buildHUD();
     this.renderCats();
     this.renderCards();
@@ -37,6 +42,7 @@ const UI = {
     $('#btn-quests').innerHTML = I.quest + '<span class="badge" id="q-badge" style="display:none">1</span>';
     $('#btn-districts').innerHTML = I.map;
     $('#btn-codex').innerHTML = I.codex;
+    $('#btn-collect').innerHTML = I.coins + '<span class="badge" id="c-badge">0</span>';
     $('#btn-zoom-in').textContent = '+';
     $('#btn-zoom-out').textContent = '−';
     $('#btn-center').innerHTML = I.target;
@@ -70,6 +76,15 @@ const UI = {
     if (badge) badge.style.display = (q && g.questProgress(q) >= q.goal) ? 'grid' : 'none';
     const happyEl = document.querySelector('.res.happy');
     if (happyEl) happyEl.classList.toggle('pulse', g.happiness < 40);
+    const n = g.collectibleCount();
+    const cb = document.getElementById('c-badge');
+    if (cb) {
+      cb.textContent = n > 99 ? '99+' : n;
+      cb.style.display = n ? 'grid' : 'none';
+      const btn = document.getElementById('btn-collect');
+      btn.classList.toggle('ready', n >= 3);
+      btn.classList.toggle('show', n > 0);
+    }
     this.lastHud = now();
   },
 
@@ -109,7 +124,20 @@ const UI = {
   },
 
   /* ---------------- binding ---------------- */
+  collectAll() {
+    const g = this.g;
+    const r = g.collectAll();
+    if (!r.n) { SFX.error(); this.toast(T('nothing_ready'), 'bad'); return; }
+    SFX.coin();
+    const c = this.r.screenToWorld(this.r.w / 2, this.r.h / 2);
+    this.r.addFloat(c.x, c.y, '+' + fmt(r.coins), '#ffd98a', 46);
+    this.r.addBurst(c.x, c.y, '#ffd98a');
+    this.toast(T('collected_all', { n: r.n }), 'good', 'coins');
+    this.refreshHUD();
+  },
+
   bindStatic() {
+    $('#btn-collect').addEventListener('click', () => this.collectAll());
     $('#cats').addEventListener('click', e => {
       const b = e.target.closest('.cat'); if (b) this.setCat(b.dataset.cat);
     });

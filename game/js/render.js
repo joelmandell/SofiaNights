@@ -79,6 +79,12 @@ function tileCanvas(kind) {
   return cv;
 }
 
+function hexA(hex, a) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
 function resGlyph(c, res, x, y, s) {
   c.save();
   if (res === 'coins') {
@@ -229,19 +235,27 @@ class Renderer {
     this.cam.y = this.h / 2 - (x + y) * HH * this.z + 30;
   }
   clampCam() {
+    const s = this.g.unlockedSize();
+    const o = (GRID - s) / 2;
+    const m = 2.5;
     const c = this.screenToWorld(this.w / 2, this.h / 2);
-    const cx = clamp(c.x, 2, GRID - 2), cy = clamp(c.y, 2, GRID - 2);
+    const cx = clamp(c.x, o - m, o + s + m), cy = clamp(c.y, o - m, o + s + m);
     if (cx !== c.x || cy !== c.y) {
-      this.cam.x += ((c.x - cx) + (c.y - cy)) / 2 * HW * this.z;
-      this.cam.y += ((c.x - cx) - (c.y - cy)) / 2 * HH * this.z;
+      this.cam.x += (c.x - cx - (c.y - cy)) * HW * this.z;
+      this.cam.y += (c.x - cx + (c.y - cy)) * HH * this.z;
     }
   }
   zoomAt(sx, sy, factor) {
+    this.zoomTo(this.z * factor, sx, sy, 0);
+  }
+
+  zoomTo(target, sx, sy, dur) {
+    if (dur) { this._zt = { from: this.z, to: clamp(target, .45, 2.1), t: 0, dur, sx, sy }; return; }
     const before = this.screenToWorld(sx, sy);
-    this.z = clamp(this.z * factor, .45, 2.1);
+    this.z = clamp(target, .45, 2.1);
     const after = this.screenToWorld(sx, sy);
-    this.cam.x += (after.x - before.x - (after.y - before.y)) / 2 * HW * this.z;
-    this.cam.y += (after.x - before.x + after.y - before.y) / 2 * HH * this.z;
+    this.cam.x += (after.x - before.x - (after.y - before.y)) * HW * this.z;
+    this.cam.y += (after.x - before.x + after.y - before.y) * HH * this.z;
     this.clampCam();
   }
 
@@ -250,16 +264,18 @@ class Renderer {
     const cv = this.cv;
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId);
-      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: now() });
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: now() });
       if (this._pointers.size === 2) {
         const [a, b] = Array.from(this._pointers.values());
         this._pinch = Math.hypot(a.x - b.x, a.y - b.y);
+        this._pinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         this._dragging = false;
+        this._moved = 99;
+      } else if (this._pointers.size === 1) {
+        this._dragging = true;
+        this._moved = 0;
+        this._downTime = now();
       }
-      this._moved = 0;
-      this._last = { x: e.clientX, y: e.clientY };
-      this._dragging = this._pointers.size === 1;
-      this._downTime = now();
     });
     cv.addEventListener('pointermove', e => {
       const p = this._pointers.get(e.pointerId);
@@ -267,16 +283,23 @@ class Renderer {
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       p.x = e.clientX; p.y = e.clientY;
       this._moved += Math.hypot(dx, dy);
-      if (this._pointers.size === 2) {
+      if (this._pointers.size >= 2) {
         const [a, b] = Array.from(this._pointers.values());
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (this._pinch > 0) {
-          const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-          const r = this.cv.getBoundingClientRect();
-          this.zoomAt(mid.x - r.left, mid.y - r.top, d / this._pinch);
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const r = cv.getBoundingClientRect();
+        if (this._pinch > 0 && this._pinchMid) {
+          const prev = this.screenToWorld(this._pinchMid.x - r.left, this._pinchMid.y - r.top);
+          this.z = clamp(this.z * (d / this._pinch), .45, 2.1);
+          this.cam.x = (mid.x - r.left) - (prev.x - prev.y) * HW * this.z;
+          this.cam.y = (mid.y - r.top) - (prev.x + prev.y) * HH * this.z;
+          this.clampCam();
         }
         this._pinch = d;
-      } else if (this._dragging) {
+        this._pinchMid = mid;
+        return;
+      }
+      if (this._dragging) {
         this.cam.x += dx; this.cam.y += dy;
         this.clampCam();
       }
@@ -288,8 +311,20 @@ class Renderer {
       if (this._pointers.size < 2) this._pinch = 0;
       const dt = now() - (p.t || now());
       if (this._moved < 12 && dt < 420 && this._pointers.size === 0) {
-        const r = this.cv.getBoundingClientRect();
-        if (this.onTap) this.onTap(e.clientX - r.left, e.clientY - r.top, e);
+        const r = cv.getBoundingClientRect();
+        const sx = e.clientX - r.left, sy = e.clientY - r.top;
+        const lt = this._lastTap;
+        if (lt && now() - lt.t < 320 && Math.hypot(sx - lt.x, sy - lt.y) < 44) {
+          this._lastTap = null;
+          if (this.onDoubleTap) this.onDoubleTap(sx, sy);
+        } else {
+          this._lastTap = { x: sx, y: sy, t: now() };
+          if (this.onTap) this.onTap(sx, sy, e);
+        }
+      }
+      if (this._pointers.size === 1) {
+        this._dragging = true;
+        this._moved = 99;
       }
       if (this._pointers.size === 0) this._dragging = false;
     };
@@ -316,6 +351,19 @@ class Renderer {
   /* ---------- update ---------- */
   update(dt) {
     const g = this.g;
+    if (this._zt) {
+      const z = this._zt;
+      z.t += dt * 1000;
+      const k = clamp(z.t / z.dur, 0, 1);
+      const e = 1 - Math.pow(1 - k, 3);
+      const before = this.screenToWorld(z.sx, z.sy);
+      this.z = lerp(z.from, z.to, e);
+      const after = this.screenToWorld(z.sx, z.sy);
+      this.cam.x += (after.x - before.x - (after.y - before.y)) * HW * this.z;
+      this.cam.y += (after.x - before.x + after.y - before.y) * HH * this.z;
+      this.clampCam();
+      if (k >= 1) this._zt = null;
+    }
     this._ft += dt; this._fn++;
     if (this._fn >= 120) {
       if (this._fn / this._ft < 42 && this.quality > 0) this.setQuality(this.quality - 1);
@@ -470,6 +518,8 @@ class Renderer {
   drawGround(r) {
     const c = this.ctx, g = this.g, z = this.z;
     const tw = TW * z, th = TH * z;
+    const bl = Math.max(1, 1.4 * z);
+    const bw = tw + bl * 2, bh = th + bl * 2;
     for (let y = r.y0; y <= r.y1; y++) {
       for (let x = r.x0; x <= r.x1; x++) {
         if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
@@ -477,13 +527,53 @@ class Renderer {
         const sy = (x + y) * HH * z + this.cam.y;
         const k = g.idx(x, y);
         if (g.blocked[k]) {
-          c.drawImage(tileCanvas('water'), sx - HW * z, sy, tw, th);
+          c.drawImage(tileCanvas('water'), sx - HW * z - bl, sy - bl, bw, bh);
+          if (z > .5) {
+            const ph = this.g.t * 1.3 + hash2(x, y) * 9;
+            c.globalAlpha = .1 + .1 * (Math.sin(ph) * .5 + .5);
+            c.strokeStyle = '#eaf8ff'; c.lineWidth = 1.1 * z;
+            c.beginPath();
+            c.moveTo(sx - HW * z * .55, sy + HH * z * 1.15);
+            c.lineTo(sx + HW * z * .15, sy + HH * z * 1.3);
+            c.stroke();
+            c.globalAlpha = 1;
+          }
           continue;
         }
         const v = (hash2(x, y) * 4) | 0;
-        c.drawImage(tileCanvas('grass' + v), sx - HW * z, sy, tw, th);
+        c.drawImage(tileCanvas('grass' + v), sx - HW * z - bl, sy - bl, bw, bh);
+        // meadow patches: 3x3 blocks of tone, softened by the tile texture
+        const bn = hash2(Math.floor(x / 3) * 7 + 3, Math.floor(y / 3) * 5 + 11);
+        if (bn > .66 || bn < .2) {
+          c.fillStyle = bn > .66 ? 'rgba(48,80,38,.1)' : 'rgba(158,186,104,.09)';
+          c.beginPath();
+          c.moveTo(sx, sy); c.lineTo(sx + HW * z, sy + HH * z);
+          c.lineTo(sx, sy + TH * z); c.lineTo(sx - HW * z, sy + HH * z);
+          c.closePath(); c.fill();
+        }
+        if (z > .85) {
+          const h = hash2(x * 3 + 1, y * 5 + 2);
+          if (h > .55) {
+            const fx = sx + (h - .5) * HW * z * 1.1, fy = sy + HH * z * (0.4 + h * .7);
+            c.fillStyle = h > .8 ? '#f3e7a8' : (h > .68 ? '#e8a8c6' : '#f6f2e2');
+            c.fillRect(fx, fy, 1.5 * z, 1.5 * z);
+            c.fillRect(fx + 2.4 * z, fy + 1.2 * z, 1.4 * z, 1.4 * z);
+          }
+        }
         if (g.road[k]) {
-          c.drawImage(tileCanvas(g.road[k] === 2 ? 'yellow' : 'road'), sx - HW * z, sy, tw, th);
+          c.drawImage(tileCanvas(g.road[k] === 2 ? 'yellow' : 'road'), sx - HW * z - bl, sy - bl, bw, bh);
+          // kerbs where the street meets grass
+          const nb = [[0, -1, sx, sy + HH * z, sx + HW * z, sy + HH * z, sx - HW * z, sy + HH * z],
+                      [0, 1, sx, sy + TH * z, sx + HW * z, sy + TH * z, sx - HW * z, sy + TH * z],
+                      [-1, 0, sx - HW * z, sy + HH * z, sx, sy, sx, sy + TH * z],
+                      [1, 0, sx + HW * z, sy + HH * z, sx, sy, sx, sy + TH * z]];
+          c.strokeStyle = 'rgba(238,232,214,.5)'; c.lineWidth = Math.max(.8, 1.5 * z);
+          for (const [dx, dy, x1, y1, x2, y2] of nb) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
+            if (g.road[g.idx(nx, ny)] || g.blocked[g.idx(nx, ny)]) continue;
+            c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+          }
           if (y === 48 && g.road[k]) {
             c.strokeStyle = 'rgba(60,55,50,.55)'; c.lineWidth = Math.max(.6, z);
             c.beginPath(); c.moveTo(sx - HW * z * .8, sy + HH * z * .5); c.lineTo(sx + HW * z * .8, sy + HH * z * 1.5); c.stroke();
@@ -491,7 +581,7 @@ class Renderer {
           }
         }
         if (!g.unlocked(x, y)) {
-          c.drawImage(tileCanvas('mist'), sx - HW * z, sy, tw, th);
+          c.drawImage(tileCanvas('mist'), sx - HW * z - bl, sy - bl, bw, bh);
           const h = hash2(x * 13 + 5, y * 7 + 3);
           if (h > .6) {
             const s2 = (1.5 + h * 1.4) * TW * z;
@@ -502,6 +592,65 @@ class Renderer {
         }
       }
     }
+  }
+
+  drawIslandEdge() {
+    const c = this.ctx, g = this.g, z = this.z;
+    const s = g.unlockedSize(), o = (GRID - s) / 2;
+    const L = this.worldToScreen(o, o + s);
+    const B = this.worldToScreen(o + s, o + s);
+    const R = this.worldToScreen(o + s, o);
+    if (B.y < -60 || L.y > this.h + 80) return;
+    const D = 40 * z;
+    const face = (p, q, top, bot) => {
+      const grd = c.createLinearGradient(0, p.y, 0, p.y + D);
+      grd.addColorStop(0, top); grd.addColorStop(.45, bot); grd.addColorStop(1, '#2b2118');
+      c.fillStyle = grd;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y);
+      c.lineTo(q.x, q.y + D); c.lineTo(p.x, p.y + D); c.closePath(); c.fill();
+    };
+    // soft contact shadow hugging the base of the slab
+    c.save();
+    const sg = c.createLinearGradient(0, B.y + D * .8, 0, B.y + D * 1.9);
+    sg.addColorStop(0, 'rgba(24,18,38,.34)');
+    sg.addColorStop(1, 'rgba(24,18,38,0)');
+    c.fillStyle = sg;
+    c.beginPath();
+    c.moveTo(L.x, L.y + D * .82); c.lineTo(B.x, B.y + D * .82); c.lineTo(R.x, R.y + D * .82);
+    c.lineTo(R.x + 6 * z, R.y + D * 1.6); c.lineTo(B.x, B.y + D * 1.95); c.lineTo(L.x - 6 * z, L.y + D * 1.6);
+    c.closePath(); c.fill();
+    c.restore();
+    face(L, B, '#8a7255', '#5c4a36');
+    face(B, R, '#9b8163', '#6a5540');
+    // strata lines
+    c.save();
+    c.globalAlpha = .16; c.strokeStyle = '#2a2018'; c.lineWidth = Math.max(.8, 1.1 * z);
+    for (let k = 1; k <= 3; k++) {
+      const f = k / 4;
+      c.beginPath();
+      c.moveTo(lerp(L.x, B.x, 0) , lerp(L.y, B.y, 0) + D * f);
+      c.lineTo(B.x, B.y + D * f);
+      c.lineTo(R.x, R.y + D * f);
+      c.stroke();
+    }
+    c.restore();
+    // grass lip + rim light
+    c.strokeStyle = '#83ad63'; c.lineWidth = 3 * z; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(L.x, L.y); c.lineTo(B.x, B.y); c.lineTo(R.x, R.y); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1.2 * z;
+    c.beginPath(); c.moveTo(L.x, L.y + 1.5 * z); c.lineTo(B.x, B.y + 1.5 * z); c.stroke();
+  }
+
+  drawAerial() {
+    const c = this.ctx;
+    const [c1] = this.skyColors();
+    const a = 1 - this.nf * .45;
+    const g = c.createLinearGradient(0, 0, 0, this.h * .46);
+    g.addColorStop(0, hexA(c1, .95 * a));
+    g.addColorStop(.42, hexA(c1, .55 * a));
+    g.addColorStop(1, hexA(c1, 0));
+    c.fillStyle = g;
+    c.fillRect(0, 0, this.w, this.h * .46);
   }
 
   drawBuilding(b) {
@@ -796,9 +945,15 @@ class Renderer {
   drawTint() {
     const c = this.ctx;
     if (this.nf > .02) {
-      c.fillStyle = `rgba(26,22,64,${this.nf * .38})`;
+      c.fillStyle = `rgba(14,10,46,${this.nf * .48})`;
       c.fillRect(0, 0, this.w, this.h);
     }
+    const vg = c.createRadialGradient(this.w * .5, this.h * .46, Math.min(this.w, this.h) * .28,
+                                      this.w * .5, this.h * .46, Math.max(this.w, this.h) * .78);
+    vg.addColorStop(0, 'rgba(8,5,20,0)');
+    vg.addColorStop(1, `rgba(8,5,20,${.16 + this.nf * .26})`);
+    c.fillStyle = vg;
+    c.fillRect(0, 0, this.w, this.h);
     const d = this.g.dayTime();
     if (d > .62 && d < .84) {
       const k = Math.sin(inv(.62, .84, d) * Math.PI);
@@ -814,7 +969,9 @@ class Renderer {
     this.drawSky();
     const r = this.visibleRange();
     this.drawGround(r);
+    this.drawIslandEdge();
     this.drawObjects(r);
+    this.drawAerial();
     this.drawSelection();
     this.drawBubbles();
     this.drawFloats();

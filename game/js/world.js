@@ -59,10 +59,9 @@ class Game {
         if (dx * dx + dy * dy < 82) water = true;
         if (water) { this.blocked[i] = 1; continue; }
         const h = hash2(x, y);
-        const core = x > 36 && x < 60 && y > 36 && y < 60;
-        if (!core && h > 0.855) {
+        if (h > 0.845) {
           this.props.push({ x, y, kind: y > 60 ? (h > 0.94 ? 'chestnut' : 'pine') : (h > 0.93 ? 'chestnut' : 'tree'), s: 0.55 + h * 0.5, seed: h });
-        } else if (!core && h > 0.82) {
+        } else if (h > 0.79) {
           this.props.push({ x, y, kind: 'bush', s: 0.5 + h * 0.4, seed: h });
         }
       }
@@ -430,6 +429,32 @@ class Game {
       return { res, amount: amt };
     }
     return null;
+  }
+
+  collectAll() {
+    let n = 0, coins = 0, items = 0;
+    for (const b of this.buildings) {
+      const r = this.collect(b);
+      if (!r) continue;
+      n++;
+      if (r.res === 'coins') coins += r.amount; else items += r.amount;
+    }
+    if (n >= 5) {
+      const bonus = Math.round(coins * .1);
+      if (bonus > 0) { this.res.coins += bonus; coins += bonus; this.stats.coinsEarned += bonus; }
+    }
+    return { n, coins, items };
+  }
+
+  collectibleCount() {
+    let n = 0;
+    for (const b of this.buildings) {
+      const d = BUILDINGS[b.type];
+      if (!d) continue;
+      if (d.cat === 'home' && Math.floor(b.taxAcc) >= 1) n++;
+      else if (d.prod && b.state === 'done') n++;
+    }
+    return n;
   }
 
   addRes(res, n) { this.res[res] = Math.max(0, (this.res[res] || 0) + n); }

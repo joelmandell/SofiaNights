@@ -6,6 +6,8 @@
 
 **A cosy isometric city-builder set in Sofia, Bulgaria — after sunset.**
 
+*Version 1.1 — richer world, one-tap collecting, and a Bulgarian rose for a face.*
+
 Build the Largo, raise panel blocks in Mladost, plant rose gardens in Vitosha,
 and keep expanding until your Sofia is bigger than the real one.
 
@@ -36,6 +38,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 
 - **75 buildings in 7 categories** — homes, production, services, parks, streets,
   landmarks and decoration, all with three upgrade levels.
+- **Collect all** — one button sweeps every ready house and workshop, with a 10%
+  bonus once five or more are waiting.
+- **Smooth camera** — pinch zooms exactly under your fingers, double-tap zooms in
+  and out, and the view can never drift off the island.
 - **24 Sofia landmarks**, each with its own artwork, prestige bonus and codex entry:
   Alexander Nevsky Cathedral, NDK, the National Theatre, the Largo, Serdica,
   Banya Bashi Mosque, the Synagogue, Vitosha cable car, Lions' Bridge and more.
