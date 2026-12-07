@@ -813,9 +813,10 @@ const UI = {
           <button class="act" data-save="1">${I.check}${T('save_now')}</button>
         </div>
         <div class="row-actions">
+          <button class="act" data-music="1">${I.sound}${T('music_credits')}</button>
           <button class="act danger" data-restart="1">${I.trash}${T('restart')}</button>
         </div>
-        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br><span style="opacity:.6">v1.0 · ${T('bg_note')}</span></div>`
+        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br><span style="opacity:.6">v${g.version} · ${T('bg_note')}</span></div>`
     });
     const root = $('#modal-root');
     root.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {
@@ -830,6 +831,7 @@ const UI = {
       close(); this.openSettings();
     };
     root.querySelector('[data-save]').onclick = () => { g.save(); this.toast(T('saved'), 'good', 'check'); close(); };
+    root.querySelector('[data-music]').onclick = () => { close(); setTimeout(() => this.openMusicCredits(), 100); };
     root.querySelector('[data-restart]').onclick = () => {
       close();
       this.confirm(T('restart_q'), () => {
@@ -837,6 +839,19 @@ const UI = {
         location.reload();
       });
     };
+  },
+
+  openMusicCredits() {
+    const rows = TRACKS.map(t =>
+      `<div class="m-sub" style="text-align:left;line-height:1.45;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.07)">
+         <b style="opacity:.95">${t.title}</b><br>
+         <span style="opacity:.62">${t.artist} · ${t.license}</span>
+       </div>`).join('');
+    this.modal({
+      title: T('music_credits'),
+      body: `<div class="m-sub" style="text-align:left;opacity:.62;line-height:1.45">${T('music_credits_note')}</div>${rows}
+        <div class="m-sub" style="margin-top:10px;opacity:.45;font-size:11px">city and tram beds: USC Cinema / Sunset Editorial, CC0</div>`
+    });
   },
 
   setLang() {

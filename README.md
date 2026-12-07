@@ -44,12 +44,13 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 - **Street life** — a tram on rails under a catenary wire, traffic lights cycling
   at the crossroads, zebra crossings, and cars that queue at the stop line and
   wait for green before crossing.
-- **A soundtrack that never loops** — the music is composed while you play: a
-  Balkan minor progression in 4/4 and 7/8, brushed lo-fi drums, a slow pad and a
-  sparse hijaz melody. It follows the sky (storms thin it out and drop the
-  pitch, snow turns it to bells, night slows it down) and it never plays the
-  same bar twice. Two CC0 city recordings hum underneath — see
-  `game/audio/CREDITS.md`.
+- **A radio that reads the sky** — nine real recordings under CC0 and CC BY,
+  crossfaded with no gaps and picked by tags: lo-fi beats and a Balkan dance for
+  a clear day, dark pads for a storm, piano for rain, tambura for snow. Each
+  track is normalised to one loudness, starts at a random point so a repeat is
+  never obvious, and the whole set is credited in-game under Settings → Music.
+  City and tram ambience hum underneath, plus synthesised rain and wind that
+  follow the weather.
 - **Snow that stays** — below freezing the city keeps a white coat: snow on the
   ground, on every roof and awning, a dusting on the tarmac. It is not the
   falling that paints it, it is the temperature.

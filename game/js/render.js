@@ -20,6 +20,7 @@ const TRAM_WIRE_H = 16.6;
 const TL_CYCLE = 16;               // seconds for a full red/amber/green round
 const TL_CORNERS = [[46.78, 46.78], [49.22, 46.78], [49.22, 49.22], [46.78, 49.22]];
 const TL_H = 13.5;
+const TRAM_STOP_X = 49.5;    // the shelter on the boulevard platform
 const CAR_LO = 39, CAR_HI = 56;          // the stretch of lane cars drive
 const CAR_STOP_LO = 45.5, CAR_STOP_HI = 50.5;  // bumper position when waiting
 
@@ -182,7 +183,7 @@ class Renderer {
     this.floats = [];
     this.peds = [];
     this.cars = [];
-    this.tram = { t: 0, dir: 1, wait: 0 };
+    this.tram = { t: 0, dir: 1, wait: 0, dwell: 0, pass: 0, stopped: -1 };
     this.birds = [];
     this.clouds = [];
     this.stars = [];
@@ -239,15 +240,32 @@ class Renderer {
   spawnPeds(n) {
     for (let k = 0; k < n; k++) {
       const a = this.randomWalkTile();
-      this.peds.push({
-        x: a.x + Math.random(), y: a.y + Math.random(), tx: a.x + .5, ty: a.y + .5,
-        sp: .5 + Math.random() * .6, ph: Math.random() * 6.28,
-        sh: PED_SHIRT[(Math.random() * PED_SHIRT.length) | 0],
-        tr: PED_TROUSER[(Math.random() * PED_TROUSER.length) | 0],
-        hr: PED_HAIR[(Math.random() * PED_HAIR.length) | 0],
-        sk: PED_SKIN[(Math.random() * PED_SKIN.length) | 0]
-      });
+      this.peds.push(this.makePed(a.x + Math.random(), a.y + Math.random()));
     }
+  }
+
+  makePed(x, y) {
+    const t = this.randomWalkTile();
+    return {
+      x, y, tx: t.x + .5, ty: t.y + .5,
+      sp: .5 + Math.random() * .6, ph: Math.random() * 6.28,
+      sh: PED_SHIRT[(Math.random() * PED_SHIRT.length) | 0],
+      tr: PED_TROUSER[(Math.random() * PED_TROUSER.length) | 0],
+      hr: PED_HAIR[(Math.random() * PED_HAIR.length) | 0],
+      sk: PED_SKIN[(Math.random() * PED_SKIN.length) | 0]
+    };
+  }
+
+  /* is this spot inside a moving car or the tram? */
+  vehicleAt(x, y) {
+    for (const c of this.cars) {
+      const h = c.axis === 'h';
+      const cx = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
+      const cy = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
+      if (Math.abs(x - cx) < (h ? .48 : .28) && Math.abs(y - cy) < (h ? .28 : .48)) return true;
+    }
+    const tx = this.tramX();
+    return tx > 0 && Math.abs(y - TRAM_V) < .36 && Math.abs(x - tx) < 1.35;
   }
   randomWalkTile() {
     const g = this.g;
@@ -430,8 +448,28 @@ class Renderer {
         const t = this.randomWalkTile();
         p.tx = t.x + .5; p.ty = t.y + .5;
       } else {
-        p.x += dx / d * p.sp * dt; p.y += dy / d * p.sp * dt;
-        p.ph += dt * 7;
+        const step = p.sp * dt;
+        const nx = p.x + dx / d * step, ny = p.y + dy / d * step;
+        /* look a little ahead, and never step into a car or the tram */
+        const lx = nx + dx / d * .14, ly = ny + dy / d * .14;
+        const clear = p.boarding || p.off > 0 || !this.vehicleAt(lx, ly);
+        if (clear) {
+          p.x = nx; p.y = ny; p.ph += dt * 7;
+          p.wait = 0;
+          if (p.off > 0) p.off -= dt;
+          if (p.boarding && d < .1) p.gone = true;
+        } else {
+          p.wait = (p.wait || 0) + dt;
+          p.ph += dt * .9;          // idle sway while standing
+        }
+      }
+    }
+    if (this.peds.some(p => p.gone)) {
+      const gone = this.peds.filter(p => p.gone).length;
+      this.peds = this.peds.filter(p => !p.gone);
+      for (let k = 0; k < gone; k++) {
+        const a = this.randomWalkTile();
+        this.peds.push(this.makePed(a.x + Math.random(), a.y + Math.random()));
       }
     }
     // snow lying on the ground: cold enough, or actually snowing
@@ -472,10 +510,18 @@ class Renderer {
     }
     const tr = this.tram;
     if (tr.wait > 0) tr.wait -= dt;
+    else if (tr.dwell > 0) tr.dwell -= dt;
     else {
+      const prev = tr.t;
       tr.t += dt * .052 * tr.dir;
-      if (tr.t >= 1) { tr.t = 1; tr.dir = -1; tr.wait = 5; }
-      if (tr.t <= 0) { tr.t = 0; tr.dir = 1; tr.wait = 5; }
+      if (tr.t >= 1) { tr.t = 1; tr.dir = -1; tr.wait = 5; tr.pass = (tr.pass || 0) + 1; }
+      if (tr.t <= 0) { tr.t = 0; tr.dir = 1; tr.wait = 5; tr.pass = (tr.pass || 0) + 1; }
+      const st = this.tramStopT();
+      if (st > 0 && tr.stopped !== tr.pass &&
+          (tr.dir > 0 ? (prev < st && tr.t >= st) : (prev > st && tr.t <= st))) {
+        tr.t = st; tr.dwell = 3.4; tr.stopped = tr.pass;
+        this.tramDoors();
+      }
     }
     // floats
     for (const f of this.floats) f.t += dt;
@@ -912,6 +958,34 @@ class Renderer {
     const s = g.unlockedSize(), o = (GRID - s) / 2;
     const lo = Math.max(a + .5, o + 1.4), hi = Math.min(b + .5, o + s - 1.4);
     return hi - lo > 2 ? [lo, hi] : [0, 0];
+  }
+
+  tramStopT() {
+    const [a, b] = this.tramSpan();
+    if (b - a < 2) return 0;
+    const t = (TRAM_STOP_X - a) / (b - a);
+    return t > .05 && t < .95 ? t : 0;
+  }
+
+  /* riders step off, whoever is waiting walks over and gets on */
+  tramDoors() {
+    const x = this.tramX(), y = TRAM_V;
+    const off = 1 + ((Math.random() * 3) | 0);
+    for (let i = 0; i < off; i++) {
+      const p = this.makePed(x + (Math.random() - .5) * 1.4, y - .5);
+      p.off = 1.6;
+      this.peds.push(p);
+    }
+    let taken = 0;
+    for (const p of this.peds) {
+      if (taken >= 3) break;
+      if (p.boarding || p.off > 0) continue;
+      if (Math.hypot(p.x - TRAM_STOP_X, p.y - (TRAM_V + .6)) > 2.6) continue;
+      p.boarding = true;
+      p.tx = x + (Math.random() - .5) * 1.6;
+      p.ty = y + .1;
+      taken++;
+    }
   }
 
   tramX() {

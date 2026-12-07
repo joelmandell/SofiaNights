@@ -102,14 +102,23 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   `drawGround()` — inside the tile loop, neighbouring tiles' bleed paints over
   it and leaves stripes. Roofs use `getSnowSprite()`, a source-atop white
   gradient over the top of the sprite, cached in `SNOW_CACHE`.
-- The soundtrack is generated (`js/music.js`), never sampled: `playBar()` runs
-  from a lookahead timer in `tick()`, `moodProfile()` maps weather to cutoff,
-  tempo, drum density and lead probability, and `CHORDS`/`SCALE`/`HIJAZ` give it
-  the Balkan colour. The two `.ogg` beds are CC0 recordings looped underneath.
+- `js/music.js` is a playlist player, not a synth: `TRACKS` holds the nine
+  CC0/CC BY records with `tags`, `MOOD_TAGS` maps weather to wanted tags,
+  `pick()` weights by tag score and skips the last `TRACKS.length - 3` ids,
+  `playNext()` crossfades two `Audio` elements over 4-6 s. Playback uses plain
+  `Audio` elements (not Web Audio) so it still works from `file://` in the APK,
+  where media elements are fine but `createMediaElementSource` would be tainted
+  and silent. Only the rain/wind noise bed is synthesised in Web Audio.
 - **Top-level `const` is not `window`.** `const SofiaWeather = {...}` is a global
   lexical binding, so `window.SofiaWeather` is `undefined`; the Android bridge
   called `window.SofiaWeather && ...` and silently dropped every reading. Any
   object the native layer calls into must be assigned to `window` explicitly.
+- Pedestrians stop for traffic: `vehicleAt(x, y)` tests the car boxes and the
+  tram body, and the ped update looks 0.14 tiles ahead before stepping, so a
+  blocked ped waits (`p.wait`) and sways instead of walking through. The tram
+  dwells 3.4 s at `TRAM_STOP_X` once per pass and `tramDoors()` swaps riders:
+  `p.off` peds step off and walk away, nearby peds get `p.boarding` and vanish
+  at the door (replaced so the crowd count holds).
 - Cars obey the signals: they share `trafficPhase()` with the lamps (corners 0/2
   = E-W, 1/3 = N-S) and clamp at `CAR_STOP_LO/HI` instead of stepping past, so a
   long frame cannot teleport one through a red light.

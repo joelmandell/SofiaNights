@@ -299,18 +299,45 @@ JS = r"""
   ok('bridge request goes out', SofiaWeather.via === 'bridge', SofiaWeather.via);
 
   // ---- the soundtrack ----
-  ok('music engine loaded', typeof Music === 'object' && typeof Music.playBar === 'function');
-  Music.setWeather('storm', false);
-  ok('storm darkens the soundtrack', Music.mood === 'storm' && Music.moodProfile().cut < 700, Music.moodProfile().cut);
+  ok('nine records in the playlist', TRACKS.length === 9, TRACKS.length);
+  ok('every record is licensed', TRACKS.every(t => /^CC/.test(t.license)));
+  Music.setWeather('storm', true);
+  ok('a storm wants something dark', Music.score(TRACKS.find(t => t.id === 'dark-soul')) >= 2);
+  ok('a storm does not want a dance', Music.score(TRACKS.find(t => t.id === 'balkan-dance')) === 0);
   Music.setWeather('clear', true);
-  ok('clear opens it up', Music.moodProfile().cut > 1500, Music.moodProfile().cut);
-  ok('the composer has chords to walk', Music.CHORDS.length >= 4 && Music.SCALE.length === 7);
-  ok('tuning is A440', Math.round(Music.mtof(69)) === 440, Music.mtof(69));
-  ok('chords sit in a sane register', Music.CHORDS.every(c =>
-    Music.mtof(Music.root + 12 + c.at) > 60 && Music.mtof(Music.root + 24 + c.at) < 1200));
-  ok('the same mood never gives the same bar', new Set([Music.moodProfile().bpm]).size === 1 &&
-    Music.SCALE.join() !== Music.HIJAZ.join());
+  ok('a clear day wants a beat', Music.score(TRACKS.find(t => t.id === 'lofi-fusion')) >= 2);
+  ok('snow wants something acoustic', Music.setWeather('snow', true) || Music.score(TRACKS.find(t => t.id === 'tambura')) >= 2);
+  Music.setWeather('clear', true);
+  ok('the picker skips what just played', (() => {
+    Music.recent = TRACKS.slice(0, 6).map(t => t.id);
+    for (let i = 0; i < 80; i++) if (Music.recent.indexOf(Music.pick().id) >= 0) return false;
+    Music.recent = [];
+    return true;
+  })());
 
+  // ---- pedestrians do not walk through traffic ----
+  ok('a car stops a pedestrian', (() => {
+    const R = __sn.renderer, cars = R.cars;
+    R.cars = [{ axis: 'h', p: (50 - 39) / 17, dir: 1, sp: 0, col: '#c00' }];
+    R.peds = [{ x: 48.5, y: 47.72, tx: 51.5, ty: 47.72, sp: 1, ph: 0, sh: '#c33', tr: '#333', hr: '#222', sk: '#e8c' }];
+    for (let i = 0; i < 300; i++) R.update(.016);
+    const blocked = R.peds[0].x < 49.6 && R.peds[0].wait > 0;
+    R.cars = cars;
+    return blocked;
+  })());
+  ok('the tram calls at its platform', (() => {
+    const R = __sn.renderer;
+    R.tram = { t: 0, dir: 1, wait: 0, dwell: 0, pass: 0, stopped: -1 };
+    R.peds = [];
+    for (let i = 0; i < 5; i++) R.peds.push(R.makePed(49.2 + i * .15, 49.3));
+    let dwelled = false, boarded = 0;
+    for (let i = 0; i < 900; i++) {
+      R.update(.016);
+      if (R.tram.dwell > 0) dwelled = true;
+      boarded = Math.max(boarded, R.peds.filter(p => p.boarding).length);
+    }
+    return dwelled && boarded > 0;
+  })());
   return R;
 }
 """
