@@ -1,0 +1,198 @@
+'use strict';
+/* ============================================================
+   SofiaNights · the tram network
+   The lines are the real ones: TRAM_ROUTES in tramroutes.js is generated
+   from the Sofia GTFS feed, so route 5 really does run Knyazhevo to the
+   court house and the sign on the platform says so in Bulgarian.
+
+   A tram follows its own polyline at a fixed speed, both directions, and
+   stops for a while at every platform. When the live feed is up
+   (js/live.js) the real vehicles replace the simulated ones and the game
+   shows where the trams actually are.
+   ============================================================ */
+
+const Trams = (() => {
+  const SPEED = .42;        // tiles a second: about 38 km/h, which is a tram
+  const DWELL = 9;          // seconds at a platform
+  const SPACING = 26;       // tiles between trams on one direction of a line
+  const MAX_PER_DIR = 3;
+
+  /* a route's paths come out of the feed as [x, y] pairs; keep the running
+     length so a tram can be placed by distance instead of by index */
+  const routes = TRAM_ROUTES.map(r => {
+    const paths = r.paths.map(pts => {
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) {
+        cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      }
+      return { pts, cum, len: cum[cum.length - 1] };
+    }).filter(p => p.len > 3);
+    return { num: r.num, id: r.id, color: r.color, name: r.name, paths, stops: r.stops };
+  }).filter(r => r.paths.length);
+
+  /* where a stop sits along a path: the nearest point on the polyline */
+  function project(path, x, y) {
+    let best = { s: 0, d: Infinity };
+    for (let i = 0; i < path.pts.length - 1; i++) {
+      const [ax, ay] = path.pts[i], [bx, by] = path.pts[i + 1];
+      const dx = bx - ax, dy = by - ay;
+      const l2 = dx * dx + dy * dy || 1e-9;
+      let t = ((x - ax) * dx + (y - ay) * dy) / l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = ax + dx * t, py = ay + dy * t;
+      const d = Math.hypot(px - x, py - y);
+      if (d < best.d) best = { s: path.cum[i] + t * Math.sqrt(l2), d };
+    }
+    return best;
+  }
+
+  for (const r of routes) {
+    for (const p of r.paths) {
+      p.stops = [];
+      for (const s of r.stops) {
+        const q = project(p, s.x, s.y);
+        if (q.d > 2.2) continue;      // that platform is not on this direction
+        p.stops.push({ s: q.s, n: s.n, x: s.x, y: s.y });
+      }
+      p.stops.sort((a, b) => a.s - b.s);
+    }
+  }
+
+  const fleet = [];
+  let clock = 0;
+  let live = null;          // { at, list } from js/live.js
+  const listeners = [];
+
+  function spawn() {
+    fleet.length = 0;
+    for (const r of routes) {
+      for (let dir = 0; dir < 2; dir++) {
+        const p = r.paths[Math.min(dir, r.paths.length - 1)];
+        if (!p) continue;
+        const n = Math.max(1, Math.min(MAX_PER_DIR, Math.round(p.len / SPACING)));
+        for (let i = 0; i < n; i++) {
+          fleet.push({
+            route: r, path: p, dir: dir === 0 ? 1 : -1,
+            s: (p.len * (i + .5)) / n, dwell: 0, at: null,
+            /* a little jitter so two lines on the same street do not run nose
+               to tail for ever */
+            speed: SPEED * (.9 + .2 * ((i * 37 + dir * 11) % 7) / 7)
+          });
+        }
+      }
+    }
+  }
+  spawn();
+
+  function pointAt(path, s) {
+    const cum = path.cum;
+    s = s < 0 ? 0 : s > path.len ? path.len : s;
+    let lo = 0, hi = cum.length - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] <= s) lo = mid; else hi = mid;
+    }
+    const seg = Math.max(1e-6, cum[hi] - cum[lo]);
+    const t = (s - cum[lo]) / seg;
+    const [ax, ay] = path.pts[lo], [bx, by] = path.pts[hi];
+    return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: (bx - ax) / seg, dy: (by - ay) / seg };
+  }
+
+  function advance(tr, dt) {
+    if (tr.dwell > 0) {
+      tr.dwell -= dt;
+      if (tr.dwell <= 0) { tr.dwell = 0; tr.at = null; }
+      return;
+    }
+    tr.s += tr.speed * dt * tr.dir;
+    if (tr.s >= tr.path.len || tr.s <= 0) {
+      tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
+      tr.dir = -tr.dir;
+      return;
+    }
+    for (const st of tr.path.stops) {
+      const d = (st.s - tr.s) * tr.dir;
+      if (d >= 0 && d < tr.speed * dt + .05) {
+        tr.s = st.s;
+        tr.dwell = DWELL;
+        tr.at = st;
+        for (const fn of listeners) { try { fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
+        return;
+      }
+    }
+  }
+
+  function update(dt) {
+    clock += dt;
+    if (live && Date.now() - live.at > 90000) live = null;
+    if (live) return;
+    for (const tr of fleet) advance(tr, dt);
+  }
+
+  /* what a renderer needs: where each tram is and which way it points */
+  function list() {
+    if (live) return live.list;
+    const out = [];
+    for (const tr of fleet) {
+      const p = pointAt(tr.path, tr.s);
+      out.push({
+        num: tr.route.num, color: tr.route.color, name: tr.route.name,
+        x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
+        stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
+        source: 'sim'
+      });
+    }
+    return out;
+  }
+
+  /* the live feed hands us real vehicles in board tiles; they replace the
+     simulated ones for as long as the feed stays fresh */
+  function setLive(vehicles) {
+    if (!vehicles || !vehicles.length) { live = null; return; }
+    live = { at: Date.now(), list: vehicles.map(v => ({
+      num: v.num, color: v.color || '#F7941D', name: v.name || '',
+      x: v.x, y: v.y, dx: v.dx == null ? 1 : v.dx, dy: v.dy == null ? 0 : v.dy,
+      stopped: !!v.stopped, at: v.at || null, source: 'live', bearing: v.bearing
+    })) };
+  }
+
+  function routeOf(num) { return routes.find(r => r.num === num) || null; }
+
+  /* the platform nearest a point, for the "next tram" card */
+  function nextAt(x, y, within) {
+    const r = within || 2.5;
+    let best = null;
+    for (const st of TRAM_STOPS) {
+      const d = Math.hypot(st.x - x, st.y - y);
+      if (d < r && (!best || d < best.d)) best = { stop: st, d };
+    }
+    if (!best) return null;
+    const eta = [];
+    for (const tr of list()) {
+      const route = routeOf(tr.num);
+      if (!route || !best.stop.nums.includes(tr.num)) continue;
+      const path = route.paths[0];
+      const q = project(path, best.stop.x, best.stop.y);
+      const along = (q.s - project(path, tr.x, tr.y).s) * (tr.dx * (path.pts[1][0] - path.pts[0][0]) + tr.dy * (path.pts[1][1] - path.pts[0][1]) >= 0 ? 1 : -1);
+      if (along >= 0) eta.push({ num: tr.num, seconds: Math.round(along / SPEED), live: tr.source === 'live' });
+    }
+    eta.sort((a, b) => a.seconds - b.seconds);
+    return { stop: best.stop, eta: eta.slice(0, 4) };
+  }
+
+  return {
+    routes,
+    update,
+    list,
+    setLive,
+    routeOf,
+    nextAt,
+    onStop(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
+    get live() { return !!live; },
+    get source() { return live ? 'live' : 'sim'; },
+    get clock() { return clock; },
+    /* for the tests: how many trams are out, and which way they are going */
+    get fleet() { return fleet.map(t => ({ num: t.route.num, s: t.s, dir: t.dir, len: t.path.len, dwell: t.dwell })); },
+    get speed() { return SPEED; }
+  };
+})();

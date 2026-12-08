@@ -59,6 +59,11 @@
       if (!document.hidden && SofiaWeather.due()) SofiaWeather.refresh();
     });
 
+    /* the real trams: positions from the Sofia GTFS Realtime feed. Offline,
+       or on a phone that cannot reach it, the simulated network runs instead */
+    setTimeout(() => SofiaLive.start(), 1400);
+    SofiaLive.onChange = () => { try { UI.refreshLiveTrams(); } catch (e) { } };
+
     setLoad(1);
     if (loading) {
       loading.classList.add('out');
@@ -88,6 +93,7 @@
           Music.setWeather(game.weather, game.nightFactor() < .5);
         }
         game.tick(dt);
+        Trams.update(dt);
         renderer.update(dt);
         renderer.draw();
         if (now - hud > 260) { hud = now; UI.refreshHUD(); }
@@ -98,7 +104,7 @@
     }
     requestAnimationFrame(frame);
 
-    window.__sn = { game, renderer, UI, SFX, SofiaGeo, Steps };
+    window.__sn = { game, renderer, UI, SFX, SofiaGeo, Steps, Trams, SofiaLive };
 
     // android back button bridge
     window.SofiaNights = {
@@ -110,7 +116,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.8.0'
+      version: '3.9.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

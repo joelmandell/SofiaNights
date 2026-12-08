@@ -8,8 +8,8 @@ BT="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 OUT="$ROOT/build"
 DIST="$ROOT/dist"
-VERSION="3.8.0"
-VERSION_CODE="27"
+VERSION="3.9.0"
+VERSION_CODE="28"
 APK="SofiaNights-$VERSION.apk"
 
 if [ ! -x "$BT/aapt2" ]; then
@@ -59,7 +59,16 @@ find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
 "$BT/d8" --lib "$PLATFORM" --release --min-api 23 --output "$OUT/dex" @"$OUT/classes.txt"
 
 echo "==> packaging"
-(cd "$OUT/dex" && zip -q -X "$OUT/base.apk" classes.dex)
+if command -v zip >/dev/null 2>&1; then
+  (cd "$OUT/dex" && zip -q -X "$OUT/base.apk" classes.dex)
+else
+  # a machine without zip: the APK is a zip, and python can add a member
+  python3 - "$OUT/base.apk" "$OUT/dex/classes.dex" <<'PYEOF'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "a", zipfile.ZIP_DEFLATED) as z:
+    z.write(sys.argv[2], "classes.dex")
+PYEOF
+fi
 "$BT/zipalign" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
 
 echo "==> signing"

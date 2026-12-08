@@ -252,8 +252,11 @@ async def main():
                    tris: Sofia3D.counts.city + Sofia3D.counts.street };
         }""")
         # swiftshader is a software rasteriser: a phone GPU is a different order
-        # of magnitude, so this is a regression floor, not a frame budget
-        check("frames still arrive (software renderer)", bench["median"] <= 450,
+        # of magnitude, so this is a regression floor, not a frame budget.
+        # 3.8 measured 442 ms here; the tramway added the rails, the platforms
+        # and the catenary across the board and with them about 80 ms, so the
+        # floor moved with it rather than the tramway leaving the city.
+        check("frames still arrive (software renderer)", bench["median"] <= 600,
               f"{bench['median']:.0f} ms median, {bench['p90']:.0f} ms p90")
         check("no page errors", not errors, errors[:2])
 

@@ -560,6 +560,93 @@ JS = r"""
   ok('it lands on its real spot', built.ok && Math.abs(built.tile.x - pth.tile.x) < 3 && Math.abs(built.tile.y - pth.tile.y) < 3, built.tile);
   ok('the plot is marked as built', geo.built(pth) === true);
 
+  /* ---------------- the tramway ---------------- */
+  const tr = Trams;
+  ok('the real lines are on the board', tr.routes.length >= 12, tr.routes.map(r => r.num));
+  ok('a line keeps its real number and its name', tr.routes.every(r => r.num && r.name && r.stops.length > 1));
+  ok('the rails are the real ones, cut to the board', TRAM_RAILS.length > 100 &&
+     TRAM_RAILS.every(([a, b]) => a[0] > -6 && a[0] < GRID + 6 && a[1] > -6 && a[1] < GRID + 6), TRAM_RAILS.length);
+  ok('every platform has a name and its lines', TRAM_STOPS.length > 20 &&
+     TRAM_STOPS.every(s => s.n && s.nums.length), TRAM_STOPS.length);
+
+  /* the trams run both ways down every street they serve */
+  const seenDir = {};
+  for (let i = 0; i < 900; i++) {
+    tr.update(.05);
+    for (const t of tr.list()) {
+      const k = t.num;
+      seenDir[k] = seenDir[k] || { up: false, down: false, off: 0 };
+      const along = t.dx * 1 + t.dy * 1;
+      if (along > .1) seenDir[k].up = true; else if (along < -.1) seenDir[k].down = true;
+    }
+  }
+  const bothWays = Object.keys(seenDir).filter(k => seenDir[k].up && seenDir[k].down);
+  ok('the trams run in both directions', bothWays.length >= 8, { lines: bothWays.length, of: Object.keys(seenDir).length });
+
+  /* they stay on the rails, and they call at the platforms */
+  const onRail = (() => {
+    let worst = 0;
+    for (const t of tr.list()) {
+      let best = 9;
+      for (const [a, b] of TRAM_RAILS) {
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const l2 = dx * dx + dy * dy || 1e-9;
+        let u = ((t.x - a[0]) * dx + (t.y - a[1]) * dy) / l2;
+        u = u < 0 ? 0 : u > 1 ? 1 : u;
+        best = Math.min(best, Math.hypot(a[0] + dx * u - t.x, a[1] + dy * u - t.y));
+      }
+      worst = Math.max(worst, best);
+    }
+    return worst;
+  })();
+  ok('no tram leaves the rails', onRail < .25, +onRail.toFixed(3));
+
+  let called = 0;
+  const unlisten = tr.onStop(() => { called++; });
+  for (let i = 0; i < 1200; i++) tr.update(.05);
+  unlisten();
+  ok('the trams call at their platforms', called > 0, called);
+
+  /* the feed: a hand-built FeedMessage with one tram in it */
+  ok('the live feed decodes a real message', (() => {
+    const vi = v => { const o = []; while (v > 127) { o.push((v & 127) | 128); v = Math.floor(v / 128); } o.push(v); return o; };
+    const tag = (f, w) => vi(f * 8 + w);
+    const bytes = (f, a) => [...tag(f, 2), ...vi(a.length), ...a];
+    const str = (f, s) => bytes(f, [...s].map(c => c.charCodeAt(0)));
+    const dbl = (f, v) => { const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, v, true); return [...tag(f, 1), ...b]; };
+    const flt = (f, v) => { const b = new Uint8Array(4); new DataView(b.buffer).setFloat32(0, v, true); return [...tag(f, 5), ...b]; };
+    const at = tileToGeo(30, 70);
+    const trip = str(5, 'TM10');
+    const pos = [...dbl(1, at.lat), ...dbl(2, at.lon), ...flt(3, 90), ...flt(5, 0)];
+    const veh = [...bytes(1, trip), ...bytes(2, pos), ...str(7, 'TM10-01')];
+    const ent = bytes(4, veh);
+    const feed = bytes(2, ent);
+    const list = SofiaLive.parse(new Uint8Array(feed));
+    return list.length === 1 && list[0].num === '10' &&
+      Math.abs(list[0].x - 30) < .01 && Math.abs(list[0].y - 70) < .01;
+  })());
+
+  /* the track is ground you cannot build on */
+  const rail = TRAM_RAILS[0];
+  const tx = Math.floor((rail[0][0] + rail[1][0]) / 2), ty = Math.floor((rail[0][1] + rail[1][1]) / 2);
+  ok('the rails are marked as track', g.onTrack(tx, ty) === true, [tx, ty]);
+  ok('nothing is built on the rails', g.canPlace('oldhouse', tx, ty, true) === 'tram',
+     g.canPlace('oldhouse', tx, ty, true));
+  ok('the chip says how many trams are out', (() => {
+    __sn.UI.refreshLiveTrams();
+    const chip = document.getElementById('tram-chip');
+    return !!chip && !chip.hidden && /\d/.test(chip.textContent);
+  })());
+  ok('the tram sheet lists the lines', (() => {
+    document.querySelectorAll('.modal-back').forEach(e => e.remove());
+    try { __sn.UI.openTrams(); } catch (e) { return 'threw: ' + e; }
+    const mods = document.querySelectorAll('.modal-back .modal');
+    const m = mods[mods.length - 1];
+    const lines = m ? m.querySelectorAll('.tram-line').length : 0;
+    document.querySelectorAll('.modal-back').forEach(e => e.remove());
+    return lines === tr.routes.length ? true : { lines, routes: tr.routes.length };
+  })());
+
   /* the setting survives a reload */
   g.geoOn = true; g.save();
   const saved = JSON.parse(localStorage.getItem(SAVE_KEY));

@@ -48,6 +48,8 @@ const UI = {
     $('#end-turn .et-label').textContent = T('end_turn');
     const wx = $('#weather-chip');
     if (wx) wx.addEventListener('click', () => { SFX.click(); this.openWeather(); });
+    const tc = $('#tram-chip');
+    if (tc) tc.addEventListener('click', () => { SFX.click(); this.openTrams(); });
     $('#btn-zoom-in').textContent = '+';
     $('#btn-zoom-out').textContent = '−';
     $('#btn-center').innerHTML = I.target;
@@ -68,6 +70,51 @@ const UI = {
       `<b class="wx-temp">${w ? w.temp + '°' : '--°'}</b>` +
       `<span class="wx-kind">${SofiaWeather.label(kind)}</span>`;
     chip.setAttribute('aria-label', SofiaWeather.label(kind) + ' ' + (w ? w.temp + '°' : ''));
+  },
+
+  /* the tram chip: how many trams are on the board, and whether they are the
+     real ones */
+  refreshLiveTrams() {
+    const chip = $('#tram-chip');
+    if (!chip) return;
+    const st = SofiaLive.status();
+    const live = st.source === 'live';
+    chip.hidden = false;
+    chip.classList.toggle('live', live);
+    chip.classList.toggle('offline', !live);
+    chip.innerHTML = `<span class="wx-ico">${I.tram}</span>` +
+      `<b class="wx-temp">${st.trams}</b>` +
+      `<span class="wx-kind">${live ? T('trams_live') : T('trams_sim')}</span>`;
+    chip.setAttribute('aria-label', (live ? T('trams_live') : T('trams_sim')) + ' ' + st.trams);
+  },
+
+  openTrams() {
+    const st = SofiaLive.status();
+    const live = st.source === 'live';
+    const lines = Trams.routes.map(r => {
+      const stops = r.stops.length;
+      return `<div class="tram-line"><span class="tram-no">${r.num}</span>` +
+        `<span class="tram-name"><b>${r.name}</b>${stops} ${T('trams_stops')}</span></div>`;
+    }).join('');
+    /* the nearest platform to the middle of the city, and what is coming */
+    const here = Trams.nextAt(this.g ? (this.g.tramFocus || 48) : 48, 48, 60);
+    const eta = here ? here.eta.map(e =>
+      `<div class="tram-stop"><span>${T('trams_line')} ${e.num}${e.live ? ' · live' : ''}</span>` +
+      `<b>${e.seconds < 60 ? e.seconds + ' s' : Math.round(e.seconds / 60) + ' min'}</b></div>`).join('') : '';
+    const head = live
+      ? `<div class="wx-status good">${T('trams_live_n', { n: st.count || st.trams })}</div>`
+      : `<div class="wx-status">${T('trams_sim_note')}</div>`;
+    this.modal({
+      title: T('trams_title'),
+      sub: T('trams_sub'),
+      body: head + (eta ? `<div class="m-sub" style="margin-top:10px">${here.stop.n}</div>${eta}` : '') +
+        `<div style="margin-top:8px">${lines}</div>` +
+        `<div class="tram-attr">${st.attrib}</div>`,
+      actions: [
+        { label: T('trams_refresh'), icon: 'arrow', onClick: () => { SofiaLive.poll(true); setTimeout(() => this.refreshLiveTrams(), 1200); } },
+        { label: T('close'), cls: 'primary' }
+      ]
+    });
   },
 
   openWeather() {

@@ -60,9 +60,15 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   wind come from Open-Meteo for 42.70°N 23.32°E, refreshed every three hours and
   shown in the top-right corner: snow falls when it snows in Sofia, storms bring
   lightning and thunder. No connection? The city falls back to its own weather.
-- **Street life** — a tram on rails under a catenary wire, traffic lights cycling
-  at the crossroads, zebra crossings, and cars that queue at the stop line and
-  wait for green before crossing.
+- **The tramway of Sofia, running where it runs** — sixteen real lines with
+  their real numbers, names and rails, projected onto the board from the city's
+  own GTFS feed: line 10 to Vitosha, 12 and 13 to the station, 20 and 22 out to
+  Geo Milev. Trams run both ways down every street, pull into platforms with a
+  shelter, a bench and a blue sign, and carry their number on the front and both
+  sides. With a connection the game reads the operator's live vehicle feed and
+  drives the real trams where they really are; without one it runs its own
+  timetable. Traffic lights cycle at the crossroads, zebra crossings hold the
+  queue, and cars wait at the stop line for green.
 - **A radio that reads the sky** — seven real recordings under CC0, CC BY and
   public domain, crossfaded with no gaps and picked by tags. It is cheerful at
   every hour on purpose: a Balkan dance and a Smetana polka for a clear day,
@@ -181,6 +187,8 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   Banya Bashi Mosque, the Synagogue, Vitosha cable car, Lions' Bridge and more.
 - **11 districts** from Sredets (16×16) to *Sofia Metropolitan* (96×96), each with a
   permanent perk — cheaper construction, faster production, more housing, rose bonuses.
+- **Live trams** — the Sofia network, on its own rails, with the operator's live
+  positions when there is a connection (`AndroidTrams` in the APK).
 - **Living city** — trams run along the boulevards, three-dimensional cars with
   cabins, glass and wheels drive the streets, pedestrians in nine shirt colours
   walk with a proper gait, smoke rises from chimneys, street lamps pool warm light,

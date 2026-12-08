@@ -36,7 +36,10 @@ Download \`SofiaNights-${VERSION}.apk\` and install it on Android 6.0 or newer.
 You may need to allow installation from unknown sources; the APK is signed with a
 self-signed key, so Play Protect will ask for confirmation.
 
-Nothing is sent over the network — the game runs entirely offline."
+The game runs offline. With a connection it also reads two public feeds — the
+Sofia weather from Open-Meteo and the operator's live tram positions from
+gtfs.sofiatraffic.bg (CC-BY-4.0) — and both fall back to the game's own sky and
+timetable when they cannot be reached."
 fi
 
 echo "==> done: https://github.com/${REPO}/releases/tag/v${VERSION}"

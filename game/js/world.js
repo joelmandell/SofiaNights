@@ -16,6 +16,7 @@ class Game {
     this.occ = new Int32Array(GRID * GRID);
     this.road = new Uint8Array(GRID * GRID);
     this.blocked = new Uint8Array(GRID * GRID);
+    this.track = new Uint8Array(GRID * GRID);
     this.props = [];
     this.buildings = [];
     this.nextId = 1;
@@ -49,11 +50,50 @@ class Game {
     this.raceOver = null;
     this.cov = {};
     for (const k of COV_TYPES) this.cov[k] = new Float32Array(GRID * GRID);
+    this.markTracks();
     this.generate();
     this.seedCity();
     this.rival = new Rival(this);
     this.recomputeCoverage();
     this.updateHappiness();
+  }
+
+  /* ---------------- the tramway ----------------
+     The track is real ground: nothing is built on it, and the trees and the
+     seeded houses keep off it. It follows the shapes in tramroutes.js, which
+     come from the Sofia GTFS feed. */
+  markTracks() {
+    this.track.fill(0);
+    if (typeof TRAM_RAILS === 'undefined') return;
+    const R = .58;
+    for (const [a, b] of TRAM_RAILS) {
+      const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - R));
+      const x1 = Math.min(GRID - 1, Math.ceil(Math.max(a[0], b[0]) + R));
+      const z0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - R));
+      const z1 = Math.min(GRID - 1, Math.ceil(Math.max(a[1], b[1]) + R));
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const l2 = dx * dx + dz * dz || 1e-9;
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        const k = z * GRID + x;
+        if (this.track[k]) continue;
+        const px = x + .5 - a[0], pz = z + .5 - a[1];
+        let t = (px * dx + pz * dz) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = px - dx * t, qz = pz - dz * t;
+        if (qx * qx + qz * qz < R * R) this.track[k] = 1;
+      }
+    }
+    if (typeof TRAM_STOPS !== 'undefined') for (const st of TRAM_STOPS) {
+      for (let z = Math.max(0, Math.floor(st.y - .9)); z <= Math.min(GRID - 1, Math.ceil(st.y + .9)); z++) {
+        for (let x = Math.max(0, Math.floor(st.x - .9)); x <= Math.min(GRID - 1, Math.ceil(st.x + .9)); x++) {
+          if (Math.hypot(x + .5 - st.x, z + .5 - st.y) < .9) this.track[z * GRID + x] = 1;
+        }
+      }
+    }
+  }
+
+  onTrack(x, y) {
+    return x >= 0 && y >= 0 && x < GRID && y < GRID && !!this.track[this.idx(x, y)];
   }
 
   /* ---------------- terrain ---------------- */
@@ -69,6 +109,7 @@ class Game {
         const dx = x - 22, dy = y - 79;
         if (dx * dx + dy * dy < 82) water = true;
         if (water) { this.blocked[i] = 1; continue; }
+        if (this.track[i]) continue;
         const h = hash2(x, y);
         if (h > 0.845) {
           this.props.push({ x, y, kind: y > 60 ? (h > 0.94 ? 'chestnut' : 'pine') : (h > 0.93 ? 'chestnut' : 'tree'), s: 0.55 + h * 0.5, seed: h });
@@ -94,7 +135,10 @@ class Game {
       ['tree', 51, 41], ['tree', 52, 41], ['tree', 41, 51], ['tree', 52, 52],
       ['bench', 51, 50], ['lamp', 49, 47], ['lamp', 46, 49]
     ];
-    for (const [type, x, y] of start) this.place(type, x, y, true);
+    for (const [type, x, y] of start) {
+      if (this.onTrack(x, y)) continue;      // the rails were here first
+      this.place(type, x, y, true);
+    }
     for (const b of this.buildings) { b.state = 'idle'; b.buildEnd = 0; b.taxAcc = 0; }
     this.pop = 18;
   }
@@ -161,6 +205,7 @@ class Game {
         const k = this.idx(i, j);
         if (!anywhere && !this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
+        if (this.track[k]) return 'tram';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         if (this.occ[k]) return 'occupied';
       }
@@ -226,6 +271,7 @@ class Game {
         const k = this.idx(i, j);
         if (!this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
+        if (this.track[k]) return 'tram';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         const o = this.occ[k];
         if (o && o !== b.id) return 'occupied';

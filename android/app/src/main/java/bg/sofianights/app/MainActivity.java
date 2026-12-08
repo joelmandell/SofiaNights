@@ -104,6 +104,64 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * GTFS Realtime proxy for the trams. Same shape as the weather bridge,
+     * but the payload is protobuf, so the body goes back base64-encoded and
+     * the web layer decodes it. The host and the path are pinned: the game
+     * cannot be pointed anywhere else.
+     */
+    public class TramBridge {
+        private final ExecutorService tramPool = Executors.newSingleThreadExecutor();
+
+        @JavascriptInterface
+        public void get(final String url, final String cb) {
+            tramPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    String body = null;
+                    String err = null;
+                    HttpURLConnection conn = null;
+                    try {
+                        URL u = new URL(url);
+                        if (!"https".equals(u.getProtocol()) || !"gtfs.sofiatraffic.bg".equals(u.getHost())
+                                || !u.getPath().startsWith("/api/v1/")) {
+                            throw new IllegalArgumentException("host not allowed");
+                        }
+                        conn = (HttpURLConnection) u.openConnection();
+                        conn.setConnectTimeout(8000);
+                        conn.setReadTimeout(10000);
+                        conn.setRequestProperty("Accept", "application/x-protobuf, application/octet-stream");
+                        conn.setRequestProperty("User-Agent", "SofiaNights/" + version());
+                        int code = conn.getResponseCode();
+                        if (code < 200 || code >= 300) throw new IllegalStateException("http " + code);
+                        InputStream in = conn.getInputStream();
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0 && bo.size() < 4194304) bo.write(buf, 0, n);
+                        in.close();
+                        body = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
+                    } catch (Exception e) {
+                        body = null;
+                        err = describe(e);
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                    final String js = "try{SofiaLive.deliver("
+                            + JSONObject.quote(cb) + ","
+                            + (body == null ? "null" : JSONObject.quote(body)) + ","
+                            + (err == null ? "null" : JSONObject.quote(err)) + ")}catch(e){}";
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (web != null) web.evaluateJavascript(js, null);
+                        }
+                    });
+                }
+            });
+        }
+    }
+
+    /**
      * Pedometer. The phone counts the steps; the game pays for them. Nothing
      * leaves the device and the count is only ever a delta since the last
      * batch, so a reboot cannot be mistaken for a walk.
@@ -363,6 +421,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new WeatherBridge(), "AndroidWeather");
         web.addJavascriptInterface(new GeoBridge(), "AndroidGeo");
         web.addJavascriptInterface(new StepBridge(), "AndroidSteps");
+        web.addJavascriptInterface(new TramBridge(), "AndroidTrams");
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient() {
             @Override

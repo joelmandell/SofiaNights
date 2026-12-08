@@ -165,6 +165,11 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
 
 ## The tramway
 
+Two tramways live in the tree. The 2D one is the original boulevard line; the
+3D one is the real network of Sofia.
+
+### 2D (`render.js`)
+
 - `TRAM_V` (48.66) is the track centre in the south lane of the boulevard; rails
   are drawn per ground tile at `TRAM_V ± TRAM_RAIL`, and only where
   `road[k] === 1` on row 48.
@@ -177,6 +182,40 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   is 2.4, a tram body 13).
 - Catenary poles are pushed into the object list with `k = x + TRAM_POLE_V` so
   they occlude correctly; the wire is drawn before the object pass.
+
+### 3D (`tramroutes.js`, `trams.js`, `sofialive.js`, `render3d.js`)
+
+- `tools/make-tram-routes.py` downloads the Sofia GTFS feed
+  (gtfs.sofiatraffic.bg, CC-BY-4.0) and writes `game/js/tramroutes.js`: 16 real
+  lines with their numbers and names, the rail geometry cut to the board with
+  the same 25 m/tile projection as `geo.js`, and 44 platforms with the lines
+  that call there. The file is generated — never hand-edit it, rerun the tool.
+- The network is where it really is, which puts the nearest rails about 300 m
+  south-west of the City Garden. The centre of the board has no tram: that is
+  the city, not a bug.
+- `render3d.js` draws the rails as a ribbon: `tramNet()` averages one normal per
+  joint, so a bend has no seam, and the segments are bucketed into 4-tile cells
+  so a chunk rebuild touches a handful. Three bands sit at three heights
+  (bed .020, paving .032, rails .042) — any closer and they z-fight into a
+  ladder, which is what a track looks like when it is broken.
+- The layers are: bed → paving between the rails → two rails → `TRAM_STOPS`
+  platforms (built beside the rails, on the side the stop is really on) →
+  catenary poles and wire (`tramFurniture`, part of the chunk) → vehicles and
+  plates (`trams()`, every frame).
+- `Trams` simulates the fleet when the feed is cold: each line runs both
+  directions, `SPACING` 26 tiles apart, dwelling `DWELL` seconds at a platform
+  and calling `onStop` listeners. `Trams.setLive()` swaps in real vehicles for
+  as long as the feed is fresh (90 s).
+- `SofiaLive` reads the GTFS-Realtime protobuf by hand (`PB.decode`) because
+  there is no runtime to ship. Wire type 1 is a **double** — latitude and
+  longitude — not an integer; reading it as one puts every tram in the Atlantic.
+  In the APK the bytes come from `AndroidTrams` (a `@JavascriptInterface` that
+  pins the host); on the web it is `fetch`. Everything falls back to the
+  simulation when the feed is gone.
+- Numbers on the trams and on the platform signs come from a decal atlas
+  (`decalCell(num)`), drawn as quads into `decalV` and flushed after the city.
+  A decal is not a box: draw it as a face just proud of the surface it sits on,
+  or it z-fights the box it is a label for.
 
 ## Invariants and gotchas
 

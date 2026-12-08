@@ -1857,14 +1857,10 @@ const Sofia3D = (() => {
   }
 
   function markings(x0, z0, x1, z1, roadAt) {
-    const white = rgb('#e8e6de'), railCol = GROUND.rail;
+    const white = rgb('#e8e6de');
     for (let x = x0; x < x1; x++) {
       if (!roadAt(x, 47) || !roadAt(x, 48)) continue;
       if (x % 2 === 0) quad([x + .3, .02, 47.94], [x + .85, .02, 47.94], [x + .85, .02, 48.06], [x + .3, .02, 48.06], [0, 1, 0], white);
-      if (x % 4 === 0) {
-        quad([x, .018, TRAM_V - .2], [x + 1, .018, TRAM_V - .2], [x + 1, .018, TRAM_V - .16], [x, .018, TRAM_V - .16], [0, 1, 0], railCol);
-        quad([x, .018, TRAM_V + .16], [x + 1, .018, TRAM_V + .16], [x + 1, .018, TRAM_V + .2], [x, .018, TRAM_V + .2], [0, 1, 0], railCol);
-      }
     }
     for (let y = z0; y < z1; y++) {
       if (!roadAt(47, y) || !roadAt(48, y)) continue;
@@ -1893,6 +1889,199 @@ const Sofia3D = (() => {
       const c = shade(GROUND.grass, .975 + k * .007);
       quad([px, .006, py], [px + 8, .006, py], [px + 8, .006, py + 8], [px, .006, py + 8], [0, 1, 0], c);
     }
+  }
+
+  /* ---------- the tramway ----------
+     TRAM_RAILS is every distinct piece of track in Sofia that crosses the
+     board, already merged, so the eight lines that share Vitosha boulevard
+     draw one track instead of eight on top of each other. The bed is a
+     strip of asphalt, the rails are two bright lines either side of a
+     paving band, and it all sits just above the road surface. */
+  /* the cross-section of the line, in tiles: a strip of asphalt a tile wide,
+     the paving between the rails, and the two rails proud of both. The gauge
+     is wider than life so the rails read from the camera's height. */
+  const TRAM = { bed: .50, gauge: .13, rail: .042, band: .115, y: .020 };
+  const TRAM_COL = {
+    bed: rgb('#43464b'), rail: rgb('#c9ced2'), band: rgb('#7f7768'),
+    pole: rgb('#4c5359'), wire: rgb('#3a3f44'),
+    platform: rgb('#b9b3a6'), tactile: rgb('#d8b23c'),
+    steel: rgb('#6c7378'), glass: rgb('#9fb6c4'), roof: rgb('#e9e5da'),
+    sign: rgb('#1f4f8f'), signTop: rgb('#f2b53c')
+  };
+
+  /* The track comes as short segments, so drawing each one as its own
+     rectangle leaves a seam at every joint. Each joint gets one normal,
+     averaged from the segments that meet there, and both neighbours use it:
+     the ribbon then runs through the bend without a join. */
+  let TRAM_NET = null;
+  function tramNet() {
+    if (TRAM_NET) return TRAM_NET;
+    const key = p => (Math.round(p[0] * 100) / 100) + ',' + (Math.round(p[1] * 100) / 100);
+    const joints = new Map();
+    const segs = [];
+    for (const [a, b] of TRAM_RAILS) {
+      /* the segments come in both directions; take one, or the two normals
+         at a joint cancel and the band zig-zags down the line */
+      let dx = b[0] - a[0], dy = b[1] - a[1];
+      if (dx < 0 || (dx === 0 && dy < 0)) { dx = -dx; dy = -dy; }
+      const l = Math.hypot(dx, dy) || 1e-6;
+      const nx = -dy / l, ny = dx / l;
+      segs.push({ a, b, nx, ny, l });
+      for (const p of [a, b]) {
+        const k = key(p);
+        const j = joints.get(k) || { nx: 0, ny: 0 };
+        j.nx += nx; j.ny += ny;
+        joints.set(k, j);
+      }
+    }
+    for (const j of joints.values()) {
+      const l = Math.hypot(j.nx, j.ny) || 1;
+      j.nx /= l; j.ny /= l;
+    }
+    const out = segs.map(sg => ({ a: sg.a, b: sg.b, l: sg.l,
+      na: joints.get(key(sg.a)), nb: joints.get(key(sg.b)) }));
+    /* the lines are drawn a square at a time, and there are three hundred
+       segments: bucket them so a rebuild looks at a handful and not all */
+    const cells = new Map();
+    out.forEach((sg, i) => {
+      const ax = Math.floor(Math.min(sg.a[0], sg.b[0]) / 4), bx = Math.floor(Math.max(sg.a[0], sg.b[0]) / 4);
+      const az = Math.floor(Math.min(sg.a[1], sg.b[1]) / 4), bz = Math.floor(Math.max(sg.a[1], sg.b[1]) / 4);
+      for (let cx = ax; cx <= bx; cx++) for (let cz = az; cz <= bz; cz++) {
+        const k = cx + ',' + cz;
+        const list = cells.get(k);
+        if (list) list.push(i); else cells.set(k, [i]);
+      }
+    });
+    TRAM_NET = { segs: out, cells };
+    return TRAM_NET;
+  }
+
+  /* the strip of ground a track lies on, for one chunk */
+  function tramTracks(x0, z0, x1, z1) {
+    const net = tramNet();
+    const seen = new Set();
+    const cx0 = Math.floor((x0 - 2) / 4), cx1 = Math.floor((x1 + 2) / 4);
+    const cz0 = Math.floor((z0 - 2) / 4), cz1 = Math.floor((z1 + 2) / 4);
+    for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+      const bucket = net.cells.get(cx + ',' + cz);
+      if (!bucket) continue;
+      for (const i of bucket) {
+        if (seen.has(i)) continue;
+        seen.add(i);
+        const sg = net.segs[i];
+      const [a, b] = [sg.a, sg.b];
+      if (Math.max(a[0], b[0]) < x0 - 1.2 || Math.min(a[0], b[0]) > x1 + 1.2) continue;
+      if (Math.max(a[1], b[1]) < z0 - 1.2 || Math.min(a[1], b[1]) > z1 + 1.2) continue;
+      /* a band of the ribbon at offset o from the centre line, width w */
+      const band = (o, w, y, col, em) => quad(
+        [a[0] + sg.na.nx * (o - w), y, a[1] + sg.na.ny * (o - w)],
+        [b[0] + sg.nb.nx * (o - w), y, b[1] + sg.nb.ny * (o - w)],
+        [b[0] + sg.nb.nx * (o + w), y, b[1] + sg.nb.ny * (o + w)],
+        [a[0] + sg.na.nx * (o + w), y, a[1] + sg.na.ny * (o + w)],
+        [0, 1, 0], col, em);
+      band(0, TRAM.bed, TRAM.y, TRAM_COL.bed, -.35);
+      band(-TRAM.gauge, TRAM.rail * .5, TRAM.y + .022, TRAM_COL.rail, -.2);
+      band(TRAM.gauge, TRAM.rail * .5, TRAM.y + .022, TRAM_COL.rail, -.2);
+      }
+    }
+  }
+
+  /* poles, catenary and the odd litter bin along the track: only worth
+     drawing where the eye can see them */
+  function tramFurniture(x0, z0, x1, z1) {
+    const wireY = .66;
+    for (const edge of TRAM_RAILS) {
+      const [a, b] = edge;
+      if (Math.max(a[0], b[0]) < x0 - 1 || Math.min(a[0], b[0]) > x1 + 1) continue;
+      if (Math.max(a[1], b[1]) < z0 - 1 || Math.min(a[1], b[1]) > z1 + 1) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const px = -uy, py = ux;
+      /* the contact wire, a thin dark line down the middle of the track */
+      quad([a[0] + px * .009, wireY, a[1] + py * .009], [b[0] + px * .009, wireY, b[1] + py * .009],
+           [b[0] - px * .009, wireY, b[1] - py * .009], [a[0] - px * .009, wireY, a[1] - py * .009],
+           [0, 1, 0], TRAM_COL.wire, -.2);
+      /* a pole every six tiles, alternating sides, with a bracket reaching
+         over the track the way Sofia's do */
+      const step = 6;
+      for (let s = step * .5; s < len; s += step) {
+        const wx = a[0] + ux * s + px * .60, wz = a[1] + uy * s + py * .60;
+        if (wx < x0 - 1 || wx > x1 + 1 || wz < z0 - 1 || wz > z1 + 1) continue;
+        cylinder(wx, wz, 0, wireY + .03, .022, 4, TRAM_COL.pole);
+        quad([wx, wireY, wz], [wx - px * .60, wireY, wz - py * .60],
+             [wx - px * .60, wireY + .022, wz - py * .60], [wx, wireY + .022, wz], [0, 1, 0], TRAM_COL.pole);
+      }
+    }
+  }
+
+  /* A Sofia tram stop, standing beside the rails and not on them: a raised
+     platform with the yellow tactile edge on the track side, a steel and
+     glass shelter with a flat canopy and its yellow band, a bench under it,
+     the blue sign with the name of the stop and the numbers that call there,
+     and a timetable case. */
+  const STOP = { in: .28, w: .62, roof: .40 };
+
+  function tramStops(x0, z0, x1, z1) {
+    for (const s of TRAM_STOPS) {
+      if (s.x < x0 - 2 || s.x > x1 + 2 || s.y < z0 - 2 || s.y > z1 + 2) continue;
+      const n = nearestEdge(s.x, s.y);
+      if (!n) continue;
+      const ux = n.ux, uy = n.uy;
+      const px = -uy * n.side, py = ux * n.side;
+      const L = .95;
+      const cx = s.x, cz = s.y;
+      const at = (t, o) => [cx + ux * t + px * o, cz + uy * t + py * o];
+      const slab = (t0, t1, o0, o1, y0, y1, col, em) => {
+        const p0 = at(t0, o0), p1 = at(t1, o0), p2 = at(t1, o1), p3 = at(t0, o1);
+        quad([p0[0], y1, p0[1]], [p1[0], y1, p1[1]], [p2[0], y1, p2[1]], [p3[0], y1, p3[1]], [0, 1, 0], col, em);
+        quad([p0[0], y0, p0[1]], [p3[0], y0, p3[1]], [p3[0], y1, p3[1]], [p0[0], y1, p0[1]], [px, 0, py], shade(col, .9), em);
+        quad([p1[0], y0, p1[1]], [p2[0], y0, p2[1]], [p2[0], y1, p2[1]], [p1[0], y1, p1[1]], [-px, 0, -py], shade(col, .9), em);
+        quad([p0[0], y0, p0[1]], [p1[0], y0, p1[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]], [ux, 0, uy], shade(col, .95), em);
+        quad([p3[0], y0, p3[1]], [p2[0], y0, p2[1]], [p2[0], y1, p2[1]], [p3[0], y1, p3[1]], [-ux, 0, -uy], shade(col, .95), em);
+      };
+      const o0 = STOP.in, o1 = STOP.in + STOP.w;
+      /* platform, with the yellow line you must not step over */
+      slab(-L, L, o0, o1, 0, .045, TRAM_COL.platform, -.3);
+      slab(-L, L, o0, o0 + .09, .045, .052, TRAM_COL.tactile, -.15);
+      /* the shelter: four posts, a flat canopy, a glass back and one end */
+      const sL = .30, so0 = o0 + .12, so1 = o0 + .46;
+      for (const t of [-sL, sL]) for (const o of [so0, so1]) {
+        const q = at(t, o);
+        cylinder(q[0], q[1], .045, .40, .016, 4, TRAM_COL.steel);
+      }
+      slab(-sL - .06, sL + .06, so0 - .05, so1 + .05, .40, .425, TRAM_COL.roof, -.1);
+      /* the yellow band along the track-side edge of the canopy */
+      slab(-sL - .06, sL + .06, so0 - .05, so0 + .02, .425, .442, TRAM_COL.signTop, -.05);
+      slab(-sL, sL, so1 - .02, so1, .045, .40, TRAM_COL.glass, .06);
+      /* the blue sign at the end of the platform, turned with the track. The
+         numbers are drawn on it every frame, in stopDecals. */
+      slab(-L + .09, -L + .16, o1 - .10, o1 - .06, .045, .48, TRAM_COL.steel, 0);
+      slab(-.30, .30, o1 - .10, o1 - .07, .48, .60, TRAM_COL.sign, .06);
+    }
+  }
+
+  /* the direction of the track nearest a point, so a platform lines up with
+     the rails it serves */
+  function nearestEdge(x, y) {
+    let best = null, bd = 9;
+    for (const [a, b] of TRAM_RAILS) {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const l2 = dx * dx + dy * dy || 1e-9;
+      let t = ((x - a[0]) * dx + (y - a[1]) * dy) / l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = a[0] + dx * t, py = a[1] + dy * t;
+      const d = Math.hypot(px - x, py - y);
+      if (d < bd) {
+        bd = d;
+        const l = Math.sqrt(l2);
+        const ux = dx / l, uy = dy / l;
+        /* which side of the rails the stop itself stands on: the platform
+           goes there, so the two directions of a line do not share one */
+        best = { ux, uy, side: ((x - px) * -uy + (y - py) * ux) < 0 ? -1 : 1 };
+      }
+    }
+    return best;
   }
 
   /* trees along the pavement, cached per tile so a placement copies foliage
@@ -1925,6 +2114,7 @@ const Sofia3D = (() => {
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
     groundTiles(x0, z0, x1, z1, roadAt, paved, blocked);
     markings(x0, z0, x1, z1, roadAt);
+    tramTracks(x0, z0, x1, z1);
     patches(x0, z0, x1, z1, roadAt, paved);
     uploadLayer(c.g, c, 'g');
     out = null;
@@ -1938,6 +2128,7 @@ const Sofia3D = (() => {
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
     streetTrees(x0, z0, x1, z1, roadAt, paved, blocked);
+    if (detail) { tramFurniture(x0, z0, x1, z1); tramStops(x0, z0, x1, z1); }
     for (const b of list) {
       const key = b.type + '|' + b.id + '|' + b.level + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
         '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail +
@@ -2266,20 +2457,302 @@ const Sofia3D = (() => {
     }
   }
 
-  function tram() {
-    const [a, b] = renderer.tramSpan();
-    if (b - a <= 2) return;
-    const x = renderer.tramX();
-    box(x - 1.05, TRAM_V - .14, x + 1.05, TRAM_V + .14, .1, .62, rgb('#f2ecdb'), false);
-    box(x - 1.05, TRAM_V - .14, x + 1.05, TRAM_V + .14, .1, .24, rgb('#e8b64c'), false);
-    /* the window band, lit from inside after dark */
+  /* ---------- number plates ----------
+     A tram has to say which tram it is. Text in the city shader would mean a
+     second vertex format for every triangle in the city, so the numbers live
+     in a small atlas instead and the plates are drawn after the city with
+     their own program: one texture, one extra draw call a frame. */
+  const DECAL = { cols: 4, rows: 4, cell: 128, map: new Map(), tex: null };
+  let decalProg = null, decalLoc = null, decalBuf = null;
+  let decalV = [];
+  let decalArr = new Float32Array(0);
+  /* what the last frame drew, for the suite and for the settings sheet */
+  let lastDecalVerts = 0, lastSignals = 0;
+
+  const DECAL_VERT = [
+    'attribute vec3 aPos; attribute vec2 aUv;',
+    'uniform mat4 uMVP; varying vec2 vUv;',
+    'void main() { vUv = aUv; gl_Position = uMVP * vec4(aPos, 1.0); }'
+  ].join('\n');
+
+  const DECAL_FRAG = [
+    'precision mediump float;',
+    'uniform sampler2D uTex; uniform float uNight;',
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vec4 c = texture2D(uTex, vUv);',
+    '  if (c.a < .4) discard;',
+    '  gl_FragColor = vec4(c.rgb * (1.0 + uNight * .3), 1.0);',
+    '}'
+  ].join('\n');
+
+  function decalAtlas() {
+    const S = DECAL.cell, W = S * DECAL.cols, H = S * DECAL.rows;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    const nums = TRAM_ROUTES.map(r => r.num);
+    nums.forEach((n, i) => {
+      const cx = (i % DECAL.cols) * S, cy = ((i / DECAL.cols) | 0) * S;
+      DECAL.map.set(n, i);
+      /* the plate: amber, rounded, with the number in near-black */
+      c.fillStyle = '#f2b53c';
+      const r = 18, x = cx + 10, y = cy + 10, w = S - 20, h = S - 20;
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+      c.fill();
+      c.fillStyle = '#1a1a1a';
+      c.font = '700 ' + (n.length > 1 ? 74 : 88) + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(n, cx + S / 2, cy + S / 2 + 3);
+    });
+    return cv;
+  }
+
+  function decalCell(num) {
+    const i = DECAL.map.get(String(num));
+    return i === undefined ? -1 : i;
+  }
+
+  /* one plate: centred at (x, z), `r` is its right-hand direction, `y` the
+     height of its middle */
+  function decalQuad(x, z, rx, rz, hw, hh, y, cell) {
+    if (cell < 0 || !decalProg) return;
+    const u0 = (cell % DECAL.cols) / DECAL.cols, v0 = ((cell / DECAL.cols) | 0) / DECAL.rows;
+    const du = 1 / DECAL.cols, dv = 1 / DECAL.rows;
+    const p = (a, b) => [x + rx * a, y + b, z + rz * a];
+    const A = p(-hw, -hh), B = p(hw, -hh), C = p(hw, hh), D = p(-hw, hh);
+    decalV.push(A[0], A[1], A[2], u0, v0 + dv);
+    decalV.push(B[0], B[1], B[2], u0 + du, v0 + dv);
+    decalV.push(C[0], C[1], C[2], u0 + du, v0);
+    decalV.push(A[0], A[1], A[2], u0, v0 + dv);
+    decalV.push(C[0], C[1], C[2], u0 + du, v0);
+    decalV.push(D[0], D[1], D[2], u0, v0);
+  }
+
+  function drawDecals(mvp) {
+    if (!decalProg || !decalV.length) { decalV.length = 0; return; }
+    gl.useProgram(decalProg);
+    gl.uniformMatrix4fv(decalLoc.mvp, false, mvp);
+    gl.uniform1f(decalLoc.night, sun.night);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, DECAL.tex);
+    gl.uniform1i(decalLoc.tex, 0);
+    if (decalArr.length < decalV.length) decalArr = new Float32Array(decalV.length * 2);
+    for (let i = 0; i < decalV.length; i++) decalArr[i] = decalV[i];
+    gl.bindBuffer(gl.ARRAY_BUFFER, decalBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, decalArr.subarray(0, decalV.length), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(decalLoc.pos);
+    gl.vertexAttribPointer(decalLoc.pos, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(decalLoc.uv);
+    gl.vertexAttribPointer(decalLoc.uv, 2, gl.FLOAT, false, 20, 12);
+    gl.drawArrays(gl.TRIANGLES, 0, decalV.length / 5);
+    lastDecalVerts = decalV.length / 5;
+    gl.disableVertexAttribArray(decalLoc.uv);
+    decalV.length = 0;
+  }
+
+  /* ---------- trams ---------- */
+  /* a box that can point anywhere: a tram on a curve is not axis aligned */
+  function obox(cx, cz, ux, uz, hl, hw, y0, y1, col, em) {
+    const px = -uz, pz = ux;
+    const P = (t, o) => [cx + ux * t + px * o, cz + uz * t + pz * o];
+    const a = P(-hl, -hw), b = P(hl, -hw), c = P(hl, hw), d = P(-hl, hw);
+    quad([a[0], y1, a[1]], [b[0], y1, b[1]], [c[0], y1, c[1]], [d[0], y1, d[1]], [0, 1, 0], shade(col, 1.05), em);
+    quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], [-px, 0, -pz], shade(col, .93), em);
+    quad([d[0], y0, d[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [d[0], y1, d[1]], [px, 0, pz], shade(col, .93), em);
+    quad([b[0], y0, b[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [b[0], y1, b[1]], [ux, 0, uz], shade(col, .98), em);
+    quad([a[0], y0, a[1]], [d[0], y0, d[1]], [d[0], y1, d[1]], [a[0], y1, a[1]], [-ux, 0, -uz], shade(col, .88), em);
+    return { a, b, c, d, px, pz };
+  }
+
+  /* A Sofia tram: cream body, yellow skirt, red waistline, steel roof gear,
+     a lit window band after dark and its number on the front. */
+  const TRAM_BODY = rgb('#f2ecdb'), TRAM_SKIRT = rgb('#e0b04a'), TRAM_BAND = rgb('#a8322a');
+  const TRAM_WIN = rgb('#26333d'), TRAM_ROOF = rgb('#9aa1a6'), TRAM_GEAR = rgb('#5d6469');
+
+  function tramCar(t, far) {
+    const len = Math.hypot(t.dx, t.dy) || 1;
+    const ux = t.dx / len, uz = t.dy / len;
+    /* half extents: a coach about thirty metres long, which is long for a
+       tram and right for a city seen from above */
+    const L = .64, W = .175, H = .46;
     const lit = sun.night > .3;
-    box(x - .95, TRAM_V - .142, x + .95, TRAM_V - .138, .3, .52, rgb('#2a3a46'), false, lit ? .8 : 0);
-    box(x - .95, TRAM_V + .138, x + .95, TRAM_V + .142, .3, .52, rgb('#2a3a46'), false, lit ? .8 : 0);
-    quad([x - .95, .62, TRAM_V - .15], [x + .95, .62, TRAM_V - .15], [x + .95, .62, TRAM_V + .15], [x - .95, .62, TRAM_V + .15], [0, 1, 0], rgb('#c9ced2'));
-    /* pantograph */
-    box(x - .02, TRAM_V - .02, x + .02, TRAM_V + .02, .62, .86, rgb('#6c6f72'), false);
-    box(x - .3, TRAM_V - .02, x + .3, TRAM_V + .02, .84, .88, rgb('#6c6f72'), false);
+    obox(t.x, t.y, ux, uz, L, W, .075, .15, TRAM_SKIRT);
+    obox(t.x, t.y, ux, uz, L, W, .15, .225, TRAM_BAND);
+    obox(t.x, t.y, ux, uz, L, W, .225, H, TRAM_BODY);
+    /* The window band is a face on the side of the coach, not a box round it:
+       a box would z-fight the body it is a window into. Doors are the gaps
+       between the panes, so the band is drawn in runs. */
+    const panes = [[-L + .06, -L + .30], [-L + .34, -L + .48], [-L + .52, L - .52],
+                   [L - .48, L - .34], [L - .30, L - .06]];
+    for (const sd of far ? [] : [-1, 1]) {
+      const ox = -uz * sd * (W + .004), oz = ux * sd * (W + .004);
+      const nx = -uz * sd, nz = ux * sd;
+      for (const [t0, t1] of panes) {
+        const a0 = [t.x + ux * t0 + ox, t.y + uz * t0 + oz];
+        const a1 = [t.x + ux * t1 + ox, t.y + uz * t1 + oz];
+        quad([a0[0], .275, a0[1]], [a1[0], .275, a1[1]], [a1[0], .40, a1[1]], [a0[0], .40, a0[1]],
+             [nx, 0, nz], TRAM_WIN, lit ? .75 : 0);
+      }
+      /* the doors: two dark panels reaching down to the skirt */
+      for (const d of [-1, 1]) {
+        const t0 = d * (L - .50), t1 = d * (L - .36);
+        const a0 = [t.x + ux * t0 + ox, t.y + uz * t0 + oz];
+        const a1 = [t.x + ux * t1 + ox, t.y + uz * t1 + oz];
+        quad([a0[0], .16, a0[1]], [a1[0], .16, a1[1]], [a1[0], .40, a1[1]], [a0[0], .40, a0[1]],
+             [nx, 0, nz], rgb('#2f3a44'), 0);
+      }
+    }
+    /* the windscreen at each end */
+    for (const d of far ? [] : [-1, 1]) {
+      const fx = t.x + ux * d * (L + .004), fz = t.y + uz * d * (L + .004);
+      const rx = -uz * d, rz = ux * d;
+      const hw = W - .03;
+      quad([fx - rx * hw, .28, fz - rz * hw], [fx + rx * hw, .28, fz + rz * hw],
+           [fx + rx * hw, .42, fz + rz * hw], [fx - rx * hw, .42, fz - rz * hw],
+           [ux * d, 0, uz * d], TRAM_WIN, lit ? .5 : 0);
+    }
+    obox(t.x, t.y, ux, uz, L - .01, W - .012, H, H + .028, TRAM_ROOF);
+    /* the driver's end, the pantograph and the roof boxes */
+    obox(t.x, t.y, ux, uz, L - .18, W - .03, H + .028, H + .05, TRAM_GEAR);
+    obox(t.x, t.y, ux, uz, .022, .012, H + .028, H + .20, TRAM_GEAR);
+    obox(t.x, t.y, ux, uz, .17, .012, H + .19, H + .215, TRAM_GEAR);
+    /* headlights */
+    for (const o of far ? [] : [-.09, .09]) {
+      const hx = t.x + ux * (L - .01) + (-uz) * o, hz = t.y + uz * (L - .01) + ux * o;
+      box(hx - .016, hz - .016, hx + .016, hz + .016, .12, .16, rgb('#fff6d8'), false, lit ? 1 : .25);
+    }
+    /* the number, front and both sides, from the decal atlas */
+    const plate = decalCell(t.num);
+    if (plate >= 0) {
+      const fx = t.x + ux * (L + .008), fz = t.y + uz * (L + .008);
+      decalQuad(fx, fz, -uz, ux, .105, .048, .335, plate);
+      for (const s of [-1, 1]) {
+        const sx = t.x + (-uz) * s * (W + .008), sz = t.y + ux * s * (W + .008);
+        decalQuad(sx, sz, ux, uz, .10, .045, .335, plate);
+      }
+    }
+    if (t.stopped && t.at) {
+      /* the doors are open: a warm slice of light on the platform side */
+      obox(t.x, t.y, ux, uz, .28, W + .008, .225, .40, rgb('#ffcf87'), .5);
+    }
+  }
+
+  /* the line numbers on the blue sign at each platform, from the atlas:
+     drawn on both faces of the plate, so the number reads right from either
+     side of the street */
+  function stopDecals() {
+    const reach = cam.dist * .8 + 10;
+    for (const st of TRAM_STOPS) {
+      const dx = st.x - cam.tx, dz = st.y - cam.tz;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      const n = nearestEdge(st.x, st.y);
+      if (!n) continue;
+      const px = -n.uy * n.side, py = n.ux * n.side;
+      const nums = (st.nums || []).slice(0, 4);
+      for (let i = 0; i < nums.length; i++) {
+        const cell = decalCell(nums[i]);
+        if (cell < 0) continue;
+        const t = -.20 + i * .135;
+        for (const sd of [-1, 1]) {
+          /* just proud of each face of the plate */
+          const o = STOP.in + STOP.w - .085 + sd * .017;
+          decalQuad(st.x + n.ux * t + px * o, st.y + n.uy * t + py * o,
+                    n.ux * sd, n.uy * sd, .052, .042, .54, cell);
+        }
+      }
+    }
+  }
+
+  function trams() {
+    if (!renderer || typeof Trams === 'undefined') return;
+    /* a coach at thirty tiles is a few pixels: keep the near ones, and keep
+       the count down, because a tram is a large lit box to shade */
+    const reach = cam.dist * .75 + 9;
+    const near = (cam.dist * .40 + 3) ** 2;
+    let drawn = 0;
+    for (const t of Trams.list()) {
+      const dx = t.x - cam.tx, dz = t.y - cam.tz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > reach * reach) continue;
+      tramCar(t, d2 > near);
+      if (++drawn >= 22) break;
+    }
+    stopDecals();
+  }
+
+  /* ---------- traffic lights ----------
+     The city has a crossroads wherever a road crosses another; each one gets
+     a signal on the corner with two heads, one for each axis, on the same
+     clock the people and the cars obey (trafficPhase in render.js). */
+  const SIG = {
+    pole: rgb('#3f4549'), body: rgb('#262b2f'),
+    red: rgb('#e2402f'), amber: rgb('#e8a13c'), green: rgb('#4fae5a'),
+    off: rgb('#1d2327'), hood: rgb('#22272b')
+  };
+
+  function signalHead(x, z, nx, nz, phase, y0) {
+    /* the housing stands proud of the pole, and the lenses stand proud of
+       the housing: a lamp drawn flush disappears into the box */
+    const depth = .075, half = .055, hh = .105;
+    const alongX = Math.abs(nx) > .5;
+    const cx = x + nx * depth * .5, cz = z + nz * depth * .5;
+    const ex = alongX ? depth * .5 : half, ez = alongX ? half : depth * .5;
+    box(cx - ex, cz - ez, cx + ex, cz + ez, y0, y0 + hh * 2, SIG.body, false);
+    /* a little visor over the top lens, like the ones on Sofia's posts */
+    box(cx - ex - (alongX ? .012 : 0), cz - ez - (alongX ? 0 : .012),
+        cx + ex + (alongX ? .012 : 0), cz + ez + (alongX ? 0 : .012),
+        y0 + hh * 1.86, y0 + hh * 2, SIG.hood, false);
+    const cols = [SIG.red, SIG.amber, SIG.green];
+    const lit = [phase.red, phase.amber, phase.green];
+    const r = .030;
+    for (let i = 0; i < 3; i++) {
+      const y = y0 + hh * (1.62 - i * .62);
+      const c = lit[i] ? cols[i] : SIG.off;
+      const lx = x + nx * (depth + .006), lz = z + nz * (depth + .006);
+      box(lx - (alongX ? .007 : r), lz - (alongX ? r : .007),
+          lx + (alongX ? .007 : r), lz + (alongX ? r : .007),
+          y - r, y + r, c, false, lit[i] ? 1.15 : 0);
+    }
+  }
+
+  function signals() {
+    const g = renderer && renderer.g;
+    if (!g) return;
+    const roadAt = (x, z) => x >= 0 && z >= 0 && x < GRID && z < GRID && g.road[g.idx(x, z)] === 1;
+    const reach = Math.min(cam.dist * 1.2 + 12, 46);
+    const x0 = Math.max(0, Math.floor(cam.tx - reach)), x1 = Math.min(GRID - 1, Math.ceil(cam.tx + reach));
+    const z0 = Math.max(0, Math.floor(cam.tz - reach)), z1 = Math.min(GRID - 1, Math.ceil(cam.tz + reach));
+    const vt = g.vt || 0;
+    const hPhase = trafficPhase(vt, 0), vPhase = trafficPhase(vt, .5);
+    const seen = new Set();
+    let drawn = 0;
+    lastSignals = 0;
+    for (let z = z0; z <= z1 && drawn < 26; z++) for (let x = x0; x <= x1; x++) {
+      if (!roadAt(x, z)) continue;
+      const hx = roadAt(x - 1, z) || roadAt(x + 1, z);
+      const vz = roadAt(x, z - 1) || roadAt(x, z + 1);
+      if (!hx || !vz) continue;
+      /* a crossroads is two tiles wide here, so one signal per 2x2 block */
+      const key = (x >> 1) * 128 + (z >> 1);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const cx = x + .72, cz = z + .72;
+      if (Math.hypot(cx - cam.tx, cz - cam.tz) > reach) continue;
+      cylinder(cx, cz, 0, .52, .026, 6, SIG.pole);
+      signalHead(cx, cz, 1, 0, hPhase, .31);
+      signalHead(cx, cz, 0, 1, vPhase, .19);
+      drawn++;
+      lastSignals = drawn;
+      if (drawn >= 26) break;
+    }
   }
 
   function actors() {
@@ -2296,7 +2769,8 @@ const Sofia3D = (() => {
       }
     }
     for (const c of renderer.cars) car(c);
-    tram();
+    signals();
+    trams();
     out = null;
     if (!dbuf) dbuf = gl.createBuffer();
     if (dynArr.length < dynV.length) dynArr = new Float32Array(dynV.length * 2);
@@ -2898,6 +3372,7 @@ const Sofia3D = (() => {
     drawCity(eye);
     bind(dbuf, dynV.length);
     drawInstanced(mvp, sk);
+    drawDecals(mvp);
 
     /* grade it and hand it to the screen */
     if (target) {
@@ -3154,6 +3629,22 @@ const Sofia3D = (() => {
           tint: gl.getAttribLocation(instProg, 'aTint')
         };
         setupPost();
+        decalProg = link(DECAL_VERT, DECAL_FRAG);
+        decalLoc = {
+          mvp: gl.getUniformLocation(decalProg, 'uMVP'),
+          tex: gl.getUniformLocation(decalProg, 'uTex'),
+          night: gl.getUniformLocation(decalProg, 'uNight'),
+          pos: gl.getAttribLocation(decalProg, 'aPos'),
+          uv: gl.getAttribLocation(decalProg, 'aUv')
+        };
+        decalBuf = gl.createBuffer();
+        DECAL.tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, DECAL.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, decalAtlas());
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         shadowOK = setupShadow();
         ext = gl.getExtension('ANGLE_instanced_arrays');
         if (ext) unitBox(); else ext = null;
@@ -3346,6 +3837,14 @@ const Sofia3D = (() => {
         lastBuild, models: Object.keys(MODELS),
         triangles: totalV / 10 / 3,
         shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext
+      };
+    },
+    /* what the tramway put on the glass this frame, for the suite */
+    get tramway() {
+      return {
+        trams: typeof Trams === 'undefined' ? 0 : Trams.list().length,
+        signals: lastSignals, plates: lastDecalVerts,
+        atlas: DECAL.map.size, rails: typeof TRAM_RAILS === 'undefined' ? 0 : TRAM_RAILS.length
       };
     },
     get ready() { return !!(gl && totalV); }
