@@ -217,6 +217,24 @@ Two tramways live in the tree. The 2D one is the original boulevard line; the
   (`decalCell(num)`), drawn as quads into `decalV` and flushed after the city.
   A decal is not a box: draw it as a face just proud of the surface it sits on,
   or it z-fights the box it is a label for.
+- **Nothing may sit within 2 cm of another surface.** A phone's depth buffer
+  resolves about that much at the far plane, so a pane laid 4 mm off a wall, or
+  a roof box 1 cm inside the body, tears into diagonal stripes of the colour
+  behind it. That is what turned the car greenhouse and the tram windows into
+  corduroy. Build the glazing as **runs** instead: pillar, glass, door, glass,
+  all at one width, so the glass is the wall and the pillar is the wall and no
+  two surfaces share a plane to fight over. `windows()` in the buildings does
+  the same thing with `OUT = .13`.
+- **Props are part of the static chunk mesh**, so their triangles are the
+  city's triangles. `tools/test-game.py` holds a full 16-square rebuild under
+  25 ms; a 1723-prop board with a four-sphere tree at 8x5 came in at 44 ms.
+  `sphere()` takes `seg, rings` for this: props draw at 4x3 and 3x2, buildings
+  keep the 8x5 default. Check the number with `Sofia3D.counts.city` before
+  adding anything to a tree.
+- **The actor flag is what keeps a coat off a brick wall.** `uActor` makes
+  `lit()` return 1.0, so cars, walkers and trams neither read the shadow map
+  (their own panes sit millimetres apart and the map tears them) nor take the
+  brick/stone/tile textures.
 
 ## Invariants and gotchas
 
