@@ -8,7 +8,7 @@ command-line tools — no Gradle, no Android Studio, no npm.
 
 | Tool | Version used |
 | --- | --- |
-| JDK | 21 (`javac`, `keytool`) |
+| JDK | 17 or 21 (`javac`, `keytool`) |
 | Android SDK build-tools | 35.0.0 (`aapt2`, `d8`, `zipalign`, `apksigner`) |
 | Android platform | `android-35` (`android.jar`) |
 | Python (optional) | 3.11+ with Pillow and Playwright for icons/screenshots/tests |
@@ -16,7 +16,10 @@ command-line tools — no Gradle, no Android Studio, no npm.
 
 Set `ANDROID_HOME` to a directory that contains `build-tools/35.0.0` and
 `platforms/android-35`. If it is unset the script falls back to
-`/workspace/android-sdk`.
+`/workspace/android-sdk`. `javac` and `keytool` must be on `PATH`; a JDK that
+is only unpacked somewhere needs `JAVA_HOME` and `$JAVA_HOME/bin` on `PATH`.
+`zip` is used when it is installed and Python's `zipfile` stands in when it is
+not.
 
 ## One command
 
