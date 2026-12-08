@@ -2624,12 +2624,16 @@ const Sofia3D = (() => {
     const sw = Math.sin(p.ph) * amp;
     const bob = moving ? Math.abs(Math.cos(p.ph)) * .014 * k : 0;
     const hipY = .47 * k + bob, shY = .78 * k + bob;
-    const hipW = .074 * k, shW = .096 * k;
+    const hipW = .080 * k, shW = .102 * k;
 
     /* hips and chest: one tapered tube each, so the waist is narrower than the
        shoulders and the coat is not a crate, with a belt where they meet */
     limb([x, hipY + .045 * k, z], [x, hipY - .01 * k, z], hipW * 1.02, hipW * .92, trouser, .74, rx, rz, 8);
-    limb([x, hipY, z], [x, shY, z], hipW * .95, shW, body, .70, rx, rz, 8);
+    limb([x, hipY, z], [x, hipY + .115 * k, z], hipW * .95, hipW * .90, body, .70, rx, rz, 8);
+    limb([x, hipY + .110 * k, z], [x, shY, z], hipW * .90, shW, body, .70, rx, rz, 8);
+    /* the top of the chest is a dome, not the flat lid a tapered tube would
+       leave: that lid is what read as a shelf with a head standing on it */
+    dome(x, z, shY - .004 * k, shW * .995, .030 * k, 9, shade(body, 1.04));
     if (!d.coat) {
       limb([x, hipY + .052 * k, z], [x, hipY + .020 * k, z], hipW * 1.04, hipW * 1.0,
            rgb('#2b2b33'), .74, rx, rz, 8);
@@ -2665,7 +2669,7 @@ const Sofia3D = (() => {
     const bare = d.hot || sd > .72;
     for (const s of [-1, 1]) {
       const phase = s > 0 ? -sw : sw;
-      const sx = x + rx * shW * .97 * s, sz = z + rz * shW * .97 * s;
+      const sx = x + rx * shW * 1.03 * s, sz = z + rz * shW * 1.03 * s;
       const th = phase * .52;
       const ex = sx + fx * Math.sin(th) * .17 * k, ey = shY - .02 * k - Math.cos(th) * .17 * k;
       const ez = sz + fz * Math.sin(th) * .17 * k;
@@ -2674,22 +2678,22 @@ const Sofia3D = (() => {
       const hz2 = ez + fz * Math.sin(fo) * .155 * k;
       /* a shoulder cap, so the coat has a corner to turn instead of a tube
          ending in mid air */
-      sphere(sx, shY + .008 * k, sz, .030 * k, sleeveCol, 5, 3);
+      sphere(sx, shY - .002 * k, sz, .035 * k, sleeveCol, 6, 4);
       limb([sx, shY + .010 * k, sz], [ex, ey, ez], .029 * k, .023 * k, sleeveCol, .9, undefined, undefined, 6);
       limb([ex, ey, ez], [hx2, hy2, hz2], .022 * k, .018 * k, bare ? skin : sleeveCol, .9, undefined, undefined, 6);
       sphere(hx2, hy2 - .010 * k, hz2, .017 * k, skin, 5, 3);
     }
 
     /* neck and head: a short neck and a head that is a head, not a column */
-    limb([x, shY, z], [x, shY + .040 * k, z], .027 * k, .025 * k, skin, 1, undefined, undefined, 6);
+    limb([x, shY - .004 * k, z], [x, shY + .042 * k, z], .030 * k, .027 * k, skin, 1, undefined, undefined, 6);
     const hy = shY + .100 * k;
-    sphere(x, hy, z, .058 * k, skin, 8, 6);
+    sphere(x, hy, z, .052 * k, skin, 8, 6);
     /* a face on the front of it: two eyes and a mouth. Small enough that a
        head forty pixels tall reads as a face and not as a mask */
     const eyx = x + fx * .050 * k, eyz = z + fz * .050 * k;
     const ink = rgb('#3a3129');
     for (const s of [-1, 1]) {
-      sphere(eyx + rx * .019 * k * s, hy + .012 * k, eyz + rz * .019 * k * s, .0068 * k, ink, 4, 3);
+      sphere(eyx + rx * .017 * k * s, hy + .012 * k, eyz + rz * .017 * k * s, .0062 * k, ink, 4, 3);
     }
     box(x + fx * .050 * k - .011 * k, z + fz * .050 * k - .011 * k,
         x + fx * .050 * k + .011 * k, z + fz * .050 * k + .011 * k,
@@ -2697,21 +2701,21 @@ const Sofia3D = (() => {
 
     /* hair, a hat, or a cap over it */
     if (d.hat === 'beanie') {
-      dome(x, z, hy + .030 * k, .058 * k, .042 * k, 9, wool);
-      cylinder(x, z, hy + .018 * k, hy + .032 * k, .060 * k, 9, shade(wool, .88));
+      dome(x, z, hy + .027 * k, .052 * k, .038 * k, 9, wool);
+      cylinder(x, z, hy + .016 * k, hy + .029 * k, .054 * k, 9, shade(wool, .88));
     } else if (d.hat === 'cap') {
-      dome(x, z, hy + .032 * k, .055 * k, .032 * k, 9, wool);
+      dome(x, z, hy + .029 * k, .050 * k, .029 * k, 9, wool);
       limb([x + fx * .032 * k, hy + .032 * k, z + fz * .032 * k],
            [x + fx * .104 * k, hy + .028 * k, z + fz * .104 * k], .046 * k, .038 * k, shade(wool, .92), .40);
     } else if (sd < .18) {
-      cylinder(x, z, hy + .020 * k, hy + .030 * k, .072 * k, 8, rgb('#2f2a26'));
-      dome(x, z, hy + .028 * k, .052 * k, .042 * k, 8, rgb('#2f2a26'));
+      cylinder(x, z, hy + .018 * k, hy + .027 * k, .066 * k, 8, rgb('#2f2a26'));
+      dome(x, z, hy + .026 * k, .048 * k, .038 * k, 8, rgb('#2f2a26'));
     } else {
-      dome(x, z, hy + .014 * k, .058 * k, .038 * k, 7, hair);
+      dome(x, z, hy + .013 * k, .052 * k, .035 * k, 7, hair);
       if (sd > .52) {
         /* the hair falls to the collar: a shell at the back, not a crate */
         const bx = x - fx * .020 * k, bz = z - fz * .020 * k;
-        sphere(bx, hy - .006 * k, bz, .044 * k, hair, 7, 4);
+        sphere(bx, hy - .005 * k, bz, .041 * k, hair, 7, 4);
       }
     }
 
@@ -2797,7 +2801,7 @@ const Sofia3D = (() => {
     const night = sun.night;
     const lit = night > .25;
     const kind = c.kind || 'sedan';
-    const L = kind === 'van' ? .31 : .28, W = kind === 'van' ? .135 : .125;
+    const L = kind === 'van' ? .285 : .255, W = kind === 'van' ? .115 : .105;
 
     /* wheels first: the body sits on them, and a tyre buried in the sill is a
        car on its belly */
@@ -2805,30 +2809,30 @@ const Sofia3D = (() => {
     const wu = L * .62;
     for (const s2 of [-1, 1]) for (const wv of [-1, 1]) {
       const v = wv * (W - .008);
-      carBox(F, s2 * wu - .050, s2 * wu + .050, v - .026, v + .026, 0, .104, tyre);
-      carBox(F, s2 * wu - .024, s2 * wu + .024, v - .030, v + .030, .034, .074, hub);
+      carBox(F, s2 * wu - .044, s2 * wu + .044, v - .024, v + .024, 0, .090, tyre);
+      carBox(F, s2 * wu - .021, s2 * wu + .021, v - .027, v + .027, .030, .064, hub);
       const [mx, mz] = F.at(s2 * wu + cs * .7, v);
-      box(mx - .009, mz - .009, mx + .009, mz + .009, .050 + sn, .058 + sn, dark, false);
+      box(mx - .008, mz - .008, mx + .008, mz + .008, .043 + sn, .050 + sn, dark, false);
     }
 
     /* the body: a sill, a shoulder, then the cabin stepped in from both sides
        and set back from the bonnet */
-    const belt = kind === 'van' ? .255 : .225;
-    carBox(F, -L, L, -W, W, .095, belt, col);
+    const belt = kind === 'van' ? .215 : .180;
+    carBox(F, -L, L, -W, W, .082, belt, col);
     if (kind === 'van') {
-      carBox(F, -L, L * .80, -W + .006, W - .006, belt, .44, col);
-      carBox(F, -L + .02, L * .78, -W + .002, W - .002, .44, .468, shade(col, 1.03));
+      carBox(F, -L, L * .80, -W + .008, W - .008, belt, .365, col);
+      carBox(F, -L + .02, L * .78, -W + .004, W - .004, .365, .390, shade(col, 1.03));
       for (const s2 of [-1, 1]) {
-        const v = s2 * (W - .004);
-        carGlass(F, -L * .74, L * .30, v, .30, .40, glass, lit ? .7 : 0);
-        carGlass(F, L * .34, L * .56, v, .30, .40, glass, lit ? .7 : 0);
+        const v = s2 * (W - .006);
+        carGlass(F, -L * .74, L * .30, v, .268, .340, glass, lit ? .7 : 0);
+        carGlass(F, L * .34, L * .56, v, .268, .340, glass, lit ? .7 : 0);
       }
       /* the windscreen of a van stands nearly upright */
       const [wa, wb] = F.at(L * .78, 0);
-      quad([wa - F.vx * (W - .02), .30, wb - F.vz * (W - .02)],
-           [wa + F.vx * (W - .02), .30, wb + F.vz * (W - .02)],
-           [wa + F.ux * .022 + F.vx * (W - .03), .41, wb + F.uz * .022 + F.vz * (W - .03)],
-           [wa + F.ux * .022 - F.vx * (W - .03), .41, wb + F.uz * .022 - F.vz * (W - .03)],
+      quad([wa - F.vx * (W - .02), .268, wb - F.vz * (W - .02)],
+           [wa + F.vx * (W - .02), .268, wb + F.vz * (W - .02)],
+           [wa + F.ux * .022 + F.vx * (W - .03), .352, wb + F.uz * .022 + F.vz * (W - .03)],
+           [wa + F.ux * .022 - F.vx * (W - .03), .352, wb + F.uz * .022 - F.vz * (W - .03)],
            [F.ux, .2, F.uz], glass, lit ? .85 : 0);
     } else {
       const cu0 = kind === 'hatch' ? -L * .66 : -L * .50;
@@ -2837,13 +2841,13 @@ const Sofia3D = (() => {
          width, so the glass is the wall of the cabin and the pillar is the
          wall too. A pane laid a millimetre off a wall would z-fight it: the
          depth buffer cannot tell two surfaces that close apart. */
-      const cw = W - .022, m0 = cu0 + (cu1 - cu0) * .46;
+      const cw = W - .036, m0 = cu0 + (cu1 - cu0) * .46;
       for (const [a, b, c2] of [[cu0, cu0 + .018, col], [cu0 + .018, m0 - .009, glass],
                                 [m0 - .009, m0 + .009, shade(col, .94)],
                                 [m0 + .009, cu1 - .018, glass], [cu1 - .018, cu1, col]]) {
-        carBox(F, a, b, -cw, cw, belt, .350, c2);
+        carBox(F, a, b, -cw, cw, belt, .292, c2);
       }
-      carBox(F, cu0, cu1, -cw, cw, .350, .372, shade(col, 1.05));
+      carBox(F, cu0, cu1, -cw, cw, .292, .312, shade(col, 1.05));
       /* wing mirrors on stalks */
       for (const s2 of [-1, 1]) {
         const [mx, mz] = F.at(cu1 - .01, s2 * (W + .012));
@@ -2854,12 +2858,12 @@ const Sofia3D = (() => {
     const lampCol = lit ? [1, .95, .78] : chrome;
     const backCol = lit ? [1, .3, .24] : rgb('#8d3b34');
     for (const s2 of [-1, 1]) {
-      carBox(F, L - .045, L, s2 * (W - .075), s2 * (W - .022), .105, .165, lampCol, night * .95);
-      carBox(F, -L, -L + .04, s2 * (W - .07), s2 * (W - .018), .115, .17, backCol, night * .7);
+      carBox(F, L - .042, L, s2 * (W - .068), s2 * (W - .020), .092, .146, lampCol, night * .95);
+      carBox(F, -L, -L + .038, s2 * (W - .064), s2 * (W - .016), .100, .152, backCol, night * .7);
     }
-    carBox(F, L - .012, L + .002, -W * .42, W * .42, .09, .175, dark);
-    carBox(F, L - .008, L + .004, -W * .22, W * .22, .085, .115, rgb('#e8e6dd'));
-    carBox(F, -L - .004, -L + .008, -W * .22, W * .22, .085, .115, rgb('#e8e6dd'));
+    carBox(F, L - .012, L + .002, -W * .42, W * .42, .082, .155, dark);
+    carBox(F, L - .008, L + .004, -W * .22, W * .22, .078, .106, rgb('#e8e6dd'));
+    carBox(F, -L - .004, -L + .008, -W * .22, W * .22, .078, .106, rgb('#e8e6dd'));
 
     if (night > .3) {
       const reach = 1.5;
@@ -3202,27 +3206,35 @@ const Sofia3D = (() => {
   };
 
   function signalHead(x, z, nx, nz, phase, y0) {
-    /* the housing stands proud of the pole, and the lenses stand proud of
-       the housing: a lamp drawn flush disappears into the box */
-    const depth = .045, half = .034, hh = .045;
+    /* A Sofia head is a black housing on a black backboard, and from twenty
+       tiles away the three lamps are the whole of it: the board is wider than
+       the housing so the coloured lamps sit in black, and the lit one carries
+       enough emissive to bloom at night. */
+    const depth = .050, half = .036, hh = .052;
     const alongX = Math.abs(nx) > .5;
     const cx = x + nx * depth * .5, cz = z + nz * depth * .5;
     const ex = alongX ? depth * .5 : half, ez = alongX ? half : depth * .5;
+    const bxx = alongX ? .005 : half + .019, bzz = alongX ? half + .019 : .005;
+    const bcx = cx - nx * (depth * .5 + .004), bcz = cz - nz * (depth * .5 + .004);
+    box(bcx - bxx, bcz - bzz, bcx + bxx, bcz + bzz,
+        y0 - .016, y0 + hh * 2 + .016, shade(SIG.pole, 1.15), false);
     box(cx - ex, cz - ez, cx + ex, cz + ez, y0, y0 + hh * 2, SIG.body, false);
     /* a little visor over the top lens, like the ones on Sofia's posts */
     box(cx - ex - (alongX ? .012 : 0), cz - ez - (alongX ? 0 : .012),
         cx + ex + (alongX ? .012 : 0), cz + ez + (alongX ? 0 : .012),
-        y0 + hh * 1.86, y0 + hh * 2, SIG.hood, false);
+        y0 + hh * 1.90, y0 + hh * 2, SIG.hood, false);
     const cols = [SIG.red, SIG.amber, SIG.green];
     const lit = [phase.red, phase.amber, phase.green];
-    const r = .013;
+    const r = .0205;
     for (let i = 0; i < 3; i++) {
-      const y = y0 + hh * (1.62 - i * .62);
-      const c = lit[i] ? cols[i] : SIG.off;
-      const lx = x + nx * (depth + .004), lz = z + nz * (depth + .004);
-      box(lx - (alongX ? .004 : r), lz - (alongX ? r : .004),
-          lx + (alongX ? .004 : r), lz + (alongX ? r : .004),
-          y - r, y + r, c, false, lit[i] ? 1.15 : 0);
+      const y = y0 + hh * (1.68 - i * .68);
+      /* an unlit lamp keeps a trace of its colour, so the stack of three
+         still reads as a signal and not as a black box with a dot */
+      const c = lit[i] ? cols[i] : shade(cols[i], .22);
+      const lx = x + nx * (depth + .005), lz = z + nz * (depth + .005);
+      box(lx - (alongX ? .005 : r), lz - (alongX ? r : .005),
+          lx + (alongX ? .005 : r), lz + (alongX ? r : .005),
+          y - r, y + r, c, false, lit[i] ? 2.2 : 0);
     }
   }
 
@@ -3240,9 +3252,9 @@ const Sofia3D = (() => {
     let drawn = 0;
     for (const [cx, cz] of TL_CORNERS) {
       if (Math.hypot(cx - cam.tx, cz - cam.tz) > reach) continue;
-      cylinder(cx, cz, 0, .34, .013, 6, SIG.pole);
-      signalHead(cx, cz, 1, 0, hPhase, .215);
-      signalHead(cx, cz, 0, 1, vPhase, .115);
+      cylinder(cx, cz, 0, .40, .014, 6, SIG.pole);
+      signalHead(cx, cz, 1, 0, hPhase, .245);
+      signalHead(cx, cz, 0, 1, vPhase, .110);
       drawn++;
     }
     lastSignals = drawn;

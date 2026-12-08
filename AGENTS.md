@@ -294,6 +294,27 @@ installed ones.
 - Currency is **euro** (Bulgaria adopted it in 2026). The internal resource key is
   still `coins`, but every label and glyph shows `€`.
 
+## The street's furniture in 3D
+
+The street is drawn at roughly seven times life size — a walker is .49 tiles
+tall — so what reads is the *ratio*, not the metres. Keep these proportions:
+
+- a walker is about eight heads tall, and the shoulders are a little over
+  twice the head's width (`shW` .102, head radius .052, both times `k`). A
+  wider shoulder or a bigger head turns the crowd into bobbleheads;
+- the chest is two tapered tubes — waist, then ribcage — closed by a dome. One
+  cone from hip to shoulder leaves a flat lid that reads as a shelf with a
+  head standing on it;
+- the arms hang just outside the shoulder (`shW * 1.03`), or the sleeve
+  disappears into the coat;
+- a car is .51 tiles long, .21 wide, and the roof is .31 above the road. The
+  greenhouse is inset from the sills by .036 and set back from the bonnet; a
+  cabin as wide as the body is what made the cars read as crates;
+- a signal head is a housing on a wider backboard, and the three lamps fill
+  over half its width. `trafficPhase()` drives both the 2D head and the 3D
+  lenses, so the 3D lights cycle green/amber/red on their own — do not add a
+  second clock.
+
 ## The tramway in 3D
 
 The lines are the real Sofia ones, cut to the unlocked board, so most of each
