@@ -26,9 +26,10 @@ function wayLen(r) {
   return (r._len = L);
 }
 function isGameplayRoad(r) {
-  return r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary' ||
-         r.c === 'tertiary' || r.c === 'pedestrian' ||
-         (r.c === 'residential' && wayLen(r) > 6);
+  /* every way in roads.js is a street in OSM. Service lanes and unnamed
+     unclassified ways are narrow, but they exist on the map and they are
+     part of the block the player builds in. */
+  return !!r && !!r.c;
 }
 
 class Game {
@@ -137,21 +138,14 @@ class Game {
     if (typeof SOFIA_ROADS === 'undefined') return;
     /* Bresenham, not a fat brush: one tile per step keeps a diagonal street
        one tile wide, which leaves the blocks between streets buildable */
-    /* the historic core is a bouquet of boulevards and pedestrian streets;
-       the residential lane mesh around them is a maze of one-tile alleys at
-       this scale, so inside the first district only the arteries are
-       buildable. The lanes survive as decorative ribbons outside the core. */
-    const coreN = (typeof DISTRICTS !== 'undefined' && DISTRICTS[0]) ? DISTRICTS[0].size : 0;
-    const coreO = (GRID - coreN) / 2;
-    const inCore = (x, y) => coreN > 0 && x >= coreO && y >= coreO && x < coreO + coreN && y < coreO + coreN;
-    const line = (ax, ay, bx, by, skipCore) => {
+    const line = (ax, ay, bx, by) => {
       let x0 = Math.round(ax), y0 = Math.round(ay);
       const x1 = Math.round(bx), y1 = Math.round(by);
       const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
       const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
       let err = dx - dy;
       for (;;) {
-        if (!(skipCore && inCore(x0, y0)) && x0 >= 0 && y0 >= 0 && x0 < GRID && y0 < GRID) this.realRoad[y0 * GRID + x0] = 1;
+        if (x0 >= 0 && y0 >= 0 && x0 < GRID && y0 < GRID) this.realRoad[y0 * GRID + x0] = 1;
         if (x0 === x1 && y0 === y1) break;
         const e2 = 2 * err;
         if (e2 > -dy) { err -= dy; x0 += sx; }
@@ -161,11 +155,10 @@ class Game {
     for (const r of SOFIA_ROADS) {
       if (!isGameplayRoad(r)) continue;
       const wide = r.c === 'trunk' || r.c === 'primary';
-      const skipCore = r.c === 'residential';
       const p = r.p;
       for (let i = 0; i < p.length - 1; i++) {
         const a = p[i], b = p[i + 1];
-        line(a[0], a[1], b[0], b[1], skipCore);
+        line(a[0], a[1], b[0], b[1]);
         /* a boulevard is two tiles wide: a parallel kerb line on one side */
         if (wide) {
           const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -289,11 +282,11 @@ class Game {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const x = 48 + dx, y = 48 + dy;
-        if (x < o || y < o || x + 2 > o + s || y + 2 > o + s) continue;
-        if (!this.spotFree(x, y, 2, 2, false)) continue;
-        if (!this.besideRoad(x, y, 2, 2)) continue;
-        this.removeProps(x, y, 2, 2);
-        return { x, y, w: 2, h: 2 };
+        if (x < o || y < o || x + 1 > o + s || y + 1 > o + s) continue;
+        if (!this.spotFree(x, y, 1, 1, false)) continue;
+        if (!this.besideRoad(x, y, 1, 1)) continue;
+        this.removeProps(x, y, 1, 1);
+        return { x, y, w: 1, h: 1 };
       }
     }
     return null;

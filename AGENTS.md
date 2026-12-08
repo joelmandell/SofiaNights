@@ -55,13 +55,13 @@ chromium`). They load `game/index.html` over `file://`.
   `sofianights.save.v1`, payload `v: 2`, `roadsVersion: 3`), `TAX_SCALE`,
   `TURN_SEC`, `RACE_TARGET`. `road` is the real OSM grid: `markRealRoads()`
   rasterises `SOFIA_ROADS` with a Bresenham line into `realRoad`, keeping only
-  `isGameplayRoad()` ways (trunk/primary/secondary/tertiary, pedestrian, and
-  residential ways longer than six tiles). Short residential stubs, service
-  alleys and unnamed lanes stay decorative. Inside the first district the
-  residential lanes are not rasterised at all: the historic core is the
-  boulevards and pedestrian streets, and the blocks beside them are left open
-  to build on. `findStartPlot()` picks a free 2×2 beside a street for the
-  golden Build here pin; the 3D camera opens on that plot. `canPlace`, `canMoveTo` and
+  every OSM way in roads.js: trunk, primary, secondary, tertiary, pedestrian,
+  residential, unclassified and service. Service lanes and unnamed ways are
+  drawn as fine lanes and still block their tile, because they are real
+  streets. The blocks between them are where the player builds.
+  `findStartPlot()` picks a free 1×1 beside a street for the golden Build here
+  pin; the Old Sofia House is 1×1, and the 3D camera opens on that plot.
+  Larger 2×2 buildings use the larger blocks that `findSpot()` scans. `canPlace`, `canMoveTo` and
   `paint` reject those tiles. A save older than `roadsVersion: 3` rebuilds
   `road` from `realRoad` instead of keeping its stale grid (the old cross or
   the every-residential grid of 3.20, which covered ~43% of the board and

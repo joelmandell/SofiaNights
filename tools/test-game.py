@@ -855,18 +855,26 @@ async def main():
         cache = await pg.evaluate("""() => {
           const walled = b => { const a = (BUILDINGS[b.type] || {}).art;
             return a && a !== 'tree' && a !== 'park' && a !== 'none'; };
-          const b = __sn.game.buildings.find(walled);
+          /* stay away from the chunk edges: the contact shadow of a wall on
+             a border is deliberately shared with the next square, and this
+             test is about a building moving inside one square */
+          const b = __sn.game.buildings.find(q => walled(q) &&
+            (BUILDINGS[q.type] || {}).cat !== 'landmark' &&
+            q.x % 8 >= 1 && q.x % 8 <= 5 && q.y % 8 >= 1 && q.y % 8 <= 5);
+          const o = (96 - __sn.game.unlockedSize()) / 2, s = __sn.game.unlockedSize();
           const v0 = Sofia3D.counts.city, h0 = Sofia3D.hash;
           Sofia3D.rebuild();
           const same = Sofia3D.hash === h0 && Sofia3D.counts.city === v0;
           const x = b.x;
-          b.x = x + 2;
+          const dx = x + b.w + 2 <= o + s ? 2 : -2;
+          b.x = x + dx;
           Sofia3D.rebuild();
-          const moved = Sofia3D.hash !== h0;
+          const h1 = Sofia3D.hash;
+          const moved = h1 !== h0;
           b.x = x;
           Sofia3D.rebuild();
           const back = Sofia3D.hash === h0;
-          return { same, moved, back, v: v0 };
+          return { same, moved, back, v: v0, t: b.type, x, y: b.y, dx, h0, h1, h2: Sofia3D.hash };
         }""")
         res.append(("PASS " if cache["same"] else "FAIL ") +
                    "3D mesh cache replays the same city :: " + str(cache["v"]) + " verts")

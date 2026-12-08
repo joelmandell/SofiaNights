@@ -878,9 +878,6 @@ class Renderer {
     if (this._realRoads !== undefined) return this._realRoads;
     const CH = 8, byChunk = new Map();
     if (typeof SOFIA_ROADS === 'undefined') return (this._realRoads = byChunk);
-    const coreN = (typeof DISTRICTS !== 'undefined' && DISTRICTS[0]) ? DISTRICTS[0].size : 0;
-    const coreO = (GRID - coreN) / 2;
-    const inCore = (x, y) => coreN > 0 && x >= coreO && y >= coreO && x < coreO + coreN && y < coreO + coreN;
     for (const r of SOFIA_ROADS) {
       /* the gameplay streets are ribbons too: the tile grid is only the
          placement rule, and a one-tile rasterised road reads as a row of
@@ -888,9 +885,11 @@ class Renderer {
       const game = isGameplayRoad(r);
       let w, cls;
       if (game) {
-        cls = (r.c === 'trunk' || r.c === 'primary') ? 'gwide'
-          : (r.c === 'secondary' || r.c === 'tertiary') ? 'gmid' : 'gnarrow';
-        w = cls === 'gwide' ? 1.9 : cls === 'gmid' ? 1.45 : 1.2;
+        if (r.c === 'trunk' || r.c === 'primary') { cls = 'gwide'; w = 1.9; }
+        else if (r.c === 'secondary' || r.c === 'tertiary') { cls = 'gmid'; w = 1.45; }
+        else if (r.c === 'pedestrian') { cls = 'gnarrow'; w = 1.15; }
+        else if (r.c === 'residential') { cls = 'gnarrow'; w = .95; }
+        else { cls = 'gsmall'; w = .55; }
       } else {
         w = (r.l * 3.25 + 1.5) / 25;
         cls = (r.c === 'secondary' || r.l >= 3) ? 'mid' : 'narrow';
@@ -899,9 +898,6 @@ class Renderer {
         const a = r.p[i], b = r.p[i + 1];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
         if (mx < 1 || mz < 1 || mx > GRID - 1 || mz > GRID - 1) continue;
-        /* inside the first district the lanes are omitted: the boulevards
-           are the buildable streets and the blocks beside them are open */
-        if (!game && inCore(mx, mz)) continue;
         const k = Math.floor(mx / CH) * 16 + Math.floor(mz / CH);
         let rec = byChunk.get(k);
         if (!rec) byChunk.set(k, rec = { paths: {}, w: {} });
@@ -959,12 +955,14 @@ class Renderer {
         stroke('gwide', 'rgba(210,203,190,.62)', 1);
         stroke('gmid', 'rgba(210,203,190,.62)', 1);
         stroke('gnarrow', 'rgba(210,203,190,.62)', 1);
+        stroke('gsmall', 'rgba(210,203,190,.55)', 1);
         stroke('wide', 'rgba(58,54,48,.34)', 1.34);
         stroke('mid', 'rgba(58,54,48,.32)', 1.34);
         stroke('narrow', 'rgba(58,54,48,.30)', 1.34);
         stroke('gwide', '#44474e', .9);
         stroke('gmid', '#4e5158', .9);
         stroke('gnarrow', '#585b62', .9);
+        stroke('gsmall', '#62656c', .9);
         stroke('wide', '#44474e', 1);
         stroke('mid', '#4e5158', 1);
         stroke('narrow', '#585b62', 1);
