@@ -1,0 +1,73 @@
+name: Signed Android APK release
+on:
+  push:
+    branches: [main]
+    paths: ['tools/build-apk.sh']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sofianights-apk-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Syntax and simulation regressions
+        run: |
+          for f in game/js/*.js tools/test-traffic.js tools/test-walk.js; do node --check "$f"; done
+          node tools/test-traffic.js
+          node tools/test-walk.js
+      - name: Build and verify signed APK
+        run: |
+          test -f android/keystore/sofianights.jks
+          bash tools/build-apk.sh
+          VERSION=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' tools/build-apk.sh)
+          APK="SofiaNights-${VERSION}.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "dist/$APK"
+          (cd dist && sha256sum "$APK" > "$APK.sha256")
+          echo "$VERSION" > dist/version.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-apk
+          path: |
+            dist/*.apk
+            dist/*.sha256
+            dist/version.txt
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-apk
+          path: dist
+      - name: Publish new version without overwriting existing releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION=$(cat dist/version.txt)
+          APK="SofiaNights-${VERSION}.apk"
+          (cd dist && sha256sum -c "$APK.sha256")
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes "Signed Android APK. Shared street geometry, full-board public transport, improved traffic and pedestrian movement, first-person walking camera and architecture documentation in v3.23.0. Simulation tests passed; physical Android sensor and visual testing remain outstanding."
