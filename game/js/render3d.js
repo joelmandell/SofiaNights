@@ -2711,17 +2711,17 @@ const Sofia3D = (() => {
     } else {
       const cu0 = kind === 'hatch' ? -L * .66 : -L * .50;
       const cu1 = L * .20;
-      carBox(F, cu0, cu1, -W + .022, W - .022, belt, .350, shade(col, 1.01));
-      carBox(F, cu0 + .012, cu1 - .012, -W + .017, W - .017, .356, .372, shade(col, 1.05));
-      /* side glass, standing clear of the cabin so it cannot fight with it,
-         with the pillars left standing between the panes */
-      /* the greenhouse is one band of dark glass; the pillars stand proud of
-         it as their own boxes, which keeps every pane a real hole in a real
-         frame instead of a sheet laid a millimetre off a wall */
-      carBox(F, cu0, cu1, -W + .022, W - .022, belt, .350, glass);
-      carBox(F, cu0 + .010, cu0 + .026, -W + .012, W - .012, belt + .004, .352, shade(col, .95));
-      carBox(F, cu1 - .026, cu1 - .010, -W + .012, W - .012, belt + .004, .352, shade(col, .95));
-      carBox(F, cu0 + (cu1 - cu0) * .46, cu0 + (cu1 - cu0) * .46 + .014, -W + .014, W - .014, belt + .004, .352, shade(col, .92));
+      /* The greenhouse is cut into runs of glass and pillar that share one
+         width, so the glass is the wall of the cabin and the pillar is the
+         wall too. A pane laid a millimetre off a wall would z-fight it: the
+         depth buffer cannot tell two surfaces that close apart. */
+      const cw = W - .022, m0 = cu0 + (cu1 - cu0) * .46;
+      for (const [a, b, c2] of [[cu0, cu0 + .018, col], [cu0 + .018, m0 - .009, glass],
+                                [m0 - .009, m0 + .009, shade(col, .94)],
+                                [m0 + .009, cu1 - .018, glass], [cu1 - .018, cu1, col]]) {
+        carBox(F, a, b, -cw, cw, belt, .350, c2);
+      }
+      carBox(F, cu0, cu1, -cw, cw, .350, .372, shade(col, 1.05));
       /* wing mirrors on stalks */
       for (const s2 of [-1, 1]) {
         const [mx, mz] = F.at(cu1 - .01, s2 * (W + .012));
@@ -2865,6 +2865,7 @@ const Sofia3D = (() => {
      a lit window band after dark and its number on the front. */
   const TRAM_BODY = rgb('#f2ecdb'), TRAM_SKIRT = rgb('#e0b04a'), TRAM_BAND = rgb('#a8322a');
   const TRAM_WIN = rgb('#26333d'), TRAM_ROOF = rgb('#9aa1a6'), TRAM_GEAR = rgb('#5d6469');
+  const TRAM_DOOR = rgb('#2f3a44');
   /* the fleet is not one livery: the Tatras are cream with a red band, the
      newer cars come in blue, and a row of identical coaches reads as a train */
   const TRAM_LIVERY = [
@@ -2882,57 +2883,50 @@ const Sofia3D = (() => {
     const lit = sun.night > .3;
     const lv = TRAM_LIVERY[(t.num || 1) % TRAM_LIVERY.length];
     obox(t.x, t.y, ux, uz, L, W, .075, .15, lv.skirt);
-    obox(t.x, t.y, ux, uz, L, W, .15, .225, lv.band);
-    obox(t.x, t.y, ux, uz, L, W, .225, H, lv.body);
-    /* The window band is a face on the side of the coach, not a box round it:
-       a box would z-fight the body it is a window into. Doors are the gaps
-       between the panes, so the band is drawn in runs. */
-    const panes = [[-L + .06, -L + .30], [-L + .34, -L + .48], [-L + .52, L - .52],
-                   [L - .48, L - .34], [L - .30, L - .06]];
-    for (const sd of far ? [] : [-1, 1]) {
-      const ox = -uz * sd * (W + .004), oz = ux * sd * (W + .004);
-      const nx = -uz * sd, nz = ux * sd;
-      for (const [t0, t1] of panes) {
-        const a0 = [t.x + ux * t0 + ox, t.y + uz * t0 + oz];
-        const a1 = [t.x + ux * t1 + ox, t.y + uz * t1 + oz];
-        quad([a0[0], .275, a0[1]], [a1[0], .275, a1[1]], [a1[0], .40, a1[1]], [a0[0], .40, a0[1]],
-             [nx, 0, nz], TRAM_WIN, lit ? .75 : 0);
-      }
-      /* the doors: two dark panels reaching down to the skirt */
-      for (const d of [-1, 1]) {
-        const t0 = d * (L - .50), t1 = d * (L - .36);
-        const a0 = [t.x + ux * t0 + ox, t.y + uz * t0 + oz];
-        const a1 = [t.x + ux * t1 + ox, t.y + uz * t1 + oz];
-        quad([a0[0], .16, a0[1]], [a1[0], .16, a1[1]], [a1[0], .40, a1[1]], [a0[0], .40, a0[1]],
-             [nx, 0, nz], rgb('#2f3a44'), 0);
-      }
+    obox(t.x, t.y, ux, uz, L, W, .15, .235, lv.band);
+    /* The window band is built out of runs that share one width, so the glass
+       is the wall of the coach and the pillars are the wall too: two surfaces
+       on the same plane never fight over it. A pane laid a centimetre off the
+       body would, because a phone's depth buffer cannot tell them apart. */
+    const runs = far ? [[-L, L, lv.body]] : [
+      [-L, -L + .06, lv.body], [-L + .06, -L + .30, TRAM_WIN],
+      [-L + .30, -L + .34, lv.body], [-L + .34, -L + .48, TRAM_WIN],
+      [-L + .48, -L + .52, TRAM_DOOR], [-L + .52, L - .52, TRAM_WIN],
+      [L - .52, L - .48, TRAM_DOOR], [L - .48, L - .34, TRAM_WIN],
+      [L - .34, L - .30, lv.body], [L - .30, L - .06, TRAM_WIN], [L - .06, L, lv.body]
+    ];
+    for (const [t0, t1, col] of runs) {
+      const mid = (t0 + t1) / 2;
+      obox(t.x + ux * mid, t.y + uz * mid, ux, uz, (t1 - t0) / 2, W, .235, .40,
+           col === TRAM_WIN && lit ? shade(col, 1.6) : col, col === TRAM_WIN && lit ? .55 : 0);
     }
-    /* the windscreen at each end */
+    obox(t.x, t.y, ux, uz, L, W, .40, H, lv.body);
+    /* the windscreen at each end, standing proud of the end wall */
     for (const d of far ? [] : [-1, 1]) {
-      const fx = t.x + ux * d * (L + .004), fz = t.y + uz * d * (L + .004);
+      const fx = t.x + ux * d * (L + .03), fz = t.y + uz * d * (L + .03);
       const rx = -uz * d, rz = ux * d;
       const hw = W - .03;
-      quad([fx - rx * hw, .28, fz - rz * hw], [fx + rx * hw, .28, fz + rz * hw],
-           [fx + rx * hw, .42, fz + rz * hw], [fx - rx * hw, .42, fz - rz * hw],
-           [ux * d, 0, uz * d], TRAM_WIN, lit ? .5 : 0);
+      quad([fx - rx * hw, .25, fz - rz * hw], [fx + rx * hw, .25, fz + rz * hw],
+           [fx + rx * hw, .40, fz + rz * hw], [fx - rx * hw, .40, fz - rz * hw],
+           [ux * d, 0, uz * d], lit ? shade(TRAM_WIN, 1.5) : TRAM_WIN, lit ? .5 : 0);
     }
-    obox(t.x, t.y, ux, uz, L - .01, W - .012, H, H + .028, TRAM_ROOF);
+    obox(t.x, t.y, ux, uz, L, W, H, H + .028, TRAM_ROOF);
     /* the driver's end, the pantograph and the roof boxes */
     obox(t.x, t.y, ux, uz, L - .18, W - .03, H + .028, H + .05, TRAM_GEAR);
     obox(t.x, t.y, ux, uz, .022, .012, H + .028, H + .20, TRAM_GEAR);
     obox(t.x, t.y, ux, uz, .17, .012, H + .19, H + .215, TRAM_GEAR);
     /* headlights */
     for (const o of far ? [] : [-.09, .09]) {
-      const hx = t.x + ux * (L - .01) + (-uz) * o, hz = t.y + uz * (L - .01) + ux * o;
+      const hx = t.x + ux * (L + .014) + (-uz) * o, hz = t.y + uz * (L + .014) + ux * o;
       box(hx - .016, hz - .016, hx + .016, hz + .016, .12, .16, rgb('#fff6d8'), false, lit ? 1 : .25);
     }
     /* the number, front and both sides, from the decal atlas */
     const plate = decalCell(t.num);
     if (plate >= 0) {
-      const fx = t.x + ux * (L + .008), fz = t.y + uz * (L + .008);
+      const fx = t.x + ux * (L + .03), fz = t.y + uz * (L + .03);
       decalQuad(fx, fz, -uz, ux, .105, .048, .335, plate);
       for (const s of [-1, 1]) {
-        const sx = t.x + (-uz) * s * (W + .008), sz = t.y + ux * s * (W + .008);
+        const sx = t.x + (-uz) * s * (W + .03), sz = t.y + ux * s * (W + .03);
         decalQuad(sx, sz, ux, uz, .10, .045, .335, plate);
       }
     }
