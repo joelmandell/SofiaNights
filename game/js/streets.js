@@ -1,0 +1,69 @@
+'use strict';
+/* Shared continuous geometry for roads, pavements, traffic and crossing checks.
+   The saved placement mask remains separate for backward compatibility. */
+const StreetGeometry = (() => {
+  const CELL = 4;
+  let buckets;
+  const gameplay = r => !!r && !!r.c && r.c !== 'service' && !!r.n;
+  function width(r) {
+    const min = {trunk:.85,primary:.85,secondary:.65,tertiary:.60,pedestrian:.45,residential:.38,unclassified:.32,service:.16};
+    const lanes = Math.max(1,Math.min(6,Number(r.l)||2));
+    return Math.max(min[r.c]||.22,r.c==='pedestrian'?.35:lanes*3.25/25);
+  }
+  const sidewalk = r => gameplay(r) ? .075 : 0;
+  function clip(a,b,x0,y0,x1,y1) {
+    let lo=0,hi=1;
+    const dx=b[0]-a[0],dy=b[1]-a[1],p=[-dx,dx,-dy,dy],q=[a[0]-x0,x1-a[0],a[1]-y0,y1-a[1]];
+    for(let i=0;i<4;i++){
+      if(Math.abs(p[i])<1e-9){if(q[i]<0)return null;continue;}
+      const t=q[i]/p[i];if(p[i]<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);
+      if(lo>hi)return null;
+    }
+    return [[a[0]+lo*dx,a[1]+lo*dy],[a[0]+hi*dx,a[1]+hi*dy]];
+  }
+  function runs(pts,size) {
+    const out=[];let cur=null;
+    for(let i=1;i<pts.length;i++){
+      const seg=clip(pts[i-1],pts[i],0,0,size,size);
+      if(!seg||Math.hypot(seg[1][0]-seg[0][0],seg[1][1]-seg[0][1])<1e-6){cur=null;continue;}
+      if(!cur||Math.hypot(cur[cur.length-1][0]-seg[0][0],cur[cur.length-1][1]-seg[0][1])>1e-6){cur=[seg[0]];out.push(cur);}
+      cur.push(seg[1]);
+      if(Math.hypot(seg[1][0]-pts[i][0],seg[1][1]-pts[i][1])>1e-6)cur=null;
+    }
+    return out;
+  }
+  function init() {
+    if(buckets)return;
+    buckets=new Map();
+    for(const r of typeof SOFIA_ROADS==='undefined'?[]:SOFIA_ROADS){
+      for(let i=1;i<r.p.length;i++){
+        const a=r.p[i-1],b=r.p[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        if(len<.001)continue;
+        const w=width(r),pad=w/2+sidewalk(r),s={a,b,r,w,len,dx:(b[0]-a[0])/len,dy:(b[1]-a[1])/len};
+        for(let x=Math.floor((Math.min(a[0],b[0])-pad)/CELL);x<=Math.floor((Math.max(a[0],b[0])+pad)/CELL);x++)
+          for(let y=Math.floor((Math.min(a[1],b[1])-pad)/CELL);y<=Math.floor((Math.max(a[1],b[1])+pad)/CELL);y++){
+            const k=x+','+y;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(s);
+          }
+      }
+    }
+  }
+  function nearby(x0,y0,x1,y1){
+    init();const out=new Set();
+    for(let x=Math.floor(x0/CELL);x<=Math.floor(x1/CELL);x++)
+      for(let y=Math.floor(y0/CELL);y<=Math.floor(y1/CELL);y++)
+        for(const s of buckets.get(x+','+y)||[])out.add(s);
+    return out;
+  }
+  function distance(s,x,y){
+    const t=Math.max(0,Math.min(s.len,(x-s.a[0])*s.dx+(y-s.a[1])*s.dy));
+    return Math.hypot(x-s.a[0]-s.dx*t,y-s.a[1]-s.dy*t);
+  }
+  function carriageway(x,y){
+    for(const s of nearby(x,y,x,y))if(s.r.c!=='pedestrian'&&s.r.c!=='service'&&distance(s,x,y)<s.w/2)return true;
+    return false;
+  }
+  function custom(g,x,y){
+    const i=g.idx(x,y);return g.road[i]&&!g.realRoad[i]&&!g.track[i]?g.road[i]:0;
+  }
+  return {gameplay,width,sidewalk,clip,runs,nearby,distance,carriageway,custom};
+})();

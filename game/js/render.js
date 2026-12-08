@@ -883,18 +883,7 @@ class Renderer {
          placement rule, and a one-tile rasterised road reads as a row of
          grey diamonds. The minor ways stay decorative and thinner. */
       const game = isGameplayRoad(r);
-      let w, cls;
-      if (game) {
-        if (r.c === 'trunk' || r.c === 'primary') { cls = 'gwide'; w = 1.0; }
-        else if (r.c === 'secondary') { cls = 'gmid'; w = .8; }
-        else if (r.c === 'tertiary') { cls = 'gmid'; w = .75; }
-        else if (r.c === 'pedestrian') { cls = 'gnarrow'; w = .7; }
-        else if (r.c === 'residential') { cls = 'gnarrow'; w = .55; }
-        else { cls = 'gsmall'; w = .3; }
-      } else {
-        w = (r.l * 3.25 + 1.5) / 25;
-        cls = (r.c === 'secondary' || r.l >= 3) ? 'mid' : 'narrow';
-      }
+      const w=StreetGeometry.width(r), cls=r.c;
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
@@ -942,40 +931,13 @@ class Renderer {
       for (let cx = x0; cx <= x1; cx++) {
         const rec = byChunk.get(cx * 16 + cy);
         if (!rec) continue;
-        const built = this.builtSquare(cx, cy);
-        const stroke = (cls, col, wid) => {
-          const pth = rec.paths[cls];
-          if (!pth) return;
-          if (!cls.startsWith('g') && built) return;
-          c.strokeStyle = col;
-          c.lineWidth = rec.w[cls] * wid;
-          c.stroke(pth);
-        };
-        /* a kerb line under the asphalt, so a street reads as a street and
-           not as a painted stripe on the meadow */
-        stroke('gwide', 'rgba(210,203,190,.62)', 1);
-        stroke('gmid', 'rgba(210,203,190,.62)', 1);
-        stroke('gnarrow', 'rgba(210,203,190,.62)', 1);
-        stroke('gsmall', 'rgba(210,203,190,.55)', 1);
-        stroke('wide', 'rgba(58,54,48,.34)', 1.34);
-        stroke('mid', 'rgba(58,54,48,.32)', 1.34);
-        stroke('narrow', 'rgba(58,54,48,.30)', 1.34);
-        stroke('gwide', '#44474e', .9);
-        stroke('gmid', '#4e5158', .9);
-        stroke('gnarrow', '#585b62', .9);
-        stroke('gsmall', '#62656c', .9);
-        stroke('wide', '#44474e', 1);
-        stroke('mid', '#4e5158', 1);
-        stroke('narrow', '#585b62', 1);
-        /* the paint down the middle of anything wide enough to have a middle */
-        if (z > .7) {
-          c.strokeStyle = 'rgba(226,220,200,.55)';
-          c.lineWidth = .11;
-          c.setLineDash([1.4, 1.6]);
-          for (const cls of ['gwide', 'gmid', 'wide', 'mid']) {
-            if (rec.paths[cls] && (cls.startsWith('g') || !built)) c.stroke(rec.paths[cls]);
-          }
-          c.setLineDash([]);
+        const colors={trunk:'#44474e',primary:'#44474e',secondary:'#4e5158',tertiary:'#555960',residential:'#62656c',service:'#74777b'};
+        for(const cls of Object.keys(rec.paths)){
+          if(cls==='service')continue;
+          c.strokeStyle='rgba(210,203,190,.72)';c.lineWidth=rec.w[cls]+.15;c.stroke(rec.paths[cls]);
+        }
+        for(const cls of Object.keys(rec.paths)){
+          c.strokeStyle=colors[cls]||'#62656c';c.lineWidth=rec.w[cls];c.stroke(rec.paths[cls]);
         }
       }
     }
@@ -1050,6 +1012,16 @@ class Renderer {
         c.restore();
       }
       c.restore();
+    }
+  }
+
+  drawCustomStreets(r) {
+    const c=this.ctx,g=this.g;
+    for(let y=Math.max(0,r.y0);y<=Math.min(GRID-1,r.y1);y++)for(let x=Math.max(0,r.x0);x<=Math.min(GRID-1,r.x1);x++){
+      const v=StreetGeometry.custom(g,x,y);if(!v)continue;
+      c.beginPath();
+      for(const [i,j] of [[x,y],[x+1,y],[x+1,y+1],[x,y+1]]){const p=this.worldToScreen(i,j,0);c.lineTo(p.x,p.y);}
+      c.closePath();c.fillStyle=v===2?'#c4a765':'#54565a';c.fill();
     }
   }
 
@@ -2446,6 +2418,7 @@ class Renderer {
     this.drawGround(r);
     this.drawRealRoads(r);
     this.drawMist(r);
+    this.drawCustomStreets(r);
     this.drawRealTraffic();
     this.drawSnow(r);
     this.drawIslandEdge();

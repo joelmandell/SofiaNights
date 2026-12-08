@@ -30,7 +30,7 @@ function isGameplayRoad(r) {
      pedestrian, residential, unclassified. Service ways are parking aisles
      and driveways, not streets: they are drawn as faint paths and do not
      block a plot, so a block can still hold a house. */
-  return !!r && !!r.c && r.c !== 'service' && !!r.n;
+  return StreetGeometry.gameplay(r);
 }
 
 class Game {

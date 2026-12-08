@@ -40,20 +40,11 @@ const Trams = (() => {
      only worth watching where there are streets under it, so the line is cut
      at the edge of the built board instead of crossing empty grass to
      Knyazhevo and back */
-  function clipPath(pts, lo, hi) {
-    let best = null;
-    let cur = null;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-      const r = clipSeg(ax, ay, bx, by, lo, hi);
-      if (!r) { cur = null; continue; }
-      const p0 = [ax + (bx - ax) * r[0], ay + (by - ay) * r[0]];
-      const p1 = [ax + (bx - ax) * r[1], ay + (by - ay) * r[1]];
-      if (!cur) { cur = [p0, p1]; if (!best) best = cur; }
-      else cur.push(p1);
-      if (r[1] < 1 - 1e-6) cur = null;
-    }
-    return best;
+  function clipPath(pts,lo,hi) {
+    // Preserve all disconnected in-board runs, not just the first one.
+    if(lo===0) return StreetGeometry.runs(pts,hi);
+    const shifted=pts.map(p=>[p[0]-lo,p[1]-lo]);
+    return StreetGeometry.runs(shifted,hi-lo).map(run=>run.map(p=>[p[0]+lo,p[1]+lo]));
   }
 
   function withLength(pts) {
@@ -72,10 +63,9 @@ const Trams = (() => {
     for (const r of raw) {
       const paths = [];
       for (const pts of r.paths) {
-        const run = clipPath(pts, lo, hi);
-        if (!run) continue;
-        const p = withLength(run);
-        if (p.len > 3) paths.push(p);
+        for(const run of clipPath(pts,lo,hi)){
+          const p=withLength(run);if(p.len>3)paths.push(p);
+        }
       }
       if (paths.length) routes.push({ num: r.num, id: r.id, color: r.color, name: r.name,
                                       paths, stops: r.stops });
@@ -143,7 +133,7 @@ const Trams = (() => {
   }
   /* until the board says how big the city is, keep every line: fit() cuts
      them to the built square on the first frame */
-  fit(-1e4, 1e4);
+  fit(0, GRID);
 
   function pointAt(path, s) {
     const cum = path.cum;
@@ -165,6 +155,7 @@ const Trams = (() => {
       if (tr.dwell <= 0) { tr.dwell = 0; tr.at = null; }
       return;
     }
+    const prev=tr.s;
     tr.s += tr.speed * dt * tr.dir;
     if (tr.s >= tr.path.len || tr.s <= 0) {
       tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
@@ -172,8 +163,8 @@ const Trams = (() => {
       return;
     }
     for (const st of tr.path.stops) {
-      const d = (st.s - tr.s) * tr.dir;
-      if (d >= 0 && d < tr.speed * dt + .05) {
+      const d=(st.s-prev)*tr.dir;
+      if (d > 1e-6 && d <= tr.speed*dt) {
         tr.s = st.s;
         tr.dwell = DWELL;
         tr.at = st;

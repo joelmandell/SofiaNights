@@ -36,6 +36,7 @@ const Sofia3D = (() => {
      new. Perspective would make the near corner larger than the far one, and
      that is what makes a 3D city look like a different city. */
   const FOV = .72;
+  const CAM_NEAR = .5, CAM_FAR = 420;
   const ISO_PITCH = Math.PI / 6, ISO_YAW = Math.PI / 4;
 
   const camEye = () => {
@@ -49,8 +50,8 @@ const Sofia3D = (() => {
     const view = lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]);
     const halfH = Math.tan(FOV / 2) * cam.dist;
     const proj = cam.persp
-      ? perspective(FOV, w / h, .5, 900)
-      : ortho(-halfH * w / h, halfH * w / h, -halfH, halfH, .5, 1400);
+      ? perspective(FOV, w / h, CAM_NEAR, CAM_FAR)
+      : ortho(-halfH * w / h, halfH * w / h, -halfH, halfH, CAM_NEAR, CAM_FAR);
     return mul(proj, view);
   }
 
@@ -487,13 +488,14 @@ const Sofia3D = (() => {
   const AO_FRAG = `
     precision highp float;
     uniform sampler2D uDepth;
-    uniform float uAOradius, uAOk, uNear, uFar, uTan, uAspect;
+    uniform float uAOradius, uAOk, uNear, uFar, uTan, uAspect, uOrtho, uHalfH;
     uniform vec2 uPx;
     varying vec2 vUV;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     vec3 viewPos(vec2 uv, float d) {
       float z = (2.0 * uNear * uFar) / (uFar + uNear - (d * 2.0 - 1.0) * (uFar - uNear));
       vec2 n = uv * 2.0 - 1.0;
+      if (uOrtho > .5) return vec3(n.x * uHalfH * uAspect, n.y * uHalfH, -mix(uNear,uFar,d));
       return vec3(n.x * uTan * uAspect * z, n.y * uTan * z, -z);
     }
     void main() {
@@ -509,7 +511,7 @@ const Sofia3D = (() => {
       float z = max(1.0, -vp.z);
       float rnd = hash(vUV * 941.0) * 6.2831853;
       float ca = cos(rnd), sa = sin(rnd);
-      float rad = uAOradius / z;
+      float rad = uAOradius / (2.0 * (uOrtho > .5 ? uHalfH : uTan * z));
       float occ = 0.0;
       for (int i = 0; i < 8; i++) {
         float a = float(i) * 2.3999632;
@@ -1824,97 +1826,53 @@ const Sofia3D = (() => {
     }
   }
 
-  function groundTiles(x0, z0, x1, z1, roadAt, paved, blocked) {
-    for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
-      const t = .995;
-      /* the ground a wall stands on is never seen, and the tiles beside it are
-         darkened: a two-step contact shadow is what makes a building sit on the
-         earth instead of float a centimetre above it */
-      const near = blocked ? (blocked(x - 1, y) ? 1 : 0) + (blocked(x + 1, y) ? 1 : 0) +
-        (blocked(x, y - 1) ? 1 : 0) + (blocked(x, y + 1) ? 1 : 0) : 0;
-      if (blocked && blocked(x, y)) continue;
-      /* one continuous grass base: the far plane is only outside the board.
-         Roads and pavements are ribbons and narrow kerbs on top of it, so
-         the city is a place, not a grid of raised plateaus. */
-      quad([x, .004, y], [x, .004, y + 1], [x + 1, .004, y + 1], [x + 1, .004, y], [0, 1, 0],
-        shade(GROUND.grass, t * (1 - near * .04)), 0);
-      if (roadAt(x, y)) continue;
-      if (paved(x, y)) {
-        /* a narrow stone kerb along the edge of the road, not a 25 m beige
-           slab on every tile that happens to touch a street */
-        const h = .02, kerb = shade(GROUND.kerb, t), w = .13;
-        if (roadAt(x, y - 1)) {
-          quad([x, h, y], [x + 1, h, y], [x + 1, h, y + w], [x, h, y + w], [0, 1, 0], kerb);
-          quad([x, 0, y], [x + 1, 0, y], [x + 1, h, y], [x, h, y], [0, 0, -1], shade(kerb, .78));
-        }
-        if (roadAt(x, y + 1)) {
-          quad([x, h, y + 1 - w], [x + 1, h, y + 1 - w], [x + 1, h, y + 1], [x, h, y + 1], [0, 1, 0], kerb);
-          quad([x + 1, 0, y + 1], [x, 0, y + 1], [x, h, y + 1], [x + 1, h, y + 1], [0, 0, 1], shade(kerb, .78));
-        }
-        if (roadAt(x - 1, y)) {
-          quad([x, h, y], [x, h, y + 1], [x + w, h, y + 1], [x + w, h, y], [0, 1, 0], kerb);
-          quad([x, 0, y + 1], [x, 0, y], [x, h, y], [x, h, y + 1], [-1, 0, 0], shade(kerb, .74));
-        }
-        if (roadAt(x + 1, y)) {
-          quad([x + 1 - w, h, y], [x + 1, h, y], [x + 1, h, y + 1], [x + 1 - w, h, y + 1], [0, 1, 0], kerb);
-          quad([x + 1, 0, y], [x + 1, 0, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [1, 0, 0], shade(kerb, .74));
-        }
-      }
-      if (!near) continue;
-      /* the penumbra along a wall, in two steps, on grass or on paving */
-      const base = .008;
-      const dirt = GROUND.grass;
-      const w1 = .26, c1 = shade(mix(dirt, [.26, .24, .19], .30), t * (1 - near * .045));
-      const c2 = shade(mix(dirt, [.22, .21, .17], .42), t);
-      if (blocked(x - 1, y)) {
-        quad([x, base + .002, y], [x + w1, base + .002, y], [x + w1, base + .002, y + 1], [x, base + .002, y + 1], [0, 1, 0], c1);
-        quad([x, base + .004, y], [x + .09, base + .004, y], [x + .09, base + .004, y + 1], [x, base + .004, y + 1], [0, 1, 0], c2);
-      }
-      if (blocked(x + 1, y)) {
-        quad([x + 1 - w1, base + .002, y], [x + 1, base + .002, y], [x + 1, base + .002, y + 1], [x + 1 - w1, base + .002, y + 1], [0, 1, 0], c1);
-        quad([x + 1 - .09, base + .004, y], [x + 1, base + .004, y], [x + 1, base + .004, y + 1], [x + 1 - .09, base + .004, y + 1], [0, 1, 0], c2);
-      }
-      if (blocked(x, y - 1)) {
-        quad([x, base + .002, y], [x + 1, base + .002, y], [x + 1, base + .002, y + w1], [x, base + .002, y + w1], [0, 1, 0], c1);
-        quad([x, base + .004, y], [x + 1, base + .004, y], [x + 1, base + .004, y + .09], [x, base + .004, y + .09], [0, 1, 0], c2);
-      }
-      if (blocked(x, y + 1)) {
-        quad([x, base + .002, y + 1 - w1], [x + 1, base + .002, y + 1 - w1], [x + 1, base + .002, y + 1], [x, base + .002, y + 1], [0, 1, 0], c1);
-        quad([x, base + .004, y + 1 - .09], [x + 1, base + .004, y + 1 - .09], [x + 1, base + .004, y + 1], [x, base + .004, y + 1], [0, 1, 0], c2);
+  function groundTiles(x0,z0,x1,z1,roadAt,paved,blocked) {
+    for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++){
+      const near=(blocked(x-1,z)?1:0)+(blocked(x+1,z)?1:0)+(blocked(x,z-1)?1:0)+(blocked(x,z+1)?1:0);
+      const tone=.98+(hash2(Math.floor(x/4),Math.floor(z/4))-.5)*.045;
+      // One ground surface, including underneath building footprints.
+      quad([x,0,z],[x,0,z+1],[x+1,0,z+1],[x+1,0,z],[0,1,0],shade(GROUND.grass,tone*(1-near*.055)),0);
+      const custom=StreetGeometry.custom(game,x,z);
+      if(custom){
+        const col=custom===2?rgb('#c4a765'):GROUND.road;
+        quad([x,.030,z],[x,.030,z+1],[x+1,.030,z+1],[x+1,.030,z],[0,1,0],col,-.4);
       }
     }
   }
 
-  /* every real OSM way is a ribbon, not a tile: the gameplay boulevards and
-     through-streets get the full width of the street, the decorative lanes
-     stay thin. The gameplay ribbons sit just above the grass and below the
-     raised kerb, so the road is recessed between its pavements; the minor
-     ribbons sit above the kerb so a lane crossing a pavement does not vanish
-     under it. The city layer still occludes both where a building stands. */
-  function streetRibbons(x0, z0, x1, z1) {
-    if (typeof SOFIA_ROADS === 'undefined') return;
-    for (const r of SOFIA_ROADS) {
-      const game = isGameplayRoad(r);
-      /* a street is a street, not a river: the ribbon is narrower than the
-         tile so the green blocks and the buildings stay visible between */
-      const w = game
-        ? ((r.c === 'trunk' || r.c === 'primary') ? .85
-          : r.c === 'secondary' ? .65
-          : r.c === 'tertiary' ? .6
-          : r.c === 'pedestrian' ? .55
-          : .45)
-        : .22;
-      const col = NET_COL[r.c] || NET_COL.residential;
-      const y = game ? .015 : .15;
-      for (let i = 0; i < r.p.length - 1; i++) {
-        const a = r.p[i], b = r.p[i + 1];
-        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-        if (mx < x0 || mz < z0 || mx >= x1 || mz >= z1) continue;
-        const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-        if (len < .03) continue;
-        const nx = -dz / len * w * .5, nz = dx / len * w * .5;
-        quad([a[0] - nx, y, a[1] - nz], [a[0] + nx, y, a[1] + nz],
-             [b[0] + nx, y, b[1] + nz], [b[0] - nx, y, b[1] - nz], [0, 1, 0], col, -.72);
+  /* Asphalt and pavement follow the same centreline. Round caps join bends.
+     Assign each segment to exactly one chunk to avoid overlapping meshes. */
+  function streetRibbons(x0,z0,x1,z1) {
+    function ribbon(a,b,w,y,col,em){
+      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len<.001)return;
+      const nx=-dz/len*w/2,nz=dx/len*w/2;
+      quad([a[0]-nx,y,a[1]-nz],[a[0]+nx,y,a[1]+nz],[b[0]+nx,y,b[1]+nz],[b[0]-nx,y,b[1]-nz],[0,1,0],col,em);
+      for(const p of [a,b])for(let i=0;i<10;i++){
+        const t=i*Math.PI/5,u=(i+1)*Math.PI/5;
+        tri([p[0],y,p[1]],[p[0]+Math.cos(u)*w/2,y,p[1]+Math.sin(u)*w/2],
+          [p[0]+Math.cos(t)*w/2,y,p[1]+Math.sin(t)*w/2],[0,1,0],col,em);
+      }
+    }
+    for(const s of StreetGeometry.nearby(x0,z0,x1,z1)){
+      const mx=(s.a[0]+s.b[0])/2,mz=(s.a[1]+s.b[1])/2;
+      if(mx<x0||mx>=x1||mz<z0||mz>=z1)continue;
+      const col=NET_COL[s.r.c]||NET_COL.residential,walk=StreetGeometry.sidewalk(s.r);
+      const pieces=[];
+      if(StreetGeometry.gameplay(s.r))pieces.push([s.a,s.b]);
+      else {
+        const steps=Math.max(1,Math.ceil(s.len/.20));let start=null;
+        const at=t=>[s.a[0]+(s.b[0]-s.a[0])*t,s.a[1]+(s.b[1]-s.a[1])*t];
+        for(let i=0;i<steps;i++){
+          const [x,z]=at((i+.5)/steps);
+          const free=x>=0&&z>=0&&x<GRID&&z<GRID&&!game.occ[game.idx(Math.floor(x),Math.floor(z))];
+          if(free&&start===null)start=i;
+          if(start!==null&&(!free||i===steps-1)){pieces.push([at(start/steps),at((free?i+1:i)/steps)]);start=null;}
+        }
+      }
+      for(const [a,b] of pieces){
+        if(walk)ribbon(a,b,s.w+walk*2,.014,GROUND.kerb,-.35);
+        ribbon(a,b,s.w,.030,col,-.72);
       }
     }
   }
@@ -1963,17 +1921,14 @@ const Sofia3D = (() => {
   /* a track is only worth laying where there is a city to run it through:
      two tiles past the last street, which is where the lines themselves are
      cut (js/main.js fits the network to the unlocked board) */
-  function inCity(x, z) {
-    const g = renderer && renderer.g;
-    if (!g) return true;
-    const s = g.unlockedSize(), o = (GRID - s) / 2;
-    return x >= o - 2 && z >= o - 2 && x <= o + s + 2 && z <= o + s + 2;
+  function inCity(x,z) {
+    return x>=0 && z>=0 && x<GRID && z<GRID;
   }
 
   /* the cross-section of the line, in tiles: a strip of asphalt a tile wide,
      the paving between the rails, and the two rails proud of both. The gauge
      is wider than life so the rails read from the camera's height. */
-  const TRAM = { bed: .50, gauge: .13, rail: .042, band: .115, y: .020 };
+  const TRAM = { bed: .50, gauge: .13, rail: .042, band: .115, y: .050 };
   const TRAM_COL = {
     bed: rgb('#43464b'), rail: rgb('#c9ced2'), band: rgb('#7f7768'),
     pole: rgb('#4c5359'), wire: rgb('#3a3f44'),
@@ -2045,7 +2000,8 @@ const Sofia3D = (() => {
       const [a, b] = [sg.a, sg.b];
       if (Math.max(a[0], b[0]) < x0 - 1.2 || Math.min(a[0], b[0]) > x1 + 1.2) continue;
       if (Math.max(a[1], b[1]) < z0 - 1.2 || Math.min(a[1], b[1]) > z1 + 1.2) continue;
-      if (!inCity((a[0] + b[0]) * .5, (a[1] + b[1]) * .5)) continue;
+      const mx=(a[0]+b[0])*.5,mz=(a[1]+b[1])*.5;
+      if(mx<x0||mx>=x1||mz<z0||mz>=z1)continue;
       /* a band of the ribbon at offset o from the centre line, width w */
       const band = (o, w, y, col, em) => quad(
         [a[0] + sg.na.nx * (o - w), y, a[1] + sg.na.ny * (o - w)],
@@ -2068,7 +2024,8 @@ const Sofia3D = (() => {
       const [a, b] = edge;
       if (Math.max(a[0], b[0]) < x0 - 1 || Math.min(a[0], b[0]) > x1 + 1) continue;
       if (Math.max(a[1], b[1]) < z0 - 1 || Math.min(a[1], b[1]) > z1 + 1) continue;
-      if (!inCity((a[0] + b[0]) * .5, (a[1] + b[1]) * .5)) continue;
+      const mx=(a[0]+b[0])*.5,mz=(a[1]+b[1])*.5;
+      if(mx<x0||mx>=x1||mz<z0||mz>=z1)continue;
       const dx = b[0] - a[0], dy = b[1] - a[1];
       const len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
@@ -2099,7 +2056,7 @@ const Sofia3D = (() => {
 
   function tramStops(x0, z0, x1, z1) {
     for (const s of TRAM_STOPS) {
-      if (s.x < x0 - 2 || s.x > x1 + 2 || s.y < z0 - 2 || s.y > z1 + 2) continue;
+      if (s.x < x0 || s.x >= x1 || s.y < z0 || s.y >= z1) continue;
       if (!inCity(s.x, s.y)) continue;
       const n = nearestEdge(s.x, s.y);
       if (!n) continue;
@@ -2168,10 +2125,8 @@ const Sofia3D = (() => {
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
     groundTiles(x0, z0, x1, z1, roadAt, paved, blocked);
-    markings(x0, z0, x1, z1, roadAt);
-    tramTracks(x0, z0, x1, z1);
-    patches(x0, z0, x1, z1, roadAt, paved);
     streetRibbons(x0, z0, x1, z1);
+    tramTracks(x0, z0, x1, z1);
     uploadLayer(c.g, c, 'g');
     out = null;
   }
@@ -3647,58 +3602,12 @@ const Sofia3D = (() => {
   }
 
   function trams() {
-    tramQueue.length = 0;
-    if (!renderer || typeof Trams === 'undefined') return;
-    /* a coach at thirty tiles is a few pixels: keep the near ones, and keep
-       the count down, because a tram is a large lit box to shade */
-    const reach = cam.dist * .75 + 9;
-    const near = (cam.dist * .40 + 3) ** 2;
-    let drawn = 0;
-    /* The tram the 2D board runs down the boulevard is the one the player
-       rides and the one the platforms on that street serve: it belongs in
-       the 3D view as well, on the same street and the same schedule. */
-    if (renderer && renderer.tramSpan) {
-      const [a, b] = renderer.tramSpan();
-      if (b > a) {
-        const cx = renderer.tramX();
-        const d = Math.hypot(cx - cam.tx, TRAM_V - cam.tz);
-        if (d < reach) {
-          cityTrack(a, b);
-          tramCar({ num: '1', color: '#F7941D', name: '', x: cx, y: TRAM_V,
-                    dx: renderer.tram.dir > 0 ? 1 : -1, dy: 0,
-                    stopped: renderer.tram.dwell > 0, at: null }, d > near);
-          drawn++;
-        }
-      }
-    }
-    /* The lines that reach this board are the real Sofia ones, and most of
-       each runs over land the player has not built on: only a car whose
-       stretch of line lies over a street is drawn. */
-    for (const t of Trams.list()) {
-      const dx = t.x - cam.tx, dz = t.y - cam.tz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 > reach * reach) continue;
-      if (!onStreet(t.x, t.y)) continue;
-      tramCar(t, d2 > near);
-      if (++drawn >= 22) break;
-    }
-    /* The cross line: the same crossroads, the street that runs the other
-       way, so the two lines meet and the network reaches the rest of the
-       city instead of stopping at one street. */
-    const span = streetSpan(Math.round(TRAM_V));
-    if (span) {
-      const [lo, hi] = span, len = hi - lo;
-      const t = performance.now() / 1000, v = 3.2;
-      crossTrack(lo, hi);
-      for (let i = 0; i < 2; i++) {
-        const dir = i ? -1 : 1;
-        const s = (((t * v + i * len * .5) % len) + len) % len;
-        const z = dir > 0 ? lo + s : hi - s;
-        const d = Math.hypot(TRAM_V - cam.tx, z - cam.tz);
-        if (d > reach) continue;
-        tramCar({ num: i ? '7' : '1', x: TRAM_V, y: z, dx: 0, dy: dir, stopped: false }, d > near);
-      }
-    }
+    tramQueue.length=0;
+    if(!renderer||typeof Trams==='undefined')return;
+    const reach=cam.dist*.95+14,near=(cam.dist*.40+3)**2;
+    const visible=Trams.list().filter(t=>inCity(t.x,t.y)).map(t=>({t,d:(t.x-cam.tx)**2+(t.y-cam.tz)**2}))
+      .filter(q=>q.d<reach*reach).sort((a,b)=>a.d-b.d);
+    for(const {t,d} of visible.slice(0,28))tramCar(t,d>near);
     stopDecals();
   }
 
@@ -4114,7 +4023,7 @@ const Sofia3D = (() => {
         gl.deleteTexture(sceneDepthTex);
         sceneDepthTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, sceneDepthTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT, null);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -4127,7 +4036,12 @@ const Sofia3D = (() => {
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
       }
     }
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    let ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (!ok && depth && depthTexOK) {
+      gl.bindTexture(gl.TEXTURE_2D, sceneDepthTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_SHORT, null);
+      ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!ok) {
       if (rb) gl.deleteRenderbuffer(rb);
@@ -4200,6 +4114,7 @@ const Sofia3D = (() => {
           depth: gl.getUniformLocation(aoProg, 'uDepth'), radius: gl.getUniformLocation(aoProg, 'uAOradius'),
           k: gl.getUniformLocation(aoProg, 'uAOk'), near: gl.getUniformLocation(aoProg, 'uNear'),
           far: gl.getUniformLocation(aoProg, 'uFar'), tan: gl.getUniformLocation(aoProg, 'uTan'),
+          ortho: gl.getUniformLocation(aoProg, 'uOrtho'), halfH: gl.getUniformLocation(aoProg, 'uHalfH'),
           aspect: gl.getUniformLocation(aoProg, 'uAspect'), px: gl.getUniformLocation(aoProg, 'uPx'),
           pos: gl.getAttribLocation(aoProg, 'aPos')
         };
@@ -4305,9 +4220,11 @@ const Sofia3D = (() => {
     gl.uniform1i(aoLoc.depth, 0);
     gl.uniform1f(aoLoc.radius, .38);
     gl.uniform1f(aoLoc.k, 2.4);
-    gl.uniform1f(aoLoc.near, .5);
-    gl.uniform1f(aoLoc.far, 700);
-    gl.uniform1f(aoLoc.tan, Math.tan(.36));
+    gl.uniform1f(aoLoc.near, CAM_NEAR);
+    gl.uniform1f(aoLoc.far, CAM_FAR);
+    gl.uniform1f(aoLoc.tan, Math.tan(FOV / 2));
+    gl.uniform1f(aoLoc.ortho, cam.persp ? 0 : 1);
+    gl.uniform1f(aoLoc.halfH, Math.tan(FOV / 2) * cam.dist);
     gl.uniform1f(aoLoc.aspect, canvas.width / Math.max(1, canvas.height));
     gl.uniform2f(aoLoc.px, 1 / Math.max(1, canvas.width), 1 / Math.max(1, canvas.height));
     fullscreen(aoProg, aoLoc.pos);
