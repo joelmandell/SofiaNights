@@ -695,7 +695,12 @@ const Sofia3D = (() => {
 
   /* ---------- geometry primitives ---------- */
   function tri(a, b, c, n, col, em) {
-    for (const p of [a, b, c]) out.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], em || 0);
+    /* one push of thirty, not a loop of three: the city is fifty thousand
+       triangles and the loop was most of the cost of building it */
+    const n0 = n[0], n1 = n[1], n2 = n[2], c0 = col[0], c1 = col[1], c2 = col[2], e = em || 0;
+    out.push(a[0], a[1], a[2], n0, n1, n2, c0, c1, c2, e,
+             b[0], b[1], b[2], n0, n1, n2, c0, c1, c2, e,
+             c[0], c[1], c[2], n0, n1, n2, c0, c1, c2, e);
   }
   /* one normal per corner: the difference between a barrel and a prism */
   function triN(a, na, b, nb, c, nc, col, em) {
@@ -2092,7 +2097,7 @@ const Sofia3D = (() => {
 
   /* trees along the pavement, cached per tile so a placement copies foliage
      instead of re-lathing it */
-  function streetTrees(x0, z0, x1, z1, roadAt, paved, blocked, props) {
+  function streetTrees(x0, z0, x1, z1, roadAt, paved, blocked, props, pieces) {
     for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
       if (roadAt(x, y) || !paved(x, y)) continue;
       if ((x * 5 + y * 3) % 15 !== 0) continue;
@@ -2104,13 +2109,14 @@ const Sofia3D = (() => {
         const keep = out;
         out = [];
         tree(x + .5, y + .5, 1.05);
-        ent = out;
+        /* a typed copy, so a rebuild is a memcpy of the tile and not a walk
+           over ten thousand numbers in a plain array */
+        ent = new Float32Array(out);
         out = keep;
         treeCache.set(key, ent);
       }
       treeUsed.add(key);
-      if (ent.length <= 8192) out.push.apply(out, ent);
-      else for (let i = 0; i < ent.length; i += 8192) out.push.apply(out, ent.slice(i, i + 8192));
+      pieces.push(ent);
     }
   }
 
@@ -2130,13 +2136,13 @@ const Sofia3D = (() => {
   function buildCity(c, k, roadAt, paved, list, blocked, lod, props) {
     const t0 = performance.now();
     detail = lod === undefined ? 1 : lod;
-    let pieces = null;
+    const pieces = [];
     out = [];
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
     const propTiles = props && props.length ? new Set(props.map(q => q.x * 128 + q.y)) : null;
-    streetTrees(x0, z0, x1, z1, roadAt, paved, blocked, propTiles);
-    if (props && props.length) scatterProps(props, roadAt, blocked, !detail);
+    streetTrees(x0, z0, x1, z1, roadAt, paved, blocked, propTiles, pieces);
+    if (props && props.length) scatterProps(props, roadAt, blocked, !detail, pieces);
     if (detail) { tramFurniture(x0, z0, x1, z1); tramStops(x0, z0, x1, z1); }
     for (const b of list) {
       const key = b.type + '|' + b.id + '|' + b.level + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
@@ -2157,20 +2163,15 @@ const Sofia3D = (() => {
       }
       used.add(key);
       shadowTris += ent.s;
-      if (ent.f32) (pieces || (pieces = [])).push(ent.f32);
-      else {
-        /* bulk copy: per-element push was a measurable slice of a placement */
-        const ev = ent.v;
-        if (ev.length <= 8192) out.push.apply(out, ev);
-        else for (let i = 0; i < ev.length; i += 8192) out.push.apply(out, ev.slice(i, i + 8192));
-      }
+      if (!ent.f32) { ent.f32 = new Float32Array(ent.v); ent.v = null; }
+      pieces.push(ent.f32);
     }
     let total = out.length;
-    if (pieces) for (const f of pieces) total += f.length;
+    for (const f of pieces) total += f.length;
     const buf = new Float32Array(total);
     buf.set(out, 0);
     let at = out.length;
-    if (pieces) for (const f of pieces) { buf.set(f, at); at += f.length; }
+    for (const f of pieces) { buf.set(f, at); at += f.length; }
     const t1 = performance.now();
     measure(c, buf);
     const t2 = performance.now();
@@ -2396,7 +2397,6 @@ const Sofia3D = (() => {
   function tree(x, z, s) {
     cylinder(x, z, .11, .62 * s, .055 * s, 3, rgb('#6f5237'));
     sphere(x, 1.02 * s, z, .40 * s, rgb('#4e7a3e'), 4, 3);
-    sphere(x - .13 * s, .88 * s, z + .08 * s, .25 * s, rgb('#5d8a49'), 3, 2);
   }
 
   /* a chestnut: taller, wider, and the paler green of a tree in flower */
@@ -2420,7 +2420,6 @@ const Sofia3D = (() => {
   /* a bush: three low balls, the size of a hedge clump */
   function bushProp(x, z, s) {
     sphere(x, .17 * s, z, .19 * s, rgb('#4d7a3b'), 4, 3);
-    sphere(x - .13 * s, .13 * s, z + .07 * s, .14 * s, rgb('#5d8a49'), 3, 2);
   }
 
   /* ---------- the trees and bushes of the empty city ----------
@@ -2450,19 +2449,18 @@ const Sofia3D = (() => {
     return v;
   }
 
-  function scatterProps(props, roadAt, blocked, cheap) {
+  function scatterProps(props, roadAt, blocked, cheap, pieces) {
     for (const p of props) {
       if (roadAt(p.x, p.y)) continue;
       if (blocked && blocked(p.x, p.y)) continue;
       const key = p.x * 128 + p.y + (cheap ? 999999 : 0);
       let ent = propCache.get(key);
       if (!ent || ent.kind !== p.kind || ent.s !== p.s) {
-        ent = { kind: p.kind, s: p.s, v: propMesh(p, cheap) };
+        ent = { kind: p.kind, s: p.s, v: new Float32Array(propMesh(p, cheap)) };
         propCache.set(key, ent);
       }
       propUsed.add(key);
-      if (ent.v.length <= 8192) out.push.apply(out, ent.v);
-      else for (let i = 0; i < ent.v.length; i += 8192) out.push.apply(out, ent.v.slice(i, i + 8192));
+      pieces.push(ent.v);
     }
   }
 

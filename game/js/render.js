@@ -1220,9 +1220,12 @@ class Renderer {
                        (this.vehicleNear(nx, ny, 2.6) || capBlocks);
     if (p.boarding || p.off > 0 || (!this.vehicleAt(lx, ly) && !steppingIn)) {
       if (step > 1e-4) { p.fx = dx / d; p.fy = dy / d; }
-      p.x = nx; p.y = ny; p.ph += dt * 7; p.wait = 0;
+      p.x = nx; p.y = ny; p.ph += dt * 7; p.wait = 0; p.waitFor = '';
       if (p.off > 0) p.off -= dt;
     } else {
+      /* waiting on the kerb for a gap is not the same as being wedged in a
+         crowd: the first is what the sim is for, the second needs a way out */
+      p.waitFor = steppingIn ? 'traffic' : 'crowd';
       p.wait = (p.wait || 0) + dt;
       p.ph += dt * .9;
     }
@@ -1379,8 +1382,11 @@ class Renderer {
       else this.pedNewWalk(p);
       return;
     }
-    /* a jam has no owner, so give up on the errand rather than stand in it */
-    if (d < p.prog - .02) { p.prog = d; p.stuck = 0; }
+    /* a jam has no owner, so give up on the errand rather than stand in it --
+       but a walker holding at the kerb for a tram is doing as it was told, and
+       the commit timer in moveTo will let it across shortly anyway */
+    if (p.waitFor === 'traffic') p.stuck = 0;
+    else if (d < p.prog - .02) { p.prog = d; p.stuck = 0; }
     else if ((p.stuck += dt) > 2.4) { this.pedNewWalk(p); this.pedShove(p); }
   }
 

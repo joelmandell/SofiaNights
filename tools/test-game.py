@@ -805,7 +805,18 @@ async def main():
                 return !old || old.sig !== c.sig;
               }).length;
               const grew = info1.reduce((a, c) => a + c.n, 0) - info0.reduce((a, c) => a + c.n, 0);
-              return { ok: r.ok, squares: info1.length, changed, grew, ms: after.ms,
+              /* one timing sample on a shared machine is a coin toss: nudge the
+                 same house a tile and back and take the median of three
+                 rebuilds of that square, which is what the guard is about */
+              const bx = r.b ? r.b.x : 0, times = [after.ms];
+              for (let i = 0; i < 2; i++) {
+                if (r.b) r.b.x = bx + (i ? 1 : 2);
+                Sofia3D.rebuild();
+                times.push(Sofia3D.counts.lastBuild.ms);
+              }
+              if (r.b) { r.b.x = bx; Sofia3D.rebuild(); }
+              times.sort((a, b) => a - b);
+              return { ok: r.ok, squares: info1.length, changed, grew, ms: times[1],
                        verts: info1.reduce((a, c) => a + c.n, 0) };
             }""")
             if chunked["changed"] == 1:
