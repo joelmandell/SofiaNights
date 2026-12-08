@@ -52,6 +52,11 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
   latitude, longitude and boundary, so the cathedral sits 700 m east of the City
   Garden here exactly as it does outside. Switch on **Real city (GPS)** in Settings
   and your position walks the camera through the same map.
+- **Real streets you can build between** — the buildable grid is the real OSM
+  network: `SOFIA_ROADS` is rasterised into one-tile streets (Bresenham, so a
+  diagonal stays one tile wide), and the plots between them are the real Sofia
+  blocks. Buildings, trees and props never stand on a street; an old save is
+  lifted onto the real plots when it loads.
 - **Walk to a place, and it is yours** — stand inside a landmark's real boundary and
   the city pays you: 200–900 euro and XP per visit, four visits a day per place with
   at least two hours between them. While you are there, one tap raises that landmark

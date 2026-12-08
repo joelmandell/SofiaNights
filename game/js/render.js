@@ -347,8 +347,8 @@ class Renderer {
         const give = (q.state === 'queue' || q.boarding ? 1 : .5) * (settled ? .25 : 1) * (p.state === 'queue' ? .6 : 1);
         const push = Math.min((R - d) * give, max);
         const nx = p.x + dx / d * push, ny = p.y + dy / d * push;
-        const clearBefore = !this.onCarriageway(p.x, p.y) && !this.onTrack(p.y);
-        if (clearBefore && (this.onCarriageway(nx, ny) || this.onTrack(ny))) continue;
+        const clearBefore = !this.onCarriageway(p.x, p.y) && !this.onTrack(p.x, p.y);
+        if (clearBefore && (this.onCarriageway(nx, ny) || this.onTrack(nx, ny))) continue;
         p.x = nx; p.y = ny;
       }
     }
@@ -370,6 +370,16 @@ class Renderer {
 
   /* is a vehicle close enough that stepping out now would make it brake? */
   vehicleNear(x, y, r) {
+    if (typeof Drivers !== 'undefined') {
+      for (const c of Drivers.fleet) {
+        const p = Drivers.place(c);
+        if (Math.hypot(x - p.x, y - p.y) < r) return true;
+      }
+      for (const b of Drivers.buses) {
+        const p = Drivers.placeBus(b);
+        if (Math.hypot(x - p.x, y - p.y) < r + .5) return true;
+      }
+    }
     for (const c of this.cars) {
       if (c.hold) continue;
       const h = c.axis === 'h';
@@ -389,6 +399,16 @@ class Renderer {
 
   /* is this spot inside a moving car or the tram? */
   vehicleAt(x, y) {
+    if (typeof Drivers !== 'undefined') {
+      for (const c of Drivers.fleet) {
+        const p = Drivers.place(c);
+        if (Math.abs(x - p.x) < .7 && Math.abs(y - p.y) < .7) return true;
+      }
+      for (const b of Drivers.buses) {
+        const p = Drivers.placeBus(b);
+        if (Math.abs(x - p.x) < 1.15 && Math.abs(y - p.y) < 1.15) return true;
+      }
+    }
     for (const c of this.cars) {
       if (c.hold) continue;          // it is waiting for us, it will not roll on
       const h = c.axis === 'h';
@@ -401,11 +421,19 @@ class Renderer {
   }
   randomWalkTile() {
     const g = this.g;
-    for (let k = 0; k < 60; k++) {
-      const x = 40 + ((Math.random() * 16) | 0), y = 40 + ((Math.random() * 16) | 0);
-      if (g.road[g.idx(x, y)] && !g.occ[g.idx(x, y)]) return { x, y };
+    const s = g.unlockedSize(), o = (GRID - s) / 2;
+    let fallback = null;
+    for (let k = 0; k < 90; k++) {
+      const x = (o + Math.random() * s) | 0, y = (o + Math.random() * s) | 0;
+      if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+      const i = g.idx(x, y);
+      if (g.road[i] || g.occ[i] || g.blocked[i] || g.track[i]) continue;
+      const near = (x > 0 && g.road[g.idx(x - 1, y)]) || (x < GRID - 1 && g.road[g.idx(x + 1, y)]) ||
+                   (y > 0 && g.road[g.idx(x, y - 1)]) || (y < GRID - 1 && g.road[g.idx(x, y + 1)]);
+      if (near) return { x, y };
+      if (!fallback) fallback = { x, y };
     }
-    return { x: 47, y: 47 };
+    return fallback || { x: (o + s / 2) | 0, y: (o + s / 2) | 0 };
   }
 
   /* ---------- camera ---------- */
@@ -851,9 +879,10 @@ class Renderer {
     const CH = 8, byChunk = new Map();
     if (typeof SOFIA_ROADS === 'undefined') return (this._realRoads = byChunk);
     for (const r of SOFIA_ROADS) {
-      /* service ways are the alleys behind the blocks: a thousand of them,
-         and at this size they read as noise rather than as a city */
-      if (r.c === 'service') continue;
+      /* the gameplay streets are already tiles in `game.road`; this layer
+         only carries the minor ways (service alleys, unnamed lanes) that are
+         too narrow to build along, so they stay decorative */
+      if (isGameplayRoad(r)) continue;
       const w = (r.l * 3.25 + 1.5) / 25;
       const cls = r.c === 'pedestrian' ? 'ped'
         : (r.c === 'trunk' || r.c === 'primary') ? 'wide'
@@ -1331,7 +1360,7 @@ class Renderer {
       [d.x - uy * gap * .6, d.y + ux * gap * .6]
     ];
     for (const [x, y] of cands) {
-      if (this.walkable(x, y) && !this.onCarriageway(x, y) && Math.abs(y - TRAM_V) > .5) return { x, y };
+      if (this.walkable(x, y) && !this.onCarriageway(x, y) && !this.onTrack(x, y)) return { x, y };
     }
     /* every slot still needs its own spot, or the whole line piles onto the door */
     return { x: d.x + ux * gap, y: d.y + uy * gap };
@@ -1362,7 +1391,7 @@ class Renderer {
   moveTo(p, tx, ty, dt, tol) {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
     if (d < (tol || .1)) return d;
-    const inRoad = this.onCarriageway(p.x, p.y) || this.onTrack(p.y);
+    const inRoad = this.onCarriageway(p.x, p.y) || this.onTrack(p.x, p.y);
     let step = Math.min(p.sp * dt * (inRoad ? 1.45 : 1), d);
     /* slow down for the person right in front, then step around them */
     const crowd = this.nearPeds(p.x + dx / d * .2, p.y + dy / d * .2, .38, p);
@@ -1377,8 +1406,8 @@ class Renderer {
       const side = Math.abs(perp) > .04 ? (perp > 0 ? -1 : 1) : (p.ph < q.ph ? 1 : -1);
       const s = Math.min(.11, step * .9);
       nx += px * side * s; ny += py * side * s;
-      const clearBefore = !this.onCarriageway(p.x, p.y) && !this.onTrack(p.y);
-      if (clearBefore && (this.onCarriageway(nx, ny) || this.onTrack(ny))) { nx -= px * side * s; ny -= py * side * s; }
+      const clearBefore = !this.onCarriageway(p.x, p.y) && !this.onTrack(p.x, p.y);
+      if (clearBefore && (this.onCarriageway(nx, ny) || this.onTrack(nx, ny))) { nx -= px * side * s; ny -= py * side * s; }
     }
     const lx = nx + dx / d * .14, ly = ny + dy / d * .14;
     /* wait on the kerb for a gap rather than stepping in front of a car.
@@ -1386,7 +1415,7 @@ class Renderer {
        lock itself in. */
     const committed = (p.wait || 0) > 2.5;
     const capBlocks = this.crossingCount() >= MAX_CROSSING && this.laneDist(p.x, p.y) > .6;
-    const steppingIn = !inRoad && !committed && (this.onCarriageway(nx, ny) || this.onTrack(ny)) &&
+    const steppingIn = !inRoad && !committed && (this.onCarriageway(nx, ny) || this.onTrack(nx, ny)) &&
                        (this.vehicleNear(nx, ny, 2.6) || capBlocks);
     if (p.boarding || p.off > 0 || (!this.vehicleAt(lx, ly) && !steppingIn)) {
       if (step > 1e-4) { p.fx = dx / d; p.fy = dy / d; }
@@ -1402,32 +1431,25 @@ class Renderer {
     return d;
   }
 
-  /* the middle of the boulevard is for cars; people walk the kerb */
-  walkPoint(t) {
-    let x = t.x + .5, y = t.y + .5;
-    const g = this.g;
-    const hLane = (t.y === 47 || t.y === 48) && g.road[g.idx(t.x, t.y)] === 1;
-    const vLane = (t.x === 47 || t.x === 48) && g.road[g.idx(t.x, t.y)] === 1;
-    if (hLane && !vLane) y = t.y === 47 ? t.y + .06 : t.y + .94;
-    else if (vLane && !hLane) x = t.x === 47 ? t.x + .06 : t.x + .94;
-    return { x, y };
-  }
+  /* a pavement tile is walked down its middle; the kerb is the tile edge */
+  walkPoint(t) { return { x: t.x + .5, y: t.y + .5 }; }
 
-  /* the rails are as dangerous as the lanes */
-  onTrack(y) { return Math.abs(y - TRAM_V) < .34; }
+  /* the rails are as dangerous as the lanes: read the real rail grid */
+  onTrack(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    return ix >= 0 && iy >= 0 && ix < GRID && iy < GRID && !!this.g.track[this.g.idx(ix, iy)];
+  }
 
   /* a nudge back onto the pavement, used when someone ends up in the road */
   clearOfRoad(p) {
-    const road = this.onCarriageway(p.x, p.y);
-    if (!road && !this.onTrack(p.y)) return;
+    if (!this.onCarriageway(p.x, p.y) && !this.onTrack(p.x, p.y)) return;
     const ix = Math.floor(p.x), iy = Math.floor(p.y);
-    if (this.onTrack(p.y)) p.y = p.y < TRAM_V ? TRAM_V - .52 : TRAM_V + .52;
-    if (road) {
-      const onH = iy === 47 || iy === 48, onV = ix === 47 || ix === 48;
-      if (onH) p.y = iy === 47 ? 47.02 : 48.98;
-      if (onV) p.x = ix === 47 ? 47.02 : 48.98;
-      if (!onH && !onV) p.y = p.y < 48 ? 47.02 : 48.98;
-    }
+    const fx = p.x - ix, fy = p.y - iy;
+    /* step over the nearest edge of the offending tile */
+    if (fx < fy && fx < 1 - fy) p.x = ix - .02;
+    else if (1 - fx < fy && 1 - fx < 1 - fy) p.x = ix + 1.02;
+    else if (fy < .5) p.y = iy - .02;
+    else p.y = iy + 1.02;
   }
 
   onCarriageway(x, y) {
@@ -1435,9 +1457,10 @@ class Renderer {
     const ix = Math.floor(x), iy = Math.floor(y);
     if (ix < 0 || iy < 0 || ix >= GRID || iy >= GRID) return false;
     if (g.road[g.idx(ix, iy)] !== 1) return false;
-    const h = (iy === 47 || iy === 48) && Math.abs(y - (iy + .5)) < .34;
-    const v = (ix === 47 || ix === 48) && Math.abs(x - (ix + .5)) < .34;
-    return h || v;
+    /* the middle of a street tile is the carriageway; the outer sixth is
+       the kerb, where a walker can wait before crossing */
+    const fx = x - ix, fy = y - iy;
+    return fx > .16 && fx < .84 && fy > .16 && fy < .84;
   }
 
   pedNewWalk(p) {
@@ -1566,7 +1589,7 @@ class Renderer {
     const a = p.ph * 1.7;
     for (const sgn of [1, -1]) {
       const nx = p.x + Math.cos(a) * sgn * .12, ny = p.y + Math.sin(a) * sgn * .12;
-      if (this.walkable(nx, ny) && !this.onCarriageway(nx, ny) && !this.onTrack(ny)) {
+      if (this.walkable(nx, ny) && !this.onCarriageway(nx, ny) && !this.onTrack(nx, ny)) {
         p.x = nx; p.y = ny;
         return;
       }
@@ -2047,16 +2070,6 @@ class Renderer {
     }
     for (const p of this.peds) if (p.state !== 'inside') list.push({ k: p.x + p.y, t: 'ped', o: p });
     for (const f of this.flashes) list.push({ k: f.x + f.y + .01, t: 'flash', o: f });
-    for (const car of this.cars) {
-      const x = car.axis === 'h' ? lerp(39, 56, car.p) : (car.dir > 0 ? 47.72 : 48.28);
-      const y = car.axis === 'h' ? (car.dir > 0 ? 47.72 : 48.28) : lerp(39, 56, car.p);
-      list.push({ k: x + y, t: 'car', o: car });
-    }
-    list.push({ k: this.tramX() + TRAM_V, t: 'tram' });
-    for (const px of this.tramPoleXs()) {
-      if (px < r.x0 - 2 || px > r.x1 + 2) continue;
-      list.push({ k: px + TRAM_POLE_V, t: 'pole', o: px });
-    }
     if (g.road[g.idx(47, 47)] === 1) {
       for (let i = 0; i < TL_CORNERS.length; i++) {
         const [tx, ty] = TL_CORNERS[i];
@@ -2069,11 +2082,8 @@ class Renderer {
       if (it.t === 'b') this.drawBuilding(it.o);
       else if (it.t === 'p') this.drawProp(it.o);
       else if (it.t === 'ped') this.drawPed(it.o);
-      else if (it.t === 'car') this.drawCar(it.o);
       else if (it.t === 'flash') this.drawFlash(it.o);
       else if (it.t === 'rb') this.drawRivalBuilding(it.o);
-      else if (it.t === 'tram') this.drawTram();
-      else if (it.t === 'pole') this.drawTramPole(it.o);
       else if (it.t === 'light') this.drawTrafficLight(it.o);
     }
   }

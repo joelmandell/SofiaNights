@@ -32,6 +32,7 @@ class Rival {
     if (!this.inside(x, y)) return false;
     const k = this.idx(x, y);
     if (this.own[k] || game.blocked[k] || game.occ[k]) return false;
+    if (game.road[k] || game.track[k]) return false;
     if (game.unlocked(x, y)) return false;
     return true;
   }
@@ -133,6 +134,18 @@ class Rival {
     if (!this.inside(x, y)) return;
     this.own[this.idx(x, y)] = 0;
     this.buildings = this.buildings.filter(b => !(b.x === x && b.y === y));
+  }
+
+  /* the streets were laid after this city grew: give back every tile that is
+     now a road or a rail, and the blocks that stood on it */
+  pruneRoads(game) {
+    for (let i = 0; i < this.own.length; i++) {
+      if (this.own[i] && (game.road[i] || game.track[i])) this.own[i] = 0;
+    }
+    this.buildings = this.buildings.filter(b => {
+      const k = b.y * GRID + b.x;
+      return !game.road[k] && !game.track[k];
+    });
   }
 
   toJSON() {

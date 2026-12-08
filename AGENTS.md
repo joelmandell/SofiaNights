@@ -52,7 +52,13 @@ chromium`). They load `game/index.html` over `file://`.
 - `game/js/landmarks.js` — the 24 landmark drawings, registered via `sprite()`.
 - `game/js/world.js` — `Game`: grid arrays (`occ`, `road`, `blocked`, `cov`),
   placement rules, the turn engine, save/load (`localStorage`, key
-  `sofianights.save.v1`, payload `v: 2`), `TAX_SCALE`, `TURN_SEC`, `RACE_TARGET`.
+  `sofianights.save.v1`, payload `v: 2`, `roadsVersion: 2`), `TAX_SCALE`,
+  `TURN_SEC`, `RACE_TARGET`. `road` is the real OSM grid: `markRealRoads()`
+  rasterises `SOFIA_ROADS` with a Bresenham line into `realRoad`, keeping only
+  `isGameplayRoad()` ways (trunk/primary/secondary/tertiary, named residential,
+  pedestrian). `canPlace`, `canMoveTo` and `paint` reject those tiles; service
+  alleys and unnamed lanes stay decorative. `migratePlacement()` lifts an old
+  save's buildings off the new streets and clears props that now stand on one.
 - `game/js/rival.js` — `Rival`: Plovdiv's territory mask (`Uint8Array`), its own
   1×1 buildings, prestige growth, `endTurn(game)`, and `buyoutCost`.
 - `game/js/render.js` — `Renderer`: camera, sky, ground tiles, depth-sorted
@@ -127,12 +133,14 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
   lexical binding, so `window.SofiaWeather` is `undefined`; the Android bridge
   called `window.SofiaWeather && ...` and silently dropped every reading. Any
   object the native layer calls into must be assigned to `window` explicitly.
-- Pedestrians stop for traffic: `vehicleAt(x, y)` tests the car boxes and the
-  tram body, and the ped update looks 0.14 tiles ahead before stepping, so a
-  blocked ped waits (`p.wait`) and sways instead of walking through. The tram
-  dwells 3.4 s at `TRAM_STOP_X` once per pass and `tramDoors()` swaps riders:
-  `p.off` peds step off and walk away, nearby peds get `p.boarding` and vanish
-  at the door (replaced so the crowd count holds).
+- Pedestrians stop for traffic: `vehicleAt(x, y)` tests `Drivers.fleet` and
+  `Drivers.buses` (the real graph traffic both views draw) plus the legacy
+  `renderer.cars` boxes, and `vehicleNear()` uses the same fleet. The ped update
+  looks 0.14 tiles ahead before stepping, so a blocked ped waits (`p.wait`) and
+  sways instead of walking through. `onCarriageway()` accepts any `road[k] === 1`
+  tile (kerb at the outer sixth); `onTrack(x, y)` reads `g.track`, so walkers
+  yield to the real rails. `randomWalkTile()` targets a free pavement tile
+  beside a street, never the carriageway.
 - Life in the street is a state machine on each ped (`state` = `walk`, `queue`,
   `inside`, `photo`). `pedNewWalk()` picks a target: a landmark to photograph
   (tourists, 60% of the time), the nearest service building (45%, weighted 62%
@@ -178,23 +186,17 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
 
 ## The tramway
 
-Two tramways live in the tree. The 2D one is the original boulevard line; the
-3D one is the real network of Sofia.
+The tramway that matters is the real Sofia network. The old 2D boulevard line
+is retired: the gameplay grid now follows the OSM streets, and there is no
+paved run on row 48 where the artificial line used to sit.
 
 ### 2D (`render.js`)
 
-- `TRAM_V` (48.66) is the track centre in the south lane of the boulevard; rails
-  are drawn per ground tile at `TRAM_V ± TRAM_RAIL`, and only where
-  `road[k] === 1` on row 48.
-- `tramSpan()` walks the contiguous paved run on row 48, intersects it with the
-  unlocked island and returns `[0, 0]` when there is no usable run — `drawTram`,
-  `tramPoleXs` and `drawTramWire` all bail out on that.
-- `drawTram` is fully procedural in world space (`P(u,v,h)`), so it stays
-  isometric at any zoom: body → livery bands → window band + pillars → roof deck →
-  pantograph → lamps. Heights are in the renderer's px-per-unit scale (a car body
-  is 2.4, a tram body 13).
-- Catenary poles are pushed into the object list with `k = x + TRAM_POLE_V` so
-  they occlude correctly; the wire is drawn before the object pass.
+- `tramSpan()` walks the contiguous paved run on row 48 and returns `[0, 0]`
+  when there is none, so `drawTram`, `tramPoleXs` and `drawTramWire` all bail
+  out. The board no longer draws the old boulevard tram or its catenary.
+- `drawTram` is still fully procedural in world space (`P(u,v,h)`), so it stays
+  isometric if a future street layout gives it a span.
 
 ### 3D (`tramroutes.js`, `trams.js`, `sofialive.js`, `render3d.js`)
 
@@ -346,8 +348,8 @@ own (`streetSpan`/`crossTrack`) so the two meet at the junction. Do not filter
   car/pedestrian deadlock.
 - People wait at the kerb (`vehicleNear` inside `moveTo`) instead of stepping in
   front of a moving car, cross in groups capped by `MAX_CROSSING`, and hurry while
-  on the tarmac. `clearOfRoad()` shoves anyone who idles in a lane or on the rails
-  back onto the pavement — queues (`queuePoint`) and photo spots must never land
+  on the tarmac. `clearOfRoad()` shoves anyone who idles on any road or rail tile
+  back onto the nearest pavement — queues (`queuePoint`) and photo spots must never land
   there in the first place.
 - Anything already committed (waiting > 2.5 s, or closer than 0.6 to a lane
   centre) is allowed to finish crossing; without that the crowd at the kerb locks

@@ -9,6 +9,17 @@ const TURN_SEC = 20;          // game seconds that pass in one turn
 const RACE_TARGET = 700;     // prestige needed to win the race
 const COV_TYPES = ['water', 'health', 'culture', 'transport', 'safety', 'food'];
 
+/* Which OSM ways become the streets the player builds along: the real
+   arteries, the named residential streets and the pedestrian streets.
+   Service alleys, unnamed lanes and unclassified ways stay decorative (the
+   2D and 3D views still draw them as thin lines), so the blocks between the
+   gameplay streets are wide enough to hold a building. */
+function isGameplayRoad(r) {
+  return r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary' ||
+         r.c === 'tertiary' || r.c === 'pedestrian' ||
+         (r.c === 'residential' && !!r.n);
+}
+
 class Game {
   constructor() { this.reset(); }
 
@@ -51,6 +62,7 @@ class Game {
     this.cov = {};
     for (const k of COV_TYPES) this.cov[k] = new Float32Array(GRID * GRID);
     this.markTracks();
+    this.markRealRoads();
     this.generate();
     this.seedCity();
     /* the trees are scattered before the streets are cut, and one standing in
@@ -99,6 +111,60 @@ class Game {
     return x >= 0 && y >= 0 && x < GRID && y < GRID && !!this.track[this.idx(x, y)];
   }
 
+  /* ---------------- the real streets ----------------
+     roads.js carries every OSM way that crosses the board, already in tile
+     coordinates. Rasterise them once into `realRoad`: the gameplay streets,
+     the board and the 3D city all read that one grid, so a plot between two
+     real streets is the only place a building can stand. The minor ways
+     (service alleys, unnamed lanes) stay off the grid so the blocks between
+     the gameplay streets can hold a building; the views still draw them as
+     thin decorative lines. */
+  markRealRoads() {
+    this.realRoad = new Uint8Array(GRID * GRID);
+    if (typeof SOFIA_ROADS === 'undefined') return;
+    /* Bresenham, not a fat brush: one tile per step keeps a diagonal street
+       one tile wide, which leaves the blocks between streets buildable */
+    const line = (ax, ay, bx, by) => {
+      let x0 = Math.round(ax), y0 = Math.round(ay);
+      const x1 = Math.round(bx), y1 = Math.round(by);
+      const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      for (;;) {
+        if (x0 >= 0 && y0 >= 0 && x0 < GRID && y0 < GRID) this.realRoad[y0 * GRID + x0] = 1;
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+      }
+    };
+    for (const r of SOFIA_ROADS) {
+      if (!isGameplayRoad(r)) continue;
+      const wide = r.c === 'trunk' || r.c === 'primary';
+      const p = r.p;
+      for (let i = 0; i < p.length - 1; i++) {
+        const a = p[i], b = p[i + 1];
+        line(a[0], a[1], b[0], b[1]);
+        /* a boulevard is two tiles wide: a parallel kerb line on one side */
+        if (wide) {
+          const dx = b[0] - a[0], dy = b[1] - a[1];
+          const len = Math.hypot(dx, dy) || 1;
+          line(a[0] - dy / len, a[1] + dx / len, b[0] - dy / len, b[1] + dx / len);
+        }
+      }
+    }
+  }
+
+  /* the old starting cross, kept only so an old save can tell it from the
+     streets the player painted themselves */
+  seedRoadTiles() {
+    const out = [];
+    for (let x = 39; x <= 56; x++) { out.push([x, 47], [x, 48]); }
+    for (let y = 39; y <= 56; y++) { out.push([47, y], [48, y]); }
+    for (let y = 50; y <= 53; y++) for (let x = 50; x <= 53; x++) out.push([x, y]);
+    return out;
+  }
+
   /* ---------------- terrain ---------------- */
   generate() {
     const r = rng(77123);
@@ -124,23 +190,21 @@ class Game {
   }
 
   seedCity() {
-    const cx = GRID / 2;
-    // main streets
-    for (let x = 39; x <= 56; x++) { this.road[48 * GRID + x] = 1; this.road[47 * GRID + x] = 1; }
-    for (let y = 39; y <= 56; y++) { this.road[y * GRID + 47] = 1; this.road[y * GRID + 48] = 1; }
-    // yellow plaza
-    for (let y = 50; y <= 53; y++) for (let x = 50; x <= 53; x++) this.road[y * GRID + x] = 2;
+    /* the streets are the real ones; the tram rails are ground too, so a
+       street that carries a tram is paved under the rails */
+    this.road.set(this.realRoad);
+    for (let i = 0; i < this.road.length; i++) if (this.track[i]) this.road[i] = 1;
 
     const start = [
       ['oldhouse', 41, 42], ['oldhouse', 42, 42], ['oldhouse', 41, 43],
       ['bakery', 44, 45], ['kiosk', 45, 50], ['garden', 50, 51],
-      ['mineralfountain', 49, 45], ['tramstop', 49, 49],
+      ['fountain', 49, 45], ['tramstop', 49, 49],
       ['tree', 51, 41], ['tree', 52, 41], ['tree', 41, 51], ['tree', 52, 52],
       ['bench', 51, 50], ['lamp', 49, 47], ['lamp', 46, 49]
     ];
     for (const [type, x, y] of start) {
       if (this.onTrack(x, y)) continue;      // the rails were here first
-      this.place(type, x, y, true);
+      this.placeNear(type, x, y, true);
     }
     for (const b of this.buildings) { b.state = 'idle'; b.buildEnd = 0; b.taxAcc = 0; }
     this.pop = 18;
@@ -209,6 +273,7 @@ class Game {
         if (!anywhere && !this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
         if (this.track[k]) return 'tram';
+        if (this.road[k]) return 'road';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         if (this.occ[k]) return 'occupied';
       }
@@ -246,6 +311,98 @@ class Game {
     return { ok: true, b };
   }
 
+  /* a free footprint that ignores the building itself, used when a save is
+     migrated and a building has to be lifted off a street */
+  spotFree(x, y, w, h, anywhere) {
+    if (x < 0 || y < 0 || x + w > GRID || y + h > GRID) return false;
+    for (let j = y; j < y + h; j++) {
+      for (let i = x; i < x + w; i++) {
+        const k = this.idx(i, j);
+        if (!anywhere && !this.unlocked(i, j)) return false;
+        if (this.blocked[k] || this.track[k] || this.road[k] || this.occ[k]) return false;
+        if (this.rival && this.rival.has(i, j)) return false;
+      }
+    }
+    return true;
+  }
+
+  /* does the footprint touch a street? the tax bonus and the crowd both
+     want a door on a real street, so a seeded house looks for one */
+  besideRoad(x, y, w, h) {
+    for (let j = y - 1; j <= y + h; j++) {
+      for (let i = x - 1; i <= x + w; i++) {
+        if (i >= x && i < x + w && j >= y && j < y + h) continue;
+        if (i < 0 || j < 0 || i >= GRID || j >= GRID) continue;
+        if (this.road[this.idx(i, j)]) return true;
+      }
+    }
+    return false;
+  }
+
+  /* the nearest free footprint, preferring one that faces a street */
+  findSpot(x, y, w, h, anywhere) {
+    let fallback = null;
+    for (let r = 0; r <= 18; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const nx = Math.round(x) + dx, ny = Math.round(y) + dy;
+          if (!this.spotFree(nx, ny, w, h, anywhere)) continue;
+          if (this.besideRoad(nx, ny, w, h)) return { x: nx, y: ny };
+          if (!fallback) fallback = { x: nx, y: ny };
+        }
+      }
+      /* give the road-facing search a head start, then settle for the first
+         free plot rather than leave a starter building off the map */
+      if (fallback && r >= 8) break;
+    }
+    return fallback;
+  }
+
+  placeNear(type, x, y, free, anywhere) {
+    const d = BUILDINGS[type];
+    if (!d) return { ok: false, reason: 'unknown' };
+    const spot = this.findSpot(x, y, d.size[0], d.size[1], anywhere);
+    if (!spot) return { ok: false, reason: 'bounds' };
+    return this.place(type, spot.x, spot.y, free, anywhere);
+  }
+
+  markOcc(b) {
+    for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) {
+      if (i >= 0 && j >= 0 && i < GRID && j < GRID) this.occ[this.idx(i, j)] = b.id;
+    }
+  }
+
+  /* a save from before the real streets may have its city on the old cross.
+     Lift every building that now stands on a street, or on the water, and set
+     it on the nearest free plot; drop only what cannot be placed at all. */
+  migratePlacement() {
+    const keep = [];
+    for (const b of this.buildings) {
+      for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) {
+        if (i >= 0 && j >= 0 && i < GRID && j < GRID && this.occ[this.idx(i, j)] === b.id) {
+          this.occ[this.idx(i, j)] = 0;
+        }
+      }
+      if (this.spotFree(b.x, b.y, b.w, b.h, true)) {
+        this.markOcc(b);
+        keep.push(b);
+        continue;
+      }
+      const spot = this.findSpot(b.x, b.y, b.w, b.h, true);
+      if (!spot) continue;
+      b.x = spot.x;
+      b.y = spot.y;
+      this.markOcc(b);
+      keep.push(b);
+    }
+    this.buildings = keep;
+    if (this.rival) this.rival.pruneRoads(this);
+    this.props = this.props.filter(q => !this.road[this.idx(q.x, q.y)]);
+    this.recomputeCoverage();
+    this.updateHappiness();
+  }
+
   paint(type, x, y, free) {
     const d = BUILDINGS[type];
     if (x < 0 || y < 0 || x >= GRID || y >= GRID) return { ok: false, reason: 'bounds' };
@@ -253,12 +410,14 @@ class Game {
     if (!this.unlocked(x, y)) return { ok: false, reason: 'locked' };
     if (this.rival && this.rival.has(x, y)) return { ok: false, reason: 'rival' };
     if (this.blocked[k] || this.occ[k]) return { ok: false, reason: 'occupied' };
+    if (this.track[k]) return { ok: false, reason: 'tram' };
     const val = type === 'yellow' ? 2 : 1;
     if (this.road[k] === val) return { ok: false, reason: 'same' };
     const cost = this.costOf(d);
     if (!free && !this.canAfford(cost)) return { ok: false, reason: 'cost' };
     if (!free) { this.pay(cost); this.addXP(1); }
     this.road[k] = val;
+    this.removeProps(x, y, 1, 1);
     this.updateHappiness();
     return { ok: true };
   }
@@ -275,6 +434,7 @@ class Game {
         if (!this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
         if (this.track[k]) return 'tram';
+        if (this.road[k]) return 'road';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         const o = this.occ[k];
         if (o && o !== b.id) return 'occupied';
@@ -711,6 +871,7 @@ class Game {
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
+        roadsVersion: 2,
         buildings: this.buildings.map(b => ({
           type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
           state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
@@ -734,6 +895,15 @@ class Game {
       this.occ.fill(0);
       this.road.fill(0);
       if (data.road && data.road.length === this.road.length) this.road.set(data.road);
+      /* a save from before the real streets carries the old starting cross;
+         take it out and lay the real streets over whatever is left */
+      const oldRoads = (data.roadsVersion || 0) < 2;
+      if (oldRoads) {
+        for (const [x, y] of this.seedRoadTiles()) this.road[this.idx(x, y)] = 0;
+      }
+      for (let i = 0; i < this.road.length; i++) {
+        if (this.realRoad[i] || this.track[i]) this.road[i] = 1;
+      }
       this.res = Object.assign({ coins: 0, mats: 0, food: 0, rose: 0 }, data.res);
       this.pop = data.pop || 0;
       this.level = data.level || 1;
@@ -772,6 +942,11 @@ class Game {
         if (d.cat === 'landmark') this.landmarksPlaced++;
       }
       if (data.rival) this.rival.load(data.rival, this);
+      /* the old city stood on the old cross: put every building back on a
+         free plot beside the real streets, and clear the trees that now
+         stand in the road */
+      if (oldRoads) this.migratePlacement();
+      else this.props = this.props.filter(q => !this.road[this.idx(q.x, q.y)]);
       this.recomputeCoverage();
       this.updateHappiness();
       return true;

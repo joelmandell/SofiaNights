@@ -2288,7 +2288,9 @@ const Sofia3D = (() => {
     if (typeof SOFIA_ROADS === 'undefined') return;
     out = [];
     for (const r of SOFIA_ROADS) {
-      if (r.c === 'service') continue;
+      /* the gameplay streets are drawn by the tile layer below; here we only
+         add the minor ways that are too narrow to build along */
+      if (isGameplayRoad(r)) continue;
       const w = (r.l * 3.25 + 1.6) / 25;
       const col = NET_COL[r.c] || NET_COL.residential;
       const y = .03;

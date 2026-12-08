@@ -19,8 +19,9 @@ from a perspective camera you can orbit, tap and build in.
 - Buildings extruded from their real footprint (`x`, `y`, `w`, `h`) with a height
   derived from category and level, so a level-5 villa really is taller than a
   level-1 cottage.
-- Roads and the pavement ring around them read from `g.road`, so the street layout
-  is the one the simulation uses, not a copy.
+- Roads and the pavement ring around them read from `g.road`, which is the real
+  OSM network rasterised into one-tile streets, so the layout is both the one the
+  simulation uses and the one in Sofia.
 - One directional light, lambert shading per face, distance fog, and a **sky pass**
   that turns each pixel into a ray and paints it: the gradient, the sun as a disc
   in its halo, three octaves of value noise for the cloud deck drifting with the
@@ -127,9 +128,9 @@ from a perspective camera you can orbit, tap and build in.
 6. **A city you can see the edges of.** Done: the tram lines are the real
    Sofia ones, but each is cut at the edge of the board the player has
    unlocked, so a car never runs out over the empty land; the rails, the
-   catenary, the platforms and the stops are cut with them. Done: the tram the
-   2D board runs down the boulevard is drawn in 3D too, on the same street and
-   the same schedule, with its own rails under it. Done: the crossroads at the
+   catenary, the platforms and the stops are cut with them. Done: the real
+   network is drawn in 3D; the old 2D boulevard tram is retired, because the
+   gameplay grid now follows the real streets. Done: the crossroads at the
    middle of the board carries the same four signals the 2D board hangs on its
    corners, and no other junction does, sized to the street instead of to the
    camera. Done: a car is only drawn where the line runs over a street, and
