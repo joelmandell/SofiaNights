@@ -837,6 +837,103 @@ class Renderer {
     c.globalAlpha = 1;
   }
 
+  /* ---------- the streets of the real city ----------
+     roads.js carries every street OSM has for the 2.4 km the board covers,
+     with its lane count. They are painted on the land the player has not
+     built on yet: a square that holds a street or a building hides them, so
+     the map you own is yours and the map you have not reached is Sofia. The
+     paths are built once in world coordinates and stroked through the board's
+     own transform, so a whole city of streets is a handful of strokes. */
+  realRoads() {
+    if (this._realRoads !== undefined) return this._realRoads;
+    const CH = 8, byChunk = new Map();
+    if (typeof SOFIA_ROADS === 'undefined') return (this._realRoads = byChunk);
+    for (const r of SOFIA_ROADS) {
+      /* service ways are the alleys behind the blocks: a thousand of them,
+         and at this size they read as noise rather than as a city */
+      if (r.c === 'service') continue;
+      const w = (r.l * 3.25 + 1.5) / 25;
+      const cls = r.c === 'pedestrian' ? 'ped'
+        : (r.c === 'trunk' || r.c === 'primary') ? 'wide'
+        : (r.c === 'secondary' || r.l >= 3) ? 'mid' : 'narrow';
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const a = r.p[i], b = r.p[i + 1];
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+        if (mx < 1 || mz < 1 || mx > GRID - 1 || mz > GRID - 1) continue;
+        const k = Math.floor(mx / CH) * 16 + Math.floor(mz / CH);
+        let rec = byChunk.get(k);
+        if (!rec) byChunk.set(k, rec = { paths: {}, w: {} });
+        const pth = rec.paths[cls] || (rec.paths[cls] = new Path2D());
+        pth.moveTo(a[0], a[1]);
+        pth.lineTo(b[0], b[1]);
+        rec.w[cls] = Math.max(rec.w[cls] || 0, w);
+      }
+    }
+    return (this._realRoads = byChunk);
+  }
+
+  /* The real streets give way to the city the player lays on top of them: a
+     square of eight by eight tiles keeps its streets while it is mostly open,
+     and loses them once a good part of it has been built on. */
+  builtSquare(cx, cy) {
+    const g = this.g, CH = 8;
+    let n = 0;
+    for (let y = cy * CH; y < cy * CH + CH; y++) {
+      for (let x = cx * CH; x < cx * CH + CH; x++) {
+        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+        const k = g.idx(x, y);
+        if (g.road[k] === 1 || g.blocked[k]) n++;
+      }
+    }
+    return n > 9;
+  }
+
+  drawRealRoads(r) {
+    const byChunk = this.realRoads();
+    if (!byChunk.size) return;
+    const c = this.ctx, z = this.z, CH = 8;
+    const x0 = Math.max(0, Math.floor(r.x0 / CH)), x1 = Math.min(11, Math.floor(r.x1 / CH));
+    const y0 = Math.max(0, Math.floor(r.y0 / CH)), y1 = Math.min(11, Math.floor(r.y1 / CH));
+    c.save();
+    c.setTransform(this.dpr * HW * z, this.dpr * this.hh * z, -this.dpr * HW * z,
+                   this.dpr * this.hh * z, this.dpr * this.cam.x, this.dpr * this.cam.y);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const rec = byChunk.get(cx * 16 + cy);
+        if (!rec || this.builtSquare(cx, cy)) continue;
+        const stroke = (cls, col, wid) => {
+          const pth = rec.paths[cls];
+          if (!pth) return;
+          c.strokeStyle = col;
+          c.lineWidth = rec.w[cls] * wid;
+          c.stroke(pth);
+        };
+        /* a kerb line under the asphalt, so a street reads as a street and
+           not as a painted stripe on the meadow */
+        stroke('wide', 'rgba(58,54,48,.34)', 1.34);
+        stroke('mid', 'rgba(58,54,48,.32)', 1.34);
+        stroke('narrow', 'rgba(58,54,48,.30)', 1.34);
+        stroke('ped', 'rgba(120,110,92,.30)', 1.34);
+        stroke('wide', '#44474e', 1);
+        stroke('mid', '#4e5158', 1);
+        stroke('narrow', '#585b62', 1);
+        stroke('ped', '#a09884', 1);
+        /* the paint down the middle of anything wide enough to have a middle */
+        if (z > .7) {
+          c.strokeStyle = 'rgba(226,220,200,.55)';
+          c.lineWidth = .11;
+          c.setLineDash([1.4, 1.6]);
+          if (rec.paths.wide) c.stroke(rec.paths.wide);
+          if (rec.paths.mid) c.stroke(rec.paths.mid);
+          c.setLineDash([]);
+        }
+      }
+    }
+    c.restore();
+  }
+
   drawGround(r) {
     const c = this.ctx, g = this.g, z = this.z;
     const tw = TW * z, th = this.th * z;
@@ -2261,6 +2358,7 @@ class Renderer {
     this.drawSky();
     const r = this.visibleRange();
     this.drawGround(r);
+    this.drawRealRoads(r);
     this.drawSnow(r);
     this.drawIslandEdge();
     this.drawObjects(r);

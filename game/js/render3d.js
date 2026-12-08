@@ -2272,6 +2272,40 @@ const Sofia3D = (() => {
     out = null;
   }
 
+  /* ---------- the streets of the real city ----------
+     roads.js carries every street of the 2.4 km the board covers, with its
+     lane count; each one is a flat ribbon of asphalt as wide as its lanes.
+     It is one static layer, laid under the city, so the streets are there
+     whether or not the player has reached that part of the map. */
+  let netChunk = null;
+  const NET_COL = {
+    trunk: rgb('#33363b'), primary: rgb('#383b41'), secondary: rgb('#3f4248'),
+    tertiary: rgb('#464950'), residential: rgb('#4d5057'), unclassified: rgb('#4d5057'),
+    living_street: rgb('#565961'), pedestrian: rgb('#9a917e')
+  };
+
+  function buildNetwork() {
+    if (typeof SOFIA_ROADS === 'undefined') return;
+    out = [];
+    for (const r of SOFIA_ROADS) {
+      if (r.c === 'service') continue;
+      const w = (r.l * 3.25 + 1.6) / 25;
+      const col = NET_COL[r.c] || NET_COL.residential;
+      const y = .03;
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const a = r.p[i], b = r.p[i + 1];
+        const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+        if (len < .03) continue;
+        const nx = -dz / len * w * .5, nz = dx / len * w * .5;
+        quad([a[0] - nx, y, a[1] - nz], [a[0] + nx, y, a[1] + nz],
+             [b[0] + nx, y, b[1] + nz], [b[0] - nx, y, b[1] - nz], [0, 1, 0], col);
+      }
+    }
+    if (!netChunk) netChunk = {};
+    uploadLayer(out, netChunk, 'v');
+    out = null;
+  }
+
   function build() {
     shadowTris = 0;
     const g = game, N = GRID;
@@ -2279,6 +2313,7 @@ const Sofia3D = (() => {
     const paved = (x, y) => roadAt(x - 1, y) || roadAt(x + 1, y) || roadAt(x, y - 1) || roadAt(x, y + 1);
 
     if (!farChunk) farScenery();
+    if (!netChunk) buildNetwork();
 
     /* which square each building stands in, and which squares it touches.
        Numbers, not strings: this runs on every placement and a tag string per
@@ -2394,6 +2429,7 @@ const Sofia3D = (() => {
       if (c.gn) bind(c.gbuf, c.gn);
       if (c.n) bind(c.buf, c.n);
     }
+    if (netChunk && netChunk.n) bind(netChunk.buf, netChunk.n);
     if (farChunk && farChunk.n) bind(farChunk.buf, farChunk.n);
   }
 
@@ -4868,7 +4904,8 @@ const Sofia3D = (() => {
         lastBuild, models: Object.keys(MODELS),
         triangles: totalV / 10 / 3,
         shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext,
-        crowd: lastCrowd, traffic: lastTraffic
+        crowd: lastCrowd, traffic: lastTraffic,
+        network: netChunk ? netChunk.n / 10 : 0
       };
     },
     /* the traffic as the sprite pass sees it, for the suite */

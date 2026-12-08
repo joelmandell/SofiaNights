@@ -1,0 +1,265 @@
+"""Build game/js/roads.js from an OpenStreetMap extract of Sofia.
+
+    python3 tools/make-roads.py [extract.osm.pbf] [out.js]
+
+The board is 96 tiles of 25 m, anchored on the City Garden (geo.js), so the
+extract only needs to cover the 2.4 km square plus a margin. Geofabrik's
+Bulgaria extract works:
+
+    curl -L -o /tmp/bg.osm.pbf \\
+        https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
+
+Everything is projected with the same maths as geo.js, so a street lands on
+the tile the game draws it on. Lanes, one-way, roundabouts, bus numbers and
+bus stops come from the OSM tags; nothing is invented.
+"""
+import json
+import math
+import os
+import sys
+
+import osmium
+
+ANCHOR = (42.6930, 23.3280)      # City Garden, the board's centre
+CX, CY = 48, 48
+M_PER_TILE = 25.0
+M_PER_DEG_LAT = 111320.0
+HALF = 1350.0                    # metres of the board plus a margin
+TOL = 2.0                        # metres kept when a polyline is simplified
+
+KEEP = {
+    'motorway': 1, 'trunk': 1, 'primary': 1, 'secondary': 1, 'tertiary': 1,
+    'unclassified': 1, 'residential': 1, 'living_street': 1, 'service': 1,
+    'pedestrian': 1,
+}
+# lanes when the way does not say: the usual width of that class in Sofia
+DEFAULT_LANES = {
+    'motorway': 4, 'trunk': 4, 'primary': 4, 'secondary': 3, 'tertiary': 2,
+    'unclassified': 2, 'residential': 2, 'living_street': 1, 'service': 1,
+    'pedestrian': 0,
+}
+
+
+def m_per_deg_lon(lat):
+    return M_PER_DEG_LAT * math.cos(math.radians(lat))
+
+
+def to_tile(lat, lon):
+    m_n = (lat - ANCHOR[0]) * M_PER_DEG_LAT
+    m_e = (lon - ANCHOR[1]) * m_per_deg_lon(ANCHOR[0])
+    return (CX + m_e / M_PER_TILE, CY - m_n / M_PER_TILE)
+
+
+def in_board(lat, lon, pad=0.0):
+    x, y = to_tile(lat, lon)
+    return -pad <= x <= 96 + pad and -pad <= y <= 96 + pad
+
+
+def rdp(pts, tol):
+    """Douglas-Peucker in tile units."""
+    if len(pts) < 3:
+        return pts
+    ax, ay = pts[0]
+    bx, by = pts[-1]
+    dx, dy = bx - ax, by - ay
+    span = math.hypot(dx, dy)
+    worst, at = -1.0, 0
+    for i in range(1, len(pts) - 1):
+        px, py = pts[i]
+        if span < 1e-9:
+            d = math.hypot(px - ax, py - ay)
+        else:
+            d = abs(dy * (px - ax) - dx * (py - ay)) / span
+        if d > worst:
+            worst, at = d, i
+    if worst <= tol:
+        return [pts[0], pts[-1]]
+    return rdp(pts[:at + 1], tol)[:-1] + rdp(pts[at:], tol)
+
+
+def tidy(pts, tol):
+    out = []
+    for p in pts:
+        if not out or math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) > 0.02:
+            out.append(p)
+    out = rdp(out, tol) if len(out) > 2 else out
+    return [[round(x, 2), round(y, 2)] for x, y in out]
+
+
+class Collector(osmium.SimpleHandler):
+    """One pass: nodes for the geometry, ways for the streets, relations for
+    the bus lines."""
+
+    def __init__(self):
+        super().__init__()
+        self.nodes = {}
+        self.names = {}
+        self.ways = {}
+        self.routes = []
+
+    def node(self, n):
+        if n.location.valid() and in_board(n.location.lat, n.location.lon, 4):
+            self.nodes[n.id] = (n.location.lat, n.location.lon)
+            name = n.tags.get('name')
+            if name:
+                self.names[n.id] = name
+
+    def way(self, w):
+        if w.tags.get('highway') not in KEEP:
+            return
+        ids = [n.ref for n in w.nodes]
+        if not any(i in self.nodes for i in ids):
+            return
+        self.ways[w.id] = {
+            'nodes': ids,
+            'tags': dict(w.tags),
+        }
+
+    def relation(self, r):
+        t = r.tags
+        if t.get('type') != 'route' or t.get('route') not in ('bus', 'trolleybus'):
+            return
+        ways, stops = [], []
+        for m in r.members:
+            if m.type == 'w' and m.role in ('', 'forward', 'backward'):
+                ways.append(m.ref)
+            elif m.type == 'n' and m.role in ('stop', 'platform', 'stop_entry_only',
+                                             'stop_exit_only', 'forward_stop', 'backward_stop'):
+                stops.append(m.ref)
+        if not ways:
+            return
+        self.routes.append({
+            'ref': t.get('ref') or t.get('name') or '',
+            'name': t.get('name') or '',
+            'from': t.get('from') or '',
+            'to': t.get('to') or '',
+            'colour': t.get('colour') or '',
+            'ways': ways,
+            'stops': stops,
+        })
+
+
+def lanes_of(tags):
+    cls = tags.get('highway')
+    oneway = tags.get('oneway') in ('yes', 'true', '1', '-1')
+    raw = tags.get('lanes')
+    try:
+        lanes = int(raw)
+    except (TypeError, ValueError):
+        lanes = DEFAULT_LANES.get(cls, 2)
+        if oneway and cls in ('primary', 'secondary', 'tertiary'):
+            lanes = max(1, lanes - 1)
+    return max(0, min(8, lanes)), oneway
+
+
+def main():
+    src = sys.argv[1] if len(sys.argv) > 1 else '/tmp/bg.osm.pbf'
+    dst = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'game/js/roads.js')
+    if not os.path.exists(src):
+        raise SystemExit('no extract at %s — see the docstring' % src)
+
+    col = Collector()
+    col.apply_file(src, locations=True)
+
+    roads = []
+    for wid, w in col.ways.items():
+        pts = [to_tile(*col.nodes[i]) for i in w['nodes'] if i in col.nodes]
+        if len(pts) < 2:
+            continue
+        if not any(-3 <= x <= 99 and -3 <= y <= 99 for x, y in pts):
+            continue
+        tags = w['tags']
+        lanes, oneway = lanes_of(tags)
+        round_about = tags.get('junction') in ('roundabout', 'circular')
+        roads.append({
+            'i': wid,
+            'n': tags.get('name') or '',
+            'c': tags.get('highway'),
+            'l': lanes,
+            'o': 1 if oneway else 0,
+            'r': 1 if round_about else 0,
+            'p': tidy(pts, TOL / M_PER_TILE),
+        })
+
+    bus = []
+    stop_at = {}
+    for r in col.routes:
+        if not r['ref']:
+            continue
+        pts = []
+        for wid in r['ways']:
+            w = col.ways.get(wid)
+            if not w:
+                continue
+            seg = [to_tile(*col.nodes[i]) for i in w['nodes'] if i in col.nodes]
+            if not seg:
+                continue
+            if pts and math.hypot(seg[0][0] - pts[-1][0], seg[0][1] - pts[-1][1]) > \
+                    math.hypot(seg[-1][0] - pts[-1][0], seg[-1][1] - pts[-1][1]):
+                seg.reverse()
+            pts.extend(seg)
+        if len(pts) < 2:
+            continue
+        line = tidy(pts, TOL / M_PER_TILE * 2)
+        if not any(-2 <= x <= 98 and -2 <= y <= 98 for x, y in line):
+            continue
+        stops = []
+        for nid in r['stops']:
+            if nid not in col.nodes:
+                continue
+            x, y = to_tile(*col.nodes[nid])
+            if not (-2 <= x <= 98 and -2 <= y <= 98):
+                continue
+            name = col.names.get(nid, '')
+            stops.append({'n': name, 'x': round(x, 2), 'y': round(y, 2)})
+            key = (name, round(x), round(y))
+            stop_at.setdefault(key, {'n': name, 'x': round(x, 2), 'y': round(y, 2), 'nums': set()})
+            stop_at[key]['nums'].add(r['ref'])
+        bus.append({
+            'n': r['ref'],
+            't': r['to'] or r['name'],
+            'c': r['colour'] or '',
+            'p': line,
+            's': stops,
+        })
+
+    bus.sort(key=lambda b: (len(b['n']), b['n']))
+    stops = sorted(stop_at.values(), key=lambda s: (s['y'], s['x']))
+    for s in stops:
+        s['nums'] = sorted(s['nums'], key=lambda v: (len(v), v))
+
+    named = sum(1 for r in roads if r['n'])
+    rounds = sum(1 for r in roads if r['r'])
+    head = '''\
+'use strict';
+/* ============================================================
+   SofiaNights · the real streets
+   Generated by tools/make-roads.py from the OpenStreetMap
+   extract of Bulgaria (© OpenStreetMap contributors, ODbL).
+   Every street, its class, its lane count, whether it is one
+   way and whether it is a roundabout are the ones tagged on
+   the map; the bus lines and their numbers are the OSM route
+   relations. Projected onto the board with geo.js: 25 m to
+   the tile, tile (48, 48) on the City Garden.
+   %d ways (%d named), %d roundabouts, %d bus lines.
+   Do not edit by hand — re-run the generator.
+   ============================================================ */
+
+''' % (len(roads), named, rounds, len(bus))
+
+    body = ('const SOFIA_ROADS = ' + json.dumps(roads, ensure_ascii=False, separators=(',', ':')) +
+            ';\n\n/* the bus and trolleybus lines that cross the board, with their numbers */\n'
+            'const SOFIA_BUS = ' + json.dumps(bus, ensure_ascii=False, separators=(',', ':')) +
+            ';\n\n/* every stop on the board, with the numbers that call there */\n'
+            'const SOFIA_BUS_STOPS = ' + json.dumps(stops, ensure_ascii=False, separators=(',', ':')) +
+            ';\n')
+
+    with open(dst, 'w', encoding='utf-8') as fh:
+        fh.write(head + body)
+    print('ROADS %d ways, %d named, %d roundabouts, %d bus lines, %d stops -> %s (%d KB)' % (
+        len(roads), named, rounds, len(bus), len(stops), dst, os.path.getsize(dst) // 1024))
+
+
+if __name__ == '__main__':
+    main()

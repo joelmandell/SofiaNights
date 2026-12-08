@@ -734,6 +734,16 @@ async def main():
         # the crowd is painted: one baked figure per walker, in a handful of
         # batches, rather than a body built out of boxes every frame
         cw = st["counts"].get("crowd") or {}
+        net = await pg.evaluate("""() => ({
+            ways: typeof SOFIA_ROADS === 'undefined' ? 0 : SOFIA_ROADS.length,
+            lanes: typeof SOFIA_ROADS === 'undefined' ? 0 : SOFIA_ROADS.filter(r => r.l > 0).length,
+            rounds: typeof SOFIA_ROADS === 'undefined' ? 0 : SOFIA_ROADS.filter(r => r.r).length,
+            bus: typeof SOFIA_BUS === 'undefined' ? 0 : SOFIA_BUS.length,
+            nums: typeof SOFIA_BUS === 'undefined' ? [] : [...new Set(SOFIA_BUS.map(b => b.n))].slice(0, 6),
+            verts: Sofia3D.counts.network })""")
+        res.append(("PASS " if net.get("ways", 0) > 1500 and net.get("lanes", 0) > 800 and
+                    net.get("rounds", 0) >= 5 and net.get("bus", 0) > 10 and net.get("verts", 0) > 5000 else "FAIL ") +
+                   "3D real streets are laid :: " + str(net))
         res.append(("PASS " if cw.get("sprites", 0) > 5 and cw.get("batches", 9) <= 6 else "FAIL ") +
                    "3D crowd is painted :: " + str(cw))
         # six figures: four dressed for the sun, two for the cold, and the

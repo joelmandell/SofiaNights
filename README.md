@@ -365,6 +365,22 @@ they came; the rest are tinted to the paint the traffic model picked, so the
 fleet keeps the colours it always had but now has bumpers, raked screens,
 mirrors and wheels standing proud of the sill.
 
+## The real streets
+
+The board is not a blank field. `tools/make-roads.py` reads the OpenStreetMap
+extract of Bulgaria, keeps every street inside the 2.4 km the board covers and
+writes `game/js/roads.js`: 2,299 ways with their class, their lane count,
+whether they are one way and whether they are a roundabout, plus the 77 bus and
+trolleybus lines with their numbers and 67 stops. The same file feeds the board
+and the 3D city, where each street is a ribbon of asphalt as wide as its lanes,
+so a street is there whether or not the player has reached that part of the map.
+On the board the streets fade under the city as the player builds over them.
+
+    curl -L -o /tmp/bg.osm.pbf https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
+    python3 tools/make-roads.py /tmp/bg.osm.pbf game/js/roads.js
+
+Data © OpenStreetMap contributors, ODbL.
+
 ## Landmarks included
 
 National Library · Alexander Nevsky Cathedral · National Palace of Culture ·
