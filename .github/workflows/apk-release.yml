@@ -2,7 +2,7 @@ name: Signed Android APK release
 on:
   push:
     branches: [main]
-    paths: ['tools/build-apk.sh']
+    paths: ['tools/build-apk.sh', '.github/workflows/apk-release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Syntax and simulation regressions
