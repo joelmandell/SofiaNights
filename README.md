@@ -346,12 +346,15 @@ offscreen canvases and cached per `type|size|level|night`, so the per-frame cost
 just `drawImage`. Night variants light individual windows with a shadow blur, and
 the renderer lowers its own resolution if a device cannot hold 42 fps.
 
-The crowd in the 3D view is the one part that is not drawn by code: four figures
+The crowd in the 3D view is the one part that is not drawn by code: six figures
 are modelled, dressed and walked in Blender with the MakeHuman/MPFB toolkit, posed
 through a walk cycle, and rendered from eight angles through the same orthographic
 eye the game looks through. `tools/peds/` holds that pipeline and
 `game/assets/sprites/ped*.png` the sheets it bakes — 8 directions × 8 frames per
-figure, tinted to the hour and grounded with a soft shadow at runtime.
+figure, tinted to the hour and grounded with a soft shadow at runtime. Two of
+the six are dressed for the cold — a coat, a scarf and a beanie — and the game
+puts them on the street when the weather service reports eight degrees or less,
+or when it snows.
 
 The traffic is baked the same way. `tools/cars/` models a saloon, a hatchback, a
 van, a yellow Sofia taxi, a patrol car, a box lorry and a tram in Blender, lays

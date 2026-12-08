@@ -20,20 +20,28 @@ DIRS = 8
 ASSETS = os.environ.get('MH_ASSETS', '/tmp/mhassets/root')
 SAMPLES = int(os.environ.get('PED_SAMPLES', '36'))
 
-# name, shirt, trousers, shoes, hair, shirt colour, trouser colour, hair colour
+# name, shirt, trousers, shoes, hair, skin, shirt colour, trouser colour,
+# hair colour, winter — the last flag adds a coat, a scarf and a beanie and
+# dresses the figure for the cold
 OUTFITS = [
     ('namuhekam_male_polo_shirt', 'cortu_cargo_pants', 'cortu_floppy_overknee_shoes',
      'cortu_short_messy_hair', 'toigo_light_skin_female_bronze',
-     (0.42, 0.50, 0.62), (0.16, 0.17, 0.21), (0.24, 0.16, 0.10)),
+     (0.42, 0.50, 0.62), (0.16, 0.17, 0.21), (0.24, 0.16, 0.10), 0),
     ('elvs_crude_t-shirt_male', 'toigo_wool_pants', 'cortu_floppy_overknee_shoes',
      'littleright_bobcut_hair', 'callharvey3d_midtoned_female',
-     (0.66, 0.24, 0.22), (0.15, 0.16, 0.19), (0.18, 0.12, 0.08)),
+     (0.66, 0.24, 0.22), (0.15, 0.16, 0.19), (0.18, 0.12, 0.08), 0),
     ('joepal_crude_t-shirt_female', 'toigo_wool_pants', 'cortu_floppy_overknee_shoes',
      'toigo_blunt_bob', 'toigo_light_skin_female_ginger',
-     (0.86, 0.85, 0.81), (0.22, 0.28, 0.40), (0.46, 0.27, 0.12)),
-    ('toigo_basic_tucked_t-shirt', 'cortu_cargo_pants', 'cortu_floppy_overknee_shoes',
-     'cortu_shaggy_green_hair', 'toigo_light_skin_with_makeup',
-     (0.32, 0.38, 0.30), (0.28, 0.26, 0.22), (0.11, 0.09, 0.07)),
+     (0.86, 0.85, 0.81), (0.22, 0.28, 0.40), (0.46, 0.27, 0.12), 0),
+    ('joepal_crude_t-shirt_female', 'toigo_wool_pants', 'cortu_floppy_overknee_shoes',
+     'o4saken_long01', 'callharvey3d_midtoned_female',
+     (0.30, 0.42, 0.40), (0.24, 0.21, 0.18), (0.12, 0.08, 0.06), 0),
+    ('namuhekam_male_polo_shirt', 'cortu_cargo_pants', 'cortu_floppy_overknee_shoes',
+     'cortu_short_messy_hair', 'toigo_light_skin_female_bronze',
+     (0.17, 0.20, 0.27), (0.14, 0.15, 0.17), (0.24, 0.16, 0.10), 1),
+    ('joepal_crude_t-shirt_female', 'toigo_wool_pants', 'cortu_floppy_overknee_shoes',
+     'rehmanpolanski_hair_bun_brown', 'toigo_light_skin_female_ginger',
+     (0.34, 0.22, 0.20), (0.16, 0.17, 0.20), (0.20, 0.13, 0.08), 1),
 ]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -41,7 +49,7 @@ addon_utils.enable('bl_ext.user_default.mpfb', default_set=True)
 bpy.context.preferences.addons['bl_ext.user_default.mpfb'].preferences.mpfb_user_data = ASSETS
 
 (shirt, pants, shoes, hair, skin,
- shirt_col, pants_col, hair_col) = OUTFITS[VARIANT % len(OUTFITS)]
+ shirt_col, pants_col, hair_col, winter) = OUTFITS[VARIANT % len(OUTFITS)]
 bpy.ops.mpfb.create_human()
 bpy.ops.mpfb.add_standard_rig()
 for sub, name in (('clothes', shirt), ('clothes', pants), ('clothes', shoes), ('hair', hair)):
@@ -114,6 +122,53 @@ for m in bpy.data.materials:
         tint(m, pants_col)
     elif 'hair' in n:
         tint(m, hair_col, keep_texture=False)
+
+def wool(name, colour, rough=.85):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs['Base Color'].default_value = (*colour, 1)
+    bsdf.inputs['Roughness'].default_value = rough
+    return mat
+
+
+def winter_wear(coat_col, scarf_col, hat_col):
+    """A coat that reads at sprite size: a body wide enough to hide the
+    shoulders, a scarf on the neck and a beanie on the crown. The sleeves are
+    the shirt, tinted to the same wool, so the arms are part of the coat."""
+    parts = []
+    bpy.ops.mesh.primitive_cone_add(vertices=18, radius1=.185, radius2=.158,
+                                    depth=.60, location=(0, 0, 1.10))
+    parts.append((bpy.context.object, wool('coat', coat_col)))
+    bpy.ops.mesh.primitive_cone_add(vertices=18, radius1=.135, radius2=.112,
+                                    depth=.08, location=(0, 0, 1.415))
+    parts.append((bpy.context.object, wool('collar', coat_col, .9)))
+    bpy.ops.mesh.primitive_torus_add(major_radius=.088, minor_radius=.034,
+                                     major_segments=16, minor_segments=8,
+                                     location=(0, 0, 1.435))
+    parts.append((bpy.context.object, wool('scarf', scarf_col, .95)))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=.100,
+                                         location=(0, 0, 1.680))
+    hat = bpy.context.object
+    hat.scale = (1, 1, .82)
+    parts.append((hat, wool('beanie', hat_col, .95)))
+    bpy.ops.mesh.primitive_torus_add(major_radius=.098, minor_radius=.019,
+                                     major_segments=16, minor_segments=6,
+                                     location=(0, 0, 1.628))
+    parts.append((bpy.context.object, wool('brim', hat_col, .9)))
+    for obj, mat in parts:
+        obj.data.materials.clear()
+        obj.data.materials.append(mat)
+        for poly in obj.data.polygons:
+            poly.use_smooth = True
+
+
+if winter:
+    shirt_col = (0.17, 0.20, 0.27) if VARIANT % 2 == 0 else (0.34, 0.22, 0.20)
+
+if winter:
+    winter_wear(shirt_col, (0.52, 0.16, 0.15) if VARIANT % 2 == 0 else (0.70, 0.60, 0.34),
+                (0.16, 0.19, 0.26) if VARIANT % 2 == 0 else (0.62, 0.20, 0.18))
 
 # ---- the walk, in armature space ----
 def rot(bone, rx=0.0, ry=0.0, rz=0.0):

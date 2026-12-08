@@ -2901,7 +2901,10 @@ const Sofia3D = (() => {
      the game looks through, so a sprite is the picture the geometry would
      have made — with a face, shoulders and a coat that folds. */
   const PED_SHEET = {
-    n: 4, cols: 8, rows: 8,
+    n: 6, cols: 8, rows: 8,
+    /* the last two sheets are the same people dressed for the cold: a coat,
+       a scarf and a beanie, drawn when the hour says winter */
+    winter: [4, 5], summer: 4,
     /* the sheet is 1024x2048: 128 px of frame in a 256 px cell, eight cells
        across and down, so one sprite spans 1/8 of the sheet either way */
     cellU: 128 / 1024, cellV: 192 / 2048,
@@ -2998,11 +3001,22 @@ const Sofia3D = (() => {
     return ((row % PED_SHEET.rows) + PED_SHEET.rows) % PED_SHEET.rows;
   }
 
+  /* Sofia in February: the walkers wear coats. The temperature the weather
+     service last reported decides it, and snow decides it outright. */
+  function coldOut() {
+    const g = renderer && renderer.g;
+    if (!g) return false;
+    if (g.weather === 'snow') return true;
+    const lw = g.liveWeather;
+    return !!(lw && typeof lw.temp === 'number' && lw.temp <= 8);
+  }
+
   /* one walker's sheet, kept on the walker so it does not change its clothes
-     when it turns a corner */
+     when it turns a corner or the hour turns */
   function pedSheet(p) {
     if (p.spr === undefined) p.spr = (Math.random() * PED_SHEET.n) | 0;
-    return p.spr % PED_SHEET.n;
+    if (coldOut()) return PED_SHEET.winter[p.spr % PED_SHEET.winter.length];
+    return p.spr % PED_SHEET.summer;
   }
 
   function pedColumn(p) {
@@ -4865,6 +4879,8 @@ const Sofia3D = (() => {
         baked: !!VEH.tex[c.kind || 'sedan']
       }));
     },
+    /* whether the crowd is in coats, for the suite */
+    get cold() { return coldOut(); },
     /* what the tramway put on the glass this frame, for the suite */
     get tramway() {
       return {

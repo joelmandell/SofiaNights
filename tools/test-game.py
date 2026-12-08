@@ -734,8 +734,22 @@ async def main():
         # the crowd is painted: one baked figure per walker, in a handful of
         # batches, rather than a body built out of boxes every frame
         cw = st["counts"].get("crowd") or {}
-        res.append(("PASS " if cw.get("sprites", 0) > 5 and cw.get("batches", 9) <= 4 else "FAIL ") +
+        res.append(("PASS " if cw.get("sprites", 0) > 5 and cw.get("batches", 9) <= 6 else "FAIL ") +
                    "3D crowd is painted :: " + str(cw))
+        # six figures: four dressed for the sun, two for the cold, and the
+        # coats come out when the hour turns
+        warm = await pg.evaluate("""() => { const g = __sn.renderer.g;
+            const lw = g.liveWeather, w = g.weather;
+            g.liveWeather = null; g.weather = 'clear';
+            const r = { sheets: Sofia3D.counts.crowd.sheets, cold: Sofia3D.cold };
+            g.liveWeather = lw; g.weather = w;
+            return r; }""")
+        cold = await pg.evaluate("""() => { const g = __sn.renderer.g;
+            const was = g.weather, lw = g.liveWeather;
+            g.weather = 'snow'; const c = Sofia3D.cold; g.weather = was;
+            return { snow: c, live: lw && lw.temp }; }""")
+        res.append(("PASS " if warm.get("sheets") == 6 and warm.get("cold") is False and cold.get("snow") else "FAIL ") +
+                   "3D walkers dress for the weather :: " + str(warm) + " " + str(cold))
         # the traffic is painted from the bake too: saloons, a taxi, a patrol
         # car and a lorry, each from its own sheet
         tf = st["counts"].get("traffic") or {}
