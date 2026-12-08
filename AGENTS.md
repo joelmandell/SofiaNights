@@ -306,6 +306,27 @@ installed ones.
   itself in and traffic never restarts.
 - The tram holds for anyone on the rails (`tramPedAhead` returns the ped) and
   clears them after 4 s, so it can never be stuck for good.
+- Waiting at the kerb is not being stuck: `moveTo` records *why* it held
+  (`p.waitFor`), and only a crowd (`'crowd'`) feeds the stuck timer. Feeding
+  traffic waits into it made walkers abandon the errand one tick before the
+  commit timer let them cross.
+
+### Which walker you are looking at
+
+There are three, and only one of them is the crowd on a phone:
+
+- `person()` — tapered limbs, knees, swinging arms, a sphere head. Built on the
+  CPU every frame, so it is used for the **nearest eight** walkers only
+  (`actors()` sorts by distance within `max(10, min(16, cam.dist * .4))` tiles).
+- `pushPerson()` — the same figure in instanced boxes, one box per part, turned
+  to the walker's heading by the per-instance `aYaw` in `INST_VERT`. This is
+  what every other walker is drawn with whenever `ANGLE_instanced_arrays`
+  exists, which on Android is always.
+- `personFar()` — boxes into the vertex stream, the fallback when instancing is
+  missing.
+
+So changing `person()` alone changes nothing you can see on a device. Change
+`pushPerson()` with it, and keep the two figures the same shape.
 
 ## Camera
 

@@ -331,13 +331,22 @@ const Sofia3D = (() => {
   const INST_VERT = `
     attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol;
     attribute vec3 aOff; attribute vec3 aSize; attribute vec3 aTint;
+    attribute float aYaw;
     uniform mat4 uMVP; uniform vec3 uSun; uniform vec3 uSunCol;
     uniform vec3 uSky; uniform vec3 uGround; uniform float uFlat;
     varying vec3 vCol;
+    vec3 turn(vec3 v) {
+      float c = cos(aYaw), s = sin(aYaw);
+      return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);
+    }
     void main() {
-      vec3 w = aPos * aSize + aOff;
-      float d = max(dot(normalize(aNrm), uSun), 0.0);
-      vec3 amb = mix(uGround, uSky, aNrm.y * 0.5 + 0.5);
+      /* each part is a box on its own, turned to the heading of whoever it
+         belongs to: a walker facing north and one facing east used to be the
+         same seven axis-aligned blocks */
+      vec3 w = turn(aPos) * aSize + aOff;
+      vec3 n = turn(aNrm);
+      float d = max(dot(normalize(n), uSun), 0.0);
+      vec3 amb = mix(uGround, uSky, n.y * 0.5 + 0.5);
       vCol = mix(aTint * (amb + uSunCol * d), aTint, uFlat);
       gl_Position = uMVP * vec4(w, 1.0);
     }`;
@@ -650,8 +659,8 @@ const Sofia3D = (() => {
   let fbo = null, shadowTex = null, shadowSize = 0, shadowOK = false, shadowFrame = 0;
   /* the wall relief: one atlas, and a flag a slow phone can switch off */
   let bumpTex = null, bump = true, slowBump = 0;
-  let boxV = null, instOff = null, instSize = null, instTint = null, instN = 0;
-  const instOffA = [], instSizeA = [], instTintA = [];
+  let boxV = null, instOff = null, instSize = null, instTint = null, instYaw = null, instN = 0;
+  const instOffA = [], instSizeA = [], instTintA = [], instYawA = [];
   let wxBuf = null, wxV = [], wxN = 0, flash = 0, onTap = null;
   const lightVP = new Float32Array(16);
   const cam = { yaw: Math.PI / 4, pitch: Math.PI / 6, dist: 52, tx: 48, ty: 1.2, tz: 48, persp: false };
@@ -2506,6 +2515,7 @@ const Sofia3D = (() => {
   /* the walker as it was: eight blocks, for the people too far off to have a
      gait. Cheap enough to draw a whole avenue of them. */
   function personFar(p, dx, dz) {
+    if (window.__pedProbe) { window.__pedFar = (window.__pedFar || 0) + 1; }
     const x = p.x + (dx || 0), y = p.y + (dz || 0), k = PED_S;
     const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
     const hair = rgb(p.hr || '#3a2f2b');
@@ -2526,6 +2536,7 @@ const Sofia3D = (() => {
      heading the sim gave it, so a person walking east faces east. */
   function person(p, dx, dz, far) {
     if (far) { personFar(p, dx, dz); return; }
+    if (window.__pedProbe) { window.__pedNear = (window.__pedNear || 0) + 1; }
     const x = p.x + (dx || 0), z = p.y + (dz || 0);
     const k = PED_S * (p.hgt || 1);
     const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
@@ -2544,9 +2555,11 @@ const Sofia3D = (() => {
     const hipW = .072 * k, shW = .102 * k;
 
     /* hips and chest: one tapered tube each, so the waist is narrower than the
-       shoulders and the coat is not a crate */
+       shoulders and the coat is not a crate, with a belt where they meet */
     limb([x, hipY + .045 * k, z], [x, hipY - .01 * k, z], hipW * 1.02, hipW * .92, trouser, .74, rx, rz);
     limb([x, hipY, z], [x, shY, z], hipW * .95, shW, shirt, .70, rx, rz);
+    limb([x, hipY + .052 * k, z], [x, hipY + .020 * k, z], hipW * 1.04, hipW * 1.0,
+         rgb('#2b2b33'), .74, rx, rz);
 
     /* legs: hip to knee to ankle, the knee bending as the leg comes forward */
     for (const s of [-1, 1]) {
@@ -2570,28 +2583,34 @@ const Sofia3D = (() => {
     const bare = sd > .66;
     for (const s of [-1, 1]) {
       const phase = s > 0 ? -sw : sw;
-      const sx = x + rx * shW * .92 * s, sz = z + rz * shW * .92 * s;
+      /* the arm hangs outside the chest, not inside it: at .92 of the shoulder
+         half-width a sleeve is swallowed by the coat it is the same colour as */
+      const sx = x + rx * shW * 1.06 * s, sz = z + rz * shW * 1.06 * s;
       const th = phase * .52;
       const ex = sx + fx * Math.sin(th) * .17 * k, ey = shY - .02 * k - Math.cos(th) * .17 * k;
       const ez = sz + fz * Math.sin(th) * .17 * k;
       const fo = th + .42;
       const hx2 = ex + fx * Math.sin(fo) * .155 * k, hy2 = ey - Math.cos(fo) * .155 * k;
       const hz2 = ez + fz * Math.sin(fo) * .155 * k;
-      limb([sx, shY - .01 * k, sz], [ex, ey, ez], .034 * k, .027 * k, shirt, .9);
-      limb([ex, ey, ez], [hx2, hy2, hz2], .026 * k, .021 * k, bare ? skin : shirt, .9);
+      const sleeve = shade(shirt, .74);
+      /* a shoulder cap, so the coat has a corner to turn instead of a tube
+         ending in mid air */
+      sphere(sx, shY + .010 * k, sz, .038 * k, sleeve, 4, 3);
+      limb([sx, shY + .012 * k, sz], [ex, ey, ez], .036 * k, .028 * k, sleeve, .9);
+      limb([ex, ey, ez], [hx2, hy2, hz2], .027 * k, .022 * k, bare ? skin : sleeve, .9);
       box(hx2 - .016 * k, hz2 - .016 * k, hx2 + .016 * k, hz2 + .016 * k, hy2 - .022 * k, hy2 + .01 * k, skin, false);
     }
 
-    /* neck and head */
-    limb([x, shY, z], [x, shY + .045 * k, z], .028 * k, .026 * k, skin, 1);
-    const hy = shY + .105 * k;
-    sphere(x, hy, z, .055 * k, skin);
+    /* neck and head: a short neck and a head that is a head, not a column */
+    limb([x, shY, z], [x, shY + .040 * k, z], .027 * k, .025 * k, skin, 1);
+    const hy = shY + .104 * k;
+    sphere(x, hy, z, .052 * k, skin, 6, 4);
     /* hair: a cap on top, longer at the back for some, a hat for a few */
     if (sd < .18) {
       cylinder(x, z, hy + .020 * k, hy + .030 * k, .072 * k, 8, rgb('#2f2a26'));
       dome(x, z, hy + .028 * k, .052 * k, .042 * k, 8, rgb('#2f2a26'));
     } else {
-      dome(x, z, hy + .004 * k, .057 * k, .052 * k, 8, hair);
+      dome(x, z, hy + .008 * k, .055 * k, .040 * k, 7, hair);
       if (sd > .52) {
         /* the hair falls to the collar at the back of the head */
         const bx = x - fx * .034 * k, bz = z - fz * .034 * k;
@@ -3048,15 +3067,32 @@ const Sofia3D = (() => {
     dynV.length = 0;
     if (!renderer) return;
     out = dynV;
-    if (!ext) {
+    {
+      /* A tapered walker is built on the CPU every frame, so only the nearest
+         few get joints; the rest are the same figure in boxes, which is the
+         same silhouette at the size they are drawn. */
+      const nearR = Math.max(10, Math.min(16, cam.dist * .4));
+      const near = [];
+      if (ext) {
+        for (const p of renderer.peds) {
+          if (p.state === 'inside' || p.gone || p.boarding) continue;
+          const d = Math.hypot(p.x - cam.tx, p.y - cam.tz);
+          if (d <= nearR) near.push([d, p]);
+        }
+        near.sort((a, b) => a[0] - b[0]);
+        near.length = Math.min(near.length, 8);
+      }
+      const joints = new Set(near.map(e => e[1]));
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
-        /* the joints of a walker are wasted on a figure ten pixels tall */
-        const far = Math.hypot(p.x - cam.tx, p.y - cam.tz) > 24;
-        person(p, 0, 0, far);
+        const far = Math.hypot(p.x - cam.tx, p.y - cam.tz) > nearR;
+        const boxed = !!ext && !joints.has(p);
+        if (boxed) pushPerson(p, 0, 0); else person(p, 0, 0, !ext && far);
         /* every fifth walker has company: a crew, a couple, a pair of friends */
-        if ((i++ % 5) === 2) person(p, .13, .13, far);
+        if ((i++ % 5) === 2) {
+          if (boxed) pushPerson(p, .13, .13); else person(p, .13, .13, !ext && far);
+        }
       }
     }
     for (const c of renderer.cars) car(c);
@@ -3183,6 +3219,16 @@ const Sofia3D = (() => {
     instOffA.push((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     instSizeA.push(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
     instTintA.push(col[0], col[1], col[2]);
+    instYawA.push(0);
+    instN++;
+  }
+
+  /* a box given by its middle and its full size, turned to an angle */
+  function instPart(cx, cy, cz, w, h, d, col, yaw) {
+    instOffA.push(cx, cy, cz);
+    instSizeA.push(w, h, d);
+    instTintA.push(col[0], col[1], col[2]);
+    instYawA.push(yaw || 0);
     instN++;
   }
 
@@ -3201,21 +3247,46 @@ const Sofia3D = (() => {
     gl.bindBuffer(gl.ARRAY_BUFFER, boxV);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
     instOff = gl.createBuffer(); instSize = gl.createBuffer(); instTint = gl.createBuffer();
+    instYaw = gl.createBuffer();
   }
 
+  /* The crowd on the instanced path: the same figure the detailed walker
+     draws, in boxes, turned to the heading the sim gave it. Seven
+     axis-aligned blocks used to be the whole of it, which is why everyone
+     faced north and nobody had shoulders. */
   function pushPerson(p, dx, dz) {
-    const x = p.x + (dx || 0), y = p.y + (dz || 0), k = PED_S;
+    const x = p.x + (dx || 0), z = p.y + (dz || 0), k = PED_S * (p.hgt || 1);
     const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr), hair = rgb(p.hr || '#3a2f2b');
-    const seed = Math.abs((p.ph * 1000) | 0);
-    const step = Math.sin(p.ph) * .05 * k;
-    instBox(x - .055 * k, 0, y - .028 * k + step, x - .014 * k, .3 * k, y + .028 * k + step, trouser);
-    instBox(x + .014 * k, 0, y - .028 * k - step, x + .055 * k, .3 * k, y + .028 * k - step, trouser);
-    instBox(x - .058 * k, .28 * k, y - .05 * k, x + .058 * k, .7 * k, y + .05 * k, shirt);
-    instBox(x - .075 * k, .4 * k, y - .028 * k - step * .6, x - .058 * k, .7 * k, y + .028 * k - step * .6, shirt);
-    instBox(x + .058 * k, .4 * k, y - .028 * k + step * .6, x + .075 * k, .7 * k, y + .028 * k + step * .6, shirt);
-    instBox(x - .04 * k, .7 * k, y - .04 * k, x + .04 * k, .93 * k, y + .04 * k, skin);
-    instBox(x - .043 * k, .9 * k, y - .043 * k, x + .043 * k, 1 * k, y + .043 * k, hair);
-    if (seed % 3 === 0) instBox(x + .05 * k, .32 * k, y - .03 * k, x + .075 * k, .6 * k, y + .03 * k, rgb('#6b5a44'));
+    const sleeve = shade(shirt, .74), shoe = rgb('#2a2830');
+    const fx = p.fx || 0, fz = p.fy === undefined ? 1 : p.fy;
+    const yaw = Math.atan2(fx, fz), c = Math.cos(yaw), sn = Math.sin(yaw);
+    /* local space: x is across the shoulders, z is the way the walker faces */
+    const put = (lx, ly, lz, w, h, d, col) =>
+      instPart(x + lx * c + lz * sn, ly, z - lx * sn + lz * c, w, h, d, col, yaw);
+    const swing = p.idle ? 0 : Math.sin(p.ph);
+    const step = swing * .05 * k, arm = swing * .055 * k;
+    for (const sd of [-1, 1]) {
+      const s2 = sd * (sd > 0 ? step : -step);
+      put(sd * .027 * k, .15 * k, s2, .044 * k, .30 * k, .058 * k, trouser);
+      put(sd * .027 * k, .018 * k, s2 + .012 * k, .048 * k, .036 * k, .088 * k, shoe);
+      /* the arm swings against the leg on its own side */
+      const az = -sd * arm;
+      put(sd * .066 * k, .655 * k, 0, .052 * k, .052 * k, .072 * k, sleeve);
+      put(sd * .071 * k, .555 * k, az * .5, .038 * k, .15 * k, .046 * k, sleeve);
+      put(sd * .073 * k, .425 * k, az, .033 * k, .13 * k, .041 * k, sleeve);
+      put(sd * .074 * k, .352 * k, az, .035 * k, .042 * k, .043 * k, skin);
+    }
+    put(0, .315 * k, 0, .106 * k, .06 * k, .074 * k, trouser);
+    put(0, .35 * k, 0, .108 * k, .022 * k, .076 * k, rgb('#2b2b33'));
+    put(0, .46 * k, 0, .098 * k, .20 * k, .070 * k, shirt);
+    put(0, .615 * k, 0, .114 * k, .11 * k, .076 * k, shirt);
+    put(0, .700 * k, 0, .028 * k, .040 * k, .028 * k, skin);
+    put(0, .792 * k, 0, .062 * k, .076 * k, .064 * k, skin);
+    put(0, .838 * k, -.004 * k, .066 * k, .042 * k, .068 * k, hair);
+    /* one in three carries something: a bag, a paper, the shopping */
+    const seed = Math.abs((p.ph * 1000) | 0) % 3;
+    if (seed === 0) put(-.064 * k, .40 * k, .015 * k, .036 * k, .13 * k, .062 * k, rgb('#6b5a44'));
+    else if (seed === 1) put(.062 * k, .47 * k, .02 * k, .028 * k, .09 * k, .05 * k, rgb('#8c3b3b'));
   }
 
   function pushWeather(dt, night) {
@@ -3253,16 +3324,17 @@ const Sofia3D = (() => {
     gl.vertexAttribPointer(instLoc.pos, 3, gl.FLOAT, false, 24, 0);
     gl.enableVertexAttribArray(instLoc.nrm);
     gl.vertexAttribPointer(instLoc.nrm, 3, gl.FLOAT, false, 24, 12);
-    const trio = [[instOff, instLoc.off, instOffA], [instSize, instLoc.size, instSizeA], [instTint, instLoc.tint, instTintA]];
-    for (const [b, l, arr] of trio) {
+    const trio = [[instOff, instLoc.off, instOffA, 3], [instSize, instLoc.size, instSizeA, 3],
+                  [instTint, instLoc.tint, instTintA, 3], [instYaw, instLoc.yaw, instYawA, 1]];
+    for (const [b, l, arr, n] of trio) {
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
       gl.enableVertexAttribArray(l);
-      gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0);
       ext.vertexAttribDivisorANGLE(l, 1);
     }
     ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, 36, instN);
-    for (const l of [instLoc.off, instLoc.size, instLoc.tint]) {
+    for (const l of [instLoc.off, instLoc.size, instLoc.tint, instLoc.yaw]) {
       ext.vertexAttribDivisorANGLE(l, 0);
       gl.disableVertexAttribArray(l);
     }
@@ -3583,7 +3655,7 @@ const Sofia3D = (() => {
     const mvp = camMatrix(canvas.width, canvas.height);
 
     /* the street first: the shadow pass draws it too */
-    instN = 0; instOffA.length = 0; instSizeA.length = 0; instTintA.length = 0;
+    instN = 0; instOffA.length = 0; instSizeA.length = 0; instTintA.length = 0; instYawA.length = 0;
     actors();
     if (ext) {
       let i = 0;
@@ -3923,7 +3995,7 @@ const Sofia3D = (() => {
           ground: gl.getUniformLocation(instProg, 'uGround'), flat: gl.getUniformLocation(instProg, 'uFlat'),
           pos: gl.getAttribLocation(instProg, 'aPos'), nrm: gl.getAttribLocation(instProg, 'aNrm'),
           off: gl.getAttribLocation(instProg, 'aOff'), size: gl.getAttribLocation(instProg, 'aSize'),
-          tint: gl.getAttribLocation(instProg, 'aTint')
+          tint: gl.getAttribLocation(instProg, 'aTint'), yaw: gl.getAttribLocation(instProg, 'aYaw')
         };
         setupPost();
         decalProg = link(DECAL_VERT, DECAL_FRAG);
