@@ -10,14 +10,25 @@ const RACE_TARGET = 700;     // prestige needed to win the race
 const COV_TYPES = ['water', 'health', 'culture', 'transport', 'safety', 'food'];
 
 /* Which OSM ways become the streets the player builds along: the real
-   arteries, the named residential streets and the pedestrian streets.
-   Service alleys, unnamed lanes and unclassified ways stay decorative (the
-   2D and 3D views still draw them as thin lines), so the blocks between the
-   gameplay streets are wide enough to hold a building. */
+   arteries, the pedestrian streets, and the residential streets long enough
+   to cross a block (more than six tiles, about 150 m). Short residential
+   stubs, service alleys and unclassified ways stay decorative (the 2D and 3D
+   views still draw them as thin lines). Including every residential way
+   doubled the road coverage to ~43% and turned the board into a grey
+   checkerboard; dropping them all left the starting district with one
+   diagonal avenue and no city. */
+function wayLen(r) {
+  if (r._len != null) return r._len;
+  let L = 0;
+  for (let i = 0; i < r.p.length - 1; i++) {
+    L += Math.hypot(r.p[i + 1][0] - r.p[i][0], r.p[i + 1][1] - r.p[i][1]);
+  }
+  return (r._len = L);
+}
 function isGameplayRoad(r) {
   return r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary' ||
          r.c === 'tertiary' || r.c === 'pedestrian' ||
-         (r.c === 'residential' && !!r.n);
+         (r.c === 'residential' && wayLen(r) > 6);
 }
 
 class Game {
@@ -871,7 +882,7 @@ class Game {
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
-        roadsVersion: 2,
+        roadsVersion: 3,
         buildings: this.buildings.map(b => ({
           type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
           state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
@@ -894,13 +905,12 @@ class Game {
       this.buildings = [];
       this.occ.fill(0);
       this.road.fill(0);
-      if (data.road && data.road.length === this.road.length) this.road.set(data.road);
-      /* a save from before the real streets carries the old starting cross;
-         take it out and lay the real streets over whatever is left */
-      const oldRoads = (data.roadsVersion || 0) < 2;
-      if (oldRoads) {
-        for (const [x, y] of this.seedRoadTiles()) this.road[this.idx(x, y)] = 0;
-      }
+      /* a save from before the current street grid carries roads that no
+         longer exist (the old cross, or the every-residential grid of 3.20).
+         Rebuild those from the real streets instead of keeping the stale
+         tiles; only a current save may keep its own road grid. */
+      const oldRoads = (data.roadsVersion || 0) < 3;
+      if (!oldRoads && data.road && data.road.length === this.road.length) this.road.set(data.road);
       for (let i = 0; i < this.road.length; i++) {
         if (this.realRoad[i] || this.track[i]) this.road[i] = 1;
       }

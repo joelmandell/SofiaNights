@@ -651,6 +651,18 @@ JS = r"""
     const b = g.buildings[0];
     ok('an old save loads onto the real streets', loaded === true);
     ok('a building on the old cross moves off the street', !!b && !g.road[g.idx(b.x, b.y)], b && [b.x, b.y]);
+    /* 3.20 saved every named residential way as a road; a current load must
+       rebuild the grid instead of keeping the stale grey tiles */
+    let stale = null;
+    for (let y = 0; y < GRID && !stale; y++) for (let x = 0; x < GRID; x++) {
+      const k = g.idx(x, y);
+      if (!g.realRoad[k] && !g.track[k]) { stale = [x, y, k]; break; }
+    }
+    old.roadsVersion = 2;
+    old.road[stale[2]] = 1;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(old));
+    const loaded2 = g.load();
+    ok('a 3.20 save drops its stale roads', loaded2 === true && g.road[stale[2]] === 0, stale);
   }
   /* put the test city back for the 3D checks that follow */
   localStorage.setItem(SAVE_KEY, keepSave);

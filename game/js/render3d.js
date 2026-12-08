@@ -1874,6 +1874,52 @@ const Sofia3D = (() => {
         quad([x, base + .004, y + 1 - .09], [x + 1, base + .004, y + 1 - .09], [x + 1, base + .004, y + 1], [x, base + .004, y + 1], [0, 1, 0], c2);
       }
     }
+    roadLinks(x0, z0, x1, z1, roadAt);
+  }
+
+  /* the tile roads are squares; a diagonal street leaves a notch between
+     them. A strip from the centre of each road tile to the centre of every
+     touching road tile closes the notch, so the street reads as continuous. */
+  function roadLinks(x0, z0, x1, z1, roadAt) {
+    const w = .31, col = shade(GROUND.road, .96);
+    const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1]];
+    for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
+      if (!roadAt(x, y)) continue;
+      const ax = x + .5, az = y + .5;
+      for (const [dx, dy] of dirs) {
+        if (!roadAt(x + dx, y + dy)) continue;
+        const bx = x + dx + .5, bz = y + dy + .5;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len * w, nz = dx / len * w;
+        quad([ax - nx, .14, az - nz], [ax + nx, .14, az + nz],
+             [bx + nx, .14, bz + nz], [bx - nx, .14, bz - nz], [0, 1, 0], col, -.72);
+      }
+    }
+  }
+
+  /* the minor streets of the real city, drawn in the same ground layer as
+     the tile roads. The old static network layer sat below the raised kerb
+     and disappeared; here each way is emitted just above the kerb, so it is
+     visible on the pavement and on the grass, and the city layer still
+     occludes it where a building stands on top. */
+  function minorStreets(x0, z0, x1, z1) {
+    if (typeof SOFIA_ROADS === 'undefined') return;
+    for (const r of SOFIA_ROADS) {
+      if (isGameplayRoad(r)) continue;
+      const w = Math.max(.3, (r.l * 3.25 + 1.6) / 25);
+      const col = NET_COL[r.c] || NET_COL.residential;
+      const y = .15;
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const a = r.p[i], b = r.p[i + 1];
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+        if (mx < x0 || mz < z0 || mx >= x1 || mz >= z1) continue;
+        const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+        if (len < .03) continue;
+        const nx = -dz / len * w * .5, nz = dx / len * w * .5;
+        quad([a[0] - nx, y, a[1] - nz], [a[0] + nx, y, a[1] + nz],
+             [b[0] + nx, y, b[1] + nz], [b[0] - nx, y, b[1] - nz], [0, 1, 0], col, -.72);
+      }
+    }
   }
 
   function markings(x0, z0, x1, z1, roadAt) {
@@ -2151,6 +2197,7 @@ const Sofia3D = (() => {
     markings(x0, z0, x1, z1, roadAt);
     tramTracks(x0, z0, x1, z1);
     patches(x0, z0, x1, z1, roadAt, paved);
+    minorStreets(x0, z0, x1, z1);
     uploadLayer(c.g, c, 'g');
     out = null;
   }
@@ -2277,35 +2324,25 @@ const Sofia3D = (() => {
      lane count; each one is a flat ribbon of asphalt as wide as its lanes.
      It is one static layer, laid under the city, so the streets are there
      whether or not the player has reached that part of the map. */
-  let netChunk = null;
   const NET_COL = {
     trunk: rgb('#33363b'), primary: rgb('#383b41'), secondary: rgb('#3f4248'),
-    tertiary: rgb('#464950'), residential: rgb('#4d5057'), unclassified: rgb('#4d5057'),
-    living_street: rgb('#565961'), pedestrian: rgb('#9a917e')
+    tertiary: rgb('#464950'), residential: rgb('#5b6069'), unclassified: rgb('#5b6069'),
+    living_street: rgb('#62666e'), pedestrian: rgb('#9a917e')
   };
-
-  function buildNetwork() {
-    if (typeof SOFIA_ROADS === 'undefined') return;
-    out = [];
+  /* the minor streets are drawn in the ground layer (minorStreets); this
+     one-off count is the diagnostic the tests and the debug overlay read */
+  let netVerts = 0;
+  function countNetwork() {
+    if (typeof SOFIA_ROADS === 'undefined') return 0;
+    let n = 0;
     for (const r of SOFIA_ROADS) {
-      /* the gameplay streets are drawn by the tile layer below; here we only
-         add the minor ways that are too narrow to build along */
       if (isGameplayRoad(r)) continue;
-      const w = (r.l * 3.25 + 1.6) / 25;
-      const col = NET_COL[r.c] || NET_COL.residential;
-      const y = .03;
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1];
-        const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-        if (len < .03) continue;
-        const nx = -dz / len * w * .5, nz = dx / len * w * .5;
-        quad([a[0] - nx, y, a[1] - nz], [a[0] + nx, y, a[1] + nz],
-             [b[0] + nx, y, b[1] + nz], [b[0] - nx, y, b[1] - nz], [0, 1, 0], col);
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= .03) n += 6;
       }
     }
-    if (!netChunk) netChunk = {};
-    uploadLayer(out, netChunk, 'v');
-    out = null;
+    return n;
   }
 
   function build() {
@@ -2315,7 +2352,7 @@ const Sofia3D = (() => {
     const paved = (x, y) => roadAt(x - 1, y) || roadAt(x + 1, y) || roadAt(x, y - 1) || roadAt(x, y + 1);
 
     if (!farChunk) farScenery();
-    if (!netChunk) buildNetwork();
+    if (!netVerts) netVerts = countNetwork();
 
     /* which square each building stands in, and which squares it touches.
        Numbers, not strings: this runs on every placement and a tag string per
@@ -2431,7 +2468,6 @@ const Sofia3D = (() => {
       if (c.gn) bind(c.gbuf, c.gn);
       if (c.n) bind(c.buf, c.n);
     }
-    if (netChunk && netChunk.n) bind(netChunk.buf, netChunk.n);
     if (farChunk && farChunk.n) bind(farChunk.buf, farChunk.n);
   }
 
@@ -4967,7 +5003,7 @@ const Sofia3D = (() => {
         triangles: totalV / 10 / 3,
         shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext,
         crowd: lastCrowd, traffic: lastTraffic,
-        network: netChunk ? netChunk.n / 10 : 0
+        network: netVerts
       };
     },
     /* the traffic as the sprite pass sees it, for the suite */

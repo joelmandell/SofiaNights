@@ -1081,7 +1081,10 @@ class Renderer {
             c.fillRect(fx + 2.4 * z, fy + 1.2 * z, 1.4 * z, 1.4 * z);
           }
         }
-        if (g.road[k]) {
+        /* a tram-only tile is a rail bed, not a street: the 3D view draws
+           the real rails, so the board leaves it as green with no grey road */
+        const asphalt = g.realRoad[k] || (g.road[k] && !g.track[k]);
+        if (asphalt) {
           c.drawImage(tileCanvas(g.road[k] === 2 ? 'yellow' : 'road'), sx - HW * z - bl, sy - bl, bw, bh);
           // kerbs where the street meets grass
           const nb = [[0, -1, sx, sy + this.hh * z, sx + HW * z, sy + this.hh * z, sx - HW * z, sy + this.hh * z],
@@ -1092,7 +1095,8 @@ class Renderer {
           for (const [dx, dy, x1, y1, x2, y2] of nb) {
             const nx = x + dx, ny = y + dy;
             if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
-            if (g.road[g.idx(nx, ny)] || g.blocked[g.idx(nx, ny)]) continue;
+            const nk = g.idx(nx, ny);
+            if (g.realRoad[nk] || (g.road[nk] && !g.track[nk]) || g.blocked[nk]) continue;
             c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
           }
           if (y === 48 && g.road[k] === 1) {
@@ -1121,6 +1125,40 @@ class Renderer {
       }
     }
     if (g.rival) this.drawRivalLand(r);
+  }
+
+  /* the road tiles are one-tile diamonds; a diagonal street leaves a notch
+     between them. Draw a strip between the centres of every pair of touching
+     street tiles so the network reads as a continuous street, not a
+     checkerboard of grey diamonds. */
+  drawRoadLinks(r) {
+    const c = this.ctx, g = this.g, z = this.z;
+    const asphalt = (x, y) => {
+      if (x < 0 || y < 0 || x >= GRID || y >= GRID) return false;
+      const k = g.idx(x, y);
+      return !!(g.realRoad[k] || (g.road[k] && !g.track[k]));
+    };
+    c.save();
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(133,125,113,.96)';
+    c.lineWidth = Math.max(1.2, .56 * HW * z);
+    const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1]];
+    for (let y = r.y0; y <= r.y1; y++) {
+      for (let x = r.x0; x <= r.x1; x++) {
+        if (!asphalt(x, y)) continue;
+        const ax = x + .5, ay = y + .5;
+        const sx = (ax - ay) * HW * z + this.cam.x, sy = (ax + ay) * this.hh * z + this.cam.y;
+        for (const [dx, dy] of dirs) {
+          if (!asphalt(x + dx, y + dy)) continue;
+          const bx = x + dx + .5, by = y + dy + .5;
+          c.beginPath();
+          c.moveTo(sx, sy);
+          c.lineTo((bx - by) * HW * z + this.cam.x, (bx + by) * this.hh * z + this.cam.y);
+          c.stroke();
+        }
+      }
+    }
+    c.restore();
   }
 
   drawRivalLand(r) {
@@ -2441,6 +2479,7 @@ class Renderer {
     this.drawSky();
     const r = this.visibleRange();
     this.drawGround(r);
+    this.drawRoadLinks(r);
     this.drawRealRoads(r);
     this.drawRealTraffic();
     this.drawSnow(r);

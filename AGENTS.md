@@ -52,18 +52,24 @@ chromium`). They load `game/index.html` over `file://`.
 - `game/js/landmarks.js` — the 24 landmark drawings, registered via `sprite()`.
 - `game/js/world.js` — `Game`: grid arrays (`occ`, `road`, `blocked`, `cov`),
   placement rules, the turn engine, save/load (`localStorage`, key
-  `sofianights.save.v1`, payload `v: 2`, `roadsVersion: 2`), `TAX_SCALE`,
+  `sofianights.save.v1`, payload `v: 2`, `roadsVersion: 3`), `TAX_SCALE`,
   `TURN_SEC`, `RACE_TARGET`. `road` is the real OSM grid: `markRealRoads()`
   rasterises `SOFIA_ROADS` with a Bresenham line into `realRoad`, keeping only
-  `isGameplayRoad()` ways (trunk/primary/secondary/tertiary, named residential,
-  pedestrian). `canPlace`, `canMoveTo` and `paint` reject those tiles; service
-  alleys and unnamed lanes stay decorative. `migratePlacement()` lifts an old
-  save's buildings off the new streets and clears props that now stand on one.
+  `isGameplayRoad()` ways (trunk/primary/secondary/tertiary, pedestrian, and
+  residential ways longer than six tiles). Short residential stubs, service
+  alleys and unnamed lanes stay decorative. `canPlace`, `canMoveTo` and
+  `paint` reject those tiles. A save older than `roadsVersion: 3` rebuilds
+  `road` from `realRoad` instead of keeping its stale grid (the old cross or
+  the every-residential grid of 3.20, which covered ~43% of the board and
+  looked like a grey checkerboard). `migratePlacement()` lifts an old save's
+  buildings off the new streets and clears props that now stand on one.
 - `game/js/rival.js` — `Rival`: Plovdiv's territory mask (`Uint8Array`), its own
   1×1 buildings, prestige growth, `endTurn(game)`, and `buyoutCost`.
 - `game/js/render.js` — `Renderer`: camera, sky, ground tiles, depth-sorted
   objects, weather, day/night overlay, adaptive quality (`setQuality`, drops DPR
-  below 42 fps).
+  below 42 fps). `drawGround()` paints only real/player roads (not tram-only
+  tiles); `drawRoadLinks()` joins the centres of touching road tiles so a
+  one-tile diagonal street is a continuous ribbon, not a row of diamonds.
 - `game/js/ui.js` — HUD, dock categories, build ghost, sheets, modals, input.
 - `game/js/main.js` — boot, RAF loop, `window.SofiaNights` bridge
   (`save`, `handleBack`), and `window.__sn` (game/renderer/UI/SFX) used by the
@@ -390,6 +396,12 @@ So changing `person()` alone changes nothing you can see on a device. Change
   `renderer` directly and must never own simulation state. The static city mesh
   is rebuilt in `build()`; people, cars and the tram are rebuilt into a reused
   dynamic buffer every frame in `actors()` and drawn with instancing.
+- **Roads read as streets, not tiles.** `groundTiles()` draws the tile roads
+  and `roadLinks()` joins the centres of touching tiles; `minorStreets()` puts
+  the decorative OSM ways into the ground layer at y=.15 (above the .11 kerb)
+  with a negative emissive so snow does not erase them. A static ribbon layer
+  below the kerb was invisible; do not put the minor streets back under the
+  pavement.
 - **The glass is the board's glass.** `gestures()` in `render3d.js` binds the
   pointer events on `#gl3d`: one finger pans, two pinch and pan together, a tap
   picks a tile, a double tap zooms, the wheel zooms at the cursor. It must not
