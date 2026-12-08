@@ -1314,7 +1314,7 @@ const UI = {
     if(!Sofia3D.firstPerson)return;
     const p=SofiaWalk.pose;
     const deg=(Math.round(p.heading*180/Math.PI)+360)%360;
-    const source=p.follow&&p.source!=='manual'?T('walk_heading_sensor'):T('walk_heading_manual');
+    const source=p.follow&&p.source!=='manual'&&performance.now()-p.sensorTime<3000?T('walk_heading_sensor'):T('walk_heading_manual');
     const status=source+' · '+deg+'°'+(p.blocked?' · '+T('walk_blocked'):'');
     const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;
     $('#walk-view-steps').textContent=T(Steps.on?'walk_steps_off':'walk_steps_on');
@@ -1340,6 +1340,12 @@ const UI = {
     this.refreshHUD();
     $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
     if (this.sheetB) this.renderSheet(this.sheetB);
+    $('#btn-first-person').title=T('first_person');$('#btn-first-person').setAttribute('aria-label',T('first_person'));
+    $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
+    $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
+    $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
+    $('#walk-view-exit').textContent=T('walk_exit');$('#walk-view-hint').textContent=T('walk_hint');
+    if(Sofia3D.firstPerson)this.refreshFirstPerson();
   },
 
   /* ---------------- landmark & level ---------------- */

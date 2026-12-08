@@ -307,7 +307,7 @@ public class MainActivity extends Activity {
                     double deg = (Math.toDegrees(Math.atan2(east,north)) + 360.0) % 360.0;
                     if (Double.isNaN(deg) || Double.isInfinite(deg)) return;
                     headingSent = now;
-                    web.evaluateJavascript("window.SofiaWalk&&SofiaWalk.heading(" + deg + ")", null);
+                    web.evaluateJavascript("window.SofiaWalk&&window.SofiaWalk.heading(" + deg + ")", null);
                 }
                 @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
             };

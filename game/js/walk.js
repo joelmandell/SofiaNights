@@ -102,7 +102,7 @@ const WalkCamera = (() => {
         bob+=(desiredBob-bob)*(1-Math.exp(-dt*15));
       },
       get active(){return active;},
-      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending};}
+      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending,sensorTime:lastSensor};}
     };
   }
   return {create,browserHeading,EYE,STRIDE};

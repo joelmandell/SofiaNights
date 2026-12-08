@@ -41,7 +41,8 @@ const Sofia3D = (() => {
 
   const firstPerson=()=>typeof SofiaWalk!=='undefined'&&SofiaWalk.active;
   const cameraFov=()=>firstPerson()?1.02:FOV;
-  const cameraNear=()=>firstPerson()?.025:CAM_NEAR;
+  const cameraNear=()=>firstPerson()?.035:CAM_NEAR;
+  const cameraFar=()=>firstPerson()?110:CAM_FAR;
   let overview=null;
   const camEye = () => {
     if(firstPerson()){const p=SofiaWalk.pose;return [p.x,p.height,p.y];}
@@ -55,7 +56,7 @@ const Sofia3D = (() => {
     const view = lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]);
     const halfH = Math.tan(cameraFov() / 2) * cam.dist;
     const proj = cam.persp
-      ? perspective(cameraFov(), w / h, cameraNear(), CAM_FAR)
+      ? perspective(cameraFov(), w / h, cameraNear(), cameraFar())
       : ortho(-halfH * w / h, halfH * w / h, -halfH, halfH, CAM_NEAR, CAM_FAR);
     return mul(proj, view);
   }
@@ -606,6 +607,9 @@ const Sofia3D = (() => {
       }
       return;
     }
+    // A real street-level camera can legitimately face an empty sky or wall.
+    // Keep the missing-mesh check above; defer pixel-spread probing until overview.
+    if(firstPerson())return;
     if (!probeAt) { probeAt = now + 1200; return; }
     if (now < probeAt) return;
     probeAt = now + 1800;
@@ -3783,7 +3787,7 @@ const Sofia3D = (() => {
         if (sprites) continue;
         const far = Math.hypot(p.x - cam.tx, p.y - cam.tz) > nearR;
         /* every fifth walker has company: a crew, a couple, a pair of friends */
-        const pair = (i++ % 5) === 2;
+        const pair = !firstPerson() && (i++ % 5) === 2;
         if (ext && far) {
           pushPerson(p, 0, 0);
           if (pair) pushPerson(p, .13, .13);
@@ -4265,7 +4269,7 @@ const Sofia3D = (() => {
     gl.uniform1f(aoLoc.radius, .38);
     gl.uniform1f(aoLoc.k, 2.4);
     gl.uniform1f(aoLoc.near, cameraNear());
-    gl.uniform1f(aoLoc.far, CAM_FAR);
+    gl.uniform1f(aoLoc.far, cameraFar());
     gl.uniform1f(aoLoc.tan, Math.tan(cameraFov() / 2));
     gl.uniform1f(aoLoc.ortho, cam.persp ? 0 : 1);
     gl.uniform1f(aoLoc.halfH, Math.tan(cameraFov() / 2) * cam.dist);
@@ -4373,7 +4377,8 @@ const Sofia3D = (() => {
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
-        if (!firstPerson() && PED_SHEET.ready >= PED_SHEET.n) continue;
+        // actors() already emitted procedural walkers in street-level mode.
+        if (firstPerson() || PED_SHEET.ready >= PED_SHEET.n) continue;
         pushPerson(p);
         if ((i++ % 5) === 2) pushPerson(p, .13, .13);
       }
