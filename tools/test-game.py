@@ -493,6 +493,7 @@ JS = r"""
     const x0 = R.tramX();
     const q = R.makePed(x0 + 2.2, 49.6);
     q.state = 'walk'; q.dest = null; q.photoSpot = false; q.tx = x0 + 2.2; q.ty = 47.0;
+    q.sp = .8;   /* the walker's pace is random; fix it so the test is not */
     R.peds.push(q);
     let hit = false;
     for (let i = 0; i < 420; i++) {
@@ -561,6 +562,10 @@ JS = r"""
   ok('the plot is marked as built', geo.built(pth) === true);
 
   /* ---------------- the tramway ---------------- */
+  /* the live feed replaces the simulated fleet when it answers, which makes
+     these numbers depend on the network; the sim is what is under test */
+  try { SofiaLive.stop(); } catch (e) {}
+  Trams.setLive(null);
   const tr = Trams;
   ok('the real lines are on the board', tr.routes.length >= 12, tr.routes.map(r => r.num));
   ok('a line keeps its real number and its name', tr.routes.every(r => r.num && r.name && r.stops.length > 1));

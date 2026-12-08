@@ -19,10 +19,15 @@ function rng(seed) {
     return s / 4294967296;
   };
 }
+/* a stable pseudo-random number for a tile. The multiply has to stay in
+   int32: as a double it runs past 2^53 and the low bits — the ones that carry
+   the spread — are lost, which flattened the top half of the range and left
+   the scatter of trees and bushes with nothing to draw */
 function hash2(x, y) {
-  let h = x * 374761393 + y * 668265263;
-  h = (h ^ (h >> 13)) * 1274126177;
-  return ((h ^ (h >> 16)) >>> 0) / 4294967296;
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 }
 
 /* ---- colour helpers ---- */

@@ -94,6 +94,7 @@ const Sofia3D = (() => {
     precision highp float;
     uniform vec3 uFogCol; uniform float uNight; uniform vec3 uEye;
     uniform sampler2D uShadow; uniform float uShadowOn; uniform vec2 uShadowTexel; uniform float uFogK;
+    uniform float uActor;
     uniform vec3 uSun;
     uniform vec3 uSunCol;
     /* weather lying on the surfaces: snow whitens what faces the sky, rain
@@ -113,6 +114,11 @@ const Sofia3D = (() => {
     }
     float lit(vec3 p, float slope) {
       if (uShadowOn < 0.5) return 1.0;
+      /* a walker and a car are drawn into the shadow map so the street keeps
+         their shadows, but they must not read that map back: their own panes
+         and panels sit a few millimetres apart, and the map tears the surface
+         into slivers */
+      if (uActor > 0.5) return 1.0;
       float bias = 0.0016 + 0.009 * slope;
       float sum = 0.0;
       for (int i = -1; i <= 1; i++) {
@@ -2086,11 +2092,12 @@ const Sofia3D = (() => {
 
   /* trees along the pavement, cached per tile so a placement copies foliage
      instead of re-lathing it */
-  function streetTrees(x0, z0, x1, z1, roadAt, paved, blocked) {
+  function streetTrees(x0, z0, x1, z1, roadAt, paved, blocked, props) {
     for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
       if (roadAt(x, y) || !paved(x, y)) continue;
-      if ((x * 5 + y * 3) % 11 !== 0) continue;
+      if ((x * 5 + y * 3) % 15 !== 0) continue;
       if (blocked && blocked(x, y)) continue;
+      if (props && props.has(x * 128 + y)) continue;
       const key = x * 128 + y;
       let ent = treeCache.get(key);
       if (ent === undefined) {
@@ -2120,14 +2127,16 @@ const Sofia3D = (() => {
     out = null;
   }
 
-  function buildCity(c, k, roadAt, paved, list, blocked, lod) {
+  function buildCity(c, k, roadAt, paved, list, blocked, lod, props) {
     const t0 = performance.now();
     detail = lod === undefined ? 1 : lod;
     let pieces = null;
     out = [];
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
-    streetTrees(x0, z0, x1, z1, roadAt, paved, blocked);
+    const propTiles = props && props.length ? new Set(props.map(q => q.x * 128 + q.y)) : null;
+    streetTrees(x0, z0, x1, z1, roadAt, paved, blocked, propTiles);
+    if (props && props.length) scatterProps(props, roadAt, blocked, !detail);
     if (detail) { tramFurniture(x0, z0, x1, z1); tramStops(x0, z0, x1, z1); }
     for (const b of list) {
       const key = b.type + '|' + b.id + '|' + b.level + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
@@ -2250,6 +2259,16 @@ const Sofia3D = (() => {
        Numbers, not strings: this runs on every placement and a tag string per
        building per tile was most of what was left of the cost. */
     const groups = new Map(), extra = new Map(), blockedAt = new Map(), blockTiles = new Set();
+    /* the trees and bushes of the open ground, sorted into the square that
+       will draw them; the 2D board shows them, so the 3D city has to as well */
+    const propGroups = new Map(), propSig = new Map();
+    for (const p of g.props) {
+      const ck = chunkKey(p.x + .5, p.y + .5);
+      let arr = propGroups.get(ck);
+      if (!arr) propGroups.set(ck, arr = []);
+      arr.push(p);
+      propSig.set(ck, Math.imul((propSig.get(ck) || 2166136261) ^ (p.x * 131 + p.y * 7 + typeId(p.kind)), 16777619));
+    }
     const blocked = (x, y) => x >= 0 && y >= 0 && x < N && y < N && blockTiles.has(x * 128 + y);
     /* a square must also rebuild when a wall lands just across its border */
     const blockOlder = (k, tiles, n) => {
@@ -2316,10 +2335,12 @@ const Sofia3D = (() => {
          when it is far: same city, fewer triangles where nobody can see them */
       c.k = k;
       const lod = lodWanted(c, cam.tx, cam.tz);
-      const sig = Math.imul(h ^ (extra.get(k) || 0) ^ (shadowOK ? 1 : 2) ^ (meshRev * 0x9e37) ^ (lod ? 0x51 : 0x9d), 16777619);
+      const sig = Math.imul(h ^ (extra.get(k) || 0) ^ (shadowOK ? 1 : 2) ^ (meshRev * 0x9e37) ^
+                             (lod ? 0x51 : 0x9d) ^ (propSig.get(k) || 0), 16777619);
       if (c.sig !== sig) {
         const mine = blockedAt.get(k);
-        buildCity(c, k, roadAt, paved, list, mine ? ((x, y) => mine.has(x * 128 + y)) : null, lod);
+        buildCity(c, k, roadAt, paved, list, mine ? ((x, y) => mine.has(x * 128 + y)) : null, lod,
+                  propGroups.get(k));
         c.sig = sig;
         built++;
         builtParts = { k, n: list.length, ...c.parts };
@@ -2335,6 +2356,8 @@ const Sofia3D = (() => {
     used.clear();
     for (const k of treeCache.keys()) if (!treeUsed.has(k)) treeCache.delete(k);
     treeUsed.clear();
+    for (const k of propCache.keys()) if (!propUsed.has(k)) propCache.delete(k);
+    propUsed.clear();
   }
 
   /* the squares in front of the camera, nearest first */
@@ -2351,8 +2374,8 @@ const Sofia3D = (() => {
 
 
   /* a smooth-shaded ball: the foliage on a tree, the head of a fountain */
-  function sphere(cx, cy, cz, r, col) {
-    const seg = 8, rings = 5;
+  function sphere(cx, cy, cz, r, col, seg, rings) {
+    seg = seg || 8; rings = rings || 5;
     const at = (t, a) => {
       const s = Math.sqrt(Math.max(0, 1 - t * t)), c = Math.cos(a);
       return [[cx + c * s * r, cy + t * r, cz + Math.sin(a) * s * r], [c * s, t, Math.sin(a) * s]];
@@ -2371,23 +2394,125 @@ const Sofia3D = (() => {
   }
 
   function tree(x, z, s) {
-    cylinder(x, z, .11, .62 * s, .055 * s, 8, rgb('#6f5237'));
-    sphere(x, 1.02 * s, z, .40 * s, rgb('#4e7a3e'));
-    sphere(x - .16 * s, .88 * s, z + .1 * s, .28 * s, rgb('#5d8a49'));
-    sphere(x + .17 * s, .92 * s, z - .12 * s, .26 * s, rgb('#46703a'));
+    cylinder(x, z, .11, .62 * s, .055 * s, 3, rgb('#6f5237'));
+    sphere(x, 1.02 * s, z, .40 * s, rgb('#4e7a3e'), 4, 3);
+    sphere(x - .13 * s, .88 * s, z + .08 * s, .25 * s, rgb('#5d8a49'), 3, 2);
+  }
+
+  /* a chestnut: taller, wider, and the paler green of a tree in flower */
+  function chestnut(x, z, s) {
+    cylinder(x, z, .1, .78 * s, .07 * s, 3, rgb('#6b4f35'));
+    sphere(x, 1.24 * s, z, .48 * s, rgb('#5c8a42'), 4, 3);
+    sphere(x - .18 * s, 1.06 * s, z + .11 * s, .30 * s, rgb('#6f9c50'), 4, 2);
+    sphere(x + .02 * s, 1.44 * s, z + .04 * s, .25 * s, rgb('#77a556'), 4, 2);
+  }
+
+  /* a spruce: stacked skirts, dark, the tree of the Vitosha foothills */
+  function pine(x, z, s) {
+    const h = 2.15 * s;
+    cylinder(x, z, 0, h * .4, .05 * s, 4, rgb('#5b4531'));
+    for (let i = 0; i < 3; i++) {
+      const y = h * (.2 + i * .24), r = (.33 - i * .08) * s;
+      cone(x, z, y, r, h * .40, 6, rgb(['#2c4c31', '#335838', '#3a613d'][i]));
+    }
+  }
+
+  /* a bush: three low balls, the size of a hedge clump */
+  function bushProp(x, z, s) {
+    sphere(x, .17 * s, z, .19 * s, rgb('#4d7a3b'), 4, 3);
+    sphere(x - .13 * s, .13 * s, z + .07 * s, .14 * s, rgb('#5d8a49'), 3, 2);
+  }
+
+  /* ---------- the trees and bushes of the empty city ----------
+     The 2D board scatters a tree or a bush on the open ground and draws it at
+     the middle of its tile; the 3D city draws the same thing at the same place
+     and the same size, so a park looks like the same park in both views. */
+  const propCache = new Map(), propUsed = new Set();
+  /* far away a tree is a trunk and a cone: a hundred triangles of foliage on
+     a square that small is spent where nobody can see it */
+  function propMesh(p, cheap) {
+    const keep = out;
+    out = [];
+    const s = p.s || 1, x = p.x + .5, z = p.y + .5;
+    if (cheap) {
+      if (p.kind === 'bush') {
+        cylinder(x, z, 0, .3 * s, .2 * s, 4, rgb('#4d7a3b'));
+      } else {
+        cylinder(x, z, 0, .45 * s, .05 * s, 4, rgb('#6f5237'));
+        cone(x, z, .4 * s, .34 * s, 1.15 * s, 5, rgb(p.kind === 'pine' ? '#2f5233' : '#4e7a3e'));
+      }
+    } else if (p.kind === 'pine') pine(x, z, s * 1.25);
+    else if (p.kind === 'chestnut') chestnut(x, z, s * 1.1);
+    else if (p.kind === 'bush') bushProp(x, z, s * 1.3);
+    else tree(x, z, s * 1.15);
+    const v = out;
+    out = keep;
+    return v;
+  }
+
+  function scatterProps(props, roadAt, blocked, cheap) {
+    for (const p of props) {
+      if (roadAt(p.x, p.y)) continue;
+      if (blocked && blocked(p.x, p.y)) continue;
+      const key = p.x * 128 + p.y + (cheap ? 999999 : 0);
+      let ent = propCache.get(key);
+      if (!ent || ent.kind !== p.kind || ent.s !== p.s) {
+        ent = { kind: p.kind, s: p.s, v: propMesh(p, cheap) };
+        propCache.set(key, ent);
+      }
+      propUsed.add(key);
+      if (ent.v.length <= 8192) out.push.apply(out, ent.v);
+      else for (let i = 0; i < ent.v.length; i += 8192) out.push.apply(out, ent.v.slice(i, i + 8192));
+    }
   }
 
   /* ---------- the street ---------- */
   /* one unit is about eight metres, so a walker is a quarter of a tile tall */
   const PED_S = .52;
-  function person(p, dx, dz) {
+
+  /* A tapered tube between two points. Four faces, shaded by the face normal
+     against the sun: a leg is a cylinder, and a cylinder is what a person is
+     made of. `flat` squashes the section across the axis, which is how a chest
+     is wider than it is deep. */
+  function limb(a, b, w0, w1, col, flat, ax, az) {
+    let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const L = Math.hypot(ux, uy, uz) || 1;
+    ux /= L; uy /= L; uz /= L;
+    /* the section's own axes: the caller's, when it has one (a chest is wide
+       across the shoulders and thin through them), otherwise any pair that is
+       not parallel to the limb */
+    let rx, rz;
+    if (ax !== undefined) { rx = ax; rz = az; }
+    else if (Math.abs(uz) > .9) { rx = 1; rz = 0; }
+    else { rx = 0; rz = 1; }
+    let cx = uy * rz - uz * 0, cy = uz * rx - ux * rz, cz = ux * 0 - uy * rx;
+    const cl = Math.hypot(cx, cy, cz) || 1;
+    cx /= cl; cy /= cl; cz /= cl;
+    const dx = cy * uz - cz * uy, dy = cz * ux - cx * uz, dz = cx * uy - cy * ux;
+    const f = flat || 1, sd = sun.dir;
+    const A = [], B = [];
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+      A.push([a[0] + (cx * sx + dx * sz) * w0, a[1] + (cy * sx + dy * sz) * w0 * f, a[2] + (cz * sx + dz * sz) * w0]);
+      B.push([b[0] + (cx * sx + dx * sz) * w1, b[1] + (cy * sx + dy * sz) * w1 * f, b[2] + (cz * sx + dz * sz) * w1]);
+    }
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const mx = (A[i][0] + A[j][0]) * .5 - a[0], my = (A[i][1] + A[j][1]) * .5 - a[1], mz = (A[i][2] + A[j][2]) * .5 - a[2];
+      const ml = Math.hypot(mx, my, mz) || 1;
+      const nx = mx / ml, ny = my / ml, nz = mz / ml;
+      const lit = .8 + .28 * Math.max(0, nx * sd[0] + ny * sd[1] + nz * sd[2]);
+      quad(A[i], A[j], B[j], B[i], [nx, ny, nz], shade(col, lit));
+    }
+  }
+
+  /* the walker as it was: eight blocks, for the people too far off to have a
+     gait. Cheap enough to draw a whole avenue of them. */
+  function personFar(p, dx, dz) {
     const x = p.x + (dx || 0), y = p.y + (dz || 0), k = PED_S;
     const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
     const hair = rgb(p.hr || '#3a2f2b');
-    const seed = Math.abs((p.ph * 1000) | 0);
-    const wet = game && (game.weather === 'rain' || game.weather === 'storm');
     const step = Math.sin(p.ph) * .05 * k;
-    const hw = .055 * k, aw = .02 * k;
+    const hw = .055 * k;
     box(x - hw, y - .028 * k + step, x - .014 * k, y + .028 * k + step, 0, .3 * k, trouser, false);
     box(x + .014 * k, y - .028 * k - step, x + hw, y + .028 * k - step, 0, .3 * k, trouser, false);
     box(x - .058 * k, y - .05 * k, x + .058 * k, y + .05 * k, .28 * k, .7 * k, shirt, false);
@@ -2395,15 +2520,107 @@ const Sofia3D = (() => {
     box(x + .058 * k, y - .028 * k + step * .6, x + .075 * k, y + .028 * k + step * .6, .4 * k, .7 * k, shirt, false);
     box(x - .04 * k, y - .04 * k, x + .04 * k, y + .04 * k, .7 * k, .93 * k, skin, false);
     box(x - .043 * k, y - .043 * k, x + .043 * k, y + .043 * k, .9 * k, 1 * k, hair, false);
-    if (seed % 3 === 0) box(x + .05 * k, y - .03 * k, x + .075 * k, y + .03 * k, .32 * k, .6 * k, rgb('#6b5a44'), false);
-    if (wet && seed % 2 === 0) {
-      box(x - .008 * k, y - .008 * k, x + .008 * k, y + .008 * k, 1 * k, 1.5 * k, rgb('#5b5b60'), false);
-      dome(x, y, 1.48 * k, .42 * k, .18 * k, 8, rgb(seed % 4 === 0 ? '#2f3a4a' : '#7a3a3a'));
+  }
+
+  /* A walker, near enough to see: hips, a chest that narrows at the waist,
+     shoulders, two legs with knees that bend, two arms that swing against
+     them, a neck, a head, hair, and whatever it is carrying. Turned to the
+     heading the sim gave it, so a person walking east faces east. */
+  function person(p, dx, dz, far) {
+    if (far) { personFar(p, dx, dz); return; }
+    const x = p.x + (dx || 0), z = p.y + (dz || 0);
+    const k = PED_S * (p.hgt || 1);
+    const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
+    const hair = rgb(p.hr || '#3a2f2b');
+    const shoe = rgb('#2a2830');
+    const wet = game && (game.weather === 'rain' || game.weather === 'storm');
+    const sd = p.seed === undefined ? (p.seed = (Math.abs(p.ph * 977) | 0) % 97 / 97) : p.seed;
+
+    const fx = p.fx || 0, fz = p.fy || 1;
+    const rx = -fz, rz = fx;
+    const moving = !p.idle;
+    const amp = moving ? 1 : .16;
+    const sw = Math.sin(p.ph) * amp;
+    const bob = moving ? Math.abs(Math.cos(p.ph)) * .014 * k : 0;
+    const hipY = .47 * k + bob, shY = .78 * k + bob;
+    const hipW = .072 * k, shW = .102 * k;
+
+    /* hips and chest: one tapered tube each, so the waist is narrower than the
+       shoulders and the coat is not a crate */
+    limb([x, hipY + .045 * k, z], [x, hipY - .01 * k, z], hipW * 1.02, hipW * .92, trouser, .74, rx, rz);
+    limb([x, hipY, z], [x, shY, z], hipW * .95, shW, shirt, .70, rx, rz);
+
+    /* legs: hip to knee to ankle, the knee bending as the leg comes forward */
+    for (const s of [-1, 1]) {
+      const phase = s > 0 ? sw : -sw;
+      const hx = x + rx * hipW * .55 * s, hz = z + rz * hipW * .55 * s;
+      const th = phase * .62;
+      const kx = hx + fx * Math.sin(th) * .235 * k, ky = hipY - Math.cos(th) * .235 * k;
+      const kz = hz + fz * Math.sin(th) * .235 * k;
+      const sh = th - Math.max(0, phase) * .75;
+      const ay = Math.max(.030 * k, ky - Math.cos(sh) * .215 * k);
+      const ax = kx + fx * Math.sin(sh) * .215 * k, az = kz + fz * Math.sin(sh) * .215 * k;
+      limb([hx, hipY, hz], [kx, ky, kz], .050 * k, .040 * k, trouser, .95);
+      limb([kx, ky, kz], [ax, ay, az], .038 * k, .030 * k, trouser, .95);
+      /* the shoe points where the walker is going */
+      limb([ax - fx * .022 * k, .021 * k, az - fz * .022 * k],
+           [ax + fx * .055 * k, .021 * k, az + fz * .055 * k], .026 * k, .021 * k, shoe, 1.15);
+    }
+
+    /* arms: the sleeve to the elbow, then the forearm, swinging against the
+       legs; a third of the crowd has the sleeves rolled up */
+    const bare = sd > .66;
+    for (const s of [-1, 1]) {
+      const phase = s > 0 ? -sw : sw;
+      const sx = x + rx * shW * .92 * s, sz = z + rz * shW * .92 * s;
+      const th = phase * .52;
+      const ex = sx + fx * Math.sin(th) * .17 * k, ey = shY - .02 * k - Math.cos(th) * .17 * k;
+      const ez = sz + fz * Math.sin(th) * .17 * k;
+      const fo = th + .42;
+      const hx2 = ex + fx * Math.sin(fo) * .155 * k, hy2 = ey - Math.cos(fo) * .155 * k;
+      const hz2 = ez + fz * Math.sin(fo) * .155 * k;
+      limb([sx, shY - .01 * k, sz], [ex, ey, ez], .034 * k, .027 * k, shirt, .9);
+      limb([ex, ey, ez], [hx2, hy2, hz2], .026 * k, .021 * k, bare ? skin : shirt, .9);
+      box(hx2 - .016 * k, hz2 - .016 * k, hx2 + .016 * k, hz2 + .016 * k, hy2 - .022 * k, hy2 + .01 * k, skin, false);
+    }
+
+    /* neck and head */
+    limb([x, shY, z], [x, shY + .045 * k, z], .028 * k, .026 * k, skin, 1);
+    const hy = shY + .105 * k;
+    sphere(x, hy, z, .055 * k, skin);
+    /* hair: a cap on top, longer at the back for some, a hat for a few */
+    if (sd < .18) {
+      cylinder(x, z, hy + .020 * k, hy + .030 * k, .072 * k, 8, rgb('#2f2a26'));
+      dome(x, z, hy + .028 * k, .052 * k, .042 * k, 8, rgb('#2f2a26'));
+    } else {
+      dome(x, z, hy + .004 * k, .057 * k, .052 * k, 8, hair);
+      if (sd > .52) {
+        /* the hair falls to the collar at the back of the head */
+        const bx = x - fx * .034 * k, bz = z - fz * .034 * k;
+        box(bx - .030 * k, bz - .030 * k, bx + .030 * k, bz + .030 * k, hy - .055 * k, hy + .008 * k, hair, false);
+      }
+    }
+
+    /* what the walker carries: a shoulder bag on one side, a shopping bag on
+       the other, and a camera up to the face when it is taking the picture */
+    if (sd > .3 && sd < .55) {
+      const bx = x + rx * .075 * k, bz = z + rz * .075 * k;
+      box(bx - .026 * k, bz - .022 * k, bx + .026 * k, bz + .022 * k, hipY - .10 * k, hipY + .03 * k, rgb('#6b5a44'), false);
+    } else if (sd < .14) {
+      const bx = x + rx * .075 * k, bz = z + rz * .075 * k;
+      box(bx - .030 * k, bz - .026 * k, bx + .030 * k, bz + .026 * k, hipY - .13 * k, hipY + .01 * k, rgb('#c8c2b0'), false);
+    }
+    if (p.photo > 0) {
+      const cx2 = x + fx * .045 * k, cz2 = z + fz * .045 * k;
+      box(cx2 - .030 * k, cz2 - .030 * k, cx2 + .030 * k, cz2 + .030 * k, hy - .03 * k, hy + .03 * k, rgb('#2b2f38'), false);
+    }
+    if (wet && sd < .5) {
+      const hx3 = x + rx * .075 * k, hz3 = z + rz * .075 * k;
+      cylinder(hx3, hz3, hy - .02 * k, hy + .30 * k, .006 * k, 5, rgb('#5b5b60'));
+      dome(hx3, hz3, hy + .28 * k, .155 * k, .07 * k, 10, rgb(sd < .25 ? '#2f3a4a' : '#7a3a3a'));
     }
   }
 
-  /* how far each car has driven, in radians of wheel spin. The renderer keeps
-     this beside the simulation rather than in it. */
   const spinOf = new WeakMap();
   function wheelAngle(c) {
     let s = spinOf.get(c);
@@ -2416,52 +2633,124 @@ const Sofia3D = (() => {
     return s.a;
   }
 
+  /* A car body is not a crate with a lid: the cabin is narrower than the
+     body, it starts behind the bonnet and ends before the boot, and the
+     windscreen rakes back. Built in the car's own frame — `u` along the road,
+     `v` across it — so a car heading east and a car heading north are the same
+     code. */
+  function carFrame(px, pz, ux, uz) {
+    const vx = -uz, vz = ux;
+    const at = (u, v) => [px + ux * u + vx * v, pz + uz * u + vz * v];
+    return { px, pz, ux, uz, vx, vz, at };
+  }
+
+  function carBox(F, u0, u1, v0, v1, y0, y1, col, em) {
+    const [a0, a1] = F.at(u0, v0), [b0, b1] = F.at(u0, v1);
+    const [c0, c1] = F.at(u1, v1), [d0, d1] = F.at(u1, v0);
+    quad([a0, y1, a1], [b0, y1, b1], [c0, y1, c1], [d0, y1, d1], [0, 1, 0], shade(col, 1.06), em);
+    quad([a0, y0, a1], [d0, y0, d1], [d0, y1, d1], [a0, y1, a1], [F.ux, 0, F.uz], shade(col, .97), em);
+    quad([c0, y0, c1], [b0, y0, b1], [b0, y1, b1], [c0, y1, c1], [-F.ux, 0, -F.uz], shade(col, .9), em);
+    quad([b0, y0, b1], [a0, y0, a1], [a0, y1, a1], [b0, y1, b1], [F.vx, 0, F.vz], shade(col, .87), em);
+    quad([d0, y0, d1], [c0, y0, c1], [c0, y1, c1], [d0, y1, d1], [-F.vx, 0, -F.vz], shade(col, .82), em);
+  }
+
+  /* a pane of glass standing in a face of the car, a hair proud of it */
+  function carGlass(F, u0, u1, v, y0, y1, col, em) {
+    const [a0, a1] = F.at(u0, v), [b0, b1] = F.at(u1, v);
+
+
+    quad([a0, y0, a1], [b0, y0, b1], [b0, y1, b1], [a0, y1, a1], [F.vx, 0, F.vz], col, em);
+  }
+
   function car(c) {
-    const col = rgb(c.col), h = c.axis === 'h';
+    const h = c.axis === 'h';
     const px = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
     const pz = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
-    const L = h ? .27 : .13, W = h ? .13 : .27;
-    const glass = rgb('#1d2833'), wheel = rgb('#232326'), chrome = rgb('#b9bec2');
-    box(px - L, pz - W, px + L, pz + W, .05, .21, col, false);
-    box(px - L * .58, pz - W * .84, px + L * .58, pz + W * .84, .21, .33, shade(col, 1.06), false);
-    /* windscreen and side glass, then the roof */
-    box(px - L * .5, pz - W * .74, px + L * .5, pz + W * .74, .22, .32, glass, false);
-    box(px - L * .46, pz - W * .7, px + L * .46, pz + W * .7, .33, .345, shade(col, 1.02), false);
-    /* wheels, and a hub marker that orbits the axle so the car reads as rolling */
-    const spin = wheelAngle(c), cs = Math.cos(spin) * .034, sn = Math.sin(spin) * .034;
-    const hub = rgb('#8d9296');
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const wx = px + sx * L * .62, wz = pz + sz * W * .92;
-      box(wx - (h ? .055 : .022), wz - (h ? .022 : .055),
-          wx + (h ? .055 : .022), wz + (h ? .022 : .055), 0, .085, wheel, false);
-      const mx = wx + (h ? cs : 0), mz = wz + (h ? 0 : cs), my = .0425 + sn;
-      box(mx - .012, mz - .012, mx + .012, mz + .012, my - .012, my + .012, hub, false);
+    const ux = h ? c.dir : 0, uz = h ? 0 : c.dir;
+    const F = carFrame(px, pz, ux, uz);
+
+    const col = rgb(c.col);
+    const glass = rgb('#1b242d'), tyre = rgb('#1d1d20'), hub = rgb('#9aa0a5');
+    const chrome = rgb('#c3c8cb'), dark = rgb('#23272c');
+    const night = sun.night;
+    const lit = night > .25;
+    const kind = c.kind || 'sedan';
+    const L = kind === 'van' ? .31 : .28, W = kind === 'van' ? .135 : .125;
+
+    /* wheels first: the body sits on them, and a tyre buried in the sill is a
+       car on its belly */
+    const spin = wheelAngle(c), cs = Math.cos(spin) * .030, sn = Math.sin(spin) * .030;
+    const wu = L * .62;
+    for (const s2 of [-1, 1]) for (const wv of [-1, 1]) {
+      const v = wv * (W - .008);
+      carBox(F, s2 * wu - .050, s2 * wu + .050, v - .026, v + .026, 0, .104, tyre);
+      carBox(F, s2 * wu - .024, s2 * wu + .024, v - .030, v + .030, .034, .074, hub);
+      const [mx, mz] = F.at(s2 * wu + cs * .7, v);
+      box(mx - .009, mz - .009, mx + .009, mz + .009, .050 + sn, .058 + sn, dark, false);
     }
-    /* lamps: white ahead, red behind, and a pool of light on the road at night */
-    const fx = h ? px + L * c.dir : px, fz = h ? pz : pz + L * c.dir;
-    const lampCol = sun.night > .25 ? [1, .95, .78] : chrome;
-    const backCol = sun.night > .25 ? [1, .3, .24] : rgb('#8d3b34');
+
+    /* the body: a sill, a shoulder, then the cabin stepped in from both sides
+       and set back from the bonnet */
+    const belt = kind === 'van' ? .255 : .225;
+    carBox(F, -L, L, -W, W, .095, belt, col);
+    if (kind === 'van') {
+      carBox(F, -L, L * .80, -W + .006, W - .006, belt, .44, col);
+      carBox(F, -L + .02, L * .78, -W + .002, W - .002, .44, .468, shade(col, 1.03));
+      for (const s2 of [-1, 1]) {
+        const v = s2 * (W - .004);
+        carGlass(F, -L * .74, L * .30, v, .30, .40, glass, lit ? .7 : 0);
+        carGlass(F, L * .34, L * .56, v, .30, .40, glass, lit ? .7 : 0);
+      }
+      /* the windscreen of a van stands nearly upright */
+      const [wa, wb] = F.at(L * .78, 0);
+      quad([wa - F.vx * (W - .02), .30, wb - F.vz * (W - .02)],
+           [wa + F.vx * (W - .02), .30, wb + F.vz * (W - .02)],
+           [wa + F.ux * .022 + F.vx * (W - .03), .41, wb + F.uz * .022 + F.vz * (W - .03)],
+           [wa + F.ux * .022 - F.vx * (W - .03), .41, wb + F.uz * .022 - F.vz * (W - .03)],
+           [F.ux, .2, F.uz], glass, lit ? .85 : 0);
+    } else {
+      const cu0 = kind === 'hatch' ? -L * .66 : -L * .50;
+      const cu1 = L * .20;
+      carBox(F, cu0, cu1, -W + .022, W - .022, belt, .350, shade(col, 1.01));
+      carBox(F, cu0 + .012, cu1 - .012, -W + .017, W - .017, .356, .372, shade(col, 1.05));
+      /* side glass, standing clear of the cabin so it cannot fight with it,
+         with the pillars left standing between the panes */
+      /* the greenhouse is one band of dark glass; the pillars stand proud of
+         it as their own boxes, which keeps every pane a real hole in a real
+         frame instead of a sheet laid a millimetre off a wall */
+      carBox(F, cu0, cu1, -W + .022, W - .022, belt, .350, glass);
+      carBox(F, cu0 + .010, cu0 + .026, -W + .012, W - .012, belt + .004, .352, shade(col, .95));
+      carBox(F, cu1 - .026, cu1 - .010, -W + .012, W - .012, belt + .004, .352, shade(col, .95));
+      carBox(F, cu0 + (cu1 - cu0) * .46, cu0 + (cu1 - cu0) * .46 + .014, -W + .014, W - .014, belt + .004, .352, shade(col, .92));
+      /* wing mirrors on stalks */
+      for (const s2 of [-1, 1]) {
+        const [mx, mz] = F.at(cu1 - .01, s2 * (W + .012));
+        carBox(F, cu1 - .028, cu1 - .008, s2 * (W + .004), s2 * (W + .026), belt + .026, belt + .050, shade(col, .92));
+      }
+    }
+    /* lamps, grille, plate */
+    const lampCol = lit ? [1, .95, .78] : chrome;
+    const backCol = lit ? [1, .3, .24] : rgb('#8d3b34');
     for (const s2 of [-1, 1]) {
-      const ox = h ? 0 : s2 * W * .62, oz = h ? s2 * W * .62 : 0;
-      box(fx + ox - .022, fz + oz - .022, fx + ox + .022, fz + oz + .022, .11, .17, lampCol, false, sun.night * .95);
-      const bx = h ? px - L * c.dir : px, bz = h ? pz : pz - L * c.dir;
-      box(bx + ox - .018, bz + oz - .018, bx + ox + .018, bz + oz + .018, .12, .17, backCol, false, sun.night * .7);
+      carBox(F, L - .045, L, s2 * (W - .075), s2 * (W - .022), .105, .165, lampCol, night * .95);
+      carBox(F, -L, -L + .04, s2 * (W - .07), s2 * (W - .018), .115, .17, backCol, night * .7);
     }
-    if (sun.night > .3) {
+    carBox(F, L - .012, L + .002, -W * .42, W * .42, .09, .175, dark);
+    carBox(F, L - .008, L + .004, -W * .22, W * .22, .085, .115, rgb('#e8e6dd'));
+    carBox(F, -L - .004, -L + .008, -W * .22, W * .22, .085, .115, rgb('#e8e6dd'));
+
+    if (night > .3) {
       const reach = 1.5;
-      const q = h
-        ? [[fx, fz - W * .7], [fx + c.dir * reach, fz - W * .9], [fx + c.dir * reach, fz + W * .9], [fx, fz + W * .7]]
-        : [[fx - W * .7, fz], [fx - W * .9, fz + c.dir * reach], [fx + W * .9, fz + c.dir * reach], [fx + W * .7, fz]];
+      const [fx2, fz2] = F.at(L, 0);
+      const q = [[fx2 - F.vx * W * .7, fz2 - F.vz * W * .7],
+                 [fx2 - F.vx * W * .9 + F.ux * reach, fz2 - F.vz * W * .9 + F.uz * reach],
+                 [fx2 + F.vx * W * .9 + F.ux * reach, fz2 + F.vz * W * .9 + F.uz * reach],
+                 [fx2 + F.vx * W * .7, fz2 + F.vz * W * .7]];
       quad([q[0][0], .03, q[0][1]], [q[1][0], .03, q[1][1]],
-           [q[2][0], .03, q[2][1]], [q[3][0], .03, q[3][1]], [0, 1, 0], [1, .93, .72], .5 * sun.night);
+           [q[2][0], .03, q[2][1]], [q[3][0], .03, q[3][1]], [0, 1, 0], [1, .93, .72], .5 * night);
     }
   }
 
-  /* ---------- number plates ----------
-     A tram has to say which tram it is. Text in the city shader would mean a
-     second vertex format for every triangle in the city, so the numbers live
-     in a small atlas instead and the plates are drawn after the city with
-     their own program: one texture, one extra draw call a frame. */
   const DECAL = { cols: 4, rows: 4, cell: 128, map: new Map(), tex: null };
   let decalProg = null, decalLoc = null, decalBuf = null;
   let decalV = [];
@@ -2771,9 +3060,11 @@ const Sofia3D = (() => {
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
-        person(p);
+        /* the joints of a walker are wasted on a figure ten pixels tall */
+        const far = Math.hypot(p.x - cam.tx, p.y - cam.tz) > 24;
+        person(p, 0, 0, far);
         /* every fifth walker has company: a crew, a couple, a pair of friends */
-        if ((i++ % 5) === 2) person(p, .13, .13);
+        if ((i++ % 5) === 2) person(p, .13, .13, far);
       }
     }
     for (const c of renderer.cars) car(c);
@@ -3378,7 +3669,12 @@ const Sofia3D = (() => {
     gl.uniform1f(loc.bump, bump ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
     drawCity(eye);
+    /* the people and the cars of the street are painted, not built: a brick
+       course wrapped round a coat reads as stripes */
+    if (loc.bump) gl.uniform1f(loc.bump, 0);
+    if (loc.actor) gl.uniform1f(loc.actor, 1);
     bind(dbuf, dynV.length);
+    if (loc.actor) gl.uniform1f(loc.actor, 0);
     drawInstanced(mvp, sk);
     drawDecals(mvp);
 
@@ -3594,6 +3890,7 @@ const Sofia3D = (() => {
         snow: gl.getUniformLocation(prog, 'uSnow'), wet: gl.getUniformLocation(prog, 'uWet'),
         brick: gl.getUniformLocation(prog, 'uBrick'), stone: gl.getUniformLocation(prog, 'uStone'),
         tile: gl.getUniformLocation(prog, 'uTile'), bump: gl.getUniformLocation(prog, 'uBump'),
+        actor: gl.getUniformLocation(prog, 'uActor'),
         pos: gl.getAttribLocation(prog, 'aPos'), nrm: gl.getAttribLocation(prog, 'aNrm'),
         col: gl.getAttribLocation(prog, 'aCol'), em: gl.getAttribLocation(prog, 'aEm')
       };

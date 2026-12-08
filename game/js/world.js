@@ -53,6 +53,9 @@ class Game {
     this.markTracks();
     this.generate();
     this.seedCity();
+    /* the trees are scattered before the streets are cut, and one standing in
+       the middle of the boulevard is a tree in the wrong place */
+    this.props = this.props.filter(q => !this.road[this.idx(q.x, q.y)]);
     this.rival = new Rival(this);
     this.recomputeCoverage();
     this.updateHappiness();

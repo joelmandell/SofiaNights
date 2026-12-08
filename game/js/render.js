@@ -260,6 +260,12 @@ class Renderer {
       x, y, tx: t.x, ty: t.y,
       state: 'walk', dest: null, qSlot: -1, timer: 0, tourist: Math.random() < .18,
       sp: .5 + Math.random() * .6, ph: Math.random() * 6.28,
+      /* how close it got to its target, and how long it has been stuck there:
+         a crowd that closes round a door must not hold anyone for ever */
+      prog: Infinity, stuck: 0, qStuck: 0,
+      /* which way it is facing, and how tall it is: the 3D city turns a
+         walker to its heading and gives it its own build */
+      fx: 0, fy: 1, hgt: .94 + Math.random() * .13,
       sh: PED_SHIRT[(Math.random() * PED_SHIRT.length) | 0],
       tr: PED_TROUSER[(Math.random() * PED_TROUSER.length) | 0],
       hr: PED_HAIR[(Math.random() * PED_HAIR.length) | 0],
@@ -590,6 +596,15 @@ class Renderer {
     this.flashes = this.flashes.filter(f => f.t < 2.6);
     if (this.peds.some(p => p.gone)) {
       const gone = this.peds.filter(p => p.gone).length;
+      /* a walker that left on the tram is still standing in whatever queue it
+         had joined, and the line behind it never moves again: take it out */
+      for (const p of this.peds) {
+        if (!p.gone || !p.dest || !p.dest.queue) continue;
+        const i = p.dest.queue.indexOf(p);
+        if (i < 0) continue;
+        p.dest.queue.splice(i, 1);
+        for (let k = 0; k < p.dest.queue.length; k++) p.dest.queue[k].qSlot = k;
+      }
       this.peds = this.peds.filter(p => !p.gone);
       for (let k = 0; k < gone; k++) {
         const a = this.randomWalkTile();
@@ -610,8 +625,18 @@ class Renderer {
 
     // cars
     if (!this.cars.length) {
+      /* the traffic of a Sofia street: mostly white and silver, a van or two,
+         and the odd taxi */
+      const fleet = [
+        { col: '#e8e4dc', kind: 'sedan' }, { col: '#b9bfc4', kind: 'hatch' },
+        { col: '#2f3a4a', kind: 'sedan' }, { col: '#c9483c', kind: 'hatch' },
+        { col: '#d9b23e', kind: 'van' }, { col: '#3b5f43', kind: 'sedan' },
+        { col: '#7d8288', kind: 'van' }
+      ];
       for (let k = 0; k < 5; k++) {
-        this.cars.push({ axis: k % 2 ? 'v' : 'h', p: Math.random(), dir: Math.random() < .5 ? -1 : 1, sp: .045 + Math.random() * .04, col: ['#c9483c', '#4a7aa8', '#e8e4dc', '#5a6a4a', '#d9a63e'][k] });
+        const f = fleet[k % fleet.length];
+        this.cars.push({ axis: k % 2 ? 'v' : 'h', p: Math.random(), dir: Math.random() < .5 ? -1 : 1,
+          sp: .045 + Math.random() * .04, col: f.col, kind: f.kind });
       }
     }
     const hGreen = trafficPhase(this.g.vt, 0).green;
@@ -1126,7 +1151,7 @@ class Renderer {
     const d = this.doorOf(b);
     const n = Math.hypot(d.ox, d.oy) || 1;
     const ux = d.ox / n, uy = d.oy / n;
-    const gap = .52 + i * .40;
+    const gap = .56 + i * .46;
     const cands = [
       [d.x + ux * gap, d.y + uy * gap],
       [d.x - uy * gap * .85, d.y + ux * gap * .85],   // the line turns the corner
@@ -1194,6 +1219,7 @@ class Renderer {
     const steppingIn = !inRoad && !committed && (this.onCarriageway(nx, ny) || this.onTrack(ny)) &&
                        (this.vehicleNear(nx, ny, 2.6) || capBlocks);
     if (p.boarding || p.off > 0 || (!this.vehicleAt(lx, ly) && !steppingIn)) {
+      if (step > 1e-4) { p.fx = dx / d; p.fy = dy / d; }
       p.x = nx; p.y = ny; p.ph += dt * 7; p.wait = 0;
       if (p.off > 0) p.off -= dt;
     } else {
@@ -1243,6 +1269,7 @@ class Renderer {
 
   pedNewWalk(p) {
     p.state = 'walk'; p.dest = null; p.qSlot = -1; p.timer = 0; p.photo = 0;
+    p.prog = Infinity; p.stuck = 0; p.qStuck = 0;
     if (p.tourist && Math.random() < .6) {
       const spots = this.photoSpots();
       if (spots.length) {
@@ -1319,8 +1346,18 @@ class Renderer {
       p.idle = true;
       const d = this.moveTo(p, slot.x, slot.y, dt, .12);
       if (d < .14) {
+        p.qStuck = 0;
         p.timer -= dt;
         if (p.qSlot === 0 && p.timer <= 0) this.pedServed(p);
+      } else if (d < p.prog - .02) { p.prog = d; p.qStuck = 0; }
+      else if ((p.qStuck += dt) > 6) {
+        /* eight deep at a kiosk and the line has not moved: leave it */
+        const i = b.queue.indexOf(p);
+        if (i >= 0) b.queue.splice(i, 1);
+        for (let k = 0; k < b.queue.length; k++) b.queue[k].qSlot = k;
+        p.qStuck = 0;
+        this.pedNewWalk(p);
+        this.pedShove(p);
       }
       return;
     }
@@ -1340,6 +1377,23 @@ class Renderer {
     if (d < .28) {
       if (p.dest) this.pedArrive(p);
       else this.pedNewWalk(p);
+      return;
+    }
+    /* a jam has no owner, so give up on the errand rather than stand in it */
+    if (d < p.prog - .02) { p.prog = d; p.stuck = 0; }
+    else if ((p.stuck += dt) > 2.4) { this.pedNewWalk(p); this.pedShove(p); }
+  }
+
+  /* step out of the knot: a short push at right angles to where it was going,
+     which is what actually breaks a ring of people leaning on each other */
+  pedShove(p) {
+    const a = p.ph * 1.7;
+    for (const sgn of [1, -1]) {
+      const nx = p.x + Math.cos(a) * sgn * .12, ny = p.y + Math.sin(a) * sgn * .12;
+      if (this.walkable(nx, ny) && !this.onCarriageway(nx, ny) && !this.onTrack(ny)) {
+        p.x = nx; p.y = ny;
+        return;
+      }
     }
   }
 
