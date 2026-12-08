@@ -240,6 +240,10 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
 | --- | --- |
 | <img src="docs/screenshots/30-3d-snow.png" width="220"> | <img src="docs/screenshots/31-3d-nevsky.png" width="220"> |
 
+| The tramway, on the rails it really runs on |
+| --- |
+| <img src="docs/screenshots/33-3d-trams.png" width="480"> |
+
 | The horizon, Vitosha behind the roofs |
 | --- |
 | <img src="docs/screenshots/32-3d-horizon.png" width="480"> |

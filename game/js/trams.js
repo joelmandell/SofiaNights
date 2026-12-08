@@ -29,6 +29,9 @@ const Trams = (() => {
     }).filter(p => p.len > 3);
     return { num: r.num, id: r.id, color: r.color, name: r.name, paths, stops: r.stops };
   }).filter(r => r.paths.length);
+  /* every line starts its run at a different point of the street, or four
+     lines sharing a corridor would leave the depot as one convoy */
+  routes.forEach((r, i) => { r.phase = (i * .37) % 1; });
 
   /* where a stop sits along a path: the nearest point on the polyline */
   function project(path, x, y) {
@@ -73,7 +76,7 @@ const Trams = (() => {
         for (let i = 0; i < n; i++) {
           fleet.push({
             route: r, path: p, dir: dir === 0 ? 1 : -1,
-            s: (p.len * (i + .5)) / n, dwell: 0, at: null,
+            s: p.len * ((((i + .5) / n) + r.phase) % 1), dwell: 0, at: null,
             /* a little jitter so two lines on the same street do not run nose
                to tail for ever */
             speed: SPEED * (.9 + .2 * ((i * 37 + dir * 11) % 7) / 7)

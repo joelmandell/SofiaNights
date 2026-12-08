@@ -2576,6 +2576,13 @@ const Sofia3D = (() => {
      a lit window band after dark and its number on the front. */
   const TRAM_BODY = rgb('#f2ecdb'), TRAM_SKIRT = rgb('#e0b04a'), TRAM_BAND = rgb('#a8322a');
   const TRAM_WIN = rgb('#26333d'), TRAM_ROOF = rgb('#9aa1a6'), TRAM_GEAR = rgb('#5d6469');
+  /* the fleet is not one livery: the Tatras are cream with a red band, the
+     newer cars come in blue, and a row of identical coaches reads as a train */
+  const TRAM_LIVERY = [
+    { band: TRAM_BAND, body: TRAM_BODY, skirt: TRAM_SKIRT },
+    { band: rgb('#1f4f8f'), body: rgb('#eef1f4'), skirt: rgb('#d9dee2') },
+    { band: rgb('#8f2020'), body: rgb('#efe4cf'), skirt: rgb('#c9a253') }
+  ];
 
   function tramCar(t, far) {
     const len = Math.hypot(t.dx, t.dy) || 1;
@@ -2584,9 +2591,10 @@ const Sofia3D = (() => {
        tram and right for a city seen from above */
     const L = .64, W = .175, H = .46;
     const lit = sun.night > .3;
-    obox(t.x, t.y, ux, uz, L, W, .075, .15, TRAM_SKIRT);
-    obox(t.x, t.y, ux, uz, L, W, .15, .225, TRAM_BAND);
-    obox(t.x, t.y, ux, uz, L, W, .225, H, TRAM_BODY);
+    const lv = TRAM_LIVERY[(t.num || 1) % TRAM_LIVERY.length];
+    obox(t.x, t.y, ux, uz, L, W, .075, .15, lv.skirt);
+    obox(t.x, t.y, ux, uz, L, W, .15, .225, lv.band);
+    obox(t.x, t.y, ux, uz, L, W, .225, H, lv.body);
     /* The window band is a face on the side of the coach, not a box round it:
        a box would z-fight the body it is a window into. Doors are the gaps
        between the panes, so the band is drawn in runs. */
