@@ -131,9 +131,13 @@ from a perspective camera you can orbit, tap and build in.
    2D board runs down the boulevard is drawn in 3D too, on the same street and
    the same schedule, with its own rails under it. Done: the crossroads at the
    middle of the board carries the same four signals the 2D board hangs on its
-   corners, and no other junction does. Done: the rows of hazy blocks outside
-   the board sit far enough out and low enough to read as a horizon rather than
-   as buildings somebody forgot to paint in the 2D view.
+   corners, and no other junction does, sized to the street instead of to the
+   camera. Done: a car is only drawn where the line runs over a street, and
+   the street through the same crossroads carries a line of its own, so the
+   two meet at the junction instead of the network stopping at one road.
+   Done: the rows of hazy blocks outside the board sit far enough out and low
+   enough to read as a horizon rather than as buildings somebody forgot to
+   paint in the 2D view.
 
 7. **People you can tell apart.** Done: one body for every walker, near or
    far - tapered limbs, a chest narrower than the shoulders, a head with a

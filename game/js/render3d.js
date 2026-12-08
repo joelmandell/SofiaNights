@@ -3008,6 +3008,46 @@ const Sofia3D = (() => {
     }
   }
 
+  /* the paved stretch of one street, in tiles: the cross line runs down the
+     column through the same crossroads the boulevard runs across */
+  function streetSpan(col) {
+    const g = renderer && renderer.g;
+    if (!g) return null;
+    let a = 48, b = 48;
+    if (g.road[g.idx(col, a)] !== 1) return null;
+    while (a > 0 && g.road[g.idx(col, a - 1)] === 1) a--;
+    while (b < GRID - 1 && g.road[g.idx(col, b + 1)] === 1) b++;
+    const s = g.unlockedSize(), o = (GRID - s) / 2;
+    const lo = Math.max(a + .5, o + 1.4), hi = Math.min(b + .5, o + s - 1.4);
+    return hi - lo > 3 ? [lo, hi] : null;
+  }
+
+  /* is there a street under this point? the real lines cross ground the
+     player has not built on, and a car standing in a field reads as a bug */
+  function onStreet(x, z) {
+    const g = renderer && renderer.g;
+    if (!g) return true;
+    const ix = Math.round(x), iz = Math.round(z);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const px = ix + dx, pz = iz + dz;
+        if (px < 0 || pz < 0 || px >= GRID || pz >= GRID) continue;
+        if (g.road[g.idx(px, pz)]) return true;
+      }
+    }
+    return false;
+  }
+
+  function crossTrack(a, b) {
+    const x = TRAM_V, y = TRAM.y + .022;
+    quad([x - TRAM.bed, TRAM.y, a], [x + TRAM.bed, TRAM.y, a],
+         [x + TRAM.bed, TRAM.y, b], [x - TRAM.bed, TRAM.y, b], [0, 1, 0], TRAM_COL.bed, -.35);
+    for (const o of [-TRAM.gauge, TRAM.gauge]) {
+      quad([x + o - .022, y, a], [x + o + .022, y, a],
+           [x + o + .022, y, b], [x + o - .022, y, b], [0, 1, 0], TRAM_COL.rail, -.2);
+    }
+  }
+
   function tramCar(t, far) {
     const len = Math.hypot(t.dx, t.dy) || 1;
     const ux = t.dx / len, uz = t.dy / len;
@@ -3120,12 +3160,33 @@ const Sofia3D = (() => {
         }
       }
     }
+    /* The lines that reach this board are the real Sofia ones, and most of
+       each runs over land the player has not built on: only a car whose
+       stretch of line lies over a street is drawn. */
     for (const t of Trams.list()) {
       const dx = t.x - cam.tx, dz = t.y - cam.tz;
       const d2 = dx * dx + dz * dz;
       if (d2 > reach * reach) continue;
+      if (!onStreet(t.x, t.y)) continue;
       tramCar(t, d2 > near);
       if (++drawn >= 22) break;
+    }
+    /* The cross line: the same crossroads, the street that runs the other
+       way, so the two lines meet and the network reaches the rest of the
+       city instead of stopping at one street. */
+    const span = streetSpan(Math.round(TRAM_V));
+    if (span) {
+      const [lo, hi] = span, len = hi - lo;
+      const t = performance.now() / 1000, v = 3.2;
+      crossTrack(lo, hi);
+      for (let i = 0; i < 2; i++) {
+        const dir = i ? -1 : 1;
+        const s = (((t * v + i * len * .5) % len) + len) % len;
+        const z = dir > 0 ? lo + s : hi - s;
+        const d = Math.hypot(TRAM_V - cam.tx, z - cam.tz);
+        if (d > reach) continue;
+        tramCar({ num: i ? '7' : '1', x: TRAM_V, y: z, dx: 0, dy: dir, stopped: false }, d > near);
+      }
     }
     stopDecals();
   }
@@ -3143,7 +3204,7 @@ const Sofia3D = (() => {
   function signalHead(x, z, nx, nz, phase, y0) {
     /* the housing stands proud of the pole, and the lenses stand proud of
        the housing: a lamp drawn flush disappears into the box */
-    const depth = .075, half = .055, hh = .105;
+    const depth = .045, half = .034, hh = .045;
     const alongX = Math.abs(nx) > .5;
     const cx = x + nx * depth * .5, cz = z + nz * depth * .5;
     const ex = alongX ? depth * .5 : half, ez = alongX ? half : depth * .5;
@@ -3154,13 +3215,13 @@ const Sofia3D = (() => {
         y0 + hh * 1.86, y0 + hh * 2, SIG.hood, false);
     const cols = [SIG.red, SIG.amber, SIG.green];
     const lit = [phase.red, phase.amber, phase.green];
-    const r = .030;
+    const r = .013;
     for (let i = 0; i < 3; i++) {
       const y = y0 + hh * (1.62 - i * .62);
       const c = lit[i] ? cols[i] : SIG.off;
-      const lx = x + nx * (depth + .006), lz = z + nz * (depth + .006);
-      box(lx - (alongX ? .007 : r), lz - (alongX ? r : .007),
-          lx + (alongX ? .007 : r), lz + (alongX ? r : .007),
+      const lx = x + nx * (depth + .004), lz = z + nz * (depth + .004);
+      box(lx - (alongX ? .004 : r), lz - (alongX ? r : .004),
+          lx + (alongX ? .004 : r), lz + (alongX ? r : .004),
           y - r, y + r, c, false, lit[i] ? 1.15 : 0);
     }
   }
@@ -3179,9 +3240,9 @@ const Sofia3D = (() => {
     let drawn = 0;
     for (const [cx, cz] of TL_CORNERS) {
       if (Math.hypot(cx - cam.tx, cz - cam.tz) > reach) continue;
-      cylinder(cx, cz, 0, .52, .026, 6, SIG.pole);
-      signalHead(cx, cz, 1, 0, hPhase, .31);
-      signalHead(cx, cz, 0, 1, vPhase, .19);
+      cylinder(cx, cz, 0, .34, .013, 6, SIG.pole);
+      signalHead(cx, cz, 1, 0, hPhase, .215);
+      signalHead(cx, cz, 0, 1, vPhase, .115);
       drawn++;
     }
     lastSignals = drawn;
