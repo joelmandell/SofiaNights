@@ -286,9 +286,23 @@ installed ones.
 
 - GitHub rejects a second asset with the same name on a release (HTTP 422).
   Delete the old asset first, then upload.
+- `POST /releases` with a `target_commitish` of a bare SHA returns 422
+  ("tag_name is not a valid tag"); pass a branch name (`main`) instead.
+- Delete a release that shipped a visible bug rather than leaving it up: the
+  download page sorts by date, and people install the newest APK they see.
 - Move the tag when you rebuild: `git tag -f v<ver> HEAD && git push -f origin refs/tags/v<ver>`.
 - Currency is **euro** (Bulgaria adopted it in 2026). The internal resource key is
   still `coins`, but every label and glyph shows `€`.
+
+## The tramway in 3D
+
+The lines are the real Sofia ones, cut to the unlocked board, so most of each
+crosses land the player has not built on. The 2D board draws them as map
+lines and that reads fine; in 3D a car standing in a field reads as a bug.
+`render3d.js` therefore draws a car only where `onStreet()` finds paving
+within a tile, and gives the street through the same crossroads a line of its
+own (`streetSpan`/`crossTrack`) so the two meet at the junction. Do not filter
+`Trams.fit` itself — the 2D network and its tests need the whole line.
 
 ## Traffic and pedestrians
 
