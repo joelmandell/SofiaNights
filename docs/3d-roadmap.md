@@ -124,6 +124,24 @@ from a perspective camera you can orbit, tap and build in.
    isometric city is the fallback and the alternate view, and the choice is
    saved with the save file.
 
+6. **A city you can see the edges of.** Done: the tram lines are the real
+   Sofia ones, but each is cut at the edge of the board the player has
+   unlocked, so a car never runs out over the empty land; the rails, the
+   catenary, the platforms and the stops are cut with them. Done: the tram the
+   2D board runs down the boulevard is drawn in 3D too, on the same street and
+   the same schedule, with its own rails under it. Done: the crossroads at the
+   middle of the board carries the same four signals the 2D board hangs on its
+   corners, and no other junction does. Done: the rows of hazy blocks outside
+   the board sit far enough out and low enough to read as a horizon rather than
+   as buildings somebody forgot to paint in the 2D view.
+
+7. **People you can tell apart.** Done: one body for every walker, near or
+   far - tapered limbs, a chest narrower than the shoulders, a head with a
+   face, and clothes that answer the weather: a coat, a scarf, a beanie and a
+   cap when it is cold, bare arms and a dress when it is warm. Still open:
+   faces that read at a distance, and a crowd that walks around each other
+   instead of through.
+
 ## What not to do
 
 - Do not fork the simulation. Both renderers must read the same `game` state; the

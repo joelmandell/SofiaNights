@@ -567,7 +567,12 @@ JS = r"""
   try { SofiaLive.stop(); } catch (e) {}
   Trams.setLive(null);
   const tr = Trams;
-  ok('the real lines are on the board', tr.routes.length >= 12, tr.routes.map(r => r.num));
+  /* the lines are the real ones, but only the stretch of each that runs
+     through the city the player has: nothing drives out over the fields */
+  const cb = (() => { const us = __sn.game.unlockedSize(); const o = (GRID - us) / 2 - 2; return [o, o + us + 4]; })();
+  const inside = tr.routes.every(r => r.paths.every(pth => pth.pts.every(q =>
+    q[0] >= cb[0] - .01 && q[0] <= cb[1] + .01 && q[1] >= cb[0] - .01 && q[1] <= cb[1] + .01)));
+  ok('the lines stop at the edge of the city', tr.routes.length >= 4 && inside, tr.routes.map(r => r.num));
   ok('a line keeps its real number and its name', tr.routes.every(r => r.num && r.name && r.stops.length > 1));
   ok('the rails are the real ones, cut to the board', TRAM_RAILS.length > 100 &&
      TRAM_RAILS.every(([a, b]) => a[0] > -6 && a[0] < GRID + 6 && a[1] > -6 && a[1] < GRID + 6), TRAM_RAILS.length);
@@ -586,7 +591,8 @@ JS = r"""
     }
   }
   const bothWays = Object.keys(seenDir).filter(k => seenDir[k].up && seenDir[k].down);
-  ok('the trams run in both directions', bothWays.length >= 8, { lines: bothWays.length, of: Object.keys(seenDir).length });
+  ok('the trams run in both directions', bothWays.length === Object.keys(seenDir).length && bothWays.length >= 4,
+     { lines: bothWays.length, of: Object.keys(seenDir).length });
 
   /* they stay on the rails, and they call at the platforms */
   const onRail = (() => {

@@ -93,6 +93,12 @@
           Music.setWeather(game.weather, game.nightFactor() < .5);
         }
         game.tick(dt);
+        /* the lines are cut to the city the player has unlocked, so a tram
+           is never out past the last street */
+        const us = game.unlockedSize();
+        /* two tiles past the last street, so a line visibly arrives and
+           leaves instead of stopping in the middle of the pavement */
+        Trams.fit((GRID - us) / 2 - 2, (GRID - us) / 2 + us + 2);
         Trams.update(dt);
         renderer.update(dt);
         renderer.draw();
@@ -116,7 +122,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.10.0'
+      version: '3.11.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

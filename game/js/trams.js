@@ -17,21 +17,86 @@ const Trams = (() => {
   const SPACING = 26;       // tiles between trams on one direction of a line
   const MAX_PER_DIR = 3;
 
-  /* a route's paths come out of the feed as [x, y] pairs; keep the running
-     length so a tram can be placed by distance instead of by index */
-  const routes = TRAM_ROUTES.map(r => {
-    const paths = r.paths.map(pts => {
-      const cum = [0];
-      for (let i = 1; i < pts.length; i++) {
-        cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  /* the feed's own polylines, before anything is cut to the city */
+  const raw = TRAM_ROUTES.map(r => ({ num: r.num, id: r.id, color: r.color, name: r.name,
+                                      paths: r.paths, stops: r.stops }));
+  const routes = [];
+
+  /* Liang-Barsky: the stretch of one segment inside the square, or null */
+  function clipSeg(ax, ay, bx, by, lo, hi) {
+    let t0 = 0, t1 = 1;
+    const dx = bx - ax, dy = by - ay;
+    const p = [-dx, dx, -dy, dy], q = [ax - lo, hi - ax, ay - lo, hi - ay];
+    for (let i = 0; i < 4; i++) {
+      if (Math.abs(p[i]) < 1e-9) { if (q[i] < 0) return null; continue; }
+      const r = q[i] / p[i];
+      if (p[i] < 0) { if (r > t1) return null; if (r > t0) t0 = r; }
+      else { if (r < t0) return null; if (r < t1) t1 = r; }
+    }
+    return [t0, t1];
+  }
+
+  /* the part of a line that runs through the city the player has: a tram is
+     only worth watching where there are streets under it, so the line is cut
+     at the edge of the built board instead of crossing empty grass to
+     Knyazhevo and back */
+  function clipPath(pts, lo, hi) {
+    let best = null;
+    let cur = null;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+      const r = clipSeg(ax, ay, bx, by, lo, hi);
+      if (!r) { cur = null; continue; }
+      const p0 = [ax + (bx - ax) * r[0], ay + (by - ay) * r[0]];
+      const p1 = [ax + (bx - ax) * r[1], ay + (by - ay) * r[1]];
+      if (!cur) { cur = [p0, p1]; if (!best) best = cur; }
+      else cur.push(p1);
+      if (r[1] < 1 - 1e-6) cur = null;
+    }
+    return best;
+  }
+
+  function withLength(pts) {
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) {
+      cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    }
+    return { pts, cum, len: cum[cum.length - 1] };
+  }
+
+  let cityLo = null, cityHi = null;
+  function fit(lo, hi) {
+    if (lo === cityLo && hi === cityHi) return false;
+    cityLo = lo; cityHi = hi;
+    routes.length = 0;
+    for (const r of raw) {
+      const paths = [];
+      for (const pts of r.paths) {
+        const run = clipPath(pts, lo, hi);
+        if (!run) continue;
+        const p = withLength(run);
+        if (p.len > 3) paths.push(p);
       }
-      return { pts, cum, len: cum[cum.length - 1] };
-    }).filter(p => p.len > 3);
-    return { num: r.num, id: r.id, color: r.color, name: r.name, paths, stops: r.stops };
-  }).filter(r => r.paths.length);
-  /* every line starts its run at a different point of the street, or four
-     lines sharing a corridor would leave the depot as one convoy */
-  routes.forEach((r, i) => { r.phase = (i * .37) % 1; });
+      if (paths.length) routes.push({ num: r.num, id: r.id, color: r.color, name: r.name,
+                                      paths, stops: r.stops });
+    }
+    /* every line starts its run at a different point of the street, or four
+       lines sharing a corridor would leave the depot as one convoy */
+    routes.forEach((r, i) => { r.phase = (i * .37) % 1; });
+    for (const r of routes) {
+      for (const p of r.paths) {
+        p.stops = [];
+        for (const st of r.stops) {
+          const q = project(p, st.x, st.y);
+          if (q.d > 2.2) continue;      // that platform is not on this direction
+          p.stops.push({ s: q.s, n: st.n, x: st.x, y: st.y });
+        }
+        p.stops.sort((a, b) => a.s - b.s);
+      }
+    }
+    spawn();
+    return true;
+  }
 
   /* where a stop sits along a path: the nearest point on the polyline */
   function project(path, x, y) {
@@ -49,18 +114,6 @@ const Trams = (() => {
     return best;
   }
 
-  for (const r of routes) {
-    for (const p of r.paths) {
-      p.stops = [];
-      for (const s of r.stops) {
-        const q = project(p, s.x, s.y);
-        if (q.d > 2.2) continue;      // that platform is not on this direction
-        p.stops.push({ s: q.s, n: s.n, x: s.x, y: s.y });
-      }
-      p.stops.sort((a, b) => a.s - b.s);
-    }
-  }
-
   const fleet = [];
   let clock = 0;
   let live = null;          // { at, list } from js/live.js
@@ -72,6 +125,9 @@ const Trams = (() => {
       for (let dir = 0; dir < 2; dir++) {
         const p = r.paths[Math.min(dir, r.paths.length - 1)];
         if (!p) continue;
+        /* a line cut to a few streets has no room for two trams: one car
+           shuttling reads as a service, two nose to tail reads as a jam */
+        if (p.len < 24 && dir === 1) continue;
         const n = Math.max(1, Math.min(MAX_PER_DIR, Math.round(p.len / SPACING)));
         for (let i = 0; i < n; i++) {
           fleet.push({
@@ -85,7 +141,9 @@ const Trams = (() => {
       }
     }
   }
-  spawn();
+  /* until the board says how big the city is, keep every line: fit() cuts
+     them to the built square on the first frame */
+  fit(-1e4, 1e4);
 
   function pointAt(path, s) {
     const cum = path.cum;
@@ -185,6 +243,7 @@ const Trams = (() => {
 
   return {
     routes,
+    fit,
     update,
     list,
     setLive,

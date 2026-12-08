@@ -1917,6 +1917,16 @@ const Sofia3D = (() => {
      draw one track instead of eight on top of each other. The bed is a
      strip of asphalt, the rails are two bright lines either side of a
      paving band, and it all sits just above the road surface. */
+  /* a track is only worth laying where there is a city to run it through:
+     two tiles past the last street, which is where the lines themselves are
+     cut (js/main.js fits the network to the unlocked board) */
+  function inCity(x, z) {
+    const g = renderer && renderer.g;
+    if (!g) return true;
+    const s = g.unlockedSize(), o = (GRID - s) / 2;
+    return x >= o - 2 && z >= o - 2 && x <= o + s + 2 && z <= o + s + 2;
+  }
+
   /* the cross-section of the line, in tiles: a strip of asphalt a tile wide,
      the paving between the rails, and the two rails proud of both. The gauge
      is wider than life so the rails read from the camera's height. */
@@ -1992,6 +2002,7 @@ const Sofia3D = (() => {
       const [a, b] = [sg.a, sg.b];
       if (Math.max(a[0], b[0]) < x0 - 1.2 || Math.min(a[0], b[0]) > x1 + 1.2) continue;
       if (Math.max(a[1], b[1]) < z0 - 1.2 || Math.min(a[1], b[1]) > z1 + 1.2) continue;
+      if (!inCity((a[0] + b[0]) * .5, (a[1] + b[1]) * .5)) continue;
       /* a band of the ribbon at offset o from the centre line, width w */
       const band = (o, w, y, col, em) => quad(
         [a[0] + sg.na.nx * (o - w), y, a[1] + sg.na.ny * (o - w)],
@@ -2014,6 +2025,7 @@ const Sofia3D = (() => {
       const [a, b] = edge;
       if (Math.max(a[0], b[0]) < x0 - 1 || Math.min(a[0], b[0]) > x1 + 1) continue;
       if (Math.max(a[1], b[1]) < z0 - 1 || Math.min(a[1], b[1]) > z1 + 1) continue;
+      if (!inCity((a[0] + b[0]) * .5, (a[1] + b[1]) * .5)) continue;
       const dx = b[0] - a[0], dy = b[1] - a[1];
       const len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
@@ -2045,6 +2057,7 @@ const Sofia3D = (() => {
   function tramStops(x0, z0, x1, z1) {
     for (const s of TRAM_STOPS) {
       if (s.x < x0 - 2 || s.x > x1 + 2 || s.y < z0 - 2 || s.y > z1 + 2) continue;
+      if (!inCity(s.x, s.y)) continue;
       const n = nearestEdge(s.x, s.y);
       if (!n) continue;
       const ux = n.ux, uy = n.uy;
@@ -2200,10 +2213,12 @@ const Sofia3D = (() => {
     const N = GRID, far = 300;
     quad([-far, -.02, -far], [-far, -.02, N + far], [N + far, -.02, N + far], [N + far, -.02, -far], [0, 1, 0], GROUND.grass);
 
-    /* the city does not stop at the edge of the board: three rows of hazy
-       blocks just outside it, so the horizon reads as Sofia and not as a field */
-    const FAR = ['#c9c0ae', '#d6cdb9', '#bfb8a8', '#d9d2c2', '#c2b7a4', '#cfc4ae'];
-    const rows = [[-4, -2.2], [-8, -2.6], [-12, -3]];
+    /* The city does not stop at the edge of the board, but it must not look
+       like more of the same board either: three low rows far out, hazed to
+       the colour of the air, so the horizon reads as Sofia and not as a field
+       of buildings somebody forgot to paint in the 2D view. */
+    const FAR = ['#b9b6ae', '#c3bfb4', '#b0aea8', '#c8c3b6', '#b5b0a4', '#bdb8ac'];
+    const rows = [[-6, -1.6], [-11, -1.9], [-17, -2.1]];
     let fi = 0;
     for (const [gap, hgt] of rows) {
       const lo = -gap, hi = N + gap;
@@ -2481,7 +2496,7 @@ const Sofia3D = (() => {
      against the sun: a leg is a cylinder, and a cylinder is what a person is
      made of. `flat` squashes the section across the axis, which is how a chest
      is wider than it is deep. */
-  function limb(a, b, w0, w1, col, flat, ax, az) {
+  function limb(a, b, w0, w1, col, flat, ax, az, sides) {
     let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const L = Math.hypot(ux, uy, uz) || 1;
     ux /= L; uy /= L; uz /= L;
@@ -2497,13 +2512,20 @@ const Sofia3D = (() => {
     cx /= cl; cy /= cl; cz /= cl;
     const dx = cy * uz - cz * uy, dy = cz * ux - cx * uz, dz = cx * uy - cy * ux;
     const f = flat || 1, sd = sun.dir;
+    const n = sides || 4;
+    /* a square section is a box on end; six or eight read as a limb. The
+       radius is stretched by 1/cos so a six-sided shin is as thick as the
+       four-sided one it replaces, corner to corner */
+    const rr = 1 / Math.cos(Math.PI / n);
     const A = [], B = [];
-    for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+    for (let i = 0; i < n; i++) {
+      const t = (i + .5) * 6.2832 / n;
+      const sx = Math.cos(t) * rr, sz = Math.sin(t) * rr;
       A.push([a[0] + (cx * sx + dx * sz) * w0, a[1] + (cy * sx + dy * sz) * w0 * f, a[2] + (cz * sx + dz * sz) * w0]);
       B.push([b[0] + (cx * sx + dx * sz) * w1, b[1] + (cy * sx + dy * sz) * w1 * f, b[2] + (cz * sx + dz * sz) * w1]);
     }
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
       const mx = (A[i][0] + A[j][0]) * .5 - a[0], my = (A[i][1] + A[j][1]) * .5 - a[1], mz = (A[i][2] + A[j][2]) * .5 - a[2];
       const ml = Math.hypot(mx, my, mz) || 1;
       const nx = mx / ml, ny = my / ml, nz = mz / ml;
@@ -2512,39 +2534,89 @@ const Sofia3D = (() => {
     }
   }
 
-  /* the walker as it was: eight blocks, for the people too far off to have a
-     gait. Cheap enough to draw a whole avenue of them. */
-  function personFar(p, dx, dz) {
-    if (window.__pedProbe) { window.__pedFar = (window.__pedFar || 0) + 1; }
-    const x = p.x + (dx || 0), y = p.y + (dz || 0), k = PED_S;
-    const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
-    const hair = rgb(p.hr || '#3a2f2b');
-    const step = Math.sin(p.ph) * .05 * k;
-    const hw = .055 * k;
-    box(x - hw, y - .028 * k + step, x - .014 * k, y + .028 * k + step, 0, .3 * k, trouser, false);
-    box(x + .014 * k, y - .028 * k - step, x + hw, y + .028 * k - step, 0, .3 * k, trouser, false);
-    box(x - .058 * k, y - .05 * k, x + .058 * k, y + .05 * k, .28 * k, .7 * k, shirt, false);
-    box(x - .075 * k, y - .028 * k - step * .6, x - .058 * k, y + .028 * k - step * .6, .4 * k, .7 * k, shirt, false);
-    box(x + .058 * k, y - .028 * k + step * .6, x + .075 * k, y + .028 * k + step * .6, .4 * k, .7 * k, shirt, false);
-    box(x - .04 * k, y - .04 * k, x + .04 * k, y + .04 * k, .7 * k, .93 * k, skin, false);
-    box(x - .043 * k, y - .043 * k, x + .043 * k, y + .043 * k, .9 * k, 1 * k, hair, false);
+  /* Sofia is cold for half the year: what the crowd is wearing comes from the
+     thermometer, not from a random number. The seed only decides who chose the
+     red scarf and who the blue one. */
+  const WOOL = ['#a33b3b', '#2f5d8a', '#4a6b3a', '#8a6a2f', '#5a4a6a', '#b0703c'];
+  const DRESS = ['#5a4a6a', '#7a3a4a', '#3f5a72', '#6a5a3a'];
+  function dressFor(p) {
+    const lw = (game && game.liveWeather) || null;
+    const wet = !!game && (game.weather === 'rain' || game.weather === 'storm');
+    const t = lw && typeof lw.temp === 'number' ? lw.temp
+      : (game && game.snow > .2 ? 1 : 17);
+    const sd = p.seed === undefined ? (p.seed = ((Math.abs(p.ph * 977) | 0) % 97) / 97) : p.seed;
+    const cold = t <= 9, freezing = t <= 2, hot = t >= 24;
+    const coat = cold || (t <= 15 && sd < .55);
+    const scarf = !hot && (freezing || (cold && sd < .85));
+    const hat = freezing ? 'beanie' : (cold && sd < .55 ? 'cap' : null);
+    const umbrella = wet && sd < .5;
+    const skirt = !cold && sd > .74;
+    const bag = sd > .34 && sd < .56;
+    return {
+      t, coat, scarf, hat, umbrella, hot, skirt, bag,
+      key: (coat ? 'C' : 'c') + (scarf ? 'S' : 's') + (hat || '-') + (umbrella ? 'U' : 'u')
+        + (hot ? 'H' : 'h') + (skirt ? 'K' : 'k') + (bag ? 'B' : 'b')
+    };
   }
 
-  /* A walker, near enough to see: hips, a chest that narrows at the waist,
-     shoulders, two legs with knees that bend, two arms that swing against
-     them, a neck, a head, hair, and whatever it is carrying. Turned to the
-     heading the sim gave it, so a person walking east faces east. */
-  function person(p, dx, dz, far) {
-    if (far) { personFar(p, dx, dz); return; }
-    if (window.__pedProbe) { window.__pedNear = (window.__pedNear || 0) + 1; }
-    const x = p.x + (dx || 0), z = p.y + (dz || 0);
+  /* the walker's body is built once per pose, not once per frame: the frame
+     only copies it to where the walker stands */
+  const pedMeshes = new WeakMap();
+  let pedScratch = [];
+  function walkerMesh(p) {
+    const d = dressFor(p);
+    const ph = ((p.ph / 6.2832) % 1 + 1) % 1;
+    const pose = Math.round(ph * 12) % 12;
+    const key = pose + '|' + d.key + '|' + (p.idle ? 'i' : 'w') + '|' + (p.photo > 0 ? 'p' : '-');
+    const m = pedMeshes.get(p);
+    if (m && m.key === key) return m.v;
+    const keep = out;
+    pedScratch.length = 0;
+    out = pedScratch;
+    person(p);
+    out = keep;
+    const v = new Float32Array(pedScratch);
+    pedMeshes.set(p, { key, v });
+    return v;
+  }
+
+  /* one walker's worth of vertices, moved to where it is standing */
+  let pedBuf = new Float32Array(1 << 16), pedN = 0, pedVBO = null;
+  function emitWalker(v, x, z) {
+    const need = pedN + v.length;
+    if (need > pedBuf.length) {
+      let n = pedBuf.length * 2;
+      while (n < need) n *= 2;
+      const b = new Float32Array(n);
+      b.set(pedBuf.subarray(0, pedN));
+      pedBuf = b;
+    }
+    const b = pedBuf;
+    let j = pedN;
+    for (let i = 0; i < v.length; i += 10) {
+      b[j] = v[i] + x; b[j + 1] = v[i + 1]; b[j + 2] = v[i + 2] + z;
+      b[j + 3] = v[i + 3]; b[j + 4] = v[i + 4]; b[j + 5] = v[i + 5];
+      b[j + 6] = v[i + 6]; b[j + 7] = v[i + 7]; b[j + 8] = v[i + 8]; b[j + 9] = v[i + 9];
+      j += 10;
+    }
+    pedN = j;
+  }
+
+  /* One walker, built at the origin, facing the way the sim says it walks.
+     Hips, a chest that narrows at the waist, shoulders, legs with knees that
+     bend, arms swinging against them, a neck, a head with a face, hair or a
+     hat, a scarf when it is cold, an umbrella when it is wet, and whatever it
+     is carrying. */
+  function person(p) {
+    const x = 0, z = 0;
     const k = PED_S * (p.hgt || 1);
     const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
-    const hair = rgb(p.hr || '#3a2f2b');
-    const shoe = rgb('#2a2830');
-    const wet = game && (game.weather === 'rain' || game.weather === 'storm');
-    const sd = p.seed === undefined ? (p.seed = (Math.abs(p.ph * 977) | 0) % 97 / 97) : p.seed;
-
+    const hair = rgb(p.hr || '#3a2f2b'), shoe = rgb('#2a2830');
+    const d = dressFor(p);
+    const sd = p.seed;
+    const wool = rgb(WOOL[(sd * 61 | 0) % WOOL.length]);
+    const body = d.coat ? shade(shirt, .84) : shirt;
+    const sleeveCol = shade(body, .78);
     const fx = p.fx || 0, fz = p.fy || 1;
     const rx = -fz, rz = fx;
     const moving = !p.idle;
@@ -2552,14 +2624,23 @@ const Sofia3D = (() => {
     const sw = Math.sin(p.ph) * amp;
     const bob = moving ? Math.abs(Math.cos(p.ph)) * .014 * k : 0;
     const hipY = .47 * k + bob, shY = .78 * k + bob;
-    const hipW = .072 * k, shW = .102 * k;
+    const hipW = .074 * k, shW = .096 * k;
 
     /* hips and chest: one tapered tube each, so the waist is narrower than the
        shoulders and the coat is not a crate, with a belt where they meet */
-    limb([x, hipY + .045 * k, z], [x, hipY - .01 * k, z], hipW * 1.02, hipW * .92, trouser, .74, rx, rz);
-    limb([x, hipY, z], [x, shY, z], hipW * .95, shW, shirt, .70, rx, rz);
-    limb([x, hipY + .052 * k, z], [x, hipY + .020 * k, z], hipW * 1.04, hipW * 1.0,
-         rgb('#2b2b33'), .74, rx, rz);
+    limb([x, hipY + .045 * k, z], [x, hipY - .01 * k, z], hipW * 1.02, hipW * .92, trouser, .74, rx, rz, 8);
+    limb([x, hipY, z], [x, shY, z], hipW * .95, shW, body, .70, rx, rz, 8);
+    if (!d.coat) {
+      limb([x, hipY + .052 * k, z], [x, hipY + .020 * k, z], hipW * 1.04, hipW * 1.0,
+           rgb('#2b2b33'), .74, rx, rz, 8);
+    }
+    /* a coat hangs past the hips; a dress flares from them */
+    if (d.coat) {
+      limb([x, hipY - .155 * k, z], [x, hipY + .03 * k, z], hipW * 1.06, hipW * .96, body, .74, rx, rz, 8);
+    } else if (d.skirt) {
+      const dress = rgb(DRESS[(sd * 43 | 0) % DRESS.length]);
+      limb([x, hipY - .135 * k, z], [x, hipY + .035 * k, z], hipW * 1.20, hipW * .96, dress, .74, rx, rz, 8);
+    }
 
     /* legs: hip to knee to ankle, the knee bending as the leg comes forward */
     for (const s of [-1, 1]) {
@@ -2571,56 +2652,80 @@ const Sofia3D = (() => {
       const sh = th - Math.max(0, phase) * .75;
       const ay = Math.max(.030 * k, ky - Math.cos(sh) * .215 * k);
       const ax = kx + fx * Math.sin(sh) * .215 * k, az = kz + fz * Math.sin(sh) * .215 * k;
-      limb([hx, hipY, hz], [kx, ky, kz], .050 * k, .040 * k, trouser, .95);
-      limb([kx, ky, kz], [ax, ay, az], .038 * k, .030 * k, trouser, .95);
-      /* the shoe points where the walker is going */
+      limb([hx, hipY, hz], [kx, ky, kz], .050 * k, .040 * k, trouser, .95, undefined, undefined, 6);
+      limb([kx, ky, kz], [ax, ay, az], .038 * k, .030 * k, trouser, .95, undefined, undefined, 6);
+      /* the shoe points where the walker is going, and has a toe */
       limb([ax - fx * .022 * k, .021 * k, az - fz * .022 * k],
-           [ax + fx * .055 * k, .021 * k, az + fz * .055 * k], .026 * k, .021 * k, shoe, 1.15);
+           [ax + fx * .048 * k, .021 * k, az + fz * .048 * k], .026 * k, .022 * k, shoe, 1.15, undefined, undefined, 6);
+      sphere(ax + fx * .052 * k, .020 * k, az + fz * .052 * k, .020 * k, shoe, 5, 3);
     }
 
     /* arms: the sleeve to the elbow, then the forearm, swinging against the
        legs; a third of the crowd has the sleeves rolled up */
-    const bare = sd > .66;
+    const bare = d.hot || sd > .72;
     for (const s of [-1, 1]) {
       const phase = s > 0 ? -sw : sw;
-      /* the arm hangs outside the chest, not inside it: at .92 of the shoulder
-         half-width a sleeve is swallowed by the coat it is the same colour as */
-      const sx = x + rx * shW * 1.06 * s, sz = z + rz * shW * 1.06 * s;
+      const sx = x + rx * shW * .97 * s, sz = z + rz * shW * .97 * s;
       const th = phase * .52;
       const ex = sx + fx * Math.sin(th) * .17 * k, ey = shY - .02 * k - Math.cos(th) * .17 * k;
       const ez = sz + fz * Math.sin(th) * .17 * k;
       const fo = th + .42;
       const hx2 = ex + fx * Math.sin(fo) * .155 * k, hy2 = ey - Math.cos(fo) * .155 * k;
       const hz2 = ez + fz * Math.sin(fo) * .155 * k;
-      const sleeve = shade(shirt, .74);
       /* a shoulder cap, so the coat has a corner to turn instead of a tube
          ending in mid air */
-      sphere(sx, shY + .010 * k, sz, .038 * k, sleeve, 4, 3);
-      limb([sx, shY + .012 * k, sz], [ex, ey, ez], .036 * k, .028 * k, sleeve, .9);
-      limb([ex, ey, ez], [hx2, hy2, hz2], .027 * k, .022 * k, bare ? skin : sleeve, .9);
-      box(hx2 - .016 * k, hz2 - .016 * k, hx2 + .016 * k, hz2 + .016 * k, hy2 - .022 * k, hy2 + .01 * k, skin, false);
+      sphere(sx, shY + .008 * k, sz, .030 * k, sleeveCol, 5, 3);
+      limb([sx, shY + .010 * k, sz], [ex, ey, ez], .029 * k, .023 * k, sleeveCol, .9, undefined, undefined, 6);
+      limb([ex, ey, ez], [hx2, hy2, hz2], .022 * k, .018 * k, bare ? skin : sleeveCol, .9, undefined, undefined, 6);
+      sphere(hx2, hy2 - .010 * k, hz2, .017 * k, skin, 5, 3);
     }
 
     /* neck and head: a short neck and a head that is a head, not a column */
-    limb([x, shY, z], [x, shY + .040 * k, z], .027 * k, .025 * k, skin, 1);
-    const hy = shY + .104 * k;
-    sphere(x, hy, z, .052 * k, skin, 6, 4);
-    /* hair: a cap on top, longer at the back for some, a hat for a few */
-    if (sd < .18) {
+    limb([x, shY, z], [x, shY + .040 * k, z], .027 * k, .025 * k, skin, 1, undefined, undefined, 6);
+    const hy = shY + .100 * k;
+    sphere(x, hy, z, .058 * k, skin, 8, 6);
+    /* a face on the front of it: two eyes and a mouth. Small enough that a
+       head forty pixels tall reads as a face and not as a mask */
+    const eyx = x + fx * .050 * k, eyz = z + fz * .050 * k;
+    const ink = rgb('#3a3129');
+    for (const s of [-1, 1]) {
+      sphere(eyx + rx * .019 * k * s, hy + .012 * k, eyz + rz * .019 * k * s, .0068 * k, ink, 4, 3);
+    }
+    box(x + fx * .050 * k - .011 * k, z + fz * .050 * k - .011 * k,
+        x + fx * .050 * k + .011 * k, z + fz * .050 * k + .011 * k,
+        hy - .030 * k, hy - .026 * k, shade(skin, .84), false);
+
+    /* hair, a hat, or a cap over it */
+    if (d.hat === 'beanie') {
+      dome(x, z, hy + .030 * k, .058 * k, .042 * k, 9, wool);
+      cylinder(x, z, hy + .018 * k, hy + .032 * k, .060 * k, 9, shade(wool, .88));
+    } else if (d.hat === 'cap') {
+      dome(x, z, hy + .032 * k, .055 * k, .032 * k, 9, wool);
+      limb([x + fx * .032 * k, hy + .032 * k, z + fz * .032 * k],
+           [x + fx * .104 * k, hy + .028 * k, z + fz * .104 * k], .046 * k, .038 * k, shade(wool, .92), .40);
+    } else if (sd < .18) {
       cylinder(x, z, hy + .020 * k, hy + .030 * k, .072 * k, 8, rgb('#2f2a26'));
       dome(x, z, hy + .028 * k, .052 * k, .042 * k, 8, rgb('#2f2a26'));
     } else {
-      dome(x, z, hy + .008 * k, .055 * k, .040 * k, 7, hair);
+      dome(x, z, hy + .014 * k, .058 * k, .038 * k, 7, hair);
       if (sd > .52) {
-        /* the hair falls to the collar at the back of the head */
-        const bx = x - fx * .034 * k, bz = z - fz * .034 * k;
-        box(bx - .030 * k, bz - .030 * k, bx + .030 * k, bz + .030 * k, hy - .055 * k, hy + .008 * k, hair, false);
+        /* the hair falls to the collar: a shell at the back, not a crate */
+        const bx = x - fx * .020 * k, bz = z - fz * .020 * k;
+        sphere(bx, hy - .006 * k, bz, .044 * k, hair, 7, 4);
       }
+    }
+
+    /* the scarf: a ring at the collar and an end down the chest */
+    if (d.scarf) {
+      cylinder(x, z, hy - .082 * k, hy - .056 * k, .041 * k, 9, wool);
+      const sx2 = x + fx * .012 * k + rx * .016 * k, sz2 = z + fz * .012 * k + rz * .016 * k;
+      limb([sx2, hy - .07 * k, sz2], [sx2 + fx * .008 * k, hy - .20 * k, sz2 + fz * .008 * k],
+           .020 * k, .017 * k, shade(wool, .96), .55);
     }
 
     /* what the walker carries: a shoulder bag on one side, a shopping bag on
        the other, and a camera up to the face when it is taking the picture */
-    if (sd > .3 && sd < .55) {
+    if (d.bag) {
       const bx = x + rx * .075 * k, bz = z + rz * .075 * k;
       box(bx - .026 * k, bz - .022 * k, bx + .026 * k, bz + .022 * k, hipY - .10 * k, hipY + .03 * k, rgb('#6b5a44'), false);
     } else if (sd < .14) {
@@ -2631,7 +2736,7 @@ const Sofia3D = (() => {
       const cx2 = x + fx * .045 * k, cz2 = z + fz * .045 * k;
       box(cx2 - .030 * k, cz2 - .030 * k, cx2 + .030 * k, cz2 + .030 * k, hy - .03 * k, hy + .03 * k, rgb('#2b2f38'), false);
     }
-    if (wet && sd < .5) {
+    if (d.umbrella) {
       const hx3 = x + rx * .075 * k, hz3 = z + rz * .075 * k;
       cylinder(hx3, hz3, hy - .02 * k, hy + .30 * k, .006 * k, 5, rgb('#5b5b60'));
       dome(hx3, hz3, hy + .28 * k, .155 * k, .07 * k, 10, rgb(sd < .25 ? '#2f3a4a' : '#7a3a3a'));
@@ -2891,6 +2996,18 @@ const Sofia3D = (() => {
     { band: rgb('#8f2020'), body: rgb('#efe4cf'), skirt: rgb('#c9a253') }
   ];
 
+  /* the rails under the city tram: two bright lines and the asphalt between
+     them, laid down the boulevard for as far as it runs */
+  function cityTrack(a, b) {
+    const y = TRAM.y + .022;
+    quad([a, TRAM.y, TRAM_V - TRAM.bed], [b, TRAM.y, TRAM_V - TRAM.bed],
+         [b, TRAM.y, TRAM_V + TRAM.bed], [a, TRAM.y, TRAM_V + TRAM.bed], [0, 1, 0], TRAM_COL.bed, -.35);
+    for (const o of [-TRAM.gauge, TRAM.gauge]) {
+      quad([a, y, TRAM_V + o - .022], [b, y, TRAM_V + o - .022],
+           [b, y, TRAM_V + o + .022], [a, y, TRAM_V + o + .022], [0, 1, 0], TRAM_COL.rail, -.2);
+    }
+  }
+
   function tramCar(t, far) {
     const len = Math.hypot(t.dx, t.dy) || 1;
     const ux = t.dx / len, uz = t.dy / len;
@@ -2986,6 +3103,23 @@ const Sofia3D = (() => {
     const reach = cam.dist * .75 + 9;
     const near = (cam.dist * .40 + 3) ** 2;
     let drawn = 0;
+    /* The tram the 2D board runs down the boulevard is the one the player
+       rides and the one the platforms on that street serve: it belongs in
+       the 3D view as well, on the same street and the same schedule. */
+    if (renderer && renderer.tramSpan) {
+      const [a, b] = renderer.tramSpan();
+      if (b > a) {
+        const cx = renderer.tramX();
+        const d = Math.hypot(cx - cam.tx, TRAM_V - cam.tz);
+        if (d < reach) {
+          cityTrack(a, b);
+          tramCar({ num: '1', color: '#F7941D', name: '', x: cx, y: TRAM_V,
+                    dx: renderer.tram.dir > 0 ? 1 : -1, dy: 0,
+                    stopped: renderer.tram.dwell > 0, at: null }, d > near);
+          drawn++;
+        }
+      }
+    }
     for (const t of Trams.list()) {
       const dx = t.x - cam.tx, dz = t.y - cam.tz;
       const d2 = dx * dx + dz * dz;
@@ -3033,65 +3167,49 @@ const Sofia3D = (() => {
 
   function signals() {
     const g = renderer && renderer.g;
-    if (!g) return;
-    const roadAt = (x, z) => x >= 0 && z >= 0 && x < GRID && z < GRID && g.road[g.idx(x, z)] === 1;
-    const reach = Math.min(cam.dist * 1.2 + 12, 46);
-    const x0 = Math.max(0, Math.floor(cam.tx - reach)), x1 = Math.min(GRID - 1, Math.ceil(cam.tx + reach));
-    const z0 = Math.max(0, Math.floor(cam.tz - reach)), z1 = Math.min(GRID - 1, Math.ceil(cam.tz + reach));
+    lastSignals = 0;
+    if (!g || g.road[g.idx(47, 47)] !== 1) return;
+    /* The sim drives one crossroads — the one at the middle of the board —
+       and the 2D board hangs four lights on its corners. A signal on every
+       bend of every road reads as a city of roadworks, so the 3D hangs the
+       same four, in the same places, on the same clock. */
+    const reach = Math.min(cam.dist * 1.4 + 14, 60);
     const vt = g.vt || 0;
     const hPhase = trafficPhase(vt, 0), vPhase = trafficPhase(vt, .5);
-    const seen = new Set();
     let drawn = 0;
-    lastSignals = 0;
-    for (let z = z0; z <= z1 && drawn < 26; z++) for (let x = x0; x <= x1; x++) {
-      if (!roadAt(x, z)) continue;
-      const hx = roadAt(x - 1, z) || roadAt(x + 1, z);
-      const vz = roadAt(x, z - 1) || roadAt(x, z + 1);
-      if (!hx || !vz) continue;
-      /* a crossroads is two tiles wide here, so one signal per 2x2 block */
-      const key = (x >> 1) * 128 + (z >> 1);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const cx = x + .72, cz = z + .72;
+    for (const [cx, cz] of TL_CORNERS) {
       if (Math.hypot(cx - cam.tx, cz - cam.tz) > reach) continue;
       cylinder(cx, cz, 0, .52, .026, 6, SIG.pole);
       signalHead(cx, cz, 1, 0, hPhase, .31);
       signalHead(cx, cz, 0, 1, vPhase, .19);
       drawn++;
-      lastSignals = drawn;
-      if (drawn >= 26) break;
     }
+    lastSignals = drawn;
   }
 
   function actors() {
     dynV.length = 0;
+    pedN = 0;
     if (!renderer) return;
     out = dynV;
     {
-      /* A tapered walker is built on the CPU every frame, so only the nearest
-         few get joints; the rest are the same figure in boxes, which is the
-         same silhouette at the size they are drawn. */
-      const nearR = Math.max(10, Math.min(16, cam.dist * .4));
-      const near = [];
-      if (ext) {
-        for (const p of renderer.peds) {
-          if (p.state === 'inside' || p.gone || p.boarding) continue;
-          const d = Math.hypot(p.x - cam.tx, p.y - cam.tz);
-          if (d <= nearR) near.push([d, p]);
-        }
-        near.sort((a, b) => a[0] - b[0]);
-        near.length = Math.min(near.length, 8);
-      }
-      const joints = new Set(near.map(e => e[1]));
+      /* Every walker in reach is the jointed body, cached per pose; past that
+         the same figure is drawn in instanced boxes, which is the same
+         silhouette at the size it is drawn. */
+      const nearR = Math.max(15, Math.min(30, cam.dist * .7));
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
         const far = Math.hypot(p.x - cam.tx, p.y - cam.tz) > nearR;
-        const boxed = !!ext && !joints.has(p);
-        if (boxed) pushPerson(p, 0, 0); else person(p, 0, 0, !ext && far);
         /* every fifth walker has company: a crew, a couple, a pair of friends */
-        if ((i++ % 5) === 2) {
-          if (boxed) pushPerson(p, .13, .13); else person(p, .13, .13, !ext && far);
+        const pair = (i++ % 5) === 2;
+        if (ext && far) {
+          pushPerson(p, 0, 0);
+          if (pair) pushPerson(p, .13, .13);
+        } else {
+          const mesh = walkerMesh(p);
+          emitWalker(mesh, p.x, p.y);
+          if (pair) emitWalker(mesh, p.x + .13, p.y + .13);
         }
       }
     }
@@ -3100,6 +3218,11 @@ const Sofia3D = (() => {
     trams();
     out = null;
     if (!dbuf) dbuf = gl.createBuffer();
+    if (pedN) {
+      if (!pedVBO) pedVBO = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, pedVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, pedBuf.subarray(0, pedN), gl.DYNAMIC_DRAW);
+    }
     if (dynArr.length < dynV.length) dynArr = new Float32Array(dynV.length * 2);
     for (let i = 0; i < dynV.length; i++) dynArr[i] = dynV[i];
     gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
@@ -3738,6 +3861,7 @@ const Sofia3D = (() => {
     if (loc.bump) gl.uniform1f(loc.bump, 0);
     if (loc.actor) gl.uniform1f(loc.actor, 1);
     bind(dbuf, dynV.length);
+    if (pedN) bind(pedVBO, pedN);
     if (loc.actor) gl.uniform1f(loc.actor, 0);
     drawInstanced(mvp, sk);
     drawDecals(mvp);
