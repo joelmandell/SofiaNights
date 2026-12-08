@@ -1635,12 +1635,12 @@ const Sofia3D = (() => {
       /* gardens, benches, statues: what the 2D sprite shows, roughly */
       if (b.type === 'tree' || kind === 'tree') { tree(cx, cz, 1.15); return; }
       if (kind === 'lamp') {
-        cylinder(cx, cz, .11, 1.5, .035, 10, rgb('#4a4f52'));
+        cylinder(cx, cz, .008, 1.5, .035, 10, rgb('#4a4f52'));
         box(cx - .07, cz - .07, cx + .07, cz + .07, 1.5, 1.62, rgb('#e8e2c8'), false, .8);
         /* the pool the lamp throws: emissive, so it only appears after dark,
            and in steps, because a single square reads as a bright tile */
         const warm = [1, .84, .56];
-        const base = paved ? (paved(b.x, b.y) ? .118 : .022) : .022;
+        const base = .008;
         for (let i = 0; i < 6; i++) {
           const r = .16 + i * .17, f = base + i * .0012;
           quad([cx - r, f, cz - r], [cx + r, f, cz - r], [cx + r, f, cz + r], [cx - r, f, cz + r],
@@ -1649,15 +1649,15 @@ const Sofia3D = (() => {
         return;
       }
       if (kind === 'bench') {
-        if (!detail) { box(cx - .26, cz - .1, cx + .26, cz + .1, .14, .2, rgb('#8a6a4a'), false); return; }
-        box(cx - .26, cz - .1, cx + .26, cz + .1, .14, .2, rgb('#8a6a4a'), false);
-        box(cx - .26, cz - .12, cx + .26, cz - .08, .2, .34, rgb('#7d5f42'), false);
+        if (!detail) { box(cx - .26, cz - .1, cx + .26, cz + .1, .02, .08, rgb('#8a6a4a'), false); return; }
+        box(cx - .26, cz - .1, cx + .26, cz + .1, .02, .08, rgb('#8a6a4a'), false);
+        box(cx - .26, cz - .12, cx + .26, cz - .08, .08, .22, rgb('#7d5f42'), false);
         return;
       }
       if (kind === 'tramstop') {
         box(cx - .42, cz - .16, cx + .42, cz + .16, 1.25, 1.33, rgb('#6d7f86'), false);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-          cylinder(cx + sx * .38, cz + sz * .12, .11, 1.25, .022, 4, rgb('#5a6468'));
+          cylinder(cx + sx * .38, cz + sz * .12, .008, 1.25, .022, 4, rgb('#5a6468'));
         }
         return;
       }
@@ -1834,27 +1834,37 @@ const Sofia3D = (() => {
       const near = blocked ? (blocked(x - 1, y) ? 1 : 0) + (blocked(x + 1, y) ? 1 : 0) +
         (blocked(x, y - 1) ? 1 : 0) + (blocked(x, y + 1) ? 1 : 0) : 0;
       if (blocked && blocked(x, y)) continue;
-      if (roadAt(x, y)) {
-        /* a negative emissive is not light: it is how a surface tells the
-           shader it sheds snow. Roads are ploughed and salted, so they keep
-           their colour while the verges go white. */
-        quad([x, .012, y], [x, .012, y + 1], [x + 1, .012, y + 1], [x + 1, .012, y], [0, 1, 0],
-          shade(GROUND.road, t * (1 - near * .07)), -.72);
-        continue;
-      }
+      /* one continuous grass base: the far plane is only outside the board.
+         Roads and pavements are ribbons and narrow kerbs on top of it, so
+         the city is a place, not a grid of raised plateaus. */
+      quad([x, .004, y], [x, .004, y + 1], [x + 1, .004, y + 1], [x + 1, .004, y], [0, 1, 0],
+        shade(GROUND.grass, t * (1 - near * .04)), 0);
+      if (roadAt(x, y)) continue;
       if (paved(x, y)) {
-        /* a raised kerb, with its own little wall facing the road */
-        const h = .11, c = shade(GROUND.kerb, t * (1 - near * .07));
-        quad([x, h, y], [x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [0, 1, 0], c, -.4);
-        if (roadAt(x, y - 1)) quad([x, 0, y], [x + 1, 0, y], [x + 1, h, y], [x, h, y], [0, 0, -1], shade(c, .78));
-        if (roadAt(x, y + 1)) quad([x + 1, 0, y + 1], [x, 0, y + 1], [x, h, y + 1], [x + 1, h, y + 1], [0, 0, 1], shade(c, .78));
-        if (roadAt(x - 1, y)) quad([x, 0, y + 1], [x, 0, y], [x, h, y], [x, h, y + 1], [-1, 0, 0], shade(c, .74));
-        if (roadAt(x + 1, y)) quad([x + 1, 0, y], [x + 1, 0, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [1, 0, 0], shade(c, .74));
+        /* a narrow stone kerb along the edge of the road, not a 25 m beige
+           slab on every tile that happens to touch a street */
+        const h = .02, kerb = shade(GROUND.kerb, t), w = .13;
+        if (roadAt(x, y - 1)) {
+          quad([x, h, y], [x + 1, h, y], [x + 1, h, y + w], [x, h, y + w], [0, 1, 0], kerb);
+          quad([x, 0, y], [x + 1, 0, y], [x + 1, h, y], [x, h, y], [0, 0, -1], shade(kerb, .78));
+        }
+        if (roadAt(x, y + 1)) {
+          quad([x, h, y + 1 - w], [x + 1, h, y + 1 - w], [x + 1, h, y + 1], [x, h, y + 1], [0, 1, 0], kerb);
+          quad([x + 1, 0, y + 1], [x, 0, y + 1], [x, h, y + 1], [x + 1, h, y + 1], [0, 0, 1], shade(kerb, .78));
+        }
+        if (roadAt(x - 1, y)) {
+          quad([x, h, y], [x, h, y + 1], [x + w, h, y + 1], [x + w, h, y], [0, 1, 0], kerb);
+          quad([x, 0, y + 1], [x, 0, y], [x, h, y], [x, h, y + 1], [-1, 0, 0], shade(kerb, .74));
+        }
+        if (roadAt(x + 1, y)) {
+          quad([x + 1 - w, h, y], [x + 1, h, y], [x + 1, h, y + 1], [x + 1 - w, h, y + 1], [0, 1, 0], kerb);
+          quad([x + 1, 0, y], [x + 1, 0, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [1, 0, 0], shade(kerb, .74));
+        }
       }
       if (!near) continue;
       /* the penumbra along a wall, in two steps, on grass or on paving */
-      const base = paved(x, y) ? .11 : .008;
-      const dirt = paved(x, y) ? GROUND.kerb : GROUND.grass;
+      const base = .008;
+      const dirt = GROUND.grass;
       const w1 = .26, c1 = shade(mix(dirt, [.26, .24, .19], .30), t * (1 - near * .045));
       const c2 = shade(mix(dirt, [.22, .21, .17], .42), t);
       if (blocked(x - 1, y)) {
@@ -1874,41 +1884,24 @@ const Sofia3D = (() => {
         quad([x, base + .004, y + 1 - .09], [x + 1, base + .004, y + 1 - .09], [x + 1, base + .004, y + 1], [x, base + .004, y + 1], [0, 1, 0], c2);
       }
     }
-    roadLinks(x0, z0, x1, z1, roadAt);
   }
 
-  /* the tile roads are squares; a diagonal street leaves a notch between
-     them. A strip from the centre of each road tile to the centre of every
-     touching road tile closes the notch, so the street reads as continuous. */
-  function roadLinks(x0, z0, x1, z1, roadAt) {
-    const w = .31, col = shade(GROUND.road, .96);
-    const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1]];
-    for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
-      if (!roadAt(x, y)) continue;
-      const ax = x + .5, az = y + .5;
-      for (const [dx, dy] of dirs) {
-        if (!roadAt(x + dx, y + dy)) continue;
-        const bx = x + dx + .5, bz = y + dy + .5;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len * w, nz = dx / len * w;
-        quad([ax - nx, .14, az - nz], [ax + nx, .14, az + nz],
-             [bx + nx, .14, bz + nz], [bx - nx, .14, bz - nz], [0, 1, 0], col, -.72);
-      }
-    }
-  }
-
-  /* the minor streets of the real city, drawn in the same ground layer as
-     the tile roads. The old static network layer sat below the raised kerb
-     and disappeared; here each way is emitted just above the kerb, so it is
-     visible on the pavement and on the grass, and the city layer still
-     occludes it where a building stands on top. */
-  function minorStreets(x0, z0, x1, z1) {
+  /* every real OSM way is a ribbon, not a tile: the gameplay boulevards and
+     through-streets get the full width of the street, the decorative lanes
+     stay thin. The gameplay ribbons sit just above the grass and below the
+     raised kerb, so the road is recessed between its pavements; the minor
+     ribbons sit above the kerb so a lane crossing a pavement does not vanish
+     under it. The city layer still occludes both where a building stands. */
+  function streetRibbons(x0, z0, x1, z1) {
     if (typeof SOFIA_ROADS === 'undefined') return;
     for (const r of SOFIA_ROADS) {
-      if (isGameplayRoad(r)) continue;
-      const w = Math.max(.3, (r.l * 3.25 + 1.6) / 25);
+      const game = isGameplayRoad(r);
+      const w = game
+        ? ((r.c === 'trunk' || r.c === 'primary') ? 1.7
+          : (r.c === 'secondary' || r.c === 'tertiary') ? 1.15 : 1.0)
+        : Math.max(.3, (r.l * 3.25 + 1.6) / 25);
       const col = NET_COL[r.c] || NET_COL.residential;
-      const y = .15;
+      const y = game ? .015 : .15;
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
@@ -2197,7 +2190,7 @@ const Sofia3D = (() => {
     markings(x0, z0, x1, z1, roadAt);
     tramTracks(x0, z0, x1, z1);
     patches(x0, z0, x1, z1, roadAt, paved);
-    minorStreets(x0, z0, x1, z1);
+    streetRibbons(x0, z0, x1, z1);
     uploadLayer(c.g, c, 'g');
     out = null;
   }
@@ -2336,7 +2329,6 @@ const Sofia3D = (() => {
     if (typeof SOFIA_ROADS === 'undefined') return 0;
     let n = 0;
     for (const r of SOFIA_ROADS) {
-      if (isGameplayRoad(r)) continue;
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1];
         if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= .03) n += 6;
@@ -2493,13 +2485,13 @@ const Sofia3D = (() => {
   }
 
   function tree(x, z, s) {
-    cylinder(x, z, .11, .62 * s, .055 * s, 3, rgb('#6f5237'));
+    cylinder(x, z, .008, .62 * s, .055 * s, 3, rgb('#6f5237'));
     sphere(x, 1.02 * s, z, .40 * s, rgb('#4e7a3e'), 4, 3);
   }
 
   /* a chestnut: taller, wider, and the paler green of a tree in flower */
   function chestnut(x, z, s) {
-    cylinder(x, z, .1, .78 * s, .07 * s, 3, rgb('#6b4f35'));
+    cylinder(x, z, .008, .78 * s, .07 * s, 3, rgb('#6b4f35'));
     sphere(x, 1.24 * s, z, .48 * s, rgb('#5c8a42'), 4, 3);
     sphere(x - .18 * s, 1.06 * s, z + .11 * s, .30 * s, rgb('#6f9c50'), 4, 2);
     sphere(x + .02 * s, 1.44 * s, z + .04 * s, .25 * s, rgb('#77a556'), 4, 2);

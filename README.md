@@ -390,9 +390,9 @@ and the 3D city. The gameplay grid keeps the boulevards, the pedestrian streets
 and the long residential through-streets; the short lanes and service alleys
 stay decorative ribbons, so the blocks between the buildable streets are wide
 enough to hold a building. On the board the streets fade under the city as the
-player builds over them. Both views join the one-tile road tiles with a centre
-strip, so a diagonal street reads as a continuous street instead of a row of
-grey diamonds.
+player builds over them. Both views draw the real OSM ways as ribbons, so a
+street is continuous and the tile grid is only the placement rule, not a row
+of grey diamonds.
 
     curl -L -o /tmp/bg.osm.pbf https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
     python3 tools/make-roads.py /tmp/bg.osm.pbf game/js/roads.js

@@ -879,14 +879,19 @@ class Renderer {
     const CH = 8, byChunk = new Map();
     if (typeof SOFIA_ROADS === 'undefined') return (this._realRoads = byChunk);
     for (const r of SOFIA_ROADS) {
-      /* the gameplay streets are already tiles in `game.road`; this layer
-         only carries the minor ways (service alleys, unnamed lanes) that are
-         too narrow to build along, so they stay decorative */
-      if (isGameplayRoad(r)) continue;
-      const w = (r.l * 3.25 + 1.5) / 25;
-      const cls = r.c === 'pedestrian' ? 'ped'
-        : (r.c === 'trunk' || r.c === 'primary') ? 'wide'
-        : (r.c === 'secondary' || r.l >= 3) ? 'mid' : 'narrow';
+      /* the gameplay streets are ribbons too: the tile grid is only the
+         placement rule, and a one-tile rasterised road reads as a row of
+         grey diamonds. The minor ways stay decorative and thinner. */
+      const game = isGameplayRoad(r);
+      let w, cls;
+      if (game) {
+        cls = (r.c === 'trunk' || r.c === 'primary') ? 'gwide'
+          : (r.c === 'secondary' || r.c === 'tertiary') ? 'gmid' : 'gnarrow';
+        w = cls === 'gwide' ? 1.7 : cls === 'gmid' ? 1.15 : 1.0;
+      } else {
+        w = (r.l * 3.25 + 1.5) / 25;
+        cls = (r.c === 'secondary' || r.l >= 3) ? 'mid' : 'narrow';
+      }
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
@@ -933,31 +938,38 @@ class Renderer {
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         const rec = byChunk.get(cx * 16 + cy);
-        if (!rec || this.builtSquare(cx, cy)) continue;
+        if (!rec) continue;
+        const built = this.builtSquare(cx, cy);
         const stroke = (cls, col, wid) => {
           const pth = rec.paths[cls];
           if (!pth) return;
+          if (!cls.startsWith('g') && built) return;
           c.strokeStyle = col;
           c.lineWidth = rec.w[cls] * wid;
           c.stroke(pth);
         };
         /* a kerb line under the asphalt, so a street reads as a street and
            not as a painted stripe on the meadow */
+        stroke('gwide', 'rgba(210,203,190,.62)', 1);
+        stroke('gmid', 'rgba(210,203,190,.62)', 1);
+        stroke('gnarrow', 'rgba(210,203,190,.62)', 1);
         stroke('wide', 'rgba(58,54,48,.34)', 1.34);
         stroke('mid', 'rgba(58,54,48,.32)', 1.34);
         stroke('narrow', 'rgba(58,54,48,.30)', 1.34);
-        stroke('ped', 'rgba(120,110,92,.30)', 1.34);
+        stroke('gwide', '#44474e', .9);
+        stroke('gmid', '#4e5158', .9);
+        stroke('gnarrow', '#585b62', .9);
         stroke('wide', '#44474e', 1);
         stroke('mid', '#4e5158', 1);
         stroke('narrow', '#585b62', 1);
-        stroke('ped', '#a09884', 1);
         /* the paint down the middle of anything wide enough to have a middle */
         if (z > .7) {
           c.strokeStyle = 'rgba(226,220,200,.55)';
           c.lineWidth = .11;
           c.setLineDash([1.4, 1.6]);
-          if (rec.paths.wide) c.stroke(rec.paths.wide);
-          if (rec.paths.mid) c.stroke(rec.paths.mid);
+          for (const cls of ['gwide', 'gmid', 'wide', 'mid']) {
+            if (rec.paths[cls] && (cls.startsWith('g') || !built)) c.stroke(rec.paths[cls]);
+          }
           c.setLineDash([]);
         }
       }
@@ -1081,84 +1093,32 @@ class Renderer {
             c.fillRect(fx + 2.4 * z, fy + 1.2 * z, 1.4 * z, 1.4 * z);
           }
         }
-        /* a tram-only tile is a rail bed, not a street: the 3D view draws
-           the real rails, so the board leaves it as green with no grey road */
-        const asphalt = g.realRoad[k] || (g.road[k] && !g.track[k]);
-        if (asphalt) {
-          c.drawImage(tileCanvas(g.road[k] === 2 ? 'yellow' : 'road'), sx - HW * z - bl, sy - bl, bw, bh);
-          // kerbs where the street meets grass
-          const nb = [[0, -1, sx, sy + this.hh * z, sx + HW * z, sy + this.hh * z, sx - HW * z, sy + this.hh * z],
-                      [0, 1, sx, sy + this.th * z, sx + HW * z, sy + this.th * z, sx - HW * z, sy + this.th * z],
-                      [-1, 0, sx - HW * z, sy + this.hh * z, sx, sy, sx, sy + this.th * z],
-                      [1, 0, sx + HW * z, sy + this.hh * z, sx, sy, sx, sy + this.th * z]];
-          c.strokeStyle = 'rgba(238,232,214,.5)'; c.lineWidth = Math.max(.8, 1.5 * z);
-          for (const [dx, dy, x1, y1, x2, y2] of nb) {
-            const nx = x + dx, ny = y + dy;
-            if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
-            const nk = g.idx(nx, ny);
-            if (g.realRoad[nk] || (g.road[nk] && !g.track[nk]) || g.blocked[nk]) continue;
-            c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
-          }
-          if (y === 48 && g.road[k] === 1) {
-            for (const rv of [TRAM_V - TRAM_RAIL, TRAM_V + TRAM_RAIL]) {
-              const p0 = this.worldToScreen(x, rv, 0), p1 = this.worldToScreen(x + 1, rv, 0);
-              c.lineCap = 'butt';
-              c.strokeStyle = 'rgba(34,30,28,.55)'; c.lineWidth = 2.6 * z;
-              c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
-              c.strokeStyle = 'rgba(168,176,188,.72)'; c.lineWidth = 1.15 * z;
-              c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke();
-              c.strokeStyle = 'rgba(238,244,255,.5)'; c.lineWidth = .45 * z;
-              c.beginPath(); c.moveTo(p0.x, p0.y - .3 * z); c.lineTo(p1.x, p1.y - .3 * z); c.stroke();
-            }
-          }
-        }
-        if (!g.unlocked(x, y)) {
-          c.drawImage(tileCanvas('mist'), sx - HW * z - bl, sy - bl, bw, bh);
-          const h = hash2(x * 13 + 5, y * 7 + 3);
-          if (h > .6) {
-            const s2 = (1.5 + h * 1.4) * TW * z;
-            c.globalAlpha = .35 + h * .35;
-            c.drawImage(tileCanvas('cloud'), sx - s2 * .5, sy + this.hh * z - s2 * .3, s2, s2 * .6);
-            c.globalAlpha = 1;
-          }
-        }
       }
     }
     if (g.rival) this.drawRivalLand(r);
   }
 
-  /* the road tiles are one-tile diamonds; a diagonal street leaves a notch
-     between them. Draw a strip between the centres of every pair of touching
-     street tiles so the network reads as a continuous street, not a
-     checkerboard of grey diamonds. */
-  drawRoadLinks(r) {
+  /* the fog over land the player has not unlocked; drawn after the real
+     roads so a street in the fog is fogged like the ground under it */
+  drawMist(r) {
     const c = this.ctx, g = this.g, z = this.z;
-    const asphalt = (x, y) => {
-      if (x < 0 || y < 0 || x >= GRID || y >= GRID) return false;
-      const k = g.idx(x, y);
-      return !!(g.realRoad[k] || (g.road[k] && !g.track[k]));
-    };
-    c.save();
-    c.lineCap = 'round';
-    c.strokeStyle = 'rgba(133,125,113,.96)';
-    c.lineWidth = Math.max(1.2, .56 * HW * z);
-    const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1]];
+    const bl = Math.max(1, 1.4 * z);
+    const bw = TW * z + bl * 2, bh = this.th * z + bl * 2;
     for (let y = r.y0; y <= r.y1; y++) {
       for (let x = r.x0; x <= r.x1; x++) {
-        if (!asphalt(x, y)) continue;
-        const ax = x + .5, ay = y + .5;
-        const sx = (ax - ay) * HW * z + this.cam.x, sy = (ax + ay) * this.hh * z + this.cam.y;
-        for (const [dx, dy] of dirs) {
-          if (!asphalt(x + dx, y + dy)) continue;
-          const bx = x + dx + .5, by = y + dy + .5;
-          c.beginPath();
-          c.moveTo(sx, sy);
-          c.lineTo((bx - by) * HW * z + this.cam.x, (bx + by) * this.hh * z + this.cam.y);
-          c.stroke();
+        if (x < 0 || y < 0 || x >= GRID || y >= GRID || g.unlocked(x, y)) continue;
+        const sx = (x - y) * HW * z + this.cam.x;
+        const sy = (x + y) * this.hh * z + this.cam.y;
+        c.drawImage(tileCanvas('mist'), sx - HW * z - bl, sy - bl, bw, bh);
+        const h = hash2(x * 13 + 5, y * 7 + 3);
+        if (h > .6) {
+          const s2 = (1.5 + h * 1.4) * TW * z;
+          c.globalAlpha = .35 + h * .35;
+          c.drawImage(tileCanvas('cloud'), sx - s2 * .5, sy + this.hh * z - s2 * .3, s2, s2 * .6);
+          c.globalAlpha = 1;
         }
       }
     }
-    c.restore();
   }
 
   drawRivalLand(r) {
@@ -2479,8 +2439,8 @@ class Renderer {
     this.drawSky();
     const r = this.visibleRange();
     this.drawGround(r);
-    this.drawRoadLinks(r);
     this.drawRealRoads(r);
+    this.drawMist(r);
     this.drawRealTraffic();
     this.drawSnow(r);
     this.drawIslandEdge();

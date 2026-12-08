@@ -67,9 +67,11 @@ chromium`). They load `game/index.html` over `file://`.
   1×1 buildings, prestige growth, `endTurn(game)`, and `buyoutCost`.
 - `game/js/render.js` — `Renderer`: camera, sky, ground tiles, depth-sorted
   objects, weather, day/night overlay, adaptive quality (`setQuality`, drops DPR
-  below 42 fps). `drawGround()` paints only real/player roads (not tram-only
-  tiles); `drawRoadLinks()` joins the centres of touching road tiles so a
-  one-tile diagonal street is a continuous ribbon, not a row of diamonds.
+  below 42 fps). `drawGround()` lays one continuous grass base with narrow
+  stone kerbs; `drawRealRoads()` strokes every OSM way as a ribbon (the
+  gameplay streets thick, the decorative lanes thin), so the tile grid is only
+  the placement rule and a street is a continuous line, not a row of grey
+  diamonds.
 - `game/js/ui.js` — HUD, dock categories, build ghost, sheets, modals, input.
 - `game/js/main.js` — boot, RAF loop, `window.SofiaNights` bridge
   (`save`, `handleBack`), and `window.__sn` (game/renderer/UI/SFX) used by the
@@ -396,12 +398,12 @@ So changing `person()` alone changes nothing you can see on a device. Change
   `renderer` directly and must never own simulation state. The static city mesh
   is rebuilt in `build()`; people, cars and the tram are rebuilt into a reused
   dynamic buffer every frame in `actors()` and drawn with instancing.
-- **Roads read as streets, not tiles.** `groundTiles()` draws the tile roads
-  and `roadLinks()` joins the centres of touching tiles; `minorStreets()` puts
-  the decorative OSM ways into the ground layer at y=.15 (above the .11 kerb)
-  with a negative emissive so snow does not erase them. A static ribbon layer
-  below the kerb was invisible; do not put the minor streets back under the
-  pavement.
+- **Roads read as streets, not tiles.** `groundTiles()` lays the grass base
+  and a narrow stone kerb at each road edge; `streetRibbons()` draws every OSM
+  way as a ribbon in the ground layer. The gameplay ribbons sit at y=.015
+  (below the kerb, so the road is recessed); the decorative lanes sit at y=.15
+  (above the kerb) with a negative emissive so snow does not erase them. Do not
+  go back to painting whole road tiles as grey diamonds or pavement slabs.
 - **The glass is the board's glass.** `gestures()` in `render3d.js` binds the
   pointer events on `#gl3d`: one finger pans, two pinch and pan together, a tap
   picks a tile, a double tap zooms, the wheel zooms at the cursor. It must not
