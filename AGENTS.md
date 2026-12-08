@@ -143,6 +143,19 @@ The game is turn-based. `Game.tick(dt)` now only advances the visual clock
 - Cars obey the signals: they share `trafficPhase()` with the lamps (corners 0/2
   = E-W, 1/3 = N-S) and clamp at `CAR_STOP_LO/HI` instead of stepping past, so a
   long frame cannot teleport one through a red light.
+- `Drivers` is the one fleet both views draw. `Drivers.fleet` is 16 cars on the
+  OSM network; `Drivers.buses` is 16 coaches on the bus lines. The board and
+  `render3d.js` both call `Drivers.place()`/`placeBus()`, so a car or bus is at
+  the same tile in 2D and 3D. `renderer.cars` is the old boulevard simulation
+  the signal tests drive; 3D no longer reads it.
+- A roundabout is a one-way ring: `build()` pushes only the forward edge of a
+  `round` way (the way is drawn in travel direction) and drops its twin. A car
+  entering from a normal street checks `roundClear()` and holds at the give-way
+  line (`c.yield`) while a circulating car is on the ring.
+- A bus eases into the bay (`b.bay`, `BAY` tiles to the right of travel) while
+  it stands, and `busDoors()` sends up to three nearby walkers to the door with
+  `p.boarding`. The dwell is 1.8 s plus a second per boarder, or 0.7 s when
+  nobody is waiting — otherwise the whole fleet sits at once.
 
 ## Pedometer
 
@@ -602,6 +615,12 @@ So changing `person()` alone changes nothing you can see on a device. Change
   (row 0 walks at the camera, row 4 away) by eight columns of walk frames.
   `pedRow()` maps a walker's heading to a row; a change to `cam.yaw` or to the
   bake's pivot breaks that mapping.
+- The bake's swing frames (columns 2, 3, 6, 7) lift the knee almost to the
+  waist; head-on that reads as a kick. `pedColumn()` therefore steps through
+  `PED_WALK = [0, 1, 4, 5]` — feet together, one foot back, together, the
+  other back — which keeps the contact poses and drops the lift. `tools/peds/human.py`
+  now bakes a small knee bend as well, so a future re-bake does not need the
+  subset.
 - `PED_SHEET.tall`/`.foot` map a frame back onto the world: the frame is 2.15 m
   of the bake's ortho height with the ground 0.125 m above its bottom, scaled to
   `PED_S` (0.52) — the height of the walker `person()` used to build.

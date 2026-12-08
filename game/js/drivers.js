@@ -5,18 +5,20 @@
    the right-hand lane of the street they are on, follow it to the
    junction, and pick the next street there — straight on, or a turn
    with the indicator going before the wheel does. A roundabout is a
-   loop of edges like any other, so a car circles it until it leaves.
+   ring of one-way edges with its own rule: a car circles it in the
+   direction the way was drawn and yields to whoever is already on it.
    ============================================================ */
 
 const Drivers = (() => {
   const LANE = 3.25 / 25;          // one lane, in tiles
   const NODE = 1e5;                // endpoints are keyed to a centimetre
-  const KINDS = ['sedan', 'hatch', 'sedan', 'hatch', 'van', 'taxi', 'semi', 'sedan'];
+  const KINDS = ['sedan', 'hatch', 'van', 'taxi', 'police', 'semi', 'sedan', 'hatch', 'van'];
   const COLS = ['#e8e4dc', '#b9bfc4', '#2f3a4a', '#c9483c', '#d9b23e', '#7d8288', '#dfe3e6', '#8f5a3c'];
 
   let nodes = null, edges = null, fleet = [];
   let busRoutes = null, buses = [];
   const CAR_LEN = 4.8 / 25, GAP = 2.2 / 25;     // a car and the gap it leaves
+  const BAY = 3.0 / 25;                         // how far a bus pulls to the kerb
 
   const key = (p) => Math.round(p[0] * NODE) + ',' + Math.round(p[1] * NODE);
 
@@ -47,7 +49,9 @@ const Drivers = (() => {
                   one: false, name: e.name, twin: e };
         e.twin = e.rev;
         a.out.push(e);
-        if (!r.o) b.out.push(e.rev);
+        /* a roundabout is a ring driven one way: the way is drawn in the
+           direction of travel, so only its forward edge exists */
+        if (!r.o && !r.r) b.out.push(e.rev);
         edges.push(e);
       }
     }
@@ -91,8 +95,8 @@ const Drivers = (() => {
     const lane = laneOffset(e);
     const c = { e, s: Math.random() * e.len, off: lane.off, lane: lane.idx,
                 v: 6 + Math.random() * 3, turn: 0, blink: 0,
-                kind: KINDS[(Math.random() * KINDS.length) | 0],
-                col: COLS[(Math.random() * COLS.length) | 0] };
+                kind: KINDS[(i || 0) % KINDS.length],
+                col: COLS[(i || 0) % COLS.length] };
     return c;
   }
 
@@ -130,18 +134,40 @@ const Drivers = (() => {
     }
   }
 
-  function update(dt) {
+  /* a car entering a roundabout gives way to the ring. The entry node is the
+     far end of the approach; a circulating car counts as on the ring if it is
+     just past that node or within a couple of tiles of reaching it. */
+  function roundClear(c) {
+    const node = c.e.b;
+    for (const o of fleet) {
+      if (o === c || !o.e.round) continue;
+      if (o.e.a === node && o.s < 2.6) return false;
+      if (o.e.b === node && (o.e.len - o.s) < 2.6) return false;
+    }
+    return true;
+  }
+
+  function update(dt, R) {
     build();
     if (!fleet.length && edges && edges.length) seed(16);
     for (let i = 0; i < fleet.length; i++) {
       const c = fleet[i];
       const left = c.e.len - c.s;
       if (left < 2.2 && !c.chosen) {
-        c.next = nextEdge(c);
-        c.chosen = true;
-        c.turn = c.next ? Math.sign(c.e.dx * c.next.dy - c.e.dy * c.next.dx) : 0;
-        c.blink = c.turn ? 1 : 0;
+        const nx = nextEdge(c);
+        if (nx && nx.round && !c.e.round && !roundClear(c)) {
+          /* hold at the give-way line until the ring is clear */
+          c.yield = true;
+          c.s = Math.min(c.s, c.e.len - .10);
+        } else {
+          c.next = nx;
+          c.chosen = true;
+          c.yield = false;
+          c.turn = c.next ? Math.sign(c.e.dx * c.next.dy - c.e.dy * c.next.dx) : 0;
+          c.blink = c.turn ? 1 : 0;
+        }
       }
+      if (c.yield) { if (c.blink) c.blink = (c.blink + dt * 3) % 1; continue; }
       c.s += c.v * dt;
       if (c.s >= c.e.len) {
         const over = c.s - c.e.len;
@@ -158,7 +184,7 @@ const Drivers = (() => {
       if (c.blink) c.blink = (c.blink + dt * 3) % 1;
     }
     spaceOut();
-    updateBuses(dt);
+    updateBuses(dt, R);
   }
 
   /* ---------- the buses ---------- */
@@ -189,16 +215,37 @@ const Drivers = (() => {
     buses = [];
     for (const r of busRoutes) {
       for (let i = 0; i < 2; i++) {
-        buses.push({ r, s: r.len * (i ? .55 : .1), v: 7.5 + Math.random() * 1.5, wait: 0, num: r.num,
-                     col: '#2f7a4f', stop: -1 });
+        buses.push({ r, s: (r.len * (i ? .55 : .1) + Math.random() * 3) % r.len,
+                     v: 7.5 + Math.random() * 1.5, wait: 0, num: r.num,
+                     col: '#2f7a4f', stop: -1, bay: 0 });
       }
     }
   }
 
-  /* a bus keeps to its line, and stands a few seconds at each stop */
-  function updateBuses(dt) {
+  /* whoever is waiting at the stop gets on: the door is the bus itself, so a
+     walker heads there and the board's boarding state removes it */
+  function busDoors(b, p, R) {
+    if (!R || !R.peds) return 0;
+    let taken = 0;
+    for (const q of R.peds) {
+      if (taken >= 3) break;
+      if (q.boarding || q.gone || q.state === 'inside' || q.off > 0) continue;
+      if (Math.hypot(q.x - p.x, q.y - p.y) > 2.4) continue;
+      q.boarding = true;
+      q.tx = p.x + (Math.random() - .5) * 1.2;
+      q.ty = p.y + (Math.random() - .5) * .6;
+      taken++;
+    }
+    return taken;
+  }
+
+  /* a bus keeps to its line, pulls into the bay at a stop, and stands long
+     enough for the people there to board */
+  function updateBuses(dt, R) {
     buildBuses();
     for (const b of buses) {
+      const want = b.wait > 0 ? 1 : 0;
+      b.bay = (b.bay || 0) + (want - (b.bay || 0)) * Math.min(1, dt * 2.6);
       if (b.wait > 0) { b.wait -= dt; continue; }
       b.s += b.v * dt;
       if (b.s > b.r.len) b.s -= b.r.len;
@@ -206,7 +253,14 @@ const Drivers = (() => {
       for (let i = 0; i < b.r.stops.length; i++) {
         const st = b.r.stops[i];
         if (i === b.stop) continue;
-        if (Math.hypot(st.x - p.x, st.y - p.y) < 1.1) { b.wait = 4; b.stop = i; break; }
+        if (Math.hypot(st.x - p.x, st.y - p.y) < 1.1) {
+          b.stop = i;
+          const n = busDoors(b, p, R);
+          /* stand for the people who are actually there; a stop with nobody
+             waiting is only a pause, or the whole fleet would sit all day */
+          b.wait = n > 0 ? 1.8 + Math.min(3.5, n * 1.0) : 0.7;
+          break;
+        }
       }
       if (Math.hypot(b.r.stops[b.stop] ? b.r.stops[b.stop].x - p.x : 99,
                      b.r.stops[b.stop] ? b.r.stops[b.stop].y - p.y : 99) > 3) b.stop = -1;
@@ -221,11 +275,15 @@ const Drivers = (() => {
       const len = Math.hypot(dx, dy);
       if (left <= len || i === pts.length - 2) {
         const t = len < 1e-6 ? 0 : Math.min(1, left / len);
-        return { x: pts[i][0] + dx * t, y: pts[i][1] + dy * t, ang: Math.atan2(dy, dx) };
+        const ux = len < 1e-6 ? 1 : dx / len, uy = len < 1e-6 ? 0 : dy / len;
+        /* right of travel is the kerb side: the bay offset pulls it in */
+        const off = (b.bay || 0) * BAY;
+        return { x: pts[i][0] + dx * t - uy * off, y: pts[i][1] + dy * t + ux * off,
+                 ang: Math.atan2(dy, dx), ux, uy };
       }
       left -= len;
     }
-    return { x: pts[0][0], y: pts[0][1], ang: 0 };
+    return { x: pts[0][0], y: pts[0][1], ang: 0, ux: 1, uy: 0 };
   }
 
   return {
@@ -236,6 +294,18 @@ const Drivers = (() => {
     get nodes() { return nodes ? nodes.size : 0; },
     get buses() { return buses; },
     get routes() { return busRoutes ? busRoutes.length : 0; },
+    /* the rings, and whether the twin of each is out of the graph */
+    get rounds() {
+      if (!edges) build();
+      let n = 0, oneWay = 0, deadEnd = 0;
+      for (const e of edges || []) {
+        if (!e.round) continue;
+        n++;
+        if (!e.b.out.includes(e.twin)) oneWay++;
+        if (!e.b.out.some(x => x.round)) deadEnd++;
+      }
+      return { edges: n, oneWay, deadEnd };
+    },
     get minGap() { return GAP; },
     place, placeBus
   };

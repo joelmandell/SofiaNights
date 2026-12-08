@@ -189,12 +189,14 @@ def pose_walk(t):
     for b in pb:
         b.rotation_mode = 'QUATERNION'
         b.rotation_quaternion = (1, 0, 0, 0)
-    rot('upperleg01.L', rx=-24 * s)
-    rot('upperleg01.R', rx=24 * s)
-    rot('lowerleg01.L', rx=38 * max(0.0, -math.sin(2 * math.pi * t - .55)))
-    rot('lowerleg01.R', rx=38 * max(0.0, -math.sin(2 * math.pi * t - .55 + math.pi)))
-    rot('foot.L', rx=10 * max(0.0, s))
-    rot('foot.R', rx=10 * max(0.0, -s))
+    rot('upperleg01.L', rx=-20 * s)
+    rot('upperleg01.R', rx=20 * s)
+    # A big knee bend at the back of the stride throws the heel up and, seen
+    # head-on, reads as a kick. Keep it small and let the thigh carry the step.
+    rot('lowerleg01.L', rx=22 * max(0.0, -math.sin(2 * math.pi * t - .55)))
+    rot('lowerleg01.R', rx=22 * max(0.0, -math.sin(2 * math.pi * t - .55 + math.pi)))
+    rot('foot.L', rx=8 * max(0.0, s))
+    rot('foot.R', rx=8 * max(0.0, -s))
     rot('upperarm01.L', ry=ARMS_DOWN, rz=-5 * s)
     rot('upperarm01.R', ry=-ARMS_DOWN, rz=5 * s)
     rot('spine02', rz=4 * s)

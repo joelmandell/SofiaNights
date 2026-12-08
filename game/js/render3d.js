@@ -2784,14 +2784,18 @@ const Sofia3D = (() => {
   }
 
   const spinOf = new WeakMap();
-  function wheelAngle(c) {
-    let s = spinOf.get(c);
-    if (!s) { s = { p: c.p, a: 0 }; spinOf.set(c, s); }
-    let d = c.p - s.p;
-    if (d > .5) d -= 1;
-    if (d < -.5) d += 1;
-    s.a = (s.a + Math.abs(d) * (CAR_HI - CAR_LO) / .085) % (Math.PI * 2);
-    s.p = c.p;
+  function wheelAngle(obj) {
+    let s = spinOf.get(obj);
+    const travel = obj.s !== undefined ? obj.s : obj.p;
+    if (!s) { s = { p: travel, a: 0 }; spinOf.set(obj, s); }
+    let d = travel - s.p;
+    if (obj.s === undefined) {
+      if (d > .5) d -= 1;
+      if (d < -.5) d += 1;
+    }
+    const span = obj.s !== undefined ? 25 / .085 : (CAR_HI - CAR_LO) / .085;
+    s.a = (s.a + Math.abs(d) * span) % (Math.PI * 2);
+    s.p = travel;
     return s.a;
   }
 
@@ -2829,14 +2833,18 @@ const Sofia3D = (() => {
     const px = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
     const pz = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
     const ux = h ? c.dir : 0, uz = h ? 0 : c.dir;
+    carBody(px, pz, ux, uz, c.kind || 'sedan', c.col, c);
+  }
+
+  /* the same body, for a car placed anywhere on the street graph */
+  function carBody(px, pz, ux, uz, kind, paint, travel) {
     const F = carFrame(px, pz, ux, uz);
 
-    const col = rgb(c.col);
+    const col = rgb(paint);
     const glass = rgb('#1b242d'), tyre = rgb('#1d1d20'), hub = rgb('#9aa0a5');
     const chrome = rgb('#c3c8cb'), dark = rgb('#23272c');
     const night = sun.night;
     const lit = night > .25;
-    const kind = c.kind || 'sedan';
     const L = kind === 'van' ? .285 : .255, W = kind === 'van' ? .115 : .105;
 
     /* the bake drew this body already: only the light it throws on the road
@@ -2857,7 +2865,7 @@ const Sofia3D = (() => {
 
     /* wheels first: the body sits on them, and a tyre buried in the sill is a
        car on its belly */
-    const spin = wheelAngle(c), cs = Math.cos(spin) * .030, sn = Math.sin(spin) * .030;
+    const spin = wheelAngle(travel), cs = Math.cos(spin) * .030, sn = Math.sin(spin) * .030;
     const wu = L * .62;
     for (const s2 of [-1, 1]) for (const wv of [-1, 1]) {
       const v = wv * (W - .008);
@@ -3055,12 +3063,17 @@ const Sofia3D = (() => {
     return p.spr % PED_SHEET.summer;
   }
 
+  /* The bake's stride frames 2, 3, 6 and 7 lift the swing knee almost to the
+     waist, and from the front that reads as a kick. The walk keeps the four
+     contact frames: feet together, one foot back, together, the other back. */
+  const PED_WALK = [0, 1, 4, 5];
+
   function pedColumn(p) {
     /* the first frame of the cycle is the one with the feet together, which
        is also the pose of somebody waiting at a stop */
     if (p.idle || p.state === 'photo' || p.wait > .4) return 0;
     const cycle = ((p.ph / (Math.PI * 2)) % 1 + 1) % 1;
-    return Math.min(PED_SHEET.cols - 1, (cycle * PED_SHEET.cols) | 0);
+    return PED_WALK[Math.min(PED_WALK.length - 1, (cycle * PED_WALK.length) | 0)];
   }
 
   /* the four corners of a billboard that stands on the ground and faces the
@@ -3314,16 +3327,17 @@ const Sofia3D = (() => {
     gl.uniform1i(pedSpriteLoc.tex, 0);
     gl.activeTexture(gl.TEXTURE0);
     if (!pedSpriteBuf) pedSpriteBuf = gl.createBuffer();
-    for (const c of renderer.cars) {
+    const fleet = typeof Drivers !== 'undefined' ? Drivers.fleet : (renderer ? renderer.cars : []);
+    for (const c of fleet) {
       const name = VEH.models[c.kind] ? c.kind : 'sedan';
       const m = VEH.models[name], tex = VEH.tex[name];
       if (!m || !tex) continue;
-      const h = c.axis === 'h';
-      const x = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
-      const z = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
-      const ux = h ? c.dir : 0, uz = h ? 0 : c.dir;
+      const p = typeof Drivers !== 'undefined' ? Drivers.place(c)
+        : { x: c.axis === 'h' ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28),
+            y: c.axis === 'h' ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p),
+            ang: c.axis === 'h' ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) };
       pedSpriteV.length = 0;
-      vehQuad(m, x, z, Math.atan2(ux, uz));
+      vehQuad(m, p.x, p.y, Math.atan2(Math.cos(p.ang), Math.sin(p.ang)));
       if (pedSpriteArr.length < pedSpriteV.length) pedSpriteArr = new Float32Array(pedSpriteV.length * 2);
       for (let k = 0; k < pedSpriteV.length; k++) pedSpriteArr[k] = pedSpriteV[k];
       const t = vehTint(c, night);
@@ -3746,6 +3760,52 @@ const Sofia3D = (() => {
     lastSignals = drawn;
   }
 
+  /* ---------- buses ----------
+     The board's buses are coaches on the OSM lines, so 3D draws the same
+     objects from the same state. There is no bus bake, so the coach is a
+     green-banded box with a lit window strip, built in the bus's own frame. */
+  const BUS_BODY = rgb('#e9e6dc'), BUS_BAND = rgb('#2f7a4f'), BUS_GLASS = rgb('#22303a'), BUS_TYRE = rgb('#1d1d20');
+
+  function busBody(x, z, ux, uz, b) {
+    const L = .34, W = .108, lit = sun.night > .3;
+    for (const s of [-1, 1]) for (const o of [-1, 1]) {
+      obox(x + ux * L * .62 * s - uz * W * .9 * o, z + uz * L * .62 * s + ux * W * .9 * o,
+           ux, uz, .045, .012, 0, .045, BUS_TYRE);
+    }
+    obox(x, z, ux, uz, L, W, .045, .085, BUS_BODY);
+    obox(x, z, ux, uz, L, W, .085, .108, BUS_BAND);
+    /* the glass is the wall, cut into runs that share one width */
+    for (const [a, c2, col] of [[-L, -L + .05, BUS_BODY], [-L + .05, L - .05, BUS_GLASS], [L - .05, L, BUS_BODY]]) {
+      const mid = (a + c2) / 2;
+      obox(x + ux * mid, z + uz * mid, ux, uz, (c2 - a) / 2, W, .108, .158,
+           col === BUS_GLASS && lit ? shade(col, 1.45) : col, col === BUS_GLASS && lit ? .5 : 0);
+    }
+    obox(x, z, ux, uz, L, W, .158, .178, BUS_BODY);
+    for (const d of [-1, 1]) {
+      const fx = x + ux * d * (L + .005), fz = z + uz * d * (L + .005);
+      const rx = -uz * d, rz = ux * d, hw = W - .012;
+      quad([fx - rx * hw, .110, fz - rz * hw], [fx + rx * hw, .110, fz + rz * hw],
+           [fx + rx * hw, .156, fz + rz * hw], [fx - rx * hw, .156, fz - rz * hw],
+           [ux * d, 0, uz * d], lit ? shade(BUS_GLASS, 1.4) : BUS_GLASS, lit ? .5 : 0);
+    }
+    /* the destination blind over the windscreen */
+    obox(x + ux * (L - .03), z + uz * (L - .03), ux, uz, .03, W * .5, .178, .198,
+         lit ? rgb('#ffe9b0') : rgb('#f4f1e6'), lit ? .6 : 0);
+  }
+
+  /* the graph fleet the board drives: both views read the same objects */
+  function graphTraffic() {
+    if (typeof Drivers === 'undefined') return;
+    for (const c of Drivers.fleet) {
+      const p = Drivers.place(c);
+      carBody(p.x, p.y, Math.cos(p.ang), Math.sin(p.ang), c.kind || 'sedan', c.col, c);
+    }
+    for (const b of Drivers.buses) {
+      const p = Drivers.placeBus(b);
+      busBody(p.x, p.y, p.ux || Math.cos(p.ang), p.uy || Math.sin(p.ang), b);
+    }
+  }
+
   function actors() {
     dynV.length = 0;
     pedN = 0;
@@ -3774,7 +3834,7 @@ const Sofia3D = (() => {
         }
       }
     }
-    for (const c of renderer.cars) car(c);
+    graphTraffic();
     signals();
     trams();
     out = null;
@@ -4910,10 +4970,17 @@ const Sofia3D = (() => {
     },
     /* the traffic as the sprite pass sees it, for the suite */
     get fleet() {
-      return (renderer ? renderer.cars : []).map(c => ({
+      const list = typeof Drivers !== 'undefined' ? Drivers.fleet : (renderer ? renderer.cars : []);
+      return list.map(c => ({
         kind: c.kind || 'sedan',
         size: (VEH.models[c.kind] || VEH.models.sedan).w,
         baked: !!VEH.tex[c.kind || 'sedan']
+      }));
+    },
+    /* the buses on the OSM lines, from the same state the board draws */
+    get buses() {
+      return (typeof Drivers !== 'undefined' ? Drivers.buses : []).map(b => ({
+        num: b.num, atStop: b.wait > 0, bay: +(b.bay || 0).toFixed(2)
       }));
     },
     /* whether the crowd is in coats, for the suite */

@@ -365,6 +365,15 @@ they came; the rest are tinted to the paint the traffic model picked, so the
 fleet keeps the colours it always had but now has bumpers, raked screens,
 mirrors and wheels standing proud of the sill.
 
+The cars and buses are one fleet in both views. `Drivers` keeps 16 cars on the
+OpenStreetMap network and 16 coaches on the bus lines; the board and the 3D city
+read the same objects through `Drivers.place()` and `Drivers.placeBus()`, so a
+car at a junction on the board is at that junction in 3D. The 3D coaches are
+built in code (there is no bus bake) with a green band and a lit window strip,
+pull into the kerb at a stop, and stand while the walkers there board.
+Roundabouts are one-way rings: a car circles in the direction the way was drawn
+and gives way at the entry line to anyone already on it.
+
 ## The real streets
 
 The board is not a blank field. `tools/make-roads.py` reads the OpenStreetMap

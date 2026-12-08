@@ -769,6 +769,39 @@ async def main():
         res.append(("PASS " if (tf.get("sprites", 0) >= 6 and baked and
                                {"taxi", "police", "semi", "van"} <= kinds) else "FAIL ") +
                    "3D traffic is painted :: " + str(tf) + " " + str(sorted(kinds)))
+        # the 3D pass draws the same objects the board drives, not the old
+        # boulevard fleet, and the buses come from the same state
+        same = await pg.evaluate("""() => {
+          const a = Drivers.fleet, b = Sofia3D.fleet;
+          let moved = 0;
+          for (let i = 0; i < a.length; i++) {
+            const p = Drivers.place(a[i]);
+            if (p && isFinite(p.x) && isFinite(p.y)) moved++;
+          }
+          return { cars: a.length, drawn: b.length, placed: moved,
+                   buses: Drivers.buses.length, busDrawn: Sofia3D.buses.length }; }""")
+        res.append(("PASS " if (same.get("cars") == same.get("drawn") and
+                               same.get("placed") == same.get("cars") and
+                               same.get("buses") == same.get("busDrawn") and
+                               same.get("cars", 0) >= 8 and same.get("buses", 0) >= 4) else "FAIL ") +
+                   "3D traffic is the board's fleet :: " + str(same))
+        # a roundabout is a one-way ring: no round edge has its twin in the
+        # graph, and every ring has a way on around
+        rings = await pg.evaluate("() => Drivers.rounds")
+        res.append(("PASS " if (rings.get("edges", 0) >= 5 and
+                               rings.get("oneWay") == rings.get("edges") and
+                               rings.get("deadEnd", 99) == 0) else "FAIL ") +
+                   "roundabouts are one-way rings :: " + str(rings))
+        # a bus pulls a bay's width to the kerb when it is standing
+        bay = await pg.evaluate("""() => {
+          const b = Drivers.buses[0]; const was = b.bay;
+          b.bay = 0; const a = Drivers.placeBus(b);
+          b.bay = 1; const c = Drivers.placeBus(b);
+          b.bay = was;
+          return { shift: +Math.hypot(c.x - a.x, c.y - a.y).toFixed(3),
+                   ux: +c.ux.toFixed(2), uy: +c.uy.toFixed(2) }; }""")
+        res.append(("PASS " if bay.get("shift", 0) > .1 else "FAIL ") +
+                   "a bus pulls into the bay :: " + str(bay))
         # the models are fetched when a landmark is actually built, not at boot
         lm = await pg.evaluate("""() => {
           const g = __sn.game;

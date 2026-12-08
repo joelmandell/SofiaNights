@@ -623,7 +623,7 @@ class Renderer {
     if (this.g.weather === 'snow') snowTarget = Math.max(snowTarget, 1);
     this.snow += (snowTarget - this.snow) * Math.min(1, dt * 1.4);
 
-    Drivers.update(dt);
+    Drivers.update(dt, this);
 
     // cars
     if (!this.cars.length) {
