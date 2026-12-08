@@ -972,6 +972,39 @@ class Renderer {
       }
       c.restore();
     }
+    /* the buses, with their line number on the roof so a 94 is a 94 */
+    for (const bus of Drivers.buses) {
+      const p = Drivers.placeBus(bus);
+      if (p.x < r.x0 - 3 || p.x > r.x1 + 3 || p.y < r.y0 - 3 || p.y > r.y1 + 3) continue;
+      const sx = (p.x - p.y) * HW * z + this.cam.x;
+      const sy = (p.x + p.y) * this.hh * z + this.cam.y;
+      const len = 12 / 25, wid = 2.5 / 25;
+      const a = Math.atan2(p.ang - Math.PI / 4, 1) * .5;
+      c.save();
+      c.translate(sx, sy);
+      c.rotate(a);
+      c.scale(z, z * .62);
+      c.fillStyle = 'rgba(20,16,24,.3)';
+      c.beginPath(); c.ellipse(0, wid * 5, len * HW, wid * HW * 1.3, 0, 0, 6.2832); c.fill();
+      c.fillStyle = '#e9e6dc';
+      c.beginPath();
+      c.roundRect ? c.roundRect(-len * HW, -wid * HW, len * HW * 2, wid * HW * 2, 2.6 * z)
+                  : c.rect(-len * HW, -wid * HW, len * HW * 2, wid * HW * 2);
+      c.fill();
+      c.fillStyle = '#2f7a4f';
+      c.fillRect(-len * HW * .95, -wid * HW * .55, len * HW * 1.9, wid * HW * .34);
+      c.fillStyle = 'rgba(30,34,44,.5)';
+      c.fillRect(-len * HW * .3, -wid * HW * .8, len * HW * .8, wid * HW * 1.6);
+      if (z > .62) {
+        c.fillStyle = '#1b2a20';
+        c.font = '700 ' + (3.1 * z) + 'px ui-sans-serif, system-ui, sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.save(); c.scale(1, .62);
+        c.fillText(bus.num, 0, -wid * HW * 2.1 / .62);
+        c.restore();
+      }
+      c.restore();
+    }
   }
 
   drawGround(r) {

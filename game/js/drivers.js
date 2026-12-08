@@ -15,6 +15,8 @@ const Drivers = (() => {
   const COLS = ['#e8e4dc', '#b9bfc4', '#2f3a4a', '#c9483c', '#d9b23e', '#7d8288', '#dfe3e6', '#8f5a3c'];
 
   let nodes = null, edges = null, fleet = [];
+  let busRoutes = null, buses = [];
+  const CAR_LEN = 4.8 / 25, GAP = 2.2 / 25;     // a car and the gap it leaves
 
   const key = (p) => Math.round(p[0] * NODE) + ',' + Math.round(p[1] * NODE);
 
@@ -104,6 +106,30 @@ const Drivers = (() => {
 
   /* a car signals before it turns: the indicator goes on when the junction is
      within a car length and a half, and stays on through the corner */
+  /* two cars in one lane keep their distance: a car may not come closer to
+     the one ahead than a car and a gap, so a queue forms at a junction
+     instead of a pile-up */
+  function spaceOut() {
+    const byLane = new Map();
+    for (const c of fleet) {
+      const k = c.e;
+      let rec = byLane.get(k);
+      if (!rec) byLane.set(k, rec = [[], [], [], []]);
+      rec[Math.min(3, c.lane)].push(c);
+    }
+    for (const rec of byLane.values()) {
+      for (const lane of rec) {
+        if (lane.length < 2) continue;
+        lane.sort((a, b) => b.s - a.s);
+        for (let i = 1; i < lane.length; i++) {
+          const ahead = lane[i - 1], me = lane[i];
+          const room = ahead.s - me.s - CAR_LEN - GAP;
+          if (room < 0) me.s = Math.max(0, me.s + room);
+        }
+      }
+    }
+  }
+
   function update(dt) {
     build();
     if (!fleet.length && edges && edges.length) seed(16);
@@ -131,6 +157,75 @@ const Drivers = (() => {
       }
       if (c.blink) c.blink = (c.blink + dt * 3) % 1;
     }
+    spaceOut();
+    updateBuses(dt);
+  }
+
+  /* ---------- the buses ---------- */
+  function polyLen(pts) {
+    let n = 0;
+    for (let i = 0; i < pts.length - 1; i++) n += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    return n;
+  }
+
+  /* the bus lines that cross the middle of the board, one path each — the
+     two directions of a line are two relations, and a line only needs one
+     of them to be driven */
+  function buildBuses() {
+    if (busRoutes || typeof SOFIA_BUS === 'undefined') return;
+    const byNum = new Map();
+    for (const r of SOFIA_BUS) {
+      if (!r.p || r.p.length < 3) continue;
+      let near = false;
+      for (const q of r.p) {
+        if (Math.abs(q[0] - 48) < 24 && Math.abs(q[1] - 48) < 24) { near = true; break; }
+      }
+      if (!near) continue;
+      const len = polyLen(r.p);
+      const cur = byNum.get(r.n);
+      if (!cur || len > cur.len) byNum.set(r.n, { num: r.n, pts: r.p, len, stops: r.s || [] });
+    }
+    busRoutes = [...byNum.values()].sort((a, b) => (a.num.length - b.num.length) || a.num.localeCompare(b.num)).slice(0, 8);
+    buses = [];
+    for (const r of busRoutes) {
+      for (let i = 0; i < 2; i++) {
+        buses.push({ r, s: r.len * (i ? .55 : .1), v: 7.5 + Math.random() * 1.5, wait: 0, num: r.num,
+                     col: '#2f7a4f', stop: -1 });
+      }
+    }
+  }
+
+  /* a bus keeps to its line, and stands a few seconds at each stop */
+  function updateBuses(dt) {
+    buildBuses();
+    for (const b of buses) {
+      if (b.wait > 0) { b.wait -= dt; continue; }
+      b.s += b.v * dt;
+      if (b.s > b.r.len) b.s -= b.r.len;
+      const p = placeBus(b);
+      for (let i = 0; i < b.r.stops.length; i++) {
+        const st = b.r.stops[i];
+        if (i === b.stop) continue;
+        if (Math.hypot(st.x - p.x, st.y - p.y) < 1.1) { b.wait = 4; b.stop = i; break; }
+      }
+      if (Math.hypot(b.r.stops[b.stop] ? b.r.stops[b.stop].x - p.x : 99,
+                     b.r.stops[b.stop] ? b.r.stops[b.stop].y - p.y : 99) > 3) b.stop = -1;
+    }
+  }
+
+  function placeBus(b) {
+    const pts = b.r.pts;
+    let left = b.s;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1];
+      const len = Math.hypot(dx, dy);
+      if (left <= len || i === pts.length - 2) {
+        const t = len < 1e-6 ? 0 : Math.min(1, left / len);
+        return { x: pts[i][0] + dx * t, y: pts[i][1] + dy * t, ang: Math.atan2(dy, dx) };
+      }
+      left -= len;
+    }
+    return { x: pts[0][0], y: pts[0][1], ang: 0 };
   }
 
   return {
@@ -139,6 +234,9 @@ const Drivers = (() => {
     get size() { return fleet.length; },
     get edges() { return edges ? edges.length : 0; },
     get nodes() { return nodes ? nodes.size : 0; },
-    place
+    get buses() { return buses; },
+    get routes() { return busRoutes ? busRoutes.length : 0; },
+    get minGap() { return GAP; },
+    place, placeBus
   };
 })();
