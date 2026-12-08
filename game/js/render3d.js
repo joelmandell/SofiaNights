@@ -1895,13 +1895,15 @@ const Sofia3D = (() => {
     if (typeof SOFIA_ROADS === 'undefined') return;
     for (const r of SOFIA_ROADS) {
       const game = isGameplayRoad(r);
+      /* a street is a street, not a river: the ribbon is narrower than the
+         tile so the green blocks and the buildings stay visible between */
       const w = game
-        ? ((r.c === 'trunk' || r.c === 'primary') ? 1.7
-          : (r.c === 'secondary' || r.c === 'tertiary') ? 1.15
-          : r.c === 'pedestrian' ? 1.0
-          : r.c === 'residential' ? .85
-          : .4)
-        : Math.max(.3, (r.l * 3.25 + 1.6) / 25);
+        ? ((r.c === 'trunk' || r.c === 'primary') ? .85
+          : r.c === 'secondary' ? .65
+          : r.c === 'tertiary' ? .6
+          : r.c === 'pedestrian' ? .55
+          : .45)
+        : .22;
       const col = NET_COL[r.c] || NET_COL.residential;
       const y = game ? .015 : .15;
       for (let i = 0; i < r.p.length - 1; i++) {
@@ -4463,7 +4465,9 @@ const Sofia3D = (() => {
     gl.uniform1f(loc.fogK, kind === 'fog' ? 3.2 : kind === 'snow' ? 2.1 : (kind === 'rain' || kind === 'storm') ? 1.7 : 1);
     /* the board keeps the depth of the snow on the ground (it also settles on
        a clear cold day), so read it rather than counting flakes here */
-    const snowAmt = Math.max(0, Math.min(1, (renderer && renderer.snow) || 0));
+    /* the board's snow depth, but only a dusting in 3D: a full cover turns
+       the green blocks beige and the whole city reads as a model */
+    const snowAmt = Math.max(0, Math.min(.28, (renderer && renderer.snow) || 0));
     wetAmt += (((kind === 'rain' || kind === 'storm') ? 1 : 0) - wetAmt) * .06;
     if (loc.snow) gl.uniform1f(loc.snow, snowAmt);
     if (loc.wet) gl.uniform1f(loc.wet, wetAmt);

@@ -885,11 +885,12 @@ class Renderer {
       const game = isGameplayRoad(r);
       let w, cls;
       if (game) {
-        if (r.c === 'trunk' || r.c === 'primary') { cls = 'gwide'; w = 1.9; }
-        else if (r.c === 'secondary' || r.c === 'tertiary') { cls = 'gmid'; w = 1.45; }
-        else if (r.c === 'pedestrian') { cls = 'gnarrow'; w = 1.15; }
-        else if (r.c === 'residential') { cls = 'gnarrow'; w = .95; }
-        else { cls = 'gsmall'; w = .55; }
+        if (r.c === 'trunk' || r.c === 'primary') { cls = 'gwide'; w = 1.0; }
+        else if (r.c === 'secondary') { cls = 'gmid'; w = .8; }
+        else if (r.c === 'tertiary') { cls = 'gmid'; w = .75; }
+        else if (r.c === 'pedestrian') { cls = 'gnarrow'; w = .7; }
+        else if (r.c === 'residential') { cls = 'gnarrow'; w = .55; }
+        else { cls = 'gsmall'; w = .3; }
       } else {
         w = (r.l * 3.25 + 1.5) / 25;
         cls = (r.c === 'secondary' || r.l >= 3) ? 'mid' : 'narrow';

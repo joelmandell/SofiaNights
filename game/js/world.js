@@ -26,10 +26,11 @@ function wayLen(r) {
   return (r._len = L);
 }
 function isGameplayRoad(r) {
-  /* every way in roads.js is a street in OSM. Service lanes and unnamed
-     unclassified ways are narrow, but they exist on the map and they are
-     part of the block the player builds in. */
-  return !!r && !!r.c;
+  /* every OSM street is a street: trunk, primary, secondary, tertiary,
+     pedestrian, residential, unclassified. Service ways are parking aisles
+     and driveways, not streets: they are drawn as faint paths and do not
+     block a plot, so a block can still hold a house. */
+  return !!r && !!r.c && r.c !== 'service' && !!r.n;
 }
 
 class Game {
@@ -241,36 +242,115 @@ class Game {
     }
   }
 
-  /* a starter row along the real streets: the player should open onto a
-     neighbourhood, not a handful of houses dropped near the middle */
-  seedRow() {
-    const types = ['oldhouse', 'oldhouse', 'oldhouse', 'oldhouse', 'bakery', 'kiosk', 'townhouse', 'townhouse'];
-    const spots = [];
-    for (let r = 0; r <= 9 && spots.length < 12; r++) {
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const x = 48 + dx, y = 48 + dy;
-        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
-        if (!this.realRoad[this.idx(x, y)]) continue;
-        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const px = x + ox, py = y + oy;
-          if (!this.spotFree(px, py, 2, 2, false)) continue;
-          if (!this.besideRoad(px, py, 2, 2)) continue;
-          if (spots.some(s => Math.abs(s[0] - px) + Math.abs(s[1] - py) < 2)) continue;
-          spots.push([px, py]);
-          break;
+  /* a deliberate starter street: pick the boulevard through the middle with
+     the most free frontage, put the player's first plot at the head of that
+     frontage, then a row of houses behind it. The garden and fountain go in
+     the block behind the row. This is what the player sees when the city
+     opens, instead of a scatter of houses in every gap. */
+  seedStarter() {
+    const o = (GRID - this.unlockedSize()) / 2, s = this.unlockedSize();
+    const inU = (x, y) => x >= o && y >= o && x < o + s && y < o + s;
+    const seen = new Set();
+    const collect = (ax, ay, bx, by, out) => {
+      let x0 = Math.round(ax), y0 = Math.round(ay);
+      const x1 = Math.round(bx), y1 = Math.round(by);
+      const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      for (;;) {
+        const k = y0 * GRID + x0;
+        if (inU(x0, y0) && !seen.has(k)) { seen.add(k); out.push([x0, y0]); }
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx) { err += dx; y0 += sy; }
+      }
+    };
+    let best = null;
+    for (const r of SOFIA_ROADS) {
+      if (!['trunk', 'primary', 'secondary', 'tertiary'].includes(r.c)) continue;
+      const tiles = [];
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const a = r.p[i], b = r.p[i + 1];
+        collect(a[0], a[1], b[0], b[1], tiles);
+      }
+      if (tiles.length < 2) continue;
+      let mx = 0, my = 0;
+      for (const [x, y] of tiles) { mx += x; my += y; }
+      mx /= tiles.length; my /= tiles.length;
+      if (Math.hypot(mx - 48, my - 48) > 11) continue;
+      /* try each side, keep the side with the most free frontage */
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const front = [];
+        for (const [x, y] of tiles) {
+          const px = x + dx, py = y + dy;
+          if (inU(px, py) && this.spotFree(px, py, 1, 1, false)) front.push([px, py]);
+        }
+        if (!best || front.length > best.front.length) {
+          best = { r, tiles, front, side: [dx, dy] };
         }
       }
     }
-    let i = 0;
-    for (const [x, y] of spots) {
-      if (i >= types.length) break;
-      const d = BUILDINGS[types[i]];
-      if (!d) { i++; continue; }
-      const spot = this.findSpot(x, y, d.size[0], d.size[1], false);
-      if (!spot) continue;
-      const res = this.place(types[i], spot.x, spot.y, true, false);
-      if (res.ok) i++;
+    if (!best || best.front.length < 2) return;
+
+    const [sx, sy] = best.side;
+    const front = best.front;
+    /* the first free frontage tile is the player's plot; the row follows */
+    const start = front[0];
+    this.removeProps(start[0], start[1], 1, 1);
+    this.startPlot = { x: start[0], y: start[1], w: 1, h: 1 };
+
+    const types = ['oldhouse', 'oldhouse', 'oldhouse', 'bakery', 'kiosk', 'townhouse', 'townhouse'];
+    const row = [];
+    for (let i = 1; i < front.length && row.length < types.length; i++) {
+      const [px, py] = front[i];
+      const res = this.place(types[row.length], px, py, true, false);
+      if (res.ok) row.push([px, py]);
+    }
+
+    /* the other side of the same street: a street wall on both sides */
+    const back = [];
+    for (const [x, y] of best.tiles) {
+      const px = x - sx, py = y - sy;
+      if (inU(px, py) && this.spotFree(px, py, 1, 1, false)) back.push([px, py]);
+    }
+    for (let i = 0; i < back.length && row.length < types.length; i++) {
+      const [px, py] = back[i];
+      const res = this.place(types[row.length], px, py, true, false);
+      if (res.ok) row.push([px, py]);
+    }
+
+    /* a second row behind the first: a street wall with depth, not a single
+       line of houses with empty ground behind it */
+    const innerTypes = ['oldhouse', 'townhouse', 'bakery', 'oldhouse'];
+    for (let i = 0; i < front.length && innerTypes.length; i++) {
+      const [fx, fy] = front[i];
+      const px = fx + sx, py = fy + sy;
+      if (!inU(px, py) || !this.spotFree(px, py, 1, 1, false)) continue;
+      const res = this.place(innerTypes.shift(), px, py, true, false);
+      if (res.ok) row.push([px, py]);
+    }
+
+    /* the garden and fountain go behind the row, not scattered around it */
+    const last = row[row.length - 1] || start;
+    const garden = this.findSpot(last[0] + sx * 2, last[1] + sy * 2, 2, 2, false);
+    if (garden) {
+      this.place('garden', garden.x, garden.y, true, false);
+      const fountain = this.findSpot(garden.x + 1, garden.y + 1, 2, 2, false);
+      if (fountain) this.place('fountain', fountain.x, fountain.y, true, false);
+      this.placeNear('tree', garden.x - 1, garden.y, true);
+      this.placeNear('tree', garden.x + 2, garden.y, true);
+      this.placeNear('bench', garden.x + 1, garden.y - 1, true);
+      this.placeNear('lamp', garden.x, garden.y + 2, true);
+    }
+
+    /* a tram stop only where the rails actually are */
+    for (const [x, y] of row) {
+      if (this.onTrack(x, y) || this.onTrack(x + sx, y + sy)) {
+        const st = this.findSpot(x + sx * 2, y + sy * 2, 1, 1, false);
+        if (st) this.place('tramstop', st.x, st.y, true, false);
+        break;
+      }
     }
   }
 
@@ -297,22 +377,10 @@ class Game {
        street that carries a tram is paved under the rails */
     this.road.set(this.realRoad);
     for (let i = 0; i < this.road.length; i++) if (this.track[i]) this.road[i] = 1;
-    this.seedRow();
-
-    const start = [
-      ['oldhouse', 41, 42], ['oldhouse', 42, 42], ['oldhouse', 41, 43],
-      ['bakery', 44, 45], ['kiosk', 45, 50], ['garden', 50, 51],
-      ['fountain', 49, 45], ['tramstop', 49, 49],
-      ['tree', 51, 41], ['tree', 52, 41], ['tree', 41, 51], ['tree', 52, 52],
-      ['bench', 51, 50], ['lamp', 49, 47], ['lamp', 46, 49]
-    ];
-    for (const [type, x, y] of start) {
-      if (this.onTrack(x, y)) continue;      // the rails were here first
-      this.placeNear(type, x, y, true);
-    }
+    this.seedStarter();
     for (const b of this.buildings) { b.state = 'idle'; b.buildEnd = 0; b.taxAcc = 0; }
     this.pop = 18;
-    this.startPlot = this.findStartPlot();
+    if (!this.startPlot) this.startPlot = this.findStartPlot();
   }
 
   /* ---------------- helpers ---------------- */

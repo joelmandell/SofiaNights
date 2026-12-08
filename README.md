@@ -396,7 +396,7 @@ of grey diamonds. A new city opens on a seeded neighbourhood: homes and shops
 line the real streets around a garden, a plaza and a park, and the rest of the
 map is open land rather than a forest of scattered trees. A golden **Build
 here** pin marks a free one-tile plot beside the street; tap it to start your
-first house. Every OSM way is on the map, including the service lanes.
+first house. Every named OSM street is on the map and buildable; service and unnamed ways are drawn as paths.
 
     curl -L -o /tmp/bg.osm.pbf https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
     python3 tools/make-roads.py /tmp/bg.osm.pbf game/js/roads.js
