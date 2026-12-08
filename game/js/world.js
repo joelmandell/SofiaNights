@@ -135,8 +135,14 @@ class Game {
      the gameplay streets can hold a building; the views still draw them as
      thin decorative lines. */
   markRealRoads() {
-    this.realRoad = new Uint8Array(GRID * GRID);
-    if (typeof SOFIA_ROADS === 'undefined') return;
+    this.realRoad=new Uint8Array(GRID*GRID);
+    for(let y=0;y<GRID;y++)for(let x=0;x<GRID;x++)if(StreetGeometry.overlaps(x,y))this.realRoad[this.idx(x,y)]=1;
+  }
+
+  // Reconstruct the old save's mask only to distinguish painted roads from OSM.
+  legacyRoadMask() {
+    const mask=new Uint8Array(GRID*GRID);
+    if(typeof SOFIA_ROADS==='undefined')return mask;
     /* Bresenham, not a fat brush: one tile per step keeps a diagonal street
        one tile wide, which leaves the blocks between streets buildable */
     const line = (ax, ay, bx, by) => {
@@ -146,7 +152,7 @@ class Game {
       const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
       let err = dx - dy;
       for (;;) {
-        if (x0 >= 0 && y0 >= 0 && x0 < GRID && y0 < GRID) this.realRoad[y0 * GRID + x0] = 1;
+        if (x0 >= 0 && y0 >= 0 && x0 < GRID && y0 < GRID) mask[y0*GRID+x0]=1;
         if (x0 === x1 && y0 === y1) break;
         const e2 = 2 * err;
         if (e2 > -dy) { err -= dy; x0 += sx; }
@@ -168,6 +174,7 @@ class Game {
         }
       }
     }
+    return mask;
   }
 
   /* the old starting cross, kept only so an old save can tell it from the
@@ -248,110 +255,59 @@ class Game {
      the block behind the row. This is what the player sees when the city
      opens, instead of a scatter of houses in every gap. */
   seedStarter() {
-    const o = (GRID - this.unlockedSize()) / 2, s = this.unlockedSize();
-    const inU = (x, y) => x >= o && y >= o && x < o + s && y < o + s;
-    const seen = new Set();
-    const collect = (ax, ay, bx, by, out) => {
-      let x0 = Math.round(ax), y0 = Math.round(ay);
-      const x1 = Math.round(bx), y1 = Math.round(by);
-      const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
-      const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-      let err = dx - dy;
-      for (;;) {
-        const k = y0 * GRID + x0;
-        if (inU(x0, y0) && !seen.has(k)) { seen.add(k); out.push([x0, y0]); }
-        if (x0 === x1 && y0 === y1) break;
-        const e2 = 2 * err;
-        if (e2 > -dy) { err -= dy; x0 += sx; }
-        if (e2 < dx) { err += dx; y0 += sy; }
+    const size=this.unlockedSize(),lo=(GRID-size)/2,hi=lo+size;
+    const groups=new Map(),all=[];
+    for(let y=lo;y<hi;y++)for(let x=lo;x<hi;x++){
+      if(!this.spotFree(x,y,1,1,false)||!this.besideRoad(x,y,1,1))continue;
+      const f=StreetGeometry.frontage(x+.5,y+.5);
+      if(!f||f.gap>1.3)continue;
+      const s=f.segment,dir=s.dx<0||Math.abs(s.dx)<1e-6&&s.dy<0?-1:1;
+      const ux=s.dx*dir,uy=s.dy*dir;
+      const side=Math.sign(-uy*(x+.5-s.a[0])+ux*(y+.5-s.a[1]))||1;
+      const q={x,y,ux,uy,side,gap:f.gap,d:Math.hypot(x+.5-48,y+.5-48)};
+      const k=(s.r.n||s.r.c)+'|'+side;
+      if(!groups.has(k))groups.set(k,[]);groups.get(k).push(q);all.push(q);
+    }
+    // A compact row along one actual street, rather than rasterised
+    // neighbours on unrelated streets. The first plot is always buildable.
+    let best=null;
+    for(const group of groups.values())for(const anchor of group){
+      const row=group.filter(q=>Math.hypot(q.x-anchor.x,q.y-anchor.y)<5.2);
+      const score=Math.min(row.length,8)*2-anchor.d*.42-anchor.gap;
+      if(!best||score>best.score)best={anchor,row,score};
+    }
+    if(!best)return;
+    const a=best.anchor;
+    this.startPlot={x:a.x,y:a.y,w:1,h:1};
+    this.removeProps(a.x,a.y,1,1);
+    const ordered=best.row.filter(q=>q!==a).sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y));
+    for(const q of all.sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y))){
+      if(q!==a&&!ordered.includes(q))ordered.push(q);
+    }
+    const types=['oldhouse','oldhouse','oldhouse','townhouse','townhouse','kiosk','bakery'];
+    const row=[];
+    for(const type of types){
+      const def=BUILDINGS[type];if(!def)continue;
+      for(const q of ordered){
+        if(Math.hypot(q.x-a.x,q.y-a.y)>7)continue;
+        if(q.x<=a.x&&q.x+def.size[0]>a.x&&q.y<=a.y&&q.y+def.size[1]>a.y)continue;
+        const placed=this.place(type,q.x,q.y,true,false);
+        if(placed.ok){row.push(q);break;}
       }
+    }
+    // Give open-space features a real plot without sacrificing the starter tile.
+    const add=(type,limit)=>{
+      const def=BUILDINGS[type];if(!def)return;
+      const choices=[];
+      for(let y=lo;y<hi;y++)for(let x=lo;x<hi;x++){
+        if(x<=a.x&&x+def.size[0]>a.x&&y<=a.y&&y+def.size[1]>a.y)continue;
+        if(!this.spotFree(x,y,def.size[0],def.size[1],false))continue;
+        const d=Math.hypot(x-a.x,y-a.y);if(d<=limit)choices.push({x,y,d});
+      }
+      choices.sort((p,q)=>p.d-q.d);
+      if(choices.length)this.place(type,choices[0].x,choices[0].y,true,false);
     };
-    let best = null;
-    for (const r of SOFIA_ROADS) {
-      if (!['trunk', 'primary', 'secondary', 'tertiary'].includes(r.c)) continue;
-      const tiles = [];
-      for (let i = 0; i < r.p.length - 1; i++) {
-        const a = r.p[i], b = r.p[i + 1];
-        collect(a[0], a[1], b[0], b[1], tiles);
-      }
-      if (tiles.length < 2) continue;
-      let mx = 0, my = 0;
-      for (const [x, y] of tiles) { mx += x; my += y; }
-      mx /= tiles.length; my /= tiles.length;
-      if (Math.hypot(mx - 48, my - 48) > 11) continue;
-      /* try each side, keep the side with the most free frontage */
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const front = [];
-        for (const [x, y] of tiles) {
-          const px = x + dx, py = y + dy;
-          if (inU(px, py) && this.spotFree(px, py, 1, 1, false)) front.push([px, py]);
-        }
-        if (!best || front.length > best.front.length) {
-          best = { r, tiles, front, side: [dx, dy] };
-        }
-      }
-    }
-    if (!best || best.front.length < 2) return;
-
-    const [sx, sy] = best.side;
-    const front = best.front;
-    /* the first free frontage tile is the player's plot; the row follows */
-    const start = front[0];
-    this.removeProps(start[0], start[1], 1, 1);
-    this.startPlot = { x: start[0], y: start[1], w: 1, h: 1 };
-
-    const types = ['oldhouse', 'oldhouse', 'oldhouse', 'bakery', 'kiosk', 'townhouse', 'townhouse'];
-    const row = [];
-    for (let i = 1; i < front.length && row.length < types.length; i++) {
-      const [px, py] = front[i];
-      const res = this.place(types[row.length], px, py, true, false);
-      if (res.ok) row.push([px, py]);
-    }
-
-    /* the other side of the same street: a street wall on both sides */
-    const back = [];
-    for (const [x, y] of best.tiles) {
-      const px = x - sx, py = y - sy;
-      if (inU(px, py) && this.spotFree(px, py, 1, 1, false)) back.push([px, py]);
-    }
-    for (let i = 0; i < back.length && row.length < types.length; i++) {
-      const [px, py] = back[i];
-      const res = this.place(types[row.length], px, py, true, false);
-      if (res.ok) row.push([px, py]);
-    }
-
-    /* a second row behind the first: a street wall with depth, not a single
-       line of houses with empty ground behind it */
-    const innerTypes = ['oldhouse', 'townhouse', 'bakery', 'oldhouse'];
-    for (let i = 0; i < front.length && innerTypes.length; i++) {
-      const [fx, fy] = front[i];
-      const px = fx + sx, py = fy + sy;
-      if (!inU(px, py) || !this.spotFree(px, py, 1, 1, false)) continue;
-      const res = this.place(innerTypes.shift(), px, py, true, false);
-      if (res.ok) row.push([px, py]);
-    }
-
-    /* the garden and fountain go behind the row, not scattered around it */
-    const last = row[row.length - 1] || start;
-    const garden = this.findSpot(last[0] + sx * 2, last[1] + sy * 2, 2, 2, false);
-    if (garden) {
-      this.place('garden', garden.x, garden.y, true, false);
-      const fountain = this.findSpot(garden.x + 1, garden.y + 1, 2, 2, false);
-      if (fountain) this.place('fountain', fountain.x, fountain.y, true, false);
-      this.placeNear('tree', garden.x - 1, garden.y, true);
-      this.placeNear('tree', garden.x + 2, garden.y, true);
-      this.placeNear('bench', garden.x + 1, garden.y - 1, true);
-      this.placeNear('lamp', garden.x, garden.y + 2, true);
-    }
-
-    /* a tram stop only where the rails actually are */
-    for (const [x, y] of row) {
-      if (this.onTrack(x, y) || this.onTrack(x + sx, y + sy)) {
-        const st = this.findSpot(x + sx * 2, y + sy * 2, 1, 1, false);
-        if (st) this.place('tramstop', st.x, st.y, true, false);
-        break;
-      }
-    }
+    add('garden',7);add('fountain',8);add('tree',5);add('bench',5);add('lamp',5);
   }
 
   /* the one plot the game points a new player at: a free two-by-two beside
@@ -574,6 +530,24 @@ class Game {
     this.props = this.props.filter(q => !this.road[this.idx(q.x, q.y)]);
     this.recomputeCoverage();
     this.updateHappiness();
+  }
+
+  /* Version 4 moves only buildings newly intersecting the street geometry.
+     Keep all player assets even if a nearby replacement plot cannot be found. */
+  reconcileStreetPlacement() {
+    for(const b of this.buildings){
+      let conflict=false;
+      for(let y=b.y;y<b.y+b.h;y++)for(let x=b.x;x<b.x+b.w;x++)
+        if(x>=0&&y>=0&&x<GRID&&y<GRID&&(this.road[this.idx(x,y)]||this.track[this.idx(x,y)]))conflict=true;
+      if(!conflict)continue;
+      for(let y=b.y;y<b.y+b.h;y++)for(let x=b.x;x<b.x+b.w;x++)
+        if(x>=0&&y>=0&&x<GRID&&y<GRID&&this.occ[this.idx(x,y)]===b.id)this.occ[this.idx(x,y)]=0;
+      const anywhere=!this.unlocked(b.x,b.y);
+      const q=this.findSpot(b.x,b.y,b.w,b.h,anywhere);
+      if(q&&Math.hypot(q.x-b.x,q.y-b.y)<=8){b.x=q.x;b.y=q.y;}
+      this.markOcc(b);
+    }
+    if(this.rival)this.rival.pruneRoads(this);
   }
 
   paint(type, x, y, free) {
@@ -1045,7 +1019,7 @@ class Game {
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
-        roadsVersion: 3,
+        roadsVersion: 4,
         buildings: this.buildings.map(b => ({
           type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
           state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
@@ -1073,7 +1047,12 @@ class Game {
          Rebuild those from the real streets instead of keeping the stale
          tiles; only a current save may keep its own road grid. */
       const oldRoads = (data.roadsVersion || 0) < 3;
-      if (!oldRoads && data.road && data.road.length === this.road.length) this.road.set(data.road);
+      if(!oldRoads&&data.road&&data.road.length===this.road.length){
+        if((data.roadsVersion||0)<4){
+          const old=this.legacyRoadMask();
+          for(let i=0;i<this.road.length;i++)if(data.road[i]&&!old[i]&&!this.track[i])this.road[i]=data.road[i];
+        }else this.road.set(data.road);
+      }
       for (let i = 0; i < this.road.length; i++) {
         if (this.realRoad[i] || this.track[i]) this.road[i] = 1;
       }
@@ -1118,8 +1097,9 @@ class Game {
       /* the old city stood on the old cross: put every building back on a
          free plot beside the real streets, and clear the trees that now
          stand in the road */
-      if (oldRoads) this.migratePlacement();
-      else this.props = this.props.filter(q => !this.road[this.idx(q.x, q.y)]);
+      if(oldRoads)this.migratePlacement();
+      if((data.roadsVersion||0)<4)this.reconcileStreetPlacement();
+      this.props=this.props.filter(q=>!this.road[this.idx(q.x,q.y)]);
       this.recomputeCoverage();
       this.updateHappiness();
       this.startPlot = this.tutorial < 2 ? this.findStartPlot() : null;

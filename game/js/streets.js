@@ -58,6 +58,28 @@ const StreetGeometry = (() => {
     const t=Math.max(0,Math.min(s.len,(x-s.a[0])*s.dx+(y-s.a[1])*s.dy));
     return Math.hypot(x-s.a[0]-s.dx*t,y-s.a[1]-s.dy*t);
   }
+  /* Exact segment-to-rectangle distance (not merely the centre tile or
+     an inflated bounding box). The rendered building inset is .07 tiles. */
+  function overlaps(x,y,w=1,h=1) {
+    const inset=.07,a=x+inset,b=y+inset,c=x+w-inset,d=y+h-inset;
+    for(const s of nearby(x-1,y-1,x+w+1,y+h+1)){
+      if(!gameplay(s.r))continue;
+      if(clip(s.a,s.b,a,b,c,d))return true;
+      const rectDistance=p=>Math.hypot(Math.max(a-p[0],0,p[0]-c),Math.max(b-p[1],0,p[1]-d));
+      const gap=Math.min(rectDistance(s.a),rectDistance(s.b),distance(s,a,b),distance(s,a,d),distance(s,c,b),distance(s,c,d));
+      if(gap<s.w/2+sidewalk(s.r)*.5)return true;
+    }
+    return false;
+  }
+  function frontage(x,y){
+    let best=null,score=Infinity;
+    for(const s of nearby(x-2,y-2,x+2,y+2)){
+      if(!gameplay(s.r))continue;
+      const d=distance(s,x,y)-s.w/2;
+      if(d<score){score=d;best=s;}
+    }
+    return best?{segment:best,gap:score}:null;
+  }
   function carriageway(x,y){
     for(const s of nearby(x,y,x,y))if(s.r.c!=='pedestrian'&&s.r.c!=='service'&&distance(s,x,y)<s.w/2)return true;
     return false;
@@ -65,5 +87,5 @@ const StreetGeometry = (() => {
   function custom(g,x,y){
     const i=g.idx(x,y);return g.road[i]&&!g.realRoad[i]&&!g.track[i]?g.road[i]:0;
   }
-  return {gameplay,width,sidewalk,clip,runs,nearby,distance,carriageway,custom};
+  return {gameplay,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom};
 })();

@@ -1855,15 +1855,19 @@ const Sofia3D = (() => {
       }
     }
     for(const s of StreetGeometry.nearby(x0,z0,x1,z1)){
-      const mx=(s.a[0]+s.b[0])/2,mz=(s.a[1]+s.b[1])/2;
-      if(mx<x0||mx>=x1||mz<z0||mz>=z1)continue;
+      // Clip to this chunk, so long roads and construction invalidation never
+      // depend on a different chunk's midpoint.
+      const clipped=StreetGeometry.clip(s.a,s.b,x0,z0,x1,z1);
+      if(!clipped)continue;
+      const [sa,sb]=clipped,len=Math.hypot(sb[0]-sa[0],sb[1]-sa[1]);
+      if(len<.001)continue;
       // A single asphalt material at joins avoids coplanar colour flicker.
       const col=GROUND.road,walk=StreetGeometry.sidewalk(s.r);
       const pieces=[];
-      if(StreetGeometry.gameplay(s.r))pieces.push([s.a,s.b]);
+      if(StreetGeometry.gameplay(s.r))pieces.push([sa,sb]);
       else {
-        const steps=Math.max(1,Math.ceil(s.len/.20));let start=null;
-        const at=t=>[s.a[0]+(s.b[0]-s.a[0])*t,s.a[1]+(s.b[1]-s.a[1])*t];
+        const steps=Math.max(1,Math.ceil(len/.20));let start=null;
+        const at=t=>[sa[0]+(sb[0]-sa[0])*t,sa[1]+(sb[1]-sa[1])*t];
         for(let i=0;i<steps;i++){
           const [x,z]=at((i+.5)/steps);
           const free=x>=0&&z>=0&&x<GRID&&z<GRID&&!game.occ[game.idx(Math.floor(x),Math.floor(z))];
@@ -3679,7 +3683,12 @@ const Sofia3D = (() => {
   const BUS_BODY = rgb('#e9e6dc'), BUS_BAND = rgb('#2f7a4f'), BUS_GLASS = rgb('#22303a'), BUS_TYRE = rgb('#1d1d20');
 
   function busBody(x, z, ux, uz, b) {
-    const L = .34, W = .108, lit = sun.night > .3;
+    const L=.34,W=.108,lit=sun.night>.3;
+    if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
+      obox(x,z,ux,uz,L,W,.04,.11,BUS_BAND);
+      obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
+      obox(x,z,ux,uz,L,W,.16,.18,BUS_BODY);return;
+    }
     for (const s of [-1, 1]) for (const o of [-1, 1]) {
       obox(x + ux * L * .62 * s - uz * W * .9 * o, z + uz * L * .62 * s + ux * W * .9 * o,
            ux, uz, .045, .012, 0, .045, BUS_TYRE);

@@ -878,7 +878,7 @@ class Renderer {
          placement rule, and a one-tile rasterised road reads as a row of
          grey diamonds. The minor ways stay decorative and thinner. */
       const game = isGameplayRoad(r);
-      const w=StreetGeometry.width(r), cls=r.c;
+      const w=StreetGeometry.width(r), walk=StreetGeometry.sidewalk(r),cls=r.c+'|'+w+'|'+walk;
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
@@ -926,13 +926,12 @@ class Renderer {
       for (let cx = x0; cx <= x1; cx++) {
         const rec = byChunk.get(cx * 16 + cy);
         if (!rec) continue;
-        const colors={trunk:'#44474e',primary:'#44474e',secondary:'#4e5158',tertiary:'#555960',residential:'#62656c',service:'#74777b'};
         for(const cls of Object.keys(rec.paths)){
-          if(cls==='service')continue;
-          c.strokeStyle='rgba(210,203,190,.72)';c.lineWidth=rec.w[cls]+.15;c.stroke(rec.paths[cls]);
+          const walk=Number(cls.split('|')[2]);if(!walk)continue;
+          c.strokeStyle='#b6b0a4';c.lineWidth=rec.w[cls]+walk*2;c.stroke(rec.paths[cls]);
         }
         for(const cls of Object.keys(rec.paths)){
-          c.strokeStyle=colors[cls]||'#62656c';c.lineWidth=rec.w[cls];c.stroke(rec.paths[cls]);
+          c.strokeStyle='#54565a';c.lineWidth=rec.w[cls];c.stroke(rec.paths[cls]);
         }
       }
     }
