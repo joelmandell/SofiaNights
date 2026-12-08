@@ -44,10 +44,22 @@
     <button id="btn-center" class="round-btn small" title="Center"></button>
     <button id="btn-tilt" class="round-btn small" title="Tilt the view">⇅</button>
     <button id="btn-view" class="round-btn small" title="3D / 2D view"></button>
+    <button id="btn-first-person" class="round-btn small" title="First-person mode" aria-label="First-person mode"></button>
   </nav>
 
   <canvas id="gl3d" hidden></canvas>
   <button id="gl3d-back" class="gl3d-back" hidden></button>
+  <section id="walk-view" hidden aria-label="First-person controls">
+    <div id="walk-view-status" aria-live="polite"></div>
+    <div class="walk-view-controls">
+      <button id="walk-view-back" type="button">↓</button>
+      <button id="walk-view-forward" type="button">↑</button>
+      <button id="walk-view-compass" type="button">🧭</button>
+      <button id="walk-view-steps" type="button"></button>
+      <button id="walk-view-exit" type="button"></button>
+    </div>
+    <small id="walk-view-hint"></small>
+  </section>
   <button id="start-pin" hidden>
     <span class="sp-ring"></span><span class="sp-plus">+</span>
     <span class="sp-label">Build here</span>
@@ -134,6 +146,7 @@
 <script src="js/streets.js"></script>
 <script src="js/drivers.js"></script>
 <script src="js/steps.js"></script>
+<script src="js/walk.js"></script>
 <script src="js/art.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/landmarks.js"></script>

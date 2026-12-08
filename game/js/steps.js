@@ -19,6 +19,7 @@ const Steps = {
   carry: 0,          // tenths of a material still waiting for a whole one
   source: 'none',    // 'sensor' | 'motion' | 'none'
   onChange: null,
+  onStep: null, // validated live sensor deltas; camera input, never another reward
 
   _armed: true, _last: 0, _fast: 0, _slow: 0,
   _motionBound: false, _handler: null,
@@ -123,7 +124,7 @@ const Steps = {
     if (swing > 1.1 && this._armed && now - this._last > 280) {
       this._armed = false;
       this._last = now;
-      this.grant(1);
+      this.update(1);
     } else if (swing < -.5) {
       this._armed = true;
     }
@@ -157,7 +158,9 @@ const Steps = {
     n = Math.floor(n || 0);
     /* a counter that jumps by thousands is a reboot or a bad read, not a walk */
     if (n <= 0 || n > 4000) return 0;
-    return this.grant(n);
+    const granted=this.grant(n);
+    if(granted&&this.on&&this.onStep){try{this.onStep(granted);}catch(e){console.warn(e);}}
+    return granted;
   },
 
   /* what the player has been paid so far, for the panel */

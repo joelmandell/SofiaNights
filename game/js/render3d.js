@@ -39,7 +39,12 @@ const Sofia3D = (() => {
   const CAM_NEAR = .5, CAM_FAR = 420;
   const ISO_PITCH = Math.PI / 6, ISO_YAW = Math.PI / 4;
 
+  const firstPerson=()=>typeof SofiaWalk!=='undefined'&&SofiaWalk.active;
+  const cameraFov=()=>firstPerson()?1.02:FOV;
+  const cameraNear=()=>firstPerson()?.025:CAM_NEAR;
+  let overview=null;
   const camEye = () => {
+    if(firstPerson()){const p=SofiaWalk.pose;return [p.x,p.height,p.y];}
     const cp = Math.cos(cam.pitch);
     return [cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
             cam.ty + Math.sin(cam.pitch) * cam.dist,
@@ -48,9 +53,9 @@ const Sofia3D = (() => {
   function camMatrix(w, h) {
     const eye = camEye();
     const view = lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]);
-    const halfH = Math.tan(FOV / 2) * cam.dist;
+    const halfH = Math.tan(cameraFov() / 2) * cam.dist;
     const proj = cam.persp
-      ? perspective(FOV, w / h, CAM_NEAR, CAM_FAR)
+      ? perspective(cameraFov(), w / h, cameraNear(), CAM_FAR)
       : ortho(-halfH * w / h, halfH * w / h, -halfH, halfH, CAM_NEAR, CAM_FAR);
     return mul(proj, view);
   }
@@ -665,6 +670,38 @@ const Sofia3D = (() => {
   let wxBuf = null, wxV = [], wxN = 0, flash = 0, onTap = null;
   const lightVP = new Float32Array(16);
   const cam = { yaw: Math.PI / 4, pitch: Math.PI / 6, dist: 52, tx: 48, ty: 1.2, tz: 48, persp: false };
+  function updateWalkCamera(dt){
+    if(!firstPerson())return;
+    if(typeof document!=='undefined'&&document.hidden)SofiaWalk.suspend();
+    else SofiaWalk.update(dt);
+    const p=SofiaWalk.pose,cp=Math.cos(p.pitch);
+    cam.tx=p.x+Math.sin(p.heading)*cp;cam.tz=p.y-Math.cos(p.heading)*cp;
+    cam.ty=p.height-Math.sin(p.pitch);cam.yaw=-p.heading;cam.pitch=p.pitch;
+    cam.dist=28;cam.persp=true;
+  }
+  function enterFirstPerson(){
+    if(!game||!renderer||firstPerson())return false;
+    const x=Math.max(.15,Math.min(GRID-.15,cam.tx)),y=Math.max(.15,Math.min(GRID-.15,cam.tz));
+    const world={
+      walkable(a,b){
+        if(!renderer.walkable(a,b))return false;
+        return !(game.rival&&game.rival.buildings.some(q=>a>=q.x&&a<q.x+(q.w||1)&&b>=q.y&&b<q.y+(q.h||1)));
+      },
+      vehicleAt:(a,b)=>renderer.vehicleAt(a,b),
+      onCarriageway:(a,b)=>renderer.onCarriageway(a,b),
+      onTrack:(a,b)=>renderer.onTrack(a,b),
+      frontage:(a,b)=>StreetGeometry.frontage(a,b)
+    };
+    if(!SofiaWalk.start(world,x,y,-cam.yaw))return false;
+    overview={...cam};gPts.clear();gPinch=gDrag=null;
+    updateWalkCamera(0);
+    return true;
+  }
+  function exitFirstPerson(){
+    if(!firstPerson())return;
+    SofiaWalk.stop();if(overview)Object.assign(cam,overview);overview=null;
+    gPts.clear();gPinch=gDrag=null;
+  }
   const dynV = [];
   let out = null, dynArr = new Float32Array(0);
   /* scratch typed buffers, reused: converting a million numbers into a fresh
@@ -2816,7 +2853,7 @@ const Sofia3D = (() => {
 
     /* the bake drew this body already: only the light it throws on the road
        is still built here */
-    if (VEH.tex[kind]) {
+    if (VEH.tex[kind] && !firstPerson()) {
       if (night > .3) {
         const reach = 1.5;
         const [fx2, fz2] = F.at(L, 0);
@@ -3116,7 +3153,7 @@ const Sofia3D = (() => {
   }
 
   function drawPedSprites(mvp) {
-    if (!pedSpriteProg || PED_SHEET.ready < PED_SHEET.n || !renderer) { pedSpriteV.length = 0; return; }
+    if (firstPerson() || !pedSpriteProg || PED_SHEET.ready < PED_SHEET.n || !renderer) { pedSpriteV.length = 0; return; }
     pedSpriteV.length = 0;
     const bySheet = [];
     for (const p of renderer.peds) {
@@ -3283,6 +3320,7 @@ const Sofia3D = (() => {
   const tramQueue = [];
 
   function drawVehicleSprites(mvp) {
+    if(firstPerson()){lastTraffic={sprites:0,sheets:VEH.ready,coaches:0};return 0;}
     if (!pedSpriteProg || !renderer) { lastTraffic = { sprites: 0, sheets: 0, coaches: 0 }; return 0; }
     const night = sun.night || 0;
     let drawn = 0;
@@ -3519,7 +3557,7 @@ const Sofia3D = (() => {
   }
 
   function tramCar(t, far) {
-    if (VEH.tex.tram) { tramQueue.push(t); return; }
+    if (VEH.tex.tram && !firstPerson()) { tramQueue.push(t); return; }
     const len = Math.hypot(t.dx, t.dy) || 1;
     const ux = t.dx / len, uz = t.dy / len;
     /* half extents: a coach about thirty metres long, which is long for a
@@ -3738,7 +3776,7 @@ const Sofia3D = (() => {
          the same figure is drawn in instanced boxes, which is the same
          silhouette at the size it is drawn. */
       const nearR = Math.max(15, Math.min(30, cam.dist * .7));
-      const sprites = PED_SHEET.ready >= PED_SHEET.n;
+      const sprites = !firstPerson() && PED_SHEET.ready >= PED_SHEET.n;
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
@@ -4169,7 +4207,7 @@ const Sofia3D = (() => {
     let rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
     const ux = ry * fwd[2] - rz * fwd[1], uy = rz * fwd[0] - rx * fwd[2], uz = rx * fwd[1] - ry * fwd[0];
     const aspect = canvas.width / Math.max(1, canvas.height);
-    const tanH = Math.tan(.72 / 2);
+    const tanH = Math.tan(cameraFov() / 2);
     gl.useProgram(skyProg);
     gl.disable(gl.DEPTH_TEST);
     gl.uniform3f(skyLoc.top, sk.top[0], sk.top[1], sk.top[2]);
@@ -4226,11 +4264,11 @@ const Sofia3D = (() => {
     gl.uniform1i(aoLoc.depth, 0);
     gl.uniform1f(aoLoc.radius, .38);
     gl.uniform1f(aoLoc.k, 2.4);
-    gl.uniform1f(aoLoc.near, CAM_NEAR);
+    gl.uniform1f(aoLoc.near, cameraNear());
     gl.uniform1f(aoLoc.far, CAM_FAR);
-    gl.uniform1f(aoLoc.tan, Math.tan(FOV / 2));
+    gl.uniform1f(aoLoc.tan, Math.tan(cameraFov() / 2));
     gl.uniform1f(aoLoc.ortho, cam.persp ? 0 : 1);
-    gl.uniform1f(aoLoc.halfH, Math.tan(FOV / 2) * cam.dist);
+    gl.uniform1f(aoLoc.halfH, Math.tan(cameraFov() / 2) * cam.dist);
     gl.uniform1f(aoLoc.aspect, canvas.width / Math.max(1, canvas.height));
     gl.uniform2f(aoLoc.px, 1 / Math.max(1, canvas.width), 1 / Math.max(1, canvas.height));
     fullscreen(aoProg, aoLoc.pos);
@@ -4335,7 +4373,7 @@ const Sofia3D = (() => {
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
-        if (PED_SHEET.ready >= PED_SHEET.n) continue;
+        if (!firstPerson() && PED_SHEET.ready >= PED_SHEET.n) continue;
         pushPerson(p);
         if ((i++ % 5) === 2) pushPerson(p, .13, .13);
       }
@@ -4442,7 +4480,7 @@ const Sofia3D = (() => {
     let xx = zz, xy = 0, xz = -zx;            /* cross([0,1,0], z) */
     const lx = Math.hypot(xx, xy, xz) || 1; xx /= lx; xy /= lx; xz /= lx;
     const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
-    const halfH = Math.tan(FOV / 2) * cam.dist, halfW = halfH * (w / h);
+    const halfH = Math.tan(cameraFov() / 2) * cam.dist, halfW = halfH * (w / h);
     let ox, oy, oz, dx, dy, dz;
     if (cam.persp) {
       /* a fan of rays from one point */
@@ -4540,6 +4578,7 @@ const Sofia3D = (() => {
     canvas.addEventListener('pointerdown', e => {
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if(firstPerson())return;
       if (pts.size === 2) {
         const t = two();
         gPinch = { d: t.d, dist: cam.dist, w: under(t.mid) };
@@ -4555,6 +4594,10 @@ const Sofia3D = (() => {
     canvas.addEventListener('pointermove', e => {
       const p = pts.get(e.pointerId);
       if (!p) return;
+      if(firstPerson()){
+        if(pts.size===1)SofiaWalk.look(e.clientX-p.x,e.clientY-p.y);
+        p.x=e.clientX;p.y=e.clientY;return;
+      }
       moved += Math.hypot(e.clientX - p.x, e.clientY - p.y);
       p.x = e.clientX; p.y = e.clientY;
       if (pts.size >= 2) {
@@ -4570,6 +4613,7 @@ const Sofia3D = (() => {
     const lift = e => {
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
+      if(firstPerson())return;
       if (pts.size < 2) gPinch = null;
       if (pts.size === 1) { gDrag = null; moved = 99; }
       if (pts.size || moved > 14 || performance.now() - downAt > 520) return;
@@ -4592,6 +4636,7 @@ const Sofia3D = (() => {
     });
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
+      if(firstPerson())return;
       const r = box();
       zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
@@ -4722,12 +4767,16 @@ const Sofia3D = (() => {
   }
 
   function stop() {
+    exitFirstPerson();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
   }
 
   return {
-    start, stop,
+    start, stop, enterFirstPerson, exitFirstPerson,
+    updateFirstPerson:updateWalkCamera,
+    get firstPerson(){return firstPerson();},
+    get walkPose(){return firstPerson()?SofiaWalk.pose:null;},
     rebuild(force) {
       if (!gl) return;
       if (force) for (const c of chunks.values()) { c.sig = null; c.gsig = null; }
@@ -4757,7 +4806,7 @@ const Sofia3D = (() => {
       return list;
     },
     get running() { return !!raf; },
-    setTarget(x, y) { cam.tx = x; cam.tz = y; cam.ty = 1.2; },
+    setTarget(x, y) { if(firstPerson())return;cam.tx = x; cam.tz = y; cam.ty = 1.2; },
     /* world -> CSS pixels, through the same matrices the frame uses */
     project(x, y, z) {
       const r = canvas.getBoundingClientRect();
@@ -4773,6 +4822,7 @@ const Sofia3D = (() => {
        actually built, not the lamps and trees around them, and never off
        screen. Called on open, from the centre button and after a jump. */
     focusCity() {
+      if(firstPerson()){SofiaWalk.recenter();return;}
       /* a brand-new player should open on the plot the game is pointing at,
          not on a fit of the whole district: the boulevards and the free
          plots around the start are what the first build needs */
@@ -4840,6 +4890,7 @@ const Sofia3D = (() => {
     /* the 2D tilt button has three steps; the 3D camera takes the same three
        angles, converted from the board's slope to an elevation */
     cycleTilt() {
+      if(firstPerson())return cam.pitch;
       const steps = [.82, 1, 1.18].map(v => Math.asin(Math.min(.95, .5 * v)));
       const i = steps.findIndex(v => Math.abs(v - cam.pitch) < .03);
       cam.pitch = steps[(i + 1) % steps.length];
@@ -4847,6 +4898,7 @@ const Sofia3D = (() => {
     },
     /* the +/- buttons and a pinch both end up here */
     zoom(f) {
+      if(firstPerson())return cam.dist;
       cam.dist = Math.max(10, Math.min(96, cam.dist * f));
       return cam.dist;
     },

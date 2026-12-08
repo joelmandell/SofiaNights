@@ -285,6 +285,10 @@ const UI = {
     $('#btn-walk').onclick = () => { SFX.click(); this.openWalk(); };
     $('#btn-view').onclick = () => this.toggleView();
     $('#btn-view').innerHTML = I.cube;
+    $('#btn-first-person').innerHTML=I.walk;
+    $('#btn-first-person').title=T('first_person');$('#btn-first-person').setAttribute('aria-label',T('first_person'));
+    $('#btn-first-person').onclick=()=>this.enterFirstPerson();
+    this.bindFirstPersonControls();
     $('#btn-walk').innerHTML = I.walk;
     $('#btn-sound').onclick = () => {
       this.g.soundOn = !this.g.soundOn;
@@ -330,6 +334,7 @@ const UI = {
 
   /* ---------------- build mode ---------------- */
   startBuild(type) {
+    if(Sofia3D.firstPerson)this.exitFirstPerson();
     const d = BUILDINGS[type];
     this.buildType = type;
     this.moving = null;
@@ -766,7 +771,7 @@ const UI = {
     const pin = document.querySelector('#start-pin');
     if (!pin) return;
     const g = this.g, p = g.startPlot;
-    const show = !!(p && g.tutorial < 2 && !this.buildType && !g.buildingAt(p.x, p.y));
+    const show = !!(p && g.tutorial < 2 && !this.buildType && !Sofia3D.firstPerson && !g.buildingAt(p.x, p.y));
     if (!show) { if (!pin.hidden) pin.hidden = true; return; }
     let s = null;
     if (g.view3d && typeof Sofia3D !== 'undefined' && Sofia3D.running) {
@@ -1212,6 +1217,7 @@ const UI = {
   },
 
   close3D() {
+    this.exitFirstPerson();
     Sofia3D.stop();
     const cv = $('#gl3d');
     if (cv) cv.hidden = true;
@@ -1222,9 +1228,97 @@ const UI = {
   },
 
   toggleView() {
+    if(Sofia3D.firstPerson){this.exitFirstPerson();return;}
     if (Sofia3D.running) this.close3D();
     else this.open3D();
     SFX.click();
+  },
+
+  bindFirstPersonControls(){
+    const bind=(id,dir)=>{
+      const b=$(id);
+      b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch(err){}SofiaWalk.manual(dir);});
+      for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>SofiaWalk.manual(0));
+    };
+    bind('#walk-view-forward',1);bind('#walk-view-back',-1);
+    $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
+    $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
+    $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
+    $('#walk-view-compass').onclick=()=>{SofiaWalk.toggleCompass();this.refreshFirstPerson();};
+    $('#walk-view-exit').textContent=T('walk_exit');
+    $('#walk-view-exit').onclick=()=>this.exitFirstPerson();
+    $('#walk-view-hint').textContent=T('walk_hint');
+    $('#walk-view-steps').onclick=async()=>{
+      if(Steps.on){Steps.stop();this.refreshFirstPerson();return;}
+      if(!Steps.available()){this.toast(T('walk_steps_unavailable'),'bad');return;}
+      try{
+        if(Steps.source==='motion'&&typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+          if(await DeviceMotionEvent.requestPermission()!=='granted')return;
+        }
+        if(Sofia3D.firstPerson)Steps.start();
+      }catch(e){this.toast(T('walk_steps_unavailable'),'bad');}
+      this.refreshFirstPerson();
+    };
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)SofiaWalk.suspend();});
+    window.addEventListener('blur',()=>SofiaWalk.suspend());
+    window.addEventListener('keydown',e=>{
+      if(!Sofia3D.firstPerson||e.repeat)return;
+      if(e.key==='Escape'){this.exitFirstPerson();e.preventDefault();}
+      else if(e.key==='ArrowUp'||e.key.toLowerCase()==='w'){SofiaWalk.manual(1);e.preventDefault();}
+      else if(e.key==='ArrowDown'||e.key.toLowerCase()==='s'){SofiaWalk.manual(-1);e.preventDefault();}
+      else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){SofiaWalk.look(e.key==='ArrowLeft'?-40:40,0);e.preventDefault();}
+    });
+    window.addEventListener('keyup',e=>{if(['ArrowUp','ArrowDown','w','s'].includes(e.key))SofiaWalk.manual(0);});
+  },
+
+  enterFirstPerson(){
+    if(Sofia3D.firstPerson)return;
+    if(this.buildType)this.cancelBuild();
+    this.closeSheet();
+    if(!Sofia3D.running&&!this.open3D())return;
+    if(!Sofia3D.enterFirstPerson()){this.toast(T('walk_no_space'),'bad');return;}
+    document.body.classList.add('first-person');
+    $('#walk-view').hidden=false;
+    this._walkHeading=e=>{
+      if(document.hidden||!Sofia3D.firstPerson)return;
+      const deg=WalkCamera.browserHeading(e);
+      if(deg!==null)SofiaWalk.heading(deg,'browser',performance.now());
+    };
+    this._walkStep=n=>{if(!document.hidden&&Sofia3D.firstPerson)SofiaWalk.steps(n);};
+    Steps.onStep=this._walkStep;
+    window.addEventListener('deviceorientationabsolute',this._walkHeading);
+    window.addEventListener('deviceorientation',this._walkHeading);
+    try{
+      if(window.AndroidHeading&&AndroidHeading.available())AndroidHeading.start();
+      else if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')
+        DeviceOrientationEvent.requestPermission().catch(()=>{});
+    }catch(e){/* drag-to-look remains available */}
+    this.refreshFirstPerson();
+  },
+
+  exitFirstPerson(){
+    if(this._walkHeading){
+      window.removeEventListener('deviceorientationabsolute',this._walkHeading);
+      window.removeEventListener('deviceorientation',this._walkHeading);this._walkHeading=null;
+    }
+    if(Steps.onStep===this._walkStep)Steps.onStep=null;
+    this._walkStep=null;
+    try{if(window.AndroidHeading)AndroidHeading.stop();}catch(e){}
+    Sofia3D.exitFirstPerson();
+    document.body.classList.remove('first-person');
+    const panel=$('#walk-view');if(panel)panel.hidden=true;
+    // Keep an explicitly enabled pedometer running; mode exit is not reward consent revocation.
+  },
+
+  refreshFirstPerson(){
+    if(!Sofia3D.firstPerson)return;
+    const p=SofiaWalk.pose;
+    const deg=(Math.round(p.heading*180/Math.PI)+360)%360;
+    const source=p.follow&&p.source!=='manual'?T('walk_heading_sensor'):T('walk_heading_manual');
+    const status=source+' · '+deg+'°'+(p.blocked?' · '+T('walk_blocked'):'');
+    const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;
+    $('#walk-view-steps').textContent=T(Steps.on?'walk_steps_off':'walk_steps_on');
+    $('#walk-view-compass').setAttribute('aria-pressed',String(p.follow));
   },
 
   openMusicCredits() {

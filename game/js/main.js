@@ -97,9 +97,10 @@
         Trams.fit(0, GRID);
         Trams.update(dt);
         renderer.update(dt);
+        if(Sofia3D.firstPerson)Sofia3D.updateFirstPerson(dt);
         renderer.draw();
         UI.updateStartPin();
-        if (now - hud > 260) { hud = now; UI.refreshHUD(); }
+        if (now - hud > 260) { hud = now; UI.refreshHUD(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
       } catch (e) {
         console.error(e);
       }
@@ -114,6 +115,7 @@
       handleBack() {
         const backs = document.querySelectorAll('.modal-back');
         if (backs.length) { backs[backs.length - 1].remove(); UI.modals = Math.max(0, UI.modals - 1); return true; }
+        if(Sofia3D.firstPerson){UI.exitFirstPerson();return true;}
         if (UI.buildType) { UI.cancelBuild(); return true; }
         if (UI.sheetB) { UI.closeSheet(); return true; }
         return false;
