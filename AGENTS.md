@@ -618,3 +618,11 @@ So changing `person()` alone changes nothing you can see on a device. Change
   added to both dictionaries.
 - Keep the art procedural — no binary image assets for the city; the baked crowd
   sprites are the single exception, and they are generated, not painted.
+
+## Shipping
+
+`tools/build-apk.sh` stages `game/` into `android/app/src/main/assets/www`,
+compiles, signs with the repo key and writes `dist/SofiaNights-<version>.apk`.
+`tools/publish.sh` pushes and attaches that APK to the `v<version>` release.
+The sandbox's git credential expires after twelve hours; when `git push` asks
+for a password, the token has aged out and a fresh one has to be pasted in.
