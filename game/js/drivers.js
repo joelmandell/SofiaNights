@@ -136,7 +136,7 @@ const Drivers = (() => {
     let e=null,s=0,lane=null;
     for(let k=0;k<32;k++){
       const q=edges[(Math.random()*edges.length)|0];
-      if(q.len<.25)continue;
+      if(q.len<.25||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
       const pos=Math.random()*q.len,l=laneOffset(q);
       if(fleet.some(c=>c.e===q&&c.lane===l.idx&&Math.abs(c.s-pos)<CAR_LEN+GAP))continue;
       e=q;s=pos;lane=l;break;
@@ -174,7 +174,7 @@ const Drivers = (() => {
         if(!byEdge.has(c.e))byEdge.set(c.e,[]);
         byEdge.get(c.e).push(c);
       }
-      const order=[...fleet].sort((a,b)=>a.e===b.e?b.s-a.s:0);
+      const order=[...byEdge.values()].flatMap(list=>[...list].sort((a,b)=>b.s-a.s));
       for(const c of order){
         const e=c.e,remain=e.len-c.s;
         if(!c.chosen){
@@ -214,7 +214,9 @@ const Drivers = (() => {
         c.stuck=advance<.0005?(c.stuck||0)+step:0;
         if(c.s>=e.len-1e-7){
           if(!c.next){
-            const n=spawn(fleet.indexOf(c));if(n)Object.assign(c,n,{next:null,chosen:false,prev:null});
+            const n=spawn(fleet.indexOf(c));
+            if(n){const q=byEdge.get(e);q.splice(q.indexOf(c),1);Object.assign(c,n,{next:null,chosen:false,prev:null});if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);}
+            else c.s=e.len;
             continue;
           }
           const q=byEdge.get(e);q.splice(q.indexOf(c),1);
@@ -226,7 +228,7 @@ const Drivers = (() => {
         }else if(c.stuck>35&&!stop){
           // Bounded recovery for disconnected/blocked map geometry.
           const n=spawn(fleet.indexOf(c));
-          if(n)Object.assign(c,n,{next:null,chosen:false,prev:null});
+          if(n){const q=byEdge.get(e);q.splice(q.indexOf(c),1);Object.assign(c,n,{next:null,chosen:false,prev:null});if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);}
         }
       }
       updateBuses(step,R);

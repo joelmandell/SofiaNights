@@ -1857,7 +1857,8 @@ const Sofia3D = (() => {
     for(const s of StreetGeometry.nearby(x0,z0,x1,z1)){
       const mx=(s.a[0]+s.b[0])/2,mz=(s.a[1]+s.b[1])/2;
       if(mx<x0||mx>=x1||mz<z0||mz>=z1)continue;
-      const col=NET_COL[s.r.c]||NET_COL.residential,walk=StreetGeometry.sidewalk(s.r);
+      // A single asphalt material at joins avoids coplanar colour flicker.
+      const col=GROUND.road,walk=StreetGeometry.sidewalk(s.r);
       const pieces=[];
       if(StreetGeometry.gameplay(s.r))pieces.push([s.a,s.b]);
       else {
@@ -2185,7 +2186,7 @@ const Sofia3D = (() => {
     farChunk = c;
     out = c.v;
     const N = GRID, far = 300;
-    quad([-far, -.02, -far], [-far, -.02, N + far], [N + far, -.02, N + far], [N + far, -.02, -far], [0, 1, 0], GROUND.grass);
+    quad([-far, -.10, -far], [-far, -.10, N + far], [N + far, -.10, N + far], [N + far, -.10, -far], [0, 1, 0], GROUND.grass);
 
     /* The city does not stop at the edge of the board, but it must not look
        like more of the same board either: three low rows far out, hazed to
@@ -3298,6 +3299,7 @@ const Sofia3D = (() => {
         : { x: c.axis === 'h' ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28),
             y: c.axis === 'h' ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p),
             ang: c.axis === 'h' ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) };
+      if(!trafficVisible(p.x,p.y))continue;
       pedSpriteV.length = 0;
       vehQuad(m, p.x, p.y, Math.atan2(Math.cos(p.ang), Math.sin(p.ang)));
       if (pedSpriteArr.length < pedSpriteV.length) pedSpriteArr = new Float32Array(pedSpriteV.length * 2);
@@ -3520,7 +3522,7 @@ const Sofia3D = (() => {
        tram and right for a city seen from above */
     const L = .64, W = .175, H = .46;
     const lit = sun.night > .3;
-    const lv = TRAM_LIVERY[(t.num || 1) % TRAM_LIVERY.length];
+    const lv=TRAM_LIVERY[(parseInt(t.num,10)||1)%TRAM_LIVERY.length];
     obox(t.x, t.y, ux, uz, L, W, .075, .15, lv.skirt);
     obox(t.x, t.y, ux, uz, L, W, .15, .235, lv.band);
     /* The window band is built out of runs that share one width, so the glass
@@ -3581,6 +3583,7 @@ const Sofia3D = (() => {
   function stopDecals() {
     const reach = cam.dist * .8 + 10;
     for (const st of TRAM_STOPS) {
+      if(!inCity(st.x,st.y))continue;
       const dx = st.x - cam.tx, dz = st.y - cam.tz;
       if (dx * dx + dz * dz > reach * reach) continue;
       const n = nearestEdge(st.x, st.y);
@@ -3655,25 +3658,18 @@ const Sofia3D = (() => {
   }
 
   function signals() {
-    const g = renderer && renderer.g;
-    lastSignals = 0;
-    if (!g || g.road[g.idx(47, 47)] !== 1) return;
-    /* The sim drives one crossroads — the one at the middle of the board —
-       and the 2D board hangs four lights on its corners. A signal on every
-       bend of every road reads as a city of roadworks, so the 3D hangs the
-       same four, in the same places, on the same clock. */
-    const reach = Math.min(cam.dist * 1.4 + 14, 60);
-    const vt = g.vt || 0;
-    const hPhase = trafficPhase(vt, 0), vPhase = trafficPhase(vt, .5);
-    let drawn = 0;
-    for (const [cx, cz] of TL_CORNERS) {
-      if (Math.hypot(cx - cam.tx, cz - cam.tz) > reach) continue;
-      cylinder(cx, cz, 0, .40, .014, 6, SIG.pole);
-      signalHead(cx, cz, 1, 0, hPhase, .245);
-      signalHead(cx, cz, 0, 1, vPhase, .110);
-      drawn++;
+    const g=renderer&&renderer.g;
+    lastSignals=0;if(!g||typeof Drivers==='undefined')return;
+    const reach=cam.dist*.95+10;
+    for(const signal of Drivers.signals){
+      if(Math.hypot(signal.x-cam.tx,signal.y-cam.tz)>reach)continue;
+      for(const h of signal.heads){
+        const nx=Math.abs(h.dx)>=Math.abs(h.dy)?-Math.sign(h.dx):0,nz=nx===0?-Math.sign(h.dy):0;
+        cylinder(h.x,h.y,.014,.40,.014,6,SIG.pole);
+        signalHead(h.x,h.y,nx,nz,Drivers.phase(signal,h.dx,h.dy,g.vt||0),.245);
+        lastSignals++;
+      }
     }
-    lastSignals = drawn;
   }
 
   /* ---------- buses ----------
@@ -3710,14 +3706,15 @@ const Sofia3D = (() => {
   }
 
   /* the graph fleet the board drives: both views read the same objects */
+  function trafficVisible(x,z){return Math.hypot(x-cam.tx,z-cam.tz)<cam.dist*1.25+15;}
   function graphTraffic() {
     if (typeof Drivers === 'undefined') return;
     for (const c of Drivers.fleet) {
-      const p = Drivers.place(c);
+      const p=Drivers.place(c);if(!trafficVisible(p.x,p.y))continue;
       carBody(p.x, p.y, Math.cos(p.ang), Math.sin(p.ang), c.kind || 'sedan', c.col, c);
     }
     for (const b of Drivers.buses) {
-      const p = Drivers.placeBus(b);
+      const p=Drivers.placeBus(b);if(!trafficVisible(p.x,p.y))continue;
       busBody(p.x, p.y, p.ux || Math.cos(p.ang), p.uy || Math.sin(p.ang), b);
     }
   }
