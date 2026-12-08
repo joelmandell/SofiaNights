@@ -140,8 +140,11 @@ JS = r"""
   __sn.UI.cancelBuild();
   // tap-to-place through the UI
   g.res.coins = 5000; g.res.mats = 500;
-  __sn.UI.startBuild('oldhouse');
-  const sp = __sn.renderer.worldToScreen(50, 44);
+  /* the seeded neighbourhood now fills much of the old centre, so tap a
+     plot that is still free rather than a hard-coded tile */
+  const tapSpot = g.findSpot(50, 44, 1, 1, false);
+  __sn.UI.startBuild('kiosk');
+  const sp = __sn.renderer.worldToScreen(tapSpot.x + .5, tapSpot.y + .5);
   __sn.UI.tap(sp.x, sp.y);
   const ghostOk = __sn.UI.ghost && __sn.UI.ghost.valid;
   const n0 = g.buildings.length;

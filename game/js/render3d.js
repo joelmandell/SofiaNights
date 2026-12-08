@@ -619,7 +619,6 @@ const Sofia3D = (() => {
   /* one entry per building: its vertices, and the shadow triangles it counted */
   const bCache = new Map(), used = new Set();
   let rebuildQueued = false;
-  const treeCache = new Map(), treeUsed = new Set();
   /* Landmark meshes, from game/assets/models (tools/make-landmarks.py). They
      are fetched the first time a landmark of that type is actually built, so a
      player who never raises a cathedral never downloads one. */
@@ -1827,7 +1826,7 @@ const Sofia3D = (() => {
 
   function groundTiles(x0, z0, x1, z1, roadAt, paved, blocked) {
     for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
-      const t = .97 + ((x * 7 + y * 13) % 5) * .012;
+      const t = .995;
       /* the ground a wall stands on is never seen, and the tiles beside it are
          darkened: a two-step contact shadow is what makes a building sit on the
          earth instead of float a centimetre above it */
@@ -2158,29 +2157,6 @@ const Sofia3D = (() => {
 
   /* trees along the pavement, cached per tile so a placement copies foliage
      instead of re-lathing it */
-  function streetTrees(x0, z0, x1, z1, roadAt, paved, blocked, props, pieces) {
-    for (let y = z0; y < z1; y++) for (let x = x0; x < x1; x++) {
-      if (roadAt(x, y) || !paved(x, y)) continue;
-      if ((x * 5 + y * 3) % 15 !== 0) continue;
-      if (blocked && blocked(x, y)) continue;
-      if (props && props.has(x * 128 + y)) continue;
-      const key = x * 128 + y;
-      let ent = treeCache.get(key);
-      if (ent === undefined) {
-        const keep = out;
-        out = [];
-        tree(x + .5, y + .5, 1.05);
-        /* a typed copy, so a rebuild is a memcpy of the tile and not a walk
-           over ten thousand numbers in a plain array */
-        ent = new Float32Array(out);
-        out = keep;
-        treeCache.set(key, ent);
-      }
-      treeUsed.add(key);
-      pieces.push(ent);
-    }
-  }
-
   function buildStreet(c, k, roadAt, paved, blocked) {
     c.g.length = 0;
     out = c.g;
@@ -2202,8 +2178,6 @@ const Sofia3D = (() => {
     out = [];
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
-    const propTiles = props && props.length ? new Set(props.map(q => q.x * 128 + q.y)) : null;
-    streetTrees(x0, z0, x1, z1, roadAt, paved, blocked, propTiles, pieces);
     if (props && props.length) scatterProps(props, roadAt, blocked, !detail, pieces);
     if (detail) { tramFurniture(x0, z0, x1, z1); tramStops(x0, z0, x1, z1); }
     for (const b of list) {
@@ -2445,8 +2419,6 @@ const Sofia3D = (() => {
     lastBuildMs = lastBuild.ms;
     for (const k of bCache.keys()) if (!used.has(k)) bCache.delete(k);
     used.clear();
-    for (const k of treeCache.keys()) if (!treeUsed.has(k)) treeCache.delete(k);
-    treeUsed.clear();
     for (const k of propCache.keys()) if (!propUsed.has(k)) propCache.delete(k);
     propUsed.clear();
   }

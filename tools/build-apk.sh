@@ -8,8 +8,8 @@ BT="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 OUT="$ROOT/build"
 DIST="$ROOT/dist"
-VERSION="3.20.2"
-VERSION_CODE="42"
+VERSION="3.21.0"
+VERSION_CODE="43"
 APK="SofiaNights-$VERSION.apk"
 
 if [ ! -x "$BT/aapt2" ]; then

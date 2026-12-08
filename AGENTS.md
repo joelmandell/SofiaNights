@@ -62,7 +62,11 @@ chromium`). They load `game/index.html` over `file://`.
   `road` from `realRoad` instead of keeping its stale grid (the old cross or
   the every-residential grid of 3.20, which covered ~43% of the board and
   looked like a grey checkerboard). `migratePlacement()` lifts an old save's
-  buildings off the new streets and clears props that now stand on one.
+  buildings off the new streets and clears props that now stand on one. The
+  open ground is no longer scattered at random: `seedGreenery()` puts one tree
+  on every 23rd street tile and a park in roughly one open 8×8 block in four,
+  and `seedRow()` seeds a starter neighbourhood of homes and shops along the
+  real streets near the middle of the first district.
 - `game/js/rival.js` — `Rival`: Plovdiv's territory mask (`Uint8Array`), its own
   1×1 buildings, prestige growth, `endTurn(game)`, and `buyoutCost`.
 - `game/js/render.js` — `Renderer`: camera, sky, ground tiles, depth-sorted

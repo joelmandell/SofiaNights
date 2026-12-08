@@ -75,6 +75,7 @@ class Game {
     this.markTracks();
     this.markRealRoads();
     this.generate();
+    this.seedGreenery();
     this.seedCity();
     /* the trees are scattered before the streets are cut, and one standing in
        the middle of the boulevard is a tree in the wrong place */
@@ -189,14 +190,85 @@ class Game {
         const dx = x - 22, dy = y - 79;
         if (dx * dx + dy * dy < 82) water = true;
         if (water) { this.blocked[i] = 1; continue; }
-        if (this.track[i]) continue;
-        const h = hash2(x, y);
-        if (h > 0.845) {
-          this.props.push({ x, y, kind: y > 60 ? (h > 0.94 ? 'chestnut' : 'pine') : (h > 0.93 ? 'chestnut' : 'tree'), s: 0.55 + h * 0.5, seed: h });
-        } else if (h > 0.79) {
-          this.props.push({ x, y, kind: 'bush', s: 0.5 + h * 0.4, seed: h });
+      }
+    }
+  }
+
+  /* ---------------- greenery ----------------
+     The old terrain scattered a tree or bush on one tile in five, so the
+     city read as a forest with a few buildings thrown into it. Trees now
+     come from two deliberate places: a sparse row along the real streets,
+     and parks in open blocks with no street through them. */
+  seedGreenery() {
+    const used = new Set();
+    const isRoad = k => this.realRoad[k] || this.track[k];
+    const put = (x, y, h) => {
+      const k = this.idx(x, y);
+      if (used.has(k) || isRoad(k) || this.blocked[k]) return;
+      used.add(k);
+      const kind = h > .93 ? 'chestnut' : h > .52 ? 'tree' : 'bush';
+      this.props.push({ x, y, kind, s: .55 + h * .5, seed: h });
+    };
+    /* street trees: one every twenty-third street tile, on a free verge */
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+      if (!isRoad(this.idx(x, y))) continue;
+      if ((x * 7 + y * 11) % 23) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
+        const nk = this.idx(nx, ny);
+        if (isRoad(nk) || this.blocked[nk] || used.has(nk)) continue;
+        put(nx, ny, hash2(nx * 5 + 1, ny * 7 + 2));
+        break;
+      }
+    }
+    /* parks: about one open eight-by-eight block in four */
+    for (let by = 0; by < GRID; by += 8) for (let bx = 0; bx < GRID; bx += 8) {
+      if (hash2(bx + 11, by + 17) < .74) continue;
+      let open = true;
+      for (let j = 1; j < 7 && open; j++) for (let i = 1; i < 7; i++) {
+        const k = this.idx(bx + i, by + j);
+        if (isRoad(k) || this.blocked[k]) { open = false; break; }
+      }
+      if (!open) continue;
+      for (let j = 1; j < 7; j++) for (let i = 1; i < 7; i++) {
+        const h = hash2((bx + i) * 13 + 3, (by + j) * 7 + 5);
+        if (h < .58) continue;
+        put(bx + i, by + j, h);
+      }
+    }
+  }
+
+  /* a starter row along the real streets: the player should open onto a
+     neighbourhood, not a handful of houses dropped near the middle */
+  seedRow() {
+    const types = ['oldhouse', 'oldhouse', 'oldhouse', 'oldhouse', 'bakery', 'kiosk', 'townhouse', 'townhouse'];
+    const spots = [];
+    for (let r = 0; r <= 9 && spots.length < 12; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = 48 + dx, y = 48 + dy;
+        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+        if (!this.realRoad[this.idx(x, y)]) continue;
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const px = x + ox, py = y + oy;
+          if (!this.spotFree(px, py, 2, 2, false)) continue;
+          if (!this.besideRoad(px, py, 2, 2)) continue;
+          if (spots.some(s => Math.abs(s[0] - px) + Math.abs(s[1] - py) < 2)) continue;
+          spots.push([px, py]);
+          break;
         }
       }
+    }
+    let i = 0;
+    for (const [x, y] of spots) {
+      if (i >= types.length) break;
+      const d = BUILDINGS[types[i]];
+      if (!d) { i++; continue; }
+      const spot = this.findSpot(x, y, d.size[0], d.size[1], false);
+      if (!spot) continue;
+      const res = this.place(types[i], spot.x, spot.y, true, false);
+      if (res.ok) i++;
     }
   }
 
@@ -205,6 +277,7 @@ class Game {
        street that carries a tram is paved under the rails */
     this.road.set(this.realRoad);
     for (let i = 0; i < this.road.length; i++) if (this.track[i]) this.road[i] = 1;
+    this.seedRow();
 
     const start = [
       ['oldhouse', 41, 42], ['oldhouse', 42, 42], ['oldhouse', 41, 43],

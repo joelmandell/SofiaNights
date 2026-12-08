@@ -887,7 +887,7 @@ class Renderer {
       if (game) {
         cls = (r.c === 'trunk' || r.c === 'primary') ? 'gwide'
           : (r.c === 'secondary' || r.c === 'tertiary') ? 'gmid' : 'gnarrow';
-        w = cls === 'gwide' ? 1.7 : cls === 'gmid' ? 1.15 : 1.0;
+        w = cls === 'gwide' ? 1.9 : cls === 'gmid' ? 1.45 : 1.2;
       } else {
         w = (r.l * 3.25 + 1.5) / 25;
         cls = (r.c === 'secondary' || r.l >= 3) ? 'mid' : 'narrow';

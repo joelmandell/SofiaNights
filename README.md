@@ -392,7 +392,9 @@ stay decorative ribbons, so the blocks between the buildable streets are wide
 enough to hold a building. On the board the streets fade under the city as the
 player builds over them. Both views draw the real OSM ways as ribbons, so a
 street is continuous and the tile grid is only the placement rule, not a row
-of grey diamonds.
+of grey diamonds. A new city opens on a seeded neighbourhood: homes and shops
+line the real streets around a garden, a plaza and a park, and the rest of the
+map is open land rather than a forest of scattered trees.
 
     curl -L -o /tmp/bg.osm.pbf https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
     python3 tools/make-roads.py /tmp/bg.osm.pbf game/js/roads.js
