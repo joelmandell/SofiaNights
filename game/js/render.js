@@ -623,6 +623,8 @@ class Renderer {
     if (this.g.weather === 'snow') snowTarget = Math.max(snowTarget, 1);
     this.snow += (snowTarget - this.snow) * Math.min(1, dt * 1.4);
 
+    Drivers.update(dt);
+
     // cars
     if (!this.cars.length) {
       /* the traffic of a Sofia street: mostly white and silver, a taxi, a
@@ -932,6 +934,44 @@ class Renderer {
       }
     }
     c.restore();
+  }
+
+  /* the cars on the real streets: a car is a body the length of a car and
+     the width of a lane, turned to the street it is on, with the indicator
+     blinking on the side it is about to turn to */
+  drawRealTraffic() {
+    const fl = Drivers.fleet;
+    if (!fl.length) return;
+    const c = this.ctx, z = this.z, r = this.visibleRange();
+    for (const car of fl) {
+      const p = Drivers.place(car);
+      if (p.x < r.x0 - 2 || p.x > r.x1 + 2 || p.y < r.y0 - 2 || p.y > r.y1 + 2) continue;
+      const sx = (p.x - p.y) * HW * z + this.cam.x;
+      const sy = (p.x + p.y) * this.hh * z + this.cam.y;
+      const len = (car.kind === 'semi' ? 9 : car.kind === 'van' ? 6.4 : 4.6) / 25;
+      const wid = 1.85 / 25;
+      const a = Math.atan2((p.ang) - Math.PI / 4, 1) * .5;   // the board squashes the turn
+      c.save();
+      c.translate(sx, sy);
+      c.rotate(a);
+      c.scale(z, z * .62);
+      c.fillStyle = 'rgba(20,16,24,.28)';
+      c.beginPath(); c.ellipse(0, wid * 6, len * HW, wid * HW * 1.2, 0, 0, 6.2832); c.fill();
+      c.fillStyle = car.col;
+      c.beginPath();
+      c.roundRect ? c.roundRect(-len * HW, -wid * HW, len * HW * 2, wid * HW * 2, 2.2 * z)
+                  : c.rect(-len * HW, -wid * HW, len * HW * 2, wid * HW * 2);
+      c.fill();
+      c.fillStyle = 'rgba(30,34,44,.55)';
+      c.fillRect(-len * HW * .18, -wid * HW * .82, len * HW * .62, wid * HW * 1.64);
+      if (car.blink > .5) {
+        c.fillStyle = '#ffb03a';
+        const bx = car.turn > 0 ? len * HW * .72 : -len * HW * .86;
+        c.beginPath(); c.arc(bx, -wid * HW * .78, 1.7 * z, 0, 6.2832); c.fill();
+        c.beginPath(); c.arc(bx, wid * HW * .78, 1.7 * z, 0, 6.2832); c.fill();
+      }
+      c.restore();
+    }
   }
 
   drawGround(r) {
@@ -2359,6 +2399,7 @@ class Renderer {
     const r = this.visibleRange();
     this.drawGround(r);
     this.drawRealRoads(r);
+    this.drawRealTraffic();
     this.drawSnow(r);
     this.drawIslandEdge();
     this.drawObjects(r);
