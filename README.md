@@ -263,7 +263,7 @@ The city starts as a 16×16 block of Sredets and grows district by district to a
    with a self-signed key, so Play Protect may ask for confirmation).
 3. Open **SofiaNights**. Android 6.0 (API 23) or newer is required.
 
-The APK is ~13 MB and contains the whole game. It asks for two permissions:
+The APK is ~15 MB and contains the whole game. It asks for two permissions:
 `INTERNET`, only to read the current Sofia weather through a native bridge pinned to
 `api.open-meteo.com`, and `ACCESS_FINE_LOCATION`, only while **Real city (GPS)** is
 switched on. Your position is read on the phone and never leaves it — the game only
