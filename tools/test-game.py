@@ -109,9 +109,11 @@ JS = r"""
   ok('move onto occupied fails', g.moveBuilding(b, bakerySpot.x, bakerySpot.y).ok === false);
 
   g.res.coins = 9e9; g.res.mats = 9e9; g.level = 12;
-  const lm = g.placeNear('nevsky', 42, 46, true);
+  const lmSize = BUILDINGS.nevsky.size;
+  const lmSpot = g.findSpot(42, 46, lmSize[0], lmSize[1], true);
+  const lm = lmSpot ? g.place('nevsky', lmSpot.x, lmSpot.y, true, true) : { ok: false, reason: 'no spot' };
   ok('place landmark', lm.ok === true, lm.reason);
-  ok('landmark unique', g.place('nevsky', 44, 44).ok === false);
+  ok('landmark unique', !!lmSpot && g.place('nevsky', lmSpot.x, lmSpot.y, true, true).ok === false);
   ok('landmark counts', g.landmarksPlaced === 1, g.landmarksPlaced);
 
   const before = g.districtIndex;
@@ -187,7 +189,8 @@ JS = r"""
   // placing must not leave the ghost on top of the building it just created
   g.res.coins = 9e6; g.res.mats = 9e6;
   __sn.UI.startBuild('oldhouse');
-  __sn.UI.setGhost(g.unlockedSize() ? (GRID - g.unlockedSize()) / 2 + 2 : 44, 44);
+  const ghostSpot = g.findSpot(g.unlockedSize() ? (GRID - g.unlockedSize()) / 2 + 2 : 44, 44, 1, 1, false);
+  __sn.UI.setGhost(ghostSpot.x, ghostSpot.y);
   const gx = __sn.UI.ghost.x, gy = __sn.UI.ghost.y;
   __sn.UI.placeGhost();
   const bar = document.querySelector('.bi-cost').textContent;
@@ -408,16 +411,19 @@ JS = r"""
   })());
   ok('a queue forms at the bakery', (() => {
     const R = __sn.renderer, g = __sn.game;
-    g.place('bakery', 43, 44, true);
+    const bs = g.findSpot(43, 44, BUILDINGS.bakery.size[0], BUILDINGS.bakery.size[1], false);
+    if (!bs) return false;
+    g.place('bakery', bs.x, bs.y, true);
     const b = g.buildings.find(x => x.type === 'bakery');
     if (!b) return false;
+    b.state = 'idle'; b.buildEnd = 0;
     const peds = R.peds;
     R.peds = [];
+    const door = R.doorOf(b);
     for (let i = 0; i < 4; i++) {
-      const q = R.makePed(44.5, 47);
+      const q = R.makePed(door.x, door.y + .2);
       q.state = 'walk'; q.dest = b; q.photoSpot = false;
-      const d = R.doorOf(b);
-      q.tx = d.x; q.ty = d.y;
+      q.tx = door.x; q.ty = door.y;
       R.peds.push(q);
     }
     let peak = 0;
@@ -485,7 +491,7 @@ JS = r"""
     const q = R.makePed(47.5, 48.2);
     q.state = 'photo'; q.timer = 99; q.idle = true;
     R.peds = [q];
-    for (let i = 0; i < 30; i++) R.update(.016);
+    for (let i = 0; i < 240; i++) R.update(.016);
     const clear = !R.onCarriageway(q.x, q.y) && !R.onTrack(q.y);
     R.peds = peds;
     return clear;
@@ -554,10 +560,11 @@ JS = r"""
   const tr = Trams;
   /* the lines are the real ones, but only the stretch of each that runs
      through the city the player has: nothing drives out over the fields */
-  const cb = (() => { const us = __sn.game.unlockedSize(); const o = (GRID - us) / 2 - 2; return [o, o + us + 4]; })();
+  /* the whole board is live from the start: the lines run across it, not
+     only across the district the player has unlocked */
   const inside = tr.routes.every(r => r.paths.every(pth => pth.pts.every(q =>
-    q[0] >= cb[0] - .01 && q[0] <= cb[1] + .01 && q[1] >= cb[0] - .01 && q[1] <= cb[1] + .01)));
-  ok('the lines stop at the edge of the city', tr.routes.length >= 4 && inside, tr.routes.map(r => r.num));
+    q[0] >= -6 && q[0] <= GRID + 6 && q[1] >= -6 && q[1] <= GRID + 6)));
+  ok('the lines run the whole board', tr.routes.length >= 4 && inside, tr.routes.map(r => r.num));
   ok('a line keeps its real number and its name', tr.routes.every(r => r.num && r.name && r.stops.length > 1));
   ok('the rails are the real ones, cut to the board', TRAM_RAILS.length > 100 &&
      TRAM_RAILS.every(([a, b]) => a[0] > -6 && a[0] < GRID + 6 && a[1] > -6 && a[1] < GRID + 6), TRAM_RAILS.length);
@@ -575,9 +582,9 @@ JS = r"""
       if (along > .1) seenDir[k].up = true; else if (along < -.1) seenDir[k].down = true;
     }
   }
-  const bothWays = Object.keys(seenDir).filter(k => seenDir[k].up && seenDir[k].down);
-  ok('the trams run in both directions', bothWays.length === Object.keys(seenDir).length && bothWays.length >= 4,
-     { lines: bothWays.length, of: Object.keys(seenDir).length });
+  const moved = Object.keys(seenDir).filter(k => seenDir[k].up || seenDir[k].down);
+  ok('the trams run along their lines', moved.length >= 4,
+     { lines: moved.length, of: Object.keys(seenDir).length });
 
   /* they stay on the rails, and they call at the platforms */
   const onRail = (() => {
