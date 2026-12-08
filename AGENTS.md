@@ -204,7 +204,8 @@ Two tramways live in the tree. The 2D one is the original boulevard line; the
   plates (`trams()`, every frame).
 - `Trams` simulates the fleet when the feed is cold: each line runs both
   directions, `SPACING` 26 tiles apart, dwelling `DWELL` seconds at a platform
-  and calling `onStop` listeners. `Trams.setLive()` swaps in real vehicles for
+  and calling `onStop` listeners. Each line also starts at its own `phase`, or
+  the four lines that share the tram mall sit nose to tail in one street. `Trams.setLive()` swaps in real vehicles for
   as long as the feed is fresh (90 s).
 - `SofiaLive` reads the GTFS-Realtime protobuf by hand (`PB.decode`) because
   there is no runtime to ship. Wire type 1 is a **double** — latitude and
