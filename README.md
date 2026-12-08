@@ -328,10 +328,11 @@ game/                 the whole game (no build step, no dependencies)
     ui.js             HUD, build menu, sheets, modals, input
     main.js           bootstrap and Android bridge
   assets/fonts/       Nunito (latin + cyrillic subsets)
-  assets/sprites/     baked walkers, 8 directions x 8 frames each
+  assets/sprites/     baked walkers and vehicles, 8 bearings each
 android/              manifest, WebView activity, resources, icons, keystore
 tools/                build-apk.sh, capture.py, test-game.py, icon.svg
   peds/               the Blender bake for the crowd sprite sheets
+  cars/               the Blender bake for the traffic and the tram
 docs/                 screenshots and build notes
 dist/                 built APK (git-ignored)
 ```
@@ -351,6 +352,15 @@ through a walk cycle, and rendered from eight angles through the same orthograph
 eye the game looks through. `tools/peds/` holds that pipeline and
 `game/assets/sprites/ped*.png` the sheets it bakes — 8 directions × 8 frames per
 figure, tinted to the hour and grounded with a soft shadow at runtime.
+
+The traffic is baked the same way. `tools/cars/` models a saloon, a hatchback, a
+van, a yellow Sofia taxi, a patrol car, a box lorry and a tram in Blender, lays
+the white bodies out for a paint colour the game divides in at runtime, and
+renders each from eight bearings into `game/assets/sprites/veh_*.png`. The taxi,
+the patrol car and the coach carry their livery in the bake and are drawn as
+they came; the rest are tinted to the paint the traffic model picked, so the
+fleet keeps the colours it always had but now has bumpers, raked screens,
+mirrors and wheels standing proud of the sill.
 
 ## Landmarks included
 

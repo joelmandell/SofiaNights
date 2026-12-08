@@ -6,17 +6,21 @@ Imported by the bake scripts, which add the character, pose it and call
 import bpy, math
 
 
-def setup(cell_w=128, cell_h=192, samples=40, scale=3.3):
-    """Orthographic camera at the game's angle, three-point light, Cycles."""
+def setup(cell_w=128, cell_h=192, samples=40, scale=3.3, look_z=0.95, dist=9.0):
+    """Orthographic camera at the game's angle, three-point light, Cycles.
+
+    `scale` is the frame's height in metres; `look_z` is the height the camera
+    aims at, so a subject shorter than a person can be centred in its cell.
+    """
     cam_data = bpy.data.cameras.new('cam')
     cam_data.type = 'ORTHO'
     cam_data.ortho_scale = scale
     cam = bpy.data.objects.new('cam', cam_data)
     bpy.context.collection.objects.link(cam)
-    az, el, dist = math.radians(45), math.radians(30), 9.0
+    az, el = math.radians(45), math.radians(30)
     cam.location = (math.sin(az) * math.cos(el) * dist,
                     -math.cos(az) * math.cos(el) * dist,
-                    0.95 + math.sin(el) * dist)
+                    look_z + math.sin(el) * dist)
     cam.rotation_euler = (math.radians(90) - el, 0, az)
     bpy.context.scene.camera = cam
 

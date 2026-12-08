@@ -626,3 +626,22 @@ compiles, signs with the repo key and writes `dist/SofiaNights-<version>.apk`.
 `tools/publish.sh` pushes and attaches that APK to the `v<version>` release.
 The sandbox's git credential expires after twelve hours; when `git push` asks
 for a password, the token has aged out and a fresh one has to be pasted in.
+
+## The vehicle bake
+
+`tools/cars/vehicle.py` builds the traffic in Blender — `sedan`, `hatch`, `van`,
+`taxi`, `police`, `semi`, `tram` — and renders each from eight bearings at the
+game's own orthographic eye (`yaw π/4`, `pitch π/6`). `tools/cars/atlas.py`
+stacks the frames into `game/assets/sprites/veh_<kind>.png`: 512×256 for the
+cars, 1024×512 for the lorry and the coach, four columns by two rows, and it
+prints the `cell`, `sheet` and `foot` the renderer's `VEH` table wants.
+
+`foot` is the height of the wheels above the bottom edge of a cell, as a
+fraction of the cell — the same sense as the crowd sheet's `foot`, and the
+number `vehQuad` needs to land the wheels on the road rather than through it.
+
+White bodies are baked neutral and tinted at runtime by dividing the paint the
+traffic model picked by the body's own grey; the taxi, the patrol car and the
+coach carry their livery in the bake and are drawn untinted. `tramCar` pushes
+its coach onto `tramQueue` instead of building geometry, and the sprite pass
+draws the queue after the cars.

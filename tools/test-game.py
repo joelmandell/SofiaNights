@@ -736,6 +736,15 @@ async def main():
         cw = st["counts"].get("crowd") or {}
         res.append(("PASS " if cw.get("sprites", 0) > 5 and cw.get("batches", 9) <= 4 else "FAIL ") +
                    "3D crowd is painted :: " + str(cw))
+        # the traffic is painted from the bake too: saloons, a taxi, a patrol
+        # car and a lorry, each from its own sheet
+        tf = st["counts"].get("traffic") or {}
+        fleet = await pg.evaluate("() => Sofia3D.fleet")
+        kinds = {c["kind"] for c in fleet}
+        baked = all(c["baked"] for c in fleet) if fleet else False
+        res.append(("PASS " if (tf.get("sprites", 0) >= 6 and baked and
+                               {"taxi", "police", "semi", "van"} <= kinds) else "FAIL ") +
+                   "3D traffic is painted :: " + str(tf) + " " + str(sorted(kinds)))
         # the models are fetched when a landmark is actually built, not at boot
         lm = await pg.evaluate("""() => {
           const g = __sn.game;

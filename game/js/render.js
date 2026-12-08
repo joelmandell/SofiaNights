@@ -625,15 +625,15 @@ class Renderer {
 
     // cars
     if (!this.cars.length) {
-      /* the traffic of a Sofia street: mostly white and silver, a van or two,
-         and the odd taxi */
+      /* the traffic of a Sofia street: mostly white and silver, a taxi, a
+         patrol car on the boulevard, a lorry working its way across town */
       const fleet = [
         { col: '#e8e4dc', kind: 'sedan' }, { col: '#b9bfc4', kind: 'hatch' },
         { col: '#2f3a4a', kind: 'sedan' }, { col: '#c9483c', kind: 'hatch' },
-        { col: '#d9b23e', kind: 'van' }, { col: '#3b5f43', kind: 'sedan' },
-        { col: '#7d8288', kind: 'van' }
+        { col: '#d9b23e', kind: 'taxi' }, { col: '#7d8288', kind: 'van' },
+        { col: '#f2f1ec', kind: 'police' }, { col: '#dfe3e6', kind: 'semi' }
       ];
-      for (let k = 0; k < 5; k++) {
+      for (let k = 0; k < fleet.length; k++) {
         const f = fleet[k % fleet.length];
         this.cars.push({ axis: k % 2 ? 'v' : 'h', p: Math.random(), dir: Math.random() < .5 ? -1 : 1,
           sp: .045 + Math.random() * .04, col: f.col, kind: f.kind });

@@ -2803,6 +2803,22 @@ const Sofia3D = (() => {
     const kind = c.kind || 'sedan';
     const L = kind === 'van' ? .285 : .255, W = kind === 'van' ? .115 : .105;
 
+    /* the bake drew this body already: only the light it throws on the road
+       is still built here */
+    if (VEH.tex[kind]) {
+      if (night > .3) {
+        const reach = 1.5;
+        const [fx2, fz2] = F.at(L, 0);
+        const q = [[fx2 - F.vx * W * .7, fz2 - F.vz * W * .7],
+                   [fx2 - F.vx * W * .9 + F.ux * reach, fz2 - F.vz * W * .9 + F.uz * reach],
+                   [fx2 + F.vx * W * .9 + F.ux * reach, fz2 + F.vz * W * .9 + F.uz * reach],
+                   [fx2 + F.vx * W * .7, fz2 + F.vz * W * .7]];
+        quad([q[0][0], .03, q[0][1]], [q[1][0], .03, q[1][1]],
+             [q[2][0], .03, q[2][1]], [q[3][0], .03, q[3][1]], [0, 1, 0], [1, .93, .72], .5 * night);
+      }
+      return;
+    }
+
     /* wheels first: the body sits on them, and a tyre buried in the sill is a
        car on its belly */
     const spin = wheelAngle(c), cs = Math.cos(spin) * .030, sn = Math.sin(spin) * .030;
@@ -2937,35 +2953,39 @@ const Sofia3D = (() => {
   /* the sheets come in as bytes and are decoded from a blob: an <img> loaded
      from the file scheme is marked cross-origin and a browser that will not
      hand that to the GPU leaves the crowd undrawn */
+  function sheetBytes(url, done) {
+    const viaImage = () => {
+      const img = new Image();
+      img.onload = () => done(img);
+      img.onerror = () => done(null);
+      img.src = url;
+    };
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', url, true);
+      xhr.responseType = 'arraybuffer';
+      xhr.onload = () => {
+        if (!xhr.response || (xhr.status !== 200 && xhr.status !== 0)) return viaImage();
+        const blob = new Blob([xhr.response], { type: 'image/png' });
+        if (!window.createImageBitmap) return viaImage();
+        createImageBitmap(blob).then(bmp => {
+          done(bmp);
+          if (bmp.close) bmp.close();
+        }).catch(viaImage);
+      };
+      xhr.onerror = viaImage;
+      xhr.send();
+    } catch (e) {
+      viaImage();
+    }
+  }
+
   function loadPedSheets() {
     if (PED_SHEET.asked) return;
     PED_SHEET.asked = true;
     for (let i = 0; i < PED_SHEET.n; i++) {
-      const url = 'assets/sprites/ped' + i + '.png';
-      const viaImage = () => {
-        const img = new Image();
-        img.onload = () => pedSheetTexture(i, img);
-        img.onerror = () => { PED_SHEET.tex[i] = null; };
-        img.src = url;
-      };
-      try {
-        const xhr = new XMLHttpRequest();
-        xhr.open('GET', url, true);
-        xhr.responseType = 'arraybuffer';
-        xhr.onload = () => {
-          if (!xhr.response || (xhr.status !== 200 && xhr.status !== 0)) return viaImage();
-          const blob = new Blob([xhr.response], { type: 'image/png' });
-          if (!window.createImageBitmap) return viaImage();
-          createImageBitmap(blob).then(bmp => {
-            pedSheetTexture(i, bmp);
-            if (bmp.close) bmp.close();
-          }).catch(viaImage);
-        };
-        xhr.onerror = viaImage;
-        xhr.send();
-      } catch (e) {
-        viaImage();
-      }
+      sheetBytes('assets/sprites/ped' + i + '.png',
+        src => { if (src) pedSheetTexture(i, src); else PED_SHEET.tex[i] = null; });
     }
   }
 
@@ -2998,7 +3018,7 @@ const Sofia3D = (() => {
   function pedQuad(p, x, z, col, row) {
     const k = p.hgt || 1;
     const h = PED_SHEET.tall * k, w = h * 128 / 192;
-    const y0 = -(PED_SHEET.foot * k);
+    const y0 = -(PED_SHEET.foot * k * Math.cos(cam.pitch));
     const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
     /* camera right, and camera up, in world space */
@@ -3135,6 +3155,161 @@ const Sofia3D = (() => {
     pedSpriteV.length = 0;
     lastCrowd = { sprites: drawn, verts: i, batches: batches, sheets: PED_SHEET.ready };
     return i;
+  }
+
+  /* ---------- the traffic, as baked sprites ---------- */
+  /* A car is a shoulder line, a raked screen and four wheels standing proud of
+     the sill, and at the size the city is drawn a body made of code-built
+     boxes reads as a crate. These were modelled in Blender (tools/cars) and
+     rendered from the eight bearings a car can take on the grid, through the
+     same orthographic eye the game looks through. The saloon, the hatchback
+     and the van come out of the bake white and are tinted to the paint colour
+     the traffic model picked; the taxi, the patrol car and the lorry wear
+     their livery in the bake and are drawn as they came. */
+  const VEH = {
+    models: {
+      sedan:  { f: 'veh_sedan.png',  cell: 128, sw: 512,  sh: 256, foot: .2109, w: 0.794 },
+      hatch:  { f: 'veh_hatch.png',  cell: 128, sw: 512,  sh: 256, foot: .1953, w: 0.73 },
+      van:    { f: 'veh_van.png',    cell: 128, sw: 512,  sh: 256, foot: .1641, w: 0.962 },
+      taxi:   { f: 'veh_taxi.png',   cell: 128, sw: 512,  sh: 256, foot: .2031, w: 0.8, livery: 1 },
+      police: { f: 'veh_police.png', cell: 128, sw: 512,  sh: 256, foot: .2031, w: 0.8, livery: 1 },
+      semi:   { f: 'veh_semi.png',   cell: 256, sw: 1024, sh: 512, foot: .1367, w: 1.862 },
+      /* the coach is 12.2 m of a 13.5 m frame, and the track was laid out
+         for a 1.28-unit car, so the frame comes out at 1.42 */
+      tram:   { f: 'veh_tram.png',   cell: 256, sw: 1024, sh: 512, foot: .1836, w: 1.42, livery: 1 }
+    },
+    cols: 4, rows: 2,
+    tex: {}, asked: {}, ready: 0
+  };
+
+  function vehTexture(name, src) {
+    const m = VEH.models[name];
+    try {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      VEH.tex[name] = tex;
+      VEH.ready++;
+    } catch (e) {
+      VEH.tex[name] = null;
+    }
+  }
+
+  function loadVehicleSheets() {
+    for (const name in VEH.models) {
+      if (VEH.asked[name]) continue;
+      VEH.asked[name] = true;
+      const m = VEH.models[name];
+      sheetBytes('assets/sprites/' + m.f,
+        src => { if (src) vehTexture(name, src); else VEH.tex[name] = null; });
+    }
+  }
+
+  /* the paint the fleet picked, lifted to a tint: the bake's body is a light
+     grey, so a colour divided by it lands on the paint the traffic wanted */
+  function vehTint(c, night) {
+    const m = VEH.models[c.kind || 'sedan'];
+    let t = [1, 1, 1];
+    if (!m || !m.livery) {
+      const p = rgb(c.col || '#c8ccd0');
+      t = [p[0] / .80, p[1] / .81, p[2] / .83];
+    }
+    return [t[0] * (1.08 - .70 * night), t[1] * (1.07 - .67 * night), t[2] * (1.02 - .52 * night)];
+  }
+
+  /* one quad, facing the glass, holding the cell of the sheet that shows this
+     car from where the camera stands */
+  function vehQuad(m, x, z, yaw) {
+    const w = m.w, h = m.w;
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    /* the wheels touch the ground: the cell's ground line is `foot` up the
+       quad, and that point has to land on the road, not below it */
+    const y0 = -(m.foot * h * cp);
+    const rx = cy, rz = -sy;
+    const ux = -sy * sp, uy = cp, uz = -cy * sp;
+    const hw = w / 2;
+    const P = (a, b) => [x + rx * a + ux * b, y0 + uy * b, z + rz * a + uz * b];
+    const A = P(-hw, 0), B = P(hw, 0), C = P(hw, h), D = P(-hw, h);
+    const row = pedRow(yaw);
+    const du = m.cell / m.sw, dv = m.cell / m.sh;
+    const u0 = (row % VEH.cols) * du, v0 = ((row / VEH.cols) | 0) * dv;
+    pedSpriteV.push(A[0], A[1], A[2], u0, v0 + dv);
+    pedSpriteV.push(B[0], B[1], B[2], u0 + du, v0 + dv);
+    pedSpriteV.push(C[0], C[1], C[2], u0 + du, v0);
+    pedSpriteV.push(A[0], A[1], A[2], u0, v0 + dv);
+    pedSpriteV.push(C[0], C[1], C[2], u0 + du, v0);
+    pedSpriteV.push(D[0], D[1], D[2], u0, v0);
+  }
+
+  let lastTraffic = { sprites: 0, sheets: 0 };
+  /* the coaches the city pass worked out, waiting for the sprite pass */
+  const tramQueue = [];
+
+  function drawVehicleSprites(mvp) {
+    if (!pedSpriteProg || !renderer) { lastTraffic = { sprites: 0, sheets: 0, coaches: 0 }; return 0; }
+    const night = sun.night || 0;
+    let drawn = 0;
+    gl.useProgram(pedSpriteProg);
+    gl.uniformMatrix4fv(pedSpriteLoc.mvp, false, mvp);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(true);
+    gl.uniform1i(pedSpriteLoc.tex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    if (!pedSpriteBuf) pedSpriteBuf = gl.createBuffer();
+    for (const c of renderer.cars) {
+      const name = VEH.models[c.kind] ? c.kind : 'sedan';
+      const m = VEH.models[name], tex = VEH.tex[name];
+      if (!m || !tex) continue;
+      const h = c.axis === 'h';
+      const x = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
+      const z = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
+      const ux = h ? c.dir : 0, uz = h ? 0 : c.dir;
+      pedSpriteV.length = 0;
+      vehQuad(m, x, z, Math.atan2(ux, uz));
+      if (pedSpriteArr.length < pedSpriteV.length) pedSpriteArr = new Float32Array(pedSpriteV.length * 2);
+      for (let k = 0; k < pedSpriteV.length; k++) pedSpriteArr[k] = pedSpriteV[k];
+      const t = vehTint(c, night);
+      gl.uniform3f(pedSpriteLoc.tint, t[0], t[1], t[2]);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pedSpriteBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, pedSpriteArr.subarray(0, pedSpriteV.length), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(pedSpriteLoc.pos);
+      gl.vertexAttribPointer(pedSpriteLoc.pos, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(pedSpriteLoc.uv);
+      gl.vertexAttribPointer(pedSpriteLoc.uv, 2, gl.FLOAT, false, 20, 12);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      drawn++;
+    }
+    const tm = VEH.models.tram, ttex = VEH.tex.tram;
+    if (tm && ttex) {
+      gl.bindTexture(gl.TEXTURE_2D, ttex);
+      gl.uniform3f(pedSpriteLoc.tint, 1.08 - .70 * night, 1.07 - .67 * night, 1.02 - .52 * night);
+      for (const t of tramQueue) {
+        pedSpriteV.length = 0;
+        vehQuad(tm, t.x, t.y, Math.atan2(t.dx || 0, t.dy || 0));
+        if (pedSpriteArr.length < pedSpriteV.length) pedSpriteArr = new Float32Array(pedSpriteV.length * 2);
+        for (let k = 0; k < pedSpriteV.length; k++) pedSpriteArr[k] = pedSpriteV[k];
+        gl.bindBuffer(gl.ARRAY_BUFFER, pedSpriteBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, pedSpriteArr.subarray(0, pedSpriteV.length), gl.DYNAMIC_DRAW);
+        gl.vertexAttribPointer(pedSpriteLoc.pos, 3, gl.FLOAT, false, 20, 0);
+        gl.vertexAttribPointer(pedSpriteLoc.uv, 2, gl.FLOAT, false, 20, 12);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        drawn++;
+      }
+    }
+    gl.disableVertexAttribArray(pedSpriteLoc.uv);
+    gl.disable(gl.BLEND);
+    pedSpriteV.length = 0;
+    lastTraffic = { sprites: drawn, sheets: VEH.ready, coaches: tramQueue.length };
+    return drawn;
   }
 
   let decalProg = null, decalLoc = null, decalBuf = null;
@@ -3312,6 +3487,7 @@ const Sofia3D = (() => {
   }
 
   function tramCar(t, far) {
+    if (VEH.tex.tram) { tramQueue.push(t); return; }
     const len = Math.hypot(t.dx, t.dy) || 1;
     const ux = t.dx / len, uz = t.dy / len;
     /* half extents: a coach about thirty metres long, which is long for a
@@ -3400,6 +3576,7 @@ const Sofia3D = (() => {
   }
 
   function trams() {
+    tramQueue.length = 0;
     if (!renderer || typeof Trams === 'undefined') return;
     /* a coach at thirty tiles is a few pixels: keep the near ones, and keep
        the count down, because a tram is a large lit box to shade */
@@ -4201,6 +4378,7 @@ const Sofia3D = (() => {
     drawInstanced(mvp, sk);
     drawDecals(mvp);
     drawPedSprites(mvp);
+    drawVehicleSprites(mvp);
 
     /* grade it and hand it to the screen */
     if (target) {
@@ -4491,6 +4669,7 @@ const Sofia3D = (() => {
       }
       if (!orbitDone) { gestures(); orbitDone = true; }
       loadPedSheets();
+      loadVehicleSheets();
     }
     if (!prog) return false;
     build();
@@ -4675,8 +4854,16 @@ const Sofia3D = (() => {
         lastBuild, models: Object.keys(MODELS),
         triangles: totalV / 10 / 3,
         shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext,
-        crowd: lastCrowd
+        crowd: lastCrowd, traffic: lastTraffic
       };
+    },
+    /* the traffic as the sprite pass sees it, for the suite */
+    get fleet() {
+      return (renderer ? renderer.cars : []).map(c => ({
+        kind: c.kind || 'sedan',
+        size: (VEH.models[c.kind] || VEH.models.sedan).w,
+        baked: !!VEH.tex[c.kind || 'sedan']
+      }));
     },
     /* what the tramway put on the glass this frame, for the suite */
     get tramway() {
