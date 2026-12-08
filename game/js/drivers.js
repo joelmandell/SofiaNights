@@ -15,7 +15,8 @@ const Drivers = (() => {
   const KINDS = ['sedan', 'hatch', 'van', 'taxi', 'police', 'semi', 'sedan', 'hatch', 'van'];
   const COLS = ['#e8e4dc', '#b9bfc4', '#2f3a4a', '#c9483c', '#d9b23e', '#7d8288', '#dfe3e6', '#8f5a3c'];
 
-  let nodes = null, edges = null, fleet = [];
+  let nodes = null, edges = null, fleet = [], signals = [], clock = 0;
+  const MAJOR = new Set(['trunk','primary','secondary','tertiary']);
   let busRoutes = null, buses = [];
   const CAR_LEN = 4.8 / 25, GAP = 2.2 / 25;     // a car and the gap it leaves
   const BAY = 3.0 / 25;                         // how far a bus pulls to the kerb
@@ -31,160 +32,207 @@ const Drivers = (() => {
     const add = (p) => {
       const k = key(p);
       let n = nodes.get(k);
-      if (!n) nodes.set(k, n = { x: p[0], y: p[1], out: [] });
+      if (!n) nodes.set(k, n = { x: p[0], y: p[1], out: [], incoming: [] });
       return n;
     };
     if (typeof SOFIA_ROADS === 'undefined') return;
     for (const r of SOFIA_ROADS) {
-      if (r.c === 'service' || !r.p || r.p.length < 2) continue;
+      if (r.c === 'service' || r.c === 'pedestrian' || !r.p || r.p.length < 2) continue;
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = add(r.p[i]), b = add(r.p[i + 1]);
         if (a === b) continue;
         const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
-        if (len < .05) continue;
+        if (len < .001) continue;
         const e = { a, b, dx: dx / len, dy: dy / len, len,
-                    lanes: Math.max(1, Math.min(4, r.l || 2)),
-                    round: !!r.r, one: !!r.o, name: r.n || '' };
+                    lanes: Math.max(1, Math.min(4, Math.ceil((r.l || 2) / ((r.o || r.r) ? 1 : 2)))),
+                    round: !!r.r, one: !!r.o, name: r.n || '', road: r };
         e.rev = { a: b, b: a, dx: -e.dx, dy: -e.dy, len, lanes: e.lanes, round: e.round,
-                  one: false, name: e.name, twin: e };
+                  one: false, name: e.name, twin: e, road: r };
         e.twin = e.rev;
-        a.out.push(e);
+        a.out.push(e); b.incoming.push(e);
         /* a roundabout is a ring driven one way: the way is drawn in the
            direction of travel, so only its forward edge exists */
-        if (!r.o && !r.r) b.out.push(e.rev);
+        if (!r.o && !r.r) { b.out.push(e.rev); a.incoming.push(e.rev); edges.push(e.rev); }
         edges.push(e);
       }
     }
+    buildSignals();
   }
 
-  /* the lane a car sits in: the right-hand one, at the middle of it */
-  function laneOffset(e) {
-    const lanes = e.lanes;
-    const idx = Math.min(lanes - 1, Math.floor(Math.random() * lanes));
-    return { idx, off: (idx + .5) * LANE - lanes * LANE / 2 };
+  /* Signalise real non-collinear junctions on the main network. One
+     reference approach defines the two conflict groups, even on angled roads. */
+  function buildSignals() {
+    const candidates=[];
+    for(const n of nodes.values()){
+      if(n.x<.6||n.y<.6||n.x>GRID-.6||n.y>GRID-.6)continue;
+      if(n.out.some(e=>e.round)||n.incoming.some(e=>e.round))continue;
+      const approaches=[];
+      for(const e of [...n.incoming].sort((a,b)=>Number(MAJOR.has(b.road.c))-Number(MAJOR.has(a.road.c)))){
+        if(!approaches.some(q=>q.dx*e.dx+q.dy*e.dy>.94))approaches.push(e);
+      }
+      if(approaches.length<2||!approaches.some(e=>MAJOR.has(e.road.c)))continue;
+      const branches=[...n.out,...n.incoming.map(e=>({dx:-e.dx,dy:-e.dy}))];
+      const unique=[];
+      for(const e of branches)if(!unique.some(q=>q.dx*e.dx+q.dy*e.dy>.94))unique.push(e);
+      if(unique.length<3)continue;
+      const axis=approaches[0];
+      if(!approaches.some(e=>Math.abs(e.dx*axis.dx+e.dy*axis.dy)<.72))continue;
+      candidates.push({n,axis,approaches,score:unique.length+approaches.filter(e=>MAJOR.has(e.road.c)).length});
+    }
+    candidates.sort((a,b)=>b.score-a.score);
+    for(const q of candidates){
+      if(signals.some(s=>Math.hypot(s.x-q.n.x,s.y-q.n.y)<1.8))continue;
+      const s={x:q.n.x,y:q.n.y,dx:q.axis.dx,dy:q.axis.dy,offset:((q.n.x*13+q.n.y*7)%16+16)%16,heads:[]};
+      for(const e of q.approaches){
+        const w=StreetGeometry.width(e.road)/2+.085;
+        s.heads.push({x:s.x-e.dx*.26-e.dy*w,y:s.y-e.dy*.26+e.dx*w,dx:e.dx,dy:e.dy});
+      }
+      q.n.signal=s;signals.push(s);
+    }
   }
-
-  /* where a car is on the board, and which way it points */
+  function phase(signal,dx,dy,t) {
+    const offset=Math.abs(dx*signal.dx+dy*signal.dy)>.707?0:.5;
+    const p=(((t+signal.offset)/16+offset)%1+1)%1;
+    return {green:p<.40,amber:p>=.40&&p<.46,red:p>=.46};
+  }
+  function laneOffset(e,index) {
+    const idx=index==null?Math.floor(Math.random()*e.lanes):Math.min(e.lanes-1,index);
+    const off=e.one||e.round ? (idx+.5-e.lanes/2)*LANE : (idx+.5)*LANE;
+    return {idx,off};
+  }
+  function angleMix(a,b,t){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}
   function place(c) {
-    const e = c.e;
-    const x = e.a.x + e.dx * c.s, y = e.a.y + e.dy * c.s;
-    const nx = -e.dy, ny = e.dx;          // right of travel
-    return { x: x + nx * c.off, y: y + ny * c.off, ang: Math.atan2(e.dy, e.dx) };
+    const e=c.e;
+    let ang=Math.atan2(e.dy,e.dx),ox=-e.dy*c.off,oy=e.dx*c.off;
+    const blend=Math.min(.35,e.len*.5);
+    if(c.prev&&c.s<blend){
+      const t=c.s/blend,p=c.prev;
+      ox=ox*t-p.dy*c.prevOff*(1-t);oy=oy*t+p.dx*c.prevOff*(1-t);
+      ang=angleMix(Math.atan2(p.dy,p.dx),ang,.5+.5*t);
+    }else if(c.next&&e.len-c.s<blend){
+      const t=(1-(e.len-c.s)/blend)*.5,n=c.next,off=laneOffset(n,c.lane).off;
+      ox=ox*(1-t)-n.dy*off*t;oy=oy*(1-t)+n.dx*off*t;
+      ang=angleMix(ang,Math.atan2(n.dy,n.dx),t);
+    }
+    return {x:e.a.x+e.dx*c.s+ox,y:e.a.y+e.dy*c.s+oy,ang};
   }
-
-  /* pick the next edge at the junction: straight on if there is one, else a
-     turn, and never the street it came down */
   function nextEdge(c) {
-    const here = c.e.b, back = c.e.twin;
-    const opts = here.out.filter(e => e !== back && e.len > .3);
-    if (!opts.length) return null;
-    const want = Math.random();
-    let best = null, bestScore = -1e9;
-    for (const e of opts) {
-      const dot = e.dx * c.e.dx + e.dy * c.e.dy;      // 1 straight, 0 square, -1 back
-      const score = dot * (want < .55 ? 1 : want < .85 ? .3 : -1) + Math.random() * .35;
-      if (score > bestScore) { bestScore = score; best = e; }
+    const back=c.e.twin,here=c.e.b;
+    const opts=here.out.filter(e=>e!==back);
+    // A legal U-turn is preferable to a teleport at a two-way dead end.
+    if(!opts.length)return here.out.includes(back)?back:null;
+    const want=Math.random();let best=null,bestScore=-Infinity;
+    for(const e of opts){
+      const dot=e.dx*c.e.dx+e.dy*c.e.dy;
+      const score=dot*(want<.7?1:want<.9?.3:-.2)+Math.random()*.35;
+      if(score>bestScore){bestScore=score;best=e;}
     }
     return best;
   }
-
   function spawn(i) {
     build();
-    if (!edges || !edges.length) return null;
-    const e = edges[(Math.random() * edges.length) | 0];
-    const lane = laneOffset(e);
-    const c = { e, s: Math.random() * e.len, off: lane.off, lane: lane.idx,
-                v: 6 + Math.random() * 3, turn: 0, blink: 0,
-                kind: KINDS[(i || 0) % KINDS.length],
-                col: COLS[(i || 0) % COLS.length] };
-    return c;
+    if(!edges||!edges.length)return null;
+    // Prefer long edges with room, distributed across the complete board.
+    let e=null,s=0,lane=null;
+    for(let k=0;k<32;k++){
+      const q=edges[(Math.random()*edges.length)|0];
+      if(q.len<.25||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
+      const pos=Math.random()*q.len,l=laneOffset(q);
+      if(fleet.some(c=>c.e===q&&c.lane===l.idx&&Math.abs(c.s-pos)<CAR_LEN+GAP))continue;
+      e=q;s=pos;lane=l;break;
+    }
+    if(!e)return null;
+    return {e,s,off:lane.off,lane:lane.idx,v:.48+Math.random()*.26,speed:.25,turn:0,blink:0,
+      kind:KINDS[(i||0)%KINDS.length],col:COLS[(i||0)%COLS.length],stuck:0};
   }
-
   function seed(n) {
-    fleet = [];
-    for (let i = 0; i < n; i++) {
-      const c = spawn(i);
-      if (c) fleet.push(c);
-    }
+    fleet=[];
+    for(let i=0;i<n;i++){const c=spawn(i);if(c)fleet.push(c);}
   }
 
-  /* a car signals before it turns: the indicator goes on when the junction is
-     within a car length and a half, and stays on through the corner */
-  /* two cars in one lane keep their distance: a car may not come closer to
-     the one ahead than a car and a gap, so a queue forms at a junction
-     instead of a pile-up */
-  function spaceOut() {
-    const byLane = new Map();
-    for (const c of fleet) {
-      const k = c.e;
-      let rec = byLane.get(k);
-      if (!rec) byLane.set(k, rec = [[], [], [], []]);
-      rec[Math.min(3, c.lane)].push(c);
-    }
-    for (const rec of byLane.values()) {
-      for (const lane of rec) {
-        if (lane.length < 2) continue;
-        lane.sort((a, b) => b.s - a.s);
-        for (let i = 1; i < lane.length; i++) {
-          const ahead = lane[i - 1], me = lane[i];
-          const room = ahead.s - me.s - CAR_LEN - GAP;
-          if (room < 0) me.s = Math.max(0, me.s + room);
-        }
-      }
-    }
-  }
-
-  /* a car entering a roundabout gives way to the ring. The entry node is the
-     far end of the approach; a circulating car counts as on the ring if it is
-     just past that node or within a couple of tiles of reaching it. */
+  /* Advance front-to-back, never push a car backwards to manufacture a
+     gap. Look into the next edge before entering a junction. */
   function roundClear(c) {
-    const node = c.e.b;
-    for (const o of fleet) {
-      if (o === c || !o.e.round) continue;
-      if (o.e.a === node && o.s < 2.6) return false;
-      if (o.e.b === node && (o.e.len - o.s) < 2.6) return false;
+    const node=c.e.b;
+    for(const o of fleet){
+      if(o===c||!o.e.round)continue;
+      if(o.e.a===node&&o.s<.8)return false;
+      if(o.e.b===node&&o.e.len-o.s<.8)return false;
     }
     return true;
   }
-
-  function update(dt, R) {
+  function update(dt,R) {
     build();
-    if (!fleet.length && edges && edges.length) seed(16);
-    for (let i = 0; i < fleet.length; i++) {
-      const c = fleet[i];
-      const left = c.e.len - c.s;
-      if (left < 2.2 && !c.chosen) {
-        const nx = nextEdge(c);
-        if (nx && nx.round && !c.e.round && !roundClear(c)) {
-          /* hold at the give-way line until the ring is clear */
-          c.yield = true;
-          c.s = Math.min(c.s, c.e.len - .10);
-        } else {
-          c.next = nx;
-          c.chosen = true;
-          c.yield = false;
-          c.turn = c.next ? Math.sign(c.e.dx * c.next.dy - c.e.dy * c.next.dx) : 0;
-          c.blink = c.turn ? 1 : 0;
+    if(!fleet.length&&edges.length)seed(96);
+    // Large dt from background tabs/tests is split into stable substeps.
+    let left=Math.min(Math.max(0,dt),5);
+    while(left>1e-8){
+      const step=Math.min(left,.05);left-=step;clock+=step;
+      const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
+      const byEdge=new Map();
+      for(const c of fleet){
+        if(!byEdge.has(c.e))byEdge.set(c.e,[]);
+        byEdge.get(c.e).push(c);
+      }
+      const order=[...byEdge.values()].flatMap(list=>[...list].sort((a,b)=>b.s-a.s));
+      for(const c of order){
+        const e=c.e,remain=e.len-c.s;
+        if(!c.chosen){
+          c.next=nextEdge(c);c.chosen=true;
+          c.turn=c.next?Math.sign(e.dx*c.next.dy-e.dy*c.next.dx):0;
+        }
+        c.blink=c.turn&&remain<.8?(clock*2)%1:0;
+        const stop=e.b.signal&&!phase(e.b.signal,e.dx,e.dy,t).green;
+        let room=Infinity;
+        for(const q of byEdge.get(e)||[]){
+          if(q===c||q.lane!==c.lane||q.s<c.s)continue;
+          room=Math.min(room,Math.max(0,q.s-c.s-CAR_LEN-GAP));
+        }
+        if(c.next){
+          const l=laneOffset(c.next,c.lane).idx;
+          for(const q of byEdge.get(c.next)||[]){
+            if(q===c||q.lane!==l)continue;
+            room=Math.min(room,Math.max(0,remain+q.s-CAR_LEN-GAP));
+          }
+        }
+        const give=c.next&&c.next.round&&!e.round&&!roundClear(c);
+        if(stop||give)room=Math.min(room,Math.max(0,remain-Math.min(.20,e.len*.45)));
+        // Brake for a person occupying the actual lane rather than the old
+        // fixed crossroads. People already crossing are allowed to clear.
+        if(R&&R.nearPeds){
+          const p=place(c);
+          for(const q of R.nearPeds(p.x+e.dx*.35,p.y+e.dy*.35,.7)){
+            if(q.state==='inside'||q.gone||q.boarding)continue;
+            const dx=q.x-p.x,dy=q.y-p.y,along=dx*e.dx+dy*e.dy,cross=Math.abs(-dx*e.dy+dy*e.dx);
+            if(along>0&&along<.65&&cross<.18)room=Math.min(room,Math.max(0,along-.23));
+          }
+        }
+        const target=Math.min(c.v,Math.sqrt(Math.max(0,room)*1.8));
+        c.speed+=(target-(c.speed||0))*Math.min(1,step*(target<c.speed?8:3));
+        const advance=Math.max(0,Math.min(room,c.speed*step));
+        c.s+=advance;
+        c.stuck=advance<.0005?(c.stuck||0)+step:0;
+        if(c.s>=e.len-1e-7){
+          if(!c.next){
+            const n=spawn(fleet.indexOf(c));
+            if(n){const q=byEdge.get(e);q.splice(q.indexOf(c),1);Object.assign(c,n,{next:null,chosen:false,prev:null});if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);}
+            else c.s=e.len;
+            continue;
+          }
+          const q=byEdge.get(e);q.splice(q.indexOf(c),1);
+          c.prev=e;c.prevOff=c.off;c.e=c.next;
+          c.s=Math.max(0,Math.min(c.s-e.len,c.e.len));
+          const lane=laneOffset(c.e,c.lane);c.off=lane.off;c.lane=lane.idx;
+          c.chosen=false;c.next=null;c.turn=0;
+          if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);
+        }else if(c.stuck>35&&!stop){
+          // Bounded recovery for disconnected/blocked map geometry.
+          const n=spawn(fleet.indexOf(c));
+          if(n){const q=byEdge.get(e);q.splice(q.indexOf(c),1);Object.assign(c,n,{next:null,chosen:false,prev:null});if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);}
         }
       }
-      if (c.yield) { if (c.blink) c.blink = (c.blink + dt * 3) % 1; continue; }
-      c.s += c.v * dt;
-      if (c.s >= c.e.len) {
-        const over = c.s - c.e.len;
-        if (!c.next) { const n = spawn(i); if (n) { fleet[i] = n; continue; } c.s = 0; c.chosen = false; continue; }
-        c.e = c.next;
-        c.s = Math.min(over, c.e.len * .6);
-        c.chosen = false;
-        c.turn = 0;
-        c.blink = 0;
-        const lane = laneOffset(c.e);
-        c.off = lane.off;
-        c.lane = lane.idx;
-      }
-      if (c.blink) c.blink = (c.blink + dt * 3) % 1;
+      updateBuses(step,R);
     }
-    spaceOut();
-    updateBuses(dt, R);
   }
 
   /* ---------- the buses ---------- */
@@ -194,30 +242,42 @@ const Drivers = (() => {
     return n;
   }
 
-  /* the bus lines that cross the middle of the board, one path each — the
-     two directions of a line are two relations, and a line only needs one
-     of them to be driven */
+  /* Retain every in-board route run, not just eight central lines. Each
+     route turns at the map boundary rather than jumping across the city. */
   function buildBuses() {
-    if (busRoutes || typeof SOFIA_BUS === 'undefined') return;
-    const byNum = new Map();
-    for (const r of SOFIA_BUS) {
-      if (!r.p || r.p.length < 3) continue;
-      let near = false;
-      for (const q of r.p) {
-        if (Math.abs(q[0] - 48) < 24 && Math.abs(q[1] - 48) < 24) { near = true; break; }
-      }
-      if (!near) continue;
-      const len = polyLen(r.p);
-      const cur = byNum.get(r.n);
-      if (!cur || len > cur.len) byNum.set(r.n, { num: r.n, pts: r.p, len, stops: r.s || [] });
-    }
-    busRoutes = [...byNum.values()].sort((a, b) => (a.num.length - b.num.length) || a.num.localeCompare(b.num)).slice(0, 8);
-    buses = [];
-    for (const r of busRoutes) {
-      for (let i = 0; i < 2; i++) {
-        buses.push({ r, s: (r.len * (i ? .55 : .1) + Math.random() * 3) % r.len,
-                     v: 7.5 + Math.random() * 1.5, wait: 0, num: r.num,
-                     col: '#2f7a4f', stop: -1, bay: 0 });
+    if(busRoutes||typeof SOFIA_BUS==='undefined')return;
+    busRoutes=[];buses=[];
+    for(const r of SOFIA_BUS){
+      if(!r.p||r.p.length<2)continue;
+      for(const pts of StreetGeometry.runs(r.p,GRID)){
+        const len=polyLen(pts);if(len<1.5)continue;
+        const path={num:r.n,pts,len,stops:[],lights:[]};
+        const stops=r.s||[];
+        function project(x,y){
+          let at=0,best={d:Infinity,s:0,dx:1,dy:0};
+          for(let i=1;i<pts.length;i++){
+            const a=pts[i-1],b=pts[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-6)continue;
+            const dx=(b[0]-a[0])/l,dy=(b[1]-a[1])/l,t=Math.max(0,Math.min(l,(x-a[0])*dx+(y-a[1])*dy));
+            const d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);
+            if(d<best.d)best={d,s:at+t,dx,dy};
+            at+=l;
+          }
+          return best;
+        }
+        for(const st of stops){
+          const q=project(st.x,st.y);
+          if(q.d<.8)path.stops.push({s:q.s,x:st.x,y:st.y});
+        }
+        path.stops.sort((a,b)=>a.s-b.s);
+        path.stops=path.stops.filter((q,i,a)=>i===0||q.s-a[i-1].s>.15);
+        for(const sig of signals){
+          const q=project(sig.x,sig.y);
+          if(q.d<.4&&q.s>.25&&q.s<len-.25)path.lights.push({...q,sig});
+        }
+        busRoutes.push(path);
+        const count=len>45?2:1;
+        for(let i=0;i<count;i++)buses.push({r:path,s:len*(i+.35)/count,dir:i%2?-1:1,
+          v:.48+Math.random()*.16,wait:0,num:r.n,col:'#2f7a4f',stop:-1,bay:0});
       }
     }
   }
@@ -239,31 +299,29 @@ const Drivers = (() => {
     return taken;
   }
 
-  /* a bus keeps to its line, pulls into the bay at a stop, and stands long
-     enough for the people there to board */
-  function updateBuses(dt, R) {
+  function updateBuses(dt,R) {
     buildBuses();
-    for (const b of buses) {
-      const want = b.wait > 0 ? 1 : 0;
-      b.bay = (b.bay || 0) + (want - (b.bay || 0)) * Math.min(1, dt * 2.6);
-      if (b.wait > 0) { b.wait -= dt; continue; }
-      b.s += b.v * dt;
-      if (b.s > b.r.len) b.s -= b.r.len;
-      const p = placeBus(b);
-      for (let i = 0; i < b.r.stops.length; i++) {
-        const st = b.r.stops[i];
-        if (i === b.stop) continue;
-        if (Math.hypot(st.x - p.x, st.y - p.y) < 1.1) {
-          b.stop = i;
-          const n = busDoors(b, p, R);
-          /* stand for the people who are actually there; a stop with nobody
-             waiting is only a pause, or the whole fleet would sit all day */
-          b.wait = n > 0 ? 1.8 + Math.min(3.5, n * 1.0) : 0.7;
-          break;
-        }
+    const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
+    for(const b of buses){
+      const want=b.wait>0?1:0;
+      b.bay+=(want-b.bay)*Math.min(1,dt*2.6);
+      if(b.wait>0){b.wait=Math.max(0,b.wait-dt);continue;}
+      let distance=b.v*dt,stop=null;
+      for(let i=0;i<b.r.stops.length;i++){
+        const st=b.r.stops[i],d=(st.s-b.s)*b.dir;
+        if(d>1e-6&&d<=distance){distance=d;stop=i;}
       }
-      if (Math.hypot(b.r.stops[b.stop] ? b.r.stops[b.stop].x - p.x : 99,
-                     b.r.stops[b.stop] ? b.r.stops[b.stop].y - p.y : 99) > 3) b.stop = -1;
+      for(const light of b.r.lights){
+        const d=(light.s-b.s)*b.dir-.22;
+        if(d>=-1e-6&&d<distance&&!phase(light.sig,light.dx*b.dir,light.dy*b.dir,t).green){distance=Math.max(0,d);stop=null;}
+      }
+      b.s+=distance*b.dir;
+      if(stop!==null){
+        b.stop=stop;
+        const n=busDoors(b,placeBus(b),R);
+        b.wait=n>0?1.8+Math.min(3.5,n):.7;
+      }
+      if(b.s<=0||b.s>=b.r.len){b.s=Math.max(0,Math.min(b.r.len,b.s));b.dir*=-1;b.wait=Math.max(b.wait,1);}
     }
   }
 
@@ -275,11 +333,11 @@ const Drivers = (() => {
       const len = Math.hypot(dx, dy);
       if (left <= len || i === pts.length - 2) {
         const t = len < 1e-6 ? 0 : Math.min(1, left / len);
-        const ux = len < 1e-6 ? 1 : dx / len, uy = len < 1e-6 ? 0 : dy / len;
+        const dir=b.dir||1,ux=(len<1e-6?1:dx/len)*dir,uy=(len<1e-6?0:dy/len)*dir;
         /* right of travel is the kerb side: the bay offset pulls it in */
-        const off = (b.bay || 0) * BAY;
+        const off = LANE*.5+(b.bay || 0)*BAY;
         return { x: pts[i][0] + dx * t - uy * off, y: pts[i][1] + dy * t + ux * off,
-                 ang: Math.atan2(dy, dx), ux, uy };
+                 ang: Math.atan2(uy, ux), ux, uy };
       }
       left -= len;
     }
@@ -287,7 +345,8 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed,
+    build, update, seed, phase,
+    get signals() { build(); return signals; },
     get fleet() { return fleet; },
     get size() { return fleet.length; },
     get edges() { return edges ? edges.length : 0; },

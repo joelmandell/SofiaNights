@@ -48,6 +48,9 @@ public class MainActivity extends Activity {
     private SensorEventListener stepListener;
     private float stepBase = -1f;
     private boolean stepsWanted = false;
+    private SensorEventListener headingListener;
+    private boolean headingWanted = false;
+    private long headingSent = 0;
 
     /**
      * Weather proxy for the web layer. The WebView keeps its default
@@ -230,14 +233,16 @@ public class MainActivity extends Activity {
                 @Override public void onAccuracyChanged(Sensor s, int a) { }
             };
         }
+        // One sensor only. The detector delivers individual steps promptly;
+        // the cumulative counter remains the fallback on other devices.
+        sensors.unregisterListener(stepListener);
+        Sensor detector = sensors.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        if (detector != null && sensors.registerListener(stepListener, detector, SensorManager.SENSOR_DELAY_NORMAL)) return;
         Sensor counter = sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
         if (counter != null) {
             stepBase = -1f;
             sensors.registerListener(stepListener, counter, SensorManager.SENSOR_DELAY_NORMAL);
-            return;
         }
-        Sensor detector = sensors.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
-        if (detector != null) sensors.registerListener(stepListener, detector, SensorManager.SENSOR_DELAY_NORMAL);
     }
 
     private void stopSteps() {
@@ -257,6 +262,63 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    /** Local compass input for the existing WebGL walking camera. */
+    public class HeadingBridge {
+        @JavascriptInterface
+        public boolean available() {
+            SensorManager m = (SensorManager) getSystemService(SENSOR_SERVICE);
+            return m != null && (m.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null ||
+                    m.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR) != null);
+        }
+        @JavascriptInterface
+        public void start() { runOnUiThread(new Runnable() { public void run() { startHeading(); } }); }
+        @JavascriptInterface
+        public void stop() { runOnUiThread(new Runnable() { public void run() { stopHeading(); } }); }
+    }
+
+    private void startHeading() {
+        headingWanted = true;
+        if (sensors == null) sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+        if (sensors == null) return;
+        Sensor sensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if (sensor == null) sensor = sensors.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
+        if (sensor == null) return;
+        if (headingListener == null) {
+            headingListener = new SensorEventListener() {
+                private final float[] matrix = new float[9];
+                @Override public void onSensorChanged(SensorEvent event) {
+                    if (!headingWanted || web == null || event.accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) return;
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (now - headingSent < 50) return;
+                    SensorManager.getRotationMatrixFromVector(matrix, event.values);
+                    // Android world axes are east, north, up. Look along the
+                    // rear camera axis when upright; use screen top when flat.
+                    double east = -matrix[2], north = -matrix[5];
+                    if (Math.hypot(east, north) < .25) {
+                        int rotation = getWindowManager().getDefaultDisplay().getRotation();
+                        if (rotation == android.view.Surface.ROTATION_90) { east = -matrix[0]; north = -matrix[3]; }
+                        else if (rotation == android.view.Surface.ROTATION_180) { east = -matrix[1]; north = -matrix[4]; }
+                        else if (rotation == android.view.Surface.ROTATION_270) { east = matrix[0]; north = matrix[3]; }
+                        else { east = matrix[1]; north = matrix[4]; }
+                    }
+                    if (Math.hypot(east,north) < .1) return;
+                    double deg = (Math.toDegrees(Math.atan2(east,north)) + 360.0) % 360.0;
+                    if (Double.isNaN(deg) || Double.isInfinite(deg)) return;
+                    headingSent = now;
+                    web.evaluateJavascript("window.SofiaWalk&&window.SofiaWalk.heading(" + deg + ")", null);
+                }
+                @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
+            };
+        }
+        sensors.unregisterListener(headingListener);
+        sensors.registerListener(headingListener, sensor, SensorManager.SENSOR_DELAY_GAME);
+    }
+
+    private void stopHeading() {
+        headingWanted = false;
+        if (sensors != null && headingListener != null) sensors.unregisterListener(headingListener);
     }
 
     /**
@@ -421,6 +483,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new WeatherBridge(), "AndroidWeather");
         web.addJavascriptInterface(new GeoBridge(), "AndroidGeo");
         web.addJavascriptInterface(new StepBridge(), "AndroidSteps");
+        web.addJavascriptInterface(new HeadingBridge(), "AndroidHeading");
         web.addJavascriptInterface(new TramBridge(), "AndroidTrams");
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient() {
@@ -482,10 +545,12 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (stepsWanted) startSteps();
+        if (headingWanted) startHeading();
     }
 
     @Override
     protected void onPause() {
+        if (sensors != null && headingListener != null) sensors.unregisterListener(headingListener);
         /* the sensor costs battery; the count resumes from where it stopped */
         if (sensors != null && stepListener != null) {
             try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
@@ -498,6 +563,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopHeading();
+        stopSteps();
         pool.shutdownNow();
         if (web != null) {
             web.loadUrl("about:blank");

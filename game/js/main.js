@@ -93,17 +93,14 @@
           Music.setWeather(game.weather, game.nightFactor() < .5);
         }
         game.tick(dt);
-        /* the lines are cut to the city the player has unlocked, so a tram
-           is never out past the last street */
-        const us = game.unlockedSize();
-        /* two tiles past the last street, so a line visibly arrives and
-           leaves instead of stopping in the middle of the pavement */
-        Trams.fit((GRID - us) / 2 - 2, (GRID - us) / 2 + us + 2);
+        // Public transport runs over the entire map, regardless of expansion.
+        Trams.fit(0, GRID);
         Trams.update(dt);
         renderer.update(dt);
+        if(Sofia3D.firstPerson)Sofia3D.updateFirstPerson(dt);
         renderer.draw();
         UI.updateStartPin();
-        if (now - hud > 260) { hud = now; UI.refreshHUD(); }
+        if (now - hud > 260) { hud = now; UI.refreshHUD(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
       } catch (e) {
         console.error(e);
       }
@@ -118,12 +115,13 @@
       handleBack() {
         const backs = document.querySelectorAll('.modal-back');
         if (backs.length) { backs[backs.length - 1].remove(); UI.modals = Math.max(0, UI.modals - 1); return true; }
+        if(Sofia3D.firstPerson){UI.exitFirstPerson();return true;}
         if (UI.buildType) { UI.cancelBuild(); return true; }
         if (UI.sheetB) { UI.closeSheet(); return true; }
         return false;
       },
       save() { game.save(); },
-      version: '3.22.2'
+      version: '3.23.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

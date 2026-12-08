@@ -1,0 +1,115 @@
+'use strict';
+/* First-person input and camera locomotion, independent of WebGL and economy.
+   Compass headings are clockwise from north: x=east, y=south.
+   Geography is 25 m/tile; the eye follows the deliberately enlarged street
+   actor scale used by the existing city art, not a second set of meshes. */
+const WalkCamera = (() => {
+  const RAD=Math.PI/180, EYE=.46, STRIDE=.75/25, MAX_PENDING=STRIDE*4;
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const delta=(a,b)=>wrap(b-a);
+  function browserHeading(e){
+    if(Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0)return e.webkitCompassHeading;
+    if(!e.absolute||!Number.isFinite(e.alpha)||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return null;
+    const a=e.alpha*RAD,b=e.beta*RAD,g=e.gamma*RAD;
+    // Projection of the rear camera axis (-Z) into the horizontal plane.
+    const east=-(Math.cos(a)*Math.sin(g)+Math.sin(a)*Math.sin(b)*Math.cos(g));
+    const north=-(Math.sin(a)*Math.sin(g)-Math.cos(a)*Math.sin(b)*Math.cos(g));
+    if(Math.hypot(east,north)>.25)return (Math.atan2(east,north)/RAD+360)%360;
+    const rotation=typeof screen!=='undefined'&&screen.orientation?screen.orientation.angle||0:0;
+    return (360-e.alpha-rotation+720)%360;
+  }
+  function create(){
+    let world=null,move=0,raw=null,offset=0,pending=0,phase=0,blocked=false;
+    let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity;
+    function pass(a,b,vehicle=true){
+      if(!world||!Number.isFinite(a)||!Number.isFinite(b))return false;
+      const r=.075;
+      for(const [dx,dy] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]])if(!world.walkable(a+dx,b+dy))return false;
+      return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b);
+    }
+    function spawn(a,b){
+      let best=null,score=Infinity;
+      for(let radius=0;radius<=8;radius+=.25){
+        const n=Math.max(1,Math.ceil(radius*16));
+        for(let i=0;i<n;i++){
+          const px=a+Math.sin(i*2*Math.PI/n)*radius,py=b+Math.cos(i*2*Math.PI/n)*radius;
+          if(!pass(px,py)||world.onCarriageway&&world.onCarriageway(px,py)||world.onTrack&&world.onTrack(px,py))continue;
+          const f=world.frontage?world.frontage(px,py):null;
+          const s=radius+(f?Math.abs(f.gap-.14)*1.5:2);
+          if(s<score){best={x:px,y:py};score=s;}
+        }
+        if(best&&radius>score+.25)break;
+      }
+      return best;
+    }
+    return {
+      start(w,a,b,initial=0){
+        if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
+        world=w;const q=spawn(a,b);if(!q){world=null;return false;}
+        x=q.x;y=q.y;heading=target=wrap(initial);pitch=.05;raw=null;offset=0;
+        pending=move=phase=bob=speed=0;blocked=false;active=follow=true;source='manual';lastSensor=-Infinity;
+        return true;
+      },
+      stop(){active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';},
+      suspend(){pending=move=speed=bob=0;},
+      heading(deg,kind='compass',time=0){
+        if(!active||!Number.isFinite(deg)||deg<0||deg>360)return false;
+        if(kind==='browser'&&source==='native'&&time-lastSensor<2000)return false;
+        raw=wrap(deg*RAD);source=kind;lastSensor=time;
+        if(follow)target=wrap(raw+offset);
+        return true;
+      },
+      look(dx,dy){
+        if(!active)return;
+        const turn=dx*.004;
+        if(follow&&raw!==null){offset=wrap(offset+turn);target=wrap(raw+offset);}
+        else target=wrap(target+turn);
+        pitch=clamp(pitch+dy*.004,-.55,.65);
+      },
+      recenter(){offset=0;follow=true;if(raw!==null)target=raw;pitch=.05;},
+      toggleCompass(){
+        follow=!follow;offset=0;if(follow&&raw!==null)target=raw;return follow;
+      },
+      manual(dir){move=active?clamp(Number(dir)||0,-1,1):0;},
+      steps(n){
+        // Native counters can deliver batches after a pause. Never replay a
+        // backlog as a camera teleport; the reward ledger is independent.
+        if(active&&Number.isInteger(n)&&n>0&&n<=4)pending=Math.min(MAX_PENDING,pending+n*STRIDE);
+      },
+      update(dt){
+        if(!active||!Number.isFinite(dt)||dt<=0)return;
+        dt=Math.min(.10,dt);
+        heading=wrap(heading+delta(heading,target)*(1-Math.exp(-dt*12)));
+        const desired=move?move*.18:(pending>1e-5?.16:0);
+        speed+=(desired-speed)*(1-Math.exp(-dt*14));
+        if(Math.abs(speed)<.001&&desired===0)speed=0;
+        let s=speed*dt;
+        if(!move)s=Math.min(Math.max(0,s),pending);
+        if(!move)pending=Math.max(0,pending-s);
+        else pending=0;
+        blocked=false;
+        if(Math.abs(s)>1e-6){
+          const dx=Math.sin(heading)*s,dy=-Math.cos(heading)*s;
+          const nx=x+dx,ny=y+dy;
+          if(pass(nx,ny)){x=nx;y=ny;phase+=Math.abs(s)*Math.PI*2/STRIDE;}
+          else {
+            // No sliding through walls, no queued catch-up after a blockage.
+            blocked=true;speed=0;pending=0;
+          }
+        }
+        const desiredBob=blocked||Math.abs(s)<1e-6?0:Math.sin(phase)*.007;
+        bob+=(desiredBob-bob)*(1-Math.exp(-dt*15));
+      },
+      get active(){return active;},
+      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending,sensorTime:lastSensor};}
+    };
+  }
+  return {create,browserHeading,EYE,STRIDE};
+})();
+const SofiaWalk = WalkCamera.create();
+if(typeof window!=='undefined'){
+  window.SofiaWalk={
+    heading(deg){if(!document.hidden)SofiaWalk.heading(deg,'native',performance.now());}
+  };
+}

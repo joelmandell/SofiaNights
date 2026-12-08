@@ -40,20 +40,11 @@ const Trams = (() => {
      only worth watching where there are streets under it, so the line is cut
      at the edge of the built board instead of crossing empty grass to
      Knyazhevo and back */
-  function clipPath(pts, lo, hi) {
-    let best = null;
-    let cur = null;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-      const r = clipSeg(ax, ay, bx, by, lo, hi);
-      if (!r) { cur = null; continue; }
-      const p0 = [ax + (bx - ax) * r[0], ay + (by - ay) * r[0]];
-      const p1 = [ax + (bx - ax) * r[1], ay + (by - ay) * r[1]];
-      if (!cur) { cur = [p0, p1]; if (!best) best = cur; }
-      else cur.push(p1);
-      if (r[1] < 1 - 1e-6) cur = null;
-    }
-    return best;
+  function clipPath(pts,lo,hi) {
+    // Preserve all disconnected in-board runs, not just the first one.
+    if(lo===0) return StreetGeometry.runs(pts,hi);
+    const shifted=pts.map(p=>[p[0]-lo,p[1]-lo]);
+    return StreetGeometry.runs(shifted,hi-lo).map(run=>run.map(p=>[p[0]+lo,p[1]+lo]));
   }
 
   function withLength(pts) {
@@ -72,10 +63,9 @@ const Trams = (() => {
     for (const r of raw) {
       const paths = [];
       for (const pts of r.paths) {
-        const run = clipPath(pts, lo, hi);
-        if (!run) continue;
-        const p = withLength(run);
-        if (p.len > 3) paths.push(p);
+        for(const run of clipPath(pts,lo,hi)){
+          const p=withLength(run);if(p.len>3)paths.push(p);
+        }
       }
       if (paths.length) routes.push({ num: r.num, id: r.id, color: r.color, name: r.name,
                                       paths, stops: r.stops });
@@ -120,30 +110,24 @@ const Trams = (() => {
   const listeners = [];
 
   function spawn() {
-    fleet.length = 0;
-    for (const r of routes) {
-      for (let dir = 0; dir < 2; dir++) {
-        const p = r.paths[Math.min(dir, r.paths.length - 1)];
-        if (!p) continue;
-        /* a line cut to a few streets has no room for two trams: one car
-           shuttling reads as a service, two nose to tail reads as a jam */
-        if (p.len < 24 && dir === 1) continue;
-        const n = Math.max(1, Math.min(MAX_PER_DIR, Math.round(p.len / SPACING)));
-        for (let i = 0; i < n; i++) {
-          fleet.push({
-            route: r, path: p, dir: dir === 0 ? 1 : -1,
-            s: p.len * ((((i + .5) / n) + r.phase) % 1), dwell: 0, at: null,
-            /* a little jitter so two lines on the same street do not run nose
-               to tail for ever */
-            speed: SPEED * (.9 + .2 * ((i * 37 + dir * 11) % 7) / 7)
-          });
-        }
+    fleet.length=0;
+    for(const r of routes){
+      for(const [index,p] of r.paths.entries()){
+        const n=Math.max(1,Math.min(MAX_PER_DIR,Math.round(p.len/SPACING)));
+        for(let i=0;i<n;i++)fleet.push({
+          route:r,path:p,dir:index%2===0?1:-1,
+          s:p.len*((((i+.5)/n)+r.phase)%1),dwell:0,at:null,
+          speed:SPEED*(.9+.2*((i*37+index*11)%7)/7)
+        });
+      }
+      if(r.paths.length===1&&r.paths[0].len>=24){
+        const p=r.paths[0];
+        fleet.push({route:r,path:p,dir:-1,s:p.len*((r.phase+.15)%1),dwell:0,at:null,speed:SPEED});
       }
     }
   }
-  /* until the board says how big the city is, keep every line: fit() cuts
-     them to the built square on the first frame */
-  fit(-1e4, 1e4);
+  /* Transit coverage is a property of the map, never of player expansion. */
+  fit(0, GRID);
 
   function pointAt(path, s) {
     const cum = path.cum;
@@ -165,6 +149,7 @@ const Trams = (() => {
       if (tr.dwell <= 0) { tr.dwell = 0; tr.at = null; }
       return;
     }
+    const prev=tr.s;
     tr.s += tr.speed * dt * tr.dir;
     if (tr.s >= tr.path.len || tr.s <= 0) {
       tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
@@ -172,8 +157,8 @@ const Trams = (() => {
       return;
     }
     for (const st of tr.path.stops) {
-      const d = (st.s - tr.s) * tr.dir;
-      if (d >= 0 && d < tr.speed * dt + .05) {
+      const d=(st.s-prev)*tr.dir;
+      if (d > 1e-6 && d <= tr.speed*dt) {
         tr.s = st.s;
         tr.dwell = DWELL;
         tr.at = st;
@@ -186,15 +171,17 @@ const Trams = (() => {
   function update(dt) {
     clock += dt;
     if (live && Date.now() - live.at > 90000) live = null;
-    if (live) return;
+    // Keep the fallback fleet moving even while the live feed is available.
     for (const tr of fleet) advance(tr, dt);
   }
 
   /* what a renderer needs: where each tram is and which way it points */
   function list() {
-    if (live) return live.list;
-    const out = [];
+    const real=live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
+    const served=new Set(real.map(t=>String(t.num)));
+    const out=[...real];
     for (const tr of fleet) {
+      if(served.has(String(tr.route.num)))continue;
       const p = pointAt(tr.path, tr.s);
       out.push({
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
@@ -232,10 +219,11 @@ const Trams = (() => {
     for (const tr of list()) {
       const route = routeOf(tr.num);
       if (!route || !best.stop.nums.includes(tr.num)) continue;
-      const path = route.paths[0];
-      const q = project(path, best.stop.x, best.stop.y);
-      const along = (q.s - project(path, tr.x, tr.y).s) * (tr.dx * (path.pts[1][0] - path.pts[0][0]) + tr.dy * (path.pts[1][1] - path.pts[0][1]) >= 0 ? 1 : -1);
-      if (along >= 0) eta.push({ num: tr.num, seconds: Math.round(along / SPEED), live: tr.source === 'live' });
+      const match=route.paths.map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
+      if(!match)continue;
+      const heading=pointAt(match.path,match.car.s);
+      const along=(match.stop.s-match.car.s)*(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1);
+      if(along>=0)eta.push({num:tr.num,seconds:Math.round(along/SPEED),live:tr.source==='live'});
     }
     eta.sort((a, b) => a.seconds - b.seconds);
     return { stop: best.stop, eta: eta.slice(0, 4) };
