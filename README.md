@@ -302,7 +302,7 @@ project layout and the verification steps.
 ### Verify
 
 ```bash
-python3 tools/test-game.py     # 157 headless gameplay assertions
+python3 tools/test-game.py     # 190 headless gameplay assertions
 python3 tools/capture.py       # regenerate docs/screenshots from the real game
 ```
 
@@ -321,15 +321,17 @@ game/                 the whole game (no build step, no dependencies)
     art.js            isometric drawing primitives (Pen)
     sprites.js        procedural building sprites + thumbnail cache
     landmarks.js      24 landmark drawings
-    render3d.js       WebGL preview of the same city (beta)
+    render3d.js       the 3D city: WebGL, shadows, weather, the crowd
     world.js          grid, placement, economy, save/load
     render.js         camera, ground, objects, weather, day/night
     audio.js          WebAudio ambience and UI sounds
     ui.js             HUD, build menu, sheets, modals, input
     main.js           bootstrap and Android bridge
   assets/fonts/       Nunito (latin + cyrillic subsets)
+  assets/sprites/     baked walkers, 8 directions x 8 frames each
 android/              manifest, WebView activity, resources, icons, keystore
 tools/                build-apk.sh, capture.py, test-game.py, icon.svg
+  peds/               the Blender bake for the crowd sprite sheets
 docs/                 screenshots and build notes
 dist/                 built APK (git-ignored)
 ```
@@ -342,6 +344,13 @@ screen space: `(x - y) * 32, (x + y) * 16 - z`. Sprites are rendered once into
 offscreen canvases and cached per `type|size|level|night`, so the per-frame cost is
 just `drawImage`. Night variants light individual windows with a shadow blur, and
 the renderer lowers its own resolution if a device cannot hold 42 fps.
+
+The crowd in the 3D view is the one part that is not drawn by code: four figures
+are modelled, dressed and walked in Blender with the MakeHuman/MPFB toolkit, posed
+through a walk cycle, and rendered from eight angles through the same orthographic
+eye the game looks through. `tools/peds/` holds that pipeline and
+`game/assets/sprites/ped*.png` the sheets it bakes — 8 directions × 8 frames per
+figure, tinted to the hour and grounded with a soft shadow at runtime.
 
 ## Landmarks included
 

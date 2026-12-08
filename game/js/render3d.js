@@ -2878,6 +2878,265 @@ const Sofia3D = (() => {
   }
 
   const DECAL = { cols: 4, rows: 4, cell: 128, map: new Map(), tex: null };
+  /* ---------- the crowd, as baked sprites ---------- */
+  /* Each sheet is eight rows of directions by nine columns: eight frames of a
+     walk and one standing pose. The figures were modelled, dressed and walked
+     in Blender (tools/peds), then rendered through the same orthographic eye
+     the game looks through, so a sprite is the picture the geometry would
+     have made — with a face, shoulders and a coat that folds. */
+  const PED_SHEET = {
+    n: 4, cols: 8, rows: 8,
+    /* the sheet is 1024x2048: 128 px of frame in a 256 px cell, eight cells
+       across and down, so one sprite spans 1/8 of the sheet either way */
+    cellU: 128 / 1024, cellV: 192 / 2048,
+    /* the figure fills 139 of the frame's 192 rows, so a frame .682 deep in
+       world units stands a person .494 tall — the walker person() built —
+       with the ground 13 rows up from the bottom edge */
+    tall: .682, foot: .0462,
+    tex: [], ready: 0, asked: false
+  };
+  let pedSpriteProg = null, pedSpriteLoc = null, pedSpriteBuf = null;
+  let lastCrowd = { sprites: 0, verts: 0, batches: 0, sheets: 0 };
+  let pedSpriteV = [], pedSpriteArr = new Float32Array(0);
+
+  const PED_SPRITE_VERT = [
+    'attribute vec3 aPos; attribute vec2 aUv;',
+    'uniform mat4 uMVP; varying vec2 vUv;',
+    'void main() { vUv = aUv; gl_Position = uMVP * vec4(aPos, 1.0); }'
+  ].join('\n');
+
+  const PED_SPRITE_FRAG = [
+    'precision mediump float;',
+    'uniform sampler2D uTex; uniform vec3 uTint;',
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vec4 c = texture2D(uTex, vUv);',
+    '  if (c.a < .4) discard;',
+    '  gl_FragColor = vec4(c.rgb * uTint, c.a);',
+    '}'
+  ].join('\n');
+
+  function pedSheetTexture(i, src) {
+    try {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      PED_SHEET.tex[i] = tex;
+      PED_SHEET.ready++;
+    } catch (e) {
+      PED_SHEET.tex[i] = null;
+    }
+  }
+
+  /* the sheets come in as bytes and are decoded from a blob: an <img> loaded
+     from the file scheme is marked cross-origin and a browser that will not
+     hand that to the GPU leaves the crowd undrawn */
+  function loadPedSheets() {
+    if (PED_SHEET.asked) return;
+    PED_SHEET.asked = true;
+    for (let i = 0; i < PED_SHEET.n; i++) {
+      const url = 'assets/sprites/ped' + i + '.png';
+      const viaImage = () => {
+        const img = new Image();
+        img.onload = () => pedSheetTexture(i, img);
+        img.onerror = () => { PED_SHEET.tex[i] = null; };
+        img.src = url;
+      };
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.responseType = 'arraybuffer';
+        xhr.onload = () => {
+          if (!xhr.response || (xhr.status !== 200 && xhr.status !== 0)) return viaImage();
+          const blob = new Blob([xhr.response], { type: 'image/png' });
+          if (!window.createImageBitmap) return viaImage();
+          createImageBitmap(blob).then(bmp => {
+            pedSheetTexture(i, bmp);
+            if (bmp.close) bmp.close();
+          }).catch(viaImage);
+        };
+        xhr.onerror = viaImage;
+        xhr.send();
+      } catch (e) {
+        viaImage();
+      }
+    }
+  }
+
+  /* which of the eight rows shows a walker heading this way: the bake turned
+     the figure 45° a step from a camera on the same bearing as this one, and
+     row 0 is the figure walking straight at the glass */
+  function pedRow(yaw) {
+    const deg = yaw * 180 / Math.PI;
+    const row = Math.round((deg - 45) / 45);
+    return ((row % PED_SHEET.rows) + PED_SHEET.rows) % PED_SHEET.rows;
+  }
+
+  /* one walker's sheet, kept on the walker so it does not change its clothes
+     when it turns a corner */
+  function pedSheet(p) {
+    if (p.spr === undefined) p.spr = (Math.random() * PED_SHEET.n) | 0;
+    return p.spr % PED_SHEET.n;
+  }
+
+  function pedColumn(p) {
+    /* the first frame of the cycle is the one with the feet together, which
+       is also the pose of somebody waiting at a stop */
+    if (p.idle || p.state === 'photo' || p.wait > .4) return 0;
+    const cycle = ((p.ph / (Math.PI * 2)) % 1 + 1) % 1;
+    return Math.min(PED_SHEET.cols - 1, (cycle * PED_SHEET.cols) | 0);
+  }
+
+  /* the four corners of a billboard that stands on the ground and faces the
+     camera: for a fixed orthographic eye this is one shared frame */
+  function pedQuad(p, x, z, col, row) {
+    const k = p.hgt || 1;
+    const h = PED_SHEET.tall * k, w = h * 128 / 192;
+    const y0 = -(PED_SHEET.foot * k);
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    /* camera right, and camera up, in world space */
+    const rx = cy, ry = 0, rz = -sy;
+    const ux = -sy * sp, uy = cp, uz = -cy * sp;
+    const hw = w / 2;
+    const P = (a, b) => [x + rx * a + ux * b, y0 + uy * b, z + rz * a + uz * b];
+    const A = P(-hw, 0), B = P(hw, 0), C = P(hw, h), D = P(-hw, h);
+    const u0 = col * PED_SHEET.cellU, du = PED_SHEET.cellU;
+    const v0 = row * (1 / PED_SHEET.rows), dv = PED_SHEET.cellV;
+    pedSpriteV.push(A[0], A[1], A[2], u0, v0 + dv);
+    pedSpriteV.push(B[0], B[1], B[2], u0 + du, v0 + dv);
+    pedSpriteV.push(C[0], C[1], C[2], u0 + du, v0);
+    pedSpriteV.push(A[0], A[1], A[2], u0, v0 + dv);
+    pedSpriteV.push(C[0], C[1], C[2], u0 + du, v0);
+    pedSpriteV.push(D[0], D[1], D[2], u0, v0);
+  }
+
+  /* the sprites are lit by the bake's sun, so the whole crowd is tinted to
+     the hour: warm at dusk, blue and dim at night */
+  function pedTint() {
+    const n = sun.night || 0;
+    return [1.08 - .70 * n, 1.07 - .67 * n, 1.02 - .52 * n];
+  }
+
+  /* a soft blob of shade under each walker: the sprites are painted, so they
+     cast no shadow of their own, and a figure with nothing under it floats */
+  let pedShadowTex = null;
+
+  function pedShadowTexture() {
+    if (pedShadowTex) return pedShadowTex;
+    const S = 64, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const c = cv.getContext('2d');
+    const g = c.createRadialGradient(S / 2, S / 2, 1, S / 2, S / 2, S / 2);
+    g.addColorStop(0, 'rgba(0,0,0,.55)');
+    g.addColorStop(.55, 'rgba(0,0,0,.30)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, S, S);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    pedShadowTex = tex;
+    return tex;
+  }
+
+  function pedShadowQuad(p, x, z) {
+    const k = (p.hgt || 1), hw = .085 * k, hh = .060 * k, y = .012;
+    /* shade falls away from the sun, so the blob sits a little to its back */
+    const dx = -sun.dir[0] * .05, dz = -sun.dir[2] * .05;
+    const ax = x + dx, az = z + dz;
+    const A = [ax - hw, y, az - hh], B = [ax + hw, y, az - hh];
+    const C = [ax + hw, y, az + hh], D = [ax - hw, y, az + hh];
+    pedSpriteV.push(A[0], A[1], A[2], 0, 1);
+    pedSpriteV.push(B[0], B[1], B[2], 1, 1);
+    pedSpriteV.push(C[0], C[1], C[2], 1, 0);
+    pedSpriteV.push(A[0], A[1], A[2], 0, 1);
+    pedSpriteV.push(C[0], C[1], C[2], 1, 0);
+    pedSpriteV.push(D[0], D[1], D[2], 0, 0);
+  }
+
+  function drawPedSprites(mvp) {
+    if (!pedSpriteProg || PED_SHEET.ready < PED_SHEET.n || !renderer) { pedSpriteV.length = 0; return; }
+    pedSpriteV.length = 0;
+    const bySheet = [];
+    for (const p of renderer.peds) {
+      if (p.state === 'inside' || p.gone || p.boarding) continue;
+      const sheet = pedSheet(p);
+      const yaw = Math.atan2(p.fx || 0, p.fy === undefined ? 1 : p.fy);
+      const col = pedColumn(p);
+      const row = pedRow(yaw);
+      (bySheet[sheet] || (bySheet[sheet] = [])).push([p, col, row]);
+      /* every fifth walker has company: a couple, a crew, two friends */
+    }
+    gl.useProgram(pedSpriteProg);
+    gl.uniformMatrix4fv(pedSpriteLoc.mvp, false, mvp);
+    const tint = pedTint();
+    gl.uniform3f(pedSpriteLoc.tint, tint[0], tint[1], tint[2]);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(true);
+    gl.uniform1i(pedSpriteLoc.tex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    if (!pedSpriteBuf) pedSpriteBuf = gl.createBuffer();
+    /* the shade under them first, with the depth buffer read but not written */
+    gl.bindTexture(gl.TEXTURE_2D, pedShadowTexture());
+    gl.uniform3f(pedSpriteLoc.tint, 1, 1, 1);
+    pedSpriteV.length = 0;
+    for (const p of renderer.peds) {
+      if (p.state === 'inside' || p.gone || p.boarding) continue;
+      pedShadowQuad(p, p.x, p.y);
+    }
+    if (pedSpriteV.length) {
+      if (pedSpriteArr.length < pedSpriteV.length) pedSpriteArr = new Float32Array(pedSpriteV.length * 2);
+      for (let k = 0; k < pedSpriteV.length; k++) pedSpriteArr[k] = pedSpriteV[k];
+      gl.bindBuffer(gl.ARRAY_BUFFER, pedSpriteBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, pedSpriteArr.subarray(0, pedSpriteV.length), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(pedSpriteLoc.pos);
+      gl.vertexAttribPointer(pedSpriteLoc.pos, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(pedSpriteLoc.uv);
+      gl.vertexAttribPointer(pedSpriteLoc.uv, 2, gl.FLOAT, false, 20, 12);
+      gl.depthMask(false);
+      gl.drawArrays(gl.TRIANGLES, 0, pedSpriteV.length / 5);
+      gl.depthMask(true);
+    }
+    gl.uniform3f(pedSpriteLoc.tint, tint[0], tint[1], tint[2]);
+    let i = 0, drawn = 0, batches = 0;
+    for (let s = 0; s < bySheet.length; s++) {
+      const list = bySheet[s];
+      if (!list || !PED_SHEET.tex[s]) continue;
+      pedSpriteV.length = 0;
+      for (const [p, col, row] of list) pedQuad(p, p.x, p.y, col, row);
+      if (pedSpriteArr.length < pedSpriteV.length) pedSpriteArr = new Float32Array(pedSpriteV.length * 2);
+      for (let k = 0; k < pedSpriteV.length; k++) pedSpriteArr[k] = pedSpriteV[k];
+      gl.bindTexture(gl.TEXTURE_2D, PED_SHEET.tex[s]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pedSpriteBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, pedSpriteArr.subarray(0, pedSpriteV.length), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(pedSpriteLoc.pos);
+      gl.vertexAttribPointer(pedSpriteLoc.pos, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(pedSpriteLoc.uv);
+      gl.vertexAttribPointer(pedSpriteLoc.uv, 2, gl.FLOAT, false, 20, 12);
+      gl.drawArrays(gl.TRIANGLES, 0, pedSpriteV.length / 5);
+      i += pedSpriteV.length / 5;
+      drawn += list.length;
+      batches++;
+    }
+    gl.disableVertexAttribArray(pedSpriteLoc.uv);
+    gl.disable(gl.BLEND);
+    pedSpriteV.length = 0;
+    lastCrowd = { sprites: drawn, verts: i, batches: batches, sheets: PED_SHEET.ready };
+    return i;
+  }
+
   let decalProg = null, decalLoc = null, decalBuf = null;
   let decalV = [];
   let decalArr = new Float32Array(0);
@@ -3270,9 +3529,11 @@ const Sofia3D = (() => {
          the same figure is drawn in instanced boxes, which is the same
          silhouette at the size it is drawn. */
       const nearR = Math.max(15, Math.min(30, cam.dist * .7));
+      const sprites = PED_SHEET.ready >= PED_SHEET.n;
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
+        if (sprites) continue;
         const far = Math.hypot(p.x - cam.tx, p.y - cam.tz) > nearR;
         /* every fifth walker has company: a crew, a couple, a pair of friends */
         const pair = (i++ % 5) === 2;
@@ -3857,6 +4118,7 @@ const Sofia3D = (() => {
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
+        if (PED_SHEET.ready >= PED_SHEET.n) continue;
         pushPerson(p);
         if ((i++ % 5) === 2) pushPerson(p, .13, .13);
       }
@@ -3938,6 +4200,7 @@ const Sofia3D = (() => {
     if (loc.actor) gl.uniform1f(loc.actor, 0);
     drawInstanced(mvp, sk);
     drawDecals(mvp);
+    drawPedSprites(mvp);
 
     /* grade it and hand it to the screen */
     if (target) {
@@ -4195,6 +4458,14 @@ const Sofia3D = (() => {
           tint: gl.getAttribLocation(instProg, 'aTint'), yaw: gl.getAttribLocation(instProg, 'aYaw')
         };
         setupPost();
+        pedSpriteProg = link(PED_SPRITE_VERT, PED_SPRITE_FRAG);
+        pedSpriteLoc = {
+          mvp: gl.getUniformLocation(pedSpriteProg, 'uMVP'),
+          tex: gl.getUniformLocation(pedSpriteProg, 'uTex'),
+          tint: gl.getUniformLocation(pedSpriteProg, 'uTint'),
+          pos: gl.getAttribLocation(pedSpriteProg, 'aPos'),
+          uv: gl.getAttribLocation(pedSpriteProg, 'aUv')
+        };
         decalProg = link(DECAL_VERT, DECAL_FRAG);
         decalLoc = {
           mvp: gl.getUniformLocation(decalProg, 'uMVP'),
@@ -4219,6 +4490,7 @@ const Sofia3D = (() => {
         depthProg = null; instProg = null; ext = null; shadowOK = false;
       }
       if (!orbitDone) { gestures(); orbitDone = true; }
+      loadPedSheets();
     }
     if (!prog) return false;
     build();
@@ -4402,7 +4674,8 @@ const Sofia3D = (() => {
         city: totalV / 10, street: dynV.length / 10, shadows: shadowTris, chunks: chunks.size,
         lastBuild, models: Object.keys(MODELS),
         triangles: totalV / 10 / 3,
-        shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext
+        shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext,
+        crowd: lastCrowd
       };
     },
     /* what the tramway put on the glass this frame, for the suite */

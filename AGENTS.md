@@ -592,9 +592,29 @@ So changing `person()` alone changes nothing you can see on a device. Change
   and label on the target, a dashed line to it, and a pulsing dot for you. It
   draws only when `SofiaGeo.on`.
 
+## The crowd
+
+- The 3D crowd is the one binary art in the project: `game/assets/sprites/ped0..3.png`,
+  four figures baked in Blender with MakeHuman/MPFB2. `tools/peds/` holds the
+  pipeline (`human.py` bakes, `atlas.py` stacks, `scene.py` is the camera and the
+  lights) and `tools/peds/README.md` the recipe.
+- The sheets are 1024x2048 so WebGL 1 can mipmap them: eight rows of directions
+  (row 0 walks at the camera, row 4 away) by eight columns of walk frames.
+  `pedRow()` maps a walker's heading to a row; a change to `cam.yaw` or to the
+  bake's pivot breaks that mapping.
+- `PED_SHEET.tall`/`.foot` map a frame back onto the world: the frame is 2.15 m
+  of the bake's ortho height with the ground 0.125 m above its bottom, scaled to
+  `PED_S` (0.52) — the height of the walker `person()` used to build.
+- Peds are drawn in one pass per sheet after the decals, with a soft blob shadow
+  on the ground first (sprites cast nothing into the shadow map). `counts.crowd`
+  reports what the pass drew, which is what the suite checks.
+- If the sheets fail to load, `PED_SHEET.ready` never reaches `n` and the old
+  jointed walker and instanced boxes still draw the crowd.
+
 ## Style
 
 - Vanilla JS, no dependencies, no build step for the game.
 - Bulgarian and English strings live in `game/js/i18n.js`; new UI text must be
   added to both dictionaries.
-- Keep the art procedural — no binary image assets for the city.
+- Keep the art procedural — no binary image assets for the city; the baked crowd
+  sprites are the single exception, and they are generated, not painted.

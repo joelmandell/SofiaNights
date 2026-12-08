@@ -731,9 +731,11 @@ async def main():
         # the sun renders a real shadow map, not painted blobs
         res.append(("PASS " if st["counts"]["shadowMap"] and st["counts"]["shadowSize"] >= 1024 else "FAIL ") +
                    "3D shadow map is real :: " + str(st["counts"]["shadowSize"]))
-        # the crowd is instanced: one box drawn many times
-        res.append(("PASS " if st["counts"]["instancing"] and st["counts"]["instanced"] > 20 else "FAIL ") +
-                   "3D crowd is instanced :: " + str(st["counts"]["instanced"]))
+        # the crowd is painted: one baked figure per walker, in a handful of
+        # batches, rather than a body built out of boxes every frame
+        cw = st["counts"].get("crowd") or {}
+        res.append(("PASS " if cw.get("sprites", 0) > 5 and cw.get("batches", 9) <= 4 else "FAIL ") +
+                   "3D crowd is painted :: " + str(cw))
         # the models are fetched when a landmark is actually built, not at boot
         lm = await pg.evaluate("""() => {
           const g = __sn.game;

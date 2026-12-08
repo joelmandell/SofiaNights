@@ -261,6 +261,18 @@ async def main():
         await page.wait_for_timeout(1200)
         await shot("31-3d-nevsky.png")
 
+        # the street at night: the crowd, the signals and the lit windows
+        await page.evaluate("""() => {
+          const g = __sn.game;
+          g.t = 130;
+          SofiaWeather.ingest({ current: { temperature_2m: 12.4, apparent_temperature: 10,
+            is_day: 0, weather_code: 1, wind_speed_10m: 4 } });
+          Sofia3D.setTarget(47.4, 47.6);
+          Sofia3D.cam.dist = 16; Sofia3D.cam.pitch = .36; Sofia3D.cam.yaw = .78;
+        }""")
+        await page.wait_for_timeout(1400)
+        await shot("25-3d-street.png")
+
         # the horizon: the sky pass, the ridge and the haze behind the roofs
         await page.evaluate("""() => {
           const g = __sn.game;
