@@ -851,7 +851,7 @@ class Renderer {
         if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
         const k = g.idx(x, y);
         if (g.blocked[k] || !g.unlocked(x, y)) continue;
-        const sa = this.snow * (g.road[k] ? .3 : .88);
+        const sa = this.snow * (g.road[k] ? .06 : .88);
         const sx = (x - y) * HW * z + this.cam.x;
         const sy = (x + y) * this.hh * z + this.cam.y;
         c.globalAlpha = sa;
@@ -878,6 +878,9 @@ class Renderer {
     if (this._realRoads !== undefined) return this._realRoads;
     const CH = 8, byChunk = new Map();
     if (typeof SOFIA_ROADS === 'undefined') return (this._realRoads = byChunk);
+    const coreN = (typeof DISTRICTS !== 'undefined' && DISTRICTS[0]) ? DISTRICTS[0].size : 0;
+    const coreO = (GRID - coreN) / 2;
+    const inCore = (x, y) => coreN > 0 && x >= coreO && y >= coreO && x < coreO + coreN && y < coreO + coreN;
     for (const r of SOFIA_ROADS) {
       /* the gameplay streets are ribbons too: the tile grid is only the
          placement rule, and a one-tile rasterised road reads as a row of
@@ -896,6 +899,9 @@ class Renderer {
         const a = r.p[i], b = r.p[i + 1];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
         if (mx < 1 || mz < 1 || mx > GRID - 1 || mz > GRID - 1) continue;
+        /* inside the first district the lanes are omitted: the boulevards
+           are the buildable streets and the blocks beside them are open */
+        if (!game && inCore(mx, mz)) continue;
         const k = Math.floor(mx / CH) * 16 + Math.floor(mz / CH);
         let rec = byChunk.get(k);
         if (!rec) byChunk.set(k, rec = { paths: {}, w: {} });

@@ -33,6 +33,9 @@ JS = r"""
   try { localStorage.clear(); } catch(e) {}
   g.reset(); g.pop = 0; g.tutorial = 99;
   __sn.UI.afterChange();
+  ok('a start plot waits beside a street', !!g.startPlot &&
+     g.besideRoad(g.startPlot.x, g.startPlot.y, g.startPlot.w, g.startPlot.h) &&
+     g.spotFree(g.startPlot.x, g.startPlot.y, g.startPlot.w, g.startPlot.h, false), g.startPlot);
 
   const c0 = g.res.coins, m0 = g.res.mats;
   /* the map is the real street grid now, so pick a free plot instead of

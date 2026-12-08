@@ -57,7 +57,11 @@ chromium`). They load `game/index.html` over `file://`.
   rasterises `SOFIA_ROADS` with a Bresenham line into `realRoad`, keeping only
   `isGameplayRoad()` ways (trunk/primary/secondary/tertiary, pedestrian, and
   residential ways longer than six tiles). Short residential stubs, service
-  alleys and unnamed lanes stay decorative. `canPlace`, `canMoveTo` and
+  alleys and unnamed lanes stay decorative. Inside the first district the
+  residential lanes are not rasterised at all: the historic core is the
+  boulevards and pedestrian streets, and the blocks beside them are left open
+  to build on. `findStartPlot()` picks a free 2×2 beside a street for the
+  golden Build here pin; the 3D camera opens on that plot. `canPlace`, `canMoveTo` and
   `paint` reject those tiles. A save older than `roadsVersion: 3` rebuilds
   `road` from `realRoad` instead of keeping its stale grid (the old cross or
   the every-residential grid of 3.20, which covered ~43% of the board and

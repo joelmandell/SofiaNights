@@ -137,14 +137,21 @@ class Game {
     if (typeof SOFIA_ROADS === 'undefined') return;
     /* Bresenham, not a fat brush: one tile per step keeps a diagonal street
        one tile wide, which leaves the blocks between streets buildable */
-    const line = (ax, ay, bx, by) => {
+    /* the historic core is a bouquet of boulevards and pedestrian streets;
+       the residential lane mesh around them is a maze of one-tile alleys at
+       this scale, so inside the first district only the arteries are
+       buildable. The lanes survive as decorative ribbons outside the core. */
+    const coreN = (typeof DISTRICTS !== 'undefined' && DISTRICTS[0]) ? DISTRICTS[0].size : 0;
+    const coreO = (GRID - coreN) / 2;
+    const inCore = (x, y) => coreN > 0 && x >= coreO && y >= coreO && x < coreO + coreN && y < coreO + coreN;
+    const line = (ax, ay, bx, by, skipCore) => {
       let x0 = Math.round(ax), y0 = Math.round(ay);
       const x1 = Math.round(bx), y1 = Math.round(by);
       const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
       const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
       let err = dx - dy;
       for (;;) {
-        if (x0 >= 0 && y0 >= 0 && x0 < GRID && y0 < GRID) this.realRoad[y0 * GRID + x0] = 1;
+        if (!(skipCore && inCore(x0, y0)) && x0 >= 0 && y0 >= 0 && x0 < GRID && y0 < GRID) this.realRoad[y0 * GRID + x0] = 1;
         if (x0 === x1 && y0 === y1) break;
         const e2 = 2 * err;
         if (e2 > -dy) { err -= dy; x0 += sx; }
@@ -154,10 +161,11 @@ class Game {
     for (const r of SOFIA_ROADS) {
       if (!isGameplayRoad(r)) continue;
       const wide = r.c === 'trunk' || r.c === 'primary';
+      const skipCore = r.c === 'residential';
       const p = r.p;
       for (let i = 0; i < p.length - 1; i++) {
         const a = p[i], b = p[i + 1];
-        line(a[0], a[1], b[0], b[1]);
+        line(a[0], a[1], b[0], b[1], skipCore);
         /* a boulevard is two tiles wide: a parallel kerb line on one side */
         if (wide) {
           const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -273,6 +281,24 @@ class Game {
     }
   }
 
+  /* the one plot the game points a new player at: a free two-by-two beside
+     a real street, close to the middle, clear of the starter buildings */
+  findStartPlot() {
+    const o = (GRID - this.unlockedSize()) / 2, s = this.unlockedSize();
+    for (let r = 0; r <= 12; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = 48 + dx, y = 48 + dy;
+        if (x < o || y < o || x + 2 > o + s || y + 2 > o + s) continue;
+        if (!this.spotFree(x, y, 2, 2, false)) continue;
+        if (!this.besideRoad(x, y, 2, 2)) continue;
+        this.removeProps(x, y, 2, 2);
+        return { x, y, w: 2, h: 2 };
+      }
+    }
+    return null;
+  }
+
   seedCity() {
     /* the streets are the real ones; the tram rails are ground too, so a
        street that carries a tram is paved under the rails */
@@ -293,6 +319,7 @@ class Game {
     }
     for (const b of this.buildings) { b.state = 'idle'; b.buildEnd = 0; b.taxAcc = 0; }
     this.pop = 18;
+    this.startPlot = this.findStartPlot();
   }
 
   /* ---------------- helpers ---------------- */
@@ -1034,6 +1061,7 @@ class Game {
       else this.props = this.props.filter(q => !this.road[this.idx(q.x, q.y)]);
       this.recomputeCoverage();
       this.updateHappiness();
+      this.startPlot = this.tutorial < 2 ? this.findStartPlot() : null;
       return true;
     } catch (e) {
       console.warn('load failed', e);

@@ -274,6 +274,14 @@ const UI = {
     $('#btn-districts').onclick = () => { SFX.click(); this.openDistricts(); };
     $('#btn-codex').onclick = () => { SFX.click(); this.openCodex(); };
     $('#btn-settings').onclick = () => { SFX.click(); this.openSettings(); };
+    const startPin = document.querySelector('#start-pin');
+    if (startPin) startPin.onclick = () => {
+      const p = this.g.startPlot;
+      if (!p || this.buildType) return;
+      SFX.click();
+      this.startBuild('oldhouse');
+      this.setGhost(p.x, p.y);
+    };
     $('#btn-walk').onclick = () => { SFX.click(); this.openWalk(); };
     $('#btn-view').onclick = () => this.toggleView();
     $('#btn-view').innerHTML = I.cube;
@@ -751,6 +759,30 @@ const UI = {
     while (root.children.length > 3) root.firstChild.remove();
   },
   hint(key) { this.toast(T(key), 'info', 'bulb'); },
+
+  /* keep the golden pin over the one free start plot, in whichever view is
+     running; the camera moves, so this is called from the frame loop */
+  updateStartPin() {
+    const pin = document.querySelector('#start-pin');
+    if (!pin) return;
+    const g = this.g, p = g.startPlot;
+    const show = !!(p && g.tutorial < 2 && !this.buildType && !g.buildingAt(p.x, p.y));
+    if (!show) { if (!pin.hidden) pin.hidden = true; return; }
+    let s = null;
+    if (g.view3d && typeof Sofia3D !== 'undefined' && Sofia3D.running) {
+      s = Sofia3D.project(p.x + p.w / 2, .2, p.y + p.h / 2);
+    } else if (this.r && this.r.worldToScreen) {
+      s = this.r.worldToScreen(p.x + p.w / 2, p.y + p.h / 2, .2);
+    }
+    if (!s || s.x < -40 || s.y < -40 || s.x > innerWidth + 40 || s.y > innerHeight + 40) {
+      if (!pin.hidden) pin.hidden = true;
+      return;
+    }
+    pin.style.left = s.x + 'px';
+    pin.style.top = s.y + 'px';
+    pin.querySelector('.sp-label').textContent = LANG === 'bg' ? 'Строи тук' : 'Build here';
+    if (pin.hidden) pin.hidden = false;
+  },
 
   /* ---------------- panels ---------------- */
   openQuests() {

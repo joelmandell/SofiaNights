@@ -102,6 +102,7 @@
         Trams.update(dt);
         renderer.update(dt);
         renderer.draw();
+        UI.updateStartPin();
         if (now - hud > 260) { hud = now; UI.refreshHUD(); }
       } catch (e) {
         console.error(e);
@@ -122,7 +123,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.21.1'
+      version: '3.22.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

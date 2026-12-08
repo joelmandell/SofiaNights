@@ -394,7 +394,9 @@ player builds over them. Both views draw the real OSM ways as ribbons, so a
 street is continuous and the tile grid is only the placement rule, not a row
 of grey diamonds. A new city opens on a seeded neighbourhood: homes and shops
 line the real streets around a garden, a plaza and a park, and the rest of the
-map is open land rather than a forest of scattered trees.
+map is open land rather than a forest of scattered trees. A golden **Build
+here** pin marks a free two-by-two plot beside the street; tap it to start your
+first house.
 
     curl -L -o /tmp/bg.osm.pbf https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
     python3 tools/make-roads.py /tmp/bg.osm.pbf game/js/roads.js

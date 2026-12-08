@@ -1893,6 +1893,9 @@ const Sofia3D = (() => {
      under it. The city layer still occludes both where a building stands. */
   function streetRibbons(x0, z0, x1, z1) {
     if (typeof SOFIA_ROADS === 'undefined') return;
+    const coreN = (typeof DISTRICTS !== 'undefined' && DISTRICTS[0]) ? DISTRICTS[0].size : 0;
+    const coreO = (GRID - coreN) / 2;
+    const inCore = (x, z) => coreN > 0 && x >= coreO && z >= coreO && x < coreO + coreN && z < coreO + coreN;
     for (const r of SOFIA_ROADS) {
       const game = isGameplayRoad(r);
       const w = game
@@ -1905,6 +1908,7 @@ const Sofia3D = (() => {
         const a = r.p[i], b = r.p[i + 1];
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
         if (mx < x0 || mz < z0 || mx >= x1 || mz >= z1) continue;
+        if (!game && inCore(mx, mz)) continue;
         const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
         if (len < .03) continue;
         const nx = -dz / len * w * .5, nz = dx / len * w * .5;
@@ -4843,6 +4847,18 @@ const Sofia3D = (() => {
        actually built, not the lamps and trees around them, and never off
        screen. Called on open, from the centre button and after a jump. */
     focusCity() {
+      /* a brand-new player should open on the plot the game is pointing at,
+         not on a fit of the whole district: the boulevards and the free
+         plots around the start are what the first build needs */
+      if (game && game.startPlot && game.tutorial < 2) {
+        cam.tx = game.startPlot.x + game.startPlot.w / 2;
+        cam.tz = game.startPlot.y + game.startPlot.h / 2;
+        cam.ty = 1.2;
+        cam.pitch = ISO_PITCH;
+        cam.yaw = ISO_YAW;
+        cam.dist = 24;
+        return;
+      }
       const bs = (game && game.buildings) || [];
       const walled = bs.filter(b => b.cat !== 'park' && b.cat !== 'deco' &&
         (BUILDINGS[b.type] || {}).art !== 'tree');

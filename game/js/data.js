@@ -442,7 +442,7 @@ lm('vitoshapark', {
 
 /* ---------------- DISTRICTS (expansions) ---------------- */
 const DISTRICTS = [
-  { name: bi('Sredets', 'Средец'), size: 16, cost: 0, level: 1, perk: bi('The historic core around the Largo', 'Историческото ядро около Ларгото') },
+  { name: bi('Sredets', 'Средец'), size: 20, cost: 0, level: 1, perk: bi('The historic core around the Largo', 'Историческото ядро около Ларгото') },
   { name: bi('Lozenets', 'Лозенец'), size: 24, cost: 1600, level: 2, perk: bi('+5% taxes from homes', '+5% данъци от домове') },
   { name: bi('Oborishte', 'Оборище'), size: 32, cost: 4200, level: 3, perk: bi('+6% culture coverage', '+6% културно покритие') },
   { name: bi('Mladost', 'Младост'), size: 40, cost: 9500, level: 4, perk: bi('−8% construction cost', '−8% цена на строеж') },
