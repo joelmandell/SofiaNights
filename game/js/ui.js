@@ -1137,6 +1137,9 @@ const UI = {
     root.querySelector('[data-restart]').onclick = () => {
       close();
       this.confirm(T('restart_q'), () => {
+        /* pagehide/beforeunload save the city; without this flag the reload
+           writes the old city straight back over the save we just erased */
+        this.g.resetting = true;
         localStorage.removeItem(SAVE_KEY);
         location.reload();
       });

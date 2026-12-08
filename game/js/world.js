@@ -68,6 +68,7 @@ class Game {
     this.geoOn = false;      // real-city walking (see geo.js)
     this.view3d = true;      // the 3D city is the main view
     this.lastSave = 0;
+    this.resetting = false;   // a restart suppresses the unload save
     this.turn = 1;
     this.raceOver = null;
     this.cov = {};
@@ -946,6 +947,7 @@ class Game {
 
   /* ---------------- persistence ---------------- */
   save() {
+    if (this.resetting) return;
     try {
       const data = {
         v: 2, res: this.res, pop: this.pop, level: this.level, xp: this.xp,

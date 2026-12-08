@@ -122,7 +122,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.21.0'
+      version: '3.21.1'
     };
 
     window.addEventListener('pagehide', () => game.save());

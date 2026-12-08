@@ -137,6 +137,14 @@ JS = r"""
     [g.buildings.length, snap.n, g.districtIndex, snap.dist]);
   ok('load keeps landmark', g.countBuilt('id', 'nevsky') === 1, g.countBuilt('id', 'nevsky'));
 
+  /* restart removes the save and reloads; pagehide would otherwise write the
+     old city straight back, so save() must stand down while resetting */
+  const savedRaw = localStorage.getItem(SAVE_KEY);
+  g.resetting = true;
+  g.save();
+  ok('a reset does not write the old city back', localStorage.getItem(SAVE_KEY) === savedRaw);
+  g.resetting = false;
+
   __sn.UI.cancelBuild();
   // tap-to-place through the UI
   g.res.coins = 5000; g.res.mats = 500;

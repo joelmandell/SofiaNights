@@ -66,7 +66,10 @@ chromium`). They load `game/index.html` over `file://`.
   open ground is no longer scattered at random: `seedGreenery()` puts one tree
   on every 23rd street tile and a park in roughly one open 8×8 block in four,
   and `seedRow()` seeds a starter neighbourhood of homes and shops along the
-  real streets near the middle of the first district.
+  real streets near the middle of the first district. A restart sets
+  `resetting` before it removes the save; `save()` stands down while that flag
+  is set, because `pagehide`/`beforeunload` would otherwise write the old city
+  back over the erased save.
 - `game/js/rival.js` — `Rival`: Plovdiv's territory mask (`Uint8Array`), its own
   1×1 buildings, prestige growth, `endTurn(game)`, and `buyoutCost`.
 - `game/js/render.js` — `Renderer`: camera, sky, ground tiles, depth-sorted
