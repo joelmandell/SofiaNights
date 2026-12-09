@@ -2638,18 +2638,18 @@ const Sofia3D = (() => {
   const pedMeshes = new WeakMap();
   let pedScratch = [];
   function walkerMesh(p) {
-    const d=dressFor(p),phase=((p.ph/(2*Math.PI))%1+1)%1*20;
+    const d=dressFor(p),phase=((p.ph/(2*Math.PI))%1+1)%1*12;
     const gait=Math.round((p.gait??(p.idle?0:1))*4)/4;
     const base=d.key+'|'+gait+'|'+(p.photo>0?'p':'-');
     let cache=pedMeshes.get(p);
     if(!cache||cache.base!==base){cache={base,frames:new Map()};pedMeshes.set(p,cache);}
     function frame(i){
-      i=(i+20)%20;
+      i=(i+12)%12;
       if(cache.frames.has(i))return cache.frames.get(i);
       const keep=out;pedScratch.length=0;out=pedScratch;
       // Canonical forward +Z. Apply the actual continuously changing heading
       // at emission, never bake direction into a cached gait pose.
-      person({...p,fx:0,fy:1,ph:i*2*Math.PI/20,gait,idle:gait===0});
+      person({...p,fx:0,fy:1,ph:i*2*Math.PI/12,gait,idle:gait===0});
       out=keep;
       const v=new Float32Array(pedScratch);cache.frames.set(i,v);
       return v;
@@ -2661,7 +2661,7 @@ const Sofia3D = (() => {
   /* one walker's worth of vertices, moved to where it is standing */
   let pedBuf = new Float32Array(1 << 16), pedN = 0, pedVBO = null;
   function emitWalker(mesh,x,z,p) {
-    const v=mesh.a,w=mesh.b,t=v.length===w.length?mesh.t:0;
+    const v=mesh.a,w=mesh.a.length===mesh.b.length?mesh.b:mesh.a,t=mesh.t;
     const yaw=Math.atan2(p.fx||0,p.fy??1),co=Math.cos(yaw),si=Math.sin(yaw);
     const y0=StreetGeometry.carriageway(x,z)?.033:.014;
     const need=pedN+v.length;
@@ -3176,7 +3176,7 @@ const Sofia3D = (() => {
     pedSpriteV.push(D[0], D[1], D[2], 0, 0);
   }
 
-  const meshPed=p=>firstPerson()||Math.hypot(p.x-cam.tx,p.y-cam.tz)<Math.max(3,Math.min(8,cam.dist*.32));
+  const meshPed=p=>firstPerson()||(cam.dist<18&&Math.hypot(p.x-cam.tx,p.y-cam.tz)<Math.max(3,cam.dist*.5));
   function drawPedSprites(mvp) {
     if (firstPerson() || !pedSpriteProg || PED_SHEET.ready < PED_SHEET.n || !renderer) { pedSpriteV.length = 0; return; }
     pedSpriteV.length = 0;
@@ -3246,7 +3246,7 @@ const Sofia3D = (() => {
     gl.disableVertexAttribArray(pedSpriteLoc.uv);
     gl.disable(gl.BLEND);
     pedSpriteV.length = 0;
-    lastCrowd = { sprites: drawn, verts: i, batches: batches, sheets: PED_SHEET.ready };
+    lastCrowd = { sprites: drawn, verts: i, batches: batches, sheets: PED_SHEET.ready, meshVerts:pedN/10 };
     return i;
   }
 
@@ -3736,7 +3736,10 @@ const Sofia3D = (() => {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
         if(sprites&&!meshPed(p))continue;
         const distance=Math.hypot(p.x-cam.tx,p.y-cam.tz);
-        if(firstPerson()&&distance>32)continue;
+        if(firstPerson()){
+          const q=SofiaWalk.pose,dx=p.x-q.x,dy=p.y-q.y;
+          if(distance>32||(distance>2&&dx*Math.sin(q.heading)-dy*Math.cos(q.heading)<-.8))continue;
+        }
         const far=distance>nearR;
         const pair=false;
         if (ext && far) {
@@ -4941,7 +4944,7 @@ const Sofia3D = (() => {
     get tramway() {
       return {
         trams: typeof Trams === 'undefined' ? 0 : Trams.list().length,
-        signals: lastSignals, plates: lastDecalVerts,
+        signals: lastSignals, signalSource:Drivers.signalSource, plates: lastDecalVerts,
         atlas: DECAL.map.size, rails: typeof TRAM_RAILS === 'undefined' ? 0 : TRAM_RAILS.length
       };
     },

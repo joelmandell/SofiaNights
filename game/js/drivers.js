@@ -336,7 +336,9 @@ const Drivers = (() => {
         for(let k=0;k<n;k++){
           const x=a[0]+dx*len*(k+.5)/n,y=a[1]+dy*len*(k+.5)/n;
           const valid=[...StreetGeometry.nearby(x-.12,y-.12,x+.12,y+.12)].some(s=>StreetGeometry.motorRoad(s.r)&&StreetGeometry.distance(s,x,y)<Math.min(.22,s.w/2)&&((s.r.o||s.r.r)?s.dx*dx+s.dy*dy>.35:Math.abs(s.dx*dx+s.dy*dy)>.35));
-          if(!valid){finish();continue;}
+          const ang=Math.atan2(dy,dx);
+          const fits=[0,.5,1].every(f=>VehicleGeometry.roadClear('bus',a[0]+dx*len*(k+f)/n,a[1]+dy*len*(k+f)/n,ang));
+          if(!valid||!fits){finish();continue;}
           const p=[a[0]+dx*len*k/n,a[1]+dy*len*k/n],q=[a[0]+dx*len*(k+1)/n,a[1]+dy*len*(k+1)/n];
           if(!cur.length)cur.push(p);cur.push(q);
         }

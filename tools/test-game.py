@@ -769,8 +769,8 @@ async def main():
         res.append(("PASS " if net.get("ways", 0) > 1500 and net.get("lanes", 0) > 800 and
                     net.get("rounds", 0) >= 5 and net.get("bus", 0) > 10 and net.get("verts", 0) > 5000 else "FAIL ") +
                    "3D real streets are laid :: " + str(net))
-        res.append(("PASS " if cw.get("sprites", 0) > 5 and cw.get("batches", 9) <= 6 else "FAIL ") +
-                   "3D crowd is painted :: " + str(cw))
+        res.append(("PASS " if (cw.get("sprites", 0) > 5 or cw.get("meshVerts", 0) > 500) and cw.get("batches", 9) <= 6 else "FAIL ") +
+                   "3D crowd uses distance-appropriate representation :: " + str(cw))
         # six figures: four dressed for the sun, two for the cold, and the
         # coats come out when the hour turns
         warm = await pg.evaluate("""() => { const g = __sn.renderer.g;
