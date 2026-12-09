@@ -259,7 +259,7 @@ class Renderer {
     return {
       x, y, tx: t.x, ty: t.y,
       state: 'walk', dest: null, qSlot: -1, timer: 0, tourist: Math.random() < .18,
-      sp:.40+Math.random()*.26,ph:Math.random()*6.28,gait:0,
+      sp:.40+Math.random()*.26,ph:Math.random()*6.28,gait:0,seed:Math.random(),
       /* how close it got to its target, and how long it has been stuck there:
          a crowd that closes round a door must not hold anyone for ever */
       prog: Infinity, stuck: 0, qStuck: 0,
@@ -960,6 +960,11 @@ class Renderer {
       if (p.x < r.x0 - 2 || p.x > r.x1 + 2 || p.y < r.y0 - 2 || p.y > r.y1 + 2) continue;
       const sx = (p.x - p.y) * HW * z + this.cam.x;
       const sy = (p.x + p.y) * this.hh * z + this.cam.y;
+      const kind=car.kind||'sedan',profile=SofiaVehicles.variant(kind,car.variant);
+      if(z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle(kind,profile,car.col,Math.PI/2-p.ang,this.pitch,this.nf>.4),sx,sy,z)){
+        if(car.blink>.5){c.fillStyle='#ffb03a';c.beginPath();c.arc(sx,sy-2*z,1*z,0,Math.PI*2);c.fill();}
+        continue;
+      }
       const len = (car.kind === 'semi' ? 9 : car.kind === 'van' ? 6.4 : 4.6) / 25;
       const wid = 1.85 / 25;
       const a = Math.atan2((Math.cos(p.ang)+Math.sin(p.ang))*this.hh,(Math.cos(p.ang)-Math.sin(p.ang))*HW);
@@ -991,6 +996,10 @@ class Renderer {
       if (p.x < r.x0 - 3 || p.x > r.x1 + 3 || p.y < r.y0 - 3 || p.y > r.y1 + 3) continue;
       const sx = (p.x - p.y) * HW * z + this.cam.x;
       const sy = (p.x + p.y) * this.hh * z + this.cam.y;
+      const kind=bus.kind==='trolleybus'?'trolleybus':'bus',profile=SofiaVehicles.transitProfile(kind,bus.id??bus.num??bus.route??bus.trip??'');
+      if(z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle(kind,profile,null,Math.PI/2-p.ang,this.pitch,this.nf>.4),sx,sy,z)){
+        c.save();c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(bus.num),sx,sy-9*z);c.restore();continue;
+      }
       const len = 12 / 25, wid = 2.5 / 25;
       const a = Math.atan2((Math.cos(p.ang)+Math.sin(p.ang))*this.hh,(Math.cos(p.ang)-Math.sin(p.ang))*HW);
       c.save();
@@ -1040,6 +1049,10 @@ class Renderer {
 
   drawNetworkTram(t) {
     const c=this.ctx,z=this.z,p=this.worldToScreen(t.x,t.y,0);
+    const profile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
+    if(z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle('tram',profile,null,Math.atan2(t.dx,t.dy),this.pitch,this.nf>.4),p.x,p.y,z)){
+      c.save();c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(t.num),p.x,p.y-12*z);c.restore();return;
+    }
     const a=Math.atan2((t.dx+t.dy)*this.hh,(t.dx-t.dy)*HW),L=HW*z*.65,W=HW*z*.17;
     c.save();c.translate(p.x,p.y);c.rotate(a);
     c.fillStyle=t.color||'#e4a247';c.fillRect(-L,-W,L*2,W*2);
@@ -2059,6 +2072,7 @@ class Renderer {
   drawPed(p) {
     const c = this.ctx, z = this.z;
     const s = this.worldToScreen(p.x, p.y, 0);
+    if(z>=.9&&s.x>-32&&s.x<this.w+32&&s.y>-32&&s.y<this.h+32&&SofiaActorSprites.draw(c,SofiaActorSprites.pedestrian(p,this.g,this.pitch,this.nf>.4),s.x,s.y,z*(p.hgt||1)))return;
     const K = 1.32, u = z * K;
     const bob = Math.abs(Math.sin(p.ph)) * .7 * u * (p.idle ? .25 : 1);
     const sw = Math.sin(p.ph) * 1.6 * u * (p.idle ? .22 : 1);
@@ -2503,6 +2517,7 @@ class Renderer {
   }
 
   draw() {
+    SofiaActorAssets.registry.begin();
     const c = this.ctx;
     this.drawSky();
     const r = this.visibleRange();

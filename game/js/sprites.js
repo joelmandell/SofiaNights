@@ -1328,3 +1328,59 @@ async function preloadSprites(progress) {
 }
 
 
+
+/* On the close 2D board, project the actual imported actor geometry using the
+   same identity/profile and presentation bounds as WebGL. Bound raster work
+   to one cache miss per 120 ms and cap the sprite store by pixels. */
+const SofiaActorSprites=(()=>{
+ const cache=new Map(),budget=2e6;let pixels=0,nextBake=0,builds=0,hits=0;
+ function get(key,make,angle,pitch,night){
+  const yaw=Math.round(angle/(Math.PI/4)),q=((yaw%8)+8)%8,pp=Math.round(pitch*10)/10;
+  const k=[key,q,pp,night?1:0].join('|');
+  if(cache.has(k)){const s=cache.get(k);cache.delete(k);cache.set(k,s);hits++;return s;}
+  const at=performance.now();if(at<nextBake)return null;
+  const vertices=make();if(!vertices)return null;nextBake=at+120;
+  const p=SofiaHomes.projected({vertices,footprint:[0,0]},{center:false,angle:q*Math.PI/4,halfWidth:HW,halfHeight:HH*pp,heightScale:64,night});
+  const [x,y,X,Y]=p.bounds;if(!p.faces.length||![x,y,X,Y].every(Number.isFinite))return null;
+  const ax=3-Math.floor(x),ay=3-Math.floor(y),w=Math.ceil(X)+ax+3,h=Math.ceil(Y)+ay+3;
+  if(w<=0||h<=0||w>256||h>256)return null;
+  const cv=document.createElement('canvas'),S=2;cv.width=w*S;cv.height=h*S;
+  SofiaHomes.paint(cv.getContext('2d'),p,S,ax*S,ay*S);
+  const s={cv,ax,ay,w,h,px:cv.width*cv.height};
+  cache.set(k,s);pixels+=s.px;builds++;
+  while(pixels>budget&&cache.size>1){const first=cache.keys().next().value;pixels-=cache.get(first).px;cache.delete(first);}
+  return s;
+ }
+ function pedestrian(p,game,pitch,night){
+  const d=SofiaActorAssets.appearance(p,game);if(d.umbrella||p.photo>0||p.state==='photo')return null;
+  const registry=SofiaActorAssets.registry,entry=registry.pedestrianEntry(p.seed,d.season);if(!entry)return null;
+  const phase=SofiaPedRig.frames(p.ph,4),index=phase.a*3,gait=p.idle?0:Math.round(SofiaPedRig.gait(p.gait??1)*2)/2;
+  return get('ped|'+entry.id+'|'+index+'|'+gait,()=>{
+   const m=registry.pedestrian(p.seed,d.season);if(!m)return null;
+   let a;
+   if(m.skinned)a=SofiaActorAssets.skinWithPalette(m,SofiaActorAssets.skinPalette(m,{a:index,b:(index+1)%12,t:0},gait));
+   else a=new Float32Array(gait===0?m.idle:m.frames[index]);
+   const scale=WorldScale.pedestrianMeshScale*.96;
+   for(let i=0;i<a.length;i+=10){a[i]*=scale;a[i+1]*=scale;a[i+2]*=scale;}
+   return a;
+  },Math.atan2(p.fx||0,p.fy??1),pitch,night);
+ }
+ function vehicle(kind,profile,paint,angle,pitch,night){
+  const registry=SofiaActorAssets.registry,entry=registry.vehicleEntry(kind,profile.id);if(!entry)return null;
+  return get('veh|'+entry.id+'|'+(paint||''),()=>{
+   const m=registry.vehicle(kind,profile.id);if(!m)return null;
+   const a=new Float32Array(m.vertices),dim=VehicleGeometry.size(kind),h=dim.h*WorldScale.vehicleHeightFactor(kind)*(['bus','trolleybus','tram'].includes(kind)?1:profile.height);
+   const tint=paint&&/^#[a-f0-9]{6}$/i.test(paint)&&['sedan','hatch','van'].includes(kind)?[1,3,5].map(i=>parseInt(paint.slice(i,i+2),16)/255):null;
+   for(let i=0;i<a.length;i+=10){
+    a[i]*=dim.w;a[i+1]*=h;a[i+2]*=dim.l;
+    const nx=a[i+3]/dim.w,ny=a[i+4]/h,nz=a[i+5]/dim.l,n=Math.hypot(nx,ny,nz)||1;
+    a[i+3]=nx/n;a[i+4]=ny/n;a[i+5]=nz/n;
+    if(tint){const cr=a[i+6],cg=a[i+7],cb=a[i+8],hi=Math.max(cr,cg,cb),lo=Math.min(cr,cg,cb);
+     if(.2126*cr+.7152*cg+.0722*cb>.28&&hi-lo<.22)for(let k=0;k<3;k++)a[i+6+k]=a[i+6+k]*.22+tint[k]*.78;}
+   }
+   return a;
+  },angle,pitch,night);
+ }
+ function draw(ctx,s,x,y,z){if(!s)return false;ctx.drawImage(s.cv,x-s.ax*z,y-s.ay*z,s.w*z,s.h*z);return true;}
+ return Object.freeze({pedestrian,vehicle,draw,stats:()=>({pixels,budget,builds,hits,entries:cache.size})});
+})();

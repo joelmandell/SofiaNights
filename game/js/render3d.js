@@ -2660,25 +2660,7 @@ const Sofia3D = (() => {
      red scarf and who the blue one. */
   const WOOL = ['#a33b3b', '#2f5d8a', '#4a6b3a', '#8a6a2f', '#5a4a6a', '#b0703c'];
   const DRESS = ['#5a4a6a', '#7a3a4a', '#3f5a72', '#6a5a3a'];
-  function dressFor(p) {
-    const lw = (game && game.liveWeather) || null;
-    const wet = !!game && (game.weather === 'rain' || game.weather === 'storm');
-    const t = lw && typeof lw.temp === 'number' ? lw.temp
-      : (game && game.snow > .2 ? 1 : 17);
-    const sd = p.seed === undefined ? (p.seed = ((Math.abs(p.ph * 977) | 0) % 97) / 97) : p.seed;
-    const cold = t <= 9, freezing = t <= 2, hot = t >= 24;
-    const coat = cold || (t <= 15 && sd < .55);
-    const scarf = !hot && (freezing || (cold && sd < .85));
-    const hat = freezing ? 'beanie' : (cold && sd < .55 ? 'cap' : null);
-    const umbrella = wet && sd < .5;
-    const skirt = !cold && sd > .74;
-    const bag = sd > .34 && sd < .56;
-    return {
-      t, coat, scarf, hat, umbrella, hot, skirt, bag,
-      key: (coat ? 'C' : 'c') + (scarf ? 'S' : 's') + (hat || '-') + (umbrella ? 'U' : 'u')
-        + (hot ? 'H' : 'h') + (skirt ? 'K' : 'k') + (bag ? 'B' : 'b')
-    };
-  }
+  function dressFor(p) {return SofiaActorAssets.appearance(p,game);}
 
   /* the walker's body is built once per pose, not once per frame: the frame
      only copies it to where the walker stands */

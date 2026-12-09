@@ -177,6 +177,17 @@ const SofiaActorAssets=(()=>{
   }
   return {vertices:v,triangles:m.tris};
  }
+ // One identity and weather selection shared by both renderers.
+ function appearance(p,game){
+  const wet=!!game&&(game.weather==='rain'||game.weather==='storm'),lw=game?.liveWeather;
+  const t=lw&&typeof lw.temp==='number'?lw.temp:game?.snow>.2?1:17;
+  const sd=p.seed===undefined?(p.seed=(Math.abs(p.ph*977)|0)%97/97):p.seed;
+  const cold=t<=9,freezing=t<=2,hot=t>=24,coat=cold||(t<=15&&sd<.55);
+  const scarf=!hot&&(freezing||(cold&&sd<.85)),hat=freezing?'beanie':cold&&sd<.55?'cap':null;
+  const umbrella=wet&&sd<.5,skirt=!cold&&sd>.74,bag=sd>.34&&sd<.56;
+  return {t,coat,scarf,hat,umbrella,hot,skirt,bag,season:coat?'winter':'summer',
+   key:(coat?'C':'c')+(scarf?'S':'s')+(hat||'-')+(umbrella?'U':'u')+(hot?'H':'h')+(skirt?'K':'k')+(bag?'B':'b')};
+ }
  function create(manifest,load,now=()=>Date.now(),options={}){
   const maxBytes=options.decodedBytes??limits.decodedBytes,maxLoads=options.concurrent??limits.concurrent;
   if(!Number.isSafeInteger(maxBytes)||maxBytes<1||!Number.isSafeInteger(maxLoads)||maxLoads<1)throw Error('invalid actor cache limits');
@@ -226,16 +237,21 @@ const SofiaActorAssets=(()=>{
    }).catch(()=>{if(version===generation){q.retry=now()+60000;failures++;}}).finally(()=>{q.pending=false;active--;});
    return null;
   }
+  function pedestrianEntry(seed,season){
+   const a=byPed[season];if(!Array.isArray(a)||!a.length)return null;
+   return a[Math.abs(Math.floor((Number.isFinite(seed)?seed:0)*997))%a.length];
+  }
+  function vehicleEntry(kind,profile){return byVehicle.get(kind+'|'+profile)||null;}
   return {
+   pedestrianEntry,vehicleEntry,
    begin(){epoch++;},
    clear(){generation++;entries.clear();bytes=0;},
-   pedestrian(seed,season){const a=byPed[season];if(!Array.isArray(a)||!a.length)return null;
-    const i=Math.abs(Math.floor((Number.isFinite(seed)?seed:0)*997))%a.length;return get(a[i],pedestrian);},
-   vehicle(kind,profile){return get(byVehicle.get(kind+'|'+profile),vehicle);},
+   pedestrian(seed,season){return get(pedestrianEntry(seed,season),pedestrian);},
+   vehicle(kind,profile){return get(vehicleEntry(kind,profile),vehicle);},
    stats(){return {configuredPedestrians:byPed.summer.length+byPed.winter.length,configuredVehicles:byVehicle.size,
     ready:[...entries.values()].filter(q=>q.value).length,pending:active,bytes,budget:maxBytes,evictions,failures};}
   };
  }
  const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- return Object.freeze({create,pedestrian,vehicle,skinFrame,skinPalette,skinWithPalette,registry,limits});
+ return Object.freeze({create,pedestrian,vehicle,skinFrame,skinPalette,skinWithPalette,appearance,registry,limits});
 })();

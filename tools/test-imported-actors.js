@@ -49,6 +49,8 @@ async function run(){
  assert.equal(cancelled.stats().ready,0);assert.equal(cancelled.stats().pending,0);
  const expanded=A.create({pedestrians:Array.from({length:50},(_,i)=>({id:'person'+i,file:'person'+i+'.glb',season:i%2?'summer':'winter'}))},async()=>m);
  assert.equal(expanded.stats().configuredPedestrians,50);
+ const idsSeen=new Set(Array.from({length:997},(_,i)=>expanded.pedestrianEntry(i/997,'summer').id));assert.equal(idsSeen.size,25);
+ const walker={seed:.27,ph:.1};const d1=A.appearance(walker,{snow:0});walker.ph=5;assert.deepEqual(A.appearance(walker,{snow:0}),d1);assert.equal(A.appearance(walker,{snow:1}).season,'winter');
  // Exercise Python export -> actual JS import, independently of Blender.
  const os=require('node:os'),cp=require('node:child_process');
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'sofia-actor-'));

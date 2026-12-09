@@ -63,7 +63,10 @@ async def run(out, baseline):
                     assert rig.get('importedTriangles',0)<=24000,f'{name}: imported crowd triangles exceeded budget'
                     imported=diag['importedAssets']
                     assert imported['bytes']<=imported['budget'] and imported['pending']<=2,f'{name}: actor residency exceeded budget'
-                else: diag=None
+                else:
+                    diag=None
+                    sprite_stats=await pg.evaluate('SofiaActorSprites.stats()')
+                    assert sprite_stats['pixels']<=sprite_stats['budget'],f'{name}: actor sprite cache budget exceeded'
                 await pg.screenshot(path=str(out/(name+'.png')))
                 file=out/(name+'-canvas.png')
                 await pg.locator(canvas).screenshot(path=str(file))
