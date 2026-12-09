@@ -1183,8 +1183,10 @@ function getSnowSprite(artId, w, h, level, appearance) {
 }
 
 function buildingAppearance(b,pitch=1){
-  if(!SofiaHomes.has(b.type))return null;
-  const angle=SofiaHomes.orientation(b.w,b.h,SofiaAssets.streetFacing(b.x+b.w/2,b.y+b.h/2,StreetGeometry.frontage));
+  const home=SofiaHomes.has(b.type),kind=(BUILDINGS[b.type]||{}).art||b.type;
+  if(!home&&!SofiaAssets.shop(kind,b.variant))return null;
+  const facing=SofiaAssets.streetFacing(b.x+b.w/2,b.y+b.h/2,StreetGeometry.frontage);
+  const angle=home?SofiaHomes.orientation(b.w,b.h,facing):facing;
   return {variant:b.variant||0,angle,pitch};
 }
 function getSprite(artId, w, h, level, night, tint, appearance) {
@@ -1194,19 +1196,33 @@ function getSprite(artId, w, h, level, night, tint, appearance) {
   const lv = def.single ? 1 : Math.min(level || 1, 3);
   const family=SofiaHomes.families[artId];
   const home=SofiaHomes.has(artId)&&family.size[0]===w&&family.size[1]===h;
-  const variant=home?SofiaHomes.variantIndex(appearance?.variant):0;
-  const angle=home?SofiaHomes.orientation(w,h,appearance?.angle):0;
-  const pitch=home?Math.round(Math.max(.78,Math.min(1.22,appearance?.pitch||1))*20)/20:1;
-  const key = art + '|' + w + '|' + h + '|' + lv + '|' + (night ? 1 : 0) + '|' + (tint || '')+(home?'|mesh|'+variant+'|'+angle+'|'+pitch:'');
+  const shop=SofiaAssets.shop(art,appearance?.variant),shared=home||!!shop;
+  const variant=home?SofiaHomes.variantIndex(appearance?.variant):shop?(shop.id||art):0;
+  const angle=home?SofiaHomes.orientation(w,h,appearance?.angle):shop?(((Math.round((appearance?.angle||0)/(Math.PI/2))%4)+4)%4)*Math.PI/2:0;
+  const pitch=shared?Math.round(Math.max(.78,Math.min(1.22,appearance?.pitch||1))*20)/20:1;
+  const key = art + '|' + w + '|' + h + '|' + lv + '|' + (night ? 1 : 0) + '|' + (tint || '')+(shared?'|mesh|'+variant+'|'+angle+'|'+pitch:'');
   let s = SPRITE_CACHE.get(key);
   if (s) { SPRITE_CACHE.delete(key); SPRITE_CACHE.set(key, s); return s; }
   const S = 2, pad = 12;
-  if(home){
-    const projection=SofiaHomes.projected(SofiaHomes.mesh(artId,variant,lv,true),{angle,halfWidth:HW,halfHeight:HH*pitch,heightScale:64,night});
+  if(shared){
+    const model=home?SofiaHomes.mesh(artId,variant,lv,true):SofiaAssets.shopMesh(art,appearance?.variant,lv,w,h,angle);
+    const projection=SofiaHomes.projected(model,{angle,halfWidth:HW,halfHeight:HH*pitch,heightScale:64,night});
     const [lx,ly,hx,hy]=projection.bounds,ax=pad-Math.floor(lx),ay=pad-Math.floor(ly);
     const W=Math.ceil(hx)+ax+pad,H=Math.ceil(hy)+ay+pad;
     const cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;
     const ctx=cv.getContext('2d');SofiaHomes.paint(ctx,projection,S,ax*S,ay*S);
+    // Draw the same Cyrillic label at the shared sign location on visible fronts.
+    if(shop&&model.sign){
+      const si=Math.sin(angle),co=Math.cos(angle),sign=model.sign;
+      if(si+co>1e-8){
+        const x=w/2+si*sign.z,z=h/2+co*sign.z;
+        ctx.save();ctx.translate(S*(ax+(x-z)*HW),S*(ay+(x+z)*HH*pitch-sign.y*64));
+        ctx.transform((co+si)*HW*S,(co-si)*HH*pitch*S,0,64*S,0,0);
+        ctx.fillStyle=night?'#ffeac9':'#fff6e2';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.font='bold '+Math.min(.065,sign.halfHeight*1.5)+'px sans-serif';
+        ctx.fillText(model.label,0,0,sign.halfWidth*1.85);ctx.restore();
+      }
+    }
     if(tint){ctx.globalCompositeOperation='source-atop';ctx.fillStyle=tint;ctx.fillRect(0,0,cv.width,cv.height);ctx.globalCompositeOperation='source-over';}
     s={cv,w:W,h:H,ax,ay,px:cv.width*cv.height,key,mesh:true,variant,angle,pitch};
     return cacheSprite(key,s);
@@ -1266,17 +1282,16 @@ function spriteBounds(s) {
 function thumb(artId, size, variant=0, level=2) {
   size = size || 96;
   const home=typeof SofiaHomes!=='undefined'&&SofiaHomes.has(artId);
-  const key = artId + '@' + size+(home?'|'+SofiaHomes.variantIndex(variant)+'|'+level:'');
+  const b=BUILDINGS[artId],art=(b&&b.art)||artId,shop=SofiaAssets.shop(art,variant);
+  const key = artId + '@' + size+(home?'|'+SofiaHomes.variantIndex(variant)+'|'+level:shop?'|'+(shop.id||art)+'|'+level:'');
   if (THUMBS.has(key)) return THUMBS.get(key);
   if(home){
     const url=SofiaHomes.preview(artId,variant,level,size);
     THUMBS.set(key,url);
     return url;
   }
-  const b = BUILDINGS[artId];
-  const art = (b && b.art) || artId;
   const w = b ? b.size[0] : 1, h = b ? b.size[1] : 1;
-  const s = getSprite(art, w, h, 2, false);
+  const s = getSprite(artId,w,h,shop?level:2,false,null,shop?{variant,angle:0,pitch:1}:null);
   const bb = spriteBounds(s);
   const R = 2;
   const cv = document.createElement('canvas');

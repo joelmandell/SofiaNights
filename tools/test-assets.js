@@ -38,3 +38,10 @@ for(const style of [...Object.values(A.shopStyles),...styles])for(const extra of
  assert(m.signY+m.signHalfHeight<style.h+extra);
 }
 assert(A.streetScale.streetSignY-A.streetScale.streetSignHalfHeight>.245);
+
+for(const kind of Object.keys(A.shopStyles))for(let v=0;v<(kind==='bakery'?3:1);v++)for(let level=1;level<=3;level++)for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+ const m=A.shopMesh(kind,v,level,1,1,angle);assert(m&&m.triangles>10&&m.triangles<1500&&m.vertices.every(Number.isFinite));
+ assert.equal(m.label,A.shop(kind,v).label);assert(m.sign.y>0&&m.sign.halfWidth>0);
+ const q=A.shopLayout(kind,v,level,1,1,angle);assert(q.w>0&&q.d>0&&q.h>0);
+}
+assert.notDeepEqual(A.shopMesh('bakery',0,2,1,1).vertices,A.shopMesh('bakery',1,2,1,1).vertices);

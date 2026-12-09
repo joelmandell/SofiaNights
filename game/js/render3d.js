@@ -1671,81 +1671,15 @@ const Sofia3D = (() => {
     return SofiaAssets.shop((BUILDINGS[b.type]||{}).art||b.type,b.variant)?shopFacing(b):0;
   }
   function shopLayout(b){
-    const kind=(BUILDINGS[b.type]||{}).art||b.type,style=SofiaAssets.shop(kind,b.variant);
-    if(!style)return null;
-    const angle=buildingFacing(b),swap=Math.abs(Math.sin(angle))>.5;
-    return {kind,style,cx:b.x+b.w/2,cz:b.y+b.h/2,angle,w:(swap?b.h:b.w)*(style.width??(kind==='cafe'?.64:kind==='kiosk'?.68:.84)),d:(swap?b.w:b.h)*(style.depth??(kind==='cafe'?.42:.65)),h:style.h+Math.min(.10,((b.level||1)-1)*.04)};
+    const kind=(BUILDINGS[b.type]||{}).art||b.type;
+    const q=SofiaAssets.shopLayout(kind,b.variant,b.level,b.w,b.h,buildingFacing(b));
+    return q?{...q,cx:b.x+b.w/2,cz:b.y+b.h/2}:null;
   }
   function shopMesh(b,q){
-    const {kind,style,cx,cz,angle,w,d,h}=q,m=SofiaAssets.facadeMetrics(h);
-    const start=out.length,x0=-w/2,x1=w/2,z0=-d/2-.08,z1=d/2-.08;
-    const wall=rgb(style.wall),roof=rgb(style.roof),trim=rgb(style.trim),stripe=rgb(style.stripe),glass=rgb('#384956');
-    box(-w*.54,-d*.61-.08,w*.54,d*.5+.15,.005,.025,rgb('#bcb7aa'),false);
-    box(x0,z0,x1,z1,.025,h,wall,false);
-    if(style.shape==='gable')gable(x0,z0,x1,z1,h,.23,'x',roof,.045);
-    else if(style.shape==='hip')hip(x0,z0,x1,z1,h,.18,roof);
-    else box(x0-.025,z0-.025,x1+.025,z1+.025,h,h+.055,roof,false);
-    // Wide shop windows and a proper glazed entrance, never house windows.
-    const front=(a,c,y0,y1,col,em=0,offset=.012)=>quad([a,y0,z1+offset],[c,y0,z1+offset],[c,y1,z1+offset],[a,y1,z1+offset],[0,0,1],col,em);
-    front(x0+.035,x1-.035,.025,Math.max(h-.12,m.doorTop+.015),trim);
-    const door=x1-.16;
-    front(door-m.doorHalfWidth,door+m.doorHalfWidth,m.doorBottom,m.doorTop,glass,.35,.027);
-    front(door+.035,door+.049,.14,.18,stripe,.1,.036);
-    const a=x0+.055,c=door-.10;
-    front(a,c,m.windowBottom,m.windowTop,glass,.6,.027);
-    front(a,c,m.windowBottom,.145,stripe,0,.033);
-    // Display shelves and pastry trays, café counter, produce or medicine.
-    const goods=kind==='bakery'?['#e6b15a','#b97832','#f3d288']:kind==='grocery'?['#9aba54','#d65d42','#e9c45d']:kind==='pharmacy'?['#e9eee4','#99c5ba','#b9d1e8']:['#e5d6bd','#b38b63','#e8e4d7'];
-    for(let i=0;i<5;i++){
-      const left=a+.012+(c-a-.025)*i/5,right=left+(c-a)*.13;
-      front(left,right,.18,.225,rgb(goods[i%3]),.38,.038);
-      if(kind!=='kiosk')front(left,right,.255,.283,rgb(goods[(i+1)%3]),.25,.038);
-    }
-    const mid=(a+c)/2;front(mid-.009,mid+.009,m.windowBottom,m.windowTop,trim,0,.045);
-    // Full-width striped sloping canvas canopy: instantly recognizable bakery.
-    const awning=kind!=='cafe';
-    if(awning)for(let i=0;i<8;i++){
-      const a=x0-.02+(w+.04)*i/8,c=x0-.02+(w+.04)*(i+1)/8,col=style.awning==='solid'?trim:i%2?stripe:trim;
-      const slope=m.canopyAttach-m.canopyLower,len=Math.hypot(.145,slope);
-      quad([a,m.canopyAttach,z1+.015],[c,m.canopyAttach,z1+.015],[c,m.canopyLower,z1+.16],[a,m.canopyLower,z1+.16],[0,.145/len,slope/len],col);
-      box(a,z1+.15,c,z1+.165,m.canopyLower-.015,m.canopyLower,col,false);
-    }
-    // Sign panel sits above awning; separate textured lettering emitted each frame.
-    box(x0+.035,z1+.008,x1-.035,z1+.035,h-.105,h-.012,trim,false,.15);
-    if(kind==='bakery'&&style.id!=='urban'){
-      box(x0+.09,z0+.06,x0+.20,z0+.17,h,h+.30,rgb('#8f6853'),false);
-      box(x0+.07,z0+.04,x0+.22,z0+.19,h+.28,h+.32,rgb('#694d40'),false);
-    }
-    if(kind==='cafe'){
-      box(-.43,-.02,.43,.43,.005,.023,rgb('#dccbaa'),false);
-      for(const [tx,tz,tone] of [[-.23,.24,'#d9584a'],[.23,.24,'#3f7a6a']]){
-        cylinder(tx,tz,.025,.15,.013,8,rgb('#53463b'));
-        cylinder(tx,tz,.13,.15,.075,12,rgb('#9d6d48'));
-        cylinder(tx,tz,.15,.35,.009,8,rgb('#7d6a54'));
-        for(let i=0;i<12;i++){
-          const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
-          tri([tx,.39,tz],[tx+.16*Math.cos(a),.31,tz+.16*Math.sin(a)],[tx+.16*Math.cos(b),.31,tz+.16*Math.sin(b)],[0,1,0],rgb(i%2?tone:'#f6ecdb'));
-        }
-        for(const side of [-1,1])box(tx+side*.11-.028,tz-.03,tx+side*.11+.028,tz+.03,.025,.085,rgb('#8d765b'),false);
-      }
-    }
-    if(kind==='grocery'){
-      for(const [x,col] of [[x0+.09,'#e2553c'],[x0+.23,'#f0b53f']]){
-        box(x-.056,z1+.17,x+.056,z1+.26,.025,.075,rgb('#946f48'),false);
-        for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(x-.044+i*.032,z1+.177+j*.035,x-.018+i*.032,z1+.203+j*.035,.075,.103,rgb(col),false);
-      }
-    }
-    if(kind==='pharmacy'){
-      box(x1-.15,z1+.035,x1-.085,z1+.075,h+.035,h+.20,rgb('#51bd81'),false,.6);
-      box(x1-.20,z1+.035,x1-.035,z1+.075,h+.085,h+.15,rgb('#51bd81'),false,.6);
-    }
-    if(kind==='kiosk')box(x0+.02,z1+.01,x1-.02,z1+.10,.12,.16,trim,false);
-    const co=Math.cos(angle),si=Math.sin(angle);
-    for(let i=start;i<out.length;i+=10){
-      const x=out[i],z=out[i+2],nx=out[i+3],nz=out[i+5];
-      out[i]=cx+x*co+z*si;out[i+2]=cz-x*si+z*co;
-      out[i+3]=nx*co+nz*si;out[i+5]=-nx*si+nz*co;
-    }
+    const mesh=SofiaAssets.shopMesh(q.kind,b.variant,b.level,b.w,b.h,q.angle);
+    const a=mesh.vertices,co=Math.cos(q.angle),si=Math.sin(q.angle);
+    for(let i=0;i<a.length;i+=10)out.push(q.cx+a[i]*co+a[i+2]*si,a[i+1],q.cz-a[i]*si+a[i+2]*co,
+      a[i+3]*co+a[i+5]*si,a[i+4],-a[i+3]*si+a[i+5]*co,a[i+6],a[i+7],a[i+8],a[i+9]);
   }
   function shopSigns(){
     if(!renderer||!renderer.g)return;

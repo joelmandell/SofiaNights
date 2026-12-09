@@ -103,3 +103,8 @@ This is a procedural rig and pose interpolation foundation, not imported skinned
 
 - The original 36 residential meshes now also generate the board's cached day/night sprites, including persisted variant, upgrade level, street facing and quantized camera pitch. The build menu and the 2D board share the face projector, with the board using plot-local anchoring. Construction previews and snow overlays use matching anchors and dimensions. Legacy art remains for other building categories and mismatched rival footprints.
 - Snow overlay residency is now bounded to 10 million pixels. No changes to placement, simulation, saves, or geography. Projection tests cover 144 representative day/night/orientation combinations; browser tests check distinct variants, aligned overlays and rotation. Visual/device review is still required.
+
+## Shared storefront art on board, previews and WebGL
+
+- Moved the existing storefront mesh recipe into the shared asset catalogue; all three bakery shapes and the four other storefront types use the same positions, colours, canopies, roofs and display fixtures in 2D and 3D. The board projects the matching Cyrillic sign on visible facades; previews use the persisted variant and level. The mesh cache is bounded and keeps local footprint anchoring. Existing WebGL sign decals remain in place.
+- Contracts verify 84 representative geometry combinations and distinguish bakery variants; browser smoke checks three distinct board sprites and previews. This does not change construction rules or collision masks.

@@ -205,6 +205,12 @@ async def run(out, baseline):
             variants={q['variant']:q for q in shops}
             assert set(variants)=={'traditional','urban','pavilion'}, 'bakery variants missing from dense fixture'
             report['bakeryVariants']=list(sorted(variants))
+            bakery_art=await pg.evaluate("""() => ({
+              sprites:new Set([0,1,2].map(variant=>getSprite('bakery',1,1,2,false,null,{variant,angle:0,pitch:1}).cv.toDataURL())).size,
+              previews:new Set([0,1,2].map(variant=>thumb('bakery',96,variant,2))).size
+            })""")
+            assert bakery_art['sprites']==3 and bakery_art['previews']==3,'bakery board or menu variants missing'
+            report['sharedBakeryArt']=bakery_art
             saved_cam=await pg.evaluate('({...Sofia3D.cam})')
             for name,q in sorted(variants.items()):
                 await pg.evaluate("q=>Object.assign(Sofia3D.cam,{tx:q.x,tz:q.y,ty:.55,dist:4.5,pitch:Math.PI/7,yaw:Math.PI/4})",q)
