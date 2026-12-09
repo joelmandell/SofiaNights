@@ -57,5 +57,23 @@ const SofiaVehicles=(()=>{
   const n=String(b.num??'').split('').reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0);
   return transit[n%transit.length];
  }
- return Object.freeze({profiles,variant,transit,busStyle});
+ // A single imported-geometry allowance shared by all road and rail actors.
+ // The existing 3,000 triangle import cap makes this a hard 24k triangle
+ // per-frame bound for detailed vehicle bodies, even on crowded streets.
+ const importBudget=Object.freeze({actors:8,triangles:24000,perActor:3000});
+ function selectImports(candidates,zoom,walking){
+  const ranked=[];
+  if(!walking&&(!Number.isFinite(zoom)||zoom>24))return new Set();
+  for(let i=0;i<candidates.length;i++){
+   const q=candidates[i],d=q.distance;
+   if(!Number.isFinite(d)||d<0)continue;
+   const transit=q.kind==='bus'||q.kind==='trolleybus'||q.kind==='tram';
+   const radius=transit?(walking?9:8):(walking?6:5);
+   if(d>radius)continue;
+   ranked.push({q,i,priority:d/(transit?1.4:1)});
+  }
+  ranked.sort((a,b)=>a.priority-b.priority||a.i-b.i);
+  return new Set(ranked.slice(0,importBudget.actors).map(x=>x.q));
+ }
+ return Object.freeze({profiles,variant,transit,busStyle,importBudget,selectImports});
 })();

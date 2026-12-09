@@ -55,6 +55,9 @@ async def run(out, baseline):
                     diag=await pg.evaluate('Sofia3D.diag')
                     assert not diag['fault'],f'{name}: renderer fault {diag["fault"]}'
                     assert diag['chunks']>0 and diag['verts']>0,f'{name}: empty meshes'
+                    traffic=diag['traffic']
+                    assert traffic.get('imported',0)<=8,f'{name}: imported vehicle count exceeded budget'
+                    assert traffic.get('importedTriangles',0)<=24000,f'{name}: imported vehicle triangle budget exceeded'
                 else: diag=None
                 await pg.screenshot(path=str(out/(name+'.png')))
                 file=out/(name+'-canvas.png')
@@ -154,7 +157,7 @@ async def run(out, baseline):
             assert bus,'dense fixture has no visible bus'
             await capture('phase2-bus-close','#gl3d',True)
             traffic=await pg.evaluate('Sofia3D.diag.traffic')
-            assert traffic.get('imported',0)>0,'bus did not use a reviewed GLB'
+            assert traffic.get('importedByKind',{}).get('bus',0)>0,'bus did not use a reviewed GLB'
             report['transitClose']={'bus':bus,'traffic':traffic}
             trolley=await pg.evaluate("""() => {
               const b=(Drivers.visibleBuses||[]).find(x=>x.kind==='trolleybus');
@@ -166,7 +169,7 @@ async def run(out, baseline):
             assert trolley,'dense fixture has no visible trolleybus'
             await capture('phase2-trolleybus-close','#gl3d',True)
             traffic=await pg.evaluate('Sofia3D.diag.traffic')
-            assert traffic.get('imported',0)>0,'trolleybus did not use a reviewed GLB'
+            assert traffic.get('importedByKind',{}).get('trolleybus',0)>0,'trolleybus did not use a reviewed GLB'
             report['transitClose']['trolley']=trolley
             tram=await pg.evaluate("""() => {
               const t=(Trams.list()||[])[0];
@@ -178,7 +181,7 @@ async def run(out, baseline):
             assert tram,'dense fixture has no visible tram'
             await capture('phase2-tram-close','#gl3d',True)
             traffic=await pg.evaluate('Sofia3D.diag.traffic')
-            assert traffic.get('imported',0)>0,'tram did not use a reviewed GLB'
+            assert traffic.get('importedByKind',{}).get('tram',0)>0,'tram did not use a reviewed GLB'
             report['transitClose']['tram']=tram
             car=await pg.evaluate("""() => {
               const c=(Drivers.fleet||[]).find(x=>x.kind==='sedan')||(Drivers.fleet||[])[0];
@@ -190,7 +193,7 @@ async def run(out, baseline):
             assert car,'dense fixture has no car'
             await capture('phase2-car-close','#gl3d',True)
             traffic=await pg.evaluate('Sofia3D.diag.traffic')
-            assert traffic.get('imported',0)>0,'car did not use a reviewed GLB'
+            assert traffic.get('importedByKind',{}).get(car['kind'],0)>0,'car did not use a reviewed GLB'
             report['transitClose']['car']=car
             # Capture each storefront from a close overview, then restore the camera.
             shops=await pg.evaluate("""() => __sn.game.buildings.filter(b=>b.type==='bakery').map(b=>({x:b.x+.5,y:b.y+.5,variant:SofiaAssets.shop('bakery',b.variant).id}))""")

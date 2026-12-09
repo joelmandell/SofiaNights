@@ -21,4 +21,19 @@ for(const type of Object.keys(H.families))for(let v=0;v<6;v++)for(const detail o
  for(let i=0;i<m.count;i++)for(let k=0;k<3;k++)assert.equal(m.pos.data[i*3+k],source.vertices[i*10+k]);
 }
 assert.equal(V.busStyle({source:'live',kind:'bus'}).id,'green-city');
+// A crowded mixed fleet must never exhaust the detailed geometry budget.
+const fleet=Array.from({length:200},(_,i)=>({kind:['sedan','bus','trolleybus','tram'][i%4],distance:i*.12}));
+const selected=V.selectImports(fleet,4.5,false);
+assert.equal(selected.size,V.importBudget.actors);
+assert(selected.has(fleet[0]));assert(!selected.has(fleet[199]));
+assert(V.importBudget.actors*V.importBudget.perActor<=V.importBudget.triangles);
+assert.equal(V.selectImports(fleet,28,false).size,0);
+assert.equal(V.selectImports(fleet,28,true).size,8);
+const outside=[{kind:'sedan',distance:5.1},{kind:'tram',distance:8.1},{kind:'bus',distance:NaN},{kind:'sedan',distance:-1}];
+assert.equal(V.selectImports(outside,4,false).size,0);
+const transit={kind:'tram',distance:7};
+assert(V.selectImports([transit],4,false).has(transit));
+const reversed=fleet.slice().reverse();
+assert.deepEqual([...V.selectImports(reversed,4.5,false)], [...selected]);
+
 console.log('Vehicle profile and residential GLB export contracts passed: 26 road vehicle profiles + 3 transit profiles, 72 round trips');
