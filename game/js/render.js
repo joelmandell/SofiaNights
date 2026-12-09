@@ -1292,33 +1292,16 @@ class Renderer {
   }
 
   drawProp(p) {
-    const c = this.ctx, z = this.z;
-    if (p.kind === 'bush') {
-      const s = this.worldToScreen(p.x + .5, p.y + .5, 0);
-      c.fillStyle = 'rgba(30,60,30,.25)';
-      c.beginPath(); c.ellipse(s.x, s.y, 7 * z, 3 * z, 0, 0, 7); c.fill();
-      for (let k = 0; k < 3; k++) {
-        c.beginPath(); c.arc(s.x - 4 * z + k * 4 * z, s.y - 3 * z, 4.5 * z, 0, 7);
-        c.fillStyle = k % 2 ? '#4f8a41' : '#3d7233'; c.fill();
-      }
-      if (this.snow > .05) {
-        c.globalAlpha = this.snow * .9; c.fillStyle = '#f6fbff';
-        for (let k = 0; k < 3; k++) {
-          c.beginPath(); c.arc(s.x - 4 * z + k * 4 * z, s.y - 5 * z, 3.6 * z, Math.PI, 0); c.fill();
-        }
-        c.globalAlpha = 1;
-      }
-      return;
-    }
-    const sp = getSprite(p.kind, 1, 1, 1, false);
-    const s = this.worldToScreen(p.x + .5, p.y + .5, 0);
-    const sc = p.s || 1;
-    c.drawImage(sp.cv, s.x - sp.ax * z * sc, s.y - sp.ay * z * sc + (1 - sc) * 6 * z, sp.w * z * sc, sp.h * z * sc);
-    if (this.snow > .02) {
-      const sn = getSnowSprite(p.kind, 1, 1, 1);
-      c.globalAlpha = Math.min(1, this.snow * .9);
-      c.drawImage(sn.cv, s.x - sn.ax * z * sc, s.y - sn.ay * z * sc + (1 - sc) * 6 * z, sn.w * z * sc, sn.h * z * sc);
-      c.globalAlpha = 1;
+    const c=this.ctx,z=this.z,sc=p.s||1;
+    const appearance={variant:SofiaEnvironment.seed(p.x,p.y),pitch:this.pitch,angle:0,prop:true};
+    const sp=getSprite(p.kind,1,1,1,false,null,appearance);
+    const center=this.worldToScreen(p.x+.5,p.y+.5,0),dy=HH*sp.pitch;
+    c.drawImage(sp.cv,center.x-sp.ax*z*sc,center.y-(sp.ay+dy)*z*sc,sp.w*z*sc,sp.h*z*sc);
+    if(this.snow>.02){
+      const sn=getSnowSprite(p.kind,1,1,1,appearance);
+      c.globalAlpha=Math.min(1,this.snow*.9);
+      c.drawImage(sn.cv,center.x-sn.ax*z*sc,center.y-(sn.ay+dy)*z*sc,sn.w*z*sc,sn.h*z*sc);
+      c.globalAlpha=1;
     }
   }
 

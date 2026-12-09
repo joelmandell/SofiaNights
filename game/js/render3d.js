@@ -1740,7 +1740,7 @@ const Sofia3D = (() => {
 
     if (art.roof === 'none') {
       /* gardens, benches, statues: what the 2D sprite shows, roughly */
-      if (b.type === 'tree' || kind === 'tree') { environmentMesh(SofiaEnvironment.vegetation('tree',b.variant,!!detail),cx,cz,.85); return; }
+      if (b.type === 'tree' || kind === 'tree' || kind==='chestnut') {const q=SofiaEnvironment.decoration(kind,b.variant,!!detail);environmentMesh(q.asset,cx,cz,q.scale);return;}
       if (kind === 'lamp' || kind === 'bench' || kind === 'tramstop') {
         parkAsset(kind==='tramstop'?'shelter':kind,b.variant,cx,cz);
         if(kind==='lamp'){
@@ -2559,13 +2559,9 @@ const Sofia3D = (() => {
      and the same size, so a park looks like the same park in both views. */
   const propCache = new Map(), propUsed = new Set();
   function environmentMesh(asset,x,z,scale=1){
-    if(!asset)return;
-    for(const part of asset.shapes){const a=part.args;
-      if(part.shape==='sphere')sphere(x+a[0]*scale,a[1]*scale,z+a[2]*scale,a[3]*scale,rgb(a[4]),a[5],a[6]);
-      else if(part.shape==='cylinder')cylinder(x+a[0]*scale,z+a[1]*scale,a[2]*scale,a[3]*scale,a[4]*scale,a[5],rgb(a[6]));
-      else if(part.shape==='cone')cone(x+a[0]*scale,z+a[1]*scale,a[2]*scale,a[3]*scale,a[4]*scale,a[5],rgb(a[6]));
-      else if(part.shape==='box')box(x+a[0]*scale,z+a[1]*scale,x+a[2]*scale,z+a[3]*scale,a[4]*scale,a[5]*scale,rgb(a[6]),false,a[7]);
-    }
+    const model=SofiaEnvironment.mesh(asset);if(!model)return;
+    const a=model.vertices;
+    for(let i=0;i<a.length;i+=10)out.push(x+a[i]*scale,a[i+1]*scale,z+a[i+2]*scale,a[i+3],a[i+4],a[i+5],a[i+6],a[i+7],a[i+8],a[i+9]);
   }
   function parkAsset(kind,n,x,z,s=1){environmentMesh(SofiaEnvironment.street(kind,n,!!detail),x,z,s);}
   /* far away a tree is a trunk and a cone: a hundred triangles of foliage on

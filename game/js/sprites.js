@@ -1184,9 +1184,9 @@ function getSnowSprite(artId, w, h, level, appearance) {
 
 function buildingAppearance(b,pitch=1){
   const home=SofiaHomes.has(b.type),kind=(BUILDINGS[b.type]||{}).art||b.type;
-  if(!home&&!SofiaAssets.shop(kind,b.variant))return null;
+  if(!home&&!SofiaAssets.shop(kind,b.variant)&&!SofiaEnvironment.decoration(kind,b.variant))return null;
   const facing=SofiaAssets.streetFacing(b.x+b.w/2,b.y+b.h/2,StreetGeometry.frontage);
-  const angle=home?SofiaHomes.orientation(b.w,b.h,facing):facing;
+  const angle=home?SofiaHomes.orientation(b.w,b.h,facing):SofiaAssets.shop(kind,b.variant)?facing:0;
   return {variant:b.variant||0,angle,pitch};
 }
 function getSprite(artId, w, h, level, night, tint, appearance) {
@@ -1196,8 +1196,8 @@ function getSprite(artId, w, h, level, night, tint, appearance) {
   const lv = def.single ? 1 : Math.min(level || 1, 3);
   const family=SofiaHomes.families[artId];
   const home=SofiaHomes.has(artId)&&family.size[0]===w&&family.size[1]===h;
-  const shop=SofiaAssets.shop(art,appearance?.variant),shared=home||!!shop;
-  const variant=home?SofiaHomes.variantIndex(appearance?.variant):shop?(shop.id||art):0;
+  const shop=SofiaAssets.shop(art,appearance?.variant),env=appearance?.prop?{asset:SofiaEnvironment.vegetation(art,appearance.variant,true),scale:1}:SofiaEnvironment.decoration(art,appearance?.variant),shared=home||!!shop||!!env;
+  const variant=home?SofiaHomes.variantIndex(appearance?.variant):shop?(shop.id||art):env?env.asset.id+(appearance?.prop?'|prop':'|deco'):0;
   const angle=home?SofiaHomes.orientation(w,h,appearance?.angle):shop?(((Math.round((appearance?.angle||0)/(Math.PI/2))%4)+4)%4)*Math.PI/2:0;
   const pitch=shared?Math.round(Math.max(.78,Math.min(1.22,appearance?.pitch||1))*20)/20:1;
   const key = art + '|' + w + '|' + h + '|' + lv + '|' + (night ? 1 : 0) + '|' + (tint || '')+(shared?'|mesh|'+variant+'|'+angle+'|'+pitch:'');
@@ -1205,7 +1205,8 @@ function getSprite(artId, w, h, level, night, tint, appearance) {
   if (s) { SPRITE_CACHE.delete(key); SPRITE_CACHE.set(key, s); return s; }
   const S = 2, pad = 12;
   if(shared){
-    const model=home?SofiaHomes.mesh(artId,variant,lv,true):SofiaAssets.shopMesh(art,appearance?.variant,lv,w,h,angle);
+    let model=home?SofiaHomes.mesh(artId,variant,lv,true):shop?SofiaAssets.shopMesh(art,appearance?.variant,lv,w,h,angle):SofiaEnvironment.mesh(env.asset);
+    if(env&&!home&&!shop){const vertices=new Float32Array(model.vertices);for(let i=0;i<vertices.length;i+=10){vertices[i]*=env.scale;vertices[i+1]*=env.scale;vertices[i+2]*=env.scale;}model={...model,vertices,footprint:[w,h]};}
     const projection=SofiaHomes.projected(model,{angle,halfWidth:HW,halfHeight:HH*pitch,heightScale:64,night});
     const [lx,ly,hx,hy]=projection.bounds,ax=pad-Math.floor(lx),ay=pad-Math.floor(ly);
     const W=Math.ceil(hx)+ax+pad,H=Math.ceil(hy)+ay+pad;
@@ -1282,8 +1283,8 @@ function spriteBounds(s) {
 function thumb(artId, size, variant=0, level=2) {
   size = size || 96;
   const home=typeof SofiaHomes!=='undefined'&&SofiaHomes.has(artId);
-  const b=BUILDINGS[artId],art=(b&&b.art)||artId,shop=SofiaAssets.shop(art,variant);
-  const key = artId + '@' + size+(home?'|'+SofiaHomes.variantIndex(variant)+'|'+level:shop?'|'+(shop.id||art)+'|'+level:'');
+  const b=BUILDINGS[artId],art=(b&&b.art)||artId,shop=SofiaAssets.shop(art,variant),env=SofiaEnvironment.decoration(art,variant);
+  const key = artId + '@' + size+(home?'|'+SofiaHomes.variantIndex(variant)+'|'+level:shop?'|'+(shop.id||art)+'|'+level:env?'|'+env.asset.id:'');
   if (THUMBS.has(key)) return THUMBS.get(key);
   if(home){
     const url=SofiaHomes.preview(artId,variant,level,size);
@@ -1291,7 +1292,7 @@ function thumb(artId, size, variant=0, level=2) {
     return url;
   }
   const w = b ? b.size[0] : 1, h = b ? b.size[1] : 1;
-  const s = getSprite(artId,w,h,shop?level:2,false,null,shop?{variant,angle:0,pitch:1}:null);
+  const s = getSprite(artId,w,h,shop?level:2,false,null,shop||env?{variant,angle:0,pitch:1}:null);
   const bb = spriteBounds(s);
   const R = 2;
   const cv = document.createElement('canvas');

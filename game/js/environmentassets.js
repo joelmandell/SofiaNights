@@ -100,7 +100,7 @@ const SofiaEnvironment=(()=>{
     add('sphere',Math.cos(a)*r*.47,h*.72+(i%2)*r*.18,Math.sin(a)*r*.47,r*.61,i%2?c2:c1,8,5);
    }
   }
-  return {id,shapes};
+  return {id,shapes,near:!!near};
  }
  function street(kind,n,near=true){
   const p=pick(furniture,kind,n);if(!p)return null;
@@ -158,7 +158,57 @@ const SofiaEnvironment=(()=>{
    cyl(0,0,.05,.22,.036,c1);
    if(near){cyl(0,0,.18,.20,.085,c1);cyl(0,0,.22,.26,.011,c2);}
   }
-  return {id,shapes};
+  return {id,shapes,near:!!near};
  }
- return Object.freeze({plants,furniture,vegetation,street,seed});
+ // Shared original geometry compiler. Shapes are centred on the ground.
+ const meshes=new Map(),rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+ function mesh(asset){
+  if(!asset)return null;
+  const key=asset.id+'|'+asset.near;
+  if(meshes.has(key))return meshes.get(key);
+  const v=[];
+  const point=(p,n,col,em)=>v.push(p[0],Math.max(0,p[1]),p[2],...n,...col,em||0);
+  function tri(a,b,c,na,nb,nc,col,em){point(a,na,col,em);point(b,nb,col,em);point(c,nc,col,em);}
+  function quad(a,b,c,d,n,col,em){tri(a,b,c,n,n,n,col,em);tri(a,c,d,n,n,n,col,em);}
+  for(const part of asset.shapes){
+   const a=part.args;
+   if(part.shape==='box'){
+    const [x,z,X,Z,y,Y,c,em]=a,col=rgb(c);
+    quad([x,Y,z],[x,Y,Z],[X,Y,Z],[X,Y,z],[0,1,0],col,em);
+    quad([x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z],[0,0,1],col,em);
+    quad([X,y,z],[x,y,z],[x,Y,z],[X,Y,z],[0,0,-1],col,em);
+    quad([x,y,z],[x,y,Z],[x,Y,Z],[x,Y,z],[-1,0,0],col,em);
+    quad([X,y,Z],[X,y,z],[X,Y,z],[X,Y,Z],[1,0,0],col,em);
+   }else if(part.shape==='sphere'){
+    const [x,y,z,r,c,seg,rings]=a,col=rgb(c);
+    const at=(i,j)=>{const u=i*Math.PI*2/seg,t=j*Math.PI/rings,n=[Math.sin(t)*Math.cos(u),Math.cos(t),Math.sin(t)*Math.sin(u)];return [[x+r*n[0],y+r*n[1],z+r*n[2]],n];};
+    for(let i=0;i<seg;i++)for(let j=0;j<rings;j++){
+     const [a,na]=at(i,j),[b,nb]=at(i+1,j),[c,nc]=at(i+1,j+1),[d,nd]=at(i,j+1);
+     if(j!==0)tri(a,b,c,na,nb,nc,col);
+     if(j!==rings-1)tri(a,c,d,na,nc,nd,col);
+    }
+   }else{
+    const cone=part.shape==='cone',x=a[0],z=a[1],y=a[2],Y=cone?y+a[4]:a[3],r=cone?a[3]:a[4],seg=a[5],col=rgb(a[6]);
+    for(let i=0;i<seg;i++){
+     const u=i*Math.PI*2/seg,w=(i+1)*Math.PI*2/seg,co=Math.cos(u),si=Math.sin(u),cs=Math.cos(w),sn=Math.sin(w);
+     const p=[x+r*co,y,z+r*si],q=[x+r*cs,y,z+r*sn],h=cone?r/(Y-y):0,L=Math.hypot(1,h);
+     const n=[co/L,h/L,si/L],m=[cs/L,h/L,sn/L];
+     if(cone)tri(p,q,[x,Y,z],n,m,n,col);
+     else{
+      const P=[p[0],Y,p[2]],Q=[q[0],Y,q[2]];
+      tri(p,q,Q,n,m,m,col);tri(p,Q,P,n,m,n,col);
+      tri([x,Y,z],Q,P,[0,1,0],[0,1,0],[0,1,0],col);
+     }
+    }
+   }
+  }
+  const model={id:asset.id,vertices:new Float32Array(v),triangles:v.length/30,footprint:[1,1]};
+  meshes.set(key,model);return model;
+ }
+ function decoration(kind,variant,near=true){
+  if(own(plants,kind))return {asset:vegetation(kind,variant,near),scale:kind==='tree'||kind==='chestnut'?.85:1};
+  const k=kind==='tramstop'?'shelter':kind;
+  return own(furniture,k)?{asset:street(k,variant,near),scale:1}:null;
+ }
+ return Object.freeze({plants,furniture,vegetation,street,seed,mesh,decoration});
 })();
