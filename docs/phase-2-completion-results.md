@@ -70,3 +70,7 @@ Target totals, not additions: **36 pedestrians** (24 mild/summer, 12 cold/winter
 **16 passenger/taxi/police**, **10 commercial**, **8 buses/trolleybuses**, **6 trams**
 = **76 imported actor IDs**. Residential 36, vegetation 18 and furniture 42 must
 be preserved. LODs, morph frames, recolours and synthetic fixtures do not count.
+
+## Post-merge review and fixes
+
+- Main 295986b contains 76 distinct GLB blobs (28,686,792 bytes); Chromium visual CI passed, but the contract run 48326744137 failed because random traffic did not encounter a roundabout. Seed the simulation regression and separately exercise legal exits on the real directed graph using the production routing functions. Keep the existing per-car exit-plan and road-clearance assertions. GPU skinning, complete memory accounting and device/visual approval remain open at this checkpoint.
