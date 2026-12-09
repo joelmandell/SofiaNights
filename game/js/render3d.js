@@ -3028,22 +3028,22 @@ const Sofia3D = (() => {
     const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),L=dim.l,W=dim.w,H=dim.h,base=.038;
     const col=rgb(paint||'#b9bfc4'),glass=rgb('#263743'),dark=rgb('#24282b'),hub=rgb('#a4a9ad');
     const commercial=kind==='van'||kind==='semi',truck=kind==='semi',lit=sun.night>.25;
-    const belt=base+(commercial?.105:.084),roof=base+H;
+    const profile=SofiaVehicles.variant(kind,travel?.variant);
+    const belt=base+profile.belt,roof=base+H*profile.height;
     const near=Math.hypot(px-cam.tx,pz-cam.tz)<Math.max(14,cam.dist*.7);
-    const ring=(l,w,y,b=.18,c=0)=>vehicleRing(F,l,w,y,b,c);
+    const ring=(l,w,y,b=profile.bevel,c=0)=>vehicleRing(F,l,w,y,b,c);
     const bottom=ring(L*.95,W*.88,base+.029),shoulder=ring(L,W,belt-.023),top=ring(L*.94,W*.92,belt);
     vehicleSkin(bottom,shoulder,col);vehicleSkin(shoulder,top,shade(col,1.04));vehicleCap(top,shade(col,1.08));
-    const cabinL=truck?L*.30:commercial?L*.84:kind==='hatch'?L*.64:L*.51;
-    const center=truck?L*.60:commercial?-L*.04:-L*.14;
-    const low=ring(cabinL,W*.89,belt+.002,.18,center);
-    const high=ring(cabinL*(commercial?.88:.73),W*.72,roof-.015,.22,center-(commercial?0:.012));
-    const cap=ring(cabinL*(commercial?.85:.70),W*.69,roof,.22,center-(commercial?0:.012));
+    const cabinL=L*profile.cabin,center=L*profile.centre;
+    const low=ring(cabinL,W*.89,belt+.002,profile.bevel,center);
+    const high=ring(cabinL*profile.taper,W*(profile.roofWidth+.03),roof-.015,.22,center-(commercial?0:.012));
+    const cap=ring(cabinL*(profile.taper-.025),W*profile.roofWidth,roof,.22,center-(commercial?0:.012));
     vehicleSkin(low,high,[col,glass,glass,glass,glass,glass,glass,glass],lit?.08:0);
     vehicleSkin(high,cap,col);vehicleCap(cap,shade(col,1.08));
     if(truck)carBox(F,-L*.95,L*.23,-W*.95,W*.95,belt+.006,roof,shade(col,.94));
     const wr=commercial?.040:.033;
     for(const a of [-1,1])for(const b of [-1,1]){
-      const u=a*L*.63,v=b*W*.88;
+      const u=a*L*profile.axle,v=b*W*.76;
       if(near)tyreMesh(F,u,v,base+wr,wr,W*.24,dark,hub);
       else carBox(F,u-wr,u+wr,v-W*.20,v+W*.20,base,base+wr*2,dark);
     }
@@ -3052,7 +3052,11 @@ const Sofia3D = (() => {
       const a=side*W*.52;
       carBox(F,L*.90,L*.995,a-W*.24,a+W*.24,belt-.039,belt-.015,front,lit?1.1:0);
       carBox(F,-L*.995,-L*.90,a-W*.24,a+W*.24,belt-.037,belt-.014,rear,lit?.8:0);
-      if(near&&!truck)carBox(F,L*.21,L*.32,side*W-W*.10,side*W+W*.10,belt+.008,belt+.026,shade(col,.9));
+      if(near&&!truck){
+        carBox(F,L*.21,L*.32,side*W-W*.10,side*W+W*.10,belt+.008,belt+.026,shade(col,.9));
+        const y=belt-.012,v=side*W*.94;
+        carBox(F,-L*.04,L*.10,v-.003,v+.003,y-.004,y,hub);
+      }
     }
     carBox(F,L*.97,L*1.005,-W*.30,W*.30,base+.037,base+.064,dark);
     carBox(F,-L*1.005,-L*.98,-W*.23,W*.23,base+.041,base+.055,rgb('#e8e6dd'));
@@ -3797,25 +3801,25 @@ const Sofia3D = (() => {
 
   function busBody(x, z, ux, uz, b) {
     const start=out.length,ds=decalV.length;
-    const band=b.kind==='trolleybus'?rgb('#3275aa'):BUS_BAND;
+    const style=SofiaVehicles.busStyle(b),band=rgb(style.band),body=rgb(style.roof);
     const dim=VehicleGeometry.size('bus'),L=dim.l,W=dim.w,lit=sun.night>.3;
     if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
       obox(x,z,ux,uz,L,W,.04,.11,band);
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
-      obox(x,z,ux,uz,L,W,.16,.205,BUS_BODY);elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);return;
+      obox(x,z,ux,uz,L,W,.16,.205,body);elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);return;
     }
     const F=carFrame(x,z,ux,uz);
     for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'));
-    obox(x, z, ux, uz, L, W, .045, .085, BUS_BODY);
+    obox(x, z, ux, uz, L, W, .045, .085, body);
     obox(x, z, ux, uz, L, W, .085, .108, band);
     /* the glass is the wall, cut into runs that share one width */
-    for (const [a,c2,col] of [[-L,-L+.04,BUS_BODY],[-L+.04,-L+.15,BUS_GLASS],[-L+.15,-L+.17,BUS_BODY],[-L+.17,-.015,BUS_GLASS],[-.015,.005,BUS_BODY],[.005,L-.15,BUS_GLASS],[L-.15,L-.13,BUS_BODY],[L-.13,L-.04,BUS_GLASS],[L-.04,L,BUS_BODY]]) {
+    for (const [a,c2,col] of [[-L,-L+.04,body],[-L+.04,-L+.15,BUS_GLASS],[-L+.15,-L+.17,body],[-L+.17,-.015,BUS_GLASS],[-.015,.005,body],[.005,L-.15,BUS_GLASS],[L-.15,L-.13,body],[L-.13,L-.04,BUS_GLASS],[L-.04,L,body]]) {
       const mid = (a + c2) / 2;
       obox(x + ux * mid, z + uz * mid, ux, uz, (c2 - a) / 2, W, .108, .158,
            col === BUS_GLASS && lit ? shade(col, 1.45) : col, col === BUS_GLASS && lit ? .5 : 0);
     }
     const brim=vehicleRing(F,L,W,.158),roof=vehicleRing(F,L*.94,W*.90,.205);
-    vehicleSkin(brim,roof,BUS_BODY);vehicleCap(roof,BUS_BODY);
+    vehicleSkin(brim,roof,body);vehicleCap(roof,body);
     for (const d of [-1, 1]) {
       const fx = x + ux * d * (L + .005), fz = z + uz * d * (L + .005);
       const rx = -uz * d, rz = ux * d, hw = W - .012;
@@ -5092,7 +5096,7 @@ const Sofia3D = (() => {
       return list.map(c => ({
         kind: c.kind || 'sedan',
         size: VehicleGeometry.size(c.kind).l*2,
-        baked: false, representation:'mesh'
+        baked: false, representation:'mesh',variant:SofiaVehicles.variant(c.kind,c.variant).id
       }));
     },
     /* the buses on the OSM lines, from the same state the board draws */

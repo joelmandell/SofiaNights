@@ -27,6 +27,7 @@ jobs:
           node tools/test-assets.js
           node tools/test-pedrig.js
           node tools/test-homes.js
+          node tools/test-vehicleassets.js
   visual:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

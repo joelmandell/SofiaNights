@@ -131,6 +131,16 @@ async def run(out, baseline):
                 await pg.evaluate("q=>Object.assign(Sofia3D.cam,{tx:q.x,tz:q.y,ty:.55,dist:4.5,pitch:Math.PI/7,yaw:Math.PI/4})",q)
                 await capture('phase2-bakery-'+name,'#gl3d',True)
             await pg.evaluate('q=>Object.assign(Sofia3D.cam,q)',saved_cam)
+            home=await pg.evaluate("""() => {
+              const b=__sn.game.buildings.find(b=>b.type==='townhouse');
+              const urls=Array.from({length:6},(_,i)=>thumb('townhouse',96,i,2));
+              return {x:b.x+b.w/2,y:b.y+b.h/2,thumbs:new Set(urls).size,scale:Sofia3D.diag.scale};
+            }""")
+            assert home['thumbs']==6,'residential thumbnails not distinct'
+            assert home['scale']['profile']=='street-actor-v2','actor scale profile missing'
+            await pg.evaluate("q=>Object.assign(Sofia3D.cam,{tx:q.x,tz:q.y,ty:.55,dist:4.5,pitch:Math.PI/7,yaw:Math.PI/4})",home)
+            await capture('phase2-residential-close','#gl3d',True)
+            await pg.evaluate('q=>Object.assign(Sofia3D.cam,q)',saved_cam)
             assert await pg.evaluate("__sn.perf.report().modes['2d'].frames")==frames,'hidden 2D continued painting'
             await pg.set_viewport_size({'width':844,'height':390})
             await capture('08-dense-landscape','#gl3d',True)

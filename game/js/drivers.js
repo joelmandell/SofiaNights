@@ -202,7 +202,7 @@ const Drivers = (() => {
     }
     if(!e)return null;
     return {e,s,off:lane.off,lane:lane.idx,v:.48+Math.random()*.26,speed:.25,turn:0,blink:0,
-      kind,col:COLS[(i||0)%COLS.length],stuck:0};
+      kind,variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0};
   }
   function seed(n) {
     fleet=[];

@@ -1,0 +1,56 @@
+'use strict';
+/* Original vehicle silhouette profiles. Variants alter appearance, never
+   the shared VehicleGeometry road/collision half-extents. */
+const SofiaVehicles=(()=>{
+ const raw={
+  sedan:[
+   ['classic-saloon',.51,.73,.69,-.14,1,.084,.63,.18],
+   ['executive-saloon',.56,.80,.72,-.10,.99,.088,.67,.12],
+   ['compact-saloon',.49,.78,.70,-.06,1.04,.080,.61,.23],
+   ['estate',.72,.90,.76,-.15,1.05,.087,.66,.15],
+   ['sport-coupe',.48,.61,.65,-.13,.91,.075,.68,.26],
+   ['liftback',.62,.76,.72,-.13,1.01,.082,.64,.20]],
+  hatch:[
+   ['city-hatch',.64,.73,.69,-.14,1,.084,.63,.18],
+   ['compact-three-door',.58,.74,.66,-.08,.96,.078,.60,.25],
+   ['five-door',.70,.82,.73,-.12,1.02,.083,.67,.17],
+   ['crossover',.65,.83,.76,-.10,1.11,.094,.66,.13],
+   ['mini-mpv',.75,.88,.78,-.08,1.12,.093,.65,.14],
+   ['sport-hatch',.61,.68,.68,-.17,.92,.078,.68,.25]],
+  taxi:[['city-taxi',.55,.76,.71,-.10,1,.084,.63,.18],['estate-taxi',.70,.88,.76,-.15,1.04,.086,.66,.14]],
+  police:[['patrol-saloon',.51,.73,.69,-.14,1,.084,.63,.18],['patrol-estate',.70,.88,.76,-.15,1.04,.086,.66,.14]],
+  van:[
+   ['delivery-van',.84,.88,.82,-.04,1,.105,.63,.12],
+   ['minibus',.78,.87,.78,-.05,1.03,.099,.65,.16],
+   ['high-roof-van',.83,.92,.80,-.06,1.12,.110,.64,.10],
+   ['compact-van',.71,.80,.76,-.08,.94,.096,.61,.21],
+   ['service-van',.80,.86,.81,-.04,1.04,.103,.63,.14],
+   ['crew-van',.76,.84,.78,-.06,.98,.101,.65,.17]],
+  semi:[
+   ['box-truck',.30,.88,.82,.60,1,.105,.63,.12],
+   ['regional-truck',.33,.84,.80,.58,.96,.104,.64,.16],
+   ['high-cab-truck',.29,.90,.82,.60,1.10,.110,.65,.10],
+   ['compact-cab-truck',.27,.82,.78,.62,.94,.100,.62,.19]]
+ };
+ const profiles={};
+ for(const [kind,rows] of Object.entries(raw))profiles[kind]=Object.freeze(rows.map(r=>Object.freeze({
+  id:r[0],cabin:r[1],taper:r[2],roofWidth:r[3],centre:r[4],height:r[5],belt:r[6],axle:r[7],bevel:r[8]})));
+ Object.freeze(profiles);
+ const list=kind=>Object.prototype.hasOwnProperty.call(profiles,kind)?profiles[kind]:profiles.sedan;
+ const variant=(kind,n)=>{const a=list(kind),i=Number.isSafeInteger(n)?n:0;return a[((i%a.length)+a.length)%a.length];};
+ const transit=Object.freeze([
+  Object.freeze({id:'green-city',band:'#2f7a4f',roof:'#e9e6dc'}),
+  Object.freeze({id:'blue-city',band:'#3275aa',roof:'#e8edf0'}),
+  Object.freeze({id:'red-city',band:'#a64b45',roof:'#e9e6dc'}),
+  Object.freeze({id:'white-blue',band:'#4c6c8c',roof:'#f2f3ef'}),
+  Object.freeze({id:'yellow-city',band:'#c39a38',roof:'#e6e1d6'}),
+  Object.freeze({id:'teal-city',band:'#3f807e',roof:'#e1e6e3'})
+ ]);
+ // Fictional simulated liveries, not asserted to match a live vehicle.
+ function busStyle(b){
+  if(b.source==='live'||b.kind==='trolleybus')return b.kind==='trolleybus'?transit[1]:transit[0];
+  const n=String(b.num??'').split('').reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0);
+  return transit[n%transit.length];
+ }
+ return Object.freeze({profiles,variant,transit,busStyle});
+})();
