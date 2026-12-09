@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Repeatable offline mobile-sized browser captures and visual smoke checks.
+Use --baseline DIR for an approved same-platform screenshot comparison.
+Software WebGL results are NOT physical Android GPU measurements."""
+import argparse
+import asyncio
+import functools
+import http.server
+import json
+import pathlib
+import threading
+from PIL import Image, ImageChops, ImageStat
+from playwright.async_api import async_playwright
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+SEED="""() => {
+ let s=4271;
+ Math.random=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296;};
+}"""
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*args): pass
+
+async def run(out, baseline):
+    out.mkdir(parents=True,exist_ok=True)
+    server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT/'game')))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    url=f'http://127.0.0.1:{server.server_port}/'
+    report={'environment':'Chromium software WebGL; not Android device FPS','scenes':{},'errors':[]}
+    try:
+        async with async_playwright() as p:
+            browser=await p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required'])
+            ctx=await browser.new_context(viewport={'width':390,'height':844},device_scale_factor=1,has_touch=True,is_mobile=True,locale='en-US')
+            await ctx.add_init_script('('+SEED+')()')
+            async def offline(route):
+                if route.request.url.startswith(url): await route.continue_()
+                else: await route.abort()
+            await ctx.route('**/*',offline)
+            pg=await ctx.new_page()
+            pg.on('pageerror',lambda e: report['errors'].append(str(e)))
+            pg.on('console',lambda msg: report['errors'].append(msg.text) if msg.type=='error' and ('SofiaNights error' in msg.text or '3D shader link failed' in msg.text or '3D frame' in msg.text) else None)
+            await pg.goto(url,wait_until='domcontentloaded')
+            await pg.wait_for_function('!!window.__sn',timeout=60000)
+            await pg.wait_for_function("!document.getElementById('loading')",timeout=30000)
+            await pg.evaluate("""() => {
+              document.querySelectorAll('.modal-back').forEach(e=>e.remove());
+              __sn.UI.modals=0; __sn.UI.closeSheet(); __sn.UI.cancelBuild();
+              if(Sofia3D.running)__sn.UI.close3D();
+              __sn.game.t=0; __sn.game.weather='clear';
+              __sn.renderer.centerOn(48,48);
+            }""")
+            async def capture(name,canvas,require3d=False):
+                await pg.wait_for_timeout(1800)
+                if require3d:
+                    assert await pg.evaluate('Sofia3D.running && Sofia3D.ok'),f'{name}: WebGL fallback'
+                    diag=await pg.evaluate('Sofia3D.diag')
+                    assert not diag['fault'],f'{name}: renderer fault {diag["fault"]}'
+                    assert diag['chunks']>0 and diag['verts']>0,f'{name}: empty meshes'
+                else: diag=None
+                await pg.screenshot(path=str(out/(name+'.png')))
+                file=out/(name+'-canvas.png')
+                await pg.locator(canvas).screenshot(path=str(file))
+                im=Image.open(file).convert('RGB').resize((160,240))
+                # Nonblank detection on the actual canvas, not UI overlays.
+                colors=len(im.quantize(colors=32).getcolors())
+                spread=max(ImageStat.Stat(im).stddev)
+                assert colors>=8 and spread>=6,f'{name}: canvas nearly blank ({colors}, {spread})'
+                scene={'colors':colors,'spread':round(spread,2),'diag':diag,'perf':await pg.evaluate('__sn.perf.report()')}
+                if baseline:
+                    prev=baseline/file.name
+                    assert prev.is_file(),f'missing approved baseline {prev}'
+                    old=Image.open(prev).convert('RGB').resize(im.size)
+                    diff=ImageChops.difference(im,old)
+                    mae=sum(ImageStat.Stat(diff).mean)/3
+                    scene['baselineMAE']=round(mae,2)
+                    assert mae<=18,f'{name}: screenshot drift {mae:.1f} (review before approving a new baseline)'
+                report['scenes'][name]=scene
+            await capture('01-starter-2d','#game')
+            assert await pg.evaluate('__sn.UI.open3D(true)'), 'WebGL unavailable'
+            await capture('02-starter-3d','#gl3d',True)
+            state=await pg.evaluate("""() => ({
+              camera:{...Sofia3D.cam},
+              buildings:JSON.stringify(__sn.game.buildings.map(b=>[b.id,b.type,b.x,b.y,b.w,b.h])),
+              turn:__sn.game.turn, resources:JSON.stringify(__sn.game.res)
+            })""")
+            await pg.evaluate('__sn.UI.enterFirstPerson()')
+            assert await pg.evaluate('Sofia3D.firstPerson'), 'cannot enter walking'
+            await pg.evaluate("""() => {
+              SofiaWalk.heading(90,'native',performance.now());
+              SofiaWalk.steps(1);
+            }""")
+            await capture('03-walking-east','#gl3d',True)
+            await pg.evaluate('__sn.UI.exitFirstPerson()')
+            after=await pg.evaluate("""() => ({
+              camera:{...Sofia3D.cam},
+              buildings:JSON.stringify(__sn.game.buildings.map(b=>[b.id,b.type,b.x,b.y,b.w,b.h])),
+              turn:__sn.game.turn,resources:JSON.stringify(__sn.game.res)
+            })""")
+            assert state==after, 'camera switch mutated world or failed to restore overview'
+            assert not await pg.evaluate('Sofia3D.firstPerson'), 'walking failed to exit'
+            await pg.evaluate("""() => {
+              __sn.game.t=130; __sn.game.weather='rain';
+            }""")
+            await capture('04-rain-night','#gl3d',True)
+            await pg.evaluate('__sn.UI.close3D()')
+            await capture('05-return-2d','#game')
+            assert not report['errors'],report['errors']
+            await browser.close()
+    finally:
+        server.shutdown();server.server_close()
+        (out/'report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding='utf-8')
+    print('Visual smoke passed:',', '.join(report['scenes']))
+
+if __name__=='__main__':
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--out',type=pathlib.Path,default=ROOT/'dist'/'visual')
+    ap.add_argument('--baseline',type=pathlib.Path)
+    args=ap.parse_args()
+    asyncio.run(run(args.out,args.baseline))

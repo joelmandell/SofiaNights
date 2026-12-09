@@ -2,7 +2,7 @@ name: Signed Android APK release
 on:
   push:
     branches: [main]
-    paths: ['tools/build-apk.sh', '.github/workflows/apk-release.yml']
+    paths: ['tools/build-apk.sh']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,36 +13,14 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch and persist mapped Sofia signals if no snapshot is bundled
-        run: |
-          if grep -q 'SOFIA_SIGNAL_SNAPSHOT = null' game/js/signals-data.js; then
-            if python3 tools/update-signals.py; then
-              git config user.name 'github-actions[bot]'
-              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-              git add game/js/signals-data.js
-              git commit -m 'Bundle mapped Sofia OSM traffic signal snapshot'
-              git push origin HEAD:main
-            else
-              echo '::warning::OSM snapshot unavailable; using explicitly inferred signal fallback.'
-            fi
-          fi
-      - name: Fetch official static GTFS route index
-        run: |
-          if python3 tools/update-transit-routes.py; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add game/js/transit-routes-data.js
-            if ! git diff --cached --quiet; then
-              git commit -m 'Bundle official Sofia GTFS route ID index'
-              git push origin HEAD:main
-            fi
-          else
-            echo '::warning::Static GTFS unavailable; unknown route IDs remain explicit.'
-          fi
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -50,26 +28,47 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate immutable source and version
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python tools/verify-version.py
+          for f in game/js/*.js tools/test-*.js; do node --check "$f"; done
+          node tools/test-traffic.js
+          node tools/test-walk.js
+          node tools/test-live.js
+          node tools/test-phase1.js
+      - name: Install browser for visual smoke
+        run: |
+          python -m pip install playwright==1.51.0 pillow==11.1.0
+          python -m playwright install --with-deps chromium
+      - name: Visual regression gate
+        run: python tools/test-visual.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-visual
+          path: dist/visual/
+          if-no-files-found: warn
+      - name: Check official live transport feed (network smoke)
+        continue-on-error: true
+        run: node tools/test-live.js --live
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - name: Syntax and simulation regressions
-        run: |
-          for f in game/js/*.js tools/test-traffic.js tools/test-walk.js; do node --check "$f"; done
-          node tools/test-traffic.js
-          node tools/test-walk.js
-          node tools/test-live.js
-      - name: Check official live transport feed (network smoke)
-        continue-on-error: true
-        run: node tools/test-live.js --live
       - name: Build and verify signed APK
         run: |
           test -f android/keystore/sofianights.jks
           bash tools/build-apk.sh
           VERSION=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' tools/build-apk.sh)
           APK="SofiaNights-${VERSION}.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "dist/$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "dist/$APK" > dist/signature.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "dist/$APK" > dist/badging.txt
+          python tools/verify-version.py --badging dist/badging.txt
+          git diff --exit-code -- game tools android/AndroidManifest.xml
           (cd dist && sha256sum "$APK" > "$APK.sha256")
           echo "$VERSION" > dist/version.txt
           git rev-parse HEAD > dist/source.txt
@@ -81,6 +80,8 @@ jobs:
             dist/*.sha256
             dist/version.txt
             dist/source.txt
+            dist/signature.txt
+            dist/badging.txt
           if-no-files-found: error
   publish:
     needs: build
@@ -99,9 +100,10 @@ jobs:
         run: |
           VERSION=$(cat dist/version.txt)
           APK="SofiaNights-${VERSION}.apk"
+          test "$(cat dist/source.txt)" = "$GITHUB_SHA"
           (cd dist && sha256sum -c "$APK.sha256")
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" --target "$(cat dist/source.txt)" --title "SofiaNights $VERSION" --notes "Signed Android APK. Official GTFS realtime bus, trolleybus and tram GPS positions in all views; offline simulation fallback, route ID mapping and stale-feed detection. Simulation tests passed; physical Android sensor and visual testing remain outstanding."
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes "Signed APK from immutable source revision. Phase 1 contract and browser visual smoke gates passed. Physical Android performance and sensor checks remain manual."
