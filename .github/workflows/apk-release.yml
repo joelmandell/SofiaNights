@@ -2,7 +2,7 @@ name: Signed Android APK release
 on:
   push:
     branches: [main]
-    paths: ['tools/build-apk.sh']
+    paths: ['tools/build-apk.sh', '.github/workflows/apk-release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
@@ -85,7 +85,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
