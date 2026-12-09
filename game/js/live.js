@@ -81,9 +81,15 @@ const SofiaLive = {
   busy:false,pending:null,error:null,via:null,at:0,feedAt:0,count:0,timer:0,timeout:0,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,
   mode(routeId){
-    const m=/^(TB|TM|A)[-_ ]?([0-9]+[A-Za-zА-Яа-я]*)$/i.exec(routeId||'');
+    if(typeof routeId!=='string'||routeId.length>80)return null;
+    const routes=typeof SOFIA_TRANSIT_ROUTES==='undefined'?null:SOFIA_TRANSIT_ROUTES;
+    const mapped=routes&&Object.prototype.hasOwnProperty.call(routes,routeId)?routes[routeId]:null;
+    if(mapped)return {kind:mapped.kind,num:mapped.num,lineKnown:true};
+    const tram=typeof TRAM_ROUTES==='undefined'?null:TRAM_ROUTES.find(r=>r.id===routeId);
+    if(tram)return {kind:'tram',num:String(tram.num),lineKnown:true};
+    const m=/^(TB|TM|A)[-_ ]?[0-9]+[A-Za-zА-Яа-я]*$/i.exec(routeId);
     if(!m)return null;
-    return {kind:m[1].toUpperCase()==='TM'?'tram':m[1].toUpperCase()==='TB'?'trolleybus':'bus',num:m[2]};
+    return {kind:m[1].toUpperCase()==='TM'?'tram':m[1].toUpperCase()==='TB'?'trolleybus':'bus',num:routeId,lineKnown:false};
   },
   parse(buf,now=Date.now()){
     const feed=PB.decode(buf),header=PB.msg(feed,1);
@@ -107,7 +113,7 @@ const SofiaLive = {
       const key=mode.kind+':'+id;
       if(seen.has(key))continue;seen.add(key);coverage.add(mode.kind);
       const t=geoToTile(lat,lon),bearing=PB.num(pos,3),speed=PB.num(pos,5);
-      const route=mode.kind==='tram'?Trams.routeOf(mode.num):null;
+      const route=mode.kind==='tram'&&mode.lineKnown?Trams.routeOf(mode.num):null;
       rows.push({...mode,id:key,routeId,tripId:PB.str(trip,1),x:t.x,y:t.y,lat,lon,observedAt:at,
         bearing:Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing:null,
         speed:Number.isFinite(speed)&&speed>=0?speed:null,
@@ -133,6 +139,10 @@ const SofiaLive = {
       if(bearing===null&&old&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025)
         bearing=(Math.atan2(row.x-old.row.x,-(row.y-old.row.y))*180/Math.PI+360)%360;
       if(bearing===null&&old)bearing=old.row.bearing;
+      if(bearing===null&&row.kind==='tram'){
+        const rail=typeof RailGeometry!=='undefined'?RailGeometry.nearest(row.x,row.y):null;
+        if(rail)bearing=(Math.atan2(rail.ux,-rail.uy)*180/Math.PI+360)%360;
+      }
       if(bearing===null){
         const segments=StreetGeometry.nearby(row.x-.4,row.y-.4,row.x+.4,row.y+.4);
         let best=null,dist=Infinity;

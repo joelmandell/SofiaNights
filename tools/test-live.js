@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'../game/js');
+const names=["util","data","geo","tramroutes","roads","streets","trams","live"];
+const code=names.map(n=>fs.readFileSync(path.join(root,n+'.js'),'utf8')).join('\n');
+const prefix="const window={},document={};\n";
+const fixtureMap="const SOFIA_TRANSIT_ROUTES={A123:{kind:'bus',num:'84'},TB99:{kind:'trolleybus',num:'9'}};\n";
+const check="return (()=>{const assert=(x,m)=>{if(!x)throw Error(m)};\nconst bytes=(...a)=>Uint8Array.from(a.flatMap(x=>Array.from(typeof x==='number'?[x]:x)));\nfunction vi(n){const a=[];while(n>=128){a.push(n%128+128);n=Math.floor(n/128);}a.push(n);return a;}\nfunction v(f,n){return bytes(vi(f*8),vi(n));}\nfunction b(f,data){return bytes(vi(f*8+2),vi(data.length),data);}\nfunction s(f,str){return b(f,Array.from(str,c=>c.charCodeAt(0)));}\nfunction fl(f,n){const q=new Uint8Array(4);new DataView(q.buffer).setFloat32(0,n,true);return bytes(vi(f*8+5),q);}\nconst now=Date.now(),ts=Math.floor(now/1000);\nfunction entity(id,rid,x,y,stamp=ts,bearing=90){\n  const p=tileToGeo(x,y);\n  const position=bytes(fl(1,p.lat),fl(2,p.lon),...(bearing===null?[]:[fl(3,bearing)]),fl(5,5));\n  return b(2,bytes(s(1,'entity-'+id),b(4,bytes(b(1,bytes(s(1,'trip-'+id),s(5,rid))),b(2,position),v(5,stamp),b(8,s(1,id))))));\n}\nfunction feed(rows,stamp=ts){return bytes(b(1,bytes(s(1,'2.0'),v(3,stamp))),...rows);}\nconst raw=feed([entity('t1','TM27',48,48),entity('b1','A123',49,49),entity('b1','A123',49,49),entity('tb','TB99',50,50),entity('out','A123',110,50),entity('old','A123',48,48,ts-120),entity('metro','M1',48,48)]);\nconst p=SofiaLive.parse(raw,now);\nassert(p.rows.length===4,'dedup/stale/mode filter '+p.rows.length);\nassert(p.rows.find(r=>r.id==='tram:t1').num==='1','internal tram ID not resolved');\nassert(p.rows.find(r=>r.id==='bus:b1').num==='84','static bus ID not resolved');\nassert(p.rows.find(r=>r.id==='trolleybus:tb').num==='9','static trolleybus ID not resolved');\nassert(SofiaLive.mode('A98765').lineKnown===false,'guessed unknown line number');\nSofiaLive.apply(p,now);\nassert(SofiaLive.list(undefined,now).length===3,'off-board vehicle visible');\nassert(SofiaLive.covered('bus',now)&&SofiaLive.covered('tram',now),'coverage missing');\nassert(SofiaLive.list('bus',now)[0].dx>.99,'east bearing wrong');\nconst updated=SofiaLive.parse(feed([entity('t1','TM27',48.2,48),entity('b1','A123',49.2,49),entity('tb','TB99',50,50,ts,null)]),now+1000);\nSofiaLive.apply(updated,now+1000);\nconst before=SofiaLive.list('bus',now+1000)[0],after=SofiaLive.list('bus',now+3000)[0];\nassert(Math.abs(before.x-49)<.03&&Math.abs(after.x-49.2)<.03,'interpolation does not converge to GPS');\nassert(!SofiaLive.covered('bus',now+120000)&&SofiaLive.list(undefined,now+120000).length===0,'stale positions kept');\nlet invalid=false;try{SofiaLive.parse(feed([entity('x','A123',48,48)],ts-120),now)}catch(e){invalid=true;}\nassert(invalid,'stale header accepted');\ninvalid=false;try{PB.decode(Uint8Array.from([10,99,1]))}catch(e){invalid=true;}assert(invalid,'truncated protobuf accepted');\nreturn {decoded:p.rows.length,inBoard:3,routeNumbers:p.rows.map(r=>r.num),staleRejected:invalid};})();";
+console.log('Live transport fixture passed:',new Function(prefix+fixtureMap+code+'\n'+check)());
+if(process.argv.includes('--live')){
+  (async()=>{
+    const index=fs.readFileSync(path.join(root,'transit-routes-data.js'),'utf8');
+    const parse=new Function(prefix+index+code+'\nreturn (buf)=>{const s=SofiaLive.parse(buf);SofiaLive.apply(s);return {total:s.rows.length,known:s.rows.filter(v=>v.lineKnown).length,byMode:Object.fromEntries(["tram","bus","trolleybus"].map(k=>[k,s.rows.filter(v=>v.kind===k).length])),inBoard:SofiaLive.status()};};')();
+    const res=await fetch('https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions',{signal:AbortSignal.timeout(18000)});
+    if(!res.ok)throw Error('HTTP '+res.status);
+    const report=parse(new Uint8Array(await res.arrayBuffer()));
+    if(!report.total)throw Error('no recognised fresh surface vehicles');
+    console.log('Official Sofia GTFS-RT smoke:',JSON.stringify(report));
+  })().catch(e=>{console.error('Live feed smoke failed:',e.message);process.exitCode=1;});
+}
