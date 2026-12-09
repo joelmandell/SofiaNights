@@ -95,10 +95,10 @@ const Sofia3D = (() => {
       gl_Position = uMVP * vec4(aPos, 1.0);
     }`;
   // Same lighting and fog as the city, with three canonical pose buffers.
-  const PED_GPU_VERT=VERT.replace('attribute vec3 aNrm;', 'attribute vec3 aNrm; attribute vec3 aNextPos; attribute vec3 aNextNrm; attribute vec3 aIdlePos; attribute vec3 aIdleNrm; uniform vec2 uPoseBlend; uniform vec3 uPoseOrigin; uniform vec2 uPoseYaw;')
+  const PED_GPU_VERT=VERT.replace('attribute vec3 aNrm;', 'attribute vec3 aNrm; attribute vec3 aNextPos; attribute vec3 aNextNrm; attribute vec3 aIdlePos; attribute vec3 aIdleNrm; uniform vec2 uPoseBlend; uniform vec3 uPoseOrigin; uniform vec2 uPoseYaw; uniform float uPoseScale;')
     .replace('vec3 n = normalize(aNrm);', `vec3 p = mix(aIdlePos,mix(aPos,aNextPos,uPoseBlend.x),uPoseBlend.y);
       vec3 q = mix(aIdleNrm,mix(aNrm,aNextNrm,uPoseBlend.x),uPoseBlend.y);
-      vec3 wp = uPoseOrigin + vec3(p.x*uPoseYaw.x+p.z*uPoseYaw.y,p.y,-p.x*uPoseYaw.y+p.z*uPoseYaw.x);
+      vec3 wp = uPoseOrigin + uPoseScale*vec3(p.x*uPoseYaw.x+p.z*uPoseYaw.y,p.y,-p.x*uPoseYaw.y+p.z*uPoseYaw.x);
       vec3 n = normalize(vec3(q.x*uPoseYaw.x+q.z*uPoseYaw.y,q.y,-q.x*uPoseYaw.y+q.z*uPoseYaw.x));`)
     .replace('vPos = aPos;', 'vPos = wp;').replaceAll('vec4(aPos, 1.0)', 'vec4(wp, 1.0)');
   const FRAG = `
@@ -2739,6 +2739,11 @@ const Sofia3D = (() => {
   function walkerMesh(p,lod) {
     const d=dressFor(p),phase=SofiaPedRig.frames(p.ph);
     const gait=SofiaPedRig.gait(p.gait??(p.idle?0:1));
+    // Imported frames share geometry across people; actions retain the jointed fallback.
+    if(lod==='near'&&!(p.photo>0)&&!d.umbrella){
+      const model=SofiaActorAssets.registry.pedestrian(p.seed,d.coat?'winter':'summer');
+      if(model){pedStats.importedActors=(pedStats.importedActors||0)+1;const scale=PED_S*.96*(p.hgt||1);return {a:model.frames[phase.a],b:model.frames[phase.b],idle:model.idle,t:phase.t,gait,scale};}
+    }
     const base=d.key+'|'+(p.photo>0?'p':'-')+'|'+lod;
     let cache=pedMeshes.get(p);
     if(!cache||cache.base!==base){cache={base,frames:new Map(),idle:null};pedMeshes.set(p,cache);}
@@ -2770,7 +2775,7 @@ const Sofia3D = (() => {
     if(mesh.a.length!==mesh.b.length||mesh.a.length!==mesh.idle.length)return false;
     const buffers=pedGpuCache.acquire([mesh.a,mesh.b,mesh.idle]);if(!buffers)return false;
     const yaw=Math.atan2(p.fx||0,p.fy??1);
-    gpuPeds.push({buffers,n:mesh.a.length/10,t:mesh.t,gait:mesh.gait,
+    gpuPeds.push({buffers,n:mesh.a.length/10,t:mesh.t,gait:mesh.gait,scale:mesh.scale||1,
       origin:[p.x,StreetGeometry.carriageway(p.x,p.y)?.033:.014,p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
     return true;
   }
@@ -2783,14 +2788,14 @@ const Sofia3D = (() => {
       const [a,b,c]=p.buffers;
       attr(a,l.pos,3,0);attr(a,l.nrm,3,12);attr(a,l.col,3,24);attr(a,l.em,1,36);
       attr(b,l.nextPos,3,0);attr(b,l.nextNrm,3,12);attr(c,l.idlePos,3,0);attr(c,l.idleNrm,3,12);
-      gl.uniform2f(l.blend,p.t,p.gait);gl.uniform3fv(l.origin,p.origin);gl.uniform2fv(l.yaw,p.yaw);
+      gl.uniform2f(l.blend,p.t,p.gait);gl.uniform3fv(l.origin,p.origin);gl.uniform2fv(l.yaw,p.yaw);gl.uniform1f(l.scale,p.scale);
       gl.drawArrays(gl.TRIANGLES,0,p.n);drawCalls++;
     }
     for(const k of ['pos','nrm','col','em','nextPos','nextNrm','idlePos','idleNrm'])gl.disableVertexAttribArray(l[k]);
   }
   function emitWalker(mesh,x,z,p) {
     const v=mesh.a,w=v.length===mesh.b.length?mesh.b:v,t=mesh.t;
-    const idle=v.length===mesh.idle.length?mesh.idle:v,gait=mesh.gait;
+    const idle=v.length===mesh.idle.length?mesh.idle:v,gait=mesh.gait,scale=mesh.scale||1;
     const yaw=Math.atan2(p.fx||0,p.fy??1),co=Math.cos(yaw),si=Math.sin(yaw);
     const y0=StreetGeometry.carriageway(x,z)?.033:.014;
     const need=pedN+v.length;
@@ -2806,7 +2811,7 @@ const Sofia3D = (() => {
     for (let i = 0; i < v.length; i += 10) {
       const px=lerp(idle[i],lerp(v[i],w[i],t),gait),py=lerp(idle[i+1],lerp(v[i+1],w[i+1],t),gait),pz=lerp(idle[i+2],lerp(v[i+2],w[i+2],t),gait);
       const nx=lerp(idle[i+3],lerp(v[i+3],w[i+3],t),gait),ny=lerp(idle[i+4],lerp(v[i+4],w[i+4],t),gait),nz=lerp(idle[i+5],lerp(v[i+5],w[i+5],t),gait),len=Math.hypot(nx,ny,nz)||1;
-      b[j]=x+px*co+pz*si;b[j+1]=y0+py;b[j+2]=z-px*si+pz*co;
+      b[j]=x+scale*(px*co+pz*si);b[j+1]=y0+scale*py;b[j+2]=z+scale*(-px*si+pz*co);
       b[j+3]=(nx*co+nz*si)/len;b[j+4]=ny/len;b[j+5]=(-nx*si+nz*co)/len;
       b[j + 6] = v[i + 6]; b[j + 7] = v[i + 7]; b[j + 8] = v[i + 8]; b[j + 9] = v[i + 9];
       j += 10;
@@ -3053,7 +3058,17 @@ const Sofia3D = (() => {
     const commercial=kind==='van'||kind==='semi',truck=kind==='semi',lit=sun.night>.25;
     const profile=SofiaVehicles.variant(kind,travel?.variant);
     const belt=base+profile.belt,roof=base+H*profile.height;
-    const near=Math.hypot(px-cam.tx,pz-cam.tz)<Math.max(14,cam.dist*.7);
+    const distance=Math.hypot(px-cam.tx,pz-cam.tz),near=distance<Math.max(14,cam.dist*.7);
+    const imported=distance<5?SofiaActorAssets.registry.vehicle(kind,profile.id):null;
+    if(imported){
+      const a=imported.vertices,h=H*profile.height*WorldScale.vehicleHeightFactor(kind);
+      for(let i=0;i<a.length;i+=10){
+        const x=a[i]*W,y=a[i+1]*h,z=a[i+2]*L;
+        let nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L;const n=Math.hypot(nx,ny,nz)||1;
+        out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
+      }
+      lastTraffic.imported=(lastTraffic.imported||0)+1;return;
+    }
     const ring=(l,w,y,b=profile.bevel,c=0)=>vehicleRing(F,l,w,y,b,c);
     const bottom=ring(L*.95,W*.88,base+.029),shoulder=ring(L,W,belt-.023),top=ring(L*.94,W*.92,belt);
     vehicleSkin(bottom,shoulder,col);vehicleSkin(shoulder,top,shade(col,1.04));vehicleCap(top,shade(col,1.08));
@@ -4908,7 +4923,7 @@ const Sofia3D = (() => {
       try{
         if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=8){
           pedGpuProg=link(PED_GPU_VERT,FRAG);pedGpuLoc={};
-          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw'};
+          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale'};
           for(const [k,n] of Object.entries(uniformKeys))pedGpuLoc[k]=gl.getUniformLocation(pedGpuProg,n);
           const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',nextPos:'aNextPos',nextNrm:'aNextNrm',idlePos:'aIdlePos',idleNrm:'aIdleNrm'};
           for(const [k,n] of Object.entries(attrs)){pedGpuLoc[k]=gl.getAttribLocation(pedGpuProg,n);if(pedGpuLoc[k]<0)throw Error('missing pose attribute '+n);}
@@ -5098,7 +5113,7 @@ const Sofia3D = (() => {
         canvas: canvas ? [canvas.width, canvas.height] : null,
         dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
         lastBuild: lastBuildMs,
-        performance:SofiaPerf.report(),gpuPose:{ready:!!pedGpuCache,...(pedGpuCache?pedGpuCache.stats():{})},
+        performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),gpuPose:{ready:!!pedGpuCache,...(pedGpuCache?pedGpuCache.stats():{})},
         scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},
         ua: navigator.userAgent
       };

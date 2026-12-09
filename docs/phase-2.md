@@ -52,3 +52,8 @@ This is a procedural rig and pose interpolation foundation, not imported skinned
 - 18 original vegetation recipes in linden, chestnut, conifer and shrub families. Near foliage has multiple rounded crowns and visible trunks; far geometry uses fewer lobes and segments. Existing vegetation positions select stable recipes, with no change to the road mask.
 - 42 furniture recipes (six each of benches, lamps, shelters, bins, planters, bollards and fountains). Dedicated decorations and the park/garden/plaza geometry use them; automatic transit stop placement remains unchanged. New decoration variants reuse the saved variant field. Furniture remains inside existing plots, rather than introducing obstacles on the pedestrian network.
 - These are procedural authored recipes, not scans or imported models of specific Sofia street furniture. The 2D board remains on its legacy artwork. Contract tests check all 60 unique recipes and near/far geometry parameters.
+
+## Imported actor runtime (seventh slice)
+
+- The GLB reader validates up to twelve POSITION/NORMAL morph targets with a 3,000-triangle actor budget. A shared, lazy actor registry normalizes imported pedestrian pose packs and vehicle bodies, reuses pose arrays across characters, and falls back to procedural geometry on absent, invalid or failed assets. Near pedestrian animation uses the existing CPU/GPU pose blending path, including per-person height. Near imported vehicles fit existing collision footprints and use baked colours.
+- The checked-in manifest is empty until reviewed Blender models are installed. No new imported actor files ship in this commit. This is a baked-pose runtime, not a general glTF joints/weights, texture, or animation-scene renderer.

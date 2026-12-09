@@ -68,6 +68,16 @@ const SofiaGltf = (() => {
     if(out.idx) for(const i of out.idx.data) if(i>=out.count) throw new Error('index outside vertex range');
     out.tris = out.idx ? out.idx.data.length / 3 : out.count / 3;
     if(!Number.isInteger(out.tris)||out.tris<1) throw new Error('invalid triangle count');
+    // Bounded single-primitive morph targets for baked actor poses.
+    if(prim.targets!==undefined){
+      if(!Array.isArray(prim.targets)||prim.targets.length<1||prim.targets.length>12||out.tris>3000||!out.nrm)throw Error('unsupported actor morph pack');
+      out.targets=prim.targets.map(t=>{
+        if(!t||Object.keys(t).some(k=>k!=='POSITION'&&k!=='NORMAL'))throw Error('unsupported morph attribute');
+        const p=read(doc,bin,t.POSITION),n=read(doc,bin,t.NORMAL);
+        for(const a of [p,n])if(a.n!==3||a.data.length!==out.count*3||!(a.data instanceof Float32Array)||a.normalized||!a.data.every(Number.isFinite))throw Error('invalid actor morph delta');
+        return {pos:p.data,nrm:n.data};
+      });
+    }
     /* the model's own size, so it can be fitted to a plot without guessing */
     let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     for (let i = 0; i < out.pos.data.length; i += 3) {
@@ -78,6 +88,7 @@ const SofiaGltf = (() => {
         if (v > hi[k]) hi[k] = v;
       }
     }
+    out.min=lo;out.max=hi;
     out.size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
     if(out.size[0]<=0||out.size[2]<=0) throw new Error('empty horizontal model bounds');
     out.centre = [(hi[0] + lo[0]) / 2, (hi[2] + lo[2]) / 2];
@@ -105,7 +116,7 @@ const SofiaGltf = (() => {
 
   return {
     parse,
-    load(url) {
+    load(url,retain=true) {
       if (cache.has(url)) return cache.get(url);
       if ((retryAfter.get(url)||0)>Date.now()) return Promise.resolve(null);
       retryAfter.delete(url);
@@ -121,7 +132,7 @@ const SofiaGltf = (() => {
           retryAfter.set(url,Date.now()+60000);
           return null;
         });
-      cache.set(url, p);
+      if(retain)cache.set(url, p);
       return p;
     }
   };

@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.join(__dirname,'../game/js');
+const code=['gltf','actorassets'].map(n=>fs.readFileSync(path.join(root,n+'.js'),'utf8')).join('\n');
+const {G,A}=new Function(code+'\nreturn {G:SofiaGltf,A:SofiaActorAssets};')();
+function fixture(morph=true){
+ const p=[-.2,0,-.1,.2,0,.1,0,1.7,0],n=[0,0,1,0,0,1,0,0,1],c=[.3,.4,.5,.3,.4,.5,.7,.5,.4];
+ const buffers=[],accessors=[],views=[];
+ function add(a){const b=Buffer.alloc(a.length*4);a.forEach((v,i)=>b.writeFloatLE(v,i*4));views.push({buffer:0,byteOffset:buffers.reduce((s,b)=>s+b.length,0),byteLength:b.length});buffers.push(b);accessors.push({bufferView:views.length-1,componentType:5126,count:3,type:'VEC3'});return accessors.length-1;}
+ const prim={attributes:{POSITION:add(p),NORMAL:add(n),COLOR_0:add(c)},mode:4};
+ if(morph)prim.targets=Array.from({length:12},(_,i)=>({POSITION:add([0,0,i*.003,0,0,-i*.003,0,0,0]),NORMAL:add(n.map(()=>0))}));
+ const bin=Buffer.concat(buffers),doc={asset:{version:'2.0'},meshes:[{primitives:[prim]}],buffers:[{byteLength:bin.length}],bufferViews:views,accessors};
+ let js=Buffer.from(JSON.stringify(doc));js=Buffer.concat([js,Buffer.alloc((4-js.length%4)%4,32)]);
+ const header=Buffer.alloc(12);header.writeUInt32LE(0x46546c67);header.writeUInt32LE(2,4);header.writeUInt32LE(12+8+js.length+8+bin.length,8);
+ const chunk=(type,b)=>{const h=Buffer.alloc(8);h.writeUInt32LE(b.length);h.writeUInt32LE(type,4);return Buffer.concat([h,b]);};
+ const bytes=Buffer.concat([header,chunk(0x4e4f534a,js),chunk(0x004e4942,bin)]);return G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+}
+async function run(){
+ const m=fixture(),p=A.pedestrian(m);assert.equal(p.frames.length,12);assert.equal(p.idle.length,30);
+ assert.equal(p.idle[21],1);assert.notEqual(p.frames[11][2],p.idle[2]);
+ const v=A.vehicle(fixture(false));assert.equal(v.vertices[0],-1);assert.equal(v.vertices[21],1);
+ assert.throws(()=>A.vehicle(m),/static/);assert.throws(()=>A.pedestrian(fixture(false)),/twelve/);
+ let loads=0;const r=A.create({pedestrians:[{id:'one',file:'one.glb',season:'summer'},{id:'bad',file:'../bad.glb',season:'winter'}]},async()=>{loads++;return m;});
+ assert.equal(r.pedestrian(.1,'winter'),null);assert.equal(r.pedestrian(.1,'summer'),null);r.pedestrian(.1,'summer');
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(loads,1);assert.equal(r.stats().ready,1);assert.equal(r.pedestrian(.1,'summer'),r.pedestrian(.1,'summer'));
+ let tick=0,attempt=0;const fail=A.create({pedestrians:[{id:'one',file:'one.glb',season:'summer'}]},async()=>{attempt++;throw Error('unavailable');},()=>tick);
+ fail.pedestrian(.1,'summer');await new Promise(resolve=>setImmediate(resolve));fail.pedestrian(.1,'summer');assert.equal(attempt,1);
+ tick=60001;fail.pedestrian(.1,'summer');await new Promise(resolve=>setImmediate(resolve));assert.equal(attempt,2);
+ console.log('Imported actor contracts passed: standard GLB pose deltas, shared frames, static bounds and retry fallback');
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});
