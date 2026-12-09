@@ -4,7 +4,9 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const game=path.join(__dirname,'../game'),folder=path.join(game,'assets/actors');
 const js=n=>fs.readFileSync(path.join(game,'js',n+'.js'),'utf8');
-const {G,V,A,M}=new Function([js('gltf'),js('actorassets'),js('vehicleassets'),js('imported-assets')].join('\n')+'\nreturn {G:SofiaGltf,V:SofiaVehicles,A:SofiaActorAssets,M:SofiaActorManifest};')();
+// actorassets initializes its registry from SofiaActorManifest at evaluation
+// time, so the generated manifest must be evaluated before the registry.
+const {G,V,A,M}=new Function([js('gltf'),js('imported-assets'),js('actorassets'),js('vehicleassets')].join('\n')+'\nreturn {G:SofiaGltf,V:SofiaVehicles,A:SofiaActorAssets,M:SofiaActorManifest};')();
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const source=JSON.parse(fs.readFileSync(path.join(folder,'reviewed-manifest.json'),'utf8'));
 const records=[],ids=new Set(),files=new Set(),hashes=new Set(),profiles=new Set(),shapes=new Map();

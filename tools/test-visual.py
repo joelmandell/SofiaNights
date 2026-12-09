@@ -101,13 +101,29 @@ async def run(out, baseline):
             await pg.evaluate('__sn.UI.enterFirstPerson()')
             assert await pg.evaluate('Sofia3D.firstPerson'), 'cannot enter walking'
             await pg.evaluate("""() => {
+              window.__safeReviewPedPoint=(x,y,radius=.75)=>{
+                const R=__sn.renderer;
+                const safe=(a,b)=>R.walkableDisc(a,b,.35)&&!R.onCarriageway(a,b)&&!R.onTrack(a,b)&&
+                  !R.vehicleAt(a,b,.20)&&!R.vehicleNear(a,b,.65);
+                if(safe(x,y))return {x,y};
+                for(let r=.12;r<=radius;r+=.12)for(let i=0;i<24;i++){
+                  const a=i*Math.PI/12,px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;
+                  if(safe(px,py))return {x:px,y:py};
+                }
+                return null;
+              };
+            }""")
+            await pg.evaluate("""() => {
               SofiaWalk.heading(90,'native',performance.now());
               SofiaWalk.steps(1);
             }""")
             await capture('03-walking-east','#gl3d',True)
             # Force an isolated nearby walker for a GPU pose shader smoke check.
             await pg.evaluate("""() => {
-              const q=SofiaWalk.pose,r=__sn.renderer,p=r.makePed(q.x+Math.sin(q.heading)*.75,q.y-Math.cos(q.heading)*.75);
+              const q=SofiaWalk.pose,r=__sn.renderer;
+              const spot=window.__safeReviewPedPoint(q.x+Math.sin(q.heading)*.9,q.y-Math.cos(q.heading)*.9);
+              if(!spot)throw Error('no safe sidewalk point for close imported walker');
+              const p=r.makePed(spot.x,spot.y);
               p.sp=0;p.tx=p.x;p.ty=p.y;p.gait=0;r.peds.push(p);
             }""")
             await capture('phase2-walker-close','#gl3d',True)
@@ -123,14 +139,21 @@ async def run(out, baseline):
             # A second, moving walker: the idle close-up above cannot show the
             # revised knee/foot phase that fixes the old kicking gait.
             await pg.evaluate("""() => {
-              const q=SofiaWalk.pose,r=__sn.renderer,p=r.makePed(q.x+Math.sin(q.heading)*1.1,q.y-Math.cos(q.heading)*1.1);
-              p.sp=1;p.gait=1;p.tx=p.x+Math.sin(q.heading)*2.2;p.ty=p.y-Math.cos(q.heading)*2.2;
+              const q=SofiaWalk.pose,r=__sn.renderer,h=q.heading;
+              const spot=window.__safeReviewPedPoint(q.x+Math.sin(h)*1.25,q.y-Math.cos(h)*1.25,1.1);
+              if(!spot)throw Error('no safe sidewalk point for moving imported walker');
+              const p=r.makePed(spot.x,spot.y),goal=window.__safeReviewPedPoint(p.x+Math.sin(h)*1.1,p.y-Math.cos(h)*1.1,1.1);
+              if(!goal)throw Error('no safe route target for moving imported walker');
+              p.sp=1;p.gait=1;p.tx=goal.x;p.ty=goal.y;
               p.idle=false;r.peds.push(p);
             }""")
             await capture('phase2-walker-walk','#gl3d',True)
             # Controlled close action actor, not a random tourist encounter.
             await pg.evaluate("""() => {
-              const q=SofiaWalk.pose,r=__sn.renderer,p=r.makePed(q.x+Math.sin(q.heading)*.68,q.y-Math.cos(q.heading)*.68);
+              const q=SofiaWalk.pose,r=__sn.renderer,h=q.heading;
+              const spot=window.__safeReviewPedPoint(q.x+Math.sin(h)*.9,q.y-Math.cos(h)*.9);
+              if(!spot)throw Error('no safe sidewalk point for photo actor');
+              const p=r.makePed(spot.x,spot.y);
               p.seed=.12;p.state='photo';p.timer=20;p.photo=20;p.photoBlend=1;p.sp=0;p.gait=0;
               r.peds.push(p);window.__phase2ActionPed=p;
             }""")

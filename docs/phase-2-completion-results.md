@@ -87,6 +87,19 @@ be preserved. LODs, morph frames, recolours and synthetic fixtures do not count.
 
 - Added automated shipped-asset inventory (per-ID SHA-256, geometry-only rounded-coordinate hash, bytes, triangles, rig, clip names, dimensions, provenance and orphan checks), published by CI. It rejects exact shape duplicates rather than treating every distinct file as unique art. Added controlled weighted photo/umbrella browser scenes and the physical device QA checklist in docs/phase-2-device-qa.md. User art approval and physical Android testing remain blocked; the inventory does not imply visual similarity approval.
 
-## Paused for all-phase CLI handover
+## All-phase continuation — 9 December 2026
 
-The owner has requested to pause chat implementation and continue from Codex CLI. At source 803cc3c the latest inventory CI fails on a temporal-dead-zone error (SofiaActorManifest referenced before initialization in tools/phase2-inventory.js); fix ordering and rerun full audit and visual suite before proceeding. No application changes were made by the handover. See [master handover](living-sofia-master-handover.md) and [CLI prompt](living-sofia-master-prompt.txt) for remaining phases, mandatory Blender/emulator evidence and newly authorized per-phase signed APK/GitHub releases. Prior no-release instructions no longer apply to completed phases under the new plan.
+The owner continued implementation under the all-phase authorization in the
+[master handover](living-sofia-master-handover.md) and
+[CLI prompt](living-sofia-master-prompt.txt). This historical ledger's earlier
+branch and no-release instructions describe the prior checkpoint only.
+
+At baseline `580954024915b0ecf51c1705f4c53f6011504032`, the inventory CI TDZ
+failure was reproduced and fixed by loading `imported-assets.js` before
+`actorassets.js`. CI visual, contract and emulator evidence are tracked in the
+[current Phase 2 results](phase-2-results.md) and
+[persistent Living Sofia ledger](living-sofia-progress.md). Phase 2 remains a
+release candidate until the clean all-asset Blender gallery is fully inspected,
+the final regression gate is green, and the signed APK release is published
+and verified. Earlier candidate gallery captures that include Blender startup
+meshes are explicitly rejected as visual evidence.
