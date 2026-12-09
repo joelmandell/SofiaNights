@@ -4,118 +4,576 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "ped-summer-01",
       "file": "ped-summer-01.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-02",
       "file": "ped-summer-02.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-03",
       "file": "ped-summer-03.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-04",
       "file": "ped-summer-04.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-winter-01",
       "file": "ped-winter-01.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-02",
       "file": "ped-winter-02.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-summer-05",
+      "file": "ped-summer-05.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-06",
+      "file": "ped-summer-06.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-07",
+      "file": "ped-summer-07.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-08",
+      "file": "ped-summer-08.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-09",
+      "file": "ped-summer-09.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-10",
+      "file": "ped-summer-10.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-11",
+      "file": "ped-summer-11.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-12",
+      "file": "ped-summer-12.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-13",
+      "file": "ped-summer-13.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-14",
+      "file": "ped-summer-14.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-15",
+      "file": "ped-summer-15.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-16",
+      "file": "ped-summer-16.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-17",
+      "file": "ped-summer-17.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-18",
+      "file": "ped-summer-18.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-19",
+      "file": "ped-summer-19.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-20",
+      "file": "ped-summer-20.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-21",
+      "file": "ped-summer-21.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-22",
+      "file": "ped-summer-22.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-23",
+      "file": "ped-summer-23.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-summer-24",
+      "file": "ped-summer-24.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "summer"
+    },
+    {
+      "id": "ped-winter-03",
+      "file": "ped-winter-03.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-04",
+      "file": "ped-winter-04.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-05",
+      "file": "ped-winter-05.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-06",
+      "file": "ped-winter-06.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-07",
+      "file": "ped-winter-07.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-08",
+      "file": "ped-winter-08.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-09",
+      "file": "ped-winter-09.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-10",
+      "file": "ped-winter-10.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-11",
+      "file": "ped-winter-11.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "season": "winter"
+    },
+    {
+      "id": "ped-winter-12",
+      "file": "ped-winter-12.glb",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
       "license": "CC0-1.0",
       "season": "winter"
     }
   ],
   "vehicles": [
     {
-      "id": "car-sedan",
-      "file": "car-sedan.glb",
+      "id": "car-classic-saloon",
+      "file": "car-classic-saloon.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
       "kind": "sedan",
       "profile": "classic-saloon"
     },
     {
-      "id": "car-hatch",
-      "file": "car-hatch.glb",
+      "id": "car-executive-saloon",
+      "file": "car-executive-saloon.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "sedan",
+      "profile": "executive-saloon"
+    },
+    {
+      "id": "car-compact-saloon",
+      "file": "car-compact-saloon.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "sedan",
+      "profile": "compact-saloon"
+    },
+    {
+      "id": "car-estate",
+      "file": "car-estate.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "sedan",
+      "profile": "estate"
+    },
+    {
+      "id": "car-sport-coupe",
+      "file": "car-sport-coupe.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "sedan",
+      "profile": "sport-coupe"
+    },
+    {
+      "id": "car-liftback",
+      "file": "car-liftback.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "sedan",
+      "profile": "liftback"
+    },
+    {
+      "id": "car-city-hatch",
+      "file": "car-city-hatch.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
       "kind": "hatch",
       "profile": "city-hatch"
     },
     {
-      "id": "car-van",
-      "file": "car-van.glb",
+      "id": "car-compact-three-door",
+      "file": "car-compact-three-door.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
-      "kind": "van",
-      "profile": "delivery-van"
+      "kind": "hatch",
+      "profile": "compact-three-door"
     },
     {
-      "id": "car-taxi",
-      "file": "car-taxi.glb",
+      "id": "car-five-door",
+      "file": "car-five-door.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "hatch",
+      "profile": "five-door"
+    },
+    {
+      "id": "car-crossover",
+      "file": "car-crossover.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "hatch",
+      "profile": "crossover"
+    },
+    {
+      "id": "car-mini-mpv",
+      "file": "car-mini-mpv.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "hatch",
+      "profile": "mini-mpv"
+    },
+    {
+      "id": "car-sport-hatch",
+      "file": "car-sport-hatch.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "hatch",
+      "profile": "sport-hatch"
+    },
+    {
+      "id": "car-city-taxi",
+      "file": "car-city-taxi.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
       "kind": "taxi",
       "profile": "city-taxi"
     },
     {
-      "id": "car-police",
-      "file": "car-police.glb",
+      "id": "car-estate-taxi",
+      "file": "car-estate-taxi.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "taxi",
+      "profile": "estate-taxi"
+    },
+    {
+      "id": "car-patrol-saloon",
+      "file": "car-patrol-saloon.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
       "kind": "police",
       "profile": "patrol-saloon"
     },
     {
-      "id": "car-semi",
-      "file": "car-semi.glb",
+      "id": "car-patrol-estate",
+      "file": "car-patrol-estate.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "police",
+      "profile": "patrol-estate"
+    },
+    {
+      "id": "car-delivery-van",
+      "file": "car-delivery-van.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "van",
+      "profile": "delivery-van"
+    },
+    {
+      "id": "car-minibus",
+      "file": "car-minibus.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "van",
+      "profile": "minibus"
+    },
+    {
+      "id": "car-high-roof-van",
+      "file": "car-high-roof-van.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "van",
+      "profile": "high-roof-van"
+    },
+    {
+      "id": "car-compact-van",
+      "file": "car-compact-van.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "van",
+      "profile": "compact-van"
+    },
+    {
+      "id": "car-service-van",
+      "file": "car-service-van.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "van",
+      "profile": "service-van"
+    },
+    {
+      "id": "car-crew-van",
+      "file": "car-crew-van.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "van",
+      "profile": "crew-van"
+    },
+    {
+      "id": "car-box-truck",
+      "file": "car-box-truck.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
       "kind": "semi",
       "profile": "box-truck"
     },
     {
-      "id": "bus-city",
-      "file": "bus-city.glb",
+      "id": "car-regional-truck",
+      "file": "car-regional-truck.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "semi",
+      "profile": "regional-truck"
+    },
+    {
+      "id": "car-high-cab-truck",
+      "file": "car-high-cab-truck.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "semi",
+      "profile": "high-cab-truck"
+    },
+    {
+      "id": "car-compact-cab-truck",
+      "file": "car-compact-cab-truck.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "semi",
+      "profile": "compact-cab-truck"
+    },
+    {
+      "id": "bus-city-bus",
+      "file": "bus-city-bus.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
       "kind": "bus",
       "profile": "city-bus"
     },
     {
-      "id": "trolleybus-city",
-      "file": "trolleybus-city.glb",
+      "id": "bus-midibus",
+      "file": "bus-midibus.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "bus",
+      "profile": "midibus"
+    },
+    {
+      "id": "bus-low-floor-rigid",
+      "file": "bus-low-floor-rigid.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "bus",
+      "profile": "low-floor-rigid"
+    },
+    {
+      "id": "bus-suburban-body",
+      "file": "bus-suburban-body.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "bus",
+      "profile": "suburban-body"
+    },
+    {
+      "id": "bus-articulated-inspired",
+      "file": "bus-articulated-inspired.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "bus",
+      "profile": "articulated-inspired"
+    },
+    {
+      "id": "bus-city-trolley",
+      "file": "bus-city-trolley.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
       "kind": "trolleybus",
       "profile": "city-trolley"
     },
     {
-      "id": "tram-city",
-      "file": "tram-city.glb",
+      "id": "bus-modern-trolley",
+      "file": "bus-modern-trolley.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "trolleybus",
+      "profile": "modern-trolley"
+    },
+    {
+      "id": "bus-articulated-trolley",
+      "file": "bus-articulated-trolley.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "trolleybus",
+      "profile": "articulated-trolley"
+    },
+    {
+      "id": "tram-city-tram",
+      "file": "tram-city-tram.glb",
       "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
       "license": "MIT",
       "kind": "tram",
       "profile": "city-tram"
+    },
+    {
+      "id": "tram-older-bogie",
+      "file": "tram-older-bogie.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "tram",
+      "profile": "older-bogie"
+    },
+    {
+      "id": "tram-modern-low-floor",
+      "file": "tram-modern-low-floor.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "tram",
+      "profile": "modern-low-floor"
+    },
+    {
+      "id": "tram-multi-section-a",
+      "file": "tram-multi-section-a.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "tram",
+      "profile": "multi-section-a"
+    },
+    {
+      "id": "tram-multi-section-b",
+      "file": "tram-multi-section-b.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "tram",
+      "profile": "multi-section-b"
+    },
+    {
+      "id": "tram-contemporary-body",
+      "file": "tram-contemporary-body.glb",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "kind": "tram",
+      "profile": "contemporary-body"
     }
   ]
 });

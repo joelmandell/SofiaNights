@@ -6,7 +6,7 @@ Needs MPFB2 installed and pointed at a MakeHuman asset root (MH_ASSETS), which
 supplies the clothes, hair and skins. Each variant is a different outfit and
 palette, so the crowd is not a row of clones.
 """
-import bpy, addon_utils, glob, math, os, sys, random
+import bpy, addon_utils, glob, math, os, sys, random, json, importlib
 from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +19,16 @@ FRAMES = int(argv[2]) if len(argv) > 2 else 8
 DIRS = 8
 ASSETS = os.environ.get('MH_ASSETS', '/tmp/mhassets/root')
 SAMPLES = int(os.environ.get('PED_SAMPLES', '36'))
+
+# Optional explicit catalogue entry. The legacy numeric command remains valid.
+CONFIG = None
+if os.environ.get('PED_CONFIG'):
+    with open(os.environ['PED_CONFIG'], 'r', encoding='utf-8') as fh:
+        _catalogue = json.load(fh)
+    _wanted = os.environ.get('PED_ID')
+    CONFIG = next((p for p in _catalogue.get('pedestrians', []) if p.get('id') == _wanted), None)
+    if CONFIG is None:
+        raise SystemExit('PED_ID not found in %s' % os.environ['PED_CONFIG'])
 
 # The production batch uses the CC0 MakeHuman system assets only: one full
 # casual suit, shoes, hair and skin per figure. The community outfits named in
@@ -44,9 +54,37 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 addon_utils.enable('bl_ext.user_default.mpfb', default_set=True)
 bpy.context.preferences.addons['bl_ext.user_default.mpfb'].preferences.mpfb_user_data = ASSETS
 
-(shirt, shoes, hair, skin,
- shirt_col, pants_col, hair_col, winter) = OUTFITS[VARIANT % len(OUTFITS)]
-bpy.ops.mpfb.create_human()
+if CONFIG:
+    shirt = CONFIG['clothes']
+    shoes = CONFIG['shoes']
+    hair = CONFIG['hair']
+    skin = CONFIG['skin']
+    shirt_col = tuple(CONFIG['shirt'])
+    pants_col = tuple(CONFIG['pants'])
+    hair_col = tuple(CONFIG.get('hair_color', (0.20, 0.13, 0.08)))
+    winter = bool(CONFIG.get('winter'))
+else:
+    (shirt, shoes, hair, skin,
+     shirt_col, pants_col, hair_col, winter) = OUTFITS[VARIANT % len(OUTFITS)]
+
+if CONFIG:
+    HumanService = importlib.import_module('bl_ext.user_default.mpfb.services.humanservice').HumanService
+    TargetService = importlib.import_module('bl_ext.user_default.mpfb.services.targetservice').TargetService
+    macro = TargetService.get_default_macro_info_dict()
+    body = CONFIG.get('body', {})
+    for key in ('gender', 'age', 'weight', 'muscle', 'height', 'proportions'):
+        if key in body:
+            macro[key] = float(body[key])
+    for key in list(macro.get('race', {})):
+        macro['race'][key] = 0.0
+    for key, value in (body.get('race') or {'caucasian': 1}).items():
+        macro['race'][key] = float(value)
+    human = HumanService.create_human(macro_detail_dict=macro)
+    bpy.ops.object.select_all(action='DESELECT')
+    human.select_set(True)
+    bpy.context.view_layer.objects.active = human
+else:
+    bpy.ops.mpfb.create_human()
 bpy.ops.mpfb.add_standard_rig()
 for sub, name in (('clothes', shirt), ('clothes', shoes), ('hair', hair)):
     f = glob.glob(os.path.join(ASSETS, sub, name, '*.mhclo'))
@@ -176,8 +214,12 @@ if winter:
         suit.data.materials.append(wool('winter_suit', shirt_col, .92))
 
 if winter:
-    winter_wear(shirt_col, (0.52, 0.16, 0.15) if VARIANT % 2 == 0 else (0.70, 0.60, 0.34),
-                (0.16, 0.19, 0.26) if VARIANT % 2 == 0 else (0.62, 0.20, 0.18))
+    if CONFIG:
+        winter_wear(tuple(CONFIG.get('coat', shirt_col)), tuple(CONFIG.get('scarf', (0.52, 0.16, 0.15))),
+                    tuple(CONFIG.get('hat', (0.16, 0.19, 0.26))))
+    else:
+        winter_wear(shirt_col, (0.52, 0.16, 0.15) if VARIANT % 2 == 0 else (0.70, 0.60, 0.34),
+                    (0.16, 0.19, 0.26) if VARIANT % 2 == 0 else (0.62, 0.20, 0.18))
 
 # ---- the walk, in armature space ----
 def rot(bone, rx=0.0, ry=0.0, rz=0.0):
@@ -205,16 +247,17 @@ def pose_walk(t):
     # thighs carry the step; the left thigh is forward when s is positive
     rot('upperleg01.L', rx=-26 * s)
     rot('upperleg01.R', rx=26 * s)
-    # The swing leg folds while it passes under the body (cos > 0 for the
-    # left leg), not while it is behind: folding the trailing leg is what
-    # made the old cycle read as a kick rather than a walk.
-    c = math.cos(p)
-    rot('lowerleg01.L', rx=38 * max(0.0, c))
-    rot('lowerleg01.R', rx=38 * max(0.0, -c))
-    # heel lift at toe-off, toe-up clearance through the swing, slight
-    # dorsiflexion at the forward contact
-    rot('foot.L', rx=10 * max(0.0, -s) - 6 * max(0.0, s) - 6 * max(0.0, c))
-    rot('foot.R', rx=10 * max(0.0, s) - 6 * max(0.0, -s) - 6 * max(0.0, -c))
+    # The knee folds while the leg is behind the body and lifting for the
+    # next step. Folding it under the body or in front reads as a kick from
+    # the game camera, because the heel swings toward the viewer.
+    swing_l = max(0.0, -s)
+    swing_r = max(0.0, s)
+    rot('lowerleg01.L', rx=27 * swing_l ** 1.35)
+    rot('lowerleg01.R', rx=27 * swing_r ** 1.35)
+    # heel lift at toe-off, then a flat contact; the small forward-contact
+    # toe-up keeps the sole from spearing the pavement
+    rot('foot.L', rx=13 * swing_l - 5 * max(0.0, s))
+    rot('foot.R', rx=13 * swing_r - 5 * max(0.0, -s))
     # arms swing against the legs, with a little elbow follow-through
     rot('upperarm01.L', ry=ARMS_DOWN, rz=-17 * s)
     rot('upperarm01.R', ry=-ARMS_DOWN, rz=17 * s)
@@ -330,7 +373,10 @@ if os.environ.get('SN_ACTOR_GLB'):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import actor_export
     prepare_lowpoly()
-    actor_export.pedestrian(os.environ['SN_ACTOR_GLB'], pose_idle, pose_walk)
+    if os.environ.get('SN_ACTOR_SKIN', '1') == '1':
+        actor_export.skinned_pedestrian(os.environ['SN_ACTOR_GLB'], pose_idle, pose_walk)
+    else:
+        actor_export.pedestrian(os.environ['SN_ACTOR_GLB'], pose_idle, pose_walk)
     raise SystemExit(0)
 
 # a pivot at the feet, so each direction turns on the spot

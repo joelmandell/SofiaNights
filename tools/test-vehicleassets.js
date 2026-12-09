@@ -12,8 +12,10 @@ for(const [kind,profiles] of Object.entries(V.profiles))for(let i=0;i<profiles.l
  assert(p.cabin>0&&p.cabin+Math.abs(p.centre)<=1.00001);
  assert(p.taper>0&&p.taper<=1&&p.roofWidth>0&&p.roofWidth<=(['bus','trolleybus','tram'].includes(kind)?1:.85)&&p.height>=.9&&p.height<=1.12);
 }
-assert.equal(ids.size,29);
-assert.equal(['bus','trolleybus','tram'].filter(k=>V.profiles[k].length===1).length,3);
+assert.equal(ids.size,40);
+assert.equal(V.profiles.bus.length,5);assert.equal(V.profiles.trolleybus.length,3);assert.equal(V.profiles.tram.length,6);
+assert.equal(V.transitProfile('bus','route-1-run-3'),V.transitProfile('bus','route-1-run-3'));
+assert(V.profiles.tram.includes(V.transitProfile('tram','')));
 for(const type of Object.keys(H.families))for(let v=0;v<6;v++)for(const detail of [true,false]){
  const source=H.mesh(type,v,2,detail),b=encode(source);
  const m=G.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
@@ -36,4 +38,4 @@ assert(V.selectImports([transit],4,false).has(transit));
 const reversed=fleet.slice().reverse();
 assert.deepEqual([...V.selectImports(reversed,4.5,false)], [...selected]);
 
-console.log('Vehicle profile and residential GLB export contracts passed: 26 road vehicle profiles + 3 transit profiles, 72 round trips');
+console.log('Vehicle profile and residential GLB export contracts passed: 26 road vehicle profiles + 14 transit profiles, 72 round trips');

@@ -1,0 +1,72 @@
+# Phase 2 completion results ledger
+
+**Branch:** `phase2/completion`  
+**Baseline:** `3a515b1` (latest origin/main at start, 9 December 2026)  
+**Release version:** 3.26.1 — untouched. No APK, signing or version changes.
+
+This is the persistent progress ledger for the Phase 2 completion work. It is
+updated at each milestone and must be read with
+`docs/phase-2-completion-handover.md` (the authoritative specification).
+
+## Environment probe
+
+| Dependency | Result |
+| --- | --- |
+| Node | 24.22.3 |
+| Python | 3.13.15 |
+| Blender | 4.5.17 LTS at `/workspace/blender/blender` |
+| MPFB2 | 2.0.18 at `/workspace/mpfb2/mpfb2-2.0.18` |
+| MakeHuman assets | `/workspace/mhassets/root` |
+| Browser smoke | Playwright/Chromium available; visual runner used below |
+
+## Baseline tests (before changes)
+
+The baseline JS contract suite passed for traffic, walk, live, phase1, save,
+assets, pedrig, homes, vehicleassets, posecache, environment and
+imported-actors. `python3 tools/verify-version.py` passed. The visual baseline
+run is recorded under `dist/visual-baseline/` (candidate captures, not user
+approval).
+
+## Workstream status
+
+| Milestone | Status | Evidence / next task |
+| --- | --- | --- |
+| M0 baseline, ledger, dependency probe | done | This file; baseline test logs |
+| M1 data-driven batch tools + one skinned character | done | `tools/peds/catalogue.json`, `tools/cars/catalogue.json`, skinned GLB writer/parser/CPU path |
+| M2 36 pedestrians | done | 24 summer + 12 winter skinned GLBs, 31-joint rig, `idle` + 12-frame `walk` |
+| M3 16 passenger + 10 commercial | done | 40 reviewed vehicle GLBs in the manifest |
+| M4 8 transit + 6 trams | done | 5 buses, 3 trolleybuses and 6 trams with stable profile mapping |
+| M5 shared environment/parity/scale | done | Shared board/3D storefront and residential meshes, actor scale profile |
+| M6 performance and lifecycle | done | Residency budgets, bounded pose cache, import and triangle caps |
+| M7 inventory, visual evidence, device QA | in progress | Inventory and Chromium visual evidence done; physical Android QA remains blocked |
+| M8 final branch push | todo | Local completion commit; push when authorised; no merge/release |
+
+## Final verification
+
+- Manifest: 36 pedestrians and 40 vehicles, all referenced GLBs present.
+- `node tools/test-imported-actors.js` passed.
+- `node tools/test-vehicleassets.js` passed.
+- `node tools/test-traffic.js` passed repeatedly.
+- `python3 tools/test-game.py` passed 200/200.
+- `python3 tools/test-visual.py --out dist/visual-phase2` passed all captures,
+  including the close walker, moving walker, bus, trolleybus, tram, car and
+  first-person landscape scenes.
+- The walk cycle folds the knee while the leg is behind the body and lifting,
+  not while it passes under or in front of the body. The previous phase made
+  the trailing heel swing toward the camera, which read as kicking.
+- Close-up cameras no longer trigger the overview pixel-spread fallback; a bus
+  or wall filling the frame is a valid close-up, not a failed render.
+
+## Blockers
+
+- Physical Android device access is not available in this environment unless a
+  device is later attached. The device gate will be marked **BLOCKED** with
+  reproducible manual steps rather than invented measurements.
+- User visual approval is pending for all candidate captures.
+
+## Exact acceptance counts
+
+Target totals, not additions: **36 pedestrians** (24 mild/summer, 12 cold/winter),
+**16 passenger/taxi/police**, **10 commercial**, **8 buses/trolleybuses**, **6 trams**
+= **76 imported actor IDs**. Residential 36, vegetation 18 and furniture 42 must
+be preserved. LODs, morph frames, recolours and synthetic fixtures do not count.

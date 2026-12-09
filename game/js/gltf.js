@@ -16,7 +16,7 @@ const SofiaGltf = (() => {
     5126: [Float32Array, 4], 5125: [Uint32Array, 4],
     5123: [Uint16Array, 2], 5122: [Int16Array, 2], 5121: [Uint8Array, 1]
   };
-  const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+  const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 
   function read(doc, bin, index) {
     const a = doc.accessors?.[index], view = a && doc.bufferViews?.[a.bufferView];
@@ -57,7 +57,9 @@ const SofiaGltf = (() => {
       nrm: attrs.NORMAL === undefined ? null : read(doc, bin, attrs.NORMAL),
       col: attrs.COLOR_0 === undefined ? null : read(doc, bin, attrs.COLOR_0),
       em: attrs._EMISSIVE === undefined ? null : read(doc, bin, attrs._EMISSIVE),
-      idx: prim.indices === undefined ? null : read(doc, bin, prim.indices)
+      idx: prim.indices === undefined ? null : read(doc, bin, prim.indices),
+      joints: attrs.JOINTS_0 === undefined ? null : read(doc, bin, attrs.JOINTS_0),
+      weights: attrs.WEIGHTS_0 === undefined ? null : read(doc, bin, attrs.WEIGHTS_0)
     };
     if(out.pos.n!==3||!(out.pos.data instanceof Float32Array)) throw new Error('invalid POSITION');
     out.count = out.pos.data.length / 3;
@@ -68,6 +70,41 @@ const SofiaGltf = (() => {
     if(out.idx) for(const i of out.idx.data) if(i>=out.count) throw new Error('index outside vertex range');
     out.tris = out.idx ? out.idx.data.length / 3 : out.count / 3;
     if(!Number.isInteger(out.tris)||out.tris<1) throw new Error('invalid triangle count');
+    if(out.joints||out.weights){
+      if(!out.joints||!out.weights||out.joints.n!==4||out.weights.n!==4) throw new Error('skinned attributes must be JOINTS_0/WEIGHTS_0 vec4');
+      if(out.joints.data.length!==out.count*4||out.weights.data.length!==out.count*4) throw new Error('skinned attribute count mismatch');
+      if(!(out.joints.data instanceof Uint16Array||out.joints.data instanceof Uint8Array)) throw new Error('unsupported joint index format');
+      if(!(out.weights.data instanceof Float32Array)) throw new Error('unsupported weight format');
+      for(let i=0;i<out.count;i++){
+        let sum=0;for(let k=0;k<4;k++){const w=out.weights.data[i*4+k];if(!Number.isFinite(w)||w<0||w>1)throw new Error('invalid skin weight');sum+=w;}
+        if(Math.abs(sum-1)>1e-4)throw new Error('skin weights must sum to one');
+      }
+    }
+    if(doc.skins){
+      if(!Array.isArray(doc.skins)||doc.skins.length!==1||!Array.isArray(doc.nodes))throw new Error('unsupported skin layout');
+      const sk=doc.skins[0],ibm=read(doc,bin,sk.inverseBindMatrices);
+      if(!Array.isArray(sk.joints)||sk.joints.length<1||sk.joints.length>32||ibm.n!==16||ibm.data.length!==sk.joints.length*16)throw new Error('invalid skin');
+      const seen=new Set();
+      for(const n of sk.joints){if(!Number.isSafeInteger(n)||n<0||n>=doc.nodes.length||seen.has(n))throw new Error('invalid skin joint');seen.add(n);}
+      if(!out.joints||!out.weights)throw new Error('skin without skin attributes');
+      out.skin={joints:sk.joints.slice(),inverseBind:ibm.data,nodes:doc.nodes,skeleton:sk.skeleton};
+      out.animations=(doc.animations||[]).map(a=>{
+        if(!a||!Array.isArray(a.samplers)||!Array.isArray(a.channels)||!a.samplers.length||!a.channels.length)throw new Error('invalid animation');
+        const samplers=a.samplers.map(s=>{
+          const input=read(doc,bin,s.input),output=read(doc,bin,s.output);
+          if(input.n!==1||input.data.length<1||input.data.length>240||!input.data.every(Number.isFinite))throw new Error('invalid animation times');
+          for(let i=1;i<input.data.length;i++)if(input.data[i]<=input.data[i-1])throw new Error('animation times must increase');
+          if(![3,4].includes(output.n)||output.data.length!==input.data.length*output.n||!output.data.every(Number.isFinite))throw new Error('invalid animation values');
+          return {input:input.data,output:output.data,n:output.n,interpolation:s.interpolation||'LINEAR'};
+        });
+        const channels=a.channels.map(c=>{
+          if(!c||!c.target||!Number.isSafeInteger(c.target.node)||c.target.node<0||c.target.node>=doc.nodes.length||!Number.isSafeInteger(c.sampler)||c.sampler<0||c.sampler>=samplers.length)throw new Error('invalid animation channel');
+          if(!['translation','rotation','scale'].includes(c.target.path))throw new Error('unsupported animation path');
+          return {node:c.target.node,path:c.target.path,sampler:c.sampler};
+        });
+        return {name:a.name||'clip',samplers,channels};
+      });
+    }
     // Bounded single-primitive morph targets for baked actor poses.
     if(prim.targets!==undefined){
       if(!Array.isArray(prim.targets)||prim.targets.length<1||prim.targets.length>12||out.tris>3000||!out.nrm)throw Error('unsupported actor morph pack');

@@ -155,6 +155,7 @@ async def run(out, baseline):
             bus=await pg.evaluate("""() => {
               const b=(Drivers.visibleBuses||[]).find(x=>x.kind==='bus')||(Drivers.visibleBuses||[])[0];
               if(!b)return null;
+              b.v=0;b.sp=0;
               const p=Drivers.placeBus(b);
               Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.62,dist:4.4,pitch:Math.PI/8,yaw:p.ang+Math.PI/2});
               return {x:p.x,y:p.y,kind:b.kind};
@@ -167,6 +168,7 @@ async def run(out, baseline):
             trolley=await pg.evaluate("""() => {
               const b=(Drivers.visibleBuses||[]).find(x=>x.kind==='trolleybus');
               if(!b)return null;
+              b.v=0;b.sp=0;
               const p=Drivers.placeBus(b);
               Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.68,dist:4.4,pitch:Math.PI/8,yaw:p.ang+Math.PI/2});
               return {x:p.x,y:p.y,num:b.num};
@@ -179,6 +181,7 @@ async def run(out, baseline):
             tram=await pg.evaluate("""() => {
               const t=(Trams.list()||[])[0];
               if(!t)return null;
+              t.speed=0;
               const a=Math.atan2(t.dy,t.dx);
               Object.assign(Sofia3D.cam,{tx:t.x,tz:t.y,ty:.62,dist:5.2,pitch:Math.PI/8,yaw:a+Math.PI/2});
               return {x:t.x,y:t.y,num:t.num};
@@ -191,8 +194,9 @@ async def run(out, baseline):
             car=await pg.evaluate("""() => {
               const c=(Drivers.fleet||[]).find(x=>x.kind==='sedan')||(Drivers.fleet||[])[0];
               if(!c)return null;
+              c.sp=0;
               const p=Drivers.place(c);
-              Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.42,dist:4.8,pitch:Math.PI/3,yaw:p.ang-Math.PI/2});
+              Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.2,dist:7,pitch:1.35,yaw:p.ang});
               return {x:p.x,y:p.y,kind:c.kind};
             }""")
             assert car,'dense fixture has no car'

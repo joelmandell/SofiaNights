@@ -13,7 +13,7 @@ Models: sedan, hatch, van, taxi, police, semi, tram. `sedan`, `hatch` and `van`
 are painted a neutral white so the game can tint each one to a different
 colour; the taxi, the police car and the tram wear their livery in the bake.
 """
-import bpy, math, os, sys
+import bpy, math, os, sys, json
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'peds'))
 import scene
@@ -151,29 +151,30 @@ def mirrors(y, z, x, colour=PAINT):
 
 
 # ---------------------------------------------------------------- the models
-def sedan(paint=PAINT, L=4.60, W=1.80):
+def sedan(paint=PAINT, L=4.60, W=1.80, roof=1.40, cabin=1.80, cabin_y=-.30, boot=1.10, bonnet=1.60):
     """A three-box saloon: bonnet, a cabin set back, a boot, wheels half sunk."""
     hw = W / 2
-    belt, roof = .92, 1.40
+    belt = .92
     taper(box('body', (W, L, belt - .40), (0, 0, (belt + .40) / 2), paint, bevel=.11, segs=4),
           sx=.955, bottom=True)
     box('rocker', (W - .16, L - 1.30, .18), (0, 0, .47), TRIM, bevel=.06)
-    box('bonnet', (W - .10, 1.60, .13), (0, 1.42, belt + .03), paint, bevel=.07, segs=4)
-    box('boot', (W - .10, 1.10, .12), (0, -1.72, belt + .02), paint, bevel=.07, segs=4)
-    taper(box('glass', (W - .20, 1.80, roof - belt + .04), (0, -.30, (roof + belt) / 2), GLASS,
+    box('bonnet', (W - .10, bonnet, .13), (0, L / 2 - bonnet / 2, belt + .03), paint, bevel=.07, segs=4)
+    box('boot', (W - .10, boot, .12), (0, -L / 2 + boot / 2, belt + .02), paint, bevel=.07, segs=4)
+    taper(box('glass', (W - .20, cabin, roof - belt + .04), (0, cabin_y, (roof + belt) / 2), GLASS,
                bevel=.09, segs=4), sx=.90, sy=.80)
-    box('roof', (W - .34, 1.34, .09), (0, -.34, roof - .01), paint, bevel=.06, segs=4)
+    box('roof', (W - .34, max(.60, cabin - .46), .09), (0, cabin_y - .04, roof - .01), paint, bevel=.06, segs=4)
     for s in (-1, 1):
-        box('bpillar', (.05, .12, roof - belt - .06), (s * (hw - .095), -.34, belt + .22),
+        box('bpillar', (.05, .12, roof - belt - .06), (s * (hw - .095), cabin_y - .04, belt + .22),
             paint, bevel=.02)
     box('waist', (W + .005, L - 1.10, .05), (0, 0, belt + .01), TRIM, bevel=.01)
-    wheel(hw - .02, 1.40)
-    wheel(-hw + .02, 1.40)
-    wheel(hw - .02, -1.40)
-    wheel(-hw + .02, -1.40)
+    front, rear = L / 2 - .90, -L / 2 + .90
+    wheel(hw - .02, front)
+    wheel(-hw + .02, front)
+    wheel(hw - .02, rear)
+    wheel(-hw + .02, rear)
     for s in (-1, 1):
-        arches(s * (hw - .02), 1.40, .32, .21)
-        arches(s * (hw - .02), -1.40, .32, .21)
+        arches(s * (hw - .02), front, .32, .21)
+        arches(s * (hw - .02), rear, .32, .21)
     lights(W, L / 2 - .02, -L / 2 + .02, .70, hw - .28)
     box('grille', (.78, .05, .13), (0, L / 2 - .01, .66), TRIM, bevel=.02)
     box('bumper', (W - .08, .12, .14), (0, L / 2 - .04, .46), TRIM, bevel=.04)
@@ -184,29 +185,30 @@ def sedan(paint=PAINT, L=4.60, W=1.80):
     return L, W, roof
 
 
-def hatch(paint=PAINT, L=4.05, W=1.76):
+def hatch(paint=PAINT, L=4.05, W=1.76, roof=1.46, cabin=2.25, cabin_y=-.36):
     """A short tail: the cabin runs to the back and the roof carries a spoiler."""
     hw = W / 2
-    belt, roof = .94, 1.46
+    belt = .94
     taper(box('body', (W, L, belt - .40), (0, 0, (belt + .40) / 2), paint, bevel=.11, segs=4),
           sx=.955, bottom=True)
     box('rocker', (W - .16, L - 1.30, .18), (0, 0, .47), TRIM, bevel=.06)
-    box('bonnet', (W - .10, 1.15, .13), (0, 1.32, belt + .03), paint, bevel=.07, segs=4)
-    taper(box('glass', (W - .20, 2.25, roof - belt + .04), (0, -.36, (roof + belt) / 2), GLASS,
+    box('bonnet', (W - .10, 1.15, .13), (0, L / 2 - .575, belt + .03), paint, bevel=.07, segs=4)
+    taper(box('glass', (W - .20, cabin, roof - belt + .04), (0, cabin_y, (roof + belt) / 2), GLASS,
                bevel=.09, segs=4), sx=.90, sy=.86)
-    box('roof', (W - .34, 1.58, .09), (0, -.42, roof - .01), paint, bevel=.06, segs=4)
+    box('roof', (W - .34, max(.60, cabin - .67), .09), (0, cabin_y - .06, roof - .01), paint, bevel=.06, segs=4)
     for s in (-1, 1):
-        box('bpillar', (.05, .12, roof - belt - .06), (s * (hw - .095), -.40, belt + .22),
+        box('bpillar', (.05, .12, roof - belt - .06), (s * (hw - .095), cabin_y - .04, belt + .22),
             paint, bevel=.02)
     box('waist', (W + .005, L - 1.10, .05), (0, 0, belt + .01), TRIM, bevel=.01)
-    box('spoiler', (W - .32, .14, .05), (0, -1.46, roof - .01), paint, bevel=.02)
-    wheel(hw - .02, 1.24)
-    wheel(-hw + .02, 1.24)
-    wheel(hw - .02, -1.22)
-    wheel(-hw + .02, -1.22)
+    box('spoiler', (W - .32, .14, .05), (0, -L / 2 + .36, roof - .01), paint, bevel=.02)
+    front, rear = L / 2 - .785, -L / 2 + .805
+    wheel(hw - .02, front)
+    wheel(-hw + .02, front)
+    wheel(hw - .02, rear)
+    wheel(-hw + .02, rear)
     for s in (-1, 1):
-        arches(s * (hw - .02), 1.24, .31, .21)
-        arches(s * (hw - .02), -1.22, .31, .21)
+        arches(s * (hw - .02), front, .31, .21)
+        arches(s * (hw - .02), rear, .31, .21)
     lights(W, L / 2 - .02, -L / 2 + .02, .70, hw - .28)
     box('grille', (.70, .05, .12), (0, L / 2 - .01, .66), TRIM, bevel=.02)
     box('bumper', (W - .08, .12, .14), (0, L / 2 - .04, .46), TRIM, bevel=.04)
@@ -217,13 +219,13 @@ def hatch(paint=PAINT, L=4.05, W=1.76):
     return L, W, roof
 
 
-def van(paint=PAINT, L=5.40, W=2.00, H=2.42):
+def van(paint=PAINT, L=5.40, W=2.00, H=2.42, nose=.60):
     """A panel van: a tall slab, a short nose, one raked screen."""
     hw = W / 2
     box('body', (W, L - .55, H - .62), (0, -.28, .62 + (H - .62) / 2), paint, bevel=.13, segs=4)
-    box('nose', (W - .06, .60, .74), (0, L / 2 - .30, .62 + .37), paint, bevel=.12, segs=4)
+    box('nose', (W - .06, nose, .74), (0, L / 2 - nose / 2, .62 + .37), paint, bevel=.12, segs=4)
     box('sill', (W - .08, L - .60, .30), (0, -.20, .44), TRIM, bevel=.08)
-    box('bonnet', (W - .10, .58, .10), (0, L / 2 - .29, 1.40), paint, bevel=.05, segs=4)
+    box('bonnet', (W - .10, max(.35, nose - .02), .10), (0, L / 2 - nose / 2, 1.40), paint, bevel=.05, segs=4)
     box('screen', (W - .16, .05, 1.05), (0, L / 2 - .035, 1.86), GLASS, bevel=.03,
         rot=(math.radians(14), 0, 0))
     for s in (-1, 1):
@@ -247,145 +249,153 @@ def van(paint=PAINT, L=5.40, W=2.00, H=2.42):
     return L, W, H
 
 
-def taxi():
+def taxi(L=4.60, W=1.80, roof=1.40):
     """Sofia yellow, a chequer along the doors, a lit sign on the roof."""
     yellow = mat('taxi_yellow', (.92, .66, .05), rough=.30, metal=.1, coat=.6)
     black = mat('taxi_black', (.02, .02, .02), rough=.4)
     white = mat('taxi_white', (.9, .9, .88), rough=.4)
-    L, W, H = sedan(yellow)
+    L, W, H = sedan(yellow, L=L, W=W, roof=roof)
     hw = W / 2
     for s in (-1, 1):
         for i in range(6):
             box('chequer', (.03, .18, .10), (s * (hw - .02), -.55 + i * .26, .72),
                 black if i % 2 else white, bevel=.005)
-    box('sign', (.46, .20, .16), (0, -.20, 1.42), white, bevel=.04)
-    label('TAXI', .13, (0, -.31, 1.43), (math.radians(90), 0, 0), black, extrude=.002)
-    label('TAXI', .13, (0, -.09, 1.43), (math.radians(90), 0, math.radians(180)), black, extrude=.002)
-    return L, W, 1.50
+    box('sign', (.46, .20, .16), (0, -.20, roof + .02), white, bevel=.04)
+    label('TAXI', .13, (0, -.31, roof + .03), (math.radians(90), 0, 0), black, extrude=.002)
+    label('TAXI', .13, (0, -.09, roof + .03), (math.radians(90), 0, math.radians(180)), black, extrude=.002)
+    return L, W, roof + .10
 
 
-def police():
+def police(L=4.60, W=1.80, roof=1.40):
     """White with the blue band the Bulgarian patrol cars wear, and a light bar."""
     white = mat('police_white', (.90, .90, .91), rough=.26, metal=.1, coat=.6)
     blue = mat('police_blue', (.05, .16, .55), rough=.32, coat=.4)
-    L, W, H = sedan(white)
+    L, W, H = sedan(white, L=L, W=W, roof=roof)
     hw = W / 2
     for s in (-1, 1):
         box('band', (.03, 3.10, .22), (s * (hw - .015), -.25, .74), blue, bevel=.01)
         label('ПОЛИЦИЯ', .20, (s * (hw - .005), -.30, .74),
               (math.radians(90), 0, math.radians(90 if s > 0 else -90)), white, extrude=.002)
-    box('bar', (.90, .26, .10), (0, -.20, 1.40), TRIM, bevel=.03)
-    box('bar_l', (.34, .20, .07), (-.22, -.20, 1.46),
+    box('bar', (.90, .26, .10), (0, -.20, roof), TRIM, bevel=.03)
+    box('bar_l', (.34, .20, .07), (-.22, -.20, roof + .06),
         mat('bar_blue', (.1, .25, .9), rough=.1, emit=(.1, .3, 1), strength=2.0), bevel=.02)
-    box('bar_r', (.34, .20, .07), (.22, -.20, 1.46),
+    box('bar_r', (.34, .20, .07), (.22, -.20, roof + .06),
         mat('bar_red', (.8, .1, .1), rough=.1, emit=(1, .1, .1), strength=2.0), bevel=.02)
-    return L, W, 1.52
+    return L, W, roof + .12
 
 
-def semi():
+def semi(L=12.4, W=2.50, H=3.50, cab_len=2.30, trailer_len=8.60):
     """A tractor unit and a box trailer: the long one of the boulevard."""
     trailer = mat('trailer', (.82, .83, .85), rough=.45, metal=.25)
-    L, W = 12.4, 2.50
     hw = W / 2
-    box('cab', (W, 2.30, 2.30), (0, L / 2 - 1.15, .62 + 1.15), PAINT, bevel=.14, segs=4)
-    box('cab_roof', (W - .16, 1.40, .34), (0, L / 2 - 1.40, 2.98), PAINT, bevel=.10, segs=4)
-    box('screen', (W - .22, .08, .78), (0, L / 2 - .10, 2.16), GLASS, bevel=.03,
+    cab_h = min(2.30, H - 1.10)
+    cab_z = .62 + cab_h / 2
+    box('cab', (W, cab_len, cab_h), (0, L / 2 - cab_len / 2, cab_z), PAINT, bevel=.14, segs=4)
+    box('cab_roof', (W - .16, cab_len * .61, .34), (0, L / 2 - cab_len * .61, H - .52), PAINT, bevel=.10, segs=4)
+    box('screen', (W - .22, .08, .78), (0, L / 2 - .10, H - .86), GLASS, bevel=.03,
         rot=(math.radians(-8), 0, 0))
     for s in (-1, 1):
-        box('cab_door', (.03, 1.10, .62), (s * (hw - .07), L / 2 - 1.25, 2.10), GLASS, bevel=.02)
+        box('cab_door', (.03, 1.10, .62), (s * (hw - .07), L / 2 - 1.25, H - .92), GLASS, bevel=.02)
     box('bumper', (W - .06, .20, .50), (0, L / 2 - .02, .55), TRIM, bevel=.05)
     box('grille', (.90, .06, .55), (0, L / 2 - .01, 1.35), CHROME, bevel=.03)
     for s in (-1, 1):
         box('lamp', (.26, .10, .20), (s * (hw - .34), L / 2 - .01, .78), LAMP, bevel=.03)
         box('tank', (.36, .80, .36), (s * (hw - .02), L / 2 - 1.95, 1.00), CHROME, bevel=.10, segs=4)
-    box('trailer', (W, 8.60, 2.60), (0, -1.70, .90 + 1.30), trailer, bevel=.06, segs=2)
-    box('chassis', (W - .30, 8.20, .28), (0, -1.70, .80), TRIM, bevel=.04)
-    for y in (L / 2 - 1.15, -1.10, -1.95, -2.80):
+    trailer_h = H - .90
+    trailer_z = .90 + trailer_h / 2
+    box('trailer', (W, trailer_len, trailer_h), (0, -L / 2 + trailer_len / 2, trailer_z), trailer, bevel=.06, segs=2)
+    box('chassis', (W - .30, trailer_len - .40, .28), (0, -L / 2 + trailer_len / 2, .80), TRIM, bevel=.04)
+    for y in (L / 2 - 1.15, -L / 2 + trailer_len * .45, -L / 2 + trailer_len * .75, -L / 2 + .55):
         for s in (-1, 1):
             wheel(s * (hw - .10), y, r=.50, w=.30)
             arches(s * (hw - .06), y, .50, .30)
     for s in (-1, 1):
-        box('mud', (.30, 1.30, .10), (s * (hw - .10), -1.95, 1.02), TRIM, bevel=.03)
+        box('mud', (.30, 1.30, .10), (s * (hw - .10), -L / 2 + trailer_len * .75, 1.02), TRIM, bevel=.03)
         box('tail', (.22, .08, .30), (s * (hw - .30), -L / 2 + .02, .72), TAIL, bevel=.03)
     box('bumper', (W - .10, .16, .34), (0, -L / 2 + .08, .55), TRIM, bevel=.05)
     plate(-L / 2 - .01, .55, .50)
     plate(L / 2 + .01, .45, .50)
-    return L, W, 3.50
+    return L, W, H
 
 
-def bus(trolley=False):
-    """A contemporary low-floor city bus. The trolleybus shares the body and
-    adds a pair of roof poles; both are fictional approximations of the Sofia
-    fleet, not claims about a specific vehicle."""
+def bus(trolley=False, L=12.0, W=2.55, H=3.15, doors=2, articulated=False):
+    """A low-floor city bus body; the trolleybus shares the shell and the
+    runtime adds roof poles. Dimensions and door count are profile data."""
     body = mat('bus_body', (.90, .90, .86) if not trolley else (.82, .88, .94), rough=.34, coat=.45)
     band = mat('bus_band', (.16, .43, .27) if not trolley else (.12, .34, .62), rough=.34, coat=.35)
     glass = mat('bus_glass', (.035, .055, .070), rough=.05, metal=.2, coat=.9)
     door = mat('bus_door', (.10, .13, .15), rough=.30)
-    steel = mat('bus_steel', (.42, .44, .46), rough=.40, metal=.8)
-    L, W, H = 12.0, 2.55, 3.15
     hw = W / 2
+    win_z = H - .93
     box('skirt', (W, L, .55), (0, 0, .45), band, bevel=.10, segs=3)
     box('body', (W, L, H - 1.0), (0, 0, .70 + (H - 1.0) / 2), body, bevel=.14, segs=4)
     box('roof', (W - .12, L - .18, .18), (0, 0, H - .05), body, bevel=.08, segs=3)
-    # window band, cut by body-coloured pillars; the door glass is a darker run
     for s in (-1, 1):
-        box('win', (.045, L - 1.45, .86), (s * (hw - .006), 0, 2.22), glass, bevel=.02)
-        for y in (-L / 2 + 1.0, -L / 2 + 2.55, -L / 2 + 5.0, -L / 2 + 7.4, -L / 2 + 9.9, L / 2 - 1.0):
-            box('pillar', (.06, .11, .90), (s * (hw - .02), y, 2.22), body, bevel=.015)
-        box('door', (.05, 1.15, 1.95), (s * (hw - .02), -L / 2 + 2.55, 1.60), door, bevel=.02)
-        box('door_win', (.05, .95, .76), (s * (hw - .03), -L / 2 + 2.55, 2.22), glass, bevel=.02)
-        box('mirror', (.12, .08, .10), (s * (hw + .06), L / 2 - .65, 2.55), body, bevel=.025)
+        box('win', (.045, L - 1.45, .86), (s * (hw - .006), 0, win_z), glass, bevel=.02)
+        for i in range(max(4, int(L / 2.1))):
+            y = -L / 2 + 1.0 + i * (L - 2.0) / max(1, int(L / 2.1) - 1)
+            box('pillar', (.06, .11, .90), (s * (hw - .02), y, win_z), body, bevel=.015)
+        for d in range(max(1, doors)):
+            dy = -L / 2 + 2.55 + d * 3.1
+            box('door', (.05, 1.15, 1.95), (s * (hw - .02), dy, 1.60), door, bevel=.02)
+            box('door_win', (.05, .95, .76), (s * (hw - .03), dy, win_z), glass, bevel=.02)
+        box('mirror', (.12, .08, .10), (s * (hw + .06), L / 2 - .65, H - .60), body, bevel=.025)
     for d in (-1, 1):
         y = d * (L / 2 - .015)
-        box('screen', (W - .26, .06, .94), (0, y, 2.22), glass, bevel=.025)
+        box('screen', (W - .26, .06, .94), (0, y, win_z), glass, bevel=.025)
         box('bumper', (W - .10, .14, .22), (0, d * (L / 2 - .05), .50), TRIM, bevel=.04)
         box('lamp', (.30, .10, .16), (-hw + .36, y, .78), LAMP, bevel=.03)
         box('lamp', (.30, .10, .16), (hw - .36, y, .78), LAMP, bevel=.03)
         box('tail', (.26, .09, .14), (-hw + .36, y, .78), TAIL, bevel=.03)
         box('tail', (.26, .09, .14), (hw - .36, y, .78), TAIL, bevel=.03)
-    # the route blind is deliberately blank: the runtime paints the live number
-    box('route', (.86, .06, .24), (0, L / 2 - .02, 2.88), mat('bus_route', (.96, .78, .12), rough=.3, emit=(1, .75, .1), strength=.8), bevel=.02)
+    box('route', (.86, .06, .24), (0, L / 2 - .02, H - .27), mat('bus_route', (.96, .78, .12), rough=.3, emit=(1, .75, .1), strength=.8), bevel=.02)
+    if articulated:
+        box('joint', (W + .015, .26, H - .92), (0, 0, .70 + (H - 1.0) / 2), TRIM, bevel=.04)
     for y in (L / 2 - 2.20, -L / 2 + 2.20):
         for s in (-1, 1):
             wheel(s * (hw - .12), y, r=.48, w=.30)
             arches(s * (hw - .10), y, .48, .30)
     plate(L / 2 + .01, .58, .48)
     plate(-L / 2 - .01, .58, .48)
-    # The poles are drawn by the runtime: including them here would make the
-    # actor bounding box taller than the bus and squash the body when fitted.
     return L, W, H
 
 
-def tram():
-    """A Sofia tram: cream body, yellow skirt, a red waistline, steel on the roof."""
+def tram(L=14.8, W=2.40, H=3.75, sections=1, panto=True):
+    """A Sofia tram body with a high floor, window band, doors and roof gear."""
     cream = mat('tram_cream', (.86, .83, .72), rough=.42, metal=.05)
     yellow = mat('tram_yellow', (.88, .68, .10), rough=.40)
     red = mat('tram_red', (.62, .09, .10), rough=.40)
     steel = mat('tram_steel', (.42, .44, .46), rough=.45, metal=.8)
-    L, W, H = 14.8, 2.40, 3.30
     hw = W / 2
     box('skirt', (W, L, .70), (0, 0, .62), yellow, bevel=.10, segs=3)
     box('body', (W, L, 1.55), (0, 0, 1.72), cream, bevel=.16, segs=4)
     box('waist', (W + .01, L - .10, .12), (0, 0, 1.02), red, bevel=.02)
-    box('roof', (W - .14, L - .12, .45), (0, 0, 2.72), cream, bevel=.14, segs=4)
-    box('roofcap', (W - .40, L - .50, .14), (0, 0, 3.02), steel, bevel=.06)
+    box('roof', (W - .14, L - .12, .45), (0, 0, H - 1.03), cream, bevel=.14, segs=4)
+    box('roofcap', (W - .40, L - .50, .14), (0, 0, H - .73), steel, bevel=.06)
     for s in (-1, 1):
-        box('win', (.04, L - 1.30, .78), (s * (hw - .01), 0, 2.00), GLASS, bevel=.02)
-        for i in range(7):
-            box('pillar', (.06, .10, .80), (s * (hw - .02), -L / 2 + 1.10 + i * 2.10, 2.00),
-                cream, bevel=.01)
-        box('door', (.06, 1.10, 1.75), (s * (hw - .02), -L / 2 + 3.30, 1.55), cream, bevel=.02)
-        box('door_win', (.05, .90, .70), (s * (hw - .03), -L / 2 + 3.30, 2.00), GLASS, bevel=.02)
-    box('front', (W - .20, .06, .85), (0, L / 2 - .01, 2.00), GLASS, bevel=.02)
-    box('back', (W - .20, .06, .85), (0, -L / 2 + .01, 2.00), GLASS, bevel=.02)
+        box('win', (.04, L - 1.30, .78), (s * (hw - .01), 0, H - 1.75), GLASS, bevel=.02)
+        for i in range(max(5, int(L / 2.1))):
+            y = -L / 2 + 1.10 + i * (L - 2.2) / max(1, int(L / 2.1) - 1)
+            box('pillar', (.06, .10, .80), (s * (hw - .02), y, H - 1.75), cream, bevel=.01)
+        for d in range(max(1, sections)):
+            dy = -L / 2 + 3.30 + d * max(2.6, L / max(1, sections) * .45)
+            box('door', (.06, 1.10, 1.75), (s * (hw - .02), dy, 1.55), cream, bevel=.02)
+            box('door_win', (.05, .90, .70), (s * (hw - .03), dy, H - 1.75), GLASS, bevel=.02)
+    box('front', (W - .20, .06, .85), (0, L / 2 - .01, H - 1.75), GLASS, bevel=.02)
+    box('back', (W - .20, .06, .85), (0, -L / 2 + .01, H - 1.75), GLASS, bevel=.02)
     for s in (-1, 1):
         box('head', (.30, .10, .18), (s * (hw - .45), L / 2 - .02, .80), LAMP, bevel=.03)
-    box('route', (.60, .06, .22), (0, L / 2 - .02, 1.55),
+    box('route', (.60, .06, .22), (0, L / 2 - .02, H - 2.20),
         mat('route', (.95, .75, .1), rough=.4, emit=(1, .8, .2), strength=1.4), bevel=.02)
-    for s in (-1, 1):
-        box('panto_leg', (.05, 1.10, .05), (s * .45, -3.2, 3.42), steel, bevel=0,
-            rot=(math.radians(38), 0, 0))
-    box('panto_bar', (1.20, .10, .06), (0, -3.60, 3.72), steel, bevel=.01)
+    if sections > 1:
+        for i in range(1, sections):
+            x = -L / 2 + L * i / sections
+            box('section_joint', (W + .02, .24, 1.55), (0, x, 1.72), TRIM, bevel=.03)
+    if panto:
+        for s in (-1, 1):
+            box('panto_leg', (.05, 1.10, .05), (s * .45, -L / 2 + 4.2, H - .33), steel, bevel=0,
+                rot=(math.radians(38), 0, 0))
+        box('panto_bar', (1.20, .10, .06), (0, -L / 2 + 3.8, H - .03), steel, bevel=.01)
     for y in (L / 2 - 2.60, -L / 2 + 2.60):
         box('bogie', (W - .30, 2.30, .46), (0, y, .40), TRIM, bevel=.06)
         for s in (-1, 1):
@@ -393,17 +403,31 @@ def tram():
                 cyl('tram_wheel', .30, .12, (s * (hw - .28), y + dy, .30), steel, verts=20)
     plate(L / 2 + .01, .80, .44)
     plate(-L / 2 - .01, .80, .44)
-    return L, W, 3.75
+    return L, W, H
 
 
 MODELS = {
     'sedan': (sedan, 128), 'hatch': (hatch, 128), 'van': (van, 128),
     'taxi': (taxi, 128), 'police': (police, 128),
     'semi': (semi, 256), 'tram': (tram, 256),
-    'bus': (lambda: bus(False), 256), 'trolleybus': (lambda: bus(True), 256),
+    'bus': (lambda **kw: bus(False, **kw), 256),
+    'trolleybus': (lambda **kw: bus(True, **kw), 256),
 }
 
-build, cell_default = MODELS[MODEL]
+PROFILE = os.environ.get('VEHICLE_PROFILE')
+if PROFILE:
+    catalogue_path = os.environ['VEHICLE_CATALOGUE']
+    with open(catalogue_path, 'r', encoding='utf-8') as fh:
+        catalogue = json.load(fh)
+    entry = next((v for v in catalogue.get('vehicles', []) if v.get('id') == PROFILE), None)
+    if entry is None:
+        raise SystemExit('VEHICLE_PROFILE not found: %s' % PROFILE)
+    if entry['model'] not in MODELS:
+        raise SystemExit('unknown vehicle model: %s' % entry['model'])
+    build = lambda: MODELS[entry['model']][0](**entry.get('params', {}))
+    cell_default = MODELS[entry['model']][1]
+else:
+    build, cell_default = MODELS[MODEL]
 if 'CAR_CELL' not in os.environ:
     CELL = cell_default
 L, W, H = build()
