@@ -29,3 +29,12 @@ for(let id=-50;id<100;id++){
 }
 assert.equal(A.shop('cafe',1),A.shopStyles.cafe);
 console.log('Asset contracts passed: 24 shipped GLBs and 3 stable bakery variants');
+
+for(const style of [...Object.values(A.shopStyles),...styles])for(const extra of [0,.04,.08]){
+ const m=A.facadeMetrics(style.h+extra);
+ assert(m.doorTop-m.doorBottom>.245);
+ assert(m.canopyLower-.015>=m.doorTop-1e-8);
+ assert(m.canopyAttach>m.canopyLower&&m.canopyAttach<style.h+extra);
+ assert(m.signY+m.signHalfHeight<style.h+extra);
+}
+assert(A.streetScale.streetSignY-A.streetScale.streetSignHalfHeight>.245);

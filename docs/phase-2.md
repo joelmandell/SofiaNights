@@ -84,3 +84,8 @@ This is a procedural rig and pose interpolation foundation, not imported skinned
 - The importer now supports a catalogue of up to 50 pedestrians and 64 vehicle entries, with a 24 MiB decoded geometry LRU and at most two asynchronous loads in flight. Current-frame geometry is pinned; stale requests cannot re-populate the cache after leaving 3D. A failed or over-budget load preserves the procedural fallback. This budget is for decoded arrays, not total browser memory or transient parser allocations.
 - The closest eight eligible near pedestrians can use imported animation, with a hard 24,000-triangle cap; idle poses reuse one GPU buffer instead of loading unused walk frames. Other walkers retain the original procedural rig. CPU/GPU rendering uses the same pose arrays, and the original 12 MiB GPU pose budget remains unchanged.
 - Tests cover cache pressure, pinning, in-flight cancellation, concurrency and catalogue expansion. All actual existing 15 GLBs are retained; increasing the catalogue limit is not the same as producing additional models. Physical-device validation remains open.
+
+## Shop and street sign calibration
+
+- Shop doors and display windows use explicit presentation dimensions relative to the existing pedestrian scale. Awning edges clear the lintel, and shop sign decals fit their panels. Street name signs sit closer to the first-person eye while retaining clearance above pedestrians. These changes do not alter collision footprints or geographic coordinates.
+- Contracts check entrance clearance and sign dimensions across all current storefront styles and upgrades. Visual acceptance on Android remains open.

@@ -1677,7 +1677,7 @@ const Sofia3D = (() => {
     return {kind,style,cx:b.x+b.w/2,cz:b.y+b.h/2,angle,w:(swap?b.h:b.w)*(style.width??(kind==='cafe'?.64:kind==='kiosk'?.68:.84)),d:(swap?b.w:b.h)*(style.depth??(kind==='cafe'?.42:.65)),h:style.h+Math.min(.10,((b.level||1)-1)*.04)};
   }
   function shopMesh(b,q){
-    const {kind,style,cx,cz,angle,w,d,h}=q;
+    const {kind,style,cx,cz,angle,w,d,h}=q,m=SofiaAssets.facadeMetrics(h);
     const start=out.length,x0=-w/2,x1=w/2,z0=-d/2-.08,z1=d/2-.08;
     const wall=rgb(style.wall),roof=rgb(style.roof),trim=rgb(style.trim),stripe=rgb(style.stripe),glass=rgb('#384956');
     box(-w*.54,-d*.61-.08,w*.54,d*.5+.15,.005,.025,rgb('#bcb7aa'),false);
@@ -1687,27 +1687,28 @@ const Sofia3D = (() => {
     else box(x0-.025,z0-.025,x1+.025,z1+.025,h,h+.055,roof,false);
     // Wide shop windows and a proper glazed entrance, never house windows.
     const front=(a,c,y0,y1,col,em=0,offset=.012)=>quad([a,y0,z1+offset],[c,y0,z1+offset],[c,y1,z1+offset],[a,y1,z1+offset],[0,0,1],col,em);
-    front(x0+.035,x1-.035,.095,h-.12,trim);
+    front(x0+.035,x1-.035,.025,Math.max(h-.12,m.doorTop+.015),trim);
     const door=x1-.16;
-    front(door-.075,door+.075,.055,h-.145,glass,.35,.027);
-    front(door+.035,door+.049,.18,.22,stripe,.1,.036);
+    front(door-m.doorHalfWidth,door+m.doorHalfWidth,m.doorBottom,m.doorTop,glass,.35,.027);
+    front(door+.035,door+.049,.14,.18,stripe,.1,.036);
     const a=x0+.055,c=door-.10;
-    front(a,c,.14,h-.15,glass,.6,.027);
-    front(a,c,.14,.18,stripe,0,.033);
+    front(a,c,m.windowBottom,m.windowTop,glass,.6,.027);
+    front(a,c,m.windowBottom,.145,stripe,0,.033);
     // Display shelves and pastry trays, café counter, produce or medicine.
     const goods=kind==='bakery'?['#e6b15a','#b97832','#f3d288']:kind==='grocery'?['#9aba54','#d65d42','#e9c45d']:kind==='pharmacy'?['#e9eee4','#99c5ba','#b9d1e8']:['#e5d6bd','#b38b63','#e8e4d7'];
     for(let i=0;i<5;i++){
       const left=a+.012+(c-a-.025)*i/5,right=left+(c-a)*.13;
       front(left,right,.18,.225,rgb(goods[i%3]),.38,.038);
-      if(kind!=='kiosk')front(left,right,.265,.30,rgb(goods[(i+1)%3]),.25,.038);
+      if(kind!=='kiosk')front(left,right,.255,.283,rgb(goods[(i+1)%3]),.25,.038);
     }
-    const mid=(a+c)/2;front(mid-.009,mid+.009,.14,h-.15,trim,0,.045);
+    const mid=(a+c)/2;front(mid-.009,mid+.009,m.windowBottom,m.windowTop,trim,0,.045);
     // Full-width striped sloping canvas canopy: instantly recognizable bakery.
     const awning=kind!=='cafe';
     if(awning)for(let i=0;i<8;i++){
       const a=x0-.02+(w+.04)*i/8,c=x0-.02+(w+.04)*(i+1)/8,col=style.awning==='solid'?trim:i%2?stripe:trim;
-      quad([a,h-.09,z1+.015],[c,h-.09,z1+.015],[c,h-.19,z1+.16],[a,h-.19,z1+.16],[0,.78,.62],col);
-      box(a,z1+.15,c,z1+.165,h-.22,h-.19,col,false);
+      const slope=m.canopyAttach-m.canopyLower,len=Math.hypot(.145,slope);
+      quad([a,m.canopyAttach,z1+.015],[c,m.canopyAttach,z1+.015],[c,m.canopyLower,z1+.16],[a,m.canopyLower,z1+.16],[0,.145/len,slope/len],col);
+      box(a,z1+.15,c,z1+.165,m.canopyLower-.015,m.canopyLower,col,false);
     }
     // Sign panel sits above awning; separate textured lettering emitted each frame.
     box(x0+.035,z1+.008,x1-.035,z1+.035,h-.105,h-.012,trim,false,.15);
@@ -1752,7 +1753,8 @@ const Sofia3D = (() => {
       if(b.state==='build'||!trafficVisible(b.x+b.w/2,b.y+b.h/2))continue;
       const q=shopLayout(b);if(!q)continue;
       const co=Math.cos(q.angle),si=Math.sin(q.angle),z=q.d/2-.08+.047;
-      decalQuad(q.cx+si*z,q.cz+co*z,co,-si,q.w*.46,.055,q.h-.056,decalCell('shop:'+q.kind));
+      const m=SofiaAssets.facadeMetrics(q.h);
+      decalQuad(q.cx+si*z,q.cz+co*z,co,-si,q.w*.46,m.signHalfHeight,m.signY,decalCell('shop:'+q.kind));
     }
   }
 
@@ -3976,10 +3978,10 @@ const Sofia3D = (() => {
       const cell=decalCell('street:'+s.name);if(cell<0)continue;
       const ix=Math.floor(s.x),iy=Math.floor(s.y);
       if(g.occ[g.idx(ix,iy)])continue;
-      const hh=.076,y=.48;
+      const hh=SofiaAssets.streetScale.streetSignHalfHeight,y=SofiaAssets.streetScale.streetSignY;
       cylinder(s.x,s.y,.015,y+.015,.013,8,pole);
       obox(s.x,s.y,s.dx,s.dy,s.hw,.014,y-hh,y+hh,blue);
-      for(const side of [-1,1])decalQuad(s.x-s.dy*side*.021,s.y+s.dx*side*.021,s.dx*side,s.dy*side,s.hw,.076,y,cell,2);
+      for(const side of [-1,1])decalQuad(s.x-s.dy*side*.021,s.y+s.dx*side*.021,s.dx*side,s.dy*side,s.hw,hh,y,cell,2);
     }
   }
 

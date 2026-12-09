@@ -35,6 +35,15 @@ const SofiaAssets = (() => {
     const n=Number.isSafeInteger(variant)?variant:0;
     return bakeryStyles[((n%bakeryStyles.length)+bakeryStyles.length)%bakeryStyles.length];
   }
+  // Presentation units, not geographic metres. A .235-tile adult should
+  // fit below the lintel and canopy rather than walking into either.
+  const streetScale=Object.freeze({doorBottom:.025,doorTop:.300,doorHalfWidth:.075,canopyClearance:.315,streetSignY:.36,streetSignHalfHeight:.054});
+  function facadeMetrics(h){
+    const attach=h-.115,lower=Math.max(streetScale.canopyClearance,h-.19);
+    return {doorBottom:streetScale.doorBottom,doorTop:streetScale.doorTop,doorHalfWidth:streetScale.doorHalfWidth,
+      windowBottom:.12,windowTop:.30,canopyAttach:Math.max(attach,lower+.015),canopyLower:lower,
+      signY:h-.056,signHalfHeight:.046};
+  }
   function modelFile(type) { return own(landmarkFiles,type)?landmarkFiles[type]:null; }
-  return Object.freeze({landmarkFiles,shopStyles,bakeryVariants,shop,modelFile});
+  return Object.freeze({landmarkFiles,shopStyles,bakeryVariants,shop,modelFile,streetScale,facadeMetrics});
 })();
