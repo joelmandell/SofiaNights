@@ -100,7 +100,7 @@
         if(Sofia3D.firstPerson)Sofia3D.updateFirstPerson(dt);
         renderer.draw();
         UI.updateStartPin();
-        if (now - hud > 260) { hud = now; UI.refreshHUD(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
+        if (now - hud > 260) { hud = now; UI.refreshHUD(); UI.refreshLiveTrams(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
       } catch (e) {
         console.error(e);
       }

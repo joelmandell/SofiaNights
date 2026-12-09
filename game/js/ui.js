@@ -78,19 +78,20 @@ const UI = {
     const chip = $('#tram-chip');
     if (!chip) return;
     const st = SofiaLive.status();
-    const live = st.source === 'live';
+    const live=st.source!=='sim';
     chip.hidden = false;
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
-    chip.innerHTML = `<span class="wx-ico">${I.tram}</span>` +
-      `<b class="wx-temp">${st.trams}</b>` +
-      `<span class="wx-kind">${live ? T('trams_live') : T('trams_sim')}</span>`;
-    chip.setAttribute('aria-label', (live ? T('trams_live') : T('trams_sim')) + ' ' + st.trams);
+    const label=live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):T('trams_sim');
+    const count=live?st.count:Trams.list().length+Drivers.visibleBuses.length;
+    const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
+    if(chip.innerHTML!==html)chip.innerHTML=html;
+    chip.setAttribute('aria-label',label+' '+count);
   },
 
   openTrams() {
     const st = SofiaLive.status();
-    const live = st.source === 'live';
+    const live=st.source!=='sim';
     const lines = Trams.routes.map(r => {
       const stops = r.stops.length;
       return `<div class="tram-line"><span class="tram-no">${r.num}</span>` +
@@ -99,11 +100,9 @@ const UI = {
     /* the nearest platform to the middle of the city, and what is coming */
     const here = Trams.nextAt(this.g ? (this.g.tramFocus || 48) : 48, 48, 60);
     const eta = here ? here.eta.map(e =>
-      `<div class="tram-stop"><span>${T('trams_line')} ${e.num}${e.live ? ' · live' : ''}</span>` +
+      `<div class="tram-stop"><span>${T('trams_line')} ${e.num}${e.live ? ' · '+T('transit_estimate') : ''}</span>` +
       `<b>${e.seconds < 60 ? e.seconds + ' s' : Math.round(e.seconds / 60) + ' min'}</b></div>`).join('') : '';
-    const head = live
-      ? `<div class="wx-status good">${T('trams_live_n', { n: st.count || st.trams })}</div>`
-      : `<div class="wx-status">${T('trams_sim_note')}</div>`;
+    const head=live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:`<div class="wx-status">${T('trams_sim_note')}</div>`;
     this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),

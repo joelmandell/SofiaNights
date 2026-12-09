@@ -375,7 +375,7 @@ class Renderer {
         const p = Drivers.place(c);
         if (Math.hypot(x - p.x, y - p.y) < r) return true;
       }
-      for (const b of Drivers.buses) {
+      for (const b of Drivers.visibleBuses) {
         if(b.layover>0)continue;
         const p = Drivers.placeBus(b);
         if (Math.hypot(x - p.x, y - p.y) < r + .5) return true;
@@ -407,7 +407,7 @@ class Renderer {
         const dx=x-p.x,dy=y-p.y,ux=Math.cos(p.ang),uy=Math.sin(p.ang);
         if(VehicleGeometry.contains(c.kind,x,y,p.x,p.y,p.ang))return true;
       }
-      for (const b of Drivers.buses) {
+      for (const b of Drivers.visibleBuses) {
         if(b.layover>0)continue;
         const p = Drivers.placeBus(b);
         const dx=x-p.x,dy=y-p.y;
@@ -985,7 +985,7 @@ class Renderer {
       c.restore();
     }
     /* the buses, with their line number on the roof so a 94 is a 94 */
-    for (const bus of Drivers.buses) {
+    for (const bus of Drivers.visibleBuses) {
       if(bus.layover>0)continue;
       const p = Drivers.placeBus(bus);
       if (p.x < r.x0 - 3 || p.x > r.x1 + 3 || p.y < r.y0 - 3 || p.y > r.y1 + 3) continue;
@@ -1004,7 +1004,7 @@ class Renderer {
       c.roundRect ? c.roundRect(-len * HW, -wid * HW, len * HW * 2, wid * HW * 2, 2.6 * z)
                   : c.rect(-len * HW, -wid * HW, len * HW * 2, wid * HW * 2);
       c.fill();
-      c.fillStyle = '#2f7a4f';
+      c.fillStyle = bus.kind==='trolleybus'?'#3275aa':'#2f7a4f';
       c.fillRect(-len * HW * .95, -wid * HW * .55, len * HW * 1.9, wid * HW * .34);
       c.fillStyle = 'rgba(30,34,44,.5)';
       c.fillRect(-len * HW * .3, -wid * HW * .8, len * HW * .8, wid * HW * 1.6);

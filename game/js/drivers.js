@@ -423,14 +423,17 @@ const Drivers = (() => {
       b.s+=distance*b.dir;
       if(stop!==null){
         b.stop=stop;
-        const n=busDoors(b,placeBus(b),R);
+        const n=roadLive()?0:busDoors(b,placeBus(b),R);
         b.wait=n>0?1.8+Math.min(3.5,n):.7;
       }
       if(b.s>=b.r.len){b.s=b.r.len;b.layover=2.5;b.wait=0;}
     }
   }
 
+  function roadLive(){return typeof SofiaLive!=='undefined'&&(SofiaLive.covered('bus')||SofiaLive.covered('trolleybus'));}
+  function visibleBuses(){return roadLive()?SofiaLive.list().filter(b=>b.kind==='bus'||b.kind==='trolleybus'):buses.filter(b=>!(b.layover>0));}
   function placeBus(b){
+    if(b.source==='live')return b;
     const {pts,cum}=b.r,s=Math.max(0,Math.min(b.r.len,b.s));
     let lo=0,hi=pts.length-1;
     while(lo+1<hi){const mid=(lo+hi)>>1;if(cum[mid]<=s)lo=mid;else hi=mid;}
@@ -455,6 +458,7 @@ const Drivers = (() => {
     get edges() { return edges ? edges.length : 0; },
     get nodes() { return nodes ? nodes.size : 0; },
     get buses() { return buses; },
+    get visibleBuses(){return visibleBuses();},
     get routes() { return busRoutes ? busRoutes.length : 0; },
     /* the rings, and whether the twin of each is out of the graph */
     get rounds() {

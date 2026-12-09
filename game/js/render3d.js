@@ -3674,16 +3674,17 @@ const Sofia3D = (() => {
   const BUS_BODY = rgb('#e9e6dc'), BUS_BAND = rgb('#2f7a4f'), BUS_GLASS = rgb('#22303a'), BUS_TYRE = rgb('#1d1d20');
 
   function busBody(x, z, ux, uz, b) {
+    const band=b.kind==='trolleybus'?rgb('#3275aa'):BUS_BAND;
     const dim=VehicleGeometry.size('bus'),L=dim.l,W=dim.w,lit=sun.night>.3;
     if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
-      obox(x,z,ux,uz,L,W,.04,.11,BUS_BAND);
+      obox(x,z,ux,uz,L,W,.04,.11,band);
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
       obox(x,z,ux,uz,L,W,.16,.18,BUS_BODY);return;
     }
     const F=carFrame(x,z,ux,uz);
     for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'));
     obox(x, z, ux, uz, L, W, .045, .085, BUS_BODY);
-    obox(x, z, ux, uz, L, W, .085, .108, BUS_BAND);
+    obox(x, z, ux, uz, L, W, .085, .108, band);
     /* the glass is the wall, cut into runs that share one width */
     for (const [a,c2,col] of [[-L,-L+.04,BUS_BODY],[-L+.04,-L+.15,BUS_GLASS],[-L+.15,-L+.17,BUS_BODY],[-L+.17,-.015,BUS_GLASS],[-.015,.005,BUS_BODY],[.005,L-.15,BUS_GLASS],[L-.15,L-.13,BUS_BODY],[L-.13,L-.04,BUS_GLASS],[L-.04,L,BUS_BODY]]) {
       const mid = (a + c2) / 2;
@@ -3713,7 +3714,7 @@ const Sofia3D = (() => {
       const p=Drivers.place(c);if(!trafficVisible(p.x,p.y))continue;
       carBody(p.x, p.y, Math.cos(p.ang), Math.sin(p.ang), c.kind || 'sedan', c.col, c);lastTraffic.meshes++;
     }
-    for (const b of Drivers.buses) {
+    for (const b of Drivers.visibleBuses) {
       if(b.layover>0)continue;
       const p=Drivers.placeBus(b);if(!trafficVisible(p.x,p.y))continue;
       busBody(p.x, p.y, p.ux ?? Math.cos(p.ang), p.uy ?? Math.sin(p.ang), b);lastTraffic.buses++;
@@ -4934,8 +4935,8 @@ const Sofia3D = (() => {
     },
     /* the buses on the OSM lines, from the same state the board draws */
     get buses() {
-      return (typeof Drivers !== 'undefined' ? Drivers.buses : []).map(b => ({
-        num: b.num, atStop: b.wait > 0, bay: +(b.bay || 0).toFixed(2)
+      return (typeof Drivers !== 'undefined' ? Drivers.visibleBuses : []).map(b => ({
+        num:b.num, kind:b.kind||'bus', source:b.source||'sim', atStop:b.wait>0, bay: +(b.bay || 0).toFixed(2)
       }));
     },
     /* whether the crowd is in coats, for the suite */

@@ -177,6 +177,7 @@ const Trams = (() => {
 
   /* what a renderer needs: where each tram is and which way it points */
   function list() {
+    if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return SofiaLive.list('tram');
     const real=live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
     const served=new Set(real.map(t=>String(t.num)));
     const out=[...real];
@@ -239,7 +240,7 @@ const Trams = (() => {
     nextAt,
     onStop(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
     get live() { return !!live; },
-    get source() { return live ? 'live' : 'sim'; },
+    get source() { return (typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))||live ? 'live' : 'sim'; },
     get clock() { return clock; },
     /* for the tests: how many trams are out, and which way they are going */
     get fleet() { return fleet.map(t => ({ num: t.route.num, s: t.s, dir: t.dir, len: t.path.len, dwell: t.dwell })); },
