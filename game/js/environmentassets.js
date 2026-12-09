@@ -96,7 +96,7 @@ const SofiaEnvironment=(()=>{
    add('cylinder',0,0,0,h*.63,.045,near?8:4,'#70543e');
    add('sphere',0,h*.78,0,r,c1,near?10:5,near?6:3);
    if(near)for(let i=0;i<lobes;i++){
-    const a=i*6.283/lobes+(n%7)*.2;
+    const a=i*6.283/lobes+plants[kind].indexOf(p)*.2;
     add('sphere',Math.cos(a)*r*.47,h*.72+(i%2)*r*.18,Math.sin(a)*r*.47,r*.61,i%2?c2:c1,8,5);
    }
   }
