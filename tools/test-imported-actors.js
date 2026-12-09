@@ -36,8 +36,12 @@ async function run(){
   assert.equal(A.pedestrian(parse('ped.glb')).frames.length,12);
   assert.equal(A.vehicle(parse('car.glb')).triangles,1);
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
- // The production manifest is empty until reviewed assets are installed.
+ // Every shipped asset must parse and convert, with unique provenance.
  const manifest=new Function(fs.readFileSync(path.join(root,'imported-assets.js'),'utf8')+'\nreturn SofiaActorManifest;')();
+ assert.equal(manifest.pedestrians.length,6);
+ assert.equal(manifest.vehicles.length,9);
+ assert.equal(manifest.pedestrians.filter(p=>p.season==='summer').length,4);
+ assert.equal(manifest.pedestrians.filter(p=>p.season==='winter').length,2);
  const ids=new Set();
  for(const group of ['pedestrians','vehicles'])for(const item of manifest[group]){
   assert(/^[a-z0-9][a-z0-9_-]*\.glb$/.test(item.file));assert(item.source&&item.license&&!ids.has(item.id));ids.add(item.id);
