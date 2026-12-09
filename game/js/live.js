@@ -77,7 +77,8 @@ const PB = (() => {
 const SofiaLive = {
   URL:'https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions',
   ATTRIB:'GTFS Realtime © Център за градска мобилност (София), CC BY 4.0',
-  POLL:20000, MAX_AGE:90000, BLEND:1800,
+  POLL:20000, MAX_AGE:90000, MIN_PLAY:6000, MAX_PLAY:35000,
+  routeCache:new Map(),
   busy:false,pending:null,error:null,via:null,at:0,feedAt:0,count:0,timer:0,timeout:0,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,
   mode(routeId){
@@ -122,18 +123,93 @@ const SofiaLive = {
     }
     return {rows,coverage,feedAt:feedAt||now};
   },
+  // Match two observations to the same route polyline. Motion follows bends,
+  // never extrapolates beyond the newest observation, and deliberately lags GPS.
+  routePaths(row){
+    const key=row.kind+':'+row.routeId;
+    if(this.routeCache.has(key))return this.routeCache.get(key);
+    let raw=[];
+    if(row.kind==='tram'&&typeof TRAM_ROUTES!=='undefined'){
+      const r=TRAM_ROUTES.find(r=>r.id===row.routeId||String(r.num)===String(row.num));
+      if(r)raw=r.paths;
+    }else if(row.lineKnown&&typeof SOFIA_BUS!=='undefined'){
+      raw=SOFIA_BUS.filter(r=>String(r.n)===String(row.num)).map(r=>r.p);
+    }
+    const paths=raw.filter(p=>p&&p.length>1).map(pts=>{
+      const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+      return {pts,cum,len:cum[cum.length-1]};
+    });
+    this.routeCache.set(key,paths);return paths;
+  },
+  project(path,x,y,bearing=null,forward=false){
+    let best=null,score=Infinity;
+    for(let i=1;i<path.pts.length;i++){
+      const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
+      if(len<.00001)continue;
+      const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len,t=Math.max(0,Math.min(len,(x-a[0])*dx+(y-a[1])*dy));
+      const px=a[0]+t*dx,py=a[1]+t*dy,d=Math.hypot(px-x,py-y);
+      const dot=bearing===null?1:dx*Math.sin(bearing*Math.PI/180)-dy*Math.cos(bearing*Math.PI/180);
+      if(forward&&dot<.15)continue;
+      const cost=d+(bearing===null?0:(1-(forward?dot:Math.abs(dot)))*.16);
+      if(cost<score){score=cost;best={s:path.cum[i-1]+t,x:px,y:py,d,dot};}
+    }
+    return best;
+  },
+  point(path,s,dir){
+    s=Math.max(0,Math.min(path.len,s));let lo=0,hi=path.pts.length-1;
+    while(lo+1<hi){const m=(lo+hi)>>1;if(path.cum[m]<=s)lo=m;else hi=m;}
+    const a=path.pts[lo],b=path.pts[hi],len=path.cum[hi]-path.cum[lo]||1e-6,t=(s-path.cum[lo])/len;
+    const dx=(b[0]-a[0])/len*dir,dy=(b[1]-a[1])/len*dir;
+    return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,bearing:(Math.atan2(dx,-dy)*180/Math.PI+360)%360};
+  },
+  match(a,b){
+    let best=null,score=Infinity;const forward=b.kind!=='tram';
+    for(const path of this.routePaths(b)){
+      const p=this.project(path,a.x,a.y,a.bearing,forward),q=this.project(path,b.x,b.y,b.bearing,forward);
+      if(!p||!q||p.d>.42||q.d>.42)continue;
+      const delta=q.s-p.s,dir=delta<0?-1:1;
+      if(forward&&delta<-.025)continue;
+      if(Math.abs(delta)>.08&&(p.dot*dir<-.15||q.dot*dir<-.15))continue;
+      // Reject a wrong branch/loop or physically implausible observation pair.
+      const distance=Math.abs(delta),chord=Math.hypot(b.x-a.x,b.y-a.y);
+      if(distance>Math.max(chord*2.8+.35,.65)||distance>18)continue;
+      const cost=p.d+q.d+.015*distance;
+      if(cost<score){score=cost;best={path,a:p.s,b:q.s,dir,distance};}
+    }
+    return best;
+  },
   sample(track,now){
-    const v=track.row,f=Math.max(0,Math.min(1,(now-track.start)/this.BLEND));
-    const a=track.from,heading=a.bearing+Math.atan2(Math.sin((v.bearing-a.bearing)*Math.PI/180),Math.cos((v.bearing-a.bearing)*Math.PI/180))*180/Math.PI*f;
+    const v=track.row,a=track.from,f=Math.max(0,Math.min(1,(now-track.start)/track.duration));
+    // Linear progress avoids repeated acceleration/braking every poll. Ease
+    // into an observed stop, but never invent movement beyond the fix.
+    const u=v.stopped?f*(2-f):f;
+    let x,y,heading;
+    if(track.motion){
+      const m=track.motion,p=this.point(m.path,m.a+(m.b-m.a)*u,m.dir);
+      x=p.x;y=p.y;
+      // Blend tangents around vertices to keep the coach from snapping yaw.
+      const s=m.a+(m.b-m.a)*u,pa=this.point(m.path,s-.10*m.dir,m.dir),pb=this.point(m.path,s+.10*m.dir,m.dir);
+      heading=Math.hypot(pb.x-pa.x,pb.y-pa.y)>.001?(Math.atan2(pb.x-pa.x,-(pb.y-pa.y))*180/Math.PI+360)%360:p.bearing;
+      if(m.distance<.025)heading=v.bearing;
+    }else{
+      const k=track.hold?(f>=1?1:0):u;
+      x=a.x+(v.x-a.x)*k;y=a.y+(v.y-a.y)*k;
+      heading=a.bearing+Math.atan2(Math.sin((v.bearing-a.bearing)*Math.PI/180),Math.cos((v.bearing-a.bearing)*Math.PI/180))*180/Math.PI*k;
+    }
     const rad=heading*Math.PI/180,dx=Math.sin(rad),dy=-Math.cos(rad);
-    return {...v,x:a.x+(v.x-a.x)*f,y:a.y+(v.y-a.y)*f,bearing:heading,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
-      reportedX:v.x,reportedY:v.y,wait:v.stopped?1:0,bay:0,layover:0,live:true};
+    return {...v,x,y,bearing:heading,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
+      reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion,wait:v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
+  },
+  conservativeEta(distance,vehicle,stops=0){
+    // Tiles are 25 m. Never use an optimistic instantaneous top speed.
+    const speed=Math.max(2,Math.min(vehicle.kind==='tram'?6:5,vehicle.speed>0?vehicle.speed:5));
+    return Math.ceil(distance*25/speed+20+Math.max(0,stops)*20+(vehicle.stopped?15:0));
   },
   apply(snapshot,now=Date.now()){
     const next=new Map();
     for(const row of snapshot.rows){
       const old=this.tracks.get(row.id);
-      if(old&&row.observedAt<old.row.observedAt){next.set(row.id,old);continue;}
+      if(old&&row.observedAt<=old.row.observedAt){next.set(row.id,old);continue;}
       const prev=old?this.sample(old,now):null;
       let bearing=row.bearing;
       if(bearing===null&&old&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025)
@@ -150,10 +226,15 @@ const SofiaLive = {
         bearing=best?(Math.atan2(best.dx,-best.dy)*180/Math.PI+360)%360:0;
       }
       const v={...row,bearing};
-      // A very large jump is a new observation, not an animated drive across blocks.
-      // Keep exact reported coordinates accessible; interpolate only short changes.
-      const from=prev&&Math.hypot(prev.x-v.x,prev.y-v.y)<=.55?prev:v;
-      next.set(v.id,{row:v,from,start:now});
+      const from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
+      const motion=prev&&old.row.routeId===v.routeId?this.match(from,v):null;
+      // Respect the observation interval and a conservative speed cap. For
+      // uncertain large jumps hold the old fix until the playback interval
+      // completes, rather than drawing a shortcut across a block.
+      const interval=old?Math.max(this.MIN_PLAY,Math.min(this.MAX_PLAY,v.observedAt-old.row.observedAt)):this.MIN_PLAY;
+      const duration=prev?Math.min(this.MAX_PLAY,Math.max(interval,(motion?motion.distance:dist)*25/8*1000)):1;
+      const hold=!!prev&&!motion&&dist>.55;
+      next.set(v.id,{row:v,from,start:now,duration,motion,hold});
     }
     this.tracks=next;this.coverage=new Set(snapshot.coverage);this.at=now;this.feedAt=snapshot.feedAt;
     this.revision++;this.displayCache=null;this.count=this.list().length;

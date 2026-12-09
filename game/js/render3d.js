@@ -3015,7 +3015,16 @@ const Sofia3D = (() => {
       }
     }
   }
+  function elevateVehicle(start,decalStart,scale,base){
+    for(let i=start;i<out.length;i+=10){
+      out[i+1]=base+(out[i+1]-base)*scale;
+      const ny=out[i+4]/scale,len=Math.hypot(out[i+3],ny,out[i+5])||1;
+      out[i+3]/=len;out[i+4]=ny/len;out[i+5]/=len;
+    }
+    for(let i=decalStart;i<decalV.length;i+=5)decalV[i+1]=base+(decalV[i+1]-base)*scale;
+  }
   function carBody(px,pz,ux,uz,kind,paint,travel){
+    const start=out.length,ds=decalV.length;
     const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),L=dim.l,W=dim.w,H=dim.h,base=.038;
     const col=rgb(paint||'#b9bfc4'),glass=rgb('#263743'),dark=rgb('#24282b'),hub=rgb('#a4a9ad');
     const commercial=kind==='van'||kind==='semi',truck=kind==='semi',lit=sun.night>.25;
@@ -3052,6 +3061,7 @@ const Sofia3D = (() => {
       carBox(F,-.024,.024,-.039,0,roof,roof+.016,rgb('#327dd0'),lit?.6:0);
       carBox(F,-.024,.024,0,.039,roof,roof+.016,rgb('#dc4239'),lit?.6:0);
     }
+    elevateVehicle(start,ds,commercial?1.85:2.05,.038);
   }
 
   const DECAL = { cols: 16, rows: 16, cell: 64, map: new Map(), tex: null };
@@ -3768,12 +3778,13 @@ const Sofia3D = (() => {
   const BUS_BODY = rgb('#e9e6dc'), BUS_BAND = rgb('#2f7a4f'), BUS_GLASS = rgb('#22303a'), BUS_TYRE = rgb('#1d1d20');
 
   function busBody(x, z, ux, uz, b) {
+    const start=out.length,ds=decalV.length;
     const band=b.kind==='trolleybus'?rgb('#3275aa'):BUS_BAND;
     const dim=VehicleGeometry.size('bus'),L=dim.l,W=dim.w,lit=sun.night>.3;
     if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
       obox(x,z,ux,uz,L,W,.04,.11,band);
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
-      obox(x,z,ux,uz,L,W,.16,.18,BUS_BODY);return;
+      obox(x,z,ux,uz,L,W,.16,.18,BUS_BODY);elevateVehicle(start,ds,2.7,.038);return;
     }
     const F=carFrame(x,z,ux,uz);
     for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'));
@@ -3800,6 +3811,7 @@ const Sofia3D = (() => {
       decalQuad(x+ux*(L+.009),z+uz*(L+.009),-uz,ux,W*.52,.032,.18,cell);
       for(const side of [-1,1])decalQuad(x-uz*side*(W+.009),z+ux*side*(W+.009),ux*side,uz*side,.055,.028,.175,cell);
     }
+    elevateVehicle(start,ds,2.7,.038);
   }
 
   /* the graph fleet the board drives: both views read the same objects */

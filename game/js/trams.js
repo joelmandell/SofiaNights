@@ -224,7 +224,11 @@ const Trams = (() => {
       if(!match)continue;
       const heading=pointAt(match.path,match.car.s);
       const along=(match.stop.s-match.car.s)*(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1);
-      if(along>=0)eta.push({num:tr.num,seconds:Math.round(along/SPEED),live:tr.source==='live'});
+      if(along>=0){
+        const stops=match.path.stops.filter(s=>s.s>Math.min(match.car.s,match.stop.s)&&s.s<Math.max(match.car.s,match.stop.s)).length;
+        const live=tr.source==='live';
+        eta.push({num:tr.num,seconds:live&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):Math.ceil(along/SPEED+stops*DWELL),live});
+      }
     }
     eta.sort((a, b) => a.seconds - b.seconds);
     return { stop: best.stop, eta: eta.slice(0, 4) };

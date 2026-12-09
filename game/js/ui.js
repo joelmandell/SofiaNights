@@ -101,7 +101,7 @@ const UI = {
     const here = Trams.nextAt(this.g ? (this.g.tramFocus || 48) : 48, 48, 60);
     const eta = here ? here.eta.map(e =>
       `<div class="tram-stop"><span>${T('trams_line')} ${e.num}${e.live ? ' · '+T('transit_estimate') : ''}</span>` +
-      `<b>${e.seconds < 60 ? e.seconds + ' s' : Math.round(e.seconds / 60) + ' min'}</b></div>`).join('') : '';
+      `<b>${e.seconds < 60 ? e.seconds + ' s' : Math.ceil(e.seconds / 60) + ' min'}</b></div>`).join('') : '';
     const head=live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:`<div class="wx-status">${T('trams_sim_note')}</div>`;
     this.modal({
       title: T('trams_title'),
