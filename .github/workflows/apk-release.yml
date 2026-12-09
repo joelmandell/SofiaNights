@@ -2,7 +2,7 @@ name: Signed Android APK release
 on:
   push:
     branches: [main]
-    paths: ['tools/build-apk.sh', '.github/workflows/apk-release.yml']
+    paths: ['tools/build-apk.sh']
   workflow_dispatch:
 permissions:
   contents: read
@@ -67,6 +67,7 @@ jobs:
           VERSION=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' tools/build-apk.sh)
           APK="SofiaNights-${VERSION}.apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "dist/$APK" > dist/signature.txt
+          python tools/verify-signing.py dist/signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "dist/$APK" > dist/badging.txt
           python tools/verify-version.py --badging dist/badging.txt
           git diff --exit-code -- game tools android/AndroidManifest.xml
@@ -107,4 +108,4 @@ jobs:
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes "Signed APK from immutable source revision. Phase 1 contract and browser visual smoke gates passed. Physical Android performance and sensor checks remain manual."
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes "Phase 1: walking collision and speed, preserved production and migration backups, dense-city validation and signing identity verification. Physical Android performance remains unverified."
