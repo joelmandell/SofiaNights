@@ -162,6 +162,11 @@ def main():
     col = Collector()
     col.apply_file(src, locations=True)
 
+    # Preserve shared junction nodes when simplifying ways.
+    uses = {}
+    for w in col.ways.values():
+        for nid in set(w['nodes']):
+            uses[nid] = uses.get(nid, 0) + 1
     roads = []
     for wid, w in col.ways.items():
         pts = [to_tile(*col.nodes[i]) for i in w['nodes'] if i in col.nodes]
@@ -171,7 +176,16 @@ def main():
             continue
         tags = w['tags']
         lanes, oneway = lanes_of(tags)
-        round_about = tags.get('junction') in ('roundabout', 'circular')
+        round_about = tags.get('junction') == 'roundabout' or (tags.get('junction') == 'circular' and oneway)
+        ids = [nid for nid in w['nodes'] if nid in col.nodes]
+        pieces, start = [], 0
+        for i in range(1, len(ids)):
+            if i == len(ids)-1 or uses.get(ids[i], 0) > 1:
+                part = tidy([to_tile(*col.nodes[nid]) for nid in ids[start:i+1]], TOL / M_PER_TILE)
+                pieces.extend(part if not pieces else part[1:])
+                start = i
+        if tags.get('oneway') == '-1':
+            pieces.reverse()
         roads.append({
             'i': wid,
             'n': tags.get('name') or '',
@@ -179,7 +193,7 @@ def main():
             'l': lanes,
             'o': 1 if oneway else 0,
             'r': 1 if round_about else 0,
-            'p': tidy(pts, TOL / M_PER_TILE),
+            'p': pieces,
         })
 
     bus = []

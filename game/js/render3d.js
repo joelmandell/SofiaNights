@@ -3637,36 +3637,18 @@ const Sofia3D = (() => {
     off: rgb('#1d2327'), hood: rgb('#22272b')
   };
 
-  function signalHead(x, z, nx, nz, phase, y0) {
-    /* A Sofia head is a black housing on a black backboard, and from twenty
-       tiles away the three lamps are the whole of it: the board is wider than
-       the housing so the coloured lamps sit in black, and the lit one carries
-       enough emissive to bloom at night. */
-    const depth = .050, half = .036, hh = .052;
-    const alongX = Math.abs(nx) > .5;
-    const cx = x + nx * depth * .5, cz = z + nz * depth * .5;
-    const ex = alongX ? depth * .5 : half, ez = alongX ? half : depth * .5;
-    const bxx = alongX ? .005 : half + .019, bzz = alongX ? half + .019 : .005;
-    const bcx = cx - nx * (depth * .5 + .004), bcz = cz - nz * (depth * .5 + .004);
-    box(bcx - bxx, bcz - bzz, bcx + bxx, bcz + bzz,
-        y0 - .016, y0 + hh * 2 + .016, shade(SIG.pole, 1.15), false);
-    box(cx - ex, cz - ez, cx + ex, cz + ez, y0, y0 + hh * 2, SIG.body, false);
-    /* a little visor over the top lens, like the ones on Sofia's posts */
-    box(cx - ex - (alongX ? .012 : 0), cz - ez - (alongX ? 0 : .012),
-        cx + ex + (alongX ? .012 : 0), cz + ez + (alongX ? 0 : .012),
-        y0 + hh * 1.90, y0 + hh * 2, SIG.hood, false);
-    const cols = [SIG.red, SIG.amber, SIG.green];
-    const lit = [phase.red, phase.amber, phase.green];
-    const r = .0205;
-    for (let i = 0; i < 3; i++) {
-      const y = y0 + hh * (1.68 - i * .68);
-      /* an unlit lamp keeps a trace of its colour, so the stack of three
-         still reads as a signal and not as a black box with a dot */
-      const c = lit[i] ? cols[i] : shade(cols[i], .22);
-      const lx = x + nx * (depth + .005), lz = z + nz * (depth + .005);
-      box(lx - (alongX ? .005 : r), lz - (alongX ? r : .005),
-          lx + (alongX ? .005 : r), lz + (alongX ? r : .005),
-          y - r, y + r, c, false, lit[i] ? 2.2 : 0);
+  function signalHead(x,z,nx,nz,phase,y0){
+    const depth=.032,half=.027,height=.136;
+    obox(x,z,nx,nz,.008,half+.010,y0-.010,y0+height+.010,SIG.pole);
+    obox(x+nx*.019,z+nz*.019,nx,nz,depth*.5,half,y0,y0+height,SIG.body);
+    const cols=[SIG.red,SIG.amber,SIG.green],lit=[phase.red,phase.amber,phase.green];
+    for(let i=0;i<3;i++){
+      const y=y0+height-.024-i*.042,px=x+nx*.039,pz=z+nz*.039,r=.016;
+      for(let k=0;k<12;k++){
+        const a=k*Math.PI/6,b=(k+1)*Math.PI/6;
+        tri([px,y,pz],[px-nz*r*Math.cos(a),y+r*Math.sin(a),pz+nx*r*Math.cos(a)],
+          [px-nz*r*Math.cos(b),y+r*Math.sin(b),pz+nx*r*Math.cos(b)],[nx,0,nz],lit[i]?cols[i]:shade(cols[i],.22),lit[i]?2.1:0);
+      }
     }
   }
 
@@ -3677,7 +3659,7 @@ const Sofia3D = (() => {
     for(const signal of Drivers.signals){
       if(Math.hypot(signal.x-cam.tx,signal.y-cam.tz)>reach)continue;
       for(const h of signal.heads){
-        const nx=Math.abs(h.dx)>=Math.abs(h.dy)?-Math.sign(h.dx):0,nz=nx===0?-Math.sign(h.dy):0;
+        const nx=-h.dx,nz=-h.dy;
         cylinder(h.x,h.y,.014,.40,.014,6,SIG.pole);
         signalHead(h.x,h.y,nx,nz,Drivers.phase(signal,h.dx,h.dy,g.vt||0),.245);
         lastSignals++;
@@ -3732,6 +3714,7 @@ const Sofia3D = (() => {
       carBody(p.x, p.y, Math.cos(p.ang), Math.sin(p.ang), c.kind || 'sedan', c.col, c);lastTraffic.meshes++;
     }
     for (const b of Drivers.buses) {
+      if(b.layover>0)continue;
       const p=Drivers.placeBus(b);if(!trafficVisible(p.x,p.y))continue;
       busBody(p.x, p.y, p.ux ?? Math.cos(p.ang), p.uy ?? Math.sin(p.ang), b);lastTraffic.buses++;
     }

@@ -87,7 +87,9 @@ const StreetGeometry = (() => {
     for(const s of nearby(x-.05,y-.05,x+.05,y+.05))if(motorRoad(s.r)&&distance(s,x,y)<s.w/2+tolerance)return true;
     return false;
   }
+  const markCache=new WeakMap();
   function laneMarks(s){
+    if(markCache.has(s))return markCache.get(s);
     if(!motorRoad(s.r)||s.len<.32||s.r.r)return [];
     const one=!!s.r.o,lanes=Math.max(1,Math.min(6,s.r.l||2)),offsets=[];
     if(!one&&lanes>=2)offsets.push(0);
@@ -100,7 +102,7 @@ const StreetGeometry = (() => {
       if([...nearby(x-.18,y-.18,x+.18,y+.18)].some(q=>q.r!==s.r&&motorRoad(q.r)&&Math.abs(q.dx*s.dx+q.dy*s.dy)<.90&&distance(q,x,y)<q.w/2+.12))continue;
       for(const o of offsets)out.push({a:[s.a[0]+s.dx*d-s.dy*o,s.a[1]+s.dy*d+s.dx*o],b:[s.a[0]+s.dx*end-s.dy*o,s.a[1]+s.dy*end+s.dx*o],w:.018});
     }
-    return out;
+    markCache.set(s,out);return out;
   }
   function custom(g,x,y){
     const i=g.idx(x,y);return g.road[i]&&!g.realRoad[i]&&!g.track[i]?g.road[i]:0;

@@ -17,6 +17,7 @@ const Drivers = (() => {
 
   let nodes=null,edges=null,fleet=[],signals=[],clock=0,world=null,worldSignature='';
   const poses=new WeakMap();
+  let signalSource={kind:'inferred',mapped:0,matched:0};
   const MAJOR = new Set(['trunk','primary','secondary','tertiary']);
   let busRoutes = null, buses = [];
   const GAP=.065;
@@ -84,9 +85,29 @@ const Drivers = (() => {
       candidates.push({n,axis,approaches,score:unique.length+approaches.filter(e=>MAJOR.has(e.road.c)).length});
     }
     candidates.sort((a,b)=>b.score-a.score);
-    for(const q of candidates){
-      if(signals.some(s=>Math.hypot(s.x-q.n.x,s.y-q.n.y)<1.8))continue;
-      const s={x:q.n.x,y:q.n.y,dx:q.axis.dx,dy:q.axis.dy,offset:((q.n.x*13+q.n.y*7)%16+16)%16,heads:[]};
+    const snap=typeof SOFIA_SIGNAL_SNAPSHOT==='undefined'?null:SOFIA_SIGNAL_SNAPSHOT;
+    let chosen=candidates;
+    if(snap&&Array.isArray(snap.nodes)&&snap.nodes.length){
+      const matches=new Map();let matched=0;
+      for(const point of snap.nodes){
+        let best=null,dist=1.35;
+        for(const q of candidates){const delta=Math.hypot(point.x-q.n.x,point.y-q.n.y);if(delta<dist){dist=delta;best=q;}}
+        if(!best){
+          for(const n of nodes.values()){
+            const delta=Math.hypot(point.x-n.x,point.y-n.y);
+            if(delta>=Math.min(.5,dist)||n.incoming.length===0||n.incoming.some(e=>e.round)||n.out.some(e=>e.round))continue;
+            const approaches=[];for(const e of n.incoming)if(!approaches.some(q=>q.dx*e.dx+q.dy*e.dy>.94))approaches.push(e);
+            best={n,axis:approaches[0],approaches,score:approaches.length};dist=delta;
+          }
+        }
+        if(best){matched++;if(!matches.has(best.n))matches.set(best.n,best);}
+      }
+      chosen=[...matches.values()];
+      signalSource={kind:'osm',mapped:snap.nodes.length,matched,at:snap.at||null};
+    }
+    for(const q of chosen){
+      if(signals.some(s=>Math.hypot(s.x-q.n.x,s.y-q.n.y)<(signalSource.kind==='osm'?.42:1.8)))continue;
+      const s={x:q.n.x,y:q.n.y,source:signalSource.kind,dx:q.axis.dx,dy:q.axis.dy,offset:((q.n.x*13+q.n.y*7)%16+16)%16,heads:[]};
       for(const e of q.approaches){
         const w=StreetGeometry.width(e.road)/2+.085;
         s.heads.push({x:s.x-e.dx*.26-e.dy*w,y:s.y-e.dy*.26+e.dx*w,dx:e.dx,dy:e.dy});
@@ -303,14 +324,36 @@ const Drivers = (() => {
 
   /* Retain every in-board route run, not just eight central lines. Each
      route turns at the map boundary rather than jumping across the city. */
+  // Split discontinuous route relations and reject reverse one-way segments.
+  function busRuns(raw){
+    const result=[];
+    for(const pts of StreetGeometry.runs(raw,GRID)){
+      let cur=[];
+      function finish(){if(cur.length>1&&polyLen(cur)>=6)result.push(cur);cur=[];}
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],b=pts[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<1e-6)continue;
+        const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len,n=Math.ceil(len/.15);
+        for(let k=0;k<n;k++){
+          const x=a[0]+dx*len*(k+.5)/n,y=a[1]+dy*len*(k+.5)/n;
+          const valid=[...StreetGeometry.nearby(x-.12,y-.12,x+.12,y+.12)].some(s=>StreetGeometry.motorRoad(s.r)&&StreetGeometry.distance(s,x,y)<Math.min(.22,s.w/2)&&((s.r.o||s.r.r)?s.dx*dx+s.dy*dy>.35:Math.abs(s.dx*dx+s.dy*dy)>.35));
+          if(!valid){finish();continue;}
+          const p=[a[0]+dx*len*k/n,a[1]+dy*len*k/n],q=[a[0]+dx*len*(k+1)/n,a[1]+dy*len*(k+1)/n];
+          if(!cur.length)cur.push(p);cur.push(q);
+        }
+      }
+      finish();
+    }
+    return result;
+  }
   function buildBuses() {
     if(busRoutes||typeof SOFIA_BUS==='undefined')return;
     busRoutes=[];buses=[];
     for(const r of SOFIA_BUS){
       if(!r.p||r.p.length<2)continue;
-      for(const pts of StreetGeometry.runs(r.p,GRID)){
+      for(const pts of busRuns(r.p)){
         const len=polyLen(pts);if(len<1.5)continue;
-        const path={num:r.n,pts,len,stops:[],lights:[]};
+        const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+        const path={num:r.n,pts,len,cum,stops:[],lights:[]};
         const stops=r.s||[];
         function project(x,y){
           let at=0,best={d:Infinity,s:0,dx:1,dy:0};
@@ -335,7 +378,7 @@ const Drivers = (() => {
         }
         busRoutes.push(path);
         const count=len>45?2:1;
-        for(let i=0;i<count;i++)buses.push({r:path,s:len*(i+.35)/count,dir:i%2?-1:1,
+        for(let i=0;i<count;i++)buses.push({r:path,s:len*(i+.35)/count,dir:1,layover:0,
           v:.48+Math.random()*.16,wait:0,num:r.n,col:'#2f7a4f',stop:-1,bay:0});
       }
     }
@@ -362,6 +405,7 @@ const Drivers = (() => {
     buildBuses();
     const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
     for(const b of buses){
+      if(b.layover>0){b.layover=Math.max(0,b.layover-dt);if(b.layover===0){b.s=0;b.wait=0;b.bay=0;}continue;}
       const want=b.wait>0?1:0;
       b.bay+=(want-b.bay)*Math.min(1,dt*2.6);
       if(b.wait>0){b.wait=Math.max(0,b.wait-dt);continue;}
@@ -380,32 +424,30 @@ const Drivers = (() => {
         const n=busDoors(b,placeBus(b),R);
         b.wait=n>0?1.8+Math.min(3.5,n):.7;
       }
-      if(b.s<=0||b.s>=b.r.len){b.s=Math.max(0,Math.min(b.r.len,b.s));b.dir*=-1;b.wait=Math.max(b.wait,1);}
+      if(b.s>=b.r.len){b.s=b.r.len;b.layover=2.5;b.wait=0;}
     }
   }
 
-  function placeBus(b) {
-    const pts = b.r.pts;
-    let left = b.s;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1];
-      const len = Math.hypot(dx, dy);
-      if (left <= len || i === pts.length - 2) {
-        const t = len < 1e-6 ? 0 : Math.min(1, left / len);
-        const dir=b.dir||1,ux=(len<1e-6?1:dx/len)*dir,uy=(len<1e-6?0:dy/len)*dir;
-        /* right of travel is the kerb side: the bay offset pulls it in */
-        const off = LANE*.5+(b.bay || 0)*BAY;
-        return { x: pts[i][0] + dx * t - uy * off, y: pts[i][1] + dy * t + ux * off,
-                 ang: Math.atan2(uy, ux), ux, uy };
-      }
-      left -= len;
+  function placeBus(b){
+    const {pts,cum}=b.r,s=Math.max(0,Math.min(b.r.len,b.s));
+    let lo=0,hi=pts.length-1;
+    while(lo+1<hi){const mid=(lo+hi)>>1;if(cum[mid]<=s)lo=mid;else hi=mid;}
+    const a=pts[lo],q=pts[hi],dx=q[0]-a[0],dy=q[1]-a[1],len=Math.hypot(dx,dy)||1e-6;
+    const t=Math.max(0,Math.min(1,(s-cum[lo])/len)),ux=dx/len,uy=dy/len,ang=Math.atan2(uy,ux);
+    const x=a[0]+dx*t,y=a[1]+dy*t;
+    const off=LANE*.5+(b.bay||0)*BAY;
+    let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
+    for(const f of [.75,.5,.25,0]){
+      if(VehicleGeometry.roadClear('bus',p.x,p.y,ang))break;
+      p={x:x-uy*off*f,y:y+ux*off*f,ang,ux,uy};
     }
-    return { x: pts[0][0], y: pts[0][1], ang: 0, ux: 1, uy: 0 };
+    return p;
   }
 
   return {
     build, update, seed, phase,
     get signals() { build(); return signals; },
+    get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },
     get size() { return fleet.length; },
     get edges() { return edges ? edges.length : 0; },

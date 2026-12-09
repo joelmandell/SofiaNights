@@ -376,6 +376,7 @@ class Renderer {
         if (Math.hypot(x - p.x, y - p.y) < r) return true;
       }
       for (const b of Drivers.buses) {
+        if(b.layover>0)continue;
         const p = Drivers.placeBus(b);
         if (Math.hypot(x - p.x, y - p.y) < r + .5) return true;
       }
@@ -407,6 +408,7 @@ class Renderer {
         if(VehicleGeometry.contains(c.kind,x,y,p.x,p.y,p.ang))return true;
       }
       for (const b of Drivers.buses) {
+        if(b.layover>0)continue;
         const p = Drivers.placeBus(b);
         const dx=x-p.x,dy=y-p.y;
         if(VehicleGeometry.contains('bus',x,y,p.x,p.y,p.ang))return true;
@@ -984,6 +986,7 @@ class Renderer {
     }
     /* the buses, with their line number on the roof so a 94 is a 94 */
     for (const bus of Drivers.buses) {
+      if(bus.layover>0)continue;
       const p = Drivers.placeBus(bus);
       if (p.x < r.x0 - 3 || p.x > r.x1 + 3 || p.y < r.y0 - 3 || p.y > r.y1 + 3) continue;
       const sx = (p.x - p.y) * HW * z + this.cam.x;
