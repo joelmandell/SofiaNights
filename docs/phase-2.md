@@ -94,3 +94,7 @@ This is a procedural rig and pose interpolation foundation, not imported skinned
 
 - Residential meshes now face their nearest street on square plots; rectangular plots choose the allowed front/back orientation without rotating across their saved footprint. Facing participates in building and chunk cache keys so the cached geometry and street-facing labels cannot drift apart. Previews retain the canonical +Z entrance orientation.
 - Residential entrances have consistent centred width and height in both geometry LODs, with a taller ground floor on apartment blocks. Contracts verify rotated footprint containment for all 216 residential mesh combinations at four candidate headings. No road, collision, economy or geographic coordinate changes.
+
+## Roundabout exit state regression
+
+- A planned exit remains attached to a circulating car until it physically leaves the ring, including while it waits on the final circulating segment. Reachability follows legal directed ring edges until the cycle closes; incompatible heavy-vehicle paths and closed exits are not selected. Cars spawn off the ring and recovery resets stale plans. Sampled regression checks now require every circulating vehicle, not just one, to have an exit plan. No change to public transport simulation or geographic coordinates.

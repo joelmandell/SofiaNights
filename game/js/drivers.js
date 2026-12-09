@@ -176,30 +176,33 @@ const Drivers = (() => {
   /* A roundabout is not just a ring of ordinary edges. On entry the car
      picks one exit on the ring and then circulates until that exit arrives;
      it does not dice again at every node and it never cuts across the middle. */
-  function chooseRoundExit(entry,c){
-    let node=entry.b;
+  function roundExits(entry,c){
+    let edge=entry;
     const seen=new Set(),exits=[];
-    for(let i=0;i<12&&!seen.has(node);i++){
-      seen.add(node);
+    while(edge&&!seen.has(edge)){
+      seen.add(edge);
+      const node=edge.b;
       for(const e of node.out){
-        if(e.round||e===c.e||e===c.e.twin)continue;
-        if(allowed(e,c.kind))exits.push(e);
+        if(e.round||e===c.e||e===c.e.twin||e===edge.twin)continue;
+        if(legalTurn(edge,e,c.kind))exits.push(e);
       }
-      const ring=node.out.filter(e=>e.round&&e!==entry.twin);
-      if(!ring.length)break;
-      node=ring[0].b;
+      edge=node.out.find(e=>e.round&&e!==edge.twin&&legalTurn(edge,e,c.kind));
     }
+    return exits;
+  }
+  function chooseRoundExit(entry,c){
+    const exits=roundExits(entry,c);
     return exits.length?exits[Math.floor(Math.random()*exits.length)]:null;
   }
   function nextEdge(c) {
     const back=c.e.twin,here=c.e.b;
     if(c.e.round){
-      if(!c.roundExit)c.roundExit=chooseRoundExit(c.e,c);
+      if(!c.roundExit||!roundExits(c.e,c).includes(c.roundExit))c.roundExit=chooseRoundExit(c.e,c);
       if(c.roundExit&&here.out.includes(c.roundExit)&&legalTurn(c.e,c.roundExit,c.kind))return c.roundExit;
       const ring=here.out.filter(e=>e!==back&&e.round&&legalTurn(c.e,e,c.kind));
       if(ring.length)return ring[0];
     }
-    const opts=here.out.filter(e=>e!==back&&legalTurn(c.e,e,c.kind));
+    const opts=here.out.filter(e=>e!==back&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
     // A legal U-turn is preferable to a teleport at a two-way dead end.
     if(!opts.length)return here.out.includes(back)&&legalTurn(c.e,back,c.kind)?back:null;
     const want=Math.random();let best=null,bestScore=-Infinity;
@@ -218,7 +221,7 @@ const Drivers = (() => {
     const kind=KINDS[(i||0)%KINDS.length];
     for(let k=0;k<32;k++){
       const q=edges[(Math.random()*edges.length)|0];
-      if(!allowed(q,kind)||q.len<(kind==='semi'?.65:.25)||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
+      if(q.round||!allowed(q,kind)||q.len<(kind==='semi'?.65:.25)||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
       const pos=Math.random()*q.len,l=laneOffset(q,null,kind);
       if(!VehicleGeometry.roadClear(kind,q.a.x+q.dx*pos-q.dy*l.off,q.a.y+q.dy*pos+q.dx*l.off,Math.atan2(q.dy,q.dx)))continue;
       if(fleet.some(c=>c.e===q&&c.lane===l.idx&&Math.abs(c.s-pos)<gapFor(c.kind,kind)))continue;
@@ -226,7 +229,7 @@ const Drivers = (() => {
     }
     if(!e)return null;
     return {e,s,off:lane.off,lane:lane.idx,v:.48+Math.random()*.26,speed:.25,turn:0,blink:0,
-      kind,variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0};
+      kind,variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0,roundExit:null};
   }
   function seed(n) {
     fleet=[];
@@ -284,7 +287,8 @@ const Drivers = (() => {
         if(!c.chosen){
           c.next=nextEdge(c);c.chosen=true;
           if(c.next&&c.next.round&&!e.round)c.roundExit=chooseRoundExit(c.next,c);
-          if(!c.next||!c.next.round)c.roundExit=null;
+          else if(e.round&&c.next&&!c.next.round)c.roundExit=c.next;
+          else if(!e.round&&(!c.next||!c.next.round))c.roundExit=null;
           c.turn=c.next?Math.sign(e.dx*c.next.dy-e.dy*c.next.dx):0;
         }
         c.blink=c.turn&&remain<.8?(clock*2)%1:0;
@@ -327,6 +331,7 @@ const Drivers = (() => {
           }
           const q=byEdge.get(e);q.splice(q.indexOf(c),1);
           c.prev=e;c.prevOff=c.off;c.e=c.next;
+          if(!c.e.round)c.roundExit=null;
           c.s=Math.max(0,Math.min(c.s-e.len,c.e.len));
           const lane=laneOffset(c.e,c.lane,c.kind);c.off=lane.off;c.lane=lane.idx;
           c.chosen=false;c.next=null;c.turn=0;
