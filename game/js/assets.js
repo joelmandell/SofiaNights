@@ -44,6 +44,12 @@ const SofiaAssets = (() => {
       windowBottom:.12,windowTop:.30,canopyAttach:Math.max(attach,lower+.015),canopyLower:lower,
       signY:h-.056,signHalfHeight:.046};
   }
+  function streetFacing(x,z,frontage){
+    const f=frontage(x,z);if(!f)return 0;
+    const s=f.segment,t=Math.max(0,Math.min(s.len,(x-s.a[0])*s.dx+(z-s.a[1])*s.dy));
+    const dx=s.a[0]+s.dx*t-x,dz=s.a[1]+s.dy*t-z;
+    return Math.abs(dx)>Math.abs(dz)?(dx>0?Math.PI/2:-Math.PI/2):(dz>=0?0:Math.PI);
+  }
   function modelFile(type) { return own(landmarkFiles,type)?landmarkFiles[type]:null; }
-  return Object.freeze({landmarkFiles,shopStyles,bakeryVariants,shop,modelFile,streetScale,facadeMetrics});
+  return Object.freeze({landmarkFiles,shopStyles,bakeryVariants,shop,modelFile,streetScale,facadeMetrics,streetFacing});
 })();

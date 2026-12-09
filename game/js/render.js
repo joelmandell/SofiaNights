@@ -612,13 +612,12 @@ class Renderer {
     if (this.nf > .35 && !this.nightPrepared) {
       this.nightPrepared = true;
       this.nightQueue = [];
-      for (const b of g.buildings) this.nightQueue.push(b.type + '|' + b.w + '|' + b.h + '|' + b.level);
+      for (const b of g.buildings) this.nightQueue.push({type:b.type,w:b.w,h:b.h,level:b.level,appearance:buildingAppearance(b,this.pitch)});
     }
     if (this.nf < .1) this.nightPrepared = false;
     if (this.nf > .5 && this.nightQueue.length) {
       const item = this.nightQueue.shift();
-      const [type, w, h, lvl] = item.split('|');
-      getSprite(type, +w, +h, +lvl, true);
+      if(item&&typeof item==='object')getSprite(item.type,item.w,item.h,item.level,true,null,item.appearance);
     }
     // Cache the shared tram positions once per simulation frame.
     this.networkTrams=Trams.list();
@@ -1248,7 +1247,8 @@ class Renderer {
     if (!d) return;
     const sx = (b.x - b.y) * HW * z + this.cam.x;
     const sy = (b.x + b.y) * this.hh * z + this.cam.y;
-    const sp = getSprite(b.type, b.w, b.h, b.level, false);
+    const appearance=buildingAppearance(b,this.pitch);
+    const sp = getSprite(b.type, b.w, b.h, b.level, false,null,appearance);
     const dx = sx - sp.ax * z, dy = sy - sp.ay * z;
     if (b.state === 'build') {
       c.globalAlpha = .5;
@@ -1276,7 +1276,7 @@ class Renderer {
     }
     c.drawImage(sp.cv, dx, dy, sp.w * z, sp.h * z);
     if (this.nf > .02) {
-      const ns = getSprite(b.type, b.w, b.h, b.level, true);
+      const ns = getSprite(b.type, b.w, b.h, b.level, true,null,appearance);
       if (ns !== sp) {
         c.globalAlpha = this.nf;
         c.drawImage(ns.cv, sx - ns.ax * z, sy - ns.ay * z, ns.w * z, ns.h * z);
@@ -1284,7 +1284,7 @@ class Renderer {
       }
     }
     if (this.snow > .02) {
-      const sn = getSnowSprite(b.type, b.w, b.h, b.level);
+      const sn = getSnowSprite(b.type, b.w, b.h, b.level,appearance);
       c.globalAlpha = Math.min(1, this.snow * .95);
       c.drawImage(sn.cv, sx - sn.ax * z, sy - sn.ay * z, sn.w * z, sn.h * z);
       c.globalAlpha = 1;
@@ -2221,7 +2221,8 @@ class Renderer {
       c.closePath(); c.fill();
       c.strokeStyle = ok ? 'rgba(160,240,170,.95)' : 'rgba(255,130,130,.95)';
       c.lineWidth = 2 * z; c.stroke();
-      const sp = getSprite(gh.type, d.size[0], d.size[1], 1, false);
+      const appearance=buildingAppearance({type:gh.type,x:gh.x,y:gh.y,w:d.size[0],h:d.size[1],variant:0},this.pitch);
+      const sp = getSprite(gh.type, d.size[0], d.size[1], 1, false,null,appearance);
       const sx = (gh.x - gh.y) * HW * z + this.cam.x;
       const sy = (gh.x + gh.y) * this.hh * z + this.cam.y;
       c.globalAlpha = .72;

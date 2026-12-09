@@ -37,3 +37,12 @@ assert.equal(H.orientation(1,1,Math.PI/2),Math.PI/2);
 assert.equal(H.orientation(2,1,Math.PI/2),0);
 assert.equal(H.orientation(2,1,Math.PI),Math.PI);
 assert(H.entrance.height>.245&&H.entrance.groundFloor>H.entrance.height);
+
+for(const type of Object.keys(H.families))for(let v=0;v<6;v++){
+ const m=H.mesh(type,v,2,true);
+ for(const angle of [0,Math.PI])for(const night of [true,false]){
+  const p=H.projected(m,{angle,night});assert(p.faces.length>0&&p.bounds.every(Number.isFinite));
+  assert(p.bounds[2]>p.bounds[0]&&p.bounds[3]>p.bounds[1]);
+  assert(p.faces.every((f,i)=>f.col.every(c=>c>=0&&c<=255)&&(i===0||f.depth>=p.faces[i-1].depth)));
+ }
+}

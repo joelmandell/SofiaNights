@@ -216,6 +216,19 @@ async def run(out, baseline):
               return {x:b.x+b.w/2,y:b.y+b.h/2,thumbs:new Set(urls).size,scale:Sofia3D.diag.scale};
             }""")
             assert home['thumbs']==6,'residential thumbnails not distinct'
+            shared=await pg.evaluate("""() => {
+              const sprites=Array.from({length:6},(_,variant)=>getSprite('townhouse',1,1,2,false,null,{variant,angle:0,pitch:1}));
+              const base=sprites[2],night=getSprite('townhouse',1,1,2,true,null,{variant:2,angle:0,pitch:1});
+              const snow=getSnowSprite('townhouse',1,1,2,{variant:2,angle:0,pitch:1});
+              const turned=getSprite('townhouse',1,1,2,false,null,{variant:2,angle:Math.PI,pitch:1});
+              return {variants:new Set(sprites.map(s=>s.cv.toDataURL())).size,mesh:sprites.every(s=>s.mesh),
+                nightAligned:base.ax===night.ax&&base.ay===night.ay&&base.w===night.w&&base.h===night.h,
+                snowAligned:base.ax===snow.ax&&base.ay===snow.ay&&base.w===snow.w&&base.h===snow.h,
+                rotated:turned.key!==base.key&&turned.cv.toDataURL()!==base.cv.toDataURL()};
+            }""")
+            assert shared['variants']==6 and shared['mesh'],'2D board did not use shared residential variants'
+            assert shared['nightAligned'] and shared['snowAligned'] and shared['rotated'],'shared residential layers are misaligned'
+            report['sharedResidentialSprites']=shared
             assert home['scale']['profile']=='street-actor-v2','actor scale profile missing'
             await pg.evaluate("q=>Object.assign(Sofia3D.cam,{tx:q.x,tz:q.y,ty:.55,dist:4.5,pitch:Math.PI/7,yaw:Math.PI/4})",home)
             await capture('phase2-residential-close','#gl3d',True)

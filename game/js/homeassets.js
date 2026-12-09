@@ -148,26 +148,42 @@ const SofiaHomes=(()=>{
    footprint:p.size.slice(),height:h+rise,source:'SofiaNights original geometry',axis:'+Z forward / +Y up',anchor:'ground centre'};
   cache.set(key,asset);return asset;
  }
+ // The board and build-menu share one face projector. Work in plot-local
+ // coordinates, +X/+Z towards the viewer, with a consistent ground anchor.
+ function projected(m,{angle=0,halfWidth=32,halfHeight=16,heightScale=64,night=false,center=true}={}){
+  const co=Math.cos(angle),si=Math.sin(angle),v=m.vertices,faces=[];
+  const depthY=2*halfHeight/heightScale;
+  const offsetX=center?m.footprint[0]/2:0,offsetZ=center?m.footprint[1]/2:0;
+  let lx=Infinity,ly=Infinity,hx=-Infinity,hy=-Infinity;
+  for(let i=0;i<v.length;i+=30){
+   const nx=v[i+3]*co+v[i+5]*si,ny=v[i+4],nz=-v[i+3]*si+v[i+5]*co;
+   if(nx+nz+ny*depthY<=1e-8)continue;
+   const pts=[0,10,20].map(o=>{
+    const j=i+o,x=v[j]*co+v[j+2]*si+offsetX,z=-v[j]*si+v[j+2]*co+offsetZ,y=v[j+1];
+    return [(x-z)*halfWidth,(x+z)*halfHeight-y*heightScale,x+z+y*depthY];
+   });
+   for(const q of pts){lx=Math.min(lx,q[0]);ly=Math.min(ly,q[1]);hx=Math.max(hx,q[0]);hy=Math.max(hy,q[1]);}
+   const light=.64+.36*Math.max(0,nx*.35+ny*.8+nz*.48);
+   const em=night?Math.max(0,v[i+9]):0;
+   const col=[6,7,8].map((o,k)=>Math.round(Math.max(0,Math.min(1,v[i+o]*light*(night?.55:1)+em*[1.45,1.05,.48][k]))*255));
+   faces.push({pts,depth:pts.reduce((n,q)=>n+q[2],0)/3,col,order:i});
+  }
+  faces.sort((a,b)=>a.depth-b.depth||a.order-b.order);
+  return {faces,bounds:[lx,ly,hx,hy]};
+ }
+ function paint(ctx,projection,scale,ox,oy){
+  for(const f of projection.faces){
+   ctx.beginPath();f.pts.forEach((q,i)=>ctx[i?'lineTo':'moveTo'](ox+q[0]*scale,oy+q[1]*scale));ctx.closePath();
+   ctx.fillStyle='rgb('+f.col.join(',')+')';ctx.fill();
+  }
+ }
  function preview(type,variant,level,size){
   const m=mesh(type,variant,level,true);if(!m)return null;
   const cv=document.createElement('canvas');cv.width=cv.height=size*2;
-  const ctx=cv.getContext('2d'),v=m.vertices,faces=[];
-  const proj=(x,y,z)=>[(x-z)*.707,(x+z)*.36-y*.86,(x+z)*.60+y*.51];
-  let lx=Infinity,ly=Infinity,hx=-Infinity,hy=-Infinity;
-  for(let i=0;i<v.length;i+=30){
-   if((v[i+3]+v[i+5])*.60+v[i+4]*.51<=0)continue;
-   const a=[0,10,20].map(o=>proj(v[i+o],v[i+o+1],v[i+o+2]));
-   for(const q of a){lx=Math.min(lx,q[0]);ly=Math.min(ly,q[1]);hx=Math.max(hx,q[0]);hy=Math.max(hy,q[1]);}
-   const light=.62+.38*Math.max(0,v[i+3]*.35+v[i+4]*.8+v[i+5]*.48);
-   faces.push({a,z:a.reduce((n,q)=>n+q[2],0)/3,col:[6,7,8].map(o=>Math.round(Math.min(1,v[i+o]*light)*255))});
-  }
+  const ctx=cv.getContext('2d'),p=projected(m),[lx,ly,hx,hy]=p.bounds;
   const scale=cv.width*.92/Math.max(hx-lx,hy-ly),ox=cv.width/2-(lx+hx)*scale/2,oy=cv.height/2-(ly+hy)*scale/2;
-  faces.sort((a,b)=>a.z-b.z);
-  for(const f of faces){
-   ctx.beginPath();f.a.forEach((q,i)=>ctx[i?'lineTo':'moveTo'](ox+q[0]*scale,oy+q[1]*scale));ctx.closePath();
-   ctx.fillStyle='rgb('+f.col.join(',')+')';ctx.fill();
-  }
+  paint(ctx,p,scale,ox,oy);
   return cv.toDataURL('image/png');
  }
- return Object.freeze({families,has,profile,mesh,preview,variantIndex,entrance,orientation});
+ return Object.freeze({families,has,profile,mesh,preview,variantIndex,entrance,orientation,projected,paint});
 })();

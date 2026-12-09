@@ -98,3 +98,8 @@ This is a procedural rig and pose interpolation foundation, not imported skinned
 ## Roundabout exit state regression
 
 - A planned exit remains attached to a circulating car until it physically leaves the ring, including while it waits on the final circulating segment. Reachability follows legal directed ring edges until the cycle closes; incompatible heavy-vehicle paths and closed exits are not selected. Cars spawn off the ring and recovery resets stale plans. Sampled regression checks now require every circulating vehicle, not just one, to have an exit plan. No change to public transport simulation or geographic coordinates.
+
+## Shared residential geometry on the 2D board
+
+- The original 36 residential meshes now also generate the board's cached day/night sprites, including persisted variant, upgrade level, street facing and quantized camera pitch. The build menu and the 2D board share the face projector, with the board using plot-local anchoring. Construction previews and snow overlays use matching anchors and dimensions. Legacy art remains for other building categories and mismatched rival footprints.
+- Snow overlay residency is now bounded to 10 million pixels. No changes to placement, simulation, saves, or geography. Projection tests cover 144 representative day/night/orientation combinations; browser tests check distinct variants, aligned overlays and rotation. Visual/device review is still required.

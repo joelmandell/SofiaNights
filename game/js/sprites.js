@@ -1156,12 +1156,13 @@ let _spritePx = 0;
 /* White-capped copy of a sprite: snow on roofs, tree crowns and awnings.
    Built once per sprite with source-atop so it follows the silhouette. */
 const SNOW_CACHE = new Map();
+const SNOW_BUDGET=10e6;let snowPx=0;
 
-function getSnowSprite(artId, w, h, level) {
-  const key = artId + '|' + w + '|' + h + '|' + (level || 1);
+function getSnowSprite(artId, w, h, level, appearance) {
+  const base = getSprite(artId,w,h,level,false,null,appearance);
+  const key=base.key;
   let s = SNOW_CACHE.get(key);
-  if (s) return s;
-  const base = getSprite(artId, w, h, level, false);
+  if(s){SNOW_CACHE.delete(key);SNOW_CACHE.set(key,s);return s;}
   const cv = document.createElement('canvas');
   cv.width = base.cv.width; cv.height = base.cv.height;
   const ctx = cv.getContext('2d');
@@ -1176,19 +1177,40 @@ function getSnowSprite(artId, w, h, level) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, cv.width, cv.height);
   s = { cv, w: base.w, h: base.h, ax: base.ax, ay: base.ay, px: base.px };
-  SNOW_CACHE.set(key, s);
+  SNOW_CACHE.set(key,s);snowPx+=s.px;
+  while(snowPx>SNOW_BUDGET&&SNOW_CACHE.size>1){const k=SNOW_CACHE.keys().next().value;snowPx-=SNOW_CACHE.get(k).px;SNOW_CACHE.delete(k);}
   return s;
 }
 
-function getSprite(artId, w, h, level, night, tint) {
+function buildingAppearance(b,pitch=1){
+  if(!SofiaHomes.has(b.type))return null;
+  const angle=SofiaHomes.orientation(b.w,b.h,SofiaAssets.streetFacing(b.x+b.w/2,b.y+b.h/2,StreetGeometry.frontage));
+  return {variant:b.variant||0,angle,pitch};
+}
+function getSprite(artId, w, h, level, night, tint, appearance) {
   const bd = BUILDINGS[artId];
   const art = (bd && bd.art) || artId;
   const def = SPRITES[art] || SPRITES.tree;
   const lv = def.single ? 1 : Math.min(level || 1, 3);
-  const key = art + '|' + w + '|' + h + '|' + lv + '|' + (night ? 1 : 0) + '|' + (tint || '');
+  const family=SofiaHomes.families[artId];
+  const home=SofiaHomes.has(artId)&&family.size[0]===w&&family.size[1]===h;
+  const variant=home?SofiaHomes.variantIndex(appearance?.variant):0;
+  const angle=home?SofiaHomes.orientation(w,h,appearance?.angle):0;
+  const pitch=home?Math.round(Math.max(.78,Math.min(1.22,appearance?.pitch||1))*20)/20:1;
+  const key = art + '|' + w + '|' + h + '|' + lv + '|' + (night ? 1 : 0) + '|' + (tint || '')+(home?'|mesh|'+variant+'|'+angle+'|'+pitch:'');
   let s = SPRITE_CACHE.get(key);
   if (s) { SPRITE_CACHE.delete(key); SPRITE_CACHE.set(key, s); return s; }
   const S = 2, pad = 12;
+  if(home){
+    const projection=SofiaHomes.projected(SofiaHomes.mesh(artId,variant,lv,true),{angle,halfWidth:HW,halfHeight:HH*pitch,heightScale:64,night});
+    const [lx,ly,hx,hy]=projection.bounds,ax=pad-Math.floor(lx),ay=pad-Math.floor(ly);
+    const W=Math.ceil(hx)+ax+pad,H=Math.ceil(hy)+ay+pad;
+    const cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;
+    const ctx=cv.getContext('2d');SofiaHomes.paint(ctx,projection,S,ax*S,ay*S);
+    if(tint){ctx.globalCompositeOperation='source-atop';ctx.fillStyle=tint;ctx.fillRect(0,0,cv.width,cv.height);ctx.globalCompositeOperation='source-over';}
+    s={cv,w:W,h:H,ax,ay,px:cv.width*cv.height,key,mesh:true,variant,angle,pitch};
+    return cacheSprite(key,s);
+  }
   const W = (w + h) * HW + pad * 2;
   const H = (w + h) * HH + def.maxH + pad * 2;
   const cv = document.createElement('canvas');
@@ -1209,7 +1231,10 @@ function getSprite(artId, w, h, level, night, tint) {
     ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.restore();
   }
-  s = { cv, w: W, h: H, ax: pad + h * HW, ay: pad + def.maxH, px: cv.width * cv.height };
+  s = { cv, w: W, h: H, ax: pad + h * HW, ay: pad + def.maxH, px: cv.width * cv.height,key };
+  return cacheSprite(key,s);
+}
+function cacheSprite(key,s){
   SPRITE_CACHE.set(key, s);
   _spritePx += s.px;
   while (_spritePx > SPRITE_BUDGET && SPRITE_CACHE.size > 8) {

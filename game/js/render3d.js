@@ -1663,11 +1663,7 @@ const Sofia3D = (() => {
   // Shop silhouettes follow the build-menu illustrations, not the house template.
   const SHOP_STYLE = SofiaAssets.shopStyles;
   function shopFacing(b){
-    const cx=b.x+b.w/2,cz=b.y+b.h/2,f=StreetGeometry.frontage(cx,cz);
-    if(!f)return 0;
-    const s=f.segment,t=clampShop((cx-s.a[0])*s.dx+(cz-s.a[1])*s.dy,0,s.len);
-    const dx=s.a[0]+s.dx*t-cx,dz=s.a[1]+s.dy*t-cz;
-    return Math.abs(dx)>Math.abs(dz)?(dx>0?Math.PI/2:-Math.PI/2):(dz>=0?0:Math.PI);
+    return SofiaAssets.streetFacing(b.x+b.w/2,b.y+b.h/2,StreetGeometry.frontage);
   }
   const clampShop=(v,a,b)=>Math.max(a,Math.min(b,v));
   function buildingFacing(b){
