@@ -55,8 +55,9 @@ async function run(){
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
  // Every shipped asset must parse and convert, with unique provenance.
  const manifest=new Function(fs.readFileSync(path.join(root,'imported-assets.js'),'utf8')+'\nreturn SofiaActorManifest;')();
- assert(manifest.pedestrians.length>=6&&manifest.pedestrians.length<=A.limits.pedestrians);
- assert(manifest.vehicles.length>=9&&manifest.vehicles.length<=A.limits.vehicles);
+ assert.equal(manifest.pedestrians.length,36);
+ assert.equal(manifest.vehicles.length,40);
+ assert(manifest.pedestrians.length<=A.limits.pedestrians&&manifest.vehicles.length<=A.limits.vehicles);
  assert(manifest.pedestrians.filter(p=>p.season==='summer').length>=4);
  assert(manifest.pedestrians.filter(p=>p.season==='winter').length>=2);
  const ids=new Set();
@@ -64,7 +65,15 @@ async function run(){
   assert(/^[a-z0-9][a-z0-9_-]*\.glb$/.test(item.file));assert(item.source&&item.license&&!ids.has(item.id));ids.add(item.id);
   const bytes=fs.readFileSync(path.join(root,'../assets/actors',item.file));
   const parsed=G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
-  if(group==='pedestrians')A.pedestrian(parsed);else A.vehicle(parsed);
+  if(group==='pedestrians'){
+   const model=A.pedestrian(parsed);
+   if(model.skinned){
+    const rest=model.rest,walk=A.skinFrame(model,'walk',4);
+    assert(walk.length===rest.length&&walk.every(Number.isFinite));
+    let changed=0;for(let i=0;i<walk.length;i+=10)if(Math.abs(walk[i]-rest[i])+Math.abs(walk[i+1]-rest[i+1])+Math.abs(walk[i+2]-rest[i+2])>.001)changed++;
+    assert(changed>100,'skinned walk pose did not deform the mesh');
+   }
+  }else A.vehicle(parsed);
  }
  console.log('Imported actor contracts passed: GLB pose deltas, shared frames, bounds, retries and Python writer round trip');
 }

@@ -33,9 +33,23 @@ const SofiaVehicles=(()=>{
    ['compact-cab-truck',.27,.82,.78,.62,.94,.100,.62,.19]],
   // Transit profiles carry the same fields so the installer can validate
   // them; busBody and tramCar use VehicleGeometry, not these car silhouettes.
-  bus:[['city-bus',.92,.96,.94,0,1,.105,.63,.08]],
-  trolleybus:[['city-trolley',.92,.96,.94,0,1,.105,.63,.08]],
-  tram:[['city-tram',.95,.98,.96,0,1,.105,.63,.08]]
+  bus:[
+   ['city-bus',.92,.96,.94,0,1,.105,.63,.08],
+   ['midibus',.88,.94,.92,0,1,.102,.62,.10],
+   ['low-floor-rigid',.93,.97,.95,0,1,.106,.64,.07],
+   ['suburban-body',.90,.95,.93,0,1,.103,.63,.09],
+   ['articulated-inspired',.94,.98,.96,0,1,.107,.64,.06]],
+  trolleybus:[
+   ['city-trolley',.92,.96,.94,0,1,.105,.63,.08],
+   ['modern-trolley',.93,.97,.95,0,1,.106,.64,.07],
+   ['articulated-trolley',.94,.98,.96,0,1,.107,.64,.06]],
+  tram:[
+   ['city-tram',.95,.98,.96,0,1,.105,.63,.06],
+   ['older-bogie',.93,.97,.95,0,1,.104,.62,.08],
+   ['modern-low-floor',.95,.98,.96,0,1,.106,.64,.05],
+   ['multi-section-a',.96,.99,.97,0,1,.107,.64,.04],
+   ['multi-section-b',.96,.99,.97,0,1,.107,.64,.04],
+   ['contemporary-body',.95,.98,.96,0,1,.106,.64,.05]]
  };
  const profiles={};
  for(const [kind,rows] of Object.entries(raw))profiles[kind]=Object.freeze(rows.map(r=>Object.freeze({
@@ -51,6 +65,14 @@ const SofiaVehicles=(()=>{
   Object.freeze({id:'yellow-city',band:'#c39a38',roof:'#e6e1d6'}),
   Object.freeze({id:'teal-city',band:'#3f807e',roof:'#e1e6e3'})
  ]);
+ // Stable profile selection for a simulated transit body. The key is the
+ // vehicle/trip/run identifier, never the current array index or wall clock.
+ function transitProfile(kind,key){
+  const a=list(kind),s=String(key??'');
+  let h=2166136261;
+  for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}
+  return a[h%a.length];
+ }
  // Fictional simulated liveries, not asserted to match a live vehicle.
  function busStyle(b){
   if(b.source==='live'||b.kind==='trolleybus')return b.kind==='trolleybus'?transit[1]:transit[0];
@@ -75,5 +97,5 @@ const SofiaVehicles=(()=>{
   ranked.sort((a,b)=>a.priority-b.priority||a.i-b.i);
   return new Set(ranked.slice(0,importBudget.actors).map(x=>x.q));
  }
- return Object.freeze({profiles,variant,transit,busStyle,importBudget,selectImports});
+ return Object.freeze({profiles,variant,transit,transitProfile,busStyle,importBudget,selectImports});
 })();

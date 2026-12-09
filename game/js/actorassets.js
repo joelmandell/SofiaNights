@@ -26,7 +26,100 @@ const SofiaActorAssets=(()=>{
   }
   return v;
  }
+
+ /* Weighted-skin subset. Matrices are column-major glTF matrices. */
+ function mat4Identity(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);}
+ function mat4Mul(a,b){
+  const o=new Float32Array(16);
+  for(let c=0;c<4;c++)for(let r=0;r<4;r++){let v=0;for(let k=0;k<4;k++)v+=a[k*4+r]*b[c*4+k];o[c*4+r]=v;}
+  return o;
+ }
+ function mat4Point(m,x,y,z){
+  return [m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]];
+ }
+ function mat4Dir(m,x,y,z){return [m[0]*x+m[4]*y+m[8]*z,m[1]*x+m[5]*y+m[9]*z,m[2]*x+m[6]*y+m[10]*z];}
+ function trsMatrix(t,r,s){
+  const [x,y,z,w]=r||[0,0,0,1],xx=x*x,yy=y*y,zz=z*z,xy=x*y,xz=x*z,yz=y*z,xw=x*w,yw=y*w,zw=z*w;
+  const sx=s?s[0]:1,sy=s?s[1]:1,sz=s?s[2]:1;
+  return new Float32Array([
+   (1-2*(yy+zz))*sx, 2*(xy+zw)*sx, 2*(xz-yw)*sx, 0,
+   2*(xy-zw)*sy, (1-2*(xx+zz))*sy, 2*(yz+xw)*sy, 0,
+   2*(xz+yw)*sz, 2*(yz-xw)*sz, (1-2*(xx+yy))*sz, 0,
+   t?t[0]:0, t?t[1]:0, t?t[2]:0, 1
+  ]);
+ }
+ function nodeRest(n){
+  if(Array.isArray(n.matrix)&&n.matrix.length===16)return new Float32Array(n.matrix);
+  return trsMatrix(n.translation,n.rotation,n.scale);
+ }
+ function nodeTRS(n){
+  return {t:n.translation?n.translation.slice():[0,0,0],r:n.rotation?n.rotation.slice():[0,0,0,1],s:n.scale?n.scale.slice():[1,1,1]};
+ }
+ function parentIndices(nodes){
+  const parent=new Int16Array(nodes.length);parent.fill(-1);
+  nodes.forEach((n,i)=>{for(const c of n.children||[])if(c>=0&&c<nodes.length)parent[c]=i;});
+  return parent;
+ }
+ function sampleAnimation(anim,index,nodes){
+  if(!anim)return null;
+  const trs=nodes.map(n=>nodeTRS(n));
+  const touched=new Set();
+  for(const c of anim.channels){
+    const sm=anim.samplers[c.sampler];if(!sm)continue;
+    const i=Math.min(sm.input.length-1,Math.max(0,index));
+    const o=i*sm.n,node=c.node;touched.add(node);
+    if(c.path==='translation')trs[node].t=[sm.output[o],sm.output[o+1],sm.output[o+2]];
+    else if(c.path==='scale')trs[node].s=[sm.output[o],sm.output[o+1],sm.output[o+2]];
+    else trs[node].r=[sm.output[o],sm.output[o+1],sm.output[o+2],sm.output[o+3]];
+  }
+  const local=nodes.map((n,i)=>touched.has(i)?trsMatrix(trs[i].t,trs[i].r,trs[i].s):nodeRest(n));
+  const parent=parentIndices(nodes),global=new Array(nodes.length);
+  function visit(i){
+    if(global[i])return global[i];
+    const p=parent[i];
+    global[i]=p>=0?mat4Mul(visit(p),local[i]):local[i];
+    return global[i];
+  }
+  for(let i=0;i<nodes.length;i++)visit(i);
+  return global;
+ }
+ function skinMatrices(anim,index,nodes,skin){
+  const global=sampleAnimation(anim,index,nodes);
+  if(!global)return null;
+  return skin.joints.map((node,j)=>mat4Mul(global[node],new Float32Array(skin.inverseBind.subarray(j*16,j*16+16))));
+ }
+ function skinnedPedestrian(m){
+  const skin=m.skin;
+  if(!skin||!m.joints||!m.weights)throw Error('invalid skinned pedestrian');
+  if(!m.size[1]||m.size[1]<=0)throw Error('invalid skinned bounds');
+  const joints=m.joints.data;
+  for(let i=0;i<joints.length;i++)if(joints[i]>=skin.joints.length)throw Error('joint index outside skin');
+  return {skinned:true,rest:frame(m),skin,animations:m.animations||[],triangles:m.tris,count:m.count,joints:m.joints,weights:m.weights};
+ }
+ function skinFrame(model,clipName,index){
+  const base=model.rest,count=model.count,joints=model.joints.data,weights=model.weights.data,skin=model.skin;
+  const anim=model.animations.find(a=>a.name===clipName)||model.animations[0];
+  const mats=skinMatrices(anim,index,skin.nodes,skin);
+  if(!mats)return base;
+  const v=new Float32Array(count*10);v.set(base);
+  for(let i=0;i<count;i++){
+   let px=0,py=0,pz=0,nx=0,ny=0,nz=0;
+   for(let k=0;k<4;k++){
+    const w=weights[i*4+k];if(w<=0)continue;
+    const sm=mats[joints[i*4+k]];
+    const p=mat4Point(sm,base[i*10],base[i*10+1],base[i*10+2]);
+    px+=p[0]*w;py+=p[1]*w;pz+=p[2]*w;
+    const n=mat4Dir(sm,base[i*10+3],base[i*10+4],base[i*10+5]);
+    nx+=n[0]*w;ny+=n[1]*w;nz+=n[2]*w;
+   }
+   const len=Math.hypot(nx,ny,nz)||1;
+   v[i*10]=px;v[i*10+1]=py;v[i*10+2]=pz;v[i*10+3]=nx/len;v[i*10+4]=ny/len;v[i*10+5]=nz/len;
+   v[i*10+6]=base[i*10+6];v[i*10+7]=base[i*10+7];v[i*10+8]=base[i*10+8];v[i*10+9]=base[i*10+9];
+  }
+  return v;
+ }
  function pedestrian(m){
+  if(m.skin)return skinnedPedestrian(m);
   if(m.targets?.length!==12)throw Error('expected twelve walking poses');
   if(m.size[1]<.5||m.size[1]>3||m.size[0]>2||m.size[2]>2)throw Error('pedestrian must use metre dimensions');
   const norm=a=>{
@@ -63,7 +156,7 @@ const SofiaActorAssets=(()=>{
    }
   }
   let bytes=0,active=0,epoch=0,generation=0,evictions=0,failures=0;
-  function size(value){return value.vertices?value.vertices.byteLength:value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0);}
+  function size(value){return value.vertices?value.vertices.byteLength:(value.rest?value.rest.byteLength:value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0));}
   function touch(k,q){q.epoch=epoch;entries.delete(k);entries.set(k,q);}
   function admit(k,q,value){
    const need=size(value);
@@ -101,5 +194,5 @@ const SofiaActorAssets=(()=>{
   };
  }
  const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- return Object.freeze({create,pedestrian,vehicle,registry,limits});
+ return Object.freeze({create,pedestrian,vehicle,skinFrame,registry,limits});
 })();

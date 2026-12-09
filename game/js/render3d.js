@@ -614,9 +614,10 @@ const Sofia3D = (() => {
       }
       return;
     }
-    // A real street-level camera can legitimately face an empty sky or wall.
-    // Keep the missing-mesh check above; defer pixel-spread probing until overview.
-    if(firstPerson())return;
+    // A real street-level or close-up camera can legitimately face an empty
+    // sky, a wall or a vehicle. Judge only the overview, where a flat frame
+    // means the graded path failed to draw the city.
+    if(firstPerson()||cam.dist<12)return;
     if (!probeAt) { probeAt = now + 1200; return; }
     if (now < probeAt) return;
     probeAt = now + 1800;
@@ -2673,6 +2674,17 @@ const Sofia3D = (() => {
      only copies it to where the walker stands */
   const pedMeshes = new WeakMap();
   let pedScratch = [];
+  const skinPoses = new WeakMap();
+  function skinPose(model,clip,index){
+    let cache=skinPoses.get(model);
+    if(!cache){cache=new Map();skinPoses.set(model,cache);}
+    const key=clip+':'+index;
+    if(cache.has(key)){const v=cache.get(key);cache.delete(key);cache.set(key,v);return v;}
+    const v=SofiaActorAssets.skinFrame(model,clip,index);
+    cache.set(key,v);
+    while(cache.size>14)cache.delete(cache.keys().next().value);
+    return v;
+  }
   function walkerMesh(p,lod,allowImport=false) {
     const d=dressFor(p),phase=SofiaPedRig.frames(p.ph);
     const gait=SofiaPedRig.gait(p.gait??(p.idle?0:1));
@@ -2681,7 +2693,13 @@ const Sofia3D = (() => {
       const model=SofiaActorAssets.registry.pedestrian(p.seed,d.coat?'winter':'summer');
       if(model&&pedStats.importedTriangles+model.triangles<=SofiaPedRig.importBudget.triangles){
         pedStats.importedActors++;pedStats.importedTriangles+=model.triangles;
+        if(model.skinned){pedStats.skinnedActors++;pedStats.cpuSkinnedActors++;}else pedStats.morphFallbackActors++;
         const scale=PED_S*.96*(p.hgt||1);
+        if(model.skinned){
+          const idle=skinPose(model,'idle',0);
+          if(gait<.001)return {a:idle,b:idle,idle,t:0,gait:0,scale,skinned:true};
+          return {a:skinPose(model,'walk',phase.a),b:skinPose(model,'walk',phase.b),idle,t:phase.t,gait,scale,skinned:true};
+        }
         if(gait<.001)return {a:model.idle,b:model.idle,idle:model.idle,t:0,gait:0,scale};
         return {a:model.frames[phase.a],b:model.frames[phase.b],idle:model.idle,t:phase.t,gait,scale};
       }
@@ -3673,7 +3691,8 @@ const Sofia3D = (() => {
        tram and right for a city seen from above */
     const L=VehicleGeometry.size('tram').l,W=VehicleGeometry.size('tram').w,H=VehicleGeometry.size('tram').h;
     const lit = sun.night > .3;
-    if(allowImport&&importedActor('tram','city-tram',t.x,t.y,ux,uz,.04)){
+    const tramProfile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
+    if(allowImport&&importedActor('tram',tramProfile.id,t.x,t.y,ux,uz,.04)){
       const plate=decalCell(t.num);
       if(plate>=0){
         decalQuad(t.x+ux*(L+.03),t.y+uz*(L+.03),-uz,ux,.105,.048,.335,plate);
@@ -3826,7 +3845,8 @@ const Sofia3D = (() => {
     const style=SofiaVehicles.busStyle(b),band=rgb(style.band),body=rgb(style.roof);
     const dim=VehicleGeometry.size('bus'),L=dim.l,W=dim.w,lit=sun.night>.3;
     const kind=b.kind==='trolleybus'?'trolleybus':'bus';
-    if(allowImport&&importedActor(kind,kind==='trolleybus'?'city-trolley':'city-bus',x,z,ux,uz,.038)){
+    const busProfile=SofiaVehicles.transitProfile(kind,b.id??b.num??b.route??b.trip??'');
+    if(allowImport&&importedActor(kind,busProfile.id,x,z,ux,uz,.038)){
       const cell=decalCell(b.num);
       if(cell>=0){
         decalQuad(x+ux*(L+.009),z+uz*(L+.009),-uz,ux,W*.52,.032,.18,cell);
@@ -3923,7 +3943,7 @@ const Sofia3D = (() => {
   function actors() {
     dynV.length = 0;
     pedN = 0;gpuPeds.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();
-    pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0};
+    pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
     if (!renderer) return;
     out = dynV;
     {

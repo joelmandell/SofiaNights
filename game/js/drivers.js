@@ -444,7 +444,10 @@ const Drivers = (() => {
     const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
     for(const b of buses){
       if(b.layover>0){b.layover=Math.max(0,b.layover-dt);if(b.layover===0){b.s=0;b.wait=0;b.bay=0;}continue;}
-      const want=b.wait>0?1:0;
+      // Pull toward the kerb before the stop, not only after the doors open.
+      const nextStop=b.r.stops.find(st=>st.s>b.s+1e-6);
+      const approaching=!!nextStop&&nextStop.s-b.s<1.5;
+      const want=(b.wait>0||approaching)?1:0;
       b.bay+=(want-b.bay)*Math.min(1,dt*2.6);
       if(b.wait>0){
         /* Hold the doors open until the boarders actually reach the bus, not

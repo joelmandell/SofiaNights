@@ -388,13 +388,18 @@ JS = r"""
   // ---- pedestrians do not walk through traffic ----
   ok('a car stops a pedestrian', (() => {
     const R = __sn.renderer, cars = R.cars;
-    R.cars = [{ axis: 'h', p: (50 - 39) / 17, dir: 1, sp: 0, col: '#c00' }];
-    const q = R.makePed(48.5, 47.72);
-    q.tx = 51.5; q.ty = 47.72; q.state = 'walk'; q.dest = null; q.photoSpot = false;
+    /* the starter city's pavement is not fixed at one tile, so pick a free
+       one on the test lane instead of assuming 48.5 is empty */
+    let sx = 48.5;
+    for (let x = 44.5; x < 49.5; x += 1) if (R.walkable(x, 47.72)) { sx = x; break; }
+    const carX = sx + 1.5;
+    R.cars = [{ axis: 'h', p: (carX - 39) / 17, dir: 1, sp: 0, col: '#c00' }];
+    const q = R.makePed(sx, 47.72);
+    q.tx = sx + 3; q.ty = 47.72; q.state = 'walk'; q.dest = null; q.photoSpot = false;
     R.peds = [q];
     let blocked = false;
     /* the tram drops passengers into R.peds; keep this test to one walker */
-    for (let i = 0; i < 300; i++) { R.update(.016); R.peds = [q]; if (q.wait > 0 && q.x < 49.6) blocked = true; }
+    for (let i = 0; i < 300; i++) { R.update(.016); R.peds = [q]; if (q.wait > 0 && q.x < carX - .35) blocked = true; }
     R.cars = cars;
     return blocked;
   })());
@@ -628,7 +633,7 @@ JS = r"""
     const ent = bytes(4, veh);
     const header = [...str(1, '2.0'), ...tag(3, 0), ...vi(Math.floor(Date.now() / 1000))];
     const feed = [...bytes(1, header), ...bytes(2, ent)];
-    const list = SofiaLive.parse(new Uint8Array(feed));
+    const parsed = SofiaLive.parse(new Uint8Array(feed)), list = parsed.rows;
     return list.length === 1 && list[0].kind === 'tram' && list[0].num &&
       Math.abs(list[0].x - 30) < .01 && Math.abs(list[0].y - 70) < .01;
   })());
