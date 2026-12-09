@@ -143,7 +143,7 @@ See [docs/real-city.md](docs/real-city.md) for geography and mission rules.
 
 **Current:** `StreetGeometry` exposes `gameplay`, `width`, `sidewalk`, `clip`,
 `runs`, `nearby`, `distance`, `overlaps`, `frontage`, `carriageway`, `custom`.
-Named non-service ways reserve building space. `Game.markRealRoads()` derives
+All motor-road corridors, including unnamed roundabouts, and named pedestrian ways reserve building space. Service paths remain decorative. `Game.markRealRoads()` derives
 `realRoad` from the continuous geometry; `road` also contains custom roads and
 tram reservations. `StreetGeometry.custom` identifies player-painted cells.
 
@@ -221,7 +221,7 @@ walk while the actor is stationary.
 
 ## 6. Road traffic and junctions
 
-**Current:** `Drivers` builds the directed road graph, handles one-way and
+**Current:** `Drivers` builds the board-clipped directed road graph, handles one-way and
 roundabout routing, chooses the next edge, applies lane spacing, bounded
 acceleration/braking, downstream checks and stuck recovery.
 `Drivers.place` / `placeBus` expose the same poses to both renderers.
@@ -250,11 +250,10 @@ respawn them as invisible obstacles or draw them in parallel with Drivers.
 
 ### Signals
 
-`Drivers.buildSignals()` infers junctions from major-road topology;
+`Drivers.buildSignals()` consumes `signals-data.js` when a downloaded OSM snapshot exists. It matches tagged nodes to nearby graph junctions, tracks provenance and never mixes inferred junctions into a mapped snapshot. Without a snapshot it explicitly uses inferred junctions from major-road topology;
 `Drivers.phase(signal, dx, dy, t)` is the state controlling graph traffic
 and both views. The current 16-second cycle has green/amber/red intervals
-and clearance between opposing groups. These are simulated junctions,
-not verified live Sofia signal locations/timing.
+and clearance between opposing groups. Signal cycles and physical head placement are simulated even for mapped junctions; they are not verified live timing.
 
 **Target:** stable junction/approach IDs, stop lines before entry, legal
 turn connectors, movement conflict groups, pedestrian phases, all-red
@@ -538,7 +537,7 @@ silently or lower thresholds merely to get a green benchmark.
 ## 11. Persistence, ownership and migration
 
 Main save: `localStorage['sofianights.save.v1']`, payload `v:2`;
-`roadsVersion:4` on this branch. `legacyRoadMask` reconstructs old masks to
+`roadsVersion:5` on main; v4 masks are reconstructed with the historical widths to preserve custom roads during migration. `legacyRoadMask` reconstructs old masks to
 preserve painted roads; `reconcileStreetPlacement` moves newly conflicting
 buildings to a nearby legal plot (within eight tiles when possible). If no
 legal nearby replacement exists it retains the building. This is not a
@@ -687,3 +686,10 @@ run the acceptance suite and publish the versioned APK via
 `tools/publish.sh` / GitHub releases only when authorized.
 See [docs/BUILDING.md](docs/BUILDING.md). Do not publish a release or claim
 device verification simply because code was pushed.
+
+## Current realism repair (v3.24)
+
+- Shared road widths and lane markings distinguish motor carriageways from service/pedestrian paths in both views. `VehicleGeometry.roadClear` samples the whole vehicle footprint and `Drivers.place` uses bounded lane joins; long trucks avoid sharp turns and tiny rings. Existing OSM data remains simplified; regenerate with the updated generator to retain shared junction nodes and reverse `oneway=-1` source ways correctly.
+- Bus runs are checked against legal forward road directions and split at discontinuities, including invalid footprint samples. Buses use a terminal layover and re-enter at the start of a forward run, never reverse along a one-way relation. This is a simulation abstraction, not verified schedules.
+- Near walkers use rounded smooth-normal meshes, detailed clothing/face/shoes and two-bone foot placement. Cache canonical local gait poses; interpolate them and rotate at emission using the actual heading. Distance drives gait; standing/waiting decays gait instead of walking in place. Far overview sprites remain a LOD. Do not duplicate simulated walkers.
+- Run `python3 tools/update-signals.py` to fetch OSM `highway=traffic_signals` nodes for the fixed board. The snapshot has OSM attribution and date; mapped junctions are approximate and the actual signal phase timing is not known. Network failure preserves the previous snapshot, and a missing snapshot uses the explicitly inferred fallback. Inspect `Drivers.signalSource` for actual coverage.

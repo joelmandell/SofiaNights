@@ -14,9 +14,22 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch and persist mapped Sofia signals if no snapshot is bundled
+        run: |
+          if grep -q 'SOFIA_SIGNAL_SNAPSHOT = null' game/js/signals-data.js; then
+            if python3 tools/update-signals.py; then
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git add game/js/signals-data.js
+              git commit -m 'Bundle mapped Sofia OSM traffic signal snapshot'
+              git push origin HEAD:main
+            else
+              echo '::warning::OSM snapshot unavailable; using explicitly inferred signal fallback.'
+            fi
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,6 +55,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "dist/$APK"
           (cd dist && sha256sum "$APK" > "$APK.sha256")
           echo "$VERSION" > dist/version.txt
+          git rev-parse HEAD > dist/source.txt
       - uses: actions/upload-artifact@v4
         with:
           name: signed-apk
@@ -49,6 +63,7 @@ jobs:
             dist/*.apk
             dist/*.sha256
             dist/version.txt
+            dist/source.txt
           if-no-files-found: error
   publish:
     needs: build
@@ -72,4 +87,4 @@ jobs:
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes "Signed Android APK. Shared street geometry, full-board public transport, improved traffic and pedestrian movement, first-person walking camera, refined rail junctions and shaped 3D vehicle meshes. Simulation tests passed; physical Android sensor and visual testing remain outstanding."
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" --target "$(cat dist/source.txt)" --title "SofiaNights $VERSION" --notes "Signed Android APK. Wider marked roads, detailed smooth-gait pedestrians, constrained truck turns, forward-only bus runs and offline OSM signal snapshot support. See source for signal-data provenance. Simulation tests passed; physical Android sensor and visual testing remain outstanding."
