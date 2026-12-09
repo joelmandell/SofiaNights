@@ -74,3 +74,5 @@ be preserved. LODs, morph frames, recolours and synthetic fixtures do not count.
 ## Post-merge review and fixes
 
 - Main 295986b contains 76 distinct GLB blobs (28,686,792 bytes); Chromium visual CI passed, but the contract run 48326744137 failed because random traffic did not encounter a roundabout. Seed the simulation regression and separately exercise legal exits on the real directed graph using the production routing functions. Keep the existing per-car exit-plan and road-clearance assertions. GPU skinning, complete memory accounting and device/visual approval remain open at this checkpoint.
+
+- True weighted vertex skinning: 32-joint / 96-row uniform palette, shared static rest/joint/weight buffers in the existing 12 MiB GPU cache, CPU fallback uses the same blended palette. The previous expanded CPU pose cache is removed. Registry accounts for retained BIN buffers and sampled bone palettes; malformed hierarchy, weights, transforms and clip channels are rejected. Browser smoke now requires an actual GPU-skinned actor; reference-palette comparisons run for every production character. Physical GPU compatibility and visual quality still require review.

@@ -95,7 +95,42 @@ const SofiaActorAssets=(()=>{
   if(!['idle','walk'].every(name=>m.animations?.some(a=>a.name===name)))throw Error('missing pedestrian clip');
   const joints=m.joints.data;
   for(let i=0;i<joints.length;i++)if(joints[i]>=skin.joints.length)throw Error('joint index outside skin');
-  return {skinned:true,rest:frame(m),skin,animations:m.animations||[],triangles:m.tris,count:m.count,joints:m.joints,weights:m.weights};
+  const model={skinned:true,rest:frame(m),skin,animations:m.animations||[],triangles:m.tris,count:m.count,joints:m.joints,weights:m.weights};
+  // Canonical samples store only 3 affine rows per joint, not full poses.
+  model.palettes={idle:samplePalette(model,'idle',0),walk:Array.from({length:12},(_,i)=>samplePalette(model,'walk',i))};
+  return model;
+ }
+ function samplePalette(model,clip,index){
+  const anim=model.animations.find(a=>a.name===clip);
+  const mats=skinMatrices(anim,index,model.skin.nodes,model.skin);
+  if(!mats)throw Error('missing skeletal clip');
+  const p=new Float32Array(32*12);
+  for(let j=0;j<mats.length;j++)for(let row=0;row<3;row++)for(let c=0;c<4;c++)p[j*12+row*4+c]=mats[j][c*4+row];
+  if(!p.every(Number.isFinite))throw Error('nonfinite bone palette');
+  return p;
+ }
+ function skinPalette(model,phase,gait){
+  const g=Math.max(0,Math.min(1,gait)),idle=model.palettes.idle;
+  if(g<=.001)return idle;
+  const a=model.palettes.walk[phase.a],b=model.palettes.walk[phase.b],t=phase.t;
+  const p=new Float32Array(idle.length);
+  for(let i=0;i<p.length;i++)p[i]=idle[i]*(1-g)+g*(a[i]*(1-t)+b[i]*t);
+  return p;
+ }
+ // CPU compatibility path evaluates precisely the same blended palette as GLSL.
+ function skinWithPalette(model,p){
+  const base=model.rest,joints=model.joints.data,weights=model.weights.data,v=new Float32Array(base);
+  for(let i=0;i<model.count;i++){
+   const k=i*10,x=base[k],y=base[k+1],z=base[k+2],nx=base[k+3],ny=base[k+4],nz=base[k+5];
+   let px=0,py=0,pz=0,a=0,b=0,c=0;
+   for(let j=0;j<4;j++){const w=weights[i*4+j];if(!w)continue;const q=joints[i*4+j]*12;
+    px+=w*(p[q]*x+p[q+1]*y+p[q+2]*z+p[q+3]);py+=w*(p[q+4]*x+p[q+5]*y+p[q+6]*z+p[q+7]);pz+=w*(p[q+8]*x+p[q+9]*y+p[q+10]*z+p[q+11]);
+    a+=w*(p[q]*nx+p[q+1]*ny+p[q+2]*nz);b+=w*(p[q+4]*nx+p[q+5]*ny+p[q+6]*nz);c+=w*(p[q+8]*nx+p[q+9]*ny+p[q+10]*nz);
+   }
+   const len=Math.hypot(a,b,c)||1;
+   v[k]=px;v[k+1]=py;v[k+2]=pz;v[k+3]=a/len;v[k+4]=b/len;v[k+5]=c/len;
+  }
+  return v;
  }
  function skinFrame(model,clipName,index){
   const base=model.rest,count=model.count,joints=model.joints.data,weights=model.weights.data,skin=model.skin;
@@ -162,6 +197,7 @@ const SofiaActorAssets=(()=>{
    if(!value.rest)return value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0);
    const buffers=new Set([value.rest.buffer,value.joints.data.buffer,value.weights.data.buffer,value.skin.inverseBind.buffer]);
    for(const clip of value.animations)for(const sm of clip.samplers){buffers.add(sm.input.buffer);buffers.add(sm.output.buffer);}
+   buffers.add(value.palettes.idle.buffer);for(const p of value.palettes.walk)buffers.add(p.buffer);
    return [...buffers].reduce((n,b)=>n+b.byteLength,0);
   }
   function touch(k,q){q.epoch=epoch;entries.delete(k);entries.set(k,q);}
@@ -201,5 +237,5 @@ const SofiaActorAssets=(()=>{
   };
  }
  const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- return Object.freeze({create,pedestrian,vehicle,skinFrame,registry,limits});
+ return Object.freeze({create,pedestrian,vehicle,skinFrame,skinPalette,skinWithPalette,registry,limits});
 })();

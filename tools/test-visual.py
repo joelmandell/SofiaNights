@@ -113,6 +113,8 @@ async def run(out, baseline):
             assert gpu['bytes']<=12*1024*1024,'GPU pose cache exceeded budget'
             crowd=await pg.evaluate('Sofia3D.diag.crowd')
             assert crowd['rig'].get('importedActors',0)>0,'near walker did not use a reviewed GLB'
+            assert gpu['skinReady'],'GPU skeletal shader failed to initialize in Chromium'
+            assert crowd['rig'].get('gpuSkinnedActors',0)>0,'weighted asset did not use GPU bone deformation'
             report['gpuPose']=gpu
             report['crowdImportedActors']=crowd['rig']['importedActors']
             # A second, moving walker: the idle close-up above cannot show the

@@ -101,6 +101,20 @@ const Sofia3D = (() => {
       vec3 wp = uPoseOrigin + uPoseScale*vec3(p.x*uPoseYaw.x+p.z*uPoseYaw.y,p.y,-p.x*uPoseYaw.y+p.z*uPoseYaw.x);
       vec3 n = normalize(vec3(q.x*uPoseYaw.x+q.z*uPoseYaw.y,q.y,-q.x*uPoseYaw.y+q.z*uPoseYaw.x));`)
     .replace('vPos = aPos;', 'vPos = wp;').replaceAll('vec4(aPos, 1.0)', 'vec4(wp, 1.0)');
+  // Weighted deformation of a single static mesh, using 96 vec4 palette rows.
+  // Reserve room for all existing lighting and camera vertex uniforms.
+  const PED_SKIN_VERT=VERT.replace('attribute vec3 aNrm;', 'attribute vec3 aNrm; attribute vec4 aJoints; attribute vec4 aWeights; uniform vec4 uBones[96]; uniform vec3 uPoseOrigin; uniform vec2 uPoseYaw; uniform float uPoseScale;')
+    .replace('vec3 n = normalize(aNrm);', `vec4 src=vec4(aPos,1.0);vec4 ns=vec4(aNrm,0.0);
+      vec3 p=vec3(0.0),q=vec3(0.0);
+      for(int j=0;j<4;j++){
+        int k=int(aJoints[j])*3;
+        vec4 r0=uBones[k],r1=uBones[k+1],r2=uBones[k+2];
+        p+=aWeights[j]*vec3(dot(r0,src),dot(r1,src),dot(r2,src));
+        q+=aWeights[j]*vec3(dot(r0,ns),dot(r1,ns),dot(r2,ns));
+      }
+      vec3 wp=uPoseOrigin+uPoseScale*vec3(p.x*uPoseYaw.x+p.z*uPoseYaw.y,p.y,-p.x*uPoseYaw.y+p.z*uPoseYaw.x);
+      vec3 n=normalize(vec3(q.x*uPoseYaw.x+q.z*uPoseYaw.y,q.y,-q.x*uPoseYaw.y+q.z*uPoseYaw.x));`)
+    .replace('vPos = aPos;', 'vPos = wp;').replaceAll('vec4(aPos, 1.0)', 'vec4(wp, 1.0)');
   const FRAG = `
     /* highp, not mediump: every uniform shared with VERT must carry the same
        precision there, and a vertex shader's default is highp. Adreno treats a
@@ -2674,17 +2688,6 @@ const Sofia3D = (() => {
      only copies it to where the walker stands */
   const pedMeshes = new WeakMap();
   let pedScratch = [];
-  const skinPoses = new WeakMap();
-  function skinPose(model,clip,index){
-    let cache=skinPoses.get(model);
-    if(!cache){cache=new Map();skinPoses.set(model,cache);}
-    const key=clip+':'+index;
-    if(cache.has(key)){const v=cache.get(key);cache.delete(key);cache.set(key,v);return v;}
-    const v=SofiaActorAssets.skinFrame(model,clip,index);
-    cache.set(key,v);
-    while(cache.size>14)cache.delete(cache.keys().next().value);
-    return v;
-  }
   function walkerMesh(p,lod,allowImport=false) {
     const d=dressFor(p),phase=SofiaPedRig.frames(p.ph);
     const gait=SofiaPedRig.gait(p.gait??(p.idle?0:1));
@@ -2693,12 +2696,10 @@ const Sofia3D = (() => {
       const model=SofiaActorAssets.registry.pedestrian(p.seed,d.coat?'winter':'summer');
       if(model&&pedStats.importedTriangles+model.triangles<=SofiaPedRig.importBudget.triangles){
         pedStats.importedActors++;pedStats.importedTriangles+=model.triangles;
-        if(model.skinned){pedStats.skinnedActors++;pedStats.cpuSkinnedActors++;}else pedStats.morphFallbackActors++;
+        if(model.skinned)pedStats.skinnedActors++;else pedStats.morphFallbackActors++;
         const scale=PED_S*.96*(p.hgt||1);
         if(model.skinned){
-          const idle=skinPose(model,'idle',0);
-          if(gait<.001)return {a:idle,b:idle,idle,t:0,gait:0,scale,skinned:true};
-          return {a:skinPose(model,'walk',phase.a),b:skinPose(model,'walk',phase.b),idle,t:phase.t,gait,scale,skinned:true};
+          return {skinModel:model,palette:SofiaActorAssets.skinPalette(model,phase,gait),scale};
         }
         if(gait<.001)return {a:model.idle,b:model.idle,idle:model.idle,t:0,gait:0,scale};
         return {a:model.frames[phase.a],b:model.frames[phase.b],idle:model.idle,t:phase.t,gait,scale};
@@ -2729,15 +2730,37 @@ const Sofia3D = (() => {
   /* one walker's worth of vertices, moved to where it is standing */
   let pedBuf = new Float32Array(1 << 16), pedN = 0, pedVBO = null;
   let pedGpuProg=null,pedGpuLoc=null,pedGpuCache=null;
-  const gpuPeds=[];
+  const gpuPeds=[],gpuSkins=[];
+  let pedSkinProg=null,pedSkinLoc=null;
   function gpuWalker(mesh,p){
-    if(!pedGpuCache||gpuPeds.length>=6)return false;
+    if(!pedGpuCache||!pedGpuProg||gpuPeds.length+gpuSkins.length>=6)return false;
     if(mesh.a.length!==mesh.b.length||mesh.a.length!==mesh.idle.length)return false;
     const buffers=pedGpuCache.acquire([mesh.a,mesh.b,mesh.idle]);if(!buffers)return false;
     const yaw=Math.atan2(p.fx||0,p.fy??1);
     gpuPeds.push({buffers,n:mesh.a.length/10,t:mesh.t,gait:mesh.gait,scale:mesh.scale||1,
       origin:[p.x,StreetGeometry.carriageway(p.x,p.y)?.033:.014,p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
     return true;
+  }
+  function gpuSkinWalker(mesh,p){
+    if(!pedSkinProg||!pedGpuCache||gpuPeds.length+gpuSkins.length>=6)return false;
+    const m=mesh.skinModel,buffers=pedGpuCache.acquire([m.rest,m.joints.data,m.weights.data]);if(!buffers)return false;
+    const yaw=Math.atan2(p.fx||0,p.fy??1);
+    gpuSkins.push({buffers,n:m.count,jointType:m.joints.data instanceof Uint8Array?gl.UNSIGNED_BYTE:gl.UNSIGNED_SHORT,
+      palette:mesh.palette,scale:mesh.scale,origin:[p.x,StreetGeometry.carriageway(p.x,p.y)?.033:.014,p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
+    pedStats.gpuSkinnedActors++;return true;
+  }
+  function drawGpuSkins(setUniforms){
+    if(!pedSkinProg||!gpuSkins.length)return;
+    const l=pedSkinLoc;gl.useProgram(pedSkinProg);setUniforms(l);gl.uniform1f(l.bump,0);gl.uniform1f(l.actor,1);
+    const attr=(buffer,loc,n,type,stride,offset)=>{gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,type,false,stride,offset);};
+    for(const p of gpuSkins){
+      const [a,j,w]=p.buffers;
+      attr(a,l.pos,3,gl.FLOAT,40,0);attr(a,l.nrm,3,gl.FLOAT,40,12);attr(a,l.col,3,gl.FLOAT,40,24);attr(a,l.em,1,gl.FLOAT,40,36);
+      attr(j,l.joints,4,p.jointType,0,0);attr(w,l.weights,4,gl.FLOAT,0,0);
+      gl.uniform4fv(l.bones,p.palette);gl.uniform3fv(l.origin,p.origin);gl.uniform2fv(l.yaw,p.yaw);gl.uniform1f(l.scale,p.scale);
+      gl.drawArrays(gl.TRIANGLES,0,p.n);drawCalls++;
+    }
+    for(const k of ['pos','nrm','col','em','joints','weights'])gl.disableVertexAttribArray(l[k]);
   }
   function drawGpuPeds(setUniforms){
     if(!pedGpuProg||!gpuPeds.length)return;
@@ -3942,7 +3965,7 @@ const Sofia3D = (() => {
 
   function actors() {
     dynV.length = 0;
-    pedN = 0;gpuPeds.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();
+    pedN = 0;gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();
     pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
     if (!renderer) return;
     out = dynV;
@@ -3970,10 +3993,15 @@ const Sofia3D = (() => {
       for(const q of visible){
         const {p,distance,lod}=q;
         if(ext&&distance>nearR)pushPerson(p,0,0);
-        else {const mesh=walkerMesh(p,lod,selected.has(q));if(lod==='near'&&gpuWalker(mesh,p))continue;emitWalker(mesh,p.x,p.y,p);}
+        else {
+          let mesh=walkerMesh(p,lod,selected.has(q));
+          if(mesh.skinModel){if(gpuSkinWalker(mesh,p))continue;const pose=SofiaActorAssets.skinWithPalette(mesh.skinModel,mesh.palette);pedStats.cpuSkinnedActors++;mesh={a:pose,b:pose,idle:pose,t:0,gait:0,scale:mesh.scale};}
+          else if(lod==='near'&&gpuWalker(mesh,p))continue;
+          emitWalker(mesh,p.x,p.y,p);
+        }
       }
     }
-    pedStats.meshVertices=pedN/10;pedStats.gpuActors=gpuPeds.length;pedStats.gpuVertices=gpuPeds.reduce((n,p)=>n+p.n,0);
+    pedStats.meshVertices=pedN/10;pedStats.gpuActors=gpuPeds.length+gpuSkins.length;pedStats.gpuVertices=gpuPeds.reduce((n,p)=>n+p.n,0)+gpuSkins.reduce((n,p)=>n+p.n,0);
     if(pedGpuCache){const s=pedGpuCache.stats();pedStats.gpuBytes=s.bytes;pedStats.gpuUploads=s.uploads;}
     graphTraffic();
     signals();
@@ -4656,6 +4684,7 @@ const Sofia3D = (() => {
     if (pedN) bind(pedVBO, pedN);
     if (loc.actor) gl.uniform1f(loc.actor, 0);
     drawGpuPeds(setActorUniforms);
+    drawGpuSkins(setActorUniforms);
     drawInstanced(mvp, sk);
     shopSigns();
     drawDecals(mvp);
@@ -4967,6 +4996,18 @@ const Sofia3D = (() => {
           pedGpuCache=SofiaPoseCache.create(a=>{const b=gl.createBuffer();if(!b)return null;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);return b;},b=>gl.deleteBuffer(b));
         }
       }catch(e){if(pedGpuProg)gl.deleteProgram(pedGpuProg);pedGpuProg=null;pedGpuLoc=null;pedGpuCache=null;console.warn('GPU pose blending unavailable; CPU fallback',e);}
+      // Uniform-limited WebGL1 implementations keep the identical CPU path.
+      try{
+        if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=6&&gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)>=128){
+          pedSkinProg=link(PED_SKIN_VERT,FRAG);pedSkinLoc={};
+          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale',bones:'uBones[0]'};
+          for(const [k,n] of Object.entries(uniformKeys))pedSkinLoc[k]=gl.getUniformLocation(pedSkinProg,n);
+          if(pedSkinLoc.bones===null)throw Error('missing skeletal palette');
+          const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',joints:'aJoints',weights:'aWeights'};
+          for(const [k,n] of Object.entries(attrs)){pedSkinLoc[k]=gl.getAttribLocation(pedSkinProg,n);if(pedSkinLoc[k]<0)throw Error('missing skin attribute '+n);}
+          if(!pedGpuCache)pedGpuCache=SofiaPoseCache.create(a=>{const b=gl.createBuffer();if(!b)return null;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);return b;},b=>gl.deleteBuffer(b));
+        }
+      }catch(e){if(pedSkinProg)gl.deleteProgram(pedSkinProg);pedSkinProg=null;pedSkinLoc=null;console.warn('GPU bone skinning unavailable; CPU fallback',e);}
       if (!orbitDone) { gestures(); orbitDone = true; }
       loadPedSheets();
       // Vehicle meshes do not require baked textures.
@@ -4984,7 +5025,7 @@ const Sofia3D = (() => {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;lastFrameT=0;
     if(perfView)SofiaPerf.pause(perfView);perfView=null;
-    gpuPeds.length=0;if(pedGpuCache)pedGpuCache.clear();SofiaActorAssets.registry.clear();
+    gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.clear();SofiaActorAssets.registry.clear();
   }
 
   return {
@@ -5150,7 +5191,7 @@ const Sofia3D = (() => {
         canvas: canvas ? [canvas.width, canvas.height] : null,
         dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
         lastBuild: lastBuildMs,
-        performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),gpuPose:{ready:!!pedGpuCache,...(pedGpuCache?pedGpuCache.stats():{})},
+        performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),gpuPose:{ready:!!pedGpuCache,skinReady:!!pedSkinProg,...(pedGpuCache?pedGpuCache.stats():{})},
         traffic:{...lastTraffic},crowd:{...lastCrowd,rig:{...pedStats}},
         scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},
         ua: navigator.userAgent

@@ -78,6 +78,12 @@ async function run(){
     assert(walk.length===rest.length&&walk.every(Number.isFinite));
     let changed=0;for(let i=0;i<walk.length;i+=10)if(Math.abs(walk[i]-rest[i])+Math.abs(walk[i+1]-rest[i+1])+Math.abs(walk[i+2]-rest[i+2])>.001)changed++;
     assert(changed>100,'skinned walk pose did not deform the mesh');
+    const palette=A.skinPalette(model,{a:4,b:5,t:0},1),pose=A.skinWithPalette(model,palette);
+    assert.equal(pose.length,walk.length);let error=0;
+    for(let i=0;i<pose.length;i++)error=Math.max(error,Math.abs(pose[i]-walk[i]));
+    assert(error<1e-4,'palette CPU path differs from reference '+error);
+    const mid=A.skinWithPalette(model,A.skinPalette(model,{a:4,b:5,t:.5},.6));
+    assert(mid.every(Number.isFinite));
    }
   }else A.vehicle(parsed);
  }
