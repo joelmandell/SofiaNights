@@ -35,13 +35,13 @@ const SofiaPerf=(()=>{
   }
   const modes=new Map();
   function get(mode){
-    if(!modes.has(mode))modes.set(mode,{interval:series(),cpu:series(),last:null,details:{}});
+    if(!modes.has(mode))modes.set(mode,{interval:series(),cpu:series(),last:null,frames:0,details:{}});
     return modes.get(mode);
   }
   function record(mode,at,cpu,details={}){
     const m=get(mode);
     if(m.last!==null&&at>m.last&&at-m.last<1000)m.interval.add(at-m.last);
-    m.last=at;m.cpu.add(cpu);m.details=details;
+    m.last=at;m.cpu.add(cpu);m.frames++;m.details=details;
   }
   function pause(mode){get(mode).last=null;}
   function reset(){modes.clear();}
@@ -49,7 +49,7 @@ const SofiaPerf=(()=>{
     const out={};
     for(const [k,v] of modes){
       const interval=v.interval.summary(),cpu=v.cpu.summary();
-      out[k]={intervalMs:interval,cpuMs:cpu,fps:interval.mean>0?Math.round(1000/interval.mean*10)/10:null,...v.details};
+      out[k]={frames:v.frames,intervalMs:interval,cpuMs:cpu,fps:interval.mean>0?Math.round(1000/interval.mean*10)/10:null,...v.details};
     }
     const mem=typeof performance!=='undefined'&&performance.memory;
     return {modes:out,heapBytes:mem&&Number.isFinite(mem.usedJSHeapSize)?mem.usedJSHeapSize:null};

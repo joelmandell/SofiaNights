@@ -103,6 +103,40 @@ async def run(out, baseline):
             await capture('04-rain-night','#gl3d',True)
             await pg.evaluate('__sn.UI.close3D()')
             await capture('05-return-2d','#game')
+            fixture=(ROOT/'tools'/'phase1-fixtures.js').read_text(encoding='utf-8')
+            install_fixture="() => {"+fixture+"; window.densePhase1City=densePhase1City; window.phase1WorldSnapshot=phase1WorldSnapshot;}"
+            await pg.evaluate(install_fixture)
+            dense=await pg.evaluate("""() => {
+              const g=__sn.game, stats=densePhase1City(g);
+              __sn.UI.afterChange();__sn.renderer.centerOn(48,48);
+              g.t=0;g.weather='clear';g.save();return stats;
+            }""")
+            report['dense']=dense
+            await capture('06-dense-2d','#game')
+            assert await pg.evaluate('__sn.UI.open3D(true)')
+            frames=await pg.evaluate("__sn.perf.report().modes['2d'].frames")
+            await capture('07-dense-3d','#gl3d',True)
+            assert await pg.evaluate("__sn.perf.report().modes['2d'].frames")==frames,'hidden 2D continued painting'
+            await pg.set_viewport_size({'width':844,'height':390})
+            await capture('08-dense-landscape','#gl3d',True)
+            await pg.evaluate('__sn.UI.enterFirstPerson()')
+            assert await pg.evaluate('Sofia3D.firstPerson'),'dense walking spawn failed'
+            await capture('09-dense-walking-landscape','#gl3d',True)
+            await pg.evaluate('__sn.UI.exitFirstPerson();__sn.UI.close3D()')
+            await pg.set_viewport_size({'width':390,'height':844})
+            snapshot=await pg.evaluate("() => {const g=__sn.game;g.save();return phase1WorldSnapshot(g);}")
+            await pg.reload(wait_until='domcontentloaded')
+            await pg.wait_for_function('!!window.__sn',timeout=60000)
+            await pg.wait_for_function("!document.getElementById('loading')",timeout=30000)
+            await pg.evaluate(install_fixture)
+            assert snapshot==await pg.evaluate('phase1WorldSnapshot(__sn.game)'),'dense saved city changed after reload'
+            await pg.evaluate("""() => {
+              document.querySelectorAll('.modal-back').forEach(e=>e.remove());
+              __sn.UI.modals=0;__sn.UI.closeSheet();
+              if(Sofia3D.running)__sn.UI.close3D();
+              __sn.renderer.centerOn(48,48);
+            }""")
+            await capture('10-dense-reloaded','#game')
             assert not report['errors'],report['errors']
             await browser.close()
     finally:

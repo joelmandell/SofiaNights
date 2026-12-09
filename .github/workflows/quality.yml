@@ -2,7 +2,7 @@ name: Phase 1 quality checks
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'tools/test-*.js', 'tools/test-*.py', '.github/workflows/quality.yml']
+    paths: ['game/**', 'tools/test-*.js', 'tools/test-*.py', 'tools/phase1-fixtures.js', '.github/workflows/quality.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -23,6 +23,7 @@ jobs:
           node tools/test-walk.js
           node tools/test-live.js
           node tools/test-phase1.js
+          node tools/test-save.js
   visual:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

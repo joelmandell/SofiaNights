@@ -30,3 +30,10 @@ In Settings, open 3D diagnostics after spending at least 30 seconds in each view
 Build only the exact triggering main revision. Release jobs are read-only until publishing, never push generated map data while building. Refresh OSM/GTFS datasets separately with existing tools, review and commit them before a release. Missing/fresh external feeds do not block offline play. Version in manifest, JS and build script must agree; verify signed APK metadata and digest. Require the existing signing key; never generate a replacement on a release runner. Publish only after local contracts and browser smoke pass. An existing tag is never overwritten. The release includes the source SHA and checksum.
 
 Remaining Phase 1: actual GPU/device evidence; approved screenshot baselines; deterministic dense/migrated scenes; complete physical dimensions/actor scale contract and collision/navigation refinement; release reproducibility across runners and signing identity verification against previous APK.
+
+## Follow-up validation
+
+- First-person collision checks use a circular footprint against occupied/rival cells and oriented vehicle rectangles, not a center point. Manual walk pace is 1.6 m/s; step playback is capped at 2.2 m/s, with 0.75 m per step unchanged. The enlarged art scale is still a separate compatibility concern.
+- Pre-road-v5 saves are backed up under `sofianights.save.v1.pre-road-v5` before subsequent autosaves can replace the original. Completed production and original build turns survive a round trip. This is not a general cloud backup or recovery UI.
+- `node tools/test-save.js` validates an 80-building fixture across multiple types, version-4 road migration, custom yellow paving, completed production and retained backup. The browser suite now exercises the same fixture in portrait/landscape, dense walking, reload and hidden-Canvas suppression. Frame totals are monotonically counted independently of the bounded samples.
+- Expanded screenshot captures are candidates, not approved goldens. Physical device and screenshot review remain required.
