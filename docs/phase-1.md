@@ -39,3 +39,10 @@ Remaining Phase 1: actual GPU/device evidence; approved screenshot baselines; de
 - Expanded screenshot captures are candidates, not approved goldens. Physical device and screenshot review remain required.
 
 The release signing certificate is now pinned to the public SHA-256 digest recorded by the successful v3.26.0 build (run 48267192732). New APKs must match that certificate. Any intentional key rotation needs an explicit compatibility plan and pin review. The APK release trigger is restricted to build script version changes or manual dispatch to avoid attempting duplicate versions after ordinary workflow edits.
+
+## Final engineering follow-up
+
+- Loaded landmark assets no longer replace the active construction-site mesh before completion. Construction and finished states remain distinct in the chunk cache.
+- Visual reports record native canvas dimensions and compare only against approved baselines of identical dimensions, preserving portrait/landscape aspect ratio. Existing unapproved images must not be silently promoted.
+- Release v3.26.1 quality and signed APK workflows passed (runs 48269037765 and 48269037758). Subsequent commits need their own verification.
+- Phase 1 acceptance is still open for reviewed screenshots, physical Android performance/sensors, and full presentation-scale calibration. Phase 2 can proceed in parallel on compatible asset infrastructure; do not claim device acceptance or a real-scale conversion.

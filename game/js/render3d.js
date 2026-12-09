@@ -1773,8 +1773,8 @@ const Sofia3D = (() => {
     const h = heightOf(b);
 
     /* a landmark with a real model is drawn from its own buffer, in buildCity */
-    if (MODELS[b.type]) return;
     if (b.state === 'build') { emitSite(b); return; }
+    if (MODELS[b.type]) return;
     const shop=shopLayout(b);if(shop){shopMesh(b,shop);return;}
 
     if (art.roof === 'none') {
@@ -2313,7 +2313,7 @@ const Sofia3D = (() => {
         (b.state === 'build' ? '|p' + Math.round(progressOf(b) * 6) : '');
       let ent = bCache.get(key);
       if (ent === undefined) {
-        if (MODELS[b.type]) {
+        if (MODELS[b.type] && b.state !== 'build') {
           ent = { v: null, f32: emitModel(b, MODELS[b.type]), s: 0 };
         } else {
           const keep = out, before = shadowTris;

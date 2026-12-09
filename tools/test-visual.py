@@ -59,16 +59,21 @@ async def run(out, baseline):
                 await pg.screenshot(path=str(out/(name+'.png')))
                 file=out/(name+'-canvas.png')
                 await pg.locator(canvas).screenshot(path=str(file))
-                im=Image.open(file).convert('RGB').resize((160,240))
+                original=Image.open(file).convert('RGB')
+                size=original.size
+                im=original.copy()
+                im.thumbnail((240,240))
                 # Nonblank detection on the actual canvas, not UI overlays.
                 colors=len(im.quantize(colors=32).getcolors())
                 spread=max(ImageStat.Stat(im).stddev)
                 assert colors>=8 and spread>=6,f'{name}: canvas nearly blank ({colors}, {spread})'
-                scene={'colors':colors,'spread':round(spread,2),'diag':diag,'perf':await pg.evaluate('__sn.perf.report()')}
+                scene={'colors':colors,'spread':round(spread,2),'canvasSize':list(size),'diag':diag,'perf':await pg.evaluate('__sn.perf.report()')}
                 if baseline:
                     prev=baseline/file.name
                     assert prev.is_file(),f'missing approved baseline {prev}'
-                    old=Image.open(prev).convert('RGB').resize(im.size)
+                    old=Image.open(prev).convert('RGB')
+                    assert old.size==size,f'{name}: baseline canvas dimensions changed ({old.size} vs {size})'
+                    old=old.resize(im.size)
                     diff=ImageChops.difference(im,old)
                     mae=sum(ImageStat.Stat(diff).mean)/3
                     scene['baselineMAE']=round(mae,2)
