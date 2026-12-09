@@ -2670,14 +2670,20 @@ const Sofia3D = (() => {
     const d=dressFor(p),phase=SofiaPedRig.frames(p.ph);
     const gait=SofiaPedRig.gait(p.gait??(p.idle?0:1));
     // Imported frames share geometry across people; actions retain the jointed fallback.
-    if(allowImport&&lod==='near'&&!(p.photo>0)&&!d.umbrella){
+    if(allowImport&&lod==='near'){
       const model=SofiaActorAssets.registry.pedestrian(p.seed,d.coat?'winter':'summer');
       if(model&&pedStats.importedTriangles+model.triangles<=SofiaPedRig.importBudget.triangles){
         pedStats.importedActors++;pedStats.importedTriangles+=model.triangles;
         if(model.skinned)pedStats.skinnedActors++;else pedStats.morphFallbackActors++;
         const scale=PED_S*.96*(p.hgt||1);
         if(model.skinned){
-          return {skinModel:model,palette:SofiaActorAssets.skinPalette(model,phase,gait),scale};
+          const palette=SofiaActorAssets.skinPalette(model,phase,gait);
+          const photo=p.photoBlend??(p.photo>0?1:0),umbrella=p.umbrellaBlend??(d.umbrella?1:0);
+          const action=photo>.03?'photo':umbrella>.03?'umbrella':null,amount=action==='photo'?photo:umbrella;
+          const pose=action?SofiaActorAssets.actionPose(model,palette,action,amount):{palette,grip:null};
+          if(action&&pose.grip){pedStats.actionSkinnedActors=(pedStats.actionSkinnedActors||0)+1;
+            if(amount>.55)importedAccessory(p,scale,action,pose.grip);}
+          return {skinModel:model,palette:pose.palette,scale};
         }
         if(gait<.001)return {a:model.idle,b:model.idle,idle:model.idle,t:0,gait:0,scale};
         return {a:model.frames[phase.a],b:model.frames[phase.b],idle:model.idle,t:phase.t,gait,scale};
@@ -2718,6 +2724,19 @@ const Sofia3D = (() => {
     gpuPeds.push({buffers,n:mesh.a.length/10,t:mesh.t,gait:mesh.gait,scale:mesh.scale||1,
       origin:[p.x,StreetGeometry.carriageway(p.x,p.y)?.033:.014,p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
     return true;
+  }
+  function importedAccessory(p,scale,action,grip){
+    const yaw=Math.atan2(p.fx||0,p.fy??1),co=Math.cos(yaw),si=Math.sin(yaw),x=p.x+scale*(grip[0]*co+grip[2]*si),z=p.y+scale*(-grip[0]*si+grip[2]*co);
+    const y0=StreetGeometry.carriageway(p.x,p.y)?.033:.014,y=y0+scale*grip[1];
+    if(action==='umbrella'){
+      const top=Math.max(y+.20*scale,y0+1.12*scale);
+      cylinder(x,z,y-.02*scale,top,.008*scale,5,rgb('#5b5b60'));
+      dome(x,z,top,.23*scale,.075*scale,12,rgb(p.seed<.25?'#2f3a4a':'#7a3a3a'));
+    }else{
+      const ux=Math.sin(yaw),uz=Math.cos(yaw);
+      obox(x,z,ux,uz,.025*scale,.055*scale,y-.035*scale,y+.035*scale,rgb('#292e36'));
+      cylinder(x+ux*.028*scale,z+uz*.028*scale,y-.013*scale,y+.013*scale,.019*scale,6,rgb('#465560'));
+    }
   }
   function gpuSkinWalker(mesh,p){
     if(!pedSkinProg||!pedGpuCache||gpuPeds.length+gpuSkins.length>=6)return false;
@@ -3966,7 +3985,7 @@ const Sofia3D = (() => {
         pedStats[lod]++;
         visible.push({p,distance,lod});
       }
-      const selected=SofiaPedRig.selectImports(visible.filter(q=>q.lod==='near'&&!(q.p.photo>0)&&!dressFor(q.p).umbrella));
+      const selected=SofiaPedRig.selectImports(visible);
       visible.sort((a,b)=>a.distance-b.distance);
       for(const q of visible){
         const {p,distance,lod}=q;

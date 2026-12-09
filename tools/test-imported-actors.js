@@ -85,6 +85,13 @@ async function run(){
     for(let i=1;i<walk.length;i+=10)min=Math.min(min,walk[i]);
     for(let i=0;i<pose.length;i++)error=Math.max(error,Math.abs(pose[i]-walk[i]+(i%10===1?min:0)));
     assert(error<1e-4,'grounded palette CPU path differs from reference '+error);
+    for(const action of ['photo','umbrella']){
+     const idle=A.skinPalette(model,{a:0,b:1,t:0},0),p=A.actionPose(model,idle,action,1);
+     assert(p.grip&&p.grip.every(Number.isFinite)&&p.palette.every(Number.isFinite),'missing weighted action grip '+item.id);
+     const v=A.skinWithPalette(model,p.palette);assert(v.every(Number.isFinite));
+     let changed=0;for(let i=0;i<idle.length;i++)changed+=Math.abs(idle[i]-p.palette[i]);assert(changed>.01);
+     assert(Math.abs(p.grip[0])<.7&&p.grip[1]>.35&&p.grip[1]<1.4&&Math.abs(p.grip[2])<.7,'action grip outside body '+item.id);
+    }
     for(let phase=0;phase<12;phase++)for(const g of [0,.5,1]){
      const mid=A.skinWithPalette(model,A.skinPalette(model,{a:phase,b:(phase+1)%12,t:.5},g));assert(mid.every(Number.isFinite));
      let low=Infinity;for(let i=1;i<mid.length;i+=10)low=Math.min(low,mid[i]);

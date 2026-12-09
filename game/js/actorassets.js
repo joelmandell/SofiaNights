@@ -113,6 +113,7 @@ const SofiaActorAssets=(()=>{
   }
   model.groundIndices=Uint16Array.from(feet);
   model.palettes={idle:groundPalette(model,raw.idle),walk:raw.walk.map(p=>groundPalette(model,p))};
+  model.arms=armRig(model);
   return model;
  }
  function samplePalette(model,clip,index){
@@ -145,6 +146,64 @@ const SofiaActorAssets=(()=>{
   const p=new Float32Array(idle.length);
   for(let i=0;i<p.length;i++)p[i]=idle[i]*(1-g)+g*(a[i]*(1-t)+b[i]*t);
   return groundPalette(model,p);
+ }
+ // Action IK operates on the same reduced rig and palette as walking.
+ const sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k);
+ const dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const unit=a=>{const n=Math.hypot(...a);return n>1e-8?mul(a,1/n):[0,1,0];};
+ const blend3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+ function armRig(model){
+  const skin=model.skin,nodes=skin.nodes,parent=parentIndices(nodes);
+  const rest=sampleAnimation({channels:[],samplers:[]},0,nodes);
+  const joints=skin.joints;
+  function arm(side){
+   const find=name=>joints.findIndex(i=>nodes[i].name===name+'.'+side);
+   const upper=find('upperarm01'),lower=find('lowerarm01'),wrist=find('wrist');
+   if(Math.min(upper,lower,wrist)<0)return null;
+   const descendants=root=>joints.map((node,j)=>{while(node>=0){if(node===joints[root])return j;node=parent[node];}return -1;}).filter(j=>j>=0);
+   const origins=[upper,lower,wrist].map(j=>Array.from(rest[joints[j]].subarray(12,15)));
+   return {upper,lower,wrist,origins,upperChildren:descendants(upper),lowerChildren:descendants(lower)};
+  }
+  return {L:arm('L'),R:arm('R')};
+ }
+ function palettePoint(p,j,v){const k=j*12;return [0,1,2].map(row=>{const o=k+row*4;return p[o]*v[0]+p[o+1]*v[1]+p[o+2]*v[2]+p[o+3];});}
+ function rotation(a,b){
+  a=unit(a);b=unit(b);let axis=cross(a,b),s=Math.hypot(...axis),c=Math.max(-1,Math.min(1,dot(a,b)));
+  if(s<1e-8){if(c>0)return [1,0,0,0,1,0,0,0,1];axis=unit(cross(a,Math.abs(a[0])<.8?[1,0,0]:[0,1,0]));s=0;c=-1;}else axis=mul(axis,1/s);
+  const [x,y,z]=axis,d=1-c;
+  return [c+x*x*d,x*y*d-z*s,x*z*d+y*s,y*x*d+z*s,c+y*y*d,y*z*d-x*s,z*x*d-y*s,z*y*d+x*s,c+z*z*d];
+ }
+ const rotPoint=(R,v)=>[R[0]*v[0]+R[1]*v[1]+R[2]*v[2],R[3]*v[0]+R[4]*v[1]+R[5]*v[2],R[6]*v[0]+R[7]*v[1]+R[8]*v[2]];
+ function rotateSubtree(p,children,pivot,R){
+  const offset=sub(pivot,rotPoint(R,pivot));
+  for(const j of children){const k=j*12,old=p.slice(k,k+12);for(let row=0;row<3;row++)for(let col=0;col<4;col++){
+   p[k+row*4+col]=R[row*3]*old[col]+R[row*3+1]*old[4+col]+R[row*3+2]*old[8+col]+(col===3?offset[row]:0);
+  }}
+ }
+ function actionPose(model,palette,action,amount){
+  if(!['photo','umbrella'].includes(action)||amount<=.001||!model.arms?.L||!model.arms?.R)return {palette,grip:null};
+  const p=new Float32Array(palette),hands=[];
+  const sides=action==='photo'?['L','R']:['R'];
+  for(const side of sides){
+   const arm=model.arms[side],j=[arm.upper,arm.lower,arm.wrist];
+   const points=j.map((id,i)=>palettePoint(p,id,arm.origins[i])),[S,E,W]=points;
+   const a=Math.hypot(...sub(E,S)),b=Math.hypot(...sub(W,E));if(a<.03||b<.03)return {palette,grip:null};
+   const sign=S[0]>=0?1:-1,desired=action==='photo'?[sign*.045,S[1]+.045,S[2]+.16]:[S[0]*.85,S[1]-.12,S[2]+.12];
+   const target=blend3(W,desired,amount),delta=sub(target,S),u=unit(delta);
+   const len=Math.max(Math.abs(a-b)+1e-5,Math.min(a+b-1e-5,Math.hypot(...delta)));
+   const oldPole=sub(sub(E,S),mul(u,dot(sub(E,S),u))),preferred=[sign*.65,-1,-.15];
+   const pole=blend3(unit(oldPole),unit(preferred),amount);
+   const v=unit(sub(pole,mul(u,dot(pole,u)))),along=(a*a-b*b+len*len)/(2*len);
+   const elbow=add(S,add(mul(u,along),mul(v,Math.sqrt(Math.max(0,a*a-along*along)))));
+   const wrist=add(S,mul(u,len));
+   rotateSubtree(p,arm.upperChildren,S,rotation(sub(E,S),sub(elbow,S)));
+   const nowE=palettePoint(p,arm.lower,arm.origins[1]),nowW=palettePoint(p,arm.wrist,arm.origins[2]);
+   rotateSubtree(p,arm.lowerChildren,nowE,rotation(sub(nowW,nowE),sub(wrist,nowE)));
+   const hand=palettePoint(p,arm.wrist,arm.origins[2]);
+   hands.push(add(hand,mul(unit(sub(hand,nowE)),.035)));
+  }
+  const grip=hands.length===2?blend3(hands[0],hands[1],.5):hands[0];
+  return {palette:p,grip};
  }
  // CPU compatibility path evaluates precisely the same blended palette as GLSL.
  function skinWithPalette(model,p){
@@ -282,5 +341,5 @@ const SofiaActorAssets=(()=>{
   };
  }
  const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- return Object.freeze({create,pedestrian,vehicle,skinFrame,skinPalette,skinWithPalette,appearance,registry,limits});
+ return Object.freeze({create,pedestrian,vehicle,skinFrame,skinPalette,skinWithPalette,actionPose,appearance,registry,limits});
 })();

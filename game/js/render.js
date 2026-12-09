@@ -631,6 +631,9 @@ class Renderer {
       const gait=Math.min(1,speed/.40);
       p.gait=(p.gait||0)+(gait-(p.gait||0))*(1-Math.exp(-dt*12));
       p.idle=p.gait<.04;
+      const d=SofiaActorAssets.appearance(p,g),photo=p.photo>0||p.state==='photo';
+      p.photoBlend=(p.photoBlend||0)+((photo?1:0)-(p.photoBlend||0))*(1-Math.exp(-dt*9));
+      p.umbrellaBlend=(p.umbrellaBlend||0)+((!photo&&d.umbrella?1:0)-(p.umbrellaBlend||0))*(1-Math.exp(-dt*7));
     }
     this.separatePeds(dt);
     for (const f of this.flashes) f.t += dt;
