@@ -197,6 +197,12 @@ body.clean #end-turn, body.clean #rival-chip{display:none !important}
   display:flex;flex-direction:column;gap:8px;z-index:26;pointer-events:none;
 }
 #side-buttons .spacer{flex:1}
+@media (orientation:landscape) and (max-height:600px){
+  #side-buttons{top:calc(48px + var(--safe-t));bottom:calc(10px + var(--safe-b));gap:4px}
+  #side-buttons .spacer{flex:0 0 4px}
+  #side-buttons .round-btn{width:32px;height:32px;border-radius:11px}
+  #side-buttons .round-btn.small{width:28px;height:28px;font-size:16px}
+}
 .round-btn{
   pointer-events:auto;width:44px;height:44px;border-radius:16px;display:grid;place-items:center;
   background:var(--glass);border:1px solid var(--stroke);color:var(--cream);

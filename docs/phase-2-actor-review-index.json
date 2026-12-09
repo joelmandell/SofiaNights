@@ -1,0 +1,1970 @@
+{
+  "blender": "5.2.2 LTS",
+  "manifest": "reviewed-manifest.json",
+  "assets": [
+    {
+      "id": "ped-summer-01",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5938811004161835,
+        1,
+        0.2576465755701065
+      ],
+      "triangles": 2135,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-02",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5886441171169281,
+        0.9999999403953552,
+        0.26005712151527405
+      ],
+      "triangles": 2121,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-03",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5866926312446594,
+        1,
+        0.2377370148897171
+      ],
+      "triangles": 2160,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-04",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5948078632354736,
+        1,
+        0.2520643472671509
+      ],
+      "triangles": 2215,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-01",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.580999493598938,
+        0.9999999403953552,
+        0.2768652141094208
+      ],
+      "triangles": 2201,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-02",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.560349702835083,
+        1,
+        0.2861678898334503
+      ],
+      "triangles": 2223,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-05",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5865980982780457,
+        1,
+        0.23615822196006775
+      ],
+      "triangles": 2120,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-06",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5775137543678284,
+        1,
+        0.2446376159787178
+      ],
+      "triangles": 2157,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-07",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5936064720153809,
+        1,
+        0.26856422424316406
+      ],
+      "triangles": 2115,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-08",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.590295135974884,
+        1,
+        0.25966791808605194
+      ],
+      "triangles": 2155,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-09",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5866060853004456,
+        1,
+        0.22642681002616882
+      ],
+      "triangles": 2100,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-10",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5891976654529572,
+        1,
+        0.24960389733314514
+      ],
+      "triangles": 2156,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-11",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5930161774158478,
+        1,
+        0.23916064202785492
+      ],
+      "triangles": 2159,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-12",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5899619162082672,
+        1,
+        0.2609872817993164
+      ],
+      "triangles": 2215,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-13",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5887831747531891,
+        1,
+        0.24881958216428757
+      ],
+      "triangles": 2184,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-14",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5928244292736053,
+        1,
+        0.26791930198669434
+      ],
+      "triangles": 2144,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-15",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5898813903331757,
+        1,
+        0.24956653267145157
+      ],
+      "triangles": 2159,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-16",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5814525783061981,
+        0.9999999403953552,
+        0.25057005882263184
+      ],
+      "triangles": 2213,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-17",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5953026413917542,
+        1,
+        0.2536150813102722
+      ],
+      "triangles": 2183,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-18",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5900300145149231,
+        1,
+        0.24850523471832275
+      ],
+      "triangles": 2159,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-19",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.585363358259201,
+        1,
+        0.25486980378627777
+      ],
+      "triangles": 2116,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-20",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5938531160354614,
+        1,
+        0.2459285780787468
+      ],
+      "triangles": 2155,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-21",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5890305042266846,
+        1,
+        0.23802100867033005
+      ],
+      "triangles": 2140,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-22",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5894489586353302,
+        1,
+        0.2507006675004959
+      ],
+      "triangles": 2163,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-23",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5862278044223785,
+        1,
+        0.24372580647468567
+      ],
+      "triangles": 2100,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-summer-24",
+      "group": "pedestrians",
+      "kind": "summer",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5899968445301056,
+        0.9999999403953552,
+        0.26491503417491913
+      ],
+      "triangles": 2181,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-03",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5802972912788391,
+        1,
+        0.2728162705898285
+      ],
+      "triangles": 2196,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-04",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5771708488464355,
+        1,
+        0.28365176916122437
+      ],
+      "triangles": 2183,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-05",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.558089017868042,
+        1,
+        0.2852514386177063
+      ],
+      "triangles": 2228,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-06",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5637087821960449,
+        0.9999999403953552,
+        0.28788335621356964
+      ],
+      "triangles": 2225,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-07",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5590381324291229,
+        1,
+        0.28549811244010925
+      ],
+      "triangles": 2180,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-08",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5602223873138428,
+        1,
+        0.28610286116600037
+      ],
+      "triangles": 2219,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-09",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5234292149543762,
+        1,
+        0.26731275022029877
+      ],
+      "triangles": 2226,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-10",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5599157810211182,
+        0.9999999403953552,
+        0.286185085773468
+      ],
+      "triangles": 2229,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-11",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5790559351444244,
+        1,
+        0.2672395706176758
+      ],
+      "triangles": 2175,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "ped-winter-12",
+      "group": "pedestrians",
+      "kind": "winter",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "license": "CC0-1.0",
+      "dimensions": [
+        0.5637232661247253,
+        1,
+        0.2881311774253845
+      ],
+      "triangles": 2176,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": [
+        "walk-00.png",
+        "walk-01.png",
+        "walk-02.png",
+        "walk-03.png",
+        "walk-04.png"
+      ]
+    },
+    {
+      "id": "car-classic-saloon",
+      "group": "vehicles",
+      "kind": "sedan",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.986799955368042,
+        1.4551954288035631,
+        4.6524505615234375
+      ],
+      "triangles": 2822,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-executive-saloon",
+      "group": "vehicles",
+      "kind": "sedan",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.066800117492676,
+        1.4951953906565905,
+        5.002450466156006
+      ],
+      "triangles": 2822,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-compact-saloon",
+      "group": "vehicles",
+      "kind": "sedan",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.9067999124526978,
+        1.405195476487279,
+        4.202450752258301
+      ],
+      "triangles": 2822,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-estate",
+      "group": "vehicles",
+      "kind": "sedan",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.0067999362945557,
+        1.5344780404120684,
+        4.802450656890869
+      ],
+      "triangles": 2808,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-sport-coupe",
+      "group": "vehicles",
+      "kind": "sedan",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.0267999172210693,
+        1.3551954049617052,
+        4.602450847625732
+      ],
+      "triangles": 2822,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-liftback",
+      "group": "vehicles",
+      "kind": "sedan",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.986799955368042,
+        1.4351954478770494,
+        4.672450542449951
+      ],
+      "triangles": 2822,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-city-hatch",
+      "group": "vehicles",
+      "kind": "hatch",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.9467999935150146,
+        1.5144780594855547,
+        4.102450847625732
+      ],
+      "triangles": 2808,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-compact-three-door",
+      "group": "vehicles",
+      "kind": "hatch",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.886799931526184,
+        1.4544779974967241,
+        3.8324508666992188
+      ],
+      "triangles": 2808,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-five-door",
+      "group": "vehicles",
+      "kind": "hatch",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.986799955368042,
+        1.5444780308753252,
+        4.302450656890869
+      ],
+      "triangles": 2808,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-crossover",
+      "group": "vehicles",
+      "kind": "hatch",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.066800117492676,
+        1.614477964118123,
+        4.4024505615234375
+      ],
+      "triangles": 2808,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-mini-mpv",
+      "group": "vehicles",
+      "kind": "hatch",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.066800117492676,
+        1.6744780261069536,
+        4.552450656890869
+      ],
+      "triangles": 2808,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-sport-hatch",
+      "group": "vehicles",
+      "kind": "hatch",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.986799955368042,
+        1.435957284644246,
+        4.1524505615234375
+      ],
+      "triangles": 2808,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-city-taxi",
+      "group": "vehicles",
+      "kind": "taxi",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.9855424165725708,
+        1.5214646477252245,
+        4.6524505615234375
+      ],
+      "triangles": 2784,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-estate-taxi",
+      "group": "vehicles",
+      "kind": "taxi",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.005542278289795,
+        1.5614647287875414,
+        4.802450656890869
+      ],
+      "triangles": 2784,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-patrol-saloon",
+      "group": "vehicles",
+      "kind": "police",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        1.9855424165725708,
+        1.5180212873965502,
+        4.65051794052124
+      ],
+      "triangles": 2832,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-patrol-estate",
+      "group": "vehicles",
+      "kind": "police",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.005542278289795,
+        1.5580212492495775,
+        4.800518035888672
+      ],
+      "triangles": 2832,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-delivery-van",
+      "group": "vehicles",
+      "kind": "van",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.177669048309326,
+        2.4617074746638536,
+        5.5893635749816895
+      ],
+      "triangles": 2828,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-minibus",
+      "group": "vehicles",
+      "kind": "van",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.2276692390441895,
+        2.560557009652257,
+        6.08960485458374
+      ],
+      "triangles": 2828,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-high-roof-van",
+      "group": "vehicles",
+      "kind": "van",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.2276692390441895,
+        2.820557000115514,
+        5.83960485458374
+      ],
+      "triangles": 2828,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-compact-van",
+      "group": "vehicles",
+      "kind": "van",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.0376691818237305,
+        2.3971110600978136,
+        4.83936333656311
+      ],
+      "triangles": 2828,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-service-van",
+      "group": "vehicles",
+      "kind": "van",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.137669086456299,
+        2.4017072934657335,
+        5.33960485458374
+      ],
+      "triangles": 2828,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-crew-van",
+      "group": "vehicles",
+      "kind": "van",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.177669048309326,
+        2.490557076409459,
+        5.739363670349121
+      ],
+      "triangles": 2828,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-box-truck",
+      "group": "vehicles",
+      "kind": "semi",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.807720899581909,
+        3.5094532407820225,
+        12.499593734741211
+      ],
+      "triangles": 2782,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-regional-truck",
+      "group": "vehicles",
+      "kind": "semi",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.7277209758758545,
+        3.3554050363600254,
+        10.899593830108643
+      ],
+      "triangles": 2782,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-high-cab-truck",
+      "group": "vehicles",
+      "kind": "semi",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.8577208518981934,
+        3.8094531930983067,
+        13.299708366394043
+      ],
+      "triangles": 2782,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "car-compact-cab-truck",
+      "group": "vehicles",
+      "kind": "semi",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.6477208137512207,
+        3.2591735757887363,
+        9.89864444732666
+      ],
+      "triangles": 2782,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "bus-city-bus",
+      "group": "vehicles",
+      "kind": "bus",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.784878730773926,
+        3.19523361697793,
+        12.064592361450195
+      ],
+      "triangles": 2796,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "bus-midibus",
+      "group": "vehicles",
+      "kind": "bus",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.6148786544799805,
+        2.9954171516001225,
+        9.264592170715332
+      ],
+      "triangles": 2830,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "bus-low-floor-rigid",
+      "group": "vehicles",
+      "kind": "bus",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.784878730773926,
+        3.2952337600290775,
+        12.864592552185059
+      ],
+      "triangles": 2806,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "bus-suburban-body",
+      "group": "vehicles",
+      "kind": "bus",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.7348785400390625,
+        3.2282731868326664,
+        11.464591979980469
+      ],
+      "triangles": 2796,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "bus-articulated-inspired",
+      "group": "vehicles",
+      "kind": "bus",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.784878730773926,
+        3.265233788639307,
+        15.264592170715332
+      ],
+      "triangles": 2792,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "bus-city-trolley",
+      "group": "vehicles",
+      "kind": "trolleybus",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; trolley collector geometry regenerated with Blender 5.2.2 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.784878730773926,
+        4.668139014393091,
+        12.064592361450195
+      ],
+      "triangles": 2762,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "bus-modern-trolley",
+      "group": "vehicles",
+      "kind": "trolleybus",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.784878730773926,
+        3.265416894108057,
+        12.664591789245605
+      ],
+      "triangles": 2806,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "bus-articulated-trolley",
+      "group": "vehicles",
+      "kind": "trolleybus",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.784878730773926,
+        3.265417132526636,
+        15.064592361450195
+      ],
+      "triangles": 2792,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "tram-city-tram",
+      "group": "vehicles",
+      "kind": "tram",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.3188743591308594,
+        3.3065950598102063,
+        11.840458869934082
+      ],
+      "triangles": 2806,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "tram-older-bogie",
+      "group": "vehicles",
+      "kind": "tram",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.398874282836914,
+        3.446594926295802,
+        13.0520339012146
+      ],
+      "triangles": 2786,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "tram-modern-low-floor",
+      "group": "vehicles",
+      "kind": "tram",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.4188742637634277,
+        3.57659504073672,
+        14.852033615112305
+      ],
+      "triangles": 2804,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "tram-multi-section-a",
+      "group": "vehicles",
+      "kind": "tram",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.4388744831085205,
+        3.6065950121264905,
+        18.051559448242188
+      ],
+      "triangles": 2800,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "tram-multi-section-b",
+      "group": "vehicles",
+      "kind": "tram",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.4685360193252563,
+        3.646824387134984,
+        20.05127716064453
+      ],
+      "triangles": 2798,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    },
+    {
+      "id": "tram-contemporary-body",
+      "group": "vehicles",
+      "kind": "tram",
+      "season": null,
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT",
+      "dimensions": [
+        2.4388744831085205,
+        3.706594916759059,
+        15.651559352874756
+      ],
+      "triangles": 2796,
+      "views": {
+        "front": "front.png",
+        "side": "side.png",
+        "rear": "rear.png",
+        "three-quarter": "three-quarter.png",
+        "detail": "detail.png",
+        "night": "night.png"
+      },
+      "walkFrames": []
+    }
+  ]
+}

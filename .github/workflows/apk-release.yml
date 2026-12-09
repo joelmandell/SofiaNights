@@ -55,7 +55,9 @@ jobs:
           python -m pip install playwright==1.51.0 pillow==11.1.0
           python -m playwright install --with-deps chromium
       - name: Visual regression gate
-        run: python tools/test-visual.py
+        run: |
+          python tools/test-game.py
+          python tools/test-visual.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -83,6 +85,9 @@ jobs:
           (cd dist && sha256sum "$APK" > "$APK.sha256")
           echo "$VERSION" > dist/version.txt
           git rev-parse HEAD > dist/source.txt
+          NOTES="docs/releases/v${VERSION}.md"
+          test -f "$NOTES"
+          cp "$NOTES" dist/release-notes.md
       - uses: actions/upload-artifact@v4
         with:
           name: signed-apk
@@ -93,6 +98,7 @@ jobs:
             dist/source.txt
             dist/signature.txt
             dist/badging.txt
+            dist/release-notes.md
           if-no-files-found: error
   publish:
     needs: build
@@ -117,4 +123,4 @@ jobs:
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes "Phase 1: walking collision and speed, preserved production and migration backups, dense-city validation and signing identity verification. Physical Android performance remains unverified."
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes-file dist/release-notes.md

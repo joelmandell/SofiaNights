@@ -14,6 +14,7 @@ are painted a neutral white so the game can tint each one to a different
 colour; the taxi, the police car and the tram wear their livery in the bake.
 """
 import bpy, math, os, sys, json
+from mathutils import Vector
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'peds'))
 import scene
@@ -355,9 +356,34 @@ def bus(trolley=False, L=12.0, W=2.55, H=3.15, doors=2, articulated=False):
         for s in (-1, 1):
             wheel(s * (hw - .12), y, r=.48, w=.30)
             arches(s * (hw - .10), y, .48, .30)
+    if trolley:
+        # A trolleybus is a distinct physical vehicle, not just a blue bus
+        # livery. Two articulated collector poles extend above the roof.
+        def pole_segment(name, start, end, radius=.038):
+            a, b = Vector(start), Vector(end)
+            direction = b - a
+            bpy.ops.mesh.primitive_cylinder_add(
+                vertices=12, radius=radius, depth=direction.length,
+                location=(a + b) * .5,
+            )
+            obj = bpy.context.object
+            obj.name = name
+            obj.rotation_euler = direction.to_track_quat('Z', 'Y').to_euler()
+            obj.data.materials.append(mat('trolley_steel', (.28, .31, .34), rough=.32, metal=.82))
+            for face in obj.data.polygons:
+                face.use_smooth = True
+
+        for side in (-1, 1):
+            base = (side * .42, -1.85, H + .10)
+            elbow = (side * .48, -2.72, H + .82)
+            tip = (side * .58, -4.10, H + 1.48)
+            box('trolley_insulator', (.16, .20, .20), base, TRIM, bevel=.035)
+            pole_segment('trolley_pole_lower', base, elbow)
+            pole_segment('trolley_pole_upper', elbow, tip, radius=.032)
+            box('trolley_shoe', (.24, .10, .055), tip, CHROME, bevel=.015)
     plate(L / 2 + .01, .58, .48)
     plate(-L / 2 - .01, .58, .48)
-    return L, W, H
+    return L, W, H + (1.55 if trolley else 0)
 
 
 def tram(L=14.8, W=2.40, H=3.75, sections=1, panto=True):

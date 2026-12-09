@@ -1,8 +1,8 @@
-name: Phase 1 quality checks
+name: SofiaNights quality checks
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'tools/test-*.js', 'tools/test-*.py', 'tools/phase1-fixtures.js', 'tools/phase2-inventory.js', '.github/workflows/quality.yml']
+    paths: ['game/**', 'tools/test-*.js', 'tools/test-*.py', 'tools/phase1-fixtures.js', 'tools/phase2-inventory.js', 'tools/actor_export.py', 'tools/install-actor-assets.js', 'tools/build-vehicles.py', 'tools/cars/**', 'tools/render-actor-gallery.py', 'tools/build-actor-gallery-sheets.py', '.github/workflows/quality.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -50,7 +50,9 @@ jobs:
       - run: |
           python -m pip install playwright==1.51.0 pillow==11.1.0
           python -m playwright install --with-deps chromium
-      - run: python tools/test-visual.py
+      - run: |
+          python tools/test-game.py
+          python tools/test-visual.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

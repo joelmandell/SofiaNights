@@ -349,6 +349,12 @@ JS = r"""
       JSON.stringify(JSON.stringify({ current: { temperature_2m: 9, apparent_temperature: 6,
         is_day: 0, weather_code: 3, wind_speed_10m: 11 } })) + ",null)}catch(e){}"), 20);
   } };
+  // The page starts an optional fetch before this native bridge fixture is
+  // installed. Clear only that in-flight fixture state so refresh exercises
+  // the Android bridge path deterministically.
+  SofiaWeather.busy = false;
+  SofiaWeather.pending = null;
+  SofiaWeather.lastTry = 0;
   SofiaWeather.refresh(true);
   ok('bridge request goes out', SofiaWeather.via === 'bridge', SofiaWeather.via);
 
@@ -813,7 +819,7 @@ async def main():
             if (p && isFinite(p.x) && isFinite(p.y)) moved++;
           }
           return { cars: a.length, drawn: b.length, placed: moved,
-                   buses: Drivers.buses.length, busDrawn: Sofia3D.buses.length }; }""")
+                   buses: Drivers.visibleBuses.length, busDrawn: Sofia3D.buses.length }; }""")
         res.append(("PASS " if (same.get("cars") == same.get("drawn") and
                                same.get("placed") == same.get("cars") and
                                same.get("buses") == same.get("busDrawn") and

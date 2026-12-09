@@ -507,7 +507,7 @@
       "path": "bus-city-trolley.glb",
       "kind": "trolleybus",
       "profile": "city-trolley",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder; trolley collector geometry regenerated with Blender 5.2.2 LTS",
       "license": "MIT"
     },
     {

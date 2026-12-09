@@ -506,7 +506,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-city-trolley",
       "file": "bus-city-trolley.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder; trolley collector geometry regenerated with Blender 5.2.2 LTS",
       "license": "MIT",
       "kind": "trolleybus",
       "profile": "city-trolley"
