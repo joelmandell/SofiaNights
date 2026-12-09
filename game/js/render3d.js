@@ -1760,6 +1760,13 @@ const Sofia3D = (() => {
     if (b.state === 'build') { emitSite(b); return; }
     if (MODELS[b.type]) return;
     const shop=shopLayout(b);if(shop){shopMesh(b,shop);return;}
+    const home=SofiaHomes.mesh(b.type,b.variant,b.level,!!detail);
+    if(home){
+      if(!shadowOK)castShadow(x0,z0,x1,z1,home.height,shade(GROUND.grass,.62));
+      const a=home.vertices;
+      for(let i=0;i<a.length;i+=10)out.push(cx+a[i],a[i+1],cz+a[i+2],a[i+3],a[i+4],a[i+5],a[i+6],a[i+7],a[i+8],a[i+9]);
+      return;
+    }
 
     if (art.roof === 'none') {
       /* gardens, benches, statues: what the 2D sprite shows, roughly */
@@ -2467,6 +2474,7 @@ const Sofia3D = (() => {
       let h = 2166136261;
       h = Math.imul(h ^ (b.id | 0), 16777619);
       h = Math.imul(h ^ (b.level | 0), 16777619);
+      h = Math.imul(h ^ (b.variant | 0), 16777619);
       h = Math.imul(h ^ (b.x * 131 + b.y * 7), 16777619);
       h = Math.imul(h ^ (b.w * 17 + b.h * 5), 16777619);
       h = Math.imul(h ^ typeId(b.type), 16777619);
@@ -3074,7 +3082,7 @@ const Sofia3D = (() => {
     /* the figure fills 139 of the frame's 192 rows, so a frame .682 deep in
        world units stands a person .494 tall — the walker person() built —
        with the ground 13 rows up from the bottom edge */
-    tall: .682, foot: .0462,
+    tall: .682 * (PED_S/.52), foot: .0462 * (PED_S/.52),
     tex: [], ready: 0, asked: false
   };
   let pedSpriteProg = null, pedSpriteLoc = null, pedSpriteBuf = null;
@@ -3253,7 +3261,7 @@ const Sofia3D = (() => {
   }
 
   function pedShadowQuad(p, x, z) {
-    const k = (p.hgt || 1), hw = .085 * k, hh = .060 * k, y = .012;
+    const k = (p.hgt || 1)*(PED_S/.52), hw = .085 * k, hh = .060 * k, y = .012;
     /* shade falls away from the sun, so the blob sits a little to its back */
     const dx = -sun.dir[0] * .05, dz = -sun.dir[2] * .05;
     const ax = x + dx, az = z + dz;
@@ -3794,7 +3802,7 @@ const Sofia3D = (() => {
     if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
       obox(x,z,ux,uz,L,W,.04,.11,band);
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
-      obox(x,z,ux,uz,L,W,.16,.18,BUS_BODY);elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);return;
+      obox(x,z,ux,uz,L,W,.16,.205,BUS_BODY);elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);return;
     }
     const F=carFrame(x,z,ux,uz);
     for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'));
@@ -5048,7 +5056,7 @@ const Sofia3D = (() => {
         dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
         lastBuild: lastBuildMs,
         performance:SofiaPerf.report(),
-        scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius},
+        scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},
         ua: navigator.userAgent
       };
     },

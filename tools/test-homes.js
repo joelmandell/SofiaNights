@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.join(__dirname,'../game/js');
+const H=new Function(fs.readFileSync(path.join(root,'homeassets.js'),'utf8')+'\nreturn SofiaHomes;')();
+const ids=new Set();
+for(const [type,f] of Object.entries(H.families)){
+ for(let n=0;n<6;n++){
+  const p=H.profile(type,n);assert(!ids.has(p.id));ids.add(p.id);
+  assert.deepEqual(p,H.profile(type,n+6));
+  for(let lv=1;lv<=3;lv++){
+   const m=H.mesh(type,n,lv,true),far=H.mesh(type,n,lv,false),v=m.vertices;
+   assert(m.triangles<=2500&&m.triangles>10,type+' triangle budget '+m.triangles);
+   assert(far.triangles<m.triangles,type+' far LOD');
+   assert.equal(H.mesh(type,n,lv,true),m,'cache');
+   for(let i=0;i<v.length;i+=10){
+    assert(v.subarray(i,i+10).every(Number.isFinite));
+    assert(Math.abs(v[i])<=f.size[0]/2+1e-6&&Math.abs(v[i+2])<=f.size[1]/2+1e-6,'plot overflow '+type);
+    assert(v[i+1]>=0,'below ground');
+    assert(Math.abs(Math.hypot(v[i+3],v[i+4],v[i+5])-1)<1e-5,'normal');
+   }
+  }
+ }
+}
+assert.equal(ids.size,36);
+assert.equal(H.mesh('constructor',0),null);
+console.log('Residential asset contracts passed: 36 profiles, three levels, two LODs, bounds and triangle budgets');

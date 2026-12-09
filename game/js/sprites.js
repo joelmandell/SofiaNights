@@ -1238,10 +1238,16 @@ function spriteBounds(s) {
   if (x1 <= x0) return { x0: 0, y0: 0, x1: s.cv.width, y1: s.cv.height };
   return { x0: Math.max(0, x0 - 3), y0: Math.max(0, y0 - 3), x1: Math.min(s.cv.width, x1 + 3), y1: Math.min(s.cv.height, y1 + 3) };
 }
-function thumb(artId, size) {
+function thumb(artId, size, variant=0, level=2) {
   size = size || 96;
-  const key = artId + '@' + size;
+  const home=typeof SofiaHomes!=='undefined'&&SofiaHomes.has(artId);
+  const key = artId + '@' + size+(home?'|'+SofiaHomes.variantIndex(variant)+'|'+level:'');
   if (THUMBS.has(key)) return THUMBS.get(key);
+  if(home){
+    const url=SofiaHomes.preview(artId,variant,level,size);
+    THUMBS.set(key,url);
+    return url;
+  }
   const b = BUILDINGS[artId];
   const art = (b && b.art) || artId;
   const w = b ? b.size[0] : 1, h = b ? b.size[1] : 1;

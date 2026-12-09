@@ -655,7 +655,7 @@ const UI = {
     const sub = pick(d.desc);
     sh.innerHTML = `<div class="handle"></div>
       <div class="sheet-head">
-        <div class="s-ic"><img src="${thumb(b.type, 96)}" alt=""></div>
+        <div class="s-ic"><img src="${thumb(b.type, 96, b.variant, b.level)}" alt=""></div>
         <div style="flex:1;min-width:0">
           <h3>${pick(d.name)}</h3>
           <div class="sub">${LANG === 'bg' ? pick(d.name) && d.name.en : d.name.bg} · ${T('level')} ${b.level} ${stars}</div>
@@ -1361,7 +1361,7 @@ const UI = {
     this.modal({
       title: pick(d.name),
       sub: T('landmark'),
-      hero: thumb(b.type, 240),
+      hero: thumb(b.type, 240, b.variant, b.level),
       body: `<div style="font-size:13px;line-height:1.55">${pick(d.desc)}</div>`,
       fact: pick(d.fact),
       actions: [{ label: T('ok'), cls: 'primary' }]

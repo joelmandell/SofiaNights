@@ -43,6 +43,7 @@ jobs:
           node tools/test-save.js
           node tools/test-assets.js
           node tools/test-pedrig.js
+          node tools/test-homes.js
       - name: Install browser for visual smoke
         run: |
           python -m pip install playwright==1.51.0 pillow==11.1.0

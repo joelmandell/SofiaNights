@@ -27,3 +27,10 @@ The dense fixture now includes all three bakery appearances and the browser suit
 - Diagnostics report LOD counts, pose cache builds and pedestrian mesh vertices. Pure rig tests verify limb lengths, action reach, phase wrapping and stance lift. No geographic scaling change.
 
 This is a procedural rig and pose interpolation foundation, not imported skinned GLB animation or a completed realistic character art set. Visual acceptance and Android GPU benchmarks remain open.
+
+## Residential art and street actor proportions (third slice)
+
+- 36 original residential profiles across Old Sofia houses, townhouses, panel blocks, Lozenets villas, modern coops and residential towers. Each has three upgrade levels and two geometry LODs. A deterministic, lazily generated vertex mesh is shared by the WebGL city and building menu/individual building previews. The legacy 2D gameplay board still uses its existing sprites.
+- New residential buildings choose one of six persisted variants; old 0–2 values remain valid. Footprints and economy are unchanged. Cache keys and chunk signatures include the variant.
+- A staged street actor profile reduces the exaggerated pedestrian and first-person camera height, balances vehicle heights, and keeps pedestrian billboard and shadow size consistent. Horizontal vehicle bounds, road geometry, walking stride, collision radii and saved map coordinates are unchanged. This is a stylized presentation adjustment, not a real-world dimensional conversion; street furniture and shops still require review.
+- Residential contracts check 36 profile IDs, all levels, both LODs, finite normals, footprint containment and triangle budget. Physical visual approval remains open.
