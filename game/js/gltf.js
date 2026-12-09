@@ -29,6 +29,33 @@ const SofiaGltf = (() => {
     return { data: new Arr(bin, offset, a.count * n), n, normalized: !!a.normalized, bytes };
   }
 
+  // Supported rig subset: a small acyclic single-parent hierarchy with finite
+  // affine transforms and normalized quaternions. Reject unsupported inputs
+  // before the CPU/GPU animation evaluator sees them.
+  function validateNodes(nodes){
+    if(!Array.isArray(nodes)||!nodes.length||nodes.length>64)throw Error('invalid skin node count');
+    const parent=new Int16Array(nodes.length).fill(-1),state=new Uint8Array(nodes.length);
+    const vector=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
+    for(let i=0;i<nodes.length;i++){
+      const n=nodes[i];if(!n||typeof n!=='object')throw Error('invalid skin node');
+      if(n.matrix!==undefined){
+        if(!vector(n.matrix,16)||n.translation!==undefined||n.rotation!==undefined||n.scale!==undefined)throw Error('invalid node matrix');
+        const m=n.matrix,d=m[0]*(m[5]*m[10]-m[9]*m[6])-m[4]*(m[1]*m[10]-m[9]*m[2])+m[8]*(m[1]*m[6]-m[5]*m[2]);
+        if(Math.abs(d)<1e-10||Math.abs(m[3])+Math.abs(m[7])+Math.abs(m[11])+Math.abs(m[15]-1)>1e-5)throw Error('singular or nonaffine node matrix');
+      }
+      if(n.translation!==undefined&&!vector(n.translation,3))throw Error('invalid node translation');
+      if(n.rotation!==undefined&&(!vector(n.rotation,4)||Math.abs(Math.hypot(...n.rotation)-1)>1e-3))throw Error('invalid node rotation');
+      if(n.scale!==undefined&&(!vector(n.scale,3)||n.scale.some(x=>x<=1e-6)||Math.max(...n.scale)-Math.min(...n.scale)>1e-3))throw Error('unsupported nonuniform node scale');
+      if(n.children!==undefined&&!Array.isArray(n.children))throw Error('invalid node children');
+      for(const child of n.children||[]){
+        if(!Number.isSafeInteger(child)||child<0||child>=nodes.length||parent[child]!==-1)throw Error('invalid skin parent');
+        parent[child]=i;
+      }
+    }
+    function visit(i){if(state[i]===1)throw Error('cyclic skin hierarchy');if(state[i]===2)return;state[i]=1;if(parent[i]>=0)visit(parent[i]);state[i]=2;}
+    for(let i=0;i<nodes.length;i++)visit(i);
+    return parent;
+  }
   function parse(buffer) {
     if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 20) throw new Error('truncated glb');
     const dv = new DataView(buffer);
@@ -82,29 +109,46 @@ const SofiaGltf = (() => {
     }
     if(doc.skins){
       if(!Array.isArray(doc.skins)||doc.skins.length!==1||!Array.isArray(doc.nodes))throw new Error('unsupported skin layout');
+      validateNodes(doc.nodes);
       const sk=doc.skins[0],ibm=read(doc,bin,sk.inverseBindMatrices);
       if(!Array.isArray(sk.joints)||sk.joints.length<1||sk.joints.length>32||ibm.n!==16||ibm.data.length!==sk.joints.length*16)throw new Error('invalid skin');
       const seen=new Set();
       for(const n of sk.joints){if(!Number.isSafeInteger(n)||n<0||n>=doc.nodes.length||seen.has(n))throw new Error('invalid skin joint');seen.add(n);}
-      if(!out.joints||!out.weights)throw new Error('skin without skin attributes');
+      if(!out.joints||!out.weights||out.tris>3000||out.idx)throw new Error('unsupported skin geometry');
+      if(!(ibm.data instanceof Float32Array)||!ibm.data.every(Number.isFinite))throw Error('invalid inverse bind matrices');
+      for(const j of out.joints.data)if(j>=sk.joints.length)throw Error('joint index outside skin');
+      for(let i=0;i<ibm.data.length;i+=16){
+        const m=ibm.data.subarray(i,i+16),d=m[0]*(m[5]*m[10]-m[9]*m[6])-m[4]*(m[1]*m[10]-m[9]*m[2])+m[8]*(m[1]*m[6]-m[5]*m[2]);
+        if(Math.abs(d)<1e-10||Math.abs(m[3])+Math.abs(m[7])+Math.abs(m[11])+Math.abs(m[15]-1)>1e-5)throw Error('invalid inverse bind transform');
+      }
+      if(!Array.isArray(doc.animations)||doc.animations.length<1||doc.animations.length>8)throw Error('invalid animation count');
       out.skin={joints:sk.joints.slice(),inverseBind:ibm.data,nodes:doc.nodes,skeleton:sk.skeleton};
       out.animations=(doc.animations||[]).map(a=>{
         if(!a||!Array.isArray(a.samplers)||!Array.isArray(a.channels)||!a.samplers.length||!a.channels.length)throw new Error('invalid animation');
+        if(a.samplers.length>192||a.channels.length>192)throw Error('animation channel limit');
         const samplers=a.samplers.map(s=>{
           const input=read(doc,bin,s.input),output=read(doc,bin,s.output);
-          if(input.n!==1||input.data.length<1||input.data.length>240||!input.data.every(Number.isFinite))throw new Error('invalid animation times');
+          if(!(input.data instanceof Float32Array)||!(output.data instanceof Float32Array)||!['LINEAR','STEP'].includes(s.interpolation||'LINEAR')||input.n!==1||input.data.length<1||input.data.length>240||!input.data.every(Number.isFinite))throw new Error('invalid animation times');
+          if(input.data[0]<0||input.data[input.data.length-1]>60)throw Error('animation duration limit');
           for(let i=1;i<input.data.length;i++)if(input.data[i]<=input.data[i-1])throw new Error('animation times must increase');
           if(![3,4].includes(output.n)||output.data.length!==input.data.length*output.n||!output.data.every(Number.isFinite))throw new Error('invalid animation values');
           return {input:input.data,output:output.data,n:output.n,interpolation:s.interpolation||'LINEAR'};
         });
+        const targets=new Set();
         const channels=a.channels.map(c=>{
           if(!c||!c.target||!Number.isSafeInteger(c.target.node)||c.target.node<0||c.target.node>=doc.nodes.length||!Number.isSafeInteger(c.sampler)||c.sampler<0||c.sampler>=samplers.length)throw new Error('invalid animation channel');
           if(!['translation','rotation','scale'].includes(c.target.path))throw new Error('unsupported animation path');
+          const key=c.target.node+':'+c.target.path,sm=samplers[c.sampler];
+          if(targets.has(key)||doc.nodes[c.target.node].matrix!==undefined||sm.n!==(c.target.path==='rotation'?4:3))throw Error('invalid animation target');
+          targets.add(key);
+          if(c.target.path==='rotation')for(let i=0;i<sm.output.length;i+=4)if(Math.abs(Math.hypot(...sm.output.subarray(i,i+4))-1)>1e-3)throw Error('invalid animation rotation');
+          if(c.target.path==='scale')for(let i=0;i<sm.output.length;i+=3){const q=sm.output.subarray(i,i+3);if(q.some(x=>x<=1e-6)||Math.max(...q)-Math.min(...q)>1e-3)throw Error('unsupported animation scale');}
           return {node:c.target.node,path:c.target.path,sampler:c.sampler};
         });
         return {name:a.name||'clip',samplers,channels};
       });
     }
+    if((out.joints||out.weights)&&!out.skin)throw Error('skin attributes without skin');
     // Bounded single-primitive morph targets for baked actor poses.
     if(prim.targets!==undefined){
       if(!Array.isArray(prim.targets)||prim.targets.length<1||prim.targets.length>12||out.tris>3000||!out.nrm)throw Error('unsupported actor morph pack');
@@ -152,7 +196,7 @@ const SofiaGltf = (() => {
   }
 
   return {
-    parse,
+    parse,validateNodes,
     load(url,retain=true) {
       if (cache.has(url)) return cache.get(url);
       if ((retryAfter.get(url)||0)>Date.now()) return Promise.resolve(null);

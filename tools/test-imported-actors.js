@@ -17,6 +17,11 @@ function fixture(morph=true){
  const bytes=Buffer.concat([header,chunk(0x4e4f534a,js),chunk(0x004e4942,bin)]);return G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
 }
 async function run(){
+ assert.throws(()=>G.validateNodes([{children:[1]},{children:[0]}]),/cyclic/);
+ assert.throws(()=>G.validateNodes([{children:[2]},{children:[2]},{}]),/parent/);
+ assert.throws(()=>G.validateNodes([{rotation:[0,0,0,0]}]),/rotation/);
+ assert.throws(()=>G.validateNodes([{scale:[1,2,1]}]),/scale/);
+ assert.deepEqual([...G.validateNodes([{children:[1]},{}])],[-1,0]);
  const m=fixture(),p=A.pedestrian(m);assert.equal(p.frames.length,12);assert.equal(p.idle.length,30);
  assert.equal(p.idle[21],1);assert.notEqual(p.frames[11][2],p.idle[2]);
  const v=A.vehicle(fixture(false));assert.equal(v.vertices[0],-1);assert.equal(v.vertices[21],1);
@@ -58,8 +63,8 @@ async function run(){
  assert.equal(manifest.pedestrians.length,36);
  assert.equal(manifest.vehicles.length,40);
  assert(manifest.pedestrians.length<=A.limits.pedestrians&&manifest.vehicles.length<=A.limits.vehicles);
- assert(manifest.pedestrians.filter(p=>p.season==='summer').length>=4);
- assert(manifest.pedestrians.filter(p=>p.season==='winter').length>=2);
+ assert.equal(manifest.pedestrians.filter(p=>p.season==='summer').length,24);
+ assert.equal(manifest.pedestrians.filter(p=>p.season==='winter').length,12);
  const ids=new Set();
  for(const group of ['pedestrians','vehicles'])for(const item of manifest[group]){
   assert(/^[a-z0-9][a-z0-9_-]*\.glb$/.test(item.file));assert(item.source&&item.license&&!ids.has(item.id));ids.add(item.id);
@@ -67,6 +72,7 @@ async function run(){
   const parsed=G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
   if(group==='pedestrians'){
    const model=A.pedestrian(parsed);
+   assert(model.skinned,'production pedestrian must use weighted skin');
    if(model.skinned){
     const rest=model.rest,walk=A.skinFrame(model,'walk',4);
     assert(walk.length===rest.length&&walk.every(Number.isFinite));

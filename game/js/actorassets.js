@@ -91,7 +91,8 @@ const SofiaActorAssets=(()=>{
  function skinnedPedestrian(m){
   const skin=m.skin;
   if(!skin||!m.joints||!m.weights)throw Error('invalid skinned pedestrian');
-  if(!m.size[1]||m.size[1]<=0)throw Error('invalid skinned bounds');
+  if(!m.size[1]||m.size[1]<.5||m.size[1]>3||m.idx)throw Error('invalid skinned bounds');
+  if(!['idle','walk'].every(name=>m.animations?.some(a=>a.name===name)))throw Error('missing pedestrian clip');
   const joints=m.joints.data;
   for(let i=0;i<joints.length;i++)if(joints[i]>=skin.joints.length)throw Error('joint index outside skin');
   return {skinned:true,rest:frame(m),skin,animations:m.animations||[],triangles:m.tris,count:m.count,joints:m.joints,weights:m.weights};
@@ -132,7 +133,7 @@ const SofiaActorAssets=(()=>{
   return {idle:norm(frame(m)),frames:m.targets.map(t=>norm(frame(m,t))),triangles:m.tris};
  }
  function vehicle(m){
-  if(m.targets?.length)throw Error('vehicle must be static');
+  if(m.skin||m.targets?.length)throw Error('vehicle must be static');
   const v=frame(m),s=[m.size[0]/2,m.size[1],m.size[2]/2];
   for(let i=0;i<v.length;i+=10){
    v[i]=(v[i]-m.centre[0])/s[0];v[i+1]=(v[i+1]-m.min[1])/s[1];v[i+2]=(v[i+2]-m.centre[1])/s[2];
@@ -156,7 +157,13 @@ const SofiaActorAssets=(()=>{
    }
   }
   let bytes=0,active=0,epoch=0,generation=0,evictions=0,failures=0;
-  function size(value){return value.vertices?value.vertices.byteLength:(value.rest?value.rest.byteLength:value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0));}
+  function size(value){
+   if(value.vertices)return value.vertices.byteLength;
+   if(!value.rest)return value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0);
+   const buffers=new Set([value.rest.buffer,value.joints.data.buffer,value.weights.data.buffer,value.skin.inverseBind.buffer]);
+   for(const clip of value.animations)for(const sm of clip.samplers){buffers.add(sm.input.buffer);buffers.add(sm.output.buffer);}
+   return [...buffers].reduce((n,b)=>n+b.byteLength,0);
+  }
   function touch(k,q){q.epoch=epoch;entries.delete(k);entries.set(k,q);}
   function admit(k,q,value){
    const need=size(value);
