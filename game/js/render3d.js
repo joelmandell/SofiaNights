@@ -1974,9 +1974,9 @@ const Sofia3D = (() => {
   /* the cross-section of the line, in tiles: a strip of asphalt a tile wide,
      the paving between the rails, and the two rails proud of both. The gauge
      is wider than life so the rails read from the camera's height. */
-  const TRAM = { bed: .50, gauge: .13, rail: .042, band: .115, y: .050 };
+  const TRAM = { bed: RailGeometry.HALF_BED, gauge: RailGeometry.GAUGE, rail: RailGeometry.RAIL, band: .07, y: .048 };
   const TRAM_COL = {
-    bed: rgb('#43464b'), rail: rgb('#c9ced2'), band: rgb('#7f7768'),
+    bed: rgb('#50545a'), rail: rgb('#8d969e'), band: rgb('#7f7768'),
     pole: rgb('#4c5359'), wire: rgb('#3a3f44'),
     platform: rgb('#b9b3a6'), tactile: rgb('#d8b23c'),
     steel: rgb('#6c7378'), glass: rgb('#9fb6c4'), roof: rgb('#e9e5da'),
@@ -1990,30 +1990,7 @@ const Sofia3D = (() => {
   let TRAM_NET = null;
   function tramNet() {
     if (TRAM_NET) return TRAM_NET;
-    const key = p => (Math.round(p[0] * 100) / 100) + ',' + (Math.round(p[1] * 100) / 100);
-    const joints = new Map();
-    const segs = [];
-    for (const [a, b] of TRAM_RAILS) {
-      /* the segments come in both directions; take one, or the two normals
-         at a joint cancel and the band zig-zags down the line */
-      let dx = b[0] - a[0], dy = b[1] - a[1];
-      if (dx < 0 || (dx === 0 && dy < 0)) { dx = -dx; dy = -dy; }
-      const l = Math.hypot(dx, dy) || 1e-6;
-      const nx = -dy / l, ny = dx / l;
-      segs.push({ a, b, nx, ny, l });
-      for (const p of [a, b]) {
-        const k = key(p);
-        const j = joints.get(k) || { nx: 0, ny: 0 };
-        j.nx += nx; j.ny += ny;
-        joints.set(k, j);
-      }
-    }
-    for (const j of joints.values()) {
-      const l = Math.hypot(j.nx, j.ny) || 1;
-      j.nx /= l; j.ny /= l;
-    }
-    const out = segs.map(sg => ({ a: sg.a, b: sg.b, l: sg.l,
-      na: joints.get(key(sg.a)), nb: joints.get(key(sg.b)) }));
+    const out=RailGeometry.edges().map(e=>({...e,l:e.len}));
     /* the lines are drawn a square at a time, and there are three hundred
        segments: bucket them so a rebuild looks at a handful and not all */
     const cells = new Map();
@@ -2056,8 +2033,8 @@ const Sofia3D = (() => {
         [a[0] + sg.na.nx * (o + w), y, a[1] + sg.na.ny * (o + w)],
         [0, 1, 0], col, em);
       band(0, TRAM.bed, TRAM.y, TRAM_COL.bed, -.35);
-      band(-TRAM.gauge, TRAM.rail * .5, TRAM.y + .022, TRAM_COL.rail, -.2);
-      band(TRAM.gauge, TRAM.rail * .5, TRAM.y + .022, TRAM_COL.rail, -.2);
+      band(-TRAM.gauge, TRAM.rail * .5, TRAM.y + .013, TRAM_COL.rail, -.2);
+      band(TRAM.gauge, TRAM.rail * .5, TRAM.y + .013, TRAM_COL.rail, -.2);
       }
     }
   }
@@ -2098,17 +2075,37 @@ const Sofia3D = (() => {
      glass shelter with a flat canopy and its yellow band, a bench under it,
      the blue sign with the name of the stop and the numbers that call there,
      and a timetable case. */
-  const STOP = { in: .28, w: .62, roof: .40 };
+  const STOP = { in: .29, w: .27, roof: .31 };
+  let stopSites=null,stopSiteWorld=null;
+  function stationSites(){
+    if(stopSites&&stopSiteWorld===game)return stopSites;
+    stopSiteWorld=game;stopSites=[];
+    for(const s of TRAM_STOPS){
+      if(!inCity(s.x,s.y))continue;
+      const n=RailGeometry.nearest(s.x,s.y);
+      if(!n||n.d>1.8)continue;
+      const name=s.n.toLowerCase().replace(/\s+/g,'');
+      const duplicate=stopSites.find(q=>q.name===name&&Math.hypot(q.x-n.x,q.y-n.y)<.85&&q.side===n.side);
+      if(duplicate){duplicate.nums=[...new Set([...duplicate.nums,...(s.nums||[])])];continue;}
+      for(const side of [n.side,-n.side]){
+        const px=-n.uy*side,py=n.ux*side;
+        let clear=true;
+        for(const t of [-.48,0,.48])for(const o of [STOP.in,STOP.in+STOP.w]){
+          const x=n.x+n.ux*t+px*o,y=n.y+n.uy*t+py*o;
+          const rail=RailGeometry.nearest(x,y);
+          if(!inCity(x,y)||!rail||rail.d<.225||StreetGeometry.carriageway(x,y)){clear=false;break;}
+        }
+        if(clear){stopSites.push({...s,name,x:n.x,y:n.y,ux:n.ux,uy:n.uy,side,nums:[...(s.nums||[])]});break;}
+      }
+    }
+    return stopSites;
+  }
 
   function tramStops(x0, z0, x1, z1) {
-    for (const s of TRAM_STOPS) {
+    for (const s of stationSites()) {
       if (s.x < x0 || s.x >= x1 || s.y < z0 || s.y >= z1) continue;
-      if (!inCity(s.x, s.y)) continue;
-      const n = nearestEdge(s.x, s.y);
-      if (!n) continue;
-      const ux = n.ux, uy = n.uy;
-      const px = -uy * n.side, py = ux * n.side;
-      const L = .95;
+      const ux=s.ux,uy=s.uy,px=-uy*s.side,py=ux*s.side;
+      const L=.48;
       const cx = s.x, cz = s.y;
       const at = (t, o) => [cx + ux * t + px * o, cz + uy * t + py * o];
       const slab = (t0, t1, o0, o1, y0, y1, col, em) => {
@@ -2124,7 +2121,7 @@ const Sofia3D = (() => {
       slab(-L, L, o0, o1, 0, .045, TRAM_COL.platform, -.3);
       slab(-L, L, o0, o0 + .09, .045, .052, TRAM_COL.tactile, -.15);
       /* the shelter: four posts, a flat canopy, a glass back and one end */
-      const sL = .30, so0 = o0 + .12, so1 = o0 + .46;
+      const sL=.25,so0=o0+.055,so1=o1-.035;
       for (const t of [-sL, sL]) for (const o of [so0, so1]) {
         const q = at(t, o);
         cylinder(q[0], q[1], .045, .40, .016, 4, TRAM_COL.steel);
@@ -2132,11 +2129,11 @@ const Sofia3D = (() => {
       slab(-sL - .06, sL + .06, so0 - .05, so1 + .05, .40, .425, TRAM_COL.roof, -.1);
       /* the yellow band along the track-side edge of the canopy */
       slab(-sL - .06, sL + .06, so0 - .05, so0 + .02, .425, .442, TRAM_COL.signTop, -.05);
-      slab(-sL, sL, so1 - .02, so1, .045, .40, TRAM_COL.glass, .06);
+      slab(-sL,sL,so1-.022,so1,.045,.095,TRAM_COL.steel,0); // open shelter, not opaque glass
       /* the blue sign at the end of the platform, turned with the track. The
          numbers are drawn on it every frame, in stopDecals. */
       slab(-L + .09, -L + .16, o1 - .10, o1 - .06, .045, .48, TRAM_COL.steel, 0);
-      slab(-.30, .30, o1 - .10, o1 - .07, .48, .60, TRAM_COL.sign, .06);
+      slab(-.27,.27,o1-.10,o1-.07,.42,.51,TRAM_COL.sign,.06);
     }
   }
 
@@ -2845,103 +2842,77 @@ const Sofia3D = (() => {
   }
 
   /* the same body, for a car placed anywhere on the street graph */
-  function carBody(px, pz, ux, uz, kind, paint, travel) {
-    const F = carFrame(px, pz, ux, uz);
-
-    const col = rgb(paint);
-    const glass = rgb('#1b242d'), tyre = rgb('#1d1d20'), hub = rgb('#9aa0a5');
-    const chrome = rgb('#c3c8cb'), dark = rgb('#23272c');
-    const night = sun.night;
-    const lit = night > .25;
-    const L = kind === 'van' ? .285 : .255, W = kind === 'van' ? .115 : .105;
-
-    /* the bake drew this body already: only the light it throws on the road
-       is still built here */
-    if (VEH.tex[kind] && !firstPerson()) {
-      if (night > .3) {
-        const reach = 1.5;
-        const [fx2, fz2] = F.at(L, 0);
-        const q = [[fx2 - F.vx * W * .7, fz2 - F.vz * W * .7],
-                   [fx2 - F.vx * W * .9 + F.ux * reach, fz2 - F.vz * W * .9 + F.uz * reach],
-                   [fx2 + F.vx * W * .9 + F.ux * reach, fz2 + F.vz * W * .9 + F.uz * reach],
-                   [fx2 + F.vx * W * .7, fz2 + F.vz * W * .7]];
-        quad([q[0][0], .03, q[0][1]], [q[1][0], .03, q[1][1]],
-             [q[2][0], .03, q[2][1]], [q[3][0], .03, q[3][1]], [0, 1, 0], [1, .93, .72], .5 * night);
-      }
-      return;
+  /* Bevelled shells, tapered cabins and round wheels at arbitrary heading.
+     The same geometry is used in the overview and first-person camera. */
+  function vehicleRing(F,L,W,y,bevel=.18,center=0){
+    const u=L*(1-bevel),v=W*(1-bevel);
+    return [[-L,-v],[-u,-W],[u,-W],[L,-v],[L,v],[u,W],[-u,W],[-L,v]]
+      .map(([a,b])=>{const p=F.at(a+center,b);return [p[0],y,p[1]];});
+  }
+  function vehicleSkin(a,b,colors,em=0){
+    for(let i=0;i<8;i++){
+      const j=(i+1)%8,p=a[i],q=a[j],s=b[i];
+      const u=[q[0]-p[0],q[1]-p[1],q[2]-p[2]],v=[s[0]-p[0],s[1]-p[1],s[2]-p[2]];
+      let n=[v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]];
+      const l=Math.hypot(...n)||1;n=n.map(x=>x/l);
+      quad(a[i],a[j],b[j],b[i],n,Array.isArray(colors[0])?colors[i]:colors,em);
     }
-
-    /* wheels first: the body sits on them, and a tyre buried in the sill is a
-       car on its belly */
-    const spin = wheelAngle(travel), cs = Math.cos(spin) * .030, sn = Math.sin(spin) * .030;
-    const wu = L * .62;
-    for (const s2 of [-1, 1]) for (const wv of [-1, 1]) {
-      const v = wv * (W - .008);
-      carBox(F, s2 * wu - .044, s2 * wu + .044, v - .024, v + .024, 0, .090, tyre);
-      carBox(F, s2 * wu - .021, s2 * wu + .021, v - .027, v + .027, .030, .064, hub);
-      const [mx, mz] = F.at(s2 * wu + cs * .7, v);
-      box(mx - .008, mz - .008, mx + .008, mz + .008, .043 + sn, .050 + sn, dark, false);
-    }
-
-    /* the body: a sill, a shoulder, then the cabin stepped in from both sides
-       and set back from the bonnet */
-    const belt = kind === 'van' ? .215 : .180;
-    carBox(F, -L, L, -W, W, .082, belt, col);
-    if (kind === 'van') {
-      carBox(F, -L, L * .80, -W + .008, W - .008, belt, .365, col);
-      carBox(F, -L + .02, L * .78, -W + .004, W - .004, .365, .390, shade(col, 1.03));
-      for (const s2 of [-1, 1]) {
-        const v = s2 * (W - .006);
-        carGlass(F, -L * .74, L * .30, v, .268, .340, glass, lit ? .7 : 0);
-        carGlass(F, L * .34, L * .56, v, .268, .340, glass, lit ? .7 : 0);
-      }
-      /* the windscreen of a van stands nearly upright */
-      const [wa, wb] = F.at(L * .78, 0);
-      quad([wa - F.vx * (W - .02), .268, wb - F.vz * (W - .02)],
-           [wa + F.vx * (W - .02), .268, wb + F.vz * (W - .02)],
-           [wa + F.ux * .022 + F.vx * (W - .03), .352, wb + F.uz * .022 + F.vz * (W - .03)],
-           [wa + F.ux * .022 - F.vx * (W - .03), .352, wb + F.uz * .022 - F.vz * (W - .03)],
-           [F.ux, .2, F.uz], glass, lit ? .85 : 0);
-    } else {
-      const cu0 = kind === 'hatch' ? -L * .66 : -L * .50;
-      const cu1 = L * .20;
-      /* The greenhouse is cut into runs of glass and pillar that share one
-         width, so the glass is the wall of the cabin and the pillar is the
-         wall too. A pane laid a millimetre off a wall would z-fight it: the
-         depth buffer cannot tell two surfaces that close apart. */
-      const cw = W - .036, m0 = cu0 + (cu1 - cu0) * .46;
-      for (const [a, b, c2] of [[cu0, cu0 + .018, col], [cu0 + .018, m0 - .009, glass],
-                                [m0 - .009, m0 + .009, shade(col, .94)],
-                                [m0 + .009, cu1 - .018, glass], [cu1 - .018, cu1, col]]) {
-        carBox(F, a, b, -cw, cw, belt, .292, c2);
-      }
-      carBox(F, cu0, cu1, -cw, cw, .292, .312, shade(col, 1.05));
-      /* wing mirrors on stalks */
-      for (const s2 of [-1, 1]) {
-        const [mx, mz] = F.at(cu1 - .01, s2 * (W + .012));
-        carBox(F, cu1 - .028, cu1 - .008, s2 * (W + .004), s2 * (W + .026), belt + .026, belt + .050, shade(col, .92));
+  }
+  function vehicleCap(a,col){
+    const p=a.reduce((s,q)=>s.map((v,i)=>v+q[i]/a.length),[0,0,0]);
+    for(let i=0;i<a.length;i++)tri(p,a[(i+1)%a.length],a[i],[0,1,0],col);
+  }
+  function tyreMesh(F,u,v,y,r,w,col,hub){
+    const ring=(side,k,rr)=>{const a=k*Math.PI/6,p=F.at(u+Math.cos(a)*rr,v+side*w);return [p[0],y+Math.sin(a)*rr,p[1]];};
+    for(let i=0;i<12;i++){
+      const j=(i+1)%12,a=ring(-1,i,r),b=ring(-1,j,r),c=ring(1,j,r),d=ring(1,i,r);
+      const n=[F.ux*Math.cos((i+.5)*Math.PI/6),Math.sin((i+.5)*Math.PI/6),F.uz*Math.cos((i+.5)*Math.PI/6)];
+      quad(a,b,c,d,n,col);
+      for(const side of [-1,1]){
+        const p=F.at(u,v+side*w),nn=[F.vx*side,0,F.vz*side];
+        tri([p[0],y,p[1]],ring(side,i,r),ring(side,j,r),nn,col);
+        const hp=F.at(u,v+side*(w+.002));
+        const hi=k=>{const a=k*Math.PI/6,q=F.at(u+Math.cos(a)*r*.55,v+side*(w+.002));return [q[0],y+Math.sin(a)*r*.55,q[1]];};
+        tri([hp[0],y,hp[1]],hi(i),hi(j),nn,hub);
       }
     }
-    /* lamps, grille, plate */
-    const lampCol = lit ? [1, .95, .78] : chrome;
-    const backCol = lit ? [1, .3, .24] : rgb('#8d3b34');
-    for (const s2 of [-1, 1]) {
-      carBox(F, L - .042, L, s2 * (W - .068), s2 * (W - .020), .092, .146, lampCol, night * .95);
-      carBox(F, -L, -L + .038, s2 * (W - .064), s2 * (W - .016), .100, .152, backCol, night * .7);
+  }
+  function carBody(px,pz,ux,uz,kind,paint,travel){
+    const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),L=dim.l,W=dim.w,H=dim.h,base=.038;
+    const col=rgb(paint||'#b9bfc4'),glass=rgb('#263743'),dark=rgb('#24282b'),hub=rgb('#a4a9ad');
+    const commercial=kind==='van'||kind==='semi',truck=kind==='semi',lit=sun.night>.25;
+    const belt=base+(commercial?.105:.084),roof=base+H;
+    const near=Math.hypot(px-cam.tx,pz-cam.tz)<Math.max(14,cam.dist*.7);
+    const ring=(l,w,y,b=.18,c=0)=>vehicleRing(F,l,w,y,b,c);
+    const bottom=ring(L*.95,W*.88,base+.029),shoulder=ring(L,W,belt-.023),top=ring(L*.94,W*.92,belt);
+    vehicleSkin(bottom,shoulder,col);vehicleSkin(shoulder,top,shade(col,1.04));vehicleCap(top,shade(col,1.08));
+    const cabinL=truck?L*.30:commercial?L*.84:kind==='hatch'?L*.64:L*.51;
+    const center=truck?L*.60:commercial?-L*.04:-L*.14;
+    const low=ring(cabinL,W*.89,belt+.002,.18,center);
+    const high=ring(cabinL*(commercial?.88:.73),W*.72,roof-.015,.22,center-(commercial?0:.012));
+    const cap=ring(cabinL*(commercial?.85:.70),W*.69,roof,.22,center-(commercial?0:.012));
+    vehicleSkin(low,high,[col,glass,glass,glass,glass,glass,glass,glass],lit?.08:0);
+    vehicleSkin(high,cap,col);vehicleCap(cap,shade(col,1.08));
+    if(truck)carBox(F,-L*.95,L*.23,-W*.95,W*.95,belt+.006,roof,shade(col,.94));
+    const wr=commercial?.040:.033;
+    for(const a of [-1,1])for(const b of [-1,1]){
+      const u=a*L*.63,v=b*W*.88;
+      if(near)tyreMesh(F,u,v,base+wr,wr,W*.24,dark,hub);
+      else carBox(F,u-wr,u+wr,v-W*.20,v+W*.20,base,base+wr*2,dark);
     }
-    carBox(F, L - .012, L + .002, -W * .42, W * .42, .082, .155, dark);
-    carBox(F, L - .008, L + .004, -W * .22, W * .22, .078, .106, rgb('#e8e6dd'));
-    carBox(F, -L - .004, -L + .008, -W * .22, W * .22, .078, .106, rgb('#e8e6dd'));
-
-    if (night > .3) {
-      const reach = 1.5;
-      const [fx2, fz2] = F.at(L, 0);
-      const q = [[fx2 - F.vx * W * .7, fz2 - F.vz * W * .7],
-                 [fx2 - F.vx * W * .9 + F.ux * reach, fz2 - F.vz * W * .9 + F.uz * reach],
-                 [fx2 + F.vx * W * .9 + F.ux * reach, fz2 + F.vz * W * .9 + F.uz * reach],
-                 [fx2 + F.vx * W * .7, fz2 + F.vz * W * .7]];
-      quad([q[0][0], .03, q[0][1]], [q[1][0], .03, q[1][1]],
-           [q[2][0], .03, q[2][1]], [q[3][0], .03, q[3][1]], [0, 1, 0], [1, .93, .72], .5 * night);
+    const front=lit?rgb('#fff0c6'):rgb('#c4d2d7'),rear=lit?rgb('#ff4939'):rgb('#b62d29');
+    for(const side of [-1,1]){
+      const a=side*W*.52;
+      carBox(F,L*.90,L*.995,a-W*.24,a+W*.24,belt-.039,belt-.015,front,lit?1.1:0);
+      carBox(F,-L*.995,-L*.90,a-W*.24,a+W*.24,belt-.037,belt-.014,rear,lit?.8:0);
+      if(near&&!truck)carBox(F,L*.21,L*.32,side*W-W*.10,side*W+W*.10,belt+.008,belt+.026,shade(col,.9));
+    }
+    carBox(F,L*.97,L*1.005,-W*.30,W*.30,base+.037,base+.064,dark);
+    carBox(F,-L*1.005,-L*.98,-W*.23,W*.23,base+.041,base+.055,rgb('#e8e6dd'));
+    if(kind==='taxi')carBox(F,-.026,.026,-.021,.021,roof,roof+.017,rgb('#e6c438'));
+    if(kind==='police'){
+      carBox(F,-.024,.024,-.039,0,roof,roof+.016,rgb('#327dd0'),lit?.6:0);
+      carBox(F,-.024,.024,0,.039,roof,roof+.016,rgb('#dc4239'),lit?.6:0);
     }
   }
 
@@ -3324,66 +3295,8 @@ const Sofia3D = (() => {
   const tramQueue = [];
 
   function drawVehicleSprites(mvp) {
-    if(firstPerson()){lastTraffic={sprites:0,sheets:VEH.ready,coaches:0};return 0;}
-    if (!pedSpriteProg || !renderer) { lastTraffic = { sprites: 0, sheets: 0, coaches: 0 }; return 0; }
-    const night = sun.night || 0;
-    let drawn = 0;
-    gl.useProgram(pedSpriteProg);
-    gl.uniformMatrix4fv(pedSpriteLoc.mvp, false, mvp);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(true);
-    gl.uniform1i(pedSpriteLoc.tex, 0);
-    gl.activeTexture(gl.TEXTURE0);
-    if (!pedSpriteBuf) pedSpriteBuf = gl.createBuffer();
-    const fleet = typeof Drivers !== 'undefined' ? Drivers.fleet : (renderer ? renderer.cars : []);
-    for (const c of fleet) {
-      const name = VEH.models[c.kind] ? c.kind : 'sedan';
-      const m = VEH.models[name], tex = VEH.tex[name];
-      if (!m || !tex) continue;
-      const p = typeof Drivers !== 'undefined' ? Drivers.place(c)
-        : { x: c.axis === 'h' ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28),
-            y: c.axis === 'h' ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p),
-            ang: c.axis === 'h' ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) };
-      if(!trafficVisible(p.x,p.y))continue;
-      pedSpriteV.length = 0;
-      vehQuad(m, p.x, p.y, Math.atan2(Math.cos(p.ang), Math.sin(p.ang)));
-      if (pedSpriteArr.length < pedSpriteV.length) pedSpriteArr = new Float32Array(pedSpriteV.length * 2);
-      for (let k = 0; k < pedSpriteV.length; k++) pedSpriteArr[k] = pedSpriteV[k];
-      const t = vehTint(c, night);
-      gl.uniform3f(pedSpriteLoc.tint, t[0], t[1], t[2]);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.bindBuffer(gl.ARRAY_BUFFER, pedSpriteBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, pedSpriteArr.subarray(0, pedSpriteV.length), gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(pedSpriteLoc.pos);
-      gl.vertexAttribPointer(pedSpriteLoc.pos, 3, gl.FLOAT, false, 20, 0);
-      gl.enableVertexAttribArray(pedSpriteLoc.uv);
-      gl.vertexAttribPointer(pedSpriteLoc.uv, 2, gl.FLOAT, false, 20, 12);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      drawn++;
-    }
-    const tm = VEH.models.tram, ttex = VEH.tex.tram;
-    if (tm && ttex) {
-      gl.bindTexture(gl.TEXTURE_2D, ttex);
-      gl.uniform3f(pedSpriteLoc.tint, 1.08 - .70 * night, 1.07 - .67 * night, 1.02 - .52 * night);
-      for (const t of tramQueue) {
-        pedSpriteV.length = 0;
-        vehQuad(tm, t.x, t.y, Math.atan2(t.dx || 0, t.dy || 0));
-        if (pedSpriteArr.length < pedSpriteV.length) pedSpriteArr = new Float32Array(pedSpriteV.length * 2);
-        for (let k = 0; k < pedSpriteV.length; k++) pedSpriteArr[k] = pedSpriteV[k];
-        gl.bindBuffer(gl.ARRAY_BUFFER, pedSpriteBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, pedSpriteArr.subarray(0, pedSpriteV.length), gl.DYNAMIC_DRAW);
-        gl.vertexAttribPointer(pedSpriteLoc.pos, 3, gl.FLOAT, false, 20, 0);
-        gl.vertexAttribPointer(pedSpriteLoc.uv, 2, gl.FLOAT, false, 20, 12);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-        drawn++;
-      }
-    }
-    gl.disableVertexAttribArray(pedSpriteLoc.uv);
-    gl.disable(gl.BLEND);
-    pedSpriteV.length = 0;
-    lastTraffic = { sprites: drawn, sheets: VEH.ready, coaches: tramQueue.length };
-    return drawn;
+    // All vehicles are rendered by the shared dynamic geometry pass.
+    lastTraffic={sprites:0,sheets:VEH.ready,coaches:0};return 0;
   }
 
   let decalProg = null, decalLoc = null, decalBuf = null;
@@ -3561,12 +3474,12 @@ const Sofia3D = (() => {
   }
 
   function tramCar(t, far) {
-    if (VEH.tex.tram && !firstPerson()) { tramQueue.push(t); return; }
+    // True 3D coaches keep their orientation through arbitrary curves.
     const len = Math.hypot(t.dx, t.dy) || 1;
     const ux = t.dx / len, uz = t.dy / len;
     /* half extents: a coach about thirty metres long, which is long for a
        tram and right for a city seen from above */
-    const L = .64, W = .175, H = .46;
+    const L=VehicleGeometry.size('tram').l,W=VehicleGeometry.size('tram').w,H=VehicleGeometry.size('tram').h;
     const lit = sun.night > .3;
     const lv=TRAM_LIVERY[(parseInt(t.num,10)||1)%TRAM_LIVERY.length];
     obox(t.x, t.y, ux, uz, L, W, .075, .15, lv.skirt);
@@ -3628,13 +3541,11 @@ const Sofia3D = (() => {
      side of the street */
   function stopDecals() {
     const reach = cam.dist * .8 + 10;
-    for (const st of TRAM_STOPS) {
-      if(!inCity(st.x,st.y))continue;
+    for (const st of stationSites()) {
       const dx = st.x - cam.tx, dz = st.y - cam.tz;
       if (dx * dx + dz * dz > reach * reach) continue;
-      const n = nearestEdge(st.x, st.y);
-      if (!n) continue;
-      const px = -n.uy * n.side, py = n.ux * n.side;
+      const n=st;
+      const px=-n.uy*n.side,py=n.ux*n.side;
       const nums = (st.nums || []).slice(0, 4);
       for (let i = 0; i < nums.length; i++) {
         const cell = decalCell(nums[i]);
@@ -3644,7 +3555,7 @@ const Sofia3D = (() => {
           /* just proud of each face of the plate */
           const o = STOP.in + STOP.w - .085 + sd * .017;
           decalQuad(st.x + n.ux * t + px * o, st.y + n.uy * t + py * o,
-                    n.ux * sd, n.uy * sd, .052, .042, .54, cell);
+                    n.ux * sd, n.uy * sd, .052, .036, .465, cell);
         }
       }
     }
@@ -3725,25 +3636,24 @@ const Sofia3D = (() => {
   const BUS_BODY = rgb('#e9e6dc'), BUS_BAND = rgb('#2f7a4f'), BUS_GLASS = rgb('#22303a'), BUS_TYRE = rgb('#1d1d20');
 
   function busBody(x, z, ux, uz, b) {
-    const L=.34,W=.108,lit=sun.night>.3;
+    const dim=VehicleGeometry.size('bus'),L=dim.l,W=dim.w,lit=sun.night>.3;
     if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
       obox(x,z,ux,uz,L,W,.04,.11,BUS_BAND);
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
       obox(x,z,ux,uz,L,W,.16,.18,BUS_BODY);return;
     }
-    for (const s of [-1, 1]) for (const o of [-1, 1]) {
-      obox(x + ux * L * .62 * s - uz * W * .9 * o, z + uz * L * .62 * s + ux * W * .9 * o,
-           ux, uz, .045, .012, 0, .045, BUS_TYRE);
-    }
+    const F=carFrame(x,z,ux,uz);
+    for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'));
     obox(x, z, ux, uz, L, W, .045, .085, BUS_BODY);
     obox(x, z, ux, uz, L, W, .085, .108, BUS_BAND);
     /* the glass is the wall, cut into runs that share one width */
-    for (const [a, c2, col] of [[-L, -L + .05, BUS_BODY], [-L + .05, L - .05, BUS_GLASS], [L - .05, L, BUS_BODY]]) {
+    for (const [a,c2,col] of [[-L,-L+.04,BUS_BODY],[-L+.04,-L+.15,BUS_GLASS],[-L+.15,-L+.17,BUS_BODY],[-L+.17,-.015,BUS_GLASS],[-.015,.005,BUS_BODY],[.005,L-.15,BUS_GLASS],[L-.15,L-.13,BUS_BODY],[L-.13,L-.04,BUS_GLASS],[L-.04,L,BUS_BODY]]) {
       const mid = (a + c2) / 2;
       obox(x + ux * mid, z + uz * mid, ux, uz, (c2 - a) / 2, W, .108, .158,
            col === BUS_GLASS && lit ? shade(col, 1.45) : col, col === BUS_GLASS && lit ? .5 : 0);
     }
-    obox(x, z, ux, uz, L, W, .158, .178, BUS_BODY);
+    const brim=vehicleRing(F,L,W,.158),roof=vehicleRing(F,L*.94,W*.90,.205);
+    vehicleSkin(brim,roof,BUS_BODY);vehicleCap(roof,BUS_BODY);
     for (const d of [-1, 1]) {
       const fx = x + ux * d * (L + .005), fz = z + uz * d * (L + .005);
       const rx = -uz * d, rz = ux * d, hw = W - .012;
@@ -3752,7 +3662,7 @@ const Sofia3D = (() => {
            [ux * d, 0, uz * d], lit ? shade(BUS_GLASS, 1.4) : BUS_GLASS, lit ? .5 : 0);
     }
     /* the destination blind over the windscreen */
-    obox(x + ux * (L - .03), z + uz * (L - .03), ux, uz, .03, W * .5, .178, .198,
+    obox(x + ux * (L - .03), z + uz * (L - .03), ux, uz, .03, W * .5, .205, .218,
          lit ? rgb('#ffe9b0') : rgb('#f4f1e6'), lit ? .6 : 0);
   }
 

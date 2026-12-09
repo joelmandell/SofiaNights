@@ -89,3 +89,62 @@ const StreetGeometry = (() => {
   }
   return {gameplay,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom};
 })();
+
+/* GTFS is route geometry, not a surveyed track plan. Join only compatible
+   pairs; never average all branches of a junction or flip a rail ribbon. */
+const RailGeometry = (() => {
+  const HALF_BED=.205, GAUGE=.085, RAIL=.018;
+  let cache=null;
+  function build(raw){
+    const joints=new Map(),edges=[],seen=new Set();
+    const key=p=>Math.round(p[0]*1000)+','+Math.round(p[1]*1000);
+    for(const [a0,b0] of raw){
+      const clipped=StreetGeometry.clip(a0,b0,0,0,GRID,GRID);
+      if(!clipped)continue;
+      let [a,b]=clipped,ka=key(a),kb=key(b);
+      if(ka>kb){[a,b]=[b,a];[ka,kb]=[kb,ka];}
+      const id=ka+'|'+kb,len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if(len<.01||seen.has(id))continue;
+      seen.add(id);
+      const e={a,b,len,dx:(b[0]-a[0])/len,dy:(b[1]-a[1])/len,ka,kb};
+      e.nx=-e.dy;e.ny=e.dx;edges.push(e);
+      for(const k of [ka,kb]){if(!joints.has(k))joints.set(k,[]);joints.get(k).push(e);}
+    }
+    function normal(e,k){
+      const list=joints.get(k);
+      if(list.length!==2)return {nx:e.nx,ny:e.ny};
+      const other=list[0]===e?list[1]:list[0],dot=e.nx*other.nx+e.ny*other.ny;
+      if(Math.abs(dot)<.55)return {nx:e.nx,ny:e.ny};
+      const sign=dot<0?-1:1,nx=e.nx+other.nx*sign,ny=e.ny+other.ny*sign,l=Math.hypot(nx,ny);
+      const scale=1/Math.max(.82,(nx*e.nx+ny*e.ny)/l);
+      return {nx:nx/l*scale,ny:ny/l*scale};
+    }
+    for(const e of edges){e.na=normal(e,e.ka);e.nb=normal(e,e.kb);}
+    return edges;
+  }
+  function edges(){return cache||(cache=build(typeof TRAM_RAILS==='undefined'?[]:TRAM_RAILS));}
+  function nearest(x,y){
+    let best=null,dist=Infinity;
+    for(const e of edges()){
+      const t=Math.max(0,Math.min(e.len,(x-e.a[0])*e.dx+(y-e.a[1])*e.dy));
+      const px=e.a[0]+t*e.dx,py=e.a[1]+t*e.dy,d=Math.hypot(x-px,y-py);
+      if(d<dist){dist=d;best={x:px,y:py,d,ux:e.dx,uy:e.dy,side:((x-px)*e.nx+(y-py)*e.ny)<0?-1:1};}
+    }
+    return best;
+  }
+  return {build,edges,nearest,HALF_BED,GAUGE,RAIL};
+})();
+
+/* Shared visual and collision dimensions: half-length, half-width, height. */
+const VehicleGeometry = (() => {
+  const sizes={sedan:{l:.175,w:.070,h:.160},hatch:{l:.155,w:.070,h:.166},
+    taxi:{l:.175,w:.070,h:.160},police:{l:.175,w:.070,h:.160},
+    van:{l:.205,w:.080,h:.205},semi:{l:.305,w:.085,h:.230},
+    bus:{l:.34,w:.095,h:.220},tram:{l:.64,w:.145,h:.41}};
+  const size=k=>sizes[k]||sizes.sedan;
+  function contains(kind,x,y,px,py,angle,pad=.025){
+    const q=size(kind),dx=x-px,dy=y-py,ux=Math.cos(angle),uy=Math.sin(angle);
+    return Math.abs(dx*ux+dy*uy)<q.l+pad&&Math.abs(-dx*uy+dy*ux)<q.w+pad;
+  }
+  return {size,contains};
+})();

@@ -18,7 +18,7 @@ const Drivers = (() => {
   let nodes = null, edges = null, fleet = [], signals = [], clock = 0;
   const MAJOR = new Set(['trunk','primary','secondary','tertiary']);
   let busRoutes = null, buses = [];
-  const CAR_LEN = 4.8 / 25, GAP = 2.2 / 25;     // a car and the gap it leaves
+  const CAR_LEN = .35, GAP = .065;     // a car and the gap it leaves
   const BAY = 3.0 / 25;                         // how far a bus pulls to the kerb
 
   const key = (p) => Math.round(p[0] * NODE) + ',' + Math.round(p[1] * NODE);
@@ -97,7 +97,9 @@ const Drivers = (() => {
   }
   function laneOffset(e,index) {
     const idx=index==null?Math.floor(Math.random()*e.lanes):Math.min(e.lanes-1,index);
-    const off=e.one||e.round ? (idx+.5-e.lanes/2)*LANE : (idx+.5)*LANE;
+    const half=StreetGeometry.width(e.road)/2;
+    const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE : (idx+.5)*LANE;
+    const off=Math.max(-half+.085,Math.min(half-.085,off0));
     return {idx,off};
   }
   function angleMix(a,b,t){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}

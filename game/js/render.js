@@ -250,7 +250,7 @@ class Renderer {
   spawnPeds(n) {
     for (let k = 0; k < n; k++) {
       const a = this.randomWalkTile();
-      this.peds.push(this.makePed(a.x + Math.random(), a.y + Math.random()));
+      const p=this.walkPoint(a);this.peds.push(this.makePed(p.x,p.y));
     }
   }
 
@@ -404,12 +404,12 @@ class Renderer {
       for (const c of Drivers.fleet) {
         const p = Drivers.place(c);
         const dx=x-p.x,dy=y-p.y,ux=Math.cos(p.ang),uy=Math.sin(p.ang);
-        if(Math.abs(dx*ux+dy*uy)<.30&&Math.abs(-dx*uy+dy*ux)<.15)return true;
+        if(VehicleGeometry.contains(c.kind,x,y,p.x,p.y,p.ang))return true;
       }
       for (const b of Drivers.buses) {
         const p = Drivers.placeBus(b);
         const dx=x-p.x,dy=y-p.y;
-        if(Math.abs(dx*p.ux+dy*p.uy)<.42&&Math.abs(-dx*p.uy+dy*p.ux)<.18)return true;
+        if(VehicleGeometry.contains('bus',x,y,p.x,p.y,p.ang))return true;
       }
     }
     for (const c of this.cars) {
@@ -642,7 +642,7 @@ class Renderer {
       this.peds = this.peds.filter(p => !p.gone);
       for (let k = 0; k < gone; k++) {
         const a = this.randomWalkTile();
-        this.peds.push(this.makePed(a.x + Math.random(), a.y + Math.random()));
+        const p=this.walkPoint(a);this.peds.push(this.makePed(p.x,p.y));
       }
     }
     // snow lying on the ground: cold enough, or actually snowing
@@ -1409,7 +1409,7 @@ class Renderer {
         const x=cur.x+dx,y=cur.y+dy;
         if(!this.walkable(x+.5,y+.5))continue;
         if(dx&&dy&&(!this.walkable(cur.x+dx+.5,cur.y+.5)||!this.walkable(cur.x+.5,cur.y+dy+.5)))continue;
-        const k=key(x,y),g=dist.get(cur.k)+Math.hypot(dx,dy)+(this.onCarriageway(x+.5,y+.5)?.18:0);
+        const k=key(x,y),g=dist.get(cur.k)+Math.hypot(dx,dy)+(this.onCarriageway(x+.5,y+.5)?.85:0);
         if(g>=(dist.get(k)??Infinity))continue;
         dist.set(k,g);prev.set(k,cur.k);open.push({x,y,k,f:g+Math.hypot(x-gx,y-gy)});
       }
@@ -1478,12 +1478,23 @@ class Renderer {
   }
 
   /* a pavement tile is walked down its middle; the kerb is the tile edge */
-  walkPoint(t) { return { x: t.x + .5, y: t.y + .5 }; }
+  walkPoint(t) {
+    const x=t.x+.5,y=t.y+.5,f=StreetGeometry.frontage(x,y);
+    if(f){
+      const s=f.segment,at=Math.max(0,Math.min(s.len,(x-s.a[0])*s.dx+(y-s.a[1])*s.dy));
+      const a=s.a[0]+s.dx*at,b=s.a[1]+s.dy*at,side=((x-a)*-s.dy+(y-b)*s.dx)<0?-1:1;
+      for(const o of [.055,.10,.17,.24]){
+        const px=a-s.dy*side*(s.w/2+o),py=b+s.dx*side*(s.w/2+o);
+        if(this.walkable(px,py)&&!this.onCarriageway(px,py)&&!this.onTrack(px,py))return {x:px,y:py};
+      }
+    }
+    return {x,y};
+  }
 
   /* the rails are as dangerous as the lanes: read the real rail grid */
   onTrack(x, y) {
-    const ix = Math.floor(x), iy = Math.floor(y);
-    return ix >= 0 && iy >= 0 && ix < GRID && iy < GRID && !!this.g.track[this.g.idx(ix, iy)];
+    const q=RailGeometry.nearest(x,y);
+    return !!q&&q.d<RailGeometry.HALF_BED;
   }
 
   /* a nudge back onto the pavement, used when someone ends up in the road */
