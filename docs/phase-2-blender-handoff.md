@@ -1,5 +1,7 @@
 # SofiaNights 4.0 — Blender production handoff
 
+> Historical handoff. Use [the Phase 2 completion master handover](phase-2-completion-handover.md) for all remaining work, and [the new CLI prompt](phase-2-completion-prompt.txt). The old state descriptions below may be stale.
+
 **Phase 2: Living Sofia | 9 December 2026 | Engineering and 3D art**
 
 Repository: https://github.com/joelmandell/SofiaNights  

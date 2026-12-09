@@ -1,5 +1,7 @@
 # Phase 2 — Living Sofia: asset and visual identity foundation
 
+**Current execution handover:** [Phase 2 completion master handover](phase-2-completion-handover.md) and [CLI prompt](phase-2-completion-prompt.txt). These supersede older handoff instructions; historical slices below are retained for context.
+
 This is the first implementation slice, not a finished 4.0 asset overhaul.
 
 - A shared JS asset catalogue now owns the 24 existing landmark GLBs and five shop profiles.

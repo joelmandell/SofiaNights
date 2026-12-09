@@ -38,7 +38,7 @@ Vehicles:
 
 ```sh
 SN_ACTOR_GLB=/tmp/sofia-actors/car-sedan.glb \
-blender -b --python tools/cars/vehicle.py -- sedan
+blender -b --python tools/cars/vehicle.py -- /tmp/sofia-actors/car-preview sedan
 ```
 
 Then reinstall the catalogue and run the contracts:
