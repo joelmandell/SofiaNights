@@ -14,7 +14,9 @@ function densePhase1City(g,target=80){
     r.b.state='idle';r.b.buildEnd=0;i++;
   }
   if(g.buildings.length<target)throw Error('dense fixture exhausted legal plots: '+g.buildings.length);
-  const production=g.buildings.find(b=>b.type==='bakery');
+  const bakeries=g.buildings.filter(b=>b.type==='bakery');
+  if(bakeries.length>=3)for(let i=0;i<3;i++)bakeries[i].variant=i;
+  const production=bakeries[0];
   if(!production)throw Error('missing bakery fixture');
   production.state='done';production.builtTurn=0;
   g.recomputeCoverage();g.updateHappiness();
@@ -22,6 +24,6 @@ function densePhase1City(g,target=80){
 }
 function phase1WorldSnapshot(g){
   return JSON.stringify({resources:g.res,turn:g.turn,
-    buildings:g.buildings.map(b=>[b.type,b.x,b.y,b.w,b.h,b.level,b.state,b.builtTurn]),
+    buildings:g.buildings.map(b=>[b.type,b.x,b.y,b.w,b.h,b.level,b.variant,b.state,b.builtTurn]),
     road:Array.from(g.road),steps:g.steps});
 }

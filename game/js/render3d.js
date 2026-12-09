@@ -1652,7 +1652,7 @@ const Sofia3D = (() => {
   }
   const clampShop=(v,a,b)=>Math.max(a,Math.min(b,v));
   function shopLayout(b){
-    const kind=(BUILDINGS[b.type]||{}).art||b.type,style=SofiaAssets.shop(kind,b.id);
+    const kind=(BUILDINGS[b.type]||{}).art||b.type,style=SofiaAssets.shop(kind,b.variant);
     if(!style)return null;
     const angle=shopFacing(b),swap=Math.abs(Math.sin(angle))>.5;
     return {kind,style,cx:b.x+b.w/2,cz:b.y+b.h/2,angle,w:(swap?b.h:b.w)*(style.width??(kind==='cafe'?.64:kind==='kiosk'?.68:.84)),d:(swap?b.w:b.h)*(style.depth??(kind==='cafe'?.42:.65)),h:style.h+Math.min(.10,((b.level||1)-1)*.04)};
@@ -2292,7 +2292,7 @@ const Sofia3D = (() => {
     if (props && props.length) scatterProps(props, roadAt, blocked, !detail, pieces);
     if (detail) { tramFurniture(x0, z0, x1, z1); tramStops(x0, z0, x1, z1); }
     for (const b of list) {
-      const key = b.type + '|' + b.id + '|' + b.level + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
+      const key = b.type + '|' + b.id + '|' + b.level + '|' + (b.variant||0) + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
         '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail +
         (b.state === 'build' ? '|p' + Math.round(progressOf(b) * 6) : '');
       let ent = bCache.get(key);

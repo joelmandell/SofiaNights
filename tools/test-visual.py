@@ -121,6 +121,16 @@ async def run(out, baseline):
             assert await pg.evaluate('__sn.UI.open3D(true)')
             frames=await pg.evaluate("__sn.perf.report().modes['2d'].frames")
             await capture('07-dense-3d','#gl3d',True)
+            # Capture each storefront from a close overview, then restore the camera.
+            shops=await pg.evaluate("""() => __sn.game.buildings.filter(b=>b.type==='bakery').map(b=>({x:b.x+.5,y:b.y+.5,variant:SofiaAssets.shop('bakery',b.variant).id}))""")
+            variants={q['variant']:q for q in shops}
+            assert set(variants)=={'traditional','urban','pavilion'}, 'bakery variants missing from dense fixture'
+            report['bakeryVariants']=list(sorted(variants))
+            saved_cam=await pg.evaluate('({...Sofia3D.cam})')
+            for name,q in sorted(variants.items()):
+                await pg.evaluate("q=>Object.assign(Sofia3D.cam,{tx:q.x,tz:q.y,ty:.55,dist:4.5,pitch:Math.PI/7,yaw:Math.PI/4})",q)
+                await capture('phase2-bakery-'+name,'#gl3d',True)
+            await pg.evaluate('q=>Object.assign(Sofia3D.cam,q)',saved_cam)
             assert await pg.evaluate("__sn.perf.report().modes['2d'].frames")==frames,'hidden 2D continued painting'
             await pg.set_viewport_size({'width':844,'height':390})
             await capture('08-dense-landscape','#gl3d',True)

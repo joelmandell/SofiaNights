@@ -29,10 +29,10 @@ const SofiaAssets = (() => {
   ]);
   const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
   const bakeryStyles=Object.freeze(bakeryVariants.map(v=>Object.freeze({...shopStyles.bakery,...v})));
-  function shop(kind,id) {
+  function shop(kind,variant) {
     if (!own(shopStyles,kind)) return null;
     if(kind!=='bakery') return shopStyles[kind];
-    const n=Number.isSafeInteger(id)?id:0;
+    const n=Number.isSafeInteger(variant)?variant:0;
     return bakeryStyles[((n%bakeryStyles.length)+bakeryStyles.length)%bakeryStyles.length];
   }
   function modelFile(type) { return own(landmarkFiles,type)?landmarkFiles[type]:null; }
