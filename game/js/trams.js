@@ -162,7 +162,7 @@ const Trams = (() => {
         tr.s = st.s;
         tr.dwell = DWELL;
         tr.at = st;
-        for (const fn of listeners) { try { fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
+        if(!(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram')))for (const fn of listeners) { try { fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
         return;
       }
     }

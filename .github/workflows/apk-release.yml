@@ -30,6 +30,19 @@ jobs:
               echo '::warning::OSM snapshot unavailable; using explicitly inferred signal fallback.'
             fi
           fi
+      - name: Fetch official static GTFS route index
+        run: |
+          if python3 tools/update-transit-routes.py; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add game/js/transit-routes-data.js
+            if ! git diff --cached --quiet; then
+              git commit -m 'Bundle official Sofia GTFS route ID index'
+              git push origin HEAD:main
+            fi
+          else
+            echo '::warning::Static GTFS unavailable; unknown route IDs remain explicit.'
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -46,6 +59,10 @@ jobs:
           for f in game/js/*.js tools/test-traffic.js tools/test-walk.js; do node --check "$f"; done
           node tools/test-traffic.js
           node tools/test-walk.js
+          node tools/test-live.js
+      - name: Check official live transport feed (network smoke)
+        continue-on-error: true
+        run: node tools/test-live.js --live
       - name: Build and verify signed APK
         run: |
           test -f android/keystore/sofianights.jks
@@ -87,4 +104,4 @@ jobs:
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" --target "$(cat dist/source.txt)" --title "SofiaNights $VERSION" --notes "Signed Android APK. Wider marked roads, detailed smooth-gait pedestrians, constrained truck turns, forward-only bus runs and offline OSM signal snapshot support. See source for signal-data provenance. Simulation tests passed; physical Android sensor and visual testing remain outstanding."
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" --target "$(cat dist/source.txt)" --title "SofiaNights $VERSION" --notes "Signed Android APK. Official GTFS realtime bus, trolleybus and tram GPS positions in all views; offline simulation fallback, route ID mapping and stale-feed detection. Simulation tests passed; physical Android sensor and visual testing remain outstanding."

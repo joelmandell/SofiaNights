@@ -2965,7 +2965,7 @@ const Sofia3D = (() => {
     }
   }
 
-  const DECAL = { cols: 4, rows: 4, cell: 128, map: new Map(), tex: null };
+  const DECAL = { cols: 16, rows: 16, cell: 64, map: new Map(), tex: null };
   /* ---------- the crowd, as baked sprites ---------- */
   /* Each sheet is eight rows of directions by nine columns: eight frames of a
      walk and one standing pose. The figures were modelled, dressed and walked
@@ -3378,13 +3378,14 @@ const Sofia3D = (() => {
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
-    const nums = TRAM_ROUTES.map(r => r.num);
+    const nums=[...new Set([...TRAM_ROUTES.map(r=>String(r.num)),...Object.values(typeof SOFIA_TRANSIT_ROUTES==='undefined'?{}:SOFIA_TRANSIT_ROUTES||{}).map(r=>String(r.num)),...(typeof SOFIA_BUS==='undefined'?[]:SOFIA_BUS.map(r=>String(r.n)))])].slice(0,DECAL.cols*DECAL.rows);
+    DECAL.map.clear();
     nums.forEach((n, i) => {
       const cx = (i % DECAL.cols) * S, cy = ((i / DECAL.cols) | 0) * S;
       DECAL.map.set(n, i);
       /* the plate: amber, rounded, with the number in near-black */
       c.fillStyle = '#f2b53c';
-      const r = 18, x = cx + 10, y = cy + 10, w = S - 20, h = S - 20;
+      const r=8,x=cx+4,y=cy+4,w=S-8,h=S-8;
       c.beginPath();
       c.moveTo(x + r, y);
       c.arcTo(x + w, y, x + w, y + h, r);
@@ -3394,10 +3395,10 @@ const Sofia3D = (() => {
       c.closePath();
       c.fill();
       c.fillStyle = '#1a1a1a';
-      c.font = '700 ' + (n.length > 1 ? 74 : 88) + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      c.font='700 '+Math.min(44,Math.floor(82/Math.max(1,n.length)))+'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText(n, cx + S / 2, cy + S / 2 + 3);
+      c.fillText(n,cx+S/2,cy+S/2+1,S-9);
     });
     return cv;
   }
@@ -3700,9 +3701,12 @@ const Sofia3D = (() => {
            [fx + rx * hw, .156, fz + rz * hw], [fx - rx * hw, .156, fz - rz * hw],
            [ux * d, 0, uz * d], lit ? shade(BUS_GLASS, 1.4) : BUS_GLASS, lit ? .5 : 0);
     }
-    /* the destination blind over the windscreen */
-    obox(x + ux * (L - .03), z + uz * (L - .03), ux, uz, .03, W * .5, .205, .218,
-         lit ? rgb('#ffe9b0') : rgb('#f4f1e6'), lit ? .6 : 0);
+    /* Public line number from static GTFS, not the internal route ID. */
+    const cell=decalCell(b.num);
+    if(cell>=0){
+      decalQuad(x+ux*(L+.009),z+uz*(L+.009),-uz,ux,W*.52,.032,.18,cell);
+      for(const side of [-1,1])decalQuad(x-uz*side*(W+.009),z+ux*side*(W+.009),ux*side,uz*side,.055,.028,.175,cell);
+    }
   }
 
   /* the graph fleet the board drives: both views read the same objects */
