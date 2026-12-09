@@ -94,6 +94,16 @@ async def run(out, baseline):
               SofiaWalk.steps(1);
             }""")
             await capture('03-walking-east','#gl3d',True)
+            # Force an isolated nearby walker for a GPU pose shader smoke check.
+            await pg.evaluate("""() => {
+              const q=SofiaWalk.pose,r=__sn.renderer,p=r.makePed(q.x+Math.sin(q.heading)*.75,q.y-Math.cos(q.heading)*.75);
+              p.sp=0;p.tx=p.x;p.ty=p.y;p.gait=0;r.peds.push(p);
+            }""")
+            await capture('phase2-walker-close','#gl3d',True)
+            gpu=await pg.evaluate('Sofia3D.diag.gpuPose')
+            assert gpu['ready'],'GPU pose shader failed to initialize in Chromium'
+            assert gpu['bytes']<=12*1024*1024,'GPU pose cache exceeded budget'
+            report['gpuPose']=gpu
             await pg.evaluate('__sn.UI.exitFirstPerson()')
             after=await pg.evaluate("""() => ({
               camera:{...Sofia3D.cam},

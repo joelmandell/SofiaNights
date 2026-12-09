@@ -94,6 +94,13 @@ const Sofia3D = (() => {
       vLight = uLightVP * vec4(aPos, 1.0);
       gl_Position = uMVP * vec4(aPos, 1.0);
     }`;
+  // Same lighting and fog as the city, with three canonical pose buffers.
+  const PED_GPU_VERT=VERT.replace('attribute vec3 aNrm;', 'attribute vec3 aNrm; attribute vec3 aNextPos; attribute vec3 aNextNrm; attribute vec3 aIdlePos; attribute vec3 aIdleNrm; uniform vec2 uPoseBlend; uniform vec3 uPoseOrigin; uniform vec2 uPoseYaw;')
+    .replace('vec3 n = normalize(aNrm);', `vec3 p = mix(aIdlePos,mix(aPos,aNextPos,uPoseBlend.x),uPoseBlend.y);
+      vec3 q = mix(aIdleNrm,mix(aNrm,aNextNrm,uPoseBlend.x),uPoseBlend.y);
+      vec3 wp = uPoseOrigin + vec3(p.x*uPoseYaw.x+p.z*uPoseYaw.y,p.y,-p.x*uPoseYaw.y+p.z*uPoseYaw.x);
+      vec3 n = normalize(vec3(q.x*uPoseYaw.x+q.z*uPoseYaw.y,q.y,-q.x*uPoseYaw.y+q.z*uPoseYaw.x));`)
+    .replace('vPos = aPos;', 'vPos = wp;').replaceAll('vec4(aPos, 1.0)', 'vec4(wp, 1.0)');
   const FRAG = `
     /* highp, not mediump: every uniform shared with VERT must carry the same
        precision there, and a vertex shader's default is highp. Adreno treats a
@@ -2765,6 +2772,31 @@ const Sofia3D = (() => {
 
   /* one walker's worth of vertices, moved to where it is standing */
   let pedBuf = new Float32Array(1 << 16), pedN = 0, pedVBO = null;
+  let pedGpuProg=null,pedGpuLoc=null,pedGpuCache=null;
+  const gpuPeds=[];
+  function gpuWalker(mesh,p){
+    if(!pedGpuCache||gpuPeds.length>=6)return false;
+    if(mesh.a.length!==mesh.b.length||mesh.a.length!==mesh.idle.length)return false;
+    const buffers=pedGpuCache.acquire([mesh.a,mesh.b,mesh.idle]);if(!buffers)return false;
+    const yaw=Math.atan2(p.fx||0,p.fy??1);
+    gpuPeds.push({buffers,n:mesh.a.length/10,t:mesh.t,gait:mesh.gait,
+      origin:[p.x,StreetGeometry.carriageway(p.x,p.y)?.033:.014,p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
+    return true;
+  }
+  function drawGpuPeds(setUniforms){
+    if(!pedGpuProg||!gpuPeds.length)return;
+    const l=pedGpuLoc;gl.useProgram(pedGpuProg);setUniforms(l);
+    gl.uniform1f(l.bump,0);gl.uniform1f(l.actor,1);
+    const attr=(buffer,loc,n,offset)=>{gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,40,offset);};
+    for(const p of gpuPeds){
+      const [a,b,c]=p.buffers;
+      attr(a,l.pos,3,0);attr(a,l.nrm,3,12);attr(a,l.col,3,24);attr(a,l.em,1,36);
+      attr(b,l.nextPos,3,0);attr(b,l.nextNrm,3,12);attr(c,l.idlePos,3,0);attr(c,l.idleNrm,3,12);
+      gl.uniform2f(l.blend,p.t,p.gait);gl.uniform3fv(l.origin,p.origin);gl.uniform2fv(l.yaw,p.yaw);
+      gl.drawArrays(gl.TRIANGLES,0,p.n);drawCalls++;
+    }
+    for(const k of ['pos','nrm','col','em','nextPos','nextNrm','idlePos','idleNrm'])gl.disableVertexAttribArray(l[k]);
+  }
   function emitWalker(mesh,x,z,p) {
     const v=mesh.a,w=v.length===mesh.b.length?mesh.b:v,t=mesh.t;
     const idle=v.length===mesh.idle.length?mesh.idle:v,gait=mesh.gait;
@@ -3872,8 +3904,8 @@ const Sofia3D = (() => {
 
   function actors() {
     dynV.length = 0;
-    pedN = 0;
-    pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0};
+    pedN = 0;gpuPeds.length=0;if(pedGpuCache)pedGpuCache.begin();
+    pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0};
     if (!renderer) return;
     out = dynV;
     {
@@ -3894,10 +3926,11 @@ const Sofia3D = (() => {
         const lod=SofiaPedRig.detail(distance,pedLods.get(p));pedLods.set(p,lod);
         pedStats[lod]++;
         if (ext && distance>nearR) pushPerson(p,0,0);
-        else emitWalker(walkerMesh(p,lod),p.x,p.y,p);
+        else {const mesh=walkerMesh(p,lod);if(lod==='near'&&gpuWalker(mesh,p))continue;emitWalker(mesh,p.x,p.y,p);}
       }
     }
-    pedStats.meshVertices=pedN/10;
+    pedStats.meshVertices=pedN/10;pedStats.gpuActors=gpuPeds.length;pedStats.gpuVertices=gpuPeds.reduce((n,p)=>n+p.n,0);
+    if(pedGpuCache){const s=pedGpuCache.stats();pedStats.gpuBytes=s.bytes;pedStats.gpuUploads=s.uploads;}
     graphTraffic();
     signals();
     trams();
@@ -4452,7 +4485,7 @@ const Sofia3D = (() => {
     try{paintFrame(now,Math.min(.1,Math.max(0,delta/1000)));}
     catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}
     finally{SofiaPerf.record(view,now,performance.now()-now,{
-      drawCalls,staticVertices:cityVerts(),dynamicVertices:dynV.length/10+pedN/10,
+      drawCalls,staticVertices:cityVerts(),dynamicVertices:dynV.length/10+pedN/10+(pedStats.gpuVertices||0),
       rebuildMs:lastBuildMs,canvas:[canvas.width,canvas.height],pedestrians:{...pedStats}});}
   }
   function paintFrame(now,dt){
@@ -4528,47 +4561,49 @@ const Sofia3D = (() => {
     if (skyProg) drawSky(sk, eye, lift, cloudCover(kind), tsec);
 
     /* the city, then the people in it */
-    gl.useProgram(prog);
     gl.enable(gl.DEPTH_TEST);
-    gl.uniform1f(loc.flat, 0);
-    gl.uniformMatrix4fv(loc.mvp, false, mvp);
-    gl.uniformMatrix4fv(loc.lightVP, false, lightVP);
-    gl.uniform3f(loc.sun, sun.dir[0], sun.dir[1], sun.dir[2]);
-    gl.uniform3f(loc.sunCol, sunC[0], sunC[1], sunC[2]);
+    wetAmt += (((kind === 'rain' || kind === 'storm') ? 1 : 0) - wetAmt) * .06;
+    const setActorUniforms=l=>{
+    gl.uniform1f(l.flat, 0);
+    gl.uniformMatrix4fv(l.mvp, false, mvp);
+    gl.uniformMatrix4fv(l.lightVP, false, lightVP);
+    gl.uniform3f(l.sun, sun.dir[0], sun.dir[1], sun.dir[2]);
+    gl.uniform3f(l.sunCol, sunC[0], sunC[1], sunC[2]);
     /* less bounce than before: a strong key and a soft fill are what make a
        low-poly city read as modelled rather than painted */
     /* a wall in shadow still catches a lot of sky in a city; at .17 it went
        grey and every facade read as the same muddy colour */
     const amb = .17 * (1 - sk.night * .62);
-    gl.uniform3f(loc.sky, sk.top[0] * .52 + amb, sk.top[1] * .52 + amb, sk.top[2] * .52 + amb);
-    gl.uniform3f(loc.ground, .26 - sk.night * .12, .26 - sk.night * .12, .21 - sk.night * .1);
-    gl.uniform3f(loc.eye, eye[0], eye[1], eye[2]);
+    gl.uniform3f(l.sky, sk.top[0] * .52 + amb, sk.top[1] * .52 + amb, sk.top[2] * .52 + amb);
+    gl.uniform3f(l.ground, .26 - sk.night * .12, .26 - sk.night * .12, .21 - sk.night * .1);
+    gl.uniform3f(l.eye, eye[0], eye[1], eye[2]);
     const fogTint = kind === 'snow' ? [.86, .89, .94] : (kind === 'rain' || kind === 'storm') ? [.62, .66, .72] : sk.low;
-    gl.uniform3f(loc.fogCol, fogTint[0] + lift * .3, fogTint[1] + lift * .3, fogTint[2] + lift * .3);
-    gl.uniform1f(loc.fogK, kind === 'fog' ? 3.2 : kind === 'snow' ? 2.1 : (kind === 'rain' || kind === 'storm') ? 1.7 : 1);
+    gl.uniform3f(l.fogCol, fogTint[0] + lift * .3, fogTint[1] + lift * .3, fogTint[2] + lift * .3);
+    gl.uniform1f(l.fogK, kind === 'fog' ? 3.2 : kind === 'snow' ? 2.1 : (kind === 'rain' || kind === 'storm') ? 1.7 : 1);
     /* the board keeps the depth of the snow on the ground (it also settles on
        a clear cold day), so read it rather than counting flakes here */
     /* the board's snow depth, but only a dusting in 3D: a full cover turns
        the green blocks beige and the whole city reads as a model */
     const snowAmt = Math.max(0, Math.min(.28, (renderer && renderer.snow) || 0));
-    wetAmt += (((kind === 'rain' || kind === 'storm') ? 1 : 0) - wetAmt) * .06;
-    if (loc.snow) gl.uniform1f(loc.snow, snowAmt);
-    if (loc.wet) gl.uniform1f(loc.wet, wetAmt);
-    gl.uniform1f(loc.night, sk.night);
-    gl.uniform1f(loc.shadowOn, shadowOK ? 1 : 0);
-    gl.uniform2f(loc.shadowTexel, 1 / shadowSize, 1 / shadowSize);
+    if (l.snow) gl.uniform1f(l.snow, snowAmt);
+    if (l.wet) gl.uniform1f(l.wet, wetAmt);
+    gl.uniform1f(l.night, sk.night);
+    gl.uniform1f(l.shadowOn, shadowOK ? 1 : 0);
+    gl.uniform2f(l.shadowTexel, 1 / shadowSize, 1 / shadowSize);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-    gl.uniform1i(loc.shadow, 0);
+    gl.uniform1i(l.shadow, 0);
     for (let i = 0; i < 3; i++) {
       gl.activeTexture(gl.TEXTURE1 + i);
       gl.bindTexture(gl.TEXTURE_2D, bumpTex ? bumpTex[i] : null);
     }
-    gl.uniform1i(loc.brick, 1);
-    gl.uniform1i(loc.stone, 2);
-    gl.uniform1i(loc.tile, 3);
-    gl.uniform1f(loc.bump, bump ? 1 : 0);
+    gl.uniform1i(l.brick, 1);
+    gl.uniform1i(l.stone, 2);
+    gl.uniform1i(l.tile, 3);
+    gl.uniform1f(l.bump, bump ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
+    };
+    gl.useProgram(prog);setActorUniforms(loc);
     drawCity(eye);
     /* the people and the cars of the street are painted, not built: a brick
        course wrapped round a coat reads as stripes */
@@ -4577,6 +4612,7 @@ const Sofia3D = (() => {
     bind(dbuf, dynV.length);
     if (pedN) bind(pedVBO, pedN);
     if (loc.actor) gl.uniform1f(loc.actor, 0);
+    drawGpuPeds(setActorUniforms);
     drawInstanced(mvp, sk);
     shopSigns();
     drawDecals(mvp);
@@ -4877,6 +4913,17 @@ const Sofia3D = (() => {
         console.warn('3D extras unavailable', e);
         depthProg = null; instProg = null; ext = null; shadowOK = false;
       }
+      // Optional shader: failure must not disable the CPU city or actor path.
+      try{
+        if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=8){
+          pedGpuProg=link(PED_GPU_VERT,FRAG);pedGpuLoc={};
+          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw'};
+          for(const [k,n] of Object.entries(uniformKeys))pedGpuLoc[k]=gl.getUniformLocation(pedGpuProg,n);
+          const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',nextPos:'aNextPos',nextNrm:'aNextNrm',idlePos:'aIdlePos',idleNrm:'aIdleNrm'};
+          for(const [k,n] of Object.entries(attrs)){pedGpuLoc[k]=gl.getAttribLocation(pedGpuProg,n);if(pedGpuLoc[k]<0)throw Error('missing pose attribute '+n);}
+          pedGpuCache=SofiaPoseCache.create(a=>{const b=gl.createBuffer();if(!b)return null;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);return b;},b=>gl.deleteBuffer(b));
+        }
+      }catch(e){if(pedGpuProg)gl.deleteProgram(pedGpuProg);pedGpuProg=null;pedGpuLoc=null;pedGpuCache=null;console.warn('GPU pose blending unavailable; CPU fallback',e);}
       if (!orbitDone) { gestures(); orbitDone = true; }
       loadPedSheets();
       // Vehicle meshes do not require baked textures.
@@ -4894,6 +4941,7 @@ const Sofia3D = (() => {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;lastFrameT=0;
     if(perfView)SofiaPerf.pause(perfView);perfView=null;
+    gpuPeds.length=0;if(pedGpuCache)pedGpuCache.clear();
   }
 
   return {
@@ -5059,7 +5107,7 @@ const Sofia3D = (() => {
         canvas: canvas ? [canvas.width, canvas.height] : null,
         dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
         lastBuild: lastBuildMs,
-        performance:SofiaPerf.report(),
+        performance:SofiaPerf.report(),gpuPose:{ready:!!pedGpuCache,...(pedGpuCache?pedGpuCache.stats():{})},
         scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},
         ua: navigator.userAgent
       };

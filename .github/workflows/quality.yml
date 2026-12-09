@@ -28,6 +28,7 @@ jobs:
           node tools/test-pedrig.js
           node tools/test-homes.js
           node tools/test-vehicleassets.js
+          node tools/test-posecache.js
   visual:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

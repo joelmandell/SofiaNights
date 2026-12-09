@@ -8,9 +8,9 @@ const GRID = 96;
 // Geographic distance is independent of the deliberately stylised actor art.
 // Centralise existing dimensions without migrating saves or changing road masks.
 const WorldScale = Object.freeze({
-  metresPerTile:25, eyeHeight:.192, strideMetres:.75, walkingRadius:.075,
+  metresPerTile:25, eyeHeight:.208, strideMetres:.75, walkingRadius:.075,
   manualWalkMetresPerSecond:1.6, stepWalkMetresPerSecond:2.2,
-  pedestrianMeshScale:.225,
+  pedestrianMeshScale:.245,
   vehicleHeightFactors:Object.freeze({sedan:1.1,hatch:1.08,taxi:1.1,police:1.1,van:1.20,semi:1.35,bus:1.85,tram:1}),
   toTiles(m){return m/this.metresPerTile;},
   toMetres(t){return t*this.metresPerTile;},

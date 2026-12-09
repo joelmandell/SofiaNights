@@ -40,3 +40,9 @@ This is a procedural rig and pose interpolation foundation, not imported skinned
 - 26 stable vehicle silhouette profiles (16 passenger/taxi/police, 10 commercial), with distinct rooflines, cabin positions, beltlines, wheel placement and bevels. They share the original collision footprints and lane logic. Six illustrative simulated bus liveries are available; live vehicles retain the existing default appearance because the feed does not establish exact body model or paint.
 - `node tools/export-homes.js dist/home-models` exports 72 portable GLBs (36 profiles, near and far, level 2) and a manifest from the exact game geometry, without external assets or dependencies. The game itself generates these meshes offline; exported GLBs are not bundled duplicates. The test round-trips the exported GLBs through SofiaGltf and checks their positions and triangle counts.
 - These are authored silhouette profiles and original generated geometry, not 26 individually scanned or photorealistic vehicle GLBs. Imported skinned people, GPU animation, full scene calibration, vegetation/street furniture expansion and physical-device approval remain outstanding.
+
+## GPU animation foundation (fifth slice)
+
+- Near pedestrians can blend standing and adjacent gait poses in an optional WebGL vertex shader with the same lighting, fog and material pipeline as the CPU path. Up to six nearby actors use static cached pose buffers; a 12 MiB LRU cache pins current-frame buffers and releases expired buffers or all buffers on view stop. Shader/space failures retain the original CPU blend. This is GPU morph/pose interpolation, not a weighted skeletal GLB skin renderer.
+- Frame diagnostics include GPU actor count, GPU vertices, cache bytes and uploads. The CPU path remains for the remaining crowd. No device performance claims until tested.
+- Refined first-person height relative to the updated car profile. Full street furniture and shop scale calibration remains open.
