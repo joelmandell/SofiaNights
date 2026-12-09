@@ -1079,17 +1079,19 @@ class Game {
       this.view3d = data.view3d !== false;
       this.landmarksPlaced = 0;
       const legacy = data.v === 1;
+      // Preserve the original migration input independently of autosave.
+      if((data.roadsVersion||0)<5){try{if(!localStorage.getItem(SAVE_KEY+'.pre-road-v5'))localStorage.setItem(SAVE_KEY+'.pre-road-v5',raw);}catch(e){console.warn('migration backup unavailable',e);}}
       for (const sb of (data.buildings || [])) {
         const d = BUILDINGS[sb.type];
         if (!d) continue;
         const b = {
           id: this.nextId++, type: sb.type, x: sb.x, y: sb.y, w: d.size[0], h: d.size[1],
           level: sb.level || 1, variant: sb.variant || 0,
-          builtTurn: sb.builtTurn || this.turn,
+          builtTurn: sb.builtTurn ?? this.turn,
           buildEnd: legacy ? this.turn + 1 : (sb.buildEnd || 0),
           prodEnd: legacy ? this.turn + 1 : (sb.prodEnd || 0),
           taxAcc: sb.taxAcc || 0,
-          state: sb.state === 'build' || sb.state === 'prod' ? sb.state : 'idle', cov: {}
+          state: ['build','prod','done'].includes(sb.state) ? sb.state : 'idle', cov: {}
         };
         if (b.state === 'build' && this.turn >= b.buildEnd) b.state = 'idle';
         if (b.state === 'prod' && this.turn >= b.prodEnd) b.state = 'done';

@@ -691,7 +691,8 @@ const Sofia3D = (() => {
         if(!renderer.walkable(a,b))return false;
         return !(game.rival&&game.rival.buildings.some(q=>a>=q.x&&a<q.x+(q.w||1)&&b>=q.y&&b<q.y+(q.h||1)));
       },
-      vehicleAt:(a,b)=>renderer.vehicleAt(a,b),
+      walkableDisc:(a,b,r)=>renderer.walkableDisc(a,b,r),
+      vehicleAt:(a,b,r)=>renderer.vehicleAt(a,b,r),
       onCarriageway:(a,b)=>renderer.onCarriageway(a,b),
       onTrack:(a,b)=>renderer.onTrack(a,b),
       frontage:(a,b)=>StreetGeometry.frontage(a,b)

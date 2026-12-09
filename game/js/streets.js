@@ -210,6 +210,13 @@ const VehicleGeometry = (() => {
     const q=size(kind),dx=x-px,dy=y-py,ux=Math.cos(angle),uy=Math.sin(angle);
     return Math.abs(dx*ux+dy*uy)<q.l+pad&&Math.abs(-dx*uy+dy*ux)<q.w+pad;
   }
+  // Exact circular walker vs oriented rectangular vehicle footprint.
+  function intersectsDisc(kind,x,y,radius,px,py,angle){
+    const q=size(kind),dx=x-px,dy=y-py,ux=Math.cos(angle),uy=Math.sin(angle);
+    const a=Math.max(0,Math.abs(dx*ux+dy*uy)-q.l);
+    const b=Math.max(0,Math.abs(-dx*uy+dy*ux)-q.w);
+    return a*a+b*b<=radius*radius;
+  }
   function roadClear(kind,x,y,angle){
     const q=size(kind),ux=Math.cos(angle),uy=Math.sin(angle);
     for(const a of [-q.l*.92,0,q.l*.92])for(const b of [-q.w*.92,0,q.w*.92]){
@@ -219,5 +226,5 @@ const VehicleGeometry = (() => {
     }
     return true;
   }
-  return {size,contains,roadClear};
+  return {size,contains,intersectsDisc,roadClear};
 })();

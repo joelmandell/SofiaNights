@@ -9,6 +9,7 @@ const GRID = 96;
 // Centralise existing dimensions without migrating saves or changing road masks.
 const WorldScale = Object.freeze({
   metresPerTile:25, eyeHeight:.46, strideMetres:.75, walkingRadius:.075,
+  manualWalkMetresPerSecond:1.6, stepWalkMetresPerSecond:2.2,
   pedestrianMeshScale:.52,
   vehicleHeightFactors:Object.freeze({sedan:2.05,hatch:2.05,taxi:2.05,police:2.05,van:1.85,semi:1.85,bus:2.7,tram:1}),
   toTiles(m){return m/this.metresPerTile;},

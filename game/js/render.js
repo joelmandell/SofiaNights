@@ -400,30 +400,31 @@ class Renderer {
   }
 
   /* is this spot inside a moving car or the tram? */
-  vehicleAt(x, y) {
+  vehicleAt(x, y, radius=null) {
+    const hit=(kind,px,py,ang)=>radius===null?VehicleGeometry.contains(kind,x,y,px,py,ang):VehicleGeometry.intersectsDisc(kind,x,y,radius,px,py,ang);
     if (typeof Drivers !== 'undefined') {
       for (const c of Drivers.fleet) {
         const p = Drivers.place(c);
         const dx=x-p.x,dy=y-p.y,ux=Math.cos(p.ang),uy=Math.sin(p.ang);
-        if(VehicleGeometry.contains(c.kind,x,y,p.x,p.y,p.ang))return true;
+        if(hit(c.kind,p.x,p.y,p.ang))return true;
       }
       for (const b of Drivers.visibleBuses) {
         if(b.layover>0)continue;
         const p = Drivers.placeBus(b);
         const dx=x-p.x,dy=y-p.y;
-        if(VehicleGeometry.contains('bus',x,y,p.x,p.y,p.ang))return true;
+        if(hit('bus',p.x,p.y,p.ang))return true;
       }
     }
     for (const c of this.cars) {
-      if (c.hold) continue;          // it is waiting for us, it will not roll on
+      if (c.hold&&radius===null) continue; // camera cannot enter stationary vehicles
       const h = c.axis === 'h';
       const cx = h ? lerp(CAR_LO, CAR_HI, c.p) : (c.dir > 0 ? 47.72 : 48.28);
       const cy = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
-      if (Math.abs(x - cx) < (h ? .48 : .28) && Math.abs(y - cy) < (h ? .28 : .48)) return true;
+      if (Math.abs(x-cx)<(h?.48:.28)+(radius||0)&&Math.abs(y-cy)<(h?.28:.48)+(radius||0)) return true;
     }
-    for(const t of this.networkTrams||[]){const dx=x-t.x,dy=y-t.y;if(VehicleGeometry.contains('tram',x,y,t.x,t.y,Math.atan2(t.dy,t.dx)))return true;}
+    for(const t of this.networkTrams||[]){const dx=x-t.x,dy=y-t.y;if(hit('tram',t.x,t.y,Math.atan2(t.dy,t.dx)))return true;}
     const tx=this.legacyTram?this.tramX():0;
-    return tx>0&&Math.abs(y-TRAM_V)<.36&&Math.abs(x-tx)<1.35;
+    return tx>0&&Math.abs(y-TRAM_V)<.36+(radius||0)&&Math.abs(x-tx)<1.35+(radius||0);
   }
   randomWalkTile() {
     const g = this.g;
@@ -1340,6 +1341,18 @@ class Renderer {
     if (ix < 0 || iy < 0 || ix >= GRID || iy >= GRID) return false;
     const k = g.idx(ix, iy);
     return !g.occ[k] && !g.blocked[k];
+  }
+
+  // Check all intersecting occupied cells against the actual walking disc.
+  walkableDisc(x,y,r){
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(r)||r<0||x-r<0||y-r<0||x+r>=GRID||y+r>=GRID)return false;
+    const g=this.g;
+    for(let iy=Math.floor(y-r);iy<=Math.floor(y+r);iy++)for(let ix=Math.floor(x-r);ix<=Math.floor(x+r);ix++){
+      const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(iy-y,0,y-iy-1);
+      if(dx*dx+dy*dy>r*r)continue;
+      if(!this.walkable(ix+.5,iy+.5)||g.rival&&g.rival.has(ix,iy))return false;
+    }
+    return true;
   }
 
   doorOf(b) {

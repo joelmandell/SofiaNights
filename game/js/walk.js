@@ -25,8 +25,12 @@ const WalkCamera = (() => {
     function pass(a,b,vehicle=true){
       if(!world||!Number.isFinite(a)||!Number.isFinite(b))return false;
       const r=WorldScale.walkingRadius;
-      for(const [dx,dy] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]])if(!world.walkable(a+dx,b+dy))return false;
-      return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b);
+      if(world.walkableDisc){if(!world.walkableDisc(a,b,r))return false;}
+      else {
+        if(!world.walkable(a,b))return false;
+        for(let i=0;i<8;i++){const t=i*Math.PI/4;if(!world.walkable(a+r*Math.cos(t),b+r*Math.sin(t)))return false;}
+      }
+      return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b,r);
     }
     function spawn(a,b){
       let best=null,score=Infinity;
@@ -81,7 +85,7 @@ const WalkCamera = (() => {
         if(!active||!Number.isFinite(dt)||dt<=0)return;
         dt=Math.min(.10,dt);
         heading=wrap(heading+delta(heading,target)*(1-Math.exp(-dt*12)));
-        const desired=move?move*.18:(pending>1e-5?.16:0);
+        const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(pending>1e-5?WorldScale.toTiles(WorldScale.stepWalkMetresPerSecond):0);
         speed+=(desired-speed)*(1-Math.exp(-dt*14));
         if(Math.abs(speed)<.001&&desired===0)speed=0;
         let s=speed*dt;
