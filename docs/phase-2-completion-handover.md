@@ -1,5 +1,7 @@
 # SofiaNights — Phase 2 completion master handover
 
+> Historical detailed Phase 2 specification. The [Living Sofia master handover](living-sofia-master-handover.md) is now authoritative for remaining work and explicitly authorized phase-by-phase releases. Preserve prior technical requirements, but use the new release policy and current checkpoint.
+
 **Living Sofia / 4.0 development • 9 December 2026**
 
 Repository: https://github.com/joelmandell/SofiaNights  

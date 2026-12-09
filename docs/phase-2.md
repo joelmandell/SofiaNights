@@ -1,5 +1,7 @@
 # Phase 2 — Living Sofia: asset and visual identity foundation
 
+**Latest roadmap and release authority:** [Living Sofia master handover (remaining Phase 2 and Phases 3–6)](living-sofia-master-handover.md). Use its [CLI prompt](living-sofia-master-prompt.txt); earlier no-release instructions are historical.
+
 **Current execution handover:** [Phase 2 completion master handover](phase-2-completion-handover.md) and [CLI prompt](phase-2-completion-prompt.txt). These supersede older handoff instructions; historical slices below are retained for context.
 
 This is the first implementation slice, not a finished 4.0 asset overhaul.
