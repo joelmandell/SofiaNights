@@ -216,6 +216,13 @@ def pose_idle():
     arm.location.z = 0
 
 
+# Optional compact GLB export from the real rig, rather than a sprite bake.
+if os.environ.get('SN_ACTOR_GLB'):
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import actor_export
+    actor_export.pedestrian(os.environ['SN_ACTOR_GLB'], pose_idle, pose_walk)
+    raise SystemExit(0)
+
 # a pivot at the feet, so each direction turns on the spot
 pivot = bpy.data.objects.new('pivot', None)
 bpy.context.collection.objects.link(pivot)

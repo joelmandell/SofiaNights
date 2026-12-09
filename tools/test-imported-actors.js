@@ -27,6 +27,24 @@ async function run(){
  let tick=0,attempt=0;const fail=A.create({pedestrians:[{id:'one',file:'one.glb',season:'summer'}]},async()=>{attempt++;throw Error('unavailable');},()=>tick);
  fail.pedestrian(.1,'summer');await new Promise(resolve=>setImmediate(resolve));fail.pedestrian(.1,'summer');assert.equal(attempt,1);
  tick=60001;fail.pedestrian(.1,'summer');await new Promise(resolve=>setImmediate(resolve));assert.equal(attempt,2);
- console.log('Imported actor contracts passed: standard GLB pose deltas, shared frames, static bounds and retry fallback');
+ // Exercise Python export -> actual JS import, independently of Blender.
+ const os=require('node:os'),cp=require('node:child_process');
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'sofia-actor-'));
+ try{
+  cp.execFileSync('python3',[path.join(__dirname,'test-actor-export.py'),tmp],{stdio:'pipe'});
+  const parse=file=>{const b=fs.readFileSync(path.join(tmp,file));return G.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
+  assert.equal(A.pedestrian(parse('ped.glb')).frames.length,12);
+  assert.equal(A.vehicle(parse('car.glb')).triangles,1);
+ }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+ // The production manifest is empty until reviewed assets are installed.
+ const manifest=new Function(fs.readFileSync(path.join(root,'imported-assets.js'),'utf8')+'\nreturn SofiaActorManifest;')();
+ const ids=new Set();
+ for(const group of ['pedestrians','vehicles'])for(const item of manifest[group]){
+  assert(/^[a-z0-9][a-z0-9_-]*\.glb$/.test(item.file));assert(item.source&&item.license&&!ids.has(item.id));ids.add(item.id);
+  const bytes=fs.readFileSync(path.join(root,'../assets/actors',item.file));
+  const parsed=G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+  if(group==='pedestrians')A.pedestrian(parsed);else A.vehicle(parsed);
+ }
+ console.log('Imported actor contracts passed: GLB pose deltas, shared frames, bounds, retries and Python writer round trip');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

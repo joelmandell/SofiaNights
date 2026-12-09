@@ -48,3 +48,15 @@ live temperature is eight degrees or below, or when it is snowing.
 - Pose-bone rotations are applied in bone space as `Rz @ Rx @ Ry`; the arms hang
   at `ry ±40°` and the fingers curl on `+x`, because the MakeHuman rest hand is a
   splayed claw.
+
+## Exporting actual 3D actors for Phase 2
+
+The existing sprite bake remains unchanged. To export from the source rig, set `SN_ACTOR_GLB` before running the Blender command. The source must first be reduced to at most 3,000 evaluated triangles with stable topology before animation. The exporter rejects over-budget or changing topology rather than silently dropping geometry. It captures the standing pose and twelve walk poses into one GLB with standard morph targets. Complex materials are reduced to vertex colours; inspect the exported results before packaging.
+
+Example manifest for `node tools/install-actor-assets.js reviewed-manifest.json` (paths relative to that manifest):
+
+```json
+{"pedestrians":[{"id":"ped-summer-01","path":"ped-summer-01.glb","season":"summer","source":"exact reviewed source and author","license":"verified license"}],"vehicles":[]}
+```
+
+Supply the real source/license records, not the example placeholders. For cars, run `SN_ACTOR_GLB=/tmp/sedan.glb blender -b --python tools/cars/vehicle.py -- /tmp/car sedan 8`; set `kind` to `sedan` and `profile` to `classic-saloon` in a vehicle manifest entry. The runtime supports passenger/commercial vehicle profiles, not imported trams yet. Review low-poly geometry, ground anchor, direction, skin appearance and gait before committing. A build with an empty manifest uses the original procedural meshes and does not request missing model files.

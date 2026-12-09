@@ -364,6 +364,12 @@ if 'CAR_CELL' not in os.environ:
     CELL = cell_default
 L, W, H = build()
 
+if os.environ.get('SN_ACTOR_GLB'):
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import actor_export
+    actor_export.vehicle(os.environ['SN_ACTOR_GLB'])
+    raise SystemExit(0)
+
 # the frame has to hold the body at its widest bearing, which is 45 degrees
 # across the diagonal, plus a margin
 scale = (L + W) * 0.7071 + max(.45, H * .35)
