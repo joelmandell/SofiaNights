@@ -55,5 +55,10 @@ const SofiaPedRig=(()=>{
     const q=phase(p)/TAU*count,i=Math.floor(q);
     return {a:i,b:(i+1)%count,t:q-i};
   }
-  return Object.freeze({lengths,joints,leg,arm,detail,frames,gait});
+  const importBudget=Object.freeze({actors:8,triangles:24000});
+  function selectImports(candidates){
+    return new Set(candidates.filter(q=>q.lod==='near'&&Number.isFinite(q.distance)&&q.distance>=0)
+      .sort((a,b)=>a.distance-b.distance).slice(0,importBudget.actors));
+  }
+  return Object.freeze({lengths,joints,leg,arm,detail,frames,gait,importBudget,selectImports});
 })();

@@ -23,3 +23,9 @@ assert.equal(R.detail(4,'near'),'near');assert.equal(R.detail(4,'mid'),'mid');
 assert.equal(R.detail(11,'far'),'far');assert.equal(R.detail(11,'mid'),'mid');
 assert.equal(R.gait(-1),0);assert.equal(R.gait(2),1);
 console.log('Pedestrian rig contracts passed: continuous cycle, limb lengths, action grips and LOD hysteresis');
+
+const crowd=Array.from({length:60},(_,i)=>({distance:3-i*.04,lod:i%5?'near':'mid'}));
+const selected=R.selectImports(crowd);
+assert.equal(selected.size,R.importBudget.actors);
+assert(selected.has(crowd[59]));assert(!selected.has(crowd[0]));
+assert([...selected].every(q=>q.lod==='near'));

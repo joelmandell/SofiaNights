@@ -1,6 +1,7 @@
 'use strict';
 /* Offline imported actors. No guessed paths or blocking asset requests. */
 const SofiaActorAssets=(()=>{
+ const limits=Object.freeze({pedestrians:50,vehicles:64,decodedBytes:24*1024*1024,concurrent:2});
  const safeFile=s=>typeof s==='string'&&/^[a-z0-9][a-z0-9_-]*\.glb$/.test(s);
  function component(a,i,defaultValue){
   if(!a)return defaultValue;const v=a.data[i];
@@ -47,31 +48,58 @@ const SofiaActorAssets=(()=>{
   }
   return {vertices:v,triangles:m.tris};
  }
- function create(manifest,load,now=()=>Date.now()){
-  const byPed=[],byVehicle=new Map(),entries=new Map();
-  for(const p of (manifest.pedestrians||[]).slice(0,6)){
-   if(safeFile(p.file)&&['summer','winter'].includes(p.season)&&typeof p.id==='string'&&!byPed.some(q=>q.id===p.id||q.file===p.file))byPed.push(p);
+ function create(manifest,load,now=()=>Date.now(),options={}){
+  const maxBytes=options.decodedBytes??limits.decodedBytes,maxLoads=options.concurrent??limits.concurrent;
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<1||!Number.isSafeInteger(maxLoads)||maxLoads<1)throw Error('invalid actor cache limits');
+  const byPed={summer:[],winter:[]},byVehicle=new Map(),entries=new Map(),seen=new Set(),ids=new Set();
+  for(const p of (manifest.pedestrians||[]).slice(0,limits.pedestrians)){
+   if(safeFile(p.file)&&['summer','winter'].includes(p.season)&&typeof p.id==='string'&&!ids.has(p.id)&&!seen.has(p.file)){
+    byPed[p.season].push(p);seen.add(p.file);ids.add(p.id);
+   }
   }
-  for(const p of (manifest.vehicles||[]).slice(0,32)){
-   if(safeFile(p.file)&&['sedan','hatch','taxi','police','van','semi','bus','trolleybus','tram'].includes(p.kind)&&typeof p.profile==='string')byVehicle.set(p.kind+'|'+p.profile,p);
+  for(const p of (manifest.vehicles||[]).slice(0,limits.vehicles)){
+   if(safeFile(p.file)&&['sedan','hatch','taxi','police','van','semi','bus','trolleybus','tram'].includes(p.kind)&&typeof p.profile==='string'&&!seen.has(p.file)){
+    const key=p.kind+'|'+p.profile;if(!byVehicle.has(key)){byVehicle.set(key,p);seen.add(p.file);}
+   }
+  }
+  let bytes=0,active=0,epoch=0,generation=0,evictions=0,failures=0;
+  function size(value){return value.vertices?value.vertices.byteLength:value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0);}
+  function touch(k,q){q.epoch=epoch;entries.delete(k);entries.set(k,q);}
+  function admit(k,q,value){
+   const need=size(value);
+   if(need>maxBytes){q.retry=now()+60000;return;}
+   for(const [key,e] of entries){
+    if(bytes+need<=maxBytes)break;
+    if(e.value&&e.epoch!==epoch){bytes-=e.bytes;entries.delete(key);evictions++;}
+   }
+   if(bytes+need>maxBytes){q.retry=now()+1000;return;}
+   q.value=value;q.bytes=need;bytes+=need;
+   q.epoch=epoch-1;
+   entries.delete(k);entries.set(k,q);
   }
   function get(entry,convert){
    if(!entry)return null;const k=entry.file;let q=entries.get(k);
-   if(q?.value)return q.value;
-   if(q?.pending||q?.retry>now())return null;
-   q={pending:true,retry:0,value:null};entries.set(k,q);
+   if(q?.value){touch(k,q);return q.value;}
+   if(q?.pending||q?.retry>now()||active>=maxLoads)return null;
+   q={pending:true,retry:0,value:null,bytes:0,epoch:-1};entries.set(k,q);active++;
+   const version=generation;
    Promise.resolve().then(()=>load('assets/actors/'+k)).then(m=>{
-    if(!m)throw Error('actor unavailable');q.value=convert(m);
-   }).catch(()=>{q.retry=now()+60000;}).finally(()=>{q.pending=false;});
+    if(version!==generation)return;
+    if(!m)throw Error('actor unavailable');
+    admit(k,q,convert(m));
+   }).catch(()=>{if(version===generation){q.retry=now()+60000;failures++;}}).finally(()=>{q.pending=false;active--;});
    return null;
   }
   return {
-   pedestrian(seed,season){const a=byPed.filter(q=>q.season===season);if(!a.length)return null;
+   begin(){epoch++;},
+   clear(){generation++;entries.clear();bytes=0;},
+   pedestrian(seed,season){const a=byPed[season];if(!Array.isArray(a)||!a.length)return null;
     const i=Math.abs(Math.floor((Number.isFinite(seed)?seed:0)*997))%a.length;return get(a[i],pedestrian);},
    vehicle(kind,profile){return get(byVehicle.get(kind+'|'+profile),vehicle);},
-   stats(){return {configuredPedestrians:byPed.length,configuredVehicles:byVehicle.size,ready:[...entries.values()].filter(q=>q.value).length,pending:[...entries.values()].filter(q=>q.pending).length};}
+   stats(){return {configuredPedestrians:byPed.summer.length+byPed.winter.length,configuredVehicles:byVehicle.size,
+    ready:[...entries.values()].filter(q=>q.value).length,pending:active,bytes,budget:maxBytes,evictions,failures};}
   };
  }
  const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- return Object.freeze({create,pedestrian,vehicle,registry});
+ return Object.freeze({create,pedestrian,vehicle,registry,limits});
 })();

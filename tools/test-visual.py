@@ -58,6 +58,11 @@ async def run(out, baseline):
                     traffic=diag['traffic']
                     assert traffic.get('imported',0)<=8,f'{name}: imported vehicle count exceeded budget'
                     assert traffic.get('importedTriangles',0)<=24000,f'{name}: imported vehicle triangle budget exceeded'
+                    rig=diag['crowd']['rig']
+                    assert rig.get('importedActors',0)<=8,f'{name}: imported crowd count exceeded budget'
+                    assert rig.get('importedTriangles',0)<=24000,f'{name}: imported crowd triangles exceeded budget'
+                    imported=diag['importedAssets']
+                    assert imported['bytes']<=imported['budget'] and imported['pending']<=2,f'{name}: actor residency exceeded budget'
                 else: diag=None
                 await pg.screenshot(path=str(out/(name+'.png')))
                 file=out/(name+'-canvas.png')

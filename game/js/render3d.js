@@ -2736,13 +2736,18 @@ const Sofia3D = (() => {
      only copies it to where the walker stands */
   const pedMeshes = new WeakMap();
   let pedScratch = [];
-  function walkerMesh(p,lod) {
+  function walkerMesh(p,lod,allowImport=false) {
     const d=dressFor(p),phase=SofiaPedRig.frames(p.ph);
     const gait=SofiaPedRig.gait(p.gait??(p.idle?0:1));
     // Imported frames share geometry across people; actions retain the jointed fallback.
-    if(lod==='near'&&!(p.photo>0)&&!d.umbrella){
+    if(allowImport&&lod==='near'&&!(p.photo>0)&&!d.umbrella){
       const model=SofiaActorAssets.registry.pedestrian(p.seed,d.coat?'winter':'summer');
-      if(model){pedStats.importedActors=(pedStats.importedActors||0)+1;const scale=PED_S*.96*(p.hgt||1);return {a:model.frames[phase.a],b:model.frames[phase.b],idle:model.idle,t:phase.t,gait,scale};}
+      if(model&&pedStats.importedTriangles+model.triangles<=SofiaPedRig.importBudget.triangles){
+        pedStats.importedActors++;pedStats.importedTriangles+=model.triangles;
+        const scale=PED_S*.96*(p.hgt||1);
+        if(gait<.001)return {a:model.idle,b:model.idle,idle:model.idle,t:0,gait:0,scale};
+        return {a:model.frames[phase.a],b:model.frames[phase.b],idle:model.idle,t:phase.t,gait,scale};
+      }
     }
     const base=d.key+'|'+(p.photo>0?'p':'-')+'|'+lod;
     let cache=pedMeshes.get(p);
@@ -3980,8 +3985,8 @@ const Sofia3D = (() => {
 
   function actors() {
     dynV.length = 0;
-    pedN = 0;gpuPeds.length=0;if(pedGpuCache)pedGpuCache.begin();
-    pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0};
+    pedN = 0;gpuPeds.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();
+    pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0};
     if (!renderer) return;
     out = dynV;
     {
@@ -3990,7 +3995,7 @@ const Sofia3D = (() => {
          silhouette at the size it is drawn. */
       const nearR = Math.max(15, Math.min(30, cam.dist * .7));
       const sprites = !firstPerson() && PED_SHEET.ready >= PED_SHEET.n;
-      let i = 0;
+      const visible=[];
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
         if(sprites&&!meshPed(p))continue;
@@ -4001,8 +4006,14 @@ const Sofia3D = (() => {
         }
         const lod=SofiaPedRig.detail(distance,pedLods.get(p));pedLods.set(p,lod);
         pedStats[lod]++;
-        if (ext && distance>nearR) pushPerson(p,0,0);
-        else {const mesh=walkerMesh(p,lod);if(lod==='near'&&gpuWalker(mesh,p))continue;emitWalker(mesh,p.x,p.y,p);}
+        visible.push({p,distance,lod});
+      }
+      const selected=SofiaPedRig.selectImports(visible.filter(q=>q.lod==='near'&&!(q.p.photo>0)&&!dressFor(q.p).umbrella));
+      visible.sort((a,b)=>a.distance-b.distance);
+      for(const q of visible){
+        const {p,distance,lod}=q;
+        if(ext&&distance>nearR)pushPerson(p,0,0);
+        else {const mesh=walkerMesh(p,lod,selected.has(q));if(lod==='near'&&gpuWalker(mesh,p))continue;emitWalker(mesh,p.x,p.y,p);}
       }
     }
     pedStats.meshVertices=pedN/10;pedStats.gpuActors=gpuPeds.length;pedStats.gpuVertices=gpuPeds.reduce((n,p)=>n+p.n,0);
@@ -5016,7 +5027,7 @@ const Sofia3D = (() => {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;lastFrameT=0;
     if(perfView)SofiaPerf.pause(perfView);perfView=null;
-    gpuPeds.length=0;if(pedGpuCache)pedGpuCache.clear();
+    gpuPeds.length=0;if(pedGpuCache)pedGpuCache.clear();SofiaActorAssets.registry.clear();
   }
 
   return {

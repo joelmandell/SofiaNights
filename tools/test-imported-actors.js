@@ -27,6 +27,23 @@ async function run(){
  let tick=0,attempt=0;const fail=A.create({pedestrians:[{id:'one',file:'one.glb',season:'summer'}]},async()=>{attempt++;throw Error('unavailable');},()=>tick);
  fail.pedestrian(.1,'summer');await new Promise(resolve=>setImmediate(resolve));fail.pedestrian(.1,'summer');assert.equal(attempt,1);
  tick=60001;fail.pedestrian(.1,'summer');await new Promise(resolve=>setImmediate(resolve));assert.equal(attempt,2);
+ // Cache pressure, current-frame pinning, asynchronous clear and concurrency.
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ const oneSize=p.idle.byteLength+p.frames.reduce((n,a)=>n+a.byteLength,0);
+ const catalogue={pedestrians:[{id:'one',file:'one.glb',season:'summer'},{id:'two',file:'two.glb',season:'winter'}]};
+ let clock=0;const limited=A.create(catalogue,async()=>m,()=>clock,{decodedBytes:oneSize,concurrent:1});
+ limited.begin();limited.pedestrian(0,'summer');limited.pedestrian(0,'winter');
+ assert.equal(limited.stats().pending,1);await settle();
+ assert(limited.pedestrian(0,'summer'));limited.pedestrian(0,'winter');await settle();
+ assert.equal(limited.stats().bytes,oneSize);assert.equal(limited.stats().evictions,0);
+ clock=1001;limited.begin();limited.pedestrian(0,'winter');await settle();
+ assert(limited.pedestrian(0,'winter'));assert.equal(limited.stats().bytes,oneSize);assert.equal(limited.stats().evictions,1);
+ limited.clear();assert.equal(limited.stats().bytes,0);assert.equal(limited.stats().ready,0);
+ let finish;const cancelled=A.create(catalogue,()=>new Promise(resolve=>{finish=resolve;}));
+ cancelled.pedestrian(0,'summer');await Promise.resolve();cancelled.clear();finish(m);await settle();
+ assert.equal(cancelled.stats().ready,0);assert.equal(cancelled.stats().pending,0);
+ const expanded=A.create({pedestrians:Array.from({length:50},(_,i)=>({id:'person'+i,file:'person'+i+'.glb',season:i%2?'summer':'winter'}))},async()=>m);
+ assert.equal(expanded.stats().configuredPedestrians,50);
  // Exercise Python export -> actual JS import, independently of Blender.
  const os=require('node:os'),cp=require('node:child_process');
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'sofia-actor-'));
@@ -38,10 +55,10 @@ async function run(){
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
  // Every shipped asset must parse and convert, with unique provenance.
  const manifest=new Function(fs.readFileSync(path.join(root,'imported-assets.js'),'utf8')+'\nreturn SofiaActorManifest;')();
- assert.equal(manifest.pedestrians.length,6);
- assert.equal(manifest.vehicles.length,9);
- assert.equal(manifest.pedestrians.filter(p=>p.season==='summer').length,4);
- assert.equal(manifest.pedestrians.filter(p=>p.season==='winter').length,2);
+ assert(manifest.pedestrians.length>=6&&manifest.pedestrians.length<=A.limits.pedestrians);
+ assert(manifest.vehicles.length>=9&&manifest.vehicles.length<=A.limits.vehicles);
+ assert(manifest.pedestrians.filter(p=>p.season==='summer').length>=4);
+ assert(manifest.pedestrians.filter(p=>p.season==='winter').length>=2);
  const ids=new Set();
  for(const group of ['pedestrians','vehicles'])for(const item of manifest[group]){
   assert(/^[a-z0-9][a-z0-9_-]*\.glb$/.test(item.file));assert(item.source&&item.license&&!ids.has(item.id));ids.add(item.id);

@@ -9,7 +9,7 @@ const config=process.argv[2];if(!config)throw Error('usage: node tools/install-a
 const source=JSON.parse(fs.readFileSync(config,'utf8')),dest={pedestrians:[],vehicles:[]},files=new Map(),ids=new Set(),profiles=new Set();
 for(const group of ['pedestrians','vehicles']){
  const list=source[group]||[];
- if(!Array.isArray(list)||list.length>(group==='pedestrians'?6:32))throw Error('actor count');
+ if(!Array.isArray(list)||list.length>A.limits[group])throw Error('actor count');
  for(const item of list){
   if(typeof item.id!=='string'||!/^[a-z0-9][a-z0-9_-]*$/.test(item.id)||ids.has(item.id)||typeof item.source!=='string'||!item.source.trim()||typeof item.license!=='string'||!item.license.trim())throw Error('actor ID, source and license required');
   ids.add(item.id);
