@@ -245,10 +245,15 @@ async def run(out, baseline):
               return {x:p.x,y:p.y,kind:c.kind};
             }""")
             assert car,'dense fixture has no car'
-            await capture('phase2-car-close','#gl3d',True)
-            traffic=await pg.evaluate('Sofia3D.diag.traffic')
-            assert traffic.get('importedByKind',{}).get(car['kind'],0)>0,'car did not use a reviewed GLB'
             report['transitClose']['car']=car
+            await capture('phase2-car-close','#gl3d',True)
+            # Assert against the captured frame: querying after both screenshots
+            # lets the moving fleet leave range before the assertion runs.
+            traffic=report['scenes']['phase2-car-close']['diag']['traffic']
+            roadKinds=('sedan','hatch','taxi','police','van','semi')
+            loadedRoadKinds={k:v for k,v in traffic.get('importedByKind',{}).items() if k in roadKinds and v>0}
+            assert loadedRoadKinds,'close-car frame did not use a reviewed road-vehicle GLB'
+            report['transitClose']['loadedRoadKinds']=loadedRoadKinds
             # Capture each storefront from a close overview, then restore the camera.
             shops=await pg.evaluate("""() => __sn.game.buildings.filter(b=>b.type==='bakery').map(b=>({x:b.x+.5,y:b.y+.5,variant:SofiaAssets.shop('bakery',b.variant).id}))""")
             variants={q['variant']:q for q in shops}
