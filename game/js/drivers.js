@@ -15,7 +15,8 @@ const Drivers = (() => {
   const KINDS = ['sedan', 'hatch', 'van', 'taxi', 'police', 'semi', 'sedan', 'hatch', 'van'];
   const COLS = ['#e8e4dc', '#b9bfc4', '#2f3a4a', '#c9483c', '#d9b23e', '#7d8288', '#dfe3e6', '#8f5a3c'];
 
-  let nodes = null, edges = null, fleet = [], signals = [], clock = 0;
+  let nodes=null,edges=null,fleet=[],signals=[],clock=0,world=null,worldSignature='';
+  const poses=new WeakMap();
   const MAJOR = new Set(['trunk','primary','secondary','tertiary']);
   let busRoutes = null, buses = [];
   const GAP=.065;
@@ -40,7 +41,9 @@ const Drivers = (() => {
     for (const r of SOFIA_ROADS) {
       if (r.c === 'service' || r.c === 'pedestrian' || !r.p || r.p.length < 2) continue;
       for (let i = 0; i < r.p.length - 1; i++) {
-        const a = add(r.p[i]), b = add(r.p[i + 1]);
+        const seg=StreetGeometry.clip(r.p[i],r.p[i+1],0,0,GRID,GRID);
+        if(!seg)continue;
+        const a=add(seg[0]),b=add(seg[1]);
         if (a === b) continue;
         const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
         if (len < .001) continue;
@@ -96,34 +99,64 @@ const Drivers = (() => {
     const p=(((t+signal.offset)/16+offset)%1+1)%1;
     return {green:p<.40,amber:p>=.40&&p<.46,red:p>=.46};
   }
-  function laneOffset(e,index) {
+  function laneOffset(e,index,kind='sedan') {
     const idx=index==null?Math.floor(Math.random()*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
     const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE : (idx+.5)*LANE;
-    const off=Math.max(-half+.085,Math.min(half-.085,off0));
+    const margin=VehicleGeometry.size(kind).w+.014;
+    const off=Math.max(-half+margin,Math.min(half-margin,off0));
     return {idx,off};
   }
   function angleMix(a,b,t){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}
-  function place(c) {
-    const e=c.e;
-    let ang=Math.atan2(e.dy,e.dx),ox=-e.dy*c.off,oy=e.dx*c.off;
-    const blend=Math.min(.35,e.len*.5);
-    if(c.prev&&c.s<blend){
-      const t=c.s/blend,p=c.prev;
-      ox=ox*t-p.dy*c.prevOff*(1-t);oy=oy*t+p.dx*c.prevOff*(1-t);
-      ang=angleMix(Math.atan2(p.dy,p.dx),ang,.5+.5*t);
-    }else if(c.next&&e.len-c.s<blend){
-      const t=(1-(e.len-c.s)/blend)*.5,n=c.next,off=laneOffset(n,c.lane).off;
-      ox=ox*(1-t)-n.dy*off*t;oy=oy*(1-t)+n.dx*off*t;
-      ang=angleMix(ang,Math.atan2(n.dy,n.dx),t);
+  function place(c){
+    const e=c.e,cached=poses.get(c);
+    if(cached&&cached.e===e&&cached.s===c.s&&cached.next===c.next&&cached.prev===c.prev&&cached.off===c.off)return cached.p;
+    const theta=Math.atan2(e.dy,e.dx);
+    let ang=theta,ox=-e.dy*c.off,oy=e.dx*c.off;
+    const blend=Math.min(Math.max(.12,VehicleGeometry.size(c.kind).l*1.25),e.len*.5);
+    function join(a,ao,b,bo){
+      const cross=a.dx*b.dy-a.dy*b.dx;
+      const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
+      if(Math.abs(cross)<.10)return {x:(ax+bx)/2,y:(ay+by)/2};
+      const t=((bx-ax)*b.dy-(by-ay)*b.dx)/cross;
+      const x=ax+a.dx*t,y=ay+a.dy*t;
+      return Math.hypot(x,y)<.36?{x,y}:{x:0,y:0};
     }
-    return {x:e.a.x+e.dx*c.s+ox,y:e.a.y+e.dy*c.s+oy,ang};
+    const smooth=t=>t*t*(3-2*t);
+    if(c.prev&&c.s<blend){
+      const t=smooth(c.s/blend),p=c.prev,j=join(p,c.prevOff,e,c.off);
+      ox=j.x*(1-t)+ox*t;oy=j.y*(1-t)+oy*t;
+      ang=angleMix(Math.atan2(p.dy,p.dx),theta,.5+.5*t);
+    }else if(c.next&&e.len-c.s<blend){
+      const t=smooth(1-(e.len-c.s)/blend),n=c.next,off=laneOffset(n,c.lane,c.kind).off,j=join(e,c.off,n,off);
+      ox=ox*(1-t)+j.x*t;oy=oy*(1-t)+j.y*t;
+      ang=angleMix(theta,Math.atan2(n.dy,n.dx),t*.5);
+    }
+    const x=e.a.x+e.dx*c.s,y=e.a.y+e.dy*c.s;
+    let p={x:x+ox,y:y+oy,ang};
+    if(!VehicleGeometry.roadClear(c.kind,p.x,p.y,p.ang)){
+      outer:for(const factor of [.75,.5,.25,0])for(const a of [ang,angleMix(ang,theta,.5),theta]){
+        const q={x:x+ox*factor,y:y+oy*factor,ang:a};
+        if(VehicleGeometry.roadClear(c.kind,q.x,q.y,q.ang)){p=q;break outer;}
+      }
+    }
+    poses.set(c,{e,s:c.s,next:c.next,prev:c.prev,off:c.off,p});return p;
+  }
+  function allowed(e,kind){
+    if(e.closed)return false;
+    if(kind==='semi'&&(StreetGeometry.width(e.road)<.65||e.round&&e.len<.30))return false;
+    return true;
+  }
+  function legalTurn(a,b,kind){
+    if(!allowed(b,kind))return false;
+    const dot=a.dx*b.dx+a.dy*b.dy;
+    return kind!=='semi'||dot>-.15;
   }
   function nextEdge(c) {
     const back=c.e.twin,here=c.e.b;
-    const opts=here.out.filter(e=>e!==back);
+    const opts=here.out.filter(e=>e!==back&&legalTurn(c.e,e,c.kind));
     // A legal U-turn is preferable to a teleport at a two-way dead end.
-    if(!opts.length)return here.out.includes(back)?back:null;
+    if(!opts.length)return here.out.includes(back)&&legalTurn(c.e,back,c.kind)?back:null;
     const want=Math.random();let best=null,bestScore=-Infinity;
     for(const e of opts){
       const dot=e.dx*c.e.dx+e.dy*c.e.dy;
@@ -140,8 +173,9 @@ const Drivers = (() => {
     const kind=KINDS[(i||0)%KINDS.length];
     for(let k=0;k<32;k++){
       const q=edges[(Math.random()*edges.length)|0];
-      if(q.len<.25||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
-      const pos=Math.random()*q.len,l=laneOffset(q);
+      if(!allowed(q,kind)||q.len<(kind==='semi'?.65:.25)||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
+      const pos=Math.random()*q.len,l=laneOffset(q,null,kind);
+      if(!VehicleGeometry.roadClear(kind,q.a.x+q.dx*pos-q.dy*l.off,q.a.y+q.dy*pos+q.dx*l.off,Math.atan2(q.dy,q.dx)))continue;
       if(fleet.some(c=>c.e===q&&c.lane===l.idx&&Math.abs(c.s-pos)<gapFor(c.kind,kind)))continue;
       e=q;s=pos;lane=l;break;
     }
@@ -165,8 +199,29 @@ const Drivers = (() => {
     }
     return true;
   }
+  function refreshWorld(g){
+    if(!g||!g.buildings)return;
+    const sig=g.buildings.map(b=>[b.id,b.x,b.y,b.w,b.h].join(',')).join('|');
+    if(world===g&&sig===worldSignature)return;
+    world=g;worldSignature=sig;
+    for(const e of edges){
+      e.closed=false;
+      const n=Math.max(1,Math.ceil(e.len/.13));
+      for(let i=0;i<=n;i++){
+        const x=e.a.x+e.dx*e.len*i/n,y=e.a.y+e.dy*e.len*i/n;
+        const ix=Math.floor(x),iy=Math.floor(y);
+        if(ix<0||iy<0||ix>=GRID||iy>=GRID)continue;
+        if(g.occ[g.idx(ix,iy)]){e.closed=true;break;}
+      }
+    }
+    for(const c of fleet){
+      if(c.e.closed){const q=spawn(fleet.indexOf(c));if(q)Object.assign(c,q,{chosen:false,next:null,prev:null});}
+      else if(c.next&&c.next.closed){c.chosen=false;c.next=null;}
+    }
+  }
   function update(dt,R) {
     build();
+    refreshWorld(R&&R.g);
     if(!fleet.length&&edges.length)seed(96);
     // Large dt from background tabs/tests is split into stable substeps.
     let left=Math.min(Math.max(0,dt),5);
@@ -193,7 +248,7 @@ const Drivers = (() => {
           room=Math.min(room,Math.max(0,q.s-c.s-gapFor(c.kind,q.kind)));
         }
         if(c.next){
-          const l=laneOffset(c.next,c.lane).idx;
+          const l=laneOffset(c.next,c.lane,c.kind).idx;
           for(const q of byEdge.get(c.next)||[]){
             if(q===c||q.lane!==l)continue;
             room=Math.min(room,Math.max(0,remain+q.s-gapFor(c.kind,q.kind)));
@@ -226,7 +281,7 @@ const Drivers = (() => {
           const q=byEdge.get(e);q.splice(q.indexOf(c),1);
           c.prev=e;c.prevOff=c.off;c.e=c.next;
           c.s=Math.max(0,Math.min(c.s-e.len,c.e.len));
-          const lane=laneOffset(c.e,c.lane);c.off=lane.off;c.lane=lane.idx;
+          const lane=laneOffset(c.e,c.lane,c.kind);c.off=lane.off;c.lane=lane.idx;
           c.chosen=false;c.next=null;c.turn=0;
           if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);
         }else if(c.stuck>35&&!stop){
