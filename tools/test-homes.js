@@ -13,6 +13,13 @@ for(const [type,f] of Object.entries(H.families)){
    assert(m.triangles<=2500&&m.triangles>10,type+' triangle budget '+m.triangles);
    assert(far.triangles<m.triangles,type+' far LOD');
    assert.equal(H.mesh(type,n,lv,true),m,'cache');
+   for(const a of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+    const facing=H.orientation(...f.size,a),co=Math.cos(facing),si=Math.sin(facing);
+    for(const vertices of [m.vertices,far.vertices])for(let i=0;i<vertices.length;i+=10){
+     assert(Math.abs(vertices[i]*co+vertices[i+2]*si)<=f.size[0]/2+1e-6,'rotated x footprint');
+     assert(Math.abs(-vertices[i]*si+vertices[i+2]*co)<=f.size[1]/2+1e-6,'rotated z footprint');
+    }
+   }
    for(let i=0;i<v.length;i+=10){
     assert(v.subarray(i,i+10).every(Number.isFinite));
     assert(Math.abs(v[i])<=f.size[0]/2+1e-6&&Math.abs(v[i+2])<=f.size[1]/2+1e-6,'plot overflow '+type);
@@ -25,3 +32,8 @@ for(const [type,f] of Object.entries(H.families)){
 assert.equal(ids.size,36);
 assert.equal(H.mesh('constructor',0),null);
 console.log('Residential asset contracts passed: 36 profiles, three levels, two LODs, bounds and triangle budgets');
+
+assert.equal(H.orientation(1,1,Math.PI/2),Math.PI/2);
+assert.equal(H.orientation(2,1,Math.PI/2),0);
+assert.equal(H.orientation(2,1,Math.PI),Math.PI);
+assert(H.entrance.height>.245&&H.entrance.groundFloor>H.entrance.height);

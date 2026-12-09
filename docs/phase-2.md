@@ -89,3 +89,8 @@ This is a procedural rig and pose interpolation foundation, not imported skinned
 
 - Shop doors and display windows use explicit presentation dimensions relative to the existing pedestrian scale. Awning edges clear the lintel, and shop sign decals fit their panels. Street name signs sit closer to the first-person eye while retaining clearance above pedestrians. These changes do not alter collision footprints or geographic coordinates.
 - Contracts check entrance clearance and sign dimensions across all current storefront styles and upgrades. Visual acceptance on Android remains open.
+
+## Residential frontage and entrance consistency
+
+- Residential meshes now face their nearest street on square plots; rectangular plots choose the allowed front/back orientation without rotating across their saved footprint. Facing participates in building and chunk cache keys so the cached geometry and street-facing labels cannot drift apart. Previews retain the canonical +Z entrance orientation.
+- Residential entrances have consistent centred width and height in both geometry LODs, with a taller ground floor on apartment blocks. Contracts verify rotated footprint containment for all 216 residential mesh combinations at four candidate headings. No road, collision, economy or geographic coordinate changes.

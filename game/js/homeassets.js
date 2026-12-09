@@ -49,6 +49,15 @@ const SofiaHomes=(()=>{
  for(const f of Object.values(families)){Object.freeze(f.size);f.profiles.forEach(Object.freeze);Object.freeze(f.profiles);Object.freeze(f);}
  Object.freeze(families);
  const has=k=>Object.prototype.hasOwnProperty.call(families,k);
+ // A rectangular home may not rotate sideways outside its persisted plot.
+ const entrance=Object.freeze({height:.265,halfWidth:.075,groundFloor:.33});
+ function orientation(w,d,angle){
+  if(!Number.isFinite(angle))return 0;
+  const n=Math.round(angle/(Math.PI/2)),quarter=((n%4)+4)%4;
+  if(w===d)return quarter*Math.PI/2;
+  if(quarter===0||quarter===2)return quarter*Math.PI/2;
+  return Math.cos(angle)<-1e-8?Math.PI:0;
+ }
  const variantIndex=v=>((Number.isSafeInteger(v)?v:0)%6+6)%6;
  function profile(type,variant=0){
   if(!has(type))return null;
@@ -81,7 +90,7 @@ const SofiaHomes=(()=>{
   }
   const w=p.w,d=p.d,x0=-w/2,x1=w/2,z0=-d/2,z1=d/2;
   const fh=type==='oldhouse'?.33:type==='townhouse'||type==='villa'?.31:.24;
-  const floors=p.floors+(lv-1)*(p.floors>=5?1:0),base=.035,h=base+floors*fh+(lv-1)*.025;
+  const floors=p.floors+(lv-1)*(p.floors>=5?1:0),base=.035,groundFloor=Math.max(fh,entrance.groundFloor),h=base+groundFloor+(floors-1)*fh+(lv-1)*.025;
   box(-p.size[0]*.45,-p.size[1]*.45,p.size[0]*.45,p.size[1]*.45,0,.014,rgb('#9d9c81'),rgb('#b4b1a0'));
   box(x0,z0,x1,z1,.014,base,stone);box(x0,z0,x1,z1,base,h,wall);
   const rise=p.roof==='flat'?0:Math.min(w,d)*.27,ex=.025;
@@ -98,15 +107,17 @@ const SofiaHomes=(()=>{
    if(detail&&floors>3)box(-w*.16,-d*.13,w*.16,d*.13,h+.045,h+.15,dark);
   }
   const cols=Math.max(2,Math.round(w/(detail?.25:.37)));
+  front(-entrance.halfWidth,entrance.halfWidth,base,base+entrance.height,z1+.005,door);
+  if(detail){
+   front(-.052,.052,base+.14,base+.23,z1+.007,glass,.18);
+   front(.045,.054,base+.10,base+.125,z1+.009,metal);
+  }
   for(let fl=0;fl<floors;fl++){
-   const y=base+fl*fh,wh=fh*.53,y0=y+fh*.29;
+   const floorH=fl===0?groundFloor:fh,y=base+(fl===0?0:groundFloor+(fl-1)*fh),wh=floorH*.53,y0=y+floorH*.29;
    if(['classical','panel','brick'].includes(p.facade))front(x0,x1,y+.008,y+.028,z1+.003,p.facade==='brick'?dark:trim);
    for(let j=0;j<cols;j++){
     const cx=x0+(j+.5)*w/cols,ww=Math.min(w/cols*.55,.16);
-    if(fl===0&&j===Math.floor(cols/2)){
-     front(cx-ww*.48,cx+ww*.48,base,base+fh*.83,z1+.005,door);
-     if(detail)front(cx-ww*.34,cx+ww*.34,base+fh*.45,base+fh*.73,z1+.007,glass,.18);
-    }else{
+    if(fl!==0||Math.abs(cx)-ww*.75>entrance.halfWidth+.015){
      if(detail)front(cx-ww*.58,cx+ww*.58,y0-.012,y0+wh+.012,z1+.003,trim);
      front(cx-ww*.44,cx+ww*.44,y0,y0+wh,z1+.005,glass,((j+fl)%3===0)?.28:.03);
      if(detail){
@@ -130,8 +141,8 @@ const SofiaHomes=(()=>{
   if(detail&&p.roof!=='flat')box(x1-w*.28,z0+d*.15,x1-w*.15,z0+d*.29,h,h+rise+.09,dark);
   if(detail&&p.facade==='veranda'){
    box(x0+.03,z1,x1-.03,z1+.085,base,base+.025,stone);
-   box(x0+.03,z1,x1-.03,z1+.085,base+fh*.85,base+fh*.92,roof);
-   for(const x of [x0+.055,x1-.055])box(x-.012,z1+.065,x+.012,z1+.085,base,base+fh*.85,door);
+   box(x0+.03,z1,x1-.03,z1+.085,base+groundFloor*.85,base+groundFloor*.92,roof);
+   for(const x of [x0+.055,x1-.055])box(x-.012,z1+.065,x+.012,z1+.085,base,base+groundFloor*.85,door);
   }
   const asset={id:p.id,type,variant:variantIndex(variant),level:lv,detail:!!detail,vertices:new Float32Array(v),triangles:v.length/30,
    footprint:p.size.slice(),height:h+rise,source:'SofiaNights original geometry',axis:'+Z forward / +Y up',anchor:'ground centre'};
@@ -158,5 +169,5 @@ const SofiaHomes=(()=>{
   }
   return cv.toDataURL('image/png');
  }
- return Object.freeze({families,has,profile,mesh,preview,variantIndex});
+ return Object.freeze({families,has,profile,mesh,preview,variantIndex,entrance,orientation});
 })();

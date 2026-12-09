@@ -1670,10 +1670,14 @@ const Sofia3D = (() => {
     return Math.abs(dx)>Math.abs(dz)?(dx>0?Math.PI/2:-Math.PI/2):(dz>=0?0:Math.PI);
   }
   const clampShop=(v,a,b)=>Math.max(a,Math.min(b,v));
+  function buildingFacing(b){
+    if(SofiaHomes.has(b.type))return SofiaHomes.orientation(b.w,b.h,shopFacing(b));
+    return SofiaAssets.shop((BUILDINGS[b.type]||{}).art||b.type,b.variant)?shopFacing(b):0;
+  }
   function shopLayout(b){
     const kind=(BUILDINGS[b.type]||{}).art||b.type,style=SofiaAssets.shop(kind,b.variant);
     if(!style)return null;
-    const angle=shopFacing(b),swap=Math.abs(Math.sin(angle))>.5;
+    const angle=buildingFacing(b),swap=Math.abs(Math.sin(angle))>.5;
     return {kind,style,cx:b.x+b.w/2,cz:b.y+b.h/2,angle,w:(swap?b.h:b.w)*(style.width??(kind==='cafe'?.64:kind==='kiosk'?.68:.84)),d:(swap?b.w:b.h)*(style.depth??(kind==='cafe'?.42:.65)),h:style.h+Math.min(.10,((b.level||1)-1)*.04)};
   }
   function shopMesh(b,q){
@@ -1784,8 +1788,8 @@ const Sofia3D = (() => {
     const home=SofiaHomes.mesh(b.type,b.variant,b.level,!!detail);
     if(home){
       if(!shadowOK)castShadow(x0,z0,x1,z1,home.height,shade(GROUND.grass,.62));
-      const a=home.vertices;
-      for(let i=0;i<a.length;i+=10)out.push(cx+a[i],a[i+1],cz+a[i+2],a[i+3],a[i+4],a[i+5],a[i+6],a[i+7],a[i+8],a[i+9]);
+      const a=home.vertices,angle=buildingFacing(b),co=Math.cos(angle),si=Math.sin(angle);
+      for(let i=0;i<a.length;i+=10)out.push(cx+a[i]*co+a[i+2]*si,a[i+1],cz-a[i]*si+a[i+2]*co,a[i+3]*co+a[i+5]*si,a[i+4],-a[i+3]*si+a[i+5]*co,a[i+6],a[i+7],a[i+8],a[i+9]);
       return;
     }
 
@@ -2300,7 +2304,7 @@ const Sofia3D = (() => {
     if (detail) { tramFurniture(x0, z0, x1, z1); tramStops(x0, z0, x1, z1); }
     for (const b of list) {
       const key = b.type + '|' + b.id + '|' + b.level + '|' + (b.variant||0) + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
-        '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail +
+        '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail + '|f' + buildingFacing(b) +
         (b.state === 'build' ? '|p' + Math.round(progressOf(b) * 6) : '');
       let ent = bCache.get(key);
       if (ent === undefined) {
@@ -2479,6 +2483,7 @@ const Sofia3D = (() => {
       h = Math.imul(h ^ (b.w * 17 + b.h * 5), 16777619);
       h = Math.imul(h ^ typeId(b.type), 16777619);
       h = Math.imul(h ^ stateId(b.state), 16777619);
+      h = Math.imul(h ^ Math.round(buildingFacing(b)*2/Math.PI),16777619);
       /* only the tiles the building stands on: a halo made every house on a
          border repaint its neighbour as well */
       for (let z = b.y; z < b.y + b.h; z += 1) {
