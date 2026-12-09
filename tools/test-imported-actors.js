@@ -81,11 +81,15 @@ async function run(){
     let changed=0;for(let i=0;i<walk.length;i+=10)if(Math.abs(walk[i]-rest[i])+Math.abs(walk[i+1]-rest[i+1])+Math.abs(walk[i+2]-rest[i+2])>.001)changed++;
     assert(changed>100,'skinned walk pose did not deform the mesh');
     const palette=A.skinPalette(model,{a:4,b:5,t:0},1),pose=A.skinWithPalette(model,palette);
-    assert.equal(pose.length,walk.length);let error=0;
-    for(let i=0;i<pose.length;i++)error=Math.max(error,Math.abs(pose[i]-walk[i]));
-    assert(error<1e-4,'palette CPU path differs from reference '+error);
-    const mid=A.skinWithPalette(model,A.skinPalette(model,{a:4,b:5,t:.5},.6));
-    assert(mid.every(Number.isFinite));
+    assert.equal(pose.length,walk.length);let error=0,min=Infinity;
+    for(let i=1;i<walk.length;i+=10)min=Math.min(min,walk[i]);
+    for(let i=0;i<pose.length;i++)error=Math.max(error,Math.abs(pose[i]-walk[i]+(i%10===1?min:0)));
+    assert(error<1e-4,'grounded palette CPU path differs from reference '+error);
+    for(let phase=0;phase<12;phase++)for(const g of [0,.5,1]){
+     const mid=A.skinWithPalette(model,A.skinPalette(model,{a:phase,b:(phase+1)%12,t:.5},g));assert(mid.every(Number.isFinite));
+     let low=Infinity;for(let i=1;i<mid.length;i+=10)low=Math.min(low,mid[i]);
+     assert(Math.abs(low)<.04,'sole grounding error '+item.id+' '+low);
+    }
    }
   }else A.vehicle(parsed);
  }

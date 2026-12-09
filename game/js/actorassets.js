@@ -97,7 +97,22 @@ const SofiaActorAssets=(()=>{
   for(let i=0;i<joints.length;i++)if(joints[i]>=skin.joints.length)throw Error('joint index outside skin');
   const model={skinned:true,rest:frame(m),skin,animations:m.animations||[],triangles:m.tris,count:m.count,joints:m.joints,weights:m.weights};
   // Canonical samples store only 3 affine rows per joint, not full poses.
-  model.palettes={idle:samplePalette(model,'idle',0),walk:Array.from({length:12},(_,i)=>samplePalette(model,'walk',i))};
+  const raw={idle:samplePalette(model,'idle',0),walk:Array.from({length:12},(_,i)=>samplePalette(model,'walk',i))};
+  // Locate the lowest evaluated vertices across all canonical samples. Keep
+  // a small candidate set so interpolated poses also stay on the pavement.
+  const feet=new Set();
+  for(const palette of [raw.idle,...raw.walk]){
+   let lowest=Infinity,index=0;
+   for(let i=0;i<model.count;i++){const y=vertexY(model,palette,i);if(y<lowest){lowest=y;index=i;}}
+   feet.add(index);
+   // Include near-contact sole vertices, distributed across both feet.
+   const near=[];
+   for(let i=0;i<model.count;i++){const y=vertexY(model,palette,i);if(y<=lowest+.035)near.push(i);}
+   const step=Math.max(1,Math.floor(near.length/24));
+   for(let i=0;i<near.length;i+=step){feet.add(near[i]);if(feet.size>=512)break;}
+  }
+  model.groundIndices=Uint16Array.from(feet);
+  model.palettes={idle:groundPalette(model,raw.idle),walk:raw.walk.map(p=>groundPalette(model,p))};
   return model;
  }
  function samplePalette(model,clip,index){
@@ -109,13 +124,27 @@ const SofiaActorAssets=(()=>{
   if(!p.every(Number.isFinite))throw Error('nonfinite bone palette');
   return p;
  }
+ function vertexY(model,p,i){
+  const k=i*10,x=model.rest[k],y=model.rest[k+1],z=model.rest[k+2];
+  let h=0;
+  for(let j=0;j<4;j++){const w=model.weights.data[i*4+j];if(!w)continue;const q=model.joints.data[i*4+j]*12+4;h+=w*(p[q]*x+p[q+1]*y+p[q+2]*z+p[q+3]);}
+  return h;
+ }
+ function groundPalette(model,p){
+  let y=Infinity;
+  for(const i of model.groundIndices)y=Math.min(y,vertexY(model,p,i));
+  if(!Number.isFinite(y))throw Error('invalid ground contact');
+  const q=new Float32Array(p);
+  for(let j=0;j<model.skin.joints.length;j++)q[j*12+7]-=y;
+  return q;
+ }
  function skinPalette(model,phase,gait){
   const g=Math.max(0,Math.min(1,gait)),idle=model.palettes.idle;
   if(g<=.001)return idle;
   const a=model.palettes.walk[phase.a],b=model.palettes.walk[phase.b],t=phase.t;
   const p=new Float32Array(idle.length);
   for(let i=0;i<p.length;i++)p[i]=idle[i]*(1-g)+g*(a[i]*(1-t)+b[i]*t);
-  return p;
+  return groundPalette(model,p);
  }
  // CPU compatibility path evaluates precisely the same blended palette as GLSL.
  function skinWithPalette(model,p){
@@ -208,7 +237,7 @@ const SofiaActorAssets=(()=>{
    if(!value.rest)return value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0);
    const buffers=new Set([value.rest.buffer,value.joints.data.buffer,value.weights.data.buffer,value.skin.inverseBind.buffer]);
    for(const clip of value.animations)for(const sm of clip.samplers){buffers.add(sm.input.buffer);buffers.add(sm.output.buffer);}
-   buffers.add(value.palettes.idle.buffer);for(const p of value.palettes.walk)buffers.add(p.buffer);
+   buffers.add(value.palettes.idle.buffer);for(const p of value.palettes.walk)buffers.add(p.buffer);buffers.add(value.groundIndices.buffer);
    return [...buffers].reduce((n,b)=>n+b.byteLength,0);
   }
   function touch(k,q){q.epoch=epoch;entries.delete(k);entries.set(k,q);}
