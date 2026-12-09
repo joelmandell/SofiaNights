@@ -1019,7 +1019,7 @@ class Game {
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
-        roadsVersion: 4,
+        roadsVersion: 5,
         buildings: this.buildings.map(b => ({
           type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
           state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
@@ -1051,6 +1051,10 @@ class Game {
         if((data.roadsVersion||0)<4){
           const old=this.legacyRoadMask();
           for(let i=0;i<this.road.length;i++)if(data.road[i]&&!old[i]&&!this.track[i])this.road[i]=data.road[i];
+        }else if((data.roadsVersion||0)===4){
+          for(let y=0;y<GRID;y++)for(let x=0;x<GRID;x++){
+            const i=this.idx(x,y);if(data.road[i]&&!this.track[i]&&!StreetGeometry.overlaps(x,y,1,1,true))this.road[i]=data.road[i];
+          }
         }else this.road.set(data.road);
       }
       for (let i = 0; i < this.road.length; i++) {
@@ -1098,7 +1102,7 @@ class Game {
          free plot beside the real streets, and clear the trees that now
          stand in the road */
       if(oldRoads)this.migratePlacement();
-      if((data.roadsVersion||0)<4)this.reconcileStreetPlacement();
+      if((data.roadsVersion||0)<5)this.reconcileStreetPlacement();
       this.props=this.props.filter(q=>!this.road[this.idx(q.x,q.y)]);
       this.recomputeCoverage();
       this.updateHappiness();

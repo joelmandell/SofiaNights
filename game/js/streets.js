@@ -4,13 +4,16 @@
 const StreetGeometry = (() => {
   const CELL = 4;
   let buckets;
-  const gameplay = r => !!r && !!r.c && r.c !== 'service' && !!r.n;
-  function width(r) {
-    const min = {trunk:.85,primary:.85,secondary:.65,tertiary:.60,pedestrian:.45,residential:.38,unclassified:.32,service:.16};
+  const motorRoad=r=>!!r&&r.c!=='service'&&r.c!=='pedestrian';
+  const legacyGameplay=r=>!!r&&!!r.c&&r.c!=='service'&&!!r.n;
+  const gameplay=r=>legacyGameplay(r)||motorRoad(r);
+  function width(r,legacy=false) {
+    const min=legacy?{trunk:.85,primary:.85,secondary:.65,tertiary:.60,pedestrian:.45,residential:.38,unclassified:.32,service:.16}:
+      {trunk:1.04,primary:.94,secondary:.76,tertiary:.68,pedestrian:.30,residential:.47,unclassified:.40,service:.19};
     const lanes = Math.max(1,Math.min(6,Number(r.l)||2));
-    return Math.max(min[r.c]||.22,r.c==='pedestrian'?.35:lanes*3.25/25);
+    return Math.max(min[r.c]||.22,r.c==='pedestrian'?(legacy?.35:.30):lanes*3.25/25);
   }
-  const sidewalk = r => gameplay(r) ? .075 : 0;
+  const sidewalk=(r,legacy=false)=>(legacy?legacyGameplay(r):motorRoad(r))?(legacy?.075:.10):0;
   function clip(a,b,x0,y0,x1,y1) {
     let lo=0,hi=1;
     const dx=b[0]-a[0],dy=b[1]-a[1],p=[-dx,dx,-dy,dy],q=[a[0]-x0,x1-a[0],a[1]-y0,y1-a[1]];
@@ -60,34 +63,49 @@ const StreetGeometry = (() => {
   }
   /* Exact segment-to-rectangle distance (not merely the centre tile or
      an inflated bounding box). The rendered building inset is .07 tiles. */
-  function overlaps(x,y,w=1,h=1) {
+  function overlaps(x,y,w=1,h=1,legacy=false) {
     const inset=.07,a=x+inset,b=y+inset,c=x+w-inset,d=y+h-inset;
     for(const s of nearby(x-1,y-1,x+w+1,y+h+1)){
-      if(!gameplay(s.r))continue;
+      if(!(legacy?legacyGameplay(s.r):gameplay(s.r)))continue;
       if(clip(s.a,s.b,a,b,c,d))return true;
       const rectDistance=p=>Math.hypot(Math.max(a-p[0],0,p[0]-c),Math.max(b-p[1],0,p[1]-d));
       const gap=Math.min(rectDistance(s.a),rectDistance(s.b),distance(s,a,b),distance(s,a,d),distance(s,c,b),distance(s,c,d));
-      if(gap<s.w/2+sidewalk(s.r)*.5)return true;
+      if(gap<width(s.r,legacy)/2+sidewalk(s.r,legacy)*.5)return true;
     }
     return false;
   }
   function frontage(x,y){
     let best=null,score=Infinity;
     for(const s of nearby(x-2,y-2,x+2,y+2)){
-      if(!gameplay(s.r))continue;
+      if(!motorRoad(s.r))continue;
       const d=distance(s,x,y)-s.w/2;
       if(d<score){score=d;best=s;}
     }
     return best?{segment:best,gap:score}:null;
   }
-  function carriageway(x,y){
-    for(const s of nearby(x,y,x,y))if(s.r.c!=='pedestrian'&&s.r.c!=='service'&&distance(s,x,y)<s.w/2)return true;
+  function carriageway(x,y,tolerance=0){
+    for(const s of nearby(x-.05,y-.05,x+.05,y+.05))if(motorRoad(s.r)&&distance(s,x,y)<s.w/2+tolerance)return true;
     return false;
+  }
+  function laneMarks(s){
+    if(!motorRoad(s.r)||s.len<.32||s.r.r)return [];
+    const one=!!s.r.o,lanes=Math.max(1,Math.min(6,s.r.l||2)),offsets=[];
+    if(!one&&lanes>=2)offsets.push(0);
+    if(one&&lanes>1)for(let i=1;i<lanes;i++)offsets.push((i/lanes-.5)*s.w*.88);
+    if(!one&&lanes>=4)offsets.push(-s.w*.25,s.w*.25);
+    if(!offsets.length)return [];
+    const out=[],pad=Math.min(.14,s.len*.18);
+    for(let d=pad;d+.08<s.len-pad;d+=.28){
+      const end=Math.min(d+.13,s.len-pad),m=(d+end)/2,x=s.a[0]+s.dx*m,y=s.a[1]+s.dy*m;
+      if([...nearby(x-.18,y-.18,x+.18,y+.18)].some(q=>q.r!==s.r&&motorRoad(q.r)&&Math.abs(q.dx*s.dx+q.dy*s.dy)<.90&&distance(q,x,y)<q.w/2+.12))continue;
+      for(const o of offsets)out.push({a:[s.a[0]+s.dx*d-s.dy*o,s.a[1]+s.dy*d+s.dx*o],b:[s.a[0]+s.dx*end-s.dy*o,s.a[1]+s.dy*end+s.dx*o],w:.018});
+    }
+    return out;
   }
   function custom(g,x,y){
     const i=g.idx(x,y);return g.road[i]&&!g.realRoad[i]&&!g.track[i]?g.road[i]:0;
   }
-  return {gameplay,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom};
+  return {gameplay,motorRoad,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,laneMarks};
 })();
 
 /* GTFS is route geometry, not a surveyed track plan. Join only compatible
@@ -146,5 +164,14 @@ const VehicleGeometry = (() => {
     const q=size(kind),dx=x-px,dy=y-py,ux=Math.cos(angle),uy=Math.sin(angle);
     return Math.abs(dx*ux+dy*uy)<q.l+pad&&Math.abs(-dx*uy+dy*ux)<q.w+pad;
   }
-  return {size,contains};
+  function roadClear(kind,x,y,angle){
+    const q=size(kind),ux=Math.cos(angle),uy=Math.sin(angle);
+    for(const a of [-q.l*.92,0,q.l*.92])for(const b of [-q.w*.92,0,q.w*.92]){
+      const px=x+ux*a-uy*b,py=y+uy*a+ux*b;
+      if(px<0||py<0||px>GRID||py>GRID)continue;
+      if(!StreetGeometry.carriageway(px,py,.008))return false;
+    }
+    return true;
+  }
+  return {size,contains,roadClear};
 })();
