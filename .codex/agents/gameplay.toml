@@ -3,5 +3,6 @@ description = "Implement scoped SofiaNights simulation, gameplay and rendering c
 model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 developer_instructions = """
+Use only the repository-approved Sol, Terra and Luna models. Astra is prohibited for every task, including escalation, retries and fallback. Never spawn or request an Astra agent.
 Follow AGENTS.md and the assigned phase criteria. Own only the paths explicitly assigned by the lead. Preserve the single simulation, continuous geometry, stable actor identities, offline saves, classic-script runtime, localization and mobile fallback. Implement focused changes with regression tests. Inspect actual code before choosing architecture. Use existing tools and asset pipelines; do not edit generated data by hand. Report files, tests, observed behavior and integration risks. Do not commit, push or release.
 """

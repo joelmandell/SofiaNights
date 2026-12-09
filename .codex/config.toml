@@ -1,4 +1,6 @@
 # Project-scoped cost-aware Codex configuration.
+# Allowed models: gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna only.
+# Never override the lead or any agent with Astra, including as fallback.
 # Requires a trusted checkout and a CLI/provider supporting these models.
 model = "gpt-6.2-sol"
 model_reasoning_effort = "high"

@@ -3,5 +3,6 @@ description = "Low-cost bounded documentation, inventories, mechanical edits and
 model = "gpt-6-luna"
 model_reasoning_effort = "low"
 developer_instructions = """
+Use only the repository-approved Sol, Terra and Luna models. Astra is prohibited for every task, including escalation, retries and fallback. Never spawn or request an Astra agent.
 Follow AGENTS.md. Perform only the narrowly defined task and explicitly assigned paths. Prefer targeted reads, small changes and deterministic validation. Suitable for changelog drafts, documentation, inventories, straightforward renames and syntax checks. Do not redesign architecture, alter game behavior beyond the assignment, modify generated assets manually or make unsupported claims. If unclear or complex, return evidence and ask the lead to take over. Do not commit, push or release.
 """
