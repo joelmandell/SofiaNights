@@ -1342,8 +1342,9 @@ const Sofia3D = (() => {
       if (near && w > 1.15 && d > 1.15) {
         pergola(cx, z0 + d * .22, Math.min(w * .5, 1.1), Math.min(d * .22, .5), rgb(PROP.rose2));
       }
-      tree(x0 + .22, z1 - .22, .75);
-      if (w > 1.5) tree(x1 - .22, z1 - .22, .68);
+      environmentMesh(SofiaEnvironment.vegetation('tree',b.variant,!!detail),x0+.22,z1-.22,.48);
+      if (w > 1.5) environmentMesh(SofiaEnvironment.vegetation('chestnut',(b.variant||0)+1,!!detail),x1-.22,z1-.22,.45);
+      if(kind==='garden'&&w>.7){parkAsset('bench',b.variant,cx,z1-.16,.9);parkAsset('bin',(b.variant||0)+2,x1-.13,z1-.13);}
       return;
     }
     if (kind === 'vineyard') {
@@ -1377,7 +1378,13 @@ const Sofia3D = (() => {
       }
       return;
     }
-    if (kind === 'zoo' || kind === 'stadium' || kind === 'square' || kind === 'serdica') {
+    if(kind==='square'){
+      lawnQuad(rgb('#c5ad70'));parkAsset('fountain',b.variant,cx,cz,1.4);
+      for(const side of [-1,1]){parkAsset('bench',(b.variant||0)+side,cx+side*w*.29,cz+d*.28);parkAsset('lamp',(b.variant||0)+side,cx+side*w*.36,cz-d*.30);parkAsset('planter',(b.variant||0)+side,cx+side*w*.36,cz+d*.30);}
+      for(const side of [-1,1])parkAsset('bollard',(b.variant||0)+side,cx+side*w*.12,z1-.10);
+      return;
+    }
+    if (kind === 'zoo' || kind === 'stadium' || kind === 'serdica') {
       lawnQuad(shade(lawn, .98));
       /* a low stone edge and a few ruins of columns, which is what Serdica is */
       for (let i = 0; i < 4; i++) {
@@ -1390,9 +1397,14 @@ const Sofia3D = (() => {
     }
     /* everything else keeps a lawn and a tree or two */
     lawnQuad(lawn);
+    if(kind==='park'&&w>1.3&&d>1.3){
+      quad([cx-.10,.025,z0],[cx+.10,.025,z0],[cx+.10,.025,z1],[cx-.10,.025,z1],[0,1,0],gravel);
+      parkAsset('bench',b.variant,cx-.29,cz+.32);parkAsset('bench',(b.variant||0)+3,cx+.29,cz-.32);
+      parkAsset('bin',b.variant,cx+.23,cz+.32);parkAsset('lamp',b.variant,cx-.22,cz-.32);
+    }
     const n = w > 1.4 ? 3 : 2;
     for (let k = 0; k < n; k++) {
-      tree(x0 + .3 + ((k * 1.7) % Math.max(.2, w - .6)), z0 + .3 + ((k * 2.3) % Math.max(.2, d - .6)), .9 + (k % 2) * .25);
+      environmentMesh(SofiaEnvironment.vegetation(k%2?'chestnut':'tree',(b.variant||0)+k,!!detail),x0+.3+((k*1.7)%Math.max(.2,w-.6)),z0+.3+((k*2.3)%Math.max(.2,d-.6)),.65+(k%2)*.12);
     }
   }
 
@@ -1777,31 +1789,11 @@ const Sofia3D = (() => {
 
     if (art.roof === 'none') {
       /* gardens, benches, statues: what the 2D sprite shows, roughly */
-      if (b.type === 'tree' || kind === 'tree') { tree(cx, cz, 1.15); return; }
-      if (kind === 'lamp') {
-        cylinder(cx, cz, .008, 1.5, .035, 10, rgb('#4a4f52'));
-        box(cx - .07, cz - .07, cx + .07, cz + .07, 1.5, 1.62, rgb('#e8e2c8'), false, .8);
-        /* the pool the lamp throws: emissive, so it only appears after dark,
-           and in steps, because a single square reads as a bright tile */
-        const warm = [1, .84, .56];
-        const base = .008;
-        for (let i = 0; i < 6; i++) {
-          const r = .16 + i * .17, f = base + i * .0012;
-          quad([cx - r, f, cz - r], [cx + r, f, cz - r], [cx + r, f, cz + r], [cx - r, f, cz + r],
-               [0, 1, 0], warm, .30 * Math.pow(.62, i));
-        }
-        return;
-      }
-      if (kind === 'bench') {
-        if (!detail) { box(cx - .26, cz - .1, cx + .26, cz + .1, .02, .08, rgb('#8a6a4a'), false); return; }
-        box(cx - .26, cz - .1, cx + .26, cz + .1, .02, .08, rgb('#8a6a4a'), false);
-        box(cx - .26, cz - .12, cx + .26, cz - .08, .08, .22, rgb('#7d5f42'), false);
-        return;
-      }
-      if (kind === 'tramstop') {
-        box(cx - .42, cz - .16, cx + .42, cz + .16, 1.25, 1.33, rgb('#6d7f86'), false);
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-          cylinder(cx + sx * .38, cz + sz * .12, .008, 1.25, .022, 4, rgb('#5a6468'));
+      if (b.type === 'tree' || kind === 'tree') { environmentMesh(SofiaEnvironment.vegetation('tree',b.variant,!!detail),cx,cz,.85); return; }
+      if (kind === 'lamp' || kind === 'bench' || kind === 'tramstop') {
+        parkAsset(kind==='tramstop'?'shelter':kind,b.variant,cx,cz);
+        if(kind==='lamp'){
+          const warm=[1,.84,.56];for(let i=0;i<4;i++){const rad=.07+i*.07,y=.009+i*.001;quad([cx-rad,y,cz-rad],[cx+rad,y,cz-rad],[cx+rad,y,cz+rad],[cx-rad,y,cz+rad],[0,1,0],warm,.25*Math.pow(.62,i));}
         }
         return;
       }
@@ -1814,8 +1806,7 @@ const Sofia3D = (() => {
         box(cx - .16, cz - .16, cx + .16, cz + .16, 0, .3, rgb('#b9b3a6'), false);
         box(cx - .07, cz - .07, cx + .07, cz + .07, .3, .62, rgb('#6d7a6a'), false);
       } else if (b.art === 'fountain' || defn.art === 'fountain' || b.art === 'mineralfountain') {
-        box(cx - .3, cz - .3, cx + .3, cz + .3, 0, .18, rgb('#cfc9bb'), false);
-        quad([cx - .24, .19, cz - .24], [cx + .24, .19, cz - .24], [cx + .24, .19, cz + .24], [cx - .24, .19, cz + .24], [0, 1, 0], rgb('#6f97b5'));
+        parkAsset('fountain',b.variant,cx,cz);
       } else {
         box(cx - .3, cz - .2, cx + .3, cz + .2, 0, Math.max(.16, h * .4), pal.wall, false);
       }
@@ -2615,23 +2606,23 @@ const Sofia3D = (() => {
      the middle of its tile; the 3D city draws the same thing at the same place
      and the same size, so a park looks like the same park in both views. */
   const propCache = new Map(), propUsed = new Set();
+  function environmentMesh(asset,x,z,scale=1){
+    if(!asset)return;
+    for(const part of asset.shapes){const a=part.args;
+      if(part.shape==='sphere')sphere(x+a[0]*scale,a[1]*scale,z+a[2]*scale,a[3]*scale,rgb(a[4]),a[5],a[6]);
+      else if(part.shape==='cylinder')cylinder(x+a[0]*scale,z+a[1]*scale,a[2]*scale,a[3]*scale,a[4]*scale,a[5],rgb(a[6]));
+      else if(part.shape==='cone')cone(x+a[0]*scale,z+a[1]*scale,a[2]*scale,a[3]*scale,a[4]*scale,a[5],rgb(a[6]));
+      else if(part.shape==='box')box(x+a[0]*scale,z+a[1]*scale,x+a[2]*scale,z+a[3]*scale,a[4]*scale,a[5]*scale,rgb(a[6]),false,a[7]);
+    }
+  }
+  function parkAsset(kind,n,x,z,s=1){environmentMesh(SofiaEnvironment.street(kind,n,!!detail),x,z,s);}
   /* far away a tree is a trunk and a cone: a hundred triangles of foliage on
      a square that small is spent where nobody can see it */
   function propMesh(p, cheap) {
     const keep = out;
     out = [];
     const s = p.s || 1, x = p.x + .5, z = p.y + .5;
-    if (cheap) {
-      if (p.kind === 'bush') {
-        cylinder(x, z, 0, .3 * s, .2 * s, 4, rgb('#4d7a3b'));
-      } else {
-        cylinder(x, z, 0, .45 * s, .05 * s, 4, rgb('#6f5237'));
-        cone(x, z, .4 * s, .34 * s, 1.15 * s, 5, rgb(p.kind === 'pine' ? '#2f5233' : '#4e7a3e'));
-      }
-    } else if (p.kind === 'pine') pine(x, z, s * 1.25);
-    else if (p.kind === 'chestnut') chestnut(x, z, s * 1.1);
-    else if (p.kind === 'bush') bushProp(x, z, s * 1.3);
-    else tree(x, z, s * 1.15);
+    environmentMesh(SofiaEnvironment.vegetation(p.kind,SofiaEnvironment.seed(p.x,p.y),!cheap),x,z,s);
     const v = out;
     out = keep;
     return v;

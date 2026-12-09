@@ -46,3 +46,9 @@ This is a procedural rig and pose interpolation foundation, not imported skinned
 - Near pedestrians can blend standing and adjacent gait poses in an optional WebGL vertex shader with the same lighting, fog and material pipeline as the CPU path. Up to six nearby actors use static cached pose buffers; a 12 MiB LRU cache pins current-frame buffers and releases expired buffers or all buffers on view stop. Shader/space failures retain the original CPU blend. This is GPU morph/pose interpolation, not a weighted skeletal GLB skin renderer.
 - Frame diagnostics include GPU actor count, GPU vertices, cache bytes and uploads. The CPU path remains for the remaining crowd. No device performance claims until tested.
 - Refined first-person height relative to the updated car profile. Full street furniture and shop scale calibration remains open.
+
+## Vegetation and street furniture (sixth slice)
+
+- 18 original vegetation recipes in linden, chestnut, conifer and shrub families. Near foliage has multiple rounded crowns and visible trunks; far geometry uses fewer lobes and segments. Existing vegetation positions select stable recipes, with no change to the road mask.
+- 42 furniture recipes (six each of benches, lamps, shelters, bins, planters, bollards and fountains). Dedicated decorations and the park/garden/plaza geometry use them; automatic transit stop placement remains unchanged. New decoration variants reuse the saved variant field. Furniture remains inside existing plots, rather than introducing obstacles on the pedestrian network.
+- These are procedural authored recipes, not scans or imported models of specific Sofia street furniture. The 2D board remains on its legacy artwork. Contract tests check all 60 unique recipes and near/far geometry parameters.

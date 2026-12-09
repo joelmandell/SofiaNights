@@ -29,6 +29,7 @@ jobs:
           node tools/test-homes.js
           node tools/test-vehicleassets.js
           node tools/test-posecache.js
+          node tools/test-environment.js
   visual:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

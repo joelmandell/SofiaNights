@@ -423,7 +423,7 @@ class Game {
     const turns = this.turnsFor(d.buildTime || 0);
     const b = {
       id: this.nextId++, type, x, y, w: d.size[0], h: d.size[1], level: 1,
-      variant: (hash2(x * 3, y * 7) * (d.cat==='home'?6:3)) | 0,
+      variant: (hash2(x * 3, y * 7) * (d.cat==='home'||['tree','bench','lamp','tramstop','fountain','garden','park','square'].includes(type)?6:3)) | 0,
       builtTurn: this.turn,
       buildEnd: this.turn + turns,
       state: turns > 0 ? 'build' : 'idle',
