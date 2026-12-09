@@ -48,6 +48,7 @@ jobs:
           node tools/test-posecache.js
           node tools/test-environment.js
           node tools/test-imported-actors.js
+          node tools/phase2-inventory.js
           python3 -m py_compile tools/actor_export.py tools/peds/human.py tools/cars/vehicle.py
       - name: Install browser for visual smoke
         run: |

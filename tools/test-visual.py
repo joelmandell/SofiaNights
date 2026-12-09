@@ -128,6 +128,23 @@ async def run(out, baseline):
               p.idle=false;r.peds.push(p);
             }""")
             await capture('phase2-walker-walk','#gl3d',True)
+            # Controlled close action actor, not a random tourist encounter.
+            await pg.evaluate("""() => {
+              const q=SofiaWalk.pose,r=__sn.renderer,p=r.makePed(q.x+Math.sin(q.heading)*.68,q.y-Math.cos(q.heading)*.68);
+              p.seed=.12;p.state='photo';p.timer=20;p.photo=20;p.photoBlend=1;p.sp=0;p.gait=0;
+              r.peds.push(p);window.__phase2ActionPed=p;
+            }""")
+            await pg.wait_for_function("Sofia3D.diag.crowd.rig.actionSkinnedActors>0",timeout=30000)
+            await capture('phase2-weighted-photo','#gl3d',True)
+            assert (await pg.evaluate('Sofia3D.diag.crowd.rig')).get('actionSkinnedActors',0)>0,'photo did not preserve weighted actor'
+            await pg.evaluate("""() => {
+              const p=window.__phase2ActionPed;p.photo=0;p.photoBlend=0;p.state='walk';p.timer=0;
+              p.tx=p.x;p.ty=p.y;p.umbrellaBlend=1;__sn.game.weather='rain';
+            }""")
+            await pg.wait_for_function("Sofia3D.diag.crowd.rig.actionSkinnedActors>0",timeout=30000)
+            await capture('phase2-weighted-umbrella','#gl3d',True)
+            assert (await pg.evaluate('Sofia3D.diag.crowd.rig')).get('actionSkinnedActors',0)>0,'umbrella did not preserve weighted actor'
+            await pg.evaluate("() => {__sn.game.weather='clear';window.__phase2ActionPed.gone=true;delete window.__phase2ActionPed;}")
             await pg.evaluate('__sn.UI.exitFirstPerson()')
             after=await pg.evaluate("""() => ({
               camera:{...Sofia3D.cam},

@@ -2,7 +2,7 @@ name: Phase 1 quality checks
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'tools/test-*.js', 'tools/test-*.py', 'tools/phase1-fixtures.js', '.github/workflows/quality.yml']
+    paths: ['game/**', 'tools/test-*.js', 'tools/test-*.py', 'tools/phase1-fixtures.js', 'tools/phase2-inventory.js', '.github/workflows/quality.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -31,7 +31,14 @@ jobs:
           node tools/test-posecache.js
           node tools/test-environment.js
           node tools/test-imported-actors.js
+          node tools/phase2-inventory.js
           python3 -m py_compile tools/actor_export.py tools/peds/human.py tools/cars/vehicle.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase2-inventory
+          path: dist/phase2-inventory.json
+          if-no-files-found: warn
   visual:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
