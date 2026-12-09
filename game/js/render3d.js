@@ -1918,7 +1918,13 @@ const Sofia3D = (() => {
       }
       for(const [a,b] of pieces){
         if(walk)ribbon(a,b,s.w+walk*2,.014,GROUND.kerb,-.35);
-        ribbon(a,b,s.w,.030,col,-.72);
+        if(StreetGeometry.motorRoad(s.r))ribbon(a,b,s.w,.030,col,-.72);
+        else ribbon(a,b,s.w,.018,rgb('#9d9587'),-.35);
+      }
+      if(StreetGeometry.motorRoad(s.r))for(const m of StreetGeometry.laneMarks(s)){
+        const line=StreetGeometry.clip(m.a,m.b,x0,z0,x1,z1);if(!line)continue;
+        const [a,b]=line,nx=-s.dy*m.w*.5,nz=s.dx*m.w*.5;
+        quad([a[0]-nx,.039,a[1]-nz],[a[0]+nx,.039,a[1]+nz],[b[0]+nx,.039,b[1]+nz],[b[0]-nx,.039,b[1]-nz],[0,1,0],rgb('#d7d4c6'),-.2);
       }
     }
   }
@@ -2567,25 +2573,38 @@ const Sofia3D = (() => {
     cx /= cl; cy /= cl; cz /= cl;
     const dx = cy * uz - cz * uy, dy = cz * ux - cx * uz, dz = cx * uy - cy * ux;
     const f = flat || 1, sd = sun.dir;
-    const n = sides || 4;
+    const n = Math.max(10,sides||10);
     /* a square section is a box on end; six or eight read as a limb. The
        radius is stretched by 1/cos so a six-sided shin is as thick as the
        four-sided one it replaces, corner to corner */
-    const rr = 1 / Math.cos(Math.PI / n);
-    const A = [], B = [];
-    for (let i = 0; i < n; i++) {
-      const t = (i + .5) * 6.2832 / n;
-      const sx = Math.cos(t) * rr, sz = Math.sin(t) * rr;
-      A.push([a[0] + (cx * sx + dx * sz) * w0, a[1] + (cy * sx + dy * sz) * w0 * f, a[2] + (cz * sx + dz * sz) * w0]);
-      B.push([b[0] + (cx * sx + dx * sz) * w1, b[1] + (cy * sx + dy * sz) * w1 * f, b[2] + (cz * sx + dz * sz) * w1]);
+    const A=[],B=[],N=[];
+    for(let i=0;i<n;i++){
+      const t=i*Math.PI*2/n,sx=Math.cos(t),sz=Math.sin(t);
+      const px=cx*sx*f+dx*sz,py=cy*sx*f+dy*sz,pz=cz*sx*f+dz*sz;
+      A.push([a[0]+px*w0,a[1]+py*w0,a[2]+pz*w0]);
+      B.push([b[0]+px*w1,b[1]+py*w1,b[2]+pz*w1]);
+      let nx=cx*sx/f+dx*sz,ny=cy*sx/f+dy*sz,nz=cz*sx/f+dz*sz;
+      const nl=Math.hypot(nx,ny,nz)||1;
+      N.push([nx/nl,ny/nl,nz/nl]);
     }
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const mx = (A[i][0] + A[j][0]) * .5 - a[0], my = (A[i][1] + A[j][1]) * .5 - a[1], mz = (A[i][2] + A[j][2]) * .5 - a[2];
-      const ml = Math.hypot(mx, my, mz) || 1;
-      const nx = mx / ml, ny = my / ml, nz = mz / ml;
-      const lit = .8 + .28 * Math.max(0, nx * sd[0] + ny * sd[1] + nz * sd[2]);
-      quad(A[i], A[j], B[j], B[i], [nx, ny, nz], shade(col, lit));
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      triN(A[i],N[i],A[j],N[j],B[j],N[j],col);
+      triN(A[i],N[i],B[j],N[j],B[i],N[i],col);
+    }
+  }
+
+  // Rounded head/face volumes with smooth vertex normals, not faceted cubes.
+  function pedEllipsoid(x,y,z,rx,ry,rz,col,segments=12,rings=8){
+    const sample=(i,j)=>{
+      const t=-Math.PI/2+i*Math.PI/rings,a=j*Math.PI*2/segments,c=Math.cos(t);
+      const u=c*Math.cos(a),v=Math.sin(t),w=c*Math.sin(a),l=Math.hypot(u/rx,v/ry,w/rz)||1;
+      return [[x+u*rx,y+v*ry,z+w*rz],[u/rx/l,v/ry/l,w/rz/l]];
+    };
+    for(let i=0;i<rings;i++)for(let j=0;j<segments;j++){
+      const a=sample(i,j),b=sample(i,j+1),c=sample(i+1,j+1),d=sample(i+1,j);
+      triN(a[0],a[1],b[0],b[1],c[0],c[1],col);
+      triN(a[0],a[1],c[0],c[1],d[0],d[1],col);
     }
   }
 
@@ -2619,26 +2638,33 @@ const Sofia3D = (() => {
   const pedMeshes = new WeakMap();
   let pedScratch = [];
   function walkerMesh(p) {
-    const d = dressFor(p);
-    const ph = ((p.ph / 6.2832) % 1 + 1) % 1;
-    const pose = Math.round(ph * 12) % 12;
-    const key = pose + '|' + d.key + '|' + (p.idle ? 'i' : 'w') + '|' + (p.photo > 0 ? 'p' : '-');
-    const m = pedMeshes.get(p);
-    if (m && m.key === key) return m.v;
-    const keep = out;
-    pedScratch.length = 0;
-    out = pedScratch;
-    person(p);
-    out = keep;
-    const v = new Float32Array(pedScratch);
-    pedMeshes.set(p, { key, v });
-    return v;
+    const d=dressFor(p),phase=((p.ph/(2*Math.PI))%1+1)%1*20;
+    const gait=Math.round((p.gait??(p.idle?0:1))*4)/4;
+    const base=d.key+'|'+gait+'|'+(p.photo>0?'p':'-');
+    let cache=pedMeshes.get(p);
+    if(!cache||cache.base!==base){cache={base,frames:new Map()};pedMeshes.set(p,cache);}
+    function frame(i){
+      i=(i+20)%20;
+      if(cache.frames.has(i))return cache.frames.get(i);
+      const keep=out;pedScratch.length=0;out=pedScratch;
+      // Canonical forward +Z. Apply the actual continuously changing heading
+      // at emission, never bake direction into a cached gait pose.
+      person({...p,fx:0,fy:1,ph:i*2*Math.PI/20,gait,idle:gait===0});
+      out=keep;
+      const v=new Float32Array(pedScratch);cache.frames.set(i,v);
+      return v;
+    }
+    const i=Math.floor(phase);
+    return {a:frame(i),b:gait===0?frame(i):frame(i+1),t:phase-i};
   }
 
   /* one walker's worth of vertices, moved to where it is standing */
   let pedBuf = new Float32Array(1 << 16), pedN = 0, pedVBO = null;
-  function emitWalker(v, x, z) {
-    const need = pedN + v.length;
+  function emitWalker(mesh,x,z,p) {
+    const v=mesh.a,w=mesh.b,t=v.length===w.length?mesh.t:0;
+    const yaw=Math.atan2(p.fx||0,p.fy??1),co=Math.cos(yaw),si=Math.sin(yaw);
+    const y0=StreetGeometry.carriageway(x,z)?.033:.014;
+    const need=pedN+v.length;
     if (need > pedBuf.length) {
       let n = pedBuf.length * 2;
       while (n < need) n *= 2;
@@ -2649,8 +2675,9 @@ const Sofia3D = (() => {
     const b = pedBuf;
     let j = pedN;
     for (let i = 0; i < v.length; i += 10) {
-      b[j] = v[i] + x; b[j + 1] = v[i + 1]; b[j + 2] = v[i + 2] + z;
-      b[j + 3] = v[i + 3]; b[j + 4] = v[i + 4]; b[j + 5] = v[i + 5];
+      const px=lerp(v[i],w[i],t),pz=lerp(v[i+2],w[i+2],t),nx=lerp(v[i+3],w[i+3],t),nz=lerp(v[i+5],w[i+5],t);
+      b[j]=x+px*co+pz*si;b[j+1]=y0+lerp(v[i+1],w[i+1],t);b[j+2]=z-px*si+pz*co;
+      b[j+3]=nx*co+nz*si;b[j+4]=lerp(v[i+4],w[i+4],t);b[j+5]=-nx*si+nz*co;
       b[j + 6] = v[i + 6]; b[j + 7] = v[i + 7]; b[j + 8] = v[i + 8]; b[j + 9] = v[i + 9];
       j += 10;
     }
@@ -2672,12 +2699,11 @@ const Sofia3D = (() => {
     const wool = rgb(WOOL[(sd * 61 | 0) % WOOL.length]);
     const body = d.coat ? shade(shirt, .84) : shirt;
     const sleeveCol = shade(body, .78);
-    const fx = p.fx || 0, fz = p.fy || 1;
-    const rx = -fz, rz = fx;
-    const moving = !p.idle;
-    const amp = moving ? 1 : .16;
+    const fx=p.fx||0,fz=p.fy??1;
+    const rx=-fz,rz=fx;
+    const amp=p.gait??(p.idle?0:1),moving=amp>.01;
     const sw = Math.sin(p.ph) * amp;
-    const bob = moving ? Math.abs(Math.cos(p.ph)) * .014 * k : 0;
+    const bob=amp*(1-Math.cos(p.ph*2))*.006*k;
     const hipY = .47 * k + bob, shY = .78 * k + bob;
     const hipW = .080 * k, shW = .102 * k;
 
@@ -2701,22 +2727,22 @@ const Sofia3D = (() => {
       limb([x, hipY - .135 * k, z], [x, hipY + .035 * k, z], hipW * 1.20, hipW * .96, dress, .74, rx, rz, 8);
     }
 
-    /* legs: hip to knee to ankle, the knee bending as the leg comes forward */
-    for (const s of [-1, 1]) {
-      const phase = s > 0 ? sw : -sw;
-      const hx = x + rx * hipW * .55 * s, hz = z + rz * hipW * .55 * s;
-      const th = phase * .62;
-      const kx = hx + fx * Math.sin(th) * .235 * k, ky = hipY - Math.cos(th) * .235 * k;
-      const kz = hz + fz * Math.sin(th) * .235 * k;
-      const sh = th - Math.max(0, phase) * .75;
-      const ay = Math.max(.030 * k, ky - Math.cos(sh) * .215 * k);
-      const ax = kx + fx * Math.sin(sh) * .215 * k, az = kz + fz * Math.sin(sh) * .215 * k;
-      limb([hx, hipY, hz], [kx, ky, kz], .050 * k, .040 * k, trouser, .95, undefined, undefined, 6);
-      limb([kx, ky, kz], [ax, ay, az], .038 * k, .030 * k, trouser, .95, undefined, undefined, 6);
-      /* the shoe points where the walker is going, and has a toe */
-      limb([ax - fx * .022 * k, .021 * k, az - fz * .022 * k],
-           [ax + fx * .048 * k, .021 * k, az + fz * .048 * k], .026 * k, .022 * k, shoe, 1.15, undefined, undefined, 6);
-      sphere(ax + fx * .052 * k, .020 * k, az + fz * .052 * k, .020 * k, shoe, 5, 3);
+    /* Two-bone leg IK: stance feet remain on the pavement, swing feet
+       lift and travel forward. The gait is tied to actual travelled distance. */
+    for(const s of [-1,1]){
+      const phase=p.ph+(s>0?0:Math.PI),hx=rx*hipW*.55*s,hz=rz*hipW*.55*s;
+      const stride=-Math.cos(phase)*.140*k*amp,lift=Math.max(0,Math.sin(phase))*.070*k*amp;
+      const ay=.046*k+lift,ax=hx+fx*stride,az=hz+fz*stride;
+      const drop=hipY-ay,len=Math.max(.001,Math.hypot(drop,stride));
+      const A=.235*k,B=.225*k,reach=Math.min(len,A+B-.001*k);
+      const along=(A*A-B*B+reach*reach)/(2*reach),bend=Math.sqrt(Math.max(0,A*A-along*along));
+      const forward=stride/len*along+drop/len*bend,down=drop/len*along-stride/len*bend;
+      const kx=hx+fx*forward,ky=hipY-down,kz=hz+fz*forward;
+      limb([hx,hipY,hz],[kx,ky,kz],.049*k,.039*k,trouser,.90,undefined,undefined,10);
+      limb([kx,ky,kz],[ax,ay,az],.039*k,.028*k,trouser,.90,undefined,undefined,10);
+      pedEllipsoid(ax+fx*.025*k,.022*k+lift,az+fz*.025*k,.031*k,.022*k,.064*k,shoe,10,5);
+      // A contrasting sole makes foot contact legible at street level.
+      pedEllipsoid(ax+fx*.025*k,.008*k+lift,az+fz*.025*k,.032*k,.008*k,.065*k,rgb('#565358'),10,4);
     }
 
     /* arms: the sleeve to the elbow, then the forearm, swinging against the
@@ -2742,13 +2768,16 @@ const Sofia3D = (() => {
     /* neck and head: a short neck and a head that is a head, not a column */
     limb([x, shY - .004 * k, z], [x, shY + .042 * k, z], .030 * k, .027 * k, skin, 1, undefined, undefined, 6);
     const hy = shY + .100 * k;
-    sphere(x, hy, z, .052 * k, skin, 8, 6);
+    pedEllipsoid(x,hy,z,.052*k,.067*k,.055*k,skin,16,10);
+    pedEllipsoid(x,hy-.030*k,z+.012*k,.042*k,.037*k,.045*k,skin,12,7);
+    for(const side of [-1,1])pedEllipsoid(side*.052*k,hy-.005*k,0,.011*k,.019*k,.013*k,shade(skin,.94),8,5);
+    pedEllipsoid(0,hy-.002*k,.053*k,.013*k,.016*k,.012*k,shade(skin,1.04),10,6);
     /* a face on the front of it: two eyes and a mouth. Small enough that a
        head forty pixels tall reads as a face and not as a mask */
-    const eyx = x + fx * .050 * k, eyz = z + fz * .050 * k;
+    const eyx=x+fx*.048*k,eyz=z+fz*.048*k;
     const ink = rgb('#3a3129');
     for (const s of [-1, 1]) {
-      sphere(eyx + rx * .017 * k * s, hy + .012 * k, eyz + rz * .017 * k * s, .0062 * k, ink, 4, 3);
+      pedEllipsoid(eyx+rx*.018*k*s,hy+.014*k,eyz+rz*.018*k*s,.008*k,.004*k,.005*k,ink,8,4);
     }
     box(x + fx * .050 * k - .011 * k, z + fz * .050 * k - .011 * k,
         x + fx * .050 * k + .011 * k, z + fz * .050 * k + .011 * k,
@@ -2782,6 +2811,12 @@ const Sofia3D = (() => {
            .020 * k, .017 * k, shade(wool, .96), .55);
     }
 
+    // Collar/lapels and a central jacket seam, modelled as small raised details.
+    if(d.coat){
+      const seam=shade(body,.65);
+      limb([0,shY-.045*k,.061*k],[0,hipY-.12*k,.063*k],.006*k,.006*k,seam,.6,undefined,undefined,10);
+      for(const s of [-1,1])limb([s*.034*k,shY-.014*k,.046*k],[s*.014*k,shY-.12*k,.066*k],.017*k,.009*k,shade(body,1.15),.42,undefined,undefined,10);
+    }
     /* what the walker carries: a shoulder bag on one side, a shopping bag on
        the other, and a camera up to the face when it is taking the picture */
     if (d.bag) {
@@ -3141,12 +3176,14 @@ const Sofia3D = (() => {
     pedSpriteV.push(D[0], D[1], D[2], 0, 0);
   }
 
+  const meshPed=p=>firstPerson()||Math.hypot(p.x-cam.tx,p.y-cam.tz)<Math.max(3,Math.min(8,cam.dist*.32));
   function drawPedSprites(mvp) {
     if (firstPerson() || !pedSpriteProg || PED_SHEET.ready < PED_SHEET.n || !renderer) { pedSpriteV.length = 0; return; }
     pedSpriteV.length = 0;
     const bySheet = [];
     for (const p of renderer.peds) {
       if (p.state === 'inside' || p.gone || p.boarding) continue;
+      if(meshPed(p))continue;
       const sheet = pedSheet(p);
       const yaw = Math.atan2(p.fx || 0, p.fy === undefined ? 1 : p.fy);
       const col = pedColumn(p);
@@ -3714,17 +3751,18 @@ const Sofia3D = (() => {
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.gone || p.boarding) continue;
-        if (sprites) continue;
-        const far = Math.hypot(p.x - cam.tx, p.y - cam.tz) > nearR;
-        /* every fifth walker has company: a crew, a couple, a pair of friends */
-        const pair = !firstPerson() && (i++ % 5) === 2;
+        if(sprites&&!meshPed(p))continue;
+        const distance=Math.hypot(p.x-cam.tx,p.y-cam.tz);
+        if(firstPerson()&&distance>32)continue;
+        const far=distance>nearR;
+        const pair=false;
         if (ext && far) {
           pushPerson(p, 0, 0);
           if (pair) pushPerson(p, .13, .13);
         } else {
           const mesh = walkerMesh(p);
-          emitWalker(mesh, p.x, p.y);
-          if (pair) emitWalker(mesh, p.x + .13, p.y + .13);
+          emitWalker(mesh,p.x,p.y,p);
+          if (pair) emitWalker(mesh,p.x+.13,p.y+.13,p);
         }
       }
     }

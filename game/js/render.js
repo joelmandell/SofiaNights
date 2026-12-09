@@ -259,7 +259,7 @@ class Renderer {
     return {
       x, y, tx: t.x, ty: t.y,
       state: 'walk', dest: null, qSlot: -1, timer: 0, tourist: Math.random() < .18,
-      sp: .5 + Math.random() * .6, ph: Math.random() * 6.28,
+      sp:.40+Math.random()*.26,ph:Math.random()*6.28,gait:0,
       /* how close it got to its target, and how long it has been stuck there:
          a crowd that closes round a door must not hold anyone for ever */
       prog: Infinity, stuck: 0, qStuck: 0,
@@ -623,7 +623,12 @@ class Renderer {
     this.buildPedGrid();
     for (const p of this.peds) {
       if (p.boarding && (Math.hypot(p.tx - p.x, p.ty - p.y) < .1 || (p.boardT = (p.boardT || 0) + dt) > 4)) { p.gone = true; continue; }
-      this.updatePed(p, dt);
+      const x=p.x,y=p.y;
+      this.updatePed(p,dt);
+      const moved=Math.hypot(p.x-x,p.y-y),speed=moved/Math.max(.001,dt);
+      const gait=Math.min(1,speed/.40);
+      p.gait=(p.gait||0)+(gait-(p.gait||0))*(1-Math.exp(-dt*12));
+      p.idle=p.gait<.04;
     }
     this.separatePeds(dt);
     for (const f of this.flashes) f.t += dt;
@@ -931,10 +936,14 @@ class Renderer {
           c.strokeStyle='#b6b0a4';c.lineWidth=rec.w[cls]+walk*2;c.stroke(rec.paths[cls]);
         }
         for(const cls of Object.keys(rec.paths)){
-          c.strokeStyle='#54565a';c.lineWidth=rec.w[cls];c.stroke(rec.paths[cls]);
+          c.strokeStyle=/^(pedestrian|service)\|/.test(cls)?'#9d9587':'#54565a';c.lineWidth=rec.w[cls];c.stroke(rec.paths[cls]);
         }
       }
     }
+    c.strokeStyle='#d7d4c6';c.lineWidth=.018;c.lineCap='butt';
+    const marks=new Path2D();
+    for(const s of StreetGeometry.nearby(r.x0,r.y0,r.x1,r.y1))for(const m of StreetGeometry.laneMarks(s)){marks.moveTo(...m.a);marks.lineTo(...m.b);}
+    c.stroke(marks);
     c.restore();
   }
 
@@ -1447,7 +1456,7 @@ class Renderer {
     }
     steer=Math.max(-.7,Math.min(.7,steer*.38));
     const ux=dx-dy*steer,uy=dy+dx*steer,l=Math.hypot(ux,uy)||1;
-    const alpha=1-Math.exp(-dt*8);
+    const alpha=1-Math.exp(-dt*6);
     p.vx=(p.vx||0)+(ux/l*speed-(p.vx||0))*alpha;
     p.vy=(p.vy||0)+(uy/l*speed-(p.vy||0))*alpha;
     const step=Math.min(d,Math.hypot(p.vx,p.vy)*dt),v=Math.hypot(p.vx,p.vy)||1;
@@ -1470,7 +1479,7 @@ class Renderer {
       const a=Math.atan2(p.fy??1,p.fx||0),b=Math.atan2(my,mx);
       const turn=a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-dt*10));
       p.fx=Math.cos(turn);p.fy=Math.sin(turn);
-      p.x=nx;p.y=ny;p.ph+=moved*10;
+      p.x=nx;p.y=ny;p.ph=(p.ph+moved*(Math.PI*2/.32))%(Math.PI*2);
       p.wait=0;p.waitFor='';
     }else p.waitFor='';
     if(p.off>0)p.off=Math.max(0,p.off-dt);
