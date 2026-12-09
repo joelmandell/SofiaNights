@@ -1652,11 +1652,11 @@ const Sofia3D = (() => {
 
   // Shop silhouettes follow the build-menu illustrations, not the house template.
   const SHOP_STYLE={
-    bakery:{label:'БАНИЦА',wall:'#f4e7cd',roof:'#b05a3e',trim:'#a9442d',stripe:'#fff0cc',h:.57,shape:'gable'},
-    cafe:{label:'КАФЕНЕ',wall:'#e9d2b1',roof:'#79513e',trim:'#65402e',stripe:'#e8c99a',h:.61,shape:'hip'},
-    grocery:{label:'МАГАЗИН',wall:'#e4e6d8',roof:'#626e61',trim:'#39734f',stripe:'#e6efd9',h:.67,shape:'flat'},
-    kiosk:{label:'БУДКА',wall:'#e7dfcd',roof:'#637b70',trim:'#688958',stripe:'#f2d89a',h:.43,shape:'flat'},
-    pharmacy:{label:'АПТЕКА',wall:'#f0f1e8',roof:'#7a9188',trim:'#267b53',stripe:'#e6f4e8',h:.68,shape:'flat'}
+    bakery:{label:'БАНИЦА',wall:'#f0dcb6',roof:'#b05a3e',trim:'#d9613f',stripe:'#f6ecd8',h:.57,shape:'gable'},
+    cafe:{label:'КАФЕНЕ',wall:'#e8d7b5',roof:'#9a5a42',trim:'#d9584a',stripe:'#f6ecdb',h:.45,shape:'gable'},
+    grocery:{label:'МАГАЗИН',wall:'#f0e0c0',roof:'#a8a08c',trim:'#3f7a45',stripe:'#f2e7cf',h:.56,shape:'flat'},
+    kiosk:{label:'ВЕСТНИЦИ',wall:'#eadcbb',roof:'#7d5b45',trim:'#c94f45',stripe:'#f5ead6',h:.43,shape:'gable'},
+    pharmacy:{label:'АПТЕКА',wall:'#f4f1e8',roof:'#b8b4a8',trim:'#2f7a4f',stripe:'#f4f1e8',h:.58,shape:'flat'}
   };
   function shopFacing(b){
     const cx=b.x+b.w/2,cz=b.y+b.h/2,f=StreetGeometry.frontage(cx,cz);
@@ -1670,7 +1670,7 @@ const Sofia3D = (() => {
     const kind=(BUILDINGS[b.type]||{}).art||b.type,style=SHOP_STYLE[kind];
     if(!style)return null;
     const angle=shopFacing(b),swap=Math.abs(Math.sin(angle))>.5;
-    return {kind,style,cx:b.x+b.w/2,cz:b.y+b.h/2,angle,w:(swap?b.h:b.w)*.76,d:(swap?b.w:b.h)*.60,h:style.h+Math.min(.10,((b.level||1)-1)*.04)};
+    return {kind,style,cx:b.x+b.w/2,cz:b.y+b.h/2,angle,w:(swap?b.h:b.w)*(kind==='cafe'?.64:kind==='kiosk'?.68:.84),d:(swap?b.w:b.h)*(kind==='cafe'?.42:.65),h:style.h+Math.min(.10,((b.level||1)-1)*.04)};
   }
   function shopMesh(b,q){
     const {kind,style,cx,cz,angle,w,d,h}=q;
@@ -1699,7 +1699,7 @@ const Sofia3D = (() => {
     }
     const mid=(a+c)/2;front(mid-.009,mid+.009,.14,h-.15,trim,0,.045);
     // Full-width striped sloping canvas canopy: instantly recognizable bakery.
-    const awning=kind==='bakery'||kind==='cafe'||kind==='grocery';
+    const awning=kind!=='cafe';
     if(awning)for(let i=0;i<8;i++){
       const a=x0-.02+(w+.04)*i/8,c=x0-.02+(w+.04)*(i+1)/8,col=i%2?stripe:trim;
       quad([a,h-.09,z1+.015],[c,h-.09,z1+.015],[c,h-.19,z1+.16],[a,h-.19,z1+.16],[0,.78,.62],col);
@@ -1712,9 +1712,23 @@ const Sofia3D = (() => {
       box(x0+.07,z0+.04,x0+.22,z0+.19,h+.28,h+.32,rgb('#694d40'),false);
     }
     if(kind==='cafe'){
-      const tx=x0+.11,tz=z1+.19;
-      cylinder(tx,tz,.025,.13,.013,8,rgb('#53463b'));cylinder(tx,tz,.13,.15,.09,12,rgb('#9d6d48'));
-      for(const side of [-1,1])box(tx+side*.12-.035,tz-.035,tx+side*.12+.035,tz+.035,.025,.085,trim,false);
+      box(-.43,-.02,.43,.43,.005,.023,rgb('#dccbaa'),false);
+      for(const [tx,tz,tone] of [[-.23,.24,'#d9584a'],[.23,.24,'#3f7a6a']]){
+        cylinder(tx,tz,.025,.15,.013,8,rgb('#53463b'));
+        cylinder(tx,tz,.13,.15,.075,12,rgb('#9d6d48'));
+        cylinder(tx,tz,.15,.35,.009,8,rgb('#7d6a54'));
+        for(let i=0;i<12;i++){
+          const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
+          tri([tx,.39,tz],[tx+.16*Math.cos(a),.31,tz+.16*Math.sin(a)],[tx+.16*Math.cos(b),.31,tz+.16*Math.sin(b)],[0,1,0],rgb(i%2?tone:'#f6ecdb'));
+        }
+        for(const side of [-1,1])box(tx+side*.11-.028,tz-.03,tx+side*.11+.028,tz+.03,.025,.085,rgb('#8d765b'),false);
+      }
+    }
+    if(kind==='grocery'){
+      for(const [x,col] of [[x0+.09,'#e2553c'],[x0+.23,'#f0b53f']]){
+        box(x-.056,z1+.17,x+.056,z1+.26,.025,.075,rgb('#946f48'),false);
+        for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(x-.044+i*.032,z1+.177+j*.035,x-.018+i*.032,z1+.203+j*.035,.075,.103,rgb(col),false);
+      }
     }
     if(kind==='pharmacy'){
       box(x1-.15,z1+.035,x1-.085,z1+.075,h+.035,h+.20,rgb('#51bd81'),false,.6);
@@ -3064,7 +3078,7 @@ const Sofia3D = (() => {
     elevateVehicle(start,ds,commercial?1.85:2.05,.038);
   }
 
-  const DECAL = { cols: 16, rows: 16, cell: 64, map: new Map(), tex: null };
+  const DECAL = { cols: 32, rows: 32, cell: 64, map: new Map(), tex: null };
   /* ---------- the crowd, as baked sprites ---------- */
   /* Each sheet is eight rows of directions by nine columns: eight frames of a
      walk and one standing pose. The figures were modelled, dressed and walked
@@ -3477,7 +3491,7 @@ const Sofia3D = (() => {
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
-    const nums=[...new Set([...Object.keys(SHOP_STYLE).map(k=>'shop:'+k),...TRAM_ROUTES.map(r=>String(r.num)),...Object.values(typeof SOFIA_TRANSIT_ROUTES==='undefined'?{}:SOFIA_TRANSIT_ROUTES||{}).map(r=>String(r.num)),...(typeof SOFIA_BUS==='undefined'?[]:SOFIA_BUS.map(r=>String(r.n)))])].slice(0,DECAL.cols*DECAL.rows);
+    const nums=[...new Set([...Object.keys(SHOP_STYLE).map(k=>'shop:'+k),...TRAM_ROUTES.map(r=>String(r.num)),...Object.values(typeof SOFIA_TRANSIT_ROUTES==='undefined'?{}:SOFIA_TRANSIT_ROUTES||{}).map(r=>String(r.num)),...(typeof SOFIA_BUS==='undefined'?[]:SOFIA_BUS.map(r=>String(r.n)))])].slice(0,256);
     DECAL.map.clear();
     nums.forEach((n, i) => {
       const cx = (i % DECAL.cols) * S, cy = ((i / DECAL.cols) | 0) * S;
@@ -3503,6 +3517,21 @@ const Sofia3D = (() => {
       c.textBaseline = 'middle';
       c.fillText(n,cx+S/2,cy+S/2+1,S-9);
     });
+    // Reserve route-number cells. Street plaques span two cells (128x64).
+    const names=[...new Set(StreetGeometry.signSites().map(s=>s.name))].sort();
+    names.slice(0,(DECAL.cols*DECAL.rows-256)/2).forEach((name,i)=>{
+      const cell=256+i*2,cx=(cell%DECAL.cols)*S,cy=Math.floor(cell/DECAL.cols)*S;
+      DECAL.map.set('street:'+name,cell);
+      c.fillStyle='#174f75';c.fillRect(cx+2,cy+2,2*S-4,S-4);
+      c.strokeStyle='#e3edf2';c.lineWidth=2;c.strokeRect(cx+4,cy+4,2*S-8,S-8);
+      c.fillStyle='#ffffff';c.font='700 18px system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';
+      const words=name.split(' ');let lines=[name];
+      if(c.measureText(name).width>2*S-12&&words.length>1){
+        let first='',second='';for(const w of words){if(first.length<name.length*.48)first+=(first?' ':'')+w;else second+=(second?' ':'')+w;}
+        if(second)lines=[first,second];
+      }
+      lines.forEach((line,j)=>c.fillText(line,cx+S,cy+S/2+(j-(lines.length-1)/2)*21,2*S-13));
+    });
     return cv;
   }
 
@@ -3513,10 +3542,10 @@ const Sofia3D = (() => {
 
   /* one plate: centred at (x, z), `r` is its right-hand direction, `y` the
      height of its middle */
-  function decalQuad(x, z, rx, rz, hw, hh, y, cell) {
+  function decalQuad(x, z, rx, rz, hw, hh, y, cell, span=1) {
     if (cell < 0 || !decalProg) return;
     const u0 = (cell % DECAL.cols) / DECAL.cols, v0 = ((cell / DECAL.cols) | 0) / DECAL.rows;
-    const du = 1 / DECAL.cols, dv = 1 / DECAL.rows;
+    const du = span / DECAL.cols, dv = 1 / DECAL.rows;
     const p = (a, b) => [x + rx * a, y + b, z + rz * a];
     const A = p(-hw, -hh), B = p(hw, -hh), C = p(hw, hh), D = p(-hw, hh);
     decalV.push(A[0], A[1], A[2], u0, v0 + dv);
@@ -3830,6 +3859,24 @@ const Sofia3D = (() => {
     }
   }
 
+  function streetSigns(){
+    const g=renderer&&renderer.g;if(!g||cam.dist>50&&!firstPerson())return;
+    const eye=firstPerson()?SofiaWalk.pose:{x:cam.tx,y:cam.tz};
+    const reach=firstPerson()?16:Math.min(20,cam.dist*.6+3);
+    const visible=StreetGeometry.signSites().filter(s=>Math.hypot(s.x-eye.x,s.y-eye.y)<reach)
+      .sort((a,b)=>Math.hypot(a.x-eye.x,a.y-eye.y)-Math.hypot(b.x-eye.x,b.y-eye.y)).slice(0,48);
+    const pole=rgb('#65727a'),blue=rgb('#174f75');
+    for(const s of visible){
+      const cell=decalCell('street:'+s.name);if(cell<0)continue;
+      const ix=Math.floor(s.x),iy=Math.floor(s.y);
+      if(g.occ[g.idx(ix,iy)])continue;
+      const hh=.076,y=.48;
+      cylinder(s.x,s.y,.015,y+.015,.013,8,pole);
+      obox(s.x,s.y,s.dx,s.dy,s.hw,.014,y-hh,y+hh,blue);
+      for(const side of [-1,1])decalQuad(s.x-s.dy*side*.021,s.y+s.dx*side*.021,s.dx*side,s.dy*side,s.hw,.076,y,cell,2);
+    }
+  }
+
   function actors() {
     dynV.length = 0;
     pedN = 0;
@@ -3865,6 +3912,7 @@ const Sofia3D = (() => {
     graphTraffic();
     signals();
     trams();
+    streetSigns();
     out = null;
     if (!dbuf) dbuf = gl.createBuffer();
     if (pedN) {

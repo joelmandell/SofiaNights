@@ -107,7 +107,51 @@ const StreetGeometry = (() => {
   function custom(g,x,y){
     const i=g.idx(x,y);return g.road[i]&&!g.realRoad[i]&&!g.track[i]?g.road[i]:0;
   }
-  return {gameplay,motorRoad,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,laneMarks};
+  // OSM names; inferred furniture locations, not surveyed sign positions.
+  let signCache=null;
+  function namedStreet(x,y){
+    let best=null,score=1.6;
+    for(const s of nearby(x-2,y-2,x+2,y+2)){
+      if(!s.r.n||s.r.c==='service')continue;
+      const d=Math.max(0,distance(s,x,y)-s.w/2);
+      if(d<score){score=d;best=s.r.n;}
+    }
+    return best;
+  }
+  function signSites(){
+    if(signCache)return signCache;
+    signCache=[];const byName=new Map(),named=[...nearby(0,0,GRID,GRID)].filter(s=>s.r.n&&s.r.c!=='service');
+    const order={trunk:0,primary:1,secondary:2,tertiary:3,residential:4,unclassified:5,pedestrian:6};
+    named.sort((a,b)=>(order[a.r.c]??9)-(order[b.r.c]??9)||b.len-a.len);
+    for(const s of named){
+      const run=clip(s.a,s.b,0,0,GRID,GRID);if(!run)continue;
+      const start=Math.max(0,(run[0][0]-s.a[0])*s.dx+(run[0][1]-s.a[1])*s.dy);
+      const end=Math.min(s.len,(run[1][0]-s.a[0])*s.dx+(run[1][1]-s.a[1])*s.dy);
+      if(end-start<.65)continue;
+      const name=s.r.n,hw=Math.max(.24,Math.min(.50,name.length*.017)),prior=byName.get(name)||[];
+      const ts=[start+.42,end-.42];for(let t=start+4;t<end-.5;t+=5)ts.push(t);
+      for(const t of ts){
+        if(t<start+.25||t>end-.25)continue;
+        const x=s.a[0]+s.dx*t,y=s.a[1]+s.dy*t;
+        if(prior.some(q=>Math.hypot(q.x-x,q.y-y)<4))continue;
+        let site=null;
+        outer:for(const off of [.105,.16,.22,.30])sides:for(const side of [1,-1]){
+          const px=x-s.dy*side*(s.w/2+off),py=y+s.dx*side*(s.w/2+off);
+          for(const d of [-hw,0,hw]){
+            const a=px+s.dx*d,b=py+s.dy*d;
+            if(a<.05||b<.05||a>GRID-.05||b>GRID-.05||carriageway(a,b,.025))continue sides;
+            const rail=typeof RailGeometry==='undefined'?null:RailGeometry.nearest(a,b);
+            if(rail&&rail.d<RailGeometry.HALF_BED+.06)continue sides;
+          }
+          if(signCache.some(q=>Math.hypot(q.x-px,q.y-py)<.50))continue;
+          site={name,x:px,y:py,dx:s.dx,dy:s.dy,hw};break outer;
+        }
+        if(site){prior.push(site);byName.set(name,prior);signCache.push(site);}
+      }
+    }
+    return signCache;
+  }
+  return {gameplay,motorRoad,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,laneMarks,namedStreet,signSites};
 })();
 
 /* GTFS is route geometry, not a surveyed track plan. Join only compatible
