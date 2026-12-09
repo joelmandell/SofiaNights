@@ -24,6 +24,7 @@ jobs:
           node tools/test-live.js
           node tools/test-phase1.js
           node tools/test-save.js
+          node tools/test-assets.js
   visual:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

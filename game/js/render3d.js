@@ -634,17 +634,7 @@ const Sofia3D = (() => {
      are fetched the first time a landmark of that type is actually built, so a
      player who never raises a cathedral never downloads one. */
   const MODELS = {}, modelPending = {};
-  const MODEL_FILES = {
-    nevsky: 'nevsky.glb', ndk: 'ndk.glb', theatre: 'theatre.glb', halite: 'halite.glb',
-    banyabashi: 'mosque.glb', synagogue: 'synagogue.glb', svetasofia: 'svetasofia.glb',
-    largo: 'largo.glb', university: 'university.glb', library: 'library.glb',
-    serdica: 'serdica.glb', nedelya: 'nedelya.glb', boyana: 'boyana.glb',
-    kopitoto: 'kopitoto.glb', lift: 'lift.glb', borisova: 'borisova.glb',
-    mineralbath: 'mineralbath.glb', lionsbridge: 'lionsbridge.glb',
-    eaglesbridge: 'eaglesbridge.glb', womensmarket: 'womensmarket.glb',
-    palace: 'palace.glb', parliament: 'parliament.glb', zoo: 'zoo.glb',
-    vitoshapark: 'vitoshapark.glb'
-  };
+  const MODEL_FILES = SofiaAssets.landmarkFiles;
 
   function wantModel(type) {
     if (MODELS[type]) return Promise.resolve(MODELS[type]);
@@ -1652,13 +1642,7 @@ const Sofia3D = (() => {
   const art_colour = k => ART_HUE[k] || '#9a8f7c';
 
   // Shop silhouettes follow the build-menu illustrations, not the house template.
-  const SHOP_STYLE={
-    bakery:{label:'БАНИЦА',wall:'#f0dcb6',roof:'#b05a3e',trim:'#d9613f',stripe:'#f6ecd8',h:.57,shape:'gable'},
-    cafe:{label:'КАФЕНЕ',wall:'#e8d7b5',roof:'#9a5a42',trim:'#d9584a',stripe:'#f6ecdb',h:.45,shape:'gable'},
-    grocery:{label:'МАГАЗИН',wall:'#f0e0c0',roof:'#a8a08c',trim:'#3f7a45',stripe:'#f2e7cf',h:.56,shape:'flat'},
-    kiosk:{label:'ВЕСТНИЦИ',wall:'#eadcbb',roof:'#7d5b45',trim:'#c94f45',stripe:'#f5ead6',h:.43,shape:'gable'},
-    pharmacy:{label:'АПТЕКА',wall:'#f4f1e8',roof:'#b8b4a8',trim:'#2f7a4f',stripe:'#f4f1e8',h:.58,shape:'flat'}
-  };
+  const SHOP_STYLE = SofiaAssets.shopStyles;
   function shopFacing(b){
     const cx=b.x+b.w/2,cz=b.y+b.h/2,f=StreetGeometry.frontage(cx,cz);
     if(!f)return 0;
@@ -1668,10 +1652,10 @@ const Sofia3D = (() => {
   }
   const clampShop=(v,a,b)=>Math.max(a,Math.min(b,v));
   function shopLayout(b){
-    const kind=(BUILDINGS[b.type]||{}).art||b.type,style=SHOP_STYLE[kind];
+    const kind=(BUILDINGS[b.type]||{}).art||b.type,style=SofiaAssets.shop(kind,b.id);
     if(!style)return null;
     const angle=shopFacing(b),swap=Math.abs(Math.sin(angle))>.5;
-    return {kind,style,cx:b.x+b.w/2,cz:b.y+b.h/2,angle,w:(swap?b.h:b.w)*(kind==='cafe'?.64:kind==='kiosk'?.68:.84),d:(swap?b.w:b.h)*(kind==='cafe'?.42:.65),h:style.h+Math.min(.10,((b.level||1)-1)*.04)};
+    return {kind,style,cx:b.x+b.w/2,cz:b.y+b.h/2,angle,w:(swap?b.h:b.w)*(style.width??(kind==='cafe'?.64:kind==='kiosk'?.68:.84)),d:(swap?b.w:b.h)*(style.depth??(kind==='cafe'?.42:.65)),h:style.h+Math.min(.10,((b.level||1)-1)*.04)};
   }
   function shopMesh(b,q){
     const {kind,style,cx,cz,angle,w,d,h}=q;
@@ -1702,13 +1686,13 @@ const Sofia3D = (() => {
     // Full-width striped sloping canvas canopy: instantly recognizable bakery.
     const awning=kind!=='cafe';
     if(awning)for(let i=0;i<8;i++){
-      const a=x0-.02+(w+.04)*i/8,c=x0-.02+(w+.04)*(i+1)/8,col=i%2?stripe:trim;
+      const a=x0-.02+(w+.04)*i/8,c=x0-.02+(w+.04)*(i+1)/8,col=style.awning==='solid'?trim:i%2?stripe:trim;
       quad([a,h-.09,z1+.015],[c,h-.09,z1+.015],[c,h-.19,z1+.16],[a,h-.19,z1+.16],[0,.78,.62],col);
       box(a,z1+.15,c,z1+.165,h-.22,h-.19,col,false);
     }
     // Sign panel sits above awning; separate textured lettering emitted each frame.
     box(x0+.035,z1+.008,x1-.035,z1+.035,h-.105,h-.012,trim,false,.15);
-    if(kind==='bakery'){
+    if(kind==='bakery'&&style.id!=='urban'){
       box(x0+.09,z0+.06,x0+.20,z0+.17,h,h+.30,rgb('#8f6853'),false);
       box(x0+.07,z0+.04,x0+.22,z0+.19,h+.28,h+.32,rgb('#694d40'),false);
     }
