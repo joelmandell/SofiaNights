@@ -18,3 +18,12 @@ This is the first implementation slice, not a finished 4.0 asset overhaul.
 The current GLB subset is intentionally single-mesh, single-primitive, vertex-colour geometry. It does not yet support imported textures, skins, node transforms or animated glTF scenes. Phase 1 visual and physical-device approval remain open; no APK version bump is made by this slice.
 
 The dense fixture now includes all three bakery appearances and the browser suite captures each at close range. Save snapshots include the existing variant field; visual captures remain unapproved candidates.
+
+## Pedestrian rig and mobile geometry (second slice)
+
+- Normalized, reusable two-bone joint solver for knees and action-specific arms; photo and umbrella poses bring hands to the object rather than leaving them swinging at the sides.
+- Continuous gait blend from standing to walking, four cached moving poses plus one standing pose per actor, rather than discarding the cache whenever speed changes.
+- Distance-based near/mid/far geometry levels with hysteresis; near retains facial features and shoe soles, distant geometry is simplified. Existing far instancing and overview sprites are retained.
+- Diagnostics report LOD counts, pose cache builds and pedestrian mesh vertices. Pure rig tests verify limb lengths, action reach, phase wrapping and stance lift. No geographic scaling change.
+
+This is a procedural rig and pose interpolation foundation, not imported skinned GLB animation or a completed realistic character art set. Visual acceptance and Android GPU benchmarks remain open.

@@ -2640,6 +2640,9 @@ const Sofia3D = (() => {
   /* ---------- the street ---------- */
   /* one unit is about eight metres, so a walker is a quarter of a tile tall */
   const PED_S = WorldScale.pedestrianMeshScale;
+  let pedDetail='near';
+  const pedLods=new WeakMap();
+  let pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0};
 
   /* A tapered tube between two points. Four faces, shaded by the face normal
      against the sun: a leg is a cylinder, and a cylinder is what a person is
@@ -2661,7 +2664,7 @@ const Sofia3D = (() => {
     cx /= cl; cy /= cl; cz /= cl;
     const dx = cy * uz - cz * uy, dy = cz * ux - cx * uz, dz = cx * uy - cy * ux;
     const f = flat || 1, sd = sun.dir;
-    const n = Math.max(10,sides||10);
+    const n = pedDetail==='near'?Math.max(10,sides||10):pedDetail==='mid'?6:4;
     /* a square section is a box on end; six or eight read as a limb. The
        radius is stretched by 1/cos so a six-sided shin is as thick as the
        four-sided one it replaces, corner to corner */
@@ -2684,6 +2687,8 @@ const Sofia3D = (() => {
 
   // Rounded head/face volumes with smooth vertex normals, not faceted cubes.
   function pedEllipsoid(x,y,z,rx,ry,rz,col,segments=12,rings=8){
+    if(pedDetail==='mid'){segments=Math.min(segments,8);rings=Math.min(rings,5);}
+    if(pedDetail==='far'){segments=Math.min(segments,5);rings=Math.min(rings,3);}
     const sample=(i,j)=>{
       const t=-Math.PI/2+i*Math.PI/rings,a=j*Math.PI*2/segments,c=Math.cos(t);
       const u=c*Math.cos(a),v=Math.sin(t),w=c*Math.sin(a),l=Math.hypot(u/rx,v/ry,w/rz)||1;
@@ -2725,31 +2730,36 @@ const Sofia3D = (() => {
      only copies it to where the walker stands */
   const pedMeshes = new WeakMap();
   let pedScratch = [];
-  function walkerMesh(p) {
-    const d=dressFor(p),phase=((p.ph/(2*Math.PI))%1+1)%1*12;
-    const gait=Math.round((p.gait??(p.idle?0:1))*4)/4;
-    const base=d.key+'|'+gait+'|'+(p.photo>0?'p':'-');
+  function walkerMesh(p,lod) {
+    const d=dressFor(p),phase=SofiaPedRig.frames(p.ph);
+    const gait=SofiaPedRig.gait(p.gait??(p.idle?0:1));
+    const base=d.key+'|'+(p.photo>0?'p':'-')+'|'+lod;
     let cache=pedMeshes.get(p);
-    if(!cache||cache.base!==base){cache={base,frames:new Map()};pedMeshes.set(p,cache);}
+    if(!cache||cache.base!==base){cache={base,frames:new Map(),idle:null};pedMeshes.set(p,cache);}
     function frame(i){
-      i=(i+12)%12;
-      if(cache.frames.has(i))return cache.frames.get(i);
-      const keep=out;pedScratch.length=0;out=pedScratch;
-      // Canonical forward +Z. Apply the actual continuously changing heading
-      // at emission, never bake direction into a cached gait pose.
-      person({...p,fx:0,fy:1,ph:i*2*Math.PI/12,gait,idle:gait===0});
-      out=keep;
-      const v=new Float32Array(pedScratch);cache.frames.set(i,v);
+      if(cache.frames.has(i)){
+        const v=cache.frames.get(i);cache.frames.delete(i);cache.frames.set(i,v);return v;
+      }
+      const keep=out,keepDetail=pedDetail;pedScratch.length=0;out=pedScratch;pedDetail=lod;
+      try{person({...p,fx:0,fy:1,ph:i<0?0:i*2*Math.PI/12,gait:i<0?0:1,idle:i<0});}
+      finally{out=keep;pedDetail=keepDetail;}
+      const v=new Float32Array(pedScratch);pedStats.cacheBuilds++;
+      if(i<0){cache.idle=v;return v;}
+      cache.frames.set(i,v);
+      // Bound resident memory: current/next and two recently used gait poses.
+      while(cache.frames.size>4)cache.frames.delete(cache.frames.keys().next().value);
       return v;
     }
-    const i=Math.floor(phase);
-    return {a:frame(i),b:gait===0?frame(i):frame(i+1),t:phase-i};
+    const idle=cache.idle||frame(-1);
+    if(gait<.001)return {a:idle,b:idle,idle,t:0,gait:0};
+    return {a:frame(phase.a),b:frame(phase.b),idle,t:phase.t,gait};
   }
 
   /* one walker's worth of vertices, moved to where it is standing */
   let pedBuf = new Float32Array(1 << 16), pedN = 0, pedVBO = null;
   function emitWalker(mesh,x,z,p) {
-    const v=mesh.a,w=mesh.a.length===mesh.b.length?mesh.b:mesh.a,t=mesh.t;
+    const v=mesh.a,w=v.length===mesh.b.length?mesh.b:v,t=mesh.t;
+    const idle=v.length===mesh.idle.length?mesh.idle:v,gait=mesh.gait;
     const yaw=Math.atan2(p.fx||0,p.fy??1),co=Math.cos(yaw),si=Math.sin(yaw);
     const y0=StreetGeometry.carriageway(x,z)?.033:.014;
     const need=pedN+v.length;
@@ -2763,9 +2773,10 @@ const Sofia3D = (() => {
     const b = pedBuf;
     let j = pedN;
     for (let i = 0; i < v.length; i += 10) {
-      const px=lerp(v[i],w[i],t),pz=lerp(v[i+2],w[i+2],t),nx=lerp(v[i+3],w[i+3],t),nz=lerp(v[i+5],w[i+5],t);
-      b[j]=x+px*co+pz*si;b[j+1]=y0+lerp(v[i+1],w[i+1],t);b[j+2]=z-px*si+pz*co;
-      b[j+3]=nx*co+nz*si;b[j+4]=lerp(v[i+4],w[i+4],t);b[j+5]=-nx*si+nz*co;
+      const px=lerp(idle[i],lerp(v[i],w[i],t),gait),py=lerp(idle[i+1],lerp(v[i+1],w[i+1],t),gait),pz=lerp(idle[i+2],lerp(v[i+2],w[i+2],t),gait);
+      const nx=lerp(idle[i+3],lerp(v[i+3],w[i+3],t),gait),ny=lerp(idle[i+4],lerp(v[i+4],w[i+4],t),gait),nz=lerp(idle[i+5],lerp(v[i+5],w[i+5],t),gait),len=Math.hypot(nx,ny,nz)||1;
+      b[j]=x+px*co+pz*si;b[j+1]=y0+py;b[j+2]=z-px*si+pz*co;
+      b[j+3]=(nx*co+nz*si)/len;b[j+4]=ny/len;b[j+5]=(-nx*si+nz*co)/len;
       b[j + 6] = v[i + 6]; b[j + 7] = v[i + 7]; b[j + 8] = v[i + 8]; b[j + 9] = v[i + 9];
       j += 10;
     }
@@ -2790,9 +2801,8 @@ const Sofia3D = (() => {
     const fx=p.fx||0,fz=p.fy??1;
     const rx=-fz,rz=fx;
     const amp=p.gait??(p.idle?0:1),moving=amp>.01;
-    const sw = Math.sin(p.ph) * amp;
-    const bob=amp*(1-Math.cos(p.ph*2))*.006*k;
-    const hipY = .47 * k + bob, shY = .78 * k + bob;
+    const joints=SofiaPedRig.joints(p.ph,amp);
+    const hipY=joints.hip*k,shY=joints.shoulder*k;
     const hipW = .080 * k, shW = .102 * k;
 
     /* hips and chest: one tapered tube each, so the waist is narrower than the
@@ -2815,51 +2825,34 @@ const Sofia3D = (() => {
       limb([x, hipY - .135 * k, z], [x, hipY + .035 * k, z], hipW * 1.20, hipW * .96, dress, .74, rx, rz, 8);
     }
 
-    /* Two-bone leg IK: stance feet remain on the pavement, swing feet
-       lift and travel forward. The gait is tied to actual travelled distance. */
+    /* Canonical two-bone poses; all mesh variants use the same joints. */
+    const scaled=a=>a.map(v=>v*k);
     for(const s of [-1,1]){
-      const phase=p.ph+(s>0?0:Math.PI),hx=rx*hipW*.55*s,hz=rz*hipW*.55*s;
-      const stride=-Math.cos(phase)*.140*k*amp,lift=Math.max(0,Math.sin(phase))*.070*k*amp;
-      const ay=.046*k+lift,ax=hx+fx*stride,az=hz+fz*stride;
-      const drop=hipY-ay,len=Math.max(.001,Math.hypot(drop,stride));
-      const A=.235*k,B=.225*k,reach=Math.min(len,A+B-.001*k);
-      const along=(A*A-B*B+reach*reach)/(2*reach),bend=Math.sqrt(Math.max(0,A*A-along*along));
-      const forward=stride/len*along+drop/len*bend,down=drop/len*along-stride/len*bend;
-      const kx=hx+fx*forward,ky=hipY-down,kz=hz+fz*forward;
-      limb([hx,hipY,hz],[kx,ky,kz],.049*k,.039*k,trouser,.90,undefined,undefined,10);
-      limb([kx,ky,kz],[ax,ay,az],.039*k,.028*k,trouser,.90,undefined,undefined,10);
-      pedEllipsoid(ax+fx*.025*k,.022*k+lift,az+fz*.025*k,.031*k,.022*k,.064*k,shoe,10,5);
-      // A contrasting sole makes foot contact legible at street level.
-      pedEllipsoid(ax+fx*.025*k,.008*k+lift,az+fz*.025*k,.032*k,.008*k,.065*k,rgb('#565358'),10,4);
+      const leg=SofiaPedRig.leg(p.ph,amp,s),[ax,ay,az]=scaled(leg.end),lift=leg.lift*k;
+      limb(scaled(leg.root),scaled(leg.joint),.049*k,.039*k,trouser,.90,undefined,undefined,10);
+      limb(scaled(leg.joint),scaled(leg.end),.039*k,.028*k,trouser,.90,undefined,undefined,10);
+      pedEllipsoid(ax,.022*k+lift,az+.025*k,.031*k,.022*k,.064*k,shoe,10,5);
+      if(pedDetail==='near')pedEllipsoid(ax,.008*k+lift,az+.025*k,.032*k,.008*k,.065*k,rgb('#565358'),10,4);
     }
-
-    /* arms: the sleeve to the elbow, then the forearm, swinging against the
-       legs; a third of the crowd has the sleeves rolled up */
-    const bare = d.hot || sd > .72;
-    for (const s of [-1, 1]) {
-      const phase = s > 0 ? -sw : sw;
-      const sx = x + rx * shW * 1.03 * s, sz = z + rz * shW * 1.03 * s;
-      const th = phase * .52;
-      const ex = sx + fx * Math.sin(th) * .17 * k, ey = shY - .02 * k - Math.cos(th) * .17 * k;
-      const ez = sz + fz * Math.sin(th) * .17 * k;
-      const fo = th + .42;
-      const hx2 = ex + fx * Math.sin(fo) * .155 * k, hy2 = ey - Math.cos(fo) * .155 * k;
-      const hz2 = ez + fz * Math.sin(fo) * .155 * k;
-      /* a shoulder cap, so the coat has a corner to turn instead of a tube
-         ending in mid air */
-      sphere(sx, shY - .002 * k, sz, .035 * k, sleeveCol, 6, 4);
-      limb([sx, shY + .010 * k, sz], [ex, ey, ez], .029 * k, .023 * k, sleeveCol, .9, undefined, undefined, 6);
-      limb([ex, ey, ez], [hx2, hy2, hz2], .022 * k, .018 * k, bare ? skin : sleeveCol, .9, undefined, undefined, 6);
-      sphere(hx2, hy2 - .010 * k, hz2, .017 * k, skin, 5, 3);
+    const bare=d.hot||sd>.72;
+    const action=p.photo>0?'photo':d.umbrella?'umbrella':'walk';
+    let umbrellaGrip=null;
+    for(const s of [-1,1]){
+      const arm=SofiaPedRig.arm(p.ph,amp,s,action),[sx,sy,sz]=scaled(arm.root),[hx2,hy2,hz2]=scaled(arm.end);
+      sphere(sx,sy-.012*k,sz,.035*k,sleeveCol,6,4);
+      limb(scaled(arm.root),scaled(arm.joint),.029*k,.023*k,sleeveCol,.9,undefined,undefined,6);
+      limb(scaled(arm.joint),scaled(arm.end),.022*k,.018*k,bare?skin:sleeveCol,.9,undefined,undefined,6);
+      sphere(hx2,hy2,hz2,.017*k,skin,5,3);
+      if(s===1)umbrellaGrip=[hx2,hy2,hz2];
     }
 
     /* neck and head: a short neck and a head that is a head, not a column */
     limb([x, shY - .004 * k, z], [x, shY + .042 * k, z], .030 * k, .027 * k, skin, 1, undefined, undefined, 6);
     const hy = shY + .100 * k;
     pedEllipsoid(x,hy,z,.052*k,.067*k,.055*k,skin,16,10);
-    pedEllipsoid(x,hy-.030*k,z+.012*k,.042*k,.037*k,.045*k,skin,12,7);
-    for(const side of [-1,1])pedEllipsoid(side*.052*k,hy-.005*k,0,.011*k,.019*k,.013*k,shade(skin,.94),8,5);
-    pedEllipsoid(0,hy-.002*k,.053*k,.013*k,.016*k,.012*k,shade(skin,1.04),10,6);
+    if(pedDetail!=='far')pedEllipsoid(x,hy-.030*k,z+.012*k,.042*k,.037*k,.045*k,skin,12,7);
+    if(pedDetail==='near')for(const side of [-1,1])pedEllipsoid(side*.052*k,hy-.005*k,0,.011*k,.019*k,.013*k,shade(skin,.94),8,5);
+    if(pedDetail!=='far')pedEllipsoid(0,hy-.002*k,.053*k,.013*k,.016*k,.012*k,shade(skin,1.04),10,6);
     /* a face on the front of it: two eyes and a mouth. Small enough that a
        head forty pixels tall reads as a face and not as a mask */
     const eyx=x+fx*.048*k,eyz=z+fz*.048*k;
@@ -2918,10 +2911,10 @@ const Sofia3D = (() => {
       const cx2 = x + fx * .045 * k, cz2 = z + fz * .045 * k;
       box(cx2 - .030 * k, cz2 - .030 * k, cx2 + .030 * k, cz2 + .030 * k, hy - .03 * k, hy + .03 * k, rgb('#2b2f38'), false);
     }
-    if (d.umbrella) {
-      const hx3 = x + rx * .075 * k, hz3 = z + rz * .075 * k;
-      cylinder(hx3, hz3, hy - .02 * k, hy + .30 * k, .006 * k, 5, rgb('#5b5b60'));
-      dome(hx3, hz3, hy + .28 * k, .155 * k, .07 * k, 10, rgb(sd < .25 ? '#2f3a4a' : '#7a3a3a'));
+    if (d.umbrella && action==='umbrella' && umbrellaGrip) {
+      const [hx3,gy,hz3]=umbrellaGrip;
+      cylinder(hx3,hz3,gy-.02*k,hy+.30*k,.006*k,5,rgb('#5b5b60'));
+      dome(hx3,hz3,hy+.28*k,.155*k,.07*k,10,rgb(sd<.25?'#2f3a4a':'#7a3a3a'));
     }
   }
 
@@ -3868,6 +3861,7 @@ const Sofia3D = (() => {
   function actors() {
     dynV.length = 0;
     pedN = 0;
+    pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0};
     if (!renderer) return;
     out = dynV;
     {
@@ -3885,18 +3879,13 @@ const Sofia3D = (() => {
           const q=SofiaWalk.pose,dx=p.x-q.x,dy=p.y-q.y;
           if(distance>32||(distance>2&&dx*Math.sin(q.heading)-dy*Math.cos(q.heading)<-.8))continue;
         }
-        const far=distance>nearR;
-        const pair=false;
-        if (ext && far) {
-          pushPerson(p, 0, 0);
-          if (pair) pushPerson(p, .13, .13);
-        } else {
-          const mesh = walkerMesh(p);
-          emitWalker(mesh,p.x,p.y,p);
-          if (pair) emitWalker(mesh,p.x+.13,p.y+.13,p);
-        }
+        const lod=SofiaPedRig.detail(distance,pedLods.get(p));pedLods.set(p,lod);
+        pedStats[lod]++;
+        if (ext && distance>nearR) pushPerson(p,0,0);
+        else emitWalker(walkerMesh(p,lod),p.x,p.y,p);
       }
     }
+    pedStats.meshVertices=pedN/10;
     graphTraffic();
     signals();
     trams();
@@ -4452,7 +4441,7 @@ const Sofia3D = (() => {
     catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}
     finally{SofiaPerf.record(view,now,performance.now()-now,{
       drawCalls,staticVertices:cityVerts(),dynamicVertices:dynV.length/10+pedN/10,
-      rebuildMs:lastBuildMs,canvas:[canvas.width,canvas.height]});}
+      rebuildMs:lastBuildMs,canvas:[canvas.width,canvas.height],pedestrians:{...pedStats}});}
   }
   function paintFrame(now,dt){
     if (!rebuildQueued && gl && chunks.size) {
@@ -5085,7 +5074,7 @@ const Sofia3D = (() => {
         lastBuild, models: Object.keys(MODELS),
         triangles: totalV / 10 / 3,
         shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext,
-        crowd: lastCrowd, traffic: lastTraffic,
+        crowd: {...lastCrowd,rig:{...pedStats}}, traffic: lastTraffic,
         network: netVerts
       };
     },
