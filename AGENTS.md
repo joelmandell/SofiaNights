@@ -388,9 +388,10 @@ while eye height follows exaggerated city art; do not pretend these scales
 are identical. **Target:** reconcile visual actor scale and navigation
 clearance without breaking the geographic projection or existing overview art.
 
-Use real 3D actor meshes in street-level mode rather than baked isometric
-billboards that look like flat cutouts at eye level. Share actor poses and
-materials. Overview continues using efficient baked atlases and fallbacks.
+Use continuous 3D vehicle meshes in both camera modes (bevelled bodies,
+tapered cabins, round wheels, shared VehicleGeometry dimensions). Do not
+reintroduce fixed-angle vehicle billboards. Pedestrian overview atlases remain
+supported; use real 3D pedestrians at street level. Share actor poses and materials.
 Do not render the same walker twice because both mesh and sprite paths exist.
 
 ### Device orientation and steps
@@ -463,7 +464,11 @@ Use `tri`, `quad`, `triN` with correct winding and normals.
 5. Actors, signal lamps, decals, shadows and weather.
 6. Post-processing and UI overlays.
 
-Current repair ground y=0, pavement y=.014, asphalt y=.030, rail bed y=.050.
+Current repair ground y=0, pavement y=.014, asphalt y=.030, rail bed y=.048.
+RailGeometry joins compatible segment pairs only; branch junctions never share
+an averaged normal. Both views use the same narrow gauge/bed. Shelters must
+clear all rail and road corridors; tight sites use compact markers instead.
+GTFS paths remain approximate, not surveyed physical rail geometry.
 These are measured presentation layers, not a license to raise arbitrary
 roads. **Target:** centralized height/depth policy, tessellated joins,
 no overlapping coplanar caps of differing colors, actual frontage paths.

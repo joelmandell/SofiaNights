@@ -72,4 +72,4 @@ jobs:
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes "Signed Android APK. Shared street geometry, full-board public transport, improved traffic and pedestrian movement, first-person walking camera and architecture documentation in v3.23.0. Simulation tests passed; physical Android sensor and visual testing remain outstanding."
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes "Signed Android APK. Shared street geometry, full-board public transport, improved traffic and pedestrian movement, first-person walking camera, refined rail junctions and shaped 3D vehicle meshes. Simulation tests passed; physical Android sensor and visual testing remain outstanding."

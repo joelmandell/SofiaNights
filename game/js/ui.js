@@ -285,7 +285,7 @@ const UI = {
     $('#btn-walk').onclick = () => { SFX.click(); this.openWalk(); };
     $('#btn-view').onclick = () => this.toggleView();
     $('#btn-view').innerHTML = I.cube;
-    $('#btn-first-person').innerHTML=I.walk;
+    $('#btn-first-person').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
     $('#btn-first-person').title=T('first_person');$('#btn-first-person').setAttribute('aria-label',T('first_person'));
     $('#btn-first-person').onclick=()=>this.enterFirstPerson();
     this.bindFirstPersonControls();

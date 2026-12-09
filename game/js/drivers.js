@@ -18,7 +18,8 @@ const Drivers = (() => {
   let nodes = null, edges = null, fleet = [], signals = [], clock = 0;
   const MAJOR = new Set(['trunk','primary','secondary','tertiary']);
   let busRoutes = null, buses = [];
-  const CAR_LEN = .35, GAP = .065;     // a car and the gap it leaves
+  const GAP=.065;
+  const gapFor=(a,b)=>VehicleGeometry.size(a).l+VehicleGeometry.size(b).l+GAP;     // a car and the gap it leaves
   const BAY = 3.0 / 25;                         // how far a bus pulls to the kerb
 
   const key = (p) => Math.round(p[0] * NODE) + ',' + Math.round(p[1] * NODE);
@@ -136,16 +137,17 @@ const Drivers = (() => {
     if(!edges||!edges.length)return null;
     // Prefer long edges with room, distributed across the complete board.
     let e=null,s=0,lane=null;
+    const kind=KINDS[(i||0)%KINDS.length];
     for(let k=0;k<32;k++){
       const q=edges[(Math.random()*edges.length)|0];
       if(q.len<.25||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
       const pos=Math.random()*q.len,l=laneOffset(q);
-      if(fleet.some(c=>c.e===q&&c.lane===l.idx&&Math.abs(c.s-pos)<CAR_LEN+GAP))continue;
+      if(fleet.some(c=>c.e===q&&c.lane===l.idx&&Math.abs(c.s-pos)<gapFor(c.kind,kind)))continue;
       e=q;s=pos;lane=l;break;
     }
     if(!e)return null;
     return {e,s,off:lane.off,lane:lane.idx,v:.48+Math.random()*.26,speed:.25,turn:0,blink:0,
-      kind:KINDS[(i||0)%KINDS.length],col:COLS[(i||0)%COLS.length],stuck:0};
+      kind,col:COLS[(i||0)%COLS.length],stuck:0};
   }
   function seed(n) {
     fleet=[];
@@ -188,13 +190,13 @@ const Drivers = (() => {
         let room=Infinity;
         for(const q of byEdge.get(e)||[]){
           if(q===c||q.lane!==c.lane||q.s<c.s)continue;
-          room=Math.min(room,Math.max(0,q.s-c.s-CAR_LEN-GAP));
+          room=Math.min(room,Math.max(0,q.s-c.s-gapFor(c.kind,q.kind)));
         }
         if(c.next){
           const l=laneOffset(c.next,c.lane).idx;
           for(const q of byEdge.get(c.next)||[]){
             if(q===c||q.lane!==l)continue;
-            room=Math.min(room,Math.max(0,remain+q.s-CAR_LEN-GAP));
+            room=Math.min(room,Math.max(0,remain+q.s-gapFor(c.kind,q.kind)));
           }
         }
         const give=c.next&&c.next.round&&!e.round&&!roundClear(c);

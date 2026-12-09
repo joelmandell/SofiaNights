@@ -790,10 +790,10 @@ async def main():
         tf = st["counts"].get("traffic") or {}
         fleet = await pg.evaluate("() => Sofia3D.fleet")
         kinds = {c["kind"] for c in fleet}
-        baked = all(c["baked"] for c in fleet) if fleet else False
-        res.append(("PASS " if (tf.get("sprites", 0) >= 6 and baked and
+        meshes = all(c.get("representation") == "mesh" for c in fleet) if fleet else False
+        res.append(("PASS " if (tf.get("meshes", 0) >= 6 and meshes and
                                {"taxi", "police", "semi", "van"} <= kinds) else "FAIL ") +
-                   "3D traffic is painted :: " + str(tf) + " " + str(sorted(kinds)))
+                   "3D traffic has continuous vehicle meshes :: " + str(tf) + " " + str(sorted(kinds)))
         # the 3D pass draws the same objects the board drives, not the old
         # boulevard fleet, and the buses come from the same state
         same = await pg.evaluate("""() => {

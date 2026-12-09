@@ -419,7 +419,7 @@ class Renderer {
       const cy = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, c.p);
       if (Math.abs(x - cx) < (h ? .48 : .28) && Math.abs(y - cy) < (h ? .28 : .48)) return true;
     }
-    for(const t of this.networkTrams||[]){const dx=x-t.x,dy=y-t.y;if(Math.abs(dx*t.dx+dy*t.dy)<.72&&Math.abs(-dx*t.dy+dy*t.dx)<.23)return true;}
+    for(const t of this.networkTrams||[]){const dx=x-t.x,dy=y-t.y;if(VehicleGeometry.contains('tram',x,y,t.x,t.y,Math.atan2(t.dy,t.dx)))return true;}
     const tx=this.legacyTram?this.tramX():0;
     return tx>0&&Math.abs(y-TRAM_V)<.36&&Math.abs(x-tx)<1.35;
   }
@@ -1012,17 +1012,17 @@ class Renderer {
     const c=this.ctx,z=this.z;
     c.save();c.lineCap='round';c.lineJoin='round';
     const paths=[new Path2D(),new Path2D(),new Path2D()];
-    for(const [a,b] of TRAM_RAILS){
+    for(const {a,b,na,nb} of RailGeometry.edges()){
       if(Math.max(a[0],b[0])<r.x0||Math.min(a[0],b[0])>r.x1||Math.max(a[1],b[1])<r.y0||Math.min(a[1],b[1])>r.y1)continue;
       const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.001)continue;
       const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
       for(let i=0;i<3;i++){
-        const off=(i-1)*.13,p=this.worldToScreen(a[0]-dy*off,a[1]+dx*off,0),q=this.worldToScreen(b[0]-dy*off,b[1]+dx*off,0);
+        const off=(i-1)*RailGeometry.GAUGE,p=this.worldToScreen(a[0]+na.nx*off,a[1]+na.ny*off,0),q=this.worldToScreen(b[0]+nb.nx*off,b[1]+nb.ny*off,0);
         paths[i].moveTo(p.x,p.y);paths[i].lineTo(q.x,q.y);
       }
     }
-    c.strokeStyle='#65696c';c.lineWidth=HW*z*.75;c.stroke(paths[1]);
-    c.strokeStyle='#b9bdbe';c.lineWidth=Math.max(.65,z*1.2);c.stroke(paths[0]);c.stroke(paths[2]);
+    c.strokeStyle='#50545a';c.lineWidth=HW*z*RailGeometry.HALF_BED*2;c.stroke(paths[1]);
+    c.strokeStyle='#8d969e';c.lineWidth=Math.max(.65,z*.8);c.stroke(paths[0]);c.stroke(paths[2]);
     c.restore();
   }
 

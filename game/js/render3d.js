@@ -2087,6 +2087,7 @@ const Sofia3D = (() => {
       const name=s.n.toLowerCase().replace(/\s+/g,'');
       const duplicate=stopSites.find(q=>q.name===name&&Math.hypot(q.x-n.x,q.y-n.y)<.85&&q.side===n.side);
       if(duplicate){duplicate.nums=[...new Set([...duplicate.nums,...(s.nums||[])])];continue;}
+      let placed=false;
       for(const side of [n.side,-n.side]){
         const px=-n.uy*side,py=n.ux*side;
         let clear=true;
@@ -2095,7 +2096,15 @@ const Sofia3D = (() => {
           const rail=RailGeometry.nearest(x,y);
           if(!inCity(x,y)||!rail||rail.d<.225||StreetGeometry.carriageway(x,y)){clear=false;break;}
         }
-        if(clear){stopSites.push({...s,name,x:n.x,y:n.y,ux:n.ux,uy:n.uy,side,nums:[...(s.nums||[])]});break;}
+        if(clear){stopSites.push({...s,name,x:n.x,y:n.y,ux:n.ux,uy:n.uy,side,nums:[...(s.nums||[])]});placed=true;break;}
+      }
+      if(!placed){
+        // A small sign is safer than a platform spanning a traffic lane.
+        outer: for(const o of [.29,.42,.56,.72,.90,1.10])for(const side of [n.side,-n.side]){
+          const x=n.x-n.uy*side*o,y=n.y+n.ux*side*o,q=RailGeometry.nearest(x,y);
+          if(!inCity(x,y)||!q||q.d<.225||StreetGeometry.carriageway(x,y))continue;
+          stopSites.push({...s,name,x,y,ux:n.ux,uy:n.uy,side,marker:true,nums:[...(s.nums||[])]});break outer;
+        }
       }
     }
     return stopSites;
@@ -2105,6 +2114,11 @@ const Sofia3D = (() => {
     for (const s of stationSites()) {
       if (s.x < x0 || s.x >= x1 || s.y < z0 || s.y >= z1) continue;
       const ux=s.ux,uy=s.uy,px=-uy*s.side,py=ux*s.side;
+      if(s.marker){
+        cylinder(s.x,s.y,.02,.36,.013,6,TRAM_COL.steel);
+        obox(s.x,s.y,ux,uy,.095,.023,.34,.43,TRAM_COL.sign);
+        obox(s.x,s.y,ux,uy,.095,.024,.43,.45,TRAM_COL.signTop);continue;
+      }
       const L=.48;
       const cx = s.x, cz = s.y;
       const at = (t, o) => [cx + ux * t + px * o, cz + uy * t + py * o];
@@ -3296,7 +3310,7 @@ const Sofia3D = (() => {
 
   function drawVehicleSprites(mvp) {
     // All vehicles are rendered by the shared dynamic geometry pass.
-    lastTraffic={sprites:0,sheets:VEH.ready,coaches:0};return 0;
+    return 0;
   }
 
   let decalProg = null, decalLoc = null, decalBuf = null;
@@ -3546,6 +3560,11 @@ const Sofia3D = (() => {
       if (dx * dx + dz * dz > reach * reach) continue;
       const n=st;
       const px=-n.uy*n.side,py=n.ux*n.side;
+      if(st.marker){
+        const cell=decalCell((st.nums||[])[0]);
+        if(cell>=0)for(const sd of [-1,1])decalQuad(st.x+px*sd*.027,st.y+py*sd*.027,n.ux*sd,n.uy*sd,.065,.037,.385,cell);
+        continue;
+      }
       const nums = (st.nums || []).slice(0, 4);
       for (let i = 0; i < nums.length; i++) {
         const cell = decalCell(nums[i]);
@@ -3567,7 +3586,7 @@ const Sofia3D = (() => {
     const reach=cam.dist*.95+14,near=(cam.dist*.40+3)**2;
     const visible=Trams.list().filter(t=>inCity(t.x,t.y)).map(t=>({t,d:(t.x-cam.tx)**2+(t.y-cam.tz)**2}))
       .filter(q=>q.d<reach*reach).sort((a,b)=>a.d-b.d);
-    for(const {t,d} of visible.slice(0,28))tramCar(t,d>near);
+    for(const {t,d} of visible.slice(0,28)){tramCar(t,d>near);lastTraffic.coaches++;}
     stopDecals();
   }
 
@@ -3669,14 +3688,15 @@ const Sofia3D = (() => {
   /* the graph fleet the board drives: both views read the same objects */
   function trafficVisible(x,z){return Math.hypot(x-cam.tx,z-cam.tz)<cam.dist*1.25+15;}
   function graphTraffic() {
+    lastTraffic={sprites:0,sheets:0,coaches:0,meshes:0,buses:0};
     if (typeof Drivers === 'undefined') return;
     for (const c of Drivers.fleet) {
       const p=Drivers.place(c);if(!trafficVisible(p.x,p.y))continue;
-      carBody(p.x, p.y, Math.cos(p.ang), Math.sin(p.ang), c.kind || 'sedan', c.col, c);
+      carBody(p.x, p.y, Math.cos(p.ang), Math.sin(p.ang), c.kind || 'sedan', c.col, c);lastTraffic.meshes++;
     }
     for (const b of Drivers.buses) {
       const p=Drivers.placeBus(b);if(!trafficVisible(p.x,p.y))continue;
-      busBody(p.x, p.y, p.ux || Math.cos(p.ang), p.uy || Math.sin(p.ang), b);
+      busBody(p.x, p.y, p.ux ?? Math.cos(p.ang), p.uy ?? Math.sin(p.ang), b);lastTraffic.buses++;
     }
   }
 
@@ -4671,7 +4691,7 @@ const Sofia3D = (() => {
       }
       if (!orbitDone) { gestures(); orbitDone = true; }
       loadPedSheets();
-      loadVehicleSheets();
+      // Vehicle meshes do not require baked textures.
     }
     if (!prog) return false;
     build();
@@ -4884,8 +4904,8 @@ const Sofia3D = (() => {
       const list = typeof Drivers !== 'undefined' ? Drivers.fleet : (renderer ? renderer.cars : []);
       return list.map(c => ({
         kind: c.kind || 'sedan',
-        size: (VEH.models[c.kind] || VEH.models.sedan).w,
-        baked: !!VEH.tex[c.kind || 'sedan']
+        size: VehicleGeometry.size(c.kind).l*2,
+        baked: false, representation:'mesh'
       }));
     },
     /* the buses on the OSM lines, from the same state the board draws */
