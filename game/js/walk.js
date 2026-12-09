@@ -4,7 +4,7 @@
    Geography is 25 m/tile; the eye follows the deliberately enlarged street
    actor scale used by the existing city art, not a second set of meshes. */
 const WalkCamera = (() => {
-  const RAD=Math.PI/180, EYE=.46, STRIDE=.75/25, MAX_PENDING=STRIDE*4;
+  const RAD=Math.PI/180, EYE=WorldScale.eyeHeight, STRIDE=WorldScale.toTiles(WorldScale.strideMetres), MAX_PENDING=STRIDE*4;
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const delta=(a,b)=>wrap(b-a);
@@ -24,7 +24,7 @@ const WalkCamera = (() => {
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity;
     function pass(a,b,vehicle=true){
       if(!world||!Number.isFinite(a)||!Number.isFinite(b))return false;
-      const r=.075;
+      const r=WorldScale.walkingRadius;
       for(const [dx,dy] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]])if(!world.walkable(a+dx,b+dy))return false;
       return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b);
     }

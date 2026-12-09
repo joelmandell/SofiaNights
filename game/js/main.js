@@ -84,10 +84,17 @@
     document.addEventListener('touchstart', unlockAudio);
 
     // main loop
-    let last = performance.now(), hud = 0;
+    let last = performance.now(), hud = 0, lastMode=null;
+    document.addEventListener('visibilitychange',()=>{
+      last=performance.now();
+      for(const mode of ['simulation','2d','overview','walking'])SofiaPerf.pause(mode);
+    });
     function frame(now) {
       const dt = Math.min(.1, Math.max(0, (now - last) / 1000));
       last = now;
+      if(document.hidden){requestAnimationFrame(frame);return;}
+      const started=performance.now(),mode=Sofia3D.running?(Sofia3D.firstPerson?'walking':'overview'):'2d';
+      if(lastMode!==mode){if(lastMode)SofiaPerf.pause(lastMode);lastMode=mode;}
       try {
         if (Music.started && (game.weather !== Music.mood || (game.nightFactor() < .5) !== Music.day)) {
           Music.setWeather(game.weather, game.nightFactor() < .5);
@@ -98,7 +105,9 @@
         Trams.update(dt);
         renderer.update(dt);
         if(Sofia3D.firstPerson)Sofia3D.updateFirstPerson(dt);
-        renderer.draw();
+        SofiaPerf.record('simulation',now,performance.now()-started,{cars:Drivers.fleet.length,pedestrians:renderer.peds.length,buses:Drivers.visibleBuses.length,trams:Trams.list().length});
+        // WebGL and Canvas read the same simulation; only paint the active view.
+        if(!Sofia3D.running){const t=performance.now();renderer.draw();SofiaPerf.record('2d',now,performance.now()-t);}
         UI.updateStartPin();
         if (now - hud > 260) { hud = now; UI.refreshHUD(); UI.refreshLiveTrams(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
       } catch (e) {
@@ -108,7 +117,7 @@
     }
     requestAnimationFrame(frame);
 
-    window.__sn = { game, renderer, UI, SFX, SofiaGeo, Steps, Trams, SofiaLive };
+    window.__sn = { game, renderer, UI, SFX, SofiaGeo, Steps, Trams, SofiaLive, perf:SofiaPerf };
 
     // android back button bridge
     window.SofiaNights = {

@@ -203,7 +203,7 @@ const SofiaLive = {
   conservativeEta(distance,vehicle,stops=0){
     // Tiles are 25 m. Never use an optimistic instantaneous top speed.
     const speed=Math.max(2,Math.min(vehicle.kind==='tram'?6:5,vehicle.speed>0?vehicle.speed:5));
-    return Math.ceil(distance*25/speed+20+Math.max(0,stops)*20+(vehicle.stopped?15:0));
+    return Math.ceil(WorldScale.toMetres(distance)/speed+20+Math.max(0,stops)*20+(vehicle.stopped?15:0));
   },
   apply(snapshot,now=Date.now()){
     const next=new Map();
@@ -232,7 +232,7 @@ const SofiaLive = {
       // uncertain large jumps hold the old fix until the playback interval
       // completes, rather than drawing a shortcut across a block.
       const interval=old?Math.max(this.MIN_PLAY,Math.min(this.MAX_PLAY,v.observedAt-old.row.observedAt)):this.MIN_PLAY;
-      const duration=prev?Math.min(this.MAX_PLAY,Math.max(interval,(motion?motion.distance:dist)*25/8*1000)):1;
+      const duration=prev?Math.min(this.MAX_PLAY,Math.max(interval,WorldScale.toMetres(motion?motion.distance:dist)/8*1000)):1;
       const hold=!!prev&&!motion&&dist>.55;
       next.set(v.id,{row:v,from,start:now,duration,motion,hold});
     }

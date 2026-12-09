@@ -10,7 +10,7 @@
 
 const GEO = {
   anchor: { lat: 42.6930, lon: 23.3280 },   // City Garden, Sofia
-  mPerTile: 25,
+  mPerTile: WorldScale.metresPerTile,
   cx: 48, cy: 48,
   mPerDegLat: 111320
 };

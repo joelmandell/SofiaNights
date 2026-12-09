@@ -5,6 +5,57 @@
 const TW = 64, TH = 32, HW = TW / 2, HH = TH / 2;
 const GRID = 96;
 
+// Geographic distance is independent of the deliberately stylised actor art.
+// Centralise existing dimensions without migrating saves or changing road masks.
+const WorldScale = Object.freeze({
+  metresPerTile:25, eyeHeight:.46, strideMetres:.75, walkingRadius:.075,
+  pedestrianMeshScale:.52,
+  vehicleHeightFactors:Object.freeze({sedan:2.05,hatch:2.05,taxi:2.05,police:2.05,van:1.85,semi:1.85,bus:2.7,tram:1}),
+  toTiles(m){return m/this.metresPerTile;},
+  toMetres(t){return t*this.metresPerTile;},
+  vehicleHeightFactor(kind){return this.vehicleHeightFactors[kind]||this.vehicleHeightFactors.sedan;}
+});
+
+// Bounded, local-only frame telemetry. Separate wall frame intervals from
+// synchronous JS/render submission cost (neither is a GPU execution timer).
+const SofiaPerf=(()=>{
+  function series(cap=240){
+    const data=new Float64Array(cap);let n=0,i=0;
+    return {
+      add(v){if(!Number.isFinite(v)||v<0)return;data[i]=v;i=(i+1)%cap;n=Math.min(n+1,cap);},
+      clear(){n=0;i=0;},
+      summary(){
+        if(!n)return {samples:0,mean:null,p50:null,p95:null,max:null};
+        const a=Array.from(data.subarray(0,n)).sort((a,b)=>a-b);
+        const round=v=>Math.round(v*100)/100;
+        return {samples:n,mean:round(a.reduce((s,v)=>s+v,0)/n),p50:round(a[Math.ceil(n*.5)-1]),p95:round(a[Math.ceil(n*.95)-1]),max:round(a[n-1])};
+      }
+    };
+  }
+  const modes=new Map();
+  function get(mode){
+    if(!modes.has(mode))modes.set(mode,{interval:series(),cpu:series(),last:null,details:{}});
+    return modes.get(mode);
+  }
+  function record(mode,at,cpu,details={}){
+    const m=get(mode);
+    if(m.last!==null&&at>m.last&&at-m.last<1000)m.interval.add(at-m.last);
+    m.last=at;m.cpu.add(cpu);m.details=details;
+  }
+  function pause(mode){get(mode).last=null;}
+  function reset(){modes.clear();}
+  function report(){
+    const out={};
+    for(const [k,v] of modes){
+      const interval=v.interval.summary(),cpu=v.cpu.summary();
+      out[k]={intervalMs:interval,cpuMs:cpu,fps:interval.mean>0?Math.round(1000/interval.mean*10)/10:null,...v.details};
+    }
+    const mem=typeof performance!=='undefined'&&performance.memory;
+    return {modes:out,heapBytes:mem&&Number.isFinite(mem.usedJSHeapSize)?mem.usedJSHeapSize:null};
+  }
+  return {record,pause,reset,report,series};
+})();
+
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const inv = (a, b, v) => clamp((v - a) / (b - a), 0, 1);

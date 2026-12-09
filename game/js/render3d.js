@@ -2654,7 +2654,7 @@ const Sofia3D = (() => {
 
   /* ---------- the street ---------- */
   /* one unit is about eight metres, so a walker is a quarter of a tile tall */
-  const PED_S = .52;
+  const PED_S = WorldScale.pedestrianMeshScale;
 
   /* A tapered tube between two points. Four faces, shaded by the face normal
      against the sun: a leg is a cylinder, and a cylinder is what a person is
@@ -3075,7 +3075,7 @@ const Sofia3D = (() => {
       carBox(F,-.024,.024,-.039,0,roof,roof+.016,rgb('#327dd0'),lit?.6:0);
       carBox(F,-.024,.024,0,.039,roof,roof+.016,rgb('#dc4239'),lit?.6:0);
     }
-    elevateVehicle(start,ds,commercial?1.85:2.05,.038);
+    elevateVehicle(start,ds,WorldScale.vehicleHeightFactor(kind),.038);
   }
 
   const DECAL = { cols: 32, rows: 32, cell: 64, map: new Map(), tex: null };
@@ -3332,6 +3332,7 @@ const Sofia3D = (() => {
       gl.enableVertexAttribArray(pedSpriteLoc.uv);
       gl.vertexAttribPointer(pedSpriteLoc.uv, 2, gl.FLOAT, false, 20, 12);
       gl.depthMask(false);
+      drawCalls++;
       gl.drawArrays(gl.TRIANGLES, 0, pedSpriteV.length / 5);
       gl.depthMask(true);
     }
@@ -3351,6 +3352,7 @@ const Sofia3D = (() => {
       gl.vertexAttribPointer(pedSpriteLoc.pos, 3, gl.FLOAT, false, 20, 0);
       gl.enableVertexAttribArray(pedSpriteLoc.uv);
       gl.vertexAttribPointer(pedSpriteLoc.uv, 2, gl.FLOAT, false, 20, 12);
+      drawCalls++;
       gl.drawArrays(gl.TRIANGLES, 0, pedSpriteV.length / 5);
       i += pedSpriteV.length / 5;
       drawn += list.length;
@@ -3572,6 +3574,7 @@ const Sofia3D = (() => {
     gl.vertexAttribPointer(decalLoc.pos, 3, gl.FLOAT, false, 20, 0);
     gl.enableVertexAttribArray(decalLoc.uv);
     gl.vertexAttribPointer(decalLoc.uv, 2, gl.FLOAT, false, 20, 12);
+    drawCalls++;
     gl.drawArrays(gl.TRIANGLES, 0, decalV.length / 5);
     lastDecalVerts = decalV.length / 5;
     gl.disableVertexAttribArray(decalLoc.uv);
@@ -3813,7 +3816,7 @@ const Sofia3D = (() => {
     if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
       obox(x,z,ux,uz,L,W,.04,.11,band);
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
-      obox(x,z,ux,uz,L,W,.16,.18,BUS_BODY);elevateVehicle(start,ds,2.7,.038);return;
+      obox(x,z,ux,uz,L,W,.16,.18,BUS_BODY);elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);return;
     }
     const F=carFrame(x,z,ux,uz);
     for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'));
@@ -3840,7 +3843,7 @@ const Sofia3D = (() => {
       decalQuad(x+ux*(L+.009),z+uz*(L+.009),-uz,ux,W*.52,.032,.18,cell);
       for(const side of [-1,1])decalQuad(x-uz*side*(W+.009),z+ux*side*(W+.009),ux*side,uz*side,.055,.028,.175,cell);
     }
-    elevateVehicle(start,ds,2.7,.038);
+    elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);
   }
 
   /* the graph fleet the board drives: both views read the same objects */
@@ -3943,6 +3946,7 @@ const Sofia3D = (() => {
     gl.enableVertexAttribArray(loc.nrm); gl.vertexAttribPointer(loc.nrm, 3, gl.FLOAT, false, stride, 12);
     gl.enableVertexAttribArray(loc.col); gl.vertexAttribPointer(loc.col, 3, gl.FLOAT, false, stride, 24);
     gl.enableVertexAttribArray(loc.em); gl.vertexAttribPointer(loc.em, 1, gl.FLOAT, false, stride, 36);
+    drawCalls++;
     gl.drawArrays(gl.TRIANGLES, 0, n / 10);
   }
 
@@ -4022,11 +4026,13 @@ const Sofia3D = (() => {
       if (Math.hypot(c.cx - cam.tx, c.cz - cam.tz) > c.r + 40) continue;
       gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
       gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
+      drawCalls++;
       gl.drawArrays(gl.TRIANGLES, 0, c.n / 10);
     }
     if (dynV.length) {
       gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
       gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
+      drawCalls++;
       gl.drawArrays(gl.TRIANGLES, 0, dynV.length / 10);
     }
     gl.disableVertexAttribArray(depthLoc.pos);
@@ -4153,6 +4159,7 @@ const Sofia3D = (() => {
       gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0);
       ext.vertexAttribDivisorANGLE(l, 1);
     }
+    drawCalls++;
     ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, 36, instN);
     for (const l of [instLoc.off, instLoc.size, instLoc.tint, instLoc.yaw]) {
       ext.vertexAttribDivisorANGLE(l, 0);
@@ -4310,6 +4317,7 @@ const Sofia3D = (() => {
     gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
     gl.enableVertexAttribArray(posLoc);
     gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+    drawCalls++;
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disableVertexAttribArray(posLoc);
   }
@@ -4443,13 +4451,25 @@ const Sofia3D = (() => {
     return frameMs;
   }
 
+  let drawCalls=0,perfView=null;
   function frame() {
-    raf = requestAnimationFrame(frame);
-    /* a half-initialised renderer must stop, not throw once per frame */
-    if (!prog || !loc) { raf = 0; return; }
-    const now = performance.now();
-    if (lastFrameT) noteFrame(now - lastFrameT);
-    lastFrameT = now;
+    raf=0;
+    // Do not schedule an orphaned RAF when the context failed.
+    if(!prog||!loc)return;
+    raf=requestAnimationFrame(frame);
+    if(document.hidden){lastFrameT=0;return;}
+    const now=performance.now(),view=firstPerson()?'walking':'overview';
+    if(perfView!==view){if(perfView)SofiaPerf.pause(perfView);perfView=view;}
+    const delta=lastFrameT?now-lastFrameT:1000/60;
+    if(lastFrameT&&delta<1000)noteFrame(delta);
+    lastFrameT=now;drawCalls=0;
+    try{paintFrame(now,Math.min(.1,Math.max(0,delta/1000)));}
+    catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}
+    finally{SofiaPerf.record(view,now,performance.now()-now,{
+      drawCalls,staticVertices:cityVerts(),dynamicVertices:dynV.length/10+pedN/10,
+      rebuildMs:lastBuildMs,canvas:[canvas.width,canvas.height]});}
+  }
+  function paintFrame(now,dt){
     if (!rebuildQueued && gl && chunks.size) {
       for (const c of chunks.values()) {
         if (c.lod !== undefined && c.lod !== lodWanted(c, cam.tx, cam.tz)) { rebuildQueued = true; break; }
@@ -4458,7 +4478,6 @@ const Sofia3D = (() => {
     if (rebuildQueued) { rebuildQueued = false; if (gl) { try { build(); } catch (e) { report('build', e); } } }
     const aspect = resize();
     const sk = sky();
-    const dt = 1 / 60;
     const kind = (game && game.weather) || 'clear';
 
     /* a storm now and then lights the whole sky for a moment */
@@ -4887,7 +4906,8 @@ const Sofia3D = (() => {
   function stop() {
     exitFirstPerson();
     if (raf) cancelAnimationFrame(raf);
-    raf = 0;
+    raf = 0;lastFrameT=0;
+    if(perfView)SofiaPerf.pause(perfView);perfView=null;
   }
 
   return {
@@ -5053,6 +5073,8 @@ const Sofia3D = (() => {
         canvas: canvas ? [canvas.width, canvas.height] : null,
         dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
         lastBuild: lastBuildMs,
+        performance:SofiaPerf.report(),
+        scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius},
         ua: navigator.userAgent
       };
     },

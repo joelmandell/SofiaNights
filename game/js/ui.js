@@ -1110,6 +1110,12 @@ const UI = {
       ['chunks / verts', d.chunks + ' / ' + Math.round(d.verts || 0)],
       ['canvas / dpr', JSON.stringify(d.canvas) + ' / ' + d.dpr],
       ['last build ms', d.lastBuild],
+      ...Object.entries(d.performance?.modes||{}).flatMap(([k,v])=>[
+        [k+' FPS / p95 ms', [v.fps,v.intervalMs.p95].map(x=>x??'—').join(' / ')],
+        [k+' CPU p95 / samples', [v.cpuMs.p95,v.cpuMs.samples].join(' / ')],
+        ...(v.drawCalls==null?[]:[[k+' draw calls',v.drawCalls]])
+      ]),
+      ['JS heap MiB',d.performance?.heapBytes==null?'unavailable':(d.performance.heapBytes/1048576).toFixed(1)],
       ['fault', d.fault || '—'],
       ['shader log', (d.logs && d.logs.length) ? d.logs.join(' | ') : '—'],
       ['ua', d.ua]
