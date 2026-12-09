@@ -20,27 +20,23 @@ DIRS = 8
 ASSETS = os.environ.get('MH_ASSETS', '/tmp/mhassets/root')
 SAMPLES = int(os.environ.get('PED_SAMPLES', '36'))
 
-# name, shirt, trousers, shoes, hair, skin, shirt colour, trouser colour,
-# hair colour, winter — the last flag adds a coat, a scarf and a beanie and
-# dresses the figure for the cold
+# The production batch uses the CC0 MakeHuman system assets only: one full
+# casual suit, shoes, hair and skin per figure. The community outfits named in
+# the old sprite README were not vendored here, so using the system pack keeps
+# the provenance and redistribution record simple. Shirt/trouser colours are
+# retained for the sprite fallback and for the winter coat tint.
 OUTFITS = [
-    ('namuhekam_male_polo_shirt', 'cortu_cargo_pants', 'cortu_floppy_overknee_shoes',
-     'cortu_short_messy_hair', 'toigo_light_skin_female_bronze',
+    ('male_casualsuit01', 'shoes01', 'short01', 'young_caucasian_male',
      (0.42, 0.50, 0.62), (0.16, 0.17, 0.21), (0.24, 0.16, 0.10), 0),
-    ('elvs_crude_t-shirt_male', 'toigo_wool_pants', 'cortu_floppy_overknee_shoes',
-     'littleright_bobcut_hair', 'callharvey3d_midtoned_female',
+    ('male_casualsuit03', 'shoes02', 'short02', 'young_african_male',
      (0.66, 0.24, 0.22), (0.15, 0.16, 0.19), (0.18, 0.12, 0.08), 0),
-    ('joepal_crude_t-shirt_female', 'toigo_wool_pants', 'cortu_floppy_overknee_shoes',
-     'toigo_blunt_bob', 'toigo_light_skin_female_ginger',
+    ('female_casualsuit01', 'shoes03', 'bob01', 'young_caucasian_female',
      (0.86, 0.85, 0.81), (0.22, 0.28, 0.40), (0.46, 0.27, 0.12), 0),
-    ('joepal_crude_t-shirt_female', 'toigo_wool_pants', 'cortu_floppy_overknee_shoes',
-     'o4saken_long01', 'callharvey3d_midtoned_female',
+    ('female_casualsuit02', 'shoes04', 'long01', 'young_asian_female',
      (0.30, 0.42, 0.40), (0.24, 0.21, 0.18), (0.12, 0.08, 0.06), 0),
-    ('namuhekam_male_polo_shirt', 'cortu_cargo_pants', 'cortu_floppy_overknee_shoes',
-     'cortu_short_messy_hair', 'toigo_light_skin_female_bronze',
+    ('male_casualsuit01', 'shoes05', 'short03', 'middleage_caucasian_male',
      (0.17, 0.20, 0.27), (0.14, 0.15, 0.17), (0.24, 0.16, 0.10), 1),
-    ('joepal_crude_t-shirt_female', 'toigo_wool_pants', 'cortu_floppy_overknee_shoes',
-     'rehmanpolanski_hair_bun_brown', 'toigo_light_skin_female_ginger',
+    ('female_casualsuit01', 'shoes06', 'ponytail01', 'young_caucasian_female2',
      (0.34, 0.22, 0.20), (0.16, 0.17, 0.20), (0.20, 0.13, 0.08), 1),
 ]
 
@@ -48,11 +44,11 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 addon_utils.enable('bl_ext.user_default.mpfb', default_set=True)
 bpy.context.preferences.addons['bl_ext.user_default.mpfb'].preferences.mpfb_user_data = ASSETS
 
-(shirt, pants, shoes, hair, skin,
+(shirt, shoes, hair, skin,
  shirt_col, pants_col, hair_col, winter) = OUTFITS[VARIANT % len(OUTFITS)]
 bpy.ops.mpfb.create_human()
 bpy.ops.mpfb.add_standard_rig()
-for sub, name in (('clothes', shirt), ('clothes', pants), ('clothes', shoes), ('hair', hair)):
+for sub, name in (('clothes', shirt), ('clothes', shoes), ('hair', hair)):
     f = glob.glob(os.path.join(ASSETS, sub, name, '*.mhclo'))
     if not f:
         raise SystemExit('missing asset %s/%s' % (sub, name))
@@ -134,37 +130,50 @@ def wool(name, colour, rough=.85):
 
 def winter_wear(coat_col, scarf_col, hat_col):
     """A coat that reads at sprite size: a body wide enough to hide the
-    shoulders, a scarf on the neck and a beanie on the crown. The sleeves are
-    the shirt, tinted to the same wool, so the arms are part of the coat."""
+    shoulders, a scarf on the neck and a beanie on the crown. The pieces are
+    skinned to the torso/neck/head bones, not left standing in world space,
+    so they move with the walking body in the GLB export."""
     parts = []
-    bpy.ops.mesh.primitive_cone_add(vertices=18, radius1=.185, radius2=.158,
-                                    depth=.60, location=(0, 0, 1.10))
-    parts.append((bpy.context.object, wool('coat', coat_col)))
-    bpy.ops.mesh.primitive_cone_add(vertices=18, radius1=.135, radius2=.112,
-                                    depth=.08, location=(0, 0, 1.415))
-    parts.append((bpy.context.object, wool('collar', coat_col, .9)))
-    bpy.ops.mesh.primitive_torus_add(major_radius=.088, minor_radius=.034,
-                                     major_segments=16, minor_segments=8,
-                                     location=(0, 0, 1.435))
-    parts.append((bpy.context.object, wool('scarf', scarf_col, .95)))
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=.100,
-                                         location=(0, 0, 1.680))
-    hat = bpy.context.object
-    hat.scale = (1, 1, .82)
-    parts.append((hat, wool('beanie', hat_col, .95)))
-    bpy.ops.mesh.primitive_torus_add(major_radius=.098, minor_radius=.019,
-                                     major_segments=16, minor_segments=6,
-                                     location=(0, 0, 1.628))
-    parts.append((bpy.context.object, wool('brim', hat_col, .9)))
-    for obj, mat in parts:
+    def piece(name, bone, maker, colour, rough=.85):
+        maker()
+        obj = bpy.context.object
+        obj.name = name
+        parts.append((obj, wool(name, colour, rough), bone))
+
+    piece('coat', 'spine02', lambda: bpy.ops.mesh.primitive_cone_add(
+        vertices=18, radius1=.185, radius2=.158, depth=.60, location=(0, 0, 1.10)), coat_col)
+    piece('collar', 'neck01', lambda: bpy.ops.mesh.primitive_cone_add(
+        vertices=18, radius1=.135, radius2=.112, depth=.08, location=(0, 0, 1.415)), coat_col, .9)
+    piece('scarf', 'neck01', lambda: bpy.ops.mesh.primitive_torus_add(
+        major_radius=.088, minor_radius=.034, major_segments=16, minor_segments=8,
+        location=(0, 0, 1.435)), scarf_col, .95)
+    def beanie():
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=.100,
+                                             location=(0, 0, 1.680))
+        bpy.context.object.scale = (1, 1, .82)
+    piece('beanie', 'head', beanie, hat_col, .95)
+    piece('brim', 'head', lambda: bpy.ops.mesh.primitive_torus_add(
+        major_radius=.098, minor_radius=.019, major_segments=16, minor_segments=6,
+        location=(0, 0, 1.628)), hat_col, .9)
+    for obj, mat, bone in parts:
         obj.data.materials.clear()
         obj.data.materials.append(mat)
         for poly in obj.data.polygons:
             poly.use_smooth = True
+        group = obj.vertex_groups.new(name=bone)
+        group.add(range(len(obj.data.vertices)), 1.0, 'REPLACE')
+        mod = obj.modifiers.new('Armature', 'ARMATURE')
+        mod.object = arm
 
 
 if winter:
     shirt_col = (0.17, 0.20, 0.27) if VARIANT % 2 == 0 else (0.34, 0.22, 0.20)
+    # The suit is the under-layer. A flat wool colour keeps the sleeves
+    # reading as winter clothing after the exporter samples base colours.
+    suit = bpy.data.objects.get('Human.' + shirt)
+    if suit:
+        suit.data.materials.clear()
+        suit.data.materials.append(wool('winter_suit', shirt_col, .92))
 
 if winter:
     winter_wear(shirt_col, (0.52, 0.16, 0.15) if VARIANT % 2 == 0 else (0.70, 0.60, 0.34),
@@ -184,25 +193,37 @@ ARMS_DOWN = 40.0   # the rest pose is a wide A; bring the arms to the sides
 
 
 def pose_walk(t):
-    """t in [0,1) round the cycle."""
-    s = math.sin(2 * math.pi * t)
+    """A twelve-pose walk: opposite arm/leg swing, a knee that folds only
+    on the swing leg, a toe that rolls off at the back of the stride, and a
+    small pelvis bob. The old cycle bent the knee at the back so far that the
+    heel flew up and read as a kick from the game camera."""
+    p = 2 * math.pi * t
+    s = math.sin(p)
     for b in pb:
         b.rotation_mode = 'QUATERNION'
         b.rotation_quaternion = (1, 0, 0, 0)
-    rot('upperleg01.L', rx=-20 * s)
-    rot('upperleg01.R', rx=20 * s)
-    # A big knee bend at the back of the stride throws the heel up and, seen
-    # head-on, reads as a kick. Keep it small and let the thigh carry the step.
-    rot('lowerleg01.L', rx=22 * max(0.0, -math.sin(2 * math.pi * t - .55)))
-    rot('lowerleg01.R', rx=22 * max(0.0, -math.sin(2 * math.pi * t - .55 + math.pi)))
-    rot('foot.L', rx=8 * max(0.0, s))
-    rot('foot.R', rx=8 * max(0.0, -s))
-    rot('upperarm01.L', ry=ARMS_DOWN, rz=-5 * s)
-    rot('upperarm01.R', ry=-ARMS_DOWN, rz=5 * s)
-    rot('spine02', rz=4 * s)
-    rot('spine04', rz=-3 * s)
-    rot('head', rz=-2 * s)
-    arm.location.z = .012 * abs(math.cos(2 * math.pi * t))
+    # thighs carry the step; the left thigh is forward when s is positive
+    rot('upperleg01.L', rx=-26 * s)
+    rot('upperleg01.R', rx=26 * s)
+    # The swing leg folds while it passes under the body (cos > 0 for the
+    # left leg), not while it is behind: folding the trailing leg is what
+    # made the old cycle read as a kick rather than a walk.
+    c = math.cos(p)
+    rot('lowerleg01.L', rx=38 * max(0.0, c))
+    rot('lowerleg01.R', rx=38 * max(0.0, -c))
+    # heel lift at toe-off, toe-up clearance through the swing, slight
+    # dorsiflexion at the forward contact
+    rot('foot.L', rx=10 * max(0.0, -s) - 6 * max(0.0, s) - 6 * max(0.0, c))
+    rot('foot.R', rx=10 * max(0.0, s) - 6 * max(0.0, -s) - 6 * max(0.0, -c))
+    # arms swing against the legs, with a little elbow follow-through
+    rot('upperarm01.L', ry=ARMS_DOWN, rz=-17 * s)
+    rot('upperarm01.R', ry=-ARMS_DOWN, rz=17 * s)
+    rot('lowerarm01.L', rx=10 * max(0.0, s))
+    rot('lowerarm01.R', rx=10 * max(0.0, -s))
+    rot('spine02', rz=4.5 * s)
+    rot('spine04', rz=-3.0 * s)
+    rot('head', rz=-1.5 * s)
+    arm.location.z = .014 * abs(s)
 
 
 def pose_idle():
@@ -216,10 +237,99 @@ def pose_idle():
     arm.location.z = 0
 
 
+def _eval_tris(obj):
+    deps = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(deps)
+    me = ev.to_mesh()
+    try:
+        me.calc_loop_triangles()
+        return len(me.loop_triangles)
+    finally:
+        ev.to_mesh_clear()
+
+
+def _apply_modifier(obj, mod):
+    for other in bpy.context.selected_objects:
+        other.select_set(False)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    while obj.modifiers.find(mod.name) > 0:
+        bpy.ops.object.modifier_move_up(modifier=mod.name)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def prepare_lowpoly(budget=2850):
+    """Reduce the evaluated MakeHuman source to the mobile budget once, in
+    rest space, before any pose is evaluated. Decimation preserves the
+    vertex groups and UVs; the armature modifier remains, so every captured
+    pose has exactly the same triangle topology. The old pipeline rejected
+    the 39k-triangle source instead of preparing it."""
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != 'MESH':
+            continue
+        for mod in list(obj.modifiers):
+            if mod.type == 'SUBSURF':
+                obj.modifiers.remove(mod)
+        if obj.data.shape_keys:
+            obj.shape_key_clear()
+
+    def weight(obj):
+        n = obj.name.lower()
+        if n == 'human':
+            return .50
+        if 'shoe' in n:
+            return .09
+        if any(k in n for k in ('hair', 'short', 'long', 'bob', 'pony', 'braid', 'afro')):
+            return .09
+        if any(k in n for k in ('coat', 'scarf', 'beanie', 'brim', 'collar')):
+            return .025
+        return .32
+
+    meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH' and len(o.data.polygons)]
+    total = sum(_eval_tris(o) for o in meshes)
+    print('LOWPOLY before', total, [(o.name, _eval_tris(o)) for o in meshes])
+    if total <= budget:
+        return
+    weights = {o.name: weight(o) for o in meshes}
+    wsum = sum(weights.values()) or 1
+    for o in meshes:
+        tris = _eval_tris(o)
+        if tris < 8:
+            continue
+        desired = budget * weights[o.name] / wsum
+        ratio = max(.01, min(1.0, desired / tris))
+        mod = o.modifiers.new('LowPoly', 'DECIMATE')
+        mod.decimate_type = 'COLLAPSE'
+        mod.ratio = ratio
+        mod.use_collapse_triangulate = True
+        _apply_modifier(o, mod)
+    total = sum(_eval_tris(o) for o in meshes)
+    # The collapse ratio is approximate; trim the largest object until the
+    # evaluated total really is under the contract budget.
+    for _ in range(3):
+        if total <= budget:
+            break
+        o = max(meshes, key=_eval_tris)
+        tris = _eval_tris(o)
+        if tris < 8:
+            break
+        ratio = max(.10, (tris - (total - budget)) / tris)
+        mod = o.modifiers.new('LowPolyTrim', 'DECIMATE')
+        mod.decimate_type = 'COLLAPSE'
+        mod.ratio = ratio
+        mod.use_collapse_triangulate = True
+        _apply_modifier(o, mod)
+        total = sum(_eval_tris(o) for o in meshes)
+    print('LOWPOLY after', total, [(o.name, _eval_tris(o)) for o in meshes])
+    if total > budget:
+        raise SystemExit('low-poly preparation still exceeds the %d triangle budget' % budget)
+
+
 # Optional compact GLB export from the real rig, rather than a sprite bake.
 if os.environ.get('SN_ACTOR_GLB'):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import actor_export
+    prepare_lowpoly()
     actor_export.pedestrian(os.environ['SN_ACTOR_GLB'], pose_idle, pose_walk)
     raise SystemExit(0)
 

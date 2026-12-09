@@ -1,0 +1,120 @@
+{
+  "pedestrians": [
+    {
+      "id": "ped-summer-01",
+      "path": "ped-summer-01.glb",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ped-summer-02",
+      "path": "ped-summer-02.glb",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ped-summer-03",
+      "path": "ped-summer-03.glb",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ped-summer-04",
+      "path": "ped-summer-04.glb",
+      "season": "summer",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ped-winter-01",
+      "path": "ped-winter-01.glb",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ped-winter-02",
+      "path": "ped-winter-02.glb",
+      "season": "winter",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS; baked walk morph targets",
+      "license": "CC0-1.0"
+    }
+  ],
+  "vehicles": [
+    {
+      "id": "car-sedan",
+      "path": "car-sedan.glb",
+      "kind": "sedan",
+      "profile": "classic-saloon",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    },
+    {
+      "id": "car-hatch",
+      "path": "car-hatch.glb",
+      "kind": "hatch",
+      "profile": "city-hatch",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    },
+    {
+      "id": "car-van",
+      "path": "car-van.glb",
+      "kind": "van",
+      "profile": "delivery-van",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    },
+    {
+      "id": "car-taxi",
+      "path": "car-taxi.glb",
+      "kind": "taxi",
+      "profile": "city-taxi",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    },
+    {
+      "id": "car-police",
+      "path": "car-police.glb",
+      "kind": "police",
+      "profile": "patrol-saloon",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    },
+    {
+      "id": "car-semi",
+      "path": "car-semi.glb",
+      "kind": "semi",
+      "profile": "box-truck",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    },
+    {
+      "id": "bus-city",
+      "path": "bus-city.glb",
+      "kind": "bus",
+      "profile": "city-bus",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    },
+    {
+      "id": "trolleybus-city",
+      "path": "trolleybus-city.glb",
+      "kind": "trolleybus",
+      "profile": "city-trolley",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    },
+    {
+      "id": "tram-city",
+      "path": "tram-city.glb",
+      "kind": "tram",
+      "profile": "city-tram",
+      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "license": "MIT"
+    }
+  ]
+}

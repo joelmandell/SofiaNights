@@ -13,6 +13,27 @@ from pathlib import Path
 BUDGET = 3000
 
 
+def _image_from_socket(socket, seen=None):
+    """Find the first image texture feeding a Base Color socket. MakeHuman
+    clothes route the texture through a MIX_RGB node, so the old direct-link
+    check reduced every garment to a white vertex colour."""
+    if not socket or not socket.is_linked:
+        return None
+    seen = seen if seen is not None else set()
+    node = socket.links[0].from_node
+    if node.name in seen:
+        return None
+    seen.add(node.name)
+    if node.type == 'TEX_IMAGE' and node.image:
+        return node.image
+    for inp in node.inputs:
+        if inp.is_linked:
+            found = _image_from_socket(inp, seen)
+            if found:
+                return found
+    return None
+
+
 def capture(front='-Y'):
     import bpy
     from mathutils import Vector
@@ -45,8 +66,7 @@ def capture(front='-Y'):
                         if bsdf:
                             base = bsdf.inputs['Base Color']
                             col = tuple(base.default_value[:3])
-                            if base.is_linked and base.links[0].from_node.type == 'TEX_IMAGE':
-                                image = base.links[0].from_node.image
+                            image = _image_from_socket(base)
                 pixels = None
                 if image and image.size[0] and image.size[1] and len(image.pixels) == image.size[0] * image.size[1] * 4:
                     pixels = array('f', [0]) * len(image.pixels)
@@ -123,6 +143,82 @@ def write_glb(path, rest, poses=(), budget=BUDGET):
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_bytes(data)
     print('EXPORTED', path, count//3, 'triangles', len(poses), 'poses')
+
+
+def _eval_tris(obj):
+    import bpy
+    deps = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(deps)
+    me = ev.to_mesh()
+    try:
+        me.calc_loop_triangles()
+        return len(me.loop_triangles)
+    finally:
+        ev.to_mesh_clear()
+
+
+def _apply_decimate(obj, ratio):
+    import bpy
+    for other in bpy.context.selected_objects:
+        other.select_set(False)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    mod = obj.modifiers.new('LowPoly', 'DECIMATE')
+    mod.decimate_type = 'COLLAPSE'
+    mod.ratio = max(.005, min(1.0, ratio))
+    mod.use_collapse_triangulate = True
+    while obj.modifiers.find(mod.name) > 0:
+        bpy.ops.object.modifier_move_up(modifier=mod.name)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def prepare_static(budget=2850, protect=24):
+    """Fit a static vehicle/tram source into the actor budget. Small parts
+    (lamps, labels, mirrors) stay intact so the silhouette and livery survive;
+    the large body/window meshes absorb the reduction."""
+    import bpy
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != 'MESH':
+            continue
+        for mod in list(obj.modifiers):
+            if mod.type == 'SUBSURF':
+                obj.modifiers.remove(mod)
+        if obj.data.shape_keys:
+            obj.shape_key_clear()
+        for other in bpy.context.selected_objects:
+            other.select_set(False)
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        for mod in list(obj.modifiers):
+            while obj.modifiers.find(mod.name) > 0:
+                bpy.ops.object.modifier_move_up(modifier=mod.name)
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+    meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH' and len(o.data.polygons)]
+    total = sum(_eval_tris(o) for o in meshes)
+    print('LOWPOLY static before', total, [(o.name, _eval_tris(o)) for o in meshes])
+    if total <= budget:
+        return
+    small = [o for o in meshes if _eval_tris(o) <= protect]
+    large = [o for o in meshes if _eval_tris(o) > protect]
+    small_total = sum(_eval_tris(o) for o in small)
+    large_total = sum(_eval_tris(o) for o in large) or 1
+    room = max(64, budget - small_total)
+    ratio = room / large_total
+    for o in large:
+        _apply_decimate(o, ratio)
+    total = sum(_eval_tris(o) for o in meshes)
+    for _ in range(3):
+        if total <= budget:
+            break
+        o = max(large, key=_eval_tris)
+        tris = _eval_tris(o)
+        if tris < 8:
+            break
+        _apply_decimate(o, max(.10, (tris - (total - budget)) / tris))
+        total = sum(_eval_tris(o) for o in meshes)
+    print('LOWPOLY static after', total, [(o.name, _eval_tris(o)) for o in meshes])
+    if total > budget:
+        raise SystemExit('static low-poly preparation still exceeds the %d triangle budget' % budget)
 
 
 def pedestrian(path, idle, walk):

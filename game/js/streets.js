@@ -204,7 +204,7 @@ const VehicleGeometry = (() => {
   const sizes={sedan:{l:.175,w:.070,h:.160},hatch:{l:.155,w:.070,h:.166},
     taxi:{l:.175,w:.070,h:.160},police:{l:.175,w:.070,h:.160},
     van:{l:.205,w:.080,h:.205},semi:{l:.305,w:.085,h:.230},
-    bus:{l:.34,w:.095,h:.220},tram:{l:.64,w:.145,h:.41}};
+    bus:{l:.34,w:.095,h:.220},trolleybus:{l:.34,w:.095,h:.220},tram:{l:.64,w:.145,h:.41}};
   const size=k=>sizes[k]||sizes.sedan;
   function contains(kind,x,y,px,py,angle,pad=.025){
     const q=size(kind),dx=x-px,dy=y-py,ux=Math.cos(angle),uy=Math.sin(angle);

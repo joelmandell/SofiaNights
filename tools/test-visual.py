@@ -103,7 +103,18 @@ async def run(out, baseline):
             gpu=await pg.evaluate('Sofia3D.diag.gpuPose')
             assert gpu['ready'],'GPU pose shader failed to initialize in Chromium'
             assert gpu['bytes']<=12*1024*1024,'GPU pose cache exceeded budget'
+            crowd=await pg.evaluate('Sofia3D.diag.crowd')
+            assert crowd['rig'].get('importedActors',0)>0,'near walker did not use a reviewed GLB'
             report['gpuPose']=gpu
+            report['crowdImportedActors']=crowd['rig']['importedActors']
+            # A second, moving walker: the idle close-up above cannot show the
+            # revised knee/foot phase that fixes the old kicking gait.
+            await pg.evaluate("""() => {
+              const q=SofiaWalk.pose,r=__sn.renderer,p=r.makePed(q.x+Math.sin(q.heading)*1.1,q.y-Math.cos(q.heading)*1.1);
+              p.sp=1;p.gait=1;p.tx=p.x+Math.sin(q.heading)*2.2;p.ty=p.y-Math.cos(q.heading)*2.2;
+              p.idle=false;r.peds.push(p);
+            }""")
+            await capture('phase2-walker-walk','#gl3d',True)
             await pg.evaluate('__sn.UI.exitFirstPerson()')
             after=await pg.evaluate("""() => ({
               camera:{...Sofia3D.cam},
@@ -131,6 +142,56 @@ async def run(out, baseline):
             assert await pg.evaluate('__sn.UI.open3D(true)')
             frames=await pg.evaluate("__sn.perf.report().modes['2d'].frames")
             await capture('07-dense-3d','#gl3d',True)
+            # Put the camera beside a simulated bus and a tram so the reviewed
+            # transit GLBs, their route decals and the trolley poles are visible.
+            bus=await pg.evaluate("""() => {
+              const b=(Drivers.visibleBuses||[]).find(x=>x.kind==='bus')||(Drivers.visibleBuses||[])[0];
+              if(!b)return null;
+              const p=Drivers.placeBus(b);
+              Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.62,dist:4.4,pitch:Math.PI/8,yaw:p.ang+Math.PI/2});
+              return {x:p.x,y:p.y,kind:b.kind};
+            }""")
+            assert bus,'dense fixture has no visible bus'
+            await capture('phase2-bus-close','#gl3d',True)
+            traffic=await pg.evaluate('Sofia3D.diag.traffic')
+            assert traffic.get('imported',0)>0,'bus did not use a reviewed GLB'
+            report['transitClose']={'bus':bus,'traffic':traffic}
+            trolley=await pg.evaluate("""() => {
+              const b=(Drivers.visibleBuses||[]).find(x=>x.kind==='trolleybus');
+              if(!b)return null;
+              const p=Drivers.placeBus(b);
+              Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.68,dist:4.4,pitch:Math.PI/8,yaw:p.ang+Math.PI/2});
+              return {x:p.x,y:p.y,num:b.num};
+            }""")
+            assert trolley,'dense fixture has no visible trolleybus'
+            await capture('phase2-trolleybus-close','#gl3d',True)
+            traffic=await pg.evaluate('Sofia3D.diag.traffic')
+            assert traffic.get('imported',0)>0,'trolleybus did not use a reviewed GLB'
+            report['transitClose']['trolley']=trolley
+            tram=await pg.evaluate("""() => {
+              const t=(Trams.list()||[])[0];
+              if(!t)return null;
+              const a=Math.atan2(t.dy,t.dx);
+              Object.assign(Sofia3D.cam,{tx:t.x,tz:t.y,ty:.62,dist:5.2,pitch:Math.PI/8,yaw:a+Math.PI/2});
+              return {x:t.x,y:t.y,num:t.num};
+            }""")
+            assert tram,'dense fixture has no visible tram'
+            await capture('phase2-tram-close','#gl3d',True)
+            traffic=await pg.evaluate('Sofia3D.diag.traffic')
+            assert traffic.get('imported',0)>0,'tram did not use a reviewed GLB'
+            report['transitClose']['tram']=tram
+            car=await pg.evaluate("""() => {
+              const c=(Drivers.fleet||[]).find(x=>x.kind==='sedan')||(Drivers.fleet||[])[0];
+              if(!c)return null;
+              const p=Drivers.place(c);
+              Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.42,dist:4.8,pitch:Math.PI/3,yaw:p.ang-Math.PI/2});
+              return {x:p.x,y:p.y,kind:c.kind};
+            }""")
+            assert car,'dense fixture has no car'
+            await capture('phase2-car-close','#gl3d',True)
+            traffic=await pg.evaluate('Sofia3D.diag.traffic')
+            assert traffic.get('imported',0)>0,'car did not use a reviewed GLB'
+            report['transitClose']['car']=car
             # Capture each storefront from a close overview, then restore the camera.
             shops=await pg.evaluate("""() => __sn.game.buildings.filter(b=>b.type==='bakery').map(b=>({x:b.x+.5,y:b.y+.5,variant:SofiaAssets.shop('bakery',b.variant).id}))""")
             variants={q['variant']:q for q in shops}

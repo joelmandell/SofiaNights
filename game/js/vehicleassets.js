@@ -30,7 +30,12 @@ const SofiaVehicles=(()=>{
    ['box-truck',.30,.88,.82,.60,1,.105,.63,.12],
    ['regional-truck',.33,.84,.80,.58,.96,.104,.64,.16],
    ['high-cab-truck',.29,.90,.82,.60,1.10,.110,.65,.10],
-   ['compact-cab-truck',.27,.82,.78,.62,.94,.100,.62,.19]]
+   ['compact-cab-truck',.27,.82,.78,.62,.94,.100,.62,.19]],
+  // Transit profiles carry the same fields so the installer can validate
+  // them; busBody and tramCar use VehicleGeometry, not these car silhouettes.
+  bus:[['city-bus',.92,.96,.94,0,1,.105,.63,.08]],
+  trolleybus:[['city-trolley',.92,.96,.94,0,1,.105,.63,.08]],
+  tram:[['city-tram',.95,.98,.96,0,1,.105,.63,.08]]
  };
  const profiles={};
  for(const [kind,rows] of Object.entries(raw))profiles[kind]=Object.freeze(rows.map(r=>Object.freeze({

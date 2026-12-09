@@ -313,6 +313,49 @@ def semi():
     return L, W, 3.50
 
 
+def bus(trolley=False):
+    """A contemporary low-floor city bus. The trolleybus shares the body and
+    adds a pair of roof poles; both are fictional approximations of the Sofia
+    fleet, not claims about a specific vehicle."""
+    body = mat('bus_body', (.90, .90, .86) if not trolley else (.82, .88, .94), rough=.34, coat=.45)
+    band = mat('bus_band', (.16, .43, .27) if not trolley else (.12, .34, .62), rough=.34, coat=.35)
+    glass = mat('bus_glass', (.035, .055, .070), rough=.05, metal=.2, coat=.9)
+    door = mat('bus_door', (.10, .13, .15), rough=.30)
+    steel = mat('bus_steel', (.42, .44, .46), rough=.40, metal=.8)
+    L, W, H = 12.0, 2.55, 3.15
+    hw = W / 2
+    box('skirt', (W, L, .55), (0, 0, .45), band, bevel=.10, segs=3)
+    box('body', (W, L, H - 1.0), (0, 0, .70 + (H - 1.0) / 2), body, bevel=.14, segs=4)
+    box('roof', (W - .12, L - .18, .18), (0, 0, H - .05), body, bevel=.08, segs=3)
+    # window band, cut by body-coloured pillars; the door glass is a darker run
+    for s in (-1, 1):
+        box('win', (.045, L - 1.45, .86), (s * (hw - .006), 0, 2.22), glass, bevel=.02)
+        for y in (-L / 2 + 1.0, -L / 2 + 2.55, -L / 2 + 5.0, -L / 2 + 7.4, -L / 2 + 9.9, L / 2 - 1.0):
+            box('pillar', (.06, .11, .90), (s * (hw - .02), y, 2.22), body, bevel=.015)
+        box('door', (.05, 1.15, 1.95), (s * (hw - .02), -L / 2 + 2.55, 1.60), door, bevel=.02)
+        box('door_win', (.05, .95, .76), (s * (hw - .03), -L / 2 + 2.55, 2.22), glass, bevel=.02)
+        box('mirror', (.12, .08, .10), (s * (hw + .06), L / 2 - .65, 2.55), body, bevel=.025)
+    for d in (-1, 1):
+        y = d * (L / 2 - .015)
+        box('screen', (W - .26, .06, .94), (0, y, 2.22), glass, bevel=.025)
+        box('bumper', (W - .10, .14, .22), (0, d * (L / 2 - .05), .50), TRIM, bevel=.04)
+        box('lamp', (.30, .10, .16), (-hw + .36, y, .78), LAMP, bevel=.03)
+        box('lamp', (.30, .10, .16), (hw - .36, y, .78), LAMP, bevel=.03)
+        box('tail', (.26, .09, .14), (-hw + .36, y, .78), TAIL, bevel=.03)
+        box('tail', (.26, .09, .14), (hw - .36, y, .78), TAIL, bevel=.03)
+    # the route blind is deliberately blank: the runtime paints the live number
+    box('route', (.86, .06, .24), (0, L / 2 - .02, 2.88), mat('bus_route', (.96, .78, .12), rough=.3, emit=(1, .75, .1), strength=.8), bevel=.02)
+    for y in (L / 2 - 2.20, -L / 2 + 2.20):
+        for s in (-1, 1):
+            wheel(s * (hw - .12), y, r=.48, w=.30)
+            arches(s * (hw - .10), y, .48, .30)
+    plate(L / 2 + .01, .58, .48)
+    plate(-L / 2 - .01, .58, .48)
+    # The poles are drawn by the runtime: including them here would make the
+    # actor bounding box taller than the bus and squash the body when fitted.
+    return L, W, H
+
+
 def tram():
     """A Sofia tram: cream body, yellow skirt, a red waistline, steel on the roof."""
     cream = mat('tram_cream', (.86, .83, .72), rough=.42, metal=.05)
@@ -357,6 +400,7 @@ MODELS = {
     'sedan': (sedan, 128), 'hatch': (hatch, 128), 'van': (van, 128),
     'taxi': (taxi, 128), 'police': (police, 128),
     'semi': (semi, 256), 'tram': (tram, 256),
+    'bus': (lambda: bus(False), 256), 'trolleybus': (lambda: bus(True), 256),
 }
 
 build, cell_default = MODELS[MODEL]
@@ -367,6 +411,7 @@ L, W, H = build()
 if os.environ.get('SN_ACTOR_GLB'):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import actor_export
+    actor_export.prepare_static()
     actor_export.vehicle(os.environ['SN_ACTOR_GLB'])
     raise SystemExit(0)
 

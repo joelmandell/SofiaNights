@@ -21,7 +21,7 @@ Resume Phase 2 on a workstation or CLI environment with Blender, using the exist
 | Environment | 18 vegetation and 42 furniture recipes integrated into parks and decorations |
 | Pedestrians | Procedural IK, continuous gait interpolation, near/mid/far geometry and existing baked sprite sheets |
 | GPU path | Optional vertex-shader pose blending, up to six nearby actors, 12 MiB pose-buffer cache, CPU fallback |
-| Imported actors | GLB loader, shared lazy registry, Blender export script, reviewed manifest installer, tests; **production manifest is empty** |
+| Imported actors | GLB loader, shared lazy registry, Blender export script, reviewed manifest installer, tests; **15 reviewed GLBs installed** (6 pedestrians, 9 vehicles) with provenance in `game/assets/actors/README.md` |
 
 Do not count procedural recipes or test fixtures as finished imported assets. No Blender/MPFB production bake was verified in the prior chat. The existing export pipeline is baked morph animation, not general weighted glTF skinning. The 2D board still uses its existing sprites.
 

@@ -3051,6 +3051,22 @@ const Sofia3D = (() => {
     }
     for(let i=decalStart;i<decalV.length;i+=5)decalV[i+1]=base+(decalV[i+1]-base)*scale;
   }
+  function importedActor(kind, profile, x, z, ux, uz, base=.038) {
+    const model=SofiaActorAssets.registry.vehicle(kind,profile);
+    if(!model)return false;
+    const dim=VehicleGeometry.size(kind),W=dim.w,L=dim.l;
+    const h=dim.h*WorldScale.vehicleHeightFactor(kind),lit=sun.night>.25,a=model.vertices;
+    for(let i=0;i<a.length;i+=10){
+      const lx=a[i]*W,ly=a[i+1]*h,lz=a[i+2]*L;
+      let nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L;const n=Math.hypot(nx,ny,nz)||1;
+      out.push(x+lx*uz+lz*ux,base+ly,z-lx*ux+lz*uz,
+        (nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,
+        a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
+    }
+    lastTraffic.imported=(lastTraffic.imported||0)+1;
+    return true;
+  }
+
   function carBody(px,pz,ux,uz,kind,paint,travel){
     const start=out.length,ds=decalV.length;
     const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),L=dim.l,W=dim.w,H=dim.h,base=.038;
@@ -3059,13 +3075,23 @@ const Sofia3D = (() => {
     const profile=SofiaVehicles.variant(kind,travel?.variant);
     const belt=base+profile.belt,roof=base+H*profile.height;
     const distance=Math.hypot(px-cam.tx,pz-cam.tz),near=distance<Math.max(14,cam.dist*.7);
-    const imported=distance<5?SofiaActorAssets.registry.vehicle(kind,profile.id):null;
+    let imported=distance<5?SofiaActorAssets.registry.vehicle(kind,profile.id):null;
+    if(!imported&&distance<5){
+      const first=SofiaVehicles.profiles[kind]?.[0]?.id;
+      if(first&&first!==profile.id)imported=SofiaActorAssets.registry.vehicle(kind,first);
+    }
     if(imported){
       const a=imported.vertices,h=H*profile.height*WorldScale.vehicleHeightFactor(kind);
+      const tint=kind==='sedan'||kind==='hatch'||kind==='van'?rgb(paint||'#b9bfc4'):null;
       for(let i=0;i<a.length;i+=10){
         const x=a[i]*W,y=a[i+1]*h,z=a[i+2]*L;
         let nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L;const n=Math.hypot(nx,ny,nz)||1;
-        out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
+        let cr=a[i+6],cg=a[i+7],cb=a[i+8];
+        if(tint){
+          const hi=Math.max(cr,cg,cb),lo=Math.min(cr,cg,cb),lum=.2126*cr+.7152*cg+.0722*cb;
+          if(lum>.28&&hi-lo<.22){cr=lerp(cr,tint[0],.78);cg=lerp(cg,tint[1],.78);cb=lerp(cb,tint[2],.78);}
+        }
+        out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,cr,cg,cb,a[i+9]*(lit?1:0));
       }
       lastTraffic.imported=(lastTraffic.imported||0)+1;return;
     }
@@ -3696,6 +3722,15 @@ const Sofia3D = (() => {
        tram and right for a city seen from above */
     const L=VehicleGeometry.size('tram').l,W=VehicleGeometry.size('tram').w,H=VehicleGeometry.size('tram').h;
     const lit = sun.night > .3;
+    if(importedActor('tram','city-tram',t.x,t.y,ux,uz,.04)){
+      const plate=decalCell(t.num);
+      if(plate>=0){
+        decalQuad(t.x+ux*(L+.03),t.y+uz*(L+.03),-uz,ux,.105,.048,.335,plate);
+        for(const side of [-1,1])decalQuad(t.x-uz*side*(W+.03),t.y+ux*side*(W+.03),ux*side,uz*side,.10,.045,.335,plate);
+      }
+      if(t.stopped&&t.at)obox(t.x,t.y,ux,uz,.28,W+.008,.225,.40,rgb('#ffcf87'),.5);
+      return;
+    }
     const lv=TRAM_LIVERY[(parseInt(t.num,10)||1)%TRAM_LIVERY.length];
     obox(t.x, t.y, ux, uz, L, W, .075, .15, lv.skirt);
     obox(t.x, t.y, ux, uz, L, W, .15, .235, lv.band);
@@ -3841,6 +3876,19 @@ const Sofia3D = (() => {
     const start=out.length,ds=decalV.length;
     const style=SofiaVehicles.busStyle(b),band=rgb(style.band),body=rgb(style.roof);
     const dim=VehicleGeometry.size('bus'),L=dim.l,W=dim.w,lit=sun.night>.3;
+    const kind=b.kind==='trolleybus'?'trolleybus':'bus';
+    if(importedActor(kind,kind==='trolleybus'?'city-trolley':'city-bus',x,z,ux,uz,.038)){
+      const cell=decalCell(b.num);
+      if(cell>=0){
+        decalQuad(x+ux*(L+.009),z+uz*(L+.009),-uz,ux,W*.52,.032,.18,cell);
+        for(const side of [-1,1])decalQuad(x-uz*side*(W+.009),z+ux*side*(W+.009),ux*side,uz*side,.055,.028,.175,cell);
+      }
+      if(kind==='trolleybus'){
+        const roof=.038+dim.h*WorldScale.vehicleHeightFactor('bus');
+        for(const side of [-1,1])obox(x-uz*side*.32,z+ux*side*.32,ux,uz,.018,.018,roof,roof+.19,rgb('#5d6469'));
+      }
+      return;
+    }
     if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
       obox(x,z,ux,uz,L,W,.04,.11,band);
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
@@ -5114,6 +5162,7 @@ const Sofia3D = (() => {
         dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
         lastBuild: lastBuildMs,
         performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),gpuPose:{ready:!!pedGpuCache,...(pedGpuCache?pedGpuCache.stats():{})},
+        traffic:{...lastTraffic},crowd:{...lastCrowd,rig:{...pedStats}},
         scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},
         ua: navigator.userAgent
       };

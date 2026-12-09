@@ -173,8 +173,32 @@ const Drivers = (() => {
     const dot=a.dx*b.dx+a.dy*b.dy;
     return kind!=='semi'||dot>-.15;
   }
+  /* A roundabout is not just a ring of ordinary edges. On entry the car
+     picks one exit on the ring and then circulates until that exit arrives;
+     it does not dice again at every node and it never cuts across the middle. */
+  function chooseRoundExit(entry,c){
+    let node=entry.b;
+    const seen=new Set(),exits=[];
+    for(let i=0;i<12&&!seen.has(node);i++){
+      seen.add(node);
+      for(const e of node.out){
+        if(e.round||e===c.e||e===c.e.twin)continue;
+        if(allowed(e,c.kind))exits.push(e);
+      }
+      const ring=node.out.filter(e=>e.round&&e!==entry.twin);
+      if(!ring.length)break;
+      node=ring[0].b;
+    }
+    return exits.length?exits[Math.floor(Math.random()*exits.length)]:null;
+  }
   function nextEdge(c) {
     const back=c.e.twin,here=c.e.b;
+    if(c.e.round){
+      if(!c.roundExit)c.roundExit=chooseRoundExit(c.e,c);
+      if(c.roundExit&&here.out.includes(c.roundExit)&&legalTurn(c.e,c.roundExit,c.kind))return c.roundExit;
+      const ring=here.out.filter(e=>e!==back&&e.round&&legalTurn(c.e,e,c.kind));
+      if(ring.length)return ring[0];
+    }
     const opts=here.out.filter(e=>e!==back&&legalTurn(c.e,e,c.kind));
     // A legal U-turn is preferable to a teleport at a two-way dead end.
     if(!opts.length)return here.out.includes(back)&&legalTurn(c.e,back,c.kind)?back:null;
@@ -259,6 +283,8 @@ const Drivers = (() => {
         const e=c.e,remain=e.len-c.s;
         if(!c.chosen){
           c.next=nextEdge(c);c.chosen=true;
+          if(c.next&&c.next.round&&!e.round)c.roundExit=chooseRoundExit(c.next,c);
+          if(!c.next||!c.next.round)c.roundExit=null;
           c.turn=c.next?Math.sign(e.dx*c.next.dy-e.dy*c.next.dx):0;
         }
         c.blink=c.turn&&remain<.8?(clock*2)%1:0;
@@ -380,8 +406,12 @@ const Drivers = (() => {
         }
         busRoutes.push(path);
         const count=len>45?2:1;
+        /* Sofia's low-numbered city routes are the trolleybus lines; the rest
+           are diesel/gas buses. Keeping the kind on the actor is what lets the
+           renderer pick the reviewed trolleybus body and its roof poles. */
+        const kind=/^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
         for(let i=0;i<count;i++)buses.push({r:path,s:len*(i+.35)/count,dir:1,layover:0,
-          v:.48+Math.random()*.16,wait:0,num:r.n,col:'#2f7a4f',stop:-1,bay:0});
+          v:.48+Math.random()*.16,wait:0,num:r.n,col:'#2f7a4f',stop:-1,bay:0,kind});
       }
     }
   }
@@ -389,18 +419,19 @@ const Drivers = (() => {
   /* whoever is waiting at the stop gets on: the door is the bus itself, so a
      walker heads there and the board's boarding state removes it */
   function busDoors(b, p, R) {
-    if (!R || !R.peds) return 0;
-    let taken = 0;
+    if (!R || !R.peds) { b.boarders = null; return 0; }
+    const boarders = [];
     for (const q of R.peds) {
-      if (taken >= 3) break;
+      if (boarders.length >= 3) break;
       if (q.boarding || q.gone || q.state === 'inside' || q.off > 0) continue;
       if (Math.hypot(q.x - p.x, q.y - p.y) > 2.4) continue;
       q.boarding = true;
       q.tx = p.x + (Math.random() - .5) * 1.2;
       q.ty = p.y + (Math.random() - .5) * .6;
-      taken++;
+      boarders.push(q);
     }
-    return taken;
+    b.boarders = boarders.length ? boarders : null;
+    return boarders.length;
   }
 
   function updateBuses(dt,R) {
@@ -410,7 +441,16 @@ const Drivers = (() => {
       if(b.layover>0){b.layover=Math.max(0,b.layover-dt);if(b.layover===0){b.s=0;b.wait=0;b.bay=0;}continue;}
       const want=b.wait>0?1:0;
       b.bay+=(want-b.bay)*Math.min(1,dt*2.6);
-      if(b.wait>0){b.wait=Math.max(0,b.wait-dt);continue;}
+      if(b.wait>0){
+        /* Hold the doors open until the boarders actually reach the bus, not
+           for a fixed guess. The four-second walk timeout still releases a
+           passenger who cannot reach the door. */
+        const still=(b.boarders||[]).some(q=>q.boarding&&!q.gone&&q.state!=='inside');
+        if(b.boarders&&!still){b.wait=0;b.boarders=null;}
+        else b.wait=Math.max(0,b.wait-dt);
+        if(b.wait===0)b.boarders=null;
+        continue;
+      }
       let distance=b.v*dt,stop=null;
       for(let i=0;i<b.r.stops.length;i++){
         const st=b.r.stops[i],d=(st.s-b.s)*b.dir;
@@ -423,8 +463,11 @@ const Drivers = (() => {
       b.s+=distance*b.dir;
       if(stop!==null){
         b.stop=stop;
-        const n=roadLive()?0:busDoors(b,placeBus(b),R);
-        b.wait=n>0?1.8+Math.min(3.5,n):.7;
+        const atDoor=placeBus({...b,bay:1});
+        const n=roadLive()?0:busDoors(b,atDoor,R);
+        /* Allow enough time for the walk to the door; the boarders themselves
+           release the bus earlier once they are aboard. */
+        b.wait=n>0?Math.min(9,3.2+n*1.4):.7;
       }
       if(b.s>=b.r.len){b.s=b.r.len;b.layover=2.5;b.wait=0;}
     }
@@ -470,7 +513,9 @@ const Drivers = (() => {
         if (!e.b.out.includes(e.twin)) oneWay++;
         if (!e.b.out.some(x => x.round)) deadEnd++;
       }
-      return { edges: n, oneWay, deadEnd };
+      let onRing = 0, withExit = 0;
+      for (const c of fleet) if (c.e.round) { onRing++; if (c.roundExit) withExit++; }
+      return { edges: n, oneWay, deadEnd, onRing, withExit };
     },
     get minGap() { return GAP; },
     place, placeBus

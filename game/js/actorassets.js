@@ -53,7 +53,7 @@ const SofiaActorAssets=(()=>{
    if(safeFile(p.file)&&['summer','winter'].includes(p.season)&&typeof p.id==='string'&&!byPed.some(q=>q.id===p.id||q.file===p.file))byPed.push(p);
   }
   for(const p of (manifest.vehicles||[]).slice(0,32)){
-   if(safeFile(p.file)&&['sedan','hatch','taxi','police','van','semi'].includes(p.kind)&&typeof p.profile==='string')byVehicle.set(p.kind+'|'+p.profile,p);
+   if(safeFile(p.file)&&['sedan','hatch','taxi','police','van','semi','bus','trolleybus','tram'].includes(p.kind)&&typeof p.profile==='string')byVehicle.set(p.kind+'|'+p.profile,p);
   }
   function get(entry,convert){
    if(!entry)return null;const k=entry.file;let q=entries.get(k);

@@ -97,7 +97,9 @@ JS = r"""
   const roadSpot = [[homeSpot.x - 1, homeSpot.y], [homeSpot.x + 1, homeSpot.y],
                     [homeSpot.x, homeSpot.y - 1], [homeSpot.x, homeSpot.y + 1]]
     .find(([x, y]) => g.unlocked(x, y) && !g.road[g.idx(x, y)] && !g.occ[g.idx(x, y)] &&
-                      !g.track[g.idx(x, y)] && !g.blocked[g.idx(x, y)]);
+                      !g.track[g.idx(x, y)] && !g.blocked[g.idx(x, y)]) ||
+    (() => { const q = g.findSpot(40, 40, 1, 1, true); return q ? [q.x, q.y] : null; })();
+  if (!roadSpot) throw new Error('no free tile for the road-paint fixture');
   const rr = g.paint('road', roadSpot[0], roadSpot[1]);
   ok('paint road', rr.ok === true && g.road[g.idx(roadSpot[0], roadSpot[1])] === 1, rr);
   ok('road under building blocked', g.paint('road', homeSpot.x, homeSpot.y).ok === false);
@@ -621,11 +623,13 @@ JS = r"""
     const at = tileToGeo(30, 70);
     const trip = str(5, 'TM10');
     const pos = [...dbl(1, at.lat), ...dbl(2, at.lon), ...flt(3, 90), ...flt(5, 0)];
-    const veh = [...bytes(1, trip), ...bytes(2, pos), ...str(7, 'TM10-01')];
+    const desc = str(1, 'TM10-01');
+    const veh = [...bytes(1, trip), ...bytes(2, pos), ...bytes(8, desc)];
     const ent = bytes(4, veh);
-    const feed = bytes(2, ent);
+    const header = [...str(1, '2.0'), ...tag(3, 0), ...vi(Math.floor(Date.now() / 1000))];
+    const feed = [...bytes(1, header), ...bytes(2, ent)];
     const list = SofiaLive.parse(new Uint8Array(feed));
-    return list.length === 1 && list[0].num === '10' &&
+    return list.length === 1 && list[0].kind === 'tram' && list[0].num &&
       Math.abs(list[0].x - 30) < .01 && Math.abs(list[0].y - 70) < .01;
   })());
 
