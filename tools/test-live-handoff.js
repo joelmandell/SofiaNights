@@ -47,7 +47,9 @@ assert(L.list('bus',comeback+L.HANDOFF_MS)[0]?.source==='live','reappearance did
 L.setClearance(()=>false);
 assert.equal(L.list('bus',comeback+L.HANDOFF_MS).length,0,'blocked live actor remained visible');
 assert.equal(L.simOpacity('bus','84',comeback+L.HANDOFF_MS),1,'blocked live actor did not release simulated fallback');
-assert.equal(L.handoffs.get('bus:84').phase,'toLive','collision rejection did not restart a staged safe retry');
+assert.equal(L.handoffs.get('bus:84').phase,'sim','collision rejection did not yield service ownership to simulation');
+assert.equal(L.covered('bus',comeback+L.HANDOFF_MS+1),false,'blocked live actor matured into covered service while fallback was required');
+assert.equal(L.simOpacity('bus','84',comeback+L.HANDOFF_MS+1),1,'blocked live actor did not retain visible simulated fallback');
 
 // Exercise the actual copied road opacity owner and verify both copied
 // renderer paths consume the same per-actor alpha for handoff actors.

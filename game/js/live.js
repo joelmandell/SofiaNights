@@ -324,15 +324,16 @@ const SofiaLive = {
   },
   fresh(now=Date.now()){return this.at>0&&now-this.at<=this.MAX_AGE&&now-this.feedAt<=this.MAX_AGE;},
   covered(kind,now=Date.now()){
-    if(!this.fresh(now)){this.beginReturnToSimulation(now);}
-    for(const t of this.tracks.values())if(!t.pending&&t.row.kind===kind){
+    // A feed is not service coverage until its current pose passes clearance.
+    // list() already guards re-entry by querying occupancy with the callback
+    // paused while its owners read the same live list.
+    const present=this.list(kind,now).some(p=>p.source==='live'||p.source==='stale');
+    for(const t of this.tracks.values())if(t.row.kind===kind){
       const key=this.serviceKey(t.row.kind,t.row.num),h=this.handoffs.get(key);
       if(h&&h.phase==='toLive'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))this.handoffs.set(key,{phase:'live',start:now,trackId:t.row.id});
-      if(h&&h.phase==='toSim'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS)){this.handoffs.set(key,{phase:'sim',start:now,trackId:t.row.id});continue;}
-      const current=this.handoffs.get(key);
-      if(current&&(current.phase==='live'||current.phase==='toSim'))return true;
+      else if(h&&h.phase==='toSim'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))this.handoffs.set(key,{phase:'sim',start:now,trackId:t.row.id});
     }
-    return false;
+    return present;
   },
   list(kind,now=Date.now()){
     if(!this.fresh(now))this.beginReturnToSimulation(now);
@@ -341,18 +342,31 @@ const SofiaLive = {
     if(this.clearance||this.handoffs.size||!this.displayCache||this.displayCache.bucket!==bucket){
       all=[];
       for(const t of this.tracks.values()){
-        const key=this.serviceKey(t.row.kind,t.row.num),h=this.handoffs.get(key),isStale=!this.fresh(now);
+        const key=this.serviceKey(t.row.kind,t.row.num);let h=this.handoffs.get(key);const isStale=!this.fresh(now);
         if(t.pending)continue;
         if(isStale&&(!h||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
         if(!isStale&&now-t.row.observedAt>this.MAX_AGE)continue;
         if(!isStale&&h&&h.phase==='toLive'&&this.HANDOFF_MS>0&&now-h.start<this.HANDOFF_MS)continue;
         if(t.hold&&now-t.holdSince>=this.MAX_AGE)continue;
         const p=this.sample(t,Math.min(now,t.row.observedAt+this.MAX_AGE));
-        const alpha=isStale?1-this.alpha(h,now):h&&h.phase==='toLive'?this.alpha(h,now):1;
-        const shown={...p,source:isStale?'stale':'live',live:!isStale,stale:isStale,observedAt:t.row.observedAt,
-          sweepFrom:this.framePrevious.get(p.id)||null,handoffOpacity:alpha,handoffPhase:isStale?'to-sim':h&&h.phase==='toLive'?'to-live':'active'};
-        if(p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID&&this.canPresent(shown,t.from))all.push(shown);
-        else this.handoffs.set(key,{phase:'toLive',start:now,trackId:t.row.id,blocked:true});
+        const inBoard=p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID;
+        const makeShown=()=>{
+          const alpha=isStale?1-this.alpha(h,now):h&&h.phase==='toLive'?this.alpha(h,now):1;
+          return {...p,source:isStale?'stale':'live',live:!isStale,stale:isStale,observedAt:t.row.observedAt,
+            sweepFrom:this.framePrevious.get(p.id)||null,handoffOpacity:alpha,handoffPhase:isStale?'to-sim':h&&h.phase==='toLive'?'to-live':'active'};
+        };
+        if(!inBoard||!this.canPresent(makeShown(),t.from)){
+          if(inBoard)this.handoffs.set(key,{phase:'sim',start:now,trackId:t.row.id,blocked:true});
+          else this.handoffs.set(key,{phase:'toLive',start:now,trackId:t.row.id,blocked:true});
+          continue;
+        }
+        if(h?.phase==='sim'&&h.blocked){
+          h={phase:'toLive',start:now,trackId:t.row.id};this.handoffs.set(key,h);
+          // Keep the simulated representation visible throughout a resumed
+          // fade. The next frame begins serial interpolation from it.
+          if(this.HANDOFF_MS>0)continue;
+        }
+        all.push(makeShown());
       }
       this.displayCache=this.clearance?null:{bucket,all};
     }

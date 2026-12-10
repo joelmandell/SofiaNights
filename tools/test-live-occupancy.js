@@ -139,3 +139,44 @@ assert.equal(L.list('bus',now+21).length,2,'pending live bus did not resume afte
 assert.equal(maxClearanceDepth,1,'Trams.list re-entered the clearance callback recursively');
 
 console.log('Live occupancy integration passed against production modules:',{vehicleQuery:'Drivers.nearbyVehicles',pedestrianQuery:'Renderer.nearPeds',tramConsumer:'Trams.list',roadConsumer:'Drivers.visibleBuses',tramCar:true,tramPed:true,busCar:true,busPed:true,busVsTram:true,dynamicFallback:true,batchAdmission:true,reentrancyDepth:maxClearanceDepth});
+
+// A real occupancy-clearance retry stays simulation-owned longer than the
+// visual handoff interval, then resumes through a serial fade after the blocker
+// leaves. This uses the actual SofiaLiveOccupancy/Trams consumers above, with
+// the existing indexed-car fixture and no citizen-transit adapter/guard.
+{
+  const realDateNow=Date.now;let virtualNow=realDateNow();Date.now=()=>virtualNow;
+  try{
+    L.tracks.clear();L.coverage.clear();L.handoffs.clear();L.displayCache=null;
+    context.vehicleBuckets.clear();context.buses.length=0;context.fleet.length=0;setPeds([]);
+    context.fleet.push({route:{num:'1',color:'#f00',name:'T1'},path:simPath,s:0,dir:1,dwell:0});
+    context.Trams.clock++;
+    const tram=row('tram:blocked-recovery','tram','1',15,15,'TM27');
+    L.HANDOFF_MS=0;L.apply(snapshot([tram],['tram']),virtualNow);
+    assert(L.list('tram',virtualNow).some(t=>t.id===tram.id),'clear live tram failed initial admission');
+    assert.equal(vm.runInContext('Trams.list()',context).find(t=>String(t.num)==='1').source,'live','actual tram consumer did not take initial live ownership');
+    L.HANDOFF_MS=650;virtualNow+=10;
+    const blocker=addVehicle({id:'car:blocks-live-tram',kind:'sedan'},'sedan',tram.x,tram.y,0);
+    const changed={...tram,observedAt:virtualNow};L.apply(snapshot([changed],['tram']),virtualNow);
+    assert.equal(L.list('tram',virtualNow).length,0,'real indexed car did not block the updated live pose');
+    assert.equal(L.handoffs.get('tram:1').phase,'sim','blocked live pose did not release live ownership');
+    for(let ms=0;ms<=1950;ms+=100){
+      virtualNow+=ms===0?0:100;L.revision++;
+      const rows=vm.runInContext('Trams.list()',context),service=rows.find(t=>String(t.num)==='1');
+      assert.equal(service?.source,'sim',`blocked source displaced simulation after ${ms} ms`);
+      assert.equal(L.covered('tram',virtualNow),false,`blocked source claimed coverage after ${ms} ms`);
+      assert.equal(L.simOpacity('tram','1',virtualNow),1,`sim representation faded while blocked at ${ms} ms`);
+    }
+    removeVehicle(blocker);context.Trams.clock++;L.revision++;virtualNow+=100;
+    const retry=vm.runInContext('Trams.list()',context).find(t=>String(t.num)==='1');
+    assert.equal(retry?.source,'sim','sim fallback was not retained at recovery fade start');
+    assert.equal(L.handoffs.get('tram:1').phase,'toLive','clearance recovery did not start a fresh incoming fade');
+    assert.equal(L.simOpacity('tram','1',virtualNow),1,'sim fallback faded before retry interval began');
+    virtualNow+=650;L.revision++;
+    const resumed=vm.runInContext('Trams.list()',context).filter(t=>String(t.num)==='1');
+    assert.equal(resumed.length,1,'live recovery duplicated the represented tram');
+    assert.equal(resumed[0].source,'live','live tram did not resume after clearance');
+    assert.equal(L.simOpacity('tram','1',virtualNow),0,'sim fallback remained visible after resumed handoff');
+    console.log('Real occupancy blocked handoff and recovery passed:',{blockedMs:1950,realIndexedCar:true,simVisibleThroughout:true,clearanceRetry:true,resumedFadeMs:650,exactlyOneService:true,citizenTransitGuardLoaded:false});
+  }finally{Date.now=realDateNow;}
+}

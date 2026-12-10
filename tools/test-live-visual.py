@@ -19,7 +19,7 @@ async def main():
     server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT/'game')))
     threading.Thread(target=server.serve_forever,daemon=True).start()
     url=f'http://127.0.0.1:{server.server_port}/'
-    report={'engine':'Chromium SwiftShader WebGL 1','scenes':{},'errors':[],'issues':[]}
+    report={'engine':'Chromium SwiftShader WebGL 1','scenes':{},'stages':{},'errors':[],'issues':[]}
     browser=None
     try:
       async with async_playwright() as p:
@@ -44,34 +44,75 @@ async def main():
           document.querySelectorAll('.modal-back').forEach(e=>e.remove());
           __sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();
           const buses=Drivers.visibleBuses.filter(b=>b.source!=='live'&&b.source!=='stale'&&b.kind==='bus');
-          const bus=buses.find(b=>Number.isFinite(b.x)&&Number.isFinite(b.y))||buses[0];
           const trams=Trams.list().filter(t=>t.source==='sim');
-          const tram=trams.find(t=>Number.isFinite(t.x)&&Number.isFinite(t.y));
-          if(!bus||!tram)throw Error('no simulated road and tram fallback to hand off');
-          const route=TRAM_ROUTES.find(r=>String(r.num)===String(tram.num));
-          if(!route)throw Error('no source route for simulated tram');
+          // Route 5 (TM25) has the longest isolated mapped run in the bundled
+          // GTFS geometry; selecting it avoids the route-1/27 conflict found
+          // in the dynamic fixture without moving or pausing any fleet actor.
+          const route=TRAM_ROUTES.find(r=>r.id==='TM25'),tram=route&&trams.find(t=>String(t.num)===String(route.num));
+          if(!buses.length||!tram)throw Error('fixture selection failed: road buses='+buses.length+', simulated trams='+trams.length+', route='+String(route?.id)+', matching tram='+String(!!tram));
           const now=Date.now();window.__liveVisualNow=now;
+          const priorClearance=SofiaLive.clearance;window.__clearanceAudit=[];window.__occTrace=[];
+          SofiaLive.setClearance((pose,previous)=>{if(window.__occTrace)window.__occTrace.length=0;const ok=priorClearance?priorClearance(pose,previous):true;if(!ok&&window.__clearanceAudit.length<60)window.__clearanceAudit.push({id:pose.id,kind:pose.kind,num:pose.num,pose:{x:pose.x,y:pose.y},sweepFrom:pose.sweepFrom||null,previous:previous||null,block:window.__liveOccupancyLastBlock||null,probes:window.__occTrace.slice(-12)});return ok;});
+          const commitPending=SofiaLive.commitPending.bind(SofiaLive);window.__liveVisualCommitStats={commits:0};
+          SofiaLive.commitPending=(now)=>{const committed=commitPending(now);if(committed)window.__liveVisualCommitStats.commits++;return committed;};
           const realNow=Date.now.bind(Date);window.__liveVisualRealNow=realNow;
           Date.now=()=>window.__liveVisualNow;
           
           SofiaLive.HANDOFF_MS=5000;
           const bearing=(dx,dy)=>(Math.atan2(dx,-dy)*180/Math.PI+360)%360;
-          const busPose=Drivers.placeBus(bus),busNum=String(bus.num);let busRow=null,busTarget=null;
-          for(let d=1.4;d<=8&&!busRow;d+=.3){
-            const s=Math.max(0,Math.min(bus.r.len,bus.s+d*(bus.dir||1))),p=Drivers.placeBus({...bus,s});
-            const row={id:'bus:visual-'+busNum,kind:'bus',num:busNum,routeId:'A'+busNum,lineKnown:true,
-              x:p.x,y:p.y,bearing:bearing(p.ux??Math.cos(p.ang),p.uy??Math.sin(p.ang)),speed:4,stopped:false,observedAt:now,source:'live',color:'#2f7a4f'};
-            if(SofiaLive.canPresent(row,null)){busRow=row;busTarget={x:p.x,y:p.y};}
+          let bus=null,busPose=null,busNum=null,busRow=null,busTarget=null,busGap=-Infinity;
+          for(const candidate of buses){
+            const pose=Drivers.placeBus(candidate),num=String(candidate.num);
+            for(let d=4.5;d<=10;d+=.3){
+              const s=Math.max(0,Math.min(candidate.r.len,candidate.s+d*(candidate.dir||1))),p=Drivers.placeBus({...candidate,s});
+              const row={id:'bus:visual-'+num,kind:'bus',num,routeId:'A'+num,lineKnown:true,
+                x:p.x,y:p.y,bearing:bearing(p.ux??Math.cos(p.ang),p.uy??Math.sin(p.ang)),speed:0,stopped:true,observedAt:now,source:'live',color:'#2f7a4f'};
+              const swept={...row,sweepFrom:{x:pose.x,y:pose.y,ang:pose.ang}};
+              if(!SofiaLive.canPresent(swept,pose))continue;
+              const roads=Drivers.nearbyVehicles(p.x,p.y,4).filter(q=>!(q.actor?.source!=='live'&&q.kind==='bus'&&String(q.actor?.num)===num));
+              const pedestrians=__sn.renderer.nearPeds(p.x,p.y,4).filter(q=>!q.gone&&q.state!=='inside');
+              const rail=Trams.list().filter(t=>Number.isFinite(t.x)&&Math.hypot(t.x-p.x,t.y-p.y)<4);
+              const gaps=[...roads.map(q=>Math.hypot(q.p.x-p.x,q.p.y-p.y)-Math.hypot(VehicleGeometry.size(q.kind).l,VehicleGeometry.size(q.kind).w)*.5),
+                ...pedestrians.map(q=>Math.hypot(q.x-p.x,q.y-p.y)-.19),
+                ...rail.map(q=>Math.hypot(q.x-p.x,q.y-p.y)-Math.hypot(VehicleGeometry.size('tram').l,VehicleGeometry.size('tram').w)*.5)];
+              const gap=gaps.length?Math.min(...gaps):99;
+              if(gap>busGap){bus=candidate;busPose=pose;busNum=num;busRow=row;busTarget={x:p.x,y:p.y};busGap=gap;}
+            }
           }
-          if(!busRow)throw Error('no clear live bus pose along the simulated service');
-          const tramRow={id:'tram:visual-'+tram.num,kind:'tram',num:String(tram.num),routeId:route.id,lineKnown:true,
-            x:tram.x,y:tram.y,bearing:bearing(tram.dx,tram.dy),speed:3,stopped:false,observedAt:now,source:'live',color:tram.color};
+          if(!busRow)throw Error('no clear live bus pose along any simulated service');
+          let tramRow=null,tramTarget=null;
+          const routeDist=(x,y,routes)=>{let best=Infinity;for(const rr of routes)for(const path of rr.paths)for(let k=1;k<path.length;k++){
+            const a=path[k-1],b=path[k],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/l2));
+            best=Math.min(best,Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t));}return best;};
+          const otherRoutes=TRAM_ROUTES.filter(r=>r.id!==route.id);
+          search: for(const path of route.paths)for(let k=1;k<path.length;k++){
+            const a=path[k-1],b=path[k],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(len<.2)continue;
+            const steps=Math.max(2,Math.ceil(len/.4));for(let j=1;j<steps;j++){
+              const t=j/steps,x=a[0]+dx*t,y=a[1]+dy*t;if(x<1||x>95||y<1||y>95)continue;
+              if(routeDist(x,y,otherRoutes)<1.1)continue;
+              const br=bearing(dx,dy),rad=br*Math.PI/180,row={id:'tram:visual-'+tram.num,kind:'tram',num:String(tram.num),routeId:route.id,lineKnown:true,
+                x,y,bearing:br,speed:0,stopped:true,observedAt:now,source:'live',color:tram.color};
+              const fixed={...row,sweepFrom:{x,y,ang:Math.atan2(-Math.cos(rad),Math.sin(rad))}};
+              if(SofiaLive.canPresent(fixed,fixed)){tramRow=row;tramTarget={x,y};break search;}
+            }
+          }
+          if(!tramRow)throw Error('no fully clear mapped rail pose for controlled live tram');
+          // Read-only diagnostics: identify which real occupancy query rejects
+          // a later swept pose; wrappers preserve every production return.
+          window.__occFocus=busRow;
+          const trace=x=>{if(window.__occTrace.length<300)window.__occTrace.push(x);};
+          const nearRoad=Drivers.nearbyVehicles.bind(Drivers);
+          Drivers.nearbyVehicles=(x,y,r)=>{const rows=nearRoad(x,y,r);if(Math.hypot(x-window.__occFocus.x,y-window.__occFocus.y)<1.8)trace({q:'road',x,y,r,rows:rows.map(v=>({kind:v.kind,actorKind:v.actor?.kind,num:v.actor?.num,source:v.actor?.source,x:v.p?.x,y:v.p?.y,ang:v.p?.ang}))});return rows;};
+          const claim=Drivers.pedestrianClaimBlocksVehicle.bind(Drivers);
+          Drivers.pedestrianClaimBlocksVehicle=(...args)=>{const blocked=claim(...args),pose=args[2];if(pose&&Math.hypot(pose.x-window.__occFocus.x,pose.y-window.__occFocus.y)<1.8)trace({q:'claim',blocked,x:pose.x,y:pose.y});return blocked;};
+          const R=__sn.renderer,nearPeds=R.nearPeds.bind(R);
+          R.nearPeds=(x,y,r,skip)=>{const rows=nearPeds(x,y,r,skip);if(Math.hypot(x-window.__occFocus.x,y-window.__occFocus.y)<1.8)trace({q:'ped',x,y,r,rows:rows.map(v=>({id:v.id,x:v.x,y:v.y,state:v.state,gone:v.gone}))});return rows;};
           const focus=(x,y)=>Object.assign(Sofia3D.cam,{tx:x,tz:y,ty:.2,dist:8,pitch:Math.PI/4,yaw:Math.PI/6});
           window.__liveVisual={busRow,tramRow,busNum,tramNum:String(tram.num),focus,
-            initial:{bus:{x:busPose.x,y:busPose.y},tram:{x:tram.x,y:tram.y}},targets:{bus:busTarget,tram:{x:tram.x,y:tram.y}},
-            apply(rows,coverage,at){if(!SofiaLive.stage({rows,coverage:new Set(coverage),feedAt:at},at))throw Error('feed rejected as old');Trams.update(0);},
+            initial:{bus:{x:busPose.x,y:busPose.y},tram:{x:tram.x,y:tram.y}},targets:{bus:busTarget,tram:tramTarget},
+            apply(rows,coverage,at){if(!SofiaLive.stage({rows,coverage:new Set(coverage),feedAt:at},at))throw Error('feed rejected as old');},
             advance(ms){window.__liveVisualNow+=ms;}};
-          return {busNum,tramNum:String(tram.num),busPose:{x:busPose.x,y:busPose.y},busTarget,tramPose:{x:tram.x,y:tram.y},tramRoute:route.id};
+          return {busNum,tramNum:String(tram.num),busPose:{x:busPose.x,y:busPose.y},busTarget,busGap,tramPose:{x:tram.x,y:tram.y},tramTarget,tramRoute:route.id,fixture:'stopped synthetic rows sampled from real service shapes; live fleet unchanged; bus target maximizes current unrelated-actor clearance'};
         }""")
         print('Fixtures:',json.dumps(setup))
         await pg.evaluate("""() => __liveVisual.apply([__liveVisual.busRow,__liveVisual.tramRow],['bus','tram'],__liveVisualNow)""")
@@ -85,7 +126,7 @@ async def main():
             return {phase,bus:bus&&{source:bus.source,opacity:Drivers.busOpacity(bus),x:Drivers.placeBus(bus).x,y:Drivers.placeBus(bus).y},
               tram:tram&&{source:tram.source,opacity:tram.handoffOpacity??1,x:tram.x,y:tram.y},
               status:SofiaLive.status(),chip:document.querySelector('#tram-chip')?.getAttribute('aria-label'),trackPending:SofiaLive.tracks.get(__liveVisual.busRow.id)?.pending||false,
-              diag:Sofia3D.diag,gl:Sofia3D.diag?.fault||null};
+              clearanceRejects:window.__clearanceAudit.slice(-20),diag:Sofia3D.diag,gl:Sofia3D.diag?.fault||null};
           }""",phase)
           assert state['diag'] and not state['gl'],f'{name}: WebGL fault {state["gl"]}'
           traffic=state['diag'].get('traffic') or {}
@@ -117,25 +158,69 @@ async def main():
         assert state['bus'] and state['bus']['source']=='live','road source label did not reach live'
         assert state['tram'] and state['tram']['source']=='live','tram source label did not reach live'
 
+        # A renderer-owned pedestrian blocks the bus pose. Keep its identity
+        # and crossing claim until the explicit lifecycle cleanup below.
+        blocked=await pg.evaluate("""() => {
+          const R=__sn.renderer,row=__liveVisual.busRow;
+          const ped=R.makePed(row.x,row.y);
+          delete ped.citizenSlot;delete ped.citizenId;delete ped.citizenLifecycle;
+          Object.assign(ped,{state:'routineWait',dest:null,tx:row.x,ty:row.y,vx:0,vy:0,idle:true,gait:0});
+          R.peds.push(ped);R.buildPedGrid();window.__liveVisual.blockingPed=ped;
+          __liveVisual.advance(1);const at=__liveVisualNow,row2={...row,observedAt:at};
+          __liveVisual.apply([row2,{...__liveVisual.tramRow,observedAt:at}],['bus','tram'],at);
+          return {id:ped.id||null,pose:[ped.x,ped.y],livePose:[row.x,row.y],clearance:SofiaLive.canPresent(row2,null)};
+        }""")
+        assert blocked['clearance'] is False,'renderer-owned pedestrian did not block the observed bus pose'
+        await pg.evaluate('()=>__liveVisual.advance(SofiaLive.HANDOFF_MS*3)')
+        blockedScene=await frame('04-blocked-live-fallback',[setup['busPose']['x'],setup['busPose']['y']],'blocked-sim')
+        assert blockedScene['bus'] and blockedScene['bus']['source'] not in ('live','stale'),'blocked observation hid the simulated service'
+        assert blockedScene['bus']['opacity']==1,'blocked observation faded out the simulated service'
+        assert blockedScene['status']['source'] in ('sim','mixed'),'blocked observation reported live-only coverage'
+        await pg.evaluate("""() => {
+          const R=__sn.renderer,p=__liveVisual.blockingPed;
+          p.gone=true;Drivers.updatePedestrianCrossing(p,false);
+          R.peds=R.peds.filter(q=>q!==p);R.buildPedGrid();
+          __liveVisual.advance(1);SofiaLive.revision++;
+        }""")
+        await pg.wait_for_function('()=>SofiaLive.canPresent(__liveVisual.busRow,null)',timeout=45000)
+        retryState=await pg.evaluate("""() => ({pendingSnapshot:!!SofiaLive.pendingSnapshot,
+          trackPending:!!SofiaLive.tracks.get(__liveVisual.busRow.id)?.pending,
+          staticClear:SofiaLive.canPresent(__liveVisual.busRow,null),status:SofiaLive.status().source})""")
+        report['stages']['afterBlockerRelease']=retryState
+        # The next GTFS observation is staged here. The real game RAF calls
+        # Trams.update(dt), which commits it through SofiaLive.commitPending.
+        await pg.evaluate("""() => {__liveVisual.advance(1);const at=__liveVisualNow;
+          __liveVisual.apply([{...__liveVisual.busRow,observedAt:at},{...__liveVisual.tramRow,observedAt:at}],['bus','tram'],at)}""")
+        await pg.wait_for_function('()=>SofiaLive.canPresent(__liveVisual.busRow,null)',timeout=45000)
+        retryScene=await frame('05-clearance-retry-start',[setup['busPose']['x'],setup['busPose']['y']],'retry-start')
+        assert retryScene['bus'] and retryScene['bus']['source'] not in ('live','stale'),'sim fallback was not retained while retry fade restarted'
+        await pg.evaluate('()=>__liveVisual.advance(SofiaLive.HANDOFF_MS)')
+        resumed=await frame('06-clearance-retry-complete',[setup['busTarget']['x'],setup['busTarget']['y']],'retry-live')
+        assert resumed['bus'] and resumed['bus']['source']=='live','live source did not resume after real renderer clearance'
+        report['stages']['mainLoopCommits']=await pg.evaluate('()=>window.__liveVisualCommitStats.commits')
+        assert report['stages']['mainLoopCommits']>=3,'staged live feeds were not committed through the game update loop'
+
         # Expire the source through its actual freshness path, inspect the
         # truthful stale pose/fade, then interrupt it with a fresh report.
         await pg.evaluate("""() => {__liveVisual.advance(SofiaLive.MAX_AGE+1);SofiaLive.status();}""")
         await pg.evaluate("""() => __liveVisual.advance(2100)""")
         staleTarget=await pg.evaluate('()=>__liveVisual.targets.tram')
-        stale=await frame('04-stale-exit-mid',[staleTarget['x'],staleTarget['y']],'to-sim')
+        stale=await frame('07-stale-exit-mid',[staleTarget['x'],staleTarget['y']],'to-sim')
         assert stale['status']['source']=='stale','expired feed was not labeled stale in adapter status'
         assert stale['tram'] and stale['tram']['source']=='stale' and 0<stale['tram']['opacity']<1,'stale tram did not fade smoothly toward simulation'
         nextAt=await pg.evaluate('()=>__liveVisualNow+1')
         await pg.evaluate("""at=>{const b={...__liveVisual.busRow,observedAt:at},t={...__liveVisual.tramRow,observedAt:at};__liveVisual.apply([b,t],['bus','tram'],at)}""",nextAt)
         await pg.evaluate('()=>__liveVisual.advance(2500)')
-        comeback=await frame('05-reappearance-interrupt',[liveTarget['x'],liveTarget['y']],'to-live-again')
+        comeback=await frame('08-reappearance-interrupt',[liveTarget['x'],liveTarget['y']],'to-live-again')
         assert comeback['status']['source'] in ('sim','mixed','live'),'invalid reappearance source label'
         assert comeback['bus'] and comeback['bus']['source']!='stale','reappearing road actor retained stale label'
         # Actors keep moving during screenshots; never force an occupied fix.
         await pg.wait_for_function('()=>SofiaLive.canPresent(__liveVisual.busRow,null)&&SofiaLive.canPresent(__liveVisual.tramRow,null)',timeout=45000)
         await pg.evaluate('()=>__liveVisual.advance(6000)')
-        final=await frame('06-reappearance-complete',[staleTarget['x'],staleTarget['y']],'live-again')
+        final=await frame('09-reappearance-complete',[staleTarget['x'],staleTarget['y']],'live-again')
         assert final['bus'] and final['bus']['source']=='live' and final['tram'] and final['tram']['source']=='live','reappearance did not restore live sources'
+
+
         assert not report['errors'],f'browser or shader errors: {report["errors"]}'
         (OUT/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
         print('Controlled live handoff captures:',OUT)

@@ -60,6 +60,7 @@ jobs:
           node tools/test-live.js
           node tools/test-live-continuity.js
           node tools/test-live-handoff.js
+          node tools/test-live-blocked-state.js
           node tools/test-live-occupancy.js
           node tools/test-live-integration.js
           node tools/test-live-same-service.js
