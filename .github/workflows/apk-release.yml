@@ -92,6 +92,7 @@ jobs:
           node tools/test-homes.js
           node tools/test-vehicleassets.js
           node tools/test-render3d-fade.js
+          node tools/test-shader-resource.js
           node tools/test-posecache.js
           node tools/test-environment.js
           node tools/test-imported-actors.js

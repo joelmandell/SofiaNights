@@ -780,22 +780,29 @@ const Sofia3D = (() => {
   let shaderLogs = [];
   function shader(type, src) {
     const s = gl.createShader(type);
-    gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      const log = gl.getShaderInfoLog(s) || 'compile failed';
-      shaderLogs.push((type === gl.VERTEX_SHADER ? 'vs: ' : 'fs: ') + log.slice(0, 300));
-      throw new Error(log);
-    }
-    return s;
+    try {
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        const log = gl.getShaderInfoLog(s) || 'compile failed';
+        shaderLogs.push((type === gl.VERTEX_SHADER ? 'vs: ' : 'fs: ') + log.slice(0, 300));
+        throw new Error(log);
+      }
+      return s;
+    } catch(e) { if(s)gl.deleteShader(s);throw e; }
   }
 
   function shaderProgram(vs, fs) {
-    const pr = gl.createProgram();
-    gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs));
-    gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
-    gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
-    return pr;
+    const pr = gl.createProgram();let vert=null,frag=null,linked=false,vertAttached=false,fragAttached=false;
+    try {
+      vert=shader(gl.VERTEX_SHADER,vs);frag=shader(gl.FRAGMENT_SHADER,fs);
+      gl.attachShader(pr,vert);vertAttached=true;gl.attachShader(pr,frag);fragAttached=true;gl.linkProgram(pr);
+      if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pr));
+      linked=true;return pr;
+    } finally {
+      if(vertAttached)gl.detachShader(pr,vert);if(fragAttached)gl.detachShader(pr,frag);
+      if(vert)gl.deleteShader(vert);if(frag)gl.deleteShader(frag);
+      if(!linked&&pr)gl.deleteProgram(pr);
+    }
   }
 
   /* ---------- geometry primitives ---------- */
@@ -5204,18 +5211,18 @@ const Sofia3D = (() => {
       if (!gl) return false;
       shaderLogs = [];
       depthTexOK = !!gl.getExtension('WEBGL_depth_texture');
-      prog = gl.createProgram();
-      gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
-      gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG));
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        const log = gl.getProgramInfoLog(prog) || 'link failed';
-        shaderLogs.push('city: ' + log.slice(0, 300));
-        console.error('3D shader link failed', log);
-        gl.deleteProgram(prog);
-        prog = null;
-        return false;
-      }
+      prog = gl.createProgram();let cityVert=null,cityFrag=null,cityVertAttached=false,cityFragAttached=false;
+      try {
+        cityVert=shader(gl.VERTEX_SHADER,VERT);cityFrag=shader(gl.FRAGMENT_SHADER,FRAG);
+        gl.attachShader(prog,cityVert);cityVertAttached=true;gl.attachShader(prog,cityFrag);cityFragAttached=true;gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          const log = gl.getProgramInfoLog(prog) || 'link failed';
+          shaderLogs.push('city: ' + log.slice(0, 300));
+          console.error('3D shader link failed', log);
+          gl.deleteProgram(prog);prog=null;return false;
+        }
+      } catch(e) { if(prog){if(cityVertAttached)gl.detachShader(prog,cityVert);if(cityFragAttached)gl.detachShader(prog,cityFrag);cityVertAttached=cityFragAttached=false;gl.deleteProgram(prog);prog=null;}throw e; }
+      finally {if(cityVertAttached&&prog)gl.detachShader(prog,cityVert);if(cityFragAttached&&prog)gl.detachShader(prog,cityFrag);if(cityVert)gl.deleteShader(cityVert);if(cityFrag)gl.deleteShader(cityFrag);}
       loc = {
         mvp: gl.getUniformLocation(prog, 'uMVP'), sun: gl.getUniformLocation(prog, 'uSun'),
         sunCol: gl.getUniformLocation(prog, 'uSunCol'), sky: gl.getUniformLocation(prog, 'uSky'),
@@ -5248,16 +5255,21 @@ const Sofia3D = (() => {
         return tex;
       });
       const link = (vs, fs) => {
-        const pr = gl.createProgram();
-        gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs));
-        gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
-        gl.linkProgram(pr);
-        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
-          const log = gl.getProgramInfoLog(pr) || 'link failed';
-          shaderLogs.push('link: ' + log.slice(0, 300));
-          throw new Error(log);
+        const pr=gl.createProgram();let vert=null,frag=null,linked=false,vertAttached=false,fragAttached=false;
+        try {
+          vert=shader(gl.VERTEX_SHADER,vs);frag=shader(gl.FRAGMENT_SHADER,fs);
+          gl.attachShader(pr,vert);vertAttached=true;gl.attachShader(pr,frag);fragAttached=true;gl.linkProgram(pr);
+          if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+            const log = gl.getProgramInfoLog(pr) || 'link failed';
+            shaderLogs.push('link: ' + log.slice(0, 300));
+            throw new Error(log);
+          }
+          linked=true;return pr;
+        } finally {
+          if(vertAttached)gl.detachShader(pr,vert);if(fragAttached)gl.detachShader(pr,frag);
+          if(vert)gl.deleteShader(vert);if(frag)gl.deleteShader(frag);
+          if(!linked&&pr)gl.deleteProgram(pr);
         }
-        return pr;
       };
       try {
         depthProg = link(DEPTH_VERT, DEPTH_FRAG);
