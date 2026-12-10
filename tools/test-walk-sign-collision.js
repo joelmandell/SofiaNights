@@ -26,7 +26,7 @@ function run(renderSource){
   assert.deepEqual({turn:game.turn,coins:game.res.coins,mats:game.res.mats,props:game.props.length},before,'camera movement mutated world/economy');
   return {game,renderer,overlap,pose:camera.pose,maxStep};
 }
-const signBlockStart=render.indexOf('\n      for(const s of signs){'),signBlockEnd=render.indexOf('\n      cache=this._walkPropIndex=',signBlockStart);
+const signBlockStart=render.indexOf('\n      for(const s of signs){'),signBlockEnd=render.indexOf('\n      const signalSnapshot=[];',signBlockStart);
 assert(signBlockStart>=0&&signBlockEnd>signBlockStart,'sign footprint index block missing; update this regression with implementation');
 const baselineRender=render.slice(0,signBlockStart)+render.slice(signBlockEnd);
 const baseline=run(baselineRender),candidate=run();
