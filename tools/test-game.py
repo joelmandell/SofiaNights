@@ -945,15 +945,17 @@ async def main():
               /* one timing sample on a shared machine is a coin toss: nudge the
                  same house a tile and back and take the median of three
                  rebuilds of that square, which is what the guard is about */
-              const bx = r.b ? r.b.x : 0, times = [after.ms];
+              const bx = r.b ? r.b.x : 0, times = [{ ms: after.ms, parts: after.parts }];
               for (let i = 0; i < 2; i++) {
                 if (r.b) r.b.x = bx + (i ? 1 : 2);
                 Sofia3D.rebuild();
-                times.push(Sofia3D.counts.lastBuild.ms);
+                const sample = Sofia3D.counts.lastBuild;
+                times.push({ ms: sample.ms, parts: sample.parts });
               }
               if (r.b) { r.b.x = bx; Sofia3D.rebuild(); }
-              times.sort((a, b) => a - b);
-              return { ok: r.ok, squares: info1.length, changed, grew, ms: times[1],
+              times.sort((a, b) => a.ms - b.ms);
+              return { ok: r.ok, squares: info1.length, changed, grew, ms: times[1].ms,
+                       parts: times[1].parts,
                        verts: info1.reduce((a, c) => a + c.n, 0) };
             }""")
             if chunked["changed"] == 1:
@@ -966,7 +968,7 @@ async def main():
                    "3D placement adds to that square :: +" + str(chunked["grew"]) + " verts")
         res.append(("PASS " if chunked["ms"] < 25 else "FAIL ") +
                    "3D placement rebuild stays in a frame :: " + str(chunked["ms"]) + " ms of "
-                   + str(chunked["verts"]) + " verts")
+                   + str(chunked["verts"]) + " verts :: " + str(chunked["parts"]))
 
         # weather fills the air with instanced drops, then snow
         wx = await pg.evaluate("""() => {
