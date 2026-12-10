@@ -130,6 +130,7 @@ jobs:
           python tools/test-transit-chip-visual.py
           python tools/test-bus-stop-source-visual.py
           python tools/test-lightning-uniform.py
+          node tools/test-ped-simulation-rng.js
           python tools/test-ped-sprite-visual.py
           python tools/test-weather-audio-visual.py
           python tools/test-audio-rng-visual.py

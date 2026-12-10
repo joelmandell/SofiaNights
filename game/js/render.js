@@ -180,6 +180,9 @@ function weatherSurfaceStep(value, target, dt) {
   return value + (target - value) * (1 - Math.exp(-3.70805020110221 * seconds));
 }
 
+// Pedestrian choices belong to the world simulation, not a camera or UI view.
+const pedestrianRandomStreams = new WeakMap();
+
 class Renderer {
   constructor(canvas, game) {
     this.cv = canvas;
@@ -266,22 +269,34 @@ class Renderer {
     }
   }
 
+  // Pedestrian choices follow the world; presentation effects use a separate stream.
+  pedRandom() {
+    const world=this.g;
+    if(world&&typeof world==='object'){
+      let stream=pedestrianRandomStreams.get(world);
+      if(!stream){stream=rng(0x5eeda11);pedestrianRandomStreams.set(world,stream);}
+      return stream();
+    }
+    return (this._pedRandom||(this._pedRandom=rng(0x5eeda11)))();
+  }
+  effectRandom() { return (this._effectRandom||(this._effectRandom=rng(0xeffec7)))(); }
+
   makePed(x, y) {
     const t = this.walkPoint(this.randomWalkTile());
     const p={
       x, y, tx: t.x, ty: t.y,
-      state: 'walk', dest: null, qSlot: -1, timer: 0, tourist: Math.random() < .18,
-      sp:.40+Math.random()*.26,ph:Math.random()*6.28,gait:0,seed:Math.random(),
+      state: 'walk', dest: null, qSlot: -1, timer: 0, tourist: this.pedRandom() < .18,
+      sp:.40+this.pedRandom()*.26,ph:this.pedRandom()*6.28,gait:0,seed:this.pedRandom(),
       /* how close it got to its target, and how long it has been stuck there:
          a crowd that closes round a door must not hold anyone for ever */
       prog: Infinity, stuck: 0, qStuck: 0,
       /* which way it is facing, and how tall it is: the 3D city turns a
          walker to its heading and gives it its own build */
-      fx: 0, fy: 1, hgt: .94 + Math.random() * .13,
-      sh: PED_SHIRT[(Math.random() * PED_SHIRT.length) | 0],
-      tr: PED_TROUSER[(Math.random() * PED_TROUSER.length) | 0],
-      hr: PED_HAIR[(Math.random() * PED_HAIR.length) | 0],
-      sk: PED_SKIN[(Math.random() * PED_SKIN.length) | 0]
+      fx: 0, fy: 1, hgt: .94 + this.pedRandom() * .13,
+      sh: PED_SHIRT[(this.pedRandom() * PED_SHIRT.length) | 0],
+      tr: PED_TROUSER[(this.pedRandom() * PED_TROUSER.length) | 0],
+      hr: PED_HAIR[(this.pedRandom() * PED_HAIR.length) | 0],
+      sk: PED_SKIN[(this.pedRandom() * PED_SKIN.length) | 0]
     };
     const slot=this._citizenSerial||0;this._citizenSerial=slot+1;
     if(typeof Citizens!=='undefined'&&slot<Citizens.LIMIT){
@@ -462,7 +477,7 @@ class Renderer {
     const s = g.unlockedSize(), o = (GRID - s) / 2;
     let fallback = null;
     for (let k = 0; k < 90; k++) {
-      const x = (o + Math.random() * s) | 0, y = (o + Math.random() * s) | 0;
+      const x = (o + this.pedRandom() * s) | 0, y = (o + this.pedRandom() * s) | 0;
       if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
       const i = g.idx(x, y);
       if (g.road[i] || g.occ[i] || g.blocked[i] || g.track[i]) continue;
@@ -607,7 +622,7 @@ class Renderer {
   }
   addBurst(x, y, color) {
     for (let k = 0; k < 10; k++) {
-      const a = Math.random() * 6.28, sp = 20 + Math.random() * 40;
+      const a = this.effectRandom() * 6.28, sp = 20 + this.effectRandom() * 40;
       this.floats.push({ x, y, z: 20, spark: true, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, color: color || '#ffd98a' });
     }
   }
@@ -1841,22 +1856,22 @@ class Renderer {
   pedNewWalk(p) {
     p.state = 'walk'; p.dest = null; p.qSlot = -1; p.timer = 0; p.photo = 0;
     p.prog=Infinity;p.stuck=0;p.qStuck=0;p.path=null;p.replan=0;p.wait=0;p.waitFor='';
-    if (p.tourist && Math.random() < .6) {
+    if (p.tourist && this.pedRandom() < .6) {
       const spots = this.photoSpots();
       if (spots.length) {
-        const b = spots[(Math.random() * spots.length) | 0];
+        const b = spots[(this.pedRandom() * spots.length) | 0];
         const pt = this.photoPoint(b);
         p.dest = b; p.photoSpot = true; p.tx = pt.x; p.ty = pt.y;
         return;
       }
     }
-    if (Math.random() < .45) {
+    if (this.pedRandom() < .45) {
       const shops = this.serviceBuildings().filter(b => !b.queue || b.queue.length < MAX_QUEUE);
       if (shops.length) {
         /* most people go to the shop on their own corner */
         shops.sort((a, c) => Math.hypot(a.x + a.w / 2 - p.x, a.y + a.h / 2 - p.y) -
                              Math.hypot(c.x + c.w / 2 - p.x, c.y + c.h / 2 - p.y));
-        const b = Math.random() < .62 ? shops[0] : shops[(Math.random() * shops.length) | 0];
+        const b = this.pedRandom() < .62 ? shops[0] : shops[(this.pedRandom() * shops.length) | 0];
         p.dest = b; p.photoSpot = false;
         const spot = QUEUE_SHOPS.has(b.type) ? this.queuePoint(b, this.queueTail(b)) : this.doorOf(b);
         p.tx = spot.x; p.ty = spot.y;
@@ -1909,8 +1924,8 @@ class Renderer {
     const b = p.dest;
     if (!b) { this.pedNewWalk(p); return; }
     if (p.photoSpot) {
-      p.state = 'photo'; p.timer = 2.2 + Math.random() * 2.4; p.photo = p.timer;
-      this.flashes.push({ x: p.x, y: p.y, t: 0, delay: .6 + Math.random() * 1.2 });
+      p.state = 'photo'; p.timer = 2.2 + this.pedRandom() * 2.4; p.photo = p.timer;
+      this.flashes.push({ x: p.x, y: p.y, t: 0, delay: .6 + this.pedRandom() * 1.2 });
       return;
     }
     if (QUEUE_SHOPS.has(b.type)) {
@@ -1918,11 +1933,11 @@ class Renderer {
       if (b.queue.length >= MAX_QUEUE) { this.pedNewWalk(p); return; }
       b.queue.push(p);
       p.state = 'queue'; p.qSlot = b.queue.length - 1;
-      p.timer = 2.6 + Math.random() * 2.6;
+      p.timer = 2.6 + this.pedRandom() * 2.6;
       return;
     }
     /* a building with no window: in you go */
-    p.state = 'inside'; p.timer = 2.5 + Math.random() * 3.5;
+    p.state = 'inside'; p.timer = 2.5 + this.pedRandom() * 3.5;
     const d = this.doorOf(b);
     p.x = d.x; p.y = d.y;
   }
@@ -1935,7 +1950,7 @@ class Renderer {
       for (let k = 0; k < b.queue.length; k++) b.queue[k].qSlot = k;
     }
     p.state = 'inside';
-    p.timer = 2.4 + Math.random() * 3.2;
+    p.timer = 2.4 + this.pedRandom() * 3.2;
     if (b) { const d = this.doorOf(b); p.x = d.x; p.y = d.y; }
   }
 
@@ -2144,9 +2159,9 @@ class Renderer {
   /* riders step off, whoever is waiting walks over and gets on */
   tramDoors() {
     const x = this.tramX(), y = TRAM_V;
-    const off = 1 + ((Math.random() * 3) | 0);
+    const off = 1 + ((this.pedRandom() * 3) | 0);
     for (let i = 0; i < off; i++) {
-      const p = this.makePed(x + (Math.random() - .5) * 1.4, y - .5);
+      const p = this.makePed(x + (this.pedRandom() - .5) * 1.4, y - .5);
       p.off = 1.6;
       this.peds.push(p);
     }
@@ -2155,7 +2170,7 @@ class Renderer {
       if (taken >= 3) break;
       if (p.citizenSlot!==undefined || p.boarding || p.off > 0) continue;
       if (Math.hypot(p.x - TRAM_STOP_X, p.y - (TRAM_V + .6)) > 2.6) continue;
-      this.beginBoarding(p,x+(Math.random()-.5)*1.6,y+.1);
+      this.beginBoarding(p,x+(this.pedRandom()-.5)*1.6,y+.1);
       taken++;
     }
   }
