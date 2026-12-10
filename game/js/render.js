@@ -1445,11 +1445,16 @@ class Renderer {
     let cache=this._walkPropIndex;
     // Props are usually regenerated as a new array, but compare scalars too so
     // a future in-place edit cannot leave a stale collision footprint.
-    let unchanged=!!cache&&cache.source===props&&cache.snapshot.length===props.length;
+    const signs=StreetGeometry.signSites();
+    let unchanged=!!cache&&cache.source===props&&cache.snapshot.length===props.length&&cache.signSource===signs&&cache.signSnapshot.length===signs.length;
     if(unchanged)for(let i=0;i<props.length;i++){
       const p=props[i],s=cache.snapshot[i];
       if(!p){if(s!==null){unchanged=false;break;}continue;}
       if(!s||p.x!==s[0]||p.y!==s[1]||p.kind!==s[2]||p.s!==s[3]){unchanged=false;break;}
+    }
+    if(unchanged)for(let i=0;i<signs.length;i++){
+      const p=signs[i],s=cache.signSnapshot[i];
+      if(!p||p.x!==s[0]||p.y!==s[1]){unchanged=false;break;}
     }
     if(!unchanged){
       const byTile=new Map();let maxRadius=0;
@@ -1465,7 +1470,12 @@ class Renderer {
         maxRadius=Math.max(maxRadius,radius);
         const key=p.x+','+p.y;if(!byTile.has(key))byTile.set(key,[]);byTile.get(key).push({x:p.x+.5,y:p.y+.5,radius});
       }
-      cache=this._walkPropIndex={source:props,snapshot:props.map(p=>p?[p.x,p.y,p.kind,p.s]:null),byTile,maxRadius};
+      for(const s of signs){
+        const radius=.013,key=Math.floor(s.x)+','+Math.floor(s.y);
+        maxRadius=Math.max(maxRadius,radius);
+        if(!byTile.has(key))byTile.set(key,[]);byTile.get(key).push({x:s.x,y:s.y,radius,kind:'streetSign'});
+      }
+      cache=this._walkPropIndex={source:props,snapshot:props.map(p=>p?[p.x,p.y,p.kind,p.s]:null),signSource:signs,signSnapshot:signs.map(s=>[s.x,s.y]),byTile,maxRadius};
     }
     const span=r+cache.maxRadius;
     const x0=Math.floor(x-span-.5),x1=Math.ceil(x+span-.5),y0=Math.floor(y-span-.5),y1=Math.ceil(y+span-.5);
