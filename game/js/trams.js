@@ -224,7 +224,7 @@ const Trams = (() => {
         speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
         source: 'sim',distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:typeof SofiaLive!=='undefined'&&SofiaLive.simOpacity?SofiaLive.simOpacity('tram',tr.route.num):1
       };
-      if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at});out.push(snapshot);
+      if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
     }
     return out;
   }
@@ -261,9 +261,10 @@ const Trams = (() => {
       const match=(knownPath?[knownPath]:route.paths).map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
       if(!match)continue;
       const heading=pointAt(match.path,match.car.s);
-      const along=(match.stop.s-match.car.s)*(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1);
+      const carS=knownPath?details.s:match.car.s;
+      const along=(match.stop.s-carS)*(knownPath?details.dir:(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1));
       if(along>=0||atSelected){
-        const stops=match.path.stops.filter(s=>s.s>Math.min(match.car.s,match.stop.s)&&s.s<Math.max(match.car.s,match.stop.s)).length;
+        const stops=match.path.stops.filter(s=>s.s>Math.min(carS,match.stop.s)&&s.s<Math.max(carS,match.stop.s)).length;
         const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
         const dwell=along>.01?tr.dwellRemaining:0;
         const simulated=atSelected||along<=.01?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
