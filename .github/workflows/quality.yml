@@ -80,6 +80,7 @@ jobs:
           node tools/test-citizen-render-culling.js
           node tools/test-citizen-routine-trial.js
           node tools/test-citizen-stuck-trip-trial.js
+          node tools/test-citizen-weather-routine.js
           node tools/test-citizen-transit-identity-trial.js
           node tools/test-assets.js
           node tools/test-pedrig.js

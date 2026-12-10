@@ -2033,28 +2033,30 @@ class Renderer {
 
   syncCitizenRoutine(p){
     if(typeof Citizens==='undefined'||p.citizenSlot===undefined||p.boarding||p.off>0||p.crossingJunction||p.state==='queue')return false;
-    const g=this.g,b=p.routineBuilding;
+    const g=this.g,b=p.routineBuilding,weather=typeof g.weather==='string'?g.weather:'clear';
     const activeTrip=p.state==='walk'&&b&&g.buildings.includes(b)&&b.state!=='build'&&Citizens.key(b)===p.routineBuildingKey&&p.dest===b;
     if(activeTrip&&(p.routineTripElapsed||0)>=Citizens.MAX_TRIP_SECONDS&&!p.crossingEmergencyId&&!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)){
       p.routineSkipTargetKey=p.routineBuildingKey;p.routineSkipPhase=Citizens.period(g.t,p.citizenSlot).key;p.routineSkipRevision=g.citizenRevision;p.routineSkipRoadRevision=g.roadRevision;
       p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.dest=null;p.path=null;p.vx=p.vy=0;p.state='routineWait';
-      p.routineActivity=Citizens.period(g.t,p.citizenSlot).activity;p.routinePhase=Citizens.period(g.t,p.citizenSlot).key;p.routineTime=g.t;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;return true;
+      p.routineActivity=Citizens.period(g.t,p.citizenSlot).activity;p.routinePhase=Citizens.period(g.t,p.citizenSlot).key;p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;return true;
     }
-    if(p.routineTime===g.t&&p.routineRevision===g.citizenRevision&&p.routineRoadRevision===g.roadRevision&&p.routineLockRevision===g.citizenLockRevision&&p.routineCount===g.buildings.length){if(p.state==='routineWait'&&!b)return true;if(b&&g.buildings.includes(b)&&b.state!=='build'&&Citizens.key(b)===p.routineBuildingKey&&p.dest===b)return true;}
+    const sameTurn=p.routineTime===g.t&&p.routineRevision===g.citizenRevision&&p.routineRoadRevision===g.roadRevision&&p.routineLockRevision===g.citizenLockRevision&&p.routineCount===g.buildings.length;
+    if(sameTurn&&p.routineWeather!==weather&&p.state==='inside'&&p.routineAtKey===Citizens.period(g.t,p.citizenSlot).key){p.routineWeather=weather;return true;}
+    if(sameTurn&&p.routineWeather===weather){if(p.state==='routineWait'&&!b)return true;if(b&&g.buildings.includes(b)&&b.state!=='build'&&Citizens.key(b)===p.routineBuildingKey&&p.dest===b)return true;}
     // Keep an already-started safe walking trip to completion across turn-clock
     // phase changes. The scheduler records the new clock but never teleports or
     // redirects the resident mid-route; the next turn after arrival replans.
     if(activeTrip){
       p.routineDeferred=Citizens.period(g.t,p.citizenSlot).key!==p.routinePhase;
-      p.routineTime=g.t;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineLockRevision=g.citizenLockRevision;return true;
+      p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineLockRevision=g.citizenLockRevision;return true;
     }
     const plan=Citizens.plan(g,p.citizenSlot);
     const scheduleKey=Citizens.period(g.t,p.citizenSlot).key;
     if(p.routineSkipTargetKey){
       const skip=p.routineSkipPhase===scheduleKey&&p.routineSkipRevision===g.citizenRevision&&p.routineSkipRoadRevision===g.roadRevision&&plan?.targetKey===p.routineSkipTargetKey;
-      if(skip){p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineTime=g.t;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.dest=null;p.path=null;p.vx=p.vy=0;p.state='routineWait';return true;}
+      if(skip){p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.dest=null;p.path=null;p.vx=p.vy=0;p.state='routineWait';return true;}
       if(p.routineSkipPhase!==scheduleKey||p.routineSkipRevision!==g.citizenRevision||p.routineSkipRoadRevision!==g.roadRevision)p.routineSkipTargetKey=null;
-    }p.routineTime=g.t;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineLockRevision=g.citizenLockRevision;
+    }p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineLockRevision=g.citizenLockRevision;
     if(!plan.target){p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.state='routineWait';p.dest=null;p.path=null;p.vx=p.vy=0;return true;}
     const door=this.doorOf(plan.target);if(!this.walkable(door.x,door.y))return false;
     const same=p.routineBuildingKey===plan.targetKey&&p.dest===plan.target;p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=plan.target;p.routineBuildingKey=plan.targetKey;

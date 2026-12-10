@@ -66,9 +66,10 @@ const Citizens = (()=>{
   }
   function plan(g,slot){
     const signature=(g.buildings||[]).map(b=>b?[key(b),b.state,b.level].join('/'):'-').join('|');
+    const weather=typeof g.weather==='string'?g.weather:'clear';
     const prior=cache.get(g);
     const populationCount=desiredCount(g.pop);
-    if(prior&&prior.t===g.t&&prior.signature===signature&&prior.buildings===g.buildings&&prior.revision===g.citizenRevision&&prior.lockRevision===g.citizenLockRevision&&prior.populationCount===populationCount)return prior.assignments[slot]||null;
+    if(prior&&prior.t===g.t&&prior.signature===signature&&prior.buildings===g.buildings&&prior.revision===g.citizenRevision&&prior.lockRevision===g.citizenLockRevision&&prior.populationCount===populationCount&&prior.weather===weather)return prior.assignments[slot]||null;
     const buildings=(g.buildings||[]).filter(b=>b&&b.state!=='build'&&BUILDINGS[b.type]&&Number.isFinite(b.x)&&Number.isFinite(b.y));
     const ranked=cat=>buildings.filter(b=>cat.includes(BUILDINGS[b.type].cat)).sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0);
     const pools={home:ranked(['home']),work:ranked(['prod','service']),errand:ranked(['service','prod']),leisure:ranked(['park','landmark','service'])};
@@ -82,7 +83,9 @@ const Citizens = (()=>{
     for(let i=0;i<LIMIT;i++){
       const current=(day+i)%LIMIT;if(current>=populationCount)continue;const phase=period(g.t,current);
       if(assignments[current])continue;
-      const order=phase.activity==='home'?['home']:phase.activity==='work'?['work','home']:phase.activity==='errand'?['errand','home']:['leisure','home'];
+      const badOutdoorWeather=weather==='rain'||weather==='snow'||weather==='storm';
+      const order=phase.activity==='home'?['home']:phase.activity==='work'?['work','home']:phase.activity==='errand'?['errand','home']:
+        badOutdoorWeather?['home','leisure']:['leisure','home'];
       let target=null;
       for(const kind of order){
         const list=pools[kind],start=list.length?Math.floor(seed(current)*list.length)%list.length:0;
@@ -92,7 +95,7 @@ const Citizens = (()=>{
       if(target)used.set(target,(used.get(target)||0)+1);
       assignments[current]={...phase,target,targetKey:target?key(target):null};
     }
-    cache.set(g,{t:g.t,signature,buildings:g.buildings,revision:g.citizenRevision,lockRevision:g.citizenLockRevision,populationCount,assignments});
+    cache.set(g,{t:g.t,signature,buildings:g.buildings,revision:g.citizenRevision,lockRevision:g.citizenLockRevision,populationCount,weather,assignments});
     return assignments[slot]||null;
   }
   // v1/v2 rows are [slot, activity, phase, buildingKey, state, x, y]; v3
