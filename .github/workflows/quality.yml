@@ -31,6 +31,7 @@ jobs:
           node tools/test-walk.js
           node tools/test-walk-prop-collision.js
           node tools/test-walk-sign-collision.js
+          node tools/test-walk-signal-collision.js
           node tools/test-walk-manual-input.js
           node tools/test-walk-reduced-motion.js
           node tools/test-reduced-flash.js

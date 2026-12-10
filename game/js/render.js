@@ -1446,7 +1446,9 @@ class Renderer {
     // Props are usually regenerated as a new array, but compare scalars too so
     // a future in-place edit cannot leave a stale collision footprint.
     const signs=StreetGeometry.signSites();
-    let unchanged=!!cache&&cache.source===props&&cache.snapshot.length===props.length&&cache.signSource===signs&&cache.signSnapshot.length===signs.length;
+    const signals=typeof Drivers!=='undefined'?Drivers.signals:[];
+    let signalCount=0;for(const signal of signals)for(const p of signal.heads||[])if(Number.isFinite(p.x)&&Number.isFinite(p.y))signalCount++;
+    let unchanged=!!cache&&cache.source===props&&cache.snapshot.length===props.length&&cache.signSource===signs&&cache.signSnapshot.length===signs.length&&cache.signalSource===signals&&cache.signalSnapshot.length===signalCount;
     if(unchanged)for(let i=0;i<props.length;i++){
       const p=props[i],s=cache.snapshot[i];
       if(!p){if(s!==null){unchanged=false;break;}continue;}
@@ -1456,6 +1458,7 @@ class Renderer {
       const p=signs[i],s=cache.signSnapshot[i];
       if(!p||p.x!==s[0]||p.y!==s[1]){unchanged=false;break;}
     }
+    if(unchanged){let i=0;for(const signal of signals){for(const p of signal.heads||[]){if(!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;const s=cache.signalSnapshot[i++];if(!s||p.x!==s[0]||p.y!==s[1]){unchanged=false;break;}}if(!unchanged)break;}}
     if(!unchanged){
       const byTile=new Map();let maxRadius=0;
       for(const p of props){
@@ -1475,7 +1478,15 @@ class Renderer {
         maxRadius=Math.max(maxRadius,radius);
         if(!byTile.has(key))byTile.set(key,[]);byTile.get(key).push({x:s.x,y:s.y,radius,kind:'streetSign'});
       }
-      cache=this._walkPropIndex={source:props,snapshot:props.map(p=>p?[p.x,p.y,p.kind,p.s]:null),signSource:signs,signSnapshot:signs.map(s=>[s.x,s.y]),byTile,maxRadius};
+      const signalSnapshot=[];
+      for(const signal of signals)for(const p of signal.heads||[]){
+        if(!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;
+        const radius=.014,key=Math.floor(p.x)+','+Math.floor(p.y);
+        maxRadius=Math.max(maxRadius,radius);
+        if(!byTile.has(key))byTile.set(key,[]);byTile.get(key).push({x:p.x,y:p.y,radius,kind:'signalPole'});
+        signalSnapshot.push([p.x,p.y]);
+      }
+      cache=this._walkPropIndex={source:props,snapshot:props.map(p=>p?[p.x,p.y,p.kind,p.s]:null),signSource:signs,signSnapshot:signs.map(s=>[s.x,s.y]),signalSource:signals,signalSnapshot,byTile,maxRadius};
     }
     const span=r+cache.maxRadius;
     const x0=Math.floor(x-span-.5),x1=Math.ceil(x+span-.5),y0=Math.floor(y-span-.5),y1=Math.ceil(y+span-.5);
