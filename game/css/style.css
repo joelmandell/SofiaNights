@@ -544,3 +544,14 @@ body.clean #city-chip, body.clean #build-bar { display: none !important; }
 #walk-view-hint{display:block;opacity:.8;margin-top:8px;font-size:11px;line-height:1.35}
 body.first-person #dock,body.first-person #side-buttons,body.first-person #end-turn,
 body.first-person #rival-chip,body.first-person #start-pin,body.first-person #coach{display:none!important}
+
+/* Keep status chips clear of the right-side controls and each other. */
+#side-buttons{right:calc(10px + env(safe-area-inset-right,0px))}
+.weather-chip{right:calc(10px + env(safe-area-inset-right,0px))}
+.tram-chip{right:calc(64px + env(safe-area-inset-right,0px))}
+.walk-chip{top:calc(128px + var(--safe-t));right:calc(64px + env(safe-area-inset-right,0px))}
+.steps-chip{top:calc(215px + var(--safe-t))}
+@media (orientation:landscape) and (max-height:600px){
+  .weather-chip{right:calc(64px + env(safe-area-inset-right,0px))}
+  .steps-chip{top:calc(176px + var(--safe-t))}
+}

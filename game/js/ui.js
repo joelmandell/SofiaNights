@@ -98,7 +98,7 @@ const UI = {
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
     const label=live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):stale?T('trams_stale'):T('trams_sim');
-    const count=live||stale?st.count:Trams.list().length+Drivers.visibleBuses.length;
+    const count=Trams.list().length+Drivers.visibleBuses.length;
     const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
     if(chip.innerHTML!==html)chip.innerHTML=html;
     chip.setAttribute('aria-label',label+' '+count);

@@ -68,6 +68,7 @@ jobs:
           node tools/test-live-bus-boarding.js
           node tools/test-live-passenger-handoff.js
           node tools/test-transit-eta-ui.js
+          node tools/test-transit-chip-count.js
           node tools/test-tram-eta-stop-match.js
           node tools/test-tram-eta-overlap.js
           node tools/test-tram-eta-real.js
@@ -120,6 +121,8 @@ jobs:
           python tools/test-webgl-context-loss.py
           python tools/test-reduced-flash-visual.py
           python tools/test-storm-sky-visual.py
+          python tools/test-transit-chip-layout.py
+          python tools/test-transit-chip-visual.py
           python tools/test-lightning-uniform.py
           python tools/test-ped-sprite-visual.py
           python tools/test-weather-audio-visual.py
