@@ -65,9 +65,13 @@ async def main():
      else:
       assert any(d['count']==fade[0]['vertices'] and d['depthFunc']==515 and not d['depthWrite'] for d in stats['draws']),(period,mode,label,'non-prepass transparent color draw missing',stats['draws'])
      assert any(s['depthWrite'] is True and s['depthFunc']==513 and s['blend'] is False and s['colorMask']==[True]*4 for s in stats['cleanup']),(period,mode,label,'GL state not restored after fade',stats['cleanup'])
+     # The camera smooths its pose on RAF. Reproject only after the settling
+     # frames above, immediately before capture, so the lens sample uses the
+     # same camera matrix as the image on hosted SwiftShader runs.
+     sample_points=await page.evaluate("""q=>{const h=q.h,nx=-h.dx,nz=-h.dy;return{lens:Sofia3D.project(h.x+nx*.039,.273,h.y+nz*.039),body:Sofia3D.project(h.x+nx*.034-nz*.023,.313,h.y+nz*.034+nx*.023)};}""",site)
      path=OUT/f'self-depth-{period}-{mode}-{label}.png';await page.locator('#gl3d').screenshot(path=str(path));im=Image.open(path).convert('RGB')
-     lens=pixel(im,points['lens']);body=pixel(im,points['body']);assert green_hue(lens),(period,mode,label,lens)
-     captures[label]={'path':str(path),'lens':lens,'body':body,'fade':fade,'shadow':shadow,'environment':stats['environment'],'diag':stats['diag'],'cleanup':stats['cleanup'],'frozenTimes':stats['frozenTimes']}
+     lens=pixel(im,sample_points['lens']);body=pixel(im,sample_points['body']);assert green_hue(lens),(period,mode,label,lens,sample_points,aim)
+     captures[label]={'path':str(path),'lens':lens,'lensPoint':sample_points['lens'],'body':body,'fade':fade,'shadow':shadow,'environment':stats['environment'],'diag':stats['diag'],'cleanup':stats['cleanup'],'frozenTimes':stats['frozenTimes']}
     assert all(captures[label]['frozenTimes'] and all(abs(t-1.234567)<1e-12 for t in captures[label]['frozenTimes']) for label in ('no-prepass','self-prepass')),(period,mode,'presentation time was not frozen',captures)
     assert captures['no-prepass']['lens']==captures['self-prepass']['lens'],(period,mode,'prepass changed lens pixel',captures)
     assert captures['no-prepass']['shadow']==captures['self-prepass']['shadow'],(period,mode,'prepass changed shadow coverage',captures)
