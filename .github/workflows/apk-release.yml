@@ -67,6 +67,8 @@ jobs:
           node tools/test-live-bus-boarding.js
           node tools/test-live-passenger-handoff.js
           node tools/test-transit-eta-ui.js
+          node tools/test-tram-eta-real.js
+          node tools/test-tram-eta-path.js
           node tools/test-weather.js
           node tools/test-weather-world.js
           node tools/test-provenance.js

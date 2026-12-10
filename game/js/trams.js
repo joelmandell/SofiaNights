@@ -151,6 +151,7 @@ const Trams = (() => {
   }
 
   function advance(tr, dt) {
+    tr.clearanceBlocked=false;
     const before=pointAt(tr.path,tr.s),dirBefore=tr.dir||1;
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
@@ -162,7 +163,7 @@ const Trams = (() => {
     // crossing. Live observations are never altered by this check.
     if(typeof Drivers!=='undefined'&&Drivers.pedestrianClaimBlocksTram){
       const p=pointAt(tr.path,tr.s),travel=Math.max(0,tr.speed*dt);
-      if(Drivers.pedestrianClaimBlocksTram(p,travel))return;
+      if(Drivers.pedestrianClaimBlocksTram(p,travel)){tr.clearanceBlocked=true;return;}
     }
     const prev=tr.s;
     let travel=tr.speed*dt;
@@ -171,6 +172,7 @@ const Trams = (() => {
       const safe=Drivers.liveRoadClearance('tram',{x:p.x,y:p.y,ang},travel,d=>{
         const q=pointAt(tr.path,tr.s+d*tr.dir);return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
       },tr);
+      if(safe<travel-1e-8)tr.clearanceBlocked=true;
       travel=Math.min(travel,safe);
     }
     tr.s += travel * tr.dir;
@@ -205,7 +207,8 @@ const Trams = (() => {
   }
 
   /* what a renderer needs: where each tram is and which way it points */
-  function list() {
+  const simulatedSnapshotPath=new WeakMap();
+  function list(includeSimPath=false) {
     const real=typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram')
       ? SofiaLive.list('tram')
       : live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
@@ -214,12 +217,14 @@ const Trams = (() => {
     for (const tr of fleet) {
       if(served.has(String(tr.route.num)))continue;
       const p = pointAt(tr.path, tr.s);
-      out.push({
+      const snapshot={
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
         x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
+        speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
         source: 'sim',distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:typeof SofiaLive!=='undefined'&&SofiaLive.simOpacity?SofiaLive.simOpacity('tram',tr.route.num):1
-      });
+      };
+      if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at});out.push(snapshot);
     }
     return out;
   }
@@ -247,20 +252,25 @@ const Trams = (() => {
     }
     if (!best) return null;
     const eta = [];
-    for (const tr of list()) {
+    for (const tr of list(true)) {
       const route = routeOf(tr.num);
       if (!route || !best.stop.nums.includes(tr.num)) continue;
-      const match=route.paths.map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
+      const details=simulatedSnapshotPath.get(tr),knownPath=details?.path;
+      const atSelected=!!(tr.stopped&&details?.stop&&details.stop.n===best.stop.n&&
+        Math.hypot(details.stop.x-best.stop.x,details.stop.y-best.stop.y)<.36);
+      const match=(knownPath?[knownPath]:route.paths).map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
       if(!match)continue;
       const heading=pointAt(match.path,match.car.s);
       const along=(match.stop.s-match.car.s)*(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1);
-      if(along>=0){
+      if(along>=0||atSelected){
         const stops=match.path.stops.filter(s=>s.s>Math.min(match.car.s,match.stop.s)&&s.s<Math.max(match.car.s,match.stop.s)).length;
         const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
-        eta.push({num:tr.num,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):Math.ceil(along/SPEED+stops*DWELL),live,stale});
+        const dwell=along>.01?tr.dwellRemaining:0;
+        const simulated=atSelected||along<=.01?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
+        eta.push({num:tr.num,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):simulated,live,stale});
       }
     }
-    eta.sort((a, b) => a.seconds - b.seconds);
+    eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));
     return { stop: best.stop, eta: eta.slice(0, 4) };
   }
 

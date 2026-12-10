@@ -24,7 +24,7 @@ for(const lang of ['en','bg']){
   assert(minute.includes(T('transit_about',{time:'2 min'})),`${lang} longer ETA formatting changed: ${minute}`);
   const invalid=make({num:'1',seconds:NaN,live:false});
   assert(invalid.includes(T('transit_eta_unavailable'))&&!invalid.includes('0 s'),'nonfinite ETA fabricated an immediate arrival');
-  for(const bad of [NaN,Infinity,-Infinity,-1]){
+  for(const bad of [null,NaN,Infinity,-Infinity,-1]){
     const row=make({num:'1',seconds:bad,live:true});
     assert(row.includes(T('transit_eta_unavailable'))&&!row.includes('about 0 s'),'invalid ETA was not unavailable');
   }
