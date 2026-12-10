@@ -539,7 +539,7 @@ body.clean #city-chip, body.clean #build-bar { display: none !important; }
 .walk-view-controls{display:flex;flex-wrap:wrap;gap:8px}
 .walk-view-controls button{min-width:44px;min-height:44px;padding:8px 11px;border-radius:12px;
   border:1px solid var(--stroke);background:var(--glass);color:var(--cream);font:inherit;touch-action:none;cursor:pointer}
-#walk-view-compass[aria-pressed="true"]{border-color:#f4c96a}
+#walk-view-compass[aria-pressed="true"],#walk-view-motion[aria-pressed="true"]{border-color:#f4c96a}
 #walk-view-exit{margin-left:auto;background:#f4c96a;color:#302416;font-weight:700}
 #walk-view-hint{display:block;opacity:.8;margin-top:8px;font-size:11px;line-height:1.35}
 body.first-person #dock,body.first-person #side-buttons,body.first-person #end-turn,

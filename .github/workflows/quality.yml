@@ -20,17 +20,46 @@ jobs:
           set -e
           for f in game/js/*.js tools/test-*.js; do node --check "$f"; done
           node tools/test-traffic.js
+          node tools/test-tram-admission.js
+          node tools/test-tram-stop-events.js
+          node tools/test-bus-signals.js
+          node tools/test-crossing-safety.js
+          node tools/test-crossing-crowd.js
+          node tools/test-2d-network-visibility.js
+          node tools/test-boarding-safety.js
           node tools/test-walk.js
+          node tools/test-walk-reduced-motion.js
+          node tools/test-reduced-flash.js
+          node tools/test-walk-territory.js
           node tools/test-live.js
+          node tools/test-live-continuity.js
+          node tools/test-live-handoff.js
+          node tools/test-live-occupancy.js
+          node tools/test-live-integration.js
+          node tools/test-live-same-service.js
+          node tools/test-live-bus-boarding.js
+          node tools/test-live-passenger-handoff.js
+          node tools/test-transit-eta-ui.js
+          node tools/test-weather.js
+          node tools/test-weather-world.js
+          node tools/test-provenance.js
+          node tools/test-render-expiry.js
+          node tools/test-ui-expiry.js
+          node tools/test-snow-weather.js
+          node tools/test-weather-request.js
+          node tools/test-weather-transition.js
+          node tools/test-weather-shared-transition.js
           node tools/test-phase1.js
           node tools/test-save.js
           node tools/test-assets.js
           node tools/test-pedrig.js
           node tools/test-homes.js
           node tools/test-vehicleassets.js
+          node tools/test-render3d-fade.js
           node tools/test-posecache.js
           node tools/test-environment.js
           node tools/test-imported-actors.js
+          node tools/test-wheel-ranges.js
           node tools/phase2-inventory.js
           python3 -m py_compile tools/actor_export.py tools/peds/human.py tools/cars/vehicle.py
       - uses: actions/upload-artifact@v4
@@ -53,6 +82,9 @@ jobs:
       - run: |
           python tools/test-game.py
           python tools/test-visual.py
+          python tools/test-webgl-context-loss.py
+          python tools/test-reduced-flash-visual.py
+          python tools/test-lightning-uniform.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

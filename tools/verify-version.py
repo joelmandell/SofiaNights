@@ -13,7 +13,7 @@ version=re.search(r'^VERSION="([^"]+)"$',sh,re.M).group(1)
 code=re.search(r'^VERSION_CODE="([0-9]+)"$',sh,re.M).group(1)
 manifest=ET.parse(ROOT/'android/AndroidManifest.xml').getroot()
 ns='{http://schemas.android.com/apk/res/android}'
-assert re.fullmatch(r'\d+\.\d+\.\d+',version),version
+assert re.fullmatch(r'\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?',version),version
 assert manifest.attrib[ns+'versionName']==version,'manifest version mismatch'
 assert manifest.attrib[ns+'versionCode']==code,'manifest code mismatch'
 main=(ROOT/'game/js/main.js').read_text()

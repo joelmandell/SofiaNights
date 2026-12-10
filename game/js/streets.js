@@ -84,7 +84,21 @@ const StreetGeometry = (() => {
     return best?{segment:best,gap:score}:null;
   }
   function carriageway(x,y,tolerance=0){
-    for(const s of nearby(x-.05,y-.05,x+.05,y+.05))if(motorRoad(s.r)&&distance(s,x,y)<s.w/2+tolerance)return true;
+    // Query the same index cells as nearby() without allocating a Set or
+    // computing square roots for this boolean hot path. Duplicate segments
+    // in adjacent buckets are harmless because this only returns true/false.
+    init();
+    for(let ix=Math.floor((x-.05)/CELL);ix<=Math.floor((x+.05)/CELL);ix++){
+      for(let iy=Math.floor((y-.05)/CELL);iy<=Math.floor((y+.05)/CELL);iy++){
+        for(const s of buckets.get(ix+','+iy)||[]){
+          if(!motorRoad(s.r))continue;
+          const radius=s.w/2+tolerance;if(radius<=0)continue;
+          const along=Math.max(0,Math.min(s.len,(x-s.a[0])*s.dx+(y-s.a[1])*s.dy));
+          const dx=x-s.a[0]-s.dx*along,dy=y-s.a[1]-s.dy*along;
+          if(dx*dx+dy*dy<radius*radius)return true;
+        }
+      }
+    }
     return false;
   }
   const markCache=new WeakMap();
@@ -106,6 +120,91 @@ const StreetGeometry = (() => {
   }
   function custom(g,x,y){
     const i=g.idx(x,y);return g.road[i]&&!g.realRoad[i]&&!g.track[i]?g.road[i]:0;
+  }
+
+  // Painted parcels meet the mapped street through a short paved apron.
+  // Keep the apron in reserved street land and outside any rail parcel.
+  const connectionCache=new WeakMap(), linkRadius=.24, linkReach=1.65;
+  const linkClasses=new Set(['residential','unclassified','tertiary']);
+  function clipPolygon(points,axis,bound,sign){
+    const clipped=[];
+    for(let i=0;i<points.length;i++){
+      const a=points[i],b=points[(i+1)%points.length];
+      const da=(a[axis]-bound)*sign,db=(b[axis]-bound)*sign;
+      if(da>=0)clipped.push(a);
+      if((da<0)!==(db<0)){
+        const t=da/(da-db);
+        clipped.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+      }
+    }
+    return clipped;
+  }
+  function connectorParts(g,x,y,a,b,dx,dy){
+    const nx=-dy*linkRadius,ny=dx*linkRadius;
+    const polygon=[
+      [a[0]+nx,a[1]+ny],[a[0]-nx,a[1]-ny],
+      [b[0]-nx,b[1]-ny],[b[0]+nx,b[1]+ny]
+    ];
+    const minX=Math.floor(Math.min(...polygon.map(p=>p[0]))),maxX=Math.floor(Math.max(...polygon.map(p=>p[0])));
+    const minY=Math.floor(Math.min(...polygon.map(p=>p[1]))),maxY=Math.floor(Math.max(...polygon.map(p=>p[1])));
+    const parts=[];
+    for(let iy=minY;iy<=maxY;iy++)for(let ix=minX;ix<=maxX;ix++){
+      const points=clipPolygon(clipPolygon(clipPolygon(clipPolygon(polygon,0,ix,1),0,ix+1,-1),1,iy,1),1,iy+1,-1);
+      if(points.length<3)continue;
+      const area=points.reduce((sum,p,i)=>{const q=points[(i+1)%points.length];return sum+p[0]*q[1]-p[1]*q[0];},0);
+      if(Math.abs(area)<1e-8)continue;
+      if(ix<0||iy<0||ix>=GRID||iy>=GRID)return null;
+      const index=g.idx(ix,iy);
+      if(g.blocked[index]||g.track[index]||g.occ[index])return null;
+      if(ix===x&&iy===y)continue;
+      if(!g.realRoad[index])return null;
+      parts.push({x:ix,y:iy,points});
+    }
+    return parts.length?parts:null;
+  }
+  function paintedConnections(g){
+    const previous=connectionCache.get(g);
+    if(previous?.revision===g.roadRevision&&previous.road===g.road)return previous;
+    const result={revision:g.roadRevision,road:g.road,links:[],tiles:new Map()};
+    for(let y=0;y<GRID;y++)for(let x=0;x<GRID;x++){
+      if(!custom(g,x,y))continue;
+      const a=[x+.5,y+.5],seen=new Set(),rings=new Set();let best=null;
+      const candidates=nearby(a[0]-linkReach,a[1]-linkReach,a[0]+linkReach,a[1]+linkReach);
+      for(const s of candidates)if(s.r.r){rings.add(s.a.join(','));rings.add(s.b.join(','));}
+      for(const s of candidates){
+        if(!linkClasses.has(s.r.c)||s.r.o||s.r.r)continue;
+        for(const b of [s.a,s.b]){
+          const id=b.join(',');
+          if(seen.has(id)||rings.has(id))continue;
+          seen.add(id);
+          const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+          if(len<.55||len>linkReach||(best&&len>=best.len))continue;
+          const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
+          const parts=connectorParts(g,x,y,a,b,dx,dy);
+          if(parts)best={x,y,a,b,dx,dy,len,parts};
+        }
+      }
+      if(!best)continue;
+      result.links.push(best);
+      for(const part of best.parts){
+        const index=g.idx(part.x,part.y);
+        if(!result.tiles.has(index))result.tiles.set(index,[]);
+        result.tiles.get(index).push({...part,link:best});
+      }
+    }
+    connectionCache.set(g,result);
+    return result;
+  }
+  function paintedCarriageway(g,x,y,includePaving=false){
+    const ix=Math.floor(x),iy=Math.floor(y);
+    if(ix<0||iy<0||ix>=GRID||iy>=GRID)return false;
+    const surface=custom(g,ix,iy);
+    if(surface===1||(surface===2&&includePaving))return true;
+    for(const {link} of paintedConnections(g).tiles.get(g.idx(ix,iy))||[]){
+      const px=x-link.a[0],py=y-link.a[1],along=px*link.dx+py*link.dy;
+      if(along>=0&&along<=link.len&&Math.abs(py*link.dx-px*link.dy)<=linkRadius)return true;
+    }
+    return false;
   }
   // OSM names; inferred furniture locations, not surveyed sign positions.
   let signCache=null;
@@ -151,7 +250,7 @@ const StreetGeometry = (() => {
     }
     return signCache;
   }
-  return {gameplay,motorRoad,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,laneMarks,namedStreet,signSites};
+  return {gameplay,motorRoad,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,laneMarks,namedStreet,signSites};
 })();
 
 /* GTFS is route geometry, not a surveyed track plan. Join only compatible
@@ -217,12 +316,13 @@ const VehicleGeometry = (() => {
     const b=Math.max(0,Math.abs(-dx*uy+dy*ux)-q.w);
     return a*a+b*b<=radius*radius;
   }
-  function roadClear(kind,x,y,angle){
+  function roadClear(kind,x,y,angle,customRoad=null){
     const q=size(kind),ux=Math.cos(angle),uy=Math.sin(angle);
     for(const a of [-q.l*.92,0,q.l*.92])for(const b of [-q.w*.92,0,q.w*.92]){
       const px=x+ux*a-uy*b,py=y+uy*a+ux*b;
       if(px<0||py<0||px>GRID||py>GRID)continue;
-      if(!StreetGeometry.carriageway(px,py,.008))return false;
+      if(StreetGeometry.carriageway(px,py,.008))continue;
+      if(!customRoad||!customRoad(px,py))return false;
     }
     return true;
   }

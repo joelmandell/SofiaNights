@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -35,19 +35,51 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python tools/verify-version.py
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            grep -Eq '^VERSION="[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*"$' tools/build-apk.sh
+          fi
           for f in game/js/*.js tools/test-*.js; do node --check "$f"; done
           node tools/test-traffic.js
+          node tools/test-tram-admission.js
+          node tools/test-tram-stop-events.js
+          node tools/test-bus-signals.js
+          node tools/test-crossing-safety.js
+          node tools/test-crossing-crowd.js
+          node tools/test-2d-network-visibility.js
+          node tools/test-boarding-safety.js
           node tools/test-walk.js
+          node tools/test-walk-reduced-motion.js
+          node tools/test-reduced-flash.js
+          node tools/test-walk-territory.js
           node tools/test-live.js
+          node tools/test-live-continuity.js
+          node tools/test-live-handoff.js
+          node tools/test-live-occupancy.js
+          node tools/test-live-integration.js
+          node tools/test-live-same-service.js
+          node tools/test-live-bus-boarding.js
+          node tools/test-live-passenger-handoff.js
+          node tools/test-transit-eta-ui.js
+          node tools/test-weather.js
+          node tools/test-weather-world.js
+          node tools/test-provenance.js
+          node tools/test-render-expiry.js
+          node tools/test-ui-expiry.js
+          node tools/test-snow-weather.js
+          node tools/test-weather-request.js
+          node tools/test-weather-transition.js
+          node tools/test-weather-shared-transition.js
           node tools/test-phase1.js
           node tools/test-save.js
           node tools/test-assets.js
           node tools/test-pedrig.js
           node tools/test-homes.js
           node tools/test-vehicleassets.js
+          node tools/test-render3d-fade.js
           node tools/test-posecache.js
           node tools/test-environment.js
           node tools/test-imported-actors.js
+          node tools/test-wheel-ranges.js
           node tools/phase2-inventory.js
           python3 -m py_compile tools/actor_export.py tools/peds/human.py tools/cars/vehicle.py
       - name: Install browser for visual smoke
@@ -58,6 +90,9 @@ jobs:
         run: |
           python tools/test-game.py
           python tools/test-visual.py
+          python tools/test-webgl-context-loss.py
+          python tools/test-reduced-flash-visual.py
+          python tools/test-lightning-uniform.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -77,6 +112,7 @@ jobs:
           bash tools/build-apk.sh
           VERSION=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' tools/build-apk.sh)
           APK="SofiaNights-${VERSION}.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "dist/$APK" > dist/zipalign.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "dist/$APK" > dist/signature.txt
           python tools/verify-signing.py dist/signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "dist/$APK" > dist/badging.txt
@@ -97,6 +133,7 @@ jobs:
             dist/version.txt
             dist/source.txt
             dist/signature.txt
+            dist/zipalign.txt
             dist/badging.txt
             dist/release-notes.md
           if-no-files-found: error
@@ -123,4 +160,11 @@ jobs:
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes-file dist/release-notes.md
+          # Create the tag atomically: an existing tag must never be reused,
+          # even if it has no release. GitHub rejects duplicate refs.
+          gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/v$VERSION" -f "sha=$GITHUB_SHA" >/dev/null
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" --jq '.object.sha')" = "$GITHUB_SHA"
+          FLAGS=()
+          if [[ "$VERSION" == *-beta.* ]]; then FLAGS+=(--prerelease); fi
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --verify-tag --title "SofiaNights $VERSION" --notes-file dist/release-notes.md "${FLAGS[@]}"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" --jq '.object.sha')" = "$GITHUB_SHA"

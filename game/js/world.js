@@ -37,6 +37,7 @@ class Game {
   constructor() { this.reset(); }
 
   reset() {
+    this.roadRevision = (this.roadRevision || 0) + 1;
     this.occ = new Int32Array(GRID * GRID);
     this.road = new Uint8Array(GRID * GRID);
     this.blocked = new Uint8Array(GRID * GRID);
@@ -564,6 +565,7 @@ class Game {
     if (!free && !this.canAfford(cost)) return { ok: false, reason: 'cost' };
     if (!free) { this.pay(cost); this.addXP(1); }
     this.road[k] = val;
+    this.roadRevision++;
     this.removeProps(x, y, 1, 1);
     this.updateHappiness();
     return { ok: true };
@@ -994,17 +996,21 @@ class Game {
   }
   season() { return Math.floor(this.t / 1200) % 4; }
 
+  get weather() { return this.liveFresh() ? this.liveWeather.kind : (this._simWeather || 'clear'); }
+  set weather(kind) { this._simWeather = kind; }
+
   liveFresh() {
-    return !!(this.liveWeather && Date.now() - this.liveWeather.at < 3 * 3600 * 1000);
+    const w=this.liveWeather, now=Date.now();
+    return !!(w && ['clear','cloud','fog','rain','snow','storm'].includes(w.kind) && Number.isFinite(w.at) && w.at >= 0 && w.at <= now && now - w.at < 3 * 3600 * 1000);
   }
 
   setLiveWeather(rec) {
     if (!rec || typeof rec.kind !== 'string') return;
     this.liveWeather = {
       kind: rec.kind, temp: rec.temp, isDay: !!rec.isDay,
-      feels: rec.feels, wind: rec.wind, at: rec.at || Date.now()
+      feels: rec.feels, wind: rec.wind, at: rec.at === 0 ? 0 : (rec.at || Date.now())
     };
-    if (this.liveFresh()) this.weather = rec.kind;
+
   }
 
   /* ---------------- persistence ---------------- */
@@ -1015,7 +1021,7 @@ class Game {
         v: 2, res: this.res, pop: this.pop, level: this.level, xp: this.xp,
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
-        t: this.t, weather: this.weather, tutorial: this.tutorial, soundOn: this.soundOn,
+        t: this.t, weather: this.weather, simWeather: this._simWeather, tutorial: this.tutorial, soundOn: this.soundOn,
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
@@ -1070,7 +1076,7 @@ class Game {
       this.t = data.t || 0;
       this.turn = data.turn || 1;
       this.raceOver = data.raceOver || null;
-      this.weather = data.weather || 'clear';
+      this.weather = ['clear','cloud','fog','rain','snow','storm'].includes(data.simWeather) ? data.simWeather : (data.weather || 'clear');
       this.liveWeather = data.liveWeather && typeof data.liveWeather.kind === 'string' ? data.liveWeather : null;
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
@@ -1109,6 +1115,7 @@ class Game {
       this.recomputeCoverage();
       this.updateHappiness();
       this.startPlot = this.tutorial < 2 ? this.findStartPlot() : null;
+      this.roadRevision++;
       return true;
     } catch (e) {
       console.warn('load failed', e);

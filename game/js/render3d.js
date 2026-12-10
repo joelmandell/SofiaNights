@@ -122,7 +122,7 @@ const Sofia3D = (() => {
     precision highp float;
     uniform vec3 uFogCol; uniform float uNight; uniform vec3 uEye;
     uniform sampler2D uShadow; uniform float uShadowOn; uniform vec2 uShadowTexel; uniform float uFogK;
-    uniform float uActor;
+    uniform float uActor; uniform float uAlpha;
     uniform vec3 uSun;
     uniform vec3 uSunCol;
     /* weather lying on the surfaces: snow whitens what faces the sky, rain
@@ -180,8 +180,13 @@ const Sofia3D = (() => {
       sh = mix(1.0, 0.42 + 0.58 * sh, 1.0 - vFlat);
       /* a negative emissive marks a surface that sheds snow, so it is not
          light: clamp before it reaches the lamps and the sheen */
-      float em = max(vEm, 0.0);
-      float shed = max(-vEm, 0.0);
+      float emission = vEm;
+      // Fading road actors retain emissive data packed beside their shadow
+      // coverage. Decode it for smooth color blending; only the shadow pass
+      // uses the coverage threshold as a dither mask.
+      if (uActor > 0.5 && emission >= 4.0) emission = fract(emission) * 5.0 - 1.0;
+      float em = max(emission, 0.0);
+      float shed = max(-emission, 0.0);
       vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (em * uNight * 1.15);
       /* a whisper of surface grain: triad noise on the ground, none on roofs
          and walls, so a lawn reads as grass and not as a painted plane */
@@ -257,7 +262,7 @@ const Sofia3D = (() => {
         c = mix(c, snowC, cover);
       }
       float fog = clamp((length(vPos - uEye) - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
-      gl_FragColor = vec4(mix(c, uFogCol, fog), 1.0);
+      gl_FragColor = vec4(mix(c, uFogCol, fog), uActor > 0.5 ? uAlpha : 1.0);
     }`;
 
 
@@ -336,24 +341,33 @@ const Sofia3D = (() => {
 
   /* depth only, packed into an RGBA8 target so it runs on every WebGL1 device */
   const DEPTH_VERT = `
-    attribute vec3 aPos;
+    attribute vec3 aPos; attribute float aEm;
     uniform mat4 uLightVP;
-    varying float vDepth;
+    varying float vDepth; varying float vEmission;
     void main() {
       vec4 p = uLightVP * vec4(aPos, 1.0);
       vDepth = p.z / p.w * 0.5 + 0.5;
+      vEmission = aEm;
       gl_Position = p;
     }`;
   const DEPTH_FRAG = `
     precision highp float;
-    varying float vDepth;
+    uniform float uDynamic;
+    varying float vDepth; varying float vEmission;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     vec4 pack(float d) {
       vec4 e = vec4(1.0, 255.0, 65025.0, 16581375.0) * d;
       e = fract(e);
       e -= e.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
       return e;
     }
-    void main() { gl_FragColor = pack(clamp(vDepth, 0.0, 1.0)); }`;
+    void main() {
+      if (uDynamic > 0.5 && vEmission >= 4.0) {
+        float coverage = (floor(vEmission) - 4.0) / 32.0;
+        if (hash(floor(gl_FragCoord.xy)) >= coverage) discard;
+      }
+      gl_FragColor = pack(clamp(vDepth, 0.0, 1.0));
+    }`;
 
   /* one unit box drawn many times: the crowd, the rain, the snow */
   const INST_VERT = `
@@ -577,6 +591,7 @@ const Sofia3D = (() => {
 
   /* ---------- state ---------- */
   let gl, prog, dbuf, loc, canvas, game, renderer, raf = 0, shadowTris = 0;
+  let contextLossListenerInstalled = false;
   /* the offscreen chain: scene texture -> bright pass -> blur -> composite */
   let skyProg = null, brightProg = null, blurProg = null, postProg = null;
   let skyLoc = null, brightLoc = null, blurLoc = null, postLoc = null;
@@ -704,6 +719,7 @@ const Sofia3D = (() => {
         return !(game.rival&&game.rival.buildings.some(q=>a>=q.x&&a<q.x+(q.w||1)&&b>=q.y&&b<q.y+(q.h||1)));
       },
       walkableDisc:(a,b,r)=>renderer.walkableDisc(a,b,r),
+      blockedDisc:(a,b,r)=>!!(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,r,q))),
       vehicleAt:(a,b,r)=>renderer.vehicleAt(a,b,r),
       onCarriageway:(a,b)=>renderer.onCarriageway(a,b),
       onTrack:(a,b)=>renderer.onTrack(a,b),
@@ -720,7 +736,34 @@ const Sofia3D = (() => {
     gPts.clear();gPinch=gDrag=null;
   }
   const dynV = [];
+  const fadeV = [], fadeItems = [];
   let out = null, dynArr = new Float32Array(0);
+  let fadeArr = new Float32Array(0), fadeBufferResource = null;
+  function makeFadeBufferLifecycle(glProvider){
+    let buffer=null;
+    return {
+      ensure(){
+        const ctx=glProvider();
+        if(!ctx||ctx.isContextLost())return null;
+        let valid=false;try{valid=!!buffer&&ctx.isBuffer(buffer);}catch(e){}
+        if(!valid)buffer=ctx.createBuffer();
+        return buffer;
+      },
+      invalidate(){buffer=null;},
+      dispose(){
+        const ctx=glProvider();
+        if(buffer&&ctx&&!ctx.isContextLost())try{if(ctx.isBuffer(buffer))ctx.deleteBuffer(buffer);}catch(e){}
+        buffer=null;
+      },
+      get current(){return buffer;}
+    };
+  }
+  function fadeBuffer(){
+    if(!fadeBufferResource)fadeBufferResource=makeFadeBufferLifecycle(()=>gl);
+    return fadeBufferResource.ensure();
+  }
+  function currentFadeBuffer(){return fadeBufferResource&&fadeBufferResource.current;}
+  function releaseFadeBuffer(){if(fadeBufferResource){fadeBufferResource.dispose();fadeBufferResource=null;}}
   /* scratch typed buffers, reused: converting a million numbers into a fresh
      Float32Array on every rebuild was most of the cost of placing a house */
   function toGL(src, dst, glBuf) {
@@ -735,8 +778,6 @@ const Sofia3D = (() => {
   const sun = { dir: [0.52, 0.66, 0.54], col: [1, .96, .9], night: 0 };
 
   let shaderLogs = [];
-  /* rain wets the streets over a second or two and dries the same way */
-  let wetAmt = 0;
   function shader(type, src) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src); gl.compileShader(s);
@@ -2233,6 +2274,13 @@ const Sofia3D = (() => {
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
     groundTiles(x0, z0, x1, z1, roadAt, paved, blocked);
     streetRibbons(x0, z0, x1, z1);
+    const connections=StreetGeometry.paintedConnections(game);
+    for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++)for(const {points} of connections.tiles.get(game.idx(x,z))||[]){
+      const vertex=([px,pz])=>[px,.030,pz];
+      for(let i=1;i<points.length-1;i++){
+        tri(vertex(points[0]),vertex(points[i+1]),vertex(points[i]),[0,1,0],GROUND.road,-.72);
+      }
+    }
     tramTracks(x0, z0, x1, z1);
     uploadLayer(c.g, c, 'g');
     out = null;
@@ -2248,7 +2296,7 @@ const Sofia3D = (() => {
     if (props && props.length) scatterProps(props, roadAt, blocked, !detail, pieces);
     if (detail) { tramFurniture(x0, z0, x1, z1); tramStops(x0, z0, x1, z1); }
     for (const b of list) {
-      const key = b.type + '|' + b.id + '|' + b.level + '|' + (b.variant||0) + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
+      const key = (b.rival ? 'rival|' : '') + b.type + '|' + b.id + '|' + b.level + '|' + (b.variant||0) + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
         '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail + '|f' + buildingFacing(b) +
         (b.state === 'build' ? '|p' + Math.round(progressOf(b) * 6) : '');
       let ent = bCache.get(key);
@@ -2259,6 +2307,18 @@ const Sofia3D = (() => {
           const keep = out, before = shadowTris;
           out = [];
           emitBuilding(b, roadAt, paved);
+          if (b.rival && SofiaHomes.has(b.type)) {
+            const family = SofiaHomes.families[b.type];
+            const sx = b.w / family.size[0], sz = b.h / family.size[1];
+            const cx = b.x + b.w / 2, cz = b.y + b.h / 2;
+            for (let i = 0; i < out.length; i += 10) {
+              out[i] = cx + (out[i] - cx) * sx;
+              out[i + 2] = cz + (out[i + 2] - cz) * sz;
+              const nx = out[i + 3] / sx, ny = out[i + 4], nz = out[i + 5] / sz;
+              const nl = Math.hypot(nx, ny, nz) || 1;
+              out[i + 3] = nx / nl; out[i + 4] = ny / nl; out[i + 5] = nz / nl;
+            }
+          }
           ent = { v: out, s: shadowTris - before };
           out = keep;
         }
@@ -2443,6 +2503,36 @@ const Sofia3D = (() => {
       }
     }
 
+    /* Rival lots use the same domain records and chunk meshes as player lots.
+       They are static until Rival.build/release changes, so fold each record
+       into the touched chunk signature and reuse the ordinary building cache. */
+    const rivalBuildings = g.rival && Array.isArray(g.rival.buildings) ? g.rival.buildings : [];
+    for (const source of rivalBuildings) {
+      const defn = BUILDINGS[source.type];
+      if (!defn || !Number.isInteger(source.x) || !Number.isInteger(source.y) ||
+          source.x < 0 || source.y < 0 || source.x >= N || source.y >= N) continue;
+      // Rival lots occupy one tile in the shared world, matching Canvas 2D.
+      const b = { ...source, id: source.y * N + source.x + 1, w: 1, h: 1,
+        variant: source.variant || 0, cat: defn.cat || 'home', state: 'idle', rival: true };
+      const ck = chunkKey(b.x + .5, b.y + .5);
+      (groups.get(ck) || groups.set(ck, []).get(ck)).push(b);
+      let h = 2166136261;
+      h = Math.imul(h ^ b.id, 16777619);
+      h = Math.imul(h ^ (b.level | 0), 16777619);
+      h = Math.imul(h ^ (b.variant | 0), 16777619);
+      h = Math.imul(h ^ (b.x * 131 + b.y * 7), 16777619);
+      h = Math.imul(h ^ typeId(b.type), 16777619);
+      h = Math.imul(h ^ stateId(b.state), 16777619);
+      h = Math.imul(h ^ 0x52495641, 16777619);
+      const cell = b.x * 128 + b.y;
+      blockTiles.add(cell);
+      const k = chunkKey(b.x, b.y);
+      extra.set(k, Math.imul((extra.get(k) || 2166136261) ^ h, 16777619));
+      let set = blockedAt.get(k);
+      if (!set) { set = new Set(); blockedAt.set(k, set); }
+      set.add(cell);
+    }
+
     totalV = 0;
     let nearSquares = 0, farSquares = 0;
     const t0 = performance.now();
@@ -2453,7 +2543,7 @@ const Sofia3D = (() => {
       /* a square is stale when a road under it moved or a building on it
          changed; the signature is what the square was built from */
       let h = 2166136261;
-      for (let z = cz - 1; z <= cz + CHUNK; z++) for (let x = cx - 1; x <= cx + CHUNK; x++) {
+      for (let z = cz - 2; z <= cz + CHUNK + 1; z++) for (let x = cx - 2; x <= cx + CHUNK + 1; x++) {
         const v = x >= 0 && z >= 0 && x < N && z < N ? g.road[g.idx(x, z)] : 0;
         h = Math.imul(h ^ v, 16777619);
       }
@@ -2934,20 +3024,9 @@ const Sofia3D = (() => {
     }
   }
 
-  const spinOf = new WeakMap();
   function wheelAngle(obj) {
-    let s = spinOf.get(obj);
-    const travel = obj.s !== undefined ? obj.s : obj.p;
-    if (!s) { s = { p: travel, a: 0 }; spinOf.set(obj, s); }
-    let d = travel - s.p;
-    if (obj.s === undefined) {
-      if (d > .5) d -= 1;
-      if (d < -.5) d += 1;
-    }
-    const span = obj.s !== undefined ? 25 / .085 : (CAR_HI - CAR_LO) / .085;
-    s.a = (s.a + Math.abs(d) * span) % (Math.PI * 2);
-    s.p = travel;
-    return s.a;
+    const travelled=Number.isFinite(obj.distance)?obj.distance:(Number(obj.s)||0);
+    return (travelled/.085)%(Math.PI*2);
   }
 
   /* A car body is not a crate with a lid: the cabin is narrower than the
@@ -3008,7 +3087,7 @@ const Sofia3D = (() => {
     const p=a.reduce((s,q)=>s.map((v,i)=>v+q[i]/a.length),[0,0,0]);
     for(let i=0;i<a.length;i++)tri(p,a[(i+1)%a.length],a[i],[0,1,0],col);
   }
-  function tyreMesh(F,u,v,y,r,w,col,hub){
+  function tyreMesh(F,u,v,y,r,w,col,hub,spin=0){
     const ring=(side,k,rr)=>{const a=k*Math.PI/6,p=F.at(u+Math.cos(a)*rr,v+side*w);return [p[0],y+Math.sin(a)*rr,p[1]];};
     for(let i=0;i<12;i++){
       const j=(i+1)%12,a=ring(-1,i,r),b=ring(-1,j,r),c=ring(1,j,r),d=ring(1,i,r);
@@ -3020,6 +3099,16 @@ const Sofia3D = (() => {
         const hp=F.at(u,v+side*(w+.002));
         const hi=k=>{const a=k*Math.PI/6,q=F.at(u+Math.cos(a)*r*.55,v+side*(w+.002));return [q[0],y+Math.sin(a)*r*.55,q[1]];};
         tri([hp[0],y,hp[1]],hi(i),hi(j),nn,hub);
+      }
+    }
+    /* A small five-spoke hub turns from travelled distance, so a stopped
+       wheel stays still and camera mode cannot change the animation. */
+    for(const side of [-1,1]){
+      const center=F.at(u,v+side*(w+.003)),normal=[F.vx*side,0,F.vz*side];
+      for(let i=0;i<5;i++){
+        const a=spin+i*Math.PI*2/5,half=.13;
+        const point=t=>{const q=F.at(u+Math.cos(t)*r*.53,v+side*(w+.003));return [q[0],y+Math.sin(t)*r*.53,q[1]];};
+        tri(center,point(a-half),point(a+half),normal,shade(hub,1.22));
       }
     }
   }
@@ -3040,17 +3129,48 @@ const Sofia3D = (() => {
     const limit=SofiaVehicles.importBudget;
     return !!model&&lastTraffic.imported<limit.actors&&lastTraffic.importedTriangles+model.triangles<=limit.triangles;
   }
-  function importedActor(kind, profile, x, z, ux, uz, base=.038) {
+  const wheelPoseScratch=new Map(),WHEEL_POSE_CACHE_MAX=16,EMPTY_WHEEL_POSES=Object.freeze([]);
+  function wheelPoseFor(kind,profile,actorId,model,distance,height,length){
+    if(!model?.wheelRuns?.length)return EMPTY_WHEEL_POSES;
+    const key=actorId||model;let slot=wheelPoseScratch.get(key);
+    if(!slot||slot.model!==model||slot.kind!==kind||slot.profile!==profile){
+      slot={model,kind,profile,poses:model.wheelRuns.map(r=>({startVertex:r.startVertex,endVertex:r.endVertex,group:r.group,center:model.wheelGroups[r.group].center,co:1,si:0,zComp:1}))};
+    }
+    SofiaActorAssets.wheelPose(model,distance,height,length,slot.poses);
+    wheelPoseScratch.delete(key);wheelPoseScratch.set(key,slot);
+    if(wheelPoseScratch.size>WHEEL_POSE_CACHE_MAX)wheelPoseScratch.delete(wheelPoseScratch.keys().next().value);
+    return slot.poses;
+  }
+  function importedActor(kind, profile, x, z, ux, uz, base=.038, travelled=0, actorId='') {
     const model=SofiaActorAssets.registry.vehicle(kind,profile);
     if(!canImport(model))return false;
+    travelled=Number.isFinite(travelled)?travelled:0;
     const dim=VehicleGeometry.size(kind),W=dim.w,L=dim.l;
-    const h=dim.h*WorldScale.vehicleHeightFactor(kind),lit=sun.night>.25,a=model.vertices;
-    for(let i=0;i<a.length;i+=10){
-      const lx=a[i]*W,ly=a[i+1]*h,lz=a[i+2]*L;
-      let nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L;const n=Math.hypot(nx,ny,nz)||1;
-      out.push(x+lx*uz+lz*ux,base+ly,z-lx*ux+lz*uz,
-        (nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,
-        a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
+    const h=dim.h*WorldScale.vehicleHeightFactor(kind),lit=sun.night>.25,a=model.vertices,
+      runs=wheelPoseFor(kind,profile,actorId,model,travelled,h,L);
+    const vertexCount=a.length/10;let v=0,ri=0,run=runs[0];
+    while(v<vertexCount){
+      if(run&&v===run.startVertex){
+        for(;v<run.endVertex;v++){
+          const i=v*10;let lx=a[i],ly=a[i+1],lz=a[i+2],nx=a[i+3],ny=a[i+4],nz=a[i+5];
+          const c=run.center,dy=(ly-c[1])*h,dz=(lz-c[2])*L*run.zComp,ry=dy*run.co-dz*run.si,rz=dy*run.si+dz*run.co;
+          ly=c[1]*h+ry;lz=c[2]*L+rz/run.zComp;
+          const ddy=ny/h,ddz=nz/(L*run.zComp),inv=1/(Math.hypot(ddy,ddz)||1);
+          const nxw=nx/W,nyw=(ddy*run.co-ddz*run.si)*inv,
+            nzw=(ddy*run.si+ddz*run.co)*inv*run.zComp;
+          lx*=W;const n=Math.hypot(nxw,nyw,nzw)||1;
+          out.push(x+lx*uz+lz*ux,base+ly,z-lx*ux+lz*uz,(nxw*uz+nzw*ux)/n,nyw/n,(-nxw*ux+nzw*uz)/n,
+            a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
+        }
+        run=runs[++ri];
+      }else{
+        const stop=run?run.startVertex:vertexCount;
+        for(;v<stop;v++){
+          const i=v*10,lx=a[i]*W,ly=a[i+1]*h,lz=a[i+2]*L,nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L,n=Math.hypot(nx,ny,nz)||1;
+          out.push(x+lx*uz+lz*ux,base+ly,z-lx*ux+lz*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,
+            a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
+        }
+      }
     }
     noteImported(kind,model);
     return true;
@@ -3058,7 +3178,8 @@ const Sofia3D = (() => {
 
   function carBody(px,pz,ux,uz,kind,paint,travel,allowImport=false){
     const start=out.length,ds=decalV.length;
-    const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),L=dim.l,W=dim.w,H=dim.h,base=.038;
+    // Keep semi wheels on the asphalt surface (y=.030).
+    const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),L=dim.l,W=dim.w,H=dim.h,base=kind==='semi'?.030:.038;
     const col=rgb(paint||'#b9bfc4'),glass=rgb('#263743'),dark=rgb('#24282b'),hub=rgb('#a4a9ad');
     const commercial=kind==='van'||kind==='semi',truck=kind==='semi',lit=sun.night>.25;
     const profile=SofiaVehicles.variant(kind,travel?.variant);
@@ -3070,19 +3191,43 @@ const Sofia3D = (() => {
       if(first&&first!==profile.id)imported=SofiaActorAssets.registry.vehicle(kind,first);
     }
     if(canImport(imported)){
-      const a=imported.vertices,h=H*profile.height*WorldScale.vehicleHeightFactor(kind);
+      const actorId=travel?.id||'',travelled=Number.isFinite(travel?.distance)?travel.distance:0;
+      const a=imported.vertices,h=H*profile.height*WorldScale.vehicleHeightFactor(kind),
+        runs=wheelPoseFor(kind,profile.id,actorId,imported,travelled,h,L);
       const tint=kind==='sedan'||kind==='hatch'||kind==='van'?rgb(paint||'#b9bfc4'):null;
-      for(let i=0;i<a.length;i+=10){
-        const x=a[i]*W,y=a[i+1]*h,z=a[i+2]*L;
-        let nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L;const n=Math.hypot(nx,ny,nz)||1;
-        let cr=a[i+6],cg=a[i+7],cb=a[i+8];
-        if(tint){
-          const hi=Math.max(cr,cg,cb),lo=Math.min(cr,cg,cb),lum=.2126*cr+.7152*cg+.0722*cb;
-          if(lum>.28&&hi-lo<.22){cr=lerp(cr,tint[0],.78);cg=lerp(cg,tint[1],.78);cb=lerp(cb,tint[2],.78);}
+      const vertexCount=a.length/10;let v=0,ri=0,run=runs[0];
+      while(v<vertexCount){
+        if(run&&v===run.startVertex){
+          for(;v<run.endVertex;v++){
+            const i=v*10;let lx=a[i],ly=a[i+1],lz=a[i+2],nx=a[i+3],ny=a[i+4],nz=a[i+5];
+            const c=run.center,dy=(ly-c[1])*h,dz=(lz-c[2])*L*run.zComp,ry=dy*run.co-dz*run.si,rz=dy*run.si+dz*run.co;
+            ly=c[1]*h+ry;lz=c[2]*L+rz/run.zComp;
+            const ddy=ny/h,ddz=nz/(L*run.zComp),inv=1/(Math.hypot(ddy,ddz)||1);
+            const nxw=nx/W,nyw=(ddy*run.co-ddz*run.si)*inv,
+              nzw=(ddy*run.si+ddz*run.co)*inv*run.zComp;
+            const x=lx*W,y=ly,z=lz,n=Math.hypot(nxw,nyw,nzw)||1;
+            let cr=a[i+6],cg=a[i+7],cb=a[i+8];
+            if(tint){const hi=Math.max(cr,cg,cb),lo=Math.min(cr,cg,cb),lum=.2126*cr+.7152*cg+.0722*cb;if(lum>.28&&hi-lo<.22){cr=lerp(cr,tint[0],.78);cg=lerp(cg,tint[1],.78);cb=lerp(cb,tint[2],.78);}}
+            out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nxw*uz+nzw*ux)/n,nyw/n,(-nxw*ux+nzw*uz)/n,cr,cg,cb,a[i+9]*(lit?1:0));
+          }
+          run=runs[++ri];
+        }else{
+          const stop=run?run.startVertex:vertexCount;
+          for(;v<stop;v++){
+            const i=v*10,x=a[i]*W,y=a[i+1]*h,z=a[i+2]*L,nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L,n=Math.hypot(nx,ny,nz)||1;
+            let cr=a[i+6],cg=a[i+7],cb=a[i+8];
+            if(tint){const hi=Math.max(cr,cg,cb),lo=Math.min(cr,cg,cb),lum=.2126*cr+.7152*cg+.0722*cb;if(lum>.28&&hi-lo<.22){cr=lerp(cr,tint[0],.78);cg=lerp(cg,tint[1],.78);cb=lerp(cb,tint[2],.78);}}
+            out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,cr,cg,cb,a[i+9]*(lit?1:0));
+          }
         }
-        out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,cr,cg,cb,a[i+9]*(lit?1:0));
       }
-      noteImported(kind,imported);return;
+      noteImported(kind,imported);
+      // Imported geometry already uses the world height factor. Apply the
+      // same transform only to the procedural lights added on top of it.
+      const signalStart=out.length;
+      vehicleSignals(F,L,W,belt,travel,lit);
+      elevateVehicle(signalStart,decalV.length,WorldScale.vehicleHeightFactor(kind),base);
+      return;
     }
     const ring=(l,w,y,b=profile.bevel,c=0)=>vehicleRing(F,l,w,y,b,c);
     const bottom=ring(L*.95,W*.88,base+.029),shoulder=ring(L,W,belt-.023),top=ring(L*.94,W*.92,belt);
@@ -3097,14 +3242,15 @@ const Sofia3D = (() => {
     const wr=commercial?.040:.033;
     for(const a of [-1,1])for(const b of [-1,1]){
       const u=a*L*profile.axle,v=b*W*.76;
-      if(near)tyreMesh(F,u,v,base+wr,wr,W*.24,dark,hub);
+      if(near)tyreMesh(F,u,v,base+wr,wr,W*.24,dark,hub,travel?wheelAngle(travel):0);
       else carBox(F,u-wr,u+wr,v-W*.20,v+W*.20,base,base+wr*2,dark);
     }
     const front=lit?rgb('#fff0c6'):rgb('#c4d2d7'),rear=lit?rgb('#ff4939'):rgb('#b62d29');
     for(const side of [-1,1]){
       const a=side*W*.52;
       carBox(F,L*.90,L*.995,a-W*.24,a+W*.24,belt-.039,belt-.015,front,lit?1.1:0);
-      carBox(F,-L*.995,-L*.90,a-W*.24,a+W*.24,belt-.037,belt-.014,rear,lit?.8:0);
+      carBox(F,-L*.995,-L*.90,a-W*.24,a+W*.24,belt-.037,belt-.014,
+        travel&&travel.braking?rgb('#ff2820'):rear,travel&&travel.braking?1.8:lit?.8:0);
       if(near&&!truck){
         carBox(F,L*.21,L*.32,side*W-W*.10,side*W+W*.10,belt+.008,belt+.026,shade(col,.9));
         const y=belt-.012,v=side*W*.94;
@@ -3113,12 +3259,34 @@ const Sofia3D = (() => {
     }
     carBox(F,L*.97,L*1.005,-W*.30,W*.30,base+.037,base+.064,dark);
     carBox(F,-L*1.005,-L*.98,-W*.23,W*.23,base+.041,base+.055,rgb('#e8e6dd'));
+    vehicleSignals(F,L,W,belt,travel,lit);
     if(kind==='taxi')carBox(F,-.026,.026,-.021,.021,roof,roof+.017,rgb('#e6c438'));
     if(kind==='police'){
       carBox(F,-.024,.024,-.039,0,roof,roof+.016,rgb('#327dd0'),lit?.6:0);
       carBox(F,-.024,.024,0,.039,roof,roof+.016,rgb('#dc4239'),lit?.6:0);
     }
-    elevateVehicle(start,ds,WorldScale.vehicleHeightFactor(kind),.038);
+    elevateVehicle(start,ds,WorldScale.vehicleHeightFactor(kind),base);
+  }
+
+  function vehicleSignals(F,L,W,belt,travel,lit){
+    if(!travel)return;
+    if(travel.braking){
+      const brake=rgb('#ff2820');
+      for(const side of [-1,1]){
+        const v=side*W*.53;
+        carBox(F,-L*.995,-L*.90,v-W*.24,v+W*.24,belt-.041,belt-.008,brake,1.8);
+      }
+    }
+    if(travel.blink>.5&&travel.turn){
+      const amber=rgb('#ffad32');
+      // Simulation y points south, so a positive cross product is a right
+      // turn and the frame's positive lateral axis is the right side.
+      const side=travel.turn>0?1:-1;
+      const v=side*W*.62,lo=v-W*.18,hi=v+W*.18;
+      carBox(F,L*.98,L*1.025,lo,hi,belt-.042,belt-.010,amber,1.65);
+      carBox(F,-L*1.025,-L*.98,lo,hi,belt-.042,belt-.010,amber,1.65);
+      carBox(F,L*.70,L*.84,side*W*.98,side*W*1.02,belt-.038,belt-.018,amber,1.2);
+    }
   }
 
   const DECAL = { cols: 32, rows: 32, cell: 64, map: new Map(), tex: null };
@@ -3236,7 +3404,7 @@ const Sofia3D = (() => {
     if (!g) return false;
     if (g.weather === 'snow') return true;
     const lw = g.liveWeather;
-    return !!(lw && typeof lw.temp === 'number' && lw.temp <= 8);
+    return !!(lw && g.liveFresh() && typeof lw.temp === 'number' && lw.temp <= 8);
   }
 
   /* one walker's sheet, kept on the walker so it does not change its clothes
@@ -3509,10 +3677,10 @@ const Sofia3D = (() => {
   }
 
   let decalProg = null, decalLoc = null, decalBuf = null;
-  let decalV = [];
+  let decalV = [], fadeDecalV = [], fadeDecalItems = [], decalAlpha = 1;
   let decalArr = new Float32Array(0);
   /* what the last frame drew, for the suite and for the settings sheet */
-  let lastDecalVerts = 0, lastSignals = 0;
+  let lastDecalVerts = 0, lastFadeDecalVerts = 0, lastSignals = 0;
 
   const DECAL_VERT = [
     'attribute vec3 aPos; attribute vec2 aUv;',
@@ -3522,12 +3690,12 @@ const Sofia3D = (() => {
 
   const DECAL_FRAG = [
     'precision mediump float;',
-    'uniform sampler2D uTex; uniform float uNight;',
+    'uniform sampler2D uTex; uniform float uNight; uniform float uAlpha;',
     'varying vec2 vUv;',
     'void main() {',
     '  vec4 c = texture2D(uTex, vUv);',
     '  if (c.a < .4) discard;',
-    '  gl_FragColor = vec4(c.rgb * (1.0 + uNight * .3), 1.0);',
+    '  gl_FragColor = vec4(c.rgb * (1.0 + uNight * .3), uAlpha);',
     '}'
   ].join('\n');
 
@@ -3593,12 +3761,14 @@ const Sofia3D = (() => {
     const du = span / DECAL.cols, dv = 1 / DECAL.rows;
     const p = (a, b) => [x + rx * a, y + b, z + rz * a];
     const A = p(-hw, -hh), B = p(hw, -hh), C = p(hw, hh), D = p(-hw, hh);
-    decalV.push(A[0], A[1], A[2], u0, v0 + dv);
-    decalV.push(B[0], B[1], B[2], u0 + du, v0 + dv);
-    decalV.push(C[0], C[1], C[2], u0 + du, v0);
-    decalV.push(A[0], A[1], A[2], u0, v0 + dv);
-    decalV.push(C[0], C[1], C[2], u0 + du, v0);
-    decalV.push(D[0], D[1], D[2], u0, v0);
+    const dst=decalAlpha<.999?fadeDecalV:decalV,start=dst.length;
+    dst.push(A[0], A[1], A[2], u0, v0 + dv);
+    dst.push(B[0], B[1], B[2], u0 + du, v0 + dv);
+    dst.push(C[0], C[1], C[2], u0 + du, v0);
+    dst.push(A[0], A[1], A[2], u0, v0 + dv);
+    dst.push(C[0], C[1], C[2], u0 + du, v0);
+    dst.push(D[0], D[1], D[2], u0, v0);
+    if(decalAlpha<.999)fadeDecalItems.push({start,n:dst.length-start,opacity:decalAlpha});
   }
 
   function drawDecals(mvp) {
@@ -3606,6 +3776,7 @@ const Sofia3D = (() => {
     gl.useProgram(decalProg);
     gl.uniformMatrix4fv(decalLoc.mvp, false, mvp);
     gl.uniform1f(decalLoc.night, sun.night);
+    gl.uniform1f(decalLoc.alpha, 1);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, DECAL.tex);
     gl.uniform1i(decalLoc.tex, 0);
@@ -3622,6 +3793,23 @@ const Sofia3D = (() => {
     lastDecalVerts = decalV.length / 5;
     gl.disableVertexAttribArray(decalLoc.uv);
     decalV.length = 0;
+  }
+
+  function drawFadeDecals(mvp) {
+    if(!decalProg||!fadeDecalV.length){lastFadeDecalVerts=0;fadeDecalV.length=0;fadeDecalItems.length=0;return;}
+    lastFadeDecalVerts=fadeDecalV.length/5;
+    gl.useProgram(decalProg);
+    gl.uniformMatrix4fv(decalLoc.mvp,false,mvp);gl.uniform1f(decalLoc.night,sun.night);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,DECAL.tex);gl.uniform1i(decalLoc.tex,0);
+    if(decalArr.length<fadeDecalV.length)decalArr=new Float32Array(fadeDecalV.length*2);
+    for(let i=0;i<fadeDecalV.length;i++)decalArr[i]=fadeDecalV[i];
+    gl.bindBuffer(gl.ARRAY_BUFFER,decalBuf);gl.bufferData(gl.ARRAY_BUFFER,decalArr.subarray(0,fadeDecalV.length),gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(decalLoc.pos);gl.vertexAttribPointer(decalLoc.pos,3,gl.FLOAT,false,20,0);
+    gl.enableVertexAttribArray(decalLoc.uv);gl.vertexAttribPointer(decalLoc.uv,2,gl.FLOAT,false,20,12);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
+    for(const item of fadeDecalItems){gl.uniform1f(decalLoc.alpha,item.opacity);gl.drawArrays(gl.TRIANGLES,item.start/5,item.n/5);drawCalls++;}
+    gl.depthMask(true);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND);gl.uniform1f(decalLoc.alpha,1);
+    gl.disableVertexAttribArray(decalLoc.uv);fadeDecalV.length=0;fadeDecalItems.length=0;
   }
 
   /* ---------- trams ---------- */
@@ -3704,6 +3892,7 @@ const Sofia3D = (() => {
   }
 
   function tramCar(t, far, allowImport=false) {
+    const opacity=Number.isFinite(t.handoffOpacity)?Math.max(0,Math.min(1,t.handoffOpacity)):1;
     // True 3D coaches keep their orientation through arbitrary curves.
     const len = Math.hypot(t.dx, t.dy) || 1;
     const ux = t.dx / len, uz = t.dy / len;
@@ -3712,12 +3901,15 @@ const Sofia3D = (() => {
     const L=VehicleGeometry.size('tram').l,W=VehicleGeometry.size('tram').w,H=VehicleGeometry.size('tram').h;
     const lit = sun.night > .3;
     const tramProfile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
-    if(allowImport&&importedActor('tram',tramProfile.id,t.x,t.y,ux,uz,.04)){
+    if(allowImport&&importedActor('tram',tramProfile.id,t.x,t.y,ux,uz,.04,
+      t.source==='sim'&&Number.isFinite(t.distance)?t.distance:0,t.id??t.num??t.route??'')){
       const plate=decalCell(t.num);
+      const priorAlpha=decalAlpha;decalAlpha=opacity;
       if(plate>=0){
         decalQuad(t.x+ux*(L+.03),t.y+uz*(L+.03),-uz,ux,.105,.048,.335,plate);
         for(const side of [-1,1])decalQuad(t.x-uz*side*(W+.03),t.y+ux*side*(W+.03),ux*side,uz*side,.10,.045,.335,plate);
       }
+      decalAlpha=priorAlpha;
       if(t.stopped&&t.at)obox(t.x,t.y,ux,uz,.28,W+.008,.225,.40,rgb('#ffcf87'),.5);
       return;
     }
@@ -3761,7 +3953,7 @@ const Sofia3D = (() => {
       box(hx - .016, hz - .016, hx + .016, hz + .016, .12, .16, rgb('#fff6d8'), false, lit ? 1 : .25);
     }
     /* the number, front and both sides, from the decal atlas */
-    const plate = decalCell(t.num);
+    const plate = decalCell(t.num),priorAlpha=decalAlpha;decalAlpha=opacity;
     if (plate >= 0) {
       const fx = t.x + ux * (L + .03), fz = t.y + uz * (L + .03);
       decalQuad(fx, fz, -uz, ux, .105, .048, .335, plate);
@@ -3770,6 +3962,7 @@ const Sofia3D = (() => {
         decalQuad(sx, sz, ux, uz, .10, .045, .335, plate);
       }
     }
+    decalAlpha=priorAlpha;
     if (t.stopped && t.at) {
       /* the doors are open: a warm slice of light on the platform side */
       obox(t.x, t.y, ux, uz, .28, W + .008, .225, .40, rgb('#ffcf87'), .5);
@@ -3810,7 +4003,7 @@ const Sofia3D = (() => {
     tramQueue.length=0;
     if(!renderer||typeof Trams==='undefined')return [];
     const reach=cam.dist*.95+14;
-    return Trams.list().filter(t=>inCity(t.x,t.y)).map(t=>({actor:t,kind:'tram',distance:Math.hypot(t.x-cam.tx,t.y-cam.tz)}))
+    return Trams.list().filter(t=>inCity(t.x,t.y)).map(t=>({actor:t,kind:'tram',opacity:Number.isFinite(t.handoffOpacity)?t.handoffOpacity:1,distance:Math.hypot(t.x-cam.tx,t.y-cam.tz)}))
       .filter(q=>q.distance<reach).sort((a,b)=>a.distance-b.distance).slice(0,28);
   }
 
@@ -3860,14 +4053,19 @@ const Sofia3D = (() => {
      green-banded box with a lit window strip, built in the bus's own frame. */
   const BUS_BODY = rgb('#e9e6dc'), BUS_BAND = rgb('#2f7a4f'), BUS_GLASS = rgb('#22303a'), BUS_TYRE = rgb('#1d1d20');
 
-  function busBody(x, z, ux, uz, b, allowImport=false) {
+  function busBody(x, z, ux, uz, b, allowImport=false, opacity=1) {
     const start=out.length,ds=decalV.length;
     const style=SofiaVehicles.busStyle(b),band=rgb(style.band),body=rgb(style.roof);
     const dim=VehicleGeometry.size('bus'),L=dim.l,W=dim.w,lit=sun.night>.3;
     const kind=b.kind==='trolleybus'?'trolleybus':'bus';
     const busProfile=SofiaVehicles.transitProfile(kind,b.id??b.num??b.route??b.trip??'');
-    if(allowImport&&importedActor(kind,busProfile.id,x,z,ux,uz,.038)){
-      const cell=decalCell(b.num);
+    const simulatedBus=typeof b.id==='string'&&b.id.startsWith('sim:');
+    if(allowImport&&importedActor(kind,busProfile.id,x,z,ux,uz,.038,
+      simulatedBus&&Number.isFinite(b.distance)?b.distance:0,b.id??String(b.num??b.route??''))){
+      const signalStart=out.length,signalDecalStart=decalV.length,F=carFrame(x,z,ux,uz);
+      busSignals(F,L,W,.075,b,lit);
+      elevateVehicle(signalStart,signalDecalStart,WorldScale.vehicleHeightFactor('bus'),.038);
+      const cell=opacity>=.98?decalCell(b.num):-1;
       if(cell>=0){
         decalQuad(x+ux*(L+.009),z+uz*(L+.009),-uz,ux,W*.52,.032,.18,cell);
         for(const side of [-1,1])decalQuad(x-uz*side*(W+.009),z+ux*side*(W+.009),ux*side,uz*side,.055,.028,.175,cell);
@@ -3878,12 +4076,12 @@ const Sofia3D = (() => {
       }
       return;
     }
+    const F=carFrame(x,z,ux,uz);
     if(Math.hypot(x-cam.tx,z-cam.tz)>cam.dist*.45+8){
       obox(x,z,ux,uz,L,W,.04,.11,band);
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
-      obox(x,z,ux,uz,L,W,.16,.205,body);elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);return;
+      obox(x,z,ux,uz,L,W,.16,.205,body);busSignals(F,L,W,.075,b,lit);elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);return;
     }
-    const F=carFrame(x,z,ux,uz);
     for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'));
     obox(x, z, ux, uz, L, W, .045, .085, body);
     obox(x, z, ux, uz, L, W, .085, .108, band);
@@ -3903,42 +4101,74 @@ const Sofia3D = (() => {
            [ux * d, 0, uz * d], lit ? shade(BUS_GLASS, 1.4) : BUS_GLASS, lit ? .5 : 0);
     }
     /* Public line number from static GTFS, not the internal route ID. */
-    const cell=decalCell(b.num);
+    const cell=opacity>=.98?decalCell(b.num):-1;
     if(cell>=0){
       decalQuad(x+ux*(L+.009),z+uz*(L+.009),-uz,ux,W*.52,.032,.18,cell);
       for(const side of [-1,1])decalQuad(x-uz*side*(W+.009),z+ux*side*(W+.009),ux*side,uz*side,.055,.028,.175,cell);
     }
+    busSignals(F,L,W,.075,b,lit);
     elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);
+  }
+
+  function busSignals(F,L,W,belt,b,lit){
+    const front=lit?rgb('#fff0c6'):rgb('#c4d2d7'),tail=b.braking?rgb('#ff2820'):rgb('#9d3436');
+    for(const side of [-1,1]){
+      const v=side*W*.70;
+      carBox(F,L*.91,L*1.0,v-W*.09,v+W*.09,belt-.010,belt+.003,front,lit?1.15:0);
+      carBox(F,-L*1.0,-L*.91,v-W*.09,v+W*.09,belt-.010,belt+.003,tail,b.braking?1.8:0);
+    }
+    if(b.blink>.5&&b.turn){
+      const amber=rgb('#ffad32'),v=(b.turn>0?1:-1)*W*.74;
+      for(const [a0,a1] of [[L*.91,L*1.0],[-L*1.0,-L*.91]])
+        carBox(F,a0,a1,v-W*.08,v+W*.08,belt-.010,belt+.003,amber,1.65);
+    }
   }
 
   /* the graph fleet the board drives: both views read the same objects */
   function trafficVisible(x,z){return Math.hypot(x-cam.tx,z-cam.tz)<cam.dist*1.25+15;}
   function graphTraffic() {
-    lastTraffic={sprites:0,sheets:0,coaches:0,meshes:0,buses:0,imported:0,importedTriangles:0,importedByKind:{},importCandidates:0};
+    lastTraffic={sprites:0,sheets:0,coaches:0,meshes:0,buses:0,fadeVertices:0,imported:0,importedTriangles:0,importedByKind:{},importCandidates:0};
     const road=[],rail=visibleTrams();
     if(typeof Drivers!=='undefined'){
       for(const c of Drivers.fleet){
         const p=Drivers.place(c);if(!trafficVisible(p.x,p.y))continue;
-        road.push({actor:c,p,kind:c.kind||'sedan',distance:Math.hypot(p.x-cam.tx,p.y-cam.tz)});
+        const opacity=Drivers.carOpacity(c);
+        if(opacity>0)road.push({actor:c,p,opacity,kind:c.kind||'sedan',distance:Math.hypot(p.x-cam.tx,p.y-cam.tz)});
       }
       for(const b of Drivers.visibleBuses){
-        if(b.layover>0)continue;
         const p=Drivers.placeBus(b);if(!trafficVisible(p.x,p.y))continue;
-        road.push({actor:b,p,kind:b.kind==='trolleybus'?'trolleybus':'bus',distance:Math.hypot(p.x-cam.tx,p.y-cam.tz)});
+        const opacity=Drivers.busOpacity(b);if(opacity>0)road.push({actor:b,p,opacity,kind:b.kind==='trolleybus'?'trolleybus':'bus',distance:Math.hypot(p.x-cam.tx,p.y-cam.tz)});
       }
     }
     const selected=SofiaVehicles.selectImports([...road,...rail],cam.dist,firstPerson());
     lastTraffic.importCandidates=selected.size;
     for(const q of road){
       const {actor:a,p,kind}=q;
+      const faded=q.opacity<.999,target=faded?fadeV:dynV,start=target.length;
+      out=target;
       if(kind==='bus'||kind==='trolleybus'){
-        busBody(p.x,p.y,p.ux??Math.cos(p.ang),p.uy??Math.sin(p.ang),a,selected.has(q));lastTraffic.buses++;
+        busBody(p.x,p.y,p.ux??Math.cos(p.ang),p.uy??Math.sin(p.ang),a,selected.has(q),q.opacity);lastTraffic.buses++;
       }else{
         carBody(p.x,p.y,Math.cos(p.ang),Math.sin(p.ang),kind,a.col,a,selected.has(q));lastTraffic.meshes++;
       }
+      if(faded&&target.length>start){
+        lastTraffic.fadeVertices+=(target.length-start)/10;
+        for(let i=start+9;i<target.length;i+=10)target[i]=packFadeEmission(target[i],q.opacity);
+        fadeItems.push({start,n:target.length-start,distance:q.distance,opacity:q.opacity});
+      }
+      out=dynV;
     }
     const near=cam.dist*.40+3;
-    for(const q of rail){tramCar(q.actor,q.distance>near,selected.has(q));lastTraffic.coaches++;}
+    for(const q of rail){
+      const faded=q.opacity<.999,target=faded?fadeV:dynV,start=target.length;out=target;
+      tramCar(q.actor,q.distance>near,selected.has(q));lastTraffic.coaches++;
+      if(faded&&target.length>start){
+        lastTraffic.fadeVertices+=(target.length-start)/10;
+        for(let i=start+9;i<target.length;i+=10)target[i]=packFadeEmission(target[i],q.opacity);
+        fadeItems.push({start,n:target.length-start,distance:q.distance,opacity:q.opacity});
+      }
+      out=dynV;
+    }
     if(renderer&&typeof Trams!=='undefined')stopDecals();
   }
 
@@ -3960,8 +4190,21 @@ const Sofia3D = (() => {
     }
   }
 
+  function parkingMarks(){
+    const color=rgb('#e3dbc6'),y=.037;
+    for(const bay of Drivers.parkingBays){
+      if(Math.hypot(bay.x-cam.tx,bay.y-cam.tz)>cam.dist+5)continue;
+      for(const [a,b] of bay.marks){
+        const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        const x=-(b[1]-a[1])*.007/len,z=(b[0]-a[0])*.007/len;
+        quad([a[0]-x,y,a[1]-z],[a[0]+x,y,a[1]+z],[b[0]+x,y,b[1]+z],[b[0]-x,y,b[1]-z],[0,1,0],color,-.2);
+      }
+    }
+  }
+
   function actors() {
     dynV.length = 0;
+    fadeV.length=0;fadeItems.length=0;
     pedN = 0;gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();
     pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
     if (!renderer) return;
@@ -4002,6 +4245,7 @@ const Sofia3D = (() => {
     if(pedGpuCache){const s=pedGpuCache.stats();pedStats.gpuBytes=s.bytes;pedStats.gpuUploads=s.uploads;}
     graphTraffic();
     signals();
+    parkingMarks();
     streetSigns();
     out = null;
     if (!dbuf) dbuf = gl.createBuffer();
@@ -4014,6 +4258,15 @@ const Sofia3D = (() => {
     for (let i = 0; i < dynV.length; i++) dynArr[i] = dynV[i];
     gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
     gl.bufferData(gl.ARRAY_BUFFER, dynArr.subarray(0, dynV.length), gl.DYNAMIC_DRAW);
+    if(fadeV.length){
+      const fb=fadeBuffer();
+      if(fb){
+        if(fadeArr.length<fadeV.length)fadeArr=new Float32Array(fadeV.length*2);
+        for(let i=0;i<fadeV.length;i++)fadeArr[i]=fadeV[i];
+        gl.bindBuffer(gl.ARRAY_BUFFER,fb);
+        gl.bufferData(gl.ARRAY_BUFFER,fadeArr.subarray(0,fadeV.length),gl.DYNAMIC_DRAW);
+      }
+    }
   }
 
   function resize() {
@@ -4035,6 +4288,44 @@ const Sofia3D = (() => {
     gl.enableVertexAttribArray(loc.em); gl.vertexAttribPointer(loc.em, 1, gl.FLOAT, false, stride, 36);
     drawCalls++;
     gl.drawArrays(gl.TRIANGLES, 0, n / 10);
+  }
+  function bindRange(b,start,n){
+    gl.bindBuffer(gl.ARRAY_BUFFER,b);
+    const stride=40;
+    gl.enableVertexAttribArray(loc.pos);gl.vertexAttribPointer(loc.pos,3,gl.FLOAT,false,stride,0);
+    gl.enableVertexAttribArray(loc.nrm);gl.vertexAttribPointer(loc.nrm,3,gl.FLOAT,false,stride,12);
+    gl.enableVertexAttribArray(loc.col);gl.vertexAttribPointer(loc.col,3,gl.FLOAT,false,stride,24);
+    gl.enableVertexAttribArray(loc.em);gl.vertexAttribPointer(loc.em,1,gl.FLOAT,false,stride,36);
+    drawCalls++;gl.drawArrays(gl.TRIANGLES,start/10,n/10);
+  }
+  function sortFadeActors(items){return items.slice().sort((a,b)=>b.distance-a.distance);}
+  function packFadeEmission(emission,opacity){
+    return 4+Math.floor(clamp(opacity,0,1)*32)+(clamp(emission,-1,3)+1)/5;
+  }
+  function drawFadedTraffic(setActorUniforms){
+    const fb=currentFadeBuffer();
+    if(!fadeV.length||!fadeItems.length||!fb)return;
+    // Restore the city shader after the sprite/decal passes and ensure all
+    // opaque actors have populated depth before this transparent overlay.
+    gl.useProgram(prog);setActorUniforms(loc);
+    if(loc.bump)gl.uniform1f(loc.bump,0);
+    if(loc.actor)gl.uniform1f(loc.actor,1);
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthFunc(gl.LESS);gl.depthMask(true);
+    for(const item of sortFadeActors(fadeItems)){
+      // The color-masked depth prepass keeps a fading actor opaque to its own
+      // hidden triangles while allowing later opaque passes to render first.
+      gl.colorMask(false,false,false,false);
+      bindRange(fb,item.start,item.n);
+      gl.colorMask(true,true,true,true);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
+      if(loc.alpha)gl.uniform1f(loc.alpha,item.opacity);
+      bindRange(fb,item.start,item.n);
+      gl.depthFunc(gl.LESS);gl.depthMask(true);
+    }
+    gl.colorMask(true,true,true,true);gl.depthFunc(gl.LESS);gl.depthMask(true);
+    gl.disable(gl.BLEND);if(loc.alpha)gl.uniform1f(loc.alpha,1);
+    if(loc.actor)gl.uniform1f(loc.actor,0);
   }
 
   /* the sun goes round with the game clock */
@@ -4106,6 +4397,7 @@ const Sofia3D = (() => {
     gl.useProgram(depthProg);
     gl.uniformMatrix4fv(depthLoc.lightVP, false, lightVP);
     gl.enableVertexAttribArray(depthLoc.pos);
+    gl.uniform1f(depthLoc.dynamic, 0);
     /* only the squares the sun can reach: the map covers 32 tiles around the
        camera, so the far half of the city is wasted work */
     for (const c of chunks.values()) {
@@ -4118,9 +4410,23 @@ const Sofia3D = (() => {
     }
     if (dynV.length) {
       gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
+      gl.uniform1f(depthLoc.dynamic, 1);
+      gl.enableVertexAttribArray(depthLoc.em);
       gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
+      gl.vertexAttribPointer(depthLoc.em, 1, gl.FLOAT, false, 40, 36);
       drawCalls++;
       gl.drawArrays(gl.TRIANGLES, 0, dynV.length / 10);
+      gl.disableVertexAttribArray(depthLoc.em);
+    }
+    const fb=currentFadeBuffer();
+    if(fadeV.length&&fb){
+      gl.bindBuffer(gl.ARRAY_BUFFER,fb);
+      gl.uniform1f(depthLoc.dynamic,1);
+      gl.enableVertexAttribArray(depthLoc.em);
+      gl.vertexAttribPointer(depthLoc.pos,3,gl.FLOAT,false,40,0);
+      gl.vertexAttribPointer(depthLoc.em,1,gl.FLOAT,false,40,36);
+      drawCalls++;gl.drawArrays(gl.TRIANGLES,0,fadeV.length/10);
+      gl.disableVertexAttribArray(depthLoc.em);
     }
     gl.disableVertexAttribArray(depthLoc.pos);
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget);
@@ -4493,7 +4799,9 @@ const Sofia3D = (() => {
       gl.uniform2f(blurLoc.dir, dx / aoW, dy / aoH);
       fullscreen(blurProg, blurLoc.pos);
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // AO samples only opaque scene depth. Restore the scene target so later
+    // translucent actors blend into sceneTex before bloom/composite.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.enable(gl.DEPTH_TEST);
   }
@@ -4553,7 +4861,7 @@ const Sofia3D = (() => {
     try{paintFrame(now,Math.min(.1,Math.max(0,delta/1000)));}
     catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}
     finally{SofiaPerf.record(view,now,performance.now()-now,{
-      drawCalls,staticVertices:cityVerts(),dynamicVertices:dynV.length/10+pedN/10+(pedStats.gpuVertices||0),
+      drawCalls,staticVertices:cityVerts(),dynamicVertices:(dynV.length+fadeV.length)/10+pedN/10+(pedStats.gpuVertices||0),
       rebuildMs:lastBuildMs,canvas:[canvas.width,canvas.height],pedestrians:{...pedStats}});}
   }
   function paintFrame(now,dt){
@@ -4568,9 +4876,8 @@ const Sofia3D = (() => {
     const kind = (game && game.weather) || 'clear';
 
     /* a storm now and then lights the whole sky for a moment */
-    flash = Math.max(0, flash - dt * 2.6);
-    if (kind === 'storm' && Math.random() < .006) flash = 1;
-    const lift = flash * .85;
+    flash = renderer && Number.isFinite(renderer.flash) ? renderer.flash : 0;
+    const lift = (typeof SofiaWalk !== 'undefined' && SofiaWalk.pose.reducedMotion) ? 0 : flash * .85;
     /* a little blue moonlight keeps the night readable without lifting the fog */
     const moon = sk.night * .11;
     const sunC = [sun.col[0] * 1.12 + lift + moon, sun.col[1] * 1.12 + lift + moon, sun.col[2] * 1.12 + lift + moon * 1.5];
@@ -4630,7 +4937,7 @@ const Sofia3D = (() => {
 
     /* the city, then the people in it */
     gl.enable(gl.DEPTH_TEST);
-    wetAmt += (((kind === 'rain' || kind === 'storm') ? 1 : 0) - wetAmt) * .06;
+    const wetAmt = Math.max(0, Math.min(1, (renderer && renderer.wet) || 0));
     const setActorUniforms=l=>{
     gl.uniform1f(l.flat, 0);
     gl.uniformMatrix4fv(l.mvp, false, mvp);
@@ -4656,6 +4963,7 @@ const Sofia3D = (() => {
     if (l.snow) gl.uniform1f(l.snow, snowAmt);
     if (l.wet) gl.uniform1f(l.wet, wetAmt);
     gl.uniform1f(l.night, sk.night);
+    if(l.alpha)gl.uniform1f(l.alpha,1);
     gl.uniform1f(l.shadowOn, shadowOK ? 1 : 0);
     gl.uniform2f(l.shadowTexel, 1 / shadowSize, 1 / shadowSize);
     gl.activeTexture(gl.TEXTURE0);
@@ -4691,9 +4999,11 @@ const Sofia3D = (() => {
     /* grade it and hand it to the screen */
     if (target) {
       if (rung === 0) aoPass();
+      drawFadedTraffic(setActorUniforms);
+      drawFadeDecals(mvp);
       bloomPass(sk.night);
       composite(sk.night, tsec);
-    }
+    } else {drawFadedTraffic(setActorUniforms);drawFadeDecals(mvp);}
     probe(now);
   }
 
@@ -4875,6 +5185,18 @@ const Sofia3D = (() => {
     renderer = r;
     startedAt = performance.now();
     probeAt = 0;
+    canvas = canvas || document.getElementById('gl3d');
+    if (!canvas) return false;
+    if (!contextLossListenerInstalled) {
+      canvas.addEventListener('webglcontextlost', () => {
+        fault = 'WebGL context lost';
+        try { if (onFallback && raf) onFallback(fault); }
+        finally { if (raf) stop(); }
+      });
+      contextLossListenerInstalled = true;
+    }
+    // A lost context cannot reuse its old GPU resources. Stay on the 2D board.
+    if (gl && gl.isContextLost()) { fault = 'WebGL context lost'; return false; }
     if (!canvas || !prog) {
       canvas = canvas || document.getElementById('gl3d');
       gl = gl || canvas.getContext('webgl', { antialias: true, alpha: false });
@@ -4908,6 +5230,7 @@ const Sofia3D = (() => {
         brick: gl.getUniformLocation(prog, 'uBrick'), stone: gl.getUniformLocation(prog, 'uStone'),
         tile: gl.getUniformLocation(prog, 'uTile'), bump: gl.getUniformLocation(prog, 'uBump'),
         actor: gl.getUniformLocation(prog, 'uActor'),
+        alpha: gl.getUniformLocation(prog, 'uAlpha'),
         pos: gl.getAttribLocation(prog, 'aPos'), nrm: gl.getAttribLocation(prog, 'aNrm'),
         col: gl.getAttribLocation(prog, 'aCol'), em: gl.getAttribLocation(prog, 'aEm')
       };
@@ -4939,7 +5262,9 @@ const Sofia3D = (() => {
         depthProg = link(DEPTH_VERT, DEPTH_FRAG);
         depthLoc = {
           lightVP: gl.getUniformLocation(depthProg, 'uLightVP'),
-          pos: gl.getAttribLocation(depthProg, 'aPos')
+          pos: gl.getAttribLocation(depthProg, 'aPos'),
+          em: gl.getAttribLocation(depthProg, 'aEm'),
+          dynamic: gl.getUniformLocation(depthProg, 'uDynamic')
         };
         instProg = link(INST_VERT, INST_FRAG);
         instLoc = {
@@ -4962,7 +5287,7 @@ const Sofia3D = (() => {
         decalProg = link(DECAL_VERT, DECAL_FRAG);
         decalLoc = {
           mvp: gl.getUniformLocation(decalProg, 'uMVP'),
-          tex: gl.getUniformLocation(decalProg, 'uTex'),
+          tex: gl.getUniformLocation(decalProg, 'uTex'), alpha:gl.getUniformLocation(decalProg,'uAlpha'),
           night: gl.getUniformLocation(decalProg, 'uNight'),
           pos: gl.getAttribLocation(decalProg, 'aPos'),
           uv: gl.getAttribLocation(decalProg, 'aUv')
@@ -4986,7 +5311,7 @@ const Sofia3D = (() => {
       try{
         if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=8){
           pedGpuProg=link(PED_GPU_VERT,FRAG);pedGpuLoc={};
-          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale'};
+          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale'};
           for(const [k,n] of Object.entries(uniformKeys))pedGpuLoc[k]=gl.getUniformLocation(pedGpuProg,n);
           const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',nextPos:'aNextPos',nextNrm:'aNextNrm',idlePos:'aIdlePos',idleNrm:'aIdleNrm'};
           for(const [k,n] of Object.entries(attrs)){pedGpuLoc[k]=gl.getAttribLocation(pedGpuProg,n);if(pedGpuLoc[k]<0)throw Error('missing pose attribute '+n);}
@@ -4997,7 +5322,7 @@ const Sofia3D = (() => {
       try{
         if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=6&&gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)>=128){
           pedSkinProg=link(PED_SKIN_VERT,FRAG);pedSkinLoc={};
-          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale',bones:'uBones[0]'};
+          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale',bones:'uBones[0]'};
           for(const [k,n] of Object.entries(uniformKeys))pedSkinLoc[k]=gl.getUniformLocation(pedSkinProg,n);
           if(pedSkinLoc.bones===null)throw Error('missing skeletal palette');
           const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',joints:'aJoints',weights:'aWeights'};
@@ -5021,8 +5346,10 @@ const Sofia3D = (() => {
     exitFirstPerson();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;lastFrameT=0;
+    wheelPoseScratch.clear();
     if(perfView)SofiaPerf.pause(perfView);perfView=null;
     gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.clear();SofiaActorAssets.registry.clear();
+    releaseFadeBuffer();
   }
 
   return {
@@ -5212,7 +5539,7 @@ const Sofia3D = (() => {
     get counts() {
       return {
         near: lastBuild.near || 0, far: lastBuild.far || 0,
-        city: totalV / 10, street: dynV.length / 10, shadows: shadowTris, chunks: chunks.size,
+        city: totalV / 10, street: (dynV.length+fadeV.length) / 10, fadingRoad:fadeV.length/10, shadows: shadowTris, chunks: chunks.size,
         lastBuild, models: Object.keys(MODELS),
         triangles: totalV / 10 / 3,
         shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext,
@@ -5242,7 +5569,7 @@ const Sofia3D = (() => {
       return {
         trams: typeof Trams === 'undefined' ? 0 : Trams.list().length,
         signals: lastSignals, signalSource:Drivers.signalSource, plates: lastDecalVerts,
-        atlas: DECAL.map.size, rails: typeof TRAM_RAILS === 'undefined' ? 0 : TRAM_RAILS.length
+        atlas: DECAL.map.size, rails: typeof TRAM_RAILS === 'undefined' ? 0 : TRAM_RAILS.length,fadeDecals:lastFadeDecalVerts
       };
     },
     get ready() { return !!(gl && totalV); }

@@ -91,8 +91,38 @@ async def run(out, baseline):
                     assert mae<=18,f'{name}: screenshot drift {mae:.1f} (review before approving a new baseline)'
                 report['scenes'][name]=scene
             await capture('01-starter-2d','#game')
+            await pg.evaluate('__sn.UI.openTrams()')
+            await pg.wait_for_timeout(300)
+            transit_rows=pg.locator('.modal-back .tram-stop')
+            assert await transit_rows.count()>0,'transit panel has no arrival estimates'
+            assert await transit_rows.first.get_attribute('aria-label'),'transit estimate lacks accessible source label'
+            await pg.screenshot(path=str(out/'phase3-transit-estimates.png'))
+            await pg.locator('.modal-back .m-close').click()
             assert await pg.evaluate('__sn.UI.open3D(true)'), 'WebGL unavailable'
             await capture('02-starter-3d','#gl3d',True)
+            rival_mesh=await pg.evaluate("""() => {
+              const g=__sn.game,records=g.rival&&g.rival.buildings||[];
+              if(!records.length)throw Error('visual fixture has no seeded rival buildings');
+              const q=records[0],key=((q.y/24)|0)*16+((q.x/24)|0),
+                snapshot=()=>Sofia3D.chunkInfo.map(c=>({k:c.k,n:c.n,sig:c.sig})),
+                before=snapshot(),idx=records.indexOf(q);
+              const beforeChunk=before.find(c=>c.k===key);
+              if(!beforeChunk)throw Error('rival building chunk was not built');
+              records.splice(idx,1);Sofia3D.rebuild();
+              const hidden=snapshot(),hiddenChunk=hidden.find(c=>c.k===key);
+              records.splice(idx,0,q);Sofia3D.rebuild();
+              const restored=snapshot(),restoredChunk=restored.find(c=>c.k===key);
+              const changed=(a,b)=>a.filter(c=>c.sig!==b.find(d=>d.k===c.k).sig).map(c=>c.k);
+              return {type:q.type,x:q.x,y:q.y,chunk:key,before:beforeChunk,hidden:hiddenChunk,
+                restored:restoredChunk,changedOnRemove:changed(hidden,before),
+                changedOnRestore:changed(restored,hidden)};
+            }""")
+            assert rival_mesh['hidden']['n'] < rival_mesh['before']['n'], 'rival mesh was absent from its WebGL chunk'
+            assert rival_mesh['restored']['n'] == rival_mesh['before']['n'], 'rival mesh vertex count did not restore'
+            assert rival_mesh['restored']['sig'] == rival_mesh['before']['sig'], 'rival cache signature did not restore'
+            assert rival_mesh['changedOnRemove'] == [rival_mesh['chunk']], 'rival removal rebuilt unrelated city chunks'
+            assert rival_mesh['changedOnRestore'] == [rival_mesh['chunk']], 'rival reinsertion rebuilt unrelated city chunks'
+            report['rivalMeshCache']=rival_mesh
             state=await pg.evaluate("""() => ({
               camera:{...Sofia3D.cam},
               buildings:JSON.stringify(__sn.game.buildings.map(b=>[b.id,b.type,b.x,b.y,b.w,b.h])),
@@ -182,6 +212,23 @@ async def run(out, baseline):
             await capture('04-rain-night','#gl3d',True)
             await pg.evaluate('__sn.UI.close3D()')
             await capture('05-return-2d','#game')
+            join=await pg.evaluate("""() => {
+              const {game,renderer,UI}=__sn;
+              if (!game.paint('road',56,42,true).ok) return null;
+              const link=StreetGeometry.paintedConnections(game).links.find(p=>p.x===56&&p.y===42);
+              if (!link) return null;
+              game.t=12*3600;game.weather='clear';
+              window.__paintedReviewZoom=renderer.z;
+              renderer.z=2.1;
+              UI.afterChange();renderer.centerOn(56,42.3,true);
+              return {a:link.a,b:link.b};
+            }""")
+            assert join and join['b']==[55.53,42.1],'painted road did not reach its mapped junction'
+            await capture('phase3-painted-join-2d','#game')
+            assert await pg.evaluate('__sn.UI.open3D(true)')
+            await pg.evaluate("""() => Object.assign(Sofia3D.cam,{tx:56,tz:42.3,ty:.2,dist:7.5,pitch:Math.PI/4,yaw:Math.PI/6})""")
+            await capture('phase3-painted-join-3d','#gl3d',True)
+            await pg.evaluate('() => {__sn.UI.close3D();__sn.renderer.z=window.__paintedReviewZoom;}')
             fixture=(ROOT/'tools'/'phase1-fixtures.js').read_text(encoding='utf-8')
             install_fixture="() => {"+fixture+"; window.densePhase1City=densePhase1City; window.phase1WorldSnapshot=phase1WorldSnapshot;}"
             await pg.evaluate(install_fixture)
@@ -207,6 +254,9 @@ async def run(out, baseline):
             }""")
             assert bus,'dense fixture has no visible bus'
             await capture('phase2-bus-close','#gl3d',True)
+            await pg.evaluate("() => {window.__savedBusOpacity=Drivers.busOpacity;Drivers.busOpacity=()=>.5;}")
+            await capture('phase3-bus-fade','#gl3d',True)
+            await pg.evaluate("() => {Drivers.busOpacity=window.__savedBusOpacity;delete window.__savedBusOpacity;}")
             traffic=await pg.evaluate('Sofia3D.diag.traffic')
             assert traffic.get('importedByKind',{}).get('bus',0)>0,'bus did not use a reviewed GLB'
             report['transitClose']={'bus':bus,'traffic':traffic}
@@ -292,6 +342,43 @@ async def run(out, baseline):
             assert home['scale']['profile']=='street-actor-v2','actor scale profile missing'
             await pg.evaluate("q=>Object.assign(Sofia3D.cam,{tx:q.x,tz:q.y,ty:.55,dist:4.5,pitch:Math.PI/7,yaw:Math.PI/4})",home)
             await capture('phase2-residential-close','#gl3d',True)
+            parked=await pg.evaluate("""() => {
+              const bay=Drivers.parkingBays.find(b=>b.e.name==='Георги С. Раковски'&&!b.driver);
+              const car=Drivers.fleet.find(c=>c.kind==='sedan'&&!c.parking);
+              if (!bay||!car) return null;
+              window.__parkingReview={car,saved:{...car},bay,camera:{...Sofia3D.cam}};
+              bay.driver=car;
+              Object.assign(car,{e:bay.e,s:bay.center,off:.065,speed:0,braking:false,blink:0,
+                parking:{phase:'parked',until:Infinity,bay}});
+              Object.assign(Sofia3D.cam,{tx:bay.x,tz:bay.y,ty:.2,dist:5.8,pitch:Math.PI/5,yaw:Math.PI/6});
+              return {road:bay.e.name,x:bay.x,y:bay.y};
+            }""")
+            assert parked,'mapped parking bay did not have a review vehicle'
+            await capture('phase3-curb-bay','#gl3d',True)
+            await pg.evaluate("""() => {
+              const car=window.__parkingReview.car;
+              window.__indicatorReview={turn:Object.getOwnPropertyDescriptor(car,'turn'),blink:Object.getOwnPropertyDescriptor(car,'blink')};
+              Object.defineProperty(car,'turn',{configurable:true,get:()=>1,set:()=>{}});
+              Object.defineProperty(car,'blink',{configurable:true,get:()=>1,set:()=>{}});
+              Object.assign(Sofia3D.cam,{dist:3.2});
+            }""")
+            await capture('phase3-right-indicator','#gl3d',True)
+            await pg.evaluate("""() => {
+              const car=window.__parkingReview.car,props=window.__indicatorReview;
+              if(props.turn)Object.defineProperty(car,'turn',props.turn);else delete car.turn;
+              if(props.blink)Object.defineProperty(car,'blink',props.blink);else delete car.blink;
+              delete window.__indicatorReview;
+              Object.assign(Sofia3D.cam,{dist:5.8});
+            }""")
+            await pg.evaluate("() => {window.__savedCarOpacity=Drivers.carOpacity; window.__savedVisibleBuses=Object.getOwnPropertyDescriptor(Drivers,'visibleBuses'); Drivers.carOpacity=()=>.5; Object.defineProperty(Drivers,'visibleBuses',{configurable:true,get:()=>[]});}")
+            await capture('phase3-car-fade','#gl3d',True)
+            await pg.evaluate("() => {Drivers.carOpacity=window.__savedCarOpacity; Object.defineProperty(Drivers,'visibleBuses',window.__savedVisibleBuses); delete window.__savedCarOpacity; delete window.__savedVisibleBuses;}")
+            await pg.evaluate("""() => {
+              const {car,saved,bay,camera}=window.__parkingReview;
+              car.parking=null;bay.driver=null;
+              Object.assign(car,saved);Object.assign(Sofia3D.cam,camera);
+              delete window.__parkingReview;
+            }""")
             await pg.evaluate('q=>Object.assign(Sofia3D.cam,q)',saved_cam)
             assert await pg.evaluate("__sn.perf.report().modes['2d'].frames")==frames,'hidden 2D continued painting'
             await pg.set_viewport_size({'width':844,'height':390})

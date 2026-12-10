@@ -263,12 +263,31 @@ const SofiaActorAssets=(()=>{
    const n=Math.hypot(v[i+3]*s[0],v[i+4]*s[1],v[i+5]*s[2]);
    for(let k=0;k<3;k++)v[i+3+k]=v[i+3+k]*s[k]/n;
   }
-  return {vertices:v,triangles:m.tris};
+  const wheelGroups=m.wheelGroups?m.wheelGroups.groups.map(g=>({
+   axis:g.axis,center:[(g.center[0]-m.centre[0])/s[0],(g.center[1]-m.min[1])/s[1],(g.center[2]-m.centre[1])/s[2]],
+   radiusNormY:g.radiusNormY/s[1],radiusNormZ:g.radiusNormZ/s[2],
+   ranges:g.ranges.map(r=>({startVertex:r.startVertex,vertexCount:r.vertexCount}))
+  })):null;
+  const wheelRuns=wheelGroups?wheelGroups.flatMap((g,gi)=>g.ranges.map(r=>({startVertex:r.startVertex,endVertex:r.startVertex+r.vertexCount,group:gi}))).sort((a,b)=>a.startVertex-b.startVertex):null;
+  return {vertices:v,triangles:m.tris,wheelGroups,wheelRuns,wheelRangeStatus:m.wheelRangeStatus||'static-profile',wheelMetadataSha256:m.wheelGroups?.metadataSha256||null};
+ }
+ function wheelPose(model,distanceTiles,height,length,poses=null){
+  if(!model?.wheelRuns?.length)return null;
+  const travelled=Number.isFinite(distanceTiles)?distanceTiles:0;
+  if(!Array.isArray(poses)||poses.length!==model.wheelRuns.length)poses=model.wheelRuns.map(r=>({startVertex:r.startVertex,endVertex:r.endVertex,group:r.group,center:model.wheelGroups[r.group].center,co:1,si:0,zComp:1}));
+  for(let i=0;i<model.wheelRuns.length;i++){
+   const r=model.wheelRuns[i],pose=poses[i];
+   const g=model.wheelGroups[r.group],radius=g.radiusNormY*height,radiusZ=g.radiusNormZ*length;
+   if(!(radius>1e-8)||!(radiusZ>1e-8))throw Error('wheel radius outside actor bounds');
+   const angle=travelled/radius;
+   pose.co=Math.cos(angle);pose.si=Math.sin(angle);pose.zComp=radius/radiusZ;
+  }
+  return poses;
  }
  // One identity and weather selection shared by both renderers.
  function appearance(p,game){
   const wet=!!game&&(game.weather==='rain'||game.weather==='storm'),lw=game?.liveWeather;
-  const t=lw&&typeof lw.temp==='number'?lw.temp:game?.snow>.2?1:17;
+  const t=lw&&game?.liveFresh?.()&&typeof lw.temp==='number'?lw.temp:(game?.weather==='snow'||game?.snow>.2)?1:17;
   const sd=p.seed===undefined?(p.seed=(Math.abs(p.ph*977)|0)%97/97):p.seed;
   const cold=t<=9,freezing=t<=2,hot=t>=24,coat=cold||(t<=15&&sd<.55);
   const scarf=!hot&&(freezing||(cold&&sd<.85)),hat=freezing?'beanie':cold&&sd<.55?'cap':null;
@@ -292,7 +311,7 @@ const SofiaActorAssets=(()=>{
   }
   let bytes=0,active=0,epoch=0,generation=0,evictions=0,failures=0;
   function size(value){
-   if(value.vertices)return value.vertices.byteLength;
+   if(value.vertices)return value.vertices.byteLength+(value.wheelGroups||[]).reduce((n,g)=>n+96+(g.ranges?.length||0)*80,0);
    if(!value.rest)return value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0);
    const buffers=new Set([value.rest.buffer,value.joints.data.buffer,value.weights.data.buffer,value.skin.inverseBind.buffer]);
    for(const clip of value.animations)for(const sm of clip.samplers){buffers.add(sm.input.buffer);buffers.add(sm.output.buffer);}
@@ -341,5 +360,5 @@ const SofiaActorAssets=(()=>{
   };
  }
  const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- return Object.freeze({create,pedestrian,vehicle,skinFrame,skinPalette,skinWithPalette,actionPose,appearance,registry,limits});
+ return Object.freeze({create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,actionPose,appearance,registry,limits});
 })();

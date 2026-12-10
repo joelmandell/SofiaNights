@@ -45,6 +45,12 @@
 
     UI.init(game, renderer);
 
+    // Live transport is admitted against the current simulation owners. This
+    // query is read-only and is installed only after those owners exist.
+    SofiaLive.setClearance(SofiaLiveOccupancy.create({
+      SofiaLive, Drivers, Renderer:renderer, Trams, VehicleGeometry
+    }));
+
     /* the pedometer: it pays into the same purse the city does */
     Steps.init(game);
     Steps.onChange = p => { try { UI.onSteps(p); } catch (e) { console.warn(e); } };
@@ -55,9 +61,7 @@
     SofiaWeather.onChange = () => UI.refreshWeatherChip();
     setTimeout(() => SofiaWeather.refresh(), 900);
     setInterval(() => { if (SofiaWeather.due()) SofiaWeather.refresh(); }, 10 * 60 * 1000);
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && SofiaWeather.due()) SofiaWeather.refresh();
-    });
+    document.addEventListener('visibilitychange', () => SofiaWeather.visibilityChanged());
 
     /* the real trams: positions from the Sofia GTFS Realtime feed. Offline,
        or on a phone that cannot reach it, the simulated network runs instead */
@@ -130,7 +134,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.27.0'
+      version: '3.28.0-beta.1'
     };
 
     window.addEventListener('pagehide', () => game.save());

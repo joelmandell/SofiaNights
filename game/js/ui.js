@@ -3,12 +3,26 @@
    SofiaNights · interface
    ============================================================ */
 
+/* Arrival times are estimates in both modes. Keep the source explicit and
+   round calculations to five seconds to avoid false precision. */
+function transitEtaRow(e) {
+  const valid = Number.isFinite(e.seconds) && e.seconds >= 0;
+  const rounded = valid ? (e.seconds === 0 ? 0 : Math.ceil(e.seconds / 5) * 5) : null;
+  const time = valid ? (rounded < 60 ? rounded + ' s' : Math.ceil(rounded / 60) + ' min') : T('transit_eta_unavailable');
+  const source = T(e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate');
+  const about = valid ? T('transit_about', { time }) : time;
+  const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const line = `${T('trams_line')} ${escape(e.num)}`;
+  return `<div class="tram-stop" role="group" aria-label="${line}, ${source}, ${about}"><span>${line} · ${source}</span><b>${about}</b></div>`;
+}
+
 const UI = {
   g: null, r: null, cat: 'home', buildType: null, moving: null, ghost: null,
   sheetB: null, lastHud: 0, tutorial: 0, modals: 0,
 
   init(g, r) {
     this.g = g; this.r = r;
+    this.initMotionPreference();
     this.tutorial = g.tutorial;
     r.onTap = (x, y) => this.tap(x, y);
     r.onDoubleTap = (x, y) => {
@@ -61,15 +75,16 @@ const UI = {
     const chip = $('#weather-chip');
     if (!chip) return;
     const w = this.g.liveWeather;
-    const kind = w ? w.kind : this.g.weather;
+    const kind = this.g.weather;
     const live = !!(w && this.g.liveFresh());
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
     chip.innerHTML =
       `<span class="wx-ico">${I[SofiaWeather.iconName(kind)] || I.sun}</span>` +
       `<b class="wx-temp">${w ? w.temp + '°' : '--°'}</b>` +
-      `<span class="wx-kind">${SofiaWeather.label(kind)}</span>`;
-    chip.setAttribute('aria-label', SofiaWeather.label(kind) + ' ' + (w ? w.temp + '°' : ''));
+      `<span class="wx-kind">${SofiaWeather.label(kind)}</span>` +
+      (w && !live ? `<span class="wx-stale">${T('wx_last_known')}</span>` : '');
+    chip.setAttribute('aria-label', SofiaWeather.label(kind) + ' ' + (w ? w.temp + '°' + (!live ? ' · ' + T('wx_last_known') : '') : ''));
   },
 
   /* the tram chip: how many trams are on the board, and whether they are the
@@ -78,12 +93,12 @@ const UI = {
     const chip = $('#tram-chip');
     if (!chip) return;
     const st = SofiaLive.status();
-    const live=st.source!=='sim';
+    const live=st.source==='live'||st.source==='mixed',stale=st.source==='stale';
     chip.hidden = false;
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
-    const label=live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):T('trams_sim');
-    const count=live?st.count:Trams.list().length+Drivers.visibleBuses.length;
+    const label=live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):stale?T('trams_stale'):T('trams_sim');
+    const count=live||stale?st.count:Trams.list().length+Drivers.visibleBuses.length;
     const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
     if(chip.innerHTML!==html)chip.innerHTML=html;
     chip.setAttribute('aria-label',label+' '+count);
@@ -91,7 +106,7 @@ const UI = {
 
   openTrams() {
     const st = SofiaLive.status();
-    const live=st.source!=='sim';
+    const live=st.source==='live'||st.source==='mixed',stale=st.source==='stale';
     const lines = Trams.routes.map(r => {
       const stops = r.stops.length;
       return `<div class="tram-line"><span class="tram-no">${r.num}</span>` +
@@ -99,10 +114,8 @@ const UI = {
     }).join('');
     /* the nearest platform to the middle of the city, and what is coming */
     const here = Trams.nextAt(this.g ? (this.g.tramFocus || 48) : 48, 48, 60);
-    const eta = here ? here.eta.map(e =>
-      `<div class="tram-stop"><span>${T('trams_line')} ${e.num}${e.live ? ' · '+T('transit_estimate') : ''}</span>` +
-      `<b>${e.seconds < 60 ? e.seconds + ' s' : Math.ceil(e.seconds / 60) + ' min'}</b></div>`).join('') : '';
-    const head=live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:`<div class="wx-status">${T('trams_sim_note')}</div>`;
+    const eta = here ? here.eta.map(transitEtaRow).join('') : '';
+    const head=live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>`:`<div class="wx-status">${T('trams_sim_note')}</div>`;
     this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
@@ -118,7 +131,7 @@ const UI = {
 
   openWeather() {
     const w = this.g.liveWeather;
-    const kind = w ? w.kind : this.g.weather;
+    const kind = this.g.weather;
     const live = !!(w && this.g.liveFresh());
     const rows = w ? `
       <div class="wx-big">
@@ -126,6 +139,7 @@ const UI = {
         <span class="wx-big-temp">${w.temp}°</span>
       </div>
       <div class="wx-cond">${SofiaWeather.label(kind)}</div>
+      ${!live ? `<div class="wx-status">${T('wx_last_known')}: ${SofiaWeather.label(w.kind)}</div>` : ''}
       <div class="wx-grid">
         <div><span>${T('wx_feels')}</span><b>${w.feels}°</b></div>
         <div><span>${T('wx_wind')}</span><b>${w.wind} km/h</b></div>
@@ -1101,6 +1115,22 @@ const UI = {
   openDiag() {
     let d;
     try { d = Sofia3D.diag; } catch (e) { d = { fault: String(e) }; }
+    let traffic={};
+    try { traffic=Drivers.diagnostics(); } catch (_) {}
+    const trafficRows=[
+      [LANG==='bg'?'Трафик: автомобили / цел / автобуси':'Traffic: cars / target / buses',`${traffic.cars??'—'} / ${traffic.targetCars??'—'} / ${traffic.buses??'—'} (${traffic.liveBuses??0} live, ${traffic.simBuses??0} simulated)`],
+      [LANG==='bg'?'Автобусни курсове: свързани / конектор / обратни / пътна мрежа / без връзка':'Bus routes: paired / linked / reverse / road path / unmatched',`${traffic.pairedBusRuns??'—'} / ${traffic.linkedBusRuns??0} / ${traffic.validatedReverseRuns??0} / ${traffic.networkReturnBusRuns??0} / ${traffic.unmatchedBusRuns??'—'}`],
+      [LANG==='bg'?'Целеви автомобили / спрени автобуси':'Cars with destinations / retired buses',`${traffic.destinationCars??'—'} / ${traffic.retiredBuses??'—'}`],
+      [LANG==='bg'?'Планирани маршрути / неуспешни':'Planned routes / no path found',`${traffic.routing?.plans??'—'} / ${traffic.routing?.failed??'—'}`],
+      [LANG==='bg'?'Спрели / блокирани автомобили':'Stopped / stuck cars',`${traffic.stoppedCars??'—'} / ${traffic.stuckCars??'—'} (max ${Number(traffic.maxStuck||0).toFixed(1)} s)`],
+      [LANG==='bg'?'Паркоместа / заети':'Curb bays / occupied',`${traffic.parking?.bays??'—'} / ${traffic.parking?.parked??'—'}`],
+      [LANG==='bg'?'На опашка / преминали кръстовище':'Queued cars / junctions cleared',`${traffic.throughput?.queuedCars??'—'} / ${traffic.throughput?.junctionsCleared??'—'}`],
+      [LANG==='bg'?'Общо забавяне на автомобилите (секунди)':'Total car delay (simulated seconds)',Math.round(traffic.throughput?.delaySeconds||0)],
+      [LANG==='bg'?'Отклонени / извадени автомобили':'Cars rerouted / removed',`${traffic.recovery?.rerouted??0} / ${(traffic.recovery?.mapClosed??0)+(traffic.recovery?.disconnected??0)+(traffic.recovery?.stalled??0)}`],
+      [LANG==='bg'?'Автобуси на спирка':'Buses dwelling at stops',traffic.busDwell??'—'],
+      [LANG==='bg'?'Сигнали зелено / жълто / червено':'Signals green / amber / red',traffic.signals?[traffic.signals.green,traffic.signals.amber,traffic.signals.red].join(' / '):'—'],
+      [LANG==='bg'?'Източник на сигналите':'Signal source',traffic.signalSource||'—']
+    ];
     const rows = [
       ['renderer', d.renderer], ['vendor', d.vendor], ['webgl', d.glver],
       ['rung', d.rung + ' (0 grade+ao, 1 grade, 2 direct)'],
@@ -1118,6 +1148,7 @@ const UI = {
       ['JS heap MiB',d.performance?.heapBytes==null?'unavailable':(d.performance.heapBytes/1048576).toFixed(1)],
       ['fault', d.fault || '—'],
       ['shader log', (d.logs && d.logs.length) ? d.logs.join(' | ') : '—'],
+      ...trafficRows,
       ['ua', d.ua]
     ].map(([k, v]) => `<div style="display:flex;gap:8px;font-size:11px;line-height:1.5">
         <b style="min-width:104px;opacity:.7">${k}</b><span style="word-break:break-word">${String(v)}</span></div>`).join('');
@@ -1250,6 +1281,13 @@ const UI = {
     $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
     $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
     $('#walk-view-compass').onclick=()=>{SofiaWalk.toggleCompass();this.refreshFirstPerson();};
+    $('#walk-view-motion').setAttribute('aria-label',T('walk_motion_label'));
+    $('#walk-view-motion').onclick=()=>{
+      const value=!SofiaWalk.pose.reducedMotion;
+      SofiaWalk.setReducedMotion(value);
+      try{WalkCamera.saveReducedMotionPreference(window.localStorage,value);}catch(e){/* storage may be blocked */}
+      this.refreshFirstPerson();
+    };
     $('#walk-view-exit').textContent=T('walk_exit');
     $('#walk-view-exit').onclick=()=>this.exitFirstPerson();
     $('#walk-view-hint').textContent=T('walk_hint');
@@ -1276,11 +1314,21 @@ const UI = {
     window.addEventListener('keyup',e=>{if(['ArrowUp','ArrowDown','w','s'].includes(e.key))SofiaWalk.manual(0);});
   },
 
+  initMotionPreference(){
+    if(this._walkMotionInitialized)return;
+    let systemDefault=false;
+    try{systemDefault=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch(e){}
+    let storage=null;try{storage=window.localStorage;}catch(e){}
+    SofiaWalk.setReducedMotion(WalkCamera.loadReducedMotionPreference(storage,systemDefault));
+    this._walkMotionInitialized=true;
+  },
+
   enterFirstPerson(){
     if(Sofia3D.firstPerson)return;
     if(this.buildType)this.cancelBuild();
     this.closeSheet();
     if(!Sofia3D.running&&!this.open3D())return;
+    this.initMotionPreference();
     if(!Sofia3D.enterFirstPerson()){this.toast(T('walk_no_space'),'bad');return;}
     document.body.classList.add('first-person');
     $('#walk-view').hidden=false;
@@ -1326,6 +1374,7 @@ const UI = {
     const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;
     $('#walk-view-steps').textContent=T(Steps.on?'walk_steps_off':'walk_steps_on');
     $('#walk-view-compass').setAttribute('aria-pressed',String(p.follow));
+    const motion=$('#walk-view-motion');motion.textContent=T(p.reducedMotion?'walk_motion_on':'walk_motion_off');motion.setAttribute('aria-label',T('walk_motion_label'));motion.setAttribute('aria-pressed',String(p.reducedMotion));
   },
 
   openMusicCredits() {
@@ -1351,6 +1400,7 @@ const UI = {
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
     $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
     $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
+    $('#walk-view-motion').setAttribute('aria-label',T('walk_motion_label'));
     $('#walk-view-exit').textContent=T('walk_exit');$('#walk-view-hint').textContent=T('walk_hint');
     if(Sofia3D.firstPerson)this.refreshFirstPerson();
   },

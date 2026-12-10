@@ -116,13 +116,13 @@ const Trams = (() => {
         const n=Math.max(1,Math.min(MAX_PER_DIR,Math.round(p.len/SPACING)));
         for(let i=0;i<n;i++)fleet.push({
           route:r,path:p,dir:index%2===0?1:-1,
-          s:p.len*((((i+.5)/n)+r.phase)%1),dwell:0,at:null,
+          s:p.len*((((i+.5)/n)+r.phase)%1),travelDistance:0,dwell:0,at:null,
           speed:SPEED*(.9+.2*((i*37+index*11)%7)/7)
         });
       }
       if(r.paths.length===1&&r.paths[0].len>=24){
         const p=r.paths[0];
-        fleet.push({route:r,path:p,dir:-1,s:p.len*((r.phase+.15)%1),dwell:0,at:null,speed:SPEED});
+        fleet.push({route:r,path:p,dir:-1,s:p.len*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
       }
     }
   }
@@ -143,33 +143,62 @@ const Trams = (() => {
     return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: (bx - ax) / seg, dy: (by - ay) / seg };
   }
 
+  function serviceRepresented(tr) {
+    const real=typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram')
+      ? SofiaLive.list('tram')
+      : live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
+    return real.some(t=>String(t.num)===String(tr.route.num));
+  }
+
   function advance(tr, dt) {
+    const before=pointAt(tr.path,tr.s),dirBefore=tr.dir||1;
+    tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
       tr.dwell -= dt;
       if (tr.dwell <= 0) { tr.dwell = 0; tr.at = null; }
       return;
     }
+    // The fallback fleet is simulated and can yield to a pedestrian's
+    // crossing. Live observations are never altered by this check.
+    if(typeof Drivers!=='undefined'&&Drivers.pedestrianClaimBlocksTram){
+      const p=pointAt(tr.path,tr.s),travel=Math.max(0,tr.speed*dt);
+      if(Drivers.pedestrianClaimBlocksTram(p,travel))return;
+    }
     const prev=tr.s;
-    tr.s += tr.speed * dt * tr.dir;
+    let travel=tr.speed*dt;
+    if(typeof Drivers!=='undefined'&&Drivers.liveRoadClearance&&travel>0){
+      const p=pointAt(tr.path,tr.s),ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
+      const safe=Drivers.liveRoadClearance('tram',{x:p.x,y:p.y,ang},travel,d=>{
+        const q=pointAt(tr.path,tr.s+d*tr.dir);return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
+      },tr);
+      travel=Math.min(travel,safe);
+    }
+    tr.s += travel * tr.dir;
     if (tr.s >= tr.path.len || tr.s <= 0) {
       tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
+      tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
       tr.dir = -tr.dir;
       return;
     }
     for (const st of tr.path.stops) {
       const d=(st.s-prev)*tr.dir;
-      if (d > 1e-6 && d <= tr.speed*dt) {
+      if (d > 1e-6 && d <= travel) {
         tr.s = st.s;
+        tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
         tr.dwell = DWELL;
         tr.at = st;
-        if(!(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram')))for (const fn of listeners) { try { fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
+        if(!serviceRepresented(tr))for (const fn of listeners) { try { fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
         return;
       }
     }
+    tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
   }
 
   function update(dt) {
+    if(typeof SofiaLive!=='undefined'&&SofiaLive.beginSimulationFrame)SofiaLive.beginSimulationFrame(Date.now(),dt);
+    if(typeof SofiaLive!=='undefined'&&SofiaLive.commitPending)SofiaLive.commitPending(Date.now());
     clock += dt;
+    if(typeof Drivers!=='undefined'&&Drivers.refreshVehicleIndex)Drivers.refreshVehicleIndex();
     if (live && Date.now() - live.at > 90000) live = null;
     // Keep the fallback fleet moving even while the live feed is available.
     for (const tr of fleet) advance(tr, dt);
@@ -177,8 +206,9 @@ const Trams = (() => {
 
   /* what a renderer needs: where each tram is and which way it points */
   function list() {
-    if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return SofiaLive.list('tram');
-    const real=live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
+    const real=typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram')
+      ? SofiaLive.list('tram')
+      : live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
     const served=new Set(real.map(t=>String(t.num)));
     const out=[...real];
     for (const tr of fleet) {
@@ -188,7 +218,7 @@ const Trams = (() => {
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
         x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
-        source: 'sim'
+        source: 'sim',distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:typeof SofiaLive!=='undefined'&&SofiaLive.simOpacity?SofiaLive.simOpacity('tram',tr.route.num):1
       });
     }
     return out;
@@ -226,8 +256,8 @@ const Trams = (() => {
       const along=(match.stop.s-match.car.s)*(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1);
       if(along>=0){
         const stops=match.path.stops.filter(s=>s.s>Math.min(match.car.s,match.stop.s)&&s.s<Math.max(match.car.s,match.stop.s)).length;
-        const live=tr.source==='live';
-        eta.push({num:tr.num,seconds:live&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):Math.ceil(along/SPEED+stops*DWELL),live});
+        const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
+        eta.push({num:tr.num,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):Math.ceil(along/SPEED+stops*DWELL),live,stale});
       }
     }
     eta.sort((a, b) => a.seconds - b.seconds);
@@ -244,10 +274,17 @@ const Trams = (() => {
     nextAt,
     onStop(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
     get live() { return !!live; },
-    get source() { return (typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))||live ? 'live' : 'sim'; },
+    get source() {
+      if(typeof SofiaLive!=='undefined'){
+        const rows=SofiaLive.list('tram');
+        if(rows.some(t=>t.source==='live'))return 'live';
+        if(rows.some(t=>t.source==='stale'))return 'stale';
+      }
+      return live?'live':'sim';
+    },
     get clock() { return clock; },
     /* for the tests: how many trams are out, and which way they are going */
-    get fleet() { return fleet.map(t => ({ num: t.route.num, s: t.s, dir: t.dir, len: t.path.len, dwell: t.dwell })); },
+    get fleet() { return fleet.map(t => ({ num: t.route.num, s: t.s, dir: t.dir, len: t.path.len, dwell: t.dwell, distance:t.travelDistance||0 })); },
     get speed() { return SPEED; }
   };
 })();

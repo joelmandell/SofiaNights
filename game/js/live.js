@@ -77,10 +77,43 @@ const PB = (() => {
 const SofiaLive = {
   URL:'https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions',
   ATTRIB:'GTFS Realtime © Център за градска мобилност (София), CC BY 4.0',
-  POLL:20000, MAX_AGE:90000, MIN_PLAY:6000, MAX_PLAY:35000,
+  POLL:20000, MAX_AGE:90000, MIN_PLAY:6000,
   routeCache:new Map(),
-  busy:false,pending:null,error:null,via:null,at:0,feedAt:0,count:0,timer:0,timeout:0,onChange:null,
-  tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,
+  busy:false,pending:null,error:null,via:null,at:0,feedAt:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
+  tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,clearance:null,stagedRows:null,
+  handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameAt:0,frameDuration:0,
+  serviceKey(kind,num){return `${kind}:${String(num)}`;},
+  transition(key,phase,now){const h=this.handoffs.get(key);return h&&h.phase===phase&&now-h.start<this.HANDOFF_MS?h:null;},
+  alpha(h,now){return this.HANDOFF_MS<=0?1:Math.max(0,Math.min(1,(now-h.start)/this.HANDOFF_MS));},
+  simOpacity(kind,num,now=Date.now()){
+    const h=this.handoffs.get(this.serviceKey(kind,num));if(!h)return 1;
+    if(h.phase==='toLive')return 1-this.alpha(h,now);
+    if(h.phase==='live'||h.phase==='toSim')return 0;
+    return 1;
+  },
+  beginReturnToSimulation(now){
+    for(const [id,t] of this.tracks){
+      const key=this.serviceKey(t.row.kind,t.row.num),h=this.handoffs.get(key);
+      if(h&&(h.phase==='toSim'||h.phase==='sim'))continue;
+      this.handoffs.set(key,{phase:'toSim',start:now,trackId:id});
+    }
+  },
+  setClearance(fn){this.clearance=typeof fn==='function'?fn:null;this.displayCache=null;},
+  canPresent(pose,previous=null){
+    if(!this.clearance)return true;
+    try{return this.clearance(pose,previous)!==false;}catch(e){return false;}
+  },
+  // Trams.list() consults SofiaLive.list(). An occupancy callback may need
+  // that consumer's simulated fallback poses while SofiaLive.list() is itself
+  // evaluating a candidate. Pause the callback only for this synchronous
+  // nested query, then restore both callback and cache exactly.
+  withClearancePaused(read){
+    if(typeof read!=='function')return null;
+    const clearance=this.clearance,cache=this.displayCache;
+    this.clearance=null;this.displayCache=null;
+    try{return read();}
+    finally{this.clearance=clearance;this.displayCache=cache;}
+  },
   mode(routeId){
     if(typeof routeId!=='string'||routeId.length>80)return null;
     const routes=typeof SOFIA_TRANSIT_ROUTES==='undefined'?null:SOFIA_TRANSIT_ROUTES;
@@ -192,13 +225,17 @@ const SofiaLive = {
       heading=Math.hypot(pb.x-pa.x,pb.y-pa.y)>.001?(Math.atan2(pb.x-pa.x,-(pb.y-pa.y))*180/Math.PI+360)%360:p.bearing;
       if(m.distance<.025)heading=v.bearing;
     }else{
-      const k=track.hold?(f>=1?1:0):u;
+      // An unmatched fix is not a destination to interpolate to. Keep the last
+      // trusted pose until observations establish a continuous same-route path.
+      const k=track.hold?0:u;
       x=a.x+(v.x-a.x)*k;y=a.y+(v.y-a.y)*k;
       heading=a.bearing+Math.atan2(Math.sin((v.bearing-a.bearing)*Math.PI/180),Math.cos((v.bearing-a.bearing)*Math.PI/180))*180/Math.PI*k;
     }
     const rad=heading*Math.PI/180,dx=Math.sin(rad),dy=-Math.cos(rad);
-    return {...v,x,y,bearing:heading,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
-      reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion,wait:v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
+    const pose=track.hold?{...v,...a,observedAt:v.observedAt,source:'live'}:v;
+    return {...pose,x,y,bearing:heading,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
+      reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
+      wait:track.hold||v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
   },
   conservativeEta(distance,vehicle,stops=0){
     // Tiles are 25 m. Never use an optimistic instantaneous top speed.
@@ -206,10 +243,22 @@ const SofiaLive = {
     return Math.ceil(WorldScale.toMetres(distance)/speed+20+Math.max(0,stops)*20+(vehicle.stopped?15:0));
   },
   apply(snapshot,now=Date.now()){
-    const next=new Map();
+    const next=new Map(),coverage=new Set(snapshot.coverage),staged=[];
+    this.stagedRows=staged;
+    try{
     for(const row of snapshot.rows){
-      const old=this.tracks.get(row.id);
-      if(old&&row.observedAt<=old.row.observedAt){next.set(row.id,old);continue;}
+      let old=this.tracks.get(row.id);
+      if(old&&row.observedAt<=old.row.observedAt){if(coverage.has(old.row.kind))next.set(row.id,old);continue;}
+      // A first live fix has no trusted predecessor. Keep it pending until the
+      // integrator confirms that the spawn pose is clear; this leaves the
+      // route's simulated fleet visible while occupancy is unresolved.
+      if(old&&old.pending){
+        if(!this.canPresent(row,null)){next.set(row.id,{...old,row});continue;}
+        old=null;
+      }else if(!old&&!this.canPresent(row,null)){
+        next.set(row.id,{row,from:null,start:now,duration:1,motion:null,hold:false,holdSince:null,pending:true});
+        continue;
+      }
       const prev=old?this.sample(old,now):null;
       let bearing=row.bearing;
       if(bearing===null&&old&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025)
@@ -225,57 +274,107 @@ const SofiaLive = {
         for(const s of segments){if(!StreetGeometry.motorRoad(s.r))continue;const d=StreetGeometry.distance(s,row.x,row.y);if(d<dist){best=s;dist=d;}}
         bearing=best?(Math.atan2(best.dx,-best.dy)*180/Math.PI+360)%360:0;
       }
-      const v={...row,bearing};
-      const from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
-      const motion=prev&&old.row.routeId===v.routeId?this.match(from,v):null;
-      // Respect the observation interval and a conservative speed cap. For
-      // uncertain large jumps hold the old fix until the playback interval
-      // completes, rather than drawing a shortcut across a block.
-      const interval=old?Math.max(this.MIN_PLAY,Math.min(this.MAX_PLAY,v.observedAt-old.row.observedAt)):this.MIN_PLAY;
-      const duration=prev?Math.min(this.MAX_PLAY,Math.max(interval,WorldScale.toMetres(motion?motion.distance:dist)/8*1000)):1;
-      const hold=!!prev&&!motion&&dist>.55;
-      next.set(v.id,{row:v,from,start:now,duration,motion,hold});
+      const v={...row,bearing},from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
+      const key=this.serviceKey(v.kind,v.num),handoff=this.handoffs.get(key);
+      if(!handoff||handoff.phase==='sim'||handoff.phase==='toSim')this.handoffs.set(key,{phase:'toLive',start:now,trackId:v.id});
+      const sameRoute=!!old&&old.row.routeId===v.routeId;
+      const motion=prev&&sameRoute?this.match(from,v):null;
+      const routeChanged=!!old&&!sameRoute;
+      // Large unmatched displacements and route changes hold the last trusted
+      // pose. Never snap to a reported endpoint at the playback horizon.
+      const hold=!!prev&&(routeChanged||(!motion&&dist>.55)||!!(old&&old.hold&&!motion&&dist>.1));
+      const interval=old?Math.max(this.MIN_PLAY,Math.min(this.MAX_AGE,v.observedAt-old.row.observedAt)):this.MIN_PLAY;
+      const travelMs=WorldScale.toMetres(motion?motion.distance:dist)/8*1000;
+      const duration=prev?Math.min(this.MAX_AGE,Math.max(interval,travelMs)):1;
+      const holdSince=hold?(old&&old.hold?old.holdSince:now):null;
+      next.set(v.id,{row:v,from,start:now,duration,motion,hold,holdSince});
+      staged.push(v);
     }
-    this.tracks=next;this.coverage=new Set(snapshot.coverage);this.at=now;this.feedAt=snapshot.feedAt;
-    this.revision++;this.displayCache=null;this.count=this.list().length;
+    // A snapshot can cover only part of a vehicle class. Preserve still-fresh
+    // identities for covered classes; uncovered classes fall back immediately.
+    for(const [id,track] of this.tracks){
+      if(next.has(id)||!coverage.has(track.row.kind)||now-track.row.observedAt>this.MAX_AGE)continue;
+      next.set(id,track);
+    }
+    for(const [id,track] of this.tracks){
+      if(next.has(id)||!coverage.has(track.row.kind)||now-track.row.observedAt<=this.MAX_AGE)continue;
+      const key=this.serviceKey(track.row.kind,track.row.num),h=this.handoffs.get(key);
+      if(h&&h.phase!=='sim'&&h.phase!=='toSim')this.handoffs.set(key,{phase:'toSim',start:now,trackId:id});
+    }
+    this.tracks=next;this.coverage=coverage;this.at=now;this.feedAt=snapshot.feedAt;
+    this.revision++;this.displayCache=null;
+    }finally{this.stagedRows=null;}
+    this.count=this.list(undefined,now).length;
+  },
+  stage(snapshot,now=Date.now()){
+    if(!snapshot||!Array.isArray(snapshot.rows)||!(snapshot.coverage instanceof Set))return false;
+    const newest=Math.max(this.feedAt||0,this.pendingSnapshot?.feedAt||0);
+    if(Number.isFinite(snapshot.feedAt)&&snapshot.feedAt<newest)return false;
+    this.pendingSnapshot=snapshot;this.pendingAt=now;return true;
+  },
+  commitPending(now=Date.now()){
+    const snapshot=this.pendingSnapshot;if(!snapshot)return false;
+    this.pendingSnapshot=null;this.pendingAt=0;
+    this.apply(snapshot,now);this.emit();return true;
+  },
+  beginSimulationFrame(now=Date.now(),dt=0){
+    const previous=new Map();
+    for(const p of this.list(undefined,now))if(p.source==='live'||p.source==='stale')previous.set(p.id,{x:p.x,y:p.y,ang:p.ang,source:p.source,observedAt:p.observedAt});
+    this.framePrevious=previous;this.frameAt=now;this.frameDuration=Math.max(0,Number(dt)||0);
   },
   fresh(now=Date.now()){return this.at>0&&now-this.at<=this.MAX_AGE&&now-this.feedAt<=this.MAX_AGE;},
   covered(kind,now=Date.now()){
-    if(!this.fresh(now)||!this.coverage.has(kind))return false;
-    for(const t of this.tracks.values())if(t.row.kind===kind&&now-t.row.observedAt<=this.MAX_AGE)return true;
+    if(!this.fresh(now)){this.beginReturnToSimulation(now);}
+    for(const t of this.tracks.values())if(!t.pending&&t.row.kind===kind){
+      const key=this.serviceKey(t.row.kind,t.row.num),h=this.handoffs.get(key);
+      if(h&&h.phase==='toLive'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))this.handoffs.set(key,{phase:'live',start:now,trackId:t.row.id});
+      if(h&&h.phase==='toSim'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS)){this.handoffs.set(key,{phase:'sim',start:now,trackId:t.row.id});continue;}
+      const current=this.handoffs.get(key);
+      if(current&&(current.phase==='live'||current.phase==='toSim'))return true;
+    }
     return false;
   },
   list(kind,now=Date.now()){
-    if(!this.fresh(now))return [];
+    if(!this.fresh(now))this.beginReturnToSimulation(now);
     // Shared presentation poses within a 16 ms interval, across both cameras.
-    const bucket=Math.floor(now/16);
-    if(!this.displayCache||this.displayCache.bucket!==bucket){
-      const all=[];
+    const bucket=Math.floor(now/16);let all=null;
+    if(this.clearance||this.handoffs.size||!this.displayCache||this.displayCache.bucket!==bucket){
+      all=[];
       for(const t of this.tracks.values()){
-        if(now-t.row.observedAt>this.MAX_AGE)continue;
-        const p=this.sample(t,now);
-        if(p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID)all.push(p);
+        const key=this.serviceKey(t.row.kind,t.row.num),h=this.handoffs.get(key),isStale=!this.fresh(now);
+        if(t.pending)continue;
+        if(isStale&&(!h||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
+        if(!isStale&&now-t.row.observedAt>this.MAX_AGE)continue;
+        if(!isStale&&h&&h.phase==='toLive'&&this.HANDOFF_MS>0&&now-h.start<this.HANDOFF_MS)continue;
+        if(t.hold&&now-t.holdSince>=this.MAX_AGE)continue;
+        const p=this.sample(t,Math.min(now,t.row.observedAt+this.MAX_AGE));
+        const alpha=isStale?1-this.alpha(h,now):h&&h.phase==='toLive'?this.alpha(h,now):1;
+        const shown={...p,source:isStale?'stale':'live',live:!isStale,stale:isStale,observedAt:t.row.observedAt,
+          sweepFrom:this.framePrevious.get(p.id)||null,handoffOpacity:alpha,handoffPhase:isStale?'to-sim':h&&h.phase==='toLive'?'to-live':'active'};
+        if(p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID&&this.canPresent(shown,t.from))all.push(shown);
+        else this.handoffs.set(key,{phase:'toLive',start:now,trackId:t.row.id,blocked:true});
       }
-      this.displayCache={bucket,all};
+      this.displayCache=this.clearance?null:{bucket,all};
     }
-    return kind?this.displayCache.all.filter(p=>p.kind===kind):this.displayCache.all;
+    const poses=this.clearance?all:this.displayCache.all;
+    return kind?poses.filter(p=>p.kind===kind):poses;
   },
   start(){if(this.timer)return;this.poll();this.timer=setInterval(()=>this.poll(),this.POLL);},
-  stop(){clearInterval(this.timer);clearTimeout(this.timeout);this.timer=0;this.timeout=0;this.pending=null;this.busy=false;this.at=0;this.tracks.clear();this.coverage.clear();this.displayCache=null;this.emit();},
+  stop(){clearInterval(this.timer);clearTimeout(this.timeout);if(this.fetchController)this.fetchController.abort();this.fetchController=null;this.timer=0;this.timeout=0;this.pending=null;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
   poll(force=false){
     if(this.busy)return;
     if(!force&&typeof document!=='undefined'&&document.hidden)return;
     this.busy=true;this.error=null;
     const id='l'+Math.random().toString(36).slice(2,9);this.pending=id;
-    this.timeout=setTimeout(()=>this.deliver(id,null,'request timeout'),19000);
+    this.timeout=setTimeout(()=>{if(this.fetchController)this.fetchController.abort();this.deliver(id,null,'request timeout');},19000);
     const bridge=window.AndroidTrams;
     if(bridge&&typeof bridge.get==='function'){
       this.via='bridge';try{bridge.get(this.URL,id);return;}catch(e){this.via=null;}
     }
     if(typeof fetch==='function'){
-      this.via='fetch';
-      fetch(this.URL,{cache:'no-store'}).then(r=>r.ok?r.arrayBuffer():Promise.reject(Error('http '+r.status)))
-        .then(ab=>this.deliver(id,new Uint8Array(ab),null)).catch(e=>this.deliver(id,null,String(e.message||e)));
+      this.via='fetch';this.fetchController=typeof AbortController==='function'?new AbortController():null;
+      fetch(this.URL,{cache:'no-store',...(this.fetchController?{signal:this.fetchController.signal}:{})}).then(r=>r.ok?r.arrayBuffer():Promise.reject(Error('http '+r.status)))
+        .then(ab=>this.deliver(id,new Uint8Array(ab),null)).catch(e=>this.deliver(id,null,String(e.message||e))).finally(()=>{if(this.pending!==id)this.fetchController=null;});
       return;
     }
     this.deliver(id,null,'no transport');
@@ -288,16 +387,23 @@ const SofiaLive = {
       if(!body||!body.length)throw Error(err||'empty response');
       const snapshot=this.parse(body);
       if(!snapshot.rows.length)throw Error('no recognised fresh surface vehicles');
-      this.apply(snapshot);this.error=null;
+      this.stage(snapshot);this.error=null;
     }catch(e){this.error=String(e.message||e);}
     this.emit();
   },
   unbase64(s){const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;},
   emit(){if(typeof this.onChange==='function')this.onChange();},
   status(){
-    const a=this.list(),trams=a.filter(v=>v.kind==='tram').length,buses=a.filter(v=>v.kind==='bus').length,trolleybuses=a.filter(v=>v.kind==='trolleybus').length;
-    const tramLive=this.covered('tram'),roadLive=this.covered('bus')||this.covered('trolleybus');
-    return {on:!!this.timer,source:tramLive&&roadLive?'live':tramLive||roadLive?'mixed':'sim',trams,buses,trolleybuses,count:a.length,
-      tramLive,roadLive,at:this.at,feedAt:this.feedAt,via:this.via,error:this.error,attrib:this.ATTRIB};
+    const a=this.list(),current=a.filter(v=>v.source==='live'),stale=a.filter(v=>v.source==='stale');
+    const trams=a.filter(v=>v.kind==='tram').length,buses=a.filter(v=>v.kind==='bus').length,trolleybuses=a.filter(v=>v.kind==='trolleybus').length;
+    const tramLive=current.some(v=>v.kind==='tram'),busLive=current.some(v=>v.kind==='bus'),trolleybusLive=current.some(v=>v.kind==='trolleybus');
+    const anyLive=tramLive||busLive||trolleybusLive,allLive=tramLive&&busLive&&trolleybusLive;
+    const simBuses=typeof Drivers!=='undefined'&&Drivers.visibleBuses.some(v=>v.source!=='live'&&v.source!=='stale');
+    const staleBuses=typeof Drivers!=='undefined'&&Drivers.visibleBuses.some(v=>v.source==='stale');
+    const simTrams=typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='sim');
+    const staleTrams=typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='stale');
+    const mixed=!allLive||simBuses||simTrams||staleBuses||staleTrams;
+    return {on:!!this.timer,source:anyLive?(mixed?'mixed':'live'):stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,stale:stale.length,
+      tramLive,busLive,trolleybusLive,roadLive:busLive||trolleybusLive,at:this.at,feedAt:this.feedAt,via:this.via,error:this.error,attrib:this.ATTRIB};
   }
 };

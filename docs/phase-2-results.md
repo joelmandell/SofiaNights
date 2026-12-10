@@ -1,7 +1,7 @@
 # Phase 2 — Advanced 3D assets and animation
 
-**State:** local implementation and visual gates passed; main CI integration
-and release remain pending. No phase release has been published yet.
+**State:** released as v3.27.0 from main source
+`7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3`.
 
 ## Baseline and implementation
 
@@ -102,10 +102,13 @@ phase.
 - SHA-256: `35c8d594ab8b573c1551cf758d1c040460322e8a47b1ff0f80637f66fade6043`
 - Existing signing certificate pin: `908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`
 - Release notes: `docs/releases/v3.27.0.md`
-- Source SHA, CI run, published release URL, and final APK URL: pending merge and
-  completion of the existing signed release workflow.
+- Signed release workflow: [run 48356802856](https://github.com/joelmandell/SofiaNights/actions/runs/48356802856).
+- Published release: [v3.27.0](https://github.com/joelmandell/SofiaNights/releases/tag/v3.27.0).
+- Published APK: [SofiaNights-3.27.0.apk](https://github.com/joelmandell/SofiaNights/releases/download/v3.27.0/SofiaNights-3.27.0.apk), SHA-256 `e1ef3ea76a34520c28314735f8bdef412494cbb5f59b416e59c23cf0046e5c65`, size 23,064,141 bytes.
+- The downloaded published APK checksum, source SHA, package/version, and pinned signing identity were verified; that exact APK was installed over the existing emulator app.
 
-## Remaining before Phase 2 completion
+## Remaining sign-off
 
-1. Commit and push, obtain green PR/main CI, publish through the existing workflow,
-   and verify release assets, checksum, signing identity, and source SHA.
+Physical handset performance and owner visual approval remain pending; no
+physical handset was available. These are separate from implementation/release
+completion.

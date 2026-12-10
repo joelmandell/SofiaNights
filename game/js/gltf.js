@@ -206,7 +206,10 @@ const SofiaGltf = (() => {
           if (!r.ok) throw new Error('glb ' + r.status + ' ' + url);
           return r.arrayBuffer();
         }))
-        .then(parse)
+        .then(body=>{
+          const model=parse(body);
+          return typeof SofiaVerifiedWheelRanges==='undefined'?model:SofiaVerifiedWheelRanges.attach(body,model,url);
+        })
         .catch(e => {
           console.warn('landmark model unavailable', url, e && e.message);
           cache.delete(url);

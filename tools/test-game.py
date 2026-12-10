@@ -285,7 +285,7 @@ JS = r"""
   const bad = wmap.filter(([c, k]) => SofiaWeather.kindOf(c) !== k);
   ok('wmo codes map to game weather', bad.length === 0, bad);
 
-  SofiaWeather.ingest({ current: { temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 0, weather_code: 95, wind_speed_10m: 21 } });
+  SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 0, weather_code: 95, wind_speed_10m: 21 } });
   ok('live weather sets temperature', g.liveWeather && g.liveWeather.temp === 8, g.liveWeather);
   ok('storm drives the sky', g.weather === 'storm', g.weather);
   ok('live weather is fresh', g.liveFresh() === true);
@@ -296,7 +296,7 @@ JS = r"""
   })());
   ok('bad payload is ignored', SofiaWeather.ingest({ current: {} }) === false);
   ok('chip shows the temperature', (() => {
-    SofiaWeather.ingest({ current: { temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 1, weather_code: 95, wind_speed_10m: 21 } });
+    SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 1, weather_code: 95, wind_speed_10m: 21 } });
     __sn.UI.refreshWeatherChip();
     const t = document.getElementById('weather-chip').textContent;
     return t.indexOf('8°') >= 0 && t.toLowerCase().indexOf('thunder') >= 0;
@@ -332,12 +332,15 @@ JS = r"""
   ok('a car in the box clears the junction', drive(11.2, 47.6, 1, 1) > 48.3, drive(11.2, 47.6, 1, 1));
   ok('the two axes are opposed', trafficPhase(1.0, 0).green !== trafficPhase(1.0, .5).green);
 
-  // ---- snow lies on the ground when it is cold ----
+  // ---- snow cover follows snowfall, not temperature alone ----
   const settle = () => { for (let i = 0; i < 90; i++) __sn.renderer.update(.05); return __sn.renderer.snow; };
-  SofiaWeather.ingest({ current: { temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 1, wind_speed_10m: 9 } });
+  SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 1, wind_speed_10m: 9 } });
   const coldSnow = settle();
-  ok('cold clear weather leaves snow on the ground', coldSnow > .8, +coldSnow.toFixed(2));
-  SofiaWeather.ingest({ current: { temperature_2m: 24, apparent_temperature: 26, is_day: 1, weather_code: 1, wind_speed_10m: 5 } });
+  ok('cold clear weather does not create snow', coldSnow < .15, +coldSnow.toFixed(2));
+  SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 71, wind_speed_10m: 9 } });
+  const fallingSnow = settle();
+  ok('snowfall builds snow cover', fallingSnow > .8, +fallingSnow.toFixed(2));
+  SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 24, apparent_temperature: 26, is_day: 1, weather_code: 1, wind_speed_10m: 5 } });
   const warmSnow = settle();
   ok('warm weather melts it', warmSnow < .15, +warmSnow.toFixed(2));
   ok('snow sprite is a distinct canvas', getSnowSprite('oldhouse', 2, 2, 1).cv !== getSprite('oldhouse', 2, 2, 1, false).cv);
@@ -346,7 +349,7 @@ JS = r"""
   ok('SofiaWeather is on window for the bridge', typeof window.SofiaWeather === 'object');
   window.AndroidWeather = { get(url, cb) {
     setTimeout(() => eval("try{SofiaWeather.deliver(" + JSON.stringify(cb) + "," +
-      JSON.stringify(JSON.stringify({ current: { temperature_2m: 9, apparent_temperature: 6,
+      JSON.stringify(JSON.stringify({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 9, apparent_temperature: 6,
         is_day: 0, weather_code: 3, wind_speed_10m: 11 } })) + ",null)}catch(e){}"), 20);
   } };
   // The page starts an optional fetch before this native bridge fixture is
@@ -795,8 +798,9 @@ async def main():
             g.liveWeather = lw; g.weather = w;
             return r; }""")
         cold = await pg.evaluate("""() => { const g = __sn.renderer.g;
-            const was = g.weather, lw = g.liveWeather;
-            g.weather = 'snow'; const c = Sofia3D.cold; g.weather = was;
+            const was = g._simWeather, lw = g.liveWeather;
+            g.liveWeather = null; g.weather = 'snow'; const c = Sofia3D.cold;
+            g.weather = was; g.liveWeather = lw;
             return { snow: c, live: lw && lw.temp }; }""")
         res.append(("PASS " if warm.get("sheets") == 6 and warm.get("cold") is False and cold.get("snow") else "FAIL ") +
                    "3D walkers dress for the weather :: " + str(warm) + " " + str(cold))
@@ -955,11 +959,12 @@ async def main():
 
         # weather fills the air with instanced drops, then snow
         wx = await pg.evaluate("""() => {
-          const out = {};
+          const out = {}, oldLive = __sn.game.liveWeather, oldWeather = __sn.game._simWeather;
+          __sn.game.liveWeather = null;
           __sn.game.weather = 'rain';
           return new Promise(r => setTimeout(() => { out.rain = Sofia3D.counts.instanced;
             __sn.game.weather = 'snow';
-            setTimeout(() => { out.snow = Sofia3D.counts.instanced; __sn.game.weather = 'clear'; r(out); }, 260);
+            setTimeout(() => { out.snow = Sofia3D.counts.instanced; __sn.game.weather = oldWeather; __sn.game.liveWeather = oldLive; r(out); }, 260);
           }, 260));
         }""")
         res.append(("PASS " if wx["rain"] > st["counts"]["instanced"] + 200 else "FAIL ") +
@@ -1500,5 +1505,7 @@ async def main():
         print("\nSUMMARY", len(res) - len(fails), "passed,", len(fails), "failed")
         print("PAGE ERRORS:", errs[:5])
         await b.close()
+        if fails:
+            raise AssertionError(f"{len(fails)} game checks failed")
 
 asyncio.run(main())

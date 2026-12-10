@@ -4,10 +4,20 @@
    Geography is 25 m/tile; the eye follows the deliberately enlarged street
    actor scale used by the existing city art, not a second set of meshes. */
 const WalkCamera = (() => {
-  const RAD=Math.PI/180, EYE=WorldScale.eyeHeight, STRIDE=WorldScale.toTiles(WorldScale.strideMetres), MAX_PENDING=STRIDE*4;
+  // Presentation preference is deliberately isolated from the gameplay save.
+  const MOTION_PREFERENCE_KEY='sofianights.preference.reducedMotion.v1';
+  const RAD=Math.PI/180, EYE=WorldScale.eyeHeight, STRIDE=WorldScale.toTiles(WorldScale.strideMetres), MAX_PENDING=STRIDE*4, SENSOR_STALE_MS=3000;
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const delta=(a,b)=>wrap(b-a);
+  function discHitsRect(x,y,r,rect){
+    if(!rect||![x,y,r,rect.x,rect.y].every(Number.isFinite)||r<0)return true;
+    const w=Number.isFinite(rect.w)&&rect.w>0?rect.w:1;
+    const h=Number.isFinite(rect.h)&&rect.h>0?rect.h:1;
+    const dx=Math.max(rect.x-x,0,x-(rect.x+w));
+    const dy=Math.max(rect.y-y,0,y-(rect.y+h));
+    return dx*dx+dy*dy<=r*r;
+  }
   function browserHeading(e){
     if(Number.isFinite(e.webkitCompassHeading)&&e.webkitCompassHeading>=0)return e.webkitCompassHeading;
     if(!e.absolute||!Number.isFinite(e.alpha)||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return null;
@@ -21,7 +31,7 @@ const WalkCamera = (() => {
   }
   function create(){
     let world=null,move=0,raw=null,offset=0,pending=0,phase=0,blocked=false;
-    let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity;
+    let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false;
     function pass(a,b,vehicle=true){
       if(!world||!Number.isFinite(a)||!Number.isFinite(b))return false;
       const r=WorldScale.walkingRadius;
@@ -30,6 +40,7 @@ const WalkCamera = (() => {
         if(!world.walkable(a,b))return false;
         for(let i=0;i<8;i++){const t=i*Math.PI/4;if(!world.walkable(a+r*Math.cos(t),b+r*Math.sin(t)))return false;}
       }
+      if(world.blockedDisc&&world.blockedDisc(a,b,r))return false;
       return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b,r);
     }
     function spawn(a,b){
@@ -58,7 +69,7 @@ const WalkCamera = (() => {
       stop(){active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';},
       suspend(){pending=move=speed=bob=0;},
       heading(deg,kind='compass',time=0){
-        if(!active||!Number.isFinite(deg)||deg<0||deg>360)return false;
+        if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor)return false;
         if(kind==='browser'&&source==='native'&&time-lastSensor<2000)return false;
         raw=wrap(deg*RAD);source=kind;lastSensor=time;
         if(follow)target=wrap(raw+offset);
@@ -75,15 +86,22 @@ const WalkCamera = (() => {
       toggleCompass(){
         follow=!follow;offset=0;if(follow&&raw!==null)target=raw;return follow;
       },
+      setReducedMotion(on){reducedMotion=!!on;return reducedMotion;},
       manual(dir){move=active?clamp(Number(dir)||0,-1,1):0;},
       steps(n){
         // Native counters can deliver batches after a pause. Never replay a
         // backlog as a camera teleport; the reward ledger is independent.
         if(active&&Number.isInteger(n)&&n>0&&n<=4)pending=Math.min(MAX_PENDING,pending+n*STRIDE);
       },
-      update(dt){
+      update(dt,now=performance.now()){
         if(!active||!Number.isFinite(dt)||dt<=0)return;
         dt=Math.min(.10,dt);
+        // A stopped sensor must not remain reported as the active heading
+        // source. Keep the last camera direction, then let touch look take
+        // over without applying future manual deltas as compass offsets.
+        if(source!=='manual'&&Number.isFinite(now)&&now-lastSensor>=SENSOR_STALE_MS){
+          raw=null;source='manual';follow=false;offset=0;
+        }
         heading=wrap(heading+delta(heading,target)*(1-Math.exp(-dt*12)));
         const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(pending>1e-5?WorldScale.toTiles(WorldScale.stepWalkMetresPerSecond):0);
         speed+=(desired-speed)*(1-Math.exp(-dt*14));
@@ -102,14 +120,26 @@ const WalkCamera = (() => {
             blocked=true;speed=0;pending=0;
           }
         }
-        const desiredBob=blocked||Math.abs(s)<1e-6?0:Math.sin(phase)*.007;
+        const desiredBob=reducedMotion||blocked||Math.abs(s)<1e-6?0:Math.sin(phase)*.007;
         bob+=(desiredBob-bob)*(1-Math.exp(-dt*15));
       },
       get active(){return active;},
-      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending,sensorTime:lastSensor};}
+      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending,sensorTime:lastSensor,reducedMotion};}
     };
   }
-  return {create,browserHeading,EYE,STRIDE};
+  function loadReducedMotionPreference(storage,systemDefault=false){
+    try{
+      const value=storage&&storage.getItem(MOTION_PREFERENCE_KEY);
+      if(value==='1')return true;
+      if(value==='0')return false;
+    }catch(e){/* private mode / unavailable storage: use system default */}
+    return !!systemDefault;
+  }
+  function saveReducedMotionPreference(storage,value){
+    try{if(!storage)return false;storage.setItem(MOTION_PREFERENCE_KEY,value?'1':'0');return true;}
+    catch(e){return false;}
+  }
+  return {create,browserHeading,discHitsRect,loadReducedMotionPreference,saveReducedMotionPreference,EYE,STRIDE};
 })();
 const SofiaWalk = WalkCamera.create();
 if(typeof window!=='undefined'){

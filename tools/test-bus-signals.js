@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {prefix,code}=require('./traffic-fixture-harness');
+const {Game,Drivers}=new Function(prefix+code+'\nreturn {Game,Drivers};')();
+
+const route=(points)=>{const cum=[0];for(let i=1;i<points.length;i++)cum.push(cum.at(-1)+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));return {pts:points,cum,len:cum.at(-1)};};
+const right=route([[0,0],[1,0],[1,1]]),left=route([[0,0],[1,0],[1,-1]]),straight=route([[0,0],[1,0],[2,0]]),denseRight=route([[0,0],[.2,0],[.4,0],[.6,0],[.8,0],[1,0],[1,.2],[1,.4]]);
+assert.equal(Drivers.__busTurnIntent({r:right,s:.5,dir:1}),1,'right turn intent missing');
+assert.equal(Drivers.__busTurnIntent({r:left,s:.5,dir:1}),-1,'left turn intent missing');
+assert.equal(Drivers.__busTurnIntent({r:straight,s:.5,dir:1}),0,'straight path signaled a turn');
+assert.equal(Drivers.__busTurnIntent({r:denseRight,s:.4,dir:1}),1,'dense straight route samples hid an approaching turn');
+assert.equal(Drivers.__busTurnIntent({r:right,s:.05,dir:1}),0,'far-ahead turn signaled too early');
+assert.equal(Drivers.__busTurnIntent({r:right,s:1.5,dir:-1}),-1,'reverse route turn sign is wrong');
+
+const g=new Game(),R={g,peds:[],networkTrams:[],nearPeds:()=>[],onCarriageway:()=>false};
+Drivers.update(.05,R);
+const bus=Drivers.buses.find(b=>b.r?.len>4);assert(bus,'real simulated bus fixture missing');
+Drivers.buses.splice(0,Drivers.buses.length,bus);
+Object.assign(bus,{s:1,v:.42,dir:1,wait:0,layover:0,retired:false,fadeRemaining:0,fadeInRemaining:0,bay:0,braking:false,turn:0,blink:0,junctions:new Set()});
+const pose=Drivers.placeBus(bus),ux=Math.cos(pose.ang),uy=Math.sin(pose.ang);
+const pedestrian={x:pose.x+ux*.15,y:pose.y+uy*.15,state:'walk',gone:false,boarding:false};
+R.nearPeds=()=>[pedestrian];Drivers.__tickOfflineBus(.05,R);
+assert.equal(bus.s,1,'bus moved through a pedestrian in its swept corridor');
+assert.equal(bus.braking,true,'bus did not publish braking state for its blocked movement');
+R.nearPeds=()=>[];Drivers.__tickOfflineBus(.05,R);
+assert(bus.s>1,'bus did not resume after the corridor cleared');
+assert.equal(bus.braking,false,'bus retained brake lamps after resuming');
+
+const root=path.resolve(__dirname,'../game/js');
+const gl=fs.readFileSync(path.join(root,'render3d.js'),'utf8');
+const canvas=fs.readFileSync(path.join(root,'render.js'),'utf8');
+const busBody=gl.slice(gl.indexOf('function busBody('),gl.indexOf('/* the graph fleet',gl.indexOf('function busBody(')));
+assert.match(busBody,/busSignals\(F,L,W,[^,]+,b,lit\)/,'3D bus lamps absent from a body path');
+assert.match(busBody,/busSignals\(F,L,W,\.075,b,lit\)/,'3D lamp belt is not on the lower body panel');
+assert.match(busBody,/function busSignals\(F,L,W,belt,b,lit\)/,'3D bus signal geometry missing');
+assert.match(busBody,/b\.braking\?rgb\('#ff2820'\)/,'3D brake lamps do not use shared brake state');
+assert.match(busBody,/b\.blink>\.5&&b\.turn/,'3D turn lamps do not use shared turn state');
+assert.match(busBody,/v-W\*\.09,v\+W\*\.09/,'3D rear light boxes exceed the measured body width');
+const draw=canvas.slice(canvas.indexOf('drawRealTraffic()'),canvas.indexOf('drawParkingBays('));
+assert.equal((draw.match(/drawBusLamps\(bus,sx,sy,a,p\.ang,opacity\)/g)||[]).length,2,'Canvas signal lamps are not drawn on both actor representations');
+assert.match(draw,/VehicleGeometry\.size\(bus\.kind==='trolleybus'\?'trolleybus':'bus'\)/,'Canvas lamp placement ignores the shared actor dimensions');
+assert.match(draw,/Math\.max\(\.8,\.19\*z\)/,'Canvas lamp radius is not bounded to the display scale');
+assert.match(draw,/bus\.braking\?'#ff2820'/,'Canvas brake lamps do not use shared brake state');
+assert.match(draw,/bus\.blink>\.5&&bus\.turn/,'Canvas turn lamps do not use shared turn state');
+assert.match(draw,/side\*dim\.w\*\.72/,'Canvas indicators are offset beyond the actual bus width');
+assert.match(draw,/u<0&&v<0/,'Canvas rear-left indicator does not clear the sprite trim seam');
+
+console.log('Bus lighting contracts passed:',{turns:['right','left','straight','reverse'],blockedBrake:true,resumeClearsBrake:true,canvasAndWebgl:true});

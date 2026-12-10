@@ -173,6 +173,13 @@ function resGlyph(c, res, x, y, s) {
   c.restore();
 }
 
+/* Advance the one wet-surface state from the shared visual simulation.
+   Canvas and WebGL read it without owning camera-specific transitions. */
+function weatherSurfaceStep(value, target, dt) {
+  const seconds = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
+  return value + (target - value) * (1 - Math.exp(-3.70805020110221 * seconds));
+}
+
 class Renderer {
   constructor(canvas, game) {
     this.cv = canvas;
@@ -199,6 +206,7 @@ class Renderer {
     this.stars = [];
     this.weatherParts = [];
     this.snow = 0;
+    this.wet = 0;
     this.strikeIn = 2.5;
     this.flash = 0;
     this.bolt = null;
@@ -333,7 +341,9 @@ class Renderer {
   separatePeds(dt) {
     const R = PED_R * 2, max = dt * .60;
     for (const p of this.peds) {
-      if (p.state === 'inside' || p.boarding) continue;   // boarders are obstacles, not shoved
+      // Crossing claims protect a narrow swept corridor. A crowd nudge must
+      // not move its owner outside that corridor, even while on the road.
+      if (p.state === 'inside' || p.boarding || p.crossingJunction) continue;
       /* someone standing on their own spot is barely nudged, not shoved off it */
       const settled = Math.hypot(p.tx - p.x, p.ty - p.y) < .3;
       for (const q of this.nearPeds(p.x, p.y, R, p)) {
@@ -371,14 +381,10 @@ class Renderer {
   /* is a vehicle close enough that stepping out now would make it brake? */
   vehicleNear(x, y, r) {
     if (typeof Drivers !== 'undefined') {
-      for (const c of Drivers.fleet) {
-        const p = Drivers.place(c);
-        if (Math.hypot(x - p.x, y - p.y) < r) return true;
-      }
-      for (const b of Drivers.visibleBuses) {
-        if(b.layover>0)continue;
-        const p = Drivers.placeBus(b);
-        if (Math.hypot(x - p.x, y - p.y) < r + .5) return true;
+      if(Drivers.nearbyVehicles){if(Drivers.nearbyVehicles(x,y,r).some(q=>q.actor.parking?.phase!=='parked'))return true;}
+      else{
+        for(const c of Drivers.fleet){const p=Drivers.place(c);if(Math.hypot(x-p.x,y-p.y)<r)return true;}
+        for(const b of Drivers.visibleBuses){if(b.layover>0)continue;const p=Drivers.placeBus(b);if(Math.hypot(x-p.x,y-p.y)<r+.5)return true;}
       }
     }
     for (const c of this.cars) {
@@ -403,16 +409,11 @@ class Renderer {
   vehicleAt(x, y, radius=null) {
     const hit=(kind,px,py,ang)=>radius===null?VehicleGeometry.contains(kind,x,y,px,py,ang):VehicleGeometry.intersectsDisc(kind,x,y,radius,px,py,ang);
     if (typeof Drivers !== 'undefined') {
-      for (const c of Drivers.fleet) {
-        const p = Drivers.place(c);
-        const dx=x-p.x,dy=y-p.y,ux=Math.cos(p.ang),uy=Math.sin(p.ang);
-        if(hit(c.kind,p.x,p.y,p.ang))return true;
-      }
-      for (const b of Drivers.visibleBuses) {
-        if(b.layover>0)continue;
-        const p = Drivers.placeBus(b);
-        const dx=x-p.x,dy=y-p.y;
-        if(hit('bus',p.x,p.y,p.ang))return true;
+      if(Drivers.nearbyVehicles){
+        for(const q of Drivers.nearbyVehicles(x,y,radius===null?0:radius))if(hit(q.kind,q.p.x,q.p.y,q.p.ang))return true;
+      }else{
+        for(const c of Drivers.fleet){const p=Drivers.place(c);if(hit(c.kind,p.x,p.y,p.ang))return true;}
+        for(const b of Drivers.visibleBuses){if(b.layover>0)continue;const p=Drivers.placeBus(b);if(hit('bus',p.x,p.y,p.ang))return true;}
       }
     }
     for (const c of this.cars) {
@@ -624,7 +625,17 @@ class Renderer {
     // pedestrians
     this.buildPedGrid();
     for (const p of this.peds) {
-      if (p.boarding && (Math.hypot(p.tx - p.x, p.ty - p.y) < .1 || (p.boardT = (p.boardT || 0) + dt) > 4)) { p.gone = true; continue; }
+      if(p.boarding){
+        // A live same-service observation can suppress the simulated bus
+        // between frames. Check it before completing the boarding event.
+        const bus=p.boardingVehicle;
+        if(bus&&(bus.retired||bus.wait<=0||!Drivers.visibleBuses.includes(bus)))this.cancelBoarding(p);
+        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.1){p.gone=true;continue;}
+        if(p.boarding){
+          p.boardT=(p.boardT||0)+dt;
+          if(p.boardT>4)this.cancelBoarding(p);
+        }
+      }
       const x=p.x,y=p.y;
       this.updatePed(p,dt);
       const moved=Math.hypot(p.x-x,p.y-y),speed=moved/Math.max(.001,dt);
@@ -655,17 +666,11 @@ class Renderer {
         const p=this.walkPoint(a);this.peds.push(this.makePed(p.x,p.y));
       }
     }
-    // snow lying on the ground: cold enough, or actually snowing
-    const sw = this.g.liveWeather;
-    let snowTarget = 0;
-    if (sw) {
-      if (sw.kind === 'snow') snowTarget = 1;
-      else if (typeof sw.temp === 'number') {
-        snowTarget = sw.temp <= 0 ? 1 : sw.temp <= 2 ? .6 : sw.temp <= 4 ? .25 : 0;
-      }
-    }
-    if (this.g.weather === 'snow') snowTarget = Math.max(snowTarget, 1);
+    // Cold alone does not create snow; use the shared snowfall state.
+    const snowTarget = this.g.weather === 'snow' ? 1 : 0;
     this.snow += (snowTarget - this.snow) * Math.min(1, dt * 1.4);
+    const wetTarget = this.g.weather === 'rain' || this.g.weather === 'storm' ? 1 : 0;
+    this.wet = weatherSurfaceStep(this.wet, wetTarget, dt);
 
     Drivers.update(dt, this);
 
@@ -958,20 +963,43 @@ class Renderer {
   drawRealTraffic() {
     const fl = Drivers.fleet;
     const c = this.ctx, z = this.z, r = this.visibleRange();
+    const drawBusLamps=(bus,sx,sy,angle,worldAngle,opacity)=>{
+      const dim=VehicleGeometry.size(bus.kind==='trolleybus'?'trolleybus':'bus');
+      const ux=Math.cos(worldAngle),uy=Math.sin(worldAngle),vx=uy,vy=-ux;
+      const scaleX=HW*z,scaleY=this.hh*z;
+      const lx=(ux-uy)*scaleX,ly=(ux+uy)*scaleY;
+      const wx=(vx-vy)*scaleX,wy=(vx+vy)*scaleY;
+      const lampY=dim.h*WorldScale.vehicleHeightFactor(bus.kind==='trolleybus'?'trolleybus':'bus')*.24*64*z;
+      c.save();c.globalAlpha*=opacity;
+      const lamp=(u,v,color)=>{
+        const seam=u<0&&v<0,px=seam ? .5*z : 0,py=seam ? 3*z : 0;
+        c.fillStyle=color;c.beginPath();
+        c.arc(sx+lx*u+wx*v+px,sy+ly*u+wy*v-lampY+py,Math.max(.8,.19*z),0,Math.PI*2);c.fill();
+      };
+      for(const side of [-1,1]){
+        lamp(dim.l*.88,side*dim.w*.62,this.nf>.3?'#fff0c6':'#b8c2c8');
+        lamp(-dim.l*.88,side*dim.w*.62,bus.braking?'#ff2820':'#963b36');
+      }
+      if(bus.blink>.5&&bus.turn){const side=bus.turn>0?1:-1;for(const u of [-dim.l*.88,dim.l*.88])lamp(u,side*dim.w*.72,'#ffad32');}
+      c.restore();
+    };
     for (const car of fl) {
       const p = Drivers.place(car);
       if (p.x < r.x0 - 2 || p.x > r.x1 + 2 || p.y < r.y0 - 2 || p.y > r.y1 + 2) continue;
       const sx = (p.x - p.y) * HW * z + this.cam.x;
       const sy = (p.x + p.y) * this.hh * z + this.cam.y;
       const kind=car.kind||'sedan',profile=SofiaVehicles.variant(kind,car.variant);
+      const bodyAngle=Math.atan2((Math.cos(p.ang)+Math.sin(p.ang))*this.hh,(Math.cos(p.ang)-Math.sin(p.ang))*HW);
+      c.save();
+      c.globalAlpha*=Drivers.carOpacity(car);
       if(z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle(kind,profile,car.col,Math.PI/2-p.ang,this.pitch,this.nf>.4),sx,sy,z)){
-        if(car.blink>.5){c.fillStyle='#ffb03a';c.beginPath();c.arc(sx,sy-2*z,1*z,0,Math.PI*2);c.fill();}
-        continue;
+        if(car.blink>.5&&car.turn){const rx=(-Math.sin(p.ang)-Math.cos(p.ang))*HW,ry=(-Math.sin(p.ang)+Math.cos(p.ang))*this.hh,n=Math.hypot(rx,ry)||1;c.fillStyle='#ffb03a';c.beginPath();c.arc(sx+car.turn*rx/n*2*z,sy-2*z+car.turn*ry/n*2*z,1*z,0,Math.PI*2);c.fill();}
+        if(car.braking){const bx=sx-Math.cos(bodyAngle)*.22*z,by=sy-Math.sin(bodyAngle)*.22*z;c.fillStyle='#ff4939';for(const side of [-1,1]){c.beginPath();c.arc(bx+Math.sin(bodyAngle)*side*1.5*z,by-Math.cos(bodyAngle)*side*1.5*z,1.4*z,0,Math.PI*2);c.fill();}}
+        c.restore();continue;
       }
       const len = (car.kind === 'semi' ? 9 : car.kind === 'van' ? 6.4 : 4.6) / 25;
       const wid = 1.85 / 25;
-      const a = Math.atan2((Math.cos(p.ang)+Math.sin(p.ang))*this.hh,(Math.cos(p.ang)-Math.sin(p.ang))*HW);
-      c.save();
+      const a = bodyAngle;
       c.translate(sx, sy);
       c.rotate(a);
       c.scale(z, z * .62);
@@ -984,28 +1012,34 @@ class Renderer {
       c.fill();
       c.fillStyle = 'rgba(30,34,44,.55)';
       c.fillRect(-len * HW * .18, -wid * HW * .82, len * HW * .62, wid * HW * 1.64);
-      if (car.blink > .5) {
+      if (car.blink > .5 && car.turn) {
         c.fillStyle = '#ffb03a';
-        const bx = car.turn > 0 ? len * HW * .72 : -len * HW * .86;
-        c.beginPath(); c.arc(bx, -wid * HW * .78, 1.7 * z, 0, 6.2832); c.fill();
-        c.beginPath(); c.arc(bx, wid * HW * .78, 1.7 * z, 0, 6.2832); c.fill();
+        const by = car.turn * wid * HW * .78;
+        c.beginPath(); c.arc(len * HW * .86, by, 1.7 * z, 0, 6.2832); c.fill();
+        c.beginPath(); c.arc(-len * HW * .86, by, 1.7 * z, 0, 6.2832); c.fill();
       }
+      if(car.braking){c.fillStyle='#ff2820';c.beginPath();c.arc(-len*HW*.9,-wid*HW*.7,1.5*z,0,6.2832);c.arc(-len*HW*.9,wid*HW*.7,1.5*z,0,6.2832);c.fill();}
       c.restore();
     }
     /* the buses, with their line number on the roof so a 94 is a 94 */
     for (const bus of Drivers.visibleBuses) {
-      if(bus.layover>0)continue;
       const p = Drivers.placeBus(bus);
       if (p.x < r.x0 - 3 || p.x > r.x1 + 3 || p.y < r.y0 - 3 || p.y > r.y1 + 3) continue;
       const sx = (p.x - p.y) * HW * z + this.cam.x;
       const sy = (p.x + p.y) * this.hh * z + this.cam.y;
       const kind=bus.kind==='trolleybus'?'trolleybus':'bus',profile=SofiaVehicles.transitProfile(kind,bus.id??bus.num??bus.route??bus.trip??'');
-      if(z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle(kind,profile,null,Math.PI/2-p.ang,this.pitch,this.nf>.4),sx,sy,z)){
-        c.save();c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(bus.num),sx,sy-9*z);c.restore();continue;
+      const opacity=Drivers.busOpacity(bus);if(opacity<=0)continue;
+      const a = Math.atan2((Math.cos(p.ang)+Math.sin(p.ang))*this.hh,(Math.cos(p.ang)-Math.sin(p.ang))*HW);
+      if(z>=.9){
+        c.save();c.globalAlpha*=opacity;
+        if(SofiaActorSprites.draw(c,SofiaActorSprites.vehicle(kind,profile,null,Math.PI/2-p.ang,this.pitch,this.nf>.4),sx,sy,z)){
+          c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(bus.num),sx,sy-9*z);drawBusLamps(bus,sx,sy,a,p.ang,opacity);c.restore();continue;
+        }
+        c.restore();
       }
       const len = 12 / 25, wid = 2.5 / 25;
-      const a = Math.atan2((Math.cos(p.ang)+Math.sin(p.ang))*this.hh,(Math.cos(p.ang)-Math.sin(p.ang))*HW);
       c.save();
+      c.globalAlpha*=opacity;
       c.translate(sx, sy);
       c.rotate(a);
       c.scale(z, z * .62);
@@ -1028,8 +1062,24 @@ class Renderer {
         c.fillText(bus.num, 0, -wid * HW * 2.1 / .62);
         c.restore();
       }
-      c.restore();
+      c.restore();drawBusLamps(bus,sx,sy,a,p.ang,opacity);
     }
+  }
+
+  drawParkingBays(r){
+    const c=this.ctx;
+    c.save();
+    c.strokeStyle='#e3dbc6';
+    c.lineWidth=Math.max(.6,this.z*.7);
+    c.beginPath();
+    for(const bay of Drivers.parkingBays){
+      if(bay.x<r.x0||bay.x>r.x1||bay.y<r.y0||bay.y>r.y1)continue;
+      for(const [a,b] of bay.marks){
+        const p=this.worldToScreen(...a,0),q=this.worldToScreen(...b,0);
+        c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);
+      }
+    }
+    c.stroke();c.restore();
   }
 
   drawRailNetwork(r) {
@@ -1052,12 +1102,13 @@ class Renderer {
 
   drawNetworkTram(t) {
     const c=this.ctx,z=this.z,p=this.worldToScreen(t.x,t.y,0);
+    const opacity=Number.isFinite(t.handoffOpacity)?Math.max(0,Math.min(1,t.handoffOpacity)):1;
     const profile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
-    if(z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle('tram',profile,null,Math.atan2(t.dx,t.dy),this.pitch,this.nf>.4),p.x,p.y,z)){
+    if(opacity>=.999&&z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle('tram',profile,null,Math.atan2(t.dx,t.dy),this.pitch,this.nf>.4),p.x,p.y,z)){
       c.save();c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(t.num),p.x,p.y-12*z);c.restore();return;
     }
     const a=Math.atan2((t.dx+t.dy)*this.hh,(t.dx-t.dy)*HW),L=HW*z*.65,W=HW*z*.17;
-    c.save();c.translate(p.x,p.y);c.rotate(a);
+    c.save();c.globalAlpha*=opacity;c.translate(p.x,p.y);c.rotate(a);
     c.fillStyle=t.color||'#e4a247';c.fillRect(-L,-W,L*2,W*2);
     c.fillStyle='#374955';c.fillRect(-L*.78,-W*.72,L*1.56,W*.65);
     c.fillStyle='#f0e2c6';c.fillRect(-L*.82,W*.28,L*1.64,W*.42);
@@ -1068,11 +1119,19 @@ class Renderer {
 
   drawCustomStreets(r) {
     const c=this.ctx,g=this.g;
+    const connections=StreetGeometry.paintedConnections(g);
     for(let y=Math.max(0,r.y0);y<=Math.min(GRID-1,r.y1);y++)for(let x=Math.max(0,r.x0);x<=Math.min(GRID-1,r.x1);x++){
-      const v=StreetGeometry.custom(g,x,y);if(!v)continue;
-      c.beginPath();
-      for(const [i,j] of [[x,y],[x+1,y],[x+1,y+1],[x,y+1]]){const p=this.worldToScreen(i,j,0);c.lineTo(p.x,p.y);}
-      c.closePath();c.fillStyle=v===2?'#c4a765':'#54565a';c.fill();
+      const v=StreetGeometry.custom(g,x,y);
+      if(v){
+        c.beginPath();
+        for(const [i,j] of [[x,y],[x+1,y],[x+1,y+1],[x,y+1]]){const p=this.worldToScreen(i,j,0);c.lineTo(p.x,p.y);}
+        c.closePath();c.fillStyle=v===2?'#c4a765':'#54565a';c.fill();
+      }
+      for(const {points} of connections.tiles.get(g.idx(x,y))||[]){
+        c.beginPath();
+        for(const [px,py] of points){const p=this.worldToScreen(px,py,0);c.lineTo(p.x,p.y);}
+        c.closePath();c.fillStyle='#54565a';c.fill();
+      }
     }
   }
 
@@ -1126,8 +1185,8 @@ class Renderer {
     if (g.rival) this.drawRivalLand(r);
   }
 
-  /* the fog over land the player has not unlocked; drawn after the real
-     roads so a street in the fog is fogged like the ground under it */
+  /* Mist marks land the player has not unlocked; the physical transport
+     network remains visible over it throughout the board. */
   drawMist(r) {
     const c = this.ctx, g = this.g, z = this.z;
     const bl = Math.max(1, 1.4 * z);
@@ -1349,7 +1408,10 @@ class Renderer {
     for(let iy=Math.floor(y-r);iy<=Math.floor(y+r);iy++)for(let ix=Math.floor(x-r);ix<=Math.floor(x+r);ix++){
       const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(iy-y,0,y-iy-1);
       if(dx*dx+dy*dy>r*r)continue;
-      if(!this.walkable(ix+.5,iy+.5)||g.rival&&g.rival.has(ix,iy))return false;
+      // Rival ownership limits construction, not physical access. Camera
+      // collision is against occupied/blocked geometry; building footprints
+      // are supplied by the first-person world adapter.
+      if(!this.walkable(ix+.5,iy+.5))return false;
     }
     return true;
   }
@@ -1448,20 +1510,137 @@ class Renderer {
     }
     return result;
   }
+  crossingCurbGoal(p,tx,ty,maxDistance){
+    // An errand may target the carriageway after a map change. Pick a legal
+    // reachable point within the existing arrival tolerance; retain the
+    // original destination and let ordinary movement/vehicle checks apply.
+    let best=null,score=Infinity;
+    for(let d=.025;d<=maxDistance+1e-8;d+=.025){
+      for(let i=0;i<24;i++){
+        const a=i*Math.PI/12,x=tx+Math.cos(a)*d,y=ty+Math.sin(a)*d;
+        if(this.onCarriageway(x,y)||this.onTrack(x,y)||!this.walkable(x,y)||!this.pedLineClear(p.x,p.y,x,y))continue;
+        const q=d+Math.hypot(x-p.x,y-p.y)*.04;
+        if(q<score){score=q;best={x,y};}
+      }
+      if(best)break;
+    }
+    return best;
+  }
+  crossingEmergencyGoal(p){
+    for(let d=.10;d<=2.000001;d+=.10)for(let i=0;i<32;i++){
+      const a=i*Math.PI/16,x=p.x+Math.cos(a)*d,y=p.y+Math.sin(a)*d;
+      if(p.clearanceVehicle&&!Drivers.passengerMovingOutward(p,p.x+Math.cos(a)*.01,p.y+Math.sin(a)*.01,p.clearanceVehicle))continue;
+      if(this.walkable(x,y)&&!this.onCarriageway(x,y)&&!this.onTrack(x,y)&&this.pedLineClear(p.x,p.y,x,y))return {x,y};
+    }
+    return null;
+  }
+  crossingStepIntersects(p,x,y,railProbe=null){
+    const a={x:p.x,y:p.y},b={x,y},step=Math.hypot(x-p.x,y-p.y);
+    if(step<1e-12)return false;
+    const dist=(a,b,c,d)=>{
+      const rx=b.x-a.x,ry=b.y-a.y,sx=d.x-c.x,sy=d.y-c.y,den=rx*sy-ry*sx;
+      if(den!==0){const t=((c.x-a.x)*sy-(c.y-a.y)*sx)/den,u=((c.x-a.x)*ry-(c.y-a.y)*rx)/den;if(t>=0&&t<=1&&u>=0&&u<=1)return 0;}
+      const point=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l)):0;return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);};
+      return Math.min(point(a,c,d),point(b,c,d),point(c,a,b),point(d,a,b));
+    };
+    const x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y);
+    for(const s of StreetGeometry.nearby(x0-.6,y0-.6,x1+.6,y1+.6)){
+      if(StreetGeometry.motorRoad(s.r)&&dist(a,b,{x:s.a[0],y:s.a[1]},{x:s.b[0],y:s.b[1]})<=s.w/2+1e-8)return true;
+    }
+    const links=new Set(),tiles=StreetGeometry.paintedConnections(this.g).tiles;
+    for(let ix=Math.max(0,Math.floor(x0));ix<=Math.min(GRID-1,Math.floor(x1));ix++)for(let iy=Math.max(0,Math.floor(y0));iy<=Math.min(GRID-1,Math.floor(y1));iy++){
+      if(StreetGeometry.custom(this.g,ix,iy)===1&&StreetGeometry.clip([a.x,a.y],[b.x,b.y],ix,iy,ix+1,iy+1))return true;
+      for(const entry of tiles.get(this.g.idx(ix,iy))||[])links.add(entry.link);
+    }
+    for(const link of links)if(dist(a,b,{x:link.a[0],y:link.a[1]},{x:link.b[0],y:link.b[1]})<=StreetGeometry.paintedLinkRadius+1e-8)return true;
+    // Distance to a set is 1-Lipschitz. If the nearest rail is farther than
+    // the entire step plus its half-width, this step cannot touch any rail.
+    const nearest=railProbe&&railProbe.x===a.x&&railProbe.y===a.y?railProbe.near:RailGeometry.nearest(a.x,a.y);
+    if(nearest&&nearest.d<=RailGeometry.HALF_BED+step+1e-8)for(const e of RailGeometry.edges()){
+      if(dist(a,b,{x:e.a[0],y:e.a[1]},{x:e.b[0],y:e.b[1]})<=RailGeometry.HALF_BED+1e-8)return true;
+    }
+    return false;
+  }
+  crossingMovement(p,tx,ty){
+    // Build an immutable route slice only when entering a road, using the
+    // same indexed continuous and painted carriageway query as motion.
+    const remaining=p.path?.length?p.path:[{x:tx,y:ty}];
+    const key=remaining.map(v=>v.x+','+v.y).join(';'),rev=this.g.roadRevision;
+    const cached=p.crossingCache;
+    if(cached&&cached.key===key&&cached.rev===rev&&Math.hypot(p.x-cached.x,p.y-cached.y)<.025)return cached.movement;
+    const path=[{x:p.x,y:p.y},...remaining];
+    const remember=movement=>(p.crossingCache={key,rev,x:p.x,y:p.y,movement},movement);
+    const points=[];let entered=false,previous=path[0];
+    const add=q=>{
+      const n=points.length;
+      if(n>1){const a=points[n-2],b=points[n-1],ux=b.x-a.x,uy=b.y-a.y,vx=q.x-b.x,vy=q.y-b.y;
+        if(Math.abs(ux*vy-uy*vx)<1e-8&&ux*vx+uy*vy>=0){points[n-1]=q;return;}}
+      points.push(q);
+    };
+    for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i],len=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(1,Math.ceil(len/.025));
+      for(let j=1;j<=steps;j++){
+        const t=j/steps,q={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t},road=this.onCarriageway(q.x,q.y)||this.onTrack(q.x,q.y);
+        if(!entered&&road){entered=true;add(previous);add(q);}
+        else if(entered){add(q);if(!road)return remember({radius:.14,points,segments:points.slice(1).map((v,k)=>[points[k],v])});}
+        previous=q;
+      }
+    }
+    return remember(null);
+  }
   moveTo(p,tx,ty,dt,tol) {
-    const finalDist=Math.hypot(tx-p.x,ty-p.y);
-    if(finalDist<(tol||.1)){p.vx=p.vy=0;return finalDist;}
+    if(p.boardingVehicle&&(p.boardingVehicle.retired||p.boardingVehicle.wait<=0||!Drivers.visibleBuses.includes(p.boardingVehicle))){
+      this.cancelBoarding(p);tx=p.tx;ty=p.ty;
+    }
+    if(p.accessGoal&&(Math.hypot(p.accessGoal.tx-tx,p.accessGoal.ty-ty)>1e-6||p.accessGoal.rev!==this.g.roadRevision||this.onCarriageway(p.accessGoal.x,p.accessGoal.y)||this.onTrack(p.accessGoal.x,p.accessGoal.y)||!this.walkable(p.accessGoal.x,p.accessGoal.y))){p.accessGoal=null;p.path=null;}
+    if(!p.crossingJunction&&!p.boarding&&!(p.off>0)&&(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y))){
+      const exit=this.crossingEmergencyGoal(p),movement=exit?this.crossingMovement({...p,path:[exit]},exit.x,exit.y):null;
+      const point={x:p.x,y:p.y};
+      Drivers.recoverPedestrianCrossing(p,movement||{radius:.14,points:[point,point],segments:[[point,point]]});
+      p.emergencyExit=movement?exit:null;p.emergencyStationary=!movement;p.emergencyRetry=.7;
+      if(movement){p.path=[exit];p.pathTX=tx;p.pathTY=ty;}
+    }
+    if(p.emergencyStationary&&p.crossingEmergencyId){
+      p.emergencyRetry=(p.emergencyRetry||0)-dt;
+      if(p.emergencyRetry<=0){
+        p.emergencyRetry=.7;const exit=this.crossingEmergencyGoal(p),point={x:p.x,y:p.y};
+        const movement=exit?(this.crossingMovement({...p,path:[exit]},exit.x,exit.y)||(p.clearanceVehicle&&!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)?{radius:.14,points:[point,exit],segments:[[point,exit]]}:null)):null;
+        if(movement){Drivers.recoverPedestrianCrossing(p,movement);p.emergencyStationary=false;p.emergencyExit=exit;p.path=[exit];p.pathTX=tx;p.pathTY=ty;}
+      }
+      if(p.emergencyStationary){Drivers.updatePedestrianCrossing(p,true);p.vx=p.vy=0;p.waitFor='traffic';return Math.max(.30,Math.hypot(tx-p.x,ty-p.y));}
+    }
+    const goal=p.emergencyExit||p.accessGoal||{x:tx,y:ty};
+    const targetDist=Math.hypot(tx-p.x,ty-p.y),goalDist=Math.hypot(goal.x-p.x,goal.y-p.y);
+    // Always report physical distance to the original target: queue and bus
+    // boarding transitions have their own distinct arrival tolerances.
+    const finalDist=p.crossingMovement?Math.max(.30,targetDist):targetDist;
+    const arrival=p.state==='queue'?.14:p.boarding?.10:.28;
+    const proxyOffset=p.accessGoal?Math.hypot(goal.x-tx,goal.y-ty):0;
+    const goalTolerance=p.accessGoal?Math.min(tol||.1,Math.max(.005,arrival-proxyOffset-.005)):(tol||.1);
+    if(!p.crossingMovement&&goalDist<goalTolerance){p.vx=p.vy=0;return finalDist;}
     p.replan=Math.max(0,(p.replan||0)-dt);
     const changed=p.pathTX===undefined||Math.hypot(tx-p.pathTX,ty-p.pathTY)>.15;
     if(changed||!p.path||(!p.path.length&&p.replan<=0)){
-      p.path=this.pedRoute(p,tx,ty);p.pathTX=tx;p.pathTY=ty;p.replan=.7;
+      p.path=this.pedRoute(p,goal.x,goal.y);p.pathTX=tx;p.pathTY=ty;p.replan=.7;
     }
     while(p.path.length>1&&Math.hypot(p.path[0].x-p.x,p.path[0].y-p.y)<.13)p.path.shift();
-    const q=p.path[0]||{x:tx,y:ty};
+    let q=p.path[0]||{x:tx,y:ty};
+    // While crossing, keep following the reserved route even if a replan or
+    // crowd steering proposes a different destination.
+    if(p.crossingMovement?.segments?.length){
+      const segments=p.crossingMovement.segments;
+      let i=Math.min(p.crossingSegment||0,segments.length-1);
+      while(i<segments.length-1){const [a,b]=segments[i],dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;
+        if(!l||((p.x-a.x)*dx+(p.y-a.y)*dy)/l>=.98)i++;else break;}
+      p.crossingSegment=i;q=segments[i][1];
+    }
     let dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);
     if(d<1e-5)return finalDist;
     dx/=d;dy/=d;
-    const inRoad=this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y);
+    const onRoad=this.onCarriageway(p.x,p.y);
+    const inRoad=onRoad||this.onTrack(p.x,p.y);
+    const railProbe=this._railProbe;
+    Drivers.updatePedestrianCrossing(p,inRoad);
     let speed=p.sp*(inRoad?1.18:1);
     const crowd=this.nearPeds(p.x+dx*.22,p.y+dy*.22,.38,p);
     let steer=0;
@@ -1481,10 +1660,38 @@ class Renderer {
       else if(this.walkable(p.x,ny))nx=p.x;
       else {nx=p.x;ny=p.y;p.path=null;}
     }
-    const entering=!inRoad&&(this.onCarriageway(nx,ny)||this.onTrack(nx,ny));
-    const enteringBlocked=entering&&this.vehicleNear(nx,ny,(p.wait||0)>2?.8:1.3);
-    const blocked=this.vehicleAt(nx,ny)||enteringBlocked;
-    if(!p.boarding&&!(p.off>0)&&blocked){
+    const inEnvelope=(movement,x,y)=>movement?.segments?.some(([a,b])=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/l)):0;return Math.hypot(x-a.x-t*dx,y-a.y-t*dy)<=.04;});
+    if((inRoad||p.boardingVehicle||p.clearanceVehicle)&&p.crossingMovement&&!inEnvelope(p.crossingMovement,nx,ny)){
+      // Lateral avoidance can otherwise pin an actor against the edge of
+      // the reservation forever. Try the reserved direction with the same
+      // obstacle and vehicle checks used by ordinary movement.
+      const rx=p.x+dx*step,ry=p.y+dy*step;
+      if(this.walkable(rx,ry)&&inEnvelope(p.crossingMovement,rx,ry)){nx=rx;ny=ry;p.vx=dx*speed;p.vy=dy*speed;}
+      else {nx=p.x;ny=p.y;}
+    }
+    const nextRoad=this.onCarriageway(nx,ny),nextTrack=this.onTrack(nx,ny);
+    const swept=!inRoad&&!nextRoad&&!nextTrack&&this.crossingStepIntersects(p,nx,ny,railProbe);
+    const entering=!inRoad&&(nextRoad||nextTrack||swept);
+    const enteringBlocked=entering&&!p.boardingVehicle&&this.vehicleNear(nx,ny,(p.wait||0)>2?.8:1.3);
+    const usesCrossing=!p.boarding&&!(p.off>0);
+    let movement=usesCrossing&&entering?this.crossingMovement(p,goal.x,goal.y):null;
+    // A tangent or narrow clipped fragment can begin and end between route
+    // samples. Reserve the entire actual step before traversing it.
+    if(usesCrossing&&entering&&!movement&&swept&&!nextRoad&&!nextTrack){
+      const a={x:p.x,y:p.y},b={x:nx,y:ny};movement={radius:.14,points:[a,b],segments:[[a,b]]};
+    }
+    if(usesCrossing&&entering&&!movement&&!p.accessGoal&&(this.onCarriageway(tx,ty)||this.onTrack(tx,ty))){
+      const safe=this.crossingCurbGoal(p,tx,ty,p.state==='queue'?.10:p.boarding?.075:.25);
+      if(safe){
+        p.accessGoal={...safe,tx,ty,rev:this.g.roadRevision};p.path=[safe];p.pathTX=tx;p.pathTY=ty;p.crossingCache=null;
+        p.vx=p.vy=0;p.waitFor='traffic';return Math.max(.30,finalDist);
+      }
+    }
+    const clearing=p.clearanceVehicle&&Drivers.passengerMovingOutward(p,nx,ny,p.clearanceVehicle);
+    const blocked=(p.boardingVehicle?!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this,p.boardingVehicle):p.clearanceVehicle?!clearing||!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this,p.clearanceVehicle):this.vehicleAt(nx,ny))||enteringBlocked||
+      (p.crossingEmergencyId&&!p.boardingVehicle&&!p.clearanceVehicle&&!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this))||
+      (usesCrossing&&entering&&(!movement||!inEnvelope(movement,nx,ny)||!Drivers.reservePedestrianCrossing(p,nx,ny,movement,this)));
+    if((!p.boarding&&!(p.off>0)||p.boardingVehicle)&&blocked){
       p.vx*=Math.exp(-dt*12);p.vy*=Math.exp(-dt*12);
       p.waitFor='traffic';p.wait=(p.wait||0)+dt;
       return finalDist;
@@ -1495,6 +1702,9 @@ class Renderer {
       const turn=a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-dt*10));
       p.fx=Math.cos(turn);p.fy=Math.sin(turn);
       p.x=nx;p.y=ny;p.ph=(p.ph+moved*(Math.PI*2/.32))%(Math.PI*2);
+      if(p.clearanceVehicle){const bus=p.clearanceVehicle,bp=Drivers.placeBus(bus);if(!VehicleGeometry.intersectsDisc(bus.kind,p.x,p.y,.1,bp.x,bp.y,bp.ang))p.clearanceVehicle=null;}
+      if((inRoad||swept)&&!nextRoad&&!nextTrack)Drivers.updatePedestrianCrossing(p,false);
+      if(p.crossingEmergencyId&&!nextRoad&&!nextTrack&&!p.clearanceVehicle&&!p.boardingVehicle)Drivers.updatePedestrianCrossing(p,false);
       p.wait=0;p.waitFor='';
     }else p.waitFor='';
     if(p.off>0)p.off=Math.max(0,p.off-dt);
@@ -1518,30 +1728,20 @@ class Renderer {
   /* the rails are as dangerous as the lanes: read the real rail grid */
   onTrack(x, y) {
     const q=RailGeometry.nearest(x,y);
+    this._railProbe={x,y,near:q};
     return !!q&&q.d<RailGeometry.HALF_BED;
   }
 
   /* a nudge back onto the pavement, used when someone ends up in the road */
   clearOfRoad(p,dt=.016) {
     if(!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y))return;
-    // A small bounded step, not a jump across a whole tile.
-    let target=null;
-    for(let radius=.12;radius<=1.2&&!target;radius+=.12){
-      for(let i=0;i<16;i++){
-        const a=i*Math.PI/8,x=p.x+Math.cos(a)*radius,y=p.y+Math.sin(a)*radius;
-        if(this.walkable(x,y)&&!this.onCarriageway(x,y)&&!this.onTrack(x,y)){target={x,y};break;}
-      }
-    }
-    if(!target)return;
-    const dx=target.x-p.x,dy=target.y-p.y,d=Math.hypot(dx,dy),s=Math.min(d,dt*.65);
-    const x=p.x+dx/d*s,y=p.y+dy/d*s;
-    if(this.walkable(x,y)){p.x=x;p.y=y;}
+    this.moveTo(p,p.x,p.y,dt,.01);
   }
 
   onCarriageway(x,y){
     const ix=Math.floor(x),iy=Math.floor(y);
     if(ix<0||iy<0||ix>=GRID||iy>=GRID)return false;
-    return StreetGeometry.carriageway(x,y)||StreetGeometry.custom(this.g,ix,iy)===1;
+    return StreetGeometry.carriageway(x,y)||StreetGeometry.paintedCarriageway(this.g,x,y);
   }
 
   pedNewWalk(p) {
@@ -1573,6 +1773,41 @@ class Renderer {
     const wp = this.walkPoint(t);
     p.photoSpot = false;
     p.tx = wp.x; p.ty = wp.y;
+  }
+
+  beginBoarding(p,x,y,bus=null){
+    if(bus){
+      if(p.crossingJunction)return false;
+      const path=this.pedRoute(p,x,y);if(!path.length)return false;
+      const points=[{x:p.x,y:p.y},...path],movement={radius:.14,points,segments:points.slice(1).map((q,i)=>[points[i],q])};
+      if(!Drivers.reservePassengerPath(p,movement,bus,this))return false;
+      p.boardingVehicle=bus;
+    }
+    p.boardingTarget={tx:p.tx,ty:p.ty};p.accessGoal=null;p.crossingCache=null;
+    p.boarding=true;p.boardT=0;p.tx=x;p.ty=y;
+    p.path=null;p.replan=0;
+    return true;
+  }
+
+  cancelBoarding(p){
+    if(!p.boarding)return;
+    p.boarding=false;p.boardT=0;
+    const bus=p.boardingVehicle;
+    if(bus){const bp=Drivers.placeBus(bus);if(VehicleGeometry.intersectsDisc(bus.kind,p.x,p.y,.1,bp.x,bp.y,bp.ang))p.clearanceVehicle=bus;}
+    p.boardingVehicle=null;
+    if(p.crossingEmergencyId){
+      if(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y)||p.clearanceVehicle){
+        const exit=this.crossingEmergencyGoal(p),point={x:p.x,y:p.y};
+        const movement=exit?(this.crossingMovement({...p,path:[exit]},exit.x,exit.y)||(!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)?{radius:.14,points:[point,exit],segments:[[point,exit]]}:null)):null;
+        Drivers.recoverPedestrianCrossing(p,movement||{radius:.14,points:[point,point],segments:[[point,point]]});
+        p.emergencyExit=movement?exit:null;p.emergencyStationary=!movement;p.emergencyRetry=.7;
+      }else Drivers.updatePedestrianCrossing(p,false);
+    }
+    if(p.boardingTarget){
+      p.tx=p.boardingTarget.tx;p.ty=p.boardingTarget.ty;
+      p.boardingTarget=null;
+    }
+    p.path=null;p.replan=0;
   }
 
   pedArrive(p) {
@@ -1610,6 +1845,11 @@ class Renderer {
   }
 
   updatePed(p, dt) {
+    if(p.boarding){
+      p.idle=false;
+      this.moveTo(p,p.tx,p.ty,dt,.1);
+      return;
+    }
     if (p.state === 'inside') {
       p.timer -= dt;
       if (p.timer <= 0) this.pedNewWalk(p);
@@ -1625,6 +1865,7 @@ class Renderer {
         p.qStuck = 0;
         p.timer -= dt;
         if (p.qSlot === 0 && p.timer <= 0) this.pedServed(p);
+      } else if(p.waitFor==='traffic') { p.qStuck=0;
       } else if (d < p.prog - .02) { p.prog = d; p.qStuck = 0; }
       else if ((p.qStuck += dt) > 6) {
         /* eight deep at a kiosk and the line has not moved: leave it */
@@ -1637,7 +1878,9 @@ class Renderer {
       return;
     }
     if (p.state === 'photo') {
-      this.clearOfRoad(p,dt);
+      if(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y)||p.crossingEmergencyId){
+        this.clearOfRoad(p,dt);p.idle=false;return;
+      }
       p.idle = true;
       p.timer -= dt;
       p.photo = Math.max(0, p.timer);
@@ -1695,9 +1938,7 @@ class Renderer {
       if (taken >= 3) break;
       if (p.boarding || p.off > 0) continue;
       if (Math.hypot(p.x - TRAM_STOP_X, p.y - (TRAM_V + .6)) > 2.6) continue;
-      p.boarding = true;
-      p.tx = x + (Math.random() - .5) * 1.6;
-      p.ty = y + .1;
+      this.beginBoarding(p,x+(Math.random()-.5)*1.6,y+.1);
       taken++;
     }
   }
@@ -2429,7 +2670,7 @@ class Renderer {
   }
 
   drawLightning() {
-    if (this.flash <= .01 || !this.bolt) return;
+    if ((typeof SofiaWalk !== 'undefined' && SofiaWalk.pose.reducedMotion) || this.flash <= .01 || !this.bolt) return;
     const c = this.ctx, f = this.flash;
     c.save();
     c.globalCompositeOperation = 'lighter';
@@ -2489,10 +2730,10 @@ class Renderer {
 
   /* rain leaves the paving glassy */
   drawWet() {
-    const w = this.g.liveWeather;
-    if (!w || (w.kind !== 'rain' && w.kind !== 'storm')) return;
+    const wet = Math.max(0, Math.min(1, this.wet || 0));
+    if (wet < .002) return;
     const c = this.ctx;
-    const k = w.kind === 'storm' ? .16 : .11;
+    const k = (this.g.weather === 'storm' ? .16 : .11) * wet;
     c.save();
     c.globalCompositeOperation = 'screen';
     const g = c.createLinearGradient(0, this.h * .25, 0, this.h);
@@ -2525,9 +2766,10 @@ class Renderer {
     this.drawSky();
     const r = this.visibleRange();
     this.drawGround(r);
-    this.drawRealRoads(r);
     this.drawMist(r);
+    this.drawRealRoads(r);
     this.drawCustomStreets(r);
+    this.drawParkingBays(r);
     this.drawRailNetwork(r);
     this.drawRealTraffic();
     this.drawSnow(r);

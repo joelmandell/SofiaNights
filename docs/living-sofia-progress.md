@@ -1,9 +1,9 @@
 # SofiaNights 4.0 — Living Sofia progress ledger
 
 Updated: 2026-12-09
-Current baseline: `580954024915b0ecf51c1705f4c53f6011504032` (`main`, equal to `origin/main` at start)
-Published baseline: v3.26.1, Android versionCode 53
-Latest baseline CI: [run 48331189883](https://github.com/joelmandell/SofiaNights/actions/runs/48331189883)
+Current baseline: `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3` (`main`)
+Published baseline: v3.27.0, Android versionCode 54
+Latest baseline CI: [run 48355034420](https://github.com/joelmandell/SofiaNights/actions/runs/48355034420)
 
 This ledger follows `docs/living-sofia-master-handover.md`. A task is complete
 only when its listed evidence exists. CI and emulator evidence are kept
@@ -11,12 +11,11 @@ separate from human approval and physical handset measurements.
 
 ## Phase 2 — Advanced 3D assets and animation
 
-**Status: candidate verified locally; main CI and release pending.**
-**Baseline:** `580954024915b0ecf51c1705f4c53f6011504032`.
-**Branch:** currently working from the baseline; phase integration and release
-have not occurred.
-**Required release:** next unused version after checking tags; proposed v3.27.0,
-versionCode 54. No release URL or final SHA yet.
+**Status: released.**
+**Implementation baseline:** `580954024915b0ecf51c1705f4c53f6011504032`.
+**Integrated source:** `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3` (merge commit).
+**Release:** [v3.27.0](https://github.com/joelmandell/SofiaNights/releases/tag/v3.27.0),
+  Android versionCode 54.
 
 ### Completed in this execution
 
@@ -98,8 +97,21 @@ versionCode 54. No release URL or final SHA yet.
 - [x] Built `dist/SofiaNights-3.27.0.apk` locally and verified its signer with
   the pinned existing certificate and package/version metadata. Current APK
   SHA-256: `35c8d594ab8b573c1551cf758d1c040460322e8a47b1ff0f80637f66fade6043`.
-- [ ] Push the phase branch, obtain green PR/main CI, integrate to `main`, and
-  publish/verify the Phase 2 APK release. No Phase 2 release yet.
+- [x] Integrated through [PR #3](https://github.com/joelmandell/SofiaNights/pull/3)
+  and [PR #4](https://github.com/joelmandell/SofiaNights/pull/4). Main quality
+  run [48355034420](https://github.com/joelmandell/SofiaNights/actions/runs/48355034420)
+  passed. The first release run exposed a race in the captured-car assertion;
+  the assertion now uses the same captured frame and remains required.
+- [x] Published with signed release workflow
+  [48356802856](https://github.com/joelmandell/SofiaNights/actions/runs/48356802856),
+  source SHA `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3`. Release APK:
+  [SofiaNights-3.27.0.apk](https://github.com/joelmandell/SofiaNights/releases/download/v3.27.0/SofiaNights-3.27.0.apk),
+  SHA-256 `e1ef3ea76a34520c28314735f8bdef412494cbb5f59b416e59c23cf0046e5c65`,
+  size 23,064,141 bytes.
+- [x] Downloaded the published APK, validated its checksum, package/version,
+  signing certificate and embedded source SHA, and installed that exact
+  artifact over the existing emulator app. `firstInstallTime` remained
+  `2026-12-09 16:26:22`; portrait overview/first-person and resume were inspected.
 - [ ] Physical handset performance and owner visual approval remain distinct
   sign-off gates; no handset is connected at this checkpoint.
 
@@ -115,32 +127,2844 @@ versionCode 54. No release URL or final SHA yet.
 | Signing identity | Existing certificate pin `908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`; candidate APK signature and metadata verification passed |
 | Browser | Final CI-pinned suite: 22 scenes, no page/renderer errors; GPU skinning active; decoded pose cache 3,404,976 bytes |
 | Emulator | API 34 Pixel 6 AVD, WebView 113.0.5672.136; exact v3.27.0 candidate installed and played. Logcat review found no app exception/ANR/JS exception; candidate process snapshot was 93,188 KiB PSS during offline resume. Emulator only, not a physical performance measure |
-| CI state | Local full gate passed. PR/main CI and release workflow are pending |
-| Current remote SHA | `580954024915b0ecf51c1705f4c53f6011504032` (pre-integration) |
+| CI state | PR #3 contracts/visual green; PR #4 contracts/visual green; main quality `48355034420` green; signed release run `48356802856` green |
+| Current remote SHA | `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3` |
 
 ## Phase 3 — Living traffic simulation
 
-**Status: not started.** Baseline remains the completed Phase 2 release SHA.
-Inspect current code/tests after Phase 2. Preserve shared graph, fleet and
-renderer state. Required emulator, full contract, integration, and signed
-release evidence pending.
+**Status: in progress.** Baseline/release source SHA:
+`7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3` (v3.27.0). Branch:
+`phase3/living-traffic`. Target release: v3.28.0 / Android versionCode 55,
+subject to a fresh tag/version check before release.
+
+### Initial audit findings
+
+- Live bus coverage can hide every simulated bus instead of replacing only
+  represented services; tram live/fallback matching also needs stable identity
+  and freshness review.
+- Simulated buses previously lacked shared lane occupancy and wrapped to route
+  starts after layover. Shared proximity braking is now in place; terminal
+  wrapping remains open. Car recovery still respawns at a new position, now
+  selected deterministically.
+- Car route/roundabout choice, bus spawn speed and boarding slots previously
+  used global `Math.random`; those paths are deterministic now. Pedestrian
+  routines still use random destination/action choices and remain a later
+  citizen-routine task. Mapped amber/all-red phases now have focused checks;
+  pedestrian signal priority is still incomplete.
+- WebGL cars previously lacked visible wheel rotation and indicator/brake-light
+  parity; distance-based wheel hubs and turn/brake lamps are now wired for the
+  shared mesh pass. Final current-tree visual verification remains pending.
+- Custom-road mutations previously did not invalidate the production road
+  graph. A road revision and directed adjacency edges for connected custom
+  cells now exist, but OSM connectors and signal control are still missing.
+
+These are audit findings, not claims that each behavior fails every scene.
+
+### Work completed so far
+
+- [x] Fixed bus replacement to suppress simulated vehicles only for a fresh,
+  known live route number. Live vehicles remain visible and uncovered or
+  unknown-number simulation continues, including when a feed covers only one
+  service.
+- [x] Added stable IDs and deterministic starting speed to simulated buses;
+  deterministic boarding queue slots replace per-stop random offsets.
+- [x] Added route-run-specific IDs for simulated buses so repeated line numbers
+  across clipped runs do not collide.
+- [x] Removed global randomness from car spawning, lane choice, route choices,
+  and planned roundabout exits. Added a repeatable spawn assertion.
+- [x] Added a traffic fixture proving that a represented bus line is replaced
+  without duplicating it while an unrepresented route remains simulated.
+- [x] Cars, buses and pedestrians now share a per-update spatial vehicle index;
+  cars brake for a nearby bus ahead and buses brake for nearby cars. Pedestrian
+  proximity/collision checks query local buckets instead of scanning the fleet.
+- [x] Refreshed shared vehicle poses between car and bus substeps and after
+  each bus moves. Bus following now includes bus leaders, rather than skipping
+  buses as obstacles.
+- [x] Amber handling uses remaining stop-line distance and the existing bounded
+  braking model: stop when safe, clear when stopping distance is no longer
+  available. Tests cover amber stop/clear and red-stop cases.
+- [x] Partial GTFS coverage now reports `mixed` unless tram, bus and trolleybus
+  modes all have fresh positions; the fixture verifies uncovered trolleybuses
+  remain described as simulated. Mixed state also checks actual uncovered
+  service runs within a covered mode.
+- [x] A fresh partial tram feed now combines represented live lines with
+  simulated fallback lines. A contract verifies the live tram and unrepresented
+  tram runs coexist. Buses already use the same per-line fallback rule.
+- [x] Added read-only traffic counts, stopped/stuck cars, bus stop dwell,
+  paired bus return runs, signal phase counts, demand target and signal
+  provenance to the existing diagnostics view.
+- [x] Buses now stop for pedestrians in their swept path, and cars yield at a
+  roundabout entry when a bus occupies its approach. Focused geometry/index
+  assertions cover both behaviors.
+- [x] Browser GTFS fetches now abort on timeout or adapter stop.
+- [x] Added deterministic game-clock vehicle demand targets: 78 at weekday
+  night, 96 off-peak, 114 in weekday rush periods, and 84/96 on weekend off-
+  peak/rush. Admission is paced; excess vehicles leave at a route end. The
+  target never exceeds 114 cars. The contract checks weekday/weekend and rush
+  samples. Cars now choose stable in-board destinations and follow a bounded
+  A* route over directed, currently open road edges. They retain the route
+  between junctions, replan if an edge closes, and keep the route-selected
+  roundabout exit through the ring. The traffic fixture verifies a direct
+  one-edge goal route and stable seeded goals.
+- [x] Matched reciprocal in-board OSM route runs by line, mode and endpoint.
+  Simulated buses dwell and then follow the matched return relation with the
+  same stable ID; the traffic fixture exercises a matched turnaround. Unmatched
+  runs now use an independently validated reverse road path where possible or
+  a path found on the directed road graph where possible, then retire at their
+  terminal without wrapping if no safe path exists. Coverage remains incomplete
+  for 82 of 98 route runs.
+- [x] Game road edits increment `roadRevision`; Drivers observes that revision
+  and adds directed edges for connected custom-road cells. A regression paints
+  a three-cell custom run after graph initialization and verifies its edges.
+  Vehicle footprint clearance now accepts the actual painted custom-road
+  cells as drivable surface; the traffic regression samples a vehicle-sized
+  footprint on the painted run. Connectors from these runs into the OSM graph
+  and their junction controls remain open.
+- [x] The traffic contract checks each mapped signal’s amber phase and verifies
+  a nonconflicting all-red clearance interval.
+- [x] `node --check game/js/drivers.js`, `node tools/test-traffic.js` and
+  `node tools/test-live.js` pass. Traffic sample: 96 cars, 153 buses, 84 trams,
+  67 signal controllers; all sampled car and bus footprints remained on roads.
+- [x] Latest `node tools/test-traffic.js` passes with demand, route-return,
+  destination-intent, junction-reservation and custom-road-clearance changes:
+  78 cars, 153 buses, 84 trams, 67 signal controllers, 4,768 sampled car poses
+  and 9,104 bus poses, zero off-road footprints, max stuck 37.85 s (below the
+  45 s fixture limit). It reports 16 runs with return paths, 3 validated
+  reverse paths, 5 directed-road network returns and 82 runs without one. The
+  fixture verifies network-return paths meet both route endpoints.
+- [x] Re-ran the complete baseline contract sequence on this working tree:
+  all JS syntax checks, 13 Node contracts, inventory (76 unique production
+  assets), Python compilation and `tools/verify-version.py` pass at the current
+  QA metadata 3.27.0/code54. The full `tools/test-game.py` browser suite also
+  passes 200/200 with `PAGE ERRORS: []`.
+- [x] The full `tools/test-game.py` browser game suite passed **200/200** with
+  `PAGE ERRORS: []`; 3D traffic rendered the shared fleet (96 cars, 153 buses,
+  28 trams at capture) and bus bay, live weather, pedestrian braking, saves and
+  economy assertions remained green.
+- [x] Repeated against the settled current tree:
+  `dist/phase3-game-final-settled.log` reports **200 passed, 0 failed** and
+  `PAGE ERRORS: []` after the paired-return, custom-road revision, mixed-live
+  status and partial tram fallback changes.
+- [x] After adding directed-road network returns, reran
+  `dist/phase3-game-network-return.log`: **200 passed, 0 failed** and
+  `PAGE ERRORS: []`.
+- [x] All existing JavaScript syntax checks, 13 Node contracts, actor inventory
+  and Python compile checks pass. Inventory: 76 unique production assets; the
+  unchanged current release metadata verifies as 3.27.0/code54.
+- [x] Settled current-tree Chromium visual run `dist/visual/report.json`: all
+  22 scenes passed, `errors: []`; dense city and loaded bus, trolleybus, tram
+  and road-vehicle captures used reviewed imported models. I manually inspected
+  the 3D starter, walking actor, bus and tram captures. Software WebGL captures
+  are not Android performance evidence.
+- [x] Latest Chromium visual run `dist/visual-phase3-custom-clearance/report.json`
+  also passes all 22 scenes with `errors: []`. I reviewed its starter 3D,
+  dense city and landscape walking screenshots; the walk scene renders but
+  still needs a dedicated Phase 4 framing/navigation pass.
+- [x] Repeated visual verification after directed-road returns:
+  `dist/visual-phase3-network-return/report.json` passes all 22 scenes with
+  `errors: []`.
+- [x] Optional live-feed smoke hit the official Sofia GTFS-RT endpoint; 616
+  valid in-board positions parsed (129 trams, 370 buses, 117 trolleybuses),
+  with 43/27/23 currently on the game board by mode. The feed reported fresh
+  receipt and provider timestamps and CC BY 4.0 attribution. This is a point-in-
+  time smoke, not a persistent-feed or map-match accuracy certification.
+- [x] Rebuilt a local QA APK from the settled Phase 3 working tree using the
+  existing keystore; package `bg.sofianights.app`, version 3.27.0/code54, and
+  signing certificate pin `908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`.
+  SHA-256: `bb51cd9eb82941181f509f247cea1080d51767f06a5af01ba319a6a0c450f64b`.
+  This remains a QA build, not a Phase 3 release; release version/code will
+  be incremented only after the phase gates pass.
+- [x] Rebuilt the current post-reservation/custom-road-clearance QA tree to
+  `dist/SofiaNights-3.27.0.apk`, verified package metadata and the existing
+  certificate pin, SHA-256
+  the initial regenerated APK SHA-256 was
+  `0a9006d36a60aff19727c0144345d56e87e6683e6b600f58368e062754d2256d`; that
+  build was superseded after directed-road return paths were added.
+- [x] Built the latest local QA APK after the network-return change, again
+  package `bg.sofianights.app`, version 3.27.0/code54 and the pinned existing
+  certificate, SHA-256
+  `ecfc1d066b8ababef271b093ac64c744b561d706db54b0a623b90c5e880ef6c5`.
+  This same-version APK is local QA only, not a Phase 3 release artifact.
+- [x] Installed that APK on API 34 AVD in host-GPU mode over the existing app
+  without uninstall or data clear; `firstInstallTime` remained
+  `2026-12-09 16:26:22`. `dist/phase3-emulator-local/overview.png` shows the
+  running city; the Public transport panel displayed fresh live counts, mixed
+  coverage and the new “Uncovered routes are simulated” note. A 11.22-second
+  overview video is `dist/phase3-emulator-local/overview-traffic.mp4`. Logcat
+  had WebView cache-index warnings but no app exception, ANR, shader or game
+  JavaScript error. The host-GPU AVD is emulator evidence, not physical-device
+  performance data.
+- [x] Installed the refreshed QA APK over the existing API 34 AVD app with
+  `firstInstallTime=2026-12-09 16:26:22` unchanged. The settled current capture
+  `dist/phase3-emulator-local/current-overview-settled.png` visibly shows cars,
+  buses, pedestrians, signals and the 3D city; an 8.35-second screen recording
+  is `dist/phase3-emulator-local/current-overview.mp4`. The current public
+  transport panel capture `current-transit.png` shows live feed age and counts,
+  uncovered simulation disclosure, route labels, stop counts and ETAs. Logcat
+  contains only recurring WebView cache-index warnings; no app exception, ANR,
+  shader or game JS error was found.
+- [x] Installed the latest network-return QA APK over the existing API 34 AVD
+  app without uninstall/data clear; versionCode 54 and
+  `firstInstallTime=2026-12-09 16:26:22` were preserved. Current source capture
+  `dist/phase3-emulator-local/network-return-overview.png` shows live traffic
+  and the settled city. No app exception, ANR, shader or game JS error was
+  found in the reviewed logcat window.
+- [x] Entered and exited first-person with the installed APK. The actual spawn
+  places the camera immediately beside a tall building facade
+  (`dist/phase3-emulator-local/firstperson.png`); record as a Phase 4 defect
+  before claiming navigation is visually complete.
+- [x] Disabled emulator Wi-Fi/data, force-stopped and relaunched without
+  clearing data, then opened Public transport. The game stayed playable and the
+  panel truthfully showed “Live data unavailable — showing simulated transport”
+  with simulated line ETAs (`dist/phase3-emulator/transit-offline.png`).
+  Overview and settled screenshots are under `dist/phase3-emulator/`.
+- [x] Runs without a mapped or validated return path now end their trip and
+  admit a separate simulated departure from the route entry after an eight
+  second interval. Vehicles and pedestrians can defer that departure. The
+  traffic fixture checks that the original identity ends at the terminal and
+  that a blocked entry delays the next trip.
+- [x] Fixed the occupancy refresh reopening removed custom road edges. The
+  traffic fixture removes a painted cell, refreshes the network and checks the
+  affected directed edges remain closed.
+- [x] Added a seeded retry delay for unreachable car goals and let cars select
+  a different goal after three failed searches. In the same traffic fixture,
+  route searches fell from 496 to 289 and expanded nodes from 211,841 to
+  89,408. 77 of 78 cars moved, and none of the 4,768 car and 9,102 bus samples
+  left the road. Traffic and offline live-feed fixtures passed.
+- [x] Built and verified the signed local APK for these changes. The artifact
+  at `dist/SofiaNights-3.27.0.apk` has SHA-256
+  `aac8f2d659c5154c6012dcf3db1558e3725622d430f4890f803394c5d2247afc`.
+  This supersedes the earlier QA hashes above. The first full browser run
+  exited with status 143 before reporting results. Shut down the emulator
+  after collecting evidence and started the serial retry. Logs are
+  `dist/phase3-game-renewed-service-retry.log` and
+  `dist/phase3-visual-renewed-service.log`.
+- [x] The serial retry for the departure changes passed all 200 browser game
+  checks with no page errors, followed by all 22 visual scenes.
+- [x] The rest of the baseline contracts, JavaScript syntax, Python compile,
+  actor inventory and version checks also passed. Log:
+  `dist/phase3-contracts-renewed-service.log`.
+- [x] Installed the latest QA build with `adb install -r` on API 34. Package
+  metadata remained 3.27.0/code54 and first install time remained
+  `2026-12-09 16:26:22`. Reviewed the settled overview, video frame and
+  transit panel under `dist/phase3-emulator-renewed-service/`. The initial
+  loading overlay cleared. The overview shows the city and traffic, and the
+  transit panel shows feed age, estimated arrivals and the simulation notice.
+  The 9.47-second video captures normal overview traffic. These captures do
+  not cover a full simulated bus departure interval at a mapped entry.
+- [x] Relaunched the updated app with emulator Wi-Fi and mobile data disabled.
+  The offline transit panel displayed simulated service and requested no
+  connectivity to open the saved city. Capture is
+  `dist/phase3-emulator-renewed-service/offline-transit.png`. Restored the
+  emulator network settings after capture.
+- [x] Painted roads can now join existing local road nodes through a short
+  paved approach built only over reserved street parcels. The same geometry
+  is drawn in Canvas and WebGL and queried by traffic and pedestrians. The
+  directed graph preserves mapped one-way edges and signals, requires vehicle
+  clearance through the turn and excludes roundabout connections and rail
+  parcels. The focused fixture at painted tile (56,42) checks both directions
+  at 6-ти септември and closes the approach when a rail parcel blocks it.
+- [x] Built and verified the signed QA APK for the painted connections.
+  `dist/SofiaNights-3.27.0.apk` now has SHA-256
+  `5b93bda003128b2f9a42201a9dc596c4e774cddafd96949b4bd70485bca1165a`.
+  Painted-road browser captures and the full game suite are queued in one
+  serial run. Logs are `dist/phase3-visual-painted-joins.log` and
+  `dist/phase3-game-painted-joins.log`.
+- [x] The painted-road build passed all 24 visual scenes with no errors and
+  200 browser game checks with no page errors. The full contract sequence
+  including the three-line offline service fixture also passed.
+- [x] Reviewed the first painted approach captures under
+  `dist/visual-phase3-painted-joins/`. The close WebGL capture shows the
+  approach joining the mapped street. Adjusted the scene to use clear
+  daylight and a closer Canvas view for the next run.
+- [x] An isolated offline fixture completed three replacement departures
+  each on three distinct unpaired bus lines using the production bus update
+  and signal clock. Every active pose was checked for road clearance at
+  50 ms intervals. It verified that the old vehicle reached its terminal and
+  each replacement had a unique trip ID and started on its own route.
+- [x] Unified simulated car, bus and pedestrian arbitration at mapped
+  junctions. Vehicles request the crossing at their stop line only when
+  they have room to move, use vehicle length to determine when the rear
+  has cleared, and release reservations on exit or recovery. Pedestrians
+  reserve space after the physical gap check. Buses also yield at
+  unsignalized junctions when the route passes through an aligned mapped
+  approach. The fixture verifies the car/bus clearance handoff and a bus
+  stopping, then proceeding, at an actual unsignalized junction.
+- [x] The updated traffic fixture passed with 4,768 car and 9,103 bus
+  footprint samples, none off road. Longest measured stuck interval was
+  39.25 simulated seconds and 75 of 78 cars moved in the test window.
+- [x] The full contract sequence passed after the junction changes. Built
+  and verified the current local QA APK with the existing signing identity.
+  `dist/SofiaNights-3.27.0.apk` has SHA-256
+  `02800870af0ef5aa473bac943c26b4f8b10385d3d2f4ac790cd02fc79d6cf6f1`.
+  Log: `dist/phase3-contracts-junctions.log`.
+- [x] Junction build browser verification passed all 200 game checks with
+  no page errors and all 24 visual scenes. Logs are
+  `dist/phase3-game-junctions.log` and `dist/phase3-visual-junctions.log`.
+- [x] Added five simulated curb bays on mapped streets with clearance for
+  the through lane. The fixture exercises entry, dwell at a stationary pose,
+  yielding before merging out, and rejoining with the original car identity.
+  The simulated parking car remains in collision queries throughout the stop.
+  Both views draw the same markings. Candidates exclude intersecting routes,
+  mapped transit stops and reserved rail parcels.
+- [x] Added diagnostics for occupied bays, queued cars, cumulative car
+  delay and completed junction clearances. The weekday fixture seeded 114
+  cars across all six road vehicle categories and checked 2,280 poses, with
+  none off road. It recorded 191 junction clearances, 27 queued cars at
+  the final sample and 446.6 cumulative simulated car seconds of delay
+  over its 20 simulation seconds. These sample counts are not measurements
+  of real-world traffic or Android performance.
+- [x] The full contract suite for the curb bay build passed. Built a new
+  local QA APK with the pinned signing identity and SHA-256
+  `4a2dc30da4ef7e0880380f8846da4b462c3a0497dc7174c06ffddd0767aed857`.
+  The artifact is `dist/SofiaNights-3.27.0.apk`; the log is
+  `dist/phase3-contracts-parking.log`.
+- [ ] Browser verification of the curb bay build is running. Logs are
+  `dist/phase3-game-parking.log` and `dist/phase3-visual-parking.log`.
+  The run includes a dedicated curb bay scene. This APK still needs emulator
+  verification.
+- [x] Curb bay browser verification passed all 25 visual scenes and 200 game
+  checks, with no page errors. The reviewed curb bay screenshot shows a car
+  within the markings and a clear through lane.
+- [x] Installed the curb bay QA APK on the API 34 emulator with `adb install
+  -r`. Version remained 3.27.0/code54 and first install time remained
+  `2026-12-09 16:26:22`. Reviewed the settled overview showing traffic and
+  pedestrians. Captured an 11-second overview video under
+  `dist/phase3-emulator-parking/`. No app exception, ANR, shader or game JS
+  error appeared in the reviewed logcat window. The overview did not show a
+  curb bay, so a close Android parking capture remains outstanding.
+- [ ] Car recovery is being developed in `dist/recovery-trial/`. The
+  closed-road retirement and boundary admission fixture passed, but the full
+  traffic fixture initially failed the 45-second deadlock bound. A subsequent
+  trial passed with a maximum of 30.45 seconds and all 78 cars moving, but
+  lets a bus clear a cluster of junctions after entering it. The interaction
+  with red signals still needs a movement-conflict and visual audit before
+  this trial is suitable for integration. The current shipping tree retains
+  its prior recovery logic.
+- [ ] Removed that red-signal bypass in the recovery trial. The unchanged
+  45-second deadlock assertion fails again. A prediction check for the next
+  nearby signal also failed the same fixture, so neither change is integrated.
+  Logs: `dist/phase3-recovery-red-audit.log` and
+  `dist/phase3-recovery-span-audit.log`. The current junction model needs
+  coordinated signal clearance and downstream occupancy across the whole
+  junction cluster.
+- [x] Traced the trolleybus deadlock to two signal controllers projected onto
+  the same route position at approximately (70,23). One controller has a
+  head facing the route, while the other only has opposing or crossing heads.
+  The bus junction event builder now requires a head facing the actual route
+  direction. The fixture checks the real trolleybus route 3 example and the
+  traffic contract passes with the directional filter. A follow-up fixture
+  places the trolleybus at that route's applicable red light and verifies
+  that it stops at the line. The final focused traffic run passed with this
+  assertion (`dist/phase3-directional-red-contract.log`). In the separate
+  recovery trial, the same filter allowed the full traffic fixture to pass
+  while obeying red signals, with 8.55 seconds maximum recorded stuck time.
+  That recovery trial still needs a signal-conflict review and integration.
+- [x] Repeated the recovery traffic fixture with the speculative future-green
+  prediction disabled in a separate trial. It still passed with the same
+  8.55-second maximum stuck time and zero off-road sampled car or bus poses.
+  The trolleybus direction match was the material fix in this fixture.
+  Evidence: `dist/phase3-recovery-no-prediction.log`. Recovery remains
+  isolated pending its collision and signal conflict audit.
+- [x] Re-ran the focused traffic and live contracts after the boarding and
+  directional signal fixes. They passed, including the boarding destination
+  restoration assertion and the route 3 signal regression. Built a refreshed
+  signed local QA APK with the existing certificate. The SHA-256 of
+  `dist/SofiaNights-3.27.0.apk` is
+  `32787f72e2fcbc982ab701e663000cd77682b74e8de82e84dc38c6cc17421bab`.
+  This supersedes prior local APK hashes and has not yet been installed or
+  inspected in the emulator.
+- [x] Corrected a boarding timeout that marked a pedestrian gone even when
+  they had not reached the vehicle. Bus and legacy tram boarding now save
+  the prior destination, reset their timer on each attempt and restore the
+  destination when the attempt expires. Buses also cancel outstanding
+  boarding attempts when their dwell ends. A boarding walker now follows the
+  assigned vehicle target even when their previous state was a shop queue.
+  The focused traffic and live
+  contracts pass in `dist/phase3-boarding-contract.log`.
+- [x] Browser game checks passed 200/200 and 25 visual scenes passed in
+  `dist/phase3-game-boarding.log` and `dist/phase3-visual-boarding.log`.
+  They started before the final boarding movement and directional signal fixes;
+  repeat both on the settled tree. The signed QA APK above includes those fixes
+  but has not yet been installed or visually inspected.
+- [ ] Remaining P3 scope includes longer offline dispatch validation across
+  clipped routes (83 currently lack a validated mapped return after connector
+  revalidation). Validate
+  shared junction reservations across cars, buses,
+  pedestrian crossings and roundabouts; verify painted approaches in the
+  browser and Android builds; capture rush-hour, stop and
+  crossing behavior in the Android emulator. A mapped-return-path attempt was
+  reverted after it produced two off-road bus samples.
+- [x] Android local QA install/visual gate has been exercised on the AVD in host
+  GPU mode. The normal SwiftShader path still segfaults; SwiftShader startup
+  failures are not used as device evidence.
+
+Current working tree is on `phase3/living-traffic`, based on main source
+`7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3`; Phase 3 is not yet ready to commit
+as a release candidate.
 
 ## Phase 4 — Immersive first-person exploration
 
-**Status: not started.** Required navigation, wayfinding, input and emulator
-visual evidence pending. Preserve camera, save and step/GPS reward invariants.
+**Status: audit started; implementation pending.** A sparse first-person capture is at
+`dist/phase3-emulator-local/firstperson.png`; it does not establish a spawn
+collision. Test the integrated spawn clearance and capture a populated sidewalk
+before making a clearance change. The working tree includes a focused stale
+compass fallback: after three seconds without sensor samples it preserves the
+heading and switches to manual look, with explicit compass reacquisition.
+`node tools/test-walk.js` passes its deterministic timeout and ordering cases.
+A separate first-person clipping trial in `dist/walk-clipping-trial/` measured
+animated actor bounds (max .10642 tile radius) and passed camera clearance and
+render-only fade helper tests. An isolated copy of the real renderer was
+then checked in controlled SwiftShader first-person screenshots under
+`dist/walk-clipping-trial/browser/actual-*.png`. Its initial dither was
+visibly noisy; the isolated smooth-alpha alternative removes that speckle. A
+subsequent AO-before-fade trial removed a near-invisible actor-shaped smudge in
+a qualitative controlled comparison (`ao-order-*.png`), with scene drift
+preventing strict pixel comparison. These changes are not integrated into
+production or verified on Android.
+This remains unreleased and requires integrated visual verification. Required
+navigation, wayfinding and landscape/input evidence remains pending. Preserve camera, save and step/GPS reward invariants.
 
 ## Phase 5 — Environmental effects
 
-**Status: not started.** Required deterministic weather/time fixtures, quality
-fallback, lighting and emulator visual evidence pending.
+**Status: early independent work, unreleased.** Live weather input and cache
+validation now reject malformed and future-dated records while retaining valid
+stale readings. `node tools/test-weather.js` passes and is wired into the CI
+contract steps. Full integration, deterministic weather/time fixtures, quality
+fallback, lighting and emulator visual evidence remain pending.
 
 ## Phase 6 — Citizens with daily routines
 
 **Status: not started.** Required bounded deterministic routines, shared
 navigation/boarding state, persistence behavior and emulator evidence pending.
 
+## Latest combined browser visual run
+
+The 28-scene browser run on the combined AO/live tree passed with no page
+errors (`dist/phase3-ao-live-visual.log`). The bus fade and right-indicator
+captures were inspected at `dist/visual-phase3-ao-live/phase3-bus-fade.png`
+and `phase3-right-indicator.png`; the smooth fade removes the previous visible
+speckle and the right-side lamp is visible. Android verification of this tree
+is pending. The crossing implementation remains isolated and not part of this
+run.
+
+## Transit estimate presentation
+
+The transit panel now labels each arrival as a simulated or live-position
+estimate, displays conservative rounded approximate times, uses localized
+accessible labels, and shows unavailable for invalid times. Feed-derived route
+labels are HTML-escaped. `node tools/test-transit-eta-ui.js` and
+`node tools/test-live.js` pass; the new contract is in CI. The browser game
+suite passed 200/200 (`dist/phase3-estimate-game.log`), and the 28-scene
+visual suite passed (`dist/phase3-estimate-visual.log`). The transit panel was
+inspected at `dist/visual-phase3-estimates/phase3-transit-estimates.png`.
+Android visual verification of the new labels is pending.
+
+## Street query optimization
+
+The boolean continuous-carriageway query now visits the same indexed cells
+without allocating a Set or taking square roots. The combined traffic suite
+passed (`dist/phase3-carriageway-equivalence.log`), including deterministic
+comparisons to the previous predicate across 1,800 board points and 40
+junction neighborhoods at multiple tolerances. Full browser and Android
+checks of this latest tree remain pending.
+
+## Road actor fade refinement
+
+The noisy dither has been replaced in the working tree by a separately sorted
+smooth-alpha road-actor pass with per-actor depth prepass; the shadow retains
+fading coverage. The focused real WebGL 1 / SwiftShader comparison was
+visually inspected at `dist/visual-phase3-alpha-trial/dist/fade-comparison-isolated/`:
+the bus fades without the previous speckle and the renderer reported no fault
+or shader logs. A follow-up controlled scene with a pedestrian behind the
+bus confirmed correct composition through the translucent body after moving the
+fade pass after opaque actors (`fade-comparison-ordered/`); that ordering is now
+integrated. AO is now calculated before translucent actors; a controlled
+near-zero-opacity WebGL comparison showed no solid actor-shaped AO silhouette
+(`dist/visual-phase3-alpha-trial/dist/fade-comparison-ao/`). The renderer
+restores the scene framebuffer for the fade before bloom and composite. The
+new buffer lifecycle and geometry diagnostics have focused contracts (`node tools/test-render3d-fade.js`) wired into CI. This adds two
+draws per fading actor and uses approximate center-distance sorting; measure
+and inspect on Android. Full combined browser/game/emulator checks are pending.
+
+## Integrated bus terminal work
+
+- The terminal transition trial is now integrated, retaining bus occupancy and
+  junction claims while fading and checking the return pose against cars, buses,
+  trams and pedestrians before re-entry. Mapped-stop evidence gates interior
+  dwell; distinct service departures use the existing safe dispatch. Validated
+  connector checks preserve 15 paired routes, including 7 links and 3 reverse
+  runs, plus 8 network returns; 83 runs remain unmatched (50 boundary and 33
+  interior). The focused combined traffic suite passes with no sampled off-road
+  vehicles (`dist/phase3-bus-terminal-integrated.log`). The finite fade is a
+  recovery transition, not a fully modeled turnaround; interior routes and
+  shared junction conflict handling still need further work. Browser and Android
+  visual checks are pending. The browser suite passed all 28 scenes
+  (`dist/phase3-bus-terminal-visual.log`); manual inspection of
+  `phase3-bus-fade.png` found an objectionably noisy half-opacity dither, which
+  must be improved and rechecked. A separate smooth-alpha trial in
+  `dist/visual-phase3-alpha-trial/` uses per-actor depth prepasses and keeps
+  fading shadow coverage; syntax and focused contracts pass, but GPU visuals
+  and performance are not yet verified. The other non-browser contracts, syntax checks,
+  inventory and version verification also passed on this integrated tree; the
+  browser game suite passed again after terminal and alpha integration: 200/200
+  with no page errors (`dist/phase3-terminal-game.log`).
+
+## Additional traffic correction
+
+- Corrected left/right indicators in both renderers: they had illuminated both
+  sides like hazards. `node tools/test-vehicleassets.js` passes geometry checks
+  for the actual 3D lamp anchors and straight/no-indicator case; the focused
+  traffic regression also passed (`dist/phase3-indicator-traffic.log`). Browser and
+  Android visual verification of the new indicators remains pending. A browser
+  run with a dedicated right-indicator scene passed
+  (`dist/phase3-indicator-visual.log`). The captured lamp was partly buried
+  in the imported body; lamp protrusion and imported height scaling were fixed
+  afterward. The 27-scene rerun passed (`dist/phase3-indicator-fixed.log`);
+  the lamp was still small in its close-up, so it was modestly enlarged after
+  that run. Recheck that final size visually and rebuild the APK. Bus trial files predate this change;
+  merge only its targeted diff when ready.
+
+## Latest local QA APK
+
+The current QA APK includes the transit estimate labels and optimized street
+query: `dist/SofiaNights-3.27.0.apk`, SHA-256
+`6d2ea023e373e5b9ca0af7e8ab9a784b76f2a73f30e0f60638e43249c8fa7a6b`.
+It uses the pinned signing identity (`dist/phase3-estimate-apk.log`), has not
+yet been installed on the emulator, and is not the published release.
+
+The prior QA APK included the AO-before-fade fix:
+`dist/SofiaNights-3.27.0.apk`, SHA-256
+`b81a4b536cda9183ceb9c3d565f6d3322850f8b73d8020d67a329b734ee68234`.
+It uses the pinned signing identity (`dist/phase3-ao-live-apk.log`). Installed
+over the API 34 host-GPU emulator with the original firstInstallTime intact;
+3D overview and a short traffic recording are in
+`dist/phase3-emulator-ao-live/3d.png` and `traffic.mp4`, and the transit panel
+is `transit.png`. The inspected logcat window had no matching fatal, ANR, game
+or shader/frame errors. This short run did not capture a terminal fade, so
+that specific Android visual remains unverified. It is not the published
+v3.27.0 release.
+
+The prior local QA APK included the boundary, smooth road-fade and delayed
+live interpolation fixes: `dist/SofiaNights-3.27.0.apk`, SHA-256
+`201eb33579de0dd29935781dc24c5690f0797eca3d42f1332aacf23f88bc3111`.
+It is signed with the same pinned certificate (`dist/phase3-current-apk-build.log`)
+and has not yet been installed or visually inspected. This is a QA snapshot,
+not the published v3.27.0 release.
+
+The prior local QA build containing indicator and bus-terminal changes had
+SHA-256
+`d9ed1126fd26934240991c4447b7e5d35a99a94041e7ae3b2f63592dff7fc15c`.
+The existing certificate remains in use (`dist/phase3-terminal-apk-build.log`).
+That build was superseded by the current one and was not installed.
+
+The prior integrated car-recovery, stale-compass, and weather-validation tree
+was built locally with the existing signing identity. Its APK had SHA-256
+`ba2e2f0575586aeece91abf20146f53bcf19df793799fa404ae646160577b288`
+and certificate SHA-256
+`908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`.
+It was a local QA build, not the published v3.27.0 release; the newer build
+above supersedes it. Installed over the API 34 host-GPU emulator app with the original
+firstInstallTime unchanged. The 3D overview remained visible after 12 seconds
+(`dist/phase3-emulator-recovery/3d-stable.png`) and a 10-second traffic video
+is `dist/phase3-emulator-recovery/3d-stable.mp4`. Entered first-person, used
+the manual control and captured `first-person-late.png`,
+`first-person-moved.png` and `walking.mp4` in the same directory. A pedestrian
+visibly clipped into the camera edge in the moved capture; address this during
+Phase 4. No targeted car retirement occurred during this short capture, so the
+Android fade appearance remains unverified. Logcat showed no matched fatal,
+ANR, game error or shader/frame error in the inspected window.
+
 ## Next exact action
 
-Commit the locally verified candidate, push the branch, merge after required CI,
-publish and verify v3.27.0, then continue directly to Phase 3.
+The car recovery trial is now integrated in the working tree, including a
+shadow-pass opacity fix that still requires GPU verification. The isolated
+candidate passed the focused traffic suite and all 25 browser visual scenes
+(`dist/phase3-recovery-integrated-initial.log`,
+`dist/phase3-recovery-visual.log`). The full non-browser contract suite, syntax checks, inventory, Python compile
+and version verification passed on the integrated tree. A new 26-scene browser
+run passed (`dist/phase3-recovery-final-visual.log`); its shadow framebuffer
+was active and reported no shader errors. The repeat 26-scene run passed (`dist/phase3-fade-isolated.log`); its
+`phase3-car-fade.png` capture was inspected with buses temporarily hidden in the
+fixture. The fade is visible but its half-opacity frame is noticeably stippled;
+review its appearance in motion on Android. The shadow framebuffer remained
+active with no reported shader errors. The browser game suite passed 200/200 with no page errors
+(`dist/phase3-recovery-game.log`); the settled-tree repeat also passed 200/200
+with no page errors (`dist/phase3-recovery-game-settled.log`). Rebuild again
+when the remaining traffic changes settle,
+install and inspect the settled APK on the emulator. Resolve abrupt bus route
+end transitions. The boundary and terminal fade trial from
+`dist/bus-fade-trial/` is integrated and passes focused checks; it retains
+collision occupancy and checks return poses. Browser visual inspection found
+noisy stippling during fades; improve it before release.
+Of 83 unmatched runs, 50 end at the board edge and 33 inside it. The finite
+fades do not model physical turnarounds; that behavior remains open. An isolated regression in
+`dist/junction-trial/tools/test-overlapping-claims.cjs` found that two distinct
+real junction nodes 0.242 tile apart can grant conflicting vehicle claims
+whose sedan footprints overlap. A nearby-node serialization trial prevented
+the fixture collision but failed the existing recovery contract and increased
+rush-hour delay by 15.7% in a custom 114-car stress run; it must not be
+integrated. A car-only movement-segment trial passes the full traffic suite
+and stays close to baseline throughput while resolving the observed pair, but
+it lacks actual bus and pedestrian crossing paths. A separate longer 114-car
+fixture recorded four vehicle centers slightly outside the board at clipped
+exit endpoints, although roadClear passed for all four. A continuous boundary
+retirement before the center crosses the board is now integrated; the trial
+removed all four out-of-board samples in 114-car/60s stress, and the combined
+traffic suite passed (`dist/phase3-boundary-traffic.log`). The direct
+60-second regression also passed (`dist/phase3-boundary-regression.log`):
+15 retiring actors, 249 fade frames, no jump and continued admission. An isolated
+implementation in `dist/crossing-implementation/` now connects real `moveTo`
+paths to movement-aware car, bus and pedestrian claims, retains a crossing
+through replans, and passes focused mapped/painted street and curb-proxy
+queue/boarding tolerance tests. A spatial claim index reduced one shared-host
+full-test measurement from 72.95s CPU to 51.78s (baseline 51.56s; single runs,
+not Android performance). A conservative lane-offset/body sweep passed its
+collision fixture but failed the existing bounded-recovery test; develop a
+tighter safe sweep and repeat stress, conflict and starvation tests before
+integration. The current isolated candidate passes its full traffic suite,
+including short and permanent tram obstructions and red-light waiting; it now
+has a global 1,024-entry sweep cache. Its last run used 27.58s CPU on the
+shared host (not a controlled device benchmark). Live-tram source changes may
+still jump and need reconciliation before the shared collision claim is safe. A live interpolation fix from `dist/phase3-eta-trial/` is integrated: it
+preserves a 60-second observation interval and holds unsupported long jumps
+until stale, with `node tools/test-live.js` passing. An additional continuity
+defect remains: unmatched large updates hold the old live position and then
+snap to the new fix at playback completion; a live tram can thereby appear
+inside another actor. A separate reconciliation trial is in progress. Full
+combined checks and Android verification remain pending. Finish the other
+Phase 3 traffic gates. Do not increment to v3.28.0, merge to main or publish a
+release while these items remain open.
+
+Latest Android QA: installed local signed APK SHA-256
+`6d2ea023e373e5b9ca0af7e8ab9a784b76f2a73f30e0f60638e43249c8fa7a6b`
+over the existing API 34 emulator install; first install time remained
+2026-12-09 16:26:22. Visually inspected the 3D city and transit dialog:
+`dist/phase3-emulator-estimates/3d.png` and `transit.png`. The dialog shows
+rounded simulated estimates. This is an interim QA build, not a Phase 3 release.
+An isolated bus topology audit found no directed bus-legal return for run
+`5:8:2` even at a 54.83-tile search bound; widening the connector prefilter
+did not reduce the 83 unmatched runs. The crossing candidate also has an open
+two-sided mid-block reservation race. Its new single moving-car/pedestrian
+smoke case passed, but does not establish safety across approach timings.
+An isolated live-reconciliation trial prevents unsupported position snaps,
+but its initial appearance and simulated/live handoff remain unverified for
+collisions; neither trial has been integrated.
+On the current production tree, all JavaScript syntax checks, the traffic,
+walk, live, phase1, save, assets, pedrig, homes, vehicleassets, posecache,
+environment, imported-actors, weather, transit-eta-ui and render3d-fade
+contracts, Phase 2 inventory, Python compilation and version verification
+passed. This does not resolve the outstanding behavioral and release gates.
+Independent Phase 5 fix: weather refresh now skips requests while the document
+is hidden; the existing visibility listener retries when the app returns.
+`node tools/test-weather.js` passes hidden/visible request and existing cache
+validation checks. Further weather integration and Android checks remain open.
+Another Phase 5 fix makes WebGL wetness transition using elapsed time rather
+than frame count. A cadence test matches 30/60/120 updates per second and is
+included in both workflows; weather, environment and fade contracts pass.
+Browser and Android visual verification of this later change remains pending.
+Shared wetness now advances in the common `Renderer.update`, with Canvas and
+WebGL reading the same state through view switches. Cadence and shared-view
+tests pass and are wired into both workflows; controlled visual review is
+underway. The subsequent combined live/weather local QA APK has SHA-256
+`91727a94606b4b5b986749a8880fe4a1bcbe67fcf4f8af079c163dacdb81e593`
+and the existing signing identity; it has not yet been installed or visually
+verified on Android.
+Controlled browser 2D→3D→2D rain/dry captures and recorded wetness values
+confirm no shared-state reset (`dist/weather-shared-transition-visual/`),
+without page/WebGL errors. Visual inspection also shows 3D rain is much less
+conspicuous and brighter than the 2D rain scene; atmospheric parity remains
+open for Phase 5. This SwiftShader run is not an Android performance result.
+A separate rain-streak presentation trial widens/brightens existing instanced
+3D streaks without increasing the 460-particle budget; its focused source
+checks pass but it is not integrated or visually verified yet.
+The subsequent before/after browser captures show the candidate more visible,
+but its streaks still resemble opaque blue vertical lines. It remains
+unintegrated while a softer slanted treatment is investigated.
+The subsequent slanted candidate also appeared as tall blue poles in the
+overview and close captures; it was rejected pending further investigation.
+The lean vector was largely aligned with overview camera depth; an isolated
+camera-visible lean and blended instanced rain pass is now being explored.
+It adds two instanced draws and has not been visually or device verified.
+The subsequent camera-scaled alpha comparison still did not read clearly as
+rain and retained blue line artifacts; the trial remains unmerged. Phase 5
+weather atmosphere and a mobile budget review remain open.
+The comparison did not include a dry control, so whether those remaining blue
+marks are rain or fixed street-sign posts has not been established.
+Browser game regression after that change passed 200/200 with no page errors
+(`dist/phase3-weather-visibility-game.log`).
+The isolated crossing trial now tests both acquisition orders for mid-block
+cars and walkers, with the old proximity helpers disabled; the full trial
+traffic suite and a long-motion run passed before subsequent admission changes.
+A simulated tram stopped for a claimed corridor, resumed, and emitted its
+next stop event with its dwell. At that point rail-only crossings and
+live-position changes remained unresolved; no trial is integrated.
+An isolated first-person pedestrian-clearance trial also passes focused tests,
+but stationary-player interaction with moving pedestrians still needs review.
+Subsequent isolated crossing tests passed the full traffic suite with a
+claim-count fast path and one moving tram/rail-only pedestrian adversarial
+fixture; the final long-motion run is pending. This does not resolve live
+feed transitions. A live occupancy trial exists separately but has not proved
+atomic admission, swept-path safety, or a smooth live/simulated handoff.
+The crossing trial subsequently replaced sampled vehicle boxes with broader
+analytic capsules and passed its full suite; a later inclusive-boundary fix
+and swept pedestrian road/rail entry require a new full run. Focused grazing
+road and rail cap fixtures pass. The first-person trial confirmed that a
+stationary camera can be entered by a moving pedestrian; a presentation-only
+fade trial avoids visible clipping without changing shared simulation, but
+does not physically separate them and still requires integration and visual QA.
+The latest isolated crossing suite and long-motion stress pass with analytic
+capsules and swept road/rail/painted-road entry. It still needs scrutiny for
+walkers already in a road without a claim, conservative waiting, live feed
+changes, and browser/Android behavior. The separate live occupancy trial fixed
+a detected Trams.list/SofiaLive.list reentrancy cycle and bypasses a stale
+display cache during clearance; full real-module and same-frame races remain
+under review. At that point neither candidate had been production-integrated.
+Update: the simulated crossing candidate is now integrated in `drivers.js`,
+`render.js`, `streets.js`, `trams.js`, and `tools/test-traffic.js`; the prior
+carriageway equivalence test was retained. `node tools/test-traffic.js` passes
+on this combined tree (`dist/phase3-crossing-integrated.log`). The separate
+adversarial fixtures are being ported into maintained CI tests. Live-feed
+handoffs, boarding/alighting, first-update recovery ordering, visual QA and
+crossing fairness remain open; the Phase 3 release is not ready.
+The first-person emulator capture showed a semi apparently hovering. Code
+inspection found its wheel baseline at .038 while asphalt is .030; the semi
+baseline and its height transform now use .030. Vehicle asset and WebGL fade
+contracts pass. The actual imported semi was subsequently captured over
+asphalt in SwiftShader and inspected (`dist/truck-ground-contact-visual/`);
+the tires meet the surface with no discernible gap. Android verification of
+this later correction remains pending.
+Rebuilt the interim local signed QA APK after that integration, preserving the
+existing certificate SHA-256 `908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`.
+Its SHA-256 is `4404ba09d0a76fbe05c161536dd5e20ba59f0642a6c38c3fa3a151bb6c34b6f7`;
+this newest build has not yet been installed or visually checked on Android.
+Browser visual suite passed its 28 scenes after integration
+(`dist/phase3-crossing-visual.log`); dense 3D and bus fade screenshots were
+visually inspected. The latest QA APK has now installed over the existing
+emulator app, preserving its 2026-12-09 16:26:22 first-install timestamp;
+its in-game Android visual review is underway.
+Android QA of this build captured and visually inspected the 3D overview,
+12-second traffic recording, and first-person view before/after a held manual
+forward control (`dist/phase3-emulator-crossing/`). The thin fixed shapes at
+the overview junction correspond to signal poles, rather than moving
+pedestrians. No matching fatal, ANR, JavaScript or shader errors appeared in
+the inspected logcat. This is emulator evidence, not a physical-device or
+performance claim; no terminal fade was captured in this short recording.
+The focused mid-block, swept-entry, rail/tram and emergency recovery fixtures
+are now maintained in `tools/test-crossing-safety.js` using a shared traffic
+test harness, and both CI workflows invoke them. That suite and the full
+traffic suite pass locally. In one controlled same-start test with crowd
+steering disabled, 8, 17, 26 and 32 walkers completed after successive
+8-second intervals; continuing arrivals and opposing crowds remain untested.
+After integration all JavaScript syntax checks, traffic and crossing-safety,
+walk, live, phase1, save, asset, rig, home, vehicle, pose-cache, environment,
+imported-actor, weather, transit-ETA and fade contracts passed. Phase 2
+inventory, Python compilation and version verification also passed.
+The post-integration browser game suite passed 200/200 with no page errors
+(`dist/phase3-crossing-game.log`). Boarding and live handoff improvements
+remain isolated trials and require review and their own verification.
+Following the live handoff integration, the browser game suite again passed
+200/200 with no page errors (`dist/phase3-live-integrated-game.log`).
+Update: simulated bus boarding protection is now integrated in `drivers.js`
+and `render.js`. Focused boarding safety, crossing safety, and full traffic
+suites pass locally, and both workflows invoke the new boarding test. See
+`docs/boarding-safety-limitations.md` for unprotected tram boarding/alighting,
+shared passenger separation, permanent obstructions and live replacements.
+An isolated network-tram passenger trial now exercises the same in-memory
+walker boarding and alighting over two actual stops, moving-car claims,
+capacity, and changed-bound refit deferral. It is not integrated: live feed
+handoffs and passenger separation remain unverified, a blocked transfer can
+defer refitting indefinitely, and ambient in-transit actor identity is not
+saved across reload. See `dist/tram-boarding-trial/` for the prototype.
+Its subsequent lifecycle trial exercises renderer subscription disposal and
+hands active passengers/claims to a successor. Real live feed characterization
+still reproduces a vehicle snap onto an occupied crossing; an intentional
+failing target is retained as `tools/test-tram-live-handoff-target.js` within
+the isolated trial. This is not a passing production test or release gate.
+Independent Phase 6 work is isolated in `dist/citizen-routine-trial/`: four
+existing pedestrians use deterministic turn-clock plans, and focused clock,
+arrival, move/demolition, save reconstruction and economy tests pass along
+with the traffic, crossing, boarding, save and walk suites. It is not a
+complete citizen system: actor journeys and identities are not persisted,
+activity, transport, capacity and weather behavior remain incomplete, and
+no browser or Android verification has been performed. See its README review.
+The isolated citizen trial now also stores a compact versioned record for
+four representatives and passes old-save, malformed/future extension,
+roundtrip, reassignment and economy checks. It does not persist in-transit
+actors or paths; downgrade compatibility remains unverified.
+Its subsequent isolated capacity trial assigns representative destination
+budgets deterministically, rotates priority by day and tests full destinations,
+removed targets, waiting-state reload and crossing-safe replanning. These are
+gameplay budgets rather than real-world occupancy; the trial is not integrated.
+That citizen slice was rebased separately to current production in
+`dist/citizen-rebased` and passed focused citizen plus traffic, live, save,
+weather, boarding and crossing suites. It remains isolated; the four-person
+allocation, transit persistence and host-only update-cost findings are
+documented in its README and need further work before production review.
+The isolated weather/weekend routine extension passed a two-day, four-person
+fixture after fixing same-building activity bookkeeping: all 15 observed phases
+per representative were fulfilled, including continued presence; walking
+arrivals were 8/8/13/9. Crowds and traffic were suppressed, so this is not a
+starvation or device-performance result. The trial remains unintegrated.
+An isolated `dist/citizen-transit-trial` now retains a boarded representative
+and tests protected alighting at a real bus pose. Reload, retirement and route
+changes can leave the rider pending indefinitely; mapped-stop driving,
+renderer/live lifecycle and broader verification remain open. It is not
+integrated into production.
+The isolated transit fixture subsequently drove the real simulated bus into
+a mapped stop and verified protected egress of the same rider. Unmatched
+reload and retired-source recovery still lack a safe solution because fleet
+IDs/positions are not persisted; the prototype remains unmerged.
+This revision still requires browser and Android verification; the existing
+local QA APK predates it.
+The interim QA APK was rebuilt with bus boarding and semi contact fixes;
+its SHA-256 is `41f505a18cae46828ca7a9494743369bc4487f2d363571bd0330aa8755a741d0`.
+It uses the same signing identity and has not yet been installed or reviewed
+on Android. The browser game regression for this revision is running.
+That browser game regression passed 200/200 without page errors
+(`dist/phase3-boarding-game.log`). The APK installed successfully over the
+emulator app, preserving its original first-install time; visual QA is running.
+The latest APK's 3D overview and a 12-second traffic recording were captured
+and visually inspected (`dist/phase3-emulator-boarding/`); the inspected
+logcat had no matching fatal, ANR, JavaScript or shader errors. The short
+recording did not establish a boarding event or a terminal fade, and an
+unusually thin walking silhouette in one frame is being investigated.
+Frame comparison confirms the latter is a moving pedestrian, not a pole;
+the distant instanced representation is intentionally slim. No individual
+scale defect was established, though consistency between actor LODs remains
+part of the broader visual-quality work.
+The isolated live handoff trial now serializes simulated/live ownership and
+fades a timestamped stale observation on expiry; its four focused/full-module
+suites pass. It remains unintegrated: asynchronous arrival can see an older
+traffic index, clearance is pose-only, reappearance may visibly jump, and its
+Canvas/WebGL changes need real visual review. See `dist/live-continuity-trial/README.md`.
+The newer isolated live trial stages feed delivery at a transport update
+boundary and checks sampled vehicle sweeps; full-module car/tram/live tests
+pass. It predates the latest production boarding and semi fixes and is being
+rebased; sampled collision, stale/fallback transitions and visual QA remain
+open. The tram passenger prototype's real `SofiaLive.apply/sample` fixture
+reproduced the production unmatched-position snap onto an occupied crossing.
+
+Live-continuity integration update (2026-12-10): the rebased adapter is now
+ported into `game/js/live.js`, `occupancy.js`, `drivers.js`, `trams.js`, both
+renderers, `main.js`, and the ordered script list. Feed responses stage until
+the transport simulation boundary; admission checks current road, rail,
+pedestrian and crossing occupancy, and displayed live actors are rechecked
+against current occupancy. Maintained continuity, alpha handoff, occupancy,
+full-module and bus-boarding regressions were added to both quality and APK
+release contract workflows. The focused suites, existing live parser fixture,
+and the full current quality contract list all passed locally on this tree.
+The bus fixture verifies that an active boarding claim blocks a live pose and
+that a later observation retries after the corridor clears. These results do
+not complete Phase 3: movement sweeps are sampled at 0.01 tile rather than
+proved continuously, and browser/WebGL and Android visual verification of the
+new live alpha handoff has not been run. Keep both limits open until reviewed.
+
+Live visual setup exposed two additional production regressions. A real-module
+test found that simulated buses without a source marker blocked their own
+same-service live replacement; the exemption now applies narrowly to a known
+matching simulated bus. A stale bus observation also crashed `placeBus`; it
+now retains its observed pose and has explicit EN/BG stale labels. Live,
+traffic, crossing, boarding and ETA suites pass locally after these fixes.
+The latest local QA APK predates them; controlled visual verification is
+underway.
+Independent Phase 4 fix: rival construction ownership no longer blocks
+otherwise clear first-person terrain; capsule collision now checks actual
+rival building rectangles, including corners. Walk, territory, traffic,
+save/migration, syntax and diff checks pass, and the new territory test runs
+in both workflows. Browser and Android verification are pending.
+Independent Phase 4 reduced-motion control is integrated: explicit preference
+uses its own local key, defaults to the system preference, and eases walking
+camera bob without changing movement or rewards. Walk, territory, save,
+traffic and syntax contracts pass, and the test is in both workflows. The
+isolated portrait/landscape Bulgarian control fixture passed; full-game
+browser and Android checks of the integrated control remain pending.
+Controlled browser movement across an empty claimed tile passed, and a
+controlled collision stopped at the rival footprint edge with unchanged
+economy. The WebGL scene did not draw the rival building, so the corner
+screenshot cannot verify visible collision; this cross-view defect is under
+investigation (`dist/phase4-walk-territory-visual/`).
+Rival WebGL building rendering is now integrated using separately keyed chunk
+meshes and 1×1 fitting for shared home models. The trial's visual/collision
+and bounded chunk invalidation checks passed; production syntax, traffic,
+save, walking and fade contracts pass. The full production visual suite is
+running, and Android verification of this later change remains pending.
+The production visual suite subsequently passed all 28 scenes without page
+errors; its rival test restored the original chunk signature/vertex count
+after removal and reinsertion and changed only the affected chunk. Android
+visual verification of rival buildings remains pending.
+The subsequent signed QA APK including the rival fixes has SHA-256
+`6e9ec270000bc2a4778b26f734c76c8453b52d27b77c52b77c37f7d830701e0d`.
+It uses the existing signing identity and has not yet been installed or
+visually verified on Android. It is not a Phase 3 release.
+An isolated bus turn/brake lamp trial passes its focused and traffic tests,
+but Canvas captures show oversized detached-looking lamps and the WebGL bus
+is occluded by trams. The trial is not integrated; placement and a clear 3D
+comparison are being corrected.
+Update: bus turn/brake state and compact lights are now integrated in both
+views. Isolated close-ups showed the corrected sprite anchors on body pixels
+and lower rear WebGL lamps; related traffic/live/boarding/vehicle/fade suites
+and syntax checks pass, and the focused test is in both workflows. Live feed
+rows lack reliable turn/brake events and only receive ordinary lights. Wheel
+rotation remains static; production visual and Android verification are pending.
+Blender inspection of an isolated imported-wheel heuristic found it selected
+incomplete triangle fragments and created visible spikes on rotation
+(`dist/wheel-rotation-trial/blender-wheel-review.png`). The heuristic was
+rejected; explicit wheel geometry/metadata remains needed.
+An isolated source-based sedan proof uses the generator's separate tyre,
+rim and hub assemblies with axle pivots; Blender travel-frame review shows
+attached wheels without body deformation (`dist/wheel-metadata-trial/`).
+It is not a runtime export or multi-vehicle solution and is not integrated.
+The isolated 40-profile split/metadata audit passed triangle conservation.
+Six regenerated assets differ from installed counts: Blender 4.5.17
+reproduces the two taxi counts; older trolley source reproduces the two
+pre-collector trolley counts. The two police assets remain unexplained under
+the tested builders/versions, so none of those installed GLBs was replaced.
+The 4.5.17 Blender binary was extracted only in `/tmp`; system Blender is
+unchanged. Runtime integration and Android cost remain unverified.
+An isolated SHA-bound viewer now rotates exact authored ranges on 36 installed
+assets without changing GLB bytes, and keeps the four unmatched assets static.
+Tampered metadata, missing WebCrypto and malformed ranges fail closed; host
+measurements and browser witness are in `dist/wheel-metadata-trial/`.
+An API 34 emulator capability probe failed to start (exit 139); Android
+`file://` WebCrypto availability and device cost remain unverified. No game
+APK or save was changed by that probe. The approach is not production-integrated.
+The isolated full-game renderer probe subsequently tested a sedan, bus and
+tram: verified wheel vertex/normal samples changed with render distance while
+body samples and actor simulation distance stayed fixed. Close-up captures
+show no obvious detachment, though some wheels are obscured by skirts. The
+actual renderer CPU overhead and Android fallback remain unmeasured; the four
+unmatched profiles remain static.
+A matched host SwiftShader renderer benchmark (eight imported vehicles,
+22,612 triangles, two 120-frame runs each) measured median CPU time
+14.95ms static versus 17.50ms with wheel ranges, with 96 temporary range
+objects per frame. This is not Android/GPU performance. The isolated wheel
+candidate remains unmerged while this measured regression is optimized.
+The optimized isolated version eliminated recurring range-object allocations,
+but a new matched host run still measured median 14.50ms static versus
+16.85ms with wheels (+16.21%, two 120-frame runs each). Renderer vertex
+probes pass, but the measured CPU regression remains open and the feature is
+not integrated. This is not an Android performance measurement.
+Subsequent isolated provenance matching found exact historical wheel
+triangles for the two excluded trolleybus GLBs (38/40 candidates total).
+The two patrol profiles remain unmatched; no additional metadata has yet
+been integrated and their GLB bytes remain unchanged.
+Update: exact historical trolley ranges are now integrated. The 40-profile
+test reports 38 verified and two static patrol fallbacks, with unchanged GLB
+geometry; loader, vehicle, traffic, fade and live contracts pass. The later
+metadata change has not yet been visually checked in browser or Android.
+Production trolley wheel VBO probing subsequently found the tagged vertices
+move and body vertices remain fixed, but an independent transform cross-check
+reported a 0.593 maximum mismatch. Its cause is under investigation; do not
+claim the newly added trolley wheel motion is visually or mathematically
+verified until resolved.
+Resolution: the independent checker had scaled one coordinate twice; the
+corrected calculation matches WebGL VBO output within 3.814e-6. Both trolley
+profiles retained unchanged body attributes while tagged wheel vertices and
+normals moved (`dist/wheel-metadata-trial/historical-295986b/production-capture/`).
+Their tires/rims are nearly rotationally symmetric, so the movement is not
+visually obvious in the captured frames. A visible tread/spoke treatment and
+Android verification remain open; no new model geometry was added.
+Update: optimized SHA-bound wheel support is now integrated for 36 verified
+profiles, with four unmatched and missing-crypto/hash-mismatch cases remaining
+static. Existing GLB bytes are unchanged. The maintained runtime/fallback test
+is wired into both workflows; affected traffic, live, boarding, weather,
+asset and renderer contracts passed. Controlled production browser captures
+cover sedan, bus and tram; wheel detail is small/partly skirted, so emitted
+vertex probes provide stronger evidence. Android WebCrypto, performance and
+the four static profiles remain open; Phase 3 is not complete.
+Controlled production Canvas/WebGL trolleybus captures subsequently showed
+brake and side-specific turn lamps on the body, with no browser/WebGL errors
+(`dist/bus-signals-trial/production-captures/`). Android verification of
+these latest lights is still pending.
+The subsequent signed local QA APK, including bus lights and imported tram
+fade correction, has SHA-256
+`038518c7f260a87c4a38ffc0ad0dd3ceaacc71f9de9f17edc75bca23cb9fae28`.
+It uses the existing signing identity and has not yet been installed or
+visually verified on Android. It is not a Phase 3 release.
+That APK was subsequently installed over the existing API 34 emulator app
+without resetting it; its first-install time remained 2026-12-09 16:26:22.
+The 3D city, 12-second traffic recording and transit panel were captured
+and visually inspected (`dist/phase3-emulator-lamps/`), with no matching
+fatal, ANR, JavaScript or shader errors in the inspected logcat. The short
+run did not capture a specific bus indicator or live handoff, so those remain
+unverified on Android. This is not a device performance measurement.
+The rebuilt local APK after these corrections has SHA-256
+`c202044ab44f486c16a02db17a1d8f1cd2e7070e4d52cd9726cc8a35a7ee5076` and the
+same signing identity. It has not yet been installed or visually checked on
+Android. Browser captures show the incoming bus fade and a truthful “last
+known” stale chip with no page/WebGL errors (`dist/live-handoff-visual/`).
+The tram fade capture contained geometry but did not clearly show the coach;
+a controlled fixed-pose comparison remains pending. In that run the bus was
+withheld after reappearance by occupancy while its simulated fallback remained.
+
+Correction to the interim emulator notes above: the screenshots named `3d`
+in `phase3-emulator-estimates`, `phase3-emulator-crossing`, and
+`phase3-emulator-lamps` show the cube button (2D mode), so those overview and
+traffic captures do not establish a 3D overview pass. Their first-person
+captures do show the WebGL walking view. The current build was subsequently
+switched to actual 3D (layers button visible) and captured at
+`dist/phase4-emulator-rival/actual-3d.png`; rival buildings themselves were
+not located in that emulator view. Do not treat the earlier mislabeled files
+as evidence of 3D traffic or specific handoff/indicator behavior.
+The current signed APK (`6e9ec270...`) was installed over the existing API 34
+app with first-install time preserved. The actual WebGL overview (layers
+button visible), 12-second overview recording, and first-person walk capture
+were inspected under `dist/phase4-emulator-rival/`; no matching fatal, ANR,
+JavaScript or shader errors appeared in the inspected logcat. The emulator
+pass did not locate rival buildings or capture a specific live handoff,
+boarding event or bus indicator, so those remain device-visual gaps.
+The fixed-pose tram comparison confirms partial alpha renders
+(`dist/tram-alpha-controlled/`) but exposes a defect: the opaque imported
+yellow tram switches to a gray procedural model during the fade. Preserving
+the same geometry/material and decals through that transition remains open.
+Update: the imported tram and its route decals are now retained through the
+fade in production. The fixed-pose isolated comparison showed matching
+geometry/materials at opaque and partial alpha; the integrated fade, live,
+traffic, boarding, vehicle and weather contracts pass. A final production
+browser capture and Android check remain pending.
+The final fixed-pose production browser capture passed: both opacity levels
+used the imported tram, partial alpha retained its route decal, and no
+page/shader/WebGL faults were reported (`dist/tram-alpha-controlled/`).
+Android visual verification of the later renderer change remains pending.
+
+A deterministic 300-second traffic audit reproduced long junction waits:
+one car remained in `junction` wait for 264.9 seconds and another for 263.9
+seconds. The current recovery does not handle that reason like a queue; the
+exact blockers and a red-safe recovery are under investigation. Phase 3
+must not be marked complete or released while this regression remains open.
+An isolated 300-second matched recovery trial bounded the observed junction
+wait at 45 seconds with zero observed red-line crossings and stationary fades,
+but its sampled car/bus–tram overlap count rose from 2,628 to 2,758. The
+overlap measurement and recovery interaction are under investigation; the
+candidate is not integrated and cannot yet be considered safe.
+The overlap audit also found four cars already overlapping simulated trams at
+time zero, while stopped for `tram`. Initial vehicle/tram placement and the
+recovery trial's impact on new conflicts require investigation.
+The initial/admission defect is now addressed separately: car candidates
+check actual tram footprints before spawning, with invalid poses handled and
+no relocation of existing actors. A real-fleet regression reports 96 seeded
+cars, 84 trams and zero initial overlaps, plus deterministic seeding; it is in
+both workflows. Full traffic, crossing, boarding and offline live suites pass.
+The later-motion overlap delta and junction recovery remain unresolved.
+Full-fleet time-zero audit after the car fix found zero car–tram and bus–tram
+overlaps but 127 bus–bus and three car–bus SAT footprint overlaps; some
+distinct route runs share nearly identical starting positions. This is a new
+release-blocking defect under investigation, not a passing startup check.
+An isolated bus initialization trial kept all 153 routes/identities and
+removed initial bus–bus/car–bus overlaps, but a matched 300-second replay
+increased car–bus SAT-overlap samples from 1,601 to 2,033. It remains
+unmerged while the later-motion contacts are characterized.
+Per-step replay identified an actual perpendicular approach conflict: in
+the isolated bus-start candidate, a trolleybus overlaps a queued semi from
+83.10s through 90s, with sampled SAT penetration up to 0.07896 tiles. Bus
+approach clearance is being investigated before that candidate can ship.
+An isolated swept bus check removed the reproduced contact but caused the
+existing `maxStuck < 45` traffic contract to fail, even after a red-approach
+variant; green and uncontrolled conflicts remain unverified. It was not
+integrated, and the deadlock cause remains under investigation.
+The red-only variant was rejected: a route-9 trolleybus still overlapped a
+red-signal car in the fixture, while matched 300-second traffic travel fell
+about 41% and delay rose about 37%. Its junction event/claim is being traced;
+those numbers are host simulation evidence, not device performance.
+Trace shows the route-9 trolleybus had green while the red-stopped car's
+footprint occupied the conflict area; an uncontrolled semi/bus conflict was
+also reproduced. Junction entry clearance, not just red-approach braking,
+is now under isolated investigation.
+An independent upstream short-edge stop-line trial passes the focused
+red→green and copied traffic contracts. In a matched 300-second replay it
+reduced red-line intrusion samples 7,626→107 and crossings 29→1, but
+car–tram SAT samples rose 1,545→1,801 and the longest junction wait stayed
+264.95 seconds. It remains unmerged pending characterization of the remaining
+red crossing and increased contacts.
+An adjusted isolated upstream look-ahead eliminated the measured red-line
+crossing (29→0) but retained 71 intrusion samples. The prior car–tram
+contacts were confirmed as positive SAT penetration for 194 of 195 unique
+pairs, not merely touching or startup overlap. The final replay and remaining
+intrusions are under review; no recovery/stop-line trial has been merged.
+Trace of the remaining 71 samples found one startup episode and nine later
+episodes; many fronts were already beyond the node on red. A candidate-only
+unsignalized case had a stopped van deeply overlapped by passing trams.
+`tramClearance` does not check when requested movement is zero, so the
+upstream trial is still unsafe to integrate. Actual junction and rail
+reservations/recovery remain release blockers.
+An isolated reciprocal tram/road sweep prevents the reproduced `car:23` /
+tram-7 overlap by checking simulated road footprints during tram movement.
+The car remained stopped in the short replay; deadlock, legitimate dwell,
+offscreen simulation and longer-run pair counts are still under test. The
+candidate is not integrated.
+The 300-second reciprocal 2-tile trial reduced sampled car–tram contacts
+1,589→2 and bus–tram 906→43, but caused severe tram bunching: tram–tram
+samples 11,939→21,404 and peak 63→136; car–car, car–bus and bus–bus samples
+also rose, throughput fell and maximum stuck time worsened. It is rejected in
+that form. Any narrower gate must still cover genuine shared-road conflicts.
+The subsequent angled/shared-road candidate also failed its 300-second replay:
+although car–tram samples dropped 1,589→4, it introduced a deep initial
+contact, tram–tram samples rose 11,939→28,559, and throughput fell from
+6,519 to 4,442 tiles. It remains unmerged; fleet-wide rail arbitration and
+startup clearance are still needed.
+An isolated tram-only trial removes 26 measured initial tram–tram overlaps
+while retaining 84 actors, but its first symmetric route-12/20 crossing
+fixture deadlocked when both entered the conflict envelope. Ahead-of-route
+priority is under development; no fleet arbitration change is integrated.
+The isolated ETA arbitration clears the route-12/20 crossing without contact,
+but route-1 opposing centerlines are only 0.107 tiles apart while the current
+tram model width is 0.29 tiles; the two trams stand off. No source-supported
+track offset has been established. This geometry/collision-scale limitation
+remains open and must not be hidden with an invented separation.
+The audit also found `Trams.spawn` reverses odd GTFS shape paths even though
+the generator preserves source point order. An isolated direction correction
+tests route-1 same-order and route-6 opposite-order shapes and preserves all
+84 actors/stops, but its reciprocal route-1 passing test still fails and the
+full 300-second collision/throughput replay is pending. It is not integrated.
+That replay reduced tram–tram contact samples 11,939→291 but also reduced
+traffic travel about 34%, increased delay and red intrusions, and retained
+the opposing-route stand-off. The combined arbitration candidate was rejected.
+An isolated signal-aware spawn trial fixes a reproduced red-line start and
+retains all car IDs, but adds one initial car–bus overlap. Prebuilding buses
+avoids that overlap but fails an existing real crossing-reservation contract.
+Both variants remain unmerged while startup ordering is investigated.
+Matched 300-second replay of the prebuilt-bus candidate still shows severe
+true contacts: at one second it had 17 car–tram SAT pairs versus baseline 12,
+including positive penetrations, and a sampled car/tram pair reached .451
+tiles depth. Bus–bus and tram–tram contacts also remain substantial. These
+are release blockers; the startup candidate was not merged.
+The isolated citizen real-traffic 60-second fixture recorded zero fulfilled
+phases for all four representatives, with long traffic waits/crossing claims;
+its earlier stubbed two-day success does not establish liveness in the game.
+The crossing claimant/crowd-separation defect found by that run is now fixed:
+claimants are not nudged outside their reserved corridor, while nonclaimants
+still avoid them. Its real-network regression, traffic, crossing and boarding
+suites pass locally; overlapping-claimant and device performance cases remain
+open (`docs/crossing-crowd-limitations.md`).
+
+Latest signed local QA APK (existing key, version 3.27.0/code 54) has SHA-256
+`292cff4523b999ccb63aabf51ff111274900bf993e26b394e170f35d335b2e5c` and
+includes the integrated wheel metadata, crossing-crowd and tram-admission
+changes. It has not yet been installed or visually checked on Android and is
+not a Phase 3 release.
+Latest signed local QA APK, including the two additional verified trolley
+wheel profiles, has SHA-256
+`d02f35d27446571c1e6ded2d394fb01b5b7d6b7b6b38b0436d42b28330542011`.
+It uses the same signing identity and version 3.27.0/code 54, and has not yet
+been installed or visually verified on Android. No existing release changed.
+The earlier `292cff...` APK was installed over the existing API 34 emulator app (first-install
+time remained 2026-12-09 16:26:22). The actual WebGL overview was recorded
+for 15 seconds and first-person manual movement was exercised; the capture
+did not visibly establish individual wheel rotation. A read-only WebView
+debug query on `file:///android_asset/www/index.html` reported secure context,
+`crypto.subtle` available, no renderer fault and loaded sedan/hatch/taxi/van
+models with verified wheel metadata; patrol and articulated trolley models
+reported static-profile fallback. This is emulator evidence, not physical
+device compatibility or performance measurement. No matching fatal/ANR or
+JavaScript/shader errors appeared in the inspected logcat.
+
+A newer signed local QA APK, including the reduced-motion preference, was
+built with the existing signing identity as version 3.27.0/code 54. Its SHA-256
+is `325b0e3d7232edfa8eae96a835639c57d4ad2049a1d16d61aa0d1469e0f73c5b`.
+It has not yet been installed or visually checked on Android and is not a
+Phase 3 release. The published v3.27.0 release remains unchanged.
+
+The latest local QA rebuild also includes the locked-area Canvas transport
+draw-order correction; its SHA-256 is
+`298ba0a9a5a01f5f56716b4d8fbb3712b0a2c026356dca45a6ef930b39c46cbe`.
+It uses the same signing identity and version. Installed over the existing
+API 34 emulator app and visually inspected its WebGL overview and first-person
+view; the reduced-motion control changed from off to on and a forward hold was
+exercised (`dist/phase3-emulator-current/`). The inspected logcat contained no
+matching fatal/ANR or Chromium JavaScript/shader error. This check did not
+verify locked-area road visibility, Bulgarian layout, persistence across app
+restart, or physical-device performance.
+
+The current working tree passed the complete `contracts` command block from
+`.github/workflows/quality.yml` locally, including the new network visibility,
+crossing, live-transit, walking, weather and wheel-range regressions. This is
+not a substitute for the unresolved traffic safety replay or release gates.
+The current full-game browser test reported 200 passed, zero failed and no
+page errors; the separate visual-regression suite also passed all 28 scenes
+(`dist/visual/`). These automated checks do not prove traffic safety or device
+performance.
+
+Integrated the live same-service passenger handoff fix after those full-suite
+runs: a suppressed, departed or retired assigned bus is checked before a
+passenger reaches the door, preserving their errand and any footprint-clearance
+state instead of removing them as boarded. The new real-module regression and
+the existing live bus boarding, boarding safety, live integration and
+same-service tests pass; the new test is in both CI workflows. The live feed
+does not supply a passenger-to-vehicle identity mapping, so this cancels the
+pending boarding rather than transferring the passenger to a live vehicle.
+The APK and full suites above predate this change.
+The subsequent signed local QA APK includes it; SHA-256
+`fbc7d8ea98de26e6143e561815ee6a147ee0ce80fd45126e5dc56e0b8b957364`.
+It uses the same signing identity and 3.27.0/code 54 and was installed over
+the existing API 34 emulator app. Its WebGL overview and first-person view
+were visually inspected (`dist/phase3-emulator-current/latest*.png`), with no
+matching fatal/ANR or Chromium JavaScript/shader error in the inspected logcat.
+The foreground first-person walker has visibly mismatched proportions and
+apparently detached extremities (`dist/phase3-emulator-current/ped-detail.png`);
+whether a second walker overlaps it is unconfirmed. This visual defect remains
+open. The live handoff itself was not reproduced visually on Android.
+Subsequent controlled reproduction and animated GLB envelope measurements
+found three separate walkers whose sampled bodies did not physically intersect;
+their contours overlap in perspective. Existing shoulder separation, a
+sidewalk-edge case and a reserved-crossing case passed. The original screenshot
+has no actor pose record, so its exact cause is still unconfirmed and no
+simulation-spacing change was made.
+This is not a published Phase 3 release.
+The full quality workflow contract command block was rerun after the passenger
+fix and passed, including the new handoff regression.
+
+Integrated service-specific simulated tram stop events: partial live coverage
+now suppresses a fallback tram's callback only when its own service is
+represented, consistent with `Trams.list()`. A real-module regression covers
+multiple lines, unknown and absent line identities, empty coverage and stale
+observations; it and live transport, tram admission and live integration
+checks pass. The regression is in both workflows. The renderer still has no
+network-tram passenger boarding/alighting handler; this fixes its prerequisite
+events only. The latest APK and full contract pass above predate this change.
+The latest signed local QA rebuild contains this correction; its SHA-256 is
+`ce2063b48613245e1eb9f993cb880a5b0be8ba30aabcfcc1146737a368ebcc74`.
+It uses the same identity and version and has not yet been installed or
+visually checked on Android.
+The full quality workflow contract command block was rerun on this source and
+passed, including the new tram stop-event regression.
+
+A later signed local QA rebuild includes the weather request lifecycle and
+provider-time validation fixes; SHA-256
+`a29948926d7b6d6e8e95aee59631e3848833c980ace1a5667932d7d090b24241`.
+It uses the same identity and 3.27.0/code 54 and was installed over the
+existing API 34 emulator app. The WebGL overview and weather panel were
+visually inspected (`dist/phase3-emulator-current/weather-latest.png` and
+`weather-panel.png`); no matching fatal/ANR or Chromium JavaScript/shader error
+appeared in inspected logcat. This did not verify an actual provider response,
+timeout, or rain effects on Android. It is not a phase release.
+The full quality workflow contract command block passed on the source used by
+this rebuild, including the new weather request and provider-time regressions.
+
+Latest signed local QA rebuild includes the WebGL context-loss 2D fallback;
+SHA-256 `267cf46b44b794f8e1d0a7b1488e64ddd122bb09a1b6a5b8903e916cb33b1cb0`.
+It uses the same signing identity and 3.27.0/code 54 and was installed over
+the existing API 34 emulator app. Forced `WEBGL_lose_context` in its actual
+WebView returned both overview and first-person to a visible Canvas board;
+read-only diagnostics confirmed 3D stopped, first-person exited, GL hidden and
+board visible (`dist/phase3-emulator-current/context-loss*.png`). Browser
+forced-loss tests also pass in both modes. Automatic context restoration is
+not implemented; this is emulator evidence, not physical GPU verification.
+The full quality workflow contract command block passed on this source.
+
+Latest signed local QA rebuild contains the epoch-weather-cache fix; SHA-256
+`d0bba81b90ffacb18a675140fbfb74e1be721d21e6410d7fa026a1820856c29c`.
+It uses the same identity and 3.27.0/code 54 and has not yet been installed or
+visually tested on Android; it is not a phase release.
+The full quality workflow contract command block passed on this source,
+including the new real-module epoch-cache test.
+
+Latest signed local QA APK includes the cold-clear snow-cover fix; SHA-256
+`5d53e5f3da601708c799ad7167dc18b3f9687e0446b148c781f3ab6d7c532dfd`.
+It uses the same signing identity and 3.27.0/code 54 and was installed over
+the existing API 34 emulator app. Its WebGL overview was inspected during
+snow (`dist/phase3-emulator-current/snow-latest.png`); some flakes appear
+box-like and require further visual investigation. This did not verify the
+cold-clear transition on Android. It is not a phase release.
+The full quality workflow contract command block passed on this source,
+including the new snow-source test.
+
+Integrated the reviewed stale-weather provenance fix: simulated weather is
+saved separately from the fresh live override, expiry returns to it without a
+turn, stale readings are labeled in EN/BG, and stale temperature no longer
+drives clothing. Real Game/Renderer/UI, locale, old-save and snow regressions
+pass; the isolated seven-turn comparison retained economy and RNG outcomes,
+and the controlled browser capture showed expiry without a turn. Legacy saves
+that already overwrote the prior simulated condition preserve their recorded
+weather because its history cannot be recovered. The preceding APK and full
+contract run predate this change; Android verification remains pending.
+Latest signed local QA APK, with this provenance fix, has SHA-256
+`f29d1de5a7fb093dc78222defd798eaa02ba47b403be18e99e683e37497f9082`.
+It uses the same key and version 3.27.0/code 54, and has not yet been installed
+or visually tested on Android. It is not a phase release.
+The full quality workflow contract command block passed on this source,
+including the new provenance, expiry and localized UI regressions.
+
+Integrated the shared lightning fix: WebGL now consumes the same flash value
+as Canvas instead of generating its own per-frame random flash. The new
+browser regression observes the actual `uFlash` shader uniform without a
+production test hook; shared flash, view/quality switching and normal storm
+strike/decay passed. The previous behavior failed the isolated negative
+control. Both visual workflows include the regression. This does not prove
+that every other renderer random draw is simulation-independent, and Android
+verification remains pending.
+Latest signed local QA APK includes the lightning fix; SHA-256
+`8620580fc7444718516fc2f06fa0ea316004b455b62f0eb127a4d9dc375230e6`.
+It uses the same key and version 3.27.0/code 54, and has not yet been installed
+or visually tested on Android. It is not a phase release.
+The full quality workflow contract command block passed on this source; the
+separate production WebGL lightning-uniform browser regression also passed.
+
+Latest signed local QA APK includes the reduced-flash preference extension;
+SHA-256 `19be35fc4fe4a42e6f2f9622406fc8734986b1190d70e933e92e4155063eb9df`.
+It uses the same signing identity and 3.27.0/code 54 and was installed over
+the existing API 34 emulator app. Its WebGL first-person scene and updated
+reduced-motion/flashes control were inspected and toggled
+(`dist/phase3-emulator-current/motion-latest.png`, `motion-on.png`); no
+matching fatal/ANR or Chromium JavaScript/shader error appeared in inspected
+logcat. This did not visually exercise a storm on Android. It is not a phase
+release.
+The full quality workflow contract command block passed on this source,
+including the reduced-flash regression; actual WebGL overview/walking browser
+uniform checks also passed.
+
+Updated [Phase 3 issue #11](https://github.com/joelmandell/SofiaNights/issues/11)
+with seven checked, narrowly scoped local progress items; broad acceptance and
+release checkboxes remain open. Posted and verified the
+[progress comment](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7579155784),
+explicitly distinguishing uncommitted local work from released work.
+
+Updated [Phase 4 issue #12](https://github.com/joelmandell/SofiaNights/issues/12)
+with seven checked, narrow local progress items and posted the verified
+[progress comment](https://github.com/joelmandell/SofiaNights/issues/12#issuecomment-7579196649).
+Broader Phase 4 acceptance and release gates remain open.
+
+## Interim beta release in progress
+
+At the user's request, prepare `v3.28.0-beta.1` as a GitHub prerelease of the
+current unfinished branch, without presenting Phase 3 as complete. Beta uses
+Android versionCode 55 and the existing signing identity. The release workflow
+allows explicit Phase 3 branch dispatch for beta versions only and retains its
+contract, visual, signature, checksum and immutable-release checks. The local
+beta APK SHA-256 is
+`b1d31e544364fc32ddd1b4c3ed9582396750a0dfc55efb728c786d29b8ebc3d9`.
+It upgraded the existing API 34 emulator app (first install remained
+2026-12-09 16:26:22); overview and first-person scenes were inspected, and a
+12-second overview recording was captured in `dist/beta1-emulator/`.
+No matching fatal/ANR or Chromium JavaScript/shader error appeared in inspected
+logcat. The local contract block passed. A first game-browser run exposed
+outdated weather fixtures and a test runner that printed failures without a
+nonzero exit; fixtures now use provider time and test cold-clear/snowfall, and
+the runner fails when checks fail. The corrected game run passed 201 checks
+with no page errors. The 28-scene visual suite, forced context-loss,
+reduced-flash and lightning-uniform browser checks also passed locally.
+GitHub Actions and published-release verification remain pending. The
+published v3.27.0 is intact.
+
+## Supplemental roadmap from GitHub phase issues
+
+At the user's request, incorporate useful, in-scope work from the Phase 3–6
+issues into the ongoing Living Sofia objective. These issues expand the
+handover with proposed tasks; preserve the handover and repository invariants
+where an issue suggests an implementation detail. None of the following is
+marked complete merely because it appears here. Keep later-phase extensions
+optional and do not implement later epics prematurely.
+
+- [ ] **Phase 3 — [issue #11](https://github.com/joelmandell/SofiaNights/issues/11):**
+  audit lane/turn topology and source provenance; implement safe conflicting
+  movements, junction exit reservations and bounded fair recovery; make
+  passenger eligibility explicit by stop, service and destination, conserving
+  identity through boarding and alighting. Improve partial-feed matching,
+  missing/stale timestamp handling and conservative direction-aware ETA;
+  measure stress safety, throughput and mobile resource budgets. Preserve
+  source-backed tram directions and dispatch metadata without inventing track
+  offsets or turnbacks. Existing unresolved collisions and waits remain gates.
+- [ ] **Phase 4 — [issue #12](https://github.com/joelmandell/SofiaNights/issues/12):**
+  harden mode lifecycle and stale permission/sensor callbacks; support safe
+  simultaneous touch/movement and cancellation; test swept player, vehicle and
+  crowd clearance with shared crossings. Add bounded revision-aware walkable
+  routes, safe entrance/stop anchors and optional wayfinding/inspection. Verify
+  EN/BG mobile ergonomics, accessibility and reduced motion, native lifecycle
+  and real sensor limitations separately from emulator evidence.
+- [ ] **Phase 5 — [issue #13](https://github.com/joelmandell/SofiaNights/issues/13):**
+  use one bounded, deterministic environment state with separate game, visual
+  and provider clocks; validate provider units, freshness, timeouts and stale
+  fallback. Share continuous conditions and wet/snow accumulation across views,
+  maintain readable lighting and material response, and provide reduced-flash
+  storm behavior. Audit WebGL capabilities, framebuffer ownership, context
+  loss and adaptive-quality hysteresis; test realistic same-camera scenes,
+  bounded resources, offline behavior and actual Android rendering.
+- [ ] **Phase 6 — [issue #14](https://github.com/joelmandell/SofiaNights/issues/14):**
+  define deterministic resident/visitor identity, population reconciliation,
+  assignments and bounded capacity; schedule staggered activities on the game
+  clock with safe failure/retry. Reuse shared routing, queues and crossing
+  reservations; conserve each passenger through explicit transit legs and
+  partial-live transitions. Add validated, backward-compatible building/citizen
+  IDs and save recovery, bounded simulation/LOD independent of camera, and
+  multi-seed day/week, dense crowd, save/reload and Android journey evidence.
+
+For all four phases retain the per-phase full contracts, browser and emulator
+inspection, unchanged signing identity, unique version/release and verified
+source/checksum gates already specified in the master handover.
+
+## Isolated transit replay follow-up — 2026-12-10
+
+The source-order-only tram direction candidate remains isolated at
+`dist/tram-direction-only-trial/`. Route 1’s two GTFS shapes have identical
+endpoints and route 6’s shapes have opposing ordered endpoints; the test keeps
+all 84 simulated actors and confirms route 6 stop order follows its return
+shape. Direction-only replay against the current production baseline preserved
+the initial fleet and all six initial pair counts (car-car 1, car-bus 3,
+car-tram 0, bus-bus 124, bus-tram 0, tram-tram 27). Across 301 contact samples,
+tram-tram contacts fell 11,939→9,975, while car-tram rose 1,589→1,968,
+bus-tram 906→1,230 and red-line intrusions 63→84. Travel fell 6,519→6,309
+tiles, delay rose 12,428→12,753 seconds and junction clears fell 1,399→1,344;
+maximum stuck time rose 270.6→292.2 seconds. Off-road car and bus samples
+remained zero. This direction-only candidate is not integrated because the
+tram-road safety regressions remain unexplained.
+
+The preceding tram arbitration trial (`dist/tram-tram-arbitration-trial/`)
+reduced tram-tram samples 11,939→291 but also reduced travel 6,519→4,331
+tiles, raised red intrusions 63→120 and max stuck 270.6→284.65 seconds. It is
+rejected. Its route-1 opposing-path fixture retains a failing stand-off case;
+the 0.107-tile centerline spacing is smaller than the 0.29-tile shared tram
+footprint, and the source does not establish a safe directional offset.
+
+Current startup bus-overlap investigation is being run separately from both
+tram candidates. No production change is authorized by those trials until a
+matched full replay shows no added safety regression.
+
+## First-person reduced-motion verification — 2026-12-10
+
+The reduced-motion camera toggle is integrated with a separate
+`sofianights.preference.reducedMotion.v1` localStorage key; it does not rewrite
+the gameplay save or step-reward ledger. English and Bulgarian labels are
+present. Focused locomotion, reduced-motion, rival-territory, save, traffic, and
+JavaScript syntax contracts passed locally. The reduced-motion contract is
+listed in both the quality and APK release workflows.
+
+Full-game Chromium verification used the actual `game/index.html` and WebGL
+first-person view with SwiftShader. Captures are in
+`dist/reduced-motion-production-visual/`: `portrait-en.png`, `portrait-bg.png`,
+`landscape-en.png`, and `landscape-bg.png`. At 390×844 portrait and 844×390
+landscape, the controls remained on-screen and each control measured at least
+44 px high. A 900 ms hold on the actual forward control moved the camera
+0.0427 world units without obstruction. After enabling reduced motion, the
+preference restored after page reload and re-entry (`key=1`, pose enabled,
+`aria-pressed=true`). WebGL reported `ok=true`, no renderer fault and no shader
+logs; browser page errors and console errors were empty. One portrait capture
+contains the tutorial hint toast, which does not cover the control panel.
+
+Full-game Android verification of the reduced-motion control remains pending;
+the Chromium captures do not establish native sensor behavior or device
+performance. No Phase 3 release is claimed from this work.
+
+### Canvas locked-area transport visibility correction
+
+The Canvas overview previously drew OSM roads before locked-land mist while
+custom streets, rail and traffic were drawn afterward, making cars appear to
+float across locked land. `game/js/render.js` now draws the mist after ground
+and before all transport geometry. `tools/test-2d-network-visibility.js`
+checks the actual Canvas draw ordering and verifies mist covers the locked
+fixture tile while leaving the unlocked tile clear. The test is included in
+both quality and APK release workflows. The new regression, the full
+`node tools/test-traffic.js` suite, JavaScript syntax checks, and
+`git diff --check` passed locally.
+
+Chromium software-rendered Canvas verification used the actual local game,
+centered at locked tile (25,25), with 96 cars and 153 visible buses. The
+canvas was explicitly rendered before and after the draw-order change;
+`dist/network-visibility-review/before.png` shows road traffic and rails over
+mist with OSM roads obscured, while `after.png` shows the continuous streets
+and markings. Both images were visually inspected and the browser reported
+no page errors. This is browser evidence only; Android emulator verification
+of the Canvas locked-area fix remains pending. No phase completion or release
+is claimed by this correction.
+
+### Isolated adjacent-signal and junction-detour replay
+
+A new combined short-edge upstream signal guard and existing legal-detour
+attempt was tested only in `dist/traffic-junction-focus/`. The matching
+300-second replay started with identical car and bus IDs. Baseline to
+candidate: red intrusion samples 63→98; sampled car–car contacts 413→481,
+car–tram 1,589→1,725, bus–tram 906→917, and car–bus 1,951→1,793; maximum
+stuck time 270.6→290.6 seconds. Travel was 6,519→6,601 tiles, accumulated
+delay 12,428→12,269 seconds and junction clears 1,399→1,383. Off-road samples
+remained zero. The candidate also failed the unchanged traffic contract
+`car recovery did not bound deadlock`; its crossing suite passed. These are
+sampled host replay counts, not device performance or proof of collision
+freedom. The candidate is rejected and no production code was changed.
+
+An 80-second trace of candidate edge 2417 recorded prolonged stopped samples
+with the current and immediately downstream signals alternating: 535 samples
+current-green/next-red and 443 current-red/next-green, with no green/green
+samples in that wait set. Some `signal` waits also coincided with downstream
+queue blockage, so the reported reason is not proof of continuous red. The
+signals and reservations require joint clearance and a safe staging strategy;
+the trace does not justify crossing a red or expiring an occupied claim.
+
+Startup bus placement was tested in isolated variants under
+`dist/bus-startup-clearance-trial/`, `dist/bus-startup-forward-trial/` and
+`dist/bus-bus-startup-trial/`. The narrow bus-bus-only candidate retained 153
+bus identities and 98 routes and reduced the 0.05-second bus-bus SAT count
+124→36; all other initial pair counts stayed unchanged (car-car 1, car-bus 3,
+car-tram 0, bus-tram 0, tram-tram 27). It shifts 53 buses by at most 1.5 tiles
+along their own route and leaves 16 starts unresolved. The matched 300-second
+replay rejected it: bus-bus samples improved 5,603→4,873 (peak 124→38), but
+red intrusions rose 63→82, car-car 413→443, and travel fell 6,519→6,208 tiles;
+delay rose 12,428→12,931 seconds and junction clears fell 1,399→1,337. Off-road
+car/bus poses remained zero. The forward-only variant also worsened car-bus
+samples 1,951→2,299 and red intrusions 63→70 while travel fell to 6,234 tiles.
+The bus-bus-only copy of `tools/test-traffic.js` passed in the candidate
+harness, but the paired replay still rejects the change. No startup bus shift
+is integrated; route-preserving start clearance still needs coordination with
+downstream traffic and signals.
+
+A focused real-graph regression in `dist/traffic-junction-focus/` reproduces
+car 77 remaining stationary for 32 seconds across two signal cycles at the
+adjacent mapped nodes (0.4805 tiles apart), without red crossing or removal.
+A fixture-only timing alignment let that car progress in 16 seconds, but a
+second experiment injected a non-overlapping stationary tram ahead after the
+car committed; the car remained on the short second edge for more than 16
+seconds. Both are targeted host fixtures, not a production signal policy or
+full safety test. The alignment experiment is not a candidate for integration.
+A possible design requires a coordinated close-junction controller, atomic
+reservations of the entire traversed conflict region, simulated road and tram
+actors respecting that reservation, and bounded stationary fade/removal only
+when necessary while retaining occupancy until invisible. External live
+positions cannot be commanded to yield, so an unexpected live obstruction
+still needs explicit safe handling and must not be hidden or teleported. No
+implementation has yet established these properties; the focused obstruction
+test intentionally fails until one does.
+
+A later isolated close-junction atomic experiment coordinated inferred timing
+for short connected signal pairs, forecast a shared green window, acquired
+both car junction claims and made simulated trams yield to those marked claims.
+The real edge-2417 fixture progressed while holding both claims. A transient
+2-second tram obstruction cleared without removal or sampled overlap/red-line
+crossing. A permanent newly inserted non-overlapping tram triggered the
+existing `tramBlocked` fade: over 16 visible frames the car stayed stationary,
+retained both claims and collision occupancy, with zero sampled overlap or red
+crossing. The stricter no-removal permanent-obstruction fixture remains
+failing and was not weakened. Live observations are not commanded to yield.
+The original traffic, crossing, boarding, bus-signal, live-decoding and
+tram-admission contracts passed on the isolated revision.
+
+The matched 300-second replay for that revision is in
+`dist/traffic-junction-focus/replay-atomic-result.json`; initial car, bus and
+tram IDs matched. Baseline→candidate: red intrusion samples 63→66; car–tram
+contact samples 1,589→1,762; tram–tram 11,939→11,955; car–car 413→296;
+car–bus 1,951→1,831; bus–tram 906→883; bus–bus 5,603→5,536. Maximum stuck
+time remained 270.6 seconds. Travel was 6,519→6,643 tiles, accumulated delay
+12,428→12,230 seconds and junction clears 1,399→1,377; off-road car/bus
+samples were zero. Contact figures are sampled once per second and red
+intrusions are sampled per simulation step; neither establishes collision
+freedom. The candidate drivers SHA-256 was
+`5dc64ddeee7bc1f253338c864e997227acaf3db942ba53a43a0783f471a36770` and the
+trams SHA-256 was
+`aee1bca2fc6832f21bd9dee5b6651672058bf23b8db534a3984a0ad7ad86bfbd`.
+The increased car–tram contacts and red intrusions, unchanged maximum wait,
+unresolved live obstruction and strict no-removal failure prevent integration.
+
+### Isolated stopped-car / tram investigation
+
+The frozen baseline's real car 132 (semi, edge 1646) was stationary near
+(9.053, 16.308) for a signal and then a junction wait, with no junction claim.
+Simulated route-3 tram index 6 approached and first overlapped it at 153.55 s;
+the baseline trace reported positive SAT penetration, reaching about 0.428
+world tiles in a 156-second sample, before the tram dwelled. Car-side tram
+clearance only operates on positive car movement, while simulated trams did not
+check stopped road-car footprints. The original full replay case had 130
+overlapping 0.05-second frames. The reconstructed actual pre-contact graph
+edge, car pose and tram path fixture in
+`dist/traffic-junction-focus/test-reconstructed-pair.js` reproduces 110
+baseline overlap frames; the isolated conservative tram-side stationary-car
+guard avoids that overlap (27 moving and 112 held samples, bounded 0.0189-tile
+tram steps). The full-history fixture on the guard does not exercise the same
+pair because its changed fleet motion prevents their close approach, and its
+assertion remains failing rather than being treated as a success.
+
+The candidate's original traffic, crossing, boarding, bus-light, live-decoding
+and tram-admission contracts passed. Its matched 300-second replay is in
+`dist/traffic-junction-focus/replay-stationary-result.json`, with identical
+initial car, bus and tram IDs. Baseline→candidate: car–tram samples 1,589→191,
+red intrusions 63→33, tram–tram 11,939→45,530, bus–tram 906→1,784, car–car
+413→715 and bus–bus 5,603→7,160; max stuck 270.6→296.8 seconds. Travel fell
+6,519→3,951 tiles, delay rose 12,428→16,783 seconds, junction clears fell
+1,399→756, and off-road samples remained zero. These contacts are sampled once
+per second; red intrusions are sampled per simulation step. The isolated guard
+is rejected due to the other safety and throughput regressions. Simulated trams
+may be held by the guard; external live positions are not modified. No
+production files were changed by this experiment.
+
+### Isolated Phase 6 citizen-on-bus recovery
+
+An isolated copy at `dist/citizen-transit-recovery-trial/` tests how a saved
+routine citizen remains identified while aboard a simulated bus whose in-memory
+actor disappears across reload. The v2 citizen transit record contains the
+stable citizen slot and simulated bus ID, service/path IDs, a quantized route
+fingerprint, trip/slot and path progress, exact pose and passenger-local
+offset, and safety/status fields. Restore only accepts the matching simulated
+source and exact route/pose after current road, vehicle, tram, junction-claim
+and pedestrian occupancy checks. A failed check keeps the citizen hidden and
+the transit record pending; it does not teleport either actor. A retired bus
+is eligible only at its exact mapped stop with a safe snapshot; it is held at
+the saved route coordinate while protected passenger egress is established.
+Unsafe or off-stop retirements remain pending.
+
+The focused boarding regression and the copied citizen persistence, routine,
+capacity, save/migration and traffic suites passed. The focused case covers
+blocked then cleared active restore, exact identity/path/pose, shared bus for a
+second rider, later trip ID, changed route rejection, mapped-stop retired
+recovery and egress hold, unsafe retirement rejection, and off-stop retired
+save/load preservation. The traffic suite reported 78 cars and 84 trams, zero
+off-road car/bus samples, and a dense sweep of 31,464 poses with no abrupt or
+uncovered samples. Commands and trial limits are documented in the isolated
+README. No production source changed, and no browser or Android visual check
+was run.
+
+Unresolved: after reload the saved bus pose may be occupied, in which case the
+citizen safely remains pending with no user-facing recovery policy. Route
+fingerprints are local mismatch detection, not cryptographic identity or a
+cross-version migration contract. Admission is checked at one pose; a complete
+swept occupancy guarantee under all asynchronous update orderings was not
+established. Only exact safe mapped-stop retirement is recoverable; off-stop,
+unsafe, changed-route, or newly occupied retired state remains pending. This
+isolated experiment is not a Phase 6 completion claim.
+
+A tighter isolated oriented-footprint tram guard kept the reconstructed real
+car/tram pair apart, but a matched 300-second replay still increased tram–tram
+samples 11,939→37,253 and bus–tram 906→3,195 while reducing car–tram
+1,589→893; travel fell 6,519→4,846 tiles and maximum stuck time rose
+270.6→296.8 seconds. In the coupled real-pair fixture the tram held 370 frames
+and the car remained stationary in `junction` wait. The guard was rejected.
+
+A separate isolated fairness experiment marked the exact car causing a
+simulated tram yield and, after six accumulated seconds of green-phase
+junction blockage, tried a legal detour or the existing stationary
+`tramBlocked` fade. The reconstructed real pair then cleared with zero sampled
+overlap/red crossings; the car retained occupancy for 16 visible fade frames
+and the tram resumed after removal. Fixed-red and five-second wait fixtures did
+not retire the car. Original traffic, crossing, boarding and tram-admission
+contracts passed. This is an experimental heuristic, not an atomic shared route
+reservation, and conservative vertex checks may flag nearby cars.
+
+Its matched 300-second replay (`dist/traffic-junction-focus/replay-fairness-result.json`)
+had identical initial car, bus and tram IDs. Baseline→candidate: car–tram
+1,589→424, car–bus 1,951→1,601, car–car 413→387, but tram–tram 11,939→19,909
+and bus–tram 906→1,583; red intrusion samples 63→25. Travel was 6,519→6,366
+tiles, accumulated delay 12,428→12,638 seconds, junction clears 1,399→1,211,
+maximum stuck 270.6→294.4 seconds, and `tramBlocked` retirements 15→79.
+Off-road car/bus samples remained zero. Contacts were sampled once per second;
+red intrusions were sampled each simulation step. Increased tram contacts and
+retirements prevent integration. All experiments remain isolated and do not
+alter live observations.
+
+### Isolated tram–tram crossing arbitration
+
+A real baseline route-5/route-6 crossing pair (fleet indices 11/12) began
+non-overlapping and then overlapped in 81 of 200 sampled 0.05-second frames;
+neither tram stopped. A reconstructed actual pre-contact path/pose fixture
+reports 80 baseline overlap frames. An isolated deterministic ETA/footprint
+arbitration removed overlap in that fixture while both trams progressed more
+than eight tiles, without moving or deleting actors artificially. An explicit
+route-1 opposing shared-track fixture remained failing: no contact, but only
+about 0.93 tile progress per tram over 30 seconds; the source centerlines are
+about 0.107 tiles apart, too close for the shared tram footprint. No fabricated
+track offset or actor removal was used.
+
+The first arbitration candidate passed traffic, crossing, boarding,
+tram-admission and live-decoding contracts but failed the existing wheel-range
+contract because its chosen route-1 tram did not move. The selected tram and
+another route-1 tram already start about 0.00184 tiles apart, with roughly
+0.29-tile SAT penetration and opposite headings. The trial's minimum-SAT-depth
+check falsely held the separating motion because the minimum penetration
+remained unchanged even as longitudinal separation increased. A second
+isolated revision allows separation only while heading is unchanged and
+separation does not decrease on any fixed footprint axis; the unchanged wheel
+contract passes there. Existing initial overlap is not erased by this check.
+
+The first candidate's matched replay is
+`dist/traffic-junction-focus/replay-tram-crossing-result.json`; initial car,
+bus and tram ID lists match. Baseline→candidate: tram–tram samples
+11,939→5,743, car–tram 1,589→962, bus–tram 906→80, red intrusions 63→33,
+car–car 413→580 and bus–bus 5,603→6,219. Travel fell 6,519→4,443 tiles,
+delay rose 12,428→15,890 seconds, max stuck 270.6→295.8 seconds and junction
+clears fell 1,399→823; off-road car/bus samples remained zero. These contacts
+were sampled once per second; red intrusions were sampled each simulation step.
+The candidate is rejected for safety, throughput and the wheel failure. The
+separating-motion revision requires its own full validation and matched replay;
+neither variant is integrated or alters live positions.
+
+The second isolated tram-arbitration revision permits an existing overlapping
+pair to separate only when heading remains fixed and no separating-axis
+projection moves closer. It passed all `tools/test-*.js` scripts copied into
+the isolated snapshot, including the original wheel-range and full traffic
+contracts, and the reconstructed route-5/6 crossing had no sampled overlap
+with both trams progressing. The separate route-1 opposing shared-track
+no-contact/progress fixture remains failing: both stop after approximately
+0.93 tile, with centerlines approximately 0.107 tile apart. No source-backed
+track offset or safe passing maneuver has been established.
+
+The second revision's matched 300-second replay is
+`dist/traffic-junction-focus/replay-tram-separate-result.json`; initial car,
+bus and tram ID lists matched. Baseline→candidate: tram–tram 11,939→3,648,
+car–tram 1,589→1,003, bus–tram 906→878, car–bus 1,951→1,633, bus–bus
+5,603→3,215, red intrusion samples 63→58, and car–car 413→600. Maximum stuck
+time rose 270.6→294.4 seconds, travel fell 6,519→5,136 tiles, delay rose
+12,428→14,719 seconds and junction clears fell 1,399→1,053. Off-road car and
+bus samples stayed zero. Contacts were sampled once per second and red
+intrusions each simulation step. Increased car–car contacts, throughput loss,
+long waits and the explicit opposing-track failure prevent integration. This
+isolated result does not establish Android performance or live-feed safety.
+
+### Route-1 source-geometry audit
+
+The checked-in tram data and its generator were last changed by commit
+`f9bd886` on 2026-12-08. No original GTFS ZIP, `shapes.txt` or `trips.txt`
+was found in the repository tree or the targeted local file search, so the
+exact bundled source snapshot and its hash cannot currently be established.
+The separately downloaded current official feed from
+https://gtfs.sofiatraffic.bg/api/v1/static has SHA-256
+`b9dcd3659d075b49f372d2ab180b556cfc49468c313b706313db1c82cbd37e01`;
+its feed_info covers 2026-12-10 through 2027-12-10. It is a later feed and is
+not evidence of the exact bundled snapshot. The municipality describes the
+GTFS data at https://www.sofia.bg/en/transport-data.
+
+For current-feed route TM27, trip/stop order shows TM1846 runs from Ж.К.
+ЗАПАДЕН ПАРК to Ж.К. ИВАН ВАЗОВ and TM1847 the opposite way; TM1849 and
+TM1848 are shorter variants in those respective directions. `direction_id`
+is blank, so this conclusion uses ordered trip stops and ordered shapes, not
+an invented direction field. Re-running the existing generator's selection
+logic without writing generated data selects TM1848 and TM1847: both run from
+ИВАН ВАЗОВ toward ДИМИТЪР ПЕТКОВ/ЗАПАДЕН ПАРК. Runtime then reverses the
+second path by array parity. The generator also snaps points to 0.25 tile
+(6.25 m), losing source detail. Audit scripts and the separate downloaded ZIP
+are under `dist/tram-source-audit/`; generated production data was not
+changed.
+
+Near the reproduced stand-off, unsnapped current TM1846/TM1847 shape samples
+are distinct: in a selected in-board corridor, nearest-polyline distances for
+88 samples ranged approximately 3.58–4.82 m (median 4.16 m). These are GTFS
+route-shape separations, not surveyed track spacing or proof of a safe passing
+maneuver. The current simulated tram width is 0.29 tile, approximately 7.25 m
+at the geographic scale, so this source evidence alone does not establish that
+current vehicle footprints can pass. The inspected shapes' terminals lie
+outside the playable board and no legal in-board turnback was established;
+absence of a sharp polyline reversal is not proof that no real switch exists.
+No offsets, track topology, actors or player saves were changed.
+
+### Isolated first-person pedestrian camera-overlap reproduction
+
+Inspected `dist/phase3-emulator-current/latest-walk.png` and its enlarged
+`ped-detail.png`. The original actor identity/position is not recoverable from
+those stills. Blender 4.5.17 inspection of the shipped `ped-summer-01.glb`
+showed a 1.0-unit-tall weighted mesh with normally attached head, arms/hands,
+legs and feet; an isolated walk-pose render did not reproduce the detached
+contours. First-person `actors()` disables sprite rendering and submits an
+eligible actor through one mesh path, ruling out sprite-plus-mesh duplication
+in that renderer path. The exact runtime representation and actor pose in the
+saved screenshot remain unknown.
+
+An isolated full-game copy at `dist/phase4-ped-camera-overlap-trial/` adds a
+renderer-only camera/body overlap suppression before actor asset selection.
+Chromium 153 / WebGL 1.0 SwiftShader at 390x844 used a controlled first-person
+pose and exactly two frozen actors: one at 0.035 world units and a control at
+1.5. With filtering disabled, the near body filled and clipped across most of
+the screen. With filtering enabled, the near actor was not drawn while the
+control remained visible. A control-only scene also showed the farther actor
+without the filter. Actor count remained two and the captured position, target,
+velocity, phase, gait and seed fields were identical before/after. The renderer
+reported no fault/logs; browser page/console errors were empty. Forced CPU skin
+versus GPU skin control images differed by about 1.0 mean absolute RGB over the
+full frame, so this reproduction does not isolate a GPU-only skin defect.
+Captures and diagnostic report are recorded in the trial README.
+
+The hard near-camera hide corrects this controlled intersection scene, but it
+creates an abrupt disappearance and was not proven against the original
+saved-scene artifact. A smooth alpha treatment remains unimplemented; any such
+path must retain actor self-occlusion and prove shadow/SSAO behavior. It also
+will not address pedestrian-pedestrian overlap farther from the camera. The
+candidate remains isolated; no production files changed and Android was not
+tested.
+
+A route-1-only, read-only regeneration trial from that separately downloaded
+feed is at `dist/tram-source-audit/route-1-directional.json`, produced by
+`regenerate-route1.py`. It retains the ordered unsnapped TM1846/TM1847 source
+points, clips continuous runs to the 96×96 board without joining disjoint
+runs, uses the existing 25-metre projection, and records the producer,
+repository-recorded CC-BY-4.0 attribution and full input SHA. The
+`test-route1-directional.py` check passed: both opposite ordered trip-stop
+sequences, feed hash, projection and all 77/76 in-board source-point
+occurrences were represented. This is a feasibility artifact, not a complete
+regeneration of all routes or a surveyed track plan. It does not prove that the
+current enlarged tram footprints can pass, identify a legal in-board turnback,
+validate gameplay or change the checked-in generated dataset.
+
+### Tram asset / world-scale audit
+
+The six shipped tram GLBs were measured both through the game GLTF loader and
+by importing each actual file into Blender (`dist/tram-source-audit/glb-bounds.js`,
+`blender-bounds.py`, and `blender-bounds.log`). Blender world-axis bounding
+sizes (width, length, height, model units) are: city 2.318874×11.840459×3.306595;
+older bogie 2.398874×13.052034×3.446595; modern low-floor
+2.418874×14.852034×3.576595; multi-section A
+2.438874×18.051559×3.606595; multi-section B
+2.468536×20.051277×3.646824; contemporary
+2.438874×15.651559×3.706595. The original catalogue specifies body widths
+2.30–2.45 model units. These are SofiaNights original artwork dimensions,
+not cited vehicle measurements or surveyed real-world dimensions.
+
+`SofiaActorAssets.vehicle` normalizes each GLB to width/length bounds [-1,1]
+and height [0,1], and `render3d.js` scales that mesh using the same
+`VehicleGeometry` used by collision. The current tram half-extents
+`l=.64,w=.145,h=.41` make every imported profile 32×7.25×10.25 metres
+when interpreted using the 25-metre geographic tile, regardless of original
+model proportions. `WorldScale` explicitly describes actor art as stylized;
+the renderer calls its thirty-metre tram an overview-art choice. The 7.25-metre
+collision width is therefore traceable to shared art/game dimensions, not a
+verified physical width. The 2D fallback has additional fixed pixel sizing.
+
+A conservative exploratory common profile based on the largest six measured
+full GLB bounds would use approximately `l=.40103,w=.04938,h=.14827` tiles
+if model units were deliberately interpreted as metres. This is a proposed
+art-consistency experiment, not evidence that these exact sizes describe real
+Sofia rolling stock. Collision-only shrinking would leave meshes wider than
+their safety footprint. A coordinated candidate must update imported and
+procedural rendering, fixed 2D fallback/sprite scale, bumper/decal/wheel and
+boarding geometry, common collision and swept reservations, rail beds/gauge,
+first-person/pedestrian scale and relevant placement/culling assumptions, then
+validate source route geometry, replay safety, browser and Android visuals.
+Current procedural tram window runs contain absolute offsets that require
+refactoring before any shorter body is safe. The old 0.41-tile-wide rail bed
+and 0.17-tile rail gauge also remain deliberately oversized at geographic
+scale. No production size, track geometry or player data was changed.
+
+An isolated tram-scale feasibility copy is at `dist/tram-scale-trial/`. It
+uses conservative common dimensions derived from the six largest model-space
+bounds, changes the shared collision and imported-asset dimensions, scales the
+procedural 3D fallback/decals and 2D fallback, narrows the rail bed/gauge in
+proportion, and substitutes the two unsnapped current-feed route-1 directions
+in the trial only. It rebuilds the trial's rail lines from all route polylines.
+The candidate does not yet reconcile pedestrian/camera scale, all stop/pole
+geometry or mixed-snapshot route data; its current trial stop union includes
+outside-board stops. It is not a production-ready coordinated scale migration.
+The unchanged boarding safety contract fails `cancelled passenger failed to
+reach curb`; crossing, wheel-range, tram-admission and traffic tests passed.
+
+A 300-second host comparison is at
+`dist/traffic-junction-focus/replay-tram-scale-result.json`. Initial fleet
+counts and listed IDs matched (96 cars, 153 buses, 84 trams), but route-1
+trajectories and tram collision dimensions intentionally differ, so overlap
+counts are not equivalent safety measurements. Baseline→candidate sampled
+car–tram 1,589→869, tram–tram 11,939→5,409, bus–tram 906→344, car–car
+413→560 and bus–bus 5,603→6,029; red intrusion samples 63→56. Travel was
+6,519→6,627 tiles, delay 12,428→12,258 seconds, and max stuck remained 270.6
+seconds. Contacts were sampled once per second and red intrusions each step.
+
+Chromium SwiftShader WebGL captures and diagnostics are in
+`dist/tram-scale-trial/dist/tram-alpha-controlled/`; opaque and partial-alpha
+checks passed without page/renderer errors. On visual inspection the trams
+look much smaller relative to still-enlarged street furniture, with multiple
+parallel/overlapping rail ribbons and oversized poles. The earlier baseline
+capture used a different camera/actor pose and is not a controlled comparison.
+Canvas 2D, first-person and Android visuals remain unverified. The failed
+boarding contract, changed contact geometry, visual scale mismatch and missing
+full-network source reconciliation prevent integration.
+
+A separate source-direction-only trial at `dist/tram-source-direction-trial/`
+kept the original tram size and used the unsnapped current-feed TM1846/TM1847
+route-1 shapes in their source order. It updates that trial's rail segments and
+stop union but mixes a later route-1 snapshot with the old bundled remaining
+routes, so it is not a shippable dataset. Its source-order/rail-coverage test
+passed with all 84 trams retained, as did full traffic, crossing, boarding,
+wheel-range and tram-admission contracts. A diagnostic at the original
+stand-off found the two source centerlines approximately 0.1803 tile apart;
+the unchanged 0.29-tile-wide oriented tram footprints still overlap. Source
+shape fidelity alone therefore does not establish a safe pass at the current
+art/collision scale.
+
+The 300-second comparison is in
+`dist/traffic-junction-focus/replay-source-direction-result.json`. Initial
+actor ID lists/counts matched, but route-1 poses intentionally differ.
+Baseline→candidate sampled car–car contacts 413→486, tram–tram 11,939→12,437,
+red intrusions 63→68, car–tram 1,589→1,539, car–bus 1,951→1,645, bus–tram
+906→820 and bus–bus 5,603→5,442. Travel was 6,519→6,717 tiles, delay
+12,428→12,104 seconds, junction clears 1,399→1,445, and maximum stuck time
+remained 270.6 seconds; off-road car/bus samples remained zero. Contacts were
+sampled once per second and red intrusions each step. Increased car–car,
+tram–tram and red-intrusion counts and mixed source snapshots prevent
+integration, despite preserving the source order.
+
+Follow-up isolated candidate supersedes the hard-hide presentation experiment
+above. `dist/phase4-ped-camera-overlap-trial/` now uses smoothstep opacity from
+zero at camera/body capsule contact to full opacity over a further 0.9
+pedestrian-mesh scale. Partial imported/skinned actors use a CPU pose and a
+separate typed VBO; they join the same distance-sorted fade list as translucent
+road actors. Each actor uses a color-masked depth prepass followed by a
+non-depth-writing alpha pass to preserve its own self-occlusion. Faded walkers
+remain outside the sun shadow map, as they are in the baseline, and are drawn
+after SSAO depth capture. The deterministic helper/source contract passed.
+
+A controlled full-game Chromium 153 / WebGL 1 SwiftShader capture at 390x844
+used three frozen walkers at distances 0.035, 0.23 and 1.5 (opacity 0,
+0.4622698324 and 1). The near actor was suppressed, the middle actor blended
+smoothly over the world, and the distant actor stayed opaque and visible. The
+opaque reference, alpha comparison, CPU fallback, and control-only captures
+are under `dist/phase4-ped-camera-overlap-trial/captures/`; the report is
+`report-smooth.json`. Actor positions, targets, velocities, gait, phase and
+seed matched across the before/after alpha states; the actor count remained
+three in the primary comparison. The renderer reported no fault, no logs,
+SSAO/shadow targets available, and no browser page or console errors. The test
+fixture observed one CPU-skinned partial walker and one GPU-skinned opaque
+walker. No camera movement or shared actor state changed.
+
+This captures a controlled proximity artifact, not the exact original saved
+scene. The intermediate actor remains visibly translucent and oversized near
+the camera; pedestrian-pedestrian overlap farther from the camera is not
+addressed. Only SwiftShader was checked. The CPU cost for multiple near partial
+actors, Android WebGL behavior, transparent ordering against all live/vehicle
+scenes, and physical-device visual acceptance remain unverified. This remains
+an isolated candidate and is not Phase 4 completion evidence.
+
+Isolated tram initial-admission/dispatch feasibility audit (2026-12-10):
+`node dist/traffic-junction-focus/test-dispatch-evidence.js` examines all 84
+existing generated simulated actors using the existing direction and actual
+clipped path endpoints. Only 47 have an entry endpoint within .02 tile of the
+board edge; 37 have an interior endpoint. Routes 4, 5, 7 and 22 have no such
+entry for any generated actor. This edge proximity is merely a geometric
+candidate, not evidence that the route direction, departure or entry is legal.
+The bundled generator collapses trip-specific stop sequences into one selected
+trip and does not retain origin, turnback or directional trip identity; a nearby
+stop or free point cannot establish a legal in-board dispatch. A boundary-only
+queue would indefinitely suppress the four services, contrary to the whole-board
+service contract. Existing simulated actors must not be relocated to cure this.
+
+The matched baseline replay above retains all actors and shows 27 initial
+tram–tram footprint contacts after the first .05-second update (run
+`node dist/tram-tram-arbitration-trial/initial-pairs.js`); this is a snapshot,
+not proof that conservative admission would resolve subsequent conflicts. The
+frozen replay baseline's `trams.js` predates the current live stop-listener
+handoff change; its spawn and path construction are unchanged, but these
+measurements are not a fresh current-production replay. The evidence test is an
+isolated feasibility check, not a dispatch implementation. No admissible full
+candidate exists on this evidence, so a candidate replay was not fabricated or
+run with whole routes suppressed. A safe next design needs source-backed
+per-direction trips, legal in-board origins/turnbacks and explicit pending
+identities, plus admission checks against live/simulated trams, vehicles and
+pedestrian claims; current live observations must remain truthful. Re-run a
+matched current-production replay and all contracts after such a candidate is
+available.
+
+Official GTFS dispatch-metadata feasibility (2026-12-10; isolated):
+`dist/tram-source-audit/dispatch-metadata.py` reads the already downloaded
+Sofia Urban Mobility Centre feed at https://gtfs.sofiatraffic.bg/api/v1/static
+(CC-BY-4.0), SHA-256
+`b9dcd3659d075b49f372d2ab180b556cfc49468c313b706313db1c82cbd37e01`.
+It preserves source shape IDs, trip IDs and ordered stop IDs, grouping by
+route/shape/stop sequence, and counts services explicitly added for 2026-12-10
+in `calendar_dates.txt`. The feed has 97 such active variants across 18 tram
+routes; ten variants have an in-board first stop, and none supplies
+`direction_id`. Full results, source trip examples and stop sequences are in
+`dist/tram-source-audit/dispatch-metadata.json`; regenerate with
+`python3 dist/tram-source-audit/dispatch-metadata.py > dist/tram-source-audit/dispatch-metadata.json`,
+then run `python3 dist/tram-source-audit/test-dispatch-metadata.py`.
+
+Route 5 shape TM86 has 247 trips active that service date, starts at СЪДЕБНА
+ПАЛАТА, projected (16.5106, 38.1106), and its shape starts at that first stop.
+Route 4 TM1785 and route 7 TM1347/TM1366 also have active in-board trip
+origins; route 22 has none on that date. Route 1 TM1846/TM1847 have opposite
+ordered endpoints, providing direction evidence despite blank `direction_id`.
+These observations correct the earlier limitation of the *bundled* data: the
+official source can support source-backed trip-origin metadata in some cases.
+The current snapshot is not the historical bundled source, so no geometry or
+production data was replaced. Its service date and timetable are feed-specific;
+actual game-time dispatch policy and offline expiration remain design work.
+
+A GTFS scheduled first stop is not proof of an available vehicle, track
+clearance, exact track alignment, or authorization to invent a turnback or
+join disconnected board runs. Some shape endpoints extend beyond their last
+scheduled stop (for example TM4 by about 11.45 tiles), so stopping and
+clipping must use ordered stop events and preserve all contiguous runs rather
+than assume every shape endpoint is a terminal. Departures from outside the
+board require clipping the ordered source shape at a valid board entry, with
+explicit accounting for actor identity and conflicts; a board-edge crossing
+alone is not evidence that an arbitrary timer is a scheduled departure. A
+safe complete implementation still needs deterministic source-trip selection,
+validated stop-to-shape projection and ordering, calendar/time mapping,
+vehicle/claim admission, pending service fairness, live reconciliation,
+existing-save behavior and a matched traffic replay. No production changes or
+claims of legal turnbacks were made.
+
+Isolated GTFS dispatch feasibility model: `dist/tram-dispatch-feasibility/dispatch.py`
+loads real trip IDs, active service, ordered stops and unsnapped directional
+shapes from the attributed feed, clips every board-intersecting segment while
+preserving disconnected runs, and exposes a fail-closed pending admission
+model. It accepts only an in-board first stop coincident with its shape origin;
+other trips remain ineligible rather than receiving invented direction or
+origins. `python3 dist/tram-dispatch-feasibility/test-dispatch.py` passed:
+969 active source trips on routes 1, 5 and 22, including 247 eligible route-5
+TM86 trips; the fixture checks ordered stops, distinct route-1 directions,
+clipped crossings and disconnected runs, blocked/unknown and nonfinite
+occupancy, duplicate admission and retained fallback-route bookkeeping.
+A disc broad phase conservatively surrounds the current tram footprint and
+checks supplied obstacle/claim discs and board bounds. This is a shadow model,
+not integrated simulation: its obstacles are synthetic and it has no adapter
+for current cars, buses, trams, pedestrians or claims, no swept/future clearance,
+no dispatch schedule/calendar-clock policy, and no existing actor identity
+handoff. Its fallback bookkeeping retains all old services, so actually showing
+both fallback and shadow admissions would duplicate service. It has no proof
+of safe admission or sustained traffic performance and must not be integrated
+or replayed as a fleet until these gaps are addressed. No production code,
+geometry or live observations were changed.
+
+Dispatch shadow occupancy/handoff follow-up: the isolated
+`dist/tram-dispatch-feasibility/adapter.js` queries the actual Drivers vehicle
+index, actual `Trams.list()`, renderer pedestrian array and crossing-claim API.
+It refuses dispatch while any visible simulated or live vehicle represents the
+same route. When no such vehicle is visible, it still returns
+`handoff-unavailable`: there is no atomic production ownership transfer or
+moving-actor sweep, so this probe never creates, hides or removes a tram.
+`node dist/tram-dispatch-feasibility/test-live-occupancy.js` passed against
+actual game modules: it checked an actual indexed car, a renderer pedestrian,
+existing route-5 service, `Trams.setLive` and restoration of all 84 original
+fleet object identities. `node dist/tram-dispatch-feasibility/test-source-handoff.js`
+passed with the actual `SofiaLive.apply` route-5 observation and fallback:
+one live and zero simulated route-5 vehicles appeared during represented live
+service, then 84 original fleet objects remained after feed withdrawal. The
+fixture uses permissive live clearance to focus on source selection and does not
+establish a safe real live transition. Tests only observe a proposed admission;
+they do not move or suppress the existing fleet. Route-5 source origin is from
+the attributed feed, not invented.
+
+This remains a feasibility probe, not a production-ready dispatch implementation:
+claim sampling at eight headings is not a proven envelope, dynamic approaches
+and reentrant/live index consistency are unverified, the synthetic test
+pedestrian is not a complete moving-actor scenario, and time/identity-based
+atomic replacement is absent. Existing production live coverage behavior is
+observed, not changed or endorsed as sufficient passenger handoff. No actual
+new service is started and no matched traffic replay is claimed.
+
+Weather request lifecycle fix: a native bridge callback or browser fetch that
+never settled left `SofiaWeather.busy` true indefinitely, preventing all later
+refreshes. `weather.js` now expires a request after 30 seconds, reports an
+error and preserves the last valid cached observation; a per-page random nonce
+plus monotonic request serial prevents a late or duplicate callback from
+settling a later request. No-transport and normal completion use the same
+cleanup. Background tabs still do not start polls; stale observations continue
+to follow existing game fallback behavior. The new
+`tools/test-weather-request.js` reproduced the missing timeout before the fix
+and passes for stalled bridge and fetch, retry, late/duplicate callbacks and
+hidden polling. Both GitHub workflows run it. `test-weather.js`,
+`test-weather-transition.js` and `test-weather-shared-transition.js` also
+passed, as did Node syntax checks and `git diff --check`. Browser, emulator and
+actual Android bridge timing were not checked in this focused change.
+
+Weather lifecycle follow-up: the existing `visibilitychange` handler now
+invalidates a pending request when backgrounded and retries it on return,
+including a previously forced refresh of a fresh cache. Fetch uses an
+AbortController when available and aborts on timeout or background; native
+callbacks and transports without AbortController are invalidated by request ID.
+Last valid cached data remains intact. `tools/test-weather-request.js` now
+covers native late callbacks, preserved cache, visible retry, fetch abort on
+background/timeout and fallback without AbortController; it and all three
+existing weather suites pass. Node syntax and `git diff --check` pass. This was
+not verified in an Android WebView or a real browser.
+
+Weather provider validity audit: Open-Meteo documents `current.time` as the
+instant for which modeled conditions are valid and supports UTC Unix seconds
+(https://open-meteo.com/en/docs). Previously the adapter stamped receipt time
+and mapped unsupported in-range WMO codes such as 4 to clear. It now requests
+`timeformat=unixtime`, accepts only the documented WMO code set, and uses the
+provider validity instant for age. Missing/noninteger, future, at-least-three-
+hour-old, unsupported-code and older-than-current-cache responses are rejected
+without replacing the last valid record. Existing cached known code/kind pairs
+remain valid; unsupported or mismatched cached pairs are discarded as weather
+cache, not player saves. Freshness still uses the existing three-hour threshold.
+The provider time describes modeled conditions, not a verified physical sensor
+observation. `tools/test-weather.js` exercises code and time acceptance,
+monotonic replacement, cache retention and unknown cached codes; all weather
+and weather request/transition suites passed, as did `git diff --check`.
+No device/browser or live network validation was performed for this change.
+
+Controlled full-game browser weather lifecycle check: ran
+`python3 dist/weather-lifecycle-visual/check.py` with local game assets,
+external requests blocked and fixture-intercepted weather fetch. Chromium
+SwiftShader WebGL 1 at 430x900 accepted a valid timestamped rain fixture and
+showed `8° RAIN`; timeout aborted its request while retaining rain, a hidden
+visibility event aborted the next request, return to visible began another,
+and an unsupported code was rejected without replacing the stored rain or its
+timestamp. The test shortens the timeout to 150 ms for the fixture; the
+production setting remains 30 seconds. Browser page/console errors and renderer
+faults were empty. One unrelated GTFS live request was blocked; no external
+network data was used. `dist/weather-lifecycle-visual/report.json`, `valid.png`
+and `valid-canvas.png` preserve evidence. Visual inspection confirms the city
+and rain status chip render; individual precipitation streaks or wet surfaces
+are not established by that still image. The first run used a fixed 250 ms wait
+and failed because the busy SwiftShader frame delayed the browser timer; the
+successful run waits for the timeout state rather than treating wall-clock
+latency as a failure. No Android emulator or physical device was tested.
+
+3D rain visibility isolated investigation: production 2D draws 90 translucent
+screen-space lines for rain, while 3D distributes 460 opaque lit box instances
+across a 30-tile-radius, 22-tile-high volume. The broad volume and small .024
+box cross-section make many drops hard to see from the overview. The isolated
+`dist/rain-visibility-trial/game/js/render3d.js` reduces wet radius to 14 and
+increases box size; matched-camera full-game Chromium SwiftShader captures and
+videos are under `dist/rain-visibility-trial/` (run `capture.py`). Dry/rain
+baseline and candidate used the same seeded setup, camera and offline assets;
+both reported instancing available, no WebGL fault and no console/page errors.
+Inspecting still captures and extracted successive video frames shows the
+candidate produces conspicuous long blue poles, not convincing rain. Reject it;
+no production code was changed. A restrained translucent directional pass
+would need further design and matched first-person, mobile GPU, motion and
+performance verification. This is not visual approval or device evidence.
+
+Follow-up isolated rain rendering trial replaces wet-weather boxes with a
+separate blended screen-space WebGL line pass: 54 animated directional streaks
+for rain, 80 for storm, bounded typed buffer and no simulation changes. The
+full-game matched-camera dry/rain baseline and candidate captures and videos
+are under `dist/rain-visibility-trial/`; earlier rejected opaque box captures
+are retained in its `box-rejected/` subdirectory. Chromium SwiftShader WebGL 1
+at 430x900 produced no page/console errors or reported WebGL fault. Visual
+inspection of candidate screenshot and successive video frames shows short,
+moving, translucent streaks instead of the earlier pole-like boxes; dry images
+are retained as controls. This is a screen overlay rather than depth-resolved
+rain and will show over roofs/covered areas. First-person, storm/night,
+landscape, reduced-motion, context loss/restoration, non-instancing fallback,
+real GPU frame-time/memory and Android/emulator visuals remain unverified;
+resource cleanup and rendering-state restoration also need review. The trial is
+not a production recommendation and was not integrated.
+
+Rain overlay first-person/context investigation: the isolated
+`dist/rain-visibility-trial/walk-context.py` captured `walk-dry.png`,
+`walk-rain.png`, `walk-context.webm` and `walk-context-report.json` in the
+full game on Chromium SwiftShader at 430x900. The first-person pose remained
+unchanged across dry/rain; the rain image shows short streaks over the whole
+view, including sky and geometry. Static pass inspection confirms it disables
+depth and draws after scene compositing, so it cannot respect roofs or shelter;
+no covered-walkway experiment or depth-correctness is claimed. In the same
+isolated candidate `WEBGL_lose_context` reported lost after simulated loss and
+still lost 1.2 seconds after `restoreContext()`; the captured game view was
+blank while HUD remained. No page errors were recorded. No production-baseline
+context-loss comparison was run, so the cause cannot be attributed to this
+trial. The overlay holds program/buffer handles without explicit restoration or
+cleanup, independently requiring correction. Continue to reject integration;
+Android visuals and device performance remain unverified.
+
+Matched production/candidate WebGL context-loss control: ran
+`python3 dist/rain-visibility-trial/context-compare.py` in Chromium SwiftShader
+at 430x900 with the same first-person pose (x 52.2071068, y 48.7928932,
+heading -0.7853982) and rain state. For both production and the isolated rain
+candidate, `webglcontextlost` fired with `defaultPrevented: false`; no
+`webglcontextrestored` event arrived within two seconds of an explicit
+`WEBGL_lose_context.restoreContext()` request, and the context remained lost.
+In both cases 3D and first-person remained marked running, the WebGL canvas
+remained visible, and the city was blank: no automatic board fallback was
+observed during the test interval. Calling `UI.close3D()` manually exited
+walking and hid WebGL; visually inspected screenshots show the Canvas 2D board
+in both variants. No page errors were captured. The comparable behavior shows
+this forced-loss failure exists in production as well as the candidate; it
+does not show that the candidate safely manages its own GPU resources.
+`context-compare-report.json` and per-variant screenshots contain the exact
+states and evidence. This is SwiftShader only and does not establish Android
+context-loss behavior or a general recovery-time guarantee.
+
+Isolated Phase 4 wayfinding prototype (issue #12 / 4E):
+`dist/phase4-wayfinding-trial/game/js/walk-wayfinding.js` wraps the current
+`Renderer.pedRoute`, `walkableDisc`, `doorOf`, carriageway and rail checks. Its
+entry resolver considers at most four safe door/side anchors; each existing
+renderer A* call is capped at 1,800 expansions. The LRU route cache is capped
+at 24 entries and invalidates when the local graph signature changes. Because
+the current `Game.moveBuilding` does not bump `roadRevision`, the prototype's
+signature also includes sorted building IDs, types, footprints, state and
+level. The initial prototype demonstrated target/missing/unreachable handling;
+its unsafe long tile path was subsequently addressed by the surface/crossing
+follow-up below. The wrapper is still not safe to integrate: production has no
+verified crossing-ID provider and `doorOf` is not guaranteed to match rendered
+building frontage. No production or UI/save files were changed. No route that
+can guide the player across unsafe road cells should reach the UI.
+
+WebGL context-loss 2D fallback: `render3d.js` now installs one canvas
+`webglcontextlost` listener, calls the existing UI fallback while the renderer
+is running, exits walking and cancels its RAF through the existing stop path,
+and refuses 3D re-entry while its context remains lost. It does not attempt GPU
+context/resource restoration. `tools/test-webgl-context-loss.py` is registered
+in both visual workflows; real forced loss in overview and walking passed in
+Chromium SwiftShader at 430x900. Both modes showed the Canvas 2D board, exited
+walking, stopped 3D, called UI close once, retained the tested buildings,
+resources and turn, and refused 3D re-entry while lost. Screenshots and report
+are in `dist/visual/context-loss/`; the walking fallback screenshot was visually
+inspected. `test-walk.js`, `test-render3d-fade.js`, syntax and `git diff --check`
+passed. No Android emulator, real GPU or context restoration was tested.
+
+Isolated simulated tram passenger / live handoff prototype (Phase 3 boarding audit):
+`dist/tram-passenger-current-trial/` contains copies of `trams.js`, `render.js`
+and `drivers.js` plus a real-module harness. Boarding requires an explicit
+service and named stop with matching coordinates; unrelated nearby walkers,
+unknown services/stops and already-passed or same-stop destinations remain on
+their errands. Riders stay with the simulated tram until the requested stop,
+and safe alighting reserves the physical exit before transferring identity back
+to the pedestrian list. `test-passenger-journey.js`, `test-live-persistence.js`
+and `test-stop-subscription.js` pass against production world, route, geometry,
+vehicle and live modules. The isolated browser evidence is in
+`dist/tram-passenger-current-trial/browser-deferral-capture/`: SwiftShader WebGL
+shows a simulated tram/rider transfer, then an unchanged live row after
+clearance; this is not Android or device-performance evidence.
+
+The blocked-transfer fixture showed why a timeout is unsafe: when a rider has
+already alighted, a blocked exit keeps the tram/crossing occupancy claim and
+prevents conflicting vehicles from entering. During same-service live handoff,
+the candidate consequently renders that service's fallback fleet and withholds
+all fresh same-service live rows until clearance. After 100 updates (5
+simulated seconds) with the walkability query closed, the rider remained at the
+same pose with its claim, two raw live rows remained unchanged in `SofiaLive`,
+and neither row was presented. This preserves one displayed source and avoids
+fabricated trip mapping, but permits unbounded live-presentation delay. With no
+trip-to-vehicle identity, selective display of the other same-line rows could
+duplicate a real actor. Transient riders are not serialized; save/load preserves
+canonical city/economy data but does not restore an in-progress passenger.
+These are known product and persistence limitations. All prototype changes
+remain under `dist/`; no production integration or Android verification is
+claimed. A safe simulation-side clearance retry is under investigation; do not
+use a timer to release an occupied claim or fabricate live passenger identity.
+
+Wayfinding surface/crossing safety follow-up, still isolated at
+`dist/phase4-wayfinding-trial/`: the wrapper now samples every route segment at
+up to .025 tile spacing using actual `Renderer.walkableDisc`, `onCarriageway`
+and `onTrack` queries, with a bounded 8,192-sample budget. It rejects blocked
+or unknown samples and refuses to mark any sampled road/rail segment guideable
+unless an adapter explicitly validates it and returns a stable crossing ID.
+The production adapter has no such verified-crosswalk provider, so its long
+starter-to-city route is now rejected as `crossing-unverified`; no unsafe
+crossing route is exposed. A short same-side approach to building ID 1 from
+(54.5,50.5) passes, ends at (54.45,50.5), samples two points and measures
+1.25 m. Moving the building to (51,49) without changing roadRevision re-resolves
+the anchor to (50.55,49.5) and advances the wayfinding revision 1→2. A road
+revision change advances it to 3 and triggers four entrance searches. A full
+blocked row remains `unreachable` after one attempt; a missing target remains
+`target-missing`. A synthetic test-only validator produces a labeled
+`fixture-crossing-1`; omitting its stable ID fails closed, and changing the
+validator's crossing revision forces a fresh validation. This synthetic
+fixture is interface coverage, not evidence for a real crossing. Commands
+`node --check dist/phase4-wayfinding-trial/game/js/walk-wayfinding.js`,
+`node --check dist/phase4-wayfinding-trial/tools/test-wayfinding.js`, and
+`node dist/phase4-wayfinding-trial/tools/test-wayfinding.js` passed. No
+production files, UI or save state changed. Still unresolved: there is no
+shared legal-crossing identity/reservation/revision interface, safe frontage
+anchors are not verified against actual mesh entrances, and there is no route
+progress/deviation UI. Keep this isolated; do not guide players over road/rail
+cells until shared crossing safety is implemented.
+
+Current crossing/reservation API audit for the isolated wayfinding adapter:
+`Renderer.crossingMovement` samples any supplied actor path at .025 tile and
+returns the geometric slice from first carriageway/rail entry to exit using
+`StreetGeometry` and `RailGeometry`. The resulting object contains radius,
+points and segments, but no intersected OSM way ID, legal crossing ID, signal
+state or sidewalk connector. `Drivers.reservePedestrianCrossing` validates its
+movement envelope against current road vehicles and trams, then claims a
+nearby junction; if none is within .64 tile it uses a virtual crossing midpoint.
+That is useful runtime conflict protection for simulated peds, but it is a
+mutating actor reservation and cannot validate a planned route. `junctionRevision`
+is private and increments on graph refresh, not on all claim state changes;
+there is no public crossing-safety revision. The signal snapshot supplies
+vehicle signal nodes only. Generated `roads.js` records OSM road ways with way
+IDs/centerlines/tags used by this renderer plus pedestrian ways, but no marked
+crosswalk/node records. Canvas `drawCrosswalks` is a fixed center-intersection
+pattern gated on road tile (47,47), unrelated to crossing claims. Thus no
+source-grounded legal crossing connector/example was found. Existing tests
+exercise a real road/signal crossing claim blocking a live bus/tram, which
+proves occupancy conflict handling only, not a lawful/safe route connector for
+the first-person camera. Keep such roads unguideable; an eventual provider must
+expose stable legal crossing identity and geometry plus runtime reservation
+acceptance/retry at execution without mutating state during route search.
+
+Source/generator follow-up: workspace search found no checked-in `.osm.pbf`,
+Overpass JSON or roads input snapshot; `/tmp/bg.osm.pbf` is absent. `tools/make-roads.py`
+documents a Geofabrik download, but its collector retains node coordinates and
+names and emits simplified road ways (`i,n,c,l,o,r,p`) without node IDs, node
+tags, crossing nodes or pedestrian connectivity. Its `KEEP` list includes the
+`highway=pedestrian` class but omits `footway`, `path` and `steps`. The current
+generated `SOFIA_ROADS` has 2,299 ways, 121 tagged `pedestrian`; their output is
+centerlines only and cannot establish crossing topology. `signals-data.js` is
+an OSM signal-only snapshot from 2026-12-09; `tools/update-signals.py` queries
+`highway=traffic_signals` and explicitly filters out
+`traffic_signals=pedestrian_crossing`. Consequently no attributed source in
+this checkout supports a real legal crossing connector, and none was
+prototyped. A future generator change could collect `highway=crossing` node
+IDs/tags and footway/path/steps node topology from a pinned, hashed OSM input,
+preserving ODbL attribution; only explicitly connected source crossing nodes
+should become connectors. Do not infer crosswalks at ordinary road/signal
+junctions.
+
+Isolated alight-retry experiment: the passenger trial now retains a rider aboard
+when the exact destination stop has no legal exit to reserve. It retries only
+while that same stop remains in dwell, at 0.5 simulated-second intervals. A
+new `dist/tram-passenger-current-trial/tools/test-alight-retry.js` uses a real
+GTFS tram stop and actual `Renderer`, `Trams`, crossing reservations and
+occupancy modules: with the walkability query closed, the first attempt retains
+the same onboard identity and pose and creates no crossing claim; after the
+query opens during dwell, the retry reserves the path, transfers the rider and
+ordinary simulation clears the rail claim. This avoids forced movement and
+unsafe claim release. Syntax plus `test-alight-retry.js`,
+`test-passenger-journey.js`, `test-live-persistence.js` and
+`test-stop-subscription.js` pass. The fix is only in the isolated trial. It
+cannot resolve permanent blockage or a path that opens after the tram leaves;
+the rider remains onboard until the exact destination stop recurs, potentially
+waiting a full route cycle. Live feed can continue to suppress the fallback
+without passenger mapping, and transient riders remain unsaved. No production
+or browser/emulator changes or claims are made.
+
+Isolated car initial-overlap trial: `dist/car-overlap-trial/test-spawn-overlap.js`
+reproduces real starting cars `car:30` taxi on graph edge 2225 and `car:32`
+semi on adjacent edge 1481 overlapping at seed time. Existing spawn separation
+checks only the same edge/lane; the isolated candidate checks actual footprint
+poses against all existing cars and retains all 96 starting cars. The focused
+test passes and removes this initial pair, but the matched 300-second seeded
+replay (`dist/car-overlap-trial/replay-result.json`, production snapshot versus
+candidate, initial fleets 96 cars/153 buses/84 trams) worsens sampled car-car
+contacts 413 to 528 and car-bus contacts 1951 to 2429; car-tram 1589 and red
+samples 63 remain unchanged. Travel falls 6519.3 to 6487.2 tiles; max stuck
+270.6 seconds and off-road car/bus samples zero in both. Final buses differ
+144 versus 143 as trajectories diverge. Contacts sample each second, not a
+continuous collision proof. Reject the candidate, keep production untouched.
+Candidate crossing safety suite passed; traffic suite was still running when
+this note was written. A separate opposing-direction collision appears at
+1.4 seconds in the candidate and needs independent source-geometry analysis.
+
+Separate real opposing-lane pair: on OSM way 1198097538, бул. Александър
+Стамболийски, secondary four-lane geometry width .76 tile, opposite graph
+edges 2415 and 2414 each use lane-0 offset .065. A semi half-width .085 and
+sedan half-width .070 exceed their .130 center separation; both original poses
+pass `roadClear`, so ordinary passing causes .025 tile physical overlap.
+`dist/car-overlap-trial/inspect-opposing.js` records exact geometry. The
+isolated `dist/opposing-lane-trial` adds kind-aware right-side minimum offset
+and includes the already rejected initial spawn guard. Across 1,766 original
+OSM directed edges its static test checks width boundaries and preserves offsets
+on 1,146 one-way/roundabout edges; 620 two-way edges pass its straight-lane
+sedan/semi separation check. This does not cover painted custom roads or
+continuous junction sweeps. The real-pair 4-second dynamic fixture removes the
+opposing overlap but fails its retained strict no-jump assertion: candidate max
+pose step .1803 tile, baseline .1363, after a subsequent junction transition.
+The matched 300-second replay worsens sampled car-car 413 to 490, car-bus 1951
+to 2414, car-tram 1589 to 1607 and bus-tram 906 to 934; red samples decrease
+63 to 58, travel 6519.3 to 6506.5 tiles. Initial actors match 96/153/84 and
+final simulated buses are 144/143. Combined candidate is rejected, production
+untouched. See `dist/opposing-lane-trial/replay-result.json`,
+`test-real-opposing.js` (intentionally failing safety assertion) and
+`test-lane-invariants.js`. Investigate continuous joins and swept clearance
+before any new lane candidate.
+
+Isolated lane-join follow-up: `dist/opposing-lane-trial/join-trace.json` shows
+car:87 leaving edge 2414 for .03606-tile edge 2410. The former edge's line
+intersection join shifts the rendered center ahead tangentially; on the short
+next edge the blend collapses in .018 tile, causing a .18027-tile pose jump
+with the widened lane offset. `dist/opposing-join-trial` limits that join-vector
+magnitude to .05 in addition to the previously rejected spawn/lane changes.
+The original strict real-pair no-jump test passes (max .03805 tile) and
+`test-sweep.js` reports zero collisions on 20 evenly spaced interpolants per
+frame and zero road-clearance misses sampled at .002-tile spacing for that
+pair. This sampling does not prove continuous clearance or cover other turns,
+painted roads, moving obstacles or lane transitions. The 300-second matched
+replay still worsens sampled car-car 413 to 497, car-bus 1951 to 1982,
+car-tram 1589 to 1604, bus-tram 906 to 933, and red samples 63 to 67;
+travel increases 6519.3 to 6617.9 tiles. Reject the combined trial despite the
+focused improvement; preserve the prior failing strict fixture and do not
+integrate. `dist/opposing-join-trial/replay-result.json` holds full metrics.
+
+Weather epoch cache fix: the real-module regression
+`node tools/test-weather-world.js` failed before the change because a valid
+cached `at: 0` was replaced with receipt time by `Game.setLiveWeather`, making
+a stale clear observation appear fresh and replace the simulated sky. The
+setter now preserves zero explicitly while retaining its prior fallback for
+other falsy values. The test loads the cache through `SofiaWeather.init` and
+checks that the real Game keeps epoch 0, reports it stale and retains its storm
+state; it now passes. Both workflows run this regression. Existing weather
+validation, request and transition suites, `test-save.js`, syntax and diff
+checks pass. No save migration or save deletion was made.
+
+Follow-up isolated missed-stop recovery: in addition to the same-dwell retry,
+the passenger trial can consider a later stop only when it is on the same
+clipped route path and remains ahead in the original travel direction. It does
+not move the rider to a new destination: `pedRoute` must reach a legal curb
+access point within 0.5 tile of the original stop, with a computed walk no
+longer than five tiles. The rider's stable in-memory object keeps the original
+stop name/coordinates as `transitDestinationStop`, while its walk target is the
+checked curb point. An earlier/reverse stop, unreachable target or blocked exit
+keeps the rider onboard and retains destination intent. The actual-route
+`test-alight-alternate.js` finds route 22 from `ЖЕНСКИ ПАЗАР` to the later
+served `БУЛ. ХРИСТО БОТЕВ` (4.28 path tiles) and verifies curb bounds, intent
+identity, reverse/unreachable rejection and blocked-exit retention. Together
+with the real-module same-dwell test and existing passenger/live suites, the
+isolated checks pass. The five-tile and half-tile limits are prototype
+constraints that need product review; this has not been integrated into
+production or browser/emulator tested. If no bounded legal walking path exists,
+the rider remains on the tram until the requested stop recurs; permanent
+obstruction and transient passenger persistence remain unresolved.
+
+Snow accumulation audit/fix: the real `Renderer.update` previously generated
+snow cover from low temperature alone, even for fresh clear conditions, and
+also read stale live snow directly. The shared snow-cover target now follows
+`game.weather === 'snow'`; cold clear conditions alone do not add cover, and a
+stale live record cannot independently override a clear shared state. The new
+`tools/test-snow-weather.js` uses real Game and Renderer update code to verify
+cold clear, stale live snow with clear shared weather, simulated and fresh live
+snowfall, and gradual clearing; it failed on cold clear before the change and
+passes afterward. Both workflows run it. Existing weather suites,
+`test-save.js`, syntax and diff checks pass. No save format changed.
+
+Outstanding: `game.weather` can remain the last live snow value after the
+observation expires until the next simulated weather roll. This change does not
+establish provenance or stop accumulation in that stale-latched case; a later
+simulated roll may also independently select snow, so equality alone cannot
+safely distinguish them. Browser/Android visual behavior was not verified for
+this narrow state correction.
+
+Controlled full-game snow state browser verification: ran
+`python3 dist/snow-weather-visual/check.py` on current production in Chromium
+SwiftShader at 430x900 with local assets, external network blocked and fixed
+-5°C source fixtures. The real Game/Renderer reported snow cover 0 for cold
+clear, 0.7008 during snow, then 0.1375 after returning to clear; selected camera,
+turn, resources and buildings were unchanged. Captures in
+`dist/snow-weather-visual/` were visually inspected: cold clear is green,
+snowfall is visibly lightened with flakes, and the clearing scene returns
+closer to green. No page/console errors or renderer fault were recorded. This
+is not an Android/device test and does not resolve stale-latched weather
+provenance.
+
+Isolated weather-provenance design trial (`dist/weather-provenance-trial/`):
+`Game.weather` is a computed read of fresh validated live conditions or a
+separate simulated value; setting `weather` updates only the simulated value.
+Live expiry changes the effective read without a visual-frame write or turn
+advance. New saves retain both legacy `weather` and optional `simWeather`;
+old saves without `simWeather` preserve their existing `weather` as the only
+known simulated value, rather than inventing historical conditions. Thus an old
+save whose legacy weather already contains an expired live snow override is
+ambiguous and may remain snow until a simulated turn roll; the trial does not
+claim to reconstruct unavailable history. Invalid new `simWeather` falls back
+to the old field. Existing scheduled turn-weather rolls still occur only when
+live weather is not fresh, preserving their current cadence and random usage.
+
+`node dist/weather-provenance-trial/test-provenance.js` passes real Game live
+snow to clear expiry, distinct simulated snow, save/reload, one turn and old
+save loading; expiry leaves the checked turn, buildings and resources unchanged.
+`node dist/weather-provenance-trial/test-render-expiry.js` passes real Renderer
+snow accumulation then decay on expiry and renewed accumulation for simulated
+snow. Copied trial `test-save.js`, `test-snow-weather.js`, and
+`test-weather-world.js` pass. The prototype remains isolated: all world
+`weather` writes/consumers, corrupt/old save cases, cold clothing behavior,
+visual transitions, browser and Android lifecycle, and a complete contract suite
+need review; no production data or code was changed.
+
+Weather provenance audit/isolated UI follow-up: all production `game.weather`
+writes are reset, turn roll, live setter and load; renderer, music and actor
+appearance consume it. The isolated candidate keeps the turn roll cadence and
+random draws, and a matched real-Game seven-turn fresh/expired sequence
+(`test-economy-equivalence.js`) yields identical buildings, resources,
+population, XP, level and next RNG value to current production. Reset resets
+the simulated field, and new saves preserve `weather` plus `simWeather`; old
+saves preserve their sole known legacy value, including the unresolved
+preexisting ambiguous stale override. Stale/malformed/future live data cannot
+become a fresh override in the trial.
+
+The audit found UI chip/dialog previously used stale `liveWeather.kind` and
+clothing used stale temperature even after computed sky fallback. The isolated
+trial changes those consumers: chip/dialog show effective weather and label
+stale observations as last-known in English/Bulgarian; clothing only consumes
+fresh live temperature. Existing `UI.refreshHUD` already refreshes the chip
+on the bounded ~260 ms HUD cadence, so no extra timer or turn is added. Real
+module `test-ui-expiry.js` passes both locales and unchanged economy. An
+isolated offline full-game Chromium SwiftShader capture (`visual-expiry.py`)
+shows live snow changing to simulated clear without a turn, with snow cover
+0.722 to 0.137 and English/Bulgarian last-known labels; the English screenshot
+was inspected. Browser errors and renderer fault were absent. This capture
+preceded restoration of the preexisting `game.snow` clothing fallback; that
+subsequent isolated correction passed imported-actor contracts.
+
+The current 39-command Node/Python contract block from quality workflow,
+including syntax checks separately, passed against this isolated revision; the
+first run had failed the existing imported-actor winter fallback, which was
+restored and the complete block rerun successfully (`contracts-complete.log`).
+Changed isolated production files: `world.js`, `ui.js`, `i18n.js`,
+`actorassets.js`, `render3d.js`. No production files were changed by this trial.
+UI treatment, old ambiguous saves, Android behavior and device performance
+still need review; no phase completion is implied.
+
+Alternate-stop route safety and intent-producer audit: `pedRoute` is tile A*,
+so its output alone is not crossing authorization. In the actual renderer,
+`moveTo` checks continuous road/rail entry for each proposed movement step,
+builds a crossing envelope, requires `reservePedestrianCrossing`, and rejects
+movement when the step is not inside that reservation. The route 22 isolated
+fixture intersects mapped road/rail geometry, has a crossing envelope and
+active alighting claim, and the real-module pedestrian reaches its verified
+curb endpoint. It also checks each moved step intersecting road/rail geometry
+for an existing claim or an invocation of `reservePedestrianCrossing`; any
+physical entry must already have an active claim. Thus A* is only a candidate
+route; a blocked crossing causes the simulation to hold the pedestrian. It can
+still wait indefinitely, and this trial does not claim that pathfinding predicts
+when a crossing will become available.
+
+Production-flow audit found no `transitPlan` writer, `tramJourneyPlan` or
+`networkTramDoors` in `game/js`; explicit intent is currently supplied only by
+isolated test fixtures, so this tram passenger prototype cannot run in the game
+as shipped. Production `pedNewWalk` does create real errand targets (`dest`,
+`tx`, `ty`) for active service buildings and wandering targets, and
+`beginBoarding` retains the pre-boarding coordinates as `boardingTarget`, but
+`Drivers.busDoors` currently boards nearby walkers without a destination. That
+is not sufficient evidence for a transit trip. A safe producer would need to
+consume an existing reachable service errand, keep its original target,
+validate boarding/alighting paths on source-backed GTFS stops, honor existing
+capacity and only divert when the route materially serves that errand. The
+current tile pathfinder has no multimodal cost/arrival policy, and no UI or
+simulation rule chooses such trips; no producer was added and no trips were
+fabricated for visual coverage.
+
+Isolated pinned OSM pedestrian-topology exporter trial (Phase 4 wayfinding):
+`dist/phase4-wayfinding-trial/tools/export-ped-network.py` refuses any input
+whose SHA-256 differs from the dated Geofabrik OSM extract recorded in
+`osm-source-manifest.json` (2026-12-09T21:20:55Z replication timestamp,
+179,640,941 bytes, SHA-256
+`7ae54385a9bba930b0fa068d245f326388edcef9f1410b5e57a9e401687f3dea`, ODbL 1.0,
+© OpenStreetMap contributors; PBF retained only under `/tmp/sofia-wayfinding-osm/`).
+Exporter keeps source way/node IDs and original tags, projects to the existing
+96x96/25m board, clips geometry into separate runs (never joining a way across
+an out-of-board gap), and preserves `layer`, `level`, `bridge`, `tunnel` and
+`covered` for grade separation. Its output
+`dist/phase4-wayfinding-trial/ped-network.json` contains 6,441 ways and 6,445
+board-clipped runs; four source ways have multiple disconnected in-board runs.
+It retained 916 ways with explicit grade tags. The source produced 555 explicit
+`highway=crossing` + `footway=crossing` records; 347 pass the conservative
+topology predicate: crossing node shares node ID with a motor way, grades
+match, and both crossing-way endpoints join separate source pedestrian ways.
+Stable connector IDs use only source node/way IDs; every record remains
+`guideable:false` and has `requiresRuntimeAdmission:true`.
+`osm-crossing-fixture.json` and `tools/test-osm-crossing-fixture.js` preserve the
+explicit zebra at node 292654410 on бул. Витоша, way 1273928359, road way
+255117119, and walk ways 1273928360/1273928361. `tools/test-ped-network.js`
+checks every connector's source node/way incidence and board bounds, plus
+multi-run and explicit-grade coverage; exporter `--self-test` verifies a
+synthetic polyline leaving/re-entering the board retains two runs. Commands
+`PYTHONPATH=/tmp/sofia-wayfinding-osm/site python3
+dist/phase4-wayfinding-trial/tools/export-ped-network.py --self-test`,
+`node dist/phase4-wayfinding-trial/tools/test-ped-network.js`, and
+`node dist/phase4-wayfinding-trial/tools/test-osm-crossing-fixture.js` passed.
+No production data, generator, renderer or UI was changed. The 5.8MB output is
+isolated and not bundled. It proves source topology only; this uncontrolled
+zebra still requires runtime shared pedestrian reservation and dynamic safety
+acceptance, so no route is guideable.
+
+The exact generation command was
+`PYTHONPATH=/tmp/sofia-wayfinding-osm/site python3
+dist/phase4-wayfinding-trial/tools/export-ped-network.py
+/tmp/sofia-wayfinding-osm/bulgaria-261209.osm.pbf >
+dist/phase4-wayfinding-trial/ped-network.json`; it recomputes and checks the
+full pinned SHA before parsing. Parser setup was isolated with
+`python3 -m pip install --target /tmp/sofia-wayfinding-osm/site osmium`; no
+global environment or repository dependency was changed.
+
+The same trial adds `game/js/osm-walk-network.js`, a bounded spatial index and
+OSM-node-ID A* adapter over the isolated network. It only uses public footways,
+paths and pedestrian ways, excludes steps, uses node ID plus exact source-grade
+signature for connectivity, and never joins ways by coordinate proximity. Its
+spatial query is cell-bucketed and caps results at 128; graph edges cap at
+30,000, route search at 4,096 expansions (64..8,192 configured clamp). The
+Vitosha endpoint-to-endpoint route returns
+`runtime-reservation-required`, `guideable:false`, and exact source crossing
+segments. `prepareCrossing` rejects missing/inactive/mismatched runtime tokens;
+only a matching active token opens that connector segment, and
+`finishCrossing` requires a release callback. Fake callbacks in the unit test
+exercise the interface only, not production reservation. Plain mapped-walk
+routes remain `guideable:false` pending world-surface clearance; a synthetic
+grade-shared-node case stays unreachable, and a 64-expansion fixture terminates
+at exactly 64. `node --check
+dist/phase4-wayfinding-trial/game/js/osm-walk-network.js` and
+`node dist/phase4-wayfinding-trial/tools/test-osm-walk-network.js` passed. This
+adapter creates no actor or simulation loop and is not imported by the game.
+
+Snow particle visual trial: inspected actual emulator screenshot
+`dist/phase3-emulator-current/snow-latest.png`, where lit cube faces are
+prominent. Production uses 520 instanced .07-tile cubes. Isolated
+`dist/snow-particles-trial/game/js/render3d.js` replaces only snow cubes with
+520 world-space, soft circular WebGL points, retains existing particle
+positions/motion, enables scene depth testing with no depth writes and alpha
+blending, and releases its point program/buffer on stop; failed point setup
+falls back to existing cubes where instancing is available. The draw is inside
+the scene target before bloom/composite, not a screen overlay. The isolated
+`capture.py` produced matched dry/snow overview stills and video for production
+and trial; `walk-context.py` produced walking stills/video. In 430x900 Chromium
+SwiftShader, visually inspected trial overview and walking screenshots show no
+cube shapes, but points are extremely subtle, especially in the walking sky;
+this is not visual approval. There were no page/console errors or reported
+renderer faults, and walking pose stayed unchanged across conditions. A forced
+context loss showed the current 2D fallback; the context remained lost after
+restore was requested, as expected from the existing non-restoring fallback.
+
+This remains isolated. The test did not directly prove roof/shelter occlusion,
+blending with all transparent actors, point-size behavior across mobile GPUs,
+resource counts over repeated stop/start, first-person motion comfort, storm or
+landscape behavior, frame-time cost, or Android visuals. The historical emulator
+image demonstrates the baseline artifact only, not the trial. A true full
+lifecycle/depth/device validation is required before integration.
+
+Snow point follow-up: the isolated trial increases point diameter/alpha within
+its fixed 520-particle budget. Three repeated WebGL stop/start cycles reported
+one snow program/buffer pair created and released per cycle, with no pending
+pair after each stop (`lifecycle-only-report.json` and
+`full-frame-probe-report.json`); these instrumented counters are not a driver
+memory measurement. A controlled same-frame, whole-scene framebuffer probe
+places 25 coincident test points at one old-house interior position and then
+8 tiles toward the camera along the orthographic view vector. Both project to
+the same pixel (within .0001 CSS px). The interior point changed zero pixels;
+the front control changed nine pixels, confirming depth occlusion for that one
+opaque-building fixture under SwiftShader. Earlier crop comparison was invalid
+because of animation and an orthographic ray error; the corrected full-frame
+probe passes without weakening its positive control. This is not a general
+proof for all roofs, transparent objects, first-person geometry or mobile GPUs.
+
+The nominal maximum is 520 points with a 6-device-pixel diameter at DPR 1.5,
+or at most about 18,720 square point-fragment candidates per frame before
+clipping/discard; this is a geometric upper estimate, not measured GPU overdraw
+or frame time. The instrumented readback is a test-only stall and unsuitable
+for benchmarking or production. The walking screenshot still resembles sparse
+white dots rather than convincing falling snow, and individual particles remain
+subtle. Keep the candidate isolated; no Android/device performance or visual
+approval was obtained. No production files were changed.
+
+First-person snow frustum investigation: the existing 520-point trial spreads
+particles across radius 30 and height 16; the walking camera sees only a thin
+slice of that volume. In matched stationary 430x900 SwiftShader first-person
+samples (10 rendered snapshots), baseline had 26–32 points in the clip frustum
+(median 29.5), only 0–2 within 10 tiles (median .5). These are geometric clip
+counts, not depth-visible pixels. An isolated camera-relative placement keeps
+520 total points, places 48 in the forward near field and leaves the rest in
+the original volume, reusing the existing scene-depth-tested draw and render
+loop. It yields 58–66 frustum points (median 62.5), 32–36 within 10 tiles
+(median 34.5). A 160-near-point version yielded median 146.5/119 and looked
+excessively dense; it is retained under `dist/snow-frustum-trial/dense-160/`.
+
+Matched dry/snow screenshots and videos for the 48-point trial are in
+`dist/snow-frustum-trial/`; the candidate screenshot and successive motion
+frames were visually inspected. Snow is more visible, but points appear warm
+tinted against the blue sky and remain dot-like; no visual approval is claimed.
+Both scenes kept the same walking pose with no recorded page error or WebGL
+fault. The near-field points follow the camera, so walking/turning may reveal
+particle sliding or wrapping; that motion, pitch extremes, shelter occlusion,
+landscape, actual mobile GPU cost and Android visuals remain untested. The
+instrumented frustum counting and test hooks are not production code. Keep the
+candidate isolated; no production files were changed.
+
+Follow-up isolated intent-producer experiment (`dist/tram-passenger-current-trial`): a current-source trial now calls `planErrandTransit` from `pedNewWalk` immediately after selecting an existing completed service-building errand, before the pedestrian walks. It leaves the errand target untouched while evaluating, uses current simulated fleet paths and source-backed forward stop pairs, requires actual renderer pedestrian access paths to the tram door and back to the same errand, and only proposes a trip when its bounded estimate materially beats walking. No intent is generated for a wanderer, missing building errand or unreachable access path. `test-errand-intent.js` places a real completed bakery and checks a legal nearby stop pair in the seeded starter world; the real modules report `qualifyingTripFound: false`. This is a conservative rejection result, not an end-to-end producer success. It does not establish useful trip frequency, reserve seat/queue capacity while walking or waiting, or ensure a route remains available until boarding; capacity is rechecked at the door. The producer remains isolated and does not create trips just for a demonstration. Focused trial tests `test-errand-intent.js`, `test-alight-alternate.js`, `test-alight-retry.js`, `test-passenger-journey.js`, `test-live-persistence.js`, and `test-stop-subscription.js` all pass; syntax checks for the trial trams/render/test files pass. `rg` still finds no production transit-intent producer in `game/js`. No production code, browser capture or release changed in this follow-up.
+
+Snow color/moving-camera follow-up: the isolated point sprite shader explicitly
+renders circular points, explaining the dot appearance. Its pale blue-white
+source is blended into the scene before bloom and a composite that deliberately
+warms highlights and increases saturation; blending with a warm background also
+changes perceived color. An isolated variant uses a cooler input
+(.82,.90,1.0 instead of .94,.97,1.0) and narrows the point sprite horizontally;
+it keeps the 48 camera-relative near particles, 520 total, existing depth test
+and existing render loop. Matched seeded Chromium SwiftShader first-person
+videos/stills at 430x900 used manual movement (~.1003 tile), heading change
+~.22 rad and pitch change .05 to .23; both baseline and candidate had the same
+reported camera movement and no page errors or renderer fault. Inspecting
+`dist/snow-neutral-trial/candidate-moving.png` and extracted motion frames
+shows flakes remain small/dot-like and some appear warm against the sky; this
+is not an approved neutral snow appearance. No quantitative calibrated color
+measurement or device performance claim was made.
+
+A separate real first-person opaque-building fixture placed 25 coincident test
+points inside an opaque townhouse and a front control at the same projected
+pixel. Same-frame framebuffer differences were zero behind the building and
+3316 aggregate channel levels across six pixels for the front control, with no
+GL error; three instrumented stop/start cycles again balanced program/buffer
+pairs. This verifies that one opaque obstruction under SwiftShader, not shelter
+behavior generally or transparent geometry. The initial visible-building
+fixture failed selection, then was corrected to include the visible edge of the
+screen; exact tests and evidence are retained in `dist/snow-neutral-trial/`.
+Camera-relative particles still move with the camera; long walks, fast turns,
+wrapping, sky/night, landscape, Android point-size and real GPU costs remain
+unverified. Keep isolated; no production edit or integration recommendation.
+
+Isolated source-crossing/runtime vertical slice (`dist/phase4-wayfinding-trial`):
+`game/js/walk-crossing-runtime.js` consumes only a verified OSM connector and
+the actual `Renderer` capsule, `crossingMovement`, `Drivers` reservation and
+`WalkCamera` APIs. Planning is read-only. It requires both endpoint capsules to
+clear actual road and rail surfaces within 0.35 tiles, then requires the full
+source way to fit one renderer crossing envelope. It does not create an
+admission token; camera entry calls `Drivers.reservePedestrianCrossing` and
+exit calls `Drivers.updatePedestrianCrossing`. The adapter adds no simulation
+loop.
+
+The real-module test `dist/phase4-wayfinding-trial/tools/test-walk-crossing-runtime.js`
+confirms that the source-tagged Dragan Tsankov crossing
+`osm-crossing:2288738578:951292946` is only 0.005 tiles from its OSM vehicle
+signal, yet is not guideable: a renderer-clear capsule endpoint cannot be
+found within the .35-tile access bound. The Vitosha connector
+`osm-crossing:292654410:1273928359` also fails the same capsule test. Planning
+left all 12 seeded road poses and tram poses unchanged and published no
+reservation; the real player-camera bridge refused both unresolved plans.
+Using the exact Dragan source polyline only as a reservation test fixture, the
+actual renderer found a three-segment road/rail corridor after endpoint
+extensions of .13 and 1.25 tiles. That exceeds the adapter's safe access bound
+and is deliberately not presented as a walkable route.
+
+On that source-derived corridor, the actual `Drivers.reservePedestrianCrossing`
+claim blocks a tram pose while the mapped signal phase is green; the claim
+releases cleanly. A controlled car pose on an actual directed road-graph edge
+within .005 tiles of the corridor causes admission to be denied and leaves no
+claim. This validates reservation, signal-phase interaction and vehicle
+conflict behavior, but it does not validate traversal of the source crossing:
+current OSM walk endpoints and production road/rail geometry do not provide
+safe player-capsule access at these fixtures. No connector is marked
+guideable, and production was not changed.
+
+Commands passed:
+`node --check dist/phase4-wayfinding-trial/game/js/walk-crossing-runtime.js`,
+`node --check dist/phase4-wayfinding-trial/tools/test-walk-crossing-runtime.js`,
+`node dist/phase4-wayfinding-trial/tools/test-walk-crossing-runtime.js`,
+`node dist/phase4-wayfinding-trial/tools/test-osm-walk-network.js`,
+`node tools/test-crossing-safety.js`, `node tools/test-crossing-crowd.js`, and
+`node tools/test-live-integration.js`. These are CPU/Node real-module checks;
+there is no visual or Android verification of the adapter. The unresolved
+surface/topology mismatch must be corrected or a different source-verified
+crossing selected before wayfinding can safely activate the camera.
+
+Follow-up corrected the above evidence after a permissive straight-line
+extension probe overstated candidates: 27 connectors passed the old endpoint
+extension check, but that did not prove the extensions were topologically
+connected. The strict `resolve()` now requires the route's actual OSM graph
+waypoints at both ends, exactly one source connector on the route, capsule
+clearance along every access segment, and all road/rail samples inside the
+single shared reservation envelope. A direct scan of all 305 routable
+connected connector endpoints found zero pairs that meet this full condition;
+this count is limited to direct connector endpoints, not every possible
+multi-way access route.
+
+The Dragan endpoint investigation found an OSM-connected alternative path,
+without snapping nodes or fabricating a link: safe node `764501040` to safe
+node `8805302294` uses ways `96399099`, `951292946`, `1050563693`, and
+`1172690772`; the last two join through shared OSM node `8805302258`. However,
+the actual .075-tile camera capsule fails on the OSM sidewalk at nodes
+`8805302296`, `9417515914`, and `8805302295`: each center is outside rendered
+road and rail and the world occupancy query is clear, but the capsule perimeter
+intersects `RailGeometry`. The OSM way reaches capsule-clear node `8805302294`
+only after this unsafe rail-adjacent run. The rail collision is therefore the
+remaining blocker on that connected route; there is no water, building,
+rival-footprint or vehicle blocker at those nodes.
+
+For Vitosha connector `osm-crossing:292654410:1273928359`, the source endpoint
+on the approach side lies just off the rendered carriageway at nearby samples,
+but its .075-tile capsule still overlaps the rendered road on its perimeter.
+The opposite OSM endpoint `[17.198729,72.888480]` is in blocked water cell
+`(17,72)` (`Game.blocked`), so its capsule cannot pass. Neither condition is
+caused by a vehicle or rival footprint. No source-supported alternate anchor
+was substituted. The direct endpoints and the connected Dragan alternate both
+remain non-guideable; the module refuses to create a camera bridge or claim.
+
+`node dist/phase4-wayfinding-trial/tools/test-walk-crossing-runtime.js` and
+syntax checks pass after the stricter topology rule. Its actual `Drivers`
+reservation checks still show a clear source-derived corridor can be claimed,
+blocks a tram pose during a green mapped phase, releases cleanly, and is
+rejected while a graph-legal vehicle occupies it. These are reservation tests,
+not a completed camera traversal. No browser or Android visual verification
+was run. The initial 27 count is explicitly superseded and must not be used as
+guideability evidence.
+
+Broader bounded alternative-anchor scan: all 347 connected crossing records
+were searched for public OSM footway/path/pedestrian nodes reachable from each
+connector endpoint by exact shared node IDs, restricted to matching preserved
+grade, 2.5 tiles of approach distance, at most 700 visited nodes per side, and
+the six nearest capsule-clear nodes per side. Each candidate pair was routed
+through the full graph and accepted only if its sole crossing was the target
+connector and `resolve()` cleared every route sample. Only four candidate
+anchor pairs yielded a shortest route containing their target connector; none
+passed renderer/capsule validation. This is bounded evidence, not proof that
+no longer detour or a multi-crossing route can ever work. No OSM coordinates
+were snapped and no non-node proximity edge was added. It confirms the
+mapped-node alternative on the Dragan far side is connected, but its intervening sidewalk follows the
+rendered rail collision envelope and cannot safely carry the current camera
+capsule.
+
+Bounded actual route/errand search follow-up: `node dist/tram-passenger-current-trial/tools/search-errand-intent.js` deterministically sampled 32 visible route-direction candidates from the actual board-clipped fleet (84 simulated actors, 16 routes, 94 source stop records) and up to 240 source stop/errand combinations. The seeded search attempted 77 legal completed bakery errand placements; all 77 had direct pedestrian reachability, a reachable boarding approach on a visible simulated route, and at least one forward same-run stop with a checked curb path to that same errand. Zero met the existing intent planner's benefit rule. Best full itinerary was route 13, direction -1, boarding at БУЛ. ВАСИЛ ЛЕВСКИ (s=77.087) and alighting at ПЛ. ГАРИБАЛДИ (s=45.644; 31.443 route tiles in that direction). Estimated direct walking: 85.524 s. Estimated tram trip including approach, wait, ride, dwell and curb access: 84.972 s, only 0.552 s faster. The planner requires `transit + 2 s < 80% of walking`, i.e. below 68.419 s for this errand. Thus the real network has geometrically complete candidate itineraries but none in this bounded sample offers enough benefit; no threshold or safety condition was weakened. This is deterministic trial evidence, not proof no route could ever qualify under other city/fleet/time states. The producer remains isolated and its pending capacity/availability validation remains unresolved.
+
+Lightning view/quality audit: production 2D `Renderer.update` owns a shared
+`flash` and strike timer, while `render3d.js` independently runs a per-WebGL-
+frame `Math.random() < .006` flash. Thus 3D lightning disagrees with Canvas
+and consumes the global random stream at a view/frame-rate-dependent cadence.
+Controlled real-Renderer update fixture `dist/lightning-shared-trial/test-rng.js`
+shows adding one random draw per frame changes subsequent strike times from
+0, 11.10, 21.10, 27.65 s to 0, 11.10, 15.75, 21.25, 29.8 s; it models the
+observed extra draw and is not a full economy simulation. The independent random
+stream can also perturb other global-random consumers, but no economy divergence
+was measured in this fixture.
+
+The isolated render3d-only trial reads `renderer.flash` instead of maintaining
+an independent flash/random draw. In controlled full-game Chromium SwiftShader
+`dist/lightning-shared-trial/check.py`, with shared flash held at .37 and
+Math.random returning zero, production 3D reported 1 and made six random calls
+in the observation interval; the candidate reported .37 and made zero. After
+2D/3D switching and setting Renderer quality to 0, production remained 1 and
+the candidate .37, with tested turn/resources unchanged; the fixture freezes
+Renderer.update to hold the test state and does not prove all real-time quality
+or economy transitions. Weather shared-transition, snow and WebGL fade tests
+passed in the trial. Other rendering paths (for example lazy pedestrian sprite
+selection) also use global randomness, so the trial does not establish complete
+view-independent simulation. No Android/device validation or production change
+was made. `dist/lightning-shared-trial/report.json` and images retain evidence.
+
+Shared-lightning regression without renderer hooks: isolated
+`dist/lightning-shared-trial/test-lightning-uniform.py` instruments the actual
+WebGL `getUniformLocation`/`uniform1f` calls in the browser fixture and observes
+`uFlash`; the candidate renderer contains no test-only flash getter. With the
+shared renderer flash held at .37, candidate uniform was .3145 (.85 times
+shared), with zero extra RNG calls while simulation update was frozen. This
+remained true after a 2D/3D switch and quality 0. After restoring normal
+Renderer.update, a real storm strike and decay yielded matching .85-scaled
+uniform readings. Chromium SwiftShader reported no page errors or renderer
+fault. The same test's `--baseline` negative control failed as intended:
+production uniform .85 with shared .37 and four extra random draws. Reports
+and negative-control log are in the trial. This checks the actual sky uniform,
+not all scene lighting, and the zero-RNG check intentionally excludes other
+simulation updates; Android and complete contract/visual suite remain untested.
+No production code or workflow was changed by this isolated preparation.
+
+Reduced-flash accessibility: real Canvas `Renderer.drawLightning` previously
+ignored the existing reduced-motion preference. The existing preference is now
+loaded once during UI startup (so it applies in overview before entering
+walking), and suppresses Canvas lightning wash/bolt plus the shared-flash lift
+in WebGL while retaining storm state, lightning timing and thunder. Existing
+EN/BG walking-control labels now describe both motion and lightning; no new
+save key or automatic preference write was added. `tools/test-reduced-flash.js`
+failed before the fix and now checks real Canvas draw calls, initialization,
+system default, explicit saved opt-out, both locales, unchanged game save, and
+identical actual storm update/RNG timelines with preference on/off. It is in
+both contract workflows. `tools/test-reduced-flash-visual.py` is in both visual
+workflows and observes real WebGL `uFlash`: normal .68 from shared .8, reduced
+0 in overview and walking while shared remains .8. Chromium SwiftShader
+430x900 passed with no page error; walking screenshot was inspected. Existing
+walk, reduced-motion and shared-weather tests, syntax and diff checks pass.
+The browser fixture held a test flash for deterministic measurement; Android,
+physical-device accessibility and other unrelated flash effects were not
+tested.
+
+Independent view/RNG audit: production `render3d.js:pedSheet` lazily assigns
+`p.spr` using global `Math.random()` only when WebGL overview sprites are drawn.
+This changes the RNG stream based on camera/view and mutates pedestrian state
+from rendering. Controlled full-game Chromium SwiftShader
+`dist/visual-rng-trial/check.py` waited for all six actual sprite sheets and
+26 visible sprites, froze the shared renderer update, removed only the test
+pedestrians' existing sprite assignments, and counted random calls. At both
+quality 2 and quality 0, baseline made 26 calls and wrote 26 sprite fields;
+the isolated candidate made zero calls and wrote none, while drawing the same
+26 sprite actors and leaving checked turn/resources unchanged. This is a
+controlled renderer test, not a measurement of every view-dependent RNG use
+or a full economy simulation. The candidate derives the same sprite range from
+the existing stable pedestrian seed, honors an already assigned sprite and
+uses deterministic fallback for legacy actors. Focused seed/season bounds,
+walk, imported-actor and WebGL fade contracts passed against the isolated
+candidate. Screenshot and report are under `dist/visual-rng-trial/`; no
+Android visual or complete contract-suite check was performed. Candidate remains
+isolated; no production code was changed.
+
+Isolated transit time-model audit (no production edits): at the documented 25 m/tile and real-second `dt`, current `Renderer.makePed` assigns .40-.66 tiles/s, i.e. 10-16.5 m/s (36-59.4 km/h); current `Trams` moves .42 tiles/s nominally with a .9..1.0714 multiplier, i.e. about 9.45-11.25 m/s (34-40.5 km/h). These are stylized animation rates, not realistic pedestrian pacing or measured tram performance; the overlap explains why walking beats the simulated tram estimate. The isolated passenger planner also charged 3.4 s per intermediate tram stop while the simulator actually holds each stop for `DWELL=9` s, so its ETA was optimistic by 5.6 s per stop. In the 77 bounded full-access candidate errands, none had an intermediate stop, so that mismatch did not cause the observed lack of benefit in that sample.
+
+A clearly marked stylized profile was trialed under `dist/tram-passenger-speed-audit` / current-source movement copy `dist/tram-speed-calibration`: tram .25 tiles/s (6.25 m/s, 22.5 km/h moving), pedestrian .05-.07 tiles/s (1.25-1.75 m/s), retain the existing 9 s dwell, normalize gait to the new pace, expose the actual tram speed/dwell to the isolated planner, and count actual dwell at intermediate stops. This is a calibration hypothesis only; no verified Sofia operating-speed or dwell source was found, and the 3.4 s boarding/alighting buffer remains an explicitly stylized planning allowance. The unchanged benefit rule stays `transit + 2 s < 80% of walking`.
+
+On the old isolated passenger-prototype source, the same deterministic bounded sample (84 simulated vehicles, 32 route directions, 94 source stop records, 77 completed legal bakery errands with full pedestrian access) produced 69 qualifying plans at this profile; best modeled itinerary was route 20, direction -1, БУЛ. ХРИСТО БОТЕВ to БУЛ. ВАСИЛ ЛЕВСКИ, 74.368 route tiles, estimated transit 336.50 s versus walk 1056.31 s. This result is an isolated estimate, not measured travel-time evidence and not a production producer result.
+
+Current-source movement copy passes the focused crossing safety, crowd crossing, tram-aware car admission, bus signal and speed/dwell event checks. A full copied traffic test with the default slow pedestrian failed its destination-arrival assertion after a 144 s test window: the pedestrian remained 2.743 tiles away, on neither road nor rail, with no traffic wait or crossing claim. Removing the assertion for diagnostic continuation let the rest of that copied scenario proceed, but is not a pass and the profile is not recommended until the sidewalk movement stall is understood. The current unmodified `node tools/test-traffic.js` passes on production. An earlier bus-fade/matched-return failure occurred only in the older passenger trial harness: its first shim omitted the current helper's clock and vehicle-index refresh; after fixing that, the trial still used older `render.js`/`trams.js`. Do not interpret that stale-trial failure as a current production bus regression. A matched 300 s replay was started but cancelled after over two minutes of CPU work with no results; no 300 s metrics are claimed.
+
+Sprite RNG trial refinement: the initial fallback for missing/nonfinite seed
+used gait phase, which changes while walking and could change appearance. The
+isolated candidate now uses deterministic zero for missing/nonfinite seed,
+retains existing finite `p.spr`, and uses finite stable `p.seed` otherwise.
+`node dist/visual-rng-trial/test-sprite-seeds.js` passes assigned sprites 0–5,
+missing/NaN/infinite seeds, changing gait phase and both seasonal mappings.
+A production-portable actual texture identity test is prepared at
+`dist/visual-rng-trial/tools/test-ped-sprite-visual.py` but has not been run;
+no repeated-view/quality visual result is claimed. Trial remains isolated while
+the interim prerelease is prepared.

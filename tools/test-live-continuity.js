@@ -1,0 +1,107 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync(require.resolve('../game/js/live.js'),'utf8');
+const context=vm.createContext({WorldScale:{toMetres:n=>n*25},GRID:96,Math,Date});
+vm.runInContext(source+'\nglobalThis.liveTrial=SofiaLive;',context);
+const L=context.liveTrial;
+// Existing continuity assertions target motion/occupancy semantics. The
+// dedicated handoff suite exercises the staged 650 ms presentation timeline.
+L.HANDOFF_MS=0;
+const path={pts:[[0,0],[40,0]],cum:[0,40],len:40};
+L.routePaths=()=>[path];
+const base=1_000_000;
+const bus=(id,x,stamp,routeId='A123',kind='bus',num='84')=>({id,kind,num,routeId,lineKnown:true,x,y:0,bearing:90,observedAt:stamp,speed:5,stopped:false,source:'live'});
+const snap=(rows,coverage=['bus'],stamp=rows.length?Math.max(...rows.map(x=>x.observedAt)):base)=>({rows,coverage:new Set(coverage),feedAt:stamp});
+
+// A discontinuous report is held at the last trusted location. Refreshing the
+// same bad fix does not reset its bounded hold or produce an endpoint snap.
+const id='bus:long';
+L.apply(snap([bus(id,1,base)]),base);
+const jumpAt=base+60_000;
+L.apply(snap([bus(id,35,jumpAt)]),jumpAt);
+let p=L.list('bus',jumpAt+89_000).find(x=>x.id===id);
+assert(p&&Math.abs(p.x-1)<.01&&p.transitionBlocked,'unmatched jump moved while held');
+assert.equal(p.num,'84','same-route held actor lost its presentation line');
+for(const seconds of [20,40,60,80]){
+  const t=jumpAt+seconds*1000;
+  L.apply(snap([bus(id,35,t)]),t);
+  const still=L.list('bus',t).find(x=>x.id===id);
+  assert(still&&Math.abs(still.x-1)<.01,'repeated jump snapped or reset its hold');
+}
+assert(!L.list('bus',jumpAt+90_001).some(x=>x.id===id),'held actor remained rendered after bounded transition timeout');
+assert(L.covered('bus',jumpAt+80_000),'fresh partial hold lost mode freshness');
+
+// The same no-jump behavior applies to trams; the persistent GTFS ID remains
+// available to callers while the reported fix is rejected as a discontinuity.
+L.tracks.clear();L.coverage.clear();L.displayCache=null;
+const tramId='tram:stable-17',tramAt=base+120_000;
+L.apply(snap([bus(tramId,4,tramAt,'TM27','tram','1')],['tram']),tramAt);
+L.apply(snap([bus(tramId,38,tramAt+15_000,'TM27','tram','1')],['tram']),tramAt+15_000);
+const heldTram=L.list('tram',tramAt+104_999).find(x=>x.id===tramId);
+assert(heldTram&&heldTram.transitionBlocked&&Math.abs(heldTram.x-4)<.01,'90-second live tram discontinuity was not held');
+assert(L.covered('tram',tramAt+104_999),'fresh held tram lost coverage before timeout');
+assert(!L.list('tram',tramAt+105_001).some(x=>x.id===tramId),'held tram snapped or remained after bounded timeout');
+
+// Initial live appearance is gated by external occupancy. Same-service
+// simulated actors may be excluded only because existing consumers hide that
+// entire represented service; a pedestrian still blocks the handoff.
+L.tracks.clear();L.coverage.clear();L.displayCache=null;
+const arrivals=base+160_000,arrId='bus:first-live';
+const occupied=[
+  {id:'sim-route-84',kind:'bus',num:'84',source:'sim',x:8,y:0},
+  {id:'pedestrian-7',kind:'pedestrian',x:8,y:.05},
+];
+let clearanceCalls=0;
+L.setClearance((pose)=>{
+  clearanceCalls++;
+  return !occupied.some(actor=>{
+    const replaced=actor.source==='sim'&&actor.kind===pose.kind&&String(actor.num)===String(pose.num);
+    return !replaced&&Math.hypot(actor.x-pose.x,actor.y-pose.y)<.3;
+  });
+});
+L.apply(snap([bus(arrId,8,arrivals)],['bus']),arrivals);
+assert(!L.list('bus',arrivals).some(x=>x.id===arrId)&&!L.covered('bus',arrivals),'occupied first live fix was exposed');
+occupied.splice(1,1);
+L.apply(snap([bus(arrId,8.1,arrivals+1_000)],['bus']),arrivals+1_000);
+const firstSafe=L.list('bus',arrivals+1_000).find(x=>x.id===arrId);
+assert(firstSafe&&firstSafe.id===arrId&&Math.abs(firstSafe.x-8.1)<.01,'clear live arrival did not appear at the safe observed point');
+assert(clearanceCalls>0,'occupancy adapter was not consulted');
+L.setClearance(null);
+
+// A plausible same-route reappearance near the held position re-establishes
+// continuity and resumes from that point, retaining the stable entity ID.
+L.tracks.clear();L.coverage.clear();L.displayCache=null;
+const reid='bus:reappear',t0=base+200_000;
+L.apply(snap([bus(reid,1,t0)]),t0);
+L.apply(snap([bus(reid,35,t0+10_000)]),t0+10_000);
+assert(L.tracks.get(reid).hold,'large jump was not held');
+L.apply(snap([bus(reid,1.12,t0+20_000)]),t0+20_000);
+const recovered=L.list('bus',t0+20_000).find(x=>x.id===reid);
+assert(recovered&&!recovered.transitionBlocked&&Math.abs(recovered.x-1)<.01,'nearby reappearance did not resume from held pose');
+const recoveredAtEnd=L.list('bus',t0+30_001).find(x=>x.id===reid);
+assert(recoveredAtEnd&&Math.abs(recoveredAtEnd.x-1.12)<.02,'recovered interpolation failed to converge');
+
+// Route reassignment is not permission to teleport an existing identity. Keep
+// its old presentation route at the old pose until a safe recovery is known.
+L.tracks.clear();L.coverage.clear();L.displayCache=null;
+const rid='bus:route-change',r0=base+400_000;
+L.apply(snap([bus(rid,2,r0,'A123','bus','84')]),r0);
+L.apply(snap([bus(rid,30,r0+10_000,'A124','bus','86')]),r0+10_000);
+const changed=L.list('bus',r0+10_000).find(x=>x.id===rid);
+assert(changed&&changed.transitionBlocked&&Math.abs(changed.x-2)<.01,'route change snapped the stable actor');
+assert.equal(changed.routeId,'A123','held route change relabeled actor at stale location');
+
+// Preserve missing identities only for currently covered modes; uncovered
+// modes immediately return to simulation. Never renew a retained row's age.
+L.tracks.clear();L.coverage.clear();L.displayCache=null;
+const p0=base+600_000;
+L.apply(snap([bus('bus:a',1,p0),bus('bus:b',2,p0),bus('tram:t',3,p0,'TM27','tram','1')],['bus','tram']),p0);
+L.apply(snap([bus('bus:a',1.1,p0+10_000)],['bus'],p0+10_000),p0+10_000);
+const remaining=L.list(undefined,p0+10_000);
+assert(remaining.some(x=>x.id==='bus:b'),'partial covered bus feed discarded a fresh stable ID');
+assert(!remaining.some(x=>x.id==='tram:t')&&!L.covered('tram',p0+10_000),'uncovered tram was not released to simulation');
+assert(!L.list('bus',p0+100_001).some(x=>x.id==='bus:b'),'omitted row freshness was incorrectly renewed');
+
+console.log('Isolated live continuity tests passed:',{heldUntilExpiry:true,reappearance:true,routeChange:true,partialCoverage:true,staleExpiry:true,initialOccupancyGate:true});
