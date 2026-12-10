@@ -1436,6 +1436,44 @@ class Renderer {
     return !g.occ[k] && !g.blocked[k];
   }
 
+  // Keep the first-person capsule clear of the prop volume projected onto the
+  // walking plane. The whole tree crown is included because it intersects the
+  // camera's body height; checking only the trunk lets the view enter foliage.
+  walkPropDisc(x,y,r){
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(r)||r<0)return false;
+    const props=this.g&&this.g.props;if(!Array.isArray(props))return false;
+    let cache=this._walkPropIndex;
+    // Props are usually regenerated as a new array, but compare scalars too so
+    // a future in-place edit cannot leave a stale collision footprint.
+    let unchanged=!!cache&&cache.source===props&&cache.snapshot.length===props.length;
+    if(unchanged)for(let i=0;i<props.length;i++){
+      const p=props[i],s=cache.snapshot[i];
+      if(!p){if(s!==null){unchanged=false;break;}continue;}
+      if(!s||p.x!==s[0]||p.y!==s[1]||p.kind!==s[2]||p.s!==s[3]){unchanged=false;break;}
+    }
+    if(!unchanged){
+      const byTile=new Map();let maxRadius=0;
+      for(const p of props){
+        if(!p||!Number.isInteger(p.x)||!Number.isInteger(p.y))continue;
+        const variants=SofiaEnvironment.plants[p.kind];if(!variants||!variants.length)continue;
+        const n=SofiaEnvironment.seed(p.x,p.y),row=variants[((n%variants.length)+variants.length)%variants.length];
+        const scale=Number.isFinite(p.s)&&p.s>0?p.s:1;
+        // Generated meshes are centered on p.x+.5,p.y+.5. Tree recipes
+        // include an offset leaf lobe reaching 1.08 recipe radii.
+        const radius=p.kind==='tree'||p.kind==='chestnut'?row[3]*1.08*scale:p.kind==='bush'?row[3]*1.05*scale:p.kind==='pine'?row[3]*scale:0;
+        if(!(radius>0))continue;
+        maxRadius=Math.max(maxRadius,radius);
+        const key=p.x+','+p.y;if(!byTile.has(key))byTile.set(key,[]);byTile.get(key).push({x:p.x+.5,y:p.y+.5,radius});
+      }
+      cache=this._walkPropIndex={source:props,snapshot:props.map(p=>p?[p.x,p.y,p.kind,p.s]:null),byTile,maxRadius};
+    }
+    const span=r+cache.maxRadius;
+    const x0=Math.floor(x-span-.5),x1=Math.ceil(x+span-.5),y0=Math.floor(y-span-.5),y1=Math.ceil(y+span-.5);
+    for(let ix=x0;ix<=x1;ix++)for(let iy=y0;iy<=y1;iy++)for(const p of cache.byTile.get(ix+','+iy)||[])
+      if(Math.hypot(x-p.x,y-p.y)<r+p.radius-1e-9)return false;
+    return true;
+  }
+
   // Check all intersecting occupied cells against the actual walking disc.
   walkableDisc(x,y,r){
     if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(r)||r<0||x-r<0||y-r<0||x+r>=GRID||y+r>=GRID)return false;

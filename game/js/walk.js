@@ -41,6 +41,7 @@ const WalkCamera = (() => {
         for(let i=0;i<8;i++){const t=i*Math.PI/4;if(!world.walkable(a+r*Math.cos(t),b+r*Math.sin(t)))return false;}
       }
       if(world.blockedDisc&&world.blockedDisc(a,b,r))return false;
+      if(world.walkPropDisc&&!world.walkPropDisc(a,b,r))return false;
       return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b,r);
     }
     function spawn(a,b){

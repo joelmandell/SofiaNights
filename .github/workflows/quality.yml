@@ -28,6 +28,7 @@ jobs:
           node tools/test-2d-network-visibility.js
           node tools/test-boarding-safety.js
           node tools/test-walk.js
+          node tools/test-walk-prop-collision.js
           node tools/test-walk-manual-input.js
           node tools/test-walk-reduced-motion.js
           node tools/test-reduced-flash.js
