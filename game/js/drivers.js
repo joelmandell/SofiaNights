@@ -774,7 +774,7 @@ const Drivers = (() => {
       const add=(actor,kind,p)=>{
         const bx=Math.floor(p.x/VEHICLE_BUCKET),by=Math.floor(p.y/VEHICLE_BUCKET),key=bx+','+by;
         if(!next.has(key))next.set(key,[]);
-        const item={actor,kind,p,r:Math.hypot(VehicleGeometry.size(kind).l,VehicleGeometry.size(kind).w)/2,bucket:key};
+        const item={actor,kind,p,r:Math.hypot(VehicleGeometry.size(kind).l,VehicleGeometry.size(kind).w),bucket:key};
         next.get(key).push(item);index.set(actor,item);
       };
       for(const c of fleet)add(c,c.kind||'sedan',place(c));
@@ -791,7 +791,7 @@ const Drivers = (() => {
     const old=vehicleIndex.get(actor);
     if(old){const list=vehicleBuckets.get(old.bucket);if(list){const i=list.indexOf(old);if(i>=0)list.splice(i,1);if(!list.length)vehicleBuckets.delete(old.bucket);}}
     const bucket=Math.floor(p.x/VEHICLE_BUCKET)+','+Math.floor(p.y/VEHICLE_BUCKET);
-    const item={actor,kind,p,r:Math.hypot(VehicleGeometry.size(kind).l,VehicleGeometry.size(kind).w)/2,bucket};
+    const item={actor,kind,p,r:Math.hypot(VehicleGeometry.size(kind).l,VehicleGeometry.size(kind).w),bucket};
     if(!vehicleBuckets.has(bucket))vehicleBuckets.set(bucket,[]);
     vehicleBuckets.get(bucket).push(item);vehicleIndex.set(actor,item);
   }

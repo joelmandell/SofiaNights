@@ -44,6 +44,7 @@ jobs:
           node tools/test-tram-stop-events.js
           node tools/test-bus-signals.js
           node tools/test-crossing-safety.js
+          node tools/test-vehicle-index-radius.js
           node tools/test-crossing-crowd.js
           node tools/test-2d-network-visibility.js
           node tools/test-boarding-safety.js
