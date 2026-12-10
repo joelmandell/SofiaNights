@@ -205,6 +205,10 @@ class Renderer {
     this.clouds = [];
     this.stars = [];
     this.weatherParts = [];
+    this._weatherParticleRandom = rng(0x51f15e);
+    this._weatherStrikeRandom = rng(0x1028ac);
+    this._weatherBoltRandom = rng(0xb017aa);
+    this._weatherAudioRandom = rng(0xa0d10);
     this.snow = 0;
     this.wet = 0;
     this.strikeIn = 2.5;
@@ -731,28 +735,30 @@ class Renderer {
     for (const f of this.floats) f.t += dt;
     this.floats = this.floats.filter(f => f.t < (f.spark ? .7 : 1.4));
     // weather
+    const particleRandom=this._weatherParticleRandom||(this._weatherParticleRandom=rng(0x51f15e));
+    const strikeRandom=this._weatherStrikeRandom||(this._weatherStrikeRandom=rng(0x1028ac));
     const storm = g.weather === 'storm';
     const wantRain = g.weather === 'rain' || storm, wantSnow = g.weather === 'snow';
     const target = storm ? 170 : wantRain ? 90 : wantSnow ? 70 : 0;
     while (this.weatherParts.length < target) {
-      this.weatherParts.push({ x: Math.random() * this.w, y: Math.random() * this.h, v: 180 + Math.random() * 160, s: .5 + Math.random(), a: Math.random() * 6.28 });
+      this.weatherParts.push({ x: particleRandom() * this.w, y: particleRandom() * this.h, v: 180 + particleRandom() * 160, s: .5 + particleRandom(), a: particleRandom() * 6.28 });
     }
     if (this.weatherParts.length > target) this.weatherParts.length = target;
     const slant = storm ? 120 : 26;
     for (const p of this.weatherParts) {
       p.y += (wantSnow ? p.v * .22 : p.v * (storm ? 1.35 : 1)) * dt;
       p.x += (wantSnow ? Math.sin(p.a + p.y * .01) * 14 : slant) * dt;
-      if (p.y > this.h + 8) { p.y = -10; p.x = Math.random() * this.w; }
+      if (p.y > this.h + 8) { p.y = -10; p.x = particleRandom() * this.w; }
       else if (p.x > this.w + 10) p.x = -10;
     }
     // lightning
     if (storm) {
       this.strikeIn -= dt;
       if (this.strikeIn <= 0) {
-        this.strikeIn = 4 + Math.random() * 9;
+        this.strikeIn = 4 + strikeRandom() * 9;
         this.flash = 1;
         this.bolt = this.makeBolt();
-        if (typeof SFX !== 'undefined') SFX.thunder(.35 + Math.random() * 1.6);
+        if (typeof SFX !== 'undefined') { const audioRandom=this._weatherAudioRandom||(this._weatherAudioRandom=rng(0xa0d10)); SFX.thunder(.35 + audioRandom() * 1.6, audioRandom); }
       }
     } else {
       this.strikeIn = 1.5;
@@ -2655,14 +2661,15 @@ class Renderer {
   }
 
   makeBolt() {
+    const boltRandom=this._weatherBoltRandom||(this._weatherBoltRandom=rng(0xb017aa));
     const w = this.w, h = this.h;
-    const x0 = w * (.15 + Math.random() * .7);
+    const x0 = w * (.15 + boltRandom() * .7);
     const pts = [{ x: x0, y: -10 }];
     let x = x0, y = -10;
-    const steps = 7 + ((Math.random() * 4) | 0);
-    const dy = h * (.3 + Math.random() * .25) / steps;
+    const steps = 7 + ((boltRandom() * 4) | 0);
+    const dy = h * (.3 + boltRandom() * .25) / steps;
     for (let i = 0; i < steps; i++) {
-      x += (Math.random() - .5) * w * .12;
+      x += (boltRandom() - .5) * w * .12;
       y += dy;
       pts.push({ x, y });
     }

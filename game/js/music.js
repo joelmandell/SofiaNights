@@ -52,6 +52,9 @@ const Music = {
   fadeTimer: null,
   watchTimer: null,
   nextAt: 0,
+  pickRandom: rng(0x71ac5),
+  offsetRandom: rng(0x0ff5e7),
+  bedRandom: rng(0xbed123),
 
   /* ---------- lifecycle ---------- */
   start() {
@@ -117,7 +120,7 @@ const Music = {
     const list = pool.length ? pool : TRACKS;
     let total = 0;
     const w = list.map(t => { const s = this.score(t); const v = (s + 1) * (s + 1); total += v; return v; });
-    let r = Math.random() * total;
+    let r = this.pickRandom() * total;
     for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; }
     return list[list.length - 1];
   },
@@ -140,7 +143,7 @@ const Music = {
       const begin = () => {
         try {
           if (isFinite(to.el.duration) && to.el.duration > 60) {
-            to.el.currentTime = Math.random() * to.el.duration * .35;
+            to.el.currentTime = this.offsetRandom() * to.el.duration * .35;
           }
         } catch (e) { }
         to.el.play().catch(() => { });
@@ -238,7 +241,7 @@ const Music = {
     const d = buf.getChannelData(0);
     let last = 0;
     for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
+      const w = this.bedRandom() * 2 - 1;
       last = (last + w * .06) * .995;
       d[i] = last * 3.2;
     }

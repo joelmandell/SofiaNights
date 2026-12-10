@@ -67,6 +67,8 @@ jobs:
           node tools/test-ui-expiry.js
           node tools/test-snow-weather.js
           node tools/test-weather-request.js
+          node tools/test-weather-rng.js
+          node tools/test-audio-rng.js
           node tools/test-weather-transition.js
           node tools/test-weather-shared-transition.js
           node tools/test-phase1.js
@@ -93,6 +95,9 @@ jobs:
           python tools/test-webgl-context-loss.py
           python tools/test-reduced-flash-visual.py
           python tools/test-lightning-uniform.py
+          python tools/test-ped-sprite-visual.py
+          python tools/test-weather-audio-visual.py
+          python tools/test-audio-rng-visual.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

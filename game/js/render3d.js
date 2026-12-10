@@ -3410,9 +3410,10 @@ const Sofia3D = (() => {
   /* one walker's sheet, kept on the walker so it does not change its clothes
      when it turns a corner or the hour turns */
   function pedSheet(p) {
-    if (p.spr === undefined) p.spr = (Math.random() * PED_SHEET.n) | 0;
-    if (coldOut()) return PED_SHEET.winter[p.spr % PED_SHEET.winter.length];
-    return p.spr % PED_SHEET.summer;
+    const seed=Number.isFinite(p.seed)?p.seed:0;
+    const spr=Number.isFinite(p.spr)?p.spr:Math.floor((seed-Math.floor(seed))*PED_SHEET.n);
+    if (coldOut()) return PED_SHEET.winter[spr % PED_SHEET.winter.length];
+    return spr % PED_SHEET.summer;
   }
 
   /* The bake's stride frames 2, 3, 6 and 7 lift the swing knee almost to the
