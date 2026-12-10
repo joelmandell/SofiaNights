@@ -48,6 +48,7 @@ class Game {
     this.buildings = [];
     this.nextId = 1;
     this.res = { coins: 3000, mats: 240, food: 120, rose: 0 };
+    this.materialGiftAt = Date.now();
     this.pop = 0;
     this.happiness = 62;
     this.level = 1;
@@ -987,7 +988,20 @@ class Game {
   tick(dt) {
     this.t2 = (this.t2 || 0) + dt;
     this.vt = (this.vt || 0) + dt;
+    this.updateMaterialGift(Date.now());
     if (this.t2 - this.lastSave > 15) { this.lastSave = this.t2; this.save(); }
+  }
+
+  updateMaterialGift(now) {
+    const interval=10*60*1000;
+    if(!Number.isFinite(now)||!Number.isFinite(this.materialGiftAt)||now<this.materialGiftAt){this.materialGiftAt=now;return 0;}
+    const count=Math.floor((now-this.materialGiftAt)/interval);
+    if(count<=0)return 0;
+    const amount=count*50;this.materialGiftAt+=count*interval;this.res.mats+=amount;
+    this.stats.giftMats=(this.stats.giftMats||0)+amount;
+    this.save();
+    if(typeof UI!=='undefined'&&UI.toast&&typeof T==='function')UI.toast(T('material_gift',{n:amount}),'good','sparkle');
+    return amount;
   }
 
   dayTime() { return ((this.t / 420) + .665) % 1; }
@@ -1036,6 +1050,7 @@ class Game {
           type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
           state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
         })),
+        materialGiftAt:this.materialGiftAt,
         savedAt: Date.now()
       };
       if(this._citizenOpaqueSet)data.citizens=this._citizenOpaque;
@@ -1076,6 +1091,7 @@ class Game {
         if (this.realRoad[i] || this.track[i]) this.road[i] = 1;
       }
       this.res = Object.assign({ coins: 0, mats: 0, food: 0, rose: 0 }, data.res);
+      this.materialGiftAt=Number.isFinite(data.materialGiftAt)&&data.materialGiftAt>0?data.materialGiftAt:Date.now();
       this.pop = data.pop || 0;
       this.level = data.level || 1;
       this.xp = data.xp || 0;

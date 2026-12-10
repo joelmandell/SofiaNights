@@ -87,7 +87,7 @@ const SofiaLive = {
   alpha(h,now){return this.HANDOFF_MS<=0?1:Math.max(0,Math.min(1,(now-h.start)/this.HANDOFF_MS));},
   simOpacity(kind,num,now=Date.now()){
     const h=this.handoffs.get(this.serviceKey(kind,num));if(!h)return 1;
-    if(h.phase==='toLive')return 1-this.alpha(h,now);
+    if(h.phase==='toLive')return now-h.start<this.HANDOFF_MS?1:0;
     if(h.phase==='live'||h.phase==='toSim')return 0;
     return 1;
   },
@@ -351,7 +351,7 @@ const SofiaLive = {
         const p=this.sample(t,Math.min(now,t.row.observedAt+this.MAX_AGE));
         const inBoard=p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID;
         const makeShown=()=>{
-          const alpha=isStale?1-this.alpha(h,now):h&&h.phase==='toLive'?this.alpha(h,now):1;
+          const alpha=1;
           return {...p,source:isStale?'stale':'live',live:!isStale,stale:isStale,observedAt:t.row.observedAt,
             sweepFrom:this.framePrevious.get(p.id)||null,handoffOpacity:alpha,handoffPhase:isStale?'to-sim':h&&h.phase==='toLive'?'to-live':'active'};
         };

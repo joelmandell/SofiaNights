@@ -165,6 +165,8 @@ const UI = {
     const set = (id, v) => { const n = document.getElementById('res-' + id); if (n && n.textContent !== v) n.textContent = v; };
     set('coins', fmt(g.res.coins));
     set('mats', fmt(g.res.mats));
+    const matsEl=document.getElementById('res-mats');
+    if(matsEl){const left=Math.max(0,(g.materialGiftAt+600000-Date.now())/1000),time=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');matsEl.title=T('material_gift_info',{time});}
     set('food', fmt(g.res.food));
     set('rose', fmt(g.res.rose));
     const cp = document.getElementById('chip-pop');
@@ -1273,9 +1275,10 @@ const UI = {
   bindFirstPersonControls(){
     const inputs=this._walkManualInputs||(this._walkManualInputs=WalkCamera.createManualInput(SofiaWalk));
     const bind=(id,dir)=>{
-      const b=$(id),source=e=>'button:'+dir+':'+e.pointerId;
-      b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch(err){}inputs.set(source(e),dir);});
-      for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>inputs.release(source(e)));
+      const b=$(id),source=e=>'button:'+dir+':'+e.pointerId,started=new Map();
+      b.addEventListener('pointerdown',e=>{e.preventDefault();started.set(e.pointerId,performance.now());try{b.setPointerCapture(e.pointerId);}catch(err){}inputs.set(source(e),dir);});
+      b.addEventListener('pointerup',e=>{const at=started.get(e.pointerId);started.delete(e.pointerId);inputs.release(source(e));if(at!==undefined&&performance.now()-at<180)SofiaWalk.manualStep(dir);});
+      for(const ev of ['pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{started.delete(e.pointerId);inputs.release(source(e));});
     };
     bind('#walk-view-forward',1);bind('#walk-view-back',-1);
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));

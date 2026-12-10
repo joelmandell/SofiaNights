@@ -6,6 +6,7 @@ const STRINGS = {
   en: {
     first_person:"First-person mode", walk_forward:"Walk forward", walk_backward:"Walk backward", walk_compass:"Toggle compass", walk_motion_label:"Reduce camera motion and lightning flashes", walk_motion_on:"Reduced motion and flashes: on", walk_motion_off:"Reduced motion and flashes: off", walk_exit:"Exit", walk_hint:"Turn your phone or drag to look. Enable steps or hold an arrow to walk. Stop walking in unsafe places.", walk_heading_sensor:"Compass", walk_heading_manual:"Drag to look", walk_blocked:"Path blocked", walk_steps_on:"Enable steps", walk_steps_off:"Stop steps", walk_steps_unavailable:"Step sensor unavailable", walk_no_space:"No clear walking position nearby",
     coins: 'Euro', mats: 'Materials', food: 'Food', rose: 'Rose oil', pop: 'Citizens', happy: 'Happiness',
+    material_gift:'Timed giveaway: +{n} building materials',material_gift_info:'Free materials: +50 every 10 minutes · next in {time}',
     turn: 'Turn', end_turn: 'End turn', turn_report: 'Turn report',
     rival: 'Rival city', rival_race: 'Race for prestige',
     reason_rival: 'Plovdiv holds this land — buy it out or build elsewhere',
@@ -111,6 +112,7 @@ const STRINGS = {
   bg: {
     first_person:"Изглед от първо лице", walk_forward:"Напред", walk_backward:"Назад", walk_compass:"Включи или изключи компаса", walk_motion_label:"Намаляване на движението на камерата и светкавиците", walk_motion_on:"Намалено движение и светкавици: включено", walk_motion_off:"Намалено движение и светкавици: изключено", walk_exit:"Изход", walk_hint:"Завъртете телефона или плъзнете за оглед. Включете крачките или задръжте стрелка. Спрете на безопасно място.", walk_heading_sensor:"Компас", walk_heading_manual:"Плъзнете за оглед", walk_blocked:"Пътят е блокиран", walk_steps_on:"Включи крачките", walk_steps_off:"Спри крачките", walk_steps_unavailable:"Няма датчик за крачки", walk_no_space:"Няма свободно място за разходка наблизо",
     coins: 'Евро', mats: 'Материали', food: 'Храна', rose: 'Розово масло', pop: 'Жители', happy: 'Щастие',
+    material_gift:'Подарък: +{n} строителни материали',material_gift_info:'Безплатни материали: +50 на всеки 10 минути · следващи след {time}',
     turn: 'Ход', end_turn: 'Край на хода', turn_report: 'Отчет за хода',
     rival: 'Град съперник', rival_race: 'Надпревара за престиж',
     reason_rival: 'Пловдив държи тази земя — откупи я или строй другаде',

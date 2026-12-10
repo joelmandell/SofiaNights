@@ -1842,12 +1842,10 @@ const Drivers = (() => {
     return p;
   }
   function busOpacity(b){
-    const handoff=Number.isFinite(b.handoffOpacity)?Math.max(0,Math.min(1,b.handoffOpacity)):1;
-    if(b.source==='live'||b.source==='stale')return handoff;
-    if(b.transitionBlocked)return .12;
-    if(b.retired)return handoff*(b.fadeRemaining>0?Math.max(0,Math.min(1,b.fadeRemaining/BUS_EXIT_FADE_SECONDS)):0);
-    if(b.fadeInRemaining>0)return handoff*Math.max(0,Math.min(1,1-b.fadeInRemaining/BUS_EXIT_FADE_SECONDS));
-    return handoff;
+    // Keep scheduled public transport solid through route/recovery changes.
+    // Source handoff still selects exactly one representation; alpha fades
+    // made otherwise healthy buses look like intermittent render loss.
+    return 1;
   }
 
   return {

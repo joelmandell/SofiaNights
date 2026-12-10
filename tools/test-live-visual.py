@@ -148,8 +148,8 @@ async def main():
         busMid=await frame('01-road-incoming-mid',[setup['busPose']['x'],setup['busPose']['y']],'to-live')
         await pg.evaluate('()=>__liveVisual.advance(1200)')
         tramMid=await frame('02-tram-incoming-mid',[setup['tramPose']['x'],setup['tramPose']['y']],'to-live')
-        assert busMid['bus'] and 0<busMid['bus']['opacity']<1,'road fallback did not fade through production busOpacity'
-        assert tramMid['tram'] and tramMid['tram']['source']=='sim' and 0<tramMid['tram']['opacity']<1,'tram fallback did not fade through production 3D alpha path'
+        assert busMid['bus'] and busMid['bus']['opacity']==1,'road fallback became translucent during its live handoff'
+        assert tramMid['tram'] and tramMid['tram']['source']=='sim' and tramMid['tram']['opacity']==1,'tram fallback became translucent during its live handoff'
         await pg.wait_for_function('()=>SofiaLive.canPresent(__liveVisual.busRow,null)&&SofiaLive.canPresent(__liveVisual.tramRow,null)',timeout=45000)
         await pg.evaluate('()=>__liveVisual.advance(6000)')
         liveTarget=await pg.evaluate('()=>__liveVisual.targets.bus')
@@ -207,7 +207,7 @@ async def main():
         staleTarget=await pg.evaluate('()=>__liveVisual.targets.tram')
         stale=await frame('07-stale-exit-mid',[staleTarget['x'],staleTarget['y']],'to-sim')
         assert stale['status']['source']=='stale','expired feed was not labeled stale in adapter status'
-        assert stale['tram'] and stale['tram']['source']=='stale' and 0<stale['tram']['opacity']<1,'stale tram did not fade smoothly toward simulation'
+        assert stale['tram'] and stale['tram']['source']=='stale' and stale['tram']['opacity']==1,'stale tram became translucent before simulation resumed'
         nextAt=await pg.evaluate('()=>__liveVisualNow+1')
         await pg.evaluate("""at=>{const b={...__liveVisual.busRow,observedAt:at},t={...__liveVisual.tramRow,observedAt:at};__liveVisual.apply([b,t],['bus','tram'],at)}""",nextAt)
         await pg.evaluate('()=>__liveVisual.advance(2500)')

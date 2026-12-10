@@ -50,6 +50,7 @@ jobs:
           node tools/test-2d-network-visibility.js
           node tools/test-boarding-safety.js
           node tools/test-walk.js
+          node tools/test-material-gift.js
           node tools/test-walk-prop-collision.js
           node tools/test-walk-sign-collision.js
           node tools/test-walk-signal-collision.js
@@ -87,6 +88,7 @@ jobs:
           node tools/test-audio-rng.js
           node tools/test-weather-transition.js
           node tools/test-weather-shared-transition.js
+          node tools/test-weather-star-visibility.js
           node tools/test-phase1.js
           node tools/test-save.js
           node tools/test-citizen-cadence-trial.js

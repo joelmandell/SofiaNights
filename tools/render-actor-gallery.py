@@ -58,7 +58,7 @@ camera = bpy.context.object
 camera.data.type = "ORTHO"
 scene.camera = camera
 
-for location, energy, size in [((3, -5, 10), 1500, 7), ((-6, 3, 6), 850, 6)]:
+for location, energy, size in [((3, -5, 10), 620, 7), ((-6, 3, 6), 280, 6)]:
     bpy.ops.object.light_add(type="AREA", location=location)
     lamp = bpy.context.object
     lamp.data.energy = energy
@@ -122,7 +122,15 @@ for group in ("pedestrians", "vehicles"):
         source = os.path.join(os.path.dirname(manifest_path), record["path"])
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=source)
-        imported = [obj for obj in bpy.data.objects if obj not in before]
+        # Blender's glTF importer can create helper meshes in a
+        # ``glTF_not_exported`` collection (for example, MakeHuman's Icosphere
+        # armature control). Those are editor controls, not nodes in the GLB
+        # scene, and must not affect gallery bounds or appear in captures.
+        imported = list(bpy.context.selected_objects)
+        helpers = [obj for obj in bpy.data.objects if obj not in before and obj not in imported]
+        clear_imported(helpers)
+        if not imported:
+            raise RuntimeError("glTF import selected no scene objects for " + asset_id)
         lo, hi = bounds(imported)
         dimensions = hi - lo
         # Move the source pivot to the ground center while preserving hierarchy.

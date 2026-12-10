@@ -89,6 +89,11 @@ const WalkCamera = (() => {
       },
       setReducedMotion(on){reducedMotion=!!on;return reducedMotion;},
       manual(dir){move=active?clamp(Number(dir)||0,-1,1):0;},
+      manualStep(dir){
+        if(!active)return false;
+        const sign=Math.sign(Number(dir)||0);if(!sign)return false;
+        pending=clamp(pending+sign*STRIDE,-MAX_PENDING,MAX_PENDING);return true;
+      },
       steps(n){
         // Native counters can deliver batches after a pause. Never replay a
         // backlog as a camera teleport; the reward ledger is independent.
@@ -104,12 +109,12 @@ const WalkCamera = (() => {
           raw=null;source='manual';follow=false;offset=0;
         }
         heading=wrap(heading+delta(heading,target)*(1-Math.exp(-dt*12)));
-        const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(pending>1e-5?WorldScale.toTiles(WorldScale.stepWalkMetresPerSecond):0);
+        const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(Math.abs(pending)>1e-5?Math.sign(pending)*WorldScale.toTiles(WorldScale.stepWalkMetresPerSecond):0);
         speed+=(desired-speed)*(1-Math.exp(-dt*14));
         if(Math.abs(speed)<.001&&desired===0)speed=0;
         let s=speed*dt;
-        if(!move)s=Math.min(Math.max(0,s),pending);
-        if(!move)pending=Math.max(0,pending-s);
+        if(!move){if(!pending||Math.sign(s)!==Math.sign(pending))s=0;else s=Math.sign(pending)*Math.min(Math.abs(s),Math.abs(pending));}
+        if(!move)pending-=s;
         else pending=0;
         blocked=false;
         if(Math.abs(s)>1e-6){

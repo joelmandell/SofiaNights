@@ -21,7 +21,28 @@ async def main():
     async def offline(route):
      if route.request.url.startswith(base):await route.continue_()
      else:await route.abort()
-    await ctx.route('**/*',offline);pg=await ctx.new_page();pg.on('pageerror',lambda e:report['errors'].append(str(e)))
+    await ctx.route('**/*',offline)
+    canvas_ctx=await browser.new_context(viewport={'width':430,'height':900},device_scale_factor=1,is_mobile=True,has_touch=True)
+    await canvas_ctx.route('**/*',offline);canvas_pg=await canvas_ctx.new_page();canvas_pg.on('pageerror',lambda e:report['errors'].append(str(e)))
+    await canvas_pg.goto(base,wait_until='domcontentloaded');await canvas_pg.wait_for_function('!!window.__sn',timeout=60000);await canvas_pg.wait_for_function("!document.getElementById('loading')",timeout=30000)
+    await canvas_pg.click('button:has-text("Let\'s build")')
+    await canvas_pg.evaluate("()=>{__sn.UI.cancelBuild();__sn.UI.closeSheet();}")
+    await canvas_pg.evaluate('''()=>{SofiaLive.stop();SofiaWeather.refresh=()=>{};window.__canvasStars=[];
+      const proto=CanvasRenderingContext2D.prototype,fill=proto.fill;
+      proto.fill=function(...args){if(this.canvas.id==='game'&&this.fillStyle==='#fff6df')window.__canvasStars.push(this.globalAlpha);return fill.apply(this,args);};
+      const r=__sn.renderer;r.nf=1;r.stars=[{x:.5,y:.35,s:4,p:0}];__sn.game.dayTime=()=>.05;}''')
+    for kind in ('clear','rain','storm','snow'):
+     await canvas_pg.evaluate('''kind=>{window.__canvasStars=[];__sn.game.weather=kind;__sn.renderer.draw();}''',kind)
+     values=await canvas_pg.evaluate('''()=>window.__canvasStars.slice()''')
+     report.setdefault('canvasStates',{})[kind]={'starAlphas':values}
+     assert values and ((max(values)>0) if kind in ('clear','snow') else (max(values)==0)),(kind,values)
+     if kind in ('clear','storm'):
+      await canvas_pg.evaluate('__sn.renderer.drawSky()')
+      await canvas_pg.locator('#game').screenshot(path=str(out/('canvas-sky-'+kind+'.png')))
+      await canvas_pg.evaluate('__sn.renderer.draw()')
+      await canvas_pg.screenshot(path=str(out/('canvas-'+kind+'.png')))
+    await canvas_ctx.close()
+    pg=await ctx.new_page();pg.on('pageerror',lambda e:report['errors'].append(str(e)))
     await pg.goto(base,wait_until='domcontentloaded');await pg.wait_for_function('!!window.__sn',timeout=60000);await pg.wait_for_function("!document.getElementById('loading')",timeout=30000)
     await pg.evaluate("""()=>{SofiaLive.stop();SofiaWeather.refresh=()=>{};if(Sofia3D.running)__sn.UI.close3D();if(!__sn.UI.open3D(true))throw Error('WebGL unavailable');document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();__sn.UI.enterFirstPerson();if(!Sofia3D.firstPerson)throw Error('walking unavailable');window.__before=JSON.stringify({turn:__sn.game.turn,res:__sn.game.res});}""")
     for post in (True,False):

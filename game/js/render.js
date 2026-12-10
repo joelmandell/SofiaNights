@@ -180,6 +180,11 @@ function weatherSurfaceStep(value, target, dt) {
   return value + (target - value) * (1 - Math.exp(-3.70805020110221 * seconds));
 }
 
+/* Canvas follows WebGL: rain and storms obscure stars immediately. */
+function weatherStarVisibility(kind) {
+  return kind === 'rain' || kind === 'storm' ? 0 : 1;
+}
+
 // Pedestrian choices belong to the world simulation, not a camera or UI view.
 const pedestrianRandomStreams = new WeakMap();
 
@@ -846,7 +851,7 @@ class Renderer {
       c.save();
       for (const s of this.stars) {
         const tw = .55 + .45 * Math.sin(this.g.vt * 1.4 + s.p);
-        c.globalAlpha = (this.nf - .25) * tw * .9;
+        c.globalAlpha = (this.nf - .25) * tw * .9 * weatherStarVisibility(this.g.weather);
         c.fillStyle = '#fff6df';
         c.beginPath(); c.arc(s.x * W, s.y * H, s.s, 0, 7); c.fill();
       }

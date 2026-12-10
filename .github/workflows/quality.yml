@@ -30,6 +30,7 @@ jobs:
           node tools/test-2d-network-visibility.js
           node tools/test-boarding-safety.js
           node tools/test-walk.js
+          node tools/test-material-gift.js
           node tools/test-walk-prop-collision.js
           node tools/test-walk-sign-collision.js
           node tools/test-walk-signal-collision.js
@@ -67,6 +68,7 @@ jobs:
           node tools/test-audio-rng.js
           node tools/test-weather-transition.js
           node tools/test-weather-shared-transition.js
+          node tools/test-weather-star-visibility.js
           node tools/test-phase1.js
           node tools/test-save.js
           node tools/test-citizen-cadence-trial.js
@@ -103,7 +105,7 @@ jobs:
           if-no-files-found: warn
   visual:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
