@@ -1,0 +1,79 @@
+# Phase 3 — Living traffic results
+
+**Status: in progress; not release complete.** This report records the current
+beta checkpoint and the unresolved gates. The published beta is a development
+snapshot, not a phase sign-off.
+
+## Baseline and release checkpoint
+
+- Development branch: `phase3/living-traffic`, current documentation head
+  `d9dad0b` (11 December 2026); beta 4 source: `acf092fe864669115625ff6afe9eac930d403207`.
+- `main` remains at the Phase 2 merge; Phase 3 is not merged to main.
+- Published release: [v3.28.0-beta.4](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.4), Android versionCode 58.
+- Existing signed workflow: [run 48671159334](https://github.com/joelmandell/SofiaNights/actions/runs/48671159334). It passed source/version validation, the CPU contract job, browser visual gate, signed APK verification and no-overwrite publication.
+- Published APK SHA-256: `4450f05308e2dccbcff39fa5e2809289bc25b153ca92b53c6d883396ca7ba3da`. APK, checksum, signing certificate pin, alignment, version and source SHA were checked against the workflow artifact and release metadata.
+- The current quality workflow CPU block (78 commands) and browser visual block (17 commands) passed on the beta 4 source. `tools/test-game.py`: 201 passed, 0 failed, no page errors. A controlled nine-stage Chromium live handoff run also passed. All screenshots and detailed records are linked in `docs/living-sofia-progress.md` under the beta 4 entry.
+- Browser runs used Chromium/SwiftShader. No Android emulator was run for beta 4, and no device FPS, traffic stress safety or phase completion is claimed.
+
+## Phase 3 work verified at this checkpoint
+
+The existing branch provides the directed road graph, simulated cars/buses/trams,
+turn and signal behavior, live GTFS matching and fallback, partial-feed
+handoffs, stop/boarding foundations, traffic demand and diagnostics. Beta 4
+removes alpha fades from presented bus/tram lifecycle and live/sim handoffs;
+the actual controlled browser handoff verified opacity 1 in incoming, live,
+blocked, stale and retry stages. Traffic remains a shared simulation read by
+Canvas and WebGL. See the Phase 3 issue and the linked detailed experiments for
+individual contract scope; these foundations do not satisfy the remaining
+safety and coverage criteria below.
+
+## Open release gates
+
+1. **Startup and queue overlaps:** production initialization currently creates
+   153 simulated buses at fixed route fractions without cross-route admission.
+   An instrumented fresh-world snapshot found 127 overlapping bus pairs; the
+   first live-handoff corridor capture found 16 nearby overlapping pairs. This
+   is a reproduced gameplay/rendering defect.
+2. **Admission safety and liveness:** isolated admission approaches reduced
+   sampled bus overlaps, but failed unchanged traffic-suite cases or left
+   coupled junction owners/deadlocks unresolved. The matched 300-second
+   admission candidate also had fewer initially visible buses. No candidate is
+   integrated; see `docs/living-sofia-progress.md`, “Bus queue and initial
+   admission investigation” and following entries.
+3. **Mixed traffic:** opposing bus/tram guards and fixed lateral offsets have
+   been rejected where they trade overlap for permanent stand-off, discontinuous
+   poses or new car/transit conflicts. They do not prove route-wide swept-body
+   clearance. Do not copy these isolated candidates into production.
+4. **Network/service coverage:** many clipped bus runs lack an in-board return
+   path, and route-specific terminal behavior must remain source-backed. Do not
+   invent connectors or turnbacks. Custom-road connectivity and several
+   lane/connector/turn restriction targets remain incomplete.
+5. **Stress and platform evidence:** broad multi-seed safety/throughput and
+   bounded-resource acceptance is incomplete. The beta 4 browser gate does not
+   replace the required rush-hour, crossing, stop/offline/live emulator visual
+   review. Physical-device performance is unmeasured.
+
+## Next implementation gate
+
+Continue from the startup-overlap reproduction, preserving all 153 stable bus
+identities, all existing fleet/route coverage, the actual vehicle and crossing
+claims, and every unchanged traffic assertion. A proposed admission, spacing or
+routing change must be tested against a matched baseline for startup overlap,
+continuous swept clearance, blocked service, junction reservations, pedestrian
+crossings, route coverage, progress/fairness and multi-seed traffic. Keep failed
+trials isolated and document why. Only integrate a candidate that improves the
+end-to-end transport state without introducing a safety, service or liveness
+regression; then run the full CPU and browser suites before the next checkpoint.
+
+## Phase completion checklist
+
+- [ ] Resolve known startup and queue bus overlaps without losing service,
+      actor identity, cross-traffic safety or progress.
+- [ ] Complete route/lane/turn/signal/crossing/stop behavior and remaining
+      source-aware live-feed/ETA requirements in issue #11.
+- [ ] Pass deterministic multi-seed safety, coverage, recovery and resource
+      evidence; no known critical transport regression.
+- [ ] Complete browser and Android APK visual verification at traffic stops,
+      crossings, rush-hour, multiple vehicle types and offline/live transitions.
+- [ ] Integrate tested Phase 3 work into main, increment version/code, publish
+      and verify a unique signed phase release; then continue to Phase 4.
