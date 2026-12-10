@@ -109,7 +109,8 @@ async def main():
         tramMid=await frame('02-tram-incoming-mid',[setup['tramPose']['x'],setup['tramPose']['y']],'to-live')
         assert busMid['bus'] and 0<busMid['bus']['opacity']<1,'road fallback did not fade through production busOpacity'
         assert tramMid['tram'] and tramMid['tram']['source']=='sim' and 0<tramMid['tram']['opacity']<1,'tram fallback did not fade through production 3D alpha path'
-        await pg.evaluate('()=>__liveVisual.advance(4000)')
+        await pg.wait_for_function('()=>SofiaLive.canPresent(__liveVisual.busRow,null)&&SofiaLive.canPresent(__liveVisual.tramRow,null)',timeout=45000)
+        await pg.evaluate('()=>__liveVisual.advance(6000)')
         liveTarget=await pg.evaluate('()=>__liveVisual.targets.bus')
         state=await frame('03-live-sources',[liveTarget['x'],liveTarget['y']],'live')
         assert state['status']['source'] in ('live','mixed'),'accepted live labels did not report live/mixed'
@@ -130,7 +131,9 @@ async def main():
         comeback=await frame('05-reappearance-interrupt',[liveTarget['x'],liveTarget['y']],'to-live-again')
         assert comeback['status']['source'] in ('sim','mixed','live'),'invalid reappearance source label'
         assert comeback['bus'] and comeback['bus']['source']!='stale','reappearing road actor retained stale label'
-        await pg.evaluate('()=>__liveVisual.advance(3500)')
+        # Actors keep moving during screenshots; never force an occupied fix.
+        await pg.wait_for_function('()=>SofiaLive.canPresent(__liveVisual.busRow,null)&&SofiaLive.canPresent(__liveVisual.tramRow,null)',timeout=45000)
+        await pg.evaluate('()=>__liveVisual.advance(6000)')
         final=await frame('06-reappearance-complete',[staleTarget['x'],staleTarget['y']],'live-again')
         assert final['bus'] and final['bus']['source']=='live' and final['tram'] and final['tram']['source']=='live','reappearance did not restore live sources'
         assert not report['errors'],f'browser or shader errors: {report["errors"]}'

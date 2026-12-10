@@ -3254,3 +3254,99 @@ The occupancy adapter exempted a simulated same-service `bus` from its own incom
 The narrow same-service occupancy correction and its regression are now applied to production and both CI workflows. The production focused trolleybus, bus handoff, passenger boarding and crossing tests passed, as did the full quality-workflow contract command block (`/tmp/sofia-post-trolley-contract.log`). This is post-beta work; beta.1 remains unchanged. Visual/device checks remain pending for this change.
 
 The post-beta pedestrian sprite and visual/audio randomness changes were committed and pushed on the development branch as `317b3b0`; their production browser checks passed as recorded above. They are not included in beta.1.
+
+#### GTFS A97 endpoint footprint audit
+
+The read-only comparison in `dist/bus-gtfs-endpoint-audit.py` measures the last five in-board tiles of the active GTFS route-280 block transition A97→A96 at stop A1697. A97 passes full bus-footprint road clearance at 53/116 sampled poses; all 116 centers are on motor carriageway, while 174 rejected footprint points have a nearby motor road and lie no more than 0.1 tile beyond its mapped corridor (maximum overrun 0.0523 tile). A96 passes 103/103 and both stop poses pass. This is not a building or water obstruction: `VehicleGeometry.roadClear` in `game/js/streets.js` checks carriageway footprint samples only.
+
+The dominant 138/174 rejected points lie on GTFS shape segment 493→494, from (69.4646,45.4146) to (70.0826,42.4420). It follows two-way primary Vasil Levski ways but the GTFS centerline sits roughly 0.41 tile laterally from mapped road center; bus corner clearance exceeds the corridor by up to 0.0523 tile. The next GTFS segment contributes 32 points; tiny following turns contribute four. A source-direction-compatible road graph exists, followed by one-way Shipka toward A1697, and the final A97 leg itself is clear. However, the dominant-segment endpoints are about 0.41 tile from mapped centerline and the real-module legal bus connector rejects the projected joins. No swept lane transition was established, so this is not a safe OSM endpoint repair. No source dataset or production code changed.
+
+#### Verification preference update
+
+The user directed that future visual verification may use the web browser without starting the Android emulator, to save time. Continue browser visual verification and signed APK/release checks; do not claim new Android-specific rendering, sensor or device-performance verification without actual device evidence. Earlier recorded emulator evidence remains valid for the builds tested.
+
+#### Isolated fallback-contract investigation and split candidates
+
+The original `tools/test-traffic.js` real-fallback assertion required an actual >0.03-tile pose jump, although the following separate forced-fallback fixture already exercises an abrupt switch and checks its swept reservation envelope. With the original `.36` join limit restored in `dist/amber-parking-legacy-join`, the unchanged full traffic suite passes, but the original real semi fixture jumps 0.052906 tile while s advances 0.001 tile, and the real opposing-pair sweep reports a 0.180270-tile pose step and fails its <0.08 bound. Its matched replay worsened sampled car–tram contacts from 1,589 baseline to 1,599. It is rejected.
+
+A short-edge/sharp-turn-only limit in `dist/amber-parking-param` preserves the old test and passes the opposing-pair fixture, but lane-0 within-edge scans found >0.03-tile jumps in sedan, hatch, taxi, police and van samples; it is also rejected. These sampled scans are not mathematical clearance proofs. Its replay had car–tram contacts 1,599 and car–car contacts 357 versus baseline 1,589 and 413.
+
+In `dist/amber-parking-corrected-contract`, the real-fallback assertion alone was changed to require no jump; the existing real envelope assertion and forced-abrupt assertions are unchanged. The full traffic suite passed with `realAbrupt: 0`, `realMisses: 0`, and `Forced lane fallback: { jumps: 1, misses: 0 }`. All listed nonvisual Node contract commands in the current quality workflow, syntax checks and Python compilation passed on this isolated snapshot. Lane-0 scans across all six car classes found no sampled >0.03-tile intra-edge jumps and no sampled >0.08-tile transition jumps; lane 1 was examined only in the specific semi fixture. The matched 300-second replay reproduces the earlier combined candidate metrics (sampled car–car 355/413 and car–bus 1,583/1,951 candidate/baseline); it does not demonstrate parking coverage. No Android or browser verification is implied.
+
+`dist/amber-parking-split/geometry.patch` contains lane width, bounded join, spawn guard and sticky amber; `parking.patch` contains parking geometry and bus yield applied on top. The geometry-only candidate passes the focused six-class and opposing-pair sweeps but fails full traffic at the mapped-parking assertion, so cannot ship alone under the current contract. The parking protocol remains an isolated prototype with live/stop lifecycle and unsampled-sweep gaps; passing the corrected combined suite does not establish safety.
+
+#### Isolated resident population shrink / save / reload / regrowth browser check
+
+The current isolated runtime candidate is `dist/citizen-current-weather-rebased/`; no
+production source was edited for this check. On 2026-12-10, a headless Chromium
+software-rendering browser opened that copy at 1365x900 and recorded
+`dist/citizen-current-weather-rebased/captures-population/page@b8ad40fddebf191cf5f786e2052a3629.webm`.
+Screenshots are `01-initial.png`, `02-four-active.png`, `03-shrink-start.png`,
+`04-shrink-timeout.png`, `05-reloaded-shrunk.png`, `06-regrowth-start.png`, and
+`07-regrowth-settled.png` in the same directory; raw actor/save telemetry is
+`telemetry.json`. The fixture changed only `Game.pop` (18→4→1→4) and called the
+normal save method; no resident positions, IDs, routine state, rewards or
+crossing flags were set by the browser harness.
+
+The runtime began with four active stable IDs (`representative:0` through `:3`).
+After the population reduction, three entered `retiring` while still walking;
+therefore they correctly remained present rather than being removed mid-trip.
+The shrink-start browser telemetry also captured `representative:1` as
+`retiring` with `crossingJunction=true` and one active junction claim; it was
+not marked dormant in that frame. At the 65-second timeout it was still
+retiring after the crossing flag and claim had cleared. The separate
+real-module regression verifies the actor remains retiring until release. This
+telemetry is not a claim of browser-verified crossing visuals or roadway
+clearance.
+The wait for all three to settle exceeded its 65-second wall-clock threshold:
+at the timeout capture one was dormant and two were still retiring. During page
+reload, those remaining trips settled and the save held three dormant records
+(state 3, lifecycle `dormant`) in the version-2 main save's version-3 citizen
+extension. Reload showed one active and three dormant with all four IDs intact.
+Regrowth to population 4 activated all four IDs; no identity was deleted or
+renumbered. This demonstrates safe persistence/reload/regrowth, but also records
+that retirement can take longer than the 65-second visual wait when active trips
+must finish. The separate real-module regression covers a retiring pedestrian
+held in a crossing reservation until release.
+
+Visual review of all seven overview screenshots found the game rendered with
+the normal city, roads, vehicles and UI in every captured phase; this run did
+not open WebGL/first-person and is not Android verification. There were no
+browser `pageerror` exceptions; one generic resource 404 was logged, but the
+console collector did not retain its URL. A later short page-load probe saw no
+HTTP status >=400 within 1.2 seconds, so the exact resource remains
+unidentified. Repeatable capture command:
+`python3 dist/citizen-current-weather-rebased/capture-population.py`.
+The 16 focused candidate/runtime contracts, including the new safe-but-
+disconnected saved-pose rejection test, passed immediately before capture:
+`test-citizen-reactivation-safety.js`, `test-citizen-population-reconcile.js`,
+`test-citizen-persistence-trial.js`, `test-citizen-stuck-trip-trial.js`,
+`test-citizen-cadence-trial.js`, `test-citizen-capacity-trial.js`,
+`test-citizen-routine-trial.js`, `test-citizen-clock-trial.js`,
+`test-citizen-legal-access.js`, `test-citizen-transit-identity-trial.js`,
+`test-traffic.js`, `test-live-bus-boarding.js`, `test-save.js`,
+`test-boarding-safety.js`, `test-audio-rng.js`, and `test-weather-rng.js` (run
+from `dist/citizen-current-weather-rebased` with Node). The candidate remains
+isolated pending review; this is a bounded four-representative policy, not a
+population-complete citizen simulation.
+
+The independently applicable `dist/amber-parking-split/parking-only.patch` was also built against the unchanged isolated baseline. Its original unmodified full traffic suite and three real route 9:19:0 parking/yield fixtures passed. This does not resolve the parking protocol's live/stop lifecycle or continuous-sweep limitations, and it has not been rebased or integrated into production.
+
+Production browser follow-up after the trolleybus handoff change: `python tools/test-live-visual.py` failed at the reappearance assertion (`reappearance did not restore live sources`) on this run. Root cause is under investigation; do not mark the change browser-verified or characterize the failure as timing until evidence establishes it. The focused real-module and full contract checks above passed but do not supersede this failure.
+
+#### Live visual reappearance investigation
+
+The unchanged `python3 tools/test-live-visual.py` reproduced its final live-source assertion failure. Diagnostic Chromium capture `dist/debug-live-handoff/report.json` shows the tram was live but the bus fix was blocked by the real simulated `sim:bus:213:53:0:0:0` occupying the requested live pose; no nearby pedestrian, crossing claim or tram caused that bus block. The test only checked target clearance at setup while gameplay continued through slow SwiftShader screenshots. Suppressing that occupied actor or forcing the live bus into it would violate the occupancy contract.
+
+The isolated `python3 dist/test-live-visual-cleared.py` retains the exact final bus-and-tram live-source assertion, first observes and asserts a genuinely blocked bus is not shown live, then waits for both real live poses to become clear through ordinary simulation before advancing the handoff. The final run passed with no browser/shader errors; evidence is in `dist/live-handoff-cleared/report.json`, `05b-live-target-blocked.png` and `06-reappearance-complete.png`. A first revision waiting only for the bus restored the bus but failed because the tram was blocked, so no failure was hidden. These are SwiftShader captures, not Android validation; their timing may still race subsequent occupancy changes and needs repeated CI verification before integration. Visual inspection of the blocked scene also showed an existing bus queue/overlap, not a traffic-quality approval. Chromium was closed after capture; no production test or gameplay files were modified.
+
+Follow-up: the visual candidate now makes blocked capture conditional on actually observing an obstruction and waits for both road and rail poses to clear before the initial and returning live-source assertions. The unchanged final live-source assertion passed in the conditional Chromium rerun. Mandatory blocked-case coverage is supplied by the passing production `node tools/test-live-occupancy.js` and `node tools/test-live-handoff.js`. A prior conditional rerun failed at the earlier live-source assertion because the road target had become occupied, motivating the added initial clearance wait. This remains an isolated visual-test candidate: another vehicle can enter between a clearance check and screenshot, and the conditional blocked-frame assertion itself can race a clearing vehicle. No production files were modified, and Chromium was released.
+
+
+#### Isolated source-backed bus join candidate
+
+`python3 dist/test-bus-gtfs-safe-join.py` compares the real OSM run `61:25:0` with active Sofia GTFS route-61 bus trip `A61-A4010-2-2-5998667801`, shape A4010, ordered stops A0395→A2840. It deterministically advances from the nearest shape projection until both the bus heading and connector point forward; selected target is (18.87429,93.59986), 0.49581 tile from the OSM tail. The source tangent aligns with the OSM incoming heading (dot 0.99958), the connector direction dot is 0.90145, and the actual `Drivers.__legalBusConnector` plus 0.01-tile resampling pass 51/51 bus-footprint and carriageway checks. A forward-tangent cubic connector also passes 51/51 at 0.01-tile sampling, with minimum forward heading dot 0.852.
+
+The target projects to allowed directed OSM way 23936473 (бул. България), 0.20778 tile from its centerline and with graph/source tangent dot 0.99991. The official shape continuation from the join to the board edge passes 233/233 sampled bus footprints, centers and directed-road projections, across 5.81460 tiles, then exits at y=96. This supports a source-backed *in-board continuation candidate* for this one route slice; it does not establish a terminal return or route loop, and stop A2840 is outside the board. The preceding GTFS shape from A0395 to the chosen join is not fully validated: 105/121 sampled bus poses clear, with the first footprint failure at the source shape start, despite all centers remaining on carriageway. Therefore this is not full-trip validation or production integration evidence. Test uses real Drivers/StreetGeometry/VehicleGeometry via `tools/traffic-fixture-harness.js`; production data/code and release assets were untouched. Browser/emulator verification was not run.
+
+Live visual follow-up: the failed browser capture was traced to another simulated bus occupying the reported live pose; clearance correctly withheld the live bus. An isolated capture verified the blocked state and subsequent real clearance, with no actors removed or teleported. `tools/test-live-visual.py` now waits for road and tram pose clearance before the existing live-source assertions; the production Chromium SwiftShader run passed with no reported browser/shader errors (`dist/live-handoff-visual/`). The deterministic `test-live-occupancy.js` and `test-live-handoff.js` cover blocked handoffs. Traffic may enter between a clearance check and a screenshot, so this single browser pass is not proof of test stability. The blocked capture also showed a substantial pre-existing bus queue/overlap; Phase 3 visual traffic quality is not approved.
