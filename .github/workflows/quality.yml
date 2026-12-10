@@ -101,6 +101,7 @@ jobs:
           python tools/test-visual.py
           python tools/test-webgl-context-loss.py
           python tools/test-reduced-flash-visual.py
+          python tools/test-storm-sky-visual.py
           python tools/test-lightning-uniform.py
           python tools/test-ped-sprite-visual.py
           python tools/test-weather-audio-visual.py

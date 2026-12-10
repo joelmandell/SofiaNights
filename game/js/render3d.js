@@ -410,7 +410,7 @@ const Sofia3D = (() => {
     precision highp float;
     uniform vec3 uTop; uniform vec3 uLow; uniform vec3 uSunDir; uniform vec3 uSunCol;
     uniform vec3 uFwd; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uTan;
-    uniform float uNight; uniform float uTime; uniform float uCloud; uniform float uFlash;
+    uniform float uNight; uniform float uTime; uniform float uCloud; uniform float uFlash; uniform float uStars;
     varying vec2 vUV;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p) {
@@ -441,7 +441,7 @@ const Sofia3D = (() => {
         if (r > .972) {
           vec2 f = fract(g) - .5;
           float tw = .55 + .45 * sin(uTime * 1.6 + r * 61.0);
-          c += vec3(.88, .92, 1.0) * smoothstep(.17, .0, length(f)) * uNight * tw * 1.7;
+          c += vec3(.88, .92, 1.0) * smoothstep(.17, .0, length(f)) * uNight * tw * 1.7 * uStars;
         }
       }
       /* the moon, opposite the sun, with the same soft halo */
@@ -4659,7 +4659,7 @@ const Sofia3D = (() => {
         fwd: gl.getUniformLocation(skyProg, 'uFwd'), right: gl.getUniformLocation(skyProg, 'uRight'),
         up: gl.getUniformLocation(skyProg, 'uUp'), tan: gl.getUniformLocation(skyProg, 'uTan'),
         night: gl.getUniformLocation(skyProg, 'uNight'), time: gl.getUniformLocation(skyProg, 'uTime'),
-        cloud: gl.getUniformLocation(skyProg, 'uCloud'), flash: gl.getUniformLocation(skyProg, 'uFlash'),
+        stars: gl.getUniformLocation(skyProg, 'uStars'), cloud: gl.getUniformLocation(skyProg, 'uCloud'), flash: gl.getUniformLocation(skyProg, 'uFlash'),
         pos: gl.getAttribLocation(skyProg, 'aPos')
       };
       brightProg = shaderProgram(POST_VERT, BRIGHT_FRAG);
@@ -4746,6 +4746,8 @@ const Sofia3D = (() => {
     gl.uniform1f(skyLoc.night, sk.night);
     gl.uniform1f(skyLoc.time, time);
     gl.uniform1f(skyLoc.cloud, cloud);
+    const kind=(game&&game.weather)||'clear';
+    gl.uniform1f(skyLoc.stars, kind==='rain'||kind==='storm'?0:1);
     gl.uniform1f(skyLoc.flash, lift);
     fullscreen(skyProg, skyLoc.pos);
     gl.enable(gl.DEPTH_TEST);
