@@ -505,7 +505,7 @@ as a release candidate.
 
 ## Phase 4 — Immersive first-person exploration
 
-**Status: audit started; implementation pending.** A sparse first-person capture is at
+**Historical status at this checkpoint:** audit started; later independent fixes and current outstanding work are recorded below. A sparse first-person capture is at
 `dist/phase3-emulator-local/firstperson.png`; it does not establish a spawn
 collision. Test the integrated spawn clearance and capture a populated sidewalk
 before making a clearance change. The working tree includes a focused stale
@@ -527,7 +527,7 @@ navigation, wayfinding and landscape/input evidence remains pending. Preserve ca
 
 ## Phase 5 — Environmental effects
 
-**Status: early independent work, unreleased.** Live weather input and cache
+**Historical status at this checkpoint:** early independent work, unreleased; see later entries for subsequent changes. Live weather input and cache
 validation now reject malformed and future-dated records while retaining valid
 stale readings. `node tools/test-weather.js` passes and is wired into the CI
 contract steps. Full integration, deterministic weather/time fixtures, quality
@@ -535,8 +535,7 @@ fallback, lighting and emulator visual evidence remain pending.
 
 ## Phase 6 — Citizens with daily routines
 
-**Status: not started.** Required bounded deterministic routines, shared
-navigation/boarding state, persistence behavior and emulator evidence pending.
+**Current status: incomplete.** A four-representative persistent routine foundation is integrated on the development branch; see the latest citizen entry. Population-complete routines and shared navigation/boarding remain outstanding. Future visual verification may use the browser per the user's instruction.
 
 ## Latest combined browser visual run
 
@@ -3467,3 +3466,21 @@ The isolated `dist/bus-headon-yield` exploratory guard stops both whenever an op
 Applied the selectively reviewed four-representative routine foundation to the development branch: stable resident slots, turn-clock schedules, capacity-aware destinations, safe retiring/dormant lifecycle, versioned optional citizen save records, route-checked restore and WebGL dormant exclusion. Existing gameplay save version and the production trolleybus and RNG fixes remain intact. Representatives do not yet constitute the full citizen population or complete transit routines.
 
 The full production quality-workflow contract command block passed (`/tmp/sofia-citizen-integrated-contract.log`, exit 0). Browser tests against the actual production directory captured shrink, reload and regrowth with all four stable IDs; after 65 seconds the three excess representatives were still retiring, and reload preserved them rather than hiding them. A controlled in-page probe of an actual indexed car overlapping a saved pose kept that resident pending at the same coordinate. WebGL SwiftShader captures showed two GPU-skinned representatives, then one dormant, then two active again with no shader fault; screenshots were visually inspected. Artifacts: `dist/citizen-current-weather-rebased/captures-production-citizen-population/` and `captures-production-citizen-webgl/`. One generic 404 remains unidentified; the blocked-pose probe was not a serialized blocked reload, and visual walking quality and device performance remain unverified. These changes are not in beta.1.
+
+#### Shared-road alignment probe (isolated and rejected)
+
+`dist/bus-headon-alignment` projects source transit poses onto a nearby direction-compatible, two-way OSM motor-road centerline and applies width-aware opposing offsets. The actual 5/84 pair passed without sampled overlap or deadlock, but the strict 30-second pose-continuity test failed at 0.24383 tile. On source route `5:9:0` around s=32.11→32.115, the original baseline already jumps 0.11871 tile at a sharp heading change; this probe worsens the same transition to 0.23508. Both endpoints pass `roadClear`, which is not swept-body proof. A 20-interpolant sampled road/pair sweep for this pair had zero reported misses, but the discontinuity invalidates the probe.
+
+The existing cached bus junction sweep was sampled across 643,788 actual route/event/bay=0 body corners with zero misses in the alignment probe. With a stop-adjacent bay factor of 0.95, 16 of 45,468 sampled corners lay outside the cached sweep. `node dist/bus-headon-alignment/test-real-bay-envelope.js` initialized an already-admitted real route `1:1:0` bus upstream of its actual stop and advanced it through the real update: at s=74.9000 and bay=0.97672, one corner was outside the event sweep. The event claim was not held at that instant, so this is not evidence of an active-claim breach or collision. The probe remains unsafe and isolated; continuous road-cleared connectors and reservations covering actual aligned sweeps are required before any integration.
+
+#### Post-grade snow point experiment (isolated)
+
+The rebased `dist/snow-soft-flake-trial` soft-point variant still looked warm and dot-like in inspected matched first-person stills and moving video; it is rejected. `dist/snow-postdepth-trial` instead draws the same bounded points after color grading only when a scene depth texture exists, manually comparing fragment depth; the in-scene path remains for devices without a usable depth texture. A 430×900 SwiftShader walking screenshot showed visibly white flakes rather than the warm dots. The full-game 25-point opaque-building control produced zero changed pixels behind the building and a ten-pixel positive front control with no GL error; three instrumented stop/start cycles balanced program and buffer counters. This is one opaque fixture, not a proof for transparent actors, all roofs or mobile hardware.
+
+A reduced-motion first-person check confirmed snow draws with the preference retained and stops issuing snow draws when weather changes to storm; forced direct rendering reported no GL error. The subsequent forced context-loss test did not meet the existing hidden/running fallback assertion within 15 seconds. The trial remains isolated and rejected pending matched production/candidate context-loss diagnostics, a positive direct-render visibility control, storm/reduced-flash verification, non-depth-texture fallback behavior, transparent depth interactions and Android/device performance. Test-only counters, fixture hooks and readbacks are not production code.
+
+Matched context-loss follow-up: `dist/snow-postdepth-trial/context-control.py` ran the same reduced-motion, snow→storm→forced-direct sequence on a production control and the candidate. Both received `webglcontextlost`, stopped 3D, exited first person and restored the 2D board with no page errors. The earlier failed timeout included a persistent test-only framebuffer readback probe and remains unexplained; the successful comparison had no such probe. The exploratory depth epsilon was removed because it could leak particles through distant geometry; the new no-bias revision has not yet been visually or occlusion-verified. A positive direct-render test is prepared but pending a browser slot. The inspected storm capture still shows the existing dark vertical rain-box artifacts; this snow trial does not solve rain.
+
+#### First-person manual input arbitration (post-beta)
+
+Applied independent held-source tracking for keyboard keys and pointer buttons. Releasing one source no longer cancels another; opposing directions are neutral; blur, hidden page and exit clear held sources. Focused walk/reduced-motion/territory tests passed, and the full production quality contract block passed (`/tmp/sofia-manual-input-contract.log`, exit 0). An actual-production Chromium SwiftShader first-person test verified mixed keyboard/pointer holds, releases, opposing directions, blur, exit and forced WebGL fallback with no page errors; screenshots and telemetry are in `dist/phase4-manual-input-trial/browser-production/`. This does not resolve source-verified first-person crossings and is not included in beta.1.

@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const util=fs.readFileSync(path.join(__dirname,'../game/js/util.js'),'utf8');
+const walk=fs.readFileSync(path.join(__dirname,'../game/js/walk.js'),'utf8');
+const ui=fs.readFileSync(path.join(__dirname,'../game/js/ui.js'),'utf8');
+const checks=`
+const assert=(v,m)=>{if(!v)throw Error(m)};
+const c=WalkCamera.create(),world={walkable:()=>true};
+assert(c.start(world,4,4,0),'camera setup failed');
+const input=WalkCamera.createManualInput(c),step=dt=>c.update(dt,performance.now());
+input.set('touch-forward',1);for(let i=0;i<30;i++)step(.05);const yForward=c.pose.y;
+input.set('key-w',1);input.release('key-w');for(let i=0;i<30;i++)step(.05);
+assert(c.pose.y<yForward-.05,'releasing one same-direction source cancelled the other held source');
+const beforeOppose=c.pose.y;input.set('key-down',-1);for(let i=0;i<30;i++)step(.05);
+assert(Math.abs(c.pose.y-beforeOppose)<1e-8&&c.pose.speed===0,'opposite simultaneous inputs did not resolve to neutral');
+input.release('key-down');for(let i=0;i<30;i++)step(.05);
+assert(c.pose.y<beforeOppose-.05,'remaining held direction did not resume after opposite input release');
+input.set('touch-second-pointer',1);input.release('touch-forward');for(let i=0;i<30;i++)step(.05);
+assert(c.pose.y<beforeOppose-.10,'releasing one of two touch sources cancelled the other');
+input.clear();const stopped={x:c.pose.x,y:c.pose.y};for(let i=0;i<30;i++)step(.05);
+assert(Math.hypot(c.pose.x-stopped.x,c.pose.y-stopped.y)<1e-8&&input.size===0,'blur/exit clear left movement held');
+return {sameDirectionRelease:true,oppositeNeutral:true,resumeAfterRelease:true,multiTouchRelease:true,clearStops:true};
+`;
+const result=new Function('const performance={now:()=>1000};\n'+util+walk+checks)();
+assert.match(ui,/inputs\.set\(source\(e\),dir\)/,'touch buttons must register pointer-specific sources');
+assert.match(ui,/inputs\.release\(source\(e\)\)/,'pointer up/cancel/capture loss must release only its source');
+assert.match(ui,/inputs\.clear\(\);SofiaWalk\.suspend\(\)/,'blur and hidden-page handling must clear all sources');
+assert.match(ui,/this\._walkManualInputs\.clear\(\)/,'exit must clear all movement sources');
+assert.match(ui,/inputs\.set\('key:'\+\(e\.code\|\|e\.key\),-1\)/,'keyboard directions must have independent source IDs');
+assert.match(ui,/inputs\.release\('key:'\+\(e\.code\|\|e\.key\)\)/,'keyboard release must only clear its own source');
+console.log('First-person simultaneous input arbitration passed:',result);

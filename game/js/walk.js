@@ -127,6 +127,22 @@ const WalkCamera = (() => {
       get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending,sensorTime:lastSensor,reducedMotion};}
     };
   }
+  // Merge independently held keyboard and touch sources. Releasing one source
+  // must not cancel another still-held input; opposing directions settle neutral.
+  function createManualInput(camera){
+    const held=new Map();
+    const sync=()=>{
+      let forward=false,backward=false;
+      for(const dir of held.values()){if(dir>0)forward=true;else if(dir<0)backward=true;}
+      camera.manual(forward===backward?0:forward?1:-1);
+    };
+    return {
+      set(id,dir){if(id===undefined||id===null)return false;dir=Number(dir);if(!Number.isFinite(dir)||dir===0)return this.release(id);held.set(id,dir>0?1:-1);sync();return true;},
+      release(id){const changed=held.delete(id);if(changed)sync();return changed;},
+      clear(){if(!held.size)return;held.clear();sync();},
+      get size(){return held.size;}
+    };
+  }
   function loadReducedMotionPreference(storage,systemDefault=false){
     try{
       const value=storage&&storage.getItem(MOTION_PREFERENCE_KEY);
@@ -139,7 +155,7 @@ const WalkCamera = (() => {
     try{if(!storage)return false;storage.setItem(MOTION_PREFERENCE_KEY,value?'1':'0');return true;}
     catch(e){return false;}
   }
-  return {create,browserHeading,discHitsRect,loadReducedMotionPreference,saveReducedMotionPreference,EYE,STRIDE};
+  return {create,createManualInput,browserHeading,discHitsRect,loadReducedMotionPreference,saveReducedMotionPreference,EYE,STRIDE};
 })();
 const SofiaWalk = WalkCamera.create();
 if(typeof window!=='undefined'){

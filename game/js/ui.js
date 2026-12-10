@@ -1271,10 +1271,11 @@ const UI = {
   },
 
   bindFirstPersonControls(){
+    const inputs=this._walkManualInputs||(this._walkManualInputs=WalkCamera.createManualInput(SofiaWalk));
     const bind=(id,dir)=>{
-      const b=$(id);
-      b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch(err){}SofiaWalk.manual(dir);});
-      for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>SofiaWalk.manual(0));
+      const b=$(id),source=e=>'button:'+dir+':'+e.pointerId;
+      b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch(err){}inputs.set(source(e),dir);});
+      for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>inputs.release(source(e)));
     };
     bind('#walk-view-forward',1);bind('#walk-view-back',-1);
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
@@ -1302,16 +1303,16 @@ const UI = {
       }catch(e){this.toast(T('walk_steps_unavailable'),'bad');}
       this.refreshFirstPerson();
     };
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)SofiaWalk.suspend();});
-    window.addEventListener('blur',()=>SofiaWalk.suspend());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){inputs.clear();SofiaWalk.suspend();}});
+    window.addEventListener('blur',()=>{inputs.clear();SofiaWalk.suspend();});
     window.addEventListener('keydown',e=>{
       if(!Sofia3D.firstPerson||e.repeat)return;
       if(e.key==='Escape'){this.exitFirstPerson();e.preventDefault();}
-      else if(e.key==='ArrowUp'||e.key.toLowerCase()==='w'){SofiaWalk.manual(1);e.preventDefault();}
-      else if(e.key==='ArrowDown'||e.key.toLowerCase()==='s'){SofiaWalk.manual(-1);e.preventDefault();}
+      else if(e.key==='ArrowUp'||e.key.toLowerCase()==='w'){inputs.set('key:'+(e.code||e.key),1);e.preventDefault();}
+      else if(e.key==='ArrowDown'||e.key.toLowerCase()==='s'){inputs.set('key:'+(e.code||e.key),-1);e.preventDefault();}
       else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){SofiaWalk.look(e.key==='ArrowLeft'?-40:40,0);e.preventDefault();}
     });
-    window.addEventListener('keyup',e=>{if(['ArrowUp','ArrowDown','w','s'].includes(e.key))SofiaWalk.manual(0);});
+    window.addEventListener('keyup',e=>{if(['arrowup','arrowdown','w','s'].includes(e.key.toLowerCase()))inputs.release('key:'+(e.code||e.key));});
   },
 
   initMotionPreference(){
@@ -1350,6 +1351,7 @@ const UI = {
   },
 
   exitFirstPerson(){
+    if(this._walkManualInputs)this._walkManualInputs.clear();
     if(this._walkHeading){
       window.removeEventListener('deviceorientationabsolute',this._walkHeading);
       window.removeEventListener('deviceorientation',this._walkHeading);this._walkHeading=null;
