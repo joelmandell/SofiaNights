@@ -6,8 +6,8 @@ snapshot, not a phase sign-off.
 
 ## Baseline and release checkpoint
 
-- Development branch: `phase3/living-traffic`, current documentation head
-  `d9dad0b` (11 December 2026); beta 4 source: `acf092fe864669115625ff6afe9eac930d403207`.
+- Development branch: `phase3/living-traffic`; pre-report documentation
+  checkpoint `d9dad0b` (11 December 2026); beta 4 source: `acf092fe864669115625ff6afe9eac930d403207`.
 - `main` remains at the Phase 2 merge; Phase 3 is not merged to main.
 - Published release: [v3.28.0-beta.4](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.4), Android versionCode 58.
 - Existing signed workflow: [run 48671159334](https://github.com/joelmandell/SofiaNights/actions/runs/48671159334). It passed source/version validation, the CPU contract job, browser visual gate, signed APK verification and no-overwrite publication.
