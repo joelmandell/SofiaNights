@@ -373,13 +373,30 @@ const SofiaLive = {
     const poses=this.clearance?all:this.displayCache.all;
     return kind?poses.filter(p=>p.kind===kind):poses;
   },
+  // Request identity is presentation-owned; polling must not draw economy RNG.
+  requestSerial:0,
+  requestEpoch:(()=>{
+    // sessionStorage survives same-tab document reloads, so an old native
+    // callback cannot match the new document's counter.
+    try{if(typeof sessionStorage!=='undefined'){
+      const key='sofianights.live.requestEpoch.v1',previous=Number(sessionStorage.getItem(key)||0);
+      if(Number.isSafeInteger(previous)&&previous>=0&&previous<Number.MAX_SAFE_INTEGER){
+        const next=previous+1;sessionStorage.setItem(key,String(next));return 's'+next.toString(36);
+      }
+    }}catch(e){}
+    try{if(typeof crypto!=='undefined'&&typeof crypto.getRandomValues==='function'){
+      const a=new Uint32Array(2);crypto.getRandomValues(a);return a[0].toString(36)+'-'+a[1].toString(36);
+    }}catch(e){}
+    const clock=typeof performance!=='undefined'&&typeof performance.now==='function'?Math.floor(performance.now()*1000):0;
+    return Date.now().toString(36)+'-'+clock.toString(36);
+  })(),
   start(){if(this.timer)return;this.poll();this.timer=setInterval(()=>this.poll(),this.POLL);},
   stop(){clearInterval(this.timer);clearTimeout(this.timeout);if(this.fetchController)this.fetchController.abort();this.fetchController=null;this.timer=0;this.timeout=0;this.pending=null;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
   poll(force=false){
     if(this.busy)return;
     if(!force&&typeof document!=='undefined'&&document.hidden)return;
     this.busy=true;this.error=null;
-    const id='l'+Math.random().toString(36).slice(2,9);this.pending=id;
+    const id='l'+this.requestEpoch+'-'+(++this.requestSerial).toString(36);this.pending=id;
     this.timeout=setTimeout(()=>{if(this.fetchController)this.fetchController.abort();this.deliver(id,null,'request timeout');},19000);
     const bridge=window.AndroidTrams;
     if(bridge&&typeof bridge.get==='function'){
