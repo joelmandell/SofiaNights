@@ -86,6 +86,7 @@ jobs:
           node tools/test-homes.js
           node tools/test-vehicleassets.js
           node tools/test-render3d-fade.js
+          node tools/test-signal-fade-order.js
           node tools/test-shader-resource.js
           node tools/test-posecache.js
           node tools/test-environment.js
@@ -127,6 +128,7 @@ jobs:
           python tools/test-weather-audio-visual.py
           python tools/test-audio-rng-visual.py
           python tools/test-signal-emission-visual.py
+          python tools/test-signal-housing-visual.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

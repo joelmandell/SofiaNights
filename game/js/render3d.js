@@ -3692,6 +3692,7 @@ const Sofia3D = (() => {
 
   let decalProg = null, decalLoc = null, decalBuf = null;
   let decalV = [], fadeDecalV = [], fadeDecalItems = [], decalAlpha = 1;
+  let lastSignalFadeInfo = [], lastSignalLensStats = {total:0,lit:0,markers:0}, signalSelfDepthPrepass = true;
   let decalArr = new Float32Array(0);
   /* what the last frame drew, for the suite and for the settings sheet */
   let lastDecalVerts = 0, lastFadeDecalVerts = 0, lastSignals = 0;
@@ -4031,11 +4032,13 @@ const Sofia3D = (() => {
     off: rgb('#1d2327'), hood: rgb('#22272b')
   };
 
-  function signalHead(x,z,nx,nz,phase,y0){
+  function signalHousing(x,z,nx,nz,y0){
     const depth=.032,half=.027,height=.136;
     obox(x,z,nx,nz,.008,half+.010,y0-.010,y0+height+.010,SIG.pole);
     obox(x+nx*.019,z+nz*.019,nx,nz,depth*.5,half,y0,y0+height,SIG.body);
-    const cols=[SIG.red,SIG.amber,SIG.green],lit=[phase.red,phase.amber,phase.green];
+  }
+  function signalLenses(x,z,nx,nz,phase,y0){
+    const height=.136,cols=[SIG.red,SIG.amber,SIG.green],lit=[phase.red,phase.amber,phase.green];
     for(let i=0;i<3;i++){
       const y=y0+height-.024-i*.042,px=x+nx*.039,pz=z+nz*.039,r=.016;
       for(let k=0;k<12;k++){
@@ -4043,19 +4046,36 @@ const Sofia3D = (() => {
         tri([px,y,pz],[px-nz*r*Math.cos(a),y+r*Math.sin(a),pz+nx*r*Math.cos(a)],
           [px-nz*r*Math.cos(b),y+r*Math.sin(b),pz+nx*r*Math.cos(b)],[nx,0,nz],lit[i]?cols[i]:shade(cols[i],.22),lit[i]?3.5:0);
       }
+      lastSignalLensStats.total+=36;
+      if(lit[i]){lastSignalLensStats.lit+=36;lastSignalLensStats.markers+=36;}
     }
   }
+  function signalHead(x,z,nx,nz,phase,y0){signalHousing(x,z,nx,nz,y0);signalLenses(x,z,nx,nz,phase,y0);}
 
   function signals() {
     const g=renderer&&renderer.g;
-    lastSignals=0;if(!g||typeof Drivers==='undefined')return;
+    lastSignals=0;lastSignalFadeInfo.length=0;lastSignalLensStats.total=0;lastSignalLensStats.lit=0;lastSignalLensStats.markers=0;if(!g||typeof Drivers==='undefined')return;
     const reach=cam.dist*.95+10;
     for(const signal of Drivers.signals){
       if(Math.hypot(signal.x-cam.tx,signal.y-cam.tz)>reach)continue;
       for(const h of signal.heads){
-        const nx=-h.dx,nz=-h.dy;
-        cylinder(h.x,h.y,.014,.40,.014,6,SIG.pole);
-        signalHead(h.x,h.y,nx,nz,Drivers.phase(signal,h.dx,h.dy,g.vt||0),.245);
+        const nx=-h.dx,nz=-h.dy,phase=Drivers.phase(signal,h.dx,h.dy,g.vt||0);
+        const pose=firstPerson()?SofiaWalk.pose:null;
+        const eyeDistance=pose?Math.hypot(h.x-pose.x,h.y-pose.y):Infinity;
+        const sortDistance=Math.hypot(h.x-cam.tx,h.y-cam.tz);
+        if(pose&&eyeDistance<.60){
+          const start=fadeV.length,previous=out;out=fadeV;
+          cylinder(h.x,h.y,.014,.40,.014,6,SIG.pole);signalHousing(h.x,h.y,nx,nz,.245);
+          out=previous;
+          const opacity=.30+.70*clamp((eyeDistance-.10)/.50,0,1)**2*(3-2*clamp((eyeDistance-.10)/.50,0,1));
+          for(let i=start+9;i<fadeV.length;i+=10)fadeV[i]=packFadeEmission(fadeV[i],opacity);
+          const coverage=Math.floor(opacity*32)/32;
+          fadeItems.push({start,n:fadeV.length-start,distance:sortDistance,opacity,depthWrite:signalSelfDepthPrepass?undefined:false,kind:'signal'});
+          lastSignalFadeInfo.push({x:h.x,y:h.y,nx,nz,distance:eyeDistance,sortDistance,opacity,shadowCoverage:coverage,start,n:(fadeV.length-start),vertices:(fadeV.length-start)/10});
+          signalLenses(h.x,h.y,nx,nz,phase,.245);
+        }else{
+          cylinder(h.x,h.y,.014,.40,.014,6,SIG.pole);signalHead(h.x,h.y,nx,nz,phase,.245);
+        }
         lastSignals++;
       }
     }
@@ -4168,7 +4188,7 @@ const Sofia3D = (() => {
       if(faded&&target.length>start){
         lastTraffic.fadeVertices+=(target.length-start)/10;
         for(let i=start+9;i<target.length;i+=10)target[i]=packFadeEmission(target[i],q.opacity);
-        fadeItems.push({start,n:target.length-start,distance:q.distance,opacity:q.opacity});
+        fadeItems.push({start,n:target.length-start,distance:q.distance,opacity:q.opacity,kind:q.kind});
       }
       out=dynV;
     }
@@ -4179,7 +4199,7 @@ const Sofia3D = (() => {
       if(faded&&target.length>start){
         lastTraffic.fadeVertices+=(target.length-start)/10;
         for(let i=start+9;i<target.length;i+=10)target[i]=packFadeEmission(target[i],q.opacity);
-        fadeItems.push({start,n:target.length-start,distance:q.distance,opacity:q.opacity});
+        fadeItems.push({start,n:target.length-start,distance:q.distance,opacity:q.opacity,kind:'tram'});
       }
       out=dynV;
     }
@@ -4328,6 +4348,13 @@ const Sofia3D = (() => {
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthFunc(gl.LESS);gl.depthMask(true);
     for(const item of sortFadeActors(fadeItems)){
+      if(item.depthWrite===false){
+        gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
+        if(loc.alpha)gl.uniform1f(loc.alpha,item.opacity);
+        bindRange(fb,item.start,item.n);
+        gl.depthFunc(gl.LESS);gl.depthMask(true);
+        continue;
+      }
       // The color-masked depth prepass keeps a fading actor opaque to its own
       // hidden triangles while allowing later opaque passes to render first.
       gl.colorMask(false,false,false,false);
@@ -5377,6 +5404,8 @@ const Sofia3D = (() => {
     start, stop, enterFirstPerson, exitFirstPerson,
     updateFirstPerson:updateWalkCamera,
     get firstPerson(){return firstPerson();},
+    get signalSelfDepthPrepass(){return signalSelfDepthPrepass;},
+    set signalSelfDepthPrepass(value){signalSelfDepthPrepass=!!value;},
     get walkPose(){return firstPerson()?SofiaWalk.pose:null;},
     rebuild(force) {
       if (!gl) return;
@@ -5589,7 +5618,7 @@ const Sofia3D = (() => {
     get tramway() {
       return {
         trams: typeof Trams === 'undefined' ? 0 : Trams.list().length,
-        signals: lastSignals, signalSource:Drivers.signalSource, plates: lastDecalVerts,
+        signals: lastSignals, signalSource:Drivers.signalSource, signalFade:lastSignalFadeInfo.slice(), signalLensStats:{...lastSignalLensStats}, plates: lastDecalVerts,
         atlas: DECAL.map.size, rails: typeof TRAM_RAILS === 'undefined' ? 0 : TRAM_RAILS.length,fadeDecals:lastFadeDecalVerts
       };
     },
