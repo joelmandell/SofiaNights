@@ -262,9 +262,17 @@ const Trams = (() => {
       if(!match)continue;
       const heading=pointAt(match.path,match.car.s);
       const carS=knownPath?details.s:match.car.s;
-      const along=(match.stop.s-carS)*(knownPath?details.dir:(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1));
+      // A matched simulated stop is the actual event position on this run.
+      // The public stop marker can be a nearby platform on the same line.
+      const namedStops=knownPath?knownPath.stops.filter(s=>s.n===best.stop.n):[];
+      const routeStops=namedStops.filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.y)&&Number.isFinite(s.s)&&Math.hypot(s.x-best.stop.x,s.y-best.stop.y)<.36);
+      if(knownPath&&(routeStops.length>1||namedStops.some(s=>!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.s)))){
+        eta.push({num:tr.num,seconds:null,live:false,stale:false});continue;
+      }
+      const stopS=routeStops.length===1?routeStops[0].s:match.stop.s;
+      const along=(stopS-carS)*(knownPath?details.dir:(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1));
       if(along>=0||atSelected){
-        const stops=match.path.stops.filter(s=>s.s>Math.min(carS,match.stop.s)&&s.s<Math.max(carS,match.stop.s)).length;
+        const stops=match.path.stops.filter(s=>s.s>Math.min(carS,stopS)&&s.s<Math.max(carS,stopS)).length;
         const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
         const dwell=along>.01?tr.dwellRemaining:0;
         const simulated=atSelected||along<=.01?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
