@@ -1443,8 +1443,21 @@ nonzero exit; fixtures now use provider time and test cold-clear/snowfall, and
 the runner fails when checks fail. The corrected game run passed 201 checks
 with no page errors. The 28-scene visual suite, forced context-loss,
 reduced-flash and lightning-uniform browser checks also passed locally.
-GitHub Actions and published-release verification remain pending. The
-published v3.27.0 is intact.
+GitHub Actions [run 48522730797](https://github.com/joelmandell/SofiaNights/actions/runs/48522730797)
+passed its build and publish jobs. The published
+[v3.28.0-beta.1 prerelease](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.1)
+contains the APK, checksum and source SHA. Downloaded release APK SHA-256 is
+`0a568f6b4575acba6d65dab982a6542404ff1e627c35b387f72fc09752d97f17`;
+its checksum, pinned signing certificate, alignment, version and code 55 were
+verified. Its `source.txt` and remote tag both resolve to
+`574ab0fe24c4be25c2be6f3d9fd763add5af5b9e`; remote main remains at
+`7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3`. GitHub's release metadata reports
+default `targetCommitish: main` for the pre-created tag; the tag itself and
+the shipped source file are the verified authority for this release. The
+downloaded release APK was installed over the existing emulator app and its
+WebGL overview inspected (`dist/beta1-emulator/published-overview.png`); first
+install remained 2026-12-09 16:26:22. The separately built local APK has a
+different checksum noted above. The published v3.27.0 remains intact.
 
 ## Supplemental roadmap from GitHub phase issues
 
