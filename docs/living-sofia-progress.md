@@ -1459,6 +1459,31 @@ WebGL overview inspected (`dist/beta1-emulator/published-overview.png`); first
 install remained 2026-12-09 16:26:22. The separately built local APK has a
 different checksum noted above. The published v3.27.0 remains intact.
 
+Post-beta work: WebGL pedestrian atlas selection now uses a stable existing
+seed (or deterministic fallback) without per-view RNG draws or mutation;
+existing sprite assignments remain honored. The production browser texture
+identity regression passed across view/quality switches, seasons and
+missing/nonfinite seeds, as did focused imported-actor and walking tests. This
+change is not included in the published beta and Android verification remains
+pending.
+
+Post-beta weather RNG isolation: particle placement/recycling, strike timing,
+bolt geometry and thunder audio now use separate deterministic streams instead
+of consuming the global gameplay RNG. Real-module tests passed across viewport
+and sound settings, preserving tested storm timing and seven-turn outcomes;
+the actual Chromium WebAudio/view-switch check also passed. This work is not in
+beta.1 and has not been verified on Android.
+The full quality workflow contract command block passed on the post-beta
+source, including the new weather RNG regression.
+
+Subsequent audio RNG isolation also gives build noise, music selection, track
+offsets and synthesized weather beds audio-owned streams. The real-module
+seven-turn comparison and actual gesture-enabled Chromium WebAudio test passed;
+normal track decoding and Android remain unverified. These changes are also
+post-beta and are not represented as a complete audit of every random source.
+The full quality workflow contract command block passed again after the audio
+isolation changes.
+
 ## Supplemental roadmap from GitHub phase issues
 
 At the user's request, incorporate useful, in-scope work from the Phase 3–6
@@ -2969,7 +2994,7 @@ A clearly marked stylized profile was trialed under `dist/tram-passenger-speed-a
 
 On the old isolated passenger-prototype source, the same deterministic bounded sample (84 simulated vehicles, 32 route directions, 94 source stop records, 77 completed legal bakery errands with full pedestrian access) produced 69 qualifying plans at this profile; best modeled itinerary was route 20, direction -1, БУЛ. ХРИСТО БОТЕВ to БУЛ. ВАСИЛ ЛЕВСКИ, 74.368 route tiles, estimated transit 336.50 s versus walk 1056.31 s. This result is an isolated estimate, not measured travel-time evidence and not a production producer result.
 
-Current-source movement copy passes the focused crossing safety, crowd crossing, tram-aware car admission, bus signal and speed/dwell event checks. A full copied traffic test with the default slow pedestrian failed its destination-arrival assertion after a 144 s test window: the pedestrian remained 2.743 tiles away, on neither road nor rail, with no traffic wait or crossing claim. Removing the assertion for diagnostic continuation let the rest of that copied scenario proceed, but is not a pass and the profile is not recommended until the sidewalk movement stall is understood. The current unmodified `node tools/test-traffic.js` passes on production. An earlier bus-fade/matched-return failure occurred only in the older passenger trial harness: its first shim omitted the current helper's clock and vehicle-index refresh; after fixing that, the trial still used older `render.js`/`trams.js`. Do not interpret that stale-trial failure as a current production bus regression. A matched 300 s replay was started but cancelled after over two minutes of CPU work with no results; no 300 s metrics are claimed.
+Current-source movement copy passes the focused crossing safety, crowd crossing, tram-aware car admission, bus signal and speed/dwell event checks. Correction to the earlier movement-horizon note: the copied traffic test embeds its assertions in a JavaScript string with escaped newlines; the attempted replacement did not change its 900-frame loop, which is only 14.4 s at the test's .016 s step. Its destination-arrival failure was therefore a too-short test horizon, not evidence that the calibrated pedestrian stalled after 144 s. The dedicated real-module `test-walk-pacing.js` now exercises the current renderer/traffic/tram fixture for a bounded 150 s: a legal 3.606-tile errand completes in 65.60 s at 1.54 m/s, maximum movement step .00363 tile, with one road entry under an active crossing reservation and no rail entry. `test-speed-profile.js` confirms the calibrated pedestrian pace (1.5396 m/s), .25 tile/s tram (6.25 m/s, 22.5 km/h), held 9 s dwell and stationary pose during dwell. Both candidate tests pass. The unchanged production `node tools/test-traffic.js` also passes, reporting zero off-road car/bus samples and the existing network counts; this is a production baseline check, not a 300 s calibrated-profile comparison. A matched 300 s replay was started but cancelled after over two minutes of CPU work with no results; no 300 s metrics are claimed.
 
 Sprite RNG trial refinement: the initial fallback for missing/nonfinite seed
 used gait phase, which changes while walking and could change appearance. The
@@ -2981,3 +3006,251 @@ A production-portable actual texture identity test is prepared at
 `dist/visual-rng-trial/tools/test-ped-sprite-visual.py` but has not been run;
 no repeated-view/quality visual result is claimed. Trial remains isolated while
 the interim prerelease is prepared.
+
+Sprite RNG trial review continuation: the isolated exact `pedSheet` diff uses
+`const seed=Number.isFinite(p.seed)?p.seed:0` and
+`const spr=Number.isFinite(p.spr)?p.spr:Math.floor((seed-Math.floor(seed))*PED_SHEET.n)`,
+then uses `spr` in existing summer/winter indexing. Missing/nonfinite seeds do
+not use mutable gait phase; existing finite assignments are retained.
+`node dist/visual-rng-trial/test-sprite-seeds.js` passes sprite values 0–5,
+both seasons, finite/missing/nonfinite seeds and phase changes.
+
+The production-portable `dist/visual-rng-trial/tools/test-ped-sprite-visual.py`
+now passed in full-game Chromium SwiftShader (no renderer test hook). It
+observes actual WebGL atlas textures, with one real sprite actor and all six
+atlases loaded; assigned, finite, missing, NaN and ±Infinity seed cases each
+kept the same texture through a 3D→2D→3D switch, quality 2→0, gait-phase
+change, in both clear/snow. Every measured draw made zero random calls and did
+not assign a sprite to previously unassigned actors. The test freezes shared
+Renderer.update for deterministic texture comparison; it does not prove all
+animation/appearance behavior or physical Android GPU compatibility. No page
+errors occurred. Report is
+`dist/visual-rng-trial/dist/visual/ped-sprite-rng/report.json`; production is
+unchanged pending review.
+
+Unmatched bus-end source audit (`node dist/bus-endpoint-source-audit.cjs`;
+read-only, isolated): the shipped `SOFIA_BUS` is generated from OSM route
+relations by `tools/make-roads.py`, not from a bus GTFS `shapes.txt` / `trips.txt`
+bundle. The 77 generated rows contain only `n,t,c,p,s`; they do not retain OSM
+relation IDs, member way IDs/roles or the `from` tag, and no directional GTFS bus
+shape/stop-sequence files are present in the repository. Against actual
+`Drivers.__busRoutes()` output, the existing legal returns are 15 (3 verified
+reverse shapes, 8 road-network returns, 4 linked relation runs); 83 runs remain
+unmatched. Their forward arrival endpoints split into 50 board-edge and 33
+interior endpoints. None of the 33 interior tails is within .8 tile of a stop
+in its source relation, and none has a `to` destination tag equal to a source
+stop name. The closest interior endpoint examples are roughly 2–5 tiles from
+their nearest listed stop; the current shapes/stop arrays therefore do not
+establish that those points are terminals. The one interior start endpoint
+near a listed stop is on a different run whose arrival end is at the board
+edge, so it does not establish a return path either. The audit asserts these
+counts and fails if a future data update yields a candidate to review. No
+connector, return pairing or terminal behavior was added: the bundled OSM
+metadata does not justify one. A comparison with the archived attributed GTFS
+snapshot is recorded at the end of the ledger; that source does not establish a
+safe link for the current OSM run endpoints either.
+
+Real moving junction collision investigation: current production seeded replay
+shows `car:0` sedan from OSM way 503016672 (бул. Цар Освободител) turning
+into бул. Васил Левски at node (68.66,47.38) while `car:3` taxi approaches on
+way 28107587. At 48.15 s their oriented footprints overlap; car:0 already holds
+the junction claim, while the taxi is still before its red stop line and does
+not hold a claim. `dist/junction-conflict-trial/trace.json` and `inspect.js`
+record the actual poses and graph. An isolated two-sided trial blocks admission
+when its conservative movement envelope intersects another car and blocks
+unclaimed approaching cars from an active vehicle claim. The natural 60-second
+pair fixture reports baseline nine overlap frames versus candidate zero, no
+pair red-line violations, max step .0724 tile, but car:0 distance falls 30.8
+to 15.2 tiles. Candidate crossing suite passed; the unchanged traffic suite
+failed `car recovery did not bound deadlock`.
+
+The matched seeded 300-second replay rejects this guard decisively: sampled
+car-car contacts 413→3403, bus-bus 5603→7576, travel 6519.3→2431.3 tiles,
+junction clearances 1399→505, max stuck 270.6→300 seconds. Other contacts
+car-bus 1951→936, car-tram 1589→1385, bus-tram 906→720, tram-tram unchanged
+11939; red samples 63→7 and off-road sampled car/bus poses remain zero. Initial
+fleets match; final simulated buses differ 144/146. Sampling is once per second
+for contacts, not continuous safety proof. Keep the failed test and candidate
+isolated; no production edits. `dist/junction-conflict-trial/replay-result.json`
+has full metrics.
+
+Weather visual RNG isolation trial: real `Renderer.update` particle creation,
+viewport-dependent recycling, strike interval, bolt geometry and thunder delay
+consume global `Math.random`; `SFX.noise` additionally consumes it once per
+audio sample when sound is enabled. `dist/weather-rng-trial/test-weather-rng.js`
+uses the actual Renderer, Game and SFX modules (audio nodes are mocked) for
+30 simulated storm seconds followed by seven turns. In baseline, viewport
+300x300 versus 430x900 produced different strike sequences (0/10.55/21.70 s
+versus 0/4.70/11.65/23.90/28.85 s) and different gameplay RNG states; enabling
+sound also changed the gameplay RNG state. The particular checked resource and
+population values happened to match after seven turns; no general economy
+invariance is inferred for baseline. Quality fields differ in that fixture but
+`setQuality` is stubbed, so viewport and sound coupling are demonstrated, not
+a separate real quality-transition effect.
+
+The isolated candidate gives particle, strike schedule, bolt geometry and
+thunder audio independent fixed-seed `rng` streams; `SFX.noise` takes an
+optional RNG for thunder while other existing effects retain their behavior.
+Across both viewports and sound states, candidate strike times and checked
+seven-turn economy/RNG values match exactly. Each renderer restart restarts its
+fixed streams; particle distribution and strike timing differ from the old
+build, and storm state is not persisted as a new save field. Reduced-flash,
+shared-weather and save contracts passed in the isolated candidate. Audio
+nodes were mocked, real browser/audio/device behavior, other unrelated SFX RNG,
+view switching and full contracts remain unverified. No production code was
+changed; exact changes and results are in `dist/weather-rng-trial/`.
+
+Weather RNG trial audio audit: Renderer passes its dedicated
+`_weatherAudioRandom` stream to `SFX.thunder`, which forwards it as the optional
+third argument to `SFX.noise`; the actual sample loop calls that argument rather
+than `Math.random`. Existing `SFX.build()` is the only other `noise` caller and
+still uses the default global RNG, an independent unresolved coupling.
+`dist/weather-rng-trial/test-real-audio.py` ran against the isolated candidate
+in Chromium with an actual user gesture and running 48 kHz WebAudio context.
+It invoked real Renderer.update and 1.9-second SFX noise creation in 2D→3D→2D;
+all three calls received the dedicated RNG and consumed zero global random
+draws while checked turn/resources stayed unchanged. The fixture freezes the
+regular renderer RAF update and manually triggers the strike for deterministic
+measurement; it is not a long-running audio or device performance test. No
+page errors occurred. The current 43-command Node/Python contract block and
+syntax checks passed on a candidate synced to the current production tree
+(`candidate/contracts.log`). The full browser visual suite, physical Android,
+other audio effects and whole-game random isolation remain unverified. No
+production code was changed.
+
+Audio RNG audit beyond weather: production `SFX.build()` invokes `SFX.noise`
+with its global-RNG default; `Music.pick`, track start offset and the three-
+second synthesized weather bed also use global `Math.random`. In actual
+Chromium 48 kHz WebAudio with user gesture, isolated baseline build noise made
+5,760 global draws when enabled and zero disabled; the real music bed made
+144,000, track selection one, and a controlled metadata-ready playback made
+two. The isolated candidate uses an SFX-owned noise stream and separate music
+choice, offset and bed streams. The same browser checks made zero global draws,
+played real WebAudio buffer paths, retained track choice and nonzero offset,
+and left checked turn/resources unchanged. Music playback slots were controlled
+fixture objects; actual HTML audio decoding/audibility was not verified. Exact
+results are in `dist/audio-rng-trial/browser-report.json`.
+
+`node dist/audio-rng-trial/test-audio-rng.js` exercises real Game/SFX/Music
+modules with mocked audio nodes and compares seven turns: candidate sound off,
+on and music paths preserve the same global RNG/economy result; baseline RNG
+states diverge. It also checks that a caller-provided thunder RNG still reaches
+SFX.noise without global draws. Weather RNG, reduced-flash and save contracts
+passed against the isolated candidate. Fixed audio streams restart from fixed
+seeds on page reload, changing track/random-noise sequences from baseline;
+Android audio, whole-game RNG use and full contract suite are unverified. No
+production files were changed.
+
+Read-only OSM-to-GTFS bus endpoint comparison
+(`python3 dist/bus-gtfs-endpoint-audit.py`; archived snapshot
+`dist/tram-source-audit/gtfs-current.zip`, CC-BY-4.0, service date 2026-12-10):
+the active feed has 11,580 bus/trolleybus trips (8,933 route type 3, 2,647
+route type 11), 115 active route IDs and 384 distinct route/shape/ordered-stop
+variants; `direction_id` is blank for these variants, so direction is read
+from ordered stop IDs. There are 39 exact reverse first/last-stop shape pairs;
+none has all termini inside the board. The 26 individual scheduled terminal
+stops that are inside the board do coincide with their corresponding GTFS
+shape ends within .8 tile, but none is within .8 tile of an unmatched OSM
+arrival endpoint for the same line. The 33 OSM interior tails have zero
+same-line GTFS terminal-stop matches within .8 tile; closest examples are OSM
+route 61 tail (19.37,93.59) 2.571 tiles from its scheduled stop, route 280 tail
+(75,42.77) 2.803 tiles away, and route 9 tail (58.87,60.99) 3.400 tiles away.
+
+The GTFS does contain real schedule continuity independent of the OSM runs:
+4,948 adjacent same-block trip pairs end and begin at the same stop without
+schedule overlap, 382 at in-board stops on lines 9, 61, 75, 94 and 280. One
+example is same-block route 280 trip A97 arriving 08:22 at stop A1697
+(СУ СВ.КЛИМЕНТ ОХРИДСКИ) and trip A96 departing 08:30 from that exact stop.
+This establishes an eight-minute scheduled handoff between those GTFS trips,
+not an OSM return connector. The corresponding OSM unmatched run `280:56:0`
+ends 2.803 tiles from the stop and from the inbound A97 shape; it lies .194
+tile from the outbound A96 shape. On current `StreetGeometry`, sampled bus
+footprint clearance over the final five in-board tiles of the A97 approach is
+53/116 samples, while A96's first five tiles clear 103/103; the stop pose is
+clear for both headings. As a result this plausible GTFS block transition is
+not a safe focused OSM endpoint repair. The audit preserves the exact GTFS
+trip/block/stop IDs and route-shape comparison, does not alter either dataset,
+and does not invent a connector. Any future GTFS-backed bus service requires
+a coherent attributed regeneration and whole-trip road/collision validation,
+not patching current OSM endpoint metadata in place.
+
+Red-line replay audit and amber candidate: exact seeded 300-second classifier
+`dist/red-line-trial/classify.js` found all 63 prior red-phase, past-stop-line
+samples were actors that had crossed their stop line on amber, not same-edge
+crossings on red. The first is `car:47`, van on Бяло море (OSM 980089237): at
+26.20 s it first sees amber with .486 tile available beyond the stop line and
+calculated stopping distance .240, but the per-frame amber decision changes
+from stop to proceed as it approaches before braking. It crosses on amber at
+26.95 and is clearing under red at 27.20 with an active junction claim. This is
+a real unstable amber decision; the red sample itself is not evidence that it
+entered on red. The isolated candidate latches the initial amber decision per
+junction until the phase changes. `test-real-amber.js` passes: baseline crosses
+amber, candidate stops at .25-tile line and later progresses, with no red
+crossing and max pose step .0445 tile. Existing traffic, crossing and bus
+signal tests pass in the isolated candidate.
+
+Matched 300-second replay has sampled car-car contacts 413→506, car-bus
+1951→1871, car-tram 1589→1541, bus-bus 5603→5381, bus-tram 906→902,
+tram-tram unchanged 11939. Past-line red-phase samples 63→24 cannot be read as
+red-entry violations without classifying their previous phases. Travel changes
+6519.3→6480.9 tiles, junction clearances 1399→1387, max stuck 270.6 seconds in
+both, and sampled off-road car/bus poses remain zero. Initial actor counts
+match; final 78 cars/144 buses/84 trams match. Contact sampling is once per
+second. Because sampled car-car contacts worsen, the candidate is not
+recommended for integration; no production files were changed. Evidence under
+`dist/red-line-trial/`, including exact classifier and full replay JSON.
+
+Amber replay regression pair analysis: one pair, `car:117`/`car:59`, accounts
+for 79 of the 93 extra once-per-second car-car samples (baseline 2, amber trial
+81). Both are semis on opposite directions of OSM way 430804128, бул. Васил
+Левски, six lanes, shared width .94 tile. Their lane-0 offsets are .065 tile
+per side while each body half-width is .085, yielding .04 lateral overlap.
+Full-frame SAT trace `dist/red-line-trial/trace-worsened.json` shows baseline
+43 overlapping .05-second frames (2.15 s), amber candidate 1601 consecutive
+frames (80.05 s) through replay end. The amber change leaves car:117 queued
+behind car:104 .675 tile earlier; car:59 waits for car:117's junction claim on
+the opposing too-narrow lane. At 230 s the owner distance is 57.3786 and its
+clear-at distance is 57.5666, so the claim remains active under the existing
+clearance policy; no expiration or release was forced. This is separate
+opposing-lane geometry plus queue/claim interaction, not proof that the amber
+fix alone caused a new turn conflict. Actor trajectories diverge in the two
+replays; full traces and blocker snapshots are in `dist/red-line-trial/`.
+
+Isolated combined sticky-amber + previously rejected spawn guard + dimension-
+aware lane offset + .05 join bound (`dist/amber-lane-combined/`) passed the
+existing focused real amber and opposing pair, strict pose-step and sampled
+sweep tests, 1,766 original-edge static lane checks, crossing and bus-signal
+contracts. It failed unchanged full traffic test `no designated curb parking on
+the mapped street`; no test was weakened. Matched 300-second replay sampled
+car-car 413→355, car-bus 1951→1583, car-tram 1589→1566, bus-bus 5603→5218,
+bus-tram 906→903, tram-tram unchanged 11939, red-phase past-line samples 63→23,
+travel 6519.3→6688.4 tiles, max stuck 270.6→270.8, and no off-road sampled
+poses; initial/final fleet counts match. Contacts are one-second samples and
+red-phase samples are not all red entries. Despite aggregate improvements,
+the parking regression, slight longer max wait, and lack of continuous full-
+network sweep proof prevent integration. Full replay and logs are in the trial;
+production was not changed.
+
+#### Isolated parking / combined-lane diagnostic (not integrated)
+
+The sticky-amber + dimension-aware offset + bounded-join trial still fails the unchanged full traffic suite. On mapped `Георги С. Раковски`, the tertiary carriageway is 0.68 tile wide. The original bay center is 0.247 tile from the centerline; the adjusted sedan lane is 0.082, so the existing 0.180 clearance gate rejects it. A diagnostic bay center at 0.264 with 0.074 half-width markings stays within the 0.340 half-width; however its original 0.62-tile curved approach still fails `roadClear`, while 0.95-tile entry and exit legs admit two bays and get the unchanged parking section past its assertions. This is **not a safe fix**: a bus lane offset of 0.107 and a bus/sedan half-width sum of 0.165 leave insufficient simultaneous side clearance. Bundled route `9:19:0` passes bay edge 2109 nearly parallel (direction dot 0.99998); dynamic bus yielding and safe parking release remain unverified. Custom-road behavior was not changed.
+
+The complete unchanged `node tools/test-traffic.js` in `dist/amber-parking-trial/candidate` next fails its existing `real lane fallback fixture no longer switches abruptly` assertion. That assertion remains intact. `node dist/amber-parking-trial/test-fallback-multiclass.js` sampled the actual edge 251→2225 every 0.001 tile for sedan, hatch, taxi, police, van and semi; all sampled body corners fit their claimed sweep and passed road clearance; maximum sampled center step was 0.001811 tile. This is not a continuous proof or an all-joins test. The matched 300-second replay (`node dist/amber-parking-trial/replay.js`) completed; candidate versus baseline contact samples were car–car 355/413, car–bus 1583/1951, car–tram 1566/1589, bus–bus 5218/5603, bus–tram 903/906, tram–tram 11939/11939. Travel was 6688.36/6519.29 tiles, with 23/63 red-phase past-line samples; these samples are not a count of illegal entries. Off-road sampled poses were zero. Identical replay totals to the prior combined candidate do not establish that parking was exercised. The candidate remains isolated and rejected until safe bus/parking interaction, the full original suite and relevant continuity guarantees are resolved.
+
+Follow-up real-pose diagnostic: `node dist/amber-parking-trial/test-real-bus-parking-risk.js` uses `Drivers.placeBus` on bundled route `9:19:0` at `s=6.0095204212926046` and the shifted parking bay on edge 2109. Actual bus/sedan body centers are 0.15836 tile apart, and the shared oriented-footprint test reports overlap. This positive conflict reproduction is not a passing safety test; bus yielding and safe merge are still required.
+
+#### Isolated parking-yield follow-up (not integrated)
+
+`dist/amber-parking-trial/candidate/game/js/drivers.js` contains an experimental two-sided hold: a bus brakes behind a car throughout its parking phases with an added longitudinal buffer; a stopped bus marks the particular car and prior simulation step, allowing that car to merge only if the held bus is still sufficiently behind. Other vehicle/pedestrian blockers still deny the merge. Four focused actual-Drivers checks use real trolleybus route 9:19:0 and bay 2109: `node dist/amber-parking-trial/test-real-bus-yield.js`, `test-real-bus-entering.js`, `test-real-bus-merge-blocker.js`, and `test-real-bus-bay-offset.js`. The first two completed parking and recovery with zero body overlaps at simulation poses and 20 interpolants per step; the separate merge blocker held the car for 240 frames before removal, with both actors proceeding thereafter; starting with bus bay offset 1 also passed. These checks are finite samples, not a continuous proof or coverage of all routes, stops, live handoffs or changing bus bay offsets during an active hold. Real stop interactions and lifecycle still require testing.
+
+The unchanged `node tools/test-traffic.js` still fails `real lane fallback fixture no longer switches abruptly`; the test was not changed. `node tools/test-crossing-safety.js`, `node tools/test-boarding-safety.js`, and `node tools/test-bus-signals.js` passed in the candidate. A matched 300-second replay (`node dist/amber-parking-trial/replay.js > dist/amber-parking-trial/replay-yield.json`) produced exactly the previously logged combined-candidate metrics; it does not demonstrate that parking occurred. Keep the candidate isolated; no production integration is justified while the full suite fails and lifecycle/clearance cases remain unresolved.
+
+#### Trolleybus handoff follow-up (post-beta)
+
+The occupancy adapter exempted a simulated same-service `bus` from its own incoming live observation, but not a simulated `trolleybus`, even though `Drivers.visibleBuses` replaces both by exact `${kind}:${num}` service key. `dist/amber-parking-trial/candidate/game/js/occupancy.js` contains a two-predicate isolated correction that preserves unknown-line, cross-mode, different-number and live/stale exclusion. The production-compatible `dist/amber-parking-trial/candidate/tools/test-live-trolleybus-service.js` passes with the candidate and fails the unchanged baseline at same-service admission. It creates a real Renderer boarding corridor and verifies the active claim still blocks admission even when the pedestrian leaves the spatial index, followed by a normal inside/release transition. Existing live same-service bus, bus boarding, passenger handoff and crossing suites pass in the isolated candidate. The regression is registered beside `test-live-same-service.js` in both CI workflows.
+
+`node dist/amber-parking-trial/test-real-bus-live-handoff.js` uses the real 9:19:0 simulated trolleybus, occupied mapped bay 2109 and actual SofiaLive/occupancy modules with the ordinary 650 ms handoff: a blocked initial fix remains pending, clear admission replaces the fallback, an inserted pedestrian blocks display and restores fallback, clearance allows live reappearance, and stale return allows the parked sedan to merge without sampled bus/sedan overlap. This is a controlled module fixture, not device or arbitrary-motion proof. The briefly observed opacity-zero fallback required a zero-duration handoff test configuration and was not reproduced with normal duration. The wider parking candidate remains isolated and its unchanged original traffic fallback assertion still fails.
+
+The narrow same-service occupancy correction and its regression are now applied to production and both CI workflows. The production focused trolleybus, bus handoff, passenger boarding and crossing tests passed, as did the full quality-workflow contract command block (`/tmp/sofia-post-trolley-contract.log`). This is post-beta work; beta.1 remains unchanged. Visual/device checks remain pending for this change.
+
+The post-beta pedestrian sprite and visual/audio randomness changes were committed and pushed on the development branch as `317b3b0`; their production browser checks passed as recorded above. They are not included in beta.1.

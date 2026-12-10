@@ -57,6 +57,7 @@ jobs:
           node tools/test-live-occupancy.js
           node tools/test-live-integration.js
           node tools/test-live-same-service.js
+          node tools/test-live-trolleybus-service.js
           node tools/test-live-bus-boarding.js
           node tools/test-live-passenger-handoff.js
           node tools/test-transit-eta-ui.js

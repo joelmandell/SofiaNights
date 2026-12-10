@@ -76,9 +76,9 @@ const SofiaLiveOccupancy = (() => {
         ? Drivers.pedestrianClaimBlocksVehicle(claimActor,kind,{x:pose.x,y:pose.y,ang:angle},0)
         : kind==='tram'&&Drivers.pedestrianClaimBlocksTram&&Drivers.pedestrianClaimBlocksTram({x:pose.x,y:pose.y,dx:Math.sin(rad),dy:-Math.cos(rad)},0);
       if(claimBlocked)return false;
-      const sameService=(actor,actorKind)=>actor&&pose.lineKnown===true&&pose.kind==='bus'&&actorKind==='bus'&&
+      const sameService=(actor,actorKind)=>actor&&pose.lineKnown===true&&(pose.kind==='bus'||pose.kind==='trolleybus')&&actorKind==='bus'&&
         (actor.source==null||actor.source==='sim')&&actor.source!=='live'&&actor.source!=='stale'&&
-        String(actor.kind||actorKind)==='bus'&&String(actor.num)===String(pose.num);
+        String(actor.kind||actorKind)===pose.kind&&String(actor.num)===String(pose.num);
 
       // Cars, buses and trolleybuses come from the live spatial index. A bus
       // fallback for this exact route is ignored because Drivers suppresses
