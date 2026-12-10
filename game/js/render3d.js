@@ -188,6 +188,11 @@ const Sofia3D = (() => {
       float em = max(emission, 0.0);
       float shed = max(-emission, 0.0);
       vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (em * uNight * 1.15);
+      /* Only the unique active traffic-signal marker replaces the warm glow. */
+      if (uActor > 0.5 && emission >= 3.4 && emission < 3.6) {
+        vec3 signalColor = vCol / max(max(vCol.r, vCol.g), max(vCol.b, 0.001));
+        c = vCol * sh + signalColor * (uNight * 0.65);
+      }
       /* a whisper of surface grain: triad noise on the ground, none on roofs
          and walls, so a lawn reads as grass and not as a painted plane */
       float g = hash(floor(vPos.xz * 3.0) + floor(vPos.y * 3.0));
@@ -4036,7 +4041,7 @@ const Sofia3D = (() => {
       for(let k=0;k<12;k++){
         const a=k*Math.PI/6,b=(k+1)*Math.PI/6;
         tri([px,y,pz],[px-nz*r*Math.cos(a),y+r*Math.sin(a),pz+nx*r*Math.cos(a)],
-          [px-nz*r*Math.cos(b),y+r*Math.sin(b),pz+nx*r*Math.cos(b)],[nx,0,nz],lit[i]?cols[i]:shade(cols[i],.22),lit[i]?2.1:0);
+          [px-nz*r*Math.cos(b),y+r*Math.sin(b),pz+nx*r*Math.cos(b)],[nx,0,nz],lit[i]?cols[i]:shade(cols[i],.22),lit[i]?3.5:0);
       }
     }
   }

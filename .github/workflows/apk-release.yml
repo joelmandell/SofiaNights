@@ -124,6 +124,7 @@ jobs:
           python tools/test-ped-sprite-visual.py
           python tools/test-weather-audio-visual.py
           python tools/test-audio-rng-visual.py
+          python tools/test-signal-emission-visual.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
