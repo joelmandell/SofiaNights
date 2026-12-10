@@ -1,0 +1,135 @@
+'use strict';
+/* Deterministic representative schedule. Time is the turn-owned Game.t;
+   building keys use persisted spatial fields because runtime ids are rebuilt. */
+const Citizens = (()=>{
+  const LIMIT=4,DAY_SECONDS=420,MAX_TRIP_SECONDS=Math.ceil(GRID*Math.SQRT2/.4+120);
+  const cache=new WeakMap();
+  function seed(slot){let x=(Math.imul(slot+1,0x9e3779b1)^0x85ebca6b)>>>0;x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15;return (x>>>0)/4294967296;}
+  function key(b){return [b.type,b.x,b.y,b.w,b.h].join(':');}
+  function desiredCount(pop){return Math.min(LIMIT,Math.ceil(Math.max(0,Number.isFinite(pop)?pop:0)));}
+  function period(t,slot){
+    const elapsed=Math.max(0,Number.isFinite(t)?t:0)/DAY_SECONDS+.665;
+    const day=Math.floor(elapsed),time=elapsed-day,jitter=(seed(slot)-.5)*.05,weekend=day%7>=5;
+    let activity=time<.29+jitter?'home':time<.48+jitter?(weekend?'leisure':'work'):time<.58+jitter?'errand':time<.72+jitter?(weekend?'leisure':'work'):time<.83+jitter?'home':time<.92+jitter?'leisure':'home';
+    return {day,weekend,activity,key:day+':'+activity+':'+(time<.29+jitter?0:time<.48+jitter?1:time<.58+jitter?2:time<.72+jitter?3:time<.83+jitter?4:time<.92+jitter?5:6)};
+  }
+  // This is a bounded *representative* allocation, not real occupancy or a
+  // claim about job/service capacity. Housing cannot exceed its game-defined
+  // population capacity; other destinations use a small footprint budget.
+  function capacity(b){
+    const def=BUILDINGS[b.type];if(!def||b.state==='build')return 0;
+    if(def.cat==='home')return Math.min(LIMIT,Math.max(0,Math.floor((def.pop||0)*(1+.38*((b.level||1)-1)))));
+    return Math.min(LIMIT,Math.max(1,Math.floor((b.w||1)*(b.h||1))));
+  }
+  function snapshotLocks(g,peds){
+    const locks=new Map();
+    for(const p of peds||[]){
+      if(p.gone||p.citizenRestorePending||p.citizenLifecycle==='dormant'||!Number.isInteger(p.citizenSlot)||p.citizenSlot<0||p.citizenSlot>=LIMIT)continue;
+      const b=p.routineBuilding,valid=b&&g.buildings.includes(b)&&b.state!=='build'&&p.dest===b&&key(b)===p.routineBuildingKey;
+      const activeTrip=valid&&p.state==='walk'&&!p.boarding&&!p.off;
+      const activeStay=valid&&p.state==='inside'&&p.routineAtKey===period(g.t,p.citizenSlot).key;
+      if(valid&&(p.boarding||p.crossingJunction||p.state==='queue'||activeTrip||activeStay))locks.set(p.citizenSlot,b);
+    }
+    const signature=[...locks].sort((a,b)=>a[0]-b[0]).map(([slot,b])=>slot+'='+key(b)).join('|');
+    if(signature!==g._citizenLockSignature){g._citizenLockSignature=signature;g.citizenLockRevision=(g.citizenLockRevision||0)+1;}
+    g.citizenLocks=locks;
+  }
+  function reconcile(g,peds,isSafe,findSafe){
+    const wanted=desiredCount(g.pop),changes=[];
+    for(const p of peds||[]){
+      const slot=p.citizenSlot;if(!Number.isInteger(slot)||slot<0||slot>=LIMIT||p.gone||p.citizenRestorePending)continue;
+      if(slot>=wanted&&p.citizenLifecycle==='dormant'){capture(g,p,!!(isSafe&&isSafe(p)));continue;}
+      if(slot<wanted){
+        if(p.citizenLifecycle==='dormant'){
+          const safeHere=!isSafe||isSafe(p);let pose=null;
+          const now=Number.isFinite(g.vt)?g.vt:0,retryUnchanged=p.citizenRetryCitizenRevision===g.citizenRevision&&p.citizenRetryRoadRevision===g.roadRevision;
+          if(!pose&&retryUnchanged&&now<(p.citizenRetryAt||0))continue;
+          if(findSafe)pose=findSafe(p);
+          if(pose&&isSafe&&!isSafe({...p,x:pose.x,y:pose.y,state:'dormant'}))pose=null;
+          if(!pose){p.citizenRetryAt=now+1;p.citizenRetryCitizenRevision=g.citizenRevision;p.citizenRetryRoadRevision=g.roadRevision;continue;}
+          p.x=pose.x;p.y=pose.y;p.citizenRetryAt=0;p.citizenRetryCitizenRevision=null;p.citizenRetryRoadRevision=null;
+          p.citizenLifecycle='active';p.state='routineWait';p.dest=null;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.routineTime=null;p.routineTripElapsed=0;p.path=null;p.vx=p.vy=0;
+          capture(g,p,!!(isSafe&&isSafe(p)));changes.push({slot,from:'dormant',to:'active',relocated:!safeHere});
+        }else if(p.citizenLifecycle==='retiring'){p.citizenLifecycle='active';changes.push({slot,from:'retiring',to:'active'});}
+        else if(!p.citizenLifecycle)p.citizenLifecycle='active';
+        continue;
+      }
+      if(!p.citizenLifecycle||p.citizenLifecycle==='active'){p.citizenLifecycle='retiring';changes.push({slot,from:'active',to:'retiring'});}
+      if(p.citizenLifecycle!=='retiring')continue;
+      const settled=p.state==='inside'||p.state==='routineWait';
+      const safe=settled&&!p.boarding&&!p.boardingVehicle&&!p.clearanceVehicle&&!(p.off>0)&&!p.crossingJunction&&!p.crossingEmergencyId&&!(p.junctions&&p.junctions.size)&&p.state!=='queue'&&(!isSafe||isSafe(p));
+      if(!safe)continue;
+      p.citizenLifecycle='dormant';p.state='dormant';p.dest=null;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.path=null;p.vx=p.vy=0;
+      capture(g,p,!!(isSafe&&isSafe(p)));changes.push({slot,from:'retiring',to:'dormant'});
+    }
+    return {wanted,changes};
+  }
+  function plan(g,slot){
+    const signature=(g.buildings||[]).map(b=>b?[key(b),b.state,b.level].join('/'):'-').join('|');
+    const prior=cache.get(g);
+    const populationCount=desiredCount(g.pop);
+    if(prior&&prior.t===g.t&&prior.signature===signature&&prior.buildings===g.buildings&&prior.revision===g.citizenRevision&&prior.lockRevision===g.citizenLockRevision&&prior.populationCount===populationCount)return prior.assignments[slot]||null;
+    const buildings=(g.buildings||[]).filter(b=>b&&b.state!=='build'&&BUILDINGS[b.type]&&Number.isFinite(b.x)&&Number.isFinite(b.y));
+    const ranked=cat=>buildings.filter(b=>cat.includes(BUILDINGS[b.type].cat)).sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0);
+    const pools={home:ranked(['home']),work:ranked(['prod','service']),errand:ranked(['service','prod']),leisure:ranked(['park','landmark','service'])};
+    const used=new Map(),assignments=new Array(LIMIT),day=period(g.t,0).day;
+    for(const [locked,b] of g.citizenLocks||[]){
+      if(!Number.isInteger(locked)||locked<0||locked>=LIMIT||!buildings.includes(b))continue;
+      used.set(b,(used.get(b)||0)+1);assignments[locked]={...period(g.t,locked),target:b,targetKey:key(b),locked:true};
+    }
+    // Rotate priority once per simulated day so persistent scarcity does not
+    // permanently favor the same representative slot.
+    for(let i=0;i<LIMIT;i++){
+      const current=(day+i)%LIMIT;if(current>=populationCount)continue;const phase=period(g.t,current);
+      if(assignments[current])continue;
+      const order=phase.activity==='home'?['home']:phase.activity==='work'?['work','home']:phase.activity==='errand'?['errand','home']:['leisure','home'];
+      let target=null;
+      for(const kind of order){
+        const list=pools[kind],start=list.length?Math.floor(seed(current)*list.length)%list.length:0;
+        for(let j=0;j<list.length;j++){const b=list[(start+j)%list.length];if((used.get(b)||0)<capacity(b)){target=b;break;}}
+        if(target)break;
+      }
+      if(target)used.set(target,(used.get(target)||0)+1);
+      assignments[current]={...phase,target,targetKey:target?key(target):null};
+    }
+    cache.set(g,{t:g.t,signature,buildings:g.buildings,revision:g.citizenRevision,lockRevision:g.citizenLockRevision,populationCount,assignments});
+    return assignments[slot]||null;
+  }
+  // v1/v2 rows are [slot, activity, phase, buildingKey, state, x, y]; v3
+  // appends lifecycle ('active'|'retiring'|'dormant'). State 3 is dormant.
+  // Null coordinates mean no safe off-road pose was captured.
+  function decode(raw){
+    if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>k!=='v'&&k!=='r'))return null;
+    if(![1,2,3].includes(raw.v)||!Array.isArray(raw.r)||raw.r.length>LIMIT)return null;
+    const seen=new Set(),out=[];
+    for(const row of raw.r){
+      if(!Array.isArray(row)||(raw.v===3?row.length!==8:row.length!==7))return null;
+      const [slot,activity,phase,target,state,x,y,lifecycle='active']=row;
+      if(!Number.isInteger(slot)||slot<0||slot>=LIMIT||seen.has(slot)||!['home','work','errand','leisure'].includes(activity)||typeof phase!=='string'||phase.length>80||![0,1,2,...(raw.v===3?[3]:[])].includes(state))return null;
+      if(!['active','retiring','dormant'].includes(lifecycle)||(raw.v!==3&&lifecycle!=='active'))return null;
+      if(state===2){if(raw.v<2||target!==null)return null;}
+      else if(state===3){if(raw.v!==3||target!==null||lifecycle!=='dormant')return null;}
+      else if(typeof target!=='string'||target.length>120||!target)return null;
+      if(lifecycle==='dormant'&&state!==3)return null;
+      const absent=x===null&&y===null;
+      if(!absent&&(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=GRID||y>=GRID))return null;
+      seen.add(slot);out.push([slot,activity,phase,target,state,x,y,lifecycle]);
+    }
+    return out.sort((a,b)=>a[0]-b[0]);
+  }
+  function capture(g,p,safe){
+    if(g._citizenOpaqueSet||!Array.isArray(g.citizenRecords)||p.citizenSlot===undefined||p.boarding||p.gone)return;
+    const dormant=p.citizenLifecycle==='dormant',waiting=p.state==='routineWait';
+    if(!dormant&&!p.routineActivity)return;
+    if(!dormant&&!p.routinePhase)return;
+    if(!dormant&&!waiting&&(!p.routineBuilding||!g.buildings.includes(p.routineBuilding)||p.routineBuilding.state==='build'))return;
+    if(!dormant&&!waiting&&p.state!=='walk'&&!(p.state==='inside'&&p.routineAtKey))return;
+    const previous=g.citizenRecords.find(r=>r[0]===p.citizenSlot),x=safe?Math.round(p.x*10000)/10000:previous?.[5]??null,y=safe?Math.round(p.y*10000)/10000:previous?.[6]??null;
+    const target=dormant||waiting?null:key(p.routineBuilding),state=dormant?3:waiting?2:p.state==='inside'?1:0,lifecycle=p.citizenLifecycle==='retiring'?'retiring':dormant?'dormant':'active';
+    if(previous&&previous[1]===p.routineActivity&&previous[2]===p.routinePhase&&previous[3]===target&&previous[4]===state&&previous[5]===x&&previous[6]===y&&previous[7]===lifecycle)return;
+    const row=[p.citizenSlot,p.routineActivity||'home',p.routinePhase||period(g.t,p.citizenSlot).key,target,state,x,y,lifecycle];
+    const existing=g.citizenRecords.findIndex(r=>r[0]===p.citizenSlot);
+    if(existing<0)g.citizenRecords.push(row);else g.citizenRecords[existing]=row;
+  }
+  return {LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,seed,key,period,capacity,desiredCount,reconcile,snapshotLocks,plan,decode,capture};
+})();

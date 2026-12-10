@@ -38,6 +38,8 @@ class Game {
 
   reset() {
     this.roadRevision = (this.roadRevision || 0) + 1;
+    this.citizenRevision=(this.citizenRevision||0)+1;this.citizenLocks=new Map();this._citizenLockSignature='';this.citizenLockRevision=(this.citizenLockRevision||0)+1;
+    this.citizenRecords=[];this._citizenOpaqueSet=false;this._citizenOpaque=null;this._citizenLastValid=null;
     this.occ = new Int32Array(GRID * GRID);
     this.road = new Uint8Array(GRID * GRID);
     this.blocked = new Uint8Array(GRID * GRID);
@@ -432,6 +434,7 @@ class Game {
     };
     for (let j = y; j < y + b.h; j++) for (let i = x; i < x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
     this.buildings.push(b);
+    this.citizenRevision++;
     if (d.cat === 'landmark') this.landmarksPlaced++;
     this.removeProps(x, y, b.w, b.h);
     if (!free) this.addXP(d.xp || 5);
@@ -596,6 +599,7 @@ class Game {
     if (can !== true) return { ok: false, reason: can };
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
     b.x = x; b.y = y;
+    this.citizenRevision++;
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
     this.removeProps(x, y, b.w, b.h);
     this.recomputeCoverage();
@@ -609,6 +613,7 @@ class Game {
     this.res.coins += refund;
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
     this.buildings = this.buildings.filter(o => o.id !== b.id);
+    this.citizenRevision++;
     if (d.cat === 'landmark') this.landmarksPlaced = Math.max(0, this.landmarksPlaced - 1);
     this.recomputeCoverage();
     this.updateHappiness();
@@ -629,6 +634,7 @@ class Game {
     b.builtTurn = this.turn;
     b.buildEnd = this.turn + 1;
     b.state = 'build';
+    this.citizenRevision++;
     this.recomputeCoverage();
     this.updateHappiness();
     this.addXP(6);
@@ -1032,6 +1038,9 @@ class Game {
         })),
         savedAt: Date.now()
       };
+      if(this._citizenOpaqueSet)data.citizens=this._citizenOpaque;
+      else if(this.citizenRecords.length){const records=Citizens.decode({v:3,r:this.citizenRecords});if(records){data.citizens={v:3,r:records};this._citizenLastValid=data.citizens;}else if(this._citizenLastValid)data.citizens=this._citizenLastValid;}
+      else if(this._citizenLastValid)data.citizens=this._citizenLastValid;
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     } catch (e) { console.warn('save failed', e); }
   }
@@ -1111,6 +1120,7 @@ class Game {
          stand in the road */
       if(oldRoads)this.migratePlacement();
       if((data.roadsVersion||0)<5)this.reconcileStreetPlacement();
+      if(Object.prototype.hasOwnProperty.call(data,'citizens')){const records=Citizens.decode(data.citizens);if(records){this.citizenRecords=records;this._citizenLastValid=data.citizens;}else{this._citizenOpaqueSet=true;this._citizenOpaque=data.citizens;}}
       this.props=this.props.filter(q=>!this.road[this.idx(q.x,q.y)]);
       this.recomputeCoverage();
       this.updateHappiness();

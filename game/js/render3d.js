@@ -3507,7 +3507,7 @@ const Sofia3D = (() => {
     pedSpriteV.length = 0;
     const bySheet = [];
     for (const p of renderer.peds) {
-      if (p.state === 'inside' || p.gone || p.boarding) continue;
+      if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
       if(meshPed(p))continue;
       const sheet = pedSheet(p);
       const yaw = Math.atan2(p.fx || 0, p.fy === undefined ? 1 : p.fy);
@@ -3531,7 +3531,7 @@ const Sofia3D = (() => {
     gl.uniform3f(pedSpriteLoc.tint, 1, 1, 1);
     pedSpriteV.length = 0;
     for (const p of renderer.peds) {
-      if (p.state === 'inside' || p.gone || p.boarding) continue;
+      if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
       pedShadowQuad(p, p.x, p.y);
     }
     if (pedSpriteV.length) {
@@ -4218,7 +4218,7 @@ const Sofia3D = (() => {
       const sprites = !firstPerson() && PED_SHEET.ready >= PED_SHEET.n;
       const visible=[];
       for (const p of renderer.peds) {
-        if (p.state === 'inside' || p.gone || p.boarding) continue;
+        if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
         if(sprites&&!meshPed(p))continue;
         const distance=Math.hypot(p.x-cam.tx,p.y-cam.tz);
         if(firstPerson()){
@@ -4902,7 +4902,7 @@ const Sofia3D = (() => {
     if (ext) {
       let i = 0;
       for (const p of renderer.peds) {
-        if (p.state === 'inside' || p.gone || p.boarding) continue;
+        if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
         // actors() already emitted procedural walkers in street-level mode.
         if (firstPerson() || PED_SHEET.ready >= PED_SHEET.n) continue;
         pushPerson(p);

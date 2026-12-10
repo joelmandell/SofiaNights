@@ -1477,7 +1477,7 @@ const Drivers = (() => {
     const boarders = [];
     for (const q of R.peds) {
       if (boarders.length >= 3) break;
-      if (q.boarding || q.gone || q.state === 'inside' || q.off > 0) continue;
+      if (q.citizenSlot!==undefined || q.boarding || q.gone || q.state === 'inside' || q.off > 0) continue;
       if (Math.hypot(q.x - p.x, q.y - p.y) > 2.4) continue;
       const slot=boarders.length;
       const x=p.x+((slot%3)-1)*.24,y=p.y+(slot===2?.18:-.08);

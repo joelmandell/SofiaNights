@@ -74,6 +74,18 @@ jobs:
           node tools/test-weather-shared-transition.js
           node tools/test-phase1.js
           node tools/test-save.js
+          node tools/test-citizen-cadence-trial.js
+          node tools/test-citizen-capacity-trial.js
+          node tools/test-citizen-clock-trial.js
+          node tools/test-citizen-legal-access.js
+          node tools/test-citizen-persistence-trial.js
+          node tools/test-citizen-population-reconcile.js
+          node tools/test-citizen-reactivation-safety.js
+          node tools/test-citizen-restore-safety.js
+          node tools/test-citizen-render-culling.js
+          node tools/test-citizen-routine-trial.js
+          node tools/test-citizen-stuck-trip-trial.js
+          node tools/test-citizen-transit-identity-trial.js
           node tools/test-assets.js
           node tools/test-pedrig.js
           node tools/test-homes.js

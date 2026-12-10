@@ -268,7 +268,7 @@ class Renderer {
 
   makePed(x, y) {
     const t = this.walkPoint(this.randomWalkTile());
-    return {
+    const p={
       x, y, tx: t.x, ty: t.y,
       state: 'walk', dest: null, qSlot: -1, timer: 0, tourist: Math.random() < .18,
       sp:.40+Math.random()*.26,ph:Math.random()*6.28,gait:0,seed:Math.random(),
@@ -283,6 +283,32 @@ class Renderer {
       hr: PED_HAIR[(Math.random() * PED_HAIR.length) | 0],
       sk: PED_SKIN[(Math.random() * PED_SKIN.length) | 0]
     };
+    const slot=this._citizenSerial||0;this._citizenSerial=slot+1;
+    if(typeof Citizens!=='undefined'&&slot<Citizens.LIMIT){
+      p.citizenSlot=slot;p.citizenId='representative:'+slot;p.citizenLifecycle=slot<Citizens.desiredCount(this.g?.pop)?'active':'dormant';p.tourist=false;
+      p.seed=Citizens.seed(slot);p.sp=.40+Citizens.seed(slot+11)*.26;p.hgt=.94+Citizens.seed(slot+19)*.13;
+      p.sh=PED_SHIRT[Math.floor(Citizens.seed(slot+23)*PED_SHIRT.length)];p.tr=PED_TROUSER[Math.floor(Citizens.seed(slot+29)*PED_TROUSER.length)];p.hr=PED_HAIR[Math.floor(Citizens.seed(slot+31)*PED_HAIR.length)];p.sk=PED_SKIN[Math.floor(Citizens.seed(slot+37)*PED_SKIN.length)];
+      if(p.citizenLifecycle==='dormant')p.state='dormant';
+      const record=this.g?.citizenRecords?.find(row=>row[0]===slot);
+      if(record){
+        const [,activity,phase,targetKey,state,rx,ry,lifecycle='active']=record;
+        const eligible=slot<Citizens.desiredCount(this.g?.pop),savedDormant=state===3||lifecycle==='dormant';
+        const building=this.g.buildings.find(b=>b.state!=='build'&&Citizens.key(b)===targetKey);
+        p.routineActivity=activity;p.routinePhase=phase;p.routineTime=null;
+        if(savedDormant&&!eligible){
+          p.citizenLifecycle='dormant';p.state='dormant';
+          if(rx!==null){p.x=rx;p.y=ry;}
+        }else{
+          // Validate every active/retiring saved pose after Drivers has built
+          // the actual vehicle index. Keep the actor hidden until then.
+          p.citizenLifecycle='pendingRestore';p.state='dormant';
+          p.citizenRestorePending={record:record.slice(),x:rx,y:ry,eligible,lifecycle};
+          if(building){p.routineBuilding=building;p.routineBuildingKey=targetKey;p.dest=building;const door=this.doorOf(building);p.tx=door.x;p.ty=door.y;}
+          if(state===2){p.routineBuilding=null;p.routineBuildingKey=null;p.dest=null;}
+        }
+      }
+    }
+    return p;
   }
 
   /* nearest car in the same lane ahead, as a p value */
@@ -303,7 +329,7 @@ class Renderer {
     const y = h ? (c.dir > 0 ? 47.72 : 48.28) : lerp(CAR_LO, CAR_HI, np);
     const fx = h ? c.dir : 0, fy = h ? 0 : c.dir;
     for (const p of this.peds) {
-      if (p.state === 'inside' || p.boarding) continue;
+      if (p.state === 'inside' || p.state === 'dormant' || p.boarding) continue;
       const dx = p.x - x, dy = p.y - y;
       const along = dx * fx + dy * fy;
       if (along < -.25 || along > 1.15) continue;
@@ -317,7 +343,7 @@ class Renderer {
   buildPedGrid() {
     const cell = .6, g = new Map();
     for (const p of this.peds) {
-      if (p.state === 'inside') continue;
+      if (p.state === 'inside' || p.state === 'dormant') continue;
       const k = Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell);
       let a = g.get(k);
       if (!a) g.set(k, a = []);
@@ -347,11 +373,11 @@ class Renderer {
     for (const p of this.peds) {
       // Crossing claims protect a narrow swept corridor. A crowd nudge must
       // not move its owner outside that corridor, even while on the road.
-      if (p.state === 'inside' || p.boarding || p.crossingJunction) continue;
+      if (p.state === 'inside' || p.state === 'dormant' || p.boarding || p.crossingJunction) continue;
       /* someone standing on their own spot is barely nudged, not shoved off it */
       const settled = Math.hypot(p.tx - p.x, p.ty - p.y) < .3;
       for (const q of this.nearPeds(p.x, p.y, R, p)) {
-        if (q.state === 'inside' || q.boarding) continue;
+        if (q.state === 'inside' || q.state === 'dormant' || q.boarding) continue;
         let dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy);
         if (d >= R) continue;
         if (d < 1e-3) {
@@ -626,9 +652,11 @@ class Renderer {
     }
     // Cache the shared tram positions once per simulation frame.
     this.networkTrams=Trams.list();
+    if(typeof Citizens!=='undefined'){Citizens.reconcile(g,this.peds,p=>this.citizenPoseSafe(p),(p)=>this.findCitizenReactivationPose(p));Citizens.snapshotLocks(g,this.peds);}
     // pedestrians
     this.buildPedGrid();
     for (const p of this.peds) {
+      if(p.citizenLifecycle==='dormant'||p.citizenRestorePending)continue;
       if(p.boarding){
         // A live same-service observation can suppress the simulated bus
         // between frames. Check it before completing the boarding event.
@@ -677,6 +705,7 @@ class Renderer {
     this.wet = weatherSurfaceStep(this.wet, wetTarget, dt);
 
     Drivers.update(dt, this);
+    this.resolveCitizenRestores();
 
     // cars
     // Legacy boulevard cars are retained only for old test scenarios.
@@ -1782,6 +1811,7 @@ class Renderer {
   }
 
   beginBoarding(p,x,y,bus=null){
+    if(p.citizenSlot!==undefined)return false;
     if(bus){
       if(p.crossingJunction)return false;
       const path=this.pedRoute(p,x,y);if(!path.length)return false;
@@ -1850,13 +1880,128 @@ class Renderer {
     if (b) { const d = this.doorOf(b); p.x = d.x; p.y = d.y; }
   }
 
-  updatePed(p, dt) {
-    if(p.boarding){
-      p.idle=false;
-      this.moveTo(p,p.tx,p.ty,dt,.1);
-      return;
+  citizenPoseSafe(p,x=p.x,y=p.y){
+    if(p.state==='inside')return true;
+    return this.citizenPoseStaticSafe(x,y)&&!this.citizenPoseVehicleBlocked(x,y)&&!this.citizenPoseCrowdBlocked(p,x,y);
+  }
+
+  citizenPoseStaticSafe(x,y){
+    return this.walkableDisc(x,y,.10)&&!this.onCarriageway(x,y)&&!this.onTrack(x,y);
+  }
+
+  citizenPoseVehicleBlocked(x,y){return this.vehicleAt(x,y,.14);}
+
+  citizenPoseCrowdBlocked(p,x,y){
+    for(const q of this.peds)if(q!==p&&q.state!=='inside'&&q.state!=='dormant'&&!q.gone&&Math.hypot(q.x-x,q.y-y)<.30)return true;
+    return false;
+  }
+
+  citizenDoorConnected(p,x,y,door){
+    if(!door||!this.walkable(door.x,door.y))return false;
+    const distance=Math.hypot(x-door.x,y-door.y);
+    if(distance<.28)return this.pedLineClear(x,y,door.x,door.y);
+    return this.pedRoute({...p,x,y,path:null},door.x,door.y).length>0;
+  }
+
+  findCitizenPoseForTarget(p,target,originX=p.x,originY=p.y){
+    const door=target&&this.doorOf(target),hasTarget=!!door;
+    const safe=(x,y)=>this.citizenPoseSafe(p,x,y)&&(!hasTarget||this.citizenDoorConnected(p,x,y,door));
+    if(Number.isFinite(originX)&&Number.isFinite(originY)&&safe(originX,originY))return {x:originX,y:originY};
+    const ox=Math.floor(Number.isFinite(originX)?originX:48),oy=Math.floor(Number.isFinite(originY)?originY:48);let tried=0;
+    for(let r=0;r<GRID&&tried<32;r++)for(let dy=-r;dy<=r&&tried<32;dy++)for(let dx=-r;dx<=r&&tried<32;dx++){
+      if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+      const x=ox+dx+.5,y=oy+dy+.5;
+      if(x<.1||y<.1||x>=GRID-.1||y>=GRID-.1||!this.citizenPoseSafe(p,x,y))continue;
+      tried++;
+      if(!hasTarget||this.citizenDoorConnected(p,x,y,door))return {x,y};
     }
+    return null;
+  }
+
+  findCitizenReactivationPose(p){
+    const plan=Citizens.plan(this.g,p.citizenSlot);if(!plan?.target)return null;
+    return this.findCitizenPoseForTarget(p,plan.target,p.x,p.y);
+  }
+
+  resolveCitizenRestores(){
+    if(typeof Citizens==='undefined')return;
+    const wanted=Citizens.desiredCount(this.g.pop),now=Number.isFinite(this.g.vt)?this.g.vt:0;
+    for(const p of this.peds){
+      const pending=p.citizenRestorePending;if(!pending)continue;
+      if(pending.retryAt&&now<pending.retryAt&&pending.citizenRevision===this.g.citizenRevision&&pending.roadRevision===this.g.roadRevision)continue;
+      const [slot,activity,phase,targetKey,state]=pending.record,eligible=slot<wanted;
+      const retiring=!eligible&&pending.lifecycle!=='dormant';
+      const savedTarget=this.g.buildings.find(b=>b.state!=='build'&&Citizens.key(b)===targetKey)||null;
+      const assignment=eligible?Citizens.plan(this.g,slot):null;
+      const target=retiring?savedTarget:assignment?.target||null;
+      const x=Number.isFinite(pending.x)?pending.x:null,y=Number.isFinite(pending.y)?pending.y:null;
+      const dynamicBlocked=x!==null&&y!==null&&this.citizenPoseStaticSafe(x,y)&&
+        (this.citizenPoseVehicleBlocked(x,y)||this.citizenPoseCrowdBlocked(p,x,y));
+      const pose=x!==null&&y!==null&&!dynamicBlocked?this.findCitizenPoseForTarget(p,target,x,y):null;
+      if(!pose){
+        pending.retryAt=now+1;pending.citizenRevision=this.g.citizenRevision;pending.roadRevision=this.g.roadRevision;
+        continue;
+      }
+      p.x=pose.x;p.y=pose.y;p.citizenRestorePending=null;p.routineTime=null;p.routineTripElapsed=0;p.path=null;p.vx=p.vy=0;
+      if(retiring){
+        p.citizenLifecycle='retiring';p.routineActivity=activity;p.routinePhase=phase;
+        if(target&&state===0){const door=this.doorOf(target);p.routineBuilding=target;p.routineBuildingKey=Citizens.key(target);p.dest=target;p.tx=door.x;p.ty=door.y;p.state='walk';}
+        else{p.routineBuilding=null;p.routineBuildingKey=null;p.dest=null;p.state='routineWait';}
+      }else{
+        p.citizenLifecycle='active';
+        if(target&&assignment?.targetKey===targetKey&&state===0){const door=this.doorOf(target);p.routineActivity=assignment.activity;p.routinePhase=assignment.key;p.routineBuilding=target;p.routineBuildingKey=assignment.targetKey;p.dest=target;p.tx=door.x;p.ty=door.y;p.state='walk';}
+        else if(target&&assignment?.targetKey===targetKey&&state===1&&Math.hypot(p.x-this.doorOf(target).x,p.y-this.doorOf(target).y)<.28){p.routineActivity=assignment.activity;p.routinePhase=assignment.key;p.routineBuilding=target;p.routineBuildingKey=assignment.targetKey;p.routineAtKey=assignment.key;p.dest=target;p.state='inside';p.routineTime=this.g.t;}
+        else{p.routineActivity=assignment?.activity||activity;p.routinePhase=assignment?.key||phase;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.dest=null;p.state='routineWait';}
+      }
+      Citizens.capture(this.g,p,this.citizenPoseSafe(p));
+    }
+  }
+
+  syncCitizenRoutine(p){
+    if(typeof Citizens==='undefined'||p.citizenSlot===undefined||p.boarding||p.off>0||p.crossingJunction||p.state==='queue')return false;
+    const g=this.g,b=p.routineBuilding;
+    const activeTrip=p.state==='walk'&&b&&g.buildings.includes(b)&&b.state!=='build'&&Citizens.key(b)===p.routineBuildingKey&&p.dest===b;
+    if(activeTrip&&(p.routineTripElapsed||0)>=Citizens.MAX_TRIP_SECONDS&&!p.crossingEmergencyId&&!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)){
+      p.routineSkipTargetKey=p.routineBuildingKey;p.routineSkipPhase=Citizens.period(g.t,p.citizenSlot).key;p.routineSkipRevision=g.citizenRevision;p.routineSkipRoadRevision=g.roadRevision;
+      p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.dest=null;p.path=null;p.vx=p.vy=0;p.state='routineWait';
+      p.routineActivity=Citizens.period(g.t,p.citizenSlot).activity;p.routinePhase=Citizens.period(g.t,p.citizenSlot).key;p.routineTime=g.t;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;return true;
+    }
+    if(p.routineTime===g.t&&p.routineRevision===g.citizenRevision&&p.routineRoadRevision===g.roadRevision&&p.routineLockRevision===g.citizenLockRevision&&p.routineCount===g.buildings.length){if(p.state==='routineWait'&&!b)return true;if(b&&g.buildings.includes(b)&&b.state!=='build'&&Citizens.key(b)===p.routineBuildingKey&&p.dest===b)return true;}
+    // Keep an already-started safe walking trip to completion across turn-clock
+    // phase changes. The scheduler records the new clock but never teleports or
+    // redirects the resident mid-route; the next turn after arrival replans.
+    if(activeTrip){
+      p.routineDeferred=Citizens.period(g.t,p.citizenSlot).key!==p.routinePhase;
+      p.routineTime=g.t;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineLockRevision=g.citizenLockRevision;return true;
+    }
+    const plan=Citizens.plan(g,p.citizenSlot);
+    const scheduleKey=Citizens.period(g.t,p.citizenSlot).key;
+    if(p.routineSkipTargetKey){
+      const skip=p.routineSkipPhase===scheduleKey&&p.routineSkipRevision===g.citizenRevision&&p.routineSkipRoadRevision===g.roadRevision&&plan?.targetKey===p.routineSkipTargetKey;
+      if(skip){p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineTime=g.t;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.dest=null;p.path=null;p.vx=p.vy=0;p.state='routineWait';return true;}
+      if(p.routineSkipPhase!==scheduleKey||p.routineSkipRevision!==g.citizenRevision||p.routineSkipRoadRevision!==g.roadRevision)p.routineSkipTargetKey=null;
+    }p.routineTime=g.t;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineLockRevision=g.citizenLockRevision;
+    if(!plan.target){p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.state='routineWait';p.dest=null;p.path=null;p.vx=p.vy=0;return true;}
+    const door=this.doorOf(plan.target);if(!this.walkable(door.x,door.y))return false;
+    const same=p.routineBuildingKey===plan.targetKey&&p.dest===plan.target;p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=plan.target;p.routineBuildingKey=plan.targetKey;
+    if(!same){p.state='walk';p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.dest=plan.target;p.photoSpot=false;p.tx=door.x;p.ty=door.y;p.path=null;p.replan=0;p.prog=Infinity;p.stuck=0;}else if(p.state==='inside'&&p.routineAtKey){p.routineAtKey=plan.key;}return true;
+  }
+
+  updatePed(p,dt){
+    try{return this.updatePedCore(p,dt);}
+    finally{if(typeof Citizens!=='undefined'&&p.citizenSlot!==undefined&&!p.boarding&&!p.gone&&(p.citizenLifecycle==='dormant'||p.routineActivity&&(p.state==='walk'||p.state==='routineWait'||p.state==='inside'&&p.routineAtKey))){const safe=this.walkableDisc(p.x,p.y,.10)&&!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y);Citizens.capture(this.g,p,safe);}}
+  }
+
+  updatePedCore(p, dt) {
+    if(p.citizenLifecycle==='dormant')return;
+    if(p.boarding){
+      p.idle=false;this.moveTo(p,p.tx,p.ty,dt,.1);return;
+    }
+    if(p.citizenSlot!==undefined&&p.state==='walk'&&p.routineBuilding&&p.dest===p.routineBuilding)p.routineTripElapsed=(p.routineTripElapsed||0)+dt;
+    const routine=this.syncCitizenRoutine(p);
+    if(p.state==='routineWait'){if(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y)||p.crossingJunction)this.moveTo(p,p.x,p.y,dt,.01);return;}
     if (p.state === 'inside') {
+      if(routine&&p.routineAtKey)return;
       p.timer -= dt;
       if (p.timer <= 0) this.pedNewWalk(p);
       return;
@@ -1898,6 +2043,13 @@ class Renderer {
     /* someone standing where you are heading counts as arrived: a crowd in
        front of a door must not keep everybody circling for ever */
     if (d < .28) {
+      if(routine&&p.dest===p.routineBuilding){
+        // The small arrival radius is not a wall-crossing shortcut. Keep
+        // following a verified route, or let the bounded stuck-trip policy
+        // defer an entrance that cannot be reached from this side.
+        if(!this.pedLineClear(p.x,p.y,p.tx,p.ty)){p.waitFor='access';return;}
+        p.state='inside';p.routineAtKey=p.routinePhase;p.routineTripElapsed=0;p.vx=p.vy=0;return;
+      }
       if (p.dest) this.pedArrive(p);
       else this.pedNewWalk(p);
       return;
@@ -1942,7 +2094,7 @@ class Renderer {
     let taken = 0;
     for (const p of this.peds) {
       if (taken >= 3) break;
-      if (p.boarding || p.off > 0) continue;
+      if (p.citizenSlot!==undefined || p.boarding || p.off > 0) continue;
       if (Math.hypot(p.x - TRAM_STOP_X, p.y - (TRAM_V + .6)) > 2.6) continue;
       this.beginBoarding(p,x+(Math.random()-.5)*1.6,y+.1);
       taken++;
@@ -1952,7 +2104,7 @@ class Renderer {
   tramPedAhead() {
     const x = this.tramX(), step = .052 * 1.6 + .7;
     for (const p of this.peds) {
-      if (p.boarding || p.off > 0 || p.state === 'inside') continue;
+      if (p.citizenSlot!==undefined && p.citizenLifecycle!=='active' || p.boarding || p.off > 0 || p.state === 'inside' || p.state==='dormant') continue;
       if (Math.abs(p.y - TRAM_V) > .34) continue;
       const d = (p.x - x) * this.tram.dir;
       if (d > -.4 && d < step) return p;
@@ -2394,7 +2546,7 @@ class Renderer {
       if (p.x < r.x0 - 1 || p.x > r.x1 + 1 || p.y < r.y0 - 1 || p.y > r.y1 + 1) continue;
       list.push({ k: p.x + p.y, t: 'p', o: p });
     }
-    for (const p of this.peds) if (p.state !== 'inside') list.push({ k: p.x + p.y, t: 'ped', o: p });
+    for (const p of this.peds) if (p.state !== 'inside' && p.state !== 'dormant') list.push({ k: p.x + p.y, t: 'ped', o: p });
     for (const f of this.flashes) list.push({ k: f.x + f.y + .01, t: 'flash', o: f });
     for(const signal of Drivers.signals)for(const head of signal.heads){
       const x=head.x,y=head.y;
