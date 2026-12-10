@@ -22,6 +22,7 @@ jobs:
           node tools/test-traffic.js
           node tools/test-tram-admission.js
           node tools/test-tram-stop-events.js
+          node tools/test-tram-listener-lifecycle.js
           node tools/test-bus-signals.js
           node tools/test-crossing-safety.js
           node tools/test-vehicle-index-radius.js

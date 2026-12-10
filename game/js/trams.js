@@ -187,7 +187,7 @@ const Trams = (() => {
         tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
         tr.dwell = DWELL;
         tr.at = st;
-        if(!serviceRepresented(tr))for (const fn of listeners) { try { fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
+        if(!serviceRepresented(tr))for (const listener of listeners.slice()) { if(!listener.active)continue; try { listener.fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
         return;
       }
     }
@@ -272,7 +272,10 @@ const Trams = (() => {
     setLive,
     routeOf,
     nextAt,
-    onStop(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
+    onStop(fn) {
+      const listener={fn,active:true};listeners.push(listener);
+      return () => {if(!listener.active)return;listener.active=false;const i=listeners.indexOf(listener);if(i>=0)listeners.splice(i,1);};
+    },
     get live() { return !!live; },
     get source() {
       if(typeof SofiaLive!=='undefined'){
