@@ -77,3 +77,16 @@ regression; then run the full CPU and browser suites before the next checkpoint.
       crossings, rush-hour, multiple vehicle types and offline/live transitions.
 - [ ] Integrate tested Phase 3 work into main, increment version/code, publish
       and verify a unique signed phase release; then continue to Phase 4.
+
+### Isolated lane-offset follow-up (not integrated)
+
+The 11 December route-aware offset experiment is recorded in the progress
+ledger. A smoothed source-route tangent and one validated route-wide offset
+cleared the focused trolleybus 5 / bus 84 encounter (zero sampled overlaps,
+zero swept road/pair misses, max sampled step 0.06371 tiles), but its unchanged
+full traffic contract had 59 off-road bus samples in 9,160. A bay-target
+variation reduced that to 11/9,160 while retaining the focused pair result.
+Remaining instrumented failures include bus route `84:35:0` at a nominal
+travel pose and `N3:43:0` / `N3:44:1` / `N4:45:1` around bay entry or route
+starts. The candidate is rejected. It must also be tested through road-geometry
+revision and custom-road mutations; no production traffic code was changed.
