@@ -472,8 +472,18 @@ JS = r"""
   })());
   (() => {
     const R = __sn.renderer, keep = R.peds;
+    // Keep this collision stress scene repeatable across browser runs. The
+    // simulation uses a world-owned pedestrian stream, so seed that stream
+    // locally for the synthetic crowd rather than relying on prior RAF timing.
+    const oldPedRandom = Renderer.prototype.pedRandom;
+    let pedSeed = 0x51f15e;
+    const scenarioRandom = () => {
+      pedSeed = (pedSeed * 1664525 + 1013904223) >>> 0;
+      return pedSeed / 4294967296;
+    };
+    Renderer.prototype.pedRandom = scenarioRandom;
     R.peds = [];
-    for (let i = 0; i < 24; i++) R.peds.push(R.makePed(44 + Math.random() * 4, 44 + Math.random() * 4));
+    for (let i = 0; i < 24; i++) R.peds.push(R.makePed(44 + scenarioRandom() * 4, 44 + scenarioRandom() * 4));
     let worst = 9, at = null, crowded = 0;
     for (let i = 0; i < 900; i++) {
       R.update(.016);
@@ -486,6 +496,7 @@ JS = r"""
       }
     }
     R.peds = keep;
+    Renderer.prototype.pedRandom = oldPedRandom;
     ok('people do not walk through each other', crowded < 40, { frames: crowded, worst: +worst.toFixed(3), at });
   })();
   ok('cars keep their distance from the one in front', (() => {
