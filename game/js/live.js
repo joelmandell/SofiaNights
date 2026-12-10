@@ -397,15 +397,15 @@ const SofiaLive = {
     if(!force&&typeof document!=='undefined'&&document.hidden)return;
     this.busy=true;this.error=null;
     const id='l'+this.requestEpoch+'-'+(++this.requestSerial).toString(36);this.pending=id;
-    this.timeout=setTimeout(()=>{if(this.fetchController)this.fetchController.abort();this.deliver(id,null,'request timeout');},19000);
+    this.timeout=setTimeout(()=>{if(this.pending!==id)return;if(this.fetchController)this.fetchController.abort();this.deliver(id,null,'request timeout');},19000);
     const bridge=window.AndroidTrams;
     if(bridge&&typeof bridge.get==='function'){
       this.via='bridge';try{bridge.get(this.URL,id);return;}catch(e){this.via=null;}
     }
     if(typeof fetch==='function'){
-      this.via='fetch';this.fetchController=typeof AbortController==='function'?new AbortController():null;
-      fetch(this.URL,{cache:'no-store',...(this.fetchController?{signal:this.fetchController.signal}:{})}).then(r=>r.ok?r.arrayBuffer():Promise.reject(Error('http '+r.status)))
-        .then(ab=>this.deliver(id,new Uint8Array(ab),null)).catch(e=>this.deliver(id,null,String(e.message||e))).finally(()=>{if(this.pending!==id)this.fetchController=null;});
+      this.via='fetch';const controller=this.fetchController=typeof AbortController==='function'?new AbortController():null;
+      fetch(this.URL,{cache:'no-store',...(controller?{signal:controller.signal}:{})}).then(r=>r.ok?r.arrayBuffer():Promise.reject(Error('http '+r.status)))
+        .then(ab=>this.deliver(id,new Uint8Array(ab),null)).catch(e=>this.deliver(id,null,String(e.message||e))).finally(()=>{if(this.fetchController===controller)this.fetchController=null;});
       return;
     }
     this.deliver(id,null,'no transport');

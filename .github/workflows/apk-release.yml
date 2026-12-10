@@ -59,6 +59,7 @@ jobs:
           node tools/test-walk-territory.js
           node tools/test-live.js
           node tools/test-live-poll-rng.js
+          node tools/test-live-fetch-owner.js
           node tools/test-live-continuity.js
           node tools/test-live-handoff.js
           node tools/test-live-blocked-state.js
@@ -123,6 +124,7 @@ jobs:
           python tools/test-reduced-flash-visual.py
           python tools/test-storm-sky-visual.py
           python tools/test-live-poll-rng-visual.py
+          python tools/test-live-fetch-owner-visual.py
           python tools/test-transit-chip-layout.py
           python tools/test-transit-chip-visual.py
           python tools/test-lightning-uniform.py
