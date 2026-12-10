@@ -1127,7 +1127,7 @@ const UI = {
       [LANG==='bg'?'На опашка / преминали кръстовище':'Queued cars / junctions cleared',`${traffic.throughput?.queuedCars??'—'} / ${traffic.throughput?.junctionsCleared??'—'}`],
       [LANG==='bg'?'Общо забавяне на автомобилите (секунди)':'Total car delay (simulated seconds)',Math.round(traffic.throughput?.delaySeconds||0)],
       [LANG==='bg'?'Отклонени / извадени автомобили':'Cars rerouted / removed',`${traffic.recovery?.rerouted??0} / ${(traffic.recovery?.mapClosed??0)+(traffic.recovery?.disconnected??0)+(traffic.recovery?.stalled??0)}`],
-      [LANG==='bg'?'Автобуси на спирка':'Buses dwelling at stops',traffic.busDwell??'—'],
+      [LANG==='bg'?'Симулирани автобуси на спирка':'Simulated buses dwelling at stops',traffic.busDwell??'—'],
       [LANG==='bg'?'Сигнали зелено / жълто / червено':'Signals green / amber / red',traffic.signals?[traffic.signals.green,traffic.signals.amber,traffic.signals.red].join(' / '):'—'],
       [LANG==='bg'?'Източник на сигналите':'Signal source',traffic.signalSource||'—']
     ];

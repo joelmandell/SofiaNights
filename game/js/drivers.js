@@ -822,7 +822,7 @@ const Drivers = (() => {
       destinationCars:fleet.filter(c=>c.goal).length,
       routing:{...routeStats},
       stoppedCars:fleet.filter(c=>(c.speed||0)<.02).length,stuckCars:stuck.length,
-      maxStuck:stuck.reduce((m,c)=>Math.max(m,c.stuck||0),0),busDwell:buses.filter(b=>b.wait>0).length,
+      maxStuck:stuck.reduce((m,c)=>Math.max(m,c.stuck||0),0),busDwell:visible.filter(b=>b.source!=='live'&&b.source!=='stale'&&b.wait>0&&busOpacity(b)>0).length,
       signals:{...t},signalSource:signalSource.kind};
   }
 
