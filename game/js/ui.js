@@ -1413,7 +1413,7 @@ const UI = {
     const p=SofiaWalk.pose;
     const deg=(Math.round(p.heading*180/Math.PI)+360)%360;
     const source=p.follow&&p.source!=='manual'&&performance.now()-p.sensorTime<3000?T('walk_heading_sensor'):T('walk_heading_manual');
-    const status=source+' · '+deg+'°'+(p.blocked?' · '+T('walk_blocked'):'');
+    const reason=p.blocked?T('walk_blocked_'+(p.blockedReason||'obstacle')):'';const status=source+' · '+deg+'°'+(p.blocked?' · '+T('walk_blocked')+' ('+reason+')':'');
     const street=StreetGeometry.namedStreet(p.x,p.y)||'';
     const streetEl=$('#walk-view-street');if(streetEl.textContent!==street)streetEl.textContent=street;streetEl.hidden=!street;
     const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;

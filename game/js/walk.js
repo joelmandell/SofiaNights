@@ -30,23 +30,25 @@ const WalkCamera = (() => {
     return (360-e.alpha-rotation+720)%360;
   }
   function create(){
-    let world=null,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,crossing=null,crossingActor=null;
+    let world=null,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,blockedReason='',crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false;
     let worldRevision=null,recoveryFailed=false;
     let destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
-    function pass(a,b,vehicle=true){
-      if(!world||!Number.isFinite(a)||!Number.isFinite(b))return false;
+    function reason(a,b,vehicle=true){
+      if(!world||!Number.isFinite(a)||!Number.isFinite(b))return 'boundary';
       const r=WorldScale.walkingRadius;
-      if(world.walkableDisc){if(!world.walkableDisc(a,b,r))return false;}
+      if(world.walkableDisc){if(!world.walkableDisc(a,b,r))return 'terrain';}
       else {
-        if(!world.walkable(a,b))return false;
-        for(let i=0;i<8;i++){const t=i*Math.PI/4;if(!world.walkable(a+r*Math.cos(t),b+r*Math.sin(t)))return false;}
+        if(!world.walkable(a,b))return 'terrain';
+        for(let i=0;i<8;i++){const t=i*Math.PI/4;if(!world.walkable(a+r*Math.cos(t),b+r*Math.sin(t)))return 'terrain';}
       }
-      if(world.blockedDisc&&world.blockedDisc(a,b,r))return false;
-      if(world.walkPropDisc&&!world.walkPropDisc(a,b,r))return false;
-      if(world.pedestrianAt&&world.pedestrianAt(a,b,r))return false;
-      return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b,r);
+      if(world.blockedDisc&&world.blockedDisc(a,b,r))return 'building';
+      if(world.walkPropDisc&&!world.walkPropDisc(a,b,r))return 'prop';
+      if(world.pedestrianAt&&world.pedestrianAt(a,b,r))return 'pedestrian';
+      if(vehicle&&world.vehicleAt&&world.vehicleAt(a,b,r))return 'vehicle';
+      return '';
     }
+    function pass(a,b,vehicle=true){return !reason(a,b,vehicle);}
     function terrainPass(a,b){
       const r=WorldScale.walkingRadius;
       if(world.walkableDisc?!world.walkableDisc(a,b,r):!world.walkable(a,b))return false;
@@ -166,7 +168,7 @@ const WalkCamera = (() => {
         if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
         x=q.x;y=q.y;heading=target=wrap(initial);pitch=.05;raw=null;offset=0;
-        pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
+        pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
         destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
@@ -228,11 +230,11 @@ const WalkCamera = (() => {
         if(!move){if(!pending||Math.sign(s)!==Math.sign(pending))s=0;else s=Math.sign(pending)*Math.min(Math.abs(s),Math.abs(pending));}
         if(!move)pending-=s;
         else pending=0;
-        blocked=false;
+        blocked=false;blockedReason='';
         if(Math.abs(s)>1e-6){
           let dx=Math.sin(heading)*s,dy=-Math.cos(heading)*s;
           const route=crossingStep(Math.sin(heading)*Math.sign(s),-Math.cos(heading)*Math.sign(s));
-          if(route?.blocked){blocked=true;speed=0;pending=0;}
+          if(route?.blocked){blocked=true;blockedReason='crossing';speed=0;pending=0;}
           else {
             if(route){
               const along=(x-route.x)*route.dx+(y-route.y)*route.dy;
@@ -250,7 +252,7 @@ const WalkCamera = (() => {
               }
             }else{
               // No sliding through walls, no queued catch-up after a blockage.
-              blocked=true;speed=0;pending=0;
+              blocked=true;blockedReason=reason(nx,ny)||'obstacle';speed=0;pending=0;
             }
           }
         }
@@ -259,7 +261,7 @@ const WalkCamera = (() => {
         updateWalkRoute();
       },
       get active(){return active;},
-      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
+      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
     };
   }
   // Merge independently held keyboard and touch sources. Releasing one source
