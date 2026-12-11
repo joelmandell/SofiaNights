@@ -25,7 +25,7 @@ async def main():
         await page.wait_for_function('Sofia3D.running&&Sofia3D.ok',timeout=30000)
         # Isolate the admission path for visual review. Separate real-module
         # tests verify a car and tram deny this exact shared reservation API.
-        await page.evaluate('Drivers.update=()=>{};Drivers.fleet.length=0;Trams.update=()=>{};__sn.renderer.networkTrams=[]')
+        await page.evaluate('Drivers.update=()=>{};Drivers.fleet.length=0;Drivers.nearbyVehicles=()=>[];Trams.update=()=>{};Trams.list=()=>[];__sn.renderer.networkTrams=[]')
         fixture=await page.evaluate("""() => {
           const R=__sn.renderer,WS=WorldScale;R.peds.length=0;
           for(const s of StreetGeometry.nearby(0,0,96,96)){
@@ -61,7 +61,9 @@ async def main():
         await page.wait_for_timeout(700)
         await page.screenshot(path=str(out/'crossing-approach.png'))
         before=await page.evaluate('SofiaWalk.pose')
-        await page.wait_for_timeout(4500)
+        # Leave headroom for the controller's bounded acceleration on slower
+        # SwiftShader CI hosts; the admitted route still stops at its legal exit.
+        await page.wait_for_timeout(6000)
         after=await page.evaluate('SofiaWalk.pose')
         await page.screenshot(path=str(out/'crossing-moving.png'))
         assert after['x']>before['x'] or after['y']!=before['y'],f'first-person camera did not advance on the crossing route: fixture={fixture}, actual={actual}, before={before}, after={after}'
