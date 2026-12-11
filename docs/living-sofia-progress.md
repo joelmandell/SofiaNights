@@ -4125,3 +4125,7 @@ scenario and `python3 tools/test-visual.py` (28 scenes) pass locally. This fixes
 the disabled-session race only; session-generation fencing for a stale callback
 that arrives after a rapid disable/re-enable remains future work. No release was
 created for this scoped fix.
+Hosted quality run [48715636691](https://github.com/joelmandell/SofiaNights/actions/runs/48715636691)
+passed its CPU contracts and visual job on source `db67660` (visual job
+22m20s). This validates the regression gate on the pushed commit; it does not
+complete Phase 4 or the overall roadmap.
