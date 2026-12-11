@@ -28,6 +28,18 @@ async def main():
   }""")
   report['spawn']=spawn;await page.screenshot(path=str(OUT/'walk-spawn-mobile.png'))
   if spawn['nearestBuilding']<.35: raise AssertionError(f'first-person spawn hugs a building facade: {spawn}')
+  crossingProbe=await page.evaluate("""() => {
+    const p=SofiaWalk.pose,r=WorldScale.walkingRadius,renderer=__sn.renderer,dx=Math.sin(p.heading),dy=-Math.cos(p.heading);
+    const occupy=(x,y)=>renderer.walkableDisc(x,y,r)&&renderer.walkPropDisc(x,y,r)&&!(__sn.game.rival?.buildings||[]).some(q=>WalkCamera.discHitsRect(x,y,r,q));
+    const plan=renderer.walkCrossingPlan(p.x,p.y,dx,dy,r,3.2,occupy);
+    return {startRoad:renderer.onCarriageway(p.x,p.y),startRail:renderer.onTrack(p.x,p.y),plan:plan?{distance:plan.distance,target:plan.target}:null};
+  }""")
+  report['crossingProbe']=crossingProbe
+  if not crossingProbe["plan"]: raise AssertionError(f'first-person spawn has no safe crossing route in its forward direction: {crossingProbe}')
+  (OUT/'walk-controls-mobile.json').write_text(json.dumps(report,indent=2))
+  liveStart=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y})');liveButton=page.locator('#walk-view-forward');liveBox=await liveButton.bounding_box();await page.mouse.move(liveBox['x']+liveBox['width']/2,liveBox['y']+liveBox['height']/2);await page.mouse.down();await page.wait_for_timeout(1200);liveMove=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y,blocked:SofiaWalk.pose.blocked,reason:SofiaWalk.pose.blockedReason,status:document.querySelector("#walk-view-status").textContent})');await page.mouse.up();report['productionArrow']={'start':liveStart,'pose':liveMove,'distanceTiles':((liveMove['x']-liveStart['x'])**2+(liveMove['y']-liveStart['y'])**2)**.5}
+  if liveMove['blocked'] and not liveMove['reason']: raise AssertionError(f'blocked live arrow did not expose its cause: {liveMove}')
+  if report['productionArrow']['distanceTiles']<.2: raise AssertionError(f'production first-person spawn arrow remained sluggish: {report["productionArrow"]}')
   await page.evaluate("""() => {window.__routePlanCalls=0;window.__pedRoute=__sn.renderer.pedRoute;__sn.renderer.pedRoute=function(...args){window.__routePlanCalls++;return __pedRoute.apply(this,args);};}""")
   await page.select_option('#walk-view-destination',value='nevsky')
   await page.wait_for_timeout(250)
@@ -73,7 +85,7 @@ async def main():
   await page.evaluate("""() => {if(!SofiaWalk.start(window.__arrowTestWorld,48,48,0))throw Error('arrow tap fixture did not restart');}""")
   await page.wait_for_timeout(200)
   await page.evaluate("""() => {window.__manualTapCount=0;const original=SofiaWalk.manualStep;SofiaWalk.manualStep=function(d){window.__manualTapCount++;return original.call(SofiaWalk,d);};}""")
-  backButton=page.locator('#walk-view-back'); box=await backButton.bounding_box(); tapBefore=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y})'); await page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2); await page.mouse.down(); await page.wait_for_timeout(350); await page.mouse.up()
+  backButton=page.locator('#walk-view-back'); box=await backButton.bounding_box(); tapBefore=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y})'); await page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2); await page.mouse.down(); await page.wait_for_timeout(150); await page.mouse.up()
   tapCount=await page.evaluate('window.__manualTapCount'); await page.wait_for_timeout(1500)
   tapAfter=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y,blocked:SofiaWalk.pose.blocked,pending:SofiaWalk.pose.pending,speed:SofiaWalk.pose.speed})')
   backwards=((tapAfter['x']-tapBefore['x'])**2+(tapAfter['y']-tapBefore['y'])**2)**.5

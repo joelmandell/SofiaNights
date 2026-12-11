@@ -773,6 +773,25 @@ const Sofia3D = (() => {
         }
         return nearest;
       },
+      openHeading(a,b,preferred){
+        const radius=WorldScale.walkingRadius;
+        const canOccupy=(x,y)=>renderer.walkableDisc(x,y,radius)&&renderer.walkPropDisc(x,y,radius)&&
+          !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(x,y,radius,q)));
+        const planAt=heading=>renderer.walkCrossingPlan(a,b,Math.sin(heading),-Math.cos(heading),radius,3.2,canOccupy);
+        let roadDistance=Infinity;
+        for(let d=.06;d<=1.2;d+=.06){const x=a+Math.sin(preferred)*d,y=b-Math.cos(preferred)*d;if(renderer.walkCrossingIntersects(a,b,x,y,radius)){roadDistance=d;break;}}
+        if(roadDistance>1.2||planAt(preferred))return preferred;
+        // A legal spawn can face diagonally into a wide corridor where the
+        // straight crossing has no safe far-side point. Try the nearest
+        // directions with a complete swept crossing route before leaving it
+        // aimed at a dead end; movement still requires the live reservation.
+        const increment=Math.PI/32;
+        for(let i=1;i<=8;i++)for(const sign of [-1,1]){
+          const heading=preferred+sign*i*increment;
+          if(planAt(heading))return heading;
+        }
+        return preferred;
+      },
       walkPropDisc:(a,b,r)=>renderer.walkPropDisc(a,b,r),
       blockedDisc:(a,b,r)=>!!(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,r,q))),
       vehicleAt:(a,b,r)=>renderer.vehicleAt(a,b,r),
@@ -806,7 +825,10 @@ const Sofia3D = (() => {
       },
       walkCrossingIntersects:(a,b,c,d,r)=>renderer.walkCrossingIntersects(a,b,c,d,r),
       walkCrossingPlan:(a,b,dx,dy,r)=>renderer.walkCrossingPlan(a,b,dx,dy,r,3.2,(px,py)=>{
-        if(!renderer.walkableDisc(px,py,r)||!renderer.walkPropDisc(px,py,r)||pedestrianCameraBlocked(renderer,px,py,r))return false;
+        // Moving pedestrians can briefly occupy the route, but the camera
+        // checks its next physical step against them. Do not mistake a
+        // temporary actor for the absence of a legal sidewalk crossing.
+        if(!renderer.walkableDisc(px,py,r)||!renderer.walkPropDisc(px,py,r))return false;
         return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(px,py,r,q)));
       }),
       createWalkCrossingActor:()=>({junctions:new Set(),walkCamera:true,state:'walk'}),

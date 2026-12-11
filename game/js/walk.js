@@ -97,7 +97,8 @@ const WalkCamera = (() => {
       if(!world.walkCrossingIntersects(x,y,x+dx,y+dy,WorldScale.walkingRadius))return null;
       const plan=world.walkCrossingPlan?.(x,y,dx,dy,WorldScale.walkingRadius);
       if(!plan||!crossingActor)crossingActor=world.createWalkCrossingActor?.()||{};
-      if(!plan||!world.reserveWalkCrossing?.(crossingActor,x,y,plan.movement))return {blocked:true};
+      if(!plan)return {blocked:true,reason:'crossing-route'};
+      if(!world.reserveWalkCrossing?.(crossingActor,x,y,plan.movement))return {blocked:true,reason:'crossing-traffic'};
       crossing=plan;
       return crossing;
     }
@@ -167,7 +168,9 @@ const WalkCamera = (() => {
       start(w,a,b,initial=0){
         if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
-        x=q.x;y=q.y;heading=target=wrap(initial);pitch=.05;raw=null;offset=0;
+        x=q.x;y=q.y;
+        const safeHeading=world.openHeading?.(x,y,wrap(initial));
+        heading=target=Number.isFinite(safeHeading)?wrap(safeHeading):wrap(initial);pitch=.05;raw=null;offset=0;
         pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
         destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
@@ -234,7 +237,7 @@ const WalkCamera = (() => {
         if(Math.abs(s)>1e-6){
           let dx=Math.sin(heading)*s,dy=-Math.cos(heading)*s;
           const route=crossingStep(Math.sin(heading)*Math.sign(s),-Math.cos(heading)*Math.sign(s));
-          if(route?.blocked){blocked=true;blockedReason='crossing';speed=0;pending=0;}
+          if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';speed=0;pending=0;}
           else {
             if(route){
               const along=(x-route.x)*route.dx+(y-route.y)*route.dy;
