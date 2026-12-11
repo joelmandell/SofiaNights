@@ -207,6 +207,31 @@ next candidate must schedule buses within the actual shared corridor and keep
 each correction bounded to a defensible service headway; it must still pass
 the unchanged traffic contract and matched multi-seed safety/flow replay.
 
+### Weighted startup-clearance candidate (11 December 2026; rejected)
+
+An isolated current-source optimizer retained all 153 bus IDs and searched
+each conflicting bus's existing route within 8 tiles of its starting pose in
+0.05-tile increments. It required road-clear poses, a 0.045-tile SAT clearance
+margin from other buses, and penalized positions near that route's stops and
+signals. It moved 63 buses (mean absolute shift 0.581 tiles across the fleet,
+95th percentile 3.551, maximum 4.850) and removed all 127 initial overlaps;
+the initial 0.001-second update also had zero bus overlap. The unchanged
+`node tools/test-traffic.js` suite passed in this candidate, including the
+9,158 bus-road-clear samples, dense lane sweep, crossings, red waits, tram
+junction and recovery cases.
+
+The matched 300-second CPU replay failed the no-flow-regression gate. For car
+seeds 0, 1, 5170 and 8099, candidate/baseline travel tiles were 6,903/7,956,
+7,618/7,660, 7,884/7,984 and 7,355/7,758; aggregate car travel fell 5.1% and
+aggregate delay rose 4.5%. Seed 0 alone lost 13.2% of travel and gained 12.1%
+delay. Bus-bus contact samples fell from 5,317/4,199/4,261/4,410 to
+3,504/2,629/2,447/2,794, but bus–tram contacts slightly rose in some seeds.
+All car and bus road samples remained on road; maximum stuck time matched
+baseline per seed. The candidate is rejected and no production files changed.
+This confirms that startup SAT clearance alone cannot justify redistributing
+active bodies; service timing/physical presence must be reconciled with car
+throughput and the actual routes.
+
 ### Sequential bounded startup-spacing trial (11 December 2026; rejected)
 
 An isolated harness trial processed routes in production order and searched
