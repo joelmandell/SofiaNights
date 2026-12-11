@@ -4394,6 +4394,12 @@ gates. `node --check game/js/render3d.js`, Python bytecode compilation,
 evidence only; Android GPU behavior/performance and the remaining Phase 5
 environmental work still require verification/completion.
 
+After integration, `python3 tools/test-game.py` passed 202 checks with zero
+failures and no page errors. Its prior instanced-cube rain expectation now
+checks the production ribbon count and dry-weather shutdown; snow remains
+covered by its original flake assertion. Commit `e43e1a9` is pushed to
+`phase3/living-traffic`.
+
 #### Current Phase 5 star visibility verification (11 December 2026)
 
 The Canvas/WebGL night-sky consistency change is present in the current branch
