@@ -4130,6 +4130,20 @@ passed its CPU contracts and visual job on source `db67660` (visual job
 22m20s). This validates the regression gate on the pushed commit; it does not
 complete Phase 4 or the overall roadmap.
 
+#### Minimal bus startup repositioning trial (11 December 2026; rejected)
+
+An isolated coordinate-repair candidate retained all 153 bus IDs and routes,
+cleared the 127 initial SAT overlaps, shifted 63 buses by an average 0.548
+tiles, and passed the traffic and boarding contracts with every sampled bus on
+road. Four matched 300-second traffic replays (car seeds default, 1, 8099 and
+5170) still failed the no-regression bar. Unique car-tram pairs changed
+345→347, 329→338, 348→327 and 273→310; bus-bus contacts improved in all four.
+One replay lost 6.9% car travel and 5.5% junction clearances, while another
+lost 2.6% travel and gained 3.0% delay. No source or workflow changes were
+made. Artifacts remain isolated under ignored `dist/bus-minimal-coordinate/`.
+Keep the current production startup fleet unchanged until a no-regression
+spacing strategy is found.
+
 Follow-up Phase 4 guard: native `AndroidSteps` subscriptions now carry a
 monotonic JS session token through `MainActivity`. Sensor listeners capture the
 token that registered them; stop, replacement and app pause invalidate queued
