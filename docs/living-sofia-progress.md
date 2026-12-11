@@ -4158,3 +4158,7 @@ against Android 35. Native sensor cadence, pause/resume behavior and permission
 denial still need device verification; no emulator was used per the user's
 browser-only preference. No APK/release was created for this incomplete-phase
 fix.
+Hosted quality run [48719985638](https://github.com/joelmandell/SofiaNights/actions/runs/48719985638)
+passed both contracts and the full browser visual job on source `032b7df`
+(visual completed at 05:37:41 UTC). This confirms the web/CI regression gates;
+native sensor cadence and device permission behavior remain unverified.
