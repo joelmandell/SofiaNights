@@ -4454,6 +4454,8 @@ Beta.8 published and verified: [GitHub release v3.28.0-beta.8](https://github.co
 
 Beta.8 progress was added to the still-open tracking epics, with only evidenced items described as done: [Phase 3 issue #11 comment](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7623928636) records transit opacity, control/material checks, release verification and outstanding traffic blockers; [Phase 4 issue #12 comment](https://github.com/joelmandell/SofiaNights/issues/12#issuecomment-7623934214) records responsive walking evidence and remaining navigation/sensor gates. Neither issue was closed or had its broader completion checkboxes marked complete.
 
+Follow-up for the latest arrow and material report: the production browser walk-controls check was rerun on an open lane. A 1.5-second held arrow moved 0.277 tiles (6.94 m) at 6.5 m/s with no blockage; a short reverse tap also moved, and no browser errors occurred. The timed material contract still passes its 50-per-10-minute first grant, reload, three-interval catch-up and legacy-save cases. These fixes are already present in the published beta.8; beta.4 is an older immutable release. Re-publishing beta.4 would overwrite an existing version and is not valid. The full game suite now advances shared atmosphere before asserting precipitation. Its first run had 201 passes and one threshold-only failure (rain ribbons 614), with no page errors; snow and clearing checks passed. After setting the rain contract to require at least 600 ribbons, the rerun passed **202/202 with no page errors**. Targeted transition, shared-state persistence, weather RNG/star visibility, walk-controller and material-gift contracts also passed. This Phase 5 atmosphere work remains uncommitted and unreleased pending broader Phase 5 completion.
+
 #### Exact duplicated-route startup headway trial (11 December 2026; rejected on current source)
 
 Re-audited the ignored `dist/bus-duplicate-path-headway-trial/` candidate, which only offsets initial buses on exact same-direction duplicate route geometry; nonduplicate paths retain their existing starts. This addresses an identified cause: 46 route pairs have identical sampled centerlines in the current bus graph, including separate public line IDs sharing the same entire path. Candidate startup overlap counts were 127→56 bus–bus; bus–car and bus–tram startup overlaps were unchanged at 3 and 1; all 153 bus IDs/routes stayed present and no off-road pose was reported. `node tools/test-boarding-safety.js` passes in the candidate copy, but the unchanged `node tools/test-traffic.js` fails `car recovery did not bound deadlock`, so the candidate is rejected even before phase-level acceptance. Existing matched 300-second replays for default, 1, 5170 and 8099 car seeds also show less car travel in all four (6519→5894, 6213→6063, 7000→6854, 6429→6359 tiles), more delay in all four and fewer cleared junctions in all four. No production files were changed. This narrows the cause to exact route aliases but confirms that shifting a same-road fleet into additional occupied positions creates traffic-flow and recovery cost; a valid fix must change service scheduling/density or otherwise reduce conflicts without merely dispersing more active bodies onto the same network.
@@ -4478,6 +4480,63 @@ Moved normalized snow cover and wetness from `Renderer` into `Game.environment`;
 
 Focused `node tools/test-snow-weather.js`, `node tools/test-weather-transition.js`, `node tools/test-weather-shared-transition.js`, `node tools/test-material-gift.js`, `node tools/test-save.js`, and `node tools/test-environment.js` passed. The transition contract compared rain/snow accumulation and drying at 30/60/120 Hz; it also verified reload values and legacy-save defaults. Full `python3 tools/test-game.py` passed 202 checks with no page errors. `python3 tools/quality-check.py --keep` passed 30 checks; its retained Chromium/SwiftShader captures are in `dist/phase5-environment-review/`. I visually inspected snow-on/off and rain; streets darken under rain, snow lightens the city while streets remain distinct. The suite measured 389 ms median / 420 ms p90 on software rendering, which is not an Android performance result. Phase 5 remains incomplete: provider/source clock behavior, broader offline/reload parity, environment-frame ownership beyond surfaces, and requested Android evidence remain open. No version bump or release was made for this partial phase change.
 
+#### Phase 5 smoothed atmosphere, live wind and temperature (11 December 2026)
+
+Extended the shared `Game.environment` with smoothed cloud, rain, snowfall,
+fog, storm, wind speed and temperature. Wind is represented in m/s; Open-Meteo
+10 m wind speed (reported in km/h by the current feed) is converted and
+smoothed. Canvas rain slant and WebGL rain/snow motion use that shared wind.
+Live temperature is smoothed and controls snow melt; offline weather uses
+deterministic wind profiles and slow snow melt. Live and persisted records are
+range-validated, with safe defaults for legacy saves. Rendering reads the
+shared state and does not advance it.
+
+`node tools/test-weather-transition.js`, `test-snow-weather.js`,
+`test-weather.js`, `test-weather-shared-transition.js`, `test-weather-rng.js`,
+`test-weather-star-visibility.js`, and `test-material-gift.js` passed.
+`python3 tools/test-game.py` passed 202 checks with no page errors after the
+temperature smoothing fixture was adjusted to allow the simulated transition.
+`python3 tools/test-rain-ribbons-visual.py` passed its Chromium/WebGL1
+SwiftShader checks for instanced and direct rain, overview and first-person;
+wind changed first-person ribbon drift, with no GL/page errors. The full
+quality check passed 30/30 on the same renderer before the final input-record
+validation tightening. Repeated `python3 tools/quality-check.py --keep` after
+that validation change: 30/30 passed, 390 ms median / 416 ms p90, no page
+errors; inspected the rain capture. Screenshots are software-rendered browser
+evidence, not Android GPU or performance evidence. Phase 5 remains incomplete
+and these changes are not yet a phase release.
+
+#### Phase 5 seasonal vegetation slice (11 December 2026)
+
+Connected the existing turn-based `Game.season()` calendar to the shared
+vegetation asset compiler and both Canvas/WebGL views. The 18 original
+vegetation recipes and placement/seed identities are retained. Deciduous tree
+and chestnut crowns shift through spring, summer and autumn palettes, then use
+branch geometry without leaves in winter; bushes change season tint and pine
+meshes remain evergreen and season-independent. Canvas sprite keys and WebGL
+mesh/chunk signatures include only the seasonal plant state. WebGL rebuilt one
+affected 24-tile chunk at each tested season boundary in the deterministic
+fixture; it did not rebuild the whole city. The game calendar still advances
+only in turns, and season reads do not touch economy or building/prop state.
+
+`node tools/test-environment.js` passed the 18 plant/42 furniture inventory,
+stable recipe IDs, seasonal mesh/cache separation, evergreen reuse, branch
+normal/triangle bounds and calendar ordering/wrap. The repository CPU contract
+block passed, including syntax checks and the 76-actor inventory audit with no
+duplicate geometry. `python3 tools/test-game.py` passed 202 checks with no page
+errors; `python3 tools/quality-check.py --keep` passed 30/30 at 391 ms median /
+420 ms p90 on Chromium/SwiftShader. `python3
+tools/test-seasonal-vegetation-visual.py` captured the same trees in spring,
+summer, autumn and winter in Canvas and WebGL, verified one chunk rebuild per
+season, unchanged turn/resources/placements and no WebGL fault, and passed its
+image-difference checks. I inspected the season captures and the separate
+quality snow capture: deciduous bare branching was connected and the evergreen
+remained green; seasonal foliage and snow preserve readable roads/buildings.
+This remains software-rendered browser evidence, not Android GPU evidence.
+Phase 5 remains incomplete (night lighting, season/weather coherence, foliage
+wind/snow, ambience and broader emulator matrix remain open); the weather and
+season work is uncommitted and unreleased.
+
 #### Phase 4 partial: safe manual wayfinding to Sofia places (11 December 2026)
 
 Added a destination selector to first-person mode for mapped `PLACES`, a route status line with turn direction and remaining metres, and a clear-route control. The route planner searches for a safe exterior anchor and uses the existing pedestrian A* path with additional swept-disc checks against buildings/props, carriageways and rail. It retries safe anchors if an earlier candidate has no route, invalidates the guide on road revision or obstruction, and never moves the camera automatically. Actual arrow/step movement still passes the camera's collision and shared pedestrian crossing reservation checks. English and Bulgarian prompts, place names, instructions, hints and control labels update together.
@@ -4493,3 +4552,19 @@ Route invalidation now watches both `roadRevision` and `citizenRevision`. Buildi
 #### Phase 3 exact in-board route alias audit (11 December 2026)
 
 A current-source `Drivers` diagnostic found 98 clipped bus route runs and 153 simulated buses. Fourteen exact-centerline groups contain 42 route runs; these are distinct services, not duplicate IDs to collapse. Examples include the same corridor covered by lines 76/204/304/604 with differing stop sets, and a shared short border-to-border corridor covered by lines 11/213/305/404/413 and an intercity relation. A single actor per geometry group would remove line identities and stop-specific service. The route-alias reduction idea is therefore rejected. The prior fixed-position headway candidate also failed traffic liveness and matched traffic-flow replays. A valid startup-overlap fix must preserve each actual line/stop identity while changing service timing or physical positioning without the documented safety/throughput regressions.
+
+#### Transit translucency follow-up (11 December 2026)
+
+The public transit handoff owner and WebGL collection already force bus and tram opacity to 1. The Canvas actor calls still inherited `globalAlpha` from whatever drawing operation ran before them; buses multiplied their opacity by that inherited value, and trams had no state boundary around their sprite path. Canvas now saves/restores state and resets alpha to 1 for both transit passes. The live/simulated source selection and movement are unchanged.
+
+`node tools/test-live-handoff.js` passed the source ownership and new Canvas alpha-isolation assertions. A Chromium/SwiftShader browser probe deliberately entered the Canvas bus pass and tram draw with inherited alpha 0.18: it observed 918 bus drawing operations and 4 tram operations, all at alpha 1, and confirmed the original context alpha was restored afterward; there were no page errors. `python3 tools/test-live-visual.py` passed the live/sim handoff capture across buses and trams with no browser/shader errors; I inspected the captured bus/tram frames and they remain solid. `python3 tools/test-game.py` passed 202/202 with no page errors. This verifies the browser rendering path and the injected-alpha regression case. It does not reproduce the user's reported transient on a particular Android GPU; no device run was performed.
+
+#### Beta.9 preview: transit opacity, faster walking input and environment slices (11 December 2026)
+
+Increased held first-person arrow speed to 10 m/s. A short arrow press now queues a bounded 3 m step at the same pace, independently from opt-in pedometer movement and rewards. The mobile Chromium/SwiftShader production controls check measured 0.467 tiles (about 11.7 m) over a 1.5 s held press and 0.227 tiles (about 5.7 m) total for a 350 ms reverse press; both ran on a clear-path fixture with no blockage or page errors. First-person collision, sign, signal and prop contracts pass at the updated speed.
+
+The 50-material/10-minute giveaway is already in this source and remains unchanged. `node tools/test-material-gift.js` passed first-boundary timing, no-early-payment, save/reload, three-interval offline catch-up and legacy-save delay. Transit's Canvas alpha isolation also remains in this source: injected inherited alpha 0.18 was reset to 1 for bus/tram draw calls and restored afterward; live/simulated handoff checks passed. This is Chromium rendering evidence and does not reproduce an Android-device-specific transient.
+
+The seasonal vegetation visual check passed for Canvas and WebGL, including one affected WebGL chunk per season. The local night-light check passed with four nearby player-built lamps active, shader fault null and no browser errors; I inspected the night capture. Full `python3 tools/test-game.py` passed **202/202 with no page errors**. `python3 tools/test-walk-controls-visual.py` passed after its reverse-tap measurement was corrected to include the full pointer press. Local APK 3.28.0-beta.9 / Android versionCode 63 built successfully; zipalign, APK signature verification, existing signing-certificate verification and version/badging checks passed. The local APK checksum is in `dist/SofiaNights-3.28.0-beta.9.apk.sha256`.
+
+GitHub publication is pending successful execution of the existing signed-release workflow. Beta.4 is already published; this uses the next unused beta tag and does not replace an older release. Android emulator/device gameplay was not run per the user's preference for browser visual verification. Phase 3 remains incomplete: initial bus/bus overlaps and other roadmap gates are still open; Phases 2, 4, 5 and 6 also remain in progress.

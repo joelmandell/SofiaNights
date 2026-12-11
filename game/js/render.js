@@ -174,7 +174,8 @@ function resGlyph(c, res, x, y, s) {
 }
 
 /* Canvas follows WebGL: rain and storms obscure stars immediately. */
-function weatherStarVisibility(kind) {
+function weatherStarVisibility(kind,atmosphere=null) {
+  if(atmosphere)return 1-Math.max(0,Math.min(1,Math.max(atmosphere.rain||0,atmosphere.storm||0)));
   return kind === 'rain' || kind === 'storm' ? 0 : 1;
 }
 
@@ -657,7 +658,7 @@ class Renderer {
     if (this.nf > .35 && !this.nightPrepared) {
       this.nightPrepared = true;
       this.nightQueue = [];
-      for (const b of g.buildings) this.nightQueue.push({type:b.type,w:b.w,h:b.h,level:b.level,appearance:buildingAppearance(b,this.pitch)});
+      for (const b of g.buildings) this.nightQueue.push({type:b.type,w:b.w,h:b.h,level:b.level,appearance:buildingAppearance(b,this.pitch,g.season?.()??1)});
     }
     if (this.nf < .1) this.nightPrepared = false;
     if (this.nf > .5 && this.nightQueue.length) {
@@ -774,22 +775,25 @@ class Renderer {
     // weather
     const particleRandom=this._weatherParticleRandom||(this._weatherParticleRandom=rng(0x51f15e));
     const strikeRandom=this._weatherStrikeRandom||(this._weatherStrikeRandom=rng(0x1028ac));
-    const storm = g.weather === 'storm';
-    const wantRain = g.weather === 'rain' || storm, wantSnow = g.weather === 'snow';
-    const target = storm ? 170 : wantRain ? 90 : wantSnow ? 70 : 0;
+    const atmosphere=g.environment?.atmosphere||{};
+    const stormLevel=Number.isFinite(atmosphere.storm)?atmosphere.storm:(g.weather==='storm'?1:0);
+    const rainLevel=Number.isFinite(atmosphere.rain)?atmosphere.rain:(g.weather==='rain'?1:0);
+    const snowLevel=Number.isFinite(atmosphere.snowfall)?atmosphere.snowfall:(g.weather==='snow'?1:0);
+    const target = Math.round(170*stormLevel+90*rainLevel+70*snowLevel);
     while (this.weatherParts.length < target) {
       this.weatherParts.push({ x: particleRandom() * this.w, y: particleRandom() * this.h, v: 180 + particleRandom() * 160, s: .5 + particleRandom(), a: particleRandom() * 6.28 });
     }
-    if (this.weatherParts.length > target) this.weatherParts.length = target;
-    const slant = storm ? 120 : 26;
+    if (this.weatherParts.length > target) this.weatherParts.length=Math.max(target,this.weatherParts.length-Math.ceil(dt*120));
+    const windMps=Number.isFinite(g.environment?.windMps)?Math.max(0,g.environment.windMps):2;
+    const slant=6+windMps*2.5+stormLevel*28;
     for (const p of this.weatherParts) {
-      p.y += (wantSnow ? p.v * .22 : p.v * (storm ? 1.35 : 1)) * dt;
-      p.x += (wantSnow ? Math.sin(p.a + p.y * .01) * 14 : slant) * dt;
+      p.y += p.v*(snowLevel*.22+rainLevel+stormLevel*1.35)*dt;
+      p.x += (Math.sin(p.a+p.y*.01)*14*snowLevel+slant*(rainLevel+stormLevel))*dt;
       if (p.y > this.h + 8) { p.y = -10; p.x = particleRandom() * this.w; }
       else if (p.x > this.w + 10) p.x = -10;
     }
     // lightning
-    if (storm) {
+    if (stormLevel>.7) {
       this.strikeIn -= dt;
       if (this.strikeIn <= 0) {
         this.strikeIn = 4 + strikeRandom() * 9;
@@ -839,7 +843,7 @@ class Renderer {
       c.save();
       for (const s of this.stars) {
         const tw = .55 + .45 * Math.sin(this.g.vt * 1.4 + s.p);
-        c.globalAlpha = (this.nf - .25) * tw * .9 * weatherStarVisibility(this.g.weather);
+        c.globalAlpha = (this.nf - .25) * tw * .9 * weatherStarVisibility(this.g.weather,this.g.environment?.atmosphere);
         c.fillStyle = '#fff6df';
         c.beginPath(); c.arc(s.x * W, s.y * H, s.s, 0, 7); c.fill();
       }
@@ -1065,6 +1069,9 @@ class Renderer {
       c.restore();
     }
     /* the buses, with their line number on the roof so a 94 is a 94 */
+    // Keep an unrelated canvas effect from carrying alpha into service actors.
+    c.save();
+    c.globalAlpha = 1;
     for (const bus of Drivers.visibleBuses) {
       const p = Drivers.placeBus(bus);
       if (p.x < r.x0 - 3 || p.x > r.x1 + 3 || p.y < r.y0 - 3 || p.y > r.y1 + 3) continue;
@@ -1107,6 +1114,7 @@ class Renderer {
       }
       c.restore();drawBusLamps(bus,sx,sy,a,p.ang,opacity);
     }
+    c.restore();
   }
 
   drawParkingBays(r){
@@ -1145,15 +1153,15 @@ class Renderer {
 
   drawNetworkTram(t) {
     const c=this.ctx,z=this.z,p=this.worldToScreen(t.x,t.y,0);
-    // Trams switch as a single opaque service actor; render-time alpha fades
-    // expose the source transition and look like flicker on touch devices.
+    // Reset inherited canvas state so service actors always remain opaque.
+    c.save();c.globalAlpha=1;
     const opacity=1;
     const profile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
     if(opacity>=.999&&z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle('tram',profile,null,Math.atan2(t.dx,t.dy),this.pitch,this.nf>.4),p.x,p.y,z)){
-      c.save();c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(t.num),p.x,p.y-12*z);c.restore();return;
+      c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(t.num),p.x,p.y-12*z);c.restore();return;
     }
     const a=Math.atan2((t.dx+t.dy)*this.hh,(t.dx-t.dy)*HW),L=HW*z*.65,W=HW*z*.17;
-    c.save();c.globalAlpha*=opacity;c.translate(p.x,p.y);c.rotate(a);
+    c.globalAlpha=1;c.translate(p.x,p.y);c.rotate(a);
     c.fillStyle=t.color||'#e4a247';c.fillRect(-L,-W,L*2,W*2);
     c.fillStyle='#374955';c.fillRect(-L*.78,-W*.72,L*1.56,W*.65);
     c.fillStyle='#f0e2c6';c.fillRect(-L*.82,W*.28,L*1.64,W*.42);
@@ -1367,7 +1375,7 @@ class Renderer {
     if (!d) return;
     const sx = (b.x - b.y) * HW * z + this.cam.x;
     const sy = (b.x + b.y) * this.hh * z + this.cam.y;
-    const appearance=buildingAppearance(b,this.pitch);
+    const appearance=buildingAppearance(b,this.pitch,this.g?.season?.()??1);
     const sp = getSprite(b.type, b.w, b.h, b.level, false,null,appearance);
     const dx = sx - sp.ax * z, dy = sy - sp.ay * z;
     if (b.state === 'build') {
@@ -1413,7 +1421,7 @@ class Renderer {
 
   drawProp(p) {
     const c=this.ctx,z=this.z,sc=p.s||1;
-    const appearance={variant:SofiaEnvironment.seed(p.x,p.y),pitch:this.pitch,angle:0,prop:true};
+    const appearance={variant:SofiaEnvironment.seed(p.x,p.y),pitch:this.pitch,angle:0,prop:true,season:this.g?.season?.()??1};
     const sp=getSprite(p.kind,1,1,1,false,null,appearance);
     const center=this.worldToScreen(p.x+.5,p.y+.5,0),dy=HH*sp.pitch;
     c.drawImage(sp.cv,center.x-sp.ax*z*sc,center.y-(sp.ay+dy)*z*sc,sp.w*z*sc,sp.h*z*sc);
@@ -2724,7 +2732,7 @@ class Renderer {
       c.closePath(); c.fill();
       c.strokeStyle = ok ? 'rgba(160,240,170,.95)' : 'rgba(255,130,130,.95)';
       c.lineWidth = 2 * z; c.stroke();
-      const appearance=buildingAppearance({type:gh.type,x:gh.x,y:gh.y,w:d.size[0],h:d.size[1],variant:0},this.pitch);
+      const appearance=buildingAppearance({type:gh.type,x:gh.x,y:gh.y,w:d.size[0],h:d.size[1],variant:0},this.pitch,this.g?.season?.()??1);
       const sp = getSprite(gh.type, d.size[0], d.size[1], 1, false,null,appearance);
       const sx = (gh.x - gh.y) * HW * z + this.cam.x;
       const sy = (gh.x + gh.y) * this.hh * z + this.cam.y;
@@ -2900,17 +2908,22 @@ class Renderer {
   drawWeather() {
     const c = this.ctx;
     if (!this.weatherParts.length) return;
-    const snow = this.g.weather === 'snow', storm = this.g.weather === 'storm';
+    const atmosphere=this.g.environment?.atmosphere||{};
+    const snow=Number.isFinite(atmosphere.snowfall)?atmosphere.snowfall:(this.g.weather==='snow'?1:0);
+    const rain=Number.isFinite(atmosphere.rain)?atmosphere.rain:(this.g.weather==='rain'?1:0);
+    const storm=Number.isFinite(atmosphere.storm)?atmosphere.storm:(this.g.weather==='storm'?1:0);
+    const windMps=Number.isFinite(this.g.environment?.windMps)?Math.max(0,this.g.environment.windMps):2;
     c.save();
-    c.strokeStyle = snow ? 'rgba(255,255,255,.8)'
-      : storm ? 'rgba(196,222,248,.62)' : 'rgba(180,215,240,.55)';
-    c.fillStyle = snow ? 'rgba(255,255,255,.85)' : 'rgba(180,215,240,.6)';
-    c.lineWidth = storm ? 1.5 : 1.2;
     for (const p of this.weatherParts) {
-      if (snow) { c.beginPath(); c.arc(p.x, p.y, 1.4 * p.s, 0, 7); c.fill(); }
-      else {
-        const dx = storm ? -5.5 : -2;
-        c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + dx, p.y + (storm ? 13 : 8) * p.s); c.stroke();
+      if(snow>.005){
+        c.globalAlpha=.85*snow;c.fillStyle='rgba(255,255,255,.85)';
+        c.beginPath();c.arc(p.x,p.y,1.4*p.s,0,7);c.fill();
+      }
+      const rainAlpha=.55*rain+.62*storm;
+      if(rainAlpha>.005){
+        c.globalAlpha=rainAlpha;c.strokeStyle=storm>.5?'rgba(196,222,248,.62)':'rgba(180,215,240,.55)';
+        c.lineWidth=1.2+.3*storm;const dx=-(.6+windMps*.22+3.5*storm);
+        c.beginPath();c.moveTo(p.x,p.y);c.lineTo(p.x+dx,p.y+(8+5*storm)*p.s);c.stroke();
       }
     }
     c.restore();
@@ -2955,20 +2968,23 @@ class Renderer {
 
   drawTint() {
     const c = this.ctx;
-    const wx = this.g.weather;
+    const wx = this.g.weather,atmosphere=this.g.environment?.atmosphere||{};
     if (this.snow > .02) {
       c.fillStyle = `rgba(208,228,255,${.09 * this.snow})`;
       c.fillRect(0, 0, this.w, this.h);
     }
-    if (wx === 'fog') {
+    const fog=Number.isFinite(atmosphere.fog)?atmosphere.fog:(wx==='fog'?1:0);
+    const storm=Number.isFinite(atmosphere.storm)?atmosphere.storm:(wx==='storm'?1:0);
+    if (fog>.005) {
       const fg = c.createLinearGradient(0, 0, 0, this.h);
-      fg.addColorStop(0, 'rgba(206,212,220,.30)');
-      fg.addColorStop(.55, 'rgba(198,206,214,.17)');
-      fg.addColorStop(1, 'rgba(190,198,208,.09)');
+      fg.addColorStop(0, `rgba(206,212,220,${.30*fog})`);
+      fg.addColorStop(.55, `rgba(198,206,214,${.17*fog})`);
+      fg.addColorStop(1, `rgba(190,198,208,${.09*fog})`);
       c.fillStyle = fg;
       c.fillRect(0, 0, this.w, this.h);
-    } else if (wx === 'storm') {
-      c.fillStyle = 'rgba(18,20,38,.22)';
+    }
+    if(storm>.005){
+      c.fillStyle = `rgba(18,20,38,${.22*storm})`;
       c.fillRect(0, 0, this.w, this.h);
     }
     if (this.nf > .02) {
@@ -2996,7 +3012,8 @@ class Renderer {
     const wet = Math.max(0, Math.min(1, this.wet || 0));
     if (wet < .002) return;
     const c = this.ctx;
-    const k = (this.g.weather === 'storm' ? .16 : .11) * wet;
+    const storm=this.g.environment?.atmosphere?.storm||0;
+    const k = (.11+.05*storm) * wet;
     c.save();
     c.globalCompositeOperation = 'screen';
     const g = c.createLinearGradient(0, this.h * .25, 0, this.h);

@@ -32,10 +32,10 @@ async def main():
       proto.fill=function(...args){if(this.canvas.id==='game'&&this.fillStyle==='#fff6df')window.__canvasStars.push(this.globalAlpha);return fill.apply(this,args);};
       const r=__sn.renderer;r.nf=1;r.stars=[{x:.5,y:.35,s:4,p:0}];__sn.game.dayTime=()=>.05;}''')
     for kind in ('clear','rain','storm','snow'):
-     await canvas_pg.evaluate('''kind=>{window.__canvasStars=[];__sn.game.weather=kind;__sn.renderer.draw();}''',kind)
+     await canvas_pg.evaluate('''kind=>{window.__canvasStars=[];__sn.game.weather=kind;for(let i=0;i<80;i++)__sn.game.advanceEnvironment(.1);__sn.renderer.draw();}''',kind)
      values=await canvas_pg.evaluate('''()=>window.__canvasStars.slice()''')
      report.setdefault('canvasStates',{})[kind]={'starAlphas':values}
-     assert values and ((max(values)>0) if kind in ('clear','snow') else (max(values)==0)),(kind,values)
+     assert values and ((max(values)>0) if kind in ('clear','snow') else (max(values)<.05)),(kind,values)
      if kind in ('clear','storm'):
       await canvas_pg.evaluate('__sn.renderer.drawSky()')
       await canvas_pg.locator('#game').screenshot(path=str(out/('canvas-sky-'+kind+'.png')))
@@ -48,11 +48,12 @@ async def main():
     for post in (True,False):
      for kind,night in [('clear',1),('rain',1),('storm',1),('snow',1),('clear',0)]:
       name=f'{kind}-{night}-'+('graded' if post else 'direct')
-      await pg.evaluate('''([kind,night,post])=>{__sn.game.weather=kind;__sn.game.dayTime=()=>night?.05:.45;__sn.game.nightFactor=()=>night;Sofia3D.post=post;window.__skyProbeResult=null;window.__skyProbePending=true;}''',[kind,night,post]);await pg.wait_for_function('window.__skyProbeResult!==null',timeout=30000)
+      await pg.evaluate('''([kind,night,post])=>{__sn.game.weather=kind;for(let i=0;i<80;i++)__sn.game.advanceEnvironment(.1);__sn.game.dayTime=()=>night?.05:.45;__sn.game.nightFactor=()=>night;Sofia3D.post=post;window.__skyProbeResult=null;window.__skyProbePending=true;}''',[kind,night,post]);await pg.wait_for_function('window.__skyProbeResult!==null',timeout=30000)
       v=await pg.evaluate('''()=>({...window.__skyProbeResult,post:Sofia3D.post,fault:Sofia3D.diag.fault})''');report['states'][name]=v
       assert v['kind']==kind and v['error']==0 and v['post']==post and not v['fault'],(name,v)
-      if kind in ('rain','storm') or not night:assert v['sum']==0,(name,v)
-      else:assert v['sum']>0,(name,v)
+      if kind in ('rain','storm'):assert v['stars']<.05,(name,v)
+      elif not night:assert v['sum']==0,(name,v)
+      else:assert v['stars']>.95 and v['sum']>0,(name,v)
       if kind in ('clear','storm') and night:await pg.screenshot(path=str(out/(name+'.png')))
     assert await pg.evaluate("__before===JSON.stringify({turn:__sn.game.turn,res:__sn.game.res})");assert not report['errors'];await ctx.close()
    finally:await browser.close()

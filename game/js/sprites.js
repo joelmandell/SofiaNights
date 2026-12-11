@@ -1182,12 +1182,12 @@ function getSnowSprite(artId, w, h, level, appearance) {
   return s;
 }
 
-function buildingAppearance(b,pitch=1){
+function buildingAppearance(b,pitch=1,season=1){
   const home=SofiaHomes.has(b.type),kind=(BUILDINGS[b.type]||{}).art||b.type;
-  if(!home&&!SofiaAssets.shop(kind,b.variant)&&!SofiaEnvironment.decoration(kind,b.variant))return null;
+  if(!home&&!SofiaAssets.shop(kind,b.variant)&&!SofiaEnvironment.decoration(kind,b.variant,true,season))return null;
   const facing=SofiaAssets.streetFacing(b.x+b.w/2,b.y+b.h/2,StreetGeometry.frontage);
   const angle=home?SofiaHomes.orientation(b.w,b.h,facing):SofiaAssets.shop(kind,b.variant)?facing:0;
-  return {variant:b.variant||0,angle,pitch};
+  return {variant:b.variant||0,angle,pitch,season};
 }
 function getSprite(artId, w, h, level, night, tint, appearance) {
   const bd = BUILDINGS[artId];
@@ -1196,8 +1196,8 @@ function getSprite(artId, w, h, level, night, tint, appearance) {
   const lv = def.single ? 1 : Math.min(level || 1, 3);
   const family=SofiaHomes.families[artId];
   const home=SofiaHomes.has(artId)&&family.size[0]===w&&family.size[1]===h;
-  const shop=SofiaAssets.shop(art,appearance?.variant),env=appearance?.prop?{asset:SofiaEnvironment.vegetation(art,appearance.variant,true),scale:1}:SofiaEnvironment.decoration(art,appearance?.variant),shared=home||!!shop||!!env;
-  const variant=home?SofiaHomes.variantIndex(appearance?.variant):shop?(shop.id||art):env?env.asset.id+(appearance?.prop?'|prop':'|deco'):0;
+  const shop=SofiaAssets.shop(art,appearance?.variant),env=appearance?.prop?{asset:SofiaEnvironment.vegetation(art,appearance.variant,true,appearance?.season),scale:1}:SofiaEnvironment.decoration(art,appearance?.variant,true,appearance?.season),shared=home||!!shop||!!env;
+  const variant=home?SofiaHomes.variantIndex(appearance?.variant):shop?(shop.id||art):env?env.asset.id+(appearance?.prop?'|prop':'|deco')+'|s'+(env.asset.season??1):0;
   const angle=home?SofiaHomes.orientation(w,h,appearance?.angle):shop?(((Math.round((appearance?.angle||0)/(Math.PI/2))%4)+4)%4)*Math.PI/2:0;
   const pitch=shared?Math.round(Math.max(.78,Math.min(1.22,appearance?.pitch||1))*20)/20:1;
   const key = art + '|' + w + '|' + h + '|' + lv + '|' + (night ? 1 : 0) + '|' + (tint || '')+(shared?'|mesh|'+variant+'|'+angle+'|'+pitch:'');

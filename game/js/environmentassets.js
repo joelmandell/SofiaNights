@@ -81,9 +81,28 @@ const SofiaEnvironment=(()=>{
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const pick=(group,k,n)=>{if(!own(group,k))return null;const a=group[k],i=Number.isSafeInteger(n)?n:0;return a[((i%a.length)+a.length)%a.length];};
  const seed=(x,y)=>Math.abs(Math.imul(x|0,73856093)^Math.imul(y|0,19349663));
- function vegetation(kind,n,near=true){
+ function vegetation(kind,n,near=true,season=1){
   const p=pick(plants,kind,n);if(!p)return null;
-  const [id,c1,c2,r,h,lobes]=p,shapes=[];
+  const seasonIndex=Number.isFinite(season)?((Math.trunc(season)%4)+4)%4:1;
+  const [id,base1,base2,r,h,lobes]=p,shapes=[];
+  const deciduous=kind==='tree'||kind==='chestnut',seasonal=deciduous||kind==='bush';
+  const visibleSeason=kind==='pine'?1:seasonIndex;
+  const blend=(a,b,t)=>{
+   const av=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),bv=[1,3,5].map(i=>parseInt(b.slice(i,i+2),16));
+   return '#'+av.map((v,i)=>Math.round(v+(bv[i]-v)*t).toString(16).padStart(2,'0')).join('');
+  };
+  let c1=base1,c2=base2;
+  if(kind==='tree'||kind==='chestnut'){
+   if(visibleSeason===0){c1=blend(base1,'#b5d77a',.28);c2=blend(base2,'#d7e99b',.18);}
+   else if(visibleSeason===2){c1=blend(base1,'#bd6d32',.72);c2=blend(base2,'#e1aa43',.70);}
+   else if(visibleSeason===3){c1='#795b43';c2='#9a7754';}
+  }else if(kind==='bush'&&visibleSeason===2){
+   c1=blend(base1,'#b66a3c',.28);c2=blend(base2,'#d59a50',.24);
+  }else if(kind==='bush'&&visibleSeason===0){
+   c1=blend(base1,'#b5d77a',.20);c2=blend(base2,'#d7e99b',.14);
+  }else if(kind==='bush'&&visibleSeason===3){
+   c1=blend(base1,'#84785e',.16);c2=blend(base2,'#a39470',.14);
+  }
   const add=(shape,...args)=>shapes.push({shape,args});
   if(kind==='bush'){
    const count=near?lobes:1;
@@ -94,13 +113,23 @@ const SofiaEnvironment=(()=>{
    for(let i=0;i<count;i++)add('cone',0,0,h*(.18+i*.53/count),r*(1-i*.64/count),h*.49,near?10:5,i%2?c2:c1);
   }else{
    add('cylinder',0,0,0,h*.63,.045,near?8:4,'#70543e');
-   add('sphere',0,h*.78,0,r,c1,near?10:5,near?6:3);
-   if(near)for(let i=0;i<lobes;i++){
-    const a=i*6.283/lobes+plants[kind].indexOf(p)*.2;
-    add('sphere',Math.cos(a)*r*.47,h*.72+(i%2)*r*.18,Math.sin(a)*r*.47,r*.61,i%2?c2:c1,8,5);
+   if(deciduous&&visibleSeason===3){
+    const count=near?Math.max(6,lobes*3):4,phase=plants[kind].indexOf(p)*.23;
+    for(let i=0;i<count;i++){
+     const a=i*6.283/count+phase,level=h*(.30+((i*7)%4)*.07);
+     const reach=r*(.25+((i*3)%5)*.045),tipY=Math.min(h*.87,level+.14+reach*.34);
+     add('branch',Math.cos(a)*.025,level,Math.sin(a)*.025,
+       Math.cos(a)*reach,tipY,Math.sin(a)*reach,.019,.0028,'#795b43');
+    }
+   }else{
+    add('sphere',0,h*.78,0,r,c1,near?10:5,near?6:3);
+    if(near)for(let i=0;i<lobes;i++){
+     const a=i*6.283/lobes+plants[kind].indexOf(p)*.2;
+     add('sphere',Math.cos(a)*r*.47,h*.72+(i%2)*r*.18,Math.sin(a)*r*.47,r*.61,i%2?c2:c1,8,5);
+    }
    }
   }
-  return {id,shapes,near:!!near};
+  return {id,shapes,near:!!near,season:seasonal?visibleSeason:1};
  }
  function street(kind,n,near=true){
   const p=pick(furniture,kind,n);if(!p)return null;
@@ -164,7 +193,7 @@ const SofiaEnvironment=(()=>{
  const meshes=new Map(),rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
  function mesh(asset){
   if(!asset)return null;
-  const key=asset.id+'|'+asset.near;
+  const key=asset.id+'|'+asset.near+'|'+(asset.season??1);
   if(meshes.has(key))return meshes.get(key);
   const v=[];
   const point=(p,n,col,em)=>v.push(p[0],Math.max(0,p[1]),p[2],...n,...col,em||0);
@@ -172,7 +201,19 @@ const SofiaEnvironment=(()=>{
   function quad(a,b,c,d,n,col,em){tri(a,b,c,n,n,n,col,em);tri(a,c,d,n,n,n,col,em);}
   for(const part of asset.shapes){
    const a=part.args;
-   if(part.shape==='box'){
+   if(part.shape==='branch'){
+    const [x0,y0,z0,x1,y1,z1,r0,r1,c]=a,col=rgb(c),dx=x1-x0,dy=y1-y0,dz=z1-z0,len=Math.hypot(dx,dy,dz)||1;
+    const d=[dx/len,dy/len,dz/len];let u=[-d[2],0,d[0]],ul=Math.hypot(...u);
+    if(ul<1e-8){u=[1,0,0];ul=1;}u=u.map(v=>v/ul);
+    const v=[d[1]*u[2]-d[2]*u[1],d[2]*u[0]-d[0]*u[2],d[0]*u[1]-d[1]*u[0]],seg=asset.near?6:4;
+    for(let i=0;i<seg;i++){
+     const a0=i*2*Math.PI/seg,a1=(i+1)*2*Math.PI/seg;
+     const radial=t=>[u[0]*Math.cos(t)+v[0]*Math.sin(t),u[1]*Math.cos(t)+v[1]*Math.sin(t),u[2]*Math.cos(t)+v[2]*Math.sin(t)];
+     const n0=radial(a0),n1=radial(a1),p0=[x0+n0[0]*r0,y0+n0[1]*r0,z0+n0[2]*r0],p1=[x0+n1[0]*r0,y0+n1[1]*r0,z0+n1[2]*r0],
+       q0=[x1+n0[0]*r1,y1+n0[1]*r1,z1+n0[2]*r1],q1=[x1+n1[0]*r1,y1+n1[1]*r1,z1+n1[2]*r1];
+     tri(p0,p1,q1,n0,n1,n1,col);tri(p0,q1,q0,n0,n1,n0,col);
+    }
+   }else if(part.shape==='box'){
     const [x,z,X,Z,y,Y,c,em]=a,col=rgb(c);
     quad([x,Y,z],[x,Y,Z],[X,Y,Z],[X,Y,z],[0,1,0],col,em);
     quad([x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z],[0,0,1],col,em);
@@ -202,11 +243,11 @@ const SofiaEnvironment=(()=>{
     }
    }
   }
-  const model={id:asset.id,vertices:new Float32Array(v),triangles:v.length/30,footprint:[1,1]};
+ const model={id:asset.id,season:asset.season??1,vertices:new Float32Array(v),triangles:v.length/30,footprint:[1,1]};
   meshes.set(key,model);return model;
  }
- function decoration(kind,variant,near=true){
-  if(own(plants,kind))return {asset:vegetation(kind,variant,near),scale:kind==='tree'||kind==='chestnut'?.85:1};
+ function decoration(kind,variant,near=true,season=1){
+  if(own(plants,kind))return {asset:vegetation(kind,variant,near,season),scale:kind==='tree'||kind==='chestnut'?.85:1};
   const k=kind==='tramstop'?'shelter':kind;
   return own(furniture,k)?{asset:street(k,variant,near),scale:1}:null;
  }

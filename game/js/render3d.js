@@ -77,6 +77,7 @@ const Sofia3D = (() => {
 
   /* the light, sampled from a shadow map the sun renders each other frame */
   const SHADOW_MAX = 2048;
+  const LOCAL_NIGHT_LAMP_COUNT = 4;
 
   const VERT = `
     attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol; attribute float aEm;
@@ -125,6 +126,9 @@ const Sofia3D = (() => {
     uniform float uActor; uniform float uAlpha;
     uniform vec3 uSun;
     uniform vec3 uSunCol;
+    /* LOCAL_NIGHT_LAMPS_UNIFORMS_BEGIN */
+    uniform vec4 uNightLamps[4];
+    /* LOCAL_NIGHT_LAMPS_UNIFORMS_END */
     /* weather lying on the surfaces: snow whitens what faces the sky, rain
        darkens and slicks the same faces. Both are fragment-only, so they do
        not join the shared-uniform precision rule. */
@@ -140,6 +144,17 @@ const Sofia3D = (() => {
     float unpack(vec4 c) {
       return dot(c, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
     }
+    /* LOCAL_NIGHT_LAMPS_FUNCTION_BEGIN */
+    vec3 localLamp(vec4 lamp, vec3 worldPos, vec3 normal) {
+      if (lamp.z <= 0.0) return vec3(0.0);
+      float d = length(worldPos.xz - lamp.xy);
+      float falloff = max(0.0, 1.0 - d / lamp.z);
+      falloff *= falloff;
+      float heightFalloff = 1.0 / (1.0 + max(worldPos.y, 0.0) * .42);
+      float surface = .26 + .74 * max(normal.y, 0.0);
+      return vec3(1.0, .70, .42) * (lamp.w * falloff * heightFalloff * surface);
+    }
+    /* LOCAL_NIGHT_LAMPS_FUNCTION_END */
     float lit(vec3 p, float slope) {
       if (uShadowOn < 0.5) return 1.0;
       /* a walker and a car are drawn into the shadow map so the street keeps
@@ -193,6 +208,14 @@ const Sofia3D = (() => {
         vec3 signalColor = vCol / max(max(vCol.r, vCol.g), max(vCol.b, 0.001));
         c = vCol * sh + signalColor * (uNight * 0.65);
       }
+      /* LOCAL_NIGHT_LAMPS_APPLY_BEGIN */
+      if (uActor < 0.5 && uNight > .01) {
+        c += (localLamp(uNightLamps[0], vPos, vNrm) +
+              localLamp(uNightLamps[1], vPos, vNrm) +
+              localLamp(uNightLamps[2], vPos, vNrm) +
+              localLamp(uNightLamps[3], vPos, vNrm)) * uNight;
+      }
+      /* LOCAL_NIGHT_LAMPS_APPLY_END */
       /* a whisper of surface grain: triad noise on the ground, none on roofs
          and walls, so a lawn reads as grass and not as a painted plane */
       float g = hash(floor(vPos.xz * 3.0) + floor(vPos.y * 3.0));
@@ -849,6 +872,46 @@ const Sofia3D = (() => {
      catch sun, and the shadows fall away from the viewer instead of into the
      street we are looking at */
   const sun = { dir: [0.52, 0.66, 0.54], col: [1, .96, .9], night: 0 };
+  const nightLampUniforms = new Float32Array(LOCAL_NIGHT_LAMP_COUNT * 4);
+  let nightLampRevision = '', nightLampSources = [], activeNightLampCount = 0;
+  let localNightLightingSupported = false, fragmentUniformLimit = 0;
+  function fragmentWithoutNightLamps(source){
+    return source
+      .replace(/\/\* LOCAL_NIGHT_LAMPS_UNIFORMS_BEGIN \*\/[\s\S]*?\/\* LOCAL_NIGHT_LAMPS_UNIFORMS_END \*\//,'')
+      .replace(/\/\* LOCAL_NIGHT_LAMPS_FUNCTION_BEGIN \*\/[\s\S]*?\/\* LOCAL_NIGHT_LAMPS_FUNCTION_END \*\//,'')
+      .replace(/\/\* LOCAL_NIGHT_LAMPS_APPLY_BEGIN \*\/[\s\S]*?\/\* LOCAL_NIGHT_LAMPS_APPLY_END \*\//,'');
+  }
+  function prepareNightLampUniforms(night) {
+    nightLampUniforms.fill(0);
+    activeNightLampCount = 0;
+    if (!localNightLightingSupported || !game || night < .015 || !Array.isArray(game.buildings)) return nightLampUniforms;
+    const revision = String(game.citizenRevision || 0) + '/' + game.buildings.length;
+    if (revision !== nightLampRevision) {
+      nightLampRevision = revision;
+      nightLampSources = game.buildings
+        .filter(b => !b.rival && b.type === 'lamp' && b.state !== 'build' && Number.isFinite(b.x) && Number.isFinite(b.y))
+        .map(b => ({x:b.x + .5, z:b.y + .5}));
+    }
+    if (!nightLampSources.length) return nightLampUniforms;
+    const cx=firstPerson()?SofiaWalk.pose.x:cam.tx,cz=firstPerson()?SofiaWalk.pose.y:cam.tz;
+    const reach=firstPerson()?12:Math.min(64,cam.dist*.72+6),reach2=reach*reach,best=[];
+    for (const p of nightLampSources) {
+      const dx=p.x-cx,dz=p.z-cz,d2=dx*dx+dz*dz;
+      if (d2>reach2) continue;
+      let at=best.length;
+      while(at>0&&best[at-1].d2>d2)at--;
+      if(at>=LOCAL_NIGHT_LAMP_COUNT)continue;
+      best.splice(at,0,{p,d2});
+      if(best.length>LOCAL_NIGHT_LAMP_COUNT)best.pop();
+    }
+    for(let i=0;i<best.length;i++){
+      const o=i*4,p=best[i].p;
+      nightLampUniforms[o]=p.x;nightLampUniforms[o+1]=p.z;
+      nightLampUniforms[o+2]=4.2;nightLampUniforms[o+3]=.34;
+    }
+    activeNightLampCount=best.length;
+    return nightLampUniforms;
+  }
 
   let shaderLogs = [];
   function shader(type, src) {
@@ -1478,8 +1541,8 @@ const Sofia3D = (() => {
       if (near && w > 1.15 && d > 1.15) {
         pergola(cx, z0 + d * .22, Math.min(w * .5, 1.1), Math.min(d * .22, .5), rgb(PROP.rose2));
       }
-      environmentMesh(SofiaEnvironment.vegetation('tree',b.variant,!!detail),x0+.22,z1-.22,.48);
-      if (w > 1.5) environmentMesh(SofiaEnvironment.vegetation('chestnut',(b.variant||0)+1,!!detail),x1-.22,z1-.22,.45);
+      environmentMesh(SofiaEnvironment.vegetation('tree',b.variant,!!detail,renderSeason),x0+.22,z1-.22,.48);
+      if (w > 1.5) environmentMesh(SofiaEnvironment.vegetation('chestnut',(b.variant||0)+1,!!detail,renderSeason),x1-.22,z1-.22,.45);
       if(kind==='garden'&&w>.7){parkAsset('bench',b.variant,cx,z1-.16,.9);parkAsset('bin',(b.variant||0)+2,x1-.13,z1-.13);}
       return;
     }
@@ -1540,7 +1603,7 @@ const Sofia3D = (() => {
     }
     const n = w > 1.4 ? 3 : 2;
     for (let k = 0; k < n; k++) {
-      environmentMesh(SofiaEnvironment.vegetation(k%2?'chestnut':'tree',(b.variant||0)+k,!!detail),x0+.3+((k*1.7)%Math.max(.2,w-.6)),z0+.3+((k*2.3)%Math.max(.2,d-.6)),.65+(k%2)*.12);
+      environmentMesh(SofiaEnvironment.vegetation(k%2?'chestnut':'tree',(b.variant||0)+k,!!detail,renderSeason),x0+.3+((k*1.7)%Math.max(.2,w-.6)),z0+.3+((k*2.3)%Math.max(.2,d-.6)),.65+(k%2)*.12);
     }
   }
 
@@ -1861,7 +1924,7 @@ const Sofia3D = (() => {
 
     if (art.roof === 'none') {
       /* gardens, benches, statues: what the 2D sprite shows, roughly */
-      if (b.type === 'tree' || kind === 'tree' || kind==='chestnut') {const q=SofiaEnvironment.decoration(kind,b.variant,!!detail);environmentMesh(q.asset,cx,cz,q.scale);return;}
+      if (b.type === 'tree' || kind === 'tree' || kind==='chestnut') {const q=SofiaEnvironment.decoration(kind,b.variant,!!detail,renderSeason);environmentMesh(q.asset,cx,cz,q.scale);return;}
       if (kind === 'lamp' || kind === 'bench' || kind === 'tramstop') {
         parkAsset(kind==='tramstop'?'shelter':kind,b.variant,cx,cz);
         if(kind==='lamp'){
@@ -1968,7 +2031,12 @@ const Sofia3D = (() => {
   /* detail level: 1 near the camera, 0 for a square far enough that a chimney
      pot and a balcony rail are a pixel wide. Set per square while it builds. */
   const LOD_FAR = 46;
-  let detail = 1;
+  let detail = 1, renderSeason = 1;
+  const SEASONAL_GROUND_TYPES=new Set(['rosegarden','rosealley','borisovagarden','garden','flowerbed','park','vitoshapark']);
+  function hasSeasonalPlants(b){
+    const art=(BUILDINGS[b.type]||{}).art||b.type;
+    return b.type==='tree'||b.type==='chestnut'||b.cat==='park'||SEASONAL_GROUND_TYPES.has(art);
+  }
   const chunks = new Map();
   let farChunk = null, totalV = 0, lastBuild = { chunks: 0, ms: 0, verts: 0 };
   // Road cells only change through Game mutations, which increment this
@@ -2382,7 +2450,7 @@ const Sofia3D = (() => {
     for (const b of list) {
       const key = (b.rival ? 'rival|' : '') + b.type + '|' + b.id + '|' + b.level + '|' + (b.variant||0) + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
         '|' + b.state + '|' + (shadowOK ? 'map' : 'hull') + '|' + detail + '|f' + buildingFacing(b) +
-        (b.state === 'build' ? '|p' + Math.round(progressOf(b) * 6) : '');
+        (b.state === 'build' ? '|p' + Math.round(progressOf(b) * 6) : '')+(hasSeasonalPlants(b)?'|s'+renderSeason:'');
       let ent = bCache.get(key);
       if (ent === undefined) {
         if (MODELS[b.type] && b.state !== 'build') {
@@ -2525,6 +2593,7 @@ const Sofia3D = (() => {
   function build() {
     shadowTris = 0;
     const g = game, N = GRID;
+    renderSeason=typeof g.season==='function'?((g.season()%4)+4)%4:1;
     const roadAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && g.road[g.idx(x, y)] === 1;
     const paved = (x, y) => roadAt(x - 1, y) || roadAt(x + 1, y) || roadAt(x, y - 1) || roadAt(x, y + 1);
 
@@ -2543,7 +2612,9 @@ const Sofia3D = (() => {
       let arr = propGroups.get(ck);
       if (!arr) propGroups.set(ck, arr = []);
       arr.push(p);
-      propSig.set(ck, Math.imul((propSig.get(ck) || 2166136261) ^ (p.x * 131 + p.y * 7 + typeId(p.kind)), 16777619));
+      const seasonal=p.kind==='tree'||p.kind==='chestnut'||p.kind==='bush';
+      const plantState=seasonal?(renderSeason+1)*0x9e3779b9:0;
+      propSig.set(ck, Math.imul((propSig.get(ck) || 2166136261) ^ (p.x * 131 + p.y * 7 + typeId(p.kind)) ^ plantState, 16777619));
     }
     const blocked = (x, y) => x >= 0 && y >= 0 && x < N && y < N && blockTiles.has(x * 128 + y);
     /* A building footprint invalidates nearby street chunks too, because
@@ -2583,6 +2654,7 @@ const Sofia3D = (() => {
       h = Math.imul(h ^ typeId(b.type), 16777619);
       h = Math.imul(h ^ stateId(b.state), 16777619);
       h = Math.imul(h ^ Math.round(buildingFacing(b)*2/Math.PI),16777619);
+      if(hasSeasonalPlants(b))h=Math.imul(h^((renderSeason+1)*0x9e3779b9),16777619);
       /* only the tiles the building stands on: a halo made every house on a
          border repaint its neighbour as well */
       for (let z = b.y; z < b.y + b.h; z += 1) {
@@ -2764,7 +2836,7 @@ const Sofia3D = (() => {
     const keep = out;
     out = [];
     const s = p.s || 1, x = p.x + .5, z = p.y + .5;
-    environmentMesh(SofiaEnvironment.vegetation(p.kind,SofiaEnvironment.seed(p.x,p.y),!cheap),x,z,s);
+    environmentMesh(SofiaEnvironment.vegetation(p.kind,SofiaEnvironment.seed(p.x,p.y),!cheap,renderSeason),x,z,s);
     const v = out;
     out = keep;
     return v;
@@ -2774,7 +2846,8 @@ const Sofia3D = (() => {
     for (const p of props) {
       if (roadAt(p.x, p.y)) continue;
       if (blocked && blocked(p.x, p.y)) continue;
-      const key = p.x * 128 + p.y + (cheap ? 999999 : 0);
+      const seasonal=p.kind==='tree'||p.kind==='chestnut'||p.kind==='bush';
+      const key = p.x * 128 + p.y + (cheap ? 999999 : 0)+(seasonal?renderSeason*10000000:0);
       let ent = propCache.get(key);
       if (!ent || ent.kind !== p.kind || ent.s !== p.s) {
         ent = { kind: p.kind, s: p.s, v: new Float32Array(propMesh(p, cheap)) };
@@ -3528,7 +3601,8 @@ const Sofia3D = (() => {
     if (!g) return false;
     if (g.weather === 'snow') return true;
     const lw = g.liveWeather;
-    return !!(lw && g.liveFresh() && typeof lw.temp === 'number' && lw.temp <= 8);
+    const temperature=Number.isFinite(g.environment?.temperatureC)?g.environment.temperatureC:lw?.temp;
+    return !!(lw && g.liveFresh() && Number.isFinite(temperature) && temperature <= 8);
   }
 
   /* one walker's sheet, kept on the walker so it does not change its clothes
@@ -4531,6 +4605,8 @@ const Sofia3D = (() => {
 
   /* how much cloud the sky pass paints for each kind of weather */
   function cloudCover(kind) {
+    const value=game&&game.environment&&game.environment.atmosphere?.cloud;
+    if(Number.isFinite(value))return clamp(value,0,1);
     if (kind === 'fog') return .18;
     if (kind === 'storm') return .95;
     if (kind === 'rain') return .88;
@@ -4717,15 +4793,21 @@ const Sofia3D = (() => {
   }
   function drawRainRibbons(mvp){
     const kind=(game&&game.weather)||'clear';
-    if(kind!=='rain'&&kind!=='storm')return;
+    const atmosphere=game&&game.environment&&game.environment.atmosphere||{};
+    const rain=Number.isFinite(atmosphere.rain)?clamp(atmosphere.rain,0,1):(kind==='rain'?1:0);
+    const storm=Number.isFinite(atmosphere.storm)?clamp(atmosphere.storm,0,1):(kind==='storm'?1:0);
+    if(rain+storm<.005)return;
     if(!ensureRainRibbons())return;
-    const n=kind==='storm'?800:620;
+    const n=Math.min(RAIN_RIBBON_LIMIT,Math.round(620*rain+800*storm));
+    if(!n)return;
     rainRibbonLastCount=n;
     const origin=firstPerson()?SofiaWalk.pose:{x:cam.tx,y:cam.tz};
     const eye=camEye(),vx=cam.tx-eye[0],vz=cam.tz-eye[2],vl=Math.hypot(vx,vz)||1;
     const rightX=-vz/vl,rightZ=vx/vl;
     const time=performance.now()/1000,height=6.2,fall=7.4;
-    const windX=-.055,windZ=.018,halfWidth=.008;
+    const windMps=Number.isFinite(game?.environment?.windMps)?Math.max(0,game.environment.windMps):2;
+    const windScale=Math.max(.15,Math.min(2,windMps/8));
+    const windX=-.055*windScale,windZ=.018*windScale,halfWidth=.008;
     for(let i=0;i<n;i++){
       const j=i*18,seed=i*3;
       const x=origin.x+rainRibbonSeeds[seed],z=origin.y+rainRibbonSeeds[seed+1];
@@ -4746,7 +4828,7 @@ const Sofia3D = (() => {
     const srcRgb=gl.getParameter(gl.BLEND_SRC_RGB),dstRgb=gl.getParameter(gl.BLEND_DST_RGB);
     const srcAlpha=gl.getParameter(gl.BLEND_SRC_ALPHA),dstAlpha=gl.getParameter(gl.BLEND_DST_ALPHA);
     gl.useProgram(rainRibbonProg);gl.uniformMatrix4fv(rainRibbonLoc.mvp,false,mvp);
-    const alpha=kind==='storm'?.34:.27;
+    const alpha=.27*rain+.34*storm;
     gl.uniform4f(rainRibbonLoc.color,.76,.83,.9,alpha);
     gl.bindBuffer(gl.ARRAY_BUFFER,rainRibbonBuf);gl.bufferData(gl.ARRAY_BUFFER,rainRibbonData.subarray(0,n*18),gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(rainRibbonLoc.pos);gl.vertexAttribPointer(rainRibbonLoc.pos,3,gl.FLOAT,false,0,0);
@@ -4764,23 +4846,28 @@ const Sofia3D = (() => {
 
   function pushWeather(dt, night) {
     const kind = (game && game.weather) || 'clear';
-    const wet = kind === 'rain' || kind === 'storm';
-    const snow = kind === 'snow';
-    if (!wet && !snow) return;
-    if (wet && ensureRainRibbons()) return;
-    const n = wet ? 460 : 520;
+    const atmosphere=game&&game.environment&&game.environment.atmosphere||{};
+    const rain=Number.isFinite(atmosphere.rain)?clamp(atmosphere.rain,0,1):(kind==='rain'?1:0);
+    const snowfall=Number.isFinite(atmosphere.snowfall)?clamp(atmosphere.snowfall,0,1):(kind==='snow'?1:0);
+    const storm=Number.isFinite(atmosphere.storm)?clamp(atmosphere.storm,0,1):(kind==='storm'?1:0);
+    const hasRibbons=rain+storm>.005&&ensureRainRibbons();
+    const rainCount=hasRibbons?0:Math.round(460*(rain+storm));
+    const snowCount=Math.round(520*snowfall);
+    if(!rainCount&&!snowCount)return;
+    const n=rainCount+snowCount;
     const R = 30;
     const t = performance.now() / 1000;
-    const fall = wet ? 17 : 2.2;
-    const dropCol = wet ? mix([.62, .72, .82], [.5, .6, .75], night) : [.95, .97, 1];
-    for (let i = 0; i < n; i++) {
+    const windMps=Number.isFinite(game?.environment?.windMps)?Math.max(0,game.environment.windMps):2;
+    const windScale=Math.max(.15,Math.min(2,windMps/8));
+    const dropCol = mix([.62, .72, .82], [.5, .6, .75], night);
+    for (let i = 0; i < rainCount+snowCount; i++) {
       const a = i * 2.399963, rr = Math.sqrt((i + .5) / n) * R;
       const bx = cam.tx + Math.cos(a) * rr, bz = cam.tz + Math.sin(a) * rr;
-      const h = wet ? 22 : 16;
+      const snowParticle=i>=rainCount,fall=snowParticle?2.2:17,h=snowParticle?16:22;
       const y = h - ((t * fall + i * 1.37) % h);
-      const sway = snow ? Math.sin(t * 1.3 + i) * .35 : 0;
-      if (wet) instBox(bx + sway - .012, y - .5, bz - .012, bx + sway + .012, y + .1, bz + .012, dropCol);
-      else instBox(bx + sway - .035, y - .035, bz - .035, bx + sway + .035, y + .035, bz + .035, dropCol);
+      const sway = snowParticle ? Math.sin(t * 1.3 + i) * (.12+windScale*.18) : 0;
+      if(snowParticle)instBox(bx+sway-.035,y-.035,bz-.035,bx+sway+.035,y+.035,bz+.035,[.95,.97,1]);
+      else instBox(bx+sway-.012,y-.5,bz-.012,bx+sway+.012,y+.1,bz+.012,dropCol);
     }
   }
 
@@ -4993,8 +5080,10 @@ const Sofia3D = (() => {
     gl.uniform1f(skyLoc.night, sk.night);
     gl.uniform1f(skyLoc.time, time);
     gl.uniform1f(skyLoc.cloud, cloud);
-    const kind=(game&&game.weather)||'clear';
-    gl.uniform1f(skyLoc.stars, kind==='rain'||kind==='storm'?0:1);
+    const kind=(game&&game.weather)||'clear',atmosphere=game&&game.environment&&game.environment.atmosphere||{};
+    const rain=Number.isFinite(atmosphere.rain)?atmosphere.rain:(kind==='rain'?1:0);
+    const storm=Number.isFinite(atmosphere.storm)?atmosphere.storm:(kind==='storm'?1:0);
+    gl.uniform1f(skyLoc.stars,1-Math.max(0,Math.min(1,Math.max(rain,storm))));
     gl.uniform1f(skyLoc.flash, lift);
     fullscreen(skyProg, skyLoc.pos);
     gl.enable(gl.DEPTH_TEST);
@@ -5130,6 +5219,7 @@ const Sofia3D = (() => {
     if (rebuildQueued) { rebuildQueued = false; if (gl) { try { build(); } catch (e) { report('build', e); } } }
     const aspect = resize();
     const sk = sky();
+    prepareNightLampUniforms(sk.night);
     const kind = (game && game.weather) || 'clear';
 
     /* a storm now and then lights the whole sky for a moment */
@@ -5209,9 +5299,16 @@ const Sofia3D = (() => {
     gl.uniform3f(l.sky, sk.top[0] * .52 + amb, sk.top[1] * .52 + amb, sk.top[2] * .52 + amb);
     gl.uniform3f(l.ground, .26 - sk.night * .12, .26 - sk.night * .12, .21 - sk.night * .1);
     gl.uniform3f(l.eye, eye[0], eye[1], eye[2]);
-    const fogTint = kind === 'snow' ? [.86, .89, .94] : (kind === 'rain' || kind === 'storm') ? [.62, .66, .72] : sk.low;
-    gl.uniform3f(l.fogCol, fogTint[0] + lift * .3, fogTint[1] + lift * .3, fogTint[2] + lift * .3);
-    gl.uniform1f(l.fogK, kind === 'fog' ? 3.2 : kind === 'snow' ? 2.1 : (kind === 'rain' || kind === 'storm') ? 1.7 : 1);
+    const atmosphere=game&&game.environment&&game.environment.atmosphere||{};
+    const fog=Number.isFinite(atmosphere.fog)?atmosphere.fog:(kind==='fog'?1:0);
+    const snowfall=Number.isFinite(atmosphere.snowfall)?atmosphere.snowfall:(kind==='snow'?1:0);
+    const rain=Number.isFinite(atmosphere.rain)?atmosphere.rain:(kind==='rain'?1:0);
+    const storm=Number.isFinite(atmosphere.storm)?atmosphere.storm:(kind==='storm'?1:0);
+    const fogWeight=Math.max(fog,snowfall*.5,rain*.32,storm*.42);
+    const fogTintTarget=snowfall>=Math.max(rain,storm)?[.86,.89,.94]:(rain+storm>0)?[.62,.66,.72]:[.72,.76,.82];
+    const fogTint=mix(sk.low,fogTintTarget,fogWeight);
+    gl.uniform3f(l.fogCol,fogTint[0]+lift*.3,fogTint[1]+lift*.3,fogTint[2]+lift*.3);
+    gl.uniform1f(l.fogK,1+2.2*fog+1.1*snowfall+.7*Math.max(rain,storm));
     /* the board keeps the depth of the snow on the ground (it also settles on
        a clear cold day), so read it rather than counting flakes here */
     /* the board's snow depth, but only a dusting in 3D: a full cover turns
@@ -5221,6 +5318,7 @@ const Sofia3D = (() => {
     if (l.wet) gl.uniform1f(l.wet, wetAmt);
     gl.uniform1f(l.night, sk.night);
     if(l.alpha)gl.uniform1f(l.alpha,1);
+    if(l.localNightLamps)gl.uniform4fv(l.localNightLamps,nightLampUniforms);
     gl.uniform1f(l.shadowOn, shadowOK ? 1 : 0);
     gl.uniform2f(l.shadowTexel, 1 / shadowSize, 1 / shadowSize);
     gl.activeTexture(gl.TEXTURE0);
@@ -5461,9 +5559,14 @@ const Sofia3D = (() => {
       if (!gl) return false;
       shaderLogs = [];
       depthTexOK = !!gl.getExtension('WEBGL_depth_texture');
+      fragmentUniformLimit=gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS)||0;
+      // Four local light vectors need headroom beyond the ES 2.0 minimum.
+      // Low-uniform GPUs keep the existing night shader and all other effects.
+      localNightLightingSupported=fragmentUniformLimit>=22;
+      const frameFragmentSource=localNightLightingSupported?FRAG:fragmentWithoutNightLamps(FRAG);
       prog = gl.createProgram();let cityVert=null,cityFrag=null,cityVertAttached=false,cityFragAttached=false;
       try {
-        cityVert=shader(gl.VERTEX_SHADER,VERT);cityFrag=shader(gl.FRAGMENT_SHADER,FRAG);
+        cityVert=shader(gl.VERTEX_SHADER,VERT);cityFrag=shader(gl.FRAGMENT_SHADER,frameFragmentSource);
         gl.attachShader(prog,cityVert);cityVertAttached=true;gl.attachShader(prog,cityFrag);cityFragAttached=true;gl.linkProgram(prog);
         if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
           const log = gl.getProgramInfoLog(prog) || 'link failed';
@@ -5479,6 +5582,7 @@ const Sofia3D = (() => {
         ground: gl.getUniformLocation(prog, 'uGround'), eye: gl.getUniformLocation(prog, 'uEye'),
         flat: gl.getUniformLocation(prog, 'uFlat'), fogCol: gl.getUniformLocation(prog, 'uFogCol'),
         night: gl.getUniformLocation(prog, 'uNight'),
+        localNightLamps: gl.getUniformLocation(prog, 'uNightLamps[0]'),
         lightVP: gl.getUniformLocation(prog, 'uLightVP'),
         shadow: gl.getUniformLocation(prog, 'uShadow'),
         shadowOn: gl.getUniformLocation(prog, 'uShadowOn'),
@@ -5573,7 +5677,7 @@ const Sofia3D = (() => {
       // Optional shader: failure must not disable the CPU city or actor path.
       try{
         if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=8){
-          pedGpuProg=link(PED_GPU_VERT,FRAG);pedGpuLoc={};
+          pedGpuProg=link(PED_GPU_VERT,frameFragmentSource);pedGpuLoc={};
           const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale'};
           for(const [k,n] of Object.entries(uniformKeys))pedGpuLoc[k]=gl.getUniformLocation(pedGpuProg,n);
           const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',nextPos:'aNextPos',nextNrm:'aNextNrm',idlePos:'aIdlePos',idleNrm:'aIdleNrm'};
@@ -5584,7 +5688,7 @@ const Sofia3D = (() => {
       // Uniform-limited WebGL1 implementations keep the identical CPU path.
       try{
         if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=6&&gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)>=128){
-          pedSkinProg=link(PED_SKIN_VERT,FRAG);pedSkinLoc={};
+          pedSkinProg=link(PED_SKIN_VERT,frameFragmentSource);pedSkinLoc={};
           const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale',bones:'uBones[0]'};
           for(const [k,n] of Object.entries(uniformKeys))pedSkinLoc[k]=gl.getUniformLocation(pedSkinProg,n);
           if(pedSkinLoc.bones===null)throw Error('missing skeletal palette');
@@ -5783,6 +5887,7 @@ const Sofia3D = (() => {
         lastBuild: lastBuildMs,
         performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),gpuPose:{ready:!!pedGpuCache,skinReady:!!pedSkinProg,...(pedGpuCache?pedGpuCache.stats():{})},
         traffic:{...lastTraffic},crowd:{...lastCrowd,rig:{...pedStats}},
+        localNightLighting:{available:localNightLightingSupported,fragmentUniforms:fragmentUniformLimit,sources:nightLampSources.length,active:activeNightLampCount,limit:LOCAL_NIGHT_LAMP_COUNT},
         scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},
         ua: navigator.userAgent
       };

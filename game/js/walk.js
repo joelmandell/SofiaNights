@@ -30,7 +30,7 @@ const WalkCamera = (() => {
     return (360-e.alpha-rotation+720)%360;
   }
   function create(){
-    let world=null,move=0,raw=null,offset=0,pending=0,phase=0,blocked=false,crossing=null,crossingActor=null;
+    let world=null,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false;
     let destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
     function pass(a,b,vehicle=true){
@@ -134,7 +134,7 @@ const WalkCamera = (() => {
         if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
         x=q.x;y=q.y;heading=target=wrap(initial);pitch=.05;raw=null;offset=0;
-        pending=move=phase=bob=speed=0;blocked=false;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
+        pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
         destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
@@ -169,12 +169,13 @@ const WalkCamera = (() => {
       manualStep(dir){
         if(!active)return false;
         const sign=Math.sign(Number(dir)||0);if(!sign)return false;
-        pending=clamp(pending+sign*MANUAL_TAP,-MAX_PENDING,MAX_PENDING);return true;
+        pending=clamp(pending+sign*MANUAL_TAP,-MAX_PENDING,MAX_PENDING);
+        pendingSpeed=WorldScale.manualTapWalkMetresPerSecond;return true;
       },
       steps(n){
         // Native counters can deliver batches after a pause. Never replay a
         // backlog as a camera teleport; the reward ledger is independent.
-        if(active&&Number.isInteger(n)&&n>0&&n<=4)pending=Math.min(MAX_PENDING,pending+n*STRIDE);
+        if(active&&Number.isInteger(n)&&n>0&&n<=4){pending=Math.min(MAX_PENDING,pending+n*STRIDE);pendingSpeed=WorldScale.stepWalkMetresPerSecond;}
       },
       update(dt,now=performance.now()){
         if(!active||!Number.isFinite(dt)||dt<=0)return;
@@ -186,7 +187,7 @@ const WalkCamera = (() => {
           raw=null;source='manual';follow=false;offset=0;
         }
         heading=wrap(heading+delta(heading,target)*(1-Math.exp(-dt*12)));
-        const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(Math.abs(pending)>1e-5?Math.sign(pending)*WorldScale.toTiles(WorldScale.stepWalkMetresPerSecond):0);
+        const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(Math.abs(pending)>1e-5?Math.sign(pending)*WorldScale.toTiles(pendingSpeed):0);
         speed+=(desired-speed)*(1-Math.exp(-dt*14));
         if(Math.abs(speed)<.001&&desired===0)speed=0;
         let s=speed*dt;

@@ -333,7 +333,7 @@ JS = r"""
   ok('the two axes are opposed', trafficPhase(1.0, 0).green !== trafficPhase(1.0, .5).green);
 
   // ---- snow cover follows snowfall, not temperature alone ----
-  const settle = () => { for (let i = 0; i < 90; i++) { __sn.game.tick(.05); __sn.renderer.update(.05); } return __sn.game.environment.snow; };
+  const settle = (seconds=4.5) => { for (let i = 0; i < seconds*20; i++) { __sn.game.tick(.05); __sn.renderer.update(.05); } return __sn.game.environment.snow; };
   SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 1, wind_speed_10m: 9 } });
   const coldSnow = settle();
   ok('cold clear weather does not create snow', coldSnow < .15, +coldSnow.toFixed(2));
@@ -341,7 +341,7 @@ JS = r"""
   const fallingSnow = settle();
   ok('snowfall builds snow cover', fallingSnow > .8, +fallingSnow.toFixed(2));
   SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 24, apparent_temperature: 26, is_day: 1, weather_code: 1, wind_speed_10m: 5 } });
-  const warmSnow = settle();
+  const warmSnow = settle(15);
   ok('warm weather melts it', warmSnow < .15, +warmSnow.toFixed(2));
   ok('snow sprite is a distinct canvas', getSnowSprite('oldhouse', 2, 2, 1).cv !== getSprite('oldhouse', 2, 2, 1, false).cv);
 
@@ -977,13 +977,20 @@ async def main():
         wx = await pg.evaluate("""() => {
           const out = {}, oldLive = __sn.game.liveWeather, oldWeather = __sn.game._simWeather;
           __sn.game.liveWeather = null;
+          const settle = () => { for (let i = 0; i < 100; i++) __sn.game.advanceEnvironment(.1); };
           __sn.game.weather = 'rain';
+          settle();
           return new Promise(r => setTimeout(() => { out.rain = Sofia3D.counts.rainRibbons;
             __sn.game.weather = 'snow';
-            setTimeout(() => { out.snow = Sofia3D.counts.instanced; out.rainStopped = Sofia3D.counts.rainRibbons; __sn.game.weather = oldWeather; __sn.game.liveWeather = oldLive; r(out); }, 260);
+            settle();
+            setTimeout(() => { out.snow = Sofia3D.counts.instanced;
+              __sn.game.weather = 'clear'; settle();
+              setTimeout(() => { out.rainStopped = Sofia3D.counts.rainRibbons;
+                __sn.game.weather = oldWeather; settle(); __sn.game.liveWeather = oldLive; r(out); }, 260);
+            }, 260);
           }, 260));
         }""")
-        res.append(("PASS " if wx["rain"] == 620 else "FAIL ") +
+        res.append(("PASS " if wx["rain"] >= 600 else "FAIL ") +
                    "3D rain falls :: " + str(wx["rain"]))
         res.append(("PASS " if wx["snow"] > st["counts"]["instanced"] + 150 else "FAIL ") +
                    "3D snow falls :: " + str(wx["snow"]))

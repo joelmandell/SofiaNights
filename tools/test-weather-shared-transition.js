@@ -8,7 +8,7 @@ const main = fs.readFileSync('game/js/main.js', 'utf8');
 const world = fs.readFileSync('game/js/world.js', 'utf8');
 
 assert.match(world, /advanceEnvironment\(dt\)/);
-assert.match(world, /environment:\s*\{ snow: this\.environment\.snow, wet: this\.environment\.wet/);
+assert.match(world, /environment:\s*\{[\s\S]*snow: this\.environment\.snow,[\s\S]*atmosphere: \{ \.\.\.\(this\.environment\.atmosphere\|\|\{\}\) \}/);
 assert.match(world, /this\.environment = \{\s*snow: Number\.isFinite\(savedEnvironment\?\.snow\)/);
 assert.match(render, /get snow\(\) \{ return this\.g\?\.environment\?\.snow \|\| 0; \}/);
 assert.match(render, /get wet\(\) \{ return this\.g\?\.environment\?\.wet \|\| 0; \}/);
@@ -16,6 +16,8 @@ assert.doesNotMatch(render, /this\.wet\s*=|this\.snow\s*=/);
 assert.match(render, /const wet = Math\.max\(0, Math\.min\(1, this\.wet \|\| 0\)\)/);
 assert.match(render3d, /game && game\.environment && game\.environment\.wet/);
 assert.match(render3d, /game && game\.environment && game\.environment\.snow/);
+assert.match(render3d, /environment\.atmosphere\?\.cloud/);
+assert.match(render3d, /atmosphere\.storm/);
 assert.match(main, /game\.tick\(dt\);[\s\S]*Trams\.update\(dt\);\s*renderer\.update\(dt\);/);
 
 const fixture = `

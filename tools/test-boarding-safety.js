@@ -3,7 +3,7 @@
 const {prefix,code:base}=require('./traffic-fixture-harness');
 const code=base.replace('__busRoutes:()=>busRoutes,','__busDoors:busDoors, __busRoutes:()=>busRoutes,');
 const check=`
-const assert=(x,s)=>{if(!x)throw Error(s)};const SofiaActorAssets={appearance:()=>({})};const g=new Game(),R=Object.create(Renderer.prototype);g.nightFactor=()=>0;g.weather='clear';Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,pitch:0,pitchT:0,_ft:0,_fn:0,flashes:[],floats:[],birds:[],weatherParts:[],snow:0});
+const assert=(x,s)=>{if(!x)throw Error(s)};const SofiaActorAssets={appearance:()=>({})};const g=new Game(),R=Object.create(Renderer.prototype);g.nightFactor=()=>0;g.weather='clear';Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,pitch:0,pitchT:0,_ft:0,_fn:0,flashes:[],floats:[],birds:[],weatherParts:[]});
 Trams.list=()=>[];R.randomWalkTile=()=>({});R.walkPoint=()=>({x:1,y:1});R.makePed=()=>({x:1,y:1,state:'inside',timer:999});
 R.walkable=()=>true;R.nearPeds=()=>[];R.pedRoute=(p,x,y)=>[{x,y}];Drivers.update(0,R);Drivers.__updateBuses(0,R);Drivers.__pauseAdmission();
 const graph=Drivers.__roundTest();let found=null;

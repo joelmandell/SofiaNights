@@ -8,7 +8,7 @@ const prefix="let randomSeed=0x5f3759df;Math.random=()=>{randomSeed=(Math.imul(r
 const check=`return (()=>{
 const assert=(x,m)=>{if(!x)throw Error(m)};
 const g=new Game(),R=Object.create(Renderer.prototype);g.nightFactor=()=>0;g.weather='clear';
-Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,pitch:0,pitchT:0,_ft:0,_fn:0,flashes:[],floats:[],birds:[],weatherParts:[],snow:0,wet:0,quality:1});
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,pitch:0,pitchT:0,_ft:0,_fn:0,flashes:[],floats:[],birds:[],weatherParts:[],quality:1});
 Trams.list=()=>[];R.walkable=()=>true;R.nearPeds=()=>[];R.pedRoute=(p,x,y)=>[{x,y}];R.randomWalkTile=()=>({x:20,y:20});R.walkPoint=()=>({x:20,y:20});R.makePed=(x,y)=>({x,y,state:'walk',tx:x,ty:y,gone:false});
 Drivers.build();Drivers.seed(0);Drivers.update(0,R);Drivers.updateBuses?.(0,R);
 const path={id:'passenger-handoff',num:'84',kind:'bus',pts:[[15,15],[16,15]],cum:[0,1],len:1,stops:[{s:.12,x:15.12,y:15}],lights:[],returnPath:null};

@@ -73,8 +73,8 @@ async def main():
   await page.evaluate("""() => {if(!SofiaWalk.start(window.__arrowTestWorld,48,48,0))throw Error('arrow tap fixture did not restart');}""")
   await page.wait_for_timeout(200)
   await page.evaluate("""() => {window.__manualTapCount=0;const original=SofiaWalk.manualStep;SofiaWalk.manualStep=function(d){window.__manualTapCount++;return original.call(SofiaWalk,d);};}""")
-  backButton=page.locator('#walk-view-back'); box=await backButton.bounding_box(); await page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2); await page.mouse.down(); await page.wait_for_timeout(350); await page.mouse.up()
-  tapCount=await page.evaluate('window.__manualTapCount'); tapBefore=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y})'); await page.wait_for_timeout(1500)
+  backButton=page.locator('#walk-view-back'); box=await backButton.bounding_box(); tapBefore=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y})'); await page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2); await page.mouse.down(); await page.wait_for_timeout(350); await page.mouse.up()
+  tapCount=await page.evaluate('window.__manualTapCount'); await page.wait_for_timeout(1500)
   tapAfter=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y,blocked:SofiaWalk.pose.blocked,pending:SofiaWalk.pose.pending,speed:SofiaWalk.pose.speed})')
   backwards=((tapAfter['x']-tapBefore['x'])**2+(tapAfter['y']-tapBefore['y'])**2)**.5
   report.update({'backTapSeconds':1.5,'backTapCount':tapCount,'backTapDistanceTiles':backwards,'afterBackTap':tapAfter})

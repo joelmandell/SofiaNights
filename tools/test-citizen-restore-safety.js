@@ -3,7 +3,7 @@
 const {prefix,code}=require('./citizen-fixture-harness');
 const check=`
 const assert=(x,m)=>{if(!x)throw Error(m)};
-function base(pop){const g=new Game();g.pop=pop;const R=Object.create(Renderer.prototype);Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,flashes:[],weatherParts:[],floats:[],birds:[],nightQueue:[],_ft:0,_fn:0,nf:0,snow:0,wet:0,strikeIn:2.5,flash:0,bolt:null,quality:2,cam:{x:0,y:0},w:800,h:600,z:1,pitch:1,pitchT:1});return {g,R};}
+function base(pop){const g=new Game();g.pop=pop;const R=Object.create(Renderer.prototype);Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,flashes:[],weatherParts:[],floats:[],birds:[],nightQueue:[],_ft:0,_fn:0,nf:0,strikeIn:2.5,flash:0,bolt:null,quality:2,cam:{x:0,y:0},w:800,h:600,z:1,pitch:1,pitchT:1});return {g,R};}
 function initializeActors(g,R){for(let i=0;i<26;i++){const t=R.randomWalkTile(),q=R.walkPoint(t);R.peds.push(R.makePed(q.x,q.y));}Drivers.build();Drivers.seed(0);Drivers.update(0,R);Drivers.fleet.splice(0);Drivers.buses.splice(0);Drivers.refreshVehicleIndex();}
 function targetAndPose(g,R,slot){const plan=Citizens.plan(g,slot);assert(plan?.target,'fixture lacks assigned legal target');const door=R.doorOf(plan.target);let pose=null;for(let y=1;y<GRID-1&&!pose;y++)for(let x=1;x<GRID-1&&!pose;x++){const q={x:x+.5,y:y+.5};if(R.walkableDisc(q.x,q.y,.1)&&!R.onCarriageway(q.x,q.y)&&!R.onTrack(q.x,q.y)&&R.pedRoute({...q,path:null},door.x,door.y).length)pose=q;}assert(pose,'could not find safe connected saved pose');return {plan,pose};}
 function record(slot,plan,pose,state=0,lifecycle='active'){return [slot,plan.activity,plan.key,plan.targetKey,state,pose.x,pose.y,lifecycle];}

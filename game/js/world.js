@@ -8,6 +8,24 @@ const TAX_SCALE = 2.2;
 const TURN_SEC = 20;          // game seconds that pass in one turn
 const RACE_TARGET = 700;     // prestige needed to win the race
 const COV_TYPES = ['water', 'health', 'culture', 'transport', 'safety', 'food'];
+const ENV_ATMOSPHERE_KEYS = ['cloud','rain','snowfall','fog','storm'];
+const ENV_ATMOSPHERE_TAU = { cloud:3.2, rain:2.2, snowfall:2.2, fog:2.2, storm:1.5 };
+// Reproducible offline profiles. Wind values are simulation presets in m/s,
+// replaced by a smoothed live observation when that observation is fresh.
+const ENV_WEATHER_TARGETS = {
+  clear:{snow:0,wet:0,cloud:.55,rain:0,snowfall:0,fog:0,storm:0,windMps:2},
+  cloud:{snow:0,wet:0,cloud:.72,rain:0,snowfall:0,fog:0,storm:0,windMps:3.5},
+  fog:{snow:0,wet:0,cloud:.18,rain:0,snowfall:0,fog:1,storm:0,windMps:1},
+  rain:{snow:0,wet:1,cloud:.88,rain:1,snowfall:0,fog:0,storm:0,windMps:7},
+  snow:{snow:1,wet:0,cloud:.8,rain:0,snowfall:1,fog:0,storm:0,windMps:4},
+  storm:{snow:0,wet:1,cloud:.95,rain:0,snowfall:0,fog:0,storm:1,windMps:18}
+};
+const LIVE_WEATHER_KINDS=new Set(Object.keys(ENV_WEATHER_TARGETS));
+function validGameWeatherRecord(w,now=Date.now()){
+  return !!(w&&LIVE_WEATHER_KINDS.has(w.kind)&&Number.isFinite(w.temp)&&w.temp>=-100&&w.temp<=70&&
+    Number.isFinite(w.feels)&&w.feels>=-100&&w.feels<=70&&typeof w.isDay==='boolean'&&
+    Number.isFinite(w.wind)&&w.wind>=0&&w.wind<=250&&Number.isFinite(w.at)&&w.at>=0&&w.at<=now);
+}
 
 /* Which OSM ways become the streets the player builds along: the real
    arteries, the pedestrian streets, and the residential streets long enough
@@ -60,7 +78,11 @@ class Game {
     this.weather = 'clear';
     // Surface accumulation is world simulation state, shared by every view
     // and persisted with the offline city. Values are normalized [0, 1].
-    this.environment = { snow: 0, wet: 0, revision: 0 };
+    this.environment = {
+      snow: 0, wet: 0, revision: 0, temperatureC: null,
+      windMps: 2,
+      atmosphere: { cloud: .55, rain: 0, snowfall: 0, fog: 0, storm: 0 }
+    };
     this.weatherUntil = 90;
     this.liveWeather = null;   // {kind, temp, isDay, at} from SofiaWeather
     this.eventTimer = 55;
@@ -999,14 +1021,48 @@ class Game {
   advanceEnvironment(dt) {
     const seconds = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
     if (!seconds) return this.environment;
-    const env = this.environment || (this.environment = { snow: 0, wet: 0, revision: 0 });
-    const snowTarget = this.weather === 'snow' ? 1 : 0;
-    const wetTarget = this.weather === 'rain' || this.weather === 'storm' ? 1 : 0;
-    const snow = env.snow + (snowTarget - env.snow) * (1 - Math.exp(-1.4 * seconds));
+    const env = this.environment || (this.environment = {
+      snow: 0, wet: 0, revision: 0, temperatureC: null, windMps: 2,
+      atmosphere: { cloud: .55, rain: 0, snowfall: 0, fog: 0, storm: 0 }
+    });
+    const target=ENV_WEATHER_TARGETS[this.weather]||ENV_WEATHER_TARGETS.clear;
+    const snowTarget=target.snow,wetTarget=target.wet;
+    const liveWeather=this.liveFresh()?this.liveWeather:null;
+    const liveTemp=Number.isFinite(liveWeather?.temp)?Math.max(-100,Math.min(70,liveWeather.temp)):null;
+    const oldTemp=Number.isFinite(env.temperatureC)?env.temperatureC:null;
+    const temperatureC=liveTemp===null?oldTemp:oldTemp===null?liveTemp:
+      oldTemp+(liveTemp-oldTemp)*(1-Math.exp(-seconds/12));
+    const meltTemp=liveTemp===null?null:temperatureC;
+    const snowRate=snowTarget>=env.snow ? 1.4 :
+      meltTemp === null ? .08 : meltTemp > 0 ? .025 + meltTemp * .03 : .01;
+    const snow=snowTarget>=env.snow
+      ?env.snow+(snowTarget-env.snow)*(1-Math.exp(-snowRate*seconds))
+      :env.snow*Math.exp(-snowRate*seconds);
     const wet = env.wet + (wetTarget - env.wet) * (1 - Math.exp(-3.70805020110221 * seconds));
-    if (Math.abs(snow - env.snow) > 1e-8 || Math.abs(wet - env.wet) > 1e-8) {
+    const current=env.atmosphere||(env.atmosphere={cloud:.55,rain:0,snowfall:0,fog:0,storm:0});
+    let atmosphereChanged=false;
+    for(const key of ENV_ATMOSPHERE_KEYS){
+      const before=Number.isFinite(current[key])?current[key]:(key==='cloud'?.55:0);
+      const value=before+(target[key]-before)*(1-Math.exp(-seconds/ENV_ATMOSPHERE_TAU[key]));
+      if(Math.abs(value-before)>1e-8)atmosphereChanged=true;
+      current[key]=Math.max(0,Math.min(1,value));
+    }
+    // Open-Meteo reports wind_speed_10m in km/h by default. Keep the shared
+    // environment in m/s and ease live samples and deterministic offline
+    // weather presets through the same bounded transition.
+    const liveWind=this.liveFresh()&&Number.isFinite(this.liveWeather.wind)
+      ?Math.max(0,Math.min(70,this.liveWeather.wind/3.6)):target.windMps;
+    const hasWind=Number.isFinite(env.windMps)&&env.windMps>=0&&env.windMps<=70;
+    const oldWind=hasWind?env.windMps:2;
+    const windMps=oldWind+(liveWind-oldWind)*(1-Math.exp(-seconds/4.5));
+    const tempChanged=temperatureC!==oldTemp&&(temperatureC===null||oldTemp===null||Math.abs(temperatureC-oldTemp)>1e-8);
+    const changed=Math.abs(snow-env.snow)>1e-8||Math.abs(wet-env.wet)>1e-8||tempChanged||
+      !hasWind||Math.abs(windMps-oldWind)>1e-8||atmosphereChanged;
+    if (changed) {
       env.snow = Math.max(0, Math.min(1, snow));
       env.wet = Math.max(0, Math.min(1, wet));
+      env.windMps=windMps;
+      env.temperatureC=temperatureC;
       env.revision = Number.isSafeInteger(env.revision) && env.revision < Number.MAX_SAFE_INTEGER ? env.revision + 1 : 1;
     }
     return env;
@@ -1041,15 +1097,16 @@ class Game {
 
   liveFresh() {
     const w=this.liveWeather, now=Date.now();
-    return !!(w && ['clear','cloud','fog','rain','snow','storm'].includes(w.kind) && Number.isFinite(w.at) && w.at >= 0 && w.at <= now && now - w.at < 3 * 3600 * 1000);
+    return !!(validGameWeatherRecord(w,now)&&now-w.at<3*3600*1000);
   }
 
   setLiveWeather(rec) {
-    if (!rec || typeof rec.kind !== 'string') return;
+    if(!validGameWeatherRecord(rec))return false;
     this.liveWeather = {
       kind: rec.kind, temp: rec.temp, isDay: !!rec.isDay,
       feels: rec.feels, wind: rec.wind, at: rec.at === 0 ? 0 : (rec.at || Date.now())
     };
+    return true;
 
   }
 
@@ -1062,7 +1119,11 @@ class Game {
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
         t: this.t, weather: this.weather, simWeather: this._simWeather,
-        environment: { snow: this.environment.snow, wet: this.environment.wet, revision: this.environment.revision },
+        environment: {
+          snow: this.environment.snow, wet: this.environment.wet, revision: this.environment.revision,
+          temperatureC:this.environment.temperatureC,windMps: this.environment.windMps,
+          atmosphere: { ...(this.environment.atmosphere||{}) }
+        },
         tutorial: this.tutorial, soundOn: this.soundOn,
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather,
@@ -1124,12 +1185,18 @@ class Game {
       this.turn = data.turn || 1;
       this.raceOver = data.raceOver || null;
       this.weather = ['clear','cloud','fog','rain','snow','storm'].includes(data.simWeather) ? data.simWeather : (data.weather || 'clear');
-      this.liveWeather = data.liveWeather && typeof data.liveWeather.kind === 'string' ? data.liveWeather : null;
+      this.liveWeather = validGameWeatherRecord(data.liveWeather) ? data.liveWeather : null;
       const savedEnvironment = data.environment;
       this.environment = {
         snow: Number.isFinite(savedEnvironment?.snow) && savedEnvironment.snow >= 0 && savedEnvironment.snow <= 1 ? savedEnvironment.snow : 0,
         wet: Number.isFinite(savedEnvironment?.wet) && savedEnvironment.wet >= 0 && savedEnvironment.wet <= 1 ? savedEnvironment.wet : 0,
-        revision: Number.isSafeInteger(savedEnvironment?.revision) && savedEnvironment.revision >= 0 ? savedEnvironment.revision : 0
+        revision: Number.isSafeInteger(savedEnvironment?.revision) && savedEnvironment.revision >= 0 ? savedEnvironment.revision : 0,
+        temperatureC:Number.isFinite(savedEnvironment?.temperatureC)&&savedEnvironment.temperatureC>=-100&&savedEnvironment.temperatureC<=70?savedEnvironment.temperatureC:null,
+        windMps:Number.isFinite(savedEnvironment?.windMps)&&savedEnvironment.windMps>=0&&savedEnvironment.windMps<=70?savedEnvironment.windMps:2,
+        atmosphere: Object.fromEntries(['cloud','rain','snowfall','fog','storm'].map(key=>[
+          key,Number.isFinite(savedEnvironment?.atmosphere?.[key])&&savedEnvironment.atmosphere[key]>=0&&savedEnvironment.atmosphere[key]<=1
+            ? savedEnvironment.atmosphere[key] : key==='cloud'?.55:0
+        ]))
       };
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;

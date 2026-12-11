@@ -67,10 +67,15 @@ const tramSource=fs.readFileSync(pathModule.join(root,'game/js/trams.js'),'utf8'
 assert(glSource.includes("kind:'tram',opacity:1"),'actual WebGL tram collector can make a tram translucent');
 assert(glSource.includes('const opacity=1;'),'actual WebGL tram mesh is not held opaque');
 assert(canvasSource.includes('const opacity=1;'),'actual Canvas tram mesh is not held opaque');
+assert(/c\.save\(\);\s*c\.globalAlpha\s*=\s*1;\s*for \(const bus of Drivers\.visibleBuses\)/.test(canvasSource),
+  'Canvas bus pass can inherit transparency from another drawing operation');
+assert(/c\.save\(\);c\.globalAlpha=1;\s*const opacity=1;/.test(canvasSource),
+  'Canvas tram pass can inherit transparency from another drawing operation');
 assert(/source:\s*'sim',[\s\S]{0,100}handoffOpacity:1/.test(tramSource),'simulated tram opacity is not held solid through source changes');
 
 console.log('Staged live/sim handoff tests passed:',{
   serialLiveIn:true,truthfulStaleLabel:true,serialLiveOut:true,
   interruptionReappearance:true,collisionPriorityFallback:true,
-  actualRoadOpacity:true,actualCanvasAndWebGLTramAlpha:true,durationMs:L.HANDOFF_MS
+  actualRoadOpacity:true,actualCanvasAndWebGLTramAlpha:true,
+  canvasTransitAlphaIsolation:true,durationMs:L.HANDOFF_MS
 });
