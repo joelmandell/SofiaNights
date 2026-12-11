@@ -136,6 +136,7 @@ jobs:
           python tools/test-webgl-context-loss.py
           python tools/test-reduced-flash-visual.py
           python tools/test-storm-sky-visual.py
+          python tools/test-rain-ribbons-visual.py
           python tools/test-live-poll-rng-visual.py
           python tools/test-live-fetch-owner-visual.py
           python tools/test-transit-chip-layout.py

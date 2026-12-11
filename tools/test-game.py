@@ -973,20 +973,22 @@ async def main():
                    "3D placement rebuild stays in a frame :: " + str(chunked["ms"]) + " ms of "
                    + str(chunked["verts"]) + " verts :: " + str(chunked["parts"]))
 
-        # weather fills the air with instanced drops, then snow
+        # rain uses the shared depth-tested ribbon pass; snow keeps instanced flakes
         wx = await pg.evaluate("""() => {
           const out = {}, oldLive = __sn.game.liveWeather, oldWeather = __sn.game._simWeather;
           __sn.game.liveWeather = null;
           __sn.game.weather = 'rain';
-          return new Promise(r => setTimeout(() => { out.rain = Sofia3D.counts.instanced;
+          return new Promise(r => setTimeout(() => { out.rain = Sofia3D.counts.rainRibbons;
             __sn.game.weather = 'snow';
-            setTimeout(() => { out.snow = Sofia3D.counts.instanced; __sn.game.weather = oldWeather; __sn.game.liveWeather = oldLive; r(out); }, 260);
+            setTimeout(() => { out.snow = Sofia3D.counts.instanced; out.rainStopped = Sofia3D.counts.rainRibbons; __sn.game.weather = oldWeather; __sn.game.liveWeather = oldLive; r(out); }, 260);
           }, 260));
         }""")
-        res.append(("PASS " if wx["rain"] > st["counts"]["instanced"] + 200 else "FAIL ") +
+        res.append(("PASS " if wx["rain"] == 620 else "FAIL ") +
                    "3D rain falls :: " + str(wx["rain"]))
         res.append(("PASS " if wx["snow"] > st["counts"]["instanced"] + 150 else "FAIL ") +
                    "3D snow falls :: " + str(wx["snow"]))
+        res.append(("PASS " if wx["rainStopped"] == 0 else "FAIL ") +
+                   "3D rain pass stops with dry weather :: " + str(wx["rainStopped"]))
 
         # tapping the 3D ground lands on a real tile
         pick = await pg.evaluate("""() => {

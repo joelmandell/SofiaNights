@@ -4652,11 +4652,83 @@ const Sofia3D = (() => {
     else if (seed === 1) put(.062 * k, .47 * k, .02 * k, .028 * k, .09 * k, .05 * k, rgb('#8c3b3b'));
   }
 
+  /* Soft world-space ribbons stay depth-tested and use the same path with or
+     without ANGLE instancing. Rain should not look like unlit poles. */
+  let rainRibbonProg=null,rainRibbonBuf=null,rainRibbonLoc=null,rainRibbonFailed=false;
+  let rainRibbonLastCount=0;
+  const RAIN_RIBBON_LIMIT=1100;
+  const rainRibbonData=new Float32Array(RAIN_RIBBON_LIMIT*18);
+  const rainRibbonSeeds=new Float32Array(RAIN_RIBBON_LIMIT*3);
+  for(let i=0;i<RAIN_RIBBON_LIMIT;i++){
+    const a=i*2.399963,rr=Math.sqrt((i+.5)/RAIN_RIBBON_LIMIT)*10,j=i*3;
+    rainRibbonSeeds[j]=Math.cos(a)*rr;rainRibbonSeeds[j+1]=Math.sin(a)*rr;rainRibbonSeeds[j+2]=i*1.713;
+  }
+  function ensureRainRibbons(){
+    if(rainRibbonProg&&rainRibbonBuf)return true;
+    if(rainRibbonFailed)return false;
+    let pr=null,buf=null;
+    try{
+      pr=shaderProgram('attribute vec3 p; uniform mat4 m; void main(){gl_Position=m*vec4(p,1.0);}',
+        'precision mediump float; uniform vec4 c; void main(){gl_FragColor=c;}');
+      buf=gl.createBuffer();if(!buf)throw Error('rain ribbon buffer allocation failed');
+      const pos=gl.getAttribLocation(pr,'p'),mvp=gl.getUniformLocation(pr,'m'),color=gl.getUniformLocation(pr,'c');
+      if(pos<0||mvp===null||color===null)throw Error('rain ribbon shader interface unavailable');
+      rainRibbonProg=pr;rainRibbonBuf=buf;rainRibbonLoc={pos,mvp,color};return true;
+    }catch(e){if(buf)gl.deleteBuffer(buf);if(pr)gl.deleteProgram(pr);rainRibbonFailed=true;return false;}
+  }
+  function drawRainRibbons(mvp){
+    const kind=(game&&game.weather)||'clear';
+    if(kind!=='rain'&&kind!=='storm')return;
+    if(!ensureRainRibbons())return;
+    const n=kind==='storm'?800:620;
+    rainRibbonLastCount=n;
+    const origin=firstPerson()?SofiaWalk.pose:{x:cam.tx,y:cam.tz};
+    const eye=camEye(),vx=cam.tx-eye[0],vz=cam.tz-eye[2],vl=Math.hypot(vx,vz)||1;
+    const rightX=-vz/vl,rightZ=vx/vl;
+    const time=performance.now()/1000,height=6.2,fall=7.4;
+    const windX=-.055,windZ=.018,halfWidth=.008;
+    for(let i=0;i<n;i++){
+      const j=i*18,seed=i*3;
+      const x=origin.x+rainRibbonSeeds[seed],z=origin.y+rainRibbonSeeds[seed+1];
+      const y=height-((time*fall+rainRibbonSeeds[seed+2])%height),bottom=Math.max(.035,y-.19);
+      const topX=x+windX,topZ=z+windZ,botX=x,botZ=z;
+      const lx=topX-rightX*halfWidth,lz=topZ-rightZ*halfWidth;
+      const rx=topX+rightX*halfWidth,rz=topZ+rightZ*halfWidth;
+      const blx=botX-rightX*halfWidth,blz=botZ-rightZ*halfWidth;
+      const brx=botX+rightX*halfWidth,brz=botZ+rightZ*halfWidth;
+      rainRibbonData[j]=lx;rainRibbonData[j+1]=y;rainRibbonData[j+2]=lz;
+      rainRibbonData[j+3]=rx;rainRibbonData[j+4]=y;rainRibbonData[j+5]=rz;
+      rainRibbonData[j+6]=brx;rainRibbonData[j+7]=bottom;rainRibbonData[j+8]=brz;
+      rainRibbonData[j+9]=lx;rainRibbonData[j+10]=y;rainRibbonData[j+11]=lz;
+      rainRibbonData[j+12]=brx;rainRibbonData[j+13]=bottom;rainRibbonData[j+14]=brz;
+      rainRibbonData[j+15]=blx;rainRibbonData[j+16]=bottom;rainRibbonData[j+17]=blz;
+    }
+    const priorBlend=gl.isEnabled(gl.BLEND),priorDepth=gl.isEnabled(gl.DEPTH_TEST),priorDepthMask=gl.getParameter(gl.DEPTH_WRITEMASK);
+    const srcRgb=gl.getParameter(gl.BLEND_SRC_RGB),dstRgb=gl.getParameter(gl.BLEND_DST_RGB);
+    const srcAlpha=gl.getParameter(gl.BLEND_SRC_ALPHA),dstAlpha=gl.getParameter(gl.BLEND_DST_ALPHA);
+    gl.useProgram(rainRibbonProg);gl.uniformMatrix4fv(rainRibbonLoc.mvp,false,mvp);
+    const alpha=kind==='storm'?.34:.27;
+    gl.uniform4f(rainRibbonLoc.color,.76,.83,.9,alpha);
+    gl.bindBuffer(gl.ARRAY_BUFFER,rainRibbonBuf);gl.bufferData(gl.ARRAY_BUFFER,rainRibbonData.subarray(0,n*18),gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(rainRibbonLoc.pos);gl.vertexAttribPointer(rainRibbonLoc.pos,3,gl.FLOAT,false,0,0);
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES,0,n*6);drawCalls++;
+    gl.depthMask(priorDepthMask);gl.blendFuncSeparate(srcRgb,dstRgb,srcAlpha,dstAlpha);
+    if(!priorBlend)gl.disable(gl.BLEND);
+    if(!priorDepth)gl.disable(gl.DEPTH_TEST);
+    gl.disableVertexAttribArray(rainRibbonLoc.pos);
+  }
+  function releaseRainRibbons(){
+    if(gl&&!gl.isContextLost()){if(rainRibbonBuf)gl.deleteBuffer(rainRibbonBuf);if(rainRibbonProg)gl.deleteProgram(rainRibbonProg);}
+    rainRibbonProg=rainRibbonBuf=rainRibbonLoc=null;rainRibbonFailed=false;
+  }
+
   function pushWeather(dt, night) {
     const kind = (game && game.weather) || 'clear';
     const wet = kind === 'rain' || kind === 'storm';
     const snow = kind === 'snow';
     if (!wet && !snow) return;
+    if (wet && ensureRainRibbons()) return;
     const n = wet ? 460 : 520;
     const R = 30;
     const t = performance.now() / 1000;
@@ -5003,7 +5075,7 @@ const Sofia3D = (() => {
     if(perfView!==view){if(perfView)SofiaPerf.pause(perfView);perfView=view;}
     const delta=lastFrameT?now-lastFrameT:1000/60;
     if(lastFrameT&&delta<1000)noteFrame(delta);
-    lastFrameT=now;drawCalls=0;
+    lastFrameT=now;drawCalls=0;rainRibbonLastCount=0;
     try{paintFrame(now,Math.min(.1,Math.max(0,delta/1000)));}
     catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}
     finally{SofiaPerf.record(view,now,performance.now()-now,{
@@ -5147,9 +5219,10 @@ const Sofia3D = (() => {
       if (rung === 0) aoPass();
       drawFadedTraffic(setActorUniforms);
       drawFadeDecals(mvp);
+      drawRainRibbons(mvp);
       bloomPass(sk.night);
       composite(sk.night, tsec);
-    } else {drawFadedTraffic(setActorUniforms);drawFadeDecals(mvp);}
+    } else {drawFadedTraffic(setActorUniforms);drawFadeDecals(mvp);drawRainRibbons(mvp);}
     probe(now);
   }
 
@@ -5501,6 +5574,7 @@ const Sofia3D = (() => {
     if(perfView)SofiaPerf.pause(perfView);perfView=null;
     gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.clear();SofiaActorAssets.registry.clear();
     releaseFadeBuffer();
+    releaseRainRibbons();
   }
 
   return {
@@ -5694,6 +5768,7 @@ const Sofia3D = (() => {
         near: lastBuild.near || 0, far: lastBuild.far || 0,
         city: totalV / 10, street: (dynV.length+fadeV.length) / 10, fadingRoad:fadeV.length/10, shadows: shadowTris, chunks: chunks.size,
         lastBuild, models: Object.keys(MODELS),
+        rainRibbons:rainRibbonLastCount,
         triangles: totalV / 10 / 3,
         shadowMap: shadowOK, shadowSize, instanced: instN, instancing: !!ext,
         crowd: {...lastCrowd,rig:{...pedStats}}, traffic: lastTraffic,

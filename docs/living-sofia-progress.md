@@ -4376,6 +4376,24 @@ grounding. The sequence does not provide a reliable planted-foot displacement
 measurement, so the horizontal stance-sliding/cadence acceptance gate remains
 open; no asset regeneration is justified from this capture alone.
 
+#### Phase 5 rain presentation correction (11 December 2026)
+
+Replaced the WebGL rain/storm cuboid fallback with camera-oriented world-space
+translucent ribbons. The pass shares one depth-tested draw path in graded and
+direct rendering and when ANGLE instancing is unavailable; it restores blend,
+depth-mask and enable state and releases its program/buffer on stop. Production
+Chromium/SwiftShader captures were inspected in overhead storm, direct overhead
+rain and first-person storm; streaks are visible and buildings occlude them.
+`python3 tools/test-rain-ribbons-visual.py` passed its behind/in-front pixel
+readback control (0 versus 334258 changed channel values, zero GL errors),
+graded/direct, first-person, no-instancing, economy immutability and three
+stop/reopen cleanup cycles. The check is added to quality and APK release visual
+gates. `node --check game/js/render3d.js`, Python bytecode compilation,
+`node tools/test-weather-star-visibility.js` and
+`python3 tools/test-storm-sky-visual.py` passed. This is browser software-renderer
+evidence only; Android GPU behavior/performance and the remaining Phase 5
+environmental work still require verification/completion.
+
 #### Current Phase 5 star visibility verification (11 December 2026)
 
 The Canvas/WebGL night-sky consistency change is present in the current branch
