@@ -3925,6 +3925,23 @@ This does not fix initial bus stacking: an immediate snapshot still has 126 over
 
 Variants that pushed the lane offset higher or selected a greedy vertex cover failed unchanged traffic road-clear assertions (11, 23 or 37 off-road samples, depending on the variant). The route-wide balanced candidate also underperforms the required bay pull-in check; reducing offset computations alone either missed road-clear locations or did not reduce startup cost enough. Keep all variants isolated. Next, fix the actual shared-road bay anchors and startup admission/spacing separately, with the original 153 identities and route service preserved, and measure startup on Chromium/WebView before considering production integration.
 
+#### Deterministic initial bus phase trial (11 December 2026; rejected)
+
+An isolated deterministic per-route hash phase replaced the common `0.35`
+initial fraction in `dist/bus-initial-hash-trial/`. The fresh-world diagnostic
+improved from 127 overlapping bus pairs to 19 across the same 153 bus actors,
+so this is a useful spacing lead. It failed the unchanged `tools/test-traffic.js`
+contract: trolleybus `sim:trolleybus:2:2:0:0:0` remained retired with its
+connected return path pending after the fixture's one-second dispatch window.
+The randomized distribution put another vehicle in a required return pose;
+the existing clearance guard correctly refused to overlap it. This means the
+candidate changes service timing and has not established eventual clearance or
+fairness. It remains isolated; do not integrate or relax the lifecycle test.
+Production traffic and release state are unchanged. The existing
+`tools/test-material-gift.js` contract also passed in this review: it verifies
+50 materials per 10 real minutes, persisted offline catch-up, and no immediate
+duplicate grant to legacy saves.
+
 #### Beta.5 follow-up fixes (11 December 2026)
 
 Reproduced the reported slow arrow walking from the camera controller's manual speed and tap-step sizing. First-person manual movement now targets 4.2 m/s; a quick directional tap queues a bounded 1.5 m camera-only step. Hardware step input remains 0.75 m per accepted real step and continues through the existing `Steps` reward owner. `tools/test-walk.js`, `test-walk-manual-input.js` and `test-walk-reduced-motion.js` pass, including the updated forward/reverse speed contract and wall collision bounds.
