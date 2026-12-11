@@ -134,7 +134,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.28.0-beta.5'
+      version: '3.28.0-beta.6'
     };
 
     window.addEventListener('pagehide', () => game.save());

@@ -25,7 +25,12 @@ CATALOGUE = ROOT / "tools" / "peds" / "catalogue.json"
 BLENDER = Path(os.environ.get("BLENDER", "/workspace/blender/blender"))
 HUMAN = ROOT / "tools" / "peds" / "human.py"
 EXPORTER = ROOT / "tools" / "actor_export.py"
+NORMALIZER = ROOT / "tools" / "normalize-skinned-glb.py"
+INSTALLED_MANIFEST = ROOT / "game" / "js" / "imported-assets.js"
 MAX_TRIANGLES = 3000
+TARGET_TRIANGLES = 2400
+GLTFPACK_VERSION = "1.3.0"
+GLTFPACK = ["npm", "exec", "--yes", "--package", f"gltfpack@{GLTFPACK_VERSION}", "--", "gltfpack"]
 
 
 def digest(*paths: Path) -> str:
@@ -33,6 +38,21 @@ def digest(*paths: Path) -> str:
     for path in paths:
         h.update(path.read_bytes())
     return h.hexdigest()
+
+
+def triangle_count(path: Path) -> int:
+    doc = read_glb(path)
+    total = 0
+    for mesh in doc.get("meshes", []):
+        for primitive in mesh.get("primitives", []):
+            if "indices" in primitive:
+                count = doc["accessors"][primitive["indices"]]["count"]
+            else:
+                count = doc["accessors"][primitive["attributes"]["POSITION"]]["count"]
+            if count % 3:
+                raise ValueError("non-triangle source geometry")
+            total += count // 3
+    return total
 
 
 def read_glb(path: Path) -> dict:
@@ -85,7 +105,8 @@ def main() -> int:
     catalogue = json.loads(catalogue_path.read_text())
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    exporter_hash = digest(HUMAN, EXPORTER, catalogue_path)
+    exporter_hash = digest(HUMAN, EXPORTER, NORMALIZER, catalogue_path, INSTALLED_MANIFEST, Path(__file__))
+    exporter_hash = hashlib.sha256((exporter_hash + "\nmeshoptimizer-gltfpack-" + GLTFPACK_VERSION).encode()).hexdigest()
     meta_path = out / "build-meta.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
     report = {"catalogue": str(catalogue_path), "exporterHash": exporter_hash, "results": {}}
@@ -104,13 +125,16 @@ def main() -> int:
                 continue
             except Exception:
                 pass
+        raw = out / (actor_id + ".raw.glb")
+        optimized = out / (actor_id + ".optimized.glb")
         tmp = out / (actor_id + ".tmp.glb")
         env = os.environ.copy()
         env.update({
             "PED_CONFIG": str(catalogue_path),
             "PED_ID": actor_id,
-            "SN_ACTOR_GLB": str(tmp),
+            "SN_ACTOR_GLB": str(raw),
             "SN_ACTOR_SKIN": "1",
+            "SN_ACTOR_RAW": "1",
             "MH_ASSETS": env.get("MH_ASSETS", "/workspace/mhassets/root"),
         })
         command = [args.blender, "-b", "--python", str(HUMAN), "--", str(out / (actor_id + "-preview")), "0", "8"]
@@ -118,14 +142,40 @@ def main() -> int:
         proc = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         log_path = out / (actor_id + ".log")
         log_path.write_text(proc.stdout)
-        if proc.returncode != 0 or not tmp.exists():
+        if proc.returncode != 0 or not raw.exists():
             failures += 1
             report["results"][actor_id] = {"status": "failed", "exit": proc.returncode, "log": str(log_path)}
             print("FAILED", actor_id, proc.returncode, flush=True)
             continue
         try:
+            source_triangles = triangle_count(raw)
+            if source_triangles < 1:
+                raise ValueError("empty high-poly source")
+            ratio = min(1.0, TARGET_TRIANGLES / source_triangles)
+            simplify = subprocess.run(
+                GLTFPACK + ["-i", str(raw), "-o", str(optimized), "-si", f"{ratio:.8f}",
+                            "-se", "0.05", "-sp", "-sv", "-kn", "-ke", "-noq", "-af", "0"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            log_path.write_text(proc.stdout + "\nGLTFPACK\n" + simplify.stdout)
+            if simplify.returncode != 0 or not optimized.exists():
+                raise RuntimeError("gltfpack failed with exit %d" % simplify.returncode)
+            convert = subprocess.run(
+                [sys.executable, str(NORMALIZER), str(optimized), str(tmp)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            with log_path.open("a", encoding="utf-8") as log:
+                log.write("\nNORMALIZE\n" + convert.stdout)
+            if convert.returncode != 0 or not tmp.exists():
+                raise RuntimeError("skinned GLB normalization failed with exit %d" % convert.returncode)
+        except Exception as exc:
+            failures += 1
+            report["results"][actor_id] = {"status": "failed", "error": str(exc), "log": str(log_path)}
+            print("FAILED", actor_id, exc, flush=True)
+            continue
+        try:
             info = validate(tmp)
             tmp.replace(target)
+            raw.unlink(missing_ok=True)
+            optimized.unlink(missing_ok=True)
             meta[key] = {"hash": exporter_hash, **info}
             report["results"][actor_id] = {"status": "built", **info}
             print("OK", actor_id, info, flush=True)
@@ -134,6 +184,44 @@ def main() -> int:
             report["results"][actor_id] = {"status": "invalid", "error": str(exc), "log": str(log_path)}
             print("INVALID", actor_id, exc, flush=True)
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+    # Emit an installable manifest only after every catalogue entry has a
+    # current successful build. Partial --only runs must not look complete.
+    if all((out / (entry["id"] + ".glb")).is_file()
+           and meta.get(entry["id"], {}).get("hash") == exporter_hash
+           for entry in catalogue["pedestrians"]):
+        installed_text = INSTALLED_MANIFEST.read_text(encoding="utf-8")
+        marker = "const SofiaActorManifest = Object.freeze("
+        start = installed_text.find(marker)
+        end = installed_text.rfind(");")
+        if start < 0 or end < start:
+            raise ValueError("could not read reviewed vehicle manifest")
+        installed = json.loads(installed_text[start + len(marker):end])
+        manifest = {"pedestrians": [], "vehicles": []}
+        for entry in catalogue["pedestrians"]:
+            manifest["pedestrians"].append({
+                "id": entry["id"],
+                "path": entry["id"] + ".glb",
+                "season": entry.get("season", "winter" if entry.get("winter") else "summer"),
+                "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
+                "license": "CC0-1.0",
+            })
+        for vehicle in installed.get("vehicles", []):
+            source = ROOT / "game" / "assets" / "actors" / vehicle["file"]
+            target = out / vehicle["file"]
+            if not source.is_file():
+                raise FileNotFoundError("reviewed vehicle asset is missing: " + str(source))
+            if not target.is_file() or target.read_bytes() != source.read_bytes():
+                import shutil
+                shutil.copy2(source, target)
+            manifest["vehicles"].append({
+                "id": vehicle["id"],
+                "path": vehicle["file"],
+                "kind": vehicle["kind"],
+                "profile": vehicle["profile"],
+                "source": vehicle["source"],
+                "license": vehicle["license"],
+            })
+        (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     (out / "build-report.json").write_text(json.dumps(report, indent=2) + "\n")
     print("REPORT", out / "build-report.json", "failures", failures)
     return 1 if failures else 0

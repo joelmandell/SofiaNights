@@ -2,6 +2,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.join(__dirname,'../game/js');
+const actorDir=process.env.SOFIA_ACTOR_ASSET_DIR||path.join(__dirname,'../game/assets/actors');
+const vehicleDir=process.env.SOFIA_VEHICLE_ASSET_DIR||path.join(__dirname,'../game/assets/actors');
 const code=['gltf','actorassets'].map(n=>fs.readFileSync(path.join(root,n+'.js'),'utf8')).join('\n');
 const {G,A}=new Function(code+'\nreturn {G:SofiaGltf,A:SofiaActorAssets};')();
 function fixture(morph=true){
@@ -70,7 +72,7 @@ async function run(){
  const ids=new Set();
  for(const group of ['pedestrians','vehicles'])for(const item of manifest[group]){
   assert(/^[a-z0-9][a-z0-9_-]*\.glb$/.test(item.file));assert(item.source&&item.license&&!ids.has(item.id));ids.add(item.id);
-  const bytes=fs.readFileSync(path.join(root,'../assets/actors',item.file));
+  const bytes=fs.readFileSync(path.join(group==='pedestrians'?actorDir:vehicleDir,item.file));
   const parsed=G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
   if(group==='pedestrians'){
    const model=A.pedestrian(parsed);

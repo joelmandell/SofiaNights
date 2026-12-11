@@ -4,252 +4,252 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "ped-summer-01",
       "file": "ped-summer-01.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-02",
       "file": "ped-summer-02.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-03",
       "file": "ped-summer-03.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-04",
       "file": "ped-summer-04.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-winter-01",
       "file": "ped-winter-01.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-02",
       "file": "ped-winter-02.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-summer-05",
       "file": "ped-summer-05.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-06",
       "file": "ped-summer-06.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-07",
       "file": "ped-summer-07.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-08",
       "file": "ped-summer-08.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-09",
       "file": "ped-summer-09.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-10",
       "file": "ped-summer-10.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-11",
       "file": "ped-summer-11.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-12",
       "file": "ped-summer-12.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-13",
       "file": "ped-summer-13.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-14",
       "file": "ped-summer-14.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-15",
       "file": "ped-summer-15.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-16",
       "file": "ped-summer-16.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-17",
       "file": "ped-summer-17.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-18",
       "file": "ped-summer-18.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-19",
       "file": "ped-summer-19.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-20",
       "file": "ped-summer-20.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-21",
       "file": "ped-summer-21.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-22",
       "file": "ped-summer-22.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-23",
       "file": "ped-summer-23.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-24",
       "file": "ped-summer-24.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-winter-03",
       "file": "ped-winter-03.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-04",
       "file": "ped-winter-04.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-05",
       "file": "ped-winter-05.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-06",
       "file": "ped-winter-06.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-07",
       "file": "ped-winter-07.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-08",
       "file": "ped-winter-08.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-09",
       "file": "ped-winter-09.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-10",
       "file": "ped-winter-10.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-11",
       "file": "ped-winter-11.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-12",
       "file": "ped-winter-12.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "winter"
     }

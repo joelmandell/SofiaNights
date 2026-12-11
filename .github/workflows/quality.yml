@@ -2,7 +2,7 @@ name: SofiaNights quality checks
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'tools/test-*.js', 'tools/test-*.py', 'tools/phase1-fixtures.js', 'tools/phase2-inventory.js', 'tools/actor_export.py', 'tools/install-actor-assets.js', 'tools/build-vehicles.py', 'tools/cars/**', 'tools/render-actor-gallery.py', 'tools/build-actor-gallery-sheets.py', '.github/workflows/quality.yml']
+    paths: ['game/**', 'tools/test-*.js', 'tools/test-*.py', 'tools/phase1-fixtures.js', 'tools/phase2-inventory.js', 'tools/actor_export.py', 'tools/build-pedestrians.py', 'tools/normalize-skinned-glb.py', 'tools/peds/**', 'tools/install-actor-assets.js', 'tools/build-vehicles.py', 'tools/cars/**', 'tools/render-actor-gallery.py', 'tools/build-actor-gallery-sheets.py', '.github/workflows/quality.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -98,7 +98,7 @@ jobs:
           node tools/test-imported-actors.js
           node tools/test-wheel-ranges.js
           node tools/phase2-inventory.js
-          python3 -m py_compile tools/actor_export.py tools/peds/human.py tools/cars/vehicle.py
+          python3 -m py_compile tools/actor_export.py tools/build-pedestrians.py tools/normalize-skinned-glb.py tools/peds/human.py tools/cars/vehicle.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

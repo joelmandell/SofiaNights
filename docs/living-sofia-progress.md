@@ -4178,3 +4178,46 @@ exporter refused both candidates. These experiments confirm that simple
 vertex-weight protection and a larger triangle allowance do not solve the
 observed defect. Continue from the source mesh/skin-weight reduction problem;
 do not install either staged model. No production source or asset was changed.
+
+#### Phase 2 pedestrian mesh regeneration and winter wardrobe repair (11 December 2026)
+
+Replaced the failed decimation approach with a reproducible skinned-mesh build:
+Blender exports a high-poly intermediate, pinned `gltfpack` 1.3.0 reduces it,
+and `tools/normalize-skinned-glb.py` restores the float attributes and
+triangle-soup layout consumed by the runtime. The restartable builder includes
+the reducer, normalizer, source catalogue and existing reviewed vehicle
+manifest in its content hash. It writes a full install manifest only when all
+36 pedestrian entries match the build hash and carries forward all 40 reviewed
+vehicle records and GLBs.
+
+The complete staged batch built 36/36 pedestrians with 31 joints each and
+2,386–2,400 triangles, under the 3,000 triangle budget. Blender rendered six
+views and five imported walk poses for all 36 models. Visual review confirmed
+that summer03/04 now keep the head, hair and arms joined through their walk
+cycles. The old winter cone shells and accessories hid faces, clipped arms and
+floated above the head; those meshes were removed. The six female winter
+entries now use the fitted long-sleeve MakeHuman suit with their configured
+palette, preserving the rig and walk animation. Male winter entries retain
+their fitted bound outfits. The reviewed staging gallery and build reports are
+under ignored `dist/ped-meshopt-fixed/`.
+
+Installed the reviewed 36 pedestrian assets while preserving the original 40
+vehicle records and binaries. A first partial-manifest install intentionally
+exposed an integration failure: it replaced the manifest without bus records,
+and the browser gate correctly failed its bus GLB assertion. The builder now
+emits the combined 36+40 manifest and vehicle package. After reinstalling the
+complete package, imported actor contracts pass for all 76 assets. The full
+repository contract list passed; `tools/test-game.py` reported 201 passed, 0
+failed and no page errors. The final Chromium WebGL visual suite passed all 28
+scenes, including imported walkers, bus, trolleybus, tram, fade, dense-city,
+first-person and reload captures. SwiftShader is the tested browser renderer;
+no Android device performance or sensor measurements are claimed. Prepared
+3.28.0-beta.6 / Android versionCode 60 and built a local signed APK. Zip
+alignment, version and the existing signing identity passed; APK SHA-256 is
+`515bad1240043812461776fe2c78039da29762e0c68d2f78a3d224949a8a8512`. The
+Phase 2 commit and GitHub release workflow dispatch are still pending.
+
+Next open blocker remains Phase 3's 127 overlapping bus pairs at startup; prior
+spacing candidates were rejected for network-wide traffic regressions. Continue
+from the existing Phase 3/4 ledger entries and do not treat this Phase 2 asset
+repair as completion of Phases 3–6.
