@@ -34,6 +34,12 @@ safety and coverage criteria below.
    An instrumented fresh-world snapshot found 127 overlapping bus pairs; the
    first live-handoff corridor capture found 16 nearby overlapping pairs. This
    is a reproduced gameplay/rendering defect.
+   Reproduce the full-board snapshot with
+   `node tools/diagnose-bus-startup-overlaps.js`: 126 of the 127 pairs are
+   aligned in the same direction, one pair is opposing, and none cross at an
+   angle. The overlaps involve 66 route runs. This narrows the primary defect
+   to service vehicles sharing corridor positions at initialization; it does
+   not by itself prove a collision-free schedule or fix.
 2. **Admission safety and liveness:** isolated admission approaches reduced
    sampled bus overlaps, but failed unchanged traffic-suite cases or left
    coupled junction owners/deadlocks unresolved. The matched 300-second
