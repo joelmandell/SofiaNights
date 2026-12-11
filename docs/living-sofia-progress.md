@@ -4375,3 +4375,18 @@ performance evidence. `node tools/test-imported-actors.js` passed against all
 grounding. The sequence does not provide a reliable planted-foot displacement
 measurement, so the horizontal stance-sliding/cadence acceptance gate remains
 open; no asset regeneration is justified from this capture alone.
+
+#### Current Phase 5 star visibility verification (11 December 2026)
+
+The Canvas/WebGL night-sky consistency change is present in the current branch
+and in both release/quality contract workflows; the earlier note above that
+calls its rebased patch unintegrated is historical. Re-ran
+`node tools/test-weather-star-visibility.js` and
+`python3 tools/test-storm-sky-visual.py` on the current tree. The Chromium /
+SwiftShader probe passed all ten graded/direct, day/night, clear/rain/storm/
+snow states with no page errors, GL errors or renderer faults. Rain and storm
+had zero star contribution in both WebGL paths; Canvas star alpha was zero for
+rain and storm, while clear and snow retained stars. Captures and the report
+are in `dist/visual/storm-sky/`; inspected `clear-1-graded.png`. This verifies
+cross-view star visibility only, not full weather parity, mobile GPU behavior,
+or Phase 5 completion.
