@@ -14,7 +14,7 @@ const WorldScale = Object.freeze({
   // First-person art is deliberately much larger than geographic scale. A
   // faster presentation pace makes the held arrows visibly move on phones;
   // neither value is used by the real step reward ledger.
-  manualWalkMetresPerSecond:8, manualTapMetres:4, stepWalkMetresPerSecond:3.6,
+  manualWalkMetresPerSecond:4.9, manualTapMetres:4, stepWalkMetresPerSecond:3.6,
   pedestrianMeshScale:.245,
   vehicleHeightFactors:Object.freeze({sedan:1.1,hatch:1.08,taxi:1.1,police:1.1,van:1.20,semi:1.35,bus:1.85,trolleybus:1.85,tram:1}),
   toTiles(m){return m/this.metresPerTile;},

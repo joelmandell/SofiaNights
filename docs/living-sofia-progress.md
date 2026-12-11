@@ -4278,12 +4278,12 @@ zero transit fade vertices at both source values, with no renderer or page
 errors. The fixed tram screenshot is inspected at
 `dist/visual/tram-alpha-controlled/partial.png`.
 
-First-person controls now use an 8 m/s held pace and a bounded 4 m arrow tap.
+First-person controls now use a 4.9 m/s held pace and a bounded 4 m arrow tap.
 The touch release threshold is 280 ms so a normal short press queues its tap
 step. This does not change compass steps or the reward ledger. Unit contracts
 for walking, simultaneous input sources, material grants and crossing
 reservation pass. In a mobile-sized Chromium session on a clear route, the
-actual forward UI button moved the camera 0.448 tiles (11.2 m) in a 1.5 s
+actual forward UI button moved the camera 0.271 tiles (6.8 m) in a 1.5 s
 hold; the backward button tap moved 0.16 tiles (4 m). The screenshots
 `dist/visual/walk-held-arrow-mobile.png` and
 `dist/visual/walk-back-tap-mobile.png` were inspected. That controlled visual
@@ -4311,3 +4311,19 @@ whole-interval offline catch-up; its contract passes. Preparing a new signed
 beta from these changes because the requested beta.4 tag is already published
 and immutable; it will use the next version number rather than overwrite an
 existing release.
+
+#### Beta.7 release gate correction
+
+The first beta.7 workflow attempt, [48755000685](https://github.com/joelmandell/SofiaNights/actions/runs/48755000685),
+stopped at `test-walk-prop-collision.js`: the 8 m/s candidate exceeded the
+contract's fixed per-update collision sampling bound. The workflow did not
+reach APK build or publication, and no beta.7 tag was created. Reduced held
+speed to 4.9 m/s, retained the 4 m arrow tap, and updated the crossing lifecycle
+fixture for the slower bounded crossing. Prop collision now reports maximum
+0.00951 tile movement against its strict 0.01 bound; the reduced-motion gait
+contract samples a full cycle rather than relying on one frame's phase. Local
+walk, prop, sign, signal, crossing, reduced-motion, materials, transit fade
+and traffic contracts pass. The full Chromium game suite reports 201 passed,
+0 failed and no page errors. Repeating the three mobile Chromium visual checks
+passes held/tap walking, a real street crossing and 0.42-alpha bus/tram source
+handoffs with opaque presentation. A corrected beta.7 workflow run is pending.

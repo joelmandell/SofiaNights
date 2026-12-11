@@ -16,7 +16,7 @@ const world={walkable:(x,y)=>x>0&&x<8&&y>0&&y<8,walkableDisc:()=>true,walkPropDi
 const c=WalkCamera.create();assert(c.start(world,4.4,4,Math.PI/2),'crossing controller failed to spawn');
 c.manual(1);simulate(c,20);assert(log.reserved===1&&log.occupied>0,'street entry moved without publishing and refreshing a reservation');
 const y=c.pose.y;c.look(180,0);simulate(c,90);assert(near(c.pose.y,y),'heading change steered the camera off its reserved crossing path');assert(c.pose.blocked,'turning away did not stop movement within the crossing');
-c.manual(0);c.look(-180,0);simulate(c,120);c.manual(1);simulate(c,240);assert(log.released===1&&c.pose.x>=5.44,'safe curb exit did not release its crossing claim');
+c.manual(0);c.look(-180,0);simulate(c,120);c.manual(1);simulate(c,360);assert(log.released===1&&c.pose.x>=5.44,'safe curb exit did not release its crossing claim');
 const s=WalkCamera.create();assert(s.start(world,4.4,4,Math.PI/2),'suspend crossing fixture failed to spawn');s.manual(1);simulate(s,20);const x=s.pose.x;s.suspend();simulate(s,30);assert(near(s.pose.x,x)&&log.occupied>0,'suspend moved the camera or dropped its occupied-road reservation');s.stop();assert(log.released===2,'stopping in a crossing did not release its traffic claim');
 return {reservationCalls:log.reserved,releases:log.released,heldDuringSuspend:true,headingChangeStayedOnPath:true};
 `;
