@@ -148,3 +148,11 @@ Full local CPU contracts passed; Chromium game suite passed 201/201 with no
 page errors and the 28-scene offline mobile-sized visual smoke passed. The
 transit closeups use Chromium/SwiftShader. This does not establish Android GPU
 performance, comprehensive collision freedom, or Phase 3 completion.
+
+Hosted quality run [48707467074](https://github.com/joelmandell/SofiaNights/actions/runs/48707467074)
+passed both CPU contracts and browser visual jobs at source
+`86a33c056768b5b164d342bbc5b7d010919510a6`. A tiny offset-to-base tie-break
+trial was rejected because one crossing trolleybus overlap remained. The
+integrated code and the strict zero-overlap gate are pushed to
+`phase3/living-traffic`; the progress summary is recorded in
+[issue #11](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7609112657).

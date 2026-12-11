@@ -1,6 +1,6 @@
 # SofiaNights 4.0 — Living Sofia progress ledger
 
-Updated: 2026-12-09
+Updated: 2026-12-11
 Current baseline: `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3` (`main`)
 Published baseline: v3.27.0, Android versionCode 54
 Latest baseline CI: [run 48355034420](https://github.com/joelmandell/SofiaNights/actions/runs/48355034420)
@@ -4051,6 +4051,10 @@ Neither candidate changed production files or was released. A schedule that
 clears the last startup overlap without the observed network-wide traffic cost
 remains open.
 
+A follow-up that added a tiny offset-to-base tie-break left one crossing
+trolleybus overlap and failed the new startup contract; it remains isolated in
+`dist/bus-near-tie-trial/` and was rejected.
+
 #### Phase 3 bus startup clearance candidate (11 December 2026; integrated on phase branch)
 
 Added deterministic initial spacing of route-following buses. Stable route, slot
@@ -4084,3 +4088,11 @@ The report measured slow software rendering, which is not an Android device FPS
 measurement. No emulator or physical Android gameplay was run, per the user's
 browser verification preference. Remaining Phase 3 safety, multi-seed and
 source-aware live/ETA gates remain open; this is not a phase release.
+
+Integrated source commit `86a33c056768b5b164d342bbc5b7d010919510a6` is pushed
+to `phase3/living-traffic`. Hosted quality run
+[48707467074](https://github.com/joelmandell/SofiaNights/actions/runs/48707467074)
+passed both the full CPU contract job and full browser visual job. Progress was
+posted to [Phase 3 issue #11](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7609112657).
+Phase 3 remains incomplete; no version bump or release was made for this scoped
+fix.
