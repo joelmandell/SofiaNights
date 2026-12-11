@@ -27,7 +27,9 @@ async def main():
         # tests verify a car and tram deny this exact shared reservation API.
         await page.evaluate('Drivers.update=()=>{};Drivers.fleet.length=0;Drivers.nearbyVehicles=()=>[];Trams.update=()=>{};Trams.list=()=>[];__sn.renderer.networkTrams=[]')
         fixture=await page.evaluate("""() => {
-          const R=__sn.renderer,WS=WorldScale;R.peds.length=0;R.cars.length=0;R.legacyTram=false;
+          const R=__sn.renderer,WS=WorldScale;
+          if(typeof Citizens!=='undefined')Citizens.reconcile=()=>{};
+          R.peds.length=0;R.cars.length=0;R.legacyTram=false;
           const clear=(x,y,r)=>R.walkableDisc(x,y,r)&&R.walkPropDisc(x,y,r)&&!R.vehicleAt(x,y,r)&&
             !( __sn.game.rival?.buildings||[] ).some(q=>WalkCamera.discHitsRect(x,y,r,q));
           for(const s of StreetGeometry.nearby(0,0,96,96)){
