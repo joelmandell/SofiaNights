@@ -1904,6 +1904,10 @@ const Sofia3D = (() => {
   let detail = 1;
   const chunks = new Map();
   let farChunk = null, totalV = 0, lastBuild = { chunks: 0, ms: 0, verts: 0 };
+  // Road cells only change through Game mutations, which increment this
+  // revision. Reuse per-chunk hashes on ordinary building placements.
+  let roadHashRevision = -1;
+  const roadHashes = new Map();
   /* bumped when the landmark meshes arrive, so every square rebuilds once */
   let meshRev = 0;
 
@@ -2475,16 +2479,26 @@ const Sofia3D = (() => {
       propSig.set(ck, Math.imul((propSig.get(ck) || 2166136261) ^ (p.x * 131 + p.y * 7 + typeId(p.kind)), 16777619));
     }
     const blocked = (x, y) => x >= 0 && y >= 0 && x < N && y < N && blockTiles.has(x * 128 + y);
-    /* a square must also rebuild when a wall lands just across its border */
-    const blockOlder = (k, tiles, n) => {
-      const cx = (k % 16) * CHUNK, cz = ((k / 16) | 0) * CHUNK;
-      let hh = 0;
-      for (let z = Math.max(0, cz - 1); z <= Math.min(n - 1, cz + CHUNK); z++) {
-        for (let x = Math.max(0, cx - 1); x <= Math.min(n - 1, cx + CHUNK); x++) {
-          if (tiles.has(x * 128 + z)) hh = Math.imul(hh ^ (x * 131 + z * 7 + 1), 16777619);
-        }
+    /* A building footprint invalidates nearby street chunks too, because
+       contact shadows can cross a chunk edge. Accumulate those dependencies
+       while scanning footprints instead of rescanning every board cell for
+       every chunk on each placement. */
+    const blockedHashes = new Map();
+    const addBlockedTile = (x, z) => {
+      const cell = x * 128 + z;
+      blockTiles.add(cell);
+      const cx = (x / CHUNK) | 0, cz = (z / CHUNK) | 0;
+      const xs = [cx], zs = [cz];
+      if (x % CHUNK === 0 && cx > 0) xs.push(cx - 1);
+      if (x % CHUNK === CHUNK - 1 && cx < 3) xs.push(cx + 1);
+      if (z % CHUNK === 0 && cz > 0) zs.push(cz - 1);
+      if (z % CHUNK === CHUNK - 1 && cz < 3) zs.push(cz + 1);
+      const value = Math.imul(x * 131 + z * 7 + 1, 16777619);
+      for (const bz of zs) for (const bx of xs) {
+        const k = bz * 16 + bx, q = blockedHashes.get(k) || { sum: 0, xor: 0, count: 0 };
+        q.sum = (q.sum + value) >>> 0; q.xor ^= value; q.count++;
+        blockedHashes.set(k, q);
       }
-      return hh;
     };
     for (const b of g.buildings) {
       /* a plot under construction is drawn as a site, not skipped: the 2D board
@@ -2506,7 +2520,7 @@ const Sofia3D = (() => {
          border repaint its neighbour as well */
       for (let z = b.y; z < b.y + b.h; z += 1) {
         for (let x = b.x; x < b.x + b.w; x += 1) {
-          blockTiles.add(x * 128 + z);
+          addBlockedTile(x, z);
           const k = chunkKey(Math.max(0, Math.min(N - 1, x)), Math.max(0, Math.min(N - 1, z)));
           extra.set(k, Math.imul((extra.get(k) || 2166136261) ^ h, 16777619));
           let set = blockedAt.get(k);
@@ -2537,8 +2551,7 @@ const Sofia3D = (() => {
       h = Math.imul(h ^ typeId(b.type), 16777619);
       h = Math.imul(h ^ stateId(b.state), 16777619);
       h = Math.imul(h ^ 0x52495641, 16777619);
-      const cell = b.x * 128 + b.y;
-      blockTiles.add(cell);
+      addBlockedTile(b.x, b.y);
       const k = chunkKey(b.x, b.y);
       extra.set(k, Math.imul((extra.get(k) || 2166136261) ^ h, 16777619));
       let set = blockedAt.get(k);
@@ -2555,15 +2568,22 @@ const Sofia3D = (() => {
       const list = groups.get(k) || [];
       /* a square is stale when a road under it moved or a building on it
          changed; the signature is what the square was built from */
-      let h = 2166136261;
-      for (let z = cz - 2; z <= cz + CHUNK + 1; z++) for (let x = cx - 2; x <= cx + CHUNK + 1; x++) {
-        const v = x >= 0 && z >= 0 && x < N && z < N ? g.road[g.idx(x, z)] : 0;
-        h = Math.imul(h ^ v, 16777619);
+      if (roadHashRevision !== g.roadRevision) { roadHashes.clear(); roadHashRevision = g.roadRevision; }
+      let h = roadHashes.get(k);
+      if (h === undefined) {
+        h = 2166136261;
+        for (let z = cz - 2; z <= cz + CHUNK + 1; z++) for (let x = cx - 2; x <= cx + CHUNK + 1; x++) {
+          const v = x >= 0 && z >= 0 && x < N && z < N ? g.road[g.idx(x, z)] : 0;
+          h = Math.imul(h ^ v, 16777619);
+        }
+        roadHashes.set(k, h);
       }
       const c = chunkRec(k);
       /* the street layer carries the contact shadows, so it is stale when a
          wall appears beside it as well as when a road moves */
-      const gsig = Math.imul(h ^ (extra.get(k) || 0) ^ (blockOlder(k, blockTiles, N) | 0), 16777619);
+      const blockedHash = blockedHashes.get(k);
+      const old = blockedHash ? Math.imul(blockedHash.sum ^ blockedHash.xor ^ blockedHash.count, 16777619) : 0;
+      const gsig = Math.imul(h ^ (extra.get(k) || 0) ^ old, 16777619);
       if (c.gsig !== gsig) {
         buildStreet(c, k, roadAt, paved, blocked);
         c.gsig = gsig;
@@ -5409,7 +5429,7 @@ const Sofia3D = (() => {
     get walkPose(){return firstPerson()?SofiaWalk.pose:null;},
     rebuild(force) {
       if (!gl) return;
-      if (force) for (const c of chunks.values()) { c.sig = null; c.gsig = null; }
+      if (force) { roadHashRevision = -1; roadHashes.clear(); for (const c of chunks.values()) { c.sig = null; c.gsig = null; } }
       build();
     },
     set onTap(fn) { onTap = fn; },
