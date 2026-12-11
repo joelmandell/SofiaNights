@@ -63,9 +63,11 @@ close(busOpacity({source:'stale',handoffOpacity:.37}),1,'actual bus opacity owne
 close(busOpacity({source:'sim',handoffOpacity:.58}),1,'actual bus opacity owner faded a simulated bus');
 const glSource=fs.readFileSync(pathModule.join(root,'game/js/render3d.js'),'utf8');
 const canvasSource=fs.readFileSync(pathModule.join(root,'game/js/render.js'),'utf8');
+const tramSource=fs.readFileSync(pathModule.join(root,'game/js/trams.js'),'utf8');
 assert(glSource.includes('opacity:Number.isFinite(t.handoffOpacity)?t.handoffOpacity:1'),'actual WebGL tram collector lost handoff alpha');
 assert(glSource.includes('packFadeEmission(target[i],q.opacity)'),'actual WebGL actor fade pass does not carry tram alpha');
 assert(canvasSource.includes('c.globalAlpha*=opacity'),'actual Canvas tram path does not apply handoff alpha');
+assert(/source:\s*'sim',[\s\S]{0,100}handoffOpacity:1/.test(tramSource),'simulated tram opacity is not held solid through source changes');
 
 console.log('Staged live/sim handoff tests passed:',{
   serialLiveIn:true,truthfulStaleLabel:true,serialLiveOut:true,

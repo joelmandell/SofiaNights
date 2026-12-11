@@ -6,7 +6,7 @@
 const WalkCamera = (() => {
   // Presentation preference is deliberately isolated from the gameplay save.
   const MOTION_PREFERENCE_KEY='sofianights.preference.reducedMotion.v1';
-  const RAD=Math.PI/180, EYE=WorldScale.eyeHeight, STRIDE=WorldScale.toTiles(WorldScale.strideMetres), MAX_PENDING=STRIDE*4, SENSOR_STALE_MS=3000;
+  const RAD=Math.PI/180, EYE=WorldScale.eyeHeight, STRIDE=WorldScale.toTiles(WorldScale.strideMetres), MANUAL_TAP=WorldScale.toTiles(1.5), MAX_PENDING=MANUAL_TAP*4, SENSOR_STALE_MS=3000;
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const delta=(a,b)=>wrap(b-a);
@@ -92,7 +92,7 @@ const WalkCamera = (() => {
       manualStep(dir){
         if(!active)return false;
         const sign=Math.sign(Number(dir)||0);if(!sign)return false;
-        pending=clamp(pending+sign*STRIDE,-MAX_PENDING,MAX_PENDING);return true;
+        pending=clamp(pending+sign*MANUAL_TAP,-MAX_PENDING,MAX_PENDING);return true;
       },
       steps(n){
         // Native counters can deliver batches after a pause. Never replay a

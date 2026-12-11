@@ -9,7 +9,9 @@ const GRID = 96;
 // Centralise existing dimensions without migrating saves or changing road masks.
 const WorldScale = Object.freeze({
   metresPerTile:25, eyeHeight:.208, strideMetres:.75, walkingRadius:.075,
-  manualWalkMetresPerSecond:1.6, stepWalkMetresPerSecond:2.2,
+  // Manual virtual movement should respond promptly on touch screens; this is
+  // presentation locomotion and does not change the real step reward ledger.
+  manualWalkMetresPerSecond:4.2, stepWalkMetresPerSecond:3.6,
   pedestrianMeshScale:.245,
   vehicleHeightFactors:Object.freeze({sedan:1.1,hatch:1.08,taxi:1.1,police:1.1,van:1.20,semi:1.35,bus:1.85,trolleybus:1.85,tram:1}),
   toTiles(m){return m/this.metresPerTile;},

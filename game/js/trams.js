@@ -222,7 +222,10 @@ const Trams = (() => {
         x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
         speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
-        source: 'sim',distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:typeof SofiaLive!=='undefined'&&SofiaLive.simOpacity?SofiaLive.simOpacity('tram',tr.route.num):1
+        // Keep coaches fully opaque while the service source changes. The
+        // source selector already guarantees one representation per line;
+        // alpha fades made the same physical tram appear to flicker.
+        source: 'sim',distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:1
       };
       if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
     }
