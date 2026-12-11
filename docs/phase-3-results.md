@@ -170,3 +170,16 @@ The restored source at `dd666ce501206656ab713eda7fca397c98d08262` passed both
 jobs in hosted quality run [48711285509](https://github.com/joelmandell/SofiaNights/actions/runs/48711285509).
 The 127 startup overlap baseline is still present by design pending a
 multi-seed safe solution.
+
+### Simulated tram identity follow-up (11 December 2026)
+
+The production `Trams.list()` snapshot now exposes a stable `id` and
+`vehicleId`, plus the source-backed route ID and clipped run ID, for each
+simulated tram. IDs derive from the generated GTFS route ID and stable path/run
+slot, not the current array order or presentation frame. A real-module contract
+checks all 84 current simulated trams have unique IDs and that every ID stays
+unchanged across movement updates. Tram stop-event/partial-feed, admission,
+live occupancy, traffic and boarding contracts pass, and the full Chromium
+game suite reports 201 passed with no page errors. This closes the missing
+snapshot identity item only; live vehicle keys, source transitions and the
+startup bus overlaps remain open.

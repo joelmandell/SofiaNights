@@ -115,6 +115,9 @@ const Trams = (() => {
       for(const [index,p] of r.paths.entries()){
         const n=Math.max(1,Math.min(MAX_PER_DIR,Math.round(p.len/SPACING)));
         for(let i=0;i<n;i++)fleet.push({
+          id:`tram:sim:${r.id}:${index}:${i}`,
+          vehicleId:`tram:sim:${r.id}:${index}:${i}`,
+          routeId:r.id,runId:`${r.id}:${index}`,
           route:r,path:p,dir:index%2===0?1:-1,
           s:p.len*((((i+.5)/n)+r.phase)%1),travelDistance:0,dwell:0,at:null,
           speed:SPEED*(.9+.2*((i*37+index*11)%7)/7)
@@ -122,7 +125,7 @@ const Trams = (() => {
       }
       if(r.paths.length===1&&r.paths[0].len>=24){
         const p=r.paths[0];
-        fleet.push({route:r,path:p,dir:-1,s:p.len*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
+        fleet.push({id:`tram:sim:${r.id}:reverse`,vehicleId:`tram:sim:${r.id}:reverse`,routeId:r.id,runId:`${r.id}:reverse`,route:r,path:p,dir:-1,s:p.len*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
       }
     }
   }
@@ -218,6 +221,7 @@ const Trams = (() => {
       if(served.has(String(tr.route.num)))continue;
       const p = pointAt(tr.path, tr.s);
       const snapshot={
+        id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
         x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,

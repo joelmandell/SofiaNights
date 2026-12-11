@@ -4252,3 +4252,16 @@ Downloaded the published APK and verified its SHA-256 against the attached
 checksum: `4b73186c0fcb7d91da496a7b1fbab3cf71f63608b2f80981a3c8907554731dc2`.
 The attached source SHA is `a09d0537ad1e0c6ae91e24771a5d644362eea95f`, matching
 the pushed manifest-correction commit.
+
+#### Phase 3 simulated tram identity snapshot (11 December 2026)
+
+Added deterministic `id`/`vehicleId`, source route ID and clipped run ID to
+simulated `Trams.list()` rows. The vehicle key is derived from the bundled GTFS
+route and path/run slot, so camera reads and movement updates do not replace
+actor identity. `node tools/test-tram-stop-events.js` verifies all 84 current
+simulated trams have unique IDs and retain them after movement; the partial
+feed, stop callback, live occupancy, tram admission, traffic and boarding
+contracts also pass. `python3 tools/test-game.py` reports 201 passed, 0 failed
+and no page errors, with live 3D tram and fleet scenes rendered under
+Chromium/SwiftShader. This addresses snapshot IDs only: live-service stable-key
+continuity and Phase 3 safety, route, crowd and performance gates remain open.
