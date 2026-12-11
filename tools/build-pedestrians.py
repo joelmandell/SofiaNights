@@ -94,6 +94,13 @@ def validate(path: Path) -> dict:
     return {"triangles": tris, "joints": len(skin["joints"]), "bytes": path.stat().st_size}
 
 
+def triangle_target(entry: dict) -> int:
+    target = entry.get("triangle_target", TARGET_TRIANGLES)
+    if isinstance(target, bool) or not isinstance(target, int) or not (1 <= target <= MAX_TRIANGLES):
+        raise ValueError("triangle_target must be an integer from 1 to %d" % MAX_TRIANGLES)
+    return target
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--catalogue", default=str(CATALOGUE))
@@ -115,6 +122,13 @@ def main() -> int:
     for entry in catalogue["pedestrians"]:
         actor_id = entry["id"]
         if wanted and actor_id not in wanted:
+            continue
+        try:
+            target_triangles = triangle_target(entry)
+        except ValueError as exc:
+            failures += 1
+            report["results"][actor_id] = {"status": "failed", "error": str(exc)}
+            print("FAILED", actor_id, exc, flush=True)
             continue
         target = out / (actor_id + ".glb")
         key = actor_id
@@ -151,7 +165,7 @@ def main() -> int:
             source_triangles = triangle_count(raw)
             if source_triangles < 1:
                 raise ValueError("empty high-poly source")
-            ratio = min(1.0, TARGET_TRIANGLES / source_triangles)
+            ratio = min(1.0, target_triangles / source_triangles)
             simplify = subprocess.run(
                 GLTFPACK + ["-i", str(raw), "-o", str(optimized), "-si", f"{ratio:.8f}",
                             "-se", "0.05", "-sp", "-sv", "-kn", "-ke", "-noq", "-af", "0"],

@@ -76,6 +76,7 @@
     },
     {
       "id": "ped-summer-03",
+      "triangle_target": 2950,
       "season": "summer",
       "winter": false,
       "sex": "female",
@@ -112,6 +113,7 @@
     },
     {
       "id": "ped-summer-04",
+      "triangle_target": 2950,
       "season": "summer",
       "winter": false,
       "sex": "female",

@@ -120,6 +120,7 @@ jobs:
           node tools/test-imported-actors.js
           node tools/test-wheel-ranges.js
           node tools/phase2-inventory.js
+          python3 tools/test-pedestrian-target.py
           python3 -m py_compile tools/actor_export.py tools/build-pedestrians.py tools/normalize-skinned-glb.py tools/peds/human.py tools/cars/vehicle.py
       - name: Install browser for visual smoke
         run: |
