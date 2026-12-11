@@ -28,12 +28,18 @@ async def main():
   }""")
   report['spawn']=spawn;await page.screenshot(path=str(OUT/'walk-spawn-mobile.png'))
   if spawn['nearestBuilding']<.35: raise AssertionError(f'first-person spawn hugs a building facade: {spawn}')
+  await page.evaluate("""() => {window.__routePlanCalls=0;window.__pedRoute=__sn.renderer.pedRoute;__sn.renderer.pedRoute=function(...args){window.__routePlanCalls++;return __pedRoute.apply(this,args);};}""")
   await page.select_option('#walk-view-destination',value='nevsky')
   await page.wait_for_timeout(250)
   route=await page.evaluate("({nav:SofiaWalk.pose.navigation,status:document.querySelector('#walk-view-route').textContent,visible:!document.querySelector('#walk-view-route').hidden})")
   report['wayfinding']=route
   if not route['visible'] or not route['nav'] or not route['nav']['reachable']:
    raise AssertionError(f'Nevsky Cathedral did not produce visible safe route guidance: {route}')
+  await page.evaluate("() => {window.__routePlansBeforeMutation=window.__routePlanCalls;__sn.game.citizenRevision++;SofiaWalk.update(.016);}")
+  routePlans=await page.evaluate('({before:window.__routePlansBeforeMutation,after:window.__routePlanCalls,reachable:SofiaWalk.pose.navigation.reachable})')
+  report['buildingRevisionReplan']=routePlans
+  if routePlans['after']<=routePlans['before'] or not routePlans['reachable']:
+   raise AssertionError(f'first-person route did not replan after a building-world revision: {routePlans}')
   await page.screenshot(path=str(OUT/'walk-wayfinding-mobile.png'))
   await page.evaluate("() => {LANG='bg';__sn.UI.refreshFirstPerson();}")
   localized=await page.locator('#walk-view-destination option').first.text_content()

@@ -757,7 +757,7 @@ const Sofia3D = (() => {
       onTrack:(a,b)=>renderer.onTrack(a,b),
       frontage:(a,b)=>StreetGeometry.frontage(a,b),
       pedestrianAt:(a,b,r)=>pedestrianCameraBlocked(renderer,a,b,r),
-      walkRouteRevision:()=>game.roadRevision,
+      walkRouteRevision:()=>`${game.roadRevision}:${game.citizenRevision||0}`,
       walkRoute(from,target){
         let anchors=[];
         for(let radius=0;radius<=4&&!anchors.length;radius+=.25){
@@ -772,7 +772,7 @@ const Sofia3D = (() => {
         }
         for(const anchor of anchors){
           const path=renderer.pedRoute(from,anchor.x,anchor.y,routeClear);
-          if(path.length)return {path,anchor,revision:game.roadRevision};
+          if(path.length)return {path,anchor,revision:`${game.roadRevision}:${game.citizenRevision||0}`};
         }
         return null;
       },
