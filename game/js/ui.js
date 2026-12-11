@@ -1277,7 +1277,7 @@ const UI = {
     const bind=(id,dir)=>{
       const b=$(id),source=e=>'button:'+dir+':'+e.pointerId,started=new Map();
       b.addEventListener('pointerdown',e=>{e.preventDefault();started.set(e.pointerId,performance.now());try{b.setPointerCapture(e.pointerId);}catch(err){}inputs.set(source(e),dir);});
-      b.addEventListener('pointerup',e=>{const at=started.get(e.pointerId);started.delete(e.pointerId);inputs.release(source(e));if(at!==undefined&&performance.now()-at<280)SofiaWalk.manualStep(dir);});
+      b.addEventListener('pointerup',e=>{const at=started.get(e.pointerId);started.delete(e.pointerId);inputs.release(source(e));if(at!==undefined&&performance.now()-at<500)SofiaWalk.manualStep(dir);});
       for(const ev of ['pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{started.delete(e.pointerId);inputs.release(source(e));});
     };
     bind('#walk-view-forward',1);bind('#walk-view-back',-1);

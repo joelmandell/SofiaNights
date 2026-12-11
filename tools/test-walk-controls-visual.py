@@ -47,16 +47,16 @@ async def main():
   report.update({'before':before,'afterHold':mid,'heldSeconds':1.5,'distanceTiles':held})
   await page.screenshot(path=str(OUT/'walk-held-arrow-mobile.png'))
   # A legal route can end early at a junction/collision boundary even when
-  # the selected initial path was clear; require at least 2.5 m of progress
-  # (far above the reported near-stationary behavior) over this 1.5 s sample.
-  if held<.10: raise AssertionError(f'held arrow moved only {held:.3f} tiles in 1.5 seconds: before={before} after={mid}')
+  # the selected initial path was clear; require over 8 m of progress during
+  # this 1.5 s sample to keep held-arrow movement brisk and measurable.
+  if held<.34: raise AssertionError(f'held arrow moved only {held:.3f} tiles in 1.5 seconds: before={before} after={mid}')
   # Reset on the same safe point, turn around and test a quick backward tap.
   await page.evaluate("""({x,y,h})=>{__sn.UI.exitFirstPerson();Sofia3D.cam.tx=x;Sofia3D.cam.tz=y;Sofia3D.cam.yaw=-(h+Math.PI);__sn.UI.enterFirstPerson();}""",{'x':fixture['x'],'y':fixture['y'],'h':fixture['heading']})
   await page.wait_for_function('Sofia3D.firstPerson',timeout=5000)
   await page.evaluate("h=>SofiaWalk.heading(((h+Math.PI)*180/Math.PI+360)%360,'native',performance.now())",fixture['heading'])
   await page.wait_for_timeout(300)
   await page.evaluate("""() => {window.__manualTapCount=0;const original=SofiaWalk.manualStep;SofiaWalk.manualStep=function(d){window.__manualTapCount++;return original.call(SofiaWalk,d);};}""")
-  backButton=page.locator('#walk-view-back'); await backButton.click()
+  backButton=page.locator('#walk-view-back'); box=await backButton.bounding_box(); await page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2); await page.mouse.down(); await page.wait_for_timeout(350); await page.mouse.up()
   tapCount=await page.evaluate('window.__manualTapCount'); tapBefore=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y})'); await page.wait_for_timeout(1500)
   tapAfter=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y,blocked:SofiaWalk.pose.blocked,pending:SofiaWalk.pose.pending,speed:SofiaWalk.pose.speed})')
   backwards=((tapAfter['x']-tapBefore['x'])**2+(tapAfter['y']-tapBefore['y'])**2)**.5

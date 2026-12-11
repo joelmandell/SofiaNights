@@ -4429,3 +4429,11 @@ rain and storm, while clear and snow retained stars. Captures and the report
 are in `dist/visual/storm-sky/`; inspected `clear-1-graded.png`. This verifies
 cross-view star visibility only, not full weather parity, mobile GPU behavior,
 or Phase 5 completion.
+
+#### Interim walking, transit and material fix / beta.8 candidate (11 December 2026)
+
+First-person arrows now move at 6.5 m/s, and pointer presses up to 500 ms queue a bounded 6 m step (up from 4.9 m/s, 280 ms and 4 m). This addresses brief mobile taps that previously fell just outside the narrow tap window. Production Chromium/SwiftShader mobile test measured 0.3748 tiles (about 9.4 m) over a 1.5 s held press and 0.2028 tiles over the 350 ms reverse press; no page errors. `node tools/test-walk.js` and `python3 tools/test-walk-controls-visual.py` passed. Pedometer rewards remain independently owned by `Steps`.
+
+The 50-material/10-minute giveaway is already in the current branch; `node tools/test-material-gift.js` passed first-grant timing, save/reload, three-interval offline catch-up and legacy-save delay. Public buses and trams remain opaque in both renderers through live/simulated source handoff. The current Chromium controlled-alpha visual test passed with alpha forced to 0.42: presentation remained alpha 1, with zero traffic fade vertices/decal fade items and no WebGL/browser errors. `node tools/test-render3d-fade.js` and `python3 tools/test-bus-stop-source-visual.py` passed. This verifies the software-rendered browser path; it does not claim that a particular Android GPU reproduces or resolves the user’s observed transient.
+
+Prepared the next unused version 3.28.0-beta.8 / Android versionCode 62 because beta.4 and beta.7 are immutable published releases. The targeted traffic replay passed (78 cars, 153 buses, 84 trams, 9,156/9,156 bus road-clear samples, zero off-road car/bus samples, max car stuck time 29.6 seconds). Full hosted contract/visual gates, signed APK, publication and artifact verification are pending.
