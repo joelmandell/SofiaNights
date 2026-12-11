@@ -4352,3 +4352,9 @@ The run used Chromium/SwiftShader; no Android emulator or device was used.
 Phase 3 and the full Phase 2–6 roadmap remain incomplete. Bus startup overlap,
 live vehicle identity continuity, wider traffic safety/liveness and remaining
 Phase 4–6 work are still outstanding.
+
+Beta.7 status was also summarized on the requested GitHub tracking issues:
+[Phase 3 issue comment](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7619832484)
+and
+[Phase 4 issue comment](https://github.com/joelmandell/SofiaNights/issues/12#issuecomment-7619833099).
+Neither issue was closed; both phases remain active.
