@@ -129,30 +129,25 @@ traffic progression regression, so the candidate is rejected and not
 integrated. The startup-overlap defect remains open; a safe, service-preserving
 schedule is still needed.
 
-### Integrated startup clearance candidate (11 December 2026)
+### Multi-seed startup-spacing candidate review (11 December 2026; rejected)
 
-The current `phase3/living-traffic` branch applies deterministic bounded bus
-spacing at initialization. It retains all initial actor IDs and route coverage,
-uses the first trolleybus as a stable departure anchor, and clears all 153 bus
-footprints. `tools/diagnose-bus-startup-overlaps.js` now exits nonzero on any
-remaining overlap and is included in both quality and signed APK CPU workflows.
-The full traffic regression and real boarding safety contracts pass.
+The bounded bus-spacing implementation at `86a33c0` cleared the baseline 127
+initial SAT overlap pairs and passed traffic, boarding, hosted CPU contracts,
+and hosted/browser visual verification. A matched 300-second replay across four
+controlled car-spawn scenarios (default, 1, 8099, 5170) found bus-bus contact
+samples lower in every scenario (about 35–51%) and zero off-road sampled poses.
+It also increased unique car-tram contact pairs in three scenarios (324→320,
+329→377, 348→387, 273→314), increased red-line samples in one (82→88), and in
+one scenario reduced travel 6.0%, increased delay 6.2%, and reduced junction
+clearances 5.1%. Since the traffic-flow and crossing results vary and include
+safety regressions, this candidate is rejected despite its improved bus-bus
+spacing. The minimal-offset alternative leaves one crossing trolleybus overlap.
 
-Matched 300-second baseline/candidate replay: bus-bus overlap samples 5,603 →
-3,090; car-bus 1,951 → 1,618; bus-tram 906 → 675; red-line samples 63 → 43.
-Car travel 6,519 → 6,620 tiles, delay 12,430 → 12,252 seconds, junction
-clearances 1,399 → 1,402; all sampled road poses clear and every initial car,
-bus and tram ID is unchanged. The candidate replay ended with 143 buses versus
-144 at baseline, so service lifecycle variation still needs multi-seed review.
-Full local CPU contracts passed; Chromium game suite passed 201/201 with no
-page errors and the 28-scene offline mobile-sized visual smoke passed. The
-transit closeups use Chromium/SwiftShader. This does not establish Android GPU
-performance, comprehensive collision freedom, or Phase 3 completion.
-
-Hosted quality run [48707467074](https://github.com/joelmandell/SofiaNights/actions/runs/48707467074)
-passed both CPU contracts and browser visual jobs at source
-`86a33c056768b5b164d342bbc5b7d010919510a6`. A tiny offset-to-base tie-break
-trial was rejected because one crossing trolleybus overlap remained. The
-integrated code and the strict zero-overlap gate are pushed to
-`phase3/living-traffic`; the progress summary is recorded in
-[issue #11](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7609112657).
+The driver change and the strict zero-overlap CI gate were reverted on the
+Phase 3 branch. The current startup-overlap diagnostic is again descriptive;
+current code still has the known initial fleet overlap. The hosted run
+[48707467074](https://github.com/joelmandell/SofiaNights/actions/runs/48707467074)
+passed for the candidate commit but is not evidence that the restored current
+branch passed that workflow revision or that the candidate is safe. No version
+bump/release was made. Continue with a spacing or dispatch strategy that
+preserves car-tram safety and progress across the full fleet.

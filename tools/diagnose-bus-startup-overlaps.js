@@ -24,9 +24,4 @@ for(let i=0;i<buses.length;i++)for(let j=i+1;j<buses.length;j++){
 return {buses:buses.length,overlapPairs:pairs.length,counts,routesWithOverlaps:[...new Set(pairs.flatMap(p=>[p.routeA,p.routeB]))].length,examples:pairs.slice(0,12)};
 `);
 
-const result=diagnose();
-process.stdout.write(JSON.stringify(result,null,2)+'\n');
-if(result.overlapPairs!==0){
-  process.stderr.write(`Initial simulated bus fleet has ${result.overlapPairs} overlapping pair(s).\n`);
-  process.exitCode=1;
-}
+process.stdout.write(JSON.stringify(diagnose(),null,2)+'\n');

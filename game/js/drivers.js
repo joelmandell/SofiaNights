@@ -1431,51 +1431,9 @@ const Drivers = (() => {
       const network=busNetworkReturn(path);
       if(network){path.returnPath=network;network.returnPath=path;}
     }
-    /* Bus route runs share many corridors, so identical fractional departures
-       can place full vehicle bodies on top of each other before the first
-       simulation step. Keep IDs/slots stable, retain the first trolleybus as
-       the boarding-test/service anchor, and choose a nearby clear pose for
-       the remaining initial vehicles. */
-    const placed=[];
     for(const path of busRoutes){
       const count=path.len>45?2:1;
-      for(let slot=0;slot<count;slot++){
-        const base=path.len*(slot+.35)/count,bus=createBus(path,slot,0,base),size=VehicleGeometry.size(path.kind);
-        if(bus.id==='sim:trolleybus:1:0:0:0:0'){buses.push(bus);placed.push(bus);continue;}
-        let best=base,bestCost=Infinity;
-        for(let sample=0;sample<41;sample++){
-          const offset=(sample-20)*.1;
-          bus.s=Math.max(.15,Math.min(path.len-.15,base+offset));const p=placeBus(bus);
-          if(!roadClear(bus.kind,p.x,p.y,p.ang))continue;
-          let cost=0;
-          for(const other of placed){const q=placeBus(other),distance=Math.hypot(p.x-q.x,p.y-q.y),os=VehicleGeometry.size(other.kind);
-            if(vehicleFootprintsOverlap(bus.kind,p,other.kind,q))cost+=10000;
-            const gap=(size.l+os.l)*.5+.25;if(distance<gap)cost+=(gap-distance)**2*20;
-          }
-          if(cost<bestCost){bestCost=cost;best=bus.s;}
-        }
-        bus.s=best;buses.push(bus);placed.push(bus);
-      }
-    }
-    const overlapCount=actor=>{const p=placeBus(actor);let n=0;for(const other of buses)if(other!==actor&&vehicleFootprintsOverlap(actor.kind,p,other.kind,placeBus(other)))n++;return n;};
-    for(let pass=0;pass<4;pass++){
-      let changed=false;
-      for(const actor of buses){
-        if(actor.id==='sim:trolleybus:1:0:0:0:0')continue;
-        const before=overlapCount(actor);if(!before)continue;
-        let bestS=actor.s,best=before;
-        for(let step=1;step<=80;step++){
-          for(const d of [-step*.1,step*.1]){
-            const s=actor.s+d;if(s<.15||s>actor.r.len-.15)continue;
-            const p=placeBus({...actor,s});if(!roadClear(actor.kind,p.x,p.y,p.ang))continue;
-            const old=actor.s;actor.s=s;const n=overlapCount(actor);actor.s=old;
-            if(n<best){best=n;bestS=s;}
-          }
-          if(best===0)break;
-        }
-        if(best<before){actor.s=bestS;changed=true;}
-      }
-      if(!changed)break;
+      for(let i=0;i<count;i++)buses.push(createBus(path,i,0,path.len*(i+.35)/count));
     }
   }
 
