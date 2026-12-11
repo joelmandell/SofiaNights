@@ -126,6 +126,7 @@ jobs:
       - name: Visual regression gate
         run: |
           python tools/test-game.py
+          python tools/test-step-opt-out-visual.py
           python tools/test-visual.py
           python tools/test-webgl-context-loss.py
           python tools/test-reduced-flash-visual.py

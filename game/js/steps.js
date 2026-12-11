@@ -158,6 +158,9 @@ const Steps = {
     n = Math.floor(n || 0);
     /* a counter that jumps by thousands is a reboot or a bad read, not a walk */
     if (n <= 0 || n > 4000) return 0;
+    // A native callback can arrive just after stop() detached the sensor.
+    // Disabled tracking must not change the reward ledger or camera input.
+    if (!this.on) return 0;
     const granted=this.grant(n);
     if(granted&&this.on&&this.onStep){try{this.onStep(granted);}catch(e){console.warn(e);}}
     return granted;

@@ -4108,3 +4108,20 @@ Current post-rollback source `dd666ce501206656ab713eda7fca397c98d08262` passed
 hosted quality run [48711285509](https://github.com/joelmandell/SofiaNights/actions/runs/48711285509),
 including both CPU contracts and browser visual job. This validates the restored
 branch; it does not resolve the startup overlap or complete Phase 3.
+
+#### Phase 4 delayed step callback guard (11 December 2026)
+
+`Steps.update()` now ignores validated sensor batches while step tracking is
+disabled. This prevents a native callback already queued during `stop()` from
+changing the reward ledger, saved step state, or walking camera after opt-out.
+Direct `Steps.grant()` remains available for explicitly authorized reward
+actions. The walk contract now snapshots resources, counters and save calls
+around a late callback. A focused Chromium scenario enables tracking in the
+actual walk panel, accepts a step batch, disables tracking, and delivers a late
+bridge callback; all reward/save fields remain unchanged and no page errors are
+reported. `node tools/test-walk.js`, `node tools/test-save.js`,
+`python3 tools/test-game.py` (201 passed, 0 failed), the focused opt-out visual
+scenario and `python3 tools/test-visual.py` (28 scenes) pass locally. This fixes
+the disabled-session race only; session-generation fencing for a stale callback
+that arrives after a rapid disable/re-enable remains future work. No release was
+created for this scoped fix.
