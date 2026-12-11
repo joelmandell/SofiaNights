@@ -4085,3 +4085,21 @@ walk input improvements are already in beta.4/beta.5. No release or version
 bump was made for this rejected startup-spacing candidate. Current Phase 3
 source is restored to the pre-candidate traffic code; continue with a strategy
 that reduces bus overlap without increasing car-tram contact risk.
+
+#### Bus-spacing candidate rollback (11 December 2026)
+
+Further matched 300-second traffic replays varied deterministic car seeds by
+adding a scenario offset to the car creation seed in isolated baseline/candidate
+snapshots. Across four scenarios, bus-bus contact samples fell 35–51%, but the
+candidate raised unique car-tram pairs in three scenarios (324→320, 329→377,
+348→387, 273→314), raised red-line samples in one (82→88), and in one case
+lowered travel 6.0%, increased delay 6.2% and reduced junction clearances 5.1%.
+These mixed safety/flow regressions reject the startup-spacing implementation.
+The baseline source was restored and the strict zero-overlap workflow invocation
+removed in commit `8538b49`; the original 127/153 startup overlap diagnostic
+remains reproducible. Following rollback, `test-traffic.js` and
+`test-boarding-safety.js` pass (9,156 sampled buses on road, maxStuck 29.6 s).
+The candidate's hosted quality pass at `86a33c0` is historical evidence only;
+no APK or version bump was made. Correction posted to
+[Phase 3 issue #11](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7609528688).
+The startup overlap remains an open blocker pending a no-regression strategy.

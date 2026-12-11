@@ -151,3 +151,17 @@ passed for the candidate commit but is not evidence that the restored current
 branch passed that workflow revision or that the candidate is safe. No version
 bump/release was made. Continue with a spacing or dispatch strategy that
 preserves car-tram safety and progress across the full fleet.
+
+### Rollback after multi-seed traffic review (11 December 2026)
+
+Restored baseline bus placement in commit `8538b49` after the bounded spacing
+candidate raised unique car-tram pairs in three of four matched scenarios,
+raised red-line samples in one, and reduced traffic progression in another.
+The candidate was never released. Its strict zero-overlap workflow step was
+removed; `tools/diagnose-bus-startup-overlaps.js` remains descriptive and
+reproduces 127 overlapping pairs among 153 buses. Post-rollback
+`test-traffic.js` and `test-boarding-safety.js` pass, including 9,156 on-road
+bus samples and maxStuck 29.6 s. The browser suite and candidate's hosted CI
+success do not negate the replay regressions. The owner was updated in
+[issue #11](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7609528688).
+The initial bus overlap remains unresolved and no release was made.
