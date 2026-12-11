@@ -4327,3 +4327,28 @@ and traffic contracts pass. The full Chromium game suite reports 201 passed,
 0 failed and no page errors. Repeating the three mobile Chromium visual checks
 passes held/tap walking, a real street crossing and 0.42-alpha bus/tram source
 handoffs with opaque presentation. A corrected beta.7 workflow run is pending.
+
+#### Beta.7 verification and publication (11 December 2026)
+
+The crossing visual regression failed on the earlier beta.7 run because it
+selected a crossing before camera entry, then measured against that stale
+approach after first-person spawn. CI capture showed the camera at the tram
+stop and the movement test stopped short of its pre-entry planned distance.
+Updated the fixture to choose a legal street crossing from the active camera
+spawn, with controlled dynamic traffic and pedestrian actors. The revised
+Chromium crossing capture completes the admitted crossing without page errors.
+
+Hosted workflow [48775643361](https://github.com/joelmandell/SofiaNights/actions/runs/48775643361)
+passed all contract checks, the Chromium visual suite, live-feed smoke check,
+and signed APK verification. Published immutable release
+[SofiaNights 3.28.0-beta.7](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.7)
+at source `aa4a449febc5f51be9b12d5e21b1cfee375bb900`. Downloaded release APK
+SHA-256 is `745c0dee8a50a9ccb1ffa021c465f31bc4b537b4c9719371880a7cd22cf7e32d`;
+the attached checksum verifies. APK metadata reports versionCode 61 and
+versionName `3.28.0-beta.7`; zipalign and v1/v2/v3 signature checks pass with
+the established signer fingerprint
+`908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`.
+The run used Chromium/SwiftShader; no Android emulator or device was used.
+Phase 3 and the full Phase 2–6 roadmap remain incomplete. Bus startup overlap,
+live vehicle identity continuity, wider traffic safety/liveness and remaining
+Phase 4–6 work are still outstanding.
