@@ -244,3 +244,24 @@ integrated. The current production baseline remains green in
 `node tools/test-traffic.js` and `node tools/test-boarding-safety.js`, with
 9,156/9,156 bus road-clear samples, zero off-road buses, and max stuck 29.6 s.
 This trial is not traffic-flow evidence or a Phase 3 fix.
+
+### Off-board departure-staging candidate audit (11 December 2026; rejected)
+
+Inspected the preserved candidate snapshot in
+`dist/bus-departure-schedule-trial/` (based on source commit
+`b8382f565952d81b79c2722a5b767ee3dd19b69f`). Its startup scheduler hides any
+bus whose initialized pose overlaps an earlier bus, leaves that vehicle at its
+stored route distance without advancing it, then admits it directly at that
+route pose once a timer and clearance check pass. A fresh candidate-module
+snapshot reports 153 fleet identities, 65 staged buses, 88 visible buses and
+47 route runs with staged service after the first 0.001-second update. No depot
+geometry or path to the board is represented, so admission is an unmodeled
+appearance at a saved route coordinate; the staged fleet is also omitted from
+the shared visible/collision snapshot. This violates service visibility and
+continuous route-state requirements even though identities remain allocated.
+
+The candidate's `node tools/test-traffic.js` and
+`node tools/test-boarding-safety.js` both pass, but neither establishes that all
+153 services are present at startup or that an off-board journey is modeled.
+The candidate is rejected; no production files changed. Startup overlap and
+safe, fully visible route dispatch remain open.

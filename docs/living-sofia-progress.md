@@ -4667,3 +4667,17 @@ crowd and rush-hour stress, and the remaining Phase 3–5 gates.
 
 Implementation commit: `df58f5a` (`feat: estimate citywide resident activity`)
 on `phase3/living-traffic`; it remains local pending completion of a phase gate.
+
+#### Phase 3 off-board departure-staging candidate audit (11 December 2026; rejected)
+
+Reviewed the preserved `dist/bus-departure-schedule-trial/` candidate based on
+`b8382f565952d81b79c2722a5b767ee3dd19b69f`. The scheduler hid colliding buses
+until a delayed clearance check, then inserted them at their stored route
+coordinate without modeling a depot or route onto the board. The actual
+candidate module retained all 153 IDs but staged 65, leaving only 88 visible
+after a 0.001-second update; 47 route runs had staged service. The candidate's
+traffic and boarding contracts passed, but they do not detect this missing
+initial service or unmodeled route entry. This conflicts with the shared actor
+snapshot and service-visibility requirements, so it remains isolated and
+rejected. No production transport source changed. Evidence/details:
+`docs/phase-3-results.md`, “Off-board departure-staging candidate audit.”
