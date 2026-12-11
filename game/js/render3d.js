@@ -2584,7 +2584,10 @@ const Sofia3D = (() => {
          wall appears beside it as well as when a road moves */
       const blockedHash = blockedHashes.get(k);
       const old = blockedHash ? Math.imul(blockedHash.sum ^ blockedHash.xor ^ blockedHash.count, 16777619) : 0;
-      const gsig = Math.imul(h ^ (extra.get(k) || 0) ^ old, 16777619);
+      // Ground depends on road cells and building footprint occupancy. Building
+      // art, level and state changes belong to the city-layer signature above;
+      // they must not force a full street-layer rebuild.
+      const gsig = Math.imul(h ^ old, 16777619);
       if (c.gsig !== gsig) {
         buildStreet(c, k, roadAt, paved, blocked);
         c.gsig = gsig;
