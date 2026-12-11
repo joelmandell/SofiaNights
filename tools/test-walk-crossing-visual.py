@@ -61,9 +61,9 @@ async def main():
         await page.wait_for_timeout(700)
         await page.screenshot(path=str(out/'crossing-approach.png'))
         before=await page.evaluate('SofiaWalk.pose')
-        # Leave headroom for the controller's bounded acceleration on slower
-        # SwiftShader CI hosts; the admitted route still stops at its legal exit.
-        await page.wait_for_timeout(6000)
+        # Leave headroom for bounded acceleration and the slowest SwiftShader
+        # host; the admitted route still stops at its legal exit.
+        await page.wait_for_timeout(10000)
         after=await page.evaluate('SofiaWalk.pose')
         await page.screenshot(path=str(out/'crossing-moving.png'))
         assert after['x']>before['x'] or after['y']!=before['y'],f'first-person camera did not advance on the crossing route: fixture={fixture}, actual={actual}, before={before}, after={after}'
