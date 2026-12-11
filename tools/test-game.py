@@ -718,6 +718,24 @@ JS = r"""
   localStorage.setItem(SAVE_KEY, keepSave);
   g.load();
 
+  const cityChip = document.getElementById('city-chip');
+  ok('resident activity summary is keyboard accessible', cityChip.getAttribute('role') === 'button' &&
+     cityChip.tabIndex === 0 && cityChip.getAttribute('aria-haspopup') === 'dialog' &&
+     cityChip.getAttribute('aria-label') === T('citizen_activity_open'));
+  document.querySelectorAll('#modal-root .modal-back').forEach(back => back.click());
+  cityChip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  const residentPanel = document.querySelector('#modal-root .modal');
+  ok('resident activity panel explains representative scope', !!residentPanel &&
+     residentPanel.textContent.includes('routine representatives') && residentPanel.textContent.includes('simulated'));
+  residentPanel?.querySelector('.act')?.click();
+  const savedLanguage = LANG;
+  LANG = 'bg'; UI.setLang(); UI.openCitizenActivity();
+  const bgResidentPanel = document.querySelector('#modal-root .modal');
+  ok('resident activity panel is localized in Bulgarian', !!bgResidentPanel && bgResidentPanel.textContent.includes('симулирани') &&
+     cityChip.getAttribute('aria-label') === T('citizen_activity_open'));
+  bgResidentPanel?.querySelector('.act')?.click();
+  LANG = savedLanguage; UI.setLang();
+
   return R;
 }
 """

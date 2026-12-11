@@ -69,6 +69,11 @@ const UI = {
     $('#btn-center').innerHTML = I.target;
     $('#city-chip').innerHTML = `<div class="row"><span class="dot"></span><span id="chip-text">СОФИЯ · SREDETS</span></div>
       <div class="city-stats"><span id="chip-pop">${I.pop}0</span><span id="chip-happy">${I.happy}0%</span></div>`;
+    $('#city-chip').setAttribute('role', 'button');
+    $('#city-chip').setAttribute('tabindex', '0');
+    $('#city-chip').setAttribute('aria-haspopup', 'dialog');
+    $('#city-chip').setAttribute('aria-label', T('citizen_activity_open'));
+    $('#city-chip').title = T('citizen_activity_open');
   },
 
   refreshWeatherChip() {
@@ -102,6 +107,23 @@ const UI = {
     const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
     if(chip.innerHTML!==html)chip.innerHTML=html;
     chip.setAttribute('aria-label',label+' '+count);
+  },
+
+  openCitizenActivity() {
+    const agents = (this.r?.peds || []).filter(p => Number.isInteger(p.citizenSlot) && p.citizenLifecycle !== 'dormant' && p.citizenLifecycle !== 'retiring' && !p.gone);
+    const activityLabels = { home: 'citizen_activity_home', work: 'citizen_activity_work', errand: 'citizen_activity_errand', leisure: 'citizen_activity_leisure' };
+    const counts = { home: 0, work: 0, errand: 0, leisure: 0, other: 0 };
+    for (const p of agents) {
+      const period = typeof Citizens !== 'undefined' ? Citizens.period(this.g.t, p.citizenSlot) : null;
+      const key = activityLabels[p.routineActivity] ? p.routineActivity : period?.activity;
+      if (key && Object.prototype.hasOwnProperty.call(counts, key)) counts[key]++;
+      else counts.other++;
+    }
+    const detail = Object.entries(activityLabels).map(([key, label]) =>
+      `<div class="stat"><div class="k">${T(label)}</div><div class="v">${counts[key]}</div></div>`).join('');
+    const body = `<div class="m-sub">${T('citizen_activity_scope', { n: agents.length, population: Math.floor(this.g.pop) })}</div>` +
+      `<div class="stat-grid">${detail}<div class="stat"><div class="k">${T('citizen_activity_other')}</div><div class="v">${counts.other}</div></div></div>`;
+    this.modal({ title: T('citizen_activity_title'), body, actions: [{ label: T('close'), cls: 'primary' }] });
   },
 
   openTrams() {
@@ -275,6 +297,11 @@ const UI = {
     $('#btn-collect').addEventListener('click', () => this.collectAll());
     $('#end-turn').addEventListener('click', () => this.endTurn());
     $('#rival-chip').addEventListener('click', () => this.rivalPanel());
+    const cityChip = $('#city-chip');
+    cityChip.addEventListener('click', () => { SFX.click(); this.openCitizenActivity(); });
+    cityChip.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); SFX.click(); this.openCitizenActivity(); }
+    });
     $('#cats').addEventListener('click', e => {
       const b = e.target.closest('.cat'); if (b) this.setCat(b.dataset.cat);
     });
@@ -1453,6 +1480,9 @@ const UI = {
     this.renderCats();
     this.renderCards();
     this.refreshHUD();
+    const cityChip = $('#city-chip');
+    cityChip.setAttribute('aria-label', T('citizen_activity_open'));
+    cityChip.title = T('citizen_activity_open');
     $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
     if (this.sheetB) this.renderSheet(this.sheetB);
     $('#btn-first-person').title=T('first_person');$('#btn-first-person').setAttribute('aria-label',T('first_person'));
