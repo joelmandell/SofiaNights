@@ -29,7 +29,7 @@ function run(walkSource){
   const after={turn:g.turn,coins:g.res.coins,mats:g.res.mats,props:g.props.length};assert.deepEqual(after,before,'camera motion changed world/economy state');
   return {overlap,pose:camera.pose,maxStep,economyUnchanged:true};
 }
-const baselineWalk=walk.replace(/\s*if\(world\.walkPropDisc&&!world\.walkPropDisc\(a,b,r\)\)return false;\n/,'\n');
+const baselineWalk=walk.replace(/\s*if\(world\.walkPropDisc&&!world\.walkPropDisc\(a,b,r\)\)return 'prop';\n/,'\n');
 assert.notEqual(baselineWalk,walk,'cannot construct no-prop-collision baseline');
 const baseline=run(baselineWalk),candidate=run(walk);
 assert(baseline.overlap,'baseline no longer reproduces tree-canopy penetration');
