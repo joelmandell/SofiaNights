@@ -183,3 +183,26 @@ live occupancy, traffic and boarding contracts pass, and the full Chromium
 game suite reports 201 passed with no page errors. This closes the missing
 snapshot identity item only; live vehicle keys, source transitions and the
 startup bus overlaps remain open.
+
+### Current startup-overlap geometry and bounded-search follow-up (11 December 2026)
+
+Re-ran `node tools/diagnose-bus-startup-overlaps.js` on the current branch and
+expanded the maintained report with route distance/fraction and cross-route
+projection fields. It still finds 127 overlaps among 153 buses: 126 same
+direction and one opposing, across 66 route runs. 117 pairs have symmetric
+cross-route centerline distances under 0.1 tile and differing by less than
+0.005 tile; 106 pairs occupy route fractions within 0.001. This supports a
+shared-corridor phase coincidence as the dominant source, while retaining the
+separate opposing pair and the remaining nonmatching contacts as distinct
+cases.
+
+An ignored local search trial (`dist/bus-local-headway/trial.js`) tested
+increasing per-bus along-route displacement bounds using the prior production
+footprint predicate. A 0.5-tile bound left 102 pairs; 1.5 tiles left 13; 3
+tiles left four. A 8-tile search cleared all 127 but shifted 63 buses by 83.792
+tiles total (0.5477 tiles per fleet member, maximum 4.251 tiles for one bus).
+This changes scheduled route positions substantially and does not establish
+long-motion safety or traffic-flow quality. No candidate was integrated. The
+next candidate must schedule buses within the actual shared corridor and keep
+each correction bounded to a defensible service headway; it must still pass
+the unchanged traffic contract and matched multi-seed safety/flow replay.
