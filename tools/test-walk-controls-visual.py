@@ -78,11 +78,36 @@ async def main():
   tapAfter=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y,blocked:SofiaWalk.pose.blocked,pending:SofiaWalk.pose.pending,speed:SofiaWalk.pose.speed})')
   backwards=((tapAfter['x']-tapBefore['x'])**2+(tapAfter['y']-tapBefore['y'])**2)**.5
   report.update({'backTapSeconds':1.5,'backTapCount':tapCount,'backTapDistanceTiles':backwards,'afterBackTap':tapAfter})
-  print(json.dumps(report,indent=2))
   await page.screenshot(path=str(OUT/'walk-back-tap-mobile.png'))
   if tapCount<1: raise AssertionError('short back-arrow pointer tap did not queue its bounded step')
   if backwards<.08: raise AssertionError(f'back arrow tap moved only {backwards:.3f} tiles: before={tapBefore}, after={tapAfter}')
+  recovery=await page.evaluate("""() => {
+    let revision=0,blocked=false;
+    const world={walkable:(x,y)=>x>0&&x<95&&y>0&&y<95,
+      walkableDisc:(x,y,r)=>x-r>0&&x+r<95&&y-r>0&&y+r<95&&(!blocked||Math.hypot(x-48,y-48)>.26+r),
+      walkPropDisc:()=>true,walkRouteRevision:()=>revision,onCarriageway:()=>false,onTrack:()=>false,frontage:()=>null};
+    if(!SofiaWalk.start(world,48,48,0))throw Error('recovery fixture did not start');
+    const before={x:SofiaWalk.pose.x,y:SofiaWalk.pose.y};blocked=true;revision++;SofiaWalk.update(1/60);
+    const after=SofiaWalk.pose;
+    return {before,after:{x:after.x,y:after.y,blocked:after.blocked,recoveryFailed:after.recoveryFailed},distance:Math.hypot(after.x-before.x,after.y-before.y)};
+  }""")
+  report['mutationRecovery']=recovery
+  await page.screenshot(path=str(OUT/'walk-mutation-recovery-mobile.png'))
+  if recovery['after']['recoveryFailed'] or not (.25<recovery['distance']<.5): raise AssertionError(f'camera did not move to a nearby safe point after a world mutation: {recovery}')
+  trapped=await page.evaluate("""() => {
+    let revision=0,blocked=false;
+    const world={walkable:(x,y)=>x>0&&x<95&&y>0&&y<95,
+      walkableDisc:(x,y,r)=>x-r>0&&x+r<95&&y-r>0&&y+r<95&&(!blocked||Math.hypot(x-48,y-48)>1+r),
+      walkPropDisc:()=>true,walkRouteRevision:()=>revision,onCarriageway:()=>false,onTrack:()=>false,frontage:()=>null};
+    if(!SofiaWalk.start(world,48,48,0))throw Error('trapped recovery fixture did not start');blocked=true;revision++;
+    return true;
+  }""")
+  if not trapped: raise AssertionError('trapped fixture did not start')
+  await page.wait_for_function('!Sofia3D.firstPerson',timeout=3000)
+  report['unrecoverableMutationExitedWalking']=True
+  await page.screenshot(path=str(OUT/'walk-mutation-safe-exit-mobile.png'))
   if report['errors']: raise AssertionError(f'browser errors: {report["errors"]}')
+  print(json.dumps(report,indent=2))
   (OUT/'walk-controls-mobile.json').write_text(json.dumps(report,indent=2))
   await browser.close()
  server.shutdown(); print(json.dumps(report,indent=2))

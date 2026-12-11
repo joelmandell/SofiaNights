@@ -32,6 +32,7 @@ const WalkCamera = (() => {
   function create(){
     let world=null,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false;
+    let worldRevision=null,recoveryFailed=false;
     let destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
     function pass(a,b,vehicle=true){
       if(!world||!Number.isFinite(a)||!Number.isFinite(b))return false;
@@ -45,6 +46,37 @@ const WalkCamera = (() => {
       if(world.walkPropDisc&&!world.walkPropDisc(a,b,r))return false;
       if(world.pedestrianAt&&world.pedestrianAt(a,b,r))return false;
       return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b,r);
+    }
+    function terrainPass(a,b){
+      const r=WorldScale.walkingRadius;
+      if(world.walkableDisc?!world.walkableDisc(a,b,r):!world.walkable(a,b))return false;
+      if(world.blockedDisc&&world.blockedDisc(a,b,r))return false;
+      if(world.walkPropDisc&&!world.walkPropDisc(a,b,r))return false;
+      if(world.onCarriageway&&world.onCarriageway(a,b))return false;
+      if(world.onTrack&&world.onTrack(a,b))return false;
+      return true;
+    }
+    function recoveryPoint(){
+      if(terrainPass(x,y)&&pass(x,y))return {x,y};
+      for(let radius=.1;radius<=.75+1e-8;radius+=.1){
+        const count=Math.max(8,Math.ceil(2*Math.PI*radius/.1));
+        for(let i=0;i<count;i++){
+          const angle=2*Math.PI*i/count,px=x+Math.sin(angle)*radius,py=y+Math.cos(angle)*radius;
+          if(terrainPass(px,py)&&pass(px,py))return {x:px,y:py};
+        }
+      }
+      return null;
+    }
+    function recoverAfterWorldChange(){
+      const revision=world?.walkRouteRevision?.()??null;
+      if(revision===worldRevision)return;
+      worldRevision=revision;
+      if(terrainPass(x,y))return;
+      move=pending=speed=0;blocked=true;
+      const safe=recoveryPoint();
+      if(!safe){clearCrossing();recoveryFailed=true;return;}
+      if(safe.x!==x||safe.y!==y)clearCrossing();
+      x=safe.x;y=safe.y;phase=0;bob=0;blocked=false;
     }
     function clearCrossing(){
       if(crossingActor&&world?.releaseWalkCrossing)world.releaseWalkCrossing(crossingActor);
@@ -134,11 +166,11 @@ const WalkCamera = (() => {
         if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
         x=q.x;y=q.y;heading=target=wrap(initial);pitch=.05;raw=null;offset=0;
-        pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
+        pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
         destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
-      stop(){clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;},
+      stop(){clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
       navigateTo(target){
         if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
         destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
@@ -180,6 +212,8 @@ const WalkCamera = (() => {
       update(dt,now=performance.now()){
         if(!active||!Number.isFinite(dt)||dt<=0)return;
         dt=Math.min(.10,dt);
+        recoverAfterWorldChange();
+        if(recoveryFailed)return;
         // A stopped sensor must not remain reported as the active heading
         // source. Keep the last camera direction, then let touch look take
         // over without applying future manual deltas as compass offsets.
@@ -225,7 +259,7 @@ const WalkCamera = (() => {
         updateWalkRoute();
       },
       get active(){return active;},
-      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
+      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
     };
   }
   // Merge independently held keyboard and touch sources. Releasing one source

@@ -108,7 +108,10 @@
         Trams.fit(0, GRID);
         Trams.update(dt);
         renderer.update(dt);
-        if(Sofia3D.firstPerson)Sofia3D.updateFirstPerson(dt);
+        if(Sofia3D.firstPerson){
+          Sofia3D.updateFirstPerson(dt);
+          if(SofiaWalk.pose.recoveryFailed){UI.exitFirstPerson();UI.toast(T('walk_recovery_exit'),'info','x');}
+        }
         SofiaPerf.record('simulation',now,performance.now()-started,{cars:Drivers.fleet.length,pedestrians:renderer.peds.length,buses:Drivers.visibleBuses.length,trams:Trams.list().length});
         // WebGL and Canvas read the same simulation; only paint the active view.
         if(!Sofia3D.running){const t=performance.now();renderer.draw();SofiaPerf.record('2d',now,performance.now()-t);}
