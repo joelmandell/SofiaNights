@@ -121,8 +121,15 @@ const UI = {
     }
     const detail = Object.entries(activityLabels).map(([key, label]) =>
       `<div class="stat"><div class="k">${T(label)}</div><div class="v">${counts[key]}</div></div>`).join('');
-    const body = `<div class="m-sub">${T('citizen_activity_scope', { n: agents.length, population: Math.floor(this.g.pop) })}</div>` +
-      `<div class="stat-grid">${detail}<div class="stat"><div class="k">${T('citizen_activity_other')}</div><div class="v">${counts.other}</div></div></div>`;
+    const population=typeof Citizens!=='undefined'?Citizens.populationActivity(this.g.pop,this.g.t):null;
+    const aggregate=population?Object.entries(activityLabels).map(([key,label])=>
+      `<div class="stat"><div class="k">${T(label)}</div><div class="v">${population.counts[key]}</div></div>`).join(''):'';
+    const body = `<div class="m-sub">${T('citizen_activity_representatives')}</div>` +
+      `<div class="m-sub">${T('citizen_activity_scope', { n: agents.length, population: Math.floor(this.g.pop) })}</div>` +
+      `<div class="stat-grid">${detail}<div class="stat"><div class="k">${T('citizen_activity_other')}</div><div class="v">${counts.other}</div></div></div>`+
+      (population?`<div class="m-sub" style="margin-top:14px">${T('citizen_activity_population')}</div>`+
+        `<div class="m-sub">${T('citizen_activity_population_scope',{sample:population.sampleSize,population:population.population,active:agents.length})}</div>`+
+        `<div class="stat-grid">${aggregate}</div>`:'');
     this.modal({ title: T('citizen_activity_title'), body, actions: [{ label: T('close'), cls: 'primary' }] });
   },
 

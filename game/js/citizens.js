@@ -2,7 +2,7 @@
 /* Deterministic representative schedule. Time is the turn-owned Game.t;
    building keys use persisted spatial fields because runtime ids are rebuilt. */
 const Citizens = (()=>{
-  const LIMIT=4,DAY_SECONDS=420,MAX_TRIP_SECONDS=Math.ceil(GRID*Math.SQRT2/.4+120);
+  const LIMIT=4,DAY_SECONDS=420,MAX_TRIP_SECONDS=Math.ceil(GRID*Math.SQRT2/.4+120),ACTIVITY_SAMPLE_LIMIT=512;
   const cache=new WeakMap();
   function seed(slot){let x=(Math.imul(slot+1,0x9e3779b1)^0x85ebca6b)>>>0;x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15;return (x>>>0)/4294967296;}
   function key(b){return [b.type,b.x,b.y,b.w,b.h].join(':');}
@@ -12,6 +12,27 @@ const Citizens = (()=>{
     const day=Math.floor(elapsed),time=elapsed-day,jitter=(seed(slot)-.5)*.05,weekend=day%7>=5;
     let activity=time<.29+jitter?'home':time<.48+jitter?(weekend?'leisure':'work'):time<.58+jitter?'errand':time<.72+jitter?(weekend?'leisure':'work'):time<.83+jitter?'home':time<.92+jitter?'leisure':'home';
     return {day,weekend,activity,key:day+':'+activity+':'+(time<.29+jitter?0:time<.48+jitter?1:time<.58+jitter?2:time<.72+jitter?3:time<.83+jitter?4:time<.92+jitter?5:6)};
+  }
+  // Keep the full abstract population visible in summaries without creating
+  // one actor or route per resident. Larger cities use a fixed, evenly spread
+  // deterministic sample; integer buckets are apportioned to sum to pop.
+  function populationActivity(pop,t){
+    const population=Math.max(0,Math.floor(Number.isFinite(pop)?pop:0));
+    const sampleSize=Math.min(population,ACTIVITY_SAMPLE_LIMIT),keys=['home','work','errand','leisure'];
+    const sampled={home:0,work:0,errand:0,leisure:0};
+    for(let i=0;i<sampleSize;i++){
+      const slot=population<=ACTIVITY_SAMPLE_LIMIT?i:Math.floor((i+.5)*population/sampleSize);
+      sampled[period(t,slot).activity]++;
+    }
+    const counts={home:0,work:0,errand:0,leisure:0};
+    if(sampleSize){
+      let assigned=0;
+      const fractions=keys.map((key,index)=>{const exact=sampled[key]*population/sampleSize,base=Math.floor(exact);counts[key]=base;assigned+=base;return {key,index,remainder:exact-base};});
+      fractions.sort((a,b)=>b.remainder-a.remainder||a.index-b.index);
+      for(let i=0;i<population-assigned;i++)counts[fractions[i%fractions.length].key]++;
+    }
+    const schedule=period(t,0);
+    return {population,sampleSize,estimated:population>sampleSize,day:schedule.day,weekend:schedule.weekend,counts};
   }
   // This is a bounded *representative* allocation, not real occupancy or a
   // claim about job/service capacity. Housing cannot exceed its game-defined
@@ -134,5 +155,5 @@ const Citizens = (()=>{
     const existing=g.citizenRecords.findIndex(r=>r[0]===p.citizenSlot);
     if(existing<0)g.citizenRecords.push(row);else g.citizenRecords[existing]=row;
   }
-  return {LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,seed,key,period,capacity,desiredCount,reconcile,snapshotLocks,plan,decode,capture};
+  return {LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,snapshotLocks,plan,decode,capture};
 })();

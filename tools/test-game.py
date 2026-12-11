@@ -727,11 +727,17 @@ JS = r"""
   const residentPanel = document.querySelector('#modal-root .modal');
   ok('resident activity panel explains representative scope', !!residentPanel &&
      residentPanel.textContent.includes('routine representatives') && residentPanel.textContent.includes('simulated'));
+  ok('resident activity panel separates bounded population estimate from routed agents', !!residentPanel &&
+     residentPanel.textContent.includes('Estimated population schedule') &&
+     residentPanel.textContent.includes('deterministic schedule samples') &&
+     residentPanel.textContent.includes('individual routes'));
   residentPanel?.querySelector('.act')?.click();
   const savedLanguage = LANG;
   LANG = 'bg'; UI.setLang(); UI.openCitizenActivity();
   const bgResidentPanel = document.querySelector('#modal-root .modal');
   ok('resident activity panel is localized in Bulgarian', !!bgResidentPanel && bgResidentPanel.textContent.includes('симулирани') &&
+     bgResidentPanel.textContent.includes('Оценка на графика за населението') &&
+     bgResidentPanel.textContent.includes('детерминистични графика') &&
      cityChip.getAttribute('aria-label') === T('citizen_activity_open'));
   bgResidentPanel?.querySelector('.act')?.click();
   LANG = savedLanguage; UI.setLang();

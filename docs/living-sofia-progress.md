@@ -4638,3 +4638,29 @@ The paired Blender review confirmed that coarse vertex-color patches on `ped-sum
 Verification: `python3 tools/test-pedestrian-target.py`, `python3 -m py_compile tools/build-pedestrians.py tools/test-pedestrian-target.py`, `node tools/test-imported-actors.js` (including both candidate GLBs), and `node tools/phase2-inventory.js` passed. The full `python3 tools/test-visual.py --out dist/ped-high-target-game-review` passed all 28 scenes; I inspected the actual weighted walker close/walk/photo/umbrella captures and found ground contact, model silhouette and action poses intact. Blender 5.2.2 LTS renders of both modified production assets and sampled walk frames are in `dist/ped-higher-triangle-candidate/gallery/` and were visually compared to the prior shipped GLBs. This is Chromium/SwiftShader plus Blender evidence, not Android GPU or owner art approval. Phase 2 remains incomplete; no release was made.
 
 Hosted verification for commit `809076a16f26ff4bf1953a8e9f06ce99be52c959`: [quality workflow 48879171995](https://github.com/joelmandell/SofiaNights/actions/runs/48879171995) completed successfully. The contracts job passed in 1m10s, including `test-pedestrian-target.py` and the 76-actor inventory; the visual job passed in 21m26s. GitHub emitted its Node.js 20 deprecation warning for the pinned action revisions, but neither job failed. This is hosted Chromium/contract evidence, not Android emulator or physical-device evidence.
+
+#### Phase 6 bounded population activity summary (11 December 2026; partial)
+
+Extended the resident activity panel to distinguish the four active routed
+representatives from a schedule estimate for the full abstract city population.
+Populations through 512 are counted exactly from the deterministic schedule;
+larger populations use at most 512 evenly spread deterministic schedule slots
+and largest-remainder integer apportionment, so the four displayed categories
+always sum to the population. The panel calls the full-population values an
+estimate and states how many representatives have individual routes. It does
+not create agents, claim actual building attendance, or change economy/save
+state. The copy is localized in English and Bulgarian.
+
+Verification: `node tools/test-citizen-population-aggregate.js` passed exact
+small-population comparisons, a bounded one-million-resident sample, stable
+results and unchanged game state. `node tools/test-citizen-routine-trial.js`
+passed the existing representative routine journey and migration checks. Full
+`python3 tools/test-game.py` passed **206/206** with no page errors, including
+the new panel semantics in both languages. Chromium/SwiftShader mobile-size
+captures were inspected at
+`dist/phase6-population-schedule/resident-activity-en.png` and
+`dist/phase6-population-schedule/resident-activity-bg.png`; both fit within the
+dialog without clipping. This is a partial Phase 6 feature, not population-scale
+individual simulation or release evidence. No APK/version bump/release was
+made. Still open: full bounded routine/travel behavior, shared transit journeys,
+crowd and rush-hour stress, and the remaining Phase 3–5 gates.
