@@ -27,7 +27,7 @@ async def main():
         # tests verify a car and tram deny this exact shared reservation API.
         await page.evaluate('Drivers.update=()=>{};Drivers.fleet.length=0;Trams.update=()=>{};__sn.renderer.networkTrams=[]')
         fixture=await page.evaluate("""() => {
-          const R=__sn.renderer,WS=WorldScale;
+          const R=__sn.renderer,WS=WorldScale;R.peds.length=0;
           for(const s of StreetGeometry.nearby(0,0,96,96)){
             if(!StreetGeometry.motorRoad(s.r))continue;
             const x=(s.a[0]+s.b[0])/2,y=(s.a[1]+s.b[1])/2;
