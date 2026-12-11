@@ -1295,6 +1295,11 @@ const UI = {
     $('#walk-view-exit').textContent=T('walk_exit');
     $('#walk-view-exit').onclick=()=>this.exitFirstPerson();
     $('#walk-view-hint').textContent=T('walk_hint');
+    this.refreshWalkDestinations();
+    $('#walk-view-destination').onchange=e=>this.setWalkDestination(e.target.value);
+    $('#walk-view-clear-route').onclick=()=>{
+      SofiaWalk.clearNavigation();$('#walk-view-destination').value='';this.refreshFirstPerson();
+    };
     $('#walk-view-steps').onclick=async()=>{
       if(Steps.on){Steps.stop();this.refreshFirstPerson();return;}
       if(!Steps.available()){this.toast(T('walk_steps_unavailable'),'bad');return;}
@@ -1316,6 +1321,35 @@ const UI = {
       else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){SofiaWalk.look(e.key==='ArrowLeft'?-40:40,0);e.preventDefault();}
     });
     window.addEventListener('keyup',e=>{if(['arrowup','arrowdown','w','s'].includes(e.key.toLowerCase()))inputs.release('key:'+(e.code||e.key));});
+  },
+
+  refreshWalkDestinations(){
+    const select=$('#walk-view-destination');if(!select)return;
+    select.setAttribute('aria-label',T('walk_destination'));
+    $('#walk-view-clear-route').textContent='×';
+    $('#walk-view-clear-route').setAttribute('aria-label',T('walk_clear_route'));
+    if(select.dataset.language===LANG)return;
+    const current=select.value;
+    select.replaceChildren();
+    const first=document.createElement('option');first.value='';first.textContent=T('walk_destination');select.append(first);
+    for(const place of PLACES){
+      const tile=geoToTile(place.lat,place.lon);
+      if(!tile||tile.x<1||tile.y<1||tile.x>=GRID-1||tile.y>=GRID-1)continue;
+      const option=document.createElement('option');option.value=place.id;
+      option.textContent=typeof place.name==='string'?place.name:(place.name[LANG]||place.name.en||place.id);
+      select.append(option);
+    }
+    select.dataset.language=LANG;
+    if(current&&[...select.options].some(o=>o.value===current))select.value=current;
+  },
+
+  setWalkDestination(id){
+    if(!id){SofiaWalk.clearNavigation();this.refreshFirstPerson();return false;}
+    const place=PLACES.find(p=>p.id===id);if(!place)return false;
+    const target=geoToTile(place.lat,place.lon);
+    const name=typeof place.name==='string'?place.name:(place.name[LANG]||place.name.en||place.id);
+    const reachable=SofiaWalk.navigateTo({id:place.id,name,x:target.x,y:target.y});
+    this.refreshFirstPerson();return reachable;
   },
 
   initMotionPreference(){
@@ -1370,6 +1404,12 @@ const UI = {
 
   refreshFirstPerson(){
     if(!Sofia3D.firstPerson)return;
+    this.refreshWalkDestinations();
+    $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
+    $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
+    $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
+    $('#walk-view-exit').textContent=T('walk_exit');
+    $('#walk-view-hint').textContent=T('walk_hint');
     const p=SofiaWalk.pose;
     const deg=(Math.round(p.heading*180/Math.PI)+360)%360;
     const source=p.follow&&p.source!=='manual'&&performance.now()-p.sensorTime<3000?T('walk_heading_sensor'):T('walk_heading_manual');
@@ -1377,6 +1417,20 @@ const UI = {
     const street=StreetGeometry.namedStreet(p.x,p.y)||'';
     const streetEl=$('#walk-view-street');if(streetEl.textContent!==street)streetEl.textContent=street;streetEl.hidden=!street;
     const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;
+    const routeEl=$('#walk-view-route'),nav=p.navigation;
+    if(!nav){routeEl.hidden=true;routeEl.textContent='';}
+    else{
+      const place=PLACES.find(q=>q.id===nav.id);
+      const navName=place?(typeof place.name==='string'?place.name:(place.name[LANG]||place.name.en||place.id)):nav.name;
+      routeEl.hidden=false;
+      if(!nav.reachable)routeEl.textContent=navName+' · '+T('walk_route_unavailable');
+      else if(nav.arrived)routeEl.textContent=navName+' · '+T('walk_route_arrived');
+      else{
+        const turn=Math.atan2(Math.sin(nav.bearing-p.heading),Math.cos(nav.bearing-p.heading));
+        const instruction=Math.abs(turn)<.38?T('walk_route_straight'):turn<0?T('walk_route_left'):T('walk_route_right');
+        routeEl.textContent=navName+' · '+instruction+' · '+Math.max(1,Math.round(WorldScale.toMetres(nav.remaining)))+' m';
+      }
+    }
     $('#walk-view-steps').textContent=T(Steps.on?'walk_steps_off':'walk_steps_on');
     $('#walk-view-compass').setAttribute('aria-pressed',String(p.follow));
     const motion=$('#walk-view-motion');motion.textContent=T(p.reducedMotion?'walk_motion_on':'walk_motion_off');motion.setAttribute('aria-label',T('walk_motion_label'));motion.setAttribute('aria-pressed',String(p.reducedMotion));

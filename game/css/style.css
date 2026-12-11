@@ -536,6 +536,13 @@ body.clean #city-chip, body.clean #build-bar { display: none !important; }
   max-width:540px;margin:auto;padding:12px;border:1px solid var(--stroke);border-radius:18px;
   background:rgba(24,20,30,.88);color:var(--cream);backdrop-filter:blur(12px);touch-action:none}
 #walk-view-status{font-weight:700;font-size:13px;margin-bottom:8px}
+.walk-view-navigation{display:flex;gap:8px;margin:0 0 8px;touch-action:auto}
+.walk-view-navigation select{flex:1;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--stroke);
+  border-radius:12px;background:var(--glass);color:var(--cream);font:inherit}
+.walk-view-navigation option{background:#211c27;color:var(--cream)}
+.walk-view-navigation button{min-width:44px;min-height:44px;border:1px solid var(--stroke);border-radius:12px;
+  background:var(--glass);color:var(--cream);font:inherit;touch-action:auto;cursor:pointer}
+#walk-view-route{font-size:12px;line-height:1.35;color:#e5f0ff;margin:-2px 0 9px}
 .walk-view-controls{display:flex;flex-wrap:wrap;gap:8px}
 .walk-view-controls button{min-width:44px;min-height:44px;padding:8px 11px;border-radius:12px;
   border:1px solid var(--stroke);background:var(--glass);color:var(--cream);font:inherit;touch-action:none;cursor:pointer}

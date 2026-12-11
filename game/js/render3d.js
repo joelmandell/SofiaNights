@@ -732,6 +732,10 @@ const Sofia3D = (() => {
     const spawnStructures=[...(game.buildings||[]),...((game.rival&&game.rival.buildings)||[])].filter(q=>{
       const def=BUILDINGS[q.type]||{};return q.cat!=='park'&&q.cat!=='deco'&&def.art!=='tree';
     });
+    const routeClear=(a,b)=>{
+      if(!renderer.walkableDisc(a,b,WorldScale.walkingRadius)||!renderer.walkPropDisc(a,b,WorldScale.walkingRadius))return false;
+      return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,WorldScale.walkingRadius,q)));
+    };
     const world={
       walkable(a,b){
         if(!renderer.walkable(a,b))return false;
@@ -753,6 +757,30 @@ const Sofia3D = (() => {
       onTrack:(a,b)=>renderer.onTrack(a,b),
       frontage:(a,b)=>StreetGeometry.frontage(a,b),
       pedestrianAt:(a,b,r)=>pedestrianCameraBlocked(renderer,a,b,r),
+      walkRouteRevision:()=>game.roadRevision,
+      walkRoute(from,target){
+        let anchors=[];
+        for(let radius=0;radius<=4&&!anchors.length;radius+=.25){
+          const count=radius===0?1:16,candidates=[];
+          for(let i=0;i<count;i++){
+            const angle=i*2*Math.PI/count,x=target.x+Math.sin(angle)*radius,y=target.y+Math.cos(angle)*radius;
+            if(x<WorldScale.walkingRadius||y<WorldScale.walkingRadius||x>=GRID-WorldScale.walkingRadius||y>=GRID-WorldScale.walkingRadius)continue;
+            if(!routeClear(x,y)||renderer.onCarriageway(x,y)||renderer.onTrack(x,y))continue;
+            candidates.push({x,y});
+          }
+          if(candidates.length)anchors=candidates;
+        }
+        for(const anchor of anchors){
+          const path=renderer.pedRoute(from,anchor.x,anchor.y,routeClear);
+          if(path.length)return {path,anchor,revision:game.roadRevision};
+        }
+        return null;
+      },
+      walkRouteClear(a,b){
+        const distance=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(1,Math.ceil(distance/.12));
+        for(let i=1;i<=steps;i++){const t=i/steps;if(!routeClear(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;}
+        return true;
+      },
       walkCrossingIntersects:(a,b,c,d,r)=>renderer.walkCrossingIntersects(a,b,c,d,r),
       walkCrossingPlan:(a,b,dx,dy,r)=>renderer.walkCrossingPlan(a,b,dx,dy,r,3.2,(px,py)=>{
         if(!renderer.walkableDisc(px,py,r)||!renderer.walkPropDisc(px,py,r)||pedestrianCameraBlocked(renderer,px,py,r))return false;

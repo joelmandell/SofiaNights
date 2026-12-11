@@ -32,6 +32,7 @@ const WalkCamera = (() => {
   function create(){
     let world=null,move=0,raw=null,offset=0,pending=0,phase=0,blocked=false,crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false;
+    let destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
     function pass(a,b,vehicle=true){
       if(!world||!Number.isFinite(a)||!Number.isFinite(b))return false;
       const r=WorldScale.walkingRadius;
@@ -66,6 +67,51 @@ const WalkCamera = (() => {
       crossing=plan;
       return crossing;
     }
+    function planWalkRoute(){
+      walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin={x,y};
+      walkRouteRevision=world?.walkRouteRevision?.()??-1;
+      walkRouteAttempt={x,y};
+      if(!world?.walkRoute||!destination)return false;
+      const plan=world.walkRoute({x,y},{x:destination.x,y:destination.y});
+      if(!plan||!Array.isArray(plan.path)||!plan.path.length)return false;
+      destination.anchor=plan.anchor||{x:destination.x,y:destination.y};
+      walkRoute=plan.path.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
+      walkRouteReachable=walkRoute.length>0;
+      walkRouteRevision=plan.revision??walkRouteRevision;
+      return walkRouteReachable;
+    }
+    function distanceToSegment(px,py,a,b){
+      const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;
+      const t=l?clamp(((px-a.x)*dx+(py-a.y)*dy)/l,0,1):0;
+      return Math.hypot(px-a.x-dx*t,py-a.y-dy*t);
+    }
+    function updateWalkRoute(){
+      if(!destination)return;
+      const revision=world?.walkRouteRevision?.()??-1;
+      if(revision!==walkRouteRevision){planWalkRoute();return;}
+      if(!walkRouteReachable){
+        if(walkRouteAttempt&&Math.hypot(x-walkRouteAttempt.x,y-walkRouteAttempt.y)>.75)planWalkRoute();
+        return;
+      }
+      while(walkRouteAt<walkRoute.length&&Math.hypot(walkRoute[walkRouteAt].x-x,walkRoute[walkRouteAt].y-y)<.20)walkRouteAt++;
+      if(walkRouteAt>=walkRoute.length)return;
+      const from=walkRouteAt?walkRoute[walkRouteAt-1]:walkRouteOrigin,to=walkRoute[walkRouteAt];
+      let deviation=distanceToSegment(x,y,from,to);
+      for(let i=walkRouteAt;i<walkRoute.length-1;i++)deviation=Math.min(deviation,distanceToSegment(x,y,walkRoute[i],walkRoute[i+1]));
+      if(deviation>.85||world?.walkRouteClear&&!world.walkRouteClear({x,y},to))planWalkRoute();
+    }
+    function navigationPose(){
+      if(!destination)return null;
+      const arrived=walkRouteReachable&&walkRouteAt>=walkRoute.length;
+      const waypoint=arrived?destination.anchor||destination:walkRoute[walkRouteAt];
+      if(!walkRouteReachable||!waypoint)return {id:destination.id,name:destination.name,reachable:false,arrived:false,distance:Infinity,bearing:null,remaining:Infinity};
+      const bearing=wrap(Math.atan2(waypoint.x-x,-(waypoint.y-y)));
+      let remaining=0,px=x,py=y;
+      for(let i=walkRouteAt;i<walkRoute.length;i++){
+        const q=walkRoute[i];remaining+=Math.hypot(q.x-px,q.y-py);px=q.x;py=q.y;
+      }
+      return {id:destination.id,name:destination.name,reachable:true,arrived,distance:Math.hypot(waypoint.x-x,waypoint.y-y),bearing,remaining,waypoint:{x:waypoint.x,y:waypoint.y}};
+    }
     function spawn(a,b){
       let best=null,score=Infinity;
       for(let radius=0;radius<=8;radius+=.25){
@@ -89,9 +135,16 @@ const WalkCamera = (() => {
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
         x=q.x;y=q.y;heading=target=wrap(initial);pitch=.05;raw=null;offset=0;
         pending=move=phase=bob=speed=0;blocked=false;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
+        destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
-      stop(){clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';},
+      stop(){clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;},
+      navigateTo(target){
+        if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
+        destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
+        planWalkRoute();return walkRouteReachable;
+      },
+      clearNavigation(){destination=null;walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;return true;},
       suspend(){pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
       heading(deg,kind='compass',time=0){
         if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor)return false;
@@ -168,9 +221,10 @@ const WalkCamera = (() => {
         }
         const desiredBob=reducedMotion||blocked||Math.abs(s)<1e-6?0:Math.sin(phase)*.007;
         bob+=(desiredBob-bob)*(1-Math.exp(-dt*15));
+        updateWalkRoute();
       },
       get active(){return active;},
-      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending,sensorTime:lastSensor,reducedMotion};}
+      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
     };
   }
   // Merge independently held keyboard and touch sources. Releasing one source

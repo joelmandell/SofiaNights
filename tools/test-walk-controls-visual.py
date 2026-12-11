@@ -28,6 +28,22 @@ async def main():
   }""")
   report['spawn']=spawn;await page.screenshot(path=str(OUT/'walk-spawn-mobile.png'))
   if spawn['nearestBuilding']<.35: raise AssertionError(f'first-person spawn hugs a building facade: {spawn}')
+  await page.select_option('#walk-view-destination',value='nevsky')
+  await page.wait_for_timeout(250)
+  route=await page.evaluate("({nav:SofiaWalk.pose.navigation,status:document.querySelector('#walk-view-route').textContent,visible:!document.querySelector('#walk-view-route').hidden})")
+  report['wayfinding']=route
+  if not route['visible'] or not route['nav'] or not route['nav']['reachable']:
+   raise AssertionError(f'Nevsky Cathedral did not produce visible safe route guidance: {route}')
+  await page.screenshot(path=str(OUT/'walk-wayfinding-mobile.png'))
+  await page.evaluate("() => {LANG='bg';__sn.UI.refreshFirstPerson();}")
+  localized=await page.locator('#walk-view-destination option').first.text_content()
+  localizedRoute=await page.locator('#walk-view-route').text_content()
+  localizedHint=await page.locator('#walk-view-hint').text_content()
+  report.update({'localizedDestinationPrompt':localized,'localizedRoute':localizedRoute,'localizedHint':localizedHint})
+  if 'Изберете' not in localized or 'Храм' not in localizedRoute or 'Завийте' not in localizedRoute or 'Завъртете' not in localizedHint:
+   raise AssertionError(f'Bulgarian route controls did not localize: {report}')
+  await page.screenshot(path=str(OUT/'walk-wayfinding-bg-mobile.png'))
+  await page.evaluate("() => {LANG='en';__sn.UI.refreshFirstPerson();__sn.UI.setWalkDestination('');}")
   # Keep the camera, GL renderer and real touch events active, but use an open
   # walkability fixture so the speed check cannot be dominated by a live car,
   # pedestrian or crossing while it turns from the production spawn heading.

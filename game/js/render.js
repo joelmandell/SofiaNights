@@ -1583,8 +1583,14 @@ class Renderer {
     for(let i=1;i<=n;i++)if(!this.walkable(x+(tx-x)*i/n,y+(ty-y)*i/n))return false;
     return true;
   }
-  pedRoute(p,tx,ty){
-    if(this.pedLineClear(p.x,p.y,tx,ty))return [{x:tx,y:ty}];
+  pedRoute(p,tx,ty,canOccupy=null){
+    const legal=(x,y)=>this.walkable(x,y)&&(!canOccupy||canOccupy(x,y));
+    const clear=(x,y,tx,ty)=>{
+      const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/.22));
+      for(let i=1;i<=n;i++)if(!legal(x+(tx-x)*i/n,y+(ty-y)*i/n))return false;
+      return true;
+    };
+    if(clear(p.x,p.y,tx,ty))return [{x:tx,y:ty}];
     const sx=Math.floor(p.x),sy=Math.floor(p.y),gx=Math.floor(tx),gy=Math.floor(ty);
     if(sx<0||sy<0||gx<0||gy<0||sx>=GRID||sy>=GRID||gx>=GRID||gy>=GRID)return [];
     const key=(x,y)=>y*GRID+x,start=key(sx,sy),goal=key(gx,gy);
@@ -1597,8 +1603,8 @@ class Renderer {
       if(cur.k===goal){reached=true;break;}
       for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
         const x=cur.x+dx,y=cur.y+dy;
-        if(!this.walkable(x+.5,y+.5))continue;
-        if(dx&&dy&&(!this.walkable(cur.x+dx+.5,cur.y+.5)||!this.walkable(cur.x+.5,cur.y+dy+.5)))continue;
+        if(!legal(x+.5,y+.5))continue;
+        if(dx&&dy&&(!legal(cur.x+dx+.5,cur.y+.5)||!legal(cur.x+.5,cur.y+dy+.5)))continue;
         const k=key(x,y),g=dist.get(cur.k)+Math.hypot(dx,dy)+(this.onCarriageway(x+.5,y+.5)?.85:0);
         if(g>=(dist.get(k)??Infinity))continue;
         dist.set(k,g);prev.set(k,cur.k);open.push({x,y,k,f:g+Math.hypot(x-gx,y-gy)});
@@ -1609,8 +1615,10 @@ class Renderer {
     while(k!==start){rev.push({x:k%GRID+.5,y:Math.floor(k/GRID)+.5});k=prev.get(k);}
     const path=rev.reverse(),result=[];let x=p.x,y=p.y;
     for(let i=0;i<path.length;){
-      let j=path.length-1;while(j>i&&!this.pedLineClear(x,y,path[j].x,path[j].y))j--;
-      const q=path[j];result.push(q);x=q.x;y=q.y;i=j+1;
+      let j=path.length-1;while(j>i&&!clear(x,y,path[j].x,path[j].y))j--;
+      const q=path[j];
+      if(!clear(x,y,q.x,q.y))return [];
+      result.push(q);x=q.x;y=q.y;i=j+1;
     }
     return result;
   }
