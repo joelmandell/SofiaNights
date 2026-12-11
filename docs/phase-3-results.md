@@ -165,3 +165,8 @@ bus samples and maxStuck 29.6 s. The browser suite and candidate's hosted CI
 success do not negate the replay regressions. The owner was updated in
 [issue #11](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7609528688).
 The initial bus overlap remains unresolved and no release was made.
+
+The restored source at `dd666ce501206656ab713eda7fca397c98d08262` passed both
+jobs in hosted quality run [48711285509](https://github.com/joelmandell/SofiaNights/actions/runs/48711285509).
+The 127 startup overlap baseline is still present by design pending a
+multi-seed safe solution.

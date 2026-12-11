@@ -4103,3 +4103,8 @@ The candidate's hosted quality pass at `86a33c0` is historical evidence only;
 no APK or version bump was made. Correction posted to
 [Phase 3 issue #11](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7609528688).
 The startup overlap remains an open blocker pending a no-regression strategy.
+
+Current post-rollback source `dd666ce501206656ab713eda7fca397c98d08262` passed
+hosted quality run [48711285509](https://github.com/joelmandell/SofiaNights/actions/runs/48711285509),
+including both CPU contracts and browser visual job. This validates the restored
+branch; it does not resolve the startup overlap or complete Phase 3.
