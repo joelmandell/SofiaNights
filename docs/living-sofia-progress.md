@@ -4050,3 +4050,37 @@ remain on road. The throughput and reroute tradeoff rejects the ±3 candidate.
 Neither candidate changed production files or was released. A schedule that
 clears the last startup overlap without the observed network-wide traffic cost
 remains open.
+
+#### Phase 3 bus startup clearance candidate (11 December 2026; integrated on phase branch)
+
+Added deterministic initial spacing of route-following buses. Stable route, slot
+and actor IDs are retained; the initial first trolleybus remains the departure
+anchor. Remaining buses search within two route tiles for clear nearby poses,
+then up to four deterministic cleanup passes move only actors that still overlap
+by up to eight route tiles. The startup diagnostic is now a failing contract and
+runs in both quality and signed APK workflows.
+
+The matched 300-second replay preserved every initial car, bus and tram ID. The
+candidate cleared all startup footprints (0 overlapping pairs among 153 buses)
+and passed `test-traffic.js` and `test-boarding-safety.js`, with zero off-road
+car/bus samples. Versus baseline, travel rose 1.5% (6,519 to 6,620 tiles),
+delay fell 1.4% (12,430 to 12,252 seconds), junction clearances rose 0.2%
+(1,399 to 1,402), and maximum stuck time fell 4.2 seconds. Bus-bus overlap
+samples fell 44.9% (5,603 to 3,090), car-bus contacts 17.1% (1,951 to 1,618),
+bus-tram contacts 25.5% (906 to 675), and red-line samples 31.7% (63 to 43).
+The candidate ended with 143 buses versus baseline 144 after the same 300-second
+replay; route count remained 98. This single-seed replay is evidence, not
+multi-seed proof or Phase 3 completion.
+
+The full release CPU contract command list passed locally after integration,
+including the new zero-overlap gate. `python3 tools/test-game.py` passed
+201/201 with no page errors. `python3 tools/test-visual.py` passed its 28 mobile
+sized offline Chromium/SwiftShader scenes, including opaque bus, trolleybus and
+tram closeups, painted street joins, dense city, weather and first-person scenes;
+its visual artifacts are in ignored `dist/visual/`. The explicitly forced
+half-alpha diagnostic bus capture is `dist/visual/phase3-bus-fade.png`; the
+ordinary bus closeup is `dist/visual/phase2-bus-close.png` and remains opaque.
+The report measured slow software rendering, which is not an Android device FPS
+measurement. No emulator or physical Android gameplay was run, per the user's
+browser verification preference. Remaining Phase 3 safety, multi-seed and
+source-aware live/ETA gates remain open; this is not a phase release.

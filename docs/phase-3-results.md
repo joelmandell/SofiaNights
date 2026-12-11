@@ -128,3 +128,23 @@ delay 5.7% (12,430 to 13,144 seconds), reduced junction clearances 5.4%
 traffic progression regression, so the candidate is rejected and not
 integrated. The startup-overlap defect remains open; a safe, service-preserving
 schedule is still needed.
+
+### Integrated startup clearance candidate (11 December 2026)
+
+The current `phase3/living-traffic` branch applies deterministic bounded bus
+spacing at initialization. It retains all initial actor IDs and route coverage,
+uses the first trolleybus as a stable departure anchor, and clears all 153 bus
+footprints. `tools/diagnose-bus-startup-overlaps.js` now exits nonzero on any
+remaining overlap and is included in both quality and signed APK CPU workflows.
+The full traffic regression and real boarding safety contracts pass.
+
+Matched 300-second baseline/candidate replay: bus-bus overlap samples 5,603 →
+3,090; car-bus 1,951 → 1,618; bus-tram 906 → 675; red-line samples 63 → 43.
+Car travel 6,519 → 6,620 tiles, delay 12,430 → 12,252 seconds, junction
+clearances 1,399 → 1,402; all sampled road poses clear and every initial car,
+bus and tram ID is unchanged. The candidate replay ended with 143 buses versus
+144 at baseline, so service lifecycle variation still needs multi-seed review.
+Full local CPU contracts passed; Chromium game suite passed 201/201 with no
+page errors and the 28-scene offline mobile-sized visual smoke passed. The
+transit closeups use Chromium/SwiftShader. This does not establish Android GPU
+performance, comprehensive collision freedom, or Phase 3 completion.
