@@ -27,7 +27,9 @@ async def main():
         # tests verify a car and tram deny this exact shared reservation API.
         await page.evaluate('Drivers.update=()=>{};Drivers.fleet.length=0;Drivers.nearbyVehicles=()=>[];Trams.update=()=>{};Trams.list=()=>[];__sn.renderer.networkTrams=[]')
         fixture=await page.evaluate("""() => {
-          const R=__sn.renderer,WS=WorldScale;R.peds.length=0;
+          const R=__sn.renderer,WS=WorldScale;R.peds.length=0;R.cars.length=0;R.legacyTram=false;
+          const clear=(x,y,r)=>R.walkableDisc(x,y,r)&&R.walkPropDisc(x,y,r)&&!R.vehicleAt(x,y,r)&&
+            !( __sn.game.rival?.buildings||[] ).some(q=>WalkCamera.discHitsRect(x,y,r,q));
           for(const s of StreetGeometry.nearby(0,0,96,96)){
             if(!StreetGeometry.motorRoad(s.r))continue;
             const x=(s.a[0]+s.b[0])/2,y=(s.a[1]+s.b[1])/2;
@@ -36,7 +38,7 @@ async def main():
               const nx=-s.dy*side,ny=s.dx*side;
               const sx=x+nx*(s.w/2+WS.walkingRadius+.02),sy=y+ny*(s.w/2+WS.walkingRadius+.02),dx=-nx,dy=-ny;
               if(!R.walkableDisc(sx,sy,WS.walkingRadius)||R.onCarriageway(sx,sy)||R.onTrack(sx,sy))continue;
-              const plan=R.walkCrossingPlan(sx,sy,dx,dy,WS.walkingRadius,3.2,(px,py)=>R.walkableDisc(px,py,WS.walkingRadius)&&R.walkPropDisc(px,py,WS.walkingRadius));
+              const plan=R.walkCrossingPlan(sx,sy,dx,dy,WS.walkingRadius,3.2,(px,py)=>clear(px,py,WS.walkingRadius));
               if(!plan)continue;
               const probe={junctions:new Set(),walkCamera:true,state:'walk'};
               if(!Drivers.reservePedestrianCrossing(probe,sx,sy,plan.movement,R))continue;
