@@ -525,6 +525,30 @@ production or verified on Android.
 This remains unreleased and requires integrated visual verification. Required
 navigation, wayfinding and landscape/input evidence remains pending. Preserve camera, save and step/GPS reward invariants.
 
+### Integrated first-person pedestrian proximity fade (11 December 2026)
+
+Ported the isolated smooth-alpha treatment into the current `render3d.js`.
+First-person pedestrians now fade from full opacity at 0.48 tiles to invisible
+before their measured `.10642`-tile art envelope intersects the `.075`-tile
+camera radius. The path covers imported weighted skins, procedural GPU poses,
+CPU-skinned/procedural fallbacks and imported accessories. Faded meshes use a
+color-masked depth prepass, then blend against opaque scene depth after AO and
+before bloom; opaque pedestrians stay in the regular pass. Simulation pose,
+identity, path and collision state are not mutated.
+
+`node tools/test-render3d-walk-fade.js`, `test-walk.js`, manual-input,
+reduced-motion, shared WebGL fade and renderer syntax checks passed.
+`python3 tools/test-game.py` passed 201/201 with no page errors. The full
+Chromium/SwiftShader visual smoke passed all 28 scenes, including first-person,
+close imported walkers, walk animation, photo/umbrella actions, weather,
+landscape walking, and return to 2D; WebGL diagnostics remained at rung 0 with
+no renderer fault. A separately controlled 390×844 first-person capture placed
+one idle pedestrian 0.31 tiles ahead; the blend was visibly smooth and removed
+the clipped opaque body. Capture: `dist/visual-firstperson-fade-beta5/controlled-fade-start.png`.
+These are browser visuals on software WebGL. Android rendering, device FPS and
+the remaining Phase 4 navigation/wayfinding gates are still outstanding; no
+Phase 4 release is claimed.
+
 ## Phase 5 — Environmental effects
 
 **Historical status at this checkpoint:** early independent work, unreleased; see later entries for subsequent changes. Live weather input and cache

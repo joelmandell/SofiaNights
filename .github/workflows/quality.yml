@@ -89,6 +89,7 @@ jobs:
           node tools/test-homes.js
           node tools/test-vehicleassets.js
           node tools/test-render3d-fade.js
+          node tools/test-render3d-walk-fade.js
           node tools/test-signal-fade-order.js
           node tools/test-shader-resource.js
           node tools/test-posecache.js
