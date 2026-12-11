@@ -3942,6 +3942,23 @@ Production traffic and release state are unchanged. The existing
 50 materials per 10 real minutes, persisted offline catch-up, and no immediate
 duplicate grant to legacy saves.
 
+#### Route-local bus deconfliction follow-up (11 December 2026; rejected)
+
+Tested deterministic startup candidates confined to a bounded arc-length
+window around each bus's existing scheduled start. A nearest-base 1.2-tile
+search left 25 initial pairs and passed passenger boarding safety, but the
+traffic replay exceeded the car-stuck bound (51.2 s versus the required <45 s).
+A broader ±4-tile search reduced the snapshot to two pairs and passed the
+traffic replay (maximum stuck 23.15 s), but the unchanged boarding-safety
+contract failed because a selected bus left its stationary clearance pose
+while a cancelled passenger remained protected by it. Adding a nearest-base
+tie-break produced zero overlaps and passed boarding safety, but again failed
+car recovery at 51.2 s. The no-tie broad and narrow candidates also failed the
+passenger fixture when the selected bus left its clearance pose before egress.
+All variants remain in ignored `dist/bus-local-phase-trial2/`; none is
+integrated. The required result must clear initial body overlaps while keeping
+both the full traffic replay and passenger/terminal lifecycle contracts green.
+
 #### Beta.5 follow-up fixes (11 December 2026)
 
 Reproduced the reported slow arrow walking from the camera controller's manual speed and tap-step sizing. First-person manual movement now targets 4.2 m/s; a quick directional tap queues a bounded 1.5 m camera-only step. Hardware step input remains 0.75 m per accepted real step and continues through the existing `Steps` reward owner. `tools/test-walk.js`, `test-walk-manual-input.js` and `test-walk-reduced-motion.js` pass, including the updated forward/reverse speed contract and wall collision bounds.
