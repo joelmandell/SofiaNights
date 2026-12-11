@@ -25,7 +25,7 @@ return {sameDirectionRelease:true,oppositeNeutral:true,resumeAfterRelease:true,m
 const result=new Function('const performance={now:()=>1000};\n'+util+walk+checks)();
 assert.match(ui,/inputs\.set\(source\(e\),dir\)/,'touch buttons must register pointer-specific sources');
 assert.match(ui,/inputs\.release\(source\(e\)\)/,'pointer up/cancel/capture loss must release only its source');
-assert.match(ui,/performance\.now\(\)-at<280/,'short arrow taps must be recognized for a full touch-release interval');
+assert.match(ui,/performance\.now\(\)-at<500/,'short arrow taps must be recognized for a full touch-release interval');
 assert.match(ui,/inputs\.clear\(\);SofiaWalk\.suspend\(\)/,'blur and hidden-page handling must clear all sources');
 assert.match(ui,/this\._walkManualInputs\.clear\(\)/,'exit must clear all movement sources');
 assert.match(ui,/inputs\.set\('key:'\+\(e\.code\|\|e\.key\),-1\)/,'keyboard directions must have independent source IDs');
