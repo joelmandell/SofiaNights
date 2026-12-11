@@ -90,3 +90,19 @@ Remaining instrumented failures include bus route `84:35:0` at a nominal
 travel pose and `N3:43:0` / `N3:44:1` / `N4:45:1` around bay entry or route
 starts. The candidate is rejected. It must also be tested through road-geometry
 revision and custom-road mutations; no production traffic code was changed.
+
+### Opposing-corridor follow-up (still not integrated)
+
+`docs/living-sofia-progress.md` records route-aware offset trials through trial
+22. The balanced opposing-corridor candidate passed the unchanged traffic
+suite (9,160/9,160 bus road-clear samples), boarding safety and focused 5/84
+swept encounter; it still leaves 126 initial bus-pair overlaps and adds 0.633 s
+to the measured first traffic update in the same Node harness (1.588 s versus
+0.955 s production baseline). Its full-game browser run hit the pose-sensitive
+bay-shift assertion (`0.055` versus the fixture's `>0.1` requirement), as did
+a run of the existing production browser suite. The browser test needs a stable
+stop/pose fixture before it can distinguish a route-lane candidate regression
+from this baseline failure. More aggressive lane-offset/greedy-cover variants
+reintroduced off-road poses and were rejected. No production transport code
+changed; startup overlap, bay pull-in quality, route safety over the fleet and
+browser visual approval remain open.
