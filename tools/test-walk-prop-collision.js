@@ -34,7 +34,7 @@ assert.notEqual(baselineWalk,walk,'cannot construct no-prop-collision baseline')
 const baseline=run(baselineWalk),candidate=run(walk);
 assert(baseline.overlap,'baseline no longer reproduces tree-canopy penetration');
 assert(!candidate.overlap&&candidate.pose.blocked,'candidate failed to stop before the generated canopy');
-assert(candidate.maxStep<.01,'camera step exceeded the fixed movement sampling bound');
+assert(candidate.maxStep<=WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond*.05)+1e-6,'camera step exceeded the speed-derived movement sampling bound');
 const center={x:chosen.p.x+.5,y:chosen.p.y+.5};
 assert(!propsRenderer.walkPropDisc(center.x,center.y,WorldScale.walkingRadius),'tree canopy center was not recognized');
 const oldX=chosen.p.x;chosen.p.x=oldX+1;assert(!propsRenderer.walkPropDisc(oldX+1.5,center.y,WorldScale.walkingRadius),'in-place move did not reindex the prop');
