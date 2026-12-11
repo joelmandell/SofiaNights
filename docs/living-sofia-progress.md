@@ -4358,3 +4358,20 @@ Beta.7 status was also summarized on the requested GitHub tracking issues:
 and
 [Phase 4 issue comment](https://github.com/joelmandell/SofiaNights/issues/12#issuecomment-7619833099).
 Neither issue was closed; both phases remain active.
+
+#### Continued Phase 2 gait review (11 December 2026)
+
+Imported `ped-summer-01.glb` in Blender 5.2.2 and confirmed its real skinned
+mesh, rig, and `idle`/`walk` actions. The full actor contact sheet shows an
+animated leg swing; the Blender color-management warning means its displayed
+colors are not a production material approval. A controlled Chromium scene
+then exercised the production GPU-skinned walker at the board scale. It
+reported `Sofia3D.diag.crowd.rig.gpuSkinnedActors > 0`, rendered changing walk
+poses as its root advanced, and produced no page errors. The frame sequence is
+local diagnostic evidence in `/tmp/sn-ped-gait-video2/` and
+`/tmp/ped-close-sequence.png`; the capture used SwiftShader and is not device
+performance evidence. `node tools/test-imported-actors.js` passed against all
+36 shipped pedestrian GLBs, including weighted skin, pose deltas and sole
+grounding. The sequence does not provide a reliable planted-foot displacement
+measurement, so the horizontal stance-sliding/cadence acceptance gate remains
+open; no asset regeneration is justified from this capture alone.
