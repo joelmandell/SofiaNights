@@ -206,3 +206,16 @@ long-motion safety or traffic-flow quality. No candidate was integrated. The
 next candidate must schedule buses within the actual shared corridor and keep
 each correction bounded to a defensible service headway; it must still pass
 the unchanged traffic contract and matched multi-seed safety/flow replay.
+
+### Sequential bounded startup-spacing trial (11 December 2026; rejected)
+
+An isolated harness trial processed routes in production order and searched
+each bus's existing route within +/-3 tiles in 0.1-tile increments, requiring
+the chosen pose to remain road-clear and avoiding overlap with already placed
+buses. It adjusted 68 of 153 vehicles (mean shift 0.462 tiles, maximum 3.0)
+but still left four startup overlaps. Running the unchanged traffic contract
+against that candidate failed `car recovery did not bound deadlock`; it was not
+integrated. The current production baseline remains green in
+`node tools/test-traffic.js` and `node tools/test-boarding-safety.js`, with
+9,156/9,156 bus road-clear samples, zero off-road buses, and max stuck 29.6 s.
+This trial is not traffic-flow evidence or a Phase 3 fix.
