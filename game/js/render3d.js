@@ -729,12 +729,23 @@ const Sofia3D = (() => {
   function enterFirstPerson(){
     if(!game||!renderer||firstPerson())return false;
     const x=Math.max(.15,Math.min(GRID-.15,cam.tx)),y=Math.max(.15,Math.min(GRID-.15,cam.tz));
+    const spawnStructures=[...(game.buildings||[]),...((game.rival&&game.rival.buildings)||[])].filter(q=>{
+      const def=BUILDINGS[q.type]||{};return q.cat!=='park'&&q.cat!=='deco'&&def.art!=='tree';
+    });
     const world={
       walkable(a,b){
         if(!renderer.walkable(a,b))return false;
         return !(game.rival&&game.rival.buildings.some(q=>a>=q.x&&a<q.x+(q.w||1)&&b>=q.y&&b<q.y+(q.h||1)));
       },
       walkableDisc:(a,b,r)=>renderer.walkableDisc(a,b,r),
+      spawnClearance(a,b){
+        let nearest=Infinity;
+        for(const q of spawnStructures){
+          const x=Math.max(q.x,Math.min(a,q.x+(q.w||1))),y=Math.max(q.y,Math.min(b,q.y+(q.h||1)));
+          nearest=Math.min(nearest,Math.hypot(a-x,b-y));
+        }
+        return nearest;
+      },
       walkPropDisc:(a,b,r)=>renderer.walkPropDisc(a,b,r),
       blockedDisc:(a,b,r)=>!!(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,r,q))),
       vehicleAt:(a,b,r)=>renderer.vehicleAt(a,b,r),

@@ -74,7 +74,9 @@ const WalkCamera = (() => {
           const px=a+Math.sin(i*2*Math.PI/n)*radius,py=b+Math.cos(i*2*Math.PI/n)*radius;
           if(!pass(px,py)||world.onCarriageway&&world.onCarriageway(px,py)||world.onTrack&&world.onTrack(px,py))continue;
           const f=world.frontage?world.frontage(px,py):null;
-          const s=radius+(f?Math.abs(f.gap-.14)*1.5:2);
+          const buildingGap=world.spawnClearance?world.spawnClearance(px,py):Infinity;
+          const facadePenalty=Number.isFinite(buildingGap)?Math.max(0,.6-buildingGap)*2:0;
+          const s=radius+(f?Math.abs(f.gap-.14)*1.5:2)+facadePenalty;
           if(s<score){best={x:px,y:py};score=s;}
         }
         if(best&&radius>score+.25)break;

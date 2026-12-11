@@ -4400,6 +4400,21 @@ checks the production ribbon count and dry-weather shutdown; snow remains
 covered by its original flake assertion. Commit `e43e1a9` is pushed to
 `phase3/living-traffic`.
 
+#### Phase 4 first-person spawn clearance (11 December 2026)
+
+Walking spawn selection now prefers a legal sidewalk point at least 0.6 tiles
+from solid player/rival building footprints when a nearby clear option exists.
+The building-gap score only affects spawn preference; walkability, exact player
+collision, props, signals, roads, rails, vehicles and crossing reservations
+remain hard checks. The locomotion unit contract includes a dense-facade case.
+Production Chromium/SwiftShader mobile capture reports 1.1213 tiles to the
+nearest building and shows an open street view with the facade to the side;
+the previous saved emulator capture put a wall across much of the view.
+`tools/test-walk-controls-visual.py` also confirms responsive held/tap movement
+with no page errors. Locomotion, rival-territory, signal-post, prop-collision,
+crossing-controller and reduced-motion contracts pass. This does not verify
+Android sensor/lifecycle behavior or complete Phase 4.
+
 #### Current Phase 5 star visibility verification (11 December 2026)
 
 The Canvas/WebGL night-sky consistency change is present in the current branch

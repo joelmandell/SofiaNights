@@ -21,6 +21,13 @@ async def main():
   await page.evaluate("""() => {document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();if(Sofia3D.running)__sn.UI.close3D();__sn.game.t=0;__sn.game.weather='clear';__sn.UI.open3D(true);}""")
   await page.wait_for_function('Sofia3D.running&&Sofia3D.ok',timeout=30000)
   await page.evaluate('__sn.UI.enterFirstPerson()'); await page.wait_for_function('Sofia3D.firstPerson',timeout=5000)
+  spawn=await page.evaluate("""() => {
+    const p=SofiaWalk.pose,structures=[...(__sn.game.buildings||[]),...((__sn.game.rival&&__sn.game.rival.buildings)||[])].filter(b=>{const d=BUILDINGS[b.type]||{};return b.cat!=='park'&&b.cat!=='deco'&&d.art!=='tree';});
+    const nearest=Math.min(Infinity,...structures.map(b=>{const x=Math.max(b.x,Math.min(p.x,b.x+(b.w||1))),y=Math.max(b.y,Math.min(p.y,b.y+(b.h||1)));return Math.hypot(p.x-x,p.y-y);}));
+    return {x:p.x,y:p.y,heading:p.heading,nearestBuilding:nearest};
+  }""")
+  report['spawn']=spawn;await page.screenshot(path=str(OUT/'walk-spawn-mobile.png'))
+  if spawn['nearestBuilding']<.35: raise AssertionError(f'first-person spawn hugs a building facade: {spawn}')
   fixture=await page.evaluate("""() => {
     const R=__sn.renderer;Drivers.update=()=>{};Drivers.fleet.length=0;Trams.update=()=>{};R.networkTrams=[];R.peds.length=0;
     const q=SofiaWalk.pose,r=WorldScale.walkingRadius;
