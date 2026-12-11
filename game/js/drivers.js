@@ -54,7 +54,12 @@ const Drivers = (() => {
   const paintedAt=(x,y)=>!!world&&StreetGeometry.paintedCarriageway(world,x,y,true);
 
   function demandFor(g){
-    const time=Math.max(0,Number(g&&g.t)||0),hour=(time%86400)/3600,day=Math.floor(time/86400)%7;
+    // Keep traffic demand on the same turn-based calendar as the sky,
+    // weather and citizen schedules. One Sofia game day is 420 game seconds;
+    // the .665 phase is shared with Game.dayTime().
+    const time=Math.max(0,Number(g&&g.t)||0),dayNumber=time/420+.665,
+      calendarDay=Math.floor(dayNumber+1e-10),hour=(((dayNumber%1)+1e-10)%1)*24,
+      day=calendarDay%7;
     const weekend=day===5||day===6,rush=(hour>=7&&hour<10)||(hour>=16&&hour<19);
     if(weekend)return rush?96:84;
     if(rush)return 114;
