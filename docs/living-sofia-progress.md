@@ -4215,9 +4215,32 @@ no Android device performance or sensor measurements are claimed. Prepared
 3.28.0-beta.6 / Android versionCode 60 and built a local signed APK. Zip
 alignment, version and the existing signing identity passed; APK SHA-256 is
 `515bad1240043812461776fe2c78039da29762e0c68d2f78a3d224949a8a8512`. The
-Phase 2 commit and GitHub release workflow dispatch are still pending.
+first GitHub release workflow dispatch failed the manifest attribution check;
+its correction and re-verification are recorded below.
 
 Next open blocker remains Phase 3's 127 overlapping bus pairs at startup; prior
 spacing candidates were rejected for network-wide traffic regressions. Continue
 from the existing Phase 3/4 ledger entries and do not treat this Phase 2 asset
 repair as completion of Phases 3–6.
+
+#### Beta.6 release gate correction (2026-12-11)
+
+The first beta.6 workflow stopped at the Phase 2 inventory contract because
+the 36 pedestrian source strings in `reviewed-manifest.json` described the
+original Blender-only export, while the installed runtime manifest correctly
+also attributed the pinned `gltfpack` reduction. Updated the reviewed manifest
+to match the production asset pipeline; `node tools/phase2-inventory.js` now
+passes with 76 distinct reviewed assets and no exact-geometry duplicates.
+
+Rechecked the user-reported fixes: `test-material-gift.js` confirms 50
+materials at each 10-minute boundary, offline catch-up and save behavior;
+`test-walk.js` and `test-walk-manual-input.js` confirm the 4.2 m/s held speed,
+1.5 m tap step, collision bounds and input arbitration; live handoff,
+continuity and tram admission contracts pass with buses/trams opaque throughout
+service transitions. The full Chromium game suite reports 201 passed, 0 failed
+and no page errors. Inspected the actual WebGL `walk-speed-beta5.png`,
+`live-handoff-visual/01-road-incoming-mid.png` and
+`live-handoff-visual/02-tram-incoming-mid.png`; the camera is street-level and
+responsive, and visible buses/trams remain opaque. The browser uses SwiftShader;
+no Android emulator or device measurements were made. Beta.4 already exists as
+a published immutable tag; this correction is for the unused beta.6 release.
