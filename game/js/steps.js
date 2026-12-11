@@ -18,6 +18,7 @@ const Steps = {
   day: '',
   carry: 0,          // tenths of a material still waiting for a whole one
   source: 'none',    // 'sensor' | 'motion' | 'none'
+  session: 0,        // rejects delayed callbacks from an earlier native subscription
   onChange: null,
   onStep: null, // validated live sensor deltas; camera input, never another reward
 
@@ -68,10 +69,11 @@ const Steps = {
 
   start() {
     if (!this.available()) return false;
+    this.session++;
     this.on = true;
     this._fast = 0; this._slow = 0; this._armed = true;
     if (this.source === 'sensor') {
-      try { AndroidSteps.start(); } catch (e) { /* no bridge */ }
+      try { AndroidSteps.start(this.session); } catch (e) { /* no bridge */ }
     } else {
       this.bindMotion();
     }
@@ -82,8 +84,9 @@ const Steps = {
 
   stop() {
     this.on = false;
+    this.session++;
     if (this.source === 'sensor') {
-      try { AndroidSteps.stop(); } catch (e) { /* no bridge */ }
+      try { AndroidSteps.stop(this.session); } catch (e) { /* no bridge */ }
     }
     this.unbindMotion();
     this.persist(true);
@@ -154,13 +157,19 @@ const Steps = {
   },
 
   /* the bridge calls this: steps since it was started */
-  update(n) {
+  update(n, session) {
     n = Math.floor(n || 0);
     /* a counter that jumps by thousands is a reboot or a bad read, not a walk */
     if (n <= 0 || n > 4000) return 0;
     // A native callback can arrive just after stop() detached the sensor.
     // Disabled tracking must not change the reward ledger or camera input.
     if (!this.on) return 0;
+    // Native events carry the session that registered their listener. Reject
+    // delayed events from an earlier opt-in after a quick disable/re-enable.
+    if (this.source === 'sensor') {
+      if (!Number.isSafeInteger(session) || session < this.session) return 0;
+      this.session = session;
+    }
     const granted=this.grant(n);
     if(granted&&this.on&&this.onStep){try{this.onStep(granted);}catch(e){console.warn(e);}}
     return granted;

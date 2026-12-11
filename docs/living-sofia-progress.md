@@ -4129,3 +4129,18 @@ Hosted quality run [48715636691](https://github.com/joelmandell/SofiaNights/acti
 passed its CPU contracts and visual job on source `db67660` (visual job
 22m20s). This validates the regression gate on the pushed commit; it does not
 complete Phase 4 or the overall roadmap.
+
+Follow-up Phase 4 guard: native `AndroidSteps` subscriptions now carry a
+monotonic JS session token through `MainActivity`. Sensor listeners capture the
+token that registered them; stop, replacement and app pause invalidate queued
+deliveries, and resume resubscribes only while the explicit request remains
+active. `Steps.update` rejects a callback whose token belongs to a prior
+session, including a quick disable/re-enable; the Android permission result
+also no longer restarts tracking if the player opted out while the prompt was
+open. The focused real-panel Chromium test verifies stale-session rejection and
+current-session acceptance, the walk/save contracts pass, and the full game
+suite reports 201 passed with no page errors. `MainActivity.java` compiles
+against Android 35. Native sensor cadence, pause/resume behavior and permission
+denial still need device verification; no emulator was used per the user's
+browser-only preference. No APK/release was created for this incomplete-phase
+fix.

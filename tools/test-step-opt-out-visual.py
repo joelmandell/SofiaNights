@@ -15,12 +15,12 @@ async def main():
         page = await browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
         await page.add_init_script("""(() => {
           try { localStorage.clear(); } catch (_) {}
-          window.__stepBridge = {starts: 0, stops: 0};
+          window.__stepBridge = {starts: 0, stops: 0, sessions: [], stoppedSessions: []};
           window.AndroidSteps = {
             available: () => true,
             status: () => 'granted',
-            start: () => { window.__stepBridge.starts++; },
-            stop: () => { window.__stepBridge.stops++; }
+            start: session => { window.__stepBridge.starts++; window.__stepBridge.sessions.push(session); },
+            stop: session => { window.__stepBridge.stops++; window.__stepBridge.stoppedSessions.push(session); }
           };
         })()""")
         errors = []
@@ -32,7 +32,7 @@ async def main():
         await page.evaluate("UI.openWalk()")
         await page.locator("[data-steps]").click()
         await page.wait_for_function("Steps.on === true && document.querySelector('[data-steps]')", timeout=5000)
-        await page.evaluate("SofiaSteps.update(7)")
+        await page.evaluate("SofiaSteps.update(7, window.__stepBridge.sessions.at(-1))")
         paid = await page.evaluate("""() => ({
           on: Steps.on, coins: __sn.game.res.coins, mats: __sn.game.res.mats,
           total: Steps.steps, today: Steps.today, carry: Steps.carry,
@@ -56,16 +56,40 @@ async def main():
           bridge: {...window.__stepBridge}
         })""")
 
-        await browser.close()
         assert not errors, f"browser errors: {errors}"
         assert paid["on"] and paid["total"] == 7 and paid["coins"] >= 7, paid
-        assert paid["bridge"] == {"starts": 1, "stops": 0}, paid
-        assert disabled["bridge"] == {"starts": 1, "stops": 1}, disabled
+        assert paid["bridge"]["starts"] == 1 and paid["bridge"]["stops"] == 0, paid
+        assert disabled["bridge"]["starts"] == 1 and disabled["bridge"]["stops"] == 1, disabled
+        assert disabled["bridge"]["stoppedSessions"][0] > paid["bridge"]["sessions"][0], disabled
         assert after_late_callback == {**disabled, "on": False}, after_late_callback
+
+        await page.locator("[data-steps]").click()
+        await page.wait_for_function("Steps.on === true")
+        prior_session = await page.evaluate("window.__stepBridge.sessions.at(-1)")
+        await page.locator("[data-steps]").click()
+        await page.wait_for_function("Steps.on === false")
+        await page.locator("[data-steps]").click()
+        await page.wait_for_function("Steps.on === true")
+        current_session = await page.evaluate("window.__stepBridge.sessions.at(-1)")
+        before_stale = await page.evaluate("""() => ({coins: __sn.game.res.coins, mats: __sn.game.res.mats,
+          total: Steps.steps, today: Steps.today, carry: Steps.carry,
+          stats: __sn.game.stats.steps, saved: JSON.stringify(__sn.game.steps)})""")
+        await page.evaluate("session => SofiaSteps.update(3, session)", prior_session)
+        after_stale = await page.evaluate("""() => ({coins: __sn.game.res.coins, mats: __sn.game.res.mats,
+          total: Steps.steps, today: Steps.today, carry: Steps.carry,
+          stats: __sn.game.stats.steps, saved: JSON.stringify(__sn.game.steps)})""")
+        assert after_stale == before_stale, {"before": before_stale, "after": after_stale}
+        assert current_session > prior_session, {"prior": prior_session, "current": current_session}
+        await page.evaluate("session => SofiaSteps.update(1, session)", current_session)
+        after_current = await page.evaluate("Steps.steps")
+        assert after_current == before_stale["total"] + 1, after_current
+        await browser.close()
         print("Walk-panel step opt-out blocks a delayed native reward:", {
             "paid": {k: paid[k] for k in ("coins", "mats", "total", "today", "carry")},
             "disabled": {k: disabled[k] for k in ("coins", "mats", "total", "today", "carry")},
             "lateCallbackUnchanged": after_late_callback == {**disabled, "on": False},
+            "staleReenabledSessionRejected": after_stale == before_stale,
+            "currentSessionAccepted": after_current == before_stale["total"] + 1,
             "pageErrors": errors,
         })
 

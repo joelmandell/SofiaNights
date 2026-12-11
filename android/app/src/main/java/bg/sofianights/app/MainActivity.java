@@ -47,7 +47,8 @@ public class MainActivity extends Activity {
     private SensorManager sensors;
     private SensorEventListener stepListener;
     private float stepBase = -1f;
-    private boolean stepsWanted = false;
+    private volatile boolean stepsWanted = false;
+    private volatile long stepSessionToken = 0;
     private SensorEventListener headingListener;
     private boolean headingWanted = false;
     private long headingSent = 0;
@@ -194,10 +195,10 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void start() { runOnUiThread(new Runnable() { public void run() { startSteps(); } }); }
+        public void start(final long session) { runOnUiThread(new Runnable() { public void run() { startSteps(session); } }); }
 
         @JavascriptInterface
-        public void stop() { runOnUiThread(new Runnable() { public void run() { stopSteps(); } }); }
+        public void stop(final long session) { runOnUiThread(new Runnable() { public void run() { stopSteps(session); } }); }
     }
 
     private boolean hasStepPerm() {
@@ -205,7 +206,11 @@ public class MainActivity extends Activity {
         return checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void startSteps() {
+    private void startSteps() { startSteps(stepSessionToken); }
+
+    private void startSteps(final long session) {
+        if (session < stepSessionToken) return;
+        stepSessionToken = session;
         stepsWanted = true;
         if (!hasStepPerm()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -215,24 +220,27 @@ public class MainActivity extends Activity {
         }
         if (sensors == null) sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         if (sensors == null) return;
-        if (stepListener == null) {
-            stepListener = new SensorEventListener() {
+        if (stepListener != null) {
+            try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
+        }
+        final long listenerSession = session;
+        stepListener = new SensorEventListener() {
                 @Override
                 public void onSensorChanged(SensorEvent e) {
+                    if (listenerSession != stepSessionToken || !stepsWanted) return;
                     if (e.sensor.getType() == Sensor.TYPE_STEP_COUNTER) {
                         float total = e.values[0];
                         /* the first reading is the whole day: it is the baseline,
                            not a walk we owe money for */
                         if (stepBase < 0) { stepBase = total; return; }
                         int delta = Math.round(total - stepBase);
-                        if (delta > 0) { stepBase = total; deliverSteps(delta); }
+                        if (delta > 0) { stepBase = total; deliverSteps(delta, listenerSession); }
                     } else if (e.sensor.getType() == Sensor.TYPE_STEP_DETECTOR) {
-                        deliverSteps(1);
+                        deliverSteps(1, listenerSession);
                     }
                 }
                 @Override public void onAccuracyChanged(Sensor s, int a) { }
             };
-        }
         // One sensor only. The detector delivers individual steps promptly;
         // the cumulative counter remains the fallback on other devices.
         sensors.unregisterListener(stepListener);
@@ -245,20 +253,24 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void stopSteps() {
+    private void stopSteps(final long session) {
+        if (session < stepSessionToken) return;
+        stepSessionToken = session;
         stepsWanted = false;
         if (sensors != null && stepListener != null) {
             try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
         }
     }
 
-    private void deliverSteps(final int n) {
+    private void stopSteps() { stopSteps(stepSessionToken + 1); }
+
+    private void deliverSteps(final int n, final long session) {
         if (web == null || n <= 0) return;
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (web != null) {
-                    web.evaluateJavascript("try{SofiaSteps.update(" + n + ")}catch(e){}", null);
+                if (web != null && stepsWanted && session == stepSessionToken) {
+                    web.evaluateJavascript("try{SofiaSteps.update(" + n + "," + session + ")}catch(e){}", null);
                 }
             }
         });
@@ -406,8 +418,8 @@ public class MainActivity extends Activity {
         if (code == STEP_PERM) {
             boolean any = false;
             for (int g : granted) if (g == PackageManager.PERMISSION_GRANTED) any = true;
-            if (any) startSteps();
-            else if (web != null) {
+            if (any && stepsWanted) startSteps();
+            else if (!any && web != null) {
                 web.evaluateJavascript("try{SofiaSteps.stop()}catch(e){}", null);
             }
             return;
@@ -555,6 +567,9 @@ public class MainActivity extends Activity {
         if (sensors != null && stepListener != null) {
             try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
         }
+        // Invalidate queued UI-thread deliveries. onResume subscribes again
+        // with this newer token while preserving the explicit opt-in.
+        if (stepsWanted) stepSessionToken++;
         if (web != null) {
             web.evaluateJavascript("window.SofiaNights && SofiaNights.save && SofiaNights.save()", null);
         }
