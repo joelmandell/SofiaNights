@@ -54,6 +54,9 @@ async def main():
             projected:Sofia3D.project(tram.x,.24,tram.y)};
         }""")
         await pg.wait_for_function("SofiaActorAssets.registry.vehicle('tram','city-tram') !== null",timeout=30000)
+        # Model availability precedes the renderer's next import/upload pass.
+        # Wait for the tram to be drawn by that path before comparing alpha.
+        await pg.wait_for_function("Sofia3D.diag?.traffic?.importedByKind?.tram>0",timeout=30000)
         report['fixture']=fixture
         report['modelTriangles']=await pg.evaluate("SofiaActorAssets.registry.vehicle('tram','city-tram').triangles")
         for name,alpha in [('opaque',1),('partial',.42)]:
