@@ -23,8 +23,8 @@ assert(Math.abs(normal.pose.x-calm.pose.x)<1e-9&&Math.abs(normal.pose.y-calm.pos
 assert(Math.abs(normal.pose.heading-calm.pose.heading)<1e-9,'reduced mode altered compass heading');
 assert(Math.abs(calm.pose.x-before.x)+Math.abs(calm.pose.y-before.y)>0,'step movement was disabled');
 const toggle=make(false);toggle.manual(1);let toggleBob=0;for(let i=0;i<60;i++){clockMs+=1000/60;toggle.update(1/60,clockMs);toggleBob=Math.max(toggleBob,Math.abs(toggle.pose.height-WalkCamera.EYE));}assert(toggleBob>.001,'toggle fixture did not enter bob');const priorHeight=toggle.pose.height;toggle.setReducedMotion(true);clockMs+=1000/60;toggle.update(1/60,clockMs);assert(Math.abs(toggle.pose.height-priorHeight)<.002,'reduced-motion toggle caused an abrupt camera step');
-calm.setReducedMotion(false);calm.manual(1);for(let i=0;i<30;i++){clockMs+=1000/60;calm.update(1/60,clockMs);}
-assert(Math.abs(calm.pose.height-WalkCamera.EYE)>.001,'motion did not resume after opting out');
+calm.setReducedMotion(false);calm.manual(1);let resumedBob=0;for(let i=0;i<30;i++){clockMs+=1000/60;calm.update(1/60,clockMs);resumedBob=Math.max(resumedBob,Math.abs(calm.pose.height-WalkCamera.EYE));}
+assert(resumedBob>.001,'motion did not resume after opting out');
 calm.setReducedMotion(true);calm.stop();assert(calm.start(base,4,4,0),'restart failed');assert.equal(calm.pose.reducedMotion,true,'preference did not survive camera stop/start');
 calm.manual(1);for(let i=0;i<120;i++){clockMs+=1000/60;calm.update(1/60,clockMs);}
 assert(Math.abs(calm.pose.height-WalkCamera.EYE)<1e-5,'reduced preference was lost after restart');
