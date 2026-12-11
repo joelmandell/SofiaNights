@@ -32,7 +32,7 @@ const baselineRender=render.slice(0,signBlockStart)+render.slice(signBlockEnd);
 const baseline=run(baselineRender),candidate=run();
 assert(baseline.overlap,'baseline did not reproduce passing through a sign pole');
 assert(!candidate.overlap&&candidate.pose.blocked,'candidate did not stop outside sign pole clearance');
-assert(candidate.maxStep<.01,'camera step exceeded bounded movement step');
+assert(candidate.maxStep<=WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond*.05)+1e-6,'camera step exceeded speed-derived movement bound');
 
 const spawn=WalkCamera.create(),center=[chosen.s.x,chosen.s.y],world=cameraWorld(r);
 assert(spawn.start(world,...center,0),'could not find a safe first-person spawn near sign');

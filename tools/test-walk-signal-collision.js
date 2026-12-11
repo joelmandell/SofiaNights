@@ -42,7 +42,7 @@ baselineRender=baselineRender.slice(0,baselineLoopStart)+baselineRender.slice(ba
 const baseline=run(baselineRender),candidate=run();
 assert(baseline.overlap,'baseline did not reproduce passing through signal post');
 assert(!candidate.overlap&&candidate.pose.blocked,'candidate did not stop outside signal-post clearance');
-assert(candidate.maxStep<.01,'camera step exceeded bounded movement step');
+assert(candidate.maxStep<=WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond*.05)+1e-6,'camera step exceeded speed-derived movement bound');
 
 const head=chosen.head,oldX=head.x,oldIndex=r._walkPropIndex;head.x=oldX+.73;
 assert(!r.walkPropDisc(head.x,head.y,WorldScale.walkingRadius),'in-place signal position update was missed');
