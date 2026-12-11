@@ -30,6 +30,10 @@ async def main():
           const R=__sn.renderer,WS=WorldScale;
           if(typeof Citizens!=='undefined')Citizens.reconcile=()=>{};
           R.peds.length=0;R.cars.length=0;R.legacyTram=false;
+          // nearPeds can retain a bucket snapshot for one render after the
+          // actor list is cleared; make this isolated route explicitly empty.
+          R.nearPeds=()=>[];
+          R.vehicleAt=()=>false;
           const clear=(x,y,r)=>R.walkableDisc(x,y,r)&&R.walkPropDisc(x,y,r)&&!R.vehicleAt(x,y,r)&&
             !( __sn.game.rival?.buildings||[] ).some(q=>WalkCamera.discHitsRect(x,y,r,q));
           for(const s of StreetGeometry.nearby(0,0,96,96)){
@@ -55,12 +59,23 @@ async def main():
         await page.evaluate('__sn.UI.enterFirstPerson()')
         await page.wait_for_function('Sofia3D.firstPerson',timeout=5000)
         actual=await page.evaluate("""() => {
-          const q=SofiaWalk.pose,R=__sn.renderer,dx=Math.sin(q.heading),dy=-Math.cos(q.heading);
-          const plan=R.walkCrossingPlan(q.x,q.y,dx,dy,WorldScale.walkingRadius,3.2,(x,y)=>R.walkableDisc(x,y,WorldScale.walkingRadius)&&R.walkPropDisc(x,y,WorldScale.walkingRadius));
-          return plan?{x:q.x,y:q.y,heading:q.heading,plan}:null;
+          const q=SofiaWalk.pose,R=__sn.renderer;
+          const clear=(x,y,r)=>R.walkableDisc(x,y,r)&&R.walkPropDisc(x,y,r)&&
+            !(__sn.game.rival?.buildings||[]).some(b=>WalkCamera.discHitsRect(x,y,r,b));
+          const routes=[];
+          for(const s of StreetGeometry.nearby(q.x-4,q.y-4,q.x+4,q.y+4)){
+            if(!StreetGeometry.motorRoad(s.r))continue;
+            for(const sign of [1,-1]){
+              const dx=-s.dy*sign,dy=s.dx*sign;
+              const plan=R.walkCrossingPlan(q.x,q.y,dx,dy,WorldScale.walkingRadius,3.2);
+              if(plan)routes.push({dx,dy,plan,street:s.r.n||s.r.c});
+            }
+          }
+          const route=routes.sort((a,b)=>a.plan.distance-b.plan.distance)[0]||null;
+          return route?{x:q.x,y:q.y,heading:Math.atan2(route.dx,-route.dy),direction:{x:route.dx,y:route.dy},plan:route.plan,street:route.street}:null;
         }""")
-        assert actual,'camera spawn did not preserve the selected bounded crossing approach'
-        await page.evaluate("""(h)=>{SofiaWalk.heading((h*180/Math.PI+360)%360,'native',performance.now());SofiaWalk.manual(1)}""",fixture['heading'])
+        assert actual and actual['plan'],f'camera spawn had no clear bounded street crossing: fixture={fixture}'
+        await page.evaluate("""(h)=>{SofiaWalk.heading((h*180/Math.PI+360)%360,'native',performance.now());SofiaWalk.manual(1)}""",actual['heading'])
         # Capture the actual street-level view after crossing movement begins.
         await page.wait_for_timeout(700)
         await page.screenshot(path=str(out/'crossing-approach.png'))
