@@ -4162,3 +4162,19 @@ Hosted quality run [48719985638](https://github.com/joelmandell/SofiaNights/acti
 passed both contracts and the full browser visual job on source `032b7df`
 (visual completed at 05:37:41 UTC). This confirms the web/CI regression gates;
 native sensor cadence and device permission behavior remain unverified.
+
+#### Pedestrian mesh reduction trial (11 December 2026; rejected)
+
+Continued the Phase 2 Blender inspection of `ped-summer-03` and
+`ped-summer-04`. A temporary vertex-group-weighted Decimate candidate
+protected head/neck/shoulder/arm/foot influence vertices and reduced the same
+two MakeHuman CC0 source figures to 2,849/2,850 triangles. The Blender gallery
+still showed disconnected-looking head/arm surfaces and worse torso collapse
+than the current GLBs (`dist/ped-regeneration-review/protected-gallery/`), so
+the candidate was rejected and no production asset or builder was changed.
+Increasing the ordinary per-part target to 4,800 was also not viable: actual
+export counts exceeded the existing 3,000-triangle asset contract and the
+exporter refused both candidates. These experiments confirm that simple
+vertex-weight protection and a larger triangle allowance do not solve the
+observed defect. Continue from the source mesh/skin-weight reduction problem;
+do not install either staged model. No production source or asset was changed.
