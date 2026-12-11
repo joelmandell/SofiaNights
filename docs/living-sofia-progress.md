@@ -4244,3 +4244,11 @@ and no page errors. Inspected the actual WebGL `walk-speed-beta5.png`,
 responsive, and visible buses/trams remain opaque. The browser uses SwiftShader;
 no Android emulator or device measurements were made. Beta.4 already exists as
 a published immutable tag; this correction is for the unused beta.6 release.
+
+The retried workflow [48744416114](https://github.com/joelmandell/SofiaNights/actions/runs/48744416114)
+passed every contract, Chromium visual and signed-APK gate and published
+[SofiaNights 3.28.0-beta.6](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.6).
+Downloaded the published APK and verified its SHA-256 against the attached
+checksum: `4b73186c0fcb7d91da496a7b1fbab3cf71f63608b2f80981a3c8907554731dc2`.
+The attached source SHA is `a09d0537ad1e0c6ae91e24771a5d644362eea95f`, matching
+the pushed manifest-correction commit.
