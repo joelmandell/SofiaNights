@@ -2551,6 +2551,7 @@ const Sofia3D = (() => {
       h = Math.imul(h ^ typeId(b.type), 16777619);
       h = Math.imul(h ^ stateId(b.state), 16777619);
       h = Math.imul(h ^ 0x52495641, 16777619);
+      const cell = b.x * 128 + b.y;
       addBlockedTile(b.x, b.y);
       const k = chunkKey(b.x, b.y);
       extra.set(k, Math.imul((extra.get(k) || 2166136261) ^ h, 16777619));
