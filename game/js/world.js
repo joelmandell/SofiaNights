@@ -58,6 +58,9 @@ class Game {
     this.questIndex = 0;
     this.t = 0;
     this.weather = 'clear';
+    // Surface accumulation is world simulation state, shared by every view
+    // and persisted with the offline city. Values are normalized [0, 1].
+    this.environment = { snow: 0, wet: 0, revision: 0 };
     this.weatherUntil = 90;
     this.liveWeather = null;   // {kind, temp, isDay, at} from SofiaWeather
     this.eventTimer = 55;
@@ -988,8 +991,25 @@ class Game {
   tick(dt) {
     this.t2 = (this.t2 || 0) + dt;
     this.vt = (this.vt || 0) + dt;
+    this.advanceEnvironment(dt);
     this.updateMaterialGift(Date.now());
     if (this.t2 - this.lastSave > 15) { this.lastSave = this.t2; this.save(); }
+  }
+
+  advanceEnvironment(dt) {
+    const seconds = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
+    if (!seconds) return this.environment;
+    const env = this.environment || (this.environment = { snow: 0, wet: 0, revision: 0 });
+    const snowTarget = this.weather === 'snow' ? 1 : 0;
+    const wetTarget = this.weather === 'rain' || this.weather === 'storm' ? 1 : 0;
+    const snow = env.snow + (snowTarget - env.snow) * (1 - Math.exp(-1.4 * seconds));
+    const wet = env.wet + (wetTarget - env.wet) * (1 - Math.exp(-3.70805020110221 * seconds));
+    if (Math.abs(snow - env.snow) > 1e-8 || Math.abs(wet - env.wet) > 1e-8) {
+      env.snow = Math.max(0, Math.min(1, snow));
+      env.wet = Math.max(0, Math.min(1, wet));
+      env.revision = Number.isSafeInteger(env.revision) && env.revision < Number.MAX_SAFE_INTEGER ? env.revision + 1 : 1;
+    }
+    return env;
   }
 
   updateMaterialGift(now) {
@@ -1041,7 +1061,9 @@ class Game {
         v: 2, res: this.res, pop: this.pop, level: this.level, xp: this.xp,
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
-        t: this.t, weather: this.weather, simWeather: this._simWeather, tutorial: this.tutorial, soundOn: this.soundOn,
+        t: this.t, weather: this.weather, simWeather: this._simWeather,
+        environment: { snow: this.environment.snow, wet: this.environment.wet, revision: this.environment.revision },
+        tutorial: this.tutorial, soundOn: this.soundOn,
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather,
         road: Array.from(this.road),
@@ -1103,6 +1125,12 @@ class Game {
       this.raceOver = data.raceOver || null;
       this.weather = ['clear','cloud','fog','rain','snow','storm'].includes(data.simWeather) ? data.simWeather : (data.weather || 'clear');
       this.liveWeather = data.liveWeather && typeof data.liveWeather.kind === 'string' ? data.liveWeather : null;
+      const savedEnvironment = data.environment;
+      this.environment = {
+        snow: Number.isFinite(savedEnvironment?.snow) && savedEnvironment.snow >= 0 && savedEnvironment.snow <= 1 ? savedEnvironment.snow : 0,
+        wet: Number.isFinite(savedEnvironment?.wet) && savedEnvironment.wet >= 0 && savedEnvironment.wet <= 1 ? savedEnvironment.wet : 0,
+        revision: Number.isSafeInteger(savedEnvironment?.revision) && savedEnvironment.revision >= 0 ? savedEnvironment.revision : 0
+      };
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
       this.geoOn = data.geoOn === true;

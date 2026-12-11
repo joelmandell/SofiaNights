@@ -173,13 +173,6 @@ function resGlyph(c, res, x, y, s) {
   c.restore();
 }
 
-/* Advance the one wet-surface state from the shared visual simulation.
-   Canvas and WebGL read it without owning camera-specific transitions. */
-function weatherSurfaceStep(value, target, dt) {
-  const seconds = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
-  return value + (target - value) * (1 - Math.exp(-3.70805020110221 * seconds));
-}
-
 /* Canvas follows WebGL: rain and storms obscure stars immediately. */
 function weatherStarVisibility(kind) {
   return kind === 'rain' || kind === 'storm' ? 0 : 1;
@@ -217,8 +210,6 @@ class Renderer {
     this._weatherStrikeRandom = rng(0x1028ac);
     this._weatherBoltRandom = rng(0xb017aa);
     this._weatherAudioRandom = rng(0xa0d10);
-    this.snow = 0;
-    this.wet = 0;
     this.strikeIn = 2.5;
     this.flash = 0;
     this.bolt = null;
@@ -237,6 +228,9 @@ class Renderer {
     this.initAmbient();
     this.bindInput();
   }
+
+  get snow() { return this.g?.environment?.snow || 0; }
+  get wet() { return this.g?.environment?.wet || 0; }
 
   setQuality(q) {
     q = clamp(q, 0, 2);
@@ -718,12 +712,6 @@ class Renderer {
         const p=this.walkPoint(a);this.peds.push(this.makePed(p.x,p.y));
       }
     }
-    // Cold alone does not create snow; use the shared snowfall state.
-    const snowTarget = this.g.weather === 'snow' ? 1 : 0;
-    this.snow += (snowTarget - this.snow) * Math.min(1, dt * 1.4);
-    const wetTarget = this.g.weather === 'rain' || this.g.weather === 'storm' ? 1 : 0;
-    this.wet = weatherSurfaceStep(this.wet, wetTarget, dt);
-
     Drivers.update(dt, this);
     this.resolveCitizenRestores();
 

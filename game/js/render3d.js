@@ -5166,7 +5166,7 @@ const Sofia3D = (() => {
 
     /* the city, then the people in it */
     gl.enable(gl.DEPTH_TEST);
-    const wetAmt = Math.max(0, Math.min(1, (renderer && renderer.wet) || 0));
+    const wetAmt = Math.max(0, Math.min(1, (game && game.environment && game.environment.wet) || 0));
     const setActorUniforms=l=>{
     gl.uniform1f(l.flat, 0);
     gl.uniformMatrix4fv(l.mvp, false, mvp);
@@ -5188,7 +5188,7 @@ const Sofia3D = (() => {
        a clear cold day), so read it rather than counting flakes here */
     /* the board's snow depth, but only a dusting in 3D: a full cover turns
        the green blocks beige and the whole city reads as a model */
-    const snowAmt = Math.max(0, Math.min(.28, (renderer && renderer.snow) || 0));
+    const snowAmt = Math.max(0, Math.min(.28, (game && game.environment && game.environment.snow) || 0));
     if (l.snow) gl.uniform1f(l.snow, snowAmt);
     if (l.wet) gl.uniform1f(l.wet, wetAmt);
     gl.uniform1f(l.night, sk.night);

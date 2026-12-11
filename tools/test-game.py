@@ -333,7 +333,7 @@ JS = r"""
   ok('the two axes are opposed', trafficPhase(1.0, 0).green !== trafficPhase(1.0, .5).green);
 
   // ---- snow cover follows snowfall, not temperature alone ----
-  const settle = () => { for (let i = 0; i < 90; i++) __sn.renderer.update(.05); return __sn.renderer.snow; };
+  const settle = () => { for (let i = 0; i < 90; i++) { __sn.game.tick(.05); __sn.renderer.update(.05); } return __sn.game.environment.snow; };
   SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 1, wind_speed_10m: 9 } });
   const coldSnow = settle();
   ok('cold clear weather does not create snow', coldSnow < .15, +coldSnow.toFixed(2));
