@@ -4664,3 +4664,6 @@ dialog without clipping. This is a partial Phase 6 feature, not population-scale
 individual simulation or release evidence. No APK/version bump/release was
 made. Still open: full bounded routine/travel behavior, shared transit journeys,
 crowd and rush-hour stress, and the remaining Phase 3–5 gates.
+
+Implementation commit: `df58f5a` (`feat: estimate citywide resident activity`)
+on `phase3/living-traffic`; it remains local pending completion of a phase gate.
