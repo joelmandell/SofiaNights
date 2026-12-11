@@ -573,6 +573,14 @@ zero page errors and rung-0 WebGL for walking scenes at
 verification, virtual route guidance and contextual POI wayfinding remain
 open; this change is not a Phase 4 release sign-off.
 
+Hosted quality workflow [48698552885](https://github.com/joelmandell/SofiaNights/actions/runs/48698552885)
+passed both `contracts` and `visual` for `f124af9210f2f2e7fb7f3e35f3410576c3595360`.
+The hosted Chromium suite reported 201 passed and 0 failed; its visual smoke
+covered the starter 2D/3D views, first-person scenes, transit and the dense
+landscape/reload cases with no page or renderer errors. This verifies the
+pedestrian-clearance commit in hosted software WebGL. It is not Android-device
+or Phase 4 release evidence.
+
 ## Phase 5 — Environmental effects
 
 **Historical status at this checkpoint:** early independent work, unreleased; see later entries for subsequent changes. Live weather input and cache
