@@ -549,6 +549,30 @@ These are browser visuals on software WebGL. Android rendering, device FPS and
 the remaining Phase 4 navigation/wayfinding gates are still outstanding; no
 Phase 4 release is claimed.
 
+Hosted workflow [48694953343](https://github.com/joelmandell/SofiaNights/actions/runs/48694953343)
+passed both `contracts` and `visual` for source `07df648ec14077631c7667d32b85405c90dc95d7`.
+
+### First-person pedestrian body clearance (11 December 2026)
+
+The first-person movement adapter now uses the renderer's indexed `nearPeds`
+query and measured pedestrian mesh radius during safe-spawn selection and each
+bounded movement step. Active pedestrians block the camera; inside, dormant,
+gone and boarding records do not. This preserves first-person camera-only
+state and avoids scanning the full population. The body-opacity ramp reaches
+zero at the same camera/body clearance envelope, so an approaching walker is
+fully faded before the collision boundary.
+
+`node tools/test-walk-pedestrian-clearance.js` verifies spawn and forward
+movement clearance against the measured `.191`-tile minimum gap; the camera
+stops without sideways displacement. Focused walk/fade/input tests pass.
+`python3 tools/test-game.py` again passed 201/201 with no page errors. The
+post-change Chromium/SwiftShader visual suite passed all 28 scenes, including
+portrait/landscape first-person and dense-city re-entry; the report records
+zero page errors and rung-0 WebGL for walking scenes at
+`dist/visual-firstperson-pedestrian-clearance/report.json`. Android/device
+verification, virtual route guidance and contextual POI wayfinding remain
+open; this change is not a Phase 4 release sign-off.
+
 ## Phase 5 — Environmental effects
 
 **Historical status at this checkpoint:** early independent work, unreleased; see later entries for subsequent changes. Live weather input and cache

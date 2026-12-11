@@ -715,6 +715,17 @@ const Sofia3D = (() => {
     cam.ty=p.height-Math.sin(p.pitch);cam.yaw=-p.heading;cam.pitch=p.pitch;
     cam.dist=28;cam.persp=true;
   }
+  const pedestrianBodyRadius=.4228793029416457*WorldScale.pedestrianMeshScale*.96;
+  function pedestrianCameraBlocked(renderer,x,y,r){
+    if(!renderer||typeof renderer.nearPeds!=='function')return false;
+    const maxActorRadius=pedestrianBodyRadius*1.1+.01;
+    for(const p of renderer.nearPeds(x,y,r+maxActorRadius)){
+      if(!p||p.state==='inside'||p.state==='dormant'||p.gone||p.boarding)continue;
+      const actorRadius=pedestrianBodyRadius*(p.hgt||1);
+      if(Math.hypot(p.x-x,p.y-y)<r+actorRadius+.01)return true;
+    }
+    return false;
+  }
   function enterFirstPerson(){
     if(!game||!renderer||firstPerson())return false;
     const x=Math.max(.15,Math.min(GRID-.15,cam.tx)),y=Math.max(.15,Math.min(GRID-.15,cam.tz));
@@ -729,7 +740,8 @@ const Sofia3D = (() => {
       vehicleAt:(a,b,r)=>renderer.vehicleAt(a,b,r),
       onCarriageway:(a,b)=>renderer.onCarriageway(a,b),
       onTrack:(a,b)=>renderer.onTrack(a,b),
-      frontage:(a,b)=>StreetGeometry.frontage(a,b)
+      frontage:(a,b)=>StreetGeometry.frontage(a,b),
+      pedestrianAt:(a,b,r)=>pedestrianCameraBlocked(renderer,a,b,r)
     };
     if(!SofiaWalk.start(world,x,y,-cam.yaw))return false;
     overview={...cam};gPts.clear();gPinch=gDrag=null;
@@ -742,7 +754,7 @@ const Sofia3D = (() => {
     gPts.clear();gPinch=gDrag=null;
   }
   function pedestrianRenderCoverage(p,x,z,cameraRadius=WorldScale.walkingRadius){
-    const bodyRadius=.4228793029416457*WorldScale.pedestrianMeshScale*.96*(p.hgt||1);
+    const bodyRadius=pedestrianBodyRadius*(p.hgt||1);
     const fullyHidden=cameraRadius+bodyRadius+.01,fadeFrom=.48;
     const d=Math.hypot(p.x-x,p.y-z);
     const t=clamp((d-fullyHidden)/(fadeFrom-fullyHidden),0,1);

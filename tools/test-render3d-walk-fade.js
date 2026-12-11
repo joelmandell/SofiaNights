@@ -16,9 +16,11 @@ function functionSource(name){
 }
 
 const context=vm.createContext({Math,WorldScale:{walkingRadius:.075,pedestrianMeshScale:.245},clamp:(v,a,b)=>Math.max(a,Math.min(b,v))});
-vm.runInContext(functionSource('pedestrianRenderCoverage')+'\n'+functionSource('packFadeEmission'),context);
+vm.runInContext(`const pedestrianBodyRadius=.4228793029416457*WorldScale.pedestrianMeshScale*.96;\n`+
+  functionSource('pedestrianRenderCoverage')+'\n'+functionSource('pedestrianCameraBlocked')+'\n'+functionSource('packFadeEmission'),context);
 const opacity=vm.runInContext('pedestrianRenderCoverage',context);
 const pack=vm.runInContext('packFadeEmission',context);
+const blocked=vm.runInContext('pedestrianCameraBlocked',context);
 const actor={x:0,y:0,hgt:1.07};
 assert.equal(opacity(actor,0,0),0,'actor overlapping the camera was not hidden');
 actor.y=.335;
@@ -28,6 +30,16 @@ actor.y=.8;assert.equal(opacity(actor,0,0),1,'distant actor was faded');
 const packed=pack(.25,mid);
 assert(packed>=4&&packed<36,'CPU actor coverage was not encoded in emission');
 assert.equal(pack(.25,1),36.25,'opaque emission encoding changed');
+let queryRadius=0;
+const collisionRenderer={nearPeds(x,y,r){queryRadius=r;return [
+  {x:x+.15,y,hgt:1.07,state:'walk'},
+  {x:x+.01,y,hgt:1.07,state:'inside'},
+  {x:x+.01,y,hgt:1.07,gone:true},
+  {x:x+.01,y,hgt:1.07,boarding:true}
+];}};
+assert.equal(blocked(collisionRenderer,0,0,.075),true,'active pedestrian did not block camera');
+assert(queryRadius>.18,'camera query did not include actor extent');
+assert.equal(blocked({nearPeds:()=>[]},0,0,.075),false,'empty local query blocked camera');
 
 const passContext=vm.createContext({gl:{LESS:'LESS',LEQUAL:'LEQUAL',calls:[],
   colorMask(...a){this.calls.push(['mask',...a]);},
@@ -42,6 +54,7 @@ assert.deepEqual(sequence,['mask:falsefalsefalsefalse','func:LESS','depth:true',
   'mask:truetruetruetrue','func:LESS','depth:true'],'fade pass broke actor depth');
 
 assert.match(source,/const opacity=firstPerson\(\)\?pedestrianRenderCoverage/);
+assert.match(source,/pedestrianAt:\(a,b,r\)=>pedestrianCameraBlocked/);
 assert.match(source,/gpuSkinWalker\(mesh,p,opacity,distance\)/);
 assert.match(source,/gpuWalker\(mesh,p,opacity,distance\)/);
 assert.match(source,/emitWalker\(mesh,p\.x,p\.y,p,opacity\)/);

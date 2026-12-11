@@ -50,6 +50,7 @@ jobs:
           node tools/test-2d-network-visibility.js
           node tools/test-boarding-safety.js
           node tools/test-walk.js
+          node tools/test-walk-pedestrian-clearance.js
           node tools/test-material-gift.js
           node tools/test-walk-prop-collision.js
           node tools/test-walk-sign-collision.js

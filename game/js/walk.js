@@ -42,6 +42,7 @@ const WalkCamera = (() => {
       }
       if(world.blockedDisc&&world.blockedDisc(a,b,r))return false;
       if(world.walkPropDisc&&!world.walkPropDisc(a,b,r))return false;
+      if(world.pedestrianAt&&world.pedestrianAt(a,b,r))return false;
       return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b,r);
     }
     function spawn(a,b){
