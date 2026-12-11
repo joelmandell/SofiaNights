@@ -4265,3 +4265,49 @@ contracts also pass. `python3 tools/test-game.py` reports 201 passed, 0 failed
 and no page errors, with live 3D tram and fleet scenes rendered under
 Chromium/SwiftShader. This addresses snapshot IDs only: live-service stable-key
 continuity and Phase 3 safety, route, crowd and performance gates remain open.
+
+#### Transit opacity hardening and first-person controls (11 December 2026)
+
+The production Canvas and WebGL tram renderers now ignore transient source
+handoff alpha and draw the selected tram opaquely. The existing feed selector
+still chooses the sole live or simulated service actor. Bus presentation was
+already pinned to opacity 1 in `Drivers.busOpacity`; the controlled browser
+fixture now sets both a tram and bus source handoff to alpha 0.42 and verifies
+effective opacity remains 1. Chromium/WebGL reports zero tram fade decals and
+zero transit fade vertices at both source values, with no renderer or page
+errors. The fixed tram screenshot is inspected at
+`dist/visual/tram-alpha-controlled/partial.png`.
+
+First-person controls now use an 8 m/s held pace and a bounded 4 m arrow tap.
+The touch release threshold is 280 ms so a normal short press queues its tap
+step. This does not change compass steps or the reward ledger. Unit contracts
+for walking, simultaneous input sources, material grants and crossing
+reservation pass. In a mobile-sized Chromium session on a clear route, the
+actual forward UI button moved the camera 0.448 tiles (11.2 m) in a 1.5 s
+hold; the backward button tap moved 0.16 tiles (4 m). The screenshots
+`dist/visual/walk-held-arrow-mobile.png` and
+`dist/visual/walk-back-tap-mobile.png` were inspected. That controlled visual
+test held cars, trams and pedestrians out of the selected safe path; it is not
+a device performance result.
+
+First-person movement now reserves a bounded shared pedestrian crossing path
+with the traffic controller, locks movement to the admitted direction, denies
+entry when a vehicle or tram occupies the path, and releases the claim at the
+safe exit or when walking stops. The actual Chromium first-person scene
+completed a 0.775-tile crossing on `Княз Александър I`; vehicle and tram
+denial, blocked paths, claim cleanup and suspend behavior pass their focused
+contracts. Screenshots are in `dist/visual/walk-crossing/`. Browser results
+use SwiftShader, not an Android emulator or physical device.
+
+`tools/test-traffic.js` remains green (9,156 bus road-clear samples, zero
+off-road buses); tram stop and admission, live occupancy, boarding safety and
+render fade contracts also pass. Initial bus stacking is still an open Phase
+3 defect: the isolated exact-route headway trial reduced 127 overlapping bus
+pairs to 56 but failed the unchanged deadlock bound and regressed all four
+matched 300 s traffic replays, so it remains rejected. Phase 3 is not complete.
+
+The timed grant remains 50 building materials each 600,000 ms, including
+whole-interval offline catch-up; its contract passes. Preparing a new signed
+beta from these changes because the requested beta.4 tag is already published
+and immutable; it will use the next version number rather than overwrite an
+existing release.

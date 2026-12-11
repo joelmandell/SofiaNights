@@ -1157,7 +1157,9 @@ class Renderer {
 
   drawNetworkTram(t) {
     const c=this.ctx,z=this.z,p=this.worldToScreen(t.x,t.y,0);
-    const opacity=Number.isFinite(t.handoffOpacity)?Math.max(0,Math.min(1,t.handoffOpacity)):1;
+    // Trams switch as a single opaque service actor; render-time alpha fades
+    // expose the source transition and look like flicker on touch devices.
+    const opacity=1;
     const profile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
     if(opacity>=.999&&z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle('tram',profile,null,Math.atan2(t.dx,t.dy),this.pitch,this.nf>.4),p.x,p.y,z)){
       c.save();c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(t.num),p.x,p.y-12*z);c.restore();return;
@@ -1648,7 +1650,7 @@ class Renderer {
     }
     return null;
   }
-  crossingStepIntersects(p,x,y,railProbe=null){
+  crossingStepIntersects(p,x,y,railProbe=null,clearance=0){
     const a={x:p.x,y:p.y},b={x,y},step=Math.hypot(x-p.x,y-p.y);
     if(step<1e-12)return false;
     const dist=(a,b,c,d)=>{
@@ -1659,21 +1661,46 @@ class Renderer {
     };
     const x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y);
     for(const s of StreetGeometry.nearby(x0-.6,y0-.6,x1+.6,y1+.6)){
-      if(StreetGeometry.motorRoad(s.r)&&dist(a,b,{x:s.a[0],y:s.a[1]},{x:s.b[0],y:s.b[1]})<=s.w/2+1e-8)return true;
+      if(StreetGeometry.motorRoad(s.r)&&dist(a,b,{x:s.a[0],y:s.a[1]},{x:s.b[0],y:s.b[1]})<=s.w/2+clearance+1e-8)return true;
     }
     const links=new Set(),tiles=StreetGeometry.paintedConnections(this.g).tiles;
     for(let ix=Math.max(0,Math.floor(x0));ix<=Math.min(GRID-1,Math.floor(x1));ix++)for(let iy=Math.max(0,Math.floor(y0));iy<=Math.min(GRID-1,Math.floor(y1));iy++){
-      if(StreetGeometry.custom(this.g,ix,iy)===1&&StreetGeometry.clip([a.x,a.y],[b.x,b.y],ix,iy,ix+1,iy+1))return true;
+      if(StreetGeometry.custom(this.g,ix,iy)===1&&StreetGeometry.clip([a.x,a.y],[b.x,b.y],ix-clearance,iy-clearance,ix+1+clearance,iy+1+clearance))return true;
       for(const entry of tiles.get(this.g.idx(ix,iy))||[])links.add(entry.link);
     }
-    for(const link of links)if(dist(a,b,{x:link.a[0],y:link.a[1]},{x:link.b[0],y:link.b[1]})<=StreetGeometry.paintedLinkRadius+1e-8)return true;
+    for(const link of links)if(dist(a,b,{x:link.a[0],y:link.a[1]},{x:link.b[0],y:link.b[1]})<=StreetGeometry.paintedLinkRadius+clearance+1e-8)return true;
     // Distance to a set is 1-Lipschitz. If the nearest rail is farther than
     // the entire step plus its half-width, this step cannot touch any rail.
     const nearest=railProbe&&railProbe.x===a.x&&railProbe.y===a.y?railProbe.near:RailGeometry.nearest(a.x,a.y);
-    if(nearest&&nearest.d<=RailGeometry.HALF_BED+step+1e-8)for(const e of RailGeometry.edges()){
-      if(dist(a,b,{x:e.a[0],y:e.a[1]},{x:e.b[0],y:e.b[1]})<=RailGeometry.HALF_BED+1e-8)return true;
+    if(nearest&&nearest.d<=RailGeometry.HALF_BED+clearance+step+1e-8)for(const e of RailGeometry.edges()){
+      if(dist(a,b,{x:e.a[0],y:e.a[1]},{x:e.b[0],y:e.b[1]})<=RailGeometry.HALF_BED+clearance+1e-8)return true;
     }
     return false;
+  }
+  walkCrossingIntersects(x,y,nx,ny,r=WorldScale.walkingRadius){
+    return this.crossingStepIntersects({x,y},nx,ny,null,r);
+  }
+  walkCrossingPlan(x,y,dx,dy,r=WorldScale.walkingRadius,maxDistance=3.2,canOccupy=null){
+    if(![x,y,dx,dy,r,maxDistance].every(Number.isFinite)||r<=0||maxDistance<=0)return null;
+    const length=Math.hypot(dx,dy);if(length<1e-8)return null;dx/=length;dy/=length;
+    if(this.onCarriageway(x,y)||this.onTrack(x,y))return null;
+    const step=.025,clearance=Math.max(.20,r*2+.05),limit=Math.min(4,Math.max(.25,maxDistance));
+    let entered=false,clear=0,target=null;
+    for(let d=step;d<=limit+1e-8;d+=step){
+      const px=x+dx*d,py=y+dy*d,onHazard=this.onCarriageway(px,py)||this.onTrack(px,py);
+      if(!entered){if(onHazard)entered=true;}
+      else if(onHazard)clear=0;
+      else if((clear+=step)>=clearance){target={x:px,y:py};break;}
+    }
+    if(!entered||!target)return null;
+    const occupy=canOccupy||((px,py)=>this.walkableDisc(px,py,r)&&this.walkPropDisc(px,py,r));
+    const count=Math.ceil(Math.hypot(target.x-x,target.y-y)/.025);
+    for(let i=0;i<=count;i++){
+      const t=count?i/count:1,px=x+(target.x-x)*t,py=y+(target.y-y)*t;
+      if(!occupy(px,py))return null;
+    }
+    const points=[{x,y},target],movement={radius:Math.max(.14,r+.06),points,segments:[[points[0],points[1]]]};
+    return {x,y,dx,dy,target,distance:Math.hypot(target.x-x,target.y-y),movement,revision:this.g?.roadRevision};
   }
   crossingMovement(p,tx,ty){
     // Build an immutable route slice only when entering a road, using the

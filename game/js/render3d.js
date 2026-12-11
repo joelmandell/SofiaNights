@@ -741,7 +741,16 @@ const Sofia3D = (() => {
       onCarriageway:(a,b)=>renderer.onCarriageway(a,b),
       onTrack:(a,b)=>renderer.onTrack(a,b),
       frontage:(a,b)=>StreetGeometry.frontage(a,b),
-      pedestrianAt:(a,b,r)=>pedestrianCameraBlocked(renderer,a,b,r)
+      pedestrianAt:(a,b,r)=>pedestrianCameraBlocked(renderer,a,b,r),
+      walkCrossingIntersects:(a,b,c,d,r)=>renderer.walkCrossingIntersects(a,b,c,d,r),
+      walkCrossingPlan:(a,b,dx,dy,r)=>renderer.walkCrossingPlan(a,b,dx,dy,r,3.2,(px,py)=>{
+        if(!renderer.walkableDisc(px,py,r)||!renderer.walkPropDisc(px,py,r)||pedestrianCameraBlocked(renderer,px,py,r))return false;
+        return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(px,py,r,q)));
+      }),
+      createWalkCrossingActor:()=>({junctions:new Set(),walkCamera:true,state:'walk'}),
+      reserveWalkCrossing:(actor,a,b,movement)=>Drivers.reservePedestrianCrossing(actor,a,b,movement,renderer),
+      updateWalkCrossing:(actor,occupied)=>Drivers.updatePedestrianCrossing(actor,!!occupied),
+      releaseWalkCrossing:actor=>Drivers.updatePedestrianCrossing(actor,false)
     };
     if(!SofiaWalk.start(world,x,y,-cam.yaw))return false;
     overview={...cam};gPts.clear();gPinch=gDrag=null;
@@ -3970,7 +3979,10 @@ const Sofia3D = (() => {
   }
 
   function tramCar(t, far, allowImport=false) {
-    const opacity=Number.isFinite(t.handoffOpacity)?Math.max(0,Math.min(1,t.handoffOpacity)):1;
+    // Transport source selection admits one representation at a time. Keep
+    // that actor solid through source changes; handoff alpha made live trams
+    // blink translucent for a few frames on mobile GPUs.
+    const opacity=1;
     // True 3D coaches keep their orientation through arbitrary curves.
     const len = Math.hypot(t.dx, t.dy) || 1;
     const ux = t.dx / len, uz = t.dy / len;
@@ -4081,7 +4093,7 @@ const Sofia3D = (() => {
     tramQueue.length=0;
     if(!renderer||typeof Trams==='undefined')return [];
     const reach=cam.dist*.95+14;
-    return Trams.list().filter(t=>inCity(t.x,t.y)).map(t=>({actor:t,kind:'tram',opacity:Number.isFinite(t.handoffOpacity)?t.handoffOpacity:1,distance:Math.hypot(t.x-cam.tx,t.y-cam.tz)}))
+    return Trams.list().filter(t=>inCity(t.x,t.y)).map(t=>({actor:t,kind:'tram',opacity:1,distance:Math.hypot(t.x-cam.tx,t.y-cam.tz)}))
       .filter(q=>q.distance<reach).sort((a,b)=>a.distance-b.distance).slice(0,28);
   }
 

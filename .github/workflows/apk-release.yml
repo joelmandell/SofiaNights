@@ -50,6 +50,8 @@ jobs:
           node tools/test-2d-network-visibility.js
           node tools/test-boarding-safety.js
           node tools/test-walk.js
+          node tools/test-walk-crossing-controller.js
+          node tools/test-walk-crossing.js
           node tools/test-walk-pedestrian-clearance.js
           node tools/test-material-gift.js
           node tools/test-walk-prop-collision.js
@@ -128,6 +130,9 @@ jobs:
           python tools/test-game.py
           python tools/test-step-opt-out-visual.py
           python tools/test-visual.py
+          python tools/test-walk-controls-visual.py
+          python tools/test-walk-crossing-visual.py
+          python tools/test-tram-alpha-visual.py
           python tools/test-webgl-context-loss.py
           python tools/test-reduced-flash-visual.py
           python tools/test-storm-sky-visual.py

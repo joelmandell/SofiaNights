@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Capture one production-rendered tram pose at opaque and partial alpha."""
+"""Capture a production-rendered tram while legacy source fade input changes."""
 import asyncio, functools, http.server, json, pathlib, threading
 from playwright.async_api import async_playwright
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-OUT=ROOT/'dist'/'tram-alpha-controlled'
+OUT=ROOT/'dist'/'visual'/'tram-alpha-controlled'
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -39,12 +39,16 @@ async def main():
           __sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();
           const tram=Trams.list().find(t=>t.source==='sim'&&Number.isFinite(t.x)&&Number.isFinite(t.y));
           if(!tram)throw Error('no simulated tram pose');
+          const bus=Drivers.visibleBuses.find(b=>b.source!=='live'&&b.source!=='stale');
+          if(!bus)throw Error('no simulated bus pose');
           window.__fixtureNum=String(tram.num);
+          window.__fixtureBus={kind:bus.kind||'bus',num:String(bus.num)};
           // Hold actor poses fixed; the renderer and Trams.list remain production implementations.
           Trams.update=()=>{};Drivers.update=()=>{};
-          const original=SofiaLive.simOpacity;
-          window.__tramAlpha=(a)=>{SofiaLive.simOpacity=(kind,num)=>kind==='tram'&&String(num)===String(tram.num)?a:1;};
-          window.__tramAlphaRestore=()=>{SofiaLive.simOpacity=original;};
+          const original=Trams.list,originalOpacity=SofiaLive.simOpacity;
+          window.__tramAlpha=(a)=>{Trams.list=()=>original.call(Trams).map(t=>String(t.num)===String(tram.num)?{...t,handoffOpacity:a}:t);};
+          window.__busAlpha=(a)=>{SofiaLive.simOpacity=(kind,num)=>kind===window.__fixtureBus.kind&&String(num)===window.__fixtureBus.num?a:originalOpacity.call(SofiaLive,kind,num);};
+          window.__tramAlphaRestore=()=>{Trams.list=original;SofiaLive.simOpacity=originalOpacity;};
           Object.assign(Sofia3D.cam,{tx:tram.x,ty:.25,tz:tram.y,dist:5.2,pitch:.42,yaw:.55,persp:true});
           return {x:tram.x,y:tram.y,dx:tram.dx,dy:tram.dy,num:tram.num,source:tram.source,
             projected:Sofia3D.project(tram.x,.24,tram.y)};
@@ -54,11 +58,13 @@ async def main():
         report['modelTriangles']=await pg.evaluate("SofiaActorAssets.registry.vehicle('tram','city-tram').triangles")
         for name,alpha in [('opaque',1),('partial',.42)]:
           await pg.evaluate('a=>__tramAlpha(a)',alpha)
+          await pg.evaluate('a=>__busAlpha(a)',alpha)
           await pg.wait_for_timeout(450)
           state=await pg.evaluate("""() => ({
             tram:Sofia3D.tramway,
             diag:{fault:Sofia3D.diag?.fault,traffic:Sofia3D.diag?.traffic},
             target:(()=>{const t=Trams.list().find(t=>t.source==='sim'&&String(t.num)===window.__fixtureNum);return t&&{x:t.x,y:t.y,num:t.num,alpha:t.handoffOpacity};})(),
+            bus:(()=>{const b=Drivers.visibleBuses.find(b=>b.kind===window.__fixtureBus.kind&&String(b.num)===window.__fixtureBus.num);return b&&{source:b.source||'sim',handoffAlpha:b.handoffOpacity??1,presentationAlpha:Drivers.busOpacity(b)};})(),
             assets:SofiaActorAssets.registry.stats()
           })""")
           state['expectedAlpha']=alpha
@@ -69,8 +75,12 @@ async def main():
         assert report['modelTriangles']>0
         assert report['opaque']['diag']['traffic']['importedByKind'].get('tram',0)>0,'opaque baseline did not import the tram model'
         assert report['partial']['diag']['traffic']['importedByKind'].get('tram',0)>0,'partial alpha dropped the imported tram model'
-        assert report['partial']['tram']['fadeDecals']>0,'partial alpha did not draw tram decals'
-        assert report['partial']['target']['alpha']==.42,'partial alpha was not applied to selected service'
+        assert report['opaque']['target']['alpha']==1,'simulated tram did not start opaque'
+        assert report['partial']['target']['alpha']==.42,'partial-alpha fixture was not active'
+        assert report['partial']['bus']['handoffAlpha']==.42,'bus handoff fixture was not active'
+        assert report['partial']['bus']['presentationAlpha']==1,'bus presentation inherited source alpha'
+        assert report['partial']['tram']['fadeDecals']==0,'tram decals entered a translucent draw pass'
+        assert report['partial']['diag']['traffic']['fadeVertices']==0,'tram mesh entered a translucent draw pass'
         assert all(not report[k]['diag']['fault'] for k in ('opaque','partial')),'WebGL fault reported during comparison'
         assert not report['errors'],f'browser/shader errors: {report["errors"]}'
         await pg.evaluate('()=>__tramAlphaRestore()')

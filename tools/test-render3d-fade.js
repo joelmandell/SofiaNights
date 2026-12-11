@@ -67,17 +67,18 @@ const third=lifecycle.ensure();lost=true;lifecycle.dispose();
 need(third.id===3&&deleted.join(',')==='2'&&lifecycle.current===null,'teardown attempted GL deletion after context loss');
 need(/releaseFadeBuffer\(\);/.test(source.slice(source.indexOf('function stop()'))),'renderer stop does not release the fade buffer');
 
-// Tram model choice must remain stable through a handoff. The imported GLB
-// follows the same fade buffer as the procedural body, and its route plates
-// use a matching alpha/depth pass after the body has populated depth.
+// Transit source selection is single-owner, so buses and trams remain opaque
+// during the handoff. No transit model or route plate enters the fade pass.
 const tramStart=source.indexOf('function tramCar('),tramEnd=source.indexOf('/* the line numbers',tramStart);
 const tram=source.slice(tramStart,tramEnd);
 need(/if\(allowImport&&importedActor\('tram',tramProfile\.id/.test(tram),'faded tram path bypasses imported geometry');
-need(!/opacity>=\.999&&allowImport&&importedActor/.test(tram),'tram import is disabled during alpha fades');
+need(/const opacity=1;/.test(tram),'tram body inherits a transient handoff alpha');
 const trafficStart=source.indexOf('function graphTraffic()'),trafficEnd=source.indexOf('function streetSigns()',trafficStart);
 const traffic=source.slice(trafficStart,trafficEnd);
-need(/tramCar\(q\.actor,q\.distance>near,selected\.has\(q\)\)/.test(traffic),'selected imported tram is filtered out when faded');
-need(/const dst=decalAlpha<\.999\?fadeDecalV:decalV/.test(source)&&/fadeDecalItems\.push\(\{start,n:dst\.length-start,opacity:decalAlpha\}\)/.test(source),'tram decals are not retained with per-actor fade alpha');
+need(/tramCar\(q\.actor,q\.distance>near,selected\.has\(q\)\)/.test(traffic),'selected imported tram is filtered out');
+const tramListStart=source.indexOf('function visibleTrams()'),tramListEnd=source.indexOf('/* ---------- traffic lights',tramListStart);
+need(/kind:'tram',opacity:1/.test(source.slice(tramListStart,tramListEnd)),'tram actor entered a translucent draw pass');
+need(/const opacity=1;/.test(fs.readFileSync(require('node:path').join(__dirname,'../game/js/render.js'),'utf8').match(/drawNetworkTram\(t\)\s*\{[\s\S]*?\n  \}/)?.[0]||''),'Canvas trams inherit a transient handoff alpha');
 need(/uniform sampler2D uTex; uniform float uNight; uniform float uAlpha;/.test(source)&&/gl_FragColor = vec4\(c\.rgb \* \(1\.0 \+ uNight \* \.3\), uAlpha\)/.test(source),'decal shader does not apply smooth alpha');
 need(/function drawDecals\(mvp\)[\s\S]*?uniform1f\(decalLoc\.alpha, 1\)/.test(source),'opaque decals do not restore alpha one');
 const fadeDecalStart=source.indexOf('function drawFadeDecals('),fadeDecalEnd=source.indexOf('/* ---------- trams',fadeDecalStart);

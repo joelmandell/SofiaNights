@@ -6,7 +6,7 @@
 const WalkCamera = (() => {
   // Presentation preference is deliberately isolated from the gameplay save.
   const MOTION_PREFERENCE_KEY='sofianights.preference.reducedMotion.v1';
-  const RAD=Math.PI/180, EYE=WorldScale.eyeHeight, STRIDE=WorldScale.toTiles(WorldScale.strideMetres), MANUAL_TAP=WorldScale.toTiles(1.5), MAX_PENDING=MANUAL_TAP*4, SENSOR_STALE_MS=3000;
+  const RAD=Math.PI/180, EYE=WorldScale.eyeHeight, STRIDE=WorldScale.toTiles(WorldScale.strideMetres), MANUAL_TAP=WorldScale.toTiles(WorldScale.manualTapMetres), MAX_PENDING=MANUAL_TAP*4, SENSOR_STALE_MS=3000;
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const delta=(a,b)=>wrap(b-a);
@@ -30,7 +30,7 @@ const WalkCamera = (() => {
     return (360-e.alpha-rotation+720)%360;
   }
   function create(){
-    let world=null,move=0,raw=null,offset=0,pending=0,phase=0,blocked=false;
+    let world=null,move=0,raw=null,offset=0,pending=0,phase=0,blocked=false,crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false;
     function pass(a,b,vehicle=true){
       if(!world||!Number.isFinite(a)||!Number.isFinite(b))return false;
@@ -44,6 +44,27 @@ const WalkCamera = (() => {
       if(world.walkPropDisc&&!world.walkPropDisc(a,b,r))return false;
       if(world.pedestrianAt&&world.pedestrianAt(a,b,r))return false;
       return !vehicle||!world.vehicleAt||!world.vehicleAt(a,b,r);
+    }
+    function clearCrossing(){
+      if(crossingActor&&world?.releaseWalkCrossing)world.releaseWalkCrossing(crossingActor);
+      crossing=null;crossingActor=null;
+    }
+    function crossingStep(dx,dy){
+      if(!world?.walkCrossingIntersects)return null;
+      if(crossing){
+        // Looking can change independently, but translation stays on the
+        // admitted corridor. Stop while facing away so camera and body never
+        // diverge into an unreserved route.
+        const dot=dx*crossing.dx+dy*crossing.dy;
+        if(dot<.95)return {blocked:true};
+        return crossing;
+      }
+      if(!world.walkCrossingIntersects(x,y,x+dx,y+dy,WorldScale.walkingRadius))return null;
+      const plan=world.walkCrossingPlan?.(x,y,dx,dy,WorldScale.walkingRadius);
+      if(!plan||!crossingActor)crossingActor=world.createWalkCrossingActor?.()||{};
+      if(!plan||!world.reserveWalkCrossing?.(crossingActor,x,y,plan.movement))return {blocked:true};
+      crossing=plan;
+      return crossing;
     }
     function spawn(a,b){
       let best=null,score=Infinity;
@@ -65,11 +86,11 @@ const WalkCamera = (() => {
         if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
         x=q.x;y=q.y;heading=target=wrap(initial);pitch=.05;raw=null;offset=0;
-        pending=move=phase=bob=speed=0;blocked=false;active=follow=true;source='manual';lastSensor=-Infinity;
+        pending=move=phase=bob=speed=0;blocked=false;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
         return true;
       },
-      stop(){active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';},
-      suspend(){pending=move=speed=bob=0;},
+      stop(){clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';},
+      suspend(){pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
       heading(deg,kind='compass',time=0){
         if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor)return false;
         if(kind==='browser'&&source==='native'&&time-lastSensor<2000)return false;
@@ -119,12 +140,28 @@ const WalkCamera = (() => {
         else pending=0;
         blocked=false;
         if(Math.abs(s)>1e-6){
-          const dx=Math.sin(heading)*s,dy=-Math.cos(heading)*s;
-          const nx=x+dx,ny=y+dy;
-          if(pass(nx,ny)){x=nx;y=ny;phase+=Math.abs(s)*Math.PI*2/STRIDE;}
+          let dx=Math.sin(heading)*s,dy=-Math.cos(heading)*s;
+          const route=crossingStep(Math.sin(heading)*Math.sign(s),-Math.cos(heading)*Math.sign(s));
+          if(route?.blocked){blocked=true;speed=0;pending=0;}
           else {
-            // No sliding through walls, no queued catch-up after a blockage.
-            blocked=true;speed=0;pending=0;
+            if(route){
+              const along=(x-route.x)*route.dx+(y-route.y)*route.dy;
+              const remaining=route.distance-along;
+              const amount=Math.min(Math.abs(s),Math.max(0,remaining));
+              dx=route.dx*amount;dy=route.dy*amount;
+            }
+            const nx=x+dx,ny=y+dy;
+            if(pass(nx,ny)){
+              x=nx;y=ny;phase+=Math.abs(s)*Math.PI*2/STRIDE;
+              if(crossing){
+                const along=(x-crossing.x)*crossing.dx+(y-crossing.y)*crossing.dy;
+                if(along>=crossing.distance-1e-5){world.updateWalkCrossing?.(crossingActor,false);crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};}
+                else world.updateWalkCrossing?.(crossingActor,true);
+              }
+            }else{
+              // No sliding through walls, no queued catch-up after a blockage.
+              blocked=true;speed=0;pending=0;
+            }
           }
         }
         const desiredBob=reducedMotion||blocked||Math.abs(s)<1e-6?0:Math.sin(phase)*.007;
