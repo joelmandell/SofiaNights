@@ -4033,3 +4033,20 @@ direction, and zero pairs cross at an angle. The overlaps touch 66 route runs.
 This points the next startup-schedule investigation at same-direction services
 sharing corridor positions. It does not resolve the overlap or verify a safe
 schedule; all prior failed candidates remain rejected.
+
+#### Bounded global bus-spacing trials (11 December 2026; isolated)
+
+Compared two bounded startup-spacing candidates against the current branch in
+ignored `dist/` checkouts. A ±2.5 tile search still leaves one same-direction
+overlap (bus 84 run 36 / bus 604 run 65); the complete traffic regression and
+boarding safety suites pass. A ±3 tile search clears all 153 bus footprints at
+startup and also passes both suites, preserving all initial IDs and route
+coverage. However, the matched 300-second replay regresses car travel from
+6,519 to 6,107 tiles (-6.3%), increases delay from 12,430 to 13,144 seconds
+(+5.7%), and reduces junction clearances from 1,399 to 1,323. It also doubles
+car reroutes from 155 to 347. Bus-bus overlap samples fall 41% (5,603 to
+3,305), and red-line samples fall from 63 to 47; all sampled car and bus poses
+remain on road. The throughput and reroute tradeoff rejects the ±3 candidate.
+Neither candidate changed production files or was released. A schedule that
+clears the last startup overlap without the observed network-wide traffic cost
+remains open.

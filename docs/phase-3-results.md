@@ -112,3 +112,19 @@ from this baseline failure. More aggressive lane-offset/greedy-cover variants
 reintroduced off-road poses and were rejected. No production transport code
 changed; startup overlap, bay pull-in quality, route safety over the fleet and
 browser visual approval remain open.
+
+### Bounded global bus-spacing follow-up (11 December 2026; isolated)
+
+Candidates remained in ignored `dist/bus-range25-trial/` and
+`dist/bus-range3-trial/`; production files are unchanged. The ±2.5 tile search
+still has one same-direction startup overlap (bus 84 run 36 / bus 604 run 65)
+and passes `test-traffic.js` and `test-boarding-safety.js`. The ±3 search
+clears startup overlaps (0/153) and passes the same contracts. In a matched
+300-second replay, the ±3 candidate reduced bus-bus overlap samples from 5,603
+to 3,305 and red-line samples from 63 to 47, with zero sampled off-road car
+or bus poses. It also reduced car travel 6.3% (6,519 to 6,107 tiles), raised
+delay 5.7% (12,430 to 13,144 seconds), reduced junction clearances 5.4%
+(1,399 to 1,323) and increased reroutes from 155 to 347. This is a material
+traffic progression regression, so the candidate is rejected and not
+integrated. The startup-overlap defect remains open; a safe, service-preserving
+schedule is still needed.
