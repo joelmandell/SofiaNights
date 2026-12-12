@@ -114,10 +114,11 @@ const SofiaLive = {
   // nested query, then restore both callback and cache exactly.
   withClearancePaused(read){
     if(typeof read!=='function')return null;
-    const clearance=this.clearance,cache=this.displayCache;
+    const clearance=this.clearance,cache=this.displayCache,paused=this.checkingOccupancy;
+    this.checkingOccupancy=true;
     this.clearance=null;this.displayCache=null;
     try{return read();}
-    finally{this.clearance=clearance;this.displayCache=cache;}
+    finally{this.checkingOccupancy=paused;this.clearance=clearance;this.displayCache=cache;}
   },
   mode(routeId){
     if(typeof routeId!=='string'||routeId.length>80)return null;
@@ -318,10 +319,15 @@ const SofiaLive = {
       if(next.has(id)||!coverage.has(track.row.kind)||now-track.row.observedAt>this.MAX_AGE)continue;
       next.set(id,track);
     }
+    const continuing=new Set();
+    for(const track of next.values()){
+      if(!track.pending&&now-track.row.observedAt<=this.MAX_AGE)
+        continuing.add(this.serviceKey(track.row.kind,track.row.num));
+    }
     for(const [id,track] of this.tracks){
       if(next.has(id)||!coverage.has(track.row.kind)||now-track.row.observedAt<=this.MAX_AGE)continue;
       const key=this.serviceKey(track.row.kind,track.row.num),h=this.handoffs.get(key);
-      if(h&&h.phase!=='sim'&&h.phase!=='toSim')this.handoffs.set(key,{phase:'toSim',start:now,trackId:id});
+      if(!continuing.has(key)&&h&&h.phase!=='sim'&&h.phase!=='toSim')this.handoffs.set(key,{phase:'toSim',start:now,trackId:id});
     }
     this.tracks=next;this.coverage=coverage;this.at=now;this.feedAt=snapshot.feedAt;
     this.revision++;this.displayCache=null;
@@ -373,6 +379,9 @@ const SofiaLive = {
     const bucket=Math.floor(now/16);let all=null;
     if(this.clearance||this.handoffs.size||!this.displayCache||this.displayCache.bucket!==bucket){
       all=[];
+      // A handoff belongs to a service. Resolve it once after checking
+      // every coach so one obstructed row cannot hide a clear sibling.
+      const blocked=new Map(),available=new Set(),retry=new Map();
       for(const t of this.tracks.values()){
         const key=this.serviceKey(t.row.kind,t.row.num);let h=this.handoffs.get(key);const isStale=!this.fresh(now);
         if(t.pending)continue;
@@ -388,17 +397,22 @@ const SofiaLive = {
             sweepFrom:this.framePrevious.get(p.id)||null,handoffOpacity:alpha,handoffPhase:isStale?'to-sim':h&&h.phase==='toLive'?'to-live':'active'};
         };
         if(!inBoard||!this.canPresent(makeShown(),t.from)){
-          if(inBoard)this.handoffs.set(key,{phase:'sim',start:now,trackId:t.row.id,blocked:true});
-          else this.handoffs.set(key,{phase:'toLive',start:now,trackId:t.row.id,blocked:true});
+          if(inBoard||!blocked.has(key))blocked.set(key,{
+            phase:inBoard?'sim':'toLive',start:now,trackId:t.row.id,blocked:true
+          });
           continue;
         }
+        available.add(key);
         if(h?.phase==='sim'&&h.blocked){
-          h={phase:'toLive',start:now,trackId:t.row.id};this.handoffs.set(key,h);
-          // Keep the simulated representation visible throughout a resumed
-          // fade. The next frame begins serial interpolation from it.
+          h={phase:'toLive',start:now,trackId:t.row.id};
+          retry.set(key,h);
           if(this.HANDOFF_MS>0)continue;
         }
         all.push(makeShown());
+      }
+      if(!this.checkingOccupancy){
+        for(const [key,h] of blocked)if(!available.has(key))this.handoffs.set(key,h);
+        for(const [key,h] of retry)this.handoffs.set(key,h);
       }
       this.displayCache=this.clearance?null:{bucket,all};
     }
