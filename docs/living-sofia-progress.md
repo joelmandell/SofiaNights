@@ -6182,3 +6182,22 @@ contacts fell 518 to 120 with 7991 vs 7990 tram tiles travelled. Remaining
 issues include bus/tram 3264 to 3333, car/car 2051 to 2091, 60-second coach
 holds 168 to 186 and junction clears 8337 to 8316. No off-road samples.
 Phase 3 remains open for road queues, curve overhang and collision work.
+
+#### Phase 3 reciprocal departure recovery, 12 December 2026, 5c7b3e3
+
+N4's 297-second hold included an inactive slot after tram recovery. Its
+interior origin lacks a boarding stop. Allow a new trip on an eligible
+mapped reciprocal service after retirement, preserving the slot and
+validating occupancy and junction claims. Added a blocked-entry regression
+and separate inactive and on-road wait counters without dropping total holds.
+
+All 108 Node workflow contracts passed in dist/n4hold/contracts. Reviewed
+offline Chromium dist/n4hold/final-{a,b,c,d}.png with staged retirement.
+One replacement entered from the edge and travelled 1.30 tiles. No page errors.
+The first parallel replay batch terminated with exit 143 and empty outputs.
+A fresh batch completed all four 300-second runs (0, 1, 5170, 8099) in
+dist/corridor/n4hold-*.json. N4 left the five longest waits in every replay.
+Holds >=60s fell 186 to 182, 172 on road. Junction clears rose 8316 to 8320.
+Car/car fell 2091 to 1994 and car/tram 7570 to 7440. Bus/tram rose 3333
+to 3456, car/bus 3855 to 3877 and bus/bus 2647 to 2687. Zero off-road
+samples. Phase 3 stays open. Next trace route 11's 254-second on-road wait.
