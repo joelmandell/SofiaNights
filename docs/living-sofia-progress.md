@@ -6668,3 +6668,22 @@ on-road bus holds. Overlap samples increased for car/car 1174 to 1179,
 car/bus 1353 to 1362 and bus/bus 879 to 881. Car/tram dropped by one
 to 6723. Bus/tram and tram/tram unchanged. Mixed queues and contacts
 remain open. No phase sign-off or change to the published beta.14.
+
+#### Phase 3 National Opera (16ae98a)
+
+Matched split and unsplit GTFS shapes for 20, 21 and 22 with inferred
+paired rails and unchanged endpoints. The first taper failed the
+opposing test and was shortened. Added 17,487 comparisons. In seed 1
+car:114 spawned at 16.75 instead of 13.85, missing the trolleybus.
+Replayed the original seed through spawn at 13.85 in the roundabout test
+and retained all yield, collision, edge and entry assertions. All 108
+contracts passed in dist/opera-final/contracts. Inspected six Chromium
+views of two TM56 trams passing at the platform (dist/opera/view.jpg,
+road vehicles excluded, no page errors).
+
+Four 300s seeds versus palace in dist/corridor/opera-*. Seed 0 straight
+section opposing samples fell from 294 to 0. Across four runs tram/tram
+9848 to 8623, car/tram 6723 to 5306, bus/bus 881 to 849, car/bus 1362
+to 1329, car/car 1179 to 1418 and bus/tram 2386 to 2481. Long on-road
+holds 139 to 140, no off-road samples. Seed 1 has sustained overlap
+between adjacent semis on the same heading. Phase still open.
