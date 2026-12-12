@@ -5456,3 +5456,34 @@ bus and tram, blocked fallback, reappearance and same-line blocked captures.
 The tracked vehicles are visible and opaque. Evidence in
 dist/live-handoff-visual/report.json and dist/siblings. Controlled playback
 does not establish real feed reliability or solve simulated startup overlaps.
+
+#### Phase 3 coupled traffic lights after 958d1f3
+
+An isolated bus-first placement experiment (dist/first) eliminated initial
+bus footprint conflicts while retaining 153 identities on 98 runs. It
+failed the real moveTo crossing reservation test in test-traffic.js and
+increased car/tram samples from 8801 to 9580 in four 300 s runs. Rejected.
+
+Found four of 46 close approaches with no simultaneous upstream green
+and adequate downstream green window over the full 16 s simulated cycle.
+Two simulated offsets changed at (5.43,91.96) and (6.69,27.21). No mapped
+heads, source geometry, signal durations or reservation rules changed.
+The new test-bus-green-window.js is registered in both workflows. It
+checks all 46 approaches and drives isolated 72, 200 and both N3 runs
+through the affected pairs after checking a red stop. All four passed.
+Traffic, traffic units, signal fade order, bus identity, edge return, stop
+source, lamps, crossing safety, crowd and boarding safety tests passed.
+Controlled Chromium WebGL check in dist/green/check.py isolated the N3 bus
+with other road actors removed. Reviewed red.png, green.png and clear.png.
+The bus held at distance 5.970, entered at 6.450 and cleared at 7.530,
+with both signals red then green and no browser errors. No claim of
+surveyed signal timing, full-network clearance or phase completion.
+
+The first replay batch terminated with signal 15 before writing results.
+The completed retry (dist/corridor/green-*.json, seeds 0/1/5170/8099)
+showed car/car 3051 → 2807, car/bus 6178 → 5625, bus/bus 18588 → 18484,
+car/tram 8801 → 8743 and bus/tram 3299 → 3194 overlap samples. No
+off-road samples. Car travel 31404 → 31430 tiles, total delay 62179 →
+62168 s, junction clears 6134 → 6132, final queued counts summed across
+seeds 304 → 314. Individual runs varied, including seed 5170 losing
+113 tiles of car travel. Keep tracking queues before the phase release.

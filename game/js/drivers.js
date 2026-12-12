@@ -1522,9 +1522,31 @@ const Drivers = (() => {
         }
       }
     }
+    coordinateBusSignals();
     for(const path of busRoutes){
       const count=path.len>45?2:1;
       for(let i=0;i<count;i++)buses.push(createBus(path,i,0,path.len*(i+.35)/count));
+    }
+  }
+
+  // Mapped controllers have simulated offsets. A coach longer than the
+  // link must be able to reserve both boxes during a common green. Change
+  // only incompatible phase origins, never the heads or conflict groups.
+  function coordinateBusSignals(){
+    const paths=new Set(busRoutes.flatMap(r=>[r,r.returnPath]).filter(Boolean));
+    const axisShift=e=>Math.abs(e.dx*e.sig.dx+e.dy*e.sig.dy)>.707?0:8;
+    for(const path of [...paths].sort((a,b)=>a.id.localeCompare(b.id))){
+      const lights=busJunctionEvents(path);
+      const span=VehicleGeometry.size(path.kind).l*2+.22;
+      for(let i=1;i<lights.length;i++){
+        const a=lights[i-1],b=lights[i],gap=b.s-a.s;
+        if(!a.sig||!b.sig||gap>span||a.sig===b.sig)continue;
+        const origin=a.sig.offset+axisShift(a),delta=(b.sig.offset+axisShift(b)-origin+32)%16;
+        // Test the green intervals on both sides of the cycle boundary.
+        const usable=6.4-(gap+span)/.48;
+        if(delta<usable||16-delta<6.4)continue;
+        b.sig.offset=(origin-axisShift(b)+16)%16;
+      }
     }
   }
 
