@@ -6401,3 +6401,18 @@ Tram/tram samples 11132 to 9875, unique pairs 2392 to 2168, car/tram
 junction clears 8240 to 8299. Bus/tram rose 3140 to 3182, car/car 1199
 to 1202 and bus/bus 2886 to 2893. Zero off-road samples. Next examine
 overlapping GTFS turnouts and remaining platform conflicts. Phase open.
+
+### Phase 3 – shared platform approaches (02c7cc7)
+
+Parallel variants now share the first half of the shorter approach before
+branching. Both directions use cumulative distance along the rendered rails.
+108 Node contracts passed (dist/halflead/contracts). Reviewed six offline
+Chromium frames in dist/halflead/view.jpg with road traffic excluded. Both
+TM23 vehicles stop separately. No page errors. Wires remain dense to the west.
+
+Four 300s replays (0, 1, 5170, 8099) vs berthwide in dist/corridor.
+Tram/tram samples 9875 to 9854, car/tram 6844 to 6821, bus/tram 3182 to
+3184, car/bus 1975 to 1977, car/car 1202 to 1201, bus/bus unchanged at
+2893. Zero off-road samples. 1439 departures, 157 long holds, 8303 junction
+clears. Rejected the shorter 40% approach (9910 tram/tram samples).
+Phase remains open, including mixed traffic conflicts and coach motion.
