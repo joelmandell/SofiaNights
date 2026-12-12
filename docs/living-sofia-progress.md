@@ -6994,3 +6994,21 @@ car/car 685 to 654, bus/bus 883 to 881, car/tram 5535 to 5500 and
 bus/tram 2320 to 2298. No off-road samples. Long holds 146 to 148,
 departures 1427 to 1425 and car delay 47371 to 47598 seconds. N4 at
 Praga accounted for 125 baseline crossing samples and remains open.
+
+### Phase 3 returning N4 at Praga (08d0cd3)
+
+The return shape projects .166 tiles away from the mapped signal,
+missing the vertex-only setback. Truck 168 was still waiting for a tram
+inside the crossing. Previous code failed the new returning bus test at
+truck s=.25. Checked the full approach and exit every .005 tile.
+Inspected six staged Chromium frames with frozen trams in
+dist/projoffset/view.jpg for truck versus bus clearance only.
+
+Broad trial caused 359 long holds, offset-only trial 158. Limited the
+extra setback to aligned but offset approaches at unlinked signals with
+at least four heads. All 108 contracts passed in dist/projfour/contracts.
+Four 300s replays vs longexit reduced car/bus samples 1117 to 1008,
+car/tram 5500 to 5447 and bus/bus 881 to 880. Car/car rose 654 to 669,
+bus/tram 2298 to 2314, car delay 47598 to 47836 seconds. Unchanged
+1425 departures, 148 long holds, zero off-road samples and 12.45s
+maximum tram hold. Still 22 N4 crossing samples near (2,64). No sign-off.
