@@ -293,6 +293,12 @@ const RailGeometry = (() => {
   const keyOf=p=>Math.round(p[0]*1000)+','+Math.round(p[1]*1000);
   let paired,tracks;
   const turnoutLength=3,turnoutSteps=18;
+  // Keep the full transition on long runs. Shorter parallel segments
+  // need two smooth approaches and a common straight passing section.
+  function turnoutFraction(run){
+    const len=run.main?run.e.len:Math.min(run.e.len,run.mate.edge.len);
+    return Math.min(turnoutLength/len,1/3);
+  }
   // UASG: the two quantized shapes touch at the platform. Fit an
   // inferred double-track bend between the same approach and exit
   // vertices. Match complete source chains so a data refresh cannot
@@ -348,7 +354,7 @@ const RailGeometry = (() => {
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
-    const candidates=sourceEdges().filter(e=>e.len>=8);
+    const candidates=sourceEdges().filter(e=>e.len>=6);
     for(const e of candidates){
       let mate=null,score=Infinity;
       for(const f of candidates){
@@ -421,7 +427,7 @@ const RailGeometry = (() => {
       }
       // Include both turnout paths. The two sources share the same
       // central rails, so only draw their common section once.
-      const taper=turnoutLength/(run.main?e.len:Math.min(e.len,run.mate.edge.len));
+      const taper=turnoutFraction(run);
       for(const side of [-1,1]){
         for(const end of [0,1]){
           let a=end?e.b:e.a;
@@ -435,7 +441,7 @@ const RailGeometry = (() => {
           const a=trackPoint(run,taper,side),b=trackPoint(run,1-taper,side);
           raw.push([a,b,true]);
         }else if(run.main){
-          const main=run.main,limit=turnoutLength/Math.min(main.e.len,main.mate.edge.len);
+          const main=run.main,limit=turnoutFraction(main);
           for(const t of [taper,1-taper]){
             const s=run.a+(run.b-run.a)*t;
             if(s<limit||s>1-limit)raw.push([trackPoint(run,t,side),
@@ -464,7 +470,7 @@ const RailGeometry = (() => {
     if(run.main){
       const s=run.a+t*(run.b-run.a);
       const target=trackPoint(run.main,s,side*run.sign,true);
-      const u=Math.min(1,Math.min(t,1-t)*e.len/turnoutLength);
+      const u=Math.min(1,Math.min(t,1-t)/turnoutFraction(run));
       const blend=u*u*(3-2*u);
       return [x+blend*(target[0]-x),y+blend*(target[1]-y)];
     }
@@ -472,7 +478,7 @@ const RailGeometry = (() => {
     const vy=mate.a[1]+t*(mate.b[1]-mate.a[1])-y;
     const f=mate.edge,sign=e.dx*f.dx+e.dy*f.dy>0?1:-1;
     const nx=e.nx+sign*f.nx,ny=e.ny+sign*f.ny,n=Math.hypot(nx,ny);
-    const u=Math.min(1,Math.min(t,1-t)*Math.min(e.len,f.len)/turnoutLength);
+    const u=Math.min(1,Math.min(t,1-t)/turnoutFraction(run));
     const blend=straight?1:u*u*(3-2*u);
     const halfGap=Math.abs(vx*nx+vy*ny)/(2*n);
     // Preserve along-track distance at platforms even when paired endpoints are staggered.

@@ -95,6 +95,19 @@ console.log({pairedSamples});
 // both opposing shapes, including a return trip on its own shape.
 const approaches=Trams.routes.find(r=>r.id==='TM23').paths;
 const footprint=p=>({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+// The two line 8 shapes converge west of the Vitosha platform.
+// A dwelling coach must clear the full length of a passing coach.
+const vitosha=approaches.map(path=>({path,s:path.stops.find(q=>q.n==='БУЛ. ВИТОША').s}));
+for(const [i,stationary] of vitosha.entries()){
+ const moving=vitosha[1-i];
+ for(const dir of [-1,1]){
+  const p=Trams.__pointAt(stationary.path,stationary.s,dir);
+  for(let j=-150;j<=150;j++){
+   const q=Trams.__pointAt(moving.path,moving.s+j*.01,dir);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(q)),'Vitosha platform contact '+i+' '+dir+' '+j);
+  }
+ }
+}
 let platforms=0;
 for(const r of Trams.routes)for(const path of r.paths){
  const stop=path.stops.find(s=>s.n==='УАСГ');
