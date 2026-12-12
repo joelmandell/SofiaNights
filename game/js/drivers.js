@@ -719,6 +719,23 @@ const Drivers = (() => {
     }
     return best;
   }
+  // Follow outgoing edges only. One-way entrances into a small street
+  // tree do not let local drivers escape repeated opposing turnarounds.
+  // Limit this startup check to six nodes to bound work per candidate.
+  function enclosedStreetTree(start){
+    const seen=new Set([start]);
+    let connections=0;
+    for(const n of seen){
+      if(boardEdge(n)||seen.size>6)return null;
+      for(const e of n.out){
+        if(e.closed)continue;
+        if(e.one||!e.b.out.includes(e.twin))return null;
+        seen.add(e.b);
+        connections++;
+      }
+    }
+    return connections===2*(seen.size-1)?seen:null;
+  }
   function spawn(i,entering=false,R=null) {
     build();
     const source=entering?entryEdges:edges;
@@ -759,6 +776,10 @@ const Drivers = (() => {
         VehicleGeometry.intersectsDisc(kind,p.x,p.y,.09,x,y,ang)))continue;
       if(entering&&pedestrianClaimBlocksVehicle({e:q,off:l.off,lane:l.idx,kind},kind,{x,y,ang},0))continue;
       if(fleet.some(c=>c.e===q&&c.lane===l.idx&&Math.abs(c.s-pos)<gapFor(c.kind,kind)))continue;
+      if(!entering){
+        const tree=enclosedStreetTree(q.a);
+        if(tree&&fleet.some(c=>tree.has(c.e.a)))continue;
+      }
       e=q;s=pos;lane=l;break;
     }
     if(!e)return null;

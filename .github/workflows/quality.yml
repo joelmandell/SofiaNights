@@ -20,6 +20,7 @@ jobs:
           set -e
           for f in game/js/*.js tools/test-*.js; do node --check "$f"; done
           node tools/test-traffic.js
+          node tools/test-dead-end-queue.js
           node tools/test-bus-identities.js
           node tools/test-bus-edge-return.js
           node tools/test-traffic-units.js

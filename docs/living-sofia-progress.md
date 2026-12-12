@@ -5514,3 +5514,34 @@ passed test-traffic.js and reduced car/car samples to 1930 but raised
 car/bus to 7164 and reduced travel to 26942. No sampled off-road poses.
 Neither candidate shipped. Data in dist/corridor/{approach,apfollow}-*.json.
 Investigate persistent cross-mode queues before further placement changes.
+
+#### Phase 3 Positano Square initial queue after 317e8ef
+
+Seed 8099 trapped car:49 and car:9 on osm:255064828:segment:0:forward
+for 297.65 and 296.55 seconds respectively. The follower held the
+junction needed by the leader for its only legal reversal. A simple
+entry hold initially looked clear for ten seconds but failed at step
+533 (26.65 seconds) with the two cars clipping on the next street.
+Rejected that trial. Inspecting all outgoing links revealed a five-node
+street tree with one-way entrances and no through exit.
+
+The replacement checks outgoing links at initial placement only. For
+enclosed bidirectional trees up to six nodes, search the remaining spawn
+candidates after the first local driver. No in-motion repositioning.
+The new test-dead-end-queue.js failed with two initial vehicles on the
+old build and now verifies both IDs over 800 steps with movement and
+no mutual contact. Registered in both workflows. Controlled Chromium
+probe dist/treeonly/check.py injected the replay seed and reset the clock,
+then stepped drivers with frozen trams and no pedestrian queries. Reviewed
+dist/treeonly/final.jpg. The local car enters, turns, returns and clears
+the junction. The second driver advances on another street in telemetry.
+No page errors. This does not correct later entries from other streets.
+
+Traffic, traffic units, bus green window, tram admission, crossing safety,
+bus identities and the dead-end queue tests passed. dist/corridor/treeonly
+300 s reports for seeds 0, 1 and 5170 were byte-identical to green.
+Seed 8099 travel rose 7572 → 7807 tiles, junction clears 1423 → 1547,
+worst wait fell 297.65 → 264 seconds. Car/car samples rose 1142 → 1146
+and car/bus 810 → 811. Other overlap groups unchanged. Zero sampled
+off-road poses. This is branch work only. Resolve residual conflicts
+and verify all phase gates before a release.
