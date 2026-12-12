@@ -6798,3 +6798,21 @@ Bus/tram samples increased 2379 to 2448, car/tram 5740 to 5840 and
 car/bus 1106 to 1156. Departures fell 1437 to 1434. No off-road samples.
 Investigate terminal claims retained through the next signal before
 reconsidering a yield. No release or phase sign-off.
+
+### Phase 3 — straight return clearance (b8ca7d2)
+
+Kept the terminal exclusive and pedestrian coverage intact. After entry
+steering completes, adjacent vehicles check the remaining straight path
+including body corners and kerb offsets. Curves retain the broad check.
+All 108 quality workflow Node contracts passed (dist/returnstrip/contracts).
+Inspected six staged Chromium frames (dist/returnstrip/view.jpg). Route 94
+waited for green and cleared the tracks while trolleybus 7 remained stopped
+with its reservation. No page errors.
+
+The first replay batch terminated with 143. Completed all four 300s reruns
+(0, 1, 5170, 8099) under dist/corridor/returnstrip-*. Against curvedfront,
+seed 0 route 94 wait fell from 120.3 to 63.75s. Long on-road episodes fell
+from 144 to 143 and total episode time from 15421.75 to 15047.55s. Bus
+travel rose 48187 to 48218 tiles. All six overlap totals and unique pair
+counts unchanged, 1437 departures and zero off-road samples. Long holds
+and overlaps remain open. No phase sign-off or release.
