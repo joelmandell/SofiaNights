@@ -5487,3 +5487,21 @@ off-road samples. Car travel 31404 → 31430 tiles, total delay 62179 →
 62168 s, junction clears 6134 → 6132, final queued counts summed across
 seeds 304 → 314. Individual runs varied, including seed 5170 losing
 113 tiles of car travel. Keep tracking queues before the phase release.
+
+#### Phase 3 stop ordering and terminal clearance after dd22255
+
+An intentionally dense synthetic stop fixture reproduced reverse travel
+skipping the nearest platform (0 instead of .02). Check crossed stops
+in direction order before reversing at a terminal. The new
+test-tram-stop-order.js verifies dwell, listener direction, wheel distance
+and no duplicate endpoint callback. Registered in both workflows. All
+28 tram, live, transit, traffic and boarding safety Node checks passed.
+dist/order/replay.js compared dd22255 and the fixed code over 6,000
+tram-only updates at .05 s. All 548 stop events and 84 final fleet
+records matched exactly on the bundled paths. The edge case is synthetic.
+
+An isolated deterministic spread of shared bus departure positions in
+dist/slots cleared starting overlaps but blocked a trolleybus 2 return
+in test-traffic.js. Four-seed bus/bus samples fell 18484 → 12662 while
+car/bus rose 5625 → 7540. Rejected. A second trial in dist/approach
+reserves space around terminals and passed the startup and traffic tests.

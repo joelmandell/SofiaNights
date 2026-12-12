@@ -178,16 +178,13 @@ const Trams = (() => {
       if(safe<travel-1e-8)tr.clearanceBlocked=true;
       travel=Math.min(travel,safe);
     }
-    tr.s += travel * tr.dir;
-    if (tr.s >= tr.path.len || tr.s <= 0) {
-      tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
-      tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
-      tr.dir = -tr.dir;
-      return;
-    }
-    for (const st of tr.path.stops) {
-      const d=(st.s-prev)*tr.dir;
-      if (d > 1e-6 && d <= travel) {
+    // Stops are sorted along the path. Visit the first crossed platform
+    // in travel order, including a terminal before the direction changes.
+    const stops=tr.path.stops;
+    for(let i=tr.dir>0?0:stops.length-1;i>=0&&i<stops.length;i+=tr.dir){
+      const st=stops[i],d=(st.s-prev)*tr.dir;
+      if(d>travel)break;
+      if(d>1e-6){
         tr.s = st.s;
         tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
         tr.dwell = DWELL;
@@ -195,6 +192,13 @@ const Trams = (() => {
         if(!serviceRepresented(tr))for (const listener of listeners.slice()) { if(!listener.active)continue; try { listener.fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
         return;
       }
+    }
+    tr.s += travel * tr.dir;
+    if (tr.s >= tr.path.len || tr.s <= 0) {
+      tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
+      tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
+      tr.dir = -tr.dir;
+      return;
     }
     tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
   }
