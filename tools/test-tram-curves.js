@@ -200,6 +200,18 @@ console.log({pairedSamples});
 // both opposing shapes, including a return trip on its own shape.
 const approaches=Trams.routes.find(r=>r.id==='TM23').paths;
 const footprint=p=>({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+// South of UASG a single GTFS shape serves both directions. Keep
+// the turnback on its original point and check the passing window.
+const southLead=approaches.find(p=>p.pts[0][1]===96);
+for(let i=0;i<=1440;i++){
+ const s=i*.01,p=Trams.__pointAt(southLead,s,1);
+ if(!i)assert(Math.hypot(p.x-southLead.pts[0][0],p.y-96)<1e-8);
+ if(s<3||s>11.4)continue;
+ for(let j=-14;j<=14;j++){
+  const q=Trams.__pointAt(southLead,s+j*.1,-1);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(q)),'south UASG opposing contact '+s+','+j);
+ }
+}
 // The two line 8 shapes converge west of the Vitosha platform.
 // A dwelling coach must clear the full length of a passing coach.
 const vitosha=approaches.map(path=>({path,s:path.stops.find(q=>q.n==='БУЛ. ВИТОША').s}));

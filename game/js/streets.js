@@ -874,6 +874,31 @@ const RailGeometry = (() => {
     platformBend();
     garibaldiBend();
     operaTracks();
+    // The UASG southern lead has one shape and no parallel variant.
+    // Infer both running rails about its centre, keeping the platform
+    // and clipped turnback fixed. Match the complete source alignment.
+    for(const e of sourceEdges()){
+      const key=e.ka+'|'+e.kb;
+      if(key!=='56250,81750|58802,96000'||paired.has(key))continue;
+      const bend=[-1,1].map(side=>{
+        const pts=[],cum=[0];
+        // Leave the platform tangent intact for the trailing bogie.
+        for(const [start,end] of [[.55,2.55],[e.len,e.len-2]]){
+          const section=[];
+          for(let i=0;i<=turnoutSteps;i++){
+            const t=i/turnoutSteps,s=start+(end-start)*t;
+            const offset=side*.18*t*t*(3-2*t);
+            section.push([e.a[0]+s*e.dx+offset*e.nx,e.a[1]+s*e.dy+offset*e.ny]);
+          }
+          pts.push(...(start>end?section.reverse():section));
+        }
+        pts.unshift(e.a);
+        for(let i=1;i<pts.length;i++)
+          cum.push(cum.at(-1)+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+        return {pts,cum};
+      });
+      paired.set(key,{e,bend,from:0,to:1,pairedTrack:true});
+    }
     palaceBend();
     marketTracks();
     throughRails();
