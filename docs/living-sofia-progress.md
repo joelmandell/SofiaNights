@@ -6528,3 +6528,25 @@ samples 1617 to 911, crossing 912 to 329, car/bus 1780 to 1375, bus/tram
 holds 141 to 156, clears 8291 to 8114. The queue upstream of (51,70)
 grew despite no wider lines at those two controllers. Investigate downstream
 capacity and phase coordination. Phase remains open.
+
+### Phase 3 – departing trams at Vasil Levski (3c021d1)
+
+Rejected offset changes that delayed a van or trapped route 200. No
+signal timing change retained. Use paired track interior distance minus
+bogie spacing to bound straight travel. A simulated tram can clear the
+reservation only once its rear is beyond the entire coach sweep and the
+straight lasts through the clearance interval. Live and unknown cases
+keep the existing checks. Direct substep collision checks remain active.
+
+108 Node contracts passed (dist/depart/contracts), including actual
+TM23 and N2 crossing, insufficient straight, approaching and live cases.
+Reviewed six isolated offline Chromium frames in dist/depart/view.jpg.
+N2 crossed behind the tram with visible separation. No page errors.
+
+Four 300s seeds 0,1,5170,8099 depart vs stopbox in dist/corridor.
+Long coach holds 156 to 143, junction clears 8114 to 8134. Queue time in
+long episodes near Vasil Levski 5264 to 4169 bus seconds. Bus/tram 2588
+to 2516, car/bus 1375 to 1360, car/car 1382 to 1375. Bus/bus 911 to 919,
+car/tram 6753 to 6776, tram/tram 9847 to 9850. Zero off-road samples.
+Remaining work includes mixed traffic conflicts and linked signal timing.
+No phase sign-off or release.
