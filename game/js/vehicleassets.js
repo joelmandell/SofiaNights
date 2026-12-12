@@ -83,7 +83,7 @@ const SofiaVehicles=(()=>{
  // The existing 3,000 triangle import cap makes this a hard 24k triangle
  // per-frame bound for detailed vehicle bodies, even on crowded streets.
  const importBudget=Object.freeze({actors:8,triangles:24000,perActor:3000});
- function selectImports(candidates,zoom,walking){
+ function selectImports(candidates,zoom,walking,previous=null){
   const ranked=[];
   if(!walking&&(!Number.isFinite(zoom)||zoom>24))return new Set();
   for(let i=0;i<candidates.length;i++){
@@ -91,8 +91,11 @@ const SofiaVehicles=(()=>{
    if(!Number.isFinite(d)||d<0)continue;
    const transit=q.kind==='bus'||q.kind==='trolleybus'||q.kind==='tram';
    const radius=transit?(walking?9:8):(walking?6:5);
-   if(d>radius)continue;
-   ranked.push({q,i,priority:d/(transit?1.4:1)});
+   // Keep the current coach model across small camera or snapshot changes.
+   // A clearly closer challenger can still take its place within the cap.
+   const margin=transit&&q.actor?.id!=null&&previous?.has(q.actor.id) ? .35 : 0;
+   if(d>radius+margin)continue;
+   ranked.push({q,i,priority:(d-margin)/(transit?1.4:1)});
   }
   ranked.sort((a,b)=>a.priority-b.priority||a.i-b.i);
   return new Set(ranked.slice(0,importBudget.actors).map(x=>x.q));

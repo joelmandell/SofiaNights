@@ -38,6 +38,27 @@ assert(V.selectImports([transit],4,false).has(transit));
 const reversed=fleet.slice().reverse();
 assert.deepEqual([...V.selectImports(reversed,4.5,false)], [...selected]);
 
+// The two furthest coaches trade places on either side of the budget
+// cutoff. Snapshot objects are fresh every frame, but actor IDs persist.
+for(const kind of ['tram','bus','trolleybus']){
+ const previous=new Set();
+ function frame(distance,other=4){
+  const rows=Array.from({length:9},(_,i)=>({kind,actor:{id:kind+i},distance:i<7?i*.4:i===7?distance:other}));
+  const chosen=V.selectImports(rows,6,false,previous);
+  previous.clear();
+  for(const q of chosen)previous.add(q.actor.id);
+  assert.equal(chosen.size,distance===9?7:8);
+  return chosen.has(rows[7]);
+ }
+ assert(frame(3.99));
+ for(let i=0;i<30;i++)assert(frame(i%2?3.98:4.02),kind+' model toggled at budget cutoff');
+ assert(!frame(5),'closer challenger could not replace '+kind);
+ previous.clear();
+ assert(frame(7.99,10));
+ assert(frame(8.02,10),kind+' model toggled at range cutoff');
+ assert(!frame(9,10),kind+' model remained outside detail range');
+}
+
 // Inspect the actual 3D indicator geometry: a right turn illuminates only
 // the positive lateral side, a left turn only the negative side.
 const renderer=fs.readFileSync(path.join(root,'render3d.js'),'utf8');

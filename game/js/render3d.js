@@ -4382,6 +4382,7 @@ const Sofia3D = (() => {
 
   /* the graph fleet the board drives: both views read the same objects */
   function trafficVisible(x,z){return Math.hypot(x-cam.tx,z-cam.tz)<cam.dist*1.25+15;}
+  const previousTrafficDetail=new Set();
   function graphTraffic() {
     lastTraffic={sprites:0,sheets:0,coaches:0,meshes:0,buses:0,fadeVertices:0,imported:0,importedTriangles:0,importedByKind:{},importCandidates:0};
     const road=[],rail=visibleTrams();
@@ -4396,7 +4397,9 @@ const Sofia3D = (() => {
         const opacity=Drivers.busOpacity(b);if(opacity>0)road.push({actor:b,p,opacity,kind:b.kind==='trolleybus'?'trolleybus':'bus',distance:Math.hypot(p.x-cam.tx,p.y-cam.tz)});
       }
     }
-    const selected=SofiaVehicles.selectImports([...road,...rail],cam.dist,firstPerson());
+    const selected=SofiaVehicles.selectImports([...road,...rail],cam.dist,firstPerson(),previousTrafficDetail);
+    previousTrafficDetail.clear();
+    for(const q of selected)if(q.actor.id!=null)previousTrafficDetail.add(q.actor.id);
     lastTraffic.importCandidates=selected.size;
     for(const q of road){
       const {actor:a,p,kind}=q;

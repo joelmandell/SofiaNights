@@ -5583,3 +5583,21 @@ substep. Five consecutive positions now match the shared bus pose.
 Chromium dist/dwell26/review.jpg shows line 1 moving to the kerb with
 constant route distance 9.98484 and no page errors. A dark roadside
 marker projects over the door in this angle. Investigate its placement.
+
+### Phase 3 — transit model stability near the detail limit
+
+The dwell fix 20f9415 passed traffic, bus dwell, identities, signals,
+green window, edge return, stop source, live boarding, citizen bus journey
+and vehicle index radius. The vehicle detail regression then reproduced
+a tram switching models at the eight-actor cutoff. Keep selected transit
+IDs across frames with a .35 tile margin. Preserve the actor and triangle
+limits. Tests cover new snapshot objects, all three modes of transit,
+30 alternating distances and replacement by a clearly closer challenger.
+
+In the controlled nine-coach Chromium fixture dist/dwell26/lod.jpg,
+probe7 kept its detailed body at 3.99, 4.02 and 3.98 tiles against
+probe8 at 4.00. At 4.60 the selection changed once to probe8. No page
+errors. This staging fixture tests rendering only. The alpha visual
+also passed, showing solid tram body in both frames. Vehicle assets,
+imported actors and live handoff passed. Initial asset loading can
+still replace procedural geometry once. No device claim.
