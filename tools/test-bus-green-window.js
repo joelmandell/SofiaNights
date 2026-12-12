@@ -107,5 +107,41 @@ for(let step=0;step<64;step++){
  }
 }
 assert(x43.s>next.s+half+.22);
+// Route 94 turns through an unsignalled box before the light.
+// A blocked cycle must not force another wait when the exit will
+// be green for the entire time that the coach spans its stop line.
+Drivers.__releaseJunction(x43);
+const bus=vehicles.find(b=>b.r.id==='94:shape:2yp6hu');
+const path=bus.r.returnPath,turns=Drivers.__busJunctionEvents(path);
+const k=turns.findIndex(e=>e.node.x===51.57&&e.node.y===69.13);
+const first=turns[k],light=turns[k+1],entryLine=line(first);
+Object.assign(bus,{r:path,s:entryLine,bay:0,wait:0,stopProfileSpeed:bus.v});
+Drivers.buses.splice(0,Drivers.buses.length,bus);
+assert(!green(light,1.4)&&green(light,2.2));
+assert(!Drivers.__closeSignalWindowClear(turns,k,bus,1.4));
+for(let j=0;j<322;j++){
+ const t=1.3+j*.05;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[{x:51.15,y:69.28,dx:1,dy:0}]});
+ assert.equal(bus.s,entryLine);
+ assert(!Drivers.__junctionHeld(bus,first.node));
+}
+assert(!Drivers.__closeSignalWindowClear(turns,k,bus,17.2));
+assert(!Drivers.__closeSignalWindowClear(turns,k,{...bus,stopProfileSpeed:0},17.4));
+const terminal=vehicles.find(b=>b.r.id==='2:shape:1b6pae2');
+Object.assign(terminal,{s:terminal.r.len-.2,bay:0,wait:0});
+Drivers.buses.push(terminal);
+Drivers.__indexVehicles();
+assert(!Drivers.__closeSignalWindowClear(turns,k,bus,17.4),'terminal approach would block both boxes');
+Drivers.buses.pop();
+Drivers.__indexVehicles();
+assert(Drivers.__closeSignalWindowClear(turns,k,bus,17.4));
+for(let j=0;j<56;j++){
+ const t=17.4+j*.05,before=bus.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ assert(bus.s>before,'route 94 stopped between boxes');
+ if(!j)assert(Drivers.__junctionHeld(bus,first.node)&&Drivers.__junctionHeld(bus,light.node));
+ if(before<=line(light)&&bus.s>line(light))assert(green(light,t));
+}
+assert(bus.s>light.s+half+.22);
 console.log({close,passed});
 `)(assert);

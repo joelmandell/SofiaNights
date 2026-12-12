@@ -2585,14 +2585,34 @@ const Drivers = (() => {
     const secondLight=events[index+2],span=busApproachSpan(events,index,b,body);
     const light=events[index+1];
     const staggered=secondLight?.sig&&secondLight.s-first.s<=body*2+.22;
-    const straight=b.windowEntry===first&&clock-b.windowSince>=16&&light?.sig&&Number.isFinite(b.s)&&
-      first.dx*light.dx+first.dy*light.dy>.999&&
-      !light.setback&&typeof RailGeometry!=='undefined'&&!railSetback(light);
-    const cruise=!first.sig&&light?.sig&&(staggered||straight)&&b.dir===1&&Array.isArray(b.r?.stops)&&b.v>0&&
+    // A turn can use the same arrival prediction as a straight when
+    // both lane sweeps are bounded and reserved. The route distance
+    // already measures travel along the bend.
+    const straight=light&&first.dx*light.dx+first.dy*light.dy>.999;
+    const retry=!first.sig&&b.windowEntry===first&&clock-b.windowSince>=16&&light?.sig&&
+      light.s-first.s<=span&&Number.isFinite(b.s)&&!light.setback&&
+      typeof RailGeometry!=='undefined'&&!railSetback(light)&&
+      (straight||
+       b.r?.networkReturn&&vehicleMovement(b,first.node,first)?.coachSweep&&
+       vehicleMovement(b,light.node,light)?.coachSweep);
+    // A terminating coach can be approaching from the opposite side
+    // without owning either box. Its layover would block this turn.
+    if(retry&&!straight&&!phase(light.sig,light.dx,light.dy,t).green){
+      for(const q of nearbyVehicles(first.node.x,first.node.y,1.8,!!first.node.underground)){
+        const other=q.actor;
+        if(other===b||!other.r||other.r.throughReturn||other.r.len-other.s>2)continue;
+        const end=placeBus({...other,s:other.r.len}),dim=VehicleGeometry.size(other.kind);
+        for(const event of [first,light]){
+          const box=vehicleMovement(b,event.node,event).coachSweep;
+          if(boxesOverlap(box,box,end,{halfLength:dim.l,halfWidth:dim.w,pad:GAP}))return false;
+        }
+      }
+    }
+    const cruise=!first.sig&&light?.sig&&(staggered||retry)&&b.dir===1&&Array.isArray(b.r?.stops)&&b.v>0&&
       (b.stopProfileSpeed??b.v)>=b.v-1e-8;
     // A window query describes departure from the first line even
     // when the caller is still planning from farther upstream.
-    const from=straight&&!staggered?Math.max(b.s,first.s-body-.045-b.v*.05):b.s;
+    const from=retry&&!staggered?Math.max(b.s,first.s-body-.045-b.v*.05):b.s;
     for(let i=index+1;i<events.length;i++){
       const next=events[i],gap=next.s-first.s;
       if(gap>span)break;
