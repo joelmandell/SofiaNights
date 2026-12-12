@@ -5057,10 +5057,10 @@ now verifies stable identities for all 1,372 generated junctions and 1,766
 directed edges without changing numeric runtime UIDs.
 
 Prepared the next unused prerelease as v3.28.0-beta.13 (Android versionCode
-67), since v3.28.0-beta.4 and beta.12 are immutable existing releases. Release
-publication is pending the hosted full contract/visual/APK signing workflow.
-Phase 3's 127 startup bus overlap pairs and the wider Phase 3–6 gates remain
-open; this is not a phase completion.
+67), since v3.28.0-beta.4 and beta.12 are immutable existing releases. Its
+hosted full contract, visual, signed APK and publication workflow passed on the
+retry described below. Phase 3's 127 startup bus overlap pairs and the wider
+Phase 3–6 gates remain open; this is not a phase completion.
 
 #### Beta.13 hosted visual retry note
 
@@ -5076,3 +5076,6 @@ arrival while retaining the full-distance requirement. Local
 `python3 tools/test-walk-crossing-visual.py` passed on Chromium SwiftShader with
 no page errors. The failed run did not publish an APK or create a tag; beta.13
 publication is pending a fresh complete workflow.
+
+
+The beta.13 retry, hosted workflow [48938738036](https://github.com/joelmandell/SofiaNights/actions/runs/48938738036), passed all contracts, the full Chromium visual gate and signed APK verification, then published [v3.28.0-beta.13](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.13). Release tag and workflow source both resolve to `1dbd18afc95d34c4e879a7f0f9bc2a076df03d38`. Downloaded APK checksum verification passed: SHA-256 `d1dd500d9a972f57fa68d001883a4d5620d0cf32a2f390332c93d960c22ede45`. APK metadata reports `3.28.0-beta.13`, versionCode 67, and the existing signing certificate fingerprint `908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`. Hosted browser visuals were Chromium/SwiftShader; no Android emulator or physical-device performance measurement was performed.
