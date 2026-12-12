@@ -6300,3 +6300,25 @@ seconds between first and 1200th stationary samples, 170 episodes in 160
 trips. dist/holdtrace/check.py and JSON are local. Seeds 0 and 1 both
 show trolleybus 2 at (50.69,70.50) at 86.15 s ahead of N2 with no
 junction claim. Inspect its next two signal windows and rail conflicts.
+
+#### Phase 3 Vasil Levski crossing (95dc951, partial)
+
+A terminal steering angle suppressed straight bus bounds even far from the
+terminal. Restrict its effect to the affected segments for known platform
+dwells. Simulated trams yield to transverse buses with a current local
+crossing claim and bounded straight sweep. The wider trial stalled a tram
+for 158 s and was discarded. Added corner, terminal and brake/resume cases
+in tools/test-tram-junction.js. All 108 quality workflow Node scripts
+passed (dist/railowner/contracts). Reviewed eight staged Chromium captures
+dist/railowner/shared-*.png with shared tram positions, a green bus signal
+and isolated trolleybus 2. It waited for the tram then crossed and reached
+the terminal. No page errors. Excluded an earlier invalid empty-tram fixture.
+
+300 s each at 0,1,5170,8099 (dist/corridor/railowner-* vs laneclear-*).
+Longest on-road hold within .2 tiles of (50.69,70.50) fell 214 to 88 s.
+Longest tram clearance hold remained 11.95 s. Bus/tram samples 3225 to
+3159, car/tram 7041 to 6904, car/car 1298 to 1259, 60s bus holds 160 to
+159. Car/bus 1965 to 2028, bus/bus 2802 to 2872, tram/tram 13584 to
+13585, junction clears 8224 to 8166. Zero off-road samples. Next isolate
+increased road contacts and remaining cross-track waits. Phase gate open,
+no main merge, Android test or release.
