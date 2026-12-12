@@ -276,6 +276,16 @@ const Drivers = (() => {
         const a=path.pts[i-1],b=path.pts[i],point=s=>{const t=(s-start)/(end-start);return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t};};
         const p=point(Math.max(start,low)),q=point(Math.min(end,high));points.push([p,q]);
       }
+      // Include the outbound leg until the rear has cleared the box.
+      if(path.throughReturn&&event.s+dim.l+.22>path.len){
+        const back=path.returnPath,until=event.s+dim.l+.22-path.len;
+        for(let i=1;i<back.pts.length&&back.cum[i-1]<until;i++){
+          const [x,y]=back.pts[i-1],[u,v]=back.pts[i];
+          const t=Math.min(1,(until-back.cum[i-1])/(back.cum[i]-back.cum[i-1]));
+          points.push([{x,y},{x:x+(u-x)*t,y:y+(v-y)*t}]);
+        }
+        lateral=Math.max(lateral,MAX_BUS_SHIFT);
+      }
       if(!points.length)return null;
       // Distance to a convex segment is convex, so the largest deviation of
       // each linear route piece occurs at an endpoint. One padded chord thus
@@ -1652,7 +1662,21 @@ const Drivers = (() => {
     const project=(x,y)=>{let at=0,best={d:Infinity,s:0};for(let i=1;i<compact.length;i++){const a=compact[i-1],b=compact[i],l=cum[i]-cum[i-1],dx=(b[0]-a[0])/l,dy=(b[1]-a[1])/l,t=Math.max(0,Math.min(l,(x-a[0])*dx+(y-a[1])*dy)),d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(d<best.d)best={d,s:at+t};at+=l;}return best;};
     const stops=path.stops.map(st=>{const q=project(st.x,st.y);return q.d<.8?{s:q.s,x:st.x,y:st.y}:null;}).filter(Boolean).sort((a,b)=>a.s-b.s);
     const lights=[];for(const sig of signals){const q=project(sig.x,sig.y);if(q.d<.4&&q.s>.25&&q.s<cum.at(-1)-.25){const i=cum.findIndex(s=>s>=q.s),a=compact[Math.max(0,i-1)],b=compact[Math.min(compact.length-1,i)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;lights.push({...q,dx:(b[0]-a[0])/l,dy:(b[1]-a[1])/l,sig});}}
-    return {id:`${path.id}:network-return`,num:path.num,kind:path.kind,pts:compact,len:cum.at(-1),cum,stops,lights,returnPath:path,networkReturn:true,partialEdge,directDeparture};
+    // A clipped relation ending at a signal is not a layover bay. Only
+    // continue through a matching legal turn with no passenger stop in it.
+    const clearance=VehicleGeometry.size(path.kind).l+.22;
+    if(sd<1e-6&&start.signal&&route.length&&!directDeparture&&!partialEdge&&
+       !path.stops.some(q=>path.len-q.s<clearance)&&!stops.some(q=>q.s<clearance)){
+      const a=path.pts.at(-2),len=path.len-path.cum.at(-2);
+      const dx=(from[0]-a[0])/len,dy=(from[1]-a[1])/len,out=route[0];
+      if(start.signal.heads.some(h=>h.dx*dx+h.dy*dy>.8)&&
+         start.incoming.some(e=>e.dx*dx+e.dy*dy>.98&&legalTurn(e,out,'bus'))){
+        path.lights.push({s:path.len,dx,dy,sig:start.signal});
+        path.throughReturn=true;
+        path.exitAngle=Math.atan2(dy+out.dy,dx+out.dx);
+      }
+    }
+    return {entryAngle:path.exitAngle,id:`${path.id}:network-return`,num:path.num,kind:path.kind,pts:compact,len:cum.at(-1),cum,stops,lights,returnPath:path,networkReturn:true,partialEdge,directDeparture};
   }
   // Bundled bus relations lack source IDs. Fingerprint ordered source
   // geometry and the clipped run, independent of array order and labels.
@@ -1966,7 +1990,9 @@ const Drivers = (() => {
     // the actual release pose against vehicles queued on the outgoing leg.
     for(const event of group){
       if(!bus.r?.pts)continue;
-      const exit=placeBus({...bus,s:event.s+body+.22,bay:0});
+      const s=event.s+body+.22;
+      const exit=bus.r.throughReturn&&s>bus.r.len?
+        placeBus({...bus,r:bus.r.returnPath,s:s-bus.r.len,bay:0}):placeBus({...bus,s,bay:0});
       for(const q of nearbyVehicles(exit.x,exit.y,body+.2)){
         if(q.actor===bus||!followsSameDirection(q.p,exit.ux,exit.uy))continue;
         if(vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP))return false;
@@ -2040,13 +2066,14 @@ const Drivers = (() => {
     const dir=b.dir===-1?-1:1,s=b.s;
     const consider=vertex=>{
       const remain=dir>0?r.cum[vertex]-s:s-r.cum[vertex];if(remain<0||remain>horizon)return 0;
-      const a=dir>0?r.pts[vertex-1]:r.pts[vertex+1],v=r.pts[vertex],z=dir>0?r.pts[vertex+1]:r.pts[vertex-1];
+      const a=dir>0?r.pts[vertex-1]:r.pts[vertex+1],v=r.pts[vertex],z=dir>0?(r.pts[vertex+1]||r.returnPath.pts[1]):r.pts[vertex-1];
       const ax=(v[0]-a[0])*dir,ay=(v[1]-a[1])*dir,bx=(z[0]-v[0])*dir,by=(z[1]-v[1])*dir;
       const angle=Math.atan2(ax*by-ay*bx,ax*bx+ay*by);
       return Math.abs(angle)>.30?Math.sign(angle):0;
     };
     if(dir>0){
       for(let i=1;i<r.cum.length-1;i++)if(r.cum[i]>s+1e-5){if(r.cum[i]-s>horizon)break;const turn=consider(i);if(turn)return turn;}
+      if(r.throughReturn)return consider(r.pts.length-1);
     }else{
       for(let i=r.cum.length-2;i>0;i--)if(r.cum[i]<s-1e-5){if(s-r.cum[i]>horizon)break;const turn=consider(i);if(turn)return turn;}
     }
@@ -2187,11 +2214,12 @@ const Drivers = (() => {
         b.wait=n>0?Math.min(9,3.2+n*1.4):.7;
       }
       if(b.s>=b.r.len){
+        const overshoot=b.s-b.r.len;
         b.s=b.r.len;b.wait=0;
         const end=b.r.pts.at(-1),atBoardEdge=Math.min(end[0],end[1],GRID-end[0],GRID-end[1])<.02;
         const hasTerminalStop=b.r.stops.some(st=>b.r.len-st.s<=.32);
         if(b.r.throughReturn&&b.r.returnPath){
-          b.r=b.r.returnPath;b.s=0;b.stop=-1;
+          b.r=b.r.returnPath;b.s=overshoot;b.stop=-1;
         }else if(!b.r.returnPath&&(atBoardEdge||!hasTerminalStop)){
           // Keep the terminal curb offset and any junction claim during the
           // fade: the visible coach still occupies that physical footprint.

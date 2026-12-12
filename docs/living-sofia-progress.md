@@ -6000,3 +6000,20 @@ car/car 2355 → 2357, tram categories unchanged. Junction clears 8461 → 8459,
 60s bus holds unchanged at 196, no off-road samples. Still open at (24,94)
 where trolleybus 7 ends at a signal and (79,58) where turning routes cross.
 No release for this branch checkpoint.
+
+#### Phase 3 — Through service at signalized network returns after c9e397d
+
+Line 7 now waits on red and signals left into a legal network return instead
+of laying over at (23.8,94.12). The junction sweep includes the outgoing
+leg, with the same actor, heading join and carried distance. Tested 901
+poses, claim release, stop line and exit progress in test-bus-terminal-circuit.
+Chromium staged views dist/through/view.jpg showed the coach approaching,
+turning and exiting upright and opaque. No page errors. Node workflow logs
+in dist/through/contracts, terminal and turn tests also rerun after indicator edit.
+
+Four 300s replays through-* vs jalign-* reduced 60s holds 196 → 170 and
+bus/bus samples 3248 → 2858 with no off-road samples. Car/bus worsened
+3846 → 4334, car/car 2357 → 2398, bus/tram 2773 → 2804, car/tram 8600 →
+8568. No phase signoff. At (2.1,63.72) a floating-point tie selected the
+outgoing heading for signal matching, losing a mapped approach on another
+run of line 7. Next fix targets that shared projection.

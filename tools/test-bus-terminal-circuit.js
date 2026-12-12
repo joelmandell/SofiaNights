@@ -19,6 +19,22 @@ for(let i=-300;i<5800;i++){
  }
  prev=p;
 }
+const run=Drivers.__busRoutes().find(r=>r.id==='7:shape:1xxims1');
+const trolley=Drivers.buses.find(q=>q.r===run);
+assert(run.throughReturn&&run.returnPath.networkReturn);
+const signal=Drivers.__busJunctionEvents(run).at(-1);
+assert(signal.sig&&signal.s===run.len);
+let last;
+for(let i=-450;i<=450;i++){
+ const p=Drivers.placeBus({...trolley,r:i<0?run:run.returnPath,s:i<0?run.len+i*.001:i*.001,bay:0});
+ assert(VehicleGeometry.roadClear(trolley.kind,p.x,p.y,p.ang));
+ if(last){
+   const dx=p.x-last.x,dy=p.y-last.y;
+   assert(Math.hypot(dx,dy)<.002&&dx*p.ux+dy*p.uy>=0);
+   assert(Math.cos(p.ang-last.ang)>.9999);
+ }
+ last=p;
+}
 Drivers.buses.splice(0,Drivers.buses.length,b);
 Drivers.fleet.length=0;
 b.s=r.len-1;
@@ -47,5 +63,28 @@ for(let i=0;i<1600&&b.s<signals.at(-1).s+.6;i++){
 }
 assert.equal(passed.size,4);
 assert(b.s>signals.at(-1).s+.5,'coach did not leave the circuit');
+Drivers.buses.splice(0,Drivers.buses.length,trolley);
+const body=VehicleGeometry.size(trolley.kind).l,line=run.len-body-.045;
+Object.assign(trolley,{s:line,wait:0,bay:0});
+const original=trolley.id;
+assert.equal(Drivers.__busTurnIntent(trolley),-1,"signal left before entering the junction");
+const state=t=>Drivers.phase(signal.sig,signal.dx,signal.dy,t);
+R.g.vt=Array.from({length:16},(_,i)=>i).find(i=>state(i).red);
+Drivers.__tickOfflineBus(.05,R);
+assert(Math.abs(trolley.s-line)<1e-12);
+assert(!Drivers.__junctionHeld(trolley,signal.node));
+R.g.vt=Array.from({length:16},(_,i)=>i).find(i=>state(i).green&&state(i+3).green);
+for(let i=0;i<80;i++){
+ const prior=trolley.r===run?trolley.s-run.len:trolley.s;
+ Drivers.__tickOfflineBus(.05,R);
+ const pos=trolley.r===run?trolley.s-run.len:trolley.s;
+ assert.equal(trolley.id,original);
+ assert(!trolley.retired&&!trolley.layover&&!trolley.terminalHold);
+ assert(Math.abs(pos-prior-trolley.v*.05)<1e-6,'lost progress on turn');
+ assert.equal(Drivers.__junctionHeld(trolley,signal.node),pos<body+.22);
+ if(pos>body+.22)break;
+ R.g.vt+=.05;
+}
+assert(trolley.r===run.returnPath&&trolley.s>body+.22);
 `)(assert);
-console.log('Line 94 continuous terminal circuit passed');
+console.log('Lines 7 and 94 continuous terminal circuit passed');
