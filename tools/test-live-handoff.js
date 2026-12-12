@@ -31,9 +31,11 @@ assert(stale&&stale.source==='stale'&&stale.live===false&&stale.observedAt===t0,
 close(stale.handoffOpacity,1,'stale source did not begin visible');
 close(L.simOpacity('bus','84',expiry+325),0,'sim actor overlapped the outgoing stale actor');
 const staleMid=L.list('bus',expiry+325)[0];close(staleMid.handoffOpacity,1,'stale source became translucent before simulation resumed');
-assert.equal(L.covered('bus',expiry+L.HANDOFF_MS+1),false,'stale source retained service ownership after fade');
 assert.equal(L.list('bus',expiry+L.HANDOFF_MS+1).length,0,'stale source remained after its exit fade');
-close(L.simOpacity('bus','84',expiry+L.HANDOFF_MS+1),1,'sim fallback did not become visible after stale exit');
+// Road fleets do not call covered(); opacity ownership must still return to
+// simulation after stale expiry, without relying on the tram consumer.
+close(L.simOpacity('bus','84',expiry+L.HANDOFF_MS+1),1,'sim fallback stayed hidden after stale exit without a covered() caller');
+assert.equal(L.covered('bus',expiry+L.HANDOFF_MS+1),false,'stale source retained service ownership after fade');
 
 // A fresh observation interrupting the stale exit restarts a serial handoff.
 const comeback=expiry+400;

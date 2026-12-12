@@ -667,7 +667,7 @@ class Renderer {
     }
     // Cache the shared tram positions once per simulation frame.
     this.networkTrams=Trams.list();
-    if(typeof Citizens!=='undefined'){Citizens.reconcile(g,this.peds,p=>this.citizenPoseSafe(p),(p)=>this.findCitizenReactivationPose(p));Citizens.snapshotLocks(g,this.peds);}
+    if(typeof Citizens!=='undefined'){Citizens.reconcile(g,this.peds,p=>this.citizenPoseSafe(p),(p)=>this.findCitizenReactivationPose(p));Citizens.snapshotLocks(g,this.peds,Drivers.buses);}
     // pedestrians
     this.buildPedGrid();
     for (const p of this.peds) {
@@ -676,8 +676,10 @@ class Renderer {
         // A live same-service observation can suppress the simulated bus
         // between frames. Check it before completing the boarding event.
         const bus=p.boardingVehicle;
-        if(bus&&(bus.retired||bus.wait<=0||!Drivers.visibleBuses.includes(bus)))this.cancelBoarding(p);
-        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.1){p.gone=true;continue;}
+        if(bus&&(bus.retired||bus.wait<=0||!Drivers.visibleBuses.some(v=>v.id===bus.id)))this.cancelBoarding(p);
+        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.1){
+          this.completeBoarding(p);continue;
+        }
         if(p.boarding){
           p.boardT=(p.boardT||0)+dt;
           if(p.boardT>4)this.cancelBoarding(p);
@@ -1734,7 +1736,7 @@ class Renderer {
     return remember(null);
   }
   moveTo(p,tx,ty,dt,tol) {
-    if(p.boardingVehicle&&(p.boardingVehicle.retired||p.boardingVehicle.wait<=0||!Drivers.visibleBuses.includes(p.boardingVehicle))){
+    if(p.boardingVehicle&&(p.boardingVehicle.retired||p.boardingVehicle.wait<=0||!Drivers.visibleBuses.some(v=>v.id===p.boardingVehicle.id))){
       this.cancelBoarding(p);tx=p.tx;ty=p.ty;
     }
     if(p.accessGoal&&(Math.hypot(p.accessGoal.tx-tx,p.accessGoal.ty-ty)>1e-6||p.accessGoal.rev!==this.g.roadRevision||this.onCarriageway(p.accessGoal.x,p.accessGoal.y)||this.onTrack(p.accessGoal.x,p.accessGoal.y)||!this.walkable(p.accessGoal.x,p.accessGoal.y))){p.accessGoal=null;p.path=null;}
@@ -1762,7 +1764,7 @@ class Renderer {
     const arrival=p.state==='queue'?.14:p.boarding?.10:.28;
     const proxyOffset=p.accessGoal?Math.hypot(goal.x-tx,goal.y-ty):0;
     const goalTolerance=p.accessGoal?Math.min(tol||.1,Math.max(.005,arrival-proxyOffset-.005)):(tol||.1);
-    if(!p.crossingMovement&&goalDist<goalTolerance){p.vx=p.vy=0;return finalDist;}
+    if(!p.crossingMovement&&goalDist<goalTolerance&&this.pedLineClear(p.x,p.y,goal.x,goal.y)){p.vx=p.vy=0;return finalDist;}
     p.replan=Math.max(0,(p.replan||0)-dt);
     const changed=p.pathTX===undefined||Math.hypot(tx-p.pathTX,ty-p.pathTY)>.15;
     if(changed||!p.path||(!p.path.length&&p.replan<=0)){
@@ -1921,7 +1923,7 @@ class Renderer {
   }
 
   beginBoarding(p,x,y,bus=null){
-    if(p.citizenSlot!==undefined)return false;
+    if(p.citizenSlot!==undefined&&(!p.transitPlan||!bus||p.transitPlan.vehicleId!==bus.id||p.transitPlan.runId!==bus.r?.id))return false;
     if(bus){
       if(p.crossingJunction)return false;
       const path=this.pedRoute(p,x,y);if(!path.length)return false;
@@ -1929,10 +1931,23 @@ class Renderer {
       if(!Drivers.reservePassengerPath(p,movement,bus,this))return false;
       p.boardingVehicle=bus;
     }
-    p.boardingTarget={tx:p.tx,ty:p.ty};p.accessGoal=null;p.crossingCache=null;
+    p.boardingTarget=p.transitPlan?{tx:p.transitPlan.errandTarget.x,ty:p.transitPlan.errandTarget.y,destId:p.transitPlan.errandTarget.destId}:{tx:p.tx,ty:p.ty};p.accessGoal=null;p.crossingCache=null;
     p.boarding=true;p.boardT=0;p.tx=x;p.ty=y;
+    if(p.transitPlan)p.transitLeg='boarding';
     p.path=null;p.replan=0;
     return true;
+  }
+
+  completeBoarding(p){
+    const bus=p?.boardingVehicle;
+    if(p?.citizenSlot!==undefined&&p.transitPlan&&bus){
+      bus.passengers??=[];
+      if(!bus.passengers.includes(p))bus.passengers.push(p);
+      p.inTransit=true;p.state='transit';p.boarding=false;p.boardingVehicle=null;p.transitLeg='riding';p.gone=true;
+      return true;
+    }
+    if(p)p.gone=true;
+    return false;
   }
 
   cancelBoarding(p){
@@ -1953,6 +1968,7 @@ class Renderer {
       p.tx=p.boardingTarget.tx;p.ty=p.boardingTarget.ty;
       p.boardingTarget=null;
     }
+    if(p.transitPlan){p.transitPlan=null;p.transitLeg=null;p.transitWaitElapsed=0;}
     p.path=null;p.replan=0;
   }
 
@@ -2096,7 +2112,70 @@ class Renderer {
     if(!plan.target){p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.state='routineWait';p.dest=null;p.path=null;p.vx=p.vy=0;return true;}
     const door=this.doorOf(plan.target);if(!this.walkable(door.x,door.y))return false;
     const same=p.routineBuildingKey===plan.targetKey&&p.dest===plan.target;p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=plan.target;p.routineBuildingKey=plan.targetKey;
-    if(!same){p.state='walk';p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.dest=plan.target;p.photoSpot=false;p.tx=door.x;p.ty=door.y;p.path=null;p.replan=0;p.prog=Infinity;p.stuck=0;}else if(p.state==='inside'&&p.routineAtKey){p.routineAtKey=plan.key;}return true;
+    if(!same){p.state='walk';p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.dest=plan.target;p.photoSpot=false;p.tx=door.x;p.ty=door.y;p.path=null;p.replan=0;p.prog=Infinity;p.stuck=0;p.transitPlan=this.planCitizenBusTransit(p);if(p.transitPlan){p.transitLeg='to-stop';p.tx=p.transitPlan.boardAccess.x;p.ty=p.transitPlan.boardAccess.y;}}else if(p.state==='inside'&&p.routineAtKey){p.routineAtKey=plan.key;}return true;
+  }
+
+  transitPathLength(path,from){let length=0,last=from;for(const q of path||[]){length+=Math.hypot(q.x-last.x,q.y-last.y);last=q;}return length;}
+
+  busStopAccess(p,stop,origin=p){
+    let best=null;
+    for(let radius=.12;radius<=.92+1e-8;radius+=.16)for(let i=0;i<16;i++){
+      const a=i*Math.PI/8,x=stop.x+Math.cos(a)*radius,y=stop.y+Math.sin(a)*radius;
+      if(!this.walkableDisc(x,y,.10)||this.onCarriageway(x,y)||this.onTrack(x,y)||!this.walkPropDisc(x,y,.10))continue;
+      const route=this.pedRoute({...origin,x:origin.x,y:origin.y,path:null},x,y);if(!route.length)continue;
+      const length=this.transitPathLength(route,origin);if(!best||length<best.length)best={x,y,path:route,length};
+    }
+    return best;
+  }
+
+  planCitizenBusTransit(p){
+    if(!p||p.citizenSlot===undefined||p.citizenLifecycle!=='active'||p.state!=='walk'||p.boarding||p.gone||!p.dest||!Number.isFinite(p.tx)||!Number.isFinite(p.ty))return null;
+    const direct=this.pedRoute(p,p.tx,p.ty);if(!direct.length)return null;
+    const pedSpeed=Math.max(.1,p.sp||.4),walkSeconds=this.transitPathLength(direct,p)/pedSpeed,visibleIds=new Set(Drivers.visibleBuses.map(b=>b.id)),buses=(Drivers.buses||[]).filter(b=>visibleIds.has(b.id));
+    let best=null,accessCache=new Map(),destinationCache=new Map();
+    for(const bus of buses){
+      if(!bus||bus.source==='live'||bus.source==='stale'||bus.retired||bus.layover>0||!bus.r?.stops?.length||!(bus.v>0))continue;
+      const dir=bus.dir||1;
+      for(const board of bus.r.stops){
+        const ahead=(board.s-bus.s)*dir;if(ahead<.15||ahead/bus.v>180||Math.hypot(board.x-p.x,board.y-p.y)>3.2)continue;
+        const key=bus.r.id+':'+board.s;let access=accessCache.get(key);
+        if(access===undefined){access=this.busStopAccess(p,board);accessCache.set(key,access||null);}
+        if(!access||access.length>2.8)continue;
+        for(const destination of bus.r.stops){
+          const ride=(destination.s-board.s)*dir;if(ride<1||Math.hypot(destination.x-p.tx,destination.y-p.ty)>6)continue;
+          const endKey=bus.r.id+':'+destination.s;let end=destinationCache.get(endKey);
+          if(end===undefined){end=this.busStopAccess({...p,x:destination.x,y:destination.y,path:null},destination,{...p,x:destination.x,y:destination.y});destinationCache.set(endKey,end||null);}
+          if(!end)continue;
+          const final=this.pedRoute({...p,x:end.x,y:end.y,path:null},p.tx,p.ty);if(!final.length)continue;
+          const finalLength=this.transitPathLength(final,end),intermediateStops=bus.r.stops.filter(stop=>(stop.s-board.s)*dir>.15&&(destination.s-stop.s)*dir>.15).length;
+          const total=access.length/pedSpeed+ahead/bus.v+ride/bus.v+2.5+intermediateStops*.7+finalLength/pedSpeed;
+          if(total+2>=walkSeconds*(p.routineActivity==='leisure'&&['rain','snow','storm'].includes(this.g.weather)?1.35:1.2))continue;
+          if(!best||total<best.total)best={total,bus,board,destination,access,end};
+        }
+      }
+    }
+    if(!best)return null;
+    return {vehicleId:best.bus.id,runId:best.bus.r.id,routeNum:String(best.bus.num),boardStop:{s:best.board.s,x:best.board.x,y:best.board.y},destinationStop:{s:best.destination.s,x:best.destination.x,y:best.destination.y},boardAccess:{x:best.access.x,y:best.access.y},errandTarget:{x:p.tx,y:p.ty,destId:p.dest.id},errandAccess:{x:best.end.x,y:best.end.y},estimatedSeconds:best.total,walkingSeconds:walkSeconds,waitBudget:(best.board.s-best.bus.s)*(best.bus.dir||1)/best.bus.v+20,automatic:true};
+  }
+
+  networkBusDoors(bus,stop){
+    if(!bus?.passengers?.length||!stop)return 0;
+    const pose=Drivers.placeBus({...bus,bay:1}),side=((stop.x-pose.x)*-Math.sin(pose.ang)+(stop.y-pose.y)*Math.cos(pose.ang))>=0?1:-1;
+    const door={x:pose.x-Math.sin(pose.ang)*side*.24,y:pose.y+Math.cos(pose.ang)*side*.24};let count=0;
+    for(let i=bus.passengers.length-1;i>=0;i--){
+      const rider=bus.passengers[i],plan=rider.transitPlan;if(!plan||plan.vehicleId!==bus.id)continue;
+      if(plan.runId===bus.r.id&&(stop.s-plan.destinationStop.s)*(bus.dir||1)<-.15)continue;
+      const exit=this.busStopAccess({...rider,x:door.x,y:door.y,path:null},stop,{x:door.x,y:door.y});if(!exit)continue;
+      const target=plan.errandTarget,path=this.pedRoute({...rider,x:exit.x,y:exit.y,path:null},target.x,target.y);if(!path.length)continue;
+      const points=[door,exit,...path],movement={radius:.14,points,segments:points.slice(1).map((q,j)=>[points[j],q])};
+      rider.x=door.x;rider.y=door.y;rider.clearanceVehicle=bus;
+      if(!Drivers.reservePassengerPath(rider,movement,bus,this)){rider.clearanceVehicle=null;continue;}
+      bus.passengers.splice(i,1);rider.inTransit=false;rider.state='walk';rider.gone=false;rider.transitLeg=null;rider.transitPlan=null;rider.routineTripElapsed=0;
+      rider.boardingTarget=null;rider.transitWaitElapsed=0;
+      rider.tx=target.x;rider.ty=target.y;rider.path=[exit,...path];rider.pathTX=target.x;rider.pathTY=target.y;rider.replan=0;rider.prog=Infinity;rider.stuck=0;
+      if(!this.peds.includes(rider))this.peds.push(rider);count++;
+    }
+    return count;
   }
 
   updatePed(p,dt){
@@ -2111,7 +2190,10 @@ class Renderer {
     }
     if(p.citizenSlot!==undefined&&p.state==='walk'&&p.routineBuilding&&p.dest===p.routineBuilding)p.routineTripElapsed=(p.routineTripElapsed||0)+dt;
     const routine=this.syncCitizenRoutine(p);
-    if(p.state==='routineWait'){if(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y)||p.crossingJunction)this.moveTo(p,p.x,p.y,dt,.01);return;}
+    if(p.state==='routineWait'){
+      if(p.transitLeg==='waiting'&&p.transitPlan){p.transitWaitElapsed=(p.transitWaitElapsed||0)+dt;if(p.transitWaitElapsed>p.transitPlan.waitBudget){const target=p.transitPlan.errandTarget;p.transitPlan=null;p.transitLeg=null;p.transitWaitElapsed=0;p.state='walk';p.tx=target.x;p.ty=target.y;p.path=null;p.replan=0;p.routineTripElapsed=0;}}
+      if(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y)||p.crossingJunction)this.moveTo(p,p.x,p.y,dt,.01);return;
+    }
     if (p.state === 'inside') {
       if(routine&&p.routineAtKey)return;
       p.timer -= dt;
@@ -2155,6 +2237,7 @@ class Renderer {
     /* someone standing where you are heading counts as arrived: a crowd in
        front of a door must not keep everybody circling for ever */
     if (d < .28) {
+      if(p.transitLeg==='to-stop'&&p.transitPlan){p.state='routineWait';p.transitLeg='waiting';p.transitWaitElapsed=0;p.path=null;p.vx=p.vy=0;return;}
       if(routine&&p.dest===p.routineBuilding){
         // The small arrival radius is not a wall-crossing shortcut. Keep
         // following a verified route, or let the bounded stuck-trip policy

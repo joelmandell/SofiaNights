@@ -88,7 +88,12 @@ const SofiaLive = {
   simOpacity(kind,num,now=Date.now()){
     const h=this.handoffs.get(this.serviceKey(kind,num));if(!h)return 1;
     if(h.phase==='toLive')return now-h.start<this.HANDOFF_MS?1:0;
-    if(h.phase==='live'||h.phase==='toSim')return 0;
+    if(h.phase==='live')return 0;
+    // Road vehicles do not call covered() (tram snapshots do), so the
+    // outgoing live owner must release its hidden simulated fallback here
+    // once the serial handoff interval ends. Otherwise a bus can stay hidden
+    // indefinitely after a feed expires.
+    if(h.phase==='toSim')return now-h.start<this.HANDOFF_MS?0:1;
     return 1;
   },
   beginReturnToSimulation(now){

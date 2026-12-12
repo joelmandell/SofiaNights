@@ -42,14 +42,15 @@ const Citizens = (()=>{
     if(def.cat==='home')return Math.min(LIMIT,Math.max(0,Math.floor((def.pop||0)*(1+.38*((b.level||1)-1)))));
     return Math.min(LIMIT,Math.max(1,Math.floor((b.w||1)*(b.h||1))));
   }
-  function snapshotLocks(g,peds){
+  function snapshotLocks(g,peds,vehicles=[]){
     const locks=new Map();
-    for(const p of peds||[]){
-      if(p.gone||p.citizenRestorePending||p.citizenLifecycle==='dormant'||!Number.isInteger(p.citizenSlot)||p.citizenSlot<0||p.citizenSlot>=LIMIT)continue;
+    const riders=(vehicles||[]).flatMap(v=>Array.isArray(v?.passengers)?v.passengers:[]);
+    for(const p of [...(peds||[]),...riders]){
+      if(p.gone&&!p.inTransit||p.citizenRestorePending||p.citizenLifecycle==='dormant'||!Number.isInteger(p.citizenSlot)||p.citizenSlot<0||p.citizenSlot>=LIMIT)continue;
       const b=p.routineBuilding,valid=b&&g.buildings.includes(b)&&b.state!=='build'&&p.dest===b&&key(b)===p.routineBuildingKey;
       const activeTrip=valid&&p.state==='walk'&&!p.boarding&&!p.off;
       const activeStay=valid&&p.state==='inside'&&p.routineAtKey===period(g.t,p.citizenSlot).key;
-      if(valid&&(p.boarding||p.crossingJunction||p.state==='queue'||activeTrip||activeStay))locks.set(p.citizenSlot,b);
+      if(valid&&(p.transitPlan||p.boarding||p.inTransit||p.crossingJunction||p.state==='queue'||activeTrip||activeStay))locks.set(p.citizenSlot,b);
     }
     const signature=[...locks].sort((a,b)=>a[0]-b[0]).map(([slot,b])=>slot+'='+key(b)).join('|');
     if(signature!==g._citizenLockSignature){g._citizenLockSignature=signature;g.citizenLockRevision=(g.citizenLockRevision||0)+1;}

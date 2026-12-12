@@ -4681,3 +4681,111 @@ initial service or unmodeled route entry. This conflicts with the shared actor
 snapshot and service-visibility requirements, so it remains isolated and
 rejected. No production transport source changed. Evidence/details:
 `docs/phase-3-results.md`, “Off-board departure-staging candidate audit.”
+
+#### Phase 6 bus journey prototype (12 December 2026; partial, unreleased)
+
+Added a shared simulated-bus journey lifecycle for an individually routed
+resident: sidewalk access reservation, route/run-specific boarding, retaining
+the same citizen identity as an onboard passenger, destination-capacity lock,
+safe alighting onto a reserved sidewalk route, and walking to the intended
+building. A passenger-occupied simulated bus remains authoritative through a
+same-line live-feed handoff to prevent a duplicate vehicle or passenger jump.
+Ambient pedestrians are not eligible. The in-memory journey regression uses a
+bundled directional route and advances the production bus update in bounded
+0.05-second steps; it checks one actor identity, the capacity lock, live-feed
+handoff, safe alighting and arrival at a real building. Transit progress is not
+persisted across reload; an onboard save retains the resident's last safe
+walking snapshot, and reload reconstructs from that pose rather than placing an
+actor inside a bus. The journey regression now verifies that save/load roundtrip.
+
+Verification: syntax and diff checks passed; the bus journey, routine, capacity,
+restore-safety, population aggregation, traffic and boarding regressions passed.
+Traffic coverage included 9,156 bus-on-road samples and 5,760 car samples with
+zero off-road samples. `python3 tools/test-game.py` passed 206/206 with no page
+errors. The first planner measurement exposed a units bug: estimated bus journey
+time in seconds was compared with walking distance in tiles. The planner now
+converts direct walking distance to seconds using the resident's walking speed.
+It also adds the bounded simulated dwell at each intermediate stop and exposes
+the estimated transit/walking seconds on the ephemeral plan for diagnostics.
+Its regression requires an upcoming visible bus, safely reachable stops, a
+connected building destination and a plan bound to the exact bus/run identity;
+it checks the selected journey stays inside the planner's 1.2x walking-time
+bound. The controlled upcoming N1 trip estimates 129.6 seconds against 130.5
+seconds on foot after intermediate-stop dwell.
+The boarding validity check also now follows stable vehicle IDs rather than
+render-object identity; interpolated opacity can produce a copied pose. The
+regression forces a copied visible pose during boarding and then returns to
+normal opacity for the route simulation.
+The browser fixture uses an automatically selected beneficial run, executes
+the reserved boarding action, and exercises the production alighting path. I
+inspected `dist/visual/phase6-bus-journey/01-boarding.png` and
+`dist/visual/phase6-bus-journey/03-alighted.png`; the resident is visible at
+the stop and walking beside the bus. The close junction view also shows close
+bus spacing, which remains an open Phase 3 defect. After the planner correction,
+`node tools/test-citizen-bus-journey.js`, citizen routine/capacity/restore/
+population checks, `node tools/test-traffic.js`, `node tools/test-boarding-safety.js`,
+`python3 tools/test-citizen-bus-journey-visual.py`, and a post-fix
+`python3 tools/test-game.py` run passed. This is
+Chromium/SwiftShader evidence, not Android device validation. The tests verify
+a representative journey, not population-wide transit or persisted in-vehicle
+progress. No version bump, commit, push, or release was made. This is a partial
+Phase 6 slice; Phase 3–5 and the broader Phase 6 gates remain open.
+
+#### Phase 3 recheck of deterministic bus departure phases (12 December 2026; rejected)
+
+Refetched origin and verified that `origin/main` is an ancestor of the active
+Phase 3 branch; the branch still contains the current 3.28.0-beta.10 source and
+no newer main commits were missing. Reproduced the 153-vehicle startup snapshot
+with 127 overlapping bus pairs. Its 14 exact directed-shape groups contain up
+to six route runs, confirming that the fixed `0.175`/`0.675` route fractions
+synchronize multiple lines on shared corridors.
+
+Two source-string-only candidates were measured in the production fixture
+harness; neither changed the worktree. A deterministic phase shift of up to
+one tile per route ID left 92 overlap pairs (mean displacement 0.523 tiles,
+maximum 0.979). Exact directed-shape grouping with alternating route-rank
+offsets left 60 pairs at 0.7-tile spacing and 57 at 1.1-tile spacing (the
+latter's maximum displacement was 3.3 tiles). These are initial geometry counts
+only: neither candidate reached zero conflicts or underwent route-wide and
+multi-seed traffic replay. Both are rejected; production bus placement is
+unchanged. The open gate remains a shared-corridor schedule that clears all
+visible conflicts while preserving service and traffic flow.
+
+#### Transit handoff and walking response recheck (12 December 2026; beta.11 preparing)
+
+The bus live-feed handoff could leave its simulated fallback hidden indefinitely
+after a stale vehicle disappeared. `Drivers.visibleBuses` does not call
+`SofiaLive.covered()` (the tram consumer does), while `SofiaLive.simOpacity()`
+kept returning zero for `toSim`. It now releases the simulated source after the
+same 650 ms serial handoff interval, independent of which render consumer is
+active. `tools/test-live-handoff.js` covers the stale road vehicle exit without
+calling `covered()` first. The live handoff, continuity and actual WebGL tram
+alpha browser contracts pass; the browser capture showed zero transit fade
+vertices and fully opaque bus/tram actors in both fixtures.
+
+The first-person manual control visual check passed in the mobile-sized Chromium
+browser. The production forward arrow moved 0.347 tiles (8.67 m) in 1.2 s, and
+the bounded backward tap moved 0.188 tiles (4.69 m) in 1.5 s; neither movement
+was blocked. The separate open-space hold measured 0.467 tiles (11.67 m) in
+1.5 s. This reproduces the current browser control behavior; Android-device
+input was not measured. The 50-material/10-minute giveaway was already present
+and its dedicated test confirms exact timing, multiple-interval catch-up,
+save/reload, and legacy-save delay.
+
+The full quality contract suite passed, including syntax checks, traffic,
+citizen transit, save migration, weather, rendering and asset checks. The full
+browser visual suite passed: 206/206 game checks with no page errors, live bus
+and tram alpha captures, walking controls and crossings, dense landscape and
+reload scenes, and citizen boarding/alighting. I visually inspected the
+opaque tram capture (`dist/visual/tram-alpha-controlled/opaque.png`) and close
+bus capture (`dist/visual/phase2-bus-close.png`); actor opacity is solid. The
+close bus image still shows the separately tracked close-spacing defect, which
+remains open under Phase 3.
+
+Version files are set to `3.28.0-beta.11`, Android versionCode 65. Tags/releases
+through beta.10 already exist, including beta.4, so beta.11 is the next
+available immutable release. The 24 MB local APK built and verified using the
+existing signing identity, zipalign, aapt metadata, and version checks. Its
+SHA-256 is `c9c955d607838307e07d376a4723ea65eb6582286debed7c992ca303a0e887fe`.
+No Android emulator or physical-device performance result is claimed. Commit,
+push, source SHA attachment and GitHub release URL are pending.

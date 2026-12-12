@@ -29,6 +29,7 @@ const Drivers = (() => {
   const gapFor=(a,b)=>VehicleGeometry.size(a).l+VehicleGeometry.size(b).l+GAP;     // a car and the gap it leaves
   const BAY = 3.0 / 25;                         // how far a bus pulls to the kerb
   const BUS_EXIT_FADE_SECONDS=.9;
+  const MAX_CITIZEN_BUS_PASSENGERS=12;
   const VEHICLE_BUCKET=1;
   let vehicleBuckets=new Map();
   let vehicleIndex=new Map();
@@ -1479,10 +1480,13 @@ const Drivers = (() => {
      walker heads there and the board's boarding state removes it */
   function busDoors(b, p, R) {
     if (!R || !R.peds) { b.boarders = null; return 0; }
+    const stop=Number.isInteger(b.stop)?b.r?.stops?.[b.stop]:null;
+    if(stop&&R.networkBusDoors)R.networkBusDoors(b,stop);
     const boarders = [];
     for (const q of R.peds) {
       if (boarders.length >= 3) break;
-      if (q.citizenSlot!==undefined || q.boarding || q.gone || q.state === 'inside' || q.off > 0) continue;
+      if ((q.citizenSlot!==undefined&&(!stop||!q.transitPlan||q.transitPlan.vehicleId!==b.id||q.transitPlan.runId!==b.r.id||Math.abs(q.transitPlan.boardStop.s-stop.s)>.35)) || q.boarding || q.gone || q.state === 'inside' || q.state==='dormant' || q.off > 0) continue;
+      if(q.citizenSlot!==undefined&&(b.passengers?.length||0)>=MAX_CITIZEN_BUS_PASSENGERS)continue;
       if (Math.hypot(q.x - p.x, q.y - p.y) > 2.4) continue;
       const slot=boarders.length;
       const x=p.x+((slot%3)-1)*.24,y=p.y+(slot===2?.18:-.08);
@@ -1681,7 +1685,7 @@ const Drivers = (() => {
     for(let i=0;i<buses.length;i++){
       const b=buses[i];
       b.turn=busTurnIntent(b);b.blink=b.turn?(clock*2%1):0;b.braking=false;
-      const covered=represented.has(busServiceKey(b));
+      const covered=represented.has(busServiceKey(b))&&!hasPassengerActivity(b);
       if(covered)releaseJunction(b);
       if(b.retired){
         b.turn=0;b.blink=0;b.braking=false;
@@ -1815,7 +1819,12 @@ const Drivers = (() => {
   }
 
   const busServiceKey=b=>`${b.kind}:${b.num}`;
-  const liveRoadTransit=()=>typeof SofiaLive==='undefined'?[]:[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
+  function hasPassengerActivity(b){return (b?.passengers?.length||0)>0||(b?.boarders||[]).some(p=>!p.gone&&p.citizenSlot!==undefined&&p.transitPlan);}
+  const liveRoadTransit=()=>{
+    if(typeof SofiaLive==='undefined')return [];
+    const protectedServices=new Set(buses.filter(hasPassengerActivity).map(busServiceKey));
+    return [...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')].filter(row=>!protectedServices.has(busServiceKey(row)));
+  };
   const representedBusServices=live=>new Set(live.filter(v=>v.lineKnown).map(busServiceKey));
   function visibleBuses(){
     const live=liveRoadTransit(),represented=representedBusServices(live);

@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const files=["util","data","geo","tramroutes","roads","signals-data","streets","drivers","rival","world","trams","citizens","render"];
+const files=["util","data","geo","tramroutes","roads","signals-data","streets","drivers","rival","world","trams","citizens","render","environmentassets"];
 const code=files.map(n=>{
  const source=fs.readFileSync(path.join(__dirname,'../game/js',n+'.js'),'utf8');
  if(n==='trams')return source.replace('    routes,','    __fleet:()=>fleet, __pointAt:pointAt, routes,');
