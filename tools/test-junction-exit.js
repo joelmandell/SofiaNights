@@ -6,12 +6,25 @@ const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 Trams.fit(0,GRID);
 const queue=new Map(),junction='355000,291800';
-let coach,van,vanStart;
+let coach,van,vanStart,semi,coach72;
 for(let step=1;step<=1500;step++){
  Trams.update(.05);
  R.networkTrams=Trams.list();
  g.vt=step*.05;
  Drivers.update(.05,R);
+ if(step===140){
+  semi=Drivers.fleet.find(c=>c.id==='car:95');
+  coach72=Drivers.buses.find(b=>b.id==='sim:bus:72:shape:1m2g6f7:0:0');
+  assert(semi&&coach72&&semi.e.id==='osm:23129609:segment:0:forward');
+ }
+ if(step>=140&&step<=580){
+  assert(Drivers.fleet.includes(semi)&&!coach72.retired);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(semi.kind,Drivers.place(semi),coach72.kind,Drivers.placeBus(coach72)),
+    'semi obstructed route 72 at '+g.vt);
+  if(step===240)assert(!semi.junctions?.has('56400,905900'),'trailer still holds upstream signal');
+  if(step===580)assert(coach72.s>9,'route 72 failed to clear the second light');
+ }
+ if(step===800)assert(Drivers.fleet.includes(semi)&&semi.e.id!=='osm:23129609:segment:0:forward','semi never resumed');
  if(step===900){
   coach=Drivers.buses.find(b=>b.id==='sim:bus:11:shape:54v30m:0:0');
   van=Drivers.fleet.find(c=>c.id==='car:47');

@@ -232,6 +232,18 @@ const Drivers = (() => {
     // nose outside the circulating lane, bounded by the approach length.
     if(next?.round&&!e.round)return Math.min(body+StreetGeometry.width(next.road)/2+GAP,e.len*.85);
     const rail=e.b.signal&&e.len>=.85&&typeof RailGeometry!=='undefined'?railSetback(e):0;
+    // A short link between split signal heads must leave room behind
+    // the trailer for the previous junction as well as ahead for buses.
+    if(e.one&&e.b.signal&&body>=.3){
+      let cross=0;
+      for(const arm of e.b.incoming){
+        if(!arm.one||Math.abs(e.dx*arm.dx+e.dy*arm.dy)>.5)continue;
+        cross=Math.max(cross,StreetGeometry.width(arm.road)/2);
+      }
+      const upstream=e.a.junction||e.a.signal?body+.22:.05;
+      const space=Math.min(body+cross+GAP,e.len-upstream,e.a.junction ? .50 : Infinity);
+      if(cross&&space>body+.045)return Math.max(space,Math.min(body+rail,e.len*.85));
+    }
     // A long vehicle on a crossing approach can occupy several lane
     // widths before the centre. Stage outside the crossing carriageway.
     if(e.b.signal&&!e.one&&e.lanes>=3&&(!e.a.junction||e.len>body*2+.8)){
