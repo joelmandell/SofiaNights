@@ -7370,3 +7370,23 @@ and recaptured the final count labels (dist/roadEta/live-*.png).
 Reviewed bus, trolleybus, tram, night and landscape views. Phase 4
 follow-up: 09-dense-walking-landscape.png shows controls obscuring
 most of the central street view. Traffic and release gates still open.
+
+### Phase 4 · Landscape walking controls · cfef3b7
+
+Fixed the centre obstruction found during Phase 3 browser review.
+A localized Options button on landscape screens up to 540px high
+reveals destinations, motion preference, steps and instructions. Keep
+movement, exit, compass, heading, street and active guidance visible.
+Navigation keys in the destination select no longer move the camera.
+
+python tools/test-walk-controls-visual.py passed after correcting the
+cramped expanded menu and rerunning an interrupted capture. Reviewed
+six Chromium screenshots in dist/walkWide/compact.jpg. With guidance
+active, collapsed heights were 97px at 480x320 BG, 82px at 568x320 BG
+and 65px at 844x390 EN. Centre clear, zero horizontal overflow and all
+visible controls hit at their centre with at least 44px per dimension.
+Expanded settings still occupy the centre on both smaller screens.
+Verified rotation back to portrait, walking, reverse tap, recovery
+and safe exit. All 110 workflow Node contracts and JVM bridge mock
+passed. No native runtime verification. Cross-phase fix on the active
+traffic branch. Neither phase is signed off.
