@@ -7402,3 +7402,21 @@ captures in Chromium. Six public feed frames yielded no in-board arrivals.
 See docs/phase-3-results.md for coverage and outstanding daytime checks.
 Updated https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7662068395
 with evidence. Traffic overlap and queue work remains open.
+
+### Phase 3 · Observation times and fallback · 2492df1, 93435a9
+
+Keep publication, receipt and observation times separate. Omit undated
+positions and count them in both localizations. Keep newest duplicate.
+Reviewed synthetic EN 390px and BG 320px captures in dist/liveTime.
+Replayed the six night snapshots, still 48 accepted, zero in board.
+
+Reproduced missing-mode ownership, omitted fix expiry, stale resurrection
+and late resume. Removed obsolete service ownership. All 110 workflow
+Node contracts passed during development (dist/liveTime/contracts).
+Reran all tools/test-live*.js after the final fallback changes. First
+python tools/test-transit-chip-visual.py run captured SIM after reading
+LAST KNOWN. Held Date.now during the stale screenshot in the test only,
+checked chip text before/after, reran and reviewed dist/liveTime/chips.jpg.
+237 SIM → 232 MIXED → 232 LAST KNOWN → 237 SIM with synthetic tram.
+Previous runs without the clock hold cannot prove stale screenshot timing.
+Trip/direction coverage, overlap and queue work remain open.
