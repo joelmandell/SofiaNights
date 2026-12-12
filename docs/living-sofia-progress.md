@@ -6902,3 +6902,22 @@ car/bus 982 to 993, long on-road holds 154 to 155. Bus travel fell
 longest tram clearance hold unchanged at 10.15s. No N4 hold over 60s
 at the Praga approach. Through buses, mixed contacts and prolonged
 queues remain open. No sign-off or release.
+
+### Phase 3 uncontrolled junction priority (f031985)
+
+At (64.50,19.62) the first fleet entry won simultaneous arrivals. The
+new test failed before ordering changes. Chromium then exposed contact
+at the old line, confirmed by a footprint assertion. Stage long single-lane
+one-way approaches outside crossing traffic. Both fleet permutations
+and prior waits pass with six simulated seconds of clearance checks.
+Inspected six frames each in dist/fairturn/view.jpg and dist/fairline/view.jpg
+before and after setback. The final scope keeps this intersection covered.
+All 108 contracts passed in dist/fairone/contracts.
+
+Discarded broad setback (72.5s tram hold). Four 300s fairone runs vs
+coachfirst retained 10.15s maximum tram hold, 1428 departures and zero
+off-road samples. Long on-road bus holds 155 to 154, car delay 47259 to
+47249 seconds. Car/bus overlaps 993 to 988, car/car 745 to 751, car/tram
+5883 to 5900 and bus/tram 2309 to 2318. Mixed collisions remain open.
+This addresses competing car approach leaders only. Bus priority, other
+junction geometry and queue starvation still need work. No phase sign-off.
