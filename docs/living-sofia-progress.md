@@ -6703,3 +6703,22 @@ Car/car samples 1418 to 766, car/bus 1329 to 1176, bus/tram 2481 to
 to 5563. Long on-road bus holds 140 to 121, junction clears 8380 to
 8435 and zero off-road samples. Mixed conflicts still open. No phase
 sign-off, main merge or release.
+
+#### Phase 3 NDK tram geometry (76346f1)
+
+Eight service paths now share a fitted dual track through the NDK
+bend, with the original endpoints. A heading discontinuity and a contact
+near the north turnout failed early trials. Narrowing the offset to .205
+also failed the new opposing sweep. Kept .23 and extended the rail bed
+inward after inspecting the pavement gap in dist/palacecurve/c.png.
+Checked five median locations and both stop markers. Inspected six
+staged Chromium frames in dist/palacebed/view.jpg with road vehicles
+removed. No page errors. All 108 contracts passed after resuming
+interrupted jobs.
+
+Four 300s replays vs width, dist/corridor/palacebed-*. Tram/tram samples
+8623 to 7926, car/tram 5563 to 5477, car/car 766 to 760, car/bus 1176
+to 1172, bus/bus 885 to 892, bus/tram 2435 to 2481. Long on-road
+holds 121 to 128, zero off-road samples. Seed 0 in x 12–16 y 77–82
+has zero opposing contacts but 43 other tram samples including curved
+following at the platform. No phase sign-off or release.
