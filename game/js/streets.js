@@ -292,7 +292,7 @@ const RailGeometry = (() => {
   // original endpoints before any branch, platform loop or reversal.
   const keyOf=p=>Math.round(p[0]*1000)+','+Math.round(p[1]*1000);
   let paired,tracks;
-  const turnoutLength=3,turnoutSteps=12;
+  const turnoutLength=3,turnoutSteps=18;
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -307,8 +307,12 @@ const RailGeometry = (() => {
         if(d>.55||d>=score)continue;
         const side=(p,q)=>(p[0]-q[0])*e.nx+(p[1]-q[1])*e.ny;
         const u=side(a,e.a),v=side(b,e.b);
-        if(u*v<=0||Math.min(Math.abs(u),Math.abs(v))<.15||Math.max(Math.abs(u),Math.abs(v))>.40)continue;
-        mate={a,b,edge:f,sign:Math.sign(u),half:Math.max(.17,Math.abs(u+v)/4)};score=d;
+        // A shared endpoint can represent a turnout. The other end
+        // must still establish a distinct side and plausible track gap.
+        const gap=Math.max(Math.abs(u),Math.abs(v));
+        const shared=keyOf(a)===e.ka||keyOf(b)===e.kb;
+        if(u*v<0||gap<.15||gap>.40||(!shared&&Math.min(Math.abs(u),Math.abs(v))<.15))continue;
+        mate={a,b,edge:f,sign:Math.sign(u+v),half:Math.max(.17,Math.abs(u+v)/4)};score=d;
       }
       if(!mate)continue;
       const run={e,mate};

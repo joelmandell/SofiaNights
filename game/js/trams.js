@@ -78,7 +78,9 @@ const Trams = (() => {
       const at=s+sign*i*.025;
       if(at<=0||at>=path.len)continue;
       const q=pointAt(path,at);
-      if(q.dx*p.dx+q.dy*p.dy>.98&&!obstructs(q,.015))return at;
+      // Both running rails serve this stop, including on the return trip.
+      if(q.dx*p.dx+q.dy*p.dy<=.98||obstructs(q,.015))continue;
+      if(!obstructs(pointAt(path,at,1),.015)&&!obstructs(pointAt(path,at,-1),.015))return at;
     }
     return s;
   }

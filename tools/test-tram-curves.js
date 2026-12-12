@@ -78,6 +78,8 @@ const service=(id,i,x,y=52.5)=>{
 };
 for(const [north,south] of [
  [service('TM32',13,2.25),service('TM55',17,6)],
+ [service('TM32',15,6.5,34),service('TM32',1,6.25,34)],
+ [service('TM23',13,19.25,39.4),service('TM40',4,8.25,39.4)],
  [service('TM23',8,58.5,70),service('TM24',15,37.75,70)]
 ]){
  for(let i=-100;i<=100;i++){
