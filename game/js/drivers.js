@@ -1262,7 +1262,7 @@ const Drivers = (() => {
         for(const q of nearbyVehicles(pose.x+e.dx*.3,pose.y+e.dy*.3,.8)){
           if(q.actor===c||q.kind!=='bus'||!followsSameDirection(q.p,e.dx,e.dy))continue;
           const dx=q.p.x-pose.x,dy=q.p.y-pose.y,along=dx*e.dx+dy*e.dy,cross=Math.abs(-dx*e.dy+dy*e.dx);
-          if(along>0&&along<1.6&&cross<.15){room=Math.min(room,Math.max(0,along-gapFor(c.kind,'bus')));c.waitReason='queue';}
+          if(along>0&&along<1.6&&cross<VehicleGeometry.size(c.kind).w+VehicleGeometry.size(q.kind).w+.01){room=Math.min(room,Math.max(0,along-gapFor(c.kind,'bus')));c.waitReason='queue';}
         }
         // Brake for a person occupying the actual lane rather than the old
         // fixed crossroads. People already crossing are allowed to clear.
@@ -2081,7 +2081,7 @@ const Drivers = (() => {
       for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8)){
         if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
         const dx=q.p.x-current.x,dy=q.p.y-current.y,along=dx*ux+dy*uy,cross=Math.abs(-dx*uy+dy*ux);
-        const width=q.actor.parking?.phase==='parked'?VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01:.15;
+        const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
         if(along>0&&along<1.6&&cross<width){distance=Math.min(distance,Math.max(0,along-gapFor('bus',q.kind)));stop=null;}
       }
       for(let i=0;i<b.r.stops.length;i++){

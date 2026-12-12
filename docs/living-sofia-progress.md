@@ -5872,3 +5872,22 @@ tiles, 60s holds 373 → 349, bus/bus samples 7,784 → 6,146, bus/tram
 tram/tram unchanged. Car/bus unique pairs fell 1,636 → 1,405 but their
 samples rose 5,453 → 6,208, so prolonged contacts still need work.
 Junctions cleared 7,665 → 7,681, no off-road samples. No release.
+
+#### Phase 3 mixed-fleet following (partial)
+
+After bb1a57f, replaced the fixed .15 lateral following cutoff for
+car/bus and bus/road traffic with both vehicle half-widths plus .01.
+All 108 Node workflow tests passed in dist/n4/gap/contracts and the
+expanded coach regression passed separately (expanded.log). At .17
+offset the coach now waits. At .22 it advances. Chromium controlled
+line 1 pair in dist/n4/gap/a.png through d.png showed a visible gap,
+the following bus held at 11.655 while the leader dwelled at 12.4,
+then both advanced. No browser errors.
+
+Matched four 300s seeds as above, taperbus → tapergap. Car/bus samples
+6,208 → 3,554, bus/bus 6,146 → 5,516, car/car 2,579 → 2,445, car/tram
+8,234 → 8,002, bus/tram 3,172 → 3,128 and tram/tram unchanged. Zero
+off-road samples. Retained the clearance improvement despite bus travel
+38,099 → 36,944, holds >=60s 349 → 381 and junctions cleared 7,681 →
+7,487. Next investigate the longest stopped trips and their queue owners
+without allowing occupied-lane entry. N4 and line 9 remain open. No release.

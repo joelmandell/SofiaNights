@@ -40,5 +40,17 @@ for(const {r} of Drivers.buses){
   }
 }
 assert(checked>0);
-console.log('N4 parallel rail clearance and continuity passed');
+// An offset stationary coach still spans the following lane.
+Drivers.fleet.length=0;
+const follower={...coach,s:12,bay:0,wait:0};
+Drivers.buses.splice(0,Drivers.buses.length,follower);
+const pose=Drivers.placeBus(follower);
+function lead(cross){
+  return {actor:{},kind:'bus',p:{...pose,x:pose.x+.70*pose.ux-cross*pose.uy,y:pose.y+.70*pose.uy+cross*pose.ux}};
+}
+Drivers.__tickOfflineBus(.05,null,lead(.17));
+assert.equal(follower.s,12,'stop for the edge of the leading coach');
+Drivers.__tickOfflineBus(.05,null,lead(.22));
+assert(follower.s>12,'clear neighbouring lane must not hold traffic');
+console.log('Coach passing, following and parallel rail clearance passed');
 `)(require('node:assert/strict'));
