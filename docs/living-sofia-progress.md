@@ -4924,3 +4924,34 @@ passed. Downloaded APK checksum verified as
 The immutable beta.4 remains unchanged. This interim beta does not close
 Phase 3's separate traffic-flow/startup-spacing defect or complete any of
 Phases 3–6.
+
+#### Phase 2 vehicle wheel animation metadata restoration (12 December 2026)
+
+Restored SHA-bound wheel animation ranges for the fourteen passenger/taxi GLBs
+whose mesh order changed during the passenger-car glazing/profile update. Added
+a Blender-source capture and `tools/regenerate-wheel-ranges.py`: each run reads
+the actual `hub`, `rim` and `tyre` object spans before GLB flattening, computes
+wheel centers/radii in the runtime's normalized coordinates, and refuses to
+write metadata unless the temporary Blender export is byte-identical to the
+installed production GLB. This bound all regenerated ranges to the exact
+installed asset SHA. The remaining two patrol profiles intentionally retain
+the safe static-wheel fallback.
+
+`node tools/test-wheel-ranges.js` passes with 38 verified animated profiles,
+two static patrol fallbacks and 480 non-overlapping vertex ranges; its missing
+WebCrypto and SHA-mismatch fail-closed checks also pass. Vehicle-profile,
+asset and live-handoff contracts pass, including Canvas/WebGL tram opacity and
+bus presentation opacity. Rendered all fourteen installed cars in Blender's
+front, side, rear, three-quarter, detail and night gallery and inspected the
+three-quarter contact sheet; the existing bodies/glazing are intact and wheel
+placement is consistent. The images are in ignored `dist/phase2-wheel-gallery/`.
+The focused Chromium walk test passed (0.747 tiles over a 1.5 s held arrow on
+the open-lane fixture, 0.16 tiles after a reverse tap, no page errors); the
+transit alpha visual probe rendered buses/trams opaque in both captured source
+states. These are SwiftShader/browser checks, not Android device results.
+
+The full `python3 tools/test-game.py` attempt stalled in its per-landmark
+placement/render probe at line 1228 with an idle browser and was manually
+stopped. It is not counted as passing. Phase 2 acceptance and release gates,
+Phase 3 traffic convergence, and Phases 4–6 remain open; no phase release is
+claimed for this incremental repair.

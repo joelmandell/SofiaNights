@@ -95,6 +95,48 @@ def capture(front='-Y'):
     return positions, normals, colours, topology
 
 
+def write_wheel_capture(path):
+    """Record evaluated vehicle object spans in the exact exported vertex order.
+
+    The .glb combines Blender objects into one primitive, so wheel animation
+    ranges must be captured before export and cryptographically bound to that
+    output. Keep this report small: each object contributes only its exported
+    range, normalized-space bounds and centroid.
+    """
+    positions, _normals, _colours, topology = capture('+Y')
+    objects = {}
+    overall_min = [float('inf')] * 3
+    overall_max = [float('-inf')] * 3
+    for tri_index, row in enumerate(topology):
+        name = row[0]
+        item = objects.get(name)
+        if item is None:
+            item = {'name': name, 'startVertex': tri_index * 3,
+                    'vertexCount': 0, 'sum': [0.0, 0.0, 0.0],
+                    'min': [float('inf')] * 3, 'max': [float('-inf')] * 3}
+            objects[name] = item
+        item['vertexCount'] += 3
+        for vertex in range(tri_index * 9, tri_index * 9 + 9, 3):
+            point = positions[vertex:vertex + 3]
+            for axis, value in enumerate(point):
+                item['sum'][axis] += value
+                item['min'][axis] = min(item['min'][axis], value)
+                item['max'][axis] = max(item['max'][axis], value)
+                overall_min[axis] = min(overall_min[axis], value)
+                overall_max[axis] = max(overall_max[axis], value)
+    report_objects = []
+    for item in objects.values():
+        n = item.pop('vertexCount')
+        item['vertexCount'] = n
+        item['center'] = [v / n for v in item.pop('sum')]
+        report_objects.append(item)
+    report = {'schema': 1, 'triangleCount': len(topology),
+              'bounds': {'min': overall_min, 'max': overall_max},
+              'objects': report_objects}
+    Path(path).write_text(json.dumps(report, separators=(',', ':')) + '\n')
+    print('WHEEL_CAPTURE', path, len(report_objects), 'objects', len(topology), 'triangles')
+
+
 def write_glb(path, rest, poses=(), budget=BUDGET):
     p, n, c, topology = rest
     count = len(p) // 3

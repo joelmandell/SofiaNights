@@ -494,6 +494,8 @@ if os.environ.get('SN_ACTOR_GLB'):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import actor_export
     actor_export.prepare_static()
+    if os.environ.get('SN_WHEEL_RANGES_OUT'):
+        actor_export.write_wheel_capture(os.environ['SN_WHEEL_RANGES_OUT'])
     actor_export.vehicle(os.environ['SN_ACTOR_GLB'])
     raise SystemExit(0)
 
