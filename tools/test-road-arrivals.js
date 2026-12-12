@@ -32,7 +32,9 @@ b.retired=true;assert.equal(eta(),undefined);
 b.retired=false;b.s=1;
 const p=SofiaLive.point(b.r,1,1);
 const row={id:'fixture',kind:'bus',num:b.num,lineKnown:true,source:'live',speed:4,
- x:p.x,y:p.y,etaBearing:p.bearing};
+ x:p.x,y:p.y,bearing:p.bearing,etaBearing:p.bearing};
+row.replacementId=Drivers.busReplacement(row);
+assert.equal(row.replacementId,b.id,'arrival fixture did not match the simulated departure');
 SofiaLive.list=kind=>kind==='bus'?[row]:[];
 assert(eta().live&&eta().seconds>=SofiaLive.conservativeEta(first.s-1,row));
 const fresh=SofiaLive.conservativeEta(4,{...row,observedAt:1000},0,1000);

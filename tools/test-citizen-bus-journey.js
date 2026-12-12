@@ -71,7 +71,9 @@ assert(JSON.stringify(savedTransitRecord)===JSON.stringify(lastSafeRecord),'onbo
 const restoredGame=new Game();
 assert(restoredGame.load()&&JSON.stringify(restoredGame.citizenRecords.find(row=>row[0]===rider.citizenSlot))===JSON.stringify(lastSafeRecord),'reload did not preserve the citizen routine and last safe pose');
 Citizens.snapshotLocks(g,[],[bus]);assert(g.citizenLocks.get(rider.citizenSlot)===target,'onboard citizen lost the destination capacity reservation');
-SofiaLive.list=kind=>kind==='trolleybus'?[{id:'live:same-line',kind:'trolleybus',num:bus.num,lineKnown:true,source:'live'}]:[];
+SofiaLive.list=kind=>kind==='trolleybus'?[{id:'live:other-trip',replacementId:null,kind:'trolleybus',num:bus.num,lineKnown:true,source:'live'}]:[];
+assert(Drivers.visibleBuses.includes(bus)&&Drivers.visibleBuses.some(v=>v.id==='live:other-trip'),'onboard citizen hid unrelated departure');
+SofiaLive.list=kind=>kind==='trolleybus'?[{id:'live:same-line',replacementId:bus.id,kind:'trolleybus',num:bus.num,lineKnown:true,source:'live'}]:[];
 assert(Drivers.visibleBuses.some(v=>v.id===bus.id)&&!Drivers.visibleBuses.some(v=>v.source==='live'),'live handoff hid an occupied simulated bus or duplicated its service');
 bus.wait=0;bus.s=board.s;bus.bay=0;let rideSteps=0;
 while(rider.inTransit&&rideSteps<8000){Drivers.__tickOfflineBus(.05,R);rideSteps++;}

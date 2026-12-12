@@ -18,6 +18,10 @@ const ped=R.makePed(pose.x+.02,pose.y+.02);Object.assign(ped,{tx:pose.x+.02,ty:p
 const now=Date.now(),row={id:'bus:other-live-vehicle',kind:'bus',num:'84',routeId:'A84',lineKnown:true,x:pose.x+8,y:pose.y+8,bearing:90,observedAt:now,speed:5,stopped:false,source:'live'};
 SofiaLive.HANDOFF_MS=0;SofiaLive.setClearance(()=>true);SofiaLive.apply({rows:[row],coverage:new Set(['bus']),feedAt:now},now);
 assert(SofiaLive.list('bus',now).some(v=>v.id===row.id),'test live bus did not enter');
+assert(Drivers.visibleBuses.includes(bus),'distant trip interrupted local boarding');
+assert(ped.boarding&&ped.boardingVehicle===bus,'distant observation detached the rider');
+const matched={...row,id:'bus:matched',x:pose.x,y:pose.y,bearing:(pose.ang*180/Math.PI+450)%360,observedAt:now+1};
+SofiaLive.apply({rows:[matched],coverage:new Set(['bus']),feedAt:now+1},now+1);
 assert(!Drivers.visibleBuses.includes(bus),'same-service live bus failed to suppress simulated fallback');
 R.update(.001);
 assert(R.peds.includes(ped)&&!ped.gone,'handoff incorrectly removed passenger at the fallback door');assert(!ped.boarding&&!ped.boardingVehicle,'handoff did not cancel boarding from the suppressed vehicle');assert(ped.tx===18&&ped.ty===18,'handoff did not restore the passenger errand');assert(ped.clearanceVehicle===bus,'handoff lost bus-footprint clearance while cancelling');assert(!ped.gone&&R.peds.includes(ped),'cancelled passenger was removed');return {passengerRetained:R.peds.includes(ped),gone:ped.gone,boarding:ped.boarding,boardingVehicle:ped.boardingVehicle?.id||null,clearanceVehicle:ped.clearanceVehicle?.id||null,restoredTarget:[ped.tx,ped.ty],liveId:row.id,fallbackSuppressed:!Drivers.visibleBuses.includes(bus)};

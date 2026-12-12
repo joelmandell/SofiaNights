@@ -24,10 +24,12 @@ const nearby=extractFunction(drivers,'nearbyVehicles'),pedMethod=extractMethod(r
 const context=vm.createContext({Math,Date,GRID:96,WorldScale:{toMetres:n=>n*25},
   VEHICLE_BUCKET:.75,vehicleBuckets:new Map(),StreetGeometry:{},
   fleet:[],buses:[],tramFleet:[],live:null,routes:[],
+  placeBus:b=>({...b,ang:0}),
   pointAt:(p,s)=>({x:p.x,y:p.y,dx:1,dy:0}),
   SofiaLiveOccupancy:undefined});
 vm.runInContext(streets.slice(vehicleStart,vehicleEnd)+'\n'+nearby+'\nconst RendererProbe={'+pedMethod+'};\n'+tramList+'\n'+
-  "const busServiceKey=b=>`${b.kind}:${b.num}`;const liveRoadTransit=()=>[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];const representedBusServices=live=>new Set(live.filter(v=>v.lineKnown).map(busServiceKey));\n"+visibleBuses+"\nglobalThis.RendererProbe=RendererProbe;globalThis.Trams={list,clock:0};globalThis.Drivers={nearbyVehicles,visibleBuses};globalThis.VehicleGeometry=VehicleGeometry;",context);
+  extractFunction(drivers,'hasPassengerActivity')+'\n'+extractFunction(drivers,'busReplacement')+'\n'+extractFunction(drivers,'representedBusServices')+'\n'+
+  "const vehicleFootprintsOverlap=VehicleGeometry.vehicleFootprintsOverlap;const liveRoadTransit=()=>[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];\n"+visibleBuses+"\nglobalThis.RendererProbe=RendererProbe;globalThis.Trams={list,clock:0};globalThis.Drivers={nearbyVehicles,visibleBuses,busReplacement};globalThis.VehicleGeometry=VehicleGeometry;",context);
 vm.runInContext(read('game/js/live.js')+'\nglobalThis.liveRef=SofiaLive;',context);
 vm.runInContext('SofiaLive.HANDOFF_MS=0;',context);
 vm.runInContext(read('game/js/occupancy.js'),context);

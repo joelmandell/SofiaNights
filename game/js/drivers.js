@@ -2882,7 +2882,7 @@ const Drivers = (() => {
       const b=buses[i];
       b.waitReason=null;
       b.turn=busTurnIntent(b);b.blink=b.turn?(clock*2%1):0;b.braking=false;
-      const covered=represented.has(busServiceKey(b))&&!hasPassengerActivity(b);
+      const covered=represented.has(b.id)&&!hasPassengerActivity(b);
       if(covered)releaseJunction(b);
       if(b.retired){
         b.turn=0;b.blink=0;b.braking=false;
@@ -3065,21 +3065,42 @@ const Drivers = (() => {
     }
   }
 
-  const busServiceKey=b=>`${b.kind}:${b.num}`;
   function hasPassengerActivity(b){return (b?.passengers?.length||0)>0||(b?.boarders||[]).some(p=>!p.gone&&p.citizenSlot!==undefined&&p.transitPlan);}
+  // OSM runs have no GTFS trip IDs. Only replace a single coincident,
+  // aligned simulated coach. An ambiguous match leaves clearance in charge.
+  function busReplacement(row){
+    if(!row.lineKnown||!Number.isFinite(row.bearing))return null;
+    const angle=(row.bearing-90)*Math.PI/180;
+    let match=null;
+    for(const b of buses){
+      if(b.kind!==row.kind||String(b.num)!==String(row.num)||b.retired||b.layover>0||hasPassengerActivity(b))continue;
+      const p=placeBus(b);
+      if(!!p.underground!==!!row.underground||Math.cos(angle-p.ang)<.8||
+         !vehicleFootprintsOverlap(b.kind,p,row.kind,{...row,ang:angle}))continue;
+      if(match)return null;
+      match=b.id;
+    }
+    return match;
+  }
   const liveRoadTransit=()=>{
     if(typeof SofiaLive==='undefined')return [];
-    const protectedServices=new Set(buses.filter(hasPassengerActivity).map(busServiceKey));
-    return [...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')].filter(row=>!protectedServices.has(busServiceKey(row)));
+    const live=[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
+    if(!live.length)return live;
+    const protectedIds=new Set(buses.filter(hasPassengerActivity).map(b=>b.id));
+    return live.filter(row=>!protectedIds.has(row.replacementId));
   };
-  const representedBusServices=live=>new Set(live.filter(v=>v.lineKnown).map(busServiceKey));
+  function representedBusServices(live){
+    return new Set(live.filter(v=>v.lineKnown&&v.replacementId!=null).map(v=>v.replacementId));
+  }
   function visibleBuses(){
     const live=liveRoadTransit(),represented=representedBusServices(live);
     return [...live,...buses.filter(b=>(!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&
-      (!(b.layover>0)||b.terminalHold)&&!represented.has(busServiceKey(b)))].map(b=>{
+      (!(b.layover>0)||b.terminalHold)&&!represented.has(b.id))].map(b=>{
       if(b.source==='live'||b.source==='stale')return b;
-      const opacity=typeof SofiaLive!=='undefined'&&SofiaLive.simOpacity?SofiaLive.simOpacity(b.kind||'bus',b.num):1;
-      return opacity<1?{...b,handoffOpacity:opacity,handoffPhase:'to-live'}:b;
+      // Preserve intermediate presentation snapshots without applying
+      // another trip's zero-opacity ownership flag to unrelated coaches.
+      const opacity=typeof SofiaLive!=='undefined'?SofiaLive.simOpacity?.(b.kind,b.num):1;
+      return opacity>0&&opacity<1?{...b,handoffOpacity:opacity,handoffPhase:'to-live'}:b;
     });
   }
   // Only called when the transit panel opens. Match platform coordinates,
@@ -3352,6 +3373,7 @@ const Drivers = (() => {
     get edges() { return edges ? edges.length : 0; },
     get nodes() { return nodes ? nodes.size : 0; },
     get buses() { return buses; },
+    busReplacement,
     get visibleBuses(){return visibleBuses();},
     diagnostics,identityDiagnostics,
     nearbyVehicles,
