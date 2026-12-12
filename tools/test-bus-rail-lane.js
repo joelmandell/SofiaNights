@@ -2,6 +2,19 @@
 const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
+// The line 11 shape cuts toward the middle of the boulevard between
+// junctions. Sweep the entire pass, including the corners of a trailer.
+const graph=Drivers.__roundTest();
+const approach=graph.edges.find(e=>e.id==='osm:1207733481:segment:0:forward');
+const line11=Drivers.buses.find(b=>b.r.id==='11:shape:nd8np5');
+const inner=graph.laneOffset(approach,0,'semi');
+for(let i=-85;i<=85;i++){
+  const truck=Drivers.place({e:approach,kind:'semi',s:1.55+i*.01,off:inner.off,lane:inner.idx});
+  const coach=Drivers.placeBus({...line11,s:60.16+i*.01,bay:0});
+  assert(VehicleGeometry.roadClear('semi',truck.x,truck.y,truck.ang));
+  assert(VehicleGeometry.roadClear('bus',coach.x,coach.y,coach.ang));
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',truck,'bus',coach),'truck crossed into line 11 at '+i);
+}
 const interrupted=Drivers.buses.find(b=>b.id==='sim:bus:N4:shape:1kz5mom:1:0');
 const bus=Drivers.buses.find(b=>b.r.id==='N4:shape:q2hjsg');
 assert(bus,'N4 parallel track fixture');

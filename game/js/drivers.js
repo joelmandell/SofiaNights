@@ -730,7 +730,14 @@ const Drivers = (() => {
     const half=StreetGeometry.width(e.road)/2;
     const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE : (idx+.5)*LANE;
     const margin=VehicleGeometry.size(kind).w+.014;
-    const off=Math.max(-half+margin,Math.min(half-margin,off0));
+    // A model wider than the geographic lane still needs its full half-width
+    // on its own side of an undivided road. Keep one-way lanes centered.
+    // Reserve the curb envelope on long streets eligible for parking.
+    const center=e.one||e.round||parkingStreet(e)?off0:Math.max(off0,margin);
+    // Heavy vehicles on broad arterials need additional room for the
+    // trailer when passing coaches on a slightly angled alignment.
+    const extra=kind==='semi'&&!e.one&&!e.round&&half>=.45?LANE*.35:0;
+    const off=Math.max(-half+margin,Math.min(half-margin,center+extra));
     return {idx,off};
   }
   function angleMix(a,b,t){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}
@@ -1281,11 +1288,14 @@ const Drivers = (() => {
     }
     return true;
   }
+  function parkingStreet(e){
+    return !e.one&&!e.round&&!e.custom&&e.lanes===1&&e.len>=3.8&&
+      ['tertiary','residential','unclassified'].includes(e.road.c);
+  }
   function refreshParking(g){
     const transitStops=typeof SOFIA_BUS_STOPS==='undefined'?[]:SOFIA_BUS_STOPS;
     for(const e of edges){
-      if(e.closed||e.one||e.round||e.custom||e.lanes!==1||e.len<3.8)continue;
-      if(!['tertiary','residential','unclassified'].includes(e.road.c))continue;
+      if(e.closed||!parkingStreet(e))continue;
       const offset=StreetGeometry.width(e.road)/2-.093;
       const through=laneOffset(e,0,'sedan').off;
       if(offset-through<VehicleGeometry.size('bus').w+.075+.01)continue;
