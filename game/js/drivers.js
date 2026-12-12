@@ -454,7 +454,7 @@ const Drivers = (() => {
     }
     return front+extent+.005;
   }
-  function tramConflictsMovement(node,movement,R,clearSeconds=Infinity){
+  function tramConflictsMovement(node,movement,R,clearSeconds=Infinity,coachActor=null){
     if(!R?.networkTrams?.length)return false;
     const tramSize=VehicleGeometry.size('tram'),reach=Math.hypot(tramSize.l,tramSize.w);
     const bounds=movement?movementBounds(movement):{x0:node.x-.8,y0:node.y-.8,x1:node.x+.8,y1:node.y+.8};
@@ -467,6 +467,14 @@ const Drivers = (() => {
       const radius=reach+lead;
       if(tram.x<bounds.x0-radius||tram.x>bounds.x1+radius||tram.y<bounds.y0-radius||tram.y>bounds.y1+radius)continue;
       const pose={x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)},shape={halfLength:tramSize.l,halfWidth:tramSize.w,pad:0};
+      // A following simulated tram held behind the stop line can
+      // wait for its leader to enter on green. Keep swept clearance.
+      if(coachActor?.id&&tram.source==='sim'&&tram.yieldingTo===coachActor.id){
+        const p=placeBus(coachActor);
+        if(p.ux*tram.dx+p.uy*tram.dy>.85&&
+           (p.x-tram.x)*p.ux+(p.y-tram.y)*p.uy>tramSize.l+VehicleGeometry.size(coachActor.kind).l&&
+           !vehicleFootprintsOverlap(coachActor.kind,p,'tram',pose,.06))continue;
+      }
       if(lead){
         pose.x+=tram.dx*lead/2;pose.y+=tram.dy*lead/2;
         shape.halfLength+=lead/2;
@@ -760,7 +768,7 @@ const Drivers = (() => {
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
-    if(!node.underground&&tramConflictsMovement(node,movement,R,clearSeconds)){
+    if(!node.underground&&tramConflictsMovement(node,movement,R,clearSeconds,actor.r?actor:null)){
       if(event)actor.approachBlock='rail-crossing';
       return false;
     }
@@ -1537,6 +1545,21 @@ const Drivers = (() => {
         nextAdmission=clock+.10;
       }
       const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
+      // Cars normally reserve first. If a coach is holding a shared
+      // track, let it request the next free green before new arrivals.
+      // No controller, existing owner or exit check is bypassed.
+      for(const tram of R?.networkTrams||[]){
+        if(!tram.yieldingTo||tram.source!=='sim')continue;
+        const b=buses.find(b=>b.id===tram.yieldingTo);
+        if(!b||b.wait>0||b.retired||!vehicleIndex.has(b)||b.dir!==1)continue;
+        const body=VehicleGeometry.size(b.kind).l,events=busJunctionEvents(b.r);
+        const i=events.findIndex(e=>e.s>b.s);
+        if(i<0)continue;
+        const e=events[i];
+        if(!e.sig||!phase(e.sig,e.dx,e.dy,t).green)continue;
+        if(Math.abs(e.s-b.s-body-Math.max(.045,e.setback||0,railSetback(e)))>1e-6)continue;
+        reserveBusApproach(b,events,i,body,R,t);
+      }
       const byEdge=new Map();
       for(const c of fleet){
         if(!byEdge.has(c.e))byEdge.set(c.e,[]);
@@ -2351,12 +2374,28 @@ const Drivers = (() => {
 
   // A reserved bus can be delayed by a queue after entering the tracks.
   // Leave more than the coach's .06 clearance so it can still depart.
-  function tramCrossingRoom(current,distance,poseAt){
+  function tramCrossingRoom(current,distance,poseAt,tram=null){
     for(const q of nearbyVehicles(current.x,current.y,.85+distance)){
-      if(q.kind!=='bus'||!q.actor.junctions?.size||!q.actor.r?.pts)continue;
-      if(Math.abs(Math.cos(q.p.ang-current.ang))>.65)continue;
+      if(q.kind!=='bus'||!q.actor.r?.pts)continue;
+      const alignment=Math.cos(q.p.ang-current.ang);
+      // A shared-track coach can be stopped at a signal before it owns
+      // the junction. Compare progress on the common heading at bends.
+      const following=(q.actor.waitReason==='signal'||(tram?.previousLeader&&tram.previousLeader===q.actor.id))&&alignment>.95&&
+        (q.p.x-current.x)*(Math.cos(current.ang)+Math.cos(q.p.ang))+
+        (q.p.y-current.y)*(Math.sin(current.ang)+Math.sin(q.p.ang))>0;
       let crossing=false;
-      for(const id of q.actor.junctions){
+      if(following){
+        const rail=RailGeometry.nearest(q.p.x,q.p.y);
+        // Only yield for a turning bus with a clear path off the tracks.
+        // Through services need a longer shared-lane reservation.
+        if(rail&&rail.d<=VehicleGeometry.size(q.actor.kind).w&&
+           Math.abs(rail.ux*Math.cos(q.p.ang)+rail.uy*Math.sin(q.p.ang))>.95){
+          const exit=placeBus({...q.actor,s:q.actor.s+1.5,bay:0});
+          crossing=Math.cos(exit.ang-q.p.ang)<.85&&RailGeometry.nearest(exit.x,exit.y).d>.30;
+        }
+      }
+      if(!crossing&&(!q.actor.junctions?.size||Math.abs(alignment)>.65))continue;
+      if(!crossing)for(const id of q.actor.junctions){
         const claim=junctionOwners.get(id);
         if(claim?.actor!==q.actor||!claim.movement?.coach||claim.clearAt==null||
            (q.actor.distance||0)>=claim.clearAt)continue;
@@ -2367,6 +2406,7 @@ const Drivers = (() => {
       const n=Math.ceil(distance/.01);
       for(let i=1;i<=n;i++){
         if(vehicleFootprintsOverlap('tram',poseAt(distance*i/n),'bus',q.p,.075)){
+          if(tram)tram.yieldingTo=following?q.actor.id:null;
           distance=distance*(i-1)/n;
           break;
         }

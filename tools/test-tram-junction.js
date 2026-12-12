@@ -281,3 +281,41 @@ for(let i=0;i<55;i++){
 }
 assert(b.s>events[1].s+.56);
 `)(assert);
+
+// N4 must be able to depart on green with a simulated tram queued behind.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+const t=Trams.__fleet().find(t=>t.id==='tram:sim:TM32:1:0');
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Trams.__fleet().splice(0,Trams.__fleet().length,t);
+Object.assign(b,{s:109.60906306553662,bay:0,retired:false,layover:0,wait:0});
+Drivers.__indexVehicles();
+const start=t.path.stops.find(s=>s.n==='БУЛ. ПРАГА').s-3.5;
+Object.assign(t,{s:start,speed:.42,dir:1,bodySign:1,dwell:0});
+const e=Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===2.1&&q.node.y===63.72);
+const vt=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(e.sig,e.dx,e.dy,i).red&&Drivers.phase(e.sig,e.dx,e.dy,i+3).red);
+let held=0;
+assert(Number.isFinite(vt));
+for(let i=0;i<320;i++){
+ Trams.update(.05);
+ const R={g:{vt:vt+.05*i},networkTrams:Trams.list(),nearPeds:()=>[]};
+ Drivers.update(.05,R);
+ const q=R.networkTrams[0],p=Drivers.placeBus(b);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06));
+ if(q.yieldingTo){
+  assert.equal(q.yieldingTo,b.id);
+  assert(q.clearanceBlocked);
+  held++;
+ }
+ if(i<60){
+  assert.equal(b.s,109.60906306553662);
+  assert(!Drivers.__junctionHeld(b,e.node));
+ }
+ if(i===160)assert(Drivers.__junctionHeld(b,e.node));
+ if(i===50)assert.equal(b.waitReason,'signal');
+}
+assert(held>20&&b.s>e.s+1&&t.s>start+2);
+assert(!t.yieldingTo);
+`)(assert);

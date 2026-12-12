@@ -276,7 +276,7 @@ const Trams = (() => {
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
-    tr.clearanceBlocked=false;
+    tr.clearanceBlocked=false;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
     const dirBefore=tr.dir||1;
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
@@ -301,7 +301,7 @@ const Trams = (() => {
       const room=Drivers.tramCrossingRoom(tr.sweepFrom,travel,d=>{
         const q=pointAt(tr.path,tr.s+d*tr.dir,tr.dir);
         return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
-      });
+      },tr);
       if(room<travel-1e-8)tr.clearanceBlocked=true;
       travel=room;
     }
@@ -387,7 +387,7 @@ const Trams = (() => {
         // Keep coaches fully opaque while the service source changes. The
         // source selector already guarantees one representation per line;
         // alpha fades made the same physical tram appear to flicker.
-        source: 'sim',distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:1
+        source: 'sim',yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:1
       };
       if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
     }
