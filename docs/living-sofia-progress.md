@@ -6565,3 +6565,19 @@ Car/tram overlap samples 6776 to 6702, bus/tram 2516 to 2484, car/car
 9850. Zero off-road samples. Junctions cleared 8134 to 8170. Distinct
 car/car pairs rose 470 to 482 and inactive bus seconds rose 8458 to 8580.
 Continue investigating stationary conflicts and signal queues. Phase open.
+
+### Phase 3 — oncoming clearance (6c18fa8)
+
+The long residential road 1315708657 reserved curb space despite having
+no room for a bay. A van and sedan had only .13 tiles between centers and
+needed .15 before clearance. Sized opposing lanes for the actual bodies,
+kept clearance in bay streets and checked the existing Rakovski parking
+maneuver. Inspected staged Chromium pass dist/curbpass/view.jpg. All 108
+contracts passed after resuming interrupted workers.
+Four 300s replays (0,1,5170,8099), dist/corridor/curbpass vs continuous.
+Car/car samples 1367 to 1290, distinct pairs 482 to 430, car/bus 1339
+to 1325, bus/bus 901 to 900. Car/tram 6702 to 6709, bus/tram unchanged
+2484. No off-road samples. Long on-road bus holds unchanged at 142.
+Startup placement still needs work. Rejected unconditional retries on
+different streets and longitudinal shifts after long bus holds increased
+to 151 and 164 respectively. No phase sign-off or release.
