@@ -6382,3 +6382,22 @@ Tram/tram samples 11806 to 11132, car/tram 6874 to 6848, bus/tram
 junction clears fell 8250 to 8240. Next investigate Macedonia Square
 around (9,40) where unpaired short branches meet the paired corridor.
 No phase signoff, main merge or release.
+
+#### Phase 3 Macedonia Square (c11253f, partial)
+
+Extended directional rails onto aligned 1.6–6 tile approaches. A first
+trial redirected an adjacent branch at TM55 and failed the turnout motion
+test. Excluded those branches. Increased separation on short approaches
+after reproducing rear corner overlap. All 43,488 comparisons across 12
+paths and both eastern stop markers passed, as did all 108 workflow Node
+scripts (dist/berthwide/contracts). Six staged offline Chromium captures
+dist/berthwide/view.jpg showed two line 8 trams stopping separately.
+Road traffic excluded. No page errors. Multiple overlapping turnout
+ribbons and overhead wires remain visible west of the stop.
+
+Four 300s runs (0,1,5170,8099), dist/corridor/berthwide-* vs westlink-*.
+Tram/tram samples 11132 to 9875, unique pairs 2392 to 2168, car/tram
+6848 to 6844, car/bus 1983 to 1975. 60s coach holds 159 to 157 and
+junction clears 8240 to 8299. Bus/tram rose 3140 to 3182, car/car 1199
+to 1202 and bus/bus 2886 to 2893. Zero off-road samples. Next examine
+overlapping GTFS turnouts and remaining platform conflicts. Phase open.
