@@ -2527,7 +2527,12 @@ const Drivers = (() => {
   // At a rail terminal the next stop line can sit on the return track.
   // Reserve the entire hairpin before leaving the first safe setback.
   function busApproachSpan(events,index,b,body){
-    const first=events[index],exit=events[index+2];
+    const first=events[index],exit=events[index+2],next=events[index+1];
+    // On Botev the ordinary signal line lies in the rail fan. Keep
+    // southbound buses upstream until both junctions can be cleared.
+    if(b.dir===1&&first.node?.x===5.94&&first.node.y===40.21&&
+       next?.sig&&next.node.x===5.81&&next.node.y===41.33&&next.s-first.s<1.2)
+      return next.s-first.s;
     if(b.dir===1&&b.r?.networkReturn&&first.sig&&!events[index+1]?.sig&&exit?.sig&&
        exit.s-first.s>body*2+.22&&exit.s-first.s<2&&first.dx*exit.dx+first.dy*exit.dy<0&&
        typeof RailGeometry!=='undefined'&&railSetback(first)>.045)return exit.s-first.s;
@@ -2681,18 +2686,24 @@ const Drivers = (() => {
       const alignment=Math.cos(q.p.ang-current.ang);
       // A shared-track coach can be stopped at a signal before it owns
       // the junction. Compare progress on the common heading at bends.
-      const following=(q.actor.railMergeEnd>q.actor.distance||q.actor.waitReason==='signal'||(tram?.previousLeader&&tram.previousLeader===q.actor.id))&&alignment>.95&&
+      const wasLeader=tram?.previousLeader&&tram.previousLeader===q.actor.id;
+      const railWait=q.actor.waitReason==='rail-crossing'||wasLeader;
+      const following=(q.actor.railMergeEnd>q.actor.distance||q.actor.waitReason==='signal'||railWait)&&alignment>.95&&
         (q.p.x-current.x)*(Math.cos(current.ang)+Math.cos(q.p.ang))+
         (q.p.y-current.y)*(Math.sin(current.ang)+Math.sin(q.p.ang))>0;
       let crossing=false;
       if(following){
         const rail=RailGeometry.nearest(q.p.x,q.p.y);
-        // Only yield for a turning bus with a clear path off the tracks.
-        // Through services need a longer shared-lane reservation.
+        // Check the actual rail tangent before assigning a leader.
+        // A parallel service on another carriageway must not stop us.
         if(rail&&rail.d<=VehicleGeometry.size(q.actor.kind).w&&
            Math.abs(rail.ux*Math.cos(q.p.ang)+rail.uy*Math.sin(q.p.ang))>.95){
           const exit=placeBus({...q.actor,s:q.actor.s+1.5,bay:0});
-          crossing=q.actor.railMergeEnd>q.actor.distance||
+          // A stopped bus can be waiting for this same tram to clear
+          // its junction. On a shared straight the tram is a follower.
+          const shared=railWait&&Math.cos(exit.ang-q.p.ang)>.98&&
+            RailGeometry.nearest(exit.x,exit.y).d<=VehicleGeometry.size(q.actor.kind).w;
+          crossing=shared||q.actor.railMergeEnd>q.actor.distance||
             Math.cos(exit.ang-q.p.ang)<.85&&RailGeometry.nearest(exit.x,exit.y).d>.30;
         }
       }

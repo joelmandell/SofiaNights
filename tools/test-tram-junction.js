@@ -426,3 +426,59 @@ for(let i=0;i<(extended?220:180);i++){
 assert(held>0&&held<(extended?100:60)&&b.s>s+2.5&&(t.s-railS)*dir>2,'both vehicles must clear Praga');
 `)(assert,route,tram,s,railS,speed,vt,dir,returning);
 }
+
+// TM51 queues behind N4 while another tram occupies the exit at Positano.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+const t=Trams.__fleet().find(t=>t.id==='tram:sim:TM51:0:0');
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Trams.__fleet().splice(0,Trams.__fleet().length,t);
+const e=Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===6.05&&e.node.y===31.43);
+Object.assign(t,{s:16.25,speed:.378,dir:1,bodySign:1,dwell:0});
+Object.assign(b,{s:e.s-.385,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+let held=0;
+for(let i=0;i<140;i++){
+ Trams.update(.05);
+ const R={g:{vt:23+i*.05},networkTrams:Trams.list(),nearPeds:()=>[]};
+ if(i<45)R.networkTrams.push({x:6.05,y:32.25,dx:0,dy:1,stopped:true});
+ Drivers.__tickOfflineBus(.05,R);
+ const q=R.networkTrams[0],p=Drivers.placeBus(b);
+ if(i<45){
+  assert.equal(b.waitReason,'rail-crossing');
+  assert.equal(b.s,e.s-.385);
+ }
+ if(i===60)assert(Drivers.__junctionHeld(b,e.node));
+ if(q.yieldingTo===b.id)held++;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06));
+}
+assert(held>20&&held<50&&b.s>e.s+1&&t.s>17.5);
+assert(!Drivers.__junctionHeld(b,e.node));
+`)(assert);
+
+// N4 must reserve both Botev junctions before entering the rail fan.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+const events=Drivers.__busJunctionEvents(b.r);
+const i=events.findIndex(e=>e.node.x===5.94&&e.node.y===40.21);
+const first=events[i],next=events[i+1],start=first.s-.385,line=next.s-.385;
+const green=t=>Drivers.phase(next.sig,next.dx,next.dy,t).green;
+const red=Array.from({length:16},(_,i)=>i).find(i=>[0,1,2,3,4,5].every(d=>!green(i+d)));
+assert(Number.isFinite(red));
+Object.assign(b,{s:start,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+let crossed=false;
+for(let step=0;step<360;step++){
+ const t=red+step*.05,before=b.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ if(step<40)assert.equal(b.s,start);
+ if(before===start&&b.s>start)assert(Drivers.__junctionHeld(b,first.node)&&Drivers.__junctionHeld(b,next.node));
+ if(before<=line&&b.s>line){assert(green(t));crossed=true;}
+}
+assert(crossed&&b.s>next.s+.56);
+`)(assert);
