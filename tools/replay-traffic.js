@@ -25,8 +25,8 @@ const railContacts={following:0,opposing:0,crossing:0};
 const railProgress=new Map(),busProgress=new Map();
 const waitingSeconds={},longest=new Map(),episodes=new Map();
 function queueContext(car,p=Drivers.place(car)){
- return Drivers.nearbyVehicles(p.x,p.y,1.5).filter(q=>q.actor!==car).map(q=>({
-  id:q.actor.id,along:+((q.p.x-p.x)*Math.cos(p.ang)+(q.p.y-p.y)*Math.sin(p.ang)).toFixed(3),
+ return Drivers.nearbyVehicles(p.x,p.y,1.5,!!p.underground).filter(q=>q.actor!==car).map(q=>({
+  id:q.actor.id,underground:!!q.p.underground,reason:q.actor.waitReason||null,along:+((q.p.x-p.x)*Math.cos(p.ang)+(q.p.y-p.y)*Math.sin(p.ang)).toFixed(3),
   lateral:+((q.p.y-p.y)*Math.cos(p.ang)-(q.p.x-p.x)*Math.sin(p.ang)).toFixed(3),
   claims:[...q.actor.junctions||[]],braking:!!q.actor.braking
  }));
@@ -36,7 +36,7 @@ function queueContext(car,p=Drivers.place(car)){
 const busEpisodes=new Map(),longBusHolds=[],busWaitSeconds={};
 function busContext(b){
  const p=Drivers.placeBus(b);
- return {time:g.vt,x:p.x,y:p.y,route:b.r.id,s:b.s,dir:b.dir,
+ return {time:g.vt,x:p.x,y:p.y,underground:!!p.underground,route:b.r.id,s:b.s,dir:b.dir,
   reason:b.waitReason||null,dwell:b.wait||0,layover:b.layover||0,transition:!!b.transitionBlocked,
   claims:[...b.junctions||[]],nearby:queueContext(b,p)};
 }
@@ -57,7 +57,7 @@ function sample(){
    if(!Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p))continue;
    totals[key]++;
    if(trace===key||trace==='all'){
-    const actor=(id,kind,p)=>({id,kind,x:p.x,y:p.y,ang:p.ang});
+    const actor=(id,kind,p)=>({id,kind,x:p.x,y:p.y,ang:p.ang,underground:!!p.underground});
     console.error(JSON.stringify({time:g.vt,pair:key,actors:[actor(other.id,other.kind,other.p),actor(id,kind,p)]}));
    }
    if(key==='tram-tram'){
@@ -105,6 +105,12 @@ for(let step=0;step<seconds*20;step++){
    const episode=busEpisodes.get(b.id);
    const reason=b.waitReason||'unclassified';
    for(const table of [episode.waitSeconds,busWaitSeconds])table[reason]=(table[reason]||0)+.05;
+   // Capture cause transitions so a queue forming behind a blocked
+   // crossing can be traced back to the leader at each change.
+   const last=episode.changes?.at(-1)||episode.start;
+   if(last.reason!==(b.waitReason||null)){
+    (episode.changes??=[]).push(busContext(b));
+   }
    episode.seconds=row.onRoadHold;
    if(!episode.atMinute&&row.onRoadHold>=60-1e-8){
     episode.atMinute=busContext(b);
@@ -121,7 +127,7 @@ for(let step=0;step<seconds*20;step++){
   if(!(c.stuck>0)){episodes.delete(c.id);continue;}
   // Keep the first stationary neighborhood, before the queue accumulates.
   if(!episodes.has(c.id))episodes.set(c.id,{
-   since:g.vt,initialReason:c.waitReason,claims:[...c.junctions||[]],nearby:queueContext(c)
+   since:g.vt,underground:!!Drivers.place(c).underground,initialReason:c.waitReason,claims:[...c.junctions||[]],nearby:queueContext(c)
   });
   const reason=c.waitReason||'unknown';
   waitingSeconds[reason]=(waitingSeconds[reason]||0)+.05;
