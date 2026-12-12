@@ -6847,3 +6847,22 @@ tram/tram samples 7085 to 6674, bus/tram 2379 to 2378, car/tram 5741
 to 5742. Other contact totals unchanged. 143 long on-road holds, 1437
 departures and zero off-road samples. Praga Boulevard still has platform
 contacts in the isolated trial under dist/praga. No release or sign-off.
+
+### Phase 3 Praga Boulevard (749dbb3)
+
+Fitted a shared directional arc through the staggered GTFS links and
+included the paired bend in the road stop-line calculation. Tested both
+directions at route joins, 97,500 opposing poses and line 8 at red against
+2,408 tram positions. The westward trial changed the Vasil Levski van
+fixture. The final alignment passes the original unchanged fixture and
+all 108 contracts (dist/pragaeast/contracts). Inspected six Chromium
+captures of two TM32 vehicles passing the stop with a staged trolleybus
+at the line (dist/pragaeast/view.jpg). No page errors.
+
+Four 300s seeds vs marketbed in dist/corridor/pragaeast-*: tram/tram
+6674 to 5751, car/car 841 to 713, car/bus 1108 to 980, bus/bus 933 to
+868. Regressions: car/tram 5742 to 5976, bus/tram 2378 to 2426,
+long on-road holds 143 to 155, departures 1437 to 1427. Zero off-road
+samples. Next investigate seed 0 trolleybus 7 network return at s=2.357
+and N4 at s=109.609 near the north approach. Branch only. No phase
+sign-off or release.
