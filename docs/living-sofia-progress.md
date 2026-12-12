@@ -5106,3 +5106,31 @@ The beta.13 hosted source `1dbd18afc95d34c4e879a7f0f9bc2a076df03d38` and
 release [v3.28.0-beta.13](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.13)
 were verified in the prior section; the branch now also contains ledger-only
 follow-up commit `e0a2364`.
+
+#### Beta.14 transport, walking and timed-material release (12 December 2026)
+
+Published [v3.28.0-beta.14](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.14)
+from commit `34c5fa7f2bef4cc6e92ef193dfe99b956aca311d` (Android versionCode 68).
+Beta.4 is already an immutable release, so beta.14 is the next available tag.
+The release carries forward the opaque bus/tram handoff and responsive walking
+fixes, and the 50-material/10-minute giveaway with offline catch-up.
+
+Local mobile-sized Chromium/SwiftShader visuals passed with no page errors:
+the production held arrow moved 0.828 tiles in 1.2 seconds, a reverse tap moved
+4 m, and the open-path hold moved 0.933 tiles in 1.5 seconds. The controlled
+live/sim handoff capture completed without a pending source; the tram alpha
+visual confirmed presentation alpha 1 even when handoff alpha was forced to
+0.42. `node tools/test-live-handoff.js` and `node tools/test-material-gift.js`
+passed. The giveaway contract verified the first +50 grant, +150 offline
+catch-up, cumulative ledger and legacy-save delay.
+
+Hosted workflow [48942219226](https://github.com/joelmandell/SofiaNights/actions/runs/48942219226)
+passed the full contract and browser visual gates, signed APK verification and
+publication. The downloaded release APK passed its published SHA-256 file
+check: `02319c14818a26107c1a0fd54e93e5eefe9e93488485538cab1b0cac3eb1da7e`.
+APK metadata is `3.28.0-beta.14`, versionCode 68; its certificate fingerprint
+matches the existing signing identity
+`908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`. The
+release `source.txt`, workflow SHA and tag resolve to the commit above. Browser
+visuals used Chromium/SwiftShader; no Android device gameplay measurement was
+made. The 127 startup overlap pairs and the broader Phase 3–6 work remain open.
