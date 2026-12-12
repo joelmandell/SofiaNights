@@ -2307,7 +2307,17 @@ const Drivers = (() => {
           }
         }
       }
-      if(projected)events.push({...light,setback:crossWidth(light.dx,light.dy),node:light.sig});
+      if(projected){
+        // A projected approach can miss the source vertex by a lane.
+        // Keep the coach nose outside the full crossing carriageway.
+        let setback=crossWidth(light.dx,light.dy);
+        if(!linked&&heads.length>=4&&light.d>VehicleGeometry.size(path.kind).w&&
+           heads.some(h=>h.dx*light.dx+h.dy*light.dy>.99))for(const h of heads){
+          if(h.halfWidth>=.38&&Math.abs(light.dx*h.dx+light.dy*h.dy)<.55)
+            setback=Math.max(setback,h.halfWidth+GAP);
+        }
+        events.push({...light,setback,node:light.sig});
+      }
     }
     const local=new Map(),radius=.20;
     for(let i=1;i<path.pts.length;i++){

@@ -169,3 +169,30 @@ for(const id of ['8:shape:3m5mjx','7:shape:k57ogu']){
  }
 }
 `)(require('node:assert/strict'));
+
+// The returning N4 is projected between vertices. A semi can still
+// own the intersection while waiting for trams on its exit.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+b.r=b.r.returnPath;
+const event=Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===2.1&&q.node.y===63.72);
+assert(event.d>.15);
+const graph=Drivers.__roundTest(),edge=id=>graph.edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const e=edge(1338892529),next=edge(81104257),kind='semi',lane=2;
+const {off}=graph.laneOffset(e,lane,kind);
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(b,{s:event.s-1.3,dir:1,bay:0,wait:0,stopProfileSpeed:b.v});
+const vt=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(event.sig,event.dx,event.dy,i).red);
+const scene={g:{vt},networkTrams:[],nearPeds:()=>[]};
+for(let i=0;i<60;i++)Drivers.__tickOfflineBus(.05,scene);
+assert.equal(b.waitReason,'signal');
+assert(b.s>event.s-1.3);
+const p=Drivers.placeBus(b);
+for(let s=0;s<e.len+.8;s+=.005){
+ const truck=Drivers.place(s<e.len?{e,next,kind,lane,off,s}:
+   {e:next,prev:e,prevOff:off,kind,lane,off:graph.laneOffset(next,lane,kind).off,s:s-e.len});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,truck,b.kind,p),'semi clipped returning N4 at '+s);
+}
+`)(require('node:assert/strict'));
