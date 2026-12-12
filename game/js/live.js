@@ -464,14 +464,44 @@ const SofiaLive = {
     const clock=typeof performance!=='undefined'&&typeof performance.now==='function'?Math.floor(performance.now()*1000):0;
     return Date.now().toString(36)+'-'+clock.toString(36);
   })(),
+  failures:0,retryAt:0,requestedAt:0,
+  pollClock(){return typeof performance!=='undefined'&&performance.now?performance.now():Date.now();},
   start(){if(this.timer)return;this.poll();this.timer=setInterval(()=>this.poll(),this.POLL);},
-  stop(){clearInterval(this.timer);clearTimeout(this.timeout);if(this.fetchController)this.fetchController.abort();this.fetchController=null;this.timer=0;this.timeout=0;this.pending=null;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
+  cancelTransport(id){
+    if(this.fetchController)this.fetchController.abort();
+    this.fetchController=null;
+    if(id&&this.via==='bridge'){
+      try{window.AndroidTrams?.cancel?.(id);}catch(_){}
+    }
+  },
+  cancelRequest(){
+    const id=this.pending;
+    this.pending=null;this.busy=false;
+    clearTimeout(this.timeout);this.timeout=0;
+    this.cancelTransport(id);
+  },
+  nativePaused:false,
+  pauseNative(){this.nativePaused=true;this.cancelRequest();},
+  resumeNative(){
+    if(!this.nativePaused)return;
+    this.nativePaused=false;
+    this.visibilityChanged();
+  },
+  visibilityChanged(){
+    // Preserve accepted observations and their original freshness clocks.
+    if(document.hidden){this.cancelRequest();return;}
+    if(this.timer)this.poll();
+  },
+  stop(){clearInterval(this.timer);this.cancelRequest();this.timer=0;this.failures=0;this.retryAt=0;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
   poll(force=false){
-    if(this.busy)return;
-    if(!force&&typeof document!=='undefined'&&document.hidden)return;
+    if(this.busy||this.nativePaused)return;
+    if(typeof document!=='undefined'&&document.hidden)return;
+    const now=this.pollClock();
+    if(!force&&now<this.retryAt)return;
+    this.requestedAt=now;
     this.busy=true;this.error=null;
     const id='l'+this.requestEpoch+'-'+(++this.requestSerial).toString(36);this.pending=id;
-    this.timeout=setTimeout(()=>{if(this.pending!==id)return;if(this.fetchController)this.fetchController.abort();this.deliver(id,null,'request timeout');},19000);
+    this.timeout=setTimeout(()=>{if(this.pending!==id)return;this.cancelTransport(id);this.deliver(id,null,'request timeout');},19000);
     const bridge=window.AndroidTrams;
     if(bridge&&typeof bridge.get==='function'){
       this.via='bridge';try{bridge.get(this.URL,id);return;}catch(e){this.via=null;}
@@ -492,8 +522,13 @@ const SofiaLive = {
       if(!body||!body.length)throw Error(err||'empty response');
       const snapshot=this.parse(body);
       if(!snapshot.rows.length)throw Error('no recognised fresh surface vehicles');
-      this.stage(snapshot);this.error=null;
-    }catch(e){this.error=String(e.message||e);}
+      if(!this.stage(snapshot))throw Error('older feed');
+      this.error=null;this.failures=0;this.retryAt=this.requestedAt+this.POLL;
+    }catch(e){
+      this.error=String(e.message||e);
+      this.failures=Math.min(3,this.failures+1);
+      this.retryAt=this.requestedAt+this.POLL*2**this.failures;
+    }
     this.emit();
   },
   unbase64(s){const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;},

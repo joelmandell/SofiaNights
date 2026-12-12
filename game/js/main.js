@@ -65,6 +65,7 @@
 
     /* the real trams: positions from the Sofia GTFS Realtime feed. Offline,
        or on a phone that cannot reach it, the simulated network runs instead */
+    document.addEventListener('visibilitychange', () => SofiaLive.visibilityChanged());
     setTimeout(() => SofiaLive.start(), 1400);
     SofiaLive.onChange = () => { try { UI.refreshLiveTrams(); } catch (e) { } };
 

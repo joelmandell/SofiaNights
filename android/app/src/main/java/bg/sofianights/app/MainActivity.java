@@ -39,6 +39,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private WebView web;
+    private final TramBridge tramBridge = new TramBridge();
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private LocationManager lm;
     private LocationListener geoListener;
@@ -116,8 +117,37 @@ public class MainActivity extends Activity {
     public class TramBridge {
         private final ExecutorService tramPool = Executors.newSingleThreadExecutor();
 
+        private String active;
+        private HttpURLConnection connection;
+        private boolean paused;
+
         @JavascriptInterface
-        public void get(final String url, final String cb) {
+        public synchronized void cancel(String id) {
+            if (id == null || !id.equals(active)) return;
+            active = null;
+            // Disconnect off the activity and WebView bridge threads.
+            final HttpURLConnection cancelled = connection;
+            connection = null;
+            if (cancelled != null) new Thread(new Runnable() {
+                @Override public void run() { cancelled.disconnect(); }
+            }, "tram-cancel").start();
+        }
+
+        synchronized void setPaused(boolean value) {
+            paused = value;
+            if (paused) cancel(active);
+        }
+
+        synchronized void close() {
+            setPaused(true);
+            tramPool.shutdownNow();
+        }
+
+        @JavascriptInterface
+        public synchronized void get(final String url, final String cb) {
+            if (paused || cb == null || tramPool.isShutdown()) return;
+            cancel(active);
+            active = cb;
             tramPool.execute(new Runnable() {
                 @Override
                 public void run() {
@@ -131,6 +161,11 @@ public class MainActivity extends Activity {
                             throw new IllegalArgumentException("host not allowed");
                         }
                         conn = (HttpURLConnection) u.openConnection();
+                        synchronized (TramBridge.this) {
+                            if (!cb.equals(active)) return;
+                            connection = conn;
+                        }
+                        conn.setInstanceFollowRedirects(false);
                         conn.setConnectTimeout(8000);
                         conn.setReadTimeout(10000);
                         conn.setRequestProperty("Accept", "application/x-protobuf, application/octet-stream");
@@ -148,6 +183,9 @@ public class MainActivity extends Activity {
                         body = null;
                         err = describe(e);
                     } finally {
+                        synchronized (TramBridge.this) {
+                            if (connection == conn) connection = null;
+                        }
                         if (conn != null) conn.disconnect();
                     }
                     final String js = "try{SofiaLive.deliver("
@@ -157,6 +195,10 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            synchronized (TramBridge.this) {
+                                if (!cb.equals(active)) return;
+                                active = null;
+                            }
                             if (web != null) web.evaluateJavascript(js, null);
                         }
                     });
@@ -496,7 +538,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new GeoBridge(), "AndroidGeo");
         web.addJavascriptInterface(new StepBridge(), "AndroidSteps");
         web.addJavascriptInterface(new HeadingBridge(), "AndroidHeading");
-        web.addJavascriptInterface(new TramBridge(), "AndroidTrams");
+        web.addJavascriptInterface(tramBridge, "AndroidTrams");
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -556,12 +598,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        tramBridge.setPaused(false);
+        if (web != null) web.evaluateJavascript("if(typeof SofiaLive!=='undefined')SofiaLive.resumeNative()", null);
         if (stepsWanted) startSteps();
         if (headingWanted) startHeading();
     }
 
     @Override
     protected void onPause() {
+        tramBridge.setPaused(true);
+        if (web != null) web.evaluateJavascript("if(typeof SofiaLive!=='undefined')SofiaLive.pauseNative()", null);
         if (sensors != null && headingListener != null) sensors.unregisterListener(headingListener);
         /* the sensor costs battery; the count resumes from where it stopped */
         if (sensors != null && stepListener != null) {
@@ -580,6 +626,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopHeading();
         stopSteps();
+        tramBridge.close();
         pool.shutdownNow();
         if (web != null) {
             web.loadUrl("about:blank");
