@@ -7175,3 +7175,14 @@ bus/tram samples fell from nine to zero. Citywide bus/tram 1590 to
 126, departures 1439, maximum tram hold 12.45s unchanged. No off-road
 samples. Next trace lines 2 and 3 near (80,20), accounting for part
 of the 259 bus/tram samples there. Phase 3 remains open.
+
+### Phase 3 · Issue #11 audit at 31be2ac
+
+Verified the [updated checklist and comment](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7660722627).
+Four backlog checks and four branch milestones added. Issue remains open.
+Optional node tools/test-live.js --live passed at feed time 2026-12-12
+21:58:40 UTC. 86 recognized rows with known lines (17 tram, 53 bus,
+16 trolleybus), zero live in-board actors and simulated snapshot.
+No live display or ETA accuracy conclusion. Dondukov trial eastShift
+increased regional contacts from 292 to 602 including a new queue
+near x 73. Investigate before integrating. No release.
