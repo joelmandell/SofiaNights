@@ -1158,9 +1158,19 @@ class Renderer {
     // Reset inherited canvas state so service actors always remain opaque.
     c.save();c.globalAlpha=1;
     const opacity=1;
+    const rearLamps=()=>{
+      if(z<=.65)return;
+      const dim=VehicleGeometry.size('tram');
+      c.fillStyle=t.braking?'#ff2820':'#963b36';
+      for(const side of [-1,1]){
+        const v=side*dim.w*.62;
+        const lamp=this.worldToScreen(t.x-t.dx*dim.l-t.dy*v,t.y-t.dy*dim.l+t.dx*v,.13*64);
+        c.beginPath();c.arc(lamp.x,lamp.y,Math.max(.8,.45*z),0,Math.PI*2);c.fill();
+      }
+    };
     const profile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
     if(opacity>=.999&&z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle('tram',profile,null,Math.atan2(t.dx,t.dy),this.pitch,this.nf>.4),p.x,p.y,z)){
-      c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(t.num),p.x,p.y-12*z);c.restore();return;
+      c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(t.num),p.x,p.y-12*z);rearLamps();c.restore();return;
     }
     const a=Math.atan2((t.dx+t.dy)*this.hh,(t.dx-t.dy)*HW),L=HW*z*.65,W=HW*z*.17;
     c.globalAlpha=1;c.translate(p.x,p.y);c.rotate(a);
@@ -1169,6 +1179,10 @@ class Renderer {
     c.fillStyle='#f0e2c6';c.fillRect(-L*.82,W*.28,L*1.64,W*.42);
     c.fillStyle='#262b2f';c.fillRect(-L*.12,-W*.14,L*.24,W*.28);
     if(z>.65){c.fillStyle='#fff';c.font='bold '+Math.max(7,8*z)+'px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(String(t.num),0,0);}
+    if(z>.65){
+      c.fillStyle=t.braking?'#ff2820':'#963b36';
+      for(const side of [-1,1])c.fillRect(-L,side*W*.62-z,2*z,2*z);
+    }
     c.restore();
   }
 

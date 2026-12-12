@@ -4129,6 +4129,14 @@ const Sofia3D = (() => {
        tram and right for a city seen from above */
     const L=VehicleGeometry.size('tram').l,W=VehicleGeometry.size('tram').w,H=VehicleGeometry.size('tram').h;
     const lit = sun.night > .3;
+    if(!far){
+      const frame=carFrame(t.x,t.y,ux,uz);
+      for(const side of [-1,1]){
+        const v=side*W*.62;
+        carBox(frame,-L-.008,-L+.012,v-.016,v+.016,.116,.144,
+          rgb(t.braking?'#ff2820':'#963b36'),t.braking?1.8:lit?.65:0);
+      }
+    }
     const tramProfile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
     if(allowImport&&importedActor('tram',tramProfile.id,t.x,t.y,ux,uz,.04,
       t.source==='sim'&&Number.isFinite(t.distance)?t.distance:liveWheelDistance(t),t.id??t.num??t.route??'')){

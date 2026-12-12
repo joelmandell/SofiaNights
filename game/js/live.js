@@ -247,6 +247,8 @@ const SofiaLive = {
     const wheelDistance=(a.wheelDistance||0)+travelled;
     return {...pose,x,y,bearing:heading,etaBearing,wheelDistance,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
       reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
+      // Lamp state is inferred from playback, not a reported brake switch.
+      braking:!!(track.hold?a.braking:v.stopped),
       wait:track.hold||v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
   },
   conservativeEta(distance,vehicle,stops=0){

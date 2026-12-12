@@ -5359,3 +5359,16 @@ The isolated line 72 rerun showed one opaque coach and legible plate,
 with both wheels aligned and no browser errors. At this scale stills
 alone do not establish rotation. The renderer probe recorded (sin,cos)
 from (0,1) to (0.5740,0.8188). Registered both tests in both workflows.
+
+#### Transit brake lighting (12 December 2026)
+
+Live transit lamp state follows the displayed stop transition and preserves
+the prior lamp state during held corrections. It is an inference, not a
+reported brake switch. Simulated trams publish braking for dwell and
+clearance holds, without treating a traffic hold as a platform stop.
+Canvas and WebGL read that state. All 27 live, tram, transit, wheel, fade
+and bus-light Node contracts passed. The added Canvas fallback lamp check
+also passed after aligning the lamps to the rotated procedural body.
+Inspected the two close-up line 4 Chromium captures from
+tools/test-tram-brakes-visual.py. The controlled mesh showed two dim rear
+lamps while moving and two brighter red lamps when braking. No page errors.

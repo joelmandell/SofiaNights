@@ -224,6 +224,7 @@ const Trams = (() => {
         id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
         x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
+        braking:tr.dwell>0||!!tr.clearanceBlocked,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
         speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
         // Keep coaches fully opaque while the service source changes. The
@@ -247,7 +248,7 @@ const Trams = (() => {
         Number.isFinite(v.dx)&&Number.isFinite(v.dy)&&Math.hypot(v.dx,v.dy)>1e-6?
           (Math.atan2(v.dx,-v.dy)*180/Math.PI+360)%360:null,
       transitionBlocked:!!v.transitionBlocked,
-      stopped: !!v.stopped, at: v.at || null, source: 'live', bearing: v.bearing
+      braking:!!v.stopped,stopped: !!v.stopped, at: v.at || null, source: 'live', bearing: v.bearing
     })) };
   }
 
