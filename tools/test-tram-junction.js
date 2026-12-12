@@ -155,3 +155,30 @@ for(let i=0;i<54;i++){
 }
 assert(b.s>44.05);
 `)(assert);
+
+// Two simultaneous freight queues must fit beside the tracks.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest();
+let covered=false;
+for(const e of g.edges){
+ if(!e.one||e.round||e.lanes!==2||g.laneOffset(e,0,'semi').off===-.065)continue;
+ if(e.sourceWayId==='856362907')covered=true;
+ const offsets=[0,1].map(idx=>{
+   const lane=g.laneOffset(e,idx,'semi');
+   assert.equal(lane.idx,idx);
+   assert.deepEqual(g.laneOffset(e,idx,'sedan'),lane);
+   assert(Math.abs(lane.off)+VehicleGeometry.size('semi').w<=StreetGeometry.width(e.road)/2);
+   return lane.off;
+ });
+ for(let i=0;i<=100;i++){
+   const [a,b]=offsets.map((off,lane)=>Drivers.place({e,kind:'semi',s:e.len*i/100,lane,off}));
+   for(const p of [a,b]){
+     assert(VehicleGeometry.roadClear('semi',p.x,p.y,p.ang));
+     assert(RailGeometry.nearest(p.x,p.y).d>=.29);
+   }
+   assert(!Drivers.__vehicleFootprintsOverlap('semi',a,'semi',b,.005));
+ }
+}
+assert(covered);
+`)(assert);

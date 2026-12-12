@@ -745,10 +745,60 @@ const Drivers = (() => {
     const stoppingDistance=(Math.max(0,speed)**2)/1.8;
     return Math.max(0,distance) > stoppingDistance;
   }
+  // Keep the two queues distinct alongside parallel tracks. Test the
+  // widest road vehicle on both lanes before shifting either one.
+  const railLaneCache=new WeakMap();
+  function railLaneCandidate(e,half){
+    if(!e.one||e.round||e.custom||e.lanes!==2||half<.45||e.len<.65||
+       typeof RailGeometry==='undefined'||!RailGeometry.nearest)return null;
+    if(railLaneCache.has(e))return railLaneCache.get(e);
+    const edge=Math.min(half-VehicleGeometry.size('semi').w-.014,2.5*LANE);
+    const clearance=VehicleGeometry.size('tram').w+VehicleGeometry.size('semi').w+.06;
+    const steps=Math.max(100,Math.ceil(e.len/.08)),theta=Math.atan2(e.dy,e.dx);
+    let parallel=0,lane=null;
+    for(let i=0;i<=steps;i++){
+      const s=e.len*i/steps;
+      const rail=RailGeometry.nearest(e.a.x+s*e.dx,e.a.y+s*e.dy);
+      if(rail&&rail.d<clearance+LANE/2&&Math.abs(rail.ux*e.dx+rail.uy*e.dy)>.97)parallel++;
+    }
+    if(parallel>=(steps+1)*.7){
+      function fits(off){
+        for(let i=0;i<=steps;i++){
+          const s=e.len*i/steps;
+          const x=e.a.x+s*e.dx-e.dy*off,y=e.a.y+s*e.dy+e.dx*off;
+          if(RailGeometry.nearest(x,y).d<clearance||
+             !VehicleGeometry.roadClear('semi',x,y,theta))return false;
+        }
+        return true;
+      }
+      const separation=2*VehicleGeometry.size('semi').w+.014;
+      for(let d=separation/2;d<edge+.025&&!lane;d+=.025){
+        const off=Math.min(edge,d);
+        if(fits(-off)&&fits(off))lane=[-off,off];
+        else if(off>=separation&&fits(off-separation)&&fits(off))lane=[off-separation,off];
+        else if(off>=separation&&fits(-off+separation)&&fits(-off))lane=[-off,-off+separation];
+      }
+    }
+    railLaneCache.set(e,lane);
+    return lane;
+  }
+  // Avoid moving a queue sideways for just one isolated segment.
+  function railLane(e,half){
+    const lane=railLaneCandidate(e,half);
+    if(!lane)return null;
+    const continues=q=>{
+      if(q.dx*e.dx+q.dy*e.dy<.97)return false;
+      const next=railLaneCandidate(q,StreetGeometry.width(q.road)/2);
+      return next&&Math.abs(next[0]-lane[0])<LANE/2;
+    };
+    return e.a.incoming.some(continues)||e.b.out.some(continues)?lane:null;
+  }
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
+    const shared=railLane(e,half);
+    if(shared)return {idx,off:shared[idx]};
     const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE : (idx+.5)*LANE;
     const margin=VehicleGeometry.size(kind).w+.014;
     // A model wider than the geographic lane still needs its full half-width
