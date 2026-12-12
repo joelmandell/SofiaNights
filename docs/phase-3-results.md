@@ -377,3 +377,38 @@ move active vehicles independently.
 An isolated harness candidate used one simulated bus on each of the 98 clipped in-board route runs, preserving all route-run IDs, then searched up to 8 tiles along each source path for road-clear poses without bus/bus SAT overlap. It retained 98 stable actors, shifted 39 along their own source routes (36.724 tiles total, maximum 2.35 tiles), and had zero startup bus/bus overlaps or road-clear misses. This differs from the earlier all-153-bus optimizer by basing active density on one vehicle per actual route run rather than moving both arbitrary duplicate slots.
 
 In the matched 300-second default-seed replay, candidate/baseline car travel was 7,768.55/7,956.19 tiles, delay 15,659.78/15,254.77 seconds, and junction clears 1,577/1,591. Car travel fell 2.36%, delay rose 2.65%, and junction clears fell 0.88%. Bus/bus contact samples fell 5,317 to 3,312, car/bus samples fell 1,727 to 1,289, and all sampled car and bus poses remained road-clear. The unchanged full fleet still had 153 buses at initialization and 146 visible at the end of this replay; this candidate had 98 at initialization and 89 visible at the end. Although all 98 route runs were represented initially, the lower active density and its measured flow regression fail the traffic acceptance gate. The candidate remains only in ignored `dist/bus-one-per-run/`; production fleet generation is unchanged.
+
+### Current graph-to-bus geometry audit (12 December 2026; partial)
+
+Added `tools/audit-traffic-network.js` as a repeatable, read-only audit over
+the production graph and bundled clipped bus paths. It samples each of the 98
+bus runs every 0.25 tile and matches samples to the directed road graph using
+tile buckets. All 39,976 samples have a nearest graph edge within 0.2 tiles;
+mean nearest centerline offset is 0.0288 tiles and the maximum is 0.1611.
+This establishes geometric coverage at the sampled resolution, not legal
+turning, exact lane fit, or end-to-end route reachability.
+
+The audit reproduces 1,372 graph nodes, 1,766 directed edges and 64 weak
+components. One component contains 1,142 nodes / 1,570 directed edges; the
+other 63 contain 2–10 nodes each. Sixteen route runs sample edges outside the
+largest component. Ten of those runs have only one sample in a small
+component, at a clipped boundary/endpoint. The remaining six are line runs
+11, 213, 305, 404, 413 and intercity route `гр. София - гр. Троян`, all on the
+same five-node corridor from the north edge to the east edge of the board.
+That is a real route-coverage/reachability question rather than an interior
+junction crossing; the bundled geometry alone does not establish whether the
+corridor should connect beyond the board boundary. Another 264 of 24,768
+samples whose nearest edge is tagged
+one-way have a route tangent dot product below 0.35. Junction proximity or
+route simplification can select an adjacent edge, so those samples require
+local source-way inspection before they can be called illegal travel. This
+audit narrows the next topology investigation to the affected route segments;
+it does not justify connecting components across geometric crossings.
+
+`node tools/audit-traffic-network.js` completed on the current source.
+`node tools/test-traffic.js` also passed unchanged: 5,760/5,760 car samples
+and 9,156/9,156 bus samples were road-clear; the fixture retained 153 buses,
+84 trams, 67 signal controllers, 114 rush-hour cars, bounded recovery, dense
+lane coverage, crossing reservations and tram-junction checks. The initial
+127 bus/bus footprint overlaps and 83 unmatched bus return runs remain open.
+This is diagnostic progress, not a Phase 3 fix or release gate completion.
