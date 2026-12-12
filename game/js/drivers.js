@@ -446,10 +446,11 @@ const Drivers = (() => {
         movement.railTurn=event.dondukov||high>release||movement.railMerge||
           rail&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)<.75;
       }
-      // Both boxes on the Botev rail fan have straight coach sweeps.
+      // Both approaches to the Botev rail fan have straight coach sweeps.
       // Reserve those rectangles instead of blocking the parallel track.
-      if(movement.coachSweep&&isBotevBox(node)&&event.dy>.98){
-        movement.railSweep={...movement.coachSweep,pad:movement.coachSweep.pad+.075};
+      if(movement.coach&&(isBotevBox(node)&&event.dy>.98||
+         event.botevEntry||node.x===6.43&&node.y===40.14&&event.dy<-.98)){
+        movement.railSweep={...movement.coach,pad:movement.coach.pad+.075};
         movement.railTurn=true;
       }
       // Dondukov is straight through the junction, but the lane offset
@@ -2481,6 +2482,11 @@ const Drivers = (() => {
           if(d<prior.d)Object.assign(prior,{d,s,dx,dy});
         }else{
           const event={node,s,d,dx,dy};
+          // Northbound Botev crosses the first rail before the signal.
+          if(node.x===6.36&&node.y===40.72&&dy<-.98){
+            event.botevEntry=true;
+            event.setback=.65;
+          }
           local.set(k,event);events.push(event);
         }
       }
@@ -2934,7 +2940,7 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        const rail=event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
+        const rail=event.botevEntry?event.setback:event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
           Math.max(event.setback||0,typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
@@ -3088,6 +3094,19 @@ const Drivers = (() => {
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
         offsets[i]=shift;
+      }
+      // Keep northbound Botev traffic on the outer lane while it
+      // waits for the downstream signal beside the transverse rail.
+      const entry=junctions.find(e=>e.botevEntry);
+      if(entry){
+        outerLanePaths.add(path);
+        for(let i=1;i<offsets.length-1;i++){
+          const d=path.cum[i]-entry.s;
+          if(d< -2.6||d>1.3)continue;
+          const [x,y]=path.pts[i],shift=.213;
+          if(roadClear('bus',x-entry.dy*(LANE*.5+shift),y+entry.dx*(LANE*.5+shift),Math.atan2(entry.dy,entry.dx)))
+            offsets[i]=Math.max(offsets[i],shift);
+        }
       }
       // The shared GTFS chord lies on the rails between the two
       // carriageways. Follow the outer lane until the tracks turn south.

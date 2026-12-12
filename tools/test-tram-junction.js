@@ -490,3 +490,45 @@ for(let step=0;step<360;step++){
 assert(crossed&&b.s>next.s+.56);
 assert(held>0&&held<160&&tram.s>27);
 `)(assert);
+
+// Northbound N4 waits clear of the transverse TM40 track at Botev.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:q2hjsg');
+const t=Trams.__fleet().find(t=>t.id==='tram:sim:TM40:0:0');
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Trams.__fleet().splice(0,Trams.__fleet().length,t);
+const e=Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===6.36&&e.node.y===40.72);
+Object.assign(t,{s:91.507,speed:.378,dir:-1,bodySign:-1,dwell:0});
+Object.assign(b,{s:e.s-1,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+const signal=Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===6.43&&q.node.y===40.14);
+const line=signal.s-.385;
+let crossed=false;
+for(let i=-350;i<180;i++){
+ const pose=s=>Drivers.placeBus({...b,s,bay:0});
+ const p=pose(e.s+i/100),last=pose(e.s+(i-1)/100);
+ assert(VehicleGeometry.roadClear(b.kind,p.x,p.y,p.ang));
+ assert(Math.hypot(p.x-last.x,p.y-last.y)<.015);
+}
+for(let i=0;i<440;i++){
+ const before=b.s;
+ Trams.update(.05);
+ const R={g:{vt:90+i*.05},networkTrams:Trams.list(),nearPeds:()=>[]};
+ Drivers.__tickOfflineBus(.05,R);
+ const q=R.networkTrams[0],p=Drivers.placeBus(b);
+ if(i===40){
+  assert.equal(b.waitReason,'signal-window');
+  assert(Math.abs(e.s-b.s-.99)<1e-6);
+  assert(RailGeometry.nearest(p.x,p.y).d>.30);
+ }
+ if(before<=line&&b.s>line){
+  assert(Drivers.phase(signal.sig,signal.dx,signal.dy,R.g.vt).green);
+  assert(Drivers.__junctionHeld(b,signal.node));
+  crossed=true;
+ }
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06));
+}
+assert(crossed&&b.s>e.s+1&&t.s<90);
+`)(assert);
