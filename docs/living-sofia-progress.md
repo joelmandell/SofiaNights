@@ -7263,3 +7263,23 @@ bus/tram samples 57 to 14. Citywide bus/tram 1230 to 1224, car/tram
 734 to 738 and tram/tram 3953 to 3959. No off-road samples. Departures
 1439 to 1440. Long waits unchanged 122, max tram hold still 24.75s.
 Mixed contacts and prolonged rail waits remain open. No phase sign-off.
+
+### Phase 3 · Southern UASG approach · 796485a
+
+The baseline had 3382 opposing samples among 3959 tram/tram contacts
+using rounded heading cosine. Added inferred paired running rails on
+the southern single-shape approach. Preserved the turnback and platform
+tangent. Earlier splits failed platform clearance or rendered alignment.
+The new opposing fixture failed on baseline. All 108 quality workflow
+Node contracts passed (dist/southUasg/contracts). Reviewed six staged
+Chromium WebGL frames in dist/southUasg/view.jpg showing two TM23
+coaches passing with clear separation. No road vehicles in this scene.
+
+Four 300s replays per build (node tools/replay-traffic.js 300 SEED
+--contacts=tram-tram, seeds 0,1,5170,8099, railNow vs southUasg).
+Tram/tram samples with midpoint 55<x<60 and y>=82 fell 24 to zero,
+citywide 3959 to 3935. Car/tram 4822 to 4819, car/bus 1152 to 1153.
+Bus/tram 1224, car/car 738, bus/bus 907 unchanged. Zero off-road
+samples. Still 122 long waits and maximum tram hold 24.75s. The
+queue near (45,73) still backs up behind the signal and rail crossing
+at (50.69,70.50). Phase remains open.
