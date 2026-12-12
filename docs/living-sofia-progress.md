@@ -6581,3 +6581,21 @@ to 1325, bus/bus 901 to 900. Car/tram 6702 to 6709, bus/tram unchanged
 Startup placement still needs work. Rejected unconditional retries on
 different streets and longitudinal shifts after long bus holds increased
 to 151 and 164 respectively. No phase sign-off or release.
+
+### Phase 3 — indexed fleet placement (8fec14f)
+
+Reproduced car:32 overlapping car:30 in the new startup assertion before
+the fix. Index each accepted car immediately, try unoccupied lanes and a
+bounded forward offset before changing streets, and retain road, tram
+and queue checks. Both conflicting trucks kept their original roads.
+All 108 contracts passed, including startup at 08, 12 and 23 in both bus
+source orders. Inspected offline Chromium reseed dist/seedfront/view.jpg.
+
+Four 300s replays (0,1,5170,8099), dist/corridor/seedfront. Zero car/car
+overlaps in first samples (formerly two), zero off-road samples. Relative
+to continuous before both fixes, car/car 1367 to 1312, car/bus 1339 to
+1327, bus/bus 901 to 889, bus/tram 2484 to 2459, car/tram 6702 to 6726.
+Tram/tram unchanged at 9850. Long bus holds rose 142 to 144. Relative
+to curbpass alone, car/car rose by 22. Seed 8099 still has follow-on
+conflicts. Seed 0 shows trucks 95 and 96 intersecting near (5.2,91.1)
+at 12 seconds. Investigate junction reservations next. Phase remains open.
