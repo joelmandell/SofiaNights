@@ -7349,3 +7349,24 @@ in dist/livePause/chips.jpg. Synthetic feed, no provider availability claim.
 Checked the polling item and posted verification on
 https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7661716463
 Traffic queues, overlaps and phase release remain open.
+
+### Phase 3 · Nearby transit panel · 15cf5b7
+
+Use the active camera centre for nearest tram, bus and trolleybus
+platforms. Simulated road arrivals use route distance, actual stop
+events, remaining dwell, signal and braking budgets. No countdown for
+queues, unknown direction, expired or ambiguous observations. Match
+live road vehicles to a single directional run and reject repeated
+passes. Observed estimates show individual fix age separately from
+feed age. No timetable guarantees or provider calibration claim.
+
+All 110 Node contracts passed (dist/roadAge/contracts) and the JVM
+bridge mock passed. python tools/test-visual.py --out dist/roadEta/visual
+passed 28 scenes including dense reload and three-platform checks.
+That run began before the observation age refinement. Reviewed portrait
+English Canvas and Bulgarian WebGL captures at 390 and 320 CSS pixels,
+including synthetic N3 with a 35-second-old position and fresh feed,
+and recaptured the final count labels (dist/roadEta/live-*.png).
+Reviewed bus, trolleybus, tram, night and landscape views. Phase 4
+follow-up: 09-dense-walking-landscape.png shows controls obscuring
+most of the central street view. Traffic and release gates still open.
