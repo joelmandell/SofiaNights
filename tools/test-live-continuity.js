@@ -104,4 +104,21 @@ assert(remaining.some(x=>x.id==='bus:b'),'partial covered bus feed discarded a f
 assert(!remaining.some(x=>x.id==='tram:t')&&!L.covered('tram',p0+10_000),'uncovered tram was not released to simulation');
 assert(!L.list('bus',p0+100_001).some(x=>x.id==='bus:b'),'omitted row freshness was incorrectly renewed');
 
+// Nearest mapped street can run opposite the bus. Its display tangent
+// provides no evidence about the first fix's direction of travel.
+context.StreetGeometry={nearby:()=>[{dx:-1,dy:0}],motorRoad:()=>true,distance:()=>0};
+for(const kind of ['bus','trolleybus']){
+  L.tracks.clear();L.coverage.clear();L.displayCache=null;
+  const key=kind+':no-heading';
+  const fix=(x,t)=>({...bus(key,x,t,'A123',kind),bearing:null,tripId:'out'});
+  L.apply(snap([fix(1,base)],[kind]),base);
+  assert.equal(L.tracks.get(key).row.etaBearing,null);
+  L.apply(snap([fix(3,base+10000)],[kind]),base+10000);
+  const track=L.tracks.get(key);
+  assert(track.motion&&!track.hold,kind+' rejected direction from successive fixes');
+  const mid=L.sample(track,base+15000);
+  assert(Math.abs(mid.x-2)<.01&&mid.etaBearing===90);
+  L.apply(snap([{...fix(5,base+20000),tripId:'return'}],[kind]),base+20000);
+  assert(L.tracks.get(key).hold,'different journeys should not be joined');
+}
 console.log('Isolated live continuity tests passed:',{heldUntilExpiry:true,reappearance:true,routeChange:true,partialCoverage:true,staleExpiry:true,initialOccupancyGate:true});

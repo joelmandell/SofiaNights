@@ -487,3 +487,26 @@ off-road car or bus. Raw overlap samples and distinct pairs summed by seed:
 This fixes startup and the specific blocked exit. Shorter repeated bus
 contacts coexist with more distinct conflicts. Do not treat this as
 collision-free traffic. Seed 5170 still had a wait of about 293 seconds.
+
+### Night service observation report · 2026-12-12 UTC
+
+Source [Sofia Urban Mobility Centre vehicle positions](https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions)
+(CC BY 4.0). Six snapshots received 23:29:00–23:30:57 UTC, at
+36, 20, 20, 20 and 21 second intervals (rounded). Local file modification
+times approximate receipt. The feed headers were 55–892 ms old at receipt
+by this clock. That measures header freshness only.
+
+Run `node tools/audit-live-transit.js dist/liveAudit/*.pb` on unmodified
+captures. Production parsing accepted 48 bus rows across N1–N4, all without
+a bearing. Zero positions inside the playable board, zero eligible pairs,
+zero continuous triples and zero confirmed arrivals. No tram or trolleybus
+observations. Raw captures and identifiers are excluded from the repository.
+
+The audit pairs consecutive fresh observations on the same vehicle, route
+and trip. For three fixes on the same matched path in consistent order it
+compares middle chainage to time-linear interpolation between the outer
+fixes, in metres. This tests smoothness, not surveyed position accuracy.
+Neither along-route residual nor arrival early/late error can be estimated
+from this sample. Stop IDs alone do not establish arrival. Daytime in-board
+coverage and independently timed arrivals remain needed for calibration.
+The missing-heading correction is supported by synthetic tests only.

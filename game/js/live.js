@@ -341,8 +341,10 @@ const SofiaLive = {
       const v={...row,bearing,etaBearing},from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
       const key=this.serviceKey(v.kind,v.num),handoff=this.handoffs.get(key);
       if(!handoff||handoff.phase==='sim'||handoff.phase==='toSim')this.handoffs.set(key,{phase:'toLive',start:now,trackId:v.id});
-      const sameRoute=!!old&&old.row.routeId===v.routeId;
-      const origin=row.kind==='tram'&&from.etaBearing===null?{...from,bearing:null}:from;
+      const sameRoute=!!old&&old.row.routeId===v.routeId&&
+        !(old.row.tripId&&v.tripId&&old.row.tripId!==v.tripId);
+      // A display-only street or rail tangent must never veto a valid match.
+      const origin=from.etaBearing===null?{...from,bearing:null}:from;
       const motion=prev&&sameRoute?this.match(origin,v):null;
       const routeChanged=!!old&&!sameRoute;
       // Large unmatched displacements and route changes hold the last trusted
