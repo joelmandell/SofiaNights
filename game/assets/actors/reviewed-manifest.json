@@ -32,15 +32,15 @@
       "id": "ped-winter-01",
       "path": "ped-winter-01.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0"
     },
     {
       "id": "ped-winter-02",
       "path": "ped-winter-02.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
-      "license": "CC0-1.0"
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0"
     },
     {
       "id": "ped-summer-05",
@@ -186,71 +186,71 @@
       "id": "ped-winter-03",
       "path": "ped-winter-03.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0"
     },
     {
       "id": "ped-winter-04",
       "path": "ped-winter-04.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0"
     },
     {
       "id": "ped-winter-05",
       "path": "ped-winter-05.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
-      "license": "CC0-1.0"
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0"
     },
     {
       "id": "ped-winter-06",
       "path": "ped-winter-06.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
-      "license": "CC0-1.0"
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0"
     },
     {
       "id": "ped-winter-07",
       "path": "ped-winter-07.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0"
     },
     {
       "id": "ped-winter-08",
       "path": "ped-winter-08.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
-      "license": "CC0-1.0"
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0"
     },
     {
       "id": "ped-winter-09",
       "path": "ped-winter-09.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0"
     },
     {
       "id": "ped-winter-10",
       "path": "ped-winter-10.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
-      "license": "CC0-1.0"
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0"
     },
     {
       "id": "ped-winter-11",
       "path": "ped-winter-11.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0"
     },
     {
       "id": "ped-winter-12",
       "path": "ped-winter-12.glb",
       "season": "winter",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
-      "license": "CC0-1.0"
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0"
     }
   ],
   "vehicles": [

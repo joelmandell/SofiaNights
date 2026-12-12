@@ -34,6 +34,13 @@ def _image_from_socket(socket, seen=None):
     return None
 
 
+def _apply_export_tint(rgb, tint):
+    """Apply the flat texture multiplier recorded by the Blender builder."""
+    if not tint:
+        return rgb
+    return tuple(float(rgb[i]) * float(tint[i]) for i in range(3))
+
+
 def capture(front='-Y'):
     import bpy
     from mathutils import Vector
@@ -56,26 +63,11 @@ def capture(front='-Y'):
             matrix = ev.matrix_world
             normal_matrix = matrix.to_3x3().inverted_safe().transposed()
             uv = mesh.uv_layers.active
-            materials = {}
-            for i, mat in enumerate(mesh.materials):
-                col, image = (.65, .65, .65), None
-                if mat:
-                    col = tuple(mat.diffuse_color[:3])
-                    if mat.use_nodes:
-                        bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-                        if bsdf:
-                            base = bsdf.inputs['Base Color']
-                            col = tuple(base.default_value[:3])
-                            image = _image_from_socket(base)
-                pixels = None
-                if image and image.size[0] and image.size[1] and len(image.pixels) == image.size[0] * image.size[1] * 4:
-                    pixels = array('f', [0]) * len(image.pixels)
-                    image.pixels.foreach_get(pixels)
-                materials[i] = (col, image, pixels)
+            materials = {i: _material_sample(mat, obj) for i, mat in enumerate(mesh.materials)}
             corners = getattr(mesh, 'corner_normals', None)
             for tri in mesh.loop_triangles:
                 topology.append((obj.name, tuple(tri.vertices), tuple(tri.loops)))
-                col, image, pixels = materials.get(tri.material_index, ((.65,.65,.65),None,None))
+                col, image, pixels, export_tint = materials.get(tri.material_index, ((.65,.65,.65),None,None,None))
                 for vi, li in zip(tri.vertices, tri.loops):
                     positions.extend(axis(matrix @ mesh.vertices[vi].co))
                     raw = corners[li].vector if corners is not None else mesh.vertices[vi].normal
@@ -88,7 +80,9 @@ def capture(front='-Y'):
                         u, v = uv.data[li].uv
                         w, h = image.size
                         j = 4 * (int((v % 1) * h) * w + int((u % 1) * w))
-                        c = pixels[j:j+3]
+                        c = _apply_export_tint(pixels[j:j+3], export_tint)
+                    else:
+                        c = _apply_export_tint(c, export_tint)
                     colours.extend(max(0., min(1., float(x))) for x in c)
         finally:
             ev.to_mesh_clear()
@@ -275,7 +269,7 @@ def _axis_matrix(front='-Y'):
     return Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
 
-def _material_sample(mat):
+def _material_sample(mat, obj):
     col, image = (.65, .65, .65), None
     if mat:
         col = tuple(mat.diffuse_color[:3])
@@ -289,7 +283,8 @@ def _material_sample(mat):
     if image and image.size[0] and image.size[1] and len(image.pixels) == image.size[0] * image.size[1] * 4:
         pixels = array('f', [0]) * len(image.pixels)
         image.pixels.foreach_get(pixels)
-    return col, image, pixels
+    export_tint = (mat.get("sn_export_tint") if mat else None) or obj.get("sn_export_tint")
+    return col, image, pixels, export_tint
 
 
 def _capture_skinned(front='-Y'):
@@ -318,11 +313,13 @@ def _capture_skinned(front='-Y'):
             matrix = ev.matrix_world
             normal_matrix = matrix.to_3x3().inverted_safe().transposed()
             uv = mesh.uv_layers.active
-            materials = {i: _material_sample(mat) for i, mat in enumerate(mesh.materials)}
+            materials = {i: _material_sample(mat, obj)
+                         for i, mat in enumerate(mesh.materials)}
             group_names = [g.name for g in obj.vertex_groups]
             for tri in mesh.loop_triangles:
                 topology.append((obj.name, tuple(tri.vertices), tuple(tri.loops)))
-                col, image, pixels = materials.get(tri.material_index, ((.65, .65, .65), None, None))
+                col, image, pixels, export_tint = materials.get(
+                    tri.material_index, ((.65, .65, .65), None, None, None))
                 for vi, li in zip(tri.vertices, tri.loops):
                     positions.extend(axis(matrix @ mesh.vertices[vi].co))
                     corners = getattr(mesh, 'corner_normals', None)
@@ -336,7 +333,9 @@ def _capture_skinned(front='-Y'):
                         u, v = uv.data[li].uv
                         w, h = image.size
                         j = 4 * (int((v % 1) * h) * w + int((u % 1) * w))
-                        c = pixels[j:j + 3]
+                        c = _apply_export_tint(pixels[j:j + 3], export_tint)
+                    else:
+                        c = _apply_export_tint(c, export_tint)
                     colours.extend(max(0., min(1., float(x))) for x in c)
                     influences = []
                     try:

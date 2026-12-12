@@ -1217,7 +1217,8 @@ const UI = {
         <div class="row-actions">
           <button class="act" data-diag="1">${I.map}${LANG === 'bg' ? '3D диагностика' : '3D diagnostics'}</button>
         </div>
-        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br><span style="opacity:.6">v${(window.SofiaNights && SofiaNights.version) || g.version || ''} · ${T('bg_note')}</span></div>`
+        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br>
+          <small style="overflow-wrap:anywhere">${T('coat_credit')}<br>https://creativecommons.org/licenses/by/3.0/</small><br><span style="opacity:.6">v${(window.SofiaNights && SofiaNights.version) || g.version || ''} · ${T('bg_note')}</span></div>`
     });
     const root = $('#modal-root');
     root.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {

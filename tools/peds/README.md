@@ -30,13 +30,13 @@ done
 ```
 
 `human.py` takes an output directory, a variant index and a frame count, and
-reads `PED_SAMPLES`, `PED_W` and `PED_H` from the environment. Each variant is a
-different outfit, hair and skin, so the crowd is not a row of clones: two men,
-two women (one with long hair), and the last two — a man and a woman — in winter
-coats. A variant with the `winter` flag gets a coat body, a collar, a scarf and
-a beanie modelled over the dressed body, and its shirt is tinted to the same
-wool so the arms read as sleeves. The renderer picks `PED_SHEET.winter` when the
-live temperature is eight degrees or below, or when it is snowing.
+reads `PED_SAMPLES`, `PED_W` and `PED_H` from the environment. The legacy sprite
+bake has six variants; the production 3D catalogue has 36 bodies, including 12
+winter variants. The six female winter actors use a fitted trousers suit under
+a long coat by punkduck (MakeHuman Dress 03, CC-BY 3.0). The six male winter
+actors use the CC0 MakeHuman Suits 01 outfit by Margaret Toigo. Generated
+manifests record each garment's author, source and license. The renderer picks
+the winter set at eight degrees or below, or when it is snowing.
 
 ## Notes for the next change
 
@@ -71,11 +71,10 @@ python3 tools/build-actor-gallery-sheets.py dist/pedestrian-candidate/gallery
 SOFIA_ACTOR_ASSET_DIR=$PWD/dist/pedestrian-candidate node tools/test-imported-actors.js
 ```
 
-The catalogue and generator retain MakeHuman system asset provenance and
-licenses. Winter figures use bound MakeHuman outfits with palette variation;
-do not add independent shell geometry over the rig because it can cover faces,
-clip at the arms or detach during animation. Inspect front/side/rear views,
-night materials and walk samples before installing any regenerated set.
+The catalogue and generator retain MakeHuman asset provenance and licenses.
+Use clothing fitted and bound to the MakeHuman body. Inspect front, side and
+rear views, night materials and walk samples for clipping before installing a
+regenerated set.
 
 Supply real source and license records in reviewed manifests, not placeholders.
 For cars, run `SN_ACTOR_GLB=/tmp/sedan.glb blender -b --python

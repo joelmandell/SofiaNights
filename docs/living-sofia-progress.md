@@ -5173,3 +5173,18 @@ and aligned only the idle pose. The gallery update measures evaluated vertices
 at each walk sample, records rawSoleOffsets and moves the gallery root for
 contact. The v3 batch gallery started before this gallery change. Use
 dist/ground-review2 for the separate corrected ped-winter-02 capture.
+
+#### Installed winter wardrobe (12 December 2026)
+
+Reviewed the two contact sheets and both walk sheets from the completed
+Blender winter-review-v3 batch. Six belted coats now cover trousers without
+the earlier jacket protrusion in the sampled rear views. Six double-breasted
+suits retain a more formal look and a longer stride. Credits for punkduck's
+adapted coat are included in English and Bulgarian. The reviewed manifest
+records the sources and licenses. The installer rejected the filtered package
+in a temporary checkout before writing and accepted the full catalogue.
+Installed the combined manifest after comparing the unchanged 64 files.
+Inventory and imported actor tests passed on installed files, including all
+76 unique geometries, 2,390–2,950 triangles and 28,232,076 bytes (+39,168).
+Chromium verification started in dist/winter-visual.log. This is a branch
+checkpoint pending visual verification and the remaining phase gates.

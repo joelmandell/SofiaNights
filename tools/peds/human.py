@@ -102,6 +102,32 @@ for sub, name in (('clothes', shirt), ('clothes', shoes), ('hair', hair)):
         raise SystemExit('missing asset %s/%s' % (sub, name))
     bpy.ops.mpfb.load_clothes(filepath=f[0])
 
+# Optional fitted outer layer. This is separate from the base outfit so the
+# summer catalogue remains unchanged; MPFB binds both garments to the same rig.
+outerwear = CONFIG.get('outerwear') if CONFIG else None
+outerwear_object = None
+if outerwear:
+    f = glob.glob(os.path.join(ASSETS, 'clothes', outerwear, '*.mhclo'))
+    if not f:
+        raise SystemExit('missing asset clothes/%s' % outerwear)
+    # Keep only trousers beneath the belted coat. The fitted suit jacket
+    # otherwise breaks through the back and sleeves during arm swing.
+    import bmesh
+    suit = bpy.data.objects['Human.' + shirt]
+    bm = bmesh.new()
+    bm.from_mesh(suit.data)
+    low, high = min(v.co.z for v in bm.verts), max(v.co.z for v in bm.verts)
+    cutoff = low + .42 * (high - low)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > cutoff], context='VERTS')
+    bm.to_mesh(suit.data)
+    bm.free()
+    objects_before = set(bpy.data.objects)
+    bpy.ops.mpfb.load_clothes(filepath=f[0])
+    outerwear_object = next((o for o in bpy.data.objects
+                             if o not in objects_before and o.type == 'MESH'), None)
+    if outerwear_object is None:
+        raise SystemExit('MPFB did not create an outerwear mesh for %s' % outerwear)
+
 arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
 pb = arm.pose.bones
 
@@ -123,8 +149,14 @@ def tint(mat, colour, keep_texture=True):
         nt.links.new(src, mix.inputs[6])
         mix.inputs[7].default_value = (*colour, 1)
         nt.links.new(mix.outputs[2], base)
+        factor = [0.25 + 0.75 * channel for channel in colour]
+        previous = mat.get('sn_export_tint', (1, 1, 1))
+        mat['sn_export_tint'] = [previous[i] * factor[i] for i in range(3)]
     else:
+        for link in list(base.links):
+            nt.links.remove(link)
         base.default_value = (*colour, 1)
+        mat.pop('sn_export_tint', None)
 
 
 def apply_skin(mesh, name):
@@ -173,11 +205,17 @@ if winter:
     # outfit into the winter palette.
     outfit = bpy.data.objects.get('Human.' + shirt)
     if outfit:
+        outfit['sn_export_tint'] = [.25 + .75 * channel for channel in shirt_col]
         for material in outfit.data.materials:
             if material:
                 tint(material, shirt_col, keep_texture=True)
 
-# Winter variants use the source clothing palette; no extra meshes are added.
+    if outerwear_object:
+        outerwear_object['sn_export_tint'] = [.25 + .75 * channel for channel in shirt_col]
+        for material in outerwear_object.data.materials:
+            if material:
+                tint(material, tuple(CONFIG.get('coat', shirt_col)), keep_texture=True)
+
 
 # ---- the walk, in armature space ----
 def rot(bone, rx=0.0, ry=0.0, rz=0.0):
@@ -203,8 +241,9 @@ def pose_walk(t):
         b.rotation_mode = 'QUATERNION'
         b.rotation_quaternion = (1, 0, 0, 0)
     # thighs carry the step; the left thigh is forward when s is positive
-    rot('upperleg01.L', rx=-26 * s)
-    rot('upperleg01.R', rx=26 * s)
+    stride = 16 if outerwear else 26
+    rot('upperleg01.L', rx=-stride * s)
+    rot('upperleg01.R', rx=stride * s)
     # The knee folds while the leg is behind the body and lifting for the
     # next step. Folding it under the body or in front reads as a kick from
     # the game camera, because the heel swings toward the viewer.
@@ -224,7 +263,7 @@ def pose_walk(t):
     rot('spine02', rz=4.5 * s)
     rot('spine04', rz=-3.0 * s)
     rot('head', rz=-1.5 * s)
-    arm.location.z = .014 * abs(s)
+    arm.location.z = -.028 * s * s if outerwear else .014 * abs(s)
 
 
 def pose_idle():

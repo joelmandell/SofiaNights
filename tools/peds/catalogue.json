@@ -153,7 +153,7 @@
       "season": "winter",
       "winter": true,
       "sex": "male",
-      "clothes": "male_casualsuit01",
+      "clothes": "toigo_male_double-breasted_suit",
       "shoes": "shoes05",
       "hair": "short03",
       "skin": "middleage_caucasian_male",
@@ -197,14 +197,17 @@
         "race": {
           "caucasian": 1
         }
-      }
+      },
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://www.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-02",
       "season": "winter",
       "winter": true,
       "sex": "female",
-      "clothes": "female_elegantsuit01",
+      "clothes": "toigo_female_double-breasted_suit",
       "shoes": "shoes06",
       "hair": "ponytail01",
       "skin": "young_caucasian_female2",
@@ -248,7 +251,14 @@
         "race": {
           "caucasian": 1
         }
-      }
+      },
+      "outerwear": "punkduck_winter_coat",
+      "outerwear_author": "punkduck",
+      "outerwear_license": "CC-BY-3.0",
+      "outerwear_source": "https://static.makehumancommunity.org/assets/assetpacks/dress03.html",
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://static.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-summer-05",
@@ -975,7 +985,7 @@
       "season": "winter",
       "winter": true,
       "sex": "male",
-      "clothes": "male_casualsuit01",
+      "clothes": "toigo_male_double-breasted_suit",
       "shoes": "shoes01",
       "hair": "short01",
       "skin": "middleage_caucasian_male",
@@ -1019,14 +1029,17 @@
         "race": {
           "caucasian": 1
         }
-      }
+      },
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://www.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-04",
       "season": "winter",
       "winter": true,
       "sex": "male",
-      "clothes": "male_casualsuit03",
+      "clothes": "toigo_male_double-breasted_suit",
       "shoes": "shoes02",
       "hair": "short04",
       "skin": "old_african_male",
@@ -1070,14 +1083,17 @@
         "race": {
           "african": 1
         }
-      }
+      },
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://www.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-05",
       "season": "winter",
       "winter": true,
       "sex": "female",
-      "clothes": "female_elegantsuit01",
+      "clothes": "toigo_female_double-breasted_suit",
       "shoes": "shoes03",
       "hair": "bob01",
       "skin": "young_caucasian_female",
@@ -1121,14 +1137,21 @@
         "race": {
           "caucasian": 1
         }
-      }
+      },
+      "outerwear": "punkduck_winter_coat",
+      "outerwear_author": "punkduck",
+      "outerwear_license": "CC-BY-3.0",
+      "outerwear_source": "https://static.makehumancommunity.org/assets/assetpacks/dress03.html",
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://static.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-06",
       "season": "winter",
       "winter": true,
       "sex": "female",
-      "clothes": "female_elegantsuit01",
+      "clothes": "toigo_female_double-breasted_suit",
       "shoes": "shoes04",
       "hair": "long01",
       "skin": "middleage_asian_female",
@@ -1172,14 +1195,21 @@
         "race": {
           "asian": 1
         }
-      }
+      },
+      "outerwear": "punkduck_winter_coat",
+      "outerwear_author": "punkduck",
+      "outerwear_license": "CC-BY-3.0",
+      "outerwear_source": "https://static.makehumancommunity.org/assets/assetpacks/dress03.html",
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://static.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-07",
       "season": "winter",
       "winter": true,
       "sex": "male",
-      "clothes": "male_casualsuit02",
+      "clothes": "toigo_male_double-breasted_suit",
       "shoes": "shoes05",
       "hair": "short02",
       "skin": "young_caucasian_male",
@@ -1223,14 +1253,17 @@
         "race": {
           "caucasian": 1
         }
-      }
+      },
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://www.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-08",
       "season": "winter",
       "winter": true,
       "sex": "female",
-      "clothes": "female_elegantsuit01",
+      "clothes": "toigo_female_double-breasted_suit",
       "shoes": "shoes06",
       "hair": "ponytail01",
       "skin": "young_african_female",
@@ -1274,14 +1307,21 @@
         "race": {
           "african": 1
         }
-      }
+      },
+      "outerwear": "punkduck_winter_coat",
+      "outerwear_author": "punkduck",
+      "outerwear_license": "CC-BY-3.0",
+      "outerwear_source": "https://static.makehumancommunity.org/assets/assetpacks/dress03.html",
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://static.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-09",
       "season": "winter",
       "winter": true,
       "sex": "male",
-      "clothes": "male_worksuit01",
+      "clothes": "toigo_male_double-breasted_suit",
       "shoes": "shoes01",
       "hair": "short03",
       "skin": "middleage_african_male",
@@ -1325,14 +1365,17 @@
         "race": {
           "african": 1
         }
-      }
+      },
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://www.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-10",
       "season": "winter",
       "winter": true,
       "sex": "female",
-      "clothes": "female_elegantsuit01",
+      "clothes": "toigo_female_double-breasted_suit",
       "shoes": "shoes02",
       "hair": "bob02",
       "skin": "old_caucasian_female",
@@ -1376,14 +1419,21 @@
         "race": {
           "caucasian": 1
         }
-      }
+      },
+      "outerwear": "punkduck_winter_coat",
+      "outerwear_author": "punkduck",
+      "outerwear_license": "CC-BY-3.0",
+      "outerwear_source": "https://static.makehumancommunity.org/assets/assetpacks/dress03.html",
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://static.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-11",
       "season": "winter",
       "winter": true,
       "sex": "male",
-      "clothes": "male_elegantsuit01",
+      "clothes": "toigo_male_double-breasted_suit",
       "shoes": "shoes03",
       "hair": "short04",
       "skin": "middleage_caucasian_male",
@@ -1427,14 +1477,17 @@
         "race": {
           "caucasian": 1
         }
-      }
+      },
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://www.makehumancommunity.org/assets/assetpacks/suits01.html"
     },
     {
       "id": "ped-winter-12",
       "season": "winter",
       "winter": true,
       "sex": "female",
-      "clothes": "female_elegantsuit01",
+      "clothes": "toigo_female_double-breasted_suit",
       "shoes": "shoes04",
       "hair": "braid01",
       "skin": "young_asian_female",
@@ -1478,7 +1531,14 @@
         "race": {
           "asian": 1
         }
-      }
+      },
+      "outerwear": "punkduck_winter_coat",
+      "outerwear_author": "punkduck",
+      "outerwear_license": "CC-BY-3.0",
+      "outerwear_source": "https://static.makehumancommunity.org/assets/assetpacks/dress03.html",
+      "clothes_author": "Margaret Toigo",
+      "clothes_license": "CC0-1.0",
+      "clothes_source": "https://static.makehumancommunity.org/assets/assetpacks/suits01.html"
     }
   ]
 }

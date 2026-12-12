@@ -212,12 +212,29 @@ def main() -> int:
         installed = json.loads(installed_text[start + len(marker):end])
         manifest = {"pedestrians": [], "vehicles": []}
         for entry in catalogue["pedestrians"]:
+            outerwear = entry.get("outerwear")
+            source = "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0"
+            license_ids = ["CC0-1.0"]
+            clothes_source = entry.get("clothes_source")
+            if clothes_source:
+                clothes_author = entry["clothes_author"]
+                clothes_license = entry["clothes_license"]
+                source += f"; outfit {entry['clothes']} by {clothes_author}, {clothes_source} ({clothes_license})"
+                if clothes_license not in license_ids:
+                    license_ids.append(clothes_license)
+            if outerwear:
+                author = entry["outerwear_author"]
+                outerwear_source = entry["outerwear_source"]
+                outerwear_license = entry["outerwear_license"]
+                source += f"; {outerwear} by {author}, {outerwear_source} ({outerwear_license})"
+                if outerwear_license not in license_ids:
+                    license_ids.append(outerwear_license)
             manifest["pedestrians"].append({
                 "id": entry["id"],
                 "path": entry["id"] + ".glb",
                 "season": entry.get("season", "winter" if entry.get("winter") else "summer"),
-                "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
-                "license": "CC0-1.0",
+                "source": source,
+                "license": "; ".join(license_ids),
             })
         for vehicle in installed.get("vehicles", []):
             source = ROOT / "game" / "assets" / "actors" / vehicle["file"]
