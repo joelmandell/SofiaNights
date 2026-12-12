@@ -6118,3 +6118,25 @@ at 360px and 320px. Final dist/trafficpanel/final-{en,bg}.png includes
 a staged stale row with unavailable ETA. Fixed isolated seconds and
 Bulgarian count wrapping. No horizontal overflow or page errors.
 Phase 3 remains open for collision and delay work. No new release.
+
+#### Phase 3 Vasil Levski crossing, 12 December 2026, 5c3f67b
+
+Paired the staggered southern tracks, preserved platform distance by projecting
+across the tracks, and extended signal approaches for transverse paired rails.
+Cars check for an approaching simulated tram before entering. The broader
+prediction trial caused a roundabout collision and was discarded. Added
+directional berth checks and opposing TM23/TM24 footprint coverage.
+
+All 108 Node workflow contracts passed in dist/pairedsignal/contracts.
+Reviewed four offline Chromium captures in dist/southpair/a.png through d.png
+with two staged production trams, one dwelling and one passing on the adjacent
+track. The isolated visual fixture excludes road traffic. The seed 5170
+junction test confirmed both the van and route 200 clear without tram contact.
+
+Four 300-second traffic replays (0, 1, 5170, 8099, dist/corridor/pairedsignal-*.json)
+versus railmerge reduced one-second tram/tram overlap samples 18696 to 16240,
+car/car 2036 to 1883 and 60-second coach holds 169 to 159. No off-road samples.
+Open regressions include car/bus 3662 to 3758, bus/bus 2807 to 2908,
+car/tram 7784 to 7954 and bus/tram 3274 to 3386. Junction clears fell from
+8351 to 8263. Next investigate residual contacts around (10,40) and (60,80)
+and mixed traffic clearance. Phase 3 stays open. No new release.
