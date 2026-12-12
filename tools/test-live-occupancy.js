@@ -180,3 +180,22 @@ console.log('Live occupancy integration passed against production modules:',{veh
     console.log('Real occupancy blocked handoff and recovery passed:',{blockedMs:1950,realIndexedCar:true,simVisibleThroughout:true,clearanceRetry:true,resumedFadeMs:650,exactlyOneService:true,citizenTransitGuardLoaded:false});
   }finally{Date.now=realDateNow;}
 }
+
+// A disc at the centre misses the nose of a long coach and rejects
+// adjacent parallel lanes. Use the actual oriented bodies in both cases.
+setPeds([]);
+for(const kind of ['tram','bus','trolleybus']){
+ const candidate=row(kind+':nose',kind,'999',70,70,'test');
+ const nose=addVehicle({id:'car:nose'},'sedan',70+VG.size(kind).l+.15,70);
+ assert.equal(clear(candidate),false,kind+' nose through a car');
+ removeVehicle(nose);
+ const side=addVehicle({id:'car:side'},'sedan',70,70+VG.size(kind).w+.14);
+ assert.equal(clear(candidate),true,kind+' adjacent lane falsely blocked');
+ removeVehicle(side);
+}
+context.fleet.push({route:{num:'999'},path:{x:70,y:70},s:0,dir:1,dwell:0});
+context.Trams.clock++;
+assert.equal(clear(row('bus:number','bus','999',70,70,'test')),false,
+ 'a bus must not displace a tram with the same line number');
+assert.equal(clear(row('tram:number','tram','999',70,70,'test')),true,
+ 'a tram replacing its own simulation should be allowed');

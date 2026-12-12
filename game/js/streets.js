@@ -326,5 +326,17 @@ const VehicleGeometry = (() => {
     }
     return true;
   }
-  return {size,contains,intersectsDisc,roadClear};
+  function vehicleFootprintsOverlap(kindA,a,kindB,b,pad=.006){
+    const A=size(kindA),B=size(kindB),axes=[
+      [Math.cos(a.ang),Math.sin(a.ang)],[ -Math.sin(a.ang),Math.cos(a.ang)],
+      [Math.cos(b.ang),Math.sin(b.ang)],[ -Math.sin(b.ang),Math.cos(b.ang)]
+    ],dx=b.x-a.x,dy=b.y-a.y;
+    for(const [x,y] of axes){
+      const ra=A.l*Math.abs(x*Math.cos(a.ang)+y*Math.sin(a.ang))+A.w*Math.abs(-x*Math.sin(a.ang)+y*Math.cos(a.ang));
+      const rb=B.l*Math.abs(x*Math.cos(b.ang)+y*Math.sin(b.ang))+B.w*Math.abs(-x*Math.sin(b.ang)+y*Math.cos(b.ang));
+      if(Math.abs(dx*x+dy*y)>ra+rb+pad)return false;
+    }
+    return true;
+  }
+  return {size,contains,intersectsDisc,roadClear,vehicleFootprintsOverlap};
 })();

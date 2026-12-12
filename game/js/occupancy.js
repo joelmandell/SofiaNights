@@ -51,8 +51,8 @@ const SofiaLiveOccupancy = (() => {
       return tramBuckets;
     };
     const overlaps=(kind,pose,otherKind,otherX,otherY,otherAngle)=>{
-      const size=VehicleGeometry.size(kind),radius=Math.hypot(size.l,size.w)*.5+.04;
-      return VehicleGeometry.intersectsDisc(otherKind,pose.x,pose.y,radius,otherX,otherY,otherAngle);
+      return VehicleGeometry.vehicleFootprintsOverlap(kind,pose,otherKind,
+        {x:otherX,y:otherY,ang:otherAngle});
     };
     const angleOf=row=>Number.isFinite(row.ang)?row.ang:Math.atan2(row.dy??Math.sin((row.bearing||0)*Math.PI/180),row.dx??-Math.cos((row.bearing||0)*Math.PI/180));
     const sweptOverlap=(kind,pose,otherKind,other)=>{
@@ -70,7 +70,7 @@ const SofiaLiveOccupancy = (() => {
       const kind=pose.kind==='trolleybus'?'trolleybus':pose.kind;
       const bearing=Number.isFinite(pose.bearing)?pose.bearing:0,rad=bearing*Math.PI/180;
       const angle=Math.atan2(-Math.cos(rad),Math.sin(rad));
-      const size=VehicleGeometry.size(kind),reach=Math.hypot(size.l,size.w)*.5+.42;
+      const size=VehicleGeometry.size(kind),reach=Math.hypot(size.l,size.w)+.42;
       const claimActor=kind==='tram'?{r:true}:{kind,off:0};
       const claimBlocked=Drivers.pedestrianClaimBlocksVehicle
         ? Drivers.pedestrianClaimBlocksVehicle(claimActor,kind,{x:pose.x,y:pose.y,ang:angle},0)
@@ -86,7 +86,7 @@ const SofiaLiveOccupancy = (() => {
       for(const q of Drivers.nearbyVehicles(pose.x,pose.y,reach)){
         if(q.actor?.id===pose.id||sameService(q.actor,q.kind))continue;
         if((q.actor?.source==='live'||q.actor?.source==='stale')
-          ?sweptOverlap(kind,pose,q.kind,q.actor):overlaps(kind,pose,q.kind,q.p.x,q.p.y,q.p.ang))return false;
+          ?sweptOverlap(kind,pose,q.kind,q.actor):overlaps(kind,{...pose,ang:angle},q.kind,q.p.x,q.p.y,q.p.ang))return false;
       }
       // The road index is refreshed by Drivers.update, so during a feed
       // snapshot it may not yet include another row accepted earlier in this
@@ -103,8 +103,8 @@ const SofiaLiveOccupancy = (() => {
       const index=tramIndex(),cells=Math.ceil(reach/TRAM_BUCKET),bx=Math.floor(pose.x/TRAM_BUCKET),by=Math.floor(pose.y/TRAM_BUCKET);
       for(let ix=bx-cells;ix<=bx+cells;ix++)for(let iy=by-cells;iy<=by+cells;iy++)
         for(const tram of index.get(ix+','+iy)||[]){
-          if(tram.id===pose.id||(tram.source==='sim'&&tram.num!=null&&String(tram.num)===String(pose.num)))continue;
-          if(Math.hypot(pose.x-tram.x,pose.y-tram.y)>reach+Math.hypot(VehicleGeometry.size('tram').l,VehicleGeometry.size('tram').w)*.5)continue;
+          if(tram.id===pose.id||(kind==='tram'&&tram.source==='sim'&&tram.num!=null&&String(tram.num)===String(pose.num)))continue;
+          if(Math.hypot(pose.x-tram.x,pose.y-tram.y)>reach+Math.hypot(VehicleGeometry.size('tram').l,VehicleGeometry.size('tram').w))continue;
           const ang=Math.atan2(tram.dy??0,tram.dx??1);
           if(sweptOverlap(kind,pose,'tram',{...tram,ang}))return false;
         }

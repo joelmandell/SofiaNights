@@ -81,7 +81,7 @@ const SofiaLive = {
   routeCache:new Map(),
   busy:false,pending:null,error:null,via:null,at:0,feedAt:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,clearance:null,stagedRows:null,
-  handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameAt:0,frameDuration:0,
+  handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameCurrent:new Map(),frameAt:0,frameDuration:0,
   serviceKey(kind,num){return `${kind}:${String(num)}`;},
   transition(key,phase,now){const h=this.handoffs.get(key);return h&&h.phase===phase&&now-h.start<this.HANDOFF_MS?h:null;},
   alpha(h,now){return this.HANDOFF_MS<=0?1:Math.max(0,Math.min(1,(now-h.start)/this.HANDOFF_MS));},
@@ -340,9 +340,19 @@ const SofiaLive = {
     this.apply(snapshot,now);this.emit();return true;
   },
   beginSimulationFrame(now=Date.now(),dt=0){
-    const previous=new Map();
-    for(const p of this.list(undefined,now))if(p.source==='live'||p.source==='stale')previous.set(p.id,{x:p.x,y:p.y,ang:p.ang,source:p.source,observedAt:p.observedAt});
-    this.framePrevious=previous;this.frameAt=now;this.frameDuration=Math.max(0,Number(dt)||0);
+    // Sampling at "now" for both ends erases the entire playback sweep.
+    // Only simulation boundaries advance history, never camera or HUD reads.
+    this.framePrevious=this.frameCurrent;
+    this.frameCurrent=new Map();
+    this.displayCache=null;
+    this.frameAt=now;this.frameDuration=Math.max(0,Number(dt)||0);
+  },
+  captureSimulationFrame(){
+    for(const p of this.list(undefined,this.frameAt)){
+      if(p.source==='live'||p.source==='stale'){
+        this.frameCurrent.set(p.id,{x:p.x,y:p.y,ang:p.ang,source:p.source,observedAt:p.observedAt});
+      }
+    }
   },
   fresh(now=Date.now()){return this.at>0&&now-this.at<=this.MAX_AGE&&now-this.feedAt<=this.MAX_AGE;},
   covered(kind,now=Date.now()){
@@ -413,7 +423,7 @@ const SofiaLive = {
     return Date.now().toString(36)+'-'+clock.toString(36);
   })(),
   start(){if(this.timer)return;this.poll();this.timer=setInterval(()=>this.poll(),this.POLL);},
-  stop(){clearInterval(this.timer);clearTimeout(this.timeout);if(this.fetchController)this.fetchController.abort();this.fetchController=null;this.timer=0;this.timeout=0;this.pending=null;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
+  stop(){clearInterval(this.timer);clearTimeout(this.timeout);if(this.fetchController)this.fetchController.abort();this.fetchController=null;this.timer=0;this.timeout=0;this.pending=null;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
   poll(force=false){
     if(this.busy)return;
     if(!force&&typeof document!=='undefined'&&document.hidden)return;

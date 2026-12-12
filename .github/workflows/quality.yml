@@ -50,6 +50,7 @@ jobs:
           node tools/test-live-continuity.js
           node tools/test-live-handoff.js
           node tools/test-live-wheel-distance.js
+          node tools/test-live-frame-sweep.js
           node tools/test-transit-brakes.js
           node tools/test-live-blocked-state.js
           node tools/test-live-occupancy.js

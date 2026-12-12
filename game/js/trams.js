@@ -200,8 +200,12 @@ const Trams = (() => {
   }
 
   function update(dt) {
-    if(typeof SofiaLive!=='undefined'&&SofiaLive.beginSimulationFrame)SofiaLive.beginSimulationFrame(Date.now(),dt);
-    if(typeof SofiaLive!=='undefined'&&SofiaLive.commitPending)SofiaLive.commitPending(Date.now());
+    if(typeof SofiaLive!=='undefined'){
+      const now=Date.now();
+      SofiaLive.beginSimulationFrame?.(now,dt);
+      SofiaLive.commitPending?.(now);
+      SofiaLive.captureSimulationFrame?.();
+    }
     clock += dt;
     if(typeof Drivers!=='undefined'&&Drivers.refreshVehicleIndex)Drivers.refreshVehicleIndex();
     if (live && Date.now() - live.at > 90000) live = null;

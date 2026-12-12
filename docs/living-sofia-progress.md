@@ -5410,3 +5410,25 @@ and raised junction clears 6134 → 6402, but bus/tram rose 3299 → 3545.
 With tram headway as well, bus/tram rose to 3773 and clears fell to 5736.
 Neither experiment is included. Startup bus spacing and opposing rail
 traffic are still unresolved. No phase release.
+
+#### Phase 3 live clearance and frame history after 6bf7ac6
+
+The new test-live-frame-sweep.js reproduced x=10.41 instead of 10.40
+for the start of a 50 ms live movement. Capture accepted poses at the
+simulation boundary after staged feed commit and retain them for the next
+frame. Camera reads cannot replace this history. Registered in both workflows.
+The live occupancy adapter missed vehicle noses and rejected a clear adjacent
+lane. Shared the oriented rectangle check from Drivers via VehicleGeometry.
+Only a tram can replace a simulated tram with the same line number. An
+initial .04 admission margin incorrectly evicted a bus at a legal .02 gap
+in test-live-integration.js. Using the shared .006 body tolerance preserves
+the .04 movement buffer so approaching simulated vehicles stop first.
+
+All 31 live, tram, transit, traffic, bus and boarding-safety Node scripts
+passed (dist/sweeps). Re-ran tools/test-live-visual.py on the final code.
+The nine controlled Chromium stages recorded both opacities at 1 with no
+page errors or reported issues. Reviewed start.jpg and end.jpg in dist/sweeps.
+The bus and tram are solid on live arrival/retry and reappearance. The early
+bus was partly offscreen and the blocked fallback frame shows an empty road
+at the target. Stills cannot exclude transient disappearance or prove
+real-feed performance. Simulated fleet spacing and phase gates remain open.

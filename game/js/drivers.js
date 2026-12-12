@@ -1325,17 +1325,8 @@ const Drivers = (() => {
     const lights=base.lights.map(light=>({...light,s:leadLength+light.s}));
     return {id,num:base.num,kind:base.kind,pts:compact,len:cum.at(-1),cum,stops,lights,linkedRoute:base};
   }
-  function vehicleFootprintsOverlap(kindA,a,kindB,b,pad=.006){
-    const A=VehicleGeometry.size(kindA),B=VehicleGeometry.size(kindB),axes=[
-      [Math.cos(a.ang),Math.sin(a.ang)],[ -Math.sin(a.ang),Math.cos(a.ang)],
-      [Math.cos(b.ang),Math.sin(b.ang)],[ -Math.sin(b.ang),Math.cos(b.ang)]
-    ],dx=b.x-a.x,dy=b.y-a.y;
-    for(const [x,y] of axes){
-      const ra=A.l*Math.abs(x*Math.cos(a.ang)+y*Math.sin(a.ang))+A.w*Math.abs(-x*Math.sin(a.ang)+y*Math.cos(a.ang));
-      const rb=B.l*Math.abs(x*Math.cos(b.ang)+y*Math.sin(b.ang))+B.w*Math.abs(-x*Math.sin(b.ang)+y*Math.cos(b.ang));
-      if(Math.abs(dx*x+dy*y)>ra+rb+pad)return false;
-    }
-    return true;
+  function vehicleFootprintsOverlap(...args){
+    return VehicleGeometry.vehicleFootprintsOverlap(...args);
   }
   function legalReverseRun(path){
     const reverse=path.pts.slice().reverse(),runs=busRuns(reverse);
