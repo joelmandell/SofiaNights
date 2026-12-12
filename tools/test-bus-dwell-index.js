@@ -17,6 +17,7 @@ for(let i=0;i<5;i++){
   assert.equal(rows.length,1);
   assert.deepEqual(rows[0].p,p,'following traffic saw a stale kerb offset during dwell');
   assert.equal(b.s,stop.s);
+  assert.equal(b.waitReason,"dwell");
 }
 const end=Drivers.placeBus(b);
 assert(Math.hypot(end.x-start.x,end.y-start.y)>.01,'fixture never pulled toward the kerb');

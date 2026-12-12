@@ -31,6 +31,7 @@ for(const r of paths){
   assert(Drivers.phase(e.sig,e.dx,e.dy,red).red);
   Drivers.__tickOfflineBus(.05,{g:{vt:red},networkTrams:[],nearPeds:()=>[]});
   assert.equal(b.s,stopLine,r.id+' moved on red');
+  assert.equal(b.waitReason,"signal");
   const target=next.s+body;
   for(let j=0;j<640&&b.s<target;j++){
    Drivers.__tickOfflineBus(.05,{g:{vt:start+j*.05},networkTrams:[],nearPeds:()=>[]});

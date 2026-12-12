@@ -33,11 +33,11 @@ function queueContext(car,p=Drivers.place(car)){
 }
 // Retain the first stationary frame, before followers obscure the
 // original approach. Do not query or renew junction reservations here.
-const busEpisodes=new Map(),longBusHolds=[];
+const busEpisodes=new Map(),longBusHolds=[],busWaitSeconds={};
 function busContext(b){
  const p=Drivers.placeBus(b);
  return {time:g.vt,x:p.x,y:p.y,route:b.r.id,s:b.s,dir:b.dir,
-  dwell:b.wait||0,layover:b.layover||0,transition:!!b.transitionBlocked,
+  reason:b.waitReason||null,dwell:b.wait||0,layover:b.layover||0,transition:!!b.transitionBlocked,
   claims:[...b.junctions||[]],nearby:queueContext(b,p)};
 }
 function sample(){
@@ -101,8 +101,10 @@ for(let step=0;step<seconds*20;step++){
   row.onRoadHold=!inactive&&distance===row.distance?(row.onRoadHold||0)+.05:0;
   if(!row.onRoadHold)busEpisodes.delete(b.id);
   else {
-   if(!busEpisodes.has(b.id))busEpisodes.set(b.id,{id:b.id,start:busContext(b)});
+   if(!busEpisodes.has(b.id))busEpisodes.set(b.id,{id:b.id,start:busContext(b),waitSeconds:{}});
    const episode=busEpisodes.get(b.id);
+   const reason=b.waitReason||'unclassified';
+   for(const table of [episode.waitSeconds,busWaitSeconds])table[reason]=(table[reason]||0)+.05;
    episode.seconds=row.onRoadHold;
    if(!episode.atMinute&&row.onRoadHold>=60-1e-8){
     episode.atMinute=busContext(b);
@@ -135,7 +137,11 @@ if(Object.values(railContacts).reduce((a,b)=>a+b,0)!==(totals['tram-tram']||0))t
 const trips=[...busProgress.values()];
 const heldIds=new Set(longBusHolds.map(e=>e.id));
 if(heldIds.size!==trips.filter(b=>b.longestOnRoad>=60-1e-8).length)throw Error('Bus hold accounting mismatch');
-return {seconds,buses:{departures:trips.length,
+for(const e of longBusHolds){
+ const total=Object.values(e.waitSeconds).reduce((a,b)=>a+b,0);
+ if(Math.abs(total-e.seconds)>1e-6)throw Error('Missing bus hold time for '+e.id);
+}
+return {seconds,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  travelTiles:trips.reduce((n,b)=>n+b.distance,0),
  inactiveSeconds:trips.reduce((n,b)=>n+b.inactive,0),
  heldOnRoad60s:trips.filter(b=>b.longestOnRoad>=60-1e-8).length,

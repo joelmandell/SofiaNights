@@ -28,9 +28,13 @@ const pose=Drivers.placeBus(bus),ux=Math.cos(pose.ang),uy=Math.sin(pose.ang);
 const pedestrian={x:pose.x+ux*.15,y:pose.y+uy*.15,state:'walk',gone:false,boarding:false};
 R.nearPeds=()=>[pedestrian];Drivers.__tickOfflineBus(.05,R);
 assert.equal(bus.s,1,'bus moved through a pedestrian in its swept corridor');
+assert.equal(bus.waitReason,'crossing');
+assert.equal(Drivers.diagnostics().busWaits.crossing,1);
 assert.equal(bus.braking,true,'bus did not publish braking state for its blocked movement');
 R.nearPeds=()=>[];Drivers.__tickOfflineBus(.05,R);
 assert(bus.s>1,'bus did not resume after the corridor cleared');
+assert.equal(bus.waitReason,null);
+assert.deepEqual(Drivers.diagnostics().busWaits,{});
 assert.equal(bus.braking,false,'bus retained brake lamps after resuming');
 
 const root=path.resolve(__dirname,'../game/js');

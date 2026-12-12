@@ -694,7 +694,10 @@ const Drivers = (() => {
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
-    if(tramConflictsMovement(node,movement,R,clearSeconds))return false;
+    if(tramConflictsMovement(node,movement,R,clearSeconds)){
+      if(event)actor.approachBlock='rail-crossing';
+      return false;
+    }
     return claimJunction(actor,node,remain+body+.22,movement);
   }
   function downstreamSpace(node,dx,dy,clearance,actor){
@@ -1093,7 +1096,9 @@ const Drivers = (() => {
     for(const s of signals){const p=phase(s,s.dx,s.dy,clock);t[p.green?'green':p.amber?'amber':'red']++;}
     const parked=fleet.filter(c=>c.parking?.phase==='parked').length;
     const queuedCars=fleet.filter(c=>c.stuck>.5&&!c.parking&&c.waitReason).length;
-    return {cars:fleet.length,targetCars:desiredCars,buses:visible.length,liveBuses:live,staleBuses:stale,simBuses:sim,
+    const busWaits={};
+    for(const b of visible)if(b.waitReason)busWaits[b.waitReason]=(busWaits[b.waitReason]||0)+1;
+    return {busWaits,cars:fleet.length,targetCars:desiredCars,buses:visible.length,liveBuses:live,staleBuses:stale,simBuses:sim,
       parking:{bays:parkingByEdge.size,parked,...parkingStats},
       throughput:{...networkStats,queuedCars},
       recovery:{...recoveryStats},transitRecovery:{...transitRecoveryStats},
@@ -2114,15 +2119,19 @@ const Drivers = (() => {
   }
 
   function reserveBusApproach(bus,events,index,body,R,t){
+    bus.approachBlock=null;
     const first=events[index],held=activeJunction(junctionId(first.node));
     if(held?.actor===bus)return true;
-    if(!closeSignalWindowClear(events,index,bus,t))return false;
+    if(!closeSignalWindowClear(events,index,bus,t)){bus.approachBlock='signal-window';return false;}
     const group=[];
     for(let i=index;i<events.length;i++){
       const e=events[i];if(e.s-first.s>body*2+.22)break;
       if(!group.some(q=>junctionId(q.node)===junctionId(e.node)))group.push(e);
     }
-    for(const e of group)if(!downstreamSpace(e.node,e.dx,e.dy,body+.22,bus)||!downstreamJunctionSpace(bus,e.node,e.dx,e.dy,body+.22,R))return false;
+    for(const e of group){
+      if(!downstreamSpace(e.node,e.dx,e.dy,body+.22,bus)){bus.approachBlock='downstream';return false;}
+      if(!downstreamJunctionSpace(bus,e.node,e.dx,e.dy,body+.22,R))return false;
+    }
     // The approach tangent can point across the exit on a bend. Check
     // the actual release pose against vehicles queued on the outgoing leg.
     for(const event of group){
@@ -2132,7 +2141,7 @@ const Drivers = (() => {
         placeBus({...bus,r:bus.r.returnPath,s:s-bus.r.len,bay:0}):placeBus({...bus,s,bay:0});
       for(const q of nearbyVehicles(exit.x,exit.y,body+.2)){
         if(q.actor===bus||!followsSameDirection(q.p,exit.ux,exit.uy))continue;
-        if(vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP))return false;
+        if(vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP)){bus.approachBlock='downstream';return false;}
       }
     }
     const prior=new Set(bus.junctions||[]);
@@ -2248,12 +2257,14 @@ const Drivers = (() => {
     const represented=representedBusServices(liveRoadTransit());
     for(let i=0;i<buses.length;i++){
       const b=buses[i];
+      b.waitReason=null;
       b.turn=busTurnIntent(b);b.blink=b.turn?(clock*2%1):0;b.braking=false;
       const covered=represented.has(busServiceKey(b))&&!hasPassengerActivity(b);
       if(covered)releaseJunction(b);
       if(b.retired){
         b.turn=0;b.blink=0;b.braking=false;
         if(!b.servicePath)continue;
+        b.waitReason=b.transitionBlocked?'return':b.fadeRemaining>0?'terminal':'dispatch';
         if(b.transitionBlocked){
           if(returnPoseAvailable(b,R))startPendingReturn(b);
           if(!covered)moveIndexedVehicle(b,'bus',placeBus(b));
@@ -2283,6 +2294,7 @@ const Drivers = (() => {
       if(b.fadeInRemaining>0)b.fadeInRemaining=Math.max(0,b.fadeInRemaining-dt);
       if(b.layover>0){
         b.turn=0;b.blink=0;b.braking=true;
+        b.waitReason='layover';
         b.stopProfileSpeed=0;
         b.layover=Math.max(0,b.layover-dt);
         if(b.layover===0){
@@ -2303,6 +2315,7 @@ const Drivers = (() => {
       if(bayStep&&(!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),BAY*Math.abs(bayStep))))
         b.bay+=bayStep;
       if(b.wait>0){
+        b.waitReason='dwell';
         b.stopProfileSpeed=0;
         // The kerb offset keeps changing during dwell. Publish it before
         // following vehicles query the index in this same substep.
@@ -2338,6 +2351,7 @@ const Drivers = (() => {
       const current=placeBus(b),ux=current.ux??Math.cos(current.ang),uy=current.uy??Math.sin(current.ang);
       if(distance>0&&pedestrianClaimBlocksVehicle(b,b.kind,current,distance))distance=0;
       if(R&&R.nearPeds)distance=pedestrianClearanceDistance(current.x,current.y,ux,uy,distance,R.nearPeds(current.x+ux*.35,current.y+uy*.35,.7));
+      if(distance<desiredDistance)b.waitReason='crossing';
       for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8)){
         if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
         // Measure the lane gap along the shared tangent on bends. Using
@@ -2346,7 +2360,10 @@ const Drivers = (() => {
         const ax=ux+(q.p.ux??Math.cos(q.p.ang)),ay=uy+(q.p.uy??Math.sin(q.p.ang));
         const norm=Math.hypot(ax,ay),along=(dx*ax+dy*ay)/norm,cross=Math.abs(dy*ax-dx*ay)/norm;
         const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
-        if(along>0&&along<1.6&&cross<width){distance=Math.min(distance,Math.max(0,along-gapFor('bus',q.kind)));stop=null;}
+        if(along>0&&along<1.6&&cross<width){
+          const room=Math.max(0,along-gapFor('bus',q.kind));
+          if(room<distance){distance=room;b.waitReason='queue';}
+        }
       }
       for(let i=0;i<b.r.stops.length;i++){
         const st=b.r.stops[i],d=(st.s-b.s)*b.dir;
@@ -2365,14 +2382,18 @@ const Drivers = (() => {
         if(d>=-1e-6&&d<distance){
           const red=event.sig&&mustStopSignal(event.sig,event.dx*b.dir,event.dy*b.dir,t,b.v,d);
           if(red||(!covered&&!reserveBusApproach(b,junctionEvents,eventIndex,body,R,t))){
+            b.waitReason=red?'signal':b.approachBlock||'junction';
             distance=Math.max(0,d);stop=null;
           }
         }
       }
       const beforeTram=distance,tramDistance=tramClearance(b.kind,current,distance,R,d=>placeBus({...b,s:b.s+d*b.dir}));
-      if(tramDistance<beforeTram){distance=tramDistance;stop=null;}
+      if(tramDistance<beforeTram){distance=tramDistance;stop=null;b.waitReason='tram';}
       const liveDistance=liveRoadClearance(b.kind,current,distance,d=>placeBus({...b,s:Math.max(0,Math.min(b.r.len,b.s+d*b.dir))}),b);
-      if(liveDistance<distance){distance=liveDistance;stop=null;}
+      if(liveDistance<distance){distance=liveDistance;stop=null;b.waitReason='live-traffic';}
+      // A coach creeping behind a leader can advance by micrometres as
+      // the kerb offset settles. Keep the queue visible below 0.02 tiles/s.
+      if(distance>dt*.02)b.waitReason=null;
       b.stopProfileSpeed=stop!==null?0:dt>0?desiredDistance/dt:speed;
       b.braking=b.stopProfileSpeed+1e-7<speed||distance+1e-7<desiredDistance;
       // Count only time where a tram actually prevents motion. Red-signal
