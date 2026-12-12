@@ -56,8 +56,22 @@ for(let i=0;i<=120;i++){
   }
   prior=p;
 }
-// An offset stationary coach still spans the following lane.
+// The two routes share a bend where the rear coach used to miss the
+// leader until it was already inside its footprint.
+const [six,eight]=['6:shape:qhsoos','8:shape:u4q8bw'].map(id=>Drivers.buses.find(b=>b.r.id===id));
 Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,six,eight);
+Object.assign(six,{s:31.05,bay:0,wait:0});
+Object.assign(eight,{s:58.266,bay:0,wait:3});
+for(let i=0;i<100;i++){
+  const before=six.s;
+  Drivers.__tickOfflineBus(.05,null);
+  assert(six.s>=before&&six.s-before<=six.v*.05+1e-8);
+  assert(!Drivers.__vehicleFootprintsOverlap(six.kind,Drivers.placeBus(six),eight.kind,Drivers.placeBus(eight)));
+  if(i===50)assert(six.braking&&six.s>31.3&&eight.wait>0);
+}
+assert(six.s>32&&eight.s>59,'both coaches resume after dwell');
+// An offset stationary coach still spans the following lane.
 const follower={...coach,s:12,bay:0,wait:0};
 Drivers.buses.splice(0,Drivers.buses.length,follower);
 const pose=Drivers.placeBus(follower);

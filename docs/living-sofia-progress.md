@@ -5945,3 +5945,22 @@ No off-road samples. Mixed traffic and tram conflicts still open.
 All 108 Node workflow tests passed in dist/r200/contracts. After SIGTERM
 at 107 results and confirmed process exit, the missing citizen cadence
 trial passed separately. No release or device measurements.
+
+#### Phase 3 shared heading through bus queues (partial)
+
+After adcabb2, classified the 4,853 bus/bus pair samples over 300s seeds
+0/1/5170/8099 by heading dot product. 847 of 971 following samples
+(dot > .85) clustered near (49,72). Trolleybus 6 could not see 8 ahead
+through the bend when testing only its own heading. Projecting onto the
+normalized sum of both headings gives a common lane direction. Added a
+100-step production brake, dwell and restart test. Reviewed four controlled
+Chromium frames dist/coachpairs/visual.jpg. Both trolleybuses stayed
+separate and resumed after dwell, no page errors.
+
+dist/corridor/holdbus-* → sharedbus-*. Following samples 971 → 94,
+all bus/bus 4,853 → 3,934, car/bus 4,713 → 4,593 and car/car 2,434 →
+2,249. Bus/tram 2,717 → 2,726, car/tram 8,555 → 8,556 and tram/tram
+unchanged. Junction clears 8,230 → 8,282 and bus travel 46,246 → 46,290.
+No off-road samples. Turning and opposing buses near (78,58), roundabout
+entries and mixed rail traffic remain open.
+All 108 Node workflow tests passed in dist/coachpairs/contracts. No release.

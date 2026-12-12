@@ -2128,7 +2128,11 @@ const Drivers = (() => {
       if(R&&R.nearPeds)distance=pedestrianClearanceDistance(current.x,current.y,ux,uy,distance,R.nearPeds(current.x+ux*.35,current.y+uy*.35,.7));
       for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8)){
         if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
-        const dx=q.p.x-current.x,dy=q.p.y-current.y,along=dx*ux+dy*uy,cross=Math.abs(-dx*uy+dy*ux);
+        // Measure the lane gap along the shared tangent on bends. Using
+        // only the follower heading can put the leader outside the lane.
+        const dx=q.p.x-current.x,dy=q.p.y-current.y;
+        const ax=ux+(q.p.ux??Math.cos(q.p.ang)),ay=uy+(q.p.uy??Math.sin(q.p.ang));
+        const norm=Math.hypot(ax,ay),along=(dx*ax+dy*ay)/norm,cross=Math.abs(dy*ax-dx*ay)/norm;
         const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
         if(along>0&&along<1.6&&cross<width){distance=Math.min(distance,Math.max(0,along-gapFor('bus',q.kind)));stop=null;}
       }
