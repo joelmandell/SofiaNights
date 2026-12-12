@@ -6340,3 +6340,26 @@ to 2017, junction clears 8166 to 8268. No off-road samples. 159 on-road
 60s bus waits unchanged. Bus/bus 2872 to 2939, car/tram 6904 to 6985
 and bus/tram 3159 to 3217 need further work. Next inspect adjoining
 short segments around (30,40) and remaining road contacts. No release.
+
+#### Phase 3 Garibaldi Square bend (2ed1918, partial)
+
+Five overlapping source variants now use an inferred two-track curve.
+Common vertices and samples keep adjoining segments continuous and let
+the mesh builder deduplicate the shared section. Unchanged source data,
+endpoints and stop distances. Rejected a first mapping with a .56 speed
+ratio on a short segment. Final .01-tile probes across 12 approaches
+in both directions measured .80–1.04 rounded, with heading changes
+under .01 radians. The central platform has 30,200 passing checks for
+ten paths. Two routes whose marker lies near the far turnout participate
+in motion checks only. All 108 quality workflow Node scripts passed
+(dist/chain/contracts). Reviewed six offline Chromium frames in
+dist/chain/view.jpg. Two staged line 8 trams approached, dwelled side
+by side and departed without visible contact. No page errors. Road actors
+excluded in that fixture.
+
+Four 300s runs (0,1,5170,8099), dist/corridor/chain-* vs north-*.
+Tram/tram samples 12970 to 11806, car/tram 6985 to 6874, bus/tram 3217
+to 3198, car/bus 2017 to 1975, bus/bus 2939 to 2889. No off-road samples.
+60s bus waits 159 to 158. Car/car rose 1144 to 1195, junction clears
+8268 to 8250. Remaining opposing contacts around (5,40) and (40,55)
+and mixed road delays need work. No phase signoff or release.
