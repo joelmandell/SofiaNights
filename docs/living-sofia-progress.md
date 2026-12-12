@@ -5255,3 +5255,24 @@ Matched 300 s replay against 32a1b8c (dist/direct/results.json) retained
 sampled off-road poses. Two near-reversals on lines 5 and 94 at (68.236,
 50.058) still need a directed detour. The local connector rejected the
 shortcut there. Startup overlaps and the earlier flow deficit remain open.
+
+#### Directed detour trial for lines 5 and 94 (12 December 2026)
+
+Local trial/terminal-detour commit e0c5e58 retains the candidate and tests.
+A forward departure via way 53562667 and a bounded directed search found
+a circuit of 85.02 tiles. Its first straight-line trial failed clearance
+at (38.84,65.28). Rounding the turns and blending lane tangents reduced
+peak jumps at .001 tile spacing from .0301 to .00214 tile. Both full
+detours passed clearance, forward progress and continuity tests. Traffic,
+identities, boarding safety, citizen bus journey and bus signals passed.
+
+Hold out of phase3/living-traffic. Matched 300 s replay, 34c17be vs
+dist/detour/final.json, gave bus/bus samples 4775 → 4154 and car travel
+7941.98 → 7977.08, but car/bus 1504 → 1553, bus/tram 834 → 876, car/tram
+1771 → 1778 and past-line red samples 88 → 93. No sampled off-road poses.
+Chromium stills in dist/detour show the controlled line 94 bus solid but
+overlapping at the manually placed junction pose. Five other buses were
+within one tile at s=2.2, including N981 and N982 sharing geometry.
+This placement bypasses traffic movement and cannot establish a natural
+collision. Investigate shared-shape spacing and junction entry before
+reconsidering the detour. The two reversals remain open on the phase branch.
