@@ -32,5 +32,43 @@ for(const num of ['3','4']){
  }
  assert(reverse,'tram did not roll back');
 }
+// Check exact ties at branches as well as positions between tracks.
+const rails=RailGeometry.edges();
+for(const [x,y] of rails.flatMap(e=>[e.a,e.b]).concat(Array.from({length:500},()=>[Math.random()*GRID,Math.random()*GRID]))){
+ let expected=null,d=Infinity;
+ for(const e of rails){
+  const t=Math.max(0,Math.min(e.len,(x-e.a[0])*e.dx+(y-e.a[1])*e.dy));
+  const px=e.a[0]+t*e.dx,py=e.a[1]+t*e.dy,dist=Math.hypot(x-px,y-py);
+  if(dist<d){d=dist;expected={x:px,y:py,d,ux:e.dx,uy:e.dy,side:((x-px)*e.nx+(y-py)*e.ny)<0?-1:1};}
+ }
+ assert.deepEqual(RailGeometry.nearest(x,y),expected);
+}
+const checked=new Set();
+let pairedSamples=0;
+for(const route of Trams.routes)for(const path of route.paths)for(const [i,track] of path.tracks.entries()){
+ if(!track||checked.has(track.run))continue;
+ checked.add(track.run);
+ const start=path.cum[i],end=path.cum[i+1];
+ for(const dir of [-1,1]){
+  let last;
+  for(let s=start;s<end;s+=.02){
+   const p=Trams.__pointAt(path,s,dir);
+   assert(RailGeometry.nearest(p.x,p.y).d<.002,'tram left rendered rails');
+   if(last){
+    assert(Math.hypot(p.x-last.x,p.y-last.y)<.022,'turnout jumped');
+    assert(p.dx*last.dx+p.dy*last.dy>Math.cos(.06),'turnout snapped');
+   }
+   if(s-start>3.1&&end-s>3.1){
+    const q=Trams.__pointAt(path,s,-dir);
+    assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',{...p,ang:Math.atan2(p.dy,p.dx)},
+      'tram',{...q,ang:Math.atan2(q.dy,q.dx)}),'opposing cars share a running track');
+    pairedSamples++;
+   }
+   last=p;
+  }
+ }
+}
+assert(checked.size>=8&&pairedSamples>1000);
+console.log({pairedSamples});
 console.log({steps,maxTurnDegrees:maxTurn*180/Math.PI});
 `)(assert);

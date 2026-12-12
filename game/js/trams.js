@@ -52,7 +52,9 @@ const Trams = (() => {
     for (let i = 1; i < pts.length; i++) {
       cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     }
-    return { pts, cum, len: cum[cum.length - 1] };
+    const tracks=typeof RailGeometry!=='undefined'&&RailGeometry.runningSegment?
+      pts.slice(1).map((b,i)=>RailGeometry.runningSegment(pts[i],b)):null;
+    return { pts, cum, tracks, len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -165,7 +167,7 @@ const Trams = (() => {
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
           if(s<0||s>tr.path.len)continue;
-          const p=pointAt(tr.path,s),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
+          const p=pointAt(tr.path,s,tr.dir),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
           let clear=true;
           for(let x=bx-1;x<=bx+1&&clear;x++)for(let y=by-1;y<=by+1&&clear;y++){
             for(const q of cells.get(x+','+y)||[]){
@@ -183,19 +185,19 @@ const Trams = (() => {
   /* Transit coverage is a property of the map, never of player expansion. */
   fit(0, GRID);
 
-  // The coach follows the chord between its bogies. Leave the centre
-  // on the source path and use the same heading for clearance and drawing.
-  function pointAt(path,s){
-    const p=samplePath(path,s);
+  // The coach follows the chord between its bogies. Keep its centre
+  // on the directional running track and use the same heading for clearance and drawing.
+  function pointAt(path,s,dir=0){
+    const p=samplePath(path,s,dir);
     if(typeof VehicleGeometry==='undefined')return p;
     // Common nominal spacing across the .62–.64 profile range.
     const axle=VehicleGeometry.size('tram').l*.63;
-    const a=samplePath(path,s-axle),b=samplePath(path,s+axle);
+    const a=samplePath(path,s-axle,dir),b=samplePath(path,s+axle,dir);
     const x=b.x-a.x,y=b.y-a.y,len=Math.hypot(x,y);
     if(len>1e-6){p.dx=x/len;p.dy=y/len;}
     return p;
   }
-  function samplePath(path, s) {
+  function samplePath(path, s,dir=0) {
     const cum = path.cum;
     s = s < 0 ? 0 : s > path.len ? path.len : s;
     let lo = 0, hi = cum.length - 1;
@@ -205,6 +207,12 @@ const Trams = (() => {
     }
     const seg = Math.max(1e-6, cum[hi] - cum[lo]);
     const t = (s - cum[lo]) / seg;
+    const rail=dir&&path.tracks?.[lo];
+    if(rail){
+      const {run,forward}=rail;
+      const [x,y]=RailGeometry.trackPoint(run,forward?t:1-t,forward?dir:-dir);
+      return {x,y,dx:forward?run.e.dx:-run.e.dx,dy:forward?run.e.dy:-run.e.dy};
+    }
     const [ax, ay] = path.pts[lo], [bx, by] = path.pts[hi];
     return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: (bx - ax) / seg, dy: (by - ay) / seg };
   }
@@ -224,7 +232,7 @@ const Trams = (() => {
     const served=new Set(visibleObservations().map(t=>String(t.num)));
     for(const tr of fleet){
       if(served.has(String(tr.route.num)))continue;
-      const p=pointAt(tr.path,tr.s);
+      const p=pointAt(tr.path,tr.s,tr.dir);
       const key=Math.floor(p.x/2)+','+Math.floor(p.y/2);
       if(!cells.has(key))cells.set(key,[]);
       cells.get(key).push({tr,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
@@ -277,7 +285,7 @@ const Trams = (() => {
     if(typeof Drivers!=='undefined'&&Drivers.liveRoadClearance&&travel>0){
       const p=before,ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
       const safe=Drivers.liveRoadClearance('tram',{x:p.x,y:p.y,ang},travel,d=>{
-        const q=pointAt(tr.path,tr.s+d*tr.dir);return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
+        const q=pointAt(tr.path,tr.s+d*tr.dir,tr.dir);return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
       },tr);
       if(safe<travel-1e-8)tr.clearanceBlocked=true;
       travel=Math.min(travel,safe);
@@ -321,12 +329,12 @@ const Trams = (() => {
     // Keep the fallback fleet moving even while the live feed is available.
     const cells=typeof VehicleGeometry!=='undefined'?railTraffic():null;
     for(const tr of fleet){
-      const before=pointAt(tr.path,tr.s),dir=tr.dir,s=tr.s,sign=tr.bodySign||1;
+      const before=pointAt(tr.path,tr.s,tr.dir),dir=tr.dir,s=tr.s,sign=tr.bodySign||1;
       advance(tr,dt,cells,before);
       if(tr.s===s&&tr.dir===dir)continue;
       // Switch cabs at a reversal. Lamps follow travel while the body
       // keeps its orientation and the wheels roll back continuously.
-      const p=pointAt(tr.path,tr.s);
+      const p=pointAt(tr.path,tr.s,tr.dir);
       tr.bodySign=(p.dx*before.dx+p.dy*before.dy)*tr.dir*dir<0?-sign:sign;
       // The rectangular sweep is unchanged by swapping its ends. Avoid
       // interpolating a fictitious half-turn through the neighbouring lane.
@@ -343,7 +351,7 @@ const Trams = (() => {
     const out=[...real];
     for (const tr of fleet) {
       if(served.has(String(tr.route.num)))continue;
-      const p = pointAt(tr.path, tr.s);
+      const p = pointAt(tr.path,tr.s,tr.dir);
       const snapshot={
         id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
         num: tr.route.num, color: tr.route.color, name: tr.route.name,

@@ -6060,3 +6060,28 @@ Four 300s replays twoway-* vs recover-* (0,1,5170,8099) reduced car/car
 8850 → 8284. Bus/tram increased 2823 → 2888, 60s holds 159 → 162,
 junction clears 8466 → 8333. No off-road samples. One-way lanes, rail
 conflicts and long waits remain open. No phase release.
+
+#### Phase 3 — Directional running tracks after 689720f
+
+Source GTFS remains unchanged. Four inferred track pairs on long, mutually
+matched parallel segments now use separate right-hand running lines with
+smooth turnout connections to source endpoints. Trams use those positions
+for spawn, following, sweep and snapshots. Both views use the same rails,
+and WebGL wires follow them. Rejected broader pairing that caused a van
+contact at Vasil Levski, and a symmetric widening that crowded N4. The
+final rule preserves the more heavily shared side. A static bounds tree
+accelerates nearest-track queries. Local Node comparison of 6338 probes
+returned identical answers, 455ms scan vs 56ms tree under load, no FPS claim.
+
+All 108 Node workflow contracts passed in dist/railindex/contracts.
+test-tram-curves adds indexed query parity, continuity and 5862 opposing
+midsection comparisons. Inspected four staged Chromium frames with two
+moving TM32 cars passing on separate rails, dist/railbias/view.jpg, no
+page errors. Capture predates the equivalent nearest-query optimization.
+The earlier railbias replay was terminated without summaries. Complete
+300s seeds 0/1/5170/8099 in dist/corridor/railindex-* vs twoway-* reduced
+tram/tram samples 19724 → 19492, car/tram 8284 → 7614, car/bus 3565 →
+3358, car/car 1943 → 1847. Bus/tram 2888 → 2990, bus/bus 2979 → 3050,
+60s holds 162 → 173, junction clears 8333 → 8223. No off-road samples.
+Remaining opposing contacts include overlapping unpaired source variants
+(TM55 near x4 y52) and congested platforms. No phase signoff or release.

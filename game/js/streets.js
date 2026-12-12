@@ -260,7 +260,7 @@ const RailGeometry = (() => {
   let cache=null;
   function build(raw){
     const joints=new Map(),edges=[],seen=new Set();
-    const key=p=>Math.round(p[0]*1000)+','+Math.round(p[1]*1000);
+    const key=keyOf;
     for(const [a0,b0] of raw){
       const clipped=StreetGeometry.clip(a0,b0,0,0,GRID,GRID);
       if(!clipped)continue;
@@ -285,17 +285,133 @@ const RailGeometry = (() => {
     for(const e of edges){e.na=normal(e,e.ka);e.nb=normal(e,e.kb);}
     return edges;
   }
-  function edges(){return cache||(cache=build(typeof TRAM_RAILS==='undefined'?[]:TRAM_RAILS));}
-  function nearest(x,y){
-    let best=null,dist=Infinity;
-    for(const e of edges()){
-      const t=Math.max(0,Math.min(e.len,(x-e.a[0])*e.dx+(y-e.a[1])*e.dy));
-      const px=e.a[0]+t*e.dx,py=e.a[1]+t*e.dy,d=Math.hypot(x-px,y-py);
-      if(d<dist){dist=d;best={x:px,y:py,d,ux:e.dx,uy:e.dy,side:((x-px)*e.nx+(y-py)*e.ny)<0?-1:1};}
+  function sourceEdges(){return cache||(cache=build(typeof TRAM_RAILS==='undefined'?[]:TRAM_RAILS));}
+  // GTFS shapes are quantized. Pair only coextensive, nearly parallel
+  // runs. Infer two running tracks with body clearance, tapering to the
+  // original endpoints before any branch, platform loop or reversal.
+  const keyOf=p=>Math.round(p[0]*1000)+','+Math.round(p[1]*1000);
+  let paired,tracks;
+  const turnoutLength=3,turnoutSteps=12;
+  function runningTracks(){
+    if(tracks)return tracks;
+    paired=new Map();tracks=[];
+    const candidates=sourceEdges().filter(e=>e.len>=8);
+    for(const e of candidates){
+      let mate=null,score=Infinity;
+      for(const f of candidates){
+        if(e===f||Math.abs(e.dx*f.dx+e.dy*f.dy)<.999)continue;
+        const forward=e.dx*f.dx+e.dy*f.dy>0;
+        const a=forward?f.a:f.b,b=forward?f.b:f.a;
+        const d=Math.max(Math.hypot(a[0]-e.a[0],a[1]-e.a[1]),Math.hypot(b[0]-e.b[0],b[1]-e.b[1]));
+        if(d>.55||d>=score)continue;
+        const side=(p,q)=>(p[0]-q[0])*e.nx+(p[1]-q[1])*e.ny;
+        const u=side(a,e.a),v=side(b,e.b);
+        if(u*v<=0||Math.min(Math.abs(u),Math.abs(v))<.20||Math.max(Math.abs(u),Math.abs(v))>.40)continue;
+        mate={a,b,edge:f,sign:Math.sign(u),half:Math.max(.17,Math.abs(u+v)/4)};score=d;
+      }
+      if(!mate)continue;
+      const run={e,mate};
+      paired.set(e.ka+'|'+e.kb,run);
     }
+    for(const [key,{e,mate}] of paired){
+      const f=mate.edge;
+      const reverse=paired.get(f.ka+'|'+f.kb);
+      if(reverse?.mate.edge!==e)paired.delete(key);
+      else mate.half=Math.max(mate.half,reverse.mate.half);
+    }
+    // When multiple services share one side of the alignment, retain
+    // that rail and expand the less constrained side for passing room.
+    for(const {e,mate} of paired.values()){
+      const f=mate.edge;
+      const count=q=>candidates.filter(o=>Math.abs(o.dx*q.dx+o.dy*q.dy)>.999&&
+        StreetGeometry.distance(o,(q.a[0]+q.b[0])/2,(q.a[1]+q.b[1])/2)<.09).length;
+      mate.bias=Math.sign(count(f)-count(e));
+    }
+    const raw=[];
+    for(const e of sourceEdges()){
+      const run=paired.get(e.ka+'|'+e.kb);
+      if(!run){raw.push([e.a,e.b]);continue;}
+      // Include both turnout paths. The two sources share the same
+      // central rails, so only draw their common section once.
+      const taper=turnoutLength/Math.min(e.len,run.mate.edge.len);
+      for(const side of [-1,1]){
+        for(const end of [0,1]){
+          let a=end?e.b:e.a;
+          for(let i=1;i<=turnoutSteps;i++){
+            const t=taper*i/turnoutSteps;
+            const b=trackPoint(run,end?1-t:t,side);
+            raw.push([a,b]);a=b;
+          }
+        }
+        if(side===-run.mate.sign)raw.push([trackPoint(run,taper,side),trackPoint(run,1-taper,side)]);
+      }
+    }
+    tracks=build(raw);
+    return tracks;
+  }
+  function trackPoint(run,t,side){
+    const {e,mate}=run;
+    const x=e.a[0]+t*(e.b[0]-e.a[0]),y=e.a[1]+t*(e.b[1]-e.a[1]);
+    const vx=mate.a[0]+t*(mate.b[0]-mate.a[0])-x;
+    const vy=mate.a[1]+t*(mate.b[1]-mate.a[1])-y;
+    const f=mate.edge,sign=e.dx*f.dx+e.dy*f.dy>0?1:-1;
+    const nx=e.nx+sign*f.nx,ny=e.ny+sign*f.ny,n=Math.hypot(nx,ny);
+    const u=Math.min(1,Math.min(t,1-t)*Math.min(e.len,f.len)/turnoutLength);
+    const blend=u*u*(3-2*u);
+    const halfGap=Math.abs(vx*nx+vy*ny)/(2*n);
+    const offset=(side*mate.half-mate.bias*mate.sign*(mate.half-halfGap))/n;
+    return [x+blend*(vx*.5+offset*nx),y+blend*(vy*.5+offset*ny)];
+  }
+  function runningSegment(a,b){
+    runningTracks();
+    const ka=keyOf(a),kb=keyOf(b),forward=ka<kb;
+    const run=paired.get(forward?ka+'|'+kb:kb+'|'+ka);
+    return run?{run,forward}:null;
+  }
+  // Static bounds tree shared by walking, platform placement and live
+  // matching. Preserve source order on exact ties at a branch.
+  let root;
+  function branch(rows){
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for(const {e} of rows){
+      x0=Math.min(x0,e.a[0],e.b[0]);y0=Math.min(y0,e.a[1],e.b[1]);
+      x1=Math.max(x1,e.a[0],e.b[0]);y1=Math.max(y1,e.a[1],e.b[1]);
+    }
+    const node={x0,y0,x1,y1};
+    if(rows.length<=8){node.rows=rows;return node;}
+    const axis=x1-x0>y1-y0?0:1,mid=rows.length>>1;
+    rows.sort(({e:a},{e:b})=>(a.a[axis]+a.b[axis])-(b.a[axis]+b.b[axis]));
+    node.left=branch(rows.slice(0,mid));node.right=branch(rows.slice(mid));
+    return node;
+  }
+  function nearest(x,y){
+    if(!root)root=branch(runningTracks().map((e,i)=>({e,i})));
+    let best=null,dist=Infinity,index=Infinity;
+    function bound(n){
+      const dx=Math.max(n.x0-x,0,x-n.x1),dy=Math.max(n.y0-y,0,y-n.y1);
+      return dx*dx+dy*dy;
+    }
+    function visit(n){
+      if(!n.rows){
+        let a=n.left,b=n.right,da=bound(a),db=bound(b);
+        if(da>db){a=n.right;b=n.left;const tmp=da;da=db;db=tmp;}
+        if(da<=dist*dist+1e-10)visit(a);
+        if(db<=dist*dist+1e-10)visit(b);
+        return;
+      }
+      for(const {e,i} of n.rows){
+        const t=Math.max(0,Math.min(e.len,(x-e.a[0])*e.dx+(y-e.a[1])*e.dy));
+        const px=e.a[0]+t*e.dx,py=e.a[1]+t*e.dy,d=Math.hypot(x-px,y-py);
+        if(d<dist||(d===dist&&i<index)){
+          dist=d;index=i;
+          best={x:px,y:py,d,ux:e.dx,uy:e.dy,side:((x-px)*e.nx+(y-py)*e.ny)<0?-1:1};
+        }
+      }
+    }
+    visit(root);
     return best;
   }
-  return {build,edges,nearest,HALF_BED,GAUGE,RAIL};
+  return {build,edges:runningTracks,runningSegment,trackPoint,nearest,HALF_BED,GAUGE,RAIL};
 })();
 
 /* Shared visual and collision dimensions: half-length, half-width, height. */

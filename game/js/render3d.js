@@ -2308,6 +2308,15 @@ const Sofia3D = (() => {
      drawing where the eye can see them */
   function tramFurniture(x0, z0, x1, z1) {
     const wireY = .66;
+    // Contact wires follow the running rails, including turnouts.
+    // Keep pole spacing on the original long source segments.
+    for(const {a,b,nx:px,ny:py} of RailGeometry.edges()){
+      const mx=(a[0]+b[0])*.5,mz=(a[1]+b[1])*.5;
+      if(mx<x0||mx>=x1||mz<z0||mz>=z1)continue;
+      quad([a[0]+px*.009,wireY,a[1]+py*.009],[b[0]+px*.009,wireY,b[1]+py*.009],
+           [b[0]-px*.009,wireY,b[1]-py*.009],[a[0]-px*.009,wireY,a[1]-py*.009],
+           [0,1,0],TRAM_COL.wire,-.2);
+    }
     for (const edge of TRAM_RAILS) {
       const [a, b] = edge;
       if (Math.max(a[0], b[0]) < x0 - 1 || Math.min(a[0], b[0]) > x1 + 1) continue;
@@ -2318,10 +2327,6 @@ const Sofia3D = (() => {
       const len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
       const px = -uy, py = ux;
-      /* the contact wire, a thin dark line down the middle of the track */
-      quad([a[0] + px * .009, wireY, a[1] + py * .009], [b[0] + px * .009, wireY, b[1] + py * .009],
-           [b[0] - px * .009, wireY, b[1] - py * .009], [a[0] - px * .009, wireY, a[1] - py * .009],
-           [0, 1, 0], TRAM_COL.wire, -.2);
       /* a pole every six tiles, alternating sides, with a bracket reaching
          over the track the way Sofia's do */
       const step = 6;
