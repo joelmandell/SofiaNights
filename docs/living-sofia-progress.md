@@ -4827,3 +4827,15 @@ The full browser visual suite was also stopped after its software-WebGL canvas
 capture stalled in the Phase 2 bakery scene; earlier current-source starter 3D
 and pedestrian screenshots were captured and reviewed. This is not a passing
 full visual run.
+
+#### First-person arrow follow-up (12 December 2026; browser reproduction)
+
+Re-ran `python3 tools/test-walk-controls-visual.py` against the current source.
+Its production UI arrow moved 0.3469 tiles (8.67 m) in a 1.2-second forward
+hold with `blocked: false`; a 350 ms reverse tap moved 0.1877 tiles (4.69 m)
+over the following 1.5 seconds, also unblocked. The open-lane sustained hold
+moved 0.4669 tiles (11.67 m) in 1.5 seconds at the configured 10 m/s. The
+browser report had no page errors, and I reviewed
+`dist/arrow-controls-visual/held-forward.png`. This web check does not reproduce
+the reported long pauses; no further speed increase was made. It is Chromium
+software-WebGL evidence only, not Android input measurement.
