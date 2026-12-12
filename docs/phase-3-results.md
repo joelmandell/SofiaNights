@@ -4,6 +4,41 @@
 beta checkpoint and the unresolved gates. The published beta is a development
 snapshot, not a phase sign-off.
 
+## Current static network identity/integrity audit (12 December 2026; partial)
+
+`Drivers.identityDiagnostics()` and `node tools/test-traffic-units.js` now
+audit the production directed road graph without changing numeric runtime UIDs.
+The current generated graph has 1,372 junctions and 1,766 directed edges; every
+junction and edge has a unique stable ID, all endpoint adjacency references
+are consistent, and all edge geometry is finite and positive. The graph
+contains 1,128 one-way directed edges, 22 directed roundabout edges and 64
+weakly connected components. The 25 m/tile and game-time/visual-time contract
+also passes. These are source graph counts, not evidence that every component
+is correctly connected to the street network or that a route is reachable.
+
+The generated OSM header reports 2,299 street ways, 1,456 named ways, 9
+roundabout ways and 77 bus route relations; the generated bus stop table has
+67 records. `signals-data.js` records its OSM snapshot time as
+`2026-12-09T08:15:29Z`; the bus route-name mapping records the GTFS fetch time
+as `2026-12-09T08:27:05.179707+00:00`. The generated road file has no source
+extract date, and `tramroutes.js` has no feed snapshot timestamp, so those
+source dates cannot be verified from this checkout.
+
+Important audit gaps remain: `SOFIA_BUS` route IDs are constructed from
+route-array/run indexes; OSM route relation IDs are discarded by the generator.
+The road graph keys junctions by projected coordinate and the generated ways
+do not preserve bridge/tunnel/layer tags, so grade-separated crossings may be
+merged as junctions. `make-roads.py` also supplies class-based lane defaults
+when source `lanes` tags are absent without per-way provenance. Legal turn
+restrictions, disconnected-component causes, bus shape/stop membership and
+custom-road graph effects are not covered by this count-only audit. Do not
+mark the full network-audit item complete from these results.
+
+Focused verification: `node tools/test-traffic-units.js` passed with
+`badAdjacency=0`, `invalidPose=0`, 1,372/1,372 stable node IDs and 1,766/1,766
+unique stable edge IDs. The full route/reachability, grade-separation,
+turn-restriction, source-date and bus-run identity audit remains open.
+
 ## Baseline and release checkpoint
 
 - Development branch: `phase3/living-traffic`; pre-report documentation

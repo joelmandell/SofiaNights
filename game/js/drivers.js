@@ -11,7 +11,7 @@
 
 const Drivers = (() => {
   const LANE = 3.25 / 25;          // one lane, in tiles
-  const NODE = 1e5;                // endpoints are keyed to a centimetre
+  const NODE = 1e5;                // endpoint key precision: 0.00001 tile
   const KINDS = ['sedan', 'hatch', 'van', 'taxi', 'police', 'semi', 'sedan', 'hatch', 'van'];
   const COLS = ['#e8e4dc', '#b9bfc4', '#2f3a4a', '#c9483c', '#d9b23e', '#7d8288', '#dfe3e6', '#8f5a3c'];
 
@@ -837,10 +837,26 @@ const Drivers = (() => {
   }
   function identityDiagnostics(){
     if(!edges)build();
-    const edgeIds=(edges||[]).map(e=>e.stableId).filter(Boolean);
     const nodeRows=[...(nodes||new Map()).values()];
+    const graphEdges=edges||[],edgeIds=graphEdges.map(e=>e.stableId).filter(Boolean);
+    let badAdjacency=0,invalidPose=0,oneWay=0,roundabout=0;
+    for(const e of graphEdges){
+      if(!e.a.out.includes(e)||!e.b.incoming.includes(e))badAdjacency++;
+      if(![e.a.x,e.a.y,e.b.x,e.b.y,e.len,e.dx,e.dy].every(Number.isFinite)||e.len<=0)invalidPose++;
+      if(e.one){oneWay++;if(e.direction!=='forward'||graphEdges.includes(e.rev))badAdjacency++;}
+      if(e.round){roundabout++;if(e.direction!=='forward'||graphEdges.includes(e.rev))badAdjacency++;}
+    }
+    const seen=new Set();let weakComponents=0;
+    for(const first of nodeRows){
+      if(seen.has(first))continue;
+      weakComponents++;seen.add(first);const stack=[first];
+      while(stack.length){const n=stack.pop();for(const e of [...n.out,...n.incoming]){
+        const q=e.a===n?e.b:e.a;if(!seen.has(q)){seen.add(q);stack.push(q);}
+      }}
+    }
     return {nodes:nodeRows.length,nodesWithStableId:nodeRows.filter(n=>typeof n.stableId==='string'&&n.stableId.length>0).length,
-      edges:(edges||[]).length,edgesWithStableId:edgeIds.length,uniqueEdgeIds:new Set(edgeIds).size};
+      edges:graphEdges.length,edgesWithStableId:edgeIds.length,uniqueEdgeIds:new Set(edgeIds).size,
+      weakComponents,badAdjacency,invalidPose,oneWayEdges:oneWay,roundaboutEdges:roundabout};
   }
 
   /* Advance front-to-back, never push a car backwards to manufacture a

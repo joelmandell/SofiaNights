@@ -5074,8 +5074,35 @@ status. The walk controller now ends the current frame at reservation release,
 and the visual gate accepts either additional progress or already-completed
 arrival while retaining the full-distance requirement. Local
 `python3 tools/test-walk-crossing-visual.py` passed on Chromium SwiftShader with
-no page errors. The failed run did not publish an APK or create a tag; beta.13
-publication is pending a fresh complete workflow.
+no page errors. The first run ended without creating a tag or publishing an APK;
+the verified retry and final release are recorded immediately below.
 
 
 The beta.13 retry, hosted workflow [48938738036](https://github.com/joelmandell/SofiaNights/actions/runs/48938738036), passed all contracts, the full Chromium visual gate and signed APK verification, then published [v3.28.0-beta.13](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.13). Release tag and workflow source both resolve to `1dbd18afc95d34c4e879a7f0f9bc2a076df03d38`. Downloaded APK checksum verification passed: SHA-256 `d1dd500d9a972f57fa68d001883a4d5620d0cf32a2f390332c93d960c22ede45`. APK metadata reports `3.28.0-beta.13`, versionCode 67, and the existing signing certificate fingerprint `908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55`. Hosted browser visuals were Chromium/SwiftShader; no Android emulator or physical-device performance measurement was performed.
+
+#### Phase 3 static road graph identity and integrity audit (12 December 2026; partial)
+
+Added stable IDs to all generated graph nodes (`junction:<coordinate key>`) and
+edges (`osm:<way id>:segment:<index>:<direction>`), retaining the numeric UIDs
+used by existing runtime references. The maintained `Drivers.identityDiagnostics()`
+and `tools/test-traffic-units.js` now count unique identities, endpoint
+adjacency consistency, finite positive geometry, one-way and roundabout edges,
+and weak components. The production graph reports 1,372/1,372 uniquely
+identified junctions, 1,766/1,766 unique directed edge IDs, 0 adjacency/geometry
+failures, 1,128 one-way directed edges, 22 directed roundabout edges, and 64
+weak components. `node tools/test-traffic-units.js` passes.
+
+The audit also confirms specific remaining data gaps: bus IDs still derive from
+route/run array indexes; `roads.js` has no OSM source date; `tramroutes.js` has
+no snapshot date; road records omit bridge/tunnel/layer tags; per-way lane
+provenance is not retained although `make-roads.py` infers defaults; and cause
+analysis for the 64 components, route reachability and stop membership remain
+open. OSM signals date is `2026-12-09T08:15:29Z`; GTFS route-name mapping fetch
+time is `2026-12-09T08:27:05.179707+00:00`. These observations are recorded in
+`docs/phase-3-results.md`. This is a partial graph integrity slice, not the
+full network audit or Phase 3 completion.
+
+The beta.13 hosted source `1dbd18afc95d34c4e879a7f0f9bc2a076df03d38` and
+release [v3.28.0-beta.13](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.13)
+were verified in the prior section; the branch now also contains ledger-only
+follow-up commit `e0a2364`.

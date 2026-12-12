@@ -23,6 +23,10 @@ assert(identities.nodes>0&&identities.nodesWithStableId===identities.nodes,
   'production junctions must have stable coordinate identities');
 assert(identities.edges>0&&identities.edgesWithStableId===identities.edges&&identities.uniqueEdgeIds===identities.edges,
   'directed production road segments must have unique stable identities');
+assert(identities.badAdjacency===0&&identities.invalidPose===0,
+  'directed road edges must agree with endpoint adjacency and have finite positive geometry');
+assert(identities.oneWayEdges>0&&identities.roundaboutEdges>0&&identities.weakComponents>0,
+  'network audit must retain directed one-way and roundabout edge evidence');
 const renderFixture={g:game,peds:[],nearPeds:()=>[],networkTrams:[]};
 Drivers.__updateBuses(.05,renderFixture);
 const busRows=Drivers.buses;
