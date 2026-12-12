@@ -17,9 +17,11 @@ const WorldScale = Object.freeze({
   manualWalkMetresPerSecond:16, manualTapMetres:4,
   manualTapWalkMetresPerSecond:16, stepWalkMetresPerSecond:3.6,
   pedestrianMeshScale:.245,
-  // Blender foot-bone support intervals in the reviewed walk clips imply an
-  // average .84 model-unit body advance per animation cycle across 8 actors.
-  pedestrianGaitCycleModelUnits:.84,
+  // The foot-center travel across each planted half-cycle averages .5336
+  // normalized model units across the 36 shipped weighted pedestrian clips.
+  // Advancing the root by twice that span per full animation cycle keeps the
+  // foot planted in world space while the gait phase advances by distance.
+  pedestrianGaitCycleModelUnits:1.0672,
   vehicleHeightFactors:Object.freeze({sedan:1.1,hatch:1.08,taxi:1.1,police:1.1,van:1.20,semi:1.35,bus:1.85,trolleybus:1.85,tram:1}),
   toTiles(m){return m/this.metresPerTile;},
   toMetres(t){return t*this.metresPerTile;},

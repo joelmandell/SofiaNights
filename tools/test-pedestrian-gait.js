@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const source=fs.readFileSync(path.join(__dirname,'../game/js/util.js'),'utf8');
 const WorldScale=new Function(source+'\nreturn WorldScale;')();
 const base=WorldScale.pedestrianGaitCycleTiles();
-assert(Math.abs(base-.197568)<1e-9,`unexpected model-calibrated base stride: ${base}`);
+assert(Math.abs(base-.25100544)<1e-9,`unexpected stance-matched base stride: ${base}`);
 for(const h of [.94,1,1.08]){
   const stride=WorldScale.pedestrianGaitCycleTiles(h);
   const phase=WorldScale.pedestrianWalkPhase(stride,h);
