@@ -441,6 +441,16 @@ const Drivers = (() => {
         shape.halfLength+=lead/2;
       }
       const coach=movement?.coach;
+      // A departing simulated tram cannot re-enter the coach sweep
+      // while both bogies remain on the same straight. Even a stopped
+      // tram is safe here if its rear has already passed the whole box.
+      if(coach&&tram.source==='sim'&&tram.speed>0&&
+         tram.straightAhead>clearSeconds*tram.speed){
+        const along=(tram.x-coach.x)*tram.dx+(tram.y-coach.y)*tram.dy;
+        const across=Math.abs(Math.sin(coach.ang-pose.ang));
+        const extent=coach.halfLength*Math.abs(Math.cos(coach.ang-pose.ang))+coach.halfWidth*across;
+        if(along>extent+coach.pad+tramSize.l+.06)continue;
+      }
       if(coach&&tram.stopped&&Number.isFinite(tram.dwellRemaining)&&tram.dwellRemaining>=clearSeconds&&Math.abs(Math.cos(coach.ang-pose.ang))<.5){
         if(boxesOverlap(coach,coach,pose,shape))return true;
         continue;

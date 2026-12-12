@@ -190,16 +190,17 @@ const Trams = (() => {
   // The coach follows the chord between its bogies. Keep its centre
   // on the directional running track and use the same heading for clearance and drawing.
   function pointAt(path,s,dir=0){
-    const p=samplePath(path,s,dir);
+    const p=samplePath(path,s,dir,true);
     if(typeof VehicleGeometry==='undefined')return p;
     // Common nominal spacing across the .62–.64 profile range.
     const axle=VehicleGeometry.size('tram').l*.63;
+    if(p.straight)p.straight=Math.max(0,p.straight-axle);
     const a=samplePath(path,s-axle,dir),b=samplePath(path,s+axle,dir);
     const x=b.x-a.x,y=b.y-a.y,len=Math.hypot(x,y);
     if(len>1e-6){p.dx=x/len;p.dy=y/len;}
     return p;
   }
-  function samplePath(path, s,dir=0) {
+  function samplePath(path, s,dir=0,centre=false) {
     const cum = path.cum;
     s = s < 0 ? 0 : s > path.len ? path.len : s;
     let lo = 0, hi = cum.length - 1;
@@ -213,7 +214,8 @@ const Trams = (() => {
     if(rail){
       const {run,forward}=rail;
       const [x,y]=RailGeometry.trackPoint(run,forward?t:1-t,forward?dir:-dir);
-      return {x,y,dx:forward?run.e.dx:-run.e.dx,dy:forward?run.e.dy:-run.e.dy};
+      const straight=centre&&RailGeometry.straightMargin?.(run,t)*seg||0;
+      return {x,y,straight,dx:forward?run.e.dx:-run.e.dx,dy:forward?run.e.dy:-run.e.dy};
     }
     const [ax, ay] = path.pts[lo], [bx, by] = path.pts[hi];
     return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: (bx - ax) / seg, dy: (by - ay) / seg };
@@ -369,6 +371,7 @@ const Trams = (() => {
         bodySign:tr.bodySign||1,wheelDistance:tr.wheelDistance||0,
         braking:tr.dwell>0||!!tr.clearanceBlocked,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
+        straightAhead:p.straight||0,
         speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
         // Keep coaches fully opaque while the service source changes. The
         // source selector already guarantees one representation per line;

@@ -665,6 +665,12 @@ const RailGeometry = (() => {
     const offset=((vx*nx+vy*ny)/(2*n)+side*mate.half-mate.bias*mate.sign*(mate.half-halfGap))/n;
     return [x+blend*offset*nx,y+blend*offset*ny];
   }
+  // Only the interior of a paired straight has a constant tangent.
+  // Exclude fitted bends and branch joins that can steer either bogie.
+  function straightMargin(run,t){
+    if(run.bend||run.approach||run.main||!run.mate)return 0;
+    return Math.max(0,Math.min(t,1-t)-turnoutFraction(run));
+  }
   function runningSegment(a,b){
     runningTracks();
     const ka=keyOf(a),kb=keyOf(b),forward=ka<kb;
@@ -714,7 +720,7 @@ const RailGeometry = (() => {
     visit(root);
     return best;
   }
-  return {build,edges:runningTracks,runningSegment,trackPoint,nearest,HALF_BED,GAUGE,RAIL};
+  return {build,edges:runningTracks,runningSegment,trackPoint,straightMargin,nearest,HALF_BED,GAUGE,RAIL};
 })();
 
 /* Shared visual and collision dimensions: half-length, half-width, height. */

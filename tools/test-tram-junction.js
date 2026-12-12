@@ -96,3 +96,62 @@ Drivers.__moveIndexedVehicle(coach,'bus',{...cross,y:-9});
 assert.equal(Drivers.tramCrossingRoom(origin,.1,at),.1);
 Drivers.__releaseJunction(coach);
 `)(assert);
+
+// A simulated tram leaving the crossing on a known straight must clear
+// the entire coach envelope, not just the centre of its lane.
+new Function('assert',prefix+code.replace('__busRoutes:', '__conflict:tramConflictsMovement,__busRoutes:')+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='N2:shape:9rgxig');
+const e=Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===50.97&&e.node.y===70.1);
+const movement=Drivers.__vehicleMovement(b,e.node,e),m=movement.coach;
+const dx=-Math.sin(m.ang),dy=Math.cos(m.ang);
+const tram={source:'sim',speed:.45,x:m.x+dx,y:m.y+dy,dx,dy,straightAhead:4};
+const clash=changes=>Drivers.__conflict(e.node,movement,{networkTrams:[{...tram,...changes}]},3);
+assert(!clash({}));
+assert(clash({dx:-dx,dy:-dy}));
+assert(clash({straightAhead:1}));
+assert(clash({source:'live'}));
+assert(clash({x:m.x+.85*dx,y:m.y+.85*dy}));
+let checked=0;
+for(const tr of Trams.__fleet()){
+ const row=Trams.list().find(q=>q.id===tr.id);
+ if(!(row.straightAhead>1))continue;
+ for(let i=1;i<=20;i++){
+  const p=Trams.__pointAt(tr.path,tr.s+tr.dir*row.straightAhead*i/20,tr.dir);
+  assert((p.dx*row.dx+p.dy*row.dy)*tr.dir>1-1e-8);
+  assert((p.x-row.x)*row.dx+(p.y-row.y)*row.dy>0);
+ }
+ checked++;
+}
+assert(checked>0);
+`)(assert);
+
+// Exercise the actual paired rail and N2 stop line together.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const b=Drivers.buses.find(b=>b.r.id==='N2:shape:9rgxig');
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM23:0:0');
+Trams.__fleet().splice(0,Trams.__fleet().length,tr);
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(tr,{s:31.34,dwell:0,dir:1,bodySign:1});
+const line=43.00510830622824;
+Object.assign(b,{s:line,bay:0,wait:0,stopProfileSpeed:b.v});
+const R={g:{vt:0},networkTrams:Trams.list(),nearPeds:()=>[]};
+const initial=R.networkTrams[0];
+assert(initial.straightAhead>2);
+R.networkTrams=[{...initial,straightAhead:0}];
+Drivers.__tickOfflineBus(.05,R);
+assert.equal(b.s,line);
+assert.equal(b.waitReason,'rail-crossing');
+for(let i=0;i<54;i++){
+ R.g.vt=i*.05;
+ R.networkTrams=Trams.list();
+ Drivers.__tickOfflineBus(.05,R);
+ assert(b.s>line,'N2 failed to enter after the tram cleared');
+ const t=R.networkTrams[0];
+ assert(!Drivers.__vehicleFootprintsOverlap('bus',Drivers.placeBus(b),'tram',{x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)},.06));
+ Trams.update(.05);
+}
+assert(b.s>44.05);
+`)(assert);
