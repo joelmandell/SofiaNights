@@ -243,6 +243,10 @@ const Trams = (() => {
     live = { at: Date.now(), list: vehicles.map(v => ({
       num: v.num, color: v.color || '#F7941D', name: v.name || '',
       x: v.x, y: v.y, dx: v.dx == null ? 1 : v.dx, dy: v.dy == null ? 0 : v.dy,
+      etaBearing:Number.isFinite(v.bearing)?v.bearing:
+        Number.isFinite(v.dx)&&Number.isFinite(v.dy)&&Math.hypot(v.dx,v.dy)>1e-6?
+          (Math.atan2(v.dx,-v.dy)*180/Math.PI+360)%360:null,
+      transitionBlocked:!!v.transitionBlocked,
       stopped: !!v.stopped, at: v.at || null, source: 'live', bearing: v.bearing
     })) };
   }
@@ -277,10 +281,20 @@ const Trams = (() => {
         eta.push({num:tr.num,seconds:null,live:false,stale:false});continue;
       }
       const stopS=routeStops.length===1?routeStops[0].s:match.stop.s;
-      const along=(stopS-carS)*(knownPath?details.dir:(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1));
+      const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
+      let direction=details?.dir;
+      if(!knownPath){
+        const angle=tr.etaBearing*Math.PI/180;
+        const dot=tr.etaBearing===undefined?tr.dx*heading.dx+tr.dy*heading.dy:
+          Number.isFinite(tr.etaBearing)?Math.sin(angle)*heading.dx-Math.cos(angle)*heading.dy:0;
+        if(tr.transitionBlocked||!Number.isFinite(dot)||Math.abs(dot)<.15||match.car.d>.42){
+          eta.push({num:tr.num,seconds:null,live,stale});continue;
+        }
+        direction=dot>0?1:-1;
+      }
+      const along=(stopS-carS)*direction;
       if(along>=0||atSelected){
         const stops=match.path.stops.filter(s=>s.s>Math.min(carS,stopS)&&s.s<Math.max(carS,stopS)).length;
-        const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
         const dwell=along>.01?tr.dwellRemaining:0;
         const simulated=atSelected||along<=.01?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
         eta.push({num:tr.num,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):simulated,live,stale});

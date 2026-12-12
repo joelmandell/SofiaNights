@@ -238,7 +238,10 @@ const SofiaLive = {
     }
     const rad=heading*Math.PI/180,dx=Math.sin(rad),dy=-Math.cos(rad);
     const pose=track.hold?{...v,...a,observedAt:v.observedAt,source:'live'}:v;
-    return {...pose,x,y,bearing:heading,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
+    // During matched movement the rendered location can still be before
+    // a bend that the newest observation has already passed.
+    const etaBearing=f<1&&track.motion?.distance>=.025&&Number.isFinite(v.etaBearing)?heading:v.etaBearing;
+    return {...pose,x,y,bearing:heading,etaBearing,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
       reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
       wait:track.hold||v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
   },
@@ -279,11 +282,19 @@ const SofiaLive = {
         for(const s of segments){if(!StreetGeometry.motorRoad(s.r))continue;const d=StreetGeometry.distance(s,row.x,row.y);if(d<dist){best=s;dist=d;}}
         bearing=best?(Math.atan2(best.dx,-best.dy)*180/Math.PI+360)%360:0;
       }
-      const v={...row,bearing},from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
+      // A rail tangent is useful for drawing a coach but cannot tell us
+      // which platform it is travelling toward. Keep ETA evidence separate.
+      const sameJourney=old&&!old.hold&&old.row.routeId===row.routeId&&
+        old.row.tripId===row.tripId&&row.observedAt-old.row.observedAt<=this.MAX_AGE;
+      const moved=sameJourney&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025;
+      const etaBearing=Number.isFinite(row.bearing)?row.bearing:
+        moved?bearing:sameJourney?old.row.etaBearing:null;
+      const v={...row,bearing,etaBearing},from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
       const key=this.serviceKey(v.kind,v.num),handoff=this.handoffs.get(key);
       if(!handoff||handoff.phase==='sim'||handoff.phase==='toSim')this.handoffs.set(key,{phase:'toLive',start:now,trackId:v.id});
       const sameRoute=!!old&&old.row.routeId===v.routeId;
-      const motion=prev&&sameRoute?this.match(from,v):null;
+      const origin=row.kind==='tram'&&from.etaBearing===null?{...from,bearing:null}:from;
+      const motion=prev&&sameRoute?this.match(origin,v):null;
       const routeChanged=!!old&&!sameRoute;
       // Large unmatched displacements and route changes hold the last trusted
       // pose. Never snap to a reported endpoint at the playback horizon.

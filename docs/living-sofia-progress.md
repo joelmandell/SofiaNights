@@ -5310,3 +5310,24 @@ rose from 1487 to 1846 and 1791. Longest remaining wait is car 109 at
 265.7 seconds. The tracked replay now captures claims and local poses
 when waiting begins. Verified 75 s output in dist/block/context.json.
 No release or visual approval claimed.
+
+#### Live tram ETA direction evidence (12 December 2026)
+
+Rechecked origin/main 7a05e0a and the two latest successful branch runs.
+An isolated forward-only tram initialization experiment (dist/direction/
+forward.json) reduced tram/tram overlap samples 11993 → 9986 but car/bus
+samples rose 1487 → 3132 and travel fell 8028.63 → 7277.27 tiles. Rejected.
+
+A separate live fixture reproduced a 60-second prediction from a drawing
+fallback with no reported bearing or observed movement. Keep the rendering
+heading separate from ETA evidence. Withhold estimates for uncertain
+direction, blocked transitions, perpendicular bearings and distant matches.
+A same-trip displacement or reported heading restores directional estimates.
+Use the local tangent during matched playback only. After playback, preserve
+the observed heading even if the rendering tangent differs. The new
+test-tram-eta-direction.js failed before the change and is registered in
+both workflows. Controlled 430 × 900 Chromium captures dist/direction/en.png
+and bg.png showed the unavailable rows and mixed-service heading legibly
+in both languages. These five synthetic observations used disabled clearance
+for UI review only. They are not real feed or physical occupancy evidence.
+All 20 tram/live Node contracts and test-transit-eta-ui.js passed.

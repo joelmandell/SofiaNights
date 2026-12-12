@@ -83,6 +83,7 @@ jobs:
           node tools/test-tram-eta-overlap.js
           node tools/test-tram-eta-real.js
           node tools/test-tram-eta-path.js
+          node tools/test-tram-eta-direction.js
           node tools/test-weather.js
           node tools/test-weather-world.js
           node tools/test-provenance.js
