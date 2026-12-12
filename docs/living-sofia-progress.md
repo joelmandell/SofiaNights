@@ -5148,3 +5148,28 @@ The unchanged `node tools/test-traffic.js` passed: 5,760 car and 9,156 bus road-
 Started direct Blender 5.2.2 rendering of the shipped 76-actor manifest using `tools/render-actor-gallery.py`; output is in ignored `dist/actor-gallery/`. The isolated `ped-summer-01` set rendered four views, a night material view and five walk samples. Agent inspection found the stance and silhouette coherent with no obvious clipping in those still frames. Blender logged an OpenColorIO version mismatch and used its fallback color management; this can affect color review, not the imported mesh geometry. The complete contact sheets are not yet ready. No asset was modified or approved on this evidence. Next: finish and inspect the actor sheets and moving clips, then inspect route-segment detail for the 16 multi-component bus runs and verify candidate safety against the unchanged matched-flow gates.
 
 Re-ran `python3 tools/test-walk-controls-visual.py` against this checkout. Chromium mobile viewport had no page errors; the held forward arrow moved 0.957 tiles in 1.5 seconds, and a reverse tap moved 0.16 tiles (4 m). The capture `dist/visual/walk-held-arrow-mobile.png` shows the actual first-person controls and scene; visual review confirms the movement test was not satisfied by a blank or mocked page. `node tools/test-walk.js` and `node tools/test-walk-manual-input.js` also passed. This reconfirms the beta.14 movement fix on the current source; it does not close the open route topology or phase gates.
+
+#### Winter garment fit follow-up (12 December 2026, in progress)
+
+Resumed at ac0f824. The 76-model Blender gallery completed. The winter
+replacement trial showed the underlying suit protruding through the back
+of the coat on ped-winter-02. Trimming at 58% of the suit height still left
+a visible strip. At 42% the rear view cleared. Reducing the coated figure's
+hip swing from 26 to 16 degrees also reduced hem distortion in walk-03.
+Review captures are under dist/coat-fit/gallery/ped-winter-02. Foot contact
+still needs checking. Blender 5.2.2 uses fallback color management on this
+host. MPFB 2.0.18 is installed. Both suit variants have catalogue credits.
+The new 12-model batch is staged under dist/winter-review-v3. Inspect the
+finished gallery, check attribution and combine with all 24 summer and 40
+vehicle records before installation. No replacement GLBs shipped yet.
+
+The staged v3 batch built all 12 winter actors. Both the installed set and
+the combination of 24 shipped summer models with 12 staged winter models
+passed tools/test-imported-actors.js with sole height checked at four
+fractions of every walk interval for gait weights 0, 0.5 and 1. The existing
+0.04 model-unit tolerance remains. The standalone exporter fixture passed.
+The original Blender gallery placed its ground plane 0.025 units below zero
+and aligned only the idle pose. The gallery update measures evaluated vertices
+at each walk sample, records rawSoleOffsets and moves the gallery root for
+contact. The v3 batch gallery started before this gallery change. Use
+dist/ground-review2 for the separate corrected ped-winter-02 capture.

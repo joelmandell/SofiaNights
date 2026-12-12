@@ -48,7 +48,7 @@ ground_mat = bpy.data.materials.new("gallery neutral ground")
 ground_mat.diffuse_color = (.25, .28, .32, 1)
 ruler_mat = bpy.data.materials.new("gallery scale marker")
 ruler_mat.diffuse_color = (.95, .72, .20, 1)
-bpy.ops.mesh.primitive_plane_add(size=500, location=(0, 0, -.025))
+bpy.ops.mesh.primitive_plane_add(size=500, location=(0, 0, -.0001))
 ground = bpy.context.object
 ground.name = "gallery ground"
 ground.data.materials.append(ground_mat)
@@ -205,6 +205,7 @@ for group in ("pedestrians", "vehicles"):
         bg.inputs[1].default_value = old_strength
 
         walk_frames = []
+        sole_offsets = []
         if group == "pedestrians" and "walk" in actions:
             walk = actions["walk"]
             frame_start, frame_end = map(int, walk.frame_range)
@@ -216,6 +217,16 @@ for group in ("pedestrians", "vehicles"):
             aim_camera(center, radius, dimensions.z, quarter_angle, scale)
             for sample_no, frame in enumerate(samples):
                 scene.frame_set(frame)
+                # Match the runtime sole correction and retain raw drift for review.
+                root.location.z = -lo.z
+                bpy.context.view_layer.update()
+                deps = bpy.context.evaluated_depsgraph_get()
+                meshes = [obj.evaluated_get(deps) for obj in imported if obj.type == "MESH"]
+                sole_z = min((mesh.matrix_world @ v.co).z
+                             for mesh in meshes for v in mesh.data.vertices)
+                sole_offsets.append(sole_z)
+                root.location.z -= sole_z
+                bpy.context.view_layer.update()
                 name = "walk-%02d.png" % sample_no
                 scene.render.filepath = os.path.join(folder, name)
                 bpy.ops.render.render(write_still=True)
@@ -225,7 +236,7 @@ for group in ("pedestrians", "vehicles"):
                                 "season": record.get("season"), "source": record["source"],
                                 "license": record["license"], "dimensions": list(dimensions),
                                 "triangles": record.get("triangles"), "views": captures,
-                                "walkFrames": walk_frames})
+                                "rawSoleOffsets": sole_offsets, "walkFrames": walk_frames})
         clear_imported(imported)
         clear_imported(markers)
         bpy.data.objects.remove(root, do_unlink=True)

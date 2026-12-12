@@ -94,10 +94,10 @@ async function run(){
      let changed=0;for(let i=0;i<idle.length;i++)changed+=Math.abs(idle[i]-p.palette[i]);assert(changed>.01);
      assert(Math.abs(p.grip[0])<.7&&p.grip[1]>.35&&p.grip[1]<1.4&&Math.abs(p.grip[2])<.7,'action grip outside body '+item.id);
     }
-    for(let phase=0;phase<12;phase++)for(const g of [0,.5,1]){
-     const mid=A.skinWithPalette(model,A.skinPalette(model,{a:phase,b:(phase+1)%12,t:.5},g));assert(mid.every(Number.isFinite));
+    for(let phase=0;phase<12;phase++)for(const g of [0,.5,1])for(const t of [0,.25,.5,.75]){
+     const mid=A.skinWithPalette(model,A.skinPalette(model,{a:phase,b:(phase+1)%12,t},g));assert(mid.every(Number.isFinite));
      let low=Infinity;for(let i=1;i<mid.length;i+=10)low=Math.min(low,mid[i]);
-     assert(Math.abs(low)<.04,'sole grounding error '+item.id+' '+low);
+     assert(Math.abs(low)<.04,'sole grounding error '+item.id+' phase '+phase+' t '+t+' gait '+g+' '+low);
     }
    }
   }else A.vehicle(parsed);
