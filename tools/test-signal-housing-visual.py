@@ -41,7 +41,14 @@ async def main():
   await page.evaluate("""()=>{__sn.UI.enterFirstPerson();if(!Sofia3D.firstPerson)throw Error('first-person unavailable');}""")
   await page.wait_for_timeout(350)
   await page.evaluate("""q=>{const w=Sofia3D.walkPose,d=Math.atan2(q.h.x-w.x,-(q.h.y-w.y))-w.heading,turn=Math.atan2(Math.sin(d),Math.cos(d));SofiaWalk.look(turn/.004,0)}""",site)
-  await page.wait_for_timeout(300)
+  # Heading advances on bounded simulation ticks. A slow software renderer
+  # can spend the entire wall-clock delay drawing just one frame.
+  await page.wait_for_function("""q=>{
+    const w=Sofia3D.walkPose;
+    if(!w)return false;
+    const d=Math.atan2(q.h.x-w.x,-(q.h.y-w.y))-w.heading;
+    return Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))<.001;
+  }""",arg=site,timeout=30000)
   aim=await page.evaluate("""q=>{const rect=document.querySelector('#gl3d').getBoundingClientRect(),pts=[];for(let pitch=-.55;pitch<=.6501;pitch+=.05){SofiaWalk.recenter();SofiaWalk.look(0,(pitch-.05)/.004);Sofia3D.updateFirstPerson(0);const pt=Sofia3D.project(q.h.x-q.h.dx*.039,.273,q.h.y-q.h.dy*.039);if(pt)pts.push({pitch,pt});}const valid=pts.filter(q=>q.pt.y>2&&q.pt.y<rect.height-2);if(!valid.length)throw Error('signal lens did not project vertically into canvas: '+JSON.stringify({rect:rect.toJSON(),pts}));valid.sort((a,b)=>Math.abs(a.pt.y-rect.height*.52)-Math.abs(b.pt.y-rect.height*.52));const best=valid[0];SofiaWalk.recenter();SofiaWalk.look(0,(best.pitch-.05)/.004);Sofia3D.updateFirstPerson(0);return{pitch:best.pitch,pt:best.pt,score:Math.abs(best.pt.y-rect.height*.52)};}""",site)
   await page.wait_for_timeout(100)
   points=await page.evaluate("""q=>{const h=q.h,nx=-h.dx,nz=-h.dy;return{lens:Sofia3D.project(h.x+nx*.039,.273,h.y+nz*.039),body:Sofia3D.project(h.x+nx*.034-nz*.023,.313,h.y+nz*.034+nx*.023)};}""",site)
