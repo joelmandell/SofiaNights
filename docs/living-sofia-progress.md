@@ -4906,3 +4906,13 @@ changes and phase-specific notes. The signed release is pending the workflow
 contract gate and must be verified before marking it published. This interim
 build does not close Phase 3's separate traffic-flow/startup-spacing defect or
 complete any of Phases 3–6.
+
+The first beta.12 workflow run caught stale SHA-bound wheel ranges from the
+recent passenger-car GLB regeneration (`2f40152`): 14 updated cars have changed
+triangle counts and cannot safely use the old wheel vertex ranges. Removed
+only those stale bindings, retained the assets, and made the static fallback
+inventory explicit in the wheel-range contract (24 verified animated profiles,
+16 static fallbacks, including the 14 recently revised cars). This avoids
+rotating unrelated geometry. Their wheel ranges still need regeneration and
+visual review. The first workflow stopped before signing/publishing at this
+contract failure; a corrected run is pending.

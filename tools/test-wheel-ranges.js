@@ -15,7 +15,7 @@ const toRealmBuffer=bytes=>{const b=vm.runInContext(`new ArrayBuffer(${bytes.len
 const parse=bytes=>{ctx._wheelBytes=toRealmBuffer(bytes);return get('SofiaGltf.parse(_wheelBytes)');};
 (async()=>{
  assert.equal(manifest.vehicles.length,40,'vehicle profile inventory changed');
- assert.equal(Object.keys(metadata.entries).length,38,'reviewed wheel metadata count changed');
+ assert.equal(Object.keys(metadata.entries).length,24,'reviewed wheel metadata count changed');
  const names=new Set(),results=[];let totalRanges=0;
  for(const entry of manifest.vehicles){
   assert(!names.has(entry.file),'duplicate asset path '+entry.file);names.add(entry.file);
@@ -57,9 +57,14 @@ const parse=bytes=>{ctx._wheelBytes=toRealmBuffer(bytes);return get('SofiaGltf.p
    results.push({file:entry.file,status:'static-profile',ranges:0});
   }
  }
- assert.equal(names.size,40);assert.equal(results.filter(r=>r.status==='verified').length,38);assert.equal(results.filter(r=>r.status==='static-profile').length,2);
- assert.deepEqual(results.filter(r=>r.status==='static-profile').map(r=>r.file).sort(),['car-patrol-estate.glb','car-patrol-saloon.glb']);
- assert.equal(totalRanges,480);
+ assert.equal(names.size,40);assert.equal(results.filter(r=>r.status==='verified').length,24);assert.equal(results.filter(r=>r.status==='static-profile').length,16);
+ assert.deepEqual(results.filter(r=>r.status==='static-profile').map(r=>r.file).sort(),[
+  'car-city-hatch.glb','car-city-taxi.glb','car-classic-saloon.glb','car-compact-saloon.glb',
+  'car-compact-three-door.glb','car-crossover.glb','car-estate-taxi.glb','car-estate.glb',
+  'car-executive-saloon.glb','car-five-door.glb','car-liftback.glb','car-mini-mpv.glb',
+  'car-patrol-estate.glb','car-patrol-saloon.glb','car-sport-coupe.glb','car-sport-hatch.glb'
+ ]);
+ assert.equal(totalRanges,312);
  // The loader attaches metadata after parsing the original byte stream.
  assert(fs.readFileSync(path.join(root,'js/gltf.js'),'utf8').includes('SofiaVerifiedWheelRanges.attach(body,model,url)'));
  assert(fs.readFileSync(path.join(root,'index.html'),'utf8').includes('js/verified-wheel-ranges.js'));
@@ -98,5 +103,5 @@ const parse=bytes=>{ctx._wheelBytes=toRealmBuffer(bytes);return get('SofiaGltf.p
  assert((tram.travelDistance||0)>beforeTravel,'moving simulated tram did not accumulate wheel distance');
  const rendered=traffic.Trams.list().some(t=>t.source==='sim'&&t.num===tram.route.num&&t.distance===tram.travelDistance);
  assert(rendered,'simulated tram renderer pose omitted cumulative distance');
- console.log(JSON.stringify({profiles:results.length,verified:38,staticFallback:2,ranges:totalRanges,failClosed:['missing WebCrypto','whole-file SHA mismatch'],geometry:'vertices and triangle counts unchanged',tramDistance:{dwellingStable:true,movementAdvanced:true}}));
+ console.log(JSON.stringify({profiles:results.length,verified:24,staticFallback:16,ranges:totalRanges,failClosed:['missing WebCrypto','whole-file SHA mismatch'],geometry:'vertices and triangle counts unchanged',tramDistance:{dwellingStable:true,movementAdvanced:true}}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
