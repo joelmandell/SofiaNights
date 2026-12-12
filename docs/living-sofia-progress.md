@@ -5690,3 +5690,17 @@ from f3cdd81. Chromium walk controls, tram alpha and citizen bus journey
 passed. Reviewed held/tap and opaque tram frames. Combined railcircuit
 trial remains isolated (19888 tram contacts but 7114 junction clears
 and higher road/rail contacts). No phase completion or release.
+
+### Winter gait follow-up to 8b7f42e
+
+The six long coats generated with 16° thigh swing use a .7435-unit
+distance cycle, independently wrapped alongside the regular 1.0672
+cycle. Only the matching imported models consume it. Retested all 72
+feet in two groups with the same mean tolerance and .01 tile slip
+limit. Worst modeled drift .00210 short and .00545 regular. All 102
+quality workflow Node tests passed (dist/coat26/*.status). Chromium
+walk-crossing also passed. Blender 5.2.2 inspected ped-winter-02 from
+four views and five walk poses. Coat covers thighs through extension.
+System OpenColorIO fell back due to 2.4.2 vs 2.5, so this is a geometry
+review only. Local evidence under dist/coat26/gallery.
+Chromium ped-winter-02 12-frame review with regular phase held at zero showed changing leg poses and intact coat, no render fault or page errors. Feet partly cropped in some frames.

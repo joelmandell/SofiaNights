@@ -2966,7 +2966,8 @@ const Sofia3D = (() => {
         if(model.skinned)pedStats.skinnedActors++;else pedStats.morphFallbackActors++;
         const scale=PED_S*.96*(p.hgt||1);
         if(model.skinned){
-          const palette=SofiaActorAssets.skinPalette(model,phase,gait);
+          const short=d.coat&&WorldScale.shortStride(SofiaActorAssets.registry.pedestrianEntry(p.seed,'winter')?.id);
+          const palette=SofiaActorAssets.skinPalette(model,short?SofiaPedRig.frames(p.coatPhase??p.ph):phase,gait);
           const photo=p.photoBlend??(p.photo>0?1:0),umbrella=p.umbrellaBlend??(d.umbrella?1:0);
           const action=photo>.03?'photo':umbrella>.03?'umbrella':null,amount=action==='photo'?photo:umbrella;
           const pose=action?SofiaActorAssets.actionPose(model,palette,action,amount):{palette,grip:null};

@@ -40,15 +40,21 @@ for(const entry of manifest.pedestrians){
   }
   const ranges=['L','R'].map(side=>Math.max(...z[side])-Math.min(...z[side]));
   assert(ranges.every(Number.isFinite),entry.file+' has invalid stance trajectory');
-  spans.push({file:entry.file,ranges});
+  spans.push({file:entry.file,ranges,short:WorldScale.shortStride(entry.id)});
 }
 assert.equal(spans.length,36,'stance review must include every shipped pedestrian');
-const all=spans.flatMap(row=>row.ranges),mean=all.reduce((s,v)=>s+v,0)/all.length;
-assert(Math.abs(mean-.5336)<.002,`shipped foot-contact spans changed: ${mean}`);
-const cycle=WorldScale.pedestrianGaitCycleModelUnits;
+for(const short of [false,true]){
+const group=spans.filter(row=>row.short===short);
+assert.equal(group.length,short?6:30);
+const all=group.flatMap(row=>row.ranges),mean=all.reduce((s,v)=>s+v,0)/all.length;
+assert(Math.abs(mean-(short?.37175:.5336))<.002,`shipped foot-contact spans changed: ${mean}`);
+const cycle=short?WorldScale.coatGaitCycleModelUnits:WorldScale.pedestrianGaitCycleModelUnits;
+const distance=cycle*WorldScale.pedestrianMeshScale*.96;
+assert(Math.abs(WorldScale.pedestrianWalkPhase(distance,1,short)-2*Math.PI)<1e-9);
 assert(Math.abs(cycle-2*mean)<.002,`root cadence does not match the measured two-foot cycle: ${cycle} vs ${2*mean}`);
 const maxSlipTiles=Math.max(...all.map(span=>Math.abs(cycle/2-span)*WorldScale.pedestrianMeshScale*.96*1.08));
 assert(maxSlipTiles<=.01,`worst stance drift exceeds 0.01 tile: ${maxSlipTiles}`);
-console.log(JSON.stringify({profiles:spans.length,feet:all.length,meanFootTravelPerPlantedHalfCycle:mean,
+console.log(JSON.stringify({short,profiles:group.length,feet:all.length,meanFootTravelPerPlantedHalfCycle:mean,
   configuredRootTravelPerCycle:cycle,maxHeightFactor:1.08,maxStanceDriftTiles:maxSlipTiles,
   criterionTiles:.01}));
+}
