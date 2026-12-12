@@ -6760,3 +6760,25 @@ wait times and 18,019 contact rows against pair totals and vehicle levels
 seed 0 route 94 spent 88s waiting for a green window during a 120s hold.
 Rail claims repeatedly consumed the green window. Investigate actual
 tram clearance at that crossing. No production changes or release.
+
+#### Phase 3 curved coach clearance (facd772)
+
+Traced the route 94 network return at (51.73,68.77). A departing
+simulated TM34 can be clear while the padded rectangular reservation
+still conflicts. Project the path endpoints and rotating corners onto
+the tram axis for bounded approaches when the tram has sufficient
+straight distance. Preserve live, return-join and uncertain cases.
+Rejected a segment-local heading bound after a corner containment
+failure. The retained version passed 16,128 route 94 comparisons and
+the broader local audit of 185 curved approaches (dist/route94/audit.js).
+All 108 contracts passed in dist/curvedfront/contracts. Inspected six
+staged offline Chromium views with other traffic removed and dock hidden
+in dist/curvedfront/view.jpg. Route 94 crosses behind TM34. No page errors.
+
+Four 300s runs vs holdlevel in dist/corridor/curvedfront-* (0,1,5170,8099).
+Long on-road holds 146 to 144 and time in long episodes down about 510s.
+Seed 0 still includes the 120.3s route 94 hold. Bus travel 48136 to
+48187 tiles, departures unchanged at 1437. Bus/tram samples 2345 to
+2379, bus/bus 915 to 921, car/bus unchanged 1106, car/car 835 to 841,
+car/tram 5734 to 5740, tram/tram 7084 to 7085. Zero off-road samples.
+Mixed contacts and starvation remain open. No phase sign-off or release.
