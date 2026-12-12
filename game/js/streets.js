@@ -435,7 +435,11 @@ const RailGeometry = (() => {
       group.arms.push({e,end,p,run:paired.get(e.ka+'|'+e.kb)});
     }
     for(const {arms} of groups){
-      if(arms.length<2||arms.some(a=>!a.run||a.run.bend))continue;
+      if(arms.length<2||!arms.some(a=>a.run)||arms.some(a=>a.run?.bend))continue;
+      // A short approach may end before the paired corridor. Carry the
+      // separation through the platform and taper on the approach only.
+      const short=arms.filter(a=>!a.run);
+      if(short.some(a=>a.e.len<1.6||a.e.len>=6))continue;
       const axis=arms[0].e;
       let x=0,y=0,dx=0,dy=0,forward=false,back=false;
       for(const a of arms){
@@ -446,8 +450,17 @@ const RailGeometry = (() => {
         x+=a.p[0];y+=a.p[1];dx+=a.e.dx*a.sign;dy+=a.e.dy*a.sign;
       }
       if(!forward||!back)continue;
-      const scale=.19/Math.hypot(dx,dy);
+      // Do not redirect a branch that runs alongside a through line.
+      if(short.length&&short.some(s=>arms.some(a=>a.run&&
+        (a.end?-1:1)*a.sign===(s.end?-1:1)*s.sign)))continue;
+      const scale=(short.length ? .28 : .19)/Math.hypot(dx,dy);
+      for(const a of short){
+        const key=a.e.ka+'|'+a.e.kb;
+        if(!paired.has(key))paired.set(key,{e:a.e,approach:true});
+        a.run=paired.get(key);
+      }
       for(const {run,end,sign} of arms){
+        if(short.length&&run.mate)run.mate.half=Math.max(run.mate.half,.205);
         (run.joins??=[])[end]={x:x/arms.length,y:y/arms.length,nx:-dy*scale*sign,ny:dx*scale*sign};
       }
     }
@@ -528,6 +541,16 @@ const RailGeometry = (() => {
         }
         continue;
       }
+      if(run.approach){
+        for(const side of [-1,1]){
+          let a=trackPoint(run,0,side);
+          for(let i=1;i<=turnoutSteps*2;i++){
+            const b=trackPoint(run,i/(turnoutSteps*2),side);
+            raw.push([a,b]);a=b;
+          }
+        }
+        continue;
+      }
       // Include both turnout paths. The two sources share the same
       // central rails, so only draw their common section once.
       const taper=turnoutFraction(run);
@@ -567,6 +590,13 @@ const RailGeometry = (() => {
       }
       const f=(s-cum[i])/(cum[j]-cum[i]);
       return [pts[i][0]+f*(pts[j][0]-pts[i][0]),pts[i][1]+f*(pts[j][1]-pts[i][1])];
+    }
+    if(run.approach){
+      const {e,joins}=run,f=t*t*(3-2*t);
+      const endpoint=(p,j)=>j?[j.x+side*j.nx,j.y+side*j.ny]:p;
+      const a=endpoint(e.a,joins[0]),b=endpoint(e.b,joins[1]);
+      return [0,1].map(i=>e.a[i]+(e.b[i]-e.a[i])*t+
+        (a[i]-e.a[i])*(1-f)+(b[i]-e.b[i])*f);
     }
     const end=t<.5?0:1,join=!straight&&run.joins?.[end];
     if(join){

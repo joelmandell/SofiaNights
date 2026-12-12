@@ -170,6 +170,25 @@ for(const {path,s} of slaveykov)for(const dir of [-1,1]){
   }
  }
 }
+// Macedonia Square has staggered platform approaches and several
+// services that share only part of the eastern corridor.
+const macedonia=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const stop=path.stops.find(q=>q.n==='ПЛ. МАКЕДОНИЯ'&&q.x>8);
+ if(stop)macedonia.push({path,s:stop.s});
+}
+assert.equal(macedonia.length,12);
+for(const {path,s} of macedonia)for(const dir of [-1,1]){
+ const p=Trams.__pointAt(path,s,dir);
+ for(const other of macedonia){
+  const q=Trams.__pointAt(other.path,other.s);
+  const opposite=p.dx*q.dx>0?-dir:dir;
+  for(let i=-75;i<=75;i++){
+   const moving=Trams.__pointAt(other.path,other.s+i*.02,opposite);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(moving)),'Macedonia platform contact '+i);
+  }
+ }
+}
 let platforms=0;
 for(const r of Trams.routes)for(const path of r.paths){
  const stop=path.stops.find(s=>s.n==='УАСГ');
