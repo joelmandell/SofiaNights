@@ -75,6 +75,24 @@ for(const id of ['TM20','TM22','TM56']){
  const paths=Trams.routes.find(r=>r.id===id).paths;
  const east=paths.find(p=>p.pts[17]?.[0]===58.25),west=paths.find(p=>p.pts[7]?.[0]===79.75);
  const stop=p=>p.stops.find(q=>q.n.toLowerCase()==='национална опера').s;
+ // At Central Market Hall the two GTFS branches diverge at staggered
+ // endpoints. Check the continuous bed and both vehicle footprints.
+ const market=p=>p.stops.find(q=>q.n==='Централни хали').s;
+ const u=market(east),v=market(west);
+ const from=Trams.__pointAt(east,u,1),to=Trams.__pointAt(west,v,1);
+ for(let i=0;i<=20;i++){
+  const t=i/20;
+  const rail=RailGeometry.nearest(from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t);
+  assert(rail.d<=RailGeometry.HALF_BED,'gap in the Central Market Hall track bed');
+ }
+ for(let i=-100;i<=100;i++){
+  const p=Trams.__pointAt(east,u+i*.03,1);
+  for(let j=-14;j<=14;j++){
+   const q=Trams.__pointAt(west,v-i*.03+j*.1,1);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',{...p,ang:Math.atan2(p.dy,p.dx)},
+    'tram',{...q,ang:Math.atan2(q.dy,q.dx)}),id+' Central Market Hall clearance '+i+'/'+j);
+  }
+ }
  const a=stop(east),b=stop(west);
  for(let i=-100;i<=100;i++){
   const p=Trams.__pointAt(east,a+i*.03,1);

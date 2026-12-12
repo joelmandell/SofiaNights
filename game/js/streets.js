@@ -582,6 +582,24 @@ const RailGeometry = (() => {
       paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
     }
   }
+  // Central Market Hall, lines 20–22. The two shapes split at
+  // staggered points beyond the stop. Carry the paired approach
+  // through the platform before easing back to each original branch.
+  function marketTracks(){
+    const links=[[[33,17],[39.75,20]],[[33,16.75],[38.75,19.25]]];
+    const runs=links.map(([p,q])=>{
+      const key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=sourceEdges().find(e=>e.ka+'|'+e.kb===key);
+      if(!e||paired.has(key))return null;
+      const end=e.ka===keyOf(p)?0:1;
+      return {key,e,end};
+    });
+    if(runs.some(r=>!r))return;
+    const dx=6.25,dy=2.75,len=Math.hypot(dx,dy);
+    for(const {key,e,end} of runs){
+      paired.set(key,{e,approach:true,halfSpacing:.20,lead:{end,len:3.6,dx:dx/len,dy:dy/len}});
+    }
+  }
   // Paired tracks continue across degree-two route vertices. Collapse
   // to the source point only at a branch, a terminal or a tight turn.
   function throughRails(){
@@ -611,7 +629,8 @@ const RailGeometry = (() => {
       // Do not redirect a branch that runs alongside a through line.
       if(short.length&&short.some(s=>arms.some(a=>a.run&&
         (a.end?-1:1)*a.sign===(s.end?-1:1)*s.sign)))continue;
-      const scale=(short.length ? .28 : .19)/Math.hypot(dx,dy);
+      const spacing=arms.find(a=>a.run?.halfSpacing)?.run.halfSpacing;
+      const scale=(spacing??(short.length ? .28 : .19))/Math.hypot(dx,dy);
       for(const a of short){
         const key=a.e.ka+'|'+a.e.kb;
         if(!paired.has(key))paired.set(key,{e:a.e,approach:true});
@@ -724,6 +743,7 @@ const RailGeometry = (() => {
     garibaldiBend();
     operaTracks();
     palaceBend();
+    marketTracks();
     throughRails();
     for(const run of paired.values())if(run.lead)approachBend(run);
     const raw=[];
