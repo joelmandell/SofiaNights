@@ -71,8 +71,14 @@ separate from human approval and physical handset measurements.
   Blender 5.2.2 LTS (generator provenance remains Blender 4.5.17). Index:
   `docs/phase-2-actor-review-index.json`; local rendered evidence:
   `dist/actor-gallery-reviewed/`.
-- [ ] Address remaining horizontal stance-foot sliding/cadence if visual and
-  motion tests demonstrate it; current tests principally prove sole grounding.
+- [x] Calibrate horizontal foot stance and cadence from the weighted motion
+  data in all 36 installed pedestrian GLBs. Mean forward foot travel per
+  planted half-cycle is 0.533604 model units; configured root travel is
+  1.0672 per full cycle. The asset-backed contract bounds modeled drift to
+  0.00647 tiles (0.01-tile gate). Reviewed actual imported GPU-skinned side and
+  front clips; no obvious support-foot sliding, ground clipping, or loop pop.
+  The short review clips are `dist/visual/ped-stance/video/side-walk-reviewed.webm`
+  and `front-walk-reviewed.webm`.
 - [x] Browser contracts and visual scenes exercised GPU actors, fallback,
   cache limits, model reachability and cross-view rendering. This does not
   replace a physical handset GPU test.
@@ -4970,7 +4976,7 @@ The walking and giveaway behavior requested in the latest user report are alread
 
 Transit alpha recheck: `node tools/test-live-handoff.js` passed all nine staged live/simulated transitions and the real Canvas/WebGL tram and road-opacity contracts. `python3 tools/test-tram-alpha-visual.py` rendered the production WebGL tram with fault `null` at both full alpha and a forced partial handoff state. The partial state still rendered the tram at presentation opacity 1; the captured tram is visibly solid (`dist/visual/tram-alpha-controlled/partial.png`). This reproduces the handoff-alpha condition in browser software rendering; it does not prove behavior on the user's particular Android GPU.
 
-Pedestrian gait follow-up: sampling actual weighted foot/toe joints in all 36 installed pedestrian GLBs measured mean forward travel of 0.533604 model units per planted half-cycle. Set root travel to 1.0672 units per full cycle; the asset-backed `tools/test-pedestrian-stance.js` measured maximum modeled stance drift of 0.00647 tiles against a 0.01-tile gate. `tools/test-pedestrian-gait.js`, `test-pedestrian-stance.js`, and `test-imported-actors.js` pass. A Chromium/SwiftShader WebGL capture confirmed the production skinned actor loaded (`gpuSkinnedActors: 1`) without render fault or page errors; frames are in `dist/visual/ped-stance/`. This cadence update is in the current working tree but is not part of beta.12.
+Pedestrian gait follow-up: sampling actual weighted foot/toe joints in all 36 installed pedestrian GLBs measured mean forward travel of 0.533604 model units per planted half-cycle. Set root travel to 1.0672 units per full cycle; the asset-backed `tools/test-pedestrian-stance.js` measured maximum modeled stance drift of 0.00647 tiles against a 0.01-tile gate. `tools/test-pedestrian-gait.js`, `test-pedestrian-stance.js`, and `test-imported-actors.js` pass. Chromium/SwiftShader rendered the actual `ped-summer-01` GPU-skinned actor in side/front clips without render fault or page errors. I reviewed both full clips and trimmed the 8-second walking sections to `dist/visual/ped-stance/video/side-walk-reviewed.webm` and `front-walk-reviewed.webm`; the actor stays grounded through stance and completes repeated cycles without an obvious pop. The change is committed as `9a40fd4` and is not part of beta.12.
 
 The requested beta.4 tag already exists as an immutable release; it cannot be recreated or replaced. Beta.12 is the newest published build and already contains the held-arrow, tap, timed-gift, and transit opacity behavior described above. No duplicate release was attempted. The newly measured gait change still needs to pass hosted quality/release gates before it can ship. The full Phase 3 startup bus overlap/traffic-flow defect remains unresolved, so no phase completion is claimed. Hosted workflow `48928216605` ended with its visual job cancelled during the long game-render probe; it is not counted as passing evidence.
 
