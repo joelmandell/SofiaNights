@@ -1394,18 +1394,25 @@ const Drivers = (() => {
     const lights=[];for(const sig of signals){const q=project(sig.x,sig.y);if(q.d<.4&&q.s>.25&&q.s<cum.at(-1)-.25){const i=cum.findIndex(s=>s>=q.s),a=compact[Math.max(0,i-1)],b=compact[Math.min(compact.length-1,i)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;lights.push({...q,dx:(b[0]-a[0])/l,dy:(b[1]-a[1])/l,sig});}}
     return {id:`${path.id}:network-return`,num:path.num,kind:path.kind,pts:compact,len:cum.at(-1),cum,stops,lights,returnPath:path,networkReturn:true};
   }
+  // Bundled bus relations lack source IDs. Fingerprint ordered source
+  // geometry and the clipped run, independent of array order and labels.
+  function busRunId(route,pts){
+    const key=JSON.stringify([route.p,pts]);
+    let hash=2166136261;
+    for(let i=0;i<key.length;i++)hash=Math.imul(hash^key.charCodeAt(i),16777619);
+    return route.n+':shape:'+(hash>>>0).toString(36);
+  }
+
   function buildBuses() {
     if(busRoutes||typeof SOFIA_BUS==='undefined')return;
     busRoutes=[];buses=[];
-    for(const [routeIndex,r] of SOFIA_BUS.entries()){
+    for(const r of SOFIA_BUS){
       if(!r.p||r.p.length<2)continue;
-      let runIndex=0;
       for(const pts of busRuns(r.p)){
-        const runId=runIndex++;
         const len=polyLen(pts);if(len<1.5)continue;
         const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
         const kind=/^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
-        const path={id:`${r.n}:${routeIndex}:${runId}`,num:r.n,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
+        const path={id:busRunId(r,pts),num:r.n,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
         const stops=r.s||[];
         function project(x,y){
           let at=0,best={d:Infinity,s:0,dx:1,dy:0};

@@ -59,7 +59,7 @@ Drivers.updatePedestrianCrossing(walker,false);
 Drivers.fleet.splice(0);
 Drivers.__updateBuses(0,renderer);
 const fullFleet=Drivers.buses.slice();
-const directional=fullFleet.find(b=>b.r.id==='3:4:0');
+const directional=fullFleet.find(b=>b.r.id==='3:shape:1swk27t');
 expect(directional,'missing trolleybus route 3 signal fixture');
 const nearbySignals=directional.r.lights.filter(q=>Math.abs(q.s-57.922981866370705)<.001);
 expect(nearbySignals.length>=2,'nearby opposing signal fixture changed');
@@ -557,7 +557,7 @@ const adversarialTramChecks = `
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const g=new Game(),R={g,peds:[],networkTrams:[],nearPeds:()=>[],onCarriageway:()=>false};
 Drivers.update(0,R);Drivers.__updateBuses(0,R);
-const source=Drivers.buses.find(b=>b.r.id==='N982:73:0');assert(source,'missing mapped closely spaced bus route');
+const source=Drivers.buses.find(b=>b.r.id==='N982:shape:fvepa6');assert(source,'missing mapped closely spaced bus route');
 const bus={...source,id:'tram-adversary',distance:0,bay:0,wait:0,layover:0,retired:false,dir:1,v:.48,boarders:null,junctions:new Set()};
 const events=Drivers.__busJunctionEvents(bus.r),firstIndex=events.findIndex((e,i)=>Math.abs(e.node.x-70.12)<.001&&Math.abs(e.node.y-22.86)<.001&&events[i+1]?.sig);
 assert(firstIndex>=0,'mapped upstream and downstream signal pair changed');
@@ -632,7 +632,7 @@ const redWaitChecks = `
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const g=new Game(),R={g,peds:[],networkTrams:[],nearPeds:()=>[],onCarriageway:()=>false};
 Drivers.update(0,R);Drivers.__updateBuses(0,R);
-const source=Drivers.buses.find(b=>b.r.id==='3:4:0');assert(source,'missing directional red bus fixture');
+const source=Drivers.buses.find(b=>b.r.id==='3:shape:1swk27t');assert(source,'missing directional red bus fixture');
 const event=Drivers.__busJunctionEvents(source.r).find(q=>q.sig&&Math.abs(q.s-57.922981866370705)<.001);assert(event,'missing directional red signal');
 let red=0;while(red<16&&!Drivers.phase(event.sig,event.dx,event.dy,red).red)red+=.1;assert(red<16,'red phase unavailable');
 const body=VehicleGeometry.size(source.kind).l,bus={...source,id:'long-red-bus',s:event.s-body-.045-.01,v:.48,dir:1,wait:0,layover:0,bay:0,distance:0,retired:false,junctions:new Set()};

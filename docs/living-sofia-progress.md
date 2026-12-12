@@ -5188,3 +5188,17 @@ Inventory and imported actor tests passed on installed files, including all
 76 unique geometries, 2,390–2,950 triangles and 28,232,076 bytes (+39,168).
 Chromium verification started in dist/winter-visual.log. This is a branch
 checkpoint pending visual verification and the remaining phase gates.
+
+#### Phase 3 bus identities (12 December 2026)
+
+Following winter installation f3cdd81, replaced source array ordinals in bus
+IDs with the line number and an FNV-1a digest of ordered source and clipped
+coordinates. These are local simulation IDs. Geometry edits or line changes
+can change them. Compared all 98 clipped paths against f3cdd81 in order and
+confirmed identical points. Updated the two directional signal fixtures to
+the new IDs for the same paths. The new test-bus-identities.js reverses the
+bundled relations and compares 153 vehicles, slots, lines, stops and points.
+It passed and now runs in quality and release workflows. test-traffic.js and
+test-citizen-bus-journey.js passed including safe pose restoration. The older
+Chromium session 68415 was started before this ID change. Startup overlaps
+and missing returns remain open.
