@@ -7058,3 +7058,20 @@ Node contracts passed. Discarded wider requests that increased contacts.
 Four 300s replay JSONs identical to terminalguard via cmp (0,1,5170,8099).
 The isolated improvement does not resolve the seeded queues, including
 127 long waits. Mixed contacts and phase verification remain open.
+
+### Phase 3 · Praga and southwest NDK approaches · 6b8c2da
+
+Extended the opposing clearance sweep on all eight NDK paths from 2–8.4
+to −4.6–18 tiles relative to the northern bend. It reproduced contact on
+the old geometry. Fitted both ends to directional running tracks, including
+the split and unsplit southwest shapes. No edits to GTFS. All 108 Node
+contracts passed. Reviewed six WebGL frames per approach in
+dist/pragajoin/view.jpg and dist/palacelink/view.jpg.
+
+At one sample per second, tram pairs with midpoint inside x 6.8–16,
+y 72–89.6 went from 193 overlaps on seed 0 to zero on all four 300s
+palacelink replays. Citywide vs cleargap, tram/tram 4795 to 3916,
+car/tram 5382 to 5122, car/car 780 to 758. Bus/tram worsened 1994 to
+2095, car/bus 1069 to 1125, bus/bus 896 to 932. Long on-road bus waits
+127 to 122, departures 1447 to 1444. No off-road samples. Mixed contacts
+remain a regression to investigate before sign-off. No phase release.
