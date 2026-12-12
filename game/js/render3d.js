@@ -2476,6 +2476,38 @@ const Sofia3D = (() => {
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
     groundTiles(x0, z0, x1, z1, roadAt, paved, blocked);
     streetRibbons(x0, z0, x1, z1);
+    for(const path of StreetGeometry.stationApproaches){
+      const a=path[0];
+      if(a.x<x0||a.x>=x1||a.y<z0||a.y>=z1)continue;
+      for(let i=1;i<path.length;i++){
+        const u=path[i-1],v=path[i],dx=v.x-u.x,dz=v.y-u.y,len=Math.hypot(dx,dz);
+        const frame=carFrame(u.x,u.y,dx/len,dz/len);
+        const n=Math.ceil(len/.12);
+        for(let j=0;j<n;j++){
+          const t=(j+.5)/n;
+          if(blocked(Math.floor(u.x+t*dx),Math.floor(u.y+t*dz)))continue;
+          carBox(frame,len*j/n,len*(j+1)/n,-.105,.105,.001,.012,rgb('#aaa69c'));
+        }
+      }
+    }
+    for(const [a,b] of StreetGeometry.stationPaths){
+      if(a.x<x0||a.x>=x1||a.y<z0||a.y>=z1)continue;
+      const len=Math.hypot(b.x-a.x,b.y-a.y);
+      const frame=carFrame(a.x,a.y,(b.x-a.x)/len,(b.y-a.y)/len);
+      for(let i=0;i<7;i++){
+        const u=len*i/7;
+        carBox(frame,u,u+len/7,-.105,.105,.004,.038-i*.004,shade(rgb('#979c9f'),1-i*.11));
+      }
+      for(const side of [-1,1]){
+        const v=side*.12;
+        carBox(frame,0,len,v-.014,v+.014,0,.065,rgb('#9d9a95'));
+        for(const u of [.015,len-.015])carBox(frame,u-.008,u+.008,v-.008,v+.008,.065,.132,rgb('#414950'));
+        carBox(frame,0,len,v-.009,v+.009,.132,.148,rgb('#e6ad3b'));
+      }
+      carBox(frame,0,.015,.11,.13,.14,.275,rgb('#394452'));
+      carBox(frame,-.032,.045,.099,.141,.233,.31,rgb('#2464a2'));
+      carBox(frame,-.019,.032,.097,.143,.264,.28,rgb('#edf5ff'));
+    }
     const connections=StreetGeometry.paintedConnections(game);
     for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++)for(const {points} of connections.tiles.get(game.idx(x,z))||[]){
       const vertex=([px,pz])=>[px,.030,pz];
@@ -3034,20 +3066,32 @@ const Sofia3D = (() => {
   let pedGpuProg=null,pedGpuLoc=null,pedGpuCache=null;
   const gpuPeds=[],gpuSkins=[];
   let pedSkinProg=null,pedSkinLoc=null;
+  function stairDepth(p){
+    const trip=p.stationTrip;
+    if(!trip)return 0;
+    const [a,b]=trip.passage;
+    if(Math.hypot(p.x-a.x,p.y-a.y)>Math.hypot(b.x-a.x,b.y-a.y)+.02)return 1;
+    const dx=b.x-a.x,dz=b.y-a.y;
+    return Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dz)/(dx*dx+dz*dz)));
+  }
+  function walkerBase(p){
+    if(p.stationTrip)return .038-.70*stairDepth(p);
+    return StreetGeometry.carriageway(p.x,p.y)?.033:.014;
+  }
   function gpuWalker(mesh,p,opacity=1,distance=0){
     if(!pedGpuCache||!pedGpuProg||gpuPeds.length+gpuSkins.length>=6)return false;
     if(mesh.a.length!==mesh.b.length||mesh.a.length!==mesh.idle.length)return false;
     const buffers=pedGpuCache.acquire([mesh.a,mesh.b,mesh.idle]);if(!buffers)return false;
     const yaw=Math.atan2(p.fx||0,p.fy??1);
     gpuPeds.push({buffers,n:mesh.a.length/10,t:mesh.t,gait:mesh.gait,scale:mesh.scale||1,opacity,distance,
-      origin:[p.x,StreetGeometry.carriageway(p.x,p.y)?.033:.014,p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
+      origin:[p.x,walkerBase(p),p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
     return true;
   }
   function importedAccessory(p,scale,action,grip,opacity=1,distance=0){
     const previousOut=out;if(opacity<.999)out=fadeV;
     const target=out,fadeStart=target.length;
     const yaw=Math.atan2(p.fx||0,p.fy??1),co=Math.cos(yaw),si=Math.sin(yaw),x=p.x+scale*(grip[0]*co+grip[2]*si),z=p.y+scale*(-grip[0]*si+grip[2]*co);
-    const y0=StreetGeometry.carriageway(p.x,p.y)?.033:.014,y=y0+scale*grip[1];
+    const y0=walkerBase(p),y=y0+scale*grip[1];
     if(action==='umbrella'){
       const top=Math.max(y+.20*scale,y0+1.12*scale);
       cylinder(x,z,y-.02*scale,top,.008*scale,5,rgb('#5b5b60'));
@@ -3068,7 +3112,7 @@ const Sofia3D = (() => {
     const m=mesh.skinModel,buffers=pedGpuCache.acquire([m.rest,m.joints.data,m.weights.data]);if(!buffers)return false;
     const yaw=Math.atan2(p.fx||0,p.fy??1);
     gpuSkins.push({buffers,n:m.count,jointType:m.joints.data instanceof Uint8Array?gl.UNSIGNED_BYTE:gl.UNSIGNED_SHORT,
-      palette:mesh.palette,scale:mesh.scale,opacity,distance,origin:[p.x,StreetGeometry.carriageway(p.x,p.y)?.033:.014,p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
+      palette:mesh.palette,scale:mesh.scale,opacity,distance,origin:[p.x,walkerBase(p),p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
     pedStats.gpuSkinnedActors++;return true;
   }
   function drawGpuSkins(setUniforms,only=null,alpha=1){
@@ -3105,7 +3149,7 @@ const Sofia3D = (() => {
     const v=mesh.a,w=v.length===mesh.b.length?mesh.b:v,t=mesh.t;
     const idle=v.length===mesh.idle.length?mesh.idle:v,gait=mesh.gait,scale=mesh.scale||1;
     const yaw=Math.atan2(p.fx||0,p.fy??1),co=Math.cos(yaw),si=Math.sin(yaw);
-    const y0=StreetGeometry.carriageway(x,z)?.033:.014;
+    const y0=walkerBase(p);
     const need=pedN+v.length;
     if (need > pedBuf.length) {
       let n = pedBuf.length * 2;
@@ -4534,7 +4578,8 @@ const Sofia3D = (() => {
       const sprites = !firstPerson() && PED_SHEET.ready >= PED_SHEET.n;
       const visible=[];
       for (const p of renderer.peds) {
-        if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
+        const stairs=p.stationTrip&&meshPed(p)&&stairDepth(p)<1;
+        if ((p.state === 'inside'&&!stairs) || p.state === 'dormant' || p.gone || p.boarding) continue;
         if(sprites&&!meshPed(p))continue;
         const distance=Math.hypot(p.x-cam.tx,p.y-cam.tz);
         if(firstPerson()){

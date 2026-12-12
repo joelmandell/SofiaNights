@@ -78,3 +78,24 @@ uploaded: the position is only compared with the numbers in `geo.js`.
 3. Run `python3 tools/test-game.py` — it checks the projection round-trips, that
    the anchor is on the centre tile, that boundaries register, and the four-a-day
    and two-hour rules.
+
+## National Palace of Culture trolleybus platform
+
+The covered stop uses [OSM platform 2658199883](https://www.openstreetmap.org/node/2658199883)
+and two connected stair routes. The western route follows ways 895640134,
+255072164, 895638679, 895638680, 949418113 and 684422183. The eastern
+route follows ways 895640136, 297384708, 255072168, 1154112375,
+1154112377 and 1154112376. Surface approaches follow ways 684422190,
+297384726 and 945227614. Both routes meet at node 6412267499 near the
+platform marker. Coordinates in StreetGeometry use the same board
+projection as the roads, rounded to .001 tile. Stair geometry, the short
+walk to the bus door, vertical depth and travel times are illustrative.
+
+Source © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The [map extract](https://api.openstreetmap.org/api/0.6/map.json?bbox=23.3183,42.6852,23.3204,42.6866)
+was retrieved on 2026-12-12 with SHA-256
+`4f2ff493967274cdb902b726856f3f9f0239ceaeef2b9ad9d49268f7e57e2601`.
+No map request is made at runtime. The former circular lake terrain mask
+covered the platform and both stairways. Removing that synthetic mask
+does not change the district progression or the saved road format.

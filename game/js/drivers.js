@@ -2098,6 +2098,14 @@ const Drivers = (() => {
     const boarders = [];
     for (const q of R.peds) {
       if (boarders.length >= 3) break;
+      // Surface walkers cannot board a vehicle through the station roof.
+      if(p.underground){
+        if(!stop||q.stationTrip?.phase!=='platform'||q.transitPlan?.vehicleId!==b.id||
+           q.transitPlan.runId!==b.r.id||Math.abs(q.transitPlan.boardStop.s-stop.s)>.15||
+           (b.passengers?.length||0)+boarders.length>=MAX_CITIZEN_BUS_PASSENGERS)continue;
+        if(R.beginPlatformBoarding?.(q,b,p))boarders.push(q);
+        continue;
+      }
       if ((q.citizenSlot!==undefined&&(!stop||!q.transitPlan||q.transitPlan.vehicleId!==b.id||q.transitPlan.runId!==b.r.id||Math.abs(q.transitPlan.boardStop.s-stop.s)>.35)) || q.boarding || q.gone || q.state === 'inside' || q.state==='dormant' || q.off > 0) continue;
       if(q.citizenSlot!==undefined&&(b.passengers?.length||0)>=MAX_CITIZEN_BUS_PASSENGERS)continue;
       if (Math.hypot(q.x - p.x, q.y - p.y) > 2.4) continue;
@@ -2451,7 +2459,7 @@ const Drivers = (() => {
         /* Hold the doors open until the boarders actually reach the bus, not
            for a fixed guess. The four-second walk timeout still releases a
            passenger who cannot reach the door. */
-        const still=(b.boarders||[]).some(q=>q.boarding&&!q.gone&&q.state!=='inside');
+        const still=(b.boarders||[]).some(q=>q.boarding&&!q.gone&&(q.state!=='inside'||q.stationTrip?.phase==='door'));
         if(b.boarders&&!still){b.wait=0;b.boarders=null;}
         else b.wait=Math.max(0,b.wait-dt);
         if(b.wait===0){

@@ -218,17 +218,12 @@ class Game {
 
   /* ---------------- terrain ---------------- */
   generate() {
-    const r = rng(77123);
     for (let y = 0; y < GRID; y++) {
       for (let x = 0; x < GRID; x++) {
         const i = y * GRID + x;
         // river Vladaya-ish, curving down the east side
         const rx = 68 + Math.sin(y * 0.085) * 5 + Math.sin(y * 0.03) * 2;
-        let water = Math.abs(x - rx) < 1.6;
-        // Pancharevo lake in the south-west
-        const dx = x - 22, dy = y - 79;
-        if (dx * dx + dy * dy < 82) water = true;
-        if (water) { this.blocked[i] = 1; continue; }
+        if (Math.abs(x - rx) < 1.6) this.blocked[i] = 1;
       }
     }
   }
@@ -243,7 +238,7 @@ class Game {
     const isRoad = k => this.realRoad[k] || this.track[k];
     const put = (x, y, h) => {
       const k = this.idx(x, y);
-      if (used.has(k) || isRoad(k) || this.blocked[k]) return;
+      if (used.has(k) || isRoad(k) || this.blocked[k] || StreetGeometry.stationTile(x,y)) return;
       used.add(k);
       const kind = h > .93 ? 'chestnut' : h > .52 ? 'tree' : 'bush';
       this.props.push({ x, y, kind, s: .55 + h * .5, seed: h });
@@ -431,7 +426,7 @@ class Game {
         if (!anywhere && !this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
         if (this.track[k]) return 'tram';
-        if (this.road[k]) return 'road';
+        if (this.road[k] || StreetGeometry.stationTile(i,j)) return 'road';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         if (this.occ[k]) return 'occupied';
       }
@@ -478,7 +473,7 @@ class Game {
       for (let i = x; i < x + w; i++) {
         const k = this.idx(i, j);
         if (!anywhere && !this.unlocked(i, j)) return false;
-        if (this.blocked[k] || this.track[k] || this.road[k] || this.occ[k]) return false;
+        if (this.blocked[k] || this.track[k] || this.road[k] || this.occ[k] || StreetGeometry.stationTile(i,j)) return false;
         if (this.rival && this.rival.has(i, j)) return false;
       }
     }
@@ -586,7 +581,7 @@ class Game {
     const k = this.idx(x, y);
     if (!this.unlocked(x, y)) return { ok: false, reason: 'locked' };
     if (this.rival && this.rival.has(x, y)) return { ok: false, reason: 'rival' };
-    if (this.blocked[k] || this.occ[k]) return { ok: false, reason: 'occupied' };
+    if (this.blocked[k] || this.occ[k] || StreetGeometry.stationTile(x,y)) return { ok: false, reason: 'occupied' };
     if (this.track[k]) return { ok: false, reason: 'tram' };
     const val = type === 'yellow' ? 2 : 1;
     if (this.road[k] === val) return { ok: false, reason: 'same' };
@@ -612,7 +607,7 @@ class Game {
         if (!this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
         if (this.track[k]) return 'tram';
-        if (this.road[k]) return 'road';
+        if (this.road[k] || StreetGeometry.stationTile(i,j)) return 'road';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         const o = this.occ[k];
         if (o && o !== b.id) return 'occupied';

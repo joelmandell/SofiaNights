@@ -105,6 +105,27 @@ const StreetGeometry = (() => {
   // Only an explicit covered motor way below ground is a road tunnel.
   // OSM layer is relative ordering, not a measured elevation.
   function underground(r){return !!r?.tunnel&&r.layer<0&&motorRoad(r);}
+  // NDK platform 2658199883. Projected OSM stair and passage nodes,
+  // © OpenStreetMap contributors (ODbL), snapshot and IDs in docs/real-city.md.
+  const palaceAccess=[
+    [[16.765,79.896],[17.072,79.941],[17.424,79.992],[17.861,79.644],[18.081,79.469],[18.363,79.241],[19.645,79.424]],
+    [[21.189,80.473],[20.759,80.415],[20.408,80.368],[19.837,80.278],[19.744,79.863],[19.665,79.516],[19.645,79.424]]
+  ].map(path=>path.map(([x,y])=>({x,y})));
+  const stationApproaches=[
+    [palaceAccess[0][0],{x:16.586,y:79.890},{x:15.536,y:79.855}],
+    [palaceAccess[1][0],{x:22.187,y:80.631}],
+    [palaceAccess[1][0],{x:21.269,y:80.011},{x:21.350,y:79.539}]
+  ];
+  const stairTiles=new Set();
+  for(const [a,b] of palaceAccess){
+    for(let x=Math.floor(Math.min(a.x,b.x)-.14);x<=Math.floor(Math.max(a.x,b.x)+.14);x++)
+      for(let y=Math.floor(Math.min(a.y,b.y)-.14);y<=Math.floor(Math.max(a.y,b.y)+.14);y++)
+        if(clip([a.x,a.y],[b.x,b.y],x-.14,y-.14,x+1.14,y+1.14))stairTiles.add(y*65536+x);
+  }
+  function stationTile(x,y){return stairTiles.has(y*65536+x);}
+  function platformPaths(stop){
+    return stop&&Math.hypot(stop.x-19.688,stop.y-79.397)<.04?palaceAccess:null;
+  }
   const busTunnelCache=new WeakMap();
   // Clipped bus paths lack way IDs. Match the unshifted route, never the
   // offset body, and require a close parallel road along the whole span.
@@ -302,7 +323,7 @@ const StreetGeometry = (() => {
     }
     return signCache;
   }
-  return {gameplay,motorRoad,underground,tunnelPortal,busTunnels,busLevel,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,laneMarks,namedStreet,signSites};
+  return {gameplay,motorRoad,underground,tunnelPortal,busTunnels,busLevel,platformPaths,stationTile,stationApproaches,stationPaths:palaceAccess,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,laneMarks,namedStreet,signSites};
 })();
 
 /* GTFS is route geometry, not a surveyed track plan. Join only compatible

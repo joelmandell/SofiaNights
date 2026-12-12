@@ -89,3 +89,76 @@ assert(!recoveredRider.citizenRestorePending&&recoveredRider.citizenId===rider.c
 return {run:bus.r.id,route:String(bus.num),autoPlannedRun:planned.plan.runId,autoPlannedRoute:planned.plan.routeNum,estimatedTransitSeconds:+planned.plan.estimatedSeconds.toFixed(1),walkingSeconds:+planned.plan.walkingSeconds.toFixed(1),boardDistance:+board.s.toFixed(2),alightDistance:+destination.s.toFixed(2),boardSteps,rideSeconds:+(rideSteps*.05).toFixed(2),walkSteps,oneIdentity:true,capacityLock:true,safePoseSaveRoundtrip:true,identityRestoredAtSafePose:true,liveHandoffDeferred:true,arrivedAtBuilding:true};
 `;
 console.log('Citizen bus journey checks passed:',new Function(prefix+code+'\n'+check)());
+
+const palace=`
+const assert=(ok,message)=>{if(!ok)throw Error(message);};
+const g=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null});
+Drivers.update(0,R);Drivers.__updateBuses(0,R);
+const bus=Drivers.buses.find(b=>String(b.num)==='5'&&b.r.stops.some(s=>StreetGeometry.platformPaths(s)));
+const stop=bus.r.stops.find(s=>StreetGeometry.platformPaths(s)),paths=StreetGeometry.platformPaths(stop);
+Drivers.fleet.splice(0);Drivers.buses.splice(0,Drivers.buses.length,bus);
+Object.assign(bus,{s:stop.s,bay:1,wait:8,passengers:[],stop:bus.r.stops.indexOf(stop)});
+Drivers.__indexVehicles();
+const pose=Drivers.placeBus(bus);
+assert(pose.underground&&paths.length===2,'NDK platform missing');
+const surface=R.makePed(stop.x,stop.y);
+surface.citizenSlot=undefined;R.peds=[surface];
+assert(!Drivers.__busDoors(bus,pose,R)&&!surface.boarding,'bus collected a surface walker through the roof');
+const target=g.buildings.find(b=>b.state!=='build'),door=R.doorOf(target);
+const start=paths[1][0],p=R.makePed(start.x,start.y);
+R.peds=[p];
+const next=bus.r.stops[bus.stop+1];
+bus.s=stop.s-5;bus.wait=0;
+const probe={...p,citizenSlot:0,citizenLifecycle:'active',state:'walk',dest:target,tx:next.x+.3,ty:next.y+.8,sp:.32,routineActivity:'work'};
+const automatic=R.planCitizenBusTransit(probe);
+assert(automatic?.boardStop.s===stop.s&&automatic.boardAccess.x===start.x,'planner missed the east stairs');
+bus.s=stop.s-.1;
+assert(!R.planCitizenBusTransit(probe),'planner selected an unreachable departure');
+bus.s=stop.s;bus.wait=8;
+const plan={boardStop:stop,destinationStop:stop,boardAccess:start,errandTarget:door,vehicleId:bus.id,runId:bus.r.id,waitBudget:20};
+Object.assign(p,{citizenSlot:0,citizenLifecycle:'active',routineActivity:'work',routinePhase:Citizens.period(g.t,0).key,routineBuilding:target,routineBuildingKey:Citizens.key(target),dest:target,tx:start.x,ty:start.y,state:'walk',transitLeg:'to-stop',transitPlan:plan,sp:.4});
+assert(paths.every(path=>R.stationEntranceClear(path[0])),'blocked stair entrance');
+for(const [a,b] of paths){
+ for(const q of [a,b]){
+  const x=Math.floor(q.x),y=Math.floor(q.y);
+  assert(!g.spotFree(x,y,1,1,true),'construction could close the stairs');
+  assert(!g.rival.canClaim(g,x,y),'rival could claim the station');
+ }
+}
+assert(g.blocked.some(Boolean),'remaining water was removed');
+Citizens.capture(g,p,true);
+const record=JSON.stringify(g.citizenRecords);
+R.updatePed(p,.05);
+assert(p.stationTrip?.phase==='in','missed station entrance');
+function tick(){
+ const x=p.x,y=p.y;R.updatePed(p,.05);
+ assert(Math.hypot(p.x-x,p.y-y)<=.02001,'passenger jumped');
+}
+for(let i=0;i<200&&p.stationTrip.phase!=='platform';i++)tick();
+assert(p.stationTrip.phase==='platform'&&p.state==='inside','did not reach platform');
+R.buildPedGrid();
+assert(!R.nearPeds(p.x,p.y,1).includes(p)&&JSON.stringify(g.citizenRecords)===record,'subsurface passenger leaked into street or save');
+assert(Drivers.__busDoors(bus,pose,R)===1&&p.boarding,'did not board from platform');
+for(let i=0;i<40&&Math.hypot(p.x-p.tx,p.y-p.ty)>=.1;i++){
+ Drivers.__tickOfflineBus(.05,R);
+ assert(bus.wait>0&&p.boarding,'bus departed before its underground passenger reached the door');
+ tick();
+}
+assert(Math.hypot(p.x-p.tx,p.y-p.ty)<.1&&R.completeBoarding(p),'missed door');
+R.peds.splice(0);
+assert(R.networkBusDoors(bus,stop)===1&&p.stationTrip?.phase==='out','no platform exit');
+const blocked=p.stationTrip.passage[0],k=g.idx(Math.floor(blocked.x),Math.floor(blocked.y));
+const prev=g.occ[k];g.occ[k]=1;
+for(let i=0;i<750&&p.stationTrip;i++)tick();
+g.occ[k]=prev;
+assert(!p.stationTrip&&p.state==='walk'&&Math.hypot(p.x-blocked.x,p.y-blocked.y)>2,'did not reroute around blocked exit');
+assert(!p.transitPlan&&!bus.passengers.includes(p)&&R.peds.filter(q=>q===p).length===1,'duplicate passenger');
+p.transitPlan={...plan,waitBudget:.1};
+const access=R.stationAccess(stop,p);
+R.startPassage(p,access.passage,false);
+for(let i=0;i<500&&p.stationTrip;i++)tick();
+assert(!p.stationTrip&&!p.transitPlan&&p.state==='walk'&&p.tx===door.x,'missed service did not resume errand');
+return {stairs:paths.length,blockedExit:true,missedService:true};
+`;
+console.log('NDK underground journey:',new Function(prefix+code+'\n'+palace)());
