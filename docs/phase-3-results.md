@@ -284,3 +284,9 @@ the candidate and its temporary contract were removed. The production
 127-startup-overlap baseline is unchanged. The next attempt must coordinate
 shared-corridor service timing while preserving arrival/stop order, rather than
 move active vehicles independently.
+
+### One bus per run with bounded route-local startup clearance (12 December 2026; rejected)
+
+An isolated harness candidate used one simulated bus on each of the 98 clipped in-board route runs, preserving all route-run IDs, then searched up to 8 tiles along each source path for road-clear poses without bus/bus SAT overlap. It retained 98 stable actors, shifted 39 along their own source routes (36.724 tiles total, maximum 2.35 tiles), and had zero startup bus/bus overlaps or road-clear misses. This differs from the earlier all-153-bus optimizer by basing active density on one vehicle per actual route run rather than moving both arbitrary duplicate slots.
+
+In the matched 300-second default-seed replay, candidate/baseline car travel was 7,768.55/7,956.19 tiles, delay 15,659.78/15,254.77 seconds, and junction clears 1,577/1,591. Car travel fell 2.36%, delay rose 2.65%, and junction clears fell 0.88%. Bus/bus contact samples fell 5,317 to 3,312, car/bus samples fell 1,727 to 1,289, and all sampled car and bus poses remained road-clear. The unchanged full fleet still had 153 buses at initialization and 146 visible at the end of this replay; this candidate had 98 at initialization and 89 visible at the end. Although all 98 route runs were represented initially, the lower active density and its measured flow regression fail the traffic acceptance gate. The candidate remains only in ignored `dist/bus-one-per-run/`; production fleet generation is unchanged.
