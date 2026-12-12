@@ -207,6 +207,12 @@ const Drivers = (() => {
     }
     return value;
   }
+  function entryStopLine(e,next,body){
+    // A roundabout node lies on the ring centreline. Keep the vehicle
+    // nose outside the circulating lane, bounded by the approach length.
+    if(next?.round&&!e.round)return Math.min(body+StreetGeometry.width(next.road)/2+GAP,e.len*.85);
+    return Math.min(body+.045,e.len*.45);
+  }
   function vehicleMovement(actor,node,event){
     const rev=world?.roadRevision;
     if(rev!==carSweepRevision||world!==carSweepWorld||junctionRevision!==carSweepTopology){
@@ -225,7 +231,8 @@ const Drivers = (() => {
       const off=laneOffset(b,actor.lane,actor.kind).off;
       const shift=Math.max(.36,Math.abs(actor.off||0),Math.abs(actor.prevOff||0),Math.abs(off),Math.abs(actor.parking?.bay?.offset||0));
       const p=(e,s)=>({x:e.a.x+e.dx*s,y:e.a.y+e.dy*s});
-      const segments=[[p(a,Math.max(0,a.len-.55)),p(a,a.len)],[p(b,0),p(b,Math.min(.55,b.len))]];
+      const approach=Math.max(.55,entryStopLine(a,b,dim.l)+.05);
+      const segments=[[p(a,Math.max(0,a.len-approach)),p(a,a.len)],[p(b,0),p(b,Math.min(.55,b.len))]];
       const movement={radius:body+shift+.005,segments};
       // Each side of a turn has its own lane and blend. A short link
       // can include a second blend. Bound it if its neighbour is known,
@@ -234,9 +241,9 @@ const Drivers = (() => {
         const j=laneJoin(a,actor.off,b,off);
         const delta=Math.abs(Math.atan2(a.dx*b.dy-a.dy*b.dx,a.dx*b.dx+a.dy*b.dy))/2;
         movement.strips=segments.map(([p,q],i)=>{
-          const e=i?b:a;
+          const e=i?b:a,extent=i ? .55 : approach;
           let far=null,extraAngle=0;
-          if(e.len<.55+Math.max(.12,dim.l*1.25)){
+          if(e.len<extent+Math.max(.12,dim.l*1.25)){
             if(i&&e.b.out.length!==1)return null;
             const next=i?e.b.out[0]:actor.prev;
             if(!next||(!i&&!Number.isFinite(actor.prevOff)))return null;
@@ -251,7 +258,7 @@ const Drivers = (() => {
           const along=j.x*e.dx+j.y*e.dy,farAlong=far?far.x*e.dx+far.y*e.dy:0;
           const min=Math.min(0,along,farAlong),max=Math.max(0,along,farAlong),centre=(min+max)/2;
           return {x:(p.x+q.x)/2-e.dy*mid+e.dx*centre,y:(p.y+q.y)/2+e.dx*mid+e.dy*centre,
-            ang:Math.atan2(e.dy,e.dx),halfLength:Math.min(.55,e.len)/2+body+(max-min)/2,
+            ang:Math.atan2(e.dy,e.dx),halfLength:Math.min(extent,e.len)/2+body+(max-min)/2,
             halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(Math.max(delta,extraAngle)),pad:.005};
         });
       }
@@ -1283,7 +1290,8 @@ const Drivers = (() => {
         if(c.parking)c.turn=c.parking.phase==='entering'?1:-1;
         c.blink=c.turn&&(c.parking||remain<.8)?(clock*2)%1:0;
         const body=VehicleGeometry.size(c.kind).l;
-        const stopLine=Math.min(body+.045,e.len*.45),beforeLine=remain>=stopLine-1e-6;
+        const stopLine=entryStopLine(e,c.next,body);
+        const beforeLine=remain>=stopLine-1e-6;
         const stop=beforeLine&&e.b.signal&&mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,remain-stopLine);
         let room=Infinity;
         c.waitReason=null;

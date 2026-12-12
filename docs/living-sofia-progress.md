@@ -5964,3 +5964,22 @@ unchanged. Junction clears 8,230 → 8,282 and bus travel 46,246 → 46,290.
 No off-road samples. Turning and opposing buses near (78,58), roundabout
 entries and mixed rail traffic remain open.
 All 108 Node workflow tests passed in dist/coachpairs/contracts. No release.
+
+#### Phase 3 roundabout circulating lane (partial)
+
+After 5445db9, seed 1 car:114 (semi) stopped with its nose inside
+trolleybus 3 on osm:1083608011:segment:1:forward. Two smaller offsets
+still left two sampled contacts. Moved the yield line to the edge of
+the circulating road with a gap and approach length limit. Extended
+the incoming reservation and short-edge turn bounds to match. Expanded
+test-roundabout-entry.js retaining N3 and checking the truck against
+the trolleybus every 50 ms from seconds 54 through 63. Reviewed Chromium
+dist/ringbound/view.jpg at 54, 55, 56 and 59.2 s. The truck waits with
+visible space while the bus passes, then moves onto the ring. No page errors.
+
+Matched 300s seeds 0/1/5170/8099, sharedbus → ringbound. Car/bus samples
+4,593 → 3,838, bus/bus 3,934 → 3,880, junction clears 8,282 → 8,461,
+queued cars 201 → 193 and 60s bus holds 205 → 196. Car/car rose 2,249 →
+2,355, car/tram 8,556 → 8,600, bus/tram 2,726 → 2,773. No off-road
+samples. Remaining clusters include (78,58), (24,94) and (2,64).
+All 108 Node workflow tests passed in dist/ringbound/contracts. No release.
