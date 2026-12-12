@@ -43,5 +43,34 @@ for(const r of paths){
  }
 }
 assert(close>=46&&passed>=4);
+// N2 turns through an uncontrolled approach and two staggered lights.
+// At t=0 the far light is red but turns green before the bus reaches it.
+const n2=vehicles.find(b=>b.r.id==='N2:shape:kspxwl');
+const chain=Drivers.__busJunctionEvents(n2.r);
+const entry=chain.findIndex(e=>Math.abs(e.s-27.476495)<1e-5);
+assert(entry>=0&&!chain[entry].sig);
+const line=e=>e.s-VehicleGeometry.size(n2.kind).l-.045;
+const approach=line(chain[entry]),lights=chain.slice(entry+1,entry+3);
+const green=(e,t)=>Drivers.phase(e.sig,e.dx,e.dy,t).green;
+Drivers.buses.splice(0,Drivers.buses.length,n2);
+Object.assign(n2,{s:approach,wait:0,bay:0,stopProfileSpeed:n2.v});
+assert(!green(lights[1],0));
+assert(Drivers.__closeSignalWindowClear(chain,entry,n2,0));
+assert(!Drivers.__closeSignalWindowClear(chain,entry,n2,-1));
+assert(!Drivers.__closeSignalWindowClear(chain,entry,n2,4));
+assert(!Drivers.__closeSignalWindowClear(chain,entry,{...n2,stopProfileSpeed:0},0));
+let crossed=0;
+for(let step=0;step<80;step++){
+ const t=step*.05,before=n2.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},networkTrams:[],nearPeds:()=>[]});
+ assert(n2.s>before,'N2 blocked inside the staggered crossing');
+ for(const e of lights)if(before<=line(e)&&n2.s>line(e)){
+  assert(green(e,t),'N2 crossed before green');
+  assert(Drivers.__junctionHeld(n2,e.node));
+  crossed++;
+ }
+}
+assert.equal(crossed,2);
+assert(n2.s>lights[1].s+VehicleGeometry.size(n2.kind).l+.22);
 console.log({close,passed});
 `)(assert);

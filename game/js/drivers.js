@@ -2106,10 +2106,27 @@ const Drivers = (() => {
 
   function closeSignalWindowClear(events,index,b,t){
     const first=events[index],body=VehicleGeometry.size(b.kind).l;
+    const secondLight=events[index+2];
+    const staggered=!first.sig&&events[index+1]?.sig&&secondLight?.sig&&
+      secondLight.s-first.s<=body*2+.22&&b.dir===1&&b.r&&b.v>0&&
+      (b.stopProfileSpeed??b.v)>=b.v-1e-8;
     for(let i=index+1;i<events.length;i++){
       const next=events[i],gap=next.s-first.s;
       if(gap>body*2+.22)break;
       if(!next.sig)continue;
+      // At an uncontrolled entrance, staggered lights can turn green
+      // while the coach travels between stop lines. Only use this lead
+      // for a continuous run through multiple controlled boxes. Each
+      // actual stop line still checks the current phase before entry.
+      if(staggered&&!b.r.stops.some(st=>st.s>b.s&&st.s<=next.s+body+.22)){
+        const setback=Math.max(.045,railSetback(next));
+        // The substep that crosses the line samples phase at its start.
+        const arrival=Math.max(0,(next.s-body-setback-b.s)/b.v-.05);
+        const clear=(next.s+body+.22-b.s)/b.v;
+        if(clear-arrival>=16*.40||!phase(next.sig,next.dx,next.dy,t+arrival).green||
+           !phase(next.sig,next.dx,next.dy,t+clear).green)return false;
+        continue;
+      }
       // A stopped bus can span both boxes. Enter the first only if the next
       // signal stays green for the minimum time needed to clear both.
       const duration=(gap+body*2+.22)/Math.max(.05,b.v);
