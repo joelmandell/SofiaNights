@@ -360,6 +360,10 @@ const Drivers = (() => {
           movement.coach={x:(a.x+b.x-dy*width/len)/2,y:(a.y+b.y+dx*width/len)/2,
             ang:Math.atan2(dy,dx),halfLength:len/2+dim.l+(width+dim.w)*sin,
             halfWidth:width/2+dim.w+dim.l*sin,pad:bend+.005};
+          // The axle bound covers this path only. Keep the broad test
+          // when a return leg or extended rail approach is involved.
+          if(high<path.len&&(!event.sig||typeof RailGeometry==='undefined'||railSetback(event)+dim.l<=.55))
+            movement.coachSweep=movement.coach;
         }
       }
       return sweepCacheSet(cache,actor.kind,movement);
@@ -387,7 +391,9 @@ const Drivers = (() => {
     const x=movementBounds(a),y=movementBounds(b);
     if(x.x0>y.x1||x.x1<y.x0||x.y0>y.y1||x.y1<y.y0)return false;
     if(a.strips||b.strips)return a.segments.some((s,i)=>b.segments.some((t,j)=>{
-      const p=a.strips?.[i],q=b.strips?.[j];
+      // A circular coach bound can reach a neighbouring junction
+      // even when its swept lane clears every strip of the car turn.
+      const p=a.strips?.[i]||a.coachSweep,q=b.strips?.[j]||b.coachSweep;
       if(p&&q)return boxesOverlap(p,p,q,q);
       if(p)return segmentHitsBox(t,p,p,b.radius);
       if(q)return segmentHitsBox(s,q,q,a.radius);
@@ -646,6 +652,21 @@ const Drivers = (() => {
     if(activeJunction(junctionId(node))?.actor===actor)return true;
     const peds=R&&R.nearPeds?R.nearPeds(node.x,node.y,.5):[];
     if(junctionPedestrian(node,peds,R))return false;
+    // A turn across an adjacent coach lane can swing the rear into
+    // a bus waiting at the same light before the front reaches the exit.
+    if(actor.e&&actor.next&&actor.e.dx*actor.next.dy-actor.e.dy*actor.next.dx>.35){
+      const car=place(actor);
+      for(const q of nearbyVehicles(node.x,node.y,.8)){
+        if(q.kind!=='bus'&&q.kind!=='trolleybus')continue;
+        if(!followsSameDirection(q.p,actor.e.dx,actor.e.dy))continue;
+        const lateral=(q.p.y-car.y)*actor.e.dx-(q.p.x-car.x)*actor.e.dy;
+        if(lateral<=0||lateral>.45)continue;
+        for(let i=1;i<=10;i++){
+          const pose=place({...actor,s:actor.s+remain*i/10});
+          if(vehicleFootprintsOverlap(actor.kind,pose,q.kind,q.p,.01))return false;
+        }
+      }
+    }
     const movement=vehicleMovement(actor,node,event);
     // A scheduled platform hold must last until the rear clears the box.
     // Unknown dwell, live feeds and stops inside the box keep the broad test.

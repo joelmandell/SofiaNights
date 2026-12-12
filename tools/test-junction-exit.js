@@ -6,11 +6,22 @@ const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 Trams.fit(0,GRID);
 const queue=new Map(),junction='355000,291800';
+let coach,van,vanStart;
 for(let step=1;step<=1500;step++){
  Trams.update(.05);
  R.networkTrams=Trams.list();
  g.vt=step*.05;
  Drivers.update(.05,R);
+ if(step===900){
+  coach=Drivers.buses.find(b=>b.id==='sim:bus:11:shape:54v30m:0:0');
+  van=Drivers.fleet.find(c=>c.id==='car:47');
+  assert(coach&&van&&coach.s<25.78,'missing route 11 approach');
+  vanStart=van.distance;
+ }
+ if(coach&&!coach.retired&&Drivers.fleet.includes(van)){
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(coach.kind,Drivers.placeBus(coach),van.kind,Drivers.place(van)),
+    'route 11 clipped van at '+g.vt);
+ }
  if(step===800){
   for(const id of ['car:41','car:10']){
    const car=Drivers.fleet.find(c=>c.id===id);
@@ -21,6 +32,8 @@ for(let step=1;step<=1500;step++){
   assert(leader&&leader.s>112,'N2 trapped by following truck');
  }
 }
+assert(Drivers.fleet.includes(van)&&van.distance>vanStart+1,'van failed to resume after route 11');
+assert(coach.s>=coach.r.len-1e-6&&!coach.recoveryReason,'route 11 failed to clear the adjacent signal and reach the edge');
 for(const [car,distance] of queue){
  assert(Drivers.fleet.includes(car),car.id+' removed from traffic');
  assert(!car.junctions?.has(junction),car.id+' held upstream crossing');
