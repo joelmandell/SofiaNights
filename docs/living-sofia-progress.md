@@ -5061,3 +5061,18 @@ Prepared the next unused prerelease as v3.28.0-beta.13 (Android versionCode
 publication is pending the hosted full contract/visual/APK signing workflow.
 Phase 3's 127 startup bus overlap pairs and the wider Phase 3–6 gates remain
 open; this is not a phase completion.
+
+#### Beta.13 hosted visual retry note
+
+The first beta.13 workflow passed all contracts but failed at the crossing visual
+assertion. The camera had already traversed the full 0.775-tile reserved crossing
+in the initial 700 ms and reached its safe curb before the test's `before`
+snapshot; the old assertion required movement during the following ten seconds,
+so it rejected a completed crossing. Inspected `crossing-moving.png` and
+confirmed the camera stopped at the crossing exit with a truthful no-safe-route
+status. The walk controller now ends the current frame at reservation release,
+and the visual gate accepts either additional progress or already-completed
+arrival while retaining the full-distance requirement. Local
+`python3 tools/test-walk-crossing-visual.py` passed on Chromium SwiftShader with
+no page errors. The failed run did not publish an APK or create a tag; beta.13
+publication is pending a fresh complete workflow.

@@ -242,7 +242,9 @@ const WalkCamera = (() => {
           const sampleLimit=WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond*.025);
           const samples=Math.max(1,Math.ceil(Math.abs(s)/sampleLimit));
           const step=s/samples;
+          let crossingCompleted=false;
           for(let i=0;i<samples;i++){
+            if(crossingCompleted)break;
             let dx=Math.sin(heading)*step,dy=-Math.cos(heading)*step;
             const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step));
             if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';speed=0;pending=0;break;}
@@ -257,7 +259,7 @@ const WalkCamera = (() => {
               x=nx;y=ny;phase+=Math.abs(step)*Math.PI*2/STRIDE;
               if(crossing){
                 const along=(x-crossing.x)*crossing.dx+(y-crossing.y)*crossing.dy;
-                if(along>=crossing.distance-1e-5){world.updateWalkCrossing?.(crossingActor,false);crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};}
+                if(along>=crossing.distance-1e-5){world.updateWalkCrossing?.(crossingActor,false);crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};crossingCompleted=true;}
                 else world.updateWalkCrossing?.(crossingActor,true);
               }
             }else{

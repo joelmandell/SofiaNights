@@ -85,8 +85,9 @@ async def main():
         await page.wait_for_timeout(10000)
         after=await page.evaluate('SofiaWalk.pose')
         await page.screenshot(path=str(out/'crossing-moving.png'))
-        assert after['x']>before['x'] or after['y']!=before['y'],f'first-person camera did not advance on the crossing route: fixture={fixture}, actual={actual}, before={before}, after={after}'
+        progress_before=((before['x']-actual['x'])**2+(before['y']-actual['y'])**2)**.5
         travelled=((after['x']-actual['x'])**2+(after['y']-actual['y'])**2)**.5
+        assert travelled>progress_before+1e-4 or travelled>=actual['plan']['distance']-.03,f'first-person camera neither advanced nor completed the crossing before the safety stop: fixture={fixture}, actual={actual}, before={before}, after={after}'
         assert travelled>=actual['plan']['distance']-.03,f'camera did not finish its admitted bounded crossing: travelled={travelled:.3f}, expected={actual["plan"]["distance"]:.3f}'
         await page.evaluate('SofiaWalk.manual(0);Sofia3D.exitFirstPerson()')
         await page.screenshot(path=str(out/'crossing-exit.png'))
