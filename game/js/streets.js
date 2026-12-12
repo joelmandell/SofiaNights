@@ -327,13 +327,37 @@ const RailGeometry = (() => {
         StreetGeometry.distance(o,(q.a[0]+q.b[0])/2,(q.a[1]+q.b[1])/2)<.09).length;
       mate.bias=Math.sign(count(f)-count(e));
     }
+    // Other services can start or end partway along the same corridor.
+    // Project both ends onto the paired centreline, keeping source distance
+    // and the original branch positions at either end of the run.
+    const mains=[...paired.values()];
+    for(const e of candidates){
+      const key=e.ka+'|'+e.kb;
+      if(paired.has(key))continue;
+      let best=.41,variant;
+      for(const main of mains){
+        const f=main.e,dot=e.dx*f.dx+e.dy*f.dy;
+        if(Math.abs(dot)<.999)continue;
+        const start=trackPoint(main,0,0,true),end=trackPoint(main,1,0,true);
+        const dx=end[0]-start[0],dy=end[1]-start[1],len=Math.hypot(dx,dy);
+        const project=p=>((p[0]-start[0])*dx+(p[1]-start[1])*dy)/len;
+        const a=project(e.a),b=project(e.b);
+        if(Math.min(a,b)<-.55||Math.max(a,b)>len+.55)continue;
+        const lateral=p=>Math.abs((p[0]-start[0])*dy-(p[1]-start[1])*dx)/len;
+        const error=Math.max(lateral(e.a),lateral(e.b));
+        if(error>=best)continue;
+        best=error;
+        variant={e,main,a:a/len,b:b/len,sign:Math.sign(dot)};
+      }
+      if(variant)paired.set(key,variant);
+    }
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);
       if(!run){raw.push([e.a,e.b]);continue;}
       // Include both turnout paths. The two sources share the same
       // central rails, so only draw their common section once.
-      const taper=turnoutLength/Math.min(e.len,run.mate.edge.len);
+      const taper=turnoutLength/(run.main?e.len:Math.min(e.len,run.mate.edge.len));
       for(const side of [-1,1]){
         for(const end of [0,1]){
           let a=end?e.b:e.a;
@@ -343,21 +367,38 @@ const RailGeometry = (() => {
             raw.push([a,b]);a=b;
           }
         }
-        if(side===-run.mate.sign)raw.push([trackPoint(run,taper,side),trackPoint(run,1-taper,side)]);
+        if(!run.main&&side===-run.mate.sign){
+          const a=trackPoint(run,taper,side),b=trackPoint(run,1-taper,side);
+          raw.push([a,b]);
+        }else if(run.main){
+          const main=run.main,limit=turnoutLength/Math.min(main.e.len,main.mate.edge.len);
+          for(const t of [taper,1-taper]){
+            const s=run.a+(run.b-run.a)*t;
+            if(s<limit||s>1-limit)raw.push([trackPoint(run,t,side),
+              trackPoint(main,Math.max(limit,Math.min(1-limit,s)),side*run.sign)]);
+          }
+        }
       }
     }
     tracks=build(raw);
     return tracks;
   }
-  function trackPoint(run,t,side){
+  function trackPoint(run,t,side,straight=false){
     const {e,mate}=run;
     const x=e.a[0]+t*(e.b[0]-e.a[0]),y=e.a[1]+t*(e.b[1]-e.a[1]);
+    if(run.main){
+      const s=run.a+t*(run.b-run.a);
+      const target=trackPoint(run.main,s,side*run.sign,true);
+      const u=Math.min(1,Math.min(t,1-t)*e.len/turnoutLength);
+      const blend=u*u*(3-2*u);
+      return [x+blend*(target[0]-x),y+blend*(target[1]-y)];
+    }
     const vx=mate.a[0]+t*(mate.b[0]-mate.a[0])-x;
     const vy=mate.a[1]+t*(mate.b[1]-mate.a[1])-y;
     const f=mate.edge,sign=e.dx*f.dx+e.dy*f.dy>0?1:-1;
     const nx=e.nx+sign*f.nx,ny=e.ny+sign*f.ny,n=Math.hypot(nx,ny);
     const u=Math.min(1,Math.min(t,1-t)*Math.min(e.len,f.len)/turnoutLength);
-    const blend=u*u*(3-2*u);
+    const blend=straight?1:u*u*(3-2*u);
     const halfGap=Math.abs(vx*nx+vy*ny)/(2*n);
     const offset=(side*mate.half-mate.bias*mate.sign*(mate.half-halfGap))/n;
     return [x+blend*(vx*.5+offset*nx),y+blend*(vy*.5+offset*ny)];

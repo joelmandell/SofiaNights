@@ -6085,3 +6085,22 @@ tram/tram samples 19724 → 19492, car/tram 8284 → 7614, car/bus 3565 →
 60s holds 162 → 173, junction clears 8333 → 8223. No off-road samples.
 Remaining opposing contacts include overlapping unpaired source variants
 (TM55 near x4 y52) and congested platforms. No phase signoff or release.
+
+#### Phase 3 — Shared rail corridor variants after cc48d6d
+
+Project compatible partial GTFS runs onto the paired centreline, retaining
+original endpoints and stop distances. Eight extra source segments now
+share directional tracks. Fixed missing turnout joins caught by the
+existing rendered-rail assertion. All 108 Node workflow contracts passed
+in dist/railmerge/contracts. 13,172 central track comparisons plus 201
+TM32 vs TM55 crossing poses passed. Reviewed four controlled Chromium frames
+in dist/railmerge/view.jpg with both trams passing on separate rails, no
+page errors. Source geometry remains approximate.
+
+300s seeds 0/1/5170/8099 railindex-* → railmerge-* reduced tram/tram
+19492 → 18696, bus/bus 3050 → 2807 and 60s coach holds 173 → 169.
+Junction clears rose 8223 → 8351. Car/car rose 1847 → 2036, car/bus
+3358 → 3662, car/tram 7614 → 7784, bus/tram 2990 → 3274. No off-road
+samples. Seed 0 opposing contacts inside the western stretch near (4,52)
+fell 96 → 9. Remaining unpaired corridors and road interactions still
+require work before release.
