@@ -14,8 +14,8 @@ const WorldScale = Object.freeze({
   // First-person art is deliberately much larger than geographic scale. A
   // faster presentation pace makes the held arrows visibly move on phones;
   // neither value is used by the real step reward ledger.
-  manualWalkMetresPerSecond:10, manualTapMetres:3,
-  manualTapWalkMetresPerSecond:10, stepWalkMetresPerSecond:3.6,
+  manualWalkMetresPerSecond:16, manualTapMetres:4,
+  manualTapWalkMetresPerSecond:16, stepWalkMetresPerSecond:3.6,
   pedestrianMeshScale:.245,
   // Blender foot-bone support intervals in the reviewed walk clips imply an
   // average .84 model-unit body advance per animation cycle across 8 actors.

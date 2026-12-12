@@ -4879,3 +4879,30 @@ Phase 6 incremental citizen work remains in progress: 16 stable representative r
 #### Phase 3 one-bus-per-route-run startup clearance trial (12 December 2026; rejected)
 
 In an isolated current-source fixture, using one simulated actor per each of the 98 in-board route runs and greedily shifting each along its own route cleared all 127 initial bus/bus overlaps. All 98 route-run identities were represented; 39 vehicles shifted, with 36.724 total tiles and 2.35 tiles maximum. There were no startup road-clear misses. The matched 300-second default-seed comparison still failed traffic flow acceptance: car travel fell 2.36%, delay rose 2.65%, and junction clears fell 0.88%. Car/bus contact samples fell 1,727→1,289; bus/bus samples fell 5,317→3,312; car and bus road-clear samples remained clean. At replay end 89/98 candidate buses versus 146/153 baseline buses were visible. Details are in [docs/phase-3-results.md](phase-3-results.md); the isolated script and data are in ignored `dist/bus-one-per-run/`. Production fleet count and placement were not changed.
+
+#### First-person arrow pace and transit alpha recheck (12 December 2026)
+
+Raised first-person held-arrow speed from 10 to 16 m/s and short-tap distance
+from 3 to 4 m. The mobile-sized Chromium/SwiftShader test exercised the
+production UI: a held arrow moved about 14 m in 1.2 s, a reverse tap moved
+4 m, and safe spawn, crossing availability, wayfinding and world-mutation
+recovery passed without browser errors. Inspected the held-arrow capture; the
+camera and nearby traffic render in the live scene. No physical Android
+latency or performance measurement is claimed.
+
+Re-ran `node tools/test-live-handoff.js`: staged live/simulated transitions,
+blocked actors and the actual Canvas/WebGL tram and road-transit alpha owners
+all passed. Current code returns opacity 1 for scheduled buses and draws trams
+at opacity 1. This verifies the alpha paths and source changes covered by the
+contract; it cannot establish that the user's device no longer shows a brief
+visual artifact. The full `tools/test-game.py` run was manually interrupted
+inside its long WebGL blank-render fallback wait, so it is not recorded as a
+pass. The release workflow is configured to run the full contract set.
+
+The requested `v3.28.0-beta.4` is already published and immutable; it cannot
+be replaced. Since beta.11 is the newest existing release, prepared the next
+unique prerelease, `v3.28.0-beta.12` (Android versionCode 66), with these
+changes and phase-specific notes. The signed release is pending the workflow
+contract gate and must be verified before marking it published. This interim
+build does not close Phase 3's separate traffic-flow/startup-spacing defect or
+complete any of Phases 3–6.
