@@ -126,6 +126,8 @@ body.clean #weather-chip{display:none !important}
 .tram-chip.offline .wx-ico{color:rgba(251,243,228,.55)}
 body.clean #tram-chip{display:none !important}
 
+.traffic-summary{margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(251,243,228,.07);font-size:13px;line-height:1.45}
+.traffic-summary b{display:block;color:var(--gold);margin-bottom:3px}
 .tram-line{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(251,243,228,.09)}
 .tram-line:last-child{border-bottom:0}
 .tram-no{flex:none;display:grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:9px;
@@ -133,7 +135,9 @@ body.clean #tram-chip{display:none !important}
 .tram-name{font-size:11.5px;line-height:1.35;color:rgba(251,243,228,.82)}
 .tram-name b{display:block;font-size:12px;color:var(--cream);font-weight:700;margin-bottom:1px}
 .tram-stop{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;padding:4px 0;color:rgba(251,243,228,.8)}
-.tram-stop b{color:var(--gold);font-family:Unbounded,sans-serif;font-size:11px}
+.tram-stop span{min-width:0;overflow-wrap:anywhere}
+.tram-stop b{max-width:48%;text-align:right;align-self:center;overflow-wrap:anywhere;color:var(--gold);font-family:Unbounded,sans-serif;font-size:11px}
+.tram-stop .eta-time{flex:none;white-space:nowrap;max-width:none}
 .tram-attr{font-size:10px;line-height:1.5;opacity:.55;margin-top:12px}
 
 .wx-big{display:flex;align-items:center;gap:14px;justify-content:center;margin:4px 0 2px}

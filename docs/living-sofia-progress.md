@@ -6104,3 +6104,17 @@ Junction clears rose 8223 → 8351. Car/car rose 1847 → 2036, car/bus
 samples. Seed 0 opposing contacts inside the western stretch near (4,52)
 fell 96 → 9. Remaining unpaired corridors and road interactions still
 require work before release.
+
+#### Phase 3 — Public transport traffic snapshot after 0972515
+
+Opening the existing public transport panel samples the local car fleet
+once, excluding parking and retiring actors. Queues, lights and yielding
+are distinct after half a second of waiting. The UI labels this simulated
+even if live vehicles are present. Added English/Bulgarian labels, queue
+classification and read-only coverage in test-transit-eta-ui. All 108
+Node contracts passed in dist/trafficpanel/contracts. Reran the ETA
+contract after final label and layout edits. Reviewed offline Chromium
+at 360px and 320px. Final dist/trafficpanel/final-{en,bg}.png includes
+a staged stale row with unavailable ETA. Fixed isolated seconds and
+Bulgarian count wrapping. No horizontal overflow or page errors.
+Phase 3 remains open for collision and delay work. No new release.

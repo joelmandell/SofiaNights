@@ -994,6 +994,19 @@ const Drivers = (() => {
   function followsSameDirection(p,dx,dy){
     return (p.ux??Math.cos(p.ang))*dx+(p.uy??Math.sin(p.ang))*dy>.55;
   }
+  // Sample on demand. A red light by itself is not evidence of congestion.
+  function trafficSnapshot(){
+    let active=0,queued=0,signals=0,yielding=0;
+    for(const c of fleet){
+      if(c.parking||c.retiring)continue;
+      active++;
+      if(!(c.stuck>.5))continue;
+      if(c.waitReason==='queue')queued++;
+      else if(c.waitReason==='signal')signals++;
+      else if(['junction','roundabout','crossing','tram','live-traffic'].includes(c.waitReason))yielding++;
+    }
+    return {active,queued,signals,yielding};
+  }
   function diagnostics(){
     const visible=visibleBuses(),live=visible.filter(b=>b.source==='live').length,stale=visible.filter(b=>b.source==='stale').length,sim=visible.length-live-stale;
     const stuck=fleet.filter(c=>(c.stuck||0)>0),t={green:0,amber:0,red:0};
@@ -2413,7 +2426,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, trafficSnapshot, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },

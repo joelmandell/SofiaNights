@@ -13,7 +13,14 @@ function transitEtaRow(e) {
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const line = `${T('trams_line')} ${escape(e.num)}`;
-  return `<div class="tram-stop" role="group" aria-label="${line}, ${source}, ${about}"><span>${line} · ${source}</span><b>${about}</b></div>`;
+  return `<div class="tram-stop" role="group" aria-label="${line}, ${source}, ${about}"><span>${line} · ${source}</span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
+}
+
+function trafficSummary(snapshot){
+  if(!snapshot?.active)return '';
+  return `<section class="traffic-summary" aria-label="${T('traffic_sim')}">`+
+    `<b>${T('traffic_sim')}</b><div>${T('traffic_queue',snapshot)}</div>`+
+    `<div>${T('traffic_wait',snapshot)}</div></section>`;
 }
 
 const UI = {
@@ -148,7 +155,7 @@ const UI = {
     this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
-      body: head + (eta ? `<div class="m-sub" style="margin-top:10px">${here.stop.n}</div>${eta}` : '') +
+      body: head + trafficSummary(Drivers.trafficSnapshot()) + (eta ? `<div class="m-sub" style="margin-top:10px">${here.stop.n}</div>${eta}` : '') +
         `<div style="margin-top:8px">${lines}</div>` +
         `<div class="tram-attr">${st.attrib}</div>`,
       actions: [

@@ -6,10 +6,25 @@ const i18n=fs.readFileSync(path.join(root,'i18n.js'),'utf8');
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const fn=ui.match(/function transitEtaRow\(e\)\s*\{[\s\S]*?\n\}/)?.[0];
 assert(fn,'transit ETA presentation helper missing');
+const summary=ui.match(/function trafficSummary\(snapshot\)\s*\{[\s\S]*?\n\}/)?.[0];
+assert(summary&&ui.includes('trafficSummary(Drivers.trafficSnapshot())'),'missing traffic snapshot');
+const {prefix,code}=require('./traffic-fixture-harness');
+const snapshot=new Function(prefix+code+`
+Drivers.fleet.push(...['queue','signal','junction','roundabout','crossing','tram','live-traffic','disconnected'].map(waitReason=>({waitReason,stuck:2})),
+ {waitReason:'queue',stuck:.5},{waitReason:'queue',stuck:3,parking:{}},{waitReason:'queue',stuck:2,retiring:true});
+const before=JSON.stringify(Drivers.fleet),result=Drivers.trafficSnapshot();
+if(JSON.stringify(Drivers.fleet)!==before)throw Error('snapshot changed traffic');
+return result;
+`)();
+require('node:assert/strict').deepEqual(snapshot,{active:9,queued:1,signals:1,yielding:5});
 for(const lang of ['en','bg']){
   const ctx=vm.createContext({navigator:{language:lang}});
   vm.runInContext(i18n+`\nLANG='${lang}'; globalThis.t = T;`,ctx);
   const T=ctx.t;
+  const panel=vm.runInNewContext(`(${summary})`,{T});
+  const html=panel(snapshot);
+  assert(panel({active:0})===''&&html.includes('9')&&html.includes('5')&&!html.includes('{')&&!html.includes('traffic_'),'traffic counts missing');
+  assert(html.includes(lang==='en'?'Simulated':'Симулиран'),'simulation source missing');
   for(const key of ['transit_sim_estimate','transit_live_estimate','transit_stale_estimate','trams_stale','trams_stale_note','transit_about','transit_eta_unavailable'])
     assert(T(key)!==key,`${lang} missing ${key}`);
   const make=vm.runInNewContext(`(${fn})`,{T});
