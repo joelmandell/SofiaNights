@@ -6416,3 +6416,17 @@ Tram/tram samples 9875 to 9854, car/tram 6844 to 6821, bus/tram 3182 to
 2893. Zero off-road samples. 1439 departures, 157 long holds, 8303 junction
 clears. Rejected the shorter 40% approach (9910 tram/tram samples).
 Phase remains open, including mixed traffic conflicts and coach motion.
+
+### Phase 3 – rejected scheduled coach speed trial
+
+Local experiment only (dist/coachrun/trial.patch). Six staged Chromium
+frames in dist/coachrun/view.jpg show line 1 slowing from 0.5 tiles/s
+to rest at the stop and leaving at 0.24 then 0.5. No page errors.
+The first trial failed traffic boarding and roundabout entry. Limiting
+deceleration for buses already inside the brake distance restored boarding
+(test-traffic passed). The line 3 trolleybus was still at 48.035 tiles at
+63 seconds, too late for the semi yield encounter (dist/coach/debug.log).
+The original four coachrun replays increased long road holds 157 to 163
+and bus/tram samples 3184 to 3305. Removed the experiment. No tests
+weakened. Next address service timing and admission before retrying.
+The verified shared track checkpoint remains in use.
