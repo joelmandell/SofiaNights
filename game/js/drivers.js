@@ -420,6 +420,13 @@ const Drivers = (() => {
           }
         }
       }
+      // A turn onto shared track needs a longer reservation than this
+      // junction provides. Only protect exits that cross away from rail.
+      if(event.sig&&setback>.6&&typeof RailGeometry!=='undefined'&&
+         !path.stops?.some(st=>st.s>=low&&st.s<=high)){
+        const exit=placeBus({...actor,s:high,bay:0}),rail=RailGeometry.nearest(exit.x,exit.y);
+        movement.railTurn=rail&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)<.75;
+      }
       return sweepCacheSet(cache,actor.kind,movement);
     }
     return null;
@@ -486,7 +493,9 @@ const Drivers = (() => {
       // but before it accelerates clear. Bound the approaching front.
       const lead=movement?.strips&&movement.railApproach&&tram.source==='sim'&&!tram.stopped&&tram.speed>0?
         Math.min(.9,tram.speed*1.75):0;
-      const radius=reach+lead;
+      // segmentHitsBox expands both tram axes. A rotated corner can
+      // extend beyond the world-axis padding in movementBounds.
+      const radius=reach+lead+(movement?.railTurn?(Math.SQRT2-1)*movement.radius:0);
       if(tram.x<bounds.x0-radius||tram.x>bounds.x1+radius||tram.y<bounds.y0-radius||tram.y>bounds.y1+radius)continue;
       const pose={x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)},shape={halfLength:tramSize.l,halfWidth:tramSize.w,pad:0};
       // A following simulated tram held behind the stop line can
@@ -547,10 +556,13 @@ const Drivers = (() => {
     for(let x=Math.floor(b.x0);x<=Math.floor(b.x1);x++)for(let y=Math.floor(b.y0);y<=Math.floor(b.y1);y++)cells.push(x+','+y);
     return cells;
   }
+  const railTurns=new Set();
   function unindexClaim(id,record){
+    railTurns.delete(id);
     for(const key of record?.cells||[]){const bucket=junctionClaimBuckets.get(key);if(!bucket)continue;bucket.delete(id);if(!bucket.size)junctionClaimBuckets.delete(key);}
   }
   function indexClaim(id,record){
+    if(record.movement?.railTurn&&!record.node.underground)railTurns.add(id);
     record.cells=claimCells(record.node,record.movement);
     for(const key of record.cells){let bucket=junctionClaimBuckets.get(key);if(!bucket){bucket=new Set();junctionClaimBuckets.set(key,bucket);}bucket.add(id);}
   }
@@ -1238,7 +1250,7 @@ const Drivers = (() => {
   function seed(n,R=null) {
     initialized=true;
     for(const c of fleet)releaseParking(c);
-    railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
+    railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();railTurns.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
     Object.assign(parkingStats,{arrivals:0,departures:0});
     Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0});
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
@@ -2569,9 +2581,27 @@ const Drivers = (() => {
     return false;
   }
 
+  // At a wide rail crossing a turning bus can change heading before
+  // its rear clears. Respect the same sweep that admitted the bus,
+  // allowing trams already inside that sweep to leave.
+  function enteringRailTurn(current,distance,poseAt){
+    const dim=VehicleGeometry.size('tram'),shape={halfLength:dim.l,halfWidth:dim.w,pad:0};
+    for(const id of railTurns){
+      const claim=activeJunction(id);
+      if(!claim||claim.clearAt==null)continue;
+      const m=claim.movement,b=movementBounds(m),r=Math.hypot(dim.l,dim.w)+distance+(Math.SQRT2-1)*m.radius;
+      if(current.x<b.x0-r||current.x>b.x1+r||current.y<b.y0-r||current.y>b.y1+r)continue;
+      const hits=p=>m.segments.some(seg=>segmentHitsBox(seg,p,shape,m.radius));
+      if(hits(current))continue;
+      const n=Math.ceil(distance/.01);
+      for(let i=1;i<=n;i++)if(hits(poseAt(distance*i/n)))return true;
+    }
+    return false;
+  }
   // A reserved bus can be delayed by a queue after entering the tracks.
   // Leave more than the coach's .06 clearance so it can still depart.
   function tramCrossingRoom(current,distance,poseAt,tram=null){
+    if(railTurns.size&&enteringRailTurn(current,distance,poseAt))return 0;
     if(tram&&railGaps.size&&holdsForCoach(current,distance,poseAt,tram))return 0;
     for(const q of nearbyVehicles(current.x,current.y,.85+distance)){
       if(q.kind!=='bus'||!q.actor.r?.pts)continue;

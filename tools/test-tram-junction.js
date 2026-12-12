@@ -391,3 +391,32 @@ assert(held>0&&held<=101&&!b.retired);
 if(blocked)assert(b.s===43.00510830622824&&other.s>77.5,'gap must expire behind pedestrians');
 else assert(b.s>47&&other.s>79.2,'both services must leave the crossing');
 `)(assert,blocked);
+
+// Two westbound turns across southbound trams at Praga. The second
+// approaches at an angle that puts a padded corner outside the raw bounds.
+for(const [route,tram,s,railS,speed,vt] of [
+ ['7:shape:k57ogu','tram:sim:TM55:1:2',47.209,60.82,.42,63.05],
+ ['9:shape:1ar9uic','tram:sim:TM30:0:0',105.651,34.645,.378,100.5]
+]){
+ new Function('assert','route','tram','s','railS','speed','vt',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id===route);
+const t=Trams.__fleet().find(t=>t.id===tram);
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Trams.__fleet().splice(0,Trams.__fleet().length,t);
+let held=0;
+Object.assign(t,{s:railS,speed,dir:1,bodySign:1,dwell:0});
+Object.assign(b,{s,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+for(let i=0;i<180;i++){
+ Trams.update(.05);
+ const R={g:{vt:vt+i*.05},networkTrams:Trams.list(),nearPeds:()=>[]};
+ Drivers.__tickOfflineBus(.05,R);
+ const q=R.networkTrams[0],p=Drivers.placeBus(b);
+ if(q.clearanceBlocked)held++;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.01));
+}
+assert(held>0&&held<60&&b.s>s+2.5&&t.s>railS+2,'both vehicles must clear Praga');
+`)(assert,route,tram,s,railS,speed,vt);
+}
