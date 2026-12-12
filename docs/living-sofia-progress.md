@@ -7306,3 +7306,25 @@ car/bus 1153 to 1161, bus/bus 907 to 915, car/tram 4819 to 4855.
 Departures 1440 to 1436. Max tram wait unchanged 24.75s. Seed 8099
 has 36 vs 32 long waits, including a return 94 at (51.73,68.77)
 waiting 59s for signal windows. Follow up on that queue. No sign-off.
+
+### Phase 3 · Route 94 return timing · a9359eb
+
+After a missed cycle a return turn with bounded coach sweeps can
+reserve both boxes and approach the downstream green at cruise.
+A terminating coach in the turn prevents early entry. The new route
+94 regression failed on the old code. It checks a full blocked cycle,
+slow approach, terminal blockage, both claims, movement and phase at
+the actual stop line. All 108 quality workflow Node contracts passed
+(dist/turnEarly/contracts). Reviewed six staged Chromium WebGL frames
+in dist/turnEarly/view.jpg after a synthetic obstruction. Route 94
+passed behind TM34 and cleared the exit without stopping.
+
+Rejected turnRetry despite passing contracts. Seed 5170 wedged a
+returning 5 against a line 2 layover. Guarding even during green
+(turnGuard) increased long on-road holds to 122. The retained early
+entry guard (turnEarly vs pairedGap, four 300s replays before local
+variable cleanup) preserved 114 long holds, 1436 departures, zero
+off-road samples and all contact totals. Bus/tram logs identical via
+cmp. Seed 8099 route 94 spent 1.5s less waiting for a green but the
+same time waiting overall (79s) due to rail and junction conflicts.
+The full queue remains open. No phase sign-off or release.
