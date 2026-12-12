@@ -438,3 +438,28 @@ tool uses 6,000 steps, with a snapshot after the first step and each whole
 second. Compare like fixtures only. These offline runs have no pedestrians,
 no live feed and no turn changes. A wait reason at the end of a long wait
 does not establish the cause across the entire interval.
+
+### Full fleet spacing on 7b1cd69
+
+Four matched 300-second runs per variant, seeds 0, 1, 5170 and 8099.
+Counts are summed once-per-second footprint contact samples, including
+the first substep. Delay and distance are rounded after summation.
+
+| Variant | Bus/bus | Car/bus | Car travel (tiles) | Delay (s) | Junctions cleared |
+|---|---:|---:|---:|---:|---:|
+| 7b1cd69 | 18224 | 5958 | 32460 | 60369 | 6448 |
+| Nearest clear departure | 11542 | 6421 | 31293 | 62255 | 6243 |
+| Indexed placement and wider signal setback | 12261 | 4991 | 29618 | 65027 | 5920 |
+| Indexed placement and blocked-exit detour | 12561 | 6352 | 31782 | 61454 | 6250 |
+| Indexed placement and one second of extra headway | 9305 | 6212 | 30083 | 64319 | 5960 |
+
+The final trial reserved valid starts in stable run-length and ID order,
+avoided junctions within .45 tile, searched both ways in .125-tile steps
+up to half the run, then retried with just physical clearance. Limiting
+the search to eight tiles stranded lines 3 and 4 on shared shape 1swk27t.
+All six startup cases passed with the extended search, preserving 153
+visible vehicles on 98 runs. Local Chromium captures dist/coachlong/review.jpg
+show separate coaches closing up at the signal. The change in roof appearance
+between frames also needs inspection during model loading. The replay still
+showed a 270.8-second wait behind N2. Keep the variants isolated. The
+stop-priority version failed the existing deadlock test.

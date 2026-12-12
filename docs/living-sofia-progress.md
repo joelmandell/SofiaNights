@@ -5565,3 +5565,12 @@ bus/bus 18484 → 18224, car/tram 8743 → 8836 and bus/tram 3194 → 3083.
 Junction clears rose 6256 → 6448. Keep investigating bus conflicts.
 The separate wider-lane experiment failed the real lane fallback contract
 and is excluded. No phase gate or release claimed here.
+
+### Phase 3 — full fleet spacing comparison
+
+Recorded four-seed comparisons in docs/phase-3-results.md. On 7b1cd69
+the extended headway search cleared initial overlaps but cut junction
+throughput, so it remains isolated in dist/coachlong. Narrowed the replay
+tool's exact collision checks using conservative bounds for distant pairs.
+The seed 0 300-second output was byte-identical to dist/corridor/inset-0.json
+before changing the dwell index. No acceptance threshold changed.

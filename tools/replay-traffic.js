@@ -33,16 +33,20 @@ function sample(){
    samples[group]++;
    if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))offRoad[group]++;
   }
+  // Conservative axis bounds for the padded oriented rectangles. Keep
+  // counting every pair category, but skip SAT for clearly distant poses.
+  const size=VehicleGeometry.size(kind),reach=size.l+size.w+.006;
   for(const other of rows){
    const key=other.group+'-'+group;
    if(!pairs[key]){pairs[key]=new Set();totals[key]=0;}
+   if(Math.abs(p.x-other.p.x)>reach+other.reach||Math.abs(p.y-other.p.y)>reach+other.reach)continue;
    if(!Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p))continue;
    totals[key]++;
    const ids=[other.id,id];
    if(group===other.group)ids.sort();
    pairs[key].add(JSON.stringify(ids));
   }
-  rows.push({group,kind,id,p});
+  rows.push({group,kind,id,p,reach});
  }
  for(const c of Drivers.fleet)add('car',c.kind,c.id,Drivers.place(c));
  for(const b of Drivers.visibleBuses)add('bus',b.kind,b.id,Drivers.placeBus(b));
