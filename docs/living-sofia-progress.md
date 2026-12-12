@@ -5601,3 +5601,19 @@ errors. This staging fixture tests rendering only. The alpha visual
 also passed, showing solid tram body in both frames. Vehicle assets,
 imported actors and live handoff passed. Initial asset loading can
 still replace procedural geometry once. No device claim.
+
+### Phase 3 — full bus startup and paired junctions
+
+Pushed model stability as d958a15. Combined indexed departure placement
+with the junction nose and projected bus exit checks. All 153 coaches
+and 98 runs represented with 0 startup overlaps (previously 127).
+Time of day and reversed data order checks passed, along with traffic,
+N2 exit, dwell, identities, signals, green window, edge return, stop
+source, live boarding, citizen bus journey, index radius, handoff, live
+trolleybus, crossing safety, tram admission, driver admission bounds and
+dead-end queue. N2 and both following cars clear the controlled junction.
+Local Chromium dist/coachfinal/review.jpg shows separated coaches at
+startup, then a short queue by 2.5 seconds, no page errors. Initial
+fallback geometry still changes on model load. See docs/phase-3-results.md
+for four 300-second comparisons including regressions in distinct contacts.
+Further moving vehicle clearance and starvation work required. No release.

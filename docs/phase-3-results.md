@@ -463,3 +463,27 @@ show separate coaches closing up at the signal. The change in roof appearance
 between frames also needs inspection during model loading. The replay still
 showed a 270.8-second wait behind N2. Keep the variants isolated. The
 stop-priority version failed the existing deadlock test.
+
+### Combined departure spacing and exit clearance
+
+With the same 7b1cd69 baseline and seeds, reserve room for the entering
+vehicle's nose and check the actual bus release pose on bends. Combined
+with the extended headway search and dwell update, this cleared the N2
+queue in test-junction-exit.js without retiring the two following cars.
+Across 4 × 300 s, car travel went 32460 → 35008 tiles, delay 60369 →
+56047 seconds, junction clears 6448 → 7143 and last-snapshot queue totals
+309 → 255. Every seed increased junction clears and travel. No sampled
+off-road car or bus. Raw overlap samples and distinct pairs summed by seed:
+
+| Pair | Samples before | Samples after | Distinct before | Distinct after |
+|---|---:|---:|---:|---:|
+| Car/car | 2578 | 2646 | 485 | 768 |
+| Car/bus | 5958 | 6337 | 1088 | 1304 |
+| Bus/bus | 18224 | 12232 | 1920 | 2049 |
+| Car/tram | 8836 | 9300 | 1619 | 1761 |
+| Bus/tram | 3083 | 3156 | 602 | 691 |
+| Tram/tram | 47972 | 47972 | 4492 | 4492 |
+
+This fixes startup and the specific blocked exit. Shorter repeated bus
+contacts coexist with more distinct conflicts. Do not treat this as
+collision-free traffic. Seed 5170 still had a wait of about 293 seconds.

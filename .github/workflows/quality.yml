@@ -23,6 +23,8 @@ jobs:
           node tools/test-dead-end-queue.js
           node tools/test-bus-identities.js
           node tools/test-bus-dwell-index.js
+          node tools/test-bus-startup.js
+          node tools/test-junction-exit.js
           node tools/test-bus-edge-return.js
           node tools/test-traffic-units.js
           node tools/test-tram-admission.js

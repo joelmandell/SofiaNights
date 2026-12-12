@@ -487,10 +487,12 @@ const Drivers = (() => {
     return claimJunction(actor,node,remain+body+.22,movement);
   }
   function downstreamSpace(node,dx,dy,clearance,actor){
+    // Clearance is measured to the entering vehicle's centre when its
+    // rear clears the box. Leave its front half and the following gap too.
     for(const q of nearbyVehicles(node.x+dx*clearance*.5,node.y+dy*clearance*.5,clearance+.4)){
       if(q.actor===actor||!followsSameDirection(q.p,dx,dy))continue;
       const x=q.p.x-node.x,y=q.p.y-node.y,along=x*dx+y*dy,cross=Math.abs(-x*dy+y*dx);
-      if(along>0&&along<clearance+VehicleGeometry.size(q.kind).l+GAP&&cross<.16)return false;
+      if(along>0&&along<clearance+gapFor(actor.kind,q.kind)&&cross<.16)return false;
     }
     return true;
   }
@@ -1475,7 +1477,7 @@ const Drivers = (() => {
     return route.n+':shape:'+(hash>>>0).toString(36);
   }
 
-  function buildBuses() {
+  function buildBuses(R) {
     if(busRoutes||typeof SOFIA_BUS==='undefined')return;
     busRoutes=[];buses=[];
     for(const r of SOFIA_BUS){
@@ -1561,6 +1563,42 @@ const Drivers = (() => {
       const count=path.len>45?2:1;
       for(let i=0;i<count;i++)buses.push(createBus(path,i,0,path.len*(i+.35)/count));
     }
+    spaceInitialBuses(R);
+  }
+
+  function spaceInitialBuses(R){
+    // Existing cars and live road vehicles are already indexed. Add each
+    // reserved departure immediately so the next run sees it, even on the
+    // first substep. Keep unambiguous slots before resolving shared ones.
+    const trams=(R?.networkTrams||[]).filter(t=>Number.isFinite(t.x)&&Number.isFinite(t.y)&&
+      Number.isFinite(t.dx)&&Number.isFinite(t.dy)).map(t=>({x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)}));
+    const ordered=buses.slice().sort((a,b)=>a.r.len-b.r.len||(a.id<b.id?-1:1));
+    function reserve(b,s,headway=false){
+      if(busJunctionEvents(b.r).some(e=>Math.abs(e.s-s)<.45))return false;
+      const p=placeBus(s===b.s?b:{...b,s});
+      if(!roadClear(b.kind,p.x,p.y,p.ang))return false;
+      if(nearbyVehicles(p.x,p.y,.5).some(q=>vehicleFootprintsOverlap(b.kind,p,q.kind,q.p,GAP)))return false;
+      if(trams.some(t=>Math.abs(t.x-p.x)<2&&Math.abs(t.y-p.y)<2&&vehicleFootprintsOverlap(b.kind,p,'tram',t,GAP)))return false;
+      if(headway&&nearbyVehicles(p.x,p.y,1.3).some(q=>{
+        const dx=q.p.x-p.x,dy=q.p.y-p.y;
+        return followsSameDirection(q.p,p.ux,p.uy)&&Math.abs(dx*p.uy-dy*p.ux)<.2&&
+          Math.abs(dx*p.ux+dy*p.uy)<gapFor(b.kind,q.kind)+b.v;
+      }))return false;
+      b.s=s;
+      moveIndexedVehicle(b,'bus',p);
+      return true;
+    }
+    const conflicts=ordered.filter(b=>!reserve(b,b.s));
+    for(const b of conflicts){
+      let placed=false;
+      for(const headway of [true,false])for(let k=1;k<=Math.ceil(b.r.len*8)&&!placed;k++){
+        const s=b.s+(k%2?-1:1)*Math.ceil(k/2)*.125;
+        if(s>=.3&&s<=b.r.len-.3)placed=reserve(b,s,headway);
+      }
+      // A completely occupied short run must wait for a clear departure.
+      if(!placed){b.retired=true;b.dispatchWait=1;}
+    }
+    indexVehicles();
   }
 
   // Mapped controllers have simulated offsets. A coach longer than the
@@ -1738,6 +1776,16 @@ const Drivers = (() => {
       if(!group.some(q=>junctionId(q.node)===junctionId(e.node)))group.push(e);
     }
     for(const e of group)if(!downstreamSpace(e.node,e.dx,e.dy,body+.22,bus)||!downstreamJunctionSpace(bus,e.node,e.dx,e.dy,body+.22,R))return false;
+    // The approach tangent can point across the exit on a bend. Check
+    // the actual release pose against vehicles queued on the outgoing leg.
+    for(const event of group){
+      if(!bus.r?.pts)continue;
+      const exit=placeBus({...bus,s:event.s+body+.22,bay:0});
+      for(const q of nearbyVehicles(exit.x,exit.y,body+.2)){
+        if(q.actor===bus||!followsSameDirection(q.p,exit.ux,exit.uy))continue;
+        if(vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP))return false;
+      }
+    }
     const prior=new Set(bus.junctions||[]);
     group.sort((a,b)=>junctionId(a.node).localeCompare(junctionId(b.node)));
     for(const e of group){
@@ -1820,7 +1868,7 @@ const Drivers = (() => {
   }
 
   function updateBuses(dt,R) {
-    buildBuses();
+    buildBuses(R);
     const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
     const represented=representedBusServices(liveRoadTransit());
     for(let i=0;i<buses.length;i++){
