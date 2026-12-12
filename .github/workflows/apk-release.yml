@@ -40,6 +40,7 @@ jobs:
           fi
           for f in game/js/*.js tools/test-*.js; do node --check "$f"; done
           node tools/test-traffic.js
+          node tools/test-bus-rail-lane.js
           node tools/test-dead-end-queue.js
           node tools/test-bus-identities.js
           node tools/test-bus-dwell-index.js

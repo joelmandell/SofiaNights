@@ -5815,3 +5815,26 @@ the window band. dist/axle/plates.jpg compares the same view before
 and after. A neighbouring road vehicle still clips through the tram
 in the artificial turnback fixture. No device performance claim.
 Final 107 Node contracts passed under dist/axle/recheck. Reviewed all 12 final frames in dist/axle/sign.jpg. No Chromium page errors. No release.
+
+#### Phase 3 parallel bus and tram clearance (partial)
+
+Added a cached rightward lane adjustment on straight mapped road stretches
+beside parallel tracks. The profile tapers at turns, terminals and stops.
+Junction reservations include the local shift. The new N4 contract checks
+road and rail clearance, continuity, route endpoints and boarding offsets
+and runs in both workflows. All 108 quality workflow Node tests passed
+locally under dist/coachreview/contracts.
+
+Compared with 7a921a1 across 300 seconds each for seeds 0, 1, 5170 and
+8099 (dist/corridor/coachrail-* and coachsafety-*). Bus/tram overlap
+samples fell from 3,805 to 3,293 and unique pairs from 803 to 744.
+No off-road car or bus samples. Other sample changes were mixed. Car/car
+2,657 → 2,651, car/bus 5,244 → 5,453, bus/bus 7,716 → 7,784, car/tram
+8,248 → 8,367, tram/tram unchanged. Junction clears 7,679 → 7,665.
+
+Reviewed Chromium captures dist/coachreview/a.png through d.png with
+no page errors. N4 stays solid beside the tram at 16–22 seconds.
+Seed 0 N4 remains at route distance 24.038 through at least second 65.
+The crossing reservation still reports tram conflicts. Other outstanding
+work includes the line 9 perpendicular crossing near (38,55), vehicle
+queues and opposing tram overlaps. No new release or device measurements.

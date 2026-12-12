@@ -261,8 +261,11 @@ const Drivers = (() => {
       let cache=busSweepCache.get(event);if(!cache){cache=new Map();busSweepCache.set(event,cache);}
       if(cache.has(actor.kind))return sweepCacheGet(cache,actor.kind);
       const path=actor.r,low=Math.max(0,event.s-.55),high=Math.min(path.len,event.s+.55),points=[];
+      const offsets=busRailOffsets(path);
+      let lateral=BAY;
       for(let i=1;i<path.pts.length;i++){
         const start=path.cum[i-1],end=path.cum[i];if(end<low||start>high||end<=start)continue;
+        if(offsets)lateral=Math.max(lateral,offsets[i-1],offsets[i]);
         const a=path.pts[i-1],b=path.pts[i],point=s=>{const t=(s-start)/(end-start);return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t};};
         const p=point(Math.max(start,low)),q=point(Math.min(end,high));points.push([p,q]);
       }
@@ -272,7 +275,7 @@ const Drivers = (() => {
       // encloses every bend while keeping cache entry size bounded.
       const chord=[points[0][0],points.at(-1)[1]];
       let bend=0;for(const seg of points)for(const p of seg)bend=Math.max(bend,segmentDistance([p,p],chord));
-      return sweepCacheSet(cache,actor.kind,{radius:body+LANE*.5+BAY+bend+.005,segments:[chord]});
+      return sweepCacheSet(cache,actor.kind,{radius:body+LANE*.5+lateral+bend+.005,segments:[chord]});
     }
     return null;
   }
@@ -510,7 +513,7 @@ const Drivers = (() => {
   // fallback. It deliberately holds traffic before the reserved path; it does
   // not grant permission to enter a pedestrian claim on timeout.
   function vehicleOffsetAllowance(actor){
-    if(actor.r)return 2*(LANE*.5+BAY);
+    if(actor.r)return 2*(LANE*.5+RAIL_SHIFT);
     const nextOff=actor.next?laneOffset(actor.next,actor.lane,actor.kind).off:0;
     return 2*Math.max(.36,Math.abs(actor.off||0),Math.abs(actor.prevOff||0),Math.abs(nextOff),Math.abs(actor.parking?.bay?.offset||0));
   }
@@ -2161,6 +2164,49 @@ const Drivers = (() => {
     });
   }
   const busPoseCache=new WeakMap();
+  // Shift only on straight parallel stretches with room on the mapped road.
+  // Limit lateral travel to .2 tiles per tile, tapering at both ends.
+  const RAIL_SHIFT=.19;
+  const railOffsets=new WeakMap();
+  let trackCells;
+  function busRailOffsets(path){
+    if(typeof RailGeometry==='undefined'||!path.cum||path.len<4)return null;
+    let offsets=railOffsets.get(path);
+    if(!offsets){
+      if(!trackCells){
+        trackCells=new Map();
+        for(const e of RailGeometry.edges()){
+          for(let x=Math.floor(Math.min(e.a[0],e.b[0])-.5);x<=Math.max(e.a[0],e.b[0])+.5;x++)
+          for(let y=Math.floor(Math.min(e.a[1],e.b[1])-.5);y<=Math.max(e.a[1],e.b[1])+.5;y++){
+            const key=x*(GRID+2)+y;
+            if(!trackCells.has(key))trackCells.set(key,[]);
+            trackCells.get(key).push(e);
+          }
+        }
+      }
+      offsets=new Float32Array(path.pts.length);
+      const off=LANE*.5+RAIL_SHIFT,clear=VehicleGeometry.size('bus').w+VehicleGeometry.size('tram').w+.06;
+      for(let i=1;i<offsets.length-1;i++){
+        const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
+        const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        const span=(path.cum[i]-path.cum[i-1])*(path.cum[i+1]-path.cum[i]);
+        if(len<.001||(x-a[0])*(b[0]-x)+(y-a[1])*(b[1]-y)<.999*span)continue;
+        const ux=(b[0]-a[0])/len,uy=(b[1]-a[1])/len;
+        const near=trackCells.get(Math.floor(x)*(GRID+2)+Math.floor(y));
+        if(!near?.some(e=>Math.abs(ux*e.dx+uy*e.dy)>.98&&StreetGeometry.distance(e,x,y)<.22))continue;
+        const px=x-uy*off,py=y+ux*off;
+        if(near.some(e=>StreetGeometry.distance(e,px,py)<clear))continue;
+        if(!VehicleGeometry.roadClear('bus',px,py,Math.atan2(uy,ux)))continue;
+        // Approach the passenger door at the normal bay offset.
+        if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
+        offsets[i]=RAIL_SHIFT;
+      }
+      for(let i=1;i<offsets.length;i++)offsets[i]=Math.min(offsets[i],offsets[i-1]+.2*(path.cum[i]-path.cum[i-1]));
+      for(let i=offsets.length-2;i>=0;i--)offsets[i]=Math.min(offsets[i],offsets[i+1]+.2*(path.cum[i+1]-path.cum[i]));
+      railOffsets.set(path,offsets);
+    }
+    return offsets;
+  }
   function placeBus(b){
     if(b.source==='live'||b.source==='stale')return b;
     const {pts,cum}=b.r,s=Math.max(0,Math.min(b.r.len,b.s)),bay=b.bay||0,rev=world?.roadRevision;
@@ -2191,7 +2237,8 @@ const Drivers = (() => {
       }
     }
     const x=a[0]+dx*t,y=a[1]+dy*t;
-    const off=LANE*.5+(b.bay||0)*BAY;
+    const offsets=busRailOffsets(b.r),shift=offsets?offsets[lo]*(1-t)+offsets[hi]*t:0;
+    const off=LANE*.5+Math.max(bay*BAY,shift);
     let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
     for(const f of [.75,.5,.25,0]){
       if(roadClear('bus',p.x,p.y,ang))break;
