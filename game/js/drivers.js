@@ -367,7 +367,10 @@ const Drivers = (() => {
       // encloses every bend while keeping cache entry size bounded.
       const chord=[points[0][0],points.at(-1)[1]];
       let bend=0;for(const seg of points)for(const p of seg)bend=Math.max(bend,segmentDistance([p,p],chord));
-      const width=LANE*.5+lateral;
+      // A left-hand approach cannot use the right-only coach rectangle.
+      const stop=pragaApproaches.get(path);
+      const left=stop!=null&&high>stop-PRAGA_IN&&low<stop+PRAGA_OUT;
+      const width=Math.max(left?PRAGA_OFFSET:0,LANE*.5+lateral);
       const movement={radius:body+width+bend+.005,segments:[chord]};
       // A stopped tram beside a crossing can lie within the broad turning
       // radius while clearing every possible coach pose. Bound the axle
@@ -379,7 +382,7 @@ const Drivers = (() => {
       // segment, which is already included in the bound below.
       const entryJoin=path.entryAngle!=null&&low<=Math.min(.25,path.cum[1]);
       const exitJoin=path.exitAngle!=null&&high>=Math.max(path.len-.25,path.cum.at(-2));
-      if(!path.turnAngles&&!entryJoin&&!exitJoin){
+      if(!left&&!path.turnAngles&&!entryJoin&&!exitJoin){
         const [a,b]=chord,dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
         const axle=dim.l*.62;
         let angle=0;
@@ -2894,7 +2897,8 @@ const Drivers = (() => {
   // Shift only on straight stretches with room on the mapped road.
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
   const MAX_BUS_SHIFT=.19;
-  const laneProfiles=new WeakMap();
+  const laneProfiles=new WeakMap(),pragaApproaches=new WeakMap();
+  const PRAGA_IN=3.45,PRAGA_OUT=1.85,PRAGA_OFFSET=.235;
   let trackCells;
   // A simplified transit shape can cut across the centre of a two-way
   // road. Recover the missing right-hand clearance from the nearest
@@ -2959,6 +2963,12 @@ const Drivers = (() => {
       }
       for(let i=1;i<offsets.length;i++)offsets[i]=Math.min(offsets[i],offsets[i-1]+.2*(path.cum[i]-path.cum[i-1]));
       for(let i=offsets.length-2;i>=0;i--)offsets[i]=Math.min(offsets[i],offsets[i+1]+.2*(path.cum[i+1]-path.cum[i]));
+      // Trolleybuses approaching Skobelev share a one-way carriageway
+      // with the Praga tracks. Keep the stop and approach on the left
+      // of the rails, including graph returns with sparse vertices.
+      const stop=path.pts.findIndex(([x,y])=>Math.hypot(x-4.75,y-66.42)<.001);
+      if(stop>0&&junctions.some(e=>e.node.x===2.1&&e.node.y===63.72&&e.s<path.cum[stop]))
+        pragaApproaches.set(path,path.cum[stop]);
       laneProfiles.set(path,offsets);
     }
     return offsets;
@@ -3021,7 +3031,19 @@ const Drivers = (() => {
       const u=Math.max(0,1-Math.abs(st.s-s)/.75);
       if(u>dock)dock=u;
     }
-    const off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    let off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    const praga=pragaApproaches.get(b.r);
+    if(praga!=null){
+      const d=s-praga;
+      const u=Math.max(0,Math.min(1,(d+PRAGA_IN)/1.1,(PRAGA_OUT-d)/1.15));
+      // Leave space for the door on the right, then match the narrower
+      // lane on departure before blending back to the through profile.
+      const approach=Math.max(bay,Math.min(1,(d+.2)/.75));
+      let target=-PRAGA_OFFSET+.055*approach;
+      // The sparse graph return enters the freight lane sooner.
+      if(b.r.networkReturn)target=Math.max(target,Math.min(off,-.18+(d-.88)*.37));
+      off+=u*u*(3-2*u)*(target-off);
+    }
     let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
     for(const f of [.75,.5,.25,0]){
       if(roadClear('bus',p.x,p.y,ang))break;

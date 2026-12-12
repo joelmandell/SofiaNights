@@ -69,7 +69,7 @@ const skobelev=Trams.__fleet().find(t=>t.id==='tram:sim:TM30:1:1').path;
 const tracks=[];
 for(const dir of [-1,1])for(let s=0;s<skobelev.len;s+=.02){
   const p=Trams.__pointAt(skobelev,s,dir);
-  if(p.x>4&&p.x<11&&p.y>65&&p.y<74)tracks.push({...p,ang:Math.atan2(p.dy,p.dx)});
+  if(p.x>1&&p.x<11&&p.y>62&&p.y<74)tracks.push({...p,ang:Math.atan2(p.dy,p.dx)});
 }
 assert(tracks.length>600);
 const through=graph.edges.find(e=>e.sourceWayId==='58789674');
@@ -93,6 +93,22 @@ for(const id of ['2:shape:1b6pae2','7:shape:1xxims1','9:shape:e9pyb8','7:shape:k
       assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',q,.06),'Skobelev contact '+id+' at '+s);
   }
   assert(samples>160);
+  // A queued or dwelling coach must leave both rails clear while
+  // passengers board. Sweep lateral travel as well as the approach.
+  const at=b.r.cum[b.r.pts.findIndex(([x,y])=>Math.hypot(x-4.75,y-66.42)<.001)];
+  assert(Number.isFinite(at));
+  for(const bay of [0,.5,1]){
+    let last;
+    for(let i=-320;i<=190;i++){
+      const p=Drivers.placeBus({...b,s:at+i*.01,bay});
+      assert(VehicleGeometry.roadClear(b.kind,p.x,p.y,p.ang));
+      if(last)assert(Math.hypot(p.x-last.x,p.y-last.y)<.012,'Praga lane jump '+id);
+      last=p;
+      if(i< -165||i>110)continue;
+      for(const q of tracks)if(Math.abs(p.x-q.x)<1.1)
+        assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',q,.06),'Praga rail contact '+id+' at '+i);
+    }
+  }
 }
 const city=new Game();
 for(const e of RailGeometry.edges())for(const [x,y] of [e.a,e.b]){

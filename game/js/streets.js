@@ -644,7 +644,9 @@ const RailGeometry = (() => {
       const rise=Math.max(0,Math.min(1,(s-r*angle-5.2)/2));
       const fall=Math.max(0,Math.min(1,(len-s)/3));
       const median=-.045*rise*rise*(3-2*rise)*fall*fall*(3-2*fall);
-      const radius=r+side*(.27-.08*u*u*(3-2*u))*f+median;
+      // Ease away from the trolleybus stop on the Praga approach.
+      const entry=Math.max(0,Math.min(1,(s-.1)/2.4,(4.65-s)/2.5));
+      const radius=r+side*(.27-.08*u*u*(3-2*u))*f+median+.15*entry*entry*(3-2*entry);
       const x=cx-radius*Math.cos(theta)+d*Math.sin(theta);
       const y=cy+radius*Math.sin(theta)+d*Math.cos(theta);
       const offset=side*.23*Math.SQRT1_2;
