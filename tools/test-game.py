@@ -618,7 +618,8 @@ JS = r"""
     let worst = 0;
     for (const t of tr.list()) {
       let best = 9;
-      for (const [a, b] of TRAM_RAILS) {
+      // Measure independently against the running rails used by both views.
+      for (const {a, b} of RailGeometry.edges()) {
         const dx = b[0] - a[0], dy = b[1] - a[1];
         const l2 = dx * dx + dy * dy || 1e-9;
         let u = ((t.x - a[0]) * dx + (t.y - a[1]) * dy) / l2;
@@ -629,7 +630,7 @@ JS = r"""
     }
     return worst;
   })();
-  ok('no tram leaves the rails', onRail < .25, +onRail.toFixed(3));
+  ok('no tram leaves the rails', onRail < RailGeometry.RAIL / 2, +onRail.toFixed(3));
 
   let called = 0;
   const unlisten = tr.onStop(() => { called++; });
@@ -873,10 +874,11 @@ async def main():
                    "roundabouts are one-way rings :: " + str(rings))
         # a bus pulls a bay's width to the kerb when it is standing
         bay = await pg.evaluate("""() => {
-          const b = Drivers.buses[0]; const was = b.bay;
+          const line = Drivers.buses.find(b => b.r.id === '1:shape:pun1sw');
+          const b = {...line, s: line.r.stops[0].s};
           b.bay = 0; const a = Drivers.placeBus(b);
           b.bay = 1; const c = Drivers.placeBus(b);
-          b.bay = was;
+          if (!VehicleGeometry.roadClear(b.kind,c.x,c.y,c.ang)) throw Error("bus bay off road");
           return { shift: +Math.hypot(c.x - a.x, c.y - a.y).toFixed(3),
                    ux: +c.ux.toFixed(2), uy: +c.uy.toFixed(2) }; }""")
         res.append(("PASS " if bay.get("shift", 0) > .1 else "FAIL ") +

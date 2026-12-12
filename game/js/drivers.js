@@ -28,6 +28,7 @@ const Drivers = (() => {
   const GAP=.065;
   const gapFor=(a,b)=>VehicleGeometry.size(a).l+VehicleGeometry.size(b).l+GAP;     // a car and the gap it leaves
   const BAY = 3.0 / 25;                         // how far a bus pulls to the kerb
+  function bayLimit(dim){return BAY+Math.max(0,dim.w+.012-LANE*.5);}
   const BUS_EXIT_FADE_SECONDS=.9;
   // Each linear ramp costs half its duration in lost progress. Allocate
   // both from the existing 0.7 s empty-stop allowance. Boarding still
@@ -318,7 +319,7 @@ const Drivers = (() => {
       if(cache.has(actor.kind))return sweepCacheGet(cache,actor.kind);
       const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+(event.setback||0))),high=Math.min(path.len,event.s+dim.l+.22),points=[];
       const offsets=busLaneOffsets(path);
-      let lateral=BAY;
+      let lateral=bayLimit(dim);
       for(let i=1;i<path.pts.length;i++){
         const start=path.cum[i-1],end=path.cum[i];if(end<low||start>high||end<=start)continue;
         if(offsets)lateral=Math.max(lateral,offsets[i-1],offsets[i]);
@@ -526,7 +527,7 @@ const Drivers = (() => {
     const [a,z]=r.pts,dx=(z[0]-a[0])/r.cum[1],dy=(z[1]-a[1])/r.cum[1];
     const dim=VehicleGeometry.size(b.kind),mid=b.s+remaining/2;
     const offsets=busLaneOffsets(r);
-    const width=LANE*.5+Math.max(BAY,offsets?.[0]||0,offsets?.[1]||0,dim.w+.012-LANE*.5);
+    const width=LANE*.5+Math.max(bayLimit(dim),offsets?.[0]||0,offsets?.[1]||0);
     const strip={x:a[0]+dx*mid-dy*width/2,y:a[1]+dy*mid+dx*width/2,
       ang:Math.atan2(dy,dx),halfLength:remaining/2+dim.l,halfWidth:width/2+dim.w,pad:.005};
     return {strips:[strip],segments:[[strip,strip]],radius:Math.hypot(strip.halfLength,strip.halfWidth)+.01};
@@ -2766,7 +2767,8 @@ const Drivers = (() => {
     // centreline, including a small separation for mirrors.
     const blend=turns?0:Math.min(1,s,b.r.len-s);
     const passing=blend*(VehicleGeometry.size(b.kind).w+.012-LANE*.5);
-    const off=LANE*.5+Math.max(bay*BAY,shift,passing);
+    // Pull over from the moving lane, retaining a wider mapped offset.
+    const off=LANE*.5+Math.max(passing+bay*BAY,shift);
     let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
     for(const f of [.75,.5,.25,0]){
       if(roadClear('bus',p.x,p.y,ang))break;
