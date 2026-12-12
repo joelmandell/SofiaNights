@@ -6741,3 +6741,22 @@ Tram travel 31940 to 31861 tiles, max hold 9.2 to 10.15s. Bus holds
 over 60s on road 128 to 146, departures 1446 to 1437. Zero off-road
 samples. Investigate increased bus holds and remaining contacts before
 phase sign-off. No main merge or release.
+
+#### Phase 3 long hold traces (6def770)
+
+Rejected three experiments. Allowing early entry at a single downstream
+light raised 60s on-road holds from 146 to 169 (singlelight) and failed
+a fixture without stops. A guarded approach limited to rail crossings
+passed that fixture but increased queue seconds and bus contacts despite
+145 holds (railgreen). Comparing two coach bounds instead of their broad
+turn radii gave 150 holds (coachboxes). All three reverted.
+
+The replay now records changes in wait reason with nearby same-level
+vehicles and their reasons. Actual contact testing already used full
+poses. Verified four 300s replays (0,1,5170,8099) vs chord, identical
+metrics outside diagnostics. Verified 595 transitions against accumulated
+wait times and 18,019 contact rows against pair totals and vehicle levels
+(dist/holdlevel/check.py, dist/corridor/holdlevel-*). At (51.73,68.77),
+seed 0 route 94 spent 88s waiting for a green window during a 120s hold.
+Rail claims repeatedly consumed the green window. Investigate actual
+tram clearance at that crossing. No production changes or release.
