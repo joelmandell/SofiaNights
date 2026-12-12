@@ -2479,22 +2479,28 @@ const Drivers = (() => {
   function closeSignalWindowClear(events,index,b,t){
     const first=events[index],body=VehicleGeometry.size(b.kind).l;
     const secondLight=events[index+2],span=busApproachSpan(events,index,b,body);
-    const staggered=!first.sig&&events[index+1]?.sig&&secondLight?.sig&&
-      secondLight.s-first.s<=body*2+.22&&b.dir===1&&b.r&&b.v>0&&
+    const light=events[index+1];
+    const staggered=secondLight?.sig&&secondLight.s-first.s<=body*2+.22;
+    const straight=b.windowEntry===first&&clock-b.windowSince>=16&&light?.sig&&Number.isFinite(b.s)&&
+      first.dx*light.dx+first.dy*light.dy>.999&&
+      !light.setback&&typeof RailGeometry!=='undefined'&&!railSetback(light);
+    const cruise=!first.sig&&light?.sig&&(staggered||straight)&&b.dir===1&&Array.isArray(b.r?.stops)&&b.v>0&&
       (b.stopProfileSpeed??b.v)>=b.v-1e-8;
+    // A window query describes departure from the first line even
+    // when the caller is still planning from farther upstream.
+    const from=straight&&!staggered?Math.max(b.s,first.s-body-.045-b.v*.05):b.s;
     for(let i=index+1;i<events.length;i++){
       const next=events[i],gap=next.s-first.s;
       if(gap>span)break;
       if(!next.sig)continue;
-      // Staggered lights and the far signal on a rail hairpin can turn green
-      // while the coach travels between stop lines. Only use this lead
-      // for a continuous run through multiple controlled boxes. Each
-      // actual stop line still checks the current phase before entry.
-      if((staggered||span>body*2+.22)&&!b.r.stops.some(st=>st.s>b.s&&st.s<=next.s+body+.22)){
+      // A downstream light can turn green between stop lines. Predict
+      // arrival only for a continuous run through reserved boxes. Each
+      // stop line still checks the current phase before entry.
+      if((cruise||span>body*2+.22)&&!b.r.stops.some(st=>st.s>from&&st.s<=next.s+body+.22)){
         const setback=Math.max(.045,railSetback(next));
         // The substep that crosses the line samples phase at its start.
-        const arrival=Math.max(0,(next.s-body-setback-b.s)/b.v-.05);
-        const clear=(next.s+body+.22-b.s)/b.v;
+        const arrival=Math.max(0,(next.s-body-setback-from)/b.v-.05);
+        const clear=(next.s+body+.22-from)/b.v;
         if(clear-arrival>=16*.40||!phase(next.sig,next.dx,next.dy,t+arrival).green||
            !phase(next.sig,next.dx,next.dy,t+clear).green)return false;
         continue;
@@ -2511,7 +2517,10 @@ const Drivers = (() => {
     bus.approachBlock=null;
     const first=events[index],held=activeJunction(junctionId(first.node));
     if(held?.actor===bus)return true;
-    if(!closeSignalWindowClear(events,index,bus,t)){bus.approachBlock='signal-window';return false;}
+    if(!closeSignalWindowClear(events,index,bus,t)){
+      if(!first.sig&&bus.windowEntry!==first){bus.windowEntry=first;bus.windowSince=clock;}
+      bus.approachBlock='signal-window';return false;
+    }
     const group=[],span=busApproachSpan(events,index,bus,body);
     for(let i=index;i<events.length;i++){
       const e=events[i];if(e.s-first.s>span)break;
@@ -2862,7 +2871,7 @@ const Drivers = (() => {
       if(liveDistance<distance){distance=liveDistance;stop=null;b.waitReason='live-traffic';}
       // A coach creeping behind a leader can advance by micrometres as
       // the kerb offset settles. Keep the queue visible below 0.02 tiles/s.
-      if(distance>dt*.02){b.waitReason=null;b.missedRail=null;}
+      if(distance>dt*.02){b.waitReason=null;b.missedRail=null;b.windowEntry=null;}
       b.stopProfileSpeed=stop!==null?0:dt>0?desiredDistance/dt:speed;
       b.braking=b.stopProfileSpeed+1e-7<speed||distance+1e-7<desiredDistance;
       // Count only time where a tram actually prevents motion. Red-signal

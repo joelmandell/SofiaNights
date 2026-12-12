@@ -72,5 +72,40 @@ for(let step=0;step<80;step++){
 }
 assert.equal(crossed,2);
 assert(n2.s>lights[1].s+VehicleGeometry.size(n2.kind).l+.22);
+// X43 crosses an uncontrolled box before the signal. It can reach
+// the green from cruise, but cannot leave early or stop between boxes.
+Drivers.__releaseJunction(n2);
+const x43=vehicles.find(b=>b.r.id==='X43:shape:dnsjkb');
+const events=Drivers.__busJunctionEvents(x43.r);
+const i=events.findIndex(e=>e.node.x===70.12&&e.node.y===22.86);
+assert(i>=0&&!events[i].sig);
+const next=events[i+1],half=VehicleGeometry.size(x43.kind).l;
+const start=events[i].s-half-.045,stopLine=next.s-half-.045;
+Drivers.buses.splice(0,Drivers.buses.length,x43);
+Object.assign(x43,{s:start,wait:0,bay:0,stopProfileSpeed:x43.v});
+assert(!green(next,12));
+assert(!Drivers.__closeSignalWindowClear(events,i,x43,12));
+// A stopped tram blocks a full cycle. The coach must still own
+// neither box and remain at the upstream line when the tram leaves.
+const obstruction={x:next.node.x,y:next.node.y,dx:1,dy:0};
+for(let step=0;step<322;step++){
+ Drivers.__tickOfflineBus(.05,{g:{vt:11.9+.05*step},networkTrams:[obstruction],nearPeds:()=>[]});
+ assert.equal(x43.s,start);
+ assert(!Drivers.__junctionHeld(x43,next.node));
+}
+assert(Drivers.__closeSignalWindowClear(events,i,x43,12));
+assert(!Drivers.__closeSignalWindowClear(events,i,x43,11));
+assert(!Drivers.__closeSignalWindowClear(events,i,{...x43,stopProfileSpeed:0},12));
+assert(!Drivers.__closeSignalWindowClear(events,i,{...x43,r:{...x43.r,stops:[{s:start+.1}]}},12));
+for(let step=0;step<64;step++){
+ const t=28+.05*step,before=x43.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},networkTrams:[],nearPeds:()=>[]});
+ assert(x43.s>before);
+ if(before<=stopLine&&x43.s>stopLine){
+  assert(green(next,t));
+  assert(Drivers.__junctionHeld(x43,next.node));
+ }
+}
+assert(x43.s>next.s+half+.22);
 console.log({close,passed});
 `)(assert);
