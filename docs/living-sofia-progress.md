@@ -6722,3 +6722,22 @@ to 1172, bus/bus 885 to 892, bus/tram 2435 to 2481. Long on-road
 holds 121 to 128, zero off-road samples. Seed 0 in x 12–16 y 77–82
 has zero opposing contacts but 43 other tram samples including curved
 following at the platform. No phase sign-off or release.
+
+#### Phase 3 curved tram following (324978d)
+
+Reproduced a TM32 follower clipping a dwelling tram around the NDK bend.
+Check the chord between cars against the bisector of their directions
+when the leader lies outside the local tangent. Tested the queue and
+restart over 400 steps in both fleet orders. Inspected six controlled
+Chromium views of the second tram waiting, following and reaching the
+platform in dist/chord/view.jpg, no road vehicles or page errors.
+All 108 contracts passed after resuming interrupted jobs.
+
+Four 300s replays vs palacebed, dist/corridor/chord-*. NDK x 12–16
+y 77–82 had 43 tram contact samples per run before, zero after.
+Tram/tram 7926 to 7084, bus/tram 2481 to 2345, car/bus 1172 to 1106.
+Car/car rose 760 to 835, bus/bus 892 to 915 and car/tram 5477 to 5734.
+Tram travel 31940 to 31861 tiles, max hold 9.2 to 10.15s. Bus holds
+over 60s on road 128 to 146, departures 1446 to 1437. Zero off-road
+samples. Investigate increased bus holds and remaining contacts before
+phase sign-off. No main merge or release.
