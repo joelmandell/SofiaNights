@@ -6550,3 +6550,18 @@ to 2516, car/bus 1375 to 1360, car/car 1382 to 1375. Bus/bus 911 to 919,
 car/tram 6753 to 6776, tram/tram 9847 to 9850. Zero off-road samples.
 Remaining work includes mixed traffic conflicts and linked signal timing.
 No phase sign-off or release.
+
+### Phase 3 — parallel tram clearance (0a5ab27)
+
+Kept two distinct queues on connected wide segments 1338889272 and 856362907.
+Rejected merging queues and isolated lane shifts after car/car regressions.
+All 108 Node contracts passed including paired truck sweeps. Inspected six
+offline Chromium frames in dist/continuous/view.jpg with road poses staged
+beside moving TM27. Clear gap in the captured pass. No device claim.
+
+Four 300s replays (0,1,5170,8099), dist/corridor/continuous vs depart.
+Car/tram overlap samples 6776 to 6702, bus/tram 2516 to 2484, car/car
+1375 to 1367, car/bus 1360 to 1339, bus/bus 919 to 901, tram/tram unchanged
+9850. Zero off-road samples. Junctions cleared 8134 to 8170. Distinct
+car/car pairs rose 470 to 482 and inactive bus seconds rose 8458 to 8580.
+Continue investigating stationary conflicts and signal queues. Phase open.
