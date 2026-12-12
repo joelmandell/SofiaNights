@@ -6265,3 +6265,18 @@ Bus/bus rose 2785 to 2802, on-road 60-second holds 157 to 160 and junction
 clears fell 8343 to 8224. Seed 0 opposing car/bus samples fell 546 to 170.
 Next investigate car:152 and route 72 near (79.33,57.87), overlapping from
 162 through 194 seconds. Phase 3 and remaining releases stay open.
+
+#### Phase 3 route 72 upstream stop trial (12 December 2026, rejected)
+
+At the 0.242-tile link into (79.12,57.81), the ordinary stop setback
+of 0.109 is shorter than the police half-length of 0.175. Tried holding
+on the prior straight segment on red or while the junction was owned.
+201 static sweep positions cleared, the isolated car left on green and
+four Chromium captures in dist/stage showed visible clearance. All 108
+Node contracts passed for the first trial. Four 300-second replays
+(0,1,5170,8099) increased car/bus samples from 1965 to 1975. Limiting
+the hold to protruding noses produced 1976 and still left 19 samples
+for car:152 and bus 72 in seed 0. Car/tram increased 7041 to 7218.
+Reverted both trials. Local diagnostic patch in dist/nose/trial.patch.
+Next test coordinated admission across both links with a moving bus
+and a changing signal. No runtime or release change.
