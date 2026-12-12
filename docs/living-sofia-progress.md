@@ -5432,3 +5432,27 @@ The bus and tram are solid on live arrival/retry and reappearance. The early
 bus was partly offscreen and the blocked fallback frame shows an empty road
 at the target. Stills cannot exclude transient disappearance or prove
 real-feed performance. Simulated fleet spacing and phase gates remain open.
+
+#### Phase 3 same-line live service continuity after 01347a1
+
+Reproduced a service switching to simulation when only one of two live
+vehicles was blocked. A second failure showed an expired vehicle retiring
+the line despite a fresh observation for another vehicle. Resolve blocked
+and retry states once per service after checking the whole set. Nested
+occupancy reads cannot commit those transitions. Keep fresh services
+active when older vehicles expire. The existing test-live-blocked-state.js
+now exercises both row orders for buses, trams and trolleybuses plus a
+partial expiry and refresh. All 29 live, tram, transit and bus Node tests
+passed (dist/siblings). The controlled mobile Chromium test now stages
+a second mapped bus and places a waiting pedestrian at its position.
+The first run retained the original bus, alone and opaque, across eight
+animation frames. Reviewed the close-up in dist/siblings/coach.jpg.
+
+Fix pushed as abe34ca. Updated tools/test-live-visual.py to follow moving
+fallback actors during capture. One tracking run ended with signal 15
+before completion. The retry exited 0 with all ten scenes, eight true
+same-line frame checks and no reported issues/errors. Inspected incoming
+bus and tram, blocked fallback, reappearance and same-line blocked captures.
+The tracked vehicles are visible and opaque. Evidence in
+dist/live-handoff-visual/report.json and dist/siblings. Controlled playback
+does not establish real feed reliability or solve simulated startup overlaps.

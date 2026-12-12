@@ -117,7 +117,24 @@ async def main():
         print('Fixtures:',json.dumps(setup))
         await pg.evaluate("""() => __liveVisual.apply([__liveVisual.busRow,__liveVisual.tramRow],['bus','tram'],__liveVisualNow)""")
         async def frame(name,focus,phase):
-          await pg.evaluate('([x,y])=>__liveVisual.focus(x,y)',focus)
+          # The simulated fallback keeps moving during earlier captures.
+          # Centre on the same actor selected by the telemetry below.
+          await pg.evaluate("""([phase,x,y])=>{
+            const v=__liveVisual;
+            cancelAnimationFrame(v.follow);
+            function track(){
+              if(['to-live','blocked-sim','retry-start'].includes(phase)){
+                const b=Drivers.visibleBuses.find(q=>q.kind==='bus'&&String(q.num)===v.busNum);
+                if(b)({x,y}=Drivers.placeBus(b));
+              }else if(phase==='to-live-tram'){
+                const tram=Trams.list().find(q=>String(q.num)===v.tramNum);
+                if(tram)({x,y}=tram);
+              }
+              v.focus(x,y);
+              v.follow=requestAnimationFrame(track);
+            }
+            track();
+          }""",[phase,*focus])
           await pg.wait_for_timeout(250)
           state=await pg.evaluate("""(phase)=>{
             __sn.UI.refreshLiveTrams();
@@ -147,7 +164,7 @@ async def main():
         await pg.evaluate('()=>__liveVisual.advance(1200)')
         busMid=await frame('01-road-incoming-mid',[setup['busPose']['x'],setup['busPose']['y']],'to-live')
         await pg.evaluate('()=>__liveVisual.advance(1200)')
-        tramMid=await frame('02-tram-incoming-mid',[setup['tramPose']['x'],setup['tramPose']['y']],'to-live')
+        tramMid=await frame('02-tram-incoming-mid',[setup['tramPose']['x'],setup['tramPose']['y']],'to-live-tram')
         assert busMid['bus'] and busMid['bus']['opacity']==1,'road fallback became translucent during its live handoff'
         assert tramMid['tram'] and tramMid['tram']['source']=='sim' and tramMid['tram']['opacity']==1,'tram fallback became translucent during its live handoff'
         await pg.wait_for_function('()=>SofiaLive.canPresent(__liveVisual.busRow,null)&&SofiaLive.canPresent(__liveVisual.tramRow,null)',timeout=45000)
@@ -221,6 +238,38 @@ async def main():
         assert final['bus'] and final['bus']['source']=='live' and final['tram'] and final['tram']['source']=='live','reappearance did not restore live sources'
 
 
+        # A second coach on the same line becomes obstructed. The original
+        # coach must survive repeated render and occupancy reads.
+        await pg.evaluate("""() => {
+          const v=__liveVisual,b=v.busRow,at=__liveVisualNow+1;
+          const source=Drivers.buses.find(q=>q.kind==='bus'&&String(q.num)===v.busNum);
+          for(let s=.5;s<source.r.len;s+=.5){
+            const p=Drivers.placeBus({...source,s,bay:0});
+            if(Math.hypot(p.x-b.x,p.y-b.y)<3)continue;
+            const other={...b,id:b.id+'-second',x:p.x,y:p.y,bearing:(p.ang*180/Math.PI+450)%360,observedAt:at};
+            if(!SofiaLive.canPresent(other,null))continue;
+            v.other=other;
+            v.apply([{...b,observedAt:at},other,{...v.tramRow,observedAt:at}],['bus','tram'],at);
+            v.advance(1);return;
+          }
+          throw Error('no clear second coach position');
+        }""")
+        await pg.wait_for_function("()=>SofiaLive.list('bus').some(p=>p.id===__liveVisual.other.id)",timeout=15000)
+        report['sibling']=await pg.evaluate("""async()=>{
+          const R=__sn.renderer,v=__liveVisual,q=v.other,p=R.makePed(q.x,q.y);
+          delete p.citizenSlot;delete p.citizenId;delete p.citizenLifecycle;
+          Object.assign(p,{state:'routineWait',dest:null,tx:q.x,ty:q.y,vx:0,vy:0,idle:true,gait:0});
+          R.peds.push(p);R.buildPedGrid();
+          const frames=[];
+          for(let i=0;i<8;i++){
+            await new Promise(requestAnimationFrame);
+            const rows=Drivers.visibleBuses.filter(b=>b.kind==='bus'&&String(b.num)===v.busNum);
+            frames.push(rows.length===1&&rows[0].id===v.busRow.id&&Drivers.busOpacity(rows[0])===1);
+          }
+          return frames;
+        }""")
+        assert all(report['sibling']),report['sibling']
+        await frame('10-sibling-blocked',[liveTarget['x'],liveTarget['y']],'one-clear-coach')
         assert not report['errors'],f'browser or shader errors: {report["errors"]}'
         (OUT/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
         print('Controlled live handoff captures:',OUT)
