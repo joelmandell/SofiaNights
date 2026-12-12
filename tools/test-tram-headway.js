@@ -62,5 +62,25 @@ function merge(reverseOrder){
  return [leader.s,follower.s];
 }
 assert.deepEqual(merge(false),merge(true));
+// NDK: a stopped car is beyond the follower's local tangent on the bend.
+function palace(reverse){
+ const route=Trams.routes.find(r=>r.id==='TM32');
+ const path=route.paths.find(p=>p.pts[14]?.[0]===14.25);
+ const stop=path.stops.find(q=>q.n==='НДК');
+ Object.assign(leader,{route,path,s:stop.s,dwell:5,dir:1,speed:.42,travelDistance:0});
+ Object.assign(follower,{route,path,s:stop.s-2,dwell:0,dir:1,speed:.45,travelDistance:0});
+ fleet.splice(0,fleet.length,leader,follower);
+ if(reverse)fleet.reverse();
+ let held=false;
+ for(let i=0;i<400;i++){
+  Trams.update(.05);
+  held ||= follower.clearanceBlocked;
+  const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'NDK follower clipped a dwelling tram');
+ }
+ assert(held&&leader.s>stop.s+1&&follower.s>stop.s,'NDK queue did not clear');
+ return [leader.s,follower.s];
+}
+assert.deepEqual(palace(false),palace(true));
 `)(assert);
 console.log('Tram shared-track spacing, dwell, restart, live substitution and merge passed');

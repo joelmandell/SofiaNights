@@ -250,12 +250,23 @@ const Trams = (() => {
       const rows=cells.get(i+','+j);
       if(!rows)continue;
       for(const q of rows){
-        if(q.tr===tr||q.dx*dx+q.dy*dy<.85)continue;
+        if(q.tr===tr)continue;
+        const dot=q.dx*dx+q.dy*dy;
+        if(dot<.45)continue;
         const x=q.x-p.x,y=q.y-p.y,along=x*dx+y*dy;
         // Both cars must agree on their order even where two source
         // tracks merge at an angle. Project onto their shared tangent.
         const order=x*(dx+q.dx)+y*(dy+q.dy);
-        if(order<0||(order===0&&tr.id<q.tr.id)||Math.abs(x*dy-y*dx)>=2*size.w)continue;
+        if(order<0||(order===0&&tr.id<q.tr.id))continue;
+        if(dot<.85||Math.abs(x*dy-y*dx)>=2*size.w){
+          // A leader around a bend can be well outside the follower's
+          // tangent. The chord of a circular arc follows the bisector.
+          const norm=Math.sqrt(2+2*dot);
+          const across=Math.abs(x*(dy+q.dy)-y*(dx+q.dx))/norm;
+          if(across>=2*size.w)continue;
+          travel=Math.min(travel,Math.max(0,order/norm-2*Math.hypot(size.l,size.w)-.06));
+          continue;
+        }
         travel=Math.min(travel,Math.max(0,along-2*size.l-.06));
       }
     }
