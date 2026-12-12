@@ -5545,3 +5545,23 @@ worst wait fell 297.65 → 264 seconds. Car/car samples rose 1142 → 1146
 and car/bus 810 → 811. Other overlap groups unchanged. Zero sampled
 off-road poses. This is branch work only. Resolve residual conflicts
 and verify all phase gates before a release.
+
+### Phase 3 — offset lanes at board entrances
+
+After b4142bd, car:1 on osm:695094195:segment:0:forward could start
+at y=-0.002923 despite its road centreline being clipped. Advance along
+the same edge to enter the board and reject invalid initial poses.
+79 of 2,048 incoming candidates previously started outside. The corrected
+sample retained every incoming road. The new contract checks 4,096 poses
+including initial traffic and runs in both workflows. Traffic, tram admission,
+traffic units, bus identities, dead-end queue and crossing safety passed.
+
+Local Chromium fixture dist/inset/final.jpg shows the empty approach at
+time zero, then a white car tracking the same diagonal lane at 0.5, 1.5
+and 2.5 seconds. Its centre advanced from y=.001 to .717 on edge 1848.
+No page errors. Four 300-second replays (0, 1, 5170, 8099) vs b4142bd
+changed sampled car/car contacts 2811 → 2578, car/bus 5626 → 5958,
+bus/bus 18484 → 18224, car/tram 8743 → 8836 and bus/tram 3194 → 3083.
+Junction clears rose 6256 → 6448. Keep investigating bus conflicts.
+The separate wider-lane experiment failed the real lane fallback contract
+and is excluded. No phase gate or release claimed here.

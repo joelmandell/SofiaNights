@@ -748,9 +748,22 @@ const Drivers = (() => {
       const q=source[Math.floor(hashUnit(seed+k*17)*source.length)];
       if(q.round||!allowed(q,kind)||q.len<(kind==='semi'?.65:.25)||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
       const body=VehicleGeometry.size(kind).l;
-      const pos=entering?body+.025:hashUnit(seed+k*31)*q.len,l=laneOffset(q,null,kind);
+      const l=laneOffset(q,null,kind);
+      let pos=entering?body+.025:hashUnit(seed+k*31)*q.len;
+      if(entering){
+        // Move along the offset lane until its centre is inside the board.
+        // Never clamp world coordinates independently of route distance.
+        const ox=q.a.x-q.dy*l.off,oy=q.a.y+q.dx*l.off;
+        if(q.dx>0)pos=Math.max(pos,(.001-ox)/q.dx);
+        if(q.dx<0)pos=Math.max(pos,(GRID-.001-ox)/q.dx);
+        if(q.dy>0)pos=Math.max(pos,(.001-oy)/q.dy);
+        if(q.dy<0)pos=Math.max(pos,(GRID-.001-oy)/q.dy);
+        if(pos>q.len-body-.425)continue;
+      }
       if(entering&&q.len<2*body+.45)continue;
       const x=q.a.x+q.dx*pos-q.dy*l.off,y=q.a.y+q.dy*pos+q.dx*l.off,ang=Math.atan2(q.dy,q.dx);
+      // Clipping the road centreline does not clip the offset lane.
+      if(x<0||y<0||x>GRID||y>GRID)continue;
       if(!roadClear(kind,x,y,ang))continue;
       // Initial placement and later admission both reserve the real tram
       // footprint. A missing heading is checked conservatively by radius;
