@@ -50,9 +50,11 @@ const SofiaLiveOccupancy = (() => {
       }
       return tramBuckets;
     };
-    const overlaps=(kind,pose,otherKind,otherX,otherY,otherAngle)=>{
-      return VehicleGeometry.vehicleFootprintsOverlap(kind,pose,otherKind,
-        {x:otherX,y:otherY,ang:otherAngle});
+    const levelAt=(from,to,t)=>{
+      if(!!from.underground===!!to.underground)return !!to.underground;
+      if(Number.isFinite(from.portalDepth)&&Number.isFinite(to.portalDepth))
+        return from.portalDepth*(1-t)+to.portalDepth*t>=0;
+      return t<.5?!!from.underground:!!to.underground;
     };
     const angleOf=row=>Number.isFinite(row.ang)?row.ang:Math.atan2(row.dy??Math.sin((row.bearing||0)*Math.PI/180),row.dx??-Math.cos((row.bearing||0)*Math.PI/180));
     const sweptOverlap=(kind,pose,otherKind,other)=>{
@@ -62,7 +64,7 @@ const SofiaLiveOccupancy = (() => {
       const arc=(x,y,t)=>x+Math.atan2(Math.sin(y-x),Math.cos(y-x))*t;
       for(let i=0;i<=n;i++){
         const t=i/n,pa={x:a.x+(pose.x-a.x)*t,y:a.y+(pose.y-a.y)*t,ang:arc(a0,a1,t)},pb={x:b.x+(other.x-b.x)*t,y:b.y+(other.y-b.y)*t,ang:arc(b0,b1,t)};
-        if(overlaps(kind,pa,otherKind,pb.x,pb.y,pb.ang))return true;
+        if(levelAt(a,pose,t)===levelAt(b,other,t)&&VehicleGeometry.vehicleFootprintsOverlap(kind,pa,otherKind,pb))return true;
       }
       return false;
     };
@@ -72,7 +74,7 @@ const SofiaLiveOccupancy = (() => {
       const angle=Math.atan2(-Math.cos(rad),Math.sin(rad));
       const size=VehicleGeometry.size(kind),reach=Math.hypot(size.l,size.w)+.42;
       const claimActor=kind==='tram'?{r:true}:{kind,off:0};
-      const claimBlocked=Drivers.pedestrianClaimBlocksVehicle
+      const claimBlocked=pose.underground?false:Drivers.pedestrianClaimBlocksVehicle
         ? Drivers.pedestrianClaimBlocksVehicle(claimActor,kind,{x:pose.x,y:pose.y,ang:angle},0)
         : kind==='tram'&&Drivers.pedestrianClaimBlocksTram&&Drivers.pedestrianClaimBlocksTram({x:pose.x,y:pose.y,dx:Math.sin(rad),dy:-Math.cos(rad)},0);
       if(claimBlocked)return false;
@@ -83,10 +85,10 @@ const SofiaLiveOccupancy = (() => {
       // Cars, buses and trolleybuses come from the live spatial index. A bus
       // fallback for this exact route is ignored because Drivers suppresses
       // that whole service when the candidate becomes visible.
-      for(const q of Drivers.nearbyVehicles(pose.x,pose.y,reach)){
+      for(const q of Drivers.nearbyVehicles(pose.x,pose.y,reach,!!pose.underground)){
         if(q.actor?.id===pose.id||sameService(q.actor,q.kind))continue;
         if((q.actor?.source==='live'||q.actor?.source==='stale')
-          ?sweptOverlap(kind,pose,q.kind,q.actor):overlaps(kind,{...pose,ang:angle},q.kind,q.p.x,q.p.y,q.p.ang))return false;
+          ?sweptOverlap(kind,pose,q.kind,q.actor):VehicleGeometry.vehicleFootprintsOverlap(kind,{...pose,ang:angle},q.kind,q.p))return false;
       }
       // The road index is refreshed by Drivers.update, so during a feed
       // snapshot it may not yet include another row accepted earlier in this
@@ -98,6 +100,7 @@ const SofiaLiveOccupancy = (() => {
         const otherAngle=Math.atan2(other.dy??-Math.cos((other.bearing||0)*Math.PI/180),other.dx??Math.sin((other.bearing||0)*Math.PI/180));
         if(sweptOverlap(kind,pose,otherKind,{...other,ang:otherAngle}))return false;
       }
+      if(pose.underground&&(!pose.sweepFrom||pose.sweepFrom.underground))return true;
       // Rail actors are owned by Trams, not the road vehicle index. As above,
       // only same-service simulation is exempted from the prospective handoff.
       const index=tramIndex(),cells=Math.ceil(reach/TRAM_BUCKET),bx=Math.floor(pose.x/TRAM_BUCKET),by=Math.floor(pose.y/TRAM_BUCKET);
@@ -108,6 +111,7 @@ const SofiaLiveOccupancy = (() => {
           const ang=Math.atan2(tram.dy??0,tram.dx??1);
           if(sweptOverlap(kind,pose,'tram',{...tram,ang}))return false;
         }
+      if(pose.underground)return true;
       // Reuse the Renderer spatial buckets and its inside/gone lifecycle.
       for(const p of Renderer.nearPeds(pose.x,pose.y,reach+.20)){
         if(p.gone||p.state==='inside')continue;

@@ -217,6 +217,17 @@ const SofiaLive = {
     }
     return best;
   },
+  // Only a known directional road service can establish a covered route.
+  // Never infer a level from proximity to a crossing alone.
+  roadLevel(row){
+    if(row.kind==='tram'||!row.lineKnown||typeof StreetGeometry==='undefined'||!StreetGeometry.busLevel)return row;
+    let best=null;
+    for(const path of this.routePaths(row)){
+      const q=this.project(path,row.x,row.y,row.bearing??null,true);
+      if(q&&q.d<.16&&q.dot>.8&&(!best||q.d<best.d))best={path,d:q.d,s:q.s};
+    }
+    return best?StreetGeometry.busLevel({...row},best.path,best.s):row;
+  },
   sample(track,now){
     const v=track.row,a=track.from,f=Math.max(0,Math.min(1,(now-track.start)/track.duration));
     // Linear progress avoids repeated acceleration/braking every poll. Ease
@@ -246,11 +257,27 @@ const SofiaLive = {
     // wall time. A replacement track starts at the last sampled phase.
     const travelled=track.hold?0:track.motion?track.motion.distance*u:Math.hypot(x-a.x,y-a.y);
     const wheelDistance=(a.wheelDistance||0)+travelled;
-    return {...pose,x,y,bearing:heading,etaBearing,wheelDistance,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
+    const result={...pose,x,y,bearing:heading,etaBearing,wheelDistance,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
       reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
       // Lamp state is inferred from playback, not a reported brake switch.
       braking:!!(track.hold?a.braking:v.stopped),
       wait:track.hold||v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
+    if(v.kind!=='tram'&&v.lineKnown&&typeof StreetGeometry!=='undefined'&&StreetGeometry.busLevel){
+      // Level follows the displayed position, not the newest feed endpoint.
+      delete result.portalDepth;delete result.underground;
+      if(track.hold){
+        if(a.underground)result.underground=true;
+        if(a.portalDepth!=null)result.portalDepth=a.portalDepth;
+      }else if(track.motion){
+        const m=track.motion;
+        StreetGeometry.busLevel(result,m.path,m.a+(m.b-m.a)*u);
+      }else if(a!==v&&f<1)return this.roadLevel(result);
+      else{
+        if(v.underground)result.underground=true;
+        if(v.portalDepth!=null)result.portalDepth=v.portalDepth;
+      }
+    }
+    return result;
   },
   conservativeEta(distance,vehicle,stops=0){
     // Tiles are 25 m. Never use an optimistic instantaneous top speed.
@@ -261,7 +288,8 @@ const SofiaLive = {
     const next=new Map(),coverage=new Set(snapshot.coverage),staged=[];
     this.stagedRows=staged;
     try{
-    for(const row of snapshot.rows){
+    for(const observation of snapshot.rows){
+      const row=this.roadLevel(observation);
       let old=this.tracks.get(row.id);
       if(old&&row.observedAt<=old.row.observedAt){if(coverage.has(old.row.kind))next.set(row.id,old);continue;}
       // A first live fix has no trusted predecessor. Keep it pending until the
@@ -356,7 +384,7 @@ const SofiaLive = {
   captureSimulationFrame(){
     for(const p of this.list(undefined,this.frameAt)){
       if(p.source==='live'||p.source==='stale'){
-        this.frameCurrent.set(p.id,{x:p.x,y:p.y,ang:p.ang,source:p.source,observedAt:p.observedAt});
+        this.frameCurrent.set(p.id,{underground:!!p.underground,portalDepth:p.portalDepth,x:p.x,y:p.y,ang:p.ang,source:p.source,observedAt:p.observedAt});
       }
     }
   },

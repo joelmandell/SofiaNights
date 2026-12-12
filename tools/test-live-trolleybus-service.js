@@ -43,3 +43,54 @@ assert(!occupancy({...row,id:'bus:against-stale'},null),'stale bus actor was exe
 return {realBusOwner:true,simSourceMarker:fallback.source??null,sameServiceAdmission:true,fallbackSuppressed:true,unknownLineBlocked:true,differentRouteBlocked:true,liveAndStaleNeverExempted:true};
 })();`;
 console.log('Live trolleybus same-service and boarding occupancy passed:',new Function(prefix+code+'\n'+check)());
+
+const tunnelCheck=`return (()=>{
+const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
+const L=SofiaLive,now=Date.now();
+L.HANDOFF_MS=0;
+const meta={kind:'trolleybus',id:'trolleybus:covered',routeId:'TB5',num:'5',lineKnown:true,source:'live',speed:5,stopped:false};
+const path=L.routePaths(meta).find(p=>StreetGeometry.busTunnels(p).length);
+const spans=StreetGeometry.busTunnels(path);
+assert(spans.length===1,'covered line was broken into intermittent runs');
+const {start,end}=spans[0];
+assert(end-start>17,'long live route chord lost its tunnel');
+const fix=(s,t)=>({...meta,...L.point(path,s,1),observedAt:t});
+const send=row=>L.apply({rows:[row],feedAt:row.observedAt,coverage:new Set([meta.kind])},row.observedAt);
+const inside=fix(start+2,now);
+const below=L.roadLevel(inside);
+assert(below.underground&&!inside.underground,'first observation mutated or lost its level');
+assert(!L.roadLevel({...inside,lineKnown:false}).underground,'unknown service inferred underground');
+assert(!L.roadLevel({...inside,bearing:inside.bearing+180}).underground,'wrong direction inferred underground');
+const g=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[inside]});
+Drivers.build();Drivers.seed(0);
+const occupancy=SofiaLiveOccupancy.create({SofiaLive:L,Drivers,Renderer:R,Trams,VehicleGeometry});
+L.setClearance(occupancy);
+send(inside);
+assert(L.list(meta.kind,now)[0]?.underground,'surface pedestrian blocked first underground fix');
+const blocker={id:'car:below',kind:'van'};
+Drivers.__moveIndexedVehicle(blocker,'van',{x:inside.x,y:inside.y,ang:0,underground:true});
+assert(!occupancy(below),'underground car ignored');
+Drivers.refreshVehicleIndex();
+assert(occupancy(below),'removed underground car still blocks');
+assert(!occupancy(inside),'surface pedestrian ignored');
+L.setClearance(null);
+L.tracks.clear();L.handoffs.clear();
+send(fix(start-.7,now));
+send(fix(start+.7,now+10000));
+const track=L.tracks.get(meta.id);
+assert(track.motion,'unmatched entrance');
+let last=-Infinity;
+for(let i=0;i<=20;i++){
+ const t=track.start+track.duration*i/20;
+ const p=L.list(meta.kind,t)[0];
+ assert(p&&p.handoffOpacity===1,'portal caused a handoff');
+ if(i<10)assert(!p.underground,'jumped to future underground fix');
+ if(i>10)assert(p.underground,'failed to enter tunnel');
+ if(i>=6&&i<=14){
+   assert(p.portalDepth>last,'non-monotone entrance');
+   last=p.portalDepth;
+ }
+}
+return {line:meta.num,start,end};})();`;
+console.log('Live road level and clearance passed:',new Function(prefix+code.replace('    build, update, seed, phase,','    build, update, seed, phase, __moveIndexedVehicle:moveIndexedVehicle,')+'\n'+tunnelCheck)());

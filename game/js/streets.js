@@ -105,6 +105,46 @@ const StreetGeometry = (() => {
   // Only an explicit covered motor way below ground is a road tunnel.
   // OSM layer is relative ordering, not a measured elevation.
   function underground(r){return !!r?.tunnel&&r.layer<0&&motorRoad(r);}
+  const busTunnelCache=new WeakMap();
+  // Clipped bus paths lack way IDs. Match the unshifted route, never the
+  // offset body, and require a close parallel road along the whole span.
+  function busTunnels(path){
+    if(busTunnelCache.has(path))return busTunnelCache.get(path);
+    const spans=[];
+    for(let i=1;i<path.pts.length;i++){
+      const a=path.pts[i-1],b=path.pts[i],dx=b[0]-a[0],dy=b[1]-a[1];
+      const len=Math.hypot(dx,dy);
+      if(!len)continue;
+      // Live paths retain long OSM chords. Sample them at the same
+      // resolution as the clipped simulation runs.
+      const count=Math.max(1,Math.ceil(len/.15-1e-8));
+      for(let j=0;j<count;j++){
+        const t=(j+.5)/count,x=a[0]+dx*t,y=a[1]+dy*t;
+        let matched=false;
+        for(const s of nearby(x-.16,y-.16,x+.16,y+.16)){
+          if(!underground(s.r))continue;
+          const dot=(s.dx*dx+s.dy*dy)/len;
+          if((s.r.o?dot:Math.abs(dot))>=.94&&distance(s,x,y)<.16){matched=true;break;}
+        }
+        if(!matched)continue;
+        const last=spans.at(-1),start=path.cum[i-1]+len*j/count;
+        const end=j+1===count?path.cum[i]:path.cum[i-1]+len*(j+1)/count;
+        if(last&&last.end===start)last.end=end;
+        else spans.push({start,end});
+      }
+    }
+    const covered=spans.filter(q=>q.end-q.start>=.6);
+    busTunnelCache.set(path,covered);
+    return covered;
+  }
+  function busLevel(p,path,s){
+    for(const span of busTunnels(path)){
+      const depth=Math.min(s-span.start,span.end-s);
+      if(depth>=0)p.underground=true;
+      if(depth>-.36)p.portalDepth=Math.max(p.portalDepth??-Infinity,depth);
+    }
+    return p;
+  }
   function tunnelPortal(point){
     const [x,y]=point;
     for(const s of nearby(x,y,x,y)){
@@ -262,7 +302,7 @@ const StreetGeometry = (() => {
     }
     return signCache;
   }
-  return {gameplay,motorRoad,underground,tunnelPortal,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,laneMarks,namedStreet,signSites};
+  return {gameplay,motorRoad,underground,tunnelPortal,busTunnels,busLevel,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,laneMarks,namedStreet,signSites};
 })();
 
 /* GTFS is route geometry, not a surveyed track plan. Join only compatible

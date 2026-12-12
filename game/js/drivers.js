@@ -2118,7 +2118,7 @@ const Drivers = (() => {
     // it to this route when it has a mapped approach facing this direction.
     const events=[];
     for(const light of path.lights){
-      if(!!light.sig.underground!==busTunnels(path).some(span=>light.s>=span.start&&light.s<span.end))continue;
+      if(!!light.sig.underground!==StreetGeometry.busTunnels(path).some(span=>light.s>=span.start&&light.s<span.end))continue;
       const heads=light.sig.heads;
       // Projection at a shared vertex can select the outgoing road,
       // including a valid head for the cross street. Use the incoming
@@ -2158,7 +2158,7 @@ const Drivers = (() => {
         const d=Math.hypot(node.x-a[0]-along*dx,node.y-a[1]-along*dy);
         const s=path.cum[i-1]+along;
         if(d>radius||s<.45||s>path.len-.5)continue;
-        if(!!node.underground!==busTunnels(path).some(span=>s>=span.start&&s<span.end))continue;
+        if(!!node.underground!==StreetGeometry.busTunnels(path).some(span=>s>=span.start&&s<span.end))continue;
         if(!node.incoming.some(e=>!e.closed&&!e.custom&&e.dx*dx+e.dy*dy>.6))continue;
         const k=junctionId(node),prior=local.get(k);
         if(prior&&s-prior.s<.45){
@@ -2326,16 +2326,16 @@ const Drivers = (() => {
   }
 
   function liveRoadClearance(kind,current,distance,poseAt,actor){
-    if(current.underground||distance<=0)return distance;
+    if(distance<=0)return distance;
     const body=VehicleGeometry.size(kind),reach=Math.hypot(body.l,body.w)*2+.12;
     const n=Math.max(1,Math.ceil(distance/.01)),stride=distance/n;
     for(let i=0;i<=n;i++){
       const travelled=stride*i,p=i===0?current:poseAt(travelled);
-      for(const q of nearbyVehicles(p.x,p.y,reach)){
+      for(const q of nearbyVehicles(p.x,p.y,reach,!!p.underground)){
         if(q.actor===actor||(q.actor.source!=='live'&&q.actor.source!=='stale'))continue;
         const from=q.actor.sweepFrom||q.p,to=q.p,phase=liveSweepT0+(liveSweepT1-liveSweepT0)*(distance>1e-8?travelled/distance:0);
         const angleDelta=Math.atan2(Math.sin(to.ang-from.ang),Math.cos(to.ang-from.ang));
-        const livePose={x:from.x+(to.x-from.x)*phase,y:from.y+(to.y-from.y)*phase,ang:from.ang+angleDelta*phase};
+        const livePose={underground:to.underground,x:from.x+(to.x-from.x)*phase,y:from.y+(to.y-from.y)*phase,ang:from.ang+angleDelta*phase};
         if(vehicleFootprintsOverlap(kind,p,q.kind,livePose,.04))return Math.max(0,travelled-stride);
       }
     }
@@ -2582,34 +2582,7 @@ const Drivers = (() => {
       return opacity<1?{...b,handoffOpacity:opacity,handoffPhase:'to-live'}:b;
     });
   }
-  const busPoseCache=new WeakMap(),busTunnelCache=new WeakMap();
-  // Clipped bus paths lack way IDs. Match the unshifted route, never the
-  // offset body, and require a close parallel road along the whole span.
-  function busTunnels(path){
-    if(busTunnelCache.has(path))return busTunnelCache.get(path);
-    const spans=[];
-    for(let i=1;i<path.pts.length;i++){
-      const a=path.pts[i-1],b=path.pts[i],dx=b[0]-a[0],dy=b[1]-a[1];
-      const len=Math.hypot(dx,dy);
-      if(!len)continue;
-      const x=a[0]+dx/2,y=a[1]+dy/2;
-      let best=null,dist=.16;
-      for(const s of StreetGeometry.nearby(x-.16,y-.16,x+.16,y+.16)){
-        if(!StreetGeometry.underground(s.r))continue;
-        const dot=(s.dx*dx+s.dy*dy)/len;
-        if((s.r.o?dot:Math.abs(dot))<.94)continue;
-        const d=StreetGeometry.distance(s,x,y);
-        if(d<dist){best=s;dist=d;}
-      }
-      if(!best)continue;
-      const last=spans.at(-1),start=path.cum[i-1];
-      if(last&&last.end===start)last.end=path.cum[i];
-      else spans.push({start,end:path.cum[i]});
-    }
-    const covered=spans.filter(q=>q.end-q.start>=.6);
-    busTunnelCache.set(path,covered);
-    return covered;
-  }
+  const busPoseCache=new WeakMap();
   // Shift only on straight stretches with room on the mapped road.
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
   const MAX_BUS_SHIFT=.19;
@@ -2740,11 +2713,7 @@ const Drivers = (() => {
       if(roadClear('bus',p.x,p.y,ang))break;
       p={x:x-uy*off*f,y:y+ux*off*f,ang,ux,uy};
     }
-    for(const span of busTunnels(b.r)){
-      const depth=Math.min(s-span.start,span.end-s);
-      if(depth>=0)p.underground=true;
-      if(depth>-.36)p.portalDepth=Math.max(p.portalDepth??-Infinity,depth);
-    }
+    StreetGeometry.busLevel(p,b.r,s);
     busPoseCache.set(b,{r:b.r,s,bay,world,rev,pose:p});
     return p;
   }
