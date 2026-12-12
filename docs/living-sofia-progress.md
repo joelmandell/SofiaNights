@@ -5891,3 +5891,29 @@ off-road samples. Retained the clearance improvement despite bus travel
 38,099 → 36,944, holds >=60s 349 → 381 and junctions cleared 7,681 →
 7,487. Next investigate the longest stopped trips and their queue owners
 without allowing occupied-lane entry. N4 and line 9 remain open. No release.
+
+#### Phase 3 turning buses and junction queues (partial)
+
+Traced the seed 5170 N981/N982 queue to 204 holding (79.55,59.56)
+behind 213. At distance 70.878 bus 204 still faced straight ahead even
+though the next .023 tile would rotate it 85 degrees. A midpoint-only
+exit check failed to clear it and was discarded. Instead sample front
+and rear positions on the cumulative path to align the bus body through
+the bend. Keep explicit terminal rotations, projected stops, measured
+travel, fallback and road-clearance checks. Added 121 clearance and
+continuity samples for 204 beside a stopped 213. In the seeded replay
+N982 moved past the first signal by second 70 (dist/n981/axle.log).
+Inspected four controlled Chromium poses dist/n981/check.jpg. 204 steers
+right without overlapping 213. No page errors.
+
+Four 300-second runs as above, bd42da9 → axlebus. Bus travel 36,944 →
+43,939 tiles, holds >=60s 381 → 264, junctions cleared 7,487 → 7,636.
+Bus/bus samples 5,516 → 3,923, bus/tram 3,128 → 3,081, car/car 2,445 →
+2,327. Car/bus samples rose 3,554 → 4,724 and car/tram 8,002 → 8,199.
+Unique bus/bus pairs increased 851 → 1,476. No off-road samples.
+Remaining queues include N2 slot 0, line 200 and trolleybus 2.
+All 108 Node workflow tests passed in dist/n981/contracts. Runner ended
+with SIGTERM after 107 results. Verified the last process was gone and
+ran test-citizen-cadence-trial.js separately to completion. The next N2
+queue traces to bus 200 at s=46.674 before its second signal surrounded
+by trams (dist/n981/line200.log). No release or device measurements.

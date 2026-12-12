@@ -40,6 +40,22 @@ for(const {r} of Drivers.buses){
   }
 }
 assert(checked>0);
+// Bus 204 turns right while bus 213 queues straight ahead. A centre-only
+// tangent snapped by 85 degrees and trapped 204 inside the junction.
+const turning=Drivers.buses.find(b=>b.r.id==='204:shape:g3iy6e');
+const queued=Drivers.buses.find(b=>b.r.id==='213:shape:15j4bk8');
+const stopped=Drivers.placeBus({...queued,s:16.49050750907739,bay:0});
+let prior;
+for(let i=0;i<=120;i++){
+  const p=Drivers.placeBus({...turning,s:70.6+i*.005,bay:0});
+  assert(VehicleGeometry.roadClear('bus',p.x,p.y,p.ang));
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',p,'bus',stopped));
+  if(prior){
+    assert(Math.cos(p.ang-prior.ang)>.9997,'coach snaps around corner');
+    assert(Math.hypot(p.x-prior.x,p.y-prior.y)<.01,'coach jumps across corner');
+  }
+  prior=p;
+}
 // An offset stationary coach still spans the following lane.
 Drivers.fleet.length=0;
 const follower={...coach,s:12,bay:0,wait:0};

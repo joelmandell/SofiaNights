@@ -2207,6 +2207,13 @@ const Drivers = (() => {
     }
     return offsets;
   }
+  function busAxle(path,i,s){
+    const {cum,pts}=path;
+    while(i>0&&cum[i]>s)i--;
+    while(i+2<pts.length&&cum[i+1]<s)i++;
+    const a=pts[i],b=pts[i+1],t=(s-cum[i])/(cum[i+1]-cum[i]||1);
+    return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  }
   function placeBus(b){
     if(b.source==='live'||b.source==='stale')return b;
     const {pts,cum}=b.r,s=Math.max(0,Math.min(b.r.len,b.s)),bay=b.bay||0,rev=world?.roadRevision;
@@ -2237,6 +2244,16 @@ const Drivers = (() => {
       }
     }
     const x=a[0]+dx*t,y=a[1]+dy*t;
+    // A long coach starts turning before its centre reaches a corner.
+    // Use the chord between axle positions for both following and drawing.
+    const axle=VehicleGeometry.size(b.kind).l*.62;
+    if(!turns&&join==null&&s>=axle&&s<=b.r.len-axle){
+      const front=busAxle(b.r,lo,s+axle),rear=busAxle(b.r,lo,s-axle);
+      const ax=front[0]-rear[0],ay=front[1]-rear[1],span=Math.hypot(ax,ay);
+      if(span>axle&&Math.abs(ax*uy-ay*ux)>1e-6&&roadClear('bus',x,y,Math.atan2(ay,ax))){
+        ux=ax/span;uy=ay/span;ang=Math.atan2(ay,ax);
+      }
+    }
     const offsets=busRailOffsets(b.r),shift=offsets?offsets[lo]*(1-t)+offsets[hi]*t:0;
     // Two opposed coaches need half a body width each beyond the
     // centreline, including a small separation for mirrors.
