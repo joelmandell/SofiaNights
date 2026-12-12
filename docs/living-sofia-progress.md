@@ -6322,3 +6322,21 @@ Longest tram clearance hold remained 11.95 s. Bus/tram samples 3225 to
 13585, junction clears 8224 to 8166. Zero off-road samples. Next isolate
 increased road contacts and remaining cross-track waits. Phase gate open,
 no main merge, Android test or release.
+
+#### Phase 3 Vitosha Boulevard platform (ccd64d0, partial)
+
+Allow paired GTFS segments at least six tiles long. Limit each transition
+to one third of the shorter run, using the same interpolation for both
+tram poses and rails. This is inferred geometry. Added 1,204 opposing
+footprint checks for TM23 at БУЛ. ВИТОША. All 108 quality workflow Node
+scripts passed (dist/north/contracts). Inspected four offline Chromium
+frames in dist/north/view.jpg, two staged line 8 trams approaching and
+dwelling side by side, then clear, no page errors. Road actors excluded
+from this visual fixture. Striping remains around the turnouts.
+
+Four 300s runs (0,1,5170,8099), dist/corridor/north-* vs railowner-*.
+Tram/tram samples 13585 to 12970, car/car 1259 to 1144, car/bus 2028
+to 2017, junction clears 8166 to 8268. No off-road samples. 159 on-road
+60s bus waits unchanged. Bus/bus 2872 to 2939, car/tram 6904 to 6985
+and bus/tram 3159 to 3217 need further work. Next inspect adjoining
+short segments around (30,40) and remaining road contacts. No release.
