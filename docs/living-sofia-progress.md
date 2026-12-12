@@ -6450,3 +6450,22 @@ Zero off-road samples. Bus/bus 2893 to 2692 and bus/tram 3184 to 3144.
 Car/bus unique pairs fell 957 to 937 but overlap samples rose 1977 to
 2191. Departures 1439 to 1431, junction clears 8303 to 8251, 60s coach
 holds 157 to 161. Investigate prolonged mixed queues before release.
+
+### Phase 3 – bus wait diagnostics (0abef6e)
+
+Drivers.diagnostics().busWaits counts visible buses by cause, including
+creeping at <=0.02 tiles/s. Replay waitSeconds counts only stationary
+on-road steps and records changing causes within each minute-long hold.
+The queue fixture caught micrometre advances as a leader settled at the
+kerb. Fixed the diagnostic and reran affected tests. 108 Node contracts
+passed across dist/causes/contracts and retest (validate.py). No UI change.
+
+Compared dist/corridor/creep-* vs service-* for 300 seconds with seeds
+0,1,5170,8099. All previous summary metrics, contacts and throughput
+matched exactly. 40.95 aggregate bus seconds unclassified across all
+stationary steps, none in long episodes. N2 at (50.69,70.50) had 33.95s
+signal, 6.75s downstream and 19.65s rail crossing. Long episodes total
+11266.4s following queues, 1553s downstream, 1249.45s signal, 925.95s
+coupled signal window, 840.2s rail crossing, 561.9s junction and 291.65s
+direct tram clearance. Next investigate repeated signal-window losses
+around (27,26) and the queue near (49,72). No phase sign-off.
