@@ -497,6 +497,41 @@ const RailGeometry = (() => {
       paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
     }
   }
+  // National Opera, lines 20–22. One GTFS direction has an extra
+  // vertex at the platform. Match the complete split and unsplit
+  // alignments, preserving the original junctions at both ends.
+  function operaTracks(){
+    const west=[43.75,26.25],stop=[58.25,24.25],east=[80,21.5];
+    const a=[45,26],b=[79.75,21.25];
+    const parts=[[west,stop],[stop,east],[a,b]].map(([p,q])=>{
+      const key=[keyOf(p),keyOf(q)].sort().join('|');
+      return {p,q,key,e:sourceEdges().find(e=>e.ka+'|'+e.kb===key)};
+    });
+    if(parts.some(r=>!r.e||paired.has(r.key)))return;
+    const slope=(b[1]-a[1])/(b[0]-a[0]),unit=1/Math.hypot(1,slope);
+    for(const {p,q,key,e} of parts){
+      const bend=[];
+      for(const side of [-1,1]){
+        const pts=[],cum=[0];
+        function add(x){
+          const t=(x-p[0])/(q[0]-p[0]),y=p[1]+(q[1]-p[1])*t;
+          const u=Math.min(1,p===stop?1:(x-p[0])/(46.75-p[0]),
+            q===stop?1:(q[0]-x)/(q[0]-77));
+          const f=u*u*(3-2*u),center=a[1]+(x-a[0])*slope+.10;
+          const point=[x-f*side*.19*slope*unit,y+f*(center-y+side*.19*unit)];
+          if(pts.length)cum.push(cum.at(-1)+Math.hypot(point[0]-pts.at(-1)[0],point[1]-pts.at(-1)[1]));
+          pts.push(point);
+        }
+        // Identical sample boundaries let build deduplicate the common rails.
+        if(p!==stop)for(let i=0;i<=turnoutSteps;i++)add(p[0]+(46.75-p[0])*i/turnoutSteps);
+        add(stop[0]);
+        if(q!==stop)for(let i=0;i<=turnoutSteps;i++)add(77+(q[0]-77)*i/turnoutSteps);
+        bend.push({pts,cum});
+      }
+      const forward=e.ka===keyOf(p);
+      paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
+    }
+  }
   // Paired tracks continue across degree-two route vertices. Collapse
   // to the source point only at a branch, a terminal or a tight turn.
   function throughRails(){
@@ -637,6 +672,7 @@ const RailGeometry = (() => {
     }
     platformBend();
     garibaldiBend();
+    operaTracks();
     throughRails();
     for(const run of paired.values())if(run.lead)approachBend(run);
     const raw=[];

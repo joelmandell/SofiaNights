@@ -2,13 +2,32 @@ const assert=require('node:assert/strict');
 const {prefix,code}=require('./traffic-fixture-harness');
 const marker='seed=(i||0)*65537+serial*8191';
 assert.equal(code.split(marker).length,2);
-new Function('assert',prefix+code.replace(marker,marker+'+1')+`
+// The original car:114 entered at 13.85 s. Fleet replacements elsewhere
+// can move that admission beyond the circulating trolleybus. Replay its
+// seed and admission through the normal entry and clearance checks.
+const fixture=code.replace(marker,marker+'+1').replace('__spawn:spawn,',`
+ __spawn:spawn,
+ __entryFixture(i,serial,R){
+   const saved=spawnSerial;
+   try{spawnSerial=serial;return spawn(i,true,R);}
+   finally{spawnSerial=saved;}
+ },
+`);
+new Function('assert',prefix+fixture+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 Trams.fit(0,GRID);
 let car,coach,entered=false,semi,trolley,yielded=false,joined=false;
 for(let step=1;step<=1260;step++){
  Trams.update(.05);R.networkTrams=Trams.list();g.vt=step*.05;Drivers.update(.05,R);
+ if(step===277){
+   semi=Drivers.__entryFixture(95,114,R);
+   assert(semi&&semi.kind==='semi'&&semi.e.id==='osm:769475704:segment:0:forward');
+   semi.id='fixture:roundabout-semi';
+   Drivers.fleet.push(semi);
+   trolley=Drivers.buses.find(b=>b.id==='sim:trolleybus:3:shape:1swk27t:0:0');
+   assert(trolley);
+ }
  if(step===140){
    car=Drivers.fleet.find(c=>c.id==='car:13');
    coach=Drivers.buses.find(b=>b.id==='sim:bus:N3:shape:73tuqz:1:0');
@@ -16,8 +35,6 @@ for(let step=1;step<=1260;step++){
    assert(car.next.round);
  }
  if(step===1080){
-  semi=Drivers.fleet.find(c=>c.id==='car:114');
-  trolley=Drivers.buses.find(b=>b.id==='sim:trolleybus:3:shape:1swk27t:0:0');
   assert.equal(semi.e.id,'osm:1083608011:segment:1:forward');
   assert(semi.next.round&&trolley);
  }

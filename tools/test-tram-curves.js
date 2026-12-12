@@ -69,6 +69,22 @@ for(const route of Trams.routes)for(const path of route.paths)for(const [i,track
  }
 }
 assert(checked.size>=8&&pairedSamples>1000);
+// National Opera has one split shape opposite a single long edge.
+// Check both sides of the split against the other service at staggered positions.
+for(const id of ['TM20','TM22','TM56']){
+ const paths=Trams.routes.find(r=>r.id===id).paths;
+ const east=paths.find(p=>p.pts[17]?.[0]===58.25),west=paths.find(p=>p.pts[7]?.[0]===79.75);
+ const stop=p=>p.stops.find(q=>q.n.toLowerCase()==='национална опера').s;
+ const a=stop(east),b=stop(west);
+ for(let i=-100;i<=100;i++){
+  const p=Trams.__pointAt(east,a+i*.03,1);
+  for(let j=-14;j<=14;j++){
+   const q=Trams.__pointAt(west,b-i*.03+j*.1,1);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',{...p,ang:Math.atan2(p.dy,p.dx)},
+    'tram',{...q,ang:Math.atan2(q.dy,q.dx)}),id+' National Opera clearance');
+  }
+ }
+}
 // Different services enter the same paired corridor at different points.
 // Compare the whole overlap window, including nose and tail clearance.
 const service=(id,i,x,y=52.5)=>{
