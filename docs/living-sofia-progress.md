@@ -7247,3 +7247,19 @@ Seed 1 trace shows TM30 yielding to N4 at (6.11,38.76) while the bus
 reports rail-crossing at seconds 273–277 and signal-window until 288.
 Both moved again. Northbound N4 still conflicts near (6.4,41.1).
 Investigate the northbound approach and long rail waits. No sign-off.
+
+### Phase 3 · Northbound Botev · a6a5578
+
+Northbound N4 uses the outer lane and stops before the first track
+while waiting for the downstream signal. Both reservations use padded
+rail sweeps. New regression fails without this approach and checks
+TM40 clearance, continuous road poses and green entry. All 108 Node
+contracts passed. Reviewed six staged Chromium WebGL frames in
+dist/northBotev/view.jpg. N4 waited clear while TM40 passed.
+
+Four seeded 300s northBotev vs westRailOnly replays. Near (5,40)
+bus/tram samples 57 to 14. Citywide bus/tram 1230 to 1224, car/tram
+4893 to 4822, car/bus 1159 to 1152, bus/bus 908 to 907. Car/car rose
+734 to 738 and tram/tram 3953 to 3959. No off-road samples. Departures
+1439 to 1440. Long waits unchanged 122, max tram hold still 24.75s.
+Mixed contacts and prolonged rail waits remain open. No phase sign-off.
