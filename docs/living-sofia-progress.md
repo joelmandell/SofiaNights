@@ -6782,3 +6782,19 @@ Seed 0 still includes the 120.3s route 94 hold. Bus travel 48136 to
 2379, bus/bus 915 to 921, car/bus unchanged 1106, car/car 835 to 841,
 car/tram 5734 to 5740, tram/tram 7084 to 7085. Zero off-road samples.
 Mixed contacts and starvation remain open. No phase sign-off or release.
+
+### Phase 3 experiment after e5a56a9 — route 94 and trolleybus 7
+
+Kept out of production. Local patch in dist/greenjoin/experiment.patch
+restricts the terminal heading blend to its actual length and requests a
+brief simulated tram yield after two missed cycles. The junction fixture
+and staged Chromium crossing passed. Inspected six frames in
+dist/greenjoin/view.jpg showing TM34 stopping before the track crossing,
+route 94 clearing, then TM34 resuming. No page errors.
+
+Four 300-second runs (0, 1, 5170, 8099), curvedfront to greenjoin:
+long road holds 144 to 132, seed 0 route 94 wait 120.3 to 78.35 seconds.
+Bus/tram samples increased 2379 to 2448, car/tram 5740 to 5840 and
+car/bus 1106 to 1156. Departures fell 1437 to 1434. No off-road samples.
+Investigate terminal claims retained through the next signal before
+reconsidering a yield. No release or phase sign-off.
