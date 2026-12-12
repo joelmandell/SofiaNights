@@ -5290,3 +5290,23 @@ queues 7409 → 8044 and signals 2540 → 3212. Both versions strand car 41
 on osm:314726789:segment:0:forward for over 270 seconds and car 10 on
 osm:375682041:segment:0:forward for 264.9 seconds. Trace their blocking
 chains next. No runtime change or new release.
+
+#### N2 junction clearance and N4 bend (12 December 2026)
+
+At t29.5 car 41 stopped behind N2 with 0.05153 tile still needed to
+release claim 355000,291800. The exit capacity test omitted the entering
+vehicle's front half. Including it freed N2 but N4 then blocked the same
+corridor at t42. The approach tangent missed vehicles on the outgoing leg.
+Local trial/junction-exit commit 2d096c8 also checks the bus footprint
+at the release distance. Its test-junction-exit.js fails on baseline
+(N2 trapped) and passes on the trial, with both following cars continuing
+beyond the junction by t75. The traffic suite passed both that trial and
+the combination with f637b8b.
+
+Keep these trials isolated. In dist/block/bend.json and both.json the
+matched 300 s travel rose from 8028.63 tiles to 8600.42 and 8682.67.
+Car/tram overlap samples rose from 1807 to 2313 and 2071. Car/bus samples
+rose from 1487 to 1846 and 1791. Longest remaining wait is car 109 at
+265.7 seconds. The tracked replay now captures claims and local poses
+when waiting begins. Verified 75 s output in dist/block/context.json.
+No release or visual approval claimed.

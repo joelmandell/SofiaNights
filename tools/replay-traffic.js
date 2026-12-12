@@ -10,7 +10,15 @@ Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=
 Trams.fit(0,GRID);
 const totals={},pairs={},offRoad={car:0,bus:0},samples={car:0,bus:0};
 let maxStuck=0;
-const waitingSeconds={},longest=new Map();
+const waitingSeconds={},longest=new Map(),episodes=new Map();
+function queueContext(car){
+ const p=Drivers.place(car);
+ return Drivers.nearbyVehicles(p.x,p.y,1.5).filter(q=>q.actor!==car).map(q=>({
+  id:q.actor.id,along:+((q.p.x-p.x)*Math.cos(p.ang)+(q.p.y-p.y)*Math.sin(p.ang)).toFixed(3),
+  lateral:+((q.p.y-p.y)*Math.cos(p.ang)-(q.p.x-p.x)*Math.sin(p.ang)).toFixed(3),
+  claims:[...q.actor.junctions||[]],braking:!!q.actor.braking
+ }));
+}
 function sample(){
  const rows=[];
  function add(group,kind,id,p){
@@ -40,12 +48,16 @@ for(let step=0;step<seconds*20;step++){
  g.vt=(step+1)*.05;
  Drivers.update(.05,R);
  for(const c of Drivers.fleet){
-  if(!(c.stuck>0))continue;
+  if(!(c.stuck>0)){episodes.delete(c.id);continue;}
+  // Keep the first stationary neighborhood, before the queue accumulates.
+  if(!episodes.has(c.id))episodes.set(c.id,{
+   since:g.vt,initialReason:c.waitReason,claims:[...c.junctions||[]],nearby:queueContext(c)
+  });
   const reason=c.waitReason||'unknown';
   waitingSeconds[reason]=(waitingSeconds[reason]||0)+.05;
   maxStuck=Math.max(maxStuck,c.stuck);
   if((longest.get(c.id)?.seconds||0)<c.stuck){
-   longest.set(c.id,{id:c.id,seconds:c.stuck,reason,edge:c.e.id,at:g.vt});
+   longest.set(c.id,{id:c.id,seconds:c.stuck,reason,edge:c.e.id,at:g.vt,start:episodes.get(c.id)});
   }
  }
  if(step===0||(step+1)%20===0)sample();
