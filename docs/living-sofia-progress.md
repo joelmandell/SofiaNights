@@ -7115,3 +7115,22 @@ car/tram 5090 to 4993, car/car 774 to 762, bus/bus 933 to 922.
 Car/bus 1124 to 1130, tram/tram 3916 to 3918, long bus holds 123 to
 124, departures 1443 to 1442. No off-road samples. Mixed conflicts and
 queues remain open, including the Praga signal. No phase sign-off.
+
+### Phase 3 · Praga turning reservations · 990d73d
+
+Simulated trams yield outside an active broad crossing sweep until the
+bus clears. The broad bounds include rotated padding. Shared-track exits
+and platform stops need separate treatment. Added two isolated regressions
+to test-tram-junction.js. Removing the guard reproduces line 7 / TM55
+contact. Removing the corner allowance reproduces line 9 / TM30 contact.
+All 108 Node contracts passed. Reviewed six Chromium WebGL frames each
+in dist/pragaGuard/view.jpg (line 7, initial guard) and
+dist/pragaCorner/view.jpg (line 9, final revision). Both trams resumed.
+
+Four 300s seeded pragaCorner vs pragaQueue replays. Local bus/tram
+samples 21 to 12, remaining N4 and line 7 return. Citywide car/tram
+4993 to 4871, bus/bus 922 to 913, tram/tram unchanged 3918, car/car
+762 to 786, car/bus 1130 to 1149, bus/tram 1641 to 1649. Long holds
+124 to 132 including five additional near (70,25). Departures 1442 to
+1440. No off-road samples. Branch checkpoint only. Investigate queues,
+shared-track return turns and citywide regressions before release.
