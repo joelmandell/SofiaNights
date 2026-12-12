@@ -4983,3 +4983,35 @@ The requested beta.4 tag already exists as an immutable release; it cannot be re
 #### Hosted visual follow-up for gait commit `9a40fd4` (12 December 2026)
 
 Hosted quality workflow [48931274310](https://github.com/joelmandell/SofiaNights/actions/runs/48931274310) passed the full contracts job, including the 36-asset pedestrian stance contract. The hosted `tools/test-game.py` completed with 206 passed, 0 failed and no page errors. The visual shell proceeded through the visual suite to `test-signal-housing-visual.py`; the overall workflow ended as cancelled before that last test completed, so the hosted workflow is not recorded as green. Its uploaded screenshots are available in the run artifact. The last signal-housing test was then run locally against Chromium/SwiftShader and passed all four day/night and graded/direct comparisons, with no errors, renderer fault or GL state leak; its eight captures and report are in `dist/visual/signal-housing/`. Gait production WebGL frame strips were also inspected; the walker stays grounded through the 12 sampled phases. These results verify the code contracts and focused visual checks, but they do not substitute for a completed hosted visual workflow or a device performance result.
+
+#### Current-source traffic, citizen, walking and transit recheck (12 December 2026)
+
+On the pushed `phase3/living-traffic` head `9950ce3`, the production traffic
+contract passed: 96 cars, 153 simulated buses across 98 runs, 84 trams and 67
+signal controllers; 5,760 car and 9,156 bus samples had zero off-road poses.
+Boarding safety, the citizen bus journey (including save/restore, capacity,
+live handoff and arrival), citizen restore safety, population reconciliation
+and weather-routine contracts passed. The separate startup diagnostic still
+finds 127 initial bus/bus OBB overlaps (126 same direction, one opposing); no
+spacing candidate was integrated.
+
+The current production mobile-sized Chromium walk-control test passed with no
+page errors: the live spawn arrow moved 0.363 tiles / 9.08 m during a 1.2 s
+hold without a collision block; a 4 m reverse touch tap, safe crossing route,
+Nevsky route guidance, Bulgarian localization and building-mutation replanning
+also passed. In the open-lane fixture the held position advanced 0.299 tiles
+in 1.5 wall-clock seconds while the final controller speed reached its
+configured 16 m/s. This discrepancy is software-WebGL frame-time loss (the
+test does not establish an Android input rate); raising the configured speed
+again would risk excessive movement on normal frame rates, so no change was
+made. The production WebGL tram alpha test passed with renderer fault `null`
+and no browser errors at both ordinary and forced 0.42 handoff alpha; the
+partial-alpha capture visibly shows a solid tram. The timed material contract
+passed its first 50-material grant, 150-material offline catch-up, cumulative
+ledger and legacy-save delay cases. Captures are under
+`dist/arrow-controls-visual/` and `dist/visual/tram-alpha-controlled/`.
+
+These are focused Chromium/SwiftShader and CPU contract results, not a full
+phase gate or Android device measurement. The beta.12 release remains the
+latest published build. Phase 3 startup overlaps and the other phase gates
+remain open; no new APK or phase release was made.
