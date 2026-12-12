@@ -7186,3 +7186,24 @@ Optional node tools/test-live.js --live passed at feed time 2026-12-12
 No live display or ETA accuracy conclusion. Dondukov trial eastShift
 increased regional contacts from 292 to 602 including a new queue
 near x 73. Investigate before integrating. No release.
+
+### Phase 3 · Dondukov / Krakra · f238813
+
+Five eastbound routes now approach on the outer lane, stop before the
+track curve and reserve the tapered lane. Include one substep of travel
+when looking for the extended stop line. The old bound fails the red
+entry regression. Retained the .2 lateral slope limit. The eastSmooth
+trial trapped line 2 opposite car 20 at its stop line for 240s. Reject
+a reservation over an occupied taper and hold approaching cars outside it.
+Added road, rail, swept body, stopped car and signal assertions.
+All 108 contracts passed (wrapper exited 143 after 104, resumed four).
+Reviewed six isolated Chromium WebGL frames in dist/eastRail/view.jpg.
+Line 2 waits off the rails on red and passes on green.
+
+Four seeded 300s eastGuard vs n4extended replays before the brake
+indicator flag adjustment. For x 73–83, y 19–24 bus/tram samples fell
+292 to 47. Citywide bus/tram 1585 to 1321, car/tram 4918 to 4876,
+car/car 768 to 726, car/bus 1140 to 1139. Bus/bus rose 888 to 900
+and tram/tram 3918 to 3933. Long holds 126 to 124, departures 1439 to
+1438. Maximum tram hold unchanged 12.45s. No off-road samples.
+Next cluster near (5,30) has 196 bus/tram samples. Phase remains open.
