@@ -6938,3 +6938,19 @@ departures and no off-road samples. Car/bus 988 to 1038, bus/bus 861 to
 869, car/tram 5900 to 5950 and longest tram hold 10.15 to 12.45s need
 further work. The (6,30) turnout remains a major contact site. No phase
 sign-off or release.
+
+### Phase 3 western turnout (f5fa2ee)
+
+Three branch shapes now share two continuous rails. The first mapping
+exceeded the turnout speed bound. Used outer-arc distance and increased
+half spacing from .23 to .28 after staggered body contact. Eight path
+variants tested, 108 contracts passed. Inspected six Chromium frames of
+TM23 and TM27 in dist/westwide/view.jpg. Bodies pass separately. Across
+four 300s logs no sampled pair in the (6,30) bin had both services turning.
+Through movements still conflict with each other and the branch.
+
+Compared with railwest, tram/tram 5443 to 4822, car/tram 5950 to 5545,
+car/bus 1038 to 983, bus/bus 869 to 864, car/car 676 to 675, but
+bus/tram increased 2202 to 2332. Car delay fell 47432 to 45842 seconds.
+1433 departures, 151 long on-road holds, 12.45s max tram clearance hold,
+zero off-road samples. Mixed conflicts and queues remain open.
