@@ -7134,3 +7134,25 @@ samples 21 to 12, remaining N4 and line 7 return. Citywide car/tram
 124 to 132 including five additional near (70,25). Departures 1442 to
 1440. No off-road samples. Branch checkpoint only. Investigate queues,
 shared-track return turns and citywide regressions before release.
+
+### Phase 3 · X43 approach timing · 7917028
+
+At (70.12,22.86) X43 waits at an uncontrolled junction before the
+signal. After a full cycle, a straight approach at cruise can reserve
+both boxes if green covers arrival through rear clearance. The stop
+line still checks phase. Added an obstruction, slow departure, platform,
+ownership and crossing regression. Rejected immediate early departure
+(northFinal, 133 long holds, 1801 bus/tram contacts). Fixed absent stop
+lists and the upstream planning case exposed by test-traffic.
+All 108 Node contracts passed on the final code in dist/northMiss/contracts.
+The wrapper exited 143 after 72 completed, resumed the remaining 36.
+Reviewed six isolated Chromium WebGL frames in dist/northMiss/view.jpg.
+X43 waited behind a simulated obstruction and passed on green.
+
+Four 300s northMiss vs pragaCorner runs. Long holds 132 to 126, total
+long wait 14070.9 to 13207.8 bus-seconds. Near (70,25) 16 to 12 holds.
+Departures 1440 to 1439. Car/car 786 to 767, car/bus 1149 to 1157,
+bus/bus 913 to 891, car/tram 4871 to 4956, bus/tram 1649 to 1590,
+tram/tram unchanged 3918. No off-road samples. Nine Praga contacts
+remain on N4. Car/tram and car/bus regressions, shared track turns
+and queues remain open. No phase sign-off.
