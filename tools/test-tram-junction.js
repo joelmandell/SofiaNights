@@ -357,32 +357,37 @@ for(let i=0;i<500;i++){
 assert(tr.s<stop.s-5&&b.s>4&&!b.retired,'both vehicles must clear the hairpin');
 `)(assert);
 
-// Two successive trams block N2. Only a third, still approaching, can
-// yield. A pedestrian entering during the request must retain priority.
-for(const blocked of [false,true])new Function('assert','blocked',prefix+code+`
+// A blocked green should protect the next opportunity. In the longer
+// queue a second tram is already in the crossing and retains priority.
+// A pedestrian entering during either request must also retain priority.
+for(const extraTram of [false,true])for(const blocked of [false,true])
+new Function('assert','blocked','extraTram',prefix+code+`
 Drivers.update(.001,null);
 const b=Drivers.buses.find(b=>b.r.id==='N2:shape:9rgxig');
 const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM23:1:0');
-const other={...tr,id:'follower',s:66.83,dir:1,dwell:0,speed:.42};
+const other={...tr,id:'follower',s:extraTram?66.83:73.55,dir:1,dwell:0,speed:.42};
 Object.assign(tr,{s:78,dir:1,dwell:0,speed:.55});
-const mid={...other,id:'middle',s:74.2,speed:.28};Trams.__fleet().splice(0,Trams.__fleet().length,tr,mid,other);
+const mid={...other,id:'middle',s:74.2,speed:.28};
+Trams.__fleet().splice(0,Trams.__fleet().length,tr,...(extraTram?[mid]:[]),other);
 Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
 Object.assign(b,{s:43.00510830622824,bay:0,wait:0,stopProfileSpeed:b.v});
-const R={g:{vt:0},nearPeds:()=>blocked&&R.g.vt>=30?[{x:light.node.x,y:light.node.y,state:"crossing"}]:[]};
+const R={g:{vt:0},nearPeds:()=>blocked&&R.g.vt>=(extraTram?30:14)?[{x:light.node.x,y:light.node.y,state:"crossing"}]:[]};
 const light=Drivers.__busJunctionEvents(b.r).find(e=>e.s>43);
+const exit=Drivers.__busJunctionEvents(b.r).find(e=>e.s>light.s);
 let held=0;
 for(let i=0;i<(blocked?620:870);i++){
  const before=b.s;
  R.g.vt=4.9+i*.05;Trams.update(.05);R.networkTrams=Trams.list();Drivers.__tickOfflineBus(.05,R);
  if(other.yieldingTo===b.id){
-  assert(i>400&&other.clearanceBlocked,'premature rail hold');
+  assert(i>(extraTram?400:150)&&other.clearanceBlocked,'premature rail hold');
   held++;
  }
  if(before===43.00510830622824&&b.s>before){
   assert(Drivers.phase(light.sig,light.dx,light.dy,R.g.vt).green);
   assert(Drivers.__junctionHeld(b,light.node));
+  assert(Drivers.__junctionHeld(b,exit.node),"rear needs the second box");
  }
- if(!blocked&&i===560)assert(b.s>light.s+.56,'N2 missed its protected green');
+ if(!blocked&&i===(extraTram?560:240))assert(b.s>light.s+.56,'N2 missed its protected green');
  for(const p of R.networkTrams){
   assert(!Drivers.__vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'tram',{...p,ang:Math.atan2(p.dy,p.dx)},.06),'contact '+i);
  }
@@ -390,7 +395,7 @@ for(let i=0;i<(blocked?620:870);i++){
 assert(held>0&&held<=101&&!b.retired);
 if(blocked)assert(b.s===43.00510830622824&&other.s>77.5,'gap must expire behind pedestrians');
 else assert(b.s>47&&other.s>79.2,'both services must leave the crossing');
-`)(assert,blocked);
+`)(assert,blocked,extraTram);
 
 // Two westbound turns across southbound trams at Praga. The second
 // approaches at an angle that puts a padded corner outside the raw bounds.

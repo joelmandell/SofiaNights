@@ -172,9 +172,12 @@ const Drivers = (() => {
       q.n.signal=s;signals.push(s);
     }
   }
-  function phase(signal,dx,dy,t) {
+  function signalProgress(signal,dx,dy,t) {
     const offset=Math.abs(dx*signal.dx+dy*signal.dy)>.707?0:.5;
-    const p=(((t+signal.offset)/16+offset)%1+1)%1;
+    return (((t+signal.offset)/16+offset)%1+1)%1;
+  }
+  function phase(signal,dx,dy,t) {
+    const p=signalProgress(signal,dx,dy,t);
     return {green:p<.40,amber:p>=.40&&p<.46,red:p>=.46};
   }
   function junctionId(node){return Math.round(node.x*10000)+','+Math.round(node.y*10000);}
@@ -453,6 +456,18 @@ const Drivers = (() => {
         movement.railSweep={...movement.coach,pad:movement.coach.pad+.075};
         movement.railTurn=true;
       }
+      // The exit bends away from the platform. Bound the rotating
+      // coach along its actual lane rather than the whole junction disc.
+      if(node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0&&
+         !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
+        movement.railTurn=true;
+        movement.railPoses=[];
+        const start=Math.max(low,event.s-dim.l-.045),count=Math.ceil((high-start)/.025);
+        for(let i=0;i<=count;i++){
+          const p=placeBus({...actor,s:start+(high-start)*i/count,bay:0});
+          movement.railPoses.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.09});
+        }
+      }
       // Dondukov is straight through the junction, but the lane offset
       // tapers. Enclose each linear piece separately so a tram on the
       // parallel approach does not block a clear crossing.
@@ -569,7 +584,9 @@ const Drivers = (() => {
         if(boxesOverlap(coach,coach,pose,shape))return true;
         continue;
       }
-      if(movement?.railSweep){
+      if(movement?.railPoses){
+        if(movement.railPoses.some(p=>boxesOverlap(p,p,pose,shape)))return true;
+      }else if(movement?.railSweep){
         if(boxesOverlap(movement.railSweep,movement.railSweep,pose,shape))return true;
       }else if(movement?.strips){
         if(movement.segments.some((seg,i)=>{
@@ -2541,10 +2558,17 @@ const Drivers = (() => {
   function isBotevBox(node){
     return node&&(node.x===5.94&&node.y===40.21||node.x===5.81&&node.y===41.33);
   }
+  function pairedRailExit(first,next){
+    return first.sig&&first.node?.x===50.97&&first.node.y===70.1&&
+      next?.node?.x===51.57&&next.node.y===69.13&&!next.sig&&next.s-first.s<1.3;
+  }
   // At a rail terminal the next stop line can sit on the return track.
   // Reserve the entire hairpin before leaving the first safe setback.
   function busApproachSpan(events,index,b,body){
     const first=events[index],exit=events[index+2],next=events[index+1];
+    // A bus stopped at the unsignalled exit still overhangs the
+    // northwestern rail. Reserve both boxes before crossing.
+    if(pairedRailExit(first,next)&&b.dir===1)return next.s-first.s;
     // On Botev the ordinary signal line lies in the rail fan. Keep
     // southbound buses upstream until both junctions can be cleared.
     if(b.dir===1&&first.node?.x===5.94&&first.node.y===40.21&&
@@ -2644,9 +2668,9 @@ const Drivers = (() => {
   const railGaps=new Map();
   function requestRailGap(b,events,index,t,body,R){
     const e=events[index];
-    if(!e.sig||e.node.underground||b.dir!==1||b.missedRail!==e||railGaps.has(b)||clock-b.railWaitStart<16||
+    if(!e.sig||e.node.underground||b.dir!==1||b.missedRail!==e||railGaps.has(b)||
        phase(e.sig,e.dx,e.dy,t).green||!phase(e.sig,e.dx,e.dy,t+2).green||
-       events[index+1]?.s-e.s<=busApproachSpan(events,index,b,body)||
+       (!pairedRailExit(e,events[index+1])&&events[index+1]?.s-e.s<=busApproachSpan(events,index,b,body))||
        !downstreamSpace(e.node,e.dx,e.dy,body+.22,b))return;
     const m=vehicleMovement(b,e.node,e);
     if(!m?.coachSweep||m.coachPath||b.r.stops.some(st=>st.s>b.s&&st.s<=e.s+body+.22))return;
@@ -2654,10 +2678,20 @@ const Drivers = (() => {
     // second service for a gap the coach may be unable to use.
     if(!downstreamJunctionSpace(b,e.node,e.dx,e.dy,body+.22,R))return;
     const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:.085};
+    // On the first retry protect only an imminent conflict. A later
+    // arrival keeps priority until we have actually lost a full cycle.
+    let imminent=false;
+    const untilGreen=16*(1-signalProgress(e.sig,e.dx,e.dy,t));
     for(const tr of R?.networkTrams||[]){
       if(Math.hypot(tr.x-m.coach.x,tr.y-m.coach.y)>3)continue;
-      if(boxesOverlap(m.coach,m.coach,{x:tr.x,y:tr.y,ang:Math.atan2(tr.dy,tr.dx)},shape))return;
+      const pose={x:tr.x,y:tr.y,ang:Math.atan2(tr.dy,tr.dx)};
+      if(boxesOverlap(m.coach,m.coach,pose,shape))return;
+      if(tr.source==='sim'&&!tr.stopped&&tr.speed>0&&tr.straightAhead>untilGreen*tr.speed&&
+         Math.abs(Math.cos(m.coach.ang-pose.ang))<=.5&&
+         boxesOverlap(m.coach,m.coach,{...pose,x:tr.x+untilGreen*tr.speed*tr.dx,y:tr.y+untilGreen*tr.speed*tr.dy},shape))
+        imminent=true;
     }
+    if(!imminent&&clock-b.railWaitStart<16)return;
     b.missedRail=null;
     railGaps.set(b,{m,until:clock+5,clearAt:(b.distance||0)+e.s-b.s+body+.22});
   }
@@ -2685,7 +2719,9 @@ const Drivers = (() => {
       if(!claim||claim.clearAt==null)continue;
       const m=claim.movement,b=movementBounds(m),r=Math.hypot(dim.l,dim.w)+distance+(Math.SQRT2-1)*m.radius;
       if(current.x<b.x0-r||current.x>b.x1+r||current.y<b.y0-r||current.y>b.y1+r)continue;
-      const hits=p=>m.railSweep?boxesOverlap(m.railSweep,m.railSweep,p,shape):m.segments.some((seg,i)=>m.strips?
+      const hits=p=>m.railPoses?m.railPoses.some(q=>boxesOverlap(q,q,p,shape)):
+        m.railSweep?boxesOverlap(m.railSweep,m.railSweep,p,shape):
+        m.segments.some((seg,i)=>m.strips?
         boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius));
       if(hits(current))continue;
       const n=Math.ceil(distance/.01);
