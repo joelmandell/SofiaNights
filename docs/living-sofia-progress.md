@@ -5785,3 +5785,33 @@ errors. Short-link bounds and berth/queue tests added. New 50ms van
 regression checks continuous identity and no tram intersection near
 the crossing, 8.17 tiles travelled from t7 to t32.
 All 106 quality workflow Node checks passed (105 in dist/railbothends/contracts and the new tram-junction test separately). No phase release.
+
+### Phase 3 • tram cornering and reversing after bdda18a
+
+Source-track audit dist/railmap/group.js found 2268 of 4412 opposing
+contact samples under .05 tiles lateral separation. The .25 tile source
+lattice merges segments. This remains unresolved. Separate turn audit
+found >10° heading steps at 388 of 618 interior vertices, including
+90° jumps and exact reversals. Keep the centre on the actual polyline,
+using the chord at nominal .63 half-length axle spacing for simulated
+orientation, berth and clearance. Live ETA direction stays local to the
+source segment. Preserve model orientation on cab reversals, signed
+wheel travel and cumulative distance separately. The rectangular sweep
+now swaps equivalent ends to avoid interpolating a spurious half-turn.
+
+Curve regression scans 127112 positions at .02 tile intervals, maximum
+body rotation 3.079°. Lines 3/4 reverse over their actual start spur.
+Before the final sweep correction, dist/corridor/axle vs railbothends
+four 300s runs: car/car 2925 → 2683, car/bus 5221 → 5245, bus/bus
+8389 → 7705, car/tram 8543 → 8350, bus/tram 3582 → 3815, tram/tram
+19828 → 19724. Zero off-road samples. Clears 7874 → 7697, queued
+231 → 245. This fixes snapping, with throughput and bus/tram tradeoffs.
+The new orientation shifts one more simulated berth (30/160).
+
+Chromium controlled single-tram clips dist/axle/web.py: line 8 bend
+and lines 3/4 reversals. The first review exposed a floating route
+number on the imported body. Lowered the signs to backed panels on
+the window band. dist/axle/plates.jpg compares the same view before
+and after. A neighbouring road vehicle still clips through the tram
+in the artificial turnback fixture. No device performance claim.
+Final 107 Node contracts passed under dist/axle/recheck. Reviewed all 12 final frames in dist/axle/sign.jpg. No Chromium page errors. No release.

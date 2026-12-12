@@ -4139,13 +4139,20 @@ const Sofia3D = (() => {
       }
     }
     const tramProfile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
-    if(allowImport&&importedActor('tram',tramProfile.id,t.x,t.y,ux,uz,.04,
-      t.source==='sim'&&Number.isFinite(t.distance)?t.distance:liveWheelDistance(t),t.id??t.num??t.route??'')){
+    if(allowImport&&importedActor('tram',tramProfile.id,t.x,t.y,ux*(t.bodySign||1),uz*(t.bodySign||1),.04,
+      t.source==='sim'&&Number.isFinite(t.distance)?(t.wheelDistance??t.distance):liveWheelDistance(t),t.id??t.num??t.route??'')){
       const plate=decalCell(t.num);
       const priorAlpha=decalAlpha;decalAlpha=opacity;
       if(plate>=0){
-        decalQuad(t.x+ux*(L+.03),t.y+uz*(L+.03),-uz,ux,.105,.048,.335,plate);
-        for(const side of [-1,1])decalQuad(t.x-uz*side*(W+.03),t.y+ux*side*(W+.03),ux*side,uz*side,.10,.045,.335,plate);
+        // The imported roof includes the pantograph. Mount signs below
+        // the roofline, with a solid housing against the window band.
+        const frame=carFrame(t.x,t.y,ux,uz),panel=rgb('#252a30');
+        carBox(frame,L-.035,L+.004,-.092,.092,.257,.330,panel,0);
+        decalQuad(t.x+ux*(L+.007),t.y+uz*(L+.007),-uz,ux,.086,.031,.294,plate);
+        for(const side of [-1,1]){
+          carBox(frame,-.10,.10,side*W-.004,side*W+.004,.257,.330,panel,0);
+          decalQuad(t.x-uz*side*(W+.007),t.y+ux*side*(W+.007),ux*side,uz*side,.094,.031,.294,plate);
+        }
       }
       decalAlpha=priorAlpha;
       if(t.stopped&&t.at)obox(t.x,t.y,ux,uz,.28,W+.008,.225,.40,rgb('#ffcf87'),.5);

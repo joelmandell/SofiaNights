@@ -1169,7 +1169,7 @@ class Renderer {
       }
     };
     const profile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
-    if(opacity>=.999&&z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle('tram',profile,null,Math.atan2(t.dx,t.dy),this.pitch,this.nf>.4),p.x,p.y,z)){
+    if(opacity>=.999&&z>=.9&&SofiaActorSprites.draw(c,SofiaActorSprites.vehicle('tram',profile,null,Math.atan2(t.dx*(t.bodySign||1),t.dy*(t.bodySign||1)),this.pitch,this.nf>.4),p.x,p.y,z)){
       c.fillStyle='#fff4dc';c.font='bold '+Math.max(6,7*z)+'px sans-serif';c.textAlign='center';c.fillText(String(t.num),p.x,p.y-12*z);rearLamps();c.restore();return;
     }
     const a=Math.atan2((t.dx+t.dy)*this.hh,(t.dx-t.dy)*HW),L=HW*z*.65,W=HW*z*.17;

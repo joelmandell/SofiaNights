@@ -183,7 +183,19 @@ const Trams = (() => {
   /* Transit coverage is a property of the map, never of player expansion. */
   fit(0, GRID);
 
-  function pointAt(path, s) {
+  // The coach follows the chord between its bogies. Leave the centre
+  // on the source path and use the same heading for clearance and drawing.
+  function pointAt(path,s){
+    const p=samplePath(path,s);
+    if(typeof VehicleGeometry==='undefined')return p;
+    // Common nominal spacing across the .62–.64 profile range.
+    const axle=VehicleGeometry.size('tram').l*.63;
+    const a=samplePath(path,s-axle),b=samplePath(path,s+axle);
+    const x=b.x-a.x,y=b.y-a.y,len=Math.hypot(x,y);
+    if(len>1e-6){p.dx=x/len;p.dy=y/len;}
+    return p;
+  }
+  function samplePath(path, s) {
     const cum = path.cum;
     s = s < 0 ? 0 : s > path.len ? path.len : s;
     let lo = 0, hi = cum.length - 1;
@@ -238,11 +250,11 @@ const Trams = (() => {
     return travel;
   }
 
-  function advance(tr, dt, cells) {
+  function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
     tr.clearanceBlocked=false;
-    const before=pointAt(tr.path,tr.s),dirBefore=tr.dir||1;
+    const dirBefore=tr.dir||1;
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
       tr.dwell -= dt;
@@ -252,7 +264,7 @@ const Trams = (() => {
     // The fallback fleet is simulated and can yield to a pedestrian's
     // crossing. Live observations are never altered by this check.
     if(typeof Drivers!=='undefined'&&Drivers.pedestrianClaimBlocksTram){
-      const p=pointAt(tr.path,tr.s),travel=Math.max(0,tr.speed*dt);
+      const p=before,travel=Math.max(0,tr.speed*dt);
       if(Drivers.pedestrianClaimBlocksTram(p,travel)){tr.clearanceBlocked=true;return;}
     }
     const prev=tr.s;
@@ -263,7 +275,7 @@ const Trams = (() => {
       travel=room;
     }
     if(typeof Drivers!=='undefined'&&Drivers.liveRoadClearance&&travel>0){
-      const p=pointAt(tr.path,tr.s),ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
+      const p=before,ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
       const safe=Drivers.liveRoadClearance('tram',{x:p.x,y:p.y,ang},travel,d=>{
         const q=pointAt(tr.path,tr.s+d*tr.dir);return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
       },tr);
@@ -308,7 +320,19 @@ const Trams = (() => {
     if (live && Date.now() - live.at > 90000) live = null;
     // Keep the fallback fleet moving even while the live feed is available.
     const cells=typeof VehicleGeometry!=='undefined'?railTraffic():null;
-    for (const tr of fleet) advance(tr, dt,cells);
+    for(const tr of fleet){
+      const before=pointAt(tr.path,tr.s),dir=tr.dir,s=tr.s,sign=tr.bodySign||1;
+      advance(tr,dt,cells,before);
+      if(tr.s===s&&tr.dir===dir)continue;
+      // Switch cabs at a reversal. Lamps follow travel while the body
+      // keeps its orientation and the wheels roll back continuously.
+      const p=pointAt(tr.path,tr.s);
+      tr.bodySign=(p.dx*before.dx+p.dy*before.dy)*tr.dir*dir<0?-sign:sign;
+      // The rectangular sweep is unchanged by swapping its ends. Avoid
+      // interpolating a fictitious half-turn through the neighbouring lane.
+      if(tr.bodySign!==sign)tr.sweepFrom.ang+=Math.PI;
+      tr.wheelDistance=(tr.wheelDistance||0)+sign*Math.abs(tr.s-s);
+    }
   }
 
   /* what a renderer needs: where each tram is and which way it points */
@@ -324,6 +348,7 @@ const Trams = (() => {
         id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
         x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
+        bodySign:tr.bodySign||1,wheelDistance:tr.wheelDistance||0,
         braking:tr.dwell>0||!!tr.clearanceBlocked,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
         speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
@@ -372,7 +397,7 @@ const Trams = (() => {
         Math.hypot(details.stop.x-best.stop.x,details.stop.y-best.stop.y)<.36);
       const match=(knownPath?[knownPath]:route.paths).map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
       if(!match)continue;
-      const heading=pointAt(match.path,match.car.s);
+      const heading=samplePath(match.path,match.car.s);
       const carS=knownPath?details.s:match.car.s;
       // A matched simulated stop is the actual event position on this run.
       // The public stop marker can be a nearby platform on the same line.

@@ -37,6 +37,7 @@ jobs:
           node tools/test-tram-stop-order.js
           node tools/test-tram-berth.js
           node tools/test-tram-headway.js
+          node tools/test-tram-curves.js
           node tools/test-tram-junction.js
           node tools/test-tram-listener-lifecycle.js
           node tools/test-bus-signals.js
