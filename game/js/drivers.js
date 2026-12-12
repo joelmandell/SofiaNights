@@ -812,7 +812,16 @@ const Drivers = (() => {
     for(const q of nearbyVehicles(node.x+dx*clearance*.5,node.y+dy*clearance*.5,clearance+.4,!!node.underground)){
       if(q.actor===actor||!followsSameDirection(q.p,dx,dy))continue;
       const x=q.p.x-node.x,y=q.p.y-node.y,along=x*dx+y*dy,cross=Math.abs(-x*dy+y*dx);
-      if(along>0&&along<clearance+gapFor(actor.kind,q.kind)&&cross<.16)return false;
+      if(along<=0||along>=clearance+gapFor(actor.kind,q.kind))continue;
+      if(cross<.16)return false;
+      // The centreline can clear a coach while the actual exit lane
+      // queues behind it. Use the same strip as the following check
+      // before acquiring a reservation the leader may need to leave.
+      if(actor.e&&actor.next&&q.kind==='bus'){
+        const {off}=laneOffset(actor.next,actor.lane,actor.kind);
+        const lateral=y*dx-x*dy-off;
+        if(Math.abs(lateral)<VehicleGeometry.size(actor.kind).w+VehicleGeometry.size(q.kind).w+.01)return false;
+      }
     }
     return true;
   }

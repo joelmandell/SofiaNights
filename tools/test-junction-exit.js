@@ -74,3 +74,34 @@ for(let i=-80;i<=80;i++){
  if(i<=0)assert(clear(van(e.len+i*.01),coach(busLine)),'van hit waiting route 200 at '+i);
 }
 `)(assert);
+
+// Route 79 waits for rail clearance on an offset lane. A following
+// semi must not hold the previous signal while queued behind it.
+new Function('assert',prefix+code.replace('__busRoutes:', '__line:entryStopLine, __busRoutes:')+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const graph=Drivers.__roundTest(),edge=id=>graph.edges.find(q=>q.id==='osm:'+id+':segment:0:forward');
+const e=edge(951268078),next=edge(951268898),kind='semi',lane=0;
+const b=Drivers.buses.find(b=>b.r.id==='79:shape:1yckbqu');
+const event=Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===81.13&&q.node.y===21.18);
+const line=e.len-Drivers.__line(e,next,VehicleGeometry.size(kind).l);
+const {off}=graph.laneOffset(e,lane,kind);
+for(const actor of [...Drivers.fleet,...Drivers.buses])Drivers.__releaseJunction(actor);
+const truck={...Drivers.fleet.find(c=>c.kind===kind),e,next,chosen:true,prev:null,off,lane,s:line,
+ speed:.4,v:.6,junctions:new Set(),parking:null};
+Drivers.fleet.splice(0,Drivers.fleet.length,truck);
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(b,{s:event.s-VehicleGeometry.size(b.kind).l-.045,wait:0,bay:0});
+Drivers.__indexVehicles();
+const vt=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(e.b.signal,e.dx,e.dy,i).green);
+const scene={g:{vt},networkTrams:[],nearPeds:()=>[]};
+Drivers.update(.05,scene);
+assert(!Drivers.__junctionHeld(truck,e.b),'truck reserved an exit blocked by route 79');
+assert.equal(truck.s,line);
+assert(Drivers.__junctionHeld(b,event.node),'coach blocked by its own follower');
+for(let i=0;i<120;i++){
+ Drivers.update(.05,scene);
+ assert(!Drivers.__vehicleFootprintsOverlap(kind,Drivers.place(truck),b.kind,Drivers.placeBus(b)));
+}
+assert(b.s>event.s+1&&truck.e!==e,'queue failed to discharge');
+`)(assert);
