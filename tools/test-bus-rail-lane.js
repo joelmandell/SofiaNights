@@ -63,6 +63,45 @@ for(let i=0;i<=100;i++){
   if(previous)assert(Math.hypot(p.x-previous.x,p.y-previous.y)<.011,'no sudden side step');
   previous=p;
 }
+// General Skobelev Boulevard. The GTFS diagonal and the trolleybus
+// shapes share a carriageway. Sweep both tracks through the long block.
+const skobelev=Trams.__fleet().find(t=>t.id==='tram:sim:TM30:1:1').path;
+const tracks=[];
+for(const dir of [-1,1])for(let s=0;s<skobelev.len;s+=.02){
+  const p=Trams.__pointAt(skobelev,s,dir);
+  if(p.x>4&&p.x<11&&p.y>65&&p.y<74)tracks.push({...p,ang:Math.atan2(p.dy,p.dx)});
+}
+assert(tracks.length>600);
+const through=graph.edges.find(e=>e.sourceWayId==='58789674');
+const freight=graph.laneOffset(through,0,'semi');
+for(const id of ['2:shape:1b6pae2','7:shape:1xxims1','9:shape:e9pyb8','7:shape:k57ogu']){
+  const service=Drivers.buses.find(b=>b.r.id===id);
+  const b=id==='7:shape:k57ogu'?{...service,r:service.r.returnPath}:service;
+  const nodes=Drivers.__busJunctionEvents(b.r).map(e=>[e.node.x,e.node.y]);
+  assert(nodes.some(([x,y])=>x===5.49&&y===67.23),'lost the entry junction');
+  assert(!nodes.some(([x,y])=>x===11.66&&y===73.51),'claimed the adjacent service road');
+  let samples=0;
+  for(let s=0;s<b.r.len;s+=.025){
+    const p=Drivers.placeBus({...b,s,bay:0});
+    if(p.x<6||p.x>9||p.y<65||p.y>74)continue;
+    samples++;
+    const along=(p.x-through.a.x)*through.dx+(p.y-through.a.y)*through.dy;
+    const truck=Drivers.place({e:through,kind:'semi',s:along,lane:0,off:freight.off});
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'semi',truck),'freight lane contact '+id);
+    assert(VehicleGeometry.roadClear(b.kind,p.x,p.y,p.ang));
+    for(const q of tracks)if(Math.abs(p.x-q.x)<1.1)
+      assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',q,.06),'Skobelev contact '+id+' at '+s);
+  }
+  assert(samples>160);
+}
+const city=new Game();
+for(const e of RailGeometry.edges())for(const [x,y] of [e.a,e.b]){
+  if(x<=2||x>=11||y<=63||y>=75)continue;
+  for(const side of [-1,0,1]){
+    const d=(e.bedShift||0)+side*(RailGeometry.HALF_BED+Math.abs(e.bedShift||0));
+    assert(city.road[city.idx(Math.floor(x+e.nx*d),Math.floor(y+e.ny*d))],'rail bed left reserved ground');
+  }
+}
 let checked=0;
 for(const {r} of Drivers.buses){
   const offsets=Drivers.__laneOffsets(r);

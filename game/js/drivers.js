@@ -855,13 +855,18 @@ const Drivers = (() => {
   }
   // Keep the two queues distinct alongside parallel tracks. Test the
   // widest road vehicle on both lanes before shifting either one.
+  const SKOBELEV_THROUGH='58789674';
   const railLaneCache=new WeakMap();
   function railLaneCandidate(e,half){
     if(!e.one||e.round||e.custom||e.lanes!==2||half<.45||e.len<.65||
        typeof RailGeometry==='undefined'||!RailGeometry.nearest)return null;
     if(railLaneCache.has(e))return railLaneCache.get(e);
     const edge=Math.min(half-VehicleGeometry.size('semi').w-.014,2.5*LANE);
-    const clearance=VehicleGeometry.size('tram').w+VehicleGeometry.size('semi').w+.06;
+    // Skobelev shares the outside lane with wider trolleybuses. Their
+    // extra width is on the rail side and the bogies follow a slight bend.
+    const extra=e.sourceWayId===SKOBELEV_THROUGH?
+      2*(VehicleGeometry.size('bus').w-VehicleGeometry.size('semi').w)+.01:0;
+    const clearance=VehicleGeometry.size('tram').w+VehicleGeometry.size('semi').w+.06+extra;
     const steps=Math.max(100,Math.ceil(e.len/.08)),theta=Math.atan2(e.dy,e.dx);
     let parallel=0,lane=null;
     for(let i=0;i<=steps;i++){
@@ -1993,7 +1998,7 @@ const Drivers = (() => {
     const pts=[from,[start.x,start.y]];
     for(const e of route)pts.push([e.b.x,e.b.y]);
     pts.push(to);
-    const compact=pts.filter((p,i)=>!i||Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1])>1e-5);
+    let compact=pts.filter((p,i)=>!i||Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1])>1e-5);
     if(compact.length<2||polyLen(compact)>Math.max(14,path.len*2.5))return null;
     // A terminal can lie just beyond its nearest node. Avoid backtracking
     // to that node when the outgoing road admits a short direct join.
@@ -2016,6 +2021,7 @@ const Drivers = (() => {
         if(dx*vx+dy*vy<-.6*Math.hypot(dx,dy)*Math.hypot(vx,vy))return null;
       }
     }
+    compact=skobelevThroughLane(compact);
     for(let i=1;i<compact.length;i++){
       const a=compact[i-1],b=compact[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]),ang=Math.atan2(b[1]-a[1],b[0]-a[0]),n=Math.max(1,Math.ceil(len/.08));
       for(let j=0;j<=n;j++)if(!roadClear('bus',a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n,ang))return null;
@@ -2049,16 +2055,60 @@ const Drivers = (() => {
     return route.n+':shape:'+(hash>>>0).toString(36);
   }
 
+  // The simplified Skobelev trolleybus relation cuts across the tram
+  // reservation. Follow the adjacent directed through lane, easing back
+  // to the source before the next junction. Keep source IDs unchanged.
+  function skobelevThroughLane(source){
+    let pts=source;
+    const start=pts.findIndex(([x,y])=>Math.hypot(x-4.75,y-66.42)<.001);
+    if(start<0)return source;
+    const through=pts.slice(start).some(([x,y])=>Math.hypot(x-6.72,y-69.03)<.001);
+    const network=pts[start+1]?.[0]===5.49&&pts[start+1][1]===67.23&&
+      pts[start+2]?.[0]===11.06&&pts[start+2][1]===73.21;
+    if(!through&&!network)return source;
+    const edge=edges.find(e=>e.sourceWayId===SKOBELEV_THROUGH&&allowed(e,'bus'));
+    if(!edge)return source;
+    const lane=railLane(edge,StreetGeometry.width(edge.road)/2);
+    if(!lane)return source;
+    // Keep the left side of the wider coach aligned with the truck
+    // lane boundary. placeBus adds its own rightward passing offset.
+    const centre=lane[1]+VehicleGeometry.size('bus').w-VehicleGeometry.size('semi').w;
+    const target=centre-(VehicleGeometry.size('bus').w+.012);
+    if(network){
+      // Graph returns only have the two end nodes on this block.
+      // Insert both taper endpoints so the lane stays straight between them.
+      const a=pts[start+2],z=pts[start+3];
+      if(!z||z[0]!==15.32||z[1]!==77.71)return source;
+      const t=2.5/Math.hypot(z[0]-a[0],z[1]-a[1]);
+      const lead=[edge.a.x+.5*edge.dx,edge.a.y+.5*edge.dy];
+      pts=[...pts.slice(0,start+2),lead,pts[start+2],[a[0]+t*(z[0]-a[0]),a[1]+t*(z[1]-a[1])],...pts.slice(start+3)];
+    }
+    const mapped=pts.slice();
+    for(let i=start+1;i<pts.length;i++){
+      const [x,y]=pts[i],dx=x-edge.a.x,dy=y-edge.a.y;
+      const s=dx*edge.dx+dy*edge.dy;
+      if(s>edge.len+2.5)return mapped;
+      if(s< -1.1)return source;
+      const side=dy*edge.dx-dx*edge.dy;
+      if(Math.abs(side)>.55)return source;
+      const u=Math.max(0,Math.min(1,(s+1.05)/1.42,(edge.len+2.25-s)/2.8));
+      const shift=(target-side)*u*u*(3-2*u);
+      mapped[i]=[x-edge.dy*shift,y+edge.dx*shift];
+    }
+    return source;
+  }
+
   function buildBuses(R) {
     if(busRoutes||typeof SOFIA_BUS==='undefined')return;
     busRoutes=[];buses=[];
     for(const r of SOFIA_BUS){
       if(!r.p||r.p.length<2)continue;
-      for(const pts of busRuns(r.p)){
+      for(const source of busRuns(r.p)){
+        const pts=skobelevThroughLane(source);
         const len=polyLen(pts);if(len<1.5)continue;
         const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
         const kind=/^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
-        const path={id:busRunId(r,pts),num:r.n,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
+        const path={id:busRunId(r,source),num:r.n,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
         const stops=r.s||[];
         function project(x,y){
           let at=0,best={d:Infinity,s:0,dx:1,dy:0};
