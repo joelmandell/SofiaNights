@@ -4954,4 +4954,8 @@ The full `python3 tools/test-game.py` attempt stalled in its per-landmark
 placement/render probe at line 1228 with an idle browser and was manually
 stopped. It is not counted as passing. Phase 2 acceptance and release gates,
 Phase 3 traffic convergence, and Phases 4–6 remain open; no phase release is
-claimed for this incremental repair.
+claimed for this incremental repair. Commit `451e4fd` was pushed to
+`phase3/living-traffic`. Re-running `node tools/test-traffic.js` and
+`node tools/test-boarding-safety.js` on that source passed; the diagnostic
+still reports 127 overlapping bus pairs at startup (126 same direction, one
+opposing), so the Phase 3 fleet-spacing defect remains outstanding.
