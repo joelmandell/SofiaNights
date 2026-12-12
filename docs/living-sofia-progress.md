@@ -5917,3 +5917,31 @@ with SIGTERM after 107 results. Verified the last process was gone and
 ran test-citizen-cadence-trial.js separately to completion. The next N2
 queue traces to bus 200 at s=46.674 before its second signal surrounded
 by trams (dist/n981/line200.log). No release or device measurements.
+
+#### Phase 3 Vasil Levski platform clearance (partial)
+
+Route 200 reached its second signal but the broad junction envelope counted
+platform trams as obstacles throughout successive greens. The first
+tangent-only bound included a bend beyond the crossing and did not release
+the queue. The final bound includes road tangents and both axle positions
+at each change of segment, with the full lateral fallback and bend margin.
+Use it only for transverse trams known to dwell through bus rear clearance
+plus half a second. Unknown dwell, moving trams, imminent departures,
+in-box bus stops and unsupported turns keep the conservative test.
+
+An exploratory logger expected the old trip past its terminal and stopped
+when that trip ended. The production replay completed. Extended the
+existing seeded van regression with route 200 and platform edge cases.
+Checked its footprint every 50 ms from seconds 40–71 against nearby trams.
+Inspected Chromium seed 5170 dist/r200/a.png through d.png (68–70s).
+The same coach waits then crosses beside a stopped tram. No page errors.
+
+Matched 300-second runs for seeds 0/1/5170/8099, bb226c7 → holdbus.
+Bus travel 43,939 → 46,246 tiles, holds >=60s 264 → 209, junctions
+cleared 7,636 → 8,230, queued cars 249 → 208. Bus/tram samples
+3,081 → 2,717, car/bus 4,724 → 4,713, bus/bus 3,923 → 4,853,
+car/car 2,327 → 2,434, car/tram 8,199 → 8,555 and tram/tram unchanged.
+No off-road samples. Mixed traffic and tram conflicts still open.
+All 108 Node workflow tests passed in dist/r200/contracts. After SIGTERM
+at 107 results and confirmed process exit, the missing citizen cadence
+trial passed separately. No release or device measurements.

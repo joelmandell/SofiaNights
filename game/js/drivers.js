@@ -260,7 +260,7 @@ const Drivers = (() => {
     if(actor.r&&event){
       let cache=busSweepCache.get(event);if(!cache){cache=new Map();busSweepCache.set(event,cache);}
       if(cache.has(actor.kind))return sweepCacheGet(cache,actor.kind);
-      const path=actor.r,low=Math.max(0,event.s-.55),high=Math.min(path.len,event.s+.55),points=[];
+      const path=actor.r,low=Math.max(0,event.s-.55),high=Math.min(path.len,event.s+dim.l+.22),points=[];
       const offsets=busRailOffsets(path);
       let lateral=BAY;
       for(let i=1;i<path.pts.length;i++){
@@ -275,7 +275,44 @@ const Drivers = (() => {
       // encloses every bend while keeping cache entry size bounded.
       const chord=[points[0][0],points.at(-1)[1]];
       let bend=0;for(const seg of points)for(const p of seg)bend=Math.max(bend,segmentDistance([p,p],chord));
-      return sweepCacheSet(cache,actor.kind,{radius:body+LANE*.5+lateral+bend+.005,segments:[chord]});
+      const width=LANE*.5+lateral;
+      const movement={radius:body+width+bend+.005,segments:[chord]};
+      // A stopped tram beside a crossing can lie within the broad turning
+      // radius while clearing every possible coach pose. Bound the axle
+      // chord between successive axle/vertex crossings. The chord varies
+      // linearly there, so endpoint directions bound every intermediate
+      // heading in a forward cone. Include raw road fallback tangents.
+      if(!path.turnAngles&&path.entryAngle==null&&path.exitAngle==null){
+        const [a,b]=chord,dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+        const axle=dim.l*.62;
+        let angle=0;
+        function include(x,y){
+          angle=Math.max(angle,Math.atan2(Math.abs(dx*y-dy*x),dx*x+dy*y));
+        }
+        function sample(s,i){
+          if(s<low||s>high||s<axle||s>path.len-axle)return;
+          const front=busAxle(path,i,s+axle),rear=busAxle(path,i,s-axle);
+          include(front[0]-rear[0],front[1]-rear[1]);
+        }
+        sample(Math.max(low,axle),0);
+        sample(Math.min(high,path.len-axle),0);
+        for(let i=1;i<path.pts.length;i++){
+          if(path.cum[i]<low-axle||path.cum[i-1]>high+axle)continue;
+          if(path.cum[i]>=low&&path.cum[i-1]<=high){
+            const p=path.pts[i-1],q=path.pts[i];
+            include(q[0]-p[0],q[1]-p[1]);
+          }
+          sample(path.cum[i]-axle,i-1);
+          sample(path.cum[i]+axle,i-1);
+        }
+        if(len>.01&&angle<.35){
+          const sin=Math.sin(angle);
+          movement.coach={x:(a.x+b.x-dy*width/len)/2,y:(a.y+b.y+dx*width/len)/2,
+            ang:Math.atan2(dy,dx),halfLength:len/2+dim.l+(width+dim.w)*sin,
+            halfWidth:width/2+dim.w+dim.l*sin,pad:bend+.005};
+        }
+      }
+      return sweepCacheSet(cache,actor.kind,movement);
     }
     return null;
   }
@@ -310,7 +347,7 @@ const Drivers = (() => {
     if(a.poses||b.poses){const v=a.poses?a:b,p=a.poses?b:a;return v.poses.some(q=>p.segments.some(segment=>segmentHitsBox(segment,q,v,p.radius)));}
     return a.segments.some(q=>b.segments.some(r=>segmentDistance(q,r)<=a.radius+b.radius));
   }
-  function tramConflictsMovement(node,movement,R){
+  function tramConflictsMovement(node,movement,R,clearSeconds=Infinity){
     if(!R?.networkTrams?.length)return false;
     const tramSize=VehicleGeometry.size('tram'),reach=Math.hypot(tramSize.l,tramSize.w);
     const bounds=movement?movementBounds(movement):{x0:node.x-.8,y0:node.y-.8,x1:node.x+.8,y1:node.y+.8};
@@ -318,6 +355,11 @@ const Drivers = (() => {
       if(!Number.isFinite(tram.x)||!Number.isFinite(tram.y)||!Number.isFinite(tram.dx)||!Number.isFinite(tram.dy))continue;
       if(tram.x<bounds.x0-reach||tram.x>bounds.x1+reach||tram.y<bounds.y0-reach||tram.y>bounds.y1+reach)continue;
       const pose={x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)},shape={halfLength:tramSize.l,halfWidth:tramSize.w,pad:0};
+      const coach=movement?.coach;
+      if(coach&&tram.stopped&&Number.isFinite(tram.dwellRemaining)&&tram.dwellRemaining>=clearSeconds&&Math.abs(Math.cos(coach.ang-pose.ang))<.5){
+        if(boxesOverlap(coach,coach,pose,shape))return true;
+        continue;
+      }
       if(movement?.strips){
         if(movement.segments.some((seg,i)=>{
           const p=movement.strips[i];
@@ -546,7 +588,13 @@ const Drivers = (() => {
     const peds=R&&R.nearPeds?R.nearPeds(node.x,node.y,.5):[];
     if(junctionPedestrian(node,peds,R))return false;
     const movement=vehicleMovement(actor,node,event);
-    if(tramConflictsMovement(node,movement,R))return false;
+    // A scheduled platform hold must last until the rear clears the box.
+    // Unknown dwell, live feeds and stops inside the box keep the broad test.
+    const clearAt=remain+body+.22;
+    const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
+      !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
+    const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
+    if(tramConflictsMovement(node,movement,R,clearSeconds))return false;
     return claimJunction(actor,node,remain+body+.22,movement);
   }
   function downstreamSpace(node,dx,dy,clearance,actor){
