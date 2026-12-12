@@ -182,3 +182,58 @@ for(const e of g.edges){
 }
 assert(covered);
 `)(assert);
+
+// Vitosha crosses the Pencho Slaveykov underpass at a different level.
+new Function('assert',prefix+code+`
+const g=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
+Trams.fit(0,GRID);
+let truck,below=0;
+for(let step=1;step<=300;step++){
+ Trams.update(.05);
+ R.networkTrams=Trams.list();
+ g.vt=step*.05;
+ Drivers.update(.05,R);
+ if(step===220)truck=Drivers.fleet.find(c=>c.id==='car:96');
+ if(step<220)continue;
+ const p=Drivers.place(truck);
+ if(step===220||step===300)assert(!p.underground);
+ if(step===240){
+   const other=Drivers.fleet.find(c=>c.id==='car:95');
+   const q=Drivers.place(other);
+   assert.equal(truck.e.sourceWayId,'157694438');
+   assert.equal(truck.e.road.layer,-1);
+   assert.equal(other.e.sourceWayId,'23129609');
+   assert(p.underground&&!q.underground);
+   assert(Drivers.__vehicleFootprintsOverlap('semi',p,'semi',{...q,underground:true}));
+   assert(!Drivers.__vehicleFootprintsOverlap('semi',p,'semi',q));
+   assert(Drivers.nearbyVehicles(p.x,p.y,.5,true).some(v=>v.actor===truck));
+   assert(!Drivers.nearbyVehicles(p.x,p.y,.5).some(v=>v.actor===truck));
+ }
+ if(p.underground){
+   below++;
+   assert.notEqual(truck.waitReason,'tram');
+   assert(truck.speed>0);
+ }
+}
+assert(below>45);
+assert.equal(truck.e.sourceWayId,'157694439');
+assert(Drivers.fleet.includes(truck));
+`)(assert);
+
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const lines=new Set();
+for(const b of Drivers.buses){
+ if(!['1','2','5','7','8','9'].includes(String(b.num)))continue;
+ const stop=b.r.stops.find(q=>q.x>19&&q.x<20&&q.y>79&&q.y<80);
+ if(!stop)continue;
+ lines.add(String(b.num));
+ for(let d=-7;d<=4;d+=.05){
+   const pose=Drivers.placeBus({...b,s:stop.s+d});
+   assert(pose.underground,'gap in covered route '+b.num+' at '+d);
+ }
+ assert(!Drivers.placeBus({...b,s:stop.s-14}).underground);
+}
+assert.equal(lines.size,6);
+`)(assert);

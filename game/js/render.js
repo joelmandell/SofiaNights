@@ -938,6 +938,7 @@ class Renderer {
     const CH = 8, byChunk = new Map();
     if (typeof SOFIA_ROADS === 'undefined') return (this._realRoads = byChunk);
     for (const r of SOFIA_ROADS) {
+      if(StreetGeometry.underground(r))continue;
       /* the gameplay streets are ribbons too: the tile grid is only the
          placement rule, and a one-tile rasterised road reads as a row of
          grey diamonds. The minor ways stay decorative and thinner. */
@@ -1034,6 +1035,7 @@ class Renderer {
     };
     for (const car of fl) {
       const p = Drivers.place(car);
+      if(p.underground)continue;
       if (p.x < r.x0 - 2 || p.x > r.x1 + 2 || p.y < r.y0 - 2 || p.y > r.y1 + 2) continue;
       const sx = (p.x - p.y) * HW * z + this.cam.x;
       const sy = (p.x + p.y) * this.hh * z + this.cam.y;
@@ -1076,6 +1078,7 @@ class Renderer {
     c.globalAlpha = 1;
     for (const bus of Drivers.visibleBuses) {
       const p = Drivers.placeBus(bus);
+      if(p.underground)continue;
       if (p.x < r.x0 - 3 || p.x > r.x1 + 3 || p.y < r.y0 - 3 || p.y > r.y1 + 3) continue;
       const sx = (p.x - p.y) * HW * z + this.cam.x;
       const sy = (p.x + p.y) * this.hh * z + this.cam.y;

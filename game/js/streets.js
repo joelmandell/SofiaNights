@@ -102,7 +102,19 @@ const StreetGeometry = (() => {
     return false;
   }
   const markCache=new WeakMap();
+  // Only an explicit covered motor way below ground is a road tunnel.
+  // OSM layer is relative ordering, not a measured elevation.
+  function underground(r){return !!r?.tunnel&&r.layer<0&&motorRoad(r);}
+  function tunnelPortal(point){
+    const [x,y]=point;
+    for(const s of nearby(x,y,x,y)){
+      if(!motorRoad(s.r)||underground(s.r))continue;
+      if(s.a[0]===x&&s.a[1]===y||s.b[0]===x&&s.b[1]===y)return true;
+    }
+    return false;
+  }
   function laneMarks(s){
+    if(underground(s.r))return [];
     if(markCache.has(s))return markCache.get(s);
     if(!motorRoad(s.r)||s.len<.32||s.r.r)return [];
     const one=!!s.r.o,lanes=Math.max(1,Math.min(6,s.r.l||2)),offsets=[];
@@ -250,7 +262,7 @@ const StreetGeometry = (() => {
     }
     return signCache;
   }
-  return {gameplay,motorRoad,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,laneMarks,namedStreet,signSites};
+  return {gameplay,motorRoad,underground,tunnelPortal,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,laneMarks,namedStreet,signSites};
 })();
 
 /* GTFS is route geometry, not a surveyed track plan. Join only compatible
@@ -752,6 +764,7 @@ const VehicleGeometry = (() => {
     return true;
   }
   function vehicleFootprintsOverlap(kindA,a,kindB,b,pad=.006){
+    if(!!a.underground!==!!b.underground)return false;
     return boxesOverlap(size(kindA),a,size(kindB),b,pad);
   }
   function boxesOverlap(A,a,B,b,pad=0){

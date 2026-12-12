@@ -1,6 +1,10 @@
 """Build game/js/roads.js from an OpenStreetMap extract of Sofia.
 
     python3 tools/make-roads.py [extract.osm.pbf] [out.js]
+    python3 tools/make-roads.py --grades generated.js existing.js
+
+The second form imports only verified layer and tunnel tags for matching
+way IDs and projected geometry, preserving the existing transit snapshot.
 
 The board is 96 tiles of 25 m, anchored on the City Garden (geo.js), so the
 extract only needs to cover the 2.4 km square plus a margin. Geofabrik's
@@ -153,6 +157,27 @@ def lanes_of(tags):
 
 
 def main():
+    if sys.argv[1:2] == ['--grades']:
+        def read(path):
+            with open(path, encoding='utf-8') as fh:
+                before, body = fh.read().split('const SOFIA_ROADS = ', 1)
+            rows, after = body.split(';\n', 1)
+            return before, json.loads(rows), after
+
+        _, fresh, _ = read(sys.argv[2])
+        by_id = {r['i']: r for r in fresh}
+        before, roads, after = read(sys.argv[3])
+        for road in roads:
+            source = by_id.get(road['i'])
+            if source and source['p'] == road['p']:
+                for key in ('layer', 'tunnel'):
+                    road.pop(key, None)
+                    if key in source:
+                        road[key] = source[key]
+        body = json.dumps(roads, ensure_ascii=False, separators=(',', ':'))
+        with open(sys.argv[3], 'w', encoding='utf-8') as fh:
+            fh.write(before + 'const SOFIA_ROADS = ' + body + ';\n' + after)
+        return
     src = sys.argv[1] if len(sys.argv) > 1 else '/tmp/bg.osm.pbf'
     dst = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'game/js/roads.js')
@@ -188,6 +213,8 @@ def main():
             pieces.reverse()
         roads.append({
             'i': wid,
+            **({'layer': int(tags['layer'])} if tags.get('layer', '').lstrip('-').isdigit() else {}),
+            **({'tunnel': True} if tags.get('tunnel') == 'yes' else {}),
             'n': tags.get('name') or '',
             'c': tags.get('highway'),
             'l': lanes,

@@ -10,8 +10,8 @@ Drivers.seed(96,R);
 const seeded=Drivers.fleet.map(c=>({actor:c,pose:Drivers.place(c)}));
 const conflicts=seeded.filter(c=>actualTrams.some(t=>Drivers.__vehicleFootprintsOverlap(c.actor.kind,c.pose,'tram',{x:t.x,y:t.y,ang:Math.atan2(t.dy||0,t.dx||0)})));
 assert(seeded.length===96,'real-fleet seed lost cars');assert(conflicts.length===0,'initial seed intersects a tram footprint: '+conflicts.length);
-const first=seeded.map(q=>[q.actor.id,q.pose.x,q.pose.y,q.pose.ang]);Drivers.seed(96,R);
-const second=Drivers.fleet.map(c=>[c.id,...Object.values(Drivers.place(c))]);
+const first=seeded.map(q=>[q.actor.id,q.pose.x,q.pose.y,q.pose.ang,!!q.pose.underground]);Drivers.seed(96,R);
+const second=Drivers.fleet.map(c=>{const p=Drivers.place(c);return [c.id,p.x,p.y,p.ang,!!p.underground];});
 assert(JSON.stringify(first)===JSON.stringify(second),'same tram snapshot did not produce deterministic seeded poses');
 
 // A deterministic candidate blocked by a tram must be rejected for both

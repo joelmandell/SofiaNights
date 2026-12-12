@@ -516,14 +516,14 @@ const Drivers = (() => {
     for(const key of claimCells(node,movement))for(const otherId of junctionClaimBuckets.get(key)||[])candidates.add(otherId);
     for(const otherId of candidates){
       const other=activeJunction(otherId);
-      if(!other||other.actor===actor)continue;
+      if(!other||other.actor===actor||!!node.underground!==!!other.node?.underground)continue;
       if(movement&&other.movement){if(movementsConflict(movement,actor.e?remainingMovement(other):other.movement))return false;}
       else if(other.node&&((movement&&unknownNearMovement(other.node,movement))||
         (other.movement&&unknownNearMovement(node,other.movement))||
         (!movement&&!other.movement&&Math.hypot(node.x-other.node.x,node.y-other.node.y)<.8)))return false;
     }
     const clearAt=clearance===null?null:(actor.distance||0)+clearance;
-    const record={actor,node:{x:node.x,y:node.y},movement:movement||held?.movement||null,until:clock+1.5,clearAt,pedestrian:!!held?.pedestrian};
+    const record={actor,node:{x:node.x,y:node.y,underground:!!node.underground},movement:movement||held?.movement||null,until:clock+1.5,clearAt,pedestrian:!!held?.pedestrian};
     if(held)unindexClaim(id,held);junctionOwners.set(id,record);indexClaim(id,record);
     (actor.junctions??=new Set()).add(id);
     return true;
@@ -542,6 +542,9 @@ const Drivers = (() => {
       const approaches=new Set();
       for(const e of n.incoming)if(!e.closed)approaches.add(e.a);
       for(const e of n.out)if(!e.closed)approaches.add(e.b);
+      n.underground=n.incoming.length>0&&n.out.length>0&&
+        n.incoming.every(e=>StreetGeometry.underground(e.road))&&n.out.every(e=>StreetGeometry.underground(e.road));
+      if(n.signal)n.signal.underground=n.underground;
       n.junction=!!n.signal||approaches.size>=3||[...n.incoming,...n.out].some(e=>e.connector&&!e.closed);
       if(!n.junction)continue;
       const cell=Math.floor(n.x)+','+Math.floor(n.y);
@@ -549,12 +552,13 @@ const Drivers = (() => {
       junctionBuckets.get(cell).push(n);
     }
   }
-  function pedestrianJunction(x,y){
+  function pedestrianJunction(x,y,underground=false){
     if(!nodes)build();
     const ix=Math.floor(x),iy=Math.floor(y);
     let best=null,dist=.64;
     for(let i=ix-1;i<=ix+1;i++)for(let j=iy-1;j<=iy+1;j++){
       for(const n of junctionBuckets.get(i+','+j)||[]){
+        if(!!n.underground!==underground)continue;
         const d=Math.hypot(n.x-x,n.y-y);
         if(d<dist){best=n;dist=d;}
       }
@@ -681,7 +685,7 @@ const Drivers = (() => {
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     if(activeJunction(junctionId(node))?.actor===actor)return true;
     const peds=R&&R.nearPeds?R.nearPeds(node.x,node.y,.5):[];
-    if(junctionPedestrian(node,peds,R))return false;
+    if(!node.underground&&junctionPedestrian(node,peds,R))return false;
     // A turn across an adjacent coach lane can swing the rear into
     // a bus waiting at the same light before the front reaches the exit.
     if(actor.e&&actor.next&&actor.e.dx*actor.next.dy-actor.e.dy*actor.next.dx>.35){
@@ -704,7 +708,7 @@ const Drivers = (() => {
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
-    if(tramConflictsMovement(node,movement,R,clearSeconds)){
+    if(!node.underground&&tramConflictsMovement(node,movement,R,clearSeconds)){
       if(event)actor.approachBlock='rail-crossing';
       return false;
     }
@@ -713,7 +717,7 @@ const Drivers = (() => {
   function downstreamSpace(node,dx,dy,clearance,actor){
     // Clearance is measured to the entering vehicle's centre when its
     // rear clears the box. Leave its front half and the following gap too.
-    for(const q of nearbyVehicles(node.x+dx*clearance*.5,node.y+dy*clearance*.5,clearance+.4)){
+    for(const q of nearbyVehicles(node.x+dx*clearance*.5,node.y+dy*clearance*.5,clearance+.4,!!node.underground)){
       if(q.actor===actor||!followsSameDirection(q.p,dx,dy))continue;
       const x=q.p.x-node.x,y=q.p.y-node.y,along=x*dx+y*dy,cross=Math.abs(-x*dy+y*dx);
       if(along>0&&along<clearance+gapFor(actor.kind,q.kind)&&cross<.16)return false;
@@ -725,12 +729,12 @@ const Drivers = (() => {
   function downstreamJunctionSpace(actor,node,dx,dy,clearance,R){
     for(let i=1;i<=4;i++){
       const distance=clearance*i/4;
-      const next=pedestrianJunction(node.x+dx*distance,node.y+dy*distance);
+      const next=pedestrianJunction(node.x+dx*distance,node.y+dy*distance,!!node.underground);
       if(!next||next===node)continue;
       const owner=activeJunction(junctionId(next));
       if(owner&&owner.actor!==actor)return false;
       const peds=R?.nearPeds?R.nearPeds(next.x,next.y,.5):[];
-      if(junctionPedestrian(next,peds,R))return false;
+      if(!next.underground&&junctionPedestrian(next,peds,R))return false;
     }
     return true;
   }
@@ -857,6 +861,7 @@ const Drivers = (() => {
         if(roadClear(c.kind,q.x,q.y,q.ang)){p=q;break outer;}
       }
     }
+    if(StreetGeometry.underground(e.road))p.underground=true;
     poses.set(c,{e,s:c.s,next:c.next,prev:c.prev,off:c.off,p});return p;
   }
   function allowed(e,kind){
@@ -1065,7 +1070,8 @@ const Drivers = (() => {
           }
           const lane=laneOffset(q,(first+attempt)%q.lanes,kind);
           const p={x:q.a.x+q.dx*pos-q.dy*lane.off,y:q.a.y+q.dy*pos+q.dx*lane.off,ang:Math.atan2(q.dy,q.dx)};
-          if(!nearbyVehicles(p.x,p.y,radius).some(other=>
+          if(StreetGeometry.underground(q.road))p.underground=true;
+          if(!nearbyVehicles(p.x,p.y,radius,!!p.underground).some(other=>
               vehicleFootprintsOverlap(kind,p,other.kind,other.p))){
             l=lane;break;
           }
@@ -1080,7 +1086,7 @@ const Drivers = (() => {
       // Initial placement and later admission both reserve the real tram
       // footprint. A missing heading is checked conservatively by radius;
       // malformed positions are ignored rather than poisoning SAT math.
-      const tramRows=R?.networkTrams||[];
+      const tramRows=StreetGeometry.underground(q.road)?[]:R?.networkTrams||[];
       let blockedByTram=false;
       for(const tr of tramRows){
         if(!tr||!Number.isFinite(tr.x)||!Number.isFinite(tr.y))continue;
@@ -1095,7 +1101,7 @@ const Drivers = (() => {
         }
       }
       if(blockedByTram)continue;
-      if(entering&&nearbyVehicles(x,y,1).some(other=>VehicleGeometry.intersectsDisc(
+      if(entering&&nearbyVehicles(x,y,1,StreetGeometry.underground(q.road)).some(other=>VehicleGeometry.intersectsDisc(
         other.kind,x,y,body+.06,other.p.x,other.p.y,other.p.ang)))continue;
       if(entering&&R?.nearPeds&&R.nearPeds(x,y,body+.15).some(p=>!p.gone&&p.state!=='inside'&&
         VehicleGeometry.intersectsDisc(kind,p.x,p.y,.09,x,y,ang)))continue;
@@ -1158,10 +1164,10 @@ const Drivers = (() => {
     if(!vehicleBuckets.has(bucket))vehicleBuckets.set(bucket,[]);
     vehicleBuckets.get(bucket).push(item);vehicleIndex.set(actor,item);
   }
-  function nearbyVehicles(x,y,r=1){
+  function nearbyVehicles(x,y,r=1,underground=false){
     const reach=Math.max(0,r)+.75,cells=Math.ceil(reach/VEHICLE_BUCKET),bx=Math.floor(x/VEHICLE_BUCKET),by=Math.floor(y/VEHICLE_BUCKET),out=[];
     for(let ix=bx-cells;ix<=bx+cells;ix++)for(let iy=by-cells;iy<=by+cells;iy++)
-      for(const q of vehicleBuckets.get(ix+','+iy)||[])if(Math.hypot(q.p.x-x,q.p.y-y)<=r+q.r)out.push(q);
+      for(const q of vehicleBuckets.get(ix+','+iy)||[])if(!!q.p.underground===underground&&Math.hypot(q.p.x-x,q.p.y-y)<=r+q.r)out.push(q);
     return out;
   }
   function followsSameDirection(p,dx,dy){
@@ -1392,7 +1398,7 @@ const Drivers = (() => {
     return true;
   }
   function parkingStreet(e){
-    return !e.one&&!e.round&&!e.custom&&e.lanes===1&&e.len>=3.8&&StreetGeometry.width(e.road)>=.68&&
+    return !e.one&&!e.round&&!e.custom&&!StreetGeometry.underground(e.road)&&e.lanes===1&&e.len>=3.8&&StreetGeometry.width(e.road)>=.68&&
       ['tertiary','residential','unclassified'].includes(e.road.c);
   }
   function refreshParking(g){
@@ -1526,14 +1532,14 @@ const Drivers = (() => {
         /* Bus poses share the same local occupancy buckets as cars. Stop at
            the physical gap when a bus is ahead on the current approach. */
         const pose=place(c);
-        for(const q of nearbyVehicles(pose.x+e.dx*.3,pose.y+e.dy*.3,.8)){
+        for(const q of nearbyVehicles(pose.x+e.dx*.3,pose.y+e.dy*.3,.8,!!pose.underground)){
           if(q.actor===c||q.kind!=='bus'||!followsSameDirection(q.p,e.dx,e.dy))continue;
           const dx=q.p.x-pose.x,dy=q.p.y-pose.y,along=dx*e.dx+dy*e.dy,cross=Math.abs(-dx*e.dy+dy*e.dx);
           if(along>0&&along<1.6&&cross<VehicleGeometry.size(c.kind).w+VehicleGeometry.size(q.kind).w+.01){room=Math.min(room,Math.max(0,along-gapFor(c.kind,'bus')));c.waitReason='queue';}
         }
         // Brake for a person occupying the actual lane rather than the old
         // fixed crossroads. People already crossing are allowed to clear.
-        if(R&&R.nearPeds){
+        if(!pose.underground&&R&&R.nearPeds){
           const p=place(c);
           for(const q of R.nearPeds(p.x+e.dx*.35,p.y+e.dy*.35,.7)){
             if(q.state==='inside'||q.gone||q.boarding)continue;
@@ -1557,7 +1563,7 @@ const Drivers = (() => {
         c.braking=target+1e-4<(c.speed||0);
         c.speed+=(target-(c.speed||0))*Math.min(1,step*(target<c.speed?8:3));
         let advance=Math.max(0,Math.min(room,c.speed*step));
-        if(advance>0&&pedestrianClaimBlocksVehicle(c,c.kind,pose,advance)){
+        if(advance>0&&!pose.underground&&pedestrianClaimBlocksVehicle(c,c.kind,pose,advance)){
           advance=0;c.waitReason='crossing';c.braking=true;
         }
         // A turning coach may still sweep across the approach before the
@@ -1988,9 +1994,9 @@ const Drivers = (() => {
       if(busJunctionEvents(b.r).some(e=>Math.abs(e.s-s)<.45))return false;
       const p=placeBus(s===b.s?b:{...b,s});
       if(!roadClear(b.kind,p.x,p.y,p.ang))return false;
-      if(nearbyVehicles(p.x,p.y,.5).some(q=>vehicleFootprintsOverlap(b.kind,p,q.kind,q.p,GAP)))return false;
+      if(nearbyVehicles(p.x,p.y,.5,!!p.underground).some(q=>vehicleFootprintsOverlap(b.kind,p,q.kind,q.p,GAP)))return false;
       if(trams.some(t=>Math.abs(t.x-p.x)<2&&Math.abs(t.y-p.y)<2&&vehicleFootprintsOverlap(b.kind,p,'tram',t,GAP)))return false;
-      if(headway&&nearbyVehicles(p.x,p.y,1.3).some(q=>{
+      if(headway&&nearbyVehicles(p.x,p.y,1.3,!!p.underground).some(q=>{
         const dx=q.p.x-p.x,dy=q.p.y-p.y;
         return followsSameDirection(q.p,p.ux,p.uy)&&Math.abs(dx*p.uy-dy*p.ux)<.2&&
           Math.abs(dx*p.ux+dy*p.uy)<gapFor(b.kind,q.kind)+b.v;
@@ -2068,7 +2074,7 @@ const Drivers = (() => {
     const radius=Math.hypot(size.l,size.w);
     if(!roadClear(bus.kind,p.x,p.y,p.ang))return null;
     if(pedestrianClaimBlocksVehicle(bus,bus.kind,p,0))return null;
-    for(const q of nearbyVehicles(p.x,p.y,1.3)){
+    for(const q of nearbyVehicles(p.x,p.y,1.3,!!p.underground)){
       const other=VehicleGeometry.size(q.kind);
       if(Math.hypot(q.p.x-p.x,q.p.y-p.y)<radius+Math.hypot(other.l,other.w)+GAP)return null;
     }
@@ -2076,7 +2082,7 @@ const Drivers = (() => {
       !q.gone&&q.state!=='inside'&&VehicleGeometry.intersectsDisc(bus.kind,q.x,q.y,.12,p.x,p.y,p.ang)))return null;
     if((R?.networkTrams||[]).some(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.dx)&&Number.isFinite(q.dy)&&vehicleFootprintsOverlap(bus.kind,p,'tram',{x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)})))return null;
     if(ended.recoveryReason){
-      const node=pedestrianJunction(p.x,p.y);
+      const node=pedestrianJunction(p.x,p.y,!!p.underground);
       if(node&&!claimJunction(bus,node,size.l+.22))return null;
       bus.fadeInRemaining=BUS_EXIT_FADE_SECONDS;
     }
@@ -2112,6 +2118,7 @@ const Drivers = (() => {
     // it to this route when it has a mapped approach facing this direction.
     const events=[];
     for(const light of path.lights){
+      if(!!light.sig.underground!==busTunnels(path).some(span=>light.s>=span.start&&light.s<span.end))continue;
       const heads=light.sig.heads;
       // Projection at a shared vertex can select the outgoing road,
       // including a valid head for the cross street. Use the incoming
@@ -2151,6 +2158,7 @@ const Drivers = (() => {
         const d=Math.hypot(node.x-a[0]-along*dx,node.y-a[1]-along*dy);
         const s=path.cum[i-1]+along;
         if(d>radius||s<.45||s>path.len-.5)continue;
+        if(!!node.underground!==busTunnels(path).some(span=>s>=span.start&&s<span.end))continue;
         if(!node.incoming.some(e=>!e.closed&&!e.custom&&e.dx*dx+e.dy*dy>.6))continue;
         const k=junctionId(node),prior=local.get(k);
         if(prior&&s-prior.s<.45){
@@ -2172,7 +2180,7 @@ const Drivers = (() => {
     if(!roadClear('bus',p.x,p.y,p.ang))return false;
     if(pedestrianClaimBlocksVehicle(candidate,bus.kind,p,0))return false;
     const size=VehicleGeometry.size(bus.kind),radius=Math.hypot(size.l,size.w);
-    for(const q of nearbyVehicles(p.x,p.y,radius+.6)){
+    for(const q of nearbyVehicles(p.x,p.y,radius+.6,!!p.underground)){
       if(q.actor===bus)continue;
       if(vehicleFootprintsOverlap(bus.kind,p,q.kind,q.p))return false;
     }
@@ -2186,7 +2194,7 @@ const Drivers = (() => {
     if(R&&R.nearPeds&&R.nearPeds(p.x,p.y,radius+.12).some(q=>
       !q.gone&&q.state!=='inside'&&!q.boarding&&
       VehicleGeometry.intersectsDisc(bus.kind,q.x,q.y,.12,p.x,p.y,p.ang)))return false;
-    const node=pedestrianJunction(p.x,p.y);
+    const node=pedestrianJunction(p.x,p.y,!!p.underground);
     if(node){
       const owner=activeJunction(junctionId(node));
       if(owner&&owner.actor!==bus)return false;
@@ -2196,7 +2204,7 @@ const Drivers = (() => {
   }
   function startPendingReturn(bus){
     const p=placeBus({...bus,r:bus.pendingReturn,s:0,bay:0});
-    const returnNode=pedestrianJunction(p.x,p.y),keepId=returnNode?junctionId(returnNode):null;
+    const returnNode=pedestrianJunction(p.x,p.y,!!p.underground),keepId=returnNode?junctionId(returnNode):null;
     // The destination reservation is acquired before this transition. Drop
     // stale terminal claims only after that succeeds; otherwise a bus can
     // hold an abandoned crossing for the rest of the route.
@@ -2258,7 +2266,7 @@ const Drivers = (() => {
       const s=event.s+body+.22;
       const exit=bus.r.throughReturn&&s>bus.r.len?
         placeBus({...bus,r:bus.r.returnPath,s:s-bus.r.len,bay:0}):placeBus({...bus,s,bay:0});
-      for(const q of nearbyVehicles(exit.x,exit.y,body+.2)){
+      for(const q of nearbyVehicles(exit.x,exit.y,body+.2,!!exit.underground)){
         if(q.actor===bus||!followsSameDirection(q.p,exit.ux,exit.uy))continue;
         if(vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP)){bus.approachBlock='downstream';return false;}
       }
@@ -2300,7 +2308,7 @@ const Drivers = (() => {
     return distance;
   }
   function tramClearance(kind,current,distance,R,poseAt){
-    if(!R?.networkTrams?.length||distance<=0)return distance;
+    if(current.underground||!R?.networkTrams?.length||distance<=0)return distance;
     const B=VehicleGeometry.size(kind),T=VehicleGeometry.size('tram');
     const reach=Math.hypot(B.l,B.w)+Math.hypot(T.l,T.w)+distance+.08;
     for(const tram of R.networkTrams){
@@ -2318,7 +2326,7 @@ const Drivers = (() => {
   }
 
   function liveRoadClearance(kind,current,distance,poseAt,actor){
-    if(distance<=0)return distance;
+    if(current.underground||distance<=0)return distance;
     const body=VehicleGeometry.size(kind),reach=Math.hypot(body.l,body.w)*2+.12;
     const n=Math.max(1,Math.ceil(distance/.01)),stride=distance/n;
     for(let i=0;i<=n;i++){
@@ -2468,10 +2476,10 @@ const Drivers = (() => {
       const desiredDistance=remaining<=brakeStep*dt*.5?remaining:planned*dt;
       let distance=desiredDistance,stop=null;
       const current=placeBus(b),ux=current.ux??Math.cos(current.ang),uy=current.uy??Math.sin(current.ang);
-      if(distance>0&&pedestrianClaimBlocksVehicle(b,b.kind,current,distance))distance=0;
-      if(R&&R.nearPeds)distance=pedestrianClearanceDistance(current.x,current.y,ux,uy,distance,R.nearPeds(current.x+ux*.35,current.y+uy*.35,.7));
+      if(distance>0&&!current.underground&&pedestrianClaimBlocksVehicle(b,b.kind,current,distance))distance=0;
+      if(!current.underground&&R&&R.nearPeds)distance=pedestrianClearanceDistance(current.x,current.y,ux,uy,distance,R.nearPeds(current.x+ux*.35,current.y+uy*.35,.7));
       if(distance<desiredDistance)b.waitReason='crossing';
-      for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8)){
+      for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!!current.underground)){
         if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
         // Measure the lane gap along the shared tangent on bends. Using
         // only the follower heading can put the leader outside the lane.
@@ -2574,7 +2582,34 @@ const Drivers = (() => {
       return opacity<1?{...b,handoffOpacity:opacity,handoffPhase:'to-live'}:b;
     });
   }
-  const busPoseCache=new WeakMap();
+  const busPoseCache=new WeakMap(),busTunnelCache=new WeakMap();
+  // Clipped bus paths lack way IDs. Match the unshifted route, never the
+  // offset body, and require a close parallel road along the whole span.
+  function busTunnels(path){
+    if(busTunnelCache.has(path))return busTunnelCache.get(path);
+    const spans=[];
+    for(let i=1;i<path.pts.length;i++){
+      const a=path.pts[i-1],b=path.pts[i],dx=b[0]-a[0],dy=b[1]-a[1];
+      const len=Math.hypot(dx,dy);
+      if(!len)continue;
+      const x=a[0]+dx/2,y=a[1]+dy/2;
+      let best=null,dist=.16;
+      for(const s of StreetGeometry.nearby(x-.16,y-.16,x+.16,y+.16)){
+        if(!StreetGeometry.underground(s.r))continue;
+        const dot=(s.dx*dx+s.dy*dy)/len;
+        if((s.r.o?dot:Math.abs(dot))<.94)continue;
+        const d=StreetGeometry.distance(s,x,y);
+        if(d<dist){best=s;dist=d;}
+      }
+      if(!best)continue;
+      const last=spans.at(-1),start=path.cum[i-1];
+      if(last&&last.end===start)last.end=path.cum[i];
+      else spans.push({start,end:path.cum[i]});
+    }
+    const covered=spans.filter(q=>q.end-q.start>=.6);
+    busTunnelCache.set(path,covered);
+    return covered;
+  }
   // Shift only on straight stretches with room on the mapped road.
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
   const MAX_BUS_SHIFT=.19;
@@ -2704,6 +2739,11 @@ const Drivers = (() => {
     for(const f of [.75,.5,.25,0]){
       if(roadClear('bus',p.x,p.y,ang))break;
       p={x:x-uy*off*f,y:y+ux*off*f,ang,ux,uy};
+    }
+    for(const span of busTunnels(b.r)){
+      const depth=Math.min(s-span.start,span.end-s);
+      if(depth>=0)p.underground=true;
+      if(depth>-.36)p.portalDepth=Math.max(p.portalDepth??-Infinity,depth);
     }
     busPoseCache.set(b,{r:b.r,s,bay,world,rev,pose:p});
     return p;

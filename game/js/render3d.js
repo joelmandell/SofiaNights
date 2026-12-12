@@ -2155,6 +2155,29 @@ const Sofia3D = (() => {
       }
     }
     for(const s of StreetGeometry.nearby(x0,z0,x1,z1)){
+      if(StreetGeometry.underground(s.r)){
+        for(const [point,dir] of [[s.a,1],[s.b,-1]]){
+          const [x,z]=point;
+          if(x<x0||x>=x1||z<z0||z>=z1||!StreetGeometry.tunnelPortal(point))continue;
+          const frame=carFrame(x,z,s.dx*dir,s.dy*dir),w=s.w/2;
+          // A recessed opening and low retaining edges leave adjacent
+          // surface lanes clear even at tightly spaced split carriageways.
+          const colPortal=rgb('#484e54');
+          for(let i=0;i<6;i++){
+            const start=-.27+i*.05;
+            carBox(frame,start,start+.05,-w+.036,w-.036,.031,.034,shade(colPortal,1-i*.14));
+          }
+          for(const side of [-1,1]){
+            const v=side*(w-.027);
+            carBox(frame,-.29,.04,v-.023,v+.023,.03,.095,rgb('#9a9a94'));
+            for(let i=0;i<3;i++){
+              const u=-.27+i*.11;
+              carBox(frame,u,u+.047,v-.022,v+.022,.095,.102,rgb('#ffbe51'),.3);
+            }
+          }
+        }
+        continue;
+      }
       // Clip to this chunk, so long roads and construction invalidation never
       // depend on a different chunk's midpoint.
       const clipped=StreetGeometry.clip(s.a,s.b,x0,z0,x1,z1);
@@ -4402,11 +4425,17 @@ const Sofia3D = (() => {
     if(typeof Drivers!=='undefined'){
       for(const c of Drivers.fleet){
         const p=Drivers.place(c);if(!trafficVisible(p.x,p.y))continue;
+        if(p.underground){
+          const reach=VehicleGeometry.size(c.kind).l+.02;
+          const atEntry=c.s<reach&&c.prev&&!StreetGeometry.underground(c.prev.road);
+          const atExit=c.e.len-c.s<reach&&c.next&&!StreetGeometry.underground(c.next.road);
+          if(!atEntry&&!atExit)continue;
+        }
         const opacity=Drivers.carOpacity(c);
         if(opacity>0)road.push({actor:c,p,opacity,kind:c.kind||'sedan',distance:Math.hypot(p.x-cam.tx,p.y-cam.tz)});
       }
       for(const b of Drivers.visibleBuses){
-        const p=Drivers.placeBus(b);if(!trafficVisible(p.x,p.y))continue;
+        const p=Drivers.placeBus(b);if(p.portalDepth>=.36||!trafficVisible(p.x,p.y))continue;
         const opacity=Drivers.busOpacity(b);if(opacity>0)road.push({actor:b,p,opacity,kind:b.kind==='trolleybus'?'trolleybus':'bus',distance:Math.hypot(p.x-cam.tx,p.y-cam.tz)});
       }
     }
@@ -4418,10 +4447,26 @@ const Sofia3D = (() => {
       const {actor:a,p,kind}=q;
       const faded=q.opacity<.999,target=faded?fadeV:dynV,start=target.length;
       out=target;
+      const decals=decalV.length;
+      let depth=p.portalDepth;
       if(kind==='bus'||kind==='trolleybus'){
         busBody(p.x,p.y,p.ux??Math.cos(p.ang),p.uy??Math.sin(p.ang),a,selected.has(q),q.opacity);lastTraffic.buses++;
       }else{
         carBody(p.x,p.y,Math.cos(p.ang),Math.sin(p.ang),kind,a.col,a,selected.has(q));lastTraffic.meshes++;
+        // Let the ground occlude the car progressively under the portal.
+        // Match the incoming and outgoing pose at the shared edge endpoint.
+        const reach=VehicleGeometry.size(kind).l+.02;
+        const entry=p.underground?a.s<reach&&a.prev&&!StreetGeometry.underground(a.prev.road):
+          a.e.len-a.s<reach&&StreetGeometry.underground(a.next?.road);
+        const exit=p.underground?a.e.len-a.s<reach&&a.next&&!StreetGeometry.underground(a.next.road):
+          a.s<reach&&StreetGeometry.underground(a.prev?.road);
+        if(entry||exit)depth=entry?(p.underground?a.s:a.s-a.e.len):(p.underground?a.e.len-a.s:-a.s);
+      }
+      if(depth!=null){
+        const reach=VehicleGeometry.size(kind).l+.02;
+        const drop=.55*Math.max(0,Math.min(1,.5+.5*depth/reach));
+        for(let i=start+1;i<target.length;i+=10)target[i]-=drop;
+        for(let i=decals+1;i<decalV.length;i+=5)decalV[i]-=drop;
       }
       if(faded&&target.length>start){
         lastTraffic.fadeVertices+=(target.length-start)/10;
