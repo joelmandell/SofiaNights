@@ -340,7 +340,21 @@ const Drivers = (() => {
       if(cache.has(actor.kind))return sweepCacheGet(cache,actor.kind);
       const setback=event.sig&&event.setback>=.38&&typeof RailGeometry!=='undefined'?
         Math.max(event.setback,railSetback(event)):event.setback||0;
-      const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+setback)),high=Math.min(path.len,event.s+dim.l+.22),points=[];
+      const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+setback)),points=[];
+      const release=Math.min(path.len,event.s+dim.l+.22);
+      let high=release;
+      // A graph return may cross the opposing rail beyond the node.
+      // Keep the entire turn reserved until the rear leaves the track.
+      if(path.networkReturn&&event.sig&&setback>.6&&typeof RailGeometry!=='undefined'){
+        const limit=Math.min(path.len,release+5*dim.l);
+        for(let s=release;s<=limit;s+=.05){
+          const p=placeBus({...actor,s,bay:0}),rail=RailGeometry.nearest(p.x,p.y);
+          if(!rail||rail.d>dim.w+VehicleGeometry.size('tram').w+.06+
+            dim.l*Math.abs(p.ux*rail.uy-p.uy*rail.ux)){
+            high=s;break;
+          }
+        }
+      }
       const offsets=busLaneOffsets(path);
       // Full kerb travel only occurs next to a platform. Keep remote
       // junctions clear of the extra width reserved for docking.
@@ -420,12 +434,17 @@ const Drivers = (() => {
           }
         }
       }
-      // A turn onto shared track needs a longer reservation than this
-      // junction provides. Only protect exits that cross away from rail.
+      // Protect transverse turns and merges onto the outgoing track.
+      // Shared-track priority continues only for trams behind the bus.
       if(event.sig&&setback>.6&&typeof RailGeometry!=='undefined'&&
          !path.stops?.some(st=>st.s>=low&&st.s<=high)){
-        const exit=placeBus({...actor,s:high,bay:0}),rail=RailGeometry.nearest(exit.x,exit.y);
-        movement.railTurn=rail&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)<.75;
+        const exit=placeBus({...actor,s:release,bay:0}),rail=RailGeometry.nearest(exit.x,exit.y);
+        movement.railMerge=rail&&rail.d<=dim.w&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)>.9;
+        // An oblique crossing can run alongside the opposing rail
+        // before clearing it. Include the rear overhang at release.
+        movement.railExtension=high-release;
+        movement.railTurn=high>release||movement.railMerge||
+          rail&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)<.75;
       }
       return sweepCacheSet(cache,actor.kind,movement);
     }
@@ -814,7 +833,7 @@ const Drivers = (() => {
     const movement=vehicleMovement(actor,node,event);
     // A scheduled platform hold must last until the rear clears the box.
     // Unknown dwell, live feeds and stops inside the box keep the broad test.
-    const clearAt=remain+body+.22;
+    const clearAt=remain+body+.22+(movement?.railExtension||0);
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
@@ -822,7 +841,7 @@ const Drivers = (() => {
       if(event)actor.approachBlock='rail-crossing';
       return false;
     }
-    return claimJunction(actor,node,remain+body+.22,movement);
+    return claimJunction(actor,node,clearAt,movement);
   }
   function downstreamSpace(node,dx,dy,clearance,actor){
     // Clearance is measured to the entering vehicle's centre when its
@@ -2550,6 +2569,11 @@ const Drivers = (() => {
         return false;
       }
     }
+    // Only grant following protection after the entire group commits.
+    for(const e of group){
+      const claim=junctionOwners.get(junctionId(e.node));
+      if(claim?.movement?.railMerge)bus.railMergeEnd=claim.clearAt+2*body;
+    }
     return true;
   }
 
@@ -2612,12 +2636,12 @@ const Drivers = (() => {
   function tramCrossingRoom(current,distance,poseAt,tram=null){
     if(railTurns.size&&enteringRailTurn(current,distance,poseAt))return 0;
     if(tram&&railGaps.size&&holdsForCoach(current,distance,poseAt,tram))return 0;
-    for(const q of nearbyVehicles(current.x,current.y,.85+distance)){
+    for(const q of nearbyVehicles(current.x,current.y,1.1+distance)){
       if(q.kind!=='bus'||!q.actor.r?.pts)continue;
       const alignment=Math.cos(q.p.ang-current.ang);
       // A shared-track coach can be stopped at a signal before it owns
       // the junction. Compare progress on the common heading at bends.
-      const following=(q.actor.waitReason==='signal'||(tram?.previousLeader&&tram.previousLeader===q.actor.id))&&alignment>.95&&
+      const following=(q.actor.railMergeEnd>q.actor.distance||q.actor.waitReason==='signal'||(tram?.previousLeader&&tram.previousLeader===q.actor.id))&&alignment>.95&&
         (q.p.x-current.x)*(Math.cos(current.ang)+Math.cos(q.p.ang))+
         (q.p.y-current.y)*(Math.sin(current.ang)+Math.sin(q.p.ang))>0;
       let crossing=false;
@@ -2628,7 +2652,8 @@ const Drivers = (() => {
         if(rail&&rail.d<=VehicleGeometry.size(q.actor.kind).w&&
            Math.abs(rail.ux*Math.cos(q.p.ang)+rail.uy*Math.sin(q.p.ang))>.95){
           const exit=placeBus({...q.actor,s:q.actor.s+1.5,bay:0});
-          crossing=Math.cos(exit.ang-q.p.ang)<.85&&RailGeometry.nearest(exit.x,exit.y).d>.30;
+          crossing=q.actor.railMergeEnd>q.actor.distance||
+            Math.cos(exit.ang-q.p.ang)<.85&&RailGeometry.nearest(exit.x,exit.y).d>.30;
         }
       }
       if(!crossing&&(!q.actor.junctions?.size||Math.abs(alignment)>.65))continue;

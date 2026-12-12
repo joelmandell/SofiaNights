@@ -394,11 +394,15 @@ else assert(b.s>47&&other.s>79.2,'both services must leave the crossing');
 
 // Two westbound turns across southbound trams at Praga. The second
 // approaches at an angle that puts a padded corner outside the raw bounds.
-for(const [route,tram,s,railS,speed,vt] of [
+for(const [route,tram,s,railS,speed,vt,dir=1,returning=false] of [
  ['7:shape:k57ogu','tram:sim:TM55:1:2',47.209,60.82,.42,63.05],
- ['9:shape:1ar9uic','tram:sim:TM30:0:0',105.651,34.645,.378,100.5]
+ ['9:shape:1ar9uic','tram:sim:TM30:0:0',105.651,34.645,.378,100.5],
+ // A returning N4 merges onto the parallel track beside opposing TM32.
+ ['N4:shape:1kz5mom','tram:sim:TM32:0:2',1.8474,44.0196,.426,236.45,-1,true],
+ // A returning 7 must clear the oncoming rail beyond the ordinary box.
+ ['7:shape:k57ogu','tram:sim:TM30:0:1',1.85487,39.6,.402,272.45,-1,true]
 ]){
- new Function('assert','route','tram','s','railS','speed','vt',prefix+code+`
+ new Function('assert','route','tram','s','railS','speed','vt','dir','returning',prefix+code+`
 Drivers.update(.001,null);
 const b=Drivers.buses.find(b=>b.r.id===route);
 const t=Trams.__fleet().find(t=>t.id===tram);
@@ -406,10 +410,12 @@ Drivers.fleet.length=0;
 Drivers.buses.splice(0,Drivers.buses.length,b);
 Trams.__fleet().splice(0,Trams.__fleet().length,t);
 let held=0;
-Object.assign(t,{s:railS,speed,dir:1,bodySign:1,dwell:0});
+Object.assign(t,{s:railS,speed,dir,bodySign:dir,dwell:0});
+if(returning)b.r=b.r.returnPath;
 Object.assign(b,{s,bay:0,wait:0,stopProfileSpeed:b.v});
 Drivers.__indexVehicles();
-for(let i=0;i<180;i++){
+const extended=returning&&b.r.networkReturn;
+for(let i=0;i<(extended?220:180);i++){
  Trams.update(.05);
  const R={g:{vt:vt+i*.05},networkTrams:Trams.list(),nearPeds:()=>[]};
  Drivers.__tickOfflineBus(.05,R);
@@ -417,6 +423,6 @@ for(let i=0;i<180;i++){
  if(q.clearanceBlocked)held++;
  assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.01));
 }
-assert(held>0&&held<60&&b.s>s+2.5&&t.s>railS+2,'both vehicles must clear Praga');
-`)(assert,route,tram,s,railS,speed,vt);
+assert(held>0&&held<(extended?100:60)&&b.s>s+2.5&&(t.s-railS)*dir>2,'both vehicles must clear Praga');
+`)(assert,route,tram,s,railS,speed,vt,dir,returning);
 }
