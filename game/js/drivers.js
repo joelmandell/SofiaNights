@@ -165,8 +165,8 @@ const Drivers = (() => {
       if(signals.some(s=>Math.hypot(s.x-q.n.x,s.y-q.n.y)<(signalSource.kind==='osm'?.42:1.8)))continue;
       const s={x:q.n.x,y:q.n.y,source:signalSource.kind,dx:q.axis.dx,dy:q.axis.dy,offset:((q.n.x*13+q.n.y*7)%16+16)%16,heads:[]};
       for(const e of q.approaches){
-        const w=StreetGeometry.width(e.road)/2+.085;
-        s.heads.push({x:s.x-e.dx*.26-e.dy*w,y:s.y-e.dy*.26+e.dx*w,dx:e.dx,dy:e.dy});
+        const halfWidth=StreetGeometry.width(e.road)/2,w=halfWidth+.085;
+        s.heads.push({halfWidth,x:s.x-e.dx*.26-e.dy*w,y:s.y-e.dy*.26+e.dx*w,dx:e.dx,dy:e.dy});
       }
       q.n.signal=s;signals.push(s);
     }
@@ -316,7 +316,7 @@ const Drivers = (() => {
     if(actor.r&&event){
       let cache=busSweepCache.get(event);if(!cache){cache=new Map();busSweepCache.set(event,cache);}
       if(cache.has(actor.kind))return sweepCacheGet(cache,actor.kind);
-      const path=actor.r,low=Math.max(0,event.s-.55),high=Math.min(path.len,event.s+dim.l+.22),points=[];
+      const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+(event.setback||0))),high=Math.min(path.len,event.s+dim.l+.22),points=[];
       const offsets=busLaneOffsets(path);
       let lateral=BAY;
       for(let i=1;i<path.pts.length;i++){
@@ -382,7 +382,7 @@ const Drivers = (() => {
             halfWidth:width/2+dim.w+dim.l*sin,pad:bend+.005};
           // The axle bound covers this path only. Keep the broad test
           // when a return leg or extended rail approach is involved.
-          if(path.entryAngle==null&&path.exitAngle==null&&high<path.len&&(!event.sig||typeof RailGeometry==='undefined'||railSetback(event)+dim.l<=.55))
+          if(path.entryAngle==null&&path.exitAngle==null&&high<path.len&&(!event.sig||typeof RailGeometry==='undefined'||Math.max(event.setback||0,railSetback(event))+dim.l<=.55))
             movement.coachSweep=movement.coach;
         }
       }
@@ -2023,19 +2023,31 @@ const Drivers = (() => {
     const events=[];
     for(const light of path.lights){
       const heads=light.sig.heads;
-      if(heads.some(h=>h.dx*light.dx+h.dy*light.dy>.8)){
-        events.push({...light,node:light.sig});
-        continue;
+      // Projection at a shared vertex can select the outgoing road,
+      // including a valid head for the cross street. Use the incoming
+      // tangent when the vertex and a mapped approach both agree.
+      // Coupled controllers still require a jointly feasible phase plan.
+      const linked=path.lights.some(other=>other!==light&&Math.abs(other.s-light.s)<=2*VehicleGeometry.size(path.kind).l+.22);
+      const projected=heads.some(h=>h.dx*light.dx+h.dy*light.dy>.8);
+      if(light.d<1e-8&&(!projected||!linked)){
+        const i=path.cum.findIndex(s=>Math.abs(s-light.s)<1e-8);
+        if(i>0){
+          const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
+          const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
+          if(heads.some(h=>h.dx*dx+h.dy*dy>.99)){
+            // At a broad crossing, keep the coach nose outside the
+            // intersecting carriageway while it waits for its turn.
+            let setback=0;
+            if(!linked&&heads.length>=3)for(const h of heads){
+              if(Math.abs(dx*h.dx+dy*h.dy)>.55)continue;
+              if(h.halfWidth>=.38)setback=Math.max(setback,h.halfWidth);
+            }
+            events.push({...light,dx,dy,setback,node:light.sig});
+            continue;
+          }
+        }
       }
-      // A projection at a turn can land on the outgoing segment by
-      // roundoff. Recover a missing head only at an exact mapped vertex
-      // with a strongly aligned inbound road, never a nearby carriageway.
-      if(!(light.d<1e-8))continue;
-      const i=path.cum.findIndex(s=>Math.abs(s-light.s)<1e-8);
-      if(i<1)continue;
-      const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
-      const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
-      if(heads.some(h=>h.dx*dx+h.dy*dy>.99))events.push({...light,dx,dy,node:light.sig});
+      if(projected)events.push({...light,node:light.sig});
     }
     const local=new Map(),radius=.20;
     for(let i=1;i<path.pts.length;i++){
@@ -2390,7 +2402,8 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        const rail=event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1&&typeof RailGeometry!=='undefined'?railSetback(event):0;
+        const rail=event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1?
+          Math.max(event.setback||0,typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
         const committed=rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;

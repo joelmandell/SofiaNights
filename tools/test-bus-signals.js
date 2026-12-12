@@ -57,3 +57,34 @@ assert.match(draw,/side\*dim\.w\*\.72/,'Canvas indicators are offset beyond the 
 assert.match(draw,/u<0&&v<0/,'Canvas rear-left indicator does not clear the sprite trim seam');
 
 console.log('Bus lighting contracts passed:',{turns:['right','left','straight','reverse'],blockedBrake:true,resumeClearsBrake:true,canvasAndWebgl:true});
+
+// Both turning routes project onto an outgoing segment at the same
+// vertex. They must obey their own incoming heads and wait outside the
+// other coach's swept footprint, including the rear of the turn.
+const pair=['76:shape:13v2x6c','280:shape:1wvya6g'].map(id=>{
+  const r=Drivers.__busRoutes().find(r=>r.id===id);
+  const event=Drivers.__busJunctionEvents(r).find(e=>e.node.x===78.2&&e.node.y===58.25);
+  return {r,event,kind:'bus',id,dir:1,v:.5,bay:0,wait:0};
+});
+Drivers.fleet.length=0;
+for(const [i,b] of pair.entries()){
+  const e=b.event,other=pair[1-i];
+  assert(i===0?e.dx<-.7&&e.dy<-.69:e.dx<-.92&&e.dy>.37);
+  const green=t=>Drivers.phase(e.sig,e.dx,e.dy,t).green;
+  R.g.vt=i===0?8:0;
+  assert(!green(R.g.vt));
+  assert(Drivers.phase(other.event.sig,other.event.dx,other.event.dy,R.g.vt).green);
+  Drivers.buses.splice(0,Drivers.buses.length,b);
+  b.s=e.s-1;
+  for(let j=0;j<40;j++)Drivers.__tickOfflineBus(.05,R);
+  assert.equal(b.waitReason,'signal');
+  const held=Drivers.placeBus(b);
+  for(let j=-100;j<=100;j++){
+    const passing=Drivers.placeBus({...other,s:other.event.s+j*.01});
+    assert(!Drivers.__vehicleFootprintsOverlap('bus',held,'bus',passing,.01),'clipped stopped '+b.id);
+  }
+  R.g.vt=i===0?0:8;
+  for(let j=0;j<65;j++)Drivers.__tickOfflineBus(.05,R);
+  assert(b.s>e.s+.56,'failed to clear on green');
+  Drivers.__releaseJunction(b);
+}
