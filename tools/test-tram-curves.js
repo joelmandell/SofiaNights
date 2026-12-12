@@ -178,6 +178,21 @@ for(const route of Trams.routes)for(const path of route.paths){
  if(stop)macedonia.push({path,s:stop.s});
 }
 assert.equal(macedonia.length,12);
+// The two variants west of the platform turn at different distances.
+// The common portion should contribute just one rail and wire per side.
+for(const y of [40,40.25]){
+ const leads=[6.75,7].map(x=>RailGeometry.runningSegment([x,y],[8.75,y]).run);
+ for(const side of [-1,1]){
+  const segments=leads.map(run=>{
+   const {pts}=run.bend[side>0?1:0];
+   return pts.slice(-2);
+  });
+  assert.deepEqual(segments[0],segments[1]);
+  const [a,b]=segments[0];
+  const at=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<1e-6;
+  assert.equal(rails.filter(e=>at(e.a,a)&&at(e.b,b)||at(e.a,b)&&at(e.b,a)).length,1);
+ }
+}
 for(const {path,s} of macedonia)for(const dir of [-1,1]){
  const p=Trams.__pointAt(path,s,dir);
  for(const other of macedonia){

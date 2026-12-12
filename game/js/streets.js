@@ -459,11 +459,45 @@ const RailGeometry = (() => {
         if(!paired.has(key))paired.set(key,{e:a.e,approach:true});
         a.run=paired.get(key);
       }
+      // Near a platform, overlapping short variants share a straight
+      // lead before diverging. Keep enough length for the outer turnout.
+      if(short.length>1&&short.every(a=>Math.abs(a.e.dx*short[0].e.dx+a.e.dy*short[0].e.dy)>.9999)){
+        const len=Math.min(...short.map(a=>a.e.len));
+        for(const {run,end,sign} of short){
+          const m=Math.hypot(dx,dy),dir=(end?-1:1)*sign;
+          run.lead={end,len:len*.5,dx:dx*dir/m,dy:dy*dir/m};
+        }
+      }
       for(const {run,end,sign} of arms){
         if(short.length&&run.mate)run.mate.half=Math.max(run.mate.half,.205);
         (run.joins??=[])[end]={x:x/arms.length,y:y/arms.length,nx:-dy*scale*sign,ny:dx*scale*sign};
       }
     }
+  }
+  // Sample each approach once. The existing bend lookup then uses
+  // distance along these same rendered segments for both directions.
+  function approachBend(run){
+    const {e,joins,lead}=run,bend=[];
+    const reverse=lead.end===1;
+    for(const side of [-1,1]){
+      const endpoint=(p,j)=>j?[j.x+side*j.nx,j.y+side*j.ny]:p;
+      const a=endpoint(e.a,joins[0]),b=endpoint(e.b,joins[1]);
+      const from=reverse?b:a,to=reverse?a:b;
+      const {dx,dy,len:start}=lead;
+      const pts=[from],cum=[0];
+      if(start)pts.push([from[0]+start*dx,from[1]+start*dy]);
+      for(let i=1;i<turnoutSteps;i++){
+        const u=i/turnoutSteps,s=start+(e.len-start)*u,blend=u*u*(3-2*u);
+        pts.push([from[0]+s*dx+blend*(to[0]-from[0]-e.len*dx),
+                  from[1]+s*dy+blend*(to[1]-from[1]-e.len*dy)]);
+      }
+      pts.push(to);
+      if(reverse)pts.reverse();
+      for(let i=1;i<pts.length;i++)
+        cum.push(cum.at(-1)+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+      bend.push({pts,cum});
+    }
+    Object.assign(run,{bend,from:0,to:1});
   }
   function runningTracks(){
     if(tracks)return tracks;
@@ -531,6 +565,7 @@ const RailGeometry = (() => {
     platformBend();
     garibaldiBend();
     throughRails();
+    for(const run of paired.values())if(run.lead)approachBend(run);
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);
