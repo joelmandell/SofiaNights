@@ -284,6 +284,14 @@ const Trams = (() => {
       if(room<travel-1e-8)tr.clearanceBlocked=true;
       travel=room;
     }
+    if(typeof Drivers!=='undefined'&&Drivers.tramCrossingRoom&&travel>0){
+      const room=Drivers.tramCrossingRoom(tr.sweepFrom,travel,d=>{
+        const q=pointAt(tr.path,tr.s+d*tr.dir,tr.dir);
+        return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
+      });
+      if(room<travel-1e-8)tr.clearanceBlocked=true;
+      travel=room;
+    }
     if(typeof Drivers!=='undefined'&&Drivers.liveRoadClearance&&travel>0){
       const p=before,ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
       const safe=Drivers.liveRoadClearance('tram',{x:p.x,y:p.y,ang},travel,d=>{

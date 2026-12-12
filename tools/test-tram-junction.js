@@ -55,3 +55,44 @@ for(let step=1;step<=1420;step++){
 assert(coach.s>47.62,'route 200 trapped at Vasil Levski');
 console.log('Van and route 200 cleared the tram crossing');
 `)(assert);
+
+// A terminal steering adjustment on trolleybus 2 must not turn a
+// straight crossing farther up the route into a broad turning circle.
+new Function('assert',prefix+code+`
+Drivers.update(.05,null);
+const bus=Drivers.buses.find(b=>b.r.id==='2:shape:1b6pae2');
+const event=Drivers.__busJunctionEvents(bus.r).find(e=>e.node.x===50.97&&e.node.y===70.1);
+assert(Number.isFinite(bus.r.exitAngle));
+const sweep=Drivers.__vehicleMovement(bus,event.node,event).coach;
+assert(sweep);
+const {l,w}=VehicleGeometry.size(bus.kind),dx=Math.cos(sweep.ang),dy=Math.sin(sweep.ang);
+for(let i=0;i<=120;i++)for(const bay of [0,.5,1]){
+ const p=Drivers.placeBus({...bus,s:event.s-.55+1.11*i/120,bay});
+ for(const x of [-l,l])for(const y of [-w,w]){
+  const u=p.x-sweep.x+x*p.ux-y*p.uy,v=p.y-sweep.y+x*p.uy+y*p.ux;
+  assert(Math.abs(u*dx+v*dy)<=sweep.halfLength+sweep.pad);
+  assert(Math.abs(v*dx-u*dy)<=sweep.halfWidth+sweep.pad);
+ }
+}
+const terminal={...event,s:bus.r.len-.08};
+assert(!Drivers.__vehicleMovement(bus,terminal.node,terminal).coach);
+const entering={...bus,r:{...bus.r,entryAngle:1.2}};
+assert(!Drivers.__vehicleMovement(entering,event.node,{...event,s:.05}).coach);
+`)(assert);
+
+// A coach still clearing an owned crossing must have room to leave
+// even if a platform dwell ends before it gets through.
+new Function('assert',prefix+code+`
+const origin={x:-10,y:-10,ang:0},at=d=>({...origin,x:origin.x+d});
+const coach={r:{pts:[]}},cross={x:-9.18,y:-10,ang:Math.PI/2};
+Drivers.__moveIndexedVehicle(coach,'bus',cross);
+const movement={coach:cross,segments:[[cross,cross]],radius:.4};
+assert(Drivers.__claimJunction(coach,cross,1,movement));
+const room=Drivers.tramCrossingRoom(origin,.1,at);
+assert(room>0&&room<.1);
+assert(!Drivers.__vehicleFootprintsOverlap('tram',at(room),'bus',cross,.06));
+assert.equal(Drivers.tramCrossingRoom(at(room),.02,d=>at(room+d)),0);
+Drivers.__moveIndexedVehicle(coach,'bus',{...cross,y:-9});
+assert.equal(Drivers.tramCrossingRoom(origin,.1,at),.1);
+Drivers.__releaseJunction(coach);
+`)(assert);

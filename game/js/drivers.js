@@ -344,7 +344,11 @@ const Drivers = (() => {
       // chord between successive axle/vertex crossings. The chord varies
       // linearly there, so endpoint directions bound every intermediate
       // heading in a forward cone. Include raw road fallback tangents.
-      if(!path.turnAngles&&path.entryAngle==null&&path.exitAngle==null){
+      // placeBus applies terminal headings only on the first or last
+      // segment. A join elsewhere on the route cannot rotate this sweep.
+      const entryJoin=path.entryAngle!=null&&low<=path.cum[1];
+      const exitJoin=path.exitAngle!=null&&high>=path.cum.at(-2);
+      if(!path.turnAngles&&!entryJoin&&!exitJoin){
         const [a,b]=chord,dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
         const axle=dim.l*.62;
         let angle=0;
@@ -374,7 +378,7 @@ const Drivers = (() => {
             halfWidth:width/2+dim.w+dim.l*sin,pad:bend+.005};
           // The axle bound covers this path only. Keep the broad test
           // when a return leg or extended rail approach is involved.
-          if(high<path.len&&(!event.sig||typeof RailGeometry==='undefined'||railSetback(event)+dim.l<=.55))
+          if(path.entryAngle==null&&path.exitAngle==null&&high<path.len&&(!event.sig||typeof RailGeometry==='undefined'||railSetback(event)+dim.l<=.55))
             movement.coachSweep=movement.coach;
         }
       }
@@ -2138,6 +2142,31 @@ const Drivers = (() => {
     return true;
   }
 
+  // A reserved bus can be delayed by a queue after entering the tracks.
+  // Leave more than the coach's .06 clearance so it can still depart.
+  function tramCrossingRoom(current,distance,poseAt){
+    for(const q of nearbyVehicles(current.x,current.y,.85+distance)){
+      if(q.kind!=='bus'||!q.actor.junctions?.size||!q.actor.r?.pts)continue;
+      if(Math.abs(Math.cos(q.p.ang-current.ang))>.65)continue;
+      let crossing=false;
+      for(const id of q.actor.junctions){
+        const claim=junctionOwners.get(id);
+        if(claim?.actor!==q.actor||!claim.movement?.coach||claim.clearAt==null||
+           (q.actor.distance||0)>=claim.clearAt)continue;
+        if(Math.hypot(claim.node.x-q.p.x,claim.node.y-q.p.y)<.8){crossing=true;break;}
+      }
+      if(!crossing)continue;
+      if(vehicleFootprintsOverlap('tram',current,'bus',q.p,.075))continue;
+      const n=Math.ceil(distance/.01);
+      for(let i=1;i<=n;i++){
+        if(vehicleFootprintsOverlap('tram',poseAt(distance*i/n),'bus',q.p,.075)){
+          distance=distance*(i-1)/n;
+          break;
+        }
+      }
+    }
+    return distance;
+  }
   function tramClearance(kind,current,distance,R,poseAt){
     if(!R?.networkTrams?.length||distance<=0)return distance;
     const B=VehicleGeometry.size(kind),T=VehicleGeometry.size('tram');
@@ -2533,7 +2562,7 @@ const Drivers = (() => {
     get visibleBuses(){return visibleBuses();},
     diagnostics,identityDiagnostics,
     nearbyVehicles,
-    liveRoadClearance,refreshVehicleIndex:indexVehicles,
+    tramCrossingRoom,liveRoadClearance,refreshVehicleIndex:indexVehicles,
     get parkingBays(){return [...parkingByEdge.values()];},
     reservePedestrianCrossing, updatePedestrianCrossing, recoverPedestrianCrossing, pedestrianRecoveryStepClear, passengerMovingOutward, reservePassengerPath, pedestrianClaimBlocksVehicle, pedestrianClaimBlocksTram,
     get routes() { return busRoutes ? busRoutes.length : 0; },
