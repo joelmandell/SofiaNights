@@ -5015,3 +5015,20 @@ These are focused Chromium/SwiftShader and CPU contract results, not a full
 phase gate or Android device measurement. The beta.12 release remains the
 latest published build. Phase 3 startup overlaps and the other phase gates
 remain open; no new APK or phase release was made.
+
+#### Phase 3 coordinate and time unit contract (12 December 2026; partial)
+
+Refreshed the live Phase 3 issue and current-source audit. Added
+`docs/phase-3-results.md` coordinate, vehicle-extent, clock, speed and ETA unit
+notes and a maintained `tools/test-traffic-units.js` regression in both quality
+and signed-release contract workflows. The unit test passed with 25 m/tile,
+bus half-extents .34×.095 tile, tram half-extents .64×.145 tile, a sampled
+bus speed of .62 tile/s (15.5 m/s after conversion), .1 visual seconds without
+changing `Game.t`, and one `endTurn()` advancing the calendar by 20 game
+seconds. `node tools/test-live.js`, `node tools/test-traffic.js`, version
+verification, syntax checks and `git diff --check` passed. The full traffic
+contract still records 9,156 bus and 5,760 car road-clear samples, zero off-
+road samples, and 83 unmatched bus route runs (50 board-edge, 33 interior).
+This closes the documentation/unit-boundary slice only; no topology audit,
+trajectory proof or Phase 3 completion is claimed. The 127 startup overlap
+pairs remain open, and no APK/version bump was made.

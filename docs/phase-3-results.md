@@ -15,6 +15,58 @@ snapshot, not a phase sign-off.
 - The current quality workflow CPU block (78 commands) and browser visual block (17 commands) passed on the beta 4 source. `tools/test-game.py`: 201 passed, 0 failed, no page errors. A controlled nine-stage Chromium live handoff run also passed. All screenshots and detailed records are linked in `docs/living-sofia-progress.md` under the beta 4 entry.
 - Browser runs used Chromium/SwiftShader. No Android emulator was run for beta 4, and no device FPS, traffic stress safety or phase completion is claimed.
 
+## Coordinate, geometry and time units (current source audit)
+
+The production convention is continuous simulation `(x, y)` in **tiles**;
+`GRID = 96`, each tile represents **25 m**, and geographic conversion is
+WGS84 through `geoToTile` / `tileToGeo`. Road route points, graph edge lengths,
+vehicle route distance, lane offsets, stop distances, and `StreetGeometry`
+queries use tiles. The integer board arrays are occupancy/reservation masks;
+continuous street and rail paths remain the physical geometry.
+
+`VehicleGeometry.size(kind).l` and `.w` are **center-to-edge half-extents in
+tiles** used by the oriented rectangle collision checks. For example, a bus is
+`l=.34`, `w=.095`, while a tram is `l=.64`, `w=.145`. `.h` is a vertical
+presentation dimension, not another road half-extent. The imported/procedural
+body height also applies `WorldScale.vehicleHeightFactor` and profile styling;
+that art is intentionally enlarged and must not be used as geographic
+vehicle length. Shared collision/clearance entry points are
+`VehicleGeometry.contains`, `intersectsDisc`, `roadClear`,
+`StreetGeometry.carriageway`, `StreetGeometry.width`, and the indexed
+`StreetGeometry.custom` / `game.road` checks. `roadClear` samples a 3×3 set of
+oriented footprint points; it is not by itself a continuous swept-body proof.
+
+Simulation values use these distinct clocks:
+
+- `Game.vt` is visual/simulation time in seconds. The main RAF caps each frame
+  to 0.1 s. Drivers then subdivides an update into at most 0.05 s steps and
+  bounds one call's catch-up to 5 s; this is neither UTC nor the economy clock.
+- `Game.t` is the turn-owned in-game calendar measured in game seconds. One
+  `endTurn()` adds `TURN_SEC` (20 seconds); `dayTime()` maps 420 game seconds
+  to a game day. Ordinary visual updates do not advance it.
+- GTFS header and observation timestamps are Unix UTC milliseconds after
+  protobuf seconds are converted. `Date.now()` freshness, playback and
+  cancellation deadlines are milliseconds. These timestamps never advance
+  `Game.t` or vehicle movement directly.
+
+Car `v` / `speed`, bus `v`, and simulated tram `Trams.SPEED` are **tiles per
+visual simulation second**. Convert to metres per second only when presenting
+or comparing against metre-based observations (`metresPerTile × tiles/s`).
+GTFS-RT `VehiclePosition.speed` is **metres per second**. Live bus ETA converts
+remaining route tiles to metres before dividing by its bounded live speed;
+simulated tram ETA divides tile distance by its tile/second speed. The current
+live ETA is a conservative fixture estimate with fixed dwell/margin terms, not
+a measured Sofia arrival guarantee. No car acceleration value is exposed as a
+physical SI acceleration: its per-step speed relaxation coefficients are
+simulation tuning parameters.
+
+`node tools/test-traffic-units.js` now checks the tile/metre round trip,
+collision half-extents, a sampled simulated-bus speed conversion, and the
+separation of visual seconds from the 20-second turn calendar. It is included
+in both quality and signed-release contract workflows. This documents current
+semantics; it does not claim that every OSM/GTFS topology or vehicle trajectory
+has been audited or proven safe.
+
 ## Phase 3 work verified at this checkpoint
 
 The existing branch provides the directed road graph, simulated cars/buses/trams,
