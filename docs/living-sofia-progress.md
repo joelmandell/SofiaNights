@@ -6883,3 +6883,22 @@ Seed 0 line 7 still waits 217s at the new line with junction and signal
 delays. N4 has no clear rightward road offset in the sampled approach
 (dist/pragabus/width.js). Investigate shared-track occupancy and exit
 availability. No release or sign-off.
+
+### Phase 3 shared-track departure (5f3deb4)
+
+At Praga, N4 had 101 clearance violations in the staged TM32 encounter.
+The 320-step test now checks the actual red hold, junction ownership and
+departure without contact. Only a simulated tram following a turning bus
+on the track records its leader. The bus can request a free green before
+new car arrivals. Broad yielding trials produced 294s tram delays and
+were discarded. Inspected six Chromium frames including the departure
+with other cars at dist/coachfirst/view.jpg. No page errors. All 108
+contracts passed in dist/coachfirst/contracts.
+
+Four 300s runs vs pragadiag: bus/tram 2342 to 2309, car/tram 5909 to
+5883, tram/tram 5751 to 5737, bus/bus 867 to 861. Car/car 719 to 745,
+car/bus 982 to 993, long on-road holds 154 to 155. Bus travel fell
+47857 to 47692, departures 1427 to 1428. Zero off-road samples and
+longest tram clearance hold unchanged at 10.15s. No N4 hold over 60s
+at the Praga approach. Through buses, mixed contacts and prolonged
+queues remain open. No sign-off or release.
