@@ -6140,3 +6140,23 @@ Open regressions include car/bus 3662 to 3758, bus/bus 2807 to 2908,
 car/tram 7784 to 7954 and bus/tram 3274 to 3386. Junction clears fell from
 8351 to 8263. Next investigate residual contacts around (10,40) and (60,80)
 and mixed traffic clearance. Phase 3 stays open. No new release.
+
+#### Phase 3 western tram corridors, 12 December 2026, 1067b22
+
+Allowed a shared endpoint on otherwise separated parallel routes. Increased
+turnout tessellation after a TM51 sample exceeded the .002 tile rail alignment
+limit. Checked both running directions before shifting a berth, correcting
+TM58 clearance at Macedonia Square. Added TM32 and TM23/TM40 passing tests.
+
+All 108 Node workflow tests passed in dist/west/contracts. The curve test
+checked 24,374 paired samples. Reviewed dist/west/a.png through d.png in
+offline Chromium. TM23 and TM40 passed on separate rails without body overlap
+in the staged scene. No page errors. Closely spaced turnout textures still
+show striping and need inspection.
+
+Four 300-second runs (0, 1, 5170, 8099) in dist/corridor/west-*.json versus
+pairedsignal reduced tram/tram overlap samples from 16240 to 15176, car/tram
+7954 to 7676, bus/tram 3386 to 3264 and bus/bus 2908 to 2787. Junction clears
+rose 8263 to 8337 with zero off-road samples. Car/car rose 1883 to 2051,
+car/bus 3758 to 3877 and 60-second coach holds 159 to 168. Phase 3 remains
+open, especially curved segments near (60,80) and road queues. No release.
