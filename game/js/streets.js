@@ -293,6 +293,58 @@ const RailGeometry = (() => {
   const keyOf=p=>Math.round(p[0]*1000)+','+Math.round(p[1]*1000);
   let paired,tracks;
   const turnoutLength=3,turnoutSteps=18;
+  // UASG: the two quantized shapes touch at the platform. Fit an
+  // inferred double-track bend between the same approach and exit
+  // vertices. Match complete source chains so a data refresh cannot
+  // silently connect a different branch or capture a partial route.
+  function platformBend(){
+    const chains=[
+      [[58.5,78.25],[58.75,78.5],[58.75,79],[58.5,79.75],[58,80],[56.5,81],[56.25,81.25],[56.25,81.75]],
+      [[58.5,78.5],[58.5,79],[58.25,79.75],[58,80],[56.5,80.75],[56.25,81.5],[56,82]]
+    ];
+    const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=[];
+    for(const chain of chains){
+      const lengths=[0];
+      for(let i=1;i<chain.length;i++){
+        const key=[keyOf(chain[i-1]),keyOf(chain[i])].sort().join('|'),e=edges.get(key);
+        if(!e||paired.has(key))return;
+        lengths.push(lengths[i-1]+e.len);
+        parts.push({key,e,chain,lengths,i});
+      }
+    }
+    const paths=new Map();
+    for(const chain of chains){
+      const sides=[];
+      for(const side of [-1,1]){
+        const pts=[],cum=[0];
+        for(let i=0;i<=80;i++){
+          const p=bendPoint(chain,i/80,side);
+          if(i)cum.push(cum[i-1]+Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]));
+          pts.push(p);
+        }
+        sides.push({pts,cum});
+      }
+      paths.set(chain,sides);
+    }
+    for(const {key,e,chain,lengths,i} of parts){
+      const forward=e.ka===keyOf(chain[i-1]),len=lengths.at(-1);
+      const a=lengths[i-1]/len,b=lengths[i]/len;
+      paired.set(key,{e,bend:paths.get(chain),from:forward?a:b,to:forward?b:a});
+    }
+  }
+  function bendPoint(chain,u,side){
+    const v=1-u;
+    // Cubic controls follow the incoming diagonal and southern tangent.
+    const a=chain[0],b=chain.at(-1);
+    const x=58.5*v*v*v+3*59.7*v*v*u+3*56.1*v*u*u+56.125*u*u*u;
+    const y=78.375*v*v*v+3*79.9*v*v*u+3*80.1*v*u*u+81.875*u*u*u;
+    const dx=1.2*v*v-7.2*v*u+.025*u*u,dy=1.525*v*v+.4*v*u+1.775*u*u;
+    const f=Math.min(1,Math.min(u,v)*6),blend=f*f*(3-2*f);
+    const off=side*.26*blend/Math.hypot(dx,dy);
+    const end=u<.5?a:b;
+    return [x-dy*off+(1-blend)*(end[0]-(u<.5?58.5:56.125)),
+            y+dx*off+(1-blend)*(end[1]-(u<.5?78.375:81.875))];
+  }
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -356,10 +408,17 @@ const RailGeometry = (() => {
       }
       if(variant)paired.set(key,variant);
     }
+    platformBend();
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);
       if(!run){raw.push([e.a,e.b]);continue;}
+      if(run.bend){
+        if(!run.from||!run.to)for(const {pts} of run.bend){
+          for(let j=1;j<pts.length;j++)raw.push([pts[j-1],pts[j]]);
+        }
+        continue;
+      }
       // Include both turnout paths. The two sources share the same
       // central rails, so only draw their common section once.
       const taper=turnoutLength/(run.main?e.len:Math.min(e.len,run.mate.edge.len));
@@ -389,6 +448,17 @@ const RailGeometry = (() => {
     return tracks;
   }
   function trackPoint(run,t,side,straight=false){
+    if(run.bend){
+      const {pts,cum}=run.bend[side*(run.to-run.from)>0?1:0];
+      const s=(run.from+(run.to-run.from)*t)*cum.at(-1);
+      let i=0,j=cum.length-1;
+      while(i+1<j){
+        const m=(i+j)>>1;
+        if(cum[m]<=s)i=m;else j=m;
+      }
+      const f=(s-cum[i])/(cum[j]-cum[i]);
+      return [pts[i][0]+f*(pts[j][0]-pts[i][0]),pts[i][1]+f*(pts[j][1]-pts[i][1])];
+    }
     const {e,mate}=run;
     const x=e.a[0]+t*(e.b[0]-e.a[0]),y=e.a[1]+t*(e.b[1]-e.a[1]);
     if(run.main){

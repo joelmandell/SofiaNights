@@ -91,5 +91,34 @@ for(const [north,south] of [
  }
 }
 console.log({pairedSamples});
+// The UASG stop is on a tight curve. Test each stationary coach against
+// both opposing shapes, including a return trip on its own shape.
+const approaches=Trams.routes.find(r=>r.id==='TM23').paths;
+const footprint=p=>({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+let platforms=0;
+for(const r of Trams.routes)for(const path of r.paths){
+ const stop=path.stops.find(s=>s.n==='УАСГ');
+ if(!stop)continue;
+ platforms++;
+ for(const dir of [-1,1]){
+  const p=Trams.__pointAt(path,stop.s,dir);
+  assert(Math.hypot(p.x-stop.x,p.y-stop.y)<VehicleGeometry.size('tram').l);
+  for(const other of approaches){
+   const inbound=other.pts[0][1]>70;
+   const d=inbound===(path.pts[0][1]>70)?-dir:dir;
+   let last;
+   for(let i=0;i<=600;i++){
+    const q=Trams.__pointAt(other,inbound?13+i*.01:other.len-i*.01,d);
+    assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(q)),'UASG platform contact');
+    if(last){
+     assert(Math.hypot(q.x-last.x,q.y-last.y)<.011,'UASG jump');
+     assert(q.dx*last.dx+q.dy*last.dy>Math.cos(.03),'UASG snap');
+    }
+    last=q;
+   }
+  }
+ }
+}
+assert.equal(platforms,12);
 console.log({steps,maxTurnDegrees:maxTurn*180/Math.PI});
 `)(assert);
