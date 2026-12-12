@@ -3082,6 +3082,74 @@ const Drivers = (() => {
       return opacity<1?{...b,handoffOpacity:opacity,handoffPhase:'to-live'}:b;
     });
   }
+  // Only called when the transit panel opens. Match platform coordinates,
+  // never just the name shared by opposite directions. A return path
+  // carries simulated stop events but is not evidence for a live trip.
+  function roadArrivals(x,y,kind){
+    if(!busRoutes||typeof SOFIA_BUS_STOPS==='undefined'||!Number.isFinite(x)||!Number.isFinite(y))return null;
+    const fleet=visibleBuses().filter(b=>b.kind===kind&&!b.retired&&!b.transitionBlocked&&!b.layover);
+    const runs=busRoutes.filter(r=>r.kind===kind);
+    const key=p=>p.x+','+p.y;
+    const served=new Set(runs.flatMap(r=>r.stops.map(key)));
+    const liveRuns=new Map();
+    for(const r of runs){
+      const num=String(r.num);
+      if(!liveRuns.has(num))liveRuns.set(num,[]);
+      liveRuns.get(num).push(r);
+    }
+    let stop=null,distance=Infinity;
+    for(const st of SOFIA_BUS_STOPS){
+      if(!st.n||!served.has(key(st))||st.x<0||st.y<0||st.x>GRID||st.y>GRID)continue;
+      const d=Math.hypot(x-st.x,y-st.y);
+      if(d<distance){stop=st;distance=d;}
+    }
+    if(!stop)return null;
+    const rows=new Map();
+    for(const b of fleet){
+      if(!stop.nums.some(n=>String(n)===String(b.num)))continue;
+      const live=b.source==='live',stale=b.source==='stale';
+      let seconds=null;
+      if(live||stale){
+        if(!b.lineKnown)continue;
+        if(live&&Number.isFinite(b.etaBearing)&&!b.stopped&&Number.isFinite(b.speed)&&b.speed>0){
+          const matches=[];
+          for(const r of liveRuns.get(String(b.num))||[]){
+            const p=SofiaLive.project(r,b.x,b.y,b.etaBearing,true,true);
+            if(p)matches.push({r,s:p.s,ambiguous:p.ambiguous});
+          }
+          if(matches.length===1&&!matches[0].ambiguous){
+            const {r,s}=matches[0],targets=r.stops.filter(st=>key(st)===key(stop));
+            if(!targets.length||targets[0].s<s)continue;
+            if(targets.length===1){
+              const between=st=>st.s>s&&st.s<targets[0].s;
+              const estimate=SofiaLive.conservativeEta(targets[0].s-s,b,r.stops.filter(between).length);
+              if(Number.isFinite(estimate))seconds=estimate+16*r.lights.filter(between).length;
+            }
+          }
+        }
+      }else{
+        if(b.dir!==1||!b.r||!Number.isFinite(b.s))continue;
+        const targets=b.r.stops.filter(st=>key(st)===key(stop));
+        if(!targets.length)continue;
+        const target=targets[0],remaining=target.s-b.s;
+        const here=b.wait>0&&b.r.stops[b.stop]===target;
+        if(remaining<=1e-6&&!here)continue;
+        if(here)seconds=0;
+        else if(targets.length===1&&Number.isFinite(b.v)&&b.v>0&&(!b.waitReason||b.waitReason==='dwell')){
+          const between=st=>st.s>b.s&&st.s<target.s;
+          const signals=busJunctionEvents(b.r).filter(e=>e.sig&&between(e)).length;
+          const stops=b.r.stops.filter(between).length;
+          // Budget a full signal cycle and maximum passenger dwell.
+          seconds=Math.ceil(remaining/b.v+(b.wait||0)+16*signals+9*stops+(stops+1)*BUS_RAMP_SECONDS);
+        }
+      }
+      const old=rows.get(String(b.num));
+      if(!old||seconds!==null&&(old.seconds===null||seconds<old.seconds))
+        rows.set(String(b.num),{num:b.num,seconds,live,stale,observedAt:b.observedAt});
+    }
+    const eta=[...rows.values()].sort((a,b)=>(a.seconds??Infinity)-(b.seconds??Infinity)).slice(0,4);
+    return {stop,eta};
+  }
   const busPoseCache=new WeakMap();
   // Shift only on straight stretches with room on the mapped road.
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
@@ -3276,7 +3344,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, trafficSnapshot, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, trafficSnapshot, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },

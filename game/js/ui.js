@@ -9,7 +9,9 @@ function transitEtaRow(e) {
   const valid = Number.isFinite(e.seconds) && e.seconds >= 0;
   const rounded = valid ? (e.seconds === 0 ? 0 : Math.ceil(e.seconds / 5) * 5) : null;
   const time = valid ? (rounded < 60 ? rounded + ' s' : Math.ceil(rounded / 60) + ' min') : T('transit_eta_unavailable');
-  const source = T(e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate');
+  const age=(e.live||e.stale)&&Number.isFinite(e.observedAt)?
+    ' · '+T('transit_fix_age',{n:Math.max(0,Math.floor((Date.now()-e.observedAt)/1000))}):'';
+  const source = T(e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const line = `${T('trams_line')} ${escape(e.num)}`;
@@ -148,14 +150,22 @@ const UI = {
       return `<div class="tram-line"><span class="tram-no">${r.num}</span>` +
         `<span class="tram-name"><b>${r.name}</b>${stops} ${T('trams_stops')}</span></div>`;
     }).join('');
-    /* the nearest platform to the middle of the city, and what is coming */
-    const here = Trams.nextAt(this.g ? (this.g.tramFocus || 48) : 48, 48, 60);
+    const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
+      this.r.screenToWorld(this.r.w/2,this.r.h/2));
+    const here=Trams.nextAt(focus.x,focus.y,60);
     const eta = here ? here.eta.map(transitEtaRow).join('') : '';
+    const stopName=name=>String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const platform=(mode,result,rows)=>result?
+      `<section class="transit-platform"><h3>${T('transit_'+mode)} · ${stopName(result.stop.n)}</h3>${rows||T('transit_eta_unavailable')}</section>`:'';
+    const arrivals=platform('tram',here,eta)+['bus','trolleybus'].map(kind=>{
+      const result=Drivers.roadArrivals(focus.x,focus.y,kind);
+      return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
+    }).join('');
     const head=live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>`:`<div class="wx-status">${T('trams_sim_note')}</div>`;
     this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
-      body: head + trafficSummary(Drivers.trafficSnapshot()) + (eta ? `<div class="m-sub" style="margin-top:10px">${here.stop.n}</div>${eta}` : '') +
+      body: head + trafficSummary(Drivers.trafficSnapshot()) + arrivals +
         `<div style="margin-top:8px">${lines}</div>` +
         `<div class="tram-attr">${st.attrib}</div>`,
       actions: [

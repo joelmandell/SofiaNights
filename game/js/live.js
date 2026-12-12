@@ -180,8 +180,8 @@ const SofiaLive = {
     });
     this.routeCache.set(key,paths);return paths;
   },
-  project(path,x,y,bearing=null,forward=false){
-    let best=null,score=Infinity;
+  project(path,x,y,bearing=null,forward=false,arrival=false){
+    let best=null,score=Infinity,firstPass=null,ambiguous=false;
     for(let i=1;i<path.pts.length;i++){
       const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
       if(len<.00001)continue;
@@ -189,9 +189,18 @@ const SofiaLive = {
       const px=a[0]+t*dx,py=a[1]+t*dy,d=Math.hypot(px-x,py-y);
       const dot=bearing===null?1:dx*Math.sin(bearing*Math.PI/180)-dy*Math.cos(bearing*Math.PI/180);
       if(forward&&dot<.15)continue;
+      // For an arrival, require a close directional match and reject
+      // repeated passes through the same point on a loop.
+      if(arrival){
+        if(d>=.16||dot<=.8)continue;
+        const s=path.cum[i-1]+t;
+        if(firstPass===null)firstPass=s;
+        else if(s-firstPass>.5)ambiguous=true;
+      }
       const cost=d+(bearing===null?0:(1-(forward?dot:Math.abs(dot)))*.16);
       if(cost<score){score=cost;best={s:path.cum[i-1]+t,x:px,y:py,d,dot};}
     }
+    if(best&&ambiguous)best.ambiguous=true;
     return best;
   },
   point(path,s,dir){
@@ -279,10 +288,15 @@ const SofiaLive = {
     }
     return result;
   },
-  conservativeEta(distance,vehicle,stops=0){
+  conservativeEta(distance,vehicle,stops=0,now=Date.now()){
+    // The feed header can advance while a vehicle has no new fix.
+    // Keep an old observation from implying a fresh arrival prediction.
+    if(vehicle.source==='stale'||vehicle.transitionBlocked)return null;
+    const age=Number.isFinite(vehicle.observedAt)?now-vehicle.observedAt:0;
+    if(age>this.MAX_AGE||age< -30000)return null;
     // Tiles are 25 m. Never use an optimistic instantaneous top speed.
     const speed=Math.max(2,Math.min(vehicle.kind==='tram'?6:5,vehicle.speed>0?vehicle.speed:5));
-    return Math.ceil(WorldScale.toMetres(distance)/speed+20+Math.max(0,stops)*20+(vehicle.stopped?15:0));
+    return Math.ceil(WorldScale.toMetres(distance)/speed+Math.max(20,age/1000)+Math.max(0,stops)*20+(vehicle.stopped?15:0));
   },
   apply(snapshot,now=Date.now()){
     const next=new Map(),coverage=new Set(snapshot.coverage),staged=[];

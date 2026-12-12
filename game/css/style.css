@@ -134,6 +134,9 @@ body.clean #tram-chip{display:none !important}
   background:#f2b53c;color:#191919;font-family:Unbounded,sans-serif;font-size:13px;font-weight:800}
 .tram-name{font-size:11.5px;line-height:1.35;color:rgba(251,243,228,.82)}
 .tram-name b{display:block;font-size:12px;color:var(--cream);font-weight:700;margin-bottom:1px}
+.modal:has(.transit-platform) h2{padding-right:36px}
+.transit-platform{margin-top:12px;font-size:12px;line-height:1.4}
+.transit-platform h3{margin:0 0 3px;font-size:13px;color:var(--gold);overflow-wrap:anywhere}
 .tram-stop{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;padding:4px 0;color:rgba(251,243,228,.8)}
 .tram-stop span{min-width:0;overflow-wrap:anywhere}
 .tram-stop b{max-width:48%;text-align:right;align-self:center;overflow-wrap:anywhere;color:var(--gold);font-family:Unbounded,sans-serif;font-size:11px}

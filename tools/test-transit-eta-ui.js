@@ -33,6 +33,8 @@ for(const lang of ['en','bg']){
   assert(simulated.includes('role="group"')&&simulated.includes('aria-label='),`${lang} simulated row lacks accessible group label`);
   const live=make({num:'18',seconds:20,live:true});
   assert(live.includes(T('transit_live_estimate'))&&live.includes(T('transit_about',{time:'20 s'})),`${lang} live-derived ETA is unlabeled: ${live}`);
+  const aged=vm.runInNewContext(`(${fn})`,{T,Date:{now:()=>61000}})({num:'18',seconds:50,live:true,observedAt:1000});
+  assert(aged.includes(T('transit_fix_age',{n:60}))&&!aged.includes('transit_fix_age'),'vehicle age missing');
   const stale=make({num:'18',seconds:35,stale:true});
   assert(stale.includes(T('transit_stale_estimate'))&&!stale.includes(T('transit_sim_estimate'))&&!stale.includes(T('transit_live_estimate')),`${lang} stale-position ETA was mislabeled: ${stale}`);
   const minute=make({num:'1',seconds:61,live:false});

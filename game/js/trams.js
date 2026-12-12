@@ -446,7 +446,7 @@ const Trams = (() => {
         const dot=tr.etaBearing===undefined?tr.dx*heading.dx+tr.dy*heading.dy:
           Number.isFinite(tr.etaBearing)?Math.sin(angle)*heading.dx-Math.cos(angle)*heading.dy:0;
         if(tr.transitionBlocked||!Number.isFinite(dot)||Math.abs(dot)<.15||match.car.d>.42){
-          eta.push({num:tr.num,seconds:null,live,stale});continue;
+          eta.push({num:tr.num,seconds:null,live,stale,observedAt:tr.observedAt});continue;
         }
         direction=dot>0?1:-1;
       }
@@ -455,7 +455,7 @@ const Trams = (() => {
         const stops=match.path.stops.filter(s=>s.s>Math.min(carS,stopS)&&s.s<Math.max(carS,stopS)).length;
         const dwell=along>.01?tr.dwellRemaining:0;
         const simulated=atSelected||along<=.01?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
-        eta.push({num:tr.num,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):simulated,live,stale});
+        eta.push({num:tr.num,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):simulated,live,stale,observedAt:tr.observedAt});
       }
     }
     eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));

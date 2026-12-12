@@ -93,6 +93,9 @@ async def run(out, baseline):
             await capture('01-starter-2d','#game')
             await pg.evaluate('__sn.UI.openTrams()')
             await pg.wait_for_timeout(300)
+            platforms=pg.locator('.modal-back .transit-platform')
+            assert await platforms.count()==3,'missing tram, bus or trolleybus platform'
+            assert await platforms.evaluate_all('(items)=>items.every(e=>e.scrollWidth<=e.clientWidth+1)'), 'transit estimates overflow'
             transit_rows=pg.locator('.modal-back .tram-stop')
             assert await transit_rows.count()>0,'transit panel has no arrival estimates'
             assert await transit_rows.first.get_attribute('aria-label'),'transit estimate lacks accessible source label'
