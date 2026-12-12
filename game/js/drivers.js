@@ -374,10 +374,11 @@ const Drivers = (() => {
       // chord between successive axle/vertex crossings. The chord varies
       // linearly there, so endpoint directions bound every intermediate
       // heading in a forward cone. Include raw road fallback tangents.
-      // placeBus applies terminal headings only on the first or last
-      // segment. A join elsewhere on the route cannot rotate this sweep.
-      const entryJoin=path.entryAngle!=null&&low<=path.cum[1];
-      const exitJoin=path.exitAngle!=null&&high>=path.cum.at(-2);
+      // placeBus blends the terminal heading for at most a quarter
+      // tile. Beyond that point it uses the raw tangent on the joining
+      // segment, which is already included in the bound below.
+      const entryJoin=path.entryAngle!=null&&low<=Math.min(.25,path.cum[1]);
+      const exitJoin=path.exitAngle!=null&&high>=Math.max(path.len-.25,path.cum.at(-2));
       if(!path.turnAngles&&!entryJoin&&!exitJoin){
         const [a,b]=chord,dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
         const axle=dim.l*.62;
@@ -2398,21 +2399,31 @@ const Drivers = (() => {
     bus.terminalHold=false;bus.bay=0;bus.dispatchWait=0;
   }
 
+  // At a rail terminal the next stop line can sit on the return track.
+  // Reserve the entire hairpin before leaving the first safe setback.
+  function busApproachSpan(events,index,b,body){
+    const first=events[index],exit=events[index+2];
+    if(b.dir===1&&b.r?.networkReturn&&first.sig&&!events[index+1]?.sig&&exit?.sig&&
+       exit.s-first.s>body*2+.22&&exit.s-first.s<2&&first.dx*exit.dx+first.dy*exit.dy<0&&
+       typeof RailGeometry!=='undefined'&&railSetback(first)>.045)return exit.s-first.s;
+    return body*2+.22;
+  }
+
   function closeSignalWindowClear(events,index,b,t){
     const first=events[index],body=VehicleGeometry.size(b.kind).l;
-    const secondLight=events[index+2];
+    const secondLight=events[index+2],span=busApproachSpan(events,index,b,body);
     const staggered=!first.sig&&events[index+1]?.sig&&secondLight?.sig&&
       secondLight.s-first.s<=body*2+.22&&b.dir===1&&b.r&&b.v>0&&
       (b.stopProfileSpeed??b.v)>=b.v-1e-8;
     for(let i=index+1;i<events.length;i++){
       const next=events[i],gap=next.s-first.s;
-      if(gap>body*2+.22)break;
+      if(gap>span)break;
       if(!next.sig)continue;
-      // At an uncontrolled entrance, staggered lights can turn green
+      // Staggered lights and the far signal on a rail hairpin can turn green
       // while the coach travels between stop lines. Only use this lead
       // for a continuous run through multiple controlled boxes. Each
       // actual stop line still checks the current phase before entry.
-      if(staggered&&!b.r.stops.some(st=>st.s>b.s&&st.s<=next.s+body+.22)){
+      if((staggered||span>body*2+.22)&&!b.r.stops.some(st=>st.s>b.s&&st.s<=next.s+body+.22)){
         const setback=Math.max(.045,railSetback(next));
         // The substep that crosses the line samples phase at its start.
         const arrival=Math.max(0,(next.s-body-setback-b.s)/b.v-.05);
@@ -2434,9 +2445,9 @@ const Drivers = (() => {
     const first=events[index],held=activeJunction(junctionId(first.node));
     if(held?.actor===bus)return true;
     if(!closeSignalWindowClear(events,index,bus,t)){bus.approachBlock='signal-window';return false;}
-    const group=[];
+    const group=[],span=busApproachSpan(events,index,bus,body);
     for(let i=index;i<events.length;i++){
-      const e=events[i];if(e.s-first.s>body*2+.22)break;
+      const e=events[i];if(e.s-first.s>span)break;
       if(!group.some(q=>junctionId(q.node)===junctionId(e.node)))group.push(e);
     }
     for(const e of group){

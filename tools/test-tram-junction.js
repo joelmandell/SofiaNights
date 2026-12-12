@@ -319,3 +319,40 @@ for(let i=0;i<320;i++){
 assert(held>20&&b.s>e.s+1&&t.s>start+2);
 assert(!t.yieldingTo);
 `)(assert);
+
+// Trolleybus 7 has finished steering off the terminal before its first signal.
+new Function('assert',prefix+code.replace('__busRoutes:', '__conflict:tramConflictsMovement,__busRoutes:')+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='7:shape:1w6o8rd');
+b.r=b.r.returnPath;
+const e=Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===50.97&&e.node.y===70.1);
+const movement=Drivers.__vehicleMovement(b,e.node,e),m=movement.coach;
+assert(m,'turning clearance persisted beyond terminal steering');
+const {l,w}=VehicleGeometry.size(b.kind);
+for(let i=0;i<=200;i++)for(const bay of [0,.5,1]){
+ const p=Drivers.placeBus({...b,s:e.s-.55+(l+.77)*i/200,bay});
+ for(const x of [-l,l])for(const y of [-w,w]){
+  const u=p.x-m.x+x*p.ux-y*p.uy,v=p.y-m.y+x*p.uy+y*p.ux;
+  assert(Math.abs(u*Math.cos(m.ang)+v*Math.sin(m.ang))<=m.halfLength+m.pad);
+  assert(Math.abs(v*Math.cos(m.ang)-u*Math.sin(m.ang))<=m.halfWidth+m.pad);
+ }
+}
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM23:1:0');
+const stop=tr.path.stops.find(q=>Math.abs(q.s-79.18)<.01);
+Object.assign(tr,{s:stop.s,dir:-1,dwell:5,at:stop});
+const tram=Trams.list().find(t=>t.id===tr.id);
+const conflict=changes=>Drivers.__conflict(e.node,movement,{networkTrams:[{...tram,...changes}]},2.5);
+assert(!conflict({}),'clear platform blocked trolleybus');
+assert(conflict({dwellRemaining:1}),'departing tram lost protection');
+assert(conflict({x:51.2,y:70.1}),'occupied crossing lost protection');
+Trams.__fleet().splice(0,Trams.__fleet().length,tr);
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(b,{s:.47883381887320187,bay:0,wait:0,stopProfileSpeed:b.v});
+const R={g:{vt:0},nearPeds:()=>[]};
+for(let i=0;i<500;i++){
+ R.g.vt=i*.05;Trams.update(.05);R.networkTrams=Trams.list();Drivers.__tickOfflineBus(.05,R);
+ const p=R.networkTrams[0];
+ assert(!Drivers.__vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'tram',{...p,ang:Math.atan2(p.dy,p.dx)}),'contact '+i)
+}
+assert(tr.s<stop.s-5&&b.s>4&&!b.retired,'both vehicles must clear the hairpin');
+`)(assert);
