@@ -46,6 +46,7 @@ def mat(name, colour, rough=.4, metal=0.0, coat=0.0, emit=None, strength=0.0):
 
 PAINT = mat('paint', (.80, .81, .83), rough=.28, metal=.15, coat=.7)
 GLASS = mat('glass', (.035, .045, .055), rough=.06, metal=.2, coat=.9)
+SIDE_GLASS = mat('side glass', (.10, .145, .17), rough=.20, metal=.08, coat=.45)
 TYRE = mat('tyre', (.035, .035, .04), rough=.85)
 RIM = mat('rim', (.60, .62, .65), rough=.30, metal=.95)
 CHROME = mat('chrome', (.78, .80, .83), rough=.18, metal=1.0)
@@ -151,6 +152,34 @@ def mirrors(y, z, x, colour=PAINT):
         box('mirror', (.10, .07, .07), (s * x, y, z), colour, bevel=.025)
 
 
+def side_windows(width, cabin, cabin_y, belt, roof):
+    """Lay two readable, flush panes on the tapered greenhouse sides."""
+    z0, z1 = belt + .075, roof - .12
+    if cabin < .8 or z1 <= z0:
+        return
+    x0 = (width - .20) * .5
+    x1 = x0 * .90
+    front = (cabin_y + .12, cabin_y + cabin * .5 - .14)
+    rear = (cabin_y - cabin * .5 + .14, cabin_y - .12)
+    for side in (-1, 1):
+        for label_, (y0, y1) in zip(('rear', 'front'), (rear, front)):
+            if y1 - y0 < .18:
+                continue
+            coords = []
+            for t, y in ((0, y0), (0, y1), (1, cabin_y + (y1-cabin_y)*.80),
+                         (1, cabin_y + (y0-cabin_y)*.80)):
+                z = z0 + (z1-z0)*t
+                x = side * (x0 + (x1-x0)*t + .002)
+                coords.append((x, y, z))
+            if side < 0:
+                coords.reverse()
+            mesh = bpy.data.meshes.new(label_ + ' side glass mesh')
+            mesh.from_pydata(coords, [], [(0, 1, 2, 3)])
+            mesh.materials.append(SIDE_GLASS)
+            pane = bpy.data.objects.new(label_ + ' side glass', mesh)
+            bpy.context.collection.objects.link(pane)
+
+
 # ---------------------------------------------------------------- the models
 def sedan(paint=PAINT, L=4.60, W=1.80, roof=1.40, cabin=1.80, cabin_y=-.30, boot=1.10, bonnet=1.60):
     """A three-box saloon: bonnet, a cabin set back, a boot, wheels half sunk."""
@@ -163,6 +192,7 @@ def sedan(paint=PAINT, L=4.60, W=1.80, roof=1.40, cabin=1.80, cabin_y=-.30, boot
     box('boot', (W - .10, boot, .12), (0, -L / 2 + boot / 2, belt + .02), paint, bevel=.07, segs=4)
     taper(box('glass', (W - .20, cabin, roof - belt + .04), (0, cabin_y, (roof + belt) / 2), GLASS,
                bevel=.09, segs=4), sx=.90, sy=.80)
+    side_windows(W, cabin, cabin_y, belt, roof)
     box('roof', (W - .34, max(.60, cabin - .46), .09), (0, cabin_y - .04, roof - .01), paint, bevel=.06, segs=4)
     for s in (-1, 1):
         box('bpillar', (.05, .12, roof - belt - .06), (s * (hw - .095), cabin_y - .04, belt + .22),
@@ -186,7 +216,7 @@ def sedan(paint=PAINT, L=4.60, W=1.80, roof=1.40, cabin=1.80, cabin_y=-.30, boot
     return L, W, roof
 
 
-def hatch(paint=PAINT, L=4.05, W=1.76, roof=1.46, cabin=2.25, cabin_y=-.36):
+def hatch(paint=PAINT, L=4.05, W=1.76, roof=1.46, cabin=2.25, cabin_y=-.36, spoiler=True):
     """A short tail: the cabin runs to the back and the roof carries a spoiler."""
     hw = W / 2
     belt = .94
@@ -196,12 +226,14 @@ def hatch(paint=PAINT, L=4.05, W=1.76, roof=1.46, cabin=2.25, cabin_y=-.36):
     box('bonnet', (W - .10, 1.15, .13), (0, L / 2 - .575, belt + .03), paint, bevel=.07, segs=4)
     taper(box('glass', (W - .20, cabin, roof - belt + .04), (0, cabin_y, (roof + belt) / 2), GLASS,
                bevel=.09, segs=4), sx=.90, sy=.86)
+    side_windows(W, cabin, cabin_y, belt, roof)
     box('roof', (W - .34, max(.60, cabin - .67), .09), (0, cabin_y - .06, roof - .01), paint, bevel=.06, segs=4)
     for s in (-1, 1):
         box('bpillar', (.05, .12, roof - belt - .06), (s * (hw - .095), cabin_y - .04, belt + .22),
             paint, bevel=.02)
     box('waist', (W + .005, L - 1.10, .05), (0, 0, belt + .01), TRIM, bevel=.01)
-    box('spoiler', (W - .32, .14, .05), (0, -L / 2 + .36, roof - .01), paint, bevel=.02)
+    if spoiler:
+        box('spoiler', (W - .32, .14, .05), (0, -L / 2 + .36, roof - .01), paint, bevel=.02)
     front, rear = L / 2 - .785, -L / 2 + .805
     wheel(hw - .02, front)
     wheel(-hw + .02, front)

@@ -4839,3 +4839,9 @@ browser report had no page errors, and I reviewed
 `dist/arrow-controls-visual/held-forward.png`. This web check does not reproduce
 the reported long pauses; no further speed increase was made. It is Chromium
 software-WebGL evidence only, not Android input measurement.
+
+#### Passenger vehicle form and glazing iteration (12 December 2026; Phase 2 incremental)
+
+Rebuilt the 16 production passenger, taxi and patrol GLBs from the maintained Blender source. The side window surfaces now sit flush on the greenhouse and the sedan profiles have distinct body/roof dimensions; the liftback uses long rear glass without the prior spoiler. Generated the Blender review gallery from the installed production manifest and inspected all three vehicle contact sheets plus close three-quarter sedan detail. The surfaces no longer protrude in the reviewed views, and the executive, compact and sport coupe silhouettes read as different profiles. Color evaluation is provisional because this Blender install uses the documented OCIO fallback.
+
+The focused Chromium run loaded an imported sedan and hatch (diagnostic counts showed each actual kind in the rendered fleet), but its canvas capture did not isolate the GL canvas reliably, so it is not counted as vehicle runtime visual approval. No Android/device claim is made. `node tools/phase2-inventory.js` found 76 distinct geometry IDs (28,192,908 bytes; 2,394–2,950 triangles); `node tools/test-vehicleassets.js`, `node tools/test-imported-actors.js`, `node tools/test-assets.js`, `node tools/test-traffic.js`, Python bytecode compilation and `git diff --check` passed. This is an incremental asset repair only; Phase 2 acceptance gates and Phases 3–6 remain open, with no phase release.
