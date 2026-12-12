@@ -1899,12 +1899,25 @@ const Drivers = (() => {
   // A clipped line can leave the board without a mapped return. End that
   // trip and admit a new departure only when its mapped entry is clear.
   function dispatchBus(ended,R){
+    const service=ended.servicePath;
+    let path=service;
     if(ended.recoveryReason){
-      const path=ended.servicePath,start=path.pts[0];
-      const edge=Math.min(start[0],start[1],GRID-start[0],GRID-start[1])<.02;
-      if(!edge&&!path.stops.some(st=>st.s<=.32))return null;
+      const entry=r=>{
+        const [x,y]=r.pts[0];
+        return Math.min(x,y,GRID-x,GRID-y)<.02||r.stops.some(st=>st.s<=.32);
+      };
+      // An interrupted service can have an interior origin with no
+      // platform. A reciprocal mapped run can still enter from the edge.
+      // Keep the slot and trip sequence on the original service.
+      if(!entry(service)){
+        const back=service.returnPath;
+        if(!back?.linkedRoute||back.returnPath!==service||back.kind!==service.kind||
+           back.num!==service.num||!entry(back))return null;
+        path=back;
+      }
     }
-    const bus=createBus(ended.servicePath,ended.slot,ended.trip+1);
+    const bus=createBus(service,ended.slot,ended.trip+1);
+    bus.r=path;
     const p=placeBus(bus),size=VehicleGeometry.size(bus.kind);
     const radius=Math.hypot(size.l,size.w);
     if(!roadClear(bus.kind,p.x,p.y,p.ang))return null;
@@ -1916,7 +1929,11 @@ const Drivers = (() => {
     if(R&&R.nearPeds&&R.nearPeds(p.x,p.y,radius+.12).some(q=>
       !q.gone&&q.state!=='inside'&&VehicleGeometry.intersectsDisc(bus.kind,q.x,q.y,.12,p.x,p.y,p.ang)))return null;
     if((R?.networkTrams||[]).some(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.dx)&&Number.isFinite(q.dy)&&vehicleFootprintsOverlap(bus.kind,p,'tram',{x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)})))return null;
-    if(ended.recoveryReason)bus.fadeInRemaining=BUS_EXIT_FADE_SECONDS;
+    if(ended.recoveryReason){
+      const node=pedestrianJunction(p.x,p.y);
+      if(node&&!claimJunction(bus,node,size.l+.22))return null;
+      bus.fadeInRemaining=BUS_EXIT_FADE_SECONDS;
+    }
     return bus;
   }
 

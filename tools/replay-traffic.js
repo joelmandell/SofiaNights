@@ -86,6 +86,13 @@ for(let step=0;step<seconds*20;step++){
   const row=busProgress.get(b.id)||{id:b.id,distance:0,held:0,longest:0};
   const distance=b.distance||0;
   row.held=distance===row.distance?row.held+.05:0;
+  // Preserve the total service hold metric. Split out inactive slots
+  // so an unfilled departure is distinguishable from a traffic queue.
+  const inactive=b.retired&&!b.transitionBlocked&&!(b.fadeRemaining>0);
+  row.inactive=(row.inactive||0)+(inactive ? .05 : 0);
+  row.onRoadHold=!inactive&&distance===row.distance?(row.onRoadHold||0)+.05:0;
+  row.longestOnRoad=Math.max(row.longestOnRoad||0,row.onRoadHold);
+  row.recovery=b.recoveryReason||b.lastRecoveryReason||null;
   row.longest=Math.max(row.longest,row.held);
   row.distance=distance;
   busProgress.set(b.id,row);
@@ -110,6 +117,8 @@ if(Object.values(railContacts).reduce((a,b)=>a+b,0)!==(totals['tram-tram']||0))t
 const trips=[...busProgress.values()];
 return {seconds,buses:{departures:trips.length,
  travelTiles:trips.reduce((n,b)=>n+b.distance,0),
+ inactiveSeconds:trips.reduce((n,b)=>n+b.inactive,0),
+ heldOnRoad60s:trips.filter(b=>b.longestOnRoad>=60-1e-8).length,
  held30s:trips.filter(b=>b.longest>=30-1e-8).length,
  held60s:trips.filter(b=>b.longest>=60-1e-8).length,
  longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,

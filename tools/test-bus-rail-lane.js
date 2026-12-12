@@ -2,6 +2,7 @@
 const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
+const interrupted=Drivers.buses.find(b=>b.id==='sim:bus:N4:shape:1kz5mom:1:0');
 const bus=Drivers.buses.find(b=>b.r.id==='N4:shape:q2hjsg');
 assert(bus,'N4 parallel track fixture');
 // Drive two trolleybuses in opposite directions on the same broad
@@ -94,5 +95,23 @@ Drivers.__tickOfflineBus(.05,null,lead(.17));
 assert.equal(follower.s,12,'stop for the edge of the leading coach');
 Drivers.__tickOfflineBus(.05,null,lead(.22));
 assert(follower.s>12,'clear neighbouring lane must not hold traffic');
+// N4's interrupted outbound run starts inside the board without a stop.
+// The paired service can depart at the opposite edge once it is clear.
+const service=interrupted.servicePath,back=service.returnPath;
+assert(back.linkedRoute&&back.returnPath===service&&back.pts[0][0]===0);
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,interrupted);
+Object.assign(interrupted,{retired:true,recoveryReason:'tramBlocked',fadeRemaining:0,dispatchWait:0});
+const entry=Drivers.placeBus({...interrupted,r:back,s:0,bay:0});
+const scene={networkTrams:[{x:entry.x,y:entry.y,dx:1,dy:0}],nearPeds:()=>[]};
+Drivers.__tickOfflineBus(.05,scene);
+assert.equal(Drivers.buses[0],interrupted,'occupied return entry admitted a new bus');
+scene.networkTrams=[];
+for(let i=0;i<100;i++)Drivers.__tickOfflineBus(.05,scene);
+const replacement=Drivers.buses[0];
+assert.equal(replacement.id,'sim:bus:N4:shape:1kz5mom:1:1');
+assert.equal(replacement.servicePath,service);
+assert.equal(replacement.r,back);
+assert(replacement.distance>1&&replacement.fadeInRemaining===0,'new N4 departure stalled');
 console.log('Coach passing, following and parallel rail clearance passed');
 `)(require('node:assert/strict'));
