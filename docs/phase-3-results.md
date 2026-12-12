@@ -265,3 +265,22 @@ The candidate's `node tools/test-traffic.js` and
 153 services are present at startup or that an off-board journey is modeled.
 The candidate is rejected; no production files changed. Startup overlap and
 safe, fully visible route dispatch remain open.
+
+### Greedy nearest-clear bus placement (12 December 2026; rejected)
+
+A local candidate scanned each route in 0.25-tile increments from the existing
+preferred spawn positions, selecting the nearest bus pose that did not overlap
+an already seeded bus. It found 153 road-clear poses with zero initial bus
+pairs; 151 buses shifted, with mean absolute shift 0.59 tiles and maximum 4.5
+tiles. This appeared to improve a single 300-second morning replay: car travel
+rose from 7,993.75 to 8,285.94 tiles, delay fell from 20,686.47 to 20,234.01
+seconds, and sampled bus-bus contact pairs fell from 938 to 663. It did not
+improve every demand period. At midday, car travel fell from 9,012.73 to
+8,859.06 tiles (-1.7%), delay rose from 13,489.29 to 13,781.43 seconds
+(+2.2%), cleared junctions fell from 1,857 to 1,827, and bus recovery reroutes
+rose from 84 to 230. All sampled car/bus poses remained on legal roads. The
+mixed traffic impact and increased bus rerouting fail the no-regression gate;
+the candidate and its temporary contract were removed. The production
+127-startup-overlap baseline is unchanged. The next attempt must coordinate
+shared-corridor service timing while preserving arrival/stop order, rather than
+move active vehicles independently.

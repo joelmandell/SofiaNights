@@ -4812,3 +4812,18 @@ The review-tool and ledger update is committed as `d5b6948` and pushed to `phase
 Measured Blender foot-bone trajectories in eight current production pedestrian GLBs. The planted-foot support interval implies a mean root advance of about 0.84 model units per full walk cycle. At the runtime mesh scale (.245, with the renderer's .96 factor), the corresponding cycle distance is .1976 tiles at standard actor height. The renderer previously advanced animation phase using .32 tiles per cycle, which exceeds the measured clip stride and can produce visible foot sliding. Runtime phase now uses the calibrated distance and scales with clamped actor height; `tools/test-pedestrian-gait.js` covers the mapping, full-cycle relation, invalid inputs and height bounds. The check is included in both quality and APK release workflows.
 
 The mobile-sized Chromium walk screenshot (`dist/visual/ped-gait-calibrated/phase2-walker-walk.png`) was visually inspected after the change; the walker remains connected and posed coherently. `node tools/test-pedestrian-gait.js`, `node --check game/js/render.js`, `node tools/test-traffic.js`, `node tools/test-imported-actors.js` and `git diff --check` passed. A concurrent full visual run stalled during the trolleybus capture, and `tools/test-game.py` stalled during its first-person movement evaluation; both were interrupted, so they are not reported as passing. Earlier beta.11 browser measurements of actual manual-arrow movement were brisk (8.67 m forward in 1.2 s, 4.69 m backward in 1.5 s, and 11.67 m open-space forward in 1.5 s), so this pass does not increase camera speed without a browser reproduction of the reported slowdown. Android input remains unmeasured. No version bump or APK release is associated with this incremental gait calibration.
+
+#### Phase 3 bus startup-overlap candidate (12 December 2026; rejected)
+
+The local 0.25-tile nearest-clear placement trial produced zero initial
+bus-to-bus overlaps among 153 vehicles, with 0.59-tile mean and 4.5-tile
+maximum shift. The matched 300-second morning replay improved car travel,
+queue delay, and sampled bus-bus contacts, but the midday replay regressed car
+travel 1.7%, delay 2.2%, reduced cleared junctions by 30, and increased bus
+recovery reroutes from 84 to 230. All sampled car and bus poses remained on
+road. The production change and temporary test were removed; the known 127
+initial overlap pairs remain open. No phase release is claimed from this trial.
+The full browser visual suite was also stopped after its software-WebGL canvas
+capture stalled in the Phase 2 bakery scene; earlier current-source starter 3D
+and pedestrian screenshots were captured and reviewed. This is not a passing
+full visual run.
