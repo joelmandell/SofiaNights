@@ -6921,3 +6921,20 @@ off-road samples. Long on-road bus holds 155 to 154, car delay 47259 to
 5883 to 5900 and bus/tram 2309 to 2318. Mixed collisions remain open.
 This addresses competing car approach leaders only. Bus priority, other
 junction geometry and queue starvation still need work. No phase sign-off.
+
+### Phase 3 western tram join (7e31d7f)
+
+Seed 0 logged 147 opposing samples in the three-tile bin around (6,42).
+The six-variant clearance sweep failed on the previous geometry. A first
+join failed N4 parallel clearance. Shifted the common join west and
+rechecked both directions. Inspected six Chromium frames of TM32 passing
+in dist/railwest/view.jpg. Bodies pass separately. Overlapping branch rails
+at the adjacent junction remain visually busy. All 108 contracts passed
+in dist/railwest/contracts including two reruns after exit 143.
+
+Four 300s replays vs fairone reduced tram/tram 5737 to 5443, bus/tram
+2318 to 2202, car/car 751 to 676, long bus holds 154 to 151, with 1428
+departures and no off-road samples. Car/bus 988 to 1038, bus/bus 861 to
+869, car/tram 5900 to 5950 and longest tram hold 10.15 to 12.45s need
+further work. The (6,30) turnout remains a major contact site. No phase
+sign-off or release.
