@@ -7207,3 +7207,22 @@ car/car 768 to 726, car/bus 1140 to 1139. Bus/bus rose 888 to 900
 and tram/tram 3918 to 3933. Long holds 126 to 124, departures 1439 to
 1438. Maximum tram hold unchanged 12.45s. No off-road samples.
 Next cluster near (5,30) has 196 bus/tram samples. Phase remains open.
+
+### Phase 3 · Hristo Botev and Positano · 93ca0d4
+
+TM51 now follows N4 on shared straight track when another tram blocks
+the bus. N4 requests both junctions southbound before the signal on
+the rail fan. Added regressions for a temporary obstruction, continued
+headway, both reservations and green entry. All 108 Node contracts
+passed. Reviewed six staged Chromium frames each in dist/west30/view.jpg
+and dist/westGroup/view.jpg. The first used a simulated obstruction in
+the traffic input. The second isolated N4 during the paired crossing.
+Rejected a broader shared-track rule with a 32.5s maximum tram hold.
+
+Four 300s seeded westPair vs eastGuard runs. Around (5,30) bus/tram
+samples 196 to 68 but around (5,40) 89 to 153, including 96 behind
+southbound N4 at (5.87,39.81). Citywide bus/tram 1321 to 1304, car/car
+726 to 698, car/bus 1139 to 1104, bus/bus 900 to 887, car/tram 4876
+to 4999 and tram/tram 3933 to 3938. Long holds 124 to 122, departures
+1438 to 1440, max tram hold 12.45s unchanged. No off-road samples.
+Resolve the southern queue and conflicting tram approaches. No sign-off.
