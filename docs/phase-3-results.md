@@ -510,3 +510,24 @@ Neither along-route residual nor arrival early/late error can be estimated
 from this sample. Stop IDs alone do not establish arrival. Daytime in-board
 coverage and independently timed arrivals remain needed for calibration.
 The missing-heading correction is supported by synthetic tests only.
+
+### Trip cancellation and direction changes · c7d5d05
+
+Read TripDescriptor fields from [GTFS Realtime](https://github.com/google/transit/blob/master/gtfs-realtime/proto/gtfs-realtime.proto).
+Keep direction zero, service date and departure string (including 25:02:00)
+separate from local game time. An explicit change interrupts motion matching.
+A CANCELED or DELETED notice needs a trip ID and a fresh message or header
+timestamp. It retires matching observations no newer than the notice. Known
+conflicting route, direction, service date or departure prevents a match.
+Absent optional identifiers cannot distinguish multiple instances of a trip.
+The notice history expires after the same 90-second freshness window.
+Standalone notices do not reset position ages. No differential feed support.
+
+Synthetic protobuf cases in node tools/test-live.js include both frame
+orders, older cancellation, duplicate position replay and a surviving
+same-line vehicle. In python tools/test-transit-chip-visual.py a staged
+synthetic tram 1 returned after feed expiry, then its cancellation restored
+simulated tram 1. Reviewed Chromium captures showing 232 mixed → 237
+simulated. The city feed sample does not establish cancellation frequency
+or arrival accuracy. Matching individual observations to simulated trips
+on the same line remains open.

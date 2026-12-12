@@ -7420,3 +7420,15 @@ checked chip text before/after, reran and reviewed dist/liveTime/chips.jpg.
 237 SIM → 232 MIXED → 232 LAST KNOWN → 237 SIM with synthetic tram.
 Previous runs without the clock hold cannot prove stale screenshot timing.
 Trip/direction coverage, overlap and queue work remain open.
+
+### Phase 3 · Journey changes and cancellations · c7d5d05
+
+Added GTFS journey identity checks, time-limited trip cancellation and
+deletion handling, retention of unrelated vehicles and staged notice
+ordering. All 110 workflow Node contracts passed (dist/journeyNotice/contracts).
+Reviewed six screenshots from python tools/test-transit-chip-visual.py
+and confirmed simulated tram 1 returned after synthetic cancellation.
+Replayed the six night captures with tools/audit-live-transit.js. All 48
+accepted positions remained outside the board. See docs/phase-3-results.md.
+Same-line simulation replacement, unresolved overlaps, queues and daytime
+measurements remain open. No phase release.
