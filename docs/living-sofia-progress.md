@@ -5331,3 +5331,31 @@ and bg.png showed the unavailable rows and mixed-service heading legibly
 in both languages. These five synthetic observations used disabled clearance
 for UI review only. They are not real feed or physical occupancy evidence.
 All 20 tram/live Node contracts and test-transit-eta-ui.js passed.
+
+#### Shared tram spacing and wheel travel (12 December 2026)
+
+Latest hosted release run 48942219226 is green on 34c5fa7, not evidence
+for f041d19. Local trial/rail-headway a5d9355 retains the spatial headway
+candidate. Naive approach ordering trapped two trams on angled tracks for
+271 s. Shared tangent ordering and stable ties reduced the longest blocked
+interval to 61.4 s in a 300 s tram-only replay before spawn changes.
+Separated starts reduced 27 starting tram pairs to zero with 84 actors.
+The full traffic replay (dist/rail/spawn.json) reduced tram/tram samples
+11993 → 5325, but increased car/tram 1807 → 2155 and reduced car travel
+8028.63 → 7293.73. Combining with both road trials still increased car/tram
+samples to 2305. Keep isolated. Opposing trams still share track geometry.
+
+Live vehicles previously always passed zero travel to imported wheel meshes.
+Added cumulative sampled travel from matched route distance or the rendered
+short correction. A new fix inherits the previous displayed phase. Held
+observations and completed stops add no travel. The new negative control
+failed on the missing wheel distance. All 22 live, tram and wheel Node
+contracts passed. Controlled Chromium WebGL observation at 0 and 0.037
+tiles showed changing wheel sine/cosine. The initial line 11 screenshot
+also showed overlapping buses and multiple plates, consistent with the
+unresolved shared-route startup defect. This fixture uses synthetic fixes
+and isolates feed playback from occupancy, not an external live feed.
+The isolated line 72 rerun showed one opaque coach and legible plate,
+with both wheels aligned and no browser errors. At this scale stills
+alone do not establish rotation. The renderer probe recorded (sin,cos)
+from (0,1) to (0.5740,0.8188). Registered both tests in both workflows.

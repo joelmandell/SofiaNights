@@ -49,6 +49,7 @@ jobs:
           node tools/test-live-fetch-owner.js
           node tools/test-live-continuity.js
           node tools/test-live-handoff.js
+          node tools/test-live-wheel-distance.js
           node tools/test-live-blocked-state.js
           node tools/test-live-occupancy.js
           node tools/test-live-integration.js
@@ -134,6 +135,7 @@ jobs:
           python tools/test-walk-controls-visual.py
           python tools/test-walk-crossing-visual.py
           python tools/test-tram-alpha-visual.py
+          python tools/test-live-wheel-visual.py
           python tools/test-citizen-bus-journey-visual.py
           python tools/test-webgl-context-loss.py
           python tools/test-reduced-flash-visual.py

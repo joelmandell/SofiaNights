@@ -3349,6 +3349,10 @@ const Sofia3D = (() => {
     return !!model&&lastTraffic.imported<limit.actors&&lastTraffic.importedTriangles+model.triangles<=limit.triangles;
   }
   const wheelPoseScratch=new Map(),WHEEL_POSE_CACHE_MAX=16,EMPTY_WHEEL_POSES=Object.freeze([]);
+  function liveWheelDistance(actor){
+    return (actor.source==='live'||actor.source==='stale')&&Number.isFinite(actor.wheelDistance)
+      ?actor.wheelDistance:0;
+  }
   function wheelPoseFor(kind,profile,actorId,model,distance,height,length){
     if(!model?.wheelRuns?.length)return EMPTY_WHEEL_POSES;
     const key=actorId||model;let slot=wheelPoseScratch.get(key);
@@ -4127,7 +4131,7 @@ const Sofia3D = (() => {
     const lit = sun.night > .3;
     const tramProfile=SofiaVehicles.transitProfile('tram',t.id??t.num??t.route??'');
     if(allowImport&&importedActor('tram',tramProfile.id,t.x,t.y,ux,uz,.04,
-      t.source==='sim'&&Number.isFinite(t.distance)?t.distance:0,t.id??t.num??t.route??'')){
+      t.source==='sim'&&Number.isFinite(t.distance)?t.distance:liveWheelDistance(t),t.id??t.num??t.route??'')){
       const plate=decalCell(t.num);
       const priorAlpha=decalAlpha;decalAlpha=opacity;
       if(plate>=0){
@@ -4305,7 +4309,7 @@ const Sofia3D = (() => {
     const busProfile=SofiaVehicles.transitProfile(kind,b.id??b.num??b.route??b.trip??'');
     const simulatedBus=typeof b.id==='string'&&b.id.startsWith('sim:');
     if(allowImport&&importedActor(kind,busProfile.id,x,z,ux,uz,.038,
-      simulatedBus&&Number.isFinite(b.distance)?b.distance:0,b.id??String(b.num??b.route??''))){
+      simulatedBus&&Number.isFinite(b.distance)?b.distance:liveWheelDistance(b),b.id??String(b.num??b.route??''))){
       const signalStart=out.length,signalDecalStart=decalV.length,F=carFrame(x,z,ux,uz);
       busSignals(F,L,W,.075,b,lit);
       elevateVehicle(signalStart,signalDecalStart,WorldScale.vehicleHeightFactor('bus'),.038);

@@ -241,7 +241,11 @@ const SofiaLive = {
     // During matched movement the rendered location can still be before
     // a bend that the newest observation has already passed.
     const etaBearing=f<1&&track.motion?.distance>=.025&&Number.isFinite(v.etaBearing)?heading:v.etaBearing;
-    return {...pose,x,y,bearing:heading,etaBearing,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
+    // Integrate the displayed arc, never a GPS correction or elapsed
+    // wall time. A replacement track starts at the last sampled phase.
+    const travelled=track.hold?0:track.motion?track.motion.distance*u:Math.hypot(x-a.x,y-a.y);
+    const wheelDistance=(a.wheelDistance||0)+travelled;
+    return {...pose,x,y,bearing:heading,etaBearing,wheelDistance,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
       reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
       wait:track.hold||v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
   },
