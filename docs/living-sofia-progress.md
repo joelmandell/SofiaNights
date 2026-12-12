@@ -7328,3 +7328,24 @@ off-road samples and all contact totals. Bus/tram logs identical via
 cmp. Seed 8099 route 94 spent 1.5s less waiting for a green but the
 same time waiting overall (79s) due to rail and junction conflicts.
 The full queue remains open. No phase sign-off or release.
+
+### Phase 3 · Background live transit and retry ownership · 1a79edd
+
+Preserved 20s baseline, freshness and playback bounds. Failed automatic
+requests retry after 40/80/160s from request start. Explicit refresh
+remains available while visible. Pause and visibility loss cancel the
+transport by ID and preserve accepted tracks. Native pause invalidates
+queued deliveries and disconnects off the UI thread. Destroy closes the
+executor. Browser and native callbacks cannot abort the next request.
+
+All 109 workflow Node contracts passed (dist/livePause/contracts).
+python tools/test-live-bridge.py passed with production Java bridge
+and a blocking fake connection. Android SDK 35 aapt2 and javac passed
+after correcting the local resource link command (dist/livePause/compile.sh).
+No Android runtime claim. Chromium passed test-live-fetch-owner-visual.py,
+test-live-poll-rng-visual.py and test-transit-chip-visual.py. Reviewed
+the portrait WebGL city and simulated/mixed/last known/fallback crops
+in dist/livePause/chips.jpg. Synthetic feed, no provider availability claim.
+Checked the polling item and posted verification on
+https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7661716463
+Traffic queues, overlaps and phase release remain open.
