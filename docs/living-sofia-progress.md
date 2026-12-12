@@ -6469,3 +6469,21 @@ signal, 6.75s downstream and 19.65s rail crossing. Long episodes total
 coupled signal window, 840.2s rail crossing, 561.9s junction and 291.65s
 direct tram clearance. Next investigate repeated signal-window losses
 around (27,26) and the queue near (49,72). No phase sign-off.
+
+### Phase 3 – staggered junction windows (5b9ef81)
+
+An uncontrolled entrance followed by two close signals now checks each
+green from earliest line arrival through rear clearance at cruise. Slow
+departures and stops retain the conservative check. Each line still checks
+the actual phase and junction claims. N2 fixture verifies both greens and
+ownership, no interior hold, early and late rejection and slow departure.
+
+All 108 Node contracts passed. Reviewed six staged offline Chromium frames
+in dist/stagger/view.jpg with other traffic removed. N2 turns through the
+track crossing, with no page errors. In dist/corridor/stagger-* vs creep-*
+(0,1,5170,8099 at 300s), 60s coach holds 161 to 139, departures 1431 to
+1443, junction clears 8251 to 8305, zero off-road. Long waits near (27,26)
+fell from 938 to 303 bus seconds. Seed 0 still had a 109s N2 hold.
+Car/bus samples 2191 to 2027, bus/bus 2692 to 2827, car/car 1183 to 1277,
+car/tram 6784 to 6852, bus/tram 3144 to 3173. Investigate increased
+contacts. Phase remains open.
