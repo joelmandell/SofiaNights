@@ -351,6 +351,79 @@ const RailGeometry = (() => {
     return [x-dy*off+(1-blend)*(end[0]-(u<.5?58.5:56.125)),
             y+dx*off+(1-blend)*(end[1]-(u<.5?78.375:81.875))];
   }
+  // Garibaldi Square: several quantized variants share individual
+  // segments but disagree about the corner. Give shared vertices the
+  // same distance along the curve to keep each branch connected.
+  function garibaldiBend(){
+    const a=[25.5,39.5],b=[25.5,39.75],c=[28.75,40.25],d=[28.5,40.25];
+    const end=[31,44.5];
+    const chains=[
+      [a,c,end],[a,[28.5,40],c,end],[a,[28.75,40],[29,40.25],end],
+      [b,d,[28.75,40.5],[31,44.75]],[b,d,c,[30.75,44.75]]
+    ];
+    const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=edges.get(key);
+      if(!e||paired.has(key))return;
+      parts.set(key,{e,p,q});
+    }
+    const corner=[28.75,40.2],start=[25.5,39.625],finish=[30.925,44.675];
+    const length=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+    const before=length(start,corner),after=length(corner,finish),total=before+after;
+    // Measure short links from the common corner. The longer
+    // approaches absorb the differences in source route lengths.
+    const stations=new Map();
+    for(const chain of chains){
+      const anchor=chain.includes(c)?chain.indexOf(c):1;
+      const origin=chain[anchor]===d?before-length(d,c):
+        chain[anchor]===c?before:length(chain[0],chain[anchor]);
+      for(let i=0;i<chain.length;i++){
+        const p=chain[i];
+        const s=i===0?0:i===chain.length-1?total:
+          origin+Math.sign(i-anchor)*length(p,chain[anchor]);
+        stations.set(keyOf(p),s);
+      }
+    }
+    const station=p=>stations.get(keyOf(p));
+    const tangent=(a,b,len)=>[(b[0]-a[0])/len,(b[1]-a[1])/len];
+    const u=tangent(start,corner,before),v=tangent(corner,finish,after);
+    function point(s,side,p,q){
+      // A quadratic fillet joins the two tangents without a heading jump.
+      const k=1.15,t=Math.max(0,Math.min(1,(s-before+k)/(2*k)));
+      const dx=u[0]*(1-t)+v[0]*t,dy=u[1]*(1-t)+v[1]*t;
+      const out=t===1?s-before:k*t*t,inc=s-before-out;
+      const f=Math.min(1,s/2,(total-s)/2),blend=f*f*(3-2*f);
+      const off=side*.205*blend/Math.hypot(dx,dy);
+      const shift=i=>s<2?p[i]-start[i]:q[i]-finish[i];
+      return [corner[0]+u[0]*inc+v[0]*out-dy*off+(1-blend)*shift(0),
+              corner[1]+u[1]*inc+v[1]*out+dx*off+(1-blend)*shift(1)];
+    }
+    // Use identical sample boundaries on coincident rails. build()
+    // can then deduplicate the common section across all five variants.
+    const knots=[...new Set(chains.flat().map(station))].sort((a,b)=>a-b);
+    const samples=[0];
+    for(let i=1;i<knots.length;i++){
+      const a=knots[i-1],b=knots[i],n=Math.ceil((b-a)/.1);
+      for(let j=1;j<n;j++)samples.push(a+(b-a)*j/n);
+      samples.push(b);
+    }
+    for(const [key,{e,p,q}] of parts){
+      const a=station(p),b=station(q),bend=[];
+      for(const side of [-1,1]){
+        const pts=[],cum=[0];
+        for(const s of samples){
+          if(s<a||s>b)continue;
+          const xy=point(s,side,p,q);
+          if(pts.length)cum.push(cum.at(-1)+length(pts.at(-1),xy));
+          pts.push(xy);
+        }
+        bend.push({pts,cum});
+      }
+      const forward=e.ka===keyOf(p);
+      paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
+    }
+  }
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -415,6 +488,7 @@ const RailGeometry = (() => {
       if(variant)paired.set(key,variant);
     }
     platformBend();
+    garibaldiBend();
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);

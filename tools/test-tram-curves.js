@@ -108,6 +108,39 @@ for(const [i,stationary] of vitosha.entries()){
   }
  }
 }
+// Shared vertices on the Garibaldi bend have several GTFS variants.
+// Check both directions against every other shape at the central stop.
+const garibaldi=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const stop=path.stops.find(q=>q.n==='ПЛ. ГАРИБАЛДИ');
+ if(!stop)continue;
+ for(const dir of [-1,1]){
+  let last;
+  for(let s=stop.s-7;s<stop.s+7;s+=.01){
+   const p=Trams.__pointAt(path,s,dir);
+   if(last&&p.x>=25.5&&p.x<=31&&p.y<=44.7){
+    const step=Math.hypot(p.x-last.x,p.y-last.y);
+    assert(step>.0075&&step<.011,'Garibaldi speed discontinuity');
+    assert(p.dx*last.dx+p.dy*last.dy>Math.cos(.01),'Garibaldi heading discontinuity');
+   }
+   last=p;
+  }
+ }
+ if(stop.y<43)garibaldi.push({path,s:stop.s});
+}
+assert.equal(garibaldi.length,10);
+for(const {path,s} of garibaldi)for(const dir of [-1,1]){
+ const p=Trams.__pointAt(path,s,dir);
+ assert(Math.hypot(p.x-29.79,p.y-42.05)<VehicleGeometry.size('tram').l);
+ for(const other of garibaldi){
+  const q=Trams.__pointAt(other.path,other.s);
+  const opposite=p.dy*q.dy>0?-dir:dir;
+  for(let i=-75;i<=75;i++){
+   const moving=Trams.__pointAt(other.path,other.s+i*.02,opposite);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(moving)),'Garibaldi platform contact');
+  }
+ }
+}
 let platforms=0;
 for(const r of Trams.routes)for(const path of r.paths){
  const stop=path.stops.find(s=>s.n==='УАСГ');
