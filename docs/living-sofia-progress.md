@@ -6687,3 +6687,19 @@ section opposing samples fell from 294 to 0. Across four runs tram/tram
 to 1329, car/car 1179 to 1418 and bus/tram 2386 to 2481. Long on-road
 holds 139 to 140, no off-road samples. Seed 1 has sustained overlap
 between adjacent semis on the same heading. Phase still open.
+
+#### Phase 3 adjacent lane clearance (3540680)
+
+Use the lateral distance between actual lane offsets and vehicle widths
+for admission, following, downstream queues and alternate turns. Verified
+all three truck pairs for 60 steps on OSM way 15384917, including the
+clear outer lane overtaking. Inspected six offline Chromium frames in
+dist/width/view.jpg. This was an isolated staged pass with buses removed,
+no page errors. All 108 contracts passed in dist/width/contracts.
+
+Four 300s replays (0,1,5170,8099) vs opera in dist/corridor/width-*.
+Car/car samples 1418 to 766, car/bus 1329 to 1176, bus/tram 2481 to
+2435, tram/tram unchanged. Bus/bus rose 849 to 885 and car/tram 5306
+to 5563. Long on-road bus holds 140 to 121, junction clears 8380 to
+8435 and zero off-road samples. Mixed conflicts still open. No phase
+sign-off, main merge or release.
