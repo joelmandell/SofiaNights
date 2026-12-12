@@ -5725,3 +5725,32 @@ contact samples. Seed 0 had 277 following, 4290 opposing and 358
 crossing samples with all 84 actors. None matched 7662 production
 clears. Opposing shared corridors remain unresolved.
 Production seed 0 measured 6986 following, 4608 opposing, 399 crossing samples and 8341.63 tiles tram travel in dist/railrefresh/base.json.
+
+### Phase 3 • paired signals and turn clearance after a76a0cf
+
+In the railcircuit replay, seed 0 car:154 waited 214s while car:89
+retained the first box by .00232 tile at the second stop line. Use the
+lane join shared with place(), bounding each leg separately including
+the centreline fallback. Keep the full envelope for short links and
+parking. When another car checks a departing car's claim, bound its
+remaining motion including the exit blend. Do not release the claim.
+New junction-strips regression verifies conflicting entry, independent
+exit and retained exclusivity plus 53,760 corners across 120 turns.
+
+Matched 300s seeds 0/1/5170/8099, circuit26 → striponly
+(under dist/corridor). Clears 7662 → 7918, car travel 37594 → 38969,
+delay 51770 → 49333, final queue 213 → 221. Car/car 3083 → 3060,
+car/bus 4677 → 4832, bus/bus 11759 → 11421, car/tram 9661 → 9045,
+bus/tram 3351 → 3143. Zero off-road samples. Reviewed Chromium
+dist/junction26/review.jpg, controlled seed 0 t90–96, no JS errors.
+Trams passed through the junction, still closely spaced. The truck
+was absent in this run, so visual review does not prove that case.
+
+Combined tram trial railstop had 7576 clears and 19888 tram contacts,
+but seed 5170 car:20 waited 293s at (50.97,70.1). Isolating the short
+links near that platform before adopting tram changes.
+
+All 103 quality workflow Node checks passed (102 initial, interrupted
+citizen-cadence-trial rerun passed separately). 44 isolated railstop
+checks recorded exit 0. The railchain single-exit trial improved clears
+to 7688 but still reproduced the 293s hold. Neither tram trial shipped.

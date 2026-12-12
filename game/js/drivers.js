@@ -226,7 +226,24 @@ const Drivers = (() => {
       const shift=Math.max(.36,Math.abs(actor.off||0),Math.abs(actor.prevOff||0),Math.abs(off),Math.abs(actor.parking?.bay?.offset||0));
       const p=(e,s)=>({x:e.a.x+e.dx*s,y:e.a.y+e.dy*s});
       const segments=[[p(a,Math.max(0,a.len-.55)),p(a,a.len)],[p(b,0),p(b,Math.min(.55,b.len))]];
-      return sweepCacheSet(cache,key,{radius:body+shift+.005,segments});
+      const movement={radius:body+shift+.005,segments};
+      // Each side of a turn has its own lane and blend. A short link
+      // can also include the neighbouring join, so retain its full disc.
+      if(!actor.parking&&Number.isFinite(actor.off)){
+        const j=laneJoin(a,actor.off,b,off);
+        const delta=Math.abs(Math.atan2(a.dx*b.dy-a.dy*b.dx,a.dx*b.dx+a.dy*b.dy))/2;
+        movement.strips=segments.map(([p,q],i)=>{
+          const e=i?b:a;
+          if(e.len<.55+Math.max(.12,dim.l*1.25))return null;
+          const side=-j.x*e.dy+j.y*e.dx,lane=i?off:actor.off;
+          const lo=Math.min(0,lane,side),hi=Math.max(0,lane,side),mid=(lo+hi)/2;
+          const along=j.x*e.dx+j.y*e.dy;
+          return {x:(p.x+q.x)/2-e.dy*mid+e.dx*along/2,y:(p.y+q.y)/2+e.dx*mid+e.dy*along/2,
+            ang:Math.atan2(e.dy,e.dx),halfLength:.275+body+Math.abs(along)/2,
+            halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(delta),pad:.005};
+        });
+      }
+      return sweepCacheSet(cache,key,movement);
     }
     if(actor.r&&event){
       let cache=busSweepCache.get(event);if(!cache){cache=new Map();busSweepCache.set(event,cache);}
@@ -267,6 +284,13 @@ const Drivers = (() => {
     if(!a||!b)return false;
     const x=movementBounds(a),y=movementBounds(b);
     if(x.x0>y.x1||x.x1<y.x0||x.y0>y.y1||x.y1<y.y0)return false;
+    if(a.strips||b.strips)return a.segments.some((s,i)=>b.segments.some((t,j)=>{
+      const p=a.strips?.[i],q=b.strips?.[j];
+      if(p&&q)return boxesOverlap(p,p,q,q);
+      if(p)return segmentHitsBox(t,p,p,b.radius);
+      if(q)return segmentHitsBox(s,q,q,a.radius);
+      return segmentDistance(s,t)<=a.radius+b.radius;
+    }));
     if(a.poses&&b.poses)return a.poses.some(p=>b.poses.some(q=>boxesOverlap(p,a,q,b)));
     if(a.poses||b.poses){const v=a.poses?a:b,p=a.poses?b:a;return v.poses.some(q=>p.segments.some(segment=>segmentHitsBox(segment,q,v,p.radius)));}
     return a.segments.some(q=>b.segments.some(r=>segmentDistance(q,r)<=a.radius+b.radius));
@@ -279,7 +303,12 @@ const Drivers = (() => {
       if(!Number.isFinite(tram.x)||!Number.isFinite(tram.y)||!Number.isFinite(tram.dx)||!Number.isFinite(tram.dy))continue;
       if(tram.x<bounds.x0-reach||tram.x>bounds.x1+reach||tram.y<bounds.y0-reach||tram.y>bounds.y1+reach)continue;
       const pose={x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)},shape={halfLength:tramSize.l,halfWidth:tramSize.w,pad:0};
-      if(movement?.poses){if(movement.poses.some(p=>boxesOverlap(p,movement,pose,shape)))return true;}
+      if(movement?.strips){
+        if(movement.segments.some((seg,i)=>{
+          const p=movement.strips[i];
+          return p?boxesOverlap(p,p,pose,shape):segmentHitsBox(seg,pose,shape,movement.radius);
+        }))return true;
+      }else if(movement?.poses){if(movement.poses.some(p=>boxesOverlap(p,movement,pose,shape)))return true;}
       else if(movement?.segments){if(movement.segments.some(seg=>segmentHitsBox(seg,pose,shape,movement.radius)))return true;}
       else if(VehicleGeometry.intersectsDisc('tram',node.x,node.y,.8,pose.x,pose.y,pose.ang))return true;
     }
@@ -308,6 +337,25 @@ const Drivers = (() => {
     record.cells=claimCells(record.node,record.movement);
     for(const key of record.cells){let bucket=junctionClaimBuckets.get(key);if(!bucket){bucket=new Set();junctionClaimBuckets.set(key,bucket);}bucket.add(id);}
   }
+  // An exiting car may be waiting at a second light. Keep the original
+  // reservation, but check new cars against only the path left to cover.
+  // Pedestrians and buses still get the full protected movement.
+  function remainingMovement(held){
+    const c=held.actor;
+    if(!c.e?.a||!c.next||!Number.isFinite(c.off)||c.parking||held.clearAt===null||!held.movement||c.e.a.x!==held.node.x||c.e.a.y!==held.node.y)return held.movement;
+    const remaining=held.clearAt-c.distance;
+    const dim=VehicleGeometry.size(c.kind);
+    const blend=Math.min(Math.max(.12,dim.l*1.25),c.e.len*.5);
+    if(!(remaining>0&&c.s>=blend&&c.s+remaining<c.e.len))return held.movement;
+    const e=c.e,mid=c.s+remaining/2;
+    const t=Math.max(0,1-(e.len-c.s-remaining)/blend),weight=t*t*(3-2*t);
+    // Bound the offset change and corner rotation through the final
+    // blend. A half-turn changes heading by at most pi/2 at the join.
+    const extra=weight*(.36+Math.abs(c.off)+Math.hypot(dim.l,dim.w)*Math.PI/2);
+    const pose={x:e.a.x+e.dx*mid-e.dy*c.off/2,y:e.a.y+e.dy*mid+e.dx*c.off/2,ang:Math.atan2(e.dy,e.dx),
+      halfLength:dim.l+remaining/2,halfWidth:dim.w+Math.abs(c.off)/2,pad:.005+extra};
+    return {strips:[pose],segments:[[pose,pose]],radius:Math.hypot(pose.halfLength,pose.halfWidth)+2*pose.pad};
+  }
   function claimJunction(actor,node,clearance=null,movement=null){
     const id=junctionId(node),held=activeJunction(id);
     if(held&&held.actor!==actor)return false;
@@ -317,7 +365,7 @@ const Drivers = (() => {
     for(const otherId of candidates){
       const other=activeJunction(otherId);
       if(!other||other.actor===actor)continue;
-      if(movement&&other.movement){if(movementsConflict(movement,other.movement))return false;}
+      if(movement&&other.movement){if(movementsConflict(movement,actor.e?remainingMovement(other):other.movement))return false;}
       else if(other.node&&((movement&&unknownNearMovement(other.node,movement))||
         (other.movement&&unknownNearMovement(node,other.movement))||
         (!movement&&!other.movement&&Math.hypot(node.x-other.node.x,node.y-other.node.y)<.8)))return false;
@@ -541,6 +589,14 @@ const Drivers = (() => {
     return {x:e.a.x+e.dx*s-e.dy*offset,y:e.a.y+e.dy*s+e.dx*offset,
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
+  function laneJoin(a,ao,b,bo){
+    const cross=a.dx*b.dy-a.dy*b.dx;
+    const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
+    if(Math.abs(cross)<.10)return {x:(ax+bx)/2,y:(ay+by)/2};
+    const t=((bx-ax)*b.dy-(by-ay)*b.dx)/cross;
+    const x=ax+a.dx*t,y=ay+a.dy*t;
+    return Math.hypot(x,y)<.36?{x,y}:{x:0,y:0};
+  }
   function place(c){
     if(c.parking)return parkingPose(c.e,c.off,c.parking.bay,c.s);
     const e=c.e,cached=poses.get(c);
@@ -548,21 +604,13 @@ const Drivers = (() => {
     const theta=Math.atan2(e.dy,e.dx);
     let ang=theta,ox=-e.dy*c.off,oy=e.dx*c.off;
     const blend=Math.min(Math.max(.12,VehicleGeometry.size(c.kind).l*1.25),e.len*.5);
-    function join(a,ao,b,bo){
-      const cross=a.dx*b.dy-a.dy*b.dx;
-      const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
-      if(Math.abs(cross)<.10)return {x:(ax+bx)/2,y:(ay+by)/2};
-      const t=((bx-ax)*b.dy-(by-ay)*b.dx)/cross;
-      const x=ax+a.dx*t,y=ay+a.dy*t;
-      return Math.hypot(x,y)<.36?{x,y}:{x:0,y:0};
-    }
     const smooth=t=>t*t*(3-2*t);
     if(c.prev&&c.s<blend){
-      const t=smooth(c.s/blend),p=c.prev,j=join(p,c.prevOff,e,c.off);
+      const t=smooth(c.s/blend),p=c.prev,j=laneJoin(p,c.prevOff,e,c.off);
       ox=j.x*(1-t)+ox*t;oy=j.y*(1-t)+oy*t;
       ang=angleMix(Math.atan2(p.dy,p.dx),theta,.5+.5*t);
     }else if(c.next&&e.len-c.s<blend){
-      const t=smooth(1-(e.len-c.s)/blend),n=c.next,off=laneOffset(n,c.lane,c.kind).off,j=join(e,c.off,n,off);
+      const t=smooth(1-(e.len-c.s)/blend),n=c.next,off=laneOffset(n,c.lane,c.kind).off,j=laneJoin(e,c.off,n,off);
       ox=ox*(1-t)+j.x*t;oy=oy*(1-t)+j.y*t;
       ang=angleMix(theta,Math.atan2(n.dy,n.dx),t*.5);
     }

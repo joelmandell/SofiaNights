@@ -45,6 +45,7 @@ jobs:
           node tools/test-bus-dwell-index.js
           node tools/test-bus-startup.js
           node tools/test-junction-exit.js
+          node tools/test-junction-strips.js
           node tools/test-short-spur.js
           node tools/test-roundabout-entry.js
           node tools/test-bus-edge-return.js

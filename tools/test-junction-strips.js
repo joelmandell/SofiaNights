@@ -1,0 +1,50 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {prefix,code}=require('./traffic-fixture-harness');
+new Function('assert',prefix+code+`
+Drivers.build();
+const net=Drivers.__roundTest(),edge=id=>net.edges.find(e=>e.id.startsWith('osm:'+id+':'));
+function car(kind,a,b,s){
+ const e=edge(a),next=edge(b),{off,idx:lane}=net.laneOffset(e,kind==='semi'?1:0,kind);
+ return {kind,e,next,s,off,lane,distance:s};
+}
+// Four adjoining signals. A van waiting for the second light still
+// owns the first junction while a truck needs to exit the third.
+const v=car('van',23129609,280653325,0),m=Drivers.__vehicleMovement(v,v.e.b);
+const t=car('semi',23129354,1050186715,.7542191811411284),n=Drivers.__vehicleMovement(t,t.e.b);
+const node=v.e.b;
+assert(Drivers.__claimJunction(v,node,.425,m));
+assert(!Drivers.__claimJunction(t,t.e.b,1,n),'conflicting approach must wait');
+Object.assign(v,car('van',280653325,23129354,.422681202353685));
+assert(Drivers.__claimJunction(t,t.e.b,1,n),'truck should clear a disjoint exit');
+assert(Drivers.__junctionHeld(v,node),'van lost its own crossing');
+assert(!Drivers.__claimJunction({},node,1,n),'same junction must stay exclusive');
+let checked=0;
+for(const kind of ['sedan','semi','van']){
+ let count=0;
+ for(const e of net.edges){
+  if(e.closed||!e.b.junction||e.len<1.1)continue;
+  const next=e.b.out.find(q=>q.len>1.1&&q!==e.twin&&net.legalTurn(e,q,kind));
+  if(!next)continue;
+  const lane=net.laneOffset(e,0,kind),out=net.laneOffset(next,lane.idx,kind);
+  const c={kind,e,next,lane:lane.idx,off:lane.off};
+  const move=Drivers.__vehicleMovement(c,e.b),dim=VehicleGeometry.size(kind);
+  for(const side of [0,1]){
+   const box=move.strips[side];
+   assert(box);
+   for(let i=0;i<=55;i++){
+    const p=Drivers.place(side?{kind,e:next,prev:e,prevOff:c.off,lane:out.idx,off:out.off,s:i*.01}:{...c,s:e.len-i*.01});
+    for(const l of [-dim.l,dim.l])for(const w of [-dim.w,dim.w]){
+     const x=p.x-box.x+l*Math.cos(p.ang)-w*Math.sin(p.ang),y=p.y-box.y+l*Math.sin(p.ang)+w*Math.cos(p.ang);
+     assert(Math.abs(x*Math.cos(box.ang)+y*Math.sin(box.ang))<=box.halfLength+box.pad);
+     assert(Math.abs(y*Math.cos(box.ang)-x*Math.sin(box.ang))<=box.halfWidth+box.pad);
+     checked++;
+    }
+   }
+  }
+  if(++count===40)break;
+ }
+ assert.equal(count,40);
+}
+console.log('Paired signals and junction body corners passed',checked);
+`)(assert);
