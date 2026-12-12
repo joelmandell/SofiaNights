@@ -1,6 +1,6 @@
 'use strict';
 const {prefix,code}=require('./traffic-fixture-harness');
-new Function('assert',prefix+code.replace('__busRoutes:', '__railOffsets:busRailOffsets, __busRoutes:')+`
+new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const bus=Drivers.buses.find(b=>b.r.id==='N4:shape:q2hjsg');
 assert(bus,'N4 parallel track fixture');
@@ -15,6 +15,18 @@ for(let i=-30;i<=30;i++){
   for(const p of [a,b])assert(VehicleGeometry.roadClear(coach.kind,p.x,p.y,p.ang));
   assert(!VehicleGeometry.vehicleFootprintsOverlap(coach.kind,a,coach.kind,b),'opposing coaches must clear each other');
 }
+// These opposing source shapes are not mirror images. N982 used to
+// straddle the mapped road centre, clipping line 11 as they passed.
+const pair=['N982:shape:koc43x','11:shape:fvepa6'].map(id=>Drivers.buses.find(b=>b.r.id===id));
+const crossing=pair.map(b=>Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===78.2&&e.node.y===58.25).s);
+let last;
+for(let i=-100;i<=100;i++){
+  const [p,q]=pair.map((b,j)=>Drivers.placeBus({...b,s:crossing[j]+i*.01,bay:0}));
+  for(const pose of [p,q])assert(VehicleGeometry.roadClear('bus',pose.x,pose.y,pose.ang));
+  assert(!Drivers.__vehicleFootprintsOverlap('bus',p,'bus',q),'N982 clipped line 11');
+  if(last)assert(Math.hypot(p.x-last.x,p.y-last.y)<.011,'lane correction jumped');
+  last=p;
+}
 let previous;
 for(let i=0;i<=100;i++){
   const s=23.1+i*.01,p=Drivers.placeBus({...bus,s,bay:0});
@@ -27,7 +39,7 @@ for(let i=0;i<=100;i++){
 }
 let checked=0;
 for(const {r} of Drivers.buses){
-  const offsets=Drivers.__railOffsets(r);
+  const offsets=Drivers.__laneOffsets(r);
   if(!offsets)continue;
   assert.equal(offsets[0],0);
   assert.equal(offsets.at(-1),0);

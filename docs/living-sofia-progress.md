@@ -5983,3 +5983,20 @@ queued cars 201 → 193 and 60s bus holds 205 → 196. Car/car rose 2,249 →
 2,355, car/tram 8,556 → 8,600, bus/tram 2,726 → 2,773. No off-road
 samples. Remaining clusters include (78,58), (24,94) and (2,64).
 All 108 Node workflow tests passed in dist/ringbound/contracts. No release.
+
+#### Phase 3 — Wide junction lane clearance, following da3ebea
+
+Corrected opposing straight coach lanes near wide two-way junctions, retaining
+stop and rail clearance. Rejected a broader correction that changed the
+trolleybus departure in test-roundabout-entry. Original roundabout assertions
+and all 108 Node workflow contracts passed (dist/wide/contracts). N982 and
+11 remained separated and on-road through 201 sampled positions. Reviewed
+four staged Chromium frames (dist/wide/view.jpg), narrow gap and opaque bodies,
+no page errors. This fixture does not establish device performance.
+
+Four 300s replays (0, 1, 5170, 8099, dist/corridor/jalign-* vs ringbound-*)
+reduced bus/bus overlap samples 3880 → 3248. Car/bus 3838 → 3846,
+car/car 2355 → 2357, tram categories unchanged. Junction clears 8461 → 8459,
+60s bus holds unchanged at 196, no off-road samples. Still open at (24,94)
+where trolleybus 7 ends at a signal and (79,58) where turning routes cross.
+No release for this branch checkpoint.

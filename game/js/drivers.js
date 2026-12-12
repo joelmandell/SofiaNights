@@ -268,7 +268,7 @@ const Drivers = (() => {
       let cache=busSweepCache.get(event);if(!cache){cache=new Map();busSweepCache.set(event,cache);}
       if(cache.has(actor.kind))return sweepCacheGet(cache,actor.kind);
       const path=actor.r,low=Math.max(0,event.s-.55),high=Math.min(path.len,event.s+dim.l+.22),points=[];
-      const offsets=busRailOffsets(path);
+      const offsets=busLaneOffsets(path);
       let lateral=BAY;
       for(let i=1;i<path.pts.length;i++){
         const start=path.cum[i-1],end=path.cum[i];if(end<low||start>high||end<=start)continue;
@@ -562,7 +562,7 @@ const Drivers = (() => {
   // fallback. It deliberately holds traffic before the reserved path; it does
   // not grant permission to enter a pedestrian claim on timeout.
   function vehicleOffsetAllowance(actor){
-    if(actor.r)return 2*(LANE*.5+RAIL_SHIFT);
+    if(actor.r)return 2*(LANE*.5+MAX_BUS_SHIFT);
     const nextOff=actor.next?laneOffset(actor.next,actor.lane,actor.kind).off:0;
     return 2*Math.max(.36,Math.abs(actor.off||0),Math.abs(actor.prevOff||0),Math.abs(nextOff),Math.abs(actor.parking?.bay?.offset||0));
   }
@@ -2224,18 +2224,38 @@ const Drivers = (() => {
     });
   }
   const busPoseCache=new WeakMap();
-  // Shift only on straight parallel stretches with room on the mapped road.
+  // Shift only on straight stretches with room on the mapped road.
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
-  const RAIL_SHIFT=.19;
-  const railOffsets=new WeakMap();
+  const MAX_BUS_SHIFT=.19;
+  const laneProfiles=new WeakMap();
   let trackCells;
-  function busRailOffsets(path){
-    if(typeof RailGeometry==='undefined'||!path.cum||path.len<4)return null;
-    let offsets=railOffsets.get(path);
+  // A simplified transit shape can cut across the centre of a two-way
+  // road. Recover the missing right-hand clearance from the nearest
+  // aligned segment, without moving the route or its stop distances.
+  function mappedBusShift(x,y,ux,uy){
+    let best=.18,shift=0;
+    for(const e of StreetGeometry.nearby(x-.18,y-.18,x+.18,y+.18)){
+      if(!StreetGeometry.motorRoad(e.r))continue;
+      const dot=ux*e.dx+uy*e.dy;
+      if(Math.abs(dot)<.99)continue;
+      const d=StreetGeometry.distance(e,x,y);
+      if(d>=best)continue;
+      best=d;
+      const side=((y-e.a[1])*e.dx-(x-e.a[0])*e.dy)*Math.sign(dot);
+      // Keep space for a passing car on the same half of the carriageway.
+      const room=2*(VehicleGeometry.size('bus').w+VehicleGeometry.size('sedan').w)+GAP+.012;
+      if(StreetGeometry.width(e.r)/2<room){shift=0;continue;}
+      shift=e.r.o||e.r.r||side>=-LANE*.5?0:Math.min(MAX_BUS_SHIFT,VehicleGeometry.size('bus').w+.012-side-LANE*.5);
+    }
+    return shift;
+  }
+  function busLaneOffsets(path){
+    if(!path.cum||path.len<4)return null;
+    let offsets=laneProfiles.get(path);
     if(!offsets){
       if(!trackCells){
         trackCells=new Map();
-        for(const e of RailGeometry.edges()){
+        for(const e of typeof RailGeometry==='undefined'?[]:RailGeometry.edges()){
           for(let x=Math.floor(Math.min(e.a[0],e.b[0])-.5);x<=Math.max(e.a[0],e.b[0])+.5;x++)
           for(let y=Math.floor(Math.min(e.a[1],e.b[1])-.5);y<=Math.max(e.a[1],e.b[1])+.5;y++){
             const key=x*(GRID+2)+y;
@@ -2245,7 +2265,8 @@ const Drivers = (() => {
         }
       }
       offsets=new Float32Array(path.pts.length);
-      const off=LANE*.5+RAIL_SHIFT,clear=VehicleGeometry.size('bus').w+VehicleGeometry.size('tram').w+.06;
+      const junctions=path.lights?busJunctionEvents(path):[];
+      const clear=VehicleGeometry.size('bus').w+VehicleGeometry.size('tram').w+.06;
       for(let i=1;i<offsets.length-1;i++){
         const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
         const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -2253,17 +2274,21 @@ const Drivers = (() => {
         if(len<.001||(x-a[0])*(b[0]-x)+(y-a[1])*(b[1]-y)<.999*span)continue;
         const ux=(b[0]-a[0])/len,uy=(b[1]-a[1])/len;
         const near=trackCells.get(Math.floor(x)*(GRID+2)+Math.floor(y));
-        if(!near?.some(e=>Math.abs(ux*e.dx+uy*e.dy)>.98&&StreetGeometry.distance(e,x,y)<.22))continue;
-        const px=x-uy*off,py=y+ux*off;
-        if(near.some(e=>StreetGeometry.distance(e,px,py)<clear))continue;
+        const parallel=near?.some(e=>Math.abs(ux*e.dx+uy*e.dy)>.98&&StreetGeometry.distance(e,x,y)<.22);
+        // Keep mid-block departures on their source alignment.
+        if(!parallel&&!junctions.some(e=>Math.abs(e.s-path.cum[i])<1.5))continue;
+        const shift=parallel?MAX_BUS_SHIFT:mappedBusShift(x,y,ux,uy);
+        if(!shift)continue;
+        const px=x-uy*(LANE*.5+shift),py=y+ux*(LANE*.5+shift);
+        if(near?.some(e=>StreetGeometry.distance(e,px,py)<clear))continue;
         if(!VehicleGeometry.roadClear('bus',px,py,Math.atan2(uy,ux)))continue;
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
-        offsets[i]=RAIL_SHIFT;
+        offsets[i]=shift;
       }
       for(let i=1;i<offsets.length;i++)offsets[i]=Math.min(offsets[i],offsets[i-1]+.2*(path.cum[i]-path.cum[i-1]));
       for(let i=offsets.length-2;i>=0;i--)offsets[i]=Math.min(offsets[i],offsets[i+1]+.2*(path.cum[i+1]-path.cum[i]));
-      railOffsets.set(path,offsets);
+      laneProfiles.set(path,offsets);
     }
     return offsets;
   }
@@ -2314,7 +2339,7 @@ const Drivers = (() => {
         ux=ax/span;uy=ay/span;ang=Math.atan2(ay,ax);
       }
     }
-    const offsets=busRailOffsets(b.r),shift=offsets?offsets[lo]*(1-t)+offsets[hi]*t:0;
+    const offsets=busLaneOffsets(b.r),shift=offsets?offsets[lo]*(1-t)+offsets[hi]*t:0;
     // Two opposed coaches need half a body width each beyond the
     // centreline, including a small separation for mirrors.
     const blend=turns?0:Math.min(1,s,b.r.len-s);
