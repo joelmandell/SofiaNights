@@ -2493,7 +2493,11 @@ const Drivers = (() => {
       // Keep space for a passing car on the same half of the carriageway.
       const room=2*(VehicleGeometry.size('bus').w+VehicleGeometry.size('sedan').w)+GAP+.012;
       if(StreetGeometry.width(e.r)/2<room){shift=0;continue;}
-      shift=e.r.o||e.r.r||side>=-LANE*.5?0:Math.min(MAX_BUS_SHIFT,VehicleGeometry.size('bus').w+.012-side-LANE*.5);
+      // A small centreline error still puts mirrors into the opposing
+      // lane. Reserve one lane width from the mapped centre, tapering
+      // continuously to the normal passing offset on the correct side.
+      const passing=VehicleGeometry.size('bus').w+.012;
+      shift=e.r.o||e.r.r||side>=LANE-passing?0:Math.min(MAX_BUS_SHIFT,LANE-side-LANE*.5);
     }
     return shift;
   }
@@ -2524,7 +2528,7 @@ const Drivers = (() => {
         const near=trackCells.get(Math.floor(x)*(GRID+2)+Math.floor(y));
         const parallel=near?.some(e=>Math.abs(ux*e.dx+uy*e.dy)>.98&&StreetGeometry.distance(e,x,y)<.22);
         // Keep mid-block departures on their source alignment.
-        if(!parallel&&!junctions.some(e=>Math.abs(e.s-path.cum[i])<1.5))continue;
+        if(!parallel&&!junctions.some(e=>Math.abs(e.s-path.cum[i])<3))continue;
         const shift=parallel?MAX_BUS_SHIFT:mappedBusShift(x,y,ux,uy);
         if(!shift)continue;
         const px=x-uy*(LANE*.5+shift),py=y+ux*(LANE*.5+shift);

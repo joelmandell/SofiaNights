@@ -41,6 +41,18 @@ for(let i=-100;i<=100;i++){
   if(last)assert(Math.hypot(p.x-last.x,p.y-last.y)<.011,'lane correction jumped');
   last=p;
 }
+// Different arrival times move the passing point away from the node.
+// Check both ends of each coach throughout the 150 m approach.
+const poses=pair.map((b,j)=>Array.from({length:741},(_,i)=>{
+  const p=Drivers.placeBus({...b,s:crossing[j]+(i-370)*.01,bay:0});
+  assert(VehicleGeometry.roadClear(b.kind,p.x,p.y,p.ang));
+  return p;
+}));
+for(let i=-300;i<=300;i++)for(let offset=-70;offset<=70;offset+=2){
+  const a=poses[0][370+i],b=poses[1][370-i+offset];
+  assert(!Drivers.__vehicleFootprintsOverlap('bus',a,'bus',b),
+    'opposing buses clipped at '+i+' with offset '+offset);
+}
 let previous;
 for(let i=0;i<=100;i++){
   const s=23.1+i*.01,p=Drivers.placeBus({...bus,s,bay:0});
