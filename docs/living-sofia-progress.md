@@ -6866,3 +6866,20 @@ long on-road holds 143 to 155, departures 1437 to 1427. Zero off-road
 samples. Next investigate seed 0 trolleybus 7 network return at s=2.357
 and N4 at s=109.609 near the north approach. Branch only. No phase
 sign-off or release.
+
+### Phase 3 Praga diagonal stop line (130f837)
+
+Line 7's old red pose intersected 121 sampled tram footprints in the local
+probe. Included oblique crossings at wide signals and extended the coach
+reservation to the new stop line. Both line 7 and 8 passed against 2,408
+poses each. Inspected six Chromium frames of the waiting trolleybus and
+two TM32 trams (dist/pragadiag/view.jpg). No page errors. All 108
+contracts passed in dist/pragadiag/contracts.
+
+Four 300s seeds versus pragaeast: car/tram 5976 to 5909, bus/tram 2426
+to 2342, bus/bus 868 to 867, car/car 713 to 719, car/bus 980 to 982,
+tram/tram unchanged. Zero off-road samples. 154 long road holds vs 155.
+Seed 0 line 7 still waits 217s at the new line with junction and signal
+delays. N4 has no clear rightward road offset in the sampled approach
+(dist/pragabus/width.js). Investigate shared-track occupancy and exit
+availability. No release or sign-off.
