@@ -18,6 +18,11 @@ game.endTurn();
 assert(Math.abs(game.t-turnTime-TURN_SEC)<1e-9&&game.vt===.1,
   'endTurn did not advance only the game calendar by TURN_SEC');
 Drivers.build();
+const identities=Drivers.identityDiagnostics();
+assert(identities.nodes>0&&identities.nodesWithStableId===identities.nodes,
+  'production junctions must have stable coordinate identities');
+assert(identities.edges>0&&identities.edgesWithStableId===identities.edges&&identities.uniqueEdgeIds===identities.edges,
+  'directed production road segments must have unique stable identities');
 const renderFixture={g:game,peds:[],nearPeds:()=>[],networkTrams:[]};
 Drivers.__updateBuses(.05,renderFixture);
 const busRows=Drivers.buses;
@@ -26,7 +31,7 @@ assert(busRows.length>0&&busRows.every(row=>Number.isFinite(row.v)&&row.v>0&&row
 const busMetresPerSecond=WorldScale.toMetres(busRows[0].v);
 assert(busMetresPerSecond>0&&busMetresPerSecond<50,
   'bus tile/s to m/s conversion escaped the supported plausibility bounds');
-return {metresPerTile:WorldScale.metresPerTile,tileMetreRoundTrip:true,
+return {metresPerTile:WorldScale.metresPerTile,tileMetreRoundTrip:true,networkIdentityCounts:identities,
   vehicleHalfExtents:{bus:{length:bus.l,width:bus.w},tram:{length:tram.l,width:tram.w}},
   visualSeconds:game.vt,gameCalendarSeconds:game.t-turnTime,turnSeconds:TURN_SEC,
   busSpeedTilesPerSecond:busRows[0].v,busSpeedMetresPerSecond:busMetresPerSecond};

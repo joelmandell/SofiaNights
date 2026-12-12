@@ -94,7 +94,8 @@
       for(const mode of ['simulation','2d','overview','walking'])SofiaPerf.pause(mode);
     });
     function frame(now) {
-      const dt = Math.min(.1, Math.max(0, (now - last) / 1000));
+      const elapsed = Math.max(0, (now - last) / 1000);
+      const dt = Math.min(.1, elapsed);
       last = now;
       if(document.hidden){requestAnimationFrame(frame);return;}
       const started=performance.now(),mode=Sofia3D.running?(Sofia3D.firstPerson?'walking':'overview'):'2d';
@@ -109,7 +110,10 @@
         Trams.update(dt);
         renderer.update(dt);
         if(Sofia3D.firstPerson){
-          Sofia3D.updateFirstPerson(dt);
+          // Keep economy/traffic on the bounded game tick, but let walking
+          // recover a small amount of real frame delay. WalkCamera subdivides
+          // this interval and checks collision at each movement sample.
+          Sofia3D.updateFirstPerson(Math.min(.25,elapsed));
           if(SofiaWalk.pose.recoveryFailed){UI.exitFirstPerson();UI.toast(T('walk_recovery_exit'),'info','x');}
         }
         SofiaPerf.record('simulation',now,performance.now()-started,{cars:Drivers.fleet.length,pedestrians:renderer.peds.length,buses:Drivers.visibleBuses.length,trams:Trams.list().length});
@@ -137,7 +141,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.28.0-beta.12'
+      version: '3.28.0-beta.13'
     };
 
     window.addEventListener('pagehide', () => game.save());

@@ -5032,3 +5032,32 @@ road samples, and 83 unmatched bus route runs (50 board-edge, 33 interior).
 This closes the documentation/unit-boundary slice only; no topology audit,
 trajectory proof or Phase 3 completion is claimed. The 127 startup overlap
 pairs remain open, and no APK/version bump was made.
+
+#### First-person slow-frame recovery and beta.13 preparation (12 December 2026)
+
+The mobile-sized production browser run showed the held controls themselves
+responding, but movement lost real elapsed time whenever a render frame exceeded
+the shared 100 ms game tick cap. Walking now receives at most 250 ms of elapsed
+frame time independently of economy/traffic. The walk controller divides that
+movement into <=25 ms collision-checked samples and discards longer hitches.
+`node tools/test-walk.js` now covers recovery of a 250 ms hitch, bounded
+collision samples and rejection of a 750 ms stall. The production Chromium test
+reported 0.849 tiles in a 1.5 s held-arrow check (21.2 m, no block), a 4 m
+reverse tap, safe spawn/crossing, wayfinding, Bulgarian localization, and
+world-change recovery with zero page errors. The measured pace is a software
+renderer visual result, not a device performance promise.
+
+Rechecked transport alpha on the current WebGL scene at source alpha 1 and
+forced handoff alpha .42. Both buses and trams rendered at presentation alpha 1;
+renderer fault was null, no page errors occurred, and the controlled tram
+capture remained opaque. `node tools/test-live-handoff.js` passed. The timed
+grant contract still passes its initial +50 materials, +150 offline catch-up,
+cumulative ledger and legacy-save delay cases. The traffic unit contract also
+now verifies stable identities for all 1,372 generated junctions and 1,766
+directed edges without changing numeric runtime UIDs.
+
+Prepared the next unused prerelease as v3.28.0-beta.13 (Android versionCode
+67), since v3.28.0-beta.4 and beta.12 are immutable existing releases. Release
+publication is pending the hosted full contract/visual/APK signing workflow.
+Phase 3's 127 startup bus overlap pairs and the wider Phase 3–6 gates remain
+open; this is not a phase completion.

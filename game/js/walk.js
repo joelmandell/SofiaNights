@@ -216,7 +216,11 @@ const WalkCamera = (() => {
       },
       update(dt,now=performance.now()){
         if(!active||!Number.isFinite(dt)||dt<=0)return;
-        dt=Math.min(.10,dt);
+        // Walking can use a little more elapsed time than the economy/traffic
+        // tick after a slow render frame. The displacement below is split into
+        // small collision checked samples, and long background stalls remain
+        // discarded rather than replayed.
+        dt=Math.min(.25,dt);
         recoverAfterWorldChange();
         if(recoveryFailed)return;
         // A stopped sensor must not remain reported as the active heading
@@ -235,19 +239,22 @@ const WalkCamera = (() => {
         else pending=0;
         blocked=false;blockedReason='';
         if(Math.abs(s)>1e-6){
-          let dx=Math.sin(heading)*s,dy=-Math.cos(heading)*s;
-          const route=crossingStep(Math.sin(heading)*Math.sign(s),-Math.cos(heading)*Math.sign(s));
-          if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';speed=0;pending=0;}
-          else {
+          const sampleLimit=WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond*.025);
+          const samples=Math.max(1,Math.ceil(Math.abs(s)/sampleLimit));
+          const step=s/samples;
+          for(let i=0;i<samples;i++){
+            let dx=Math.sin(heading)*step,dy=-Math.cos(heading)*step;
+            const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step));
+            if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';speed=0;pending=0;break;}
             if(route){
               const along=(x-route.x)*route.dx+(y-route.y)*route.dy;
               const remaining=route.distance-along;
-              const amount=Math.min(Math.abs(s),Math.max(0,remaining));
+              const amount=Math.min(Math.abs(step),Math.max(0,remaining));
               dx=route.dx*amount;dy=route.dy*amount;
             }
             const nx=x+dx,ny=y+dy;
             if(pass(nx,ny)){
-              x=nx;y=ny;phase+=Math.abs(s)*Math.PI*2/STRIDE;
+              x=nx;y=ny;phase+=Math.abs(step)*Math.PI*2/STRIDE;
               if(crossing){
                 const along=(x-crossing.x)*crossing.dx+(y-crossing.y)*crossing.dy;
                 if(along>=crossing.distance-1e-5){world.updateWalkCrossing?.(crossingActor,false);crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};}
@@ -255,7 +262,7 @@ const WalkCamera = (() => {
               }
             }else{
               // No sliding through walls, no queued catch-up after a blockage.
-              blocked=true;blockedReason=reason(nx,ny)||'obstacle';speed=0;pending=0;
+              blocked=true;blockedReason=reason(nx,ny)||'obstacle';speed=0;pending=0;break;
             }
           }
         }

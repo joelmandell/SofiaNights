@@ -79,7 +79,7 @@ const Drivers = (() => {
     const add = (p) => {
       const k = key(p);
       let n = nodes.get(k);
-      if (!n) nodes.set(k, n = { x: p[0], y: p[1], out: [], incoming: [] });
+      if (!n) nodes.set(k, n = { id:`junction:${k}`, stableId:`junction:${k}`, x: p[0], y: p[1], out: [], incoming: [] });
       return n;
     };
     if (typeof SOFIA_ROADS === 'undefined') return;
@@ -92,11 +92,15 @@ const Drivers = (() => {
         if (a === b) continue;
         const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
         if (len < .001) continue;
-        const e = { a, b, dx: dx / len, dy: dy / len, len,
+        const stableId=`osm:${r.i}:segment:${i}:forward`;
+        const e = { id:stableId,stableId,sourceWayId:String(r.i),sourceSegment:i,direction:'forward',
+                    a, b, dx: dx / len, dy: dy / len, len,
                     lanes: Math.max(1, Math.min(4, Math.ceil((r.l || 2) / ((r.o || r.r) ? 1 : 2)))),
                     round: !!r.r, one: !!r.o, name: r.n || '', road: r };
         e.uid=edgeSerial++;
-        e.rev = { a: b, b: a, dx: -e.dx, dy: -e.dy, len, lanes: e.lanes, round: e.round,
+        const reverseId=`osm:${r.i}:segment:${i}:reverse`;
+        e.rev = { id:reverseId,stableId:reverseId,sourceWayId:String(r.i),sourceSegment:i,direction:'reverse',
+                  a: b, b: a, dx: -e.dx, dy: -e.dy, len, lanes: e.lanes, round: e.round,
                   one: false, name: e.name, twin: e, road: r };
         e.rev.uid=edgeSerial++;
         e.twin = e.rev;
@@ -831,6 +835,13 @@ const Drivers = (() => {
       maxStuck:stuck.reduce((m,c)=>Math.max(m,c.stuck||0),0),busDwell:visible.filter(b=>b.source!=='live'&&b.source!=='stale'&&b.wait>0&&busOpacity(b)>0).length,
       signals:{...t},signalSource:signalSource.kind};
   }
+  function identityDiagnostics(){
+    if(!edges)build();
+    const edgeIds=(edges||[]).map(e=>e.stableId).filter(Boolean);
+    const nodeRows=[...(nodes||new Map()).values()];
+    return {nodes:nodeRows.length,nodesWithStableId:nodeRows.filter(n=>typeof n.stableId==='string'&&n.stableId.length>0).length,
+      edges:(edges||[]).length,edgesWithStableId:edgeIds.length,uniqueEdgeIds:new Set(edgeIds).size};
+  }
 
   /* Advance front-to-back, never push a car backwards to manufacture a
      gap. Look into the next edge before entering a junction. */
@@ -855,7 +866,7 @@ const Drivers = (() => {
   }
   function customNode(x,y){
     const k=key([x,y]);let n=nodes.get(k);
-    if(!n)nodes.set(k,n={x,y,out:[],incoming:[]});
+    if(!n)nodes.set(k,n={id:`junction:${k}`,stableId:`junction:${k}`,x,y,out:[],incoming:[]});
     return n;
   }
   function activatePaintedRoad(active,id,a,b,paving,connector=false){
@@ -864,8 +875,9 @@ const Drivers = (() => {
     if(!pair){
       const len=Math.hypot(b.x-a.x,b.y-a.y);
       const road={i:'custom:'+id,n:'',c:'residential',l:2,o:0,r:0,custom:true,paving};
-      const e={a,b,dx:(b.x-a.x)/len,dy:(b.y-a.y)/len,len,lanes:1,round:false,one:false,name:'',road,custom:true,connector,uid:edgeSerial++};
-      const rev={...e,a:b,b:a,dx:-e.dx,dy:-e.dy,uid:edgeSerial++,twin:e};
+      const stableId=`custom:${id}:forward`,reverseId=`custom:${id}:reverse`;
+      const e={id:stableId,stableId,sourceWayId:String(road.i),direction:'forward',a,b,dx:(b.x-a.x)/len,dy:(b.y-a.y)/len,len,lanes:1,round:false,one:false,name:'',road,custom:true,connector,uid:edgeSerial++};
+      const rev={...e,id:reverseId,stableId:reverseId,sourceWayId:String(road.i),direction:'reverse',a:b,b:a,dx:-e.dx,dy:-e.dy,uid:edgeSerial++,twin:e};
       e.rev=e.twin=rev;rev.rev=e;
       a.out.push(e);b.incoming.push(e);b.out.push(rev);a.incoming.push(rev);
       edges.push(e,rev);
@@ -1872,7 +1884,7 @@ const Drivers = (() => {
     get nodes() { return nodes ? nodes.size : 0; },
     get buses() { return buses; },
     get visibleBuses(){return visibleBuses();},
-    diagnostics,
+    diagnostics,identityDiagnostics,
     nearbyVehicles,
     liveRoadClearance,refreshVehicleIndex:indexVehicles,
     get parkingBays(){return [...parkingByEdge.values()];},
