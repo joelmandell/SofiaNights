@@ -71,18 +71,22 @@ for(const route of Trams.routes)for(const path of route.paths)for(const [i,track
 assert(checked.size>=8&&pairedSamples>1000);
 // Different services enter the same paired corridor at different points.
 // Compare the whole overlap window, including nose and tail clearance.
-const service=(id,i,x)=>{
+const service=(id,i,x,y=52.5)=>{
  const path=Trams.routes.find(r=>r.id===id).paths.find(p=>p.pts[i]?.[0]===x&&p.tracks[i]);
  const a=path.pts[i],b=path.pts[i+1];
- return {path,s:path.cum[i]+(52.5-a[1])/(b[1]-a[1])*(path.cum[i+1]-path.cum[i])};
+ return {path,s:path.cum[i]+(y-a[1])/(b[1]-a[1])*(path.cum[i+1]-path.cum[i])};
 };
-const north=service('TM32',13,2.25),south=service('TM55',17,6);
-for(let i=-100;i<=100;i++){
- const a=Trams.__pointAt(north.path,north.s+i*.01,1);
- const b=Trams.__pointAt(south.path,south.s+i*.01,1);
- assert(a.dx*b.dx+a.dy*b.dy<-.99);
- assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',{...a,ang:Math.atan2(a.dy,a.dx)},
-   'tram',{...b,ang:Math.atan2(b.dy,b.dx)}),'TM55 cut across TM32');
+for(const [north,south] of [
+ [service('TM32',13,2.25),service('TM55',17,6)],
+ [service('TM23',8,58.5,70),service('TM24',15,37.75,70)]
+]){
+ for(let i=-100;i<=100;i++){
+  const a=Trams.__pointAt(north.path,north.s+i*.01,1);
+  const b=Trams.__pointAt(south.path,south.s+i*.01,1);
+  assert(a.dx*b.dx+a.dy*b.dy<-.99);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',{...a,ang:Math.atan2(a.dy,a.dx)},
+    'tram',{...b,ang:Math.atan2(b.dy,b.dx)}),'opposing services intersected');
+ }
 }
 console.log({pairedSamples});
 console.log({steps,maxTurnDegrees:maxTurn*180/Math.PI});

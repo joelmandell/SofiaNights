@@ -261,7 +261,7 @@ const RailGeometry = (() => {
   function build(raw){
     const joints=new Map(),edges=[],seen=new Set();
     const key=keyOf;
-    for(const [a0,b0] of raw){
+    for(const [a0,b0,pairedTrack] of raw){
       const clipped=StreetGeometry.clip(a0,b0,0,0,GRID,GRID);
       if(!clipped)continue;
       let [a,b]=clipped,ka=key(a),kb=key(b);
@@ -270,6 +270,7 @@ const RailGeometry = (() => {
       if(len<.01||seen.has(id))continue;
       seen.add(id);
       const e={a,b,len,dx:(b[0]-a[0])/len,dy:(b[1]-a[1])/len,ka,kb};
+      if(pairedTrack===true)e.pairedTrack=true;
       e.nx=-e.dy;e.ny=e.dx;edges.push(e);
       for(const k of [ka,kb]){if(!joints.has(k))joints.set(k,[]);joints.get(k).push(e);}
     }
@@ -306,7 +307,7 @@ const RailGeometry = (() => {
         if(d>.55||d>=score)continue;
         const side=(p,q)=>(p[0]-q[0])*e.nx+(p[1]-q[1])*e.ny;
         const u=side(a,e.a),v=side(b,e.b);
-        if(u*v<=0||Math.min(Math.abs(u),Math.abs(v))<.20||Math.max(Math.abs(u),Math.abs(v))>.40)continue;
+        if(u*v<=0||Math.min(Math.abs(u),Math.abs(v))<.15||Math.max(Math.abs(u),Math.abs(v))>.40)continue;
         mate={a,b,edge:f,sign:Math.sign(u),half:Math.max(.17,Math.abs(u+v)/4)};score=d;
       }
       if(!mate)continue;
@@ -369,7 +370,7 @@ const RailGeometry = (() => {
         }
         if(!run.main&&side===-run.mate.sign){
           const a=trackPoint(run,taper,side),b=trackPoint(run,1-taper,side);
-          raw.push([a,b]);
+          raw.push([a,b,true]);
         }else if(run.main){
           const main=run.main,limit=turnoutLength/Math.min(main.e.len,main.mate.edge.len);
           for(const t of [taper,1-taper]){
@@ -400,8 +401,9 @@ const RailGeometry = (() => {
     const u=Math.min(1,Math.min(t,1-t)*Math.min(e.len,f.len)/turnoutLength);
     const blend=straight?1:u*u*(3-2*u);
     const halfGap=Math.abs(vx*nx+vy*ny)/(2*n);
-    const offset=(side*mate.half-mate.bias*mate.sign*(mate.half-halfGap))/n;
-    return [x+blend*(vx*.5+offset*nx),y+blend*(vy*.5+offset*ny)];
+    // Preserve along-track distance at platforms even when paired endpoints are staggered.
+    const offset=((vx*nx+vy*ny)/(2*n)+side*mate.half-mate.bias*mate.sign*(mate.half-halfGap))/n;
+    return [x+blend*offset*nx,y+blend*offset*ny];
   }
   function runningSegment(a,b){
     runningTracks();

@@ -207,10 +207,31 @@ const Drivers = (() => {
     }
     return value;
   }
+  // A signal node may lie between two running tracks. Intersect the
+  // approach with each transverse rail and stop before the first one.
+  const railSetbacks=new WeakMap();
+  function railSetback(e){
+    if(railSetbacks.has(e))return railSetbacks.get(e);
+    let extent=0;
+    for(const rail of RailGeometry.edges()){
+      const dot=e.dx*rail.dx+e.dy*rail.dy;
+      if(Math.abs(dot)>.5||!rail.pairedTrack)continue;
+      const cross=e.dx*rail.dy-e.dy*rail.dx;
+      const x=(e.b||e.node).x-rail.a[0],y=(e.b||e.node).y-rail.a[1];
+      const back=(x*rail.dy-y*rail.dx)/cross;
+      const at=(e.dx*y-e.dy*x)/cross;
+      if(back<-.2||back>.45||at<0||at>rail.len)continue;
+      const half=VehicleGeometry.size('tram').w;
+      extent=Math.max(extent,back+(half+.4*Math.abs(dot))/Math.abs(cross)+GAP);
+    }
+    railSetbacks.set(e,extent);
+    return extent;
+  }
   function entryStopLine(e,next,body){
     // A roundabout node lies on the ring centreline. Keep the vehicle
     // nose outside the circulating lane, bounded by the approach length.
     if(next?.round&&!e.round)return Math.min(body+StreetGeometry.width(next.road)/2+GAP,e.len*.85);
+    const rail=e.b.signal&&e.len>=.85&&typeof RailGeometry!=='undefined'?railSetback(e):0;
     // A long vehicle on a crossing approach can occupy several lane
     // widths before the centre. Stage outside the crossing carriageway.
     if(e.b.signal&&!e.one&&e.lanes>=3&&(!e.a.junction||e.len>body*2+.8)){
@@ -219,8 +240,9 @@ const Drivers = (() => {
         if(arm.one||arm.lanes<3||Math.abs(e.dx*arm.dx+e.dy*arm.dy)>.5)continue;
         cross=Math.max(cross,StreetGeometry.width(arm.road)/2);
       }
-      if(cross)return Math.min(body+cross+GAP,e.len*.85);
+      if(cross)return Math.min(body+Math.max(rail,cross+GAP),e.len*.85);
     }
+    if(rail>.045)return Math.min(body+rail,e.len*.85);
     return Math.min(body+.045,e.len*.45);
   }
   function vehicleMovement(actor,node,event){
@@ -272,6 +294,7 @@ const Drivers = (() => {
             halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(Math.max(delta,extraAngle)),pad:.005};
         });
       }
+      movement.railApproach=!!(a.b.signal&&typeof RailGeometry!=='undefined'&&railSetback(a));
       return sweepCacheSet(cache,key,movement);
     }
     if(actor.r&&event){
@@ -380,8 +403,17 @@ const Drivers = (() => {
     const bounds=movement?movementBounds(movement):{x0:node.x-.8,y0:node.y-.8,x1:node.x+.8,y1:node.y+.8};
     for(const tram of R.networkTrams){
       if(!Number.isFinite(tram.x)||!Number.isFinite(tram.y)||!Number.isFinite(tram.dx)||!Number.isFinite(tram.dy))continue;
-      if(tram.x<bounds.x0-reach||tram.x>bounds.x1+reach||tram.y<bounds.y0-reach||tram.y>bounds.y1+reach)continue;
+      // A moving tram can reach a crossing after a stopped car commits
+      // but before it accelerates clear. Bound the approaching front.
+      const lead=movement?.strips&&movement.railApproach&&tram.source==='sim'&&!tram.stopped&&tram.speed>0?
+        Math.min(.9,tram.speed*1.75):0;
+      const radius=reach+lead;
+      if(tram.x<bounds.x0-radius||tram.x>bounds.x1+radius||tram.y<bounds.y0-radius||tram.y>bounds.y1+radius)continue;
       const pose={x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)},shape={halfLength:tramSize.l,halfWidth:tramSize.w,pad:0};
+      if(lead){
+        pose.x+=tram.dx*lead/2;pose.y+=tram.dy*lead/2;
+        shape.halfLength+=lead/2;
+      }
       const coach=movement?.coach;
       if(coach&&tram.stopped&&Number.isFinite(tram.dwellRemaining)&&tram.dwellRemaining>=clearSeconds&&Math.abs(Math.cos(coach.ang-pose.ang))<.5){
         if(boxesOverlap(coach,coach,pose,shape))return true;
@@ -2216,8 +2248,12 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        const d=remain-body-.045;
-        if(b.dir===1&&d>=distance)break;
+        const rail=event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1&&typeof RailGeometry!=='undefined'?railSetback(event):0;
+        // A bus starting inside the extended approach still obeys the
+        // signal at the ordinary line unless it already owns the crossing.
+        const committed=rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;
+        const d=remain-body-(remain>=body+rail-1e-6||committed?Math.max(.045,rail):.045);
+        if(b.dir===1&&remain-body>distance+1)break;
         if(d>=-1e-6&&d<distance){
           const red=event.sig&&mustStopSignal(event.sig,event.dx*b.dir,event.dy*b.dir,t,b.v,d);
           if(red||(!covered&&!reserveBusApproach(b,junctionEvents,eventIndex,body,R,t))){
