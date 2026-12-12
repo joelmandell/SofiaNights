@@ -5372,3 +5372,14 @@ also passed after aligning the lamps to the rotated procedural body.
 Inspected the two close-up line 4 Chromium captures from
 tools/test-tram-brakes-visual.py. The controlled mesh showed two dim rear
 lamps while moving and two brighter red lamps when braking. No page errors.
+
+#### Phase 3 corridor replay checks after fd9a9d3
+
+`node tools/replay-traffic.js 300 SEED` now supports varying driver spawn
+choices independently of city generation. Compared 0, 1, 5170 and 8099
+against the experimental junction exit, spacing and rail avoidance changes.
+Across four 300-second runs, cars cleared 6,836 junctions versus 6,134
+and bus/bus overlap samples fell from 18,588 to 13,924. Car/bus samples
+rose from 6,178 to 7,919 and seed 5170 lost 896 tiles of car travel.
+No sampled bus or car left the road. Kept the routing changes out of production.
+Local evidence is in dist/corridor/compare.js and its input JSON files.

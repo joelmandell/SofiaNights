@@ -4,7 +4,14 @@
 const {prefix,code}=require('./traffic-fixture-harness');
 const seconds=Number(process.argv[2]||300);
 if(!Number.isInteger(seconds)||seconds<1||seconds>3600)throw Error('Use 1–3600 seconds');
-const run=new Function('seconds',prefix+code+`
+// Driver choices use a deterministic integer hash independent of the
+// city RNG. Vary only the spawn seed in this isolated fixture.
+const seed=Number(process.argv[3]||0);
+if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Use an unsigned 32-bit seed');
+const marker='seed=(i||0)*65537+serial*8191';
+if(code.split(marker).length!==2)throw Error('Driver seed binding changed');
+const seeded=code.replace(marker,marker+'+'+seed);
+const run=new Function('seconds',prefix+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 Trams.fit(0,GRID);
@@ -68,4 +75,4 @@ return {seconds,snapshots:seconds+1,totals,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,10),
  throughput:Drivers.diagnostics().throughput};
 `);
-console.log(JSON.stringify(run(seconds),null,2));
+console.log(JSON.stringify({seed,...run(seconds)},null,2));
