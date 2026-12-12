@@ -6280,3 +6280,23 @@ for car:152 and bus 72 in seed 0. Car/tram increased 7041 to 7218.
 Reverted both trials. Local diagnostic patch in dist/nose/trial.patch.
 Next test coordinated admission across both links with a moving bus
 and a changing signal. No runtime or release change.
+
+#### Phase 3 bus queue onset diagnostics (12 December 2026)
+
+Route 72 trial used upstream ownership over the OSM split, a swept turn
+check, and extra bus clearance for approaching vehicles. The original
+seed 0 pair stopped overlapping. All 108 workflow Node tests passed and
+eight staged WebGL frames in dist/turnclear showed both turns clearing.
+Rejected the runtime change because 60-second on-road holds rose 160 to
+225 across seeds 0, 1, 5170, 8099. Also rejected the main-road variant
+(219 holds, 2015 car/bus samples vs 1965 baseline). Trial patches remain
+local under dist/turnclear and dist/majorline. No APK changes.
+
+tools/replay-traffic.js now records each sustained bus hold at onset and
+at 60 seconds, including adjacent actors, claims, route position and
+dwell. Replayed 300 seconds per seed. Removing the new episode array
+gave exact JSON equality to all four laneclear baselines. Verified 59.95
+seconds between first and 1200th stationary samples, 170 episodes in 160
+trips. dist/holdtrace/check.py and JSON are local. Seeds 0 and 1 both
+show trolleybus 2 at (50.69,70.50) at 86.15 s ahead of N2 with no
+junction claim. Inspect its next two signal windows and rail conflicts.

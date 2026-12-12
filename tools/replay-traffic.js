@@ -24,13 +24,21 @@ let maxStuck=0;
 const railContacts={following:0,opposing:0,crossing:0};
 const railProgress=new Map(),busProgress=new Map();
 const waitingSeconds={},longest=new Map(),episodes=new Map();
-function queueContext(car){
- const p=Drivers.place(car);
+function queueContext(car,p=Drivers.place(car)){
  return Drivers.nearbyVehicles(p.x,p.y,1.5).filter(q=>q.actor!==car).map(q=>({
   id:q.actor.id,along:+((q.p.x-p.x)*Math.cos(p.ang)+(q.p.y-p.y)*Math.sin(p.ang)).toFixed(3),
   lateral:+((q.p.y-p.y)*Math.cos(p.ang)-(q.p.x-p.x)*Math.sin(p.ang)).toFixed(3),
   claims:[...q.actor.junctions||[]],braking:!!q.actor.braking
  }));
+}
+// Retain the first stationary frame, before followers obscure the
+// original approach. Do not query or renew junction reservations here.
+const busEpisodes=new Map(),longBusHolds=[];
+function busContext(b){
+ const p=Drivers.placeBus(b);
+ return {time:g.vt,x:p.x,y:p.y,route:b.r.id,s:b.s,dir:b.dir,
+  dwell:b.wait||0,layover:b.layover||0,transition:!!b.transitionBlocked,
+  claims:[...b.junctions||[]],nearby:queueContext(b,p)};
 }
 function sample(){
  const rows=[];
@@ -91,6 +99,16 @@ for(let step=0;step<seconds*20;step++){
   const inactive=b.retired&&!b.transitionBlocked&&!(b.fadeRemaining>0);
   row.inactive=(row.inactive||0)+(inactive ? .05 : 0);
   row.onRoadHold=!inactive&&distance===row.distance?(row.onRoadHold||0)+.05:0;
+  if(!row.onRoadHold)busEpisodes.delete(b.id);
+  else {
+   if(!busEpisodes.has(b.id))busEpisodes.set(b.id,{id:b.id,start:busContext(b)});
+   const episode=busEpisodes.get(b.id);
+   episode.seconds=row.onRoadHold;
+   if(!episode.atMinute&&row.onRoadHold>=60-1e-8){
+    episode.atMinute=busContext(b);
+    longBusHolds.push(episode);
+   }
+  }
   row.longestOnRoad=Math.max(row.longestOnRoad||0,row.onRoadHold);
   row.recovery=b.recoveryReason||b.lastRecoveryReason||null;
   row.longest=Math.max(row.longest,row.held);
@@ -115,12 +133,15 @@ for(let step=0;step<seconds*20;step++){
 const rail=[...railProgress.values()];
 if(Object.values(railContacts).reduce((a,b)=>a+b,0)!==(totals['tram-tram']||0))throw Error('Rail contact accounting mismatch');
 const trips=[...busProgress.values()];
+const heldIds=new Set(longBusHolds.map(e=>e.id));
+if(heldIds.size!==trips.filter(b=>b.longestOnRoad>=60-1e-8).length)throw Error('Bus hold accounting mismatch');
 return {seconds,buses:{departures:trips.length,
  travelTiles:trips.reduce((n,b)=>n+b.distance,0),
  inactiveSeconds:trips.reduce((n,b)=>n+b.inactive,0),
  heldOnRoad60s:trips.filter(b=>b.longestOnRoad>=60-1e-8).length,
  held30s:trips.filter(b=>b.longest>=30-1e-8).length,
  held60s:trips.filter(b=>b.longest>=60-1e-8).length,
+ longOnRoadEpisodes:longBusHolds,
  longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,
  travelTiles:rail.reduce((n,t)=>n+t.distance,0),
  longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:seconds+1,totals,
