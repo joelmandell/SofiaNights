@@ -6977,3 +6977,20 @@ bus/tram 2332 to 2320, tram/tram 4822 to 4795. Seed 0 first 20s bus/tram
 83 to 66. Car/bus worsened 983 to 1130, bus/bus 864 to 883, car/car
 675 to 685 and car delay 45842 to 47371 seconds. No off-road samples.
 Mixed overlap, admission headway and starvation remain open.
+
+### Phase 3 route 200 signal (681a6ce)
+
+Full 64df83e replays confirmed 1130 car/bus samples, 790 crossing.
+A broad collision clamp stalled the fleet (470 long bus holds) and
+was discarded. Seed 1 van 47 and route 200 overlapped for 24 samples.
+Checked both stop lines at 0.01-tile intervals after a 1s sample missed
+contact. Inspected six Chromium staged frames at dist/linegap/view.jpg.
+The broader signal rule delayed roundabout entry. Required sufficient
+straight exit on both arms before extending the stop lines. Unmodified
+roundabout entry passed with all 108 contracts in dist/longexit/contracts.
+
+Four 300s longexit vs coachtrace runs reduced car/bus 1130 to 1117,
+car/car 685 to 654, bus/bus 883 to 881, car/tram 5535 to 5500 and
+bus/tram 2320 to 2298. No off-road samples. Long holds 146 to 148,
+departures 1427 to 1425 and car delay 47371 to 47598 seconds. N4 at
+Praga accounted for 125 baseline crossing samples and remains open.
