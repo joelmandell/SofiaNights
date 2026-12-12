@@ -4895,17 +4895,15 @@ blocked actors and the actual Canvas/WebGL tram and road-transit alpha owners
 all passed. Current code returns opacity 1 for scheduled buses and draws trams
 at opacity 1. This verifies the alpha paths and source changes covered by the
 contract; it cannot establish that the user's device no longer shows a brief
-visual artifact. The full `tools/test-game.py` run was manually interrupted
-inside its long WebGL blank-render fallback wait, so it is not recorded as a
-pass. The release workflow is configured to run the full contract set.
+visual artifact. The local `tools/test-game.py` attempt was manually
+interrupted during its long WebGL blank-render fallback wait. The subsequent
+full signed-release workflow ran the complete visual gate successfully,
+including `tools/test-game.py` and the transit-alpha visual checks.
 
 The requested `v3.28.0-beta.4` is already published and immutable; it cannot
 be replaced. Since beta.11 is the newest existing release, prepared the next
 unique prerelease, `v3.28.0-beta.12` (Android versionCode 66), with these
-changes and phase-specific notes. The signed release is pending the workflow
-contract gate and must be verified before marking it published. This interim
-build does not close Phase 3's separate traffic-flow/startup-spacing defect or
-complete any of Phases 3–6.
+changes and phase-specific notes.
 
 The first beta.12 workflow run caught stale SHA-bound wheel ranges from the
 recent passenger-car GLB regeneration (`2f40152`): 14 updated cars have changed
@@ -4915,4 +4913,14 @@ inventory explicit in the wheel-range contract (24 verified animated profiles,
 16 static fallbacks, including the 14 recently revised cars). This avoids
 rotating unrelated geometry. Their wheel ranges still need regeneration and
 visual review. The first workflow stopped before signing/publishing at this
-contract failure; a corrected run is pending.
+contract failure; the corrected run passed source contracts, visual
+regression, signed APK verification and release publication.
+
+Verified release: [v3.28.0-beta.12](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.12),
+published from source SHA `f3f9fb8976d58a20745c49ddcc9c9e2ba14a53d3`; the GitHub
+Actions release run [48924063458](https://github.com/joelmandell/SofiaNights/actions/runs/48924063458)
+passed. Downloaded APK checksum verified as
+`11401af8386ed29e535c1abaa164b640b851e90989fd246a6cb1933fe2ec6af6`.
+The immutable beta.4 remains unchanged. This interim beta does not close
+Phase 3's separate traffic-flow/startup-spacing defect or complete any of
+Phases 3–6.
