@@ -7075,3 +7075,24 @@ car/tram 5382 to 5122, car/car 780 to 758. Bus/tram worsened 1994 to
 2095, car/bus 1069 to 1125, bus/bus 896 to 932. Long on-road bus waits
 127 to 122, departures 1447 to 1444. No off-road samples. Mixed contacts
 remain a regression to investigate before sign-off. No phase release.
+
+### Phase 3 · Skobelev lane clearance · 85e0d00
+
+Compared pre/post NDK traces for seeds 0 and 8099. Rejected rail shifts
+that left reserved ground or broke the two freight queues on way 856362907.
+Mapped the simplified through services and network return to the adjacent
+directed lane on 58789674. Adjusted the paired track by up to .045 tiles.
+The new sweep fails on the previous code. It covers both tram directions
+with .06 clearance, semi passing, rail bed reservation and junction identity.
+All 114 route records retained ordered junction nodes and stop/signal counts.
+All 108 contracts passed. Six Chromium WebGL frames and positions show
+line 2 passing TM30 without braking (dist/skobelevFinal/view.jpg).
+
+Four 300s skobelevFinal vs palacelink replays. Wrapper exited 143 but
+all four JSONs parsed with the requested seed and 300 seconds. All traces
+reach second 300 and match reported bus/tram counts (443,490,485,449).
+No bus/tram samples in x 6–9, y 63–75. Ends still have 168 samples.
+Citywide bus/tram 2095 to 1867, car/tram 5122 to 5090, car/bus 1125 to
+1124, tram/tram unchanged 3916. Car/car 758 to 774, bus/bus 932 to 933,
+long bus waits 122 to 123, departures 1444 to 1443. No off-road samples.
+Mixed contacts and sustained queues still need work. No phase release.
