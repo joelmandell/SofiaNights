@@ -186,6 +186,43 @@ for(const {path,s} of slaveykov)for(const dir of [-1,1]){
   }
  }
 }
+// Sweep both NDK stop locations against all eight service paths.
+// Include vehicles passing each other on the curve beyond the stop.
+const palace=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const stop=path.stops.find(q=>q.n==='НДК');
+ if(!stop)continue;
+ const dir=Trams.__pointAt(path,stop.s).dx>0?1:-1;
+ const anchor=path.pts.findIndex(([x,y])=>x===13&&y===75.5);
+ assert(anchor>=0);
+ const at=path.cum[anchor];
+ const samples=[];
+ for(let i=40;i<=168;i++)samples.push(at-dir*i*.05);
+ samples.push(stop.s);
+ palace.push([-1,1].map(side=>samples.map(s=>footprint(Trams.__pointAt(path,s,side*dir)))));
+}
+assert.equal(palace.length,8);
+// Both inner bed edges meet along the arc, even when build() reverses
+// the source segment for deduplication.
+const curveBeds=RailGeometry.edges().filter(e=>e.bedShift);
+for(const angle of [-.6,-.3,0,.3,.6]){
+ const x=13.45+1.6*Math.cos(angle),y=78.25+1.6*Math.sin(angle);
+ const sides=new Set();
+ for(const e of curveBeds){
+  const along=(x-e.a[0])*e.dx+(y-e.a[1])*e.dy;
+  if(along<-.02||along>e.len+.02)continue;
+  const d=(x-e.a[0])*e.nx+(y-e.a[1])*e.ny;
+  if(Math.abs(d-e.bedShift)<=RailGeometry.HALF_BED+Math.abs(e.bedShift)+.002)
+    sides.add(Math.sign(e.a[0]-x));
+ }
+ assert.equal(sides.size,2,'NDK median gap');
+}
+for(const [west] of palace)for(const [,east] of palace){
+ for(const a of west)for(const b of east){
+  if(Math.abs(a.x-b.x)>1.4||Math.abs(a.y-b.y)>1.4)continue;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'NDK contact '+JSON.stringify([a,b]));
+ }
+}
 // Macedonia Square has staggered platform approaches and several
 // services that share only part of the eastern corridor.
 const macedonia=[];

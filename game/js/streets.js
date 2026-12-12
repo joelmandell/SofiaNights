@@ -334,7 +334,7 @@ const RailGeometry = (() => {
   function build(raw){
     const joints=new Map(),edges=[],seen=new Set();
     const key=keyOf;
-    for(const [a0,b0,pairedTrack] of raw){
+    for(const [a0,b0,pairedTrack,bedShift] of raw){
       const clipped=StreetGeometry.clip(a0,b0,0,0,GRID,GRID);
       if(!clipped)continue;
       let [a,b]=clipped,ka=key(a),kb=key(b);
@@ -344,6 +344,7 @@ const RailGeometry = (() => {
       seen.add(id);
       const e={a,b,len,dx:(b[0]-a[0])/len,dy:(b[1]-a[1])/len,ka,kb};
       if(pairedTrack===true)e.pairedTrack=true;
+      if(bedShift)e.bedShift=key(a0)===ka?bedShift:-bedShift;
       e.nx=-e.dy;e.ny=e.dx;edges.push(e);
       for(const k of [ka,kb]){if(!joints.has(k))joints.set(k,[]);joints.get(k).push(e);}
     }
@@ -472,10 +473,59 @@ const RailGeometry = (() => {
       return [corner[0]+u[0]*inc+v[0]*out-dy*off+(1-blend)*shift(0),
               corner[1]+u[1]*inc+v[1]*out+dx*off+(1-blend)*shift(1)];
     }
+    fitBend(chains,parts,station,point);
+  }
+  // NDK. The variants subdivide the same turn differently. Project each
+  // source vertex onto a common arc between the two diagonal approaches.
+  function palaceBend(){
+    const start=[10.75,83.25],lead=[11.5,82.5],stop=[14.25,80],turn=[14.75,79.5];
+    const end=[13,75.5],top=[15.25,77.75],low=[15.25,78.75];
+    const chains=[
+      [start,lead,turn,low,[15.25,78],top,end],
+      [lead,stop,turn,low,[15.25,78.25],top],
+      [stop,[15,79],[15.25,78.5],top],
+      [turn,[15,79]],
+      [[10.75,83],[11.25,82.25],[14.25,79.75],[15,78.75],[15,78.25],[15,78],[15,77.75],end],
+      [[15,78.25],[15,77.75]]
+    ];
+    const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=edges.get(key);
+      if(!e||paired.has(key))return;
+      parts.set(key,{e,p,q});
+    }
+    const r=1.6,cx=13.45,cy=78.25,k=Math.SQRT1_2,arc=r*Math.PI/4;
+    function station([x,y]){
+      // Align both vertical chains. Shift the westbound stop toward
+      // the bend to preserve speed on its shorter approach.
+      const dx=(x===15&&y<=78.75?15.25:x)-cx,dy=y-cy;
+      if(dy>dx)return (dx-dy)*k-arc+(x===14.25&&y===79.75?.18:0);
+      if(-dy>dx)return (dx+dy)*-k+arc;
+      return -Math.atan2(dy,dx)*r;
+    }
+    function point(s,side,p,q){
+      const theta=Math.max(-arc,Math.min(arc,s))/r;
+      const nx=Math.cos(theta),ny=-Math.sin(theta),extra=s-r*theta;
+      const a=station(p),b=station(q);
+      const u=p[0]===10.75?Math.min(1,(s-a)/(station(lead)-a)):
+        q===end?Math.min(1,(b-s)/1.85):1;
+      const f=u*u*(3-2*u),radius=r+side*.23*f;
+      const x=cx+radius*nx+extra*ny,y=cy+radius*ny-extra*nx;
+      if(f===1)return [x,y];
+      const edge=q===end?q:p,d=station(edge)-theta*r;
+      return [x+(1-f)*(edge[0]-cx-r*nx-d*ny),y+(1-f)*(edge[1]-cy-r*ny+d*nx)];
+    }
+    // Fill the median between the wider running tracks without
+    // widening the outside edge toward the sidewalk.
+    fitBend(chains,parts,station,point,.23);
+  }
+  function fitBend(chains,parts,station,point,halfSpacing=HALF_BED){
+    const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     // Use identical sample boundaries on coincident rails. build()
-    // can then deduplicate the common section across all five variants.
+    // can then deduplicate the common section across route variants.
     const knots=[...new Set(chains.flat().map(station))].sort((a,b)=>a-b);
-    const samples=[0];
+    const samples=[knots[0]];
     for(let i=1;i<knots.length;i++){
       const a=knots[i-1],b=knots[i],n=Math.ceil((b-a)/.1);
       for(let j=1;j<n;j++)samples.push(a+(b-a)*j/n);
@@ -491,7 +541,7 @@ const RailGeometry = (() => {
           if(pts.length)cum.push(cum.at(-1)+length(pts.at(-1),xy));
           pts.push(xy);
         }
-        bend.push({pts,cum});
+        bend.push({pts,cum,bedShift:-side*(halfSpacing-HALF_BED)/2});
       }
       const forward=e.ka===keyOf(p);
       paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
@@ -673,6 +723,7 @@ const RailGeometry = (() => {
     platformBend();
     garibaldiBend();
     operaTracks();
+    palaceBend();
     throughRails();
     for(const run of paired.values())if(run.lead)approachBend(run);
     const raw=[];
@@ -680,8 +731,8 @@ const RailGeometry = (() => {
       const run=paired.get(e.ka+'|'+e.kb);
       if(!run){raw.push([e.a,e.b]);continue;}
       if(run.bend){
-        if(!run.from||!run.to)for(const {pts} of run.bend){
-          for(let j=1;j<pts.length;j++)raw.push([pts[j-1],pts[j]]);
+        if(!run.from||!run.to)for(const {pts,bedShift} of run.bend){
+          for(let j=1;j<pts.length;j++)raw.push([pts[j-1],pts[j],false,bedShift]);
         }
         continue;
       }

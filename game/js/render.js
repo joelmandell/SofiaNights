@@ -1157,10 +1157,15 @@ class Renderer {
     const c=this.ctx,z=this.z;
     c.save();c.lineCap='round';c.lineJoin='round';
     const paths=[new Path2D(),new Path2D(),new Path2D()];
-    for(const {a,b,na,nb} of RailGeometry.edges()){
+    for(const {a,b,na,nb,bedShift} of RailGeometry.edges()){
       if(Math.max(a[0],b[0])<r.x0||Math.min(a[0],b[0])>r.x1||Math.max(a[1],b[1])<r.y0||Math.min(a[1],b[1])>r.y1)continue;
       const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.001)continue;
       const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
+      if(bedShift){
+        const p=this.worldToScreen(a[0]+na.nx*2*bedShift,a[1]+na.ny*2*bedShift,0);
+        const q=this.worldToScreen(b[0]+nb.nx*2*bedShift,b[1]+nb.ny*2*bedShift,0);
+        paths[1].moveTo(p.x,p.y);paths[1].lineTo(q.x,q.y);
+      }
       for(let i=0;i<3;i++){
         const off=(i-1)*RailGeometry.GAUGE,p=this.worldToScreen(a[0]+na.nx*off,a[1]+na.ny*off,0),q=this.worldToScreen(b[0]+nb.nx*off,b[1]+nb.ny*off,0);
         paths[i].moveTo(p.x,p.y);paths[i].lineTo(q.x,q.y);

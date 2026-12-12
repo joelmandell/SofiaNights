@@ -2320,7 +2320,8 @@ const Sofia3D = (() => {
         [b[0] + sg.nb.nx * (o + w), y, b[1] + sg.nb.ny * (o + w)],
         [a[0] + sg.na.nx * (o + w), y, a[1] + sg.na.ny * (o + w)],
         [0, 1, 0], col, em);
-      band(0, TRAM.bed, TRAM.y, TRAM_COL.bed, -.35);
+      const shift=sg.bedShift||0;
+      band(shift, TRAM.bed+Math.abs(shift), TRAM.y, TRAM_COL.bed, -.35);
       band(-TRAM.gauge, TRAM.rail * .5, TRAM.y + .013, TRAM_COL.rail, -.2);
       band(TRAM.gauge, TRAM.rail * .5, TRAM.y + .013, TRAM_COL.rail, -.2);
       }
