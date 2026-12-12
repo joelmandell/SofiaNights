@@ -2084,7 +2084,7 @@ class Renderer {
   }
 
   syncCitizenRoutine(p){
-    if(typeof Citizens==='undefined'||p.citizenSlot===undefined||p.boarding||p.off>0||p.crossingJunction||p.state==='queue')return false;
+    if(typeof Citizens==='undefined'||p.citizenSlot===undefined||p.citizenLifecycle==='dormant'||p.citizenRestorePending||p.boarding||p.off>0||p.crossingJunction||p.state==='queue')return false;
     const g=this.g,b=p.routineBuilding,weather=typeof g.weather==='string'?g.weather:'clear';
     const activeTrip=p.state==='walk'&&b&&g.buildings.includes(b)&&b.state!=='build'&&Citizens.key(b)===p.routineBuildingKey&&p.dest===b;
     if(activeTrip&&(p.routineTripElapsed||0)>=Citizens.MAX_TRIP_SECONDS&&!p.crossingEmergencyId&&!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)){

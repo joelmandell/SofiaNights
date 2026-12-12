@@ -2,7 +2,7 @@
 /* Deterministic representative schedule. Time is the turn-owned Game.t;
    building keys use persisted spatial fields because runtime ids are rebuilt. */
 const Citizens = (()=>{
-  const LIMIT=4,DAY_SECONDS=420,MAX_TRIP_SECONDS=Math.ceil(GRID*Math.SQRT2/.4+120),ACTIVITY_SAMPLE_LIMIT=512;
+  const LIMIT=16,DAY_SECONDS=420,MAX_TRIP_SECONDS=Math.ceil(GRID*Math.SQRT2/.4+120),ACTIVITY_SAMPLE_LIMIT=512;
   const cache=new WeakMap();
   function seed(slot){let x=(Math.imul(slot+1,0x9e3779b1)^0x85ebca6b)>>>0;x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15;return (x>>>0)/4294967296;}
   function key(b){return [b.type,b.x,b.y,b.w,b.h].join(':');}

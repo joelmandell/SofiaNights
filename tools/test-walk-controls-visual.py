@@ -81,18 +81,18 @@ async def main():
   # SwiftShader can render fewer frames than real time, so don't treat that
   # software-renderer frame rate as a physical-device movement benchmark.
   if held<.12 or abs(mid['speed'])<.247 or mid['blocked']: raise AssertionError(f'held arrow failed to move briskly or reached an obstacle: {held:.3f} tiles in 1.5 seconds: before={before} after={mid}')
-  # Reset the same controller and check a 350 ms reverse tap.
+  # Reset the same controller and check the real mobile touch event path.
   await page.evaluate("""() => {if(!SofiaWalk.start(window.__arrowTestWorld,48,48,0))throw Error('arrow tap fixture did not restart');}""")
   await page.wait_for_timeout(200)
   await page.evaluate("""() => {window.__manualTapCount=0;const original=SofiaWalk.manualStep;SofiaWalk.manualStep=function(d){window.__manualTapCount++;return original.call(SofiaWalk,d);};}""")
-  backButton=page.locator('#walk-view-back'); box=await backButton.bounding_box(); tapBefore=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y})'); await page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2); await page.mouse.down(); await page.wait_for_timeout(150); await page.mouse.up()
+  backButton=page.locator('#walk-view-back'); box=await backButton.bounding_box(); tapBefore=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y})'); await page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
   tapCount=await page.evaluate('window.__manualTapCount'); await page.wait_for_timeout(1500)
   tapAfter=await page.evaluate('({x:SofiaWalk.pose.x,y:SofiaWalk.pose.y,blocked:SofiaWalk.pose.blocked,pending:SofiaWalk.pose.pending,speed:SofiaWalk.pose.speed})')
   backwards=((tapAfter['x']-tapBefore['x'])**2+(tapAfter['y']-tapBefore['y'])**2)**.5
   report.update({'backTapSeconds':1.5,'backTapCount':tapCount,'backTapDistanceTiles':backwards,'afterBackTap':tapAfter})
   await page.screenshot(path=str(OUT/'walk-back-tap-mobile.png'))
-  if tapCount<1: raise AssertionError('short back-arrow pointer tap did not queue its bounded step')
-  if backwards<.08: raise AssertionError(f'back arrow tap moved only {backwards:.3f} tiles: before={tapBefore}, after={tapAfter}')
+  if tapCount<1: raise AssertionError('short back-arrow touch tap did not queue its bounded step')
+  if backwards<.08: raise AssertionError(f'back arrow touch tap moved only {backwards:.3f} tiles: before={tapBefore}, after={tapAfter}')
   recovery=await page.evaluate("""() => {
     let revision=0,blocked=false;
     const world={walkable:(x,y)=>x>0&&x<95&&y>0&&y<95,
