@@ -7156,3 +7156,22 @@ bus/bus 913 to 891, car/tram 4871 to 4956, bus/tram 1649 to 1590,
 tram/tram unchanged 3918. No off-road samples. Nine Praga contacts
 remain on N4. Car/tram and car/bus regressions, shared track turns
 and queues remain open. No phase sign-off.
+
+### Phase 3 · Praga return movements · d55e157
+
+N4 merges onto shared track. Extend following protection by one coach
+length after the junction. Line 7's graph return crosses the opposite
+track beyond normal rear release. Extend its swept reservation to the
+first clear exit within five half lengths. A blanket following rule
+was rejected after maximum tram hold reached 33.85s.
+Added TM32 / N4 and TM30 / returning 7 regressions. All 108 contracts
+passed. Six isolated Chromium frames in dist/n4extended/view.jpg show
+TM32 waiting during N4's turn then resuming on the adjacent track.
+
+Four 300s seeded n4extended vs northMiss replays. In x 2–11 y 63–75
+bus/tram samples fell from nine to zero. Citywide bus/tram 1590 to
+1585, car/tram 4956 to 4918, car/bus 1157 to 1140, bus/bus 891 to
+888, car/car 767 to 768, tram/tram unchanged 3918. Long bus waits
+126, departures 1439, maximum tram hold 12.45s unchanged. No off-road
+samples. Next trace lines 2 and 3 near (80,20), accounting for part
+of the 259 bus/tram samples there. Phase 3 remains open.
