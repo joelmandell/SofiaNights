@@ -239,6 +239,17 @@ const Drivers = (() => {
     // A roundabout node lies on the ring centreline. Keep the vehicle
     // nose outside the circulating lane, bounded by the approach length.
     if(next?.round&&!e.round)return Math.min(body+StreetGeometry.width(next.road)/2+GAP,e.len*.85);
+    // Keep waiting noses out of the crossing carriageway on long
+    // uncontrolled single-lane one-way approaches, even when both cars arrive together.
+    if(e.b.junction&&!e.b.signal&&!e.round&&e.len>body*2+.8&&
+       e.b.incoming.every(arm=>arm.one&&arm.lanes===1&&!arm.round)){
+      let cross=0;
+      for(const arm of e.b.incoming){
+        const sine=Math.abs(e.dx*arm.dy-e.dy*arm.dx);
+        if(sine>.7)cross=Math.max(cross,StreetGeometry.width(arm.road)/2/sine);
+      }
+      if(cross)return Math.min(body+cross+GAP,e.len*.45);
+    }
     const rail=e.b.signal&&e.len>=.85&&typeof RailGeometry!=='undefined'?railSetback(e):0;
     // A short link between split signal heads must leave room behind
     // the trailer for the previous junction as well as ahead for buses.
@@ -1565,7 +1576,35 @@ const Drivers = (() => {
         if(!byEdge.has(c.e))byEdge.set(c.e,[]);
         byEdge.get(c.e).push(c);
       }
-      const order=[...byEdge.values()].flatMap(list=>[...list].sort((a,b)=>b.s-a.s));
+      // Reorder only competing approach slots. Keep followers behind
+      // their leader and leave all clearance checks to the normal pass.
+      const groups=[...byEdge.values()].map(list=>[...list].sort((a,b)=>b.s-a.s));
+      const arrivals=new Map();
+      for(let i=0;i<groups.length;i++){
+        const c=groups[i][0],e=c.e,node=e.b;
+        if(!node.junction||node.signal||e.round||!c.next||c.next.round||c.parking||c.retiring)continue;
+        const gap=e.len-c.s-entryStopLine(e,c.next,VehicleGeometry.size(c.kind).l);
+        if(gap< -1e-6||gap>c.v*step)continue;
+        if(!arrivals.has(node))arrivals.set(node,[]);
+        arrivals.get(node).push(i);
+      }
+      for(const slots of arrivals.values()){
+        if(slots.length<2)continue;
+        const rank=slots.map(i=>{
+          const group=groups[i],c=group[0],e=c.e;
+          const since=c.waitNode===e.b?c.waitSince:clock;
+          // In south-positive coordinates a vehicle coming from
+          // the right travels against our right-hand normal.
+          const yieldRight=slots.some(j=>{
+            const q=groups[j][0];
+            return (q.waitNode===e.b?q.waitSince:clock)===since&&e.dx*q.e.dy-e.dy*q.e.dx<-.2;
+          });
+          return {group,since,yieldRight,id:c.id};
+        });
+        rank.sort((a,b)=>a.since-b.since||a.yieldRight-b.yieldRight||(a.id<b.id?-1:a.id>b.id?1:0));
+        slots.forEach((slot,i)=>groups[slot]=rank[i].group);
+      }
+      const order=groups.flat();
       for(const c of order){
         if(c.retiring)continue;
         const e=c.e,remain=e.len-c.s;
@@ -1635,6 +1674,9 @@ const Drivers = (() => {
           room=Math.min(room,lineRoom);
           c.waitReason='junction';
         }
+        if(c.waitReason==='junction'&&!e.b.signal&&!e.round){
+          if(c.waitNode!==e.b){c.waitNode=e.b;c.waitSince=clock;}
+        }else c.waitNode=null;
         if(room<Infinity&&!c.waitReason)c.waitReason='queue';
         const terminalRoom=!c.next&&!boardEdge(e.b)?Math.max(0,remain-body-.025):Infinity;
         if(terminalRoom<room){room=terminalRoom;c.waitReason='disconnected';}

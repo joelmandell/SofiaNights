@@ -129,3 +129,40 @@ assert(!Drivers.__claimJunction(bus,event.node,1,{segments:[[strip,strip]],radiu
 assert(Drivers.__claimJunction(bus,event.node,1,sweep));
 assert(Drivers.__junctionHeld(t,node));
 `)(assert);
+
+// Two straight approaches at the unsignalled intersection (64.50, 19.62).
+new Function('assert',prefix+code.replace('__busRoutes:', '__entryStopLine:entryStopLine, __busRoutes:')+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const net=Drivers.__roundTest(),sample=Drivers.fleet.find(c=>c.kind==='sedan');
+function approach(id,way){
+ const e=net.edges.find(q=>q.id==='osm:'+way+':segment:0:forward');
+ const next=e.b.out.find(o=>o.dx*e.dx+o.dy*e.dy>.95);
+ const {off,idx:lane}=net.laneOffset(e,0,'sedan');
+ return {...sample,id,kind:'sedan',e,next,chosen:true,prev:null,off,lane,junctions:new Set(),
+   speed:.25,v:.5,s:e.len-Drivers.__entryStopLine(e,next,VehicleGeometry.size('sedan').l)};
+}
+for(const reverse of [false,true])for(const waited of [false,true]){
+ const right=approach('car:2',15067169),left=approach('car:1',951270565),node=left.e.b;
+ assert.equal(node,right.e.b);
+ Drivers.fleet.length=0;
+ if(waited){
+   const blocker={};
+   assert(Drivers.__claimJunction(blocker,node));
+   Drivers.fleet.push(left);
+   Drivers.update(.05,null);
+   assert.equal(left.waitReason,'junction');
+   Drivers.__releaseJunction(blocker);
+ }
+ Drivers.fleet.splice(0,Drivers.fleet.length,...(reverse?[right,left]:[left,right]));
+ Drivers.update(.05,null);
+ assert(Drivers.__junctionHeld(waited?left:right,node),'incorrect priority '+JSON.stringify({reverse,waited}));
+ for(let step=0;step<120;step++){
+   Drivers.update(.05,null);
+   assert(!Drivers.__vehicleFootprintsOverlap(left.kind,Drivers.place(left),right.kind,Drivers.place(right)), "crossing contact at "+step);
+ }
+ assert(left.e.b!==node&&right.e.b!==node,"both cars must clear");
+ for(const c of [left,right])Drivers.__releaseJunction(c);
+}
+`)(assert);
