@@ -7031,3 +7031,16 @@ Bus/tram samples 2314 to 1994, car/tram 5447 to 5382, tram/tram
 unchanged 4795. Car/car rose 669 to 780, car/bus 1008 to 1069 and
 bus/bus 880 to 896. No off-road samples. Mixed contacts and major
 queues near (50,70) remain unresolved. No phase sign-off.
+
+### Phase 3 · trolleybus 7 and TM23 · dadd22e
+
+Narrowing the terminal steering bound alone allowed contact at step 112
+(5.6s) after TM23 left the stop. Reserve the short reverse turn through
+the far signal as a group, checking the green window and rail clearance.
+The 500-step regression in tools/test-tram-junction.js checks every pose
+and requires both actors to leave. All 108 Node contracts passed.
+Reviewed six isolated Chromium WebGL frames (dist/terminalguard/view.jpg).
+The trolleybus waited outside the track, then crossed and turned.
+Four 300s replays (0, 1, 5170, 8099) matched exitlane totals, including
+1994 bus/tram overlap samples, 127 long on-road holds and no off-road
+samples. Network queues and contacts remain open. No phase sign-off.
