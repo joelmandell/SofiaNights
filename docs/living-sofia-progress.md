@@ -6160,3 +6160,25 @@ pairedsignal reduced tram/tram overlap samples from 16240 to 15176, car/tram
 rose 8263 to 8337 with zero off-road samples. Car/car rose 1883 to 2051,
 car/bus 3758 to 3877 and 60-second coach holds 159 to 168. Phase 3 remains
 open, especially curved segments near (60,80) and road queues. No release.
+
+#### Phase 3 UASG bend, 12 December 2026, 3c7bbf0
+
+Matched both complete southern GTFS segment chains and fitted an inferred
+cubic alignment. Each direction uses cumulative distance along the same
+polyline as the rendered rail. Original route lengths and stop chainages
+remain in simulation. This local approximation is not surveyed infrastructure.
+The added regression exercises 12 stop occurrences in both directions
+against both opposing approaches and checks heading and speed continuity.
+
+108 Node workflow contracts passed in dist/bend/contracts. Inspected offline
+Chromium dist/bend/final-{a,b,c,d}.png with staged TM23 and TM24. Separate
+positions at dwell and departure, no page errors. Outer coach overhang remains
+visible on the tight approach and needs additional mixed traffic review.
+
+Four 300-second runs (0, 1, 5170, 8099) dist/corridor/bend-*.json versus west
+reduced tram/tram samples 15176 to 13584, car/tram 7676 to 7570, bus/bus
+2787 to 2647 and car/bus 3877 to 3855. Seed 0 southern x>54,y>72 tram
+contacts fell 518 to 120 with 7991 vs 7990 tram tiles travelled. Remaining
+issues include bus/tram 3264 to 3333, car/car 2051 to 2091, 60-second coach
+holds 168 to 186 and junction clears 8337 to 8316. No off-road samples.
+Phase 3 remains open for road queues, curve overhang and collision work.
