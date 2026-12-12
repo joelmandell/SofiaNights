@@ -6627,3 +6627,21 @@ Car/car overlap samples 1312 to 1174, car/tram 6726 to 6724, bus/tram
 to 140, inactive bus seconds 8577 to 8606. Junctions cleared 8165 to
 8210, no off-road samples. Mixed conflicts and signal queues remain open.
 No phase sign-off or release.
+
+### Phase 3 — live road levels (dfae97b)
+
+Moved covered spans to StreetGeometry and sampled long feed route chords
+at the same resolution as scheduled runs. Known directional fixes now
+use their route for first admission. During matched playback level follows
+displayed distance. Vehicle index, pedestrian, tram and live sweeps use
+the level. No claim of measured underground GPS or real-time validation.
+
+All 108 contracts passed, including surface pedestrian and covered van
+occupancy, unknown/wrong-direction fixes and entry interpolation. Compared
+controlled route-center observations every .05 tiles to scheduled poses on
+lines 1, 2, 5, 7, 8 and 9 with zero level mismatches (dist/livegrade/compare.log).
+Inspected six staged Chromium captures of line 5 with synthetic feed rows
+in dist/livegrade/view.jpg. All four 300s offline replay outputs identical
+to covered. Surface vs covered remains binary. Underground passenger
+access, different tunnel depths and mixed junction queues remain open.
+No phase sign-off or release.
