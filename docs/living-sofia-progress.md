@@ -6507,3 +6507,24 @@ following 300 unchanged. Car/bus 2027 to 1780. Zero off-road. Car/car
 1443 to 1444, junction clears 8305 to 8291, long road holds 139 to 141.
 Next investigate crossing contacts near (79,58), especially 13v2x6c and
 1wvya6g. Phase open, no release.
+
+### Phase 3 – turning coaches at wide intersections (112fbfa)
+
+At exact route vertices, independent signals prefer a strongly matched
+incoming head even when the projected outgoing road also has a head.
+Waiting coaches stop before the intersecting carriageway on broad mapped
+approaches. Extended the reservation sweep. A general inbound change
+removed the N2 common green, so linked signals still need joint phasing.
+
+108 workflow Node contracts passed. New 76/280 test exercises both red
+approaches, 402 moving poses against the waiting coach, and green releases.
+Reviewed six isolated offline Chromium frames in dist/stopbox/view.jpg.
+76 turns past stopped 280 before 280 proceeds. No page errors.
+
+Four 300s seeds 0,1,5170,8099 stopbox vs passing (dist/corridor). Shape
+pair 13v2x6c/1wvya6g went from 41 overlaps near (79,58) to zero. Bus/bus
+samples 1617 to 911, crossing 912 to 329, car/bus 1780 to 1375, bus/tram
+3178 to 2588. No off-road samples. Car/car rose 1294 to 1382, 60s coach
+holds 141 to 156, clears 8291 to 8114. The queue upstream of (51,70)
+grew despite no wider lines at those two controllers. Investigate downstream
+capacity and phase coordination. Phase remains open.
