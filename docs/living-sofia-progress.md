@@ -7390,3 +7390,15 @@ Verified rotation back to portrait, walking, reverse tap, recovery
 and safe exit. All 110 workflow Node contracts and JVM bridge mock
 passed. No native runtime verification. Cross-phase fix on the active
 traffic branch. Neither phase is signed off.
+
+### Phase 3 · Directionless road fixes · c5767db
+
+Reproduced false bus hold in tools/test-live-continuity.js and verified
+bus and trolleybus matching plus trip change holds. All 110 workflow Node
+contracts passed in dist/liveAudit/contracts, including a standalone rerun
+of tools/test-citizen-cadence-trial.js after the batch was interrupted.
+Reviewed python tools/test-transit-chip-visual.py mixed/stale/fallback
+captures in Chromium. Six public feed frames yielded no in-board arrivals.
+See docs/phase-3-results.md for coverage and outstanding daytime checks.
+Updated https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7662068395
+with evidence. Traffic overlap and queue work remains open.
