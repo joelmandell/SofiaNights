@@ -1085,7 +1085,7 @@ const Drivers = (() => {
   function update(dt,R) {
     build();
     refreshWorld(R&&R.g);
-    if(!initialized&&edges.length)seed(96);
+    if(!initialized&&edges.length)seed(96,Array.isArray(R?.networkTrams)?R:null);
     desiredCars=demandFor(R&&R.g);
     // Large dt from background tabs/tests is split into stable substeps.
     let left=Math.min(Math.max(0,dt),5),elapsed=0,total=left||1;

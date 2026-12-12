@@ -52,3 +52,19 @@ const after=Drivers.place(actor),existingActorMove=Math.hypot(after.x-before.x,a
 assert(existingActorMove<.08,'new tram occupancy teleported an existing actor');
 return {actualTrams:actualTrams.length,seeded:seeded.length,seededConflicts:conflicts.length,deterministic:true,initialCandidateShift:+Math.hypot(Drivers.place(initialSafe).x-initialPose.x,Drivers.place(initialSafe).y-initialPose.y).toFixed(4),admissionCandidateShift:+Math.hypot(Drivers.place(entrySafe).x-entryPose.x,Drivers.place(entrySafe).y-entryPose.y).toFixed(4),existingActorMove:+existingActorMove.toFixed(4)};`;
 console.log('Tram-aware car admission checks passed:',JSON.stringify(new Function(prefix+code+fixture)()));
+
+// The first simulation tick must respect the coordinator's current snapshot,
+// even when the global feed has not yet published that tram.
+new Function('assert',prefix+code+`
+Drivers.build();
+const snapshot={networkTrams:Trams.list()};
+const first=Drivers.__spawn(0,false,snapshot);
+const p=Drivers.place(first);
+snapshot.networkTrams.push({x:p.x,y:p.y,ang:p.ang});
+Drivers.update(.001,snapshot);
+assert.equal(Drivers.fleet.length,96);
+for(const c of Drivers.fleet){
+  assert(!Drivers.__vehicleFootprintsOverlap(c.kind,Drivers.place(c),'tram',p),
+    c.id+' ignored the initial tram snapshot');
+}
+`)(require('node:assert/strict'));

@@ -5393,3 +5393,20 @@ Seed 0 over 300 seconds showed 5,384 bus/bus overlap samples versus
 4,753 and 1,526 junction clears versus 1,624. In a separate combined
 trace, lines 280 and 213 still queued after 94 moved away. Kept the trial
 isolated. Investigate conflicting approaches before merging any circuit.
+
+#### Initial tram snapshot and short road segments (12 December 2026)
+
+The first Drivers.update ignored the supplied tram snapshot when seeding
+cars. A new test-tram-admission.js case failed with car:0 overlapping the
+added tram. Passing the current list into seed fixes the collision and
+retains the global fallback when absent. test-tram-admission.js,
+test-traffic.js and test-bus-identities.js passed (96 initial cars, 84
+fixture trams, 153 bus identities on 98 runs).
+
+Separate four-seed 300 s experiments in dist/corridor/mixed and rail-mixed
+extended the short-edge following test to buses. Relative to 1b8f744's
+baseline, mixed reduced car/bus samples 6178 → 6020, bus/bus 18588 → 12091
+and raised junction clears 6134 → 6402, but bus/tram rose 3299 → 3545.
+With tram headway as well, bus/tram rose to 3773 and clears fell to 5736.
+Neither experiment is included. Startup bus spacing and opposing rail
+traffic are still unresolved. No phase release.
