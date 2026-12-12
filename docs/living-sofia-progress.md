@@ -6201,3 +6201,25 @@ Holds >=60s fell 186 to 182, 172 on road. Junction clears rose 8316 to 8320.
 Car/car fell 2091 to 1994 and car/tram 7570 to 7440. Bus/tram rose 3333
 to 3456, car/bus 3855 to 3877 and bus/bus 2647 to 2687. Zero off-road
 samples. Phase 3 stays open. Next trace route 11's 254-second on-road wait.
+
+#### Phase 3 route 11 adjacent junctions, 12 December 2026, d5dad23
+
+A van claim at a neighbouring junction blocked route 11 for 254 seconds.
+Compare the existing bounded coach sweep against car turn strips where
+the approach and exit fit. Keep broad bounds at extended rail approaches
+and returns. A first trial still clipped the van at 47 seconds, so check
+the turn into a waiting bus lane before taking the reservation.
+
+All 108 Node workflow tests passed in dist/turnbus/contracts. Extended
+test-junction-exit verifies no van/coach contact, arrival at the board edge
+and subsequent van progress. Reviewed four Chromium captures in
+dist/turnbus/final-{a,b,c,d}.png with the production driver module replayed
+from a fresh seed. The buses pass the waiting van. No page errors.
+
+Four 300-second runs (0, 1, 5170, 8099) dist/corridor/turnbus-*.json versus
+n4hold reduced 60-second on-road holds 172 to 143, total holds 182 to 151,
+car/car samples 1994 to 1933 and bus/tram 3456 to 3310. Bus travel increased
+47240 to 48816 tiles. Car/bus worsened 3877 to 4197, bus/bus 2687 to 2789,
+car/tram 7440 to 7656, inactive seconds 8282 to 8645. Junction clears fell
+8320 to 8276. No off-road samples. These mixed results need further review
+before Phase 3 can ship. No new release.
