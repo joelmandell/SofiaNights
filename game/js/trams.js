@@ -468,6 +468,24 @@ const Trams = (() => {
     update,
     list,
     setLive,
+    // Read-only startup forecast. End at the first platform or
+    // terminus, without advancing dwell, listeners or route state.
+    departureSweep(snapshot,seconds){
+      if(snapshot.source!=='sim'||snapshot.stopped)return [];
+      const tr=fleet.find(t=>t.id===snapshot.id);
+      if(!tr)return [];
+      let reach=Math.min(tr.speed*seconds,tr.dir>0?tr.path.len-tr.s:tr.s);
+      for(const stop of tr.path.stops){
+        const d=(stop.s-tr.s)*tr.dir;
+        if(d>1e-6&&d<reach)reach=d;
+      }
+      const poses=[],n=Math.ceil(reach/.08);
+      for(let i=1;i<=n;i++){
+        const p=pointAt(tr.path,tr.s+tr.dir*reach*i/n,tr.dir);
+        poses.push({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+      }
+      return poses;
+    },
     routeOf,
     nextAt,
     onStop(fn) {

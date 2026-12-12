@@ -9,7 +9,13 @@ g.t=(1+hour/24-.665)*420;
 Trams.fit(0,GRID);
 Trams.update(.05);
 R.networkTrams=Trams.list();
+const before=Trams.fleet;
+const t=R.networkTrams.find(t=>t.source==='sim'&&!t.stopped);
+assert.deepEqual(Trams.departureSweep({...t,source:'live'},4),[]);
+assert.deepEqual(Trams.departureSweep({...t,stopped:true},4),[]);
+assert(Trams.departureSweep(t,4).length>0);
 Drivers.update(.001,R);
+assert.deepEqual(Trams.fleet,before,'bus placement advanced tram state');
 const buses=Drivers.visibleBuses;
 assert.equal(buses.length,153);
 assert.equal(new Set(buses.map(b=>b.r.id)).size,98);
@@ -27,6 +33,20 @@ for(const t of R.networkTrams){
 }
 for(const b of buses){
  const p=Drivers.placeBus(b);
+ // Compare against independently advanced positions on the source
+ // path, including bogie headings and the first platform boundary.
+ for(const tr of Trams.__fleet()){
+  if(p.underground||tr.dwell>0)continue;
+  const start=Trams.__pointAt(tr.path,tr.s,tr.dir);
+  if(Math.hypot(start.x-p.x,start.y-p.y)>4)continue;
+  for(let i=1;i<=80;i++){
+   const d=tr.speed*i*.05,s=tr.s+tr.dir*d;
+   if(s<0||s>tr.path.len||tr.path.stops.some(q=>(q.s-tr.s)*tr.dir>1e-6&&(q.s-tr.s)*tr.dir<d))break;
+   const q=Trams.__pointAt(tr.path,s,tr.dir);
+   assert(!Drivers.__vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)}),
+     b.id+' starts in front of '+tr.id);
+  }
+ }
  assert(VehicleGeometry.roadClear(b.kind,p.x,p.y,p.ang),b.id+' left its road');
  for(const q of occupied){
   assert(!Drivers.__vehicleFootprintsOverlap(b.kind,p,q.kind,q.p),b.id+' overlaps '+q.id);

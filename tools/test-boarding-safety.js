@@ -48,3 +48,18 @@ bus.retired=true;bus.fadeRemaining=0;bus.fadeInRemaining=0;bus.transitionBlocked
 return {arrival,carHeld,overlaps,cancelExit:exit,sameBusGroup:3,groupCompleted:true,missingBusCancelled:true,insideCancelCleared:clearBody,blockedOccupancyPreserved:true};
 `;
 console.log('Real bus boarding safety checks passed:',new Function(prefix+code+'\n'+check)());
+
+// A cancelled passenger can be outside the rounded corner while still
+// inside the expanded rectangle. A sweep grazing the corner must stop.
+new Function('assert',prefix+code+`
+const pose={x:48,y:48,ang:.72},dim=VehicleGeometry.size('bus');
+const corner=(u,v)=>({
+ x:pose.x+(dim.l+u)*Math.cos(pose.ang)-(dim.w+v)*Math.sin(pose.ang),
+ y:pose.y+(dim.l+u)*Math.sin(pose.ang)+(dim.w+v)*Math.cos(pose.ang)
+});
+Drivers.__moveIndexedVehicle({id:'stopped-bus'},'bus',pose);
+const clear=(p,q)=>Drivers.pedestrianRecoveryStepClear(p,q.x,q.y,null);
+assert(clear(corner(.08,.08),corner(.09,.09)),'passenger stuck outside rounded corner');
+assert(!clear(corner(.12,0),corner(0,.12)),'swept disc crossed bus corner');
+assert(!clear(corner(.05,.05),corner(.15,.15)),'unprotected exit through occupied space');
+`)(require('node:assert/strict'));

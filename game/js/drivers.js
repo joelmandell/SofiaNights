@@ -684,9 +684,23 @@ const Drivers = (() => {
     p.crossingEmergencyId=id;p.crossingJunction=record.node;p.crossingMovement=record.movement;p.crossingSegment=0;
     return true;
   }
+  // Exact sweep of a passenger disc around a vehicle. The expanded
+  // rectangle has rounded corners, just like intersectsDisc at rest.
+  function passengerSweepHits(seg,kind,pose){
+    const {l,w}=VehicleGeometry.size(kind),radius=.10;
+    const strip=(halfLength,halfWidth)=>segmentHitsBox(seg,pose,{halfLength,halfWidth,pad:0},0);
+    if(!strip(l+radius,w+radius))return false;
+    if(strip(l+radius,w)||strip(l,w+radius))return true;
+    const c=Math.cos(pose.ang),s=Math.sin(pose.ang);
+    for(const x of [-l,l])for(const y of [-w,w]){
+      const corner={x:pose.x+x*c-y*s,y:pose.y+x*s+y*c};
+      if(segmentDistance(seg,[corner,corner])<=radius)return true;
+    }
+    return false;
+  }
   function pedestrianRecoveryStepClear(p,x,y,R,ignore=null){
     const seg=[{x:p.x,y:p.y},{x,y}],center={x:(p.x+x)/2,y:(p.y+y)/2},reach=Math.hypot(x-p.x,y-p.y)/2+1.5;
-    const hits=(kind,pose)=>{const dim=VehicleGeometry.size(kind);return segmentHitsBox(seg,pose,{halfLength:dim.l,halfWidth:dim.w,pad:0},.10);};
+    const hits=(kind,pose)=>passengerSweepHits(seg,kind,pose);
     for(const q of nearbyVehicles(center.x,center.y,reach))if(q.actor!==ignore&&hits(q.kind,q.p))return false;
     for(const q of R?.networkTrams||[])if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.dx)&&Number.isFinite(q.dy)&&hits('tram',{x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)}))return false;
     return true;
@@ -695,7 +709,7 @@ const Drivers = (() => {
     const pose=placeBus(bus),dim=VehicleGeometry.size(bus.kind),c=Math.cos(pose.ang),s=Math.sin(pose.ang);
     const signed=(x,y)=>{const dx=x-pose.x,dy=y-pose.y,a=Math.abs(dx*c+dy*s)-dim.l,b=Math.abs(-dx*s+dy*c)-dim.w;return Math.hypot(Math.max(a,0),Math.max(b,0))+Math.min(Math.max(a,b),0);};
     const start=signed(p.x,p.y);
-    if(start>=.10)return !segmentHitsBox([{x:p.x,y:p.y},{x,y}],pose,{halfLength:dim.l,halfWidth:dim.w,pad:0},.10);
+    if(start>=.10)return !passengerSweepHits([p,{x,y}],bus.kind,pose);
     return signed(x,y)>start+1e-9;
   }
   function reservePassengerPath(p,movement,bus,R){
@@ -2110,7 +2124,7 @@ const Drivers = (() => {
     // reserved departure immediately so the next run sees it, even on the
     // first substep. Keep unambiguous slots before resolving shared ones.
     const trams=(R?.networkTrams||[]).filter(t=>Number.isFinite(t.x)&&Number.isFinite(t.y)&&
-      Number.isFinite(t.dx)&&Number.isFinite(t.dy)).map(t=>({x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)}));
+      Number.isFinite(t.dx)&&Number.isFinite(t.dy)).map(t=>({x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx),snapshot:t}));
     const ordered=buses.slice().sort((a,b)=>a.r.len-b.r.len||(a.id<b.id?-1:1));
     function reserve(b,s,headway=false){
       if(busJunctionEvents(b.r).some(e=>Math.abs(e.s-s)<.45))return false;
@@ -2118,6 +2132,13 @@ const Drivers = (() => {
       if(!roadClear(b.kind,p.x,p.y,p.ang))return false;
       if(nearbyVehicles(p.x,p.y,.5,!!p.underground).some(q=>vehicleFootprintsOverlap(b.kind,p,q.kind,q.p,GAP)))return false;
       if(trams.some(t=>Math.abs(t.x-p.x)<2&&Math.abs(t.y-p.y)<2&&vehicleFootprintsOverlap(b.kind,p,'tram',t,GAP)))return false;
+      // Check the next four seconds of the actual running curve.
+      // Keep live observations at their measured poses.
+      if(!p.underground&&typeof Trams!=='undefined'&&Trams.departureSweep&&trams.some(t=>{
+        if(Math.abs(t.x-p.x)>4||Math.abs(t.y-p.y)>4)return false;
+        const sweep=t.sweep??=Trams.departureSweep(t.snapshot,4);
+        return sweep.some(q=>vehicleFootprintsOverlap(b.kind,p,'tram',q,GAP));
+      }))return false;
       if(headway&&nearbyVehicles(p.x,p.y,1.3,!!p.underground).some(q=>{
         const dx=q.p.x-p.x,dy=q.p.y-p.y;
         return followsSameDirection(q.p,p.ux,p.uy)&&Math.abs(dx*p.uy-dy*p.ux)<.2&&
