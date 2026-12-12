@@ -7432,3 +7432,17 @@ Replayed the six night captures with tools/audit-live-transit.js. All 48
 accepted positions remained outside the board. See docs/phase-3-results.md.
 Same-line simulation replacement, unresolved overlaps, queues and daytime
 measurements remain open. No phase release.
+
+### Phase 3 · Partial service coverage · 098e52e and 8bda210
+
+Changed production live substitution from entire lines to individual
+aligned departures. Keep citizens, collision checks, dwell and rail stop
+events on uncovered vehicles. No GTFS-to-simulation trip crosswalk exists.
+See docs/phase-3-results.md for the matching policy and its limits.
+After fixing the passenger and traffic fixture failures, all 110 Node
+workflow contracts passed in dist/coachFinal/contracts and again after
+rail integration in dist/railIdentity/contracts. Chromium synthetic line
+11 matched one bus and kept five peers. python tools/test-transit-chip-visual.py
+retained tram 1 peers and verified cancellation. Reviewed EN/BG panel
+and six status screenshots. Daytime calibration, sustained queue delays,
+overlap and authoritative trip coverage remain open. No phase release.

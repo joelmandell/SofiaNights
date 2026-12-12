@@ -531,3 +531,48 @@ simulated tram 1. Reviewed Chromium captures showing 232 mixed → 237
 simulated. The city feed sample does not establish cancellation frequency
 or arrival accuracy. Matching individual observations to simulated trips
 on the same line remains open.
+
+### Partial coverage of road departures · 098e52e
+
+The simulated OSM road departures have no verified GTFS trip crosswalk.
+For a first fix or pending retry, require one overlapping oriented body,
+the same mode, line, level and heading agreement (cosine ≥ 0.8). Reject
+ambiguous replacements. A pending fix without bearing may use motion
+between successive compatible observations up to 20 m/s. This threshold
+is a simulation guard, not a measured local speed. Once admitted, keep
+the paired simulation ID for that journey. Never switch to a different
+coach just because the observation moves. Unpaired positions must clear
+occupancy. A protected passenger journey prevents replacement of its bus.
+
+The same departure ID controls junction claims, stop handling, collision
+exemption and rendering. Other same-line departures retain their own
+queues, passengers and arrivals. The association is a conservative visual
+substitution and does not establish a real-world trip identity.
+
+The previous traffic and boarding fixtures assumed that a line number
+alone cleared every departure. Added aligned body fixtures for replacement
+and separate cases for distant vehicles, missing bearing, opposite heading,
+other passengers and sibling occupancy. Restored intermediate render
+snapshots after the citizen handoff test exposed a regression.
+
+Chromium at 390px EN and 320px BG with a synthetic line 11 observation
+replaced one simulated bus, retained five peers and kept 153 visible road
+transit vehicles. Reviewed dist/coachIdentity/web.jpg and web.log.
+
+### Partial coverage of rail departures · 8bda210
+
+Apply the same unique body and heading match to parsed tram observations.
+The legacy setLive adapter still describes a whole line. No production
+caller uses that adapter. Track spacing, stop events and both views use
+the same replacement IDs. Opposite and ambiguous bodies block admission.
+Unpaired observations leave simulated estimates available with their
+own source labels. A nearby simulated arrival does not establish an ETA
+for a live tram without heading.
+
+Chromium test-transit-chip-visual.py exercised an unpaired synthetic
+tram 1. The original tram IDs survived. Reviewed dist/railIdentity/chips.jpg
+showing 237 SIM → 238 MIXED → 238 LAST KNOWN → 237 SIM → 238 MIXED →
+237 SIM. This supersedes the earlier 232 MIXED result for that scenario.
+The test uses the real browser simulation with a staged synthetic feed.
+Exact GTFS mapping, authoritative full-service coverage and real trip
+accuracy remain unverified.
