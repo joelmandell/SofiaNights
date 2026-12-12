@@ -446,6 +446,12 @@ const Drivers = (() => {
         movement.railTurn=event.dondukov||high>release||movement.railMerge||
           rail&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)<.75;
       }
+      // Both boxes on the Botev rail fan have straight coach sweeps.
+      // Reserve those rectangles instead of blocking the parallel track.
+      if(movement.coachSweep&&isBotevBox(node)&&event.dy>.98){
+        movement.railSweep={...movement.coachSweep,pad:movement.coachSweep.pad+.075};
+        movement.railTurn=true;
+      }
       // Dondukov is straight through the junction, but the lane offset
       // tapers. Enclose each linear piece separately so a tram on the
       // parallel approach does not block a clear crossing.
@@ -562,7 +568,9 @@ const Drivers = (() => {
         if(boxesOverlap(coach,coach,pose,shape))return true;
         continue;
       }
-      if(movement?.strips){
+      if(movement?.railSweep){
+        if(boxesOverlap(movement.railSweep,movement.railSweep,pose,shape))return true;
+      }else if(movement?.strips){
         if(movement.segments.some((seg,i)=>{
           const p=movement.strips[i];
           return p?boxesOverlap(p,p,pose,shape):segmentHitsBox(seg,pose,shape,movement.radius);
@@ -2524,6 +2532,9 @@ const Drivers = (() => {
     bus.terminalHold=false;bus.bay=0;bus.dispatchWait=0;
   }
 
+  function isBotevBox(node){
+    return node&&(node.x===5.94&&node.y===40.21||node.x===5.81&&node.y===41.33);
+  }
   // At a rail terminal the next stop line can sit on the return track.
   // Reserve the entire hairpin before leaving the first safe setback.
   function busApproachSpan(events,index,b,body){
@@ -2668,7 +2679,7 @@ const Drivers = (() => {
       if(!claim||claim.clearAt==null)continue;
       const m=claim.movement,b=movementBounds(m),r=Math.hypot(dim.l,dim.w)+distance+(Math.SQRT2-1)*m.radius;
       if(current.x<b.x0-r||current.x>b.x1+r||current.y<b.y0-r||current.y>b.y1+r)continue;
-      const hits=p=>m.segments.some((seg,i)=>m.strips?
+      const hits=p=>m.railSweep?boxesOverlap(m.railSweep,m.railSweep,p,shape):m.segments.some((seg,i)=>m.strips?
         boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius));
       if(hits(current))continue;
       const n=Math.ceil(distance/.01);
@@ -2687,7 +2698,8 @@ const Drivers = (() => {
       // A shared-track coach can be stopped at a signal before it owns
       // the junction. Compare progress on the common heading at bends.
       const wasLeader=tram?.previousLeader&&tram.previousLeader===q.actor.id;
-      const railWait=q.actor.waitReason==='rail-crossing'||wasLeader;
+      const pairedWait=isBotevBox(q.actor.windowEntry?.node);
+      const railWait=q.actor.waitReason==='rail-crossing'||pairedWait||wasLeader;
       const following=(q.actor.railMergeEnd>q.actor.distance||q.actor.waitReason==='signal'||railWait)&&alignment>.95&&
         (q.p.x-current.x)*(Math.cos(current.ang)+Math.cos(q.p.ang))+
         (q.p.y-current.y)*(Math.sin(current.ang)+Math.sin(q.p.ang))>0;
@@ -2701,7 +2713,7 @@ const Drivers = (() => {
           const exit=placeBus({...q.actor,s:q.actor.s+1.5,bay:0});
           // A stopped bus can be waiting for this same tram to clear
           // its junction. On a shared straight the tram is a follower.
-          const shared=railWait&&Math.cos(exit.ang-q.p.ang)>.98&&
+          const shared=pairedWait||railWait&&Math.cos(exit.ang-q.p.ang)>.98&&
             RailGeometry.nearest(exit.x,exit.y).d<=VehicleGeometry.size(q.actor.kind).w;
           crossing=shared||q.actor.railMergeEnd>q.actor.distance||
             Math.cos(exit.ang-q.p.ang)<.85&&RailGeometry.nearest(exit.x,exit.y).d>.30;

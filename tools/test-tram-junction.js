@@ -462,6 +462,9 @@ assert(!Drivers.__junctionHeld(b,e.node));
 new Function('assert',prefix+code+`
 Drivers.update(.001,null);
 const b=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+const tram=Trams.__fleet().find(t=>t.id==='tram:sim:TM51:0:0');
+Object.assign(tram,{s:24.9,speed:.378,dir:1,bodySign:1,dwell:0});
+Trams.__fleet().splice(0,Trams.__fleet().length,tram);
 Drivers.fleet.length=0;
 Drivers.buses.splice(0,Drivers.buses.length,b);
 const events=Drivers.__busJunctionEvents(b.r);
@@ -472,13 +475,18 @@ const red=Array.from({length:16},(_,i)=>i).find(i=>[0,1,2,3,4,5].every(d=>!green
 assert(Number.isFinite(red));
 Object.assign(b,{s:start,bay:0,wait:0,stopProfileSpeed:b.v});
 Drivers.__indexVehicles();
-let crossed=false;
+let crossed=false,held=0;
 for(let step=0;step<360;step++){
  const t=red+step*.05,before=b.s;
- Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ Trams.update(.05);
+ const networkTrams=Trams.list(),q=networkTrams[0];
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams});
+ if(q.yieldingTo===b.id)held++;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06));
  if(step<40)assert.equal(b.s,start);
  if(before===start&&b.s>start)assert(Drivers.__junctionHeld(b,first.node)&&Drivers.__junctionHeld(b,next.node));
  if(before<=line&&b.s>line){assert(green(t));crossed=true;}
 }
 assert(crossed&&b.s>next.s+.56);
+assert(held>0&&held<160&&tram.s>27);
 `)(assert);
