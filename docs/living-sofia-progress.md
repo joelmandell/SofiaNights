@@ -6430,3 +6430,23 @@ The original four coachrun replays increased long road holds 157 to 163
 and bus/tram samples 3184 to 3305. Removed the experiment. No tests
 weakened. Next address service timing and admission before retrying.
 The verified shared track checkpoint remains in use.
+
+### Phase 3 – scheduled coach motion (99c63d2)
+
+Line 3 reached the 40.26 stop later in the rejected trial, missed the
+42.66 junction window, and reached 48.035 instead of 53.052 tiles at 63s.
+Two 0.4s ramps with 0.3s empty dwell now yield 53.010 tiles, preserving
+the semi yield. Boarding retains the existing passenger timeout. This
+profile governs scheduled stops only, not emergency braking or signals.
+
+All 108 workflow Node contracts passed locally (dist/service/contracts).
+Expanded dwell test passed again at 20/30/60 Hz (dist/service/dwell.log).
+Reviewed six offline Chromium frames in dist/service/view.jpg. Isolated
+line 1 trolleybus pulled to the kerb, stopped and departed. No page errors.
+The scene lacks visible trolley wires. No Android run or release.
+
+Four 300s seeds 0/1/5170/8099, dist/corridor/service-* vs halflead-*.
+Zero off-road samples. Bus/bus 2893 to 2692 and bus/tram 3184 to 3144.
+Car/bus unique pairs fell 957 to 937 but overlap samples rose 1977 to
+2191. Departures 1439 to 1431, junction clears 8303 to 8251, 60s coach
+holds 157 to 161. Investigate prolonged mixed queues before release.
