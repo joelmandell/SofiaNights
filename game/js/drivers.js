@@ -797,6 +797,11 @@ const Drivers = (() => {
     };
     return e.a.incoming.some(continues)||e.b.out.some(continues)?lane:null;
   }
+  // Adjacent nominal lanes may be narrower than the enlarged bodies.
+  // Reserve longitudinal space whenever their lateral footprints overlap.
+  function sharesStrip(kind,lane,off,q){
+    return lane===q.lane||Math.abs(off-q.off)<=VehicleGeometry.size(kind).w+VehicleGeometry.size(q.kind).w+.006;
+  }
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
@@ -1106,7 +1111,7 @@ const Drivers = (() => {
       if(entering&&R?.nearPeds&&R.nearPeds(x,y,body+.15).some(p=>!p.gone&&p.state!=='inside'&&
         VehicleGeometry.intersectsDisc(kind,p.x,p.y,.09,x,y,ang)))continue;
       if(entering&&pedestrianClaimBlocksVehicle({e:q,off:l.off,lane:l.idx,kind},kind,{x,y,ang},0))continue;
-      if(fleet.some(c=>c.e===q&&c.lane===l.idx&&Math.abs(c.s-pos)<gapFor(c.kind,kind)))continue;
+      if(fleet.some(c=>c.e===q&&sharesStrip(kind,l.idx,l.off,c)&&Math.abs(c.s-pos)<gapFor(c.kind,kind)))continue;
       if(!entering){
         const tree=enclosedStreetTree(q.a);
         if(tree&&fleet.some(c=>tree.has(c.e.a)))continue;
@@ -1372,8 +1377,8 @@ const Drivers = (() => {
     const e=c.e;
     for(const next of e.b.out){
       if(next===c.next||next===e.twin||next.round||!legalTurn(e,next,c.kind)||!paintedTurnFits(e,next,c.kind))continue;
-      const lane=laneOffset(next,c.lane,c.kind).idx;
-      if((byEdge.get(next)||[]).some(q=>q.lane===lane&&q.s<gapFor(c.kind,q.kind)+.12))continue;
+      const lane=laneOffset(next,c.lane,c.kind);
+      if((byEdge.get(next)||[]).some(q=>sharesStrip(c.kind,lane.idx,lane.off,q)&&q.s<gapFor(c.kind,q.kind)+.12))continue;
       c.next=next;c.turn=Math.sign(e.dx*next.dy-e.dy*next.dx);c.routeEdges=null;
       recoveryStats.rerouted++;
       return true;
@@ -1513,13 +1518,13 @@ const Drivers = (() => {
         let room=Infinity;
         c.waitReason=null;
         for(const q of byEdge.get(e)||[]){
-          if(q===c||q.lane!==c.lane||q.s<c.s||q.parking?.phase==='parked')continue;
+          if(q===c||!sharesStrip(c.kind,c.lane,c.off,q)||q.s<c.s||(q.s===c.s&&q.id>c.id)||q.parking?.phase==='parked')continue;
           room=Math.min(room,Math.max(0,q.s-c.s-gapFor(c.kind,q.kind)));
         }
         if(c.next){
-          const l=laneOffset(c.next,c.lane,c.kind).idx;
+          const l=laneOffset(c.next,c.lane,c.kind);
           for(const q of byEdge.get(c.next)||[]){
-            if(q===c||q.lane!==l||q.parking?.phase==='parked')continue;
+            if(q===c||!sharesStrip(c.kind,l.idx,l.off,q)||q.parking?.phase==='parked')continue;
             room=Math.min(room,Math.max(0,remain+q.s-gapFor(c.kind,q.kind)));
           }
         }

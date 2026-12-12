@@ -56,3 +56,31 @@ assert(yielded&&joined&&Drivers.fleet.includes(semi),'semi did not yield and joi
 assert(trolley.s>50,'trolleybus blocked at entry');
 `)(assert);
 console.log('Roundabout entry and circulating trolleybus clearance passed');
+
+// A 3.25 m lane is narrower than a rendered semi. A truck in the
+// adjacent lane must queue unless there is physical room to pass.
+new Function('assert',prefix+code+`
+const g=new Game(),R={g,peds:[],networkTrams:[],nearPeds:()=>[]};
+Drivers.update(0,R);
+Drivers.__pauseAdmission();
+Drivers.buses.splice(0);
+const graph=Drivers.__roundTest();
+const e=graph.edges.find(e=>e.one&&e.lanes>=3&&!e.round&&e.len>5&&
+ Math.abs(graph.laneOffset(e,2,'semi').off-graph.laneOffset(e,0,'semi').off)>.19);
+assert(e);
+const trucks=Drivers.fleet.filter(c=>c.kind==='semi').slice(0,3);
+assert.equal(trucks.length,3);
+Drivers.fleet.splice(0,Drivers.fleet.length,...trucks);
+for(const [i,c] of trucks.entries()){
+ const lane=graph.laneOffset(e,i,'semi');
+ Object.assign(c,{e,lane:i,off:lane.off,s:i===0?2:i===1?1.2:1.95,v:i===0?.05:.6,speed:i===0?.05:.6,chosen:true,next:null});
+}
+const [slow,near,far]=trucks;
+for(let i=0;i<60;i++){
+ Drivers.update(.05,R);
+ assert(!Drivers.__vehicleFootprintsOverlap('semi',Drivers.place(slow),'semi',Drivers.place(near)));
+ assert(!Drivers.__vehicleFootprintsOverlap('semi',Drivers.place(near),'semi',Drivers.place(far)));
+ assert(!Drivers.__vehicleFootprintsOverlap('semi',Drivers.place(slow),'semi',Drivers.place(far)));
+}
+assert(near.s>1.2&&near.s<slow.s&&far.s>slow.s,'truck spacing blocked a physically separate lane');
+`)(assert);
