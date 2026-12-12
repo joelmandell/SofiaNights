@@ -6599,3 +6599,31 @@ Tram/tram unchanged at 9850. Long bus holds rose 142 to 144. Relative
 to curbpass alone, car/car rose by 22. Seed 8099 still has follow-on
 conflicts. Seed 0 shows trucks 95 and 96 intersecting near (5.2,91.1)
 at 12 seconds. Investigate junction reservations next. Phase remains open.
+
+### Phase 3 — road tunnels (aa2b2d3)
+
+The two trucks at (5.2,91.1) were on Vitosha and inside the Pencho
+Slaveykov tunnel respectively. Imported explicit tunnel and layer tags
+only on matching IDs and geometry using tools/make-roads.py --grades
+with the generated Bulgaria 261209 OSM extract (Geofabrik, © OpenStreetMap
+contributors, ODbL, SHA256
+7ae54385a9bba930b0fa068d245f326388edcef9f1410b5e57a9e401687f3dea).
+Repeated import byte-identical. Removing the tags reproduces the previous
+roads.js exactly. Retained all 2299 roads, stops, routes and save masks.
+
+Separated surface and covered traffic for spatial queries, tram yielding,
+junctions and rendering. Scheduled buses use inferred parallel spans.
+All 108 contracts passed, including truck 96 moving under surface tram
+traffic and continuous underground poses on six trolleybus lines. Inspected
+six staged offline Chromium frames each in dist/covered/view.jpg and
+dist/portalbus/view.jpg. Entrance geometry and descent are illustrative.
+Live transit level matching, underground pedestrian access, and distinct
+levels within covered roads remain unresolved.
+
+Four 300s seeds 0,1,5170,8099, dist/corridor/covered vs seedfront.
+Car/car overlap samples 1312 to 1174, car/tram 6726 to 6724, bus/tram
+2459 to 2386, bus/bus 889 to 879, tram/tram 9850 to 9848. Car/bus rose
+1327 to 1353 (distinct pairs 640 to 637). Long on-road coach holds 144
+to 140, inactive bus seconds 8577 to 8606. Junctions cleared 8165 to
+8210, no off-road samples. Mixed conflicts and signal queues remain open.
+No phase sign-off or release.
