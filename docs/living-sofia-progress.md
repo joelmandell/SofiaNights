@@ -6244,3 +6244,24 @@ Unique car/bus pairs rose 1736 to 1744. Bus/tram 3310 to 3325 and on-road
 holds >=60 seconds 143 to 157 remain regressions. Seed 0 still had 546
 opposing and 331 crossing car/bus samples. Phase 3 remains open for lane
 clearance and service delays. No release.
+
+#### Phase 3 opposing lane clearance, 12 December 2026, 753d3e2
+
+Adjusted two-way lane centres to account for visual body width and trailer
+clearance on broad arterials. Kept parking-eligible alignments intact after
+the first trial removed a Rakovski bay. Discarded a bus path adjustment
+that disrupted the circulating trolleybus test. Added 171 sampled positions
+for a semi passing route 11 on OSM way 1207733481. Reviewed four staged
+Chromium captures dist/laneclear/final-{a,b,c,d}.png. Separate lanes,
+close projected silhouettes at the midpoint and no page errors.
+
+All 108 Node workflow tests passed in dist/laneclear/contracts. The initial
+replay batch exited 143 with empty JSON and no remaining node processes
+for those runs. Four completed replacement runs (300 seconds, seeds 0, 1,
+5170, 8099) dist/corridor/laneclear-*.json versus truckline reduced car/bus
+samples 3630 to 1965, unique pairs 1744 to 936, car/car 1876 to 1298,
+car/tram 7078 to 7041 and bus/tram 3325 to 3225. Zero off-road samples.
+Bus/bus rose 2785 to 2802, on-road 60-second holds 157 to 160 and junction
+clears fell 8343 to 8224. Seed 0 opposing car/bus samples fell 546 to 170.
+Next investigate car:152 and route 72 near (79.33,57.87), overlapping from
+162 through 194 seconds. Phase 3 and remaining releases stay open.
