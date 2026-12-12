@@ -7096,3 +7096,22 @@ Citywide bus/tram 2095 to 1867, car/tram 5122 to 5090, car/bus 1125 to
 1124, tram/tram unchanged 3916. Car/car 758 to 774, bus/bus 932 to 933,
 long bus waits 122 to 123, departures 1444 to 1443. No off-road samples.
 Mixed contacts and sustained queues still need work. No phase release.
+
+### Phase 3 · Praga trolleybus stop · 951ecbb
+
+Reproduced stationary trolleybus overlaps near (3.3,65.1) and (4.3,66.3).
+Eased the rails within reserved ground and kept through and return coaches
+on the free side during approach and boarding. Use the conservative
+junction sweep where offsets change sides. Extended the lane regression
+across bay positions, both track directions, road clearance and motion
+continuity. Previous code fails at line 2. All 108 Node contracts passed.
+Reviewed six isolated Chromium WebGL frames in dist/pragaQueue/view.jpg.
+Line 7 waited clear of TM30 and resumed.
+
+Four 300s pragaQueue vs skobelevFinal replays. For bus positions inside
+x 2–11 and y 63–75, bus/tram overlap samples fell from 168 to 21, all
+remaining near the signal at (2.1,63.72). Citywide bus/tram 1867 to 1641,
+car/tram 5090 to 4993, car/car 774 to 762, bus/bus 933 to 922.
+Car/bus 1124 to 1130, tram/tram 3916 to 3918, long bus holds 123 to
+124, departures 1443 to 1442. No off-road samples. Mixed conflicts and
+queues remain open, including the Praga signal. No phase sign-off.
