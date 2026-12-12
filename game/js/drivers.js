@@ -514,6 +514,23 @@ const Drivers = (() => {
     record.cells=claimCells(record.node,record.movement);
     for(const key of record.cells){let bucket=junctionClaimBuckets.get(key);if(!bucket){bucket=new Set();junctionClaimBuckets.set(key,bucket);}bucket.add(id);}
   }
+  // At a terminal the bus may stop at another signal after its
+  // steering blend ends. Keep exclusive ownership of the terminal,
+  // but test adjacent traffic against the straight exit still occupied.
+  function remainingReturn(held){
+    const b=held.actor,r=held.returnPath;
+    if(!r||b.r!==r||b.dir!==1||r.turnAngles||r.entryAngle==null||
+       b.s<.25||held.clearAt==null)return null;
+    const remaining=held.clearAt-b.distance;
+    if(!(remaining>0&&b.s+remaining<r.cum[1]))return null;
+    const [a,z]=r.pts,dx=(z[0]-a[0])/r.cum[1],dy=(z[1]-a[1])/r.cum[1];
+    const dim=VehicleGeometry.size(b.kind),mid=b.s+remaining/2;
+    const offsets=busLaneOffsets(r);
+    const width=LANE*.5+Math.max(BAY,offsets?.[0]||0,offsets?.[1]||0,dim.w+.012-LANE*.5);
+    const strip={x:a[0]+dx*mid-dy*width/2,y:a[1]+dy*mid+dx*width/2,
+      ang:Math.atan2(dy,dx),halfLength:remaining/2+dim.l,halfWidth:width/2+dim.w,pad:.005};
+    return {strips:[strip],segments:[[strip,strip]],radius:Math.hypot(strip.halfLength,strip.halfWidth)+.01};
+  }
   // An exiting car may be waiting at a second light. Keep the original
   // reservation, but check new cars against only the path left to cover.
   // Pedestrians and buses still get the full protected movement.
@@ -542,7 +559,9 @@ const Drivers = (() => {
     for(const otherId of candidates){
       const other=activeJunction(otherId);
       if(!other||other.actor===actor||!!node.underground!==!!other.node?.underground)continue;
-      if(movement&&other.movement){if(movementsConflict(movement,actor.e?remainingMovement(other):other.movement))return false;}
+      const occupied=other.movement?(actor.e?remainingMovement(other):other.movement)
+        :movement&&clearance!==null&&remainingReturn(other);
+      if(movement&&occupied){if(movementsConflict(movement,occupied))return false;}
       else if(other.node&&((movement&&unknownNearMovement(other.node,movement))||
         (other.movement&&unknownNearMovement(node,other.movement))||
         (!movement&&!other.movement&&Math.hypot(node.x-other.node.x,node.y-other.node.y)<.8)))return false;
@@ -2237,6 +2256,8 @@ const Drivers = (() => {
       const owner=activeJunction(junctionId(node));
       if(owner&&owner.actor!==bus)return false;
       if(!claimJunction(bus,node,size.l+.22))return false;
+      const record=activeJunction(junctionId(node));
+      if(!record.movement)record.returnPath=candidate.r;
     }
     return true;
   }

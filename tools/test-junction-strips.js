@@ -96,3 +96,36 @@ for(const kind of ['sedan','van','semi'])for(let lane=0;lane<e.lanes;lane++){
  }
 }
 `)(assert);
+
+// Trolleybus 7 can wait at a signal while its terminal stays reserved.
+// Route 94 clears the straight exit, but cannot enter the terminal itself.
+new Function('assert',prefix+code.replace('__busRoutes:', 'returnPoseAvailable,remainingReturn,activeJunction,junctionId,__busRoutes:')+`
+Drivers.update(.001,null);
+const t=Drivers.buses.find(b=>b.r.id==='7:shape:1w6o8rd');
+const bus=Drivers.buses.find(b=>b.r.id==='94:shape:2yp6hu');
+Drivers.fleet.length=Drivers.buses.length=0;
+Drivers.__indexVehicles();
+Object.assign(t,{pendingReturn:t.r.returnPath,distance:0,junctions:new Set()});
+assert(Drivers.returnPoseAvailable(t,null));
+Object.assign(t,{r:t.pendingReturn,s:0,bay:0});
+bus.r=bus.r.returnPath;
+const node={x:50.16,y:70.78},held=Drivers.activeJunction(Drivers.junctionId(node));
+assert.equal(held.actor,t);
+const event=Drivers.__busJunctionEvents(bus.r).find(e=>e.node.x===51.15&&e.node.y===69.28);
+const sweep=Drivers.__vehicleMovement(bus,event.node,event);
+assert(!Drivers.__claimJunction(bus,event.node,1,sweep));
+t.s=t.distance=.47883381887320187;
+const strip=Drivers.remainingReturn(held).strips[0],{l,w}=VehicleGeometry.size(t.kind);
+for(let i=0;i<=30;i++)for(const bay of [0,.5,1]){
+ const p=Drivers.placeBus({...t,bay,s:t.s+(held.clearAt-t.s)*i/30});
+ const dx=p.x-strip.x,dy=p.y-strip.y;
+ assert(Math.abs(p.ang-strip.ang)<1e-8);
+ assert(Math.abs(dx*p.ux+dy*p.uy)+l<=strip.halfLength+strip.pad);
+ assert(Math.abs(dy*p.ux-dx*p.uy)+w<=strip.halfWidth+strip.pad);
+}
+assert(!Drivers.__claimJunction(bus,node,1,sweep));
+assert(!Drivers.__claimJunction({},event.node,null,sweep),"pedestrian protection narrowed");
+assert(!Drivers.__claimJunction(bus,event.node,1,{segments:[[strip,strip]],radius:.15}));
+assert(Drivers.__claimJunction(bus,event.node,1,sweep));
+assert(Drivers.__junctionHeld(t,node));
+`)(assert);
