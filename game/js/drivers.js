@@ -2238,7 +2238,11 @@ const Drivers = (() => {
     }
     const x=a[0]+dx*t,y=a[1]+dy*t;
     const offsets=busRailOffsets(b.r),shift=offsets?offsets[lo]*(1-t)+offsets[hi]*t:0;
-    const off=LANE*.5+Math.max(bay*BAY,shift);
+    // Two opposed coaches need half a body width each beyond the
+    // centreline, including a small separation for mirrors.
+    const blend=turns?0:Math.min(1,s,b.r.len-s);
+    const passing=blend*(VehicleGeometry.size(b.kind).w+.012-LANE*.5);
+    const off=LANE*.5+Math.max(bay*BAY,shift,passing);
     let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
     for(const f of [.75,.5,.25,0]){
       if(roadClear('bus',p.x,p.y,ang))break;

@@ -18,7 +18,7 @@ Trams.fit(0,GRID);
 const totals={},pairs={},offRoad={car:0,bus:0},samples={car:0,bus:0};
 let maxStuck=0;
 const railContacts={following:0,opposing:0,crossing:0};
-const railProgress=new Map();
+const railProgress=new Map(),busProgress=new Map();
 const waitingSeconds={},longest=new Map(),episodes=new Map();
 function queueContext(car){
  const p=Drivers.place(car);
@@ -72,6 +72,16 @@ for(let step=0;step<seconds*20;step++){
  }
  g.vt=(step+1)*.05;
  Drivers.update(.05,R);
+ // Track each scheduled departure across route joins. A hold includes
+ // lawful stop dwell and signals, so it is not a diagnosis of deadlock.
+ for(const b of Drivers.buses){
+  const row=busProgress.get(b.id)||{id:b.id,distance:0,held:0,longest:0};
+  const distance=b.distance||0;
+  row.held=distance===row.distance?row.held+.05:0;
+  row.longest=Math.max(row.longest,row.held);
+  row.distance=distance;
+  busProgress.set(b.id,row);
+ }
  for(const c of Drivers.fleet){
   if(!(c.stuck>0)){episodes.delete(c.id);continue;}
   // Keep the first stationary neighborhood, before the queue accumulates.
@@ -89,7 +99,12 @@ for(let step=0;step<seconds*20;step++){
 }
 const rail=[...railProgress.values()];
 if(Object.values(railContacts).reduce((a,b)=>a+b,0)!==(totals['tram-tram']||0))throw Error('Rail contact accounting mismatch');
-return {seconds,rail:{contacts:railContacts,actors:rail.length,
+const trips=[...busProgress.values()];
+return {seconds,buses:{departures:trips.length,
+ travelTiles:trips.reduce((n,b)=>n+b.distance,0),
+ held30s:trips.filter(b=>b.longest>=30-1e-8).length,
+ held60s:trips.filter(b=>b.longest>=60-1e-8).length,
+ longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,
  travelTiles:rail.reduce((n,t)=>n+t.distance,0),
  longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:seconds+1,totals,
  unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),

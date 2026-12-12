@@ -5838,3 +5838,37 @@ Seed 0 N4 remains at route distance 24.038 through at least second 65.
 The crossing reservation still reports tram conflicts. Other outstanding
 work includes the line 9 perpendicular crossing near (38,55), vehicle
 queues and opposing tram overlaps. No new release or device measurements.
+
+#### Phase 3 opposing coach clearance and wait measurements (partial)
+
+Investigated N4 at (6.12,42.5). In the seed 0 replay it advanced again
+around second 76. A tighter straight bus junction envelope passed all
+108 Node contracts and cleared the first junction around second 11, but
+moved this bus into an oncoming tram at second 14. Network bus/bus
+samples rose from 7,784 to 10,195, so discarded that change. A further
+stop-before-contact trial failed the car recovery test and cut seed 0
+120-second bus travel from 5,738 to 2,794 tiles. Discarded it too.
+Added per-trip distance and 30/60-second holds to tools/replay-traffic.js
+to identify this failure mode. Holds include scheduled waits.
+
+The old .065 lane offset gave two opposing coaches .130 centre separation
+for .190 of combined width. Account for coach half-width on the mapped
+carriageway, keeping the road fit check, stop bay and parallel rail shift.
+The first trial failed line 94 terminal continuity. Tapering over the last
+and first tile and preserving curved connectors fixed that regression.
+All 108 Node contracts passed under dist/n4/final. The expanded rail lane
+test checks body separation and mapped road fit at 61 passing positions.
+
+The first browser fixture queried the fleet before the first simulation
+step. After correcting that setup, inspected dist/n4/mirror/a.png through
+d.png, two production line 1 trolleybuses on a controlled opposing pass
+over the same route segment. Visible gap at closest approach, no page
+errors. This tests geometry, not service frequency or device speed.
+
+Four 300-second runs, seeds 0/1/5170/8099, e25b89f → tapered spacing
+(dist/corridor/taperbase-* and taperbus-*). Bus travel 37,241 → 38,099
+tiles, 60s holds 373 → 349, bus/bus samples 7,784 → 6,146, bus/tram
+3,293 → 3,172, car/car 2,651 → 2,579, car/tram 8,367 → 8,234,
+tram/tram unchanged. Car/bus unique pairs fell 1,636 → 1,405 but their
+samples rose 5,453 → 6,208, so prolonged contacts still need work.
+Junctions cleared 7,665 → 7,681, no off-road samples. No release.
