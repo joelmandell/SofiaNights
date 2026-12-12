@@ -54,3 +54,23 @@ for(const [car,distance] of queue){
 }
 console.log('N2 and following vehicles cleared the paired junctions');
 `)(assert);
+
+// Route 200 and a westbound van use perpendicular one-way streets.
+// Both must be able to pass the other's actual waiting position.
+new Function('assert',prefix+code.replace('__busRoutes:', '__line:entryStopLine, __busRoutes:')+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest(),edge=id=>graph.edges.find(q=>q.id==='osm:'+id+':segment:0:forward');
+const e=edge(20309506),next=edge(362916614),kind='van';
+const b=Drivers.buses.find(b=>b.id==='sim:bus:200:shape:8ehxjl:1:0');
+const event=Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===30.03&&q.node.y===16.14);
+const line=e.len-Drivers.__line(e,next,VehicleGeometry.size(kind).l);
+const busLine=event.s-VehicleGeometry.size(b.kind).l-Math.max(.045,event.setback||0);
+const {off,idx:lane}=graph.laneOffset(e,0,kind);
+const van=s=>Drivers.place({kind,e,next,s,off,lane});
+const coach=s=>Drivers.placeBus({...b,s,bay:0});
+const clear=(p,q)=>!VehicleGeometry.vehicleFootprintsOverlap(kind,p,b.kind,q);
+for(let i=-80;i<=80;i++){
+ assert(clear(van(line),coach(event.s+i*.01)),'route 200 hit waiting van at '+i);
+ if(i<=0)assert(clear(van(e.len+i*.01),coach(busLine)),'van hit waiting route 200 at '+i);
+}
+`)(assert);

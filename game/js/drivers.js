@@ -235,6 +235,13 @@ const Drivers = (() => {
     railSetbacks.set(e,extent);
     return extent;
   }
+  // Extend both lines on isolated one-way crossings. Require enough
+  // straight exit for the coach to clear before the next bend.
+  function isolatedOneWayCrossing(node){
+    return node?.signal?.heads.length===2&&node.incoming.length===2&&
+      node.incoming.every(e=>e.one&&!e.a.junction&&e.len>1.6)&&
+      node.out.length>0&&node.out.every(e=>e.len>2*VehicleGeometry.size("bus").l+.22);
+  }
   function entryStopLine(e,next,body){
     // A roundabout node lies on the ring centreline. Keep the vehicle
     // nose outside the circulating lane, bounded by the approach length.
@@ -253,7 +260,7 @@ const Drivers = (() => {
     const rail=e.b.signal&&e.len>=.85&&typeof RailGeometry!=='undefined'?railSetback(e):0;
     // A short link between split signal heads must leave room behind
     // the trailer for the previous junction as well as ahead for buses.
-    if(e.one&&e.b.signal&&body>=.3){
+    if(e.one&&e.b.signal&&(body>=.3||isolatedOneWayCrossing(e.b))){
       let cross=0;
       for(const arm of e.b.incoming){
         if(!arm.one||Math.abs(e.dx*arm.dx+e.dy*arm.dy)>.5)continue;
@@ -2276,6 +2283,11 @@ const Drivers = (() => {
       // tangent when the vertex and a mapped approach both agree.
       // Coupled controllers still require a jointly feasible phase plan.
       const linked=path.lights.some(other=>other!==light&&Math.abs(other.s-light.s)<=2*VehicleGeometry.size(path.kind).l+.22);
+      // Two one-way approaches also need space for the cross street,
+      // including shapes projected between vertices rather than on one.
+      const isolated=!linked&&heads.length===2&&isolatedOneWayCrossing(nodes.get(key([light.sig.x,light.sig.y])));
+      const crossWidth=(dx,dy)=>isolated?
+        Math.max(0,...heads.map(h=>Math.abs(dx*h.dx+dy*h.dy)<.5?h.halfWidth+GAP:0)):0;
       const projected=heads.some(h=>h.dx*light.dx+h.dy*light.dy>.8);
       if(light.d<1e-8&&(!projected||!linked)){
         const i=path.cum.findIndex(s=>Math.abs(s-light.s)<1e-8);
@@ -2285,7 +2297,7 @@ const Drivers = (() => {
           if(heads.some(h=>h.dx*dx+h.dy*dy>.99)){
             // At a broad crossing, keep the coach nose outside the
             // intersecting carriageway while it waits for its turn.
-            let setback=0;
+            let setback=crossWidth(dx,dy);
             if(!linked&&heads.length>=3)for(const h of heads){
               if(Math.abs(dx*h.dx+dy*h.dy)>.55)continue;
               if(h.halfWidth>=.38)setback=Math.max(setback,h.halfWidth);
@@ -2295,7 +2307,7 @@ const Drivers = (() => {
           }
         }
       }
-      if(projected)events.push({...light,node:light.sig});
+      if(projected)events.push({...light,setback:crossWidth(light.dx,light.dy),node:light.sig});
     }
     const local=new Map(),radius=.20;
     for(let i=1;i<path.pts.length;i++){
