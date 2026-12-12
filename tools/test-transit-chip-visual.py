@@ -19,7 +19,7 @@ async def main():
     async def capture(label):
      report[label]=await pg.evaluate("""()=>{__sn.UI.refreshLiveTrams();let chip=document.querySelector('#tram-chip'),status=SofiaLive.status(),total=Trams.list().length+Drivers.visibleBuses.length,shown=Number(chip.querySelector('.wx-temp').textContent);return {shown,total,source:status.source,observed:status.count,text:chip.innerText,aria:chip.getAttribute('aria-label')};}""")
      assert report[label]['shown']==report[label]['total'],report[label]
-     expected='sim' if label=='fallback' else label
+     expected={'fallback':'sim','restored':'mixed','cancelled':'sim'}.get(label,label)
      assert report[label]['source']==expected,report[label]
      await pg.screenshot(path=str(out/(label+'.png')))
      assert await pg.locator('#tram-chip').inner_text()==report[label]['text'],report[label]
@@ -33,6 +33,19 @@ async def main():
     await pg.wait_for_function("SofiaLive.status().source==='stale'",timeout=10000);await capture('stale')
     await pg.evaluate("()=>{Date.now=window.restoreClock;delete window.restoreClock}")
     await pg.wait_for_function("SofiaLive.status().source==='sim'",timeout=10000);await capture('fallback')
+    # Exercise cancellation through the simulation boundary and actual
+    # tram consumer. Keep the vehicle fixture local to the offline page.
+    await pg.evaluate("""()=>{const now=Date.now(),row={...SofiaLive.tracks.get('tram:fixture').row,
+      tripId:'night',directionId:0,observedAt:now};
+      SofiaLive.stage({rows:[row],coverage:new Set(['tram']),feedAt:now},now)}""")
+    await pg.wait_for_function("SofiaLive.status().source==='mixed'",timeout=15000);await capture('restored')
+    await pg.evaluate("""()=>{const now=Date.now();
+      SofiaLive.stage({rows:[],coverage:new Set(),feedAt:now,
+        cancellations:new Map([['night',[{tripId:'night',directionId:0,at:now}]]])},now)}""")
+    await pg.wait_for_function("!SofiaLive.tracks.has('tram:fixture')&&SofiaLive.status().source==='sim'",timeout=10000)
+    await capture('cancelled')
+    assert report['cancelled']['observed']==0
+    assert await pg.evaluate("Trams.list().some(t=>t.source==='sim'&&String(t.num)==='1')")
     report['diag']=await pg.evaluate('({fault:Sofia3D.diag.fault,running:Sofia3D.running})');assert not report['errors'] and not report['diag']['fault'];await ctx.close()
    finally:await browser.close()
  finally:server.shutdown();(out/'report.json').write_text(json.dumps(report,indent=2))

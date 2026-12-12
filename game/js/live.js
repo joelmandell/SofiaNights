@@ -136,18 +136,63 @@ const SofiaLive = {
     if(!m)return null;
     return {kind:m[1].toUpperCase()==='TM'?'tram':m[1].toUpperCase()==='TB'?'trolleybus':'bus',num:routeId,lineKnown:false};
   },
+  // GTFS TripDescriptor. Direction zero is a value, not missing data.
+  journey(trip){
+    const direction=PB.num(trip,6);
+    return {tripId:PB.str(trip,1),routeId:PB.str(trip,5),startDate:PB.str(trip,3),
+      startTime:PB.str(trip,2),directionId:direction===0||direction===1?direction:null};
+  },
+  compatibleJourney(a,b){
+    return ['routeId','tripId','startDate','startTime','directionId'].every(k=>
+      a[k]==null||b[k]==null||a[k]===b[k]);
+  },
+  notices:new Map(),
+  mergeNotices(previous,incoming,now){
+    const merged=new Map();
+    for(const source of [previous,incoming]){
+      if(!source)continue;
+      for(const [id,entries] of source)for(const notice of entries){
+        if(now-notice.at>this.MAX_AGE)continue;
+        if(!merged.has(id))merged.set(id,[]);
+        const list=merged.get(id);
+        const index=list.findIndex(c=>c.routeId===notice.routeId&&c.startDate===notice.startDate&&
+          c.startTime===notice.startTime&&c.directionId===notice.directionId);
+        if(index<0)list.push(notice);
+        else if(list[index].at<notice.at)list[index]=notice;
+      }
+    }
+    return merged;
+  },
+  cancelled(row,cancellations){
+    return cancellations?.get(row.tripId)?.some(c=>c.at>=row.observedAt&&this.compatibleJourney(c,row));
+  },
   parse(buf,now=Date.now()){
     const feed=PB.decode(buf),header=PB.msg(feed,1);
     if(!header||!PB.str(header,1))throw Error('missing GTFS header');
     const feedAt=(PB.num(header,3)||0)*1000;
     if(feedAt&&(now-feedAt>this.MAX_AGE||feedAt-now>30000))throw Error('stale or future feed');
     if(PB.num(header,2)===1)throw Error('differential snapshot unsupported');
-    const rows=[],seen=new Map(),coverage=new Set();
+    const rows=[],seen=new Map(),cancellations=new Map();
     let missingTimes=0;
     for(const raw of feed[2]||[]){
       const ent=PB.decode(raw),veh=PB.msg(ent,4);
-      if(!veh||PB.num(ent,2)===1)continue;
-      const trip=PB.msg(veh,1),routeId=PB.str(trip,5),mode=this.mode(routeId);
+      if(PB.num(ent,2)===1)continue;
+      const update=veh?null:PB.msg(ent,3),trip=PB.msg(veh||update,1);
+      if(!trip)continue;
+      const journey=this.journey(trip),{tripId,routeId}=journey;
+      const relation=PB.num(trip,4);
+      if(relation===3||relation===7){
+        // A cancellation can omit position and route. Require a trip and
+        // source time so a delayed message cannot retire a newer fix.
+        const at=(PB.num(veh,5)??PB.num(update,4)??0)*1000||feedAt;
+        if(tripId&&at&&now-at<=this.MAX_AGE&&at-now<=30000){
+          if(!cancellations.has(tripId))cancellations.set(tripId,[]);
+          cancellations.get(tripId).push({...journey,at});
+        }
+        continue;
+      }
+      if(!veh)continue;
+      const mode=this.mode(routeId);
       if(!mode)continue;
       const pos=PB.msg(veh,2),lat=PB.num(pos,1),lon=PB.num(pos,2);
       if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat<42.4||lat>43||lon<22.9||lon>23.8)continue;
@@ -161,16 +206,18 @@ const SofiaLive = {
       const key=mode.kind+':'+id;
       const index=seen.get(key)??rows.length;
       if(rows[index]&&rows[index].observedAt>=at)continue;
-      seen.set(key,index);coverage.add(mode.kind);
+      seen.set(key,index);
       const t=geoToTile(lat,lon),bearing=PB.num(pos,3),speed=PB.num(pos,5);
       const route=mode.kind==='tram'&&mode.lineKnown?Trams.routeOf(mode.num):null;
-      rows[index]={...mode,id:key,routeId,tripId:PB.str(trip,1),x:t.x,y:t.y,lat,lon,observedAt:at,
+      rows[index]={...mode,id:key,...journey,x:t.x,y:t.y,lat,lon,observedAt:at,
         bearing:Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing:null,
         speed:Number.isFinite(speed)&&speed>=0?speed:null,
         stopped:PB.num(veh,4)===1||(Number.isFinite(speed)&&speed<.6),
         at:PB.str(veh,7),name:route?route.name:'',color:route?route.color:mode.kind==='trolleybus'?'#3275aa':mode.kind==='tram'?'#F7941D':'#2f7a4f',source:'live'};
     }
-    return {rows,coverage,feedAt:feedAt||null,receivedAt:now,missingTimes};
+    const active=rows.filter(row=>!this.cancelled(row,cancellations));
+    return {rows:active,coverage:new Set(active.map(row=>row.kind)),cancellations,
+      feedAt:feedAt||null,receivedAt:now,missingTimes};
   },
   // Match two observations to the same route polyline. Motion follows bends,
   // never extrapolates beyond the newest observation, and deliberately lags GPS.
@@ -309,7 +356,22 @@ const SofiaLive = {
     return Math.ceil(WorldScale.toMetres(distance)/speed+Math.max(20,age/1000)+Math.max(0,stops)*20+(vehicle.stopped?15:0));
   },
   apply(snapshot,now=Date.now()){
+    this.notices=this.mergeNotices(this.notices,snapshot.cancellations,now);
+    if(this.notices.size&&(snapshot.rows.length||snapshot.cancellations?.size)){
+      const rows=snapshot.rows.filter(row=>!this.cancelled(row,this.notices));
+      if(snapshot.rows.length&&!rows.length&&!snapshot.cancellations?.size)return;
+      snapshot={...snapshot,rows,coverage:rows.length===snapshot.rows.length?snapshot.coverage:new Set(rows.map(r=>r.kind)),cancellations:this.notices};
+    }
     const next=new Map(),coverage=new Set(snapshot.coverage),staged=[];
+    // A standalone trip update changes only the named journeys. It is
+    // not a new vehicle snapshot and cannot renew unrelated tracks.
+    if(!snapshot.rows.length&&snapshot.cancellations?.size){
+      for(const [id,t] of this.tracks)if(this.cancelled(t.row,snapshot.cancellations))this.tracks.delete(id);
+      const remaining=new Set(Array.from(this.tracks.values(),t=>this.serviceKey(t.row.kind,t.row.num)));
+      for(const key of this.handoffs.keys())if(!remaining.has(key))this.handoffs.delete(key);
+      this.displayCache=null;this.revision++;this.count=this.list(undefined,now).length;
+      return;
+    }
     this.stagedRows=staged;
     try{
     for(const observation of snapshot.rows){
@@ -327,10 +389,11 @@ const SofiaLive = {
         continue;
       }
       const prev=old?this.sample(old,now):null;
+      const sameRoute=!!old&&old.row.routeId===row.routeId&&this.compatibleJourney(old.row,row);
       let bearing=row.bearing;
-      if(bearing===null&&old&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025)
+      if(bearing===null&&sameRoute&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025)
         bearing=(Math.atan2(row.x-old.row.x,-(row.y-old.row.y))*180/Math.PI+360)%360;
-      if(bearing===null&&old)bearing=old.row.bearing;
+      if(bearing===null&&sameRoute)bearing=old.row.bearing;
       if(bearing===null&&row.kind==='tram'){
         const rail=typeof RailGeometry!=='undefined'?RailGeometry.nearest(row.x,row.y):null;
         if(rail)bearing=(Math.atan2(rail.ux,-rail.uy)*180/Math.PI+360)%360;
@@ -343,7 +406,7 @@ const SofiaLive = {
       }
       // A rail tangent is useful for drawing a coach but cannot tell us
       // which platform it is travelling toward. Keep ETA evidence separate.
-      const sameJourney=old&&!old.hold&&old.row.routeId===row.routeId&&
+      const sameJourney=sameRoute&&!old.hold&&
         old.row.tripId===row.tripId&&row.observedAt-old.row.observedAt<=this.MAX_AGE;
       const moved=sameJourney&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025;
       const etaBearing=Number.isFinite(row.bearing)?row.bearing:
@@ -351,8 +414,6 @@ const SofiaLive = {
       const v={...row,bearing,etaBearing},from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
       const key=this.serviceKey(v.kind,v.num),handoff=this.handoffs.get(key);
       if(!handoff||handoff.phase==='sim'||handoff.phase==='toSim')this.handoffs.set(key,{phase:'toLive',start:now,trackId:v.id});
-      const sameRoute=!!old&&old.row.routeId===v.routeId&&
-        !(old.row.tripId&&v.tripId&&old.row.tripId!==v.tripId);
       // A display-only street or rail tangent must never veto a valid match.
       const origin=from.etaBearing===null?{...from,bearing:null}:from;
       const motion=prev&&sameRoute?this.match(origin,v):null;
@@ -370,7 +431,8 @@ const SofiaLive = {
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh
     // identities for covered classes; uncovered classes fall back immediately.
     for(const [id,track] of this.tracks){
-      if(next.has(id)||!coverage.has(track.row.kind)||now-track.row.observedAt>this.MAX_AGE)continue;
+      if(next.has(id)||!coverage.has(track.row.kind)||now-track.row.observedAt>this.MAX_AGE||
+          this.cancelled(track.row,snapshot.cancellations))continue;
       next.set(id,track);
     }
     const continuing=new Set();
@@ -391,6 +453,14 @@ const SofiaLive = {
     if(!snapshot||!Array.isArray(snapshot.rows)||!(snapshot.coverage instanceof Set))return false;
     const newest=Math.max(this.feedAt||0,this.pendingSnapshot?.feedAt||0);
     if(Number.isFinite(snapshot.feedAt)&&snapshot.feedAt<newest)return false;
+    const pending=this.pendingSnapshot;
+    if(pending&&(pending.cancellations?.size||snapshot.cancellations?.size)){
+      const cancellations=this.mergeNotices(pending.cancellations,snapshot.cancellations,now);
+      // A notice arriving between simulation frames must not discard an
+      // already staged position snapshot or replace its publication time.
+      const positions=snapshot.rows.length?snapshot:pending;
+      snapshot={...positions,cancellations};
+    }
     this.pendingSnapshot=snapshot;this.pendingAt=now;return true;
   },
   commitPending(now=Date.now()){
@@ -520,7 +590,7 @@ const SofiaLive = {
     if(document.hidden){this.cancelRequest();return;}
     if(this.timer)this.poll();
   },
-  stop(){clearInterval(this.timer);this.cancelRequest();this.timer=0;this.failures=0;this.retryAt=0;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
+  stop(){clearInterval(this.timer);this.cancelRequest();this.timer=0;this.failures=0;this.retryAt=0;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.notices.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
   poll(force=false){
     if(this.busy||this.nativePaused)return;
     if(typeof document!=='undefined'&&document.hidden)return;
@@ -550,7 +620,7 @@ const SofiaLive = {
       if(!body||!body.length)throw Error(err||'empty response');
       const snapshot=this.parse(body);
       if(!snapshot.rows.length&&snapshot.missingTimes)this.missingTimes=snapshot.missingTimes;
-      if(!snapshot.rows.length)throw Error('no recognised fresh surface vehicles');
+      if(!snapshot.rows.length&&!snapshot.cancellations?.size)throw Error('no recognised fresh surface vehicles');
       if(!this.stage(snapshot))throw Error('older feed');
       this.error=null;this.failures=0;this.retryAt=this.requestedAt+this.POLL;
     }catch(e){

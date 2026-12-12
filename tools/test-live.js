@@ -21,6 +21,46 @@ assert(noHeaderTime.feedAt===null,'invented publication timestamp');
 SofiaLive.apply(noHeaderTime,now+1000);
 assert(SofiaLive.at===now&&SofiaLive.fresh(now+1000),'commit time replaced receipt');
 assert(!SofiaLive.fresh(now+SofiaLive.MAX_AGE+1),'receipt expiry ignored');
+const service=(direction,relation=0,date='20261212',at=ts)=>{
+  const trip=bytes(s(1,'run'),s(2,'25:02:00'),s(3,date),v(4,relation),s(5,'A123'),v(6,direction));
+  if(relation)return b(2,bytes(s(1,'notice'),b(3,bytes(b(1,trip),v(4,at)))));
+  const pt=tileToGeo(48,48);
+  return b(2,bytes(s(1,'coach'),b(4,bytes(b(1,trip),b(2,bytes(fl(1,pt.lat),fl(2,pt.lon),fl(3,90))),v(5,at)))));
+};
+const coach=service(0),sibling=entity('sibling','A123',51,51);
+const parseRows=rows=>SofiaLive.parse(feed(rows),now);
+for(const relation of [3,7]){
+  const cancel=service(0,relation);
+  for(const rows of [[cancel,coach,sibling],[coach,sibling,cancel]]){
+    const frame=parseRows(rows);
+    assert(frame.rows.length===1&&frame.rows[0].id==='bus:sibling','trip notice removed wrong coach');
+  }
+  for(const other of [service(1,relation),service(0,relation,'20261213'),service(0,relation,'20261212',ts-1)])
+    assert(parseRows([coach,other]).rows.length===1,'unrelated cancellation erased current journey');
+}
+SofiaLive.tracks.clear();SofiaLive.handoffs.clear();
+SofiaLive.apply(parseRows([coach,sibling]),now);
+assert(SofiaLive.tracks.get('bus:coach').row.directionId===0,'direction zero lost');
+const notice=parseRows([service(0,3)]);
+assert(SofiaLive.stage(notice,now+10)&&SofiaLive.commitPending(now+20),'cancellation was not committed');
+assert(!SofiaLive.tracks.has('bus:coach')&&SofiaLive.tracks.has('bus:sibling'),'standalone cancellation removed wrong coach');
+assert(SofiaLive.at===now,'notice renewed unrelated fixes');
+SofiaLive.apply(parseRows([coach,sibling]),now);
+assert(!SofiaLive.tracks.has('bus:coach'),'replayed fix restored cancelled journey');
+for(const frames of [[notice,parseRows([coach,sibling])],[parseRows([coach,sibling]),notice]]){
+  SofiaLive.tracks.clear();SofiaLive.notices.clear();
+  for(const frame of frames)assert(SofiaLive.stage(frame,now),'frame rejected');
+  SofiaLive.commitPending(now);
+  assert(!SofiaLive.tracks.has('bus:coach')&&SofiaLive.tracks.has('bus:sibling'),'pending notice lost positions');
+}
+SofiaLive.notices.clear();
+SofiaLive.apply(parseRows([coach,sibling]),now);
+SofiaLive.apply(parseRows([service(0,7),sibling]),now);
+assert(!SofiaLive.tracks.has('bus:coach'),'partial snapshot retained cancelled coach');
+SofiaLive.notices.clear();
+SofiaLive.apply(parseRows([coach]),now);
+SofiaLive.apply(parseRows([service(1,0,'20261212',ts+1)]),now+1000);
+assert(SofiaLive.tracks.get('bus:coach').hold,'direction change interpolated as same journey');
 `;
 const check="return (()=>{SofiaLive.HANDOFF_MS=0;const assert=(x,m)=>{if(!x)throw Error(m)};\nconst bytes=(...a)=>Uint8Array.from(a.flatMap(x=>Array.from(typeof x==='number'?[x]:x)));\nfunction vi(n){const a=[];while(n>=128){a.push(n%128+128);n=Math.floor(n/128);}a.push(n);return a;}\nfunction v(f,n){return bytes(vi(f*8),vi(n));}\nfunction b(f,data){return bytes(vi(f*8+2),vi(data.length),data);}\nfunction s(f,str){return b(f,Array.from(str,c=>c.charCodeAt(0)));}\nfunction fl(f,n){const q=new Uint8Array(4);new DataView(q.buffer).setFloat32(0,n,true);return bytes(vi(f*8+5),q);}\nconst now=Date.now(),ts=Math.floor(now/1000);\nfunction entity(id,rid,x,y,stamp=ts,bearing=90){\n  const p=tileToGeo(x,y);\n  const position=bytes(fl(1,p.lat),fl(2,p.lon),...(bearing===null?[]:[fl(3,bearing)]),fl(5,5));\n  return b(2,bytes(s(1,'entity-'+id),b(4,bytes(b(1,bytes(s(1,'trip-'+id),s(5,rid))),b(2,position),stamp===null?[]:v(5,stamp),b(8,s(1,id))))));\n}\nfunction feed(rows,stamp=ts){return bytes(b(1,bytes(s(1,'2.0'),v(3,stamp))),...rows);}\nconst raw=feed([entity('t1','TM27',48,48),entity('b1','A123',49,49),entity('b1','A123',49,49),entity('tb','TB99',50,50),entity('out','A123',110,50),entity('old','A123',48,48,ts-120),entity('metro','M1',48,48)]);\nconst p=SofiaLive.parse(raw,now);\nassert(p.rows.length===4,'dedup/stale/mode filter '+p.rows.length);\nassert(p.rows.find(r=>r.id==='tram:t1').num==='1','internal tram ID not resolved');\nassert(p.rows.find(r=>r.id==='bus:b1').num==='84','static bus ID not resolved');\nassert(p.rows.find(r=>r.id==='trolleybus:tb').num==='9','static trolleybus ID not resolved');\nassert(SofiaLive.mode('A98765').lineKnown===false,'guessed unknown line number');\nSofiaLive.apply(p,now);\nassert(SofiaLive.list(undefined,now).length===3,'off-board vehicle visible');\nassert(SofiaLive.covered('bus',now)&&SofiaLive.covered('tram',now),'coverage missing');\nassert(SofiaLive.list('bus',now)[0].dx>.99,'east bearing wrong');\nconst partial={...p,rows:p.rows.filter(r=>r.kind!=='trolleybus'),coverage:new Set([...p.coverage].filter(k=>k!=='trolleybus'))};SofiaLive.apply(partial,now);assert(SofiaLive.status().source==='mixed'&&!SofiaLive.status().trolleybusLive,'uncovered trolleybus simulation mislabeled fully live');SofiaLive.apply(p,now);assert(SofiaLive.status().source==='mixed','unrepresented live-mode routes mislabeled fully live');\nconst updated=SofiaLive.parse(feed([entity('t1','TM27',48.2,48,ts+1),entity('b1','A123',49.2,49,ts+1),entity('tb','TB99',50,50,ts+1,null)]),now+1000);\nSofiaLive.apply(updated,now+1000);\nconst before=SofiaLive.list('bus',now+1000)[0],after=SofiaLive.list('bus',now+40000)[0];\nassert(Math.abs(before.x-49)<.03&&Math.abs(after.x-49.2)<.03,'interpolation does not converge to GPS');\nassert(SofiaLive.conservativeEta(4,{kind:'bus',speed:30},1)>=60,'optimistic ETA');\nlet invalid=false;try{SofiaLive.parse(feed([entity('x','A123',48,48)],ts-120),now)}catch(e){invalid=true;}\nassert(invalid,'stale header accepted');\ninvalid=false;try{PB.decode(Uint8Array.from([10,99,1]))}catch(e){invalid=true;}assert(invalid,'truncated protobuf accepted');\nassert(!SofiaLive.covered('bus',now+120000)&&SofiaLive.list(undefined,now+120000).length===0,'stale positions kept');\nconst etaMeta={kind:'bus',routeId:'A123',num:'84',lineKnown:true};const etaPath=SofiaLive.routePaths(etaMeta).find(q=>q.len>5);assert(etaPath,'no delayed-route ETA fixture');const etaS=Math.min(.5,etaPath.len-4),etaS2=etaS+3.5,etaP1=SofiaLive.point(etaPath,etaS,1),etaP2=SofiaLive.point(etaPath,etaS2,1),etaId='bus:delayed-eta',etaT=now-60000;const etaRow=(p,at)=>({...etaMeta,id:etaId,tripId:'delayed-trip',x:p.x,y:p.y,bearing:p.bearing,speed:3,stopped:false,observedAt:at,source:'live'});SofiaLive.apply({rows:[etaRow(etaP1,etaT)],coverage:new Set(['bus']),feedAt:etaT},etaT);SofiaLive.apply({rows:[etaRow(etaP2,etaT+60000)],coverage:new Set(['bus']),feedAt:etaT+60000},etaT+60000);const etaTrack=SofiaLive.tracks.get(etaId);assert(etaTrack.motion&&etaTrack.duration>=60000,'60-second observation gap was compressed');const etaMid=SofiaLive.list('bus',etaT+95000).find(q=>q.id===etaId);assert(etaMid&&Math.hypot(etaMid.x-etaP2.x,etaMid.y-etaP2.y)>.8,'delayed bus reached its new fix before the source observation interval elapsed');const etaArrived=SofiaLive.list('bus',etaT+120000).find(q=>q.id===etaId);assert(etaArrived&&Math.hypot(etaArrived.x-etaP2.x,etaArrived.y-etaP2.y)<.01,'delayed bus failed to converge by the bounded playback horizon');const originalRoutePaths=SofiaLive.routePaths,syntheticPath={pts:[[0,0],[40,0]],cum:[0,40],len:40},longMeta={kind:'bus',routeId:'A123',num:'84',lineKnown:true},longId='bus:long-jump',longT=now-60000;SofiaLive.routePaths=()=>[syntheticPath];const longRow=(x,at)=>({...longMeta,id:longId,tripId:'long-trip',x,y:0,bearing:90,speed:3,stopped:false,observedAt:at,source:'live'});SofiaLive.apply({rows:[longRow(1,longT)],coverage:new Set(['bus']),feedAt:longT},longT);SofiaLive.apply({rows:[longRow(35,longT+60000)],coverage:new Set(['bus']),feedAt:longT+60000},longT+60000);const longTrack=SofiaLive.tracks.get(longId);assert(!longTrack.motion&&longTrack.hold&&longTrack.duration===SofiaLive.MAX_AGE,'unsupported >90-second jump was not held within the feed-age bound');assert(Math.hypot(SofiaLive.list('bus',longT+105000).find(q=>q.id===longId).x-1,0)<.01&&Math.hypot(SofiaLive.list('bus',longT+149999).find(q=>q.id===longId).x-1,0)<.01,'unmatched long jump moved before its conservative hold completed');const longHeld=SofiaLive.list('bus',longT+149999).find(q=>q.id===longId);assert(longHeld&&Math.abs(longHeld.x-1)<.01,'unmatched long jump moved before the bounded hold completed');assert(!SofiaLive.covered('bus',longT+150001)&&SofiaLive.list('bus',longT+150001).length===0,'long held jump remained live beyond source freshness');SofiaLive.routePaths=originalRoutePaths;\n"+timeChecks+"return {decoded:p.rows.length,inBoard:3,routeNumbers:p.rows.map(r=>r.num),staleRejected:invalid};})();";
 console.log('Live transport fixture passed:',new Function(prefix+fixtureMap+code+'\n'+check)());
