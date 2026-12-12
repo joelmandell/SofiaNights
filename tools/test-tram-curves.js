@@ -69,6 +69,29 @@ for(const route of Trams.routes)for(const path of route.paths)for(const [i,track
  }
 }
 assert(checked.size>=8&&pairedSamples>1000);
+// Short parallel links meet several staggered long approaches.
+// Sweep opposing bodies through the join, including reversed services.
+const links=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const i=path.pts.findIndex(([x,y])=>y===41.25&&(x===6||x===6.25));
+ if(i<0)continue;
+ const dir=Math.sign(path.pts[i+1][1]-41.25),s=path.cum[i];
+ for(const d of [-1,1]){
+  const a=Trams.__pointAt(path,s-.00001,d),b=Trams.__pointAt(path,s,d);
+  assert(Math.hypot(a.x-b.x,a.y-b.y)<.001,'short link discontinuity');
+ }
+ links.push((offset,travel)=>{
+   const p=Trams.__pointAt(path,s+dir*offset,dir*travel);
+   return {...p,ang:Math.atan2(p.dy,p.dx)};
+ });
+}
+assert.equal(links.length,6);
+for(const a of links)for(const b of links)for(let i=-12;i<=36;i++){
+ const p=a(i*.1,1);
+ for(let j=-12;j<=12;j++)
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',b((i+j)*.1,-1)),
+    'opposing tram contact at '+i+','+j);
+}
 // Praga Boulevard: verify joins from both directions on every service,
 // including the short approach skipped by one of the line 1 shapes.
 const praga=[];

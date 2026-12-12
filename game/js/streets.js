@@ -796,6 +796,14 @@ const RailGeometry = (() => {
     marketTracks();
     throughRails();
     pragaTracks();
+    // Two short parallel approaches continue south onto the same
+    // pair of tracks. The staggered long variants share the join too.
+    for(const run of paired.values()){
+      const {a,b}=run.e;
+      const end=a[1]===41.25?0:1,p=end?b:a;
+      if(p[1]!==41.25||(p[0]!==6&&p[0]!==6.25))continue;
+      (run.joins??=[])[end]={x:6.045,y:41.25,nx:.21,ny:.032};
+    }
     for(const run of paired.values())if(run.lead)approachBend(run);
     const raw=[];
     for(const e of sourceEdges()){
