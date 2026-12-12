@@ -29,6 +29,10 @@ const Drivers = (() => {
   const gapFor=(a,b)=>VehicleGeometry.size(a).l+VehicleGeometry.size(b).l+GAP;     // a car and the gap it leaves
   const BAY = 3.0 / 25;                         // how far a bus pulls to the kerb
   const BUS_EXIT_FADE_SECONDS=.9;
+  // Each linear ramp costs half its duration in lost progress. Allocate
+  // both from the existing 0.7 s empty-stop allowance. Boarding still
+  // owns its full door timeout.
+  const BUS_RAMP_SECONDS=.4, EMPTY_STOP_SECONDS=.3;
   const MAX_CITIZEN_BUS_PASSENGERS=12;
   const VEHICLE_BUCKET=1;
   let vehicleBuckets=new Map();
@@ -2279,6 +2283,7 @@ const Drivers = (() => {
       if(b.fadeInRemaining>0)b.fadeInRemaining=Math.max(0,b.fadeInRemaining-dt);
       if(b.layover>0){
         b.turn=0;b.blink=0;b.braking=true;
+        b.stopProfileSpeed=0;
         b.layover=Math.max(0,b.layover-dt);
         if(b.layover===0){
           b.pendingReturn=b.r.returnPath||null;
@@ -2298,6 +2303,7 @@ const Drivers = (() => {
       if(bayStep&&(!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),BAY*Math.abs(bayStep))))
         b.bay+=bayStep;
       if(b.wait>0){
+        b.stopProfileSpeed=0;
         // The kerb offset keeps changing during dwell. Publish it before
         // following vehicles query the index in this same substep.
         if(!covered)moveIndexedVehicle(b,'bus',placeBus(b));
@@ -2314,7 +2320,20 @@ const Drivers = (() => {
         }
         continue;
       }
-      const desiredDistance=b.v*dt;
+      // Keep v as the service cruise speed for trip estimates. Keep the
+      // stop profile separate from junction clearance and emergency holds.
+      const speed=b.stopProfileSpeed??b.v;
+      const decel=b.v/BUS_RAMP_SECONDS,brakeStep=decel*dt;
+      const accelerated=Math.min(b.v,speed+brakeStep);
+      // Leave enough distance to brake on subsequent fixed steps. With
+      // deceleration a, the next speed u must fit u*dt + u²/(2a).
+      const remaining=nextStop&&b.dir===1?nextStop.s-b.s:Infinity;
+      const limit=Math.sqrt(brakeStep*brakeStep+2*decel*remaining)-brakeStep;
+      // A newly positioned coach may already be inside its braking
+      // distance. Brake at the service rate and let the existing swept
+      // stop check clamp travel exactly at the platform.
+      const planned=Math.min(accelerated,Math.max(speed-brakeStep,limit));
+      const desiredDistance=remaining<=brakeStep*dt*.5?remaining:planned*dt;
       let distance=desiredDistance,stop=null;
       const current=placeBus(b),ux=current.ux??Math.cos(current.ang),uy=current.uy??Math.sin(current.ang);
       if(distance>0&&pedestrianClaimBlocksVehicle(b,b.kind,current,distance))distance=0;
@@ -2354,7 +2373,8 @@ const Drivers = (() => {
       if(tramDistance<beforeTram){distance=tramDistance;stop=null;}
       const liveDistance=liveRoadClearance(b.kind,current,distance,d=>placeBus({...b,s:Math.max(0,Math.min(b.r.len,b.s+d*b.dir))}),b);
       if(liveDistance<distance){distance=liveDistance;stop=null;}
-      b.braking=distance+1e-7<desiredDistance;
+      b.stopProfileSpeed=stop!==null?0:dt>0?desiredDistance/dt:speed;
+      b.braking=b.stopProfileSpeed+1e-7<speed||distance+1e-7<desiredDistance;
       // Count only time where a tram actually prevents motion. Red-signal
       // time is legitimate waiting and does not trigger recovery.
       if(beforeTram>1e-8&&tramDistance<1e-8)b.tramBlocked=(b.tramBlocked||0)+dt;
@@ -2373,7 +2393,7 @@ const Drivers = (() => {
         const n=covered?0:busDoors(b,atDoor,R);
         /* Allow enough time for the walk to the door; the boarders themselves
            release the bus earlier once they are aboard. */
-        b.wait=n>0?Math.min(9,3.2+n*1.4):.7;
+        b.wait=n>0?Math.min(9,3.2+n*1.4):EMPTY_STOP_SECONDS;
       }
       if(b.s>=b.r.len){
         const overshoot=b.s-b.r.len;
