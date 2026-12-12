@@ -4787,5 +4787,10 @@ through beta.10 already exist, including beta.4, so beta.11 is the next
 available immutable release. The 24 MB local APK built and verified using the
 existing signing identity, zipalign, aapt metadata, and version checks. Its
 SHA-256 is `c9c955d607838307e07d376a4723ea65eb6582286debed7c992ca303a0e887fe`.
-No Android emulator or physical-device performance result is claimed. Commit,
-push, source SHA attachment and GitHub release URL are pending.
+The APK, checksum and source file are attached to
+[GitHub release v3.28.0-beta.11](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.11).
+The release points to tag/source commit `826e2f54e9151abf72a3dbd241eadb828f7c8d16`;
+I downloaded the published APK and verified its SHA-256 against the uploaded
+checksum, then checked the remote tag and source file against that commit. The
+verified fix commit is pushed to `phase3/living-traffic`. No Android emulator
+or physical-device performance result is claimed.
