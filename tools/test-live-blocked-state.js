@@ -70,3 +70,33 @@ assert.equal(L.list('bus',later).length,1);
 assert.equal(L.simOpacity('bus','84',later+L.HANDOFF_MS),0,'expired sibling retired a fresh service');
 apply(later+1000);
 assert.equal(L.list('bus',later+1000).length,1,'fresh update interrupted a visible service');
+
+// A partial snapshot can lose the entire mode. No old track remains to
+// finish a handoff, so its simulated service must be visible immediately.
+const partialAt=later+2000;
+const tram={...row(partialAt),kind:'tram',id:'tram:only',num:'1'};
+L.apply({rows:[tram],coverage:new Set(['tram']),feedAt:partialAt},partialAt);
+assert.equal(L.list('bus',partialAt).length,0);
+assert.equal(L.simOpacity('bus','84',partialAt),1,'absent mode retained live ownership');
+assert(!L.handoffs.has('bus:84'),'unrepresented service retained a handoff');
+assert(L.covered('tram',partialAt+L.HANDOFF_MS));
+
+// Missing one fix in a still-covered mode is different. Keep its ownership
+// until the observation expires, then release even if the feed is fresh.
+const nextAt=partialAt+30000;
+const other={...tram,num:'7',id:'tram:other',observedAt:nextAt};
+L.apply({rows:[other],coverage:new Set(['tram']),feedAt:nextAt},nextAt);
+assert.equal(L.simOpacity('tram','1',nextAt),0);
+const expiredAt=partialAt+L.MAX_AGE+1;
+assert.equal(L.list('tram',expiredAt).length,1);
+assert.equal(L.simOpacity('tram','1',expiredAt),1,'old fix hid fallback under a fresh header');
+assert.equal(L.simOpacity('tram','7',expiredAt),0);
+const staleAt=nextAt+L.MAX_AGE+1;
+assert.deepEqual(Array.from(L.list('tram',staleAt),p=>p.num),['7'],'feed expiry resurrected an already expired vehicle');
+assert.equal(L.simOpacity('tram','1',staleAt),1);
+const resumeAt=staleAt+10000;
+apply(resumeAt);
+assert(L.covered('bus',resumeAt+L.HANDOFF_MS));
+const late=resumeAt+L.MAX_AGE+60000;
+assert.equal(L.list('bus',late).length,0,'long pause replayed a stale fix');
+assert.equal(L.simOpacity('bus','84',late),1,'long pause hid fallback');

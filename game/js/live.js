@@ -99,8 +99,13 @@ const SofiaLive = {
   beginReturnToSimulation(now){
     for(const [id,t] of this.tracks){
       const key=this.serviceKey(t.row.kind,t.row.num),h=this.handoffs.get(key);
-      if(h&&(h.phase==='toSim'||h.phase==='sim'))continue;
-      this.handoffs.set(key,{phase:'toSim',start:now,trackId:id});
+      if(!h||h.phase==='toSim'||h.phase==='sim')continue;
+      // A late resume must not replay an old fix for a new handoff.
+      if(t.pending||now-t.row.observedAt>this.MAX_AGE+this.HANDOFF_MS)continue;
+      this.handoffs.set(key,{phase:'toSim',start:Math.min(now,t.row.observedAt+this.MAX_AGE),trackId:id});
+    }
+    for(const [key,h] of this.handoffs){
+      if(h.phase==='live'||h.phase==='toLive')this.handoffs.delete(key);
     }
   },
   setClearance(fn){this.clearance=typeof fn==='function'?fn:null;this.displayCache=null;},
@@ -373,11 +378,9 @@ const SofiaLive = {
       if(!track.pending&&now-track.row.observedAt<=this.MAX_AGE)
         continuing.add(this.serviceKey(track.row.kind,track.row.num));
     }
-    for(const [id,track] of this.tracks){
-      if(next.has(id)||!coverage.has(track.row.kind)||now-track.row.observedAt<=this.MAX_AGE)continue;
-      const key=this.serviceKey(track.row.kind,track.row.num),h=this.handoffs.get(key);
-      if(!continuing.has(key)&&h&&h.phase!=='sim'&&h.phase!=='toSim')this.handoffs.set(key,{phase:'toSim',start:now,trackId:id});
-    }
+    // A removed service has no outgoing pose to display. Retaining its
+    // ownership would hide the simulated fallback indefinitely.
+    for(const key of this.handoffs.keys())if(!continuing.has(key))this.handoffs.delete(key);
     this.tracks=next;this.coverage=coverage;this.at=snapshot.receivedAt??now;this.feedAt=snapshot.feedAt;
     this.missingTimes=snapshot.missingTimes||0;
     this.revision++;this.displayCache=null;
@@ -427,16 +430,17 @@ const SofiaLive = {
     if(!this.fresh(now))this.beginReturnToSimulation(now);
     // Shared presentation poses within a 16 ms interval, across both cameras.
     const bucket=Math.floor(now/16);let all=null;
-    if(this.clearance||this.handoffs.size||!this.displayCache||this.displayCache.bucket!==bucket){
+    if(this.clearance||this.tracks.size||this.handoffs.size||!this.displayCache||this.displayCache.bucket!==bucket){
       all=[];
       // A handoff belongs to a service. Resolve it once after checking
       // every coach so one obstructed row cannot hide a clear sibling.
-      const blocked=new Map(),available=new Set(),retry=new Map();
+      const blocked=new Map(),available=new Set(),retry=new Map(),expired=new Set();
       for(const t of this.tracks.values()){
         const key=this.serviceKey(t.row.kind,t.row.num);let h=this.handoffs.get(key);const isStale=!this.fresh(now);
         if(t.pending)continue;
-        if(isStale&&(!h||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
-        if(!isStale&&now-t.row.observedAt>this.MAX_AGE)continue;
+        if(isStale&&(!h||now-t.row.observedAt>this.MAX_AGE+this.HANDOFF_MS||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
+        if(!isStale&&(now-t.row.observedAt>this.MAX_AGE||
+            (t.hold&&now-t.holdSince>=this.MAX_AGE))){expired.add(key);continue;}
         if(!isStale&&h&&h.phase==='toLive'&&this.HANDOFF_MS>0&&now-h.start<this.HANDOFF_MS)continue;
         if(t.hold&&now-t.holdSince>=this.MAX_AGE)continue;
         const p=this.sample(t,Math.min(now,t.row.observedAt+this.MAX_AGE));
@@ -461,6 +465,8 @@ const SofiaLive = {
         all.push(makeShown());
       }
       if(!this.checkingOccupancy){
+        for(const key of expired)if(!available.has(key)&&!blocked.has(key)&&
+            !this.transition(key,'toLive',now))this.handoffs.delete(key);
         for(const [key,h] of blocked)if(!available.has(key))this.handoffs.set(key,h);
         for(const [key,h] of retry)this.handoffs.set(key,h);
       }
