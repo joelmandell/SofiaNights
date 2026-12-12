@@ -131,6 +131,18 @@ for group in ("pedestrians", "vehicles"):
         clear_imported(helpers)
         if not imported:
             raise RuntimeError("glTF import selected no scene objects for " + asset_id)
+        actions = {action.name: action for action in bpy.data.actions}
+        armatures = [obj for obj in imported if obj.type == "ARMATURE"]
+        # Measure the character in its displayed idle pose. Measuring the GLB
+        # bind pose first can miss animated head/foot offsets and crop the
+        # resulting gallery captures.
+        if group == "pedestrians":
+            for armature in armatures:
+                if armature.animation_data is None:
+                    armature.animation_data_create()
+                armature.animation_data.action = actions.get("idle")
+            scene.frame_set(0)
+            bpy.context.view_layer.update()
         lo, hi = bounds(imported)
         dimensions = hi - lo
         # Move the source pivot to the ground center while preserving hierarchy.
@@ -143,25 +155,22 @@ for group in ("pedestrians", "vehicles"):
         root.location = Vector((-(lo.x + hi.x) * .5, -(lo.y + hi.y) * .5, -lo.z))
         center = Vector((0, 0, dimensions.z * .5))
         horizontal = max(dimensions.x, dimensions.y, dimensions.z * .72)
-        scale = max(horizontal * 1.24, .8)
+        # Skinned pedestrian bounds can be smaller than their sampled pose
+        # once the glTF armature evaluates. Keep the full normalized height
+        # in frame with enough head/foot margin for all gallery views.
+        scale = max(horizontal * 1.24, dimensions.z * 1.8, .8)
         radius = max(horizontal * 1.5, 3.0)
         folder = os.path.join(output, asset_id)
         os.makedirs(folder, exist_ok=True)
         captures = {}
-        front_angle = -math.pi / 2 if group == "pedestrians" else math.pi / 2
+        # Both exported pedestrians and vehicles face -Y after the GLB axis
+        # conversion in actor_export.py. Keep front/rear labels aligned with
+        # the runtime forward convention.
+        front_angle = -math.pi / 2
         side_angle = 0
         rear_angle = front_angle + math.pi
         quarter_angle = front_angle + math.pi / 4
         markers = add_scale_reference(horizontal * .62)
-
-        actions = {action.name: action for action in bpy.data.actions}
-        armatures = [obj for obj in imported if obj.type == "ARMATURE"]
-        if group == "pedestrians":
-            for armature in armatures:
-                if armature.animation_data is None:
-                    armature.animation_data_create()
-                armature.animation_data.action = actions.get("idle")
-            scene.frame_set(0)
 
         for view, angle in zip(views, (front_angle, side_angle, rear_angle, quarter_angle)):
             aim_camera(center, radius, dimensions.z, angle, scale)
