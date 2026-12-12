@@ -6363,3 +6363,22 @@ to 3198, car/bus 2017 to 1975, bus/bus 2939 to 2889. No off-road samples.
 60s bus waits 159 to 158. Car/car rose 1144 to 1195, junction clears
 8268 to 8250. Remaining opposing contacts around (5,40) and (40,55)
 and mixed road delays need work. No phase signoff or release.
+
+#### Phase 3 Slaveykov Square (5964181, partial)
+
+Paired alignments now retain directional offsets at nearly straight
+continuations. Branches, unpaired edges and fitted bends remain excluded.
+The current fixture matches Slaveykov. Tests cover both directions at
+12 route vertices and 78,048 passing positions. All 108 quality workflow
+Node scripts passed (dist/westlink/contracts). Reviewed six offline
+Chromium frames in dist/westlink/view.jpg with two staged line 8 trams
+approaching, stopping and departing separately. No page errors. Road
+actors excluded from this visual fixture. Alignment remains inferred.
+
+Four 300s runs (0,1,5170,8099), dist/corridor/westlink-* vs chain-*.
+Tram/tram samples 11806 to 11132, car/tram 6874 to 6848, bus/tram
+3198 to 3140, bus/bus 2889 to 2886. No off-road samples. Car/car rose
+1195 to 1199, car/bus 1975 to 1983, on-road 60s waits 158 to 159 and
+junction clears fell 8250 to 8240. Next investigate Macedonia Square
+around (9,40) where unpaired short branches meet the paired corridor.
+No phase signoff, main merge or release.
