@@ -141,6 +141,35 @@ for(const {path,s} of garibaldi)for(const dir of [-1,1]){
   }
  }
 }
+// The Slaveykov platforms straddle the join between paired corridors.
+// Both source directions must stay on distinct rails through the vertex.
+const slaveykov=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const stop=path.stops.find(q=>q.n==='ПЛ. СЛАВЕЙКОВ');
+ if(!stop)continue;
+ const i=path.pts.findIndex(([x,y])=>Math.hypot(x-38,y-54.5)<.4);
+ assert(i>0&&i<path.pts.length-1);
+ const at=path.cum[i];
+ for(const dir of [-1,1]){
+  const pose=Trams.__pointAt(path,at,dir),prior=Trams.__pointAt(path,at-1e-6,dir);
+  assert(Math.hypot(pose.x-prior.x,pose.y-prior.y)<.00001,'Slaveykov rail discontinuity');
+  const p=Trams.__pointAt(path,stop.s,dir);
+  assert(Math.hypot(p.x-stop.x,p.y-stop.y)<VehicleGeometry.size('tram').l);
+ }
+ slaveykov.push({path,at,s:stop.s});
+}
+assert.equal(slaveykov.length,12);
+for(const {path,s} of slaveykov)for(const dir of [-1,1]){
+ const p=Trams.__pointAt(path,s,dir);
+ for(const other of slaveykov){
+  const q=Trams.__pointAt(other.path,other.at);
+  const opposite=p.dy*q.dy>0?-dir:dir;
+  for(let i=-135;i<=135;i++){
+   const moving=Trams.__pointAt(other.path,other.at+i*.02,opposite);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(moving)),'Slaveykov platform contact');
+  }
+ }
+}
 let platforms=0;
 for(const r of Trams.routes)for(const path of r.paths){
  const stop=path.stops.find(s=>s.n==='УАСГ');

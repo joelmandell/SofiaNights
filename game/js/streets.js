@@ -424,6 +424,34 @@ const RailGeometry = (() => {
       paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
     }
   }
+  // Paired tracks continue across degree-two route vertices. Collapse
+  // to the source point only at a branch, a terminal or a tight turn.
+  function throughRails(){
+    const groups=[];
+    for(const e of sourceEdges())for(const end of [0,1]){
+      const p=end?e.b:e.a;
+      let group=groups.find(g=>Math.hypot(g.p[0]-p[0],g.p[1]-p[1])<.45);
+      if(!group){group={p,arms:[]};groups.push(group);}
+      group.arms.push({e,end,p,run:paired.get(e.ka+'|'+e.kb)});
+    }
+    for(const {arms} of groups){
+      if(arms.length<2||arms.some(a=>!a.run||a.run.bend))continue;
+      const axis=arms[0].e;
+      let x=0,y=0,dx=0,dy=0,forward=false,back=false;
+      for(const a of arms){
+        const dot=axis.dx*a.e.dx+axis.dy*a.e.dy;
+        if(Math.abs(dot)<.94){forward=false;break;}
+        a.sign=Math.sign(dot);
+        if((a.end?-1:1)*a.sign>0)forward=true;else back=true;
+        x+=a.p[0];y+=a.p[1];dx+=a.e.dx*a.sign;dy+=a.e.dy*a.sign;
+      }
+      if(!forward||!back)continue;
+      const scale=.19/Math.hypot(dx,dy);
+      for(const {run,end,sign} of arms){
+        (run.joins??=[])[end]={x:x/arms.length,y:y/arms.length,nx:-dy*scale*sign,ny:dx*scale*sign};
+      }
+    }
+  }
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -489,6 +517,7 @@ const RailGeometry = (() => {
     }
     platformBend();
     garibaldiBend();
+    throughRails();
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);
@@ -504,7 +533,7 @@ const RailGeometry = (() => {
       const taper=turnoutFraction(run);
       for(const side of [-1,1]){
         for(const end of [0,1]){
-          let a=end?e.b:e.a;
+          let a=trackPoint(run,end,side);
           for(let i=1;i<=turnoutSteps;i++){
             const t=taper*i/turnoutSteps;
             const b=trackPoint(run,end?1-t:t,side);
@@ -539,13 +568,25 @@ const RailGeometry = (() => {
       const f=(s-cum[i])/(cum[j]-cum[i]);
       return [pts[i][0]+f*(pts[j][0]-pts[i][0]),pts[i][1]+f*(pts[j][1]-pts[i][1])];
     }
+    const end=t<.5?0:1,join=!straight&&run.joins?.[end];
+    if(join){
+      const f=Math.min(1,Math.min(t,1-t)/turnoutFraction(run));
+      const weight=1-f*f*(3-2*f);
+      const p=end?run.e.b:run.e.a,[x,y]=trackPoint(run,t,side,true);
+      // Interpolate the offset from the original endpoint to the
+      // shared rail, preserving the along-track motion through the join.
+      const ax=run.e.a[0]+t*(run.e.b[0]-run.e.a[0]);
+      const ay=run.e.a[1]+t*(run.e.b[1]-run.e.a[1]);
+      return [x+weight*(ax-x+join.x+side*join.nx-p[0]),
+              y+weight*(ay-y+join.y+side*join.ny-p[1])];
+    }
     const {e,mate}=run;
     const x=e.a[0]+t*(e.b[0]-e.a[0]),y=e.a[1]+t*(e.b[1]-e.a[1]);
     if(run.main){
       const s=run.a+t*(run.b-run.a);
       const target=trackPoint(run.main,s,side*run.sign,true);
       const u=Math.min(1,Math.min(t,1-t)/turnoutFraction(run));
-      const blend=u*u*(3-2*u);
+      const blend=straight?1:u*u*(3-2*u);
       return [x+blend*(target[0]-x),y+blend*(target[1]-y)];
     }
     const vx=mate.a[0]+t*(mate.b[0]-mate.a[0])-x;
