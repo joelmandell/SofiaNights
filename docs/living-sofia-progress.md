@@ -5202,3 +5202,23 @@ It passed and now runs in quality and release workflows. test-traffic.js and
 test-citizen-bus-journey.js passed including safe pose restoration. The older
 Chromium session 68415 was started before this ID change. Startup overlaps
 and missing returns remain open.
+
+#### Line 7 directed return and browser review (12 December 2026)
+
+Chromium session 68415 completed all 28 visual cases for f3cdd81. Inspected
+walker, bus, tram and forced bus fade captures. test-visual.py explicitly
+overrides busOpacity to 0.5 in the fade case. That capture cannot establish
+production flicker. The walker scene shows clear weather and does not
+demonstrate every winter outfit.
+
+On e4ab5ad, 50 unmatched runs lacked a nearby usable graph node at one
+or both ends. Increasing the search radius to 0.65 recovered none. Added
+a directed partial-edge connection for endpoints already on the road,
+including adjacent-sample direction and footprint checks. This recovers
+7:shape:1w6o8rd via OSM way 43699756. The first test caught a lateral jump
+from lane offset rotation. Shared terminal headings now keep position and
+heading continuous at both joins. test-bus-edge-return.js passed 2,192
+poses and both joins. test-traffic.js passed with 9 network returns, 82
+unmatched runs and 0 off-road buses in 9,156 samples. Bus identities and
+boarding safety passed. Matched throughput and browser review for the new
+return remain pending. The 127 startup overlap baseline is still open.
