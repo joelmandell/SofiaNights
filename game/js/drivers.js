@@ -217,10 +217,13 @@ const Drivers = (() => {
   const railSetbacks=new WeakMap();
   function railSetback(e){
     if(railSetbacks.has(e))return railSetbacks.get(e);
+    // A broad signal can span a diagonal crossing. Include approaches
+    // down to about 41 degrees while excluding parallel running lanes.
+    const maxDot=e.node&&e.setback>=.38 ? .75 : .5;
     let extent=0;
     for(const rail of RailGeometry.edges()){
       const dot=e.dx*rail.dx+e.dy*rail.dy;
-      if(Math.abs(dot)>.5||!rail.pairedTrack)continue;
+      if(!rail.pairedTrack||Math.abs(dot)>maxDot)continue;
       const cross=e.dx*rail.dy-e.dy*rail.dx;
       const x=(e.b||e.node).x-rail.a[0],y=(e.b||e.node).y-rail.a[1];
       const back=(x*rail.dy-y*rail.dx)/cross;
@@ -317,7 +320,9 @@ const Drivers = (() => {
     if(actor.r&&event){
       let cache=busSweepCache.get(event);if(!cache){cache=new Map();busSweepCache.set(event,cache);}
       if(cache.has(actor.kind))return sweepCacheGet(cache,actor.kind);
-      const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+(event.setback||0))),high=Math.min(path.len,event.s+dim.l+.22),points=[];
+      const setback=event.sig&&event.setback>=.38&&typeof RailGeometry!=='undefined'?
+        Math.max(event.setback,railSetback(event)):event.setback||0;
+      const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+setback)),high=Math.min(path.len,event.s+dim.l+.22),points=[];
       const offsets=busLaneOffsets(path);
       // Full kerb travel only occurs next to a platform. Keep remote
       // junctions clear of the extra width reserved for docking.
