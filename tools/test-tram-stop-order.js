@@ -22,6 +22,14 @@ for(const dir of [-1,1]){
   while(tram.dwell>0)Trams.update(.1);
  }
  assert.deepEqual(events,order.map(s=>[dir,s]));
+ const before=tram.travelDistance;
+ tram.clearanceBlocked=true;
+ for(let i=0;i<3;i++){
+  Trams.update(0);
+  assert.equal(tram.dir,dir,'feed refresh reversed stationary tram');
+  assert.equal(tram.clearanceBlocked,true,'feed refresh released the brake');
+  assert.equal(tram.travelDistance,before);
+ }
  Trams.update(.1);
  assert.equal(tram.dir,-dir);
  assert.equal(events.filter(e=>e[1]===order[2]).length,1,'terminal event repeated');

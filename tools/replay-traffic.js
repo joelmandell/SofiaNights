@@ -17,6 +17,8 @@ Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=
 Trams.fit(0,GRID);
 const totals={},pairs={},offRoad={car:0,bus:0},samples={car:0,bus:0};
 let maxStuck=0;
+const railContacts={following:0,opposing:0,crossing:0};
+const railProgress=new Map();
 const waitingSeconds={},longest=new Map(),episodes=new Map();
 function queueContext(car){
  const p=Drivers.place(car);
@@ -42,6 +44,10 @@ function sample(){
    if(Math.abs(p.x-other.p.x)>reach+other.reach||Math.abs(p.y-other.p.y)>reach+other.reach)continue;
    if(!Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p))continue;
    totals[key]++;
+   if(key==='tram-tram'){
+    const dot=Math.cos(p.ang-other.p.ang);
+    railContacts[dot>.85?'following':dot<-.85?'opposing':'crossing']++;
+   }
    const ids=[other.id,id];
    if(group===other.group)ids.sort();
    pairs[key].add(JSON.stringify(ids));
@@ -56,6 +62,14 @@ function sample(){
 for(let step=0;step<seconds*20;step++){
  Trams.update(.05);
  R.networkTrams=Trams.list();
+ for(const t of R.networkTrams){
+  if(t.source!=='sim')continue;
+  const row=railProgress.get(t.id)||{id:t.id,distance:0,held:0,longest:0};
+  row.held=t.clearanceBlocked&&t.distance===row.distance?row.held+.05:0;
+  row.longest=Math.max(row.longest,row.held);
+  row.distance=t.distance;
+  railProgress.set(t.id,row);
+ }
  g.vt=(step+1)*.05;
  Drivers.update(.05,R);
  for(const c of Drivers.fleet){
@@ -73,7 +87,11 @@ for(let step=0;step<seconds*20;step++){
  }
  if(step===0||(step+1)%20===0)sample();
 }
-return {seconds,snapshots:seconds+1,totals,
+const rail=[...railProgress.values()];
+if(Object.values(railContacts).reduce((a,b)=>a+b,0)!==(totals['tram-tram']||0))throw Error('Rail contact accounting mismatch');
+return {seconds,rail:{contacts:railContacts,actors:rail.length,
+ travelTiles:rail.reduce((n,t)=>n+t.distance,0),
+ longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:seconds+1,totals,
  unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),
  samples,offRoad,maxStuck,waitingSeconds,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,10),

@@ -5704,3 +5704,24 @@ four views and five walk poses. Coat covers thighs through extension.
 System OpenColorIO fell back due to 2.4.2 vs 2.5, so this is a geometry
 review only. Local evidence under dist/coat26/gallery.
 Chromium ped-winter-02 12-frame review with regular phase held at zero showed changing leg poses and intact coat, no render fault or page errors. Feet partly cropped in some frames.
+
+### Tram terminal refresh after 08903b7
+
+Repeated zero-time live feed refreshes reversed a stationary terminal
+tram (reproduced before fix in test-tram-stop-order). Preserve simulation
+state across feed-only refreshes and require positive permitted travel
+before flipping direction. Both ends, brake state, dwell and single stop
+events covered. All 23 test-tram* and test-live* Node files passed.
+Replay now separates tram contact angles, sums rail travel and tracks
+continuous blocked time excluding scheduled dwell.
+
+Four-seed 300s trials remain isolated. Holding previous direction logic
+(railqueue) gave 6562 clears. Full dwell spacing failed to place TM58
+without overlap, so railbuffer relaxed extra spacing while preserving
+body clearance. Zero starting overlaps but 7094 clears. Searching in
+travel direction first (railout) matched railcircuit at 7114 clears.
+Half-interval departure staggering gave 6842 clears and 19700 tram
+contact samples. Seed 0 had 277 following, 4290 opposing and 358
+crossing samples with all 84 actors. None matched 7662 production
+clears. Opposing shared corridors remain unresolved.
+Production seed 0 measured 6986 following, 4608 opposing, 399 crossing samples and 8341.63 tiles tram travel in dist/railrefresh/base.json.

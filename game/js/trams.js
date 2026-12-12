@@ -154,6 +154,8 @@ const Trams = (() => {
   }
 
   function advance(tr, dt) {
+    // Feed commits may run without a simulation step. Preserve brake and ETA state.
+    if(dt===0)return;
     tr.clearanceBlocked=false;
     const before=pointAt(tr.path,tr.s),dirBefore=tr.dir||1;
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
@@ -193,6 +195,8 @@ const Trams = (() => {
         return;
       }
     }
+    // Feed-only updates and blocked departures must not flip the cab.
+    if(travel<=0)return;
     tr.s += travel * tr.dir;
     if (tr.s >= tr.path.len || tr.s <= 0) {
       tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
