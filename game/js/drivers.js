@@ -1875,6 +1875,9 @@ const Drivers = (() => {
       const want=(b.wait>0||approaching)?1:0;
       b.bay+=(want-b.bay)*Math.min(1,dt*2.6);
       if(b.wait>0){
+        // The kerb offset keeps changing during dwell. Publish it before
+        // following vehicles query the index in this same substep.
+        if(!covered)moveIndexedVehicle(b,'bus',placeBus(b));
         b.turn=0;b.blink=0;b.braking=true;
         /* Hold the doors open until the boarders actually reach the bus, not
            for a fixed guess. The four-second walk timeout still releases a

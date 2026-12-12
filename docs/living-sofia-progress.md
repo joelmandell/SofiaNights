@@ -5574,3 +5574,12 @@ throughput, so it remains isolated in dist/coachlong. Narrowed the replay
 tool's exact collision checks using conservative bounds for distant pairs.
 The seed 0 300-second output was byte-identical to dist/corridor/inset-0.json
 before changing the dwell index. No acceptance threshold changed.
+
+### Phase 3 — stop dwell occupancy
+
+Fixed a stale spatial index during the sideways approach to the kerb.
+The new dwell test failed on the old pose by .0156 tile on the first
+substep. Five consecutive positions now match the shared bus pose.
+Chromium dist/dwell26/review.jpg shows line 1 moving to the kerb with
+constant route distance 9.98484 and no page errors. A dark roadside
+marker projects over the door in this angle. Investigate its placement.
