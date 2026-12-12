@@ -6833,3 +6833,17 @@ failed once, then passed unchanged at 23.7 ms. 57f7018 waits for actual
 camera heading before signal projection. Inspected four local browser
 signal views in dist/beta15/signals.jpg. No device performance claim.
 Phase 3 remains open, including overlapping trams near (3,65) and (34,17).
+
+### Phase 3 Central Market Hall (cb02812)
+
+Paired the staggered approaches for 20–22. The first .28 spacing exposed
+pavement through the bed. Switched to .20 and verified the median plus
+17,487 opposing footprint comparisons. Inspected six Chromium frames of
+TM56 stopping and passing with road vehicles removed under
+dist/marketbed/view.jpg. No page errors. All 108 contracts passed.
+
+Four 300s seeds (0, 1, 5170, 8099) vs beta15base under dist/corridor:
+tram/tram samples 7085 to 6674, bus/tram 2379 to 2378, car/tram 5741
+to 5742. Other contact totals unchanged. 143 long on-road holds, 1437
+departures and zero off-road samples. Praga Boulevard still has platform
+contacts in the isolated trial under dist/praga. No release or sign-off.
