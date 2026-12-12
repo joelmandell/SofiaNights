@@ -2474,6 +2474,11 @@ const Drivers = (() => {
           if(h.halfWidth>=.38&&Math.abs(light.dx*h.dx+light.dy*h.dy)<.55)
             setback=Math.max(setback,h.halfWidth+GAP);
         }
+        // Both trolley approaches cross two separate mapped track
+        // centre lines. The ordinary stop puts the nose on the near
+        // rail. Allow for the wider offset on the southwest-bound bend.
+        if(light.sig.x===38.14&&light.sig.y===55.04)
+          setback=Math.max(setback,light.dx>0 ? .40 : .50);
         // Eastbound Dondukov approaches the curved tracks at Krakra.
         // Leave the entire coach behind the bend while waiting on red.
         const dondukov=light.sig.x===80.63&&light.sig.y===21.45&&light.dx>.98;

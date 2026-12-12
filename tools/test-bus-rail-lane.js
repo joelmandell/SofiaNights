@@ -305,3 +305,43 @@ for(let i=0;i<320;i++){
 }
 assert(crossed&&b.s>e.s+1);
 `)(require('node:assert/strict'));
+// Sweep both physical bodies through the mapped double track. Test all
+// directions here, including the turn through the southwest stop line.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const coaches=Drivers.buses.filter(b=>b.num==='9'&&b.kind==='trolleybus');
+const seen=new Set(),routes=new Set();
+Drivers.fleet.length=0;
+for(const coach of coaches){
+ const e=Drivers.__busJunctionEvents(coach.r).find(q=>q.node.x===38.14&&q.node.y===55.04);
+ if(!e||seen.has(coach.r.id))continue;
+ seen.add(coach.r.id);
+ const line=e.s-VehicleGeometry.size(coach.kind).l-Math.max(.045,e.setback);
+ Drivers.buses.splice(0,Drivers.buses.length,coach);
+ Object.assign(coach,{s:line-.02,bay:0,wait:0,stopProfileSpeed:coach.v});
+ Drivers.__indexVehicles();
+ let red=0;
+ while(red<16&&!(Drivers.phase(e.sig,e.dx,e.dy,red).red&&Drivers.phase(e.sig,e.dx,e.dy,red+1).red))red+=.05;
+ assert(red<16);
+ for(let i=0;i<20;i++)Drivers.__tickOfflineBus(.05,{g:{vt:red+i*.05},nearPeds:()=>[],networkTrams:[]});
+ assert(Math.abs(coach.s-line)<1e-6&&coach.waitReason==='signal','coach did not hold on red');
+ const p=Drivers.placeBus(coach);
+ assert(VehicleGeometry.roadClear(coach.kind,p.x,p.y,p.ang));
+ for(const route of Trams.routes)for(const path of route.paths){
+  for(let i=1;i<path.pts.length;i++){
+   const [x,y]=path.pts[i];
+   if(Math.hypot(x-p.x,y-p.y)>2+path.cum[i]-path.cum[i-1])continue;
+   for(let s=path.cum[i-1];s<=path.cum[i];s+=.02){
+    const q=Trams.__pointAt(path,s);
+    if(Math.hypot(q.x-p.x,q.y-p.y)>1.25)continue;
+    routes.add(route.id);
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(coach.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06),
+      coach.r.id+' stopped on '+route.id+' at '+s);
+   }
+  }
+ }
+}
+assert.equal(seen.size,2);
+assert(routes.size>=3);
+console.log('Line 9 stop line sweeps',Array.from(routes));
+`)(require('node:assert/strict'));
