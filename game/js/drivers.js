@@ -443,8 +443,22 @@ const Drivers = (() => {
         // An oblique crossing can run alongside the opposing rail
         // before clearing it. Include the rear overhang at release.
         movement.railExtension=high-release;
-        movement.railTurn=high>release||movement.railMerge||
+        movement.railTurn=event.dondukov||high>release||movement.railMerge||
           rail&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)<.75;
+      }
+      // Dondukov is straight through the junction, but the lane offset
+      // tapers. Enclose each linear piece separately so a tram on the
+      // parallel approach does not block a clear crossing.
+      if(event.dondukov&&movement.coach&&bend<1e-6&&offsets){
+        const {dx,dy}=event;
+        movement.segments=points;
+        const pose=p=>placeBus({...actor,s:low+(p.x-chord[0].x)*dx+(p.y-chord[0].y)*dy,bay:0});
+        movement.strips=points.map(([a,b])=>{
+          const u=pose(a),v=pose(b);
+          const length=Math.hypot(b.x-a.x,b.y-a.y);
+          return {x:(u.x+v.x)/2,y:(u.y+v.y)/2,ang:Math.atan2(dy,dx),
+            halfLength:length/2+dim.l,halfWidth:dim.w+Math.abs((v.y-u.y)*dx-(v.x-u.x)*dy)/2,pad:.075};
+        });
       }
       return sweepCacheSet(cache,actor.kind,movement);
     }
@@ -783,7 +797,7 @@ const Drivers = (() => {
   // fallback. It deliberately holds traffic before the reserved path; it does
   // not grant permission to enter a pedestrian claim on timeout.
   function vehicleOffsetAllowance(actor){
-    if(actor.r)return 2*(LANE*.5+MAX_BUS_SHIFT);
+    if(actor.r)return 2*(LANE*.5+(outerLanePaths.has(actor.r)?DONDUKOV_SHIFT:MAX_BUS_SHIFT));
     const nextOff=actor.next?laneOffset(actor.next,actor.lane,actor.kind).off:0;
     return 2*Math.max(.36,Math.abs(actor.off||0),Math.abs(actor.prevOff||0),Math.abs(nextOff),Math.abs(actor.parking?.bay?.offset||0));
   }
@@ -831,6 +845,15 @@ const Drivers = (() => {
       }
     }
     const movement=vehicleMovement(actor,node,event);
+    // The outer lane merges back toward the through lane. A car already
+    // at its line must clear before a bus can claim the shared exit.
+    if(event?.dondukov&&movement?.strips){
+      for(const q of nearbyVehicles(node.x,node.y,2,false)){
+        if(q.actor===actor||!q.actor.e)continue;
+        const dim=VehicleGeometry.size(q.kind);
+        if(movement.strips.some(p=>boxesOverlap(p,p,q.p,{halfLength:dim.l,halfWidth:dim.w,pad:0})))return false;
+      }
+    }
     // A scheduled platform hold must last until the rear clears the box.
     // Unknown dwell, live feeds and stops inside the box keep the broad test.
     const clearAt=remain+body+.22+(movement?.railExtension||0);
@@ -1757,6 +1780,19 @@ const Drivers = (() => {
         c.braking=target+1e-4<(c.speed||0);
         c.speed+=(target-(c.speed||0))*Math.min(1,step*(target<c.speed?8:3));
         let advance=Math.max(0,Math.min(room,c.speed*step));
+        // The car stop line can sit inside a reserved coach taper.
+        if(advance>0&&railTurns.size&&!pose.underground){
+          const dim=VehicleGeometry.size(c.kind);
+          for(const id of railTurns){
+            const claim=activeJunction(id);
+            if(!claim?.movement?.strips||Math.abs(claim.node.x-pose.x)>2||Math.abs(claim.node.y-pose.y)>2)continue;
+            const shape={halfLength:dim.l,halfWidth:dim.w,pad:0};
+            const hits=q=>claim.movement.strips.some(p=>boxesOverlap(p,p,q,shape));
+            if(!hits(pose)&&hits(place({...c,s:Math.min(e.len,c.s+advance)}))){
+              advance=0;c.waitReason='junction';c.braking=true;break;
+            }
+          }
+        }
         if(advance>0&&!pose.underground&&pedestrianClaimBlocksVehicle(c,c.kind,pose,advance)){
           advance=0;c.waitReason='crossing';c.braking=true;
         }
@@ -2412,7 +2448,10 @@ const Drivers = (() => {
           if(h.halfWidth>=.38&&Math.abs(light.dx*h.dx+light.dy*h.dy)<.55)
             setback=Math.max(setback,h.halfWidth+GAP);
         }
-        events.push({...light,setback,node:light.sig});
+        // Eastbound Dondukov approaches the curved tracks at Krakra.
+        // Leave the entire coach behind the bend while waiting on red.
+        const dondukov=light.sig.x===80.63&&light.sig.y===21.45&&light.dx>.98;
+        events.push({...light,setback:dondukov ? .98 : setback,dondukov,node:light.sig});
       }
     }
     const local=new Map(),radius=.20;
@@ -2624,7 +2663,8 @@ const Drivers = (() => {
       if(!claim||claim.clearAt==null)continue;
       const m=claim.movement,b=movementBounds(m),r=Math.hypot(dim.l,dim.w)+distance+(Math.SQRT2-1)*m.radius;
       if(current.x<b.x0-r||current.x>b.x1+r||current.y<b.y0-r||current.y>b.y1+r)continue;
-      const hits=p=>m.segments.some(seg=>segmentHitsBox(seg,p,shape,m.radius));
+      const hits=p=>m.segments.some((seg,i)=>m.strips?
+        boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius));
       if(hits(current))continue;
       const n=Math.ceil(distance/.01);
       for(let i=1;i<=n;i++)if(hits(poseAt(distance*i/n)))return true;
@@ -2871,7 +2911,7 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        const rail=event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1?
+        const rail=event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
           Math.max(event.setback||0,typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
@@ -2960,7 +3000,8 @@ const Drivers = (() => {
   const busPoseCache=new WeakMap();
   // Shift only on straight stretches with room on the mapped road.
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
-  const MAX_BUS_SHIFT=.19;
+  const MAX_BUS_SHIFT=.19,DONDUKOV_SHIFT=.33;
+  const outerLanePaths=new WeakSet();
   const laneProfiles=new WeakMap(),pragaApproaches=new WeakMap();
   const PRAGA_IN=3.45,PRAGA_OUT=1.85,PRAGA_OFFSET=.235;
   let trackCells;
@@ -3024,6 +3065,18 @@ const Drivers = (() => {
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
         offsets[i]=shift;
+      }
+      // The shared GTFS chord lies on the rails between the two
+      // carriageways. Follow the outer lane until the tracks turn south.
+      const bend=junctions.find(e=>e.dondukov);
+      if(bend)outerLanePaths.add(path);
+      if(bend)for(let i=1;i<offsets.length-1;i++){
+        const d=path.cum[i]-bend.s;
+        const u=Math.min(1,(d+7)/1.7,(.78-d)/1.7);
+        if(u<=0)continue;
+        const [x,y]=path.pts[i],shift=DONDUKOV_SHIFT*u;
+        if(VehicleGeometry.roadClear('bus',x-bend.dy*(LANE*.5+shift),y+bend.dx*(LANE*.5+shift),Math.atan2(bend.dy,bend.dx)))
+          offsets[i]=Math.max(offsets[i],shift);
       }
       for(let i=1;i<offsets.length;i++)offsets[i]=Math.min(offsets[i],offsets[i-1]+.2*(path.cum[i]-path.cum[i-1]));
       for(let i=offsets.length-2;i>=0;i--)offsets[i]=Math.min(offsets[i],offsets[i+1]+.2*(path.cum[i+1]-path.cum[i]));

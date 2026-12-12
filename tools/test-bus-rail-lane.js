@@ -251,3 +251,57 @@ for(let s=0;s<e.len+.8;s+=.005){
  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,truck,b.kind,p),'semi clipped returning N4 at '+s);
 }
 `)(require('node:assert/strict'));
+
+// A coach can reach the extended stop line from just outside the
+// one-tile approach query in one step. Keep the queue off the rails.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const routes=Drivers.__busRoutes().filter(r=>Drivers.__busJunctionEvents(r).some(e=>e.node.x===80.63&&e.dx>.98));
+assert.equal(routes.length,5);
+for(const r of routes){
+ const e=Drivers.__busJunctionEvents(r).find(e=>e.node.x===80.63&&e.node.y===21.45);
+ const sweep=Drivers.__vehicleMovement({r,kind:r.kind},e.node,e);
+ assert(sweep.strips?.length>1);
+ const dim=VehicleGeometry.size(r.kind);
+ let last=null;
+ for(let i=-650;i<=55;i++){
+  const p=Drivers.placeBus({r,kind:r.kind,s:e.s+i/100,bay:0});
+  assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang),r.id+' left Dondukov');
+  if(last)assert(Math.hypot(p.x-last.x,p.y-last.y)<.015,r.id+' lateral jump');
+  if(i>=-520&&i<=-132)assert(RailGeometry.nearest(p.x,p.y).d>.32,r.id+' queue on rails');
+  if(i>=-132)assert(sweep.strips.some(box=>{
+   const dx=p.x-box.x,dy=p.y-box.y;
+   return Math.abs(dx*e.dx+dy*e.dy)+dim.l<=box.halfLength+box.pad&&
+     Math.abs(dy*e.dx-dx*e.dy)+dim.w<=box.halfWidth+box.pad;
+  }),r.id+' outside reserved sweep');
+  last=p;
+ }
+}
+const b=Drivers.buses.find(b=>b.r.id==='2:shape:wvxt91');
+Drivers.buses.splice(0,Drivers.buses.length,b);
+const e=Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===80.63&&e.node.y===21.45);
+// A car at the ordinary stop line occupies the coach merge.
+const edge=Drivers.__roundTest().edges.find(a=>a.id==='osm:1462612854:segment:0:forward');
+const car={id:'merge-car',kind:'sedan',s:edge.len-.25,e:edge,lane:0,off:0};
+Drivers.fleet.push(car);
+Object.assign(b,{s:e.s-1.32,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+assert(!Drivers.__reserveVehicleCrossing(b,e.node,1.32,.34,{nearPeds:()=>[],networkTrams:[]},e));
+assert(!Drivers.__junctionHeld(b,e.node));
+Drivers.fleet.length=0;
+Object.assign(b,{s:e.s-1.341,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+let crossed=false;
+for(let i=0;i<320;i++){
+ const t=2+.05*i,prior=b.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ if(i===50)assert(Math.abs(e.s-b.s-1.32)<1e-6);
+ if(prior<=e.s-1.32&&b.s>e.s-1.32){
+  assert(Drivers.phase(e.sig,e.dx,e.dy,t).green);
+  assert(Drivers.__junctionHeld(b,e.node));
+  crossed=true;
+ }
+}
+assert(crossed&&b.s>e.s+1);
+`)(require('node:assert/strict'));
