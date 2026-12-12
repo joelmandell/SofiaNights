@@ -56,6 +56,31 @@ const Trams = (() => {
   }
 
   let cityLo = null, cityHi = null;
+  // GTFS markers identify platforms, not the centre of a long coach.
+  // Keep the marker alongside the body while clearing transverse roads.
+  function berth(path,s){
+    if(typeof StreetGeometry==='undefined'||typeof VehicleGeometry==='undefined')return s;
+    const dim=VehicleGeometry.size('tram'),p=pointAt(path,s);
+    const roads=[...StreetGeometry.nearby(p.x-2,p.y-2,p.x+2,p.y+2)].filter(e=>
+      StreetGeometry.motorRoad(e.r)&&Math.abs(e.dx*p.dx+e.dy*p.dy)<.5);
+    function obstructs(q,margin){
+      const car={x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)};
+      return roads.some(e=>{
+        const half=e.len/2;
+        const road={x:e.a[0]+half*e.dx,y:e.a[1]+half*e.dy,ang:Math.atan2(e.dy,e.dx)};
+        return VehicleGeometry.boxesOverlap(dim,car,{l:half,w:margin?e.w/2:0},road,margin);
+      });
+    }
+    if(!obstructs(p,0))return s;
+    for(let i=1;i*.025<dim.l-.05;i++)for(const sign of [-1,1]){
+      const at=s+sign*i*.025;
+      if(at<=0||at>=path.len)continue;
+      const q=pointAt(path,at);
+      if(q.dx*p.dx+q.dy*p.dy>.98&&!obstructs(q,.015))return at;
+    }
+    return s;
+  }
+
   function fit(lo, hi) {
     if (lo === cityLo && hi === cityHi) return false;
     cityLo = lo; cityHi = hi;
@@ -79,7 +104,7 @@ const Trams = (() => {
         for (const st of r.stops) {
           const q = project(p, st.x, st.y);
           if (q.d > 2.2) continue;      // that platform is not on this direction
-          p.stops.push({ s: q.s, n: st.n, x: st.x, y: st.y });
+          p.stops.push({ s: berth(p,q.s), n: st.n, x: st.x, y: st.y });
         }
         p.stops.sort((a, b) => a.s - b.s);
       }
@@ -113,12 +138,18 @@ const Trams = (() => {
     fleet.length=0;
     for(const r of routes){
       for(const [index,p] of r.paths.entries()){
+        // Some second shapes already run back toward the first origin.
+        // Infer initial simulation direction from endpoint pairing only.
+        const first=r.paths[0].pts;
+        const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+        const same=distance(first[0],p.pts[0])+distance(first.at(-1),p.pts.at(-1));
+        const reverse=distance(first[0],p.pts.at(-1))+distance(first.at(-1),p.pts[0]);
         const n=Math.max(1,Math.min(MAX_PER_DIR,Math.round(p.len/SPACING)));
         for(let i=0;i<n;i++)fleet.push({
           id:`tram:sim:${r.id}:${index}:${i}`,
           vehicleId:`tram:sim:${r.id}:${index}:${i}`,
           routeId:r.id,runId:`${r.id}:${index}`,
-          route:r,path:p,dir:index%2===0?1:-1,
+          route:r,path:p,dir:index%2===0||reverse<same?1:-1,
           s:p.len*((((i+.5)/n)+r.phase)%1),travelDistance:0,dwell:0,at:null,
           speed:SPEED*(.9+.2*((i*37+index*11)%7)/7)
         });
@@ -126,6 +157,26 @@ const Trams = (() => {
       if(r.paths.length===1&&r.paths[0].len>=24){
         const p=r.paths[0];
         fleet.push({id:`tram:sim:${r.id}:reverse`,vehicleId:`tram:sim:${r.id}:reverse`,routeId:r.id,runId:`${r.id}:reverse`,route:r,path:p,dir:-1,s:p.len*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
+      }
+    }
+    if(typeof VehicleGeometry!=='undefined'){
+      const cells=new Map(),size=VehicleGeometry.size('tram');
+      for(const tr of fleet.slice().sort((a,b)=>a.path.len-b.path.len||(a.id<b.id?-1:1))){
+        for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
+          const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
+          if(s<0||s>tr.path.len)continue;
+          const p=pointAt(tr.path,s),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
+          let clear=true;
+          for(let x=bx-1;x<=bx+1&&clear;x++)for(let y=by-1;y<=by+1&&clear;y++){
+            for(const q of cells.get(x+','+y)||[]){
+              if(Math.hypot(p.x-q.x,p.y-q.y)<2*Math.hypot(size.l,size.w)+.06){clear=false;break;}
+            }
+          }
+          if(!clear)continue;
+          const key=bx+','+by;
+          if(!cells.has(key))cells.set(key,[]);
+          cells.get(key).push(p);tr.s=s;break;
+        }
       }
     }
   }
@@ -146,15 +197,49 @@ const Trams = (() => {
     return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: (bx - ax) / seg, dy: (by - ay) / seg };
   }
 
+  function visibleObservations(){
+    if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return SofiaLive.list('tram');
+    return live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
+  }
   function serviceRepresented(tr) {
-    const real=typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram')
-      ? SofiaLive.list('tram')
-      : live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
-    return real.some(t=>String(t.num)===String(tr.route.num));
+    return visibleObservations().some(t=>String(t.num)===String(tr.route.num));
   }
 
-  function advance(tr, dt) {
-    // Feed commits may run without a simulation step. Preserve brake and ETA state.
+  // A shared-track queue spans route IDs. Rebuild once per bounded step
+  // from the previous poses so update order cannot favour a particular line.
+  function railTraffic(){
+    const cells=new Map();
+    const served=new Set(visibleObservations().map(t=>String(t.num)));
+    for(const tr of fleet){
+      if(served.has(String(tr.route.num)))continue;
+      const p=pointAt(tr.path,tr.s);
+      const key=Math.floor(p.x/2)+','+Math.floor(p.y/2);
+      if(!cells.has(key))cells.set(key,[]);
+      cells.get(key).push({tr,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
+    }
+    return cells;
+  }
+  function followingRoom(tr,p,cells,travel){
+    const dx=p.dx*tr.dir,dy=p.dy*tr.dir,size=VehicleGeometry.size('tram');
+    const bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
+    for(let i=bx-1;i<=bx+1;i++)for(let j=by-1;j<=by+1;j++){
+      const rows=cells.get(i+','+j);
+      if(!rows)continue;
+      for(const q of rows){
+        if(q.tr===tr||q.dx*dx+q.dy*dy<.85)continue;
+        const x=q.x-p.x,y=q.y-p.y,along=x*dx+y*dy;
+        // Both cars must agree on their order even where two source
+        // tracks merge at an angle. Project onto their shared tangent.
+        const order=x*(dx+q.dx)+y*(dy+q.dy);
+        if(order<0||(order===0&&tr.id<q.tr.id)||Math.abs(x*dy-y*dx)>=2*size.w)continue;
+        travel=Math.min(travel,Math.max(0,along-2*size.l-.06));
+      }
+    }
+    return travel;
+  }
+
+  function advance(tr, dt, cells) {
+    // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
     tr.clearanceBlocked=false;
     const before=pointAt(tr.path,tr.s),dirBefore=tr.dir||1;
@@ -172,6 +257,11 @@ const Trams = (() => {
     }
     const prev=tr.s;
     let travel=tr.speed*dt;
+    if(cells){
+      const room=followingRoom(tr,before,cells,travel);
+      if(room<travel-1e-8)tr.clearanceBlocked=true;
+      travel=room;
+    }
     if(typeof Drivers!=='undefined'&&Drivers.liveRoadClearance&&travel>0){
       const p=pointAt(tr.path,tr.s),ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
       const safe=Drivers.liveRoadClearance('tram',{x:p.x,y:p.y,ang},travel,d=>{
@@ -195,7 +285,6 @@ const Trams = (() => {
         return;
       }
     }
-    // Feed-only updates and blocked departures must not flip the cab.
     if(travel<=0)return;
     tr.s += travel * tr.dir;
     if (tr.s >= tr.path.len || tr.s <= 0) {
@@ -218,15 +307,14 @@ const Trams = (() => {
     if(typeof Drivers!=='undefined'&&Drivers.refreshVehicleIndex)Drivers.refreshVehicleIndex();
     if (live && Date.now() - live.at > 90000) live = null;
     // Keep the fallback fleet moving even while the live feed is available.
-    for (const tr of fleet) advance(tr, dt);
+    const cells=typeof VehicleGeometry!=='undefined'?railTraffic():null;
+    for (const tr of fleet) advance(tr, dt,cells);
   }
 
   /* what a renderer needs: where each tram is and which way it points */
   const simulatedSnapshotPath=new WeakMap();
   function list(includeSimPath=false) {
-    const real=typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram')
-      ? SofiaLive.list('tram')
-      : live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
+    const real=visibleObservations();
     const served=new Set(real.map(t=>String(t.num)));
     const out=[...real];
     for (const tr of fleet) {

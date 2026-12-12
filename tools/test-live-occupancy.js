@@ -20,7 +20,7 @@ function extractMethod(src,name){
 const streets=read('game/js/streets.js'),drivers=read('game/js/drivers.js'),render=read('game/js/render.js'),trams=read('game/js/trams.js');
 const vehicleStart=streets.indexOf('const VehicleGeometry = (() => {'),vehicleEnd=streets.indexOf('})();',vehicleStart)+5;
 assert(vehicleStart>=0&&vehicleEnd>vehicleStart,'missing actual VehicleGeometry');
-const nearby=extractFunction(drivers,'nearbyVehicles'),pedMethod=extractMethod(render,'nearPeds'),tramList=extractFunction(trams,'list'),visibleBuses=extractFunction(drivers,'visibleBuses');
+const nearby=extractFunction(drivers,'nearbyVehicles'),pedMethod=extractMethod(render,'nearPeds'),tramList=extractFunction(trams,'visibleObservations')+'\n'+extractFunction(trams,'list'),visibleBuses=extractFunction(drivers,'visibleBuses');
 const context=vm.createContext({Math,Date,GRID:96,WorldScale:{toMetres:n=>n*25},
   VEHICLE_BUCKET:.75,vehicleBuckets:new Map(),StreetGeometry:{},
   fleet:[],buses:[],tramFleet:[],live:null,routes:[],

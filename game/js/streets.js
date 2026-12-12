@@ -327,7 +327,10 @@ const VehicleGeometry = (() => {
     return true;
   }
   function vehicleFootprintsOverlap(kindA,a,kindB,b,pad=.006){
-    const A=size(kindA),B=size(kindB),axes=[
+    return boxesOverlap(size(kindA),a,size(kindB),b,pad);
+  }
+  function boxesOverlap(A,a,B,b,pad=0){
+    const axes=[
       [Math.cos(a.ang),Math.sin(a.ang)],[ -Math.sin(a.ang),Math.cos(a.ang)],
       [Math.cos(b.ang),Math.sin(b.ang)],[ -Math.sin(b.ang),Math.cos(b.ang)]
     ],dx=b.x-a.x,dy=b.y-a.y;
@@ -338,5 +341,5 @@ const VehicleGeometry = (() => {
     }
     return true;
   }
-  return {size,contains,intersectsDisc,roadClear,vehicleFootprintsOverlap};
+  return {size,contains,intersectsDisc,roadClear,boxesOverlap,vehicleFootprintsOverlap};
 })();

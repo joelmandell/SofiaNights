@@ -5754,3 +5754,34 @@ All 103 quality workflow Node checks passed (102 initial, interrupted
 citizen-cadence-trial rerun passed separately). 44 isolated railstop
 checks recorded exit 0. The railchain single-exit trial improved clears
 to 7688 but still reproduced the 293s hold. Neither tram trial shipped.
+
+### Phase 3 • shared tram queues and Vasil Levski after 7f76b2d
+
+The 293s hold at (50.97,70.1) combined a tram dwelling over the
+transverse road centreline with overly wide bounds on short links.
+Simulated trams now use paired shape direction, separate starting slots
+and shared headway across lines. Use the same oriented-box check as
+vehicle collisions for stop placement. If a centred tram covers a
+transverse road centreline, seek the nearest clear berth keeping its
+platform alongside the body. The markers, live positions and rails stay
+unchanged. 29 of 160 run stops moved along their track, including all
+ten at this marker. Short links account for the known adjoining turn
+at either end. Unknown continuations keep the conservative bound.
+
+Matched 300s seeds 0/1/5170/8099, striponly → railbothends under
+dist/corridor. 84 trams, 27 → 0 initial overlaps. Per run tram contacts
+11993 → 4957 (216 following, 4412 opposing, 329 crossing), rail travel
+8341.63 → 8005.35 tiles. Across four runs clears 7918 → 7874, queued
+221 → 231, car travel 38969 → 37531, delay 49333 → 51770, car/car
+3060 → 2925, car/bus 4832 → 5221, bus/bus 11421 → 8389, car/tram
+9045 → 8543, bus/tram 3143 → 3582. No off-road samples. Retain the
+large rear-end improvement. Opposing trams, bus conflicts and long
+waits (up to 261s) remain open.
+
+Chromium seed 5170, no pedestrians, initial load timeout under concurrent
+replays. Retry dist/railpure/review.jpg and retry.log with final code:
+yellow van waiting at 16/18s, crossed by 20s, clear at 22s. No browser
+errors. Short-link bounds and berth/queue tests added. New 50ms van
+regression checks continuous identity and no tram intersection near
+the crossing, 8.17 tiles travelled from t7 to t32.
+All 106 quality workflow Node checks passed (105 in dist/railbothends/contracts and the new tram-junction test separately). No phase release.

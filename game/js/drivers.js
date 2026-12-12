@@ -228,19 +228,31 @@ const Drivers = (() => {
       const segments=[[p(a,Math.max(0,a.len-.55)),p(a,a.len)],[p(b,0),p(b,Math.min(.55,b.len))]];
       const movement={radius:body+shift+.005,segments};
       // Each side of a turn has its own lane and blend. A short link
-      // can also include the neighbouring join, so retain its full disc.
+      // can include a second blend. Bound it if its neighbour is known,
+      // otherwise retain the full disc.
       if(!actor.parking&&Number.isFinite(actor.off)){
         const j=laneJoin(a,actor.off,b,off);
         const delta=Math.abs(Math.atan2(a.dx*b.dy-a.dy*b.dx,a.dx*b.dx+a.dy*b.dy))/2;
         movement.strips=segments.map(([p,q],i)=>{
           const e=i?b:a;
-          if(e.len<.55+Math.max(.12,dim.l*1.25))return null;
+          let far=null,extraAngle=0;
+          if(e.len<.55+Math.max(.12,dim.l*1.25)){
+            if(i&&e.b.out.length!==1)return null;
+            const next=i?e.b.out[0]:actor.prev;
+            if(!next||(!i&&!Number.isFinite(actor.prevOff)))return null;
+            const lane=laneOffset(e,actor.lane,actor.kind);
+            far=i?laneJoin(e,off,next,laneOffset(next,lane.idx,actor.kind).off):
+              laneJoin(next,actor.prevOff,e,actor.off);
+            extraAngle=Math.abs(Math.atan2(e.dx*next.dy-e.dy*next.dx,e.dx*next.dx+e.dy*next.dy))/2;
+          }
           const side=-j.x*e.dy+j.y*e.dx,lane=i?off:actor.off;
-          const lo=Math.min(0,lane,side),hi=Math.max(0,lane,side),mid=(lo+hi)/2;
-          const along=j.x*e.dx+j.y*e.dy;
-          return {x:(p.x+q.x)/2-e.dy*mid+e.dx*along/2,y:(p.y+q.y)/2+e.dx*mid+e.dy*along/2,
-            ang:Math.atan2(e.dy,e.dx),halfLength:.275+body+Math.abs(along)/2,
-            halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(delta),pad:.005};
+          const farSide=far?-far.x*e.dy+far.y*e.dx:0;
+          const lo=Math.min(0,lane,side,farSide),hi=Math.max(0,lane,side,farSide),mid=(lo+hi)/2;
+          const along=j.x*e.dx+j.y*e.dy,farAlong=far?far.x*e.dx+far.y*e.dy:0;
+          const min=Math.min(0,along,farAlong),max=Math.max(0,along,farAlong),centre=(min+max)/2;
+          return {x:(p.x+q.x)/2-e.dy*mid+e.dx*centre,y:(p.y+q.y)/2+e.dx*mid+e.dy*centre,
+            ang:Math.atan2(e.dy,e.dx),halfLength:Math.min(.55,e.len)/2+body+(max-min)/2,
+            halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(Math.max(delta,extraAngle)),pad:.005};
         });
       }
       return sweepCacheSet(cache,key,movement);

@@ -46,5 +46,26 @@ for(const kind of ['sedan','semi','van']){
  }
  assert.equal(count,40);
 }
+// The Vasil Levski exit crosses multiple short links. Check the
+// adjoining blends both before and after the shared node.
+const route=[43699756,1510873261,1510873264,1510873265].map(edge);
+for(let i=1;i<=2;i++){
+ const e=route[i],prev=route[i-1],next=route[i+1],kind='van';
+ const prior=net.laneOffset(prev,2,kind),lane=net.laneOffset(e,prior.idx,kind);
+ const car={kind,e,prev,next,prevOff:prior.off,lane:lane.idx,off:lane.off};
+ const before={kind,e:prev,next:e,off:prior.off,lane:prior.idx};
+ const boxes=[Drivers.__vehicleMovement(car,e.b).strips[0],Drivers.__vehicleMovement(before,e.a).strips[1]];
+ const dim=VehicleGeometry.size(kind);
+ for(const box of boxes){
+  assert(box,'missing short-link bound');
+  for(let j=0;j<=100;j++){
+   const p=Drivers.place({...car,s:e.len*j/100});
+   const c=Math.cos(box.ang),s=Math.sin(box.ang),dx=p.x-box.x,dy=p.y-box.y;
+   const a=Math.abs(Math.cos(p.ang-box.ang)),b=Math.abs(Math.sin(p.ang-box.ang));
+   assert(Math.abs(dx*c+dy*s)+a*dim.l+b*dim.w<=box.halfLength+box.pad);
+   assert(Math.abs(dy*c-dx*s)+a*dim.w+b*dim.l<=box.halfWidth+box.pad);
+  }
+ }
+}
 console.log('Paired signals and junction body corners passed',checked);
 `)(assert);

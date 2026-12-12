@@ -35,6 +35,9 @@ jobs:
           node tools/test-driver-admission-bounds.js
           node tools/test-tram-stop-events.js
           node tools/test-tram-stop-order.js
+          node tools/test-tram-berth.js
+          node tools/test-tram-headway.js
+          node tools/test-tram-junction.js
           node tools/test-tram-listener-lifecycle.js
           node tools/test-bus-signals.js
           node tools/test-bus-green-window.js
