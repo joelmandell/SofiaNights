@@ -7283,3 +7283,26 @@ Bus/tram 1224, car/car 738, bus/bus 907 unchanged. Zero off-road
 samples. Still 122 long waits and maximum tram hold 24.75s. The
 queue near (45,73) still backs up behind the signal and rail crossing
 at (50.69,70.50). Phase remains open.
+
+### Phase 3 · N2 exit clearance · 6d343d7
+
+Seed 0 missed a gap at 108.75s because the 16s timer exceeded the
+time to the next green. Rejected unconditional early requests (original
+three-tram regression failed). Predict an imminent transverse conflict
+only on straight simulated rail. The timing-only trial left N2 stopped
+on the rail at s=44.287 and raised bus/tram contacts to 1230. Reserve
+the unsignalled exit with the light and protect the turning coach until
+release. Check both claims, green entry, pedestrian priority, expiry
+and .06 clearance with two and three trams. All 108 quality workflow
+Node contracts passed (dist/pairedGap/contracts). Inspected six staged
+Chromium WebGL frames in dist/pairedGap/view.jpg. N2 reached s=46.365
+while the second tram resumed. No page errors.
+
+Four 300s replays with seeds 0,1,5170,8099 vs southUasg. Long on-road
+holds 122 to 114. Bus/tram samples 1224 to 1207, tram/tram 3935 to
+3934. In x 49–54 y 67–72 the N2 9rgxig:0:0 bus had 36 to 0 samples
+vs northBotev contact logs. No off-road samples. Car/car 738 to 743,
+car/bus 1153 to 1161, bus/bus 907 to 915, car/tram 4819 to 4855.
+Departures 1440 to 1436. Max tram wait unchanged 24.75s. Seed 8099
+has 36 vs 32 long waits, including a return 94 at (51.73,68.77)
+waiting 59s for signal windows. Follow up on that queue. No sign-off.
