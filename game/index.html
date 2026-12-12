@@ -52,7 +52,7 @@
   <section id="walk-view" hidden aria-label="First-person controls">
     <div id="walk-view-status" aria-live="polite"></div>
     <div id="walk-view-street" hidden style="font-size:.87em;margin:4px 0 8px;color:#cfe8ff"></div>
-    <div class="walk-view-navigation">
+    <div class="walk-view-navigation" id="walk-view-navigation">
       <select id="walk-view-destination"></select>
       <button id="walk-view-clear-route" type="button"></button>
     </div>
@@ -61,6 +61,7 @@
       <button id="walk-view-back" type="button">↓</button>
       <button id="walk-view-forward" type="button">↑</button>
       <button id="walk-view-compass" type="button">🧭</button>
+      <button id="walk-view-options" type="button" aria-expanded="false" aria-controls="walk-view-navigation walk-view-motion walk-view-steps walk-view-hint"></button>
       <button id="walk-view-motion" type="button" aria-pressed="false"></button>
       <button id="walk-view-steps" type="button"></button>
       <button id="walk-view-exit" type="button"></button>

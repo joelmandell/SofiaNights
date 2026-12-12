@@ -1336,6 +1336,13 @@ const UI = {
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
     $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
     $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
+    const options=$('#walk-view-options');
+    options.onclick=()=>{
+      const open=options.getAttribute('aria-expanded')!=='true';
+      options.setAttribute('aria-expanded',String(open));
+      $('#walk-view').classList.toggle('expanded',open);
+      this.refreshFirstPerson();
+    };
     $('#walk-view-compass').onclick=()=>{SofiaWalk.toggleCompass();this.refreshFirstPerson();};
     $('#walk-view-motion').setAttribute('aria-label',T('walk_motion_label'));
     $('#walk-view-motion').onclick=()=>{
@@ -1366,7 +1373,7 @@ const UI = {
     document.addEventListener('visibilitychange',()=>{if(document.hidden){inputs.clear();SofiaWalk.suspend();}});
     window.addEventListener('blur',()=>{inputs.clear();SofiaWalk.suspend();});
     window.addEventListener('keydown',e=>{
-      if(!Sofia3D.firstPerson||e.repeat)return;
+      if(!Sofia3D.firstPerson||e.repeat||e.target===$('#walk-view-destination'))return;
       if(e.key==='Escape'){this.exitFirstPerson();e.preventDefault();}
       else if(e.key==='ArrowUp'||e.key.toLowerCase()==='w'){inputs.set('key:'+(e.code||e.key),1);e.preventDefault();}
       else if(e.key==='ArrowDown'||e.key.toLowerCase()==='s'){inputs.set('key:'+(e.code||e.key),-1);e.preventDefault();}
@@ -1421,6 +1428,8 @@ const UI = {
     this.initMotionPreference();
     if(!Sofia3D.enterFirstPerson()){this.toast(T('walk_no_space'),'bad');return;}
     document.body.classList.add('first-person');
+    $('#walk-view-options').setAttribute('aria-expanded','false');
+    $('#walk-view').classList.remove('expanded');
     $('#walk-view').hidden=false;
     this._walkHeading=e=>{
       if(document.hidden||!Sofia3D.firstPerson)return;
@@ -1457,6 +1466,9 @@ const UI = {
   refreshFirstPerson(){
     if(!Sofia3D.firstPerson)return;
     this.refreshWalkDestinations();
+    $('#walk-view').setAttribute('aria-label',T('first_person'));
+    const options=$('#walk-view-options');
+    options.textContent=T(options.getAttribute('aria-expanded')==='true'?'walk_less':'walk_options');
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
     $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
     $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));

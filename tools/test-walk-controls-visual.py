@@ -61,6 +61,39 @@ async def main():
   if 'Изберете' not in localized or 'Храм' not in localizedRoute or 'Завийте' not in localizedRoute or 'Завъртете' not in localizedHint:
    raise AssertionError(f'Bulgarian route controls did not localize: {report}')
   await page.screenshot(path=str(OUT/'walk-wayfinding-bg-mobile.png'))
+  # Short landscape screens keep the centre available for drag-look.
+  for lang,w,h in [('bg',568,320),('en',844,390),('bg',480,320)]:
+   await page.set_viewport_size({'width':w,'height':h})
+   await page.evaluate("lang=>{LANG=lang;__sn.UI.refreshFirstPerson()}",lang)
+   options=page.locator('#walk-view-options')
+   assert await options.is_visible()
+   for expanded in [False,True]:
+    if expanded: await options.tap()
+    assert await options.get_attribute('aria-expanded')==str(expanded).lower()
+    assert await page.locator('#walk-view-destination').is_visible()==expanded
+    assert await page.locator('#walk-view-route').is_visible()
+    layout=await page.evaluate("""()=>{
+      const panel=document.querySelector('#walk-view'),box=panel.getBoundingClientRect();
+      const controls=[...panel.querySelectorAll('button,select')].filter(e=>e.offsetWidth);
+      return {height:box.height,width:box.width,overflow:panel.scrollWidth-panel.clientWidth,
+        hit:controls.every(e=>{const r=e.getBoundingClientRect();
+          return r.width>=44&&r.height>=44&&(e.tagName==="SELECT"||e.scrollWidth<=e.clientWidth+1)&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e}),
+        clear:!panel.contains(document.elementFromPoint(innerWidth/2,innerHeight/2))};
+    }""")
+    report[f'landscape-{lang}-{w}-{expanded}']=layout
+    await page.screenshot(path=str(OUT/f'walk-landscape-{lang}-{w}-{expanded}.png'))
+    assert layout['overflow']<=1 and layout['hit'],layout
+    if expanded:
+     assert (await page.locator('#walk-view-destination').bounding_box())['width']>=150
+     await page.locator('#walk-view-destination').focus()
+     await page.keyboard.press('ArrowDown')
+     assert await page.evaluate("document.activeElement.id==='walk-view-destination'")
+     await page.select_option('#walk-view-destination',value='nevsky')
+    if not expanded: assert layout['height']<=h*.34 and layout['clear'],layout
+   await options.tap()
+  await page.set_viewport_size({'width':390,'height':844})
+  assert not await page.locator('#walk-view-options').is_visible()
+  assert await page.locator('#walk-view-destination').is_visible()
   await page.evaluate("() => {LANG='en';__sn.UI.refreshFirstPerson();__sn.UI.setWalkDestination('');}")
   # Keep the camera, GL renderer and real touch events active, but use an open
   # walkability fixture so the speed check cannot be dominated by a live car,
