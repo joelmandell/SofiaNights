@@ -78,22 +78,32 @@ for (const edge of graph) {
 }
 function nearestRoad(x, y, dx, dy) {
   const candidates = buckets.get(Math.floor(x) + ',' + Math.floor(y)) || [];
-  let best = null;
+  let best = null, legalMatch = null;
   for (const edge of candidates) {
     const vx = edge.b.x - edge.a.x, vy = edge.b.y - edge.a.y;
     const lengthSq = vx * vx + vy * vy;
     const t = lengthSq ? Math.max(0, Math.min(1,
       ((x - edge.a.x) * vx + (y - edge.a.y) * vy) / lengthSq)) : 0;
     const distance = Math.hypot(x - edge.a.x - vx * t, y - edge.a.y - vy * t);
+    const directionDot = edge.dx * dx + edge.dy * dy;
+    const directed = edge.one || edge.round ? directionDot > .35 : Math.abs(directionDot) > .35;
+    const clearance = Math.min(.22, StreetGeometry.width(edge.road) / 2);
+    if (distance < clearance && directed && (!legalMatch || distance < legalMatch.distance)) {
+      legalMatch = { edge, distance, directionDot };
+    }
     if (!best || distance < best.distance) {
-      best = { edge, distance, directionDot: edge.dx * dx + edge.dy * dy };
+      best = { edge, distance, directionDot };
     }
   }
+  if (best) best.legalMatch = legalMatch;
   return best;
 }
 const routeResults = [];
 let routeSamples = 0, withinRoadTolerance = 0, maxOffset = 0, offsetSum = 0;
 let directedOneWaySamples = 0, wrongWayNearestSamples = 0;
+const wrongWayExamples = [];
+let samplesWithoutDirectionalMatch = 0;
+const missingDirectionalExamples = [];
 for (const route of routes) {
   let samples = 0, within = 0, routeMaxOffset = 0, routeOffsetSum = 0;
   const routeComponents = new Map();
@@ -104,8 +114,8 @@ for (const route of routes) {
     const dx = (b[0] - a[0]) / (length || 1), dy = (b[1] - a[1]) / (length || 1);
     for (let j = 0; j < count; j++) {
       const t = (j + .5) / count;
-      const match = nearestRoad(a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t, dx, dy);
+      const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+      const match = nearestRoad(x, y, dx, dy);
       samples++;
       if (!match) continue;
       const root = find(match.edge.a.id);
@@ -115,7 +125,22 @@ for (const route of routes) {
       if (match.distance <= .2) within++;
       if (match.edge.one) {
         directedOneWaySamples++;
-        if (match.directionDot < .35) wrongWayNearestSamples++;
+        if (match.directionDot < .35) {
+          wrongWayNearestSamples++;
+          wrongWayExamples.push({ routeId: route.id, x: +x.toFixed(3), y: +y.toFixed(3),
+            edgeId: match.edge.id, sourceWayId: match.edge.sourceWayId,
+            roadName: match.edge.name, roadClass: match.edge.road?.c,
+            distanceTiles: +match.distance.toFixed(4), tangentDot: +match.directionDot.toFixed(3) });
+        }
+      }
+      if (!match.legalMatch) {
+        samplesWithoutDirectionalMatch++;
+        if (missingDirectionalExamples.length < 25) missingDirectionalExamples.push({
+          routeId: route.id, x: +x.toFixed(3), y: +y.toFixed(3),
+          nearestEdgeId: match.edge.id, sourceWayId: match.edge.sourceWayId,
+          roadName: match.edge.name, roadClass: match.edge.road?.c,
+          distanceTiles: +match.distance.toFixed(4), tangentDot: +match.directionDot.toFixed(3)
+        });
       }
     }
   }
@@ -156,6 +181,9 @@ return {
     maxCenterlineOffsetTiles: +maxOffset.toFixed(4),
     nearestOneWaySamples: directedOneWaySamples,
     nearestOneWaySamplesAgainstDirection: wrongWayNearestSamples,
+    closestWrongWayMatches: wrongWayExamples.sort((a, b) => a.distanceTiles - b.distanceTiles).slice(0, 25),
+    samplesWithoutDirectionalRoadMatch: samplesWithoutDirectionalMatch,
+    firstMissingDirectionalMatches: missingDirectionalExamples,
     runsOutsideLargestComponent: routeResults.filter(route =>
       route.componentSampleCounts.some(part => part.id !== components[0]?.id)).map(route => ({
         id: route.id,

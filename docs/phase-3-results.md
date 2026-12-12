@@ -398,12 +398,12 @@ same five-node corridor from the north edge to the east edge of the board.
 That is a real route-coverage/reachability question rather than an interior
 junction crossing; the bundled geometry alone does not establish whether the
 corridor should connect beyond the board boundary. Another 264 of 24,768
-samples whose nearest edge is tagged
-one-way have a route tangent dot product below 0.35. Junction proximity or
-route simplification can select an adjacent edge, so those samples require
-local source-way inspection before they can be called illegal travel. This
-audit narrows the next topology investigation to the affected route segments;
-it does not justify connecting components across geometric crossings.
+samples have a nearest one-way edge with a route tangent dot product below
+0.35. A second check applies the same directional allowance used by
+`busRuns` (one-way/roundabout dot >0.35, two-way absolute dot >0.35) and finds
+a legal road match for all 39,976 samples. The nearest-edge direction count is
+therefore an ambiguity at nearby junction edges, not evidence of illegal bus
+travel. No road was joined solely because it crosses another.
 
 `node tools/audit-traffic-network.js` completed on the current source.
 `node tools/test-traffic.js` also passed unchanged: 5,760/5,760 car samples
