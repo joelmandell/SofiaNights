@@ -1187,7 +1187,10 @@ const Drivers = (() => {
             room=Math.min(room,Math.max(0,remain+q.s-gapFor(c.kind,q.kind)));
           }
         }
-        const give=c.next&&c.next.round&&!e.round&&!roundClear(c);
+        // Yield before entry. Once committed, clear the reserved box even
+        // if another coach approaches behind the stop line.
+        const give=c.next&&c.next.round&&!e.round&&
+          (beforeLine||!c.junctions?.has(junctionId(e.b)))&&!roundClear(c);
         const lineRoom=Math.max(0,remain-stopLine);
         if(stop||give){room=Math.min(room,lineRoom);c.waitReason=stop?'signal':'roundabout';}
         /* Bus poses share the same local occupancy buckets as cars. Stop at

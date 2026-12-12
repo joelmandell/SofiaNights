@@ -5638,3 +5638,29 @@ bus/tram 3156 → 3201. Distinct car/bus pairs increased 1304 → 1377.
 Zero sampled off-road poses. Remaining seed 5170 worst wait 272.6 s.
 Replays preceded a defensive guard for actors without route points.
 Phase 3 remains open.
+
+### Phase 3 — roundabout entry and tram experiments
+
+A seed 1 driver on osm:673170247:segment:2:forward stopped inside its
+reserved entry as N3 approached, clipped the coach at 8.3 s and held the
+junction for over 290 seconds. Yield before entering and keep yielding
+without a reservation. Allow an already committed driver to clear.
+New test-roundabout-entry.js fails on 3ccf734 and passes on this branch.
+Chromium dist/ringbase/review.jpg shows the same car ahead of the coach
+at 7.5, 8.3, 9 and 10.5 seconds, no page errors. Traffic, live occupancy,
+short spur and N2 junction exit passed. Four 300 s replays vs 3ccf734
+raised clears 7293 → 7483, travel 35513 → 36471 and reduced delay
+55205 → 53648. Car/bus samples fell 5313 → 5064. Car/car rose 2344 →
+2744, bus/bus 12166 → 12524, car/tram 9573 → 9608 and bus/tram 3201 →
+3218. No sampled off-road poses. Remaining overlaps require further work.
+
+Separate trial/railpair26 c4a6909 corrected initial directions by endpoint
+pairing, separated all 84 starts and added shared-track following. The
+first live occupancy run lacked the extracted visibleObservations helper.
+Including the dependency passed without changing assertions. Trial
+tram, live, bus startup, short spur, N2 and dead-end contracts passed.
+Four-seed railpair prototype cut tram/tram samples from 47972 to 19888
+but junction clears fell to 6542. With the earlier roundabout variant
+clears reached 6955. Car/tram and bus/tram samples rose. Keep this trial
+isolated, including its headway test. 27 initial tram pairs still need
+resolution in production. Trace line 94 holding up 280 at (78.2,58.25).
