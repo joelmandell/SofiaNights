@@ -479,13 +479,15 @@ const RailGeometry = (() => {
   // source vertex onto a common arc between the two diagonal approaches.
   function palaceBend(){
     const start=[10.75,83.25],lead=[11.5,82.5],stop=[14.25,80],turn=[14.75,79.5];
-    const end=[13,75.5],top=[15.25,77.75],low=[15.25,78.75];
+    const south=[7.25,89.25],west=[7,89],alt=[10.75,83];
+    const approach=[10.75,73.75],end=[13,75.5],top=[15.25,77.75],low=[15.25,78.75];
     const chains=[
+      [end,approach],[south,start],[west,[8.25,87.25],[10,84.25],alt],
       [start,lead,turn,low,[15.25,78],top,end],
       [lead,stop,turn,low,[15.25,78.25],top],
       [stop,[15,79],[15.25,78.5],top],
       [turn,[15,79]],
-      [[10.75,83],[11.25,82.25],[14.25,79.75],[15,78.75],[15,78.25],[15,78],[15,77.75],end],
+      [alt,[11.25,82.25],[14.25,79.75],[15,78.75],[15,78.25],[15,78],[15,77.75],end],
       [[15,78.25],[15,77.75]]
     ];
     const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map();
@@ -500,6 +502,12 @@ const RailGeometry = (() => {
       // Align both vertical chains. Shift the westbound stop toward
       // the bend to preserve speed on its shorter approach.
       const dx=(x===15&&y<=78.75?15.25:x)-cx,dy=y-cy;
+      // Project the split southwest alignment onto the same seven
+      // tiles as the unsplit variant, using approximate length fractions.
+      if(y>=83){
+        const t=x===7||x===7.25?0:x===8.25?.30:x===10?.79:1;
+        return (start[0]-cx-start[1]+cy)*k-arc+(t-1)*7;
+      }
       if(dy>dx)return (dx-dy)*k-arc+(x===14.25&&y===79.75?.18:0);
       if(-dy>dx)return (dx+dy)*-k+arc;
       return -Math.atan2(dy,dx)*r;
@@ -507,18 +515,39 @@ const RailGeometry = (() => {
     function point(s,side,p,q){
       const theta=Math.max(-arc,Math.min(arc,s))/r;
       const nx=Math.cos(theta),ny=-Math.sin(theta),extra=s-r*theta;
-      const a=station(p),b=station(q);
-      const u=p[0]===10.75?Math.min(1,(s-a)/(station(lead)-a)):
-        q===end?Math.min(1,(b-s)/1.85):1;
-      const f=u*u*(3-2*u),radius=r+side*.23*f;
+      const b=station(q);
+      // Blend over both sides of the join to keep bogie turns gradual.
+      const southJoin=s<=station(lead)+1;
+      const u=southJoin?Math.max(0,(s-station(start)+1)/(station(lead)-station(start)+2)):
+        q===end?Math.min(1,(b-s)/1.85):p===end?0:1;
+      const f=u*u*(3-2*u),radius=r+side*.23;
       const x=cx+radius*nx+extra*ny,y=cy+radius*ny-extra*nx;
       if(f===1)return [x,y];
-      const edge=q===end?q:p,d=station(edge)-theta*r;
-      return [x+(1-f)*(edge[0]-cx-r*nx-d*ny),y+(1-f)*(edge[1]-cy-r*ny+d*nx)];
+      // Continue both rails over the shared alignment to the next
+      // paired straight. Ease the centreline onto the source vertex.
+      if(q===end||p===end){
+        const t=(s-station(end))/(station(approach)-station(end));
+        const offset=side*.23*k;
+        const ex=end[0]+(approach[0]-end[0])*t+offset;
+        const ey=end[1]+(approach[1]-end[1])*t-offset;
+        return [x*f+ex*(1-f),y*f+ey*(1-f)];
+      }
+      const t=(s-station(south))/(station(start)-station(south));
+      const ex=7.125+3.725*t+side*.23*.86,ey=89.125-6.12*t+side*.23*.51;
+      return [x*f+ex*(1-f),y*f+ey*(1-f)];
     }
     // Fill the median between the wider running tracks without
     // widening the outside edge toward the sidewalk.
     fitBend(chains,parts,station,point,.23);
+    for(const run of paired.values()){
+      if(!run.mate&&!run.main)continue;
+      for(const end of [0,1]){
+        const v=end?run.e.b:run.e.a;
+        if(keyOf(v)!==keyOf(south)&&keyOf(v)!==keyOf(west))continue;
+        const sign=end?1:-1;
+        (run.joins??=[])[end]={x:7.125,y:89.125,nx:sign*.23*.86,ny:sign*.23*.51};
+      }
+    }
   }
   function fitBend(chains,parts,station,point,halfSpacing=HALF_BED){
     const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -613,8 +642,9 @@ const RailGeometry = (() => {
       const radius=r+side*(.27-.08*u*u*(3-2*u))*f;
       const x=cx-radius*Math.cos(theta)+d*Math.sin(theta);
       const y=cy+radius*Math.sin(theta)+d*Math.cos(theta);
-      return [x+(1-f)*(end[0]-start[0]-(len-r*angle)*dx),
-              y+(1-f)*(end[1]-start[1]-(len-r*angle)*dy)];
+      const offset=side*.23*Math.SQRT1_2;
+      return [x+(1-f)*(end[0]-start[0]-(len-r*angle)*dx-offset),
+              y+(1-f)*(end[1]-start[1]-(len-r*angle)*dy+offset)];
     }
     fitBend(chains,parts,station,point,.27);
     for(const key of parts.keys())paired.get(key).pairedTrack=true;

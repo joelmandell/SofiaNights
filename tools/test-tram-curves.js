@@ -276,7 +276,7 @@ for(const {path,s} of slaveykov)for(const dir of [-1,1]){
  }
 }
 // Sweep both NDK stop locations against all eight service paths.
-// Include vehicles passing each other on the curve beyond the stop.
+// Include both approaches from Praga through the southwest turnout.
 const palace=[];
 for(const route of Trams.routes)for(const path of route.paths){
  const stop=path.stops.find(q=>q.n==='НДК');
@@ -286,7 +286,7 @@ for(const route of Trams.routes)for(const path of route.paths){
  assert(anchor>=0);
  const at=path.cum[anchor];
  const samples=[];
- for(let i=40;i<=168;i++)samples.push(at-dir*i*.05);
+ for(let i=-92;i<=360;i++)samples.push(at-dir*i*.05);
  samples.push(stop.s);
  palace.push([-1,1].map(side=>samples.map(s=>footprint(Trams.__pointAt(path,s,side*dir)))));
 }
