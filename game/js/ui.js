@@ -161,7 +161,9 @@ const UI = {
       const result=Drivers.roadArrivals(focus.x,focus.y,kind);
       return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
     }).join('');
-    const head=live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>`:`<div class="wx-status">${T('trams_sim_note')}</div>`;
+    const feedAge=st.feedAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):T('transit_unknown_age');
+    const head=(live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:`<div class="wx-status">${T('trams_sim_note')}</div>`)+
+      (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
     this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),

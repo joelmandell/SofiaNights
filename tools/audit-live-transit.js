@@ -14,7 +14,7 @@ let previous=new Map();
 for(const {file,time} of files){
   const frame=live.parse(new Uint8Array(fs.readFileSync(file)),time);
   const next=new Map();
-  ages.push(time-frame.feedAt);
+  if(frame.feedAt)ages.push(time-frame.feedAt);
   for(const row of frame.rows){
     result.accepted++;
     lines.add(row.kind+' '+row.num);
@@ -42,5 +42,5 @@ for(const {file,time} of files){
   }
   previous=next;
 }
-console.log({...result,lines:[...lines].sort(),headerAgeMs:[Math.min(...ages),Math.max(...ages)].map(Math.round),
+console.log({...result,lines:[...lines].sort(),headerAgeMs:ages.length?[Math.min(...ages),Math.max(...ages)].map(Math.round):null,
   meanAbsoluteInterpolationResidualMetres:errors.length?errors.reduce((a,b)=>a+b,0)/errors.length:null});
