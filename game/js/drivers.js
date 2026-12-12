@@ -211,6 +211,16 @@ const Drivers = (() => {
     // A roundabout node lies on the ring centreline. Keep the vehicle
     // nose outside the circulating lane, bounded by the approach length.
     if(next?.round&&!e.round)return Math.min(body+StreetGeometry.width(next.road)/2+GAP,e.len*.85);
+    // A long vehicle on a crossing approach can occupy several lane
+    // widths before the centre. Stage outside the crossing carriageway.
+    if(e.b.signal&&!e.one&&e.lanes>=3&&(!e.a.junction||e.len>body*2+.8)){
+      let cross=0;
+      for(const arm of e.b.incoming){
+        if(arm.one||arm.lanes<3||Math.abs(e.dx*arm.dx+e.dy*arm.dy)>.5)continue;
+        cross=Math.max(cross,StreetGeometry.width(arm.road)/2);
+      }
+      if(cross)return Math.min(body+cross+GAP,e.len*.85);
+    }
     return Math.min(body+.045,e.len*.45);
   }
   function vehicleMovement(actor,node,event){

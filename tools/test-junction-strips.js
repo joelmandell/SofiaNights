@@ -69,3 +69,30 @@ for(let i=1;i<=2;i++){
 }
 console.log('Paired signals and junction body corners passed',checked);
 `)(assert);
+
+// A red queue across three lanes must leave room for the line 9 return.
+new Function('assert',prefix+code+`
+const g=new Game(),R={g,peds:[],networkTrams:[],nearPeds:()=>[]};
+Drivers.update(.05,R);
+const graph=Drivers.__roundTest(),e=graph.edges.find(e=>e.id==='osm:1338892529:segment:0:forward');
+const b=Drivers.buses.find(b=>b.r.id==='9:shape:1ar9uic'),r=b.r.returnPath;
+const light=Drivers.__busJunctionEvents(r).find(q=>q.node===e.b.signal);
+const car=Drivers.fleet[0];
+Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+Drivers.fleet.splice(0,Drivers.fleet.length,car);
+const red=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(e.b.signal,e.dx,e.dy,i).red);
+g.vt=red;
+for(const kind of ['sedan','van','semi'])for(let lane=0;lane<e.lanes;lane++){
+ const {off}=graph.laneOffset(e,lane,kind),prev=e.a.incoming.find(a=>a!==e.twin);
+ const prevOff=graph.laneOffset(prev,lane,kind).off;
+ Object.assign(car,{kind,e,lane,off,prev,prevOff,s:0,speed:.3,chosen:true,next:e.b.out.find(q=>graph.legalTurn(e,q,kind))});
+ for(let i=0;i<35;i++)Drivers.update(.05,R);
+ const p=Drivers.place(car);
+ assert(car.s>.05&&car.waitReason==='signal'&&!car.retiring);
+ for(let i=-100;i<=100;i++){
+  const q=Drivers.placeBus({...b,r,s:light.s+i*.01,bay:0});
+  assert(!Drivers.__vehicleFootprintsOverlap(kind,p,b.kind,q),kind+' blocked line 9');
+ }
+}
+`)(assert);

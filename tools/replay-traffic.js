@@ -11,7 +11,11 @@ if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff)throw Error('Use an unsi
 const marker='seed=(i||0)*65537+serial*8191';
 if(code.split(marker).length!==2)throw Error('Driver seed binding changed');
 const seeded=code.replace(marker,marker+'+'+seed);
-const run=new Function('seconds',prefix+seeded+`
+// Optional JSON lines on stderr keep each pose attached to its own ID.
+// Example: node tools/replay-traffic.js 30 1 --contacts=car-bus
+const trace=process.argv[4]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
+if(process.argv[4]&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
+const run=new Function('seconds','trace',prefix+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 Trams.fit(0,GRID);
@@ -44,6 +48,10 @@ function sample(){
    if(Math.abs(p.x-other.p.x)>reach+other.reach||Math.abs(p.y-other.p.y)>reach+other.reach)continue;
    if(!Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p))continue;
    totals[key]++;
+   if(trace===key||trace==='all'){
+    const actor=(id,kind,p)=>({id,kind,x:p.x,y:p.y,ang:p.ang});
+    console.error(JSON.stringify({time:g.vt,pair:key,actors:[actor(other.id,other.kind,other.p),actor(id,kind,p)]}));
+   }
    if(key==='tram-tram'){
     const dot=Math.cos(p.ang-other.p.ang);
     railContacts[dot>.85?'following':dot<-.85?'opposing':'crossing']++;
@@ -112,4 +120,4 @@ return {seconds,buses:{departures:trips.length,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,10),
  throughput:Drivers.diagnostics().throughput};
 `);
-console.log(JSON.stringify({seed,...run(seconds)},null,2));
+console.log(JSON.stringify({seed,...run(seconds,trace)},null,2));

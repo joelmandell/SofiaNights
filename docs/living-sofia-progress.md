@@ -6037,3 +6037,26 @@ Bus/bus rose 2858 → 3054, car/tram 8568 → 8850, bus/tram 2804 → 2823,
 car/car 2398 → 2406 and bus travel fell 48781 → 48095. Zero off-road
 samples. Still investigating opposite approach by (2,64), including line 9.
 No release.
+
+#### Phase 3 — Wide two-way stop lines after b053857
+
+Correction to the local trace interpretation at (2,64). The stationary
+actor beside line 9 was a car. The temporary trace printed poses in reverse
+ID order. Aggregate counts and pair centres are unaffected. Added optional
+--contacts=all or --contacts=car-bus etc. to tools/replay-traffic.js with
+explicit pose ownership. 3s seed 1 yielded 66 finite pose pairs matching
+the totals and byte-identical summary with tracing disabled.
+
+Set back red queues where two broad two-way roads cross. A blanket trial
+failed the pedestrian destination contract. Including one-way crossings
+raised 60s coach holds to 211. Final two-way rule passed all 108 Node
+contracts in dist/twoway/contracts. Added 1,809 comparisons of a returning
+line 9 coach with a sedan, van and semi driven to red in all three lanes.
+Reviewed dist/twoway/view.jpg in Chromium with the stopped semi and four
+staged trolleybus positions, clear gap, trams excluded, no page errors.
+
+Four 300s replays twoway-* vs recover-* (0,1,5170,8099) reduced car/car
+2406 → 1943, car/bus 3595 → 3565, bus/bus 3054 → 2979 and car/tram
+8850 → 8284. Bus/tram increased 2823 → 2888, 60s holds 159 → 162,
+junction clears 8466 → 8333. No off-road samples. One-way lanes, rail
+conflicts and long waits remain open. No phase release.
