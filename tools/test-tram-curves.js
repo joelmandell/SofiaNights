@@ -69,6 +69,27 @@ for(const route of Trams.routes)for(const path of route.paths)for(const [i,track
  }
 }
 assert(checked.size>=8&&pairedSamples>1000);
+// All three western branch shapes meet the same directional rails.
+const west=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const i=path.pts.findIndex(([x,y])=>x===6.25&&y===30);
+ if(i<0)continue;
+ const dir=path.pts[i+1][1]>30?1:-1;
+ const poses=[];
+ for(let j=-80;j<=20;j++){
+  const p=Trams.__pointAt(path,path.cum[i]+dir*j*.05,1);
+  poses.push({...p,ang:Math.atan2(p.dy,p.dx)});
+ }
+ west.push({dir,poses});
+}
+assert.equal(west.length,8);
+assert.equal(west.filter(q=>q.dir===1).length,3);
+for(const a of west)for(const b of west){
+ if(a.dir!==1||b.dir!==-1)continue;
+ for(const p of a.poses)for(const q of b.poses)
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q),
+    'western turnout contact at '+p.x+','+p.y);
+}
 // Short parallel links meet several staggered long approaches.
 // Sweep opposing bodies through the join, including reversed services.
 const links=[];

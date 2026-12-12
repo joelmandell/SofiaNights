@@ -632,6 +632,51 @@ const RailGeometry = (() => {
       }
     }
   }
+  // West branch into the north-south corridor. Three quantized
+  // shapes describe one turn. Fit both rails to a common quarter arc
+  // and taper the western straight back to the original junction.
+  function westTurn(){
+    const a=[1.25,28],b=[6.25,30];
+    const chains=[[a,[5.25,28.75],[5.75,28.75],[6.25,29],b],
+      [a,[5.5,28.75],[6,29],[6.25,29.25],b],
+      [a,[5.5,29],[6,29.25],b]];
+    const parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=sourceEdges().find(e=>e.ka+'|'+e.kb===key);
+      if(!e||paired.has(key))return;
+      parts.set(key,{p,q,e});
+    }
+    const half=.28,r=1.35,cx=b[0]-r,cy=b[1],angle=1.37,arc=r*angle;
+    const start=[cx+r*Math.cos(angle),cy-r*Math.sin(angle)];
+    const straight=Math.hypot(start[0]-a[0],start[1]-a[1]);
+    const stations=new Map();
+    for(const chain of chains){
+      const distances=[0];
+      for(let i=1;i<chain.length;i++){
+        const [x,y]=chain[i-1],[u,v]=chain[i];
+        distances.push(distances.at(-1)+Math.hypot(u-x,v-y));
+      }
+      // Bound the faster outer rail by its own length.
+      chain.forEach((p,i)=>{
+        const d=(straight+arc+half*angle)*distances[i]/distances.at(-1)-straight;
+        stations.set(p,i===chain.length-1?arc:d>0?d*r/(r+half):d);
+      });
+    }
+    const station=p=>stations.get(p);
+    function point(s,side){
+      const theta=Math.min(angle,(arc-s)/r),d=Math.min(0,s);
+      const u=Math.min(1,(s+straight)/2.5);
+      const radius=r-side*half*u*u*(3-2*u);
+      return [cx+radius*Math.cos(theta)+d*(start[0]-a[0])/straight,
+              cy-radius*Math.sin(theta)+d*(start[1]-a[1])/straight];
+    }
+    fitBend(chains,parts,station,point,half);
+    for(const run of paired.values()){
+      if(run.bend||run.e.ka!==keyOf(b))continue;
+      (run.joins??=[])[0]={x:b[0],y:b[1],nx:-half,ny:0};
+    }
+  }
   // Central Market Hall, lines 20–22. The two shapes split at
   // staggered points beyond the stop. Carry the paired approach
   // through the platform before easing back to each original branch.
@@ -796,6 +841,7 @@ const RailGeometry = (() => {
     marketTracks();
     throughRails();
     pragaTracks();
+    westTurn();
     // Two short parallel approaches continue south onto the same
     // pair of tracks. The staggered long variants share the join too.
     for(const run of paired.values()){
