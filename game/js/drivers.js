@@ -1039,7 +1039,7 @@ const Drivers = (() => {
       const q=source[Math.floor(hashUnit(seed+k*17)*source.length)];
       if(q.round||!allowed(q,kind)||q.len<(kind==='semi'?.65:.25)||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
       const body=VehicleGeometry.size(kind).l;
-      const l=laneOffset(q,null,kind);
+      let l=laneOffset(q,null,kind);
       let pos=entering?body+.025:hashUnit(seed+k*31)*q.len;
       if(entering){
         // Move along the offset lane until its centre is inside the board.
@@ -1052,6 +1052,27 @@ const Drivers = (() => {
         if(pos>q.len-body-.425)continue;
       }
       if(entering&&q.len<2*body+.45)continue;
+      if(!entering){
+        // A neighbouring lane on this road preserves the intended route.
+        const first=l.idx,radius=Math.hypot(body,VehicleGeometry.size(kind).w)+.02;
+        const initial=pos;
+        for(let attempt=0;attempt<q.lanes*2;attempt++){
+          if(attempt===q.lanes){
+            // Try one body half-length farther along the same lane before
+            // changing streets. Keep the entire front inside the segment.
+            pos=initial+body;
+            if(pos+body>q.len)break;
+          }
+          const lane=laneOffset(q,(first+attempt)%q.lanes,kind);
+          const p={x:q.a.x+q.dx*pos-q.dy*lane.off,y:q.a.y+q.dy*pos+q.dx*lane.off,ang:Math.atan2(q.dy,q.dx)};
+          if(!nearbyVehicles(p.x,p.y,radius).some(other=>
+              vehicleFootprintsOverlap(kind,p,other.kind,other.p))){
+            l=lane;break;
+          }
+          l=null;
+        }
+        if(!l)continue;
+      }
       const x=q.a.x+q.dx*pos-q.dy*l.off,y=q.a.y+q.dy*pos+q.dx*l.off,ang=Math.atan2(q.dy,q.dx);
       // Clipping the road centreline does not clip the offset lane.
       if(x<0||y<0||x>GRID||y>GRID)continue;
@@ -1100,7 +1121,14 @@ const Drivers = (() => {
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
     for(const reason of Object.keys(transitRecoveryStats))transitRecoveryStats[reason]=0;
     const spawnSnapshot=R||{networkTrams:typeof Trams!=='undefined'&&Trams.list?Trams.list():[]};
-    for(let i=0;i<n;i++){const c=spawn(i,false,spawnSnapshot);if(c)fleet.push(c);}
+    // Clear the old fleet and retain any buses already on the road.
+    indexVehicles();
+    for(let i=0;i<n;i++){
+      const c=spawn(i,false,spawnSnapshot);
+      if(!c)continue;
+      fleet.push(c);
+      moveIndexedVehicle(c,c.kind,place(c));
+    }
     indexVehicles();
   }
   function indexVehicles(){

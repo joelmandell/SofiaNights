@@ -14,6 +14,14 @@ const buses=Drivers.visibleBuses;
 assert.equal(buses.length,153);
 assert.equal(new Set(buses.map(b=>b.r.id)).size,98);
 const occupied=Drivers.fleet.map(c=>({id:c.id,kind:c.kind,p:Drivers.place(c)}));
+assert(occupied.length>=96);
+for(let i=0;i<occupied.length;i++){
+ const a=occupied[i];
+ for(let j=0;j<i;j++){
+  const b=occupied[j];
+  assert(!Drivers.__vehicleFootprintsOverlap(a.kind,a.p,b.kind,b.p),a.id+' starts over '+b.id);
+ }
+}
 for(const t of R.networkTrams){
  occupied.push({id:t.id||t.num,kind:'tram',p:{x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)}});
 }
