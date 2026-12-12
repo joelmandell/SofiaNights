@@ -5383,3 +5383,13 @@ and bus/bus overlap samples fell from 18,588 to 13,924. Car/bus samples
 rose from 6,178 to 7,919 and seed 5170 lost 896 tiles of car travel.
 No sampled bus or car left the road. Kept the routing changes out of production.
 Local evidence is in dist/corridor/compare.js and its input JSON files.
+
+Trial 89ac527 on local trial/terminal-circuit added a 5.72-tile directed
+return for line 94 and retained the mapped signal approaches. All 6,100
+road and continuity samples passed, as did traffic, bus-edge-return,
+bus-identities and boarding-safety. The extra test-bus-startup.js command
+was unavailable in this checkout (experimental fixture only).
+Seed 0 over 300 seconds showed 5,384 bus/bus overlap samples versus
+4,753 and 1,526 junction clears versus 1,624. In a separate combined
+trace, lines 280 and 213 still queued after 94 moved away. Kept the trial
+isolated. Investigate conflicting approaches before merging any circuit.
