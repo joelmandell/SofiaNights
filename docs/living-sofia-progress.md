@@ -6954,3 +6954,26 @@ car/bus 1038 to 983, bus/bus 869 to 864, car/car 676 to 675, but
 bus/tram increased 2202 to 2332. Car delay fell 47432 to 45842 seconds.
 1433 departures, 151 long on-road holds, 12.45s max tram clearance hold,
 zero off-road samples. Mixed conflicts and queues remain open.
+
+### Phase 3 tram approach and passenger clearance (d2903f2)
+
+Compared the previous turnout with 8501acc using bus contact logs.
+The increase involved several routes including N4 and lines 1 and 7.
+Keeping all starting buses off rails increased long holds to 163.
+That trial exposed cancelled passengers blocked just beyond a bus
+corner by a square expansion. Matched the static disc test with two
+strips and four circular corners. Added an angled grazing regression.
+
+Initial departures now check four simulated seconds along actual tram
+curves up to the next stop or terminus. No forecast for live positions.
+Original code failed the trolleybus 2 vs TM20 check. Two seconds missed
+it. All 153 buses across 98 runs passed in both orders at three hours.
+All 108 contracts passed in dist/railfour/contracts. Inspected six
+Chromium frames following trolleybus 2 in dist/railfour/view.jpg.
+
+Four 300s railfour trial replays vs westwide (before removing the
+last-resort shared placement retry) reduced long bus holds 151 to 146,
+bus/tram 2332 to 2320, tram/tram 4822 to 4795. Seed 0 first 20s bus/tram
+83 to 66. Car/bus worsened 983 to 1130, bus/bus 864 to 883, car/car
+675 to 685 and car delay 45842 to 47371 seconds. No off-road samples.
+Mixed overlap, admission headway and starvation remain open.
