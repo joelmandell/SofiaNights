@@ -24,8 +24,10 @@ async def main():
      await pg.screenshot(path=str(out/(label+'.png')))
      assert await pg.locator('#tram-chip').inner_text()==report[label]['text'],report[label]
     await capture('sim')
-    report['fixture']=await pg.evaluate("""()=>{const now=Date.now();let row={id:'tram:fixture',kind:'tram',num:'1',routeId:'TM1',lineKnown:true,x:10,y:10,bearing:0,observedAt:now,speed:5,stopped:false,source:'live'};let ok=false;for(let y=5;y<92&&!ok;y+=3)for(let x=5;x<92&&!ok;x+=3){row.x=x;row.y=y;ok=SofiaLive.canPresent(row,null)}if(!ok)throw Error('no clear live fixture');SofiaLive.apply({rows:[row],coverage:new Set(['tram']),feedAt:now},now);return {x:row.x,y:row.y};}""")
+    await pg.evaluate("()=>{window.linePeers=Trams.list().filter(t=>String(t.num)==='1').map(t=>t.id)}")
+    report['fixture']=await pg.evaluate("""()=>{const now=Date.now();let row={id:'tram:fixture',kind:'tram',num:'1',routeId:'TM1',lineKnown:true,x:10,y:10,bearing:0,observedAt:now,speed:5,stopped:false,source:'live'};let ok=false;for(let y=5;y<92&&!ok;y+=3)for(let x=5;x<92&&!ok;x+=3){row.x=x;row.y=y;ok=!Trams.tramReplacement(row)&&SofiaLive.canPresent(row,null)}if(!ok)throw Error('no clear live fixture');SofiaLive.apply({rows:[row],coverage:new Set(['tram']),feedAt:now},now);return {x:row.x,y:row.y};}""")
     await pg.wait_for_function("SofiaLive.status().source==='mixed'",timeout=15000);await capture('mixed')
+    assert await pg.evaluate("linePeers.length>1&&linePeers.every(id=>Trams.list().some(t=>t.id===id))"),'unpaired report erased departures'
     # Hold the observation clock through the short stale state. Software
     # WebGL capture can take longer than the entire 650 ms handoff.
     await pg.evaluate("""()=>{const now=Date.now();window.restoreClock=Date.now;Date.now=()=>now;

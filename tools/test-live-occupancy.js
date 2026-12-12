@@ -20,7 +20,7 @@ function extractMethod(src,name){
 const streets=read('game/js/streets.js'),drivers=read('game/js/drivers.js'),render=read('game/js/render.js'),trams=read('game/js/trams.js');
 const vehicleStart=streets.indexOf('const VehicleGeometry = (() => {'),vehicleEnd=streets.indexOf('})();',vehicleStart)+5;
 assert(vehicleStart>=0&&vehicleEnd>vehicleStart,'missing actual VehicleGeometry');
-const nearby=extractFunction(drivers,'nearbyVehicles'),pedMethod=extractMethod(render,'nearPeds'),tramList=extractFunction(trams,'visibleObservations')+'\n'+extractFunction(trams,'list'),visibleBuses=extractFunction(drivers,'visibleBuses');
+const nearby=extractFunction(drivers,'nearbyVehicles'),pedMethod=extractMethod(render,'nearPeds'),tramList=extractFunction(trams,'tramReplacement')+'\n'+extractFunction(trams,'representedTrams')+'\n'+extractFunction(trams,'visibleObservations')+'\n'+extractFunction(trams,'list'),visibleBuses=extractFunction(drivers,'visibleBuses');
 const context=vm.createContext({Math,Date,GRID:96,WorldScale:{toMetres:n=>n*25},
   VEHICLE_BUCKET:.75,vehicleBuckets:new Map(),StreetGeometry:{},
   fleet:[],buses:[],tramFleet:[],live:null,routes:[],
@@ -29,7 +29,7 @@ const context=vm.createContext({Math,Date,GRID:96,WorldScale:{toMetres:n=>n*25},
   SofiaLiveOccupancy:undefined});
 vm.runInContext(streets.slice(vehicleStart,vehicleEnd)+'\n'+nearby+'\nconst RendererProbe={'+pedMethod+'};\n'+tramList+'\n'+
   extractFunction(drivers,'hasPassengerActivity')+'\n'+extractFunction(drivers,'busReplacement')+'\n'+extractFunction(drivers,'representedBusServices')+'\n'+
-  "const vehicleFootprintsOverlap=VehicleGeometry.vehicleFootprintsOverlap;const liveRoadTransit=()=>[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];\n"+visibleBuses+"\nglobalThis.RendererProbe=RendererProbe;globalThis.Trams={list,clock:0};globalThis.Drivers={nearbyVehicles,visibleBuses,busReplacement};globalThis.VehicleGeometry=VehicleGeometry;",context);
+  "const vehicleFootprintsOverlap=VehicleGeometry.vehicleFootprintsOverlap;const liveRoadTransit=()=>[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];\n"+visibleBuses+"\nglobalThis.RendererProbe=RendererProbe;globalThis.Trams={list,tramReplacement,clock:0};globalThis.Drivers={nearbyVehicles,visibleBuses,busReplacement};globalThis.VehicleGeometry=VehicleGeometry;",context);
 vm.runInContext(read('game/js/live.js')+'\nglobalThis.liveRef=SofiaLive;',context);
 vm.runInContext('SofiaLive.HANDOFF_MS=0;',context);
 vm.runInContext(read('game/js/occupancy.js'),context);
@@ -54,7 +54,7 @@ const snapshot=(rows,coverage)=>({rows,coverage:new Set(coverage),feedAt:now});
 
 // A tram arrival must ignore only same-service simulated trams that the real
 // Trams.list() implementation suppresses, and must reject indexed cars/peds.
-const simPath={len:10};context.fleet.push({route:{num:'1',color:'#f00',name:'T1'},path:simPath,s:0,dir:1,dwell:0});
+const simPath={len:10,x:20,y:20};context.fleet.push({id:'sim:1',route:{num:'1',color:'#f00',name:'T1'},path:simPath,s:0,dir:1,dwell:0});
 let tramRow=row('tram:live-1','tram','1',20,20,'TM27');
 const tramCar=addVehicle({id:'car:overlap',kind:'sedan'},'sedan',20.2,20,0);
 setPeds([]);
@@ -151,7 +151,7 @@ console.log('Live occupancy integration passed against production modules:',{veh
   try{
     L.tracks.clear();L.coverage.clear();L.handoffs.clear();L.displayCache=null;
     context.vehicleBuckets.clear();context.buses.length=0;context.fleet.length=0;setPeds([]);
-    context.fleet.push({route:{num:'1',color:'#f00',name:'T1'},path:simPath,s:0,dir:1,dwell:0});
+    context.fleet.push({id:'sim:retry',route:{num:'1',color:'#f00',name:'T1'},path:{x:15,y:15,len:10},s:0,dir:1,dwell:0});
     context.Trams.clock++;
     const tram=row('tram:blocked-recovery','tram','1',15,15,'TM27');
     L.HANDOFF_MS=0;L.apply(snapshot([tram],['tram']),virtualNow);
@@ -195,9 +195,17 @@ for(const kind of ['tram','bus','trolleybus']){
  assert.equal(clear(candidate),true,kind+' adjacent lane falsely blocked');
  removeVehicle(side);
 }
-context.fleet.push({route:{num:'999'},path:{x:70,y:70},s:0,dir:1,dwell:0});
+context.fleet.push({id:'sim:999',route:{num:'999'},path:{x:70,y:70},s:0,dir:1,dwell:0});
 context.Trams.clock++;
 assert.equal(clear(row('bus:number','bus','999',70,70,'test')),false,
  'a bus must not displace a tram with the same line number');
 assert.equal(clear(row('tram:number','tram','999',70,70,'test')),true,
  'a tram replacing its own simulation should be allowed');
+assert.equal(clear({...row('tram:opposite','tram','999',70,70,'test'),bearing:270}),false,
+ 'opposite direction was exempted as the same departure');
+context.fleet.push({id:'sim:other-999',route:{num:'999'},path:{x:70.3,y:70},s:0,dir:1,dwell:0});
+context.Trams.clock++;
+assert.equal(clear(row('tram:ambiguous','tram','999',70,70,'test')),false,
+ 'ambiguous observation displaced two trams');
+assert.equal(clear({...row('tram:bound','tram','999',70,70,'test'),replacementId:'sim:999'}),false,
+ 'bound observation bypassed same-line sibling');

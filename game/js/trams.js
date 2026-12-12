@@ -225,17 +225,41 @@ const Trams = (() => {
     if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return SofiaLive.list('tram');
     return live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
   }
+  function tramReplacement(row){
+    if(!row.lineKnown||!Number.isFinite(row.bearing)||typeof VehicleGeometry==='undefined')return null;
+    const ang=(row.bearing-90)*Math.PI/180;
+    let match=null;
+    for(const tr of fleet){
+      if(String(row.num)!==String(tr.route.num))continue;
+      const p=pointAt(tr.path,tr.s,tr.dir);
+      p.ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
+      if(Math.cos(p.ang-ang)<.8||!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',{...row,ang}))continue;
+      if(match)return null;
+      match=tr.id;
+    }
+    return match;
+  }
+  function representedTrams(real){
+    // setLive is the legacy line-level adapter. Parsed observations
+    // always supply a replacementId, explicitly null when unpaired.
+    const ids=new Set(),lines=new Set();
+    for(const t of real){
+      if(t.replacementId===undefined)lines.add(String(t.num));
+      else if(t.replacementId!==null)ids.add(t.replacementId);
+    }
+    return tr=>ids.has(tr.id)||lines.has(String(tr.route.num));
+  }
   function serviceRepresented(tr) {
-    return visibleObservations().some(t=>String(t.num)===String(tr.route.num));
+    return representedTrams(visibleObservations())(tr);
   }
 
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
     const cells=new Map();
-    const served=new Set(visibleObservations().map(t=>String(t.num)));
+    const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(served.has(String(tr.route.num)))continue;
+      if(served(tr))continue;
       const p=pointAt(tr.path,tr.s,tr.dir);
       const key=Math.floor(p.x/2)+','+Math.floor(p.y/2);
       if(!cells.has(key))cells.set(key,[]);
@@ -370,10 +394,10 @@ const Trams = (() => {
   const simulatedSnapshotPath=new WeakMap();
   function list(includeSimPath=false) {
     const real=visibleObservations();
-    const served=new Set(real.map(t=>String(t.num)));
+    const served=representedTrams(real);
     const out=[...real];
     for (const tr of fleet) {
-      if(served.has(String(tr.route.num)))continue;
+      if(served(tr))continue;
       const p = pointAt(tr.path,tr.s,tr.dir);
       const snapshot={
         id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
@@ -385,7 +409,7 @@ const Trams = (() => {
         straightAhead:p.straight||0,
         speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
         // Keep coaches fully opaque while the service source changes. The
-        // source selector already guarantees one representation per line;
+        // source selector already guarantees one representation per departure;
         // alpha fades made the same physical tram appear to flicker.
         source: 'sim',yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:1
       };
@@ -467,7 +491,7 @@ const Trams = (() => {
     fit,
     update,
     list,
-    setLive,
+    setLive,tramReplacement,
     // Read-only startup forecast. End at the first platform or
     // terminus, without advancing dwell, listeners or route state.
     departureSweep(snapshot,seconds){

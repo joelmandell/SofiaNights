@@ -31,12 +31,23 @@ assert(Trams.list().some(t=>t.source==='sim'&&String(t.num)===String(unrepresent
 assert(onStopCount(unrepresented.tr,unrepresented.st)===1,'partial feed coverage suppressed an unrepresented simulated line stop event');
 const represented=findFixture(unrepresented.tr.route.num);assert(represented,'no second, distinct real stop fixture');
 const representedRoute=TRAM_ROUTES.find(route=>String(route.num)===String(represented.tr.route.num));assert(representedRoute,'represented route source missing');
-const liveSame=row('tram:represented-service',representedRoute.id,represented.tr.route.num,now+1);SofiaLive.apply({rows:[liveSame],coverage:new Set(['tram']),feedAt:now+1},now+1);
+function observation(id,tr,time){
+  const p=Trams.__pointAt(tr.path,tr.s,tr.dir);
+  const bearing=(Math.atan2(p.dx*tr.dir,-p.dy*tr.dir)*180/Math.PI+360)%360;
+  const fix={...row(id,tr.route.id,tr.route.num,time),x:p.x,y:p.y,bearing};
+  assert(Trams.tramReplacement(fix)===tr.id,'aligned tram was not matched to its departure');
+  return fix;
+}
+const peers=fleet.filter(t=>t!==represented.tr&&t.route===represented.tr.route);
+assert(peers.length,'missing same-line departure fixture');
+const liveSame=observation('tram:represented-service',represented.tr,now+1);SofiaLive.apply({rows:[liveSame],coverage:new Set(['tram']),feedAt:now+1},now+1);
+assert(peers.every(t=>Trams.list().some(p=>p.id===t.id)),'single fix erased other departures');
+assert(!Trams.list().some(p=>p.id===represented.tr.id),'duplicate observed departure');
 assert(onStopCount(represented.tr,represented.st)===0,'represented simulated fallback emitted a stop event');
 // Multiple live services suppress only their matching simulated runs.
 const third=findFixture([unrepresented.tr.route.num,represented.tr.route.num]);assert(third,'no third service for multi-line coverage');
 const thirdRoute=TRAM_ROUTES.find(route=>String(route.num)===String(third.tr.route.num));assert(thirdRoute,'third route source missing');
-SofiaLive.stop();const multiAt=now+2;const rowOne=row('tram:multi-one',representedRoute.id,represented.tr.route.num,multiAt),rowTwo=row('tram:multi-two',thirdRoute.id,third.tr.route.num,multiAt);
+SofiaLive.stop();const multiAt=now+2;const rowOne=observation('tram:multi-one',represented.tr,multiAt),rowTwo=observation('tram:multi-two',third.tr,multiAt);
 SofiaLive.apply({rows:[rowOne,rowTwo],coverage:new Set(['tram']),feedAt:multiAt},multiAt);
 assert(onStopCount(represented.tr,represented.st)===0&&onStopCount(third.tr,third.st)===0,'multiple represented lines emitted simulated stop events');
 assert(onStopCount(unrepresented.tr,unrepresented.st)===1,'multiple live lines suppressed a separate fallback service');

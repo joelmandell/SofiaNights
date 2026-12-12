@@ -80,8 +80,8 @@ const SofiaLiveOccupancy = (() => {
       if(claimBlocked)return false;
       // Only the coach actually replaced by this observation may be
       // omitted. Other departures on the same line remain obstacles.
-      const replacement=kind==='tram'?null:pose.replacementId===undefined?
-        Drivers.busReplacement?.(pose):pose.replacementId;
+      const replacement=pose.replacementId!==undefined?pose.replacementId:
+        kind==='tram'?Trams.tramReplacement?.(pose):Drivers.busReplacement?.(pose);
       const sameService=(actor,actorKind)=>replacement!=null&&actor?.id===replacement&&
         actorKind==='bus'&&pose.lineKnown===true&&(actor.source==null||actor.source==='sim')&&
         actor.kind===pose.kind&&String(actor.num)===String(pose.num);
@@ -107,7 +107,7 @@ const SofiaLiveOccupancy = (() => {
       const index=tramIndex(),cells=Math.ceil(reach/TRAM_BUCKET),bx=Math.floor(pose.x/TRAM_BUCKET),by=Math.floor(pose.y/TRAM_BUCKET);
       for(let ix=bx-cells;ix<=bx+cells;ix++)for(let iy=by-cells;iy<=by+cells;iy++)
         for(const tram of index.get(ix+','+iy)||[]){
-          if(tram.id===pose.id||(kind==='tram'&&tram.source==='sim'&&tram.num!=null&&String(tram.num)===String(pose.num)))continue;
+          if(tram.id===pose.id||(kind==='tram'&&tram.source==='sim'&&replacement!=null&&tram.id===replacement))continue;
           if(Math.hypot(pose.x-tram.x,pose.y-tram.y)>reach+Math.hypot(VehicleGeometry.size('tram').l,VehicleGeometry.size('tram').w))continue;
           const ang=Math.atan2(tram.dy??0,tram.dx??1);
           if(sweptOverlap(kind,pose,'tram',{...tram,ang}))return false;

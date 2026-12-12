@@ -16,7 +16,7 @@ const fix=(x,bearing=null,y=20,tripId='trip')=>{
  const row={kind:'tram',routeId:'TMP',num:'P',tripId,id:'coach',x,y,bearing,speed:5,observedAt:now};
  SofiaLive.apply({rows:[row],coverage:new Set(['tram']),feedAt:now},now);
 };
-const eta=x=>Trams.nextAt(x,20,.1).eta[0];
+const eta=x=>Trams.nextAt(x,20,.1).eta.find(e=>e.live);
 function unknown(){
  const tr=Trams.list()[0];
  assert.equal(tr.source,'live');
@@ -29,8 +29,8 @@ function unknown(){
 Trams.setLive([{num:'P',x:20,y:20}]);
 assert.equal(eta(35).seconds,null);
 Trams.setLive(null);
-fix(20);unknown();
-fix(20);unknown();
+fix(20);unknown();assert(Trams.nextAt(35,20,.1).eta.some(e=>!e.live&&Number.isFinite(e.seconds)),'unpaired observation erased simulated estimate');
+fix(20);unknown();assert(Trams.nextAt(35,20,.1).eta.some(e=>!e.live&&Number.isFinite(e.seconds)),'unpaired observation erased simulated estimate');
 fix(21);
 assert(eta(35).seconds>0);
 assert.equal(eta(12),undefined);

@@ -379,8 +379,11 @@ const SofiaLive = {
       let old=this.tracks.get(row.id);
       if(old&&row.observedAt<=old.row.observedAt){if(coverage.has(old.row.kind))next.set(row.id,old);continue;}
       // Bind only on admission or retry. Never switch departures merely
-      // because the live vehicle passed another bus on its line.
-      if(row.kind!=='tram'&&typeof Drivers!=='undefined'&&Drivers.busReplacement){
+      // because the live vehicle passed another vehicle on its line.
+      const replacement=row.kind==='tram'?
+        (typeof Trams!=='undefined'&&Trams.tramReplacement):
+        (typeof Drivers!=='undefined'&&Drivers.busReplacement);
+      if(replacement){
         const continuing=old&&this.compatibleJourney(old.row,row)&&row.observedAt-old.row.observedAt<=this.MAX_AGE;
         let candidate=row;
         if(continuing&&old.pending&&row.bearing===null){
@@ -389,7 +392,7 @@ const SofiaLive = {
           if(distance>.025&&WorldScale.toMetres(distance)<=seconds*20)
             candidate={...row,bearing:(Math.atan2(dx,-dy)*180/Math.PI+360)%360};
         }
-        const replacementId=continuing&&!old.pending?old.row.replacementId:Drivers.busReplacement(candidate);
+        const replacementId=continuing&&!old.pending?old.row.replacementId:replacement(candidate);
         row={...candidate,replacementId};
       }
       // A first live fix has no trusted predecessor. Keep it pending until the
