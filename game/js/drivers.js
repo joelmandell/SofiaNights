@@ -803,8 +803,10 @@ const Drivers = (() => {
     const margin=VehicleGeometry.size(kind).w+.014;
     // A model wider than the geographic lane still needs its full half-width
     // on its own side of an undivided road. Keep one-way lanes centered.
-    // Reserve the curb envelope on long streets eligible for parking.
-    const center=e.one||e.round||parkingStreet(e)?off0:Math.max(off0,margin);
+    // Reserve curb space only where a bay actually fits. Even there the
+    // opposing through lanes need to clear each vehicle's half-width.
+    const inset=parkingStreet(e)?.005:.014;
+    const center=e.one||e.round?off0:Math.max(off0,VehicleGeometry.size(kind).w+inset);
     // Heavy vehicles on broad arterials need additional room for the
     // trailer when passing coaches on a slightly angled alignment.
     const extra=kind==='semi'&&!e.one&&!e.round&&half>=.45?LANE*.35:0;
@@ -1362,14 +1364,14 @@ const Drivers = (() => {
     return true;
   }
   function parkingStreet(e){
-    return !e.one&&!e.round&&!e.custom&&e.lanes===1&&e.len>=3.8&&
+    return !e.one&&!e.round&&!e.custom&&e.lanes===1&&e.len>=3.8&&StreetGeometry.width(e.road)>=.68&&
       ['tertiary','residential','unclassified'].includes(e.road.c);
   }
   function refreshParking(g){
     const transitStops=typeof SOFIA_BUS_STOPS==='undefined'?[]:SOFIA_BUS_STOPS;
     for(const e of edges){
       if(e.closed||!parkingStreet(e))continue;
-      const offset=StreetGeometry.width(e.road)/2-.093;
+      const offset=StreetGeometry.width(e.road)/2-VehicleGeometry.size('sedan').w-.01;
       const through=laneOffset(e,0,'sedan').off;
       if(offset-through<VehicleGeometry.size('bus').w+.075+.01)continue;
       const existing=parkingByEdge.get(e);

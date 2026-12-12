@@ -140,7 +140,17 @@ const g=new Game();
 Drivers.update(0,{g});
 const bay=Drivers.parkingBays.find(q=>q.e.name==='Георги С. Раковски');
 assert(bay&&bay.marks.length===3,'no designated curb parking on the mapped street');
-const lane=Drivers.__roundTest().laneOffset(bay.e,0,'sedan');
+const graph=Drivers.__roundTest();
+const residential=graph.edges.find(e=>e.sourceWayId==='1315708657');
+for(const e of [residential,bay.e]){
+  for(const kind of ['sedan','van']){
+    const pose=(edge,k)=>Drivers.place({e:edge,s:edge.len/2,kind:k,lane:0,off:graph.laneOffset(edge,0,k).off});
+    const p=pose(e,kind),q=pose(e.twin,'sedan');
+    assert(!Drivers.__vehicleFootprintsOverlap(kind,p,'sedan',q),'oncoming traffic overlaps on '+e.id);
+    assert(Drivers.__roadClear(kind,p.x,p.y,p.ang),'through lane left the road');
+  }
+}
+const lane=graph.laneOffset(bay.e,0,'sedan');
 const car={id:'parking-test',kind:'sedan',e:bay.e,s:bay.entry,off:lane.off,lane:lane.idx,v:.60,speed:.28,seed:27};
 Drivers.fleet.splice(0,Drivers.fleet.length,car);
 Drivers.__pauseAdmission();
