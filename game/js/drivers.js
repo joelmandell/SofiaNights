@@ -319,7 +319,9 @@ const Drivers = (() => {
       if(cache.has(actor.kind))return sweepCacheGet(cache,actor.kind);
       const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+(event.setback||0))),high=Math.min(path.len,event.s+dim.l+.22),points=[];
       const offsets=busLaneOffsets(path);
-      let lateral=bayLimit(dim);
+      // Full kerb travel only occurs next to a platform. Keep remote
+      // junctions clear of the extra width reserved for docking.
+      let lateral=path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)?bayLimit(dim):BAY;
       for(let i=1;i<path.pts.length;i++){
         const start=path.cum[i-1],end=path.cum[i];if(end<low||start>high||end<=start)continue;
         if(offsets)lateral=Math.max(lateral,offsets[i-1],offsets[i]);
@@ -2499,7 +2501,7 @@ const Drivers = (() => {
       // A passenger clearing a cancelled boarding owns the space at the
       // door. The lateral approach must honour that claim too.
       const bayStep=(want-b.bay)*Math.min(1,dt*2.6);
-      if(bayStep&&(!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),BAY*Math.abs(bayStep))))
+      if(bayStep&&(!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),bayLimit(VehicleGeometry.size(b.kind))*Math.abs(bayStep))))
         b.bay+=bayStep;
       if(b.wait>0){
         b.waitReason='dwell';
@@ -2768,7 +2770,12 @@ const Drivers = (() => {
     const blend=turns?0:Math.min(1,s,b.r.len-s);
     const passing=blend*(VehicleGeometry.size(b.kind).w+.012-LANE*.5);
     // Pull over from the moving lane, retaining a wider mapped offset.
-    const off=LANE*.5+Math.max(passing+bay*BAY,shift);
+    let dock=0;
+    if(bay)for(const st of b.r.stops||[]){
+      const u=Math.max(0,1-Math.abs(st.s-s)/.75);
+      if(u>dock)dock=u;
+    }
+    const off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
     let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
     for(const f of [.75,.5,.25,0]){
       if(roadClear('bus',p.x,p.y,ang))break;
