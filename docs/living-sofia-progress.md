@@ -7226,3 +7226,24 @@ southbound N4 at (5.87,39.81). Citywide bus/tram 1321 to 1304, car/car
 to 4999 and tram/tram 3933 to 3938. Long holds 124 to 122, departures
 1438 to 1440, max tram hold 12.45s unchanged. No off-road samples.
 Resolve the southern queue and conflicting tram approaches. No sign-off.
+
+### Phase 3 · Southbound Botev rail clearance · 88348a5
+
+Use the padded straight bus envelopes for tram admission and yield on
+the two Botev junctions. Preserve road reservations. A following tram
+recognizes N4 waiting for a joint signal window. The extended fixture
+checks the gap every 50 ms, both claims, green entry and both departures.
+Without the paired wait check the fixture overlaps. All 108 contracts
+passed. Reviewed six staged frames in dist/westBox/view.jpg. TM51
+stopped behind N4 and both resumed. The final change isolated the same
+geometry to rail checks and reproduced all westBox replay totals.
+
+Four seeded 300s westRailOnly vs westPair runs. Southern Botev samples
+153 to 57, citywide bus/tram 1304 to 1230 and car/tram 4999 to 4893.
+Car/car 698 to 734, car/bus 1104 to 1159, bus/bus 887 to 908 and
+tram/tram 3938 to 3953. No off-road samples. Long holds unchanged 122,
+departures 1440 to 1439. Maximum tram wait 12.45 to 24.75 seconds.
+Seed 1 trace shows TM30 yielding to N4 at (6.11,38.76) while the bus
+reports rail-crossing at seconds 273–277 and signal-window until 288.
+Both moved again. Northbound N4 still conflicts near (6.4,41.1).
+Investigate the northbound approach and long rail waits. No sign-off.
