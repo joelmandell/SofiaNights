@@ -6487,3 +6487,23 @@ fell from 938 to 303 bus seconds. Seed 0 still had a 109s N2 hold.
 Car/bus samples 2191 to 2027, bus/bus 2692 to 2827, car/car 1183 to 1277,
 car/tram 6784 to 6852, bus/tram 3144 to 3173. Investigate increased
 contacts. Phase remains open.
+
+### Phase 3 – passing on mapped boulevards (48f235d)
+
+Opposing buses accounted for 117 of the 135 additional bus/bus samples
+after staggered lights (dist/contact/base vs dist/contact). Correct small
+centreline errors on broad two-way segments up to 75 m from a junction.
+Keep the existing road, rail, bay and taper checks. N982/11 regression
+covers 42,671 pose pairs across 150 m, including unequal arrival times.
+
+108 Node contracts passed. Reviewed six staged offline Chromium frames in
+dist/passing/view.jpg and full d.png. Visible gap at passing, then N982
+waits while 11 continues. No page errors. Other traffic excluded.
+
+Four 300s seeds 0,1,5170,8099 (dist/corridor/passing-* vs stagger-*).
+Bus/bus samples 2827 to 1617, opposing 1612 to 405, crossing 915 to 912,
+following 300 unchanged. Car/bus 2027 to 1780. Zero off-road. Car/car
+1277 to 1294, car/tram 6852 to 6878 and bus/tram 3173 to 3178. Departures
+1443 to 1444, junction clears 8305 to 8291, long road holds 139 to 141.
+Next investigate crossing contacts near (79,58), especially 13v2x6c and
+1wvya6g. Phase open, no release.
