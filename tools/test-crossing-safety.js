@@ -145,3 +145,12 @@ return {reserved,collisions,vehicleHeld,pedHeld,moved,walked:Math.hypot(p.x-a.x,
 return run(source);
 }
 console.log("Midblock acquisition checks passed:",midblock(.4,.01,.4,0,1),midblock(1.7,.06,1,1,0));
+run(`
+const R=Object.create(Renderer.prototype),p={x:.005,y:0};
+R.g={roadRevision:1};R.onTrack=()=>false;R.onCarriageway=x=>x<0;
+if(R.crossingMovement(p,.1,0))throw Error('clear kerb needs no claim');
+p.x=-.005;
+const recovery=R.crossingMovement(p,.1,0);
+if(!recovery||recovery.points[0].x!==p.x||recovery.points.at(-1).x<0)
+  throw Error('cached clear path hid short kerb recovery');
+`);

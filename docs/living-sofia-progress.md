@@ -5664,3 +5664,29 @@ but junction clears fell to 6542. With the earlier roundabout variant
 clears reached 6955. Car/tram and bus/tram samples rose. Keep this trial
 isolated, including its headway test. 27 initial tram pairs still need
 resolution in production. Trace line 94 holding up 280 at (78.2,58.25).
+
+### Phase 3 • signalized bus endpoint and passenger clearance (after a990d3f)
+
+Line 94 was reversing inside the junction near (78.2,58.25). Its clipped
+shape now uses a simulated 5.72-tile directed circuit before returning.
+The terminal regression checks body clearance, heading, identity, claims
+and red lights. In four matched 300s replays (0, 1, 5170, 8099), junction
+clears rose from 7483 to 7662 and final queues fell from 237 to 213.
+Bus/bus contact samples fell 12524 → 11759 but car/car rose 2744 → 3083
+and bus/tram rose 3218 → 3351. No off-road samples. Chromium seed 0,
+33.25–36.2s (local dist/circuit26/review.jpg) showed a solid coach moving
+forward through the join. Nearby buses remain tightly packed.
+
+Boarding safety failed on a990d3f as well. Include the starting road
+position in short escape paths, refresh the cache across the kerb, and
+hold lateral bus movement while a passenger claim blocks it. Boarding,
+live boarding, bus journey, crossing crowd, walking crossing, dwell
+index, terminal and traffic checks passed before the cache refinement.
+
+Final cache check reuses unchanged coordinates without resampling.
+Traffic, boarding and crossing safety reruns passed. 101/102 Node
+contracts now green. Stance failure traced to six shorter winter clips
+from f3cdd81. Chromium walk controls, tram alpha and citizen bus journey
+passed. Reviewed held/tap and opaque tram frames. Combined railcircuit
+trial remains isolated (19888 tram contacts but 7114 junction clears
+and higher road/rail contacts). No phase completion or release.

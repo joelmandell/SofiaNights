@@ -1384,6 +1384,53 @@ const Drivers = (() => {
   function vehicleFootprintsOverlap(...args){
     return VehicleGeometry.vehicleFootprintsOverlap(...args);
   }
+  // A clipped relation ending at a signal cannot turn around in the
+  // intersection. Seek a short directed circuit back to the same approach.
+  function terminalCircuit(path,back){
+    const end=path.pts.at(-1),node=nodes.get(key(end));
+    if(path.stops.some(st=>path.len-st.s<=.32)||!node?.signal||Math.hypot(node.x-end[0],node.y-end[1])>1e-5)return;
+    const prev=path.pts.at(-2),dx=node.x-prev[0],dy=node.y-prev[1],len=Math.hypot(dx,dy);
+    const incoming=node.incoming.find(e=>allowed(e,'bus')&&e.dx*dx+e.dy*dy>.99*len);
+    const exit=incoming?.twin;
+    if(!exit||!allowed(exit,'bus'))return;
+    const open=[{node,edge:incoming,edges:[],length:0}],seen=new Set();
+    for(let i=0;open.length&&i<128;i++){
+      const state=open.shift();
+      for(const edge of state.node.out){
+        if(edge.round||seen.has(edge)||state.length+edge.len>10||
+           !legalTurn(state.edge,edge,'bus')||state.edge.dx*edge.dx+state.edge.dy*edge.dy<-.6)continue;
+        seen.add(edge);
+        const edges=[...state.edges,edge];
+        if(edge.b!==node){
+          open.push({node:edge.b,edge,edges,length:state.length+edge.len});
+          continue;
+        }
+        if(!legalTurn(edge,exit,'bus')||edge.dx*exit.dx+edge.dy*exit.dy<-.6)continue;
+        const pts=[end,...edges.map(e=>[e.b.x,e.b.y])];
+        const full=[...pts,...back.pts.slice(1)],runs=busRuns(full);
+        if(runs.length!==1||Math.abs(polyLen(runs[0])-polyLen(full))>1e-5)continue;
+        const lights=[],cum=[0];
+        for(const e of edges){
+          cum.push(cum.at(-1)+e.len);
+          if(e.b.signal)lights.push({s:cum.at(-1),dx:e.dx,dy:e.dy,sig:e.b.signal});
+        }
+        const offset=cum.at(-1);
+        path.exitAngle=back.entryAngle=Math.atan2(dy,dx);
+        back.turnAngles=edges.map((e,i)=>{
+          const next=edges[i+1]||exit;
+          return Math.atan2(e.dy+next.dy,e.dx+next.dx);
+        });
+        back.pts=full;
+        back.cum=[...cum,...back.cum.slice(1).map(s=>s+offset)];
+        back.len+=offset;
+        back.stops=back.stops.map(st=>({...st,s:st.s+offset}));
+        back.lights=[...lights,...back.lights.map(l=>({...l,s:l.s+offset}))];
+        path.lights.push({s:path.len,dx:dx/len,dy:dy/len,sig:node.signal});
+        path.throughReturn=true;
+        return;
+      }
+    }
+  }
   function legalReverseRun(path){
     const reverse=path.pts.slice().reverse(),runs=busRuns(reverse);
     if(runs.length!==1||runs[0].length<2)return null;
@@ -1559,7 +1606,7 @@ const Drivers = (() => {
       const reverse=legalReverseRun(path);
       if(reverse){
         const joined=linkedBusPath(reverse,path.pts.at(-1),path.pts[0],`${reverse.id}:joined`);
-        if(joined){path.returnPath=joined;joined.returnPath=path;joined.reverseOf=path;}
+        if(joined){path.returnPath=joined;joined.returnPath=path;joined.reverseOf=path;terminalCircuit(path,joined);}
       }
     }
     for(const path of busRoutes)if(!path.returnPath){
@@ -1941,7 +1988,11 @@ const Drivers = (() => {
       const nextStop=b.r.stops.find(st=>st.s>b.s+1e-6);
       const approaching=!!nextStop&&nextStop.s-b.s<1.5;
       const want=(b.wait>0||approaching)?1:0;
-      b.bay+=(want-b.bay)*Math.min(1,dt*2.6);
+      // A passenger clearing a cancelled boarding owns the space at the
+      // door. The lateral approach must honour that claim too.
+      const bayStep=(want-b.bay)*Math.min(1,dt*2.6);
+      if(bayStep&&(!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),BAY*Math.abs(bayStep))))
+        b.bay+=bayStep;
       if(b.wait>0){
         // The kerb offset keeps changing during dwell. Publish it before
         // following vehicles query the index in this same substep.
@@ -2016,7 +2067,9 @@ const Drivers = (() => {
         b.s=b.r.len;b.wait=0;
         const end=b.r.pts.at(-1),atBoardEdge=Math.min(end[0],end[1],GRID-end[0],GRID-end[1])<.02;
         const hasTerminalStop=b.r.stops.some(st=>b.r.len-st.s<=.32);
-        if(!b.r.returnPath&&(atBoardEdge||!hasTerminalStop)){
+        if(b.r.throughReturn&&b.r.returnPath){
+          b.r=b.r.returnPath;b.s=0;b.stop=-1;
+        }else if(!b.r.returnPath&&(atBoardEdge||!hasTerminalStop)){
           // Keep the terminal curb offset and any junction claim during the
           // fade: the visible coach still occupies that physical footprint.
           // An in-board endpoint without a mapped stop is a clipped run, not
@@ -2060,7 +2113,17 @@ const Drivers = (() => {
     let ux=dx/len,uy=dy/len,ang=Math.atan2(uy,ux);
     // Rotate the lane offset with the bus through a partial-edge join.
     const join=lo===0?b.r.entryAngle:hi===pts.length-1?b.r.exitAngle:null;
-    if(join!=null){
+    const turns=b.r.turnAngles;
+    if(turns&&lo<=turns.length){
+      const start=lo===0?join:turns[lo-1],end=turns[lo];
+      const width=Math.min(.25,len*.5);
+      const target=t<.5?start:end;
+      if(target!=null){
+        const blend=1-Math.min(1,Math.min(t,1-t)*len/width);
+        ang+=blend*Math.atan2(Math.sin(target-ang),Math.cos(target-ang));
+        ux=Math.cos(ang);uy=Math.sin(ang);
+      }
+    }else if(join!=null){
       const blend=1-Math.min(1,(lo===0?s:b.r.len-s)/Math.min(.25,len));
       const heading=ang+blend*Math.atan2(Math.sin(join-ang),Math.cos(join-ang));
       if(roadClear('bus',a[0]+dx*t,a[1]+dy*t,heading)){

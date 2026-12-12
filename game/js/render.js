@@ -1727,11 +1727,16 @@ class Renderer {
     // same indexed continuous and painted carriageway query as motion.
     const remaining=p.path?.length?p.path:[{x:tx,y:ty}];
     const key=remaining.map(v=>v.x+','+v.y).join(';'),rev=this.g.roadRevision;
+    // Recovery can start less than one sample inside the road. Include
+    // the starting pose so an immediate step to the kerb still reserves it.
     const cached=p.crossingCache;
-    if(cached&&cached.key===key&&cached.rev===rev&&Math.hypot(p.x-cached.x,p.y-cached.y)<.025)return cached.movement;
+    const reusable=cached&&cached.key===key&&cached.rev===rev&&Math.hypot(p.x-cached.x,p.y-cached.y)<.025;
+    if(reusable&&p.x===cached.x&&p.y===cached.y)return cached.movement;
+    const enteredAtStart=this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y);
+    if(reusable&&cached.enteredAtStart===enteredAtStart)return cached.movement;
     const path=[{x:p.x,y:p.y},...remaining];
-    const remember=movement=>(p.crossingCache={key,rev,x:p.x,y:p.y,movement},movement);
-    const points=[];let entered=false,previous=path[0];
+    const remember=movement=>(p.crossingCache={key,rev,enteredAtStart,x:p.x,y:p.y,movement},movement);
+    const points=enteredAtStart?[path[0]]:[];let entered=enteredAtStart,previous=path[0];
     const add=q=>{
       const n=points.length;
       if(n>1){const a=points[n-2],b=points[n-1],ux=b.x-a.x,uy=b.y-a.y,vx=q.x-b.x,vy=q.y-b.y;
