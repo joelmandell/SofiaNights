@@ -1848,7 +1848,7 @@ class Renderer {
       const a=Math.atan2(p.fy??1,p.fx||0),b=Math.atan2(my,mx);
       const turn=a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-dt*10));
       p.fx=Math.cos(turn);p.fy=Math.sin(turn);
-      p.x=nx;p.y=ny;p.ph=(p.ph+moved*(Math.PI*2/.32))%(Math.PI*2);
+      p.x=nx;p.y=ny;p.ph=(p.ph+WorldScale.pedestrianWalkPhase(moved,p.hgt||1))%(Math.PI*2);
       if(p.clearanceVehicle){const bus=p.clearanceVehicle,bp=Drivers.placeBus(bus);if(!VehicleGeometry.intersectsDisc(bus.kind,p.x,p.y,.1,bp.x,bp.y,bp.ang))p.clearanceVehicle=null;}
       if((inRoad||swept)&&!nextRoad&&!nextTrack)Drivers.updatePedestrianCrossing(p,false);
       if(p.crossingEmergencyId&&!nextRoad&&!nextTrack&&!p.clearanceVehicle&&!p.boardingVehicle)Drivers.updatePedestrianCrossing(p,false);
