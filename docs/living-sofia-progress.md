@@ -7044,3 +7044,17 @@ The trolleybus waited outside the track, then crossed and turned.
 Four 300s replays (0, 1, 5170, 8099) matched exitlane totals, including
 1994 bus/tram overlap samples, 127 long on-road holds and no off-road
 samples. Network queues and contacts remain open. No phase sign-off.
+
+### Phase 3 · repeated rail waits · 0e94324
+
+Traced the seed 0 queue from (45,73) to N2 at (50.69,70.50).
+A coach blocked by rail traffic for a signal cycle can request up to five
+seconds of clearance at an empty straight crossing before green. Ordinary
+reservation, pedestrian and exit checks remain active. The three-tram
+fixture missed its green on the previous commit. It now clears with
+0.06 tile clearance and also releases the tram if a pedestrian intervenes.
+Reviewed six Chromium WebGL frames in dist/cleargap/view.jpg. All 108
+Node contracts passed. Discarded wider requests that increased contacts.
+Four 300s replay JSONs identical to terminalguard via cmp (0,1,5170,8099).
+The isolated improvement does not resolve the seeded queues, including
+127 long waits. Mixed contacts and phase verification remain open.
