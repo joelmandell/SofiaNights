@@ -489,6 +489,8 @@ const Drivers = (() => {
       // A following simulated tram held behind the stop line can
       // wait for its leader to enter on green. Keep swept clearance.
       if(coachActor?.id&&tram.source==='sim'&&tram.yieldingTo===coachActor.id){
+        const gap=railGaps.get(coachActor);
+        if(gap?.m===movement&&!boxesOverlap(movement.coach,movement.coach,pose,{...shape,pad:.06}))continue;
         const p=placeBus(coachActor);
         if(p.ux*tram.dx+p.uy*tram.dy>.85&&
            (p.x-tram.x)*p.ux+(p.y-tram.y)*p.uy>tramSize.l+VehicleGeometry.size(coachActor.kind).l&&
@@ -1228,7 +1230,7 @@ const Drivers = (() => {
   function seed(n,R=null) {
     initialized=true;
     for(const c of fleet)releaseParking(c);
-    fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
+    railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
     Object.assign(parkingStats,{arrivals:0,departures:0});
     Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0});
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
@@ -2477,9 +2479,47 @@ const Drivers = (() => {
     return true;
   }
 
+  // After missing a green because of rail traffic, ask approaching
+  // simulated trams to leave a gap for the next green. Trams already
+  // inside the sweep keep priority. All ordinary entry checks still run.
+  const railGaps=new Map();
+  function requestRailGap(b,events,index,t,body,R){
+    const e=events[index];
+    if(!e.sig||e.node.underground||b.dir!==1||b.missedRail!==e||railGaps.has(b)||clock-b.railWaitStart<16||
+       phase(e.sig,e.dx,e.dy,t).green||!phase(e.sig,e.dx,e.dy,t+2).green||
+       events[index+1]?.s-e.s<=busApproachSpan(events,index,b,body)||
+       !downstreamSpace(e.node,e.dx,e.dy,body+.22,b))return;
+    const m=vehicleMovement(b,e.node,e);
+    if(!m?.coachSweep||m.coachPath||b.r.stops.some(st=>st.s>b.s&&st.s<=e.s+body+.22))return;
+    // A tram already in the crossing cannot yield. Do not stop a
+    // second service for a gap the coach may be unable to use.
+    if(!downstreamJunctionSpace(b,e.node,e.dx,e.dy,body+.22,R))return;
+    const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:.085};
+    for(const tr of R?.networkTrams||[]){
+      if(Math.hypot(tr.x-m.coach.x,tr.y-m.coach.y)>3)continue;
+      if(boxesOverlap(m.coach,m.coach,{x:tr.x,y:tr.y,ang:Math.atan2(tr.dy,tr.dx)},shape))return;
+    }
+    b.missedRail=null;
+    railGaps.set(b,{m,until:clock+5,clearAt:(b.distance||0)+e.s-b.s+body+.22});
+  }
+  function holdsForCoach(current,distance,poseAt,tram){
+    for(const [b,{m}] of railGaps){
+      if(Math.hypot(current.x-m.coach.x,current.y-m.coach.y)>3||
+         Math.abs(Math.cos(m.coach.ang-current.ang))>.5)continue;
+      const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:.085};
+      const hits=p=>boxesOverlap(m.coach,m.coach,p,shape);
+      if(!hits(current)&&hits(poseAt(distance))){
+        tram.yieldingTo=b.id;
+        return true;
+      }
+    }
+    return false;
+  }
+
   // A reserved bus can be delayed by a queue after entering the tracks.
   // Leave more than the coach's .06 clearance so it can still depart.
   function tramCrossingRoom(current,distance,poseAt,tram=null){
+    if(tram&&railGaps.size&&holdsForCoach(current,distance,poseAt,tram))return 0;
     for(const q of nearbyVehicles(current.x,current.y,.85+distance)){
       if(q.kind!=='bus'||!q.actor.r?.pts)continue;
       const alignment=Math.cos(q.p.ang-current.ang);
@@ -2591,6 +2631,8 @@ const Drivers = (() => {
   }
 
   function updateBuses(dt,R) {
+    for(const [b,r] of railGaps)if(clock>=r.until||b.retired||!vehicleIndex.has(b)||
+      (b.distance||0)>=r.clearAt)railGaps.delete(b);
     buildBuses(R);
     const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
     const represented=representedBusServices(liveRoadTransit());
@@ -2723,6 +2765,10 @@ const Drivers = (() => {
           const red=event.sig&&mustStopSignal(event.sig,event.dx*b.dir,event.dy*b.dir,t,b.v,d);
           if(red||(!covered&&!reserveBusApproach(b,junctionEvents,eventIndex,body,R,t))){
             b.waitReason=red?'signal':b.approachBlock||'junction';
+            if(red&&b.missedRail)requestRailGap(b,junctionEvents,eventIndex,t,body,R);
+            if(!red&&event.sig&&b.approachBlock==='rail-crossing'&&b.missedRail!==event){
+              b.missedRail=event;b.railWaitStart=clock;
+            }
             distance=Math.max(0,d);stop=null;
           }
         }
@@ -2733,7 +2779,7 @@ const Drivers = (() => {
       if(liveDistance<distance){distance=liveDistance;stop=null;b.waitReason='live-traffic';}
       // A coach creeping behind a leader can advance by micrometres as
       // the kerb offset settles. Keep the queue visible below 0.02 tiles/s.
-      if(distance>dt*.02)b.waitReason=null;
+      if(distance>dt*.02){b.waitReason=null;b.missedRail=null;}
       b.stopProfileSpeed=stop!==null?0:dt>0?desiredDistance/dt:speed;
       b.braking=b.stopProfileSpeed+1e-7<speed||distance+1e-7<desiredDistance;
       // Count only time where a tram actually prevents motion. Red-signal
