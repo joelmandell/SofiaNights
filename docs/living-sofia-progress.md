@@ -6017,3 +6017,23 @@ bus/bus samples 3248 → 2858 with no off-road samples. Car/bus worsened
 8568. No phase signoff. At (2.1,63.72) a floating-point tie selected the
 outgoing heading for signal matching, losing a mapped approach on another
 run of line 7. Next fix targets that shared projection.
+
+#### Phase 3 — Missing inbound signal heads after 0db28f5
+
+All 108 Node workflow contracts passed in dist/through/contracts on the
+previous checkpoint. Rejected blanket projection tie handling after failures
+in traffic, bus green window and tram junction. Instead recover an unmatched
+approach only at an exact mapped vertex whose incoming tangent agrees with
+a signal head. 13 path matches recovered. All 108 passed in
+dist/recover/contracts, including a new westbound line 7 assertion.
+
+Chromium capture dist/recover/view.jpg shows the bus braking on approach
+and holding while trams pass. No page errors. Discarded the earlier inbound
+capture with mismatched simulated and rendered trams. Extended isolated
+simulation dist/recover/clear.js moved through on green at 56–57s. Long
+wait remains open. Four 300s replays recover-* vs through-* showed car/bus
+samples 4334 → 3595, 60s holds 170 → 159, junction clears 8446 → 8466.
+Bus/bus rose 2858 → 3054, car/tram 8568 → 8850, bus/tram 2804 → 2823,
+car/car 2398 → 2406 and bus travel fell 48781 → 48095. Zero off-road
+samples. Still investigating opposite approach by (2,64), including line 9.
+No release.

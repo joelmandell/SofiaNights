@@ -1892,9 +1892,23 @@ const Drivers = (() => {
     if(cached?.revision===junctionRevision)return cached.events;
     // A nearby controller can govern the opposite carriageway. Only attach
     // it to this route when it has a mapped approach facing this direction.
-    const events=path.lights.filter(light=>light.sig.heads.some(head=>
-      head.dx*light.dx+head.dy*light.dy>.8
-    )).map(light=>({...light,node:light.sig}));
+    const events=[];
+    for(const light of path.lights){
+      const heads=light.sig.heads;
+      if(heads.some(h=>h.dx*light.dx+h.dy*light.dy>.8)){
+        events.push({...light,node:light.sig});
+        continue;
+      }
+      // A projection at a turn can land on the outgoing segment by
+      // roundoff. Recover a missing head only at an exact mapped vertex
+      // with a strongly aligned inbound road, never a nearby carriageway.
+      if(!(light.d<1e-8))continue;
+      const i=path.cum.findIndex(s=>Math.abs(s-light.s)<1e-8);
+      if(i<1)continue;
+      const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
+      const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
+      if(heads.some(h=>h.dx*dx+h.dy*dy>.99))events.push({...light,dx,dy,node:light.sig});
+    }
     const local=new Map(),radius=.20;
     for(let i=1;i<path.pts.length;i++){
       const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];

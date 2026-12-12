@@ -15,6 +15,12 @@ assert.equal(Drivers.__busTurnIntent({r:right,s:1.5,dir:-1}),-1,'reverse route t
 
 const g=new Game(),R={g,peds:[],networkTrams:[],nearPeds:()=>[],onCarriageway:()=>false};
 Drivers.update(.05,R);
+// A signal at a shared vertex must see the arriving tangent even when
+// the outgoing projection is closer by a few floating-point ulps.
+const seven=Drivers.__busRoutes().find(r=>r.id==='7:shape:k57ogu');
+const approach=Drivers.__busJunctionEvents(seven).find(e=>e.node.x===2.1&&e.node.y===63.72);
+assert(approach?.sig&&approach.dx<-.98,'missed westbound signal on line 7');
+assert(Math.abs(approach.s-48.26191562712803)<1e-8);
 const bus=Drivers.buses.find(b=>b.r?.len>4);assert(bus,'real simulated bus fixture missing');
 Drivers.buses.splice(0,Drivers.buses.length,bus);
 Object.assign(bus,{s:1,v:.42,dir:1,wait:0,layover:0,retired:false,fadeRemaining:0,fadeInRemaining:0,bay:0,braking:false,turn:0,blink:0,junctions:new Set()});
