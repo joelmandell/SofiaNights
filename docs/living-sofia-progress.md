@@ -6816,3 +6816,20 @@ from 144 to 143 and total episode time from 15421.75 to 15047.55s. Bus
 travel rose 48187 to 48218 tiles. All six overlap totals and unique pair
 counts unchanged, 1437 departures and zero off-road samples. Long holds
 and overlaps remain open. No phase sign-off or release.
+
+### Interim [3.28.0-beta.15](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.15)
+
+[Release workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49008571422)
+passed the contract, visual, signing and publication gates. Tag and source.txt
+match 57f701827b30480fafe395415639c700a4e898e7. Verified the downloaded APK with aapt,
+apksigner and sha256sum. Code 69, existing certificate 908dbcec68db82d32d02e7a0ff2d6c704a45fbe62eea34824d362d9040a72c55,
+APK SHA-256 bbe167ed627009f7d6d6d0e2ad6c5dfaf2b5e76213c23b05317a59d9692cd70b.
+
+Earlier attempts exposed a reduced bay shift and a stale source-line
+comparison. 35cbeae restored the three-metre shift and tests against
+rendered tracks within half a rail width. d517f89 bounds additional docking
+clearance near stops after the route 200 failure. Placement median 34.1 ms
+failed once, then passed unchanged at 23.7 ms. 57f7018 waits for actual
+camera heading before signal projection. Inspected four local browser
+signal views in dist/beta15/signals.jpg. No device performance claim.
+Phase 3 remains open, including overlapping trams near (3,65) and (34,17).
