@@ -6223,3 +6223,24 @@ car/car samples 1994 to 1933 and bus/tram 3456 to 3310. Bus travel increased
 car/tram 7440 to 7656, inactive seconds 8282 to 8645. Junction clears fell
 8320 to 8276. No off-road samples. These mixed results need further review
 before Phase 3 can ship. No new release.
+
+#### Phase 3 one-way signal staging, 12 December 2026, 974ae1c
+
+Staged long trucks before transverse one-way lanes. The first setback
+failed the adjacent junction strip test. Capped the setback between
+junctions to preserve the existing approach sweep and upstream clearance.
+Added a route 72 regression covering the waiting semi, upstream claim
+release, bus clearance and truck resumption. Offline Chromium captures
+dist/truckline/final-{a,b,c,d}.png show the staged truck and crossing bus
+separate and the truck subsequently advancing. No page errors.
+
+The first final test and replay batches terminated with exit 143. Resumed
+unfinished checks and reran all four replays. All 108 Node workflow tests
+passed in dist/truckline/contracts. Four 300-second runs (0, 1, 5170, 8099)
+dist/corridor/truckline-*.json versus turnbus reduced car/bus overlap samples
+4197 to 3630 and car/tram 7656 to 7078. Car/car 1933 to 1876, bus/bus
+2789 to 2785, junction clears 8276 to 8343, zero off-road samples.
+Unique car/bus pairs rose 1736 to 1744. Bus/tram 3310 to 3325 and on-road
+holds >=60 seconds 143 to 157 remain regressions. Seed 0 still had 546
+opposing and 331 crossing car/bus samples. Phase 3 remains open for lane
+clearance and service delays. No release.
