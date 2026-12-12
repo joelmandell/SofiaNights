@@ -7012,3 +7012,22 @@ car/tram 5500 to 5447 and bus/bus 881 to 880. Car/car rose 654 to 669,
 bus/tram 2298 to 2314, car delay 47598 to 47836 seconds. Unchanged
 1425 departures, 148 long holds, zero off-road samples and 12.45s
 maximum tram hold. Still 22 N4 crossing samples near (2,64). No sign-off.
+
+### Phase 3 route 79 queue (cff25f2)
+
+Seed 5170 truck 107 held (82.63,20.99) with .108 tiles left to
+clear. The bus ahead needed the overlapping reservation to leave.
+The bus was .223 from road centre but only .078 from the truck lane.
+Checked lane offset before granting the truck entry. Original code
+failed the independent fixture. New test verifies reservation order,
+separation and both vehicles leaving. Inspected six Chromium frames
+of the isolated queue in dist/exitlane/view.jpg. All 108 contracts
+passed in dist/exitlane/contracts.
+
+Four 300s exitlane vs projfour runs removed six route 79 waits of
+108–189s. Total long bus holds 148 to 127, departures 1425 to 1447,
+car delay 47836 to 46015s, junctions cleared 8248 to 8506.
+Bus/tram samples 2314 to 1994, car/tram 5447 to 5382, tram/tram
+unchanged 4795. Car/car rose 669 to 780, car/bus 1008 to 1069 and
+bus/bus 880 to 896. No off-road samples. Mixed contacts and major
+queues near (50,70) remain unresolved. No phase sign-off.
