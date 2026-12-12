@@ -5276,3 +5276,17 @@ within one tile at s=2.2, including N981 and N982 sharing geometry.
 This placement bypasses traffic movement and cannot establish a natural
 collision. Investigate shared-shape spacing and junction entry before
 reconsidering the detour. The two reversals remain open on the phase branch.
+
+#### Startup spacing and persistent queue evidence (12 December 2026)
+
+Four spacing trials are documented in docs/phase-3-results.md. Local
+f637b8b passed startup clearance and test-traffic.js. Keep isolated.
+New tracked tools/replay-traffic.js ran 300 s on 5365ec1 and f637b8b
+(dist/headway/waits-base.json and waits-trial.json). Distinct bus pairs
+514 → 281, bus overlap samples 4753 → 2693. Distinct car/bus pairs
+282 → 197 but persistent car/bus samples 1487 → 1770. Car travel fell
+8028.63 → 6922.63 tiles. Junction waits rose 3493 → 4152 car-seconds,
+queues 7409 → 8044 and signals 2540 → 3212. Both versions strand car 41
+on osm:314726789:segment:0:forward for over 270 seconds and car 10 on
+osm:375682041:segment:0:forward for 264.9 seconds. Trace their blocking
+chains next. No runtime change or new release.

@@ -1,0 +1,59 @@
+'use strict';
+// Run the production modules against the same seeded city before and after
+// a routing change. Pair samples count persistent overlaps once per second.
+const {prefix,code}=require('./traffic-fixture-harness');
+const seconds=Number(process.argv[2]||300);
+if(!Number.isInteger(seconds)||seconds<1||seconds>3600)throw Error('Use 1–3600 seconds');
+const run=new Function('seconds',prefix+code+`
+const g=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
+Trams.fit(0,GRID);
+const totals={},pairs={},offRoad={car:0,bus:0},samples={car:0,bus:0};
+let maxStuck=0;
+const waitingSeconds={},longest=new Map();
+function sample(){
+ const rows=[];
+ function add(group,kind,id,p){
+  if(group!=='tram'){
+   samples[group]++;
+   if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))offRoad[group]++;
+  }
+  for(const other of rows){
+   const key=other.group+'-'+group;
+   if(!pairs[key]){pairs[key]=new Set();totals[key]=0;}
+   if(!Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p))continue;
+   totals[key]++;
+   const ids=[other.id,id];
+   if(group===other.group)ids.sort();
+   pairs[key].add(JSON.stringify(ids));
+  }
+  rows.push({group,kind,id,p});
+ }
+ for(const c of Drivers.fleet)add('car',c.kind,c.id,Drivers.place(c));
+ for(const b of Drivers.visibleBuses)add('bus',b.kind,b.id,Drivers.placeBus(b));
+ R.networkTrams.forEach((t,i)=>add('tram','tram',t.id||'tram:'+i,
+   {x:t.x,y:t.y,ang:Number.isFinite(t.ang)?t.ang:Math.atan2(t.dy,t.dx)}));
+}
+for(let step=0;step<seconds*20;step++){
+ Trams.update(.05);
+ R.networkTrams=Trams.list();
+ g.vt=(step+1)*.05;
+ Drivers.update(.05,R);
+ for(const c of Drivers.fleet){
+  if(!(c.stuck>0))continue;
+  const reason=c.waitReason||'unknown';
+  waitingSeconds[reason]=(waitingSeconds[reason]||0)+.05;
+  maxStuck=Math.max(maxStuck,c.stuck);
+  if((longest.get(c.id)?.seconds||0)<c.stuck){
+   longest.set(c.id,{id:c.id,seconds:c.stuck,reason,edge:c.e.id,at:g.vt});
+  }
+ }
+ if(step===0||(step+1)%20===0)sample();
+}
+return {seconds,snapshots:seconds+1,totals,
+ unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),
+ samples,offRoad,maxStuck,waitingSeconds,
+ longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,10),
+ throughput:Drivers.diagnostics().throughput};
+`);
+console.log(JSON.stringify(run(seconds),null,2));

@@ -412,3 +412,29 @@ and 9,156/9,156 bus samples were road-clear; the fixture retained 153 buses,
 lane coverage, crossing reservations and tram-junction checks. The initial
 127 bus/bus footprint overlaps and 83 unmatched bus return runs remain open.
 This is diagnostic progress, not a Phase 3 fix or release gate completion.
+
+### Shared-shape headways and junction clearance (12 December 2026)
+
+The interleaved trial assigned evenly spaced fractions per clipped source
+shape, then checked every departure against cars, buses, trams and nearby
+junctions. It started all 153 buses with no pair overlap and passed the
+traffic contract. In the historical 300 s fixture, car travel fell from
+7,941.98 to 7,311.46 tiles and car/bus samples rose from 1,504 to 2,208.
+
+Retaining the original clear positions before resolving conflicts still
+failed the traffic contract. At 59 seconds car 27 had waited 51.2 seconds
+for a junction on edge uid 2894 beside trolleybuses 3 and 4. Increasing the
+offset to 0.11 tile also failed the deadlock test. Reject both.
+
+The two-pass junction variant on local trial/junction-headway (f637b8b)
+also excludes initial positions close to junction events. It passes
+test-traffic.js and the trial's six startup checks, including reverse source
+order. It retains all 153 buses and 98 runs. It cannot ship yet.
+
+Use `node tools/replay-traffic.js 300` on both revisions to compare
+waiting, overlap persistence and unique pairs. The historical ignored
+fixture advances 6,001 steps and repeats the first signal time. The tracked
+tool uses 6,000 steps, with a snapshot after the first step and each whole
+second. Compare like fixtures only. These offline runs have no pedestrians,
+no live feed and no turn changes. A wait reason at the end of a long wait
+does not establish the cause across the entire interval.
