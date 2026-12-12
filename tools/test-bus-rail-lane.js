@@ -140,3 +140,27 @@ assert.equal(replacement.r,back);
 assert(replacement.distance>1&&replacement.fadeInRemaining===0,'new N4 departure stalled');
 console.log('Coach passing, following and parallel rail clearance passed');
 `)(require('node:assert/strict'));
+
+// A red signal on Praga Boulevard must hold line 8 outside the bend.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='8:shape:3m5mjx');
+const e=Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===2.1&&q.node.y===63.72);
+const vt=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(e.sig,e.dx,e.dy,i).red);
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(b,{s:e.s-1.25,bay:0,wait:0,stopProfileSpeed:b.v});
+const scene={g:{vt},networkTrams:[],nearPeds:()=>[]};
+for(let i=0;i<40;i++)Drivers.__tickOfflineBus(.05,scene);
+assert.equal(b.waitReason,'signal');
+assert(b.s>e.s-1.25&&b.s<e.s-.72);
+const pose=Drivers.placeBus(b);
+for(const route of Trams.routes)for(const path of route.paths){
+ const stop=path.stops.find(s=>s.n==='БУЛ. ПРАГА');
+ if(!stop)continue;
+ for(let i=-150;i<=150;i++){
+  const p=Trams.__pointAt(path,stop.s+i*.02,1);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,pose,'tram',{...p,ang:Math.atan2(p.dy,p.dx)}),'tram clipped line 8 at red');
+ }
+}
+`)(require('node:assert/strict'));

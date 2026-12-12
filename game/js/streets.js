@@ -582,6 +582,56 @@ const RailGeometry = (() => {
       paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
     }
   }
+  // Praga Boulevard. Match the shared diagonal despite staggered
+  // vertices on the approach and the exit around the platform.
+  function pragaTracks(){
+    const a=[2.25,64.25],b=[5,67.25],end=[10.75,73.75];
+    const chains=[[[2.25,63.25],[2.25,64],a,[5.5,67.5],[5.75,68.25],end],
+      [[2,63.75],a,b,[5.25,68],end],[[2,63.5],[2,64],[2.5,64.5],b],[[2.25,63.75],a],[[2.25,63.75],[2.25,64]]];
+    const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=edges.get(key);
+      if(!e||paired.has(key))return;
+      parts.set(key,{e,p,q});
+    }
+    // Fit a common arc to the quantized approach. Compress the short
+    // links along it so even the outer rail stays within the speed bound.
+    const cx=3.68,cy=63.52,r=1.5,angle=.73;
+    const dx=Math.sin(angle),dy=Math.cos(angle);
+    const start=[cx-r*dy,cy+r*dx];
+    function station([x,y]){
+      if(y===64.5)return .94;
+      if(y<=64.25)return (y-cy)*.87;
+      return r*angle+(x-start[0])*dx+(y-start[1])*dy;
+    }
+    const len=station(end);
+    function point(s,side){
+      const theta=Math.max(0,Math.min(angle,s/r)),d=s-r*theta;
+      const t=Math.min(1,(len-s)/2),f=t*t*(3-2*t);
+      const u=Math.max(0,Math.min(1,(s-r*angle)/2));
+      const radius=r+side*(.27-.08*u*u*(3-2*u))*f;
+      const x=cx-radius*Math.cos(theta)+d*Math.sin(theta);
+      const y=cy+radius*Math.sin(theta)+d*Math.cos(theta);
+      return [x+(1-f)*(end[0]-start[0]-(len-r*angle)*dx),
+              y+(1-f)*(end[1]-start[1]-(len-r*angle)*dy)];
+    }
+    fitBend(chains,parts,station,point,.27);
+    for(const key of parts.keys())paired.get(key).pairedTrack=true;
+    // Match incoming tracks to the same arc, including the route
+    // that skips the short link at the north end of the platform.
+    const entries=new Set(chains.map(c=>keyOf(c[0])));
+    entries.add(keyOf([2.25,64]));
+    for(const run of paired.values()){
+      if(run.bend)continue;
+      for(const end of [0,1]){
+        const p=end?run.e.b:run.e.a;
+        if(!entries.has(keyOf(p)))continue;
+        const a=point(station(p),Math.sign(run.e.dy)),b=point(station(p),-Math.sign(run.e.dy));
+        (run.joins??=[])[end]={x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,nx:(a[0]-b[0])/2,ny:(a[1]-b[1])/2};
+      }
+    }
+  }
   // Central Market Hall, lines 20–22. The two shapes split at
   // staggered points beyond the stop. Carry the paired approach
   // through the platform before easing back to each original branch.
@@ -745,6 +795,7 @@ const RailGeometry = (() => {
     palaceBend();
     marketTracks();
     throughRails();
+    pragaTracks();
     for(const run of paired.values())if(run.lead)approachBend(run);
     const raw=[];
     for(const e of sourceEdges()){
@@ -752,7 +803,7 @@ const RailGeometry = (() => {
       if(!run){raw.push([e.a,e.b]);continue;}
       if(run.bend){
         if(!run.from||!run.to)for(const {pts,bedShift} of run.bend){
-          for(let j=1;j<pts.length;j++)raw.push([pts[j-1],pts[j],false,bedShift]);
+          for(let j=1;j<pts.length;j++)raw.push([pts[j-1],pts[j],run.pairedTrack,bedShift]);
         }
         continue;
       }

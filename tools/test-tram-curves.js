@@ -69,6 +69,33 @@ for(const route of Trams.routes)for(const path of route.paths)for(const [i,track
  }
 }
 assert(checked.size>=8&&pairedSamples>1000);
+// Praga Boulevard: verify joins from both directions on every service,
+// including the short approach skipped by one of the line 1 shapes.
+const praga=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const stop=path.stops.find(s=>s.n==='БУЛ. ПРАГА');
+ if(!stop)continue;
+ praga.push({path,s:stop.s,dx:Trams.__pointAt(path,stop.s,1).dx});
+ for(let i=1;i<path.pts.length-1;i++){
+  const [x,y]=path.pts[i];
+  if(x>11||y<59||y>74)continue;
+  for(const dir of [-1,1]){
+   const a=Trams.__pointAt(path,path.cum[i]-.00001,dir),b=Trams.__pointAt(path,path.cum[i],dir);
+   assert(Math.hypot(a.x-b.x,a.y-b.y)<.001,'Praga approach discontinuity');
+  }
+ }
+}
+const outbound=praga.filter(p=>p.dx>0),inbound=praga.filter(p=>p.dx<0);
+assert.equal(outbound.length,3);
+assert.equal(inbound.length,5);
+for(const a of outbound)for(const b of inbound)for(let i=-80;i<180;i++){
+ const p=Trams.__pointAt(a.path,a.s+i*.05,1);
+ for(let j=-12;j<=12;j++){
+  const q=Trams.__pointAt(b.path,b.s-i*.05+j*.1,1);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',{...p,ang:Math.atan2(p.dy,p.dx)},
+   'tram',{...q,ang:Math.atan2(q.dy,q.dx)}),'Praga platform clearance');
+ }
+}
 // National Opera has one split shape opposite a single long edge.
 // Check both sides of the split against the other service at staggered positions.
 for(const id of ['TM20','TM22','TM56']){
