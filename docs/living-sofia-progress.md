@@ -5222,3 +5222,18 @@ poses and both joins. test-traffic.js passed with 9 network returns, 82
 unmatched runs and 0 off-road buses in 9,156 samples. Bus identities and
 boarding safety passed. Matched throughput and browser review for the new
 return remain pending. The 127 startup overlap baseline is still open.
+
+#### Line 7 replay and visual evidence (12 December 2026)
+
+Compared e4ab5ad and 8ed4889 in dist/edge-review/results.json over 300 s
+with identical seed. Bus/bus overlap samples fell from 5317 to 4778,
+car/bus from 1727 to 1504 and bus/tram from 848 to 836. These count
+persistent contacts repeatedly. No off-road poses in 28,896 candidate car
+and 44,439 bus samples. Past-line red samples stayed at 88. Throughput
+declined slightly from 7956.19 to 7941.98 car tiles and 1591 to 1586
+junctions cleared. Hold promotion pending further flow work. Six older
+network returns begin with near-opposite headings. Chromium mobile
+captures 0.png and 2.png show a solid bus on the road at two controlled
+positions with opacity 1 and no page errors. Still captures cannot exclude
+transient flicker. Material gift, manual walk input and live handoff
+contracts passed again. No change to the published beta.14.
