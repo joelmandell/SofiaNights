@@ -6645,3 +6645,26 @@ in dist/livegrade/view.jpg. All four 300s offline replay outputs identical
 to covered. Surface vs covered remains binary. Underground passenger
 access, different tunnel depths and mixed junction queues remain open.
 No phase sign-off or release.
+
+#### NDK passenger access, Phase 3 and 6 (ffe0912, 12 December 2026)
+
+Removed the fictional lake covering NDK. Protected both mapped stairways
+from placement and rival claims. Citizens walk down to the platform,
+wait for their service and walk to the door. Surface walkers cannot board
+through the roof. A blocked exit triggers a return via the other stairs.
+This covers one platform. Stair depth is illustrative and the passage
+is not a navigable first-person interior.
+
+All 108 contracts passed in dist/palace/contracts after resuming interrupted
+jobs. The line 5 fixture stages boarding and alighting separately and
+checks missed service and blocked stairs. Inspected six staged Chromium
+views in dist/palace/view.jpg showing approaches and descent, no page
+errors. A fresh d10844c save loaded and saved with only savedAt changed
+(dist/ndk/legacy.log). No Android run.
+
+Four 300s replays (0, 1, 5170, 8099, dist/corridor/palace-*.json)
+versus livegrade had zero off-road cars or buses and 139 vs 140 long
+on-road bus holds. Overlap samples increased for car/car 1174 to 1179,
+car/bus 1353 to 1362 and bus/bus 879 to 881. Car/tram dropped by one
+to 6723. Bus/tram and tram/tram unchanged. Mixed queues and contacts
+remain open. No phase sign-off or change to the published beta.14.
