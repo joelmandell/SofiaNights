@@ -5617,3 +5617,24 @@ startup, then a short queue by 2.5 seconds, no page errors. Initial
 fallback geometry still changes on model load. See docs/phase-3-results.md
 for four 300-second comparisons including regressions in distinct contacts.
 Further moving vehicle clearance and starvation work required. No release.
+
+### Phase 3 — N3 and short dead ends after a0f1222
+
+Seed 5170 car:31 turned onto a .289-tile dead end, reversed and held
+245700,308400 while waiting behind N3 for 292.85 s. Prefer an available
+through route on fallback when a spur cannot accommodate the vehicle and
+clearance. Preserve planned routes, board exits and sole options.
+The new test also reproduced contact at 5.35 s before the stop line.
+Check the projected car footprint against a coach holding the junction.
+The 20 s fixture now clears both actors, with no contact from t4.
+Chromium dist/n3/review.jpg shows the car waiting for the bus rear and
+turning onto edge 1273 by t9. No page errors.
+
+Traffic, junction exit, dead-end queue, bus startup, crossings, green
+windows and signals passed. Four 300 s runs vs a0f1222 reduced car/bus
+samples 6337 → 5313, car/car 2646 → 2344 and bus/bus 12232 → 12166.
+Junction clears rose 7143 → 7293. Car/tram increased 9300 → 9573 and
+bus/tram 3156 → 3201. Distinct car/bus pairs increased 1304 → 1377.
+Zero sampled off-road poses. Remaining seed 5170 worst wait 272.6 s.
+Replays preceded a defensive guard for actors without route points.
+Phase 3 remains open.

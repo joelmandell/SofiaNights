@@ -712,7 +712,13 @@ const Drivers = (() => {
     // A legal U-turn is preferable to a teleport at a two-way dead end.
     if(!opts.length)return here.out.includes(back)&&legalTurn(c.e,back,c.kind)?back:null;
     c.choice=(c.choice||0)+1;const want=hashUnit((c.seed||0)+c.choice*7919);let best=null,bestScore=-Infinity;
+    // A short spur cannot fit the car beyond the upstream reservation
+    // before it must reverse. Prefer a through street for unplanned trips.
+    const shortLimit=2*VehicleGeometry.size(c.kind).l+.22;
+    const through=e=>e.b.out.some(out=>out!==e.twin&&legalTurn(e,out,c.kind));
+    const preferThrough=opts.length>1&&opts.some(e=>e.len<shortLimit)&&opts.some(through);
     for(const e of opts){
+      if(preferThrough&&e.len<shortLimit&&!boardEdge(e.b)&&!through(e))continue;
       const dot=e.dx*c.e.dx+e.dy*c.e.dy;
       const random=hashUnit((c.seed||0)+c.choice*104729+Math.round(e.b.x*1000));
       const progress=c.goal?Math.hypot(here.x-c.goal.x,here.y-c.goal.y)-Math.hypot(e.b.x-c.goal.x,e.b.y-c.goal.y):0;
@@ -1220,6 +1226,17 @@ const Drivers = (() => {
         let advance=Math.max(0,Math.min(room,c.speed*step));
         if(advance>0&&pedestrianClaimBlocksVehicle(c,c.kind,pose,advance)){
           advance=0;c.waitReason='crossing';c.braking=true;
+        }
+        // A turning coach may still sweep across the approach before the
+        // nominal stop line. Yield to its actual rear until it clears.
+        if(advance>0&&beforeLine&&remain<body+.55&&e.b.junction){
+          const leader=activeJunction(junctionId(e.b))?.actor;
+          if(leader?.r?.pts&&!leader.retired){
+            const projected=place({...c,s:c.s+advance});
+            if(vehicleFootprintsOverlap(c.kind,projected,leader.kind,placeBus(leader),.025)){
+              advance=0;c.waitReason='junction';c.braking=true;
+            }
+          }
         }
         const beforeTrain=advance,trainSafe=tramClearance(c.kind,pose,advance,R,d=>place({...c,s:Math.min(e.len,c.s+d)}));
         if(trainSafe<advance){advance=trainSafe;c.waitReason='tram';c.braking=true;}
