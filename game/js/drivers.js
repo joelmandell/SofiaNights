@@ -382,8 +382,12 @@ const Drivers = (() => {
             halfWidth:width/2+dim.w+dim.l*sin,pad:bend+.005};
           // The axle bound covers this path only. Keep the broad test
           // when a return leg or extended rail approach is involved.
-          if(path.entryAngle==null&&path.exitAngle==null&&high<path.len&&(!event.sig||typeof RailGeometry==='undefined'||Math.max(event.setback||0,railSetback(event))+dim.l<=.55))
+          if(path.entryAngle==null&&path.exitAngle==null&&high<path.len&&(!event.sig||typeof RailGeometry==='undefined'||Math.max(event.setback||0,railSetback(event))+dim.l<=.55)){
             movement.coachSweep=movement.coach;
+            // The rectangle already fits straight approaches. Only
+            // retain the route pieces when the bend adds padding.
+            if(bend>.01)movement.coachPath={points,angle,width,dim};
+          }
         }
       }
       return sweepCacheSet(cache,actor.kind,movement);
@@ -423,6 +427,25 @@ const Drivers = (() => {
     if(a.poses||b.poses){const v=a.poses?a:b,p=a.poses?b:a;return v.poses.some(q=>p.segments.some(segment=>segmentHitsBox(segment,q,v,p.radius)));}
     return a.segments.some(q=>b.segments.some(r=>segmentDistance(q,r)<=a.radius+b.radius));
   }
+  // Project the whole coach path onto the departing tram's axis.
+  // Projection is linear on each route segment. Bound every heading
+  // within the axle cone and every offset from centreline to kerb.
+  function coachFront(movement,dx,dy){
+    const {points,angle,width,dim}=movement.coachPath;
+    let front=-Infinity;
+    for(const segment of points)for(const p of segment)front=Math.max(front,p.x*dx+p.y*dy);
+    const delta=Math.atan2(dy,dx)-movement.coach.ang;
+    // The projected extent is the maximum over the four corners.
+    // Each corner traces an arc, with its maximum at an endpoint or
+    // where the radial vector aligns with the projection axis.
+    let extent=0;
+    for(const x of [-dim.l,dim.l])for(const y of [-dim.w,dim.w+width]){
+      const a=delta-Math.atan2(y,x);
+      const turn=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));
+      extent=Math.max(extent,Math.hypot(x,y)*Math.cos(Math.max(0,turn-angle)));
+    }
+    return front+extent+.005;
+  }
   function tramConflictsMovement(node,movement,R,clearSeconds=Infinity){
     if(!R?.networkTrams?.length)return false;
     const tramSize=VehicleGeometry.size('tram'),reach=Math.hypot(tramSize.l,tramSize.w);
@@ -450,6 +473,8 @@ const Drivers = (() => {
         const across=Math.abs(Math.sin(coach.ang-pose.ang));
         const extent=coach.halfLength*Math.abs(Math.cos(coach.ang-pose.ang))+coach.halfWidth*across;
         if(along>extent+coach.pad+tramSize.l+.06)continue;
+        if(movement.coachPath&&tram.x*tram.dx+tram.y*tram.dy>
+           coachFront(movement,tram.dx,tram.dy)+tramSize.l+.06)continue;
       }
       if(coach&&tram.stopped&&Number.isFinite(tram.dwellRemaining)&&tram.dwellRemaining>=clearSeconds&&Math.abs(Math.cos(coach.ang-pose.ang))<.5){
         if(boxesOverlap(coach,coach,pose,shape))return true;

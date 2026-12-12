@@ -237,3 +237,47 @@ for(const b of Drivers.buses){
 }
 assert.equal(lines.size,6);
 `)(assert);
+
+// Route 94 turns across TM34 at two adjacent junctions. The tram rear
+// clears the curved route before it clears the outer rectangular bound.
+new Function('assert',prefix+code.replace('__busRoutes:', '__front:coachFront,__busRoutes:')+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const b=Drivers.buses.find(b=>b.r.id==='94:shape:2yp6hu');
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM34:0:2');
+Trams.__fleet().splice(0,Trams.__fleet().length,tr);
+Drivers.buses.splice(0,Drivers.buses.length,b);
+const line=25.017494505469322;
+Object.assign(b,{r:b.r.returnPath,s:line,bay:0,wait:0,stopProfileSpeed:b.v});
+Object.assign(tr,{s:29.78,dir:-1,dwell:0,bodySign:1});
+const tram=Trams.list()[0];
+const events=Drivers.__busJunctionEvents(b.r).filter(e=>e.s>25.4&&e.s<26);
+assert.equal(events.length,2);
+for(const event of events){
+ const m=Drivers.__vehicleMovement(b,event.node,event);
+ const {l,w}=VehicleGeometry.size(b.kind);
+ for(let i=0;i<=111;i++)for(const bay of [0,.5,1]){
+  const p=Drivers.placeBus({...b,s:event.s-.55+i*.01,bay});
+  for(let j=0;j<24;j++){
+   const dx=Math.cos(j*Math.PI/12),dy=Math.sin(j*Math.PI/12);
+   const furthest=p.x*dx+p.y*dy+l*Math.abs(p.ux*dx+p.uy*dy)+w*Math.abs(p.ux*dy-p.uy*dx);
+   assert(furthest<=Drivers.__front(m,dx,dy),'route 94 corner outside clearance');
+  }
+ }
+}
+const R={g:{vt:3},networkTrams:[{...tram,source:'live'}],nearPeds:()=>[]};
+Drivers.__tickOfflineBus(.05,R);
+assert.equal(b.s,line);
+assert.equal(b.waitReason,'rail-crossing');
+for(let i=0;i<55;i++){
+ R.g.vt=3.05+i*.05;
+ R.networkTrams=Trams.list();
+ const before=b.s;
+ Drivers.__tickOfflineBus(.05,R);
+ assert(b.s>before,'route 94 held behind a cleared tram');
+ const t=R.networkTrams[0];
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'tram',{...t,ang:Math.atan2(t.dy,t.dx)},.06));
+ Trams.update(.05);
+}
+assert(b.s>events[1].s+.56);
+`)(assert);
