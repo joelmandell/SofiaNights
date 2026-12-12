@@ -5237,3 +5237,21 @@ captures 0.png and 2.png show a solid bus on the road at two controlled
 positions with opacity 1 and no page errors. Still captures cannot exclude
 transient flicker. Material gift, manual walk input and live handoff
 contracts passed again. No change to the published beta.14.
+
+#### Short terminal joins on four runs (12 December 2026)
+
+Lines 2, 5, 6 and 8 were doubling back to the nearest node. The new
+departure skips that node only when the existing directed bus connector
+and clearance checks accept the shortcut. The edge-return test passed
+1,804 departure poses (position, heading, forward progress, clearance)
+and 2,192 line 7 poses. Traffic, bus signals and boarding safety passed.
+Mobile Chromium controlled line 2 poses in dist/direct/0.png and 0.2.png
+show a solid bus beside the tramway, with a nearby route 13 tram in the
+second capture. No page errors. These stills do not verify moving clearance.
+
+Matched 300 s replay against 32a1b8c (dist/direct/results.json) retained
+7941.98 car tiles and 1586 junctions cleared. Bus/bus contact samples
+4778 → 4775 and bus/tram 836 → 834, other categories unchanged, zero
+sampled off-road poses. Two near-reversals on lines 5 and 94 at (68.236,
+50.058) still need a directed detour. The local connector rejected the
+shortcut there. Startup overlaps and the earlier flow deficit remain open.

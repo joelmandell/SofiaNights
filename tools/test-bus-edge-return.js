@@ -26,5 +26,25 @@ for(const r of [service,back]){
  assert(Math.hypot(a.x-b.x,a.y-b.y)<.01,'terminal position jump');
  assert(Math.cos(a.ang-b.ang)>.9999,'terminal reversal');
 }
+const departures=Drivers.__busRoutes().filter(r=>r.returnPath?.directDeparture);
+assert.deepEqual(departures.map(r=>String(r.num)).sort(),['2','5','6','8']);
+for(const run of departures){
+ const next=run.returnPath,vehicle=Drivers.buses.find(b=>b.r===run);
+ assert.deepEqual(run.pts.at(-1),next.pts[0]);
+ assert(Drivers.__legalBusConnector(next.pts[0],next.pts[1]));
+ let last;
+ for(let i=-125;i<=325;i++){
+  const p=Drivers.placeBus({...vehicle,r:i<0?run:next,s:i<0?run.len+i*.001:i*.001});
+  assert(VehicleGeometry.roadClear('bus',p.x,p.y,p.ang),run.id+' departure left road');
+  if(last){
+   const dx=p.x-last.x,dy=p.y-last.y;
+   assert(Math.hypot(dx,dy)<.002,run.id+' lateral jump');
+   assert(Math.cos(p.ang-last.ang)>.9999,run.id+' reversed heading');
+   assert(dx*p.ux+dy*p.uy>=0,run.id+' moved backward');
+  }
+  last=p;
+ }
+}
+console.log('Continuous direct departures passed',departures.length,'runs');
 console.log('Line 7 partial edge return passed',samples,'poses');
 `)(assert);

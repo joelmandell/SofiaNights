@@ -1410,6 +1410,19 @@ const Drivers = (() => {
     pts.push(to);
     const compact=pts.filter((p,i)=>!i||Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1])>1e-5);
     if(compact.length<2||polyLen(compact)>Math.max(14,path.len*2.5))return null;
+    // A terminal can lie just beyond its nearest node. Avoid backtracking
+    // to that node when the outgoing road admits a short direct join.
+    let directDeparture=false;
+    if(!partialEdge&&compact.length>3&&path.pts.length>2){
+      const a=path.pts.at(-2),b=compact[1],c=compact[2];
+      const dx=from[0]-a[0],dy=from[1]-a[1];
+      const alignment=q=>(dx*(q[0]-from[0])+dy*(q[1]-from[1]))/
+        (Math.hypot(dx,dy)*Math.hypot(q[0]-from[0],q[1]-from[1]));
+      if(alignment(b)<-.95&&alignment(c)>-.6&&legalBusConnector(from,c)){
+        compact.splice(1,1);
+        directDeparture=true;
+      }
+    }
     if(partialEdge){
       const points=[path.pts.at(-2),...compact,path.pts[1]];
       for(let i=1;i<points.length-1;i++){
@@ -1426,7 +1439,7 @@ const Drivers = (() => {
     const project=(x,y)=>{let at=0,best={d:Infinity,s:0};for(let i=1;i<compact.length;i++){const a=compact[i-1],b=compact[i],l=cum[i]-cum[i-1],dx=(b[0]-a[0])/l,dy=(b[1]-a[1])/l,t=Math.max(0,Math.min(l,(x-a[0])*dx+(y-a[1])*dy)),d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(d<best.d)best={d,s:at+t};at+=l;}return best;};
     const stops=path.stops.map(st=>{const q=project(st.x,st.y);return q.d<.8?{s:q.s,x:st.x,y:st.y}:null;}).filter(Boolean).sort((a,b)=>a.s-b.s);
     const lights=[];for(const sig of signals){const q=project(sig.x,sig.y);if(q.d<.4&&q.s>.25&&q.s<cum.at(-1)-.25){const i=cum.findIndex(s=>s>=q.s),a=compact[Math.max(0,i-1)],b=compact[Math.min(compact.length-1,i)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;lights.push({...q,dx:(b[0]-a[0])/l,dy:(b[1]-a[1])/l,sig});}}
-    return {id:`${path.id}:network-return`,num:path.num,kind:path.kind,pts:compact,len:cum.at(-1),cum,stops,lights,returnPath:path,networkReturn:true,partialEdge};
+    return {id:`${path.id}:network-return`,num:path.num,kind:path.kind,pts:compact,len:cum.at(-1),cum,stops,lights,returnPath:path,networkReturn:true,partialEdge,directDeparture};
   }
   // Bundled bus relations lack source IDs. Fingerprint ordered source
   // geometry and the clipped run, independent of array order and labels.
@@ -1506,8 +1519,9 @@ const Drivers = (() => {
       const network=busNetworkReturn(path);
       if(network){
         path.returnPath=network;network.returnPath=path;
-        if(network.partialEdge){
+        if(network.partialEdge||network.directDeparture){
           for(const incoming of [path,network]){
+            if(network.directDeparture&&incoming===network)continue;
             const outgoing=incoming.returnPath;
             const a=incoming.pts.at(-2),b=incoming.pts.at(-1),c=outgoing.pts[1];
             const before=Math.atan2(b[1]-a[1],b[0]-a[0]),after=Math.atan2(c[1]-b[1],c[0]-b[0]);
