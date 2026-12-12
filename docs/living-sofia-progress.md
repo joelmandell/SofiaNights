@@ -5505,3 +5505,12 @@ dist/slots cleared starting overlaps but blocked a trolleybus 2 return
 in test-traffic.js. Four-seed bus/bus samples fell 18484 → 12662 while
 car/bus rose 5625 → 7540. Rejected. A second trial in dist/approach
 reserves space around terminals and passed the startup and traffic tests.
+
+Four-seed results for dist/approach vs dd22255: 31964 vs 31430 tiles
+travelled, 6432 vs 6132 junctions cleared and 11173 vs 18484 bus/bus
+samples, but 3651 vs 2807 car/car, 6591 vs 5625 car/bus and 3529 vs
+3194 bus/tram. Adding the short-edge follower check in dist/approach-follow
+passed test-traffic.js and reduced car/car samples to 1930 but raised
+car/bus to 7164 and reduced travel to 26942. No sampled off-road poses.
+Neither candidate shipped. Data in dist/corridor/{approach,apfollow}-*.json.
+Investigate persistent cross-mode queues before further placement changes.
