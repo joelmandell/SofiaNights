@@ -162,8 +162,7 @@ const SofiaAssets = (() => {
 
     const {style,h}=q,m=facadeMetrics(h);
     const x0=-q.w/2,x1=q.w/2,z0=-q.d/2-.08,z1=q.d/2-.08;
-    // The following geometry is the former WebGL storefront recipe, now
-    // consumed unchanged by both the city renderer and the board painter.
+    // The board and WebGL street share the same storefront geometry.
     {const w=q.w,d=q.d;
     const wall=rgb(style.wall),roof=rgb(style.roof),trim=rgb(style.trim),stripe=rgb(style.stripe),glass=rgb('#384956');
     box(-w*.54,-d*.61-.08,w*.54,d*.5+.15,.005,.025,rgb('#bcb7aa'),false);
@@ -195,6 +194,42 @@ const SofiaAssets = (() => {
       const slope=m.canopyAttach-m.canopyLower,len=Math.hypot(.145,slope);
       quad([a,m.canopyAttach,z1+.015],[c,m.canopyAttach,z1+.015],[c,m.canopyLower,z1+.16],[a,m.canopyLower,z1+.16],[0,.145/len,slope/len],col);
       box(a,z1+.15,c,z1+.165,m.canopyLower-.015,m.canopyLower,col,false);
+    }
+    // Deep side displays, window surrounds and a stone kick plate.
+    const iron=rgb('#384047'),brass=rgb('#c39861'),stone=rgb('#928778');
+    for(const side of [-1,1]){
+      const wallX=side*w/2;
+      const panel=(l,r,b,t,offset,col,em=0)=>{
+        const x=wallX+side*offset;
+        quad([x,b,l],[x,b,r],[x,t,r],[x,t,l],[side,0,0],col,em);
+      };
+      panel(z0,z1,.025,.085,.003,stone);
+      const n=kind==='cafe'?1:2;
+      for(let j=0;j<n;j++){
+        const mid=z0+d*(j+.5)/n,l=mid-d*.31/n,r=mid+d*.31/n;
+        panel(l-.013,r+.013,.105,.32,.005,trim);
+        panel(l,r,.12,.305,.009,glass,.18);
+        panel(l,r,.24,.25,.013,stripe);
+        panel(mid-.006,mid+.006,.12,.305,.015,trim);
+        box(Math.min(wallX,wallX+side*.025),l-.022,Math.max(wallX,wallX+side*.025),r+.022,.097,.113,stone);
+      }
+      const x=side*(w*.5-.021);
+      box(x-.012,z1,x+.012,z1+.029,.025,h-.018,shade(wall,.77));
+      box(x-.016,z1+.029,x+.016,z1+.053,.214,.275,iron);
+      front(x-.011,x+.011,.223,.266,rgb('#f9d085'),.68,.055);
+    }
+    for(const y of [.17,.245])front(a,c,y,y+.008,brass,0,.041);
+    front(door-.068,door+.068,.047,.09,iron,0,.03);
+    front(door-.068,door+.068,.251,.26,stripe,0,.032);
+    for(const x of [door-.072,door+.072])front(x-.005,x+.005,.025,.30,brass,0,.033);
+    if(style.shape==='flat'){
+      box(x0+.035,z0+.03,x1-.035,z0+.054,h+.055,h+.09,stone);
+      box(x0+.035,z1-.054,x1-.035,z1-.03,h+.055,h+.09,stone);
+      for(const x of [x0+.035,x1-.059])box(x,z0+.054,x+.024,z1-.054,h+.055,h+.09,stone);
+      box(-.12,z0+.11,.12,z0+.24,h+.055,h+.13,iron);
+      for(let i=0;i<6;i++)box(-.1,z0+.12+i*.018,.1,z0+.13+i*.018,h+.13,h+.135,stone);
+    }else if(style.shape==='gable'){
+      box(x0-.045,-.094,x1+.045,-.066,h+.225,h+.24,shade(roof,.77));
     }
     // Sign panel sits above awning; separate textured lettering emitted each frame.
     box(x0+.035,z1+.008,x1-.035,z1+.035,h-.105,h-.012,trim,false,.15);

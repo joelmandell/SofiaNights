@@ -1,0 +1,28 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const source=fs.readFileSync(__dirname+'/../game/js/render3d.js','utf8');
+const section=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
+const emit=Function('let out;'+section('  const rgb =','  const shade =')+
+ section('  const shade =','\n')+section('  function tri(a,','  function box(')+
+ section('  const GLASS =','\n')+section('  function outerBuilding(','  function drawOuter(')+
+ ';return (row,near=true,trim=false)=>{out=[];outerBuilding(row,near,trim);return out}')();
+const house=[2,0,0,15,0,15,10,0,10],block=[6,0,0,40,0,40,12,0,12];
+const court=[2,0,0,15,0,15,5,5,5,5,15,0,15];
+function check(row){
+ const near=emit(row),far=emit(row,false),trim=emit(row,true,true);
+ assert(near.length>far.length&&trim.length>0);
+ assert.deepEqual(emit(row),near);
+ for(const a of [near,far,trim]){
+  assert.equal(a.length%30,0);
+  assert(a.every(Number.isFinite));
+  for(let i=0;i<a.length;i+=10)assert(Math.abs(Math.hypot(...a.slice(i+3,i+6))-1)<1e-6);
+ }
+ const top=a=>Math.max(...a.filter((_,i)=>i%10===1));
+ assert.equal(top(near),top(far));
+ return top(near);
+}
+assert(check(house)>.25);
+assert.equal(check(block),.75);
+assert.equal(check(court),.25);
+assert(emit(block,true,true).length/30<1500);
+console.log('Exterior roof, courtyard, facade LOD and trim contracts passed');

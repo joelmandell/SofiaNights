@@ -1464,6 +1464,11 @@ const Sofia3D = (() => {
     park: { roof: 'none' },
     tree: { roof: 'none' },
     bench: { roof: 'none' },
+    lamp: { roof: 'none' }, tramstop: { roof: 'none' },
+    garden: { roof: 'none' }, flowerbed: { roof: 'none' },
+    pond: { roof: 'none' }, square: { roof: 'none' },
+    playground: { roof: 'none' }, rosealley: { roof: 'none' },
+    borisovagarden: { roof: 'none' },
     statue: { roof: 'none' },
     fountain: { roof: 'none' },
     mineralbath: { roof: 'flat', wall: '#e8dcc6', roofc: '#8a8071', floors: true },
@@ -1979,7 +1984,7 @@ const Sofia3D = (() => {
       } else if (b.art === 'statue' || defn.art === 'statue') {
         box(cx - .16, cz - .16, cx + .16, cz + .16, 0, .3, rgb('#b9b3a6'), false);
         box(cx - .07, cz - .07, cx + .07, cz + .07, .3, .62, rgb('#6d7a6a'), false);
-      } else if (b.art === 'fountain' || defn.art === 'fountain' || b.art === 'mineralfountain') {
+      } else if (b.art === 'fountain' || defn.art === 'fountain' || kind === 'mineralfountain') {
         parkAsset('fountain',b.variant,cx,cz);
       } else {
         box(cx - .3, cz - .2, cx + .3, cz + .2, 0, Math.max(.16, h * .4), pal.wall, false);
@@ -2878,32 +2883,104 @@ const Sofia3D = (() => {
     }).finally(()=>{loadingOuter=false;});
   }
   const outerBuffers=new Map();
-  function outerBuilding(p,detail){
-    const h=p[0]*.125,points=[],seed=Math.abs(p[1]*31+p[2]);
-    const paint=rgb(['#ceb9a1','#c4bcb0','#b1bec3','#d5c9ad','#beb1a8'][seed%5]);
-    const roof=rgb(h<.5?'#995748':'#868b91');
+  // Near-field trim is batched separately from the 24-tile terrain.
+  // Keep the source polygon and floor count authoritative for every LOD.
+  const outerTrim=new Map();
+  function outerBuilding(p,detail,trimOnly=false){
+    const floors=p[0],h=floors*.125,points=[],seed=Math.abs(p[1]*31+p[2]);
+    const paint=rgb(['#ecd6aa','#d9c7bc','#b8cbd0','#e3dfcc','#c6b7a3','#e6b39a','#c5cabb'][seed%7]);
+    const accent=rgb(['#a95f44','#537d80','#817166','#ba8740','#6c808e'][seed%5]);
+    const roof=rgb(h<.5?['#a75740','#894439','#b56847'][seed%3]:'#80888e');
+    const skyGlass=rgb('#536d7a'),trim=mix(paint,[1,.98,.91],.59),base=shade(paint,.62),iron=rgb('#414b51');
+    const turn=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+    let longest=0,entry=0;
+    for(let i=1;i<p.length;i+=2){
+      const j=i+2<p.length?i+2:1;
+      const len=Math.hypot(p[j]-p[i],p[j+1]-p[i+1]);
+      if(len>longest){longest=len;entry=i;}
+    }
     for(let i=1;i<p.length;i+=2){
       const x=48+p[i]/25,z=48+p[i+1]/25;
       const j=i+2<p.length?i+2:1,dx=(p[j]-p[i])/25,dz=(p[j+1]-p[i+1])/25;
       const len=Math.hypot(dx,dz);
       if(!len)continue;
       points.push([x,h,z]);
-      const nx=dz/len,nz=-dx/len;
+      const nx=dz/len,nz=-dx/len,normal=[nx,0,nz];
+      const at=(u,y,d)=>[x+dx*u+nx*d,y,z+dz*u+nz*d];
       function face(lo,hi,y0,y1,d,col,em){
-        const at=(u,y)=>[x+dx*u+nx*d,y,z+dz*u+nz*d];
-        quad(at(lo,y0),at(lo,y1),at(hi,y1),at(hi,y0),[nx,0,nz],col,em);
+        quad(at(lo,y0,d),at(lo,y1,d),at(hi,y1,d),at(hi,y0,d),normal,col,em);
       }
-      face(0,1,0,h,0,paint);
-      if(detail&&len>.13){
-        const count=Math.ceil(len/.21);
-        for(let floor=0;floor<p[0];floor++)for(let n=0;n<count;n++){
-          const lit=(floor*13+n*7+seed)%9===0;
-          face((n+.23)/count,(n+.77)/count,floor*.125+.038,floor*.125+.097,.004,lit?GLASS_LIT:GLASS,lit?.35:0);
+      function ledge(l,r,y,d,col){
+        quad(at(l,y,0),at(r,y,0),at(r,y,d),at(l,y,d),[0,1,0],col);
+        face(l,r,y-.006,y,d,shade(col,.76));
+      }
+      if(!trimOnly){
+        if(!detail)face(0,1,0,h,0,paint);
+        else{
+          face(0,1,0,.026,0,base);
+          face(0,1,.026,h-.012,0,paint);
+          face(0,1,h-.012,h,0,floors<4?shade(roof,.64):trim);
+        }
+      }else if(len>.13){
+        ledge(0,1,h,.012,trim);
+        if(floors>2)ledge(0,1,.124,.009,base);
+      }
+      if(!detail||len<=.13)continue;
+      const count=Math.ceil(len/.21);
+      for(let floor=0;floor<floors;floor++)for(let n=0;n<count;n++){
+        const key=seed+i*17+floor*13+n*7,lit=key%9<2;
+        const door=floor===0&&i===entry&&n===Math.floor(count/2)&&len>.22;
+        const l=(n+.23)/count,r=(n+.77)/count,c=(l+r)/2;
+        const y=floor*.125,b=y+(door?.004:.038),t=y+.097;
+        if(!trimOnly){
+          const glass=key%3===0?skyGlass:GLASS;
+          face(l,r,b,t,.004,door?iron:lit?mix(glass,GLASS_LIT,.38):glass,lit?.38:0);
+          continue;
+        }
+        if(floor>=12)continue;
+        if(door){
+          face(l+.004/len,r-.004/len,.038,.088,.007,rgb('#65818b'),.17);
+          ledge(l-.02/count,r+.02/count,.105,.032,accent);
+        }else{
+          if(key%4===0)face(l,r,t-.021,t,.007,shade(trim,.76));
+          ledge(l-.035/count,r+.035/count,b,.012,trim);
+        }
+        face(c-.002/len,c+.002/len,b,t,.009,door?iron:trim);
+        if(floor>0&&floors>=3&&n%3===seed%3&&count>=3){
+          const a=(n+.1)/count,bx=(n+.9)/count;
+          face(a,bx,y+.006,y+.108,.002,accent);
+          ledge(a,bx,y+.018,.038,trim);
+          face(a,bx,y+.018,y+.046,.038,key%2?base:accent);
+          face(a,bx,y+.046,y+.051,.038,iron);
+          for(const u of [a,bx]){
+            const s=u===a?-1:1;
+            quad(at(u,y+.012,0),at(u,y+.051,0),at(u,y+.051,.038),at(u,y+.012,.038),
+              [s*dx/len,0,s*dz/len],shade(accent,.76));
+          }
         }
       }
     }
+    if(trimOnly)return;
+    // A low hipped roof fits entirely inside a convex four-sided house.
+    // The ridge follows the long axis. Never bridge a concave courtyard.
+    if(floors<=3&&points.length===4&&longest<=32&&
+       points.every((a,i)=>turn(a,points[(i+1)%4],points[(i+2)%4])>.008)){
+      const length=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
+      if(length(points[0],points[1])<length(points[1],points[2]))points.push(points.shift());
+      const [a,b,c,d]=points,span=Math.min(length(a,d),length(b,c));
+      const mid=(p,q)=>[(p[0]+q[0])/2,h+Math.min(.11,span*.24),(p[2]+q[2])/2];
+      const left=mid(a,d),right=mid(b,c),inset=Math.min(.38,span*.36/length(left,right));
+      const u=mix(left,right,inset),v=mix(right,left,inset);
+      function slope(a,b,c,col){
+        const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],i=c[0]-a[0],j=c[1]-a[1],k=c[2]-a[2];
+        const n=[y*k-z*j,z*i-x*k,x*j-y*i];
+        tri(a,b,c,shade(n,1/Math.hypot(...n)),col);
+      }
+      slope(a,u,b,roof);slope(u,v,b,roof);slope(b,v,c,shade(roof,.89));
+      slope(c,v,d,roof);slope(v,u,d,roof);slope(d,u,a,shade(roof,.89));
+      return;
+    }
     // Clip convex ears so concave courtyards stay open.
-    const turn=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
     while(points.length>=3){
       let cut=false;
       for(let i=0;i<points.length;i++){
@@ -2919,7 +2996,7 @@ const Sofia3D = (() => {
     }
   }
   function drawOuter(){
-    const keep=new Set();
+    const keep=new Set(),trimKeys=new Set();
     outerNetwork.nearby(cam.tx,cam.tz,firstPerson()?110:cam.dist*1.25+12,(key,x,z,segments)=>{
       const near=Math.hypot(x+12-cam.tx,z+12-cam.tz)<32;
       keep.add(key);
@@ -2960,7 +3037,34 @@ const Sofia3D = (() => {
         outerBuffers.set(key,c);
       }
       bind(c.buf,c.n);
+      if(!near||(!firstPerson()&&cam.dist>24))return;
+      // Four-tile groups avoid rebuilding an entire district as the
+      // walker moves. Hysteresis keeps trim stable near a group boundary.
+      if(!c.groups){
+        c.groups=new Map();
+        for(const p of outerNetwork.buildings[key]||[]){
+          const x=4*Math.floor((48+p[1]/25)/4)+2,z=4*Math.floor((48+p[2]/25)/4)+2;
+          const id=key+'|'+x+','+z;
+          if(!c.groups.has(id))c.groups.set(id,{x,z,rows:[]});
+          c.groups.get(id).rows.push(p);
+        }
+      }
+      for(const [id,g] of c.groups){
+        let t=outerTrim.get(id);
+        if(Math.hypot(g.x-cam.tx,g.z-cam.tz)>(t?11:9))continue;
+        trimKeys.add(id);
+        if(!t){
+          const saved=out;out=[];t={};
+          for(const row of g.rows)outerBuilding(row,true,true);
+          uploadLayer(out,t,'v');out=saved;t.f=null;
+          outerTrim.set(id,t);
+        }
+        if(t.n)bind(t.buf,t.n);
+      }
     });
+    for(const [id,t] of outerTrim)if(!trimKeys.has(id)){
+      gl.deleteBuffer(t.buf);outerTrim.delete(id);
+    }
     for(const [key,c] of outerBuffers)if(!keep.has(key)){
       gl.deleteBuffer(c.buf);outerBuffers.delete(key);
     }
@@ -5995,6 +6099,8 @@ const Sofia3D = (() => {
   function stop() {
     if(gl&&!gl.isContextLost())for(const c of outerBuffers.values())gl.deleteBuffer(c.buf);
     outerBuffers.clear();
+    if(gl&&!gl.isContextLost())for(const t of outerTrim.values())gl.deleteBuffer(t.buf);
+    outerTrim.clear();
     exitFirstPerson();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;lastFrameT=0;

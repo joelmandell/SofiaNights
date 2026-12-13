@@ -121,21 +121,48 @@ const SofiaHomes=(()=>{
      if(detail)front(cx-ww*.58,cx+ww*.58,y0-.012,y0+wh+.012,z1+.003,trim);
      front(cx-ww*.44,cx+ww*.44,y0,y0+wh,z1+.005,glass,((j+fl)%3===0)?.28:.03);
      if(detail){
+      const k=(j*31+fl*17+variantIndex(variant)*7)%11;
+      if(floors<=4){
+       box(cx-ww*.61,z1,cx+ww*.61,z1+.026,y0-.017,y0-.004,dark,trim);
+       front(cx-ww*.44,cx+ww*.44,y0+wh*.65,y0+wh*.65+.007,z1+.009,trim);
+       if(k%3===0)front(cx-ww*.42,cx-ww*.20,y0,y0+wh,z1+.006,shade(wall,.81));
+      }
       front(cx-.006,cx+.006,y0,y0+wh,z1+.007,trim);
       if(p.facade==='shutters')for(const s of [-1,1])front(cx+s*ww*.68-.016,cx+s*ww*.68+.016,y0,y0+wh,z1+.008,roof);
      }
      if(fl>0&&['balcony','glass','bay','panel'].includes(p.facade)&&(p.facade!=='panel'||j%2===0)){
       const dep=p.facade==='bay'?.045:.060;
-      if(detail){box(cx-ww*.75,z1,cx+ww*.75,z1+dep,y0-.036,y0-.013,trim);front(cx-ww*.72,cx+ww*.72,y0-.013,y0+.065,z1+dep,p.facade==='glass'?glass:metal);}
+      if(detail){box(cx-ww*.75,z1,cx+ww*.75,z1+dep,y0-.036,y0-.013,trim);front(cx-ww*.72,cx+ww*.72,y0-.013,y0+.065,z1+dep,p.facade==='glass'?glass:metal);
+       front(cx-ww*.72,cx+ww*.72,y0+.065,y0+.074,z1+dep,shade(metal,.55));
+       for(const side of [-1,1]){
+        const x=cx+side*ww*.72;
+        const a=side>0?z1:z1+dep,b=side>0?z1+dep:z1;
+        quad([x,y0-.013,a],[x,y0+.074,a],[x,y0+.074,b],[x,y0-.013,b],shade(metal,.78));
+       }
+       if((j+fl*3+variantIndex(variant))%7===0){
+        front(cx-.042,cx+.042,y0+.04,y0+.071,z1+dep+.005,rgb('#ad5942'));
+        front(cx-.046,cx+.046,y0+.071,y0+.094,z1+dep+.005,rgb('#577844'));
+       }
+      }
       else front(cx-ww*.65,cx+ww*.65,y0-.024,y0+.030,z1+.009,metal);
      }
     }
-    back(cx-ww*.44,cx+ww*.44,y0,y0+wh,z0-.005,glass,.12);
+    if(detail&&floors<=4){
+     back(cx-ww*.56,cx+ww*.56,y0-.012,y0+wh+.012,z0-.002,trim);
+     back(cx-.005,cx+.005,y0,y0+wh,z0-.009,trim);
+     box(cx-ww*.61,z0-.023,cx+ww*.61,z0,y0-.017,y0-.004,dark,trim);
+    }
+    const lit=(j+fl*3+variantIndex(variant))%5===0;
+    back(cx-ww*.44,cx+ww*.44,y0,y0+wh,z0-.005,glass,lit?.31:.04);
    }
    for(const side of [-1,1])for(let j=0;j<Math.max(1,Math.round(d/(detail?.30:.45)));j++){
     const n=Math.max(1,Math.round(d/(detail?.30:.45))),cz=z0+(j+.5)*d/n,ww=Math.min(d/n*.50,.13),x=side*(w/2+.005);
     const aa=[x,y0,cz+side*ww/2],bb=[x,y0,cz-side*ww/2],cc=[x,y0+wh,cz-side*ww/2],dd=[x,y0+wh,cz+side*ww/2];
-    quad(aa,bb,cc,dd,glass,.10);
+    if(detail){
+     const x=side*(w/2+.002),u=cz+side*(ww/2+.01),v=cz-side*(ww/2+.01);
+     quad([x,y0-.011,u],[x,y0-.011,v],[x,y0+wh+.01,v],[x,y0+wh+.01,u],trim);
+    }
+    quad(aa,bb,cc,dd,glass,(fl+j+variantIndex(variant))%4===0?.34:.025);
    }
   }
   if(detail&&p.roof!=='flat')box(x1-w*.28,z0+d*.15,x1-w*.15,z0+d*.29,h,h+rise+.09,dark);
@@ -143,6 +170,62 @@ const SofiaHomes=(()=>{
    box(x0+.03,z1,x1-.03,z1+.085,base,base+.025,stone);
    box(x0+.03,z1,x1-.03,z1+.085,base+groundFloor*.85,base+groundFloor*.92,roof);
    for(const x of [x0+.055,x1-.055])box(x-.012,z1+.065,x+.012,z1+.085,base,base+groundFloor*.85,door);
+  }
+  if(detail){
+   const slate=rgb('#414c52'),brass=rgb('#d5a652');
+   // Limestone jambs, transom, threshold and a sheltered porch light.
+   for(const s of [-1,1]){
+    const x=s*(entrance.halfWidth+.01);
+    box(x-.009,z1,x+.009,z1+.022,base,base+.265,trim);
+    front(s*.032-.021,s*.032+.021,base+.022,base+.105,z1+.008,shade(door,.73));
+    front(s*.032-.017,s*.032+.017,base+.028,base+.098,z1+.011,shade(door,1.15));
+   }
+   box(-.102,z1,.102,z1+.054,.015,base,stone,trim);
+   front(-.003,.003,base+.14,base+.23,z1+.011,brass);
+   box(-.098,z1,.098,z1+.022,base+.26,base+.276,trim);
+   if(p.facade!=='veranda'){
+    box(-.12,z1,.12,z1+.064,base+.278,base+.29,slate,roof);
+    for(const s of [-1,1])box(s*.088-.005,z1+.016,s*.088+.005,z1+.048,base+.251,base+.26,metal);
+   }
+   front(.105,.129,base+.197,base+.237,z1+.012,slate);
+   front(.109,.125,base+.202,base+.23,z1+.016,rgb('#f6d79d'),.78);
+   // Continuous perimeter cornice and two rainwater downpipes.
+   box(x0-.009,z0-.009,x1+.009,z1+.009,h-.025,h-.006,dark,trim);
+   for(const x of [x0+.012,x1-.012]){
+    box(x-.005,z1+.001,x+.005,z1+.013,base,h-.025,slate,metal);
+    if(floors<=3)for(let y=base+.05;y<h-.06;y+=.14)
+      box(x-.008,z1,x+.008,z1+.016,y,y+.009,metal);
+   }
+   if(p.roof==='flat'){
+    for(const x of [x0+.035,x1-.06])box(x,z0+.06,x+.025,z1-.06,h+.045,h+.082,trim);
+    if(floors>3){
+     box(-w*.17,-d*.14,w*.17,d*.14,h+.15,h+.17,slate,metal);
+     for(const sx of [-1,1]){
+      const x=sx*w*.28;
+      box(x-.052,-.05,x+.052,.05,h+.045,h+.102,metal,trim);
+      for(let j=-2;j<=2;j++){
+       const z=j*.015;
+       quad([x-.038,h+.106,z-.003],[x-.038,h+.106,z+.003],[x+.038,h+.106,z+.003],[x+.038,h+.106,z-.003],slate);
+      }
+     }
+    }
+   }else{
+    // Raised overlapping tile courses follow each sloping face.
+    const cap=shade(roof,1.18),courses=Math.max(6,Math.round(d*12));
+    for(const s of [-1,1])for(let i=1;i<courses;i++){
+     const t=i/courses,u=t+.019,hip=p.roof==='hip';
+     const pt=(q,k)=>[k*(x1+ex)*(hip?1-q:1),h+rise*q+.004,s*(z1+ex)*(1-q)];
+     quad(pt(t,-s),pt(t,s),pt(u,s),pt(u,-s),i%2?cap:shade(roof,.78));
+     if(hip){
+      const edge=(q,k)=>[s*(x1+ex)*(1-q),h+rise*q+.004,k*(z1+ex)*(1-q)];
+      quad(edge(t,s),edge(t,-s),edge(u,-s),edge(u,s),cap);
+     }
+    }
+    if(p.roof==='gable')box(x0-ex,-.016,x1+ex,.016,h+rise-.006,h+rise+.012,roof,cap);
+    const l=x1-w*.28,r=x1-w*.15;
+    box(l-.009,z0+d*.15-.01,r+.009,z0+d*.29+.01,h+rise+.09,h+rise+.108,stone,slate);
+    for(const x of [l+.018,r-.018])box(x-.012,z0+d*.22-.012,x+.012,z0+d*.22+.012,h+rise+.108,h+rise+.14,roof,slate);
+   }
   }
   const asset={id:p.id,type,variant:variantIndex(variant),level:lv,detail:!!detail,vertices:new Float32Array(v),triangles:v.length/30,
    footprint:p.size.slice(),height:h+rise,source:'SofiaNights original geometry',axis:'+Z forward / +Y up',anchor:'ground centre'};

@@ -131,6 +131,7 @@ jobs:
           node tools/test-pedestrian-gait.js
           node tools/test-pedestrian-stance.js
           node tools/test-homes.js
+          node tools/test-outer-buildings.js
           node tools/test-vehicleassets.js
           node tools/test-render3d-fade.js
           node tools/test-render3d-walk-fade.js
