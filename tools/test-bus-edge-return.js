@@ -104,3 +104,23 @@ for(const id of ['2:shape:1b6pae2','5:shape:1b4r1dw','7:shape:1xxims1','8:shape:
  }
 }
 `)(assert);
+
+// An outbound line 7 coach can be trapped behind the line 1 queue
+// inside the taper. Let it clear before a second line 7 turns around.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const [a,b]=Drivers.buses.filter(b=>b.r.id==='7:shape:1xxims1');
+const outbound=b.r,back=outbound.returnPath;
+Drivers.buses.splice(0,Drivers.buses.length,a,b);
+Object.assign(a,{r:back,s:back.len-2.6,wait:0,bay:0});
+Object.assign(b,{s:.37,wait:6,bay:0});
+let held=false;
+for(let i=0;i<320;i++){
+ Drivers.__tickOfflineBus(.05,{g:{vt:216+i*.05},networkTrams:[],nearPeds:()=>[]});
+ const p=Drivers.placeBus(a),q=Drivers.placeBus(b);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(a.kind,p,b.kind,q,.01),'opposing line 7 contact '+i);
+ if(a.waitReason==='queue'&&b.wait>0)held=true;
+}
+assert(held&&a.r===outbound&&a.s>0&&!a.retired,'inbound trolleybus failed to resume');
+`)(assert);

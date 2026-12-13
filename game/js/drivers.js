@@ -3120,6 +3120,25 @@ const Drivers = (() => {
     }
     return 0;
   }
+  // At shared boundary terminals the opposing lanes taper to the same
+  // point. Keep arrivals outside the taper while a departing coach is
+  // still queued there, including its layover before changing direction.
+  function terminalQueueRoom(b,distance){
+    const path=b.r,remain=path.len-b.s;
+    if(!path.networkReturn||!path.returnPath?.sharedEntry||remain>1.55+distance||remain<1.55-1e-6)return distance;
+    const [x,y]=path.pts.at(-1);
+    for(const q of nearbyVehicles(x,y,1.3,false)){
+      const other=q.actor,r=other.r;
+      if(other===b||!r||q.kind!=='bus')continue;
+      const departing=r.sharedEntry&&other.s<1;
+      const turning=r.networkReturn&&r.len-other.s<1;
+      if(!departing&&!turning)continue;
+      const [u,v]=departing?r.pts[0]:r.pts.at(-1);
+      if(Math.hypot(u-x,v-y)<.02)return Math.max(0,remain-1.55);
+    }
+    return distance;
+  }
+
   function busQueueRoom(b,current,ux,uy,distance,entry=null){
     for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!!current.underground)){
       if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
@@ -3554,7 +3573,7 @@ const Drivers = (() => {
       if(distance>0&&!current.underground&&pedestrianClaimBlocksVehicle(b,b.kind,current,distance))distance=0;
       if(!current.underground&&R&&R.nearPeds)distance=pedestrianClearanceDistance(current.x,current.y,ux,uy,distance,R.nearPeds(current.x+ux*.35,current.y+uy*.35,.7));
       if(distance<desiredDistance)b.waitReason='crossing';
-      const queueRoom=busQueueRoom(b,current,ux,uy,distance);
+      const queueRoom=busQueueRoom(b,current,ux,uy,terminalQueueRoom(b,distance));
       if(queueRoom<distance){distance=queueRoom;b.waitReason='queue';}
       for(let i=0;i<b.r.stops.length;i++){
         const st=b.r.stops[i],d=(st.s-b.s)*b.dir;

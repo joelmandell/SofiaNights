@@ -1544,3 +1544,23 @@ to bayRear the original 30 samples fell to zero. Car/bus 1018 to
 at 60 trips and 5399.70s. Departures 1473 and zero off-road samples.
 This addresses parallel traffic at the start of departure. It does
 not establish full bay reservation or crossing clearance.
+
+### Opposing trolleybuses at a shared boundary terminal
+
+Seed 8099 at 219–246s had one line 7 coach stopped .37 tiles from
+the western boundary behind another service. The second returned
+through its body and could not change direction. Keep an arrival
+1.55 tiles upstream while an outbound coach occupies the first tile
+or an arriving coach is still turning at that shared endpoint.
+The original failed at step 52 of the new node tools/test-bus-edge-return.js
+fixture. The test samples both footprints at 50ms intervals and checks
+the second coach resumes on its outbound route. Reviewed nine
+Chromium frames in dist/sevenEdge/view.jpg with the modern trolley
+body. The coaches waited apart, passed and resumed after layover.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. From bayRear to sevenEdge all 28 line 7 pair
+samples disappeared. Citywide bus/bus 935 to 907. Other pair counts
+unchanged. Departures 1473, on-road long holds 60 trips and 5399.70s,
+junctions cleared 8833 and zero off-road samples unchanged. This
+covers shared network return tapers, not arbitrary terminal geometry.
