@@ -1564,3 +1564,25 @@ samples disappeared. Citywide bus/bus 935 to 907. Other pair counts
 unchanged. Departures 1473, on-road long holds 60 trips and 5399.70s,
 junctions cleared 8833 and zero off-road samples unchanged. This
 covers shared network return tapers, not arbitrary terminal geometry.
+
+### Sveta Nedelya running tracks
+
+TM33, TM34 and TM55 use three quantized alignments north of the
+Vitosha turnout. Fit common directional tracks through the platform
+using the shared RailGeometry path for train poses and rendered rails.
+The .23 tile lateral offset is inferred for game clearance. Taper
+at both ends to retain source joins. No change to source data or
+stop sequence. node tools/test-tram-curves.js checks continuity and
+18,040 opposing poses across five paths and four served platforms.
+Reviewed nine Chromium frames dist/northLead/view.jpg showing TM34
+approaching and dwelling while TM55 leaves on the separate track.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. From sevenEdge to northLead with at least one tram
+in 24<x<26 and 30.5<y<34.75, tram/tram 134 to 25, car/tram 3 to 0
+and bus/tram 5 to 12. Citywide tram/tram 3053 to 2947, car/tram
+3459 to 3456, bus/tram 603 to 611, car/car 473 to 466, car/bus 982
+to 980, bus/bus 907 to 908. Junctions cleared 8833 to 8821.
+Long-held trips 60 and zero off-road samples unchanged. Remaining
+conflicts include opposing trams at tapered ends and route 200 at
+the northern switch. These samples include repeated contacts.

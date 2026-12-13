@@ -957,6 +957,31 @@ const RailGeometry = (() => {
     }
     fitBend(chains,parts,station,point,.21);
   }
+  // Three quantized shapes north of the Vitosha turnout share the
+  // same corridor. Infer directional rails and retain the source
+  // endpoints at the switches. Station increases towards the south.
+  function northVitoshaLead(){
+    const end=[25.5,34.75],fork=[24.75,30.25];
+    const chains=[
+      [[24.75,30.5],[24.75,30.75],[24.5,31.5],[24.75,32.25],[25.5,34],end],
+      [fork,[24.5,31.25],[24.5,32.5],[25.25,34],end],
+      [fork,[24.5,30.75],[24.5,32],[25.25,34],end]
+    ];
+    const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|'),e=edges.get(key);
+      if(!e||paired.has(key))return;
+      parts.set(key,{e,p,q});
+    }
+    const smooth=t=>t*t*(3-2*t);
+    fitBend(chains,parts,p=>p[1],(y,side)=>{
+      const u=Math.max(0,Math.min(1,(y-30.5)/1.1));
+      const v=Math.max(0,Math.min(1,(y-31.6)/3.15));
+      const fade=Math.max(0,Math.min(1,(y-30.5)/1.1,(34.75-y)/1.15));
+      return [24.75-.25*smooth(u)+smooth(v)-side*.23*smooth(fade),y];
+    },.23);
+  }
+
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -1053,6 +1078,7 @@ const RailGeometry = (() => {
     marketTracks();
     throughRails();
     vitoshaTracks(joined);
+    northVitoshaLead();
     pragaTracks();
     westTurn();
     // Two short parallel approaches continue south onto the same

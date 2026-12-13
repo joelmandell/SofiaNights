@@ -212,6 +212,32 @@ for(let i=0;i<=1440;i++){
   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(q)),'south UASG opposing contact '+s+','+j);
  }
 }
+// Sveta Nedelya has three source alignments. Check all four served
+// platforms against every through path, including the non-stopping TM33.
+const nedelya=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const i=path.pts.findIndex(([x,y])=>x===25.5&&y===34.75);
+ if(i<0)continue;
+ const dir=path.pts[i-1][1]<34.75?1:-1;
+ const stop=path.stops.find(q=>q.n==='ПЛ. СВ. НЕДЕЛЯ');
+ nedelya.push({path,dir,stop,at:path.cum[i]});
+ for(let k=i;Math.abs(path.cum[k]-path.cum[i])<4.9;k-=dir){
+  for(const sign of [-1,1]){
+   const p=Trams.__pointAt(path,path.cum[k],sign),q=Trams.__pointAt(path,path.cum[k]-1e-6,sign);
+   assert(Math.hypot(p.x-q.x,p.y-q.y)<.00001,'Sveta Nedelya rail gap');
+  }
+ }
+}
+assert.equal(nedelya.length,5);
+assert.equal(nedelya.filter(q=>q.stop).length,4);
+for(const a of nedelya)if(a.stop)for(const sign of [-1,1]){
+ const p=Trams.__pointAt(a.path,a.stop.s,a.dir*sign);
+ for(const b of nedelya)for(let j=0;j<=450;j++){
+  const q=Trams.__pointAt(b.path,b.at-j*.01*b.dir,-b.dir*sign);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(q)),'Sveta Nedelya platform contact '+j);
+ }
+}
+
 // All eleven Vitosha shapes share directional rails across the
 // platform, including the two shorter variants that turn north.
 const vitosha=[];
