@@ -8188,3 +8188,7 @@ Prepared versionCode 74 from 1962795 with held transit reporting, congestion rou
 ### Phase 3 platform arrival checks
 
 5fca7ae fixes a reproduced zero-second prediction 0.005 tile short of the berth on line 13. Tested both directions at Boulevard Vitosha, blocked and moving, plus a removed run stop. Simulated ETAs skip a platform listed on the line but absent on that run. Geometry-only markers retain projection fallback. All 111 Node contracts passed. Both Chromium transit checks passed and English and Bulgarian 320px panels inspected in dist/etaBerth/check.jpg. No device or live direction verification. Post-beta 20.
+
+### Phase 3 live tram approach confidence
+
+2979c4a reproduced and corrected a 110-second prediction on a synthetic unresolved fork. Tests cover a confirmed approach beyond the fork, weak and reverse headings, repeated vehicle passes and repeated platform visits. All 111 Node contracts and both Chromium transit checks passed. Inspected bilingual stop panels and mixed indicator in dist/etaFork/check.jpg. Synthetic fixes do not verify real GPS accuracy. Beta 20 predates this change.
