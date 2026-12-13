@@ -5,7 +5,28 @@ const OuterTransit=(()=>{
   let stamp=-1,elapsed=0,simulation=null;
   function create(data,table,network){
     const paths=new Map(),active=[],fleet=[];
-    let current=null;
+    let current=null,crossing=null;
+    // The swept capsule includes the camera at both curbs. Use a bounding
+    // circle for coaches so steering cannot swing a corner into the walker.
+    function conflict(movement,kind,x,y){
+      const size=VehicleGeometry.size(kind);
+      const clearance=movement.radius+Math.hypot(size.l,size.w);
+      for(const [a,b] of movement.segments){
+        const dx=b.x-a.x,dy=b.y-a.y,px=x-a.x,py=y-a.y;
+        const t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));
+        if((px-t*dx)**2+(py-t*dy)**2<=clearance**2)return true;
+      }
+      return false;
+    }
+    function reserve(owner,movement){
+      if(crossing)return crossing.owner===owner;
+      if(fleet.some(a=>conflict(movement,a.kind,a.x,a.y)))return false;
+      crossing={owner,movement};
+      return true;
+    }
+    function release(owner){
+      if(crossing?.owner===owner)crossing=null;
+    }
     function path(index){
       if(paths.has(index))return paths.get(index);
       const points=data.routes[index],segments=[];
@@ -55,7 +76,11 @@ const OuterTransit=(()=>{
       fleet.length=0;
       for(const row of active){
         const {pattern:p,segments,actor:a}=row;
-        const t=row.age+seconds;
+        const scheduled=row.age+seconds;
+        const dt=scheduled-row.last;
+        row.last=scheduled;
+        if(!(dt>=0&&dt<=.101))row.delay=0;
+        const t=scheduled-row.delay;
         if(t>=row.duration)continue;
         let j=1;
         while(j+3<p.length&&p[j+3]<=t)j+=3;
@@ -75,8 +100,7 @@ const OuterTransit=(()=>{
         const pose=matched||{x,y,dx:s.dx,dy:s.dy};
         // Adjacent segments can select different carriageways. Bound the
         // physical correction independently of camera visibility and FPS.
-        const dt=t-row.last;
-        row.last=t;
+
         if(dt>=0&&dt<=.101&&Number.isFinite(a.x)){
           const dx=pose.x-a.x,dy=pose.y-a.y,len=Math.hypot(dx,dy);
           const f=len?Math.min(1,dt*.85/len):0;
@@ -86,6 +110,18 @@ const OuterTransit=(()=>{
           pose.dx=Math.cos(angle);pose.dy=Math.sin(angle);
         }
 
+        if(crossing&&conflict(crossing.movement,a.kind,pose.x,pose.y)){
+          // Hold the service cursor too, so release follows the original
+          // curved path instead of cutting through to a later timetable fix.
+          if(dt>=0&&dt<=.101&&Number.isFinite(a.x)){
+            row.delay+=dt;
+            a.stopped=a.braking=true;
+            a.waitReason='crossing';
+            if(!OuterStreets.central(a.x,a.y))fleet.push(a);
+          }
+          continue;
+        }
+        a.waitReason=null;
         a.x=pose.x;a.y=pose.y;a.dx=a.ux=pose.dx;a.dy=a.uy=pose.dy;
         a.ang=Math.atan2(a.dy,a.dx);a.distance=distance/25;
         a.stopped=a.braking=t<=leave;
@@ -93,7 +129,7 @@ const OuterTransit=(()=>{
       }
       return fleet;
     }
-    return {fleet,update};
+    return {fleet,update,reserve,release};
   }
   function tick(minute,dt){
     if(stamp!==minute){stamp=minute;elapsed=0;}
@@ -108,6 +144,8 @@ const OuterTransit=(()=>{
     return simulation?.fleet.some(a=>Math.abs(x-a.x)<2&&Math.abs(y-a.y)<2&&
       VehicleGeometry.intersectsDisc(a.kind,x,y,r,a.x,a.y,a.ang))||false;
   }
+  function reserve(owner,movement){return !simulation||simulation.reserve(owner,movement);}
+  function release(owner){simulation?.release(owner);}
   const empty=[];
-  return {create,tick,attach,vehicleAt,get fleet(){return simulation?.fleet||empty;}};
+  return {create,tick,attach,vehicleAt,reserve,release,get fleet(){return simulation?.fleet||empty;}};
 })();

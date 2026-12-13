@@ -61,13 +61,13 @@ const OuterStreets=(()=>{
         }
       return false;
     }
-    function onRoad(x,y){
+    function onRoad(x,y,margin=.08){
       let hit=false;
-      nearby(x,y,.4,(_k,_x,_y,list)=>{
+      nearby(x,y,.32+margin,(_k,_x,_y,list)=>{
         for(let i=0;i<list.length;i+=5){
           const dx=list[i+3]-list[i+1],dy=list[i+4]-list[i+2],a=x-list[i+1],b=y-list[i+2];
           const t=Math.min(1,Math.max(0,(a*dx+b*dy)/(dx*dx+dy*dy)));
-          if(Math.hypot(a-dx*t,b-dy*t)<width(list[i])+.08)hit=true;
+          if(Math.hypot(a-dx*t,b-dy*t)<width(list[i])+margin)hit=true;
         }
       });
       return hit;

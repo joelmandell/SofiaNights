@@ -1730,7 +1730,7 @@ class Renderer {
     if(![x,y,dx,dy,r,maxDistance].every(Number.isFinite)||r<=0||maxDistance<=0)return null;
     const length=Math.hypot(dx,dy);if(length<1e-8)return null;dx/=length;dy/=length;
     const hazard=(a,b)=>this.onCarriageway(a,b)||this.onTrack(a,b)||
-      !!(exterior&&exterior.onRoad(a,b));
+      !!(exterior&&exterior.onRoad(a,b,0));
     if(hazard(x,y))return null;
     const step=.025,clearance=Math.max(.20,r*2+.05),limit=Math.min(4,Math.max(.25,maxDistance));
     let entered=false,clear=0,target=null;

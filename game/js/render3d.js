@@ -828,7 +828,8 @@ const Sofia3D = (() => {
         for(let i=1;i<=steps;i++){const t=i/steps;if(!routeClear(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;}
         return true;
       },
-      walkCrossingIntersects:(a,b,c,d,r)=>nearBoard(a,b)&&renderer.walkCrossingIntersects(a,b,c,d,r),
+      walkCrossingIntersects:(a,b,c,d,r)=>(nearBoard(a,b)&&renderer.walkCrossingIntersects(a,b,c,d,r))||
+        !!(outerNetwork&&outerNetwork.onRoad(c,d,r)),
       walkCrossingPlan:(a,b,dx,dy,r)=>renderer.walkCrossingPlan(a,b,dx,dy,r,3.2,(px,py)=>{
         // Moving pedestrians can briefly occupy the route, but the camera
         // checks its next physical step against them. Do not mistake a
@@ -837,9 +838,20 @@ const Sofia3D = (() => {
         return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(px,py,r,q)));
       },outerNetwork),
       createWalkCrossingActor:()=>({junctions:new Set(),walkCamera:true,state:'walk'}),
-      reserveWalkCrossing:(actor,a,b,movement)=>Drivers.reservePedestrianCrossing(actor,a,b,movement,renderer),
-      updateWalkCrossing:(actor,occupied)=>Drivers.updatePedestrianCrossing(actor,!!occupied),
-      releaseWalkCrossing:actor=>Drivers.updatePedestrianCrossing(actor,false)
+      reserveWalkCrossing(actor,a,b,movement){
+        if(outerNetwork&&!OuterTransit.reserve(actor,movement))return false;
+        if(Drivers.reservePedestrianCrossing(actor,a,b,movement,renderer))return true;
+        if(outerNetwork)OuterTransit.release(actor);
+        return false;
+      },
+      updateWalkCrossing(actor,occupied){
+        Drivers.updatePedestrianCrossing(actor,!!occupied);
+        if(!occupied&&outerNetwork)OuterTransit.release(actor);
+      },
+      releaseWalkCrossing(actor){
+        Drivers.updatePedestrianCrossing(actor,false);
+        if(outerNetwork)OuterTransit.release(actor);
+      }
     };
     if(!SofiaWalk.start(world,x,y,-cam.yaw))return false;
     overview={...cam};gPts.clear();gPinch=gDrag=null;

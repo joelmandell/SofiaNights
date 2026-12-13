@@ -84,13 +84,17 @@ const WalkCamera = (() => {
       if(crossingActor&&world?.releaseWalkCrossing)world.releaseWalkCrossing(crossingActor);
       crossing=null;crossingActor=null;
     }
-    function crossingStep(dx,dy,distance){
+    function crossingStep(dx,dy,distance,backward){
       if(!world?.walkCrossingIntersects)return null;
       if(crossing){
         // Looking can change independently, but translation stays on the
         // admitted corridor. Stop while facing away so camera and body never
         // diverge into an unreserved route.
         const dot=dx*crossing.dx+dy*crossing.dy;
+        // Backing up retraces the same protected line. Keep the claim
+        // until either curb is reached, even if the player changes direction.
+        if(dot<=-.95&&backward!==crossing.backward)return {...crossing,x:crossing.target.x,y:crossing.target.y,
+          dx:-crossing.dx,dy:-crossing.dy,returning:true};
         if(dot<.95)return {blocked:true};
         return crossing;
       }
@@ -99,7 +103,7 @@ const WalkCamera = (() => {
       if(!plan||!crossingActor)crossingActor=world.createWalkCrossingActor?.()||{};
       if(!plan)return {blocked:true,reason:'crossing-route'};
       if(!world.reserveWalkCrossing?.(crossingActor,x,y,plan.movement))return {blocked:true,reason:'crossing-traffic'};
-      crossing=plan;
+      crossing={...plan,backward};
       return crossing;
     }
     function planWalkRoute(){
@@ -246,7 +250,7 @@ const WalkCamera = (() => {
           for(let i=0;i<samples;i++){
             if(crossingCompleted)break;
             let dx=Math.sin(heading)*step,dy=-Math.cos(heading)*step;
-            const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step),Math.abs(step));
+            const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step),Math.abs(step),step<0);
             if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';speed=0;pending=0;break;}
             if(route){
               const along=(x-route.x)*route.dx+(y-route.y)*route.dy;
@@ -259,7 +263,7 @@ const WalkCamera = (() => {
               x=nx;y=ny;phase+=Math.abs(step)*Math.PI*2/STRIDE;
               if(crossing){
                 const along=(x-crossing.x)*crossing.dx+(y-crossing.y)*crossing.dy;
-                if(along>=crossing.distance-1e-5){world.updateWalkCrossing?.(crossingActor,false);crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};crossingCompleted=true;}
+                if(route.returning?along<=1e-5:along>=crossing.distance-1e-5){world.updateWalkCrossing?.(crossingActor,false);crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};crossingCompleted=true;}
                 else world.updateWalkCrossing?.(crossingActor,true);
               }
             }else{
