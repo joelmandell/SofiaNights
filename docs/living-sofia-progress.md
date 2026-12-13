@@ -7626,3 +7626,14 @@ claimDispatch runs reduced long holds 91 to 84. Bus/tram samples rose
 by one. See phase-3-results.md. Next inspect earlier terminal queue
 around 72s in seed 1 and outstanding eastbound rail conflicts.
 Phase open, no main integration or release.
+
+### Phase 3 terminal and merge checks
+
+bfbd3cc on phase3/living-traffic passed all 110 local contracts.
+Reviewed staged terminal and short exit Chromium sequences. Four 300s
+directQueue replays cleared the two targeted truck conflicts and 12 early
+terminal waits. Bus/bus and bus/tram samples and long hold count rose.
+See phase-3-results.md. Next investigate the added bus queues and
+eastbound conflicts. No phase signoff, main merge or release.
+Issue #11 updated through f302700 with four verified milestones.
+https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7664730853
