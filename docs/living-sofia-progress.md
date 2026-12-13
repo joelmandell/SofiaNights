@@ -7487,3 +7487,15 @@ and long road holds 119 → 125. Next investigate Praga trolleybus 7
 k57ogu:1:0 at (3.16,63.74), held 252s in seed 0. Check crossing fairness,
 opposing rails, remaining folded spurs and separate track ends. Phase 3
 still open. No main merge or release.
+
+### 2026-12-13 · Praga crossing checkpoint
+
+93f6834 on phase3/living-traffic. All 110 contracts passed on the final
+code (dist/pragaBoth/contracts). Reviewed six Chromium frames per turn
+in dist/pragaTurn/view.jpg and dist/pragaBoth/view.jpg. Across four 300s
+replays long road holds fell 125 → 97. The 252s westbound line 7 hold
+no longer appeared. Return holds reached 141s. Local contacts remained
+38 and citywide car/tram samples increased 5031 → 5157. See the Praga
+results in phase-3-results.md. Next investigate repeated line 1 contacts
+at (1.8,63.5) with TM27 and TM32 in seeds 1 and 5170 and N4 at (1.9,63.8).
+Phase 3 remains open, no main merge or release.
