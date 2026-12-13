@@ -8138,3 +8138,7 @@ Android code 73 packages the stop inspector and traffic changes through 0c28220.
 ### Phase 3 observation confidence
 
 7af1b59 preserves the timestamp of the last trusted position across repeated rejected jumps. Held vehicles are excluded from fresh counts and their tram rows suppress predictions. This change follows the beta 19 source snapshot. All 111 Node contracts passed. The transport layout and visual scripts passed on rerun after an interrupted browser command. Inspected staged English and Bulgarian held-position dialogs in Chromium at 390 × 844 (dist/heldLive). No real-feed or device validation for this change. Traffic overlap and queue work remains open.
+
+### Interim beta 19 published
+
+[Release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.19) from 19940b4, versionCode 73. [Actions](https://github.com/joelmandell/SofiaNights/actions/runs/49122989504) initially failed the placement rebuild budget at 33.7 ms. The full retry passed unchanged. Re-downloaded and verified the tag and source file against the build commit, APK metadata, signature matching beta 18 and SHA-256 4bddddf07d5f24be9c0be103d09459fc9361b49712389834056a71d95becbe69. No Android gameplay test. Phase 3 remains in progress.
