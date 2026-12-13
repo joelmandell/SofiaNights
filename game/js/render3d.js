@@ -755,6 +755,7 @@ const Sofia3D = (() => {
       const world={
         walkableDisc:(a,b,r)=>Math.min(a,b)>=OuterStreets.min+r&&Math.max(a,b)<=OuterStreets.max-r&&
           (a<=-r||b<=-r||a>=GRID+r||b>=GRID+r)&&!outerNetwork.wallAt(a,b,r),
+        vehicleAt:OuterTransit.vehicleAt,
         onCarriageway:outerNetwork.onRoad
       };
       if(!SofiaWalk.start(world,cam.tx,cam.tz,-cam.yaw))return false;
@@ -4565,6 +4566,11 @@ const Sofia3D = (() => {
   function graphTraffic() {
     lastTraffic={sprites:0,sheets:0,coaches:0,meshes:0,buses:0,fadeVertices:0,imported:0,importedTriangles:0,importedByKind:{},importCandidates:0};
     const road=[],rail=visibleTrams();
+    if(outerNetwork)for(const a of OuterTransit.fleet){
+      if(!trafficVisible(a.x,a.y))continue;
+      const target=a.kind==='tram'?rail:road;
+      target.push({actor:a,p:a,opacity:1,kind:a.kind,distance:Math.hypot(a.x-cam.tx,a.y-cam.tz)});
+    }
     if(typeof Drivers!=='undefined'){
       for(const c of Drivers.fleet){
         const p=Drivers.place(c);if(!trafficVisible(p.x,p.y))continue;
@@ -6015,6 +6021,7 @@ const Sofia3D = (() => {
     exploreCity(data,east,south){
       if(!raf||firstPerson()||!Number.isFinite(east)||!Number.isFinite(south))return false;
       if(!outerNetwork)outerNetwork=OuterStreets.create(data);
+      OuterTransit.attach(data,data.timetable,outerNetwork);
       cam.tx=48+east/WorldScale.metresPerTile;
       cam.tz=48+south/WorldScale.metresPerTile;
       cam.dist=36;

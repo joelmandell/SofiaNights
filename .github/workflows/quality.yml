@@ -81,6 +81,7 @@ jobs:
           node tools/test-live-passenger-handoff.js
           node tools/test-transit-eta-ui.js
           node tools/test-city-map.js
+          node tools/test-outer-transit.js
           node tools/test-road-arrivals.js
           node tools/test-transit-chip-count.js
           node tools/test-bus-stop-source.js

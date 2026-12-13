@@ -1,7 +1,17 @@
 'use strict';
 // Static, offline network overview. Coordinates are metres from City Garden.
 const CityMap=(()=>{
-  let loading,exteriors;
+  let loading,exteriors,timetable;
+  function loadTimetable(){
+    if(!timetable)timetable=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='js/outer-transit-data.js';
+      script.onload=()=>resolve(SofiaOuterTimetable);
+      script.onerror=()=>{timetable=null;reject(new Error('outer-transit-data'));};
+      document.head.appendChild(script);
+    });
+    return timetable;
+  }
   function loadExteriors(){
     if(!exteriors)exteriors=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
@@ -89,7 +99,11 @@ const CityMap=(()=>{
       jump.className='act primary city-jump';jump.textContent=T('city_jump');
       jump.onclick=async()=>{
         jump.disabled=true;
-        try{data.buildings=await loadExteriors();}
+        try{
+          const [buildings,table]=await Promise.all([loadExteriors(),loadTimetable()]);
+          data.buildings=buildings;
+          data.timetable=table;
+        }
         catch{jump.textContent=T('city_failed');jump.disabled=false;return;}
         if(!jump.isConnected)return;
         jump.disabled=false;

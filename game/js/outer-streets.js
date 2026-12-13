@@ -72,7 +72,44 @@ const OuterStreets=(()=>{
       });
       return hit;
     }
-    return {nearby,wallAt,onRoad,buildings};
+    const local=new Map();
+    function matchRoad(x,y,ux,uy){
+      let best=null,score=Infinity;
+      const bucket=key(Math.floor(x/4),Math.floor(y/4));
+      let list=local.get(bucket);
+      if(!list){
+        list=[];
+        const left=Math.floor(x/4)*4-1.2,top=Math.floor(y/4)*4-1.2;
+        nearby(left+3.2,top+3.2,3.2,(_k,_x,_y,source)=>{
+          for(let i=0;i<source.length;i+=5){
+            const a=source[i+1],b=source[i+2],c=source[i+3],d=source[i+4];
+            if(source[i]===3||Math.max(a,c)<left||Math.min(a,c)>left+6.4||
+               Math.max(b,d)<top||Math.min(b,d)>top+6.4)continue;
+            list.push(source[i],a,b,c,d);
+          }
+        });
+        local.set(bucket,list);
+      }
+      {
+        for(let i=0;i<list.length;i+=5){
+          const kind=list[i];
+          if(kind===3)continue;
+          const dx=list[i+3]-list[i+1],dy=list[i+4]-list[i+2];
+          const a=x-list[i+1],b=y-list[i+2],len=Math.hypot(dx,dy);
+          const along=(a*dx+b*dy)/len,alignment=(ux*dx+uy*dy)/len;
+          if(Math.abs(alignment)<.65||along<-.15||along>len+.15)continue;
+          const sign=Math.sign(alignment),nx=dx/len*sign,ny=dy/len*sign;
+          const cross=b*nx-a*ny,off=Math.min(.12,width(kind)*.48);
+          if(Math.abs(cross)>1.2)continue;
+          const rank=Math.abs(cross-off)+.75*(1-Math.abs(alignment))+Math.max(0,-along,along-len);
+          if(rank>=score)continue;
+          score=rank;
+          best={x:x+ny*(cross-off),y:y-nx*(cross-off),dx:nx,dy:ny};
+        }
+      }
+      return best;
+    }
+    return {nearby,wallAt,onRoad,matchRoad,buildings};
 
   }
   const width=kind=>[.12,.21,.29,.08][kind];
