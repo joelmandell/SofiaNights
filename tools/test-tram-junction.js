@@ -761,3 +761,108 @@ for(let i=0;i<110;i++){
 }
 assert(b.s>boxes[1].s+.56&&tr.dwell>0);
 `)(assert);
+
+// The Dondukov tracks cross both carriageways of the split signal.
+// Hold X43 on red, sweep complete trams past its nose, then release.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const routes=Drivers.__busRoutes().filter(r=>r.id.startsWith('X43:'));
+const bus=Drivers.buses.find(b=>b.r.id.startsWith('X43:'));
+Drivers.buses.splice(0,Drivers.buses.length,bus);
+let checked=0;
+for(const r of routes){
+ const events=Drivers.__busJunctionEvents(r);
+ const i=events.findIndex(e=>e.sig&&Math.abs(e.node.x-70)<.3&&Math.abs(e.node.y-22.7)<.3);
+ if(i<1)continue;
+ const light=events[i],entry=events[i-1];
+ const vt=Array.from({length:16},(_,t)=>t).find(t=>Drivers.phase(light.sig,light.dx,light.dy,t).red);
+ Object.assign(bus,{r,s:entry.s-1.1,bay:0,dir:1,wait:0,stopProfileSpeed:bus.v});
+ Drivers.__indexVehicles();
+ const R={g:{vt},nearPeds:()=>[],networkTrams:[]};
+ for(let j=0;j<70;j++)Drivers.__tickOfflineBus(.05,R);
+ const p=Drivers.placeBus(bus);
+ assert(bus.s>entry.s-1.1&&bus.s<entry.s);
+ assert(VehicleGeometry.roadClear('bus',p.x,p.y,p.ang));
+ let samples=0;
+ for(const path of Trams.routes.find(r=>r.id==='TM22').paths)for(const d of [-1,1]){
+  for(let s=0;s<path.len;s+=.02){
+   const q=Trams.__pointAt(path,s,d);
+   if(Math.abs(q.x-p.x)>1.3)continue;
+   samples++;
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06),'X43 rail contact '+r.id);
+  }
+ }
+ assert(samples>200);
+ const line=bus.s;
+ for(let j=0;j<400;j++){
+  R.g.vt+=.05;
+  const before=bus.s;
+  Drivers.__tickOfflineBus(.05,R);
+  if(before===line&&bus.s>before)
+   assert(Drivers.phase(light.sig,light.dx,light.dy,R.g.vt).green);
+  if(bus.s>light.s+.7)break;
+ }
+ assert(bus.s>light.s+.7,'X43 failed to leave crossing');
+ Drivers.__releaseJunction(bus);
+ checked++;
+}
+assert.equal(checked,2);
+`)(assert);
+// Cars must not wait on the near track for the far signal.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const graph=Drivers.__roundTest(),c=Drivers.fleet.find(c=>c.kind==='semi');
+Drivers.fleet.splice(0,Drivers.fleet.length,c);
+for(const [way,connector] of [['19790306','258888366'],['672349357','546579788']]){
+ const e=graph.edges.find(e=>e.sourceWayId===way&&e.b.out.some(q=>q.sourceWayId===connector));
+ const link=e.b.out.find(q=>q.sourceWayId===connector);
+ const exit=link.b.out.find(q=>q.dx*link.dx+q.dy*link.dy>.95);
+ assert(exit);
+ const vt=Array.from({length:16},(_,t)=>t).find(t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).red);
+ for(const lane of [0,1,2]){
+  Drivers.__releaseJunction(c);
+  Object.assign(c,{e,prev:null,next:link,chosen:true,routeEdges:[link,exit],s:e.len-1.1,
+   off:graph.laneOffset(e,lane,'semi').off,lane,speed:.45,v:.54,stuck:0});
+  Drivers.__indexVehicles();
+  const R={g:{vt},nearPeds:()=>[],networkTrams:[]};
+  for(let i=0;i<60;i++)Drivers.update(.05,R);
+  const p=Drivers.place(c);
+  assert(c.e===e&&c.s>e.len-1.1&&c.waitReason==='signal');
+  assert(RailGeometry.nearest(p.x,p.y).d>VehicleGeometry.size('semi').l+.145);
+  let held=false;
+  for(let i=0;i<400&&c.e!==exit;i++){
+   R.g.vt+=.05;
+   Drivers.update(.05,R);
+   if(Drivers.__junctionHeld(c,e.b)&&Drivers.__junctionHeld(c,link.b))held=true;
+  }
+  assert(held&&c.e===exit);
+ }
+}
+`)(assert);
+
+// Both turns have variants with identical source points but different
+// projected tangents. Verify continuous forward travel in either case.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const checked=[];
+for(const r of Drivers.__busRoutes()){
+ const e=Drivers.__busJunctionEvents(r).find(e=>e.node.x===70.04&&e.node.y===22.48&&(e.d>.3||e.dx<-.98));
+ if(!e)continue;
+ checked.push(r.num);
+ let prior;
+ for(let j=-400;j<=400;j++){
+  const p=Drivers.placeBus({r,kind:r.kind,s:e.s+j*.005,bay:0});
+  assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang),'off road '+r.id);
+  assert(RailGeometry.nearest(p.x,p.y).d>.30,'cab on rail '+r.id);
+  if(prior){
+   const dx=p.x-prior.x,dy=p.y-prior.y;
+   assert(Math.hypot(dx,dy)<.0055&&dx*p.ux+dy*p.uy>0,'turn jumped or reversed '+r.id);
+  }
+  prior=p;
+ }
+}
+assert.deepEqual(checked.map(String).sort(),['1','2','3','4','78','79','N3']);
+`)(assert);

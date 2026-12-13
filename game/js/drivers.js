@@ -102,6 +102,19 @@ const Drivers = (() => {
                     a, b, dx: dx / len, dy: dy / len, len,
                     lanes: Math.max(1, Math.min(4, Math.ceil((r.l || 2) / ((r.o || r.r) ? 1 : 2)))),
                     round: !!r.r, one: !!r.o, name: r.n || '', road: r };
+        if(e.one&&e.lanes===1&&StreetGeometry.width(r)>=.94&&
+           Math.min(a.x,b.x)<75.34&&Math.max(a.x,b.x)>65.08&&Math.abs(e.dx)>.98&&
+           !e.round&&!StreetGeometry.underground(r)&&typeof RailGeometry!=='undefined'&&RailGeometry.nearest){
+          // Single-lane carriageways may be mapped along the track
+          // itself. Confirm a parallel rail and room for the truck
+          // on the right before shifting the entire through queue.
+          const off=.35;
+          e.railOffset=[0,.25,.5,.75,1].every(f=>{
+            const x=a.x+f*dx,y=a.y+f*dy,n=RailGeometry.nearest(x,y);
+            return n&&n.d<.08&&Math.abs(n.ux*e.dx+n.uy*e.dy)>.99&&
+              RailGeometry.nearest(x-e.dy*off,y+e.dx*off).d>.29;
+          }) ? off : 0;
+        }
         // Preserve the mapped count on the source road. Only the
         // outer strip can carry an independent queue on Botev.
         if(e.one&&e.lanes===2&&botevRailWays.has(e.sourceWayId)){
@@ -246,7 +259,7 @@ const Drivers = (() => {
       const dot=e.dx*rail.dx+e.dy*rail.dy;
       if(!rail.pairedTrack||Math.abs(dot)>maxDot)continue;
       const cross=e.dx*rail.dy-e.dy*rail.dx;
-      const x=(e.b||e.node).x-rail.a[0],y=(e.b||e.node).y-rail.a[1];
+      const x=(e.railAnchor||e.b||e.node).x-rail.a[0],y=(e.railAnchor||e.b||e.node).y-rail.a[1];
       const back=(x*rail.dy-y*rail.dx)/cross;
       const at=(e.dx*y-e.dy*x)/cross;
       if(back<-.2||back>.45||at<0||at>rail.len)continue;
@@ -329,7 +342,15 @@ const Drivers = (() => {
     }
     return Infinity;
   }
+  function splitRailEntry(e,link){
+    return !e.b.signal&&e.len>1&&link?.b?.signal&&link.len<.45&&link.one&&
+      e.dx*link.dx+e.dy*link.dy>.98&&typeof RailGeometry!=='undefined'&&
+      railSetback(e)>.045&&railSetback(link)>link.len+.045;
+  }
   function entryStopLine(e,next,body){
+    // The displaced outer lane crosses the waiting coach before the rail.
+    if(e.railOffset&&e.len>1&&e.b.junction)return body+.44;
+    if(splitRailEntry(e,next))return body+Math.max(railSetback(e),railSetback(next)-next.len);
     if(pirotskaApproach(e,next))return body+.55;
     // The trolleybus body swings beyond the terminal node before
     // turning back. Keep the waiting nose outside its swept path.
@@ -394,7 +415,7 @@ const Drivers = (() => {
     const e=c.e,link=c.next;
     // The tight trolleybus return has a junction at the upstream
     // end too. Check the downstream signal before taking either box.
-    const terminal=terminalSignalTurn(e,link);
+    const terminal=terminalSignalTurn(e,link)||splitRailEntry(e,link);
     if(!link?.b||c.parking)return room;
     // At the unsignalled terminal feeder the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
@@ -695,7 +716,7 @@ const Drivers = (() => {
       }
       // Both approaches to the Botev rail fan have straight coach sweeps.
       // Reserve those rectangles instead of blocking the parallel track.
-      if(movement.coach&&(isBotevBox(node)&&event.dy>.98||
+      if(movement.coach&&(event.splitEntry||event.splitLight||isBotevBox(node)&&event.dy>.98||
          event.botevEntry||node.x===6.43&&node.y===40.14&&event.dy<-.98)){
         movement.railSweep={...movement.coach,pad:movement.coach.pad+.075};
         movement.railTurn=true;
@@ -735,6 +756,17 @@ const Drivers = (() => {
           const s=start+(end-start)*i/count;
           const p=coachAt(s);
           movement.railPoses.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.09});
+        }
+      }
+      // Turning services leave the through tracks. Reserve the
+      // turning coach sweep, including the approach and rear overhang.
+      if(operaTurns.has(path)&&Math.abs(operaTurns.get(path).s-event.s)<.01&&!path.stops.some(st=>st.s>=low-.75&&st.s<=high+.75)){
+        const n=Math.max(1,Math.ceil((high-low)/.025));
+        movement.strips=[];movement.segments=[];movement.railTurn=true;
+        for(let i=0;i<=n;i++){
+          const p=placeBus({...actor,s:low+(high-low)*i/n,bay:0});
+          movement.strips.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.065});
+          movement.segments.push([p,p]);
         }
       }
       // Dondukov is straight through the junction, but the lane offset
@@ -1290,8 +1322,8 @@ const Drivers = (() => {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
-    if(e.railMedian)
-      return {idx,off:half-VehicleGeometry.size('semi').w-.014};
+    if(e.railMedian||e.railOffset)
+      return {idx,off:e.railOffset||half-VehicleGeometry.size('semi').w-.014};
     const shared=railLane(e,half);
     if(shared)return {idx,off:shared[idx]};
     // Shift opposing lane groups toward the kerb where their inner
@@ -2216,7 +2248,7 @@ const Drivers = (() => {
         room=shortLinkRoom(c,remain,body,t,R,room,step);
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
-           !(terminalSignalTurn(e,c.next)&&c.junctions?.has(junctionId(e.b)))&&
+           !(c.junctions?.has(junctionId(e.b))&&(terminalSignalTurn(e,c.next)||splitRailEntry(e,c.next)))&&
            lineRoom<=c.v*step&&(blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
            (pirotskaApproach(e,c.next)&&!reserveSpur(c,remain,body,t,R))||
@@ -2880,14 +2912,23 @@ const Drivers = (() => {
     if(R&&R.nearPeds&&R.nearPeds(p.x,p.y,radius+.12).some(q=>
       !q.gone&&q.state!=='inside'&&VehicleGeometry.intersectsDisc(bus.kind,q.x,q.y,.12,p.x,p.y,p.ang)))return null;
     if((R?.networkTrams||[]).some(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.dx)&&Number.isFinite(q.dy)&&vehicleFootprintsOverlap(bus.kind,p,'tram',{x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)})))return null;
-    // A car can be clear of the departure pose now but committed
-    // to that space as its junction exit. Spawning there would trap
-    // the car behind a bus that needs the same claim to leave.
+    // A replacement service needs the same rail clearance as a
+    // startup slot. A tram approaching the origin can otherwise
+    // strand the new coach across the previous junction's exit.
+    if(!p.underground&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      for(const tram of R?.networkTrams||[]){
+        if(Math.hypot(tram.x-p.x,tram.y-p.y)>4)continue;
+        if(Trams.departureSweep(tram,4).some(q=>vehicleFootprintsOverlap(bus.kind,p,'tram',q,GAP)))return null;
+      }
+    }
+    // A car or coach can be clear of the departure pose but already
+    // committed to it as a junction exit. The new bus would block
+    // that vehicle and need the same claim to leave.
     const box={...p,halfLength:size.l,halfWidth:size.w,pad:GAP};
     const entry={segments:[[p,p]],strips:[box],radius:radius+GAP};
     for(const key of claimCells(p,entry))for(const id of junctionClaimBuckets.get(key)||[]){
       const held=activeJunction(id);
-      if(!held?.actor.e||!!held.node.underground!==!!p.underground)continue;
+      if(!(held?.actor.e||held?.actor.r&&buses.includes(held.actor))||!!held.node.underground!==!!p.underground)continue;
       if(held.movement?movementsConflict(entry,held.movement):unknownNearMovement(held.node,entry))return null;
     }
     // A clipped origin beside the rails may have no storage before
@@ -3045,6 +3086,28 @@ const Drivers = (() => {
     for(const e of events)if(e.sig?.x===80.36&&e.sig.y===31.73&&e.dx<-.98)
       e.setback=Math.max(e.setback||0,.76);
     events.sort((a,b)=>a.s-b.s);
+    // A projected controller can be at the far side of the tracks
+    // while the actual path turns at the near vertex. Measure the
+    // stop distance from the path point used for movement.
+    for(const light of events)if(light.sig&&light.d>.3&&light.node.x>69&&light.node.x<71&&light.node.y>22&&light.node.y<23){
+      const entry=events.find(e=>!e.sig&&Math.abs(e.s-light.s)<.001&&e.d<.001);
+      if(entry)light.railAnchor=entry.node;
+    }
+    // A divided crossing can put the first junction on the near
+    // rail and the signal on the far rail. Stage at the earlier of
+    // their safe lines so the bus reserves both before entering.
+    if(typeof RailGeometry!=='undefined')for(let i=1;i<events.length;i++){
+      const entry=events[i-1],light=events[i],gap=light.s-entry.s;
+      if(!light.sig||entry.sig||gap>.45||entry.dx*light.dx+entry.dy*light.dy<.98||railSetback(light)<=.045)continue;
+      const back=railSetback(light)-gap;
+      if(back>.045&&railSetback(entry)>.045){
+        entry.setback=Math.max(entry.setback||0,back,railSetback(entry));
+        if(entry.node.incoming?.some(edge=>edge.railOffset))entry.setback=Math.max(entry.setback,.60);
+        light.setback=Math.max(light.setback||0,entry.setback+gap);
+        entry.splitLight=light;
+        light.splitEntry=true;
+      }
+    }
     transitJunctions.set(path,{revision:junctionRevision,events});
     return events;
   }
@@ -3129,9 +3192,10 @@ const Drivers = (() => {
     // both lane sweeps are bounded and reserved. The route distance
     // already measures travel along the bend.
     const straight=light&&first.dx*light.dx+first.dy*light.dy>.999;
+    const insideSplit=light&&first.splitLight===light&&b.s>first.s-body-first.setback+1e-6;
     const retry=!first.sig&&b.windowEntry===first&&clock-b.windowSince>=16&&light?.sig&&
-      light.s-first.s<=span&&Number.isFinite(b.s)&&!light.setback&&
-      typeof RailGeometry!=='undefined'&&!railSetback(light)&&
+      light.s-first.s<=span&&Number.isFinite(b.s)&&
+      (insideSplit||!light.setback&&typeof RailGeometry!=='undefined'&&!railSetback(light))&&
       (straight||
        b.r?.networkReturn&&vehicleMovement(b,first.node,first)?.coachSweep&&
        vehicleMovement(b,light.node,light)?.coachSweep);
@@ -3175,7 +3239,7 @@ const Drivers = (() => {
       // arrival only for a continuous run through reserved boxes. Each
       // stop line still checks the current phase before entry.
       if((cruise||span>body*2+.22)&&!b.r.stops.some(st=>st.s>from&&st.s<=next.s+body+.22)){
-        const setback=Math.max(.045,railSetback(next));
+        const setback=insideSplit&&next===light ? .045 : Math.max(.045,railSetback(next));
         // The substep that crosses the line samples phase at its start.
         const arrival=Math.max(0,(next.s-body-setback-from)/b.v-.05);
         const clear=(next.s+body+.22-from)/b.v;
@@ -3369,7 +3433,7 @@ const Drivers = (() => {
       b.missedRail=null;
       return;
     }
-    if(!m?.coachSweep||m.coachPath||b.r.stops.some(st=>st.s>b.s&&st.s<=e.s+body+.22))return;
+    if(!(m?.coachSweep||e.splitEntry&&m?.coach)||m.coachPath||b.r.stops.some(st=>st.s>b.s&&st.s<=e.s+body+.22))return;
     // After three missed cycles on a paired crossing let the occupying
     // simulated tram finish while holding the next arrival outside.
     // Admission still checks both boxes and the current tram footprint.
@@ -3721,13 +3785,16 @@ const Drivers = (() => {
           Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
-        const committed=rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;
+        const committed=!event.splitEntry&&rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;
         const d=remain-body-(remain>=body+rail-1e-6||committed?Math.max(.045,rail):.045);
         if(b.dir===1&&remain-body>distance+1)break;
         if(d>=-1e-6&&d<distance){
           const red=event.sig&&mustStopSignal(event.sig,event.dx*b.dir,event.dy*b.dir,t,b.v,d);
           if(red||(!covered&&!reserveBusApproach(b,junctionEvents,eventIndex,body,R,t))){
             b.waitReason=red?'signal':b.approachBlock||'junction';
+            if(event.splitLight&&b.approachBlock==='rail-crossing'&&b.missedRail!==event.splitLight){
+              b.missedRail=event.splitLight;b.railWaitStart=clock;
+            }
             if(red&&b.missedRail)requestRailGap(b,junctionEvents,eventIndex,t,body,R);
             if(!red&&event.sig&&b.approachBlock==='rail-crossing'&&b.missedRail!==event){
               b.missedRail=event;b.railWaitStart=clock;
@@ -3900,7 +3967,7 @@ const Drivers = (() => {
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
   const MAX_BUS_SHIFT=.19,DONDUKOV_SHIFT=.33;
   const outerLanePaths=new WeakSet();
-  const laneProfiles=new WeakMap(),pragaApproaches=new WeakMap();
+  const laneProfiles=new WeakMap(),pragaApproaches=new WeakMap(),operaTurns=new WeakMap();
   const PRAGA_IN=3.45,PRAGA_OUT=1.85,PRAGA_OFFSET=.235;
   let trackCells;
   // A simplified transit shape can cut across the centre of a two-way
@@ -3963,6 +4030,20 @@ const Drivers = (() => {
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
         offsets[i]=shift;
+      }
+      const turn=junctions.find(e=>e.node.x===70.04&&e.node.y===22.48&&e.dx<-.98);
+      const east=junctions.find(e=>e.node.x===70.12&&e.node.y===22.86&&e.d<.001);
+      // The event tangent at the source vertex may be the incoming
+      // one. Use the actual outgoing segment to identify a right turn.
+      const k=east?path.cum.findIndex(s=>Math.abs(s-east.s)<.001):-1;
+      const out=k>=0&&path.pts[k+1],length=out&&path.cum[k+1]-path.cum[k];
+      if(out&&length>0&&(out[0]-path.pts[k][0])/length>.98){
+        outerLanePaths.add(path);
+        operaTurns.set(path,{s:east.s,dx:(out[0]-path.pts[k][0])/length,dy:(out[1]-path.pts[k][1])/length});
+      }
+      if(turn){
+        outerLanePaths.add(path);
+        operaTurns.set(path,turn);
       }
       // N4 waits here beside the western turnout. Carry the outer
       // lane through the signal instead of moving back onto the rails.
@@ -4154,7 +4235,17 @@ const Drivers = (() => {
       if(b.r.networkReturn)target=Math.max(target,Math.min(off,-.18+(d-.88)*.37));
       off+=u*u*(3-2*u)*(target-off);
     }
+    // Carry the lateral shift along the rail-side normal until the
+    // rear is through the turn. Rotating it around the sharp source
+    // vertex would move the bus backwards through its own approach.
     let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
+    const opera=operaTurns.get(b.r);
+    if(opera){
+      const d=(s-opera.s)*(opera.dx>0?-1:1),u=Math.max(0,Math.min(1,(d+9)/1.5,(2-d)/1.4));
+      const extra=u*u*(3-2*u)*Math.max(0,.345-off);
+      const px=x-uy*off-opera.dy*extra,py=y+ux*off+opera.dx*extra;
+      if(extra&&roadClear('bus',px,py,ang)){p.x=px;p.y=py;}
+    }
     for(const f of [.75,.5,.25,0]){
       if(roadClear('bus',p.x,p.y,ang))break;
       p={x:x-uy*off*f,y:y+ux*off*f,ang,ux,uy};

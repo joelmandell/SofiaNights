@@ -242,3 +242,52 @@ for(let i=0;i<=500;i++){
  last=p;
 }
 `)(assert);
+
+// Trolleybus 6 can dispatch into the path of TM24 even when the
+// current footprints are well apart. Check the actual rail sweep.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const origin=Drivers.buses.find(b=>b.r.id==='6:shape:iq1b63');
+Drivers.buses.length=Drivers.fleet.length=0;
+Drivers.__indexVehicles();
+const scene={nearPeds:()=>[],networkTrams:[],g:{vt:0}};
+const fresh=Drivers.__dispatchBus(origin,scene);
+assert(fresh);
+const p=Drivers.placeBus(fresh);
+const id='tram:sim:TM24:1:0';
+let held=false,cleared=false;
+for(let i=0;i<600;i++){
+ Trams.update(.05);
+ const t=Trams.list().find(t=>t.id===id);
+ if(!t||Math.hypot(t.x-p.x,t.y-p.y)<.95)continue;
+ const hits=Trams.departureSweep(t,4).some(q=>VehicleGeometry.vehicleFootprintsOverlap(origin.kind,p,'tram',q));
+ if(!hits&&!held)continue;
+ scene.networkTrams=[t];
+ if(hits){
+  assert(!Drivers.__dispatchBus(origin,scene),'departure cut across approaching TM24');
+  held=true;
+ }else if(!t.stopped&&(t.x-p.x)*t.dx+(t.y-p.y)*t.dy>0){
+  assert(Drivers.__dispatchBus(origin,scene),'departure blocked after TM24 cleared');
+  cleared=true;break;
+ }
+}
+assert(held&&cleared,'expected an approaching and departing tram');
+`)(assert);
+
+// Trolleybus 6 must leave route 200 room to clear its reserved exit.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const origin=Drivers.buses.find(b=>b.r.id==='6:shape:iq1b63');
+const leader=Drivers.buses.find(b=>b.r.id==='200:shape:1g180tn');
+const event=Drivers.__busJunctionEvents(leader.r).find(e=>e.node.x===50.97&&e.node.y===70.1);
+leader.s=event.s-.5;
+Drivers.buses.splice(0,Drivers.buses.length,leader);
+Drivers.fleet.length=0;
+Drivers.__indexVehicles();
+const scene={nearPeds:()=>[],networkTrams:[],g:{vt:0}};
+assert(Drivers.__dispatchBus(origin,scene));
+assert(Drivers.__reserveVehicleCrossing(leader,event.node,.5,VehicleGeometry.size(leader.kind).l,scene,event));
+assert(!Drivers.__dispatchBus(origin,scene),'departure cut into route 200 exit');
+Drivers.__releaseJunction(leader);
+assert(Drivers.__dispatchBus(origin,scene));
+`)(assert);

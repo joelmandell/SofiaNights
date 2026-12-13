@@ -1875,3 +1875,45 @@ samples. Junctions cleared 8778 to 8733, queued cars 188 to 199,
 departures 1472 to 1462, trips held on road at least 60s 55 to 54,
 combined long holds 4218.55 to 4228.5s. More bus/tram contacts near
 (6,27), (58,78) and (8,23). Phase acceptance remains open.
+
+### Dondukov and Vasil Levski split crossing
+
+At the Opera junction the two rail approaches have separate tracks
+and a controller beyond the near intersection. Reserve both boxes
+before entering. Keep waiting noses clear of the outer road lane
+as well as the tram. A bus delayed inside the approach must still
+obey the downstream stop line. For seven turning services carry the
+offset along the rail-side normal through the bend. Check 801 poses
+per service for forward progress, road fit and track clearance.
+The X43 and truck fixtures exercise both approaches on red and green.
+
+Early trials moving just the stop lines left 138 local bus/tram
+samples. Moving only the coaches displaced conflicts to cars (503
+car/tram samples). The combined trial exposed three regressions.
+The old-line retry and red-line tests require distinguishing a
+vehicle already inside the extended approach from a fresh arrival.
+An outer-lane car at the westbound junction waited over 44 seconds
+when the perpendicular coach stopped too close to the displaced lane.
+At the separate Vasil Levski crossing, trolleybus 6 could dispatch
+in front of TM24 or into route 200's reserved exit. Check the
+four-second simulated rail sweep and active coach claims at dispatch.
+The new reservation fixture failed on car-only claims. Exclude
+removed coaches from dispatch checks, preserving the existing
+fleet renewal contract. All 110 Node contracts passed on operaActive.
+
+Rejected a wider merge-priority trial (operaPriority). Relative to
+operaClaims it reduced long on-road waits from 87 to 72 but raised
+inactive service time from 8378 to 11344 seconds and cut departures
+from 1451 to 1432.
+
+Reviewed nine staged Chromium frames in dist/operaActive/view.jpg.
+TM22 passes clear of the waiting X43. In the four 300s replays
+(seeds 0,1,5170,8099 with --contacts=all --all-waits), botevMerge
+to operaActive, 68<x<72 and 21<y<24, bus/tram samples fell 224 to
+zero and car/tram 123 to 41. Citywide bus/tram 628 to 411,
+car/tram 2890 to 2792, tram/tram 2790 to 2786, bus/bus 899 to 884,
+car/car 582 to 480, car/bus 930 to 837. No off-road samples.
+Departures 1462 to 1451, junctions cleared 8733 to 8614, queued
+cars 199 to 217. Trips held on-road at least 60 seconds rose 54
+to 87, long holds 4228.5 to 7730.75 seconds. This is a branch
+checkpoint. Queue regressions need follow-up before integration.

@@ -610,7 +610,7 @@ const RailGeometry = (() => {
         bend.push({pts,cum});
       }
       const forward=e.ka===keyOf(p);
-      paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
+      paired.set(key,{e,bend,pairedTrack:true,from:forward?0:1,to:forward?1:0});
     }
   }
   // Vazrazhdane Square. The two quantized TM28 shapes cut across
