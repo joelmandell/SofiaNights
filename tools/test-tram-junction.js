@@ -6,7 +6,7 @@ assert.equal(code.split(seed).length,2);
 new Function('assert',prefix+code.replace(seed,seed+'+5170').replace('__busRoutes:', '__tramConflict:tramConflictsMovement, __busRoutes:')+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
-let van,origin,coach;
+let van,origin,coach,completed=false;
 for(let step=1;step<=1420;step++){
  Trams.update(.05);
  R.networkTrams=Trams.list();
@@ -18,8 +18,11 @@ for(let step=1;step<=1420;step++){
   assert.equal(van.waitReason,'signal');
   origin=van.distance;
  }
- if(step===800){
-  coach=Drivers.buses.find(b=>b.id==='sim:bus:200:shape:1g180tn:1:0');
+ // The exit can now clear on the preceding green. Inspect every
+ // approach frame, including the original step 800 checkpoint.
+ const approaching=!coach&&Drivers.buses.find(b=>b.id==='sim:bus:200:shape:1g180tn:1:0'&&b.s>=44);
+ if(approaching){
+  coach=approaching;
   assert(coach&&coach.s<47,'expected route 200 at crossing');
   const event=Drivers.__busJunctionEvents(coach.r).find(e=>e.s>47);
   const movement=Drivers.__vehicleMovement(coach,event.node,event);
@@ -31,8 +34,15 @@ for(let step=1;step<=1420;step++){
   assert(conflicts({stopped:false}),'moving tram');
   assert(conflicts({x:51.24,y:70.2}),'tram blocking the lane');
  }
- if(coach){
-  assert(Drivers.buses.includes(coach)&&!coach.retired);
+ if(step===800)assert(coach,'route 200 missed the approach deadline');
+ if(coach&&!completed){
+  assert(Drivers.buses.includes(coach));
+  if(coach.retired){
+   // A clear crossing lets this clipped run finish before step 800.
+   assert.equal(coach.s,coach.r.len);
+   assert(coach.s>47.62&&!coach.recoveryReason&&coach.fadeRemaining>0);
+   completed=true;
+  }
   const p=Drivers.placeBus(coach);
   for(const t of R.networkTrams){
    if(Math.hypot(t.x-p.x,t.y-p.y)>1.2)continue;
@@ -52,7 +62,7 @@ for(let step=1;step<=1420;step++){
   }
  }
 }
-assert(coach.s>47.62,'route 200 trapped at Vasil Levski');
+assert(completed||coach.s>47.62,'route 200 trapped at Vasil Levski');
 console.log('Van and route 200 cleared the tram crossing');
 `)(assert);
 

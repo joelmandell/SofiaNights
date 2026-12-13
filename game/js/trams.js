@@ -133,7 +133,7 @@ const Trams = (() => {
     // Through services also need clearance until both tracks separate.
     const uasgTip=pts.findIndex(([x,y])=>x===56.25&&y===81.75);
     const uasg=uasgTip>0&&pts[uasgTip-1][1]===96?
-      {origin:cum[uasgTip],sign:-1,low:-8.5,high:3.3,short:true}:
+      {origin:cum[uasgTip],sign:-1,low:-8.5,high:3.3}:
       pts.at(-1)[0]===56&&pts.at(-1)[1]===82&&pts.at(-2)?.[1]===81.5?
       {origin:cum.at(-1),sign:1,low:-8.5,high:.1,short:true}:null;
     return { pts, cum, tracks, uasg, northStart, northEnd, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
@@ -376,13 +376,24 @@ const Trams = (() => {
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
-      let uasgOccupied=false,terminalOccupied=false,turnoutDirection=0,easternArm=null,botevArm=null,westernArm=null,leadOccupied=false;
-      for(const tr of fleet.slice().sort((a,b)=>(a.path.northEnd-a.path.northStart)-(b.path.northEnd-b.path.northStart)||(a.id<b.id?-1:1))){
+      let terminalOccupied=false,turnoutDirection=0,easternArm=null,botevArm=null,westernArm=null,leadOccupied=false;
+      // Preserve scheduled through departures before fitting short turns
+      // or oncoming coaches into the remaining space outside the taper.
+      const departures=fleet.filter(t=>t.path.uasg&&!t.path.uasg.short)
+        .map(t=>corridorRequest(t,t.path.uasg)).filter(q=>q&&q.room<0);
+      const count=arm=>departures.filter(q=>q.arm===arm).length;
+      let uasgArm=departures.length?(count('west')>=count('east')?'west':'east'):null;
+      const deferred=t=>{
+        const q=corridorRequest(t,t.path.uasg);
+        return Number(!!(q&&q.room<0&&uasgArm&&q.arm!==uasgArm));
+      };
+      for(const tr of fleet.slice().sort((a,b)=>deferred(a)-deferred(b)||
+        (a.path.northEnd-a.path.northStart)-(b.path.northEnd-b.path.northStart)||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
           if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
           const southern=corridorRequest(tr,tr.path.uasg,s);
-          if(southern&&southern.room<0&&uasgOccupied)continue;
+          if(southern&&southern.room<0&&uasgArm&&southern.arm!==uasgArm)continue;
           const lead=singleLead(tr,s);
           if(lead&&lead.room<0&&leadOccupied)continue;
           const east=corridorRequest(tr,tr.path.eastern,s);
@@ -406,7 +417,7 @@ const Trams = (() => {
           if(!clear)continue;
           const key=bx+','+by;
           if(!cells.has(key))cells.set(key,[]);
-          if(southern&&southern.room<0)uasgOccupied=true;
+          if(southern&&southern.room<0)uasgArm=southern.arm;
           if(lead&&lead.room<0)leadOccupied=true;
           if(east&&east.room<0)easternArm=east.arm;
           if(west&&west.room<0)westernArm=west.arm;
@@ -606,6 +617,9 @@ const Trams = (() => {
       const p=pointAt(tr.path,tr.s,tr.dir);
       const key=Math.floor(p.x/2)+','+Math.floor(p.y/2);
       if(!cells.has(key))cells.set(key,[]);
+      // A tailback from the southern reservation can reach Vasil Levski.
+      if(tr.clearanceBlocked&&p.dy*tr.dir>0&&p.x>52&&p.x<57&&
+         Math.abs(p.y-70.1-(p.x-50.97)*1.15)<.6)cells.southernQueue=true;
       cells.get(key).push({tr,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
     }
     // A tram held outside the single lead cannot own the junction
@@ -622,7 +636,14 @@ const Trams = (() => {
   function followingRoom(tr,p,cells,travel){
     const dx=p.dx*tr.dir,dy=p.dy*tr.dir,size=VehicleGeometry.size('tram');
     const bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
-    for(let i=bx-1;i<=bx+1;i++)for(let j=by-1;j<=by+1;j++){
+    // Keep a queue behind the Vasil Levski crossing until the entire
+    // coach fits after it. Use the actual leader on the same rail.
+    const approach=(50.97-p.x)*dx+(70.1-p.y)*dy;
+    const staging=approach-1.25;
+    const crossing=cells.southernQueue&&dy>0&&staging>=-1e-8&&staging<=travel&&
+      Math.abs((50.97-p.x)*dy-(70.1-p.y)*dx)<.4;
+    const span=crossing?2:1;
+    for(let i=bx-span;i<=bx+span;i++)for(let j=by-span;j<=by+span;j++){
       const rows=cells.get(i+','+j);
       if(!rows)continue;
       for(const q of rows){
@@ -630,6 +651,8 @@ const Trams = (() => {
         const dot=q.dx*dx+q.dy*dy;
         if(dot<.45)continue;
         const x=q.x-p.x,y=q.y-p.y,along=x*dx+y*dy;
+        if(crossing&&dot>.98&&along>0&&along<approach+1.45+2*size.l+.06&&
+           Math.abs(x*dy-y*dx)<2*size.w)travel=Math.min(travel,Math.max(0,staging));
         // Both cars must agree on their order even where two source
         // tracks merge at an angle. Project onto their shared tangent.
         const order=x*(dx+q.dx)+y*(dy+q.dy);
