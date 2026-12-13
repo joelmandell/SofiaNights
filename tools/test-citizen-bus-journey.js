@@ -75,11 +75,27 @@ SofiaLive.list=kind=>kind==='trolleybus'?[{id:'live:other-trip',replacementId:nu
 assert(Drivers.visibleBuses.includes(bus)&&Drivers.visibleBuses.some(v=>v.id==='live:other-trip'),'onboard citizen hid unrelated departure');
 SofiaLive.list=kind=>kind==='trolleybus'?[{id:'live:same-line',replacementId:bus.id,kind:'trolleybus',num:bus.num,lineKnown:true,source:'live'}]:[];
 assert(Drivers.visibleBuses.some(v=>v.id===bus.id)&&!Drivers.visibleBuses.some(v=>v.source==='live'),'live handoff hid an occupied simulated bus or duplicated its service');
+// Repeat with a clipped terminal and temporarily occupied landing.
+let attempts=0,firstAttempt=0;
+if(blockedExit){
+  bus.finishing=true;
+  bus.r={...bus.r,len:destination.s,stops:bus.r.stops.filter(st=>st.s<=destination.s)};
+  const openDoors=R.networkBusDoors.bind(R);
+  R.networkBusDoors=(vehicle,stop)=>{
+    if(stop===destination){
+      assert(!vehicle.retired&&vehicle.passengers.includes(rider),'lost rider at clipped terminal');
+      if(++attempts===1){firstAttempt=rideSteps;return 0;}
+      assert(rideSteps>firstAttempt&&vehicle.s===destination.s,'bus moved before exit retry');
+    }
+    return openDoors(vehicle,stop);
+  };
+}
 bus.wait=0;bus.s=board.s;bus.bay=0;let rideSteps=0;
 while(rider.inTransit&&rideSteps<8000){Drivers.__tickOfflineBus(.05,R);rideSteps++;}
 assert(!rider.inTransit&&rider.state==='walk'&&!rider.gone&&R.peds.filter(p=>p===rider).length===1,'citizen did not safely alight at the planned or next reachable stop '+JSON.stringify({inTransit:rider.inTransit,state:rider.state,gone:rider.gone,passengers:bus.passengers.length,s:bus.s,stop:bus.stop,plan:rider.transitPlan?.destinationStop}));
 assert(!bus.passengers.includes(rider)&&rider.transitPlan===null,'alighted citizen remained duplicated in the vehicle');
 assert(Drivers.visibleBuses.some(v=>v.source==='live'),'live service did not resume after the passenger transfer ended');
+if(blockedExit)assert(attempts>=2,'blocked exit was never retried');
 let walkSteps=0;while(rider.state!=='inside'&&walkSteps<1200){R.updatePed(rider,.05);walkSteps++;}
 assert(rider.state==='inside'&&rider.routineAtKey===rider.routinePhase,'citizen failed to walk from the stop to the real building destination');
 const recovery=Object.create(Renderer.prototype);
@@ -90,7 +106,9 @@ Drivers.buses.splice(0);Drivers.fleet.splice(0);Drivers.update(0,recovery);recov
 assert(!recoveredRider.citizenRestorePending&&recoveredRider.citizenId===rider.citizenId&&recoveredRider.citizenLifecycle!=='dormant'&&recovery.citizenPoseSafe(recoveredRider),'onboard reload did not restore one citizen identity at a safe walking pose '+JSON.stringify({pending:!!recoveredRider.citizenRestorePending,id:recoveredRider.citizenId,expected:rider.citizenId,lifecycle:recoveredRider.citizenLifecycle,state:recoveredRider.state,pose:[recoveredRider.x,recoveredRider.y],safe:recovery.citizenPoseSafe(recoveredRider),record:restoredGame.citizenRecords.find(row=>row[0]===rider.citizenSlot)}));
 return {run:bus.r.id,route:String(bus.num),autoPlannedRun:planned.plan.runId,autoPlannedRoute:planned.plan.routeNum,estimatedTransitSeconds:+planned.plan.estimatedSeconds.toFixed(1),walkingSeconds:+planned.plan.walkingSeconds.toFixed(1),boardDistance:+board.s.toFixed(2),alightDistance:+destination.s.toFixed(2),boardSteps,rideSeconds:+(rideSteps*.05).toFixed(2),walkSteps,oneIdentity:true,capacityLock:true,safePoseSaveRoundtrip:true,identityRestoredAtSafePose:true,liveHandoffDeferred:true,arrivedAtBuilding:true};
 `;
-console.log('Citizen bus journey checks passed:',new Function(prefix+code+'\n'+check)());
+const journey=new Function('blockedExit',prefix+code+'\n'+check);
+console.log('Citizen bus journey checks passed:',journey(false));
+console.log('Final platform exit retry passed:',journey(true).run);
 
 const palace=`
 const assert=(ok,message)=>{if(!ok)throw Error(message);};

@@ -3831,6 +3831,19 @@ const Drivers = (() => {
         }
         continue;
       }
+      // A blocked landing must not carry a rider past the last platform
+      // or into an off-board dispatch. Retry only alighting, never boarding.
+      const lastPlatform=b.r.stops.at(-1);
+      if(b.passengers?.length&&lastPlatform&&Math.abs(lastPlatform.s-b.s)<1e-6){
+        b.waitReason='alighting';b.stopProfileSpeed=0;b.braking=true;
+        b.exitRetry=(b.exitRetry||0)-dt;
+        if(b.exitRetry<=0){
+          R?.networkBusDoors?.(b,lastPlatform);
+          b.exitRetry=b.passengers.length ? .5 : 0;
+        }
+        if(!covered)moveIndexedVehicle(b,'bus',placeBus(b));
+        continue;
+      }
       // Keep v as the service cruise speed for trip estimates. Keep the
       // stop profile separate from junction clearance and emergency holds.
       const speed=b.stopProfileSpeed??b.v;
@@ -3895,7 +3908,7 @@ const Drivers = (() => {
       // time is legitimate waiting and does not trigger recovery.
       if(beforeTram>1e-8&&tramDistance<1e-8)b.tramBlocked=(b.tramBlocked||0)+dt;
       else if(tramDistance>1e-8||!R?.networkTrams?.length)b.tramBlocked=0;
-      if((b.tramBlocked||0)>=12){
+      if((b.tramBlocked||0)>=12&&!hasPassengerActivity(b)){
         if(tryBusRecoveryReroute(b,current,R))continue;
         b.retired=true;b.fadeRemaining=BUS_EXIT_FADE_SECONDS;b.pendingReturn=null;b.dispatchWait=0;
         b.recoveryReason='tramBlocked';transitRecoveryStats.tramBlocked++;b.tramBlocked=0;
@@ -3914,6 +3927,9 @@ const Drivers = (() => {
            release the bus earlier once they are aboard. */
         b.wait=n>0?Math.min(9,3.2+n*1.4):EMPTY_STOP_SECONDS;
       }
+      // When the platform coincides with the terminus, finish its door
+      // event before deciding whether the vehicle can leave service.
+      if(b.s>=b.r.len&&stop!==null&&hasPassengerActivity(b))continue;
       if(b.s>=b.r.len){
         const overshoot=b.s-b.r.len;
         b.s=b.r.len;b.wait=0;
