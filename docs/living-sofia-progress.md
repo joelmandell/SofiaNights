@@ -7814,3 +7814,13 @@ Seed 0 semi car:133 turned north from (7.656,21.864) then stopped
 at (7.821,21.833) with route 200 at (7.863,22.439), contact samples
 53–57s. Check swept trailer and exit room before this merge.
 Phase 3 open. No main integration or release.
+
+### Botev trailer clearance · 232faa3
+
+110/110 local quality Node contracts passed. Reviewed Chromium
+dist/botevTruck/view.jpg. Four 300s runs trailerRoom, results and
+regressions in phase-3-results.md. Seed 5170 trace in
+dist/botevTruck/fork.trace shows semi car:112 advances to s=.004
+on way 554835481 segment 0 reverse before detecting the coach.
+Next check the current versus outgoing tangent at segment 1 end.
+Phase 3 open. No main integration or release.
