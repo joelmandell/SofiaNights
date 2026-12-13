@@ -239,13 +239,13 @@ for(const a of nedelya)if(a.stop)for(const sign of [-1,1]){
 }
 
 // Sweep opposing services through the northern approach, including
-// the former shared switch at y=30.5 and both directional variants.
+// the former shared switches at y=30.5 and 34.75 and both directional variants.
 for(const a of nedelya)for(const b of nedelya){
  const sample=(r,d,sign)=>footprint(Trams.__pointAt(r.path,r.at-r.dir*d,r.dir*sign));
  const north=[],south=[];
- for(let i=200;i<=900;i+=2){
+ for(let i=-350;i<=900;i+=2){
   const p=sample(a,i/100,-1),q=sample(b,i/100,1);
-  if(p.y>=29&&p.y<=31.7)north.push(p);
+  if(p.y>=29&&p.y<=36)north.push(p);
   south.push(q);
  }
  assert(north.length>80);

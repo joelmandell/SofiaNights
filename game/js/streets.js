@@ -820,7 +820,7 @@ const RailGeometry = (() => {
     const north=[25.5,34.75],a=[25.5,35.25],b=[25,38.5],c=[25,39.25],d=[25.5,39.5];
     const split=[24.75,38.25];
     const chains=[[a,b,[25,39],c,d],[b,c],
-      [north,split,[24.75,39],[24.75,39.25],[25,39.5],[25.5,39.75]]];
+      [north,split,[24.75,39],[24.75,39.25],[25,39.5],[25.5,39.75]],[north,a]];
     const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map();
     for(const chain of chains)for(let i=1;i<chain.length;i++){
       const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|'),e=edges.get(key);
@@ -852,12 +852,17 @@ const RailGeometry = (() => {
       }
       curves.set(side,{pts,cum});
     }
+    function platformX(y,side){
+      const t=Math.max(0,Math.min(1,(y-34.75)/3.2));
+      return 25.5-side*.28+((side>0?24.72:25.32)-25.5+side*.28)*t*t*(3-2*t);
+    }
     function point(s,side,p){
       const xy=curvePoint(s,side,p);
-      if(p===north){
-        // Keep opposing cabs apart on the lead, taper at both switches.
-        const u=(station(split)-s)/(station(split)-station(north));
-        xy[0]-=side*.23*32*u*u*u*(1-u)*(1-u);
+      // Carry both platform rails through the split, then follow the
+      // original curve as the western service diverges.
+      if(p===north||p===a){
+        const t=Math.max(0,Math.min(1,(37.95-xy[1])/1.35));
+        xy[0]+=(platformX(xy[1],side)-xy[0])*t*t*(3-2*t);
       }
       return xy;
     }
@@ -903,7 +908,10 @@ const RailGeometry = (() => {
       const [u,v]=westJoin(-side);
       return [x+(u-x)*t,y+(v-y)*t];
     });
-    fitBend(chains,parts,station,point);
+    const key=[keyOf(north),keyOf(a)].sort().join('|');
+    fitBend([[north,a]],new Map([[key,parts.get(key)]]),p=>p[1],(y,side)=>[platformX(y,side),y],.3);
+    parts.delete(key);
+    fitBend(chains.slice(0,3),parts,station,point,.3);
     const lead=station(split)-station(north),total=lead+distance(west[2]);
     fitBend([other],variants,p=>lengths[other.indexOf(p)],(s,side)=>{
       const at=s*total/lengths.at(-1);
@@ -984,9 +992,9 @@ const RailGeometry = (() => {
       const v=Math.max(0,Math.min(1,(y-31.6)/3.15));
       const fade=Math.max(0,Math.min(1,(y-27.25)/1.6));
       const lead=side*(.34-.11*smooth(Math.max(0,Math.min(1,y-31))))*fade*fade*(3-2*fade);
-      const taper=Math.max(0,Math.min(1,(34.75-y)/1.15));
+      const widen=.05*smooth(Math.max(0,Math.min(1,y-33)));
       const origin=p[1]===27.25?(p[0]-27.625)*(1-smooth(Math.min(1,(y-27.25)/.5))):0;
-      return [x+origin+smooth(v)-lead*smooth(taper),y];
+      return [x+origin+smooth(v)-lead-side*widen,y];
     },.34);
   }
 

@@ -1643,3 +1643,23 @@ samples. Citywide car/car 458 to 464, car/bus 981 to 979, bus/bus
 2959 to 2935. Long on-road holds 59 to 58, junctions cleared 8841 to
 8827, queued cars 196 to 198. No off-road samples. Repeated contacts
 count multiple times. Local clearance does not establish citywide safety.
+
+### Southern Sveta Nedelya join
+
+Carry both directional tracks past y=34.75 through the two different
+source subdivisions. The expanded opposing sweep failed on the old
+alignment. A first fit failed the turnout rotation bound. Blending
+back to the western branch restored continuity. Reviewed nine staged
+Chromium frames in dist/southJoin/view.jpg. TM34 and TM55 passed on
+distinct rails. All 110 local contracts passed.
+
+Four 300s replays with seeds 0,1,5170,8099 and --contacts=all --all-waits
+from northSafe to southJoin. In 23<x<29 and 31.7<y<37 tram/tram
+samples fell from 12 to zero, with no other tram overlap samples.
+Citywide tram/tram 2935 to 2915, car/tram 3400 to 3422, bus/tram
+602 unchanged, car/car 464 to 468, car/bus 979 to 973, bus/bus
+902 to 900. Junctions cleared 8827 to 8825. No off-road samples.
+Long bus holds rose from 58 to 60 and 5277.2 to 5423 seconds.
+In seed 1 at 189.55s N2 kspxwl:1:1 waited 65s near (27.36,26.14)
+with route 200 behind. Signal-window accounted for 49.85s,
+downstream 8.4s, junction 6.3s and rail crossing .7s.
