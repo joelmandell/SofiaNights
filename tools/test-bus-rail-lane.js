@@ -3,6 +3,26 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Check all six ordered waiting/moving combinations at the skewed
+// signal, including opposing coaches whose swept corners cross.
+{
+ const paths=['8:shape:6hea8u','4:shape:1swk27t','N982:shape:koc43x'].map(id=>{
+   const r=Drivers.__busRoutes().find(r=>r.id===id);
+   const event=Drivers.__busJunctionEvents(r).find(e=>e.node.x===68.66&&e.node.y===47.38);
+   assert(event.sig&&event.setback>0);
+   const pose=d=>Drivers.placeBus({r,kind:r.kind,s:event.s+d,bay:0});
+   const held=pose(-VehicleGeometry.size(r.kind).l-event.setback);
+   assert(VehicleGeometry.roadClear(r.kind,held.x,held.y,held.ang));
+   return {id,held,kind:r.kind,pose};
+ });
+ for(const a of paths)for(const b of paths)if(a!==b){
+   for(let i=-150;i<=150;i++){
+     const p=b.pose(i*.01);
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(a.kind,a.held,b.kind,p,.02),
+       a.id+' at red obstructs '+b.id+' near '+i);
+   }
+ }
+}
 // Sweep both carriageways against every Botev through service.
 // Neither nominal lane may put a trailer back onto a running rail.
 {

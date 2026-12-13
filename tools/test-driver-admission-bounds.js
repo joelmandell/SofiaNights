@@ -4,7 +4,8 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code+`
 Drivers.build();
 const kinds=new Set(),sides=new Set();
-const {edges,allowed,legalTurn,boardEdge}=Drivers.__roundTest();
+let approaches=0;
+const {edges,allowed,legalTurn,boardEdge,entryStopLine}=Drivers.__roundTest();
 // Independent forward search from each boundary candidate. In particular
 // a legal twin cannot be used to dodge a compulsory forward movement.
 function escape(start,kind){
@@ -24,14 +25,25 @@ for(const kind of ['sedan','hatch','van','taxi','police','semi']){
  assert(blocked.size>0&&blocked.size<entries.length,'need connected and disconnected approaches');
  stranded.set(kind,blocked);
 }
-for(const entering of [true,false]){
+for(const [entering,fresh] of [[true,false],[false,false],[false,true]]){
+ if(fresh)Drivers.seed(0,{networkTrams:[]});
  for(let i=0;i<2048;i++){
   const c=Drivers.__spawn(i,entering,{networkTrams:[]});
   assert(c,'no spawn candidate '+i);
   const p=Drivers.place(c);
   assert(p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID,c.id+' started off board '+JSON.stringify(p));
   assert(Drivers.__roadClear(c.kind,p.x,p.y,p.ang),'off road '+c.id);
-  if(!entering)continue;
+  if(!entering){
+   const ring=c.e.b.out.find(out=>out.round);
+   if(ring){
+    approaches++;
+    assert(c.s<=c.e.len-entryStopLine(c.e,ring,VehicleGeometry.size(c.kind).l),
+      'initial placement inside roundabout yield zone '+c.e.id);
+   }
+   assert(boardEdge(c.e.b)||c.e.b.out.some(out=>legalTurn(c.e,out,c.kind)),
+     "initial placement stranded "+c.kind+" on "+c.e.id);
+   continue;
+  }
   assert(!stranded.get(c.kind).has(c.e),'trapped admission '+c.e.id);
   if(i===1){
    assert.equal(c.e.id,"osm:695094195:segment:0:forward","lost the original north approach");
@@ -44,6 +56,7 @@ for(const entering of [true,false]){
   assert(c.s>=VehicleGeometry.size(c.kind).l+.025);
  }
 }
+assert(approaches>0,'missing initial roundabout approaches');
 assert.equal(sides.size,4);
 assert(kinds.size>=6);
 // A destination on a stranded branch must not drag an inbound vehicle
@@ -85,4 +98,4 @@ g.roadRevision++;
 Drivers.update(0,{g,networkTrams:[]});
 assert(cut.every(e=>reachesExit(e,'sedan')),'restored exits remained unavailable');
 `)(assert);
-console.log('4096 initial and incoming poses inside the board on legal roads');
+console.log('Initial and incoming placement, directed exits and roundabout setbacks passed');

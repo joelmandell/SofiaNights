@@ -33,6 +33,12 @@ for(const t of R.networkTrams){
 }
 for(const b of buses){
  const p=Drivers.placeBus(b);
+ for(const e of Drivers.__busJunctionEvents(b.r)){
+  const remain=e.s-b.s;
+  // Allow the first millisecond of normal movement.
+  if(remain>0&&e.setback>0)assert(remain+.001>=VehicleGeometry.size(b.kind).l+e.setback,
+    b.id+' starts past the stop line at '+e.node.x+','+e.node.y);
+ }
  // Compare against independently advanced positions on the source
  // path, including bogie headings and the first platform boundary.
  for(const tr of Trams.__fleet()){

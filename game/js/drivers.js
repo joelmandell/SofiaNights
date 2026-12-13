@@ -1519,6 +1519,9 @@ const Drivers = (() => {
     }
     return exits[Math.floor(hashUnit(Math.round(entry.a.x*10000)^Math.round(entry.b.y*10000))*exits.length)];
   }
+  function canLeave(e,kind){
+    return boardEdge(e.b)||e.b.out.some(out=>legalTurn(e,out,kind));
+  }
   function chooseDestination(x,y,seed){
     if(!edges||!edges.length)return null;
     let best=null,bestDistance=-1;
@@ -1549,6 +1552,7 @@ const Drivers = (() => {
       for(const e of state.node.out){
         if(e===avoid||e===state.prev.twin||!legalTurn(state.prev,e,c.kind))continue;
         if(preserveExit&&!reachesExit(e,c.kind))continue;
+        if(e.b===goal&&!canLeave(e,c.kind))continue;
         const cost=state.g+e.len;if(cost>GRID*2)continue;
         const k=String(e.uid);if(cost>=(best.get(k)??Infinity))continue;
         best.set(k,cost);const h=Math.hypot(e.b.x-goal.x,e.b.y-goal.y);
@@ -1596,7 +1600,11 @@ const Drivers = (() => {
       else if(!planned.round&&!c.e.round)c.roundExit=null;
       return planned;
     }
-    const opts=here.out.filter(e=>e!==back&&(!preserveExit||reachesExit(e,c.kind))&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
+    let opts=here.out.filter(e=>e!==back&&(!preserveExit||reachesExit(e,c.kind))&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
+    if(!preserveExit&&opts.length>1){
+      const onward=opts.filter(e=>canLeave(e,c.kind));
+      if(onward.length)opts=onward;
+    }
     // A legal U-turn is preferable to a teleport at a two-way dead end.
     if(!opts.length)return here.out.includes(back)&&legalTurn(c.e,back,c.kind)?back:null;
     c.choice=(c.choice||0)+1;const want=hashUnit((c.seed||0)+c.choice*7919);let best=null,bestScore=-Infinity;
@@ -1662,6 +1670,9 @@ const Drivers = (() => {
       const q=source[Math.floor(hashUnit(seed+k*17)*source.length)];
       if(q.round||!allowed(q,kind)||q.len<(kind==='semi'?.65:.25)||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
       if(entering&&!reachesExit(q,kind))continue;
+      // Local trips can circulate away from the boundary. Do not start
+      // one on a clipped interior stub without a legal way off it.
+      if(!entering&&!canLeave(q,kind))continue;
       const body=VehicleGeometry.size(kind).l;
       let l=laneOffset(q,null,kind);
       let pos=entering?body+.025:hashUnit(seed+k*31)*q.len;
@@ -1677,6 +1688,11 @@ const Drivers = (() => {
       }
       if(entering&&q.len<2*body+.45)continue;
       if(!entering){
+        // Never seed a car inside a roundabout yield zone. It would
+        // obstruct the very circulating vehicle it needs to wait for.
+        const ring=q.b.out.find(out=>out.round);
+        const end=ring?q.len-entryStopLine(q,ring,body):q.len;
+        if(pos>end)continue;
         // A neighbouring lane on this road preserves the intended route.
         const first=l.idx,radius=Math.hypot(body,VehicleGeometry.size(kind).w)+.02;
         const initial=pos;
@@ -1685,7 +1701,7 @@ const Drivers = (() => {
             // Try one body half-length farther along the same lane before
             // changing streets. Keep the entire front inside the segment.
             pos=initial+body;
-            if(pos+body>q.len)break;
+            if(pos+body>q.len||pos>end)break;
           }
           const lane=laneOffset(q,(first+attempt)%q.lanes,kind);
           const p={x:q.a.x+q.dx*pos-q.dy*lane.off,y:q.a.y+q.dy*pos+q.dx*lane.off,ang:Math.atan2(q.dy,q.dx)};
@@ -2905,7 +2921,11 @@ const Drivers = (() => {
       Number.isFinite(t.dx)&&Number.isFinite(t.dy)).map(t=>({x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx),snapshot:t}));
     const ordered=buses.filter(b=>!b.retired).sort((a,b)=>a.r.len-b.r.len||(a.id<b.id?-1:1));
     function reserve(b,s,headway=false){
-      if(busJunctionEvents(b.r).some(e=>Math.abs(e.s-s)<.45))return false;
+      // A new coach has no prior crossing reservation. Keep its nose
+      // behind extended stop lines as well as clear of the junction.
+      const body=VehicleGeometry.size(b.kind).l;
+      if(busJunctionEvents(b.r).some(e=>Math.abs(e.s-s)<.45||
+         e.s>s&&e.s-s<body+(e.setback||0)))return false;
       const p=placeBus(s===b.s?b:{...b,s});
       if(!roadClear(b.kind,p.x,p.y,p.ang))return false;
       if(nearbyVehicles(p.x,p.y,.5,!!p.underground).some(q=>vehicleFootprintsOverlap(b.kind,p,q.kind,q.p,GAP)))return false;
@@ -2926,7 +2946,26 @@ const Drivers = (() => {
       moveIndexedVehicle(b,'bus',p);
       return true;
     }
-    const conflicts=ordered.filter(b=>!reserve(b,b.s));
+    const conflicts=ordered.filter(b=>{
+      // Departures inside an extended stop line can begin beyond the
+      // intersection if the full body clears it and no stop is skipped.
+      const body=VehicleGeometry.size(b.kind).l;
+      const event=busJunctionEvents(b.r).find(e=>e.s>b.s&&e.s-b.s<body+(e.setback||0));
+      if(event){
+        // Linked entries must stage before the first controller. A
+        // position beyond it can still be inside the next crossing.
+        if(event.splitLight||event.splitEntry){
+          const line=event.s-body-event.setback-.001;
+          return line<0||!reserve(b,line);
+        }
+        const clear=event.s+body+Math.max(.22,event.setback);
+        for(let s=clear;s<clear+1.5&&s<b.r.len-body;s+=.125){
+          if(b.r.stops.some(st=>st.s>=b.s&&st.s<=s))break;
+          if(reserve(b,s))return false;
+        }
+      }
+      return !reserve(b,b.s);
+    });
     for(const b of conflicts){
       let placed=false;
       for(const headway of [true,false])for(let k=1;k<=Math.ceil(b.r.len*8)&&!placed;k++){
@@ -3162,6 +3201,13 @@ const Drivers = (() => {
         const dondukov=light.sig.x===80.63&&light.sig.y===21.45&&light.dx>.98;
         events.push({...light,doubleTrack,setback:dondukov ? .98 : setback,dondukov,node:light.sig});
       }
+    }
+    // At this skewed merge, the northbound chord crosses the two
+    // turning coach sweeps before the signal node. Keep waiting noses
+    // beyond the last measured overlap on each approach.
+    for(const e of events)if(e.node.x===68.66&&e.node.y===47.38){
+      if(Math.abs(e.dy)>.95)e.setback=Math.max(e.setback||0,.55);
+      else if(e.dx<-.6&&e.dy<-.7)e.setback=Math.max(e.setback||0,.34);
     }
     const local=new Map(),radius=.20;
     for(let i=1;i<path.pts.length;i++){
