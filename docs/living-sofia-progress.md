@@ -7706,3 +7706,14 @@ from 491 to 564. In seed 8099 at 67s car:6 and car:16 overlapped near
 road reservations produced 18 car/car samples at rounded (9,16).
 Removed both experiments. Next trace simultaneous claims at both ends of
 the crossover before changing tram clearance. Original waits remain open.
+
+### Conditional crossover clearance · 45af218
+
+110/110 local Node contracts passed (dist/occupiedLine/contracts).
+Reviewed staged Chromium stop.png and compared four 300s replays in
+dist/corridor/gapCheck against spurSide. Aggregate contacts and throughput
+unchanged. Isolated experimental tram clearance seed 8099 car:6 and car:16
+overlap samples fell from 18 to zero through 100s. No permanent setback
+or tram change shipped. Next evaluate the combined approach for all four
+full runs, particularly northbound waits, local tram occupancy and turns.
+Phase 3 remains open, no main integration or APK.
