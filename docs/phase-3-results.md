@@ -965,3 +965,27 @@ bus/tram 619 to 651. Zero off-road samples. Long holds affected
 at 20.90s. Junctions cleared 8583 to 8544 and departures 1452 to
 1453. Opposing contacts persist around x=25 where the Garibaldi
 and northern branches join.
+
+### Garibaldi eastern turnout
+
+Fitted separate running curves from Vitosha and the north. The shared
+TM55 fork needed a connected western exit. The existing speed, heading
+and Vitosha platform checks each rejected intermediate fits. Added a
+two-direction vertex continuity test and opposing footprint sweeps on
+nine through and three northern paths in tools/test-tram-curves.js.
+All 110 local quality workflow Node contracts passed. Reviewed six
+Chromium frames in dist/garJoin/view.jpg with TM33 and TM34 passing.
+The bodies stayed separate. Multiple overlapping rails remain visible
+at the western fork.
+
+Four 300s tools/replay-traffic.js runs with --contacts=all and seeds
+0, 1, 5170, 8099 compared central39 to garJoin. For first tram in
+24.5 <= x < 26 and 37 < y < 41, opposing samples (dot < -.85)
+fell 111 to 1. TM34:1:1 still encounters TM55:0:2 at 294s in seed 1.
+Crossing samples rose 28 to 50, including 25 TM23/TM34 samples.
+Citywide tram/tram 3271 to 3129, car/car 726 to 654, car/tram 5137
+to 5029, bus/tram 651 to 638, car/bus 1117 to 1125 and bus/bus
+908 to 913. Long road holds increased 88 to 89 and combined time
+11053 to 11256 seconds. Peak tram hold 20.90s, zero off-road car
+or bus samples. Junctions cleared 8544 to 8573, departures 1453 to
+1452. Separate running tracks still require crossing priority.

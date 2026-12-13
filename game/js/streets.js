@@ -428,7 +428,7 @@ const RailGeometry = (() => {
   // Garibaldi Square: several quantized variants share individual
   // segments but disagree about the corner. Give shared vertices the
   // same distance along the curve to keep each branch connected.
-  function garibaldiBend(){
+  function garibaldiBend(through=false){
     const a=[25.5,39.5],b=[25.5,39.75],c=[28.75,40.25],d=[28.5,40.25];
     const end=[31,44.5];
     const chains=[
@@ -467,13 +467,15 @@ const RailGeometry = (() => {
       const k=1.15,t=Math.max(0,Math.min(1,(s-before+k)/(2*k)));
       const dx=u[0]*(1-t)+v[0]*t,dy=u[1]*(1-t)+v[1]*t;
       const out=t===1?s-before:k*t*t,inc=s-before-out;
-      const f=Math.min(1,s/2,(total-s)/2),blend=f*f*(3-2*f);
-      const off=side*.205*blend/Math.hypot(dx,dy);
+      const f=Math.min(1,through?1:s/2,(total-s)/2),blend=f*f*(3-2*f);
+      const off=side*(through?.205+.115*Math.max(0,1-s/2):.205)*blend/Math.hypot(dx,dy);
       const shift=i=>s<2?p[i]-start[i]:q[i]-finish[i];
-      return [corner[0]+u[0]*inc+v[0]*out-dy*off+(1-blend)*shift(0),
-              corner[1]+u[1]*inc+v[1]*out+dx*off+(1-blend)*shift(1)];
+      const lead=through&&side<0?Math.max(0,1-s/2):0;
+      return [corner[0]+u[0]*inc+v[0]*out-dy*off+(1-blend)*shift(0)+lead*.18,
+              corner[1]+u[1]*inc+v[1]*out+dx*off+(1-blend)*shift(1)+lead*(-.24)];
     }
     fitBend(chains,parts,station,point);
+    return true;
   }
   // NDK. The variants subdivide the same turn differently. Project each
   // source vertex onto a common arc between the two diagonal approaches.
@@ -808,10 +810,88 @@ const RailGeometry = (() => {
     }
     Object.assign(run,{bend,from:0,to:1});
   }
+  // The straight and the northern turnout meet the same running
+  // rails at the entrance to the Garibaldi curve.
+  function eastJoin(side){
+    const scale=side*.32/Math.hypot(3.25,.575);
+    return [25.5+(side<0?.18:0)-.575*scale,39.625+(side<0?-.24:0)+3.25*scale];
+  }
+  function vitoshaEast(){
+    const north=[25.5,34.75],a=[25.5,35.25],b=[25,38.5],c=[25,39.25],d=[25.5,39.5];
+    const split=[24.75,38.25];
+    const chains=[[a,b,[25,39],c,d],[b,c],
+      [north,split,[24.75,39],[24.75,39.25],[25,39.5],[25.5,39.75]]];
+    const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|'),e=edges.get(key);
+      if(!e||paired.has(key))return false;
+      parts.set(key,{e,p,q});
+    }
+    const stations=new Map();
+    for(const chain of [chains[0],chains[2]]){
+      let s=0;
+      for(let i=chain.length-1;i>=0;i--){
+        const p=chain[i],q=chain[i+1];
+        if(q)s-=Math.hypot(q[0]-p[0],q[1]-p[1]);
+        stations.set(keyOf(p),s);
+      }
+    }
+    const station=p=>stations.get(keyOf(p));
+    const alternate=new Set(chains[2]);
+    const curves=new Map();
+    for(const side of [-1,1]){
+      const [x,y]=eastJoin(side),pts=[],cum=[0];
+      // Carry the outside track farther west around the corner.
+      const px=side>0?24.72:25.32,py=37.95;
+      for(let i=0;i<=64;i++){
+        const t=i/64,v=1-t;
+        const u=v*v*px+2*t*v*(px-(side>0?.06:.3))+t*t*x;
+        const w=v*v*py+2*t*v*(y-(side>0?.37:.5))+t*t*y;
+        if(i)cum.push(cum.at(-1)+Math.hypot(u-pts[i-1][0],w-pts[i-1][1]));
+        pts.push([u,w]);
+      }
+      curves.set(side,{pts,cum});
+    }
+    function point(s,side,p){
+      const {pts,cum}=curves.get(side);
+      // The outside rail is longer. Absorb the extra source length
+      // of the split variant before the final common approach.
+      const rate=side>0?1.098:.77;
+      const shift=side<0&&alternate.has(p)?Math.min(Math.max(0,-s-.56)*.42,.68):0;
+      const at=cum.at(-1)+s*rate+shift;
+      if(at<=0){
+        const origin=alternate.has(p)?north:a;
+        const t=at/(cum.at(-1)+station(origin)*rate+shift);
+        return pts[0].map((x,i)=>x+t*(origin[i]-x));
+      }
+      let i=1;
+      while(i<cum.length-1&&cum[i]<at)i++;
+      const t=(at-cum[i-1])/(cum[i]-cum[i-1]);
+      return pts[i].map((x,k)=>pts[i-1][k]*(1-t)+x*t);
+    }
+    // TM55 shares the northern lead before diverging west. Carry
+    // both running rails to its western approach without a gap.
+    const west=[split,[24.5,39],[24,39.25]],links=new Map();
+    for(let i=1;i<west.length;i++){
+      const p=west[i-1],q=west[i],key=[keyOf(p),keyOf(q)].sort().join('|'),e=edges.get(key);
+      if(!e||paired.has(key))return false;
+      links.set(key,{e,p,q});
+    }
+    const distance=p=>p===split?0:p===west[1]?Math.hypot(.25,.75):Math.hypot(.25,.75)+Math.hypot(.5,.25);
+    if(!garibaldiBend(true))return false;
+    fitBend([west],links,distance,(s,side)=>{
+      const [x,y]=point(station(split),side,split),t=s/distance(west[2]);
+      const [u,v]=westJoin(-side);
+      return [x+(u-x)*t,y+(v-y)*t];
+    });
+    fitBend(chains,parts,station,point);
+    return true;
+  }
   // Vitosha platform. Two short TM55 variants leave the through
   // corridor just east of the stop. Use the same directional rails
   // across the western join, tapering back to each original branch.
-  function vitoshaTracks(){
+  function westJoin(side){return side<0?[24,39.25]:[24.10,39.28];}
+  function vitoshaTracks(joined){
     const a=[19.25,38.75],b=[19,38.75];
     const fork=[24,39.25];
     const chains=[[a,[25.5,39.5]],[a,[25.5,39.75]],[a,[23.5,39.25],fork],[b,[24,39.5]]];
@@ -834,7 +914,16 @@ const RailGeometry = (() => {
     }
     const station=([x])=>x<=19.25?0:x-19.125;
     function point(s,side,p,q){
+      if(joined&&q[0]===25.5){
+        const u=Math.max(0,(s-4)/2.375),w=u*u*(3-2*u);
+        const [x,y]=eastJoin(side);
+        return [19.125+s+w*(x-25.5),38.75+s*.14+side*.21+w*(y-38.75-6.375*.14-side*.21)];
+      }
       if(q[0]===23.5)q=fork;
+      if(joined&&q===fork){
+        const [x,y]=westJoin(side),t=Math.max(0,1-(station(q)-s)/1.4);
+        return [19.125+s+t*(x-24),38.75+s*.14+side*.21+t*t*(3-2*t)*(y-38.75-station(q)*.14-side*.21)];
+      }
       const len=station(q),t=Math.max(0,1-(len-s)/1.4),blend=t*t*(3-2*t);
       const y=38.75+s*.14+side*.21;
       return [19.125+s,y+(q[1]-38.75-len*.14-side*.21)*blend];
@@ -905,7 +994,8 @@ const RailGeometry = (() => {
       if(variant)paired.set(key,variant);
     }
     platformBend();
-    garibaldiBend();
+    const joined=vitoshaEast();
+    if(!joined)garibaldiBend();
     operaTracks();
     // The UASG southern lead has one shape and no parallel variant.
     // Infer both running rails about its centre, keeping the platform
@@ -935,7 +1025,7 @@ const RailGeometry = (() => {
     palaceBend();
     marketTracks();
     throughRails();
-    vitoshaTracks();
+    vitoshaTracks(joined);
     pragaTracks();
     westTurn();
     // Two short parallel approaches continue south onto the same

@@ -238,6 +238,45 @@ for(const stationary of vitosha)for(const dir of [-1,1]){
   }
  }
 }
+
+// Sweep both branches independently. Crossing movements between
+// branches still require conflict reservations.
+{
+const rows=[];
+for(const r of Trams.routes)for(const path of r.paths){
+ const i=path.pts.findIndex(([x,y])=>x===25.5&&y>=39.5&&y<=39.75);
+ if(i<0)continue;
+ const dir=path.pts[i+1][0]>25.5?1:-1;
+ const north=path.pts[i-dir][0]===25;
+ rows.push({id:r.id+':'+r.paths.indexOf(path),north,at:(s,d)=>{
+ const p=Trams.__pointAt(path,path.cum[i]+dir*s,dir*d);
+ return {...p,ang:Math.atan2(p.dy,p.dx)};
+ }})
+}
+assert.equal(rows.length,12);
+assert.equal(rows.filter(r=>r.north).length,3);
+for(const a of rows)for(const b of rows){
+ if(a.north!==b.north||a.id>b.id)continue;
+
+ for(let i=-45;i<=35;i++){
+ const p=a.at(i*.05,1);
+ for(let j=-28;j<=28;j++){
+ const q=b.at((i+j)*.05,-1);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q),'Eastern turnout contact '+[a.id,b.id,i,j]);
+ }}
+
+}
+for(const route of Trams.routes)for(const path of route.paths){
+ for(let i=1;i<path.pts.length-1;i++){
+  const [x,y]=path.pts[i];
+  if(x<24||x>25.5||y<34.75||y>39.75)continue;
+  for(const dir of [-1,1]){
+   const at=path.cum[i],p=Trams.__pointAt(path,at,dir),q=Trams.__pointAt(path,at-1e-6,dir);
+   assert(Math.hypot(p.x-q.x,p.y-q.y)<.00001,'Eastern rail gap '+[route.id,x,y,dir]);
+  }
+ }
+}
+}
 // Shared vertices on the Garibaldi bend have several GTFS variants.
 // Check both directions against every other shape at the central stop.
 const garibaldi=[];
