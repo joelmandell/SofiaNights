@@ -131,7 +131,7 @@ assert(Drivers.__junctionHeld(t,node));
 `)(assert);
 
 // Two straight approaches at the unsignalled intersection (64.50, 19.62).
-new Function('assert',prefix+code.replace('__busRoutes:', '__room:crossoverRoom,__entryStopLine:entryStopLine, __busRoutes:')+`
+new Function('assert',prefix+code.replace('__busRoutes:', '__blocked:blockedTrailerMerge,__room:crossoverRoom,__entryStopLine:entryStopLine, __busRoutes:')+`
 Drivers.update(.001,null);
 Drivers.__pauseAdmission();
 Drivers.buses.length=0;
@@ -142,6 +142,33 @@ function approach(id,way){
  const {off,idx:lane}=net.laneOffset(e,0,'sedan');
  return {...sample,id,kind:'sedan',e,next,chosen:true,prev:null,off,lane,junctions:new Set(),
    speed:.25,v:.5,s:e.len-Drivers.__entryStopLine(e,next,VehicleGeometry.size('sedan').l)};
+}
+// Seed 5170, second 250. A turning semi has reached the far signal
+// while another semi is waiting on the straight approach.
+{
+ const rear=approach('car:129',1167966916),front=approach('car:123',672925847);
+ const prev=net.edges.find(e=>e.sourceWayId==='672999662');
+ assert(rear.next===front.e&&prev.b===front.e.a);
+ front.prev=prev;
+ front.prevOff=net.laneOffset(prev,0,'semi').off;
+ for(const c of [front,rear]){
+   c.kind='semi';
+   c.off=net.laneOffset(c.e,0,c.kind).off;
+   c.s=c.e.len-Drivers.__entryStopLine(c.e,c.next,VehicleGeometry.size(c.kind).l);
+ }
+ const turning={...front,e:net.edges.find(e=>e.sourceWayId==='668557311'),next:prev};
+ assert(Drivers.__blocked(turning,new Map([[rear.e,[rear]]])),'straight queue must clear first');
+ assert(Drivers.__blocked(turning,new Map([[front.e,[front]]])),'short exit still occupied');
+ assert(!Drivers.__blocked(turning,new Map()),'clear approach permits the merge');
+ const west=turning.e,east=net.edges.find(e=>e.sourceWayId==='300225753');
+ const pose=(e,s)=>Drivers.place({e,s,kind:'semi',lane:0,off:net.laneOffset(e,0,'semi').off});
+ for(let i=0;i<=100;i++){
+   const a=pose(west,west.len*i/100);
+   const along=(a.x-east.a.x)*east.dx+(a.y-east.a.y)*east.dy;
+   const b=pose(east,Math.max(0,along));
+   for(const p of [a,b])assert(Drivers.__roadClear('semi',p.x,p.y,p.ang));
+   assert(!Drivers.__vehicleFootprintsOverlap('semi',a,'semi',b),'opposing trailers overlap');
+ }
 }
 // Seed 8099, second 67. Both approaches request the same outbound lane.
 {

@@ -1317,3 +1317,32 @@ matched the prior totals for all six vehicle pair types, 8761 junctions
 cleared, 1469 departures, 60 long bus holds and zero off-road samples.
 The original production runs did not trigger this specific collision.
 The 191s and 174s queues still need resolution.
+
+### Short merge and opposing trailers at Todor Aleksandrov
+
+Seed 5170 with the isolated tram clearance experiment produced ten
+one-second contacts between car:123 and car:129 at 250–259s. A truck
+stopped .203 tiles along a .369 tile exit with a .305 tile rear overhang
+from its centre. The straight queue had stopped .35 before the merge.
+A permanent setback on the straight approach moved congestion elsewhere.
+Checking the trailer only at the merge also left the waiting truck in
+the turning path. Hold semis on 668557311 before 672999662 when the
+short exit or the last tile of the straight approach is occupied.
+
+The alternate eastbound turn exposed overlapping opposing lanes.
+Moving both sides failed test-junction-exit (bus 200) and
+test-tram-junction (rail clearance). Keep 300225753 fixed and shift
+the three westbound lanes together by .14 tiles on 668557311.
+The final 110 Node contracts passed including both failures and 101
+samples of on-road opposing truck poses. Chromium 25s staged run
+dist/mergeWestFinal/view.jpg showed the trucks passing and leaving,
+with no footprint overlap at 50ms steps. The isolated 270s replay
+dist/mergeWestFinal/retry.log had zero contacts for the pair.
+Experimental tram clearance remains excluded.
+
+Four 300s replays with seeds 0,1,5170,8099 and --contacts=all
+(gapCheck to westOnly). Car/car 491 to 483, car/bus 1003 to 1009,
+bus/bus 960 to 961, car/tram 3769 to 3771, bus/tram 604 to 584,
+tram/tram 2993 to 2999. No off-road samples. Junctions cleared
+8761 to 8723, departures 1469 to 1468, 60 long bus holds both ways.
+Keep the car/bus increase near (32,28) and Pirotska queue open.

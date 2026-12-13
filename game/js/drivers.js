@@ -370,6 +370,15 @@ const Drivers = (() => {
     return e.sourceWayId==='524238720'&&e.direction==='reverse'&&
       link?.sourceWayId==='1510873262'&&link.sourceSegment===0&&!!link.b.signal;
   }
+  // The short approach between these two junctions cannot store
+  // a waiting semi clear of the straight queue or its turning path.
+  function blockedTrailerMerge(c,byEdge){
+    if(c.kind!=='semi'||c.e.sourceWayId!=='668557311'||c.next?.sourceWayId!=='672999662')return false;
+    const merge=c.next.b,straight=merge.incoming.find(e=>e.sourceWayId==='1167966916');
+    const exit=merge.out.find(e=>e.sourceWayId==='672925847');
+    if(!straight||!exit)return false;
+    return !!byEdge.get(exit)?.length||(byEdge.get(straight)||[]).some(q=>straight.len-q.s<1);
+  }
   function shortSignalRoom(c,remain,body,t,R,room,step){
     const e=c.e,link=c.next;
     // The tight trolleybus return has a junction at the upstream
@@ -1219,13 +1228,15 @@ const Drivers = (() => {
     const half=StreetGeometry.width(e.road)/2;
     const shared=railLane(e,half);
     if(shared)return {idx,off:shared[idx]};
-    // Opposing one-way centrelines west of the rail link are only
-    // .32 tiles apart. Shift the whole lane group toward the kerb
-    // so the two inner lanes can pass without merging adjacent lanes.
-    const insetPair=e.one&&e.lanes===3&&
-      (e.sourceWayId==='609935109'||e.sourceWayId==='609935111'||
-       e.sourceWayId==='1259179085'||e.sourceWayId==='566099549');
-    const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE+(insetPair?.08:0) : (idx+.5)*LANE;
+    // Shift opposing lane groups toward the kerb where their inner
+    // lanes overlap. At the eastern end keep the bus 200 side fixed.
+    let insetPair=0;
+    if(e.one&&e.lanes===3){
+      if(e.sourceWayId==='668557311')insetPair=.14;
+      else if(e.sourceWayId==='609935109'||e.sourceWayId==='609935111'||
+              e.sourceWayId==='1259179085'||e.sourceWayId==='566099549')insetPair=.08;
+    }
+    const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE+insetPair : (idx+.5)*LANE;
     const margin=VehicleGeometry.size(kind).w+.014;
     // A model wider than the geographic lane still needs its full half-width
     // on its own side of an undivided road. Keep one-way lanes centered.
@@ -2049,7 +2060,7 @@ const Drivers = (() => {
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
            !(terminalSignalTurn(e,c.next)&&c.junctions?.has(junctionId(e.b)))&&
-           lineRoom<=c.v*step&&(!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
+           lineRoom<=c.v*step&&(blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
            (pirotskaApproach(e,c.next)&&!reserveSpur(c,remain,body,t,R))||
            !reserveVehicleCrossing(c,e.b,remain,body,R))){
