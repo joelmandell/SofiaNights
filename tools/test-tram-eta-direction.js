@@ -46,3 +46,34 @@ assert(Trams.list()[0].transitionBlocked);
 unknown();
 }`)(assert);
 console.log('Live tram ETA direction, trip changes and held observations passed');
+
+// A shared approach cannot identify the branch, even if only one
+// branch passes near the queried platform.
+new Function('assert',`
+const window={},document={};
+const TRAM_ROUTES=[
+ {num:'B',id:'TMB',paths:[[[10,20],[30,20],[40,20]],[[10,20],[30,20],[30,35]]],stops:[]},
+ {num:'L',id:'TML',paths:[[[10,20],[30,20],[30,25],[10,25],[10,20],[40,20]]],stops:[]}
+];
+const TRAM_STOPS=[{n:'East',nums:['B','L'],x:38,y:20}];
+const TRAM_RAILS=[];
+`+modules+`
+Trams.fit(0,96);
+const row={kind:'tram',source:'live',num:'B',x:20,y:20,etaBearing:90,speed:5,observedAt:Date.now()};
+SofiaLive.covered=()=>true;
+SofiaLive.list=()=>[row];
+const eta=()=>Trams.nextAt(TRAM_STOPS[0].x,20,.1).eta.find(e=>e.live);
+assert.equal(eta().seconds,null,'unresolved fork');
+row.num='L';
+assert.equal(eta().seconds,null,'repeated eastbound pass');
+row.x=32;row.etaBearing=270;
+TRAM_STOPS[0].x=20;
+assert.equal(eta().seconds,null,'platform visited twice');
+TRAM_STOPS[0].x=38;
+row.num='B';row.etaBearing=90;
+assert(eta().seconds>0,'past fork');
+row.etaBearing=45;
+assert.equal(eta().seconds,null,'weak heading');
+row.etaBearing=270;
+assert.equal(eta(),undefined,'heading away from stop');
+`)(assert);

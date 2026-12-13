@@ -183,8 +183,8 @@ const Trams = (() => {
   }
 
   /* where a stop sits along a path: the nearest point on the polyline */
-  function project(path, x, y) {
-    let best = { s: 0, d: Infinity };
+  function project(path, x, y, checkPasses=false) {
+    let best = { s: 0, d: Infinity },firstPass=null,ambiguous=false;
     for (let i = 0; i < path.pts.length - 1; i++) {
       const [ax, ay] = path.pts[i], [bx, by] = path.pts[i + 1];
       const dx = bx - ax, dy = by - ay;
@@ -193,8 +193,14 @@ const Trams = (() => {
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const px = ax + dx * t, py = ay + dy * t;
       const d = Math.hypot(px - x, py - y);
-      if (d < best.d) best = { s: path.cum[i] + t * Math.sqrt(l2), d };
+      const s=path.cum[i]+t*Math.sqrt(l2);
+      if(checkPasses&&d<.16){
+        if(firstPass===null)firstPass=s;
+        else if(s-firstPass>.5)ambiguous=true;
+      }
+      if(d<best.d)best={s,d};
     }
+    if(ambiguous)best.ambiguous=true;
     return best;
   }
 
@@ -708,6 +714,47 @@ const Trams = (() => {
 
   function routeOf(num) { return routes.find(r => r.num === num) || null; }
 
+  // Resolve the vehicle before consulting the requested stop. Filtering
+  // by destination first would silently decide which branch a tram takes.
+  function observedApproach(route,tr,stop){
+    let bearing=tr.etaBearing;
+    if(bearing===undefined&&Math.hypot(tr.dx,tr.dy)>1e-6)
+      bearing=Math.atan2(tr.dx,-tr.dy)*180/Math.PI;
+    if(!Number.isFinite(bearing)||tr.transitionBlocked)return null;
+    const matches=[];
+    for(const path of route.paths){
+      for(const dir of [1,-1]){
+        let car;
+        if(typeof SofiaLive!=='undefined'&&SofiaLive.project){
+          car=SofiaLive.project(path,tr.x,tr.y,bearing+(dir<0?180:0),true,true);
+        }else{
+          car=project(path,tr.x,tr.y);
+          const h=samplePath(path,car.s),angle=bearing*Math.PI/180;
+          car.dot=dir*(h.dx*Math.sin(angle)-h.dy*Math.cos(angle));
+          if(car.d>=.16||car.dot<=.8)continue;
+        }
+        if(!car)continue;
+        if(car.ambiguous)return null;
+        const marker=project(path,stop.x,stop.y,true);
+        if(marker.ambiguous||marker.d>=2.2)return null;
+        const along=(marker.s-car.s)*dir;
+        const stops=path.stops.filter(s=>(s.s-car.s)*dir>0&&(marker.s-s.s)*dir>0).length;
+        matches.push({along,stops,d:car.d,dot:car.dot});
+      }
+    }
+    // An exact position and tangent distinguish diverging tracks at
+    // the fork itself. Equal tangents still leave both branches possible.
+    const exact=matches.filter(m=>m.d<1e-6&&m.dot>1-1e-6);
+    const candidates=exact.length?exact:matches;
+    // Reciprocal shapes can support the same prediction. Withhold it
+    // when they disagree on direction, stop count or distance.
+    candidates.sort((a,b)=>b.along-a.along);
+    const first=candidates[0];
+    if(!first||candidates.some(m=>(m.along<0)!==(first.along<0)||
+      first.along-m.along>.16||first.stops!==m.stops))return null;
+    return first;
+  }
+
   /* the platform nearest a point, for the "next tram" card */
   function nextAt(x, y, within) {
     const r = within || 2.5;
@@ -724,15 +771,21 @@ const Trams = (() => {
       const details=simulatedSnapshotPath.get(tr),knownPath=details?.path;
       const atSelected=!!(tr.stopped&&details?.stop&&details.stop.n===best.stop.n&&
         Math.hypot(details.stop.x-best.stop.x,details.stop.y-best.stop.y)<.36);
-      const match=knownPath?{path:knownPath}:route.paths.map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
-      if(!match)continue;
-
-      const carS=knownPath?details.s:match.car.s;
+      if(!knownPath){
+        const approach=observedApproach(route,tr,best.stop);
+        if(approach&&approach.along<0)continue;
+        const seconds=approach&&typeof SofiaLive!=='undefined'?
+          SofiaLive.conservativeEta(approach.along,tr,approach.stops):null;
+        eta.push({num:tr.num,nextStop:null,seconds,live:tr.source==='live',
+          stale:tr.source==='stale',uncertain:!approach,observedAt:tr.observedAt});
+        continue;
+      }
+      const carS=details.s,direction=details.dir;
       // A matched simulated stop is the actual event position on this run.
       // The public stop marker can be a nearby platform on the same line.
-      const namedStops=knownPath?knownPath.stops.filter(s=>s.n===best.stop.n):[];
+      const namedStops=knownPath.stops.filter(s=>s.n===best.stop.n);
       const routeStops=namedStops.filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.y)&&Number.isFinite(s.s)&&Math.hypot(s.x-best.stop.x,s.y-best.stop.y)<.36);
-      if(knownPath&&(routeStops.length>1||namedStops.some(s=>!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.s)))){
+      if(routeStops.length>1||namedStops.some(s=>!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.s))){
         eta.push({num:tr.num,seconds:null,live:false,stale:false});continue;
       }
       let stopS=atSelected?carS:routeStops[0]?.s;
@@ -740,36 +793,21 @@ const Trams = (() => {
         // A platform listed for this line but absent on this run belongs
         // to another direction or clipped section. Only project markers
         // without a corresponding entry in the line inventory.
-        if(knownPath&&route.stops.some(s=>s.n===best.stop.n&&
+        if(route.stops.some(s=>s.n===best.stop.n&&
           Math.hypot(s.x-best.stop.x,s.y-best.stop.y)<.36))continue;
-        const marker=match.stop||project(knownPath,best.stop.x,best.stop.y);
+        const marker=project(knownPath,best.stop.x,best.stop.y);
         if(marker.d>=2.2)continue;
         stopS=marker.s;
       }
-      const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
-      let direction=details?.dir;
-      if(tr.transitionBlocked){
-        eta.push({num:tr.num,seconds:null,live,stale,uncertain:true,observedAt:tr.observedAt});continue;
-      }
-      if(!knownPath){
-        const heading=samplePath(match.path,match.car.s);
-        const angle=tr.etaBearing*Math.PI/180;
-        const dot=tr.etaBearing===undefined?tr.dx*heading.dx+tr.dy*heading.dy:
-          Number.isFinite(tr.etaBearing)?Math.sin(angle)*heading.dx-Math.cos(angle)*heading.dy:0;
-        if(!Number.isFinite(dot)||Math.abs(dot)<.15||match.car.d>.42){
-          eta.push({num:tr.num,seconds:null,live,stale,observedAt:tr.observedAt});continue;
-        }
-        direction=dot>0?1:-1;
-      }
       const along=(stopS-carS)*direction;
       if(along>=0||atSelected){
-        const stops=match.path.stops.filter(s=>s.s>Math.min(carS,stopS)&&s.s<Math.max(carS,stopS)).length;
+        const stops=knownPath.stops.filter(s=>s.s>Math.min(carS,stopS)&&s.s<Math.max(carS,stopS)).length;
         const dwell=along>1e-6?tr.dwellRemaining:0;
         const simulated=atSelected||along<=1e-6?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
         // Only a known run identifies the next platform beyond this stop.
-        const next=knownPath&&routeStops.length===1?
+        const next=routeStops.length===1?
           knownPath.stops[knownPath.stops.indexOf(routeStops[0])+direction]:null;
-        eta.push({num:tr.num,nextStop:next?.n||null,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):simulated,live,stale,observedAt:tr.observedAt});
+        eta.push({num:tr.num,nextStop:next?.n||null,seconds:simulated,live:false,stale:false});
       }
     }
     eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));
