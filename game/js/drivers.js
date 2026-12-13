@@ -4476,6 +4476,16 @@ const Drivers = (() => {
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
         offsets[i]=shift;
       }
+      // Opposite source chords cut across the waiting trolleybus nose.
+      // Keep both coaches right through the bend and taper on the straights.
+      const diagonal=junctions.find(e=>e.node.x===67.63&&e.node.y===51.19&&Math.abs(e.dy)>.7);
+      if(diagonal)for(let i=1;i<offsets.length-1;i++){
+        if(Math.abs(path.cum[i]-diagonal.s)>2.1)continue;
+        const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
+        const angle=Math.atan2(b[1]-a[1],b[0]-a[0]),off=.19;
+        if(roadClear('bus',x-Math.sin(angle)*off,y+Math.cos(angle)*off,angle))
+          offsets[i]=Math.max(offsets[i],off-LANE*.5);
+      }
       // At both Rakovski bends the simplified chord cuts into the
       // opposing lane. Keep the coach to the right through the vertex,
       // including the rear axle, before easing back toward the platform.
