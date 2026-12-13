@@ -8056,3 +8056,9 @@ Open work: distinguish modes by relation, apply service days and midnight rollov
 
 - ea29ae1 restores four clipped endpoints from the 13 December UMC feed, preserves platform locations and keeps the original startup stagger. Two extra track cells are already roads. Running tracks and priority are inferred. Rejected whole-corridor exclusion after a 95 second wait.
 - Tram headway, curves and junction checks passed after correcting the changed segment index and restoring departure phases. Full verification and publication pending. Phase 3 remains open.
+
+### Published [3.28.0-beta.17](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.17)
+
+- 2522b8a, code 71. All 111 local contracts passed after resuming interrupted batch. Reviewed nine staged Chromium frames of lines 4, 5 and 15 at the turnback. No Android runtime check per web preference.
+- Four 300 s calendar runs (0, 1, 5170, 8099) vs beta 16 reduced local tram contacts from 92 to 48, total tram contacts from 547 to 475 and car/tram from 1130 to 1002. Car/car rose from 657 to 700, maximum tram wait from 20 to 22 s. Three long bus holds remain. Investigate these before Phase 3 signoff.
+- [GitHub Actions](https://github.com/joelmandell/SofiaNights/actions/runs/49105106858) passed. Downloaded release, verified notes, source and tag, checksum, alignment, original certificate and version. SHA-256 9df71a73a444836a7509ef95d84637dc4457f9e06d13c69df6e7a1bf297df78c.
