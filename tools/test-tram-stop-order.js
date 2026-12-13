@@ -71,3 +71,31 @@ for(const route of Trams.routes)for(const path of route.paths){
 assert(checked>0);
 console.log('Interior tram turnbacks checked',checked);
 `)(assert);
+
+// Both Pirotska shapes start A-B-A. The scheduled cab change is at
+// B. Preserve the source shape without driving B-A-B after arrival.
+new Function('assert',prefix+code+`
+const fleet=Trams.__fleet(),events=[];
+Trams.onStop((actor,stop)=>events.push(stop.n));
+for(const id of ['TM51','TM28']){
+ const route=Trams.routes.find(r=>r.id===id);
+ const path=route.paths.find(p=>p.pts[0][0]===8.75);
+ const tip=path.cum[1],tr=fleet[0];
+ fleet.splice(1);
+ events.length=0;
+ Object.assign(tr,{route,path,s:tip+.1,dir:-1,speed:.4,dwell:0,at:null,travelDistance:0});
+ let changes=0,previous=Trams.list()[0];
+ for(let i=0;i<320;i++){
+  const dir=tr.dir;
+  Trams.update(.05);
+  const p=Trams.list()[0];
+  assert(tr.s>=tip-1e-8,'tram retraced terminal spur '+id);
+  if(dir!==tr.dir){changes++;assert(Math.abs(tr.s-tip)<1e-8);}
+  assert(Math.hypot(p.x-previous.x,p.y-previous.y)<.025);
+  previous=p;
+ }
+ assert.equal(changes,1);
+ assert(tr.s>tip+.5);
+ assert.equal(events.filter(n=>n==='УЛ. ПИРОТСКА').length,1);
+}
+`)(assert);

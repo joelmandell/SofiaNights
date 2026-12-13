@@ -1242,3 +1242,27 @@ hold unchanged 26.2s and zero off-road samples. Car/car 594 to 560,
 bus/tram 607 to 602 and tram/tram 2961 to 2934. Car/bus rose 1004
 to 1016, bus/bus 944 to 956 and car/tram 4482 to 4564. Car/tram
 at rounded (9,15) rose 638 to 704 and at (51,69) rose 15 to 52.
+
+### Pirotska folded tram terminal
+
+The production TM28 and TM51 paths begin A-B-A, repeating .707 tiles
+of track. The old simulation drove back to A after reaching B, changed
+direction and traversed the spur again. Retain the source polyline and
+stop distances, use B for service reversal only when no earlier stop
+is lost. The new stop-order regression failed on TM51 before the change.
+Both shapes now reverse once and serve Pirotska once in the test.
+All 110 contracts passed. Reviewed six staged Chromium frames at
+dist/foldTip/view.jpg. TM51 stopped at the tip and rolled back without
+flipping its body. The cab still spans the adjacent road lanes.
+
+Four 300s replays with --contacts=all, seeds 0,1,5170,8099. First batch
+exited 143, retained completed seed 1 and reran the other three.
+bothDwell to foldTip at rounded (9,15) car/tram 704 to 312 and
+tram/tram 57 to 19. Citywide car/tram 4564 to 4113, unique pairs
+unchanged 845. Car/car 560 to 610, car/bus 1016 to 1035, bus/bus
+956 to 1015, bus/tram 602 to 603, tram/tram 2934 to 3021. Long-held
+buses 54 to 55 and combined long waits 4921 to 5032s. Peak tram hold
+26.2s, departures 1464, zero off-road samples. Junctions cleared 8823
+to 8952. A semi swept along osm:672924371 at offsets ±.065 and ±.28
+intersected the union of tram paths throughout the segment. Moving a
+queue sideways alone cannot clear the turnout.

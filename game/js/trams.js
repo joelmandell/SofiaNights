@@ -137,6 +137,13 @@ const Trams = (() => {
         p.stops.sort((a, b) => a.s - b.s);
         p.startS=terminalInset(p,false,lo,hi);
         p.endS=p.len-terminalInset(p,true,lo,hi);
+        // A short A-B-A prefix repeats the same rail in reverse.
+        // Keep source distances and the platform at B, but switch
+        // cabs there instead of running back to A and reversing again.
+        const [a,b,c]=p.pts;
+        if(c&&a[0]===c[0]&&a[1]===c[1]&&p.cum[1]<1&&
+           b.every(v=>v>lo&&v<hi)&&p.stops.every(st=>st.s>=p.cum[1]))
+          p.serviceStart=p.cum[1];
       }
     }
     spawn();
@@ -194,7 +201,7 @@ const Trams = (() => {
       for(const tr of fleet.slice().sort((a,b)=>a.path.len-b.path.len||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
-          if(s<tr.path.startS||s>tr.path.endS)continue;
+          if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
           const p=pointAt(tr.path,s,tr.dir),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
           let clear=true;
           for(let x=bx-1;x<=bx+1&&clear;x++)for(let y=by-1;y<=by+1&&clear;y++){
@@ -384,7 +391,7 @@ const Trams = (() => {
   }
 
   function turnback(tr){
-    return tr.dir>0?(tr.path.endS??tr.path.len):(tr.path.startS??0);
+    return tr.dir>0?(tr.path.endS??tr.path.len):(tr.path.serviceStart??tr.path.startS??0);
   }
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
