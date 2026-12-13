@@ -735,3 +735,29 @@ for(let i=0;i<600;i++){
 }
 assert(b.s>50&&tr.s>85&&other.s>80,'both trams and N2 must resume');
 `)(assert);
+
+// N2 can clear both boxes during TM23's platform dwell. At the second
+// box the bounding rectangle includes space outside the curved lane.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='N2:shape:9rgxig');
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM23:1:1');
+const stop=tr.path.stops.find(q=>Math.abs(q.s-79.18)<.01);
+Object.assign(tr,{s:stop.s,dir:-1,dwell:6.5,at:stop});
+Trams.__fleet().splice(0,Trams.__fleet().length,tr);
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
+const line=43.00510830622824;
+Object.assign(b,{s:line,wait:0,bay:0,stopProfileSpeed:b.v});
+const boxes=Drivers.__busJunctionEvents(b.r).slice(10,12);
+const R={g:{vt:148.05},nearPeds:()=>[],networkTrams:Trams.list()};
+for(let i=0;i<110;i++){
+ R.g.vt=148.05+i*.05;
+ R.networkTrams=Trams.list();
+ Drivers.__tickOfflineBus(.05,R);
+ if(!i)assert(boxes.every(e=>Drivers.__junctionHeld(b,e.node)),'clear platform blocked paired exit');
+ const p=R.networkTrams[0];
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'tram',{...p,ang:Math.atan2(p.dy,p.dx)},.06));
+ Trams.update(.05);
+}
+assert(b.s>boxes[1].s+.56&&tr.dwell>0);
+`)(assert);

@@ -156,6 +156,12 @@ Object.assign(five,{r:back,s:hold,bay:0,wait:0,stopProfileSpeed:five.v});
 Drivers.buses.splice(0,Drivers.buses.length,five);
 // The entire approach from the extended line must be protected,
 // including the rear of the trolleybus as it turns across the rails.
+const outbound=vehicles.find(b=>b.r.id==='5:shape:1j3j6ze');
+const entry=Drivers.__busJunctionEvents(outbound.r).find(e=>e.node===approach.node);
+const forward=Drivers.__vehicleMovement(outbound,entry.node,entry);
+assert(forward.railTurn&&forward.railPoses?.length>1);
+const startPose=Drivers.placeBus({...outbound,s:entry.s-half-entry.setback,bay:0});
+assert(Math.hypot(startPose.x-forward.railPoses[0].x,startPose.y-forward.railPoses[0].y)<1e-6);
 const sweep=Drivers.__vehicleMovement(five,approach.node,approach);
 assert(sweep.railTurn&&sweep.railPoses?.length>1);
 for(const [i,p] of sweep.railPoses.entries()){

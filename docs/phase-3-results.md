@@ -1216,3 +1216,29 @@ field across all four seeds, including 80 long-held vehicles and
 zero off-road samples. The staged gain does not resolve the actual
 seed 0 queue. Investigate consecutive terminal departures and
 competing junction reservations after rail clearance.
+
+### Terminal platform clearance in both directions
+
+At 148.6s and 208.65s in seed 0, line 5 acquired the two boxes while
+N2 and line 8 respectively waited. A timing sweep found actual contacts
+with .75s offset, so retain exclusive reservations. At 148.05s TM23
+was stopped with 6.5s dwell left. The broad second-box rectangle
+rejected N2 despite clearance along the sampled lane. Use the same
+padded poses as moving simulated trams. The new TM23 test failed
+before the change and passed afterwards. Live checks unchanged.
+
+The first trial reduced six seed 0 waits from 124 to 75s but the
+opposing line 5 wait rose to 163s. Its outbound shape still used
+a broad approach. Apply the same sampled protection from the extended
+stop line for both line 5 variants. Reviewed six staged Chromium frames
+each in dist/dwellPath/view.jpg and dist/bothDwell/view.jpg. N2 left
+before TM23 departed and outbound line 5 waited for TM58 to pass.
+
+Four 300s replays with --contacts=all and seeds 0,1,5170,8099,
+latePair to bothDwell. The six waits fell from 124 to 80s.
+Long-held buses 80 to 54 and combined long waits 7022 to 4921s.
+Departures 1457 to 1464, junctions cleared 8795 to 8823. Peak tram
+hold unchanged 26.2s and zero off-road samples. Car/car 594 to 560,
+bus/tram 607 to 602 and tram/tram 2961 to 2934. Car/bus rose 1004
+to 1016, bus/bus 944 to 956 and car/tram 4482 to 4564. Car/tram
+at rounded (9,15) rose 638 to 704 and at (51,69) rose 15 to 52.

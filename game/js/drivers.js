@@ -573,7 +573,7 @@ const Drivers = (() => {
       // The southwest approach begins at an extended stop line
       // before the signal. Protect its full turn from that line.
       const terminalApproach=node.x===51.57&&node.y===69.13&&!event.sig&&
-        event.dx<-.6&&event.dy>0&&path.networkReturn;
+        event.dx<-.6&&event.dy>0;
       movement.terminalApproach=terminalApproach;
       const terminalCorner=path.terminalBend&&Math.abs(event.s-path.terminalBend.s)<1e-6;
       if((terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
@@ -715,7 +715,12 @@ const Drivers = (() => {
         if(movement.coachPath&&tram.x*tram.dx+tram.y*tram.dy>
            coachFront(movement,tram.dx,tram.dy)+tramSize.l+.06)continue;
       }
-      if(coach&&tram.stopped&&Number.isFinite(tram.dwellRemaining)&&tram.dwellRemaining>=clearSeconds&&Math.abs(Math.cos(coach.ang-pose.ang))<.5){
+      // At simulated platforms prefer the same padded route samples
+      // used after admission. The whole-turn rectangle can include
+      // a stationary tram outside every pose of a curved lane.
+      const sampled=movement?.railPoses&&tram.source==='sim';
+      if(!sampled&&coach&&tram.stopped&&Number.isFinite(tram.dwellRemaining)&&
+         tram.dwellRemaining>=clearSeconds&&Math.abs(Math.cos(coach.ang-pose.ang))<.5){
         if(boxesOverlap(coach,coach,pose,shape))return true;
         continue;
       }
