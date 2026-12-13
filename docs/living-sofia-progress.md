@@ -8004,3 +8004,11 @@ N4 long waits. Car/bus samples rose 839 to 909. Next check the N1
 and semi queue near (25,26), then the (79,60) corridor. Rejected
 four Vasil Levski timing experiments. Phase remains open. No main
 merge or release.
+
+### Phase 3 — eastern crossing
+95be364 verified with 110 contracts and nine staged Chromium
+frames in dist/eastRoom/view.jpg. Four 300s replays reduced local
+car/bus samples 125 to 20 and citywide 909 to 800. Car/tram samples
+rose 2695 to 2726. Prolonged waits unchanged at 64. Next check
+linked bus signals at (79.55,59.56) and N1 at (25,26). No main
+merge, phase signoff or release.
