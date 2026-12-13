@@ -8281,3 +8281,9 @@ Still open are seamless walking across the central boundary, outer water and cro
 adb725d derives 27,441 surface trips and 1,790 timing patterns from the Dec 10 GTFS archive pinned to city-data.js. Simulated positions follow ordered stops, turn-anchored dates and elapsed physical seconds, with prior-day overnight service and bounded pose corrections. Central actors remain authoritative inside the original square. Exterior positions are estimates, not live observations. Browser inspection of Obelya line 150 (dist/outerbus.png) exposed lateral drift. Heading-aware road matching reduced starting fleet center misses from 75 to zero at minute 957. All 113 Node contracts passed (dist/outerTransit23/contracts).
 
 Outstanding work includes central/exterior identity handoff, matching the Dec 13 central feed snapshot, live coverage, mixed traffic and signals, water and pedestrian safety. One initial vehicle center remains near a mapped building. No Android performance results. Soundtrack and beta 23 still pending.
+
+### Phase 3/4 — central boundary traversal
+
+34c293c preloads exterior data near the original board edge and shares one walk adapter across both sides. Collision checks retain central occupancy, props, signals, rival footprints and exterior walls. Fixed a crossing probe that tested one tile ahead regardless of physical step. The Chromium westbound walk at z=20.75 initially failed on return with crossing-route. After correction it traveled from x=.45 to -1.11182 and back to .45 (dist/walkborder.py, walkout.png, walkback.png). All four sides have synthetic disc traversal and occupied-cell tests. Initial prop/sign contract failures corrected by retaining the shared query everywhere. All 114 Node contracts passed (dist/seam23b/contracts).
+
+Outer road crossing reservations, water and traffic remain open. No Android run or release for this change.
