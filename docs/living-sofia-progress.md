@@ -7873,3 +7873,15 @@ See phase-3-results.md for tradeoffs. Interior coach entry is still
 abrupt. Next test extending common tracks through the northern
 switch. Experimental draft only in dist/northSwitch/draft.js.
 Phase 3 open. No main integration or release.
+
+### Phase 3 issue review through 5291bf7
+
+[Issue 11 update](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7667503228)
+records eight additional verified subchecks, 51 checked in total.
+Larger acceptance items remain open. The first northern switch trial
+failed test-bus-terminal-circuit and test-junction-exit. Both passed
+after extending the dispatch check to the coach bounding radius and
+moving the westbound stop line back .10 tile. Chromium review of
+dist/northSafe/view.jpg shows the bus entering and turning smoothly
+after dispatch, still appearing abruptly at the origin. Full suite
+in dist/northSafe/contracts pending. No main integration or release.
