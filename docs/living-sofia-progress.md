@@ -8321,3 +8321,9 @@ Chromium dist/calendar24/browser.py showed line 150 near Obelya and N1 at 01:10,
 ### Phase 3 Garibaldi exit
 
 b35a8fe continues the directional running rails through all three staggered exits. tools/test-tram-curves.js passed including the new opposing sweep across 12 paths. Inspected Chromium dist/contacts24/view.png with the tutorial dismissed. This shows track continuity, not a simultaneous passing event. Seed 0 calendar replay over 61 seconds before/after (dist/contacts24) reduced tram pair samples from eight to two, with no change in other categories or off-road counts. TM24/TM40 near (59,79) still overlap at seconds 53–54. Full suite last ran before this geometry change.
+
+### Phase 3 UASG tram conflicts
+
+52ba971 uses an inferred exclusive reservation over the UASG approach, southern taper and short-service cab change. Experimental rail refits failed speed or platform clearance and were discarded. Shared track geometry remains unchanged. test-tram-uasg (both fleet orders, through service release), test-tram-headway and test-tram-curves passed. Inspected Chromium dist/contacts24/uasg.png showing a single approaching tram, with visible converging rails. No Android run.
+
+Seed 0 calendar replay over 61 seconds (dist/contacts24/block.json) recorded zero tram/tram, bus/tram and off-road samples. Remaining overlaps were six car/car, ten car/bus, two bus/bus and ten car/tram. Longer queue and reservation throughput still need checking. Full suite pending.
