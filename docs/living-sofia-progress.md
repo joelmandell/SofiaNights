@@ -7446,3 +7446,19 @@ rail integration in dist/railIdentity/contracts. Chromium synthetic line
 retained tram 1 peers and verified cancellation. Reviewed EN/BG panel
 and six status screenshots. Daytime calibration, sustained queue delays,
 overlap and authoritative trip coverage remain open. No phase release.
+
+### Phase 3 · Line 9 double-track crossing · 60a5ac4 and d579576
+
+Adjusted both signal setbacks and kept reservations through rear
+clearance. node tools/test-bus-rail-lane.js passed six route sweeps,
+red hold and late tram release. All 110 workflow Node contracts passed
+after each change (dist/lineNineFinal/contracts, dist/nineProtected/contracts).
+Reviewed twelve staged WebGL frames with held and moving trolleybuses.
+Four 300s seeds using node tools/replay-traffic.js with --contacts=bus-tram
+showed 201 → 8 → 0 sampled overlaps here, 1207 → 1007 bus/tram globally.
+Long road holds 114 → 113. Against turnEarly, car/car +32, car/bus +24,
+car/tram +16, bus/bus -14. See docs/phase-3-results.md. No phase signoff.
+Next identified hotspot is N4 against TM23 around (5.94,29.15). Seed 0
+trace dist/lineNine/short.log shows the bus entering the shared alignment
+at s=75.5 with no nearby junction event. Local road width does not permit
+an ordinary parallel lane shift. Investigate entry timing and rail priority.

@@ -576,3 +576,53 @@ showing 237 SIM → 238 MIXED → 238 LAST KNOWN → 237 SIM → 238 MIXED →
 The test uses the real browser simulation with a staged synthetic feed.
 Exact GTFS mapping, authoritative full-service coverage and real trip
 accuracy remain unverified.
+
+### Line 9 trolleybus stop lines · 60a5ac4
+
+At (38.14, 55.04) the default signal stop put the front of both coaches
+on mapped rails. The two road tangents and lane offsets differ. Swept
+six rail services against each stopped vehicle with the ordinary 0.06
+tile tram clearance. The first 0.36/0.46 setbacks missed that margin.
+0.40/0.50 pass. These are simulation dimensions in tiles. The regression
+drives both vehicles up to red before checking the production poses.
+Six Chromium WebGL captures in dist/lineNine/a.png through f.png showed
+TM58 pass the two held trolleybuses. The fixture holds the buses at the
+revised lines while the simulated tram moves.
+
+Four 300-second replay-traffic.js runs with --contacts=bus-tram, seeds
+0, 1, 5170, 8099. Comparing turnEarly with lineNineFinal, line 9 within
+one tile on each axis of this junction fell from 201 to 8 one-second
+overlap samples. All eight remaining samples occurred during seconds
+231–238 in seed 0 against TM33. Totals across the board changed as follows.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Bus/tram | 1207 | 1015 |
+| Bus/bus | 915 | 900 |
+| Car/bus | 1161 | 1188 |
+| Car/car | 743 | 775 |
+| Car/tram | 4855 | 4870 |
+| Tram/tram | 3934 | 3934 |
+| Long on-road holds | 114 | 113 |
+| Bus departures | 1436 | 1439 |
+| Car junctions cleared | 8764 | 8754 |
+| Off-road samples | 0 | 0 |
+
+Maximum rail hold stayed 24.75 seconds. The car increases remain open.
+
+### Line 9 reservation follow-up · d579576
+
+A second run with the same four seeds (nineProtected) kept the crossing
+reserved for the full coach movement. No line 9 bus/tram contacts were
+sampled at the junction, down from eight after the stop-line fix alone.
+Across the board, bus/tram fell to 1007, car/bus to 1185. Bus/bus rose
+to 901 and car/tram to 4871. Car/car and tram/tram unchanged. Still 113
+long road holds, zero off-road samples and maximum tram hold 24.75s.
+The counts are sampled diagnostics, not continuous guarantees.
+
+Reviewed dist/nineProtected/view.jpg in Chromium. With one southwest
+line 9 departure on green and TM58 approaching, the tram held at route
+distance 49.0158 while the coach advanced from 61.2393 to 61.8993.
+The tram then continued to 50.8302. No body overlap detected during
+the fixture's 50 ms steps. The test in tools/test-bus-rail-lane.js
+checks late entry and release on both approaches.
