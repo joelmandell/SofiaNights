@@ -2280,6 +2280,17 @@ const Drivers = (() => {
         }
       }
     }
+    // Opposed runs can share a clipped terminal. The lane offset tapers
+    // over the first tile, so a queue here also blocks the return lane.
+    const returns=busRoutes.map(r=>r.returnPath).filter(r=>r?.networkReturn);
+    for(const path of busRoutes){
+      const [x,y]=path.pts[0];
+      if(Math.min(x,y,GRID-x,GRID-y)>=.02)continue;
+      path.sharedEntry=returns.some(r=>{
+        const [u,v]=r.pts.at(-1);
+        return Math.hypot(u-x,v-y)<.02;
+      });
+    }
     coordinateBusSignals();
     for(const path of busRoutes){
       const count=path.len>45?2:1;
@@ -2384,6 +2395,20 @@ const Drivers = (() => {
     bus.r=path;
     const p=placeBus(bus),size=VehicleGeometry.size(bus.kind);
     const radius=Math.hypot(size.l,size.w);
+    if(path.sharedEntry){
+      // Leave space for a full departure past the taper, including the
+      // following gap. An inbound coach already committed to the terminal
+      // gets to finish its turn before another service enters.
+      const exit=placeBus({...bus,s:1});
+      for(const q of nearbyVehicles(p.x,p.y,2.5,!!p.underground)){
+        if(q.kind!=='bus')continue;
+        const r=q.actor.r;
+        if(r?.networkReturn&&r.len-q.actor.s<2.5&&
+           Math.hypot(r.pts.at(-1)[0]-path.pts[0][0],r.pts.at(-1)[1]-path.pts[0][1])<.02)return null;
+        if(followsSameDirection(q.p,exit.ux,exit.uy)&&
+           vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP))return null;
+      }
+    }
     if(!roadClear(bus.kind,p.x,p.y,p.ang))return null;
     if(pedestrianClaimBlocksVehicle(bus,bus.kind,p,0))return null;
     for(const q of nearbyVehicles(p.x,p.y,1.3,!!p.underground)){
@@ -3367,8 +3392,14 @@ const Drivers = (() => {
     // A long coach starts turning before its centre reaches a corner.
     // Use the chord between axle positions for both following and drawing.
     const axle=VehicleGeometry.size(b.kind).l*.62;
-    if(!turns&&join==null&&s>=axle&&s<=b.r.len-axle){
-      const front=busAxle(b.r,lo,s+axle),rear=busAxle(b.r,lo,s-axle);
+    // A clipped network return may have a very short connector along
+    // the board edge. Keep the rear bogie on the approach when the
+    // front reaches the endpoint instead of snapping to that stub.
+    const shortExit=b.r.networkReturn&&b.r.returnPath?.sharedEntry&&
+      b.r.len-cum.at(-2)<axle&&s>b.r.len-axle;
+    if(!turns&&join==null&&s>=axle&&(s<=b.r.len-axle||shortExit)){
+      const front=shortExit?pts.at(-1):busAxle(b.r,lo,s+axle);
+      const rear=busAxle(b.r,lo,shortExit?b.r.len-2*axle:s-axle);
       const ax=front[0]-rear[0],ay=front[1]-rear[1],span=Math.hypot(ax,ay);
       if(span>axle&&Math.abs(ax*uy-ay*ux)>1e-6&&roadClear('bus',x,y,Math.atan2(ay,ax))){
         ux=ax/span;uy=ay/span;ang=Math.atan2(ay,ax);

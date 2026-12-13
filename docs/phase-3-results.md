@@ -762,3 +762,30 @@ changed from 769 to 734 bus/tram, 3816 to 3778 tram/tram, 750 to 733
 car/car and 1190 to 1138 car/bus. Bus/bus rose 1047 to 1120, car/tram
 5157 to 5311. Long road holds 97 to 96, max tram hold 25.25 to 21.55s,
 junctions cleared 8494 to 8483, 1451 departures and no off-road samples.
+
+### Western boundary departures
+
+In seed 0, line 1 entered behind a queue at 221.8 seconds and stopped
+at route distance 0.369. Returning line 7 reached the terminal through
+that coach. The overlap persisted through the blocked return. Six runs
+share a clipped origin with a network return. Check room one tile along
+the exit as the passing offset widens, and defer dispatch for an arriving
+coach on the last 2.5 tiles of the same terminal approach. Reuse the
+normal trip sequence and dispatch retry. No change to source paths.
+
+The first Chromium sequence (dist/sharedEnd/view.jpg) showed a short
+boundary connector abruptly rotating the coach. Keep the final full
+axle chord when the front axle reaches the end. Reviewed the revised
+six captures in dist/westAxle/view.jpg. Line 7 passed the queue, held
+at the terminal, then left behind its leader. Line 1 subsequently
+entered as trip 1. The nose still extends beyond the visible road end
+and the cab changes direction without a continuous turning arc. The
+edge-return tests cover queue release, road clearance and heading
+increments on four short connectors.
+
+Four 300s seeds, pragaCoach → westAxle. The 51 line 1/7 overlap samples
+in seed 0 disappeared. Two other line 7 samples remain in x < 1.6,
+60 < y < 63. Citywide bus/bus 1120 → 1051 and car/bus 1138 → 1135.
+Other pair counts unchanged. Long road holds 96 → 94, departures
+1451 → 1449, inactive bus seconds 8239 → 8497, junctions cleared
+8483 → 8484. Maximum tram hold unchanged, no off-road samples.

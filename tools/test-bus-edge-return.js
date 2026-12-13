@@ -48,3 +48,59 @@ for(const run of departures){
 console.log('Continuous direct departures passed',departures.length,'runs');
 console.log('Line 7 partial edge return passed',samples,'poses');
 `)(assert);
+
+// A clipped arrival and a queued departure share the western gate.
+// The inbound coach must be able to finish and enter the return run.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const [origin,arriving,leader]=['1:shape:5rnulw:1:0','7:shape:1xxims1:0:0','7:shape:1xxims1:1:0']
+  .map(id=>Drivers.buses.find(b=>b.id==='sim:trolleybus:'+id));
+const outbound=arriving.r,R={g:{vt:246},networkTrams:[],nearPeds:()=>[]};
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,arriving,leader);
+Object.assign(leader,{s:1.1139260893,wait:30,bay:0});
+Object.assign(arriving,{r:outbound.returnPath,s:outbound.returnPath.len-2.8,bay:0,wait:0});
+Drivers.__indexVehicles();
+assert(!Drivers.__dispatchBus(origin,R),'admitted into queue across return lane');
+for(let i=0;i<200;i++){
+ R.g.vt+=.05;
+ Drivers.__tickOfflineBus(.05,R);
+ const a=Drivers.placeBus(arriving),b=Drivers.placeBus(leader);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(arriving.kind,a,leader.kind,b,.01),'arrival hit queued coach at '+i);
+}
+assert.equal(arriving.r,outbound);
+assert(!arriving.retired&&arriving.s>0);
+assert(!Drivers.__dispatchBus(origin,R));
+leader.wait=0;
+for(let i=0;i<700;i++){
+ R.g.vt+=.05;
+ Drivers.__tickOfflineBus(.05,R);
+ const next=Drivers.__dispatchBus(origin,R);
+ if(next){
+  assert.equal(next.trip,origin.trip+1);
+  assert.equal(next.r,origin.r);
+  return;
+ }
+}
+assert.fail('departure never resumed');
+`)(assert);
+
+// A clipped diagonal road meets the service origin via a short boundary
+// segment. The coach must not rotate abruptly to face along the boundary.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+for(const id of ['2:shape:1b6pae2','5:shape:1b4r1dw','7:shape:1xxims1','8:shape:u4q8bw']){
+ const run=Drivers.__busRoutes().find(r=>r.id===id),r=run.returnPath;
+ assert.deepEqual(r.pts.at(-1),run.pts[0]);
+ let last;
+ for(let i=40;i>=0;i--){
+  const p=Drivers.placeBus({r,kind:run.kind,s:r.len-i*.02});
+  assert(VehicleGeometry.roadClear(run.kind,p.x,p.y,p.ang));
+  if(last){
+   assert(Math.cos(p.ang-last.ang)>Math.cos(.06),'boundary heading snap '+id);
+   assert(Math.hypot(p.x-last.x,p.y-last.y)<.03,'boundary position jump '+id);
+  }
+  last=p;
+ }
+}
+`)(assert);
