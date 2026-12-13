@@ -299,3 +299,28 @@ for(const [id,e,kind] of [
  }
 }
 `)(assert);
+
+// A stationary queue can straddle the bend before Vasil Levski.
+// Sweep all shared strips, with each body taking either position.
+new Function('assert',prefix+code.replace('__spawn:spawn,','__spawn:spawn,__bendGap:bendGap,')+`
+Drivers.build();
+const {edges,laneOffset}=Drivers.__roundTest();
+const a=edges.find(e=>e.id==='osm:280990331:segment:0:forward'),b=a.b.out[0];
+assert.equal(b.id,'osm:280990331:segment:1:forward');
+let checks=0;
+for(const kind of ['hatch','van','semi'])for(const other of ['hatch','van','semi']){
+ for(let lane=0;lane<2;lane++)for(let j=0;j<=1;j++){
+  const off=laneOffset(a,lane,kind).off,leaderOff=laneOffset(b,j,other).off;
+  const c={kind,e:a,next:b,lane,off},q={kind:other,e:b,prev:a,lane:j,off:leaderOff,prevOff:leaderOff};
+  const gap=Drivers.__bendGap(c,q);
+  for(let i=0;i<=100;i++){
+   c.s=a.len-gap*(1-i/100);q.s=gap*i/100;
+   const p=Drivers.place(c),r=Drivers.place(q);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,other,r),
+     'inside bend contact '+[kind,other,lane,j,i]);
+   checks++;
+  }
+ }
+}
+assert.equal(checks,3636);
+`)(assert);

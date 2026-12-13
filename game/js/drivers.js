@@ -1336,6 +1336,22 @@ const Drivers = (() => {
   function sharesStrip(kind,lane,off,q){
     return lane===q.lane||Math.abs(off-q.off)<=VehicleGeometry.size(kind).w+VehicleGeometry.size(q.kind).w+.006;
   }
+  // Centreline distance overstates separation around the inside of
+  // a bend. Project both lane offsets onto the bisector and bound the
+  // rotating bodies by their corner radii. Limit this to uninterrupted
+  // carriageways, where the following lane continues through the join.
+  function bendGap(c,q){
+    const a=c.e,b=c.next,gap=gapFor(c.kind,q.kind);
+    if(!b||a.b.junction||a.b.signal||a.b.out.length!==1||a.lanes<2||
+       a.sourceWayId!==b.sourceWayId||a.lanes!==b.lanes)return gap;
+    const dot=a.dx*b.dx+a.dy*b.dy;
+    if(dot>.98||dot<.5)return gap;
+    const cross=a.dx*b.dy-a.dy*b.dx;
+    const loss=cross*(c.off+q.off)/(1+dot);
+    if(loss<=0)return gap;
+    const u=VehicleGeometry.size(c.kind),v=VehicleGeometry.size(q.kind);
+    return loss+(Math.hypot(u.l,u.w)+Math.hypot(v.l,v.w)+GAP)/Math.sqrt((1+dot)/2);
+  }
   // Botev has two mapped lanes per carriageway, but the swept
   // tram bodies occupy the inner lane. Queue in one outer strip.
   const botevRailWays=new Set(['317182842','408154961','448856110','904431772',
@@ -2252,7 +2268,7 @@ const Drivers = (() => {
           const l=laneOffset(c.next,c.lane,c.kind);
           for(const q of byEdge.get(c.next)||[]){
             if(q===c||!sharesStrip(c.kind,l.idx,l.off,q)||q.parking?.phase==='parked')continue;
-            room=Math.min(room,Math.max(0,remain+q.s-gapFor(c.kind,q.kind)));
+            room=Math.min(room,Math.max(0,remain+q.s-bendGap(c,q)));
           }
           // A short continuation can be shorter than the safe gap.
           // Follow only unbranched, aligned lanes up to the longest
