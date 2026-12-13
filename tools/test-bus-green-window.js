@@ -280,3 +280,20 @@ for(let i=0;i<420;i++){
 }
 assert(b.s>entry.s+1&&!b.retired,'N4 failed to depart after route 200 cleared');
 `)(assert);
+
+// A tiny residual to the stop line can round away in route coordinates.
+// The odometer must not reset a stationary vehicle's queue timer.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+Drivers.buses.splice(0,Drivers.buses.length,b);
+const entry=Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===7.92&&e.node.y===21.69);
+const line=entry.s-VehicleGeometry.size(b.kind).l-.045;
+Object.assign(b,{s:line,distance:36,wait:0,bay:0,stopProfileSpeed:b.v});
+for(let i=0;i<80;i++){
+ Drivers.__tickOfflineBus(.05,{g:{vt:153+i*.05},nearPeds:()=>[],networkTrams:[]});
+ assert.equal(b.s,line);
+ assert.equal(b.distance,36,'stationary coach accumulated phantom travel');
+}
+`)(assert);

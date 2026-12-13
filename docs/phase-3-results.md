@@ -1429,3 +1429,26 @@ for 0,1,5170,8099. Aggregate counts for n4Conditional matched
 forkDynamic including 1469 departures, 58 long bus holds, 599
 bus/tram overlap samples and zero off-road samples. The isolated
 turn fix does not address the downstream N4 tram conflict by itself.
+
+### Corrected bus wait baseline
+
+The requested distance to the Botev stop line could increment the
+odometer by 7.105427357601002e-15 tiles even as the route position
+remained exactly 66.90485403266295. This split a single continuous
+wait into short episodes. Count the actual change of route position
+before any terminal wrap. No new movement threshold. The regression
+in node tools/test-bus-green-window.js recorded 36.00000000000001
+instead of 36 before the fix and now holds exactly for 80 substeps.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. cmp matched all four contact logs byte for byte
+between n4Conditional and actualTravel. Same 1469 departures and
+8774 junctions cleared. Zero off-road samples. Use the corrected
+baseline for future wait comparisons. Trips held on-road at least
+60 seconds across the four runs rose from 58 to 65, with 6078.25s
+in long episodes versus 5253.85s previously reported. Older totals
+understate stationary time. These metrics include legitimate waits.
+
+An isolated early tram hold experiment let route 200 clear in a
+Chromium scene with TM51. The corrected 270s seed 1 replay of the
+experiment exposed a 95s N4 wait at 162.25s. Do not ship that rule.

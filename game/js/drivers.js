@@ -3557,8 +3557,11 @@ const Drivers = (() => {
         b.recoveryReason='tramBlocked';transitRecoveryStats.tramBlocked++;b.tramBlocked=0;
         continue;
       }
+      // A stop-line residual can round away at this route position but
+      // still advance a smaller odometer, breaking continuous wait tracking.
+      const priorS=b.s;
       b.s+=distance*b.dir;
-      b.distance=(b.distance||0)+Math.abs(distance);
+      b.distance=(b.distance||0)+Math.abs(b.s-priorS);
       if(stop!==null){
         b.stop=stop;
         const atDoor=placeBus({...b,bay:1});
