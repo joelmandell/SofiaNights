@@ -1,7 +1,17 @@
 'use strict';
 // Static, offline network overview. Coordinates are metres from City Garden.
 const CityMap=(()=>{
-  let loading;
+  let loading,exteriors;
+  function loadExteriors(){
+    if(!exteriors)exteriors=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='js/outer-data.js';
+      script.onload=()=>resolve(SofiaOuterBuildings);
+      script.onerror=()=>{exteriors=null;reject(new Error('outer-data'));};
+      document.head.appendChild(script);
+    });
+    return exteriors;
+  }
   const modes=['','3','0','11','1'],colors=['','#ffbb63','#f88097','#42dcce','#949aff'];
   function load(){
     if(!loading)loading=new Promise((resolve,reject)=>{
@@ -13,8 +23,8 @@ const CityMap=(()=>{
     });
     return loading;
   }
-  async function open(ui){
-    ui.modal({title:T('city_map'),sub:T('city_hint'),body:
+  async function open(ui,closeTransit){
+    const closeMap=ui.modal({title:T('city_map'),sub:T('city_hint'),body:
       `<div class="city-tools" style="display:flex;flex-wrap:wrap;gap:4px">
        <button class="act">${T('city_center')}</button><button class="act">${T('city_obelya')}</button>
        <button class="act">−</button><button class="act">+</button>
@@ -74,6 +84,19 @@ const CityMap=(()=>{
       if(!frame)frame=requestAnimationFrame(draw);
     }
     const buttons=bar.querySelectorAll('button');
+    if(Sofia3D.running&&!Sofia3D.firstPerson){
+      const jump=document.createElement('button');
+      jump.className='act primary city-jump';jump.textContent=T('city_jump');
+      jump.onclick=async()=>{
+        jump.disabled=true;
+        try{data.buildings=await loadExteriors();}
+        catch{jump.textContent=T('city_failed');jump.disabled=false;return;}
+        if(!jump.isConnected)return;
+        jump.disabled=false;
+        if(Sofia3D.exploreCity(data,x,y)){closeMap();closeTransit?.();}
+      };
+      canvas.after(jump);
+    }
     buttons[0].onclick=()=>{x=y=0;span=3000;refresh();};
     buttons[1].onclick=()=>{[x,y]=data.places.find(p=>p[3]==='Obelya 1');span=2800;refresh();};
     buttons[2].onclick=()=>{span=Math.min(52000,span*1.6);refresh();};

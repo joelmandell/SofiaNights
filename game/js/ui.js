@@ -210,7 +210,7 @@ const UI = {
       (st.held?`<div class="m-sub">${T('transit_held_note',{n:st.held})}</div>`:'')+
       (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
     const toggle=Sofia3D.firstPerson?'':`<button class="traffic-toggle" aria-pressed="${!!this.showTraffic}">${T(this.showTraffic?'traffic_hide':'traffic_show')}</button>`;
-    this.modal({
+    const closeTransit=this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
       body: `<button class="act primary city-open">${T("city_map")} ↗</button>` + head + trafficSummary(Drivers.trafficSnapshot()) + toggle + arrivals +
@@ -222,7 +222,7 @@ const UI = {
       ]
     });
     const city=document.querySelector("#modal-root .modal-back:last-child .city-open");
-    if(city)city.onclick=()=>CityMap.open(this);
+    if(city)city.onclick=()=>CityMap.open(this,closeTransit);
     const button=document.querySelector('#modal-root .modal-back:last-child .traffic-toggle');
     if(button)button.onclick=()=>{
       this.showTraffic=!this.showTraffic;

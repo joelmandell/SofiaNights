@@ -1,0 +1,80 @@
+'use strict';
+// World coordinates retain City Garden at (48,48), including negative tiles.
+const OuterStreets=(()=>{
+  const side=24,half=26000/WorldScale.metresPerTile;
+  const min=48-half,max=48+half;
+  const central=(x,y)=>x>=0&&y>=0&&x<GRID&&y<GRID;
+  const key=(i,j)=>i+','+j;
+  function create(data){
+    const cells=new Map();
+    function index(line,start,kind){
+      const tile=m=>48+m/WorldScale.metresPerTile;
+      let a=[tile(line[start]),tile(line[start+1])];
+      for(let n=start+2;n<line.length;n+=2){
+        const b=[tile(line[n]),tile(line[n+1])];
+        const i0=Math.floor(Math.min(a[0],b[0])/side),i1=Math.floor(Math.max(a[0],b[0])/side);
+        const j0=Math.floor(Math.min(a[1],b[1])/side),j1=Math.floor(Math.max(a[1],b[1])/side);
+        for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+          const x=i*side,y=j*side;
+          if(central(x,y))continue;
+          const pair=StreetGeometry.clip(a,b,Math.max(x,min),Math.max(y,min),Math.min(x+side,max),Math.min(y+side,max));
+          if(!pair)continue;
+          const [[u,v],[p,q]]=pair;
+          if(Math.hypot(p-u,q-v)<.00001)continue;
+          const k=key(i,j);
+          if(!cells.has(k))cells.set(k,[]);
+          cells.get(k).push(kind,u,v,p,q);
+        }
+        a=b;
+      }
+    }
+    for(const road of data.roads)index(road,1,road[0]);
+    const tracks=new Set();
+    for(const route of data.routes)if(route[0]==='0'){
+      const id=route.slice(2).join(',');
+      if(!tracks.has(id)){tracks.add(id);index(route,2,3);}
+    }
+    function nearby(x,y,reach,visit){
+      for(let i=Math.floor((x-reach)/side);i<=Math.floor((x+reach)/side);i++)
+        for(let j=Math.floor((y-reach)/side);j<=Math.floor((y+reach)/side);j++){
+          const a=i*side,b=j*side;
+          if(central(a,b)||a>=max||b>=max||a+side<=min||b+side<=min)continue;
+          const k=key(i,j);
+          visit(k,a,b,cells.get(k)||[]);
+        }
+    }
+    const buildings=data.buildings||{};
+    function wallAt(x,y,r){
+      for(let i=Math.floor(x/side)-1;i<=Math.floor(x/side)+1;i++)
+        for(let j=Math.floor(y/side)-1;j<=Math.floor(y/side)+1;j++){
+          for(const p of buildings[key(i,j)]||[]){
+            let inside=false;
+            const a=(x-48)*25,b=(y-48)*25;
+            for(let u=1,v=p.length-2;u<p.length;v=u,u+=2){
+              const dx=p[u]-p[v],dy=p[u+1]-p[v+1],px=a-p[v],py=b-p[v+1];
+              if((p[u+1]>b)!==(p[v+1]>b)&&px<dx*py/dy)inside=!inside;
+              const t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));
+              if((px-t*dx)**2+(py-t*dy)**2<=(r*25)**2)return true;
+            }
+            if(inside)return true;
+          }
+        }
+      return false;
+    }
+    function onRoad(x,y){
+      let hit=false;
+      nearby(x,y,.4,(_k,_x,_y,list)=>{
+        for(let i=0;i<list.length;i+=5){
+          const dx=list[i+3]-list[i+1],dy=list[i+4]-list[i+2],a=x-list[i+1],b=y-list[i+2];
+          const t=Math.min(1,Math.max(0,(a*dx+b*dy)/(dx*dx+dy*dy)));
+          if(Math.hypot(a-dx*t,b-dy*t)<width(list[i])+.08)hit=true;
+        }
+      });
+      return hit;
+    }
+    return {nearby,wallAt,onRoad,buildings};
+
+  }
+  const width=kind=>[.12,.21,.29,.08][kind];
+  return {create,width,side,min,max,central};
+})();

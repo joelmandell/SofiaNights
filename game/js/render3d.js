@@ -751,6 +751,17 @@ const Sofia3D = (() => {
   }
   function enterFirstPerson(){
     if(!game||!renderer||firstPerson())return false;
+    if(outerNetwork&&!OuterStreets.central(cam.tx,cam.tz)){
+      const world={
+        walkableDisc:(a,b,r)=>Math.min(a,b)>=OuterStreets.min+r&&Math.max(a,b)<=OuterStreets.max-r&&
+          (a<=-r||b<=-r||a>=GRID+r||b>=GRID+r)&&!outerNetwork.wallAt(a,b,r),
+        onCarriageway:outerNetwork.onRoad
+      };
+      if(!SofiaWalk.start(world,cam.tx,cam.tz,-cam.yaw))return false;
+      overview={...cam};gPts.clear();gPinch=gDrag=null;
+      updateWalkCamera(0);
+      return true;
+    }
     const x=Math.max(.15,Math.min(GRID-.15,cam.tx)),y=Math.max(.15,Math.min(GRID-.15,cam.tz));
     const spawnStructures=[...(game.buildings||[]),...((game.rival&&game.rival.buildings)||[])].filter(q=>{
       const def=BUILDINGS[q.type]||{};return q.cat!=='park'&&q.cat!=='deco'&&def.art!=='tree';
@@ -2844,6 +2855,90 @@ const Sofia3D = (() => {
   }
 
   /* the squares in front of the camera, nearest first */
+  let outerNetwork=null;
+  const outerBuffers=new Map();
+  function outerBuilding(p,detail){
+    const h=p[0]*.125,points=[],seed=Math.abs(p[1]*31+p[2]);
+    const paint=rgb(['#ceb9a1','#c4bcb0','#b1bec3','#d5c9ad','#beb1a8'][seed%5]);
+    const roof=rgb(h<.5?'#995748':'#868b91');
+    for(let i=1;i<p.length;i+=2){
+      const x=48+p[i]/25,z=48+p[i+1]/25;
+      const j=i+2<p.length?i+2:1,dx=(p[j]-p[i])/25,dz=(p[j+1]-p[i+1])/25;
+      const len=Math.hypot(dx,dz);
+      if(!len)continue;
+      points.push([x,h,z]);
+      const nx=dz/len,nz=-dx/len;
+      function face(lo,hi,y0,y1,d,col,em){
+        const at=(u,y)=>[x+dx*u+nx*d,y,z+dz*u+nz*d];
+        quad(at(lo,y0),at(lo,y1),at(hi,y1),at(hi,y0),[nx,0,nz],col,em);
+      }
+      face(0,1,0,h,0,paint);
+      if(detail&&len>.13){
+        const count=Math.ceil(len/.21);
+        for(let floor=0;floor<p[0];floor++)for(let n=0;n<count;n++){
+          const lit=(floor*13+n*7+seed)%9===0;
+          face((n+.23)/count,(n+.77)/count,floor*.125+.038,floor*.125+.097,.004,lit?GLASS_LIT:GLASS,lit?.35:0);
+        }
+      }
+    }
+    // Clip convex ears so concave courtyards stay open.
+    const turn=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+    while(points.length>=3){
+      let cut=false;
+      for(let i=0;i<points.length;i++){
+        const a=points[(i+points.length-1)%points.length],b=points[i],c=points[(i+1)%points.length];
+        if(turn(a,b,c)<0)continue;
+        if(turn(a,b,c)>0){
+          if(points.some(q=>q!==a&&q!==b&&q!==c&&turn(a,b,q)>=0&&turn(b,c,q)>=0&&turn(c,a,q)>=0))continue;
+          tri(a,c,b,[0,1,0],roof);
+        }
+        points.splice(i,1);cut=true;break;
+      }
+      if(!cut)break;
+    }
+  }
+  function drawOuter(){
+    const keep=new Set();
+    outerNetwork.nearby(cam.tx,cam.tz,firstPerson()?110:cam.dist*1.25+12,(key,x,z,segments)=>{
+      const near=Math.hypot(x+12-cam.tx,z+12-cam.tz)<32;
+      keep.add(key);
+      let c=outerBuffers.get(key);
+      if(!c||near!==c.near){
+        c=c||{};c.near=near;
+        const saved=out;
+        out=[];
+        const x0=Math.max(OuterStreets.min,x),z0=Math.max(OuterStreets.min,z);
+        const x1=Math.min(OuterStreets.max,x+OuterStreets.side),z1=Math.min(OuterStreets.max,z+OuterStreets.side);
+        quad([x0,0,z0],[x0,0,z1],[x1,0,z1],[x1,0,z0],[0,1,0],GROUND.grass);
+        const asphalt=rgb('#555862'),paving=rgb('#b9b7ac'),mark=rgb('#e5dfce'),rail=rgb('#646572');
+        for(let i=0;i<segments.length;i+=5){
+          const kind=segments[i],a=segments[i+1],b=segments[i+2],dx=segments[i+3]-a,dz=segments[i+4]-b;
+          const len=Math.hypot(dx,dz),F=carFrame(a,b,dx/len,dz/len);
+          function strip(lo,hi,h,col,start=0,end=len){
+            const pt=(s,t)=>[a+F.ux*s+F.vx*t,h,b+F.uz*s+F.vz*t];
+            quad(pt(start,lo),pt(start,hi),pt(end,hi),pt(end,lo),[0,1,0],col);
+          }
+          if(kind===3){
+            strip(-.08,.08,.048,rail);
+            for(const sign of [-1,1])strip(sign*.045-.006,sign*.045+.006,.055,mark);
+          }else{
+            const w=OuterStreets.width(kind);
+            strip(-w-.065,w+.065,.014,paving,-.025,len+.025);
+            strip(-w,w,.030,asphalt,-.02,len+.02);
+            if(kind)for(let s=0;s<len;s+=.44)strip(-.009,.009,.036,mark,s,Math.min(len,s+.22));
+          }
+        }
+        for(const p of outerNetwork.buildings[key]||[])outerBuilding(p,near);
+        uploadLayer(out,c,'v');out=saved;c.f=null;
+        outerBuffers.set(key,c);
+      }
+      bind(c.buf,c.n);
+    });
+    for(const [key,c] of outerBuffers)if(!keep.has(key)){
+      gl.deleteBuffer(c.buf);outerBuffers.delete(key);
+    }
+  }
+
   function drawCity(eye) {
     const reach = cam.dist + 55;
     for (const c of chunks.values()) {
@@ -2852,7 +2947,8 @@ const Sofia3D = (() => {
       if (c.gn) bind(c.gbuf, c.gn);
       if (c.n) bind(c.buf, c.n);
     }
-    if (farChunk && farChunk.n) bind(farChunk.buf, farChunk.n);
+    if(outerNetwork)drawOuter();
+    else if (farChunk && farChunk.n) bind(farChunk.buf, farChunk.n);
   }
 
 
@@ -5567,8 +5663,8 @@ const Sofia3D = (() => {
     if (Math.abs(det) < 1e-6) return cam;
     cam.tx -= (sx * vy - vx * sy) / det;
     cam.tz -= (ux * sy - sx * uy) / det;
-    cam.tx = Math.max(-24, Math.min(GRID + 24, cam.tx));
-    cam.tz = Math.max(-24, Math.min(GRID + 24, cam.tz));
+    cam.tx = Math.max(outerNetwork?OuterStreets.min:-24, Math.min(outerNetwork?OuterStreets.max:GRID + 24, cam.tx));
+    cam.tz = Math.max(outerNetwork?OuterStreets.min:-24, Math.min(outerNetwork?OuterStreets.max:GRID + 24, cam.tz));
     return cam;
   }
 
@@ -5578,8 +5674,8 @@ const Sofia3D = (() => {
     cam.dist = Math.max(10, Math.min(96, cam.dist / Math.max(.05, f)));
     const after = groundAt(px, py);
     if (before && after) {
-      cam.tx = Math.max(-24, Math.min(GRID + 24, cam.tx - (after.x - before.x)));
-      cam.tz = Math.max(-24, Math.min(GRID + 24, cam.tz - (after.z - before.z)));
+      cam.tx = Math.max(outerNetwork?OuterStreets.min:-24, Math.min(outerNetwork?OuterStreets.max:GRID + 24, cam.tx - (after.x - before.x)));
+      cam.tz = Math.max(outerNetwork?OuterStreets.min:-24, Math.min(outerNetwork?OuterStreets.max:GRID + 24, cam.tz - (after.z - before.z)));
     }
     return cam.dist;
   }
@@ -5608,8 +5704,8 @@ const Sofia3D = (() => {
       if (!anchor || !cur) return;
       cam.tx += anchor.x - cur.x;
       cam.tz += anchor.z - cur.z;
-      cam.tx = Math.max(-24, Math.min(GRID + 24, cam.tx));
-      cam.tz = Math.max(-24, Math.min(GRID + 24, cam.tz));
+      cam.tx = Math.max(outerNetwork?OuterStreets.min:-24, Math.min(outerNetwork?OuterStreets.max:GRID + 24, cam.tx));
+      cam.tz = Math.max(outerNetwork?OuterStreets.min:-24, Math.min(outerNetwork?OuterStreets.max:GRID + 24, cam.tz));
     };
 
     canvas.addEventListener('pointerdown', e => {
@@ -5853,6 +5949,8 @@ const Sofia3D = (() => {
   }
 
   function stop() {
+    if(gl&&!gl.isContextLost())for(const c of outerBuffers.values())gl.deleteBuffer(c.buf);
+    outerBuffers.clear();
     exitFirstPerson();
     if (raf) cancelAnimationFrame(raf);
     raf = 0;lastFrameT=0;
@@ -5914,6 +6012,14 @@ const Sofia3D = (() => {
     /* Aim at the city and back off until it fits: the buildings a player
        actually built, not the lamps and trees around them, and never off
        screen. Called on open, from the centre button and after a jump. */
+    exploreCity(data,east,south){
+      if(!raf||firstPerson()||!Number.isFinite(east)||!Number.isFinite(south))return false;
+      if(!outerNetwork)outerNetwork=OuterStreets.create(data);
+      cam.tx=48+east/WorldScale.metresPerTile;
+      cam.tz=48+south/WorldScale.metresPerTile;
+      cam.dist=36;
+      return true;
+    },
     focusCity() {
       if(firstPerson()){SofiaWalk.recenter();return;}
       /* a brand-new player should open on the plot the game is pointing at,

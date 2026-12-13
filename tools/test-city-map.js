@@ -30,3 +30,30 @@ assert(ring.length>=428);
 for(const axis of [1,2])for(const direction of [-1,1]){
   assert(ring.some(p=>direction*p[axis]>5000),'Ring Road missing a side');
 }
+const outer=Function(['util','streets','outer-streets'].map(name=>fs.readFileSync('game/js/'+name+'.js','utf8')).join('\n')+';return OuterStreets')();
+const buildings=Function(fs.readFileSync('game/js/outer-data.js','utf8')+';return SofiaOuterBuildings')();
+const network=outer.create({...data,buildings});
+for(const name of ['Obelya 1','Studentski grad','Bankya','Boyana']){
+  const [a,b]=data.places.find(p=>p[3]===name);
+  let roads=0,walls=0;
+  network.nearby(48+a/25,48+b/25,24,(k,x,y,list)=>{
+    assert(!outer.central(x,y));
+    for(let i=0;i<list.length;i+=5){
+      for(const j of [1,3]){
+        assert(list[i+j]>=x-1e-6&&list[i+j]<=x+24.000001);
+        assert(list[i+j+1]>=y-1e-6&&list[i+j+1]<=y+24.000001);
+      }
+      roads++;
+    }
+    const p=buildings[k]?.[0];
+    if(p){assert(network.wallAt(48+p[1]/25,48+p[2]/25,.075));walls++;}
+  });
+  assert(roads&&walls,name);
+}
+const fixture=outer.create({roads:[[2,-5400,-2400,2400,-2400]],routes:[],
+  buildings:{'-1,-1':[[2,-1300,-1300,-1250,-1300,-1250,-1250,-1300,-1250]]}});
+assert(fixture.onRoad(-29,-48));
+assert(!fixture.onRoad(-29,-47));
+assert(fixture.wallAt(-3,-3,.075));
+assert(fixture.wallAt(-1.95,-3,.075));
+assert(!fixture.wallAt(-1.8,-3,.075));
