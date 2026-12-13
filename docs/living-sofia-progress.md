@@ -7637,3 +7637,11 @@ See phase-3-results.md. Next investigate the added bus queues and
 eastbound conflicts. No phase signoff, main merge or release.
 Issue #11 updated through f302700 with four verified milestones.
 https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7664730853
+
+### Line 5 signal prediction
+
+7135da3 verified with 110 contracts, Chromium and four seeded runs.
+The staged departure passed. Network holds remain at 90 and combined
+time rose by 47s before rounding. Next trace rail and junction claims
+at the unsignalled entry before changing priority. Phase 3 open.
+Issue follow-up https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7664805881

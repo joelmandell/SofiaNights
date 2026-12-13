@@ -1139,3 +1139,22 @@ car/tram 4603 to 4524, tram/tram 2983 to 2955. Bus/bus rose 929 to
 combined time fell 8895 to 8679 seconds. Departures 1450 to 1456,
 junctions cleared 8797 to 8811, peak tram hold unchanged 26.2s,
 zero off-road car or bus samples. Citywide clearance remains open.
+
+### Line 5 extended stop line
+
+The turn at (51.57,69.13) sets the nose back .35 tiles but retry
+prediction used .045. In tools/test-bus-green-window.js the old
+calculation rejected departure at 16.95s after a blocked cycle.
+The corrected prediction reserves both boxes and crosses the second
+line on green. Reviewed six staged Chromium frames in
+dist/lineFive/view.jpg from 16.95 to 20.75s after clearing a simulated
+tram obstruction. All 110 local contracts passed.
+
+Four 300s replays with --contacts=all, seeds 0,1,5170,8099, directQueue
+to lineFive. Car/car 592 to 594, car/bus 1010 to 1009, bus/bus 955 to
+954, car/tram 4524 to 4492, bus/tram unchanged 605, tram/tram 2955 to
+2959. Zero off-road samples. Junctions cleared 8811 to 8794,
+departures 1456 to 1457. Peak tram hold unchanged 26.2s. Long bus
+holds unchanged 90, total 8679 to 8725s. Seed 0 line 5 waited 106s
+including 14s for rail and 11s for junctions. The unsignalled first
+box cannot request a rail gap under the current signal-only policy.
