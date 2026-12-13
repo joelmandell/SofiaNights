@@ -7757,3 +7757,17 @@ Next investigate seed 5170 sim:bus:N4:shape:1kz5mom:0:0 at s=70.289
 and 74.521. dist/nTrace/n4.log shows tram clearance holds at 152–161s
 and 170–182s, followed by terminal recovery. TM58 crosses the second
 hold. Phase 3 open. No main integration or release.
+
+### Rejected N4 upstream hold
+
+Tested waiting at 7.92,21.69 for northbound trams on the Botev
+straight. The staged TM51 fixture cleared and N4 departed after the
+next usable green (dist/n4/long.log). The 230s seed 5170 sample fell
+from 31 bus/tram contacts for this bus to 15. The full 300s sample
+instead rose from 31 to 41. In seed 1 bus 200 waited 153s at s=23.302
+for a signal window, with northbound N4 queued behind for 141s.
+Four runs forkDynamic to n4Gate increased long bus holds from 58 to 61
+and total duration from 5253.85 to 5687.1s. Removed the experiment.
+Next inspect closeSignalWindowClear for route 200 with a waiting
+southbound coach. Preserve both crossing directions and check the
+whole 300s run including the next departure. Phase 3 remains open.
