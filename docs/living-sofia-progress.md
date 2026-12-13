@@ -7727,3 +7727,12 @@ peak car hold 174s to 93s, seed 8099 car:78 below top ten (94s cutoff)
 but car:59 still waited 238s on 19790306. Keep experimental tram
 clearance out. Trace new car/car cluster at (7,22) and car/tram at
 (41,26) before reconsidering. No phase signoff.
+
+### Todor Aleksandrov truck clearance · 0b7f1db
+
+110/110 contracts green after rejecting the two-sided shift. Reviewed
+Chromium dist/mergeWestFinal/view.jpg. Isolated seed 5170 truck pair
+10 to 0 samples, four production replays detailed in phase-3-results.md.
+Next investigate Veslets 20310067 to 951274609 where seed 8099 car:16
+waits inside the path of TM56 at 159s in the isolated tram experiment,
+and the increase near (32,28). No phase signoff, main merge or release.
