@@ -8192,3 +8192,7 @@ Prepared versionCode 74 from 1962795 with held transit reporting, congestion rou
 ### Phase 3 live tram approach confidence
 
 2979c4a reproduced and corrected a 110-second prediction on a synthetic unresolved fork. Tests cover a confirmed approach beyond the fork, weak and reverse headings, repeated vehicle passes and repeated platform visits. All 111 Node contracts and both Chromium transit checks passed. Inspected bilingual stop panels and mixed indicator in dist/etaFork/check.jpg. Synthetic fixes do not verify real GPS accuracy. Beta 20 predates this change.
+
+### Phase 3 network and X50 review
+
+43d45c4 fixed all three Cyrillic Х50 platform lookups. The expanded network audit and outstanding nine missing line/platform pairs are documented in docs/phase-3-results.md. All 111 Node contracts passed. The first concurrent browser layout run exited 143. Both transit browser tests passed on isolated retry. Inspected staged X50 dwell at Sofia University in English and Bulgarian (dist/networkReview/check.jpg). No real departure or device measurement implied.
