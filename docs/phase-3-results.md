@@ -1993,3 +1993,35 @@ bus/tram 374 to 366, tram/tram 2802 to 2786, car/tram 2695 to
 on-road waits unchanged at 64, total long holds 5533.9 to 5621.3
 seconds. Departures 1451 to 1453, junctions cleared 8571 to 8576.
 All 110 Node contracts passed on eastRoom.
+
+### Eastern bus queues and adjacent turns
+
+Projected bus shapes missed the broad crossing setback even when
+they passed within .003 tiles of the source vertex. Use the same
+divided approach classification as cars. At red, 29 of 34 service
+paths previously obstructed at least one transverse path in the
+.025 clearance fixture. All 34 now clear 201 poses per transverse
+path and depart on green. Follow queued cars beyond short aligned
+road segments up to the longest leader gap. Test two semis on
+opposite sides of a .248-tile link through red and release.
+
+Reject the setback alone. Route 280 waited on the broad reservation
+of 213 while 213 waited for its exit. Prolonged waits rose to 291.
+Use actual sampled coach poses through the three nearby junctions.
+The previous envelope failed the new simultaneous reservation
+fixture. The revised one permits the two movements and checks all
+3721 pose pairs. Reviewed nine staged Chromium frames showing 213
+passing stopped 72 in dist/eastTriple/view.jpg. All 110 contracts
+passed on eastFinal. The process exited 143 after 50 passes and the
+60 outstanding tests ran after confirming no test processes remained.
+
+Four 300s runs, seeds 0,1,5170,8099 with --contacts=all --all-waits.
+eastRoom to eastFinal, within 1.25 tiles of (79.3,59.7) per axis,
+bus/bus samples 107 to 2, car/bus 20 to 1, car/car 5 to 1. Citywide
+bus/bus 863 to 810, car/bus 800 to 759, car/car 462 to 435,
+bus/tram 366 to 347, car/tram 2726 to 2782, tram/tram 2786 to 2791.
+No off-road samples. Prolonged on-road waits 64 to 63, combined
+long holds 5621.3 to 5489.25 seconds. Trips held 30 seconds or
+more increased 270 to 330, departures fell 1453 to 1433, inactive
+service rose 8994 to 9308 seconds. Junctions cleared 8576 to 8599.
+Throughput and citywide clearance remain open.

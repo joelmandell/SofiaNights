@@ -573,3 +573,88 @@ for(const kind of ['semi','hatch'])for(let lane=0;lane<3;lane++){
  assert.equal(c.e.id,next.id,'vehicle did not leave on green');
 }
 `)(assert);
+
+// Projected and vertex-aligned approaches share the same clearance.
+// Sweep each crossing service past each stopped bus before release.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const crossing=b=>Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===79.55&&q.node.y===59.56);
+const vehicles=Drivers.buses.filter(b=>!b.slot&&crossing(b));
+assert.equal(vehicles.length,34);
+Drivers.fleet.length=0;
+for(const b of vehicles){
+ const e=crossing(b);
+ Drivers.buses.splice(0,Drivers.buses.length,b);
+ Object.assign(b,{s:e.s-1.3,wait:0,bay:0,stopProfileSpeed:b.v});
+ Drivers.__indexVehicles();
+ const R={g:{vt:Array.from({length:16},(_,i)=>i).find(t=>Drivers.phase(e.sig,e.dx,e.dy,t).red)},nearPeds:()=>[],networkTrams:[]};
+ for(let j=0;j<60;j++)Drivers.__tickOfflineBus(.05,R);
+ const p=Drivers.placeBus(b);
+ assert.equal(b.waitReason,'signal');
+ assert(b.s>e.s-1.3&&b.s<e.s);
+ assert(VehicleGeometry.roadClear(b.kind,p.x,p.y,p.ang));
+ for(const other of vehicles){
+  const q=crossing(other);
+  if(Math.abs(e.dx*q.dx+e.dy*q.dy)>.5)continue;
+  for(let j=-100;j<=100;j++){
+   const pose=Drivers.placeBus({...other,s:q.s+j*.01,bay:0});
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,other.kind,pose,.025),b.r.id+' obstructed '+other.r.id);
+  }
+ }
+ R.g.vt=Array.from({length:16},(_,i)=>i).find(t=>Drivers.phase(e.sig,e.dx,e.dy,t).green);
+ for(let j=0;j<90&&b.s<e.s+.2;j++)Drivers.__tickOfflineBus(.05,R);
+ assert(b.s>e.s,b.r.id+' did not clear the signal');
+ Drivers.__releaseJunction(b);
+}
+`)(assert);
+
+// A short intermediate road cannot store a semi. The follower must
+// see the vehicle at the far red line before reaching that link.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.sourceWayId===String(id));
+const approach=edge(673724110),link=edge(1131623868),last=edge(769446293),exit=edge(256185603);
+const [leader,follower]=Drivers.fleet;
+Drivers.fleet.splice(2);Drivers.buses.length=0;
+function stage(c,e,s,route){
+ Object.assign(c,{kind:'semi',e,s,routeEdges:route,next:route[0],goal:exit.b,chosen:true,prev:null,
+  lane:0,off:laneOffset(e,0,'semi').off,v:.55,speed:0,stuck:0});
+}
+stage(leader,last,0,[exit]);
+stage(follower,approach,.05,[link,last,exit]);
+Drivers.__indexVehicles();
+const time=aspect=>Array.from({length:16},(_,i)=>i).find(t=>Drivers.phase(last.b.signal,last.dx,last.dy,t)[aspect]);
+const R={g:{vt:time('red')},nearPeds:()=>[],networkTrams:[]};
+for(let i=0;i<100;i++){
+ Drivers.update(.05,R);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',Drivers.place(leader),'semi',Drivers.place(follower),.025),'semi queue overlap');
+}
+assert(leader.waitReason==='signal'&&follower.waitReason==='queue');
+assert(follower.e===approach&&follower.s>.6,'unexpected upstream queue position');
+R.g.vt=time('green');
+for(let i=0;i<150&&follower.e!==exit;i++)Drivers.update(.05,R);
+assert(follower.e===exit,'short-link queue did not clear');
+`)(assert);
+
+// A turning 213 holding the feeder must not lock route 280 in the
+// through lane. The original circular envelopes overlapped here.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const turn=Drivers.buses.find(b=>b.r.id==='213:shape:jje8yb');
+const straight=Drivers.buses.find(b=>b.r.id==='280:shape:1wvya6g');
+const at=(b,x)=>Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===x);
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,turn,straight);
+const feeder=at(turn,79.12),exit=at(straight,79.55);
+Object.assign(turn,{s:feeder.s-.385,wait:0,bay:0});
+Object.assign(straight,{s:exit.s-.34-exit.setback,wait:0,bay:0});
+Drivers.__indexVehicles();
+const R={g:{vt:40},nearPeds:()=>[],networkTrams:[]};
+assert(Drivers.__reserveVehicleCrossing(turn,feeder.node,.385,.34,R,feeder));
+assert(Drivers.__reserveVehicleCrossing(straight,exit.node,.34+exit.setback,.34,R,exit));
+for(let i=0;i<=60;i++)for(let j=0;j<=60;j++){
+ const p=Drivers.placeBus({...turn,s:turn.s+(feeder.s+.56-turn.s)*i/60});
+ const q=Drivers.placeBus({...straight,s:straight.s+(exit.s+.56-straight.s)*j/60});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(turn.kind,p,straight.kind,q,.06));
+}
+`)(assert);

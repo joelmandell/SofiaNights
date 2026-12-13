@@ -347,6 +347,10 @@ const Drivers = (() => {
       e.dx*link.dx+e.dy*link.dy>.98&&typeof RailGeometry!=='undefined'&&
       railSetback(e)>.045&&railSetback(link)>link.len+.045;
   }
+  function dividedCrossing(e){
+    if(!e.one||!e.b?.signal||e.a?.junction||!(e.lanes>=3))return false;
+    return e.b.incoming?.some(arm=>!arm.one&&arm.lanes>=4&&Math.abs(e.dx*arm.dy-e.dy*arm.dx)>.9);
+  }
   function entryStopLine(e,next,body){
     // The displaced outer lane crosses the waiting coach before the rail.
     if(e.railOffset&&e.len>1&&e.b.junction)return body+.44;
@@ -372,7 +376,7 @@ const Drivers = (() => {
     const rail=e.b.signal&&(e.len>=.85||westRailApproach(e))&&typeof RailGeometry!=='undefined'?railSetback(e):0;
     // A divided approach can meet both directions of a broad avenue.
     // Keep the nose behind the full crossing width on the final link.
-    if(e.one&&e.b.signal&&!e.a.junction&&e.lanes>=3&&e.len>body+.55){
+    if(e.len>body+.55&&dividedCrossing(e)){
       let cross=0;
       for(const arm of e.b.incoming){
         if(arm.one||arm.lanes<4)continue;
@@ -774,11 +778,15 @@ const Drivers = (() => {
           movement.railPoses.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.09});
         }
       }
-      // Turning services leave the through tracks. Reserve the
-      // turning coach sweep, including the approach and rear overhang.
-      if(operaTurns.has(path)&&Math.abs(operaTurns.get(path).s-event.s)<.01&&!path.stops.some(st=>st.s>=low-.75&&st.s<=high+.75)){
+      // The three eastern junctions have overlapping centreline
+      // envelopes. Use the same sampled footprint as the Opera turn
+      // so a bus waiting on the feeder leaves the through lane clear.
+      const eastern=node.x===79.55&&node.y===59.56||node.x===78.2&&node.y===58.25||
+        node.x===79.12&&node.y===57.81;
+      const opera=operaTurns.has(path)&&Math.abs(operaTurns.get(path).s-event.s)<.01;
+      if((eastern||opera)&&!path.stops.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         const n=Math.max(1,Math.ceil((high-low)/.025));
-        movement.strips=[];movement.segments=[];movement.railTurn=true;
+        movement.strips=[];movement.segments=[];movement.railTurn=opera||movement.railTurn;
         for(let i=0;i<=n;i++){
           const p=placeBus({...actor,s:low+(high-low)*i/n,bay:0});
           movement.strips.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.065});
@@ -2190,6 +2198,21 @@ const Drivers = (() => {
             if(q===c||!sharesStrip(c.kind,l.idx,l.off,q)||q.parking?.phase==='parked')continue;
             room=Math.min(room,Math.max(0,remain+q.s-gapFor(c.kind,q.kind)));
           }
+          // A short continuation can be shorter than the safe gap.
+          // Follow only unbranched, aligned lanes up to the longest
+          // possible leader gap, carrying the lane index across joins.
+          const reach=body+VehicleGeometry.size('semi').l+GAP+c.v*step;
+          let link=c.next,lane=l,along=remain+link.len;
+          while(along<reach&&!link.b.junction&&!link.b.signal&&link.b.out.length===1){
+            const after=link.b.out[0];
+            if(!(after.len>0)||after.round||after===link||link.dx*after.dx+link.dy*after.dy<.98)break;
+            lane=laneOffset(after,lane.idx,c.kind);
+            for(const q of byEdge.get(after)||[]){
+              if(q===c||!sharesStrip(c.kind,lane.idx,lane.off,q)||q.parking?.phase==='parked')continue;
+              room=Math.min(room,Math.max(0,along+q.s-gapFor(c.kind,q.kind)));
+            }
+            along+=after.len;link=after;
+          }
         }
         // A leader can stop just beyond the fork on a different exit.
         // Its rear still occupies our approach until the turn clears.
@@ -3029,7 +3052,10 @@ const Drivers = (() => {
       // Two one-way approaches also need space for the cross street,
       // including shapes projected between vertices rather than on one.
       const isolated=!linked&&heads.length===2&&isolatedOneWayCrossing(nodes.get(key([light.sig.x,light.sig.y])));
-      const crossWidth=(dx,dy)=>isolated?
+      // A route may miss the shared vertex by centimetres. Use the
+      // same broad crossing as cars even on a projected approach.
+      const broad=!linked&&heads.length>=3&&nodes.get(key([light.sig.x,light.sig.y]))?.incoming.some(dividedCrossing);
+      const crossWidth=(dx,dy)=>isolated||broad?
         Math.max(0,...heads.map(h=>Math.abs(dx*h.dx+dy*h.dy)<.5?h.halfWidth+GAP:0)):0;
       const projected=heads.some(h=>h.dx*light.dx+h.dy*light.dy>.8);
       if(light.d<1e-8&&(!projected||!linked)){
