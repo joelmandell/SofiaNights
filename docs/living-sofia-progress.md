@@ -7473,3 +7473,17 @@ dist/n4entry/view.jpg and dist/n4bend/view.jpg. Four 300s replays showed
 for other regressions and TM56 rail-end overhang. Investigate terminal
 alignment and opposing tram conflicts next. No Phase 3 signoff or release.
 Six scoped milestones added to the [issue update](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7662627218).
+
+### 2026-12-13 · Interior terminal and queue checkpoint
+
+282aecc on phase3/living-traffic. Reviewed six Chromium frames in
+dist/cabQueue/view.jpg showing TM56 reversing on the track with N4
+held clear. Verified 24 interior turnbacks, retained platform events,
+and reproduced and removed a 141s rail hold behind N4. All 110 contracts
+passed on the final source (dist/cabEntry/contracts). Four 300s seeded
+replays in dist/corridor/cabEntry-*.json. See phase-3-results.md for
+rejected variants and results. Bus/tram 949 → 764, but bus/bus 938 → 1039
+and long road holds 119 → 125. Next investigate Praga trolleybus 7
+k57ogu:1:0 at (3.16,63.74), held 252s in seed 0. Check crossing fairness,
+opposing rails, remaining folded spurs and separate track ends. Phase 3
+still open. No main merge or release.
