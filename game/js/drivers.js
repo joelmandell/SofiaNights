@@ -314,6 +314,34 @@ const Drivers = (() => {
     }
     const lane=laneOffset(link,c.lane,c.kind);
     const projected={...c,e:link,next:exit,prev:e,prevOff:c.off,off:lane.off,lane:lane.idx,s:0};
+    // The eastern leg of this split crosses two unpaired rail
+    // shapes. Its stop line is on the tracks, so reserve the far
+    // movement before the first claim can commit.
+    const railLink=exit.b.signal&&exit.a.x===27.29&&exit.a.y===27.12&&
+      exit.b.x===27.81&&exit.b.y===27.07;
+    let far;
+    if(railLink){
+      const after=planned?c.routeEdges[2]:preview.routeEdges?.[1];
+      const nextLane=laneOffset(exit,lane.idx,c.kind);
+      const car={...projected,...(preview||{}),e:exit,prev:link,prevOff:lane.off,off:nextLane.off,
+        lane:nextLane.idx,next:after,routeEdges:null};
+      if(!after)car.next=nextEdge(car);
+      const turn=car.next,target=exit.b,reach=remain+link.len+exit.len;
+      if(!turn||!legalTurn(exit,turn,c.kind))return room;
+      const arrival=(reach-entryStopLine(exit,turn,body))/c.v;
+      if(!phase(target.signal,exit.dx,exit.dy,t+arrival-.05).green||
+         !phase(target.signal,exit.dx,exit.dy,t+reach/c.v+.45).green){
+        c.waitReason='signal';return Math.max(0,line);
+      }
+      const sweep=vehicleMovement(car,target);
+      if(!downstreamSpace(target,turn.dx,turn.dy,body+.22,c)||
+         !downstreamJunctionSpace(c,target,turn.dx,turn.dy,body+.22,R)||
+         junctionPedestrian(target,R?.nearPeds?.(target.x,target.y,.5),R)||
+         tramConflictsMovement(target,sweep,R)){
+        c.waitReason='junction';return Math.max(0,line);
+      }
+      far={target,turn,sweep,reach,plan:after?null:car};
+    }
     const movement=vehicleMovement(projected,node);
     if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c)||
        !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
@@ -322,10 +350,21 @@ const Drivers = (() => {
        !claimJunction(c,node,remain+link.len+body+.22,movement)){
       c.waitReason='junction';return Math.max(0,line);
     }
+    if(far&&!claimJunction(c,far.target,far.reach+body+.22,far.sweep)){
+      releaseJunction(c,junctionId(node));
+      c.waitReason='junction';return Math.max(0,line);
+    }
     // Keep an unplanned turn consistent with the movement we reserved.
     if(preview){
       c.goal=preview.goal;c.trip=preview.trip;c.routeMisses=preview.routeMisses;
       c.routeEdges=[link,exit];
+    }
+    if(far){
+      if(far.plan){
+        const {goal,trip,routeMisses,retryRouteAt,choice}=far.plan;
+        Object.assign(c,{goal,trip,routeMisses,retryRouteAt,choice});
+      }
+      if(!c.routeEdges[2])c.routeEdges.push(far.turn);
     }
     return room;
   }
@@ -1072,7 +1111,13 @@ const Drivers = (() => {
     const half=StreetGeometry.width(e.road)/2;
     const shared=railLane(e,half);
     if(shared)return {idx,off:shared[idx]};
-    const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE : (idx+.5)*LANE;
+    // Opposing one-way centrelines west of the rail link are only
+    // .32 tiles apart. Shift the whole lane group toward the kerb
+    // so the two inner lanes can pass without merging adjacent lanes.
+    const insetPair=e.one&&e.lanes===3&&
+      (e.sourceWayId==='609935109'||e.sourceWayId==='609935111'||
+       e.sourceWayId==='1259179085'||e.sourceWayId==='566099549');
+    const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE+(insetPair?.08:0) : (idx+.5)*LANE;
     const margin=VehicleGeometry.size(kind).w+.014;
     // A model wider than the geographic lane still needs its full half-width
     // on its own side of an undivided road. Keep one-way lanes centered.

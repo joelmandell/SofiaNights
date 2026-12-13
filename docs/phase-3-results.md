@@ -1044,3 +1044,29 @@ N2 still waited 66s. Citywide long on-road holds 95 to 88, combined time
 917, car/tram 4603 to 4699, tram/tram 2982 to 2983. At rounded (28,27)
 car/tram rose 84 to 124. Check eastbound queues at (27.58,27.03) on
 osm:566099550:segment:0:forward and westbound cars at (28.16,27).
+
+### Eastbound rail link and opposing queues
+
+Seed 1 car:12 held only the near junction at 64.8s. The taxi stopped
+on osm:566099550 at (27.585,27.026) at 65.3s, with TM34 passing through
+it at 66s. Require the projected far exit and its green window from
+the upstream line. Release the near claim on a failed far claim.
+The new junction-exit regression originally failed on missing far
+ownership. The isolated repair raised local car/car samples 105 to
+158. Opposing semis failed at the first sweep sample. Shifted the
+three lanes of both mapped approaches toward the kerb and checked each
+direction at 101 stations. Reviewed Chromium dist/railLink/view.jpg
+(taxi leaves after the staged claim releases, crosses both rails)
+and dist/railPair/view.jpg (two trucks pass with narrow clearance).
+
+Four 300s replays with --contacts=all and seeds 0,1,5170,8099, splitSpace
+to railPair. Car/tram at rounded (28,27) with cos(heading) > .95 fell
+44 to 16. Westbound (< -.95) rose 68 to 73. For first actor rounded
+x=25..30,y=24..30 car/car 105 to 27, car/tram 142 to 119, car/bus
+42 to 22, bus/bus 32 to 23, bus/tram 60 to 65. Citywide car/car 690
+to 635, car/tram 4699 to 4672, car/bus 1089 to 1094, bus/tram 597 to
+613, bus/bus 917 to 927 and tram/tram unchanged at 2983. Long road
+holds 88 to 85, combined 9121 to 8990s. Departures 1452 to 1453,
+junctions cleared 8717 to 8723, zero off-road samples. Peak tram hold
+26.2s. Remaining westbound stopped poses at (28.16,27) are on a short
+two-way approach east of the rails.

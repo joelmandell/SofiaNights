@@ -183,3 +183,55 @@ for(let i=0;i<320;i++){
 }
 assert(held&&a.e!==link&&b.e!==e);
 `)(assert);
+
+// A taxi on the eastbound approach must not queue on either tram rail
+// while another movement holds the far side of the split signal.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const edge=id=>Drivers.__roundTest().edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const a=edge(609935109),b=edge(609935112),link=edge(566099550),exit=edge(609935114);
+const c=Drivers.fleet[0],blocker={distance:0};
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+Object.assign(c,{kind:'taxi',e:a,next:b,s:a.len-.25,v:.642,speed:0,lane:0,off:-.13,
+ chosen:true,prev:null,routeEdges:[b,link,exit],goal:exit.b});
+Drivers.__indexVehicles();
+assert(Drivers.__claimJunction(blocker,link.b,1));
+let crossed=false;
+for(let i=0;i<460;i++){
+ const t=63.55+i*.05;
+ if(i===90)Drivers.__releaseJunction(blocker);
+ Drivers.update(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ if(i<90){
+  assert(c.e===a,'taxi entered without a reserved rail exit at '+t);
+  assert(!Drivers.__junctionHeld(c,b.b),'failed claim retained the first box');
+ }
+ if(c.e===b||c.e===link){
+  assert(Drivers.__junctionHeld(c,link.b),'lost far-side reservation');
+  assert(c.speed>.1,'stopped on the tram crossing');
+ }
+ if(c.e===exit)crossed=true;
+}
+assert(crossed,'taxi did not clear the tracks');
+assert(!Drivers.__junctionHeld(c,link.b));
+`)(assert);
+
+// The two mapped carriageways run closer than their combined widths.
+// Check opposing inner lanes with the widest road bodies.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const west=edge(609935111),east=edge(609935109);
+for(const [e,other] of [[east,west],[west,east]]){
+ const coach=road=>({kind:'semi',e:road,lane:0,off:laneOffset(road,0,'semi').off});
+ const a=coach(e),b=coach(other);
+ for(let i=0;i<=100;i++){
+  a.s=e.len*i/100;
+  const p=Drivers.place(a);
+  b.s=Math.max(0,Math.min(other.len,(p.x-other.a.x)*other.dx+(p.y-other.a.y)*other.dy));
+  const q=Drivers.place(b);
+  assert(VehicleGeometry.roadClear(a.kind,p.x,p.y,p.ang));
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(a.kind,p,b.kind,q,.01),'opposing inner lanes overlap '+i);
+ }
+}
+`)(assert);
