@@ -439,7 +439,9 @@ const Drivers = (() => {
       }
       // Protect transverse turns and merges onto the outgoing track.
       // Shared-track priority continues only for trams behind the bus.
-      if(event.sig&&setback>.6&&typeof RailGeometry!=='undefined'&&
+      // A tram can arrive after admission while the trolleybus is
+      // still between tracks. Keep its crossing protected to release.
+      if(event.sig&&(setback>.6||event.doubleTrack)&&typeof RailGeometry!=='undefined'&&
          !path.stops?.some(st=>st.s>=low&&st.s<=high)){
         const exit=placeBus({...actor,s:release,bay:0}),rail=RailGeometry.nearest(exit.x,exit.y);
         movement.railMerge=rail&&rail.d<=dim.w&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)>.9;
@@ -2477,12 +2479,13 @@ const Drivers = (() => {
         // Both trolley approaches cross two separate mapped track
         // centre lines. The ordinary stop puts the nose on the near
         // rail. Allow for the wider offset on the southwest-bound bend.
-        if(light.sig.x===38.14&&light.sig.y===55.04)
+        const doubleTrack=light.sig.x===38.14&&light.sig.y===55.04;
+        if(doubleTrack)
           setback=Math.max(setback,light.dx>0 ? .40 : .50);
         // Eastbound Dondukov approaches the curved tracks at Krakra.
         // Leave the entire coach behind the bend while waiting on red.
         const dondukov=light.sig.x===80.63&&light.sig.y===21.45&&light.dx>.98;
-        events.push({...light,setback:dondukov ? .98 : setback,dondukov,node:light.sig});
+        events.push({...light,doubleTrack,setback:dondukov ? .98 : setback,dondukov,node:light.sig});
       }
     }
     const local=new Map(),radius=.20;

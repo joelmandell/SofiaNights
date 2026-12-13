@@ -340,6 +340,20 @@ for(const coach of coaches){
    }
   }
  }
+ // A late-arriving tram waits outside the crossing until release.
+ const path=Trams.routes.find(r=>r.id==='TM58').paths[0];
+ const pose=s=>{
+  const q=Trams.__pointAt(path,s);
+  return {...q,ang:Math.atan2(q.dy,q.dx)};
+ };
+ assert(Drivers.__reserveVehicleCrossing(coach,e.node,e.s-line,.34,{nearPeds:()=>[],networkTrams:[]},e));
+ let held=null;
+ for(let s=47;s<50.4;s+=.02){
+  if(Drivers.tramCrossingRoom(pose(s),.02,d=>pose(s+d))===0){held=s;break;}
+ }
+ assert(held!==null,'approaching tram ignored the trolleybus reservation');
+ Drivers.__releaseJunction(coach);
+ assert.equal(Drivers.tramCrossingRoom(pose(held),.02,d=>pose(held+d)),.02,'released tram remained blocked');
 }
 assert.equal(seen.size,2);
 assert(routes.size>=3);
