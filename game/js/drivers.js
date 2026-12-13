@@ -2899,7 +2899,8 @@ const Drivers = (() => {
       (b.stopProfileSpeed??b.v)>=b.v-1e-8;
     // A window query describes departure from the first line even
     // when the caller is still planning from farther upstream.
-    const from=retry&&!staggered?Math.max(b.s,first.s-body-.045-b.v*.05):b.s;
+    const entryLine=first.s-body-Math.max(.045,first.setback||0);
+    const from=retry&&!staggered?Math.max(b.s,entryLine-b.v*.05):b.s;
     for(let i=index+1;i<events.length;i++){
       const next=events[i],gap=next.s-first.s;
       if(gap>span)break;

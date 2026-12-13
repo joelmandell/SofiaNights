@@ -143,6 +143,33 @@ for(let j=0;j<56;j++){
  if(before<=line(light)&&bus.s>line(light))assert(green(light,t));
 }
 assert(bus.s>light.s+half+.22);
+{
+// Line 5 waits at the extended setback. Predict from that line so
+// the earlier departure still reaches the downstream light on green.
+Drivers.__releaseJunction(bus);
+const five=vehicles.find(b=>b.r.id==='5:shape:1sbki07');
+const back=five.r.returnPath,boxes=Drivers.__busJunctionEvents(back);
+const j5=boxes.findIndex(e=>e.node.x===51.57&&e.node.y===69.13);
+const approach=boxes[j5],farLight=boxes[j5+1];
+const hold=approach.s-VehicleGeometry.size(five.kind).l-approach.setback;
+Object.assign(five,{r:back,s:hold,bay:0,wait:0,stopProfileSpeed:five.v});
+Drivers.buses.splice(0,Drivers.buses.length,five);
+for(let j=0;j<322;j++){
+ Drivers.__tickOfflineBus(.05,{g:{vt:.85+j*.05},nearPeds:()=>[],networkTrams:[{x:51.15,y:69.28,dx:1,dy:0}]});
+ assert.equal(five.s,hold);
+}
+assert(!Drivers.__closeSignalWindowClear(boxes,j5,five,16.55));
+assert(Drivers.__closeSignalWindowClear(boxes,j5,five,16.95),'extended setback departure');
+for(let j=0;j<75;j++){
+ const t=16.95+j*.05,before=five.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ assert(five.s>before,'line 5 stalled at '+t);
+ if(!j)assert(Drivers.__junctionHeld(five,approach.node)&&Drivers.__junctionHeld(five,farLight.node));
+ if(before<=line(farLight)&&five.s>line(farLight))assert(green(farLight,t));
+}
+assert(five.s>farLight.s+half+.22);
+Drivers.__releaseJunction(five);
+}
 // N3 crosses a short unsignalled link between staggered signals.
 // The first green ends just before the second starts.
 const n3=vehicles.find(b=>b.r.id==='N3:shape:xf4imf');
