@@ -7533,3 +7533,13 @@ including the corrected departing-tram case. Reviewed Chromium lines
 line 5/6 contacts and reduced long hold time by 736s, but bus/tram
 samples rose 39 and car/bus rose 17. See phase-3-results.md. Continue
 with TM58 and TM33 conflicts. No phase signoff or release.
+
+### Phase 3 · 3c176d0 · second rail clearance
+Extended westbound reservations through rear clearance. The old TM58
+fixture failed at step 91. TM58 and TM33 cases and all 110 Node
+contracts passed. Reviewed six Chromium frames in dist/railRear/view.jpg.
+Four 300s replays cut bus/tram contacts from 773 to 619, including all
+49 targeted samples. Cumulative long waits rose 1535s. See Phase 3
+results for other changes. An experimental earlier request for N2
+after a missed cycle did not reduce queues and was discarded. Next
+trace the long route 200 queue and repeated N2 holds. Phase 3 open.
