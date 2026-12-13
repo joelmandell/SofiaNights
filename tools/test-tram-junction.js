@@ -670,3 +670,28 @@ for(const id of ['TM32:0:2','TM27:0:1']){
  assert(near>0);
 }
 `)(assert);
+// The rear remains on the second track after switching to the return path.
+for(const [id,dir,start] of [['TM58:1:0',1,74.95],['TM33:0:2',-1,33.73]])
+new Function('assert','id','dir','start',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='2:shape:1b6pae2'),r=b.r;
+const t=Trams.__fleet().find(t=>t.id==='tram:sim:'+id);
+Trams.__fleet().splice(0,Trams.__fleet().length,t);
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(t,{s:start,dir,dwell:0,at:null});
+Object.assign(b,{s:Drivers.__busJunctionEvents(r).at(-3).s-.48,wait:0,bay:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+const exit=Drivers.__busJunctionEvents(r).at(-1);
+let held=0;
+for(let i=0;i<480;i++){
+ Trams.update(.05);
+ const networkTrams=Trams.list(),q=networkTrams[0];
+ Drivers.__tickOfflineBus(.05,{g:{vt:.05*i},networkTrams,nearPeds:()=>[]});
+ const p=Drivers.placeBus(b);
+ if(b.r===r.returnPath&&b.s>.6&&b.s<1.1)assert(Drivers.__junctionHeld(b,exit.node));
+ if(t.clearanceBlocked)held++;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06),'contact '+i);
+}
+assert(held>0&&b.r===r.returnPath&&b.s>3&&(t.s-start)*dir>3);
+assert(!Drivers.__junctionHeld(b,exit.node));
+`)(assert,id,dir,start);

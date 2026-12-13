@@ -825,3 +825,31 @@ car/tram 5311 to 5294, tram/tram 3778 to 3771. Car/bus increased
 departures 1449 to 1453, car junctions cleared 8484 to 8482, zero
 off-road samples. Next investigate TM58 against lines 5 and 2
 (13 and 12 additional samples) and TM33 against line 5 (+11).
+
+### Second track on the westbound exit
+
+At (51.15,69.28) the normal release distance of 0.56 tiles left the
+coach on the second rail. Keep the claim across the route change and
+extend the sampled footprint until the nearest rail clears the rear,
+including the vehicle angle. Include the extra poses in the spatial
+bounds. A line 2 fixture with TM58 failed at step 91 on the previous
+source. The new TM58 and TM33 cases each run 480 steps of 50 ms,
+checking a 0.06 margin, continued ownership, release and progress.
+All 110 local quality workflow Node contracts passed.
+
+Chromium review in dist/railRear/view.jpg showed TM58 stopping close
+to the turning trolleybus, holding at 76.6114 while line 2 advanced
+from 0.483 to 1.014 on the return, then proceeding to 77.0871.
+The silhouettes come close in the overhead view. No footprint contact
+in the isolated run.
+
+Four 300-second runs of tools/replay-traffic.js with seeds 0, 1, 5170
+and 8099 and --contacts=all. From sixGuard to railRear, all 49 samples
+for TM58 with lines 2 and 5 and TM33 with line 5 disappeared. Citywide
+bus/tram 773 to 619, tram/tram 3771 to 3756, car/bus 1152 to 1144.
+Car/car rose 730 to 731, bus/bus 924 to 933 and car/tram 5294 to 5319.
+No off-road samples. Long holds affected 94 rather than 95 departures,
+but their combined duration increased from 10411 to 11946 seconds.
+Peak tram hold unchanged at 21.55s. Bus departures 1453 to 1454 and
+car junctions cleared 8482 to 8500. N2 lost multiple green windows
+in seed 5170. Route 200 remains blocked for 249 seconds near (7.9,22.4).

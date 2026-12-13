@@ -463,20 +463,32 @@ const Drivers = (() => {
       // The exit bends away from the platform. Bound the rotating
       // coach along its actual lane rather than the whole junction disc.
       const terminalEntry=path.terminalBend&&event.sig&&node.x===50.97&&node.y===70.1;
-      const terminalExit=path.terminalBend&&path.throughReturn&&event.s===path.len||
-        path.networkReturn&&event.sig&&node.x===51.15&&node.y===69.28&&event.dx<-.9;
+      const terminalExit=event.sig&&node.x===51.15&&node.y===69.28&&event.dx<-.8;
       const terminalCorner=path.terminalBend&&Math.abs(event.s-path.terminalBend.s)<1e-6;
       if((terminalEntry||terminalCorner||terminalExit||pragaTurn||node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
          !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         movement.railTurn=true;
         movement.railPoses=[];
         const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):pragaTurn?low:Math.max(low,event.s-dim.l-.045);
-        const end=path.terminalBend&&path.throughReturn?Math.max(high,event.s+dim.l+.22):high;
+        let end=path.terminalBend&&path.throughReturn?Math.max(high,event.s+dim.l+.22):high;
+        const coachAt=s=>placeBus(s>path.len&&path.throughReturn?
+          {...actor,r:path.returnPath,s:s-path.len,bay:0}:{...actor,s,bay:0});
+        // The second rail lies beyond the ordinary junction exit.
+        // Follow the rear across the route join until both tracks clear.
+        if(terminalExit&&typeof RailGeometry!=='undefined'){
+          const limit=Math.min(path.len+(path.throughReturn?path.returnPath.len:0),event.s+2);
+          while(end<limit){
+            const p=coachAt(end),rail=RailGeometry.nearest(p.x,p.y);
+            if(!rail||rail.d>dim.w+VehicleGeometry.size('tram').w+.09+
+               dim.l*Math.abs(p.ux*rail.uy-p.uy*rail.ux))break;
+            end=Math.min(limit,end+.025);
+          }
+          movement.railExtension=Math.max(0,end-event.s-dim.l-.22);
+        }
         const count=Math.max(1,Math.ceil((end-start)/.025));
         for(let i=0;i<=count;i++){
           const s=start+(end-start)*i/count;
-          const p=placeBus(s>path.len&&path.throughReturn?
-            {...actor,r:path.returnPath,s:s-path.len,bay:0}:{...actor,s,bay:0});
+          const p=coachAt(s);
           movement.railPoses.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.09});
         }
       }
@@ -615,6 +627,11 @@ const Drivers = (() => {
     if(m.bounds)return m.bounds;
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
     for(const segment of m.segments)for(const p of segment){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y);}
+    for(const p of m.railPoses||[]){
+      const reach=Math.hypot(p.halfLength,p.halfWidth)+p.pad;
+      x0=Math.min(x0,p.x-reach+m.radius);x1=Math.max(x1,p.x+reach-m.radius);
+      y0=Math.min(y0,p.y-reach+m.radius);y1=Math.max(y1,p.y+reach-m.radius);
+    }
     return m.bounds={x0:x0-m.radius,y0:y0-m.radius,x1:x1+m.radius,y1:y1+m.radius};
   }
   function unknownNearMovement(node,m){
