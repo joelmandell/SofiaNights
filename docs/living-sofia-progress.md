@@ -7587,3 +7587,11 @@ and TM34. Four garJoin replays reduced local opposing samples from
 111 to 1 but crossing samples rose from 28 to 50. See phase-3-results.md
 for hold regressions and route pairs. Next check TM23/TM34 crossing
 priority and TM55:0:2 at 294s in seed 1. Phase remains open.
+
+### Phase 3 · 6e0bd39 · Vitosha crossing priority
+All 110 local contracts passed. Reviewed two Chromium sequences and
+four completed garLead replays. Eastern turnout tram contact samples
+51 to zero. Citywide tram/tram samples fell to 2982, long bus holds
+rose to 95 and peak tram wait rose to 26.2s. See phase-3-results.md.
+Next investigate long bus holds and remaining opposing contacts west
+of Vitosha. Phase 3 open, no main integration or release.
