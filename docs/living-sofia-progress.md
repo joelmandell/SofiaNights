@@ -7603,3 +7603,11 @@ to 88 and combined holds 9939 to 9121s. Car/tram increased by 96,
 including 40 around (28,27). Next address cars stopping on the rail
 link at (27.58,27.03). See phase-3-results.md for the other regressions.
 Phase remains open, no main integration or release.
+
+### Phase 3 · e443e16 · eastbound rail exit
+All 110 local contracts passed. Reviewed Chromium taxi and opposing truck
+sequences. Four railPair replays reduced eastbound car/tram samples at
+(28,27) from 44 to 16, local car/car 105 to 27 and long road holds 88
+to 85. Westbound samples rose 68 to 73 and citywide bus contacts rose.
+See phase-3-results.md. Next investigate the westbound approach on
+osm:609935114:segment:0:reverse. Phase open, no main integration or release.
