@@ -7909,3 +7909,17 @@ Four n2Final replays cleared the N2 and route 200 prolonged waits
 introduced after the southern join. See phase-3-results.md for
 citywide regressions. Next inspect N2 turn angle and car:18 with
 N4 1kz5mom in seed 5170 near the split. Phase 3 open. No release.
+
+### Coach motion · 47dc3f8
+
+110/110 local contracts passed. Reviewed route 94 in nine Chromium
+frames in dist/coachYaw/view.jpg. All 114 paths sampled at .024
+tile intervals including endpoints. Peak heading step 12.05 degrees.
+Four 300s replays in dist/corridor/coachYaw-*.json. See phase-3-results.md
+for contact changes and the five new holds behind 94 in seed 0.
+The discarded dist/coachGap/trial.js requested a tram gap on the
+unsignalled approach after a missed cycle. Seed 0 still had 18
+long holds and identical pair totals. Check the first window at
+162.10–166.25s and the competing line 8 reservation at 176.8s.
+N4 and car:18 at 66s in seed 5170 remain open. No main integration
+or release. Phase 3 ongoing.
