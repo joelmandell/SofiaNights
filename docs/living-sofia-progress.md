@@ -8200,3 +8200,9 @@ Prepared versionCode 74 from 1962795 with held transit reporting, congestion rou
 ### Phase 3 San Stefano restoration
 
 00e8756 restores six directional stop events across lines 20, 21 and 22. Verified byte-identical GTFS regeneration, all 111 Node contracts (dist/eastFinalRail), generator fixtures and 14 changed track cells entirely within existing road reservations. Inspected staged Chromium platform and bend frames in dist/eastRail and dist/eastBlock. No device check. Four replay comparisons and outstanding increases in road conflicts are in docs/phase-3-results.md. Next investigate road clearance at (80.4,31.7), three unmatched Pirotska pairs and lines 75 and 260. Phase 3 remains open.
+
+### Phase 3 San Stefano crossing clearance
+
+6c21f7e shifts the southbound road queue clear of the tracks, protects the coach through the stop and checks extended signal lines before crossing them. The 1.35 trial changed terminal occupancy and failed the connected return test. Kept the original test and chose 1.12 with swept clearance. All 111 contracts passed. Inspected nine staged Chromium frames with trolleybus 1 and tram 22 at dist/eastTight/check.jpg. No device run.
+
+Four 300 s calendar runs (0, 1, 5170, 8099) eastBlock to eastTight reduced contact samples with first actor in x 79–83, y 29–34 from 19 to zero. Network car/car 418 to 397, car/tram 746 to 726, bus/tram 35 to 30 and tram/tram unchanged at 225. Car/bus grew 203 to 220, bus/bus 44 to 56, total car delay 28040 to 28349 seconds and ending queues 102 to 113. No sampled off-road cars or buses. Investigate increased road queue and coach contacts before release.
