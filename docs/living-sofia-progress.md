@@ -7511,3 +7511,15 @@ matched the before and after totals. In dist/pragaCompare/after0.log,
 (0.155,61.829) against 7 1xxims1:0:0 at seconds 250–300. Investigate
 terminal occupancy and admission next. Seed 1 car/tram increases cluster
 around (6,39–41), including car:124 with TM32 and TM30. Phase 3 open.
+
+### 2026-12-13 · Western terminal admission
+
+c32c0e5. All 110 contracts passed on the final source in
+dist/westAxle/contracts. Reviewed dist/sharedEnd/view.jpg and
+dist/westAxle/view.jpg. Four seeded 300s replays with --contacts=all
+eliminated the 51 repeated line 1/7 samples. Citywide bus/bus samples
+1120 → 1051. Two fewer departures and 258 more inactive seconds.
+See phase-3-results.md for visual limitations. Next address the 124
+samples of lines 5 and 6 in seed 0 near (51.57,69.13). Line 6 qhsoos
+doubles back 0.252 tile into a layover inside the junction, then waits
+for a return through line 5. No phase signoff or release.
