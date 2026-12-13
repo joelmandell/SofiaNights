@@ -1580,6 +1580,22 @@ const Drivers = (() => {
     return best;
   }
   let edgeSerial=0;
+  // Account for waiting behind rail traffic on shared alignments.
+  // Cache by directed edge. Transverse crossings retain their normal cost.
+  const railDelay=new WeakMap();
+  function railRouteDelay(e){
+    if(e.len<1||!e.road||StreetGeometry.underground(e.road)||typeof RailGeometry==='undefined'||!RailGeometry.nearest)return 0;
+    if(railDelay.has(e))return railDelay.get(e);
+    const off=laneOffset(e,0).off;
+    let shared=0;
+    for(const f of [.2,.4,.6,.8]){
+      const p=RailGeometry.nearest(e.a.x+e.dx*e.len*f-e.dy*off,e.a.y+e.dy*e.len*f+e.dx*off);
+      if(p&&p.d<.24&&Math.abs(p.ux*e.dx+p.uy*e.dy)>.94)shared++;
+    }
+    const delay=shared>=3?Math.min(8,e.len*1.5):0;
+    railDelay.set(e,delay);
+    return delay;
+  }
   function planCarRoute(c,avoid=null){
     routeStats.plans++;
     const goal=nodes.get(key([c.goal.x,c.goal.y])),start=c.e.b;
@@ -1587,7 +1603,7 @@ const Drivers = (() => {
     // A local destination may lie on a closed-ended branch. Through
     // traffic entering at the boundary needs a route back out.
     const preserveExit=c.admittedAt!=null&&reachesExit(c.e,c.kind);
-    const heap=[],best=new Map([['start',0]]),startState={node:start,prev:c.e,via:null,parent:null,g:0,key:'start',f:Math.hypot(start.x-goal.x,start.y-goal.y)};
+    const heap=[],best=new Map([['start',0]]),startState={node:start,prev:c.e,via:null,parent:null,g:0,distance:0,key:'start',f:Math.hypot(start.x-goal.x,start.y-goal.y)};
     const push=q=>{let i=heap.length;heap.push(q);while(i){const p=(i-1)>>1;if(heap[p].f<=q.f)break;heap[i]=heap[p];i=p;}heap[i]=q;};
     const pop=()=>{const q=heap[0],last=heap.pop();if(heap.length){let i=0;while(true){let k=i*2+1;if(k>=heap.length)break;if(k+1<heap.length&&heap[k+1].f<heap[k].f)k++;if(heap[k].f>=last.f)break;heap[i]=heap[k];i=k;}heap[i]=last;}return q;};
     push(startState);let finish=null,visited=0;
@@ -1598,10 +1614,12 @@ const Drivers = (() => {
         if(e===avoid||e===state.prev.twin||!legalTurn(state.prev,e,c.kind))continue;
         if(preserveExit&&!reachesExit(e,c.kind))continue;
         if(e.b===goal&&!canLeave(e,c.kind))continue;
-        const cost=state.g+e.len;if(cost>GRID*2)continue;
+        // A simulated delay must not consume the physical distance budget.
+        const distance=state.distance+e.len;if(distance>GRID*2)continue;
+        const cost=state.g+e.len+railRouteDelay(e);
         const k=String(e.uid);if(cost>=(best.get(k)??Infinity))continue;
         best.set(k,cost);const h=Math.hypot(e.b.x-goal.x,e.b.y-goal.y);
-        push({node:e.b,prev:e,via:e,parent:state,g:cost,key:k,f:cost+h});
+        push({node:e.b,prev:e,via:e,parent:state,g:cost,distance,key:k,f:cost+h});
       }
     }
     routeStats.expanded+=visited;

@@ -99,3 +99,23 @@ Drivers.update(0,{g,networkTrams:[]});
 assert(cut.every(e=>reachesExit(e,'sedan')),'restored exits remained unavailable');
 `)(assert);
 console.log('Initial and incoming placement, directed exits and roundabout setbacks passed');
+
+// A through trip can avoid the parallel tram queue. A local trip to
+// the shared link must still reach it, including with a warm cost cache.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest();
+const edge=(way,direction='forward')=>g.edges.find(e=>e.id==='osm:'+way+':segment:0:'+direction);
+const start=edge(546580467,'reverse'),shared=edge(672127623),goal=edge(20310768).b;
+assert(start.b===shared.a);
+const plan=goal=>Drivers.__planCarRoute({kind:'sedan',e:start,goal});
+const local=plan(shared.b),through=plan(goal);
+assert.deepEqual(local,[shared]);
+assert(through.length&&through.at(-1).b===goal&&!through.includes(shared));
+assert.deepEqual(plan(goal),through);
+assert.deepEqual(plan(shared.b),local);
+for(let i=0;i<through.length;i++){
+ const previous=i?through[i-1]:start;
+ assert(previous.b===through[i].a&&previous.twin!==through[i]);
+}
+`)(assert);
