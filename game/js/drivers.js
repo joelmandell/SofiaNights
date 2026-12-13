@@ -149,6 +149,12 @@ const Drivers = (() => {
     }
     buildSignals();
     refreshJunctions();
+    // At the Levski bend the opposed coach terminal leaves room
+    // for a single through queue outside the turning envelope.
+    for(const e of edges)if(e.dy>.9&&(e.sourceWayId==='53562667'||e.sourceWayId==='950163404')){
+      e.terminalLane=true;
+      e.lanes=1;
+    }
     for(const e of edges)if(!e.round&&boardEdge(e.a)&&!boardEdge(e.b))entryEdges.push(e);
   }
 
@@ -1412,6 +1418,7 @@ const Drivers = (() => {
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
     if(e.sourceWayId==='671108369')return {idx,off:.23};
+    if(e.terminalLane)return {idx,off:.275};
     if(e.pragaLane)return {idx,off:-.30};
     if(e.railMedian||e.railOffset)
       return {idx,off:e.railOffset||half-VehicleGeometry.size('semi').w-.014};
@@ -4434,6 +4441,13 @@ const Drivers = (() => {
             offsets[i]=Math.max(offsets[i],shift);
         }
       }
+      const terminal=path.pts.findIndex(([x,y])=>x===68.1&&y===50.11);
+      if(terminal>1&&path.pts[terminal-1][1]<50.11){
+        for(let i=1;i<offsets.length-1;i++){
+          const d=path.cum[i]-path.cum[terminal];
+          if(d>=-2.1&&d<=1.7)offsets[i]=Math.max(offsets[i],.21);
+        }
+      }
       const eastern=junctions.find(e=>stefanoSignal(e.node)&&e.dy>.98);
       if(eastern)for(let i=1;i<offsets.length-1;i++){
         const d=path.cum[i]-eastern.s;
@@ -4552,7 +4566,8 @@ const Drivers = (() => {
     // A clipped network return may have a very short connector along
     // the board edge. Keep the rear bogie on the approach when the
     // front reaches the endpoint instead of snapping to that stub.
-    const shortExit=b.r.networkReturn&&b.r.returnPath?.sharedEntry&&
+    const shortExit=(b.r.networkReturn&&b.r.returnPath?.sharedEntry||
+      pts.at(-2)?.[0]===68.1&&pts.at(-2)?.[1]===50.11)&&
       b.r.len-cum.at(-2)<axle&&s>b.r.len-axle;
     // If the route starts inside a turn, extend the first tangent
     // behind the origin for the rear axle. The centre stays on route.

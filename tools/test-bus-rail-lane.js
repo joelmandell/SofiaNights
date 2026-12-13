@@ -3,6 +3,35 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Levski clipped terminal. Sweep independent positions on opposing
+// services so a change in fleet timing cannot hide body overlap.
+{
+const a=graph.edges.find(e=>e.sourceWayId==='53562667'&&e.dy>0);
+const b=a.b.out.find(e=>e.dy>0);
+assert.equal(a.lanes,1);
+assert.equal(b.lanes,1);
+const route=Drivers.__busRoutes().find(r=>r.id==='84:shape:1wmedec');
+const through=Drivers.__busRoutes().find(r=>r.id==='1:shape:pun1sw');
+const at=through.cum[through.pts.findIndex(([x,y])=>x===68.1&&y===50.11)];
+for(const kind of ['semi','hatch','trolleybus']){
+ const off=graph.laneOffset(a,0,kind).off;
+ let hits=0,road=0;
+ for(let i=-50;i<=50;i++){
+  const d=i*.02;
+  const p=kind==='trolleybus'?Drivers.placeBus({r:through,s:at+d,kind}):Drivers.place(d<0?
+   {e:a,kind,lane:0,off,s:a.len+d,next:b}:
+   {e:b,kind,lane:0,off,s:d,prev:a,prevOff:off});
+  if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))road++;
+  for(let j=0;j<=50;j++){
+   const q=Drivers.placeBus({r:route,s:route.len-j*.02,kind:'bus'});
+   if(!VehicleGeometry.roadClear('bus',q.x,q.y,q.ang))road++;
+   if(VehicleGeometry.vehicleFootprintsOverlap(kind,p,'bus',q))hits++;
+  }
+ }
+ assert.equal(hits,0,kind+' crosses turning bus 84');
+ assert.equal(road,0,kind+' leaves Levski carriageway');
+}
+}
 // Check queued road traffic against the full San Stefano cab swing.
 {
  const edge=graph.edges.find(e=>e.sourceWayId==='671108369');
