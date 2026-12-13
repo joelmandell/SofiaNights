@@ -7863,3 +7863,13 @@ contacts 134 to 25, local bus/tram 5 to 12. See phase-3-results.md.
 Next inspect northern taper at y=30.5 and route 200 at t=299s in
 seed 0, plus opposing TM33/TM55 at y=34 near 293s.
 Phase 3 open. No main integration or release.
+
+### Rail dispatch and short clipped coach starts · 22cb586 and 5e0f771
+
+110/110 local Node contracts passed after each change. Reviewed
+Chromium dist/railOrigin/view.jpg and dist/railAxle/view.jpg.
+Four 300s replays per change. Local bus/tram contacts 12 to 0.
+See phase-3-results.md for tradeoffs. Interior coach entry is still
+abrupt. Next test extending common tracks through the northern
+switch. Experimental draft only in dist/northSwitch/draft.js.
+Phase 3 open. No main integration or release.
