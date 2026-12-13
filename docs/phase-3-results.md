@@ -2049,3 +2049,36 @@ long holds 5621.3 to 5489.25 seconds. Trips held 30 seconds or
 more increased 270 to 330, departures fell 1453 to 1433, inactive
 service rose 8994 to 9308 seconds. Junctions cleared 8576 to 8599.
 Throughput and citywide clearance remain open.
+
+## Network and platform audit, 13 December 2026
+
+Run `node tools/audit-traffic-network.js` on the unedited board. The
+classification keys group directed edges by road class, lane provenance,
+direction and simulated lanes per direction. The graph derives legal turns
+from connectivity, geometry and vehicle fit. The bundled ways carry no
+restriction relations. Painted roads can attach two-way edges to this graph
+for cars, changing connectivity and available turns. They do not redirect
+scheduled buses or trolleybuses. This audit excludes player edits.
+
+All four roundabout components close with one incoming and one outgoing
+ring edge per node. Their 10, 4, 4 and 4 edges circulate counterclockwise
+in east/south coordinates. The road and rail centerlines intersect in
+305 segment pairs, including 13 underground road segments. Pairs can
+share endpoints. Parallel overlaps are excluded. Layer and tunnel metadata
+remain necessary before treating a projected intersection as a conflict.
+
+| Mode | Runs | Ordered stop events | In-board line/platform pairs | Exact | Nearby same name | Missing |
+|---|---:|---:|---:|---:|---:|---:|
+| Road | 98 | 262 | 262 | 259 | 0 | 3 |
+| Rail | 30 | 160 | 92 | 84 | 2 | 6 |
+
+No duplicate run keys or invalid stop distances appeared. Tram keys here
+identify a path within this snapshot. Two Boulevard Vitosha markers match
+within 0.36 tile. X50 uses Cyrillic Х in OSM and Latin X in the fleet.
+Normalizing that identifier restored stop lookup for all three markers.
+
+No retained road run serves the two line 75 markers at Eagles’ Bridge or
+line 260 at Five Corners. Tram paths for 6, 7 and 12 fall short of Pirotska
+and those for 20, 21 and 22 fall short of San Stefano. These are geometry
+coverage gaps. A stop marker alone cannot establish a drivable connection
+or a scheduled departure. No generated coordinates were changed.

@@ -196,7 +196,92 @@ function directedAccess(kind) {
     reachableWithoutExit:trapped.map(e=>e.id).sort(),
     internalDeadEnds:stubs.sort(),turnbackOnly:turnbacks.sort()};
 }
+// Follow ring edges across OSM way boundaries. With south-positive y,
+// a counterclockwise ring has negative signed area.
+function roundabouts(){
+  const pending=new Set(graph.filter(e=>e.round)),groups=[];
+  while(pending.size){
+    const edges=[pending.values().next().value];
+    pending.delete(edges[0]);
+    for(const edge of edges)for(const n of [edge.a,edge.b]){
+      for(const other of [...n.incoming,...n.out])if(pending.delete(other))edges.push(other);
+    }
+    const nodes=new Set(edges.flatMap(e=>[e.a,e.b]));
+    const gaps=[...nodes].filter(n=>n.incoming.filter(e=>e.round).length!==1||
+      n.out.filter(e=>e.round).length!==1);
+    const area=edges.reduce((a,e)=>a+e.a.x*e.b.y-e.b.x*e.a.y,0)/2;
+    groups.push({edges:edges.map(e=>e.id).sort(),irregularNodes:gaps.map(n=>n.id).sort(),
+      orientation:gaps.length?'unresolved':Math.abs(area)<1e-8?'degenerate':
+        area<0?'counterclockwise':'clockwise'});
+  }
+  return groups;
+}
+
+// Enumerate projected intersections once per physical segment pair.
+// Projection alone cannot prove an at-grade crossing or a signal.
+function railIntersections(){
+  const matches=[];
+  for(const e of graph){
+    if(e.direction!=='forward')continue;
+    const dx=e.b.x-e.a.x,dy=e.b.y-e.a.y;
+    for(const [index,[a,b,lines]] of TRAM_RAILS.entries()){
+      const vx=b[0]-a[0],vy=b[1]-a[1],det=dx*vy-dy*vx;
+      if(Math.abs(det)<1e-9)continue;
+      const x=a[0]-e.a.x,y=a[1]-e.a.y;
+      const t=(x*vy-y*vx)/det,u=(x*dy-y*dx)/det;
+      if(t< -1e-8||t>1+1e-8||u< -1e-8||u>1+1e-8)continue;
+      matches.push({edge:e.id,railIndex:index,lines,x:+(e.a.x+t*dx).toFixed(4),
+        y:+(e.a.y+t*dy).toFixed(4),layer:e.road.layer??null,
+        underground:!!StreetGeometry.underground(e.road)});
+    }
+  }
+  return matches;
+}
+
+function stopCoverage(markers,runs,rail=false){
+  const missing=[],invalid=[],duplicates=[],aliases=[];
+  let pairs=0,events=0;
+  const ids=new Set();
+  for(const run of runs){
+    if(!run.id||ids.has(run.id))duplicates.push(run.id);
+    ids.add(run.id);
+    for(const [i,s] of run.stops.entries()){
+      events++;
+      if(![s.x,s.y,s.s].every(Number.isFinite)||s.s<0||s.s>run.len+1e-6||
+        (i&&s.s<run.stops[i-1].s))invalid.push({run:run.id,index:i});
+    }
+  }
+  for(const st of markers){
+    if(st.x<0||st.y<0||st.x>GRID||st.y>GRID)continue;
+    for(const num of st.nums){
+      pairs++;
+      const line=num==='Х50'?'X50':String(num);
+      const events=runs.filter(r=>String(r.num)===line).flatMap(r=>r.stops);
+      const record={num,x:st.x,y:st.y,name:st.n};
+      if(events.some(s=>s.x===st.x&&s.y===st.y))continue;
+      if(rail&&events.some(s=>s.n===st.n&&Math.hypot(s.x-st.x,s.y-st.y)<.36))
+        aliases.push(record);
+      else missing.push(record);
+    }
+  }
+  return {runs:runs.length,events,invalid,duplicates,pairs,aliases,missing};
+}
+
+const railPairs=railIntersections();
+const classifications={};
+for(const e of graph){
+  const key=[e.road.c,e.road.laneSource||'unknown',e.round?'ring':e.one?'one-way':'two-way',e.lanes].join('/');
+  classifications[key]=(classifications[key]||0)+1;
+}
 return {
+  classifications,
+  roundabouts:roundabouts(),
+  projectedRailPairs:{total:railPairs.length,underground:railPairs.filter(p=>p.underground).length,matches:railPairs},
+  stopCoverage:{
+    road:stopCoverage(SOFIA_BUS_STOPS,routes),
+    rail:stopCoverage(TRAM_STOPS,Trams.routes.flatMap(r=>r.paths.map((p,i)=>({
+      id:r.id+':'+i,num:r.num,stops:p.stops,len:p.len}))),true)
+  },
   directedAccess:['sedan','hatch','van','taxi','police','semi'].map(directedAccess),
   graph: {
     nodes: parent.size,

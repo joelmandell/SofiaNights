@@ -13,6 +13,20 @@ const result=nearby();
 assert.equal(result.stop.x,55.55);
 assert.equal(Drivers.roadArrivals(48,48,'trolleybus').stop.n,'Сатиричен театър');
 assert.deepEqual(before,Drivers.buses.map(b=>[b.id,b.s,b.wait,b.stop,b.distance]));
+const originalFleet=Drivers.buses.slice();
+const expressStops=new Set();
+for(const coach of originalFleet.filter(b=>b.num==='X50')){
+  Drivers.buses.splice(0,Drivers.buses.length,coach);
+  for(const [index,st] of coach.r.stops.entries()){
+    Object.assign(coach,{s:st.s,stop:index,wait:4,waitReason:'dwell',dir:1});
+    const result=Drivers.roadArrivals(st.x,st.y,'bus');
+    assert(result.stop.nums.includes('Х50'));
+    assert.equal(result.eta.find(e=>e.num==='X50')?.seconds,0,'Cyrillic express stop');
+    expressStops.add(st.x+','+st.y);
+  }
+}
+assert.equal(expressStops.size,3);
+Drivers.buses.splice(0,Drivers.buses.length,...originalFleet);
 const b=Drivers.buses.find(b=>b.r.id==='N3:shape:xf4imf');
 Drivers.buses.splice(0,Drivers.buses.length,b);
 const first=b.r.stops[0],eta=()=>nearby().eta[0];

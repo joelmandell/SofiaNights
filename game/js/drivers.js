@@ -2944,6 +2944,9 @@ const Drivers = (() => {
     }
   }
 
+  // OSM uses Cyrillic Х for the Vrana express, GTFS uses Latin X.
+  function busLine(num){return num==='Х50'?'X50':String(num);}
+
   function buildBuses(R) {
     if(busRoutes||typeof SOFIA_BUS==='undefined')return;
     busRoutes=[];buses=[];
@@ -2955,8 +2958,7 @@ const Drivers = (() => {
         const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
         const kind=r.mode==='bus'||r.mode==='trolleybus'?r.mode:
           /^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
-        // OSM uses Cyrillic Х for the Vrana express, GTFS uses Latin X.
-        const num=r.n==='Х50'?'X50':r.n;
+        const num=busLine(r.n);
         const path={id:busRunId(r,source),sourceRelationId:r.relationId??null,num,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
         const stops=r.s||[];
         function project(x,y){
@@ -4265,7 +4267,7 @@ const Drivers = (() => {
       return SOFIA_BUS_STOPS.find(s=>key(s)===key(next)&&s.n)?.n||null;
     };
     for(const b of fleet){
-      if(!stop.nums.some(n=>String(n)===String(b.num)))continue;
+      if(!stop.nums.some(n=>busLine(n)===String(b.num)))continue;
       const live=b.source==='live',stale=b.source==='stale';
       let seconds=null,nextStop=null;
       if(live||stale){
