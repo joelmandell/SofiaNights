@@ -8130,3 +8130,7 @@ All 111 Node contracts passed under dist/railPreference/contracts (initial runne
 83a95c9 adds opt-in queue markers on both overviews, hidden in first person, and localized details for nearest platforms. Snapshot reports simulated surface traffic within 100 m, waiting bus and trolleybus riders and onward stops on identified runs. Tram rider counts and unknown directions remain explicit unknowns. No economy, save or traffic progression changes.
 
 All 111 Node contracts passed under dist/stopView/contracts. Chromium test-transit-chip-layout.py and test-transit-chip-visual.py passed. Inspected EN/BG layouts at 320×700, 430×900 and 900×430 and staged the queue marker at close zoom, adjusted height, confirmed first-person suppression. No Android run. Checked off this item and posted [issue #11 evidence](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7674242817). Remaining gates include traffic overlaps, live coverage and broader phase verification. Beta 18 predates these changes.
+
+### Interim beta 19 preparation
+
+Android code 73 packages the stop inspector and traffic changes through 0c28220. Publication pending Actions verification.
