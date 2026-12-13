@@ -7885,3 +7885,11 @@ moving the westbound stop line back .10 tile. Chromium review of
 dist/northSafe/view.jpg shows the bus entering and turning smoothly
 after dispatch, still appearing abruptly at the origin. Full suite
 in dist/northSafe/contracts pending. No main integration or release.
+
+### Northern switch verification · 3a9c092
+
+110/110 local Node contracts passed. Four northSafe replays removed
+27 local overlap samples. Citywide car/car samples increased by six
+and junction throughput fell by 14. See phase-3-results.md. Remaining
+work includes the southern taper, coach appearance and wider traffic
+conflicts. Phase 3 open, development branch only.
