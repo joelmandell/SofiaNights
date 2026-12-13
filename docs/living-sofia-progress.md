@@ -7681,3 +7681,12 @@ No phase signoff or release.
 Citywide tram/tram rose 2934 to 3021. See phase-3-results.md for
 all tradeoffs. Next investigate upstream admission into the shared
 rail corridor and new tram conflicts. Phase 3 open, no release.
+
+### Pirotska upstream admission
+
+61d6f77 on phase3/living-traffic passed 110 contracts and two
+staged browser reviews. Four complete replays reduced platform
+car/tram overlap samples from 312 to 6. Long-held buses increased
+55 to 60. Next separate tram and junction denials for car:78 in
+seed 8099 and investigate the northbound TM28 queue on 672925846.
+Phase 3 open. No main integration or release.
