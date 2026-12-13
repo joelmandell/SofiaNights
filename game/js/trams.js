@@ -54,7 +54,12 @@ const Trams = (() => {
     }
     const tracks=typeof RailGeometry!=='undefined'&&RailGeometry.runningSegment?
       pts.slice(1).map((b,i)=>RailGeometry.runningSegment(pts[i],b)):null;
-    return { pts, cum, tracks, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    // Macedonia Square: both GTFS terminal variants share the switch
+    // at (3.25,42.5). The parallel leads separate farther east and north.
+    const tip=([x,y])=>x===0&&(y===44.507||y===44.72);
+    const terminal=pts.some(([x,y])=>x===3.25&&y===42.5)?
+      (tip(pts[0])?1:tip(pts.at(-1))?-1:0):0;
+    return { pts, cum, tracks, terminal, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -166,6 +171,9 @@ const Trams = (() => {
     return best;
   }
 
+  // The two rails merge for the cab change at the board edge.
+  // Reserve only the taper and the trailing half of a coach.
+  const TERMINAL_LIMIT=2.65;
   const fleet = [];
   let clock = 0;
   let live = null;          // { at, list } from js/live.js
@@ -188,6 +196,8 @@ const Trams = (() => {
       if(!tr.parked||tr.finishing||clock<(tr.retryAt||0))continue;
       tr.retryAt=clock+1;
       const s=tr.dir>0?(tr.path.serviceStart??tr.path.startS??0):(tr.path.endS??tr.path.len);
+      if(tr.path.terminal===tr.dir&&fleet.some(other=>other!==tr&&!other.parked&&
+         other.path.terminal&&terminalDistance(other)<TERMINAL_LIMIT))continue;
       const p=pointAt(tr.path,s,tr.dir);
       p.ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
       if(list().some(q=>Math.hypot(q.x-p.x,q.y-p.y)<1.5))continue;
@@ -208,27 +218,36 @@ const Trams = (() => {
         const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
         const same=distance(first[0],p.pts[0])+distance(first.at(-1),p.pts.at(-1));
         const reverse=distance(first[0],p.pts.at(-1))+distance(first.at(-1),p.pts[0]);
+        // Keep the original in-city departure phases when adding the
+        // clipped western lead. Subsequent trips use the whole path.
+        const firstS=p.terminal>0?p.cum[1]:0;
+        const span=(p.terminal<0?p.cum.at(-2):p.len)-firstS;
         const n=Math.max(1,Math.min(MAX_PER_DIR,Math.round(p.len/SPACING)));
         for(let i=0;i<n;i++)fleet.push({
           slot:i,id:`tram:sim:${r.id}:${index}:${i}`,
           vehicleId:`tram:sim:${r.id}:${index}:${i}`,
           routeId:r.id,runId:`${r.id}:${index}`,
           route:r,path:p,dir:index%2===0||reverse<same?1:-1,
-          s:p.len*((((i+.5)/n)+r.phase)%1),travelDistance:0,dwell:0,at:null,
+          s:firstS+span*((((i+.5)/n)+r.phase)%1),travelDistance:0,dwell:0,at:null,
           speed:SPEED*(.9+.2*((i*37+index*11)%7)/7)
         });
       }
       if(r.paths.length===1&&r.paths[0].len>=24){
         const p=r.paths[0];
-        fleet.push({slot:0,id:`tram:sim:${r.id}:reverse`,vehicleId:`tram:sim:${r.id}:reverse`,routeId:r.id,runId:`${r.id}:reverse`,route:r,path:p,dir:-1,s:p.len*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
+        const firstS=p.terminal>0?p.cum[1]:0;
+        const span=(p.terminal<0?p.cum.at(-2):p.len)-firstS;
+        fleet.push({slot:0,id:`tram:sim:${r.id}:reverse`,vehicleId:`tram:sim:${r.id}:reverse`,routeId:r.id,runId:`${r.id}:reverse`,route:r,path:p,dir:-1,s:firstS+span*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
       }
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
+      let terminalOccupied=false;
       for(const tr of fleet.slice().sort((a,b)=>a.path.len-b.path.len||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
           if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
+          const inTerminal=tr.path.terminal&&terminalDistance(tr,s)<TERMINAL_LIMIT;
+          if(inTerminal&&terminalOccupied)continue;
           const p=pointAt(tr.path,s,tr.dir),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
           let clear=true;
           for(let x=bx-1;x<=bx+1&&clear;x++)for(let y=by-1;y<=by+1&&clear;y++){
@@ -239,6 +258,7 @@ const Trams = (() => {
           if(!clear)continue;
           const key=bx+','+by;
           if(!cells.has(key))cells.set(key,[]);
+          if(inTerminal)terminalOccupied=true;
           cells.get(key).push(p);tr.s=s;break;
         }
       }
@@ -362,13 +382,34 @@ const Trams = (() => {
     return limits;
   }
 
+  // Measure from the common turnback along each variant. Keep the
+  // approach behind the split until an outbound cab has passed it.
+  function terminalDistance(tr,s=tr.s){
+    return tr.path.terminal>0?s:tr.path.len-s;
+  }
+
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
-    const cells=new Map(),requests=[];
+    const cells=new Map(),requests=[],terminal=[],turnout=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.blockArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;continue;}
+      if(tr.path.terminal){
+        const d=terminalDistance(tr),room=d-TERMINAL_LIMIT;
+        // Beyond the paired platform tracks, the two branches cross
+        // before separating onto Botev and the eastern approach.
+        const outbound=tr.dir===tr.path.terminal;
+        const entry=outbound?4.7-d:d-9.8;
+        if(entry<=.3&&(outbound?d<=9.8:d>=4.7)){
+          tr.turnoutArrival??=clock;
+          turnout.push({tr,arm:outbound?'out':'in',room:entry,arrival:tr.turnoutArrival});
+        }else tr.turnoutArrival=null;
+        if(room<0||room<=.3&&tr.dir!==tr.path.terminal){
+          tr.terminalArrival??=clock;
+          terminal.push({tr,arm:tr.id,room,arrival:tr.terminalArrival});
+        }else tr.terminalArrival=null;
+      }
       const block=tr.path.block;
       if(block){
         const {origin,sign,arm,low,high}=block;
@@ -385,6 +426,8 @@ const Trams = (() => {
       cells.get(key).push({tr,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
     }
     cells.limits=crossingLimits(requests);
+    for(const group of [terminal,turnout])for(const [tr,limit] of crossingLimits(group))
+      cells.limits.set(tr,Math.min(limit,cells.limits.get(tr)??Infinity));
     return cells;
   }
   function followingRoom(tr,p,cells,travel){

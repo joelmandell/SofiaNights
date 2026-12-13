@@ -14,10 +14,12 @@ is kept whole so the line still reads as the line it is.
 """
 import argparse
 import csv
+import hashlib
 import io
 import json
 import math
 import pathlib
+import re
 import sys
 import urllib.request
 import zipfile
@@ -128,11 +130,56 @@ def length(points):
     return sum(math.dist(points[i], points[i + 1]) for i in range(len(points) - 1))
 
 
+def western_edge(base, archive):
+    """Match only known clipped tips. Keep every other run and platform intact."""
+    source = base.read_text(encoding="utf-8").split("const TRAM_ROUTES = ", 1)[1].split(";\n", 1)[0]
+    routes = json.loads(re.sub(r'([,{])(id|num|name|color|paths|stops):', r'\1"\2":', source))
+    bindings = {("TM51", False): "TM218", ("TM40", False): "TM1762",
+                ("TM40", True): "TM1761", ("TM25", True): "TM85"}
+    shapes = {key: [] for key in bindings.values()}
+    with zipfile.ZipFile(archive) as z:
+        def rows(name):
+            with z.open(name + ".txt") as fh:
+                yield from csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig"))
+        trips = {(t["route_id"], t["shape_id"]) for t in rows("trips")}
+        for row in rows("shapes"):
+            key = row["shape_id"]
+            if key in shapes:
+                point = to_tile(float(row["shape_pt_lat"]), float(row["shape_pt_lon"]))
+                shapes[key].append((int(row["shape_pt_sequence"]), point))
+    for (rid, incoming), sid in bindings.items():
+        if (rid, sid) not in trips:
+            raise ValueError(f"{rid} no longer serves {sid}")
+        tip = [1.75, 43.5 if incoming else 43.25]
+        matches = [p for r in routes if r["id"] == rid for p in r["paths"]
+                   if p[0 if incoming else -1] == tip and [3.25, 42.5] in p]
+        ordered = [point for _, point in sorted(shapes[sid], reverse=incoming)]
+        edges = [(a, b) for a, b in zip(ordered, ordered[1:])
+                 if b[0] < 0 < a[0] and math.dist(tip, a) < .18]
+        if len(matches) != 1 or len(edges) != 1:
+            raise ValueError(f"unmatched west edge {sid}")
+        a, b = edges[0]
+        y = a[1] + (b[1]-a[1])*a[0]/(a[0]-b[0])
+        if not 44 < y < 45:
+            raise ValueError(f"unexpected boundary {sid}")
+        path = matches[0]
+        path.insert(0 if incoming else len(path), [0, round(y, 3)])
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    write_routes(routes, None, f"   Western boundary only: TM218/TM1762/TM1761/TM85, GTFS SHA-256 {digest}\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gtfs", help="a downloaded gtfs zip (default: fetch the feed)")
     ap.add_argument("--preview", help="write a preview svg here")
+    ap.add_argument("--western-edge", type=pathlib.Path,
+                    help="preserve bundled geometry and restore verified Macedonia Square crossings")
     args = ap.parse_args()
+    if args.western_edge:
+        if not args.gtfs:
+            ap.error("--western-edge requires --gtfs")
+        western_edge(args.western_edge, pathlib.Path(args.gtfs))
+        return
 
     g = load_gtfs(args.gtfs)
     stops = {s["stop_id"]: s for s in g["stops"]}
@@ -215,6 +262,10 @@ def main():
 
     routes.sort(key=lambda r: (len(r["num"]), r["num"]))
 
+    write_routes(routes, args.preview)
+
+
+def write_routes(routes, preview, provenance=""):
     # every distinct rail edge, so ten lines down one boulevard draw one track
     edges = {}
     for r in routes:
@@ -256,7 +307,7 @@ def main():
         "   Route numbers, stop names and geometry are the real ones,\n"
         "   projected onto the board with geo.js: 25 m to the tile, tile\n"
         "   (48, 48) on the City Garden. Only the part of each line that\n"
-        "   crosses the board is kept.\n"
+        "   crosses the board is kept.\n" + provenance +
         "   Do not edit by hand — re-run the generator.\n"
         "   ============================================================ */\n\n"
         "const TRAM_ROUTES = [\n" + body + "\n];\n\n"
@@ -273,7 +324,7 @@ def main():
         print("  %-4s %-52s %d paths, %d stops" %
               (r["num"], r["name"][:52], len(r["paths"]), len(r["stops"])))
 
-    if args.preview:
+    if preview:
         w = h = 900
         out = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">' % (w, h),
                '<rect width="100%" height="100%" fill="#12161c"/>']
@@ -284,8 +335,8 @@ def main():
             out.append('<circle cx="%.1f" cy="%.1f" r="2.4" fill="#ffd166"/>'
                        % (s["x"] / GRID * w, s["y"] / GRID * h))
         out.append("</svg>")
-        pathlib.Path(args.preview).write_text("\n".join(out))
-        print("preview -> %s" % args.preview)
+        pathlib.Path(preview).write_text("\n".join(out))
+        print("preview -> %s" % preview)
 
 
 if __name__ == "__main__":

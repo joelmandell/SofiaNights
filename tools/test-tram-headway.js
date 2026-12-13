@@ -84,3 +84,55 @@ function palace(reverse){
 assert.deepEqual(palace(false),palace(true));
 `)(assert);
 console.log('Tram shared-track spacing, dwell, restart, live substitution and merge passed');
+
+// Both Macedonia Square terminal variants converge at the same switch.
+// Start three services just outside the throat and require all three to
+// reverse, clear the approach and serve the platform without contact.
+new Function('assert',prefix+code+`
+const fleet=Trams.__fleet(),entries=fleet.filter(t=>t.path.terminal);
+const paths=new Set(entries.map(t=>t.path));
+assert.equal(paths.size,4,'missing western GTFS segment');
+for(const path of paths){
+ const edge=path.terminal>0?path.pts[0]:path.pts.at(-1);
+ assert.equal(edge[0],0);
+ for(const dir of [-1,1]){
+  let prev=null;
+  for(let i=0;i<=800;i++){
+   const s=path.terminal>0?i*.01:path.len-i*.01;
+   const q=Trams.__pointAt(path,s,dir);
+   assert(RailGeometry.nearest(q.x,q.y).d<.01,'western coach left its running track');
+   if(prev){
+    assert(Math.hypot(q.x-prev.x,q.y-prev.y)<.012,'western approach snapped');
+    assert(prev.dx*q.dx+prev.dy*q.dy>Math.cos(.012),'western heading snapped');
+   }
+   prev=q;
+  }
+ }
+}
+assert.equal(entries.filter(t=>(t.path.terminal>0?t.s:t.path.len-t.s)<2.65).length,0);
+for(const order of [['TM51','TM40','TM25'],['TM25','TM51','TM40'],['TM40','TM25','TM51']]){
+ const trains=order.map(id=>entries.find(t=>t.routeId===id));
+ fleet.splice(0,fleet.length,...trains);
+ const calls=new Set(),passed=new Set();
+ const off=Trams.onStop((t,stop)=>{if(stop.n==='Пл. Македония')calls.add(t.id);});
+ for(const [i,t] of trains.entries()){
+   const d=[5.5,7.5,9.5][i];
+   Object.assign(t,{s:t.path.terminal>0?d:t.path.len-d,dir:-t.path.terminal,
+     terminalArrival:null,dwell:0,at:null});
+ }
+ for(let step=0;step<3800&&passed.size<3;step++){
+   Trams.update(.05);
+   const poses=Trams.list();
+   for(let j=0;j<3;j++){
+     const t=trains[j],p=poses[j];
+     if(t.dir===t.path.terminal&&(t.dir>0?t.s:t.path.len-t.s)>5.5)passed.add(t.id);
+     p.ang=Math.atan2(p.dy,p.dx);
+     for(let k=0;k<j;k++)assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',poses[k]),
+       'Macedonia contact '+[step,p.id,poses[k].id]);
+   }
+ }
+ off();
+ assert.equal(calls.size,3,'missed service at Macedonia Square');
+ assert.equal(passed.size,3,'terminal queue did not clear');
+}
+`)(assert);

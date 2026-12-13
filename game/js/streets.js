@@ -708,6 +708,30 @@ const RailGeometry = (() => {
       }
     }
   }
+  function macedoniaWest(){
+    // Three source variants converge on the western edge. Use a common
+    // pair of running tracks, tapering to the original turnout and tips.
+    const tip=[0,44.72],stop=[3.25,42.5],east=[5.5,41];
+    const chains=[[[0,44.507],[1.75,43.25],stop,[5.5,40.75]],
+      [tip,[1.75,43.5],stop,east],[tip,[1.75,43.5],stop,[5.25,41.25],east]];
+    const parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=sourceEdges().find(e=>e.ka+'|'+e.kb===key);
+      if(!e||paired.has(key))return;
+      parts.set(key,{p,q,e});
+    }
+    const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
+    function point(x,side,p,q){
+      const offset=side*.205*smooth(x/1.6)*smooth((5.5-x)/1.7);
+      const west=(p[1]===44.507?44.507:44.72)-44.6135;
+      const branch=q[1]===40.75?-.125:.125;
+      const y=44.6135-(44.6135-40.875)*x/5.5+west*(1-smooth(x/1.6))+branch*smooth((x-3.8)/1.7);
+      return [x+.562*offset,y+.827*offset];
+    }
+    fitBend(chains,parts,p=>p[0],point,.205);
+  }
+
   // West branch into the north-south corridor. Three quantized
   // shapes describe one turn. Fit both rails to a common quarter arc
   // and taper the western straight back to the original junction.
@@ -1170,6 +1194,7 @@ const RailGeometry = (() => {
     vazrazhdaneTracks();
     pragaTracks();
     westTurn();
+    macedoniaWest();
     // Two short parallel approaches continue south onto the same
     // pair of tracks. The staggered long variants share the join too.
     for(const run of paired.values()){
