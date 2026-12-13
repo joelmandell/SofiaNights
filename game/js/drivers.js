@@ -253,6 +253,9 @@ const Drivers = (() => {
       node.out.length>0&&node.out.every(e=>e.len>2*VehicleGeometry.size("bus").l+.22);
   }
   function entryStopLine(e,next,body){
+    // The trolleybus body swings beyond the terminal node before
+    // turning back. Keep the waiting nose outside its swept path.
+    if(terminalSignalTurn(e,next))return body+.30;
     // A roundabout node lies on the ring centreline. Keep the vehicle
     // nose outside the circulating lane, bounded by the approach length.
     if(next?.round&&!e.round)return Math.min(body+StreetGeometry.width(next.road)/2+GAP,e.len*.85);
@@ -296,19 +299,27 @@ const Drivers = (() => {
   // A short signal approach after a degree-two road split cannot
   // always hold a vehicle clear of the crossing. Stage upstream of
   // the split and reserve the actual turn before entering the link.
+  function terminalSignalTurn(e,link){
+    return e.sourceWayId==='524238720'&&e.direction==='reverse'&&
+      link?.sourceWayId==='1510873262'&&link.sourceSegment===0&&!!link.b.signal;
+  }
   function shortSignalRoom(c,remain,body,t,R,room,step){
     const e=c.e,link=c.next;
-    if(!link?.b.signal||e.b.junction||e.b.signal||e.b.out.length!==1||
+    // The tight trolleybus return has a junction at the upstream
+    // end too. Check the downstream signal before taking either box.
+    const terminal=terminalSignalTurn(e,link);
+    if(!link?.b.signal||c.parking)return room;
+    if(!terminal&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
-       e.dx*link.dx+e.dy*link.dy<.95||c.parking)return room;
+       e.dx*link.dx+e.dy*link.dy<.95))return room;
     const node=link.b;
     let width=0;
     for(const arm of node.incoming){
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=body+width+GAP-link.len;
-    if(!width||setback<=0||remain<setback-1e-6)return room;
+    const setback=terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
+    if((!terminal&&!width)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
     if(line>=room||line>c.v*step)return room;
     const planned=c.routeEdges?.[0]===link&&c.routeEdges[1];
@@ -355,6 +366,12 @@ const Drivers = (() => {
        junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R)||
        tramConflictsMovement(node,movement,R)||
        !claimJunction(c,node,remain+link.len+body+.22,movement)){
+      c.waitReason='junction';return Math.max(0,line);
+    }
+    if(terminal&&(!downstreamSpace(e.b,link.dx,link.dy,body+.22,c)||
+       !downstreamJunctionSpace(c,e.b,link.dx,link.dy,body+.22,R)||
+       !reserveVehicleCrossing(c,e.b,remain,body,R))){
+      releaseJunction(c,junctionId(node));
       c.waitReason='junction';return Math.max(0,line);
     }
     if(far&&!claimJunction(c,far.target,far.reach+body+.22,far.sweep)){
@@ -1021,7 +1038,12 @@ const Drivers = (() => {
       // The centreline can clear a coach while the actual exit lane
       // queues behind it. Use the same strip as the following check
       // before acquiring a reservation the leader may need to leave.
-      if(actor.e&&actor.next&&q.kind==='bus'){
+      // A queue can extend across a short, straight continuation.
+      // Compare the actual exit strip, including its lateral offset.
+      const exit=actor.next,leader=q.actor.e;
+      const continuation=exit&&leader&&exit.a===node&&(exit===leader||exit.b===leader.a&&
+        !exit.b.junction&&exit.b.out.length===1&&exit.dx*leader.dx+exit.dy*leader.dy>.99);
+      if(actor.e&&exit&&(q.kind==='bus'||continuation)){
         const {off}=laneOffset(actor.next,actor.lane,actor.kind);
         const lateral=y*dx-x*dy-off;
         if(Math.abs(lateral)<VehicleGeometry.size(actor.kind).w+VehicleGeometry.size(q.kind).w+.01)return false;
@@ -1918,6 +1940,15 @@ const Drivers = (() => {
           // coach. Queue behind it before drawing level, otherwise the
           // coach cannot advance and our turn cannot be reserved.
           const width=VehicleGeometry.size(c.kind).w+VehicleGeometry.size(q.kind).w;
+          // A tunnel slip lane merges left into a parallel bus lane.
+          // Yield before turning when a coach is already alongside or
+          // can reach the merge before the rear of the car clears it.
+          if(pose.underground&&beforeLine&&c.next&&e.b.junction&&
+             e.dx*c.next.dy-e.dy*c.next.dx<-.5&&
+             dx*e.dy-dy*e.dx>width&&cross<.65&&along<remain+body&&
+             along>remain-gapFor(c.kind,'bus')-c.next.len){
+            room=Math.min(room,lineRoom);c.waitReason='queue';
+          }
           const turnAcross=beforeLine&&c.next&&e.b.junction&&e.dx*c.next.dy-e.dy*c.next.dx>.35&&
             remain-along<VehicleGeometry.size(q.kind).l+.1&&remain-along>0&&
             dy*e.dx-dx*e.dy>0&&cross<width+.015&&q.actor.waitReason;
@@ -1935,15 +1966,16 @@ const Drivers = (() => {
             if(along>0&&along<.65&&cross<.18){room=Math.min(room,Math.max(0,along-.23));c.waitReason='crossing';}
           }
         }
+        room=shortSignalRoom(c,remain,body,t,R,room,step);
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
+           !(terminalSignalTurn(e,c.next)&&c.junctions?.has(junctionId(e.b)))&&
            lineRoom<=c.v*step&&(!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
            !reserveVehicleCrossing(c,e.b,remain,body,R))){
           room=Math.min(room,lineRoom);
           c.waitReason='junction';
         }
-        room=shortSignalRoom(c,remain,body,t,R,room,step);
         if(c.waitReason==='junction'&&!e.b.signal&&!e.round){
           if(c.waitNode!==e.b){c.waitNode=e.b;c.waitSince=clock;}
         }else c.waitNode=null;

@@ -1112,3 +1112,30 @@ westSignal to claimDispatch. Long on-road bus holds 91 to 84, combined
 Departures unchanged 1450, junctions cleared 8785 to 8797. Car/tram
 4607 to 4603 and bus/tram 584 to 585. Other overlap totals unchanged,
 zero off-road samples and peak tram hold unchanged at 26.2s.
+
+### Terminal signal, tunnel merge and short exit queues
+
+Seed 1 had 12 long bus holds starting before 100s in the terminal region
+(40 < x < 57, y > 60). Reserve both junctions before entering the short
+terminal turn. A Chromium run exposed a trolleybus contact at 81.75s.
+After increasing the setback, the trolleybus cleared the waiting sedan
+before it advanced (dist/earlyTerminal/view.jpg). The terminal change
+alone cleared the 12 waits but raised car/bus samples to 1363.
+
+Yield to the parallel trolleybus before merging left in the tunnel.
+Check lateral exit clearance behind cars on short straight links,
+including the immediate link. Checking the second link alone still
+left 126 overlap samples between car:106 and route 61. In six staged
+Chromium frames (dist/directQueue/view.jpg) the semi stayed upstream
+while the lead car cleared. The tunnel check uses simulation footprints,
+without an underground camera. See tools/test-junction-exit.js.
+
+Four 300s replays with --contacts=all, seeds 0,1,5170,8099,
+claimDispatch to directQueue. No repeat of either seed 1 contact pair
+(car:128 with line 7 k57ogu or car:106 with line 61 1btbrrn) or the
+12 early holds. Citywide car/car 646 to 592, car/bus 1086 to 1010,
+car/tram 4603 to 4524, tram/tram 2983 to 2955. Bus/bus rose 929 to
+955 and bus/tram 585 to 605. Long on-road holds rose 84 to 90,
+combined time fell 8895 to 8679 seconds. Departures 1450 to 1456,
+junctions cleared 8797 to 8811, peak tram hold unchanged 26.2s,
+zero off-road car or bus samples. Citywide clearance remains open.

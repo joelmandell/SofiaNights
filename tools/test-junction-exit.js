@@ -276,3 +276,83 @@ for(const kind of ['semi','taxi','hatch'])for(let lane=0;lane<e.lanes;lane++){
  Drivers.__releaseJunction(car);
 }
 `)(assert);
+
+// A red at the terminal exit must not strand the car across the
+// trolleybus turn. A blocked exit on green must also leave entry free.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const e=edges.find(e=>e.id==='osm:524238720:segment:0:reverse');
+const link=e.b.out.find(q=>q.sourceWayId==='1510873262');
+const next=link.b.out.find(q=>q.sourceWayId==='1510873262');
+const c=Drivers.fleet[0],blocker={distance:0};
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+Object.assign(c,{kind:'sedan',e,next:link,s:.25,v:.6,speed:.6,lane:1,off:laneOffset(e,1,'sedan').off,
+ chosen:true,prev:null,routeEdges:[link,next],goal:next.b});
+Drivers.__indexVehicles();
+const trolley=Drivers.__busRoutes().find(r=>r.id==='2:shape:1b6pae2');
+let entered=false;
+for(let i=0;i<510;i++){
+ const t=74+i*.05;
+ if(i===90)assert(Drivers.__claimJunction(blocker,link.b,1));
+ if(i===230)Drivers.__releaseJunction(blocker);
+ Drivers.update(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ if(i<230){
+  assert(c.e===e&&!Drivers.__junctionHeld(c,e.b),'terminal turn blocked at '+t);
+  if(i===60){
+   const p=Drivers.place(c);
+   for(let s=60;s<trolley.len;s+=.005){
+    const q=Drivers.placeBus({r:trolley,s,dir:1,kind:trolley.kind,bay:0});
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,trolley.kind,q,.025),'trolley clipped waiting car at '+s);
+   }
+  }
+ }
+ if(c.e===link){
+  assert(Drivers.__junctionHeld(c,link.b)&&c.speed>.1,'car stopped in trolleybus turn');
+  entered=true;
+ }
+}
+assert(entered&&c.e!==link&&!Drivers.__junctionHeld(c,link.b));
+`)(assert);
+
+// A left merge from the tunnel crosses a parallel trolleybus lane.
+// The following coach must have room to finish passing before entry.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=(id,i=0)=>edges.find(e=>e.id==='osm:'+id+':segment:'+i+':forward');
+const e=edge(946378367,2),link=edge(749617826),exit=edge(22729886);
+const c=Drivers.fleet[0],b=Drivers.buses.find(b=>b.r.id==='7:shape:k57ogu');
+Drivers.fleet.splice(1);Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(c,{kind:'semi',e,next:link,s:4.46,v:.553,speed:.553,lane:0,off:laneOffset(e,0,'semi').off,
+ chosen:true,prev:null,routeEdges:[link,exit],goal:exit.b});
+Object.assign(b,{r:b.r.returnPath,s:29.594,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+for(let j=0;j<240;j++){
+ Drivers.update(.05,{g:{vt:122+j*.05},nearPeds:()=>[],networkTrams:[]});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),b.kind,Drivers.placeBus(b)),'tunnel contact '+j);
+}
+assert(c.e!==e&&c.e!==link&&b.s>33,'stalled tunnel merge');
+`)(assert);
+
+// A leader on the second short link can still obstruct the first
+// junction even though the immediate exit lane is empty.
+new Function('assert',prefix+code.replace('__busRoutes:', 'downstreamSpace,__busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const e=edge(280653317),link=edge(19790670),out=edge(882277033),exit=edge(33851629);
+const [car,truck]=Drivers.fleet;
+Drivers.fleet.splice(2);Drivers.buses.length=0;
+Object.assign(car,{kind:'sedan',e:out,next:exit,s:.25,v:.55,speed:0,lane:0,off:laneOffset(out,0,'sedan').off,
+ chosen:true,prev:link,prevOff:laneOffset(link,0,'sedan').off,routeEdges:[exit],goal:exit.b});
+Object.assign(truck,{kind:'semi',e,next:link,s:e.len-.78,v:.6,speed:.6,lane:0,off:laneOffset(e,0,'semi').off,
+ chosen:true,prev:null,routeEdges:[link,out,exit],goal:exit.b});
+Drivers.__indexVehicles();
+assert(!Drivers.downstreamSpace(e.b,link.dx,link.dy,.525,truck),'truck reserved blocked exit');
+Object.assign(car,{e:link,next:out,s:.497,prev:e,off:laneOffset(link,0,'sedan').off});
+Drivers.__indexVehicles();
+assert(!Drivers.downstreamSpace(e.b,link.dx,link.dy,.525,truck),'truck entered behind moving leader');
+Drivers.fleet.splice(0,1);Drivers.__indexVehicles();
+assert(Drivers.downstreamSpace(e.b,link.dx,link.dy,.525,truck));
+`)(assert);
