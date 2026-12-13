@@ -8180,3 +8180,7 @@ Prepared versionCode 74 from 1962795 with held transit reporting, congestion rou
 ### Phase 3 slow live arrivals
 
 85e41fa removes the 2 m/s minimum and withholds estimates for stopped or missing-speed reports. All 111 Node contracts and both Chromium transit checks passed. Inspected English and Bulgarian 320px stop panels in dist/etaConfidence/check.jpg. Speed cases used synthetic data. This change follows beta 20.
+
+### Beta 20 verified
+
+[Release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.20) from b2b4f71 via [workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49135283403). Download verified against source.txt, tag, versionCode 74, beta 19 signing certificate and SHA-256 6a6ae4dabee36d1832f56600949a38ca3aa5b900abb2db43240605ec35c3b182. Browser checks only for gameplay. Phase 3 remains open.
