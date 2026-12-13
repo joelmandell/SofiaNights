@@ -1522,3 +1522,25 @@ counts unchanged. Long-held trips 60, combined long holds 5399.70s,
 departures 1473 and zero off-road samples unchanged. Junctions cleared
 8832 to 8833. The next largest repeated car/coach contact is a taxi
 beside route 79 in seed 1 at (86,20).
+
+### Bay departure into passing traffic
+
+In seed 1 at 226s route 79 stayed at s=9.990 while its bay offset
+fell from 1 to .25 in half a second, moving into taxi car:75. Check
+the destination lane at a served stop against indexed parallel
+traffic before releasing the brake. Preserve movement out of existing
+overlaps. Applying the hold throughout all lateral motion produced
+99 long waits and was rejected. A centre-only test clipped the
+departing taxi in Chromium. Check the full vehicle footprint.
+
+node tools/test-junction-exit.js covers stationary and moving taxi
+poses and departure after clearance. Reviewed nine Chromium frames
+in dist/bayRear/view.jpg. Route 79 stayed in the bay as the taxi
+accelerated and then followed. Run node tools/replay-traffic.js
+300 SEED --contacts=all --all-waits for 0,1,5170,8099. From followBend
+to bayRear the original 30 samples fell to zero. Car/bus 1018 to
+982 and bus/bus 968 to 935, other pair counts unchanged. Trips held
+30s including inactive slots 300 to 301, on-road 60s holds unchanged
+at 60 trips and 5399.70s. Departures 1473 and zero off-road samples.
+This addresses parallel traffic at the start of departure. It does
+not establish full bay reservation or crossing clearance.

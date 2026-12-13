@@ -439,3 +439,30 @@ for(let i=0;i<200;i++){
 }
 assert(queued&&c.e!==e&&b.s>55,'queue failed to move after coach departure');
 `)(assert);
+
+// Route 79 must stay in the bay while a taxi is alongside, even if the
+// front of the queue is blocked. Release the brake when the taxi leaves.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const b=Drivers.buses.find(b=>b.r.id==='79:shape:1yckbqu');
+Drivers.buses.splice(0,Drivers.buses.length,b);Drivers.fleet.length=0;
+const stop=b.r.stops.find(q=>Math.abs(q.s-9.99)<.01);
+Object.assign(b,{s:stop.s,wait:0,bay:1,stopProfileSpeed:0});
+const taxi={actor:{kind:'taxi'},kind:'taxi',p:{x:86.09315777095514,y:20.443924911920988,ang:3.0091606527293187}};
+const R={g:{vt:226},nearPeds:()=>[],networkTrams:[]};
+for(let i=0;i<60;i++){
+ R.g.vt+=.05;
+ Drivers.__tickOfflineBus(.05,R,taxi);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),taxi.kind,taxi.p),'bus merged into taxi');
+ assert.equal(b.s,stop.s);
+}
+// The rear still occupies the merge lane after the taxi centre passes.
+for(let i=0;i<30;i++){
+ R.g.vt+=.05;
+ taxi.p.x+=.025*Math.cos(taxi.p.ang);taxi.p.y+=.025*Math.sin(taxi.p.ang);
+ Drivers.__tickOfflineBus(.05,R,taxi);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),taxi.kind,taxi.p),'clipped departing taxi');
+}
+for(let i=0;i<40;i++){R.g.vt+=.05;Drivers.__tickOfflineBus(.05,R);}
+assert(b.s>stop.s+.4&&b.bay<.1,'coach did not resume after taxi left');
+`)(assert);

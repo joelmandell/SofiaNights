@@ -3430,6 +3430,23 @@ const Drivers = (() => {
     return 0;
   }
 
+  // Check the destination lane before leaving a stop. A queue
+  // alongside can be behind the coach centre and invisible to the
+  // forward following check. Let existing overlaps separate.
+  function blockedBayDeparture(b){
+    const current=placeBus(b),dim=VehicleGeometry.size(b.kind);
+    const lane=placeBus({...b,bay:0});
+    const travel=Math.hypot(lane.x-current.x,lane.y-current.y);
+    if(travel<1e-6)return false;
+    for(const q of nearbyVehicles(current.x,current.y,Math.hypot(dim.l,dim.w)+travel+.02,!!current.underground)){
+      // Wait until the rear of a passing vehicle has cleared too.
+      if(q.actor===b||!followsSameDirection(q.p,current.ux,current.uy))continue;
+      if(vehicleFootprintsOverlap(b.kind,current,q.kind,q.p))continue;
+      if(vehicleFootprintsOverlap(b.kind,lane,q.kind,q.p,.01))return true;
+    }
+    return false;
+  }
+
   function updateBuses(dt,R) {
     for(const [b,r] of railGaps)if(clock>=r.until||b.retired||!vehicleIndex.has(b)||
       (b.distance||0)>=r.clearAt)railGaps.delete(b);
@@ -3493,6 +3510,10 @@ const Drivers = (() => {
       // A passenger clearing a cancelled boarding owns the space at the
       // door. The lateral approach must honour that claim too.
       const bayStep=(want-b.bay)*Math.min(1,dt*2.6);
+      if(bayStep<0&&b.bay>.01&&!covered&&b.r.stops.some(st=>Math.abs(st.s-b.s)<1e-6)&&blockedBayDeparture(b)){
+        b.waitReason='queue';b.braking=true;b.stopProfileSpeed=0;
+        continue;
+      }
       if(bayStep&&(!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),bayLimit(VehicleGeometry.size(b.kind))*Math.abs(bayStep))))
         b.bay+=bayStep;
       if(b.wait>0){
