@@ -370,6 +370,17 @@ const Drivers = (() => {
       if(cross)return Math.min(body+cross+GAP,e.len*.45);
     }
     const rail=e.b.signal&&(e.len>=.85||westRailApproach(e))&&typeof RailGeometry!=='undefined'?railSetback(e):0;
+    // A divided approach can meet both directions of a broad avenue.
+    // Keep the nose behind the full crossing width on the final link.
+    if(e.one&&e.b.signal&&!e.a.junction&&e.lanes>=3&&e.len>body+.55){
+      let cross=0;
+      for(const arm of e.b.incoming){
+        if(arm.one||arm.lanes<4)continue;
+        const sine=Math.abs(e.dx*arm.dy-e.dy*arm.dx);
+        if(sine>.9)cross=Math.max(cross,StreetGeometry.width(arm.road)/2/sine);
+      }
+      if(cross)return Math.min(e.len-.05,body+Math.max(rail,cross+GAP));
+    }
     // A short link between split signal heads must leave room behind
     // the trailer for the previous junction as well as ahead for buses.
     if(e.one&&e.b.signal&&(body>=.3||isolatedOneWayCrossing(e.b))){

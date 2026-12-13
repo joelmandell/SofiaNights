@@ -1971,3 +1971,25 @@ Bus/tram 404 to 374, car/tram 2709 to 2695, car/car 481 to 462,
 car/bus 839 to 909, bus/bus 867 to 871, tram/tram 2780 to 2802.
 28 additional car/bus samples involve N1 near (25,26). Inspect
 eastbound queue clearance through ways 1259179085 and 609935109.
+
+### Eastern crossing at (79.55,59.56)
+
+A three-lane one-way approach meets both directions of a broad
+avenue. The former stop line left a semi across route 213. Derive
+the setback from the intersecting road half-width and crossing
+angle. Bound it to retain .05 tiles for a vehicle entering the
+final segment. An uncapped trial extended the line upstream of
+that segment. Check a semi and hatchback in all three lanes against
+241 route 213 poses each at red and verify release on green.
+Inspected nine staged Chromium frames (dist/eastRoom/view.jpg).
+Route 213 cleared the waiting truck.
+
+Four 300s runs with --contacts=all --all-waits, seeds 0,1,5170,8099.
+nfOuter to eastRoom in the window within 1.25 tiles of (79.3,59.7)
+on each axis, car/bus samples 125 to 20, bus/bus 105 to 107,
+car/car 1 to 5. Citywide car/bus 909 to 800, bus/bus 871 to 863,
+bus/tram 374 to 366, tram/tram 2802 to 2786, car/tram 2695 to
+2726, car/car unchanged at 462. No off-road samples. Prolonged
+on-road waits unchanged at 64, total long holds 5533.9 to 5621.3
+seconds. Departures 1451 to 1453, junctions cleared 8571 to 8576.
+All 110 Node contracts passed on eastRoom.

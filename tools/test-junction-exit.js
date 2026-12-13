@@ -542,3 +542,34 @@ for(let j=0;j<440;j++){
 }
 assert(bus.terminalSince==null&&bus.r.networkReturn&&bus.s>1,'line 8 failed to resume');
 `)(assert);
+
+// The northeast approach ends on a short link. Check each lane
+// against route 213 while stopped and require release on green.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const e=edges.find(e=>e.sourceWayId==='769446293');
+const next=e.b.out.find(q=>q.sourceWayId==='256185603');
+const bus=Drivers.buses.find(b=>b.r.id==='213:shape:jje8yb');
+const signal=Drivers.__busJunctionEvents(bus.r).find(q=>q.node.x===79.55&&q.node.y===59.56);
+const c=Drivers.fleet[0];
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
+for(const kind of ['semi','hatch'])for(let lane=0;lane<3;lane++){
+ Drivers.__releaseJunction(c);
+ Object.assign(c,{e,next,kind,lane,s:0,off:laneOffset(e,lane,kind).off,
+  prev:e.a.incoming[0],prevOff:laneOffset(e.a.incoming[0],lane,kind).off,chosen:true,routeEdges:[next],goal:next.b,v:.55,speed:0,stuck:0});
+ Drivers.__indexVehicles();
+ R.g.vt=Array.from({length:16},(_,i)=>i).find(t=>Drivers.phase(e.b.signal,e.dx,e.dy,t).red);
+ for(let i=0;i<60;i++)Drivers.update(.05,R);
+ const p=Drivers.place(c);
+ assert(c.waitReason==='signal'&&c.s>0);
+ for(let j=-120;j<=120;j++){
+  const q=Drivers.placeBus({...bus,s:signal.s+j*.01,bay:0});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,bus.kind,q,.025),kind+' overlap lane '+lane);
+ }
+ R.g.vt=Array.from({length:16},(_,i)=>i).find(t=>Drivers.phase(e.b.signal,e.dx,e.dy,t).green);
+ for(let i=0;i<80&&c.e===e;i++)Drivers.update(.05,R);
+ assert.equal(c.e.id,next.id,'vehicle did not leave on green');
+}
+`)(assert);
