@@ -462,13 +462,21 @@ const Drivers = (() => {
       }
       // The exit bends away from the platform. Bound the rotating
       // coach along its actual lane rather than the whole junction disc.
-      if((pragaTurn||node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
+      const terminalEntry=path.terminalBend&&event.sig&&node.x===50.97&&node.y===70.1;
+      const terminalExit=path.terminalBend&&path.throughReturn&&event.s===path.len||
+        path.networkReturn&&event.sig&&node.x===51.15&&node.y===69.28&&event.dx<-.9;
+      const terminalCorner=path.terminalBend&&Math.abs(event.s-path.terminalBend.s)<1e-6;
+      if((terminalEntry||terminalCorner||terminalExit||pragaTurn||node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
          !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         movement.railTurn=true;
         movement.railPoses=[];
-        const start=pragaTurn?low:Math.max(low,event.s-dim.l-.045),count=Math.ceil((high-start)/.025);
+        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):pragaTurn?low:Math.max(low,event.s-dim.l-.045);
+        const end=path.terminalBend&&path.throughReturn?Math.max(high,event.s+dim.l+.22):high;
+        const count=Math.max(1,Math.ceil((end-start)/.025));
         for(let i=0;i<=count;i++){
-          const p=placeBus({...actor,s:start+(high-start)*i/count,bay:0});
+          const s=start+(end-start)*i/count;
+          const p=placeBus(s>path.len&&path.throughReturn?
+            {...actor,r:path.returnPath,s:s-path.len,bay:0}:{...actor,s,bay:0});
           movement.railPoses.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.09});
         }
       }
@@ -2198,6 +2206,38 @@ const Drivers = (() => {
     return source;
   }
 
+  // Some clipped line ends double back a fraction of a tile into the
+  // junction. Continue along the validated graph exit instead, keeping
+  // the signal and its stop line on the approaching leg.
+  function joinTerminalExit(path,back){
+    const pts=path.pts,n=pts.length;
+    if(!back.directDeparture||n<4||back.pts.length<3)return;
+    const corner=pts[n-3],exit=back.pts[1],s=path.cum[n-3];
+    if(path.len-s>.34||path.stops.some(st=>st.s>=s-.6)||
+       path.lights.some(e=>e.s>=s)||back.stops.some(st=>st.s<=back.cum[1]+.6))return;
+    const node=nodes.get(key(corner)),out=node?.out.find(e=>e.b.x===exit[0]&&e.b.y===exit[1]);
+    const incoming=node?.incoming.find(e=>e.dx*(corner[0]-pts[n-4][0])+e.dy*(corner[1]-pts[n-4][1])>.99*(s-path.cum[n-4]));
+    if(!incoming||!out?.b.signal||out.len<=VehicleGeometry.size(path.kind).l*.62||
+       !legalTurn(incoming,out,'bus')||
+       !legalBusConnector(corner,exit)||!legalBusConnector(exit,back.pts[2]))return;
+    const light=back.lights.find(e=>e.sig===out.b.signal&&Math.abs(e.s-back.cum[1])<1e-6);
+    if(!light||back.lights.some(e=>e!==light&&e.s<=back.cum[1]))return;
+    const next=out.b.out.find(e=>e.b.x===back.pts[2][0]&&e.b.y===back.pts[2][1]);
+    if(!next||!legalTurn(out,next,'bus'))return;
+    const shift=back.cum[1];
+    pts.splice(n-2,2,exit);
+    path.terminalBend={s,from:Math.atan2(incoming.dy,incoming.dx),to:Math.atan2(out.dy,out.dx)};
+    path.len=s+out.len;
+    path.cum.splice(n-2,2,path.len);
+    path.lights.push({...light,s:path.len,dx:out.dx,dy:out.dy});
+    path.throughReturn=true;
+    back.pts.shift();
+    back.cum=back.cum.slice(1).map(d=>d-shift);
+    back.len-=shift;
+    back.lights=back.lights.filter(e=>e!==light);
+    for(const q of [...back.stops,...back.lights])q.s-=shift;
+  }
+
   function buildBuses(R) {
     if(busRoutes||typeof SOFIA_BUS==='undefined')return;
     busRoutes=[];buses=[];
@@ -2268,6 +2308,7 @@ const Drivers = (() => {
       const network=busNetworkReturn(path);
       if(network){
         path.returnPath=network;network.returnPath=path;
+        joinTerminalExit(path,network);
         if(network.partialEdge||network.directDeparture){
           for(const incoming of [path,network]){
             if(network.directDeparture&&incoming===network)continue;
@@ -2526,7 +2567,7 @@ const Drivers = (() => {
         const along=Math.max(0,Math.min(len,(node.x-a[0])*dx+(node.y-a[1])*dy));
         const d=Math.hypot(node.x-a[0]-along*dx,node.y-a[1]-along*dy);
         const s=path.cum[i-1]+along;
-        if(d>radius||s<.45||s>path.len-.5)continue;
+        if(d>radius||s<.45||s>path.len-.5&&!path.terminalBend)continue;
         if(!!node.underground!==StreetGeometry.busTunnels(path).some(span=>s>=span.start&&s<span.end))continue;
         if(!node.incoming.some(e=>!e.closed&&!e.custom&&e.dx*dx+e.dy*dy>.6))continue;
         const k=junctionId(node),prior=local.get(k);
@@ -2534,6 +2575,10 @@ const Drivers = (() => {
           if(d<prior.d)Object.assign(prior,{d,s,dx,dy});
         }else{
           const event={node,s,d,dx,dy};
+          // Keep the southwest approach outside the swept rear of
+          // trolleybuses turning west from the rail crossing.
+          if(node.x===51.57&&node.y===69.13&&dx<-.6&&dy>0)
+            event.setback=.35;
           // Northbound Botev crosses the first rail before the signal.
           if(node.x===6.36&&node.y===40.72&&dy<-.98){
             event.botevEntry=true;
@@ -2611,7 +2656,11 @@ const Drivers = (() => {
     const first=events[index],exit=events[index+2],next=events[index+1];
     // A bus stopped at the unsignalled exit still overhangs the
     // northwestern rail. Reserve both boxes before crossing.
-    if(pairedRailExit(first,next)&&b.dir===1)return next.s-first.s;
+    if(pairedRailExit(first,next)&&b.dir===1){
+      if(exit?.sig&&exit.node.x===51.15&&exit.node.y===69.28&&
+         (b.r.networkReturn||b.r.throughReturn&&exit.s===b.r.len))return exit.s-first.s;
+      return next.s-first.s;
+    }
     // On Botev the ordinary signal line lies in the rail fan. Keep
     // southbound buses upstream until both junctions can be cleared.
     if(b.dir===1&&first.node?.x===5.94&&first.node.y===40.21&&
@@ -2643,8 +2692,11 @@ const Drivers = (() => {
     if(retry&&!straight&&!phase(light.sig,light.dx,light.dy,t).green){
       for(const q of nearbyVehicles(first.node.x,first.node.y,1.8,!!first.node.underground)){
         const other=q.actor;
-        if(other===b||!other.r||other.r.throughReturn||other.r.len-other.s>2)continue;
-        const end=placeBus({...other,s:other.r.len}),dim=VehicleGeometry.size(other.kind);
+        if(other===b||!other.r||other.r.len-other.s>2)continue;
+        // A through service will not park, but its current body may
+        // still occupy the turning lane during a predicted green.
+        const end=placeBus(other.r.throughReturn?other:{...other,s:other.r.len});
+        const dim=VehicleGeometry.size(other.kind);
         for(const event of [first,light]){
           const box=vehicleMovement(b,event.node,event).coachSweep;
           if(boxesOverlap(box,box,end,{halfLength:dim.l,halfWidth:dim.w,pad:GAP}))return false;
@@ -2764,6 +2816,17 @@ const Drivers = (() => {
        (!pairedRailExit(e,events[index+1])&&events[index+1]?.s-e.s<=busApproachSpan(events,index,b,body))||
        !downstreamSpace(e.node,e.dx,e.dy,body+.22,b))return;
     const m=vehicleMovement(b,e.node,e);
+    // Give a queued through service one green window after a missed
+    // cycle. An occupied track stays open for trams to leave. Only new
+    // arrivals yield, and admission still checks all three junctions.
+    if(b.r.terminalBend&&pairedRailExit(e,events[index+1])&&m?.railPoses){
+      if(clock-b.railWaitStart<12||!downstreamJunctionSpace(b,e.node,e.dx,e.dy,body+.22,R))return;
+      const turns=events.slice(index,index+3).map(q=>vehicleMovement(b,q.node,q));
+      if(turns.length!==3||!turns.every(q=>q?.railPoses))return;
+      railGaps.set(b,{turns,until:clock+6,clearAt:(b.distance||0)+e.s-b.s+body+.22});
+      b.missedRail=null;
+      return;
+    }
     if(!m?.coachSweep||m.coachPath||b.r.stops.some(st=>st.s>b.s&&st.s<=e.s+body+.22))return;
     // A tram already in the crossing cannot yield. Do not stop a
     // second service for a gap the coach may be unable to use.
@@ -2787,7 +2850,17 @@ const Drivers = (() => {
     railGaps.set(b,{m,until:clock+5,clearAt:(b.distance||0)+e.s-b.s+body+.22});
   }
   function holdsForCoach(current,distance,poseAt,tram){
-    for(const [b,{m}] of railGaps){
+    for(const [b,{m,turns}] of railGaps){
+      if(turns){
+        const anchor=turns[0].railPoses[0];
+        if(Math.hypot(current.x-anchor.x,current.y-anchor.y)>4)continue;
+        const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:0};
+        const hits=p=>turns.some(turn=>turn.railPoses.some(q=>boxesOverlap(q,q,p,shape)));
+        if(hits(current))continue;
+        const steps=Math.ceil(distance/.01);
+        for(let i=1;i<=steps;i++)if(hits(poseAt(distance*i/steps)))return true;
+        continue;
+      }
       if(Math.hypot(current.x-m.coach.x,current.y-m.coach.y)>3||
          Math.abs(Math.cos(m.coach.ang-current.ang))>.5)continue;
       const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:.085};
@@ -3071,7 +3144,7 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        const rail=event.botevEntry?event.setback:event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
+        const rail=!event.sig?event.setback||0:event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
           Math.max(event.setback||0,typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
@@ -3370,7 +3443,8 @@ const Drivers = (() => {
     const t=Math.max(0,Math.min(1,(s-cum[lo])/len));
     let ux=dx/len,uy=dy/len,ang=Math.atan2(uy,ux);
     // Rotate the lane offset with the bus through a partial-edge join.
-    const join=lo===0?b.r.entryAngle:hi===pts.length-1?b.r.exitAngle:null;
+    const join=lo===0?(b.r.directDeparture&&s>.25?null:b.r.entryAngle):
+      hi===pts.length-1?b.r.exitAngle:null;
     const turns=b.r.turnAngles;
     if(turns&&lo<=turns.length){
       const start=lo===0?join:turns[lo-1],end=turns[lo];
@@ -3382,7 +3456,8 @@ const Drivers = (() => {
         ux=Math.cos(ang);uy=Math.sin(ang);
       }
     }else if(join!=null){
-      const blend=1-Math.min(1,(lo===0?s:b.r.len-s)/Math.min(.25,len));
+      const width=b.r.terminalBend?.s===cum[lo]?len-VehicleGeometry.size(b.kind).l*.62:Math.min(.25,len);
+      const blend=1-Math.min(1,(lo===0?s:b.r.len-s)/width);
       const heading=ang+blend*Math.atan2(Math.sin(join-ang),Math.cos(join-ang));
       if(roadClear('bus',a[0]+dx*t,a[1]+dy*t,heading)){
         ang=heading;ux=Math.cos(ang);uy=Math.sin(ang);
@@ -3404,6 +3479,14 @@ const Drivers = (() => {
       if(span>axle&&Math.abs(ax*uy-ay*ux)>1e-6&&roadClear('bus',x,y,Math.atan2(ay,ax))){
         ux=ax/span;uy=ay/span;ang=Math.atan2(ay,ax);
       }
+    }
+    const bend=b.r.terminalBend;
+    // A tight turn can collapse the axle chord. Interpolate the two
+    // directed tangents, keeping the same orientation across the join.
+    if(bend&&Math.abs(s-bend.s)<axle){
+      const blend=.5+(s-bend.s)/(2*axle);
+      ang=bend.from+blend*Math.atan2(Math.sin(bend.to-bend.from),Math.cos(bend.to-bend.from));
+      ux=Math.cos(ang);uy=Math.sin(ang);
     }
     const offsets=busLaneOffsets(b.r),shift=offsets?offsets[lo]*(1-t)+offsets[hi]*t:0;
     // Two opposed coaches need half a body width each beyond the

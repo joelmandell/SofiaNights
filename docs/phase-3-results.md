@@ -789,3 +789,39 @@ in seed 0 disappeared. Two other line 7 samples remain in x < 1.6,
 Other pair counts unchanged. Long road holds 96 → 94, departures
 1451 → 1449, inactive bus seconds 8239 → 8497, junctions cleared
 8483 → 8484. Maximum tram hold unchanged, no off-road samples.
+
+### Three junctions at the trolleybus turn
+
+Lines 2, 5, 6 and 8 shared a short reverse tail without a stop at
+(51.57,69.13). Join their validated return through (51.15,69.28)
+without a layover inside the junction. Check both lights and the
+intermediate bend together. After a missed green, approaching simulated
+trams can leave a bounded gap while trams already inside continue.
+The layover fixtures now select routes that still have a layover.
+The terminal circuit tests cover the four continuous joins, lines 5
+and 6 together, and a missed green with a tram at the far exit.
+
+An initial change raised cumulative time in long on-road holds from
+11147 to 14938 seconds. Sampling the turns and requesting gaps helped
+but a returning line 7 still held TM23 for 73.35s. Securing the exit
+for that return fixed the hold. Narrowing its first signal check failed
+the departing-tram regression, so the final version retains the original
+approach protection and tests the additional exit claim.
+
+Reviewed six Chromium frames each in dist/sixFair/view.jpg (5 and 6)
+and dist/sixGuard/view.jpg (7 and TM23). Line 5 waited behind the bend
+while 6 turned and then crossed. Returning 7 passed close to TM23,
+turned across the tracks and cleared before departure. The isolated
+50 ms checks found no contact. These are tight turns at overview scale.
+
+All 110 quality workflow Node contracts passed on the final source.
+Four runs of node tools/replay-traffic.js 300 SEED --contacts=all
+(0, 1, 5170, 8099), westAxle to sixGuard. Seed 0 line 5/6 samples
+124 to zero. Citywide bus/bus 1051 to 924, car/car 733 to 730,
+car/tram 5311 to 5294, tram/tram 3778 to 3771. Car/bus increased
+1135 to 1152 and bus/tram 734 to 773. Long on-road holds affected
+94 then 95 departures, but cumulative time in those episodes fell
+11147 to 10411 seconds. Peak tram hold unchanged at 21.55s. Bus
+departures 1449 to 1453, car junctions cleared 8484 to 8482, zero
+off-road samples. Next investigate TM58 against lines 5 and 2
+(13 and 12 additional samples) and TM33 against line 5 (+11).

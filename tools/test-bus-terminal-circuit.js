@@ -88,3 +88,87 @@ for(let i=0;i<80;i++){
 assert(trolley.r===run.returnPath&&trolley.s>body+.22);
 `)(assert);
 console.log('Lines 7 and 94 continuous terminal circuit passed');
+
+// A short reversed tail inside the junction used to put a layover
+// across the next approach. Exercise both signals on all four services.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const vehicles=Drivers.buses.slice();
+Drivers.fleet.length=0;
+for(const r of Drivers.__busRoutes().filter(r=>r.returnPath?.directDeparture)){
+ const b=vehicles.find(q=>q.r===r),id=b.id;
+ const events=Drivers.__busJunctionEvents(r).slice(-3);
+ const [entry,corner,exit]=events;
+ assert(entry.sig&&!corner.sig&&exit.sig&&exit.s===r.len);
+ assert(r.throughReturn&&r.returnPath.pts[0][0]===exit.node.x);
+ Drivers.buses.splice(0,Drivers.buses.length,b);
+ Object.assign(b,{s:entry.s-.9,bay:0,wait:0,stopProfileSpeed:b.v});
+ const start=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(entry.sig,entry.dx,entry.dy,i).red);
+ let red=false,passed=false;
+ for(let i=0;i<800;i++){
+  const t=start+.05*i,p=Drivers.placeBus(b),s=b.r===r?b.s:r.len+b.s;
+  Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+  const q=Drivers.placeBus(b),next=b.r===r?b.s:r.len+b.s;
+  assert.equal(b.id,id);
+  assert(!b.retired&&!b.layover&&!b.terminalHold);
+  assert(next>=s&&next-s<=.05*b.v+1e-7);
+  assert(Math.cos(q.ang-p.ang)>Math.cos(.18),'turn snapped '+id);
+  assert(VehicleGeometry.roadClear(b.kind,q.x,q.y,q.ang));
+  if(b.waitReason==='signal')red=true;
+  for(const e of [entry,exit]){
+   const line=e.s-VehicleGeometry.size(b.kind).l-.045;
+   if(s<=line+1e-7&&next>line+1e-7){
+    assert(!Drivers.phase(e.sig,e.dx,e.dy,t).red);
+    assert(Drivers.__junctionHeld(b,e.node));
+   }
+  }
+  if(next>entry.s&&next<corner.s){
+    assert(Drivers.__junctionHeld(b,corner.node)&&Drivers.__junctionHeld(b,exit.node));
+  }
+  if(next>r.len+1){passed=true;break;}
+ }
+ assert(red&&passed,'failed to clear '+id);
+ Drivers.__releaseJunction(b);
+}
+`)(assert);
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const [a,b]=['5:shape:1j3j6ze','6:shape:qhsoos'].map(id=>Drivers.buses.find(b=>b.r.id===id));
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,a,b);
+Object.assign(a,{s:59.20520704206377,wait:0,bay:0});
+Object.assign(b,{s:33.4170719446,wait:0,bay:0});
+Drivers.__indexVehicles();
+for(let i=0;i<600;i++){
+ Drivers.__tickOfflineBus(.05,{g:{vt:.05*i},nearPeds:()=>[],networkTrams:[]});
+ const p=Drivers.placeBus(a),q=Drivers.placeBus(b);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(a.kind,p,b.kind,q,.06),'collision '+i);
+}
+assert(a.s>62&&b.r===b.servicePath.returnPath&&b.s>2);
+`)(assert);
+
+// A stopped tram at the far exit costs line 2 its first green. Keep
+// the following tram outside the turn until the trolleybus clears.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='2:shape:1b6pae2'),r=b.r;
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
+const entry=Drivers.__busJunctionEvents(r).at(-3);
+Object.assign(b,{s:entry.s-.9,bay:0,wait:0,stopProfileSpeed:b.v});
+const pose=s=>({x:50.27367556+.656*s,y:69.1615337+.754*s,ang:Math.atan2(.754,.656)});
+const tram={...pose(0),dx:.656,dy:.754,source:'sim',stopped:true};
+let held=null;
+for(let i=0;i<580;i++){
+ const t=76+.05*i;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:t<86?[tram]:[]});
+ if(t===82)assert(b.waitReason==='rail-crossing'&&b.s<entry.s);
+ if(t===94){
+  for(let s=-1.5;s<0;s+=.02){
+   if(!Drivers.tramCrossingRoom(pose(s),.02,d=>pose(s+d),tram)){held=s;break;}
+  }
+  assert(held!==null,'approaching tram missed the gap request');
+  assert.equal(Drivers.tramCrossingRoom(pose(0),.02,d=>pose(d),tram),.02);
+ }
+}
+assert(b.r===r.returnPath&&b.s>2);
+assert.equal(Drivers.tramCrossingRoom(pose(held),.02,d=>pose(held+d),tram),.02);
+`)(assert);

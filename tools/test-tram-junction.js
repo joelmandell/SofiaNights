@@ -351,6 +351,12 @@ Object.assign(b,{s:.47883381887320187,bay:0,wait:0,stopProfileSpeed:b.v});
 const R={g:{vt:0},nearPeds:()=>[]};
 for(let i=0;i<500;i++){
  R.g.vt=i*.05;Trams.update(.05);R.networkTrams=Trams.list();Drivers.__tickOfflineBus(.05,R);
+ if(b.s>e.s&&b.s<2.18){
+  const [entry,corner,exit]=Drivers.__busJunctionEvents(b.r);
+  assert.equal(entry,e);
+  assert(Drivers.__junctionHeld(b,corner.node)&&Drivers.__junctionHeld(b,exit.node),
+    'return coach entered the tracks without securing its exit');
+ }
  const p=R.networkTrams[0];
  assert(!Drivers.__vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'tram',{...p,ang:Math.atan2(p.dy,p.dx)}),'contact '+i)
 }
