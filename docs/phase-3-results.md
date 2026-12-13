@@ -1712,3 +1712,29 @@ bus/bus 897 to 881, car/tram 3434 to 3435, bus/tram 603 to 618,
 tram/tram 2918 to 2927. Junctions cleared 8809 to 8789, departures
 1474 to 1475. Zero off-road samples. Long holds 58 to 63. All five
 new holds were in seed 0 behind route 94 near (51.9,68.5), 150.35s.
+
+### Terminal queue priority after a missed signal window
+
+In seed 0 TM40 was already stopped inside the exit sweep throughout
+162.10–166.25s. Opposing line 8 then occupied the shared hairpin at
+176.8s. Give the older approach a chance to enter after a missed
+16s cycle when its downstream green is within three seconds. Compare
+wait ages and bound the yield to two cycles. Each vehicle must still
+pass the ordinary reservation, signal, tram and pedestrian checks.
+A single-cycle cap produced 65 prolonged waits and was discarded.
+
+The test-bus-green-window fixture covers both coaches, their clearance,
+expiry at 32 seconds and a pedestrian blocking admission after expiry.
+Nine staged Chromium frames in dist/coachTwo/view.jpg show route 94
+crossing first and line 8 advancing on the next green. No trams in
+the staged view. Full replays include trams.
+
+Four 300s replays with seeds 0,1,5170,8099 and --contacts=all --all-waits
+from coachYaw to coachTwo. Long bus holds 63 to 58, combined duration
+5665.9 to 4734.7 seconds. Car/car 458 to 459, car/bus 959 to 960,
+bus/bus 881 to 876, car/tram 3435 to 3421, bus/tram 618 to 601,
+tram/tram 2927 to 2935. These are repeated overlap samples. No
+off-road samples. Junctions cleared 8789 to 8763, departures 1475
+to 1473 and queued cars 193 to 203. In seed 0 the original route 94
+wait cleared but four later services still waited 70–73 seconds.
+The seed 8099 queue behind line 5 remains at about 110 seconds.

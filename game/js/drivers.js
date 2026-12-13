@@ -3206,6 +3206,27 @@ const Drivers = (() => {
       if(bus.windowEntry!==first){bus.windowEntry=first;bus.windowSince=clock;}
       bus.approachBlock='signal-window';return false;
     }
+    // Opposite approaches share the terminal hairpin. A fresh
+    // through service can occupy both boxes just before the waiting
+    // coach gets a green. Give the older queue first opportunity.
+    if(pairedRailExit(first,events[index+1])){
+      // Bound the courtesy wait to two cycles even if the older
+      // approach remains blocked by a tram or a downstream queue.
+      bus.terminalSince??=clock;
+      const corner=events[index+1].node;
+      for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
+        const other=q.actor,entry=other.windowEntry;
+        if(!entry||entry.node!==corner||entry.sig||other===bus||other.retired||
+           other.junctions?.size||other.wait>0||other.dir!==1||
+           clock-other.windowSince<16||other.windowSince>=bus.terminalSince||
+           clock-bus.terminalSince>=32)continue;
+        const path=busJunctionEvents(other.r),j=path.indexOf(entry);
+        if(j<0||!path[j+1]?.sig||!vehicleMovement(other,corner,entry)?.terminalApproach)continue;
+        for(let dt=0;dt<=3;dt+=.25)if(closeSignalWindowClear(path,j,other,t+dt)){
+          bus.approachBlock='yield';return false;
+        }
+      }
+    }
     const group=[],span=busApproachSpan(events,index,bus,body);
     for(let i=index;i<events.length;i++){
       const e=events[i];if(e.s-first.s>span)break;
@@ -3633,7 +3654,7 @@ const Drivers = (() => {
       if(liveDistance<distance){distance=liveDistance;stop=null;b.waitReason='live-traffic';}
       // A coach creeping behind a leader can advance by micrometres as
       // the kerb offset settles. Keep the queue visible below 0.02 tiles/s.
-      if(distance>dt*.02){b.waitReason=null;b.missedRail=null;b.windowEntry=null;}
+      if(distance>dt*.02){b.waitReason=null;b.missedRail=null;b.windowEntry=null;b.terminalSince=null;}
       b.stopProfileSpeed=stop!==null?0:dt>0?desiredDistance/dt:speed;
       b.braking=b.stopProfileSpeed+1e-7<speed||distance+1e-7<desiredDistance;
       // Count only time where a tram actually prevents motion. Red-signal

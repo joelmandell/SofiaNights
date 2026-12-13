@@ -330,3 +330,50 @@ for(let step=0;step<200;step++){
 }
 assert(b.s>far.s+body+.22,'N4 missed the first clear cycle');
 `)(assert);
+
+// A tram delayed route 94 through a full cycle at the terminal.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const a=Drivers.buses.find(b=>b.r.id==='8:shape:u4q8bw');
+const b=Drivers.buses.find(b=>b.r.id==='94:shape:2yp6hu');
+b.r=b.r.returnPath;
+const approach=Drivers.__busJunctionEvents(a.r),opposite=Drivers.__busJunctionEvents(b.r);
+const i=approach.findIndex(e=>e.node.x===50.97&&e.node.y===70.1);
+const entry=opposite.find(e=>e.node.x===51.57&&e.node.y===69.13);
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,a,b);
+Object.assign(a,{s:approach[i].s-.34-.045,bay:0,wait:0,stopProfileSpeed:a.v});
+Object.assign(b,{s:entry.s-.34-entry.setback,bay:0,wait:0,stopProfileSpeed:b.v,windowEntry:entry,windowSince:-20});
+Drivers.__indexVehicles();
+const R={g:{vt:175.6},networkTrams:[],nearPeds:()=>[]};
+const start=a.s,original=a.r;
+assert(!Drivers.__reserveBusApproach(a,approach,i,.34,R,175.6));
+assert.equal(a.approachBlock,'yield');
+assert(!Drivers.__junctionHeld(a,entry.node));
+
+// A blocked older queue must not retain priority into a third cycle.
+// Expiry leaves the ordinary pedestrian and vehicle guards in force.
+const since=a.terminalSince;
+b.windowSince=since-60;
+a.terminalSince=since-31.95;
+assert(!Drivers.__reserveBusApproach(a,approach,i,.34,R,175.6));
+assert.equal(a.approachBlock,'yield');
+a.terminalSince=since-32;
+const crossing={...R,nearPeds:()=>[{state:'crossing',x:entry.node.x,y:entry.node.y}]};
+assert(!Drivers.__reserveBusApproach(a,approach,i,.34,crossing,175.6));
+assert.notEqual(a.approachBlock,'yield');
+assert(!Drivers.__junctionHeld(a,entry.node));
+assert(Drivers.__reserveBusApproach(a,approach,i,.34,R,175.6));
+Drivers.__releaseJunction(a);
+a.terminalSince=since;b.windowSince=-20;
+for(let j=0;j<460;j++){
+ R.g.vt=175.6+j*.05;
+ Drivers.__tickOfflineBus(.05,R);
+ if(j===80){
+  assert(b.s>entry.s+.55,'older route 94 missed its opening');
+  assert(Math.abs(a.s-start)<1e-6,'opposing trolleybus entered the turn');
+ }
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(a.kind,Drivers.placeBus(a),b.kind,Drivers.placeBus(b)));
+}
+assert(a.r!==original&&a.s>1,'line 8 failed to resume');
+assert.equal(a.terminalSince,null);
+`)(assert);
