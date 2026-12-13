@@ -1408,3 +1408,24 @@ Junctions cleared 8732 to 8774, queued cars 180 to 203, departures
 1468 to 1469. Long-held buses 60 to 58, combined holds 5524.2s to
 5253.85s. Peak tram hold 26.2s. Zero off-road samples. Keep N4 contacts
 at (7,24) and (6,28) open. Sample counts include repeated contacts.
+
+### Botev westbound N4 and northbound route 200
+
+At (7.92,21.69) the ordinary N4 stop position blocks route 200's
+left turn. Use a .46-tile nose setback while the northbound coach
+approaches within 1.8 tiles. Keep the existing signal, reservations
+and ordinary stop position when that coach clears. A permanent
+setback caused waits over 130 seconds on the paired signals.
+
+Run node tools/test-bus-green-window.js. The test samples 201 poses
+on the turn with .065 tile clearance, then drives both buses from
+upstream through the actual signal cycle. Reviewed nine Chromium
+frames in dist/n4Moving/view.jpg. N4 held at s=66.49 as route 200
+entered, advanced to the ordinary line at 66.905 and followed on
+the next green. This staged test isolates the buses without trams.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. Aggregate counts for n4Conditional matched
+forkDynamic including 1469 departures, 58 long bus holds, 599
+bus/tram overlap samples and zero off-road samples. The isolated
+turn fix does not address the downstream N4 tram conflict by itself.

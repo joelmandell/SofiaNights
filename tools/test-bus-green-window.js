@@ -241,3 +241,42 @@ for(let j=0;j<110;j++){
 assert(n2.s>lights[1].s+.56,'N2 failed to clear from upstream line');
 console.log({close,passed});
 `)(assert);
+
+new Function('assert',prefix+code.replace('__busRoutes:', '__botevTurnSetback:botevTurnSetback,__busRoutes:')+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+const other=Drivers.buses.find(b=>b.r.id==='200:shape:zhmkbj');
+Drivers.buses.splice(0,Drivers.buses.length,b,other);
+Object.assign(other,{s:23.3019426831387,wait:0,bay:0,stopProfileSpeed:other.v});
+const events=Drivers.__busJunctionEvents(b.r);
+const entry=events.find(e=>e.node.x===7.92&&e.node.y===21.69);
+Drivers.buses.pop();
+Drivers.__indexVehicles();
+assert.equal(Drivers.__botevTurnSetback(b,entry),0);
+Drivers.buses.push(other);
+Drivers.__indexVehicles();
+const line=entry.s-VehicleGeometry.size(b.kind).l-Math.max(.045,entry.setback||0,Drivers.__botevTurnSetback(b,entry));
+Object.assign(b,{s:line,wait:0,bay:0,stopProfileSpeed:b.v});
+// Route 200 must be able to complete a left turn while the
+// westbound N4 is stopped at its line on the transverse approach.
+const waiting=Drivers.placeBus(b);
+for(let i=0;i<=200;i++){
+ const p=Drivers.placeBus({...other,s:other.s+i*.01});
+ assert(!Drivers.__vehicleFootprintsOverlap(b.kind,waiting,other.kind,p,.065),'N4 obstructed route 200 turn');
+}
+// Both vehicles approach under simulation before the green.
+b.s-=.20;
+other.s-=.18;
+for(let i=-10;i<115;i++){
+ Drivers.__tickOfflineBus(.05,{g:{vt:153+i*.05},nearPeds:()=>[],networkTrams:[]});
+ if(i===0)assert(Math.abs(b.s-line)<1e-6,'N4 failed to stop at the extended line');
+ assert(!Drivers.__vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),other.kind,Drivers.placeBus(other),.065));
+}
+assert(other.s>25,'route 200 missed the green');
+for(let i=0;i<420;i++){
+ Drivers.__tickOfflineBus(.05,{g:{vt:158.75+i*.05},nearPeds:()=>[],networkTrams:[]});
+ if(b.s>entry.s+1)break;
+}
+assert(b.s>entry.s+1&&!b.retired,'N4 failed to depart after route 200 cleared');
+`)(assert);

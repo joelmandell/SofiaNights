@@ -3078,6 +3078,14 @@ const Drivers = (() => {
     return true;
   }
 
+  // Leave room for route 200 to turn left past N4 at Botev.
+  function botevTurnSetback(bus,event){
+    if(bus.r.id!=='N4:shape:1kz5mom'||event.node.x!==7.92||event.node.y!==21.69)return 0;
+    for(const q of nearbyVehicles(event.node.x,event.node.y,1.8,false)){
+      if(q.actor.r?.id==='200:shape:zhmkbj'&&q.p.uy<-.8)return .46;
+    }
+    return 0;
+  }
   // The return turn at the Dondukov fork can leave a car across
   // the nose of a waiting coach. Preserve the normal line when clear.
   function forkSetback(event){
@@ -3512,7 +3520,7 @@ const Drivers = (() => {
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
         const rail=!event.sig?event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
-          Math.max(event.setback||0,typeof RailGeometry!=='undefined'?railSetback(event):0):0;
+          Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
         const committed=rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;
