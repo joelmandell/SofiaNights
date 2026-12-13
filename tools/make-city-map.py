@@ -11,7 +11,7 @@ def project(lat, lon):
             round((42.693-float(lat))*111320)]
 
 def inside(x,y):
-    return abs(x)<=22000 and abs(y)<=18000
+    return abs(x)<=26000 and abs(y)<=26000
 
 class City(osmium.SimpleHandler):
     def node(self,n):
@@ -27,7 +27,8 @@ class City(osmium.SimpleHandler):
             return
         points = [project(n.lat,n.lon) for n in w.nodes if n.location.valid()]
         if len(points)>1 and any(inside(*p) for p in points):
-            roads.append([int(kind in ('motorway','primary','secondary','trunk','tertiary')),
+            ring = kind in ('trunk','primary') and '18' in w.tags.get('ref','').split(';')
+            roads.append([2 if ring else int(kind in ('motorway','primary','secondary','trunk','tertiary')),
                           *[v for p in points for v in p]])
 
 City().apply_file(str(pbf),locations=True,idx='flex_mem')

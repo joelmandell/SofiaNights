@@ -18,7 +18,7 @@ const CityMap=(()=>{
       `<div class="city-tools" style="display:flex;flex-wrap:wrap;gap:4px">
        <button class="act">${T('city_center')}</button><button class="act">${T('city_obelya')}</button>
        <button class="act">−</button><button class="act">+</button>
-       <select aria-label="${T('city_map')}">${T('city_modes').map((name,i)=>`<option value="${i}">${name}</option>`).join('')}</select>
+       <select aria-label="${T('city_map')}">${T('city_modes').map((name,i)=>`<option value="${i}">${name}</option>`).join('')}<option value="5">${T('city_ring')}</option></select>
        </div><canvas class="city-view" style="width:100%;height:43vh;touch-action:none;background:#142236"></canvas>
        <div class="tram-attr">© OpenStreetMap contributors · ODbL<br>Sofia Urban Mobility Centre · GTFS · CC BY 4.0</div>`});
     const canvas=document.querySelector('#modal-root .modal-back:last-child .city-view');
@@ -45,6 +45,11 @@ const CityMap=(()=>{
         path(p,1);
       }
       g.lineWidth=span<3000?2:1;g.strokeStyle='#425670';g.stroke();
+      if(+select.value===5){
+        g.beginPath();
+        for(const p of data.roads)if(p[0]===2)path(p,1);
+        g.strokeStyle='#ffcb66';g.lineWidth=3;g.stroke();
+      }
       for(let m=1;m<modes.length;m++){
         if(+select.value&&+select.value!==m)continue;
         g.beginPath();
@@ -60,6 +65,7 @@ const CityMap=(()=>{
       const used=[];
       for(const [a,b,bg,en] of data.places){
         const label=LANG==='en'&&en?en:bg,u=X(a),v=Y(b),r=g.measureText(label).width/2;
+        if(+select.value===5&&used.some(([i,j,t])=>Math.abs(i-u)<t+r+10&&Math.abs(j-v)<33))continue;
         if(u<r||u>w-r||v<14||v>h-3||used.some(([i,j,t])=>Math.abs(i-u)<t+r+5&&Math.abs(j-v)<17))continue;
         used.push([u,v,r]);g.strokeText(label,u,v);g.fillText(label,u,v);
       }
@@ -70,9 +76,12 @@ const CityMap=(()=>{
     const buttons=bar.querySelectorAll('button');
     buttons[0].onclick=()=>{x=y=0;span=3000;refresh();};
     buttons[1].onclick=()=>{[x,y]=data.places.find(p=>p[3]==='Obelya 1');span=2800;refresh();};
-    buttons[2].onclick=()=>{span=Math.min(44000,span*1.6);refresh();};
+    buttons[2].onclick=()=>{span=Math.min(52000,span*1.6);refresh();};
     buttons[3].onclick=()=>{span=Math.max(500,span/1.6);refresh();};
-    select.onchange=refresh;
+    select.onchange=()=>{
+      if(+select.value===5){x=y=0;span=30000;}
+      refresh();
+    };
     canvas.onpointerdown=e=>{
       canvas.setPointerCapture(e.pointerId);
       drag={id:e.pointerId,x,y,u:e.clientX,v:e.clientY};
@@ -81,8 +90,8 @@ const CityMap=(()=>{
     canvas.onpointermove=e=>{
       if(drag?.id!==e.pointerId)return;
       const k=span/canvas.clientWidth;
-      x=Math.max(-22000,Math.min(22000,drag.x+(drag.u-e.clientX)*k));
-      y=Math.max(-18000,Math.min(18000,drag.y+(drag.v-e.clientY)*k));
+      x=Math.max(-26000,Math.min(26000,drag.x+(drag.u-e.clientX)*k));
+      y=Math.max(-26000,Math.min(26000,drag.y+(drag.v-e.clientY)*k));
       refresh();
     };
     if(typeof ResizeObserver!=='undefined')new ResizeObserver(refresh).observe(canvas);

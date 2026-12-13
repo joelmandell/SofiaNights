@@ -8263,3 +8263,7 @@ Beta 22 (76) was dispatched from 3ba5d22 before the map work. [Workflow](https:/
 9d1d9ce adds an offline network map from the transport dialog with Obelya, pan, zoom and mode filters. Regenerate with tools/make-city-map.py using Geofabrik Bulgaria 261209 and Sofia GTFS dated 2026-12-10. Source hashes are in city-data.js. Road extract spans 44 × 36 km, with 55,017 ways, 551 GTFS route shapes and 3,266 stops referenced by trips. Browser inspection in dist/map.png and dist/mapbg.png, corrected mismatched stops after selecting tram. All 112 Node contracts passed in dist/cityMap22/contracts.
 
 Outstanding citywide scope includes playable 3D terrain and streets, walking, shared traffic, scheduled transit beyond central boundaries, spatial streaming and persistence. The static route overview includes night routes and does not indicate active services. Central 96 × 96 saves unchanged.
+
+### Phase 3 — outskirts and Sofia Ring Road
+
+Expanded the overview to 52 × 52 km, 59,628 ways and 412 place labels. The coverage test now checks all 3,266 served stops and all vertices of 551 route shapes against the extract bounds. The original playable region excludes 3,119 of those stops. Route 18 includes 428 primary/trunk sections including Nikola Petkov and Boycho Boychev. Inspected Bulgarian Ring Road view in Chromium (dist/ring.png) after fixing the southwestern gap. All 112 Node contracts passed (dist/ring22/contracts). This verifies overview coverage only. Routing and playing across the outskirts remain open.
