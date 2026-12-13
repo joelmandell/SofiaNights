@@ -13,9 +13,13 @@ if(code.split(marker).length!==2)throw Error('Driver seed binding changed');
 const seeded=code.replace(marker,marker+'+'+seed);
 // Optional JSON lines on stderr keep each pose attached to its own ID.
 // Example: node tools/replay-traffic.js 30 1 --contacts=car-bus
-const trace=process.argv[4]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
-if(process.argv[4]&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
-const run=new Function('seconds','trace',prefix+seeded+`
+// Include each car's longest hold when comparing a known queue across runs.
+const options=process.argv.slice(4);
+const allWaits=options.includes('--all-waits');
+const contacts=options.filter(arg=>arg!=='--all-waits');
+const trace=contacts[0]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
+if(contacts.length>1||contacts.length&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
+const run=new Function('seconds','trace','allWaits',prefix+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 Trams.fit(0,GRID);
@@ -159,7 +163,7 @@ return {seconds,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:seconds+1,totals,
  unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),
  samples,offRoad,maxStuck,waitingSeconds,
- longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,10),
+ longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,allWaits?undefined:10),
  throughput:Drivers.diagnostics().throughput};
 `);
-console.log(JSON.stringify({seed,...run(seconds,trace)},null,2));
+console.log(JSON.stringify({seed,...run(seconds,trace,allWaits)},null,2));

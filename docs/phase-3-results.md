@@ -1375,3 +1375,36 @@ vesEastRun. Car/tram 3771 to 3750, car/car 483 to 464, car/bus 1009 to
 1010, bus/bus 961 to 957, bus/tram 584 and tram/tram 2999 unchanged.
 Zero off-road samples. Junctions cleared 8723 to 8732. Both sets had
 1468 departures and 60 long bus holds totaling 5524.2s.
+
+### Pirotska crossover and Dondukov fork
+
+The earlier crossover trial exposed real conflicts at adjacent signals,
+the truck merge and Veslets. With those fixes in place the tighter
+tram check now reduces car/tram samples without repeating the 18
+car/car samples at (9,16). Keep the full road reservation. Bound only
+the tram check on way 672924362 using the extreme projections of
+every continuation and the vehicle diagonal. The regression sweeps
+all four corners at 101 positions per lane, approach, kind and exit.
+
+At the Dondukov fork, N1 stopped across a hatchback's return turn and
+N3 clipped an opposing sedan. A permanent eastbound setback caused 57
+car/bus samples at rounded (34,28) versus 6 with just the crossover.
+Leave extra room only when the return turn is occupied. Shift westbound
+coaches outward as they leave the bend and smooth the shift with the
+existing lane profile. The two original poses failed the 101-point
+clearance fixtures at samples 50 and 32. Both now pass. Chromium
+dist/forkDynamic/view.jpg shows the staged N1 turn and N3 pass.
+dist/forkWestWeb/view.jpg shows the police car reaching the far end of
+the crossover beside stationary TM56 in 8.6 seconds.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. The optional flag includes each stopped car's longest
+episode. Comparing vesEastRun to forkDynamic, seed 8099 car:78 went from
+190.8s to 66.3s on 672924369. Seed 5170 car:65 went from 174.4s on
+672925846 to 49.2s on 672924362. Car/bus at rounded (32,28) 10 to 0.
+Citywide car/tram 3750 to 3599, car/bus 1010 to 996, bus/bus 957 to 946,
+car/car 464 to 470, bus/tram 584 to 599, tram/tram 2999 to 3001.
+Junctions cleared 8732 to 8774, queued cars 180 to 203, departures
+1468 to 1469. Long-held buses 60 to 58, combined holds 5524.2s to
+5253.85s. Peak tram hold 26.2s. Zero off-road samples. Keep N4 contacts
+at (7,24) and (6,28) open. Sample counts include repeated contacts.

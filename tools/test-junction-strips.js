@@ -243,3 +243,59 @@ for(const kind of ['hatch','sedan','police','taxi','van']){
  }
 }
 `)(assert);
+
+// Both turns onto the short Pirotska connector must cover the far
+// steering blend for every continuation, including a return turn.
+new Function('assert',prefix+code+`
+Drivers.build();
+const {edges,laneOffset}=Drivers.__roundTest();
+for(const e of edges.filter(q=>['672924371','672925846'].includes(q.sourceWayId))){
+ const link=e.b.out.find(q=>q.sourceWayId==='672924362');
+ assert(link);
+ for(const kind of ['police','van','sedan'])for(const lane of [0,1]){
+  const off=laneOffset(e,lane,kind).off,dim=VehicleGeometry.size(kind);
+  const move=Drivers.__vehicleMovement({e,next:link,kind,lane,off},e.b);
+  const strip=move.railExit; assert.strictEqual(move.strips[1],null);
+  assert(strip,'missing Pirotska exit bound');
+  const ux=Math.cos(strip.ang),uy=Math.sin(strip.ang),out=laneOffset(link,lane,kind);
+  for(const next of link.b.out)for(let i=0;i<=100;i++){
+   const p=Drivers.place({e:link,prev:e,prevOff:off,next,kind,lane:out.idx,off:out.off,s:link.len*i/100});
+   for(const a of [-dim.l,dim.l])for(const b of [-dim.w,dim.w]){
+    const x=p.x-strip.x+a*Math.cos(p.ang)-b*Math.sin(p.ang);
+    const y=p.y-strip.y+a*Math.sin(p.ang)+b*Math.cos(p.ang);
+    assert(Math.abs(x*ux+y*uy)<=strip.halfLength+strip.pad);
+    assert(Math.abs(y*ux-x*uy)<=strip.halfWidth+strip.pad);
+   }
+  }
+ }
+}
+`)(assert);
+
+// Dondukov fork. A queued N1 must leave the return turn open. An
+// opposing N3 must clear the eastbound queue throughout its bend.
+new Function('assert',prefix+code.replace('__busRoutes:', '__forkSetback:forkSetback,__busRoutes:')+`
+Drivers.update(.001,null);
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.id==='osm:'+id);
+const next=edge('157756008:segment:0:forward');
+for(const [id,e,kind] of [
+ ['N1:shape:ncw89d',edge('554835481:segment:0:reverse'),'hatch'],
+ ['N3:shape:xf4imf',edge('672974536:segment:0:forward'),'sedan']]){
+ const r=Drivers.__busRoutes().find(r=>r.id===id);
+ const ev=Drivers.__busJunctionEvents(r).find(q=>q.node===e.b);
+ const off=laneOffset(e,0,kind).off;
+ const east=ev.dx>0;
+ Drivers.fleet.length=Drivers.buses.length=0;
+ Drivers.__indexVehicles();
+ assert.equal(Drivers.__forkSetback(ev),0);
+ Drivers.fleet.push({e,kind,next,lane:0,off,s:e.len-.04});
+ Drivers.__indexVehicles();
+ const stop=VehicleGeometry.size('bus').l+Math.max(.045,Drivers.__forkSetback(ev));
+ for(let i=0;i<=100;i++){
+   const car=Drivers.place({e,kind,next,lane:0,off,s:e.len-(east?.20*(1-i/100):.22)});
+   const bus=Drivers.placeBus({r,dir:1,kind:'bus',bay:0,s:ev.s+(east?-stop:i*.012-.6)});
+   assert(Drivers.__roadClear('bus',bus.x,bus.y,bus.ang));
+   assert(!Drivers.__vehicleFootprintsOverlap(kind,car,'bus',bus),id+' clearance sample '+i);
+ }
+}
+`)(assert);

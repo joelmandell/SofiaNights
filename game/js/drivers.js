@@ -499,6 +499,23 @@ const Drivers = (() => {
           const e=i?b:a,extent=i ? .55 : approach;
           let far=null,extraAngle=0;
           if(e.len<extent+Math.max(.12,dim.l*1.25)){
+            // On the Pirotska crossover the second blend starts
+            // inside this claim. Bound every outgoing lane join and
+            // use the body diagonal for arbitrary intermediate yaw.
+            if(i&&e.sourceWayId==='672924362'&&e.b.out.length){
+              const lane=laneOffset(e,actor.lane,actor.kind);
+              const joins=e.b.out.map(next=>laneJoin(e,off,next,laneOffset(next,lane.idx,actor.kind).off));
+              joins.push(j,{x:-e.dy*off,y:e.dx*off},{x:0,y:0});
+              const side=joins.map(v=>v.y*e.dx-v.x*e.dy);
+              const along=joins.map(v=>v.x*e.dx+v.y*e.dy);
+              const lo=Math.min(...side),hi=Math.max(...side),mid=(lo+hi)/2;
+              const min=Math.min(...along),max=Math.max(...along),centre=(min+max)/2;
+              // Keep the full road reservation across the next junction.
+              movement.railExit={x:(p.x+q.x)/2-e.dy*mid+e.dx*centre,y:(p.y+q.y)/2+e.dx*mid+e.dy*centre,
+                ang:Math.atan2(e.dy,e.dx),halfLength:e.len/2+body+(max-min)/2,
+                halfWidth:(hi-lo)/2+body,pad:.005};
+              return null;
+            }
             if(i&&e.b.out.length!==1)return null;
             const next=i?e.b.out[0]:actor.prev;
             if(!next||(!i&&!Number.isFinite(actor.prevOff)))return null;
@@ -808,7 +825,7 @@ const Drivers = (() => {
         if(boxesOverlap(movement.railSweep,movement.railSweep,pose,shape))return true;
       }else if(movement?.strips){
         if(movement.segments.some((seg,i)=>{
-          const p=movement.strips[i];
+          const p=i===1&&movement.railExit?movement.railExit:movement.strips[i];
           return p?boxesOverlap(p,p,pose,shape):segmentHitsBox(seg,pose,shape,movement.radius);
         }))return true;
       }else if(movement?.poses){if(movement.poses.some(p=>boxesOverlap(p,movement,pose,shape)))return true;}
@@ -3061,6 +3078,16 @@ const Drivers = (() => {
     return true;
   }
 
+  // The return turn at the Dondukov fork can leave a car across
+  // the nose of a waiting coach. Preserve the normal line when clear.
+  function forkSetback(event){
+    if(event.node.x!==32.51||event.node.y!==28.19||event.dx<.95)return 0;
+    for(const q of nearbyVehicles(event.node.x,event.node.y,.65,false)){
+      const car=q.actor;
+      if(car.e?.b===event.node&&car.next&&car.e.dx*car.next.dx+car.e.dy*car.next.dy<-.9)return .20;
+    }
+    return 0;
+  }
   function busQueueRoom(b,current,ux,uy,distance,entry=null){
     for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!!current.underground)){
       if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
@@ -3484,7 +3511,7 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        const rail=!event.sig?event.setback||0:event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
+        const rail=!event.sig?event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
           Math.max(event.setback||0,typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
@@ -3727,6 +3754,15 @@ const Drivers = (() => {
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
         offsets[i]=shift;
+      }
+      // Westbound coaches cut across the inside eastbound queue
+      // when the two carriageways diverge at the Dondukov fork.
+      const fork=junctions.find(e=>e.node.x===32.51&&e.node.y===28.19&&e.dx<-.95);
+      if(fork)for(let i=1;i<offsets.length-1;i++){
+        if(path.cum[i]<fork.s-.01||path.cum[i]>fork.s+.46)continue;
+        const [x,y]=path.pts[i],shift=.13;
+        if(roadClear('bus',x-fork.dy*(LANE*.5+shift),y+fork.dx*(LANE*.5+shift),Math.atan2(fork.dy,fork.dx)))
+          offsets[i]=Math.max(offsets[i],shift);
       }
       // Keep northbound Botev traffic on the outer lane while it
       // waits for the downstream signal beside the transverse rail.
