@@ -7835,3 +7835,14 @@ at s=9.990 with car:75 alongside. Bus y goes 20.205 to 20.324 while
 longitudinally blocked at 226–227s. Guard lateral bay departure.
 Use full service ID because 78 shares shape 1yckbqu.
 Phase 3 open. No main integration or release.
+
+### Parallel traffic at bay departures · 45b1f61
+
+110/110 local Node contracts passed. Reviewed nine Chromium frames
+dist/bayRear/view.jpg. Four seeded 300s runs eliminated all 30
+route 79 taxi samples. See phase-3-results.md for rejected trials.
+Next inspect opposing line 7 coaches in seed 8099 at 219–246s.
+7:shape:1xxims1 starts at (0,61.467) but its network return runs
+through (0,61.595) into the same endpoint. Check terminal departure
+and return clearance before admitting the next coach.
+Phase 3 open. No main integration or release.
