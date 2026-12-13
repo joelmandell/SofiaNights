@@ -8222,3 +8222,5 @@ Four 300 s calendar replays (0, 1, 5170, 8099) terminalSingle to squareCompact r
 ### Interim beta 21
 
 Prepared versionCode 75 from e11b517 with arrival, service and junction fixes. Excludes ongoing turnout experiments. Signed release verification pending.
+
+[Beta 21](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.21) published by [Actions](https://github.com/joelmandell/SofiaNights/actions/runs/49146261334). Downloaded APK verified against SHA-256 d9800481984eda7a5f2d707df3c268b6cb4af35251209450c28ba04af4f7eee5. Tag and source.txt match 5328d5c42acf16e9de95a4cef75ce0eabbe4d009. apksigner verified the beta 20 certificate match and aapt confirmed code 75. Browser gate passed. No Android gameplay check.
