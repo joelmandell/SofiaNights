@@ -652,10 +652,15 @@ JS = r"""
     const desc = str(1, 'TM10-01');
     const veh = [...bytes(1, trip), ...bytes(2, pos), ...bytes(8, desc)];
     const ent = bytes(4, veh);
-    const header = [...str(1, '2.0'), ...tag(3, 0), ...vi(Math.floor(Date.now() / 1000))];
-    const feed = [...bytes(1, header), ...bytes(2, ent)];
+    const published = Math.floor(Date.now() / 1000), observed = published - 3;
+    const header = [...str(1, '2.0'), ...tag(3, 0), ...vi(published)];
+    const undated = SofiaLive.parse(new Uint8Array([...bytes(1, header), ...bytes(2, ent)]));
+    if (undated.rows.length || undated.missingTimes !== 1) return false;
+    const dated = bytes(4, [...veh, ...tag(5, 0), ...vi(observed)]);
+    const feed = [...bytes(1, header), ...bytes(2, dated)];
     const parsed = SofiaLive.parse(new Uint8Array(feed)), list = parsed.rows;
-    return list.length === 1 && list[0].kind === 'tram' && list[0].num &&
+    return parsed.feedAt === published * 1000 && list.length === 1 &&
+      list[0].observedAt === observed * 1000 && list[0].kind === 'tram' && list[0].num &&
       Math.abs(list[0].x - 30) < .01 && Math.abs(list[0].y - 70) < .01;
   })());
 
