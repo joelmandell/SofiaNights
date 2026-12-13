@@ -688,3 +688,44 @@ for(const a of ['semi','sedan','police','hatch','van'])for(const b of ['semi','s
  }
 }
 `)(assert);
+
+// Both Tsar Osvoboditel feeder links end inside the line 9 sweep.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest();
+const routes=[...new Set(Drivers.__busRoutes().flatMap(r=>[r,r.returnPath]).filter(r=>r?.num==='9'))];
+const coaches=routes.map(r=>({r,event:Drivers.__busJunctionEvents(r).find(q=>q.node.x===52.36&&q.node.y===38.34)})).filter(b=>b.event);
+assert.equal(coaches.length,4);
+const arms=graph.edges.filter(e=>e.b.x===52.36&&e.b.y===38.34&&e.len<.4);
+assert.equal(arms.length,2);
+for(const link of arms){
+ const e=link.a.incoming.find(a=>a.b===link.a&&a.a!==link.b);
+ const exit=link.b.out.find(a=>a.dx*link.dx+a.dy*link.dy>.99);
+ const red=Array.from({length:16},(_,i)=>i).find(t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).red);
+ for(const kind of ['sedan','semi','van']){
+  const body=VehicleGeometry.size(kind).l;
+  const lane=graph.laneOffset(e,0,kind);
+  const c={kind,e,next:link,routeEdges:[link,exit],lane:0,off:lane.off,v:.5};
+  let held;
+  for(let i=100;i>=0;i--){
+   const remain=i*.005;
+   c.s=e.len-remain;
+   const room=Drivers.__shortRoom(c,remain,body,red,null,1,.05);
+   if(room<1){c.s+=room;held=Drivers.place(c);break;}
+  }
+  assert(held&&c.waitReason==='signal','short feeder entered on red');
+  for(const {r,event} of coaches){
+   const coach=s=>Drivers.placeBus({r,kind:'trolleybus',s,bay:0});
+   const stopped=coach(event.s-VehicleGeometry.size('trolleybus').l-event.setback);
+   for(let j=-60;j<=60;j++){
+    const moving=coach(event.s+j*.02);
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,held,'trolleybus',moving,.01),'coach crossed waiting car');
+    const d=j*.02,road=d< -link.len?e:d<0?link:exit;
+    const at=d< -link.len?e.len+link.len+d:d<0?link.len+d:d;
+    const car=Drivers.place({kind,e:road,s:at,off:graph.laneOffset(road,0,kind).off,lane:0});
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,car,'trolleybus',stopped,.01),'car crossed waiting coach');
+   }
+  }
+ }
+}
+`)(assert);

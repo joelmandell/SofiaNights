@@ -3,6 +3,28 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Sweep both northbound line 9 variants against opposing trailers
+// on the two Rakovski curves. Sample each lane independently.
+{
+ const paths=new Set(Drivers.__busRoutes().flatMap(r=>[r,r.returnPath])
+   .filter(r=>r?.num==='9'&&Drivers.__busJunctionEvents(r).some(q=>q.node.x===52.36&&q.node.y===38.34&&q.dy<-.85)));
+ assert.equal(paths.size,2);
+ for(const id of ['451756746','953077645']){
+  const e=graph.edges.find(e=>e.sourceWayId===id&&e.dy>0);
+  const off=graph.laneOffset(e,0,'semi').off;
+  const cars=[];
+  for(let s=0;s<e.len;s+=.025)cars.push(Drivers.place({e,kind:'semi',s,lane:0,off}));
+  for(const r of paths){
+   const at=Drivers.__busJunctionEvents(r).find(q=>q.node.x===52.36&&q.node.y===38.34).s;
+   for(let i=-260;i<=340;i++){
+    const p=Drivers.placeBus({r,kind:'trolleybus',s:at+i*.025,bay:0});
+    assert(VehicleGeometry.roadClear('trolleybus',p.x,p.y,p.ang));
+    for(const q of cars)if(Math.abs(q.y-p.y)<1)
+      assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',q,'trolleybus',p,.005),'Rakovski trailer contact '+id);
+   }
+  }
+ }
+}
 // Sweep the inner lanes independently on both sides of Todor Aleksandrov.
 // Include the two-to-three lane transition and staggered segment joins.
 {

@@ -102,6 +102,9 @@ const Drivers = (() => {
                     a, b, dx: dx / len, dy: dy / len, len,
                     lanes: Math.max(1, Math.min(4, Math.ceil((r.l || 2) / ((r.o || r.r) ? 1 : 2)))),
                     round: !!r.r, one: !!r.o, name: r.n || '', road: r };
+        // Maria Luiza at Ekzarh Yosif. The road source follows the
+        // running rail. Keep the queue outside the southbound cab.
+        if(e.one&&(e.sourceWayId==='671108374'||e.sourceWayId==='311177017'))e.railOffset=.27;
         // The San Stefano westbound tracks occupy the inside strip.
         // Keep one through queue across the change in mapped lane count.
         if(e.one&&(e.sourceWayId==='769475704'||e.sourceWayId==='1083608012')){
@@ -470,7 +473,12 @@ const Drivers = (() => {
     const feeder=e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572'&&
       link.b.junction&&!link.b.signal;
     if(!link.b.signal&&!feeder)return room;
-    if(!terminal&&!feeder&&(e.b.junction||e.b.signal||e.b.out.length!==1||
+    // Tsar Osvoboditel is split just before the Rakovski signal.
+    // Neither two-way stub can hold a car clear of the trolleybus.
+    const rakovski=link.b.x===52.36&&link.b.y===38.34&&
+      (link.sourceWayId==='1128202025'||link.sourceWayId==='1128202026')&&
+      !e.b.junction&&!e.b.signal&&e.dx*link.dx+e.dy*link.dy>.99;
+    if(!terminal&&!feeder&&!rakovski&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
     const node=link.b;
@@ -487,9 +495,13 @@ const Drivers = (() => {
     const preview=planned?null:{...c,e:link,routeEdges:null};
     const exit=planned||nextEdge(preview);
     if(!exit||!legalTurn(link,exit,c.kind))return room;
-    if(!feeder&&(!phase(node.signal,link.dx,link.dy,t).green||
-       !phase(node.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green)){
-      c.waitReason='signal';return Math.max(0,line);
+    if(!feeder){
+      // Enter only on green. At Rakovski a committed car may finish
+      // the short link during amber while holding the crossing.
+      const arrival=phase(node.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35);
+      if(!phase(node.signal,link.dx,link.dy,t).green||!(arrival.green||rakovski&&arrival.amber)){
+        c.waitReason='signal';return Math.max(0,line);
+      }
     }
     const lane=laneOffset(link,c.lane,c.kind);
     const projected={...c,e:link,next:exit,prev:e,prevOff:c.off,off:lane.off,lane:lane.idx,s:0};
@@ -3419,6 +3431,8 @@ const Drivers = (() => {
       if(Math.abs(e.dy)>.95)e.setback=Math.max(e.setback||0,.55);
       else if(e.dx<-.6&&e.dy<-.7)e.setback=Math.max(e.setback||0,.34);
     }
+    for(const e of events)if(e.node.x===52.36&&e.node.y===38.34)
+      e.setback=Math.max(e.setback||0,.42);
     const local=new Map(),radius=.20;
     for(let i=1;i<path.pts.length;i++){
       const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
@@ -4408,7 +4422,15 @@ const Drivers = (() => {
       const side=((y-e.a[1])*e.dx-(x-e.a[0])*e.dy)*Math.sign(dot);
       // Keep space for a passing car on the same half of the carriageway.
       const room=2*(VehicleGeometry.size('bus').w+VehicleGeometry.size('sedan').w)+GAP+.012;
-      if(StreetGeometry.width(e.r)/2<room){shift=0;continue;}
+      if(StreetGeometry.width(e.r)/2<room){
+        // Narrow undivided arterials have no separate passing strip.
+        // Centre the coach on its own side of the mapped road even
+        // when a simplified route cuts inside the opposing lane.
+        const half=StreetGeometry.width(e.r)/2;
+        shift=!e.r.o&&!e.r.r&&half>=.33&&side<0?
+          Math.min(MAX_BUS_SHIFT,LANE-side-LANE*.5):0;
+        continue;
+      }
       // A small centreline error still puts mirrors into the opposing
       // lane. Reserve one lane width from the mapped centre, tapering
       // continuously to the normal passing offset on the correct side.
@@ -4453,6 +4475,19 @@ const Drivers = (() => {
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
         offsets[i]=shift;
+      }
+      // At both Rakovski bends the simplified chord cuts into the
+      // opposing lane. Keep the coach to the right through the vertex,
+      // including the rear axle, before easing back toward the platform.
+      const rakovski=junctions.find(e=>e.node.x===52.36&&e.node.y===38.34&&e.dy<-.85);
+      if(rakovski&&path.num==='9')for(let i=1;i<offsets.length-1;i++){
+        const d=path.cum[i]-rakovski.s;
+        if(!(d>=-6.1&&d<=-3.6||d>=4.5&&d<=6.3))continue;
+        const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
+        const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+        const off=.19;
+        if(roadClear('bus',x-Math.sin(angle)*off,y+Math.cos(angle)*off,angle))
+          offsets[i]=Math.max(offsets[i],off-LANE*.5);
       }
       const turn=junctions.find(e=>e.node.x===70.04&&e.node.y===22.48&&e.dx<-.98);
       const east=junctions.find(e=>e.node.x===70.12&&e.node.y===22.86&&e.d<.001);

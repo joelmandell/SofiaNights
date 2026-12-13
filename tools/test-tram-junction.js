@@ -953,3 +953,32 @@ const canEnter=dwellRemaining=>Drivers.__reserveVehicleCrossing(van,e.b,remain,b
 assert(!canEnter(.2),'van entered ahead of a departing tram');
 assert(canEnter(8),'stationary tram blocked the entire signal window');
 `)(assert);
+
+// Maria Luiza. Include the upstream join and every tram passing the
+// waiting queue, in both directions and across the transverse tracks.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest(),edge=id=>graph.edges.find(q=>q.sourceWayId===String(id));
+const e=edge(671108374),prev=edge(311177017),next=edge(362916614);
+const rails=[];
+for(const r of Trams.routes)for(const path of r.paths)for(let s=0;s<path.len;s+=.04){
+ const p=Trams.__pointAt(path,s);
+ if(Math.hypot(p.x-30,p.y-17.5)>3)continue;
+ for(const d of [1,-1]){
+  const q=Trams.__pointAt(path,s,d);
+  rails.push({...q,ang:Math.atan2(q.dy,q.dx),id:r.id});
+ }
+}
+assert(rails.length>1000);
+for(const kind of ['semi','hatch','van']){
+ const off=graph.laneOffset(e,0,kind).off,prevOff=graph.laneOffset(prev,0,kind).off;
+ const stop=e.len-graph.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ for(let i=0;i<=Math.ceil(stop/.025);i++){
+  const s=Math.min(stop,i*.025);
+  const p=Drivers.place({e,prev,prevOff,next,kind,lane:0,off,s});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const q of rails)if(Math.abs(p.y-q.y)<1.1)
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.01),'Maria Luiza contact '+[q.id,s,kind]);
+ }
+}
+`)(assert);
