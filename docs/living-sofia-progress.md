@@ -7771,3 +7771,14 @@ and total duration from 5253.85 to 5687.1s. Removed the experiment.
 Next inspect closeSignalWindowClear for route 200 with a waiting
 southbound coach. Preserve both crossing directions and check the
 whole 300s run including the next departure. Phase 3 remains open.
+
+### Phase 3 issue review through 7704c1f
+
+Verified 43 checked entries after adding Pirotska, trailer merge,
+Veslets and Dondukov checks. Posted results and limitations at
+https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7666578971.
+Issue remains open. Experimental N4 conditional setback passed
+node tools/test-bus-green-window.js and staged Chromium review
+(dist/n4Conditional/view.jpg). Four 300s replays matched forkDynamic
+aggregate counts including 599 bus/tram samples and 58 long bus holds.
+This fixture does not establish a citywide fix. Continue N4 investigation.
