@@ -131,7 +131,7 @@ assert(Drivers.__junctionHeld(t,node));
 `)(assert);
 
 // Two straight approaches at the unsignalled intersection (64.50, 19.62).
-new Function('assert',prefix+code.replace('__busRoutes:', '__entryStopLine:entryStopLine, __busRoutes:')+`
+new Function('assert',prefix+code.replace('__busRoutes:', '__room:crossoverRoom,__entryStopLine:entryStopLine, __busRoutes:')+`
 Drivers.update(.001,null);
 Drivers.__pauseAdmission();
 Drivers.buses.length=0;
@@ -142,6 +142,26 @@ function approach(id,way){
  const {off,idx:lane}=net.laneOffset(e,0,'sedan');
  return {...sample,id,kind:'sedan',e,next,chosen:true,prev:null,off,lane,junctions:new Set(),
    speed:.25,v:.5,s:e.len-Drivers.__entryStopLine(e,next,VehicleGeometry.size('sedan').l)};
+}
+// Seed 8099, second 67. Both approaches request the same outbound lane.
+{
+ const north=approach('car:6',672925846),east=approach('car:16',672924362);
+ const next=north.e.b.out.find(e=>e.sourceWayId==='288281161');
+ assert(next&&north.e.b===east.e.b);
+ for(const c of [north,east]){
+   c.next=next;
+   if(c===east)c.kind='hatch';
+   c.off=net.laneOffset(c.e,0,c.kind).off;
+   c.s=c.e.len-Drivers.__entryStopLine(c.e,next,VehicleGeometry.size(c.kind).l);
+ }
+ const body=VehicleGeometry.size(north.kind).l;
+ north.s=0;
+ const room=map=>Drivers.__room(north,north.e.len,body,map);
+ assert.equal(room(new Map()),Infinity);
+ north.s=room(new Map([[east.e,[east]]]));
+ assert(Number.isFinite(north.s));
+ assert(!Drivers.__vehicleFootprintsOverlap(north.kind,Drivers.place(north),east.kind,Drivers.place(east)),
+   'northbound nose obstructs the Pirotska crossover');
 }
 for(const reverse of [false,true])for(const waited of [false,true]){
  const right=approach('car:2',15067169),left=approach('car:1',951270565),node=left.e.b;

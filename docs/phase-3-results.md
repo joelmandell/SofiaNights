@@ -1292,3 +1292,28 @@ buses 55 to 60 and combined waits 5032 to 5522s. Junctions cleared
 green opportunities rejected by tram or junction conflict checks.
 Seed 5170 car:65 on the northbound approach waited 174s. Keep both
 queue regressions open.
+
+### Occupied Pirotska crossover
+
+In the rejected tram clearance experiment, seed 8099 car:16 waited
+on 672924362 for 288281161. At 67s car:6 reached the northbound red
+on 672925846. Its normal stopping pose intersected the side of car:16.
+Neither needed to violate a signal or a junction claim for this to occur.
+
+A permanent .40 nose setback increased car/tram samples at rounded
+(9,17) from 117 to 192 and long bus holds from 60 to 64. Rejected.
+Instead compare the normal stopping footprint with the cars on the
+crossover, using the existing edge index. Keep the extra gap only
+while obstructed. The staged Chromium view dist/occupiedLine/stop.png
+shows the sedan behind the hatchback with visible ground between them
+and the footprint check returned false. The paired fixture without a
+setback failed with "northbound nose obstructs the Pirotska crossover".
+
+With the experimental tram check in an isolated copy, 100s seed 8099
+showed zero sampled contacts between these IDs versus one each second
+from 67 through 84 without the gap. The tram experiment remains excluded.
+Four production 300s replays (0,1,5170,8099 with --contacts=all)
+matched the prior totals for all six vehicle pair types, 8761 junctions
+cleared, 1469 departures, 60 long bus holds and zero off-road samples.
+The original production runs did not trigger this specific collision.
+The 191s and 174s queues still need resolution.

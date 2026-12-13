@@ -301,6 +301,23 @@ const Drivers = (() => {
     if(!planned)c.routeEdges=[...approach,exit];
     return true;
   }
+  // The short Pirotska crossover can hold a car at the far signal.
+  // Stop short of its side only while occupied. Moving the signal line
+  // permanently would push the queue back onto the tram turnback.
+  function crossoverRoom(c,remain,body,byEdge){
+    if(c.e.sourceWayId!=='672925846')return Infinity;
+    const link=c.e.b.incoming.find(e=>e.sourceWayId==='672924362');
+    if(!link)return Infinity;
+    const queue=byEdge.get(link);
+    if(!queue?.length)return Infinity;
+    const s=c.e.len-entryStopLine(c.e,c.next,body);
+    if(s<c.s)return Infinity;
+    const stop=place({...c,s});
+    for(const q of queue){
+      if(vehicleFootprintsOverlap(c.kind,stop,q.kind,place(q)))return Math.max(0,remain-body-.40);
+    }
+    return Infinity;
+  }
   function entryStopLine(e,next,body){
     if(pirotskaApproach(e,next))return body+.55;
     // The trolleybus body swings beyond the terminal node before
@@ -1958,7 +1975,7 @@ const Drivers = (() => {
         const stopLine=entryStopLine(e,c.next,body);
         const beforeLine=remain>=stopLine-1e-6;
         const stop=beforeLine&&e.b.signal&&mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,remain-stopLine);
-        let room=Infinity;
+        let room=crossoverRoom(c,remain,body,byEdge);
         c.waitReason=null;
         for(const q of byEdge.get(e)||[]){
           if(q===c||!sharesStrip(c.kind,c.lane,c.off,q)||q.s<c.s||(q.s===c.s&&q.id>c.id)||q.parking?.phase==='parked')continue;
