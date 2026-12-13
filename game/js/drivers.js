@@ -2809,7 +2809,11 @@ const Drivers = (() => {
     const key=TransitCalendar.stamp+'|'+live.map(v=>v.source+v.kind+':'+v.num+':'+v.replacementId).join('|');
     if(!initial&&key===busScheduleKey)return;
     busScheduleKey=key;
-    const wanted=TransitCalendar.allocate(buses,live,b=>b.kind,b=>b.num,b=>b.slot);
+    // Through coaches with neither a local stop nor a timetable have no
+    // evidence for simulated departures. Keep their routes for live matches.
+    const eligible=TransitCalendar.stamp<0?buses:buses.filter(b=>
+      b.r.stops.length||TransitCalendar.count(b.kind,b.num)!==null);
+    const wanted=TransitCalendar.allocate(eligible,live,b=>b.kind,b=>b.num,b=>b.slot);
     const withdrawn=new Set();
     for(const b of buses){
       if(!initial&&!b.finishing&&!wanted.has(b))withdrawn.add(b.id);
