@@ -154,6 +154,16 @@ const approach=boxes[j5],farLight=boxes[j5+1];
 const hold=approach.s-VehicleGeometry.size(five.kind).l-approach.setback;
 Object.assign(five,{r:back,s:hold,bay:0,wait:0,stopProfileSpeed:five.v});
 Drivers.buses.splice(0,Drivers.buses.length,five);
+// The entire approach from the extended line must be protected,
+// including the rear of the trolleybus as it turns across the rails.
+const sweep=Drivers.__vehicleMovement(five,approach.node,approach);
+assert(sweep.railTurn&&sweep.railPoses?.length>1);
+for(const [i,p] of sweep.railPoses.entries()){
+ const s=hold+(approach.s+half+.22-hold)*i/(sweep.railPoses.length-1);
+ const pose=Drivers.placeBus({...five,s});
+ assert(Math.hypot(pose.x-p.x,pose.y-p.y)<1e-6);
+ assert(Math.abs(pose.ang-p.ang)<1e-6);
+}
 for(let j=0;j<322;j++){
  Drivers.__tickOfflineBus(.05,{g:{vt:.85+j*.05},nearPeds:()=>[],networkTrams:[{x:51.15,y:69.28,dx:1,dy:0}]});
  assert.equal(five.s,hold);

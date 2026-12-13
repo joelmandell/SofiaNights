@@ -1158,3 +1158,35 @@ departures 1456 to 1457. Peak tram hold unchanged 26.2s. Long bus
 holds unchanged 90, total 8679 to 8725s. Seed 0 line 5 waited 106s
 including 14s for rail and 11s for junctions. The unsignalled first
 box cannot request a rail gap under the current signal-only policy.
+
+### Southwest trolleybus turn at the terminal
+
+Seed 0 quarter-second trace showed line 5 losing windows to other
+coaches at 176.75s, TM58 at 192.75s and mixed conflicts from 208.75s.
+The unsignalled box used a broad rail exclusion even though the next
+signal used sampled coach poses. Sample from the extended stop line
+through rear clearance at the first box too. No change to tram priority.
+The line 5 regression failed before the change and now checks every
+sample against the production route. Reviewed six staged Chromium frames
+in dist/turnGap/view.jpg. TM58 cleared before the coach entered on the
+next cycle. No footprint contact in the intervening 50ms steps.
+
+Four 300s replays with --contacts=all, seeds 0,1,5170,8099, lineFive
+to turnGap. Line 5 1sbki07 at (51.93,68.53) had waits of 106,106,111s
+in seeds 0,1,8099. None reached 60s afterwards. Citywide long on-road
+holds 90 to 80, combined time 8725 to 7022s. Seed 0 opposite service
+1b4r1dw still queued 124s near (47.66,72.51) and (43.42,73.94).
+Car/car unchanged 594, car/bus 1009 to 1004, bus/bus 954 to 944,
+car/tram 4492 to 4482. Bus/tram 605 to 607 and tram/tram 2959 to
+2961. Peak tram hold unchanged 26.2s. No off-road samples. Departures
+unchanged 1457 and junctions cleared 8794 to 8795.
+
+The initial contract run stopped at 98 files (exit 143). Completing
+the remaining tests exposed a route 94 regression against live TM34
+in test-tram-junction.js. Retained the original broad rail exclusion
+for live or unknown sources at this approach. The complete rerun
+passed all 110 contracts. The four replays above used simulated trams
+before the live-only correction. Repeated seed 0 afterwards with
+matching overlap totals. A trace at 156s showed the opposite queue
+behind car:59, lines 7 and 6 and line 8 waiting for the signal.
+At 224s line 6 was still waiting at the signal. Line 5 moved at 231s.

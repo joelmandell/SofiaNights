@@ -570,12 +570,17 @@ const Drivers = (() => {
       // coach along its actual lane rather than the whole junction disc.
       const terminalEntry=path.terminalBend&&event.sig&&node.x===50.97&&node.y===70.1;
       const terminalExit=event.sig&&node.x===51.15&&node.y===69.28&&event.dx<-.8;
+      // The southwest approach begins at an extended stop line
+      // before the signal. Protect its full turn from that line.
+      const terminalApproach=node.x===51.57&&node.y===69.13&&!event.sig&&
+        event.dx<-.6&&event.dy>0&&path.networkReturn;
+      movement.terminalApproach=terminalApproach;
       const terminalCorner=path.terminalBend&&Math.abs(event.s-path.terminalBend.s)<1e-6;
-      if((terminalEntry||terminalCorner||terminalExit||pragaTurn||node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
+      if((terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
          !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         movement.railTurn=true;
         movement.railPoses=[];
-        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):pragaTurn?low:Math.max(low,event.s-dim.l-.045);
+        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):(pragaTurn||terminalApproach)?low:Math.max(low,event.s-dim.l-.045);
         let end=path.terminalBend&&path.throughReturn?Math.max(high,event.s+dim.l+.22):high;
         const coachAt=s=>placeBus(s>path.len&&path.throughReturn?
           {...actor,r:path.returnPath,s:s-path.len,bay:0}:{...actor,s,bay:0});
@@ -714,7 +719,9 @@ const Drivers = (() => {
         if(boxesOverlap(coach,coach,pose,shape))return true;
         continue;
       }
-      if(movement?.railPoses){
+      // Live positions lack the simulated path guarantee. Keep the
+      // original broad exclusion for this unsignalled approach.
+      if(movement?.railPoses&&(!movement.terminalApproach||tram.source==='sim')){
         if(movement.railPoses.some(p=>boxesOverlap(p,p,pose,shape)))return true;
       }else if(movement?.railSweep){
         if(boxesOverlap(movement.railSweep,movement.railSweep,pose,shape))return true;
