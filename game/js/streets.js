@@ -808,6 +808,39 @@ const RailGeometry = (() => {
     }
     Object.assign(run,{bend,from:0,to:1});
   }
+  // Vitosha platform. Two short TM55 variants leave the through
+  // corridor just east of the stop. Use the same directional rails
+  // across the western join, tapering back to each original branch.
+  function vitoshaTracks(){
+    const a=[19.25,38.75],b=[19,38.75];
+    const fork=[24,39.25];
+    const chains=[[a,[25.5,39.5]],[a,[25.5,39.75]],[a,[23.5,39.25],fork],[b,[24,39.5]]];
+    const western=[[8.75,40],[8.75,40.25],[8.25,40],[8.25,40.25]].map(p=>[p,a]);
+    western.push([[8.25,40.25],b]);
+    const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map(),joins=[];
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i];
+      const key=[keyOf(p),keyOf(q)].sort().join('|'),e=edges.get(key);
+      if(!e||paired.get(key)?.bend)return;
+      parts.set(key,{e,p,q});
+    }
+    for(const [p,q] of western){
+      const run=paired.get([keyOf(p),keyOf(q)].sort().join('|'));
+      if(!run||run.bend)return;
+      joins.push({run,end:run.e.ka===keyOf(q)?0:1});
+    }
+    for(const {run,end} of joins){
+      (run.joins??=[])[end]={x:19.125,y:38.75,nx:0,ny:end?.21:-.21};
+    }
+    const station=([x])=>x<=19.25?0:x-19.125;
+    function point(s,side,p,q){
+      if(q[0]===23.5)q=fork;
+      const len=station(q),t=Math.max(0,1-(len-s)/1.4),blend=t*t*(3-2*t);
+      const y=38.75+s*.14+side*.21;
+      return [19.125+s,y+(q[1]-38.75-len*.14-side*.21)*blend];
+    }
+    fitBend(chains,parts,station,point,.21);
+  }
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -902,6 +935,7 @@ const RailGeometry = (() => {
     palaceBend();
     marketTracks();
     throughRails();
+    vitoshaTracks();
     pragaTracks();
     westTurn();
     // Two short parallel approaches continue south onto the same

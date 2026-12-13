@@ -936,3 +936,32 @@ later overlapped twice near (8,22). Local car/car 51 to 45, car/tram
 seconds combined. Peak tram hold 21.55 to 20.90s, junctions cleared
 8578 to 8583 and bus departures 1451 to 1452. The adjacent signal
 still permits waiting on rails.
+
+### Vitosha platform and western join
+
+TM55 runs with shorter segments left the directional rails near the
+platform. Fit both short variants and the two through alignments to
+the same inferred tracks, matching the complete source chains before
+changing geometry. Preserve source route distances and stops. A first
+join at x=19.2 exceeded the existing speed limit. Using the midpoint
+of the quantized vertices (19.125) passed. The wider platform sweep
+then detected a contact 1.22 tiles before the TM55 stop. Carry the
+separation through the extra half-tile segment before the branch.
+
+The tram curves regression now checks all eleven Vitosha paths in
+both directions with 301 passing positions per opposing path, plus
+continuity at the western join. All 110 local contracts passed after
+resuming the interrupted batch. Reviewed dist/central39/view.jpg in
+Chromium. TM58 and TM55 stopped side by side and TM55 then departed.
+The turnout east of the shelter still has several overlapping rails.
+
+Four completed 300s replays with --contacts=all, seeds 0, 1, 5170,
+8099. From pair27 to central39, opposing tram samples with first
+actor in 18.5 <= x < 22.5 and 37 < y < 41 fell 332 to zero.
+Citywide tram/tram 3757 to 3271 and bus/bus 912 to 908. Car/car
+rose 659 to 726, car/bus 1109 to 1117, car/tram 5094 to 5137,
+bus/tram 619 to 651. Zero off-road samples. Long holds affected
+89 to 88 departures, 11252 to 11053 seconds, peak tram hold unchanged
+at 20.90s. Junctions cleared 8583 to 8544 and departures 1452 to
+1453. Opposing contacts persist around x=25 where the Garibaldi
+and northern branches join.

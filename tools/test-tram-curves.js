@@ -212,16 +212,29 @@ for(let i=0;i<=1440;i++){
   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(q)),'south UASG opposing contact '+s+','+j);
  }
 }
-// The two line 8 shapes converge west of the Vitosha platform.
-// A dwelling coach must clear the full length of a passing coach.
-const vitosha=approaches.map(path=>({path,s:path.stops.find(q=>q.n==='БУЛ. ВИТОША').s}));
-for(const [i,stationary] of vitosha.entries()){
- const moving=vitosha[1-i];
+// All eleven Vitosha shapes share directional rails across the
+// platform, including the two shorter variants that turn north.
+const vitosha=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const stop=path.stops.find(q=>q.n==='БУЛ. ВИТОША');
+ if(!stop)continue;
+ const i=path.pts.findIndex(([x,y])=>(x===19||x===19.25)&&y===38.75);
+ assert(i>0&&i<path.pts.length-1);
  for(const dir of [-1,1]){
-  const p=Trams.__pointAt(stationary.path,stationary.s,dir);
+  const at=path.cum[i],p=Trams.__pointAt(path,at,dir),q=Trams.__pointAt(path,at-1e-6,dir);
+  assert(Math.hypot(p.x-q.x,p.y-q.y)<.00001,'Vitosha join discontinuity');
+ }
+ vitosha.push({path,s:stop.s});
+}
+assert.equal(vitosha.length,11);
+for(const stationary of vitosha)for(const dir of [-1,1]){
+ const p=Trams.__pointAt(stationary.path,stationary.s,dir);
+ for(const moving of vitosha){
+  const axis=Trams.__pointAt(moving.path,moving.s);
+  const opposite=axis.dx*p.dx>0?-dir:dir;
   for(let j=-150;j<=150;j++){
-   const q=Trams.__pointAt(moving.path,moving.s+j*.01,dir);
-   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(q)),'Vitosha platform contact '+i+' '+dir+' '+j);
+   const q=Trams.__pointAt(moving.path,moving.s+j*.01,opposite);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',footprint(p),'tram',footprint(q)),'Vitosha platform contact '+j);
   }
  }
 }
