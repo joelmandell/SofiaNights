@@ -8218,3 +8218,7 @@ Four scheduled 300s replays (0, 1, 5170, 8099) eastTight to terminalSingle reduc
 5e18a12 adds the north, south and through movements to the western turnout reservation. Tested line 1 and line 8 merging in both fleet orders. All 111 Node contracts passed. Inspected nine staged Chromium frames with road actors excluded at dist/squareCompact/check.jpg. Multiple overlapping track ribbons remain visible. No device verification.
 
 Four 300 s calendar replays (0, 1, 5170, 8099) terminalSingle to squareCompact reduced tram/tram overlap samples from 227 to 81, including 112 to 4 with first actor at 4<x<9 and 36<y<44. Car/tram 723 to 633, bus/tram unchanged 30, bus/bus 45 to 44. Car/car 389 to 393, car/bus 190 to 198, delay 28318 to 29210 s. No sampled off-road cars or buses. Rail travel fell from 11903 to 10466 tiles, longest hold rose from 29 to 64 s. The early release trial lowered holds but reintroduced conflicts. Pair-specific admission did not improve holds. Address waits and the remaining overlap samples before release.
+
+### Interim beta 21
+
+Prepared versionCode 75 from e11b517 with arrival, service and junction fixes. Excludes ongoing turnout experiments. Signed release verification pending.
