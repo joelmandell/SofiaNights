@@ -1609,8 +1609,11 @@ const Drivers = (() => {
         waiting++;
         longest=Math.max(longest,car.stuck);
       }
+      // Convert seconds to equivalent travel tiles at the typical
+      // .6 tile/s cruise speed, plus two tiles per queued departure.
+      // Bound the penalty so the street remains routable.
       if(waiting>=2&&longest>=SIGNAL_CYCLE)
-        queueDelay.set(edge,Math.min(16,longest*.3+waiting));
+        queueDelay.set(edge,Math.min(32,longest*.6+waiting*2));
     }
   }
   function planCarRoute(c,avoid=null){
@@ -2256,6 +2259,17 @@ const Drivers = (() => {
          b.r!==wait.path||wait.events!==busJunctionEvents(b.r)||Math.abs(b.s-wait.s)>1e-6||!vehicleIndex.has(b))continue;
       const event=wait.events[wait.index];
       if(!phase(event.sig,event.dx,event.dy,t).green)continue;
+      // Do not pre-empt an older queue on a parallel approach.
+      // Both still request the normal reservation this step. After
+      // two cycles the coach regains its early request unconditionally.
+      if(clock-wait.since<2*SIGNAL_CYCLE&&nearbyVehicles(event.node.x,event.node.y,.9,!!event.node.underground).some(q=>{
+        const c=q.actor;
+        if(!c.e||c.parking||c.retiring||!c.next||c.junctions?.size||
+           !(c.stuck>clock-wait.since)||junctionId(c.e.b)!==junctionId(event.node)||
+           c.e.dx*event.dx+c.e.dy*event.dy<.95)return false;
+        const line=entryStopLine(c.e,c.next,VehicleGeometry.size(c.kind).l);
+        return Math.abs(c.e.len-c.s-line)<1e-6;
+      }))continue;
       reserveBusApproach(b,wait.events,wait.index,VehicleGeometry.size(b.kind).l,R,t);
     }
   }

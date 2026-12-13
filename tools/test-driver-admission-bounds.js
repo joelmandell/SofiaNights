@@ -161,3 +161,22 @@ assert(Drivers.__planCarRoute({...car,goal:queued.b}).at(-1).b===queued.b);
 snapshot([]);
 assert.deepEqual(plan(),direct);
 `)(assert);
+
+// A multi-cycle queue on the Levski approach justifies a longer
+// diversion than a one-cycle wait. The destination remains fixed.
+new Function('assert',prefix+code.replace('__busRoutes:', '__snapshotQueues:snapshotQueues,__busRoutes:')+`
+Drivers.build();
+const g=Drivers.__roundTest();
+const edge=(way,index=0)=>g.edges.find(e=>e.id==='osm:'+way+':segment:'+index+':forward');
+const queued=edge(280990331,1),start=edge(672939966),goal=edge(503016691).b;
+function plan(stuck){
+ const rows=[{stuck,waitReason:'junction'},{stuck:5,waitReason:'queue'}];
+ Drivers.__snapshotQueues(new Map([[queued,rows]]));
+ return Drivers.__planCarRoute({kind:'sedan',e:start,goal});
+}
+const ordinary=plan(20),diverted=plan(50);
+assert(ordinary.includes(queued)&&ordinary.at(-1).b===goal);
+assert(!diverted.includes(queued)&&diverted.at(-1).b===goal);
+assert.notEqual(diverted[0],ordinary[0]);
+assert.deepEqual(plan(20),ordinary);
+`)(assert);

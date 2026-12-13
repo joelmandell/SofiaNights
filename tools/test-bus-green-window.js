@@ -392,3 +392,38 @@ for(let j=0;j<460;j++){
 assert(a.r!==original&&a.s>1,'line 8 failed to resume');
 assert.equal(a.terminalSince,null);
 `)(assert);
+// A terminal queue should not consume every green ahead of a
+// stationary inside lane. The coach must still get its next chance.
+new Function('assert',prefix+code.replace('__busRoutes:', '__waitingGaps:requestWaitingBusGaps, __busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest();
+const e=g.edges.find(e=>e.id==='osm:280990331:segment:1:forward');
+const exit=e.b.out[0],b=Drivers.buses.find(b=>b.r.id==='8:shape:u4q8bw');
+const events=Drivers.__busJunctionEvents(b.r);
+const i=events.findIndex(q=>q.node.x===50.16&&q.node.y===70.78);
+const event=events[i],kind='van',body=VehicleGeometry.size(kind).l;
+const car={id:'inside',kind,e,next:exit,chosen:true,goal:exit.b,off:g.laneOffset(e,0,kind).off,lane:0,v:.56,speed:0,s:e.len-g.entryStopLine(e,exit,body),distance:0,seed:1,stuck:33};
+Object.assign(b,{s:event.s-.385,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.fleet.splice(0,Drivers.fleet.length,car);Drivers.buses.splice(0,Drivers.buses.length,b);
+Drivers.__indexVehicles();
+const R={g:{vt:5},networkTrams:[],nearPeds:()=>[]};
+assert(Drivers.phase(event.sig,event.dx,event.dy,5).green);
+b.signalQueue={since:-17,events,index:i,path:b.r,s:b.s};
+Drivers.__waitingGaps(R,5);
+assert(!Drivers.__junctionHeld(b,event.node),'coach preempted the older van');
+b.signalQueue.since=-33;
+car.stuck=44;
+Drivers.__waitingGaps(R,5);
+assert(Drivers.__junctionHeld(b,event.node),'coach starved after two cycles');
+Drivers.__releaseJunction(b);
+b.signalQueue.since=-17;
+car.stuck=33;
+for(let step=0;step<420;step++){
+ R.g.vt=5+step*.05;
+ Drivers.update(.05,R);
+ const p=Drivers.place(car),q=Drivers.placeBus(b);
+ if(step===0)assert(Drivers.__junctionHeld(car,event.node),'older van missed the free green');
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,b.kind,q));
+}
+assert(car.e!==e&&b.s>event.s);
+`)(assert);
