@@ -8012,3 +8012,11 @@ car/bus samples 125 to 20 and citywide 909 to 800. Car/tram samples
 rose 2695 to 2726. Prolonged waits unchanged at 64. Next check
 linked bus signals at (79.55,59.56) and N1 at (25,26). No main
 merge, phase signoff or release.
+
+### Phase 3 — eastern bus queues
+1d98df4 verified with 110 Node contracts (60 resumed after exit
+143), staged Chromium dist/eastTriple/view.jpg and four 300s
+eastFinal replays. Eastern bus/bus samples 107 to 2, car/bus 20
+to 1. Citywide prolonged on-road waits 64 to 63 but 30s holds
+270 to 330, departures 1453 to 1433. Inspect throughput and N1
+at (25,26). Phase open. No main integration or release.
