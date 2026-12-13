@@ -91,7 +91,25 @@ const Trams = (() => {
     const corner=pts.findIndex(([x,y])=>x===80.5&&y===31.5);
     const eastern=corner>0&&corner<pts.length-1&&pts.some(([x,y])=>x===96&&y>32.8&&y<33)?
       {origin:cum[corner],sign:pts[0][0]===96?-1:1,low:-3.5,high:4.7}:null;
-    return { pts, cum, tracks, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    // Macedonia Square. Through services cross the western turnout
+    // on three distinct movements, each with reciprocal running tracks.
+    let square=null;
+    if(!terminal){
+      const north=pts.findIndex(([x,y])=>x>=6.25&&x<=6.5&&y>=39.25&&y<=39.75);
+      const south=pts.findIndex(([x,y])=>x>=6&&x<=6.25&&y>=40.75&&y<=41.25);
+      const east=pts.findIndex(([x,y])=>x>=8.25&&x<=8.75&&y>=40&&y<=40.25);
+      if(north>=0&&south>=0){
+        const sign=Math.sign(south-north);
+        const a=cum[north]-sign*2.25,b=cum[south]+sign*1.2;
+        square={arm:'through',low:Math.min(a,b),high:Math.max(a,b)};
+      }
+      else if(east>=0&&(north>=0||south>=0)){
+        const n=Math.max(north,south),sign=Math.sign(east-n);
+        const a=cum[n]-sign*(north>=0?2.75:1.25),b=cum[east]-sign*(pts[east][0]-7.95);
+        square={arm:north>=0?'north':'south',low:Math.min(a,b),high:Math.max(a,b)};
+      }
+    }
+    return { pts, cum, tracks, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -225,6 +243,20 @@ const Trams = (() => {
   const listeners = [];
 
   let scheduleKey=null;
+  function squareRequest(tr,s=tr.s){
+    if(tr.path.terminal){
+      const d=terminalDistance(tr,s),outbound=tr.dir===tr.path.terminal;
+      const room=outbound?TURNOUT_WEST-d:d-turnoutEnd(tr);
+      if(room<=.3&&(outbound?d<=turnoutEnd(tr):d>=TURNOUT_WEST))
+        return {tr,arm:outbound?'out':'in',room};
+    }
+    const block=tr.path.square;
+    if(!block)return null;
+    const {arm,low,high}=block;
+    const room=tr.dir>0?low-s:s-high;
+    if(room<=.3&&(tr.dir>0?s<=high:s>=low))return {tr,arm,room};
+    return null;
+  }
   function corridorRequest(tr,block,s=tr.s){
     if(!block)return null;
     const {sign,origin,low,high,short}=block;
@@ -331,8 +363,8 @@ const Trams = (() => {
           if(request&&request.room<0&&botevArm&&request.arm!==botevArm)continue;
           const inTerminal=tr.path.terminal&&terminalDistance(tr,s)<TERMINAL_LIMIT;
           if(inTerminal&&terminalOccupied)continue;
-          const d=tr.path.terminal&&terminalDistance(tr,s);
-          const movement=d>TURNOUT_WEST&&d<turnoutEnd(tr)?tr.dir*tr.path.terminal:0;
+          const square=squareRequest(tr,s);
+          const movement=square&&square.room<0?square.arm:null;
           if(movement&&turnoutDirection&&movement!==turnoutDirection)continue;
           const p=pointAt(tr.path,s,tr.dir),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
           let clear=true;
@@ -486,16 +518,14 @@ const Trams = (() => {
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
       if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
+      const square=squareRequest(tr);
+      if(square){
+        tr.turnoutArrival??=clock;
+        square.arrival=tr.turnoutArrival;
+        turnout.push(square);
+      }else tr.turnoutArrival=null;
       if(tr.path.terminal){
-        const d=terminalDistance(tr),room=d-TERMINAL_LIMIT;
-        // Beyond the paired platform tracks, the two branches cross
-        // before separating onto Botev and the eastern approach.
-        const outbound=tr.dir===tr.path.terminal;
-        const entry=outbound?TURNOUT_WEST-d:d-turnoutEnd(tr);
-        if(entry<=.3&&(outbound?d<=turnoutEnd(tr):d>=TURNOUT_WEST)){
-          tr.turnoutArrival??=clock;
-          turnout.push({tr,arm:outbound?'out':'in',room:entry,arrival:tr.turnoutArrival});
-        }else tr.turnoutArrival=null;
+        const room=terminalDistance(tr)-TERMINAL_LIMIT;
         if(room<0||room<=.3&&tr.dir!==tr.path.terminal){
           tr.terminalArrival??=clock;
           terminal.push({tr,arm:tr.id,room,arrival:tr.terminalArrival});

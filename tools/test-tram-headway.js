@@ -304,3 +304,21 @@ for(const [a] of rows)for(const [,b] of rows)for(const p of a)for(const q of b){
  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q,.01),'Market curve contact '+[p.x,p.y]);
 }
 `)(assert);
+for(const reverse of [false,true])new Function('assert','reverse',prefix+code+`
+ const fleet=Trams.__fleet();
+ const pair=['TM27:0','TM23:0'].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0'));
+ for(const t of pair){
+  const block=t.path.square;
+  Object.assign(t,{s:block.low-.12,dir:1,bodySign:1,speed:.42,dwell:0,at:null,
+    parked:false,finishing:false,turnoutArrival:null,travelDistance:0});
+ }
+ fleet.splice(0,fleet.length,...(reverse?pair.slice().reverse():pair));
+ let waited=false;
+ for(let i=0;i<1000;i++){
+  Trams.update(.05);
+  const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+  if(a.clearanceBlocked||b.clearanceBlocked)waited=true;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'Macedonia merge overlap '+i);
+ }
+ assert(waited&&pair.every(t=>t.s>t.path.square.high),'Macedonia merge failed to clear');
+`)(assert,reverse);
