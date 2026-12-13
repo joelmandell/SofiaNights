@@ -159,7 +159,45 @@ for (const route of routes) {
       .sort((a, b) => b.count - a.count)
   });
 }
+// States are incoming edges. Node reachability alone would allow an
+// illegal turn, particularly for long vehicles and one-way approaches.
+function directedAccess(kind) {
+  const {allowed,legalTurn,boardEdge,reachesExit}=Drivers.__roundTest();
+  const states=graph.filter(e=>allowed(e,kind));
+  const links=new Map(),reverse=new Map(states.map(e=>[e,[]]));
+  const entries=[],exits=[],stubs=[],turnbacks=[];
+  let turns=0;
+  for(const e of states){
+    if(!e.round&&boardEdge(e.a)&&!boardEdge(e.b))entries.push(e);
+    if(boardEdge(e.b))exits.push(e);
+    const next=e.b.out.filter(q=>q!==e.twin&&legalTurn(e,q,kind));
+    if(!next.length&&!boardEdge(e.b)){
+      if(e.b.out.includes(e.twin)&&legalTurn(e,e.twin,kind)){
+        turnbacks.push(e.id);
+        next.push(e.twin);
+      }else stubs.push(e.id);
+    }
+    links.set(e,next);
+    turns+=next.length;
+    for(const q of next)reverse.get(q).push(e);
+  }
+  function visit(seeds,adjacency){
+    const reached=new Set(seeds);
+    for(const e of reached)for(const q of adjacency.get(e))reached.add(q);
+    return reached;
+  }
+  const inbound=visit(entries,links),outbound=visit(exits,reverse);
+  const trapped=[...inbound].filter(e=>!outbound.has(e));
+  for(const e of states)if(reachesExit(e,kind)!==outbound.has(e))throw Error("exit reachability mismatch "+kind+" "+e.id);
+  return {kind,edges:states.length,turns,entries:entries.length,exits:exits.length,
+    reachableFromEntry:inbound.size,canReachExit:outbound.size,
+    throughEdges:inbound.size-trapped.length,
+    entriesWithoutExit:entries.filter(e=>!outbound.has(e)).map(e=>e.id),
+    reachableWithoutExit:trapped.map(e=>e.id).sort(),
+    internalDeadEnds:stubs.sort(),turnbackOnly:turnbacks.sort()};
+}
 return {
+  directedAccess:['sedan','hatch','van','taxi','police','semi'].map(directedAccess),
   graph: {
     nodes: parent.size,
     directedEdges: graph.length,

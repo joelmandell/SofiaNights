@@ -4,6 +4,30 @@
 beta checkpoint and the unresolved gates. The published beta is a development
 snapshot, not a phase sign-off.
 
+## Directed boundary access, 13 December 2026
+
+Fetched main at 7a05e0a and phase3/living-traffic at 57cf5a4. The last
+published build was 3.28.0-beta.17 (71) from 2522b8a, with successful
+[release checks](https://github.com/joelmandell/SofiaNights/actions/runs/49105106858).
+The turnout work in f3e8046 follows that release.
+
+Run `node tools/audit-traffic-network.js` and inspect `directedAccess`.
+The audit follows incoming edges through the game's legal turns. Twin
+reversals are considered only when there is no forward option. It counts
+a possible path to the perimeter even if a queue currently blocks it.
+
+| Vehicle | Eligible edges | Turns | Entry edges | Entries without exit | Edges reachable from entry | Of those, no exit |
+|---|---:|---:|---:|---:|---:|---:|
+| Sedan, hatch, van, taxi, police (each) | 1766 | 2217 | 63 | 10 | 1480 | 177 |
+| Semi | 682 | 756 | 23 | 2 | 655 | 33 |
+
+The report includes stable edge IDs for the stranded branches. Entry counts
+precede body-length, lane and occupancy checks. The unedited map uses the
+bundled OSM geometry with unknown original date and lane metadata dated
+2026-12-09. Turn and width rules are simulation assumptions. Static
+reachability cannot establish swept clearance or a real-world restriction.
+A local vehicle can circulate inside a disconnected neighbourhood.
+
 ## Current static network identity/integrity audit (12 December 2026; partial)
 
 `Drivers.identityDiagnostics()` and `node tools/test-traffic-units.js` now

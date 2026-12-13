@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {prefix,code}=require('./traffic-fixture-harness');
-new Function('assert',prefix+code+`
+new Function('assert',prefix+code.replace('__busRoutes:', '__waitingGaps:requestWaitingBusGaps, __busRoutes:')+`
 Drivers.update(.001,null);
 const paths=new Set(Drivers.__busRoutes().flatMap(r=>[r,r.returnPath]).filter(Boolean));
 const vehicles=Drivers.buses.slice();
@@ -32,6 +32,21 @@ for(const r of paths){
   Drivers.__tickOfflineBus(.05,{g:{vt:red},networkTrams:[],nearPeds:()=>[]});
   assert.equal(b.s,stopLine,r.id+' moved on red');
   assert.equal(b.waitReason,"signal");
+  if(!passed){
+   const queue=b.signalQueue;
+   assert(queue&&queue.events[queue.index]===e);
+   const clear={nearPeds:()=>[],networkTrams:[]};
+   Drivers.__indexVehicles();
+   Drivers.__waitingGaps(clear,start);
+   assert(!Drivers.__junctionHeld(b,e.node),'fresh arrival preempted the queue');
+   queue.since-=16;
+   Drivers.__waitingGaps(clear,red);
+   assert(!Drivers.__junctionHeld(b,e.node),'aged queue preempted red');
+   Drivers.__waitingGaps({...clear,nearPeds:()=>[{state:'crossing',x:e.node.x,y:e.node.y}]},start);
+   assert(!Drivers.__junctionHeld(b,e.node),'aged queue preempted a crossing');
+   Drivers.__waitingGaps(clear,start);
+   assert(Drivers.__junctionHeld(b,e.node),'missed the next free green');
+  }
   const target=next.s+body;
   for(let j=0;j<640&&b.s<target;j++){
    Drivers.__tickOfflineBus(.05,{g:{vt:start+j*.05},networkTrams:[],nearPeds:()=>[]});

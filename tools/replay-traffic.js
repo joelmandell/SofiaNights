@@ -148,7 +148,7 @@ for(let step=0;step<seconds*20;step++){
  }
  if(step===0||(step+1)%20===0)sample();
 }
-const rail=[...railProgress.values()];
+const rail=[...railProgress.values()],diagnostics=Drivers.diagnostics();
 if(Object.values(railContacts).reduce((a,b)=>a+b,0)!==(totals['tram-tram']||0))throw Error('Rail contact accounting mismatch');
 const trips=[...busProgress.values()];
 const heldIds=new Set(longBusHolds.map(e=>e.id));
@@ -170,6 +170,6 @@ return {seconds,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),
  samples,offRoad,maxStuck,waitingSeconds,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,allWaits?undefined:10),
- throughput:Drivers.diagnostics().throughput};
+ recovery:diagnostics.recovery,throughput:diagnostics.throughput};
 `);
 console.log(JSON.stringify({seed,calendar:timed,...run(seconds,trace,allWaits)},null,2));

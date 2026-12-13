@@ -4,6 +4,26 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code+`
 Drivers.build();
 const kinds=new Set(),sides=new Set();
+const {edges,allowed,legalTurn,boardEdge}=Drivers.__roundTest();
+// Independent forward search from each boundary candidate. In particular
+// a legal twin cannot be used to dodge a compulsory forward movement.
+function escape(start,kind){
+ const seen=new Set([start]);
+ for(const e of seen){
+   if(boardEdge(e.b))return true;
+   const options=e.b.out.filter(q=>q!==e.twin&&legalTurn(e,q,kind));
+   if(!options.length&&e.b.out.includes(e.twin)&&legalTurn(e,e.twin,kind))options.push(e.twin);
+   for(const q of options)seen.add(q);
+ }
+ return false;
+}
+const stranded=new Map();
+for(const kind of ['sedan','hatch','van','taxi','police','semi']){
+ const entries=edges.filter(e=>boardEdge(e.a)&&!boardEdge(e.b)&&!e.round&&allowed(e,kind));
+ const blocked=new Set(entries.filter(e=>!escape(e,kind)));
+ assert(blocked.size>0&&blocked.size<entries.length,'need connected and disconnected approaches');
+ stranded.set(kind,blocked);
+}
 for(const entering of [true,false]){
  for(let i=0;i<2048;i++){
   const c=Drivers.__spawn(i,entering,{networkTrams:[]});
@@ -12,6 +32,7 @@ for(const entering of [true,false]){
   assert(p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID,c.id+' started off board '+JSON.stringify(p));
   assert(Drivers.__roadClear(c.kind,p.x,p.y,p.ang),'off road '+c.id);
   if(!entering)continue;
+  assert(!stranded.get(c.kind).has(c.e),'trapped admission '+c.e.id);
   if(i===1){
    assert.equal(c.e.id,"osm:695094195:segment:0:forward","lost the original north approach");
    assert(Math.abs(p.x-(c.e.a.x+c.e.dx*c.s-c.e.dy*c.off))<1e-8);
@@ -25,5 +46,43 @@ for(const entering of [true,false]){
 }
 assert.equal(sides.size,4);
 assert(kinds.size>=6);
+// A destination on a stranded branch must not drag an inbound vehicle
+// onto that branch, even after an unsuccessful planning attempt.
+const {nextEdge,reachesExit}=Drivers.__roundTest();
+for(const kind of ['sedan','hatch','van','taxi','police','semi']){
+ let tested=0;
+ for(const e of edges){
+   if(e.round||!reachesExit(e,kind)||boardEdge(e.b))continue;
+   const bad=e.b.out.find(q=>q!==e.twin&&legalTurn(e,q,kind)&&!reachesExit(q,kind));
+   if(!bad)continue;
+   const car={e,kind,goal:bad.b,seed:1,admittedAt:0};
+   const next=nextEdge(car);
+   assert(next&&reachesExit(next,kind),'selected stranded branch '+e.id);
+   assert(car.routeEdges.every(q=>reachesExit(q,kind)));
+   tested++;
+ }
+ assert(tested>0,'missing fork for '+kind);
+}
+// Close downstream exit cells, then restore them. The upstream edge
+// itself stays open while the set of possible exits changes.
+const g=new Game();
+Drivers.update(0,{g,networkTrams:[]});
+const candidates=edges.filter(e=>!e.closed&&boardEdge(e.a)&&!boardEdge(e.b)&&reachesExit(e,'sedan'));
+const barrier=[];
+for(const e of edges)if(boardEdge(e.b)){
+ for(let i=0;i<10;i++){
+   const x=Math.floor(e.b.x-e.dx*i*.05),y=Math.floor(e.b.y-e.dy*i*.05);
+   if(x<0||y<0||x>=GRID||y>=GRID||g.occ[g.idx(x,y)])continue;
+   barrier.push(g.idx(x,y));g.occ[g.idx(x,y)]=1;
+ }
+}
+g.roadRevision=(g.roadRevision||0)+1;
+Drivers.update(0,{g,networkTrams:[]});
+const cut=candidates.filter(e=>!e.closed&&!reachesExit(e,'sedan'));
+assert(cut.length,'exit cut did not propagate upstream');
+for(const i of barrier)g.occ[i]=0;
+g.roadRevision++;
+Drivers.update(0,{g,networkTrams:[]});
+assert(cut.every(e=>reachesExit(e,'sedan')),'restored exits remained unavailable');
 `)(assert);
 console.log('4096 initial and incoming poses inside the board on legal roads');

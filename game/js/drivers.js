@@ -1503,7 +1503,7 @@ const Drivers = (() => {
       const node=edge.b;
       for(const e of node.out){
         if(e.round||e===c.e||e===c.e.twin||e===edge.twin)continue;
-        if(legalTurn(edge,e,c.kind))exits.push(e);
+        if(legalTurn(edge,e,c.kind)&&(!reachesExit(entry,c.kind)||reachesExit(e,c.kind)))exits.push(e);
       }
       edge=node.out.find(e=>e.round&&e!==edge.twin&&legalTurn(edge,e,c.kind));
     }
@@ -1536,6 +1536,9 @@ const Drivers = (() => {
     routeStats.plans++;
     const goal=nodes.get(key([c.goal.x,c.goal.y])),start=c.e.b;
     if(!goal||goal===start)return [];
+    // A local destination may lie on a closed-ended branch. Through
+    // traffic entering at the boundary needs a route back out.
+    const preserveExit=c.admittedAt!=null&&reachesExit(c.e,c.kind);
     const heap=[],best=new Map([['start',0]]),startState={node:start,prev:c.e,via:null,parent:null,g:0,key:'start',f:Math.hypot(start.x-goal.x,start.y-goal.y)};
     const push=q=>{let i=heap.length;heap.push(q);while(i){const p=(i-1)>>1;if(heap[p].f<=q.f)break;heap[i]=heap[p];i=p;}heap[i]=q;};
     const pop=()=>{const q=heap[0],last=heap.pop();if(heap.length){let i=0;while(true){let k=i*2+1;if(k>=heap.length)break;if(k+1<heap.length&&heap[k+1].f<heap[k].f)k++;if(heap[k].f>=last.f)break;heap[i]=heap[k];i=k;}heap[i]=last;}return q;};
@@ -1545,6 +1548,7 @@ const Drivers = (() => {
       if(state.node===goal){finish=state;break;}
       for(const e of state.node.out){
         if(e===avoid||e===state.prev.twin||!legalTurn(state.prev,e,c.kind))continue;
+        if(preserveExit&&!reachesExit(e,c.kind))continue;
         const cost=state.g+e.len;if(cost>GRID*2)continue;
         const k=String(e.uid);if(cost>=(best.get(k)??Infinity))continue;
         best.set(k,cost);const h=Math.hypot(e.b.x-goal.x,e.b.y-goal.y);
@@ -1563,7 +1567,8 @@ const Drivers = (() => {
       c.goal=chooseDestination(here.x,here.y,(c.seed||0)+c.trip*65537);
       c.routeEdges=null;c.roundExit=null;c.routeMisses=0;c.retryRouteAt=0;
     }
-    if(c.routeEdges?.some(e=>e.closed)){
+    const preserveExit=reachesExit(c.e,c.kind);
+    if(c.routeEdges?.some(e=>e.closed||(c.admittedAt!=null&&preserveExit&&!reachesExit(e,c.kind)))){
       c.routeEdges=null;c.retryRouteAt=0;
     }
     if(c.goal&&c.routeEdges?.[0]?.a!==here&&clock>=(c.retryRouteAt||0)){
@@ -1591,7 +1596,7 @@ const Drivers = (() => {
       else if(!planned.round&&!c.e.round)c.roundExit=null;
       return planned;
     }
-    const opts=here.out.filter(e=>e!==back&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
+    const opts=here.out.filter(e=>e!==back&&(!preserveExit||reachesExit(e,c.kind))&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
     // A legal U-turn is preferable to a teleport at a two-way dead end.
     if(!opts.length)return here.out.includes(back)&&legalTurn(c.e,back,c.kind)?back:null;
     c.choice=(c.choice||0)+1;const want=hashUnit((c.seed||0)+c.choice*7919);let best=null,bestScore=-Infinity;
@@ -1627,6 +1632,24 @@ const Drivers = (() => {
     }
     return connections===2*(seen.size-1)?seen:null;
   }
+  // Reverse reachability is over directed edges, since arriving from a
+  // different approach changes the legal turns. Only allow a U-turn when
+  // the normal route fallback would have no forward continuation.
+  const exitAccess=new Map();
+  function reachesExit(edge,kind){
+    // Even a two-way dead end tests this body's turn clearance.
+    if(!exitAccess.has(kind)){
+      const reached=new Set();
+      for(const e of edges)if(boardEdge(e.b)&&allowed(e,kind))reached.add(e);
+      for(const next of reached)for(const prev of next.a.incoming){
+        if(reached.has(prev)||!allowed(prev,kind)||!legalTurn(prev,next,kind))continue;
+        if(prev.twin===next&&next.a.out.some(e=>e!==next&&legalTurn(prev,e,kind)))continue;
+        reached.add(prev);
+      }
+      exitAccess.set(kind,reached);
+    }
+    return exitAccess.get(kind).has(edge);
+  }
   function spawn(i,entering=false,R=null) {
     build();
     const source=entering?entryEdges:edges;
@@ -1638,6 +1661,7 @@ const Drivers = (() => {
     for(let k=0;k<Math.min(source.length,64);k++){
       const q=source[Math.floor(hashUnit(seed+k*17)*source.length)];
       if(q.round||!allowed(q,kind)||q.len<(kind==='semi'?.65:.25)||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
+      if(entering&&!reachesExit(q,kind))continue;
       const body=VehicleGeometry.size(kind).l;
       let l=laneOffset(q,null,kind);
       let pos=entering?body+.025:hashUnit(seed+k*31)*q.len;
@@ -1938,6 +1962,7 @@ const Drivers = (() => {
     const networkChanged=world!==g||roadRev!==worldRoadRevision;
     world=g;worldSignature=sig;worldRoadRevision=roadRev;
     customTurnChecks=new Map();
+    exitAccess.clear();
     if(networkChanged)refreshCustomRoads(g);
     for(const e of edges){
       if(e.custom&&!e.painted)continue;
@@ -2003,6 +2028,7 @@ const Drivers = (() => {
     c.nextDetourAt=clock+5;
     const e=c.e;
     for(const next of e.b.out){
+      if(reachesExit(e,c.kind)&&!reachesExit(next,c.kind))continue;
       if(next===c.next||next===e.twin||next.round||!legalTurn(e,next,c.kind)||!paintedTurnFits(e,next,c.kind))continue;
       const lane=laneOffset(next,c.lane,c.kind);
       if((byEdge.get(next)||[]).some(q=>sharesStrip(c.kind,lane.idx,lane.off,q)&&q.s<gapFor(c.kind,q.kind)+.12))continue;
@@ -2091,6 +2117,19 @@ const Drivers = (() => {
     car.nextParkingAt=clock+70;
     return true;
   }
+  function requestWaitingBusGaps(R,t){
+    // After a complete signal cycle, let a queued service request
+    // the next available gap before newly arriving cars. The same
+    // reservations, downstream space and rail checks still apply.
+    for(const b of buses){
+      const wait=b.signalQueue;
+      if(!wait||clock-wait.since<SIGNAL_CYCLE||b.retired||b.dir!==1||b.wait>0||
+         b.r!==wait.path||wait.events!==busJunctionEvents(b.r)||Math.abs(b.s-wait.s)>1e-6||!vehicleIndex.has(b))continue;
+      const event=wait.events[wait.index];
+      if(!phase(event.sig,event.dx,event.dy,t).green)continue;
+      reserveBusApproach(b,wait.events,wait.index,VehicleGeometry.size(b.kind).l,R,t);
+    }
+  }
   function update(dt,R) {
     build();
     refreshWorld(R&&R.g);
@@ -2127,6 +2166,7 @@ const Drivers = (() => {
         if(Math.abs(e.s-b.s-body-Math.max(.045,e.setback||0,railSetback(e)))>1e-6)continue;
         reserveBusApproach(b,events,i,body,R,t);
       }
+      requestWaitingBusGaps(R,t);
       const byEdge=new Map();
       for(const c of fleet){
         if(!byEdge.has(c.e))byEdge.set(c.e,[]);
@@ -3757,6 +3797,8 @@ const Drivers = (() => {
     const represented=representedBusServices(liveRoadTransit());
     for(let i=0;i<buses.length;i++){
       const b=buses[i];
+      const previousQueue=b.signalQueue;
+      b.signalQueue=null;
       b.waitReason=null;
       b.turn=busTurnIntent(b);b.blink=b.turn?(clock*2%1):0;b.braking=false;
       const covered=represented.has(b.id)&&!hasPassengerActivity(b);
@@ -3891,6 +3933,11 @@ const Drivers = (() => {
           const red=event.sig&&mustStopSignal(event.sig,event.dx*b.dir,event.dy*b.dir,t,b.v,d);
           if(red||(!covered&&!reserveBusApproach(b,junctionEvents,eventIndex,body,R,t))){
             b.waitReason=red?'signal':b.approachBlock||'junction';
+            if(!covered&&event.sig&&b.dir===1&&Math.abs(d)<1e-6){
+              b.signalQueue=previousQueue?.events===junctionEvents&&previousQueue.index===eventIndex&&
+                previousQueue.path===b.r&&Math.abs(previousQueue.s-b.s)<1e-6?previousQueue:
+                {since:clock,events:junctionEvents,index:eventIndex,path:b.r,s:b.s};
+            }
             if(event.splitLight&&b.approachBlock==='rail-crossing'&&b.missedRail!==event.splitLight){
               b.missedRail=event.splitLight;b.railWaitStart=clock;
             }
