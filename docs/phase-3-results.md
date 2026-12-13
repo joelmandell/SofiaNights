@@ -1765,3 +1765,15 @@ car/tram 3421 to 3418, bus/tram 601 to 596, tram/tram 2935 to 2937.
 Repeated contacts count multiple times. Junctions cleared 8763 to
 8766, queued cars 203 to 205, departures unchanged at 1473. No
 off-road samples. Line 5 still waited over one minute.
+
+### Traffic diagnostics by line
+
+The diagnostics dialog samples the current fleet on demand. The distance
+to a feed position measures display separation, not location accuracy.
+The road check covers active simulated road vehicles. Mixed feed states
+are covered in test-traffic-units. All 110 Node contracts passed.
+Focused Chromium checks at 360 × 760 verified English and Bulgarian,
+a 16-second cycle and line totals matching 237 simulated vehicles offline.
+Reviewed both tables and summaries in dist/trafficDiag/final. The longer
+visual run exited 143 after 09-dense-walking-landscape, before reload.
+No full visual pass claimed.

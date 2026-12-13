@@ -176,9 +176,10 @@ const Drivers = (() => {
       q.n.signal=s;signals.push(s);
     }
   }
+  const SIGNAL_CYCLE=16;
   function signalProgress(signal,dx,dy,t) {
     const offset=Math.abs(dx*signal.dx+dy*signal.dy)>.707?0:.5;
-    return (((t+signal.offset)/16+offset)%1+1)%1;
+    return (((t+signal.offset)/SIGNAL_CYCLE+offset)%1+1)%1;
   }
   function phase(signal,dx,dy,t) {
     const p=signalProgress(signal,dx,dy,t);
@@ -1710,10 +1711,47 @@ const Drivers = (() => {
     }
     return {active,queued,signals,yielding};
   }
+  // Sample on demand only. Distance to the latest observation includes
+  // intentional playback lag and does not measure real-world accuracy.
+  function trafficDiagnostics(trams,now=Date.now()){
+    const cars=trafficSnapshot(),road={checked:0,offRoad:0,invalid:0};
+    const transit={live:0,stale:0,sim:0,held:0,oldestSeconds:null,maxPlaybackMetres:null};
+    const check=(kind,p)=>{
+      if(![p.x,p.y,p.ang].every(Number.isFinite)){road.invalid++;return;}
+      road.checked++;
+      if(!roadClear(kind,p.x,p.y,p.ang))road.offRoad++;
+    };
+    for(const c of fleet)if(!c.parking&&!c.retiring)check(c.kind,place(c));
+    const routes=new Map();
+    const reservations={vehicles:junctionOwners.size-activePedestrianClaims,pedestrians:activePedestrianClaims};
+    let boarders=0;
+    const observe=(p,kind)=>{
+      const num=String(p.num??'—'),key=kind+'|'+num;
+      let line=routes.get(key);
+      if(!line){line={kind,num,live:0,stale:0,sim:0};routes.set(key,line);}
+      line[p.source==='live'||p.source==='stale'?p.source:'sim']++;
+      if(p.source!=='live'&&p.source!=='stale'){transit.sim++;return;}
+      transit[p.source]++;
+      if(p.transitionBlocked)transit.held++;
+      if(Number.isFinite(p.observedAt))transit.oldestSeconds=Math.max(transit.oldestSeconds??0,(now-p.observedAt)/1000);
+      if([p.x,p.y,p.reportedX,p.reportedY].every(Number.isFinite)){
+        const metres=WorldScale.toMetres(Math.hypot(p.x-p.reportedX,p.y-p.reportedY));
+        transit.maxPlaybackMetres=Math.max(transit.maxPlaybackMetres??0,metres);
+      }
+    };
+    for(const b of visibleBuses()){
+      observe(b,b.kind==='trolleybus'?'trolleybus':'bus');
+      for(const p of b.boarders||[])if(p.boarding&&!p.gone&&(p.state!=='inside'||p.stationTrip?.phase==='door'))boarders++;
+      if(b.source!=='live'&&b.source!=='stale')check(b.kind,placeBus(b));
+    }
+    for(const tram of trams)observe(tram,'tram');
+    return {cars,road,transit,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
+      a.kind.localeCompare(b.kind)||a.num.localeCompare(b.num,'en',{numeric:true}))};
+  }
   function diagnostics(){
     const visible=visibleBuses(),live=visible.filter(b=>b.source==='live').length,stale=visible.filter(b=>b.source==='stale').length,sim=visible.length-live-stale;
     const stuck=fleet.filter(c=>(c.stuck||0)>0),t={green:0,amber:0,red:0};
-    for(const s of signals){const p=phase(s,s.dx,s.dy,clock);t[p.green?'green':p.amber?'amber':'red']++;}
+    for(const s of signals){const p=phase(s,s.dx,s.dy,Number.isFinite(world?.vt)?world.vt:clock);t[p.green?'green':p.amber?'amber':'red']++;}
     const parked=fleet.filter(c=>c.parking?.phase==='parked').length;
     const queuedCars=fleet.filter(c=>c.stuck>.5&&!c.parking&&c.waitReason).length;
     const busWaits={};
@@ -1731,7 +1769,7 @@ const Drivers = (() => {
       routing:{...routeStats},
       stoppedCars:fleet.filter(c=>(c.speed||0)<.02).length,stuckCars:stuck.length,
       maxStuck:stuck.reduce((m,c)=>Math.max(m,c.stuck||0),0),busDwell:visible.filter(b=>b.source!=='live'&&b.source!=='stale'&&b.wait>0&&busOpacity(b)>0).length,
-      signals:{...t},signalSource:signalSource.kind};
+      signalCycleSeconds:SIGNAL_CYCLE,signals:{...t},signalSource:signalSource.kind};
   }
   function identityDiagnostics(){
     if(!edges)build();
@@ -4100,7 +4138,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, trafficSnapshot, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, trafficSnapshot, trafficDiagnostics, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },

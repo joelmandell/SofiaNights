@@ -404,6 +404,37 @@ async def run(out, baseline):
               __sn.renderer.centerOn(48,48);
             }""")
             await capture('10-dense-reloaded','#game')
+            # Run after the save comparison so diagnostics never affect the fixture.
+            await pg.set_viewport_size({'width':360,'height':760})
+            for language in ('en','bg'):
+                info=await pg.evaluate("""lang=>{
+                  LANG=lang;
+                  __sn.UI.openDiag();
+                  const modal=document.querySelector('.modal-back:last-child .modal');
+                  const row=key=>[...modal.querySelectorAll('b')].find(e=>e.textContent===T(key)).parentNode;
+                  const sources=row('diag_transit_sources');
+                  sources.scrollIntoView({block:'start'});
+                  return {sources:sources.querySelector('span').textContent,
+                    cycle:row('diag_cycle').querySelector('span').textContent,
+                    overflow:modal.scrollWidth-modal.clientWidth};
+                }""",language)
+                assert info['overflow']<=1 and info['cycle']=='16', info
+                counts=[int(n) for n in info['sources'].split('/')]
+                assert counts[:2]==[0,0] and counts[2]>0, info
+                await pg.screenshot(path=str(out/f'phase3-diagnostics-{language}.png'))
+                totals=await pg.evaluate("""()=>{
+                  const modal=document.querySelector('.modal-back:last-child .modal');
+                  modal.querySelector('.diag-lines summary').click();
+                  modal.scrollTop=0;
+                  if(modal.scrollWidth>modal.clientWidth+1)throw Error('route table overflow');
+                  const totals=[0,0,0];
+                  for(const tr of modal.querySelectorAll('.diag-lines tbody tr'))
+                    [...tr.querySelectorAll('td')].forEach((td,i)=>totals[i]+=Number(td.textContent));
+                  return totals;
+                }""")
+                assert totals==counts, (totals,counts)
+                await pg.screenshot(path=str(out/f'phase3-lines-{language}.png'))
+                await pg.evaluate("document.querySelector('.modal-back:last-child .m-close').click()")
             assert not report['errors'],report['errors']
             await browser.close()
     finally:

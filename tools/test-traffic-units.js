@@ -35,6 +35,44 @@ assert(busRows.length>0&&busRows.every(row=>Number.isFinite(row.v)&&row.v>0&&row
 const busMetresPerSecond=WorldScale.toMetres(busRows[0].v);
 assert(busMetresPerSecond>0&&busMetresPerSecond<50,
   'bus tile/s to m/s conversion escaped the supported plausibility bounds');
+const state=()=>JSON.stringify([game.vt,game.t,Drivers.fleet.map(c=>[c.id,c.s,c.distance]),busRows.map(b=>[b.id,b.s,b.distance,b.wait])]);
+const before=state(),offline=Drivers.trafficDiagnostics([],100000);
+assert(offline.transit.live===0&&offline.transit.stale===0&&offline.transit.sim===Drivers.visibleBuses.length,
+  'offline source counts');
+assert(offline.transit.maxPlaybackMetres===null&&offline.transit.oldestSeconds===null,'missing observations shown as zero');
+assert(offline.road.checked===offline.cars.active+offline.transit.sim&&!offline.road.invalid&&!offline.road.offRoad,
+  'simulated vehicle footprint sample');
+const mixed=Drivers.trafficDiagnostics([
+ {source:'live',num:'9',observedAt:98000,x:1,y:2,reportedX:4,reportedY:6},
+ {source:'stale',num:'9',observedAt:4000,transitionBlocked:true,x:0,y:0},
+ {source:'sim',num:'9'}],100000);
+assert(mixed.transit.live===1&&mixed.transit.stale===1&&mixed.transit.sim===offline.transit.sim+1,
+  'mixed source counts');
+assert(mixed.transit.held===1&&mixed.transit.oldestSeconds===96&&mixed.transit.maxPlaybackMetres===125,
+  'held count, observation age and tile to metre conversion');
+const nine=mixed.routes.find(r=>r.kind==='tram'&&r.num==='9');
+assert(nine.live===1&&nine.stale===1&&nine.sim===1,'tram source counts by line');
+for(const source of ['live','stale','sim'])assert(mixed.routes.reduce((sum,r)=>sum+r[source],0)===mixed.transit[source],'line counts disagree with fleet');
+const claimant={distance:0},node={x:1,y:1};
+assert(Drivers.__claimJunction(claimant,node,1),'fixture junction');
+const saved=busRows[0].boarders;
+busRows[0].boarders=[{boarding:true},{boarding:true,gone:true},{boarding:true,state:'inside'}];
+const occupied=Drivers.trafficDiagnostics([],100000);
+assert(occupied.reservations.vehicles===offline.reservations.vehicles+1&&occupied.boarders===1,'active claims or boarders missing');
+busRows[0].boarders=saved;
+Drivers.__releaseJunction(claimant);
+assert(state()===before,'diagnostics advanced traffic or time');
+assert(Drivers.diagnostics().signalCycleSeconds===16,'simulated signal period');
+const offRoad={kind:'sedan',s:0,off:0,e:{a:{x:1,y:1},dx:1,dy:0,len:1,road:{}}};
+Drivers.fleet.push(offRoad,{...offRoad,s:NaN});
+const invalid=Drivers.trafficDiagnostics([],100000);
+Drivers.fleet.splice(-2);
+assert(invalid.road.invalid===1&&invalid.road.offRoad===1,'invalid and off-road poses must be reported separately');
+const signalGame=new Game();signalGame.vt=7.65;
+Drivers.update(.05,{...renderFixture,g:signalGame});
+const counts=Drivers.diagnostics().signals;
+const green=Drivers.signals.filter(s=>Drivers.phase(s,s.dx,s.dy,signalGame.vt).green).length;
+assert(counts.green===green&&counts.green+counts.amber+counts.red===Drivers.signals.length,'diagnostics disagree with signal controllers');
 return {metresPerTile:WorldScale.metresPerTile,tileMetreRoundTrip:true,networkIdentityCounts:identities,
   vehicleHalfExtents:{bus:{length:bus.l,width:bus.w},tram:{length:tram.l,width:tram.w}},
   visualSeconds:game.vt,gameCalendarSeconds:game.t-turnTime,turnSeconds:TURN_SEC,

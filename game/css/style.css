@@ -605,3 +605,10 @@ body.first-person #rival-chip,body.first-person #start-pin,body.first-person #co
   .weather-chip{right:calc(64px + env(safe-area-inset-right,0px))}
   .steps-chip{top:calc(176px + var(--safe-t))}
 }
+
+.diag-lines{margin-bottom:10px;border-radius:12px;background:rgba(251,243,228,.07)}
+.diag-lines summary{padding:13px 10px;color:var(--gold);cursor:pointer;font-weight:800}
+.diag-lines table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.diag-lines th,.diag-lines td{padding:6px 3px;text-align:right;border-top:1px solid #ffffff18}
+.diag-lines th:first-child{text-align:left;padding-left:9px;overflow-wrap:anywhere}
+.diag-lines tr>:last-child{padding-right:9px}
