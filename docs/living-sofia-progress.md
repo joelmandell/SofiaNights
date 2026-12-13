@@ -7824,3 +7824,14 @@ dist/botevTruck/fork.trace shows semi car:112 advances to s=.004
 on way 554835481 segment 0 reverse before detecting the coach.
 Next check the current versus outgoing tangent at segment 1 end.
 Phase 3 open. No main integration or release.
+
+### Following across bends · 04fbe80
+
+110/110 local Node contracts passed. Reviewed Chromium
+dist/followBend/view.jpg. Four seeded 300s replays removed 37
+truck/coach samples at (34,28). See phase-3-results.md.
+Seed 1 dist/followBend/taxi79.trace shows route 79 departing the bay
+at s=9.990 with car:75 alongside. Bus y goes 20.205 to 20.324 while
+longitudinally blocked at 226–227s. Guard lateral bay departure.
+Use full service ID because 78 shares shape 1yckbqu.
+Phase 3 open. No main integration or release.
