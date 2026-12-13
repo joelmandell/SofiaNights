@@ -7571,3 +7571,12 @@ but two later contacts remain near (8,22) and the next signal can
 still strand cars on rails. Of 3757 tram/tram samples, 2991 involved
 opposing trams. Investigate TM55 shorter variants at (21,39).
 No phase signoff or release.
+
+### Phase 3 · 44aaa69 · Vitosha platform
+All eleven paths now covered by opposing platform and join tests.
+All 110 local contracts passed (16 then 94 resumed). Reviewed six
+Chromium frames with TM58 and TM55. Four 300s central39 replays
+reduced opposing platform samples 332 to zero and citywide tram/tram
+3757 to 3271. Other contact increases and evidence in phase-3-results.md.
+Next investigate eastern turnout around (25,39.5), with raw TM33/34
+approaches from the north and the Garibaldi taper. Phase remains open.
