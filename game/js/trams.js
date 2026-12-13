@@ -683,11 +683,14 @@ const Trams = (() => {
       const stopS=routeStops.length===1?routeStops[0].s:match.stop.s;
       const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
       let direction=details?.dir;
+      if(tr.transitionBlocked){
+        eta.push({num:tr.num,seconds:null,live,stale,uncertain:true,observedAt:tr.observedAt});continue;
+      }
       if(!knownPath){
         const angle=tr.etaBearing*Math.PI/180;
         const dot=tr.etaBearing===undefined?tr.dx*heading.dx+tr.dy*heading.dy:
           Number.isFinite(tr.etaBearing)?Math.sin(angle)*heading.dx-Math.cos(angle)*heading.dy:0;
-        if(tr.transitionBlocked||!Number.isFinite(dot)||Math.abs(dot)<.15||match.car.d>.42){
+        if(!Number.isFinite(dot)||Math.abs(dot)<.15||match.car.d>.42){
           eta.push({num:tr.num,seconds:null,live,stale,observedAt:tr.observedAt});continue;
         }
         direction=dot>0?1:-1;

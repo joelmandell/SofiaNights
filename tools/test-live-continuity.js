@@ -28,6 +28,11 @@ for(const seconds of [20,40,60,80]){
   const t=jumpAt+seconds*1000;
   L.apply(snap([bus(id,35,t)]),t);
   const still=L.list('bus',t).find(x=>x.id===id);
+  assert.equal(still.observedAt,base);
+  assert.equal(still.reportedAt,t);
+  assert.equal(L.status(t).held,1);
+  assert.equal(L.status(t).buses,0);
+  assert.equal(L.status(t).source,'held');
   assert(still&&Math.abs(still.x-1)<.01,'repeated jump snapped or reset its hold');
 }
 assert(!L.list('bus',jumpAt+90_001).some(x=>x.id===id),'held actor remained rendered after bounded transition timeout');

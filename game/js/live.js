@@ -328,16 +328,16 @@ const SofiaLive = {
       heading=a.bearing+Math.atan2(Math.sin((v.bearing-a.bearing)*Math.PI/180),Math.cos((v.bearing-a.bearing)*Math.PI/180))*180/Math.PI*k;
     }
     const rad=heading*Math.PI/180,dx=Math.sin(rad),dy=-Math.cos(rad);
-    const pose=track.hold?{...v,...a,observedAt:v.observedAt,source:'live'}:v;
+    const pose=track.hold?{...v,...a,source:'live'}:v;
     // During matched movement the rendered location can still be before
     // a bend that the newest observation has already passed.
-    const etaBearing=f<1&&track.motion?.distance>=.025&&Number.isFinite(v.etaBearing)?heading:v.etaBearing;
+    const etaBearing=track.hold?a.etaBearing:f<1&&track.motion?.distance>=.025&&Number.isFinite(v.etaBearing)?heading:v.etaBearing;
     // Integrate the displayed arc, never a GPS correction or elapsed
     // wall time. A replacement track starts at the last sampled phase.
     const travelled=track.hold?0:track.motion?track.motion.distance*u:Math.hypot(x-a.x,y-a.y);
     const wheelDistance=(a.wheelDistance||0)+travelled;
     const result={...pose,x,y,bearing:heading,etaBearing,wheelDistance,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
-      reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
+      reportedAt:v.observedAt,reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
       // Lamp state is inferred from playback, not a reported brake switch.
       braking:!!(track.hold?a.braking:v.stopped),
       wait:track.hold||v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
@@ -547,7 +547,7 @@ const SofiaLive = {
         const inBoard=p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID;
         const makeShown=()=>{
           const alpha=1;
-          return {...p,source:isStale?'stale':'live',live:!isStale,stale:isStale,observedAt:t.row.observedAt,
+          return {...p,source:isStale?'stale':'live',live:!isStale,stale:isStale,
             sweepFrom:this.framePrevious.get(p.id)||null,handoffOpacity:alpha,handoffPhase:isStale?'to-sim':h&&h.phase==='toLive'?'to-live':'active'};
         };
         if(!inBoard||!this.canPresent(makeShown(),t.from)){
@@ -662,17 +662,19 @@ const SofiaLive = {
   },
   unbase64(s){const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;},
   emit(){if(typeof this.onChange==='function')this.onChange();},
-  status(){
-    const a=this.list(),current=a.filter(v=>v.source==='live'),stale=a.filter(v=>v.source==='stale');
-    const trams=a.filter(v=>v.kind==='tram').length,buses=a.filter(v=>v.kind==='bus').length,trolleybuses=a.filter(v=>v.kind==='trolleybus').length;
+  status(now=Date.now()){
+    const a=this.list(undefined,now),held=a.filter(v=>v.transitionBlocked);
+    const current=a.filter(v=>!v.transitionBlocked&&v.source==='live');
+    const stale=a.filter(v=>!v.transitionBlocked&&v.source==='stale');
+    const trams=current.filter(v=>v.kind==='tram').length,buses=current.filter(v=>v.kind==='bus').length,trolleybuses=current.filter(v=>v.kind==='trolleybus').length;
     const tramLive=current.some(v=>v.kind==='tram'),busLive=current.some(v=>v.kind==='bus'),trolleybusLive=current.some(v=>v.kind==='trolleybus');
     const anyLive=tramLive||busLive||trolleybusLive,allLive=tramLive&&busLive&&trolleybusLive;
     const simBuses=typeof Drivers!=='undefined'&&Drivers.visibleBuses.some(v=>v.source!=='live'&&v.source!=='stale');
     const staleBuses=typeof Drivers!=='undefined'&&Drivers.visibleBuses.some(v=>v.source==='stale');
     const simTrams=typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='sim');
     const staleTrams=typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='stale');
-    const mixed=!allLive||simBuses||simTrams||staleBuses||staleTrams;
-    return {on:!!this.timer,source:anyLive?(mixed?'mixed':'live'):stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,stale:stale.length,
+    const mixed=held.length||stale.length||!allLive||simBuses||simTrams||staleBuses||staleTrams;
+    return {on:!!this.timer,source:anyLive?(mixed?'mixed':'live'):held.length?'held':stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,held:held.length,stale:stale.length,
       tramLive,busLive,trolleybusLive,roadLive:busLive||trolleybusLive,at:this.at,feedAt:this.feedAt,missingTimes:this.missingTimes||0,via:this.via,error:this.error,attrib:this.ATTRIB};
   }
 };

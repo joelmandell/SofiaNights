@@ -6,15 +6,15 @@
 /* Arrival times are estimates in both modes. Keep the source explicit and
    round calculations to five seconds to avoid false precision. */
 function transitEtaRow(e) {
-  const valid = Number.isFinite(e.seconds) && e.seconds >= 0;
+  const valid = !e.uncertain && Number.isFinite(e.seconds) && e.seconds >= 0;
   const rounded = valid ? (e.seconds === 0 ? 0 : Math.ceil(e.seconds / 5) * 5) : null;
   const time = valid ? (rounded < 60 ? rounded + ' s' : Math.ceil(rounded / 60) + ' min') : T('transit_eta_unavailable');
   const age=(e.live||e.stale)&&Number.isFinite(e.observedAt)?
     ' · '+T('transit_fix_age',{n:Math.max(0,Math.floor((Date.now()-e.observedAt)/1000))}):'';
-  const source = T(e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
+  const source = T(e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  const direction=e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):T('transit_unknown_direction');
+  const direction=!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):T('transit_unknown_direction');
   const line = `${T('trams_line')} ${escape(e.num)}`;
   return `<div class="tram-stop" role="group" aria-label="${line}, ${direction}, ${source}, ${about}"><span><strong>${line}</strong> · ${direction}<small>${source}</small></span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
 }
@@ -128,11 +128,11 @@ const UI = {
     chip.hidden = false;
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
-    const label=live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):stale?T('trams_stale'):T('trams_sim');
+    const label=live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):st.held?T('transit_held'):stale?T('trams_stale'):T('trams_sim');
     const count=Trams.list().length+Drivers.visibleBuses.length;
     const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
     if(chip.innerHTML!==html)chip.innerHTML=html;
-    chip.setAttribute('aria-label',label+' '+count);
+    chip.setAttribute('aria-label',label+' '+count+(st.held?', '+T('transit_held_note',{n:st.held}):''));
   },
 
   openCitizenActivity() {
@@ -206,7 +206,8 @@ const UI = {
       return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
     }).join('');
     const feedAge=st.feedAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):T('transit_unknown_age');
-    const head=(live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:`<div class="wx-status">${T('trams_sim_note')}</div>`)+
+    const head=(live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:st.held?'':`<div class="wx-status">${T('trams_sim_note')}</div>`)+
+      (st.held?`<div class="m-sub">${T('transit_held_note',{n:st.held})}</div>`:'')+
       (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
     const toggle=Sofia3D.firstPerson?'':`<button class="traffic-toggle" aria-pressed="${!!this.showTraffic}">${T(this.showTraffic?'traffic_hide':'traffic_show')}</button>`;
     this.modal({

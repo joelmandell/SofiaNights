@@ -28,6 +28,8 @@ for(const lang of ['en','bg']){
   for(const key of ['transit_sim_estimate','transit_live_estimate','transit_stale_estimate','trams_stale','trams_stale_note','transit_about','transit_eta_unavailable'])
     assert(T(key)!==key,`${lang} missing ${key}`);
   const make=vm.runInNewContext(`(${fn})`,{T});
+  const held=make({num:'12',seconds:12,live:true,uncertain:true,nextStop:'Rejected'});
+  assert(held.includes(T('transit_held'))&&held.includes(T('transit_eta_unavailable'))&&!held.includes('Rejected')&&!held.includes(T('transit_live_estimate')),'untrusted ETA or direction');
   const simulated=make({num:'12',seconds:12,live:false});
   assert(simulated.includes(T('transit_sim_estimate'))&&simulated.includes(T('transit_about',{time:'15 s'})),`${lang} simulated ETA is unlabeled or falsely precise: ${simulated}`);
   assert(simulated.includes('role="group"')&&simulated.includes('aria-label='),`${lang} simulated row lacks accessible group label`);
@@ -73,6 +75,8 @@ for(const lang of ['en','bg']){
   assert(inspect('trolleybus',stop,peds,buses).includes(T('transit_queue',{n:0})),'wrong mode');
   assert(inspect('tram',stop,peds,buses).includes(T('transit_queue_unknown')),'untracked riders shown as zero');
   const make=vm.runInNewContext(`(${fn})`,{T});
+  const held=make({num:'12',seconds:12,live:true,uncertain:true,nextStop:'Rejected'});
+  assert(held.includes(T('transit_held'))&&held.includes(T('transit_eta_unavailable'))&&!held.includes('Rejected')&&!held.includes(T('transit_live_estimate')),'untrusted ETA or direction');
   const row=make({num:'20',seconds:25,nextStop:'A & B <img>'});
   assert(row.includes('A &amp; B &lt;img&gt;')&&!row.includes('<img>'),'unsafe stop label');
   assert(make({num:1,stale:true}).includes(T('transit_unknown_direction')),'missing unknown direction');
