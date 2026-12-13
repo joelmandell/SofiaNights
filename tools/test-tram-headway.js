@@ -186,3 +186,55 @@ for(const t of trains)for(const sign of [-1,1]){
  }
 }
 `)(assert);
+
+// A short service reversing at Botev must keep the shared track until
+// its rear clears. Through traffic waiting at either end must resume.
+new Function('assert',prefix+code+`
+const fleet=Trams.__fleet();
+const trains=['TM22:1','TM20:0','TM56:1'].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0'));
+const [turn,east,west]=trains;
+for(const reverse of [false,true]){
+ for(const tr of trains){
+   const {origin,sign,low,high}=tr.path.botev;
+   const s=tr===turn?tr.path.endS-.6:origin+sign*(tr===east?low-.12:high+.12);
+   Object.assign(tr,{s,dir:1,bodySign:1,speed:.42,dwell:0,at:null,botevArrival:null});
+ }
+ fleet.splice(0,fleet.length,...(reverse?trains.slice().reverse():trains));
+ let held=0;
+ const cleared=new Set();
+ for(let i=0;i<4600;i++){
+   Trams.update(.05);
+   const poses=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+   for(let j=0;j<poses.length;j++)for(let k=0;k<j;k++)
+     assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',poses[j],'tram',poses[k],.01),'Botev conflict '+i);
+   if(east.clearanceBlocked&&west.clearanceBlocked)held++;
+   for(const tr of trains){
+     const {origin,sign,low,high}=tr.path.botev;
+     const at=(tr.s-origin)*sign;
+     if(tr===west?at<low:at>high)cleared.add(tr);
+   }
+   if(cleared.size===3)break;
+ }
+ assert(held>10&&turn.dir===-1);
+ assert.equal(cleared.size,3,'Botev queue failed to clear');
+}
+`)(assert);
+
+// Outside the shared section opposing services may pass simultaneously.
+// Sweep both the split and unsplit shapes through Women's Market.
+new Function('assert',prefix+code+`
+const paths=Trams.routes.filter(r=>['TM20','TM22','TM56'].includes(r.id)).flatMap(r=>r.paths);
+assert.equal(paths.length,6);
+const rows=paths.map(path=>[-1,1].map(dir=>{
+ const {origin,sign,high}=path.botev,list=[];
+ for(let s=high;s<5;s+=.05){
+   const p=Trams.__pointAt(path,origin+s*sign,sign*dir);
+   list.push({...p,ang:Math.atan2(p.dy,p.dx)});
+ }
+ return list;
+}));
+for(const [a] of rows)for(const [,b] of rows)for(const p of a)for(const q of b){
+ if(Math.abs(p.x-q.x)>1.4)continue;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q,.01),'Market curve contact '+[p.x,p.y]);
+}
+`)(assert);

@@ -1128,6 +1128,47 @@ const RailGeometry = (() => {
               u*u*u*y+3*u*u*t*(y-r)+3*u*t*t*(b[1]+.17*r)+t*t*t*b[1]];
     },.19);
   }
+  // Hristo Botev platform west of Women's Market. The two through
+  // shapes and the short turn share the same directional tracks.
+  function botevPlatform(){
+    const a=[7.75,15.75],b=[9.25,16],c=[8.75,15.75],d=[12.75,16.75],end=[13.25,16.75];
+    const e=[17,13],f=[16.25,13.25],g=[13,16.75];
+    const chains=[[[0,13.75],a,b,d,end,[13.5,16.5],[16.5,13.25],e],
+      [[0,13.5625],c,[10,16],d,[13.5,16.25],f,[16.75,13],e],
+      [a,b,[12.25,16.75],g,end,f,[16.75,13.25],e],
+      [c,b,[12.25,16.5],g,[13.25,16.5],f,[16.5,13],e]];
+    const parts=new Map(),edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e]));
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=edges.get(key);
+      if(!e||paired.has(key))return;
+      parts.set(key,{p,q,e});
+    }
+    const leads=[[29.5,16],[29.5,15.75]].map(q=>paired.get([keyOf(e),keyOf(q)].sort().join('|')));
+    if(leads.some(run=>!run||run.bend||run.e.ka!==keyOf(e)))return;
+    for(const run of leads)(run.joins??=[])[0]={x:17,y:13.21,nx:0,ny:.36};
+    const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+    const station=([x,y])=>x<=13?x:x===13.25?(y===16.75?13.25:13.35):
+      x===13.5?(y===16.5?13.6:13.65):x===16.25?17.85:x===16.5?18.16:x===16.75?18.41:18.66;
+    fitBend(chains,parts,station,(s,side,p)=>{
+      if(s<=11.5){
+        const start=(p[1]-13.65625)*(1-smooth(s/2));
+        const taper=smooth(s/2)*smooth((Math.abs(s-8.9)-.98)/1.15);
+        return [s,13.65625+.24*s+start+side*.23*taper];
+      }
+      // Smooth the two quantized corners with quadratic transitions.
+      const offset=side*(.23+.13*smooth((s-12)/4));
+      const x=13+offset*.39,y=16.77625+offset*1.094;
+      const blend=(a,b,c,t)=>a*(1-t)*(1-t)+2*b*t*(1-t)+c*t*t;
+      const midX=15+offset*.52,midY=14.993+offset*.88;
+      if(s<15.2){
+        const t=(s-11.5)/3.7;
+        return [blend(11.5,x,midX,t),blend(16.41625+side*.23,y,midY,t)];
+      }
+      const t=(s-15.2)/3.46;
+      return [blend(midX,16.22+offset*.2,17,t),blend(midY,13.21+offset,13.21+offset,t)];
+    },.23);
+  }
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -1240,6 +1281,7 @@ const RailGeometry = (() => {
     for(const run of paired.values())if(run.lead)approachBend(run);
     botevTracks();
     macedoniaSouth();
+    botevPlatform();
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);
