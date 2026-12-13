@@ -8196,3 +8196,7 @@ Prepared versionCode 74 from 1962795 with held transit reporting, congestion rou
 ### Phase 3 network and X50 review
 
 43d45c4 fixed all three Cyrillic Х50 platform lookups. The expanded network audit and outstanding nine missing line/platform pairs are documented in docs/phase-3-results.md. All 111 Node contracts passed. The first concurrent browser layout run exited 143. Both transit browser tests passed on isolated retry. Inspected staged X50 dwell at Sofia University in English and Bulgarian (dist/networkReview/check.jpg). No real departure or device measurement implied.
+
+### Phase 3 San Stefano restoration
+
+00e8756 restores six directional stop events across lines 20, 21 and 22. Verified byte-identical GTFS regeneration, all 111 Node contracts (dist/eastFinalRail), generator fixtures and 14 changed track cells entirely within existing road reservations. Inspected staged Chromium platform and bend frames in dist/eastRail and dist/eastBlock. No device check. Four replay comparisons and outstanding increases in road conflicts are in docs/phase-3-results.md. Next investigate road clearance at (80.4,31.7), three unmatched Pirotska pairs and lines 75 and 260. Phase 3 remains open.
