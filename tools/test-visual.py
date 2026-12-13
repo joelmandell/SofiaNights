@@ -248,9 +248,18 @@ async def run(out, baseline):
             # Put the camera beside a simulated bus and a tram so the reviewed
             # transit GLBs, their route decals and the trolley poles are visible.
             bus=await pg.evaluate("""() => {
-              const b=(Drivers.visibleBuses||[]).find(x=>x.kind==='bus')||(Drivers.visibleBuses||[])[0];
+              // Freeze the production poses for the three model portraits.
+              // Mutating a snapshot's speed cannot stop a retirement or a
+              // moving tram. A tunnel pose is intentionally culled in WebGL.
+              window.__portraitUpdates={drivers:Drivers.update,trams:Trams.update};
+              Drivers.update=()=>{};Trams.update=()=>{};
+              window.__surfaceCoach=kind=>Drivers.visibleBuses.find(b=>{
+                if(b.kind!==kind||b.retired||b.finishing||b.layover||b.source)return false;
+                const p=Drivers.placeBus(b);
+                return !p.underground&&p.portalDepth==null&&Math.min(p.x,p.y,GRID-p.x,GRID-p.y)>2;
+              });
+              const b=__surfaceCoach('bus');
               if(!b)return null;
-              b.v=0;b.sp=0;
               const p=Drivers.placeBus(b);
               Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.62,dist:4.4,pitch:Math.PI/8,yaw:p.ang+Math.PI/2});
               return {x:p.x,y:p.y,kind:b.kind};
@@ -260,33 +269,36 @@ async def run(out, baseline):
             await pg.evaluate("() => {window.__savedBusOpacity=Drivers.busOpacity;Drivers.busOpacity=()=>.5;}")
             await capture('phase3-bus-fade','#gl3d',True)
             await pg.evaluate("() => {Drivers.busOpacity=window.__savedBusOpacity;delete window.__savedBusOpacity;}")
-            traffic=await pg.evaluate('Sofia3D.diag.traffic')
-            assert traffic.get('importedByKind',{}).get('bus',0)>0,'bus did not use a reviewed GLB'
+            for scene in ('phase2-bus-close','phase3-bus-fade'):
+                traffic=report['scenes'][scene]['diag']['traffic']
+                assert traffic.get('importedByKind',{}).get('bus',0)>0,f'{scene}: bus did not use a reviewed GLB'
             report['transitClose']={'bus':bus,'traffic':traffic}
             trolley=await pg.evaluate("""() => {
-              const b=(Drivers.visibleBuses||[]).find(x=>x.kind==='trolleybus');
+              const b=__surfaceCoach('trolleybus');
               if(!b)return null;
-              b.v=0;b.sp=0;
               const p=Drivers.placeBus(b);
               Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.68,dist:4.4,pitch:Math.PI/8,yaw:p.ang+Math.PI/2});
               return {x:p.x,y:p.y,num:b.num};
             }""")
             assert trolley,'dense fixture has no visible trolleybus'
             await capture('phase2-trolleybus-close','#gl3d',True)
-            traffic=await pg.evaluate('Sofia3D.diag.traffic')
+            traffic=report['scenes']['phase2-trolleybus-close']['diag']['traffic']
             assert traffic.get('importedByKind',{}).get('trolleybus',0)>0,'trolleybus did not use a reviewed GLB'
             report['transitClose']['trolley']=trolley
             tram=await pg.evaluate("""() => {
               const t=(Trams.list()||[])[0];
               if(!t)return null;
-              t.speed=0;
               const a=Math.atan2(t.dy,t.dx);
               Object.assign(Sofia3D.cam,{tx:t.x,tz:t.y,ty:.62,dist:5.2,pitch:Math.PI/8,yaw:a+Math.PI/2});
               return {x:t.x,y:t.y,num:t.num};
             }""")
             assert tram,'dense fixture has no visible tram'
             await capture('phase2-tram-close','#gl3d',True)
-            traffic=await pg.evaluate('Sofia3D.diag.traffic')
+            await pg.evaluate('''() => {
+              Drivers.update=__portraitUpdates.drivers;Trams.update=__portraitUpdates.trams;
+              delete window.__portraitUpdates;delete window.__surfaceCoach;
+            }''')
+            traffic=report['scenes']['phase2-tram-close']['diag']['traffic']
             assert traffic.get('importedByKind',{}).get('tram',0)>0,'tram did not use a reviewed GLB'
             report['transitClose']['tram']=tram
             car=await pg.evaluate("""() => {
