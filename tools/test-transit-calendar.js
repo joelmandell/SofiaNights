@@ -53,3 +53,15 @@ check(bus.finishing&&!bus.retired,'vehicle removed in flight');
 console.log('Transit calendar passed',night().length);
 `;
 new Function(prefix+schedule+'\n'+code+test)();
+
+// Both offline slots exist for the long Eagles' Bridge crossing, but
+// the Monday timetable only permits one coach at 10 and none at noon.
+for(const [hour,expected] of [[10,1],[12,0]]){
+ new Function('hour','expected',prefix+schedule+'\n'+code+`
+ TransitCalendar.sync({t:(hour/24-.665)*420});
+ Drivers.update(.001,null);
+ const active=Drivers.visibleBuses.filter(b=>b.num==='75');
+ if(TransitCalendar.count('bus','75')!==expected||active.length!==expected)
+   throw Error('Eagles Bridge schedule mismatch at '+hour);
+ `)(hour,expected);
+}

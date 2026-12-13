@@ -164,3 +164,30 @@ for(let i=0;i<1800;i++){
 }
 assert(served&&returned,'line 260 failed to dwell and depart');
 `)(assert);
+
+// The Eagles' Bridge relation is stored against both one-way carriageways.
+new Function('assert',prefix+code+`
+const source=SOFIA_BUS.find(r=>r.n==='75');
+const original=JSON.stringify(source);
+Drivers.update(.001,null);
+assert.equal(JSON.stringify(source),original);
+const routes=Drivers.__busRoutes().filter(r=>r.num==='75');
+assert.equal(routes.length,1);
+const [route]=routes;
+assert.deepEqual(route.stops.map(st=>st.nodeId),[387817223,2641911806]);
+assert.equal(route.pts[0][0],GRID);
+assert.equal(route.pts.at(-1)[0],GRID);
+const coaches=Drivers.buses.filter(b=>b.r===route);
+assert.equal(coaches.length,2);
+const coach=coaches[0];
+Drivers.buses.splice(0,Drivers.buses.length,coach);
+Drivers.fleet.length=0;
+const calls=[];
+for(let i=0;i<4000&&!coach.retired;i++){
+ const waiting=coach.wait>0;
+ Drivers.__tickOfflineBus(.05,null);
+ if(!waiting&&coach.wait>0)calls.push(coach.s);
+}
+assert.deepEqual(calls,route.stops.map(st=>st.s));
+assert(coach.retired&&coach.s===route.len);
+`)(assert);

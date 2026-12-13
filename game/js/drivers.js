@@ -2976,12 +2976,29 @@ const Drivers = (() => {
   // OSM uses Cyrillic Х for the Vrana express, GTFS uses Latin X.
   function busLine(num){return num==='Х50'?'X50':String(num);}
 
+  // Some OSM relations are assembled backwards. Recover only a complete
+  // clipped crossing when the supplied order yields no usable service.
+  // Never reverse individual fragments or bridge a rejected road segment.
+  function directedBusRuns(route){
+    const runs=busRuns(route.p,true);
+    if(runs.length||!route.s?.length)return runs;
+    const clipped=StreetGeometry.runs(route.p,GRID);
+    if(clipped.length!==1)return runs;
+    const pts=clipped[0];
+    const boundary=([x,y])=>Math.min(x,y,GRID-x,GRID-y)<1e-6;
+    if(!boundary(pts[0])||!boundary(pts.at(-1)))return runs;
+    const reverse=busRuns(route.p.slice().reverse(),true);
+    if(reverse.length!==1||Math.abs(polyLen(reverse[0])-polyLen(pts))>1e-6)return runs;
+    if(!route.s.every(st=>reverse[0].some(([x,y])=>Math.hypot(st.x-x,st.y-y)<.8)))return runs;
+    return reverse;
+  }
+
   function buildBuses(R) {
     if(busRoutes||typeof SOFIA_BUS==='undefined')return;
     busRoutes=[];buses=[];
     for(const r of SOFIA_BUS){
       if(!r.p||r.p.length<2)continue;
-      for(const source of busRuns(r.p,true)){
+      for(const source of directedBusRuns(r)){
         const pts=skobelevThroughLane(source);
         const len=polyLen(pts);if(len<1.5)continue;
         const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));

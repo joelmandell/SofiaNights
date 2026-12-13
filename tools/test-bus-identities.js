@@ -10,8 +10,8 @@ const snapshot=new Function('reverse',prefix+code+`
 `);
 const fleet=snapshot(false);
 assert.deepEqual(fleet.filter(b=>b.line==="260").map(b=>b.run),["260:shape:jlytyc"]);
-assert.equal(fleet.length,154);
+assert.equal(fleet.length,156);
 assert.equal(new Set(fleet.map(b=>b.id)).size,fleet.length);
-assert.equal(new Set(fleet.map(b=>b.run)).size,99);
+assert.equal(new Set(fleet.map(b=>b.run)).size,100);
 assert.deepEqual(snapshot(true),fleet);
-console.log('99 bus runs and 154 vehicle identities survive source reordering');
+console.log('100 bus runs and 156 vehicle identities survive source reordering');

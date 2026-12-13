@@ -580,7 +580,8 @@ new Function('assert',prefix+code+`
 Drivers.update(.001,null);
 const crossing=b=>Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===79.55&&q.node.y===59.56);
 const vehicles=Drivers.buses.filter(b=>!b.slot&&crossing(b));
-assert.equal(vehicles.length,34);
+assert.equal(vehicles.length,35);
+assert.equal(vehicles.filter(b=>b.num==='75').length,1);
 Drivers.fleet.length=0;
 for(const b of vehicles){
  const e=crossing(b);
