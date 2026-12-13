@@ -363,7 +363,11 @@ const Drivers = (() => {
     if(!e.one||!e.b?.signal||e.a?.junction||!(e.lanes>=3))return false;
     return e.b.incoming?.some(arm=>!arm.one&&arm.lanes>=4&&Math.abs(e.dx*arm.dy-e.dy*arm.dx)>.9);
   }
+  const STEFANO_SETBACK=1.12;
+  const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // At San Stefano the tram cab sweeps across the southbound lane.
+    if(e.sourceWayId==='671108369')return body+STEFANO_SETBACK;
     // At Praga the diagonal exit crosses the eastern waiting lanes.
     // The short northern link also needs clearance from turning buses.
     if(e.sourceWayId==='608968959')return body+1.06;
@@ -628,6 +632,7 @@ const Drivers = (() => {
             halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(Math.max(delta,extraAngle)),pad:.005};
         });
       }
+      if(stefanoSignal(a.b))movement.railTurn=true;
       if(pragaExit(b)){
         movement.railTurn=true;
         movement.railExtension=departure-dim.l-.22;
@@ -643,11 +648,14 @@ const Drivers = (() => {
       const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+setback)),points=[];
       const release=Math.min(path.len,event.s+dim.l+.22);
       let high=release;
+      // San Stefano has a passenger stop just inside the approach.
+      // Protect the crossing through dwell and until the rear clears.
+      const stefanoTurn=stefanoSignal(node)&&event.dy>.98;
       // At Praga both the westbound turn and the southeast return run
       // along the second rail. Protect the rear through the whole bend.
       const pragaTurn=node.x===2.1&&node.y===63.72&&event.sig&&
         (event.dx<-.95||event.dy>.98||event.dx>.65&&Math.abs(event.dy)>.6);
-      if((path.networkReturn&&event.sig&&setback>.6||pragaTurn)&&typeof RailGeometry!=='undefined'){
+      if((path.networkReturn&&event.sig&&setback>.6||pragaTurn||stefanoTurn)&&typeof RailGeometry!=='undefined'){
         const limit=Math.min(path.len,release+5*dim.l);
         for(let s=release;s<=limit;s+=.05){
           const p=placeBus({...actor,s,bay:0}),rail=RailGeometry.nearest(p.x,p.y);
@@ -741,13 +749,13 @@ const Drivers = (() => {
       // A tram can arrive after admission while the trolleybus is
       // still between tracks. Keep its crossing protected to release.
       if(event.sig&&(setback>.6||event.doubleTrack||pragaTurn)&&typeof RailGeometry!=='undefined'&&
-         !path.stops?.some(st=>st.s>=low&&st.s<=high)){
+         (stefanoTurn||!path.stops?.some(st=>st.s>=low&&st.s<=high))){
         const exit=placeBus({...actor,s:release,bay:0}),rail=RailGeometry.nearest(exit.x,exit.y);
         movement.railMerge=rail&&rail.d<=dim.w&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)>.9;
         // An oblique crossing can run alongside the opposing rail
         // before clearing it. Include the rear overhang at release.
         movement.railExtension=high-release;
-        movement.railTurn=event.dondukov||high>release||movement.railMerge||
+        movement.railTurn=stefanoTurn||event.dondukov||high>release||movement.railMerge||
           rail&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)<.75;
       }
       // Both approaches to the Botev rail fan have straight coach sweeps.
@@ -1403,6 +1411,7 @@ const Drivers = (() => {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
+    if(e.sourceWayId==='671108369')return {idx,off:.23};
     if(e.pragaLane)return {idx,off:-.30};
     if(e.railMedian||e.railOffset)
       return {idx,off:e.railOffset||half-VehicleGeometry.size('semi').w-.014};
@@ -3406,7 +3415,9 @@ const Drivers = (() => {
       e.setback=Math.max(e.setback||0,.38);
     // The westbound lane meets the outside of a diagonal tram bend
     // before reaching the intersection centre. Clear the full overhang.
-    for(const e of events)if(e.sig?.x===80.36&&e.sig.y===31.73&&e.dx<-.98)
+    for(const e of events)if(stefanoSignal(e.sig)&&e.dy>.98)
+      e.setback=Math.max(e.setback||0,STEFANO_SETBACK);
+    for(const e of events)if(stefanoSignal(e.sig)&&e.dx<-.98)
       e.setback=Math.max(e.setback||0,.76);
     events.sort((a,b)=>a.s-b.s);
     // A projected controller can be at the far side of the tracks
@@ -3430,6 +3441,13 @@ const Drivers = (() => {
         entry.splitLight=light;
         light.splitEntry=true;
       }
+    }
+    // A later junction may have a stop line upstream of the current
+    // vertex. Keep the early exit valid for all remaining events.
+    let lookahead=1;
+    for(let i=events.length-1;i>=0;i--){
+      lookahead=Math.max(lookahead,events[i].setback||0);
+      events[i].lookahead=lookahead;
     }
     transitJunctions.set(path,{revision:junctionRevision,events});
     return events;
@@ -4121,13 +4139,13 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        const rail=!event.sig?event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+1+distance?
+        const rail=!event.sig?event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
           Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
         const committed=!event.splitEntry&&rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;
         const d=remain-body-(remain>=body+rail-1e-6||committed?Math.max(.045,rail):.045);
-        if(b.dir===1&&remain-body>distance+1)break;
+        if(b.dir===1&&remain-body>distance+event.lookahead)break;
         if(d>=-1e-6&&d<distance){
           const red=event.sig&&mustStopSignal(event.sig,event.dx*b.dir,event.dy*b.dir,t,b.v,d);
           if(red||(!covered&&!reserveBusApproach(b,junctionEvents,eventIndex,body,R,t))){
@@ -4415,6 +4433,14 @@ const Drivers = (() => {
           if(roadClear('bus',x-LANE*.5-shift,y,Math.PI/2))
             offsets[i]=Math.max(offsets[i],shift);
         }
+      }
+      const eastern=junctions.find(e=>stefanoSignal(e.node)&&e.dy>.98);
+      if(eastern)for(let i=1;i<offsets.length-1;i++){
+        const d=path.cum[i]-eastern.s;
+        if(d< -7||d>.55)continue;
+        const [x,y]=path.pts[i],shift=.115;
+        if(roadClear('bus',x-eastern.dy*(LANE*.5+shift),y+eastern.dx*(LANE*.5+shift),Math.atan2(eastern.dy,eastern.dx)))
+          offsets[i]=Math.max(offsets[i],shift);
       }
       // Westbound coaches cut across the inside eastbound queue
       // when the two carriageways diverge at the Dondukov fork.

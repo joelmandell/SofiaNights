@@ -3,6 +3,33 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Check queued road traffic against the full San Stefano cab swing.
+{
+ const edge=graph.edges.find(e=>e.sourceWayId==='671108369');
+ const r=Drivers.__busRoutes().find(r=>r.id==='1:shape:pun1sw');
+ const event=Drivers.__busJunctionEvents(r).find(e=>e.node.x===80.36&&e.node.y===31.73);
+ assert(Drivers.__vehicleMovement({r,kind:r.kind},event.node,event).railTurn,'passenger stop lost rail protection');
+ const paths=Trams.routes.filter(t=>['20','21','22'].includes(t.num)).flatMap(t=>t.paths);
+ assert.equal(paths.length,6);
+ const off=graph.laneOffset(edge,0,'semi').off;
+ const stop=graph.entryStopLine(edge,edge.b.out[0],VehicleGeometry.size('semi').l);
+ for(const kind of ['semi','trolleybus']){
+  const start=kind==='semi'?stop:event.setback+VehicleGeometry.size(kind).l;
+  for(let k=start;k<4;k+=.08){
+   const p=kind==='semi'?Drivers.place({e:edge,kind,lane:0,off,s:edge.len-k}):
+    Drivers.placeBus({r,s:event.s-k,kind});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   for(const path of paths){
+    const {origin,sign}=path.eastern;
+    for(let d=-5;d<1;d+=.05){
+     const q=Trams.__pointAt(path,origin+d*sign,-sign);
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)}),
+       kind+' blocks oncoming tram at San Stefano');
+    }
+   }
+  }
+ }
+}
 // Sweep both inner lanes across the Dondukov junction and the two
 // approaches. The widest car profile must also fit in the outer lane.
 {

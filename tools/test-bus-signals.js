@@ -113,3 +113,18 @@ for(const [i,b] of pair.entries()){
   assert(b.s>e.s+.56,'failed to clear on green');
   Drivers.__releaseJunction(b);
 }
+
+// The San Stefano tram turns across the southbound signal. A one-tile
+// lookahead skips the extended stop line before the signal is considered.
+{
+  const r=Drivers.__busRoutes().find(r=>r.id==='1:shape:pun1sw');
+  const e=Drivers.__busJunctionEvents(r).find(e=>e.node.x===80.36&&e.node.y===31.73);
+  const b={r,kind:r.kind,id:'south',dir:1,v:.42,bay:0,wait:0,s:e.s-2};
+  Drivers.buses.splice(0,Drivers.buses.length,b);
+  R.g.vt=Array.from({length:16},(_,i)=>i).find(t=>Drivers.phase(e.sig,e.dx,e.dy,t).red);
+  assert(Number.isFinite(R.g.vt));
+  for(let i=0;i<60;i++)Drivers.__tickOfflineBus(.05,R);
+  assert.equal(b.waitReason,'signal');
+  assert(Math.abs(e.s-b.s-VehicleGeometry.size(b.kind).l-e.setback)<1e-6);
+  assert(e.s-b.s>1.4);
+}
