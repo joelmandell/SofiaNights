@@ -8020,3 +8020,9 @@ eastFinal replays. Eastern bus/bus samples 107 to 2, car/bus 20
 to 1. Citywide prolonged on-road waits 64 to 63 but 30s holds
 270 to 330, departures 1453 to 1433. Inspect throughput and N1
 at (25,26). Phase open. No main integration or release.
+
+### Phase 3 timetable audit · 2026-12-13
+
+Compared the offline traffic fixture with [UMC static GTFS](https://gtfs.sofiatraffic.bg/api/v1/static) (CC BY 4.0, feed start 20261213). Joined route IDs, calendar_dates, trips and first/last stop times for Sunday 13 and Monday 14 December. N1–N4 each have two trips spanning 02:00 and none at noon on both dates. Tram 21 has no Sunday service but runs Monday. A261 (200) has no trips in this snapshot. The simulated fleet includes all six lines. Route-wide trip counts are not board occupancy. Bus and trolleybus 9 and 11 coexist in the OSM extract.
+
+Open work: distinguish modes by relation, apply service days and midnight rollover to simulated dispatch and ETA, reconcile fresh live vehicles against scheduled board coverage, and verify safe retirements with passengers. No runtime timetable change or visual signoff in this audit.
