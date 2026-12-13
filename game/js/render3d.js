@@ -4618,6 +4618,14 @@ const Sofia3D = (() => {
       }
     }
     const selected=SofiaVehicles.selectImports([...road,...rail],cam.dist,firstPerson(),previousTrafficDetail);
+    // Request selected models in camera-priority order. Draw order puts
+    // cars before coaches and can consume both asynchronous loader slots.
+    for(const {actor,kind} of selected){
+      const transit=kind==='bus'||kind==='trolleybus'||kind==='tram';
+      const profile=transit?SofiaVehicles.transitProfile(kind,actor.id??actor.num??actor.route??''):
+        SofiaVehicles.variant(kind,actor.variant);
+      SofiaActorAssets.registry.vehicle(kind,profile.id);
+    }
     previousTrafficDetail.clear();
     for(const q of selected)if(q.actor.id!=null)previousTrafficDetail.add(q.actor.id);
     lastTraffic.importCandidates=selected.size;

@@ -51,6 +51,15 @@ async def run(out, baseline):
             async def capture(name,canvas,require3d=False):
                 await pg.wait_for_timeout(1800)
                 if require3d:
+                    # The procedural fallback is valid while a cold GLB loads.
+                    # Capture the actual imported frame and still assert its
+                    # kind, triangle budget and cache limits below.
+                    expected={'phase2-bus-close':'bus','phase3-bus-fade':'bus',
+                              'phase2-trolleybus-close':'trolleybus','phase2-tram-close':'tram'}.get(name)
+                    if expected:
+                        await pg.wait_for_function(
+                            'kind => Sofia3D.diag.traffic.importedByKind?.[kind] > 0',
+                            arg=expected,timeout=20000)
                     assert await pg.evaluate('Sofia3D.running && Sofia3D.ok'),f'{name}: WebGL fallback'
                     diag=await pg.evaluate('Sofia3D.diag')
                     assert not diag['fault'],f'{name}: renderer fault {diag["fault"]}'
