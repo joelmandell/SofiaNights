@@ -2,7 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {prefix,code}=require('./traffic-fixture-harness');
-const {Game,Drivers}=new Function(prefix+code+'\nreturn {Game,Drivers};')();
+const {Game,Drivers,VehicleGeometry}=new Function(prefix+code+'\nreturn {Game,Drivers,VehicleGeometry};')();
 
 const route=(points)=>{const cum=[0];for(let i=1;i<points.length;i++)cum.push(cum.at(-1)+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));return {pts:points,cum,len:cum.at(-1)};};
 const right=route([[0,0],[1,0],[1,1]]),left=route([[0,0],[1,0],[1,-1]]),straight=route([[0,0],[1,0],[2,0]]),denseRight=route([[0,0],[.2,0],[.4,0],[.6,0],[.8,0],[1,0],[1,.2],[1,.4]]);
@@ -15,6 +15,31 @@ assert.equal(Drivers.__busTurnIntent({r:right,s:1.5,dir:-1}),-1,'reverse route t
 
 const g=new Game(),R={g,peds:[],networkTrams:[],nearPeds:()=>[],onCarriageway:()=>false};
 Drivers.update(.05,R);
+// Cars cross these approaches while a coach waits at red. Include
+// projected stops and a shape that passes exactly through the node.
+for(const [id,x,y,ways] of [
+  ['1:shape:5rnulw',70.91,36.68,[34604576,682251439,524238719,670649270]],
+  ['3:shape:1740t4b',78.2,58.25,[451618682,283133452,769446292,258879761]],
+  ['5:shape:8dojjn',78.2,58.25,[451618682,283133452,769446292,258879761]]
+]){
+  const r=Drivers.__busRoutes().find(r=>r.id===id);
+  const event=Drivers.__busJunctionEvents(r).find(e=>e.node.x===x&&e.node.y===y);
+  assert(event.sig);
+  const s=event.s-VehicleGeometry.size(r.kind).l-Math.max(.045,event.setback||0);
+  const held=Drivers.placeBus({r,kind:r.kind,s,bay:0});
+  assert(VehicleGeometry.roadClear(r.kind,held.x,held.y,held.ang));
+  const graph=Drivers.__roundTest();
+  const edges=ways.map(way=>graph.edges.find(e=>e.id==='osm:'+way+':segment:0:forward'));
+  for(const k of [1,2]){
+    const prev=edges[k-1],e=edges[k],next=edges[k+1];
+    const offset=edge=>graph.laneOffset(edge,0,'semi').off;
+    for(let i=0;i<=100;i++){
+      const s=k===1?Math.max(0,e.len-1+i/100):Math.min(e.len,i/100);
+      const cross=Drivers.place({kind:'semi',e,s,prev,next,lane:0,off:offset(e),prevOff:offset(prev)});
+      assert(!Drivers.__vehicleFootprintsOverlap(r.kind,held,'semi',cross,.01),id+' obstructs a crossing trailer at red');
+    }
+  }
+}
 // A signal at a shared vertex must see the arriving tangent even when
 // the outgoing projection is closer by a few floating-point ulps.
 const seven=Drivers.__busRoutes().find(r=>r.id==='7:shape:k57ogu');

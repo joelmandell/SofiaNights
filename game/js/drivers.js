@@ -3240,6 +3240,23 @@ const Drivers = (() => {
       const broad=!linked&&heads.length>=3&&nodes.get(key([light.sig.x,light.sig.y]))?.incoming.some(dividedCrossing);
       const crossWidth=(dx,dy)=>isolated||broad?
         Math.max(0,...heads.map(h=>Math.abs(dx*h.dx+dy*h.dy)<.5?h.halfWidth+GAP:0)):0;
+      // A projected route on a two-way arterial needs the same
+      // clearance as a vertex hit. Include tertiary cross streets
+      // where turning trucks sweep past a waiting coach.
+      const approachWidth=(dx,dy,vertex)=>{
+        let setback=crossWidth(dx,dy);
+        if(linked||heads.length<3)return setback;
+        const aligned=heads.some(h=>h.dx*dx+h.dy*dy>.99);
+        const arterial=aligned&&heads.some(h=>h.halfWidth>=.47&&h.dx*dx+h.dy*dy>.99)&&
+          heads.some(h=>h.halfWidth>=.47&&h.dx*dx+h.dy*dy<-.95);
+        const distant=!vertex&&aligned&&heads.length>=4&&light.d>VehicleGeometry.size(path.kind).w;
+        for(const h of heads){
+          if(Math.abs(dx*h.dx+dy*h.dy)>.55)continue;
+          if(arterial&&h.halfWidth>=.34||vertex&&h.halfWidth>=.38)setback=Math.max(setback,h.halfWidth);
+          if(distant&&h.halfWidth>=.38)setback=Math.max(setback,h.halfWidth+GAP);
+        }
+        return setback;
+      };
       const projected=heads.some(h=>h.dx*light.dx+h.dy*light.dy>.8);
       if(light.d<1e-8&&(!projected||!linked)){
         const i=path.cum.findIndex(s=>Math.abs(s-light.s)<1e-8);
@@ -3249,11 +3266,7 @@ const Drivers = (() => {
           if(heads.some(h=>h.dx*dx+h.dy*dy>.99)){
             // At a broad crossing, keep the coach nose outside the
             // intersecting carriageway while it waits for its turn.
-            let setback=crossWidth(dx,dy);
-            if(!linked&&heads.length>=3)for(const h of heads){
-              if(Math.abs(dx*h.dx+dy*h.dy)>.55)continue;
-              if(h.halfWidth>=.38)setback=Math.max(setback,h.halfWidth);
-            }
+            const setback=approachWidth(dx,dy,true);
             events.push({...light,dx,dy,setback,node:light.sig});
             continue;
           }
@@ -3262,12 +3275,7 @@ const Drivers = (() => {
       if(projected){
         // A projected approach can miss the source vertex by a lane.
         // Keep the coach nose outside the full crossing carriageway.
-        let setback=crossWidth(light.dx,light.dy);
-        if(!linked&&heads.length>=4&&light.d>VehicleGeometry.size(path.kind).w&&
-           heads.some(h=>h.dx*light.dx+h.dy*light.dy>.99))for(const h of heads){
-          if(h.halfWidth>=.38&&Math.abs(light.dx*h.dx+light.dy*h.dy)<.55)
-            setback=Math.max(setback,h.halfWidth+GAP);
-        }
+        let setback=approachWidth(light.dx,light.dy,false);
         // Both trolley approaches cross two separate mapped track
         // centre lines. The ordinary stop puts the nose on the near
         // rail. Allow for the wider offset on the southwest-bound bend.
