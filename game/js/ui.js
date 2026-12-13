@@ -213,7 +213,7 @@ const UI = {
     this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
-      body: head + trafficSummary(Drivers.trafficSnapshot()) + toggle + arrivals +
+      body: `<button class="act primary city-open">${T("city_map")} ↗</button>` + head + trafficSummary(Drivers.trafficSnapshot()) + toggle + arrivals +
         `<div style="margin-top:8px">${lines}</div>` +
         `<div class="tram-attr">${st.attrib}</div>`,
       actions: [
@@ -221,6 +221,8 @@ const UI = {
         { label: T('close'), cls: 'primary' }
       ]
     });
+    const city=document.querySelector("#modal-root .modal-back:last-child .city-open");
+    if(city)city.onclick=()=>CityMap.open(this);
     const button=document.querySelector('#modal-root .modal-back:last-child .traffic-toggle');
     if(button)button.onclick=()=>{
       this.showTraffic=!this.showTraffic;

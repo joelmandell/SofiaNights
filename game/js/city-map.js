@@ -1,0 +1,92 @@
+'use strict';
+// Static, offline network overview. Coordinates are metres from City Garden.
+const CityMap=(()=>{
+  let loading;
+  const modes=['','3','0','11','1'],colors=['','#ffbb63','#f88097','#42dcce','#949aff'];
+  function load(){
+    if(!loading)loading=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='js/city-data.js';
+      script.onload=()=>resolve(SofiaCityData);
+      script.onerror=()=>{loading=null;reject(new Error('city-data'));};
+      document.head.appendChild(script);
+    });
+    return loading;
+  }
+  async function open(ui){
+    ui.modal({title:T('city_map'),sub:T('city_hint'),body:
+      `<div class="city-tools" style="display:flex;flex-wrap:wrap;gap:4px">
+       <button class="act">${T('city_center')}</button><button class="act">${T('city_obelya')}</button>
+       <button class="act">−</button><button class="act">+</button>
+       <select aria-label="${T('city_map')}">${T('city_modes').map((name,i)=>`<option value="${i}">${name}</option>`).join('')}</select>
+       </div><canvas class="city-view" style="width:100%;height:43vh;touch-action:none;background:#142236"></canvas>
+       <div class="tram-attr">© OpenStreetMap contributors · ODbL<br>Sofia Urban Mobility Centre · GTFS · CC BY 4.0</div>`});
+    const canvas=document.querySelector('#modal-root .modal-back:last-child .city-view');
+    const bar=canvas.previousElementSibling,select=bar.querySelector('select');
+    let data;
+    try{data=await load();}catch{bar.textContent=T('city_failed');return;}
+    if(!canvas.isConnected)return;
+    const g=canvas.getContext('2d');
+    let x=0,y=0,span=20000,drag,frame;
+    function draw(){
+      frame=0;
+      const w=canvas.clientWidth,h=canvas.clientHeight,k=w/span,d=Math.min(devicePixelRatio,1.5);
+      if(!w||!h)return;
+      canvas.width=w*d;canvas.height=h*d;
+      g.scale(d,d);
+      const X=a=>w/2+(a-x)*k,Y=b=>h/2+(b-y)*k;
+      function path(p,i){
+        g.moveTo(X(p[i]),Y(p[i+1]));
+        for(i+=2;i<p.length;i+=2)g.lineTo(X(p[i]),Y(p[i+1]));
+      }
+      g.beginPath();
+      for(const p of data.roads){
+        if(!p[0]&&span>6500)continue;
+        path(p,1);
+      }
+      g.lineWidth=span<3000?2:1;g.strokeStyle='#425670';g.stroke();
+      for(let m=1;m<modes.length;m++){
+        if(+select.value&&+select.value!==m)continue;
+        g.beginPath();
+        for(const p of data.routes)if(p[0]===modes[m])path(p,2);
+        g.strokeStyle=colors[m];g.lineWidth=span>9000?1:2;g.stroke();
+      }
+      g.strokeStyle='#fff';g.setLineDash([5,4]);g.strokeRect(X(-1200),Y(-1200),2400*k,2400*k);g.setLineDash([]);
+      if(span<4000){
+        g.fillStyle='#fff';
+        for(const [a,b,,types] of data.stops)if(!+select.value||types.includes(modes[+select.value]))g.fillRect(X(a)-2,Y(b)-2,4,4);
+      }
+      g.font='bold 12px sans-serif';g.textAlign='center';g.fillStyle='white';g.strokeStyle='#142236';g.lineWidth=4;
+      const used=[];
+      for(const [a,b,bg,en] of data.places){
+        const label=LANG==='en'&&en?en:bg,u=X(a),v=Y(b),r=g.measureText(label).width/2;
+        if(u<r||u>w-r||v<14||v>h-3||used.some(([i,j,t])=>Math.abs(i-u)<t+r+5&&Math.abs(j-v)<17))continue;
+        used.push([u,v,r]);g.strokeText(label,u,v);g.fillText(label,u,v);
+      }
+    }
+    function refresh(){
+      if(!frame)frame=requestAnimationFrame(draw);
+    }
+    const buttons=bar.querySelectorAll('button');
+    buttons[0].onclick=()=>{x=y=0;span=3000;refresh();};
+    buttons[1].onclick=()=>{[x,y]=data.places.find(p=>p[3]==='Obelya 1');span=2800;refresh();};
+    buttons[2].onclick=()=>{span=Math.min(44000,span*1.6);refresh();};
+    buttons[3].onclick=()=>{span=Math.max(500,span/1.6);refresh();};
+    select.onchange=refresh;
+    canvas.onpointerdown=e=>{
+      canvas.setPointerCapture(e.pointerId);
+      drag={id:e.pointerId,x,y,u:e.clientX,v:e.clientY};
+    };
+    canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null;};
+    canvas.onpointermove=e=>{
+      if(drag?.id!==e.pointerId)return;
+      const k=span/canvas.clientWidth;
+      x=Math.max(-22000,Math.min(22000,drag.x+(drag.u-e.clientX)*k));
+      y=Math.max(-18000,Math.min(18000,drag.y+(drag.v-e.clientY)*k));
+      refresh();
+    };
+    if(typeof ResizeObserver!=='undefined')new ResizeObserver(refresh).observe(canvas);
+    refresh();
+  }
+  return {open};
+})();
