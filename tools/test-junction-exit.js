@@ -466,3 +466,27 @@ for(let i=0;i<30;i++){
 for(let i=0;i<40;i++){R.g.vt+=.05;Drivers.__tickOfflineBus(.05,R);}
 assert(b.s>stop.s+.4&&b.bay<.1,'coach did not resume after taxi left');
 `)(assert);
+
+// A passing tram delayed N2 until the eastbound truck's green.
+// Both movements need the same two boxes despite distinct node objects.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const edge=id=>Drivers.__roundTest().edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const a=edge(609935109),b=edge(609935112),link=edge(566099550),exit=edge(609935114);
+const c=Drivers.fleet[0],bus=Drivers.buses.find(b=>b.r.id==='N2:shape:kspxwl');
+Drivers.fleet.splice(1);Drivers.buses.splice(0,Drivers.buses.length,bus);
+Object.assign(c,{kind:'semi',e:a,next:b,s:a.len-.38,v:.678,speed:0,lane:0,off:-.13,
+ chosen:true,prev:null,routeEdges:[b,link,exit],goal:exit.b});
+Object.assign(bus,{s:26.77649520155855,bay:0,wait:0,stopProfileSpeed:bus.v,waitReason:'rail-crossing'});
+Drivers.__indexVehicles();
+let cleared=false;
+for(let i=0;i<420;i++){
+ Drivers.update(.05,{g:{vt:191.5+i*.05},nearPeds:()=>[],networkTrams:[]});
+ if(!i)assert(Drivers.__junctionHeld(bus,link.b),'N2 missed the opening after the tram');
+ if(bus.s<28.8)assert(c.e===a,'truck entered the coach sweep');
+ if(c.e===exit)cleared=true;
+ if(cleared)break;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),bus.kind,Drivers.placeBus(bus)),'truck and N2 overlap');
+}
+assert(cleared&&bus.s>28.8,'both approaches must clear');
+`)(assert);

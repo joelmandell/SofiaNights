@@ -1663,3 +1663,30 @@ Long bus holds rose from 58 to 60 and 5277.2 to 5423 seconds.
 In seed 1 at 189.55s N2 kspxwl:1:1 waited 65s near (27.36,26.14)
 with route 200 behind. Signal-window accounted for 49.85s,
 downstream 8.4s, junction 6.3s and rail crossing .7s.
+
+### N2 staggered crossing after tram clearance
+
+Seed 1 at 191.5s, car:126 claimed both lights while the tram kept
+N2 outside the first box. At later openings car:11, car:152 and N4
+occupied the route. Retrying first after a cycle, holding back the
+next car at the north entrance and rerouting the reversing van did
+not break the queue. The detour also increased the route to a test
+destination from 6.7 to 87 tiles. Discarded these trials.
+
+On the eastbound rail approach, give a coach waiting for a tram
+the remaining departure window only when it needs the same two
+signal boxes. Use junction IDs because transit events copy the nodes.
+No early claims or signal changes. The test-junction-exit fixture
+failed on the previous code. In nine staged Chromium frames
+dist/n2Match/view.jpg N2 turned sharply, the truck held outside
+the crossing and then advanced. The staged run starts after tram
+passage. The following full replays include tram movement.
+
+Four 300s runs with seeds 0,1,5170,8099 and --contacts=all --all-waits
+from southJoin to n2Final. N2 and route 200 no longer reached 60s
+in the flagged queue. Long holds 60 to 58, 5423 to 5292.5 seconds.
+In 26<x<29 and 25<y<28 total overlap samples 184 to 175 including
+car/bus 19 to 20. Citywide car/car 468 to 456, car/bus 973 to 976,
+bus/bus 900 to 897, car/tram 3422 to 3434, bus/tram 602 to 603,
+tram/tram 2915 to 2918. Junctions cleared 8825 to 8809, departures
+1473 to 1474. No off-road samples. These are repeated samples.

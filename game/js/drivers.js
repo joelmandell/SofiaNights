@@ -419,6 +419,20 @@ const Drivers = (() => {
       exit.b.x===27.81&&exit.b.y===27.07;
     let far;
     if(railLink){
+      // Protect the early part of a staggered coach window while a
+      // passing tram prevents the coach from claiming these boxes.
+      for(const q of nearbyVehicles(node.x,node.y,1.3,!!node.underground)){
+        const bus=q.actor;
+        if(!bus.r?.pts||bus.dir!==1||bus.retired||bus.waitReason!=='rail-crossing')continue;
+        const events=busJunctionEvents(bus.r),i=events.findIndex(e=>e.s>bus.s);
+        // Transit signal events use projected copies of the graph nodes.
+        if(i<0||events[i].sig||!events[i+1]?.sig||!events[i+2]?.sig||
+           junctionId(events[i+1].node)!==junctionId(node)||
+           junctionId(events[i+2].node)!==junctionId(exit.b))continue;
+        if(closeSignalWindowClear(events,i,bus,t)){
+          c.waitReason='junction';return Math.max(0,line);
+        }
+      }
       const after=planned?c.routeEdges[2]:preview.routeEdges?.[1];
       const nextLane=laneOffset(exit,lane.idx,c.kind);
       const car={...projected,...(preview||{}),e:exit,prev:link,prevOff:lane.off,off:nextLane.off,
