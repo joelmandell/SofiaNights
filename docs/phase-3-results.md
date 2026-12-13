@@ -1016,3 +1016,31 @@ to 2982, bus/tram 638 to 626, car/tram 5029 to 4603, car/bus 1125 to
 Long on-road holds 89 to 95, combined time 11256 to 9939s, maximum
 tram wait 20.9 to 26.2s. Bus departures 1452 to 1445 and junctions
 cleared 8573 to 8610. Local clearance does not imply network acceptance.
+
+### N3 turn across the N2 approach
+
+Seed 1 at 87.4s put the waiting N2 at (27.323,26.458), overlapping
+the projected N3 turn at (27.259,26.832). With .065 following padding,
+the first clear sample was .30 tiles upstream in a .025 sweep. Set
+the southbound setback to .36 instead of .045. After a missed cycle
+N3 may use a predicted downstream green with all three boxes reserved
+and no stop or extended rail setback. Both entries still check phase.
+Changing signal offsets broke the N2 green regression and was reverted.
+Prediction alone increased long holds to 98 and was insufficient.
+
+The new tools/test-bus-green-window.js case initially failed at green
+departure. It covers slow and scheduled-stop exclusions, the two green
+entries, the waiting N2 against N3 poses every .005 tile and subsequent
+N2 departure. Reviewed dist/splitSpace/view.jpg in Chromium with the
+missed cycle staged. N2 stayed upstream while N3 turned past it.
+
+Four complete 300s replays with --contacts=all and seeds 0,1,5170,8099,
+garLead to splitSpace. Seed 1 N3 hold fell from 164 to 66s, the following
+153s route 200 and 112s N1 holds fell below the minute threshold. A later
+N2 still waited 66s. Citywide long on-road holds 95 to 88, combined time
+9939 to 9121s, departures 1445 to 1452, car junctions cleared 8610 to
+8717, peak tram hold unchanged 26.2s. Zero off-road samples. Car/bus
+1095 to 1089, bus/tram 626 to 597, car/car 676 to 690, bus/bus 907 to
+917, car/tram 4603 to 4699, tram/tram 2982 to 2983. At rounded (28,27)
+car/tram rose 84 to 124. Check eastbound queues at (27.58,27.03) on
+osm:566099550:segment:0:forward and westbound cars at (28.16,27).

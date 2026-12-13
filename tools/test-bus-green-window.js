@@ -143,5 +143,58 @@ for(let j=0;j<56;j++){
  if(before<=line(light)&&bus.s>line(light))assert(green(light,t));
 }
 assert(bus.s>light.s+half+.22);
+// N3 crosses a short unsignalled link between staggered signals.
+// The first green ends just before the second starts.
+const n3=vehicles.find(b=>b.r.id==='N3:shape:xf4imf');
+const split=Drivers.__busJunctionEvents(n3.r);
+const startIndex=split.findIndex(e=>e.node.x===27.81&&e.node.y===27.07);
+const boxes=split.slice(startIndex,startIndex+3);
+assert(startIndex>=0&&boxes[0].sig&&!boxes[1].sig&&boxes[2].sig);
+Object.assign(n3,{s:line(boxes[0]),bay:0,wait:0,stopProfileSpeed:n3.v});
+Drivers.buses.splice(0,Drivers.buses.length,n3);
+assert(green(boxes[0],6.5)&&!green(boxes[2],6.5));
+const canEnter=(t,b=n3)=>Drivers.__closeSignalWindowClear(split,startIndex,b,t);
+assert(!canEnter(6.5),'predicted a departure before missing a cycle');
+Drivers.__tickOfflineBus(.05,{g:{vt:6.5},nearPeds:()=>[],networkTrams:[]});
+assert.equal(n3.windowEntry,boxes[0]);
+assert(!canEnter(6.5),'premature retry');
+n3.windowSince-=16;
+assert(!canEnter(5.5),'early departure would reach red');
+assert(!canEnter(6.5,{...n3,stopProfileSpeed:0}));
+assert(!canEnter(6.5,{...n3,r:{...n3.r,stops:[{s:n3.s+.5}]}}));
+assert(canEnter(6.5),'missed green departure across split junction');
+let lightsPassed=0;
+for(let j=0;j<75;j++){
+ const t=6.5+j*.05,before=n3.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ assert(n3.s>before,'N3 stopped in split crossing');
+ if(!j)assert(boxes.every(e=>Drivers.__junctionHeld(n3,e.node)));
+ for(const e of boxes)if(e.sig&&before<=line(e)+1e-8&&n3.s>line(e)+1e-8){
+  assert(green(e,t),'N3 entered outside green');
+  lightsPassed++;
+ }
+}
+assert.equal(lightsPassed,2);
+assert(n3.s>boxes[2].s+.56);
+Drivers.__releaseJunction(n3);
+// Preserve the original stop-line test above for coaches already
+// committed. A fresh approach must wait outside the rotating N3 body.
+const hold=chain[entry].s-VehicleGeometry.size(n2.kind).l-chain[entry].setback;
+Object.assign(n2,{s:hold-.08,wait:0,bay:0,stopProfileSpeed:n2.v});
+Drivers.buses.splice(0,Drivers.buses.length,n2);
+for(let j=0;j<10;j++)
+ Drivers.__tickOfflineBus(.05,{g:{vt:6+j*.05},nearPeds:()=>[],networkTrams:[]});
+assert(Math.abs(n2.s-hold)<1e-8&&n2.waitReason==='signal-window');
+const waiting=Drivers.placeBus(n2);
+for(let s=line(boxes[0]);s<=boxes[2].s+.56;s+=.005){
+ const turning=Drivers.placeBus({...n3,s});
+ assert(!Drivers.__vehicleFootprintsOverlap(n2.kind,waiting,n3.kind,turning,.065),'N2 obstructed N3 turn');
+}
+for(let j=0;j<110;j++){
+ const t=16+j*.05,before=n2.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ for(const e of lights)if(before<=line(e)&&n2.s>line(e))assert(green(e,t));
+}
+assert(n2.s>lights[1].s+.56,'N2 failed to clear from upstream line');
 console.log({close,passed});
 `)(assert);

@@ -2660,6 +2660,9 @@ const Drivers = (() => {
           if(d<prior.d)Object.assign(prior,{d,s,dx,dy});
         }else{
           const event={node,s,d,dx,dy};
+          // Leave the southwest coach turn clear while the southbound
+          // queue waits for both downstream lights.
+          if(node.x===27.36&&node.y===26.86&&dy>.95&&Math.abs(dx)<.3)event.setback=.36;
           // Keep the southwest approach outside the swept rear of
           // trolleybuses turning west from the rail crossing.
           if(node.x===51.57&&node.y===69.13&&dx<-.6&&dy>0)
@@ -2788,7 +2791,17 @@ const Drivers = (() => {
         }
       }
     }
-    const cruise=!first.sig&&light?.sig&&(staggered||retry)&&b.dir===1&&Array.isArray(b.r?.stops)&&b.v>0&&
+    // A short unsignalled link may separate two lights whose green
+    // phases never overlap. Predict the far phase only from a green
+    // departure at the actual line, with all three boxes reserved
+    // together below. Never predict through an extended rail setback.
+    const split=first.sig&&light&&!light.sig&&staggered&&
+      b.windowEntry===first&&clock-b.windowSince>=16&&
+      phase(first.sig,first.dx,first.dy,t).green&&
+      Math.abs(first.s-body-.045-b.s)<1e-6&&
+      !first.setback&&!light.setback&&!secondLight.setback&&
+      typeof RailGeometry!=='undefined'&&!railSetback(first)&&!railSetback(secondLight);
+    const cruise=(split||!first.sig&&light?.sig&&(staggered||retry))&&b.dir===1&&Array.isArray(b.r?.stops)&&b.v>0&&
       (b.stopProfileSpeed??b.v)>=b.v-1e-8;
     // A window query describes departure from the first line even
     // when the caller is still planning from farther upstream.
@@ -2856,7 +2869,7 @@ const Drivers = (() => {
       }
     }
     if(!closeSignalWindowClear(events,index,bus,t)){
-      if(!first.sig&&bus.windowEntry!==first){bus.windowEntry=first;bus.windowSince=clock;}
+      if(bus.windowEntry!==first){bus.windowEntry=first;bus.windowSince=clock;}
       bus.approachBlock='signal-window';return false;
     }
     const group=[],span=busApproachSpan(events,index,bus,body);
