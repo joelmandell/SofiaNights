@@ -3934,7 +3934,10 @@ const Drivers = (() => {
     // front reaches the endpoint instead of snapping to that stub.
     const shortExit=b.r.networkReturn&&b.r.returnPath?.sharedEntry&&
       b.r.len-cum.at(-2)<axle&&s>b.r.len-axle;
-    if(!turns&&join==null&&s>=axle&&(s<=b.r.len-axle||shortExit)){
+    // If the route starts inside a turn, extend the first tangent
+    // behind the origin for the rear axle. The centre stays on route.
+    const shortEntry=cum[1]<axle&&b.r.entryAngle==null;
+    if(!turns&&join==null&&(s>=axle||shortEntry)&&(s<=b.r.len-axle||shortExit)){
       const front=shortExit?pts.at(-1):busAxle(b.r,lo,s+axle);
       const rear=busAxle(b.r,lo,shortExit?b.r.len-2*axle:s-axle);
       const ax=front[0]-rear[0],ay=front[1]-rear[1],span=Math.hypot(ax,ay);

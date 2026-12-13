@@ -223,3 +223,22 @@ for(let i=0;i<38;i++){
 }
 assert(b.s>first.s+VehicleGeometry.size(b.kind).l+.22);
 `)(assert);
+
+// A clipped route can start inside a bend, before the rear axle has
+// entered the mapped shape. Preserve forward travel and continuous yaw.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='200:shape:zhmkbj');
+assert(b.r.cum[1]<VehicleGeometry.size(b.kind).l*.62);
+let last;
+for(let i=0;i<=500;i++){
+ const p=Drivers.placeBus({...b,s:i*.001,bay:0});
+ assert(VehicleGeometry.roadClear(b.kind,p.x,p.y,p.ang));
+ if(last){
+  assert(Math.hypot(p.x-last.x,p.y-last.y)<.002,'clipped departure jumped');
+  assert(p.ux*last.ux+p.uy*last.uy>Math.cos(.01),'clipped departure snapped');
+  assert((p.x-last.x)*p.ux+(p.y-last.y)*p.uy>=0,'clipped departure reversed');
+ }
+ last=p;
+}
+`)(assert);

@@ -1605,3 +1605,22 @@ samples in 24<x<26 and 30.5<y<34.75 fell to zero. Citywide bus/tram
 60 to 59, departures 1473 to 1471 and inactive seconds 8075 to 8214.
 No off-road samples. Signal clearance does not resolve the two
 narrow switches on the adjacent track.
+
+### Short origin axle motion
+
+At route 200 the first source segment is .138 tiles, shorter than
+the .211-tile centre-to-axle distance. The pose previously jumped
+backward and rotated about 76 degrees at the first vertex. Continue
+the incoming tangent behind the origin for the rear axle, keeping the
+centre on route. node tools/test-bus-terminal-circuit.js checks 501
+poses for road clearance, forward progress, displacement and heading.
+The original failed the displacement assertion. Reviewed nine close
+Chromium frames dist/railAxle/view.jpg including the turn at .06-tile
+intervals. The heading now progresses smoothly. The vehicle still
+appears directly at its interior service origin on dispatch.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. From railOrigin to railAxle car/bus 982 to 981,
+bus/bus 904 to 903. No new sampled contact pair/time keys. All other
+pair counts unchanged. Long holds 59, departures 1471, no off-road
+samples. The shared change applies to other short entries as well.
