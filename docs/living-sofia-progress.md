@@ -7611,3 +7611,10 @@ sequences. Four railPair replays reduced eastbound car/tram samples at
 to 85. Westbound samples rose 68 to 73 and citywide bus contacts rose.
 See phase-3-results.md. Next investigate the westbound approach on
 osm:609935114:segment:0:reverse. Phase open, no main integration or release.
+
+### Phase 3 · c9032b6 · westbound tram clearance
+110 contracts passed. Reviewed six Chromium frames of TM55 passing a
+stopped semi. Four westSignal runs reduced westbound samples 73 to zero
+but eastbound rose 16 to 42 and long holds 85 to 91. See phase-3-results.md.
+Seed 1 trace at 275s shows car:79 holding (50.97,70.1) behind route 200
+1bq17nq. Investigate approach admission. Phase open, no main release.
