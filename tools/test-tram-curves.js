@@ -436,4 +436,41 @@ for(const r of Trams.routes)for(const path of r.paths){
 }
 assert.equal(platforms,12);
 console.log({steps,maxTurnDegrees:maxTurn*180/Math.PI});
+// Approaches to the Vitosha triangle from east and north.
+// Vary insertion order independently of arrival time.
+{
+ const results=[];
+ for(const reverse of [false,true])for(const offset of [-1,0,1]){
+  const pair=[['TM23',0,1],['TM34',0,-1]].map(([id,index,dir],j)=>{
+   const route=Trams.routes.find(r=>r.id===id),path=route.paths[index];
+   const i=path.pts.findIndex(([x,y])=>x===25.5&&y===39.5);
+   const target=path.cum[i]+(j?1:.6);
+   return {id,route,path,s:target-dir*(4+(j?offset:0)),dir,dwell:0,speed:.4,target};
+  });
+  fleet.splice(0,fleet.length,...(reverse?pair.slice().reverse():pair));
+  let waits=0;
+  for(let step=0;step<550;step++){
+   Trams.update(.05);
+   const [a,b]=pair.map(t=>footprint(Trams.__pointAt(t.path,t.s,t.dir)));
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'Vitosha crossing contact '+[offset,step]);
+   if(pair.some(t=>t.clearanceBlocked))waits++;
+  }
+  assert(pair.every(t=>(t.s-t.target)*t.dir>2),'Vitosha crossing starved');
+  results.push(waits);
+ }
+ assert.deepEqual(results.slice(0,3),results.slice(3));
+}
+// Opposing TM55 cabs across the northern lead, including the 297s encounter.
+{
+ const path=Trams.routes.find(r=>r.id==='TM55').paths[0];
+ const i=path.pts.findIndex(([x,y])=>x===24&&y===39.5);
+ assert(i>0);
+ for(let j=25;j<=80;j++){
+  const p=footprint(Trams.__pointAt(path,path.cum[i]+j*.05,1));
+  for(let k=10;k<=98;k++){
+   const q=footprint(Trams.__pointAt(path,path.cum[i]+k*.05,-1));
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q),'TM55 approach contact '+[j,k]);
+  }
+ }
+}
 `)(assert);

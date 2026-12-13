@@ -853,6 +853,15 @@ const RailGeometry = (() => {
       curves.set(side,{pts,cum});
     }
     function point(s,side,p){
+      const xy=curvePoint(s,side,p);
+      if(p===north){
+        // Keep opposing cabs apart on the lead, taper at both switches.
+        const u=(station(split)-s)/(station(split)-station(north));
+        xy[0]-=side*.23*32*u*u*u*(1-u)*(1-u);
+      }
+      return xy;
+    }
+    function curvePoint(s,side,p){
       const {pts,cum}=curves.get(side);
       // The outside rail is longer. Absorb the extra source length
       // of the split variant before the final common approach.
@@ -878,6 +887,16 @@ const RailGeometry = (() => {
       links.set(key,{e,p,q});
     }
     const distance=p=>p===split?0:p===west[1]?Math.hypot(.25,.75):Math.hypot(.25,.75)+Math.hypot(.5,.25);
+    // The opposite TM55 shape subdivides the same two legs at
+    // different points. Reuse the fitted rails in reverse route order.
+    const other=[north,[25.5,35.75],[24.75,39],[24.25,39.25],[24,39.5]];
+    const variants=new Map(),lengths=[0];
+    for(let i=1;i<other.length;i++){
+      const p=other[i-1],q=other[i],key=[keyOf(p),keyOf(q)].sort().join('|'),e=edges.get(key);
+      if(!e||paired.has(key))return false;
+      variants.set(key,{e,p,q});
+      lengths.push(lengths.at(-1)+Math.hypot(q[0]-p[0],q[1]-p[1]));
+    }
     if(!garibaldiBend(true))return false;
     fitBend([west],links,distance,(s,side)=>{
       const [x,y]=point(station(split),side,split),t=s/distance(west[2]);
@@ -885,6 +904,14 @@ const RailGeometry = (() => {
       return [x+(u-x)*t,y+(v-y)*t];
     });
     fitBend(chains,parts,station,point);
+    const lead=station(split)-station(north),total=lead+distance(west[2]);
+    fitBend([other],variants,p=>lengths[other.indexOf(p)],(s,side)=>{
+      const at=s*total/lengths.at(-1);
+      if(at<=lead)return point(station(north)+at,side,north);
+      const [x,y]=point(station(split),side,split),[u,v]=westJoin(-side);
+      const t=(at-lead)/(total-lead);
+      return [x+t*(u-x),y+t*(v-y)];
+    });
     return true;
   }
   // Vitosha platform. Two short TM55 variants leave the through
@@ -920,7 +947,7 @@ const RailGeometry = (() => {
         return [19.125+s+w*(x-25.5),38.75+s*.14+side*.21+w*(y-38.75-6.375*.14-side*.21)];
       }
       if(q[0]===23.5)q=fork;
-      if(joined&&q===fork){
+      if(joined&&q[0]===24){
         const [x,y]=westJoin(side),t=Math.max(0,1-(station(q)-s)/1.4);
         return [19.125+s+t*(x-24),38.75+s*.14+side*.21+t*t*(3-2*t)*(y-38.75-station(q)*.14-side*.21)];
       }

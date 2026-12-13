@@ -54,7 +54,7 @@ const Trams = (() => {
     }
     const tracks=typeof RailGeometry!=='undefined'&&RailGeometry.runningSegment?
       pts.slice(1).map((b,i)=>RailGeometry.runningSegment(pts[i],b)):null;
-    return { pts, cum, tracks, len: cum[cum.length - 1] };
+    return { pts, cum, tracks, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -298,18 +298,59 @@ const Trams = (() => {
     return representedTrams(visibleObservations())(tr);
   }
 
+  // Vitosha triangle. Distances are measured along the bundled shapes
+  // from the east or west switch. Include cab overhang on each arm.
+  function vitoshaBlock(pts,cum){
+    const i=pts.findIndex(([x,y])=>x===25.5&&(y===39.5||y===39.75)||
+      x===24&&(y===39.25||y===39.5));
+    if(i<=0||i>=pts.length-1)return null;
+    const west=pts[i][0]===24;
+    const sign=pts[i+1][0]>pts[i][0]?1:-1;
+    const through=!west&&pts[i-sign][0]<24;
+    return {origin:cum[i],sign,arm:west?'west':through?'through':'north',
+      low:west?-1.5:through?-3:-3.3,high:west?3.5:1.55};
+  }
+
+  // Decide from the previous simulation snapshot. A waiting incompatible
+  // movement closes admission behind the current group until it clears.
+  function crossingLimits(rows){
+    const limits=new Map();
+    const order=(a,b)=>a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id);
+    const inside=rows.filter(q=>q.room< -1e-8).sort(order);
+    const pending=rows.filter(q=>q.room>= -1e-8).sort(order);
+    const admitted=inside[0]||pending[0];
+    if(!admitted)return limits;
+    let closed=false;
+    for(const q of pending){
+      if(q.arm!==admitted.arm)closed=true;
+      if(closed)limits.set(q.tr,Math.max(0,q.room));
+    }
+    return limits;
+  }
+
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
-    const cells=new Map();
+    const cells=new Map(),requests=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(served(tr))continue;
+      if(served(tr)){tr.blockArrival=null;continue;}
+      const block=tr.path.block;
+      if(block){
+        const {origin,sign,arm,low,high}=block;
+        const s=(tr.s-origin)*sign,forward=tr.dir===sign;
+        const room=forward?low-s:s-high;
+        if(room<=.3&&(forward?s<=high:s>=low)){
+          tr.blockArrival??=clock;
+          requests.push({tr,arm,room,arrival:tr.blockArrival});
+        }else tr.blockArrival=null;
+      }
       const p=pointAt(tr.path,tr.s,tr.dir);
       const key=Math.floor(p.x/2)+','+Math.floor(p.y/2);
       if(!cells.has(key))cells.set(key,[]);
       cells.get(key).push({tr,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
     }
+    cells.limits=crossingLimits(requests);
     return cells;
   }
   function followingRoom(tr,p,cells,travel){
@@ -368,7 +409,7 @@ const Trams = (() => {
     if(remaining<=0){tr.dir=-tr.dir;return;}
     let travel=Math.min(remaining,tr.speed*dt);
     if(cells){
-      const room=followingRoom(tr,before,cells,travel);
+      const room=Math.min(cells.limits.get(tr)??travel,followingRoom(tr,before,cells,travel));
       if(room<travel-1e-8)tr.clearanceBlocked=true;
       travel=room;
     }

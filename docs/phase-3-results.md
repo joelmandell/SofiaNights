@@ -989,3 +989,30 @@ to 5029, bus/tram 651 to 638, car/bus 1117 to 1125 and bus/bus
 11053 to 11256 seconds. Peak tram hold 20.90s, zero off-road car
 or bus samples. Junctions cleared 8544 to 8573, departures 1453 to
 1452. Separate running tracks still require crossing priority.
+
+### Vitosha crossing priority and TM55 lead
+
+The two-tram test failed at step 176 with simultaneous arrivals.
+Reserve the triangle by approach and arrival order, retaining the group
+until its final cab clears. Reversing the fleet order now gives the same
+wait counts for all three arrival offsets. The initial reservation cleared
+crossing contacts but exposed TM55:0 head-on contacts at 297–300s.
+Match its second alignment to the two directional rails and widen the
+northern lead. Added an opposing cab sweep on this approach.
+Reviewed Chromium dist/garBlock/view.jpg (TM23 waits, then proceeds
+behind TM34) and dist/garLead/view.jpg (two TM55 cabs pass). Multiple
+rail lines still visible on the northern approach. In a separate 600s
+42-tram run, zero overlap steps with both centres within two tiles
+per axis of (25,39), peak continuous clearance hold 31.85s. Shorter
+reservation trial caused 127 overlap steps and was discarded.
+
+All 110 local quality workflow Node contracts passed. Four 300s
+tools/replay-traffic.js runs with --contacts=all, seeds 0,1,5170,8099
+(garLead, restarted after exit 143, partial logs excluded) vs garJoin.
+With first tram in 24.5 <= x < 26 and 37 < y < 41, crossing samples
+50 to zero and opposing samples 1 to zero. Citywide tram/tram 3129
+to 2982, bus/tram 638 to 626, car/tram 5029 to 4603, car/bus 1125 to
+1095, bus/bus 913 to 907, car/car 654 to 676. Off-road samples zero.
+Long on-road holds 89 to 95, combined time 11256 to 9939s, maximum
+tram wait 20.9 to 26.2s. Bus departures 1452 to 1445 and junctions
+cleared 8573 to 8610. Local clearance does not imply network acceptance.
