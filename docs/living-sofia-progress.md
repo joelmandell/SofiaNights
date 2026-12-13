@@ -8206,3 +8206,9 @@ Prepared versionCode 74 from 1962795 with held transit reporting, congestion rou
 6c21f7e shifts the southbound road queue clear of the tracks, protects the coach through the stop and checks extended signal lines before crossing them. The 1.35 trial changed terminal occupancy and failed the connected return test. Kept the original test and chose 1.12 with swept clearance. All 111 contracts passed. Inspected nine staged Chromium frames with trolleybus 1 and tram 22 at dist/eastTight/check.jpg. No device run.
 
 Four 300 s calendar runs (0, 1, 5170, 8099) eastBlock to eastTight reduced contact samples with first actor in x 79–83, y 29–34 from 19 to zero. Network car/car 418 to 397, car/tram 746 to 726, bus/tram 35 to 30 and tram/tram unchanged at 225. Car/bus grew 203 to 220, bus/bus 44 to 56, total car delay 28040 to 28349 seconds and ending queues 102 to 113. No sampled off-road cars or buses. Investigate increased road queue and coach contacts before release.
+
+### Phase 3 Levski coach turnaround
+
+627324f keeps the rear axle on the approach at the clipped stub, aligns southbound coaches and uses one through queue. All 111 Node contracts passed including 15453 opposing footprint comparisons. Inspected nine staged Chromium frames with trolleybus 1 and bus 84 in dist/terminalSingle/check.jpg. No device test.
+
+Four scheduled 300s replays (0, 1, 5170, 8099) eastTight to terminalSingle reduced car/bus samples 220 to 190, bus/bus 56 to 45, car/car 397 to 389 and car/tram 726 to 723. Bus/tram remained 30. Tram/tram increased 225 to 227. Car delay fell 28349 to 28318 seconds and ending queues 113 to 108. No sampled off-road cars or buses. Rejected compressed multi-lane trial due to remaining body overlap. Investigate (71,37) and the tram contacts before sign-off.
