@@ -108,8 +108,8 @@
         }
         game.tick(dt);
         // Public transport runs over the entire map, regardless of expansion.
-        TransitCalendar.sync(game);
-        OuterTransit.tick(TransitCalendar.stamp,dt,game.vt);
+        TransitCalendar.sync(game,dt);
+        OuterTransit.tick(TransitCalendar.stamp,dt,game.vt,TransitCalendar.second);
         Trams.fit(0, GRID);
         Trams.update(dt);
         renderer.update(dt);

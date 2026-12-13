@@ -85,6 +85,7 @@ function sample(){
    {x:t.x,y:t.y,ang:Number.isFinite(t.ang)?t.ang:Math.atan2(t.dy,t.dx)}));
 }
 for(let step=0;step<seconds*20;step++){
+ if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g,.05);
  Trams.update(.05);
  R.networkTrams=Trams.list();
  for(const t of R.networkTrams){

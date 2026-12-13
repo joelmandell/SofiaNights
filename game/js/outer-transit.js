@@ -135,8 +135,9 @@ const OuterTransit=(()=>{
     function drive(dt,time){traffic?.update(dt,time,fleet,crossingBlocked);}
     return {fleet,update,reserve,release,drive,traffic};
   }
-  function tick(minute,dt,time=elapsed){
-    if(stamp!==minute){stamp=minute;elapsed=0;}
+  function tick(minute,dt,time=elapsed,second=null){
+    if(Number.isFinite(second)){stamp=minute;elapsed=second;}
+    else if(stamp!==minute){stamp=minute;elapsed=0;}
     else elapsed+=Math.max(0,Math.min(.1,dt));
     simulation?.update(stamp,elapsed);
     simulation?.drive(Math.max(0,Math.min(.1,dt)),time);

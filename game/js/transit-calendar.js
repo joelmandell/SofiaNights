@@ -5,11 +5,16 @@
 const TransitCalendar=(()=>{
   const data=SOFIA_TRANSIT_CALENDAR;
   const monday=(8-new Date(data.first+'T00:00:00Z').getUTCDay())%7;
-  let stamp=-1,day=0,minute=0;
+  let stamp=-1,day=0,minute=0,anchor=-1,elapsed=0;
   const targets=new Map();
-  function sync(game){
+  function sync(game,dt=0){
     const time=game.t/420+.665;
-    const next=Math.floor(time*1440+1e-8);
+    const turnMinute=Math.floor(time*1440+1e-8);
+    // Share one physical clock between both fleets. A turn resets the
+    // service anchor. Paused time never advances a timetable or the economy.
+    if(anchor!==turnMinute){anchor=turnMinute;elapsed=0;}
+    else if(Number.isFinite(dt))elapsed+=Math.min(.1,Math.max(0,dt));
+    const next=anchor+Math.floor((elapsed+1e-8)/60);
     if(next===stamp)return;
     stamp=next;day=Math.floor(stamp/1440);minute=stamp%1440;
     targets.clear();
@@ -53,5 +58,5 @@ const TransitCalendar=(()=>{
     }
     return wanted;
   }
-  return {sync,count,allocate,get stamp(){return stamp;}};
+  return {sync,count,allocate,get stamp(){return stamp;},get second(){return Math.max(0,elapsed-(stamp-anchor)*60);}};
 })();
