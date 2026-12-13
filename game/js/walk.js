@@ -84,7 +84,7 @@ const WalkCamera = (() => {
       if(crossingActor&&world?.releaseWalkCrossing)world.releaseWalkCrossing(crossingActor);
       crossing=null;crossingActor=null;
     }
-    function crossingStep(dx,dy){
+    function crossingStep(dx,dy,distance){
       if(!world?.walkCrossingIntersects)return null;
       if(crossing){
         // Looking can change independently, but translation stays on the
@@ -94,7 +94,7 @@ const WalkCamera = (() => {
         if(dot<.95)return {blocked:true};
         return crossing;
       }
-      if(!world.walkCrossingIntersects(x,y,x+dx,y+dy,WorldScale.walkingRadius))return null;
+      if(!world.walkCrossingIntersects(x,y,x+dx*distance,y+dy*distance,WorldScale.walkingRadius))return null;
       const plan=world.walkCrossingPlan?.(x,y,dx,dy,WorldScale.walkingRadius);
       if(!plan||!crossingActor)crossingActor=world.createWalkCrossingActor?.()||{};
       if(!plan)return {blocked:true,reason:'crossing-route'};
@@ -246,7 +246,7 @@ const WalkCamera = (() => {
           for(let i=0;i<samples;i++){
             if(crossingCompleted)break;
             let dx=Math.sin(heading)*step,dy=-Math.cos(heading)*step;
-            const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step));
+            const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step),Math.abs(step));
             if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';speed=0;pending=0;break;}
             if(route){
               const along=(x-route.x)*route.dx+(y-route.y)*route.dy;

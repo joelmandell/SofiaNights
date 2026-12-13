@@ -1553,10 +1553,13 @@ class Renderer {
   }
 
   // Check all intersecting occupied cells against the actual walking disc.
-  walkableDisc(x,y,r){
-    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(r)||r<0||x-r<0||y-r<0||x+r>=GRID||y+r>=GRID)return false;
+  walkableDisc(x,y,r,exterior=null){
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(r)||r<0)return false;
+    const edge=x-r<0||y-r<0||x+r>=GRID||y+r>=GRID;
+    if(edge&&(!exterior||!exterior.clearDisc(x,y,r)))return false;
     const g=this.g;
     for(let iy=Math.floor(y-r);iy<=Math.floor(y+r);iy++)for(let ix=Math.floor(x-r);ix<=Math.floor(x+r);ix++){
+      if(ix<0||iy<0||ix>=GRID||iy>=GRID)continue;
       const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(iy-y,0,y-iy-1);
       if(dx*dx+dy*dy>r*r)continue;
       // Rival ownership limits construction, not physical access. Camera
@@ -1723,14 +1726,16 @@ class Renderer {
   walkCrossingIntersects(x,y,nx,ny,r=WorldScale.walkingRadius){
     return this.crossingStepIntersects({x,y},nx,ny,null,r);
   }
-  walkCrossingPlan(x,y,dx,dy,r=WorldScale.walkingRadius,maxDistance=3.2,canOccupy=null){
+  walkCrossingPlan(x,y,dx,dy,r=WorldScale.walkingRadius,maxDistance=3.2,canOccupy=null,exterior=null){
     if(![x,y,dx,dy,r,maxDistance].every(Number.isFinite)||r<=0||maxDistance<=0)return null;
     const length=Math.hypot(dx,dy);if(length<1e-8)return null;dx/=length;dy/=length;
-    if(this.onCarriageway(x,y)||this.onTrack(x,y))return null;
+    const hazard=(a,b)=>this.onCarriageway(a,b)||this.onTrack(a,b)||
+      !!(exterior&&exterior.onRoad(a,b));
+    if(hazard(x,y))return null;
     const step=.025,clearance=Math.max(.20,r*2+.05),limit=Math.min(4,Math.max(.25,maxDistance));
     let entered=false,clear=0,target=null;
     for(let d=step;d<=limit+1e-8;d+=step){
-      const px=x+dx*d,py=y+dy*d,onHazard=this.onCarriageway(px,py)||this.onTrack(px,py);
+      const px=x+dx*d,py=y+dy*d,onHazard=hazard(px,py);
       if(!entered){if(onHazard)entered=true;}
       else if(onHazard)clear=0;
       else if((clear+=step)>=clearance){target={x:px,y:py};break;}

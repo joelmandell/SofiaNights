@@ -751,24 +751,15 @@ const Sofia3D = (() => {
   }
   function enterFirstPerson(){
     if(!game||!renderer||firstPerson())return false;
-    if(outerNetwork&&!OuterStreets.central(cam.tx,cam.tz)){
-      const world={
-        walkableDisc:(a,b,r)=>Math.min(a,b)>=OuterStreets.min+r&&Math.max(a,b)<=OuterStreets.max-r&&
-          (a<=-r||b<=-r||a>=GRID+r||b>=GRID+r)&&!outerNetwork.wallAt(a,b,r),
-        vehicleAt:OuterTransit.vehicleAt,
-        onCarriageway:outerNetwork.onRoad
-      };
-      if(!SofiaWalk.start(world,cam.tx,cam.tz,-cam.yaw))return false;
-      overview={...cam};gPts.clear();gPinch=gDrag=null;
-      updateWalkCamera(0);
-      return true;
-    }
-    const x=Math.max(.15,Math.min(GRID-.15,cam.tx)),y=Math.max(.15,Math.min(GRID-.15,cam.tz));
+    const x=outerNetwork?cam.tx:Math.max(.15,Math.min(GRID-.15,cam.tx));
+    const y=outerNetwork?cam.tz:Math.max(.15,Math.min(GRID-.15,cam.tz));
+    const clearDisc=(a,b,r)=>renderer.walkableDisc(a,b,r,outerNetwork);
+    const nearBoard=(a,b)=>a>=-2&&b>=-2&&a<=GRID+2&&b<=GRID+2;
     const spawnStructures=[...(game.buildings||[]),...((game.rival&&game.rival.buildings)||[])].filter(q=>{
       const def=BUILDINGS[q.type]||{};return q.cat!=='park'&&q.cat!=='deco'&&def.art!=='tree';
     });
     const routeClear=(a,b)=>{
-      if(!renderer.walkableDisc(a,b,WorldScale.walkingRadius)||!renderer.walkPropDisc(a,b,WorldScale.walkingRadius))return false;
+      if(!clearDisc(a,b,WorldScale.walkingRadius)||!renderer.walkPropDisc(a,b,WorldScale.walkingRadius))return false;
       return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,WorldScale.walkingRadius,q)));
     };
     const world={
@@ -776,7 +767,7 @@ const Sofia3D = (() => {
         if(!renderer.walkable(a,b))return false;
         return !(game.rival&&game.rival.buildings.some(q=>a>=q.x&&a<q.x+(q.w||1)&&b>=q.y&&b<q.y+(q.h||1)));
       },
-      walkableDisc:(a,b,r)=>renderer.walkableDisc(a,b,r),
+      walkableDisc:clearDisc,
       spawnClearance(a,b){
         let nearest=Infinity;
         for(const q of spawnStructures){
@@ -786,10 +777,11 @@ const Sofia3D = (() => {
         return nearest;
       },
       openHeading(a,b,preferred){
+        if(!nearBoard(a,b))return preferred;
         const radius=WorldScale.walkingRadius;
-        const canOccupy=(x,y)=>renderer.walkableDisc(x,y,radius)&&renderer.walkPropDisc(x,y,radius)&&
+        const canOccupy=(x,y)=>clearDisc(x,y,radius)&&renderer.walkPropDisc(x,y,radius)&&
           !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(x,y,radius,q)));
-        const planAt=heading=>renderer.walkCrossingPlan(a,b,Math.sin(heading),-Math.cos(heading),radius,3.2,canOccupy);
+        const planAt=heading=>renderer.walkCrossingPlan(a,b,Math.sin(heading),-Math.cos(heading),radius,3.2,canOccupy,outerNetwork);
         let roadDistance=Infinity;
         for(let d=.06;d<=1.2;d+=.06){const x=a+Math.sin(preferred)*d,y=b-Math.cos(preferred)*d;if(renderer.walkCrossingIntersects(a,b,x,y,radius)){roadDistance=d;break;}}
         if(roadDistance>1.2||planAt(preferred))return preferred;
@@ -806,13 +798,14 @@ const Sofia3D = (() => {
       },
       walkPropDisc:(a,b,r)=>renderer.walkPropDisc(a,b,r),
       blockedDisc:(a,b,r)=>!!(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,r,q))),
-      vehicleAt:(a,b,r)=>renderer.vehicleAt(a,b,r),
-      onCarriageway:(a,b)=>renderer.onCarriageway(a,b),
-      onTrack:(a,b)=>renderer.onTrack(a,b),
+      vehicleAt:(a,b,r)=>(nearBoard(a,b)&&renderer.vehicleAt(a,b,r))||!!(outerNetwork&&OuterTransit.vehicleAt(a,b,r)),
+      onCarriageway:(a,b)=>outerNetwork&&!OuterStreets.central(a,b)?outerNetwork.onRoad(a,b):renderer.onCarriageway(a,b),
+      onTrack:(a,b)=>nearBoard(a,b)&&renderer.onTrack(a,b),
       frontage:(a,b)=>StreetGeometry.frontage(a,b),
       pedestrianAt:(a,b,r)=>pedestrianCameraBlocked(renderer,a,b,r),
       walkRouteRevision:()=>`${game.roadRevision}:${game.citizenRevision||0}`,
       walkRoute(from,target){
+        if(outerNetwork&&!OuterStreets.central(from.x,from.y))return null;
         let anchors=[];
         for(let radius=0;radius<=4&&!anchors.length;radius+=.25){
           const count=radius===0?1:16,candidates=[];
@@ -835,14 +828,14 @@ const Sofia3D = (() => {
         for(let i=1;i<=steps;i++){const t=i/steps;if(!routeClear(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;}
         return true;
       },
-      walkCrossingIntersects:(a,b,c,d,r)=>renderer.walkCrossingIntersects(a,b,c,d,r),
+      walkCrossingIntersects:(a,b,c,d,r)=>nearBoard(a,b)&&renderer.walkCrossingIntersects(a,b,c,d,r),
       walkCrossingPlan:(a,b,dx,dy,r)=>renderer.walkCrossingPlan(a,b,dx,dy,r,3.2,(px,py)=>{
         // Moving pedestrians can briefly occupy the route, but the camera
         // checks its next physical step against them. Do not mistake a
         // temporary actor for the absence of a legal sidewalk crossing.
-        if(!renderer.walkableDisc(px,py,r)||!renderer.walkPropDisc(px,py,r))return false;
+        if(!clearDisc(px,py,r)||!renderer.walkPropDisc(px,py,r))return false;
         return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(px,py,r,q)));
-      }),
+      },outerNetwork),
       createWalkCrossingActor:()=>({junctions:new Set(),walkCamera:true,state:'walk'}),
       reserveWalkCrossing:(actor,a,b,movement)=>Drivers.reservePedestrianCrossing(actor,a,b,movement,renderer),
       updateWalkCrossing:(actor,occupied)=>Drivers.updatePedestrianCrossing(actor,!!occupied),
@@ -2856,7 +2849,22 @@ const Sofia3D = (() => {
   }
 
   /* the squares in front of the camera, nearest first */
-  let outerNetwork=null;
+  let outerNetwork=null,loadingOuter=false,retryOuterAt=0;
+  function connectOuter(data){
+    if(outerNetwork)return;
+    const network=OuterStreets.create(data);
+    OuterTransit.attach(data,data.timetable,network);
+    outerNetwork=network;
+  }
+  function prepareOuter(now){
+    if(outerNetwork||loadingOuter||now<retryOuterAt||typeof CityMap==='undefined')return;
+    if(Math.min(cam.tx,cam.tz,GRID-cam.tx,GRID-cam.tz)>6)return;
+    loadingOuter=true;
+    CityMap.loadWorld().then(connectOuter).catch(error=>{
+      retryOuterAt=performance.now()+15000;
+      console.warn('Exterior map unavailable',error);
+    }).finally(()=>{loadingOuter=false;});
+  }
   const outerBuffers=new Map();
   function outerBuilding(p,detail){
     const h=p[0]*.125,points=[],seed=Math.abs(p[1]*31+p[2]);
@@ -5449,6 +5457,7 @@ const Sofia3D = (() => {
     const delta=lastFrameT?now-lastFrameT:1000/60;
     if(lastFrameT&&delta<1000)noteFrame(delta);
     lastFrameT=now;drawCalls=0;rainRibbonLastCount=0;
+    prepareOuter(now);
     try{paintFrame(now,Math.min(.1,Math.max(0,delta/1000)));}
     catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}
     finally{SofiaPerf.record(view,now,performance.now()-now,{
@@ -6020,8 +6029,7 @@ const Sofia3D = (() => {
        screen. Called on open, from the centre button and after a jump. */
     exploreCity(data,east,south){
       if(!raf||firstPerson()||!Number.isFinite(east)||!Number.isFinite(south))return false;
-      if(!outerNetwork)outerNetwork=OuterStreets.create(data);
-      OuterTransit.attach(data,data.timetable,outerNetwork);
+      connectOuter(data);
       cam.tx=48+east/WorldScale.metresPerTile;
       cam.tz=48+south/WorldScale.metresPerTile;
       cam.dist=36;

@@ -109,7 +109,10 @@ const OuterStreets=(()=>{
       }
       return best;
     }
-    return {nearby,wallAt,onRoad,matchRoad,buildings};
+    function clearDisc(x,y,r){
+      return Math.min(x,y)>=min+r&&Math.max(x,y)<=max-r&&!wallAt(x,y,r);
+    }
+    return {nearby,wallAt,onRoad,matchRoad,buildings,clearDisc};
 
   }
   const width=kind=>[.12,.21,.29,.08][kind];

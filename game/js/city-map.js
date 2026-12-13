@@ -33,6 +33,12 @@ const CityMap=(()=>{
     });
     return loading;
   }
+  async function loadWorld(){
+    const [data,buildings,table]=await Promise.all([load(),loadExteriors(),loadTimetable()]);
+    data.buildings=buildings;
+    data.timetable=table;
+    return data;
+  }
   async function open(ui,closeTransit){
     const closeMap=ui.modal({title:T('city_map'),sub:T('city_hint'),body:
       `<div class="city-tools" style="display:flex;flex-wrap:wrap;gap:4px">
@@ -99,11 +105,7 @@ const CityMap=(()=>{
       jump.className='act primary city-jump';jump.textContent=T('city_jump');
       jump.onclick=async()=>{
         jump.disabled=true;
-        try{
-          const [buildings,table]=await Promise.all([loadExteriors(),loadTimetable()]);
-          data.buildings=buildings;
-          data.timetable=table;
-        }
+        try{await loadWorld();}
         catch{jump.textContent=T('city_failed');jump.disabled=false;return;}
         if(!jump.isConnected)return;
         jump.disabled=false;
@@ -134,5 +136,5 @@ const CityMap=(()=>{
     if(typeof ResizeObserver!=='undefined')new ResizeObserver(refresh).observe(canvas);
     refresh();
   }
-  return {open};
+  return {open,loadWorld};
 })();
