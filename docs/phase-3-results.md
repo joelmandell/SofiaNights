@@ -853,3 +853,34 @@ but their combined duration increased from 10411 to 11946 seconds.
 Peak tram hold unchanged at 21.55s. Bus departures 1453 to 1454 and
 car junctions cleared 8482 to 8500. N2 lost multiple green windows
 in seed 5170. Route 200 remains blocked for 249 seconds near (7.9,22.4).
+
+### Inside lane turns across route 200
+
+At (7.84,22.04), two parallel vehicles can be just clear on the
+approach but unable to turn across each other. In seed 5170 car 43
+drew level before its right turn and blocked route 200 for 249s.
+In seed 0 car 100 reached the stop line first. Hold the following
+vehicle back in the narrow clearance band while its leader waits.
+An earlier broad rule raised long holds to 144 and was discarded.
+
+The junction exit regression covers both arrival orders and a crossing
+pedestrian. Reviewed six Chromium frames per case in dist/routeWindow
+(bus first) and dist/routeWait (car first). The hatch waited for the
+coach to turn left before turning right. With the police car first,
+the coach queued at 22.887, then advanced after the car began turning.
+The bodies pass closely. The pedestrian was a simulated occupancy
+input, outside the rendered actor list. All 110 local contracts passed,
+including separate reruns of test-tram-junction.js and
+test-citizen-cadence-trial.js after the batch stopped at 108.
+
+Four 300s tools/replay-traffic.js runs with --contacts=all and seeds
+0, 1, 5170, 8099. From railRear to routeWait, the three initial
+zhmkbj holds (262, 249, 240s) disappeared. A later departure waited
+164s in seed 0, including 113s waiting for a signal window. Long
+holds affected 94 to 91 departures and fell from 11946 to 11180
+seconds combined. Car junctions cleared 8500 to 8605, bus departures
+1454 to 1459. Zero off-road samples and peak tram hold 21.55s.
+Car/tram samples fell 5319 to 5233. Increases remain in car/car
+731 to 846, car/bus 1144 to 1185, bus/bus 933 to 936, bus/tram
+619 to 643 and tram/tram 3756 to 3757. The area around (27.5,27)
+accounts for 54 extra car/car samples in two rounded cells.

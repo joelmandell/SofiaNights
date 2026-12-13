@@ -105,3 +105,32 @@ for(let i=0;i<120;i++){
 }
 assert(b.s>event.s+1&&truck.e!==e,'queue failed to discharge');
 `)(assert);
+
+// Exercise both arrival orders at a turn across route 200. A pedestrian
+// holds the car at its line in the car-first case.
+for(const carFirst of [true,false])
+new Function('assert','carFirst',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const b=Drivers.buses.find(b=>b.r.id==='200:shape:zhmkbj'),c=Drivers.fleet.find(c=>c.kind===(carFirst?'police':'hatch'));
+const {edges}=Drivers.__roundTest(),e=edges.find(e=>e.id==='osm:671908755:segment:0:forward');
+const next=e.b.out.find(e=>e.id==='osm:300225753:segment:0:forward');
+Drivers.fleet.splice(0,Drivers.fleet.length,c);Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(c,{e,next,chosen:true,prev:null,off:-.065,lane:0,s:carFirst?e.len-.22:1.16,v:.54,speed:.48});
+Object.assign(b,{s:carFirst?22.45:23.3019426831387,wait:0,bay:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+let waited=false,turned=false;
+for(let i=0;i<250;i++){
+ Drivers.update(.05,{g:{vt:(carFirst?37.1:55.1)+i*.05},
+  nearPeds:()=>carFirst&&i<45?[{x:e.b.x,y:e.b.y,state:'crossing'}]:[],networkTrams:[]});
+ const p=Drivers.place(c),q=Drivers.placeBus(b);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,b.kind,q));
+ if(carFirst&&i<45){
+  assert(c.e===e&&c.s<=e.len-.22+1e-6);
+  if(b.waitReason==='queue'){assert(b.s<23);waited=true;}
+ }
+ if(!carFirst&&b.s<23.31&&c.waitReason==='queue'){assert(c.s<1.5);waited=true;}
+ if(c.e===next)turned=true;
+}
+assert(waited&&turned&&b.s>24.5);
+`)(assert,carFirst);

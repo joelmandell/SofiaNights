@@ -1804,7 +1804,16 @@ const Drivers = (() => {
         for(const q of nearbyVehicles(pose.x+e.dx*.3,pose.y+e.dy*.3,.8,!!pose.underground)){
           if(q.actor===c||q.kind!=='bus'||!followsSameDirection(q.p,e.dx,e.dy))continue;
           const dx=q.p.x-pose.x,dy=q.p.y-pose.y,along=dx*e.dx+dy*e.dy,cross=Math.abs(-dx*e.dy+dy*e.dx);
-          if(along>0&&along<1.6&&cross<VehicleGeometry.size(c.kind).w+VehicleGeometry.size(q.kind).w+.01){room=Math.min(room,Math.max(0,along-gapFor(c.kind,'bus')));c.waitReason='queue';}
+          // A right turn from the inside lane swings across a parallel
+          // coach. Queue behind it before drawing level, otherwise the
+          // coach cannot advance and our turn cannot be reserved.
+          const width=VehicleGeometry.size(c.kind).w+VehicleGeometry.size(q.kind).w;
+          const turnAcross=beforeLine&&c.next&&e.b.junction&&e.dx*c.next.dy-e.dy*c.next.dx>.35&&
+            remain-along<VehicleGeometry.size(q.kind).l+.1&&remain-along>0&&
+            dy*e.dx-dx*e.dy>0&&cross<width+.015&&q.actor.waitReason;
+          if(along>0&&along<1.6&&(turnAcross||cross<width+.01)){
+            room=Math.min(room,Math.max(0,along-gapFor(c.kind,'bus')));c.waitReason='queue';
+          }
         }
         // Brake for a person occupying the actual lane rather than the old
         // fixed crossroads. People already crossing are allowed to clear.
@@ -2761,7 +2770,13 @@ const Drivers = (() => {
       const ax=ux+(q.p.ux??Math.cos(q.p.ang)),ay=uy+(q.p.uy??Math.sin(q.p.ang));
       const norm=Math.hypot(ax,ay),along=(dx*ax+dy*ay)/norm,cross=Math.abs(dy*ax-dx*ay)/norm;
       const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
-      if(along>0&&along<1.6&&cross<width){
+      // When the car reached the inside stop line first, leave its
+      // right turn open even where the two straight lanes just clear.
+      const car=q.actor;
+      const turning=along>0&&cross<width+.015&&dy*ux-dx*uy<0&&
+        car.e?.b.junction&&car.next&&(car.waitReason==='junction'||car.waitReason==='crossing')&&
+        car.e.dx*car.next.dy-car.e.dy*car.next.dx>.35;
+      if(along>0&&along<1.6&&(cross<width||turning)){
         const room=Math.max(0,along-gapFor('bus',q.kind));
         distance=Math.min(distance,room);
       }
