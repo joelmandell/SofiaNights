@@ -519,7 +519,8 @@ const Trams = (() => {
     for(const tr of fleet){
       if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
       const square=squareRequest(tr);
-      if(square){
+      // Boarding before the stop line must not reserve the turnout. Keep protection inside.
+      if(square&&(square.room< -1e-8||!(tr.dwell>0))){
         tr.turnoutArrival??=clock;
         square.arrival=tr.turnoutArrival;
         turnout.push(square);

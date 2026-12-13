@@ -149,7 +149,6 @@ function palace(reverse){
 }
 assert.deepEqual(palace(false),palace(true));
 `)(assert);
-console.log('Tram shared-track spacing, dwell, restart, live substitution and merge passed');
 
 // Both Macedonia Square terminal variants converge at the same switch.
 // Start three services just outside the throat and require all three to
@@ -322,3 +321,25 @@ for(const reverse of [false,true])new Function('assert','reverse',prefix+code+`
  }
  assert(waited&&pair.every(t=>t.s>t.path.square.high),'Macedonia merge failed to clear');
 `)(assert,reverse);
+
+// A coach boarding outside the turnout must not preempt a ready arrival.
+// Once inside, its dwell must retain protection in either fleet order.
+for(const inside of [false,true])for(const reverse of [false,true]){
+ new Function('assert','inside','reverse',prefix+code+`
+ const fleet=Trams.__fleet();
+ const waiting=fleet.find(t=>t.id==='tram:sim:TM51:reverse');
+ const moving=fleet.find(t=>t.id==='tram:sim:TM30:0:0');
+ const pair=[waiting,moving];
+ fleet.splice(0,fleet.length,...(reverse?pair.reverse():pair));
+ for(const t of pair)Object.assign(t,{speed:.42,parked:false,finishing:false,
+   turnoutArrival:null,travelDistance:0,dwell:0,at:null});
+ const platform=waiting.path.stops.find(s=>s.n==='Пл. Македония');
+ Object.assign(waiting,{s:inside?waiting.path.len-5:platform.s,dir:-1,dwell:6,at:inside?null:platform});
+ Object.assign(moving,{s:moving.path.square.low-.36,dir:1});
+ for(let i=0;i<60;i++)Trams.update(.05);
+ assert.equal(waiting.travelDistance,0);
+ if(inside)assert(moving.clearanceBlocked&&Math.abs(moving.travelDistance-.36)<1e-6);
+ else assert(moving.travelDistance>1,'stationary coach preempted the crossing');
+ `)(assert,inside,reverse);
+}
+console.log('Tram shared-track spacing, dwell, restart, live substitution and merge passed');
