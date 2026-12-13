@@ -8084,3 +8084,7 @@ Open work: distinguish modes by relation, apply service days and midnight rollov
 
 - 5ba9cb7 on phase3/living-traffic. At the bend on OSM way 280990331 centreline distances overstated the gap between vehicles in the inner lanes. Corrected the following limit across uninterrupted multilane bends using lane projections and corner clearance. All 111 Node contracts passed. The new 3,636 paired pose checks reproduced a hatchback contact using the previous spacing. Inspected six staged Chromium frames with a semi and hatchback under dist/insideBend/check.jpg.
 - Four 300 s calendar runs (0, 1, 5170, 8099) vs dist/localSplit. At rounded (49,72) car/car samples fell from 210 to zero, board total 702 to 484. Car/bus rose 302 to 304, car/tram remained 909. Bus departures 431 and one 60 s hold, no sampled off-road cars or buses. Delay increased one simulated second and one fewer junction cleared. Other contacts and recovery remain open.
+
+### Interim beta 18 preparation
+
+Android code 72 packages verified traffic changes through 5ba9cb7. Praga experiments remain separate. Publication pending Actions verification.
