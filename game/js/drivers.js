@@ -2646,7 +2646,7 @@ const Drivers = (() => {
     }
     return {entryAngle:path.exitAngle,id:`${path.id}:network-return`,num:path.num,kind:path.kind,pts:compact,len:cum.at(-1),cum,stops,lights,returnPath:path,networkReturn:true,partialEdge,directDeparture};
   }
-  // Bundled bus relations lack source IDs. Fingerprint ordered source
+  // Keep existing run IDs across metadata refreshes. Fingerprint source
   // geometry and the clipped run, independent of array order and labels.
   function busRunId(route,pts){
     const key=JSON.stringify([route.p,pts]);
@@ -2739,8 +2739,9 @@ const Drivers = (() => {
         const pts=skobelevThroughLane(source);
         const len=polyLen(pts);if(len<1.5)continue;
         const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
-        const kind=/^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
-        const path={id:busRunId(r,source),num:r.n,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
+        const kind=r.mode==='bus'||r.mode==='trolleybus'?r.mode:
+          /^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
+        const path={id:busRunId(r,source),sourceRelationId:r.relationId??null,num:r.n,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
         const stops=r.s||[];
         function project(x,y){
           let at=0,best={d:Infinity,s:0,dx:1,dy:0};
@@ -2755,7 +2756,7 @@ const Drivers = (() => {
         }
         for(const st of stops){
           const q=project(st.x,st.y);
-          if(q.d<.8)path.stops.push({s:q.s,x:st.x,y:st.y});
+          if(q.d<.8)path.stops.push({s:q.s,x:st.x,y:st.y,nodeId:st.nodeId??null});
         }
         path.stops.sort((a,b)=>a.s-b.s);
         path.stops=path.stops.filter((q,i,a)=>i===0||q.s-a[i-1].s>.15);

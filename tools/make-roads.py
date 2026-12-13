@@ -14,8 +14,8 @@ Bulgaria extract works:
         https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
 
 Everything is projected with the same maths as geo.js, so a street lands on
-the tile the game draws it on. Lanes, one-way, roundabouts, bus numbers and
-bus stops come from the OSM tags; nothing is invented.
+the tile the game draws it on. Missing lane counts use explicit road-class defaults. Preserve OSM
+route relation IDs, transport modes and ordered stop node IDs.
 """
 import json
 import math
@@ -133,6 +133,7 @@ class Collector(osmium.SimpleHandler):
         if not ways:
             return
         self.routes.append({
+            'relationId': r.id, 'mode': t['route'],
             'ref': t.get('ref') or t.get('name') or '',
             'name': t.get('name') or '',
             'from': t.get('from') or '',
@@ -150,13 +151,53 @@ def lanes_of(tags):
     try:
         lanes = int(raw)
     except (TypeError, ValueError):
+        source = "default"
         lanes = DEFAULT_LANES.get(cls, 2)
         if oneway and cls in ('primary', 'secondary', 'tertiary'):
             lanes = max(1, lanes - 1)
-    return max(0, min(8, lanes)), oneway
+    else:
+        source = "tag" if 0 <= lanes <= 8 else "clamped"
+    return max(0, min(8, lanes)), oneway, source
+
+
+def merge_metadata(src, dst):
+    """Refresh lane and transit tags without replacing the approved geometry."""
+    def read(path):
+        with open(path, encoding='utf-8') as fh:
+            data = fh.read()
+        return [data.split('const SOFIA_ROADS', 1)[0]] + [
+            json.JSONDecoder().raw_decode(data.split('const SOFIA_' + key + ' = ', 1)[1])[0]
+            for key in ('ROADS', 'BUS', 'BUS_STOPS')]
+
+    header, fresh, routes, _ = read(src)
+    timestamp = header.split('Extract replication timestamp: ', 1)[1].splitlines()[0]
+    _, roads, bus, stops = read(dst)
+    by_id = {r['i']: r for r in fresh}
+    for way in roads:
+        match = by_id.get(way['i'])
+        if not match or any(match[k] != way[k] for k in ('c', 'l', 'o', 'r')):
+            raise ValueError(f"unmatched lane attributes for {way['i']}")
+        way['laneSource'] = match['laneSource']
+
+    def signature(route):
+        return [route[k] for k in ('n', 't', 'c', 'p')] + [
+            [{k: v for k, v in stop.items() if k != 'nodeId'} for stop in route['s']]]
+
+    used = set()
+    for route in bus:
+        matches = [r for r in routes if signature(r) == signature(route)]
+        if len(matches) != 1 or matches[0]['relationId'] in used:
+            raise ValueError(f"ambiguous or missing route {route['n']}")
+        match = matches[0]
+        used.add(match['relationId'])
+        route.update(mode=match['mode'], relationId=match['relationId'], s=match['s'])
+    write_network(dst, roads, bus, stops, 'Lane and route metadata only (original geometry date unknown): ' + timestamp)
 
 
 def main():
+    if sys.argv[1:2] == ['--metadata']:
+        merge_metadata(sys.argv[2], sys.argv[3])
+        return
     if sys.argv[1:2] == ['--grades']:
         def read(path):
             with open(path, encoding='utf-8') as fh:
@@ -184,6 +225,8 @@ def main():
     if not os.path.exists(src):
         raise SystemExit('no extract at %s — see the docstring' % src)
 
+    with osmium.io.Reader(src, osmium.osm.NOTHING) as reader:
+        timestamp = reader.header().get('osmosis_replication_timestamp') or 'unknown'
     col = Collector()
     col.apply_file(src, locations=True)
 
@@ -200,7 +243,7 @@ def main():
         if not any(-3 <= x <= 99 and -3 <= y <= 99 for x, y in pts):
             continue
         tags = w['tags']
-        lanes, oneway = lanes_of(tags)
+        lanes, oneway, lane_source = lanes_of(tags)
         round_about = tags.get('junction') == 'roundabout' or (tags.get('junction') == 'circular' and oneway)
         ids = [nid for nid in w['nodes'] if nid in col.nodes]
         pieces, start = [], 0
@@ -217,7 +260,7 @@ def main():
             **({'tunnel': True} if tags.get('tunnel') == 'yes' else {}),
             'n': tags.get('name') or '',
             'c': tags.get('highway'),
-            'l': lanes,
+            'l': lanes, 'laneSource': lane_source,
             'o': 1 if oneway else 0,
             'r': 1 if round_about else 0,
             'p': pieces,
@@ -253,11 +296,12 @@ def main():
             if not (-2 <= x <= 98 and -2 <= y <= 98):
                 continue
             name = col.names.get(nid, '')
-            stops.append({'n': name, 'x': round(x, 2), 'y': round(y, 2)})
+            stops.append({'nodeId': nid, 'n': name, 'x': round(x, 2), 'y': round(y, 2)})
             key = (name, round(x), round(y))
             stop_at.setdefault(key, {'n': name, 'x': round(x, 2), 'y': round(y, 2), 'nums': set()})
             stop_at[key]['nums'].add(r['ref'])
         bus.append({
+            'relationId': r['relationId'], 'mode': r['mode'],
             'n': r['ref'],
             't': r['to'] or r['name'],
             'c': r['colour'] or '',
@@ -270,6 +314,10 @@ def main():
     for s in stops:
         s['nums'] = sorted(s['nums'], key=lambda v: (len(v), v))
 
+    write_network(dst, roads, bus, stops, 'Extract replication timestamp: ' + timestamp)
+
+
+def write_network(dst, roads, bus, stops, provenance):
     named = sum(1 for r in roads if r['n'])
     rounds = sum(1 for r in roads if r['r'])
     head = '''\
@@ -278,16 +326,16 @@ def main():
    SofiaNights · the real streets
    Generated by tools/make-roads.py from the OpenStreetMap
    extract of Bulgaria (© OpenStreetMap contributors, ODbL).
-   Every street, its class, its lane count, whether it is one
-   way and whether it is a roundabout are the ones tagged on
-   the map; the bus lines and their numbers are the OSM route
-   relations. Projected onto the board with geo.js: 25 m to
+   %s
+   Lane counts use OSM tags or marked class defaults.
+   Bus and trolleybus services retain OSM relation IDs.
+   Projected onto the board with geo.js: 25 m to
    the tile, tile (48, 48) on the City Garden.
    %d ways (%d named), %d roundabouts, %d bus lines.
    Do not edit by hand — re-run the generator.
    ============================================================ */
 
-''' % (len(roads), named, rounds, len(bus))
+''' % (provenance, len(roads), named, rounds, len(bus))
 
     body = ('const SOFIA_ROADS = ' + json.dumps(roads, ensure_ascii=False, separators=(',', ':')) +
             ';\n\n/* the bus and trolleybus lines that cross the board, with their numbers */\n'

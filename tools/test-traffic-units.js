@@ -29,6 +29,18 @@ assert(identities.oneWayEdges>0&&identities.roundaboutEdges>0&&identities.weakCo
   'network audit must retain directed one-way and roundabout edge evidence');
 const renderFixture={g:game,peds:[],nearPeds:()=>[],networkTrams:[]};
 Drivers.__updateBuses(.05,renderFixture);
+const sources=new Map(SOFIA_BUS.map(r=>[r.relationId,r]));
+assert(sources.size===SOFIA_BUS.length&&SOFIA_BUS.every(r=>Number.isSafeInteger(r.relationId)&&
+  ['bus','trolleybus'].includes(r.mode)&&r.s.every(st=>Number.isSafeInteger(st.nodeId))),
+  'every source relation and ordered stop needs an OSM identity');
+assert(SOFIA_ROADS.every(r=>['tag','default','clamped'].includes(r.laneSource)),'missing lane provenance');
+const runs=Drivers.__busRoutes();
+for(const num of ['9','11']){
+  const rows=runs.filter(r=>r.num===num);
+  assert(new Set(rows.map(r=>r.kind)).size===2&&rows.every(r=>sources.get(r.sourceRelationId)?.mode===r.kind&&
+    r.stops.every(st=>sources.get(r.sourceRelationId).s.some(s=>s.nodeId===st.nodeId))),
+    'shared line number lost bus/trolleybus or stop identity '+num);
+}
 const busRows=Drivers.buses;
 assert(busRows.length>0&&busRows.every(row=>Number.isFinite(row.v)&&row.v>0&&row.v<2),
   'simulated transit speed must be represented in tiles per simulation second');
