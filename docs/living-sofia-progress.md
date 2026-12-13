@@ -7932,3 +7932,12 @@ waits from 63 to 58. Throughput and tram contact regressions in
 phase-3-results.md. Next investigate seed 8099 car:80 at 146–258s
 near line 5 and the four following vehicles. Phase 3 remains open,
 development branch only.
+
+### Line 5 queue and feeder · 98dc3a7
+
+110/110 local Node contracts passed. Reviewed dist/vanLater/view.jpg.
+Four 300s replays in dist/corridor/vanLater-*.json. Seed 8099 line 5
+and four followers waited 64–66s instead of 110–111s. See phase-3-results.md
+for remaining regressions and rejected trials. Phase 3 open. Next
+check crossings and traffic diagnostics against the release gate.
+No main integration or release.
