@@ -7543,3 +7543,12 @@ Four 300s replays cut bus/tram contacts from 773 to 619, including all
 results for other changes. An experimental earlier request for N2
 after a missed cycle did not reduce queues and was discarded. Next
 trace the long route 200 queue and repeated N2 holds. Phase 3 open.
+
+### Phase 3 · 29e541c · route 200 inside turn
+Tested both arrival orders and visually inspected the Chromium crossing.
+110 Node contracts passed (108 in batch, two resumed). Four routeWait
+runs cleared the initial 262/249/240s holds and reduced combined long
+waits by 766s. A later departure waited 164s. Higher car/car and other
+contact counts remain documented in phase-3-results.md. Next inspect
+the crossing near (27.5,27), especially car 10 and semi 128 in seed
+5170 at 167s. Phase 3 remains open, no main integration or release.
