@@ -383,13 +383,18 @@ const Drivers = (() => {
     if(!straight||!exit)return false;
     return !!byEdge.get(exit)?.length||(byEdge.get(straight)||[]).some(q=>straight.len-q.s<1);
   }
-  function shortSignalRoom(c,remain,body,t,R,room,step){
+  function shortLinkRoom(c,remain,body,t,R,room,step){
     const e=c.e,link=c.next;
     // The tight trolleybus return has a junction at the upstream
     // end too. Check the downstream signal before taking either box.
     const terminal=terminalSignalTurn(e,link);
-    if(!link?.b.signal||c.parking)return room;
-    if(!terminal&&(e.b.junction||e.b.signal||e.b.out.length!==1||
+    if(!link?.b||c.parking)return room;
+    // At the unsignalled terminal feeder the entire last segment
+    // fits inside the six-lane crossing. Stage on its continuation.
+    const feeder=e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572'&&
+      link.b.junction&&!link.b.signal;
+    if(!link.b.signal&&!feeder)return room;
+    if(!terminal&&!feeder&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
     const node=link.b;
@@ -406,8 +411,8 @@ const Drivers = (() => {
     const preview=planned?null:{...c,e:link,routeEdges:null};
     const exit=planned||nextEdge(preview);
     if(!exit||!legalTurn(link,exit,c.kind))return room;
-    if(!phase(node.signal,link.dx,link.dy,t).green||
-       !phase(node.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green){
+    if(!feeder&&(!phase(node.signal,link.dx,link.dy,t).green||
+       !phase(node.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green)){
       c.waitReason='signal';return Math.max(0,line);
     }
     const lane=laneOffset(link,c.lane,c.kind);
@@ -455,6 +460,17 @@ const Drivers = (() => {
       far={target,turn,sweep,reach,plan:after?null:car};
     }
     const movement=vehicleMovement(projected,node);
+    if(feeder){
+      for(const q of nearbyVehicles(node.x,node.y,1,false)){
+        if(q.actor===c)continue;
+        for(let i=0;i<=24;i++){
+          const p=place({...projected,s:link.len*i/24});
+          if(vehicleFootprintsOverlap(c.kind,p,q.kind,q.p,.03)){
+            c.waitReason='junction';return Math.max(0,line);
+          }
+        }
+      }
+    }
     if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c)||
        !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
        junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R)||
@@ -2145,7 +2161,7 @@ const Drivers = (() => {
             if(along>0&&along<.65&&cross<.18){room=Math.min(room,Math.max(0,along-.23));c.waitReason='crossing';}
           }
         }
-        room=shortSignalRoom(c,remain,body,t,R,room,step);
+        room=shortLinkRoom(c,remain,body,t,R,room,step);
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
            !(terminalSignalTurn(e,c.next)&&c.junctions?.has(junctionId(e.b)))&&
@@ -3215,6 +3231,21 @@ const Drivers = (() => {
       bus.terminalSince??=clock;
       const corner=events[index+1].node;
       for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
+        // A queued coach may be behind a car taking the same
+        // signal link. Allow the head of that queue to clear first.
+        const car=q.actor;
+        if(car.e&&car.v>0&&car.stuck>=32&&terminalSignalTurn(car.e,car.next)&&
+           car.e.b===corner&&!car.junctions?.size&&clock-bus.terminalSince<16&&
+           clock-car.stuck<bus.terminalSince){
+          const link=car.next,remain=car.e.len-car.s;
+          if(Math.abs(remain-entryStopLine(car.e,link,VehicleGeometry.size(car.kind).l))<1e-6){
+            const duration=(remain+link.len)/car.v+.35;
+            for(let dt=0;dt<=3;dt+=.25)if(phase(link.b.signal,link.dx,link.dy,t+dt).green&&
+               phase(link.b.signal,link.dx,link.dy,t+dt+duration).green){
+              bus.approachBlock='yield';return false;
+            }
+          }
+        }
         const other=q.actor,entry=other.windowEntry;
         if(!entry||entry.node!==corner||entry.sig||other===bus||other.retired||
            other.junctions?.size||other.wait>0||other.dir!==1||

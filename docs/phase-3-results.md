@@ -1738,3 +1738,30 @@ off-road samples. Junctions cleared 8789 to 8763, departures 1475
 to 1473 and queued cars 193 to 203. In seed 0 the original route 94
 wait cleared but four later services still waited 70–73 seconds.
 The seed 8099 queue behind line 5 remains at about 110 seconds.
+
+### Terminal car queue and short feeder
+
+Seed 8099 car:80, a van, waited at the southwest approach ahead
+of line 5 from 146.7s to 258.05s. Seven openings passed with tram,
+exit or junction conflicts. Trial rail gap requests and longer
+reservations increased other waits. Discarded both. Give a car at
+the line after two full cycles the same opportunity as a waiting
+bus when the competing trolleybus arrived later. Limit its priority
+to one cycle. The ordinary green and clearance checks still apply.
+A one-cycle eligibility trial raised prolonged waits in seed 5170
+from four to fourteen, and exposed 27 samples of car:44 overlapping
+car:23. The short feeder is inside the crossing road. Stage upstream,
+check its lane sweep and claim the junction before entering.
+
+The two new test-junction-exit cases check the feeder against the
+waiting truck footprint and both arrival and departure at the rail
+terminal. Reviewed nine staged Chromium frames dist/vanLater/view.jpg.
+The van crossed before line 8 resumed. No trams in that staged scene.
+Four 300s runs with seeds 0,1,5170,8099 and --contacts=all --all-waits
+from coachTwo to vanLater include trams. The van waited 66s instead
+of 111s. Citywide prolonged holds 58 to 57, 4734.7 to 4396.55s.
+Car/car 459 to 458, car/bus 960 to 940, bus/bus 876 to 879,
+car/tram 3421 to 3418, bus/tram 601 to 596, tram/tram 2935 to 2937.
+Repeated contacts count multiple times. Junctions cleared 8763 to
+8766, queued cars 203 to 205, departures unchanged at 1473. No
+off-road samples. Line 5 still waited over one minute.

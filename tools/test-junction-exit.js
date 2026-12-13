@@ -490,3 +490,55 @@ for(let i=0;i<420;i++){
 }
 assert(cleared&&bus.s>28.8,'both approaches must clear');
 `)(assert);
+
+// On the short feeder a van used to queue inside a waiting semi.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.sourceWayId===String(id)&&e.direction==='forward');
+const e=edge(503016700),link=edge(1340857572),out=link.b.out.find(e=>e.direction==='reverse');
+const c=Drivers.fleet[0],blocker={distance:0};
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+Object.assign(c,{kind:'van',e,next:link,s:e.len-.65,v:.6,speed:.6,lane:0,off:laneOffset(e,0,'van').off,
+ chosen:true,prev:null,routeEdges:[link,out],goal:out.b});
+Drivers.__indexVehicles();
+assert(Drivers.__claimJunction(blocker,link.b,1));
+const semi={x:53.977252059750484,y:66.19336052201848,ang:2.305103073102025};
+for(let i=0;i<130;i++){
+ if(i===50)Drivers.__releaseJunction(blocker);
+ Drivers.update(.05,{g:{vt:269+i*.05},nearPeds:()=>[],networkTrams:[]});
+ if(i<50){
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),'semi',semi,.03),'van fouled the through lane');
+  assert(c.e===e);
+ }
+ if(c.e===link)assert(Drivers.__junctionHeld(c,link.b));
+}
+assert(c.e===out);
+`)(assert)
+
+// The oldest queue at the rail terminal may have a van at its head.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const e=edges.find(e=>e.id==='osm:524238720:segment:0:reverse');
+const link=e.b.out.find(q=>q.sourceWayId==='1510873262'),exit=link.b.out[0];
+const c=Drivers.fleet[0],bus=Drivers.buses.find(b=>b.r.id==='8:shape:u4q8bw');
+Drivers.fleet.splice(1);Drivers.buses.splice(0,Drivers.buses.length,bus);
+Object.assign(c,{kind:'van',e,next:link,s:e.len-.505,v:.65,speed:0,lane:0,off:laneOffset(e,0,'van').off,
+ chosen:true,prev:null,routeEdges:[link,exit],goal:exit.b,stuck:36});
+const events=Drivers.__busJunctionEvents(bus.r),i=events.findIndex(q=>q.node.x===50.97&&q.node.y===70.1);
+Object.assign(bus,{s:events[i].s-.385,wait:0,bay:0,stopProfileSpeed:bus.v});
+Drivers.__indexVehicles();
+const R={g:{vt:175.6},networkTrams:[],nearPeds:()=>[]};
+assert(!Drivers.__reserveBusApproach(bus,events,i,.34,R,175.6));
+assert.equal(bus.approachBlock,'yield');
+assert(!Drivers.__junctionHeld(bus,e.b));
+for(let j=0;j<440;j++){
+ R.g.vt=175.6+j*.05;
+ Drivers.update(.05,R);
+ if(j===45)assert.equal(c.e,e);
+ if(j===110)assert(c.e!==e&&c.e!==link,'van failed to clear on green');
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),bus.kind,Drivers.placeBus(bus)));
+}
+assert(bus.terminalSince==null&&bus.r.networkReturn&&bus.s>1,'line 8 failed to resume');
+`)(assert);
