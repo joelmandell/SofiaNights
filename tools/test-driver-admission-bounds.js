@@ -119,3 +119,45 @@ for(let i=0;i<through.length;i++){
  assert(previous.b===through[i].a&&previous.twin!==through[i]);
 }
 `)(assert);
+
+// A sustained one-way street queue can affect a new trip, without changing
+// an already committed turn or making the queued street unreachable.
+new Function('assert',prefix+code.replace('__busRoutes:', '__snapshotQueues:snapshotQueues,__busRoutes:')+`
+Drivers.build();
+const g=Drivers.__roundTest();
+const edge=id=>g.edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const start=edge(672179288),queued=edge(15067169),goal=edge(951273141).b;
+const car={kind:'sedan',e:start,goal,v:.7,chosen:true};
+const plan=()=>Drivers.__planCarRoute(car);
+const direct=plan();
+assert(direct.includes(queued));
+const leader={stuck:12,waitReason:'junction'},follower={stuck:4,waitReason:'queue'};
+const snapshot=rows=>Drivers.__snapshotQueues(new Map([[queued,rows]]));
+snapshot([leader,follower]);
+assert.deepEqual(plan(),direct);
+leader.stuck=30;
+assert.deepEqual(plan(),direct,'route costs changed within the simulation step');
+for(const ignore of [{parking:{phase:'parked'}},{retiring:true},{waitReason:null}]){
+ snapshot([leader,{...follower,...ignore}]);
+ assert.deepEqual(plan(),direct);
+}
+car.routeEdges=direct;
+snapshot([follower,leader]);
+const alternate=plan();
+assert(alternate.length&&!alternate.includes(queued)&&alternate.at(-1).b===goal);
+assert.equal(g.nextEdge(car),direct[0]);
+const approaching={...car,chosen:false};
+assert.equal(g.nextEdge({...approaching,junctions:new Set(['reserved'])}),direct[0]);
+assert.equal(g.nextEdge(approaching),alternate[0]);
+assert.equal(approaching.routeEdges.at(-1).b,goal);
+assert.equal(g.nextEdge({...approaching,routeEdges:direct}),direct[0],'replanned twice in one cycle');
+for(const [i,e] of alternate.entries()){
+ const prev=alternate[i-1]||start;
+ assert(e.a===prev.b&&g.legalTurn(prev,e,car.kind)&&e!==prev.twin);
+}
+snapshot([leader,follower]);
+assert.deepEqual(plan(),alternate);
+assert(Drivers.__planCarRoute({...car,goal:queued.b}).at(-1).b===queued.b);
+snapshot([]);
+assert.deepEqual(plan(),direct);
+`)(assert);

@@ -1596,6 +1596,23 @@ const Drivers = (() => {
     railDelay.set(e,delay);
     return delay;
   }
+  // Freeze delays before any car moves. Only sustained queues affect
+  // new route choices, so a normal red light cannot cause route churn.
+  const queueDelay=new Map();
+  function snapshotQueues(byEdge){
+    queueDelay.clear();
+    for(const [edge,cars] of byEdge){
+      if(cars.length<2)continue;
+      let waiting=0,longest=0;
+      for(const car of cars){
+        if(car.parking||car.retiring||!car.waitReason||!(car.stuck>=2))continue;
+        waiting++;
+        longest=Math.max(longest,car.stuck);
+      }
+      if(waiting>=2&&longest>=SIGNAL_CYCLE)
+        queueDelay.set(edge,Math.min(16,longest*.3+waiting));
+    }
+  }
   function planCarRoute(c,avoid=null){
     routeStats.plans++;
     const goal=nodes.get(key([c.goal.x,c.goal.y])),start=c.e.b;
@@ -1616,7 +1633,7 @@ const Drivers = (() => {
         if(e.b===goal&&!canLeave(e,c.kind))continue;
         // A simulated delay must not consume the physical distance budget.
         const distance=state.distance+e.len;if(distance>GRID*2)continue;
-        const cost=state.g+e.len+railRouteDelay(e);
+        const cost=state.g+e.len+railRouteDelay(e)+(queueDelay.get(e)||0);
         const k=String(e.uid);if(cost>=(best.get(k)??Infinity))continue;
         best.set(k,cost);const h=Math.hypot(e.b.x-goal.x,e.b.y-goal.y);
         push({node:e.b,prev:e,via:e,parent:state,g:cost,distance,key:k,f:cost+h});
@@ -1626,6 +1643,14 @@ const Drivers = (() => {
     if(!finish){routeStats.failed++;return [];}
     const path=[];for(let state=finish;state&&state.parent;state=state.parent)path.push(state.via);
     return path.reverse();
+  }
+  function queueAhead(c){
+    let reach=(c.v||.6)*SIGNAL_CYCLE;
+    for(const edge of c.routeEdges){
+      if(queueDelay.has(edge))return true;
+      if((reach-=edge.len)<0)break;
+    }
+    return false;
   }
   function nextEdge(c) {
     const back=c.e.twin,here=c.e.b;
@@ -1638,6 +1663,7 @@ const Drivers = (() => {
     if(c.routeEdges?.some(e=>e.closed||(c.admittedAt!=null&&preserveExit&&!reachesExit(e,c.kind)))){
       c.routeEdges=null;c.retryRouteAt=0;
     }
+    const existing=c.routeEdges;
     if(c.goal&&c.routeEdges?.[0]?.a!==here&&clock>=(c.retryRouteAt||0)){
       c.routeEdges=planCarRoute(c);
       if(c.routeEdges.length){c.routeMisses=0;c.retryRouteAt=0;}
@@ -1645,6 +1671,17 @@ const Drivers = (() => {
         c.routeMisses=(c.routeMisses||0)+1;
         c.retryRouteAt=clock+4+hashUnit(c.seed||0)*2;
       }
+    }
+    // Reconsider an approaching queue at a real choice point, before
+    // signalling or reserving a turn. Keep a full cycle between attempts.
+    const plannedNext=c.routeEdges?.[0];
+    if(existing===c.routeEdges&&queueDelay.size&&plannedNext&&c.goal&&!c.chosen&&!c.parking&&!c.junctions?.size&&
+       !c.e.round&&!plannedNext.round&&clock>=(c.reviewAt||0)&&
+       queueAhead(c)&&
+       here.out.some(q=>q!==plannedNext&&q!==c.e.twin&&legalTurn(c.e,q,c.kind))){
+      c.reviewAt=clock+SIGNAL_CYCLE;
+      const alternate=planCarRoute(c);
+      if(alternate.length&&alternate[0]!==plannedNext)c.routeEdges=alternate;
     }
     const route=c.routeEdges||[];
     if(c.e.round){
@@ -1819,7 +1856,7 @@ const Drivers = (() => {
   function seed(n,R=null) {
     initialized=true;
     for(const c of fleet)releaseParking(c);
-    railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();railTurns.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
+    queueDelay.clear();railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();railTurns.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
     Object.assign(parkingStats,{arrivals:0,departures:0});
     Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0});
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
@@ -2264,6 +2301,7 @@ const Drivers = (() => {
         if(!byEdge.has(c.e))byEdge.set(c.e,[]);
         byEdge.get(c.e).push(c);
       }
+      snapshotQueues(byEdge);
       // Reorder only competing approach slots. Keep followers behind
       // their leader and leave all clearance checks to the normal pass.
       const groups=[...byEdge.values()].map(list=>[...list].sort((a,b)=>b.s-a.s));
