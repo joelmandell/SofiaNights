@@ -7717,3 +7717,13 @@ overlap samples fell from 18 to zero through 100s. No permanent setback
 or tram change shipped. Next evaluate the combined approach for all four
 full runs, particularly northbound waits, local tram occupancy and turns.
 Phase 3 remains open, no main integration or APK.
+
+Combined clearance follow-up (isolated dist/combinedGap, four 300s
+replays). No car/car samples at rounded (9,16). Compared to gapCheck,
+car/tram 3769 to 3671, bus/tram 604 to 595, bus/bus 960 to 945,
+car/car 491 to 546, car/bus 1003 to 1007, tram/tram 2993 to 3001.
+Junctions cleared 8761 to 8799. Long-held buses 60 to 59. Seed 5170
+peak car hold 174s to 93s, seed 8099 car:78 below top ten (94s cutoff)
+but car:59 still waited 238s on 19790306. Keep experimental tram
+clearance out. Trace new car/car cluster at (7,22) and car/tram at
+(41,26) before reconsidering. No phase signoff.
