@@ -1452,3 +1452,30 @@ understate stationary time. These metrics include legitimate waits.
 An isolated early tram hold experiment let route 200 clear in a
 Chromium scene with TM51. The corrected 270s seed 1 replay of the
 experiment exposed a 95s N4 wait at 162.25s. Do not ship that rule.
+
+### Coordinated simulated signals at northern Botev
+
+The two OSM junctions at (7.92,21.69) and (7.37,21.93) used separate
+coordinate-based offsets. The southbound light closed too early for
+the N4 turn. Its simulated offset is now 5 seconds, opening at second
+3 of the cycle, approximately .854/.48 seconds after the westbound
+green at 1.21. Both retain the 16s cycle and normal clearance intervals.
+This is simulated timing only. Check the actual final fraction of the
+turn from the approach line before admitting the coach. Applying that
+change to every approach produced 104 long waits in botevFinal and
+was rejected. Other junctions still need individual clearance review.
+
+node tools/test-bus-green-window.js samples all 320 departure times
+at 50ms intervals. The offset alone failed the rear clearance assertion.
+The pair now has at least 2s of usable green and clears continuously
+on the first clear cycle. Run node tools/replay-traffic.js 300 SEED
+--contacts=all --all-waits for 0,1,5170,8099. From actualTravel to
+botevPair, trips held on road for 60s or more 65 to 61, combined
+long holds 6078.25s to 5483.15s, departures 1469 to 1474, junctions
+cleared 8774 to 8839. No off-road samples. Car/car 470 to 445,
+car/tram 3599 to 3475, car/bus 996 to 1049, bus/bus 946 to 971,
+bus/tram 599 to 605, tram/tram 3001 to 3068. Locally for pairs
+involving 1kz5mom or zhmkbj with first actor x<9 and 20<y<28,
+bus/tram 34 to 22, bus/bus 8 to 2, car/bus 0 to 7. These are
+repeated samples. Inspect the new car contacts and northbound
+q2hjsg waits of 66 to 69 seconds before signing off.

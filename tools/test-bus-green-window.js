@@ -297,3 +297,36 @@ for(let i=0;i<80;i++){
  assert.equal(b.distance,36,'stationary coach accumulated phantom travel');
 }
 `)(assert);
+
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+Drivers.buses.splice(0,Drivers.buses.length,b);
+const events=Drivers.__busJunctionEvents(b.r);
+const i=events.findIndex(e=>e.node.x===7.92&&e.node.y===21.69);
+const first=events[i],far=events[i+2],body=VehicleGeometry.size(b.kind).l;
+assert(first.sig&&far.sig&&far.node.x===7.37&&far.node.y===21.93);
+const line=first.s-body-.045;
+Object.assign(b,{s:line,wait:0,bay:0,stopProfileSpeed:b.v});
+let starts=0;
+for(let step=0;step<320;step++){
+ const t=step*.05;
+ if(!Drivers.phase(first.sig,first.dx,first.dy,t).green||
+    !Drivers.__closeSignalWindowClear(events,i,b,t))continue;
+ starts++;
+ const clear=(far.s+body+.22-line)/b.v;
+ assert(Drivers.phase(far.sig,far.dx,far.dy,t+clear).green,'far green ended before rear clearance');
+}
+assert(starts>=40,'N4 needs at least two seconds of usable green per cycle');
+for(let step=0;step<200;step++){
+ const t=step*.05,prior=b.s;
+ Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ if(prior>line||b.s>line){
+  assert(b.s>prior,'N4 stopped across the paired junction');
+  if(prior===line)assert(Drivers.phase(first.sig,first.dx,first.dy,t).green);
+ }
+ if(b.s>far.s+body+.22)break;
+}
+assert(b.s>far.s+body+.22,'N4 missed the first clear cycle');
+`)(assert);

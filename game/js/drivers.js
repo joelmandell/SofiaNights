@@ -165,6 +165,10 @@ const Drivers = (() => {
     for(const q of chosen){
       if(signals.some(s=>Math.hypot(s.x-q.n.x,s.y-q.n.y)<(signalSource.kind==='osm'?.42:1.8)))continue;
       const s={x:q.n.x,y:q.n.y,source:signalSource.kind,dx:q.axis.dx,dy:q.axis.dy,offset:((q.n.x*13+q.n.y*7)%16+16)%16,heads:[]};
+      // Coordinate the Botev pair in simulation. The far southbound
+      // light opens after a westbound coach traverses the short link.
+      // OSM supplies the junction locations only, not phase timing.
+      if(s.x===7.37&&s.y===21.93)s.offset=5;
       for(const e of q.approaches){
         const halfWidth=StreetGeometry.width(e.road)/2,w=halfWidth+.085;
         s.heads.push({halfWidth,x:s.x-e.dx*.26-e.dy*w,y:s.y-e.dy*.26+e.dx*w,dx:e.dx,dy:e.dy});
@@ -3072,7 +3076,11 @@ const Drivers = (() => {
       }
       // A stopped bus can span both boxes. Enter the first only if the next
       // signal stays green for the minimum time needed to clear both.
-      const duration=(gap+body*2+.22)/Math.max(.05,b.v);
+      // At the coordinated Botev pair include the approach setback
+      // and the fractional final interval before the rear clears.
+      const botev=first.node?.x===7.92&&first.node.y===21.69&&next.node?.x===7.37&&next.node.y===21.93;
+      const duration=(botev?next.s+body+.22-entryLine:gap+body*2+.22)/Math.max(.05,b.v);
+      if(botev&&!phase(next.sig,next.dx*b.dir,next.dy*b.dir,t+duration).green)return false;
       for(let d=0;d<=duration+.001;d+=.25)if(!phase(next.sig,next.dx*b.dir,next.dy*b.dir,t+d).green)return false;
     }
     return true;
