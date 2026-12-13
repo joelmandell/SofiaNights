@@ -8212,3 +8212,9 @@ Four 300 s calendar runs (0, 1, 5170, 8099) eastBlock to eastTight reduced conta
 627324f keeps the rear axle on the approach at the clipped stub, aligns southbound coaches and uses one through queue. All 111 Node contracts passed including 15453 opposing footprint comparisons. Inspected nine staged Chromium frames with trolleybus 1 and bus 84 in dist/terminalSingle/check.jpg. No device test.
 
 Four scheduled 300s replays (0, 1, 5170, 8099) eastTight to terminalSingle reduced car/bus samples 220 to 190, bus/bus 56 to 45, car/car 397 to 389 and car/tram 726 to 723. Bus/tram remained 30. Tram/tram increased 225 to 227. Car delay fell 28349 to 28318 seconds and ending queues 113 to 108. No sampled off-road cars or buses. Rejected compressed multi-lane trial due to remaining body overlap. Investigate (71,37) and the tram contacts before sign-off.
+
+### Phase 3 Macedonia junction admission
+
+5e18a12 adds the north, south and through movements to the western turnout reservation. Tested line 1 and line 8 merging in both fleet orders. All 111 Node contracts passed. Inspected nine staged Chromium frames with road actors excluded at dist/squareCompact/check.jpg. Multiple overlapping track ribbons remain visible. No device verification.
+
+Four 300 s calendar replays (0, 1, 5170, 8099) terminalSingle to squareCompact reduced tram/tram overlap samples from 227 to 81, including 112 to 4 with first actor at 4<x<9 and 36<y<44. Car/tram 723 to 633, bus/tram unchanged 30, bus/bus 45 to 44. Car/car 389 to 393, car/bus 190 to 198, delay 28318 to 29210 s. No sampled off-road cars or buses. Rail travel fell from 11903 to 10466 tiles, longest hold rose from 29 to 64 s. The early release trial lowered holds but reintroduced conflicts. Pair-specific admission did not improve holds. Address waits and the remaining overlap samples before release.
