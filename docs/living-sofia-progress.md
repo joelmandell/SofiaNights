@@ -7803,3 +7803,14 @@ Reviewed dist/n4Early/view.jpg but excluded experimental tram rule.
 In dist/n4Measured/1.json a 95s N4 wait at 162.25 is now counted.
 Next address the paired signal retry when rail clearance fails at
 the start of the short joint green. Phase 3 open. No release.
+
+### Botev signal coordination · 13db08d
+
+110/110 quality Node contracts passed. Reviewed nine Chromium frames
+in dist/botevPair/view.jpg. Route 200 turned first, N4 cleared both
+lights. Four 300s replays in dist/corridor/botevPair-*.json. Long
+holds 65 to 61. See phase-3-results.md for increased overlap counts.
+Seed 0 semi car:133 turned north from (7.656,21.864) then stopped
+at (7.821,21.833) with route 200 at (7.863,22.439), contact samples
+53–57s. Check swept trailer and exit room before this merge.
+Phase 3 open. No main integration or release.
