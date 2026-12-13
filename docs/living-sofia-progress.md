@@ -7995,3 +7995,12 @@ Long waits 87 to 75, long hold duration down 19%, inactive service up
 436 seconds. Dondukov remains clear of sampled bus/tram overlaps.
 See phase-3-results.md. Continue with line 8 and terminal returns.
 No phase signoff, main merge or release.
+
+### Phase 3 — northbound N4
+143eced verified with 110 contracts including two interrupted tests
+rerun separately. Inspected staged Chromium dist/nfOuter/view.jpg.
+Four 300s replays reduced prolonged on-road waits 75 to 64 with no
+N4 long waits. Car/bus samples rose 839 to 909. Next check the N1
+and semi queue near (25,26), then the (79,60) corridor. Rejected
+four Vasil Levski timing experiments. Phase remains open. No main
+merge or release.
