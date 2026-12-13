@@ -121,6 +121,12 @@ const Drivers = (() => {
           e.railMedian=true;
           e.lanes=1;
         }
+        // The diagonal tram tracks leave one usable queue on the left.
+        // Keep the mapped lane count on the source road for rendering.
+        if(pragaExit(e)||e.one&&e.sourceWayId==='1338889272'){
+          e.pragaLane=true;
+          e.lanes=1;
+        }
         e.uid=edgeSerial++;
         const reverseId=`osm:${r.i}:segment:${i}:reverse`;
         e.rev = { id:reverseId,stableId:reverseId,sourceWayId:String(r.i),sourceSegment:i,direction:'reverse',
@@ -352,6 +358,10 @@ const Drivers = (() => {
     return e.b.incoming?.some(arm=>!arm.one&&arm.lanes>=4&&Math.abs(e.dx*arm.dy-e.dy*arm.dx)>.9);
   }
   function entryStopLine(e,next,body){
+    // At Praga the diagonal exit crosses the eastern waiting lanes.
+    // The short northern link also needs clearance from turning buses.
+    if(e.sourceWayId==='608968959')return body+1.06;
+    if(e.sourceWayId==='672354312'&&e.sourceSegment===1)return Math.min(e.len-.05,body+.36);
     // The displaced outer lane crosses the waiting coach before the rail.
     if(e.railOffset&&e.len>1&&e.b.junction)return body+.44;
     if(splitRailEntry(e,next))return body+Math.max(railSetback(e),railSetback(next)-next.len);
@@ -564,7 +574,8 @@ const Drivers = (() => {
       const shift=Math.max(.36,Math.abs(actor.off||0),Math.abs(actor.prevOff||0),Math.abs(off),Math.abs(actor.parking?.bay?.offset||0));
       const p=(e,s)=>({x:e.a.x+e.dx*s,y:e.a.y+e.dy*s});
       const approach=Math.max(.55,entryStopLine(a,b,dim.l)+.05);
-      const segments=[[p(a,Math.max(0,a.len-approach)),p(a,a.len)],[p(b,0),p(b,Math.min(.55,b.len))]];
+      const departure=pragaExit(b)?PRAGA_CLEAR:.55;
+      const segments=[[p(a,Math.max(0,a.len-approach)),p(a,a.len)],[p(b,0),p(b,Math.min(departure,b.len))]];
       const movement={radius:body+shift+.005,segments};
       // Each side of a turn has its own lane and blend. A short link
       // can include a second blend. Bound it if its neighbour is known,
@@ -573,7 +584,7 @@ const Drivers = (() => {
         const j=laneJoin(a,actor.off,b,off);
         const delta=Math.abs(Math.atan2(a.dx*b.dy-a.dy*b.dx,a.dx*b.dx+a.dy*b.dy))/2;
         movement.strips=segments.map(([p,q],i)=>{
-          const e=i?b:a,extent=i ? .55 : approach;
+          const e=i?b:a,extent=i ? departure : approach;
           let far=null,extraAngle=0;
           if(e.len<extent+Math.max(.12,dim.l*1.25)){
             // On the Pirotska crossover the second blend starts
@@ -610,6 +621,10 @@ const Drivers = (() => {
             ang:Math.atan2(e.dy,e.dx),halfLength:Math.min(extent,e.len)/2+body+(max-min)/2,
             halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(Math.max(delta,extraAngle)),pad:.005};
         });
+      }
+      if(pragaExit(b)){
+        movement.railTurn=true;
+        movement.railExtension=departure-dim.l-.22;
       }
       movement.railApproach=!!(a.b.signal&&typeof RailGeometry!=='undefined'&&railSetback(a));
       return sweepCacheSet(cache,key,movement);
@@ -1230,6 +1245,17 @@ const Drivers = (() => {
     return claimJunction(actor,node,clearAt,movement);
   }
   function downstreamSpace(node,dx,dy,clearance,actor){
+    // Both inbound strips merge beside the tracks. Leave room to get
+    // the rear past the curved rails before committing to this exit.
+    if(pragaExit(actor.next)&&actor.next.a===node){
+      const exit=actor.next,off=laneOffset(exit,actor.lane,actor.kind).off;
+      for(const q of nearbyVehicles(node.x+dx,node.y+dy,1.5,false)){
+        if(q.actor===actor||!followsSameDirection(q.p,dx,dy))continue;
+        const x=q.p.x-node.x,y=q.p.y-node.y,along=x*dx+y*dy;
+        if(along>0&&along<PRAGA_CLEAR+gapFor(actor.kind,q.kind)&&
+           Math.abs(y*dx-x*dy-off)<.22)return false;
+      }
+    }
     // Clearance is measured to the entering vehicle's centre when its
     // rear clears the box. Leave its front half and the following gap too.
     for(const q of nearbyVehicles(node.x+dx*clearance*.5,node.y+dy*clearance*.5,clearance+.4,!!node.underground)){
@@ -1281,6 +1307,8 @@ const Drivers = (() => {
   // Keep the two queues distinct alongside parallel tracks. Test the
   // widest road vehicle on both lanes before shifting either one.
   const SKOBELEV_THROUGH='58789674';
+  const PRAGA_CLEAR=1.10;
+  const pragaExit=e=>e?.sourceWayId==='81104257'&&e.one;
   const railLaneCache=new WeakMap();
   function railLaneCandidate(e,half){
     if(!e.one||e.round||e.custom||e.lanes!==2||half<.45||e.len<.65||
@@ -1362,6 +1390,7 @@ const Drivers = (() => {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
+    if(e.pragaLane)return {idx,off:-.30};
     if(e.railMedian||e.railOffset)
       return {idx,off:e.railOffset||half-VehicleGeometry.size('semi').w-.014};
     const shared=railLane(e,half);
@@ -2257,7 +2286,12 @@ const Drivers = (() => {
         const body=VehicleGeometry.size(c.kind).l;
         const stopLine=entryStopLine(e,c.next,body);
         const beforeLine=remain>=stopLine-1e-6;
-        const stop=beforeLine&&e.b.signal&&mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,remain-stopLine);
+        // The turning queue needs to clear the diagonal rails before
+        // opposing traffic gets green. Include acceleration from rest.
+        const stop=beforeLine&&e.b.signal&&(
+          mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,remain-stopLine)||
+          pragaExit(c.next)&&(stopLine+PRAGA_CLEAR)/c.v+.35>
+            (.5-signalProgress(e.b.signal,e.dx,e.dy,t))*SIGNAL_CYCLE);
         let room=crossoverRoom(c,remain,body,byEdge);
         c.waitReason=null;
         for(const q of byEdge.get(e)||[]){
@@ -2389,7 +2423,7 @@ const Drivers = (() => {
             const claim=activeJunction(id);
             if(claim?.actor===c||!claim?.movement?.strips||Math.abs(claim.node.x-pose.x)>2||Math.abs(claim.node.y-pose.y)>2)continue;
             const shape={halfLength:dim.l,halfWidth:dim.w,pad:0};
-            const hits=q=>claim.movement.strips.some(p=>boxesOverlap(p,p,q,shape));
+            const hits=q=>claim.movement.strips.some((p,i)=>p?boxesOverlap(p,p,q,shape):segmentHitsBox(claim.movement.segments[i],q,shape,claim.movement.radius));
             if(!hits(pose)&&hits(place({...c,s:Math.min(e.len,c.s+advance)}))){
               advance=0;c.waitReason='junction';c.braking=true;break;
             }
@@ -3686,8 +3720,8 @@ const Drivers = (() => {
       if(current.x<b.x0-r||current.x>b.x1+r||current.y<b.y0-r||current.y>b.y1+r)continue;
       const hits=p=>m.railPoses?m.railPoses.some(q=>boxesOverlap(q,q,p,shape)):
         m.railSweep?boxesOverlap(m.railSweep,m.railSweep,p,shape):
-        m.segments.some((seg,i)=>m.strips?
-        boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius));
+        m.segments.some((seg,i)=>m.strips?.[i]?
+          boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius));
       if(hits(current)){
         // A following tram may already be inside the approach sweep
         // when the coach takes the green. Keep following the actual

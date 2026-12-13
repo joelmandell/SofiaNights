@@ -132,6 +132,35 @@ for(const dir of [-1,1])for(let s=0;s<skobelev.len;s+=.02){
   if(p.x>1&&p.x<11&&p.y>62&&p.y<74)tracks.push({...p,ang:Math.atan2(p.dy,p.dx)});
 }
 assert(tracks.length>600);
+// Sweep the Praga exit past every waiting lane on the eastern arm.
+// A trailer turning onto Skobelev must clear waiting noses and then
+// stay beside both tracks until the next turn begins.
+{
+  const edge=id=>graph.edges.find(e=>e.sourceWayId===id);
+  const a=edge('81104257'),b=edge('1338889272'),east=edge('608968959');
+  assert(a.b===b.a&&east.b===a.a&&east.lanes===4);
+  const waiting=[];
+  for(const kind of ['semi','sedan'])for(const next of east.b.out){
+    const s=east.len-graph.entryStopLine(east,next,VehicleGeometry.size(kind).l);
+    for(let lane=0;lane<east.lanes;lane++){
+      const {off}=graph.laneOffset(east,lane,kind);
+      waiting.push({kind,p:Drivers.place({kind,e:east,next,lane,off,s})});
+    }
+  }
+  for(const kind of ['semi','sedan'])for(const e of [a,b])for(const next of e.b.out){
+    const {off,idx}=graph.laneOffset(e,0,kind);
+    assert.equal(e.lanes,1);
+    assert.deepStrictEqual(graph.laneOffset(e,1,kind),{off,idx});
+    for(let s=0;s<e.len-(e===b ? .22 : 0);s+=.01){
+      const p=Drivers.place({kind,e,next,lane:idx,off,s});
+      assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'Praga lane leaves road');
+      if(e===a)for(const q of waiting)
+        assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,q.kind,q.p,.02),'Praga waiting nose');
+      if(e===b||s>=1.10)for(const t of tracks)if(Math.abs(t.x-p.x)<1.2)
+        assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.02),'Skobelev track clearance');
+    }
+  }
+}
 const through=graph.edges.find(e=>e.sourceWayId==='58789674');
 const freight=graph.laneOffset(through,0,'semi');
 for(const id of ['2:shape:1b6pae2','7:shape:1xxims1','9:shape:e9pyb8','7:shape:k57ogu']){
