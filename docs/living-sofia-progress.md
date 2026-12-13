@@ -7690,3 +7690,19 @@ car/tram overlap samples from 312 to 6. Long-held buses increased
 55 to 60. Next separate tram and junction denials for car:78 in
 seed 8099 and investigate the northbound TM28 queue on 672925846.
 Phase 3 open. No main integration or release.
+
+### Pirotska crossover experiment and issue audit
+
+Reviewed #11 at 6758564. 39 boxes checked, 66 pending. Posted
+https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7665553378
+covering 6196471, 3d3c69f and 61d6f77. No new full checklist item closed.
+
+Rejected a narrower bound for the second steering blend on way 672924362.
+All 110 contracts passed on the first candidate and Chromium showed
+car:78 turning alongside stationary TM56. Four 300s replays (0, 1, 5170,
+8099) reduced car/tram samples from 3769 to 3671 but raised car/car
+from 491 to 564. In seed 8099 at 67s car:6 and car:16 overlapped near
+(9.07,16.23). Both this change and a tram-only variant with the original
+road reservations produced 18 car/car samples at rounded (9,16).
+Removed both experiments. Next trace simultaneous claims at both ends of
+the crossover before changing tram clearance. Original waits remain open.
