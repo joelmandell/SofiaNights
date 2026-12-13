@@ -8092,3 +8092,11 @@ Android code 72 packages verified traffic changes through 5ba9cb7. Praga experim
 Published [beta 18](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.18) from 3a6e24459e90b79a58ac39438d7d72e2761a2557 via [Actions](https://github.com/joelmandell/SofiaNights/actions/runs/49113827665). Browser regression gate and signed build passed. Downloaded APK passed sha256sum -c and source.txt matched. No Android playtest.
 
 Excluded Praga experiments (four 300-second scheduled replays, seeds 0/1/5170/8099). Local car–tram/car–car/car–bus overlap samples were 122/11/6 baseline, 45/26/1 with merge and reservation, 119/9/9 with priority alone. Both reverted. Phase 3 remains open for queue and crossing safety.
+
+### Phase 3 · through coach timetable coverage
+
+ca872fa prevents dispatch of ten fallback slots (N981, N982 and Troyan services) with neither a timetable nor local stops once the calendar is active. Routes remain available for matching. No departure times inferred. The runtime still supports unscheduled local fallback with stops and preserves observed live actors. Beta 18 predates this change.
+
+All 111 workflow Node contracts passed under dist/scheduleThrough/contracts. Inspected Chromium day/night frames under dist/scheduleThrough with actors paused for framing. At 15:57 line 72 was visible (38 road transit, 32 trams, no city night buses). At 02:00 N1 was visible (8 N1–N4, zero trams). Neither had unsupported through coaches or page errors. No device claim. Four 300 s calendar replays (0,1,5170,8099) vs beta 18 recorded car/car 484→443, car/bus 304→271, bus/bus 66→43, car/tram 909→916, bus/tram 36→34 and tram/tram 407→402 overlap samples. Reduced simulated fleet changes exposure (431→320 departures). One 60 s hold remains.
+
+Uncommitted Praga experiment isolated under dist/pragaDebug and dist/pragaFinal. Both stop lines and rail reservation reduced local samples to 46 car/tram, 10 car/car, 1 car/bus before graph correction. Six staged Chromium frames showed passing clearance. The graph initially exposed two lanes for one queue. Correcting it exposed a failed existing N4 green departure assertion at step 160. Probe saw car:125 still holding the junction at exit s=.088. Resolve reservation timing and rerun before integration. No Phase 3 signoff.
