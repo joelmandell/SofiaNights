@@ -8275,3 +8275,9 @@ Expanded the overview to 52 × 52 km, 59,628 ways and 412 place labels. The cove
 f1df7e4 enables the 3D jump from the transit map in WebGL overview. Renderer streams nearby chunks from indexed roads and GTFS tram shapes, with 155,421 mapped exterior building outlines. Heights use mapped level counts or estimates. Building data loads on first jump. Verified Obelya camera at (-142.76,-156.6) and first-person entry via Chromium, inspected dist/outer.png and dist/outerwalk.png. All 112 Node contracts passed (dist/outer22/contracts). No device or memory performance claim.
 
 Still open are seamless walking across the central boundary, outer water and crossing safety, active citywide road traffic and scheduled transit, terrain detail and mobile profiling. Construction and saves remain central. After completing expansion, extend the existing weather-selected acoustic/Balkan/lofi soundtrack and publish a new signed beta.
+
+### Phase 3 — scheduled outer transit
+
+adb725d derives 27,441 surface trips and 1,790 timing patterns from the Dec 10 GTFS archive pinned to city-data.js. Simulated positions follow ordered stops, turn-anchored dates and elapsed physical seconds, with prior-day overnight service and bounded pose corrections. Central actors remain authoritative inside the original square. Exterior positions are estimates, not live observations. Browser inspection of Obelya line 150 (dist/outerbus.png) exposed lateral drift. Heading-aware road matching reduced starting fleet center misses from 75 to zero at minute 957. All 113 Node contracts passed (dist/outerTransit23/contracts).
+
+Outstanding work includes central/exterior identity handoff, matching the Dec 13 central feed snapshot, live coverage, mixed traffic and signals, water and pedestrian safety. One initial vehicle center remains near a mapped building. No Android performance results. Soundtrack and beta 23 still pending.
