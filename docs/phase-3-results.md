@@ -1070,3 +1070,25 @@ holds 88 to 85, combined 9121 to 8990s. Departures 1452 to 1453,
 junctions cleared 8717 to 8723, zero off-road samples. Peak tram hold
 26.2s. Remaining westbound stopped poses at (28.16,27) are on a short
 two-way approach east of the rails.
+
+### Westbound rail signal
+
+Seed 0 at 154s showed TM55 crossing the stopped semi car:137 at
+(28.16,27.00). The short approach and separate GTFS shapes both
+fell outside the paired-rail setback calculation. A sweep with .02
+padding required .24 to .255 tiles beyond the front of the vehicle.
+Use .28 on the westbound segment. The new junction-exit test originally
+failed on the inner semi lane. Test actual red stops and green departures
+for semi, taxi and hatch in three lanes against 2368 poses on TM33,
+TM34 and TM55. Reviewed six Chromium frames in dist/westSignal/view.jpg.
+The truck waited clear as TM55 passed and then departed.
+
+Four completed 300s replays with --contacts=all, seeds 0,1,5170,8099,
+railPair to westSignal. Car/tram at rounded (28,27) westbound 73 to
+zero, eastbound 16 to 42, other 13 to 2. Citywide car/tram 4672 to
+4607, bus/tram 613 to 584, car/bus 1094 to 1086, car/car 635 to 646,
+bus/bus 927 to 929, tram/tram unchanged 2983. Zero off-road samples.
+Car junctions cleared 8723 to 8785. Bus departures 1453 to 1450,
+long road holds 85 to 91, combined 8990 to 10053s. Peak tram hold
+unchanged 26.2s. Seed 1 trolleybus 8 waited at (51.91,68.51) from
+226.85s through the end, with additional queues near the terminal.

@@ -235,3 +235,44 @@ for(const [e,other] of [[east,west],[west,east]]){
  }
 }
 `)(assert);
+
+// The westbound signal lies between two separate GTFS shapes. Sweep
+// actual bogie headings through the bend past every waiting lane.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const e=edges.find(e=>e.id==='osm:609935114:segment:0:reverse');
+const prev=e.a.incoming.find(q=>q!==e.twin),next=e.b.out.find(q=>q.one);
+const poses=[],lines=new Set();
+for(const r of Trams.routes)for(const path of r.paths){
+ for(let i=1;i<path.pts.length;i++){
+  const a=path.pts[i-1],b=path.pts[i];
+  if(Math.min(a[1],b[1])>28||Math.max(a[1],b[1])<26)continue;
+  for(let s=path.cum[i-1];s<path.cum[i];s+=.01)for(const d of [-1,1]){
+   const p=Trams.__pointAt(path,s,d);
+   if(Math.hypot(p.x-e.b.x,p.y-e.b.y)>1.2)continue;
+   poses.push({...p,ang:Math.atan2(p.dy,p.dx)});
+   lines.add(r.id);
+  }
+ }
+}
+assert.deepEqual([...lines].sort(),['TM33','TM34','TM55']);
+Drivers.buses.length=0;
+const car=Drivers.fleet[0];
+Drivers.fleet.splice(1);
+for(const kind of ['semi','taxi','hatch'])for(let lane=0;lane<e.lanes;lane++){
+ Object.assign(car,{kind,e,lane,off:laneOffset(e,lane,kind).off,prev,prevOff:laneOffset(prev,lane,kind).off,
+  next,chosen:true,s:0,speed:.6,v:.6,routeEdges:[next],goal:next.b});
+ Drivers.__indexVehicles();
+ const tick=t=>Drivers.update(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+ for(let j=0;j<60;j++)tick(10+j*.05);
+ assert(car.e===e&&car.s>0&&car.waitReason==='signal');
+ const p=Drivers.place(car);
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ assert(!poses.some(q=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.02)),
+  'waiting vehicle fouled rail '+[kind,lane]);
+ for(let j=0;j<70&&car.e===e;j++)tick(17+j*.05);
+ assert(car.e===next,'vehicle failed to depart on green');
+ Drivers.__releaseJunction(car);
+}
+`)(assert);
