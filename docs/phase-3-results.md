@@ -1624,3 +1624,22 @@ for 0,1,5170,8099. From railOrigin to railAxle car/bus 982 to 981,
 bus/bus 904 to 903. No new sampled contact pair/time keys. All other
 pair counts unchanged. Long holds 59, departures 1471, no off-road
 samples. The shared change applies to other short entries as well.
+
+### Northern Sveta Nedelya switch
+
+Extended the inferred paired bend through the TM33/34/55 turnout.
+The opposing sweep in test-tram-curves failed on the old geometry.
+The first fit left a gap between beds. Reviewed the corrected pair in
+Chromium dist/northBed/view.jpg. The broader coach dispatch radius
+and .38-tile westbound setback also restored terminal and junction
+clearance. Reviewed route 200 in dist/northSafe/view.jpg.
+
+Four 300s replays with seeds 0,1,5170,8099 and --contacts=all --all-waits
+from railAxle to northSafe. For trams within 23<x<29 and 29<y<31.7
+tram/tram 24 to 0 and car/tram 3 to 0, bus/tram stayed zero. Extending
+to 27.25<y<34.75 leaves 52 tram/tram, 10 car/tram and 13 bus/tram
+samples. Citywide car/car 458 to 464, car/bus 981 to 979, bus/bus
+903 to 902, car/tram 3459 to 3400, bus/tram 603 to 602 and tram/tram
+2959 to 2935. Long on-road holds 59 to 58, junctions cleared 8841 to
+8827, queued cars 196 to 198. No off-road samples. Repeated contacts
+count multiple times. Local clearance does not establish citywide safety.

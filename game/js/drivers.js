@@ -224,12 +224,12 @@ const Drivers = (() => {
   const railSetbacks=new WeakMap();
   // Westbound at the split signal the separate TM33/34/55 shapes
   // cross a short approach. The angled cab sweep extends beyond the
-  // rail tangent. Keep .28 tiles clear ahead of the waiting nose.
+  // rail tangent. Keep .38 tiles clear ahead of the waiting nose.
   function westRailApproach(e){
     return e.sourceWayId==='609935114'&&e.sourceSegment===0&&e.direction==='reverse';
   }
   function railSetback(e){
-    if(westRailApproach(e))return .28;
+    if(westRailApproach(e))return .38;
     if(railSetbacks.has(e))return railSetbacks.get(e);
     // A broad signal can span a diagonal crossing. Include approaches
     // down to about 41 degrees while excluding parallel running lanes.
@@ -2813,7 +2813,7 @@ const Drivers = (() => {
     // the crossing instead of spawning it into a red-light queue.
     const events=busJunctionEvents(path),first=events[0];
     if(first?.sig&&first.s<=size.l+.16&&typeof RailGeometry!=='undefined'&&
-       RailGeometry.nearest(p.x,p.y)?.d<=size.w+.08){
+       RailGeometry.nearest(p.x,p.y)?.d<=radius+.08){
       const t=Number.isFinite(R?.g?.vt)?R.g.vt:clock;
       const green=at=>phase(first.sig,first.dx,first.dy,at).green;
       if(!green(t)||!green(t+(first.s+size.l+.22)/bus.v)||

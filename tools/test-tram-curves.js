@@ -238,6 +238,23 @@ for(const a of nedelya)if(a.stop)for(const sign of [-1,1]){
  }
 }
 
+// Sweep opposing services through the northern approach, including
+// the former shared switch at y=30.5 and both directional variants.
+for(const a of nedelya)for(const b of nedelya){
+ const sample=(r,d,sign)=>footprint(Trams.__pointAt(r.path,r.at-r.dir*d,r.dir*sign));
+ const north=[],south=[];
+ for(let i=200;i<=900;i+=2){
+  const p=sample(a,i/100,-1),q=sample(b,i/100,1);
+  if(p.y>=29&&p.y<=31.7)north.push(p);
+  south.push(q);
+ }
+ assert(north.length>80);
+ for(const p of north)for(const q of south){
+  if(Math.abs(p.y-q.y)>1.3)continue;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q),'northern approach contact '+JSON.stringify([p,q]));
+ }
+}
+
 // All eleven Vitosha shapes share directional rails across the
 // platform, including the two shorter variants that turn north.
 const vitosha=[];

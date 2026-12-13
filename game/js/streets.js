@@ -963,7 +963,8 @@ const RailGeometry = (() => {
   function northVitoshaLead(){
     const end=[25.5,34.75],fork=[24.75,30.25];
     const chains=[
-      [[24.75,30.5],[24.75,30.75],[24.5,31.5],[24.75,32.25],[25.5,34],end],
+      [[27.75,27.25],[27.25,28],[27,28.25],[25.25,29.75],[24.75,30.5],[24.75,30.75],[24.5,31.5],[24.75,32.25],[25.5,34],end],
+      [[27.5,27.25],[27.25,27.75],[27,28],[25,30],fork],
       [fork,[24.5,31.25],[24.5,32.5],[25.25,34],end],
       [fork,[24.5,30.75],[24.5,32],[25.25,34],end]
     ];
@@ -974,12 +975,19 @@ const RailGeometry = (() => {
       parts.set(key,{e,p,q});
     }
     const smooth=t=>t*t*(3-2*t);
-    fitBend(chains,parts,p=>p[1],(y,side)=>{
-      const u=Math.max(0,Math.min(1,(y-30.5)/1.1));
+    // Redistribute the short quantized segments along the curve so
+    // neither outside rail stretches a single step by more than 10%.
+    const station=([x,y])=>y===30.5?30.45:y===30.75?30.68:y===28&&x===27.25?27.975:y===28.25?28.20:y;
+    fitBend(chains,parts,station,(y,side,p)=>{
+      const t=Math.max(0,Math.min(1,(y-27.25)/3.85));
+      const x=27.625-3.125*smooth(t)-.55*t*(1-t)*(1-t);
       const v=Math.max(0,Math.min(1,(y-31.6)/3.15));
-      const fade=Math.max(0,Math.min(1,(y-30.5)/1.1,(34.75-y)/1.15));
-      return [24.75-.25*smooth(u)+smooth(v)-side*.23*smooth(fade),y];
-    },.23);
+      const fade=Math.max(0,Math.min(1,(y-27.25)/1.6));
+      const lead=side*(.34-.11*smooth(Math.max(0,Math.min(1,y-31))))*fade*fade*(3-2*fade);
+      const taper=Math.max(0,Math.min(1,(34.75-y)/1.15));
+      const origin=p[1]===27.25?(p[0]-27.625)*(1-smooth(Math.min(1,(y-27.25)/.5))):0;
+      return [x+origin+smooth(v)-lead*smooth(taper),y];
+    },.34);
   }
 
   function runningTracks(){
