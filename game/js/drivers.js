@@ -267,6 +267,9 @@ const Drivers = (() => {
     return e.sourceWayId==='609935114'&&e.sourceSegment===0&&e.direction==='reverse';
   }
   function railSetback(e){
+    // Rakovski crosses fitted tram curves. Their short chords are
+    // outside the straight paired-track index used below.
+    if(e.b?.x===38.14&&e.b.y===55.04)return e.dx<0?.43:.37;
     if(westRailApproach(e))return .38;
     if(railSetbacks.has(e))return railSetbacks.get(e);
     // A broad signal can span a diagonal crossing. Include approaches
@@ -372,6 +375,9 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // At Serdika the eastbound queue sits diagonally across the
+    // northbound inner lane. Trucks must stage on the preceding link.
+    if(e.sourceWayId==='457343665')return Math.min(e.len-.035,body+.30);
     // At San Stefano the tram cab sweeps across the southbound lane.
     if(e.sourceWayId==='671108369')return body+STEFANO_SETBACK;
     // At Praga the diagonal exit crosses the eastern waiting lanes.
@@ -456,7 +462,8 @@ const Drivers = (() => {
     const e=c.e,link=c.next;
     // The tight trolleybus return has a junction at the upstream
     // end too. Check the downstream signal before taking either box.
-    const terminal=terminalSignalTurn(e,link)||splitRailEntry(e,link);
+    const serdika=e.sourceWayId==='1198210004'&&link?.sourceWayId==='457343665'&&body>=.20;
+    const terminal=terminalSignalTurn(e,link)||splitRailEntry(e,link)||serdika;
     if(!link?.b||c.parking)return room;
     // At the unsignalled terminal feeder the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
@@ -908,8 +915,14 @@ const Drivers = (() => {
       if(!Number.isFinite(tram.x)||!Number.isFinite(tram.y)||!Number.isFinite(tram.dx)||!Number.isFinite(tram.dy))continue;
       // A moving tram can reach a crossing after a stopped car commits
       // but before it accelerates clear. Bound the approaching front.
-      const lead=movement?.strips&&movement.railApproach&&tram.source==='sim'&&!tram.stopped&&tram.speed>0?
-        Math.min(.9,tram.speed*1.75):0;
+      // A tram at Rakovski can depart just after the signal opens.
+      // Include only the travel possible after its remaining dwell.
+      const rakovski=node.x===38.14&&node.y===55.04&&!coachActor;
+      const dwell=tram.stopped?Math.max(0,tram.dwellRemaining||0):0;
+      const lead=rakovski&&tram.source==='sim'&&tram.speed>0?
+        Math.min(1.7,tram.speed*Math.max(0,3.5-dwell)):
+        movement?.strips&&movement.railApproach&&tram.source==='sim'&&!tram.stopped&&tram.speed>0?
+          Math.min(.9,tram.speed*1.75):0;
       // segmentHitsBox expands both tram axes. A rotated corner can
       // extend beyond the world-axis padding in movementBounds.
       const radius=reach+lead+(movement?.railTurn?(Math.SQRT2-1)*movement.radius:0);

@@ -902,3 +902,54 @@ for(let i=0;i<240;i++){
 }
 assert(parallel&&b.s>e.s+half+.22,'N4 blocked by parallel rail traffic');
 `)(assert);
+
+// Rakovski. Sweep all intersecting service directions past both waiting
+// queues, including the curved rail beyond the source segment boundary.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest();
+const approaches=graph.edges.filter(e=>e.b.x===38.14&&e.b.y===55.04);
+assert.equal(approaches.length,2);
+const waiting=[];
+for(const e of approaches)for(const kind of ['semi','van','police','hatch']){
+ const next=e.b.out.find(q=>q.b!==e.a);
+ const off=graph.laneOffset(e,0,kind).off;
+ const s=e.len-graph.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const pose=Drivers.place({e,next,kind,s,off,lane:0});
+ assert(VehicleGeometry.roadClear(kind,pose.x,pose.y,pose.ang));
+ waiting.push({kind,pose});
+}
+let samples=0;
+for(const r of Trams.routes)for(const path of r.paths){
+ for(let s=0;s<path.len;s+=.02){
+  const center=Trams.__pointAt(path,s);
+  if(Math.hypot(center.x-38.14,center.y-55.04)>2.5)continue;
+  for(const d of [-1,1]){
+   const p=Trams.__pointAt(path,s,d);
+   p.ang=Math.atan2(p.dy,p.dx);
+   for(const q of waiting)assert(!VehicleGeometry.vehicleFootprintsOverlap(q.kind,q.pose,'tram',p,.025),'Rakovski queue obstructs '+r.id);
+   samples++;
+  }
+ }
+}
+assert(samples>4000);
+`)(assert);
+
+// Seed 0 at 143 seconds. The van gets green just before TM40 leaves
+// the platform and would otherwise brake halfway across the track.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest();
+const e=graph.edges.find(e=>e.sourceWayId==='690979046'&&e.direction==='reverse');
+const next=e.b.out.find(q=>q.sourceWayId==='953080099');
+const kind='van',body=VehicleGeometry.size(kind).l;
+const remain=graph.entryStopLine(e,next,body);
+const van={e,next,kind,lane:0,off:graph.laneOffset(e,0,kind).off,s:e.len-remain};
+Drivers.fleet.length=Drivers.buses.length=0;
+Drivers.__indexVehicles();
+const tram={source:'sim',x:38.99364,y:55.66243,dx:-.66091,dy:-.75046,speed:.426,stopped:true};
+const canEnter=dwellRemaining=>Drivers.__reserveVehicleCrossing(van,e.b,remain,body,
+ {networkTrams:[{...tram,dwellRemaining}],nearPeds:()=>[]});
+assert(!canEnter(.2),'van entered ahead of a departing tram');
+assert(canEnter(8),'stationary tram blocked the entire signal window');
+`)(assert);

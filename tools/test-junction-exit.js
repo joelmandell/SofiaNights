@@ -659,3 +659,32 @@ for(let i=0;i<=60;i++)for(let j=0;j<=60;j++){
  assert(!VehicleGeometry.vehicleFootprintsOverlap(turn.kind,p,straight.kind,q,.06));
 }
 `)(assert);
+
+// Serdika staggered signals. Test each waiting lane against both
+// eastbound strips, with long northbound vehicles staged upstream.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest(),edge=id=>graph.edges.find(q=>q.sourceWayId===String(id));
+const approach=edge(1198210004),north=edge(457343665),east=edge(566099550),exit=edge(609935114);
+const red=Array.from({length:16},(_,i)=>i).find(t=>Drivers.phase(north.b.signal,north.dx,north.dy,t).red);
+function waiting(e,lane,kind){
+ const body=VehicleGeometry.size(kind).l;
+ const prev=e===north?approach:null;
+ const c={kind,e,lane,next:exit,prev,off:graph.laneOffset(e,lane,kind).off,
+  prevOff:prev&&graph.laneOffset(prev,lane,kind).off,s:e.len-graph.entryStopLine(e,exit,body)};
+ if(e===north&&['semi','van'].includes(kind)){
+  Object.assign(c,{e:approach,prev:null,off:c.prevOff,next:north,routeEdges:[north,exit],v:.5});
+  const remain=graph.entryStopLine(approach,north,body);
+  c.s=approach.len-remain;
+  assert.equal(Drivers.__shortRoom(c,remain,body,red,null,1,.05),0);
+  assert.equal(c.waitReason,'signal');
+ }
+ return Drivers.place(c);
+}
+for(const a of ['semi','sedan','police','hatch','van'])for(const b of ['semi','sedan','police','hatch','van']){
+ for(let i=0;i<north.lanes;i++)for(let j=0;j<east.lanes;j++){
+  const p=waiting(north,i,a),q=waiting(east,j,b);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(a,p,b,q,.005),'Serdika waiting contact '+[a,b,i,j]);
+ }
+}
+`)(assert);
