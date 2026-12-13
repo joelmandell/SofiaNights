@@ -7561,3 +7561,13 @@ rails. Four complete cross27 replays cut local car/car samples from
 152 to 51 and citywide from 846 to 713. Long holds rose by 76 seconds
 combined. See phase-3-results.md. Next investigate the adjacent signal
 and cars 151/168 in seed 5170. Phase 3 remains open and unreleased.
+
+### Phase 3 · 267369b · shared fork clearance
+The two-truck regression failed at step 31 before the repair.
+All 110 contracts passed after resuming the interrupted run. Reviewed
+Chromium dist/pair27/view.jpg and four 300s pair27 replays. All six
+citywide overlap categories fell. The local truck conflict cleared,
+but two later contacts remain near (8,22) and the next signal can
+still strand cars on rails. Of 3757 tram/tram samples, 2991 involved
+opposing trams. Investigate TM55 shorter variants at (21,39).
+No phase signoff or release.
