@@ -356,3 +356,40 @@ assert(!Drivers.downstreamSpace(e.b,link.dx,link.dy,.525,truck),'truck entered b
 Drivers.fleet.splice(0,1);Drivers.__indexVehicles();
 assert(Drivers.downstreamSpace(e.b,link.dx,link.dy,.525,truck));
 `)(assert);
+
+// The Pirotska spur crosses both southbound lanes. Stage upstream
+// of the merge until the truck can reach the far signal on green.
+for(const [kind,out,side] of [['semi',672924372,false],['sedan',672924362,false],['police',672924372,true]])
+new Function('assert','kind','out','side',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.sourceWayId===String(id)&&e.direction==='forward');
+const e=edge(side?1302311015:672924369),branch=edge(1041804302),link=edge(1302311014),spur=edge(672924371),exit=edge(out);
+const c=Drivers.fleet[0];
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+Object.assign(c,{e,kind,prev:null,next:side?branch:link,chosen:true,routeEdges:side?[branch,link,spur,exit]:[link,spur,exit],goal:exit.b,
+ s:e.len-1.1,speed:.55,v:.55,lane:0,off:laneOffset(e,0,kind).off});
+Drivers.__indexVehicles();
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM51:reverse');
+Trams.__fleet().splice(0,Trams.__fleet().length,tram);
+Object.assign(tram,{s:tram.path.serviceStart,dir:-1,dwell:20});
+const R={g:{vt:0},nearPeds:()=>[],networkTrams:Trams.list()};
+for(let i=0;i<400;i++){
+ R.g.vt=i*.05;
+ Drivers.update(.05,R);
+ assert(c.e===e&&c.s<=e.len-.55-VehicleGeometry.size(kind).l+1e-6,'vehicle queued on the terminal tracks');
+}
+R.networkTrams=[];
+for(let i=400;i<1000&&c.e!==exit;i++){
+ R.g.vt=i*.05;
+ Drivers.update(.05,R);
+ if(c.e===link||c.e===spur){
+  assert(Drivers.__junctionHeld(c,spur.b));
+  // The short turning exit has no strip. An occupying tram can leave.
+  const pose=d=>({x:8.6+d,y:15.9,ang:0});
+  assert.equal(Drivers.tramCrossingRoom(pose(0),.02,pose),.02);
+ }
+ if(c.e===exit)assert(Drivers.phase(spur.b.signal,spur.dx,spur.dy,R.g.vt).green);
+}
+assert(c.e===exit,'vehicle failed to clear the shared track');
+`)(assert,kind,out,side);

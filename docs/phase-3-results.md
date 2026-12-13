@@ -1266,3 +1266,29 @@ buses 54 to 55 and combined long waits 4921 to 5032s. Peak tram hold
 to 8952. A semi swept along osm:672924371 at offsets ±.065 and ±.28
 intersected the union of tram paths throughout the segment. Moving a
 queue sideways alone cannot clear the turnout.
+
+### Pirotska upstream admission
+
+Reserve the far signal and the shared track from both the long
+southbound approach and the short westbound feeder. Recheck the
+signal on arrival. Initial replays crashed on a null lane strip at
+the short exit in seeds 1 and 8099. Bound that segment conservatively
+and exercise the turning sedan as well as a through truck and a
+police car on the feeder in test-junction-exit.js. All 110 contracts
+passed. Reviewed six staged Chromium frames each in dist/spiral/view.jpg
+and dist/sideWeb/view.jpg. Truck and police car waited upstream while
+TM51 occupied the platform then cleared the junction in separate
+26.5s runs. The first side capture omitted a link in its staged
+route. Repeated with the complete route and verified the intended exit.
+
+Four 300s replays with --contacts=all and seeds 0,1,5170,8099,
+foldTip to spurSide. Car/tram at rounded (9,15) 312 to 6, (9,16)
+171 to 119, (9,17) 31 to 117. Citywide car/tram 4113 to 3769,
+car/car 610 to 491, car/bus 1035 to 1003, bus/bus 1015 to 960,
+tram/tram 3021 to 2993, bus/tram 603 to 604. Peak tram hold 26.2s
+and no off-road samples. Departures 1464 to 1469 but long-held
+buses 55 to 60 and combined waits 5032 to 5522s. Junctions cleared
+8952 to 8761. In seed 8099 car:78 waited 191s upstream, with sampled
+green opportunities rejected by tram or junction conflict checks.
+Seed 5170 car:65 on the northbound approach waited 174s. Keep both
+queue regressions open.

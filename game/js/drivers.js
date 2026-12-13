@@ -252,7 +252,57 @@ const Drivers = (() => {
       node.incoming.every(e=>e.one&&!e.a.junction&&e.len>1.6)&&
       node.out.length>0&&node.out.every(e=>e.len>2*VehicleGeometry.size("bus").l+.22);
   }
+  // The two links past the Pirotska merge run through a tram
+  // turnback. Neither lane can store a queue beside the platform.
+  function pirotskaApproach(e,next){
+    return e.sourceWayId==='672924369'&&next?.sourceWayId==='1302311014'||
+      e.sourceWayId==='1302311015'&&next?.sourceWayId==='1041804302';
+  }
+  function reserveSpur(c,remain,body,t,R){
+    const side=c.next.sourceWayId==='1041804302';
+    const link=side?c.next.b.out[0]:c.next;
+    if(!link||link.sourceWayId!=='1302311014')return false;
+    const spur=link.b.out[0];
+    if(link.b.out.length!==1||spur?.sourceWayId!=='672924371'||!spur.b.signal)return false;
+    const node=spur.b;
+    if(activeJunction(junctionId(node))?.actor===c)return true;
+    const approach=side?[c.next,link,spur]:[link,spur];
+    const planned=approach.every((q,i)=>c.routeEdges?.[i]===q)&&c.routeEdges[approach.length];
+    const exit=planned||spur.b.out.find(q=>legalTurn(spur,q,c.kind));
+    if(!exit||!legalTurn(spur,exit,c.kind))return false;
+    const reach=remain+link.len+spur.len+(side?c.next.len:0);
+    // Allow for acceleration from rest, and check the actual light
+    // again when the vehicle reaches its stop line.
+    const arrival=(reach-entryStopLine(spur,exit,body))/c.v;
+    if(!phase(node.signal,spur.dx,spur.dy,t+arrival-.05).green||
+       !phase(node.signal,spur.dx,spur.dy,t+reach/c.v+.45).green)return false;
+    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c)||
+       !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
+       junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R))return false;
+    const mid=laneOffset(link,c.lane,c.kind),lane=laneOffset(spur,mid.idx,c.kind);
+    const turn=vehicleMovement({...c,e:spur,prev:link,prevOff:mid.off,off:lane.off,lane:lane.idx,next:exit},node);
+    // A short turning exit can lack a lane strip. Keep the full
+    // segment bound in that case, including for approaching trams.
+    const strips=turn.segments.map(([a,b],i)=>turn.strips?.[i]||{
+      x:(a.x+b.x)/2,y:(a.y+b.y)/2,ang:Math.atan2(b.y-a.y,b.x-a.x),
+      halfLength:Math.hypot(b.x-a.x,b.y-a.y)/2+turn.radius,halfWidth:turn.radius,pad:0
+    });
+    const movement={...turn,segments:turn.segments.slice(),strips,railTurn:true,railApproach:true,bounds:null};
+    for(const edge of approach){
+      const x=(edge.a.x+edge.b.x)/2,y=(edge.a.y+edge.b.y)/2;
+      for(const q of nearbyVehicles(x,y,edge.len/2+.7,false)){
+        if(q.actor!==c&&q.actor.e===edge)return false;
+      }
+      movement.segments.push([edge.a,edge.b]);
+      movement.strips.push({x,y,ang:Math.atan2(edge.dy,edge.dx),halfLength:edge.len/2+body,
+        halfWidth:LANE/2+VehicleGeometry.size(c.kind).w+.02,pad:.06});
+    }
+    if(tramConflictsMovement(node,movement,R)||!claimJunction(c,node,reach+body+.22,movement))return false;
+    if(!planned)c.routeEdges=[...approach,exit];
+    return true;
+  }
   function entryStopLine(e,next,body){
+    if(pirotskaApproach(e,next))return body+.55;
     // The trolleybus body swings beyond the terminal node before
     // turning back. Keep the waiting nose outside its swept path.
     if(terminalSignalTurn(e,next))return body+.30;
@@ -1984,7 +2034,12 @@ const Drivers = (() => {
            !(terminalSignalTurn(e,c.next)&&c.junctions?.has(junctionId(e.b)))&&
            lineRoom<=c.v*step&&(!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
+           (pirotskaApproach(e,c.next)&&!reserveSpur(c,remain,body,t,R))||
            !reserveVehicleCrossing(c,e.b,remain,body,R))){
+          if(pirotskaApproach(e,c.next)){
+            const link=c.next.sourceWayId==='1041804302'?c.next.b.out[0]:c.next;
+            if(link?.b.out.length===1)releaseJunction(c,junctionId(link.b.out[0].b));
+          }
           room=Math.min(room,lineRoom);
           c.waitReason='junction';
         }
@@ -2004,7 +2059,7 @@ const Drivers = (() => {
           const dim=VehicleGeometry.size(c.kind);
           for(const id of railTurns){
             const claim=activeJunction(id);
-            if(!claim?.movement?.strips||Math.abs(claim.node.x-pose.x)>2||Math.abs(claim.node.y-pose.y)>2)continue;
+            if(claim?.actor===c||!claim?.movement?.strips||Math.abs(claim.node.x-pose.x)>2||Math.abs(claim.node.y-pose.y)>2)continue;
             const shape={halfLength:dim.l,halfWidth:dim.w,pad:0};
             const hits=q=>claim.movement.strips.some(p=>boxesOverlap(p,p,q,shape));
             if(!hits(pose)&&hits(place({...c,s:Math.min(e.len,c.s+advance)}))){
