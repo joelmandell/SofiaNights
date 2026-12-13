@@ -129,7 +129,14 @@ const Trams = (() => {
         square={arm:north>=0?'north':'south',low:Math.min(a,b),high:Math.max(a,b)};
       }
     }
-    return { pts, cum, tracks, northStart, northEnd, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    // The short UASG working reverses inside the southern taper.
+    // Through services also need clearance until both tracks separate.
+    const uasgTip=pts.findIndex(([x,y])=>x===56.25&&y===81.75);
+    const uasg=uasgTip>0&&pts[uasgTip-1][1]===96?
+      {origin:cum[uasgTip],sign:-1,low:-8.5,high:3.3,short:true}:
+      pts.at(-1)[0]===56&&pts.at(-1)[1]===82&&pts.at(-2)?.[1]===81.5?
+      {origin:cum.at(-1),sign:1,low:-8.5,high:.1,short:true}:null;
+    return { pts, cum, tracks, uasg, northStart, northEnd, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -323,6 +330,7 @@ const Trams = (() => {
       if(singleLead(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&singleLead(other)))continue;
       if(westernRequest(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&westernRequest(other)))continue;
       if(corridorRequest(tr,tr.path.eastern,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.eastern)))continue;
+      if(corridorRequest(tr,tr.path.uasg,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.uasg)))continue;
       const entry=corridorRequest(tr,tr.path.botev,s);
       if(entry&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.botev)))continue;
       const p=pointAt(tr.path,s,tr.dir);
@@ -368,11 +376,13 @@ const Trams = (() => {
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
-      let terminalOccupied=false,turnoutDirection=0,easternArm=null,botevArm=null,westernArm=null,leadOccupied=false;
+      let uasgOccupied=false,terminalOccupied=false,turnoutDirection=0,easternArm=null,botevArm=null,westernArm=null,leadOccupied=false;
       for(const tr of fleet.slice().sort((a,b)=>(a.path.northEnd-a.path.northStart)-(b.path.northEnd-b.path.northStart)||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
           if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
+          const southern=corridorRequest(tr,tr.path.uasg,s);
+          if(southern&&southern.room<0&&uasgOccupied)continue;
           const lead=singleLead(tr,s);
           if(lead&&lead.room<0&&leadOccupied)continue;
           const east=corridorRequest(tr,tr.path.eastern,s);
@@ -396,6 +406,7 @@ const Trams = (() => {
           if(!clear)continue;
           const key=bx+','+by;
           if(!cells.has(key))cells.set(key,[]);
+          if(southern&&southern.room<0)uasgOccupied=true;
           if(lead&&lead.room<0)leadOccupied=true;
           if(east&&east.room<0)easternArm=east.arm;
           if(west&&west.room<0)westernArm=west.arm;
@@ -534,10 +545,16 @@ const Trams = (() => {
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
-    const cells=new Map(),requests=[],terminal=[],turnout=[],botev=[],eastern=[],western=[],lead=[];
+    const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],botev=[],eastern=[],western=[],lead=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.uasgArrival=null;tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
+      const southern=corridorRequest(tr,tr.path.uasg);
+      if(southern){
+        tr.uasgArrival??=clock;
+        southern.arrival=tr.uasgArrival;
+        uasg.push(southern);
+      }else tr.uasgArrival=null;
       const square=squareRequest(tr);
       // Boarding before the stop line must not reserve the turnout. Keep protection inside.
       if(square&&(square.room< -1e-8||!(tr.dwell>0))){
@@ -596,7 +613,7 @@ const Trams = (() => {
     const leadLimits=crossingLimits(lead);
     cells.limits=crossingLimits(requests);
     const available=western.filter(q=>!leadLimits.has(q.tr));
-    for(const limits of [leadLimits,...[terminal,turnout,botev,eastern,available].map(crossingLimits)]){
+    for(const limits of [leadLimits,...[uasg,terminal,turnout,botev,eastern,available].map(crossingLimits)]){
       for(const [tr,limit] of limits)
         cells.limits.set(tr,Math.min(limit,cells.limits.get(tr)??Infinity));
     }
