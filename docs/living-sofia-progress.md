@@ -7580,3 +7580,10 @@ reduced opposing platform samples 332 to zero and citywide tram/tram
 3757 to 3271. Other contact increases and evidence in phase-3-results.md.
 Next investigate eastern turnout around (25,39.5), with raw TM33/34
 approaches from the north and the Garibaldi taper. Phase remains open.
+
+### Phase 3 · d011ea1 · eastern Vitosha turnout
+110 local contracts passed. Reviewed six Chromium frames of TM33
+and TM34. Four garJoin replays reduced local opposing samples from
+111 to 1 but crossing samples rose from 28 to 50. See phase-3-results.md
+for hold regressions and route pairs. Next check TM23/TM34 crossing
+priority and TM55:0:2 at 294s in seed 1. Phase remains open.
