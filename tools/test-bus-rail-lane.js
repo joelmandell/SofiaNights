@@ -3,6 +3,45 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Sweep both inner lanes across the Dondukov junction and the two
+// approaches. The widest car profile must also fit in the outer lane.
+{
+ const trace=ids=>{
+   const edges=ids.flatMap(id=>graph.edges.filter(e=>e.sourceWayId===id));
+   assert.equal(edges.length,5);
+   const inner=[];
+   for(const e of edges){
+     for(const lane of [0,e.lanes-1]){
+       const {off}=graph.laneOffset(e,lane,'semi');
+       const prev=edges[edges.indexOf(e)-1],next=edges[edges.indexOf(e)+1];
+       const prevOff=prev&&graph.laneOffset(prev,lane,'semi').off;
+       const steps=Math.ceil(e.len/.04);
+       for(let i=0;i<=steps;i++){
+         const p=Drivers.place({e,kind:'semi',s:e.len*i/steps,lane,off,prev,prevOff,next});
+         assert(VehicleGeometry.roadClear('semi',p.x,p.y,p.ang),e.id+' leaves road');
+         if(!lane)inner.push(p);
+       }
+     }
+   }
+   return inner;
+ };
+ const north=trace(['19790306','258888366','651603537']);
+ const south=trace(['672349357','546579788','673170247']);
+ const e=graph.edges.find(e=>e.id==='osm:19790306:segment:2:forward');
+ const s=[...StreetGeometry.nearby(70,24,72,27)].find(s=>s.r===e.road&&s.len>6);
+ const marks=StreetGeometry.laneMarks(s);
+ assert(marks.length>=2);
+ for(let i=0;i<2;i++){
+   const offset=lane=>graph.laneOffset(e,lane,'semi').off;
+   const [x,y]=marks[i].a;
+   const lateral=(y-s.a[1])*s.dx-(x-s.a[0])*s.dy;
+   assert(Math.abs(lateral-(offset(i)+offset(i+1))/2)<1e-6,'stripe must bisect adjacent lanes');
+ }
+ for(const a of north)for(const b of south){
+   if(Math.abs(a.y-b.y)>.75)continue;
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',a,'semi',b,.01),'Levski opposing lanes overlap at '+a.y);
+ }
+}
 // Check all six ordered waiting/moving combinations at the skewed
 // signal, including opposing coaches whose swept corners cross.
 {

@@ -1395,14 +1395,7 @@ const Drivers = (() => {
       return {idx,off:e.railOffset||half-VehicleGeometry.size('semi').w-.014};
     const shared=railLane(e,half);
     if(shared)return {idx,off:shared[idx]};
-    // Shift opposing lane groups toward the kerb where their inner
-    // lanes overlap. At the eastern end keep the bus 200 side fixed.
-    let insetPair=0;
-    if(e.one&&e.lanes===3){
-      if(e.sourceWayId==='668557311')insetPair=.14;
-      else if(e.sourceWayId==='609935109'||e.sourceWayId==='609935111'||
-              e.sourceWayId==='1259179085'||e.sourceWayId==='566099549')insetPair=.08;
-    }
+    const insetPair=e.one?StreetGeometry.carriagewayInset(e.sourceWayId,e.lanes):0;
     const off0=e.one||e.round ? (idx+.5-e.lanes/2)*LANE+insetPair : (idx+.5)*LANE;
     const margin=VehicleGeometry.size(kind).w+.014;
     // A model wider than the geographic lane still needs its full half-width

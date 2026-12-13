@@ -101,6 +101,18 @@ const StreetGeometry = (() => {
     }
     return false;
   }
+  // Simulated lane alignment for close opposing carriageways. At
+  // Dondukov the Vasil Levski centre lines approach within .30 tiles.
+  // On the eastern corridor leave the bus 200 side unchanged.
+  const levskiWays=new Set(['19790306','258888366','546579788','673170247',
+    '672349357']);
+  const pairedWays=new Set(['609935109','609935111','1259179085','566099549']);
+  function carriagewayInset(id,lanes){
+    if(lanes===3&&id==='668557311')return .14;
+    if(lanes===3&&levskiWays.has(id))return .105;
+    if(lanes===3&&pairedWays.has(id))return .08;
+    return 0;
+  }
   const markCache=new WeakMap();
   // Only an explicit covered motor way below ground is a road tunnel.
   // OSM layer is relative ordering, not a measured elevation.
@@ -180,7 +192,10 @@ const StreetGeometry = (() => {
     if(!motorRoad(s.r)||s.len<.32||s.r.r)return [];
     const one=!!s.r.o,lanes=Math.max(1,Math.min(6,s.r.l||2)),offsets=[];
     if(!one&&lanes>=2)offsets.push(0);
-    if(one&&lanes>1)for(let i=1;i<lanes;i++)offsets.push((i/lanes-.5)*s.w*.88);
+    if(one&&lanes>1){
+      const inset=carriagewayInset(String(s.r.i),lanes);
+      for(let i=1;i<lanes;i++)offsets.push(inset?inset+(i-lanes/2)*3.25/25:(i/lanes-.5)*s.w*.88);
+    }
     if(!one&&lanes>=4)offsets.push(-s.w*.25,s.w*.25);
     if(!offsets.length)return [];
     const out=[],pad=Math.min(.14,s.len*.18);
@@ -323,7 +338,7 @@ const StreetGeometry = (() => {
     }
     return signCache;
   }
-  return {gameplay,motorRoad,underground,tunnelPortal,busTunnels,busLevel,platformPaths,stationTile,stationApproaches,stationPaths:palaceAccess,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,laneMarks,namedStreet,signSites};
+  return {gameplay,motorRoad,underground,tunnelPortal,busTunnels,busLevel,platformPaths,stationTile,stationApproaches,stationPaths:palaceAccess,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,carriagewayInset,laneMarks,namedStreet,signSites};
 })();
 
 /* GTFS is route geometry, not a surveyed track plan. Join only compatible
