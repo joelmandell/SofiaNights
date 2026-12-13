@@ -286,6 +286,49 @@ const Drivers = (() => {
     if(rail>.045)return Math.min(body+rail,e.len*.85);
     return Math.min(body+.045,e.len*.45);
   }
+  // A short signal approach after a degree-two road split cannot
+  // always hold a vehicle clear of the crossing. Stage upstream of
+  // the split and reserve the actual turn before entering the link.
+  function shortSignalRoom(c,remain,body,t,R,room,step){
+    const e=c.e,link=c.next;
+    if(!link?.b.signal||e.b.junction||e.b.signal||e.b.out.length!==1||
+       !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
+       e.dx*link.dx+e.dy*link.dy<.95||c.parking)return room;
+    const node=link.b;
+    let width=0;
+    for(const arm of node.incoming){
+      const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
+      if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
+    }
+    const setback=body+width+GAP-link.len;
+    if(!width||setback<=0||remain<setback-1e-6)return room;
+    const line=remain-setback;
+    if(line>=room||line>c.v*step)return room;
+    const planned=c.routeEdges?.[0]===link&&c.routeEdges[1];
+    const preview=planned?null:{...c,e:link,routeEdges:null};
+    const exit=planned||nextEdge(preview);
+    if(!exit||!legalTurn(link,exit,c.kind))return room;
+    if(!phase(node.signal,link.dx,link.dy,t).green||
+       !phase(node.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green){
+      c.waitReason='signal';return Math.max(0,line);
+    }
+    const lane=laneOffset(link,c.lane,c.kind);
+    const projected={...c,e:link,next:exit,prev:e,prevOff:c.off,off:lane.off,lane:lane.idx,s:0};
+    const movement=vehicleMovement(projected,node);
+    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c)||
+       !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
+       junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R)||
+       tramConflictsMovement(node,movement,R)||
+       !claimJunction(c,node,remain+link.len+body+.22,movement)){
+      c.waitReason='junction';return Math.max(0,line);
+    }
+    // Keep an unplanned turn consistent with the movement we reserved.
+    if(preview){
+      c.goal=preview.goal;c.trip=preview.trip;c.routeMisses=preview.routeMisses;
+      c.routeEdges=[link,exit];
+    }
+    return room;
+  }
   function vehicleMovement(actor,node,event){
     const rev=world?.roadRevision;
     if(rev!==carSweepRevision||world!==carSweepWorld||junctionRevision!==carSweepTopology){
@@ -1833,6 +1876,7 @@ const Drivers = (() => {
           room=Math.min(room,lineRoom);
           c.waitReason='junction';
         }
+        room=shortSignalRoom(c,remain,body,t,R,room,step);
         if(c.waitReason==='junction'&&!e.b.signal&&!e.round){
           if(c.waitNode!==e.b){c.waitNode=e.b;c.waitSince=clock;}
         }else c.waitNode=null;

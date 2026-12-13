@@ -884,3 +884,33 @@ Car/tram samples fell 5319 to 5233. Increases remain in car/car
 731 to 846, car/bus 1144 to 1185, bus/bus 933 to 936, bus/tram
 619 to 643 and tram/tram 3756 to 3757. The area around (27.5,27)
 accounts for 54 extra car/car samples in two rounded cells.
+
+### Short signal approach near (27.5,27)
+
+In seed 5170 at 167s, car 128 stopped 0.173 tile before the signal
+on a 0.385-tile approach. Its 0.305-tile front overhung the path of
+car 10. For short one-way multilane links after a straight continuation,
+use the upstream edge for the stop line. Include the crossing road
+width at the approach angle and check the intended exit, signal window,
+pedestrians, rail conflicts and reservation before entering the link.
+The normal stop line still checks the current signal.
+
+The new tools/test-junction-exit.js case checks both vehicle footprints
+at 50 ms intervals, upstream staging, ownership on the link and progress.
+All 110 local contracts passed after resuming five interrupted tests.
+Reviewed six isolated Chromium frames in dist/cross27/view.jpg. The
+truck held at 1.568 on the previous edge, clear of the hatchback, and
+then crossed. The hatchback still waits over the rails at the next
+signal. Further work is needed to coordinate the adjacent crossings.
+
+Four completed 300s replays with --contacts=all after an interrupted
+batch (seeds 0, 1, 5170, 8099). From routeWait to cross27, within one
+tile on each axis of (27.5,27) by first actor, car/car samples fell
+152 to 51 and car/tram 96 to 86. The 10/128 pair no longer overlapped
+there. Citywide car/car 846 to 713, car/bus 1185 to 1114, bus/bus
+936 to 915, car/tram 5233 to 5150 and bus/tram 643 to 629. Tram/tram
+3757 to 3758. No off-road samples. Long holds affected 91 to 89
+departures but their total duration rose 11180 to 11256 seconds.
+Peak tram hold 21.55s. Bus departures 1459 to 1451 and car junctions
+cleared 8605 to 8578. Cars 151 and 168 in seed 5170 account for eight
+remaining local contacts.

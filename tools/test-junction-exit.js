@@ -134,3 +134,31 @@ for(let i=0;i<250;i++){
 }
 assert(waited&&turned&&b.s>24.5);
 `)(assert,carFirst);
+
+// A short link at a split signal cannot fit the nose of a waiting semi.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const edge=id=>Drivers.__roundTest().edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const a=edge(609935109),b=edge(609935112),d=edge(56806552),f=edge(609935113),out=edge(566099550);
+const [truck,hatch]=Drivers.fleet;
+Drivers.fleet.splice(0,Drivers.fleet.length,truck,hatch);Drivers.buses.length=0;
+for(const [c,kind,e,next,s,v] of [[truck,'semi',a,b,.221,.678],[hatch,'hatch',d,f,1.074,.497]]){
+ Object.assign(c,{kind,e,next,s,v,speed:v,lane:0,off:-.13,chosen:true,prev:null,routeEdges:[next,out],goal:out.b});
+}
+Drivers.__indexVehicles();
+let staged=false,entered=false;
+for(let i=0;i<420;i++){
+ Drivers.update(.05,{g:{vt:163.1+i*.05},nearPeds:()=>[],networkTrams:[]});
+ const p=Drivers.place(truck),q=Drivers.place(hatch);
+ if(truck.e===a&&truck.waitReason==='signal'){
+  assert(a.len-truck.s>.3);
+  staged=true;
+ }
+ if(truck.e===b){
+  assert(Drivers.__junctionHeld(truck,b.b));
+  entered=true;
+ }
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(truck.kind,p,hatch.kind,q),'overlap '+i);
+}
+assert(staged&&entered&&truck.distance>3&&hatch.distance>3);
+`)(assert);
