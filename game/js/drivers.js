@@ -2931,6 +2931,22 @@ const Drivers = (() => {
       if(!(held?.actor.e||held?.actor.r&&buses.includes(held.actor))||!!held.node.underground!==!!p.underground)continue;
       if(held.movement?movementsConflict(entry,held.movement):unknownNearMovement(held.node,entry))return null;
     }
+    // An approaching coach may already have missed a green here.
+    // Avoid dispatching into its exit as the next window opens.
+    if(!p.underground&&typeof RailGeometry!=='undefined'&&RailGeometry.nearest(p.x,p.y)?.d<radius+.08){
+      for(const q of nearbyVehicles(p.x,p.y,2,false)){
+        const waiting=q.actor;
+        if(q.kind!=='bus'||waiting.terminalSince==null||clock-waiting.terminalSince<12||
+           clock-waiting.terminalSince>=48||waiting.retired)continue;
+        const events=busJunctionEvents(waiting.r);
+        const i=events.findIndex(e=>e.s>waiting.s);
+        if(i<0||!pairedRailExit(events[i],events[i+1]))continue;
+        const t=Number.isFinite(R?.g?.vt)?R.g.vt:clock;
+        const e=events[i];
+        if(!phase(e.sig,e.dx,e.dy,t).green&&!phase(e.sig,e.dx,e.dy,t+2).green)continue;
+        if(movementsConflict(entry,vehicleMovement(waiting,e.node,e)))return null;
+      }
+    }
     // A clipped origin beside the rails may have no storage before
     // the first signal. Wait off the board until the coach can clear
     // the crossing instead of spawning it into a red-light queue.

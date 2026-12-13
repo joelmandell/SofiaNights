@@ -291,3 +291,24 @@ assert(!Drivers.__dispatchBus(origin,scene),'departure cut into route 200 exit')
 Drivers.__releaseJunction(leader);
 assert(Drivers.__dispatchBus(origin,scene));
 `)(assert);
+
+// Do not dispatch a new trolleybus across the exit of a delayed N2.
+// Courtesy is limited to the green approach and expires after three cycles.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const waiting=Drivers.buses.find(b=>b.r.id==='N2:shape:9rgxig');
+const origin=Drivers.buses.find(b=>b.r.id==='6:shape:iq1b63');
+const event=Drivers.__busJunctionEvents(waiting.r).find(e=>e.node.x===50.97&&e.node.y===70.1);
+waiting.s=event.s-.48;
+Drivers.buses.splice(0,Drivers.buses.length,waiting);
+Drivers.fleet.length=0;Drivers.__indexVehicles();
+const scene={nearPeds:()=>[],networkTrams:[],g:{vt:112}};
+const dispatch=t=>{scene.g.vt=t;return Drivers.__dispatchBus(origin,scene);};
+assert(dispatch(112));
+waiting.terminalSince=-16;
+assert(dispatch(105),'red phase unnecessarily blocked dispatch');
+assert(!dispatch(110),'departure cut across upcoming green');
+assert(!dispatch(112),'departure cut across delayed N2');
+waiting.terminalSince=-48;
+assert(dispatch(112),'courtesy outlived three cycles');
+`)(assert);

@@ -1917,3 +1917,30 @@ Departures 1462 to 1451, junctions cleared 8733 to 8614, queued
 cars 199 to 217. Trips held on-road at least 60 seconds rose 54
 to 87, long holds 4228.5 to 7730.75 seconds. This is a branch
 checkpoint. Queue regressions need follow-up before integration.
+
+### Vasil Levski departure priority
+
+A new service at the shared rail-side origin could fill the exit
+before an already delayed bus could claim it. After 12 seconds of
+waiting, defer a conflicting departure if the signal is green or
+will be green in two seconds. End the courtesy at 48 seconds.
+Ordinary swept clearance and active claims still apply. The
+terminal circuit fixture checks all three timing boundaries.
+Reviewed nine staged Chromium frames (dist/levskiMerge/view.jpg).
+N2 leaves first, followed by trolleybus 6. All 110 contracts passed.
+
+Four 300s runs with --contacts=all --all-waits, seeds 0,1,5170,8099,
+operaActive to levskiFinal. Prolonged on-road waits 87 to 75, total
+long holds 7730.75 to 6257.70 seconds, departures 1451 to 1453,
+inactive service 8378 to 8814 seconds. Seed 1 N2 wait fell below 60s
+and line 8 went from 126 to 81s. Junctions cleared 8614 to 8640,
+queued cars 217 to 208. Bus/tram samples 411 to 404, car/tram 2792
+to 2709, bus/bus 884 to 867, tram/tram 2786 to 2780, car/car 480 to
+481, car/bus 837 to 839. No off-road samples. Dondukov retained
+zero local bus/tram samples. Still above the 54 prolonged waits
+before the Opera work.
+
+Rejected earlier opposing turn prediction (levskiTurn, 87 prolonged
+waits and 415 bus/tram samples), earlier tram holds (levskiEarly,
+73 waits but 415 bus/tram samples), and their combination with
+dispatch priority (levskiCombo, 78 waits and 411 bus/tram samples).
