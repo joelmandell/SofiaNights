@@ -8184,3 +8184,7 @@ Prepared versionCode 74 from 1962795 with held transit reporting, congestion rou
 ### Beta 20 verified
 
 [Release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.20) from b2b4f71 via [workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49135283403). Download verified against source.txt, tag, versionCode 74, beta 19 signing certificate and SHA-256 6a6ae4dabee36d1832f56600949a38ca3aa5b900abb2db43240605ec35c3b182. Browser checks only for gameplay. Phase 3 remains open.
+
+### Phase 3 platform arrival checks
+
+5fca7ae fixes a reproduced zero-second prediction 0.005 tile short of the berth on line 13. Tested both directions at Boulevard Vitosha, blocked and moving, plus a removed run stop. Simulated ETAs skip a platform listed on the line but absent on that run. Geometry-only markers retain projection fallback. All 111 Node contracts passed. Both Chromium transit checks passed and English and Bulgarian 320px panels inspected in dist/etaBerth/check.jpg. No device or live direction verification. Post-beta 20.
