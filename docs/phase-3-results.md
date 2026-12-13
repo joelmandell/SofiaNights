@@ -1190,3 +1190,29 @@ before the live-only correction. Repeated seed 0 afterwards with
 matching overlap totals. A trace at 156s showed the opposite queue
 behind car:59, lines 7 and 6 and line 8 waiting for the signal.
 At 224s line 6 was still waiting at the signal. Line 5 moved at 231s.
+
+### N2 paired crossing under repeated tram arrivals
+
+In seed 0, N2 waited at s=43.005 from 105s. Four green windows
+included rail conflicts. Line 8 queued behind it, then blocked line 6
+at (49.99,71.16) through 228s. Six services upstream waited 124s.
+After three cycles of missed rail access allow the next gap request
+while a moving simulated tram occupies the crossing. Only a new
+arrival outside the envelope yields. Preserve the existing five-second
+expiry and both junction checks. Live and dwelling trams still veto.
+
+The new test-tram-junction.js case stages repeated occupancy, then
+runs two TM23 trams and N2 for 30s. Without the change N2 missed
+the protected green. With it the first tram cleared, its follower
+yielded, N2 crossed on green and all three continued after dwell.
+Reviewed six staged Chromium frames in dist/latePair/view.jpg from
+61.25 to 69.75s. No bus/tram footprint contacts in the 30s test.
+
+Four 300s replays with --contacts=all and seeds 0,1,5170,8099.
+Rejected the two-cycle trial (gapPair). It cut the six waits to 96s
+but raised long-held vehicles 80 to 85 and combined time 7022 to
+7668s. The three-cycle trial (latePair) matched every turnGap JSON
+field across all four seeds, including 80 long-held vehicles and
+zero off-road samples. The staged gain does not resolve the actual
+seed 0 queue. Investigate consecutive terminal departures and
+competing junction reservations after rail clearance.

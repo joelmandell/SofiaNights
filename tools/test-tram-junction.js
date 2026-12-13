@@ -695,3 +695,43 @@ for(let i=0;i<480;i++){
 assert(held>0&&b.r===r.returnPath&&b.s>3&&(t.s-start)*dir>3);
 assert(!Drivers.__junctionHeld(b,exit.node));
 `)(assert,id,dir,start);
+
+// N2 has missed three cycles. Keep the occupied track open for TM23
+// to leave while its follower waits outside the crossing.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const b=Drivers.buses.find(b=>b.r.id==='N2:shape:9rgxig');
+Drivers.buses.splice(0,Drivers.buses.length,b);
+const e=Drivers.__busJunctionEvents(b.r).find(e=>e.s>43);
+const line=43.00510830622824;
+Object.assign(b,{s:line,bay:0,wait:0,stopProfileSpeed:b.v});
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM23:1:0');
+Object.assign(tr,{s:78.05,dir:1,dwell:0,speed:.55,at:null});
+const other={...tr,id:'follower',s:76.45,speed:.42};
+Trams.__fleet().splice(0,Trams.__fleet().length,tr,other);
+const R={g:{vt:0},nearPeds:()=>[],networkTrams:Trams.list()};
+// Repeated occupancy until just before the next request window.
+for(let i=0;i<1225;i++){
+ R.g.vt=i*.05;
+ Drivers.__tickOfflineBus(.05,R);
+ assert.equal(b.s,line);
+}
+let held=false;
+for(let i=0;i<600;i++){
+ R.g.vt=61.25+i*.05;
+ Trams.update(.05);
+ R.networkTrams=Trams.list();
+ const before=b.s;
+ Drivers.__tickOfflineBus(.05,R);
+ if(other.yieldingTo===b.id)held=true;
+ if(before===line&&b.s>line){
+  assert(Drivers.phase(e.sig,e.dx,e.dy,R.g.vt).green);
+  assert(Drivers.__junctionHeld(b,e.node));
+ }
+ for(const p of R.networkTrams)
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'tram',{...p,ang:Math.atan2(p.dy,p.dx)}));
+ if(i===60)assert(held&&tr.s>79&&b.s>line,'N2 missed the protected green');
+}
+assert(b.s>50&&tr.s>85&&other.s>80,'both trams and N2 must resume');
+`)(assert);

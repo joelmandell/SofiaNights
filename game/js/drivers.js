@@ -3034,8 +3034,10 @@ const Drivers = (() => {
       return;
     }
     if(!m?.coachSweep||m.coachPath||b.r.stops.some(st=>st.s>b.s&&st.s<=e.s+body+.22))return;
-    // A tram already in the crossing cannot yield. Do not stop a
-    // second service for a gap the coach may be unable to use.
+    // After three missed cycles on a paired crossing let the occupying
+    // simulated tram finish while holding the next arrival outside.
+    // Admission still checks both boxes and the current tram footprint.
+    const queuedPair=pairedRailExit(e,events[index+1])&&clock-b.railWaitStart>=48;
     if(!downstreamJunctionSpace(b,e.node,e.dx,e.dy,body+.22,R))return;
     const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:.085};
     // On the first retry protect only an imminent conflict. A later
@@ -3045,7 +3047,10 @@ const Drivers = (() => {
     for(const tr of R?.networkTrams||[]){
       if(Math.hypot(tr.x-m.coach.x,tr.y-m.coach.y)>3)continue;
       const pose={x:tr.x,y:tr.y,ang:Math.atan2(tr.dy,tr.dx)};
-      if(boxesOverlap(m.coach,m.coach,pose,shape))return;
+      if(boxesOverlap(m.coach,m.coach,pose,shape)){
+        if(!queuedPair||tr.source!=='sim'||tr.stopped)return;
+        continue;
+      }
       if(tr.source==='sim'&&!tr.stopped&&tr.speed>0&&tr.straightAhead>untilGreen*tr.speed&&
          Math.abs(Math.cos(m.coach.ang-pose.ang))<=.5&&
          boxesOverlap(m.coach,m.coach,{...pose,x:tr.x+untilGreen*tr.speed*tr.dx,y:tr.y+untilGreen*tr.speed*tr.dy},shape))
