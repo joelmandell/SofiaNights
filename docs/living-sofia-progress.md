@@ -7961,3 +7961,13 @@ zero and citywide tram/tram 2937 to 2802. Road conflicts remain,
 including car/tram 3418 to 3609. Next investigate Botev around (6,30)
 and (6,41–43). See phase-3-results.md for rejected trials and other
 regressions. No phase signoff, main merge or release.
+
+### Phase 3 — Botev median and N4
+d27399a models an outer road queue on each carriageway, aligns seven
+rail shapes and protects the Positano exit. 110/110 Node contracts
+passed. Reviewed staged Chromium dist/botevMerge/view.jpg. Four
+300s seeded runs vazShort to botevMerge reduced Botev car/tram
+samples 1307 to 353, citywide 3609 to 2890. Bus/tram 588 to 628,
+car/car 529 to 582, 54 prolonged waits. See phase-3-results.md.
+Next inspect N4 around (6,27), route 200 at (8,23) and road queues
+at (70,25). Phase open. No main integration or release.
