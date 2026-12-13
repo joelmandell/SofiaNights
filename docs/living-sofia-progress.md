@@ -7673,3 +7673,11 @@ staged Chromium crossing reviews. Four seeded runs cut long-held buses
 especially near (9,15). Seed 0 car:108 and car:113 queue on
 osm:672924371:segment:0:forward beside TM51. Inspect lane clearance.
 No phase signoff or release.
+
+### Pirotska service reversal
+
+3d3c69f verified with 110 contracts, staged Chromium and four
+300s replays. Car/tram overlap samples at (9,15) fell 704 to 312.
+Citywide tram/tram rose 2934 to 3021. See phase-3-results.md for
+all tradeoffs. Next investigate upstream admission into the shared
+rail corridor and new tram conflicts. Phase 3 open, no release.
