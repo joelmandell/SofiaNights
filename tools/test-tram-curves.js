@@ -560,6 +560,20 @@ console.log({steps,maxTurnDegrees:maxTurn*180/Math.PI});
   }
  }
 }
+// Unequal northern chords on lines 18 and 27. Sweep both arrival
+// distances independently across the shared straight and southern join.
+for(const id of ['TM34','TM55']){
+ const [long,short]=Trams.routes.find(r=>r.id===id).paths;
+ const north=long.cum.at(-2),south=short.cum[1];
+ assert(long.endS<long.len&&short.startS>0);
+ const samples=[];
+ for(let i=-40;i<=160;i++)samples.push(footprint(Trams.__pointAt(long,north+i*.05,1)));
+ for(let j=-40;j<=Math.floor((south-short.startS)/.05);j++){
+  const q=footprint(Trams.__pointAt(short,south-j*.05,1));
+  for(const p of samples)assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q,.01),
+    id+' northern chord contact '+[p.x,p.y,q.x,q.y]);
+ }
+}
 // Both TM28 shapes at Vazrazhdane, including the seed 0 encounter at 99s.
 // Sweep independently so changing arrival times cannot hide a contact.
 {

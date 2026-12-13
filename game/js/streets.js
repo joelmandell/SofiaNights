@@ -1063,6 +1063,10 @@ const RailGeometry = (() => {
   // endpoints at the switches. Station increases towards the south.
   function northVitoshaLead(){
     const end=[25.5,34.75],fork=[24.75,30.25];
+    // The northern terminals differ by 5.25 tiles in latitude.
+    // These unequal chords escape the parallel-edge matcher. Keep the
+    // short terminal on its western rail and the longer service east.
+    const leads=[[[30.25,14.5],[27.75,27.25]],[[29,19.75],[27.5,27.25]]];
     const chains=[
       [[27.75,27.25],[27.25,28],[27,28.25],[25.25,29.75],[24.75,30.5],[24.75,30.75],[24.5,31.5],[24.75,32.25],[25.5,34],end],
       [[27.5,27.25],[27.25,27.75],[27,28],[25,30],fork],
@@ -1076,18 +1080,34 @@ const RailGeometry = (() => {
       parts.set(key,{e,p,q});
     }
     const smooth=t=>t*t*(3-2*t);
+    const leadParts=new Map();
+    for(const [p,q] of leads){
+      const key=[keyOf(p),keyOf(q)].sort().join('|'),e=edges.get(key);
+      if(!e||paired.has(key))return;
+      leadParts.set(key,{e,p,q});
+    }
+    fitBend(leads,leadParts,p=>p[1],(y,side,p)=>{
+      const x=27.625+(27.25-y)*.2;
+      const t=smooth(Math.max(0,Math.min(1,(y-p[1]-1.1)/2)));
+      // Keep the east rail clear of the Maria Luiza queue. The short
+      // terminal is inferred .275 tiles west of the quantized endpoint
+      // so its two cab directions coincide without a last-metre kink.
+      const east=.23*smooth(Math.max(0,Math.min(1,(y-20.95)/2.25)));
+      const west=.23+.17*smooth(Math.min(1,(27.25-y)/2));
+      const start=p[0]===29?x-.40:p[0]+(p[1]-y)*2.5/12.75;
+      return [start+(x+(side>0?-west:east)-start)*t-.1*smooth(Math.max(0,(y-25.25)/2)),y];
+    },.23);
     // Redistribute the short quantized segments along the curve so
     // neither outside rail stretches a single step by more than 10%.
     const station=([x,y])=>y===30.5?30.45:y===30.75?30.68:y===28&&x===27.25?27.975:y===28.25?28.20:y;
-    fitBend(chains,parts,station,(y,side,p)=>{
+    fitBend(chains,parts,station,(y,side)=>{
       const t=Math.max(0,Math.min(1,(y-27.25)/3.85));
       const x=27.625-3.125*smooth(t)-.55*t*(1-t)*(1-t);
       const v=Math.max(0,Math.min(1,(y-31.6)/3.15));
       const fade=Math.max(0,Math.min(1,(y-27.25)/1.6));
-      const lead=side*(.34-.11*smooth(Math.max(0,Math.min(1,y-31))))*fade*fade*(3-2*fade);
+      const lead=side*(.23+.11*smooth(fade)-.11*smooth(Math.max(0,Math.min(1,y-31))));
       const widen=.05*smooth(Math.max(0,Math.min(1,y-33)));
-      const origin=p[1]===27.25?(p[0]-27.625)*(1-smooth(Math.min(1,(y-27.25)/.5))):0;
-      return [x+origin+smooth(v)-lead-side*widen,y];
+      return [x-.1*(1-smooth(fade))+smooth(v)-lead-side*widen,y];
     },.34);
   }
 
