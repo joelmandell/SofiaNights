@@ -8088,3 +8088,7 @@ Open work: distinguish modes by relation, apply service days and midnight rollov
 ### Interim beta 18 preparation
 
 Android code 72 packages verified traffic changes through 5ba9cb7. Praga experiments remain separate. Publication pending Actions verification.
+
+Published [beta 18](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.18) from 3a6e24459e90b79a58ac39438d7d72e2761a2557 via [Actions](https://github.com/joelmandell/SofiaNights/actions/runs/49113827665). Browser regression gate and signed build passed. Downloaded APK passed sha256sum -c and source.txt matched. No Android playtest.
+
+Excluded Praga experiments (four 300-second scheduled replays, seeds 0/1/5170/8099). Local car–tram/car–car/car–bus overlap samples were 122/11/6 baseline, 45/26/1 with merge and reservation, 119/9/9 with priority alone. Both reverted. Phase 3 remains open for queue and crossing safety.
