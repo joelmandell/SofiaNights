@@ -8361,3 +8361,7 @@ Seed 0 calendar replay over 90 seconds compared with 9343272 (dist/truck24/old90
 6789fc9 fits directional rails to unequal chords on lines 12, 18 and 27. The short terminal is inferred 0.275 tiles west of the quantized endpoint for clearance and a smooth reversal. The GTFS data is unchanged. The first fit conflicted with two Maria Luiza waiting positions. Both unchanged junction contracts and all 122 Node contracts passed after adjusting the alignment (dist/tm55final/contracts). Added independent arrival sweeps for TM34 and TM55. Inspected Chromium dist/tm55/crossing.png using the simulated positions from second 72. The two trams follow separate rails.
 
 Seed 0 calendar 90s dist/tm55/replay3.json recorded zero tram/tram samples versus three before. Other pairs unchanged at 46 total. Outstanding bus contacts include 84/94 and 7/72. No Android run or release.
+
+### Phase 3 terminal circuit clearance
+
+c7c8e2f restores passing clearance after the terminal circuit and holds the eastbound queue short of the trolleybus turn. Added independent full-footprint sweeps for 84/94 and 7/72. Inspected staged Chromium overhead views dist/bus25/passing.png and turn.png. All 122 Node contracts passed (dist/bus25/contracts). Seed 0 calendar at 90 seconds (dist/bus25/after.json) had zero bus/bus, bus/tram and tram/tram overlap samples, with 16 car/car, 13 car/bus and 15 car/tram still outstanding. Compared with 3f0d601 only the route 72 departure changed travel distance by more than .01 tile, stopping .195 tiles earlier. No Android run or phase release.
