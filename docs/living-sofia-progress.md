@@ -7746,3 +7746,14 @@ car/car and one more car/bus. Isolated car:16 conflicts 155–190s
 fell from 28 to zero. See phase-3-results.md. Next compare combined
 crossover, trailer and Veslets changes and trace bus N1/N3 at (32,28).
 Phase 3 open. No main integration or release.
+
+### Pirotska and Dondukov · 7704c1f
+
+110/110 contracts passed. Reviewed Chromium dist/forkWestWeb/view.jpg
+and dist/forkDynamic/view.jpg. Four seeded 300s runs with --all-waits
+confirmed car:78 190.8s to 66.3s and car:65 174.4s to 49.2s. Ten
+fork car/bus samples removed. See phase-3-results.md for regressions.
+Next investigate seed 5170 sim:bus:N4:shape:1kz5mom:0:0 at s=70.289
+and 74.521. dist/nTrace/n4.log shows tram clearance holds at 152–161s
+and 170–182s, followed by terminal recovery. TM58 crosses the second
+hold. Phase 3 open. No main integration or release.
