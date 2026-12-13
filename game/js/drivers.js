@@ -102,6 +102,12 @@ const Drivers = (() => {
                     a, b, dx: dx / len, dy: dy / len, len,
                     lanes: Math.max(1, Math.min(4, Math.ceil((r.l || 2) / ((r.o || r.r) ? 1 : 2)))),
                     round: !!r.r, one: !!r.o, name: r.n || '', road: r };
+        // Preserve the mapped count on the source road. Only the
+        // outer strip can carry an independent queue on Botev.
+        if(e.one&&e.lanes===2&&botevRailWays.has(e.sourceWayId)){
+          e.railMedian=true;
+          e.lanes=1;
+        }
         e.uid=edgeSerial++;
         const reverseId=`osm:${r.i}:segment:${i}:reverse`;
         e.rev = { id:reverseId,stableId:reverseId,sourceWayId:String(r.i),sourceSegment:i,direction:'reverse',
@@ -1274,10 +1280,18 @@ const Drivers = (() => {
   function sharesStrip(kind,lane,off,q){
     return lane===q.lane||Math.abs(off-q.off)<=VehicleGeometry.size(kind).w+VehicleGeometry.size(q.kind).w+.006;
   }
+  // Botev has two mapped lanes per carriageway, but the swept
+  // tram bodies occupy the inner lane. Queue in one outer strip.
+  const botevRailWays=new Set(['317182842','408154961','448856110','904431772',
+    '936872673','936872675','672354314','292556575','904431776','630209975',
+    '936872668','442347182','630209977','904431778','287247457','630209981',
+    '1054414078','936872670','936872672','904431770','658247780']);
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
+    if(e.railMedian)
+      return {idx,off:half-VehicleGeometry.size('semi').w-.014};
     const shared=railLane(e,half);
     if(shared)return {idx,off:shared[idx]};
     // Shift opposing lane groups toward the kerb where their inner
@@ -3457,7 +3471,11 @@ const Drivers = (() => {
       // the southbound coach lane. Only the turning branch yields.
       const fork=q.p.x>5.6&&q.p.x<6.4&&q.p.y>28&&q.p.y<30&&q.p.uy>.95&&
         current.x<q.p.x&&Math.cos(current.ang)>.4;
-      let crossing=fork;
+      // Positano: the coach and the following tram need the same
+      // junction exit. Leave enough clearance for the coach to claim it.
+      const positano=following&&railWait&&q.p.uy>.98&&q.p.x>5.7&&q.p.x<5.9&&
+        q.p.y>30.95&&q.p.y<31.15;
+      let crossing=fork||positano;
       if(following&&!crossing){
         const rail=RailGeometry.nearest(q.p.x,q.p.y);
         // Check the actual rail tangent before assigning a leader.
@@ -3481,10 +3499,11 @@ const Drivers = (() => {
         if(Math.hypot(claim.node.x-q.p.x,claim.node.y-q.p.y)<.8){crossing=true;break;}
       }
       if(!crossing)continue;
-      if(vehicleFootprintsOverlap('tram',current,'bus',q.p,.075))continue;
+      const gap=positano ? .11 : .075;
+      if(vehicleFootprintsOverlap('tram',current,'bus',q.p,gap))continue;
       const n=Math.ceil(distance/.01);
       for(let i=1;i<=n;i++){
-        if(vehicleFootprintsOverlap('tram',poseAt(distance*i/n),'bus',q.p,.075)){
+        if(vehicleFootprintsOverlap('tram',poseAt(distance*i/n),'bus',q.p,gap)){
           if(tram)tram.yieldingTo=following?q.actor.id:null;
           distance=distance*(i-1)/n;
           break;
@@ -3944,6 +3963,20 @@ const Drivers = (() => {
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
         offsets[i]=shift;
+      }
+      // N4 waits here beside the western turnout. Carry the outer
+      // lane through the signal instead of moving back onto the rails.
+      const west=path.pts.findIndex(([x,y])=>x===6.03&&y===28.09);
+      if(west>=0&&path.pts[west+1]?.[1]>28.09){
+        outerLanePaths.add(path);
+        for(let i=west;i<offsets.length-1;i++){
+          if(path.pts[i][1]<29.85)continue;
+          const [x,y]=path.pts[i];
+          if(y>38||Math.abs(x-6.1)>.2)break;
+          const shift=.205;
+          if(roadClear('bus',x-LANE*.5-shift,y,Math.PI/2))
+            offsets[i]=Math.max(offsets[i],shift);
+        }
       }
       // Westbound coaches cut across the inside eastbound queue
       // when the two carriageways diverge at the Dondukov fork.

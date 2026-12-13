@@ -1832,3 +1832,46 @@ Reviewed nine staged Chromium frames at dist/vazShort/view.jpg. Both
 coaches stay separate at dwell and the marker sits on the verge.
 The earlier full Chromium run through reload and both language checks
 passed in dist/reloadCheck before the final curve revision.
+
+### Botev through tracks and road queues
+
+In vazShort, 1307 of 3609 car/tram samples had a car inside
+5 < x < 7 and 27 < y < 45. Two nominal lanes on each carriageway
+overlap the tram sweep. Keep their mapped indices and merge the
+queues into one outer strip per direction using sharesStrip. In
+botevNow the count fell to 453, but the seven GTFS chords still
+produced distinct rails through the straight. In botevMedian the
+chords use common directional tracks between the original joins.
+Reviewed nine Chromium frames with two TM32 trams and staged trucks
+in dist/botevMedian/view.jpg. Remaining conflicts included the N4
+stopped near (5.96,31.05) and TM23 in seed 0, seconds 15–16.
+
+Carry N4 through the signal in the outer lane. The first transition
+(botevCoach) still intersected the coach in independent sweeps and
+had 66 prolonged on-road waits, including long delays on Praga.
+Bring the rails together earlier at y=30.9. The added regression
+in test-bus-rail-lane sweeps trucks from both nominal lanes on both
+carriageways and a stationary N4 against all seven alignments in both
+directions. Reviewed nine Chromium frames dist/botevTaper/view.jpg
+of TM23 passing the stationary coach. The approach still has multiple
+branches. These staged captures isolate vehicle geometry from demand.
+
+Rejected botevTaper because the graph advertised two independent
+lanes on one strip. Preserve the OSM count and model one usable queue
+per carriageway. botevStrip exposed TM51 passing N4 at Positano
+without yielding for its shared exit. Keep a .11 clearance there.
+botevYield failed the six-tram merge because N4 changed lanes before
+the turn. Delay the shift until the turning branch has passed.
+The original test-tram-junction assertions now pass. All 110 Node
+contracts passed on botevMerge. Reviewed nine final staged Chromium
+frames in dist/botevMerge/view.jpg showing TM23 clearing N4.
+
+Four 300s replays with --contacts=all --all-waits, seeds 0,1,5170,8099.
+vazShort to botevMerge in the above window 1307 to 353 car/tram
+samples. Citywide car/tram 3609 to 2890, car/bus 967 to 930,
+tram/tram 2802 to 2790, bus/tram 588 to 628, car/car 529 to 582,
+bus/bus 879 to 899. These are repeated contact samples. No off-road
+samples. Junctions cleared 8778 to 8733, queued cars 188 to 199,
+departures 1472 to 1462, trips held on road at least 60s 55 to 54,
+combined long holds 4218.55 to 4228.5s. More bus/tram contacts near
+(6,27), (58,78) and (8,23). Phase acceptance remains open.

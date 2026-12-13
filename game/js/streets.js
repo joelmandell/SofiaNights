@@ -1035,6 +1035,41 @@ const RailGeometry = (() => {
     },.34);
   }
 
+  // Botev between the western turnout and the southern rail fan.
+  // Seven staggered GTFS chords share one pair of through tracks.
+  // Preserve the branch endpoints and the joins on the adjoining arcs.
+  function botevTracks(){
+    const links=[];
+    for(const run of paired.values()){
+      const {a,b}=run.e;
+      if(Math.min(a[1],b[1])<28.75||Math.min(a[1],b[1])>30||
+         Math.max(a[1],b[1])<39.25||Math.max(a[1],b[1])>39.75||
+         Math.min(a[0],b[0])<6||Math.max(a[0],b[0])>6.5||run.bend)continue;
+      const forward=a[1]<b[1];
+      const ends=[-1,1].map(side=>[0,1].map(t=>trackPoint(run,forward?t:1-t,forward?side:-side)));
+      links.push({run,forward,ends});
+    }
+    if(links.length!==7)return;
+    for(const {run,forward,ends} of links){
+      const bend=ends.map(([a,b],i)=>{
+        const pts=[],cum=[0],side=i?1:-1;
+        function add(x,y){
+          if(pts.length)cum.push(cum.at(-1)+Math.hypot(x-pts.at(-1)[0],y-pts.at(-1)[1]));
+          pts.push([x,y]);
+        }
+        // Keep both tracks inside the median and clear of outer queues.
+        for(const [end,y,x,sign] of [[a,30.9,6.295,1],[b,37.5,6.36,-1]]){
+          const n=turnoutSteps;
+          for(let j=0;j<=n;j++){
+            const t=sign>0?j/n:1-j/n,f=t*t*(3-2*t);
+            add(end[0]+f*(x-side*.19-end[0]),end[1]+t*(y-end[1]));
+          }
+        }
+        return {pts,cum,bedShift:-side*(.19-HALF_BED)/2};
+      });
+      Object.assign(run,{bend,from:forward?0:1,to:forward?1:0,pairedTrack:true});
+    }
+  }
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -1144,6 +1179,7 @@ const RailGeometry = (() => {
       (run.joins??=[])[end]={x:6.045,y:41.25,nx:.21,ny:.032};
     }
     for(const run of paired.values())if(run.lead)approachBend(run);
+    botevTracks();
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);

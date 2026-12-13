@@ -2,9 +2,49 @@
 const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
+const graph=Drivers.__roundTest();
+// Sweep both carriageways against every Botev through service.
+// Neither nominal lane may put a trailer back onto a running rail.
+{
+ const road=graph.edges.filter(e=>['904431772','936872672','936872673','936872670','936872675','1054414078'].includes(e.sourceWayId));
+ assert.equal(road.length,6);
+ const trucks=[];
+ for(const e of road)for(const lane of [0,1]){
+  assert.equal(e.road.l,2);
+  assert.equal(e.lanes,1);
+  const {off,idx}=graph.laneOffset(e,lane,'semi');
+  assert.equal(idx,0);
+  for(let s=0;s<e.len;s+=.05){
+   const p=Drivers.place({e,kind:'semi',lane:idx,off,s});
+   if(p.y<32||p.y>37)continue;
+   assert(VehicleGeometry.roadClear('semi',p.x,p.y,p.ang));
+   trucks.push(p);
+  }
+ }
+ assert(trucks.length>390);
+ // At the signal a stopped N4 must also clear the cab entering the straight.
+ const n4=Drivers.buses.find(b=>b.r.id==='N4:shape:1kz5mom');
+ const waiting=Drivers.placeBus({...n4,s:77.4,bay:0});
+ assert(Math.abs(waiting.y-31.045)<.01&&VehicleGeometry.roadClear('bus',waiting.x,waiting.y,waiting.ang));
+ const tracks=new Set();
+ for(const r of Trams.routes)for(const path of r.paths)for(const [i,t] of path.tracks.entries()){
+  if(!t||tracks.has(t.run))continue;
+  const [x,y]=path.pts[i],[u,v]=path.pts[i+1];
+  if(Math.max(x,u)>7||Math.min(y,v)>32||Math.max(y,v)<37)continue;
+  tracks.add(t.run);
+  for(const d of [-1,1])for(let s=path.cum[i];s<path.cum[i+1];s+=.05){
+   const p=Trams.__pointAt(path,s,d);
+   if(p.y<30||p.y>37.5)continue;
+   p.ang=Math.atan2(p.dy,p.dx);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'bus',waiting),'stopped N4 contact '+r.id);
+   for(const q of trucks)if(Math.abs(q.y-p.y)<1.2)
+    assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'semi',q),'Botev trailer contact '+r.id);
+  }
+ }
+ assert.equal(tracks.size,7);
+}
 // The line 11 shape cuts toward the middle of the boulevard between
 // junctions. Sweep the entire pass, including the corners of a trailer.
-const graph=Drivers.__roundTest();
 const approach=graph.edges.find(e=>e.id==='osm:1207733481:segment:0:forward');
 const line11=Drivers.buses.find(b=>b.r.id==='11:shape:nd8np5');
 const inner=graph.laneOffset(approach,0,'semi');
