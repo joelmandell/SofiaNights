@@ -7595,3 +7595,11 @@ four completed garLead replays. Eastern turnout tram contact samples
 rose to 95 and peak tram wait rose to 26.2s. See phase-3-results.md.
 Next investigate long bus holds and remaining opposing contacts west
 of Vitosha. Phase 3 open, no main integration or release.
+
+### Phase 3 · 6e3d38f · staggered N3 turn
+All 110 local contracts passed. Reviewed six Chromium frames of the
+two-bus crossing. Four splitSpace replays reduced long bus holds 95
+to 88 and combined holds 9939 to 9121s. Car/tram increased by 96,
+including 40 around (28,27). Next address cars stopping on the rail
+link at (27.58,27.03). See phase-3-results.md for the other regressions.
+Phase remains open, no main integration or release.
