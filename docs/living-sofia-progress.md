@@ -8255,3 +8255,11 @@ Four 300 s calendar replays (0, 1, 5170, 8099) vs 9641062, dist/pirotCab to dist
 dab0fca corrects lateral coach drift on narrow undivided approaches, keeps northbound line 9 clear through both Rakovski bends and stages both Tsar Osvoboditel feeder queues outside the crossing. Maria Luiza traffic waits outside the opposing tram path. All 111 Node contracts passed (dist/luizaOuter/contracts), including independent sweeps of coaches, trailers, opposing traffic and trams. Inspected staged Chromium crossing and passing frames in dist/coachView, dist/rakPass and dist/luizaView. No device check or release.
 
 Four 300 s calendar trials vs 9a288f7 (dist/rakDwell to dist/luizaOuter, seeds 0, 1, 5170, 8099) reduced overlap samples car/car 244 to 225, car/bus 190 to 172, bus/bus 41 to 40 and car/tram 465 to 420. Bus/tram 31 and tram/tram 67 unchanged. Zero off-road samples. Delay increased from 29199.52 to 29353.59 seconds and queued cars from 96 to 103. The seed 5170 Levski van still waits 146.85 seconds. Rejected greenTrace and greenWait admission experiments due to increased mixed contacts. Continue investigating clearance beside trolleybuses on the Levski split.
+
+### Phase 3 — citywide extension and interim beta
+
+Beta 22 (76) was dispatched from 3ba5d22 before the map work. [Workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49156917504). Excluded Levski experiments. Swept clearance reduced the long wait but increased sampled car contacts. Delayed recovery reproduced the original wait.
+
+9d1d9ce adds an offline network map from the transport dialog with Obelya, pan, zoom and mode filters. Regenerate with tools/make-city-map.py using Geofabrik Bulgaria 261209 and Sofia GTFS dated 2026-12-10. Source hashes are in city-data.js. Road extract spans 44 × 36 km, with 55,017 ways, 551 GTFS route shapes and 3,266 stops referenced by trips. Browser inspection in dist/map.png and dist/mapbg.png, corrected mismatched stops after selecting tram. All 112 Node contracts passed in dist/cityMap22/contracts.
+
+Outstanding citywide scope includes playable 3D terrain and streets, walking, shared traffic, scheduled transit beyond central boundaries, spatial streaming and persistence. The static route overview includes night routes and does not indicate active services. Central 96 × 96 saves unchanged.
