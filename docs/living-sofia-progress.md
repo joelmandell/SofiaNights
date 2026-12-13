@@ -7645,3 +7645,12 @@ The staged departure passed. Network holds remain at 90 and combined
 time rose by 47s before rounding. Next trace rail and junction claims
 at the unsignalled entry before changing priority. Phase 3 open.
 Issue follow-up https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7664805881
+
+### Southwest terminal approach
+
+84ad3d4 on phase3/living-traffic. All 110 contracts passed after
+restoring conservative live clearance for route 94. Reviewed TM58
+and line 5 in Chromium. Four simulated runs cut long holds 90 to 80,
+bus/tram and tram/tram each up two samples. See phase-3-results.md.
+Next investigate why line 6 at (49.99,71.16) missed multiple cycles
+before 231s in seed 0. No Phase 3 signoff or release.
