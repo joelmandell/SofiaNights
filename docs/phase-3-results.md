@@ -650,3 +650,48 @@ fixture N4 was held at route distance 14.5672 as TM56 approached, turned
 and reversed. The bodies stayed separate over 12 seconds at 50 ms steps.
 The tram extends beyond the visible rail end during reversal. Terminal
 alignment still needs review. The browser fixture isolates the two actors.
+
+### Interior tram turnbacks and Praga entry queues
+
+The previous TM56 capture showed the centre of a 1.28-tile vehicle
+reaching the end of a short rail bend. The simulation now computes a
+body setback once per path end, allowing extra distance for bends. The
+departure sweep, startup placement, straight-line forecast and movement
+share those limits. No change to source shapes, platform order or live
+poses. The stop-order contract checks both cab directions at 24 interior
+route ends and verifies the advance and reversal distances. Clipped ends,
+folded spurs and tracks too far apart for a continuous cab change still
+need separate treatment.
+
+In Chromium, reviewed six WebGL captures in dist/cabQueue/view.jpg.
+The isolated TM56 reached 98.851638 at 5.4s, then returned to 97.301838
+at 9.5s. It stayed over the rails and clear of the stationary N4 at every
+sampled frame. The 50ms footprint check detected no bus/tram overlap.
+The initial 0.3-tile lateral blend failed the rendered-rail contract.
+Limiting the position blend to the final 0.1 tile restored alignment.
+The live occupancy harness now includes the turnback helper used by
+the production list function. Its admission assertions are unchanged.
+
+The initial replay exposed a 141.25s rail hold in seed 5170. N4 claimed
+the Praga junction while queued behind car 31 between its extended stop
+line and the junction. The car needed that reservation to leave. Reuse
+the bus following gap before claiming the crossing. In the revised trace
+at 179.8s N4 had reached (0.73,64.78) and car 31 (9.77,72.17).
+The regression checks that the car can acquire the reservation first
+and the coach can acquire it after the leader clears.
+
+Same four 300s seeds, n4bend → cabQueue. The longest tram hold was
+24.75 → 24.80s. Bus/tram samples fell 949 → 801, tram/tram 3912 → 3815
+and car/car 821 → 736. Bus/bus rose 938 → 1048, car/bus 1154 → 1161
+and car/tram 4953 → 5076. Long on-road holds rose 119 → 127, junctions
+cleared fell 8661 → 8542, off-road samples stayed zero. The terminal
+and Praga fixes do not resolve citywide overlap or queue acceptance.
+
+The intermediate cabQueue rule counted a departing car on a diverging
+leg as an approach leader. The N4 green departure test caught this.
+The final cabEntry check only covers the incoming side of the junction.
+All 110 quality workflow Node contracts passed. Four 300s seeds against
+n4bend recorded bus/tram 949 → 764, tram/tram 3912 → 3818, car/car
+821 → 753, car/bus 1154 → 1157, bus/bus 938 → 1039, car/tram 4953 → 5031.
+Long road holds 119 → 125, junctions cleared 8661 → 8590, departures
+1436 → 1436, maximum tram hold 24.75 → 24.80s, zero off-road samples.

@@ -85,6 +85,30 @@ const Trams = (() => {
     return s;
   }
 
+  // An interior dead end describes the end of the rail, not the cab
+  // centre. Never shorten a clipped through route, skip a platform or
+  // swap running tracks at the reversal.
+  function terminalInset(path,end,lo,hi){
+    if(typeof VehicleGeometry==='undefined')return 0;
+    const edge=end?path.len:0,sign=end?-1:1;
+    if(path.pts.at(end?-1:0).some(v=>v<=lo+1e-6||v>=hi-1e-6))return 0;
+    const half=VehicleGeometry.size('tram').l;
+    const [x,y]=path.pts.at(end?-1:0);
+    // A bend can consume more route distance than the straight body.
+    // Keep the tip behind the endpoint in both cab orientations.
+    for(let i=0;i<=40;i++){
+      const inset=half+i*.01,s=edge+sign*inset;
+      if(inset>=path.len/2||path.stops.some(st=>Math.abs(st.s-edge)<=inset))break;
+      const a=pointAt(path,s,1),b=pointAt(path,s,-1);
+      if(Math.hypot(a.x-b.x,a.y-b.y)>.01||a.dx*b.dx+a.dy*b.dy<Math.cos(.05))continue;
+      if([a,b].some(q=>sign*((q.x-x)*q.dx+(q.y-y)*q.dy)<half-1e-8))continue;
+      const inner=pointAt(path,s+sign*half,1);
+      if(a.dx*inner.dx+a.dy*inner.dy<0)break;
+      return inset;
+    }
+    return 0;
+  }
+
   function fit(lo, hi) {
     if (lo === cityLo && hi === cityHi) return false;
     cityLo = lo; cityHi = hi;
@@ -111,6 +135,8 @@ const Trams = (() => {
           p.stops.push({ s: berth(p,q.s), n: st.n, x: st.x, y: st.y });
         }
         p.stops.sort((a, b) => a.s - b.s);
+        p.startS=terminalInset(p,false,lo,hi);
+        p.endS=p.len-terminalInset(p,true,lo,hi);
       }
     }
     spawn();
@@ -168,7 +194,7 @@ const Trams = (() => {
       for(const tr of fleet.slice().sort((a,b)=>a.path.len-b.path.len||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
-          if(s<0||s>tr.path.len)continue;
+          if(s<tr.path.startS||s>tr.path.endS)continue;
           const p=pointAt(tr.path,s,tr.dir),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
           let clear=true;
           for(let x=bx-1;x<=bx+1&&clear;x++)for(let y=by-1;y<=by+1&&clear;y++){
@@ -190,6 +216,25 @@ const Trams = (() => {
   // The coach follows the chord between its bogies. Keep its centre
   // on the directional running track and use the same heading for clearance and drawing.
   function pointAt(path,s,dir=0){
+    const p=coachPose(path,s,dir);
+    if(!dir)return p;
+    // Merge the residual lateral separation and bogie
+    // yaw smoothly so switching cabs cannot move a stopped vehicle.
+    const gap=Math.min(path.startS?s-path.startS:Infinity,
+      path.endS<path.len?path.endS-s:Infinity);
+    if(gap>=.3)return p;
+    const q=coachPose(path,s,-dir),t=Math.max(0,gap/.3);
+    const w=.5*(1-t*t*(3-2*t));
+    // Only blend positions on the common end of the turnout. Farther
+    // out the two bogie chords can differ despite a shared centre.
+    const u=Math.min(1,t*3),lateral=.5*(1-u*u*(3-2*u));
+    p.x+=(q.x-p.x)*lateral;p.y+=(q.y-p.y)*lateral;
+    const dx=p.dx+(q.dx-p.dx)*w,dy=p.dy+(q.dy-p.dy)*w;
+    const len=Math.hypot(dx,dy);
+    if(len>1e-6){p.dx=dx/len;p.dy=dy/len;}
+    return p;
+  }
+  function coachPose(path,s,dir){
     const p=samplePath(path,s,dir,true);
     if(typeof VehicleGeometry==='undefined')return p;
     // Common nominal spacing across the .62–.64 profile range.
@@ -297,6 +342,9 @@ const Trams = (() => {
     return travel;
   }
 
+  function turnback(tr){
+    return tr.dir>0?(tr.path.endS??tr.path.len):(tr.path.startS??0);
+  }
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
@@ -315,7 +363,10 @@ const Trams = (() => {
       if(Drivers.pedestrianClaimBlocksTram(p,travel)){tr.clearanceBlocked=true;return;}
     }
     const prev=tr.s;
-    let travel=tr.speed*dt;
+    const limit=turnback(tr);
+    const remaining=(limit-prev)*tr.dir;
+    if(remaining<=0){tr.dir=-tr.dir;return;}
+    let travel=Math.min(remaining,tr.speed*dt);
     if(cells){
       const room=followingRoom(tr,before,cells,travel);
       if(room<travel-1e-8)tr.clearanceBlocked=true;
@@ -354,8 +405,8 @@ const Trams = (() => {
     }
     if(travel<=0)return;
     tr.s += travel * tr.dir;
-    if (tr.s >= tr.path.len || tr.s <= 0) {
-      tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
+    if (travel>=remaining) {
+      tr.s = limit;
       tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
       tr.dir = -tr.dir;
       return;
@@ -406,7 +457,7 @@ const Trams = (() => {
         bodySign:tr.bodySign||1,wheelDistance:tr.wheelDistance||0,
         braking:tr.dwell>0||!!tr.clearanceBlocked,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
-        straightAhead:p.straight||0,
+        straightAhead:Math.min(p.straight||0,Math.abs(turnback(tr)-tr.s)),
         speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
         // Keep coaches fully opaque while the service source changes. The
         // source selector already guarantees one representation per departure;
@@ -498,7 +549,7 @@ const Trams = (() => {
       if(snapshot.source!=='sim'||snapshot.stopped)return [];
       const tr=fleet.find(t=>t.id===snapshot.id);
       if(!tr)return [];
-      let reach=Math.min(tr.speed*seconds,tr.dir>0?tr.path.len-tr.s:tr.s);
+      let reach=Math.min(tr.speed*seconds,(turnback(tr)-tr.s)*tr.dir);
       for(const stop of tr.path.stops){
         const d=(stop.s-tr.s)*tr.dir;
         if(d>1e-6&&d<reach)reach=d;

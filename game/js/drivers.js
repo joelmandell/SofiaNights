@@ -2649,10 +2649,38 @@ const Drivers = (() => {
     return true;
   }
 
+  function busQueueRoom(b,current,ux,uy,distance,entry=null){
+    for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!!current.underground)){
+      if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
+      // Cars beyond the entry on a diverging leg can project back
+      // into this lane. Their clearance belongs to the exit checks.
+      if(entry&&(q.p.x-entry.x)*ux+(q.p.y-entry.y)*uy>0)continue;
+      // Measure the lane gap along the shared tangent on bends. Using
+      // only the follower heading can put the leader outside the lane.
+      const dx=q.p.x-current.x,dy=q.p.y-current.y;
+      const ax=ux+(q.p.ux??Math.cos(q.p.ang)),ay=uy+(q.p.uy??Math.sin(q.p.ang));
+      const norm=Math.hypot(ax,ay),along=(dx*ax+dy*ay)/norm,cross=Math.abs(dy*ax-dx*ay)/norm;
+      const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
+      if(along>0&&along<1.6&&cross<width){
+        const room=Math.max(0,along-gapFor('bus',q.kind));
+        distance=Math.min(distance,room);
+      }
+    }
+    return distance;
+  }
+
   function reserveBusApproach(bus,events,index,body,R,t){
     bus.approachBlock=null;
     const first=events[index],held=activeJunction(junctionId(first.node));
     if(held?.actor===bus)return true;
+    // A leader stopped between a rail setback and the junction needs
+    // this same claim to leave. Exit checks alone look beyond it.
+    if(first.sig&&bus.r?.pts&&first.s-bus.s>body+.045+1e-6){
+      const p=placeBus(bus),reach=first.s-bus.s;
+      if(busQueueRoom(bus,p,p.ux,p.uy,reach,first.node)<reach){
+        bus.approachBlock='queue';return false;
+      }
+    }
     if(!closeSignalWindowClear(events,index,bus,t)){
       if(!first.sig&&bus.windowEntry!==first){bus.windowEntry=first;bus.windowSince=clock;}
       bus.approachBlock='signal-window';return false;
@@ -2991,19 +3019,8 @@ const Drivers = (() => {
       if(distance>0&&!current.underground&&pedestrianClaimBlocksVehicle(b,b.kind,current,distance))distance=0;
       if(!current.underground&&R&&R.nearPeds)distance=pedestrianClearanceDistance(current.x,current.y,ux,uy,distance,R.nearPeds(current.x+ux*.35,current.y+uy*.35,.7));
       if(distance<desiredDistance)b.waitReason='crossing';
-      for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!!current.underground)){
-        if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
-        // Measure the lane gap along the shared tangent on bends. Using
-        // only the follower heading can put the leader outside the lane.
-        const dx=q.p.x-current.x,dy=q.p.y-current.y;
-        const ax=ux+(q.p.ux??Math.cos(q.p.ang)),ay=uy+(q.p.uy??Math.sin(q.p.ang));
-        const norm=Math.hypot(ax,ay),along=(dx*ax+dy*ay)/norm,cross=Math.abs(dy*ax-dx*ay)/norm;
-        const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
-        if(along>0&&along<1.6&&cross<width){
-          const room=Math.max(0,along-gapFor('bus',q.kind));
-          if(room<distance){distance=room;b.waitReason='queue';}
-        }
-      }
+      const queueRoom=busQueueRoom(b,current,ux,uy,distance);
+      if(queueRoom<distance){distance=queueRoom;b.waitReason='queue';}
       for(let i=0;i<b.r.stops.length;i++){
         const st=b.r.stops[i],d=(st.s-b.s)*b.dir;
         if(d>1e-6&&d<=distance){distance=d;stop=i;}

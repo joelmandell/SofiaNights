@@ -565,3 +565,30 @@ for(let i=0;i<440;i++){
 }
 assert(waited>0&&tr.s>9&&b.s>79&&!b.retired,'Botev merge failed to clear');
 `)(assert);
+
+// A car queued between the Praga rail setback and the signal must
+// be able to claim the junction ahead of a following N4.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.id==='sim:bus:N4:shape:1kz5mom:1:0');
+const events=Drivers.__busJunctionEvents(b.r);
+const i=events.findIndex(e=>e.node.x===2.1&&e.node.y===63.72);
+const event=events[i],body=VehicleGeometry.size(b.kind).l;
+b.s=event.s-body-event.setback;
+Drivers.buses.splice(0,Drivers.buses.length,b);Drivers.fleet.length=0;
+Drivers.__indexVehicles();
+const leader={id:'car:31',kind:'sedan'};
+const pose={x:2.15022185,y:63.49616353,ang:1.50422816};
+Drivers.__moveIndexedVehicle(leader,leader.kind,pose);
+const t=159;
+assert(Drivers.phase(event.sig,event.dx,event.dy,t).green);
+const reserve=()=>Drivers.__reserveBusApproach(b,events,i,body,{networkTrams:[]},t);
+assert(!reserve());
+assert.equal(b.approachBlock,'queue');
+assert(!Drivers.__junctionHeld(b,event.node));
+assert(Drivers.__claimJunction(leader,event.node,.5));
+Drivers.__releaseJunction(leader);
+Drivers.__moveIndexedVehicle(leader,leader.kind,{...pose,y:66});
+assert(reserve());
+assert(Drivers.__junctionHeld(b,event.node));
+`)(assert);

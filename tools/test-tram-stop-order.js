@@ -36,3 +36,38 @@ for(const dir of [-1,1]){
 }
 `)(assert);
 console.log('Forward and reverse tram stop order, dwell and endpoint events passed');
+
+// Exercise both cabs on the bundled terminal geometries with the real
+// simulation and startup forecast. Leave clipped runs and platforms intact.
+new Function('assert',prefix+code+`
+const fleet=Trams.__fleet(),tr=fleet[0];
+for(const actor of fleet)assert(actor.s>=actor.path.startS&&actor.s<=actor.path.endS);
+fleet.splice(1);
+let checked=0;
+for(const route of Trams.routes)for(const path of route.paths){
+ for(const st of path.stops)assert(st.s>=path.startS&&st.s<=path.endS);
+ for(const dir of [-1,1]){
+  const end=dir>0?path.len:0,s=dir>0?path.endS:path.startS;
+  const [x,y]=path.pts.at(dir>0?-1:0);
+  if([x,y].some(v=>v<1e-6||v>GRID-1e-6))assert.equal(s,end);
+  if(route.id==='TM56'&&x>80&&x<82&&y===32)assert.notEqual(s,end);
+  if(s===end)continue;
+  const a=Trams.__pointAt(path,s,dir),b=Trams.__pointAt(path,s,-dir);
+  assert(Math.hypot(a.x-b.x,a.y-b.y,a.dx-b.dx,a.dy-b.dy)<1e-8);
+  assert(dir*((x-a.x)*a.dx+(y-a.y)*a.dy)>=VehicleGeometry.size('tram').l-1e-6);
+  Object.assign(tr,{route,path,s:s-dir*.01,dir,travelDistance:0,dwell:0,at:null,speed:.4});
+  const sweep=Trams.departureSweep(Trams.list()[0],1);
+  assert.equal(sweep.length,1);
+  assert(Math.hypot(sweep[0].x-a.x,sweep[0].y-a.y)<1e-8);
+  Trams.update(.05);
+  assert.equal(tr.dir,-dir);
+  assert.equal(tr.s,s);
+  assert(Math.abs(tr.travelDistance-.01)<1e-8);
+  Trams.update(.05);
+  assert(Math.abs(tr.s-s+dir*.02)<1e-8);
+  checked++;
+ }
+}
+assert(checked>0);
+console.log('Interior tram turnbacks checked',checked);
+`)(assert);
