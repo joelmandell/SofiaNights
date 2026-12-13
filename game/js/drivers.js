@@ -2918,6 +2918,9 @@ const Drivers = (() => {
           // trolleybuses turning west from the rail crossing.
           if(node.x===51.57&&node.y===69.13&&dx<-.6&&dy>0)
             event.setback=.35;
+          // A northbound semi can stop on the short signal link after
+          // turning across the coach lane. Leave its trailer clear.
+          if(node.x===7.84&&node.y===22.04&&dy<-.95)event.setback=.26;
           // Northbound Botev crosses the first rail before the signal.
           if(node.x===6.36&&node.y===40.72&&dy<-.98){
             event.botevEntry=true;

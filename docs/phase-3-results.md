@@ -1479,3 +1479,23 @@ involving 1kz5mom or zhmkbj with first actor x<9 and 20<y<28,
 bus/tram 34 to 22, bus/bus 8 to 2, car/bus 0 to 7. These are
 repeated samples. Inspect the new car contacts and northbound
 q2hjsg waits of 66 to 69 seconds before signing off.
+
+### Route 200 at the northbound Botev merge
+
+Seed 0 semi car:133 turned across stationary route 200, then waited
+for green with its rear inside the bus. At (7.84,22.04) leave .26
+tiles ahead of the northbound coach nose. The regression in
+node tools/test-junction-exit.js fails with the old .045 setback.
+It checks both moving bodies every .05s, simultaneous red/queue
+hold and bus departure. Chromium dist/botevTruck/view.jpg shows
+the turning truck, stopped queue and departure. The staged truck
+used the box truck visual with the semi simulation dimensions.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. From botevPair to trailerRoom, the five original
+truck/coach overlap samples fell to zero. Long-held trips 61 to 60
+and long holds 5483.15s to 5399.70s. Departures 1474 to 1473.
+Car/car 445 to 473, car/bus 1049 to 1063, bus/bus 971 to 967,
+car/tram 3475 to 3459, bus/tram 605 to 603, tram/tram 3068 to 3053.
+No off-road samples. Seed 5170 now has 20 samples of car:112 against
+westbound route 200 at the Dondukov fork. Inspect the following gap.

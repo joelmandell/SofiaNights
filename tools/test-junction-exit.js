@@ -393,3 +393,27 @@ for(let i=400;i<1000&&c.e!==exit;i++){
 }
 assert(c.e===exit,'vehicle failed to clear the shared track');
 `)(assert,kind,out,side);
+
+// A semi turns north into the short link ahead of a waiting route 200.
+// Sample both bodies while the trailer rotates and waits for green.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const e=edge(671910669),next=edge(671910671),exit=edge(658247782);
+const c=Drivers.fleet[0],b=Drivers.buses.find(b=>b.r.id==='200:shape:zhmkbj');
+Drivers.fleet.splice(0,Drivers.fleet.length,c);Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(c,{kind:'semi',e,next,s:.265,v:.668,speed:0,lane:0,off:laneOffset(e,0,'semi').off,
+ chosen:true,prev:null,routeEdges:[next,exit],goal:exit.b});
+Object.assign(b,{s:22.95,wait:0,bay:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+let held=0;
+for(let i=0;i<530;i++){
+ Drivers.update(.05,{g:{vt:51.6+i*.05},nearPeds:()=>[],networkTrams:[]});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),b.kind,Drivers.placeBus(b),.065),'trailer clipped route 200');
+ if(c.e===next&&c.waitReason==='signal'&&b.waitReason)held++;
+ if(b.s>25)break;
+}
+assert(held>20,'missing simultaneous signal hold');
+assert(b.s>25&&!b.retired,'route 200 failed to clear after truck');
+`)(assert);
