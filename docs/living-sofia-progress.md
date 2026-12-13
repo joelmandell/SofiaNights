@@ -8293,3 +8293,9 @@ Outer road crossing reservations, water and traffic remain open. No Android run 
 36f557a uses 17,125 clipped triangles shared by the network map, exterior WebGL chunks and walking capsule. Regenerate with tools/make-outer-water.py and Geofabrik Bulgaria 261209, pyosmium and Shapely 2.1+. Only mapped water polygons and riverbanks are included. Highway bridge deck widths are estimated. The central save mask is unchanged.
 
 All 115 Node contracts passed under dist/outerWater23/contracts, resuming after the first runner exited 143 with 20 results. Inspected Chromium lake and bridge captures (dist/water-lake.png, water-north.png, water-bridge.png, shore-lake.png and shore-north.png). Both lake target spawns tested dry. Checked 21 deck samples at the mapped crossing near (3492,-1446) metres plus water on both sides. Outer traffic, crossing reservations, service reconciliation, music and beta 23 remain open.
+
+### Phase 3/4 — outer transit yields to walking
+
+91d31c0 admits a walking crossing only after checking both central and outer traffic. Scheduled vehicles hold their route cursor while the walker occupies the corridor. Backward movement can retrace a reserved crossing without abandoning the claim. All 116 Node contracts passed (dist/outerYield23/contracts), including three surface modes, minute rollover and claim ownership. Chromium staged reservation on line 111 (dist/outeryield.py, yield.png and released.png) showed a stopped coach resuming. Boundary replay initially blocked reverse motion and now travels from x=.45 through -1.11182 to .44018.
+
+Remaining work includes outer road traffic and signals, transit handoff, timetable reconciliation, mixed queues, music and beta 23. No device performance claim.
