@@ -2516,6 +2516,10 @@ const Drivers = (() => {
         }
       }
     }
+    // The westbound lane meets the outside of a diagonal tram bend
+    // before reaching the intersection centre. Clear the full overhang.
+    for(const e of events)if(e.sig?.x===80.36&&e.sig.y===31.73&&e.dx<-.98)
+      e.setback=Math.max(e.setback||0,.76);
     events.sort((a,b)=>a.s-b.s);
     transitJunctions.set(path,{revision:junctionRevision,events});
     return events;
@@ -2773,8 +2777,12 @@ const Drivers = (() => {
       const following=(q.actor.railMergeEnd>q.actor.distance||q.actor.waitReason==='signal'||railWait)&&alignment>.95&&
         (q.p.x-current.x)*(Math.cos(current.ang)+Math.cos(q.p.ang))+
         (q.p.y-current.y)*(Math.sin(current.ang)+Math.sin(q.p.ang))>0;
-      let crossing=false;
-      if(following){
+      // At the northern Botev merge an eastbound tram curves onto
+      // the southbound coach lane. Only the turning branch yields.
+      const fork=q.p.x>5.6&&q.p.x<6.4&&q.p.y>28&&q.p.y<30&&q.p.uy>.95&&
+        current.x<q.p.x&&Math.cos(current.ang)>.4;
+      let crossing=fork;
+      if(following&&!crossing){
         const rail=RailGeometry.nearest(q.p.x,q.p.y);
         // Check the actual rail tangent before assigning a leader.
         // A parallel service on another carriageway must not stop us.

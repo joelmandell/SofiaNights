@@ -626,3 +626,27 @@ distance 49.0158 while the coach advanced from 61.2393 to 61.8993.
 The tram then continued to 50.8302. No body overlap detected during
 the fixture's 50 ms steps. The test in tools/test-bus-rail-lane.js
 checks late entry and release on both approaches.
+
+### N4 at the northern Botev merge and eastern bend
+
+The turning TM23 yields at the merge while through traffic clears.
+The westbound signal at (80.36, 31.73) now holds the bus 0.76 tile
+farther back. The two rules depend on the bundled geometry. Recheck
+them when updating the routes. The two startup changes tested separately
+were discarded because the longest tram hold rose to 50.6 seconds.
+
+Compared nineProtected with n4bend over the same four 300-second
+replays. N4 bus/tram overlap samples fell from 236 to 128. Grouping by
+nearest five tiles, (5,30) fell from 58 to 22 and (80,30) from 69 to 13.
+Citywide bus/tram fell from 1007 to 949, car/bus 1185 to 1154, tram/tram
+3934 to 3912. Car/car rose from 775 to 821, bus/bus 901 to 938, car/tram
+4871 to 4953. Long road holds rose from 113 to 119 and junctions cleared
+fell from 8753 to 8661. Maximum tram hold remained 24.75 seconds.
+No off-road samples. These are local improvements with unresolved costs.
+
+Reviewed Chromium captures dist/n4entry/view.jpg and dist/n4bend/view.jpg.
+The west fixture showed both vehicles moving after the wait. In the east
+fixture N4 was held at route distance 14.5672 as TM56 approached, turned
+and reversed. The bodies stayed separate over 12 seconds at 50 ms steps.
+The tram extends beyond the visible rail end during reversal. Terminal
+alignment still needs review. The browser fixture isolates the two actors.

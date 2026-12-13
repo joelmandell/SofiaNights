@@ -309,11 +309,13 @@ assert(crossed&&b.s>e.s+1);
 // directions here, including the turn through the southwest stop line.
 new Function('assert',prefix+code+`
 Drivers.update(.001,null);Trams.fit(0,GRID);
-const coaches=Drivers.buses.filter(b=>b.num==='9'&&b.kind==='trolleybus');
+const coaches=Drivers.buses.filter(b=>b.num==='9'&&b.kind==='trolleybus'||b.r.id==='N4:shape:q9ztp5');
 const seen=new Set(),routes=new Set();
 Drivers.fleet.length=0;
 for(const coach of coaches){
- const e=Drivers.__busJunctionEvents(coach.r).find(q=>q.node.x===38.14&&q.node.y===55.04);
+ const bend=coach.num==='N4';
+ const e=Drivers.__busJunctionEvents(coach.r).find(q=>bend?
+   q.node.x===80.36&&q.node.y===31.73:q.node.x===38.14&&q.node.y===55.04);
  if(!e||seen.has(coach.r.id))continue;
  seen.add(coach.r.id);
  const line=e.s-VehicleGeometry.size(coach.kind).l-Math.max(.045,e.setback);
@@ -340,6 +342,10 @@ for(const coach of coaches){
    }
   }
  }
+ if(bend){
+  for(const id of ['TM20','TM56','TM22'])assert(routes.has(id));
+  continue;
+ }
  // A late-arriving tram waits outside the crossing until release.
  const path=Trams.routes.find(r=>r.id==='TM58').paths[0];
  const pose=s=>{
@@ -355,7 +361,7 @@ for(const coach of coaches){
  Drivers.__releaseJunction(coach);
  assert.equal(Drivers.tramCrossingRoom(pose(held),.02,d=>pose(held+d)),.02,'released tram remained blocked');
 }
-assert.equal(seen.size,2);
-assert(routes.size>=3);
-console.log('Line 9 stop line sweeps',Array.from(routes));
+assert.equal(seen.size,3);
+assert(routes.size>=9);
+console.log('Line 9 and N4 stop line sweeps',Array.from(routes));
 `)(require('node:assert/strict'));

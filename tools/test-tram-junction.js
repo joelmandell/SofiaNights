@@ -537,3 +537,31 @@ for(let i=0;i<440;i++){
 }
 assert(crossed&&b.s>e.s+1&&t.s<90);
 `)(assert);
+
+// A turning TM23 must wait for southbound N4 while the through rail
+// empties. Check all six approaching trams at each simulation step.
+new Function('assert',prefix+code+`
+Trams.fit(0,GRID);Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.id==='sim:bus:N4:shape:1kz5mom:1:0');
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM23:1:2');
+const ids=new Set(['TM23:1:2','TM30:0:0','TM32:0:1','TM24:1:1','TM27:0:2','TM51:0:0'].map(id=>'tram:sim:'+id));
+const keep=Trams.__fleet().filter(t=>ids.has(t.id));
+assert.strictEqual(keep.length,6);
+Trams.__fleet().splice(0,Trams.__fleet().length,...keep);
+Drivers.buses.splice(0,Drivers.buses.length,b);Drivers.fleet.length=0;
+Object.assign(b,{s:74.86526177301653,wait:0,bay:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+let waited=0;
+for(let i=0;i<440;i++){
+ Trams.update(.05);
+ const R={g:{vt:(i+1)*.05},networkTrams:Trams.list(),nearPeds:()=>[]};
+ Drivers.__tickOfflineBus(.05,R);
+ const p=Drivers.placeBus(b);
+ for(const q of R.networkTrams){
+   if(VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)}))throw Error('contact '+q.id+' at '+i);
+ }
+ if(tr.clearanceBlocked)waited++;
+ if(i===120)assert(tr.clearanceBlocked&&b.waitReason==='tram');
+}
+assert(waited>0&&tr.s>9&&b.s>79&&!b.retired,'Botev merge failed to clear');
+`)(assert);
