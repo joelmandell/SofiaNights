@@ -74,7 +74,19 @@ const Trams = (() => {
       if((short||west[0]===0)&&pts.some(([x,y])=>x===9.25&&y===16||x===10&&y===16))
         botev={sign,origin,low:short?-span:5.6-span,high:-6.6,short};
     }
-    return { pts, cum, tracks, terminal, northTurn, botev, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    // Western Botev turnout. Measure from the common median at y=30
+    // along the seven directional chords. The short services change
+    // cabs inside the switch and need an exclusive path back out.
+    let western=null;
+    const chord=tracks?.findIndex(t=>t?.run.botevMedian);
+    if(chord>=0){
+      const [x,y]=pts[chord],[u,v]=pts[chord+1];
+      const sign=v>y?1:-1,origin=cum[chord]+(30-y)/(v-y)*(cum[chord+1]-cum[chord]);
+      const span=sign>0?origin:cum.at(-1)-origin;
+      const through=x===6&&u===6,short=span<3;
+      western={sign,origin,exclusive:short||through,single:through,high:1.08,low:short?-span-.1:through?-3.8:-2.35};
+    }
+    return { pts, cum, tracks, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -211,6 +223,23 @@ const Trams = (() => {
     if(room>.3||(east?at>high:at<low))return null;
     return {tr,arm:short?tr.id:east?'east':'west',room};
   }
+  function westernRequest(tr,s=tr.s){
+    if(!tr.path.western)return null;
+    const {sign,origin,exclusive,low,high}=tr.path.western;
+    const at=(s-origin)*sign,south=tr.dir===sign;
+    const room=south?low-at:at-high;
+    if(room>.3||(south?at>high:at<low))return null;
+    return {tr,arm:exclusive?tr.id:south?'south':'north',room};
+  }
+  // The through route continues on a single rail to its northern
+  // terminus. Reserve that lead before the junction, independently of
+  // the branch, so the return trip can always leave the platform.
+  function singleLead(tr,s=tr.s){
+    if(!tr.path.western?.single)return null;
+    const {sign,origin,high}=tr.path.western;
+    const room=(s-origin)*sign-high;
+    return room<0||tr.dir!==sign&&room<=.3?{tr,arm:tr.id,room}:null;
+  }
   function scheduleTrams(){
     if(typeof TransitCalendar==='undefined')return;
     const live=visibleObservations();
@@ -229,6 +258,8 @@ const Trams = (() => {
       const s=tr.dir>0?(tr.path.serviceStart??tr.path.startS??0):(tr.path.endS??tr.path.len);
       if(tr.path.terminal===tr.dir&&fleet.some(other=>other!==tr&&!other.parked&&
          other.path.terminal&&terminalDistance(other)<TERMINAL_LIMIT))continue;
+      if(singleLead(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&singleLead(other)))continue;
+      if(westernRequest(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&westernRequest(other)))continue;
       const entry=botevRequest(tr,s);
       if(entry&&fleet.some(other=>other!==tr&&!other.parked&&botevRequest(other)))continue;
       const p=pointAt(tr.path,s,tr.dir);
@@ -274,11 +305,15 @@ const Trams = (() => {
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
-      let terminalOccupied=false,turnoutDirection=0,botevArm=null;
+      let terminalOccupied=false,turnoutDirection=0,botevArm=null,westernArm=null,leadOccupied=false;
       for(const tr of fleet.slice().sort((a,b)=>a.path.len-b.path.len||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
           if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
+          const lead=singleLead(tr,s);
+          if(lead&&lead.room<0&&leadOccupied)continue;
+          const west=westernRequest(tr,s);
+          if(west&&west.room<0&&westernArm&&west.arm!==westernArm)continue;
           const request=botevRequest(tr,s);
           if(request&&request.room<0&&botevArm&&request.arm!==botevArm)continue;
           const inTerminal=tr.path.terminal&&terminalDistance(tr,s)<TERMINAL_LIMIT;
@@ -296,6 +331,8 @@ const Trams = (() => {
           if(!clear)continue;
           const key=bx+','+by;
           if(!cells.has(key))cells.set(key,[]);
+          if(lead&&lead.room<0)leadOccupied=true;
+          if(west&&west.room<0)westernArm=west.arm;
           if(request&&request.room<0)botevArm=request.arm;
           if(inTerminal)terminalOccupied=true;
           if(movement)turnoutDirection=movement;
@@ -431,10 +468,10 @@ const Trams = (() => {
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
-    const cells=new Map(),requests=[],terminal=[],turnout=[],botev=[];
+    const cells=new Map(),requests=[],terminal=[],turnout=[],botev=[],western=[],lead=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
       if(tr.path.terminal){
         const d=terminalDistance(tr),room=d-TERMINAL_LIMIT;
         // Beyond the paired platform tracks, the two branches cross
@@ -450,6 +487,18 @@ const Trams = (() => {
           terminal.push({tr,arm:tr.id,room,arrival:tr.terminalArrival});
         }else tr.terminalArrival=null;
       }
+      const single=singleLead(tr);
+      if(single){
+        tr.leadArrival??=clock;
+        single.arrival=tr.leadArrival;
+        lead.push(single);
+      }else tr.leadArrival=null;
+      const west=westernRequest(tr);
+      if(west){
+        tr.westernArrival??=clock;
+        west.arrival=tr.westernArrival;
+        western.push(west);
+      }else tr.westernArrival=null;
       const request=botevRequest(tr);
       if(request){
         tr.botevArrival??=clock;
@@ -471,9 +520,15 @@ const Trams = (() => {
       if(!cells.has(key))cells.set(key,[]);
       cells.get(key).push({tr,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
     }
+    // A tram held outside the single lead cannot own the junction
+    // while the returning tram needs it to release the lead.
+    const leadLimits=crossingLimits(lead);
     cells.limits=crossingLimits(requests);
-    for(const group of [terminal,turnout,botev])for(const [tr,limit] of crossingLimits(group))
-      cells.limits.set(tr,Math.min(limit,cells.limits.get(tr)??Infinity));
+    const available=western.filter(q=>!leadLimits.has(q.tr));
+    for(const limits of [leadLimits,...[terminal,turnout,botev,available].map(crossingLimits)]){
+      for(const [tr,limit] of limits)
+        cells.limits.set(tr,Math.min(limit,cells.limits.get(tr)??Infinity));
+    }
     return cells;
   }
   function followingRoom(tr,p,cells,travel){

@@ -1106,6 +1106,7 @@ const RailGeometry = (() => {
         }
         return {pts,cum,bedShift:-side*(.19-HALF_BED)/2};
       });
+      run.botevMedian=true;
       Object.assign(run,{bend,from:forward?0:1,to:forward?1:0,pairedTrack:true});
     }
   }

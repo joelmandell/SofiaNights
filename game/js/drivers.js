@@ -746,6 +746,8 @@ const Drivers = (() => {
       }
       // Both approaches to the Botev rail fan have straight coach sweeps.
       // Reserve those rectangles instead of blocking the parallel track.
+      const positano=node.x===6.05&&(node.y===31.43||node.y===31.65)&&event.dy>.98;
+      if(positano&&movement.coach)movement.parallelSweep={...movement.coach,pad:movement.coach.pad+.075};
       if(movement.coach&&(event.splitEntry||event.splitLight||isBotevBox(node)&&event.dy>.98||
          event.botevEntry||node.x===6.43&&node.y===40.14&&event.dy<-.98)){
         movement.railSweep={...movement.coach,pad:movement.coach.pad+.075};
@@ -903,6 +905,11 @@ const Drivers = (() => {
            (p.x-tram.x)*p.ux+(p.y-tram.y)*p.uy>tramSize.l+VehicleGeometry.size(coachActor.kind).l&&
            !vehicleFootprintsOverlap(coachActor.kind,p,'tram',pose,.06))continue;
       }
+      // At Positano a northbound tram waiting for the switch stands
+      // beside the southbound coach. Preserve full exit clearance for
+      // moving, following and unverified trams.
+      if(movement?.parallelSweep&&tram.source==='sim'&&tram.clearanceBlocked&&tram.dy<-.98&&tram.x>6.4&&tram.y>31&&tram.y<31.2&&
+         !boxesOverlap(movement.parallelSweep,movement.parallelSweep,pose,shape))continue;
       if(lead){
         pose.x+=tram.dx*lead/2;pose.y+=tram.dy*lead/2;
         shape.halfLength+=lead/2;

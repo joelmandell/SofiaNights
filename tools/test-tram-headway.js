@@ -21,6 +21,72 @@ for(const num of ['20','1']){
  const directions=route.paths.map(path=>fleet.find(t=>t.path===path).dir);
  assert.deepEqual(directions,num==='20'?[1,1]:[1,-1]);
 }
+// Northbound TM51 and an eastbound branch coach conflict on the
+// staggered turn. A short working must also clear after changing cabs.
+{
+ // Check the actual holding points against opposite traffic on all
+ // mapped variants. A short route starts inside the switch, so it
+ // can only wait on the south side before its cab change.
+ const paths=Trams.routes.flatMap(r=>r.paths).filter(p=>p.western);
+ assert.equal(paths.length,14);
+ function pose(path,d,t){
+   const {origin,sign}=path.western;
+   const p=Trams.__pointAt(path,origin+sign*t,d*sign);
+   return {...p,ang:Math.atan2(p.dy,p.dx)};
+ }
+ for(const a of paths)for(const d of [1,-1]){
+   const {low,high,sign,origin}=a.western;
+   const limit=sign>0?a.startS-origin:origin-a.endS;
+   if(d===1&&low<limit)continue;
+   const held=pose(a,d,d>0?low:high);
+   for(const b of paths){
+     // Only one coach may occupy the single lead. Its own return
+     // movement is covered by the two-train dispatch test below.
+     if(a===b&&a.western.single&&d===1)continue;
+     const {sign,origin}=b.western;
+     const min=sign>0?b.startS-origin:origin-b.endS;
+     for(let t=Math.max(min,-6);t<3;t+=.04)
+       assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',held,'tram',pose(b,-d,t),.005),'opposing tram clips holding point');
+   }
+ }
+ const actors=fleet.slice();
+ function service(id,index,at,dir){
+   const path=Trams.routes.find(r=>r.id===id).paths[index];
+   const q=actors.find(a=>a.path===path);
+   const {origin,sign}=path.western;
+   return {...q,path,s:origin+sign*at,dir:dir*sign,speed:.42,dwell:0,travelDistance:0};
+ }
+ for(const reverse of [false,true])for(const mode of ['opposing','turnback','merge']){
+   const a=mode==='merge'?service('TM51',0,-3.85,1):service(mode==='turnback'?'TM30':'TM51',0,1.13,-1);
+   const b=service(mode==='merge'?'TM27':'TM23',0,-2.75,1);
+   fleet.splice(0,fleet.length,...(reverse?[b,a]:[a,b]));
+   let waited=false;
+   for(let i=0;i<800;i++){
+     Trams.update(.05);
+     const [p,q]=Trams.list().map(r=>({...r,ang:Math.atan2(r.dy,r.dx)}));
+     assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q),'Botev turnout overlap '+i);
+     waited ||= b.clearanceBlocked;
+   }
+   assert(waited&&a.travelDistance>8&&b.travelDistance>6,'turnout did not release '+[mode,a.travelDistance,b.travelDistance]);
+ }
+ // A returning tram must be able to leave the long single rail even
+ // when the next northbound tram has a prior claim on the switch.
+ for(const reverse of [false,true]){
+   const returning=service('TM51',0,-6,1);
+   const inbound=service('TM51',0,1.15,-1);
+   inbound.id='tram:sim:TM51:reverse';
+   fleet.splice(0,fleet.length,...(reverse?[inbound,returning]:[returning,inbound]));
+   let waited=false;
+   for(let i=0;i<650;i++){
+     Trams.update(.05);
+     const [a,b]=Trams.list().map(r=>({...r,ang:Math.atan2(r.dy,r.dx)}));
+     assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'single lead overlap');
+     waited ||= inbound.clearanceBlocked;
+   }
+   assert(waited&&returning.travelDistance>8&&inbound.travelDistance>3,'single lead did not drain');
+ }
+ fleet.splice(0,fleet.length,...actors);
+}
 const straight={pts:[[10,10],[40,10]],cum:[0,30],len:30,stops:[]};
 function reset(reverse){
  const dir=reverse?-1:1;
