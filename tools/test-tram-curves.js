@@ -516,4 +516,23 @@ console.log({steps,maxTurnDegrees:maxTurn*180/Math.PI});
   }
  }
 }
+// Both TM28 shapes at Vazrazhdane, including the seed 0 encounter at 99s.
+// Sweep independently so changing arrival times cannot hide a contact.
+{
+ const paths=Trams.routes.find(r=>r.id==='TM28').paths;
+ for(const dir of [-1,1]){
+  const sweeps=paths.map(path=>{
+   const poses=[];
+   for(let s=0;s<path.len;s+=.04){
+    const p=Trams.__pointAt(path,s,dir);
+    if(p.x>3.75&&p.y>19)poses.push(footprint(p));
+   }
+   assert(poses.length>180);
+   return poses;
+  });
+  for(const a of sweeps[0])for(const b of sweeps[1]){
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'TM28 platform contact '+dir);
+  }
+ }
+}
 `)(assert);

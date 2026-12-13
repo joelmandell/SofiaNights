@@ -1777,3 +1777,58 @@ a 16-second cycle and line totals matching 237 simulated vehicles offline.
 Reviewed both tables and summaries in dist/trafficDiag/final. The longer
 visual run exited 143 after 09-dense-walking-landscape, before reload.
 No full visual pass claimed.
+
+### Vazrazhdane Square, TM28
+
+The two GTFS shapes converge at the bend. Fit a shared tangent arc
+with directional rails and taper back to the original vertices.
+No change to the source shapes or stop distances. The first fit failed
+the turnout step limit. Adjusted the arc stations, retained the limit
+and added independent sweeps of the two coaches through the platform
+in both directions. test-tram-curves passed with 31,500 paired samples.
+Reviewed staged Chromium approach and dwell frames in dist/vazArc.
+The two bodies stay separate. The outer cab still overhangs the road.
+
+Four 300s runs with --contacts=all --all-waits, seeds 0,1,5170,8099,
+vanLater to vazArc. In the western approach (x < 9 and 15.25 < y < 25.5)
+TM28 against itself 76 to zero, against all trams 216 to 104, cars
+282 to 168 and buses 9 to 4. Counts are repeated contact samples.
+Citywide tram/tram 2937 to 2816 and bus/tram 596 to 571. Car/tram
+3418 to 3482, notably near x=6 and y=30 and 41–44. Car/car 458 to
+484, car/bus 940 to 950, bus/bus 879 to 897. Queued cars 205 to
+187, junctions cleared 8766 to 8755, bus departures 1473 to 1472,
+prolonged on-road waits 57 to 56 and combined duration 4396.55 to
+4413.35 seconds. No off-road samples. Approach tapers and interactions
+with other services remain unresolved.
+
+Rejected vazArc. The changed distance between the northbound coach
+lane and rails altered the lane selected by route 200. It reached
+the signal window instead of waiting behind the car at the pedestrian
+crossing. test-junction-exit failed. Moving the arc centre east .2
+tiles (vazEast) restored both arrival orders and passed 110 contracts,
+but increased prolonged waits to 58 and car/tram samples to 3622.
+An early merge onto the original source alignments led to overlapping
+tram bodies at y=22.4. Discarded it.
+
+The gentler turn (vazShort, centre x=5.85, exit angle 1.30 radians)
+keeps the separate approaches. Compared to vanLater with the same
+four seeds, TM28 contacts in the above window fell from 76 to zero
+against itself, 216 to 98 against all trams and 282 to 150 against
+cars, but rose from 9 to 26 against buses. Citywide tram/tram 2937 to
+2802, bus/tram 596 to 588, car/tram 3418 to 3609, car/car 458 to 529,
+car/bus 940 to 967 and bus/bus unchanged at 879. Queued cars 205 to
+188, junctions cleared 8766 to 8778, departures 1473 to 1472 and
+prolonged on-road waits 57 to 55 (4396.55 to 4218.55 seconds).
+No off-road samples. These road conflicts still block phase acceptance.
+
+The compact station sign between the tracks intersected the coach
+sweep on vazEast. Try .28 tile clearance first, retaining .225 as
+fallback. The resulting sign on the verge at (6.0285,25.3705) had
+zero nominal box contacts over both TM28 paths in both directions
+at .005 tile intervals on vazShort.
+
+All 110 contracts passed on vazShort, including test-junction-exit.
+Reviewed nine staged Chromium frames at dist/vazShort/view.jpg. Both
+coaches stay separate at dwell and the marker sits on the verge.
+The earlier full Chromium run through reload and both language checks
+passed in dist/reloadCheck before the final curve revision.

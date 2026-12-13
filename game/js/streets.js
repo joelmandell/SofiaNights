@@ -613,6 +613,43 @@ const RailGeometry = (() => {
       paired.set(key,{e,bend,from:forward?0:1,to:forward?1:0});
     }
   }
+  // Vazrazhdane Square. The two quantized TM28 shapes cut across
+  // each other at the platform. Fit both to one tangent arc, then
+  // taper back to the original vertices before the next junction.
+  function vazrazhdaneTracks(){
+    const chains=[[[1.5,24.25],[6,25],[6.5,24.75],[7,24.5],[8.75,16.75]],
+      [[2.25,24],[5.75,24.75],[6.25,24.75],[6.75,24.25],[8.75,15.25]]];
+    const edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e])),parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=edges.get(key);
+      if(!e||paired.has(key))return;
+      parts.set(key,{e,p,q});
+    }
+    const cx=5.85,cy=23.55,r=1.28,start=-.18,end=1.30;
+    function station([x,y]){
+      if(x<5)return x-cx;
+      if(y<18)return r*end+cy-y;
+      if(x===5.75)return 0;
+      if(x===6)return .25;
+      if(x===6.25)return .45;
+      if(x===6.5)return .72;
+      return x===7?1.19:1.09;
+    }
+    function point(s,side,p,q){
+      const theta=Math.max(start,Math.min(end,s/r)),d=s-r*theta;
+      const radius=r+side*.26;
+      const x=cx+radius*Math.sin(theta)+d*Math.cos(theta);
+      const y=cy+radius*Math.cos(theta)-d*Math.sin(theta);
+      const a=s<0?p:q,b=station(a);
+      const t=Math.max(0,Math.min(1,1-Math.abs(b-s)/1.65));
+      if(!t||Math.abs(b)<2)return [x,y];
+      const u=b-r*theta,f=t*t*(3-2*t);
+      return [x+f*(a[0]-cx-radius*Math.sin(theta)-u*Math.cos(theta)),
+              y+f*(a[1]-cy-radius*Math.cos(theta)+u*Math.sin(theta))];
+    }
+    fitBend(chains,parts,station,point,.26);
+  }
   // Praga Boulevard. Match the shared diagonal despite staggered
   // vertices on the approach and the exit around the platform.
   function pragaTracks(){
@@ -1095,6 +1132,7 @@ const RailGeometry = (() => {
     throughRails();
     vitoshaTracks(joined);
     northVitoshaLead();
+    vazrazhdaneTracks();
     pragaTracks();
     westTurn();
     // Two short parallel approaches continue south onto the same

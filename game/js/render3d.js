@@ -2394,9 +2394,11 @@ const Sofia3D = (() => {
       }
       if(!placed){
         // A small sign is safer than a platform spanning a traffic lane.
-        outer: for(const o of [.29,.42,.56,.72,.90,1.10])for(const side of [n.side,-n.side]){
+        // Long cabs sweep beyond the rails in a bend. Prefer the
+        // outside verge before using a tight space between tracks.
+        outer: for(const clearance of [.28,.225])for(const o of [.29,.42,.56,.72,.90,1.10])for(const side of [n.side,-n.side]){
           const x=n.x-n.uy*side*o,y=n.y+n.ux*side*o,q=RailGeometry.nearest(x,y);
-          if(!inCity(x,y)||!q||q.d<.225||StreetGeometry.carriageway(x,y))continue;
+          if(!inCity(x,y)||!q||q.d<clearance||StreetGeometry.carriageway(x,y))continue;
           stopSites.push({...s,name,x,y,ux:n.ux,uy:n.uy,side,marker:true,nums:[...(s.nums||[])]});break outer;
         }
       }
