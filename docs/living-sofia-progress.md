@@ -7941,3 +7941,12 @@ and four followers waited 64–66s instead of 110–111s. See phase-3-results.md
 for remaining regressions and rejected trials. Phase 3 open. Next
 check crossings and traffic diagnostics against the release gate.
 No main integration or release.
+
+### Phase 3 — diagnostics by line
+990599a on phase3/living-traffic passed 110 Node contracts and focused
+Chromium EN/BG checks at 360 px, 237 simulated vehicles. Reviewed
+dist/trafficDiag/final. Full visual run interrupted (143) after dense
+walking. Repeat through reload. Four more verified items checked in
+https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7668647358
+(56 total). Remaining queues, overlaps, diagnostics and phase gates open.
+No main merge or release.
