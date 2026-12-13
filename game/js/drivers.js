@@ -1835,6 +1835,21 @@ const Drivers = (() => {
             room=Math.min(room,Math.max(0,remain+q.s-gapFor(c.kind,q.kind)));
           }
         }
+        // A leader can stop just beyond the fork on a different exit.
+        // Its rear still occupies our approach until the turn clears.
+        if(e.b.junction&&remain<body+1){
+          for(const branch of e.b.out){
+            if(branch===c.next)continue;
+            for(const q of byEdge.get(branch)||[]){
+              if(q.prev!==e||q.s>=VehicleGeometry.size(q.kind).l+GAP||
+                 Math.abs(c.off-q.prevOff)>VehicleGeometry.size(c.kind).w+VehicleGeometry.size(q.kind).w+.006)continue;
+              const p=place(q),dx=p.x-e.b.x,dy=p.y-e.b.y;
+              const dim=VehicleGeometry.size(q.kind),angle=p.ang-Math.atan2(e.dy,e.dx);
+              const rear=dim.l*Math.abs(Math.cos(angle))+dim.w*Math.abs(Math.sin(angle));
+              room=Math.min(room,Math.max(0,remain+dx*e.dx+dy*e.dy-rear-body-GAP));
+            }
+          }
+        }
         // Yield before entry. Once committed, clear the reserved box even
         // if another coach approaches behind the stop line.
         const give=c.next&&c.next.round&&!e.round&&

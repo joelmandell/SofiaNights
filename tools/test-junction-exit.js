@@ -162,3 +162,24 @@ for(let i=0;i<420;i++){
 }
 assert(staged&&entered&&truck.distance>3&&hatch.distance>3);
 `)(assert);
+
+// Two trucks taking different exits still share the approach during a red.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const edge=id=>Drivers.__roundTest().edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const e=edge(56806552),link=edge(609935113),out=edge(157755990),turn=edge(609935111);
+const [a,b]=Drivers.fleet;
+Drivers.fleet.splice(0,Drivers.fleet.length,a,b);Drivers.buses.length=0;
+for(const [c,next,s] of [[a,link,e.len-.35],[b,turn,e.len-1.025]]){
+ Object.assign(c,{kind:'semi',e,next,s,v:.55,speed:0,lane:0,off:-.13,chosen:true,prev:null,routeEdges:c===a?[link,out]:[turn],goal:c===a?out.b:turn.b});
+}
+Drivers.__indexVehicles();
+let held=false;
+for(let i=0;i<320;i++){
+ Drivers.update(.05,{g:{vt:194.5+i*.05},nearPeds:()=>[],networkTrams:[]});
+ const p=Drivers.place(a),q=Drivers.place(b);
+ if(a.e===link&&a.waitReason==='signal'&&b.e===e)held=true;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(a.kind,p,b.kind,q),'overlap '+i);
+}
+assert(held&&a.e!==link&&b.e!==e);
+`)(assert);

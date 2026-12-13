@@ -914,3 +914,25 @@ departures but their total duration rose 11180 to 11256 seconds.
 Peak tram hold 21.55s. Bus departures 1459 to 1451 and car junctions
 cleared 8605 to 8578. Cars 151 and 168 in seed 5170 account for eight
 remaining local contacts.
+
+### Following clearance at forks
+
+At 196s in seed 5170 trucks 151 and 168 took different branches.
+The first stopped on a 0.269-tile link. The follower stopped tracking
+it on edge change while the rear still occupied the common approach.
+Use the leader's projected rear at the fork until it clears. The new
+junction exit fixture failed at step 31 before the fix and now checks
+320 steps, a red hold and both departures. All 110 local contracts
+passed after resuming the interrupted batch. Six Chromium frames in
+dist/pair27/view.jpg showed the trucks close together but separated
+at red and leaving on different branches.
+
+Four 300s replays with --contacts=all (0, 1, 5170, 8099). From cross27
+to pair27 the eight 151/168 samples here disappeared, though they
+later overlapped twice near (8,22). Local car/car 51 to 45, car/tram
+86 to 90. Citywide car/car 713 to 659, car/bus 1114 to 1109, bus/bus
+915 to 912, car/tram 5150 to 5094, bus/tram 629 to 619, tram/tram
+3758 to 3757. No off-road samples. 89 long holds, 11256 to 11252
+seconds combined. Peak tram hold 21.55 to 20.90s, junctions cleared
+8578 to 8583 and bus departures 1451 to 1452. The adjacent signal
+still permits waiting on rails.
