@@ -1,10 +1,8 @@
 'use strict';
 /* ============================================================
    SofiaNights · soundtrack player
-   Seven CC0 / CC-BY / public-domain recordings, crossfaded and
-   chosen by the weather. Nothing is synthesised: the tracks were
-   picked by their tags (bright, beat, balkan, acoustic, ...) and
-   normalised to one loudness so the radio never jumps.
+   Weather-selected recordings and original rendered arrangements.
+   All tracks are stored offline with a common loudness target.
    ============================================================ */
 const TRACKS = [
   { id: 'balkan-dance', file: 'music/balkan-dance.ogg', tags: ['balkan', 'beat', 'bright', 'day'],
@@ -21,7 +19,13 @@ const TRACKS = [
   { id: 'texture-e', file: 'music/texture-e.ogg', tags: ['calm', 'guitar', 'day', 'night'],
     title: 'Ambient Piano Guitar Texture E', artist: 'deadrobotmusic', license: 'CC0 1.0' },
   { id: 'dust-guitar', file: 'music/dust-guitar.ogg', tags: ['calm', 'guitar', 'night', 'cloud'],
-    title: 'Soundscape — Dust — Ambient Guitar', artist: 'Tri-Tachyon', license: 'CC BY 4.0' }
+    title: 'Soundscape — Dust — Ambient Guitar', artist: 'Tri-Tachyon', license: 'CC BY 4.0' },
+  { id: 'market-horo', file: 'music/market-horo.ogg', tags: ['balkan', 'folk', 'bright', 'beat', 'day'],
+    title: 'Market Horo', artist: 'SofiaNights', license: 'CC0 1.0' },
+  { id: 'garden-steps', file: 'music/garden-steps.ogg', tags: ['acoustic', 'guitar', 'calm', 'day', 'folk'],
+    title: 'Garden Steps', artist: 'SofiaNights', license: 'CC0 1.0' },
+  { id: 'last-tram', file: 'music/last-tram.ogg', tags: ['calm', 'beat', 'night', 'lofi', 'guitar'],
+    title: 'Last Tram Home', artist: 'SofiaNights', license: 'CC0 1.0' }
 ];
 
 /* What each sky asks for. There is no "dark" tag in here on purpose: a city

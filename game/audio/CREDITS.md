@@ -1,6 +1,6 @@
 # Sound credits
 
-SofiaNights plays seven recordings under CC0, CC BY and public-domain terms.
+SofiaNights plays ten recordings under CC0, CC BY and public-domain terms.
 They were chosen for one thing above all: the game should sound like a good day
 out. The gloomy drones and the sad piano that shipped with 3.0 were dropped in
 3.1.1 — a city builder has no business sounding like a funeral — and two bright
@@ -17,6 +17,11 @@ minutes, faded at both ends, mixed to mono at 24 kHz and normalised to
 | Lofi Fusion Background Music (`music/lofi-fusion.ogg`) | Seth_Makes_Sounds | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/655516/ |
 | Ambient Piano Guitar Texture E (`music/texture-e.ogg`) | deadrobotmusic | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/703137/ |
 | Soundscape — Dust — Ambient Guitar (`music/dust-guitar.ogg`) | Tri-Tachyon | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/478318/ |
+| Market Horo (`music/market-horo.ogg`) | SofiaNights | CC0 1.0 | Original 7/8 folk arrangement |
+| Garden Steps (`music/garden-steps.ogg`) | SofiaNights | CC0 1.0 | Original 6/8 plucked strings and keys |
+| Last Tram Home (`music/last-tram.ogg`) | SofiaNights | CC0 1.0 | Original lo-fi instrumental |
+
+The last three arrangements are generated offline by `tools/render-sofia-music.py` using synthesized instruments without third-party samples.
 
 ## Ambience beds
 
