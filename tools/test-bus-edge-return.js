@@ -124,3 +124,26 @@ for(let i=0;i<320;i++){
 }
 assert(held&&a.r===outbound&&a.s>0&&!a.retired,'inbound trolleybus failed to resume');
 `)(assert);
+
+// Sample the actual pose used by both views, including the final
+// fractional step and the first step after a clipped route origin.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const paths=new Set(Drivers.__busRoutes().flatMap(r=>[r,r.returnPath]).filter(Boolean));
+let samples=0,worst=0;
+for(const r of paths){
+ const bus={r,kind:r.kind,s:0,bay:0};
+ let prev=Drivers.placeBus(bus);
+ for(let i=1;i<=Math.ceil(r.len/.024);i++){
+  bus.s=Math.min(r.len,i*.024);
+  const p=Drivers.placeBus(bus);
+  const turn=Math.acos(Math.max(-1,Math.min(1,p.ux*prev.ux+p.uy*prev.uy)));
+  assert(turn<Math.PI/12,'heading snap '+r.id+' at '+bus.s);
+  assert(Math.hypot(p.x-prev.x,p.y-prev.y)<.09,'pose jump '+r.id+' at '+bus.s);
+  assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang),'off road '+r.id+' at '+bus.s);
+  prev=p;worst=Math.max(worst,turn);samples++;
+ }
+}
+assert(paths.size>=114&&samples>280000);
+console.log({paths:paths.size,samples,maxTurnDegrees:worst*180/Math.PI});
+`)(assert);

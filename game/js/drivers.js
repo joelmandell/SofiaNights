@@ -3908,6 +3908,25 @@ const Drivers = (() => {
     const a=pts[i],b=pts[i+1],t=(s-cum[i])/(cum[i+1]-cum[i]||1);
     return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   }
+  // At a hairpin the axle chord nearly vanishes. Interpolate the
+  // signed change of tangent across the wheelbase instead of snapping
+  // to the current segment. Search across short source subdivisions.
+  function coachBend(path,lo,s,axle){
+    const {pts,cum}=path;
+    let i=lo;
+    while(i>0&&cum[i]>s-axle)i--;
+    for(i++;i+1<pts.length&&cum[i]<s+axle;i++){
+      if(cum[i]<axle||cum[i]>path.len-axle)continue;
+      const [x,y]=pts[i],a=pts[i-1],b=pts[i+1];
+      const dx=x-a[0],dy=y-a[1],ux=b[0]-x,uy=b[1]-y;
+      const dot=dx*ux+dy*uy;
+      if(dot>=0)continue;
+      const cross=dx*uy-dy*ux;
+      if(dot*dot*3<=cross*cross)continue;
+      return Math.atan2(dy,dx)+Math.atan2(cross,dot)*(.5+(s-cum[i])/(2*axle));
+    }
+    return null;
+  }
   function placeBus(b){
     if(b.source==='live'||b.source==='stale')return b;
     const {pts,cum}=b.r,s=Math.max(0,Math.min(b.r.len,b.s)),bay=b.bay||0,rev=world?.roadRevision;
@@ -3953,13 +3972,34 @@ const Drivers = (() => {
     const shortEntry=cum[1]<axle&&b.r.entryAngle==null;
     if(!turns&&join==null&&(s>=axle||shortEntry)&&(s<=b.r.len-axle||shortExit)){
       const front=shortExit?pts.at(-1):busAxle(b.r,lo,s+axle);
-      const rear=busAxle(b.r,lo,shortExit?b.r.len-2*axle:s-axle);
+      // Do not extrapolate a boundary stub shorter than half a metre.
+      const clipped=shortEntry&&cum[1]<.02&&s<axle;
+      const rear=busAxle(b.r,lo,shortExit?b.r.len-2*axle:clipped?0:s-axle);
       const ax=front[0]-rear[0],ay=front[1]-rear[1],span=Math.hypot(ax,ay);
-      if(span>axle&&Math.abs(ax*uy-ay*ux)>1e-6&&roadClear('bus',x,y,Math.atan2(ay,ax))){
+      if(span>(clipped?axle*.5:axle)&&Math.abs(ax*uy-ay*ux)>1e-6&&roadClear('bus',x,y,Math.atan2(ay,ax))){
         ux=ax/span;uy=ay/span;ang=Math.atan2(ay,ax);
       }
     }
+    // A clipped exit can turn inside the final half wheelbase.
+    // Keep the approach chord, blending toward a continuous service
+    // join or the final tangent when the stub can carry the coach.
+    if(!turns&&!shortExit&&!b.r.terminalBend&&s>b.r.len-axle&&
+       b.r.len>2*axle&&b.r.len-cum.at(-2)<axle){
+      const rear=busAxle(b.r,lo,b.r.len-2*axle),end=pts.at(-1),prev=pts.at(-2);
+      const start=Math.atan2(end[1]-rear[1],end[0]-rear[0]);
+      const target=b.r.exitAngle??(b.r.len-cum.at(-2)<axle*.5?start:
+        Math.atan2(end[1]-prev[1],end[0]-prev[0]));
+      const u=1-(b.r.len-s)/axle;
+      const heading=start+u*Math.atan2(Math.sin(target-start),Math.cos(target-start));
+      if(roadClear('bus',x,y,heading)){ang=heading;ux=Math.cos(ang);uy=Math.sin(ang);}
+    }
     const bend=b.r.terminalBend;
+    if(!turns&&!bend&&join==null){
+      const heading=coachBend(b.r,lo,s,axle);
+      if(heading!=null&&roadClear('bus',x,y,heading)){
+        ang=heading;ux=Math.cos(ang);uy=Math.sin(ang);
+      }
+    }
     // A tight turn can collapse the axle chord. Interpolate the two
     // directed tangents, keeping the same orientation across the join.
     if(bend&&Math.abs(s-bend.s)<axle){

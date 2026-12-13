@@ -1690,3 +1690,25 @@ car/bus 19 to 20. Citywide car/car 468 to 456, car/bus 973 to 976,
 bus/bus 900 to 897, car/tram 3422 to 3434, bus/tram 602 to 603,
 tram/tram 2915 to 2918. Junctions cleared 8825 to 8809, departures
 1473 to 1474. No off-road samples. These are repeated samples.
+
+### Coach headings through tight bends and clipped ends
+
+A .024-tile sweep of scheduled routes showed 22 heading changes over
+15 degrees before endpoint inclusion, including 167.82 degrees on
+94 and 200. N2 at the staggered lights was smooth at substep scale.
+For bends exceeding 120 degrees interpolate the signed tangent turn
+across the wheelbase. Avoid projecting a sub-half-metre boundary stub
+behind the bus and continue the chord into short clipped exits.
+
+All 110 local contracts passed. test-bus-edge-return now covers 114
+paths including endpoints, 289933 steps, max heading change 12.05
+degrees and no roadClear failures. This sweep uses zero bay offset.
+Nine staged Chromium frames in dist/coachYaw/view.jpg show 94
+turning continuously at the tight hairpin, still close to the curb.
+
+Four 300s runs with seeds 0,1,5170,8099 and --contacts=all --all-waits
+from n2Final to coachYaw. Car/car 456 to 458, car/bus 976 to 959,
+bus/bus 897 to 881, car/tram 3434 to 3435, bus/tram 603 to 618,
+tram/tram 2918 to 2927. Junctions cleared 8809 to 8789, departures
+1474 to 1475. Zero off-road samples. Long holds 58 to 63. All five
+new holds were in seed 0 behind route 94 near (51.9,68.5), 150.35s.
