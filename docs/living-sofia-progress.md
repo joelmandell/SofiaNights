@@ -7923,3 +7923,12 @@ long holds and identical pair totals. Check the first window at
 162.10–166.25s and the competing line 8 reservation at 176.8s.
 N4 and car:18 at 66s in seed 5170 remain open. No main integration
 or release. Phase 3 ongoing.
+
+### Terminal queue priority · 2f77837
+
+110/110 local Node contracts passed. Reviewed nine Chromium frames
+in dist/coachTwo/view.jpg. Four seeded 300s replays reduced prolonged
+waits from 63 to 58. Throughput and tram contact regressions in
+phase-3-results.md. Next investigate seed 8099 car:80 at 146–258s
+near line 5 and the four following vehicles. Phase 3 remains open,
+development branch only.
