@@ -735,3 +735,30 @@ for line 1, 16 for N4 and 4 for line 9. None involved line 7.
 | Bus/tram | 764 | 769 |
 | Tram/tram | 3818 | 3816 |
 | Off-road samples | 0 | 0 |
+
+### Praga diagonal signal and following tram clearance
+
+Seed 1 trace at 96s showed a returning line 9 coach waiting for TM30
+inside an owned junction. N4 did the same at 162s with TM27. Neither
+reservation protected the turn against late arrivals. Line 1 instead
+waited without a claim at route distance 2.6945 on the tracks. Apply
+the diagonal rail setback to line 1 and use the rotating footprint on
+the remaining Praga approaches. Where a tram already occupies part of
+the approach when a coach gets green, check the actual coach body
+before the tram advances. The previous sweep skipped that case entirely.
+
+The new line 1 test approaches on red and sweeps TM32 and TM27 along
+the stopped vehicle. Two late-entry tests check 220 steps of 50 ms
+each, including clearance, yielding and release. N4 failed at step 47
+before the following check. All 110 Node contracts passed on the final
+source. Reviewed six WebGL frames in dist/pragaCoach/view.jpg with N4
+turning ahead of TM27. They pass closely as the bus leaves the track.
+The isolated browser run found no footprint overlap at 50 ms intervals.
+
+Four 300s seeds from pragaBoth to pragaCoach. Within 1.6 tiles on each
+axis of (2.1,63.72), bus/tram overlap samples fell from 38 to four with
+the reservation change, then zero with the following check. Board totals
+changed from 769 to 734 bus/tram, 3816 to 3778 tram/tram, 750 to 733
+car/car and 1190 to 1138 car/bus. Bus/bus rose 1047 to 1120, car/tram
+5157 to 5311. Long road holds 97 to 96, max tram hold 25.25 to 21.55s,
+junctions cleared 8494 to 8483, 1451 departures and no off-road samples.

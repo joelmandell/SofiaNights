@@ -606,3 +606,61 @@ Drivers.__moveIndexedVehicle(leader,leader.kind,{...pose,y:66});
 assert(reserve());
 assert(Drivers.__junctionHeld(b,event.node));
 `)(assert);
+
+// A tram arriving after the coach commits must wait for its rear.
+// Reproduce the two late entries from the seed 1 traffic replay.
+for(const [id,back,s,vt,tid,railS,dir,speed] of [
+ ['sim:trolleybus:9:shape:1ar9uic:1:0',true,1.77375,93.6,'TM30:0:0',35.76-2.45*.378,1,.378],
+ ['sim:bus:N4:shape:1kz5mom:1:0',false,109.60906306553662,158.55,'TM27:0:2',42.59+3.5*.426,-1,.426]
+]){
+ new Function('assert','id','back','s','vt','tid','railS','dir','speed',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.id===id);
+const t=Trams.__fleet().find(t=>t.id==='tram:sim:'+tid);
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Trams.__fleet().splice(0,Trams.__fleet().length,t);
+if(back)b.r=b.r.returnPath;
+Object.assign(b,{s,bay:0,wait:0,stopProfileSpeed:b.v});
+Object.assign(t,{s:railS,speed,dir,bodySign:dir,dwell:0});
+Drivers.__indexVehicles();
+let held=0;
+for(let i=0;i<220;i++){
+ Trams.update(.05);
+ const R={g:{vt:vt+.05*i},networkTrams:Trams.list(),nearPeds:()=>[]};
+ Drivers.__tickOfflineBus(.05,R);
+ const q=R.networkTrams[0],p=Drivers.placeBus(b);
+ if(q.clearanceBlocked)held++;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06),id+' overlap '+i);
+}
+assert(held>0&&b.s>s+2.5&&(t.s-railS)*dir>2);
+`)(assert,id,back,s,vt,tid,railS,dir,speed);
+}
+
+// A diagonal line 1 coach must hold clear of both Praga tracks on red.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const r=Drivers.__busRoutes().find(r=>r.id==='1:shape:5rnulw');
+const b=Drivers.buses.find(b=>b.kind===r.kind);
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(b,{r,s:1.55,dir:1,v:.62,bay:0,wait:0,stopProfileSpeed:.62,retired:false,layover:0});
+Drivers.__indexVehicles();
+const e=Drivers.__busJunctionEvents(r).find(q=>q.node.x===2.1&&q.node.y===63.72);
+const vt=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(e.sig,e.dx,e.dy,i).red&&Drivers.phase(e.sig,e.dx,e.dy,i+3).red);
+for(let i=0;i<50;i++)Drivers.__tickOfflineBus(.05,{g:{vt:vt+.05*i},networkTrams:[],nearPeds:()=>[]});
+assert.equal(b.waitReason,'signal');
+assert(b.s>1.55&&b.s<e.s-.9);
+const p=Drivers.placeBus(b);
+for(const id of ['TM32:0:2','TM27:0:1']){
+ const t=Trams.__fleet().find(t=>t.id==='tram:sim:'+id);
+ let near=0;
+ for(let s=0;s<t.path.len;s+=.01){
+  const q=Trams.__pointAt(t.path,s,-1);
+  if(Math.hypot(q.x-p.x,q.y-p.y)>2)continue;
+  near++;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06),id);
+ }
+ assert(near>0);
+}
+`)(assert);

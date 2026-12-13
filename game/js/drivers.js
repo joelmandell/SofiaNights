@@ -348,9 +348,9 @@ const Drivers = (() => {
       let high=release;
       // At Praga both the westbound turn and the southeast return run
       // along the second rail. Protect the rear through the whole bend.
-      const pragaTurn=node.x===2.1&&node.y===63.72&&event.sig&&setback>.6&&
-        (path.networkReturn?event.dx>.65&&event.dy>.6:event.dx<-.95);
-      if((path.networkReturn||pragaTurn)&&event.sig&&setback>.6&&typeof RailGeometry!=='undefined'){
+      const pragaTurn=node.x===2.1&&node.y===63.72&&event.sig&&
+        (event.dx<-.95||event.dy>.98||event.dx>.65&&Math.abs(event.dy)>.6);
+      if((path.networkReturn&&event.sig&&setback>.6||pragaTurn)&&typeof RailGeometry!=='undefined'){
         const limit=Math.min(path.len,release+5*dim.l);
         for(let s=release;s<=limit;s+=.05){
           const p=placeBus({...actor,s,bay:0}),rail=RailGeometry.nearest(p.x,p.y);
@@ -443,7 +443,7 @@ const Drivers = (() => {
       // Shared-track priority continues only for trams behind the bus.
       // A tram can arrive after admission while the trolleybus is
       // still between tracks. Keep its crossing protected to release.
-      if(event.sig&&(setback>.6||event.doubleTrack)&&typeof RailGeometry!=='undefined'&&
+      if(event.sig&&(setback>.6||event.doubleTrack||pragaTurn)&&typeof RailGeometry!=='undefined'&&
          !path.stops?.some(st=>st.s>=low&&st.s<=high)){
         const exit=placeBus({...actor,s:release,bay:0}),rail=RailGeometry.nearest(exit.x,exit.y);
         movement.railMerge=rail&&rail.d<=dim.w&&Math.abs(exit.ux*rail.ux+exit.uy*rail.uy)>.9;
@@ -2518,6 +2518,10 @@ const Drivers = (() => {
         }
       }
     }
+    // The diagonal approach shares the Praga tracks even when the
+    // projected signal has no transverse road width on this route.
+    for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx>.65&&e.dy>.6)
+      e.setback=Math.max(e.setback||0,.38);
     // The westbound lane meets the outside of a diagonal tram bend
     // before reaching the intersection centre. Clear the full overhang.
     for(const e of events)if(e.sig?.x===80.36&&e.sig.y===31.73&&e.dx<-.98)
@@ -2785,7 +2789,18 @@ const Drivers = (() => {
         m.railSweep?boxesOverlap(m.railSweep,m.railSweep,p,shape):
         m.segments.some((seg,i)=>m.strips?
         boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius));
-      if(hits(current))continue;
+      if(hits(current)){
+        // A following tram may already be inside the approach sweep
+        // when the coach takes the green. Keep following the actual
+        // body as the coach turns away from the shared track.
+        if(!m.railPoses||!claim.actor.r)continue;
+        const coach=placeBus(claim.actor);
+        const touches=p=>vehicleFootprintsOverlap('tram',p,claim.actor.kind,coach,.075);
+        if(touches(current))continue;
+        const steps=Math.ceil(distance/.01);
+        for(let i=1;i<=steps;i++)if(touches(poseAt(distance*i/steps)))return true;
+        continue;
+      }
       const n=Math.ceil(distance/.01);
       for(let i=1;i<=n;i++)if(hits(poseAt(distance*i/n)))return true;
     }
