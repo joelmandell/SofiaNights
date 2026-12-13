@@ -147,3 +147,20 @@ for(const r of paths){
 assert(paths.size>=114&&samples>280000);
 console.log({paths:paths.size,samples,maxTurnDegrees:worst*180/Math.PI});
 `)(assert);
+
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const route=Drivers.__busRoutes().find(r=>r.num==='260'&&r.stops.some(s=>s.nodeId===319270420));
+assert(route&&!route.returnPath,'Five Corners must have an edge departure');
+const coach=Drivers.buses.find(b=>b.r===route);
+assert(coach&&!coach.retired);
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,coach);
+let served=false,returned=false;
+for(let i=0;i<1800;i++){
+ Drivers.__tickOfflineBus(.05,null);
+ if(coach.r===route&&coach.wait>0&&Math.abs(coach.s-route.stops[0].s)<.05)served=true;
+ if(served&&Drivers.buses.some(b=>b!==coach&&b.r===route&&b.s>.5)){returned=true;break;}
+}
+assert(served&&returned,'line 260 failed to dwell and depart');
+`)(assert);

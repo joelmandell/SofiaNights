@@ -17,8 +17,8 @@ assert(Trams.departureSweep(t,4).length>0);
 Drivers.update(.001,R);
 assert.deepEqual(Trams.fleet,before,'bus placement advanced tram state');
 const buses=Drivers.visibleBuses;
-assert.equal(buses.length,153);
-assert.equal(new Set(buses.map(b=>b.r.id)).size,98);
+assert.equal(buses.length,154);
+assert.equal(new Set(buses.map(b=>b.r.id)).size,99);
 const occupied=Drivers.fleet.map(c=>({id:c.id,kind:c.kind,p:Drivers.place(c)}));
 assert(occupied.length>=96);
 for(let i=0;i<occupied.length;i++){
@@ -65,4 +65,4 @@ for(const hour of [8,12,23]){
  const original=snapshot(assert,false,hour);
  assert.deepEqual(snapshot(assert,true,hour),original);
 }
-console.log('All 153 buses start clear of vehicles on 98 runs in both source orders');
+console.log('All 154 buses start clear of vehicles on 99 runs in both source orders');

@@ -2627,11 +2627,18 @@ const Drivers = (() => {
   /* Retain every in-board route run, not just eight central lines. Each
      route turns at the map boundary rather than jumping across the city. */
   // Split discontinuous route relations and reject reverse one-way segments.
-  function busRuns(raw){
+  function busRuns(raw,includeCrossings=false){
     const result=[];
     for(const pts of StreetGeometry.runs(raw,GRID)){
       let cur=[];
-      function finish(){if(cur.length>1&&polyLen(cur)>=6)result.push(cur);cur=[];}
+      function finish(){
+        // A complete board crossing can be short near the boundary. Keep
+        // served crossings, but never join fragments across rejected roads.
+        const edge=([x,y])=>Math.min(x,y,GRID-x,GRID-y)<1e-6;
+        if(cur.length>1&&(polyLen(cur)>=6||
+          (includeCrossings&&edge(cur[0])&&edge(cur.at(-1)))))result.push(cur);
+        cur=[];
+      }
       for(let i=1;i<pts.length;i++){
         const a=pts[i-1],b=pts[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<1e-6)continue;
         const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len,n=Math.ceil(len/.15);
@@ -2974,7 +2981,7 @@ const Drivers = (() => {
     busRoutes=[];buses=[];
     for(const r of SOFIA_BUS){
       if(!r.p||r.p.length<2)continue;
-      for(const source of busRuns(r.p)){
+      for(const source of busRuns(r.p,true)){
         const pts=skobelevThroughLane(source);
         const len=polyLen(pts);if(len<1.5)continue;
         const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
@@ -2998,6 +3005,7 @@ const Drivers = (() => {
           const q=project(st.x,st.y);
           if(q.d<.8)path.stops.push({s:q.s,x:st.x,y:st.y,nodeId:st.nodeId??null});
         }
+        if(len<6&&!path.stops.length)continue;
         path.stops.sort((a,b)=>a.s-b.s);
         path.stops=path.stops.filter((q,i,a)=>i===0||q.s-a[i-1].s>.15);
         for(const sig of signals){
@@ -3038,6 +3046,9 @@ const Drivers = (() => {
       }
     }
     for(const path of busRoutes)if(!path.returnPath){
+      // Short edge-to-edge services leave the board and re-enter via
+      // dispatch. A synthetic U-turn here would reverse at the boundary.
+      if(path.len<6)continue;
       const network=busNetworkReturn(path);
       if(network){
         path.returnPath=network;network.returnPath=path;
