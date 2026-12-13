@@ -7846,3 +7846,11 @@ Next inspect opposing line 7 coaches in seed 8099 at 219–246s.
 through (0,61.595) into the same endpoint. Check terminal departure
 and return clearance before admitting the next coach.
 Phase 3 open. No main integration or release.
+
+### Line 7 boundary clearance · 6e6b023
+
+110/110 local Node contracts passed. Reviewed Chromium
+dist/sevenEdge/view.jpg. All 28 line 7 overlaps removed in four
+seeded 300s runs. See phase-3-results.md. Next investigate TM34 and
+TM55 near (25,33) at 174s. Three quantized track alignments share
+an unpaired corridor. Phase 3 open. No main integration or release.
