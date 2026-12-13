@@ -8142,3 +8142,9 @@ Android code 73 packages the stop inspector and traffic changes through 0c28220.
 ### Interim beta 19 published
 
 [Release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.19) from 19940b4, versionCode 73. [Actions](https://github.com/joelmandell/SofiaNights/actions/runs/49122989504) initially failed the placement rebuild budget at 33.7 ms. The full retry passed unchanged. Re-downloaded and verified the tag and source file against the build commit, APK metadata, signature matching beta 18 and SHA-256 4bddddf07d5f24be9c0be103d09459fc9361b49712389834056a71d95becbe69. No Android gameplay test. Phase 3 remains in progress.
+
+### Phase 3 Vasil Levski opposing lanes
+
+0920bce shifts the three-lane sections beside Dondukov and shares the simulated offsets with lane markings. A trial shifting the two-lane approach failed the tram junction contract and was discarded. The new opposing semi sweep failed on the old placement and passes on the final geometry, including outer road clearance and divider placement. All 111 Node contracts passed. Inspected three staged WebGL views with production freight models in Chromium (dist/levskiThree). No device run.
+
+Four scheduled 300-second replays (0, 1, 5170, 8099) compared with railPreference reduced car/car overlap samples from 434 to 401 and car/tram from 753 to 741. Car/bus rose from 203 to 208 and bus/bus from 45 to 46. Bus/tram remained 34 and tram/tram 284. No off-road samples. Junctions cleared fell from 11263 to 11250, ending queues fell from 95 to 91. These are one-second samples, not crash counts. Investigate remaining cross-traffic contacts and coach queues before Phase 3 sign-off.
