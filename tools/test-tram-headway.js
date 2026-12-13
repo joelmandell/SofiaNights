@@ -136,3 +136,53 @@ for(const order of [['TM51','TM40','TM25'],['TM25','TM51','TM40'],['TM40','TM25'
  assert.equal(passed.size,3,'terminal queue did not clear');
 }
 `)(assert);
+
+// Opposing coaches used to spawn inside the turnout together, then
+// touch again while the outbound cab waited for an inbound stop.
+new Function('assert',prefix+code+`
+const fleet=Trams.__fleet();
+const out=fleet.find(t=>t.id==='tram:sim:TM51:reverse');
+const incoming=fleet.find(t=>t.id==='tram:sim:TM25:reverse');
+fleet.splice(0,fleet.length,out,incoming);
+const distance=t=>t.path.terminal>0?t.s:t.path.len-t.s;
+for(const staged of [false,true]){
+ if(staged){
+   for(const [t,d] of [[out,3],[incoming,8]]){
+     Object.assign(t,{dir:t===out?t.path.terminal:-t.path.terminal,s:t.path.terminal>0?d:t.path.len-d,dwell:0,at:null,
+       turnoutArrival:null,terminalArrival:null});
+   }
+ }
+ let arrived=false;
+ for(let step=0;step<1600;step++){
+   Trams.update(.05);
+   const [a,b]=Trams.list();
+   for(const p of [a,b])p.ang=Math.atan2(p.dy,p.dx);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),
+     'opposing switch contact '+[staged,step]);
+   if(distance(incoming)<4)arrived=true;
+   if(distance(out)>10&&arrived)break;
+ }
+ assert(distance(out)>10&&arrived,'opposing movements failed to clear');
+}
+`)(assert);
+
+// Sweep both holding lines against every opposing route variant.
+new Function('assert',prefix+code.replace('__fleet:()=>fleet,',
+  '__west:TURNOUT_WEST, __end:turnoutEnd, __fleet:()=>fleet,')+`
+const fleet=Trams.__fleet().filter(t=>t.path.terminal);
+const trains=[...new Map(fleet.map(t=>[t.path,t])).values()];
+function pose(t,d,sign){
+  const dir=sign*t.path.terminal;
+  const p=Trams.__pointAt(t.path,t.path.terminal>0?d:t.path.len-d,dir);
+  p.ang=Math.atan2(p.dy*dir,p.dx*dir);
+  return p;
+}
+for(const t of trains)for(const sign of [-1,1]){
+ const hold=pose(t,sign>0?Trams.__west:Trams.__end(t),sign);
+ for(const other of trains)for(let i=0;i<=500;i++){
+   const moving=pose(other,2.5+i*.02,-sign);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',hold,'tram',moving),
+     'turnout clearance '+[t.id,other.id,sign,i]);
+ }
+}
+`)(assert);

@@ -59,7 +59,8 @@ const Trams = (() => {
     const tip=([x,y])=>x===0&&(y===44.507||y===44.72);
     const terminal=pts.some(([x,y])=>x===3.25&&y===42.5)?
       (tip(pts[0])?1:tip(pts.at(-1))?-1:0):0;
-    return { pts, cum, tracks, terminal, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    const northTurn=terminal&&pts.some(([x,y])=>x===5.75&&y===40.25);
+    return { pts, cum, tracks, terminal, northTurn, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -174,6 +175,13 @@ const Trams = (() => {
   // The two rails merge for the cab change at the board edge.
   // Reserve only the taper and the trailing half of a coach.
   const TERMINAL_LIMIT=2.65;
+  // The coach nose must stay on the parallel section before the rails taper.
+  const TURNOUT_WEST=4.35;
+  // The Botev curve keeps opposing coaches in conflict farther than
+  // the straight branch. Allow clearance beyond the last swept contact.
+  function turnoutEnd(tr){
+    return tr.path.northTurn?10.4:9.8;
+  }
   const fleet = [];
   let clock = 0;
   let live = null;          // { at, list } from js/live.js
@@ -241,13 +249,16 @@ const Trams = (() => {
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
-      let terminalOccupied=false;
+      let terminalOccupied=false,turnoutDirection=0;
       for(const tr of fleet.slice().sort((a,b)=>a.path.len-b.path.len||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
           if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
           const inTerminal=tr.path.terminal&&terminalDistance(tr,s)<TERMINAL_LIMIT;
           if(inTerminal&&terminalOccupied)continue;
+          const d=tr.path.terminal&&terminalDistance(tr,s);
+          const movement=d>TURNOUT_WEST&&d<turnoutEnd(tr)?tr.dir*tr.path.terminal:0;
+          if(movement&&turnoutDirection&&movement!==turnoutDirection)continue;
           const p=pointAt(tr.path,s,tr.dir),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
           let clear=true;
           for(let x=bx-1;x<=bx+1&&clear;x++)for(let y=by-1;y<=by+1&&clear;y++){
@@ -259,6 +270,7 @@ const Trams = (() => {
           const key=bx+','+by;
           if(!cells.has(key))cells.set(key,[]);
           if(inTerminal)terminalOccupied=true;
+          if(movement)turnoutDirection=movement;
           cells.get(key).push(p);tr.s=s;break;
         }
       }
@@ -394,14 +406,14 @@ const Trams = (() => {
     const cells=new Map(),requests=[],terminal=[],turnout=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;continue;}
       if(tr.path.terminal){
         const d=terminalDistance(tr),room=d-TERMINAL_LIMIT;
         // Beyond the paired platform tracks, the two branches cross
         // before separating onto Botev and the eastern approach.
         const outbound=tr.dir===tr.path.terminal;
-        const entry=outbound?4.7-d:d-9.8;
-        if(entry<=.3&&(outbound?d<=9.8:d>=4.7)){
+        const entry=outbound?TURNOUT_WEST-d:d-turnoutEnd(tr);
+        if(entry<=.3&&(outbound?d<=turnoutEnd(tr):d>=TURNOUT_WEST)){
           tr.turnoutArrival??=clock;
           turnout.push({tr,arm:outbound?'out':'in',room:entry,arrival:tr.turnoutArrival});
         }else tr.turnoutArrival=null;
