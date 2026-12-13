@@ -503,6 +503,29 @@ console.log({steps,maxTurnDegrees:maxTurn*180/Math.PI});
  }
  assert.deepEqual(results.slice(0,3),results.slice(3));
 }
+// TM55 uses two differently segmented shapes at Macedonia Square.
+// Compare opposing bodies throughout the platform and both bends.
+{
+ const paths=Trams.routes.find(r=>r.id==='TM55').paths;
+ const poses=paths.map(path=>{
+   const i=path.pts.findIndex(([x,y])=>x===2.75&&y===60);
+   assert(i>0&&i<path.pts.length-1);
+   const sign=path.pts[i+1][1]<60?1:-1;
+   return [-1,1].map(dir=>{
+     const list=[];
+     for(let j=0;j<=490;j++){
+       const p=Trams.__pointAt(path,path.cum[i]+sign*j*.05,dir*sign);
+       list.push({...p,ang:Math.atan2(p.dy,p.dx)});
+     }
+     return list;
+   });
+ });
+ assert.equal(poses.length,2);
+ for(const [a] of poses)for(const [,b] of poses)for(const p of a)for(const q of b){
+   if(Math.abs(p.y-q.y)>1.4||Math.abs(p.x-q.x)>1.4)continue;
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q,.01),'TM55 Macedonia contact '+[p.x,p.y]);
+ }
+}
 // Opposing TM55 cabs across the northern lead, including the 297s encounter.
 {
  const path=Trams.routes.find(r=>r.id==='TM55').paths[0];

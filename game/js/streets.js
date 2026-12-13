@@ -1094,6 +1094,40 @@ const RailGeometry = (() => {
       Object.assign(run,{bend,from:forward?0:1,to:forward?1:0,pairedTrack:true});
     }
   }
+  // TM55 at Macedonia Square. Fit both GTFS variants to the same
+  // directional pair, retaining the joins to Praga and the east branch.
+  function macedoniaSouth(){
+    const base=[2.75,60],fork=[6,40.75],middle=[6.25,41],east=[6.25,40.75];
+    const chains=[[base,middle,[8.25,40.25]],[base,fork,east,[8.25,40]]];
+    const parts=new Map(),edges=new Map(sourceEdges().map(e=>[e.ka+'|'+e.kb,e]));
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=edges.get(key);
+      if(!e)return;
+      parts.set(key,{p,q,e});
+    }
+    const join=(p,q,side)=>{
+      const run=paired.get([keyOf(p),keyOf(q)].sort().join('|'));
+      const forward=run.e.ka===keyOf(p);
+      return trackPoint(run,forward?0:1,forward?side:-side);
+    };
+    // Place the extra quarter-tile link on the same curve as the
+    // unsplit variant without stretching either outside rail.
+    const station=p=>p===base?0:p===middle?19.52:p===fork?19.35:p===east?19.7:21.9;
+    const ends=[-1,1].map(side=>[join(base,middle,side),join(chains[0][2],middle,-side)]);
+    fitBend(chains,parts,station,(s,side)=>{
+      const [a,b]=ends[side>0?1:0];
+      const x=5.725+side*.19,y=42.9+side*.034;
+      if(s<=17.35){
+        const t=s/17.35;
+        return [a[0]+t*(x-a[0]),a[1]+t*(y-a[1])];
+      }
+      const t=(s-17.35)/4.55,u=1-t;
+      const r=2.09-side*.19;
+      return [u*u*u*x+3*u*u*t*(x+.175*r)+3*u*t*t*(b[0]-r)+t*t*t*b[0],
+              u*u*u*y+3*u*u*t*(y-r)+3*u*t*t*(b[1]+.17*r)+t*t*t*b[1]];
+    },.19);
+  }
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
@@ -1205,6 +1239,7 @@ const RailGeometry = (() => {
     }
     for(const run of paired.values())if(run.lead)approachBend(run);
     botevTracks();
+    macedoniaSouth();
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);
