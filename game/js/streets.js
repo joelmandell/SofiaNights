@@ -464,6 +464,15 @@ const RailGeometry = (() => {
     const corner=[28.75,40.2],start=[25.5,39.625],finish=[30.925,44.675];
     const length=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
     const before=length(start,corner),after=length(corner,finish),total=before+after;
+    // Carry both running rails onto the three staggered southern links.
+    // Only fit a shared join when all continuations have paired geometry.
+    const exits=new Map();
+    for(const chain of chains){
+      const p=chain.at(-1),q=p===end?[38,54.5]:[37.75,54.75];
+      const run=paired.get([keyOf(p),keyOf(q)].sort().join('|'));
+      if(run&&(run.main||run.mate))exits.set(run,run.e.ka===keyOf(p)?0:1);
+    }
+    const connected=exits.size===3;
     // Measure short links from the common corner. The longer
     // approaches absorb the differences in source route lengths.
     const stations=new Map();
@@ -481,12 +490,16 @@ const RailGeometry = (() => {
     const station=p=>stations.get(keyOf(p));
     const tangent=(a,b,len)=>[(b[0]-a[0])/len,(b[1]-a[1])/len];
     const u=tangent(start,corner,before),v=tangent(corner,finish,after);
+    if(connected)for(const [run,i] of exits){
+      const sign=i?-1:1;
+      (run.joins??=[])[i]={x:finish[0],y:finish[1],nx:-sign*.205*v[1],ny:sign*.205*v[0]};
+    }
     function point(s,side,p,q){
       // A quadratic fillet joins the two tangents without a heading jump.
       const k=1.15,t=Math.max(0,Math.min(1,(s-before+k)/(2*k)));
       const dx=u[0]*(1-t)+v[0]*t,dy=u[1]*(1-t)+v[1]*t;
       const out=t===1?s-before:k*t*t,inc=s-before-out;
-      const f=Math.min(1,through?1:s/2,(total-s)/2),blend=f*f*(3-2*f);
+      const f=Math.min(1,through?1:s/2,connected?1:(total-s)/2),blend=f*f*(3-2*f);
       const off=side*(through?.205+.115*Math.max(0,1-s/2):.205)*blend/Math.hypot(dx,dy);
       const shift=i=>s<2?p[i]-start[i]:q[i]-finish[i];
       const lead=through&&side<0?Math.max(0,1-s/2):0;

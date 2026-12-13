@@ -353,6 +353,27 @@ for(const {path,s} of garibaldi)for(const dir of [-1,1]){
   }
  }
 }
+// Opposing coaches must also clear each other past the platform, where
+// the variants formerly converged on three different source vertices.
+const exits=[];
+for(const route of Trams.routes)for(const path of route.paths){
+ const i=path.pts.findIndex(([x,y])=>x===31&&y===44.5||(x===31||x===30.75)&&y===44.75);
+ if(i<0)continue;
+ const dir=path.pts[i+1][1]>44?1:-1;
+ for(const d of [dir,-dir]){
+  const poses=[];
+  for(let j=-80;j<=80;j++){
+   const p=Trams.__pointAt(path,path.cum[i]+dir*j*.025,d);
+   poses.push(footprint(p));
+  }
+  exits.push({poses,south:d===dir});
+ }
+}
+assert.equal(exits.length,24);
+for(const a of exits.filter(e=>e.south))for(const b of exits.filter(e=>!e.south)){
+ for(let i=0;i<a.poses.length;i+=4)for(const q of b.poses)
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a.poses[i],'tram',q),'Garibaldi exit contact');
+}
 // The Slaveykov platforms straddle the join between paired corridors.
 // Both source directions must stay on distinct rails through the vertex.
 const slaveykov=[];
