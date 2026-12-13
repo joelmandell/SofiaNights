@@ -14,8 +14,9 @@ function transitEtaRow(e) {
   const source = T(e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const direction=e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):T('transit_unknown_direction');
   const line = `${T('trams_line')} ${escape(e.num)}`;
-  return `<div class="tram-stop" role="group" aria-label="${line}, ${source}, ${about}"><span>${line} · ${source}</span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
+  return `<div class="tram-stop" role="group" aria-label="${line}, ${direction}, ${source}, ${about}"><span><strong>${line}</strong> · ${direction}<small>${source}</small></span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
 }
 
 function trafficSummary(snapshot){
@@ -23,6 +24,22 @@ function trafficSummary(snapshot){
   return `<section class="traffic-summary" aria-label="${T('traffic_sim')}">`+
     `<b>${T('traffic_sim')}</b><div>${T('traffic_queue',snapshot)}</div>`+
     `<div>${T('traffic_wait',snapshot)}</div></section>`;
+}
+
+function transitStopDetails(mode,stop,peds,buses){
+  const traffic=Drivers.trafficSnapshot({x:stop.x,y:stop.y,radius:4});
+  let waiting=null;
+  if(mode!=='tram'&&Array.isArray(peds)){
+    const runs=new Set(buses.filter(b=>b.kind===mode&&!b.finishing&&!b.retired).map(b=>b.r.id));
+    waiting=peds.filter(p=>{
+      const plan=p.transitPlan,at=plan?.boardStop;
+      return p.transitLeg==='waiting'&&!p.gone&&!p.boarding&&!plan?.cancelled&&
+        at?.x===stop.x&&at.y===stop.y&&runs.has(plan.runId);
+    }).length;
+  }
+  return `<details class="stop-inspector"><summary>${T('transit_inspect')}</summary>`+
+    `<div>${waiting===null?T('transit_queue_unknown'):T('transit_queue',{n:waiting})}</div>`+
+    `<div>${T('transit_local',traffic)}</div></details>`;
 }
 
 const UI = {
@@ -142,6 +159,33 @@ const UI = {
     this.modal({ title: T('citizen_activity_title'), body, actions: [{ label: T('close'), cls: 'primary' }] });
   },
 
+  refreshTrafficOverlay() {
+    const layer=$('#traffic-overlay');
+    if(!layer)return;
+    layer.hidden=!this.showTraffic||Sofia3D.firstPerson;
+    if(layer.hidden){this.queuePins=null;return;}
+    const points=Drivers.queueLocations();
+    this.queuePins=points.map((point,i)=>{
+      let pin=layer.children[i];
+      if(!pin){
+        pin=el('span','queue-pin');
+        pin.textContent='Ⅱ';
+        layer.appendChild(pin);
+      }
+      return {point,pin};
+    });
+    while(layer.children.length>points.length)layer.lastElementChild.remove();
+    this.positionTrafficOverlay();
+  },
+  positionTrafficOverlay() {
+    if(!this.showTraffic||Sofia3D.firstPerson||!this.queuePins?.length)return;
+    for(const {point:p,pin} of this.queuePins){
+      const s=Sofia3D.running?Sofia3D.project(p.x,p.height+.04,p.y):this.r.worldToScreen(p.x,p.y,p.height*64);
+      pin.hidden=!s||s.x<0||s.y<0||s.x>innerWidth||s.y>innerHeight;
+      if(!pin.hidden)pin.style.transform=`translate(${Math.round(s.x)-9}px,${Math.round(s.y)-9}px)`;
+    }
+  },
+
   openTrams() {
     const st = SofiaLive.status();
     const live=st.source==='live'||st.source==='mixed',stale=st.source==='stale';
@@ -156,7 +200,7 @@ const UI = {
     const eta = here ? here.eta.map(transitEtaRow).join('') : '';
     const stopName=name=>String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const platform=(mode,result,rows)=>result?
-      `<section class="transit-platform"><h3>${T('transit_'+mode)} · ${stopName(result.stop.n)}</h3>${rows||T('transit_eta_unavailable')}</section>`:'';
+      `<section class="transit-platform"><h3>${T('transit_'+mode)} · ${stopName(result.stop.n)}</h3>${rows||T('transit_no_arrivals')}${transitStopDetails(mode,result.stop,this.r.peds,Drivers.buses)}</section>`:'';
     const arrivals=platform('tram',here,eta)+['bus','trolleybus'].map(kind=>{
       const result=Drivers.roadArrivals(focus.x,focus.y,kind);
       return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
@@ -164,10 +208,11 @@ const UI = {
     const feedAge=st.feedAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):T('transit_unknown_age');
     const head=(live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:`<div class="wx-status">${T('trams_sim_note')}</div>`)+
       (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
+    const toggle=Sofia3D.firstPerson?'':`<button class="traffic-toggle" aria-pressed="${!!this.showTraffic}">${T(this.showTraffic?'traffic_hide':'traffic_show')}</button>`;
     this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
-      body: head + trafficSummary(Drivers.trafficSnapshot()) + arrivals +
+      body: head + trafficSummary(Drivers.trafficSnapshot()) + toggle + arrivals +
         `<div style="margin-top:8px">${lines}</div>` +
         `<div class="tram-attr">${st.attrib}</div>`,
       actions: [
@@ -175,6 +220,13 @@ const UI = {
         { label: T('close'), cls: 'primary' }
       ]
     });
+    const button=document.querySelector('#modal-root .modal-back:last-child .traffic-toggle');
+    if(button)button.onclick=()=>{
+      this.showTraffic=!this.showTraffic;
+      this.refreshTrafficOverlay();
+      button.setAttribute('aria-pressed',String(this.showTraffic));
+      button.textContent=T(this.showTraffic?'traffic_hide':'traffic_show');
+    };
   },
 
   openWeather() {
@@ -209,6 +261,7 @@ const UI = {
   refreshHUD() {
     const g = this.g;
     this.refreshWeatherChip();
+    this.refreshTrafficOverlay();
     this.refreshWalk();
     const set = (id, v) => { const n = document.getElementById('res-' + id); if (n && n.textContent !== v) n.textContent = v; };
     set('coins', fmt(g.res.coins));

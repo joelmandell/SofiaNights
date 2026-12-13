@@ -1872,10 +1872,23 @@ const Drivers = (() => {
     return (p.ux??Math.cos(p.ang))*dx+(p.uy??Math.sin(p.ang))*dy>.55;
   }
   // Sample on demand. A red light by itself is not evidence of congestion.
-  function trafficSnapshot(){
+  function queueLocations(){
+    const points=[];
+    for(const c of fleet){
+      if(c.parking||c.retiring||!(c.stuck>.5)||c.waitReason!=='queue')continue;
+      const p=place(c);
+      if(!p.underground)points.push({x:p.x,y:p.y,height:VehicleGeometry.size(c.kind).h});
+    }
+    return points;
+  }
+  function trafficSnapshot(area=null){
     let active=0,queued=0,signals=0,yielding=0;
     for(const c of fleet){
       if(c.parking||c.retiring)continue;
+      if(area){
+        const p=place(c);
+        if(p.underground||Math.hypot(p.x-area.x,p.y-area.y)>area.radius)continue;
+      }
       active++;
       if(!(c.stuck>.5))continue;
       if(c.waitReason==='queue')queued++;
@@ -4186,10 +4199,15 @@ const Drivers = (() => {
     }
     if(!stop)return null;
     const rows=new Map();
+    const onward=(r,target)=>{
+      const next=r.stops.find(s=>s.s>target.s);
+      if(!next)return null;
+      return SOFIA_BUS_STOPS.find(s=>key(s)===key(next)&&s.n)?.n||null;
+    };
     for(const b of fleet){
       if(!stop.nums.some(n=>String(n)===String(b.num)))continue;
       const live=b.source==='live',stale=b.source==='stale';
-      let seconds=null;
+      let seconds=null,nextStop=null;
       if(live||stale){
         if(!b.lineKnown)continue;
         if(live&&Number.isFinite(b.etaBearing)&&!b.stopped&&Number.isFinite(b.speed)&&b.speed>0){
@@ -4202,6 +4220,7 @@ const Drivers = (() => {
             const {r,s}=matches[0],targets=r.stops.filter(st=>key(st)===key(stop));
             if(!targets.length||targets[0].s<s)continue;
             if(targets.length===1){
+              nextStop=onward(r,targets[0]);
               const between=st=>st.s>s&&st.s<targets[0].s;
               const estimate=SofiaLive.conservativeEta(targets[0].s-s,b,r.stops.filter(between).length);
               if(Number.isFinite(estimate))seconds=estimate+16*r.lights.filter(between).length;
@@ -4213,6 +4232,7 @@ const Drivers = (() => {
         const targets=b.r.stops.filter(st=>key(st)===key(stop));
         if(!targets.length)continue;
         const target=targets[0],remaining=target.s-b.s;
+        if(targets.length===1)nextStop=onward(b.r,target);
         const here=b.wait>0&&b.r.stops[b.stop]===target;
         if(remaining<=1e-6&&!here)continue;
         if(here)seconds=0;
@@ -4226,7 +4246,7 @@ const Drivers = (() => {
       }
       const old=rows.get(String(b.num));
       if(!old||seconds!==null&&(old.seconds===null||seconds<old.seconds))
-        rows.set(String(b.num),{num:b.num,seconds,live,stale,observedAt:b.observedAt});
+        rows.set(String(b.num),{num:b.num,seconds,live,stale,observedAt:b.observedAt,nextStop});
     }
     const eta=[...rows.values()].sort((a,b)=>(a.seconds??Infinity)-(b.seconds??Infinity)).slice(0,4);
     return {stop,eta};
@@ -4531,7 +4551,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, trafficSnapshot, trafficDiagnostics, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, queueLocations, trafficSnapshot, trafficDiagnostics, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },

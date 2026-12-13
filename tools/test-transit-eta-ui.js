@@ -51,3 +51,44 @@ for(const lang of ['en','bg']){
 assert(/here\.eta\.map\(transitEtaRow\)/.test(ui),'transit modal bypasses localized estimate presentation');
 assert(ui.includes("st.source==='stale'")&&ui.includes("T('trams_stale')")&&ui.includes("T('trams_stale_note')"),'stale feed status is not shown distinctly in the transit chip and panel');
 console.log('Transit ETA UI contracts passed: English/Bulgarian live, stale and simulated labels, approximate five-second display, minute formatting and accessible row names.');
+
+const details=ui.match(/function transitStopDetails\(mode,stop,peds,buses\)\s*\{[\s\S]*?\n\}/)?.[0];
+assert(details,'missing stop inspector');
+for(const lang of ['en','bg']){
+  const ctx=vm.createContext({navigator:{language:lang}});
+  vm.runInContext(i18n+`\nLANG='${lang}';globalThis.t=T;`,ctx);
+  const T=ctx.t,stop={x:7,y:8};
+  const Drivers={trafficSnapshot:area=>{
+    assert(area.x===7&&area.y===8&&area.radius===4,'wrong local radius');
+    return {active:11,queued:3,signals:2};
+  }};
+  const inspect=vm.runInNewContext(`(${details})`,{T,Drivers});
+  const rider={transitLeg:'waiting',transitPlan:{boardStop:stop,runId:'a'}};
+  const peds=[rider,{...rider,boarding:true},{...rider,gone:true},{...rider,transitLeg:'to-stop'},
+    {...rider,transitPlan:{...rider.transitPlan,cancelled:true}},
+    {...rider,transitPlan:{...rider.transitPlan,boardStop:{x:7,y:9}}}];
+  const buses=[{kind:'bus',r:{id:'a'}}];
+  const html=inspect('bus',stop,peds,buses);
+  assert(html.includes(T('transit_queue',{n:1}))&&html.includes('100')&&!html.includes('transit_'),'waiting queue or local count');
+  assert(inspect('trolleybus',stop,peds,buses).includes(T('transit_queue',{n:0})),'wrong mode');
+  assert(inspect('tram',stop,peds,buses).includes(T('transit_queue_unknown')),'untracked riders shown as zero');
+  const make=vm.runInNewContext(`(${fn})`,{T});
+  const row=make({num:'20',seconds:25,nextStop:'A & B <img>'});
+  assert(row.includes('A &amp; B &lt;img&gt;')&&!row.includes('<img>'),'unsafe stop label');
+  assert(make({num:1,stale:true}).includes(T('transit_unknown_direction')),'missing unknown direction');
+}
+
+new Function('assert',prefix+code+`
+Drivers.build();
+const e=Drivers.__roundTest().edges.find(e=>e.len>10&&!StreetGeometry.underground(e.road));
+const car={kind:'sedan',e,s:1,lane:0,off:.07,stuck:2,waitReason:'queue'};
+Drivers.fleet.splice(0,Drivers.fleet.length,car,{...car,s:7},{...car,s:3,waitReason:'signal'},
+ {...car,s:2,retiring:true},{...car,s:2,stuck:.4});
+const focus=Drivers.place(car),area={x:focus.x,y:focus.y,radius:4};
+const before=Drivers.fleet.map(c=>[c.s,c.waitReason,c.stuck]);
+const report=Drivers.trafficSnapshot(area),points=Drivers.queueLocations();
+assert(report.active===3&&report.signals===1&&report.queued===1,'local counts');
+assert(points.length===2&&points[0].x===focus.x&&points[0].height===VehicleGeometry.size(car.kind).h,'overlay positions');
+points[0].x+=20;
+assert(Drivers.place(car).x===area.x&&JSON.stringify(before)===JSON.stringify(Drivers.fleet.map(c=>[c.s,c.waitReason,c.stuck])),'overlay mutated traffic');
+`)(assert);

@@ -697,7 +697,10 @@ const Trams = (() => {
         const stops=match.path.stops.filter(s=>s.s>Math.min(carS,stopS)&&s.s<Math.max(carS,stopS)).length;
         const dwell=along>.01?tr.dwellRemaining:0;
         const simulated=atSelected||along<=.01?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
-        eta.push({num:tr.num,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):simulated,live,stale,observedAt:tr.observedAt});
+        // Only a known run identifies the next platform beyond this stop.
+        const next=knownPath&&routeStops.length===1?
+          knownPath.stops[knownPath.stops.indexOf(routeStops[0])+direction]:null;
+        eta.push({num:tr.num,nextStop:next?.n||null,seconds:observed&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):simulated,live,stale,observedAt:tr.observedAt});
       }
     }
     eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));

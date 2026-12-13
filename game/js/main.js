@@ -123,6 +123,7 @@
         // WebGL and Canvas read the same simulation; only paint the active view.
         if(!Sofia3D.running){const t=performance.now();renderer.draw();SofiaPerf.record('2d',now,performance.now()-t);}
         UI.updateStartPin();
+        if(UI.showTraffic)UI.positionTrafficOverlay();
         if (now - hud > 260) { hud = now; UI.refreshHUD(); UI.refreshLiveTrams(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
       } catch (e) {
         console.error(e);

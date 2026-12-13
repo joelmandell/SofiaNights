@@ -28,6 +28,21 @@ async def main():
        if w==900 and lang=='bg' and safe==24:await pg.screenshot(path=str(out/'layout-900-bg.png'))
        assert not state['conflicts'],state
        assert all(x['l']>=0 and x['r']<=w and x['hit']==x['id'] for x in state['boxes']),state
+      await pg.evaluate('()=>__sn.UI.openTrams()')
+      toggle=pg.locator('.traffic-toggle')
+      assert await toggle.get_attribute('aria-pressed')=='false'
+      await toggle.click()
+      assert await toggle.get_attribute('aria-pressed')=='true'
+      assert await pg.locator('#traffic-overlay').evaluate("e=>!e.hidden&&getComputedStyle(e).pointerEvents==='none'")
+      await pg.locator('.stop-inspector summary').first.click()
+      await pg.wait_for_timeout(200)
+      assert await pg.locator('.stop-inspector[open]').count()==1
+      assert await pg.evaluate("""()=>[...document.querySelectorAll('.modal,.tram-stop,.stop-inspector')].every(e=>e.scrollWidth<=e.clientWidth+1)&&
+       [...document.querySelectorAll('.stop-inspector summary,.traffic-toggle')].every(e=>e.getBoundingClientRect().height>=44)""")
+      await pg.screenshot(path=str(out/f'stops-{w}-{lang}.png'))
+      await toggle.click()
+      assert await pg.locator('#traffic-overlay').evaluate('e=>e.hidden')
+      await pg.locator('.m-close').click()
     report['diag']=await pg.evaluate('({fault:Sofia3D.diag.fault,running:Sofia3D.running})');assert not report['errors'] and not report['diag']['fault'];await ctx.close()
    finally:await browser.close()
  finally:server.shutdown();(out/'layout-report.json').write_text(json.dumps(report,indent=2))
