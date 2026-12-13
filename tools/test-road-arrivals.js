@@ -37,6 +37,13 @@ row.replacementId=Drivers.busReplacement(row);
 assert.equal(row.replacementId,b.id,'arrival fixture did not match the simulated departure');
 SofiaLive.list=kind=>kind==='bus'?[row]:[];
 assert(eta().live&&eta().seconds>=SofiaLive.conservativeEta(first.s-1,row));
+for(const kind of ['tram','bus','trolleybus']){
+  const fix={kind,source:'live',observedAt:1000,speed:1};
+  assert.equal(SofiaLive.conservativeEta(4,fix,0,1000),120);
+  for(const speed of [0,null,undefined,-1,Infinity,NaN])
+    assert.equal(SofiaLive.conservativeEta(4,{...fix,speed},0,1000),null);
+  assert.equal(SofiaLive.conservativeEta(4,{...fix,stopped:true},0,1000),null);
+}
 const fresh=SofiaLive.conservativeEta(4,{...row,observedAt:1000},0,1000);
 assert.equal(SofiaLive.conservativeEta(4,{...row,observedAt:1000},0,61000),fresh+40);
 row.observedAt=Date.now()-91000;

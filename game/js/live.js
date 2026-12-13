@@ -361,12 +361,13 @@ const SofiaLive = {
   conservativeEta(distance,vehicle,stops=0,now=Date.now()){
     // The feed header can advance while a vehicle has no new fix.
     // Keep an old observation from implying a fresh arrival prediction.
-    if(vehicle.source==='stale'||vehicle.transitionBlocked)return null;
+    if(vehicle.source==='stale'||vehicle.transitionBlocked||vehicle.stopped||
+       !Number.isFinite(vehicle.speed)||vehicle.speed<=0)return null;
     const age=Number.isFinite(vehicle.observedAt)?now-vehicle.observedAt:0;
     if(age>this.MAX_AGE||age< -30000)return null;
     // Tiles are 25 m. Never use an optimistic instantaneous top speed.
-    const speed=Math.max(2,Math.min(vehicle.kind==='tram'?6:5,vehicle.speed>0?vehicle.speed:5));
-    return Math.ceil(WorldScale.toMetres(distance)/speed+Math.max(20,age/1000)+Math.max(0,stops)*20+(vehicle.stopped?15:0));
+    const speed=Math.min(vehicle.kind==='tram'?6:5,vehicle.speed);
+    return Math.ceil(WorldScale.toMetres(distance)/speed+Math.max(20,age/1000)+Math.max(0,stops)*20);
   },
   apply(snapshot,now=Date.now()){
     this.notices=this.mergeNotices(this.notices,snapshot.cancellations,now);
