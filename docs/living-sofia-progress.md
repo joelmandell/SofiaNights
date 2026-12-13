@@ -7462,3 +7462,14 @@ Next identified hotspot is N4 against TM23 around (5.94,29.15). Seed 0
 trace dist/lineNine/short.log shows the bus entering the shared alignment
 at s=75.5 with no nearby junction event. Local road width does not permit
 an ordinary parallel lane shift. Investigate entry timing and rail priority.
+
+### 2026-12-13 · N4 crossing checkpoint
+
+54f50b6 pushed on phase3/living-traffic. All 110 local contracts passed
+(108 batch results plus separate successful tram junction and citizen
+cadence runs after batch interruption). Reviewed Chromium images in
+dist/n4entry/view.jpg and dist/n4bend/view.jpg. Four 300s replays showed
+236 → 128 N4 contacts but 113 → 119 long road holds. See phase-3-results.md
+for other regressions and TM56 rail-end overhang. Investigate terminal
+alignment and opposing tram conflicts next. No Phase 3 signoff or release.
+Six scoped milestones added to the [issue update](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7662627218).
