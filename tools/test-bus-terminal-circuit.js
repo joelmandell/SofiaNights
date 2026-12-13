@@ -172,3 +172,24 @@ for(let i=0;i<580;i++){
 assert(b.r===r.returnPath&&b.s>2);
 assert.equal(Drivers.tramCrossingRoom(pose(held),.02,d=>pose(held+d),tram),.02);
 `)(assert);
+
+// Route 200 must not appear ahead of a car that already reserved
+// the terminal exit. The current poses alone have room at dispatch.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const origin=Drivers.buses.find(b=>b.r.id==='200:shape:1bq17nq');
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const e=edge(43699756),next=edge(1510873261),c=Drivers.fleet[0];
+Drivers.buses.length=0;Drivers.fleet.splice(1);
+Object.assign(c,{kind:'sedan',e,next,s:e.len-.34,lane:0,off:laneOffset(e,0,'sedan').off,
+ chosen:true,prev:null,distance:0});
+Drivers.__indexVehicles();
+const scene={nearPeds:()=>[],networkTrams:[]};
+assert(Drivers.__dispatchBus(origin,scene),'empty terminal blocked');
+assert(Drivers.__reserveVehicleCrossing(c,e.b,.34,.175,scene));
+assert(!Drivers.__dispatchBus(origin,scene),'departure cut into reserved exit');
+assert(Drivers.__junctionHeld(c,e.b));
+Drivers.__releaseJunction(c);
+assert(Drivers.__dispatchBus(origin,scene),'terminal stayed blocked after release');
+`)(assert);

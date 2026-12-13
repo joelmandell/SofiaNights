@@ -2596,6 +2596,16 @@ const Drivers = (() => {
     if(R&&R.nearPeds&&R.nearPeds(p.x,p.y,radius+.12).some(q=>
       !q.gone&&q.state!=='inside'&&VehicleGeometry.intersectsDisc(bus.kind,q.x,q.y,.12,p.x,p.y,p.ang)))return null;
     if((R?.networkTrams||[]).some(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.dx)&&Number.isFinite(q.dy)&&vehicleFootprintsOverlap(bus.kind,p,'tram',{x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)})))return null;
+    // A car can be clear of the departure pose now but committed
+    // to that space as its junction exit. Spawning there would trap
+    // the car behind a bus that needs the same claim to leave.
+    const box={...p,halfLength:size.l,halfWidth:size.w,pad:GAP};
+    const entry={segments:[[p,p]],strips:[box],radius:radius+GAP};
+    for(const key of claimCells(p,entry))for(const id of junctionClaimBuckets.get(key)||[]){
+      const held=activeJunction(id);
+      if(!held?.actor.e||!!held.node.underground!==!!p.underground)continue;
+      if(held.movement?movementsConflict(entry,held.movement):unknownNearMovement(held.node,entry))return null;
+    }
     if(ended.recoveryReason){
       const node=pedestrianJunction(p.x,p.y,!!p.underground);
       if(node&&!claimJunction(bus,node,size.l+.22))return null;

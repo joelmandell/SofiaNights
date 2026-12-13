@@ -1092,3 +1092,23 @@ Car junctions cleared 8723 to 8785. Bus departures 1453 to 1450,
 long road holds 85 to 91, combined 8990 to 10053s. Peak tram hold
 unchanged 26.2s. Seed 1 trolleybus 8 waited at (51.91,68.51) from
 226.85s through the end, with additional queues near the terminal.
+
+### Terminal dispatch across a reserved car exit
+
+In seed 1 car:79 entered the crossing at (50.97,70.1) and route 200
+1bq17nq:1:2 appeared ahead at 271s. From 272 to 297s the car held the
+junction while queued behind the bus, which needed a conflicting claim.
+Check the departure footprint against nearby active car reservations.
+The terminal circuit regression failed before the change and passed
+afterwards, including release and readmission. All 110 contracts passed.
+Reviewed dist/claimDispatch/view.jpg in Chromium. Route 200 waited
+until the sedan passed, then appeared at the terminal route origin.
+In the repeated seed 1 trace the coach entered by 276s, waited for
+rail traffic at 280s and both vehicles left the vicinity by 290s.
+
+Four 300s replays with --contacts=all and seeds 0,1,5170,8099,
+westSignal to claimDispatch. Long on-road bus holds 91 to 84, combined
+10053 to 8895 seconds. Earlier queues around 72s in seed 1 remain.
+Departures unchanged 1450, junctions cleared 8785 to 8797. Car/tram
+4607 to 4603 and bus/tram 584 to 585. Other overlap totals unchanged,
+zero off-road samples and peak tram hold unchanged at 26.2s.
