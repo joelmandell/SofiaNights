@@ -7971,3 +7971,10 @@ samples 1307 to 353, citywide 3609 to 2890. Bus/tram 588 to 628,
 car/car 529 to 582, 54 prolonged waits. See phase-3-results.md.
 Next inspect N4 around (6,27), route 200 at (8,23) and road queues
 at (70,25). Phase open. No main integration or release.
+
+### Phase 3 — issue #11 follow-up
+Verified 58 checked items after adding the TM28 and Botev corridor
+results. [GitHub summary](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7669535933).
+The separate Dondukov trial remains uncommitted. The bus green-window
+retest passed locally. Car deadlock and route 200 at Vasil Levski
+still fail. No phase signoff or release.
