@@ -724,9 +724,9 @@ const Trams = (() => {
       const details=simulatedSnapshotPath.get(tr),knownPath=details?.path;
       const atSelected=!!(tr.stopped&&details?.stop&&details.stop.n===best.stop.n&&
         Math.hypot(details.stop.x-best.stop.x,details.stop.y-best.stop.y)<.36);
-      const match=(knownPath?[knownPath]:route.paths).map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
+      const match=knownPath?{path:knownPath}:route.paths.map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
       if(!match)continue;
-      const heading=samplePath(match.path,match.car.s);
+
       const carS=knownPath?details.s:match.car.s;
       // A matched simulated stop is the actual event position on this run.
       // The public stop marker can be a nearby platform on the same line.
@@ -735,13 +735,24 @@ const Trams = (() => {
       if(knownPath&&(routeStops.length>1||namedStops.some(s=>!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.s)))){
         eta.push({num:tr.num,seconds:null,live:false,stale:false});continue;
       }
-      const stopS=routeStops.length===1?routeStops[0].s:match.stop.s;
+      let stopS=atSelected?carS:routeStops[0]?.s;
+      if(stopS==null){
+        // A platform listed for this line but absent on this run belongs
+        // to another direction or clipped section. Only project markers
+        // without a corresponding entry in the line inventory.
+        if(knownPath&&route.stops.some(s=>s.n===best.stop.n&&
+          Math.hypot(s.x-best.stop.x,s.y-best.stop.y)<.36))continue;
+        const marker=match.stop||project(knownPath,best.stop.x,best.stop.y);
+        if(marker.d>=2.2)continue;
+        stopS=marker.s;
+      }
       const live=tr.source==='live',stale=tr.source==='stale',observed=live||stale;
       let direction=details?.dir;
       if(tr.transitionBlocked){
         eta.push({num:tr.num,seconds:null,live,stale,uncertain:true,observedAt:tr.observedAt});continue;
       }
       if(!knownPath){
+        const heading=samplePath(match.path,match.car.s);
         const angle=tr.etaBearing*Math.PI/180;
         const dot=tr.etaBearing===undefined?tr.dx*heading.dx+tr.dy*heading.dy:
           Number.isFinite(tr.etaBearing)?Math.sin(angle)*heading.dx-Math.cos(angle)*heading.dy:0;
@@ -753,8 +764,8 @@ const Trams = (() => {
       const along=(stopS-carS)*direction;
       if(along>=0||atSelected){
         const stops=match.path.stops.filter(s=>s.s>Math.min(carS,stopS)&&s.s<Math.max(carS,stopS)).length;
-        const dwell=along>.01?tr.dwellRemaining:0;
-        const simulated=atSelected||along<=.01?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
+        const dwell=along>1e-6?tr.dwellRemaining:0;
+        const simulated=atSelected||along<=1e-6?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
         // Only a known run identifies the next platform beyond this stop.
         const next=knownPath&&routeStops.length===1?
           knownPath.stops[knownPath.stops.indexOf(routeStops[0])+direction]:null;

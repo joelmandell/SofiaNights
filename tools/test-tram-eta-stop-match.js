@@ -6,3 +6,22 @@
 'use strict';const h=require('./traffic-fixture-harness');const f=`const fleet=Trams.__fleet(),tr=fleet.find(t=>t.route.num==='13'&&t.path.stops.some(s=>s.n==='БУЛ. ВИТОША'));const st=TRAM_STOPS.find(s=>s.n==='БУЛ. ВИТОША'&&s.nums.includes('13')),actual=tr.path.stops.find(s=>s.n===st.n);fleet.splice(0,fleet.length,tr);tr.s=actual.s-.1;tr.dir=1;tr.dwell=0;const get=()=>Trams.nextAt(st.x,st.y,.01).eta.find(x=>x.num==='13');let duplicate={...actual,s:actual.s+3};tr.path.stops.push(duplicate);let dup=get();if(dup?.seconds!==null)throw Error('duplicate not unavailable');tr.path.stops.pop();let bad={...actual,x:undefined};tr.path.stops.push(bad);let missing=get();if(missing?.seconds!==null)throw Error('missing coordinates not unavailable');tr.path.stops.pop();const original=st.nums;st.nums=['27'];let wrong=Trams.nextAt(st.x,st.y,.01).eta;st.nums=original;if(wrong.some(x=>x.num==='13'))throw Error('wrong-line ETA');tr.s=actual.s;tr.dwell=5;tr.at=actual;let current=get();if(current?.seconds!==0)throw Error('current stop dwell not immediate');return {dup,missing,wrong,current};`;console.log(JSON.stringify(new Function(h.prefix+h.code+f)(),null,2));
 
 }
+
+{
+  const h=require('./traffic-fixture-harness');
+  new Function('assert',h.prefix+h.code+`
+    const fleet=Trams.__fleet(),station=TRAM_STOPS.find(s=>s.n==='БУЛ. ВИТОША'&&s.nums.includes('13'));
+    const tram=fleet.find(t=>t.route.num==='13'&&t.path.stops.some(s=>s.n===station.n));
+    const platform=tram.path.stops.find(s=>s.n===station.n);
+    fleet.splice(0,fleet.length,tram);
+    const arrival=()=>Trams.nextAt(station.x,station.y,.01).eta[0];
+    for(const dir of [-1,1]){
+      Object.assign(tram,{s:platform.s-dir*.005,dir,dwell:0,at:null,clearanceBlocked:true});
+      assert.equal(arrival().seconds,null,'blocked short of berth');
+      tram.clearanceBlocked=false;
+      assert.equal(arrival().seconds,1,'approaching berth');
+    }
+    tram.path.stops=tram.path.stops.filter(s=>s!==platform);
+    assert.equal(arrival(),undefined,'run passing a platform without a stop event');
+  `)(require('node:assert/strict'));
+}
