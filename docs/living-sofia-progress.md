@@ -7654,3 +7654,13 @@ and line 5 in Chromium. Four simulated runs cut long holds 90 to 80,
 bus/tram and tram/tram each up two samples. See phase-3-results.md.
 Next investigate why line 6 at (49.99,71.16) missed multiple cycles
 before 231s in seed 0. No Phase 3 signoff or release.
+
+### N2 repeated arrival regression
+
+c80eca5 on phase3/living-traffic. All 110 contracts passed after
+resuming the 27 missing results following exit 143. Reviewed Chromium
+with two TM23 trams. The staged regression cleared. Four replay reports
+matched turnGap exactly. Rejected earlier intervention that increased
+citywide queues. The 124s queue remains open. Next inspect conflicting
+reservations when the track clears near 149s and 209s in seed 0.
+No phase signoff or release.
