@@ -2205,7 +2205,7 @@ class Renderer {
     const trip=p.stationTrip,plan=p.transitPlan;
     if(trip.phase==='platform'){
       p.transitWaitElapsed=(p.transitWaitElapsed||0)+dt;
-      if(p.transitWaitElapsed>plan.waitBudget||p.citizenLifecycle==='retiring')this.startPassage(p,trip.passage,true);
+      if(plan.cancelled||p.transitWaitElapsed>plan.waitBudget||p.citizenLifecycle==='retiring')this.startPassage(p,trip.passage,true);
       return;
     }
     const next=trip.points[trip.index];
@@ -2326,6 +2326,11 @@ class Renderer {
       p.idle=false;this.moveTo(p,p.tx,p.ty,dt,.1);return;
     }
     if(p.citizenSlot!==undefined&&p.state==='walk'&&p.routineBuilding&&p.dest===p.routineBuilding)p.routineTripElapsed=(p.routineTripElapsed||0)+dt;
+    if(p.transitPlan?.cancelled&&(p.transitLeg==='to-stop'||p.transitLeg==='waiting')){
+      const target=p.transitPlan.errandTarget;
+      p.transitPlan=null;p.transitLeg=null;p.transitWaitElapsed=0;p.state='walk';
+      p.tx=target.x;p.ty=target.y;p.path=null;p.replan=0;p.routineTripElapsed=0;
+    }
     const routine=this.syncCitizenRoutine(p);
     if(p.state==='routineWait'){
       if(p.transitLeg==='waiting'&&p.transitPlan){p.transitWaitElapsed=(p.transitWaitElapsed||0)+dt;if(p.transitWaitElapsed>p.transitPlan.waitBudget){const target=p.transitPlan.errandTarget;p.transitPlan=null;p.transitLeg=null;p.transitWaitElapsed=0;p.state='walk';p.tx=target.x;p.ty=target.y;p.path=null;p.replan=0;p.routineTripElapsed=0;}}

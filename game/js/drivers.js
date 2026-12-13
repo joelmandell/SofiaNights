@@ -2731,16 +2731,23 @@ const Drivers = (() => {
   }
 
   let busScheduleKey=null;
-  function scheduleBuses(initial=false){
+  function scheduleBuses(R,initial=false){
     if(typeof TransitCalendar==='undefined')return;
     const live=liveRoadTransit();
     const key=TransitCalendar.stamp+'|'+live.map(v=>v.source+v.kind+':'+v.num+':'+v.replacementId).join('|');
     if(!initial&&key===busScheduleKey)return;
     busScheduleKey=key;
     const wanted=TransitCalendar.allocate(buses,live,b=>b.kind,b=>b.num,b=>b.slot);
+    const withdrawn=new Set();
     for(const b of buses){
+      if(!initial&&!b.finishing&&!wanted.has(b))withdrawn.add(b.id);
       b.finishing=!wanted.has(b);
       if(initial&&b.finishing){b.retired=true;b.dispatchWait=0;}
+    }
+    // Already boarding riders own their doorway. Release walkers and
+    // platform queues so they can resume the same errand immediately.
+    if(withdrawn.size)for(const p of R?.peds||[]){
+      if(!p.boarding&&p.transitPlan&&withdrawn.has(p.transitPlan.vehicleId))p.transitPlan.cancelled=true;
     }
   }
 
@@ -2846,7 +2853,7 @@ const Drivers = (() => {
       const count=path.len>45?2:1;
       for(let i=0;i<count;i++)buses.push(createBus(path,i,0,path.len*(i+.35)/count));
     }
-    scheduleBuses(true);
+    scheduleBuses(R,true);
     spaceInitialBuses(R);
   }
 
@@ -3745,7 +3752,7 @@ const Drivers = (() => {
     for(const [b,r] of railGaps)if(clock>=r.until||b.retired||!vehicleIndex.has(b)||
       (b.distance||0)>=r.clearAt)railGaps.delete(b);
     buildBuses(R);
-    scheduleBuses();
+    scheduleBuses(R);
     const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
     const represented=representedBusServices(liveRoadTransit());
     for(let i=0;i<buses.length;i++){
