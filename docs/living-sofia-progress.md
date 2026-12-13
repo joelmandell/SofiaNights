@@ -7664,3 +7664,12 @@ matched turnGap exactly. Rejected earlier intervention that increased
 citywide queues. The 124s queue remains open. Next inspect conflicting
 reservations when the track clears near 149s and 209s in seed 0.
 No phase signoff or release.
+
+### Terminal platform clearance
+
+6196471 on phase3/living-traffic passed 110 contracts and two
+staged Chromium crossing reviews. Four seeded runs cut long-held buses
+80 to 54 and six seed 0 waits 124 to 80s. Car/tram samples increased,
+especially near (9,15). Seed 0 car:108 and car:113 queue on
+osm:672924371:segment:0:forward beside TM51. Inspect lane clearance.
+No phase signoff or release.
