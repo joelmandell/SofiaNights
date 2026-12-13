@@ -1,7 +1,17 @@
 'use strict';
 // Static, offline network overview. Coordinates are metres from City Garden.
 const CityMap=(()=>{
-  let loading,exteriors,timetable,shorelines;
+  let loading,exteriors,timetable,shorelines,traffic;
+  function loadTraffic(){
+    if(!traffic)traffic=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='js/outer-traffic-data.js';
+      script.onload=()=>resolve(SofiaOuterRoutes);
+      script.onerror=()=>{traffic=null;reject(new Error('outer-traffic-data'));};
+      document.head.appendChild(script);
+    });
+    return traffic;
+  }
   function loadWater(){
     if(!shorelines)shorelines=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
@@ -44,7 +54,8 @@ const CityMap=(()=>{
     return loading;
   }
   async function loadWorld(){
-    const [data,buildings,table,water]=await Promise.all([load(),loadExteriors(),loadTimetable(),loadWater()]);
+    const [data,buildings,table,water,routes]=await Promise.all([load(),loadExteriors(),loadTimetable(),loadWater(),loadTraffic()]);
+    data.carRoutes=routes;
     data.water=water;
     data.buildings=buildings;
     data.timetable=table;

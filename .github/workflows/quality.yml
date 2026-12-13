@@ -84,6 +84,7 @@ jobs:
           node tools/test-city-map.js
           node tools/test-outer-transit.js
           node tools/test-outer-crossing.js
+          node tools/test-outer-traffic.js
           node tools/test-outer-water.js
           node tools/test-road-arrivals.js
           node tools/test-transit-chip-count.js

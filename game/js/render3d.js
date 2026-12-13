@@ -753,7 +753,7 @@ const Sofia3D = (() => {
     if(!game||!renderer||firstPerson())return false;
     const x=outerNetwork?cam.tx:Math.max(.15,Math.min(GRID-.15,cam.tx));
     const y=outerNetwork?cam.tz:Math.max(.15,Math.min(GRID-.15,cam.tz));
-    const clearDisc=(a,b,r)=>renderer.walkableDisc(a,b,r,outerNetwork);
+    const clearDisc=(a,b,r)=>renderer.walkableDisc(a,b,r,outerNetwork)&&!(outerNetwork&&OuterTransit.poleAt(a,b,r));
     const nearBoard=(a,b)=>a>=-2&&b>=-2&&a<=GRID+2&&b<=GRID+2;
     const spawnStructures=[...(game.buildings||[]),...((game.rival&&game.rival.buildings)||[])].filter(q=>{
       const def=BUILDINGS[q.type]||{};return q.cat!=='park'&&q.cat!=='deco'&&def.art!=='tree';
@@ -4484,7 +4484,7 @@ const Sofia3D = (() => {
     const g=renderer&&renderer.g;
     lastSignals=0;lastSignalFadeInfo.length=0;lastSignalLensStats.total=0;lastSignalLensStats.lit=0;lastSignalLensStats.markers=0;if(!g||typeof Drivers==='undefined')return;
     const reach=cam.dist*.95+10;
-    for(const signal of Drivers.signals){
+    for(const signal of outerNetwork?Drivers.signals.concat(OuterTransit.signals):Drivers.signals){
       if(Math.hypot(signal.x-cam.tx,signal.y-cam.tz)>reach)continue;
       for(const h of signal.heads){
         const nx=-h.dx,nz=-h.dy,phase=Drivers.phase(signal,h.dx,h.dy,g.vt||0);
@@ -4592,6 +4592,9 @@ const Sofia3D = (() => {
   function graphTraffic() {
     lastTraffic={sprites:0,sheets:0,coaches:0,meshes:0,buses:0,fadeVertices:0,imported:0,importedTriangles:0,importedByKind:{},importCandidates:0};
     const road=[],rail=visibleTrams();
+    if(outerNetwork)for(const a of OuterTransit.cars){
+      if(trafficVisible(a.x,a.y))road.push({actor:a,p:a,opacity:1,kind:a.kind,distance:Math.hypot(a.x-cam.tx,a.y-cam.tz)});
+    }
     if(outerNetwork)for(const a of OuterTransit.fleet){
       if(!trafficVisible(a.x,a.y))continue;
       const target=a.kind==='tram'?rail:road;
@@ -4631,10 +4634,10 @@ const Sofia3D = (() => {
         // Let the ground occlude the car progressively under the portal.
         // Match the incoming and outgoing pose at the shared edge endpoint.
         const reach=VehicleGeometry.size(kind).l+.02;
-        const entry=p.underground?a.s<reach&&a.prev&&!StreetGeometry.underground(a.prev.road):
-          a.e.len-a.s<reach&&StreetGeometry.underground(a.next?.road);
-        const exit=p.underground?a.e.len-a.s<reach&&a.next&&!StreetGeometry.underground(a.next.road):
-          a.s<reach&&StreetGeometry.underground(a.prev?.road);
+        const entry=a.e&&(p.underground?a.s<reach&&a.prev&&!StreetGeometry.underground(a.prev.road):
+          a.e.len-a.s<reach&&StreetGeometry.underground(a.next?.road));
+        const exit=a.e&&(p.underground?a.e.len-a.s<reach&&a.next&&!StreetGeometry.underground(a.next.road):
+          a.s<reach&&StreetGeometry.underground(a.prev?.road));
         if(entry||exit)depth=entry?(p.underground?a.s:a.s-a.e.len):(p.underground?a.e.len-a.s:-a.s);
       }
       if(depth!=null){

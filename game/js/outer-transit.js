@@ -5,7 +5,9 @@ const OuterTransit=(()=>{
   let stamp=-1,elapsed=0,simulation=null;
   function create(data,table,network){
     const paths=new Map(),active=[],fleet=[];
+    const traffic=data.carRoutes?OuterTraffic.create(data.carRoutes,network):null;
     let current=null,crossing=null;
+    const crossingBlocked=(kind,x,y)=>crossing&&conflict(crossing.movement,kind,x,y);
     // The swept capsule includes the camera at both curbs. Use a bounding
     // circle for coaches so steering cannot swing a corner into the walker.
     function conflict(movement,kind,x,y){
@@ -20,7 +22,8 @@ const OuterTransit=(()=>{
     }
     function reserve(owner,movement){
       if(crossing)return crossing.owner===owner;
-      if(fleet.some(a=>conflict(movement,a.kind,a.x,a.y)))return false;
+      const occupied=a=>conflict(movement,a.kind,a.x,a.y);
+      if(fleet.some(occupied)||traffic?.cars.some(occupied))return false;
       crossing={owner,movement};
       return true;
     }
@@ -129,23 +132,27 @@ const OuterTransit=(()=>{
       }
       return fleet;
     }
-    return {fleet,update,reserve,release};
+    function drive(dt,time){traffic?.update(dt,time,fleet,crossingBlocked);}
+    return {fleet,update,reserve,release,drive,traffic};
   }
-  function tick(minute,dt){
+  function tick(minute,dt,time=elapsed){
     if(stamp!==minute){stamp=minute;elapsed=0;}
     else elapsed+=Math.max(0,Math.min(.1,dt));
     simulation?.update(stamp,elapsed);
+    simulation?.drive(Math.max(0,Math.min(.1,dt)),time);
   }
   function attach(data,table,network){
     if(!simulation)simulation=create(data,table,network);
     if(stamp>=0)simulation.update(stamp,elapsed);
   }
   function vehicleAt(x,y,r){
-    return simulation?.fleet.some(a=>Math.abs(x-a.x)<2&&Math.abs(y-a.y)<2&&
-      VehicleGeometry.intersectsDisc(a.kind,x,y,r,a.x,a.y,a.ang))||false;
+    const hit=a=>Math.abs(x-a.x)<2&&Math.abs(y-a.y)<2&&
+      VehicleGeometry.intersectsDisc(a.kind,x,y,r,a.x,a.y,a.ang);
+    return simulation?.fleet.some(hit)||simulation?.traffic?.cars.some(hit)||false;
   }
   function reserve(owner,movement){return !simulation||simulation.reserve(owner,movement);}
   function release(owner){simulation?.release(owner);}
+  function poleAt(x,y,r){return !!simulation?.traffic?.poleAt(x,y,r);}
   const empty=[];
-  return {create,tick,attach,vehicleAt,reserve,release,get fleet(){return simulation?.fleet||empty;}};
+  return {create,tick,attach,vehicleAt,poleAt,reserve,release,get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
 })();
