@@ -132,8 +132,12 @@ const Drivers = (() => {
         }
         // The diagonal tram tracks leave one usable queue on the left.
         // Keep the mapped lane count on the source road for rendering.
+        // Continue the Praga queue left of the opposing rail curve.
+        if(e.one&&(e.sourceWayId==='544840020'||e.sourceWayId==='544840019')){
+          e.pragaLane=-.37;e.lanes=1;
+        }
         if(pragaExit(e)||e.one&&e.sourceWayId==='1338889272'){
-          e.pragaLane=true;
+          e.pragaLane=-.30;
           e.lanes=1;
         }
         e.uid=edgeSerial++;
@@ -378,6 +382,11 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // The crossing van follows the offset lane across the tram median.
+    if(e.sourceWayId==='658247780')return body+.36;
+    // Tsar Simeon turns into both Botev strips. Leave the swept rear
+    // corners of a turning semi clear of both southbound queues.
+    if(e.sourceWayId==='672924370'&&e.direction==='forward')return body+.24;
     // At Serdika the eastbound queue sits diagonally across the
     // northbound inner lane. Trucks must stage on the preceding link.
     if(e.sourceWayId==='457343665')return Math.min(e.len-.035,body+.30);
@@ -1444,7 +1453,7 @@ const Drivers = (() => {
     const half=StreetGeometry.width(e.road)/2;
     if(e.sourceWayId==='671108369')return {idx,off:.23};
     if(e.terminalLane)return {idx,off:.275};
-    if(e.pragaLane)return {idx,off:-.30};
+    if(e.pragaLane)return {idx,off:e.pragaLane};
     if(e.railMedian||e.railOffset)
       return {idx,off:e.railOffset||half-VehicleGeometry.size('semi').w-.014};
     const shared=railLane(e,half);
@@ -1478,7 +1487,10 @@ const Drivers = (() => {
   function laneJoin(a,ao,b,bo){
     const cross=a.dx*b.dy-a.dy*b.dx;
     const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
-    if(Math.abs(cross)<.10)return {x:(ax+bx)/2,y:(ay+by)/2};
+    // Wide parallel offsets can exceed the miter limit even on shallow
+    // bends. Keep the join on their side of the tracks.
+    const wideBend=Math.max(Math.abs(ao),Math.abs(bo))>=.36&&ao*bo>0&&a.dx*b.dx+a.dy*b.dy>.97;
+    if(Math.abs(cross)<.10||wideBend)return {x:(ax+bx)/2,y:(ay+by)/2};
     const t=((bx-ax)*b.dy-(by-ay)*b.dx)/cross;
     const x=ax+a.dx*t,y=ay+a.dy*t;
     return Math.hypot(x,y)<.36?{x,y}:{x:0,y:0};
@@ -1554,10 +1566,22 @@ const Drivers = (() => {
   function allowed(e,kind){
     if(e.closed)return false;
     if(e.custom&&(kind==='bus'||kind==='trolleybus'))return false;
+    // The single lane crosses the adjacent tram alignment lengthwise.
+    // Articulated freight lacks room to wait clear of the track.
+    if(kind==='semi'&&e.sourceWayId==='157694430')return false;
+    // Botev's southbound strip pinches between the kerb and the
+    // opposing rail curve. The trailer cannot clear the outer shoulder.
+    if(kind==='semi'&&e.sourceWayId==='317182842')return false;
     if(kind==='semi'&&(StreetGeometry.width(e.road)<.65||e.round&&e.len<.30))return false;
     return true;
   }
   function legalTurn(a,b,kind){
+    // The Vitosha turn leaves less than a trailer plus signal clearance
+    // between the two Pencho Slaveykov crossings. Through traffic stays legal.
+    if(kind==='semi'&&a.sourceWayId==='23129354'&&b.sourceWayId==='280653326')return false;
+    // A trailer cannot stage on Botev's .48-tile median without
+    // blocking the previous light while waiting for the opposing phase.
+    if(kind==='semi'&&a.sourceWayId==='300226733'&&b.sourceWayId==='1198097540')return false;
     if(!allowed(b,kind))return false;
     const dot=a.dx*b.dx+a.dy*b.dy;
     if(a.twin===b)return !a.closed&&!a.round&&!a.one&&kind!=='semi'&&paintedTurnFits(a,b,kind);
@@ -1595,7 +1619,7 @@ const Drivers = (() => {
       const node=edge.b;
       for(const e of node.out){
         if(e.round||e===c.e||e===c.e.twin||e===edge.twin)continue;
-        if(legalTurn(edge,e,c.kind)&&(!reachesExit(entry,c.kind)||reachesExit(e,c.kind)))exits.push(e);
+        if(legalTurn(edge,e,c.kind)&&(c.kind!=='semi'||truckRoute(e))&&(!reachesExit(entry,c.kind)||reachesExit(e,c.kind)))exits.push(e);
       }
       edge=node.out.find(e=>e.round&&e!==edge.twin&&legalTurn(edge,e,c.kind));
     }
@@ -1611,7 +1635,35 @@ const Drivers = (() => {
     }
     return exits[Math.floor(hashUnit(Math.round(entry.a.x*10000)^Math.round(entry.b.y*10000))*exits.length)];
   }
+  // Semis cannot turn around at a dead end. Remove each approach
+  // whose last legal continuation has disappeared, working backwards
+  // until only routes to the boundary or a legal circuit remain.
+  let truckRoutes=null;
+  function truckRoute(edge){
+    if(!truckRoutes){
+      const choices=new Map(),dead=[];
+      for(const e of edges){
+        if(!allowed(e,'semi'))continue;
+        const n=boardEdge(e.b)?Infinity:e.b.out.filter(q=>legalTurn(e,q,'semi')).length;
+        choices.set(e,n);
+        if(!n)dead.push(e);
+      }
+      while(dead.length){
+        const e=dead.pop();
+        choices.delete(e);
+        for(const p of e.a.incoming){
+          const n=choices.get(p);
+          if(!n||!Number.isFinite(n)||!legalTurn(p,e,'semi'))continue;
+          choices.set(p,n-1);
+          if(n===1)dead.push(p);
+        }
+      }
+      truckRoutes=choices;
+    }
+    return truckRoutes.has(edge);
+  }
   function canLeave(e,kind){
+    if(kind==='semi')return truckRoute(e);
     return boardEdge(e.b)||e.b.out.some(out=>legalTurn(e,out,kind));
   }
   function chooseDestination(x,y,seed){
@@ -1679,6 +1731,7 @@ const Drivers = (() => {
       if(state.node===goal){finish=state;break;}
       for(const e of state.node.out){
         if(e===avoid||e===state.prev.twin||!legalTurn(state.prev,e,c.kind))continue;
+        if(c.kind==='semi'&&!truckRoute(e))continue;
         if(preserveExit&&!reachesExit(e,c.kind))continue;
         if(e.b===goal&&!canLeave(e,c.kind))continue;
         // A simulated delay must not consume the physical distance budget.
@@ -1710,7 +1763,7 @@ const Drivers = (() => {
       c.routeEdges=null;c.roundExit=null;c.routeMisses=0;c.retryRouteAt=0;
     }
     const preserveExit=reachesExit(c.e,c.kind);
-    if(c.routeEdges?.some(e=>e.closed||(c.admittedAt!=null&&preserveExit&&!reachesExit(e,c.kind)))){
+    if(c.routeEdges?.some(e=>e.closed||(c.kind==='semi'&&!truckRoute(e))||(c.admittedAt!=null&&preserveExit&&!reachesExit(e,c.kind)))){
       c.routeEdges=null;c.retryRouteAt=0;
     }
     const existing=c.routeEdges;
@@ -1751,6 +1804,7 @@ const Drivers = (() => {
       return planned;
     }
     let opts=here.out.filter(e=>e!==back&&(!preserveExit||reachesExit(e,c.kind))&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
+    if(c.kind==='semi')opts=opts.filter(truckRoute);
     if(!preserveExit&&opts.length>1){
       const onward=opts.filter(e=>canLeave(e,c.kind));
       if(onward.length)opts=onward;
@@ -2141,7 +2195,7 @@ const Drivers = (() => {
     const networkChanged=world!==g||roadRev!==worldRoadRevision;
     world=g;worldSignature=sig;worldRoadRevision=roadRev;
     customTurnChecks=new Map();
-    exitAccess.clear();
+    exitAccess.clear();truckRoutes=null;
     if(networkChanged)refreshCustomRoads(g);
     for(const e of edges){
       if(e.custom&&!e.painted)continue;

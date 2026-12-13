@@ -37,6 +37,7 @@ jobs:
           node tools/test-transit-clock.js
           node tools/test-tram-admission.js
           node tools/test-driver-admission-bounds.js
+          node tools/test-truck-dead-ends.js
           node tools/test-tram-stop-events.js
           node tools/test-tram-stop-order.js
           python3 tools/test-tram-generator.py
