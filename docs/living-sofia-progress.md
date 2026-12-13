@@ -7950,3 +7950,14 @@ walking. Repeat through reload. Four more verified items checked in
 https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7668647358
 (56 total). Remaining queues, overlaps, diagnostics and phase gates open.
 No main merge or release.
+
+### Phase 3 — Vazrazhdane Square
+32191e0 separates opposing TM28 coaches and moves the compact sign
+clear of their sweep. Full Chromium reload run passed before the final
+revision. Reviewed final nine-frame staged Chromium sequence in
+dist/vazShort/view.jpg. All 110 contracts passed. Four 300s seeded
+replays vanLater to vazShort reduced western TM28 self-contacts 76 to
+zero and citywide tram/tram 2937 to 2802. Road conflicts remain,
+including car/tram 3418 to 3609. Next investigate Botev around (6,30)
+and (6,41–43). See phase-3-results.md for rejected trials and other
+regressions. No phase signoff, main merge or release.
