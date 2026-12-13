@@ -106,9 +106,13 @@ const StreetGeometry = (() => {
   // On the eastern corridor leave the bus 200 side unchanged.
   const levskiWays=new Set(['19790306','258888366','546579788','673170247',
     '672349357']);
+  // Todor Aleksandrov west of Serdika. The opposing inner lanes
+  // need room for the corners of long vehicles at the lane taper.
+  const aleksandrovWays=new Set(['668557312','672974537','22804104','1259179086']);
   const pairedWays=new Set(['609935109','609935111','1259179085','566099549']);
   function carriagewayInset(id,lanes){
     if(lanes===3&&id==='668557311')return .14;
+    if(lanes===3&&aleksandrovWays.has(id))return .105;
     if(lanes===3&&levskiWays.has(id))return .105;
     if(lanes===3&&pairedWays.has(id))return .08;
     return 0;

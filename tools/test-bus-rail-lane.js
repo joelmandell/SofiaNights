@@ -3,6 +3,33 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Sweep the inner lanes independently on both sides of Todor Aleksandrov.
+// Include the two-to-three lane transition and staggered segment joins.
+{
+ function samples(ids,kind){
+  const chain=ids.map(id=>graph.edges.find(e=>e.sourceWayId===String(id)));
+  const points=[];
+  for(const [i,e] of chain.entries()){
+   const prev=chain[i-1],next=chain[i+1];
+   if(prev)assert.equal(prev.b,e.a);
+   const off=graph.laneOffset(e,0,kind).off;
+   const prevOff=prev&&graph.laneOffset(prev,0,kind).off;
+   for(let j=0;j<=Math.ceil(e.len/.04);j++){
+    const p=Drivers.place({e,kind,lane:0,off,prev,prevOff,next,s:Math.min(e.len,j*.04)});
+    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+    points.push(p);
+   }
+  }
+  return points;
+ }
+ const east=samples([300225753,672974537,22804104,1259179085,609935109],'semi');
+ const west=samples([609935111,566099549,1259179086,668557312,668557311],'semi');
+ for(const a of east)for(const b of west){
+  if(Math.abs(a.x-b.x)>1.5)continue;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',a,'semi',b,.005),
+    'opposing trailers overlap near '+a.x+','+a.y);
+ }
+}
 // Levski clipped terminal. Sweep independent positions on opposing
 // services so a change in fleet timing cannot hide body overlap.
 {
