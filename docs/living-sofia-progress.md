@@ -7618,3 +7618,11 @@ stopped semi. Four westSignal runs reduced westbound samples 73 to zero
 but eastbound rose 16 to 42 and long holds 85 to 91. See phase-3-results.md.
 Seed 1 trace at 275s shows car:79 holding (50.97,70.1) behind route 200
 1bq17nq. Investigate approach admission. Phase open, no main release.
+
+### Phase 3 · f302700 · terminal dispatch
+110 contracts passed. Reviewed six Chromium frames and repeated the
+seed 1 trace. Car:79 and route 200 both cleared by 290s. Four completed
+claimDispatch runs reduced long holds 91 to 84. Bus/tram samples rose
+by one. See phase-3-results.md. Next inspect earlier terminal queue
+around 72s in seed 1 and outstanding eastbound rail conflicts.
+Phase open, no main integration or release.
