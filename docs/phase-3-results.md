@@ -695,3 +695,43 @@ n4bend recorded bus/tram 949 → 764, tram/tram 3912 → 3818, car/car
 821 → 753, car/bus 1154 → 1157, bus/bus 938 → 1039, car/tram 4953 → 5031.
 Long road holds 119 → 125, junctions cleared 8661 → 8590, departures
 1436 → 1436, maximum tram hold 24.75 → 24.80s, zero off-road samples.
+
+### Praga westbound and southeast turns
+
+Westbound trolleybuses on the approach to (2.1,63.72) can turn along the
+second track before clearing it. The original reservation released at
+the ordinary exit. Sample the rotating coach every 0.025 tile or less
+with the existing 0.09 padding, using the same poses for admission and
+late tram protection. Extend the westbound reservation until the rear
+clears. Apply the same pose checks to the southeast graph return, which
+already had a longer reservation. The four isolated Praga cases check
+body clearance every 50 ms. The two westbound cases and the line 7
+return additionally check rear clearance against the nearest rail,
+ownership during the turn and eventual release.
+
+Reviewed dist/pragaTurn/view.jpg and dist/pragaBoth/view.jpg in Chromium.
+Westbound 7 passed TM55, which held at 61.66 and continued to 62.899.
+On the return, TM30 held at 38.595 before continuing to 37.569. Each
+fixture isolates two vehicles and runs the actual motion and WebGL code.
+
+Four 300-second replays (0, 1, 5170, 8099). Westbound alone reduced long
+road holds to 102 but left the seed 0 return waiting 264s. With both
+directions covered, the observed line 7 departure k57ogu:1:0 had no
+westbound hold of 60s or longer. Return holds of 123s, 62s and 141s
+remain in seeds 0, 1 and 8099. Within 1.6 tiles on each axis of the
+junction there were still 38 bus/tram overlap samples, including 18
+for line 1, 16 for N4 and 4 for line 9. None involved line 7.
+
+| Citywide metric | cabEntry | pragaBoth |
+|---|---:|---:|
+| Long on-road holds | 125 | 97 |
+| Bus departures | 1436 | 1451 |
+| Car junctions cleared | 8590 | 8494 |
+| Maximum tram hold (s) | 24.80 | 25.25 |
+| Car/car | 753 | 750 |
+| Car/bus | 1157 | 1190 |
+| Bus/bus | 1039 | 1047 |
+| Car/tram | 5031 | 5157 |
+| Bus/tram | 764 | 769 |
+| Tram/tram | 3818 | 3816 |
+| Off-road samples | 0 | 0 |

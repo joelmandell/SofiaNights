@@ -420,14 +420,28 @@ if(returning)b.r=b.r.returnPath;
 Object.assign(b,{s,bay:0,wait:0,stopProfileSpeed:b.v});
 Drivers.__indexVehicles();
 const extended=returning&&b.r.networkReturn;
+const turn=(!returning||route==='7:shape:k57ogu')&&Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===2.1&&e.node.y===63.72);
+let onSecond=0,released=false;
 for(let i=0;i<(extended?220:180);i++){
  Trams.update(.05);
  const R={g:{vt:vt+i*.05},networkTrams:Trams.list(),nearPeds:()=>[]};
  Drivers.__tickOfflineBus(.05,R);
  const q=R.networkTrams[0],p=Drivers.placeBus(b);
  if(q.clearanceBlocked)held++;
+ // The two lines leave the rail at different distances. Use the
+ // actual rear footprint, independent of the reservation length.
+ if(turn&&b.s>turn.s+.6&&b.s<turn.s+(returning?1.6:1.4)){
+   const dim=VehicleGeometry.size(b.kind);
+   const rail=RailGeometry.nearest(p.x-p.ux*dim.l,p.y-p.uy*dim.l);
+   if(rail.d<dim.w+VehicleGeometry.size('tram').w+.06){
+     assert(Drivers.__junctionHeld(b,turn.node),'rear lost protection on second rail');
+     onSecond++;
+   }
+ }
+ if(turn&&b.s>turn.s+1.8&&!Drivers.__junctionHeld(b,turn.node))released=true;
  assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.01));
 }
+if(turn)assert(onSecond&&released,'missing protected turn or release');
 assert(held>0&&held<(extended?100:60)&&b.s>s+2.5&&(t.s-railS)*dir>2,'both vehicles must clear Praga');
 `)(assert,route,tram,s,railS,speed,vt,dir,returning);
 }

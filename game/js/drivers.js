@@ -346,9 +346,11 @@ const Drivers = (() => {
       const path=actor.r,low=Math.max(0,event.s-Math.max(.55,dim.l+setback)),points=[];
       const release=Math.min(path.len,event.s+dim.l+.22);
       let high=release;
-      // A graph return may cross the opposing rail beyond the node.
-      // Keep the entire turn reserved until the rear leaves the track.
-      if(path.networkReturn&&event.sig&&setback>.6&&typeof RailGeometry!=='undefined'){
+      // At Praga both the westbound turn and the southeast return run
+      // along the second rail. Protect the rear through the whole bend.
+      const pragaTurn=node.x===2.1&&node.y===63.72&&event.sig&&setback>.6&&
+        (path.networkReturn?event.dx>.65&&event.dy>.6:event.dx<-.95);
+      if((path.networkReturn||pragaTurn)&&event.sig&&setback>.6&&typeof RailGeometry!=='undefined'){
         const limit=Math.min(path.len,release+5*dim.l);
         for(let s=release;s<=limit;s+=.05){
           const p=placeBus({...actor,s,bay:0}),rail=RailGeometry.nearest(p.x,p.y);
@@ -460,11 +462,11 @@ const Drivers = (() => {
       }
       // The exit bends away from the platform. Bound the rotating
       // coach along its actual lane rather than the whole junction disc.
-      if(node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0&&
+      if((pragaTurn||node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
          !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         movement.railTurn=true;
         movement.railPoses=[];
-        const start=Math.max(low,event.s-dim.l-.045),count=Math.ceil((high-start)/.025);
+        const start=pragaTurn?low:Math.max(low,event.s-dim.l-.045),count=Math.ceil((high-start)/.025);
         for(let i=0;i<=count;i++){
           const p=placeBus({...actor,s:start+(high-start)*i/count,bay:0});
           movement.railPoses.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.09});
