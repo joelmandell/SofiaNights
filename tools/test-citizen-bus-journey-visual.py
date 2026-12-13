@@ -15,10 +15,15 @@ SETUP = r"""() => {
   try { localStorage.clear(); } catch (_) {}
   g.reset();g.tutorial=99;g.pop=500;__sn.UI.afterChange();
   document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;
-  Drivers.update(0,R);
+  // The starter neighbourhood's useful transfer is N1. Advance to
+  // 23:57 on the first game day and dispatch from the real timetable.
+  g.t=7*TURN_SEC;TransitCalendar.sync(g);
+  Trams.update(.05);R.networkTrams=Trams.list();Drivers.update(.05,R);
+  if(!Drivers.visibleBuses.some(b=>b.num==='N1'&&!b.finishing))
+    throw new Error('Scheduled N1 did not dispatch');
   let fixture=null;
   outer: for(const bus of Drivers.visibleBuses){
-    if(bus.source==='live'||bus.source==='stale')continue;
+    if(bus.source==='live'||bus.source==='stale'||bus.finishing)continue;
     for(const board of bus.r.stops){
       for(const destination of bus.r.stops){
         if(destination.s-board.s<20)continue;
