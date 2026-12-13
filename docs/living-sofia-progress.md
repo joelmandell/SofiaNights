@@ -7552,3 +7552,12 @@ waits by 766s. A later departure waited 164s. Higher car/car and other
 contact counts remain documented in phase-3-results.md. Next inspect
 the crossing near (27.5,27), especially car 10 and semi 128 in seed
 5170 at 167s. Phase 3 remains open, no main integration or release.
+
+### Phase 3 · f1fdfd6 · short signal approaches
+Moved the waiting point upstream for short straight links at split
+signals. All 110 contracts passed (105 plus five resumed). Chromium
+review showed separate truck and hatchback paths but a wait over
+rails. Four complete cross27 replays cut local car/car samples from
+152 to 51 and citywide from 846 to 713. Long holds rose by 76 seconds
+combined. See phase-3-results.md. Next investigate the adjacent signal
+and cars 151/168 in seed 5170. Phase 3 remains open and unreleased.
