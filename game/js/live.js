@@ -269,20 +269,32 @@ const SofiaLive = {
     return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,bearing:(Math.atan2(dx,-dy)*180/Math.PI+360)%360};
   },
   match(a,b){
-    let best=null,score=Infinity;const forward=b.kind!=='tram';
+    let best=null,score=Infinity,reverse=null,reverseScore=Infinity;const forward=b.kind!=='tram';
     for(const path of this.routePaths(b)){
       const p=this.project(path,a.x,a.y,a.bearing,forward),q=this.project(path,b.x,b.y,b.bearing,forward);
       if(!p||!q||p.d>.42||q.d>.42)continue;
       const delta=q.s-p.s,dir=delta<0?-1:1;
       if(forward&&delta<-.025)continue;
-      if(Math.abs(delta)>.08&&(p.dot*dir<-.15||q.dot*dir<-.15))continue;
+      // Without a heading, project() uses a neutral forward score.
+      // It cannot exclude a reverse tram on a bidirectional shape.
+      if(Math.abs(delta)>.08&&((Number.isFinite(a.bearing)&&p.dot*dir<-.15)||
+         (Number.isFinite(b.bearing)&&q.dot*dir<-.15)))continue;
       // Reject a wrong branch/loop or physically implausible observation pair.
       const distance=Math.abs(delta),chord=Math.hypot(b.x-a.x,b.y-a.y);
       if(distance>Math.max(chord*2.8+.35,.65)||distance>18)continue;
+      // Preserve a valid ordered route variant when both orientations
+      // explain the same two heading-free fixes. Reverse is a fallback
+      // on shared rail geometry with no matching forward variant.
+      const reverseFallback=dir<0&&Math.abs(delta)>.08&&
+        (!Number.isFinite(a.bearing)||!Number.isFinite(b.bearing));
       const cost=p.d+q.d+.015*distance;
+      if(reverseFallback){
+        if(cost<reverseScore){reverseScore=cost;reverse={path,a:p.s,b:q.s,dir,distance};}
+        continue;
+      }
       if(cost<score){score=cost;best={path,a:p.s,b:q.s,dir,distance};}
     }
-    return best;
+    return best||reverse;
   },
   // Only a known directional road service can establish a covered route.
   // Never infer a level from proximity to a crossing alone.

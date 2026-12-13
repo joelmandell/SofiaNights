@@ -121,4 +121,13 @@ for(const kind of ['bus','trolleybus']){
   L.apply(snap([{...fix(5,base+20000),tripId:'return'}],[kind]),base+20000);
   assert(L.tracks.get(key).hold,'different journeys should not be joined');
 }
+// The real feed often omits headings. Negative chainage on a tram
+// path is valid in a reverse cab, but road shapes are directional.
+const west=(x,bearing=null,kind='tram')=>({...bus('west',x,base,'TM1',kind),bearing});
+for(const [a,b] of [[null,null],[null,270],[270,null],[270,270]]){
+  const motion=L.match(west(3,a),west(1,b));
+  assert(motion&&motion.dir===-1&&motion.distance===2,'reverse tram with missing heading held');
+}
+assert(!L.match(west(3,90),west(1,null)),'conflicting measured heading ignored');
+assert(!L.match(west(3,null,'bus'),west(1,null,'bus')),'reverse road service invented');
 console.log('Isolated live continuity tests passed:',{heldUntilExpiry:true,reappearance:true,routeChange:true,partialCoverage:true,staleExpiry:true,initialOccupancyGate:true});
