@@ -24,6 +24,7 @@
     setLoad(.18);
 
     try { game.load(); } catch (e) { console.warn(e); }
+    TransitCalendar.sync(game);
     setLoad(.28);
 
     const canvas = document.getElementById('game');
@@ -107,6 +108,7 @@
         }
         game.tick(dt);
         // Public transport runs over the entire map, regardless of expansion.
+        TransitCalendar.sync(game);
         Trams.fit(0, GRID);
         Trams.update(dt);
         renderer.update(dt);

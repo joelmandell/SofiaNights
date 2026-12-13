@@ -32,6 +32,7 @@ jobs:
           node tools/test-bus-edge-return.js
           node tools/test-bus-terminal-circuit.js
           node tools/test-traffic-units.js
+          node tools/test-transit-calendar.js
           node tools/test-tram-admission.js
           node tools/test-driver-admission-bounds.js
           node tools/test-tram-stop-events.js

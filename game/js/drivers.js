@@ -2730,6 +2730,20 @@ const Drivers = (() => {
     for(const q of [...back.stops,...back.lights])q.s-=shift;
   }
 
+  let busScheduleKey=null;
+  function scheduleBuses(initial=false){
+    if(typeof TransitCalendar==='undefined')return;
+    const live=liveRoadTransit();
+    const key=TransitCalendar.stamp+'|'+live.map(v=>v.source+v.kind+':'+v.num+':'+v.replacementId).join('|');
+    if(!initial&&key===busScheduleKey)return;
+    busScheduleKey=key;
+    const wanted=TransitCalendar.allocate(buses,live,b=>b.kind,b=>b.num,b=>b.slot);
+    for(const b of buses){
+      b.finishing=!wanted.has(b);
+      if(initial&&b.finishing){b.retired=true;b.dispatchWait=0;}
+    }
+  }
+
   function buildBuses(R) {
     if(busRoutes||typeof SOFIA_BUS==='undefined')return;
     busRoutes=[];buses=[];
@@ -2741,7 +2755,9 @@ const Drivers = (() => {
         const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
         const kind=r.mode==='bus'||r.mode==='trolleybus'?r.mode:
           /^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
-        const path={id:busRunId(r,source),sourceRelationId:r.relationId??null,num:r.n,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
+        // OSM uses Cyrillic Х for the Vrana express, GTFS uses Latin X.
+        const num=r.n==='Х50'?'X50':r.n;
+        const path={id:busRunId(r,source),sourceRelationId:r.relationId??null,num,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
         const stops=r.s||[];
         function project(x,y){
           let at=0,best={d:Infinity,s:0,dx:1,dy:0};
@@ -2830,6 +2846,7 @@ const Drivers = (() => {
       const count=path.len>45?2:1;
       for(let i=0;i<count;i++)buses.push(createBus(path,i,0,path.len*(i+.35)/count));
     }
+    scheduleBuses(true);
     spaceInitialBuses(R);
   }
 
@@ -2839,7 +2856,7 @@ const Drivers = (() => {
     // first substep. Keep unambiguous slots before resolving shared ones.
     const trams=(R?.networkTrams||[]).filter(t=>Number.isFinite(t.x)&&Number.isFinite(t.y)&&
       Number.isFinite(t.dx)&&Number.isFinite(t.dy)).map(t=>({x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx),snapshot:t}));
-    const ordered=buses.slice().sort((a,b)=>a.r.len-b.r.len||(a.id<b.id?-1:1));
+    const ordered=buses.filter(b=>!b.retired).sort((a,b)=>a.r.len-b.r.len||(a.id<b.id?-1:1));
     function reserve(b,s,headway=false){
       if(busJunctionEvents(b.r).some(e=>Math.abs(e.s-s)<.45))return false;
       const p=placeBus(s===b.s?b:{...b,s});
@@ -3012,6 +3029,7 @@ const Drivers = (() => {
     if (!R || !R.peds) { b.boarders = null; return 0; }
     const stop=Number.isInteger(b.stop)?b.r?.stops?.[b.stop]:null;
     if(stop&&R.networkBusDoors)R.networkBusDoors(b,stop);
+    if(b.finishing){b.boarders=null;return 0;}
     const boarders = [];
     for (const q of R.peds) {
       if (boarders.length >= 3) break;
@@ -3727,6 +3745,7 @@ const Drivers = (() => {
     for(const [b,r] of railGaps)if(clock>=r.until||b.retired||!vehicleIndex.has(b)||
       (b.distance||0)>=r.clearAt)railGaps.delete(b);
     buildBuses(R);
+    scheduleBuses();
     const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
     const represented=representedBusServices(liveRoadTransit());
     for(let i=0;i<buses.length;i++){
@@ -3757,6 +3776,7 @@ const Drivers = (() => {
           if(!covered&&(b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked))moveIndexedVehicle(b,'bus',placeBus(b));
           continue;
         }
+        if(b.finishing&&!hasPassengerActivity(b))continue;
         b.dispatchWait=Math.max(0,b.dispatchWait-dt);
         if(b.dispatchWait>0)continue;
         const departure=dispatchBus(b,R);
@@ -3772,7 +3792,7 @@ const Drivers = (() => {
         b.stopProfileSpeed=0;
         b.layover=Math.max(0,b.layover-dt);
         if(b.layover===0){
-          b.pendingReturn=b.r.returnPath||null;
+          b.pendingReturn=b.finishing&&!hasPassengerActivity(b)?null:b.r.returnPath||null;
           b.retired=true;b.fadeRemaining=BUS_EXIT_FADE_SECONDS;b.dispatchWait=0;
           b.wait=0;b.terminalHold=true;
         }
@@ -3899,7 +3919,9 @@ const Drivers = (() => {
         b.s=b.r.len;b.wait=0;
         const end=b.r.pts.at(-1),atBoardEdge=Math.min(end[0],end[1],GRID-end[0],GRID-end[1])<.02;
         const hasTerminalStop=b.r.stops.some(st=>b.r.len-st.s<=.32);
-        if(b.r.throughReturn&&b.r.returnPath){
+        if(b.finishing&&!hasPassengerActivity(b)){
+          b.retired=true;b.fadeRemaining=BUS_EXIT_FADE_SECONDS;b.pendingReturn=null;b.dispatchWait=0;
+        }else if(b.r.throughReturn&&b.r.returnPath){
           b.r=b.r.returnPath;b.s=overshoot;b.stop=-1;
         }else if(!b.r.returnPath&&(atBoardEdge||!hasTerminalStop)){
           // Keep the terminal curb offset and any junction claim during the
@@ -3958,7 +3980,7 @@ const Drivers = (() => {
   // carries simulated stop events but is not evidence for a live trip.
   function roadArrivals(x,y,kind){
     if(!busRoutes||typeof SOFIA_BUS_STOPS==='undefined'||!Number.isFinite(x)||!Number.isFinite(y))return null;
-    const fleet=visibleBuses().filter(b=>b.kind===kind&&!b.retired&&!b.transitionBlocked&&!b.layover);
+    const fleet=visibleBuses().filter(b=>b.kind===kind&&!b.finishing&&!b.retired&&!b.transitionBlocked&&!b.layover);
     const runs=busRoutes.filter(r=>r.kind===kind);
     const key=p=>p.x+','+p.y;
     const served=new Set(runs.flatMap(r=>r.stops.map(key)));

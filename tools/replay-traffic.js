@@ -16,12 +16,17 @@ const seeded=code.replace(marker,marker+'+'+seed);
 // Include each car's longest hold when comparing a known queue across runs.
 const options=process.argv.slice(4);
 const allWaits=options.includes('--all-waits');
-const contacts=options.filter(arg=>arg!=='--all-waits');
+// Preserve the full-fleet stress baseline alongside production dispatch.
+const timed=options.includes('--calendar');
+const contacts=options.filter(arg=>arg!=='--all-waits'&&arg!=='--calendar');
+const calendar=timed?['transit-calendar-data','transit-calendar'].map(n=>
+ require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n'):'';
 const trace=contacts[0]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
 if(contacts.length>1||contacts.length&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
-const run=new Function('seconds','trace','allWaits',prefix+seeded+`
+const run=new Function('seconds','trace','allWaits',prefix+calendar+'\n'+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
+if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g);
 Trams.fit(0,GRID);
 const totals={},pairs={},offRoad={car:0,bus:0},samples={car:0,bus:0};
 let maxStuck=0;
@@ -95,6 +100,7 @@ for(let step=0;step<seconds*20;step++){
  // Track each scheduled departure across route joins. A hold includes
  // lawful stop dwell and signals, so it is not a diagnosis of deadlock.
  for(const b of Drivers.buses){
+  if(b.finishing&&b.retired&&!b.fadeRemaining&&!b.transitionBlocked)continue;
   const row=busProgress.get(b.id)||{id:b.id,distance:0,held:0,longest:0};
   const distance=b.distance||0;
   row.held=distance===row.distance?row.held+.05:0;
@@ -166,4 +172,4 @@ return {seconds,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,allWaits?undefined:10),
  throughput:Drivers.diagnostics().throughput};
 `);
-console.log(JSON.stringify({seed,...run(seconds,trace,allWaits)},null,2));
+console.log(JSON.stringify({seed,calendar:timed,...run(seconds,trace,allWaits)},null,2));

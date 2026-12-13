@@ -229,7 +229,8 @@ const SofiaLive = {
       const r=TRAM_ROUTES.find(r=>r.id===row.routeId||String(r.num)===String(row.num));
       if(r)raw=r.paths;
     }else if(row.lineKnown&&typeof SOFIA_BUS!=='undefined'){
-      raw=SOFIA_BUS.filter(r=>String(r.n)===String(row.num)).map(r=>r.p);
+      raw=SOFIA_BUS.filter(r=>(!r.mode||r.mode===row.kind)&&
+        (r.n==='Х50'?'X50':String(r.n))===String(row.num)).map(r=>r.p);
     }
     const paths=raw.filter(p=>p&&p.length>1).map(pts=>{
       const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));

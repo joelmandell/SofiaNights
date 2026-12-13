@@ -2259,7 +2259,7 @@ class Renderer {
     const pedSpeed=Math.max(.1,p.sp||.4),walkSeconds=this.transitPathLength(direct,p)/pedSpeed,visibleIds=new Set(Drivers.visibleBuses.map(b=>b.id)),buses=(Drivers.buses||[]).filter(b=>visibleIds.has(b.id));
     let best=null,accessCache=new Map(),destinationCache=new Map();
     for(const bus of buses){
-      if(!bus||bus.source==='live'||bus.source==='stale'||bus.retired||bus.layover>0||!bus.r?.stops?.length||!(bus.v>0))continue;
+      if(!bus||bus.source==='live'||bus.source==='stale'||bus.retired||bus.finishing||bus.layover>0||!bus.r?.stops?.length||!(bus.v>0))continue;
       const dir=bus.dir||1;
       for(const board of bus.r.stops){
         const ahead=(board.s-bus.s)*dir;if(ahead<.15||ahead/bus.v>180||Math.hypot(board.x-p.x,board.y-p.y)>3.2)continue;
