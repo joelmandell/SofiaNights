@@ -7523,3 +7523,13 @@ See phase-3-results.md for visual limitations. Next address the 124
 samples of lines 5 and 6 in seed 0 near (51.57,69.13). Line 6 qhsoos
 doubles back 0.252 tile into a layover inside the junction, then waits
 for a return through line 5. No phase signoff or release.
+
+### Phase 3 · 6fa9bda · terminal bend
+Issue #11 updated through 4e50151 (30 checked, comment 7663269927).
+Four trolleybus joins now avoid a layover inside the rail crossing.
+Line 7 secures the far exit as well. All 110 local contracts passed,
+including the corrected departing-tram case. Reviewed Chromium lines
+5/6 and 7/TM23. Four 300s sixGuard replays eliminated the 124 seed 0
+line 5/6 contacts and reduced long hold time by 736s, but bus/tram
+samples rose 39 and car/bus rose 17. See phase-3-results.md. Continue
+with TM58 and TM33 conflicts. No phase signoff or release.
