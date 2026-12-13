@@ -7901,3 +7901,11 @@ Four 300s replays removed 12 local tram contacts but added two
 long bus waits. See phase-3-results.md. Next investigate N2 near
 (27.36,26.14) in dist/corridor/southJoin-1.json at 189.55s.
 Phase 3 remains open on the development branch. No release.
+
+### N2 paired signal entry · 34e1108
+
+110/110 local Node contracts passed. Reviewed dist/n2Match/view.jpg.
+Four n2Final replays cleared the N2 and route 200 prolonged waits
+introduced after the southern join. See phase-3-results.md for
+citywide regressions. Next inspect N2 turn angle and car:18 with
+N4 1kz5mom in seed 5170 near the split. Phase 3 open. No release.
