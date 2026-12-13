@@ -7782,3 +7782,14 @@ node tools/test-bus-green-window.js and staged Chromium review
 (dist/n4Conditional/view.jpg). Four 300s replays matched forkDynamic
 aggregate counts including 599 bus/tram samples and 58 long bus holds.
 This fixture does not establish a citywide fix. Continue N4 investigation.
+
+### Botev conditional approach · d577db8
+
+110/110 local quality workflow Node contracts passed. Reviewed moving
+approach in Chromium dist/n4Moving/view.jpg. See phase-3-results.md
+for the isolated two-bus test and four 300s replays.
+Rejected separate upstream tram rule in dist/n4Joint. With conditional
+clearance, bus/tram samples fell 599 to 587 but combined long holds rose
+5253.85s to 5687.1s, route 200 held 164s in seed 0. Check arrival order
+where N4 occupies its normal stop before route 200 enters the area.
+Phase 3 open. No main integration or release.
