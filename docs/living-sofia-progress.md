@@ -7987,3 +7987,11 @@ Citywide bus/tram 628 to 411, prolonged on-road waits 54 to 87.
 See phase-3-results.md. Next trace Vasil Levski downstream holds
 near (50,71) and (48,73), and split-signal queues. No phase signoff,
 main merge or APK.
+
+### Phase 3 — Vasil Levski departure priority
+521f3cc verified with 110 Node contracts, nine staged Chromium
+frames in dist/levskiMerge/view.jpg and four 300s levskiFinal replays.
+Long waits 87 to 75, long hold duration down 19%, inactive service up
+436 seconds. Dondukov remains clear of sampled bus/tram overlaps.
+See phase-3-results.md. Continue with line 8 and terminal returns.
+No phase signoff, main merge or release.
