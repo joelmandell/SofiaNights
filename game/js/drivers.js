@@ -1297,6 +1297,46 @@ const Drivers = (() => {
     if(StreetGeometry.underground(e.road))p.underground=true;
     poses.set(c,{e,s:c.s,next:c.next,prev:c.prev,off:c.off,p});return p;
   }
+  // The mapped Veslets link shares a long alignment with opposing
+  // trams. This is a simulation clearance constraint, not an OSM ban.
+  // Recheck the available pavement if either source geometry changes.
+  const vesletsClearance=new WeakMap();
+  function vesletsPinch(e){
+    if(typeof RailGeometry==='undefined'||!RailGeometry.nearest||!e.road)return false;
+    if(vesletsClearance.has(e))return vesletsClearance.get(e);
+    const half=StreetGeometry.width(e.road)/2;
+    const car=VehicleGeometry.size('hatch').w;
+    const required=VehicleGeometry.size('tram').w+car+.06;
+    let blocked=true;
+    for(const f of [.5,.6,.7]){
+      const rail=RailGeometry.nearest(e.a.x+e.dx*e.len*f,e.a.y+e.dy*e.len*f);
+      if(!rail||Math.abs(rail.ux*e.dx+rail.uy*e.dy)<.98||rail.d+half-car>=required){
+        blocked=false;break;
+      }
+    }
+    vesletsClearance.set(e,blocked);
+    return blocked;
+  }
+  function avoidVesletsConflict(c,R){
+    const link=c.next;
+    if(link?.sourceWayId!=='20310067'||!R?.networkTrams?.length||!vesletsPinch(link)||!c.goal)return;
+    // Bound the time to clear the far bend, including acceleration.
+    // Use current tram motion only as a route preference. Stop-line
+    // and footprint checks remain authoritative after the choice.
+    const seconds=(c.e.len-c.s+link.len+VehicleGeometry.size(c.kind).l)/Math.max(.1,c.v)+1;
+    const reach=VehicleGeometry.size('tram').l+.06;
+    const threat=R.networkTrams.some(t=>{
+      const x=t.x-link.b.x,y=t.y-link.b.y;
+      const along=x*link.dx+y*link.dy,side=Math.abs(x*link.dy-y*link.dx);
+      if(along>=-link.len&&along<=0&&side<.4)return t.dx*link.dx+t.dy*link.dy<0;
+      const distance=Math.hypot(x,y);
+      return distance<reach||(x>0&&t.dx<-.8&&Math.abs(y)<1.2&&(x*t.dx+y*t.dy)<-.95*distance&&
+        distance<=reach+seconds*Math.max(0,t.speed||0));
+    });
+    if(!threat)return;
+    const route=planCarRoute(c,link);
+    if(route.length){c.routeEdges=route;c.next=route[0];}
+  }
   function allowed(e,kind){
     if(e.closed)return false;
     if(e.custom&&(kind==='bus'||kind==='trolleybus'))return false;
@@ -1370,7 +1410,7 @@ const Drivers = (() => {
     return best;
   }
   let edgeSerial=0;
-  function planCarRoute(c){
+  function planCarRoute(c,avoid=null){
     routeStats.plans++;
     const goal=nodes.get(key([c.goal.x,c.goal.y])),start=c.e.b;
     if(!goal||goal===start)return [];
@@ -1382,7 +1422,7 @@ const Drivers = (() => {
       const state=pop();if(state.g!==best.get(state.key))continue;
       if(state.node===goal){finish=state;break;}
       for(const e of state.node.out){
-        if(e===state.prev.twin||!legalTurn(state.prev,e,c.kind))continue;
+        if(e===avoid||e===state.prev.twin||!legalTurn(state.prev,e,c.kind))continue;
         const cost=state.g+e.len;if(cost>GRID*2)continue;
         const k=String(e.uid);if(cost>=(best.get(k)??Infinity))continue;
         best.set(k,cost);const h=Math.hypot(e.b.x-goal.x,e.b.y-goal.y);
@@ -1975,6 +2015,7 @@ const Drivers = (() => {
         }
         if(!c.chosen){
           c.next=nextEdge(c);c.chosen=true;
+          avoidVesletsConflict(c,R);
           if(c.next&&c.next.round&&!e.round)c.roundExit=c.roundExit||chooseRoundExit(c.next,c);
           else if(e.round&&c.next&&!c.next.round)c.roundExit=c.next;
           else if(!e.round&&(!c.next||!c.next.round))c.roundExit=null;

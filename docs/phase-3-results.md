@@ -1346,3 +1346,32 @@ bus/bus 960 to 961, car/tram 3769 to 3771, bus/tram 604 to 584,
 tram/tram 2993 to 2999. No off-road samples. Junctions cleared
 8761 to 8723, departures 1469 to 1468, 60 long bus holds both ways.
 Keep the car/bus increase near (32,28) and Pirotska queue open.
+
+### Veslets opposing tram clearance
+
+Way 20310067 shares its alignment with the simulated tram path.
+At 50%, 60% and 70% of its length even a hatchback against the kerb
+cannot maintain the .06 tile tram buffer. A permanent diversion increased
+car/tram overlap samples from 3771 to 3809. A first conditional approach
+included same-direction traffic and produced 3798. Both were rejected.
+
+Check geometry once per edge and use the observed tram heading and speed
+when selecting a route. An oncoming tram or one approaching the far bend
+from the east can trigger a bounded alternative search. Retain the original
+destination and keep the original route if the search fails. This is a
+simulation preference, with no change to the OSM data or bus routes.
+The estimate cannot anticipate an unexpected delay after commitment.
+
+The fixture checks both approaches and five vehicle types. The alternative
+to the far endpoint follows 15 directed edges. Chromium dist/vesEast/view.jpg
+showed a hatchback proceeding east onto 20310203 and TM56 turning north
+at the other end with no car in its path. In isolated seed 8099 with the
+experimental crossover change, car:16 car/tram samples at 155–190s
+fell from 28 in combinedGap to zero in vesEast/experiment.log.
+Earlier Pirotska contacts remain a separate problem.
+
+Four 300s replays (0,1,5170,8099 with --contacts=all) from westOnly to
+vesEastRun. Car/tram 3771 to 3750, car/car 483 to 464, car/bus 1009 to
+1010, bus/bus 961 to 957, bus/tram 584 and tram/tram 2999 unchanged.
+Zero off-road samples. Junctions cleared 8723 to 8732. Both sets had
+1468 departures and 60 long bus holds totaling 5524.2s.

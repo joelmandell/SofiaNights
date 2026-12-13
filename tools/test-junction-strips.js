@@ -213,3 +213,33 @@ for(const reverse of [false,true])for(const waited of [false,true]){
  for(const c of [left,right])Drivers.__releaseJunction(c);
 }
 `)(assert);
+
+// Veslets is too narrow to pass an opposing tram. Preserve the
+// direct route when clear and the destination when diverting.
+new Function('assert',prefix+code.replace('__busRoutes:', '__avoid:avoidVesletsConflict,__busRoutes:')+`
+Drivers.build();
+const {edges,allowed,legalTurn}=Drivers.__roundTest();
+const link=edges.find(e=>e.sourceWayId==='20310067');
+assert(link&&!link.closed&&link.a.incoming.length===2);
+assert(allowed(link,'bus')&&allowed(link,'trolleybus'));
+const tram={x:46.36,y:25.73,dx:-.986,dy:.169,speed:.378};
+for(const kind of ['hatch','sedan','police','taxi','van']){
+ for(const e of link.a.incoming){
+   const c={e,s:e.len-1.5,v:.739,kind,goal:link.b,next:link,routeEdges:[link]};
+   for(const networkTrams of [[],[{...tram,dx:.986,dy:-.169}],[{...tram,x:65}],
+       [{...tram,x:41,y:24,dx:link.dx,dy:link.dy}]]){
+     Drivers.__avoid(c,{networkTrams});
+     assert.equal(c.next,link);
+   }
+   Drivers.__avoid(c,{networkTrams:[tram]});
+   const route=c.routeEdges;
+   assert(route.length>1&&!route.includes(link)&&route[0]===c.next);
+   let prev=e;
+   for(const next of route){
+     assert(prev.b===next.a&&legalTurn(prev,next,kind));
+     prev=next;
+   }
+   assert(prev.b===link.b&&c.goal===link.b);
+ }
+}
+`)(assert);
