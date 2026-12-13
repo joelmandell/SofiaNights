@@ -8287,3 +8287,9 @@ Outstanding work includes central/exterior identity handoff, matching the Dec 13
 34c293c preloads exterior data near the original board edge and shares one walk adapter across both sides. Collision checks retain central occupancy, props, signals, rival footprints and exterior walls. Fixed a crossing probe that tested one tile ahead regardless of physical step. The Chromium westbound walk at z=20.75 initially failed on return with crossing-route. After correction it traveled from x=.45 to -1.11182 and back to .45 (dist/walkborder.py, walkout.png, walkback.png). All four sides have synthetic disc traversal and occupied-cell tests. Initial prop/sign contract failures corrected by retaining the shared query everywhere. All 114 Node contracts passed (dist/seam23b/contracts).
 
 Outer road crossing reservations, water and traffic remain open. No Android run or release for this change.
+
+### Phase 3/4 — outer water and bridge clearance
+
+36f557a uses 17,125 clipped triangles shared by the network map, exterior WebGL chunks and walking capsule. Regenerate with tools/make-outer-water.py and Geofabrik Bulgaria 261209, pyosmium and Shapely 2.1+. Only mapped water polygons and riverbanks are included. Highway bridge deck widths are estimated. The central save mask is unchanged.
+
+All 115 Node contracts passed under dist/outerWater23/contracts, resuming after the first runner exited 143 with 20 results. Inspected Chromium lake and bridge captures (dist/water-lake.png, water-north.png, water-bridge.png, shore-lake.png and shore-north.png). Both lake target spawns tested dry. Checked 21 deck samples at the mapped crossing near (3492,-1446) metres plus water on both sides. Outer traffic, crossing reservations, service reconciliation, music and beta 23 remain open.
