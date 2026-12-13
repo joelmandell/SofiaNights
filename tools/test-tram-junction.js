@@ -866,3 +866,34 @@ for(const r of Drivers.__busRoutes()){
 }
 assert.deepEqual(checked.map(String).sort(),['1','2','3','4','78','79','N3']);
 `)(assert);
+
+// TM55 and the northbound coach have separate lanes south of the
+// Botev fan. Keep the actual lane protected while the tram passes.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='N4:shape:q2hjsg');
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
+const e=Drivers.__busJunctionEvents(b.r).find(q=>q.node.x===6.12&&q.node.y===42.5);
+const half=VehicleGeometry.size(b.kind).l,line=e.s-half-.045;
+Object.assign(b,{s:line,wait:0,bay:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+const obstacle=Drivers.placeBus({...b,s:e.s+.2});
+Drivers.__tickOfflineBus(.05,{nearPeds:()=>[],networkTrams:[{x:obstacle.x,y:obstacle.y,dx:1,dy:0}]});
+assert.equal(b.waitReason,'rail-crossing');
+assert(Math.abs(b.s-line)<1e-8);
+let parallel=false;
+for(let i=0;i<240;i++){
+ Trams.update(.05);
+ if(i<187)continue;
+ const R={g:{vt:i*.05},nearPeds:()=>[],networkTrams:Trams.list()};
+ Drivers.__tickOfflineBus(.05,R);
+ const p=Drivers.placeBus(b);
+ for(const q of R.networkTrams){
+  if(Math.hypot(q.x-p.x,q.y-p.y)>1.6)continue;
+  if(q.id==='tram:sim:TM55:1:2')parallel=true;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.06));
+ }
+ if(b.s>e.s+half+.22)break;
+}
+assert(parallel&&b.s>e.s+half+.22,'N4 blocked by parallel rail traffic');
+`)(assert);

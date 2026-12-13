@@ -1944,3 +1944,30 @@ Rejected earlier opposing turn prediction (levskiTurn, 87 prolonged
 waits and 415 bus/tram samples), earlier tram holds (levskiEarly,
 73 waits but 415 bus/tram samples), and their combination with
 dispatch priority (levskiCombo, 78 waits and 411 bus/tram samples).
+
+### Northbound N4 beside the Botev tracks
+
+Rejected simulated signal offsets at (50.16,70.78). Trials 3.31
+and 1.31 failed the seeded van or route 200 regression. Offsets 0
+and 2.31 left 87 and 76 prolonged on-road waits, exceeding 75.
+The signal timing is unchanged.
+
+At (6.12,42.5) the N4 outer lane runs parallel to the tracks but
+the conservative envelope covered passing trams. Use padded poses
+at intervals of at most .025 tiles between the stop line and rear
+clearance. The new test verifies an obstacle still stops N4 and
+the real TM55 fixture passes with .06 clearance. Reviewed nine
+staged Chromium frames in dist/nfOuter/view.jpg. All 110 contracts
+passed. The suite exited 143 after 108 passes. Confirmed both
+remaining processes had stopped and reran test-tram-junction.js
+and test-citizen-cadence-trial.js successfully.
+
+levskiFinal to nfOuter, four 300s runs with --contacts=all --all-waits
+and seeds 0,1,5170,8099. All four 66.5s N4 waits disappeared.
+Prolonged on-road waits 75 to 64, total long holds 6257.7 to
+5533.9 seconds. Departures 1453 to 1451, inactive service 8814 to
+8963 seconds, junctions cleared 8640 to 8571. No off-road samples.
+Bus/tram 404 to 374, car/tram 2709 to 2695, car/car 481 to 462,
+car/bus 839 to 909, bus/bus 867 to 871, tram/tram 2780 to 2802.
+28 additional car/bus samples involve N1 near (25,26). Inspect
+eastbound queue clearance through ways 1259179085 and 609935109.

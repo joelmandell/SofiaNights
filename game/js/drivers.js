@@ -731,7 +731,12 @@ const Drivers = (() => {
         event.dx<-.6&&event.dy>0;
       movement.terminalApproach=terminalApproach;
       const terminalCorner=path.terminalBend&&Math.abs(event.s-path.terminalBend.s)<1e-6;
-      if((terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
+      // Northbound N4 stays in the outer lane beside the Botev tracks.
+      // The centreline envelope includes both tracks, so test the
+      // actual coach footprint from the stop line to rear clearance.
+      const parallelBotev=node.x===6.12&&node.y===42.5&&event.dy<-.98;
+      if((parallelBotev||terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||
+          node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
          !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         movement.railTurn=true;
         movement.railPoses=[];
