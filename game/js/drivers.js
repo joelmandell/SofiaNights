@@ -2808,9 +2808,20 @@ const Drivers = (() => {
       if(!held?.actor.e||!!held.node.underground!==!!p.underground)continue;
       if(held.movement?movementsConflict(entry,held.movement):unknownNearMovement(held.node,entry))return null;
     }
+    // A clipped origin beside the rails may have no storage before
+    // the first signal. Wait off the board until the coach can clear
+    // the crossing instead of spawning it into a red-light queue.
+    const events=busJunctionEvents(path),first=events[0];
+    if(first?.sig&&first.s<=size.l+.16&&typeof RailGeometry!=='undefined'&&
+       RailGeometry.nearest(p.x,p.y)?.d<=size.w+.08){
+      const t=Number.isFinite(R?.g?.vt)?R.g.vt:clock;
+      const green=at=>phase(first.sig,first.dx,first.dy,at).green;
+      if(!green(t)||!green(t+(first.s+size.l+.22)/bus.v)||
+         !reserveBusApproach(bus,events,0,size.l,R,t))return null;
+    }
     if(ended.recoveryReason){
       const node=pedestrianJunction(p.x,p.y,!!p.underground);
-      if(node&&!claimJunction(bus,node,size.l+.22))return null;
+      if(node&&!claimJunction(bus,node,size.l+.22)){releaseJunction(bus);return null;}
       bus.fadeInRemaining=BUS_EXIT_FADE_SECONDS;
     }
     return bus;

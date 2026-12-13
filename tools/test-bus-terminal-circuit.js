@@ -193,3 +193,33 @@ assert(Drivers.__junctionHeld(c,e.b));
 Drivers.__releaseJunction(c);
 assert(Drivers.__dispatchBus(origin,scene),'terminal stayed blocked after release');
 `)(assert);
+
+// Route 200 starts on the Sveta Nedelya rail approach. The first
+// light must stay green long enough to clear the coach's rear.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const origin=Drivers.buses.find(b=>b.r.id==='200:shape:zhmkbj');
+Drivers.fleet.length=0;Drivers.buses.length=0;Drivers.__indexVehicles();
+const first=Drivers.__busJunctionEvents(origin.r)[0];
+const scene={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
+const green=t=>Drivers.phase(first.sig,first.dx,first.dy,t).green;
+const times=Array.from({length:320},(_,i)=>i*.05);
+for(const t of times.filter(t=>!green(t)||!green(t+1))){
+ scene.g.vt=t;
+ assert(!Drivers.__dispatchBus(origin,scene),'route 200 entered on red or late green');
+}
+scene.g.vt=times.find(t=>green(t)&&green(t+3));
+const p=Drivers.placeBus({...origin,s:0,bay:0});
+scene.networkTrams=[{...p,dx:p.ux,dy:p.uy}];
+assert(!Drivers.__dispatchBus(origin,scene),'occupied rail departure');
+scene.networkTrams=[];
+const b=Drivers.__dispatchBus(origin,scene);
+assert(b&&Drivers.__junctionHeld(b,first.node),'no clear departure reservation');
+Drivers.buses.push(b);
+for(let i=0;i<38;i++){
+ scene.g.vt+=.05;
+ Drivers.__tickOfflineBus(.05,scene);
+ assert(!b.waitReason,'coach stranded on rail approach');
+}
+assert(b.s>first.s+VehicleGeometry.size(b.kind).l+.22);
+`)(assert);

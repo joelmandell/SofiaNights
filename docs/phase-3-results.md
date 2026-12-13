@@ -1586,3 +1586,22 @@ to 980, bus/bus 907 to 908. Junctions cleared 8833 to 8821.
 Long-held trips 60 and zero off-road samples unchanged. Remaining
 conflicts include opposing trams at tapered ends and route 200 at
 the northern switch. These samples include repeated contacts.
+
+### Sveta Nedelya route 200 admission
+
+The first signal is .406 tiles from the clipped bus origin, too close
+for a red-light queue clear of the tracks. Defer dispatch until the
+full coach can clear on green and the existing approach reservation
+succeeds. node tools/test-bus-terminal-circuit.js checks red, late
+green, tram occupancy and continuous departure with a held junction.
+Chromium dist/railOrigin/view.jpg confirmed no dispatch on red and
+also exposed a sharp heading change on the first short segment.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. From northLead to railOrigin the 12 bus/tram
+samples in 24<x<26 and 30.5<y<34.75 fell to zero. Citywide bus/tram
+611 to 603, tram/tram 2947 to 2959, car/car 466 to 458, car/bus
+980 to 982, bus/bus 908 to 904, car/tram 3456 to 3459. Long holds
+60 to 59, departures 1473 to 1471 and inactive seconds 8075 to 8214.
+No off-road samples. Signal clearance does not resolve the two
+narrow switches on the adjacent track.
