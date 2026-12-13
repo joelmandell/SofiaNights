@@ -7793,3 +7793,13 @@ clearance, bus/tram samples fell 599 to 587 but combined long holds rose
 5253.85s to 5687.1s, route 200 held 164s in seed 0. Check arrival order
 where N4 occupies its normal stop before route 200 enters the area.
 Phase 3 open. No main integration or release.
+
+### Stationary travel correction · 6090c6d
+
+110/110 local quality Node contracts passed. Four 300s contact logs
+identical to n4Conditional. Corrected baseline actualTravel has 65
+long-held trips and 6078.25s of long waits. See phase-3-results.md.
+Reviewed dist/n4Early/view.jpg but excluded experimental tram rule.
+In dist/n4Measured/1.json a 95s N4 wait at 162.25 is now counted.
+Next address the paired signal retry when rail clearance fails at
+the start of the short joint green. Phase 3 open. No release.
