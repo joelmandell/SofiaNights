@@ -35,6 +35,27 @@ for(let i=-450;i<=450;i++){
  }
  last=p;
 }
+// Independently sweep the two coaches after the terminal circuit.
+const routes=Drivers.__busRoutes();
+const opposite=routes.find(q=>q.id==='84:shape:3bghum');
+const waiting=routes.find(q=>q.id==='72:shape:10mx8qj');
+function sweep(path,centre,kind='bus'){
+ return Array.from({length:201},(_,i)=>{
+  const s=centre+(i-100)*.01;
+  const p=Drivers.placeBus({r:s>path.len?path.returnPath:path,s:s>path.len?s-path.len:s,kind});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  return p;
+ });
+}
+const east=sweep(opposite,7.32);
+for(const p of sweep(back,10.45))for(const q of east)
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',p,'bus',q,.01),'84/94 shared road');
+const light=Drivers.__busJunctionEvents(waiting).find(e=>e.node.x===23.8&&e.node.y===94.12);
+assert(light.sig&&light.setback>0&&light.setback<light.lookahead);
+const waitingLine=light.s-VehicleGeometry.size('bus').l-light.setback;
+const queue=sweep(waiting,waitingLine-1);
+for(const p of sweep(run,run.len,'trolleybus'))for(const q of queue)
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('trolleybus',p,'bus',q,.015),'7/72 terminal turn');
 Drivers.buses.splice(0,Drivers.buses.length,b);
 Drivers.fleet.length=0;
 b.s=r.len-1;

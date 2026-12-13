@@ -3487,6 +3487,9 @@ const Drivers = (() => {
     }
     for(const e of events)if(e.node.x===52.36&&e.node.y===38.34)
       e.setback=Math.max(e.setback||0,.42);
+    // Keep eastbound noses outside the trolleybus terminal sweep.
+    for(const e of events)if(e.node.x===23.8&&e.node.y===94.12&&e.dx>.9&&e.dy<0)
+      e.setback=Math.max(e.setback||0,.24);
     const local=new Map(),radius=.20;
     for(let i=1;i<path.pts.length;i++){
       const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
@@ -4752,7 +4755,10 @@ const Drivers = (() => {
     const offsets=busLaneOffsets(b.r),shift=offsets?offsets[lo]*(1-t)+offsets[hi]*t:0;
     // Two opposed coaches need half a body width each beyond the
     // centreline, including a small separation for mirrors.
-    const blend=turns?0:Math.min(1,s,b.r.len-s);
+    // A terminal circuit uses a narrow offset around the loop. Restore
+    // normal passing clearance on the shared road after its final turn.
+    const circuitEnd=turns?cum[turns.length]:0;
+    const blend=Math.max(0,Math.min(1,s-circuitEnd,b.r.len-s));
     const passing=blend*(VehicleGeometry.size(b.kind).w+.012-LANE*.5);
     // Pull over from the moving lane, retaining a wider mapped offset.
     let dock=0;
