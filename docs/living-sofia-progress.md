@@ -8172,3 +8172,7 @@ Four scheduled 300s replays (0, 1, 5170, 8099) from westernQueue to queueFinal r
 9d12bef keeps an older car at the same stop line eligible before the coach's early claim, with the early request restored after two cycles. Normal signal, reservation, pedestrian, tram and downstream checks remain active. Multi-cycle queues carry a bounded routing cost based on typical car speed and queued departures. All 111 Node contracts passed. Inspected six Chromium frames of a staged Levski van and line 8 trolleybus (dist/priorityCost). No device run.
 
 Four scheduled 300s replays (0, 1, 5170, 8099) queueFinal to priorityCost reduced total car delay 28328.3 to 28238.5 seconds and ending queues 111 to 107. Junctions cleared rose from 11208 to 11213. No change in pair samples or sampled road clearance. Improvement concentrated in seed 1. The isolated older-queue test verifies the priority rule, which alone did not change replay totals. Seed 5170 still waits 139.3 seconds on 280990331. Rejected adjacent-lane passing and signal offset trials due to increased conflicts and a tram regression. Further work needed at the constrained downstream rail terminal.
+
+### Interim beta 20
+
+Prepared versionCode 74 from 1962795 with held transit reporting, congestion routing and junction changes. Publication pending signed workflow verification.
