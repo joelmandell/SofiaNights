@@ -421,6 +421,7 @@ Drivers.fleet.length=0;
 Drivers.buses.splice(0,Drivers.buses.length,b);
 Trams.__fleet().splice(0,Trams.__fleet().length,t);
 let held=0;
+railS+=t.path.northStart;
 Object.assign(t,{s:railS,speed,dir,bodySign:dir,dwell:0});
 if(returning)b.r=b.r.returnPath;
 Object.assign(b,{s,bay:0,wait:0,stopProfileSpeed:b.v});
@@ -581,7 +582,10 @@ for(let i=0;i<440;i++){
    if(VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)}))throw Error('contact '+q.id+' at '+i);
  }
  if(tr.clearanceBlocked)waited++;
- if(i===120)assert(tr.clearanceBlocked&&b.waitReason==='tram');
+ // The extended through service clears the bus earlier. Verify both
+ // the contested interval and N4's passage while TM23 still yields.
+ if(i>=41&&i<=49)assert(tr.clearanceBlocked&&b.waitReason==='tram');
+ if(i===120)assert(tr.clearanceBlocked&&b.s>76.8&&!b.waitReason);
 }
 assert(waited>0&&tr.s>9&&b.s>79&&!b.retired,'Botev merge failed to clear');
 `)(assert);
@@ -628,6 +632,7 @@ Drivers.buses.splice(0,Drivers.buses.length,b);
 Trams.__fleet().splice(0,Trams.__fleet().length,t);
 if(back)b.r=b.r.returnPath;
 Object.assign(b,{s,bay:0,wait:0,stopProfileSpeed:b.v});
+railS+=t.path.northStart;
 Object.assign(t,{s:railS,speed,dir,bodySign:dir,dwell:0});
 Drivers.__indexVehicles();
 let held=0;

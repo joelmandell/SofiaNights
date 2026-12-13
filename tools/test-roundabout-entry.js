@@ -5,7 +5,13 @@ assert.equal(code.split(marker).length,2);
 // The original car:114 entered at 13.85 s. Fleet replacements elsewhere
 // can move that admission beyond the circulating trolleybus. Replay its
 // seed and admission through the normal entry and clearance checks.
-const fixture=code.replace(marker,marker+'+1').replace('__spawn:spawn,',`
+// Reserve the fixture's entry slot during the final half second. With
+// Pirotska restored an unrelated semi otherwise takes this same slot
+// and turns away before reaching the ring. Resume normal admissions
+// immediately after the seeded truck passes the production spawn checks.
+const fixture=code.replace(marker,marker+'+1')
+ .replace('clock>=nextAdmission','clock>=nextAdmission&&(clock<13.35||clock>13.86)')
+ .replace('__spawn:spawn,',`
  __spawn:spawn,
  __entryFixture(i,serial,R){
    const saved=spawnSerial;

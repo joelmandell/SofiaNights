@@ -39,7 +39,9 @@ for(const route of Trams.routes.filter(r=>['20','21','22'].includes(r.num))){
  }
 }
 assert.equal(eastern.length,6);
-assert.equal(count-eastern.length,160);
+const northern=Trams.routes.filter(r=>["TM30","TM32","TM33"].includes(r.id)).flatMap(r=>r.paths).flatMap(p=>p.stops.filter(st=>st.n==="УЛ. ПИРОТСКА"&&st.x===8.93));
+assert.equal(northern.length,5);
+assert.equal(count-eastern.length-northern.length,160);
 for(const a of eastern)for(const b of eastern){
  for(let x=85;x<92;x+=.05){
   function pose({path,st,sign},dir){
@@ -74,3 +76,69 @@ for(const t of pair){
  assert(sign===1?at>high:at<low,'eastern bend blocked');
 }
 `)(assert,reverse);
+
+// Both directions at Pirotska must serve the platform and clear the
+// opposing body, including the cab overhang beyond the platform marker.
+new Function('assert',prefix+code+`
+const calls=[];
+for(const route of Trams.routes.filter(r=>['TM30','TM32','TM33'].includes(r.id))){
+ for(const path of route.paths){
+  const stops=path.stops.filter(st=>st.n==='УЛ. ПИРОТСКА');
+  if(!stops.length)continue;
+  assert.equal(stops.length,1);
+  const sign=path.pts[0][1]===0?1:-1;
+  assert.equal(path.pts[sign===1?0:path.pts.length-1][1],0);
+  calls.push({path,sign,s:stops[0].s});
+ }
+}
+assert.equal(calls.length,5);
+const pose=(call,d,offset)=>{
+ const p=Trams.__pointAt(call.path,call.s+offset*call.sign,call.sign*d);
+ assert(RailGeometry.nearest(p.x,p.y).d<.002);
+ return {...p,ang:Math.atan2(p.dy,p.dx)};
+};
+for(const a of calls)for(const b of calls)for(let i=-40;i<=40;i++){
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(a,1,i*.05),'tram',pose(b,-1,-i*.05),.01));
+}
+`)(assert);
+
+// Replay the crossing conflict between line 6 and line 20. Both fleet
+// orders must protect the boarding tram until its tail clears the diamond.
+for(const reverse of [false,true])new Function('assert','reverse',prefix+code+`
+const fleet=Trams.__fleet();
+const north=fleet.find(t=>t.id==='tram:sim:TM32:0:0');
+const east=fleet.find(t=>t.id==='tram:sim:TM20:1:0');
+const stop=north.path.stops.find(s=>s.n==='УЛ. ПИРОТСКА');
+const {origin,sign,low}=east.path.botev;
+Object.assign(north,{s:stop.s,at:stop,dwell:3,dir:1,speed:.42});
+Object.assign(east,{s:origin+sign*(low-.2),at:null,dwell:0,dir:sign,speed:.42});
+fleet.splice(0,fleet.length,...(reverse?[east,north]:[north,east]));
+let held=false;
+for(let i=0;i<1000;i++){
+ Trams.update(.05);
+ const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b,.01));
+ held ||= north.dwell>0&&east.clearanceBlocked;
+}
+assert(held&&north.s>stop.s+3&&(east.s-origin)*sign>low+6);
+`)(assert,reverse);
+
+// A southbound coach must hold clear of the line 4 cab change.
+new Function('assert',prefix+code+`
+const fleet=Trams.__fleet();
+const through=fleet.find(t=>t.id==='tram:sim:TM32:0:0');
+const turning=fleet.find(t=>t.id==='tram:sim:TM51:0:0');
+const {origin,sign,low}=through.path.botev;
+const start=turning.path.serviceStart;
+Object.assign(through,{s:origin+sign*(low-.4),dir:sign,speed:.42,dwell:0});
+Object.assign(turning,{s:start+.3,dir:-1,speed:.42,dwell:0});
+fleet.splice(0,fleet.length,through,turning);
+let held=false;
+for(let i=0;i<1000;i++){
+ Trams.update(.05);
+ const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b,.01),'Pirotska cab change contact');
+ held ||= turning.dwell>0&&through.clearanceBlocked;
+}
+assert(held&&turning.s>start+3&&(through.s-origin)*sign>low+.5);
+`)(assert);

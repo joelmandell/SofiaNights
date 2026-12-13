@@ -131,7 +131,7 @@ assert.deepEqual(merge(false),merge(true));
 // NDK: a stopped car is beyond the follower's local tangent on the bend.
 function palace(reverse){
  const route=Trams.routes.find(r=>r.id==='TM32');
- const path=route.paths.find(p=>p.pts[14]?.[0]===14.25);
+ const path=route.paths.find(p=>p.pts[p.pts[0][1]===0?15:14]?.[0]===14.25);
  const stop=path.stops.find(q=>q.n==='НДК');
  Object.assign(leader,{route,path,s:stop.s,dwell:5,dir:1,speed:.42,travelDistance:0});
  Object.assign(follower,{route,path,s:stop.s-2,dwell:0,dir:1,speed:.45,travelDistance:0});

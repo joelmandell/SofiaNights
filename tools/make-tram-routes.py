@@ -248,6 +248,48 @@ def eastern_edge(base, archive):
     write_routes(routes, None, prior + f"   Eastern boundary only: TM8/TM652/TM32/TM31/TM4/TM3, GTFS SHA-256 {digest}\n")
 
 
+def northern_edge(base, archive):
+    """Continue the Botev chords past Pirotska to the northern boundary."""
+    text = base.read_text(encoding="utf-8")
+    source = text.split("const TRAM_ROUTES = ", 1)[1].split(";\n", 1)[0]
+    routes = json.loads(re.sub(r'([,{])(id|num|name|color|paths|stops):', r'\1"\2":', source))
+    bindings = {"TM32": ("TM1162", "TM1798"), "TM30": ("TM1298", "TM1299"),
+                "TM33": ("TM258",)}
+    shapes = {sid: [] for pair in bindings.values() for sid in pair}
+    with zipfile.ZipFile(archive) as z:
+        def rows(name):
+            with z.open(name + ".txt") as fh:
+                yield from csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig"))
+        trips = {(t["route_id"], t["shape_id"]) for t in rows("trips")}
+        for row in rows("shapes"):
+            sid = row["shape_id"]
+            if sid in shapes:
+                point = to_tile(float(row["shape_pt_lat"]), float(row["shape_pt_lon"]))
+                shapes[sid].append((int(row["shape_pt_sequence"]), point))
+    for rid, pair in bindings.items():
+        route, = [r for r in routes if r["id"] == rid]
+        for incoming, sid in enumerate(pair):
+            if (rid, sid) not in trips:
+                raise ValueError(f"{rid} no longer serves {sid}")
+            tip = [6.25 if incoming else 6.5, 27.75]
+            path, = [p for p in route["paths"] if p[0 if incoming else -1] == tip]
+            ordered = [point for _, point in sorted(shapes[sid], reverse=bool(incoming))]
+            index = min(range(len(ordered)), key=lambda i: math.dist(ordered[i], tip))
+            run = ordered[index:]
+            a, b = next((a,b) for a,b in zip(run,run[1:]) if a[1] > 0 >= b[1])
+            x = a[0] - a[1]*(b[0]-a[0])/(b[1]-a[1])
+            # Both directions are nearly straight between the clipped tip
+            # and the boundary. Reject changed alignments before simplifying.
+            if math.dist(run[0], tip) > .18 or not 12 < x < 13 or any(
+                    abs(u - x - (tip[0]-x)*v/tip[1]) > .19
+                    for u,v in run[:run.index(b)]):
+                raise ValueError(f"unmatched northern crossing {sid}")
+            path.insert(0 if incoming else len(path), [round(x/SNAP)*SNAP, 0])
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    prior = "".join(line for line in text.splitlines(True) if "GTFS SHA-256" in line)
+    write_routes(routes, None, prior + f"   Northern boundary only: TM1162/TM1798/TM1298/TM1299/TM258, GTFS SHA-256 {digest}\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gtfs", help="a downloaded gtfs zip (default: fetch the feed)")
@@ -256,7 +298,14 @@ def main():
                     help="preserve bundled geometry and restore verified Macedonia Square crossings")
     ap.add_argument("--eastern-edge", type=pathlib.Path,
                     help="preserve bundled geometry and restore San Stefano crossings")
+    ap.add_argument("--northern-edge", type=pathlib.Path,
+                    help="restore Botev crossings via Pirotska")
     args = ap.parse_args()
+    if args.northern_edge:
+        if not args.gtfs or args.western_edge or args.eastern_edge:
+            ap.error("--northern-edge requires --gtfs and a single boundary")
+        northern_edge(args.northern_edge, pathlib.Path(args.gtfs))
+        return
     if args.eastern_edge:
         if not args.gtfs or args.western_edge:
             ap.error("--eastern-edge requires --gtfs and a single boundary")

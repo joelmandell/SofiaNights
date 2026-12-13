@@ -1188,7 +1188,10 @@ const RailGeometry = (() => {
   function runningTracks(){
     if(tracks)return tracks;
     paired=new Map();tracks=[];
-    const candidates=sourceEdges().filter(e=>e.len>=6);
+    // Pirotska gets a shared fit below. Keep its long chords from
+    // capturing shorter branches in the generic parallel-track pass.
+    const candidates=sourceEdges().filter(e=>e.len>=6&&
+      !(e.a[0]===12.5&&e.a[1]===0&&e.b[1]===27.75));
     for(const e of candidates){
       let mate=null,score=Infinity;
       for(const f of candidates){
@@ -1304,6 +1307,26 @@ const RailGeometry = (() => {
     botevTracks();
     macedoniaSouth();
     botevPlatform();
+    // Two Botev approaches meet the same median. Share their running
+    // rails through the Pirotska straight, tapering at the board edge.
+    const north=[12.5,0],south=[6.25,29];
+    const chains=[6.25,6.5].map(x=>[north,[x,27.75],south]);
+    chains.push([[8.75,15.25],[6.25,26.75],[6,28.75]]);
+    const parts=new Map();
+    for(const chain of chains)for(let i=1;i<chain.length;i++){
+      const p=chain[i-1],q=chain[i],key=[keyOf(p),keyOf(q)].sort().join('|');
+      const e=sourceEdges().find(e=>e.ka+'|'+e.kb===key);
+      if(e)parts.set(key,{p,q,e});
+    }
+    if(parts.size===6)fitBend(chains,parts,p=>p[1],(y,side,p,q)=>{
+      const spur=q[1]===26.75||q[1]===28.75;
+      const t=Math.min(1,y/2,(29-y)/2);
+      const x=y<27.75?12.5-6.125*y/27.75:6.375-.1*(y-27.75);
+      const rail=x-side*.21*t*t*(3-2*t);
+      if(!spur)return [rail,y];
+      const u=Math.min(1,(y-15.25)/1.8,(28.75-y)/1.8);
+      return [(y<20?8.75:6)+(rail-(y<20?8.75:6))*u*u*(3-2*u),y];
+    },.21);
     const raw=[];
     for(const e of sourceEdges()){
       const run=paired.get(e.ka+'|'+e.kb);

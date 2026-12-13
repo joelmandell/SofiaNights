@@ -84,8 +84,28 @@ const Trams = (() => {
       const sign=v>y?1:-1,origin=cum[chord]+(30-y)/(v-y)*(cum[chord+1]-cum[chord]);
       const span=sign>0?origin:cum.at(-1)-origin;
       const through=x===6&&u===6,short=span<3;
-      western={sign,origin,exclusive:short||through,single:through,high:1.08,low:short?-span-.1:through?-3.8:-2.35};
+      western={sign,origin,exclusive:short||through,single:through,high:1.08,low:short?-span-.1:through?-3.8:span>25?-5:-2.35};
     }
+    // Keep departures referenced to the original Botev switch. The
+    // northern extension changes trip distance, not initial city slots.
+    const northern=pts.findIndex(([x,y])=>x===12.5&&y===0);
+    const northStart=northern===0?cum[1]:0;
+    const northEnd=northern===pts.length-1?cum.at(-2):cum.at(-1);
+    // The north-south tracks cross the Botev platform block. Both
+    // directions can pass together, but must wait outside the east-west
+    // cab sweep. Keep the platform inside until the rear bogie clears.
+    if(northern>=0){
+      const sign=northern===0?1:-1;
+      const span=northern===0?cum[1]:cum.at(-1)-cum.at(-2);
+      botev={sign,origin:cum[northern]+sign*15.8*span/27.75,low:-2.75,high:1.55,arm:'pirotska'};
+    }
+    // Lines 3 and 4 also cross the diamond. The short approach
+    // reverses inside it, so it needs an exclusive return path.
+    if(pts[0][0]===8.75&&pts[0][1]===15.25&&pts[1][0]===9.25&&pts[1][1]===14.75)
+      botev={sign:1,origin:cum[2],low:-cum[2]-.1,high:2.1,short:true};
+    const pirotska=pts.findIndex(([x,y])=>x===9&&y===16.5);
+    if(pirotska>0&&pts[pirotska+1]?.[1]===15)
+      botev={sign:1,origin:cum[pirotska],low:-1,high:2.1,short:true};
     // San Stefano. Both directions converge before the right-angle
     // bend. Hold the opposite approach until the trailing cab clears.
     const corner=pts.findIndex(([x,y])=>x===80.5&&y===31.5);
@@ -109,7 +129,7 @@ const Trams = (() => {
         square={arm:north>=0?'north':'south',low:Math.min(a,b),high:Math.max(a,b)};
       }
     }
-    return { pts, cum, tracks, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    return { pts, cum, tracks, northStart, northEnd, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -263,7 +283,7 @@ const Trams = (() => {
     const at=(s-origin)*sign,east=tr.dir===sign;
     const room=east?low-at:at-high;
     if(room>.3||(east?at>high:at<low))return null;
-    return {tr,arm:short?tr.id:east?'east':'west',room};
+    return {tr,arm:block.arm||(short?tr.id:east?'east':'west'),room};
   }
   function westernRequest(tr,s=tr.s){
     if(!tr.path.western)return null;
@@ -327,8 +347,8 @@ const Trams = (() => {
         const reverse=distance(first[0],p.pts.at(-1))+distance(first.at(-1),p.pts[0]);
         // Keep the original in-city departure phases when adding the
         // clipped western lead. Subsequent trips use the whole path.
-        const firstS=p.terminal>0?p.cum[1]:0;
-        const span=(p.terminal<0?p.cum.at(-2):p.len)-firstS;
+        const firstS=p.terminal>0?p.cum[1]:p.northStart;
+        const span=(p.terminal<0?p.cum.at(-2):p.northEnd)-firstS;
         const n=Math.max(1,Math.min(MAX_PER_DIR,Math.round(p.len/SPACING)));
         for(let i=0;i<n;i++)fleet.push({
           slot:i,id:`tram:sim:${r.id}:${index}:${i}`,
@@ -341,15 +361,15 @@ const Trams = (() => {
       }
       if(r.paths.length===1&&r.paths[0].len>=24){
         const p=r.paths[0];
-        const firstS=p.terminal>0?p.cum[1]:0;
-        const span=(p.terminal<0?p.cum.at(-2):p.len)-firstS;
+        const firstS=p.terminal>0?p.cum[1]:p.northStart;
+        const span=(p.terminal<0?p.cum.at(-2):p.northEnd)-firstS;
         fleet.push({slot:0,id:`tram:sim:${r.id}:reverse`,vehicleId:`tram:sim:${r.id}:reverse`,routeId:r.id,runId:`${r.id}:reverse`,route:r,path:p,dir:-1,s:firstS+span*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
       }
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
       let terminalOccupied=false,turnoutDirection=0,easternArm=null,botevArm=null,westernArm=null,leadOccupied=false;
-      for(const tr of fleet.slice().sort((a,b)=>a.path.len-b.path.len||(a.id<b.id?-1:1))){
+      for(const tr of fleet.slice().sort((a,b)=>(a.path.northEnd-a.path.northStart)-(b.path.northEnd-b.path.northStart)||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
           if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
