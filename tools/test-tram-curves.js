@@ -144,7 +144,7 @@ for(const a of outbound)for(const b of inbound)for(let i=-80;i<180;i++){
 // Check both sides of the split against the other service at staggered positions.
 for(const id of ['TM20','TM22','TM56']){
  const paths=Trams.routes.find(r=>r.id===id).paths;
- const east=paths.find(p=>p.pts[17]?.[0]===58.25),west=paths.find(p=>p.pts[7]?.[0]===79.75);
+ const east=paths.find(p=>p.pts[17]?.[0]===58.25),west=paths.find(p=>p.pts[0][0]===GRID&&p.pts[8]?.[0]===79.75);
  const stop=p=>p.stops.find(q=>q.n.toLowerCase()==='национална опера').s;
  // At Central Market Hall the two GTFS branches diverge at staggered
  // endpoints. Check the continuous bed and both vehicle footprints.

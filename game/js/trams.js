@@ -86,7 +86,12 @@ const Trams = (() => {
       const through=x===6&&u===6,short=span<3;
       western={sign,origin,exclusive:short||through,single:through,high:1.08,low:short?-span-.1:through?-3.8:-2.35};
     }
-    return { pts, cum, tracks, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    // San Stefano. Both directions converge before the right-angle
+    // bend. Hold the opposite approach until the trailing cab clears.
+    const corner=pts.findIndex(([x,y])=>x===80.5&&y===31.5);
+    const eastern=corner>0&&corner<pts.length-1&&pts.some(([x,y])=>x===96&&y>32.8&&y<33)?
+      {origin:cum[corner],sign:pts[0][0]===96?-1:1,low:-3.5,high:4.7}:null;
+    return { pts, cum, tracks, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -220,8 +225,7 @@ const Trams = (() => {
   const listeners = [];
 
   let scheduleKey=null;
-  function botevRequest(tr,s=tr.s){
-    const block=tr.path.botev;
+  function corridorRequest(tr,block,s=tr.s){
     if(!block)return null;
     const {sign,origin,low,high,short}=block;
     const at=(s-origin)*sign,east=tr.dir===sign;
@@ -266,8 +270,9 @@ const Trams = (() => {
          other.path.terminal&&terminalDistance(other)<TERMINAL_LIMIT))continue;
       if(singleLead(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&singleLead(other)))continue;
       if(westernRequest(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&westernRequest(other)))continue;
-      const entry=botevRequest(tr,s);
-      if(entry&&fleet.some(other=>other!==tr&&!other.parked&&botevRequest(other)))continue;
+      if(corridorRequest(tr,tr.path.eastern,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.eastern)))continue;
+      const entry=corridorRequest(tr,tr.path.botev,s);
+      if(entry&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.botev)))continue;
       const p=pointAt(tr.path,s,tr.dir);
       p.ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
       if(list().some(q=>Math.hypot(q.x-p.x,q.y-p.y)<1.5))continue;
@@ -311,16 +316,18 @@ const Trams = (() => {
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
-      let terminalOccupied=false,turnoutDirection=0,botevArm=null,westernArm=null,leadOccupied=false;
+      let terminalOccupied=false,turnoutDirection=0,easternArm=null,botevArm=null,westernArm=null,leadOccupied=false;
       for(const tr of fleet.slice().sort((a,b)=>a.path.len-b.path.len||(a.id<b.id?-1:1))){
         for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
           const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
           if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
           const lead=singleLead(tr,s);
           if(lead&&lead.room<0&&leadOccupied)continue;
+          const east=corridorRequest(tr,tr.path.eastern,s);
+          if(east&&east.room<0&&easternArm&&east.arm!==easternArm)continue;
           const west=westernRequest(tr,s);
           if(west&&west.room<0&&westernArm&&west.arm!==westernArm)continue;
-          const request=botevRequest(tr,s);
+          const request=corridorRequest(tr,tr.path.botev,s);
           if(request&&request.room<0&&botevArm&&request.arm!==botevArm)continue;
           const inTerminal=tr.path.terminal&&terminalDistance(tr,s)<TERMINAL_LIMIT;
           if(inTerminal&&terminalOccupied)continue;
@@ -338,6 +345,7 @@ const Trams = (() => {
           const key=bx+','+by;
           if(!cells.has(key))cells.set(key,[]);
           if(lead&&lead.room<0)leadOccupied=true;
+          if(east&&east.room<0)easternArm=east.arm;
           if(west&&west.room<0)westernArm=west.arm;
           if(request&&request.room<0)botevArm=request.arm;
           if(inTerminal)terminalOccupied=true;
@@ -474,10 +482,10 @@ const Trams = (() => {
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
-    const cells=new Map(),requests=[],terminal=[],turnout=[],botev=[],western=[],lead=[];
+    const cells=new Map(),requests=[],terminal=[],turnout=[],botev=[],eastern=[],western=[],lead=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
       if(tr.path.terminal){
         const d=terminalDistance(tr),room=d-TERMINAL_LIMIT;
         // Beyond the paired platform tracks, the two branches cross
@@ -499,13 +507,19 @@ const Trams = (() => {
         single.arrival=tr.leadArrival;
         lead.push(single);
       }else tr.leadArrival=null;
+      const east=corridorRequest(tr,tr.path.eastern);
+      if(east){
+        tr.easternArrival??=clock;
+        east.arrival=tr.easternArrival;
+        eastern.push(east);
+      }else tr.easternArrival=null;
       const west=westernRequest(tr);
       if(west){
         tr.westernArrival??=clock;
         west.arrival=tr.westernArrival;
         western.push(west);
       }else tr.westernArrival=null;
-      const request=botevRequest(tr);
+      const request=corridorRequest(tr,tr.path.botev);
       if(request){
         tr.botevArrival??=clock;
         request.arrival=tr.botevArrival;
@@ -531,7 +545,7 @@ const Trams = (() => {
     const leadLimits=crossingLimits(lead);
     cells.limits=crossingLimits(requests);
     const available=western.filter(q=>!leadLimits.has(q.tr));
-    for(const limits of [leadLimits,...[terminal,turnout,botev,available].map(crossingLimits)]){
+    for(const limits of [leadLimits,...[terminal,turnout,botev,eastern,available].map(crossingLimits)]){
       for(const [tr,limit] of limits)
         cells.limits.set(tr,Math.min(limit,cells.limits.get(tr)??Infinity));
     }

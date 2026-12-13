@@ -1203,7 +1203,13 @@ const RailGeometry = (() => {
         // must still establish a distinct side and plausible track gap.
         const gap=Math.max(Math.abs(u),Math.abs(v));
         const shared=keyOf(a)===e.ka||keyOf(b)===e.kb;
-        if(u*v<0||gap<.15||gap>.40||(!shared&&Math.min(Math.abs(u),Math.abs(v))<.15))continue;
+        // San Stefano's two GTFS approaches converge at the bend
+        // before separating toward the eastern board boundary.
+        const east=p=>p[0]===GRID&&p[1]>32.8&&p[1]<33;
+        const bend=p=>p[0]>=80.75&&p[0]<=81&&p[1]===32;
+        const sanStefano=(east(a)&&east(e.a)&&bend(b)&&bend(e.b))||
+          (east(b)&&east(e.b)&&bend(a)&&bend(e.a));
+        if(!sanStefano&&(u*v<0||gap<.15||gap>.40||(!shared&&Math.min(Math.abs(u),Math.abs(v))<.15)))continue;
         mate={a,b,edge:f,sign:Math.sign(u+v),half:Math.max(.17,Math.abs(u+v)/4)};score=d;
       }
       if(!mate)continue;

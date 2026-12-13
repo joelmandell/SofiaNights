@@ -28,6 +28,49 @@ for(const r of Trams.routes)for(const path of r.paths){
   }
  }
 }
-assert.equal(count,160);assert.equal(levski,10);
+const eastern=[];
+for(const route of Trams.routes.filter(r=>['20','21','22'].includes(r.num))){
+ for(const path of route.paths){
+  const stops=path.stops.filter(st=>st.n.toUpperCase()==='УЛ. САН СТЕФАНО');
+  assert.equal(stops.length,1);
+  const st=stops[0],sign=path.pts[0][0]===GRID?-1:1;
+  assert.equal(path.pts[sign===1?path.pts.length-1:0][0],GRID);
+  eastern.push({path,st,sign});
+ }
+}
+assert.equal(eastern.length,6);
+assert.equal(count-eastern.length,160);
+for(const a of eastern)for(const b of eastern){
+ for(let x=85;x<92;x+=.05){
+  function pose({path,st,sign},dir){
+   const q=Trams.__pointAt(path,st.s+(x-st.x)*sign,dir*sign);
+   return {x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)};
+  }
+  assert(!VehicleGeometry.boxesOverlap(tram,pose(a,1),tram,pose(b,-1)),'opposing San Stefano trams overlap');
+ }
+}
+assert.equal(levski,10);
 console.log({count,shifted,levski});
 `)(assert);
+
+// Simultaneous arrivals at the shared bend must clear in both fleet orders.
+for(const reverse of [false,true])new Function('assert','reverse',prefix+code+`
+const fleet=Trams.__fleet();
+const pair=['TM20:0','TM22:1'].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0'));
+for(const t of pair){
+ const {origin,sign,low,high}=t.path.eastern;
+ Object.assign(t,{s:origin+sign*(sign===1?low-.12:high+.12),dir:1,bodySign:1,
+   speed:.42,dwell:0,at:null,parked:false,finishing:false});
+}
+fleet.splice(0,fleet.length,...(reverse?pair.slice().reverse():pair));
+for(let i=0;i<1000;i++){
+ Trams.update(.05);
+ const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'eastern bend overlap at '+i);
+}
+for(const t of pair){
+ const {origin,sign,low,high}=t.path.eastern;
+ const at=(t.s-origin)*sign;
+ assert(sign===1?at>high:at<low,'eastern bend blocked');
+}
+`)(assert,reverse);

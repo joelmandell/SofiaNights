@@ -2082,3 +2082,55 @@ line 260 at Five Corners. Tram paths for 6, 7 and 12 fall short of Pirotska
 and those for 20, 21 and 22 fall short of San Stefano. These are geometry
 coverage gaps. A stop marker alone cannot establish a drivable connection
 or a scheduled departure. No generated coordinates were changed.
+
+## San Stefano boundary restoration
+
+The previous generator discarded a crossing when simplification left
+one endpoint outside the margin. Segment clipping now precedes simplification.
+The generic generator preserves disconnected visits on selected shapes.
+The production change uses a narrower regeneration to preserve unrelated
+routes and the earlier western crossing. Reproduce from the pre-change
+fixture and the archived Sofia GTFS zip with SHA-256
+`b9dcd3659d075b49f372d2ab180b556cfc49468c313b706313db1c82cbd37e01`.
+
+```sh
+git show f4faf11:game/js/tramroutes.js > /tmp/sofia-before-east.js
+python tools/make-tram-routes.py --eastern-edge /tmp/sofia-before-east.js --gtfs "$ARCHIVE"
+python tools/test-tram-generator.py
+node tools/audit-traffic-network.js
+```
+
+GTFS shapes TM8/TM652, TM32/TM31 and TM4/TM3 supply the eastern
+crossings for lines 20, 21 and 22. These simplified chords share the
+incoming bend. The parallel spacing and bend reservation are simulated.
+Reproduction gave identical output. Comparing Game.markTracks before
+and after found 14 changed cells, all already reserved by real roads.
+The audit now counts 166 rail stop events, 87 exact platform pairs,
+two nearby aliases and three unmatched Pirotska pairs. Projected
+road/rail segment pairs rose to 308, including 13 underground.
+
+In four 300 s calendar runs (0, 1, 5170, 8099), the first paired-track
+trial had 15 sampled tram/tram contacts near the eastern bend. The
+reservation reduced these to zero. A shorter approach still had four
+and shortening both sides failed the opposing-tram test. The selected
+trial holds one direction outside the bend until the trailing cab clears.
+Staged Chromium views showed the two coaches passing on separate
+rails at San Stefano and waiting in turn at the bend. These scenes
+excluded road vehicles.
+
+| Four-run total | Before (priorityCost) | With eastern track (eastBlock) |
+|---|---:|---:|
+| Car delay, s | 28238.5 | 28039.9 |
+| Junctions cleared | 11213 | 11314 |
+| Ending queues | 107 | 102 |
+| Car/car overlap samples | 390 | 418 |
+| Car/bus | 190 | 203 |
+| Bus/bus | 45 | 44 |
+| Car/tram | 718 | 746 |
+| Bus/tram | 34 | 35 |
+| Tram/tram | 265 | 225 |
+| Off-road car and bus samples | 0 | 0 |
+
+Road conflicts remain open, including the junction near (80.4,31.7).
+The longer routes change fleet timing elsewhere. These results do not
+establish collision-free operation or phase readiness.

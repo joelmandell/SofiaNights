@@ -102,6 +102,12 @@ const Drivers = (() => {
                     a, b, dx: dx / len, dy: dy / len, len,
                     lanes: Math.max(1, Math.min(4, Math.ceil((r.l || 2) / ((r.o || r.r) ? 1 : 2)))),
                     round: !!r.r, one: !!r.o, name: r.n || '', road: r };
+        // The San Stefano westbound tracks occupy the inside strip.
+        // Keep one through queue across the change in mapped lane count.
+        if(e.one&&(e.sourceWayId==='769475704'||e.sourceWayId==='1083608012')){
+          e.railOffset=.27;
+          e.lanes=1;
+        }
         if(e.one&&e.lanes===1&&StreetGeometry.width(r)>=.94&&
            Math.min(a.x,b.x)<75.34&&Math.max(a.x,b.x)>65.08&&Math.abs(e.dx)>.98&&
            !e.round&&!StreetGeometry.underground(r)&&typeof RailGeometry!=='undefined'&&RailGeometry.nearest){

@@ -92,29 +92,64 @@ def rdp(points, eps):
     return left[:-1] + right
 
 
-def clip(points):
-    """Keep the run of points that passes near the board (with a margin)."""
-    keep = []
-    for p in points:
-        x, y = p
-        near = -MARGIN <= x <= GRID + MARGIN and -MARGIN <= y <= GRID + MARGIN
-        keep.append((p, near))
-    runs, cur = [], []
-    for p, near in keep:
-        if near:
-            if not cur and runs and p == runs[-1][-1]:
-                pass
-            cur.append(p)
-        else:
-            if len(cur) > 1:
-                runs.append(cur)
-            cur = []
-    if len(cur) > 1:
-        runs.append(cur)
-    if not runs:
+def clip_runs(points):
+    """Clip segments before simplification, retaining disconnected visits."""
+    runs, run = [], []
+    low, high = -MARGIN, GRID + MARGIN
+    for a, b in zip(points, points[1:]):
+        if a == b:
+            continue
+        start, end = 0.0, 1.0
+        for x, y in zip(a, b):
+            if x == y:
+                if not low <= x <= high:
+                    end = -1
+                continue
+            t, u = (low-x)/(y-x), (high-x)/(y-x)
+            start, end = max(start, min(t, u)), min(end, max(t, u))
+        if start < end:
+            def at(t):
+                return tuple(x + t*(y-x) for x, y in zip(a, b))
+            if not run:
+                run = [at(start)]
+            run.append(at(end))
+        if end < 1 or start >= end:
+            if run:
+                runs.append(run)
+            run = []
+    if run:
+        runs.append(run)
+    return runs
+
+
+def select_paths(shapes):
+    """Retain every run of a selected shape as a separate polyline."""
+    candidates = []
+    for shape in shapes:
+        runs = [snap(rdp(run, .06)) for run in clip_runs(shape)]
+        runs = [run for run in runs if len(run) > 1 and length(run) > 0]
+        if sum(map(length, runs)) >= 4:
+            candidates.append(runs)
+    candidates.sort(key=lambda runs: sum(map(length, runs)), reverse=True)
+    if not candidates:
         return []
-    # the longest run is the part of the line that crosses the city centre
-    return max(runs, key=lambda r: sum(math.dist(r[i], r[i + 1]) for i in range(len(r) - 1)))
+    first = candidates[0]
+    for runs in candidates[1:]:
+        if sum(map(length, runs)) < sum(map(length, first)) * .6:
+            break
+        if len(runs) == len(first) and all(
+                len(p) == len(q) and all(math.dist(a, b) < .4 for a, b in zip(p, reversed(q)))
+                for p, q in zip(runs, reversed(first))):
+            continue
+        extra = [p for p in runs if p not in first]
+        if not extra:
+            continue
+        if all(any(len(p) > 2 and all(min(math.dist(a, b) for b in q) < .3
+                                     for a in p[::4] + [p[-1]]) for q in first)
+               for p in extra):
+            continue
+        return first + extra
+    return first
 
 
 def snap(points):
@@ -168,13 +203,65 @@ def western_edge(base, archive):
     write_routes(routes, None, f"   Western boundary only: TM218/TM1762/TM1761/TM85, GTFS SHA-256 {digest}\n")
 
 
+def eastern_edge(base, archive):
+    """Recover the San Stefano approaches using directed GTFS segments."""
+    text = base.read_text(encoding="utf-8")
+    source = text.split("const TRAM_ROUTES = ", 1)[1].split(";\n", 1)[0]
+    routes = json.loads(re.sub(r'([,{])(id|num|name|color|paths|stops):', r'\1"\2":', source))
+    bindings = {"TM20": ("TM8", "TM652"), "TM56": ("TM32", "TM31"), "TM22": ("TM4", "TM3")}
+    shapes = {sid: [] for pair in bindings.values() for sid in pair}
+    with zipfile.ZipFile(archive) as z:
+        def rows(name):
+            with z.open(name + ".txt") as fh:
+                yield from csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig"))
+        trips = {(t["route_id"], t["shape_id"]) for t in rows("trips")}
+        for row in rows("shapes"):
+            sid = row["shape_id"]
+            if sid in shapes:
+                point = to_tile(float(row["shape_pt_lat"]), float(row["shape_pt_lon"]))
+                shapes[sid].append((int(row["shape_pt_sequence"]), point))
+    for rid, pair in bindings.items():
+        route, = [r for r in routes if r["id"] == rid]
+        for incoming, sid in enumerate(pair):
+            if (rid, sid) not in trips:
+                raise ValueError(f"{rid} no longer serves {sid}")
+            path, = [p for p in route["paths"] if math.dist(p[0 if incoming else -1], (80.75, 32)) < .3]
+            tip = path[0 if incoming else -1]
+            ordered = [point for _, point in sorted(shapes[sid], reverse=bool(incoming))]
+            index = min(range(len(ordered)), key=lambda i: math.dist(ordered[i], tip))
+            run = clip_runs(ordered[index:])[0]
+            if math.dist(run[0], tip) > .18 or run[-1][0] < GRID or any(
+                    not 31.7 < y < 34 for x, y in run):
+                raise ValueError(f"unmatched east edge {sid}")
+            a, b = next((a,b) for a,b in zip(run,run[1:]) if a[0] < GRID <= b[0])
+            y = a[1] + (b[1]-a[1])*(GRID-a[0])/(b[0]-a[0])
+            # All three incoming shapes share the same GTFS bend.
+            # Use its snapped vertex once so the rail index shares one edge.
+            if incoming:
+                bend = min(run, key=lambda p: math.dist(p, (81, 32)))
+                if snap([bend]) != [(81, 32)]:
+                    raise ValueError(f"unmatched bend {sid}")
+                path[0] = [81, 32]
+            path.insert(0 if incoming else len(path), [GRID, round(y, 3)])
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    prior = "".join(line for line in text.splitlines(True) if "GTFS SHA-256" in line)
+    write_routes(routes, None, prior + f"   Eastern boundary only: TM8/TM652/TM32/TM31/TM4/TM3, GTFS SHA-256 {digest}\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gtfs", help="a downloaded gtfs zip (default: fetch the feed)")
     ap.add_argument("--preview", help="write a preview svg here")
     ap.add_argument("--western-edge", type=pathlib.Path,
                     help="preserve bundled geometry and restore verified Macedonia Square crossings")
+    ap.add_argument("--eastern-edge", type=pathlib.Path,
+                    help="preserve bundled geometry and restore San Stefano crossings")
     args = ap.parse_args()
+    if args.eastern_edge:
+        if not args.gtfs or args.western_edge:
+            ap.error("--eastern-edge requires --gtfs and a single boundary")
+        eastern_edge(args.eastern_edge, pathlib.Path(args.gtfs))
+        return
     if args.western_edge:
         if not args.gtfs:
             ap.error("--western-edge requires --gtfs")
@@ -223,33 +310,11 @@ def main():
             stop_list.append({"n": s["stop_name"].strip(), "x": round(x, 2), "y": round(y, 2)})
 
         # every shape this route uses, longest first: the two directions
-        seen, cand = set(), []
-        for t in trips:
-            sid = t.get("shape_id")
-            if not sid or sid in seen or sid not in shapes:
-                continue
-            seen.add(sid)
-            pts = [to_tile(lat, lon) for lat, lon in shapes[sid]]
-            pts = clip(rdp(pts, 0.06))
-            if len(pts) < 2 or length(pts) < 4:
-                continue
-            cand.append(snap(pts))
-        if not cand:
+        shape_ids = dict.fromkeys(t.get("shape_id") for t in trips)
+        paths = select_paths([to_tile(lat, lon) for lat, lon in shapes[sid]]
+                             for sid in shape_ids if sid and sid in shapes)
+        if not paths:
             continue
-        cand.sort(key=length, reverse=True)
-        paths = [cand[0]]
-        for p in cand[1:]:
-            if length(p) < length(paths[0]) * 0.6:
-                continue
-            # a second direction that is not the same line backwards
-            rev = list(reversed(paths[0]))
-            if len(p) == len(rev) and all(math.dist(a, b) < 0.4 for a, b in zip(p, rev)):
-                continue
-            if len(p) > 2 and all(min(math.dist(a, b) for b in paths[0]) < 0.3 for a in p[::4]):
-                continue
-            paths.append(p)
-            if len(paths) == 2:
-                break
 
         routes.append({
             "id": r["route_id"],
@@ -262,7 +327,11 @@ def main():
 
     routes.sort(key=lambda r: (len(r["num"]), r["num"]))
 
-    write_routes(routes, args.preview)
+    provenance = ""
+    if args.gtfs:
+        digest = hashlib.sha256(pathlib.Path(args.gtfs).read_bytes()).hexdigest()
+        provenance = f"   GTFS SHA-256 {digest}\n"
+    write_routes(routes, args.preview, provenance)
 
 
 def write_routes(routes, preview, provenance=""):
