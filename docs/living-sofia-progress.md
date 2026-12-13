@@ -7736,3 +7736,13 @@ Chromium dist/mergeWestFinal/view.jpg. Isolated seed 5170 truck pair
 Next investigate Veslets 20310067 to 951274609 where seed 8099 car:16
 waits inside the path of TM56 at 159s in the isolated tram experiment,
 and the increase near (32,28). No phase signoff, main merge or release.
+
+### Veslets conditional diversion · 30ac147
+
+All 110 local contracts passed (dist/vesEast/contracts). Reviewed
+Chromium dist/vesEast/view.jpg, TM56 northbound and hatchback eastbound.
+Four 300s runs vesEastRun had 21 fewer car/tram samples, 19 fewer
+car/car and one more car/bus. Isolated car:16 conflicts 155–190s
+fell from 28 to zero. See phase-3-results.md. Next compare combined
+crossover, trailer and Veslets changes and trace bus N1/N3 at (32,28).
+Phase 3 open. No main integration or release.
