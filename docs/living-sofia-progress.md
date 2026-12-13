@@ -7978,3 +7978,12 @@ results. [GitHub summary](https://github.com/joelmandell/SofiaNights/issues/11#i
 The separate Dondukov trial remains uncommitted. The bus green-window
 retest passed locally. Car deadlock and route 200 at Vasil Levski
 still fail. No phase signoff or release.
+
+### Phase 3 — Opera crossing and service renewal
+79f03e8 resolved all three prior test failures. 110/110 contracts
+passed. Reviewed dist/operaActive/view.jpg (staged Chromium TM22
+and X43). Four 300s runs eliminated 224 local bus/tram samples.
+Citywide bus/tram 628 to 411, prolonged on-road waits 54 to 87.
+See phase-3-results.md. Next trace Vasil Levski downstream holds
+near (50,71) and (48,73), and split-signal queues. No phase signoff,
+main merge or APK.
