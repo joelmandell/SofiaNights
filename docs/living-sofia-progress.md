@@ -7499,3 +7499,15 @@ no longer appeared. Return holds reached 141s. Local contacts remained
 results in phase-3-results.md. Next investigate repeated line 1 contacts
 at (1.8,63.5) with TM27 and TM32 in seeds 1 and 5170 and N4 at (1.9,63.8).
 Phase 3 remains open, no main merge or release.
+
+### 2026-12-13 · Praga late-entry checkpoint
+
+4d8f95f. All 110 contracts passed in dist/pragaCoach/contracts. Reviewed
+dist/pragaCoach/view.jpg (N4 and TM27). Four 300s replays reduced local
+bus/tram overlap samples from 38 to zero. See phase-3-results.md for
+citywide tradeoffs. Additional --contacts=all runs for seeds 0 and 1
+matched the before and after totals. In dist/pragaCompare/after0.log,
+51 of the 73 additional bus/bus samples are line 1 5rnulw:1:1 at
+(0.155,61.829) against 7 1xxims1:0:0 at seconds 250–300. Investigate
+terminal occupancy and admission next. Seed 1 car/tram increases cluster
+around (6,39–41), including car:124 with TM32 and TM30. Phase 3 open.
