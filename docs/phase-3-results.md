@@ -1499,3 +1499,26 @@ Car/car 445 to 473, car/bus 1049 to 1063, bus/bus 971 to 967,
 car/tram 3475 to 3459, bus/tram 605 to 603, tram/tram 3068 to 3053.
 No off-road samples. Seed 5170 now has 20 samples of car:112 against
 westbound route 200 at the Dondukov fork. Inspect the following gap.
+
+### Following a coach across a bend
+
+The incoming tangent on 554835481 segment 1 reverse missed a
+stopped westbound bus on segment 0. Check the planned outgoing lane
+before the follower changes segments at a gentle non-junction bend.
+Use arc distance to the coach and the follower's outgoing offset.
+The new node tools/test-junction-exit.js case failed with the original
+incoming-only test. It checks clearance every .05s, queueing on the
+incoming segment and resumed motion after the bus departs. Reviewed
+nine Chromium frames in dist/followBend/view.jpg. The staged truck
+used the box truck visual with semi dimensions and stopped at s=.925
+on the .959-tile incoming segment before following the departing bus.
+
+Run node tools/replay-traffic.js 300 SEED --contacts=all --all-waits
+for 0,1,5170,8099. From trailerRoom to followBend, the 20 seed 5170
+and 17 seed 0 truck/coach samples at rounded (34,28) fell to zero.
+There is still a separate contact at 199s near (35,28) in seed 5170.
+Citywide car/bus 1063 to 1018 and bus/bus 967 to 968, other pair
+counts unchanged. Long-held trips 60, combined long holds 5399.70s,
+departures 1473 and zero off-road samples unchanged. Junctions cleared
+8832 to 8833. The next largest repeated car/coach contact is a taxi
+beside route 79 in seed 1 at (86,20).

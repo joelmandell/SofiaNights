@@ -417,3 +417,25 @@ for(let i=0;i<530;i++){
 assert(held>20,'missing simultaneous signal hold');
 assert(b.s>25&&!b.retired,'route 200 failed to clear after truck');
 `)(assert);
+
+// Dondukov bends into a stationary coach queue. The incoming tangent
+// misses the bus until the front of a long vehicle is already inside it.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const edge=i=>edges.find(e=>e.id==='osm:554835481:segment:'+i+':reverse');
+const e=edge(1),next=edge(0),c=Drivers.fleet[0];
+const b=Drivers.buses.find(b=>b.r.id==='200:shape:8ehxjl');
+Drivers.fleet.splice(0,Drivers.fleet.length,c);Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(c,{kind:'semi',e,next,s:.25,v:.61,speed:.61,lane:0,off:laneOffset(e,0,'semi').off,
+ chosen:true,prev:null,routeEdges:[next],goal:next.b});
+Object.assign(b,{s:54.822,wait:8,bay:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+let queued=false;
+for(let i=0;i<200;i++){
+ Drivers.update(.05,{g:{vt:206.5+i*.05},nearPeds:()=>[],networkTrams:[]});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),b.kind,Drivers.placeBus(b)), 'semi clipped the coach on the bend');
+ if(i===80){assert(c.e===e&&c.s>.5&&c.waitReason==='queue');queued=true;b.wait=0;}
+}
+assert(queued&&c.e!==e&&b.s>55,'queue failed to move after coach departure');
+`)(assert);

@@ -2104,6 +2104,19 @@ const Drivers = (() => {
           const turnAcross=beforeLine&&c.next&&e.b.junction&&e.dx*c.next.dy-e.dy*c.next.dx>.35&&
             remain-along<VehicleGeometry.size(q.kind).l+.1&&remain-along>0&&
             dy*e.dx-dx*e.dy>0&&cross<width+.015&&q.actor.waitReason;
+          // On a bend the incoming tangent can miss a coach queued on
+          // the continuation. Measure the gap along the outgoing lane
+          // before the follower crosses the segment boundary.
+          const out=c.next;
+          if(out&&!e.b.junction&&remain<1&&e.dx*out.dx+e.dy*out.dy>.85&&
+             cross>=width+.01&&followsSameDirection(q.p,out.dx,out.dy)){
+            const x=q.p.x-e.b.x,y=q.p.y-e.b.y,ahead=x*out.dx+y*out.dy;
+            const lateral=y*out.dx-x*out.dy-laneOffset(out,c.lane,c.kind).off;
+            if(ahead>0&&ahead<=out.len&&Math.abs(lateral)<width+.01){
+              room=Math.min(room,Math.max(0,remain+ahead-gapFor(c.kind,q.kind)));
+              c.waitReason='queue';
+            }
+          }
           if(along>0&&along<1.6&&(turnAcross||cross<width+.01)){
             room=Math.min(room,Math.max(0,along-gapFor(c.kind,'bus')));c.waitReason='queue';
           }
