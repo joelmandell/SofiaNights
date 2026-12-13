@@ -7893,3 +7893,11 @@ in dist/northSafe/contracts pending. No main integration or release.
 and junction throughput fell by 14. See phase-3-results.md. Remaining
 work includes the southern taper, coach appearance and wider traffic
 conflicts. Phase 3 open, development branch only.
+
+### Southern join · 66447bb
+
+110/110 local contracts passed. Reviewed dist/southJoin/view.jpg.
+Four 300s replays removed 12 local tram contacts but added two
+long bus waits. See phase-3-results.md. Next investigate N2 near
+(27.36,26.14) in dist/corridor/southJoin-1.json at 189.55s.
+Phase 3 remains open on the development branch. No release.
