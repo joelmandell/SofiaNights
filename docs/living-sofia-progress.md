@@ -8134,3 +8134,7 @@ All 111 Node contracts passed under dist/stopView/contracts. Chromium test-trans
 ### Interim beta 19 preparation
 
 Android code 73 packages the stop inspector and traffic changes through 0c28220. Publication pending Actions verification.
+
+### Phase 3 observation confidence
+
+7af1b59 preserves the timestamp of the last trusted position across repeated rejected jumps. Held vehicles are excluded from fresh counts and their tram rows suppress predictions. This change follows the beta 19 source snapshot. All 111 Node contracts passed. The transport layout and visual scripts passed on rerun after an interrupted browser command. Inspected staged English and Bulgarian held-position dialogs in Chromium at 390 × 844 (dist/heldLive). No real-feed or device validation for this change. Traffic overlap and queue work remains open.
