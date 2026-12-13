@@ -8176,3 +8176,7 @@ Four scheduled 300s replays (0, 1, 5170, 8099) queueFinal to priorityCost reduce
 ### Interim beta 20
 
 Prepared versionCode 74 from 1962795 with held transit reporting, congestion routing and junction changes. Publication pending signed workflow verification.
+
+### Phase 3 slow live arrivals
+
+85e41fa removes the 2 m/s minimum and withholds estimates for stopped or missing-speed reports. All 111 Node contracts and both Chromium transit checks passed. Inspected English and Bulgarian 320px stop panels in dist/etaConfidence/check.jpg. Speed cases used synthetic data. This change follows beta 20.
