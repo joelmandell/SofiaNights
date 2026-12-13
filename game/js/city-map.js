@@ -1,7 +1,17 @@
 'use strict';
 // Static, offline network overview. Coordinates are metres from City Garden.
 const CityMap=(()=>{
-  let loading,exteriors,timetable;
+  let loading,exteriors,timetable,shorelines;
+  function loadWater(){
+    if(!shorelines)shorelines=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='js/outer-water-data.js';
+      script.onload=()=>resolve(SofiaOuterWater);
+      script.onerror=()=>{shorelines=null;reject(new Error('outer-water-data'));};
+      document.head.appendChild(script);
+    });
+    return shorelines;
+  }
   function loadTimetable(){
     if(!timetable)timetable=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
@@ -34,7 +44,8 @@ const CityMap=(()=>{
     return loading;
   }
   async function loadWorld(){
-    const [data,buildings,table]=await Promise.all([load(),loadExteriors(),loadTimetable()]);
+    const [data,buildings,table,water]=await Promise.all([load(),loadExteriors(),loadTimetable(),loadWater()]);
+    data.water=water;
     data.buildings=buildings;
     data.timetable=table;
     return data;
@@ -50,7 +61,7 @@ const CityMap=(()=>{
     const canvas=document.querySelector('#modal-root .modal-back:last-child .city-view');
     const bar=canvas.previousElementSibling,select=bar.querySelector('select');
     let data;
-    try{data=await load();}catch{bar.textContent=T('city_failed');return;}
+    try{[data]=await Promise.all([load(),loadWater()]);}catch{bar.textContent=T('city_failed');return;}
     if(!canvas.isConnected)return;
     const g=canvas.getContext('2d');
     let x=0,y=0,span=20000,drag,frame;
@@ -65,6 +76,20 @@ const CityMap=(()=>{
         g.moveTo(X(p[i]),Y(p[i+1]));
         for(i+=2;i<p.length;i+=2)g.lineTo(X(p[i]),Y(p[i+1]));
       }
+      g.beginPath();
+      const halfHeight=h/(2*k);
+      for(let i=Math.floor((x-span/2)/600);i<=Math.floor((x+span/2)/600);i++)
+        for(let j=Math.floor((y-halfHeight)/600);j<=Math.floor((y+halfHeight)/600);j++){
+          const cell=SofiaOuterWater[(i+2)+','+(j+2)];
+          if(!cell)continue;
+          for(let n=0;n<cell.length;n+=6){
+            g.moveTo(X(cell[n]),Y(cell[n+1]));
+            g.lineTo(X(cell[n+2]),Y(cell[n+3]));
+            g.lineTo(X(cell[n+4]),Y(cell[n+5]));
+            g.closePath();
+          }
+        }
+      g.fillStyle='#267493';g.fill();
       g.beginPath();
       for(const p of data.roads){
         if(!p[0]&&span>6500)continue;

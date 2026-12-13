@@ -2919,6 +2919,12 @@ const Sofia3D = (() => {
         const x0=Math.max(OuterStreets.min,x),z0=Math.max(OuterStreets.min,z);
         const x1=Math.min(OuterStreets.max,x+OuterStreets.side),z1=Math.min(OuterStreets.max,z+OuterStreets.side);
         quad([x0,0,z0],[x0,0,z1],[x1,0,z1],[x1,0,z0],[0,1,0],GROUND.grass);
+        const water=outerNetwork.water[key];
+        if(water){
+          const color=rgb('#4188a2'),scale=WorldScale.metresPerTile;
+          const point=i=>[48+water[i]/scale,.008,48+water[i+1]/scale];
+          for(let n=0;n<water.length;n+=6)tri(point(n),point(n+2),point(n+4),[0,1,0],color);
+        }
         const asphalt=rgb('#555862'),paving=rgb('#b9b7ac'),mark=rgb('#e5dfce'),rail=rgb('#646572');
         for(let i=0;i<segments.length;i+=5){
           const kind=segments[i],a=segments[i+1],b=segments[i+2],dx=segments[i+3]-a,dz=segments[i+4]-b;

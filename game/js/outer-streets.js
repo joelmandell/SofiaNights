@@ -109,10 +109,32 @@ const OuterStreets=(()=>{
       }
       return best;
     }
-    function clearDisc(x,y,r){
-      return Math.min(x,y)>=min+r&&Math.max(x,y)<=max-r&&!wallAt(x,y,r);
+    const water=data.water||{};
+    function waterAt(x,y,r){
+      const scale=WorldScale.metresPerTile;
+      const px=(x-48)*scale,py=(y-48)*scale,rr=(r*scale)**2;
+      for(let i=Math.floor((x-r)/side);i<=Math.floor((x+r)/side);i++)
+        for(let j=Math.floor((y-r)/side);j<=Math.floor((y+r)/side);j++){
+          const cell=water[key(i,j)];
+          if(!cell)continue;
+          for(let n=0;n<cell.length;n+=6){
+            let inside=true;
+            for(let u=n;u<n+6;u+=2){
+              const v=u===n+4?n:u+2;
+              const a=px-cell[u],b=py-cell[u+1],dx=cell[v]-cell[u],dy=cell[v+1]-cell[u+1];
+              if(dx*b-dy*a>0)inside=false;
+              const t=Math.max(0,Math.min(1,(a*dx+b*dy)/(dx*dx+dy*dy)));
+              if((a-t*dx)**2+(b-t*dy)**2<=rr)return true;
+            }
+            if(inside)return true;
+          }
+        }
+      return false;
     }
-    return {nearby,wallAt,onRoad,matchRoad,buildings,clearDisc};
+    function clearDisc(x,y,r){
+      return Math.min(x,y)>=min+r&&Math.max(x,y)<=max-r&&!waterAt(x,y,r)&&!wallAt(x,y,r);
+    }
+    return {nearby,wallAt,onRoad,matchRoad,buildings,clearDisc,water,waterAt};
 
   }
   const width=kind=>[.12,.21,.29,.08][kind];
