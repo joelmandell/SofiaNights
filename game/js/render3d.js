@@ -84,13 +84,16 @@ const Sofia3D = (() => {
     uniform mat4 uMVP; uniform mat4 uLightVP;
     uniform vec3 uSun; uniform vec3 uSunCol;
     uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uEye; uniform float uFlat;
-    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
+    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat; varying float vPane;
     varying vec4 vLight; varying vec3 vNrm;
     void main() {
       vec3 n = normalize(aNrm);
       float d = max(dot(n, uSun), 0.0);
       vec3 amb = mix(uGround, uSky, n.y * 0.5 + 0.5);
       vCol = mix(aCol * (amb + uSunCol * d), aCol, uFlat);
+      // Classify cool glazing before the sun and night tints change its hue.
+      vPane = step(.045, aCol.b-aCol.r) * step(aCol.r,aCol.g) *
+              step(aCol.b,.52) * (1.0-step(.08,abs(n.y)));
       vEm = aEm; vPos = aPos; vFlat = uFlat; vNrm = n;
       vLight = uLightVP * vec4(aPos, 1.0);
       gl_Position = uMVP * vec4(aPos, 1.0);
@@ -138,7 +141,7 @@ const Sofia3D = (() => {
        losing anything else */
     uniform sampler2D uBrick; uniform sampler2D uStone; uniform sampler2D uTile;
     uniform float uBump;
-    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat;
+    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat; varying float vPane;
     varying vec4 vLight; varying vec3 vNrm;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float unpack(vec4 c) {
@@ -235,9 +238,11 @@ const Sofia3D = (() => {
          sensible tangent frame, and a pattern wrapped round one reads as
          stripes rather than as material. The ground is left alone too — it
          has its own grain, and it covers half the screen */
+      float rangeToEye = length(vPos-uEye);
+      bool pane = vPane > .99 && uActor < .5 && vFlat < .5;
       float axial = max(max(abs(n.x), abs(n.z)), abs(n.y));
-      if (uBump > 0.5 && vFlat < 0.5 && up < .86) {
-        float relief = smoothstep(46.0, 15.0, length(vPos - uEye)) * smoothstep(.97, .995, axial);
+      if (uBump > 0.5 && vFlat < 0.5 && uActor < .5 && !pane && up < .96) {
+        float relief = (1.0-smoothstep(15.0,46.0,rangeToEye)) * max(smoothstep(.97,.995, axial), 1.0-smoothstep(.02,.08,abs(n.y)));
         if (relief > .01) {
           vec3 t, b; vec2 uv;
           frame(n, vPos, t, b, uv);
@@ -266,11 +271,33 @@ const Sofia3D = (() => {
           c *= 1.0 - cav * .42 * relief * clamp(k * 1.4, 0.0, 1.0);
         }
       }
-      vec3 H = normalize(uSun + nn);
+      // View-dependent highlights. The normal is used for the dot product,
+      // not as a substitute for the eye vector in the half direction.
+      vec3 H = normalize(uSun + V);
       float spec = pow(max(dot(nn, H), 0.0), 42.0) * (0.22 + em * 0.55);
       c += vec3(1.0, .95, .86) * spec * sh * (1.0 - vFlat) * (1.0 - uNight * .7);
       float rim = pow(1.0 - max(dot(nn, V), 0.0), 3.0);
       c += uFogCol * rim * 0.12 * (1.0 - vFlat);
+      if (pane) {
+        vec3 ray = reflect(-V,n);
+        float sky = smoothstep(-.19,.24,ray.y);
+        vec3 horizon = mix(vec3(.12,.16,.19),uFogCol,sky);
+        vec3 reflection = mix(horizon,vec3(.27,.53,.78),smoothstep(.05,.8,ray.y));
+        reflection *= 1.0-.82*uNight;
+        c = mix(c,reflection,(.24+.52*rim)*(1.0-.75*min(em,1.0)*uNight));
+        c += uSunCol * pow(max(dot(ray,uSun),0.0),96.0)*sh*.65;
+      }
+      if (uActor < .5 && vFlat < .5 && !pane) {
+        // Soft contact shading at the foot of walls. Keep lamps luminous.
+        c *= 1.0-.24*(1.0-smoothstep(.03,.24,vPos.y))*(1.0-abs(n.y))*(1.0-min(em,1.0));
+        if (uBump > .5 && up > .98 && vPos.y < .05 && rangeToEye < 26.0) {
+          // Independent scales in the stone normal map's spare alpha channel.
+          vec2 uv = vPos.xz;
+          float grit = texture2D(uStone,uv*.84).a-.625;
+          float patch = texture2D(uStone,mat2(.14,.08,-.08,.14)*uv).a-.625;
+          c *= 1.0 + (.45*grit+.30*patch)*(1.0-smoothstep(8.0,26.0,rangeToEye));
+        }
+      }
       /* weather on the surfaces: a wet street is darker and slicker, snow lies
          on whatever faces the sky, and roofs hold it long after the flakes
          stop. uSnow follows the board's own snow depth, so the two views agree
@@ -289,7 +316,7 @@ const Sofia3D = (() => {
         snowC *= 1.0 + (g - .5) * .07;
         c = mix(c, snowC, cover);
       }
-      float fog = clamp((length(vPos - uEye) - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
+      float fog = clamp((rangeToEye - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
       gl_FragColor = vec4(mix(c, uFogCol, fog), uActor > 0.5 ? uAlpha : 1.0);
     }`;
 
@@ -360,7 +387,8 @@ const Sofia3D = (() => {
         img.data[o] = (nx / l * .5 + .5) * 255;
         img.data[o + 1] = (ny / l * .5 + .5) * 255;
         img.data[o + 2] = (nz / l * .5 + .5) * 255;
-        img.data[o + 3] = 255;
+        img.data[o + 3] = kind==='stone' ?
+          64+96*hash(x,y)+60*vnoise(x/S,y/S,32)+35*vnoise(x/S,y/S,7) : 255;
       }
     }
     ctx.putImageData(img, 0, 0);
