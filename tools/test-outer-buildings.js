@@ -40,3 +40,23 @@ assert.equal(brassVertices(stack),6);
 assert.equal(brassVertices(emit(house)),0);
 assert.equal(brassVertices(emit(house,false)),0);
 console.log('Exterior roof, courtyard, facade LOD and trim contracts passed');
+
+// Near-only meadow geometry must be stable across redraws and absent
+// from roads, walls and water. No runtime random stream is consumed.
+const grass=Function('OuterStreets','let out;'+section('  const rgb =','  const shade =')+
+ section('  function tri(a,','  function box(')+section('  function outerMeadow(','  function outerBuilding(')+
+ ';return network=>{out=[];outerMeadow(-2,-2,network);return out}')({width:()=>.3});
+const ground={nearby:(x,z,r,visit)=>visit(null,0,0,[1,-4,-2,0,-2]),clearDisc:(x,z,r)=>x+r< -1};
+const blades=grass(ground);
+assert(blades.length>0&&blades.length<=96*14*30);
+assert.deepEqual(blades,grass(ground));
+assert.deepEqual(grass({...ground,clearDisc:()=>false}),[]);
+for(let i=0;i<blades.length;i+=10){
+ assert(blades[i]< -1&&Math.abs(blades[i+2]+2)>.365);
+ assert(blades[i+1]>=0&&blades[i+1]<=.034);
+}
+const clay=rgbHex=>[1,3,5].map(i=>parseInt(rgbHex.slice(i,i+2),16)/255);
+const containsColor=(mesh,color)=>mesh.some((v,i)=>i%10===6&&color.every((c,j)=>mesh[i+j]===c));
+assert(containsColor(stack,clay('#a45637')));
+assert(!containsColor(emit(house),clay('#a45637')));
+assert(stack.some((v,i)=>i%10===9&&v>1));

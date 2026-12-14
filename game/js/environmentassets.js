@@ -122,10 +122,21 @@ const SofiaEnvironment=(()=>{
        Math.cos(a)*reach,tipY,Math.sin(a)*reach,.019,.0028,'#795b43');
     }
    }else{
-    add('sphere',0,h*.78,0,r,c1,near?10:5,near?6:3);
-    if(near)for(let i=0;i<lobes;i++){
-     const a=i*6.283/lobes+plants[kind].indexOf(p)*.2;
-     add('sphere',Math.cos(a)*r*.47,h*.72+(i%2)*r*.18,Math.sin(a)*r*.47,r*.61,i%2?c2:c1,8,5);
+    if(!near)add('sphere',0,h*.78,0,r,c1,5,3);
+    else{
+     // Open the crown around a forked trunk. Stagger the outer sprays
+     // so a rotation exposes branches instead of a single smooth ball.
+     const phase=plants[kind].indexOf(p)*.71;
+     const shade=blend(c1,'#243828',.35);
+     add('sphere',0,h*.76,0,r*.69,shade,7,4);
+     for(let i=0;i<lobes+2;i++){
+      const a=i*2.39996+phase,x=Math.cos(a)*r,z=Math.sin(a)*r;
+      const level=h*.69+r*(i%3)*.10;
+      add('branch',0,h*(.30+i*.036),0,x*.58,level,z*.58,.023,.007,'#634934');
+      add('sphere',x*.58,level,z*.58,r*(.42+.035*(i%3)),i%2?c1:shade,6,3);
+      add('sphere',x*.64,level+r*.25,z*.64,r*.32,i%3?c2:c1,5,3);
+     }
+     add('sphere',.12*r,h*.78+r*.51,-.08*r,r*.54,c2,7,4);
     }
    }
   }

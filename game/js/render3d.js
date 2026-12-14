@@ -264,6 +264,10 @@ const Sofia3D = (() => {
           if (up > .55) {
             vec4 clay = texture2D(uTile, uv);
             nmv = clay.xyz * 2.0 - 1.0; k = .6;
+            // Variation between fired clay courses, anchored to roof space.
+            vec2 course = floor(uv*vec2(4.0,5.0));
+            float firing = hash(course)-.5;
+            c *= 1.0+vec3(.30,.19,.12)*firing*relief*(1.0-smoothstep(3.0,12.0,rangeToEye));
             // Keep the baked joint shadows legible under diffuse light.
             c *= 1.0 + (clay.a - .68) * relief;
           } else if (vCol.r - vCol.g > .10) {
@@ -308,7 +312,13 @@ const Sofia3D = (() => {
         // Broken bands of reflected sky above the neighbouring roofline.
         float veil = smoothstep(.015,.16,ray.y)*(1.0-smoothstep(.22,.6,ray.y));
         reflection += vec3(.14,.125,.095)*veil*nearGlass;
+        // Break the reflected skyline into narrow, warm window bands.
+        float row = floor(ray.y*97.0);
+        float slit = smoothstep(.12,.25,fract(az*5.0))*(1.0-smoothstep(.64,.83,fract(az*5.0)));
+        float light = step(.68,hash(vec2(floor(az*5.0),row)))*slit;
         reflection *= 1.0-.82*uNight;
+        reflection += vec3(.52,.32,.13)*light*silhouette*nearGlass*uNight
+                    * (1.0-smoothstep(.22,.55,abs(ray.y)));
         c = mix(c,reflection,(.24+.52*rim+.17*nearGlass)*(1.0-.75*min(em,1.0)*uNight));
         c += uSunCol * pow(max(dot(ray,uSun),0.0),96.0)*sh*.65;
       }
@@ -328,9 +338,26 @@ const Sofia3D = (() => {
             float chips = texture2D(uStone,uv*6.4).a-.625;
             c *= 1.0+(.82*chips+.42*patch)*(1.0-smoothstep(2.0,9.0,rangeToEye));
           }
+          // Interlocking paving joints with a sunward bevel, fading to
+          // the district material before the grout becomes subpixel.
+          if (abs(vPos.y-.014)<.001 && grass<.01) {
+            vec2 tile = uv*vec2(16.0,24.0);
+            tile.x += .5*mod(floor(tile.y),2.0);
+            vec2 f = fract(tile);
+            float joint = min(min(f.x,1.0-f.x),min(f.y,1.0-f.y));
+            float edge = 1.0-smoothstep(.015,.073,joint);
+            float light = smoothstep(.0,.065,min(f.x,f.y))*(1.0-smoothstep(.065,.14,joint));
+            float nearPaving = 1.0-smoothstep(2.0,6.0,rangeToEye);
+            c *= 1.0+nearPaving*(.095*(hash(floor(tile))-.5)-.28*edge+.09*light);
+          }
           // Sun-bleached patches break up the repeating turf at walking height.
           if (grass > .01) {
             float turf = texture2D(uStone,uv*2.7).a-.625;
+            // Broad lawn colour variation follows a different axis
+            // from the fine grain so repeats do not form a checkerboard.
+            float meadow = texture2D(uStone,mat2(.055,.032,-.032,.055)*uv).a;
+            float cool = smoothstep(.49,.74,meadow+.4*turf);
+            c *= mix(vec3(1.13,1.04,.85),vec3(.61,.79,.83),cool);
             // Ochre tips and deep green hollows share one stationary field.
             float straw = smoothstep(.02,.17,turf+patch*.65);
             c *= mix(vec3(.86,.95,.89),vec3(1.44,1.09,.73),straw)*grass*closeGround
@@ -569,12 +596,31 @@ const Sofia3D = (() => {
         vec3 cc = mix(vec3(.62, .67, .74), vec3(1.0, .96, .89), lit) * (1.0 - uNight * .70);
         c = mix(c, cc, clamp(m, 0.0, .95));
       }
+      // Distant cloud banks retain a shaded underside at street level.
+      if (dir.y>.006 && uCloud>.01) {
+        vec2 drift = vec2(uTime*.005,uTime*.002);
+        float bank = fbm(dir.xz*4.8 + vec2(dir.y*6.0,dir.y*3.0) + drift);
+        float crest = .025 + .24*smoothstep(.39,.79,bank);
+        float body = smoothstep(.008,.045,dir.y)*(1.0-smoothstep(crest-.04,crest,dir.y));
+        vec3 tone = mix(vec3(.39,.47,.59),vec3(.98,.92,.82),smoothstep(.0,.13,dir.y)+.16*sd);
+        c = mix(c,tone*(1.0-.84*uNight),body*uCloud*.67);
+      }
       // Low sun colours the horizon most strongly towards the light.
       float dusk = above*(1.0-smoothstep(.04,.40,uSunDir.y));
       c += vec3(.32,.115,.028)*dusk*(.25+.75*sd*sd)*(1.0-smoothstep(.0,.4,abs(dir.y)));
       /* Sofia lights its own cloud base: a warm band over the roofs */
       float band = (1.0 - smoothstep(0.0, .34, abs(dir.y))) * uNight;
       c += vec3(1.0, .70, .38) * band * .16;
+      // Layered horizon haze. Distant ridge silhouettes stay fixed to
+      // the southern azimuth as the player turns toward Vitosha.
+      float south = smoothstep(.24,.91,dir.z);
+      if (south>.0 && dir.y<.24) {
+        float a = dir.x*6.0;
+        float ridge = .032+.084*noise(vec2(a,1.3))+.026*noise(vec2(a*4.0,1.1));
+        float bank = 1.0-smoothstep(ridge-.003,ridge+.003,dir.y);
+        float foot = 1.0-smoothstep(.015,.095,dir.y);
+        c = mix(c,mix(vec3(.28,.39,.51),uLow,.38+.39*foot)*(1.0-.77*uNight),bank*south*.8);
+      }
       c += vec3(uFlash);
       gl_FragColor = vec4(c, 1.0);
     }`;
@@ -2971,6 +3017,40 @@ const Sofia3D = (() => {
   // Near-field trim is batched separately from the 24-tile terrain.
   // Keep the source polygon and floor count authoritative for every LOD.
   const outerTrim=new Map();
+  // Short ground cover has no collision volume. Generate it once per
+  // nearby four-tile group, independently of camera angle and game RNG.
+  function outerMeadow(x,z,network){
+    let state=(Math.imul(x,73856093)^Math.imul(z,19349663))>>>0;
+    const random=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
+    const colors=['#627d32','#35572b','#78943c','#95a352','#537337'].map(c=>rgb(c));
+    // Prefilter the neighboring chunks once for the complete group.
+    const roads=[];
+    network.nearby(x,z,2.6,(_key,_x,_z,list)=>{
+      for(let i=0;i<list.length;i+=5){
+        const ax=list[i+1],az=list[i+2],bx=list[i+3],bz=list[i+4];
+        if(Math.min(ax,bx)>x+2.6||Math.max(ax,bx)<x-2.6||
+           Math.min(az,bz)>z+2.6||Math.max(az,bz)<z-2.6)continue;
+        roads.push({ax,az,dx:bx-ax,dz:bz-az,r:OuterStreets.width(list[i])+.16});
+      }
+    });
+    for(let i=0;i<96;i++){
+      const a=x-1.9+random()*3.8,b=z-1.9+random()*3.8;
+      if(roads.some(({ax,az,dx,dz,r})=>{
+        const u=a-ax,v=b-az,t=Math.max(0,Math.min(1,(u*dx+v*dz)/(dx*dx+dz*dz)));
+        return (u-t*dx)**2+(v-t*dz)**2<r*r;
+      })||!network.clearDisc(a,b,.09))continue;
+      const h=.013+.021*random();
+      for(let j=0;j<14;j++){
+        const angle=j*2.4+i,dx=Math.cos(angle),dz=Math.sin(angle);
+        const r=random()*.046,u=a+dx*r,v=b+dz*r,w=.002+.003*random();
+        const y=h*(.55+.45*random()),col=colors[(i+j)%colors.length];
+        // Darker upright bases and a brighter sun-facing tip.
+        triN([u+dz*w,0,v-dx*w],[-dx*.8,.6,-dz*.8],
+          [u+dx*.017,y,v+dz*.017],[0,1,0],
+          [u-dz*w,0,v+dx*w],[-dx*.8,.6,-dz*.8],col);
+      }
+    }
+  }
   function outerBuilding(p,detail,trimOnly=false){
     const floors=p[0],h=floors*.125,points=[],seed=Math.abs(p[1]*31+p[2]);
     const paint=rgb(['#ecd6aa','#d9c7bc','#b8cbd0','#e3dfcc','#c6b7a3','#e6b39a','#c5cabb'][seed%7]);
@@ -3008,6 +3088,15 @@ const Sofia3D = (() => {
         }
       }else if(len>.13){
         ledge(0,1,h,.012,trim);
+        // Rolled metal gutter, lip and a folded downpipe at the return.
+        if(floors<=3&&len>.30){
+          face(0,1,h-.014,h-.006,.011,iron);
+          face(0,1,h-.009,h-.006,.013,shade(iron,1.52));
+          const u=.021/len,w=.006/len;
+          face(u-w,u,.012,h-.009,.009,shade(iron,.74));
+          face(u,u+w,.012,h-.009,.009,shade(iron,1.37));
+          for(const y of [.032,h-.036])face(u-w*1.3,u+w*1.3,y,y+.004,.011,base);
+        }
         if(floors>2)ledge(0,1,.124,.009,base);
       }
       if(!detail||len<=.13)continue;
@@ -3018,23 +3107,52 @@ const Sofia3D = (() => {
         const l=(n+.23)/count,r=(n+.77)/count,c=(l+r)/2;
         const y=floor*.125,b=y+(door?.004:.038),t=y+.097;
         if(!trimOnly){
+          // Warm apartments, cooler stairwells and unlit windows.
+          // Keep the coarse mesh and close trim on the same lighting seed.
           const glass=key%3===0?skyGlass:blueGlass;
-          face(l,r,b,t,.004,door?iron:lit?mix(glass,GLASS_LIT,.38):glass,lit&&!door?.38:0);
+          face(l,r,b,t,.004,door?iron:lit?mix(glass,GLASS_LIT,.38):glass,lit&&!door?(key%2?.83:.54):0);
           continue;
         }
         if(floor>=12)continue;
         if(door){
-          face(l+.004/len,r-.004/len,.038,.088,.007,rgb('#65818b'),.17);
+          face(l+.004/len,r-.004/len,.038,.074,.007,rgb('#576260'),.28);
           const jamb=.006/len;
           face(l-jamb,l,.004,.103,.011,trim);
           face(r,r+jamb,.004,.103,.011,trim);
           face(l-jamb,r+jamb,.094,.103,.011,trim);
           ledge(l-jamb,r+jamb,.009,.024,base);
           ledge(l-jamb,r+jamb,.105,.032,accent);
+          // A shallow porch, backlit fanlight and paired timber panels.
+          face(l+.004/len,r-.004/len,.078,.088,.008,rgb('#f6d69d'),.78);
+          face(l,r,.074,.078,.008,iron);
+          for(const u of [l,c]){
+            face(u+.003/len,u+(r-l)/2-.003/len,.012,.034,.008,rgb('#795139'));
+          }
+          face(l-jamb,r+jamb,.098,.101,.033,iron);
+          face(c-.009/len,c+.009/len,.089,.104,.034,iron);
+          face(c-.006/len,c+.006/len,.091,.101,.035,rgb('#ffe0a2'),1.25);
           // Brass pull on the right leaf, below the transom.
           face(r-.012/len,r-.009/len,.036,.053,.012,rgb('#d5b275'));
         }else{
+          // Return faces close the reveal between the glass and the
+          // front trim, catching light on one jamb and shading the other.
           if(floors<=3){
+            for(const u of [l,r]){
+              const side=u===l?1:-1;
+              quad(at(u,b,.004),at(u,t,.004),at(u,t,.008),at(u,b,.008),
+                [side*dx/len,0,side*dz/len],shade(paint,.66));
+            }
+            face(l,r,t-.004,t,.0085,shade(trim,.62));
+            if(floor>0&&key%3===0&&len/count>.13){
+              // Louvered timber shutters, clear of the sill and downpipe.
+              for(const u of [l-.147/count,r+.045/count]){
+                face(u,u+.102/count,b,t,.006,shade(accent,.68));
+                for(let j=0;j<4;j++){
+                  const y0=b+.004+j*.013;
+                  face(u,u+.102/count,y0,y0+.007,.008,accent);
+                }
+              }
+            }
             const w=Math.min(.005/len,.06/count);
             face(l-w,l,b,t,.008,trim);
             face(r,r+w,b,t,.008,trim);
@@ -3056,6 +3174,19 @@ const Sofia3D = (() => {
           }
           if(key%4===0&&floors>3)face(l,r,t-.021,t,.007,shade(trim,.76));
           ledge(l-.035/count,r+.035/count,b,.012,trim);
+          if(floors<=3&&key%3===1&&len/count>.14){
+            // A terracotta trough on the sill, with overlapping clusters
+            // of geraniums. All variation is fixed to the building bay.
+            const clay=rgb('#a45637'),leaf=rgb('#386032');
+            face(l,r,b,b+.012,.018,clay);
+            face(l,r,b+.009,b+.013,.019,shade(clay,1.34));
+            quad(at(l,b+.013,.008),at(r,b+.013,.008),at(r,b+.013,.018),at(l,b+.013,.018),[0,1,0],leaf);
+            for(let j=0;j<5;j++){
+              const u=l+(r-l)*(j+.5)/5,dy=b+.018+.003*((key+j)%3);
+              tri(at(u-.066/count,b+.01,.020),at(u,dy+.005,.015),at(u+.066/count,b+.01,.020),normal,shade(leaf,1+j%2*.48));
+              if(j%2===0)face(u-.025/count,u+.025/count,dy-.003,dy+.003,.021,key%2?rgb('#df4555'):rgb('#ffd3b8'));
+            }
+          }
         }
         face(c-.002/len,c+.002/len,b,t,.009,door?iron:trim);
         if(floor>0&&floors>=3&&n%3===seed%3&&count>=3){
@@ -3083,6 +3214,18 @@ const Sofia3D = (() => {
       const left=mid(a,d),right=mid(b,c),inset=Math.min(.38,span*.36/length(left,right));
       const u=mix(left,right,inset),v=mix(right,left,inset);
       if(trimOnly){
+        // Ridge caps have a narrow lit crest and two pitched flanks.
+        // Keep the cap narrow enough to sit over the two hips.
+        const axis=length(u,v);
+        if(axis>.08&&span>.17){
+          const dx=(v[0]-u[0])/axis,dz=(v[2]-u[2])/axis;
+          const ridge=(p,w,y)=>[p[0]-dz*w,p[1]+y,p[2]+dx*w];
+          for(const side of [-1,1]){
+            const a0=ridge(u,0,.009),b0=ridge(v,0,.009);
+            const a1=ridge(u,.012*side,.001),b1=ridge(v,.012*side,.001);
+            quad(a0,b0,b1,a1,[-dz*side*.6,.8,dx*side*.6],shade(roof,1.25));
+          }
+        }
         // Keep the entire stack inside the convex roof, including its cap.
         const center=mix(u,v,seed%2?.28:.72);
         const ring=(r,y)=>[[r,r],[-r,r],[-r,-r],[r,-r]].map(([x,z])=>[center[0]+x,y,center[2]+z]);
@@ -3194,6 +3337,24 @@ const Sofia3D = (() => {
         if(t.n)bind(t.buf,t.n);
       }
     });
+    // Bound the meadow workload to nine cached groups at walking height.
+    // Open lots need grass even in groups without any house meshes.
+    if(firstPerson()){
+      const cx=4*Math.floor(cam.tx/4)+2,cz=4*Math.floor(cam.tz/4)+2;
+      for(let x=cx-4;x<=cx+4;x+=4)for(let z=cz-4;z<=cz+4;z+=4){
+        if(OuterStreets.central(x,z))continue;
+        const id='grass|'+x+','+z;
+        trimKeys.add(id);
+        let t=outerTrim.get(id);
+        if(!t){
+          const saved=out;out=[];t={};
+          outerMeadow(x,z,outerNetwork);
+          if(out.length)uploadLayer(out,t,'v');else t.buf=null;
+          out=saved;outerTrim.set(id,t);
+        }
+        if(t.n)bind(t.buf,t.n);
+      }
+    }
     for(const [id,t] of outerTrim)if(!trimKeys.has(id)){
       gl.deleteBuffer(t.buf);outerTrim.delete(id);
     }
