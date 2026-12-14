@@ -8707,3 +8707,9 @@ b2469a1 added cab clearance through Garibaldi and 49dd1a0 added the missing stra
 0ed1f0b added a second reservation for trailers with rollback on denied entry. [Chromium turn](visual/traffic/botev-trailer.jpg). Junction exit, junction strips and bus rail lane passed. Five 480-second replays (dist/q33/prod) reduced contacts from 799 to 774. Seed 8099 lost all 36 samples on the connector but the truck waited upstream for 107.4 seconds. Seed 5170 gained 11 contacts. Pirotska remains open. NDK trial ndkb produced 742 samples but a waiting van still overlapped TM55 twice, so it remains experimental.
 
 Added the requested 50 visual iterations, bilingual onboard displays and audio, desktop ZIP builds and Android beta 28 to the outstanding scope. Keep phase completion and beta publication distinct.
+
+### Beta 28 candidate · December 14
+
+- 9b7d731 and cce63c2 cover [15 wardrobe passes](clothing-iterations.md) and [20 portrait adjustments](portrait-iterations.md). The portrait sheet reconstructs cumulative detail changes for inspection. Reviewed Blender and Chromium captures. The models retain solid hair and vertex-coloured skin. No claim of GTA parity.
+- ec219e2 retains projected stop names and uses the active run and direction for simulated tram announcements. Generated 86 offline Ogg files for 43 central labels. FFprobe durations 1.67–5.30 seconds. Chromium played bg-10 then en-10. English follows Bulgarian for English UI as an accessibility choice. Unconfirmed live and outer stops have no predicted names. Ride and street audio Node checks passed.
+- aa9a05c, 5547f40 and 1105e26 package four desktop targets. The Linux preview launched and preserved its save across relocation. Windows preview ZIP checked. Native final builds and release verification pending.
