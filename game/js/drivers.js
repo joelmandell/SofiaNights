@@ -450,6 +450,19 @@ const Drivers = (() => {
     // At Parensov a queue on either boulevard approach can block
     // the opposite feeder's turning sweep even after releasing its claim.
     if(e.b.x===53.85&&e.b.y===66.55&&!e.one)return body+.37;
+    // Long one-way approaches to a signal where the crossing road
+    // spans three lanes or the far side narrows into two. Keep the
+    // queue clear of both the turning lane and the through traffic.
+    if(!e.railOffset&&e.one&&e.b.signal&&e.len>2*body+1&&e.b.incoming.length===e.b.out.length&&
+       (e.lanes===1&&e.b.incoming.length===2&&e.b.incoming.some(q=>q.one&&q.lanes===3)||
+        e.lanes===3&&e.b.incoming.length===3&&e.b.incoming.every(q=>q===e||!q.one&&q.lanes===1))){
+      let width=0;
+      for(const q of e.b.incoming){
+        const sine=Math.abs(e.dx*q.dy-e.dy*q.dx);
+        if(sine>.7)width=Math.max(width,StreetGeometry.width(q.road)/2/sine);
+      }
+      if(width)return body+width+GAP+(e.lanes===3?.12:0);
+    }
     // Tsar Osvoboditel crosses at a skew. Northbound trucks need
     // additional clearance for the outer westbound lane.
     if(body>=.3&&e.b.x===68.66&&e.b.y===47.38)return body+(e.dy<-.95 ? .80 : .55);
@@ -2763,6 +2776,20 @@ const Drivers = (() => {
            the physical gap when a bus is ahead on the current approach. */
         const pose=place(c);
         for(const q of nearbyVehicles(pose.x+e.dx*.3,pose.y+e.dy*.3,.8,!!pose.underground)){
+          // Different mapped ways can run closer together than the
+          // two vehicle bodies. Follow the leading bumper across the
+          // split until the two lane centres have separated.
+          const peer=q.actor.e;
+          if(peer&&e.name&&e.name===peer.name&&peer!==e&&peer!==c.next&&peer!==c.prev&&peer.one&&e.one&&
+             e.dx*peer.dx+e.dy*peer.dy>.998&&followsSameDirection(q.p,e.dx,e.dy)){
+            const x=q.p.x-pose.x,y=q.p.y-pose.y;
+            const along=x*e.dx+y*e.dy,lateral=Math.abs(x*e.dy-y*e.dx);
+            const other=VehicleGeometry.size(q.kind);
+            const skew=Math.abs(Math.sin(q.p.ang-Math.atan2(e.dy,e.dx)));
+            if(along>0&&lateral<VehicleGeometry.size(c.kind).w+other.w+other.l*skew+.01){
+              room=Math.min(room,Math.max(0,along-gapFor(c.kind,q.kind)));
+            }
+          }
           if(q.actor===c||q.kind!=='bus'||!followsSameDirection(q.p,e.dx,e.dy))continue;
           const dx=q.p.x-pose.x,dy=q.p.y-pose.y,along=dx*e.dx+dy*e.dy,cross=Math.abs(-dx*e.dy+dy*e.dx);
           // A right turn from the inside lane swings across a parallel

@@ -324,3 +324,59 @@ for(const kind of ['hatch','van','semi'])for(const other of ['hatch','van','semi
 }
 assert.equal(checks,3636);
 `)(assert);
+// The Skobelev service lane and through lane run in parallel on
+// distinct OSM ways. A faster van must not pass through the taxi.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),cars=Drivers.fleet;
+cars.splice(2);Drivers.buses.length=0;
+function stage(c,id,kind,s,v){
+ const e=g.edges.find(e=>e.id===id);
+ Object.assign(c,{kind,e,s,v,speed:v,off:g.laneOffset(e,0,kind).off,lane:0,next:e.b.out[0],
+   chosen:true,prev:null,parking:null,distance:0,stuck:0,routeEdges:[e.b.out[0]]});
+}
+const [taxi,van]=cars;
+stage(taxi,'osm:415759689:segment:2:forward','taxi',.785,.575);
+stage(van,'osm:58789674:segment:0:forward','van',2.568,.701);
+Drivers.__indexVehicles();
+let low=1;
+for(let step=0;step<150;step++){
+ Drivers.update(.05,{nearPeds:()=>[],networkTrams:[]});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('taxi',Drivers.place(taxi),'van',Drivers.place(van),.015),
+   'overlap on Skobelev at '+step);
+ low=Math.min(low,van.speed);
+}
+assert(low<.6&&taxi.distance>4&&van.distance>4);
+`)(assert);
+// Sweep both Iskar approaches and the Vasil Levski through movement
+// past cars waiting for green. Sample the turn blend on both edges.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest();
+for(const id of ['157756030','672179288','651603536']){
+ const e=g.edges.find(e=>e.sourceWayId===id&&e.direction==='forward');
+ const poses=[];
+ for(const a of e.b.incoming)if(a!==e)for(const b of e.b.out){
+  if(b===a.twin||b===e.twin||!g.legalTurn(a,b,'van'))continue;
+  for(let lane=0;lane<a.lanes;lane++){
+   const off=g.laneOffset(a,lane,'van').off,exit=g.laneOffset(b,lane,'van');
+   for(let j=-60;j<=60;j++){
+    const s=j*.01;
+    if(s< -a.len||s>b.len)continue;
+    const c=s<0?{e:a,s:a.len+s,lane,off,next:b}:
+      {e:b,s,lane:exit.idx,off:exit.off,prev:a,prevOff:off};
+    poses.push(Drivers.place({...c,kind:'van'}));
+   }
+  }
+ }
+ assert(poses.length);
+ for(const kind of ['hatch','sedan','van','semi'])for(let lane=0;lane<e.lanes;lane++){
+  if(!g.allowed(e,kind))continue;
+  const next=e.b.out[0],off=g.laneOffset(e,lane,kind).off;
+  const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({kind,e,s,next,lane,off});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'van',q,.01),id+' lane '+lane+' '+kind);
+ }
+}
+`)(assert);
