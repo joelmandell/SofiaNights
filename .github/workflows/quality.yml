@@ -132,6 +132,8 @@ jobs:
           node tools/test-assets.js
           node tools/test-pedrig.js
           node tools/test-close-people.js
+          node tools/test-apartment.js
+          node tools/test-building-visits.js
           node tools/test-street-cars.js
           node tools/test-guard-typing.js
           node tools/test-stop-announcements.js
@@ -197,6 +199,8 @@ jobs:
           python tools/test-audio-rng-visual.py
           python tools/test-signal-emission-visual.py
           python tools/test-signal-housing-visual.py
+          python tools/test-apartment-visual.py
+          python tools/test-shop-visits-visual.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
