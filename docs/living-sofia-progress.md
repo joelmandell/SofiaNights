@@ -8421,3 +8421,7 @@ affe075 holds the southbound trolleybus reservation through the curved rail exit
 ### Street-level building materials and trim
 
 9518247 adds close entrance frames, steps, handles and low-rise transoms to outer buildings. Shared shading adds diffuse daylight fill, approximate reflected rooflines and tile color variation. Reviewed Chromium street views by day and night and daytime overview. See docs/visual/buildings/street-trim.png (old above, new below). Differences in glazing are subtle. All 123 Node contracts passed in dist/glass/contracts. No Android performance measurement or release. Phase 3 car contacts and later phases remain open.
+
+### Phase 3 Rakovski and Patriarch Evtimiy
+
+86513ce separates the two queues using the boulevard half-width on the two-way approach and the turning clearance on the one-way side. Reproduced semi/trolleybus overlap before the fix and semi/van overlap with only one queue moved. The final sweep covers both. Reviewed staged production poses in Chromium (docs/visual/traffic/rakovski.png). All 123 Node contracts passed (dist/rakFinal/contracts). Equivalent isolated replay variant dist/rak/c/trial.js, four minutes with calendar seeds 0/1/5170, gave 91/100/144 once-per-second contacts versus 96/106/149. No transit-only overlaps, off-road samples or bus holds reaching a minute. One new car 28/80 contact at 231s near 18.59,66.14 on seed 5170. Longest car hold remains 134.25s. Evidence dist/rak/full*.json and cfull*. Phase 3 remains open, no Android run or release.
