@@ -126,7 +126,41 @@ const SofiaActorAssets=(()=>{
   model.palettes={idle:groundPalette(model,raw.idle),walk:raw.walk.map(p=>groundPalette(model,p))};
   model.arms=armRig(model);
   model.face=faceFit(model);
+  // Bake subtle complexion changes into the detailed rest mesh once.
+  // Position-based variation stays continuous across split UV vertices.
+  if(model.face&&model.triangles>3000)finishHead(model);
   return model;
+ }
+ function finishHead(model){
+  const v=model.rest,eye=model.face[0].y,phase=model.count*.137;
+  const variation=Math.sin(phase),warmth=Math.cos(phase);
+  const spot=(u,w)=>Math.exp(-u*u-w*w);
+  for(let i=0;i<v.length;i+=10){
+   const x=v[i],a=Math.abs(x),y=v[i+1]-eye,z=v[i+2];
+   if(y<-.085||a>.062)continue;
+   const r=v[i+6],g=v[i+7],b=v[i+8];
+   const grain=Math.sin(phase+x*1823+y*1409+z*227);
+   if(r<.34&&y>-.01){
+    const strand=Math.sin(960*x+230*z+Math.sin(y*61)*3);
+    const sheen=1+.09*strand+.045*grain+.08*spot((y-.045)/.02,z/.05);
+    for(let k=6;k<=8;k++)v[i+k]*=sheen;
+    continue;
+   }
+   if(r<.34||g>r*.96||b>r*.96||z<-.018)continue;
+   const cheek=spot((a-.023)/.013,(y+.019)/.014);
+   const socket=spot((a-.018)/.011,(y-.002)/.007);
+   const under=spot((a-.018)/.012,(y+.006)/.004);
+   const tip=spot(x/.007,(y+.022)/.006);
+   const nostril=spot((a-.005)/.003,(y+.026)/.0025);
+   const lip=spot(x/.014,(y+.042)/.004);
+   const chin=spot(x/.015,(y+.049)/.004);
+   const temple=spot((a-.035)/.01,y/.023);
+   const freckle=grain>.89&&variation>.15?cheek*.12:0;
+   const light=1+.016*grain-.055*socket-.025*under-.21*nostril-.085*chin-.06*temple-freckle;
+   v[i+6]=Math.min(1,r*light*(1+.052*cheek+.038*tip+.026*warmth));
+   v[i+7]=g*light*(1-.05*cheek-.07*tip-.06*lip-.025*under);
+   v[i+8]=b*light*(1-.026*cheek-.025*tip-.028*lip-.03*warmth);
+  }
  }
  function samplePalette(model,clip,index){
   const anim=model.animations.find(a=>a.name===clip);
@@ -267,9 +301,11 @@ const SofiaActorAssets=(()=>{
  function faceFrame(model,palette,time){
   if(!model.face)return [];
   const v=[],id=model.arms.head.id;
-  const blink=Math.abs(time%4.17-2.08),open=Math.max(.08,Math.min(1,blink/.094));
+  const cycle=time%4.17-2.08;
+  const blink=Math.abs(cycle)/(cycle<0?.069:.129);
+  const open=Math.max(.08,Math.min(1,blink));
   const close=model.triangles>3000;
-  const white=close?[.54,.48,.41]:[.76,.70,.60],dark=[.054,.031,.023],iris=close?[[.09,.135,.14],[.13,.14,.08],[.119,.064,.039],[.06,.039,.025]][model.count%4]:[.15,.095,.054];
+  const white=[.76,.70,.60],dark=[.054,.031,.023],iris=[[.09,.135,.14],[.13,.14,.08],[.119,.064,.039],[.06,.039,.025]][Math.floor(model.count/3)%4];
   // Both eyes track the same point. Keep the iris inside the lid at full travel.
   const gaze=close ? .00145*Math.tanh(5*Math.sin(time*1.12))*Math.cos(time*.68):0;
   const lift=close ? .0017*Math.pow(Math.max(0,Math.sin(time*1.56)),6):0;
@@ -278,23 +314,72 @@ const SofiaActorAssets=(()=>{
   }
   for(const {x,y,z,brow,sign} of model.face){
    const point=(dx,dy,d)=>[x+dx,y+dy,d-sign*dx*.24];
+   if(close){
+    // Build the eye as nested bands sharing the same boundaries. Coplanar
+    // stacked discs otherwise fight for depth on mobile framebuffers.
+    const side=sign,shape=Math.sin(model.count*.137);
+    const aperture=(.00285+.00022*shape)*open;
+    const glance=.00024*Math.sin(time*.94)*open;
+    const center=z+.0034;
+    const ring=(w,h,depth,shift=0,dy=0,almond=false)=>Array.from({length:12},(_,i)=>{
+     const a=i*Math.PI/6,u=Math.cos(a),v=Math.sin(a);
+     return point(shift+w*u,dy+h*v*(almond?.64+.36*Math.abs(v):1)+(almond?side*u*.00048:0),depth);
+    });
+    const outer=ring(.009,.00058+aperture,center,0,.0004,true);
+    const inner=ring(.0081,aperture,center+.0002,0,0,true);
+    const rim=ring(.00315,aperture*.82,center+.0005,gaze,glance);
+    const pupil=ring(.0014,.00142*open,center+.0008,gaze,glance);
+    const core=point(gaze,glance,center+.00095);
+    for(let i=0;i<12;i++){
+     const j=(i+1)%12;
+     function band(a,b,col){triangle(a[i],a[j],b[i],col);triangle(b[i],a[j],b[j],col);}
+     band(outer,inner,i<6?[.13,.074,.054]:[.46,.32,.27]);
+     band(inner,rim,i<6?[.73,.69,.65]:[.85,.81,.76]);
+     band(rim,pupil,i<6?iris:iris.map(c=>c*1.65));
+     triangle(core,pupil[i],pupil[j],[.022,.016,.014]);
+    }
+    if(open>.6){
+     const x=gaze-.0009,y=glance+.00105,d=center+.00145;
+     const a=point(x-.00062,y,d),b=point(x,y+.00062,d),c=point(x+.00062,y,d),e=point(x,y-.00062,d);
+     triangle(a,e,b,[1,.98,.92]);triangle(b,e,c,[.9,.94,.98]);
+    }
+    let previous;
+    for(let i=0;i<=8;i++){
+     const t=i/8,u=side*(.024*t-.011);
+     const h=.008+.0032*Math.sin(Math.PI*t)+lift*(1-t)*(.93+side*.15)+.0005*shape;
+     const width=.00014+(.00115+.00028*shape)*Math.pow(1-t,.58);
+     const depth=brow+.002-.002*t*t;
+     const pair=[point(u,h-width,depth),point(u,h+width,depth)];
+     if(previous){
+      const col=[.105+.065*t,.062+.04*t,.04+.025*t];
+      // Mirroring the arch reverses its winding on the left eye.
+      if(side>0){
+       triangle(previous[0],pair[0],pair[1],col);
+       triangle(previous[0],pair[1],previous[1],col);
+      }else{
+       triangle(previous[0],pair[1],pair[0],col);
+       triangle(previous[0],previous[1],pair[1],col);
+      }
+     }
+     previous=pair;
+    }
+    continue;
+   }
    function disc(w,h,d,col,offset=0){
-    const shift=w<.005?gaze:0,center=point(shift,offset,d);
-    let last=point(shift+w,offset,d);
-    const n=close?20:8;
+    const center=point(0,offset,d);
+    let last=point(w,offset,d);
+    const n=8;
     for(let i=1;i<=n;i++){
      const a=i*2*Math.PI/n,t=Math.cos(a);
-     const lid=close&&w>.005?(.68+.32*Math.abs(Math.sin(a))):1;
-     const next=point(shift+t*w,offset+Math.sin(a)*h*lid+(close&&w>.005?sign*t*.00055:0),d);
+     const next=point(t*w,offset+Math.sin(a)*h,d);
      triangle(center,last,next,col);last=next;
     }
    }
    disc(.0086,.0036*open+.00055,z+.001,dark,.00035);
    if(open>.12){
     disc(.0075,.0029*open,z+.0013,white);
-    disc(.0033,.003*open,z+.0016,iris);
+    disc(.0033,.003*open,z+.0016,[.15,.095,.054]);
     disc(.0019,.0023*open,z+.0019,dark);
-    if(close&&open>.6)disc(.00065,.00058,z+.0022,[.94,.91,.85],.0012);
    }
    const left=point(-sign*.010,.008+lift,brow+.002),top=point(sign*.003,.012+lift,brow+.003);
    const mid=point(sign*.002,.009+lift,brow+.003),right=point(sign*.012,.008,brow+.002);
