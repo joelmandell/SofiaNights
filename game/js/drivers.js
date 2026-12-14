@@ -855,6 +855,14 @@ const Drivers = (() => {
         });
       }
       if(stefanoSignal(a.b))movement.railTurn=true;
+      // The short northbound link on Botev ends inside the westbound
+      // tram crossing. Hold an approaching tram outside the driver's
+      // own clearance margin until the rear leaves the signal.
+      if(a.sourceWayId==='904431778'&&b.sourceWayId==='287247457'){
+        movement.railTurn=true;
+        const x=a.b.x-a.dy*actor.off,y=a.b.y+a.dx*actor.off;
+        movement.railSweep={x,y,ang:Math.atan2(a.dy,a.dx),halfLength:body+.55,halfWidth:dim.w+.04,pad:.085};
+      }
       if(pragaExit(b)){
         movement.railTurn=true;
         movement.railExtension=departure-dim.l-.22;

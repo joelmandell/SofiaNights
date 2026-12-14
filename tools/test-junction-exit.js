@@ -1030,3 +1030,37 @@ for(const kind of ['hatch','taxi','sedan','van','semi'])for(let lane=0;lane<e.la
  for(const [moving,q] of turns)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,moving,q,.01),'turn '+kind+' '+lane);
 }
 `)(assert);
+
+// A northbound Botev driver has a green light while TM40 approaches
+// from the east. A late tram waits beyond the driver's .06 brake margin.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const e=edge(904431778),next=edge(287247457),exit=edge(630209981);
+const path=Trams.routes.find(r=>r.id==='TM40').paths[0];
+function pose(s){
+ const p=Trams.__pointAt(path,s,1);
+ return {...p,ang:Math.atan2(p.dy,p.dx)};
+}
+for(const kind of ['sedan','semi']){
+ const body=VehicleGeometry.size(kind).l,remain=g.entryStopLine(e,next,body);
+ const car={kind,e,next,s:e.len-remain,off:g.laneOffset(e,0,kind).off,lane:0,distance:0};
+ const reserve=networkTrams=>Drivers.__reserveVehicleCrossing(car,e.b,remain,body,{nearPeds:()=>[],networkTrams});
+ assert(!reserve([pose(90.16)]),'tram already in the crossing must clear first');
+ assert(reserve([]));
+ let held;
+ for(let s=88;s<90.2;s+=.01){
+  if(Drivers.tramCrossingRoom(pose(s),.01,d=>pose(s+d))===0){held=s;break;}
+ }
+ assert(held!==undefined,'tram ignored northbound claim');
+ for(let s=-remain;s<=body+.22;s+=.005){
+  const q=Drivers.place(s<0?{...car,s:e.len+s}:s<next.len?
+   {...car,e:next,prev:e,prevOff:car.off,next:exit,s}:
+   {...car,e:exit,prev:next,prevOff:car.off,next:exit.b.out[0],s:s-next.len});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,q,'tram',pose(held),.06),'blocked driver '+kind+' at '+s);
+ }
+ car.distance=remain+body+.221;
+ assert.equal(Drivers.tramCrossingRoom(pose(held),.01,d=>pose(held+d)),.01,'tram remained held after rear clearance');
+}
+`)(assert);
