@@ -3529,8 +3529,15 @@ const Drivers = (() => {
       if(Math.abs(e.dy)>.95)e.setback=Math.max(e.setback||0,.55);
       else if(e.dx<-.6&&e.dy<-.7)e.setback=Math.max(e.setback||0,.34);
     }
+    // The inside trolleybus turns sharply north. Its rear sweeps
+    // across the adjacent queue before the two projected lights.
+    for(const e of events)if(e.node.x===30.86&&e.node.y===78.26&&e.dx>0&&e.dy<-.45)
+      e.setback=Math.max(e.setback||0,.36);
     for(const e of events)if(e.node.x===52.36&&e.node.y===38.34)
       e.setback=Math.max(e.setback||0,.42);
+    // Six southwest services cross the outside rail before the light.
+    for(const e of events)if(e.node.x===56.87&&e.node.y===76.4&&e.dx<-.7&&e.dy>.6)
+      e.setback=Math.max(e.setback||0,.33);
     // Keep eastbound noses outside the trolleybus terminal sweep.
     for(const e of events)if(e.node.x===23.8&&e.node.y===94.12&&e.dx>.9&&e.dy<0)
       e.setback=Math.max(e.setback||0,.24);
