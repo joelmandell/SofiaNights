@@ -8377,3 +8377,7 @@ c7c8e2f restores passing clearance after the terminal circuit and holds the east
 ### Phase 3 staggered coach queues
 
 66aca56 adjusts the southwest rail crossing and the queue beside trolleybus 9. Swept five approaches against the turning trolley and six against the rails. Inspected Chromium staged snapshots in dist/coach25/passing.png and turn.png. Both show a small gap. All 123 Node contracts passed (dist/coach25/contracts). Seeds 0, 1 and 5170 recorded no transit-only contacts in 96-second calendar replays (dist/coach25/final*.json). The first 90 seconds still contain 31, 37 and 64 car-related contacts respectively. Longer runs, waits and car clearance remain open. No Android run or release.
+
+### Street-level building detail
+
+db17d19 adds eave-aligned tile relief, close-range chimney stacks, window trim and curtains on low-rise outer buildings. Reviewed Chromium day and night views at Obelya and corrected the illuminated solid door. See docs/visual/buildings/roof-day-night.png. Exterior geometry contract passed. Full suite launched under dist/roof/contracts. Android performance remains unmeasured. Botev traffic trial discarded after additional rail contacts in dist/wait25. Phase 3 remains open.
