@@ -8369,3 +8369,7 @@ c7c8e2f restores passing clearance after the terminal circuit and holds the east
 ### Phase 3 split rail crossing
 
 8e6dfb8 checks the simulated tram trajectory through the bend before committing a vehicle to both lights. The eastbound lane joins its side of the undivided road before the western queue. Added a 50 ms regression for the semi, TM55 and opposing car that requires a wait and a successful exit. All 122 Node contracts passed (dist/split25/contracts). Seed 0 calendar at 90 seconds (dist/bus25/join.json) now has 15 car/car, 13 car/bus and 11 car/tram overlap samples, zero transit-only contacts and zero off-road samples. Car travel fell from 4402.71 to 4387.22 tiles. Three tram-blocked recoveries remain. No device or visual claim for this update.
+
+### Phase 3 short signal approaches
+
+605acfa stages vehicles before very short one-way and two-way signal approaches. Trucks on Dondukov wait ahead of the shallow merge when the downstream red would leave the trailer in the crossing. The new red/green contract exercises three approaches. All 123 Node contracts passed (dist/queue25/contracts). Ninety-second calendar replays against 928c437 show seed 0 falling from 39 contacts to 31, seed 1 unchanged at 38 and seed 5170 unchanged at 65. Zero off-road samples across these runs. Files dist/queue25/revised{0,1,5170}.json and contacts{0,1,5170}. Seed 1 has one trolleybus 9 / bus 94 overlap and a 68.3 second wait. Seed 5170 has one 604 / TM40 overlap and a 63.8 second wait. No device or visual claim.
