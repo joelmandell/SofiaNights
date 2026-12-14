@@ -1187,3 +1187,34 @@ for(let i=0;i<500&&truck.e!==exit;i++){
 }
 assert.equal(truck.e.id,exit.id);
 `)(assert,prolonged);
+
+// A westbound cab held at the Pirotska turnback sits behind the
+// waiting police car. The short continuation has multiple exit blends.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(q=>q.sourceWayId==='288281160'&&q.dx>0);
+const next=e.b.out.find(q=>q.sourceWayId==='267646678'),kind='police',lane=0;
+const body=VehicleGeometry.size(kind).l,remain=g.entryStopLine(e,next,body);
+const {off}=g.laneOffset(e,lane,kind);
+for(const actor of [...Drivers.fleet,...Drivers.buses])Drivers.__releaseJunction(actor);
+const car={id:'police',e,next,kind,lane,off,s:e.len-remain,stuck:40,speed:0,v:.5,junctions:new Set()};
+Drivers.fleet.splice(0,Drivers.fleet.length,car);Drivers.buses.length=0;
+Drivers.__indexVehicles();
+const tram={source:'sim',clearanceBlocked:true,x:11.92,y:16.24,dx:-1,dy:-.03,speed:.42};
+const scene={networkTrams:[tram],nearPeds:()=>[]};
+const admit=()=>Drivers.__reserveVehicleCrossing(car,e.b,remain,body,scene);
+const stored=Drivers.__vehicleMovement(car,e.b);
+scene.networkTrams=[{...tram,x:13.33,y:17}];
+assert(!admit(),'must hold for a cab on the exit');
+assert.equal(car.turnbackUntil,undefined);
+scene.networkTrams=[tram];
+assert(admit(),'tram behind the line blocked a clear exit');
+assert(Drivers.__junctionHeld(car,e.b));
+assert(car.turnbackUntil>0);
+assert(!stored.railPoses,'approach truncation leaked into cached turn');
+const pose=d=>({x:14.5-d,y:17,ang:Math.PI});
+assert.equal(Drivers.tramCrossingRoom(pose(0),1.4,pose),0,'incoming tram ignored police turn');
+Drivers.__releaseJunction(car);
+assert.equal(Drivers.tramCrossingRoom(pose(0),1.4,pose),1.4);
+assert.equal(Drivers.__vehicleMovement(car,e.b),stored);
+`)(assert);

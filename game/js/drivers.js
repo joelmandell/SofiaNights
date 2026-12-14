@@ -491,6 +491,10 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // Pirotska's diagonal feeder crosses the eastbound tram bend
+    // well before the mapped road junction. Keep the nose upstream
+    // of the swept cab and tail while waiting for the short link.
+    if(e.sourceWayId==='672971956')return body+1.40;
     // Vitosha northbound. Leave the eastern turn clear of the queue,
     // including the trailer's rear corner at the tightest part of the bend.
     if(e.sourceWayId==='23129354')return body+.40;
@@ -913,7 +917,7 @@ const Drivers = (() => {
             // On the Pirotska crossover the second blend starts
             // inside this claim. Bound every outgoing lane join and
             // use the body diagonal for arbitrary intermediate yaw.
-            if(i&&e.sourceWayId==='672924362'&&e.b.out.length){
+            if(i&&(e.sourceWayId==='672924362'||e.sourceWayId==='267646678')&&e.b.out.length){
               const lane=laneOffset(e,actor.lane,actor.kind);
               const joins=e.b.out.map(next=>laneJoin(e,off,next,laneOffset(next,lane.idx,actor.kind).off));
               joins.push(j,{x:-e.dy*off,y:e.dx*off},{x:0,y:0});
@@ -922,9 +926,11 @@ const Drivers = (() => {
               const lo=Math.min(...side),hi=Math.max(...side),mid=(lo+hi)/2;
               const min=Math.min(...along),max=Math.max(...along),centre=(min+max)/2;
               // Keep the full road reservation across the next junction.
-              movement.railExit={x:(p.x+q.x)/2-e.dy*mid+e.dx*centre,y:(p.y+q.y)/2+e.dx*mid+e.dy*centre,
+              const envelope={x:(p.x+q.x)/2-e.dy*mid+e.dx*centre,y:(p.y+q.y)/2+e.dx*mid+e.dy*centre,
                 ang:Math.atan2(e.dy,e.dx),halfLength:e.len/2+body+(max-min)/2,
                 halfWidth:(hi-lo)/2+body,pad:.005};
+              if(e.sourceWayId==='267646678')movement.turnbackExit=envelope;
+              else movement.railExit=envelope;
               return null;
             }
             if(i&&e.b.out.length!==1)return null;
@@ -1605,6 +1611,15 @@ const Drivers = (() => {
       }
     }
     let movement=vehicleMovement(actor,node,event);
+    // At Pirotska a waiting westbound tram can sit behind the car
+    // inside its cached approach. After two cycles protect only the
+    // remaining sweep against trams, retaining full road reservations.
+    if(actor.e?.sourceWayId==='288281160'&&actor.next?.sourceWayId==='267646678'&&
+       actor.stuck>=2*SIGNAL_CYCLE&&!actor.parking&&movement?.turnbackExit&&movement.strips?.[0]){
+      const e=actor.e,p=movement.strips[0],cut=Math.max(0,(.55-remain)/2);
+      const incoming={...p,x:p.x+e.dx*cut,y:p.y+e.dy*cut,halfLength:p.halfLength-cut};
+      movement={...movement,railTurn:true,railPoses:[incoming,movement.turnbackExit]};
+    }
     // A long queue beside the Botev switch can see the centreline
     // occupied throughout successive signal cycles. The through lane
     // remains on the outer strip across the shallow bend. Reserve the
@@ -1653,7 +1668,9 @@ const Drivers = (() => {
       if(event)actor.approachBlock='rail-crossing';
       return false;
     }
-    return claimJunction(actor,node,clearAt,movement);
+    const admitted=claimJunction(actor,node,clearAt,movement);
+    if(admitted&&movement?.turnbackExit&&movement.railPoses)actor.turnbackUntil=clock+4*SIGNAL_CYCLE;
+    return admitted;
   }
   function downstreamSpace(node,dx,dy,clearance,actor){
     // Both inbound strips merge beside the tracks. Leave room to get
@@ -2899,6 +2916,14 @@ const Drivers = (() => {
         if(!c.chosen){
           c.next=nextEdge(c);c.chosen=true;
           avoidVesletsConflict(c,R);
+          // Avoid returning immediately through the opposite lane of
+          // the same blocked tram corridor after clearing the switch.
+          if(c.turnbackUntil>clock&&c.next?.sourceWayId==='288281160'&&c.next.dx<0&&
+             R?.networkTrams?.length&&tramOnRun([c.next],R.networkTrams,remain,c.v)){
+            const alt=c.goal&&planCarRoute(c,c.next);
+            if(alt?.length){c.routeEdges=alt;c.next=alt[0];}
+            else divertFromRail(c);
+          }
           if(railCorridorBusy(c,R))divertFromRail(c);
           if(c.next&&c.next.round&&!e.round)c.roundExit=c.roundExit||chooseRoundExit(c.next,c);
           else if(e.round&&c.next&&!c.next.round)c.roundExit=c.next;
