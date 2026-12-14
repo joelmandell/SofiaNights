@@ -52,6 +52,27 @@ with sync_playwright() as pw:
     p.mouse.click(pt['x'],pt['y'])
     p.wait_for_function('ApartmentUI.busy()&&ApartmentMusic.mode==="desk"')
     shot('missions')
+    p.click('#desk-production')
+    count=p.locator('#desk-orders .idle').count()
+    assert count>0
+    forecast=p.inner_text('#desk-result')
+    assert '+' in forecast
+    p.click('#desk-start')
+    assert p.locator('#desk-start').is_disabled()
+    assert p.locator('#desk-orders .prod').count()>=count
+    assert forecast in p.inner_text('#desk-result')
+    shot('production')
+    p.set_viewport_size({'width':390,'height':844})
+    shot('production-mobile')
+    p.evaluate("LANG='bg'")
+    p.click('#desk-daily')
+    p.click('#desk-production')
+    assert 'Готово на' in p.inner_text('#desk-orders')
+    assert 'Стани' in p.inner_text('#home-close')
+    shot('production-bg')
+    p.evaluate("LANG='en'")
+    p.set_viewport_size({'width':960,'height':590})
+    p.click('#desk-daily')
     p.keyboard.press('Escape')
     p.wait_for_function('!ApartmentUI.busy()&&!ApartmentMusic.mode')
     face(1.57)
@@ -74,5 +95,6 @@ with sync_playwright() as pw:
     p.reload()
     p.wait_for_function('!!window.__sn?.game')
     assert p.evaluate('__sn.game.homeDay.record')
+    assert p.evaluate('__sn.game.buildings.filter(b=>b.state==="prod").length')>=count
     assert not errors,errors[:3]
     browser.close()

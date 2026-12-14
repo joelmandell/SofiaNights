@@ -657,6 +657,20 @@ body.first-person #traffic-overlay,body.clean #traffic-overlay{display:none}
 #walk-view.at-home .walk-view-controls{display:flex;gap:6px}
 #walk-view.at-home #walk-door{position:static;transform:none;width:auto;padding:7px 10px}
 
+#desk-tabs{display:flex;gap:4px;padding:4px;margin-top:12px;background:#071e2688;border-radius:14px}
+#desk-tabs button,#desk-start{font:600 14px system-ui;min-height:44px;border:0;border-radius:10px;cursor:pointer}
+#desk-tabs button{flex:1;background:transparent;color:#c2dbd8}
+#desk-tabs [aria-pressed=true]{background:#325759;color:#fff4dc}
+#desk-start{width:100%;margin-top:12px;background:#ffcf86;color:#142833}
+#desk-start:disabled{background:#233e48;color:#aecac9;cursor:default}
+#desk-result{color:#b4edcf;font-size:14px;margin:10px 0}
+#desk-orders{padding:0;max-height:34dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#desk-orders li{display:grid;grid-template-columns:1fr minmax(0,39%);gap:4px 8px;padding:12px 0;border-top:1px solid #ffffff24;font-size:14px}
+#desk-orders b{grid-area:1/2/3/3;align-self:center;text-align:right;color:#ffd69a}
+#desk-orders small{color:#aecac9}
+#desk-orders .done small{color:#86e3bd}
+#home-pc{touch-action:pan-y}
+
 #shop-visit{
   position:fixed;z-index:43;left:50%;top:calc(10px + var(--safe-t,0px));transform:translateX(-50%);
   width:max-content;max-width:90vw;text-align:center;border-radius:20px;padding:5px 12px;

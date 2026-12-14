@@ -54,7 +54,13 @@
   <button id="home-pin" hidden type="button">⌂</button>
   <div id="home-actions" hidden></div>
   <dialog id="home-pc"><header><b>SOFIA / 01</b><button type="button" id="home-close"></button></header>
-    <h2></h2><time></time><div id="home-jobs"></div><footer></footer>
+    <nav id="desk-tabs"><button id="desk-daily" type="button"></button><button id="desk-production" type="button"></button></nav>
+    <h2></h2><time></time><div id="home-jobs"></div>
+    <section id="desk-output" hidden>
+      <button type="button" id="desk-start"></button>
+      <p id="desk-result" role="status"></p><ol id="desk-orders"></ol>
+    </section>
+    <footer></footer>
   </dialog>
   <section id="walk-view" hidden aria-label="First-person controls">
     <div id="walk-view-status" aria-live="polite"></div>

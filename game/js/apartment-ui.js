@@ -10,17 +10,68 @@ const ApartmentUI=(()=>{
   }
   function close(){
     if(!screen)return false;
-    screen.screen=false;screen=null;dialog.close();SofiaWalk.suspend();
+    screen.screen=false;screen=null;deskGame=null;dialog.close();SofiaWalk.suspend();
     play(SofiaWalk.room?.record||null);
     return true;
   }
   el('home-close').onclick=close;
   dialog.oncancel=e=>{e.preventDefault();close();};
+  let production=false,deskGame=null;
+  function showOrders(g,started=0,forecast=''){
+    const rows=g.productionSchedule(),idle=rows.filter(q=>q.state==='idle');
+    const start=el('desk-start'),list=el('desk-orders');
+    const turn=n=>text('Turn ','Ход ')+n;
+    const amount=(n,res)=>'+'+fmt(n)+' '+T(res);
+    const totals=new Map();
+    for(const row of idle){
+      totals.set(row.resource,(totals.get(row.resource)||0)+row.amount);
+      if(row.bonus)totals.set('coins',(totals.get('coins')||0)+row.bonus);
+    }
+    start.disabled=!idle.length;
+    start.textContent=idle.length?text('Produce all','Произведи всичко')+' · '+idle.length:
+      text('No idle producers','Няма свободни производители');
+    el('desk-result').textContent=started?text('Started on turn ','Стартирани на ход ')+g.turn+' — '+forecast:
+      idle.length?Array.from(totals,([res,n])=>amount(n,res)).join('  ·  '):
+      rows.length&&!rows.some(q=>q.state==='done')?text('Production in progress.','Производството е в ход.'):
+      rows.length?text('Collect finished goods to produce again.','Събери готовата продукция за нов цикъл.'):
+      text('Build a bakery or workshop to get started.','Построй баничарница или работилница.');
+    list.replaceChildren();
+    for(const q of rows){
+      const li=document.createElement('li'),title=document.createElement('strong');
+      const output=document.createElement('b'),status=document.createElement('small');
+      title.textContent=pick(BUILDINGS[q.type].name)+' · '+q.x+', '+q.y;
+      output.textContent=amount(q.amount,q.resource)+(q.bonus?' / '+amount(q.bonus,'coins'):'');
+      status.textContent=q.state==='done'?text('Ready to collect','Готово за събиране'):
+        (q.state==='idle'?text('Start now → ready','При старт сега → готово'):text('Ready on','Готово на'))+' · '+turn(q.end);
+      li.className=q.state;li.append(title,output,status);list.append(li);
+    }
+    dialog.querySelector('footer').textContent=text('Estimated at current levels. Advance turns to finish.','Прогноза при текущите нива. Премини към следващ ход за завършване.');
+  }
+  function selectApp(g,orders){
+    production=orders;
+    el('home-close').textContent=text('Leave desk ×','Стани от бюрото ×');
+    el('desk-daily').textContent=text('Daily tasks','Дневни задачи');
+    el('desk-production').textContent=text('Production','Производство');
+    el('desk-daily').setAttribute('aria-pressed',String(!orders));
+    el('desk-production').setAttribute('aria-pressed',String(orders));
+    el('home-jobs').hidden=orders;el('desk-output').hidden=!orders;
+    dialog.querySelector('h2').textContent=orders?text('City production','Градско производство'):text('Today in Sofia','Днес в София');
+    lastSecond='';desktop(g,Date.now());
+    if(orders)showOrders(g);
+  }
+  el('desk-daily').onclick=()=>{if(screen)selectApp(deskGame,false);};
+  el('desk-production').onclick=()=>{if(screen)selectApp(deskGame,true);};
+  el('desk-start').onclick=()=>{
+    if(!screen||screen!==SofiaWalk.room||!production)return;
+    const forecast=el('desk-result').textContent;
+    showOrders(deskGame,deskGame.startAllProduction(),forecast);
+  };
   function desktop(g,now){
     const d=Apartment.daily(g,now),[date,hour]=Apartment.time(now);
     if(lastSecond===hour&&date===day)return;
     lastSecond=hour;day=date;
     dialog.querySelector('time').textContent='SOFIA   /   '+date+'   '+hour;
+    if(production)return;
     const jobs=el('home-jobs');
     jobs.replaceChildren();
     const tasks=[
@@ -39,9 +90,8 @@ const ApartmentUI=(()=>{
   function open(g,room){
     if(screen||room!==SofiaWalk.room||room.area!=='flat'||Math.hypot(room.x+.55,room.y+1.17)>.72)return;
     screen=room;room.screen=true;SofiaWalk.suspend();
-    dialog.querySelector('h2').textContent=text('Today in Sofia','Днес в София');
-    el('home-close').textContent=text('Leave desk ×','Стани от бюрото ×');
-    lastSecond='';desktop(g,Date.now());dialog.showModal();play('desk');
+    deskGame=g;selectApp(g,false);
+    dialog.showModal();play('desk');
   }
   // Intersect a tap with the actual projected centre display, without
   // covering the walking canvas with a transparent drag target.

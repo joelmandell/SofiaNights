@@ -793,12 +793,41 @@ class Game {
     return s;
   }
 
-  startProd(b) {
+  productionEndTurn(b) {
+    return this.turn + this.turnsFor(BUILDINGS[b.type].prod.time / this.prodSpeed(b));
+  }
+
+  productionSchedule() {
+    const rows = [];
+    for (const b of this.buildings) {
+      const prod = BUILDINGS[b.type]?.prod;
+      if (!prod || b.state === 'build') continue;
+      const amount = this.prodAmount(b);
+      rows.push({ id:b.id, type:b.type, x:b.x, y:b.y, state:b.state,
+        end:b.state === 'idle' ? this.productionEndTurn(b) : b.prodEnd,
+        resource:prod.res, amount, bonus:prod.res === 'rose' ? amount * 9 : 0 });
+    }
+    return rows.sort((a,b) => a.end - b.end || a.id - b.id);
+  }
+
+  startAllProduction() {
+    let count = 0;
+    for (const b of this.buildings) {
+      if (BUILDINGS[b.type]?.prod && this.startProd(b, true)) count++;
+    }
+    if (count) {
+      if (typeof SFX !== 'undefined') SFX.click();
+      this.save();
+    }
+    return count;
+  }
+
+  startProd(b, quiet = false) {
     const d = BUILDINGS[b.type];
     if (!d.prod || b.state !== 'idle') return false;
     b.state = 'prod';
-    b.prodEnd = this.turn + this.turnsFor(d.prod.time / this.prodSpeed(b));
-    if (typeof SFX !== 'undefined') SFX.click();
+    b.prodEnd = this.productionEndTurn(b);
+    if (!quiet && typeof SFX !== 'undefined') SFX.click();
     return true;
   }
 
