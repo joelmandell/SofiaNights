@@ -139,7 +139,17 @@ def main():
         if host=='macos':
             subprocess.run(['codesign','--verify','--deep','--strict',target_dir/NAME/'SofiaNights.app'],check=True)
         launch(pw,target_dir/binary,workspace/'profile',version,args.target,False)
-        moved = target_dir.rename(workspace/'relocated')
+        # Windows can retain executable handles briefly after the browser
+        # process exits. Require a real rename before testing the saved city.
+        deadline = time.monotonic()+15
+        while True:
+            try:
+                moved = target_dir.rename(workspace/'relocated')
+                break
+            except PermissionError:
+                if host!='windows' or time.monotonic()>=deadline:
+                    raise
+                time.sleep(.25)
         launch(pw,moved/binary,workspace/'profile',version,args.target,True)
         print(args.target,'save restored after application move and restart')
 
