@@ -4612,6 +4612,14 @@ const Drivers = (() => {
         if(roadClear('bus',x-Math.sin(angle)*off,y+Math.cos(angle)*off,angle))
           offsets[i]=Math.max(offsets[i],off-LANE*.5);
       }
+      // Opposing line 9 chords share a vertex here. Keep both cabs
+      // right until the rear axle clears, then use the usual taper.
+      if(path.num==='9'){
+        const bend=path.pts.findIndex(([x,y])=>x===55.11&&y===31.34);
+        if(bend>0)for(let i=1;i<offsets.length-1;i++){
+          if(Math.abs(path.cum[i]-path.cum[bend])<1.6)offsets[i]=Math.max(offsets[i],.075);
+        }
+      }
       // At both Rakovski bends the simplified chord cuts into the
       // opposing lane. Keep the coach to the right through the vertex,
       // including the rear axle, before easing back toward the platform.

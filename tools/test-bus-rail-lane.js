@@ -3,6 +3,25 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Opposing line 9 coaches at the shared bend, including both return
+// variants and the taper beyond the corrected lane profile.
+{
+ const lanes=[[],[]];
+ const paths=new Set(Drivers.__busRoutes().flatMap(r=>[r,r.returnPath]).filter(r=>r?.num==='9'));
+ for(const r of paths){
+  const at=r.pts.findIndex(([x,y])=>x===55.11&&y===31.34);
+  if(at<1)continue;
+  const lane=lanes[r.pts[at+1][1]>31.34?1:0];
+  for(let i=-90;i<=90;i++){
+   const p=Drivers.placeBus({r,kind:'trolleybus',s:r.cum[at]+i*.025,bay:0});
+   assert(VehicleGeometry.roadClear('trolleybus',p.x,p.y,p.ang));
+   lane.push(p);
+  }
+ }
+ assert.deepEqual(lanes.map(lane=>lane.length),[362,362]);
+ for(const p of lanes[0])for(const q of lanes[1])
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('trolleybus',p,'trolleybus',q,.005),'line 9 opposing noses');
+}
 // Sweep both northbound line 9 variants against opposing trailers
 // on the two Rakovski curves. Sample each lane independently.
 {
