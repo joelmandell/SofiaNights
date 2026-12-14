@@ -2219,3 +2219,11 @@ No off-road car or bus samples. No tram/tram contacts. The initial three seeds h
 The van on 1224369993 was waiting for a semi's reservation on 769446293. After a full signal cycle the second test projects the remaining approach and all lane joins, including the next blend, onto the axis between the two boxes. Same-node ownership still blocks admission. [Chromium comparison](visual/traffic/evlogi-turns.jpg) stages the two vehicles at three distances, with unrelated traffic removed. The regression also checks pairs of sampled poses on every continuation.
 
 480-second calendar replays in dist/q30/c compared with dist/queue29/b for seed 42 and dist/queue28/prod for the other four (the latter comparison includes Pirotska). Seed 42 cleared the queue, 19 → 0 buses held on road for 60 seconds, 4310 → 4571 exits. The worst remaining hold is 271.4 s on 288281160. Contact samples increased 180 → 213 including four between trolleybus 3 and bus 94. Seed 5170 contacts 133 → 128, exits 4113 → 4104. Other seeds 0, 1, 8099 unchanged in both measures. No off-road samples. These are unresolved contact regressions.
+
+### Route 94 and trolleybus 3
+
+[Staged Chromium crossing](visual/traffic/route94.jpg) after moving four poles out of the roadway. The first inspection showed a pole through the orange bus. The final frames show the blue trolleybus clearing the waiting coach. The test checks the five signal feet, opposing coach poses, coach overhang, red stop positions and green release for five vehicle classes.
+
+480-second calendar replays on 0, 1, 42, 5170, 8099 (dist/q30/c → dist/q31/m). Bus/bus samples 10 → 3, none involving 94 in the final set. Car/tram 265 → 258, car/car 355 → 357, car/bus 171 → 182, bus/tram 1 unchanged. Total 802 → 801. Junction exits 21749 → 21747. No off-road or tram/tram samples. Seed 1 regressed from 96 to 103.3 seconds maximum hold. Two 431859930 contacts with 94 remain. Moving only the bus line and offset left 193 car/bus samples.
+
+Pirotska remains unresolved. TM22 at (11.9244,16.2407) blocks the broad exit envelope of a police car on way 288281160. Narrowing that envelope allowed the car to return west into opposing trams and raised seed 42 contacts from 213 to 266. Delaying the narrower reservation by one cycle left the next car stuck for 254 seconds. Neither change shipped.

@@ -289,7 +289,16 @@ const Drivers = (() => {
       if(s.x===7.37&&s.y===21.93)s.offset=5;
       for(const e of q.approaches){
         const halfWidth=StreetGeometry.width(e.road)/2,w=halfWidth+.085;
-        s.heads.push({halfWidth,x:s.x-e.dx*.26-e.dy*w,y:s.y-e.dy*.26+e.dx*w,dx:e.dx,dy:e.dy});
+        // The skewed Evlogi approaches put the nominal pavement
+        // inside a crossing road. Follow the same kerb upstream.
+        let back=.26;
+        if((s.x===78.2&&s.y===58.25)||(s.x===79.12&&s.y===57.81)){
+          for(let i=0;i<=30;i++){
+            const d=.26+i*.02;
+            if(!StreetGeometry.carriageway(s.x-e.dx*d-e.dy*w,s.y-e.dy*d+e.dx*w,.045)){back=d;break;}
+          }
+        }
+        s.heads.push({halfWidth,x:s.x-e.dx*back-e.dy*w,y:s.y-e.dy*back+e.dx*w,dx:e.dx,dy:e.dy});
       }
       q.n.signal=s;signals.push(s);
     }
@@ -684,6 +693,9 @@ const Drivers = (() => {
     }
     // Tsar Osvoboditel is split just before the Rakovski signal.
     // Neither two-way stub can hold a car clear of the trolleybus.
+    // Even a hatchback on this short Evlogi link would project into
+    // route 94's turn. Stage on the preceding segment until green.
+    const evlogi=e.sourceWayId==='431860079'&&link.sourceWayId==='431859930'&&link.dx<0;
     const curve=dondukovCurve(e,link);
     const rakovski=link.b.x===52.36&&link.b.y===38.34&&
       (link.sourceWayId==='1128202025'||link.sourceWayId==='1128202026')&&
@@ -693,7 +705,7 @@ const Drivers = (() => {
     // segments when the only other option is reversing onto the twin.
     const stub=link.len<body+.045&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
-    if(!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
+    if(!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
     const node=link.b;
@@ -702,7 +714,7 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
+    const setback=evlogi?body+.34-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
     if(line>=room||line>c.v*step)return room;
@@ -3977,6 +3989,10 @@ const Drivers = (() => {
         }
       }
     }
+    // The westbound return of 94 must wait outside the swept rear
+    // of trolleybus 3 at the diagonal crossing.
+    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)
+      e.setback=Math.max(e.setback||0,.30);
     // Keep diagonal queues clear of northbound returns and line 94.
     for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dx<-.9)
       e.setback=Math.max(e.setback||0,.43);
@@ -5045,6 +5061,9 @@ const Drivers = (() => {
         const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
         if(len<.001)continue;
         const ux=(b[0]-a[0])/len,uy=(b[1]-a[1])/len;
+        // Opposing 94 and trolleybus 3 chords converge before the bend.
+        if(Math.hypot(x-70.3,y-49.3)<1.9&&Math.abs(ux*.66+uy*.751)>.99&&
+           roadClear("bus",x-uy*.17,y+ux*.17,Math.atan2(uy,ux)))offsets[i]=.17-LANE*.5;
         const split=Math.abs(x-71.23)<.7&&Math.abs(y-34.52)<2&&Math.abs(uy)>.9;
         if(split||
            Math.abs(x-61.3)<1.9&&Math.abs(y-58.2)<1.9&&Math.abs(ux*.666-uy*.746)>.99||

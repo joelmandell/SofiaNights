@@ -427,3 +427,57 @@ for(let step=0;step<420;step++){
 }
 assert(car.e!==e&&b.s>event.s);
 `)(assert);
+
+// Route 94 and trolleybus 3 share opposing chords before the split.
+// Compare all overlapping longitudinal positions, including the rear.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const routes=Drivers.__busRoutes(),route=id=>routes.find(r=>r.id===id);
+const bus=route('94:shape:pz6nti'),out=route('3:shape:1740t4b'),back=route('3:shape:1swk27t');
+const pose=(r,s,kind)=>Drivers.placeBus({r,s,kind,bay:0});
+function passing(r,kind){
+ const i=r.pts.findIndex(([x,y])=>Math.hypot(x-70.3,y-49.3)<.2);
+ assert(i>0);
+ return Array.from({length:121},(_,j)=>pose(r,r.cum[i]+(j-60)*.01,kind));
+}
+const coaches=passing(bus.returnPath,'bus'),trolleys=passing(out,'trolleybus');
+for(const p of coaches)for(const q of trolleys)
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',p,'trolleybus',q,.005),'opposing diagonal');
+const r=bus.returnPath,events=Drivers.__busJunctionEvents(r);
+const i=events.findIndex(e=>e.node.x===78.2&&e.node.y===58.25);
+const light=events[i],half=VehicleGeometry.size('bus').l;
+const held=pose(r,light.s-half-Math.max(.045,light.setback),'bus');
+const cross=Drivers.__busJunctionEvents(back).find(e=>e.node.x===78.2&&e.node.y===58.25);
+const heads=Drivers.signals.filter(s=>s.x===78.2&&s.y===58.25||s.x===79.12&&s.y===57.81).flatMap(s=>s.heads);
+assert.equal(heads.length,5);
+for(const h of heads){
+ assert(!StreetGeometry.carriageway(h.x,h.y,.04));
+ assert(!VehicleGeometry.intersectsDisc('bus',h.x,h.y,.04,held.x,held.y,held.ang));
+}
+for(let s=cross.s-1.2;s<=cross.s+1.2;s+=.005)
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',held,'trolleybus',pose(back,s,'trolleybus'),.01),'coach overhang');
+`)(assert);
+
+// The last short segment is inside the returning coach's swept turn.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`
+Drivers.update(.001,null);
+Drivers.buses.length=Drivers.fleet.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),link=g.edges.find(e=>e.sourceWayId==='431859930'&&e.dx<0);
+const e=link.a.incoming.find(q=>q!==link.twin),exit=link.b.out.find(q=>q.sourceWayId==='769446292');
+const r=Drivers.__busRoutes().find(r=>r.id==='94:shape:pz6nti').returnPath;
+const light=Drivers.__busJunctionEvents(r).find(t=>t.node.x===78.2&&t.node.y===58.25);
+const coaches=Array.from({length:301},(_,i)=>Drivers.placeBus({r,kind:'bus',s:light.s-.75+i*.005,bay:0}));
+for(const kind of ['hatch','van','semi','police','sedan']){
+ const body=VehicleGeometry.size(kind).l,remain=body+.34-link.len;
+ const c={kind,e,next:link,routeEdges:[link,exit],s:e.len-remain,v:.6,lane:0,off:g.laneOffset(e,0,kind).off};
+ const admit=t=>Drivers.__shortRoom(c,remain,body,t,{networkTrams:[],nearPeds:()=>[]},Infinity,.05);
+ const t=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(link.b.signal,link.dx,link.dy,i).red);
+ assert.equal(admit(t),0);
+ assert.equal(c.waitReason,'signal');
+ const p=Drivers.place(c);
+ for(const q of coaches)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'bus',q,.01));
+ assert(Array.from({length:16},(_,i)=>i).some(i=>admit(i)===Infinity));
+ assert(Drivers.__junctionHeld(c,link.b));
+ Drivers.__releaseJunction(c);
+}
+`)(assert);
