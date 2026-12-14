@@ -8365,3 +8365,7 @@ Seed 0 calendar 90s dist/tm55/replay3.json recorded zero tram/tram samples versu
 ### Phase 3 terminal circuit clearance
 
 c7c8e2f restores passing clearance after the terminal circuit and holds the eastbound queue short of the trolleybus turn. Added independent full-footprint sweeps for 84/94 and 7/72. Inspected staged Chromium overhead views dist/bus25/passing.png and turn.png. All 122 Node contracts passed (dist/bus25/contracts). Seed 0 calendar at 90 seconds (dist/bus25/after.json) had zero bus/bus, bus/tram and tram/tram overlap samples, with 16 car/car, 13 car/bus and 15 car/tram still outstanding. Compared with 3f0d601 only the route 72 departure changed travel distance by more than .01 tile, stopping .195 tiles earlier. No Android run or phase release.
+
+### Phase 3 split rail crossing
+
+8e6dfb8 checks the simulated tram trajectory through the bend before committing a vehicle to both lights. The eastbound lane joins its side of the undivided road before the western queue. Added a 50 ms regression for the semi, TM55 and opposing car that requires a wait and a successful exit. All 122 Node contracts passed (dist/split25/contracts). Seed 0 calendar at 90 seconds (dist/bus25/join.json) now has 15 car/car, 13 car/bus and 11 car/tram overlap samples, zero transit-only contacts and zero off-road samples. Car travel fell from 4402.71 to 4387.22 tiles. Three tram-blocked recoveries remain. No device or visual claim for this update.
