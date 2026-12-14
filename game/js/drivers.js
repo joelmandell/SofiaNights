@@ -112,7 +112,7 @@ const Drivers = (() => {
           e.lanes=1;
         }
         if(e.one&&e.lanes===1&&StreetGeometry.width(r)>=.94&&
-           Math.min(a.x,b.x)<75.34&&Math.max(a.x,b.x)>65.08&&Math.abs(e.dx)>.98&&
+           Math.min(a.x,b.x)<79.95&&Math.max(a.x,b.x)>65.08&&Math.abs(e.dx)>.98&&
            !e.round&&!StreetGeometry.underground(r)&&typeof RailGeometry!=='undefined'&&RailGeometry.nearest){
           // Single-lane carriageways may be mapped along the track
           // itself. Confirm a parallel rail and room for the truck
@@ -124,6 +124,9 @@ const Drivers = (() => {
               RailGeometry.nearest(x-e.dy*off,y+e.dx*off).d>.29;
           }) ? off : 0;
         }
+        // The parallel track turns across the last short link.
+        // Carry the outer strip through the bend without recentering.
+        if(e.sourceWayId==='1462612854')e.railOffset=.35;
         // Preserve the mapped count on the source road. Only the
         // outer strip can carry an independent queue on Botev.
         if(e.one&&e.lanes===2&&botevRailWays.has(e.sourceWayId)){
@@ -524,6 +527,12 @@ const Drivers = (() => {
     if(!straight||!exit)return false;
     return !!byEdge.get(exit)?.length||(byEdge.get(straight)||[]).some(q=>straight.len-q.s<1);
   }
+  // Stop before the tram starts turning across the outer lane. Both
+  // signal admission and rail clearance must use the same waiting pose.
+  const DONDUKOV_CURVE_GAP=.16;
+  function dondukovCurve(e,link){
+    return e.sourceWayId==='20568936'&&link?.sourceWayId==='1462612854';
+  }
   function shortLinkRoom(c,remain,body,t,R,room,step){
     const e=c.e,link=c.next;
     // The tight trolleybus return has a junction at the upstream
@@ -559,6 +568,7 @@ const Drivers = (() => {
     }
     // Tsar Osvoboditel is split just before the Rakovski signal.
     // Neither two-way stub can hold a car clear of the trolleybus.
+    const curve=dondukovCurve(e,link);
     const rakovski=link.b.x===52.36&&link.b.y===38.34&&
       (link.sourceWayId==='1128202025'||link.sourceWayId==='1128202026')&&
       !e.b.junction&&!e.b.signal&&e.dx*link.dx+e.dy*link.dy>.99;
@@ -567,7 +577,7 @@ const Drivers = (() => {
     // segments when the only other option is reversing onto the twin.
     const stub=link.len<body+.045&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
-    if(!terminal&&!feeder&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
+    if(!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
     const node=link.b;
@@ -576,7 +586,7 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
+    const setback=curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
     if(line>=room||line>c.v*step)return room;
@@ -1396,6 +1406,14 @@ const Drivers = (() => {
       for(const q of nearbyVehicles(node.x,node.y,2,false)){
         if(q.actor===actor||!q.actor.e)continue;
         const dim=VehicleGeometry.size(q.kind);
+        // A stopped follower behind the actual rear bumper cannot
+        // obstruct the forward sweep. The cached strip includes the
+        // entire approach, even parts already cleared by the coach.
+        if(q.actor.e.sourceWayId==='20568936'&&followsSameDirection(q.p,event.dx,event.dy)){
+          const bus=placeBus(actor);
+          const along=(bus.x-q.p.x)*event.dx+(bus.y-q.p.y)*event.dy;
+          if(along>Math.hypot(dim.l,dim.w)+Math.hypot(body,VehicleGeometry.size(actor.kind).w)+.015)continue;
+        }
         if(movement.strips.some(p=>boxesOverlap(p,p,q.p,{halfLength:dim.l,halfWidth:dim.w,pad:0})))return false;
       }
     }
@@ -2688,7 +2706,7 @@ const Drivers = (() => {
             if(along>0&&along<.65&&cross<.18){room=Math.min(room,Math.max(0,along-.23));c.waitReason='crossing';}
           }
         }
-        const curveRoom=botevCurveRoom(c,R,room);
+        const curveRoom=railCurveRoom(c,R,room);
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         room=shortLinkRoom(c,remain,body,t,R,room,step);
         // Queuing vehicles stop before the line without reserving the box.
@@ -4198,12 +4216,14 @@ const Drivers = (() => {
   // The Botev curve crosses the southbound strip between junctions.
   // Wait before the bend if a simulated tram will sweep the lane
   // before the rear can clear it, including a restart from rest.
-  function botevCurveRoom(c,R,room){
+  function railCurveRoom(c,R,room){
     const e=c.e,link=c.next;
-    if(e.sourceWayId!=='317182842'||e.sourceSegment!==0||link?.sourceWayId!==e.sourceWayId||
+    const dondukov=dondukovCurve(e,link);
+    const botev=e.sourceWayId==='317182842'&&e.sourceSegment===0&&link?.sourceWayId===e.sourceWayId;
+    if(!(dondukov||botev)||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
     const dim=VehicleGeometry.size(c.kind),body=dim.l;
-    const gap=e.len-c.s-body-.12;
+    const gap=e.len-c.s-body-(dondukov?DONDUKOV_CURVE_GAP:.12);
     if(gap<-.001||gap>.35||room<=gap)return room;
     const span=Math.min(link.len,1.28);
     const seconds=(gap+2*body+span)/Math.max(.1,c.v)+.6;
@@ -4216,7 +4236,7 @@ const Drivers = (() => {
       const poses=Trams.departureSweep(tram,seconds);
       poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
       for(const q of poses){
-        if(Math.abs(Math.sin(q.ang-strip.ang))>.35&&boxesOverlap(strip,strip,q,shape))return Math.max(0,gap);
+        if((dondukov||Math.abs(Math.sin(q.ang-strip.ang))>.35)&&boxesOverlap(strip,strip,q,shape))return Math.max(0,gap);
       }
     }
     return room;

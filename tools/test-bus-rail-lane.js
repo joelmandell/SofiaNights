@@ -850,7 +850,7 @@ for(const {r,e} of west){
 `)(require('node:assert/strict'));
 // The TM58 curve cuts across the southbound Botev lane in the middle
 // of the block. The car must wait before entering the swept area.
-new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({botevCurveRoom,')+`
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({railCurveRoom,')+`
 Drivers.update(.001,null);Trams.fit(0,GRID);
 const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='317182842'&&e.sourceSegment===0);
 const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM58:0:0');
@@ -859,13 +859,56 @@ const t=Trams.list().find(t=>t.id===tr.id);
 assert(Math.hypot(t.x-6.46,t.y-29.51)<.025);
 for(const kind of ['taxi','van','hatch','sedan']){
  const c={kind,e,next:e.b.out[0],s:.45,lane:0,off:g.laneOffset(e,0,kind).off,v:.55};
- const gap=g.botevCurveRoom(c,{networkTrams:[t]},Infinity);
+ const gap=g.railCurveRoom(c,{networkTrams:[t]},Infinity);
  assert(Number.isFinite(gap)&&gap>0);
  c.s+=gap;
  const p=Drivers.place(c);
  for(const q of Trams.departureSweep(t,6))
   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.06),kind+' waits on TM58');
- assert(g.botevCurveRoom(c,{networkTrams:[t]},Infinity)<1e-6);
- assert.equal(g.botevCurveRoom(c,{networkTrams:[]},Infinity),Infinity);
+ assert(g.railCurveRoom(c,{networkTrams:[t]},Infinity)<1e-6);
+ assert.equal(g.railCurveRoom(c,{networkTrams:[]},Infinity),Infinity);
 }
+`)(require('node:assert/strict'));
+// TM20 runs parallel to the queue before cutting across the last link.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({railCurveRoom,')+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='20568936');
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM20:0:0');
+tr.s=88;tr.dir=1;tr.dwell=0;
+const t=Trams.list().find(t=>t.id===tr.id);
+assert(Math.hypot(t.x-79.375,t.y-21.581)<.025);
+for(const kind of ['semi','taxi','van','hatch','sedan','police']){
+ const c={kind,e,next:e.b.out[0],s:e.len-VehicleGeometry.size(kind).l-.32,lane:0,off:g.laneOffset(e,0,kind).off,v:.55};
+ const gap=g.railCurveRoom(c,{networkTrams:[t]},Infinity);
+ assert(Number.isFinite(gap)&&gap>0);
+ c.s+=gap;
+ const p=Drivers.place(c);
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const q of Trams.departureSweep(t,6))
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.06),kind+' waits on TM20');
+ assert(g.railCurveRoom(c,{networkTrams:[t]},Infinity)<1e-6);
+ assert.equal(g.railCurveRoom(c,{networkTrams:[]},Infinity),Infinity);
+}
+`)(require('node:assert/strict'));
+// A trolleybus on the outer strip must clear a queued follower,
+// while a car ahead on the merge still blocks admission.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='20568936');
+const b=Drivers.buses.find(b=>b.r.id==='1:shape:5rnulw');
+const event=Drivers.__busJunctionEvents(b.r).find(q=>q.dondukov);
+Object.assign(b,{s:124.99805233307248,bay:0,dir:1,retired:false});
+const p=Drivers.placeBus(b),body=VehicleGeometry.size(b.kind).l;
+const c=Drivers.fleet[0];
+Drivers.fleet.splice(1);Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(c,{e,kind:'sedan',lane:0,off:g.laneOffset(e,0).off,next:e.b.out[0],prev:null,parking:null});
+const R={networkTrams:[],nearPeds:()=>[]};
+function admit(distance){
+ c.s=(p.x-e.a.x)*e.dx+(p.y-e.a.y)*e.dy-distance;
+ Drivers.__indexVehicles();
+ return Drivers.__reserveVehicleCrossing(b,event.node,event.s-b.s,body,R,event);
+}
+assert(!admit(-.15),'car on merge did not block coach');
+assert(!admit(.4),'overlapping rear did not block coach');
+assert(admit(.58),'clear follower blocked coach');
 `)(require('node:assert/strict'));
