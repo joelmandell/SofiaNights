@@ -1589,7 +1589,7 @@ class Renderer {
     const x=cx+uy*lateral,y=cy-ux*lateral;
     const reach=(ux?b.w:b.h)/2+.18;
     return {b,x:x+ux*depth,y:y+uy*depth,ux,uy,ax:x+ux*reach,ay:y+uy*reach,
-      style:b.type==='bakery'?'bakery':home&&q.floors>=4?'security':'notice'};
+      style:['bakery','kiosk','cafe','grocery'].includes(b.type)?b.type:home&&q.floors>=4?'security':'notice'};
   }
 
   visitNearbyBakery(p){

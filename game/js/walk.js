@@ -122,7 +122,7 @@ const WalkCamera = (() => {
       const style=room.entry.style;
       if(Math.abs(a)>.68-r||Math.abs(b)>.94-r)return false;
       if(style==='security'&&a<-.10+r&&b<-.10+r)return false;
-      if(style==='bakery'&&b<-.31+r)return false;
+      if(['bakery','kiosk','cafe','grocery'].includes(style)&&b<-.31+r)return false;
       if(style==='notice'&&a>.50-r&&Math.abs(b)<.51+r)return false;
       room.x=a;room.y=b;return true;
     }

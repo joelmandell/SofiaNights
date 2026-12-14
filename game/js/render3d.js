@@ -5817,10 +5817,118 @@ const Sofia3D = (() => {
     cabinSkins.length=0;
   }
 
+  // Only keep the current shop's display furniture resident.
+  let shopDisplay=null;
+  function shopCounter(room,block){
+    const type=room.entry.style,wood='#743f2a',brass='#ce9752',paper='#fff1d2',ink='#213337';
+    function bun(x,y,z,r,c,h){
+      const start=out.length;
+      sphere(x,y,z,r,rgb(c),12,7);
+      for(let k=start+1;k<out.length;k+=10)out[k]=y+(out[k]-y)*h;
+    }
+    function goods(x,z,y,item){
+      if(type==='grocery'){
+        const c=item?'#aac341':'#b82f26';
+        bun(x,y+.021,z,.024,c,.94);
+        if(item)bun(x,y+.036,z,.015,c,.98);
+        cabinBar([x,y+.039,z],[x+.004,y+.056,z],.002,wood,5);
+        bun(x-.006,y+.049,z,.008,'#355730',.27);
+      }else if(type==='kiosk'){
+        block(x,z,.103,.119,y,.012,paper);
+        for(let i=0;i<5;i++){
+          block(x,z-.046+i*.019,.104,.001,y+.002,.008,ink);
+          block(x,z-.044+i*.018,.082,i?.003:.009,y+.012,.001,i?ink:'#a23028');
+        }
+      }else if(type==='bakery'&&!item){
+        bun(x,y+.01,z,.032,'#b85c20',.4);
+        let last;
+        for(let i=0;i<=36;i++){
+          const a=i*.46,r=.002+i*.00069;
+          const p=[x+r*Math.cos(a),y+.019-.00013*i,z+r*Math.sin(a)];
+          if(last)cabinBar(last,p,.0056,i%5?'#eda440':'#ffce67',6);
+          last=p;
+        }
+      }else{
+        const cup=type==='bakery'?'#638ccc':item?'#187475':paper;
+        cylinder(x,z,y,y+.042,.021,16,rgb(cup));
+        bun(x,y+.04,z,.0215,paper,.16);
+        bun(x,y+.043,z,.018,type==='bakery'?paper:item?'#b56825':'#4c2918',.08);
+        if(type==='cafe')for(let i=0;i<7;i++){
+          const point=j=>[x+.019+.013*Math.sin(j),y+.024+.012*Math.cos(j),z];
+          cabinBar(point(i*.45),point((i+1)*.45),.0027,cup,6);
+        }
+      }
+    }
+    if(shopDisplay?.type!==type){
+      const previous=out;
+      try{
+        out=[];
+        for(const s of [-1,1]){
+          const x=s*.367;
+          block(x,-.44,.464,.185,.168,.008,wood);
+          for(const d of [-1,1]){
+            block(x+d*.227,-.354,.008,.009,.176,.091,brass);
+            block(x+d*.227,-.88,.018,.1,.095,.318,wood);
+          }
+          block(x,-.354,.47,.012,.265,.01,wood);
+          block(x,-.358,.445,.012,.261,.004,'#ffdea6',.7);
+          for(let row=0;row<3;row++){
+            const h=.126+row*.09;
+            block(x,-.88,.454,.095,h,.012,wood);
+            block(x,-.832,.46,.008,h,.005,brass);
+            for(let i=-2;i<=2;i++){
+              const a=x+i*.083;
+              if(type==='bakery'){
+                bun(a,h+.03,-.87,.036,i%2?'#b7622f':'#e69b4a',.54);
+                for(let f=-1;f<=1;f++)block(a+f*.012,-.85,.003,.014,h+.042,.003,'#ffe0a2');
+              }else{
+                const c=['#ba4d30','#345d5f','#c78743','#e4c378','#3d495b'][(i+2+row)%5];
+                block(a,-.88,.064,.045,h+.012,.065,c);
+                block(a,-.856,.047,.005,h+.041,.019,paper);
+                block(a,-.852,.034,.004,h+.05,.003,ink);
+              }
+            }
+          }
+          for(let i=-1;i<=1;i++){
+            const px=x+i*.144;
+            block(px,-.442,.139,.161,.176,.005,'#c7b49e');
+            if(type==='kiosk')goods(px,-.44,.181,0);
+            else for(const j of [-1,1])for(const k of [-1,1])goods(px+j*.034,-.44+k*.036,.181,s<0?0:1);
+          }
+          cabinBar([x,.462,-.57],[x,.386,-.57],.003,ink);
+          bun(x,.375,-.57,.045,brass,.55);
+          bun(x,.361,-.57,.036,'#fff5c3',.44);
+        }
+        block(0,-.441,.246,.199,.168,.004,'#a88764');
+        shopDisplay={type,mesh:Float32Array.from(out)};
+      }finally{out=previous;}
+    }
+    for(let i=0;i<shopDisplay.mesh.length;i++)out.push(shopDisplay.mesh[i]);
+    const seed=room.workerSeed??0,worker=SofiaActorAssets.person(seed,'summer',true);
+    const order=room.order,t=order?room.age-order.start:-1;
+    const ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v);};
+    const slide=ease((t-.52)/.79),reach=ease(t/.85)-ease((t-1.08)/.65);
+    if(worker?.skinned){
+      const beat=game.vt+seed*900;
+      const idle=SofiaActorAssets.lifePose(worker,worker.palettes.idle,beat,0,false,0,seed);
+      const {palette}=SofiaActorAssets.actionPose(worker,idle,'desk',.62+.38*reach,
+        [1,-1].map(sign=>({sign,stroke:0,target:[sign*.127,.578,.133+.148*reach]})));
+      const scale=.325+seed*.94,yaw=clamp(room.x*.39,-.18,.18)*(1-reach);
+      const base=[0,.003,-.62,scale,yaw];
+      emitFace(SofiaActorAssets.skinWithPalette(worker,palette),...base);
+      emitFace(SofiaActorAssets.faceFrame(worker,palette,beat),...base);
+    }
+    if(order&&!order.taken&&t>.37){
+      const z=-.528+.136*slide;
+      block(0,z,.141,.129,.172,.003,paper);
+      goods(0,z,.175,order.item);
+    }
+  }
+
   let flatMesh=null;
   function hallway(room){
-    const type=room.entry.style,bakery=type==='bakery',guard=type==='security';
-    const wood=bakery?'#884927':'#654331',metal='#263339',brass='#cd9951';
+    const type=room.entry.style,shop=['bakery','kiosk','cafe','grocery'].includes(type),guard=type==='security';
+    const wood=shop?'#884927':'#654331',metal='#263339',brass='#cd9951';
     const block=(x,z,w,d,y,h,c,em=0)=>box(x-w/2,z-d/2,x+w/2,z+d/2,y,y+h,rgb(c),false,em);
     const panel=(x,z,w,d,h,c,em=0)=>quad([x-w/2,h,z-d/2],[x+w/2,h,z-d/2],[x+w/2,h,z+d/2],[x-w/2,h,z+d/2],[0,-1,0],rgb(c),em);
     if(room.area==='stairs'){Apartment.stairs(room,block,panel,(a,b,c,d,n,col)=>quad(a,b,c,d,n,rgb(col)));return;}
@@ -5835,7 +5943,7 @@ const Sofia3D = (() => {
       ApartmentArt.dynamic(room,block,panel,game,triangle);
       return;
     }
-    const wall=bakery?'#f4d5a5':'#e4d9c6',lower=bakery?'#994b34':'#42605e';
+    const wall=shop?'#f4d5a5':'#e4d9c6',lower=shop?SofiaAssets.shop(type,room.entry.b.variant).trim:'#42605e';
     block(0,0,1.44,2,-.035,.035,'#595651');
     for(let i=-4;i<=4;i++)for(let j=-6;j<=6;j++)
       block(i*.16,j*.16,.158,.158,0,.002,(i+j)%2?'#bdb3a3':'#d6cdbb');
@@ -5866,7 +5974,7 @@ const Sofia3D = (() => {
       block(x,z-s*.04,.085,.009,.305,.017,brass);
     }
     door(0,.914);
-    if(!bakery)door(.23,-.914);
+    if(!shop)door(.23,-.914);
     // Cork, folded notices, pins and typeset lines.
     const bx=guard?-.35:.36,bz=guard?-.905:-.88;
     function board(x,z){
@@ -5879,13 +5987,13 @@ const Sofia3D = (() => {
         sphere(px,py+.108,z+.034,.004,rgb('#a82620'),6,4);
       }
     }
-    if(!bakery)board(guard?bx:-.244,bz);
+    if(!shop)board(guard?bx:-.244,bz);
     if(type==='notice'){
       block(.595,0,.134,.94,.11,.032,wood);
       for(const z of [-.4,.4])block(.595,z,.105,.045,.002,.108,metal);
       for(let i=0;i<3;i++)block(.58+i*.04,0,.003,.94,.142,.002,metal);
     }
-    if(guard||bakery){
+    if(guard||shop){
       const x=guard?-.38:0,z=guard?-.22:-.44,w=guard?.544:1.24;
       block(x,z+.06,w,.10,.004,.145,wood);
       for(let i=0;i<Math.floor(w/.041);i++)block(x-w/2+.022+i*.041,z+.114,.032,.009,.014,.126,'#a16a42');
@@ -5932,29 +6040,7 @@ const Sofia3D = (() => {
           }
           block(mx+.042,z+.02,.006,.003,.196,.003,'#69ff99',.7);
         }
-      }else{
-        for(let i=-3;i<=3;i++){
-          const px=i*.162;
-          block(px,z,.146,.15,.17,.009,'#b3a79a');
-          for(const j of [-1,1])for(const k of [-1,1]){
-            const a=px+j*.033,b=z+k*.034;
-            cylinder(a,b,.18,.198,.03,14,rgb('#c3772a'));
-            for(let f=0;f<3;f++)cylinder(a+.002*f,b,.198+f*.002,.2+f*.002,.028-f*.008,14,rgb(f%2?'#e49539':'#ffd072'));
-          }
-          block(px,z+.093,.064,.004,.173,.024,'#fff2cd');
-          for(let j=0;j<3;j++)block(px,z+.096,.049-j*.008,.002,.19-j*.005,.002,metal);
-        }
-        for(const s of [-1,1])block(s*.60,z+.10,.012,.014,.167,.123,brass);
-        block(0,z+.10,1.21,.018,.29,.012,wood);
-        for(let i=0;i<3;i++)block(0,-.897,1.15,.095,.124+i*.096,.017,wood);
-        for(let i=-6;i<=6;i++)for(let j=0;j<3;j++)
-          {
-            const start=out.length;
-            sphere(i*.081,.158+j*.096,-.89,.032,rgb(i%2?'#bf722d':'#e79844'),10,6);
-            for(let k=start+1;k<out.length;k+=10)out[k]=.158+j*.096+(out[k]-.158-j*.096)*.54;
-            for(let f=-1;f<=1;f++)block(i*.081+f*.012,-.871,.003,.013,.168+j*.096,.003,'#ffd891');
-          }
-      }
+      }else shopCounter(room,block);
     }
   }
 

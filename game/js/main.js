@@ -126,6 +126,7 @@
         if(!Sofia3D.running){const t=performance.now();renderer.draw();SofiaPerf.record('2d',now,performance.now()-t);}
         UI.updateStartPin();
         ApartmentUI.update(game,renderer,now);
+        ShopVisits.update(SofiaWalk.room,game);
         if(UI.showTraffic)UI.positionTrafficOverlay();
         if (now - hud > 260) { hud = now; UI.refreshHUD(); UI.refreshLiveTrams(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
         StreetAudio.update();

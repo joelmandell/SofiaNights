@@ -2,7 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {prefix,code}=require('./citizen-fixture-harness');
-const extra=['assets','homeassets','walk'].map(n=>fs.readFileSync(path.join(__dirname,'../game/js',n+'.js'),'utf8')).join('\n');
+const extra=['assets','homeassets','walk','shop-visits'].map(n=>fs.readFileSync(path.join(__dirname,'../game/js',n+'.js'),'utf8')).join('\n');
 const check=`
 const g=new Game(),r=Object.create(Renderer.prototype);
 Object.assign(r,{g,peds:[],networkTrams:[],tram:{},cars:[],_pg:null});
@@ -24,18 +24,30 @@ for(let i=0;i<200&&p.state!=='inside';i++){
 }
 assert(queued);assert.equal(p.state,'inside');assert.equal(b.queue.length,0);
 assert.equal(p.doorTrip.e.b,b);
-const camera=WalkCamera.create();
-let valid=true;
-const mock={walkable:()=>true,entranceAt:()=>e,entranceValid:()=>valid};
-assert(camera.start(mock,d.x,d.y));assert(camera.enterRoom());
-const outside=camera.pose;
-for(let i=0;i<6;i++)camera.update(.1,100*i);
-camera.manual(1);
-for(let i=0;i<60;i++)camera.update(.05,700+i*50);
-assert(camera.room.y<0&&camera.room.y>=-.31+WorldScale.walkingRadius);
-assert(camera.pose.blocked);
-assert.equal(camera.pose.x,outside.x);assert.equal(camera.pose.y,outside.y);
-valid=false;camera.update(.1,4000);assert.equal(camera.room,null);
-assert.equal(camera.pose.speed,0);camera.stop();
+for(const type of ['bakery','cafe','grocery','kiosk']){
+  const visit=r.entranceOf({...b,type});
+  assert.equal(visit.style,type);
+  const camera=WalkCamera.create();
+  let valid=true;
+  const mock={walkable:()=>true,entranceAt:()=>visit,entranceValid:()=>valid};
+  assert(camera.start(mock,d.x,d.y));assert(camera.enterRoom());
+  const outside=camera.pose;
+  assert.equal(ShopVisits.stage(camera.room),'approach');
+  for(let i=0;i<6;i++)camera.update(.1,100*i);
+  camera.manual(1);
+  for(let i=0;i<60;i++)camera.update(.05,700+i*50);
+  assert(camera.room.y<0&&camera.room.y>=-.31+WorldScale.walkingRadius);
+  assert(camera.pose.blocked);
+  assert.equal(camera.pose.x,outside.x);assert.equal(camera.pose.y,outside.y);
+  assert.equal(ShopVisits.stage(camera.room),'choose');
+  camera.room.order={item:0,start:camera.room.age};
+  assert.equal(ShopVisits.stage(camera.room),'wait');
+  for(let i=0;i<20;i++)camera.update(.1,4000+100*i);
+  assert.equal(ShopVisits.stage(camera.room),'take');
+  camera.room.order.taken=true;
+  assert.equal(ShopVisits.stage(camera.room),'enjoy');
+  valid=false;camera.update(.1,6100);assert.equal(camera.room,null);
+  assert.equal(camera.pose.speed,0);camera.stop();
+}
 `;
 new Function('assert',prefix+code+'\n'+extra+'\n'+check)(require('node:assert/strict'));

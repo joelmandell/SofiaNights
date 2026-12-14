@@ -656,3 +656,12 @@ body.first-person #traffic-overlay,body.clean #traffic-overlay{display:none}
 #walk-view.at-home :is(#walk-view-navigation,#walk-view-motion,#walk-view-options,#walk-view-steps,#walk-view-hint,#walk-view-status,#walk-view-route){display:none}
 #walk-view.at-home .walk-view-controls{display:flex;gap:6px}
 #walk-view.at-home #walk-door{position:static;transform:none;width:auto;padding:7px 10px}
+
+#shop-visit{
+  position:fixed;z-index:43;left:50%;top:calc(10px + var(--safe-t,0px));transform:translateX(-50%);
+  width:max-content;max-width:90vw;text-align:center;border-radius:20px;padding:5px 12px;
+  font:600 14px/1.5 system-ui;background:#163233ee;color:#fff4db;box-shadow:0 3px 14px #20160a55}
+#shop-visit button{min-height:44px;background:#ffe1a3;border:0;border-radius:16px;margin:1px 3px;
+  font:inherit;padding:5px 13px;color:#242321}
+body.in-shop :is(#hud,#city-chip,#tram-chip,#weather-chip,#steps-chip,#walk-chip){display:none!important}
+body.in-shop #walk-view :is(#walk-view-navigation,#walk-view-motion,#walk-view-options,#walk-view-steps,#walk-view-hint,#walk-view-route){display:none}
