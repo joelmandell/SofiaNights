@@ -834,3 +834,52 @@ for(const kind of ['semi','van','sedan'])for(let lane=0;lane<north.lanes;lane++)
  }
 }
 `)(assert);
+// Sweep both through movements at the skewed Tsar Osvoboditel
+// crossing against the red queues on the other boulevard.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest(),node=g.edges.find(e=>e.b.x===68.66&&e.b.y===47.38).b;
+assert.equal(node.incoming.length,4);
+for(const e of node.incoming){
+ const next=node.out.find(a=>e.dx*a.dx+e.dy*a.dy>.9);
+ assert(next);
+ for(const arm of node.incoming){
+  if(Math.abs(e.dx*arm.dx+e.dy*arm.dy)>.8)continue;
+  for(let lane=0;lane<arm.lanes;lane++){
+   const off=g.laneOffset(arm,lane,'semi').off;
+   const s=arm.len-g.entryStopLine(arm,null,VehicleGeometry.size('semi').l);
+   const p=Drivers.place({kind:'semi',e:arm,s,lane,off});
+   assert(VehicleGeometry.roadClear('semi',p.x,p.y,p.ang));
+   for(let j=0;j<e.lanes;j++)for(let i=-50;i<=50;i++){
+    const prevOff=g.laneOffset(e,j,'semi').off;
+    const q=Drivers.place(i<0?{kind:'semi',e,next,s:e.len+i*.02,lane:j,off:prevOff}:
+     {kind:'semi',prev:e,prevOff,e:next,s:i*.02,lane:j,off:g.laneOffset(next,j,'semi').off});
+    assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'semi',q,.01),'crossing trailer at '+arm.sourceWayId);
+   }
+  }
+ }
+}
+`)(assert);
+// Northbound line 8 must leave the entire line 4 turn clear.
+// A turning coach still occupies the crossing after its centre passes.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const route=id=>Drivers.__busRoutes().find(r=>r.id===id);
+const signal=r=>Drivers.__busJunctionEvents(r).find(q=>q.node.x===68.66&&q.node.y===47.38);
+const a=route('4:shape:1740t4b'),b=route('8:shape:6hea8u');
+const turn=signal(a),red=signal(b);
+const at=(r,s)=>Drivers.placeBus({r,kind:r.kind,s,bay:0});
+const waiting=at(b,red.s-red.setback-VehicleGeometry.size(b.kind).l);
+const bus={r:a,kind:a.kind,s:turn.s-.89,bay:0,dir:1,distance:0,v:.6};
+const R={networkTrams:[],nearPeds:()=>[]};
+assert(Drivers.__reserveVehicleCrossing(bus,turn.node,.89,.34,R,turn));
+for(let i=-89;i<=150;i++){
+ bus.s=turn.s+i*.01;bus.distance=.89+i*.01;
+ const p=at(a,bus.s);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(a.kind,p,b.kind,waiting,.015),'line 4 turn at '+i);
+ const released=at(b,red.s-red.setback-.34+.12);
+ if(VehicleGeometry.vehicleFootprintsOverlap(a.kind,p,b.kind,released,.015))
+  assert(Drivers.__junctionHeld(bus,turn.node),'early release at '+i);
+}
+assert(!Drivers.__junctionHeld(bus,turn.node));
+`)(assert);

@@ -388,6 +388,9 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // Tsar Osvoboditel crosses at a skew. Northbound trucks need
+    // additional clearance for the outer westbound lane.
+    if(body>=.3&&e.b.x===68.66&&e.b.y===47.38)return body+(e.dy<-.95 ? .80 : .55);
     // The short Vasil Levski links can leave a stopped trailer
     // projecting back into the previous junction. Allow for the
     // shortest signal stop distance and the change in heading.
@@ -1382,7 +1385,10 @@ const Drivers = (() => {
     }
     // A scheduled platform hold must last until the rear clears the box.
     // Unknown dwell, live feeds and stops inside the box keep the broad test.
-    const clearAt=remain+body+.22+(movement?.railExtension||0);
+    // At Tsar Osvoboditel the coach rear still crosses the northbound
+    // lane when ordinary rear clearance would release the signal.
+    const skewTurn=event&&node.x===68.66&&node.y===47.38&&event.dy>.95;
+    const clearAt=remain+body+.22+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
