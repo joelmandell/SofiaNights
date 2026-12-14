@@ -426,6 +426,33 @@ for(const [line,other] of [['TM20:1','TM56:1'],['TM22:1','TM22:0']])new Function
  }),'Market failed to clear');
 `)(assert,line,other);
 
+// The staggered market branches rejoin east of the split. A returning
+// TM22 and an outbound TM20 can reach that merge from opposite ends.
+for(const reverse of [false,true])new Function('assert','reverse',prefix+code+`
+ const fleet=Trams.__fleet();
+ const pair=['TM20:1','TM22:0'].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0'));
+ for(const [i,t] of pair.entries()){
+   const {origin,sign}=t.path.market;
+   const dir=i?-sign:sign;
+   Object.assign(t,{s:origin+sign*(i?21.75:15.7),dir,bodySign:dir,
+     speed:.42,dwell:0,at:null,parked:false,finishing:false,marketArrival:null,travelDistance:0});
+ }
+ fleet.splice(0,fleet.length,...(reverse?pair.slice().reverse():pair));
+ let waited=false;
+ const past=()=>pair.every((t,i)=>{
+   const {origin,sign}=t.path.market;
+   const at=(t.s-origin)*sign;
+   return i?at<2.5:at>21.6;
+ });
+ for(let i=0;i<3000&&!past();i++){
+   Trams.update(.05);
+   const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+   if(a.clearanceBlocked||b.clearanceBlocked)waited=true;
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b,.01),'Eastern merge contact '+i);
+ }
+ assert(waited&&past(),'Returning market service failed to yield and clear');
+`)(assert,reverse);
+
 // The straight service from the Pirotska cab change crosses both arms
 // of the westbound turnout before reaching the Botev median.
 for(const reverse of [false,true])new Function('assert','reverse',prefix+code+`
