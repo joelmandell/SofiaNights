@@ -2,7 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {prefix,code}=require('./citizen-fixture-harness');
-const extra=['assets','homeassets','walk','shop-visits'].map(n=>fs.readFileSync(path.join(__dirname,'../game/js',n+'.js'),'utf8')).join('\n');
+const extra=['assets','homeassets','walk','shop-visits','venues','auditorium','civic-interiors'].map(n=>fs.readFileSync(path.join(__dirname,'../game/js',n+'.js'),'utf8')).join('\n');
 const check=`
 const g=new Game(),r=Object.create(Renderer.prototype);
 Object.assign(r,{g,peds:[],networkTrams:[],tram:{},cars:[],_pg:null});
@@ -48,6 +48,29 @@ for(const type of ['bakery','cafe','grocery','kiosk']){
   assert.equal(ShopVisits.stage(camera.room),'enjoy');
   valid=false;camera.update(.1,6100);assert.equal(camera.room,null);
   assert.equal(camera.pose.speed,0);camera.stop();
+}
+for(const type of ['theatre','theater','ndk','library','hospital']){
+  const visit=r.entranceOf({...b,type});
+  const style=type==='library'?'nationallibrary':type;
+  assert.equal(visit.style,style);
+  assert(!r.entranceOf({...b,type,state:'build'}));
+  const camera=WalkCamera.create();
+  const mock={walkable:()=>true,entranceAt:()=>visit,entranceValid:()=>true};
+  assert(camera.start(mock,d.x,d.y));assert(camera.enterRoom());
+  for(let i=0;i<6;i++)camera.update(.1,100*i);
+  assert.equal(camera.pose.height,.29);
+  assert(Venues.clear(style,0,.75,WorldScale.walkingRadius));
+  for(const p of Venues.roster(style)){
+    assert(!Venues.clear(style,p.x,p.z,WorldScale.walkingRadius));
+    assert(Number.isFinite(p.seed));
+  }
+  camera.manual(1);
+  for(let i=0;i<96;i++)camera.update(.05,700+i*50);
+  assert(camera.pose.blocked,style);
+  assert(camera.room.y<0&&camera.room.y>-.9);
+  assert(Venues.close(camera.room));
+  assert(camera.leaveRoom());assert.equal(camera.room,null);
+  camera.stop();
 }
 `;
 new Function('assert',prefix+code+'\n'+extra+'\n'+check)(require('node:assert/strict'));

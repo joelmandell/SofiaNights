@@ -16,6 +16,16 @@ const ShopVisits=(()=>{
   }
   function update(room,game){
     const type=room?.entry.style,menu=offers[type];
+    if(room?.venue){
+      const key=LANG+!!room.order+Venues.close(room);
+      if(current===room&&last===key)return;
+      current=room;last=key;
+      document.body.classList.add('in-shop');
+      const bar=document.getElementById('shop-visit');
+      bar.hidden=false;bar.replaceChildren();
+      Venues.controls(room,bar);
+      return;
+    }
     if(!menu&&!current)return;
     const bar=document.getElementById('shop-visit');
     if(!menu){document.body.classList.remove('in-shop');bar.hidden=true;bar.replaceChildren();current=null;return;}

@@ -448,6 +448,22 @@ const Sofia3D = (() => {
         float pool=1.-smoothstep(.0,.65,length(vec2(vPos.x,mod(vPos.z+.305,.61)-.305)));
         if(uActor>3.5)pool=1.-smoothstep(.0,.68,length(mod(vPos.xz+vec2(.48,.45),vec2(.96,.90))-vec2(.48,.45)));
         c=vCol*(.79+.41*pool+.29*grain+.31*timber)*(1.-.48*corner*low);
+        if(uActor>4.5){
+          // Recessed aisle lamps and spill from the proscenium. Keep the
+          // audience dim and model the folds of the front curtain.
+          float stage=1.-smoothstep(-1.17,-.78,vPos.z);
+          float lamp=1.-smoothstep(.0,.24,length(vec2(abs(vPos.x)-.17,mod(vPos.z+.142,.18)-.09)));
+          float key=max(0.,dot(n,normalize(vec3(-.44,.76,.53))));
+          float velvet=smoothstep(.04,.21,vCol.r-vCol.g);
+          float sheen=pow(1.-clamp(abs(dot(n,V)),0.,1.),3.);
+          vec3 warm=vec3(1.,.81,.61);
+          vec3 light=mix(vec3(.48,.44,.49),vec3(.83,.71,.64),stage);
+          light+=warm*(key*.37+lamp*.46*low+.13*pool);
+          c=vCol*light*(1.+.27*grain+.17*timber)+velvet*sheen*vec3(.11,.044,.026);
+          c*=1.-.33*low*(1.-lamp);
+          vec2 offset=(vPos.xz-vec2(0.,-1.108))*vec2(7.,13.);
+          if(uActor>5.5&&abs(vPos.y-.14)<.002)c*=.46+.54*smoothstep(.1,1.,dot(offset,offset));
+        }
         c+=vec3(1.,.89,.68)*em*.84;
       }else if(uActor>1.5){
         // Soft wrap at the light terminator and a warm bounce on exposed skin.
@@ -5829,10 +5845,10 @@ const Sofia3D = (() => {
     function goods(x,z,y,item){
       if(type==='grocery'){
         const c=item?'#aac341':'#b82f26';
-        bun(x,y+.021,z,.024,c,.94);
-        if(item)bun(x,y+.036,z,.015,c,.98);
-        cabinBar([x,y+.039,z],[x+.004,y+.056,z],.002,wood,5);
-        bun(x-.006,y+.049,z,.008,'#355730',.27);
+        bun(x,y+.012,z,.012,c,.96);
+        if(item)bun(x,y+.022,z,.008,c,.98);
+        cabinBar([x,y+.022,z],[x+.002,y+.033,z],.001,wood,5);
+        bun(x-.003,y+.029,z,.004,'#355730',.27);
       }else if(type==='kiosk'){
         block(x,z,.103,.119,y,.012,paper);
         for(let i=0;i<5;i++){
@@ -5850,12 +5866,14 @@ const Sofia3D = (() => {
         }
       }else{
         const cup=type==='bakery'?'#638ccc':item?'#187475':paper;
-        cylinder(x,z,y,y+.042,.021,16,rgb(cup));
-        bun(x,y+.04,z,.0215,paper,.16);
-        bun(x,y+.043,z,.018,type==='bakery'?paper:item?'#b56825':'#4c2918',.08);
-        if(type==='cafe')for(let i=0;i<7;i++){
-          const point=j=>[x+.019+.013*Math.sin(j),y+.024+.012*Math.cos(j),z];
-          cabinBar(point(i*.45),point((i+1)*.45),.0027,cup,6);
+        const cafe=type==='cafe',h=cafe?(item?.023:.017):.036,r=cafe?(item?.012:.010):.015;
+        if(cafe)bun(x,y+.001,z,r*1.72,paper,.08);
+        cylinder(x,z,y+.001,y+h,r,16,rgb(cup));
+        bun(x,y+h,z,r*1.04,paper,.11);
+        bun(x,y+h+.001,z,r*.84,!cafe?paper:item?'#b56825':'#4c2918',.065);
+        if(cafe)for(let i=0;i<7;i++){
+          const point=j=>[x+r*(.9+.68*Math.sin(j)),y+h*(.55+.28*Math.cos(j)),z];
+          cabinBar(point(i*.45),point((i+1)*.45),.0014,cup,6);
         }
       }
     }
@@ -5915,7 +5933,11 @@ const Sofia3D = (() => {
         [1,-1].map(sign=>({sign,stroke:0,target:[sign*.127,.578,.133+.148*reach]})));
       const scale=.325+seed*.94,yaw=clamp(room.x*.39,-.18,.18)*(1-reach);
       const base=[0,.003,-.62,scale,yaw];
-      emitFace(SofiaActorAssets.skinWithPalette(worker,palette),...base);
+      const role=type==='bakery'?'baker':type==='cafe'?'barista':'clerk';
+      const mesh=SofiaActorAssets.skinWithPalette(worker,palette);
+      Uniforms.dress(mesh,role,seed);
+      emitFace(mesh,...base);
+      Uniforms.details(role,seed,0,-.62,yaw,scale,block,cabinBar,venueOval,mesh);
       emitFace(SofiaActorAssets.faceFrame(worker,palette,beat),...base);
     }
     if(order&&!order.taken&&t>.37){
@@ -5925,12 +5947,96 @@ const Sofia3D = (() => {
     }
   }
 
+  function venueOval(x,y,z,rx,ry,rz,c,em=0){
+    const start=out.length;
+    pedEllipsoid(x,y,z,rx,ry,rz,rgb(c),10,6);
+    if(em)for(let i=start+9;i<out.length;i+=10)out[i]=em;
+  }
+  // Retain only the most recently visited venue. People, gestures and
+  // lighting cues stay dynamic while seating and wall panels are reused.
+  let venueCache=null;
+  function rehearsal(room,block){
+    const type=room.entry.style;
+    if(!room.order||!Venues.performance(type))return;
+    const t=room.age-room.order.start;
+    const seed=((type==='ndk'?4:type==='theatre'?7:2)+.5)/997;
+    const model=SofiaActorAssets.person(seed,'summer',true);
+    if(!model?.skinned||t<.42)return;
+    const beat=t*3.35,phrase=.5+.5*Math.sin(beat*.25);
+    const y=.141,z=-1.108,scale=.35,yaw=.23*Math.sin(beat*.32);
+    const rest=SofiaActorAssets.lifePose(model,model.palettes.idle,t,0,false,0,seed);
+    const hands=[1,-1].map(sign=>({sign,stroke:0,target:sign<0?
+      [-.167-.089*Math.sin(beat),.728+.123*Math.cos(beat),.211]:
+      [.155+.138*phrase,.613+.153*phrase,.174]}));
+    const {palette}=SofiaActorAssets.actionPose(model,rest,'desk',clamp((t-.42)/.92,0,1),hands);
+    const skin=SofiaActorAssets.skinWithPalette(model,palette);
+    Uniforms.dress(skin,'usher',seed);
+    emitFace(skin,0,y,z,scale,yaw);
+    emitFace(SofiaActorAssets.faceFrame(model,palette,t),0,y,z,scale,yaw);
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    const world=(a,b,d)=>[scale*(c*a+s*d),y+scale*b,z+scale*(c*d-s*a)];
+    const wrist=model.arms.R.wrist*12,v=model.arms.R.origins[2];
+    const [a,b,d]=[0,4,8].map(row=>{
+      const k=wrist+row;
+      return palette[k]*v[0]+palette[k+1]*v[1]+palette[k+2]*v[2]+palette[k+3];
+    });
+    cabinBar(world(a,b,d+.042),world(a-.145,b+.15+.13*Math.cos(beat-.4),d+.20),.0017,'#fff2cd');
+    block(.082,-.987,.075,.05,.141,.007,'#392c27');
+    cabinBar([.082,.145,-.987],[.082,.314,-.987],.004,'#d7ad6e');
+    block(.082,-.987,.118,.043,.31,.007,'#3b2820');
+    for(const side of [-1,1])block(.082+side*.027,-.987,.052,.04,.317,.002,'#f8e5be');
+  }
+  function releaseVenue(){
+    if(venueCache?.buffer&&gl&&!gl.isContextLost())gl.deleteBuffer(venueCache.buffer);
+    venueCache=null;
+  }
+  function venueRoom(room,block,panel){
+    const type=room.entry.style,scene=Venues.scene(type);
+    if(venueCache?.type!==type){
+      const previous=out;
+      try{
+        out=[];scene.draw(type,block,panel,cabinBar,venueOval);
+        releaseVenue();
+        const buffer=gl.createBuffer();
+        if(buffer){
+          gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+          gl.bufferData(gl.ARRAY_BUFFER,Float32Array.from(out),gl.STATIC_DRAW);
+        }
+        venueCache={type,buffer,length:out.length,mesh:buffer?null:Float32Array.from(out),staff:Venues.roster(type)};
+      }finally{out=previous;}
+    }
+    const {mesh,staff}=venueCache;
+    if(mesh)for(let i=0;i<mesh.length;i++)out.push(mesh[i]);
+    scene.dynamic(type,room,block,panel,cabinBar,venueOval);
+    rehearsal(room,block);
+    for(const {x,z,role,seed,yaw=0} of staff){
+      const model=SofiaActorAssets.person(seed,'summer',true);
+      if(!model?.skinned)continue;
+      const t=room.age+seed*270,beat=room.order?room.age-room.order.start:-1;
+      const reach=beat<0?0:Math.sin(Math.PI*clamp(beat/1.6,0,1));
+      const idle=SofiaActorAssets.lifePose(model,model.palettes.idle,t,0,false,0,seed);
+      const usher=role==='usher',tech=role==='technician';
+      const hands=[1,-1].map(sign=>({sign,stroke:0,target:[
+        sign*(usher?.17+.18*reach:.127),
+        usher?.57+.16*reach:tech?.54+.022*Math.sin(t*5+sign*2):.57,
+        .16+(tech?.055*Math.cos(t*2+sign):.15*reach)]}));
+      const {palette}=SofiaActorAssets.actionPose(model,idle,'desk',usher?.44+.56*reach:.88,hands);
+      const body=SofiaActorAssets.skinWithPalette(model,palette);
+      const scale=.328+seed*.65;
+      Uniforms.dress(body,role,seed);
+      emitFace(body,x,.003,z,scale,yaw);
+      emitFace(SofiaActorAssets.faceFrame(model,palette,t),x,.003,z,scale,yaw);
+      Uniforms.details(role,seed,x,z,yaw,scale,block,cabinBar,venueOval,body);
+    }
+  }
+
   let flatMesh=null;
   function hallway(room){
     const type=room.entry.style,shop=['bakery','kiosk','cafe','grocery'].includes(type),guard=type==='security';
     const wood=shop?'#884927':'#654331',metal='#263339',brass='#cd9951';
     const block=(x,z,w,d,y,h,c,em=0)=>box(x-w/2,z-d/2,x+w/2,z+d/2,y,y+h,rgb(c),false,em);
     const panel=(x,z,w,d,h,c,em=0)=>quad([x-w/2,h,z-d/2],[x+w/2,h,z-d/2],[x+w/2,h,z+d/2],[x-w/2,h,z+d/2],[0,-1,0],rgb(c),em);
+    if(room.venue){venueRoom(room,block,panel);return;}
     if(room.area==='stairs'){Apartment.stairs(room,block,panel,(a,b,c,d,n,col)=>quad(a,b,c,d,n,rgb(col)));return;}
     if(room.area==='flat'){
       const triangle=(a,na,b,nb,c,nc,hex,em)=>triN(a,na,b,nb,c,nc,rgb(hex),em);
@@ -6051,6 +6157,7 @@ const Sofia3D = (() => {
     pedStats={detailedActors:0,detailedTriangles:0,closePeople:0,near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
     if (!renderer) return;
     out = dynV;
+    if(venueCache&&!(indoor()&&SofiaWalk.room.venue))releaseVenue();
     if(indoor()){
       trafficShade.length=0;decalV.length=0;
       hallway(SofiaWalk.room);
@@ -6956,7 +7063,7 @@ const Sofia3D = (() => {
     try{paintFrame(now,Math.min(.1,Math.max(0,delta/1000)));}
     catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}
     finally{SofiaPerf.record(view,now,performance.now()-now,{
-      drawCalls,staticVertices:cityVerts(),dynamicVertices:(dynV.length+fadeV.length)/10+pedN/10+(pedStats.gpuVertices||0),
+      drawCalls,staticVertices:indoor()?(venueCache?.buffer?venueCache.length/10:0):cityVerts(),dynamicVertices:(dynV.length+fadeV.length)/10+pedN/10+(pedStats.gpuVertices||0),
       rebuildMs:lastBuildMs,canvas:[canvas.width,canvas.height],pedestrians:{...pedStats}});}
   }
   function paintFrame(now,dt){
@@ -7092,7 +7199,8 @@ const Sofia3D = (() => {
     /* the people and the cars of the street are painted, not built: a brick
        course wrapped round a coat reads as stripes */
     if (loc.bump) gl.uniform1f(loc.bump, 0);
-    if (loc.actor) gl.uniform1f(loc.actor, indoor()?(SofiaWalk.room.area==="flat"?4:3):1);
+    if (loc.actor) gl.uniform1f(loc.actor, indoor()?(SofiaWalk.room.area==="flat"?4:SofiaWalk.room.venue&&Venues.performance(SofiaWalk.room.entry.style)?(SofiaWalk.room.order?6:5):3):1);
+    if(indoor()&&SofiaWalk.room.venue&&venueCache?.buffer)bind(venueCache.buffer,venueCache.length);
     bind(dbuf, dynV.length);
     if (pedN){gl.uniform1f(loc.actor,2);bind(pedVBO, pedN);}
     if (loc.actor) gl.uniform1f(loc.actor, 0);
@@ -7466,6 +7574,7 @@ const Sofia3D = (() => {
   }
 
   function stop() {
+    releaseVenue();
     clearRidePanel();
     if(gl&&!gl.isContextLost())for(const c of outerBuffers.values())gl.deleteBuffer(c.buf);
     outerBuffers.clear();

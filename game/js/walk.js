@@ -109,7 +109,7 @@ const WalkCamera = (() => {
       if(!active||ride||room||crossing||!terrainPass(x,y)||!pass(x,y))return false;
       const e=world.entranceAt?.(x,y);
       if(!e)return false;
-      room={entry:e,heading,pitch,offset,x:0,y:.75,age:0};
+      room={entry:e,venue:typeof Venues!=='undefined'&&Venues.has(e.style),heading,pitch,offset,x:0,y:.75,age:0};
       move=pending=speed=bob=0;blocked=false;blockedReason='';
       return true;
     }
@@ -120,6 +120,10 @@ const WalkCamera = (() => {
         room.x=a;room.y=b;room.levelHeight=world.roomHeight(room);return true;
       }
       const style=room.entry.style;
+      if(room.venue){
+        if(!Venues.clear(style,a,b,r))return false;
+        room.x=a;room.y=b;return true;
+      }
       if(Math.abs(a)>.68-r||Math.abs(b)>.94-r)return false;
       if(style==='security'&&a<-.10+r&&b<-.10+r)return false;
       if(['bakery','kiosk','cafe','grocery'].includes(style)&&b<-.31+r)return false;
@@ -349,7 +353,7 @@ const WalkCamera = (() => {
         if(room){
           const before=room.age;room.age+=dt;
           if(room.age<.42||room.screen){move=pending=speed=bob=0;return;}
-          if(before<.42){heading=target=0;pitch=.07;if(raw!==null)offset=-raw;}
+          if(before<.42){heading=target=0;pitch=room.venue&&!Venues.performance(room.entry.style) ? .23 : .07;if(raw!==null)offset=-raw;}
         }else if(!ride)recoverAfterWorldChange();
         if(recoveryFailed)return;
         // A stopped sensor must not remain reported as the active heading
@@ -417,7 +421,7 @@ const WalkCamera = (() => {
         if(!room)updateWalkRoute();
       },
       get active(){return active;},
-      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??((room?.area==="flat" ? .29 : EYE)+(room?.levelHeight||0)+bob),heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
+      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??((room?.venue||room?.area==="flat" ? .29 : EYE)+(room?.levelHeight||0)+bob),heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
     };
   }
   // Merge independently held keyboard and touch sources. Releasing one source

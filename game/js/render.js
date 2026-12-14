@@ -1580,6 +1580,12 @@ class Renderer {
     if(!b||b.state==='build'||typeof SofiaAssets==='undefined'||typeof SofiaHomes==='undefined')return null;
     const cx=b.x+b.w/2,cy=b.y+b.h/2,home=SofiaHomes.profile(b.type,b.variant);
     const kind=BUILDINGS[b.type]?.art||b.type;
+    const venue=kind==='nationaltheatre'?'theatre':kind;
+    if(typeof Venues!=='undefined'&&Venues.has(venue)){
+      const a=SofiaAssets.streetFacing(cx,cy,StreetGeometry.frontage);
+      const ux=Math.round(Math.sin(a)),uy=Math.round(Math.cos(a)),depth=(ux?b.w:b.h)/2;
+      return {b,ux,uy,x:cx+ux*depth,y:cy+uy*depth,ax:cx+ux*(depth+.18),ay:cy+uy*(depth+.18),style:venue};
+    }
     if(!home&&!SofiaAssets.shop(kind,b.variant))return null;
     const facing=SofiaAssets.streetFacing(cx,cy,StreetGeometry.frontage);
     const a=home?SofiaHomes.orientation(b.w,b.h,facing):facing;

@@ -164,7 +164,9 @@ const ApartmentUI=(()=>{
   function update(g,r,now){
     const room=SofiaWalk.room,walk=SofiaWalk.active,ride=SofiaWalk.ride;
     if(screen&&room!==screen)close();
-    if(!screen&&sound&&!room?.record)play(null);
+    if(room?.venue&&room.order&&Venues.performance(room.entry.style)){
+      play(room.entry.style==='ndk'?'jazz':'guitar');
+    }else if(!screen&&sound&&!room?.record)play(null);
     if(now-last>900||(home&&!g.buildings.includes(home.b))){
       home=Apartment.home(g,r);last=now;
     }
