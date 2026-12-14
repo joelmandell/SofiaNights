@@ -719,3 +719,68 @@ for(let s=0;s<e.len;s+=.02){
  for(const tram of rails)assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'tram',tram,.005),'TM22 at '+s);
 }
 `)(require('node:assert/strict'));
+
+// A tram queued outside the UASG block must leave the southwest
+// crossing usable. A cab inside the crossing still takes priority.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const b=Drivers.buses.find(b=>b.r.id==='204:shape:13v2x6c');
+Drivers.buses.splice(0,Drivers.buses.length,b);
+const e=Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===56.87&&e.node.y===76.4);
+const body=VehicleGeometry.size(b.kind).l;
+Object.assign(b,{s:e.s-body-e.setback,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+const tram={x:56.87,y:76.4,dx:.65,dy:.76,source:'sim',clearanceBlocked:true};
+const scene={nearPeds:()=>[],networkTrams:[tram]};
+assert(!Drivers.__reserveVehicleCrossing(b,e.node,e.s-b.s,body,scene,e));
+assert.equal(b.approachBlock,'rail-crossing');
+Object.assign(tram,{x:55.92,y:75.67});
+for(let i=0;i<400&&b.s<e.s+1;i++){
+ Drivers.__tickOfflineBus(.05,{...scene,g:{vt:110+i*.05}});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'tram',{...tram,ang:Math.atan2(tram.dy,tram.dx)},.06));
+}
+assert(b.s>e.s+.95,'stationary cab blocked green');
+`)(require('node:assert/strict'));
+
+// Diagonal services queue beyond the full northbound coach sweep.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const paths=Drivers.__busRoutes().flatMap(r=>[r,r.returnPath].filter(Boolean));
+const entries=paths.flatMap(r=>Drivers.__busJunctionEvents(r)
+ .filter(e=>e.node.x===24.46&&e.node.y===91.02).map(e=>({r,e})));
+const queue=entries.filter(({e})=>e.dx<-.9),north=entries.filter(({e})=>e.dy<-.95);
+assert(queue.some(({r})=>r.num==='204')&&north.some(({r})=>r.num==='94'));
+const sweep=[];
+for(const {r,e} of north)for(let i=-100;i<=100;i++)
+ sweep.push({kind:r.kind,p:Drivers.placeBus({r,kind:r.kind,s:e.s+i*.01,bay:0})});
+for(const {r,e} of queue){
+ const s=e.s-VehicleGeometry.size(r.kind).l-Math.max(.045,e.setback||0);
+ const p=Drivers.placeBus({r,kind:r.kind,s,bay:0});
+ assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+ for(const q of sweep)assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,q.kind,q.p,.025),'northbound coach contact '+r.id);
+}
+`)(require('node:assert/strict'));
+
+// Diagonal bus paths cross the waiting lanes before the signal node.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest();
+for(const id of ['422219428','157756032']){
+ const e=graph.edges.find(e=>e.sourceWayId===id);
+ const poses=[];
+ for(const r of Drivers.__busRoutes())for(const ev of Drivers.__busJunctionEvents(r)){
+  if(ev.node.x!==e.b.x||ev.node.y!==e.b.y||ev.dx>-.85)continue;
+  for(let i=-120;i<=120;i++)poses.push(Drivers.placeBus({r,kind:r.kind,s:ev.s+i*.01,bay:0}));
+ }
+ assert(poses.length>=241);
+ for(let lane=0;lane<e.lanes;lane++)for(const next of e.b.out){
+  for(const kind of ['semi','sedan','hatch']){
+   const s=e.len-graph.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+   const p=Drivers.place({kind,e,next,s,lane,off:graph.laneOffset(e,lane,kind).off});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'bus',q,.015),'diagonal crossing '+id);
+  }
+ }
+}
+`)(require('node:assert/strict'));

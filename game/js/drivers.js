@@ -388,6 +388,10 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // Keep waiting noses behind diagonal coach traffic on the
+    // southbound approaches at Nansen and 6-ti Septemvri.
+    if(e.sourceWayId==='422219428')return body+.55;
+    if(e.sourceWayId==='157756032')return body+.35;
     // At Botev and Todor Aleksandrov the turning trailer overhangs
     // the short signal link while waiting at the downstream red.
     if(e.sourceWayId==='1167966916')return body+.19;
@@ -868,12 +872,15 @@ const Drivers = (() => {
       // then runs beside the opposing tram past the projected signal.
       const krakra=event.krakra;
       const parallelBotev=node.x===6.12&&node.y===42.5&&event.dy<-.98;
-      if((krakra||parallelBotev||terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||
+      // The UASG queue ends beside the approach. Reserve the actual
+      // coach path so a tram outside it can wait without blocking green.
+      const southwest=node.x===56.87&&node.y===76.4&&event.dx<-.7&&event.dy>.6;
+      if((southwest||krakra||parallelBotev||terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||
           node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
          !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         movement.railTurn=true;
         movement.railPoses=[];
-        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):(krakra||pragaTurn||terminalApproach)?low:Math.max(low,event.s-dim.l-.045);
+        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):(southwest||krakra||pragaTurn||terminalApproach)?low:Math.max(low,event.s-dim.l-.045);
         let end=path.terminalBend&&path.throughReturn?Math.max(high,event.s+dim.l+.22):high;
         if(krakra){
           end=Math.min(path.len,event.s+2.2);
@@ -3596,6 +3603,9 @@ const Drivers = (() => {
         }
       }
     }
+    // Keep diagonal queues clear of northbound returns and line 94.
+    for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dx<-.9)
+      e.setback=Math.max(e.setback||0,.43);
     // Westbound coaches wait outside the northbound trolleybus sweep
     // at the Opera, including its rear axle on the split approach.
     for(const e of events)if(e.sig?.x===70.04&&e.sig.y===22.48&&e.dx<-.98)
