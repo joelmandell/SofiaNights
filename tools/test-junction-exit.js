@@ -760,3 +760,20 @@ for(let i=0;i<500;i++){
 }
 assert(held&&cleared&&!c.retiring,'tram approach did not resolve');
 `)(assert);
+
+// At Botev, sweep the turning trailer up to the downstream stop line.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset,entryStopLine}=Drivers.__roundTest();
+const edge=(id,i=0)=>edges.find(e=>e.id==='osm:'+id+':segment:'+i+':forward');
+const e=edge(1167966916),turn=edge(672999662),out=edge(672925847);
+const off=laneOffset(turn,0,'semi').off,poses=[];
+for(let s=0;s<turn.len;s+=.005)poses.push(Drivers.place({kind:'semi',e:turn,next:out,lane:0,s,off}));
+for(let s=0;s<out.len;s+=.005)poses.push(Drivers.place({kind:'semi',e:out,prev:turn,prevOff:off,lane:0,s,off:laneOffset(out,0,'semi').off}));
+for(const kind of ['police','semi','hatch','van'])for(const lane of [0,1]){
+ const s=e.len-entryStopLine(e,out,VehicleGeometry.size(kind).l);
+ assert(s>0);
+ const p=Drivers.place({kind,e,next:out,lane,s,off:laneOffset(e,lane,kind).off});
+ for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'semi',q,.01),'Botev trailer contact');
+}
+`)(assert);

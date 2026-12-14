@@ -382,6 +382,9 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // At Botev and Todor Aleksandrov the turning trailer overhangs
+    // the short signal link while waiting at the downstream red.
+    if(e.sourceWayId==='1167966916')return body+.19;
     // The crossing van follows the offset lane across the tram median.
     if(e.sourceWayId==='658247780')return body+.36;
     // Tsar Simeon turns into both Botev strips. Leave the swept rear
