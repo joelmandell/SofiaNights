@@ -121,7 +121,7 @@ const Trams = (() => {
       {origin:cum[corner],sign:pts[0][0]===96?-1:1,low:-3.5,high:4.7}:null;
     // Macedonia Square. Through services cross the western turnout
     // on three distinct movements, each with reciprocal running tracks.
-    let square=null;
+    let square=null,northBend=null;
     if(!terminal){
       const north=pts.findIndex(([x,y])=>x>=6.25&&x<=6.5&&y>=39.25&&y<=39.75);
       const south=pts.findIndex(([x,y])=>x>=6&&x<=6.25&&y>=40.75&&y<=41.25);
@@ -135,6 +135,10 @@ const Trams = (() => {
         const n=Math.max(north,south),sign=Math.sign(east-n);
         // The southern chord cuts diagonally across the outgoing
         // northern cab. Hold its westbound queue on the common straight.
+        // Opposing cabs on the northern bend overlap to x=8.42.
+        // Keep this longer directional block independent of the switch
+        // so an unrelated movement can clear the square.
+        if(north>=0)northBend={origin:cum[east],sign,low:-5.65,high:-.2};
         const eastLimit=north>=0?7.95:8.55;
         const a=cum[n]-sign*(north>=0?2.75:1.25),b=cum[east]-sign*(pts[east][0]-eastLimit);
         square={arm:north>=0?'north':'south',low:Math.min(a,b),high:Math.max(a,b)};
@@ -150,7 +154,7 @@ const Trams = (() => {
       {origin:cum[uasgTip],sign:-1,low:-8.5,high:2.85}:
       pts.at(-1)[0]===56&&pts.at(-1)[1]===82&&pts.at(-2)?.[1]===81.5?
       {origin:cum.at(-1),sign:1,low:-8.5,high:.1,short:true}:null;
-    return { pts, cum, tracks, uasg, vazrazhdane, northStart, northEnd, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    return { pts, cum, tracks, uasg, vazrazhdane, northStart, northEnd, northBend, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -391,7 +395,7 @@ const Trams = (() => {
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
-      let terminalOccupied=false,turnoutDirection=0,easternArm=null,vazArm=null,botevArm=null,westernArm=null,leadOccupied=false;
+      let terminalOccupied=false,bendArm=null,turnoutDirection=0,easternArm=null,vazArm=null,botevArm=null,westernArm=null,leadOccupied=false;
       // Preserve scheduled through departures before fitting short turns
       // or oncoming coaches into the remaining space outside the taper.
       const departures=fleet.filter(t=>t.path.uasg&&!t.path.uasg.short)
@@ -421,6 +425,8 @@ const Trams = (() => {
           if(request&&request.room<0&&botevArm&&request.arm!==botevArm)continue;
           const inTerminal=tr.path.terminal&&terminalDistance(tr,s)<TERMINAL_LIMIT;
           if(inTerminal&&terminalOccupied)continue;
+          const bend=corridorRequest(tr,tr.path.northBend,s);
+          if(bend&&bend.room<0&&bendArm&&bend.arm!==bendArm)continue;
           const square=squareRequest(tr,s);
           const movement=square&&square.room<0?square.arm:null;
           if(movement&&turnoutDirection&&movement!==turnoutDirection)continue;
@@ -441,6 +447,7 @@ const Trams = (() => {
           if(turn&&turn.room<0)vazArm=turn.arm;
           if(request&&request.room<0)botevArm=request.arm;
           if(inTerminal)terminalOccupied=true;
+          if(bend&&bend.room<0)bendArm=bend.arm;
           if(movement)turnoutDirection=movement;
           cells.get(key).push(p);tr.s=s;break;
         }
@@ -574,16 +581,22 @@ const Trams = (() => {
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
-    const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],vaz=[],botev=[],eastern=[],western=[],lead=[];
+    const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],vaz=[],botev=[],eastern=[],western=[],lead=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.vazArrival=null;tr.uasgArrival=null;tr.blockArrival=null;tr.terminalArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.vazArrival=null;tr.uasgArrival=null;tr.blockArrival=null;tr.terminalArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
       const southern=corridorRequest(tr,tr.path.uasg);
       if(southern){
         tr.uasgArrival??=clock;
         southern.arrival=tr.uasgArrival;
         uasg.push(southern);
       }else tr.uasgArrival=null;
+      const bend=corridorRequest(tr,tr.path.northBend);
+      if(bend&&(bend.room< -1e-8||!(tr.dwell>0))){
+        tr.bendArrival??=clock;
+        bend.arrival=tr.bendArrival;
+        bends.push(bend);
+      }else tr.bendArrival=null;
       const square=squareRequest(tr);
       // Boarding before the stop line must not reserve the turnout. Keep protection inside.
       if(square&&(square.room< -1e-8||!(tr.dwell>0))){
@@ -650,8 +663,10 @@ const Trams = (() => {
     // while the returning tram needs it to release the lead.
     const leadLimits=crossingLimits(lead);
     cells.limits=crossingLimits(requests);
+    const bendLimits=crossingLimits(bends);
+    const ready=turnout.filter(q=>!bendLimits.has(q.tr));
     const available=western.filter(q=>!leadLimits.has(q.tr));
-    for(const limits of [leadLimits,...[uasg,terminal,turnout,vaz,botev,eastern,available].map(crossingLimits)]){
+    for(const limits of [leadLimits,bendLimits,...[uasg,terminal,ready,vaz,botev,eastern,available].map(crossingLimits)]){
       for(const [tr,limit] of limits)
         cells.limits.set(tr,Math.min(limit,cells.limits.get(tr)??Infinity));
     }

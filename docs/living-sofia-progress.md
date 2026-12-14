@@ -8563,3 +8563,9 @@ Replaced the edge-on sphere chain in Saint Sofia’s hand with a tilted continuo
 Matched exact signal nodes at unmatched run ends with aligned heads. Route 9 now stops on red and retains the junction until its visible coach clears. The new assertion failed on 0c58c7e and passed with this change. Reviewed the [staged stopping position](visual/traffic/route9-red.png) in Chromium. The test verifies signal timing. All 124 Node contracts passed across the resumed run and the asset contract passed again after regeneration.
 
 Calendar seeds 0/1/5170 recorded 52/64/54 contact samples over 240 seconds and 147/167/183 over 480. Five bus–bus and 53 tram–tram samples remain in the longer runs, with car waits up to 228.5 seconds. No off-road car or bus samples or minute-long bus holds. Evidence in dist/t47/final and dist/t47/short. Phase 3 remains open.
+
+### Phase 3 Macedonia Square after 4eaa36e
+
+Added a separate directional reservation around the northern curve. The previous shared movement let TM33 and returning TM58 meet head-on. Tested both same-shape reversal and a different return variant from outside the block through release. Reviewed [Chromium staging](visual/traffic/macedonia-north.png) with TM58 waiting and TM33 clearing. All 124 Node contracts passed. The first 240 seconds of each contact log matched the prior baseline exactly.
+
+Eight-minute calendar seeds 0/1/5170 recorded 140/142/148 contact samples, down from 149/167/183. Tram pairs fell from 53 to 22. No off-road car or bus samples or minute-long bus holds. Five bus–bus samples remain and the longest car wait was 225.4 seconds. Evidence in dist/t48/check. The unmerged Central Market Hall experiment in dist/t49/a removed all sampled tram pairs but raised total contacts to 437 and reduced tram travel. Narrow its outer branch reservation and recheck road interactions.

@@ -373,3 +373,29 @@ for(const [line,start,approach,dir] of [['TM30:1',1.45,4,-1],['TM32:0',-10.3,7.1
  }
  `)(assert,line,start,approach,dir);
 }
+
+// On the north curve at Macedonia Square the same shape can carry
+// a returning coach. Opposing cabs must take turns even on that shape.
+for(const other of ['TM58:0','TM24:1'])new Function('assert','other',prefix+code+`
+ const fleet=Trams.__fleet();
+ const pair=['TM33:0',other].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0'));
+ for(const [i,t] of pair.entries()){
+  const {origin,sign,low,high}=t.path.northBend;
+  const dir=i&&other==='TM58:0'?-1:1;
+  Object.assign(t,{s:origin+sign*(dir===sign?low:high)-dir*.12,dir,bodySign:dir,
+    speed:.42,dwell:0,at:null,parked:false,finishing:false,turnoutArrival:null,travelDistance:0});
+ }
+ fleet.splice(0,fleet.length,...pair);
+ let waited=false;
+ for(let i=0;i<1000;i++){
+  Trams.update(.05);
+  const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+  if(a.clearanceBlocked||b.clearanceBlocked)waited=true;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'North bend contact '+[other,i]);
+ }
+ assert(waited&&pair.every(t=>{
+  const {origin,sign,low,high}=t.path.northBend;
+  const d=(t.s-origin)*sign;
+  return t.dir===sign?d>high:d<low;
+ }),'North bend failed to clear');
+`)(assert,other);
