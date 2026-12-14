@@ -500,7 +500,10 @@ const RailGeometry = (() => {
       const dx=u[0]*(1-t)+v[0]*t,dy=u[1]*(1-t)+v[1]*t;
       const out=t===1?s-before:k*t*t,inc=s-before-out;
       const f=Math.min(1,through?1:s/2,connected?1:(total-s)/2),blend=f*f*(3-2*f);
-      const off=side*(through?.205+.115*Math.max(0,1-s/2):.205)*blend/Math.hypot(dx,dy);
+      // Allow for rigid cab overhang on the inside of the bend. Taper
+      // the extra spacing to zero with a level tangent at both joins.
+      const flare=Math.max(0,1-((s-before)/2.8)**2)**2;
+      const off=side*(through?.205+.115*Math.max(0,1-s/2)+.07*flare:.205)*blend/Math.hypot(dx,dy);
       const shift=i=>s<2?p[i]-start[i]:q[i]-finish[i];
       const lead=through&&side<0?Math.max(0,1-s/2):0;
       return [corner[0]+u[0]*inc+v[0]*out-dy*off+(1-blend)*shift(0)+lead*.18,

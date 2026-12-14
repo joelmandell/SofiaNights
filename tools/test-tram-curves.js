@@ -353,6 +353,19 @@ for(const {path,s} of garibaldi)for(const dir of [-1,1]){
   }
  }
 }
+// Two moving coaches can meet cab to cab before the platform.
+const bendPaths=Trams.routes.flatMap(r=>r.paths).filter(p=>p.block&&p.block.arm!=='west');
+assert.equal(bendPaths.length,12);
+const bendSamples=dir=>bendPaths.map(path=>{
+ const {origin,sign}=path.block;
+ return Array.from({length:121},(_,i)=>
+   footprint(Trams.__pointAt(path,origin+sign*(1+i*.04),dir*sign)));
+});
+const westbound=bendSamples(-1);
+for(const a of bendSamples(1))for(const b of westbound)for(const p of a)for(const q of b){
+ if(Math.abs(p.x-q.x)>1.5||Math.abs(p.y-q.y)>1.5)continue;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q,.01),'Garibaldi moving cab contact');
+}
 // Opposing coaches must also clear each other past the platform, where
 // the variants formerly converged on three different source vertices.
 const exits=[];
