@@ -3662,7 +3662,7 @@ const Sofia3D = (() => {
           const cycle=short?(p.coatPhase??p.ph):p.ph;
           const span=(short?WorldScale.coatGaitCycleModelUnits:WorldScale.pedestrianGaitCycleModelUnits)/2;
           const basePose=SofiaActorAssets.skinPalette(model,short?SofiaPedRig.frames(cycle):phase,gait);
-          const palette=SofiaActorAssets.lifePose(model,basePose,game.vt+13*(p.seed||0),gait,false,cycle,p.seed,span);
+          const palette=SofiaActorAssets.lifePose(model,basePose,game.vt+13*(p.seed||0),gait,false,cycle,p.seed,span,short);
           const photo=p.photoBlend??(p.photo>0?1:0),umbrella=p.umbrellaBlend??(d.umbrella?1:0);
           const action=p.reach>.03?'door':photo>.03?'photo':umbrella>.03?'umbrella':null,amount=action==='door'?p.reach:action==='photo'?photo:umbrella;
           const pose=action?SofiaActorAssets.actionPose(model,palette,action,amount):{palette,grip:null};

@@ -35,7 +35,7 @@ for(const p of detail.pedestrians){
  const frames=Array.from({length:24},(_,i)=>{
   const phase=i*Math.PI/12,a=i>>1;
   const base=A.skinPalette(m,{a,b:(a+1)%12,t:i%2*.5},1);
-  const pose=A.lifePose(m,base,1,1,false,phase,.35,span);
+  const pose=A.lifePose(m,base,1,1,false,phase,.35,span,scale.shortStride(p.id));
   assert(pose.every(Number.isFinite));
   return pose;
  });

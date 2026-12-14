@@ -478,7 +478,7 @@ const SofiaActorAssets=(()=>{
  // Retarget the imported arm chains in body space. The source walk
  // advances the left knee at a quarter cycle. Lead with the right
  // shoulder, then let the hand follow the elbow through each reversal.
- function walkingArms(p,rig,phase,gait,time,seed){
+ function walkingArms(p,rig,phase,gait,time,seed,longCoat){
   const swing=.32+.055*Math.sin(seed*31),rest=1-gait;
   for(const side of ['L','R']){
    const arm=rig[side];if(!arm)continue;
@@ -487,12 +487,12 @@ const SofiaActorAssets=(()=>{
    const beat=-sign*Math.sin(phase-.06),late=-sign*Math.sin(phase-.31);
    const idle=.026*rest*Math.sin(time*1.52+sign*.6);
    const pitch=-.145+idle+gait*(swing*beat-.045);
-   const out=.205+.024*rest+.018*gait*beat*beat;
+   const out=(longCoat?.275:.205)+.024*rest+.018*gait*beat*beat;
    const upper=[sign*Math.sin(out),-Math.cos(pitch)*Math.cos(out),Math.sin(pitch)*Math.cos(out)];
    rotateSubtree(p,arm.upperChildren,S,rotation(sub(E,S),upper));
    const elbow=palettePoint(p,arm.lower,arm.origins[1]),wrist=palettePoint(p,arm.wrist,arm.origins[2]);
    const bend=.23+idle+gait*(.08+late*(swing+.06));
-   const inward=.008+.082*gait*Math.max(0,late);
+   const inward=(longCoat?-.046:.008)+.082*gait*Math.max(0,late);
    const forearm=[-sign*inward,-Math.cos(bend),Math.sin(bend)];
    rotateSubtree(p,arm.lowerChildren,elbow,rotation(sub(wrist,elbow),forearm));
    const hand=palettePoint(p,arm.wrist,arm.origins[2]);
@@ -505,7 +505,7 @@ const SofiaActorAssets=(()=>{
   }
  }
  // Rotate the rig around anatomical pivots. Never mutate the shared idle palette.
- function lifePose(model,base,time,gait,seated=false,phase=0,seed=0,span=0){
+ function lifePose(model,base,time,gait,seated=false,phase=0,seed=0,span=0,longCoat=false){
   const rig=model.arms;
   if(!rig?.chest||!rig.head)return base;
   const p=new Float32Array(base);
@@ -529,7 +529,8 @@ const SofiaActorAssets=(()=>{
    const twist=(.086+.012*Math.sin(17*seed))*gait*Math.sin(phase-.08);
    turn(rig.chest,twist,true);
    turn(rig.head,-twist*.82,true);
-   walkingArms(p,rig,phase,gait,time,seed);
+   // Long winter coats use the shorter gait cycle. Allow for the wider hem.
+   walkingArms(p,rig,phase,gait,time,seed,longCoat);
    if(span>0){walkingLegs(model,p,phase,gait,span);return groundPalette(model,p);}
   }
   if(seated)for(const leg of rig.legs){
