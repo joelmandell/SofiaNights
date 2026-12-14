@@ -8553,3 +8553,7 @@ Calendar seeds 0/1/5170 over 240 seconds yielded 52/66/55 contact samples and no
 Tapered the lateral movement of buses on three Levski bends and held the shallower Skobelev queue behind the turning trolleybus rear. Swept opposing vehicles at independent positions and checked five passing services against five waiting services. Reviewed staged production WebGL [Levski](visual/traffic/levski.png), [divided road](visual/traffic/split.png) and [Skobelev](visual/traffic/skobelev.png) captures. All 124 Node contracts passed.
 
 Calendar seeds 0/1/5170 recorded 52/64/54 contact samples over 240 seconds and 149/168/185 over 480. Bus–bus samples fell from 14 to 7, with no off-road car or bus samples or minute-long bus holds in the six runs. Long junction clearances fell by three in seed 0. Remaining conflicts include the clipped line 9 endpoint and route 94 return. Evidence in dist/t46/final and dist/t46/short.
+
+### Landmark close-ups after 0c58c7e
+
+Replaced the edge-on sphere chain in Saint Sofia’s hand with a tilted continuous wreath and paired leaves. The GLB fell from 781,328 to 619,104 bytes. Added separated glass panes and bronze ground-floor detailing to NDK. Reviewed [Blender geometry](visual/landmarks/relief.jpg) with fallback color management and the staged production WebGL [statue](visual/landmarks/svetasofiaweb.png) and [palace](visual/landmarks/ndkweb.png) in Chromium. The asset contract passed for all 24 shipped landmarks. These are stylized photo-based approximations. The latest published beta 25 predates this work.

@@ -469,6 +469,19 @@ def ndk():
     m.box(-.39,.702,.39,.825,.29,.327,copper)
     for x in (-.35,-.28,.28,.35):
         m.box(x-.014,.75,x+.014,.778,.125,.29,dark)
+    # Recessed curtain wall panes and bronze spandrels along both wings.
+    for sign in (-1,1):
+        for i in range(10):
+            x = sign*(.3085+.053*i)
+            for j in range(6):
+                y = .38+.08*j
+                tint = shade(glass,.76+.055*j+.045*((i*7+j)%4))
+                m.quad((x-.011,y,.702),(x+.011,y,.702),
+                       (x+.011,y+.069,.702),(x-.011,y+.069,.702),tint)
+        for i in range(7):
+            x = sign*(.38+i*.067)
+            m.box(x-.003,.681,x+.003,.699,.125,.298,dark)
+        m.box(.37 if sign>0 else -.84,.681,.84 if sign>0 else -.37,.698,.222,.229,copper)
     # Bronze-framed paired entrance doors, transoms and canopy fascia.
     for i in range(6):
         x = -.336+i*.112
@@ -641,12 +654,24 @@ def svetasofia():
         for j in range(4):
             m.sphere((.235-.002*j)*s,palm+.007-.002*j,.061+.005*j,.004,GOLD,5,3)
         m.sphere(.217*s,palm+.008,.077,.005,GOLD,6,4)
+    # The lower arc sits in the fingers. A braided rim and paired
+    # laurel leaves keep the silhouette open from below and head on.
+    def wreath(a,r,h=0):
+        return (-.255+r*math.cos(a),1.85+r*.51*math.sin(a)+h,
+                .092+r*.86*math.sin(a)-h*.59)
     for i in range(32):
-        a = math.tau*i/32
-        x,z = -.214+.044*math.cos(a),.105+.04*math.sin(a)
-        y = 1.838+.017*math.sin(a)
-        m.sphere(x,y,z,.005,fold,4,3)
-        m.tri((x-.006,y,z),(x+.006,y,z),(x+.012*math.cos(a+.8),y+.009,z+.012*math.sin(a+.8)),robe)
+        a,b = math.tau*i/32,math.tau*(i+1)/32
+        for r,h,u,k in ((.04,0,.044,.004),(.044,.004,.048,0),
+                        (.048,0,.044,-.004),(.044,-.004,.04,0)):
+            m.quad(wreath(a,r,h),wreath(b,r,h),wreath(b,u,k),wreath(a,u,k),robe)
+        for side in (-1,1):
+            root = wreath(a,.044)
+            tip = wreath(a+.31,.044+.012*side,.003)
+            vein = wreath(a+.15,.044+.006*side,.006)
+            for edge in (-1,1):
+                mid = wreath(a+.15,.044+.006*side+.004*edge,.002)
+                m.tri(root,mid,vein,fold)
+                m.tri(vein,mid,tip,shade(fold,.77))
     # The owl perches on the forearm. Layered primaries fan outward.
     sculpt([(1.904,.158,.04,.009,.01),(1.939,.158,.04,.021,.018),
             (1.976,.156,.04,.015,.014)],fold)
