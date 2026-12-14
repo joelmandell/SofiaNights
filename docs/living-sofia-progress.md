@@ -8391,3 +8391,7 @@ Trams now brake behind same-direction cars on long two-way single-lane approache
 ### Phase 3 line 9 passing clearance
 
 0330967 passed all 123 Node contracts (dist/square26/contracts). A further lane adjustment on both line 9 directions passed tools/test-bus-rail-lane.js with 362 poses per direction, 131044 opposing pairs and road checks. The 180-second calendar replay for seed 5170 now has zero bus–bus, bus–tram and tram–tram contact samples, down from one bus–bus at 163s. No off-road samples. Still 62 car–car, 26 car–bus and 43 car–tram samples with a 63.8s maximum car wait (dist/square26/final.json and finalpairs). Full suite rerun pending for the lane adjustment. No Android run or release.
+
+### Phase 3 Botev trailer clearance
+
+5b4c430 passed all 123 Node contracts (dist/line9final26/contracts). In 7ec11e0 the southbound Botev queue leaves room for trailers turning off Todor Aleksandrov. Checked four waiting vehicle types in both lanes and inspected the staged Chromium image dist/follow26/botev.png. Comparing 180-second calendar runs on 5b4c430 and 7ec11e0, seed 5170 lost nine car–car overlap samples with no new pairs. Seeds 0 and 1 had unchanged contact counts by pair. Seed 0 cleared two fewer junctions. Files dist/follow26/stop*.json, old*.json and dist/square26/final.json. A separate parallel-lane trial at Skobelev led to additional trolleybus contacts and was discarded. The Botev suite process exited 143 with 121 passing results and two unfinished. Full rerun pending with the bus fixes.
