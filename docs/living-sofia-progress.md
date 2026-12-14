@@ -8669,3 +8669,7 @@ Apartment furnishings 8e82794 and f54480f draw inspiration from the [Santara gal
 ### Published Android beta 27
 
 [Release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.27) from 13c5b1c via [successful workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49271167524). Download verified with apksigner against beta 26, Android package/version 3.28.0-beta.27 code 81, source file, Git tag and SHA-256 7d86ccc705936e62aaaeb728edde2d4186bb4e682ff3565f95629e9841193c67. All 131 local JS contracts passed including a separate rerun of interrupted test-tram-junction.js. No physical phone measurement. Phase 3 remains open. Follow-up 2b88de1 records the Tsar Osvoboditel sweep and rejected lane trials in phase-3-results.md. Continue shared through-route clearance, Pirotska tram conflicts and long waits.
+
+### Phase 3 after beta 27 · f949263
+
+Signal-aware coach clearance and paired stop lines passed coach-turn-room, bus-signals, bus-terminal-circuit, junction-strips, bus-rail-lane, bus-startup and bus-identities. See phase-3-results.md for the 385 to 379 contact comparison and four fewer junction exits. New test included in release CI. Open work includes the four residual local contacts, route 94 longitudinal clearance and prolonged Botev and Evlogi queues. No graphical or device verification of this change yet. Phase 3 remains open.
