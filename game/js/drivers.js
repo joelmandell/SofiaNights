@@ -1707,6 +1707,9 @@ const Drivers = (() => {
     const u=VehicleGeometry.size(c.kind),v=VehicleGeometry.size(q.kind);
     return loss+(Math.hypot(u.l,u.w)+Math.hypot(v.l,v.w)+GAP)/Math.sqrt((1+dot)/2);
   }
+  // Opposing trolleybus 8 and bus 94 axle sweeps at the diagonal joins.
+  const diagonalCoachWays=new Set(['280993924','53562670','53562668',
+    '1207733482','1206698202','1207733481']);
   // The northbound Botev centreline follows the track even where the
   // mapped count falls to one. Keep the queue on the same outer strip
   // through the lane changes so the entry taper stays clear of the cab.
@@ -1728,6 +1731,11 @@ const Drivers = (() => {
     // Keep freight to the right of trolleybus 9 through both segments
     // of the Vasil Levski bend, including the final blend at red.
     if(e.sourceWayId==='157725692')return {idx,off:.22};
+    // Keep all mapped turn lanes. The two inner queues share
+    // longitudinal clearance via sharesStrip where bodies are wider
+    // than the lateral separation left by the opposing bus chord.
+    if(!e.one&&e.lanes===3&&idx===0&&diagonalCoachWays.has(e.sourceWayId))
+      return {idx,off:.175};
     if(e.terminalLane)return {idx,off:.275};
     if(e.pragaLane)return {idx,off:e.pragaLane};
     if(e.railMedian||e.railOffset)

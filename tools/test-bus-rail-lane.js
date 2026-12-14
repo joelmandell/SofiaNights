@@ -1024,3 +1024,38 @@ Drivers.__indexVehicles();
 assert.equal(admit(green),Infinity);
 assert(Drivers.__junctionHeld(c,link.b));
 `)(require('node:assert/strict'));
+// Opposing buses follow slightly different chords on the diagonal
+// boulevards. Check the actual axle headings and both road directions.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest();
+for(const [id,line] of [['280993924','8'],['53562670','8'],['53562668','94'],['1207733482','94'],['1206698202','94'],['1207733481','94']]){
+ const paths=new Set(Drivers.__busRoutes().flatMap(r=>[r,r.returnPath]).filter(r=>r?.num===line));
+ const edges=graph.edges.filter(e=>e.sourceWayId===id);
+ assert.equal(edges.length,2);
+ for(const e of edges){
+  assert.equal(e.lanes,3);
+  const prev=e.a.incoming.find(q=>q.dx*e.dx+q.dy*e.dy>.96),next=e.b.out.find(q=>q.dx*e.dx+q.dy*e.dy>.96);
+  const poses=[];
+  for(const r of paths)for(let s=0;s<r.len;s+=.04){
+   const b=Drivers.placeBus({r,s,dir:1,bay:0,kind:'bus'});
+   if(b.ux*e.dx+b.uy*e.dy>-.98)continue;
+   const x=b.x-e.a.x,y=b.y-e.a.y,d=x*e.dx+y*e.dy;
+   if(d<-.75||d>e.len+.75||Math.abs(x*e.dy-y*e.dx)>.5)continue;
+   poses.push(b);
+  }
+  assert(poses.length>0,'missing opposing coach '+line+' on '+id);
+  for(const kind of ['hatch','sedan','van','semi']){
+   for(let lane=0;lane<e.lanes;lane++){
+    const off=graph.laneOffset(e,lane,kind).off,prevOff=prev&&graph.laneOffset(prev,lane,kind).off;
+    for(let i=0;i<=100;i++){
+     const p=Drivers.place({e,prev,next,kind,lane,prevOff,off,s:e.len*i/100});
+     assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'curb '+id+' '+kind);
+     for(const b of poses)
+      assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'bus',b,.01),'coach '+line+' '+id+' '+kind+' '+i);
+    }
+   }
+  }
+ }
+}
+`)(require('node:assert/strict'));
