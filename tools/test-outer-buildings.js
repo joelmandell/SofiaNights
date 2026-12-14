@@ -21,8 +21,11 @@ function check(row){
  assert.equal(top(near),top(far));
  return top(near);
 }
-assert(check(house)>.25);
+const ridge=check(house);assert(ridge>.25);
 assert.equal(check(block),.75);
 assert.equal(check(court),.25);
 assert(emit(block,true,true).length/30<1500);
+const stack=emit(house,true,true);
+assert(stack.some((y,i)=>i%10===1&&y>ridge));
+assert(!emit(court,true,true).some((y,i)=>i%10===1&&y>.25));
 console.log('Exterior roof, courtyard, facade LOD and trim contracts passed');

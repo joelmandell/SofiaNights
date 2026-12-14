@@ -241,11 +241,17 @@ const Sofia3D = (() => {
       float rangeToEye = length(vPos-uEye);
       bool pane = vPane > .99 && uActor < .5 && vFlat < .5;
       float axial = max(max(abs(n.x), abs(n.z)), abs(n.y));
-      if (uBump > 0.5 && vFlat < 0.5 && uActor < .5 && !pane && up < .96) {
-        float relief = (1.0-smoothstep(15.0,46.0,rangeToEye)) * max(smoothstep(.97,.995, axial), 1.0-smoothstep(.02,.08,abs(n.y)));
+      // Align tile courses with the eaves on pitched terracotta roofs.
+      bool pitched = up > .55 && up < .995 && vCol.r > vCol.b * 1.25 && vPos.y > .12;
+      if (uBump > 0.5 && vFlat < 0.5 && uActor < .5 && !pane && (up < .96 || pitched)) {
+        float relief = (1.0-smoothstep(15.0,46.0,rangeToEye)) * (pitched ? 1.0 : max(smoothstep(.97,.995, axial), 1.0-smoothstep(.02,.08,abs(n.y))));
         if (relief > .01) {
           vec3 t, b; vec2 uv;
-          frame(n, vPos, t, b, uv);
+          if (pitched) {
+            t = normalize(cross(vec3(0.,1.,0.),n));
+            b = cross(n,t);
+            uv = vec2(dot(vPos,t),vPos.y/length(n.xz))*4.;
+          } else frame(n, vPos, t, b, uv);
           vec3 nmv; float k;
           /* the branch is uniform across a face — every triangle of this city
              carries one normal — so the sampler keeps its derivatives and one
@@ -2962,7 +2968,7 @@ const Sofia3D = (() => {
         const y=floor*.125,b=y+(door?.004:.038),t=y+.097;
         if(!trimOnly){
           const glass=key%3===0?skyGlass:GLASS;
-          face(l,r,b,t,.004,door?iron:lit?mix(glass,GLASS_LIT,.38):glass,lit?.38:0);
+          face(l,r,b,t,.004,door?iron:lit?mix(glass,GLASS_LIT,.38):glass,lit&&!door?.38:0);
           continue;
         }
         if(floor>=12)continue;
@@ -2970,6 +2976,16 @@ const Sofia3D = (() => {
           face(l+.004/len,r-.004/len,.038,.088,.007,rgb('#65818b'),.17);
           ledge(l-.02/count,r+.02/count,.105,.032,accent);
         }else{
+          if(floors<=3){
+            const w=Math.min(.005/len,.06/count);
+            face(l-w,l,b,t,.008,trim);
+            face(r,r+w,b,t,.008,trim);
+            face(l-w,r+w,t,t+.005,.008,trim);
+            if(key%4!==0){
+              const curtain=key%2?l:r-.13/count;
+              face(curtain,curtain+.13/count,b,t,.006,shade(paint,.65));
+            }
+          }
           if(key%4===0)face(l,r,t-.021,t,.007,shade(trim,.76));
           ledge(l-.035/count,r+.035/count,b,.012,trim);
         }
@@ -2988,7 +3004,6 @@ const Sofia3D = (() => {
         }
       }
     }
-    if(trimOnly)return;
     // A low hipped roof fits entirely inside a convex four-sided house.
     // The ridge follows the long axis. Never bridge a concave courtyard.
     if(floors<=3&&points.length===4&&longest<=32&&
@@ -2999,6 +3014,26 @@ const Sofia3D = (() => {
       const mid=(p,q)=>[(p[0]+q[0])/2,h+Math.min(.11,span*.24),(p[2]+q[2])/2];
       const left=mid(a,d),right=mid(b,c),inset=Math.min(.38,span*.36/length(left,right));
       const u=mix(left,right,inset),v=mix(right,left,inset);
+      if(trimOnly){
+        // Keep the entire stack inside the convex roof, including its cap.
+        const center=mix(u,v,seed%2?.28:.72);
+        const ring=(r,y)=>[[r,r],[-r,r],[-r,-r],[r,-r]].map(([x,z])=>[center[0]+x,y,center[2]+z]);
+        if(span>.24&&points.every((a,i)=>ring(.023,h).every(q=>turn(a,points[(i+1)%4],q)>0))){
+          const top=center[1]+.065;
+          function stack(r,y,t,col){
+            const lo=ring(r,y),hi=ring(r,t);
+            for(let i=0;i<4;i++){
+              const j=(i+1)%4;
+              quad(lo[i],hi[i],hi[j],lo[j],[[0,0,1],[-1,0,0],[0,0,-1],[1,0,0]][i],col);
+            }
+            return hi;
+          }
+          stack(.017,h,top,shade(roof,1.24));
+          const cap=stack(.023,top,top+.011,base);
+          quad(cap[3],cap[2],cap[1],cap[0],[0,1,0],iron);
+        }
+        return;
+      }
       function slope(a,b,c,col){
         const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],i=c[0]-a[0],j=c[1]-a[1],k=c[2]-a[2];
         const n=[y*k-z*j,z*i-x*k,x*j-y*i];
@@ -3008,6 +3043,7 @@ const Sofia3D = (() => {
       slope(c,v,d,roof);slope(v,u,d,roof);slope(d,u,a,shade(roof,.89));
       return;
     }
+    if(trimOnly)return;
     // Clip convex ears so concave courtyards stay open.
     while(points.length>=3){
       let cut=false;
