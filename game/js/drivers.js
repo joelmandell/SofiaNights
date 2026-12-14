@@ -453,6 +453,18 @@ const Drivers = (() => {
       }
       if(cross)return Math.min(e.len-.05,body+Math.max(rail,cross+GAP));
     }
+    // Where a one-way boulevard meets a two-way street that becomes
+    // one-way, hold both queues outside the crossing and turning paths.
+    if(e.b.signal&&e.lanes===2&&e.len>body*2+.8&&e.b.out.length===2&&
+       e.b.incoming.length===3&&e.b.incoming.some(arm=>!arm.one&&arm.lanes===2)){
+      for(const arm of e.b.incoming){
+        if(!arm.one||arm.lanes<3||Math.abs(e.dx*arm.dx+e.dy*arm.dy)>.25)continue;
+        // The one-way queue only needs to clear the turning sweep.
+        // Holding it a full half-width back obstructs following trolleybuses.
+        const setback=e.one ? .36 : StreetGeometry.width(arm.road)/2+GAP;
+        return body+Math.max(rail,setback);
+      }
+    }
     // A short link between split signal heads must leave room behind
     // the trailer for the previous junction as well as ahead for buses.
     if(e.one&&e.b.signal&&(body>=.3||isolatedOneWayCrossing(e.b))){

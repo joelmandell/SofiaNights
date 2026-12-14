@@ -800,3 +800,37 @@ for(const [id,seg,stub] of [['672349357',0,'546579788'],['19790306',2,'258888366
  }
 }
 `)(assert);
+// Sweep every westbound public transport path past both lanes of
+// the southbound red at Rakovski and Patriarch Evtimiy.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest();
+const e=g.edges.find(e=>e.sourceWayId==='459903185'&&e.direction==='reverse');
+const crossing=[];
+for(const r of Drivers.__busRoutes())for(const ev of Drivers.__busJunctionEvents(r)){
+ if(ev.node.x!==e.b.x||ev.node.y!==e.b.y||ev.dx>-.85)continue;
+ for(let i=-60;i<=60;i++){
+  crossing.push([r.kind,Drivers.placeBus({r,kind:r.kind,s:ev.s+i*.02,bay:0})]);
+ }
+}
+assert(crossing.length);
+for(const kind of ['semi','sedan','taxi','police','hatch'])for(let lane=0;lane<e.lanes;lane++)for(const next of e.b.out){
+ const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,e,next,s,lane,off:g.laneOffset(e,lane,kind).off});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const [bus,q] of crossing)
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,bus,q,.015),'Rakovski red '+kind+' / '+bus);
+}
+const north=e.b.incoming.find(a=>a.sourceWayId==='459903184');
+const west=e.b.out.find(a=>a.sourceWayId==='255067192');
+for(const kind of ['semi','van','sedan'])for(let lane=0;lane<north.lanes;lane++){
+ const s=north.len-g.entryStopLine(north,west,VehicleGeometry.size(kind).l);
+ const waiting=Drivers.place({kind,e:north,next:west,s,lane,off:g.laneOffset(north,lane,kind).off});
+ for(const turn of ['van','police','semi'])for(let j=0;j<e.lanes;j++)for(let i=-50;i<=50;i++){
+  const prevOff=g.laneOffset(e,j,turn).off,off=g.laneOffset(west,j,turn).off;
+  const q=Drivers.place(i<0?{kind:turn,e,next:west,s:e.len+i*.01,lane:j,off:prevOff}:
+    {kind:turn,prev:e,prevOff,e:west,s:i*.01,lane:j,off});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,waiting,turn,q,.015),'Rakovski turn '+kind+' / '+turn);
+ }
+}
+`)(assert);
