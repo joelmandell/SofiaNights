@@ -8381,3 +8381,9 @@ c7c8e2f restores passing clearance after the terminal circuit and holds the east
 ### Street-level building detail
 
 db17d19 adds eave-aligned tile relief, close-range chimney stacks, window trim and curtains on low-rise outer buildings. Reviewed Chromium day and night views at Obelya and corrected the illuminated solid door. See docs/visual/buildings/roof-day-night.png. Exterior geometry contract passed. Full suite launched under dist/roof/contracts. Android performance remains unmeasured. Botev traffic trial discarded after additional rail contacts in dist/wait25. Phase 3 remains open.
+
+### Phase 3 shared-track queue braking
+
+All 123 Node contracts passed for db17d19 (dist/roof/contracts). A trial moving the Macedonia Square stop line 0.55 tile south caused three tram contacts in seed 1 and was reverted. Added a clearance sweep for the returning cabs.
+
+Trams now brake behind same-direction cars on long two-way single-lane approaches. Compared calendar replays at 96 seconds for seeds 0, 1, 5170. Car–tram contact samples fell from 11/18/35 to 11/17/20. Other counts unchanged. At 180 seconds seed 5170 fell from 68 to 43 car–tram samples with no off-road samples. TM24 released car 61 by 110s and subsequently waited for the rail block. A staged Chromium capture shows the gap at dist/square26/held.png. Both control and revised runs show the same opposing line 9 trolleybus contact at 163s. Evidence in dist/square26/{control,long,recheck,queue*}.json. Long waits and collisions remain open.

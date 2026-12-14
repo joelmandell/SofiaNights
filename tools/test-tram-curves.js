@@ -442,6 +442,33 @@ for(const [west] of palace)for(const [,east] of palace){
 }
 // Macedonia Square has staggered platform approaches and several
 // services that share only part of the eastern corridor.
+// A southbound through tram waiting north of the turnout must leave
+// room for every returning cab, including the TM51 reverse curve.
+{
+ const paths=Trams.routes.flatMap(r=>r.paths),waiting=[];
+ for(const path of paths)if(path.square?.arm==='through'){
+  for(const dir of [-1,1]){
+   const p=Trams.__pointAt(path,dir>0?path.square.low:path.square.high,dir);
+   if(p.y<40)waiting.push(footprint(p));
+  }
+ }
+ assert(waiting.length>0);
+ let sampled=0;
+ for(const path of paths)if(path.terminal||path.square?.arm==='north'){
+  for(let i=0;i<path.pts.length-1;i++){
+   const [x,y]=path.pts[i],[u,v]=path.pts[i+1];
+   if(Math.min(x,u)>9||Math.max(x,u)<4||Math.min(y,v)>41||Math.max(y,v)<35)continue;
+   for(let s=path.cum[i];s<path.cum[i+1];s+=.01)for(const dir of [-1,1]){
+    const p=Trams.__pointAt(path,s,dir);
+    if(p.y<35||p.y>41||p.dy*dir>=0)continue;
+    sampled++;
+    for(const q of waiting)assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',q,'tram',footprint(p),.01),
+      'Macedonia waiting cab fouls northbound return');
+   }
+  }
+ }
+ assert(sampled>100);
+}
 const macedonia=[];
 for(const route of Trams.routes)for(const path of route.paths){
  const stop=path.stops.find(q=>q.n==='ПЛ. МАКЕДОНИЯ'&&q.x>8);

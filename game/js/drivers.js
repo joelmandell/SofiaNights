@@ -4032,8 +4032,26 @@ const Drivers = (() => {
     if(railTurns.size&&enteringRailTurn(current,distance,poseAt))return 0;
     if(tram&&railGaps.size&&holdsForCoach(current,distance,poseAt,tram))return 0;
     for(const q of nearbyVehicles(current.x,current.y,1.1+distance)){
-      if(q.kind!=='bus'||!q.actor.r?.pts)continue;
       const alignment=Math.cos(q.p.ang-current.ang);
+      // On long shared track (e.g. Hristo Smirnenski) a road queue
+      // can form well before a junction. Hold the following tram outside
+      // the car's own .06 rail exclusion so the leader can pull away.
+      if(q.kind!=='bus'){
+        const e=q.actor.e;
+        if(!e||e.one||e.lanes!==1||e.len<2||alignment<.98||
+           (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)continue;
+        const gap=.085;
+        if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
+        const steps=Math.ceil(distance/.01);
+        for(let i=1;i<=steps;i++){
+          if(!vehicleFootprintsOverlap('tram',poseAt(distance*i/steps),q.kind,q.p,gap))continue;
+          distance=distance*(i-1)/steps;
+          if(tram)tram.yieldingTo=q.actor.id;
+          break;
+        }
+        continue;
+      }
+      if(!q.actor.r?.pts)continue;
       // A shared-track coach can be stopped at a signal before it owns
       // the junction. Compare progress on the common heading at bends.
       const wasLeader=tram?.previousLeader&&tram.previousLeader===q.actor.id;

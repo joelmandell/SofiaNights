@@ -992,3 +992,28 @@ for(const kind of ['semi','hatch','van']){
  }
 }
 `)(assert);
+
+// A northbound TM24 must brake behind a stopped hatch on Smirnenski.
+// Use the measured rail tangent and the production lane placement.
+new Function('assert',prefix+code+`
+Drivers.build();
+const {edges,laneOffset}=Drivers.__roundTest();
+const e=edges.find(e=>e.id==='osm:96399109:segment:0:forward');
+const car={id:'leader',kind:'hatch',e,s:(86.2144-e.a.y-laneOffset(e,0).off*e.dx)/e.dy,lane:0,...laneOffset(e,0)};
+const p=Drivers.place(car);
+Drivers.__moveIndexedVehicle(car,car.kind,p);
+const ang=-1.7480217117446182,tram={};
+const at=s=>({x:57.244279+s*Math.cos(ang),y:86.280401+s*Math.sin(ang),ang});
+let s=-1;
+for(let i=0;i<60;i++){
+ const room=Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram);
+ s+=room;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',at(s),car.kind,p,.06));
+ if(!room)break;
+}
+assert(s>-.99&&s<0);
+assert.equal(tram.yieldingTo,car.id);
+assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),0);
+Drivers.__moveIndexedVehicle(car,car.kind,Drivers.place({...car,s:car.s+.4}));
+assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),.02);
+`)(assert);
