@@ -128,8 +128,48 @@ const SofiaActorAssets=(()=>{
   model.face=faceFit(model);
   // Bake subtle complexion changes into the detailed rest mesh once.
   // Position-based variation stays continuous across split UV vertices.
-  if(model.face&&model.triangles>3000)finishHead(model);
+  if(model.face&&model.triangles>3000){finishHead(model);relaxHands(model);}
   return model;
+ }
+ // The reduced skin has no phalange bones. Bend the detailed finger
+ // surfaces once in palm coordinates, before either CPU or GPU skinning.
+ // The thumb lies outside the knuckle fan and stays opposed to the fingers.
+ function relaxHands(model){
+  const v=model.rest,flat=[];
+  for(const sign of [1,-1]){
+   const arm=model.arms[sign>0?'L':'R'];if(!arm)continue;
+   const origin=arm.origins[2],f=unit([sign*.305,-.541,.783]);
+   const lateral=unit(cross([sign*.667,.709,.230],f)),back=cross(f,lateral);
+   let tip=0;
+   const samples=[];
+   for(let j=0;j<model.count;j++){
+    if(model.joints.data[4*j]!==arm.wrist)continue;
+    const k=j*10,rel=[v[k]-origin[0],v[k+1]-origin[1],v[k+2]-origin[2]];
+    const length=dot(rel,f),across=sign*dot(rel,lateral);
+    if(length<.095||across<-.032)continue;
+    samples.push({k,length,across,depth:dot(rel,back)});
+    tip=Math.max(tip,length);
+   }
+   for(const {k,length,across,depth} of samples){
+    const arc=length-tip*.72;
+    if(arc<=0)continue;
+    // Retain sparse flat finger geometry for desk interaction.
+    flat.push(k,v[k],v[k+1],v[k+2],v[k+3],v[k+4],v[k+5]);
+    // Curl increases toward the little finger. Bend the surface normal
+    // through the same angle and preserve thickness around each joint.
+    const radius=tip/(2.15+Math.min(.85,Math.max(-.55,across*25)));
+    const theta=arc/radius,c=Math.cos(theta),s=Math.sin(theta);
+    const df=(radius+depth)*s-arc,db=(radius+depth)*(c-1);
+    const normal=[v[k+3],v[k+4],v[k+5]],nf=dot(normal,f),nb=dot(normal,back);
+    for(let d=0;d<3;d++){
+     v[k+d]+=df*f[d]+db*back[d];
+     v[k+3+d]+=((c-1)*nf+s*nb)*f[d]+((c-1)*nb-s*nf)*back[d];
+    }
+    const crease=Math.exp(-(((arc/tip-.126)/.026)**2));
+    v[k+6]*=1-.053*crease;v[k+7]*=1-.097*crease;v[k+8]*=1-.09*crease;
+   }
+  }
+  model.flatDigits=Float32Array.from(flat);
  }
  function finishHead(model){
   const v=model.rest,eye=model.face[0].y,phase=model.count*.137;
@@ -318,7 +358,9 @@ const SofiaActorAssets=(()=>{
     // Build the eye as nested bands sharing the same boundaries. Coplanar
     // stacked discs otherwise fight for depth on mobile framebuffers.
     const side=sign,shape=Math.sin(model.count*.137);
-    const aperture=(.00285+.00022*shape)*open;
+    // A brief squint and a raised outer brow accompany lateral glances.
+    const focus=Math.pow(Math.max(0,Math.sin(time*1.12)),4);
+    const aperture=(.00285+.00022*shape)*open*(1-.19*focus);
     const glance=.00024*Math.sin(time*.94)*open;
     const center=z+.0034;
     const ring=(w,h,depth,shift=0,dy=0,almond=false)=>Array.from({length:12},(_,i)=>{
@@ -346,7 +388,7 @@ const SofiaActorAssets=(()=>{
     let previous;
     for(let i=0;i<=8;i++){
      const t=i/8,u=side*(.024*t-.011);
-     const h=.008+.0032*Math.sin(Math.PI*t)+lift*(1-t)*(.93+side*.15)+.0005*shape;
+     const h=.008+.0032*Math.sin(Math.PI*t)+lift*(1-t)*(.93+side*.15)+.0005*shape+.00088*focus*t*side;
      const width=.00014+(.00115+.00028*shape)*Math.pow(1-t,.58);
      const depth=brow+.002-.002*t*t;
      const pair=[point(u,h-width,depth),point(u,h+width,depth)];
@@ -408,9 +450,12 @@ const SofiaActorAssets=(()=>{
    const other=point(rig.legs[1-i].hip);
    const height=(H[1]+other[1])*.5-A-B+.012;
    const drop=span*span/(8*(A+B));
-   const heel=.038*Math.max(0,-step)**4;
+   // Keep the heel rolling past toe-off into early swing. An abrupt
+   // switch to a flat ankle used to straighten the knee twice per step.
+   const trailing=Math.max(0,-Math.sin(theta));
+   const heel=.031*trailing**4;
    const target=[rest[0]-sign*(.017+.025*gait),
-    height+gait*(drop*Math.sin(theta)**2+.057*lift+heel),rest[2]+z];
+    height+gait*(drop*Math.sin(theta)**2+.048*lift*(1-.23*Math.sin(theta))+heel),rest[2]+z];
    const delta=sub(target,H),D=Math.min(A+B-.0001,Math.hypot(...delta)),u=unit(delta);
    const reach=(A*A-B*B+D*D)/(2*D);
    const pole=unit(sub([0,0,1],mul(u,u[2])));
@@ -420,7 +465,7 @@ const SofiaActorAssets=(()=>{
    rotateSubtree(p,knee.children,pivot,rotation(sub(point(foot),pivot),sub(add(H,mul(u,D)),pivot)));
    const ankle=point(foot);
    const idle=model.palettes.idle;
-   const roll=gait*(.42*Math.max(0,-step)**3+.25*Math.max(0,-step)*swing-.11*Math.max(0,step)**5);
+   const roll=gait*(.38*trailing**4+.23*trailing*swing-.105*Math.max(0,Math.sin(theta))**6);
    for(const id of foot.children){
     const j=id*12;
     p.set(idle.subarray(j,j+12),j);
@@ -442,20 +487,20 @@ const SofiaActorAssets=(()=>{
    const beat=-sign*Math.sin(phase-.06),late=-sign*Math.sin(phase-.31);
    const idle=.026*rest*Math.sin(time*1.52+sign*.6);
    const pitch=-.145+idle+gait*(swing*beat-.045);
-   const out=.155+.028*rest+.03*gait*Math.abs(beat);
+   const out=.205+.024*rest+.018*gait*beat*beat;
    const upper=[sign*Math.sin(out),-Math.cos(pitch)*Math.cos(out),Math.sin(pitch)*Math.cos(out)];
    rotateSubtree(p,arm.upperChildren,S,rotation(sub(E,S),upper));
    const elbow=palettePoint(p,arm.lower,arm.origins[1]),wrist=palettePoint(p,arm.wrist,arm.origins[2]);
    const bend=.23+idle+gait*(.08+late*(swing+.06));
-   const inward=.035+.09*gait*Math.max(0,late);
+   const inward=.008+.082*gait*Math.max(0,late);
    const forearm=[-sign*inward,-Math.cos(bend),Math.sin(bend)];
    rotateSubtree(p,arm.lowerChildren,elbow,rotation(sub(wrist,elbow),forearm));
    const hand=palettePoint(p,arm.wrist,arm.origins[2]);
-   const flex=.085*sign*gait*Math.cos(phase-.3)+idle;
+   const flex=.105*sign*gait*Math.cos(phase-.43)+idle;
    const c=Math.cos(flex),s=Math.sin(flex);
    // The reduced wrist includes part of the forearm. Keep the
    // fingertips beside the thigh even when the elbow swings inward.
-   const tilt=.17*sign*(1-.45*gait*Math.abs(beat)),a=Math.cos(tilt),b=Math.sin(tilt);
+   const tilt=.18*sign*(1-.4*gait*beat*beat),a=Math.cos(tilt),b=Math.sin(tilt);
    rotateSubtree(p,[arm.wrist],hand,[a,-b*c,b*s,b,a*c,-a*s,0,s,c]);
   }
  }
@@ -473,7 +518,15 @@ const SofiaActorAssets=(()=>{
   turn(rig.head,.12*rest*Math.sin(time*.81)*Math.cos(time*.33),true);
   turn(rig.head,.016*Math.sin(time*1.55)-.03*gait);
   if(!seated){
-   const twist=.072*gait*Math.sin(phase-.08);
+   // Shift weight toward the planted leg. Counter-roll the head so
+   // gaze stays nearly level while the shoulders rise alternately.
+   const load=gait*Math.cos(phase-.12);
+   const roll=.033*load+.008*rest*Math.sin(.93*time+seed*3);
+   for(const [joint,angle] of [[rig.chest,roll],[rig.head,-.76*roll]]){
+    const c=Math.cos(angle),s=Math.sin(angle);
+    rotateSubtree(p,joint.children,palettePoint(p,joint.id,joint.origin),[c,-s,0,s,c,0,0,0,1]);
+   }
+   const twist=(.086+.012*Math.sin(17*seed))*gait*Math.sin(phase-.08);
    turn(rig.chest,twist,true);
    turn(rig.head,-twist*.82,true);
    walkingArms(p,rig,phase,gait,time,seed);
@@ -534,7 +587,9 @@ const SofiaActorAssets=(()=>{
   }
   const motion=[deskMotion(time,1),deskMotion(time,-1)];
   const {palette}=actionPose(model,base,'desk',1,motion);
-  const mesh=skinWithPalette(model,palette),joints=model.joints.data;
+  // Straighten the relaxed digits against the keys before the active
+  // fingertip stroke. Keep the shared street and transit mesh immutable.
+  const mesh=skinWithPalette(model,palette,model.flatDigits),joints=model.joints.data;
   const keys=[];
   for(const [i,m] of motion.entries()){
    if(!m.hand)continue;
@@ -587,8 +642,12 @@ const SofiaActorAssets=(()=>{
   return {palette:p,grip};
  }
  // CPU compatibility path evaluates precisely the same blended palette as GLSL.
- function skinWithPalette(model,p){
-  const base=model.rest,joints=model.joints.data,weights=model.weights.data,v=new Float32Array(base);
+ function skinWithPalette(model,p,flat=null){
+  const joints=model.joints.data,weights=model.weights.data,v=new Float32Array(model.rest);
+  // Read each corner before replacing it. The output buffer doubles as
+  // scratch space for the desk pose, avoiding an extra full mesh copy.
+  if(flat)for(let i=0;i<flat.length;i+=7)for(let k=0;k<6;k++)v[flat[i]+k]=flat[i+k+1];
+  const base=v;
   for(let i=0;i<model.count;i++){
    const k=i*10,x=base[k],y=base[k+1],z=base[k+2],nx=base[k+3],ny=base[k+4],nz=base[k+5];
    let px=0,py=0,pz=0,a=0,b=0,c=0;
@@ -695,6 +754,7 @@ const SofiaActorAssets=(()=>{
    if(value.vertices)return value.vertices.byteLength+(value.wheelGroups||[]).reduce((n,g)=>n+96+(g.ranges?.length||0)*80,0);
    if(!value.rest)return value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0);
    const buffers=new Set([value.rest.buffer,value.joints.data.buffer,value.weights.data.buffer,value.skin.inverseBind.buffer]);
+   if(value.flatDigits)buffers.add(value.flatDigits.buffer);
    for(const clip of value.animations)for(const sm of clip.samplers){buffers.add(sm.input.buffer);buffers.add(sm.output.buffer);}
    buffers.add(value.palettes.idle.buffer);for(const p of value.palettes.walk)buffers.add(p.buffer);buffers.add(value.groundIndices.buffer);
    return [...buffers].reduce((n,b)=>n+b.byteLength,0);

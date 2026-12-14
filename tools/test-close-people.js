@@ -11,6 +11,21 @@ for(const p of detail.pedestrians){
  const raw=G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
  assert(raw.idx&&raw.tris>13000&&raw.tris<=16500,p.id);
  const m=A.pedestrian(raw);
+ // The detailed hand relaxes at load. The guard can still flatten its
+ // fingers independently without changing the walking mesh.
+ const fingers=m.flatDigits;
+ assert(fingers?.length>70&&fingers.length%7===0,p.id+' hand geometry');
+ const sides=new Set(),rest=m.rest.slice();
+ for(let i=0;i<fingers.length;i+=7){
+  const k=fingers[i],v=k/10;
+  assert(Number.isInteger(v)&&v>=0&&v<m.count);
+  const movement=Math.hypot(...[0,1,2].map(d=>m.rest[k+d]-fingers[i+d+1]));
+  assert(movement<.04,p.id+' finger distortion '+movement);
+  if(movement>.003)sides.add(m.joints.data[v*4]);
+ }
+ assert.deepEqual(sides,new Set([m.arms.L.wrist,m.arms.R.wrist]),p.id+' both hands curl');
+ A.deskPose(m,0);
+ assert.deepEqual(m.rest,rest,p.id+' desk mutated shared geometry');
  // Exercise the runtime retargeting on every production skeleton.
  const point=(p,j,v)=>[0,1,2].map(row=>{
   const k=j*12+row*4;
