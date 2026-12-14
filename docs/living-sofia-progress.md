@@ -8689,3 +8689,10 @@ Junction-strips and junction-exit passed. Chromium staged sequence and five repl
 ### Phase 3 route 94 · 39be767
 
 Bus-green-window and bus-signals passed with final staging. Bus-rail-lane passed before pole and car staging changes. Walk-signal-collision passed with revised poles. Chromium and five replay comparisons in phase-3-results.md. Continue Pirotska 271.4-second hold and car/bus regressions. Phase 3 open.
+
+### Street visuals · December 14
+
+- cbf18b0 retargeted the imported walkers' shoulders, elbows, wrists, knees and ankles from distance travelled. Fixed arm timing in the procedural rig and coat phase at entrances. Reviewed [Chromium before and after](visual/people/walking.jpg) and [four production outfits in Blender](visual/people/stride-blender.jpg). The stride still looks brisk and hands can look stiff up close.
+- 1e1c0e0 added [guard typing and screen checks](visual/people/guard-typing.jpg). Guard typing, close people, pedestrian rig, stance, gait and imported actor Node tests passed. Chromium close people passed.
+- 5518f1c added [depth-tested snow and cover](visual/snow/winter.jpg). Chromium snow tests passed with and without instancing. This affects WebGL. Android performance remains unmeasured.
+- Phase 3 remains open. In replay 42 on Pirotska, car 94 waits for TM22 while TM20 waits for car 43 behind it and holds the block. Experimentally excluding cars on way 288281160 reduced the longest hold from 271.4 to 106.7 seconds but increased contacts from 212 to 241. Discarded that trial and a northern terminal reservation trial that displaced conflicts to another junction. Revisit shared rail clearance and exit reservations.
