@@ -430,6 +430,29 @@ const Drivers = (() => {
     if(!planned)c.routeEdges=[...approach,exit];
     return true;
   }
+  // The turning sweeps at Tsar Osvoboditel reach upstream of the
+  // normal signal line. Stage approaching cars before those sweeps,
+  // leaving the regular line and junction reservation intact on release.
+  function coachTurnRoom(c,remain,body,t,step){
+    const e=c.e;
+    if(e.sourceWayId!=='220886123'||e.direction!=='reverse')return Infinity;
+    const gap=remain-body-.41;
+    if(gap< -1e-6||gap>c.v*step+c.speed*c.speed/1.8)return Infinity;
+    const look=1.25;
+    for(const {actor:bus} of nearbyVehicles(e.b.x,e.b.y,look,false)){
+      if(!bus.r?.pts||bus.retired||bus.dir!==1||bus.wait>0)continue;
+      // Bus events are projected copies of the junction. Match by ID
+      // and route distance so a later visit cannot block this one.
+      const event=busJunctionEvents(bus.r).find(ev=>ev.s>=bus.s-.85&&ev.s<=bus.s+look&&
+        junctionId(ev.node)===junctionId(e.b));
+      if(!event||event.dx*e.dx+event.dy*e.dy>.6)continue;
+      const ahead=event.s-bus.s;
+      if(ahead>.7&&bus.waitReason)continue;
+      if(ahead>.7&&event.sig&&!phase(event.sig,event.dx,event.dy,t).green)continue;
+      return Math.max(0,gap);
+    }
+    return Infinity;
+  }
   // The short Pirotska crossover can hold a car at the far signal.
   // Stop short of its side only while occupied. Moving the signal line
   // permanently would push the queue back onto the tram turnback.
@@ -2817,7 +2840,7 @@ const Drivers = (() => {
           mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,remain-stopLine)||
           pragaExit(c.next)&&(stopLine+PRAGA_CLEAR)/c.v+.35>
             (.5-signalProgress(e.b.signal,e.dx,e.dy,t))*SIGNAL_CYCLE);
-        let room=crossoverRoom(c,remain,body,byEdge);
+        let room=Math.min(crossoverRoom(c,remain,body,byEdge),coachTurnRoom(c,remain,body,t,step));
         c.waitReason=null;
         for(const q of byEdge.get(e)||[]){
           if(q===c||!sharesStrip(c.kind,c.lane,c.off,q)||q.s<c.s||(q.s===c.s&&q.id>c.id)||q.parking?.phase==='parked')continue;
@@ -3930,6 +3953,10 @@ const Drivers = (() => {
     // the inner diagonal lane clear for turning cars.
     for(const e of events)if(e.sig?.x===37.88&&e.sig.y===75.7&&e.dy>.95)
       e.setback=Math.max(e.setback||0,.39);
+    // Route 6 returns around the inside corner here. Its rear sweeps
+    // across the opposing queue before it aligns with the outbound lane.
+    for(const e of events)if(e.sig&&e.node.x===41.27&&e.node.y===83.53&&(e.dx<-.9||e.dy>.9))
+      e.setback=Math.max(e.setback||0,.30);
     // The diagonal approach shares the Praga tracks even when the
     // projected signal has no transverse road width on this route.
     for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx>.65&&e.dy>.6)
