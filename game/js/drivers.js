@@ -514,7 +514,7 @@ const Drivers = (() => {
     }
     const lane=laneOffset(link,c.lane,c.kind);
     const projected={...c,e:link,next:exit,prev:e,prevOff:c.off,off:lane.off,lane:lane.idx,s:0};
-    // The eastern leg of this split crosses two unpaired rail
+    // The eastern leg of this split crosses two directional rail
     // shapes. Its stop line is on the tracks, so reserve the far
     // movement before the first claim can commit.
     const railLink=exit.b.signal&&exit.a.x===27.29&&exit.a.y===27.12&&
@@ -548,6 +548,22 @@ const Drivers = (() => {
         c.waitReason='signal';return Math.max(0,line);
       }
       const sweep=vehicleMovement(car,target);
+      // The trailer still occupies the far rail after its centre passes
+      // the second light. Trace approaching trams around the bend until
+      // the rear has cleared, allowing time to accelerate from rest.
+      if(typeof Trams!=='undefined'&&Trams.departureSweep){
+        const seconds=(reach+body+.22)/c.v+.45;
+        for(const tram of R?.networkTrams||[]){
+          if(tram.source!=='sim'||tram.stopped||!(tram.speed>0))continue;
+          if(Math.hypot(tram.x-target.x,tram.y-target.y)>2+tram.speed*seconds)continue;
+          const poses=Trams.departureSweep(tram,seconds);
+          if(poses.some(p=>tramConflictsMovement(target,sweep,{networkTrams:[
+            {x:p.x,y:p.y,dx:Math.cos(p.ang),dy:Math.sin(p.ang)}
+          ]}))){
+            c.waitReason='tram';return Math.max(0,line);
+          }
+        }
+      }
       if(!downstreamSpace(target,turn.dx,turn.dy,body+.22,c)||
          !downstreamJunctionSpace(c,target,turn.dx,turn.dy,body+.22,R)||
          junctionPedestrian(target,R?.nearPeds?.(target.x,target.y,.5),R)||
@@ -1485,6 +1501,9 @@ const Drivers = (() => {
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
   function laneJoin(a,ao,b,bo){
+    // Finish merging to the right before the divided rail crossing
+    // narrows into a two-way street. The inside strip ends here.
+    if(a.sourceWayId==='566099550'&&b.sourceWayId==='609935114')return {x:-b.dy*bo,y:b.dx*bo};
     const cross=a.dx*b.dy-a.dy*b.dx;
     const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
     // Wide parallel offsets can exceed the miter limit even on shallow

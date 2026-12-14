@@ -729,3 +729,34 @@ for(const link of arms){
  }
 }
 `)(assert);
+
+// A semi must allow for a tram still rounding the bend as the two
+// lights open. It must leave the approach on the next usable window.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset,entryStopLine}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const a=edge(609935109),b=edge(609935112),link=edge(566099550),exit=edge(609935114),end=edge(477273085);
+const c=Drivers.fleet[0],tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM55:0:0');
+Trams.__fleet().splice(0,Trams.__fleet().length,tr);
+Object.assign(tr,{s:95.6367863138,speed:.378,dir:1,dwell:0,parked:false,at:null});
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+Object.assign(c,{kind:'semi',e:a,next:b,s:a.len-.38,v:.587676,speed:0,lane:0,
+ off:laneOffset(a,0,'semi').off,chosen:true,prev:null,routeEdges:[b,link,exit,end],goal:end.b});
+Drivers.__indexVehicles();
+const west=exit.twin,kind='police';
+const waiting=Drivers.place({kind,e:west,lane:0,off:laneOffset(west,0,kind).off,
+ s:west.len-entryStopLine(west,west.b.out.find(e=>e.one),VehicleGeometry.size(kind).l)});
+let held=false,cleared=false;
+for(let i=0;i<500;i++){
+ const networkTrams=Trams.list(),t=networkTrams[0];
+ Drivers.update(.05,{g:{vt:63.55+i*.05},nearPeds:()=>[],networkTrams});
+ const p=Drivers.place(c);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'tram',{...t,ang:Math.atan2(t.dy,t.dx)}));
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,kind,waiting));
+ if(c.e===a&&c.waitReason==='tram')held=true;
+ if(c.e===end){cleared=true;break;}
+ Trams.update(.05);
+}
+assert(held&&cleared&&!c.retiring,'tram approach did not resolve');
+`)(assert);
