@@ -1008,7 +1008,7 @@ async def main():
         wx = await pg.evaluate("""() => {
           const out = {}, oldLive = __sn.game.liveWeather, oldWeather = __sn.game._simWeather;
           __sn.game.liveWeather = null;
-          const settle = () => { for (let i = 0; i < 100; i++) __sn.game.advanceEnvironment(.1); };
+          const settle = () => { for (let i = 0; i < 200; i++) __sn.game.advanceEnvironment(.1); };
           __sn.game.weather = 'rain';
           settle();
           return new Promise(r => setTimeout(() => { out.rain = Sofia3D.counts.rainRibbons;
