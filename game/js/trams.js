@@ -108,6 +108,10 @@ const Trams = (() => {
       botev={sign:1,origin:cum[2],low:-cum[2]-.1,high:4.25,short:true};
       if(pts[2]?.[0]===8.75&&pts[2][1]===15.25&&pts[3]?.[0]===6.75&&pts[3][1]===24.25)
         vazrazhdane={origin:cum[2],sign:1,low:7.85,high:10.7,arm:'turn'};
+      // The short straight service also crosses the turnout before
+      // joining the single Botev lead. Keep the two reservations separate.
+      else if(pts[3]?.[0]===6.25&&pts[3][1]===26.75)
+        vazrazhdane={origin:cum[2],sign:1,low:7.85,high:11.2,arm:'through'};
     }
     const pirotska=pts.findIndex(([x,y])=>x===9&&y===16.5);
     if(pirotska>0&&pts[pirotska+1]?.[1]===15){

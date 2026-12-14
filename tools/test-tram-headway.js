@@ -425,3 +425,23 @@ for(const [line,other] of [['TM20:1','TM56:1'],['TM22:1','TM22:0']])new Function
   return t.dir===sign?d>high:d<low;
  }),'Market failed to clear');
 `)(assert,line,other);
+
+// The straight service from the Pirotska cab change crosses both arms
+// of the westbound turnout before reaching the Botev median.
+for(const reverse of [false,true])new Function('assert','reverse',prefix+code+`
+ const fleet=Trams.__fleet();
+ const pair=['TM28:0','TM51:0'].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0'));
+ for(const [i,t] of pair.entries()){
+  const s=i?t.path.cum[2]+7.5:t.path.botev.origin-10.25;
+  Object.assign(t,{s,dir:1,bodySign:1,speed:.42,dwell:0,at:null,parked:false,finishing:false});
+ }
+ fleet.splice(0,fleet.length,...(reverse?pair.slice().reverse():pair));
+ let waited=false;
+ for(let i=0;i<800;i++){
+  Trams.update(.05);
+  const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+  waited ||= a.clearanceBlocked||b.clearanceBlocked;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b,.01),'Vazrazhdane cab contact '+i);
+ }
+ assert(waited&&pair[0].s>pair[0].path.botev.origin-7&&pair[1].s>pair[1].path.cum[2]+11,'turnout failed to clear');
+`)(assert,reverse);
