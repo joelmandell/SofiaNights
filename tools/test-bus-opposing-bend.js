@@ -63,3 +63,59 @@ for(const r of routes)for(const e of Drivers.__busJunctionEvents(r)){
 assert.equal(turns,5);
 assert.equal(crossings,6);
 `)(assert);
+
+// Both directions on Levski use simplified source chords. Check
+// independent positions through each bend, including the split.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const routes=Drivers.__busRoutes();
+for(const [x,y,dx,dy] of [[61.3,58.2,.666,-.746],[69.2,44.5,.21,-.978],[71.23,34.52,.20,-.98]]){
+ const sides=[[],[]];
+ for(const r of routes){
+  if(r.kind!=='trolleybus')continue;
+  for(let i=1;i<r.pts.length;i++){
+   const [u,v]=r.pts[i];
+   if(Math.hypot(u-x,v-y)>1.65)continue;
+   for(let j=0;j<5;j++){
+    const s=r.cum[i]+j*.03;
+    if(s>r.len)continue;
+    const p=Drivers.placeBus({r,kind:r.kind,s,dir:1,bay:0});
+    const dot=p.ux*dx+p.uy*dy;
+    if(Math.abs(dot)<.97||Math.hypot(p.x-x,p.y-y)>1.15)continue;
+    assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang),r.id+' curb');
+    sides[dot>0?0:1].push(p);
+   }
+  }
+ }
+ assert(sides.every(side=>side.length>100),'missing directional samples at '+x);
+ for(const a of sides[0])for(const b of sides[1]){
+  if(Math.abs(a.x-b.x)>.8||Math.abs(a.y-b.y)>.8)continue;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',a,'bus',b,.012),'opposing coaches at '+x);
+ }
+}
+`)(assert);
+
+// On Skobelev the shallower approach to the traffic light must
+// stay clear of the service turning across its nose.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const routes=Drivers.__busRoutes();
+const pose=(r,s)=>Drivers.placeBus({r,s,kind:r.kind,dir:1,bay:0});
+const event=r=>Drivers.__busJunctionEvents(r).find(e=>e.node.x===30.86&&e.node.y===78.26);
+const inside=routes.filter(r=>event(r)?.dy<-.45&&event(r).dx>0);
+const outside=routes.filter(r=>event(r)?.dy>=-.45&&event(r).dx>0);
+assert.equal(inside.length,5);
+assert.equal(outside.length,5);
+const turns=inside.flatMap(a=>Array.from({length:201},(_,i)=>pose(a,event(a).s-1+i*.01)));
+for(const r of outside){
+ const e=event(r);
+ assert(e.sig&&e.setback>0&&e.setback<e.lookahead);
+ const stop=e.s-VehicleGeometry.size(r.kind).l-e.setback;
+ for(let i=0;i<=40;i++){
+  const p=pose(r,stop-i*.02);
+  assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+  for(const q of turns)
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',p,'bus',q,.015),r.id+' turning clearance');
+ }
+}
+`)(assert);

@@ -8547,3 +8547,9 @@ Separate reservations now cover the reversing cab at Pirotska and the TM28 turn 
 Moved the westbound road stop line behind the cab sweep, carried the Maria Luiza shared rail queue through the preceding segment and used one outer queue on two northbound Botev links. The first attempt retained two lane IDs on one strip and failed the two-freight-queue test. Corrected the graph and reran all 124 contracts successfully.
 
 Calendar seeds 0/1/5170 over 240 seconds yielded 52/66/55 contact samples and no transit pairs. Over 480 seconds the counts were 158/174/187. No off-road car or bus samples or 60-second on-road bus holds in the six runs. Long tram–tram samples dropped from 124 to 53 with no TM28 pairs. Total samples fell from 581 to 519. Bus–bus samples rose from 8 to 14 and car–tram from 152 to 163. Long junction clearances fell from 12885 to 12810. Longest car hold remains 228.5 seconds. Follow up Macedonia Square, TM20/22/56, road queues and bus conflicts. Evidence in dist/t45/verify and dist/t45/short. Phase 3 remains open.
+
+### Phase 3 Levski opposing coaches and Skobelev after 2e935db
+
+Tapered the lateral movement of buses on three Levski bends and held the shallower Skobelev queue behind the turning trolleybus rear. Swept opposing vehicles at independent positions and checked five passing services against five waiting services. Reviewed staged production WebGL [Levski](visual/traffic/levski.png), [divided road](visual/traffic/split.png) and [Skobelev](visual/traffic/skobelev.png) captures. All 124 Node contracts passed.
+
+Calendar seeds 0/1/5170 recorded 52/64/54 contact samples over 240 seconds and 149/168/185 over 480. Bus–bus samples fell from 14 to 7, with no off-road car or bus samples or minute-long bus holds in the six runs. Long junction clearances fell by three in seed 0. Remaining conflicts include the clipped line 9 endpoint and route 94 return. Evidence in dist/t46/final and dist/t46/short.

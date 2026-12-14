@@ -3847,8 +3847,10 @@ const Drivers = (() => {
     }
     // The inside trolleybus turns sharply north. Its rear sweeps
     // across the adjacent queue before the two projected lights.
-    for(const e of events)if(e.node.x===30.86&&e.node.y===78.26&&e.dx>0&&e.dy<-.45)
-      e.setback=Math.max(e.setback||0,.36);
+    // The shallow Skobelev approach also needs room for the
+    // rear of the trolleybus arriving from the steeper diagonal.
+    for(const e of events)if(e.node.x===30.86&&e.node.y===78.26&&e.dx>0)
+      e.setback=Math.max(e.setback||0,e.dy<-.45 ? .36 : .16);
     for(const e of events)if(e.node.x===52.36&&e.node.y===38.34)
       e.setback=Math.max(e.setback||0,.42);
     // Six southwest services cross the outside rail before the light.
@@ -4946,10 +4948,22 @@ const Drivers = (() => {
       const clear=VehicleGeometry.size('bus').w+VehicleGeometry.size('tram').w+.06;
       for(let i=1;i<offsets.length-1;i++){
         const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
+        // Opposing Levski route chords converge at two bends and
+        // the divided-road split. Use the axle direction to exclude
+        // crossing services and keep the larger offset at the split.
         const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
-        const span=(path.cum[i]-path.cum[i-1])*(path.cum[i+1]-path.cum[i]);
-        if(len<.001||(x-a[0])*(b[0]-x)+(y-a[1])*(b[1]-y)<.999*span)continue;
+        if(len<.001)continue;
         const ux=(b[0]-a[0])/len,uy=(b[1]-a[1])/len;
+        const split=Math.abs(x-71.23)<.7&&Math.abs(y-34.52)<2&&Math.abs(uy)>.9;
+        if(split||
+           Math.abs(x-61.3)<1.9&&Math.abs(y-58.2)<1.9&&Math.abs(ux*.666-uy*.746)>.99||
+           Math.abs(x-69.2)<.65&&Math.abs(y-44.5)<2&&Math.abs(ux*.21-uy*.978)>.99){
+          const off=split ? .19 : .15;
+          if(roadClear('bus',x-uy*off,y+ux*off,Math.atan2(uy,ux)))
+            offsets[i]=off-LANE*.5;
+        }
+        const span=(path.cum[i]-path.cum[i-1])*(path.cum[i+1]-path.cum[i]);
+        if((x-a[0])*(b[0]-x)+(y-a[1])*(b[1]-y)<.999*span)continue;
         const near=trackCells.get(Math.floor(x)*(GRID+2)+Math.floor(y));
         const parallel=near?.some(e=>Math.abs(ux*e.dx+uy*e.dy)>.98&&StreetGeometry.distance(e,x,y)<.22);
         // Keep mid-block departures on their source alignment.
@@ -4961,7 +4975,7 @@ const Drivers = (() => {
         if(!VehicleGeometry.roadClear('bus',px,py,Math.atan2(uy,ux)))continue;
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
-        offsets[i]=shift;
+        offsets[i]=Math.max(offsets[i],shift);
       }
       // Opposite source chords cut across the waiting trolleybus nose.
       // Keep both coaches right through the bend and taper on the straights.
