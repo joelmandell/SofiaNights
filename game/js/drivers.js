@@ -448,6 +448,18 @@ const Drivers = (() => {
       if(cross)return Math.min(body+cross+GAP,e.len*.45);
     }
     const rail=e.b.signal&&(e.len>=.85||westRailApproach(e))&&typeof RailGeometry!=='undefined'?railSetback(e):0;
+    // At a signalized T the terminating side street has to stop short
+    // of both halves of the through road, including changes in lane count.
+    if(e.b.signal&&!e.one&&e.lanes===1&&e.len>body*2+.8&&e.b.incoming.length===3&&
+       e.b.out.length===3&&e.b.incoming.every(a=>a===e||(!a.one&&a.lanes>=2&&
+         Math.abs(e.dx*a.dx+e.dy*a.dy)<.3))){
+      let cross=0;
+      for(const arm of e.b.incoming)if(arm!==e){
+        const sine=Math.abs(e.dx*arm.dy-e.dy*arm.dx);
+        cross=Math.max(cross,StreetGeometry.width(arm.road)/2/sine);
+      }
+      return Math.min(e.len*.85,body+Math.max(rail,cross+GAP));
+    }
     // A divided approach can meet both directions of a broad avenue.
     // Keep the nose behind the full crossing width on the final link.
     if(e.len>body+.55&&dividedCrossing(e)){

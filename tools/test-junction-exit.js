@@ -889,3 +889,28 @@ for(let i=-89;i<=150;i++){
 }
 assert(!Drivers.__junctionHeld(bus,turn.node));
 `)(assert);
+
+// Sweep through services past the Zletovo and Byalo More stop lines.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest();
+for(const id of ['993490740','1183712813']){
+ const e=g.edges.find(e=>e.sourceWayId===id&&e.direction==='forward');
+ assert(e&&e.b.signal);
+ const crossing=[];
+ for(const r of Drivers.__busRoutes())for(const ev of Drivers.__busJunctionEvents(r)){
+  if(ev.node.x!==e.b.x||ev.node.y!==e.b.y||Math.abs(ev.dx*e.dx+ev.dy*e.dy)>.4)continue;
+  for(let i=-60;i<=60;i++){
+   crossing.push([r.kind,Drivers.placeBus({r,kind:r.kind,s:ev.s+i*.02,bay:0})]);
+  }
+ }
+ assert(crossing.length);
+ for(const kind of ['semi','van','sedan','taxi','police','hatch'])for(let lane=0;lane<e.lanes;lane++)for(const next of e.b.out){
+  const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({kind,e,next,s,lane,off:g.laneOffset(e,lane,kind).off});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const [bus,q] of crossing)
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,bus,q,.015),e.name+' red '+kind+' / '+bus);
+ }
+}
+`)(assert);
