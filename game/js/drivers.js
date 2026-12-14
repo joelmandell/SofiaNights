@@ -3520,6 +3520,18 @@ const Drivers = (() => {
         }
       }
     }
+    // An unmatched run can end exactly at a controlled intersection.
+    // Keep that signal active through the last visible pose, even
+    // though the usual projection skips the ends of clipped shapes.
+    for(const path of busRoutes){
+      if(path.returnPath||path.stops.some(st=>path.len-st.s<=.32))continue;
+      const end=path.pts.at(-1),sig=nodes.get(key(end))?.signal;
+      if(!sig||sig.x!==end[0]||sig.y!==end[1]||path.lights.some(e=>e.sig===sig))continue;
+      const prev=path.pts.at(-2),len=path.len-path.cum.at(-2);
+      const dx=(end[0]-prev[0])/len,dy=(end[1]-prev[1])/len;
+      if(sig.heads.some(h=>dx*h.dx+dy*h.dy>.99))
+        path.lights.push({s:path.len,d:0,dx,dy,sig});
+    }
     // Opposed runs can share a clipped terminal. The lane offset tapers
     // over the first tile, so a queue here also blocks the return lane.
     const returns=busRoutes.map(r=>r.returnPath).filter(r=>r?.networkReturn);

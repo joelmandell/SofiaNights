@@ -333,3 +333,31 @@ assert(!dispatch(112),'departure cut across delayed N2');
 waiting.terminalSince=-48;
 assert(dispatch(112),'courtesy outlived three cycles');
 `)(assert);
+
+// An unmatched run ends on a signalized crossing. Its last visible
+// coach still needs the controller and must release after departure.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const routes=Drivers.__busRoutes();
+const r=routes.find(r=>r.id==='9:shape:19v0s8h');
+const b=Drivers.buses.find(b=>b.r===r);
+const last=Drivers.__busJunctionEvents(r).find(e=>e.s===r.len);
+assert(last?.sig&&last.node.x===58.87&&last.node.y===60.99);
+const light=t=>Drivers.phase(last.sig,last.dx,last.dy,t);
+const red=Array.from({length:16},(_,i)=>i).find(t=>light(t).red);
+const green=Array.from({length:16},(_,i)=>i).find(t=>light(t).green);
+const line=r.len-VehicleGeometry.size(b.kind).l-Math.max(.045,last.setback||0);
+Drivers.fleet.length=0;
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Object.assign(b,{s:line-.1,wait:0,bay:0,dir:1,retired:false,layover:0,stopProfileSpeed:b.v});
+const tick=t=>Drivers.__tickOfflineBus(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+for(let i=0;i<60;i++)tick(red);
+assert(Math.abs(b.s-line)<1e-6,'endpoint red ignored '+(b.s-line));
+assert.equal(b.waitReason,'signal');
+assert(!Drivers.__junctionHeld(b,last.node));
+for(let i=0;i<180&&!b.retired;i++)tick(green);
+assert(b.retired&&b.fadeRemaining>0);
+assert(Drivers.__junctionHeld(b,last.node),'released while coach still visible');
+for(let i=0;i<25;i++)tick(green);
+assert(!Drivers.__junctionHeld(b,last.node),'stale endpoint claim');
+`)(assert);

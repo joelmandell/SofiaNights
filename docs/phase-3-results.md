@@ -2167,3 +2167,7 @@ excluded road vehicles.
 Road conflicts remain open, including the junction near (80.4,31.7).
 The longer routes change fleet timing elsewhere. These results do not
 establish collision-free operation or phase readiness.
+
+### Clipped route 9 endpoint
+
+For calendar seeds 0/1/5170 over 480 seconds the endpoint controller reduced total contact samples from 502 to 497 and bus–bus samples from seven to five. Junction clearances were 4486/4223/4097, down one in aggregate. The shorter 240-second samples stayed at 52/64/54. The endpoint contract separately verifies stop line, green departure and release after visibility ends.
