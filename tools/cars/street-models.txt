@@ -23,3 +23,18 @@ Chrysler|300:d,Grand Voyager:m,Pacifica:m,PT Cruiser:m,Sebring:d,Crossfire:p
 Jaguar|XE:d,XF:d,XJ:d,E-Pace:c,F-Pace:s,I-Pace:c,F-Type:p
 Daewoo|Matiz:b,Kalos:h,Evanda:d
 Infiniti|Q30:h,Q50:d,QX30:c,QX50:s,QX70:s,QX80:j,FX:s
+Toyota|Yaris:h,Yaris Cross:c,Corolla:d,Auris:h,Avensis:d,Aygo:h,RAV4:s,C-HR:c,Prius:f,Land Cruiser:j
+Volkswagen|Golf:h,Polo:h,Passat:d,Tiguan:s,T-Roc:c,T-Cross:c,Touran:m,Touareg:s
+Mercedes-Benz|A-Class:h,B-Class:m,C-Class:d,E-Class:d,S-Class:d,G-Class:j,GLC:s,GLE:s,M-Class:s
+BMW|1 Series:h,2 Series:p,3 Series:d,4 Series:p,5 Series:d,7 Series:d,X1:c,X3:s,X5:s,X7:s
+Opel|Corsa:h,Astra:h,Vectra:d,Insignia:f,Zafira:m,Meriva:m,Mokka:c,Grandland:s
+Audi|A3:h,A4:d,A5:f,A6:d,A8:d,Q3:c,Q5:s,Q7:s,Q8:s
+Škoda|Octavia:f,Fabia:h,Superb:f,Kamiq:c,Karoq:c,Kodiaq:s,Scala:h,Yeti:c
+Peugeot|206:h,207:h,208:h,307:h,308:h,508:f,2008:c,3008:c,5008:s
+Renault|Clio:h,Mégane:h,Scénic:m,Laguna:f,Captur:c,Kadjar:c,Austral:s,Zoe:h
+Hyundai|i10:h,i20:h,i30:h,Tucson:s,Santa Fe:s,Kona:c,Ioniq 5:c,Ioniq 6:f
+Ford|Focus:h,Fiesta:h,Mondeo:f,Kuga:s,Puma:c,C-Max:m,S-Max:m,Galaxy:m,Mustang:p
+Kia|Ceed:h,XCeed:c,Sportage:s,Sorento:s,Picanto:h,Rio:h,Stonic:c,Niro:c
+Citroën|C3:h,C4:h,C5:d,C3 Aircross:c,C5 Aircross:s,C4 Picasso:m,Berlingo:m
+Dacia|Duster:s,Sandero:h,Logan:d,Jogger:w,Bigster:s,Lodgy:m,Dokker:m,Spring:h
+Honda|Civic:f,Accord:d,Jazz:h,CR-V:s,HR-V:c,ZR-V:c

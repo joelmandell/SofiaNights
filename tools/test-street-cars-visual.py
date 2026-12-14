@@ -27,7 +27,10 @@ with sync_playwright() as pw:
       document.head.insertAdjacentHTML('beforeend','<style>body>*:not(#gl3d){visibility:hidden!important}#gl3d{visibility:visible!important}</style>');
       SofiaWalk.look(0,43);
     }""")
-    for name,color in [('911','#ae211e'),('Jimny','#788657'),('Model 3','#2c536f'),('Qashqai','#a6b0bd')]:
+    for name,color in [('911','#ae211e'),('Jimny','#788657'),('Model 3','#2c536f'),('Qashqai','#a6b0bd'),
+                       ('Yaris','#b51327'),('G-Class','#394b46'),('3 Series','#34579f'),
+                       ('Ioniq 5','#9baab3'),('Golf','#efcb43'),('208','#0f6e8d'),
+                       ('Mustang','#df5328'),('Duster','#a39579')]:
         page.evaluate("""([name,col])=>{
           const eye=SofiaWalk.pose,dx=Math.sin(eye.heading),dy=-Math.cos(eye.heading);
           const car=StreetCars.cars.find(c=>c.name===name),kind='bhcmj'.includes(car.style)?'hatch':'sedan';
