@@ -52,6 +52,74 @@ const graph=Drivers.__roundTest();
   }
  }
 }
+// Sweep both directions of the Pirotska through tracks past the
+// westbound red queue on Todor Aleksandrov, including the outer lane.
+{
+ const e=graph.edges.find(q=>q.sourceWayId==='668557311');
+ const poses=[];
+ for(const id of ['TM32','TM28']){
+  for(const path of Trams.routes.find(r=>r.id===id).paths)
+   for(const dir of [-1,1])for(let s=path.startS;s<path.endS;s+=.025){
+    const t=Trams.__pointAt(path,s,dir);
+    if(Math.hypot(t.x-e.b.x,t.y-e.b.y)<2)
+     poses.push({...t,ang:Math.atan2(t.dy,t.dx)});
+   }
+ }
+ assert(poses.length>300);
+ for(const kind of ['semi','van','sedan','hatch'])for(let lane=0;lane<e.lanes;lane++)for(const next of e.b.out){
+  const off=graph.laneOffset(e,lane,kind).off;
+  const s=e.len-graph.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({e,next,kind,lane,off,s});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const t of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.06),
+   'westbound stop '+kind+' '+lane+' '+next.sourceWayId+' '+t.x+' '+t.y);
+ }
+}
+// The northbound queue must clear the tram on either outgoing turn.
+{
+ const e=graph.edges.find(q=>q.sourceWayId==='671908755');
+ assert.equal(e.lanes,1);
+ const prev=e.a.incoming.find(q=>q.sourceWayId==='904431763');
+ assert.equal(prev.lanes,1);
+ const trams=[];
+ for(const path of Trams.routes.find(r=>r.id==='TM32').paths)
+  for(const dir of [-1,1])for(let s=path.startS;s<path.endS;s+=.02){
+   const t=Trams.__pointAt(path,s,dir);
+   if(Math.hypot(t.x-e.b.x,t.y-e.b.y)<2)
+    trams.push({...t,ang:Math.atan2(t.dy,t.dx)});
+  }
+ assert(trams.length>200);
+ for(const kind of ['semi','hatch','van'])for(const next of e.b.out){
+  const off=graph.laneOffset(e,0,kind).off,prevOff=graph.laneOffset(prev,0,kind).off;
+  const s=e.len-graph.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({e,prev,next,kind,lane:0,prevOff,off,s});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const t of trams)
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.02),'northbound Botev '+kind);
+ }
+}
+// North of the three shared-track links the lane must clear the
+// opposing tram even while the truck blends into the next road.
+{
+ const e=graph.edges.find(q=>q.sourceWayId==='1189405695'),next=e.b.out[0];
+ const turns=Trams.routes.find(r=>r.id==='TM33').paths;
+ const trams=[];
+ for(const path of turns)for(let s=path.startS;s<path.endS;s+=.02){
+  const t=Trams.__pointAt(path,s,1);
+  if(t.dx*e.dx+t.dy*e.dy<-.9&&Math.hypot(t.x-e.b.x,t.y-e.b.y)<3)
+   trams.push({...t,ang:Math.atan2(t.dy,t.dx)});
+ }
+ assert(trams.length>50);
+ for(const kind of ['semi','hatch','van'])for(let lane=0;lane<e.lanes;lane++){
+  const off=graph.laneOffset(e,lane,kind).off;
+  for(let i=0;i<=100;i++){
+   const p=Drivers.place({e,next,kind,lane,off,s:e.len-i*.02});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   for(const t of trams)
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.02),'Maria Luiza '+kind+' '+lane+' '+i);
+  }
+ }
+}
 // Sweep the westbound Dondukov lane against the opposing tram chord
 // before the Veslets junction. Include the taper from the previous road.
 {

@@ -153,13 +153,14 @@ const Drivers = (() => {
         // Maria Luiza at Ekzarh Yosif. The road source follows the
         // running rail. Keep the queue outside the southbound cab.
         if(e.one&&(e.sourceWayId==='671108374'||e.sourceWayId==='311177017'))e.railOffset=.27;
-        // Southbound on Maria Luiza, the three one-lane links run
+        // Southbound on Maria Luiza, the road and its approach run
         // between tracks. Stay right of the opposing cab and let a
         // following tram queue behind traffic on the shared rail.
-        if(e.one&&e.lanes===1&&(e.sourceWayId==='672182803'||
+        if(e.one&&(e.sourceWayId==='1189405695'||e.sourceWayId==='672182803'||
            e.sourceWayId==='1001137134'||e.sourceWayId==='1001137133')){
           e.railOffset=.27;
           e.sharedTrack=true;
+          e.lanes=1;
         }
         // The San Stefano westbound tracks occupy the inside strip.
         // Keep one through queue across the change in mapped lane count.
@@ -512,6 +513,9 @@ const Drivers = (() => {
     // At Serdika the eastbound queue sits diagonally across the
     // northbound inner lane. Trucks must stage on the preceding link.
     if(e.sourceWayId==='457343665')return Math.min(e.len-.035,body+.30);
+    // Keep the westbound red queue behind the northbound tram nose
+    // through the Botev crossing, including the angled outer lane.
+    if(e.sourceWayId==='668557311')return body+.58;
     // At San Stefano the tram cab sweeps across the southbound lane.
     if(e.sourceWayId==='671108369')return body+STEFANO_SETBACK;
     // At Praga the diagonal exit crosses the eastern waiting lanes.
@@ -1713,7 +1717,8 @@ const Drivers = (() => {
   // The northbound Botev centreline follows the track even where the
   // mapped count falls to one. Keep the queue on the same outer strip
   // through the lane changes so the entry taper stays clear of the cab.
-  const botevRailWays=new Set(['442347179','936872652','936872654','936872655',
+  const botevRailWays=new Set(['904431763','671908755',
+    '442347179','936872652','936872654','936872655',
     '936872660','936872662','749217714',
     '317182842','408154961','448856110','904431772',
     '936872673','936872675','672354314','292556575','904431776','630209975',

@@ -343,3 +343,33 @@ for(const inside of [false,true])for(const reverse of [false,true]){
  `)(assert,inside,reverse);
 }
 console.log('Tram shared-track spacing, dwell, restart, live substitution and merge passed');
+// At Pirotska a returning cab clears the northbound approach. At
+// Vazrazhdane an arriving short service turns across both through rails.
+// Exercise both orders so a later fleet entry cannot move into the first.
+for(const [line,start,approach,dir] of [['TM30:1',1.45,4,-1],['TM32:0',-10.3,7.1,1]]){
+ new Function('assert','line','start','approach','dir',prefix+code+`
+ const fleet=Trams.__fleet();
+ const trains=['TM28:0',line].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0'));
+ const distance=tr=>(tr.s-tr.path.botev.origin)*tr.path.botev.sign;
+ for(const reverse of [false,true]){
+  for(const tr of trains){
+   const {origin,sign}=tr.path.botev;
+   const s=origin+sign*(tr===trains[0]?start:approach);
+   Object.assign(tr,{s,dir:dir*sign,bodySign:1,speed:.42,dwell:0,at:null,
+    botevArrival:null,vazArrival:null,parked:false,finishing:false});
+  }
+  fleet.splice(0,fleet.length,...(reverse?trains.slice().reverse():trains));
+  let held=false;
+  const clear=()=>dir<0?trains.every(tr=>distance(tr)<-3.5):
+    distance(trains[0])>-6&&distance(trains[1])>11;
+  for(let i=0;i<2000&&!clear();i++){
+   Trams.update(.05);
+   const poses=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+   assert.equal(poses.length,2);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',poses[0],'tram',poses[1],.01),line+' overlap '+i);
+   if(trains[1].clearanceBlocked)held=true;
+  }
+  assert(held&&clear(),line+' failed to yield and clear');
+ }
+ `)(assert,line,start,approach,dir);
+}
