@@ -322,7 +322,81 @@ const SofiaActorAssets=(()=>{
   }
   return p;
  }
- function actionPose(model,palette,action,amount){
+ // The reduced rig ends at the wrists. Roll the palms flat in bind space,
+ // then add a small local flex past the knuckle of the active finger.
+ // All desk dimensions below are in normalized body height units.
+ const deskCycle=[0,3,7,10,14,21,24,28,31,34,41,46];
+ function deskMotion(time,sign){
+  const tick=(time%6)*12;
+  let stroke=0,index=0;
+  for(let i=sign>0?0:1;i<deskCycle.length;i+=2){
+   const delta=Math.abs(tick-deskCycle[i]),f=Math.min(delta,72-delta);
+   if(f<1.6){stroke=.5+.5*Math.cos(Math.PI*f/1.6);index=i;}
+  }
+  const pause=Math.max(0,Math.sin((tick-46)*Math.PI/26))*(tick>46?1:0);
+  const x=sign*(.111+.026*Math.sin(time*Math.PI+sign*.8)*(1-.8*pause));
+  const z=.155+.028*Math.sin(time*Math.PI*5/3+sign*1.6)*(1-.8*pause);
+  const middle=(index>>1)%2===1;
+  return {stroke,middle,sign,pause,target:[x,.708+.003*pause-.006*stroke,z]};
+ }
+ function deskWrist(p,arm,hand,motion){
+  const s=motion.sign;
+  // MPFB's wrist pivot sits part-way up the forearm. The palm direction
+  // is the ray from this pivot to the middle fingertip in the rest pose.
+  const forward=unit([s*.305,-.541,.783]),across=unit(cross([s*.667,.709,.230],forward));
+  const normal=cross(forward,across);
+  const f=unit([-s*.21,-.017-.035*motion.stroke,.97]);
+  const a=unit(cross([0,1,0],f)),n=cross(f,a);
+  const rot=[];
+  for(let k=0;k<3;k++)for(let j=0;j<3;j++)
+   rot.push(a[k]*across[j]+n[k]*normal[j]+f[k]*forward[j]);
+  const q=arm.wrist*12;
+  for(let i=0;i<3;i++)p.set(rot.slice(3*i,3*i+3),q+4*i);
+  const offset=sub(hand,rotPoint(rot,arm.origins[2]));
+  for(let i=0;i<3;i++)p[q+4*i+3]=offset[i];
+  Object.assign(motion,{hand,across:a,forward:f});
+ }
+ function deskPose(model,time){
+  const base=lifePose(model,model.palettes.idle,time,0,true);
+  const phase=time%6,look=phase>4?Math.sin((phase-4)*Math.PI/2)**2:0;
+  const head=model.arms.head;
+  if(head){
+   const at=palettePoint(base,head.id,head.origin);
+   const yaw=.55*look*Math.cos(Math.PI*(time-5)/6),pitch=.245*(1-look);
+   let c=Math.cos(yaw),s=Math.sin(yaw);
+   rotateSubtree(base,head.children,at,[c,0,s,0,1,0,-s,0,c]);
+   c=Math.cos(pitch);s=Math.sin(pitch);
+   rotateSubtree(base,head.children,at,[1,0,0,0,c,-s,0,s,c]);
+  }
+  const motion=[deskMotion(time,1),deskMotion(time,-1)];
+  const {palette}=actionPose(model,base,'desk',1,motion);
+  const mesh=skinWithPalette(model,palette),joints=model.joints.data;
+  const keys=[];
+  for(const [i,m] of motion.entries()){
+   if(!m.hand)continue;
+   const wrist=model.arms[i?'R':'L'].wrist;
+   const lateral=m.middle ? .002 : -.019;
+   let contact=Infinity,col=0,row=0;
+   for(let j=0;j<model.count;j++){
+    if(joints[j*4]!==wrist)continue;
+    const k=j*10,rel=[mesh[k]-m.hand[0],mesh[k+1]-m.hand[1],mesh[k+2]-m.hand[2]];
+    const along=dot(rel,m.forward),side=dot(rel,m.across)*m.sign;
+    const curl=Math.min(1,Math.max(0,(along-.117)/.045));
+    const flex=Math.max(0,1-Math.abs(side-lateral)/.017);
+    mesh[k+1]-=curl*flex*m.stroke*(m.middle ? .0115 : .0165);
+    // Drive the key directly under the lowest fingertip, including the
+    // simplified mesh while the close character is still loading.
+    if(along>.13&&mesh[k+1]<contact){
+     contact=mesh[k+1];
+     col=Math.round(mesh[k]*.35/.012)+5;
+     row=Math.round((mesh[k+2]*.34-.089)/.012);
+    }
+   }
+   keys.push({col,row,stroke:m.stroke});
+  }
+  return {palette,mesh,keys};
+ }
+ function actionPose(model,palette,action,amount,desk){
   if(!['photo','umbrella','door','desk','lap'].includes(action)||amount<=.001||!model.arms?.L||!model.arms?.R)return {palette,grip:null};
   const p=new Float32Array(palette),hands=[];
   const sides=action==='lap'||action==='photo'||action==='desk'?['L','R']:['R'];
@@ -330,7 +404,7 @@ const SofiaActorAssets=(()=>{
    const arm=model.arms[side],j=[arm.upper,arm.lower,arm.wrist];
    const points=j.map((id,i)=>palettePoint(p,id,arm.origins[i])),[S,E,W]=points;
    const a=Math.hypot(...sub(E,S)),b=Math.hypot(...sub(W,E));if(a<.03||b<.03)return {palette,grip:null};
-   const sign=S[0]>=0?1:-1,desired=action==='lap'?[sign*.058,S[1]-.229,S[2]+.122]:action==='door'?[sign*.12,S[1]-.12,S[2]+.27]:action==='desk'?[sign*.105,S[1]-.143,S[2]+.205]:action==='photo'?[sign*.045,S[1]+.045,S[2]+.16]:[S[0]*.85,S[1]-.12,S[2]+.12];
+   const sign=S[0]>=0?1:-1,desired=action==='lap'?[sign*.058,S[1]-.229,S[2]+.122]:action==='door'?[sign*.12,S[1]-.12,S[2]+.27]:action==='desk'&&desk?desk[side==='L'?0:1].target:action==='desk'?[sign*.105,S[1]-.143,S[2]+.205]:action==='photo'?[sign*.045,S[1]+.045,S[2]+.16]:[S[0]*.85,S[1]-.12,S[2]+.12];
    const target=blend3(W,desired,amount),delta=sub(target,S),u=unit(delta);
    const len=Math.max(Math.abs(a-b)+1e-5,Math.min(a+b-1e-5,Math.hypot(...delta)));
    const oldPole=sub(sub(E,S),mul(u,dot(sub(E,S),u))),preferred=action==='lap'?[sign*.43,-1,-.65]:action==='desk'?[sign*.16,-1,-.40]:[sign*.65,-1,-.15];
@@ -342,6 +416,7 @@ const SofiaActorAssets=(()=>{
    const nowE=palettePoint(p,arm.lower,arm.origins[1]),nowW=palettePoint(p,arm.wrist,arm.origins[2]);
    rotateSubtree(p,arm.lowerChildren,nowE,rotation(sub(nowW,nowE),sub(wrist,nowE)));
    const hand=palettePoint(p,arm.wrist,arm.origins[2]);
+   if(desk)deskWrist(p,arm,hand,desk[side==='L'?0:1]);
    hands.push(add(hand,mul(unit(sub(hand,nowE)),.035)));
   }
   const grip=hands.length===2?blend3(hands[0],hands[1],.5):hands[0];
@@ -515,5 +590,5 @@ const SofiaActorAssets=(()=>{
   }
   return registry.pedestrian(seed,season);
  }
- return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,actionPose,appearance,registry,limits});
+ return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,deskPose,actionPose,appearance,registry,limits});
 })();

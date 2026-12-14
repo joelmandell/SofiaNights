@@ -5511,19 +5511,24 @@ const Sofia3D = (() => {
       block(x,z,w+.016,.24,.149,.019,'#393536');
       block(x,z+.122,w,.006,.151,.006,brass);
       if(guard){
-        block(x,-.43,.155,.15,.092,.024,metal);
+        block(x,-.446,.155,.105,.092,.017,metal);
         block(x,-.50,.16,.025,.09,.15,metal);
-        block(x,-.322,.142,.054,.168,.008,metal);
-        for(let i=0;i<11;i++)for(let j=0;j<4;j++)block(x-.06+i*.012,-.340+j*.012,.009,.009,.176,.003,'#718283');
+        block(x,-.363,.143,.06,.003,.03,metal);
         cylinder(x,-.43,.002,.096,.019,10,rgb(metal));
         const person=SofiaActorAssets.person(0,'summer',true);
-        if(person?.skinned){
-          const pose=SofiaActorAssets.lifePose(person,person.palettes.idle,game.vt,0,true);
-          const arms=SofiaActorAssets.actionPose(person,pose,'desk',1);
-          emitFace(SofiaActorAssets.faceFrame(person,arms.palette,game.vt),x,-.061,-.429,.35,0);
-          const v=SofiaActorAssets.skinWithPalette(person,arms.palette);
+        const guardPose=person?.skinned?SofiaActorAssets.deskPose(person,game.vt):null;
+        block(x,-.321,.142,.052,.168,.008,metal);
+        for(let i=0;i<11;i++)for(let j=0;j<4;j++){
+          const stroke=guardPose?.keys.find(k=>k.col===i&&k.row===j)?.stroke||0;
+          block(x-.06+i*.012,-.340+j*.012,.01,.01,.176,.003-.002*stroke,'#a8b7b2');
+        }
+        if(guardPose){
+          emitFace(SofiaActorAssets.faceFrame(person,guardPose.palette,game.vt),x,-.061,-.429,.35,0);
+          const v=guardPose.mesh;
           for(let i=0;i<v.length;i+=10){
-            const uniform=v[i+1]>.51&&v[i+1]<.81;
+            const joint=person.joints.data[i/10*4];
+            const hand=joint===person.arms.L.wrist||joint===person.arms.R.wrist;
+            const uniform=!hand&&joint!==person.arms.head.id&&v[i+1]>.32&&v[i+1]<.831;
             out.push(x+v[i]*.35,-.061+v[i+1]*.35,-.429+v[i+2]*.34,v[i+3],v[i+4],v[i+5],
               uniform?.091:v[i+6],uniform?.16:v[i+7],uniform?.254:v[i+8],3.08);
           }
@@ -5532,6 +5537,10 @@ const Sofia3D = (() => {
           const mx=x+s*.187;
           block(mx,z,.028,.044,.168,.042,metal);
           block(mx,z,.137,.018,.193,.085,metal);
+          // Internal sign-in display. The camera mosaic faces visitors.
+          block(mx,z-.011,.123,.007,.201,.07,'#1b3544',.045);
+          for(let i=0;i<6;i++)block(mx-.01,z-.016,.077+.012*Math.sin(i),.004,.21+.009*i,.003,
+            i===Math.floor(game.vt%6)?'#71d8cc':'#48869b',.025);
           block(mx,z+.011,.123,.007,.201,.07,'#234859',.06);
           for(let j=0;j<4;j++){
             const cx=mx+(j%2-.5)*.058,cy=.205+Math.floor(j/2)*.032;
