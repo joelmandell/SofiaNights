@@ -79,6 +79,16 @@ def finish(folder, entry, streams, indices, step=15):
         lower |= upper & (y < .69)
         upper &= ~lower
 
+    # Fit the hidden trouser layer against the thigh. Ease both
+    # panels over the flexed knee, tapering back to the original waist.
+    if entry.get('outerwear') == 'punkduck_winter_coat':
+        ease = np.clip((.55-y)/.13,0,1)
+        shin = np.clip((y-.24)/.11,0,1)
+        z[lower] -= (.025*ease*shin*np.clip(z/.045,-1,1))[lower]
+        panel = upper & (y < .55) & (np.abs(x)<.14)
+        z[panel] += (.037*ease*np.clip(z/.06,-1,1))[panel]
+        streams['POSITION'][:] = xyz.ravel().tolist()
+
     def dye(mask, swatch):
         if not mask.any():
             return
