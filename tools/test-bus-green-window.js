@@ -481,3 +481,7 @@ for(const kind of ['hatch','van','semi','police','sedan']){
  Drivers.__releaseJunction(c);
 }
 `)(assert);
+
+// Skewed Evlogi stop-line collision regression.
+require('./test-evlogi-collision');
+require('./test-evlogi-feeder');

@@ -72,6 +72,13 @@ assert.equal(eta().seconds,null,'platform visited twice');
 TRAM_STOPS[0].x=38;
 row.num='B';row.etaBearing=90;
 assert(eta().seconds>0,'past fork');
+const timestamp=row.observedAt;
+for(const stamp of [undefined,null,NaN]){
+ row.observedAt=stamp;
+ assert.equal(eta().seconds,null,'untimed live tram exposed an arrival');
+}
+row.observedAt=timestamp;
+assert(eta().seconds>0,'timestamp recovery failed');
 row.etaBearing=45;
 assert.equal(eta().seconds,null,'weak heading');
 row.etaBearing=270;

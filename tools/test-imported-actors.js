@@ -18,6 +18,36 @@ function fixture(morph=true){
  const chunk=(type,b)=>{const h=Buffer.alloc(8);h.writeUInt32LE(b.length);h.writeUInt32LE(type,4);return Buffer.concat([h,b]);};
  const bytes=Buffer.concat([header,chunk(0x4e4f534a,js),chunk(0x004e4942,bin)]);return G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
 }
+// Regression for passengers clipping through the cabin seat and footrest.
+let verifiedCabinModels=0;
+function verifyCabin(model,id){
+ const seat=A.cabinSeatGeometry,original=model.palettes.idle.slice(),fit=A.cabinSeatFit(model);
+ assert(fit,'no calibrated seat fit '+id);
+ assert.equal(A.cabinSeatFit(model),fit,'seat calibration must be cached');
+ for(const time of [0,1.3,4.7]){
+  const q=A.cabinPassenger(model,time,{a:0,b:1,t:0},0,0,.2);
+  assert(q&&q.palette.every(Number.isFinite));
+  const mesh=A.skinWithPalette(model,q.palette);
+  let sole=Infinity,contact=Infinity;
+  for(let i=0;i<mesh.length;i+=10){
+   const x=mesh[i]*q.scale,y=mesh[i+1]*q.scale+q.y,z=mesh[i+2]*q.scale+q.forward;
+   sole=Math.min(sole,y);
+   if(Math.abs(x)<seat.halfWidth-.001&&z>seat.rear+.001&&z<seat.front-.001){
+    assert(!(y>seat.bottom+.001&&y<seat.top-.001),'seat pan penetration '+id+' '+[x,y,z]);
+    if(y>=seat.top-.001)contact=Math.min(contact,y);
+   }
+   assert(!(Math.abs(x)<seat.halfWidth-.001&&z<seat.backFront-.001&&z>-.043&&
+    y>seat.top+.001&&y<seat.backTop-.001),'backrest penetration '+id+' '+[x,y,z]);
+  }
+  assert(Math.abs(sole-.001)<.004,'seated shoes not planted '+id+' '+sole);
+  assert(contact<seat.top+.012,'passenger suspended above cushion '+id+' '+contact);
+ }
+ const standing=A.cabinPassenger(model,1,{a:0,b:1,t:0},0,1,.2);
+ assert(standing&&standing.palette.every(Number.isFinite)&&standing.forward>seat.front);
+ assert.equal(standing.y,0);
+ assert.deepEqual(model.palettes.idle,original,'cabin pose mutated shared palette');
+ verifiedCabinModels++;
+}
 async function run(){
  assert.throws(()=>G.validateNodes([{children:[1]},{children:[0]}]),/cyclic/);
  assert.throws(()=>G.validateNodes([{children:[2]},{children:[2]},{}]),/parent/);
@@ -94,6 +124,7 @@ async function run(){
     assert(face.length===68*30&&face.every(Number.isFinite),'missing face fit '+item.id);
     assert(A.faceFrame(model,breathing,2.08).length<face.length,'blink missing');
     assert.deepEqual(model.palettes.idle,original,'life pose mutated the cached palette');
+    verifyCabin(model,item.id);
     for(const action of ['photo','umbrella','desk','door']){
      const idle=A.lifePose(model,model.palettes.idle,1.3,0,action==='desk'),p=A.actionPose(model,idle,action,1);
      assert(p.grip&&p.grip.every(Number.isFinite)&&p.palette.every(Number.isFinite),'missing weighted action grip '+item.id);
@@ -109,6 +140,14 @@ async function run(){
    }
   }else A.vehicle(parsed);
  }
+ // Close-detail versions must obey the same physical cabin geometry.
+ const closeManifest=new Function(fs.readFileSync(path.join(root,'close-people.js'),'utf8')+'\nreturn SofiaClosePeople;')();
+ for(const item of closeManifest.pedestrians){
+  const bytes=fs.readFileSync(path.join(actorDir,item.file));
+  const parsed=G.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+  verifyCabin(A.pedestrian(parsed),item.id+' close');
+ }
+ console.log('Cabin passenger geometry verified for '+verifiedCabinModels+' standard and close-detail models');
  console.log('Imported actor contracts passed: GLB pose deltas, shared frames, bounds, retries and Python writer round trip');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

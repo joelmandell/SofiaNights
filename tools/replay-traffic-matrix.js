@@ -1,0 +1,68 @@
+'use strict';
+// Reproduce the same calendar workload over the historical five-seed set.
+// A subprocess per seed isolates module globals and seeded demand. The
+// runner reports diagnostic counts; passing it does not certify zero collisions.
+const {spawnSync}=require('node:child_process');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const seconds=Number(process.argv[2]||480);
+if(!Number.isInteger(seconds)||seconds<1||seconds>3600)throw Error('Use 1..3600 seconds');
+const seeds=(process.argv[3]||'42,0,1,5170,8099').split(',').map(Number);
+if(!seeds.length||seeds.length>12||new Set(seeds).size!==seeds.length||
+ seeds.some(x=>!Number.isSafeInteger(x)||x<0||x>0xffffffff))
+ throw Error('Use 1..12 distinct unsigned 32-bit seeds');
+const flags=process.argv.slice(4);
+const requireClear=flags.includes('--require-clear');
+const sampleFlag=flags.find(v=>v.startsWith('--sample-steps='));
+const sampleSteps=sampleFlag?Number(sampleFlag.slice('--sample-steps='.length)):20;
+if(!Number.isInteger(sampleSteps)||sampleSteps<1||sampleSteps>20||
+ new Set(flags).size!==flags.length||flags.some(v=>v!=='--require-clear'&&v!==sampleFlag))
+ throw Error('Use --require-clear and/or --sample-steps=1..20');
+const watched=['14,36','8,17','79,57','52,38','29,15','70,23','55,24'];
+const totals=[];
+for(const seed of seeds){
+ const args=[path.join(__dirname,'replay-traffic.js'),String(seconds),String(seed),'--calendar','--summary',
+  '--sample-steps='+sampleSteps,...watched.map(c=>'--watch-cell='+c)];
+ if(seed===42)args.push('--contacts=all','--trace-cell=8,17','--trace-cell=79,57','--trace-cell=52,38','--trace-cell=70,23','--trace-cell=55,24');
+ const result=spawnSync(process.execPath,args,{encoding:'utf8',maxBuffer:32*1024*1024,timeout:1_200_000});
+ if(result.error||result.status!==0){
+  console.error(result.stderr||result.stdout||result.error);
+  throw Error('Replay failed for seed '+seed);
+ }
+ const lines=result.stdout.trim().split('\n'),get=prefix=>JSON.parse(lines.find(l=>l.startsWith(prefix)).slice(prefix.length));
+ const metrics=get('METRICS '),bus=get('BUS '),rail=get('RAIL ');
+ assert.equal(metrics.seed,seed);assert.equal(metrics.seconds,seconds);
+ assert.equal(metrics.sampleSteps,sampleSteps);
+ assert.equal(metrics.snapshots,Math.ceil(seconds*20/sampleSteps)+(sampleSteps===1?0:1));
+ const watch=lines.filter(l=>l.startsWith('WATCH ')).map(l=>JSON.parse(l.slice(6)));
+ assert.equal(watch.length,watched.length);
+ const row={seed,physical:Object.values(metrics.physicalTotals).reduce((a,b)=>a+b,0),
+  physicalByPair:metrics.physicalTotals,margin:Object.values(metrics.totals).reduce((a,b)=>a+b,0),
+  offRoad:metrics.offRoad,junctions:metrics.throughput.junctionsCleared,carHold:metrics.maxStuck,
+  busHolds60:bus.heldOnRoad60s,railContacts:rail.contacts,railTiles:rail.travelTiles,
+  p95Ms:metrics.timingMs.p95,p99Ms:metrics.timingMs.p99,
+  watched:watch.map(({x,y,physical})=>({x,y,physical}))};
+ totals.push(row);console.log('SEED '+JSON.stringify(row));
+ for(const line of lines.filter(l=>l.startsWith('HOTSPOT ')).slice(0,6))console.log('SEED '+seed+' '+line);
+ if(seed===42){
+  for(const line of result.stderr.trim().split('\n').filter(Boolean))console.log('TRACE '+line);
+ }
+ // Queue causes must be available for every seed, not only seed 42.
+ const busEpisodes=lines.filter(l=>l.startsWith('BUS EPISODE ')).map(l=>JSON.parse(l.slice(12)));
+ const carEpisodes=lines.filter(l=>l.startsWith('CAR HOLD ')).map(l=>JSON.parse(l.slice(9)));
+ for(const row of busEpisodes.sort((a,b)=>b.seconds-a.seconds).slice(0,20))
+  console.log('SEED '+seed+' BUS EPISODE '+JSON.stringify(row));
+ for(const row of carEpisodes.sort((a,b)=>b.seconds-a.seconds).slice(0,5))
+  console.log('SEED '+seed+' CAR HOLD '+JSON.stringify(row));
+}
+const matrix={seconds,seeds,sampleSteps,
+ physical:totals.reduce((n,r)=>n+r.physical,0),
+ margin:totals.reduce((n,r)=>n+r.margin,0),
+ offRoad:totals.reduce((n,r)=>n+r.offRoad.car+r.offRoad.bus,0),
+ tramContacts:totals.reduce((n,r)=>n+Object.values(r.railContacts).reduce((a,b)=>a+b,0),0),
+ junctions:totals.reduce((n,r)=>n+r.junctions,0),
+ longestCarHold:Math.max(...totals.map(r=>r.carHold)),busHolds60:totals.reduce((n,r)=>n+r.busHolds60,0),
+ worstP95Ms:Math.max(...totals.map(r=>r.p95Ms))};
+console.log('MATRIX '+JSON.stringify(matrix));
+if(requireClear)assert(matrix.physical===0&&matrix.offRoad===0&&matrix.tramContacts===0,
+ 'Sampled clearance acceptance failed: '+JSON.stringify(matrix));

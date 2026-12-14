@@ -18,7 +18,11 @@ with sync_playwright() as pw:
     # Freeze traffic only during our replay. Use production poses and actual stops.
     for name, changes in [('main', [('Trams.update(dt);','if(!window.replay)Trams.update(dt);'),
                                   ('renderer.update(dt);','if(!window.replay)renderer.update(dt);')]),
-                          ('trams',[('    routes,','    testFleet:()=>fleet, routes,')])]:
+                          ('trams',[('    routes,','    testFleet:()=>fleet, routes,')]),
+                          ('render3d',[
+                              ('    const seats=[[-.138,.14-length+.38]', '    window.ridePassengerTest=[]; const seats=[[-.138,.14-length+.38]'),
+                              ('      emitFace(SofiaActorAssets.faceFrame(model,pose,game.vt+i),x,y,z,scale,yaw);',
+                               '      emitFace(SofiaActorAssets.faceFrame(model,pose,game.vt+i),x,y,z,scale,yaw); window.ridePassengerTest.push({i,triangles:model.triangles,gpu:!!buffers,stand,x,y,z,yaw,scale,forward});')])]:
         source=(ROOT/f'game/js/{name}.js').read_text()
         for old,new in changes:
             assert old in source
@@ -84,7 +88,31 @@ with sync_playwright() as pw:
           const d=Sofia3D.diag.rideDisplay,r=SofiaWalk.ride;
           return d.route===r.num && d.name===(r.nextStopEn||r.nextStop||'Unavailable');
         }''')
+        # Wait for the real imported passenger meshes to reach the cabin
+        # draw path. Capture the troublesome rear-facing seat in portrait.
+        page.wait_for_function("window.ridePassengerTest?.some(p=>p.i===3 && p.triangles>3000) && window.ridePassengerTest.length>=3")
+        passengers = page.evaluate('window.ridePassengerTest')
+        assert all(.18 <= p['scale'] <= .32 for p in passengers), passengers
+        assert all(p['stand'] == 0 for p in passengers), passengers
         page.screenshot(path=OUT/f'{kind}.png')
+        page.set_viewport_size({'width': 591, 'height': 1280})
+        page.evaluate("""() => {
+          const r=SofiaWalk.ride,p=SofiaWalk.pose;
+          const a=Math.atan2(-.273,.252),wanted=r.base+a;
+          const d=Math.atan2(Math.sin(wanted-p.heading),Math.cos(wanted-p.heading));
+          SofiaWalk.look(d/.004,(.24-p.pitch)/.004);
+        }""")
+        page.wait_for_function("""() => {
+          const r=SofiaWalk.ride,p=SofiaWalk.pose,d=p.heading-r.base-Math.atan2(-.273,.252);
+          return Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))<.03;
+        }""")
+        page.screenshot(path=OUT/f'{kind}-seated-portrait.png')
+        print(f'{kind}: rendered {len(passengers)} imported passengers, including close-detail rear-facing passenger; portrait capture saved',flush=True)
+        page.set_viewport_size({'width':880,'height':530})
+        page.evaluate("""() => {
+          const p=SofiaWalk.pose,r=SofiaWalk.ride,d=r.base-.37-p.heading;
+          SofiaWalk.look(Math.atan2(Math.sin(d),Math.cos(d))/.004,(.055-p.pitch)/.004);
+        }""")
         page.evaluate("LANG='bg'")
         page.wait_for_function('Sofia3D.diag.rideDisplay?.title==="СЛЕДВАЩА СПИРКА"')
         assert page.evaluate("Sofia3D.diag.rideDisplay.name===(SofiaWalk.ride.nextStop||'Няма данни')")

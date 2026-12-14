@@ -2235,3 +2235,327 @@ The [Garibaldi passing sequence](visual/traffic/garibaldi.jpg) stages two opposi
 At [Vazrazhdane](visual/traffic/vazrazhdane.jpg), the Pirotska straight service now requests the crossing that the turning service already reserves. The production Chromium fixture shows the straight service waiting through dwell and departure, then resuming. The isolated pair collided after 77 steps before this change. Both fleet orders now yield and clear.
 
 In separate experiments, moving the Pirotska waiting point from −6.6 to −4.2 along the track reduced the longest seed 42 car hold to 106.7 seconds but introduced three opposed tram contacts east of Market Hall. Sharing the Market reservation through the eastern merge displaced contacts to the northern terminus and the eastern route. Neither experiment was adopted.
+
+### Local beta 29 follow-up · 14 December 2026
+
+The original uncommitted direction-specific TM27/TM30 stop-line setbacks and
+junction fixture were preserved. The complete junction-exit suite passed.
+Additional local changes validate observation clocks, route distances and stop
+counts before calculating live ETAs, hold ambiguous GPS paths until a credible
+route can be established, and cap the resolved route cache at 256 entries
+with LRU eviction and no persistent unknown-route entries. The unit fixtures
+include 1,000 unknown route IDs, cache eviction, ambiguous short branches,
+reordered and duplicate shapes, recovery, and missing timestamps for both road
+and rail services.
+
+Verified on the local working tree (not a signed release):
+- `node tools/test-traffic.js`: passed; 5,760 car and 9,342 bus footprint
+  samples, zero off-road results. This is not a zero-contact stress result.
+- `node tools/test-junction-exit.js`: passed, including original TM27/TM30
+  modifications.
+- `node tools/test-live.js`: passed after ETA, ambiguity and cache changes.
+- Serial Node test run of 15 live/ETA contracts: 15 passed, zero failures
+  (continuity, handoff, blocked state, integration, occupancy, limits, same
+  service, passenger handoff, bus boarding, trolleybus, road arrivals,
+  tram ETA direction, ETA UI, wheel distance and frame sweep).
+- `tools/test-game.py`: 206 passed, zero failed, no page errors.
+- `tools/test-visual.py`: 28 smoke scenes passed in Chromium, not Android.
+- Approved geometry workflow (street geometry, assets, pedestrian rigs,
+  housing, vehicle assets, environment): six steps passed.
+- Save, pose cache, imported actor, inventory and version workflow: five
+  steps passed. Inventory is now 112 unique geometries, no duplicates;
+  version verified as 3.28.0-beta.29 / Android versionCode 83.
+
+Restored the project-local Python virtual environment and installed the
+configured browser packages and Chromium. The enhanced replay ran successfully
+for seed 42 over 10 seconds at 50 ms sampling. Its initial one-line summary
+was truncated by the worker, so detailed collision counts were not retained.
+The summary now emits bounded records by metric, hotspot and hold episode.
+
+### Tram and bus interior correction · local beta 29
+
+Owner-reported screenshot: a seated passenger in Tram 22 intersects the
+seat pan and raised footrest. Replaced cabin-only fixed joint rotations with
+anatomical leg targets and flat feet; calibrated the passenger scale, vertical
+offset and seat depth against the actual weighted mesh, including clothing.
+The revised shared seat geometry uses a wall-side cantilever without a
+raised footrest or concave lap-side triangles. Both CPU and GPU cabin paths
+use the same calibrated palette and placement; street/desk poses remain
+independent.
+
+- `node tools/test-imported-actors.js`: all 72 standard and close-detail
+  passenger models passed sampled cushion, backrest, shoe contact and
+  standing-offset checks; existing actor and cache contracts passed.
+  These checks sample mesh vertices at three seated times, not continuous
+  triangle intersection or every possible standing-transition frame.
+- Approved pedestrian rig, GPU pose cache, first-person walking and live
+  transit workflow: all four steps passed after renderer integration.
+- `.venv/bin/python tools/test-ride-visual.py`: passed in Chromium. Both
+  bus and tram rendered six imported passengers, including the high-detail
+  rear-facing occupant. Verified boarding, next-stop display in English
+  and Bulgarian, stop request and safe exit. Portrait captures are at
+  `dist/visual/rides/bus-seated-portrait.png` and
+  `dist/visual/rides/tram-seated-portrait.png`. Screenshots were generated
+  locally; direct pixel review and Android inspection are still required.
+
+### Seed 42 traffic replay and Positano Square · local beta 29
+
+Calendar replay: 480 seconds, 9,600 simulation steps, 481 sampled frames.
+Before the Positano correction, 186 clearance-margin contact samples and
+178 zero-padding footprint overlap samples were recorded. No off-road poses
+among 46,175 cars and 19,983 bus samples, no tram/tram contacts, longest car
+hold 106.7 s, no on-road bus hold of at least 60 s, 4,593 cleared junctions,
+and simulation update p95 9.69 ms (excluding rendering and startup).
+This is a CPU replay measurement, not an Android FPS claim.
+
+Car/car contact traces identified repeated U-turns and short stop lines in
+the five-node Tri Ushi/Positano Square simulated street tree. It has two
+one-way entrances but no outbound edge under the present graph policy.
+This is a simulation connectivity limitation, not a claim that the real
+streets are closed. The local geometry fixture tests a 0.45-tile added
+setback against all six car classes (36,600 sampled swept comparisons).
+The original correction passed this fixture and 2,000 destination checks,
+but changed connected route planning too broadly.
+
+First candidate: 176 physical overlap samples (car/car 76, car/bus 30,
+car/tram 67, bus/bus 2, bus/tram 1), zero off-road poses and tram/tram
+contacts; 4,274 cleared junctions; four on-road bus holds >=60 s; p95
+9.21 ms. Positano disappeared from the top 20 hotspots, but that alone
+does not establish zero contacts. This candidate is not an accepted
+network-wide baseline. Added explicit `--watch-cell=x,y` replay diagnostics
+to report exact cell contact counts even outside the top-20 list.
+The second candidate narrows the admission restriction to sealed-tree
+ingress while retaining geometry and local resident checks. Seed 42:
+192 physical overlap samples (car/car 77, car/bus 32, car/tram 76,
+bus/bus 7), zero off-road poses and tram/tram contacts; 4,517 junctions
+cleared; zero on-road bus holds >=60 s; longest car hold 115.6 s;
+p95 update 9.56 ms. The explicit watch at cell (14,36) reports zero
+contacts of all kinds, confirming the local Positano fix for this replay.
+Network-wide acceptance remains open: the contact count increased from
+178 despite restoration of bus throughput. The new isolated regression
+passed 36,600 footprint pairs and 2,000 destination selections.
+
+Added `--trace-cell=x,y` to capture full road, coach and rail state for
+selected contact hotspots. Added `tools/replay-traffic-matrix.js` to run
+the same calendar workload over seeds 42, 0, 1, 5170 and 8099 with
+independent process state and explicit per-seed/aggregate diagnostics.
+It is a diagnostic runner, not a zero-collision certification. The first
+full run completed on the narrowed-ingress candidate:
+
+| Seed | Physical overlaps | Margin contacts | Junctions cleared | Longest car hold (s) | Bus holds >=60 s | P95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 42 | 192 | 194 | 4517 | 115.60 | 0 | 9.56 |
+| 0 | 163 | 171 | 4867 | 96.05 | 0 | 9.78 |
+| 1 | 145 | 156 | 4236 | 221.25 | 18 | 9.43 |
+| 5170 | 147 | 156 | 4400 | 116.85 | 0 | 9.66 |
+| 8099 | 165 | 174 | 4246 | 447.85 | 20 | 10.00 |
+| Total / maximum | 812 | 851 | 22266 | 447.85 | 38 | 10.00 |
+
+All five replays had zero sampled off-road poses and zero contacts in the
+watched Positano cell (14,36). One tram/tram crossing contact was observed
+in seed 0. Rakovski/Tsar Osvoboditel (52,38) registered physical overlap
+counts of 9, 8, 10, 5 and 7 respectively (39 total). Hristo Botev (8,17)
+registered 12 persistent physical car/tram overlaps in seed 42; the
+opposing TM28 reached a stopped hatchback on way 672924372, which remained
+blocked until retirement. The geometry audit shows no fixed lane offset
+clears all fitted tram trajectories on this segment. This needs a
+road/rail movement solution, not a claim that lane shifting alone is safe.
+The prolonged holds in seeds 1 and 8099 remain release blockers.
+
+No Android test target was configured in Smålänning. No new release, device
+performance claim or phase completion is implied. Multi-seed traffic
+replays, residual car/tram and car/car contacts, congestion recovery,
+Android/signed-release acceptance remain open.
+
+### Northern rail crossing and terminal ETA · 14 December 2026
+
+The actual service interval now bounds simulated tram arrival estimates and
+next-stop labels, including projected fallback markers and the clipped A-B-A
+terminal lead. `node tools/test-tram-eta-stop-match.js` passed, including
+both cab directions, terminal arrival and dwell.
+
+A fresh seed-0 calendar replay on the existing local working tree reproduced
+the TM22/TM55 crossing overlap at simulation second 388, tile (29,15).
+Added a shared reservation at the crossing for the six route IDs TM20,
+TM22, TM56, TM33, TM34 and TM55, including startup, scheduled admission,
+both east-west tracks and an exclusive north-south terminal lead retained
+through cab reversal. `node tools/test-tram-northern-crossing.js` passed:
+nine paths, 323,307 nearby swept-pose comparisons, 123,759 conflicting
+potential pose pairs protected by both reservation intervals, and three
+arrival orders with no overlap and eventual release. The existing
+tram-junction quality test imports the new standalone regression.
+
+Same working-tree comparison (480 s, seed 0, calendar, 481 sampled frames;
+the immediate baseline includes other pre-existing local changes):
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Tram/tram physical overlaps | 1 | 0 |
+| All physical overlap samples | 155 | 155 |
+| All margin contact samples | 161 | 161 |
+| Car/tram physical overlaps | 60 | 61 |
+| Off-road car/bus samples | 0 | 0 |
+| Junctions cleared | 4846 | 4855 |
+| On-road bus holds >=60 s | 0 | 0 |
+| Longest car hold (s) | 96.05 | 96.05 |
+| Update p95 (ms, CPU only) | 10.02 | 10.41 |
+
+At watched cell (29,15), the post-fix run still had five car/tram
+physical overlap samples; the pre-fix run had three. This fixes the
+observed rail/rail collision but does not establish citywide clearance.
+Other seeds, complete regression suites and Android acceptance are not
+certified by this targeted run.
+
+The expanded serial Node suite subsequently passed all 14 test files (tram
+junction/admission/headway/curves/UASG/stop order, five ETA suites, traffic,
+live and save); total duration 212.9 seconds.
+
+### Opposing road traffic on Hristo Botev · 14 December 2026
+
+Recovered the historical seed-42 trace from the five-seed replay: twelve
+physical overlap samples at (8,17), seconds 348–359, between the stationary
+hatchback on OSM way 672924372 and TM28 approaching in the opposite
+direction. The car's existing tram-blocked recovery eventually removed it,
+but the same-direction rail clearance rule had not protected the tram's
+approach. Added a narrow, footprint-tested tram-side hold on this shared
+road/rail segment. No car is repositioned by the rail policy, and the
+existing road recovery remains authoritative.
+
+The new `tools/test-tram-botev-opposing-road.js` regression reproduces the
+recorded car pose and colliding rail pose on the real fitted path. It
+asserts no intersection over 320 consecutive 50 ms steps, a real hold
+before contact, no change to the car pose, and resumed movement after the
+road obstruction clears. It is included in `tools/test-traffic.js`.
+The approved traffic suite passed, with 5,760 car and 9,343 bus samples
+and zero off-road poses, plus the new fixture: tram starts at path distance
+13.835, holds at 14.26025 before the recorded contact at 14.735, and resumes
+after clearance. This is a focused stationary-obstruction test, not yet
+a verified reduction across a full seed-42 replay or the five-seed matrix.
+
+The next complete five-seed matrix (480 s each, calendar schedule, one-second
+samples) verified zero physical overlaps at the watched Botev (8,17),
+Rakovski (52,38), and Positano (14,36) cells in all five seeds. Total
+physical overlaps were 811 (previous 812), tram/tram contacts zero
+(previous one), off-road poses zero, junctions cleared 22,365, bus holds
+>=60 s 22 (previous 38), and longest car hold 447.85 s. The worst CPU
+update p95 was 10.15 ms. Remaining road/rail and road/road conflicts are
+not resolved by these focused improvements.
+
+### Evlogi skewed junction — route 94/280 · 14 December 2026
+
+Seed 42 showed a returning route 94 bus waiting at s=4.315350189657641
+before the signal at (79.12,57.81). Its footprint intersected both a semi
+at second 58 and route 280 at seconds 342–348. The read-only
+`tools/audit-evlogi-clearance.js` reproduced the two historical overlaps.
+The audit found a road-valid stop at least 0.32 tiles upstream clear of
+all sampled conflicting trajectories. The driver change sets a minimum
+0.40-tile setback on the northwest approach, instead of the default
+0.045-tile gap, preserving the existing routes and signals. The actual
+new stop is s=3.960350189657641.
+
+`tools/test-evlogi-collision.js` is included in the existing bus green-window
+suite. The approved suite passed: 2,379 swept-pose comparisons against
+route 280 and six road vehicle classes, a roadway-valid waiting pose,
+actual red-light hold without reservation, and resumed movement on green.
+This establishes local clearance, not yet citywide collision or deadlock
+acceptance. The follow-up replay is required to measure secondary effects.
+
+The follow-up 480-second replays passed on seeds 42 and 8099. Seed 42
+recorded 157 physical overlaps (previous 162), including one at (79,57)
+(previous eight), and zero bus/bus overlaps (previous seven). Junctions
+cleared 4,506 (previous 4,503). Seed 8099 remained at 160 physical overlaps,
+4,247 junctions cleared, and 20 prolonged bus holds. This is a local
+collision improvement, not a resolution of the regional queue.
+
+### Evlogi short-signal feeder · 14 December 2026
+
+The remaining seed-42 overlap at (79,57) was a route 94 coach crossing the
+front of a semi waiting on road way 672353546 before short link 451618682.
+The geometry audit reproduced the historical pose and found that the
+previous total setback of approximately 0.3324 tiles was insufficient
+for all six vehicle classes on the two lanes. The largest measured safe
+total setback was 0.4224334 tiles. The driver now uses 0.46 tiles for
+this specific feeder, retaining the existing short-link green-window and
+junction reservation policy.
+
+`tools/test-evlogi-feeder.js` covers twelve vehicle/lane combinations and
+2,892 sampled comparisons against the actual returning route 94 bus sweep.
+The approved bus green-window suite passed, including the preceding
+2,379 coach stop-line checks. The new fixture verifies valid roadway
+occupancy, no swept overlaps while waiting, red-signal hold, and a
+usable green admission with a crossing reservation. Full replay
+verification is still needed before the remaining hotspot is declared clear.
+
+The 480-second seed-42 replay subsequently recorded zero contacts at
+(79,57), compared with eight before the two Evlogi changes. Citywide
+physical overlaps decreased from 157 to 156 (initial baseline 162);
+4,506 junctions cleared, no off-road poses, no tram/tram contacts, and
+zero prolonged bus holds. One nonphysical bus/bus margin contact
+remained. This does not resolve the adjacent regional congestion.
+The next traced road/road hotspots are (70,23), nine overlaps involving
+a waiting van and two semis on a short connector, and (55,24), six
+overlaps involving a sedan and semis converging at a shallow merge.
+
+### Levski short-connector merge · 14 December 2026
+
+The seed-42 trace at (70,23) reproduced nine physical overlap samples
+between a waiting van on directed way 19790306 segment 2 and semis
+traversing short connector 1289683093 toward ways 541620980 and
+258888366. A geometry audit measured the necessary setback against
+816 fitted road poses. The previous setback above body length was
+approximately 0.4066 tiles; the largest measured necessary setback
+was 0.6267 tiles. A common 0.66-tile setback clears the tested sweep.
+
+The production entry stop line now uses the audited 0.66-tile setback
+for this exact directed approach. The new
+`tools/test-levski-merge-clearance.js` regression reproduces the historical
+contact and verifies the updated waiting positions for all six vehicle
+classes, all three lanes and both legal exit paths.
+The approved junction-exit suite passed, including 29,376 clearance
+comparisons (36 waiting configurations against 816 moving poses).
+A follow-up full replay remains necessary to quantify network effects.
+
+The same audit found that the long Dondukov feeder (22893228) needs
+0.81 tiles of clearance above body length, whereas the short connector
+(546580466) has no safe waiting position for the opposing sweep.
+This requires upstream admission coordination rather than simply
+moving a stop line within the short link.
+
+### Dondukov shallow merge coordinated admission · 14 December 2026
+
+The upstream audit found that all twelve vehicle/lane combinations on
+way 672180402 can wait clear of the long feeder sweep with a common
+0.21-tile setback above body length. The long feeder (22893228) uses
+the previously measured 0.81-tile setback. The production short-link
+admission policy now acquires the downstream merge reservation before
+entering way 546580466, retains the existing signal-storage gate for
+vehicles that cannot fit before the next signal, and protects vehicles
+already present on the connector before a conflicting long-arm entry.
+
+`tools/test-dondukov-merge-admission.js` covers the actual waiting poses,
+existing connector occupants, red-signal and occupied-merge denial
+without claim leakage, green admission before the connector, and four
+arrival-order scenarios with different vehicle classes and lanes.
+The complete approved junction-exit suite passed, including 25,824
+Dondukov geometry comparisons across 18 waiting configurations and
+the 29,376 Levski comparisons. All four scenarios discharged both
+vehicles without physical overlap. Full replay verification remains
+necessary to quantify citywide effects.
+
+The subsequent 480-second calendar replays on seeds 42 and 8099 verified
+zero physical overlaps at all seven watched cells in both seeds:
+Positano (14,36), Botev (8,17), Evlogi (79,57), Rakovski (52,38),
+northern rail crossing (29,15), Levski (70,23), and Dondukov (55,24).
+Compared with the immediately preceding matching replay for each seed,
+physical overlap samples fell from 156 to 137 on seed 42 and 160 to 130
+on seed 8099 (combined 316 to 267, down 15.5%). Car/car samples on seed
+42 fell from 67 to 48. No off-road poses or tram/tram contacts were
+observed. Combined cleared junctions decreased from 8,753 to 8,713;
+prolonged bus holds remained 20 and the longest car hold 447.85 s.
+Worst CPU update p95 was 10.08 ms. These are one-second sampled replay
+results, not proof of continuous collision-free traffic.
+
+Remaining high-priority hotspots include (68,47) car/car across both
+seeds; (50,69)/(51,69) car/tram and car/bus; and (6,27) car/tram.
+The regional seed-8099 queue still requires a separate diagnosis and fix.
+The other three benchmark seeds and final acceptance gates remain open.

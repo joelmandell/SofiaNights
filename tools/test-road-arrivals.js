@@ -46,11 +46,16 @@ b.retired=true;assert.equal(eta(),undefined);
 b.retired=false;b.s=1;
 const p=SofiaLive.point(b.r,1,1);
 const row={id:'fixture',kind:'bus',num:b.num,lineKnown:true,source:'live',speed:4,
- x:p.x,y:p.y,bearing:p.bearing,etaBearing:p.bearing};
+ x:p.x,y:p.y,bearing:p.bearing,etaBearing:p.bearing,observedAt:Date.now()};
 row.replacementId=Drivers.busReplacement(row);
 assert.equal(row.replacementId,b.id,'arrival fixture did not match the simulated departure');
 SofiaLive.list=kind=>kind==='bus'?[row]:[];
-assert(eta().live&&eta().seconds>=SofiaLive.conservativeEta(first.s-1,row));
+assert(eta().live&&Number.isFinite(eta().seconds)&&eta().seconds>=SofiaLive.conservativeEta(first.s-1,row));
+for(const stamp of [undefined,null,NaN]){
+ row.observedAt=stamp;
+ assert.equal(eta().seconds,null,'untimed live bus exposed an arrival');
+}
+row.observedAt=Date.now();
 for(const kind of ['tram','bus','trolleybus']){
   const fix={kind,source:'live',observedAt:1000,speed:1};
   assert.equal(SofiaLive.conservativeEta(4,fix,0,1000),120);

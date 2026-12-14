@@ -357,6 +357,10 @@ const Drivers = (() => {
     return e.sourceWayId==='609935114'&&e.sourceSegment===0&&e.direction==='reverse';
   }
   function railSetback(e){
+    // TM27 sweeps all three diagonal lanes on the turn. TM30
+    // crosses the Botev merge beyond the paired-track chords.
+    if(e.sourceWayId==='538086282'&&e.direction==='reverse')return .80;
+    if(e.sourceWayId==='424435386'&&e.direction==='forward')return .25;
     // Rakovski crosses fitted tram curves. Their short chords are
     // outside the straight paired-track index used below.
     if(e.b?.x===38.14&&e.b.y===55.04)return e.dx<0?.43:.37;
@@ -491,6 +495,17 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // Dondukov: neither arm may wait inside the shallow merge sweep.
+    if(e.sourceWayId==='22893228'&&e.direction==='forward'&&e.b.x===54.9&&e.b.y===24.52)return body+.81;
+    if(e.sourceWayId==='672180402'&&next?.sourceWayId==='546580466')return body+.21;
+    if(e.sourceWayId==='19790306'&&e.sourceSegment===2&&e.direction==='forward'&&e.b.x===70.12&&e.b.y===22.86)return body+.66;
+    // Rakovski / Tsar Osvoboditel: the long north/south approaches can
+    // stage behind the full diagonal turn envelope. Short links use their
+    // existing upstream signal reservation instead of storing a queue.
+    if(e.b.x===52.36&&e.b.y===38.34&&e.len>1&&
+       (e.sourceWayId==='22893222'||e.sourceWayId==='451756746'))return body+.65;
+    // Positano Square: keep each waiting nose clear of the other arms' turn sweep.
+    if(e.b.x===14.27&&e.b.y===36.63)return Math.min(e.len*.85,body+.45);
     // Keep the southbound nose outside the short westbound link
     // on Botev even when both approaches are waiting for green.
     if(e.sourceWayId==='300226733')return body+.25;
@@ -702,8 +717,9 @@ const Drivers = (() => {
     if(!link?.b||c.parking)return room;
     // On both Parensov approaches the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
-    const feeder=((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
-      (e.sourceWayId==='280465080'&&link.sourceWayId==='1340857571'))&&
+    const dondukovMerge=e.sourceWayId==='672180402'&&link.sourceWayId==='546580466'&&link.b.x===54.9&&link.b.y===24.52;
+    const feeder=(dondukovMerge||((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
+      (e.sourceWayId==='280465080'&&link.sourceWayId==='1340857571')))&&
       link.b.junction&&!link.b.signal;
     if(!link.b.signal&&!feeder){
       // A lane split immediately beyond a merge can leave too little
@@ -749,14 +765,25 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=evlogi?body+.34-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
-    if((!terminal&&!width)||setback<=0||remain<setback-1e-6)return room;
+    const setback=dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+.34-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
+    if((!terminal&&!width&&!dondukovMerge)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
     if(line>=room||line>c.v*step)return room;
     const planned=c.routeEdges?.[0]===link&&c.routeEdges[1];
     const preview=planned?null:{...c,e:link,routeEdges:null};
     const exit=planned||nextEdge(preview);
     if(!exit||!legalTurn(link,exit,c.kind))return room;
+    // Retain the downstream signal-storage gate for vehicles that cannot
+    // fit before the far stop line, even with an upstream merge claim.
+    if(dondukovMerge&&exit.b.out.length===1){
+      const stub=exit.b.out[0],signal=stub.b.signal;
+      if(signal&&exit.len<2*body+GAP&&stub.len<body+.045&&exit.dx*stub.dx+exit.dy*stub.dy>.99){
+        const arrival=t+(remain+link.len+exit.len+stub.len)/c.v+.35;
+        if(!phase(signal,stub.dx,stub.dy,t).green||!phase(signal,stub.dx,stub.dy,arrival).green){
+          c.waitReason='signal';return Math.max(0,line);
+        }
+      }
+    }
     if(!feeder){
       // Enter only on green. At Rakovski a committed car may finish
       // the short link during amber while holding the crossing.
@@ -1596,6 +1623,9 @@ const Drivers = (() => {
   }
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     if(activeJunction(junctionId(node))?.actor===actor)return true;
+    // Also cover actors already on the short connector at initialization.
+    if(actor.e?.sourceWayId==='22893228'&&node.x===54.9&&node.y===24.52&&
+       nearbyVehicles(node.x,node.y,1.3,!!node.underground).some(q=>q.actor!==actor&&q.actor.e?.sourceWayId==='546580466'))return false;
     const peds=R&&R.nearPeds?R.nearPeds(node.x,node.y,.5):[];
     if(!node.underground&&junctionPedestrian(node,peds,R))return false;
     // A turn across an adjacent coach lane can swing the rear into
@@ -2122,12 +2152,18 @@ const Drivers = (() => {
     if(kind==='semi')return truckRoute(e);
     return boardEdge(e.b)||e.b.out.some(out=>legalTurn(e,out,kind));
   }
-  function chooseDestination(x,y,seed){
+  function chooseDestination(x,y,seed,origin=null,kind='sedan'){
     if(!edges||!edges.length)return null;
+    const local=origin?enclosedStreetTree(origin.b):null;
+    if(local){
+      const goals=[...local].filter(n=>n!==origin.b);
+      if(goals.length){const n=goals[Math.floor(hashUnit(seed)*goals.length)];return {x:n.x,y:n.y};}
+      return {x:origin.b.x,y:origin.b.y};
+    }
     let best=null,bestDistance=-1;
     for(let i=0;i<48;i++){
       const e=edges[Math.floor(hashUnit(seed+i*104729)*edges.length)];
-      if(!e||e.closed)continue;
+      if(!e||e.closed||origin&&enclosedStreetTree(e.b))continue;
       const n=e.b,d=Math.hypot(n.x-x,n.y-y);
       if(d>bestDistance){bestDistance=d;best={x:n.x,y:n.y};}
       if(d>=8&&hashUnit(seed+i*7919)<.38)return {x:n.x,y:n.y};
@@ -2175,8 +2211,8 @@ const Drivers = (() => {
     routeStats.plans++;
     const goal=nodes.get(key([c.goal.x,c.goal.y])),start=c.e.b;
     if(!goal||goal===start)return [];
-    // A local destination may lie on a closed-ended branch. Through
-    // traffic entering at the boundary needs a route back out.
+    // Through traffic entering at the boundary needs a route back out.
+    // Other trips keep their normal routing, except sealed one-way ingress.
     const preserveExit=c.admittedAt!=null&&reachesExit(c.e,c.kind);
     const heap=[],best=new Map([['start',0]]),startState={node:start,prev:c.e,via:null,parent:null,g:0,distance:0,key:'start',f:Math.hypot(start.x-goal.x,start.y-goal.y)};
     const push=q=>{let i=heap.length;heap.push(q);while(i){const p=(i-1)>>1;if(heap[p].f<=q.f)break;heap[i]=heap[p];i=p;}heap[i]=q;};
@@ -2186,7 +2222,7 @@ const Drivers = (() => {
       const state=pop();if(state.g!==best.get(state.key))continue;
       if(state.node===goal){finish=state;break;}
       for(const e of state.node.out){
-        if(e===avoid||e===state.prev.twin||!legalTurn(state.prev,e,c.kind))continue;
+        if(e===avoid||e===state.prev.twin||sealedTreeIngress(e)||!legalTurn(state.prev,e,c.kind))continue;
         if(c.kind==='semi'&&!truckRoute(e))continue;
         if(preserveExit&&!reachesExit(e,c.kind))continue;
         if(e.b===goal&&!canLeave(e,c.kind))continue;
@@ -2215,11 +2251,11 @@ const Drivers = (() => {
     const back=c.e.twin,here=c.e.b;
     if(!c.goal||c.routeMisses>=3||Math.hypot(here.x-c.goal.x,here.y-c.goal.y)<.001){
       c.trip=(c.trip||0)+1;
-      c.goal=chooseDestination(here.x,here.y,(c.seed||0)+c.trip*65537);
+      c.goal=chooseDestination(here.x,here.y,(c.seed||0)+c.trip*65537,c.e,c.kind);
       c.routeEdges=null;c.roundExit=null;c.routeMisses=0;c.retryRouteAt=0;
     }
     const preserveExit=reachesExit(c.e,c.kind);
-    if(c.routeEdges?.some(e=>e.closed||(c.kind==='semi'&&!truckRoute(e))||(c.admittedAt!=null&&preserveExit&&!reachesExit(e,c.kind)))){
+    if(c.routeEdges?.some(e=>e.closed||(c.kind==='semi'&&!truckRoute(e))||sealedTreeIngress(e)||(c.admittedAt!=null&&preserveExit&&!reachesExit(e,c.kind)))){
       c.routeEdges=null;c.retryRouteAt=0;
     }
     const existing=c.routeEdges;
@@ -2259,7 +2295,7 @@ const Drivers = (() => {
       else if(!planned.round&&!c.e.round)c.roundExit=null;
       return planned;
     }
-    let opts=here.out.filter(e=>e!==back&&(!preserveExit||reachesExit(e,c.kind))&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
+    let opts=here.out.filter(e=>e!==back&&!sealedTreeIngress(e)&&(!preserveExit||reachesExit(e,c.kind))&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
     if(c.kind==='semi')opts=opts.filter(truckRoute);
     if(!preserveExit&&opts.length>1){
       const onward=opts.filter(e=>canLeave(e,c.kind));
@@ -2299,6 +2335,12 @@ const Drivers = (() => {
       }
     }
     return connections===2*(seen.size-1)?seen:null;
+  }
+  // An incoming edge with no reverse connection into a closed street
+  // tree is a trap for through traffic, not a local resident's route.
+  // Check current topology (including closures), not the OSM way ID.
+  function sealedTreeIngress(e){
+    return !e.b.out.includes(e.twin)&&!!enclosedStreetTree(e.b);
   }
   // Reverse reachability is over directed edges, since arriving from a
   // different approach changes the legal turns. Only allow a U-turn when
@@ -2405,13 +2447,13 @@ const Drivers = (() => {
       if(entering&&pedestrianClaimBlocksVehicle({e:q,off:l.off,lane:l.idx,kind},kind,{x,y,ang},0))continue;
       if(fleet.some(c=>c.e===q&&sharesStrip(kind,l.idx,l.off,c)&&Math.abs(c.s-pos)<gapFor(c.kind,kind)))continue;
       if(!entering){
-        const tree=enclosedStreetTree(q.a);
-        if(tree&&fleet.some(c=>tree.has(c.e.a)))continue;
+        const tree=enclosedStreetTree(q.b);
+        if(tree&&fleet.some(c=>tree.has(c.e.a)||tree.has(c.e.b)))continue;
       }
       e=q;s=pos;lane=l;break;
     }
     if(!e)return null;
-    return {id:`car:${serial}`,e,s,distance:0,off:lane.off,lane:lane.idx,v:.48+hashUnit(seed+101)*.26,speed:.25,turn:0,blink:0,seed,choice:0,goal:chooseDestination(e.a.x,e.a.y,seed+31337),trip:0,
+    return {id:`car:${serial}`,e,s,distance:0,off:lane.off,lane:lane.idx,v:.48+hashUnit(seed+101)*.26,speed:.25,turn:0,blink:0,seed,choice:0,goal:chooseDestination(e.a.x,e.a.y,seed+31337,e,kind),trip:0,
       kind,variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0,roundExit:null,
       routeEdges:null,routeMisses:0,retryRouteAt:0,admittedAt:entering?clock:null};
   }
@@ -4054,6 +4096,8 @@ const Drivers = (() => {
         }
       }
     }
+    for(const e of events)if(e.sig?.x===79.12&&e.sig.y===57.81&&e.dx<-.7&&e.dy<-.5)
+      e.setback=Math.max(e.setback||0,.40);
     // The westbound return of 94 must wait outside the swept rear
     // of trolleybus 3 at the diagonal crossing.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)

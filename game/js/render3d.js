@@ -5596,52 +5596,32 @@ const Sofia3D = (() => {
       badge([.184,-.157],[.172,-.152]);badge([.172,-.152],[.172,-.147]);
       sphere(-.18,.207,-.175,.004,rgb('#f3f5e9'),8,5);
       function cabinSeat(x,z,reverse=false){
-        const d=reverse?-1:1;
-        const side=Math.sign(x),fabric=reverse?(vintage?'#a4562d':'#297273'):seat;
-        // Cantilever with a low footrest and a continuous moulded outer shell.
-        block(x+side*.021,z,.043,.041,.005,.056,rubber);
-        block(x+side*.021,z,.052,.045,.001,.006,steel);
-        block(x,z-.042*d,.078,.051,0,.016,'#353e47');
-        cabinBar([x-.038,.02,z-.044*d],[x+.038,.02,z-.044*d],.004,steel);
-        function shell(rows,col){
-          for(let i=1;i<rows.length;i++){
-            const [y0,z0,w0]=rows[i-1],[y1,z1,w1]=rows[i];
-            const n=[0,d*(z0-z1),y1-y0],len=Math.hypot(...n);
-            const corners=(k,y,f,w)=>[x+k*w,y,z+d*f];
-            for(const k of [-1,1]){
-              // Close the extrusion with side skins along the seat and backrest.
-              const centre=([y0,y1].some(h=>h>.08))?[x+k*.043,.10,z+d*.036]:[x+k*.044,.066,z];
-              tri(corners(k,y0,z0,w0),corners(k,y1,z1,w1),centre,[k,0,0],shade(rgb(cream),.88));
-            }
-            quad(corners(-1,y0,z0,w0),corners(1,y0,z0,w0),
-              corners(1,y1,z1,w1),corners(-1,y1,z1,w1),n.map(v=>v/len),shade(rgb(col),.86+.12*Math.sin(i)));
-          }
-        }
-        shell([[.076,-.049,.039],[.067,-.051,.045],[.054,-.043,.048],[.05,.027,.049],
-          [.057,.039,.049],[.075,.042,.049],[.13,.052,.048],[.148,.051,.043],
-          [.152,.045,.039],[.151,.035,.041],[.139,.03,.044],[.081,.02,.046],[.076,-.049,.039]],cream);
+        const d=reverse?-1:1,side=Math.sign(x),fabric=reverse?(vintage?'#a4562d':'#297273'):seat;
+        const g=SofiaActorAssets.cabinSeatGeometry;
+        // Seat and passenger share one cabin-local envelope. A wall-side
+        // cantilever leaves the entire shoe area open at floor height.
+        const part=(f0,f1,width,y,h,c)=>block(x,z-d*(f0+f1)/2,width,f1-f0,y,h,c);
+        block(x+side*.022,z+d*.016,.035,.028,.004,g.bottom-.004,rubber);
+        block(x+side*.022,z+d*.016,.043,.033,.001,.005,steel);
+        part(g.rear,g.front,g.halfWidth*2,g.bottom,.015,cream);
+        part(g.rear+.002,g.front-.001,.080,g.top-.009,.009,fabric);
+        cabinBar([x-.039,g.top-.010,z-d*(g.front-.003)],
+          [x+.039,g.top-.010,z-d*(g.front-.003)],.0025,cream);
+        // Separate backrest: no concave side triangles across the lap.
+        part(-.043,-.026,.086,g.top-.008,g.backTop-g.top+.008,cream);
+        part(-.026,g.backFront,.077,g.top,.070,fabric);
         for(const k of [-1,1]){
-          block(x+k*.044,z-.004,.008,.075,.058,.015,cream);
-          block(x+k*.042,z+d*.036,.008,.018,.074,.067,cream);
+          block(x+k*.040,z+d*.033,.003,.012,g.top,.068,rubber);
+          cylinder(x+k*.029,z+d*.033,g.backTop,g.backTop+.018,.003,8,rgb(rail));
         }
-        block(x,z-.01*d,.086,.073,.064,.013,fabric);
-        block(x,z+d*.026,.083,.013,.078,.059,fabric);
-        block(x,z+d*.049,.072,.006,.094,.035,fabric);
-        // Two-tone jacquard on the seat, retaining the contrasting end piping.
+        cabinBar([x-.029,g.backTop+.018,z+d*.033],
+          [x+.029,g.backTop+.018,z+d*.033],.003,rail);
+        // Decorative piping stays on the rear surface, clear of the body.
+        const highlight=vintage?'#cb754f':tram?'#68a7cc':'#6b98b7';
         for(let j=0;j<7;j++){
           const dx=x+(j-3)*.009;
-          const highlight=vintage?'#cb754f':tram?'#68a7cc':'#6b98b7';
-          for(const y of [.102,.118]){
-            block(dx,z+d*.0525,.003,.0015,y+(j%2)*.003,.009,highlight);
-            block(dx-.003,z+d*.0525,.003,.0015,y+.005-(j%2)*.003,.005,rubber);
-          }
-          block(dx,z-d*.04,.003,.006,.077,.001,highlight);
-          block(dx,z+d*.019,.002,.0015,.079,.057,highlight);
+          block(dx,z+d*.043,.003,.0015,g.top+.016,.043,highlight);
         }
-        for(const k of [-1,1])block(x+k*.039,z+d*.019,.003,.002,.078,.059,rubber);
-        block(x,z+d*.053,.038,.003,.135,.006,rubber);
-        for(const k of [-1,1])cylinder(x+k*.029,z+d*.045,.148,.166,.003,8,rgb(rail));
-        cabinBar([x-.029,.166,z+d*.045],[x+.029,.166,z+d*.045],.003,rail);
       }
       return;
     }
@@ -5671,7 +5651,7 @@ const Sofia3D = (() => {
       const seed=[0,.31,.52,.73,.11,.44][i];
       const model=SofiaActorAssets.person(seed,season,i===3||i===0);
       if(!model?.skinned)continue;
-      let [x,z]=seats[i],yaw=i===3?.08:Math.PI,stand=0,dist=0;
+      let [x,z]=seats[i],yaw=i===3?0:Math.PI,stand=0,dist=0,aisle=0;
       if(i<2&&i<r.visits){
         if(i+1<r.visits||!r.stop||r.stationAge>2.65)continue;
         const t=r.stationAge;
@@ -5682,21 +5662,19 @@ const Sofia3D = (() => {
         const first=clamp((t-.42)/.55,0,1),middle=clamp((t-.97)/.81,0,1);
         const last=clamp((t-1.78)/.87,0,1),dz=-.16-z;
         dist=-x*first+Math.abs(dz)*middle+.29*last;
-        x*=1-first;x+=.29*last;z+=dz*middle;
-        yaw=lerp(Math.PI,Math.PI/2,stand);
+        aisle=first;x*=1-first;x+=.29*last;z+=dz*middle;
+        yaw=lerp(Math.PI,Math.PI/2,smooth((t-.48)/.35));
         const heading=Math.atan2(.035,dz);
         yaw=lerp(yaw,heading,smooth((t-.83)/.26));
         yaw=lerp(yaw,Math.PI/2,smooth((t-1.61)/.3));
       }
       const gait=clamp(dist/.048,0,1),step=WorldScale.pedestrianWalkPhase(dist,1);
-      const base=SofiaActorAssets.skinPalette(model,SofiaPedRig.frames(step),gait);
-      const seated=SofiaActorAssets.lifePose(model,base,game.vt+i*7,gait,true);
-      const pose=SofiaActorAssets.actionPose(model,seated,'lap',1-stand).palette;
-      if(stand){
-        const walking=SofiaActorAssets.lifePose(model,base,game.vt+i*7,gait,false,step,seed);
-        for(let k=0;k<pose.length;k++)pose[k]=lerp(pose[k],walking[k],stand);
-      }
-      const scale=.261,y=-.058*(1-stand);
+      const fitted=SofiaActorAssets.cabinPassenger(model,game.vt+i*7,SofiaPedRig.frames(step),gait,stand,seed,step);
+      if(!fitted)continue;
+      const {palette:pose,scale,y,forward}=fitted;
+      // The passenger moves forward off the seat before turning into the
+      // aisle. Do not rotate the seat-fit offset with the moving body.
+      z+=(i===3?1:-1)*forward*(1-aisle);
       // Reuse static vertex buffers. Only the bone palette changes each frame.
       const buffers=pedSkinProg&&pedGpuCache?.acquire([model.rest,model.joints.data,model.weights.data]);
       if(buffers)cabinSkins.push({buffers,n:model.count,jointType:model.joints.data instanceof Uint8Array?gl.UNSIGNED_BYTE:gl.UNSIGNED_SHORT,

@@ -87,7 +87,7 @@ const SofiaLive = {
   URL:'https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions',
   ATTRIB:'GTFS Realtime © Център за градска мобилност (София), CC BY 4.0',
   MAX_BYTES:4194304, POLL:20000, MAX_AGE:90000, MIN_PLAY:6000,
-  routeCache:new Map(),
+  routeCache:new Map(),MAX_ROUTE_CACHE:256,
   busy:false,pending:null,error:null,via:null,at:0,feedAt:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,clearance:null,stagedRows:null,
   handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameCurrent:new Map(),frameAt:0,frameDuration:0,
@@ -241,8 +241,14 @@ const SofiaLive = {
   // Match two observations to the same route polyline. Motion follows bends,
   // never extrapolates beyond the newest observation, and deliberately lags GPS.
   routePaths(row){
+    // Only cache routes that resolve to bundled geometry. Unknown public
+    // IDs may change every poll and must not grow a persistent negative cache.
     const key=row.kind+':'+row.routeId;
-    if(this.routeCache.has(key))return this.routeCache.get(key);
+    if(this.routeCache.has(key)){
+      const cached=this.routeCache.get(key);
+      this.routeCache.delete(key);this.routeCache.set(key,cached);
+      return cached;
+    }
     let raw=[];
     if(row.kind==='tram'&&typeof TRAM_ROUTES!=='undefined'){
       const r=TRAM_ROUTES.find(r=>r.id===row.routeId||String(r.num)===String(row.num));
@@ -255,7 +261,11 @@ const SofiaLive = {
       const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
       return {pts,cum,len:cum[cum.length-1]};
     });
-    this.routeCache.set(key,paths);return paths;
+    if(paths.length){
+      if(this.routeCache.size>=this.MAX_ROUTE_CACHE)this.routeCache.delete(this.routeCache.keys().next().value);
+      this.routeCache.set(key,paths);
+    }
+    return paths;
   },
   project(path,x,y,bearing=null,forward=false,arrival=false){
     let best=null,score=Infinity,firstPass=null,ambiguous=false;
@@ -287,8 +297,8 @@ const SofiaLive = {
     const dx=(b[0]-a[0])/len*dir,dy=(b[1]-a[1])/len*dir;
     return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,bearing:(Math.atan2(dx,-dy)*180/Math.PI+360)%360};
   },
-  match(a,b){
-    let best=null,score=Infinity,reverse=null,reverseScore=Infinity;const forward=b.kind!=='tram';
+  match(a,b,diagnostic=null){
+    const preferred=[],reverse=[];const forward=b.kind!=='tram';
     for(const path of this.routePaths(b)){
       const p=this.project(path,a.x,a.y,a.bearing,forward),q=this.project(path,b.x,b.y,b.bearing,forward);
       if(!p||!q||p.d>.42||q.d>.42)continue;
@@ -307,13 +317,28 @@ const SofiaLive = {
       const reverseFallback=dir<0&&Math.abs(delta)>.08&&
         (!Number.isFinite(a.bearing)||!Number.isFinite(b.bearing));
       const cost=p.d+q.d+.015*distance;
-      if(reverseFallback){
-        if(cost<reverseScore){reverseScore=cost;reverse={path,a:p.s,b:q.s,dir,distance};}
-        continue;
-      }
-      if(cost<score){score=cost;best={path,a:p.s,b:q.s,dir,distance};}
+      (reverseFallback?reverse:preferred).push({path,a:p.s,b:q.s,dir,distance,cost});
     }
-    return best||reverse;
+    const candidates=preferred.length?preferred:reverse;
+    candidates.sort((a,b)=>a.cost-b.cost);
+    const best=candidates[0];
+    if(!best)return null;
+    // Near-equal endpoint fits do not establish which branch was used
+    // between observations. Equivalent reciprocal/duplicate shapes are
+    // harmless, but a distinct trajectory must await a disambiguating fix.
+    const pose=(m,f)=>this.point(m.path,m.a+(m.b-m.a)*f,m.dir);
+    for(const other of candidates.slice(1)){
+      if(other.cost-best.cost>.035)break;
+      const steps=Math.max(8,Math.ceil(Math.max(best.distance,other.distance)/.08));
+      for(let i=0;i<=steps;i++){
+        const f=i/steps,p=pose(best,f),q=pose(other,f);
+        if(Math.hypot(p.x-q.x,p.y-q.y)>.12){
+          if(diagnostic)diagnostic.ambiguous=true;
+          return null;
+        }
+      }
+    }
+    return best;
   },
   // Only a known directional road service can establish a covered route.
   // Never infer a level from proximity to a crossing alone.
@@ -380,13 +405,17 @@ const SofiaLive = {
   conservativeEta(distance,vehicle,stops=0,now=Date.now()){
     // The feed header can advance while a vehicle has no new fix.
     // Keep an old observation from implying a fresh arrival prediction.
-    if(vehicle.source==='stale'||vehicle.transitionBlocked||vehicle.stopped||
-       !Number.isFinite(vehicle.speed)||vehicle.speed<=0)return null;
-    const age=Number.isFinite(vehicle.observedAt)?now-vehicle.observedAt:0;
+    if(!vehicle||vehicle.source==='stale'||vehicle.transitionBlocked||vehicle.stopped||
+       !Number.isFinite(vehicle.speed)||vehicle.speed<=0||
+       !Number.isFinite(vehicle.observedAt)||vehicle.observedAt<=0||!Number.isFinite(now)||
+       !Number.isFinite(distance)||distance<0||!Number.isSafeInteger(stops)||stops<0)return null;
+    const age=now-vehicle.observedAt;
     if(age>this.MAX_AGE||age< -30000)return null;
     // Tiles are 25 m. Never use an optimistic instantaneous top speed.
     const speed=Math.min(vehicle.kind==='tram'?6:5,vehicle.speed);
-    return Math.ceil(WorldScale.toMetres(distance)/speed+Math.max(20,age/1000)+Math.max(0,stops)*20);
+    const seconds=Math.ceil(WorldScale.toMetres(distance)/speed+Math.max(20,age/1000)+stops*20);
+    // Missing provenance or impossible input is unknown, never a fresh ETA.
+    return Number.isSafeInteger(seconds)?seconds:null;
   },
   apply(snapshot,now=Date.now()){
     this.notices=this.mergeNotices(this.notices,snapshot.cancellations,now);
@@ -466,11 +495,13 @@ const SofiaLive = {
       if(!handoff||handoff.phase==='sim'||handoff.phase==='toSim')this.handoffs.set(key,{phase:'toLive',start:now,trackId:v.id});
       // A display-only street or rail tangent must never veto a valid match.
       const origin=from.etaBearing===null?{...from,bearing:null}:from;
-      const motion=prev&&sameRoute?this.match(origin,v):null;
+      const matching={};
+      const motion=prev&&sameRoute?this.match(origin,v,matching):null;
       const routeChanged=!!old&&!sameRoute;
-      // Large unmatched displacements and route changes hold the last trusted
-      // pose. Never snap to a reported endpoint at the playback horizon.
-      const hold=!!prev&&(routeChanged||(!motion&&dist>.55)||!!(old&&old.hold&&!motion&&dist>.1));
+      // Large unmatched displacements, ambiguous branches and route changes
+      // hold the last trusted pose, even for short ambiguous displacements.
+      // Never snap to a reported endpoint at the playback horizon.
+      const hold=!!prev&&(routeChanged||matching.ambiguous||(!motion&&dist>.55)||!!(old&&old.hold&&!motion&&dist>.1));
       const interval=old?Math.max(this.MIN_PLAY,Math.min(this.MAX_AGE,v.observedAt-old.row.observedAt)):this.MIN_PLAY;
       const travelMs=WorldScale.toMetres(motion?motion.distance:dist)/8*1000;
       const duration=prev?Math.min(this.MAX_AGE,Math.max(interval,travelMs)):1;

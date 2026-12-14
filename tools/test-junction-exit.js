@@ -1275,3 +1275,36 @@ for(let step=0;step<1200;step++){
 assert(held>0&&passed,'van must wait upstream and resume its intended turn');
 `)(assert);
 }
+
+// TM27 turns across the three diagonal approach lanes. TM30 passes
+// the Botev merge at a skew. Check both directions of the fitted paths.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest();
+for(const [id,dest] of [['538086282','442347179'],['424435386','672924369']]){
+ const e=g.edges.find(e=>e.sourceWayId===id&&e.b.signal),next=e.b.out.find(q=>q.sourceWayId===dest);
+ const trams=[];
+ for(const r of Trams.routes)for(const path of r.paths)for(let i=1;i<path.pts.length;i++){
+  const a=path.pts[i-1],b=path.pts[i];
+  if(Math.min(a[1],b[1])>e.b.y+3||Math.max(a[1],b[1])<e.b.y-3||Math.min(a[0],b[0])>e.b.x+3||Math.max(a[0],b[0])<e.b.x-3)continue;
+  for(let s=path.cum[i-1];s<path.cum[i];s+=.01)for(const d of [-1,1]){
+   const p=Trams.__pointAt(path,s,d);
+   if(Math.hypot(p.x-e.b.x,p.y-e.b.y)<3)trams.push({...p,ang:Math.atan2(p.dy,p.dx)});
+  }
+ }
+ assert(trams.length>100);
+ for(let lane=0;lane<e.lanes;lane++){
+  for(const kind of ['semi','van','sedan','police','hatch','taxi']){
+   const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+   const p=Drivers.place({kind,e,next,s,lane,off:g.laneOffset(e,lane,kind).off});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   for(const q of trams)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.035),
+    'tram swept waiting '+kind+' on '+id+' lane '+lane);
+  }
+ }
+}
+`)(assert);
+
+// Northbound Levski queue must clear both short connector exits.
+require('./test-levski-merge-clearance');
+require('./test-dondukov-merge-admission');

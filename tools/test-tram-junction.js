@@ -1017,3 +1017,7 @@ assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),0);
 Drivers.__moveIndexedVehicle(car,car.kind,Drivers.place({...car,s:car.s+.4}));
 assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),.02);
 `)(assert);
+
+// The quality workflow runs this suite explicitly; retain the standalone
+// northern rail geometry and arrival-order regression in that gate.
+require('./test-tram-northern-crossing');

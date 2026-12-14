@@ -25,3 +25,36 @@
     assert.equal(arrival(),undefined,'run passing a platform without a stop event');
   `)(require('node:assert/strict'));
 }
+
+{
+  const {prefix,code}=require('./traffic-fixture-harness');
+  new Function('assert',prefix+code+`
+    const fleet=Trams.__fleet(),station=TRAM_STOPS.find(s=>s.n==='БУЛ. ВИТОША'&&s.nums.includes('13'));
+    const tram=fleet.find(t=>t.route.num==='13'&&t.path.stops.some(s=>s.n===station.n));
+    const platform=tram.path.stops.find(s=>s.n===station.n);
+    fleet.splice(0,fleet.length,tram);
+    const original=tram.path;
+    const arrival=()=>Trams.nextAt(station.x,station.y,.01).eta[0];
+    for(const dir of [-1,1]){
+      const outside=platform.s-dir*.05;
+      tram.path={...original, ...(dir>0?{endS:outside}:{serviceStart:outside})};
+      Object.assign(tram,{s:platform.s-dir*.1,dir,dwell:0,at:null,clearanceBlocked:false});
+      assert.equal(arrival(),undefined,'ETA advertised a stop beyond the actual turnback');
+      tram.path={...original,...(dir>0?{endS:platform.s}:{serviceStart:platform.s})};
+      assert.equal(arrival()?.seconds,1,'terminal platform lost its approaching ETA');
+      assert.equal(arrival()?.nextStop,null,'ETA advertised a next stop beyond the terminal');
+      Object.assign(tram,{s:platform.s,dwell:5,at:platform});
+      assert.equal(arrival()?.seconds,0,'terminal dwell must remain immediate');
+    }
+    // A public marker absent from the source stop inventory may be projected,
+    // but that fallback must obey the same service bounds.
+    const markerName=station.n;
+    try {
+      station.n='Unmapped fixture platform';
+      tram.path={...original,endS:platform.s-.4};
+      Object.assign(tram,{s:platform.s-.5,dir:1,dwell:0,at:null,clearanceBlocked:false});
+      assert.equal(arrival(),undefined,'projected marker escaped the active service bounds');
+    } finally {station.n=markerName;}
+  `)(require('node:assert/strict'));
+  console.log('Tram ETA service limits and terminal next-stop checks passed');
+}

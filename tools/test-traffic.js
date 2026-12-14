@@ -699,3 +699,6 @@ for(const sig of Drivers.signals.slice(0,40))for(let ix=-5;ix<=5;ix++)for(let iy
 `;
 new Function(prefix+code+"\n"+carriagewayEquivalenceChecks)();
 console.log("Carriageway spatial query equivalence passed");
+
+// Regression for opposing rail traffic entering the road footprint.
+require('./test-tram-botev-opposing-road');

@@ -540,6 +540,88 @@ const SofiaActorAssets=(()=>{
   }
   return p;
  }
+ // Cabin-only seated rig. Keep the desk and street animations unchanged.
+ // Anatomical directions replace fixed rotations inherited from a standing pose.
+ function cabinSeated(model,time){
+  const p=lifePose(model,model.palettes.idle,time,0,true);
+  for(const leg of model.arms.legs){
+   const {hip,knee,foot}=leg;
+   if(!hip||!knee||!foot)continue;
+   const point=j=>palettePoint(p,j.id,j.origin);
+   const H=point(hip),sign=Math.sign(H[0])||1;
+   rotateSubtree(p,hip.children,H,rotation(sub(point(knee),H),[sign*.06,-.14,1]));
+   const K=point(knee);
+   rotateSubtree(p,knee.children,K,rotation(sub(point(foot),K),[sign*.02,-1,.12]));
+   // Flat shoes, not ankle rotation inherited from the knee.
+   const ankle=point(foot),idle=model.palettes.idle,rest=palettePoint(idle,foot.id,foot.origin);
+   for(const id of foot.children){
+    const j=id*12;p.set(idle.subarray(j,j+12),j);
+    for(let n=0;n<3;n++)p[j+n*4+3]+=ankle[n]-rest[n];
+   }
+  }
+  return p;
+ }
+ // Seat dimensions in cabin-local tiles; front is +Z in passenger space.
+ const cabinSeatGeometry=Object.freeze({top:.060,bottom:.037,front:.029,rear:-.028,halfWidth:.043,backFront:-.020,backTop:.137});
+ const cabinFits=new WeakMap();
+ function cabinSeatFit(model){
+  if(cabinFits.has(model))return cabinFits.get(model);
+  const p=cabinSeated(model,0),mesh=skinWithPalette(model,actionPose(model,p,'cabinLap',1).palette);
+  const hips=model.arms.legs.map(l=>palettePoint(p,l.hip.id,l.hip.origin));
+  const H=blend3(hips[0],hips[1],.5);
+  let sole=Infinity,contact=Infinity,rear=Infinity;
+  for(let i=0;i<mesh.length;i+=10){
+   const x=mesh[i],y=mesh[i+1],z=mesh[i+2];
+   sole=Math.min(sole,y);
+   if(Math.abs(x-H[0])<.20&&y>H[1]-.18&&y<H[1]+.08&&
+      z>H[2]-.16&&z<H[2]+.16)contact=Math.min(contact,y);
+   if(y>H[1]-.12&&y<H[1]+.35)rear=Math.min(rear,z);
+  }
+  // The actual body-to-sole height determines the same scale for sitting
+  // and standing; only a per-model immutable fit is cached, never a mesh.
+  const seat=cabinSeatGeometry;
+  const base=(seat.top+.002-.001)/(contact-sole);
+  let best=null,score=Infinity;
+  // Fit actual body surfaces in the seat's coordinate system. Moving a
+  // passenger slightly forward clears a short shin without growing the body.
+  // This bounded search happens only once for a loaded mesh.
+  for(let ds=-10;ds<=9;ds++){
+   const scale=base+ds*.004;
+   if(!Number.isFinite(scale)||scale<.18||scale>.32)continue;
+   const y=.001-sole*scale;
+   for(let df=0;df<=9;df++){
+    const forward=seat.backFront+.004-rear*scale+df*.003;
+    let support=Infinity,blocked=false;
+    for(let i=0;i<mesh.length;i+=10){
+     const x=mesh[i]*scale,h=mesh[i+1]*scale+y,z=mesh[i+2]*scale+forward;
+     if(Math.abs(x)>=seat.halfWidth-.001)continue;
+     if(z>seat.rear+.001&&z<seat.front-.001){
+      if(h>seat.bottom+.001&&h<seat.top-.001){blocked=true;break;}
+      if(h>=seat.top-.001)support=Math.min(support,h);
+     }
+     if(z<seat.backFront-.001&&z>-.043&&h>seat.top+.001&&h<seat.backTop-.001){blocked=true;break;}
+    }
+    if(blocked||support>seat.top+.010)continue;
+    const cost=Math.abs(ds)*.002+df*.003+Math.abs(support-seat.top);
+    if(cost<score){score=cost;best={scale,y,forward,sole,contact,rear};}
+   }
+  }
+  if(!best)return null;
+  const fit=Object.freeze(best);
+  cabinFits.set(model,fit);return fit;
+ }
+ function cabinPassenger(model,time,phase,gait,stand,seed,step=0){
+  const fit=cabinSeatFit(model);
+  if(!fit)return null;
+  const seated=cabinSeated(model,time);
+  const pose=actionPose(model,seated,'cabinLap',1).palette;
+  if(stand>0){
+   const base=skinPalette(model,phase,gait);
+   const walking=lifePose(model,base,time,gait,false,step,seed);
+   for(let k=0;k<pose.length;k++)pose[k]=pose[k]*(1-stand)+walking[k]*stand;
+  }
+  return {palette:pose,scale:fit.scale,y:stand>=1?0:fit.y*(1-stand),forward:fit.forward*(1-stand)+.075*stand};
+ }
  // The reduced rig ends at the wrists. Roll the palms flat in bind space,
  // then add a small local flex past the knuckle of the active finger.
  // All desk dimensions below are in normalized body height units.
@@ -617,17 +699,22 @@ const SofiaActorAssets=(()=>{
   return {palette,mesh,keys};
  }
  function actionPose(model,palette,action,amount,desk){
-  if(!['photo','umbrella','door','desk','lap'].includes(action)||amount<=.001||!model.arms?.L||!model.arms?.R)return {palette,grip:null};
+  if(!['photo','umbrella','door','desk','lap','cabinLap'].includes(action)||amount<=.001||!model.arms?.L||!model.arms?.R)return {palette,grip:null};
   const p=new Float32Array(palette),hands=[];
-  const sides=action==='lap'||action==='photo'||action==='desk'?['L','R']:['R'];
+  const sides=action==='lap'||action==='cabinLap'||action==='photo'||action==='desk'?['L','R']:['R'];
   for(const side of sides){
    const arm=model.arms[side],j=[arm.upper,arm.lower,arm.wrist];
    const points=j.map((id,i)=>palettePoint(p,id,arm.origins[i])),[S,E,W]=points;
    const a=Math.hypot(...sub(E,S)),b=Math.hypot(...sub(W,E));if(a<.03||b<.03)return {palette,grip:null};
    const sign=S[0]>=0?1:-1,desired=action==='lap'?[sign*.058,S[1]-.229,S[2]+.122]:action==='door'?[sign*.12,S[1]-.12,S[2]+.27]:action==='desk'&&desk?desk[side==='L'?0:1].target:action==='desk'?[sign*.105,S[1]-.143,S[2]+.205]:action==='photo'?[sign*.045,S[1]+.045,S[2]+.16]:[S[0]*.85,S[1]-.12,S[2]+.12];
-   const target=blend3(W,desired,amount),delta=sub(target,S),u=unit(delta);
+   let aim=desired;
+   if(action==='cabinLap'){
+    const leg=model.arms.legs[side==='L'?0:1],H=palettePoint(p,leg.hip.id,leg.hip.origin);
+    aim=[H[0]+sign*.015,H[1]+.065,H[2]+.07];
+   }
+   const target=blend3(W,aim,amount),delta=sub(target,S),u=unit(delta);
    const len=Math.max(Math.abs(a-b)+1e-5,Math.min(a+b-1e-5,Math.hypot(...delta)));
-   const oldPole=sub(sub(E,S),mul(u,dot(sub(E,S),u))),preferred=action==='lap'?[sign*.43,-1,-.65]:action==='desk'?[sign*.16,-1,-.40]:[sign*.65,-1,-.15];
+   const oldPole=sub(sub(E,S),mul(u,dot(sub(E,S),u))),preferred=action==='lap'||action==='cabinLap'?[sign*.43,-1,-.65]:action==='desk'?[sign*.16,-1,-.40]:[sign*.65,-1,-.15];
    const pole=blend3(unit(oldPole),unit(preferred),amount);
    const v=unit(sub(pole,mul(u,dot(pole,u)))),along=(a*a-b*b+len*len)/(2*len);
    const elbow=add(S,add(mul(u,along),mul(v,Math.sqrt(Math.max(0,a*a-along*along)))));
@@ -637,6 +724,7 @@ const SofiaActorAssets=(()=>{
    rotateSubtree(p,arm.lowerChildren,nowE,rotation(sub(nowW,nowE),sub(wrist,nowE)));
    const hand=palettePoint(p,arm.wrist,arm.origins[2]);
    if(desk)deskWrist(p,arm,hand,desk[side==='L'?0:1]);
+   else if(action==='cabinLap')deskWrist(p,arm,hand,{sign,stroke:0});
    hands.push(add(hand,mul(unit(sub(hand,nowE)),.035)));
   }
   const grip=hands.length===2?blend3(hands[0],hands[1],.5):hands[0];
@@ -815,5 +903,5 @@ const SofiaActorAssets=(()=>{
   }
   return registry.pedestrian(seed,season);
  }
- return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,deskPose,actionPose,appearance,registry,limits});
+ return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,cabinSeatGeometry,cabinSeatFit,cabinPassenger,deskPose,actionPose,appearance,registry,limits});
 })();

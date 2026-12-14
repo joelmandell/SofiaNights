@@ -13,23 +13,44 @@ if(code.split(marker).length!==2)throw Error('Driver seed binding changed');
 const seeded=code.replace(marker,marker+'+'+seed);
 // Optional JSON lines on stderr keep each pose attached to its own ID.
 // Example: node tools/replay-traffic.js 30 1 --contacts=car-bus
+// Add --trace-cell=8,17 (repeatable) to focus on specific intersections.
 // Include each car's longest hold when comparing a known queue across runs.
 const options=process.argv.slice(4);
 const allWaits=options.includes('--all-waits');
 // Preserve the full-fleet stress baseline alongside production dispatch.
 const timed=options.includes('--calendar');
-const contacts=options.filter(arg=>arg!=='--all-waits'&&arg!=='--calendar');
+// Sample more frequently for short-lived collision investigations without
+// changing the legacy once-per-second comparison or the simulation dt.
+const sampleArg=options.filter(arg=>arg.startsWith('--sample-steps='));
+const sampleSteps=sampleArg.length?Number(sampleArg[0].slice('--sample-steps='.length)):20;
+if(sampleArg.length>1||!Number.isInteger(sampleSteps)||sampleSteps<1||sampleSteps>20)
+ throw Error('Use --sample-steps=1..20');
+const summary=options.includes('--summary');
+function cellsFor(flag){
+ const cells=options.filter(arg=>arg.startsWith(flag+'=')).map(arg=>{
+  const m=arg.slice(flag.length+1).match(/^(\d{1,2}),(\d{1,2})$/);
+  if(!m||Number(m[1])>=96||Number(m[2])>=96)throw Error('Use '+flag+'=x,y within 0..95');
+  return {x:Number(m[1]),y:Number(m[2])};
+ });
+ if(cells.length>20)throw Error('At most 20 cells for '+flag);
+ return cells;
+}
+const watchCells=cellsFor('--watch-cell'),traceCells=cellsFor('--trace-cell');
+const contacts=options.filter(arg=>arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
 const calendar=timed?['transit-calendar-data','transit-calendar'].map(n=>
  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n'):'';
 const trace=contacts[0]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
 if(contacts.length>1||contacts.length&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
-const run=new Function('seconds','trace','allWaits',prefix+calendar+'\n'+seeded+`
+if(traceCells.length&&!trace)throw Error('--trace-cell requires --contacts');
+const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells',prefix+calendar+'\n'+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g);
 Trams.fit(0,GRID);
 const totals={},pairs={},offRoad={car:0,bus:0},samples={car:0,bus:0};
-let maxStuck=0;
+const physicalTotals={},hotspots=new Map(),activeContacts=new Map(),contactStats={};
+const tickMs=new Float64Array(seconds*20);
+let maxStuck=0,snapshotCount=0;
 const railContacts={following:0,opposing:0,crossing:0};
 const railProgress=new Map(),busProgress=new Map();
 const waitingSeconds={},longest=new Map(),episodes=new Map();
@@ -50,6 +71,7 @@ function busContext(b){
   claims:[...b.junctions||[]],nearby:queueContext(b,p)};
 }
 function sample(){
+ snapshotCount++;
  const rows=[];
  function add(group,kind,id,p,car){
   if(group!=='tram'){
@@ -65,28 +87,49 @@ function sample(){
    if(Math.abs(p.x-other.p.x)>reach+other.reach||Math.abs(p.y-other.p.y)>reach+other.reach)continue;
    if(!Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p))continue;
    totals[key]++;
-   if(trace===key||trace==='all'){
+   // Separate real footprint intersections from the existing 0.006-tile
+   // protective margin. Group them spatially to locate recurring defects.
+   const physical=Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p,0);
+   if(physical)physicalTotals[key]=(physicalTotals[key]||0)+1;
+   const cellX=Math.floor((p.x+other.p.x)/2),cellY=Math.floor((p.y+other.p.y)/2);
+   const spotKey=key+':'+cellX+','+cellY;
+   const hotspot=hotspots.get(spotKey)||{pair:key,x:cellX,y:cellY,contacts:0,physical:0,actors:[]};
+   hotspot.contacts++;if(physical)hotspot.physical++;
+   if(hotspot.actors.length<6&&!hotspot.actors.includes(id+' / '+other.id))hotspot.actors.push(id+' / '+other.id);
+   hotspots.set(spotKey,hotspot);
+   const ids=group===other.group?[other.id,id].sort():[other.id,id];
+   const pairId=JSON.stringify([key,...ids]);
+   const episode=activeContacts.get(pairId);
+   const stats=contactStats[key]||(contactStats[key]={episodes:0,longestObservedSeconds:0});
+   const start=episode?.last===snapshotCount-1?episode.start:g.vt;
+   if(start===g.vt)stats.episodes++;
+   activeContacts.set(pairId,{last:snapshotCount,start});
+   stats.longestObservedSeconds=Math.max(stats.longestObservedSeconds,g.vt-start);
+   if((trace===key||trace==='all')&&(!traceCells.length||traceCells.some(q=>q.x===cellX&&q.y===cellY))){
     const actor=(id,kind,p,c)=>({id,kind,x:p.x,y:p.y,ang:p.ang,underground:!!p.underground,
-      road:c?{edge:c.e.id,next:c.next?.id,lane:c.lane,s:c.s,remaining:c.e.len-c.s,
-       signal:!!c.e.b.signal,speed:c.speed,cruise:c.v,wait:c.waitReason||null,stuck:c.stuck}:undefined});
-    console.error(JSON.stringify({time:g.vt,pair:key,actors:[actor(other.id,other.kind,other.p,other.car),actor(id,kind,p,car)]}));
+      road:c?.e?{edge:c.e.id,next:c.next?.id,lane:c.lane,s:c.s,remaining:c.e.len-c.s,
+       signal:!!c.e.b.signal,speed:c.speed,cruise:c.v,wait:c.waitReason||null,stuck:c.stuck,claims:[...c.junctions||[]]}:undefined,
+      bus:c?.r?{route:c.r.id,s:c.s,dir:c.dir,stop:c.stop,dwell:c.wait,reason:c.waitReason,claims:[...c.junctions||[]]}:undefined,
+      rail:kind==='tram'&&c?{route:c.routeId,speed:c.speed,stopped:c.stopped,blocked:c.clearanceBlocked,leader:c.yieldingTo,at:c.at,distance:c.distance}:undefined});
+    console.error(JSON.stringify({time:g.vt,pair:key,physical,cell:[cellX,cellY],actors:[actor(other.id,other.kind,other.p,other.car),actor(id,kind,p,car)]}));
    }
    if(key==='tram-tram'){
     const dot=Math.cos(p.ang-other.p.ang);
     railContacts[dot>.85?'following':dot<-.85?'opposing':'crossing']++;
    }
-   const ids=[other.id,id];
-   if(group===other.group)ids.sort();
    pairs[key].add(JSON.stringify(ids));
   }
   rows.push({group,kind,id,p,reach,car});
  }
  for(const c of Drivers.fleet)add('car',c.kind,c.id,Drivers.place(c),c);
- for(const b of Drivers.visibleBuses)add('bus',b.kind,b.id,Drivers.placeBus(b));
+ for(const b of Drivers.visibleBuses)add('bus',b.kind,b.id,Drivers.placeBus(b),b);
  R.networkTrams.forEach((t,i)=>add('tram','tram',t.id||'tram:'+i,
-   {x:t.x,y:t.y,ang:Number.isFinite(t.ang)?t.ang:Math.atan2(t.dy,t.dx)}));
+   {x:t.x,y:t.y,ang:Number.isFinite(t.ang)?t.ang:Math.atan2(t.dy,t.dx)},t));
+ // Retain only the previous/current sampled contacts, not historical pairs.
+ for(const [id,e] of activeContacts)if(e.last!==snapshotCount)activeContacts.delete(id);
 }
 for(let step=0;step<seconds*20;step++){
+ const tickStart=performance.now();
  if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g,.05);
  Trams.update(.05);
  R.networkTrams=Trams.list();
@@ -100,6 +143,7 @@ for(let step=0;step<seconds*20;step++){
  }
  g.vt=(step+1)*.05;
  Drivers.update(.05,R);
+ tickMs[step]=performance.now()-tickStart;
  // Track each scheduled departure across route joins. A hold includes
  // lawful stop dwell and signals, so it is not a diagnosis of deadlock.
  for(const b of Drivers.buses){
@@ -149,9 +193,17 @@ for(let step=0;step<seconds*20;step++){
    longest.set(c.id,{id:c.id,seconds:c.stuck,reason,edge:c.e.id,at:g.vt,start:episodes.get(c.id)});
   }
  }
- if(step===0||(step+1)%20===0)sample();
+ if(step===0||(step+1)%sampleSteps===0||step+1===seconds*20)sample();
 }
 const rail=[...railProgress.values()],diagnostics=Drivers.diagnostics();
+const sortedTickMs=tickMs.slice(1).sort();
+const percentile=p=>sortedTickMs[Math.floor((sortedTickMs.length-1)*p)]||0;
+const timingMs={startup:tickMs[0],p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),max:sortedTickMs.at(-1)||0};
+const contactHotspots=[...hotspots.values()].sort((a,b)=>b.physical-a.physical||b.contacts-a.contacts).slice(0,20);
+const watched=watchCells.map(({x,y})=>{
+ const rows=[...hotspots.values()].filter(q=>q.x===x&&q.y===y);
+ return {x,y,contacts:rows.reduce((n,q)=>n+q.contacts,0),physical:rows.reduce((n,q)=>n+q.physical,0),pairs:rows.map(q=>({pair:q.pair,contacts:q.contacts,physical:q.physical}))};
+});
 if(Object.values(railContacts).reduce((a,b)=>a+b,0)!==(totals['tram-tram']||0))throw Error('Rail contact accounting mismatch');
 const trips=[...busProgress.values()];
 const heldIds=new Set(longBusHolds.map(e=>e.id));
@@ -169,10 +221,30 @@ return {seconds,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  longOnRoadEpisodes:longBusHolds,
  longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,
  travelTiles:rail.reduce((n,t)=>n+t.distance,0),
- longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:seconds+1,totals,
+ longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:snapshotCount,sampleSteps,totals,physicalTotals,contactStats,contactHotspots,watched,timingMs,
  unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),
  samples,offRoad,maxStuck,waitingSeconds,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,allWaits?undefined:10),
  recovery:diagnostics.recovery,throughput:diagnostics.throughput};
 `);
-console.log(JSON.stringify({seed,calendar:timed,...run(seconds,trace,allWaits)},null,2));
+const result={seed,calendar:timed,...run(seconds,trace,allWaits,sampleSteps,watchCells,traceCells)};
+if(summary){
+ // Keep the measurements and the most useful locations, omit deep queue
+ // context and long episode traces from the concise console result.
+ result.buses.longOnRoadEpisodes=result.buses.longOnRoadEpisodes.map(e=>({id:e.id,seconds:e.seconds,start:{x:e.start.x,y:e.start.y,time:e.start.time,reason:e.start.reason},waitSeconds:e.waitSeconds}));
+ result.longestWaits=result.longestWaits.map(({start,...e})=>({...e,since:start?.since,initialReason:start?.initialReason}));
+}
+// Keep one bounded diagnostic record per line: the remote worker truncates
+// long console lines, even when the overall log is not truncated.
+if(summary){
+ const {buses,rail,contactHotspots,watched,longestWaits,...metrics}=result;
+ console.log('METRICS '+JSON.stringify(metrics));
+ console.log('BUS '+JSON.stringify({departures:buses.departures,travelTiles:buses.travelTiles,inactiveSeconds:buses.inactiveSeconds,heldOnRoad60s:buses.heldOnRoad60s,held30s:buses.held30s,held60s:buses.held60s,waitSeconds:buses.waitSeconds}));
+ console.log('RAIL '+JSON.stringify({contacts:rail.contacts,actors:rail.actors,travelTiles:rail.travelTiles}));
+ for(const row of watched)console.log('WATCH '+JSON.stringify(row));
+ for(const row of contactHotspots)console.log('HOTSPOT '+JSON.stringify(row));
+ for(const row of longestWaits)console.log('CAR HOLD '+JSON.stringify(row));
+ for(const row of buses.longestHolds)console.log('BUS HOLD '+JSON.stringify(row));
+ for(const row of buses.longOnRoadEpisodes)console.log('BUS EPISODE '+JSON.stringify(row));
+ for(const row of rail.longestHolds)console.log('RAIL HOLD '+JSON.stringify(row));
+}else console.log(JSON.stringify(result,null,2));
