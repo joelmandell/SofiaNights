@@ -96,6 +96,16 @@ def mac_bundle(root,version,code,icon):
     data.pop('ElectronAsarIntegrity',None)
     plist.write_bytes(plistlib.dumps(data))
     (contents/'MacOS/Electron').rename(contents/'MacOS'/NAME)
+    for helper in list((contents/'Frameworks').glob('Electron Helper*.app')):
+        title = helper.stem.replace('Electron',NAME,1)
+        binary = helper/'Contents/MacOS'/helper.stem
+        binary.rename(binary.with_name(title))
+        plist = helper/'Contents/Info.plist'
+        fields = plistlib.loads(plist.read_bytes())
+        fields.update(CFBundleName=title,CFBundleDisplayName=title,CFBundleExecutable=title,
+                      CFBundleIdentifier='bg.sofianights.desktop.helper')
+        plist.write_bytes(plistlib.dumps(fields))
+        helper.rename(helper.with_name(title+'.app'))
     with tempfile.TemporaryDirectory() as tmp:
         icons = Path(tmp)/'SofiaNights.iconset'
         icons.mkdir()
@@ -103,6 +113,7 @@ def mac_bundle(root,version,code,icon):
             for factor,suffix in [(1,''),(2,'@2x')]:
                 output = icons/f'icon_{size}x{size}{suffix}.png'
                 subprocess.run(['sips','-z',str(size*factor),str(size*factor),icon,'--out',output],check=True)
+        (contents/'Resources/electron.icns').unlink(missing_ok=True)
         subprocess.run(['iconutil','-c','icns',icons,'-o',contents/'Resources/electron.icns'],check=True)
     return app
 
@@ -125,6 +136,8 @@ def package(target,source,sha,version,code):
         else:
             ext = '.exe' if windows else ''
             (root/('electron'+ext)).rename(root/(NAME+ext))
+            if windows:
+                (root/'electron_wer.dll').rename(root/(NAME+'_wer.dll'))
             resources = root/'resources'
         (resources/'default_app.asar').unlink()
         app = resources/'app'
@@ -158,7 +171,7 @@ def main():
         source = Path(tmp)
         # Work from one immutable snapshot. Local saves and untracked files cannot enter an archive.
         with tempfile.TemporaryFile() as data:
-            subprocess.run(['git','archive','--format=zip','-0',sha,'game','tools/desktop',
+            subprocess.run(['git','-c','core.autocrlf=false','archive','--format=zip','-0',sha,'game','tools/desktop',
                             'android/res/mipmap-xxxhdpi/ic_launcher.png','android/AndroidManifest.xml',
                             'tools/build-apk.sh','tools/verify-version.py','LICENSE'],cwd=ROOT,stdout=data,check=True)
             data.seek(0)
