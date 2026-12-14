@@ -961,3 +961,29 @@ Drivers.__releaseJunction(car);
 Object.assign(t,{x:e.b.x,y:e.b.y});
 assert(!admit(),'tram still in the box');
 `)(assert);
+
+// Vasil Levski narrows from four lanes to three. A trolleybus waiting
+// on the outside may straddle the centreline without blocking lane zero.
+new Function('assert',prefix+code.replace('__busRoutes:', 'moveIndexedVehicle,downstreamSpace,__busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset}=Drivers.__roundTest();
+const e=edges.find(e=>e.id==='osm:280990331:segment:1:forward'),out=e.b.out[0];
+assert.equal(out.sourceWayId,'43699756');
+const c=Drivers.fleet[0],coach={};
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+Object.assign(c,{kind:'van',e,next:out,s:e.len-.25,lane:0,off:laneOffset(e,0,'van').off,
+ parking:null,prev:null,stuck:0});
+Drivers.__indexVehicles();
+function space(offset,angle=0){
+ const {dx,dy}=out;
+ const p={x:e.b.x+dx*.585-dy*offset,y:e.b.y+dy*.585+dx*offset,ang:Math.atan2(dy,dx)+angle};
+ Drivers.moveIndexedVehicle(coach,'bus',p);
+ return Drivers.downstreamSpace(e.b,dx,dy,VehicleGeometry.size(c.kind).l+.22,c);
+}
+assert(!space(.121),'ordinary approach keeps merge buffer');
+c.stuck=65;
+assert(space(.121),'outside queue blocked clear lane');
+assert(!space(-.13),'entered a stationary queue');
+assert(!space(.121,.55),'entered across an angled coach');
+assert(!space(.01),'ignored the side of a coach');
+`)(assert);

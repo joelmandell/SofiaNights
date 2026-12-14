@@ -1525,6 +1525,25 @@ const Drivers = (() => {
       if(q.actor===actor||!followsSameDirection(q.p,dx,dy))continue;
       const x=q.p.x-node.x,y=q.p.y-node.y,along=x*dx+y*dy,cross=Math.abs(-x*dy+y*dx);
       if(along<=0||along>=clearance+gapFor(actor.kind,q.kind))continue;
+      // At a one-way lane drop the centreline can intersect a stopped
+      // coach even though the through lane passes beside it. Check the
+      // actual blended poses all the way to rear clearance.
+      if(actor.stuck>=3*SIGNAL_CYCLE&&q.kind==='bus'&&node.signal&&actor.e?.one&&actor.next?.one&&actor.next.a===node&&
+         actor.e.lanes>actor.next.lanes&&actor.next.lanes>=3&&actor.next.len>=clearance&&
+         actor.e.dx*dx+actor.e.dy*dy>.99&&actor.e.b===node){
+        const e=actor.e,out=actor.next,off=laneOffset(out,actor.lane,actor.kind).off;
+        const remain=e.len-actor.s,span=remain+clearance;
+        const count=Math.ceil(span/.04);
+        const after={...actor,e:out,prev:e,prevOff:actor.off,next:null,off};
+        const before={...actor};
+        for(let i=0;i<=count;i++){
+          const s=span*i/count-remain;
+          const sample=s<0?before:after;
+          sample.s=s<0?e.len+s:s;
+          if(vehicleFootprintsOverlap(actor.kind,place(sample),q.kind,q.p,.03))return false;
+        }
+        continue;
+      }
       if(cross<.16)return false;
       // The centreline can clear a coach while the actual exit lane
       // queues behind it. Use the same strip as the following check

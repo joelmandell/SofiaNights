@@ -8481,3 +8481,9 @@ Hand-modelled [NDK](visual/landmarks/ndkweb.png) and [Saint Sofia](visual/landma
 ### Interim beta 25 verified
 
 [3.28.0-beta.25](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.25) code 79 passed [GitHub Actions](https://github.com/joelmandell/SofiaNights/actions/runs/49207507709). Tag and downloaded source.txt match 0c555b884d0c0607f97ab6f80fd16b62baa57edc. Published APK SHA-256 ef56f77dbe7c529827673feb3c7513212b017952c51b7bd654d356f72c512b55 confirmed under dist/beta25. apksigner verified the signature and the certificate SHA-256 matched beta 24. Alignment and package version passed. Browser verification only. The landmark and shader revisions postdate the release.
+
+### Phase 3 Vasil Levski lane drop
+
+A van on way 280990331 was losing green windows because a trolleybus in the outside lane of 43699756 occupied the centreline buffer. Immediate admission and one-cycle admission displaced the queue into six long transit holds. After three missed cycles on near-straight wide one-way lane drops, check the car's blended approach and departure poses against the entire coach body before relaxing that buffer. Signal and junction reservations still apply. The new junction-exit regression exercises an adjacent coach, an angled coach and occupied lanes. [Staged Chromium clearance](visual/traffic/levski-merge.png).
+
+All 124 Node contracts passed under dist/merge36/contracts. Production 240-second calendar runs dist/cars35/m{0,1,5170}.json versus e recorded maximum car holds 63.6/90.2/85.0 seconds (previously 134.4/90.2/102.6), 2346/2211/2068 junction clearances and 74/69/69 contact samples. No off-road samples, transit pairs or minute-long on-road bus holds. Longer car queues and residual contacts remain open. No release.
