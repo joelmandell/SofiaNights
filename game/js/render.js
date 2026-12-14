@@ -670,6 +670,11 @@ class Renderer {
     if(typeof Citizens!=='undefined'){Citizens.reconcile(g,this.peds,p=>this.citizenPoseSafe(p),(p)=>this.findCitizenReactivationPose(p));Citizens.snapshotLocks(g,this.peds,Drivers.buses);}
     // pedestrians
     this.buildPedGrid();
+    if(g.vt>=(this._bakeryCheck||0)){
+      this._bakeryCheck=g.vt+2;
+      if(g.buildings.some(b=>b.type==='bakery'&&b.state!=='build'))
+        for(const p of this.peds)if(this.visitNearbyBakery(p))break;
+    }
     for (const p of this.peds) {
       if(p.citizenLifecycle==='dormant'||p.citizenRestorePending)continue;
       if(p.boarding){
@@ -1570,7 +1575,53 @@ class Renderer {
     return true;
   }
 
+  // Match the exact local axes and doorway offsets used by the shared meshes.
+  entranceOf(b) {
+    if(!b||b.state==='build'||typeof SofiaAssets==='undefined'||typeof SofiaHomes==='undefined')return null;
+    const cx=b.x+b.w/2,cy=b.y+b.h/2,home=SofiaHomes.profile(b.type,b.variant);
+    const kind=BUILDINGS[b.type]?.art||b.type;
+    if(!home&&!SofiaAssets.shop(kind,b.variant))return null;
+    const facing=SofiaAssets.streetFacing(cx,cy,StreetGeometry.frontage);
+    const a=home?SofiaHomes.orientation(b.w,b.h,facing):facing;
+    const ux=Math.round(Math.sin(a)),uy=Math.round(Math.cos(a));
+    const q=home||SofiaAssets.shopLayout(kind,b.variant,b.level,b.w,b.h,a);
+    const lateral=home?0:q.w/2-.16,depth=q.d/2+(home?.016:-.038);
+    const x=cx+uy*lateral,y=cy-ux*lateral;
+    const reach=(ux?b.w:b.h)/2+.18;
+    return {b,x:x+ux*depth,y:y+uy*depth,ux,uy,ax:x+ux*reach,ay:y+uy*reach,
+      style:b.type==='bakery'?'bakery':home&&q.floors>=4?'security':'notice'};
+  }
+
+  visitNearbyBakery(p){
+    if(p.citizenSlot!==undefined||p.tourist||p.boarding||p.stationTrip||p.crossingJunction||
+       p.state!=='walk'||p.dest||p.off>0||p.gone)return false;
+    for(const b of this.g.buildings){
+      if(b.type!=='bakery'||b.state==='build'||(this._nextBakery?.get(b)||0)>this.g.vt)continue;
+      const e=this.entranceOf(b);
+      if(!e||Math.hypot(p.x-e.ax,p.y-e.ay)>5||!this.walkableDisc(e.ax,e.ay,.10)||
+         this.onTrack(e.ax,e.ay)||this.onCarriageway(e.ax,e.ay)||
+         this.peds.some(q=>!q.gone&&q.dest===b&&q.state!=='inside'))continue;
+      const slot=this.queuePoint(b,0);
+      if(!this.walkable(slot.x,slot.y)||this.onTrack(slot.x,slot.y)||this.onCarriageway(slot.x,slot.y))continue;
+      p.dest=b;p.photoSpot=false;p.tx=slot.x;p.ty=slot.y;p.path=null;p.prog=Infinity;p.stuck=0;p.replan=0;
+      (this._nextBakery??=new WeakMap()).set(b,this.g.vt+18);
+      return true;
+    }
+    return false;
+  }
+
+  enterDoor(p,b){
+    const e=this.entranceOf(b);
+    if(!e||Math.hypot(e.ax-p.x,e.ay-p.y)>.30)return;
+    const now=this.g.vt;
+    p.doorTrip={e,x:p.x,y:p.y,start:now,duration:.32+Math.hypot(p.x-e.x,p.y-e.y)/Math.max(.4,p.sp||.5)};
+  }
+
   doorOf(b) {
+    const entry=this.entranceOf(b);
+    if(entry&&this.walkableDisc(entry.ax,entry.ay,.10)&&!this.onTrack(entry.ax,entry.ay)&&!this.onCarriageway(entry.ax,entry.ay)){
+      return {x:entry.ax,y:entry.ay,ox:entry.ux,oy:entry.uy};
+    }
     const cache = this._doors || (this._doors = {});
     const key = b.x + ',' + b.y + ',' + b.w + ',' + b.h;
     if (cache[key]) return cache[key];
@@ -1588,6 +1639,7 @@ class Renderer {
     const d = this.doorOf(b);
     const n = Math.hypot(d.ox, d.oy) || 1;
     const ux = d.ox / n, uy = d.oy / n;
+    if(i===0&&this.entranceOf(b)&&!this.onCarriageway(d.x,d.y)&&!this.onTrack(d.x,d.y))return {x:d.x,y:d.y};
     const gap = .56 + i * .46;
     const cands = [
       [d.x + ux * gap, d.y + uy * gap],
@@ -2042,6 +2094,7 @@ class Renderer {
       return;
     }
     /* a building with no window: in you go */
+    this.enterDoor(p,b);
     p.state = 'inside'; p.timer = 2.5 + this.pedRandom() * 3.5;
     const d = this.doorOf(b);
     p.x = d.x; p.y = d.y;
@@ -2054,6 +2107,7 @@ class Renderer {
       if (i >= 0) b.queue.splice(i, 1);
       for (let k = 0; k < b.queue.length; k++) b.queue[k].qSlot = k;
     }
+    if(b)this.enterDoor(p,b);
     p.state = 'inside';
     p.timer = 2.4 + this.pedRandom() * 3.2;
     if (b) { const d = this.doorOf(b); p.x = d.x; p.y = d.y; }
@@ -2403,6 +2457,7 @@ class Renderer {
         // following a verified route, or let the bounded stuck-trip policy
         // defer an entrance that cannot be reached from this side.
         if(!this.pedLineClear(p.x,p.y,p.tx,p.ty)){p.waitFor='access';return;}
+        this.enterDoor(p,p.dest);
         p.state='inside';p.routineAtKey=p.routinePhase;p.routineTripElapsed=0;p.vx=p.vy=0;return;
       }
       if (p.dest) this.pedArrive(p);

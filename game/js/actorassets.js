@@ -114,6 +114,7 @@ const SofiaActorAssets=(()=>{
   model.groundIndices=Uint16Array.from(feet);
   model.palettes={idle:groundPalette(model,raw.idle),walk:raw.walk.map(p=>groundPalette(model,p))};
   model.arms=armRig(model);
+  model.face=faceFit(model);
   return model;
  }
  function samplePalette(model,clip,index){
@@ -164,7 +165,17 @@ const SofiaActorAssets=(()=>{
    const origins=[upper,lower,wrist].map(j=>Array.from(rest[joints[j]].subarray(12,15)));
    return {upper,lower,wrist,origins,upperChildren:descendants(upper),lowerChildren:descendants(lower)};
   }
-  return {L:arm('L'),R:arm('R')};
+  function joint(name){
+   const id=joints.findIndex(i=>nodes[i].name===name);
+   if(id<0)return null;
+   const children=[];
+   joints.forEach((node,j)=>{
+    for(let i=node;i>=0;i=parent[i])if(i===joints[id]){children.push(j);break;}
+   });
+   return {id,children,origin:Array.from(rest[joints[id]].subarray(12,15))};
+  }
+  return {L:arm('L'),R:arm('R'),chest:joint('spine03'),head:joint('head'),
+   legs:['L','R'].map(side=>({hip:joint('upperleg01.'+side),knee:joint('lowerleg01.'+side)}))};
  }
  function palettePoint(p,j,v){const k=j*12;return [0,1,2].map(row=>{const o=k+row*4;return p[o]*v[0]+p[o+1]*v[1]+p[o+2]*v[2]+p[o+3];});}
  function rotation(a,b){
@@ -180,18 +191,107 @@ const SofiaActorAssets=(()=>{
    p[k+row*4+col]=R[row*3]*old[col]+R[row*3+1]*old[4+col]+R[row*3+2]*old[8+col]+(col===3?offset[row]:0);
   }}
  }
+ // Small rigid details follow the same head matrix on CPU and GPU.
+ // Fit to each exported face by sampling its front surface at rest.
+ function faceFit(model){
+  if(!model.arms.head)return null;
+  const a=model.rest;
+  function depth(x,y){
+   let best=-Infinity;
+   for(let i=0;i<a.length;i+=30){
+    const dx=x-a[i],dy=y-a[i+1],bx=a[i+10]-a[i],by=a[i+11]-a[i+1],
+          cx=a[i+20]-a[i],cy=a[i+21]-a[i+1],den=bx*cy-cx*by;
+    if(Math.abs(den)<1e-10)continue;
+    const u=(dx*cy-dy*cx)/den,v=(dy*bx-dx*by)/den;
+    if(u<0||v<0||u+v>1)continue;
+    best=Math.max(best,(1-u-v)*a[i+2]+u*a[i+12]+v*a[i+22]);
+   }
+   return best;
+  }
+  const eyes=[];
+  for(const sign of [-1,1]){
+   const samples=[];
+   for(let i=0;i<a.length;i+=10){
+    const x=sign*a[i],y=a[i+1];
+    if(x>.009&&x<.028&&y>.913&&y<.93&&a[i+2]>.004)samples.push(y);
+   }
+   const y=samples.length?samples.sort((a,b)=>a-b)[samples.length>>1]:.921;
+   const x=sign*.018;
+   let z=-Infinity;
+   for(const dx of [-.006,0,.006])for(const dy of [-.002,.002])
+    z=Math.max(z,depth(x+dx,y+dy)+sign*dx*.24);
+   const brow=Math.max(depth(x,y+.009),depth(x,y+.011),depth(x-sign*.007,y+.009)-.0017);
+   if(!Number.isFinite(z+brow))return null;
+   eyes.push({x,y,z,brow,sign});
+  }
+  if(Math.abs(eyes[0].y-eyes[1].y)>.002){
+   const y=(eyes[0].y+eyes[1].y)/2;
+   for(const eye of eyes)eye.y=y;
+  }
+  return eyes;
+ }
+ function faceFrame(model,palette,time){
+  if(!model.face)return [];
+  const v=[],id=model.arms.head.id;
+  const blink=Math.abs(time%4.17-2.08),open=Math.max(.08,Math.min(1,blink/.094));
+  const white=[.76,.70,.60],dark=[.054,.031,.023],iris=[.15,.095,.054];
+  function triangle(a,b,c,col){
+   for(const q of [a,b,c])v.push(...palettePoint(palette,id,q),palette[id*12+2],palette[id*12+6],palette[id*12+10],...col,0);
+  }
+  for(const {x,y,z,brow,sign} of model.face){
+   const point=(dx,dy,d)=>[x+dx,y+dy,d-sign*dx*.24];
+   function disc(w,h,d,col,offset=0){
+    const center=point(0,offset,d);
+    let last=point(w,offset,d);
+    for(let i=1;i<=8;i++){
+     const a=i*Math.PI/4,next=point(Math.cos(a)*w,offset+Math.sin(a)*h,d);
+     triangle(center,last,next,col);last=next;
+    }
+   }
+   disc(.0086,.0036*open+.00055,z+.001,dark,.00035);
+   if(open>.12){
+    disc(.0075,.0029*open,z+.0013,white);
+    disc(.0033,.003*open,z+.0016,iris);
+    disc(.0019,.0023*open,z+.0019,dark);
+   }
+   const left=point(-sign*.010,.008,brow+.002),top=point(sign*.003,.012,brow+.003);
+   const mid=point(sign*.002,.009,brow+.003),right=point(sign*.012,.008,brow+.002);
+   triangle(left,top,mid,dark);triangle(mid,top,right,dark);
+  }
+  return v;
+ }
+ // Rotate the rig around anatomical pivots. Never mutate the shared idle palette.
+ function lifePose(model,base,time,gait,seated=false){
+  const rig=model.arms;
+  if(!rig?.chest||!rig.head)return base;
+  const p=new Float32Array(base);
+  function turn(j,angle,yaw=false){
+   const pivot=palettePoint(p,j.id,j.origin),c=Math.cos(angle),s=Math.sin(angle);
+   rotateSubtree(p,j.children,pivot,yaw?[c,0,s,0,1,0,-s,0,c]:[1,0,0,0,c,-s,0,s,c]);
+  }
+  const breath=Math.sin(time*1.52),rest=1-gait;
+  turn(rig.chest,.014*breath*rest+(seated?.12:.044*gait));
+  turn(rig.head,.12*rest*Math.sin(time*.81)*Math.cos(time*.33),true);
+  turn(rig.head,.016*Math.sin(time*1.55)-.03*gait);
+  if(seated)for(const leg of rig.legs){
+   if(!leg.hip||!leg.knee)continue;
+   turn(leg.hip,-1.49);
+   turn(leg.knee,1.42);
+  }
+  return p;
+ }
  function actionPose(model,palette,action,amount){
-  if(!['photo','umbrella'].includes(action)||amount<=.001||!model.arms?.L||!model.arms?.R)return {palette,grip:null};
+  if(!['photo','umbrella','door','desk'].includes(action)||amount<=.001||!model.arms?.L||!model.arms?.R)return {palette,grip:null};
   const p=new Float32Array(palette),hands=[];
-  const sides=action==='photo'?['L','R']:['R'];
+  const sides=action==='photo'||action==='desk'?['L','R']:['R'];
   for(const side of sides){
    const arm=model.arms[side],j=[arm.upper,arm.lower,arm.wrist];
    const points=j.map((id,i)=>palettePoint(p,id,arm.origins[i])),[S,E,W]=points;
    const a=Math.hypot(...sub(E,S)),b=Math.hypot(...sub(W,E));if(a<.03||b<.03)return {palette,grip:null};
-   const sign=S[0]>=0?1:-1,desired=action==='photo'?[sign*.045,S[1]+.045,S[2]+.16]:[S[0]*.85,S[1]-.12,S[2]+.12];
+   const sign=S[0]>=0?1:-1,desired=action==='door'?[sign*.12,S[1]-.12,S[2]+.27]:action==='desk'?[sign*.105,S[1]-.143,S[2]+.205]:action==='photo'?[sign*.045,S[1]+.045,S[2]+.16]:[S[0]*.85,S[1]-.12,S[2]+.12];
    const target=blend3(W,desired,amount),delta=sub(target,S),u=unit(delta);
    const len=Math.max(Math.abs(a-b)+1e-5,Math.min(a+b-1e-5,Math.hypot(...delta)));
-   const oldPole=sub(sub(E,S),mul(u,dot(sub(E,S),u))),preferred=[sign*.65,-1,-.15];
+   const oldPole=sub(sub(E,S),mul(u,dot(sub(E,S),u))),preferred=action==='desk'?[sign*.16,-1,-.40]:[sign*.65,-1,-.15];
    const pole=blend3(unit(oldPole),unit(preferred),amount);
    const v=unit(sub(pole,mul(u,dot(pole,u)))),along=(a*a-b*b+len*len)/(2*len);
    const elbow=add(S,add(mul(u,along),mul(v,Math.sqrt(Math.max(0,a*a-along*along)))));
@@ -360,5 +460,5 @@ const SofiaActorAssets=(()=>{
   };
  }
  const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- return Object.freeze({create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,actionPose,appearance,registry,limits});
+ return Object.freeze({create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,actionPose,appearance,registry,limits});
 })();

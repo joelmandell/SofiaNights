@@ -626,3 +626,5 @@ body.first-person #traffic-overlay,body.clean #traffic-overlay{display:none}
 .stop-inspector div+div{margin-top:5px}
 .tram-stop small{display:block;color:#dbd1e8;font-size:11px}
 .tram-stop strong{color:#fff4db}
+#walk-door{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);white-space:nowrap;min-height:44px;background:#ffdb91;color:#302416;border:1px solid #fff0bc;border-radius:14px;padding:8px 18px;font-weight:700}
+@media(max-height:540px){#walk-door{position:static;transform:none;grid-column:1/-1;white-space:normal}}

@@ -1432,6 +1432,7 @@ const UI = {
       this.refreshFirstPerson();
     };
     $('#walk-view-exit').textContent=T('walk_exit');
+    $('#walk-door').onclick=()=>SofiaWalk.room?SofiaWalk.leaveRoom():SofiaWalk.enterRoom();
     $('#walk-view-exit').onclick=()=>this.exitFirstPerson();
     $('#walk-view-hint').textContent=T('walk_hint');
     this.refreshWalkDestinations();
@@ -1558,10 +1559,13 @@ const UI = {
     const deg=(Math.round(p.heading*180/Math.PI)+360)%360;
     const source=p.follow&&p.source!=='manual'&&performance.now()-p.sensorTime<3000?T('walk_heading_sensor'):T('walk_heading_manual');
     const reasonKey=(p.blockedReason||'obstacle').replace(/-/g,'_');const reason=p.blocked?T('walk_blocked_'+reasonKey):'';const status=source+' · '+deg+'°'+(p.blocked?' · '+T('walk_blocked')+' ('+reason+')':'');
-    const street=StreetGeometry.namedStreet(p.x,p.y)||'';
+    const room=SofiaWalk.room,entry=room?.entry||SofiaWalk.entrance,door=$('#walk-door');
+    door.hidden=!entry;
+    if(entry)door.textContent=T(room?'walk_leave':'walk_enter')+' · '+BUILDINGS[entry.b.type].name[LANG];
+    const street=room?'':StreetGeometry.namedStreet(p.x,p.y)||'';
     const streetEl=$('#walk-view-street');if(streetEl.textContent!==street)streetEl.textContent=street;streetEl.hidden=!street;
     const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;
-    const routeEl=$('#walk-view-route'),nav=p.navigation;
+    const routeEl=$('#walk-view-route'),nav=room?null:p.navigation;
     if(!nav){routeEl.hidden=true;routeEl.textContent='';}
     else{
       const place=PLACES.find(q=>q.id===nav.id);

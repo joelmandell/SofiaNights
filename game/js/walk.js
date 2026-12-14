@@ -34,6 +34,36 @@ const WalkCamera = (() => {
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false;
     let worldRevision=null,recoveryFailed=false;
     let destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
+    // Interior coordinates stay local. Traffic, map navigation and recovery
+    // retain the actual pavement position outside the selected entrance.
+    let room=null;
+    function leaveRoom(){
+      if(!room)return false;
+      const saved=room;
+      room=null;heading=target=saved.heading;pitch=saved.pitch;offset=saved.offset;
+      move=pending=speed=bob=0;blocked=false;blockedReason='';
+      const safe=recoveryPoint();
+      if(!safe){recoveryFailed=true;return false;}
+      x=safe.x;y=safe.y;
+      return true;
+    }
+    function enterRoom(){
+      if(!active||room||crossing||!terrainPass(x,y)||!pass(x,y))return false;
+      const e=world.entranceAt?.(x,y);
+      if(!e)return false;
+      room={entry:e,heading,pitch,offset,x:0,y:.75,age:0};
+      move=pending=speed=bob=0;blocked=false;blockedReason='';
+      return true;
+    }
+    function roomStep(dx,dy){
+      const a=room.x+dx,b=room.y+dy,r=WorldScale.walkingRadius;
+      const style=room.entry.style;
+      if(Math.abs(a)>.68-r||Math.abs(b)>.94-r)return false;
+      if(style==='security'&&a<-.10+r&&b<-.10+r)return false;
+      if(style==='bakery'&&b<-.31+r)return false;
+      if(style==='notice'&&a>.50-r&&Math.abs(b)<.51+r)return false;
+      room.x=a;room.y=b;return true;
+    }
     function reason(a,b,vehicle=true){
       if(!world||!Number.isFinite(a)||!Number.isFinite(b))return 'boundary';
       const r=WorldScale.walkingRadius;
@@ -158,6 +188,9 @@ const WalkCamera = (() => {
         for(let i=0;i<n;i++){
           const px=a+Math.sin(i*2*Math.PI/n)*radius,py=b+Math.cos(i*2*Math.PI/n)*radius;
           if(!pass(px,py)||world.onCarriageway&&world.onCarriageway(px,py)||world.onTrack&&world.onTrack(px,py))continue;
+          // Keep an explicitly selected doorway in reach instead of scoring
+          // its safe approach as too close to the facade.
+          if(radius===0&&world.entranceAt?.(px,py))return {x:px,y:py};
           const f=world.frontage?world.frontage(px,py):null;
           const buildingGap=world.spawnClearance?world.spawnClearance(px,py):Infinity;
           const facadePenalty=Number.isFinite(buildingGap)?Math.max(0,.6-buildingGap)*2:0;
@@ -171,15 +204,20 @@ const WalkCamera = (() => {
     return {
       start(w,a,b,initial=0){
         if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
+        room=null;
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
         x=q.x;y=q.y;
-        const safeHeading=world.openHeading?.(x,y,wrap(initial));
+        const door=world.entranceAt?.(x,y);
+        const safeHeading=door?Math.atan2(door.x-x,y-door.y):world.openHeading?.(x,y,wrap(initial));
         heading=target=Number.isFinite(safeHeading)?wrap(safeHeading):wrap(initial);pitch=.05;raw=null;offset=0;
         pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
         destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
-      stop(){clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
+      enterRoom,leaveRoom,
+      get room(){return room;},
+      get entrance(){return active&&!room&&!crossing&&terrainPass(x,y)?world.entranceAt?.(x,y):null;},
+      stop(){room=null;clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
       navigateTo(target){
         if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
         destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
@@ -225,7 +263,12 @@ const WalkCamera = (() => {
         // small collision checked samples, and long background stalls remain
         // discarded rather than replayed.
         dt=Math.min(.25,dt);
-        recoverAfterWorldChange();
+        if(room&&!world.entranceValid?.(room.entry))leaveRoom();
+        if(room){
+          const before=room.age;room.age+=dt;
+          if(room.age<.42)return;
+          if(before<.42){heading=target=0;pitch=.07;if(raw!==null)offset=-raw;}
+        }else recoverAfterWorldChange();
         if(recoveryFailed)return;
         // A stopped sensor must not remain reported as the active heading
         // source. Keep the last camera direction, then let touch look take
@@ -250,6 +293,11 @@ const WalkCamera = (() => {
           for(let i=0;i<samples;i++){
             if(crossingCompleted)break;
             let dx=Math.sin(heading)*step,dy=-Math.cos(heading)*step;
+            if(room){
+              if(!roomStep(dx,dy)){blocked=true;blockedReason='obstacle';speed=pending=0;break;}
+              phase+=Math.abs(step)*Math.PI*2/STRIDE;
+              continue;
+            }
             const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step),Math.abs(step),step<0);
             if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';speed=0;pending=0;break;}
             if(route){
@@ -274,7 +322,7 @@ const WalkCamera = (() => {
         }
         const desiredBob=reducedMotion||blocked||Math.abs(s)<1e-6?0:Math.sin(phase)*.007;
         bob+=(desiredBob-bob)*(1-Math.exp(-dt*15));
-        updateWalkRoute();
+        if(!room)updateWalkRoute();
       },
       get active(){return active;},
       get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}

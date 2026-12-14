@@ -45,6 +45,7 @@ const Sofia3D = (() => {
   const cameraFar=()=>firstPerson()?110:CAM_FAR;
   let overview=null;
   const camEye = () => {
+    if(indoor())return [SofiaWalk.room.x,SofiaWalk.pose.height,SofiaWalk.room.y];
     if(firstPerson()){const p=SofiaWalk.pose;return [p.x,p.height,p.y];}
     const cp = Math.cos(cam.pitch);
     return [cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
@@ -393,6 +394,25 @@ const Sofia3D = (() => {
         vec3 snowC = mix(vec3(.94, .96, 1.0), vec3(.30, .36, .52), uNight) * (0.66 + 0.34 * sh);
         snowC *= 1.0 + (g - .5) * .07;
         c = mix(c, snowC, cover);
+      }
+      // Indoor material response is independent of outdoor light and rain.
+      if(uActor>2.5){
+        float wallGap=min(.685-abs(vPos.x),.945-abs(vPos.z));
+        float corner=1.0-smoothstep(.0,.13,max(0.,wallGap));
+        float low=1.0-smoothstep(.0,.12,vPos.y);
+        vec2 uv=vec2(dot(vPos.xz,vec2(.74,.67)),vPos.y+vPos.z*.27);
+        float grain=texture2D(uStone,uv*3.1).a-.625;
+        float timber=texture2D(uStone,uv*vec2(4.,.23)).a-.625;
+        float pool=1.-smoothstep(.0,.65,length(vec2(vPos.x,mod(vPos.z+.305,.61)-.305)));
+        c=vCol*(.79+.41*pool+.29*grain+.31*timber)*(1.-.48*corner*low);
+        c+=vec3(1.,.89,.68)*em*.84;
+      }else if(uActor>1.5){
+        // Soft wrap at the light terminator and a warm bounce on exposed skin.
+        float skin=smoothstep(.025,.105,vCol.r-vCol.b)*step(vCol.g,vCol.r);
+        float wrap=clamp(.45-.55*dot(n,uSun),0.,1.);
+        c+=vCol*wrap*vec3(.39,.30,.24)*(1.-uNight);
+        c+=skin*vec3(.106,.044,.024)*(wrap+.18)*(1.-uNight*.85);
+        c+=vec3(.095,.106,.12)*rim*(1.-skin*.57);
       }
       float fog = clamp((rangeToEye - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
       // Aerial perspective builds gradually beyond the street frontage.
@@ -869,6 +889,7 @@ const Sofia3D = (() => {
     else SofiaWalk.update(dt);
     const p=SofiaWalk.pose,cp=Math.cos(p.pitch);
     cam.tx=p.x+Math.sin(p.heading)*cp;cam.tz=p.y-Math.cos(p.heading)*cp;
+    if(indoor()){cam.tx=SofiaWalk.room.x+Math.sin(p.heading)*cp;cam.tz=SofiaWalk.room.y-Math.cos(p.heading)*cp;}
     cam.ty=p.height-Math.sin(p.pitch);cam.yaw=-p.heading;cam.pitch=p.pitch;
     cam.dist=28;cam.persp=true;
   }
@@ -900,6 +921,24 @@ const Sofia3D = (() => {
       walkable(a,b){
         if(!renderer.walkable(a,b))return false;
         return !(game.rival&&game.rival.buildings.some(q=>a>=q.x&&a<q.x+(q.w||1)&&b>=q.y&&b<q.y+(q.h||1)));
+      },
+      entranceValid(e){
+        const q=game.buildings.includes(e.b)&&renderer.entranceOf(e.b);
+        return q&&q.x===e.x&&q.y===e.y;
+      },
+      entranceAt(x,y){
+        for(const b of game.buildings){
+          if(x<b.x-.75||y<b.y-.75||x>b.x+b.w+.75||y>b.y+b.h+.75)continue;
+          const e=renderer.entranceOf(b);
+          if(!e||Math.hypot(x-e.ax,y-e.ay)>.55||(x-e.x)*e.ux+(y-e.y)*e.uy<=0)continue;
+          let valid=true;
+          for(let i=1;i<=8;i++){
+            const a=lerp(x,e.ax,i/8),z=lerp(y,e.ay,i/8);
+            if(!routeClear(a,z)||renderer.onCarriageway(a,z)||renderer.onTrack(a,z)||renderer.vehicleAt(a,z,WorldScale.walkingRadius)){valid=false;break;}
+          }
+          if(valid)return e;
+        }
+        return null;
       },
       walkableDisc:clearDisc,
       spawnClearance(a,b){
@@ -3553,12 +3592,18 @@ const Sofia3D = (() => {
         const scale=PED_S*.96*(p.hgt||1);
         if(model.skinned){
           const short=d.coat&&WorldScale.shortStride(SofiaActorAssets.registry.pedestrianEntry(p.seed,'winter')?.id);
-          const palette=SofiaActorAssets.skinPalette(model,short?SofiaPedRig.frames(p.coatPhase??p.ph):phase,gait);
+          const basePose=SofiaActorAssets.skinPalette(model,short?SofiaPedRig.frames(p.coatPhase??p.ph):phase,gait);
+          const palette=SofiaActorAssets.lifePose(model,basePose,game.vt+13*(p.seed||0),gait);
           const photo=p.photoBlend??(p.photo>0?1:0),umbrella=p.umbrellaBlend??(d.umbrella?1:0);
-          const action=photo>.03?'photo':umbrella>.03?'umbrella':null,amount=action==='photo'?photo:umbrella;
+          const action=p.reach>.03?'door':photo>.03?'photo':umbrella>.03?'umbrella':null,amount=action==='door'?p.reach:action==='photo'?photo:umbrella;
           const pose=action?SofiaActorAssets.actionPose(model,palette,action,amount):{palette,grip:null};
           if(action&&pose.grip){pedStats.actionSkinnedActors=(pedStats.actionSkinnedActors||0)+1;
-            if(amount>.55)importedAccessory(p,scale,action,pose.grip,opacity,distance);}
+            if(action!=='door'&&amount>.55)importedAccessory(p,scale,action,pose.grip,opacity,distance);}
+          if(distance<2&&opacity>=.999&&pedStats.importedTriangles+68<=SofiaPedRig.importBudget.triangles){
+            const face=SofiaActorAssets.faceFrame(model,pose.palette,game.vt+7*p.seed);
+            pedStats.importedTriangles+=face.length/30;
+            emitFace(face,p.x,walkerBase(p),p.y,scale,Math.atan2(p.fx||0,p.fy??1));
+          }
           return {skinModel:model,palette:pose.palette,scale};
         }
         if(gait<.001)return {a:model.idle,b:model.idle,idle:model.idle,t:0,gait:0,scale};
@@ -3613,6 +3658,14 @@ const Sofia3D = (() => {
       origin:[p.x,walkerBase(p),p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
     return true;
   }
+  function emitFace(v,x,y,z,scale,yaw){
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    for(let i=0;i<v.length;i+=10){
+      out.push(x+scale*(v[i]*c+v[i+2]*s),y+scale*v[i+1],z+scale*(v[i+2]*c-v[i]*s),
+        v[i+3]*c+v[i+5]*s,v[i+4],v[i+5]*c-v[i+3]*s,v[i+6],v[i+7],v[i+8],0);
+    }
+  }
+
   function importedAccessory(p,scale,action,grip,opacity=1,distance=0){
     const previousOut=out;if(opacity<.999)out=fadeV;
     const target=out,fadeStart=target.length;
@@ -3643,7 +3696,7 @@ const Sofia3D = (() => {
   }
   function drawGpuSkins(setUniforms,only=null,alpha=1){
     if(!pedSkinProg||!gpuSkins.length)return;
-    const l=pedSkinLoc;gl.useProgram(pedSkinProg);setUniforms(l);gl.uniform1f(l.bump,0);gl.uniform1f(l.actor,1);if(l.alpha)gl.uniform1f(l.alpha,alpha);
+    const l=pedSkinLoc;gl.useProgram(pedSkinProg);setUniforms(l);gl.uniform1f(l.bump,0);gl.uniform1f(l.actor,2);if(l.alpha)gl.uniform1f(l.alpha,alpha);
     const attr=(buffer,loc,n,type,stride,offset)=>{gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,type,false,stride,offset);};
     for(const p of (only?[only]:gpuSkins)){
       if(!only&&p.opacity<.999)continue;
@@ -5127,6 +5180,165 @@ const Sofia3D = (() => {
     }
   }
 
+  function indoor(){return firstPerson()&&SofiaWalk.room?.age>=.42;}
+  function entranceMotion(){
+    const doors=new Map(),people=new Map();
+    function opening(e,v){doors.set(e.b,{e,v:Math.max(v,doors.get(e.b)?.v||0)});}
+    for(const guest of renderer.peds){
+      const trip=guest.doorTrip;
+      if(!trip||guest.state!=='inside'||guest.gone||guest.dest!==trip.e.b)continue;
+      const {e,x,y,duration}=trip,elapsed=game.vt-trip.start;
+      if(elapsed<0||elapsed>duration+.38||!game.buildings.includes(e.b)||Math.hypot(x-guest.x,y-guest.y)>.35)continue;
+      const length=Math.hypot(e.x-x,e.y-y);
+      const touch=clamp(1-.12/length,0,.94),walk=duration-.32;
+      const atHandle=walk*touch;
+      const progress=clamp((elapsed-clamp(elapsed-atHandle,0,.32))/walk,0,1);
+      const distance=length*progress;
+      if(elapsed>=atHandle)opening(e,Math.min(1,(elapsed-atHandle)/.32,(duration+.38-elapsed)/.38));
+      if(progress<1){
+        const ph=WorldScale.pedestrianWalkPhase(distance,guest.hgt||1);
+        people.set(guest,{...guest,state:'walk',x:lerp(x,e.x,progress),y:lerp(y,e.y,progress),
+          fx:-e.ux,fy:-e.uy,ph:guest.ph+ph,
+          coatPhase:(guest.coatPhase??guest.ph)+WorldScale.pedestrianWalkPhase(distance,guest.hgt||1,true),
+          gait:clamp((Math.abs(elapsed-atHandle-.16)-.10)*8,0,1),
+          reach:Math.max(0,1-Math.abs(elapsed-atHandle-.08)/.25),doorOpacity:Math.min(1,(1-progress)*5)});
+      }
+    }
+    const room=firstPerson()&&SofiaWalk.room;
+    if(room)opening(room.entry,Math.min(1,room.age/.36));
+    for(const {e,v} of doors.values()){
+      const {x,y,ux,uy}=e,a=v*v*(3-2*v)*1.48;
+      const dx=uy*Math.cos(a)-ux*Math.sin(a),dz=-ux*Math.cos(a)-uy*Math.sin(a);
+      const hx=x+.075*uy,hy=y-.075*ux;
+      obox(x,y,uy,-ux,.076,.003,.025,.298,rgb('#241c19'));
+      obox(x+.005*ux,y+.005*uy,uy,-ux,.064,.002,.033,.279,rgb('#704a2b'),.22);
+      const leaf=(t,w,b,h,c,offset=0)=>obox(hx-t*dx-offset*dz,hy-t*dz+offset*dx,dx,dz,w,.005,b,h,rgb(c));
+      leaf(.075,.075,.028,.298,'#49362d');
+      leaf(.075,.061,.118,.282,'#294356',.006);
+      leaf(.132,.006,.132,.178,'#d7ad64',.014);
+    }
+    return people;
+  }
+
+  function hallway(room){
+    const type=room.entry.style,bakery=type==='bakery',guard=type==='security';
+    const wood=bakery?'#884927':'#654331',metal='#263339',brass='#cd9951';
+    const block=(x,z,w,d,y,h,c,em=0)=>box(x-w/2,z-d/2,x+w/2,z+d/2,y,y+h,rgb(c),false,em);
+    const panel=(x,z,w,d,h,c,em=0)=>quad([x-w/2,h,z-d/2],[x+w/2,h,z-d/2],[x+w/2,h,z+d/2],[x-w/2,h,z+d/2],[0,-1,0],rgb(c),em);
+    const wall=bakery?'#f4d5a5':'#e4d9c6',lower=bakery?'#994b34':'#42605e';
+    block(0,0,1.44,2,-.035,.035,'#595651');
+    for(let i=-4;i<=4;i++)for(let j=-6;j<=6;j++)
+      block(i*.16,j*.16,.158,.158,0,.002,(i+j)%2?'#bdb3a3':'#d6cdbb');
+    for(const s of [-1,1]){
+      for(const [y,h,c] of [[0,.176,lower],[.176,.31,wall],[0,.028,wood],[.171,.014,wood],[.44,.036,'#faf0db']]){
+        const trim=h<.05?.019:0;
+        block(s*(.71-trim),0,.05,1.96,y,h,c);
+        block(0,s*(.97-trim),1.39,.05,y,h,c);
+      }
+      for(let i=-5;i<=5;i++)block(s*.681,i*.16,.012,.008,.03,.14,wood);
+      for(let i=-4;i<=4;i++)block(i*.16,s*.94,.008,.012,.03,.14,wood);
+    }
+    panel(0,0,1.5,2,.47,'#d6ccba');
+    for(let i=-1;i<=1;i++){
+      panel(0,i*.61,.41,.122,.465,metal);
+      panel(0,i*.61,.386,.106,.461,'#ffefcc',1.25);
+      panel(0,i*.61,.007,.11,.46,metal);
+    }
+    function door(x,z){
+      const s=Math.sign(z);
+      block(x,z,.264,.04,0,.349,wood);
+      block(x,z-s*.022,.224,.016,0,.33,'#955f3d');
+      for(const y of [.037,.18]){
+        block(x,z-s*.035,.18,.012,y,.113,'#633b26');
+        block(x,z-s*.043,.164,.009,y+.009,.095,'#ae7750');
+      }
+      block(x+.077,z-s*.054,.048,.019,.153,.008,brass);
+      block(x,z-s*.04,.085,.009,.305,.017,brass);
+    }
+    door(0,.914);
+    if(!bakery)door(.23,-.914);
+    // Cork, folded notices, pins and typeset lines.
+    const bx=guard?-.35:.36,bz=guard?-.905:-.88;
+    function board(x,z){
+      block(x,z,.47,.03,.14,.245,wood);
+      block(x,z+.019,.446,.01,.151,.222,'#af7647');
+      for(let i=0;i<5;i++){
+        const px=x-.166+i*.081,py=.18+(i*7%5)*.014;
+        block(px,z+.027,.073,.004,py,.117,i%2?'#ffebae':'#f5f0e2');
+        for(let j=0;j<7;j++)block(px,z+.030,.054-(j*i%4)*.005,.002,py+.089-j*.011,j?.002:.005,j?metal:'#973a2b');
+        sphere(px,py+.108,z+.034,.004,rgb('#a82620'),6,4);
+      }
+    }
+    if(!bakery)board(guard?bx:-.244,bz);
+    if(type==='notice'){
+      block(.595,0,.134,.94,.11,.032,wood);
+      for(const z of [-.4,.4])block(.595,z,.105,.045,.002,.108,metal);
+      for(let i=0;i<3;i++)block(.58+i*.04,0,.003,.94,.142,.002,metal);
+    }
+    if(guard||bakery){
+      const x=guard?-.38:0,z=guard?-.22:-.44,w=guard?.544:1.24;
+      block(x,z+.06,w,.10,.004,.145,wood);
+      for(let i=0;i<Math.floor(w/.041);i++)block(x-w/2+.022+i*.041,z+.114,.032,.009,.014,.126,'#a16a42');
+      block(x,z,w+.016,.24,.149,.019,'#393536');
+      block(x,z+.122,w,.006,.151,.006,brass);
+      if(guard){
+        block(x,-.43,.155,.15,.092,.024,metal);
+        block(x,-.50,.16,.025,.09,.15,metal);
+        block(x,-.322,.142,.054,.168,.008,metal);
+        for(let i=0;i<11;i++)for(let j=0;j<4;j++)block(x-.06+i*.012,-.340+j*.012,.009,.009,.176,.003,'#718283');
+        cylinder(x,-.43,.002,.096,.019,10,rgb(metal));
+        const person=SofiaActorAssets.registry.pedestrian(0,'summer');
+        if(person?.skinned){
+          const pose=SofiaActorAssets.lifePose(person,person.palettes.idle,game.vt,0,true);
+          const arms=SofiaActorAssets.actionPose(person,pose,'desk',1);
+          emitFace(SofiaActorAssets.faceFrame(person,arms.palette,game.vt),x,-.061,-.429,.35,0);
+          const v=SofiaActorAssets.skinWithPalette(person,arms.palette);
+          for(let i=0;i<v.length;i+=10){
+            const uniform=v[i+1]>.51&&v[i+1]<.81;
+            out.push(x+v[i]*.35,-.061+v[i+1]*.35,-.429+v[i+2]*.34,v[i+3],v[i+4],v[i+5],
+              uniform?.091:v[i+6],uniform?.16:v[i+7],uniform?.254:v[i+8],.032);
+          }
+        }
+        for(const s of [-1,1]){
+          const mx=x+s*.187;
+          block(mx,z,.028,.044,.168,.042,metal);
+          block(mx,z,.137,.018,.193,.085,metal);
+          block(mx,z+.011,.123,.007,.201,.07,'#234859',.06);
+          for(let j=0;j<4;j++){
+            const cx=mx+(j%2-.5)*.058,cy=.205+Math.floor(j/2)*.032;
+            block(cx,z+.016,.054,.004,cy,.028,j%2?'#537488':'#386457',.15);
+            block(cx,z+.019,.018,.003,cy+.003,.021,metal);
+            block(cx+.016,z+.019,.007,.003,cy+.003,.021,'#a8b7b2');
+            block(cx-.015,z+.019,.011,.003,cy+.023,.002,'#b3fbef',.34);
+          }
+          block(mx+.042,z+.02,.006,.003,.196,.003,'#69ff99',.7);
+        }
+      }else{
+        for(let i=-3;i<=3;i++){
+          const px=i*.162;
+          block(px,z,.146,.15,.17,.009,'#b3a79a');
+          for(const j of [-1,1])for(const k of [-1,1]){
+            const a=px+j*.033,b=z+k*.034;
+            cylinder(a,b,.18,.198,.03,14,rgb('#c3772a'));
+            for(let f=0;f<3;f++)cylinder(a+.002*f,b,.198+f*.002,.2+f*.002,.028-f*.008,14,rgb(f%2?'#e49539':'#ffd072'));
+          }
+          block(px,z+.093,.064,.004,.173,.024,'#fff2cd');
+          for(let j=0;j<3;j++)block(px,z+.096,.049-j*.008,.002,.19-j*.005,.002,metal);
+        }
+        for(const s of [-1,1])block(s*.60,z+.10,.012,.014,.167,.123,brass);
+        block(0,z+.10,1.21,.018,.29,.012,wood);
+        for(let i=0;i<3;i++)block(0,-.897,1.15,.095,.124+i*.096,.017,wood);
+        for(let i=-6;i<=6;i++)for(let j=0;j<3;j++)
+          {
+            const start=out.length;
+            sphere(i*.081,.158+j*.096,-.89,.032,rgb(i%2?'#bf722d':'#e79844'),10,6);
+            for(let k=start+1;k<out.length;k+=10)out[k]=.158+j*.096+(out[k]-.158-j*.096)*.54;
+            for(let f=-1;f<=1;f++)block(i*.081+f*.012,-.871,.003,.013,.168+j*.096,.003,'#ffd891');
+          }
+      }
+    }
+  }
+
   function actors() {
     dynV.length = 0;
     fadeV.length=0;fadeItems.length=0;
@@ -5134,7 +5346,11 @@ const Sofia3D = (() => {
     pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
     if (!renderer) return;
     out = dynV;
-    {
+    if(indoor()){
+      trafficShade.length=0;decalV.length=0;
+      hallway(SofiaWalk.room);
+    }else{
+      const entering=entranceMotion();
       /* Every walker in reach is the jointed body, cached per pose; past that
          the same figure is drawn in instanced boxes, which is the same
          silhouette at the size it is drawn. */
@@ -5143,18 +5359,21 @@ const Sofia3D = (() => {
       const visible=[];
       for (const p of renderer.peds) {
         const stairs=p.stationTrip&&meshPed(p)&&stairDepth(p)<1;
-        if ((p.state === 'inside'&&!stairs) || p.state === 'dormant' || p.gone || p.boarding) continue;
-        if(sprites&&!meshPed(p))continue;
+        if ((p.state === 'inside'&&!stairs&&!entering.has(p)) || p.state === 'dormant' || p.gone || p.boarding) continue;
+        collect(entering.get(p)||p);
+      }
+      function collect(p){
+        if(sprites&&!meshPed(p)&&!p.doorOpacity)return;
         const distance=Math.hypot(p.x-cam.tx,p.y-cam.tz);
         if(firstPerson()){
           const q=SofiaWalk.pose,dx=p.x-q.x,dy=p.y-q.y;
-          if(distance>32||(distance>2&&dx*Math.sin(q.heading)-dy*Math.cos(q.heading)<-.8))continue;
+          if(distance>32||(distance>2&&dx*Math.sin(q.heading)-dy*Math.cos(q.heading)<-.8))return;
         }
         const opacity=firstPerson()?pedestrianRenderCoverage(p,SofiaWalk.pose.x,SofiaWalk.pose.y):1;
-        if(opacity<=0)continue;
+        if(opacity<=0)return;
         const lod=SofiaPedRig.detail(distance,pedLods.get(p));pedLods.set(p,lod);
         pedStats[lod]++;
-        visible.push({p,distance,lod,opacity});
+        visible.push({p,distance,lod,opacity:opacity*(p.doorOpacity??1)});
       }
       const selected=SofiaPedRig.selectImports(visible);
       visible.sort((a,b)=>a.distance-b.distance);
@@ -5179,10 +5398,12 @@ const Sofia3D = (() => {
     }
     pedStats.meshVertices=pedN/10;pedStats.gpuActors=gpuPeds.length+gpuSkins.length;pedStats.gpuVertices=gpuPeds.reduce((n,p)=>n+p.n,0)+gpuSkins.reduce((n,p)=>n+p.n,0);
     if(pedGpuCache){const s=pedGpuCache.stats();pedStats.gpuBytes=s.bytes;pedStats.gpuUploads=s.uploads;}
-    graphTraffic();
-    signals();
-    parkingMarks();
-    streetSigns();
+    if(!indoor()){
+      graphTraffic();
+      signals();
+      parkingMarks();
+      streetSigns();
+    }
     out = null;
     if (!dbuf) dbuf = gl.createBuffer();
     if (pedN) {
@@ -5496,6 +5717,7 @@ const Sofia3D = (() => {
     }catch(e){if(buf)gl.deleteBuffer(buf);if(pr)gl.deleteProgram(pr);rainRibbonFailed=true;return false;}
   }
   function drawRainRibbons(mvp){
+    if(indoor())return;
     const kind=(game&&game.weather)||'clear';
     const atmosphere=game&&game.environment&&game.environment.atmosphere||{};
     const rain=Number.isFinite(atmosphere.rain)?clamp(atmosphere.rain,0,1):(kind==='rain'?1:0);
@@ -5950,7 +6172,7 @@ const Sofia3D = (() => {
     /* the street first: the shadow pass draws it too */
     instN = 0; instOffA.length = 0; instSizeA.length = 0; instTintA.length = 0; instYawA.length = 0;
     actors();
-    if (ext) {
+    if (ext&&!indoor()) {
       let i = 0;
       for (const p of renderer.peds) {
         if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
@@ -5980,7 +6202,7 @@ const Sofia3D = (() => {
         instBox(x1 - .05, 1.12, z0, x1, 1.17, z1, col);
       }
     }
-    if ((shadowFrame++ & 1) === 0) shadowPass();
+    if (!indoor()&&(shadowFrame++ & 1) === 0) shadowPass();
 
     /* the sky: a shader that paints the gradient, the sun, the clouds and the
        stars from the same clock the city is lit by */
@@ -6040,18 +6262,25 @@ const Sofia3D = (() => {
     gl.activeTexture(gl.TEXTURE0);
     };
     gl.useProgram(prog);setActorUniforms(loc);
-    drawCity(eye);
+    if(!indoor())drawCity(eye);
+    else{
+      gl.uniform3f(loc.sky,.79,.68,.57);
+      gl.uniform3f(loc.ground,.41,.38,.35);
+      gl.uniform3f(loc.sunCol,.36,.33,.31);
+      gl.uniform3f(loc.sun,-.4,.8,.44);
+      gl.uniform1f(loc.snow,0);gl.uniform1f(loc.wet,0);gl.uniform1f(loc.night,0);
+    }
     /* the people and the cars of the street are painted, not built: a brick
        course wrapped round a coat reads as stripes */
     if (loc.bump) gl.uniform1f(loc.bump, 0);
-    if (loc.actor) gl.uniform1f(loc.actor, 1);
+    if (loc.actor) gl.uniform1f(loc.actor, indoor()?3:1);
     bind(dbuf, dynV.length);
-    if (pedN) bind(pedVBO, pedN);
+    if (pedN){gl.uniform1f(loc.actor,2);bind(pedVBO, pedN);}
     if (loc.actor) gl.uniform1f(loc.actor, 0);
     drawGpuPeds(setActorUniforms);
     drawGpuSkins(setActorUniforms);
     drawInstanced(mvp, sk);
-    shopSigns();
+    if(!indoor())shopSigns();
     drawDecals(mvp);
     drawPedSprites(mvp);
     drawVehicleSprites(mvp);

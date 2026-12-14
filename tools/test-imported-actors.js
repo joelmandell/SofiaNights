@@ -87,8 +87,15 @@ async function run(){
     for(let i=1;i<walk.length;i+=10)min=Math.min(min,walk[i]);
     for(let i=0;i<pose.length;i++)error=Math.max(error,Math.abs(pose[i]-walk[i]+(i%10===1?min:0)));
     assert(error<1e-4,'grounded palette CPU path differs from reference '+error);
-    for(const action of ['photo','umbrella']){
-     const idle=A.skinPalette(model,{a:0,b:1,t:0},0),p=A.actionPose(model,idle,action,1);
+    const original=model.palettes.idle.slice();
+    const breathing=A.lifePose(model,model.palettes.idle,1.3,0);
+    assert(breathing.every(Number.isFinite)&&breathing.some((x,i)=>Math.abs(x-original[i])>.001));
+    const face=A.faceFrame(model,breathing,1);
+    assert(face.length===68*30&&face.every(Number.isFinite),'missing face fit '+item.id);
+    assert(A.faceFrame(model,breathing,2.08).length<face.length,'blink missing');
+    assert.deepEqual(model.palettes.idle,original,'life pose mutated the cached palette');
+    for(const action of ['photo','umbrella','desk','door']){
+     const idle=A.lifePose(model,model.palettes.idle,1.3,0,action==='desk'),p=A.actionPose(model,idle,action,1);
      assert(p.grip&&p.grip.every(Number.isFinite)&&p.palette.every(Number.isFinite),'missing weighted action grip '+item.id);
      const v=A.skinWithPalette(model,p.palette);assert(v.every(Number.isFinite));
      let changed=0;for(let i=0;i<idle.length;i++)changed+=Math.abs(idle[i]-p.palette[i]);assert(changed>.01);
