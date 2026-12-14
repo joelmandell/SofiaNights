@@ -1,6 +1,6 @@
 # Sound credits
 
-SofiaNights plays ten recordings under CC0, CC BY and public-domain terms.
+The city playlist includes ten recordings under CC0, CC BY and public-domain terms.
 They were chosen for one thing above all: the game should sound like a good day
 out. The gloomy drones and the sad piano that shipped with 3.0 were dropped in
 3.1.1 — a city builder has no business sounding like a funeral — and two bright
@@ -22,6 +22,17 @@ minutes, faded at both ends, mixed to mono at 24 kHz and normalised to
 | Last Tram Home (`music/last-tram.ogg`) | SofiaNights | CC0 1.0 | Original lo-fi instrumental |
 
 The last three arrangements are generated offline by `tools/render-sofia-music.py` using synthesized instruments without third-party samples.
+
+## Apartment
+
+These original stereo loops use synthesized instruments at 32 kHz and −19 dBFS RMS.
+Run `tools/render-apartment-music.py` to recreate them without third-party samples.
+
+| track | artist | licence | arrangement |
+| --- | --- | --- | --- |
+| Window Seat (`music/apartment-desk.ogg`) | SofiaNights | CC0 1.0 | Lo-fi electric piano and vibraphone |
+| Under the Chestnuts (`music/apartment-jazz.ogg`) | SofiaNights | CC0 1.0 | Swing quartet with brushed drums and walking bass |
+| Balcony in May (`music/apartment-guitar.ogg`) | SofiaNights | CC0 1.0 | Fingerpicked nylon guitar in 6/8 |
 
 ## Ambience beds
 
