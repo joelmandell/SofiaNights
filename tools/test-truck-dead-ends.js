@@ -56,3 +56,39 @@ for(let i=1;i<praga.length;i++){
 }
 console.log({retained,pruned,line});
 `)(assert);
+// A tram several links ahead of the driver can occupy all of Alabin.
+// The same directed street remains usable when the track clears.
+for(const kind of ['van','sedan'])new Function('assert','kind',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===id);
+const entry=find('1268097653'),approach=find('934550597'),exit=find('1050700339');
+const run=entry.railApproach;
+assert(!g.reachesExit(entry,'sedan',true)&&g.reachesExit(entry,'sedan'));
+assert(g.reachesExit(approach,'sedan',true));
+assert(run&&run.length===8&&run.at(-1)===exit);
+assert(!approach.railPinch&&!find('20568936').railPinch);
+assert(g.reachesExit(approach,'sedan'));
+assert(run.every(e=>g.allowed(e,'sedan')&&g.allowed(e,'bus')&&g.allowed(e,'trolleybus')));
+const car=Drivers.fleet[0];
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+const line=g.entryStopLine(approach,entry,VehicleGeometry.size(kind).l);
+assert(line>=VehicleGeometry.size(kind).l*1.25);
+const start=()=>Object.assign(car,{e:approach,kind,s:approach.len-line-.01,prev:null,
+ lane:0,off:g.laneOffset(approach,0,kind).off,v:.6,speed:.6,goal:exit.b,routeEdges:[entry,find('346638996'),...run],
+ chosen:false,next:null,parking:null});
+const tram={x:23.056,y:39.426,dx:.99,dy:-.14,speed:.42,source:'sim'};
+const tick=trams=>Drivers.update(.05,{nearPeds:()=>[],networkTrams:trams});
+start();tick([tram]);
+assert.equal(car.next.sourceWayId,'157756044','driver failed to take the free side street');
+Drivers.__releaseJunction(car);
+start();car.chosen=true;car.next=entry;
+for(let i=0;i<60;i++)tick([tram]);
+assert(car.e===approach&&car.waitReason==='tram'&&!car.junctions?.size);
+for(let i=0;i<45;i++)tick([]);
+assert((car.e===entry||car.e===find('346638996')),'car failed to resume on clear tracks');
+Drivers.__releaseJunction(car);
+start();car.chosen=true;car.next=entry;car.stuck=0;
+for(let i=0;i<100;i++)tick([tram]);
+assert(car.next?.sourceWayId==='157756044'||car.e.sourceWayId==='157756044',
+ 'driver never reconsidered the turn after a tram arrived');
+`)(assert,kind);

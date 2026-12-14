@@ -75,6 +75,54 @@ const Drivers = (() => {
 
   const key = (p) => Math.round(p[0] * NODE) + ',' + Math.round(p[1] * NODE);
 
+  // Short rail crossings can use a timed gap. A long single lane with
+  // no intermediate turn needs enough space to pass an opposing tram.
+  // Keep the whole approach available to transit and avoid stranding
+  // ordinary trips halfway down an uninterrupted row of segments.
+  function markSharedRailCorridors(){
+    if(typeof RailGeometry==='undefined'||!RailGeometry.nearest)return;
+    const tram=VehicleGeometry.size('tram'),car=VehicleGeometry.size('hatch');
+    const visited=new Set();
+    for(const start of edges){
+      if(start.a.incoming.length!==0&&!start.a.junction&&!start.a.signal)continue;
+      const run=[];
+      let blocked=0;
+      for(let e=start;e&&e.one&&!e.round&&!visited.has(e);e=e.b.out[0]){
+        visited.add(e);
+        if(StreetGeometry.underground(e.road))break;
+        run.push(e);
+        const limit=tram.w+2*car.w-StreetGeometry.width(e.road)/2;
+        if(limit>0&&e.lanes===1){
+          const n=Math.ceil(e.len/.08);
+          for(let i=0;i<n;i++){
+            const s=e.len*(i+.5)/n;
+            const r=RailGeometry.nearest(e.a.x+s*e.dx,e.a.y+s*e.dy);
+            if(r&&r.d<limit&&Math.abs(r.ux*e.dx+r.uy*e.dy)>.95)blocked+=e.len/n;
+          }
+        }
+        if(e.b.junction||e.b.signal||e.b.out.length!==1||e.b.incoming.length!==1)break;
+      }
+      // Treat more than two full tram lengths as sustained shared running.
+      if(blocked<=4*tram.l)continue;
+      for(const e of run)e.railPinch=run;
+    }
+  }
+  // Re-evaluate the last available diversion when a player edits
+  // connections or a building closes a street.
+  function refreshRailApproaches(){
+    for(const edge of edges)edge.railApproach=null;
+    for(const start of edges){
+      const run=start.railPinch;
+      if(!run||run[0]!==start)continue;
+      const upstream=new Set([start]);
+      for(const edge of upstream)for(const prev of edge.a.incoming){
+        if(prev.railPinch||prev.railApproach||!reachesExit(prev,'sedan')||
+           reachesExit(prev,'sedan',true))continue;
+        prev.railApproach=run;
+        upstream.add(prev);
+      }
+    }
+  }
   /* one pass over the streets: every way becomes an edge between the nodes
      its ends land on, with its length, its direction and its lanes */
   function build() {
@@ -165,6 +213,8 @@ const Drivers = (() => {
     }
     buildSignals();
     refreshJunctions();
+    markSharedRailCorridors();
+    refreshRailApproaches();
     // At the Levski bend the opposed coach terminal leaves room
     // for a single through queue outside the turning envelope.
     for(const e of edges)if(e.dy>.9&&(e.sourceWayId==='53562667'||e.sourceWayId==='950163404')){
@@ -287,6 +337,9 @@ const Drivers = (() => {
     // outside the straight paired-track index used below.
     if(e.b?.x===38.14&&e.b.y===55.04)return e.dx<0?.43:.37;
     if(westRailApproach(e))return .38;
+    // At Evlogi Georgiev the same line crosses the long approach
+    // on short fitted chords outside the paired-track index.
+    if(e.sourceWayId==='280990334'&&e.direction==='forward')return .38;
     if(railSetbacks.has(e))return railSetbacks.get(e);
     // A broad signal can span a diagonal crossing. Include approaches
     // down to about 41 degrees while excluding parallel running lanes.
@@ -391,6 +444,9 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // Keep a waiting van outside the turn blend so a late diversion
+    // does not change the heading or lateral position at rest.
+    if(next?.railApproach&&!e.railApproach)return Math.max(body+.045,body*1.25+.01);
     // At Parensov a queue on either boulevard approach can block
     // the opposite feeder's turning sweep even after releasing its claim.
     if(e.b.x===53.85&&e.b.y===66.55&&!e.one)return body+.37;
@@ -1056,7 +1112,7 @@ const Drivers = (() => {
       // Include only the travel possible after its remaining dwell.
       const rakovski=node.x===38.14&&node.y===55.04&&!coachActor;
       const dwell=tram.stopped?Math.max(0,tram.dwellRemaining||0):0;
-      const lead=rakovski&&tram.source==='sim'&&tram.speed>0?
+      const lead=movement?.evlogiThrough&&tram.source==='sim'&&tram.clearanceBlocked?0:rakovski&&tram.source==='sim'&&tram.speed>0?
         Math.min(1.7,tram.speed*Math.max(0,3.5-dwell)):
         movement?.strips&&movement.railApproach&&tram.source==='sim'&&!tram.stopped&&tram.speed>0?
           Math.min(.9,tram.speed*1.75):0;
@@ -1399,7 +1455,13 @@ const Drivers = (() => {
         }
       }
     }
-    const movement=vehicleMovement(actor,node,event);
+    let movement=vehicleMovement(actor,node,event);
+    // After a missed cycle, reserve the through movement against a
+    // tram held at the switch. Check its current body and hold any
+    // attempted advance until the car clears. Never mutate cached strips.
+    if(actor.e?.sourceWayId==='280990334'&&actor.next?.sourceWayId==='280990332'&&actor.stuck>=SIGNAL_CYCLE){
+      movement={...movement,railTurn:true,evlogiThrough:true};
+    }
     // The outer lane merges back toward the through lane. A car already
     // at its line must clear before a bus can claim the shared exit.
     if(event?.dondukov&&movement?.strips){
@@ -1695,6 +1757,42 @@ const Drivers = (() => {
     const route=planCarRoute(c,link);
     if(route.length){c.routeEdges=route;c.next=route[0];}
   }
+  // Look along the whole uninterrupted approach before taking a turn.
+  // An opposing tram can enter while the driver is still on the first
+  // segment. Include its possible travel before the rear clears the run.
+  function railCorridorBusy(c,R){
+    const run=c.next?.railPinch||c.next?.railApproach;
+    if(!run||c.e.railPinch===run||c.e.railApproach===run||!R?.networkTrams?.length)return false;
+    return tramOnRun(run,R.networkTrams,c.e.len-c.s,Math.max(.1,c.v));
+  }
+  function tramOnRun(run,trams,travel,speed){
+    const reach=VehicleGeometry.size('tram').l+.3;
+    for(const e of run){
+      travel+=e.len;
+      const seconds=travel/speed+1;
+      for(const t of trams){
+        const x=t.x-e.a.x,y=t.y-e.a.y;
+        const along=x*e.dx+y*e.dy,side=Math.abs(x*e.dy-y*e.dx);
+        if(along>=-reach&&along<=e.len+reach&&side<.6)return true;
+        const d=Math.hypot(t.x-e.b.x,t.y-e.b.y);
+        if(d<=reach+seconds*(t.speed||0)&&t.dx*e.dx+t.dy*e.dy<-.7&&
+           along>e.len&&side<1.5)return true;
+      }
+    }
+    return false;
+  }
+  function divertFromRail(c){
+    const e=c.e;
+    if(c.junctions?.has(junctionId(e.b))||c.parking||e.round)return;
+    for(const turn of e.b.out){
+      if(turn===c.next||!reachesExit(turn,c.kind,true)||turn.round||!legalTurn(e,turn,c.kind)||
+         !canLeave(turn,c.kind)||reachesExit(e,c.kind)&&!reachesExit(turn,c.kind))continue;
+      c.next=turn;c.routeEdges=null;
+      c.turn=Math.sign(e.dx*turn.dy-e.dy*turn.dx);
+      recoveryStats.rerouted++;
+      return;
+    }
+  }
   function allowed(e,kind){
     if(e.closed)return false;
     if(e.custom&&(kind==='bus'||kind==='trolleybus'))return false;
@@ -1979,20 +2077,21 @@ const Drivers = (() => {
   // Reverse reachability is over directed edges, since arriving from a
   // different approach changes the legal turns. Only allow a U-turn when
   // the normal route fallback would have no forward continuation.
-  const exitAccess=new Map();
-  function reachesExit(edge,kind){
+  const exitAccess=new Map(),railFreeAccess=new Map();
+  function reachesExit(edge,kind,avoidRail=false){
+    const cache=avoidRail?railFreeAccess:exitAccess;
     // Even a two-way dead end tests this body's turn clearance.
-    if(!exitAccess.has(kind)){
+    if(!cache.has(kind)){
       const reached=new Set();
-      for(const e of edges)if(boardEdge(e.b)&&allowed(e,kind))reached.add(e);
+      for(const e of edges)if(boardEdge(e.b)&&allowed(e,kind)&&!(avoidRail&&e.railPinch))reached.add(e);
       for(const next of reached)for(const prev of next.a.incoming){
-        if(reached.has(prev)||!allowed(prev,kind)||!legalTurn(prev,next,kind))continue;
+        if((avoidRail&&prev.railPinch)||reached.has(prev)||!allowed(prev,kind)||!legalTurn(prev,next,kind))continue;
         if(prev.twin===next&&next.a.out.some(e=>e!==next&&legalTurn(prev,e,kind)))continue;
         reached.add(prev);
       }
-      exitAccess.set(kind,reached);
+      cache.set(kind,reached);
     }
-    return exitAccess.get(kind).has(edge);
+    return cache.get(kind).has(edge);
   }
   function spawn(i,entering=false,R=null) {
     build();
@@ -2006,6 +2105,7 @@ const Drivers = (() => {
       const q=source[Math.floor(hashUnit(seed+k*17)*source.length)];
       if(q.round||!allowed(q,kind)||q.len<(kind==='semi'?.65:.25)||q.a.x<0||q.a.y<0||q.a.x>GRID||q.a.y>GRID||q.b.x<0||q.b.y<0||q.b.x>GRID||q.b.y>GRID)continue;
       if(entering&&!reachesExit(q,kind))continue;
+      if(q.railPinch||q.railApproach&&R?.networkTrams?.length&&tramOnRun(q.railApproach,R.networkTrams,0,.48))continue;
       // Local trips can circulate away from the boundary. Do not start
       // one on a clipped interior stub without a legal way off it.
       if(!entering&&!canLeave(q,kind))continue;
@@ -2327,7 +2427,7 @@ const Drivers = (() => {
     const networkChanged=world!==g||roadRev!==worldRoadRevision;
     world=g;worldSignature=sig;worldRoadRevision=roadRev;
     customTurnChecks=new Map();
-    exitAccess.clear();truckRoutes=null;
+    exitAccess.clear();railFreeAccess.clear();truckRoutes=null;
     if(networkChanged)refreshCustomRoads(g);
     for(const e of edges){
       if(e.custom&&!e.painted)continue;
@@ -2347,6 +2447,7 @@ const Drivers = (() => {
       s.heads.push({x:s.x-e.dx*.26-e.dy*w,y:s.y-e.dy*.26+e.dx*w,dx:e.dx,dy:e.dy,paintedApproach:true});
     }
     refreshJunctions();
+    refreshRailApproaches();
     refreshParking(g);
     for(const c of fleet){
       if(c.e.closed&&!c.retiring&&!canClearClosedEdge(c,g))retireCar(c,'mapClosed');
@@ -2592,6 +2693,7 @@ const Drivers = (() => {
         if(!c.chosen){
           c.next=nextEdge(c);c.chosen=true;
           avoidVesletsConflict(c,R);
+          if(railCorridorBusy(c,R))divertFromRail(c);
           if(c.next&&c.next.round&&!e.round)c.roundExit=c.roundExit||chooseRoundExit(c.next,c);
           else if(e.round&&c.next&&!c.next.round)c.roundExit=c.next;
           else if(!e.round&&(!c.next||!c.next.round))c.roundExit=null;
@@ -2705,6 +2807,12 @@ const Drivers = (() => {
             const dx=q.x-p.x,dy=q.y-p.y,along=dx*e.dx+dy*e.dy,cross=Math.abs(-dx*e.dy+dy*e.dx);
             if(along>0&&along<.65&&cross<.18){room=Math.min(room,Math.max(0,along-.23));c.waitReason='crossing';}
           }
+        }
+        if(beforeLine&&room>lineRoom&&lineRoom<c.v*step&&railCorridorBusy(c,R)){
+          room=lineRoom;c.waitReason='tram';
+          // Reconsider an occupied strip before committing to the
+          // junction. Let the next step validate the revised turn.
+          if(c.stuck>=4&&remain>=body*1.25)divertFromRail(c);
         }
         const curveRoom=railCurveRoom(c,R,room);
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}

@@ -914,3 +914,50 @@ for(const id of ['993490740','1183712813']){
  }
 }
 `)(assert);
+// Sweep the fitted cab headings past both Evlogi Georgiev lanes.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='280990334');
+const poses=[],lines=new Set();
+for(const r of Trams.routes)for(const path of r.paths){
+ for(let i=1;i<path.pts.length;i++){
+  const a=path.pts[i-1],b=path.pts[i];
+  if(Math.min(a[1],b[1])>e.b.y+2||Math.max(a[1],b[1])<e.b.y-2)continue;
+  for(let s=path.cum[i-1];s<path.cum[i];s+=.01)for(const d of [-1,1]){
+   const p=Trams.__pointAt(path,s,d);
+   if(Math.hypot(p.x-e.b.x,p.y-e.b.y)>1.2)continue;
+   poses.push({...p,ang:Math.atan2(p.dy,p.dx)});
+   lines.add(r.id);
+  }
+ }
+}
+assert(lines.has('TM33'));
+for(const kind of ['semi','sedan','taxi','van','police','hatch'])for(let lane=0;lane<e.lanes;lane++)for(const next of e.b.out){
+ const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,e,next,s,lane,off:g.laneOffset(e,lane,kind).off});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.015),kind+' waits on tracks');
+}
+`)(assert);
+// The through queue can clear past a tram held at the switch after
+// one missed cycle. An occupied crossing must still block admission.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='280990334');
+const next=e.b.out.find(e=>e.sourceWayId==='280990332');
+const body=VehicleGeometry.size('sedan').l,line=g.entryStopLine(e,next,body);
+const car={kind:'sedan',e,next,s:e.len-line,lane:0,off:g.laneOffset(e,0).off,v:.6,distance:0,stuck:0};
+const t={x:55.92,y:75.67,dx:.65,dy:.76,speed:.42,source:'sim',clearanceBlocked:true};
+const admit=()=>Drivers.__reserveVehicleCrossing(car,e.b,line,body,{nearPeds:()=>[],networkTrams:[t]});
+assert(!admit(),'admission before a missed cycle');
+car.stuck=18;
+t.clearanceBlocked=false;
+assert(!admit(),'moving tram must keep priority');
+t.clearanceBlocked=true;
+assert(admit(),'held tram blocked the entire signal cycle');
+const pose=d=>({x:t.x+d*t.dx,y:t.y+d*t.dy,ang:Math.atan2(t.dy,t.dx)});
+assert(Drivers.tramCrossingRoom(pose(0),.9,pose,t)<.9);
+Drivers.__releaseJunction(car);
+Object.assign(t,{x:e.b.x,y:e.b.y});
+assert(!admit(),'tram still in the box');
+`)(assert);
