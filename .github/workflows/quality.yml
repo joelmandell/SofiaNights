@@ -131,6 +131,8 @@ jobs:
           node tools/test-citizen-transit-identity-trial.js
           node tools/test-assets.js
           node tools/test-pedrig.js
+          node tools/test-close-people.js
+          node tools/test-guard-typing.js
           node tools/test-pedestrian-gait.js
           node tools/test-pedestrian-stance.js
           node tools/test-homes.js
@@ -177,6 +179,7 @@ jobs:
           python tools/test-reduced-flash-visual.py
           python tools/test-storm-sky-visual.py
           python tools/test-rain-ribbons-visual.py
+          python tools/test-snow-visual.py
           python tools/test-seasonal-vegetation-visual.py
           python tools/test-local-night-lights-visual.py
           python tools/test-live-poll-rng-visual.py

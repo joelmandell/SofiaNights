@@ -2273,6 +2273,7 @@ class Renderer {
       const step=Math.min(d,Math.max(.1,p.sp||.4)*dt);
       if(d>0){
         p.fx=dx/d;p.fy=dy/d;p.x+=p.fx*step;p.y+=p.fy*step;
+        p.coatPhase=((p.coatPhase??p.ph)+WorldScale.pedestrianWalkPhase(step,p.hgt||1,true))%(Math.PI*2);
         p.ph=(p.ph+WorldScale.pedestrianWalkPhase(step,p.hgt||1))%(Math.PI*2);
       }
       if(step>=d)trip.index++;

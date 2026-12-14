@@ -186,7 +186,7 @@ const SofiaActorAssets=(()=>{
    return {id,children,origin:Array.from(rest[joints[id]].subarray(12,15))};
   }
   return {L:arm('L'),R:arm('R'),chest:joint('spine03'),head:joint('head'),
-   legs:['L','R'].map(side=>({hip:joint('upperleg01.'+side),knee:joint('lowerleg01.'+side)}))};
+   legs:['L','R'].map(side=>({hip:joint('upperleg01.'+side),knee:joint('lowerleg01.'+side),foot:joint('foot.'+side)}))};
  }
  function palettePoint(p,j,v){const k=j*12;return [0,1,2].map(row=>{const o=k+row*4;return p[o]*v[0]+p[o+1]*v[1]+p[o+2]*v[2]+p[o+3];});}
  function rotation(a,b){
@@ -302,8 +302,80 @@ const SofiaActorAssets=(()=>{
   }
   return v;
  }
+ // Feet plant from front contact to toe-off. During recovery the
+ // ankle lifts and accelerates forward while the knee bends. Use the
+ // same distance per cycle as the simulation, including heavy coats.
+ function walkingLegs(model,p,phase,gait,span){
+  const rig=model.arms;
+  for(let i=0;i<2;i++){
+   const {hip,knee,foot}=rig.legs[i];
+   if(!hip||!knee||!foot)continue;
+   const point=j=>palettePoint(p,j.id,j.origin);
+   const H=point(hip),K=point(knee),F=point(foot);
+   const rest=palettePoint(model.palettes.idle,foot.id,foot.origin);
+   const sign=i===0?1:-1,theta=phase+i*Math.PI;
+   const step=Math.asin(Math.sin(theta))/Math.PI*2;
+   const swing=Math.max(0,Math.cos(theta)),lift=swing*swing;
+   const z=(swing>0?step*(1.5-.5*step*step):step)*span*.5*gait;
+   const A=Math.hypot(...sub(H,K)),B=Math.hypot(...sub(K,F));
+   // Both heels meet the ground at double support. Shorten the
+   // vertical reach as the stride opens and roll the trailing heel.
+   const other=point(rig.legs[1-i].hip);
+   const height=(H[1]+other[1])*.5-A-B+.012;
+   const drop=span*span/(8*(A+B));
+   const heel=.038*Math.max(0,-step)**4;
+   const target=[rest[0]-sign*(.017+.025*gait),
+    height+gait*(drop*Math.sin(theta)**2+.057*lift+heel),rest[2]+z];
+   const delta=sub(target,H),D=Math.min(A+B-.0001,Math.hypot(...delta)),u=unit(delta);
+   const reach=(A*A-B*B+D*D)/(2*D);
+   const pole=unit(sub([0,0,1],mul(u,u[2])));
+   const shin=add(H,add(mul(u,reach),mul(pole,Math.sqrt(Math.max(0,A*A-reach*reach)))));
+   rotateSubtree(p,hip.children,H,rotation(sub(K,H),sub(shin,H)));
+   const pivot=point(knee);
+   rotateSubtree(p,knee.children,pivot,rotation(sub(point(foot),pivot),sub(add(H,mul(u,D)),pivot)));
+   const ankle=point(foot);
+   const idle=model.palettes.idle;
+   const roll=gait*(.42*Math.max(0,-step)**3+.25*Math.max(0,-step)*swing-.11*Math.max(0,step)**5);
+   for(const id of foot.children){
+    const j=id*12;
+    p.set(idle.subarray(j,j+12),j);
+    for(let n=0;n<3;n++)p[j+n*4+3]+=ankle[n]-rest[n];
+   }
+   const c=Math.cos(roll),s=Math.sin(roll);
+   rotateSubtree(p,foot.children,ankle,[1,0,0,0,c,-s,0,s,c]);
+  }
+ }
+ // Retarget the imported arm chains in body space. The source walk
+ // advances the left knee at a quarter cycle. Lead with the right
+ // shoulder, then let the hand follow the elbow through each reversal.
+ function walkingArms(p,rig,phase,gait,time,seed){
+  const swing=.32+.055*Math.sin(seed*31),rest=1-gait;
+  for(const side of ['L','R']){
+   const arm=rig[side];if(!arm)continue;
+   const S=palettePoint(p,arm.upper,arm.origins[0]),E=palettePoint(p,arm.lower,arm.origins[1]);
+   const sign=side==='L'?1:-1;
+   const beat=-sign*Math.sin(phase-.06),late=-sign*Math.sin(phase-.31);
+   const idle=.026*rest*Math.sin(time*1.52+sign*.6);
+   const pitch=-.145+idle+gait*(swing*beat-.045);
+   const out=.155+.028*rest+.03*gait*Math.abs(beat);
+   const upper=[sign*Math.sin(out),-Math.cos(pitch)*Math.cos(out),Math.sin(pitch)*Math.cos(out)];
+   rotateSubtree(p,arm.upperChildren,S,rotation(sub(E,S),upper));
+   const elbow=palettePoint(p,arm.lower,arm.origins[1]),wrist=palettePoint(p,arm.wrist,arm.origins[2]);
+   const bend=.23+idle+gait*(.08+late*(swing+.06));
+   const inward=.035+.09*gait*Math.max(0,late);
+   const forearm=[-sign*inward,-Math.cos(bend),Math.sin(bend)];
+   rotateSubtree(p,arm.lowerChildren,elbow,rotation(sub(wrist,elbow),forearm));
+   const hand=palettePoint(p,arm.wrist,arm.origins[2]);
+   const flex=.085*sign*gait*Math.cos(phase-.3)+idle;
+   const c=Math.cos(flex),s=Math.sin(flex);
+   // The reduced wrist includes part of the forearm. Keep the
+   // fingertips beside the thigh even when the elbow swings inward.
+   const tilt=.17*sign*(1-.45*gait*Math.abs(beat)),a=Math.cos(tilt),b=Math.sin(tilt);
+   rotateSubtree(p,[arm.wrist],hand,[a,-b*c,b*s,b,a*c,-a*s,0,s,c]);
+  }
+ }
  // Rotate the rig around anatomical pivots. Never mutate the shared idle palette.
- function lifePose(model,base,time,gait,seated=false){
+ function lifePose(model,base,time,gait,seated=false,phase=0,seed=0,span=0){
   const rig=model.arms;
   if(!rig?.chest||!rig.head)return base;
   const p=new Float32Array(base);
@@ -315,6 +387,13 @@ const SofiaActorAssets=(()=>{
   turn(rig.chest,.014*breath*rest+(seated?.12:.044*gait));
   turn(rig.head,.12*rest*Math.sin(time*.81)*Math.cos(time*.33),true);
   turn(rig.head,.016*Math.sin(time*1.55)-.03*gait);
+  if(!seated){
+   const twist=.072*gait*Math.sin(phase-.08);
+   turn(rig.chest,twist,true);
+   turn(rig.head,-twist*.82,true);
+   walkingArms(p,rig,phase,gait,time,seed);
+   if(span>0){walkingLegs(model,p,phase,gait,span);return groundPalette(model,p);}
+  }
   if(seated)for(const leg of rig.legs){
    if(!leg.hip||!leg.knee)continue;
    turn(leg.hip,-1.49);
