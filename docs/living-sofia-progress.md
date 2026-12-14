@@ -8629,3 +8629,7 @@ Browser verification passed in Chromium with SwiftShader. [Street](visual/people
 Phase 3 remains open. Kept Botev traffic experiments in dist/t51 out of production. On calendar seeds 0/1/5170 over 480 seconds, diversion d produced 452 contacts, short hold e reproduced 419, extended holds f and g produced 488 and 484. The straight approach upstream of the TM28 bend can also carry a following TM51. Account for rear clearance before staging there.
 
 All 127 Node contracts passed across resumed runs in dist/hd/contracts. No APK or phase release for this checkpoint.
+
+### Botev curve after 8fa83d5
+
+Checked 480 seconds of calendar traffic at seeds 0/1/5170. The outer strip alone (dist/t51/h) produced 411 contacts. Combining that strip with a full signal-cycle lookahead for semis entering way 292558505 (dist/t51/i) reduced the previous 419 samples to 385 (129/124/132). None on that bend, previously 26. No off-road car or bus samples, no bus held on road for 60 seconds. Total junction clears increased from 12,853 to 12,900. Longest car hold remains 225.4 seconds. Added a passing regression for trailer admission and rear clearance against TM51 and TM28. Phase 3 remains open.

@@ -1717,7 +1717,7 @@ const Drivers = (() => {
   // The northbound Botev centreline follows the track even where the
   // mapped count falls to one. Keep the queue on the same outer strip
   // through the lane changes so the entry taper stays clear of the cab.
-  const botevRailWays=new Set(['904431763','671908755',
+  const botevRailWays=new Set(['671908754','671908752','292558505','904431763','671908755',
     '442347179','936872652','936872654','936872655',
     '936872660','936872662','749217714',
     '317182842','408154961','448856110','904431772',
@@ -4462,14 +4462,17 @@ const Drivers = (() => {
   function railCurveRoom(c,R,room){
     const e=c.e,link=c.next;
     const dondukov=dondukovCurve(e,link);
+    // The TM28 bend has no trailer-length waiting space. Stage on the
+    // outer approach clear of TM51 and account for a full signal cycle.
+    const bend=c.kind==='semi'&&link?.sourceWayId==='292558505';
     const botev=e.sourceWayId==='317182842'&&e.sourceSegment===0&&link?.sourceWayId===e.sourceWayId;
-    if(!(dondukov||botev)||
+    if(!(dondukov||botev||bend)||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
     const dim=VehicleGeometry.size(c.kind),body=dim.l;
-    const gap=e.len-c.s-body-(dondukov?DONDUKOV_CURVE_GAP:.12);
+    const gap=e.len-c.s-body-(dondukov?DONDUKOV_CURVE_GAP:bend ? .18 : .12);
     if(gap<-.001||gap>.35||room<=gap)return room;
     const span=Math.min(link.len,1.28);
-    const seconds=(gap+2*body+span)/Math.max(.1,c.v)+.6;
+    const seconds=(gap+2*body+span)/Math.max(.1,c.v)+(bend?SIGNAL_CYCLE:.6);
     const offset=laneOffset(link,c.lane,c.kind).off;
     const strip={x:link.a.x+link.dx*span/2-link.dy*offset,y:link.a.y+link.dy*span/2+link.dx*offset,
       ang:Math.atan2(link.dy,link.dx),halfLength:body+span/2,halfWidth:dim.w,pad:.06};
@@ -4479,7 +4482,7 @@ const Drivers = (() => {
       const poses=Trams.departureSweep(tram,seconds);
       poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
       for(const q of poses){
-        if((dondukov||Math.abs(Math.sin(q.ang-strip.ang))>.35)&&boxesOverlap(strip,strip,q,shape))return Math.max(0,gap);
+        if((dondukov||bend||Math.abs(Math.sin(q.ang-strip.ang))>.35)&&boxesOverlap(strip,strip,q,shape))return Math.max(0,gap);
       }
     }
     return room;
