@@ -324,4 +324,42 @@ return {
 };
 `);
 
-process.stdout.write(JSON.stringify(audit(), null, 2) + '\n');
+// Run the edit in a separate world after collecting the baseline. A
+// connector can admit sedans without being suitable for scheduled buses.
+const paintedAccess = new Function(prefix + code + String.raw`
+const g=new Game(),renderer=Object.assign(Object.create(Renderer.prototype),{g,peds:[],_pg:null});
+Drivers.update(0,renderer);
+const {edges,legalTurn}=Drivers.__roundTest();
+const original=new Set(edges.filter(e=>!e.closed).map(e=>e.id));
+if(!g.paint('road',56,42,true).ok)throw Error('Missing 6-ti Septemvri edit fixture');
+Drivers.update(0,renderer);
+const active=Drivers.__roundTest().edges.filter(e=>!e.closed);
+const ids=new Set(active.map(e=>e.id));
+const added=active.filter(e=>!original.has(e.id));
+const transitions={};
+for(const kind of ['sedan','semi','bus','trolleybus']){
+  const {allowed}=Drivers.__roundTest();
+  const movements=[];
+  for(const a of active){
+    if(!allowed(a,kind))continue;
+    for(const b of a.b.out){
+      if(!!a.custom===!!b.custom||!legalTurn(a,b,kind))continue;
+      movements.push([a.id,b.id]);
+    }
+  }
+  transitions[kind]=movements;
+}
+return {cell:[56,42],added:added.map(e=>e.id),removed:[...original].filter(id=>!ids.has(id)),transitions};
+`);
+
+const results=audit();
+results.paintedAccess=paintedAccess();
+results.sources={
+  mappedRoadGeometryDate:null,
+  roadMetadataUTC:require('node:fs').readFileSync(__dirname+'/../game/js/roads.js','utf8')
+    .match(/Lane and route metadata only .*?: ([0-9T:Z-]+)/)?.[1]||null,
+  tramGeometryDate:null,
+  turnRestrictions:'Runtime legalTurn simulation rules. No OSM restriction relations in the bundled graph.',
+  signalTiming:'Simulated'
+};
+process.stdout.write(JSON.stringify(results, null, 2) + '\n');

@@ -4,6 +4,39 @@
 beta checkpoint and the unresolved gates. The published beta is a development
 snapshot, not a phase sign-off.
 
+## Central network audit, 14 December 2026
+
+Main was 7a05e0a and the phase branch was ebc7826 before this check.
+[Beta 23](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.23)
+shipped from b9a7aa4 with versionCode 77. The latest
+[release workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49167804359)
+succeeded. The changes below are unreleased.
+
+The current `node tools/audit-traffic-network.js` run covers the central
+board. It found 1,372 nodes, 1,766 directed edges, 64 weak components,
+2,217 available sedan turns and 326 projected rail pairs. A projected
+intersection alone does not establish a physical crossing. The audit
+checked 265 road and 171 rail stop events with no invalid positions,
+duplicate run IDs or missing marker assignments under its alias rules.
+
+The separate painted-road fixture at (56,42) added two directed edges
+and removed none. Four transitions between mapped and painted edges
+allowed sedans. None admitted semis, buses or trolleybuses. The detailed
+edge pairs are in `paintedAccess`. This is a local connectivity check.
+
+The OSM lane and route metadata timestamp is 2026-12-09T21:20:55Z.
+The original road and tram geometry dates remain unknown. The GTFS
+checksums in tramroutes.js describe boundary updates. The bundled
+graph supplies simulated turn rules and signal timing. It does not
+include OSM turn-restriction relations.
+
+[Staged Chromium view of route 79 and a waiting semi](visual/traffic/zletovo.png).
+Both Zletovo and Byalo More passed the stop-line sweep for six vehicle
+classes against intersecting bus and trolleybus runs. The 240-second
+calendar replays for seeds 0, 1 and 5170 changed from 81, 81 and 102
+contact samples to 80, 82 and 98. Seed 1 gained one car pair. Longest
+car waits remained 134.4, 83.0 and 71.5 seconds.
+
 ## Directed boundary access, 13 December 2026
 
 Fetched main at 7a05e0a and phase3/living-traffic at 57cf5a4. The last
