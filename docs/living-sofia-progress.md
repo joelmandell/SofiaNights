@@ -8417,3 +8417,7 @@ affe075 holds the southbound trolleybus reservation through the curved rail exit
 ### Phase 3 Vasil Levski split signal storage
 
 811e84d sets the upstream queue distance from the trailer length, heading allowance and usable storage at the downstream red. It covers both short Vasil Levski links even when the waiting vehicle plans a different exit. The new lane and exit sweep reproduced a contact on the previous code. All 123 Node contracts passed (dist/queue27/contracts). Four-minute calendar seeds 0, 1 and 5170 dropped from 375 to 351 overlap samples combined. Individual totals changed from 96/119/160 to 96/106/149. Some car pairs changed, including one new car 146 / bus 79 overlap. No transit-only overlaps, off-road samples or minute-long bus holds. Evidence dist/queue27/link*.json and l{0,1,5170}. The longest car wait remains 134.25 seconds. An isolated terminal reservation trial let car 59 leave but led to contacts at 146 and 199 seconds, so it was excluded. No new visual or device claim.
+
+### Street-level building materials and trim
+
+9518247 adds close entrance frames, steps, handles and low-rise transoms to outer buildings. Shared shading adds diffuse daylight fill, approximate reflected rooflines and tile color variation. Reviewed Chromium street views by day and night and daytime overview. See docs/visual/buildings/street-trim.png (old above, new below). Differences in glazing are subtle. All 123 Node contracts passed in dist/glass/contracts. No Android performance measurement or release. Phase 3 car contacts and later phases remain open.
