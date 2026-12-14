@@ -2175,3 +2175,7 @@ For calendar seeds 0/1/5170 over 480 seconds the endpoint controller reduced tot
 ### Macedonia Square north curve
 
 Calendar seeds 0/1/5170 over 480 seconds recorded 9/4/9 tram–tram contact samples with the bend reservation independent of the main switch. Junction clearances reached 4498/4286/4125. Tram travel fell to 4225.3/4211.4/4225.3 tiles from 4238.7/4261.1/4261.0. The rejected shared extension increased the longest car wait to 325 seconds. The independent block kept it at 225.4 seconds. The remaining sampled rail pairs cluster along the Market Hall approaches.
+
+### Market Hall split and Dondukov westbound merge
+
+Eight-minute calendar replays for seeds 0/1/5170 reduced total contact samples from 430 to 419. The revised branch reservations cleared all 22 sampled tram–tram contacts. Bus pairs fell to three, all in seed 1. Car–tram contacts increased by eight and car–bus contacts by eight. Junction clearances were 4527/4228/4098, down 56 overall. Tram travel fell to 4164.2/4169.7/4164.8 tiles. The Dondukov test sweeps both incoming lane choices from the merge through three single-lane segments. The separate simultaneous freight test remains unchanged.

@@ -120,6 +120,27 @@ const graph=Drivers.__roundTest();
   }
  }
 }
+// Sweep both lane entries through the single-lane queue against both tracks.
+{
+ const path=Trams.__fleet().find(t=>t.id==='tram:sim:TM20:0:0').path;
+ const start=path.cum[path.pts.findIndex(([x,y])=>x===43.75&&y===26.25)];
+ const rails=[];
+ for(const dir of [-1,1])for(let i=-40;i<=760;i++){
+  const p=Trams.__pointAt(path,start+i*.02,dir);
+  rails.push({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+ }
+ const chain=['672180402','546580466','1429173845','951273141','404864480','672141057','546580468','1189693526'].map(id=>graph.edges.find(e=>e.sourceWayId===id));
+ for(const kind of ['semi','van','sedan'])for(const lane of [0,1])for(let k=4;k<chain.length-1;k++){
+  const e=chain[k],prev=chain[k-1],next=chain[k+1];
+  const off=graph.laneOffset(e,lane,kind).off,prevOff=prev&&graph.laneOffset(prev,lane,kind).off;
+  for(let i=0;i<=100;i++){
+   const p=Drivers.place({e,prev,next,kind,lane:Math.min(e.lanes-1,lane),prevOff,off,s:e.len*i/100});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'road '+[kind,k,i,lane]);
+   for(const t of rails)if(Math.abs(t.x-p.x)<1.25)
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.01),'rail '+[kind,k,i,lane,p.x,p.y,t.x,t.y]);
+  }
+ }
+}
 // Sweep the westbound Dondukov lane against the opposing tram chord
 // before the Veslets junction. Include the taper from the previous road.
 {

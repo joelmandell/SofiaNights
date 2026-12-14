@@ -1730,6 +1730,7 @@ const Drivers = (() => {
     const half=StreetGeometry.width(e.road)/2;
     // On Dondukov westbound the mapped centreline clips the opposing
     // TM22 cab. Stay on the right through both segments up to Veslets.
+    if(e.sourceWayId==='404864480'||e.sourceWayId==='672141057'||e.sourceWayId==='546580468')return {idx,off:.245};
     if(e.sourceWayId==='1189693526'||e.sourceWayId==='671108369')return {idx,off:.23};
     // Eastbound, carry the offset through the Veslets entry taper.
     if(e.sourceWayId==='951274609')return {idx,off:.34};
@@ -1774,6 +1775,9 @@ const Drivers = (() => {
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
   function laneJoin(a,ao,b,bo){
+    // Complete the Dondukov merge at the start of the single lane.
+    // Averaging offsets here leaves the trailer inside the tram sweep.
+    if(b.sourceWayId==='404864480'&&a.sourceWayId==='951273141')return {x:-b.dy*bo,y:b.dx*bo};
     // Finish merging to the right before the divided rail crossing
     // narrows into a two-way street. The inside strip ends here.
     if(a.sourceWayId==='566099550'&&b.sourceWayId==='609935114')return {x:-b.dy*bo,y:b.dx*bo};

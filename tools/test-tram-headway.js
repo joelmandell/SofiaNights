@@ -399,3 +399,29 @@ for(const other of ['TM58:0','TM24:1'])new Function('assert','other',prefix+code
   return t.dir===sign?d>high:d<low;
  }),'North bend failed to clear');
 `)(assert,other);
+
+// Market Hall. A coach returning on the same shape must hold the
+// single track against an oncoming service, including the eastern curve.
+for(const [line,other] of [['TM20:1','TM56:1'],['TM22:1','TM22:0']])new Function('assert','line','other',prefix+code+`
+ const fleet=Trams.__fleet();
+ const pair=[line,other].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0'));
+ for(const [i,t] of pair.entries()){
+  const {origin,sign,low,high}=t.path.market;
+  const dir=i?sign:-sign;
+  Object.assign(t,{s:origin+sign*(i?low:high)-dir*.12,dir,bodySign:dir,
+    speed:.42,dwell:0,at:null,parked:false,finishing:false,marketArrival:null,travelDistance:0});
+ }
+ fleet.splice(0,fleet.length,...pair);
+ let waited=false;
+ for(let i=0;i<2200;i++){
+  Trams.update(.05);
+  const [a,b]=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+  if(a.clearanceBlocked||b.clearanceBlocked)waited=true;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',a,'tram',b),'Market contact '+[line,other,i]);
+ }
+ assert(waited&&pair.every(t=>{
+  const {origin,sign,low,high}=t.path.market;
+  const d=(t.s-origin)*sign;
+  return t.dir===sign?d>high:d<low;
+ }),'Market failed to clear');
+`)(assert,line,other);
