@@ -1,0 +1,25 @@
+Nissan|Qashqai:s,X-Trail:s,Juke:c,Micra:h,Leaf:h,Note:m,Murano:s
+Mazda|Mazda2:h,Mazda3:h,Mazda5:m,Mazda6:d,CX-3:c,CX-5:s,CX-30:c,CX-60:s,MX-5:r
+Fiat|Panda:h,Punto:h,500:b,500L:m,500X:c,Tipo:d,Bravo:h,Freemont:s
+Volvo|S60:d,V40:h,V50:w,V60:w,V70:w,XC40:c,XC60:s,XC90:s
+Suzuki|Swift:h,Vitara:c,Grand Vitara:s,SX4:c,S-Cross:c,Jimny:j,Ignis:h
+Mitsubishi|Colt:h,Lancer:d,ASX:c,Outlander:s,Pajero:j,Eclipse Cross:c,Space Star:h
+SEAT|Ibiza:h,Leon:h,Alhambra:m,Altea:m,Arona:c,Ateca:s
+Subaru|Forester:s,Outback:w,Impreza:h,Legacy:d,XV:c,BRZ:p
+Chevrolet|Aveo:h,Spark:h,Cruze:d,Captiva:s,Orlando:m,Camaro:p,Corvette:p
+Land Rover|Defender:j,Discovery:s,Discovery Sport:s,Freelander:s,Range Rover:s,Range Rover Sport:s,Range Rover Evoque:c,Range Rover Velar:s
+Jeep|Grand Cherokee:s,Cherokee:s,Wrangler:j,Compass:c,Renegade:j,Avenger:c
+Porsche|911:p,Cayenne:s,Macan:c,Panamera:f,Taycan:f,Boxster:r,Cayman:p
+Alfa Romeo|147:h,159:d,Giulietta:h,Giulia:d,MiTo:h,Stelvio:s,Tonale:c
+MINI|Hatch:b,Clubman:w,Countryman:c,Aceman:c
+Lexus|IS:d,ES:d,CT:h,NX:s,RX:s,UX:c,LBX:c
+Tesla|Model 3:f,Model Y:c,Model S:f,Model X:s
+Lada|Niva:j
+SsangYong|Rexton:s,Korando:s,Tivoli:c,Actyon:s,Rodius:m,XLV:c
+Lancia|Delta:h,Ypsilon:h,Musa:m,Voyager:m,Thesis:d
+Smart|Fortwo:b,Forfour:h,#1:c,#3:c
+Daihatsu|Terios:j,Sirion:h,Cuore:h,Materia:m,Feroza:j
+Chrysler|300:d,Grand Voyager:m,Pacifica:m,PT Cruiser:m,Sebring:d,Crossfire:p
+Jaguar|XE:d,XF:d,XJ:d,E-Pace:c,F-Pace:s,I-Pace:c,F-Type:p
+Daewoo|Matiz:b,Kalos:h,Evanda:d
+Infiniti|Q30:h,Q50:d,QX30:c,QX50:s,QX70:s,QX80:j,FX:s

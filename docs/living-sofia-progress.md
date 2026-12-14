@@ -8639,3 +8639,9 @@ Checked 480 seconds of calendar traffic at seeds 0/1/5170. The outer strip alone
 Added a first-person Web Audio mix with 12 moving voices, separate bell and pneumatic brake events, heading-relative stereo, Doppler pitch, geographic attenuation, indoor filtering and delayed point events. The 5 km test yields 14.58 seconds at the chosen 343 m/s, with ordinary sounds below the mix threshold there. These are synthetic sources and estimated levels, without measured street acoustics. Continuous loops use current poses after initial propagation delay. Node street audio and audio RNG tests passed. Chromium measured nonzero Web Audio samples with 12 voices, and exit cleared the mix.
 
 Remaining beta scope includes the requested passenger car catalogue, smooth bodywork, clothing variety, faces, hair, hand and expression work, visual inspection, full regressions and a signed GitHub beta. Galaxy S24 performance has not been measured.
+
+### Passenger bodywork after 0db5a1c
+
+Added [reference dimensions](street-car-sources.md) and selectable first-person models for all 152 requested nameplates across 25 makes. The nearby sedan and hatchback path now builds smooth cached meshes with rotating wheels, wheel arches, glazing, paint highlights, grille and lighting variations. Profiles use common body templates, with model-specific proportions and some individual styling. These are not exact manufacturer replicas. Distant and overview cars retain the previous models. Additional model-specific detailing and consistent transitions remain open.
+
+Reviewed eight generated cars in Blender Workbench and [four in Chromium](visual/street-cars/first-person.jpg) via controlled placements. Corrected detached lamp surfaces, blocked spokes, pillar sampling and mirror placement. Node coverage passed for selection and geometry bounds across all 152. No device performance claim or beta release yet.

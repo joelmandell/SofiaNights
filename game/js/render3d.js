@@ -301,6 +301,14 @@ const Sofia3D = (() => {
       float spec = pow(max(dot(nn, H), 0.0), 42.0) * (0.22 + em * 0.55);
       c += vec3(1.0, .95, .86) * spec * sh * (1.0 - vFlat) * (1.0 - uNight * .7);
       float rim = pow(1.0 - max(dot(nn, V), 0.0), 3.0);
+      if(uActor>.5 && abs(emission+.72)<.01){
+        vec3 ray=reflect(-V,nn);
+        float skyBand=smoothstep(-.05,.11,ray.y);
+        vec3 reflected=mix(vec3(.051,.055,.061),uFogCol,skyBand);
+        float coat=pow(max(dot(nn,H),0.),118.);
+        c=mix(c,reflected*(1.-.78*uNight),.07+.33*rim);
+        c+=vec3(.69,.65,.59)*coat*sh*(1.-uNight);
+      }
       c += uFogCol * rim * 0.12 * (1.0 - vFlat);
       if (pane || (uActor > .5 && vPane < -.99)) {
         vec3 ray = reflect(-V,n);
@@ -4065,12 +4073,40 @@ const Sofia3D = (() => {
     return true;
   }
 
+  function streetCar(car,kind,px,pz,ux,uz,base,tint,actor,lit){
+    const model=StreetCars.geometry(car,kind),angle=-(actor.distance||0)/model.r;
+    const co=Math.cos(angle),si=Math.sin(angle);
+    function draw(a,axle=0,side=0){
+      for(let i=0;i<a.length;i+=10){
+        let x=a[i],y=a[i+1],z=a[i+2],nx=a[i+3],ny=a[i+4],nz=a[i+5];
+        if(side){
+          const u=x,n=nx;
+          x=axle+co*u-si*y;y=model.r+si*u+co*y;z*=side;
+          nx=co*n-si*ny;ny=si*n+co*ny;nz*=side;
+        }
+        const paint=a[i+6]<0,k=-a[i+6],tag=a[i+9];
+        const em=tag===1?(lit?1:.08):tag===2?(actor.braking?1.8:lit?.69:0):
+          tag>=3&&actor.blink>.5&&actor.turn&&(actor.turn>0?3:4)===tag?1.5:paint?-.72:0;
+        out.push(px+ux*x-uz*z,base+y,pz+uz*x+ux*z,ux*nx-uz*nz,ny,uz*nx+ux*nz,
+          paint?k*tint[0]:a[i+6],paint?k*tint[1]:a[i+7],paint?k*tint[2]:a[i+8],em);
+      }
+    }
+    draw(model.body);
+    for(const axle of model.axles)for(const side of [-1,1])draw(model.tyres,axle,side);
+    lastTraffic.streetCars=(lastTraffic.streetCars||0)+1;
+    lastTraffic.streetCarTriangles=(lastTraffic.streetCarTriangles||0)+(model.body.length+4*model.tyres.length)/30;
+  }
   function carBody(px,pz,ux,uz,kind,paint,travel,allowImport=false){
     const start=out.length,ds=decalV.length;
     // Keep semi wheels on the asphalt surface (y=.030).
     const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),L=dim.l,W=dim.w,H=dim.h,base=kind==='semi'?.030:.038;
     const col=rgb(paint||'#b9bfc4'),glass=rgb('#263743'),dark=rgb('#24282b'),hub=rgb('#a4a9ad');
     const commercial=kind==='van'||kind==='semi',truck=kind==='semi',lit=sun.night>.25;
+    if(allowImport&&travel&&firstPerson()&&(kind==='sedan'||kind==='hatch')){
+      const car=StreetCars.choose(kind,travel.id);
+      streetCar(car,kind,px,pz,ux,uz,base,col,travel,lit);
+      return;
+    }
     const profile=SofiaVehicles.variant(kind,travel?.variant);
     const belt=base+profile.belt,roof=base+H*profile.height;
     const distance=Math.hypot(px-cam.tx,pz-cam.tz),near=distance<Math.max(14,cam.dist*.7);
@@ -5114,6 +5150,7 @@ const Sofia3D = (() => {
     // Request selected models in camera-priority order. Draw order puts
     // cars before coaches and can consume both asynchronous loader slots.
     for(const {actor,kind} of selected){
+      if(firstPerson()&&(kind==='sedan'||kind==='hatch'))continue;
       const transit=kind==='bus'||kind==='trolleybus'||kind==='tram';
       const profile=transit?SofiaVehicles.transitProfile(kind,actor.id??actor.num??actor.route??''):
         SofiaVehicles.variant(kind,actor.variant);

@@ -68,7 +68,7 @@ const CityMap=(()=>{
        <button class="act">−</button><button class="act">+</button>
        <select aria-label="${T('city_map')}">${T('city_modes').map((name,i)=>`<option value="${i}">${name}</option>`).join('')}<option value="5">${T('city_ring')}</option></select>
        </div><canvas class="city-view" style="width:100%;height:43vh;touch-action:none;background:#142236"></canvas>
-       <div class="tram-attr">© OpenStreetMap contributors · ODbL<br>Sofia Urban Mobility Centre · GTFS · CC BY 4.0</div>`});
+       <div class="tram-attr">© OpenStreetMap contributors · ODbL<br>Sofia Urban Mobility Centre · GTFS · CC BY 4.0<br>Vehicle dimensions adapted from <a href="https://github.com/gor3a/vehicle-makes-models">vehicle-makes-models</a> · autoevolution.com · ODbL 1.0</div>`});
     const canvas=document.querySelector('#modal-root .modal-back:last-child .city-view');
     const bar=canvas.previousElementSibling,select=bar.querySelector('select');
     let data;
