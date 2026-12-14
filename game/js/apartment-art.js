@@ -271,19 +271,21 @@ const ApartmentArt=(()=>{
       }
     }
     // Oak kitchen with stacked fronts, oven, backsplash, sink and mixer tap.
-    block(1.279,.61,.233,1.458,.012,.444,'#392c25');
+    block(1.279,.61,.233,1.458,.012,.15,'#392c25');
+    block(1.279,.61,.233,1.458,.296,.16,'#392c25');
+    block(1.39,.61,.02,1.458,.176,.12,'#8e7967');
     for(let i=0;i<7;i++){
       const z=-.013+.207*i;
       block(1.144,z,.046,.202,.019,.143,i===4?ink:oak);
-      block(1.16,z,.024,.197,.176,.12,'#cbc2b1');
+      block(1.374,z,.024,.204,.176,.12,'#cbc2b1');
       block(1.154,z,.059,.202,.296,.149,i%2?'#ded4bf':bone);
       block(1.116,z,.009,.103,.137,.005,metal);
       block(1.128,z,.01,.198,.293,.005,warm,.45);
     }
     block(1.252,.61,.286,1.46,.162,.014,'#e5ded4');
     block(1.131,.815,.027,.157,.052,.064,'#101820');
-    block(1.16,.815,.086,.142,.176,.003,black);
-    for(const z of [.781,.85])disc(1.151,.179,z,.029,.001,slate);
+    block(1.24,.815,.164,.142,.176,.003,black);
+    for(const z of [.781,.85])disc(1.24,.179,z,.029,.001,slate);
     // Open shelves on the end wall, with contrasting glazed cups and bowls.
     for(const y of [.15,.292]){
       block(1.335,-.567,.13,.556,y,.012,oak);
@@ -295,9 +297,12 @@ const ApartmentArt=(()=>{
         disc(1.327,y+.07,z,y>.2 ? .028:.041,.001,black,false,0,12);
       }
     }
-    block(1.148,.194,.058,.131,.176,.003,metal);
-    tube([1.173,.176,.198],[1.173,.255,.198],.006,metal);
-    tube([1.173,.251,.198],[1.119,.251,.198],.006,metal);
+    block(1.23,.194,.135,.153,.176,.003,metal);
+    tube([1.318,.176,.198],[1.318,.255,.198],.006,metal);
+    tube([1.318,.251,.198],[1.23,.251,.198],.006,metal);
+    tube([1.23,.251,.198],[1.23,.232,.198],.006,metal);
+    block(1.23,.194,.114,.132,.179,.002,'#4d5157');
+    disc(1.23,.181,.194,.012,.001,black);
     // Marble island, wood stools and three spun pendant fixtures.
     block(.67,.56,.235,.722,.009,.158,oak);
     for(let i=0;i<22;i++)block(.547,.215+.033*i,.011,.014,.011,.155,walnut);
