@@ -8463,3 +8463,9 @@ All 124 Node contracts passed (dist/rail33/contracts). Calendar replays for 0, 1
 ### Interim beta 24 published
 
 [3.28.0-beta.24](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.24) code 78 from c9ca563b9ad7e8668db9761007dbb52852f299e3 passed the [signed workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49200464963). Downloaded the published APK, checksum and source.txt to dist/beta24. Tag and source matched. APK SHA-256 95a0b900a52d8b8ee8c6955a1037fce1e91266cce7171b5961516e1fe42d5b0b verified. apksigner matched beta 23, zipalign and badging passed. Web verification only. Phase 3 remains in progress.
+
+### Phase 3 shared rail approaches
+
+0dbe772 identifies long one-way runs without passing room and the upstream turns with no other way out. Traffic can divert before committing. A static ban and a late U-turn strategy were rejected after lost connectivity and repeated loops. Staged [Chromium turn onto Lege](visual/traffic/lege.png) with a tram on Alabin. Evlogi Georgiev reserves the through movement after a missed cycle beside a held simulated tram. A moving or physically conflicting tram still blocks entry.
+
+All 124 Node contracts passed under dist/al34post/contracts. The six directed-access reports match the earlier audit. In dist/al34/z*.json, 240-second calendar runs for seeds 0, 1 and 5170 recorded 73, 73 and 83 contact samples (beta 24 had 71, 81 and 90). Car–tram samples fell from 96 to 80, car–car rose from 95 to 98 and car–bus stayed at 51. No transit pairs, off-road samples or 60-second bus holds. Junction clearances were 2322, 2211 and 2070. Maximum waits 134.4, 90.2 and 71.5 seconds include a seed 1 increase from 83. Botev conflicts and long queues remain. No release.
