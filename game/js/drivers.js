@@ -177,7 +177,7 @@ const Drivers = (() => {
         if(e.sourceWayId==='1462612854')e.railOffset=.35;
         // Preserve the mapped count on the source road. Only the
         // outer strip can carry an independent queue on Botev.
-        if(e.one&&e.lanes===2&&botevRailWays.has(e.sourceWayId)){
+        if(e.one&&e.lanes<=2&&botevRailWays.has(e.sourceWayId)){
           e.railMedian=true;
           e.lanes=1;
         }
@@ -484,8 +484,9 @@ const Drivers = (() => {
       const link=e.b.out.find(q=>q.b.signal&&q.len<.5&&e.dx*q.dx+e.dy*q.dy>.98);
       if(link){
         const truck=VehicleGeometry.size('semi');
-        const stored=link.len-entryStopLine(link,null,truck.l);
-        return body+Math.max(.045,Math.hypot(truck.l,truck.w)+GAP-stored+.025);
+        // The trailer may halt at the start of the link when the
+        // downstream junction is occupied, before reaching the line.
+        return body+Math.hypot(truck.l,truck.w)+GAP+.025;
       }
     }
     // Keep waiting noses behind diagonal coach traffic on the
@@ -1685,9 +1686,12 @@ const Drivers = (() => {
     const u=VehicleGeometry.size(c.kind),v=VehicleGeometry.size(q.kind);
     return loss+(Math.hypot(u.l,u.w)+Math.hypot(v.l,v.w)+GAP)/Math.sqrt((1+dot)/2);
   }
-  // Botev has two mapped lanes per carriageway, but the swept
-  // tram bodies occupy the inner lane. Queue in one outer strip.
-  const botevRailWays=new Set(['317182842','408154961','448856110','904431772',
+  // The northbound Botev centreline follows the track even where the
+  // mapped count falls to one. Keep the queue on the same outer strip
+  // through the lane changes so the entry taper stays clear of the cab.
+  const botevRailWays=new Set(['442347179','936872652','936872654','936872655',
+    '936872660','936872662','749217714',
+    '317182842','408154961','448856110','904431772',
     '936872673','936872675','672354314','292556575','904431776','630209975',
     '936872668','442347182','630209977','904431778','287247457','630209981',
     '1054414078','936872670','936872672','904431770','658247780']);
@@ -1737,6 +1741,11 @@ const Drivers = (() => {
     // Finish merging to the right before the divided rail crossing
     // narrows into a two-way street. The inside strip ends here.
     if(a.sourceWayId==='566099550'&&b.sourceWayId==='609935114')return {x:-b.dy*bo,y:b.dx*bo};
+    // A wide rail-side offset on Dondukov would put the miter back
+    // inside the Levski queue. Finish merging onto the receiving lane
+    // at the stop approach, before the cab can be held by the signal.
+    if((b.sourceWayId==='546579788'||b.sourceWayId==='258888366')&&
+       a.dx*b.dx+a.dy*b.dy<.5)return {x:-b.dy*bo,y:b.dx*bo};
     const cross=a.dx*b.dy-a.dy*b.dx;
     const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
     // Wide parallel offsets can exceed the miter limit even on shallow

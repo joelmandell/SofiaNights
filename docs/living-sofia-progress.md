@@ -8515,3 +8515,9 @@ Inspected [Blender geometry](visual/landmarks/relief.jpg) and Chromium WebGL clo
 Phase 3 investigation continues. In the 480-second seed 0 replay, one extended shared tram reservation produced 487 car–tram samples and a 163.9-second TM28 hold. Separate reservations cut tram–tram contacts from 42 to 15 but raised car–tram contacts from 63 to 111. Neither experiment shipped.
 
 All 124 Node contracts passed after resuming the interrupted run. Evidence in dist/t40/post/contracts.
+
+### Phase 3 Botev northbound and Levski turns after 1af710a
+
+Kept the outer queue through one-lane rail approaches. A staged Chromium [truck and TM32 view](visual/traffic/botev-northbound.png) shows daylight between the bodies at the northbound side street. The lane sweep failed before the change on 936872652 and now checks four vehicle types at 101 positions on seven links. A turning truck on Dondukov could stop before reaching the signal line, overlapping a hatchback for 165 samples in a trial. Both Levski approaches now clear the entering trailer. The junction test retains the exact line and adds 51 positions per connector. All 124 Node contracts passed (dist/t41/f/contracts).
+
+Calendar seeds 0/1/5170 at 480 seconds went from 217/223/309 to 240/215/250 vehicle contact samples, with 4543/4259/4013 junction clearances. At 240 seconds the counts changed from 62/53/64 to 58/72/64. All six runs had zero off-road samples. Short runs had no transit pair contacts or minute-long bus holds. Six longer bus holds remain on seed 5170. Full evidence in dist/t41/f and dist/t41/short. The short seed 1 and long seed 0 regressions need follow-up, including TM56 near way 951274609 and TM33 near 1001137134. Pirotska tram conflicts remain open. No phase signoff.

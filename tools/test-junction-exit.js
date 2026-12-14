@@ -793,15 +793,19 @@ for(const [id,seg,stub] of [['672349357',0,'546579788'],['19790306',2,'258888366
  const e=g.edges.find(e=>e.sourceWayId===id&&e.sourceSegment===seg);
  const link=e.b.out.find(e=>e.sourceWayId===stub);
  assert(link.b.signal);
- const s=link.len-g.entryStopLine(link,null,VehicleGeometry.size('semi').l);
- for(const prev of e.b.incoming)for(let lane=0;lane<prev.lanes;lane++){
-  const off=g.laneOffset(link,lane,'semi').off;
-  const truck=Drivers.place({e:link,prev,prevOff:g.laneOffset(prev,lane,'semi').off,s,lane,off,kind:'semi'});
-  for(const kind of ['semi','van','sedan','police','hatch'])for(let i=0;i<e.lanes;i++)for(const next of e.b.out){
-   const line=g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
-   const p=Drivers.place({kind,e,s:e.len-line,lane:i,off:g.laneOffset(e,i,kind).off,next});
-   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
-   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'semi',truck,.025),'trailer overhang '+id);
+ const stop=link.len-g.entryStopLine(link,null,VehicleGeometry.size('semi').l);
+ // A blocked turn can stop at the very start of the connector.
+ // Include the exact signal line as well as the complete turn blend.
+ for(const s of [stop,...Array.from({length:51},(_,i)=>link.len*i/50)]){
+  for(const prev of e.b.incoming)for(let lane=0;lane<prev.lanes;lane++){
+   const off=g.laneOffset(link,lane,'semi').off;
+   const truck=Drivers.place({e:link,prev,prevOff:g.laneOffset(prev,lane,'semi').off,s,lane,off,kind:'semi'});
+   for(const kind of ['semi','van','sedan','police','hatch'])for(let i=0;i<e.lanes;i++)for(const next of e.b.out){
+    const line=g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+    const p=Drivers.place({kind,e,s:e.len-line,lane:i,off:g.laneOffset(e,i,kind).off,next});
+    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'semi',truck,.025),'trailer overhang '+id);
+   }
   }
  }
 }

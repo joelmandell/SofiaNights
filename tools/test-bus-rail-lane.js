@@ -3,6 +3,30 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Northbound Botev. The mapped lane count drops to one beside the
+// northbound rail. Check the full queue, including the entry tapers.
+{
+ const rail=RailGeometry.edges().find(q=>q.a[0]>2.77&&q.a[0]<2.78&&q.a[1]>60.7&&q.b[1]<44.21);
+ assert(rail);
+ for(const id of ['936872652','936872654','936872655','936872660','936872662','749217714','936872668']){
+  const e=graph.edges.find(q=>q.sourceWayId===id);
+  const prev=e.a.incoming.find(q=>q.dy<-.97),next=e.b.out.find(q=>q.dy<-.97);
+  assert(prev&&next);
+  for(const kind of ['hatch','taxi','van','semi']){
+   const off=graph.laneOffset(e,0,kind).off,prevOff=graph.laneOffset(prev,0,kind).off;
+   for(let i=0;i<=100;i++){
+    const p=Drivers.place({e,prev,next,kind,lane:0,prevOff,off,s:e.len*i/100});
+    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'Botev curb '+id+' '+kind+' '+i);
+    const along=(p.x-rail.a[0])*rail.dx+(p.y-rail.a[1])*rail.dy;
+    for(let j=-15;j<=15;j++){
+     const s=Math.min(rail.len,Math.max(0,along+j*.07));
+     const t={x:rail.a[0]+rail.dx*s,y:rail.a[1]+rail.dy*s,ang:Math.atan2(rail.dy,rail.dx)};
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.015),'Botev rail '+id+' '+kind+' '+i);
+    }
+   }
+  }
+ }
+}
 // Sweep the westbound Dondukov lane against the opposing tram chord
 // before the Veslets junction. Include the taper from the previous road.
 {
