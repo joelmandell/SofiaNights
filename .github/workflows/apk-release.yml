@@ -154,6 +154,7 @@ jobs:
           node tools/test-street-cars.js
           node tools/test-street-audio.js
           node tools/test-ride.js
+          node tools/test-stop-announcements.js
           node tools/test-building-visits.js
           node tools/test-wheel-ranges.js
           node tools/phase2-inventory.js
