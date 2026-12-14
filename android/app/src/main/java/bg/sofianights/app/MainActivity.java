@@ -172,12 +172,15 @@ public class MainActivity extends Activity {
                         conn.setRequestProperty("User-Agent", "SofiaNights/" + version());
                         int code = conn.getResponseCode();
                         if (code < 200 || code >= 300) throw new IllegalStateException("http " + code);
-                        InputStream in = conn.getInputStream();
                         ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = in.read(buf)) > 0 && bo.size() < 4194304) bo.write(buf, 0, n);
-                        in.close();
+                        try (InputStream in = conn.getInputStream()) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                if (n > 4194304 - bo.size()) throw new IllegalStateException("oversize feed");
+                                bo.write(buf, 0, n);
+                            }
+                        }
                         body = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
                     } catch (Exception e) {
                         body = null;

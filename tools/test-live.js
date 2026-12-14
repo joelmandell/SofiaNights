@@ -7,6 +7,12 @@ const code=names.map(n=>fs.readFileSync(path.join(root,n+'.js'),'utf8')).join('\
 const prefix="const window={},document={};\n";
 const fixtureMap="const SOFIA_TRANSIT_ROUTES={A123:{kind:'bus',num:'84'},TB99:{kind:'trolleybus',num:'9'}};\n";
 const timeChecks=`
+for(const value of [-1,300,NaN]){
+ const p=tileToGeo(48,48);
+ const fix=b(2,bytes(s(1,'speed'),b(4,bytes(b(1,s(5,'A123')),b(2,bytes(fl(1,p.lat),fl(2,p.lon),fl(5,value))),v(5,ts)))));
+ const row=SofiaLive.parse(feed([fix]),now).rows[0];
+ assert(row.speed===null&&!row.stopped,'bad speed became a stop');
+}
 const untimed=entity('no-clock','A123',48,48,null);
 const newer=entity('same','A123',50,50,ts-5);
 const older=entity('same','A123',49,49,ts-30);

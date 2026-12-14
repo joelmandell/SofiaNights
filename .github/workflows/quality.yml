@@ -71,6 +71,7 @@ jobs:
           node tools/test-live.js
           node tools/test-live-poll-rng.js
           node tools/test-live-fetch-owner.js
+          node tools/test-live-limits.js
           node tools/test-live-lifecycle.js
           python tools/test-live-bridge.py
           node tools/test-live-continuity.js

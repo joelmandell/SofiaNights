@@ -23,6 +23,7 @@ const PB = (() => {
       if (i >= b.length) throw new Error('truncated varint');
       if (shift > 63) throw Error('oversize varint');
       byte = b[i++];
+      if(shift===63&&byte>1)throw Error('oversize varint');
       v += (byte & 0x7f) * Math.pow(2, shift);
       shift += 7;
     } while (byte & 0x80);
@@ -30,17 +31,22 @@ const PB = (() => {
   }
   /* decode one message into { fieldNumber: [values] }, where a value is a
      number (varint), a float (wire type 5) or a Uint8Array (wire type 2) */
-  function decode(buf) {
+  function decode(buf,feed=false) {
+    if(!buf||typeof buf.subarray!=='function')throw Error('invalid message');
+    let fields=0;
     const out = {};
     let i = 0;
     while (i < buf.length) {
       let key;
       [key, i] = varint(buf, i);
+      if(key>0xffffffff||++fields>(feed?10064:256))throw Error('invalid key or field count');
       const field = key >>> 3, wt = key & 7;
+      if(feed&&field===2&&(wt!==2||out[2]?.length>=10000))throw Error('invalid or excessive entities');
       if(!field)throw Error('invalid field');
       let val;
       if (wt === 0) { [val, i] = varint(buf, i); }
       else if (wt === 1) {
+        if(i+8>buf.length)throw Error('truncated fixed64');
         /* Fixed64; tolerate providers using double precision positions */
         const dv = new DataView(buf.buffer, buf.byteOffset + i, 8);
         val = dv.getFloat64(0, true);
@@ -49,9 +55,11 @@ const PB = (() => {
         let len;
         [len, i] = varint(buf, i);
         if(!Number.isSafeInteger(len)||len<0||i+len>buf.length)throw Error('truncated field');
+        if(len>65536)throw Error('oversize field');
         val = buf.subarray(i, i + len);
         i += len;
       } else if (wt === 5) {
+        if(i+4>buf.length)throw Error('truncated fixed32');
         const dv = new DataView(buf.buffer, buf.byteOffset + i, 4);
         val = dv.getFloat32(0, true);
         i += 4;
@@ -63,12 +71,13 @@ const PB = (() => {
   const num = (m, f) => (m && m[f] && typeof m[f][0] === 'number' ? m[f][0] : null);
   const str = (m, f) => {
     const v = m && m[f] && m[f][0];
-    if (!v || typeof v === 'string') return v || null;
+    if(v==null)return null;
+    if(typeof v.subarray!=='function'||v.length>1024)throw Error('invalid text field');
     let s = '';
     for (let i = 0; i < v.length; i++) s += String.fromCharCode(v[i]);
-    try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
+    try { return decodeURIComponent(escape(s)); } catch (e) { throw Error('invalid UTF-8'); }
   };
-  const msg = (m, f) => (m && m[f] && m[f][0] && m[f][0].length !== undefined ? decode(m[f][0]) : null);
+  const msg = (m, f) => m?.[f] ? decode(m[f][0]) : null;
   return { decode, num, str, msg };
 })();
 
@@ -77,7 +86,7 @@ const PB = (() => {
 const SofiaLive = {
   URL:'https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions',
   ATTRIB:'GTFS Realtime © Център за градска мобилност (София), CC BY 4.0',
-  POLL:20000, MAX_AGE:90000, MIN_PLAY:6000,
+  MAX_BYTES:4194304, POLL:20000, MAX_AGE:90000, MIN_PLAY:6000,
   routeCache:new Map(),
   busy:false,pending:null,error:null,via:null,at:0,feedAt:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,clearance:null,stagedRows:null,
@@ -167,11 +176,17 @@ const SofiaLive = {
     return cancellations?.get(row.tripId)?.some(c=>c.at>=row.observedAt&&this.compatibleJourney(c,row));
   },
   parse(buf,now=Date.now()){
-    const feed=PB.decode(buf),header=PB.msg(feed,1);
-    if(!header||!PB.str(header,1))throw Error('missing GTFS header');
-    const feedAt=(PB.num(header,3)||0)*1000;
+    if(buf?.length>this.MAX_BYTES)throw Error('oversize feed');
+    const feed=PB.decode(buf,true),header=PB.msg(feed,1);
+    const version=PB.str(header,1);
+    if(!version)throw Error('missing GTFS header');
+    if(version!=='2.0'&&version!=='1.0')throw Error('unsupported GTFS version');
+    if(feed[1].length!==1||header[2]?.length>1||header[3]?.length>1)throw Error('ambiguous GTFS header');
+    const stamp=PB.num(header,3);
+    if(header[3]&&(!Number.isSafeInteger(stamp)||stamp<=0))throw Error('invalid feed timestamp');
+    const feedAt=(stamp||0)*1000;
     if(feedAt&&(now-feedAt>this.MAX_AGE||feedAt-now>30000))throw Error('stale or future feed');
-    if(PB.num(header,2)===1)throw Error('differential snapshot unsupported');
+    if(header[2]&&PB.num(header,2)!==0)throw Error('differential or unknown snapshot unsupported');
     const rows=[],seen=new Map(),cancellations=new Map();
     let missingTimes=0;
     for(const raw of feed[2]||[]){
@@ -207,12 +222,15 @@ const SofiaLive = {
       const index=seen.get(key)??rows.length;
       if(rows[index]&&rows[index].observedAt>=at)continue;
       seen.set(key,index);
-      const t=geoToTile(lat,lon),bearing=PB.num(pos,3),speed=PB.num(pos,5);
+      const t=geoToTile(lat,lon),bearing=PB.num(pos,3),rawSpeed=PB.num(pos,5);
+      // A deliberately broad plausibility bound in metres per second.
+      // Discard a bad optional sensor value without inventing a stop.
+      const speed=Number.isFinite(rawSpeed)&&rawSpeed>=0&&rawSpeed<=55?rawSpeed:null;
       const route=mode.kind==='tram'&&mode.lineKnown?Trams.routeOf(mode.num):null;
       rows[index]={...mode,id:key,...journey,x:t.x,y:t.y,lat,lon,observedAt:at,
         bearing:Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing:null,
-        speed:Number.isFinite(speed)&&speed>=0?speed:null,
-        stopped:PB.num(veh,4)===1||(Number.isFinite(speed)&&speed<.6),
+        speed,
+        stopped:PB.num(veh,4)===1||(speed!=null&&speed<.6),
         at:PB.str(veh,7),name:route?route.name:'',color:route?route.color:mode.kind==='trolleybus'?'#3275aa':mode.kind==='tram'?'#F7941D':'#2f7a4f',source:'live'};
     }
     const active=rows.filter(row=>!this.cancelled(row,cancellations));
@@ -637,11 +655,36 @@ const SofiaLive = {
     }
     if(typeof fetch==='function'){
       this.via='fetch';const controller=this.fetchController=typeof AbortController==='function'?new AbortController():null;
-      fetch(this.URL,{cache:'no-store',...(controller?{signal:controller.signal}:{})}).then(r=>r.ok?r.arrayBuffer():Promise.reject(Error('http '+r.status)))
-        .then(ab=>this.deliver(id,new Uint8Array(ab),null)).catch(e=>this.deliver(id,null,String(e.message||e))).finally(()=>{if(this.fetchController===controller)this.fetchController=null;});
+      fetch(this.URL,{cache:'no-store',...(controller?{signal:controller.signal}:{})}).then(r=>this.readFeed(r,id))
+        .then(bytes=>this.deliver(id,bytes,null)).catch(e=>this.deliver(id,null,String(e.message||e))).finally(()=>{if(this.fetchController===controller)this.fetchController=null;});
       return;
     }
     this.deliver(id,null,'no transport');
+  },
+  // Check decoded bytes too. Content-Length may be missing or compressed.
+  async readFeed(response,id){
+    if(!response.ok)throw Error('http '+response.status);
+    const reader=response.body?.getReader?.();
+    if(!reader)throw Error('streaming feed unavailable');
+    try{
+      if(Number(response.headers?.get?.('Content-Length'))>this.MAX_BYTES)throw Error('oversize feed');
+      let data=new Uint8Array(65536),used=0;
+      while(id===this.pending){
+        const {done,value}=await reader.read();
+        if(done)return data.subarray(0,used);
+        const end=used+value.byteLength;
+        if(end>this.MAX_BYTES)throw Error('oversize feed');
+        if(end>data.length){
+          const next=new Uint8Array(Math.min(this.MAX_BYTES,Math.max(end,data.length*2)));
+          next.set(data);data=next;
+        }
+        data.set(value,used);used=end;
+      }
+      throw Error('superseded feed');
+    }catch(error){
+      try{await reader.cancel();}catch(_){}
+      throw error;
+    }finally{reader.releaseLock();}
   },
   deliver(id,body,err){
     if(id!==this.pending)return;
@@ -661,7 +704,9 @@ const SofiaLive = {
     }
     this.emit();
   },
-  unbase64(s){const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;},
+  unbase64(s){
+    if(s.length>4*Math.ceil(this.MAX_BYTES/3))throw Error('oversize feed');
+    const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;},
   emit(){if(typeof this.onChange==='function')this.onChange();},
   status(now=Date.now()){
     const a=this.list(undefined,now),held=a.filter(v=>v.transitionBlocked);

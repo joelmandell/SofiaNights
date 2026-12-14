@@ -26,6 +26,20 @@ async def main():
         browser=await p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         ctx=await browser.new_context(viewport={'width':430,'height':900},device_scale_factor=1,is_mobile=True,has_touch=True)
         await ctx.add_init_script('('+SEED+')()')
+        # Screenshot encoding can take seconds under SwiftShader. Feed the
+        # real RAF loops a shared 60 Hz clock so rendering time cannot turn
+        # ten captures into minutes of movement under a frozen feed clock.
+        await ctx.add_init_script("""(()=>{
+          const raf=requestAnimationFrame.bind(window);
+          let tick,last;
+          window.requestAnimationFrame=fn=>raf(stamp=>{
+            if(stamp!==last){
+              tick=last===undefined?stamp:tick+1000/60;
+              last=stamp;
+            }
+            fn(tick);
+          });
+        })()""")
         async def offline(route):
           if route.request.url.startswith(url): await route.continue_()
           else: await route.abort()
@@ -80,12 +94,12 @@ async def main():
             }
           }
           if(!busRow)throw Error('no clear live bus pose along any simulated service');
-          let tramRow=null,tramTarget=null;
+          let tramRow=null,tramTarget=null,tramGap=-Infinity;
           const routeDist=(x,y,routes)=>{let best=Infinity;for(const rr of routes)for(const path of rr.paths)for(let k=1;k<path.length;k++){
             const a=path[k-1],b=path[k],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/l2));
             best=Math.min(best,Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t));}return best;};
           const otherRoutes=TRAM_ROUTES.filter(r=>r.id!==route.id);
-          search: for(const path of route.paths)for(let k=1;k<path.length;k++){
+          for(const path of route.paths)for(let k=1;k<path.length;k++){
             const a=path[k-1],b=path[k],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(len<.2)continue;
             const steps=Math.max(2,Math.ceil(len/.4));for(let j=1;j<steps;j++){
               const t=j/steps,x=a[0]+dx*t,y=a[1]+dy*t;if(x<1||x>95||y<1||y>95)continue;
@@ -93,7 +107,13 @@ async def main():
               const br=bearing(dx,dy),rad=br*Math.PI/180,row={id:'tram:visual-'+tram.num,kind:'tram',num:String(tram.num),routeId:route.id,lineKnown:true,
                 x,y,bearing:br,speed:0,stopped:true,observedAt:now,source:'live',color:tram.color};
               const fixed={...row,sweepFrom:{x,y,ang:Math.atan2(-Math.cos(rad),Math.sin(rad))}};
-              if(SofiaLive.canPresent(fixed,fixed)){tramRow=row;tramTarget={x,y};break search;}
+              // Same-line simulated departures remain active under partial coverage.
+              // Choose the most isolated legal sample, including those siblings.
+              const gap=Math.min(...trams.map(t=>Math.hypot(t.x-x,t.y-y)),
+                ...Drivers.nearbyVehicles(x,y,5).map(q=>Math.hypot(q.p.x-x,q.p.y-y)));
+              if(gap>tramGap&&SofiaLive.canPresent(fixed,fixed)){
+                tramGap=gap;tramRow=row;tramTarget={x,y};
+              }
             }
           }
           if(!tramRow)throw Error('no fully clear mapped rail pose for controlled live tram');
@@ -112,7 +132,7 @@ async def main():
             initial:{bus:{x:busPose.x,y:busPose.y},tram:{x:tram.x,y:tram.y}},targets:{bus:busTarget,tram:tramTarget},
             apply(rows,coverage,at){if(!SofiaLive.stage({rows,coverage:new Set(coverage),feedAt:at},at))throw Error('feed rejected as old');},
             advance(ms){window.__liveVisualNow+=ms;}};
-          return {busNum,tramNum:String(tram.num),busPose:{x:busPose.x,y:busPose.y},busTarget,busGap,tramPose:{x:tram.x,y:tram.y},tramTarget,tramRoute:route.id,fixture:'stopped synthetic rows sampled from real service shapes; live fleet unchanged; bus target maximizes current unrelated-actor clearance'};
+          return {busNum,tramNum:String(tram.num),busPose:{x:busPose.x,y:busPose.y},busTarget,busGap,tramPose:{x:tram.x,y:tram.y},tramTarget,tramGap,tramRoute:route.id,fixture:'stopped synthetic rows sampled from real service shapes; live fleet unchanged; bus target maximizes current unrelated-actor clearance'};
         }""")
         print('Fixtures:',json.dumps(setup))
         await pg.evaluate("""() => __liveVisual.apply([__liveVisual.busRow,__liveVisual.tramRow],['bus','tram'],__liveVisualNow)""")
@@ -138,8 +158,12 @@ async def main():
           await pg.wait_for_timeout(250)
           state=await pg.evaluate("""(phase)=>{
             __sn.UI.refreshLiveTrams();
-            const bus=Drivers.visibleBuses.find(b=>String(b.num)===__liveVisual.busNum&&b.kind==='bus');
-            const tram=Trams.list().find(t=>String(t.num)===__liveVisual.tramNum);
+            const coaches=Drivers.visibleBuses;
+            const bus=coaches.find(b=>b.id===__liveVisual.busRow.id)||
+              coaches.find(b=>String(b.num)===__liveVisual.busNum&&b.kind==='bus');
+            const rails=Trams.list();
+            const tram=rails.find(t=>t.id===__liveVisual.tramRow.id)||
+              rails.find(t=>String(t.num)===__liveVisual.tramNum);
             return {phase,bus:bus&&{source:bus.source,opacity:Drivers.busOpacity(bus),x:Drivers.placeBus(bus).x,y:Drivers.placeBus(bus).y},
               tram:tram&&{source:tram.source,opacity:tram.handoffOpacity??1,x:tram.x,y:tram.y},
               status:SofiaLive.status(),chip:document.querySelector('#tram-chip')?.getAttribute('aria-label'),trackPending:SofiaLive.tracks.get(__liveVisual.busRow.id)?.pending||false,
@@ -219,7 +243,14 @@ async def main():
 
         # Expire the source through its actual freshness path, inspect the
         # truthful stale pose/fade, then interrupt it with a fresh report.
-        await pg.evaluate("""() => {__liveVisual.advance(SofiaLive.MAX_AGE+1);SofiaLive.status();}""")
+        # The retry already aged the fix by HANDOFF_MS. Cross expiry by
+        # one millisecond measured from the observation, then sample mid-window.
+        await pg.evaluate("""() => {
+          const fix=SofiaLive.tracks.get(__liveVisual.tramRow.id).row.observedAt;
+          const untilExpiry=fix+SofiaLive.MAX_AGE+1-__liveVisualNow;
+          if(untilExpiry<=0)throw Error('fixture already expired');
+          __liveVisual.advance(untilExpiry);SofiaLive.status();
+        }""")
         await pg.evaluate("""() => __liveVisual.advance(2100)""")
         staleTarget=await pg.evaluate('()=>__liveVisual.targets.tram')
         stale=await frame('07-stale-exit-mid',[staleTarget['x'],staleTarget['y']],'to-sim')
@@ -264,7 +295,17 @@ async def main():
           for(let i=0;i<8;i++){
             await new Promise(requestAnimationFrame);
             const rows=Drivers.visibleBuses.filter(b=>b.kind==='bus'&&String(b.num)===v.busNum);
-            frames.push(rows.length===1&&rows[0].id===v.busRow.id&&Drivers.busOpacity(rows[0])===1);
+            const observed=rows.filter(b=>b.source==='live'||b.source==='stale');
+            // Only the matched simulated departure may disappear. Require
+            // every other active coach on the line exactly once.
+            const expected=new Set(Drivers.buses.filter(b=>b.kind==='bus'&&String(b.num)===v.busNum&&
+              (!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&
+              (!(b.layover>0)||b.terminalHold)).map(b=>b.id));
+            expected.delete(observed[0]?.replacementId);
+            expected.add(v.busRow.id);
+            frames.push(observed.length===1&&observed[0].source==='live'&&observed[0].id===v.busRow.id&&
+              Drivers.busOpacity(observed[0])===1&&!rows.some(b=>b.id===q.id)&&
+              rows.length===expected.size&&rows.every(b=>expected.delete(b.id))&&expected.size===0);
           }
           return frames;
         }""")
