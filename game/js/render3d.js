@@ -5385,113 +5385,295 @@ const Sofia3D = (() => {
   // A local passenger compartment overlays the already rendered street. Window
   // openings are real gaps, so turns, lighting and passing vehicles remain live.
   const cabinVertices=[],cabinSkins=[];
-  function rideCabin(r){
+  // Circular cross sections for grab loops, rail joints and seat handles.
+  function cabinBar(a,b,r,c,segments=8){
+    const u=b[0]-a[0],v=b[1]-a[1],t=b[2]-a[2],len=Math.hypot(u,v,t);
+    if(len<.00001)return;
+    const axis=Math.hypot(u,v),p=axis?[-v/axis,u/axis,0]:[1,0,0];
+    const q=[-t*p[1]/len,t*p[0]/len,(u*p[1]-v*p[0])/len];
+    const colour=rgb(c);
+    function sample(i){
+      const theta=2*Math.PI*i/segments;
+      const n=p.map((x,k)=>x*Math.cos(theta)+q[k]*Math.sin(theta));
+      const offset=h=>h.map((x,k)=>x+r*n[k]);
+      return [offset(a),offset(b),n];
+    }
+    let prev=sample(0);
+    for(let i=1;i<=segments;i++){
+      const next=sample(i);
+      const tone=shade(colour,.88+.15*prev[2][1]+.06*prev[2][0]);
+      triN(prev[0],prev[2],next[0],next[2],next[1],next[2],tone);
+      triN(prev[0],prev[2],next[1],next[2],prev[1],prev[2],tone);
+      prev=next;
+    }
+  }
+  function rideCabin(r,shell){
     const tram=r.kind==='tram',vintage=tram&&['older-bogie','city-tram','multi-section-a'].includes(SofiaVehicles.transitProfile('tram',r.id).id);
     const length=tram?.97:.72,w=.204,ceiling=.353;
     const steel='#777f83',rubber='#20262b',cream=vintage?'#e1c995':'#d6dcda';
     const rail=vintage?'#9a8159':'#ffb817',seat=vintage?'#903f2e':tram?'#32699c':'#194a7c';
     const block=(x,z,a,b,y,h,c,em=0)=>box(x-a/2,z-b/2,x+a/2,z+b/2,y,y+h,rgb(c),false,em);
     const under=(x,z,a,b,y,c,em=0)=>quad([x-a/2,y,z-b/2],[x+a/2,y,z-b/2],[x+a/2,y,z+b/2],[x-a/2,y,z+b/2],[0,-1,0],rgb(c),em);
-    block(0,0,w*2,length*2,-.01,.01,'#434951');
-    for(let i=-1;i<=1;i++)block(i*.118,0,.002,length*2,.0002,.001,'#adb1ac');
-    under(0,0,w*2,length*2,ceiling,cream);
-    for(const s of [-1,1]){
-      const x=w*s;
-      under(.088*s,0,.032,2*length,.346,steel);
-      under(.088*s,0,.022,2*length,.343,'#fffae5',.84);
-      block(x,0,.022,length*2,.286,.07,cream);
-      block(x,0,.031,length*2,.28,.009,rubber);
-      for(const [a,b] of s>0?[[-length,-.27],[-.05,length]]:[[-length,length]]){
-        block(x,(a+b)/2,.023,b-a,0,.127,cream);
-        block(x,(a+b)/2,.033,b-a,.123,.009,rubber);
-        block(x,(a+b)/2,.031,b-a,.132,.003,steel);
+    if(shell){
+      block(0,0,w*2,length*2,-.01,.01,vintage?'#514c47':'#434951');
+      for(const side of [-1,1]){
+        block(side*.126,0,.116,2*length,0,.0007,vintage?'#574931':'#353c44');
+        block(side*.066,0,.003,2*length,.0001,.001,rail);
+        block(side*.063,0,.001,2*length,.0001,.001,steel);
       }
-      for(const z of [-.61,-.275,-.047,.33,.655]){
-        block(x,z,.034,.022,.126,.157,rubber);
-        block(x-s*.015,z,.009,.012,.128,.152,steel);
+      for(let z=-length+.126;z<length;z+=.347){
+        block(0,z,.124,.002,.0001,.0006,rubber);
+        for(const x of [-.051,.051])block(x,z,.002,.002,.0007,.0004,steel);
       }
-      block(s*.057,0,.006,length*2,.308,.006,rail);
-      for(let z=-length+.11;z<length;z+=.151){
-        block(s*.057,z,.005,.005,.310,.043,steel);
-        block(s*.057,z,.004,.005,.265,.045,rubber);
-        for(const k of [-1,1])block(s*.057+k*.014,z,.004,.005,.245,.023,rail);
-        for(const y of [.244,.266])block(s*.057,z,.031,.005,y,.004,rail);
+      for(let i=0;i<96;i++){
+        const x=.056*Math.sin(i*5.79),z=length*Math.cos(i*31.21);
+        block(x,z,.0014,.002,0,.00025,i%2?'#606871':'#31343b');
       }
-      block(0,s*length,w*2,.022,0,.128,cream);
-      block(0,s*length,w*2,.022,.273,.08,cream);
-      block(0,s*length,.016,.026,.128,.145,rubber);
-      for(const z of [-.54,-.27,-.049,.32,.61]){
-        cylinder(.072*s,z,0,.34,.0035,9,rgb(rail));
-        for(const y of [.013,.28])cylinder(.072*s,z,y,y+.009,.005,9,rgb(steel));
+      under(0,0,w*2,length*2,ceiling,cream);
+      for(let i=0,n=tram?6:5;i<n;i++){
+        const span=2*length/n,z=-length+(i+.5)*span;
+        under(0,z,.123,span-.005,.35,vintage?'#beaf8e':'#c4c9c7');
+        under(0,z,.119,span-.01,.349,cream);
+        for(const s of [-1,1]){
+          under(s*.143,z,.057,span-.012,.348,'#9b9f9e');
+          under(s*.143,z,.053,span-.016,.347,cream);
+          for(let k=0;k<6;k++)under(s*(.126+k*.006),z,.0024,span*.7,.346,steel);
+          under(s*.088,z,.032,span-.004,.346,steel);
+          under(s*.088,z,.026,span-.01,.345,rubber);
+          under(s*.088,z,.023,span-.015,.343,vintage?'#ffcd8b':'#f6ffff',.74);
+        }
       }
+      for(const s of [-1,1]){
+        const x=w*s;
+        block(x,0,.022,length*2,.286,.07,cream);
+        block(x,0,.031,length*2,.28,.009,rubber);
+        for(const [a,b] of s>0?[[-length,-.27],[-.05,length]]:[[-length,length]]){
+          block(x,(a+b)/2,.023,b-a,0,.127,cream);
+          block(x,(a+b)/2,.033,b-a,.123,.009,rubber);
+          block(x,(a+b)/2,.031,b-a,.132,.003,steel);
+        }
+        for(const z of [-.61,-.275,-.047,.33,.655]){
+          block(x,z,.034,.022,.126,.157,rubber);
+          block(x-s*.015,z,.009,.012,.128,.152,steel);
+        }
+        // A rubber gasket and a sliding top pane, with a latch in each bay.
+        for(const [a,b] of [[-.61,-.275],[-.275,-.047],[-.047,.33],[.33,.655]]){
+          if(s>0&&a===-.275)continue;
+          const z=(a+b)*.5;
+          block(x-s*.015,z,.007,b-a,.246,.005,rubber);
+          block(x-s*.02,z,.004,b-a,.248,.002,steel);
+          block(x-s*.021,z,.01,.036,.25,.006,rubber);
+          block(x-s*.024,z,.008,.022,.255,.004,steel);
+          block(x-s*.019,z,.007,b-a-.021,.113,.008,steel);
+          block(x-s*.021,z,.004,b-a-.021,.019,.018,rubber);
+        }
+        const rx=s*.057;
+        for(const [a,b] of [[-length,-.27],[.026,length]]){
+          cabinBar([rx,.31,a],[rx,.31,b],.0038,rail);
+        }
+        cylinder(rx,.026,.306,.351,.004,9,rgb(rail));
+        for(let z=-length+.11;z<length;z+=.151){
+          // Keep the doorway and suspended information panel clear.
+          if(z>-.305&&z<.22)continue;
+          cylinder(rx,z,.31,.351,.0036,8,rgb(steel));
+          block(rx,z,.013,.014,.301,.016,rubber);
+          block(rx,z,.008,.004,.279,.023,rubber);
+          for(let i=0;i<16;i++){
+            const loop=j=>{
+              const a=j*Math.PI/8;
+              return [rx+Math.cos(a)*(.015-.004*Math.sin(a)),.262+.018*Math.sin(a),z];
+            };
+            cabinBar(loop(i),loop(i+1),.0025,rail,6);
+          }
+        }
+        block(0,s*length,w*2,.022,0,.128,cream);
+        block(0,s*length,w*2,.022,.273,.08,cream);
+        block(0,s*length,.016,.026,.128,.145,rubber);
+        for(const z of [-.54,.32,.61]){
+          cylinder(.072*s,z,0,.35,.0035,9,rgb(rail));
+          cylinder(.072*s,z,0,.013,.007,10,rgb(rubber));
+          cabinBar([rx,.31,z],[s*.072,.31,z],.005,steel);
+          for(const y of [.013,.28])cylinder(.072*s,z,y,y+.009,.005,9,rgb(steel));
+        }
+      }
+      // The operator's partition has a low equipment locker and an open
+      // glazed upper section. Keep the windshield clear for the street view.
+      const cab=-length+.081;
+      block(0,cab,.396,.012,.003,.117,vintage?'#704832':'#46545c');
+      block(0,cab,.395,.016,.119,.01,rubber);
+      block(0,cab,.397,.018,.254,.045,steel);
+      for(const x of [-.176,-.04,.057,.176]){
+        block(x,cab,.007,.014,.116,.147,rubber);
+        block(x,cab+.006,.003,.005,.117,.143,steel);
+      }
+      block(.01,cab+.01,.095,.005,.008,.102,cream);
+      block(.033,cab+.017,.032,.009,.092,.004,steel);
+      for(let i=0;i<8;i++)block(.01,cab+.015,.067,.002,.023+i*.007,.003,rubber);
+      block(-.104,cab-.024,.122,.042,.127,.014,rubber);
+      for(let i=0;i<4;i++)block(-.144+i*.026,cab-.024,.019,.016,.141,.009,i%2?steel:rubber);
+      for(const x of [-.135,.121]){
+        block(x,cab+.011,.061,.008,.261,.029,rubber);
+        for(let j=0;j<4;j++)block(x,cab+.016,.046,.004,.264+j*.006,.002,steel);
+      }
+      block(.172,-.16,.05,.22,.278,.047,cream);
+      block(.145,-.16,.006,.217,.28,.022,rubber);
+      block(.157,-.16,.09,.221,0,.004,'#7b8282');
+      for(let i=0;i<14;i++)
+        block(.18,-.26+i*.015,.022,.006,.004,.001,rubber);
+      for(const z of [-.271,-.049]){
+        cylinder(.147,z,.012,.281,.0035,10,rgb(rail));
+        block(.154,z,.018,.012,.087,.038,rubber);
+        block(.144,z,.005,.009,.094,.023,'#e45831',.09);
+      }
+      for(let i=0;i<5;i++)block(.137+i*.013,-.16,.004,.22,.004,.001,rail);
+      // Suspended passenger panel, isolated from the swing of the door leaves.
+      block(-.02,-.258,.298,.024,.27,.079,rubber);
+      for(const x of [-.128,.097])block(x,-.258,.018,.014,.349,.004,steel);
+      block(-.02,-.245,.294,.004,.271,.077,steel);
+      block(-.02,-.243,.29,.002,.272,.075,'#0a1e2b');
+      // Relocate the reader onto the door-side post, off the sight line to the aisle.
+      const vx=.168,vz=.015;
+      cylinder(vx,vz,0,.346,.0047,12,rgb(rail));
+      cylinder(vx,vz,.001,.015,.007,12,rgb(steel));
+      block(vx,vz,.044,.024,.121,.078,'#14689b');
+      block(vx,vz+.012,.042,.007,.123,.074,rubber);
+      block(vx,vz+.016,.033,.002,.164,.025,'#8de1dd',.14);
+      block(vx,vz+.016,.036,.003,.126,.034,'#142d40');
+      for(let i=0;i<24;i++){
+        const point=j=>[vx+.013*Math.cos(j*Math.PI/12),.143+.013*Math.sin(j*Math.PI/12),vz+.018];
+        cabinBar(point(i),point(i+1),.00062,'#d7f3ff',5);
+      }
+      for(let k=0;k<3;k++)for(let j=0;j<7;j++){
+        const point=i=>{
+          const angle=(i/7-.5)*1.32;
+          return [vx-.008+(.006+k*.0034)*Math.cos(angle),.143+(.006+k*.0034)*Math.sin(angle),vz+.018];
+        };
+        cabinBar(point(j),point(j+1),.0007,'#ebfafe',5);
+      }
+      for(let j=0;j<3;j++)block(vx,vz+.018,.025-.005*j,.001,.181-.005*j,.0015,'#114764');
+      block(vx,vz+.016,.015,.003,.192,.002,'#64f48c',.38);
+      for(const side of [-1,1])block(vx+side*.019,vz+.012,.003,.006,.132,.051,steel);
+      for(const side of [-1,1]){
+        for(let z=-length+.14;z<length-.04;z+=.19){
+          if(side>0&&z>-.344&&z<.38||side<0&&z>-.12&&z<.34)continue;
+          cabinSeat(side*.138,z);
+        }
+      }
+      cabinSeat(.138,.285);
+      cabinSeat(-.138,.022,true);
+      // Reserved seating has a contrasting inset and a wheelchair pictogram.
+      block(-.192,-.169,.006,.007,.127,.121,steel);
+      block(-.185,-.169,.007,.062,.157,.062,'#205d9a');
+      const badge=(a,b)=>cabinBar([-.18,...a],[-.18,...b],.0017,'#f3f5e9',7);
+      for(let i=0;i<14;i++){
+        const point=j=>[.18+.012*Math.sin(j*Math.PI/7),-.174+.012*Math.cos(j*Math.PI/7)];
+        badge(point(i),point(i+1));
+      }
+      badge([.203,-.175],[.184,-.172]);badge([.184,-.172],[.184,-.157]);
+      badge([.184,-.157],[.172,-.152]);badge([.172,-.152],[.172,-.147]);
+      sphere(-.18,.207,-.175,.004,rgb('#f3f5e9'),8,5);
+      function cabinSeat(x,z,reverse=false){
+        const d=reverse?-1:1;
+        const side=Math.sign(x),fabric=reverse?(vintage?'#a4562d':'#297273'):seat;
+        // Cantilever with a low footrest and a continuous moulded outer shell.
+        block(x+side*.021,z,.043,.041,.005,.056,rubber);
+        block(x+side*.021,z,.052,.045,.001,.006,steel);
+        block(x,z-.042*d,.078,.051,0,.016,'#353e47');
+        cabinBar([x-.038,.02,z-.044*d],[x+.038,.02,z-.044*d],.004,steel);
+        function shell(rows,col){
+          for(let i=1;i<rows.length;i++){
+            const [y0,z0,w0]=rows[i-1],[y1,z1,w1]=rows[i];
+            const n=[0,d*(z0-z1),y1-y0],len=Math.hypot(...n);
+            const corners=(k,y,f,w)=>[x+k*w,y,z+d*f];
+            for(const k of [-1,1]){
+              // Close the extrusion with side skins along the seat and backrest.
+              const centre=([y0,y1].some(h=>h>.08))?[x+k*.043,.10,z+d*.036]:[x+k*.044,.066,z];
+              tri(corners(k,y0,z0,w0),corners(k,y1,z1,w1),centre,[k,0,0],shade(rgb(cream),.88));
+            }
+            quad(corners(-1,y0,z0,w0),corners(1,y0,z0,w0),
+              corners(1,y1,z1,w1),corners(-1,y1,z1,w1),n.map(v=>v/len),shade(rgb(col),.86+.12*Math.sin(i)));
+          }
+        }
+        shell([[.076,-.049,.039],[.067,-.051,.045],[.054,-.043,.048],[.05,.027,.049],
+          [.057,.039,.049],[.075,.042,.049],[.13,.052,.048],[.148,.051,.043],
+          [.152,.045,.039],[.151,.035,.041],[.139,.03,.044],[.081,.02,.046],[.076,-.049,.039]],cream);
+        for(const k of [-1,1]){
+          block(x+k*.044,z-.004,.008,.075,.058,.015,cream);
+          block(x+k*.042,z+d*.036,.008,.018,.074,.067,cream);
+        }
+        block(x,z-.01*d,.086,.073,.064,.013,fabric);
+        block(x,z+d*.026,.083,.013,.078,.059,fabric);
+        block(x,z+d*.049,.072,.006,.094,.035,fabric);
+        // Two-tone jacquard on the seat, retaining the contrasting end piping.
+        for(let j=0;j<7;j++){
+          const dx=x+(j-3)*.009;
+          const highlight=vintage?'#cb754f':tram?'#68a7cc':'#6b98b7';
+          for(const y of [.102,.118]){
+            block(dx,z+d*.0525,.003,.0015,y+(j%2)*.003,.009,highlight);
+            block(dx-.003,z+d*.0525,.003,.0015,y+.005-(j%2)*.003,.005,rubber);
+          }
+          block(dx,z-d*.04,.003,.006,.077,.001,highlight);
+          block(dx,z+d*.019,.002,.0015,.079,.057,highlight);
+        }
+        for(const k of [-1,1])block(x+k*.039,z+d*.019,.003,.002,.078,.059,rubber);
+        block(x,z+d*.053,.038,.003,.135,.006,rubber);
+        for(const k of [-1,1])cylinder(x+k*.029,z+d*.045,.148,.166,.003,8,rgb(rail));
+        cabinBar([x-.029,.166,z+d*.045],[x+.029,.166,z+d*.045],.003,rail);
+      }
+      return;
     }
     for(const s of [-1,1]){
       const z=-.16+s*(.054+.102*r.opening);
       block(.19,z,.015,.107,0,.12,rubber);
+      block(.181,z,.006,.088,.012,.08,vintage?'#bca17d':'#89999c');
+      for(const k of [-1,1])block(.178,z+k*.037,.002,.003,.022,.054,steel);
       block(.19,z,.015,.107,.253,.03,rubber);
       for(const k of [-1,1])block(.19,z+k*.05,.015,.008,.12,.134,rubber);
+      cabinBar([.174,.132,z-.043],[.174,.132,z+.043],.0032,rail);
+      cabinBar([.174,.132,z-.043],[.174,.221,z-.043],.0032,rail);
+      for(const k of [-1,1])block(.18,z+k*.043,.013,.008,.127,.009,steel);
       block(.18,z,.006,.097,.097,.008,rail);
       block(.182,z,.003,.097,.235,.005,'#d6a049');
       block(.183,z,.004,.093,.259,.006,r.stop?'#60e39d':'#d74332',.18);
     }
-    block(.157,-.16,.09,.221,0,.004,'#7b8282');
-    for(let i=0;i<5;i++)block(.137+i*.013,-.16,.004,.22,.004,.001,rail);
-    // Yellow pole, contactless validator and concentric reader markings.
-    cylinder(.096,-.038,0,.342,.005,12,rgb(rail));
-    block(.096,-.036,.058,.032,.141,.098,'#176894');
-    block(.096,-.017,.053,.011,.144,.091,rubber);
-    block(.096,-.010,.041,.004,.193,.032,'#71deda',.20);
-    for(let j=0;j<3;j++)block(.096,-.007,.032-.006*j,.003,.217-.007*j,.002,'#114764');
-    for(let i=0;i<12;i++){
-      const a=i*Math.PI/6;
-      block(.096+Math.cos(a)*.014,-.009,.004,.003,.167+Math.sin(a)*.014,.004,'#d5e0df');
-    }
-    for(let i=0;i<3;i++)block(.09+i*.006,-.007,.002,.003,.164,.005+i*.003,'#85dcfe',.15);
-    block(.096,-.009,.021,.005,.229,.003,r.requested?'#ff6439':'#64f48c',.38);
-    for(const side of [-1,1]){
-      for(let z=-length+.14;z<length-.04;z+=.19){
-        if(side>0&&z>-.344&&z<.38||side<0&&z>-.12&&z<.34)continue;
-        cabinSeat(side*.138,z);
-      }
-    }
-    cabinSeat(.138,.285);
-    cabinSeat(-.138,.022,true);
-    function cabinSeat(x,z,reverse=false){
-      const d=reverse?-1:1;
-      block(x,z,.041,.035,0,.055,steel);
-      block(x,z,.096,.083,.05,.016,rubber);
-      block(x,z-.004,.089,.073,.064,.013,seat);
-      block(x,z+d*.035,.093,.013,.067,.079,cream);
-      block(x,z+d*.026,.084,.013,.079,.057,seat);
-      for(let j=0;j<5;j++)block(x-.032+j*.016,z+d*.018,.003,.003,.083,.049,'#73959d');
-      block(x,z+d*.043,.078,.006,.095,.036,seat);
-      for(const k of [-1,1])block(x+k*.027,z+d*.034,.005,.007,.146,.011,rail);
-      block(x,z+d*.034,.058,.007,.155,.005,rail);
-    }
+    block(.139,-.16,.009,.15,.284,.01,r.stop?'#5ad897':'#c36e41',.18);
+    block(-.02,-.248,.242,.012,.266,.004,r.requested?'#fa4c28':r.stop?'#70c28f':'#384955',r.requested ? .42 : r.stop ? .16 : 0);
     // Local occupants are presentation details, separate from commuters in
     // the city simulation. Keep each person's seat and appearance stable.
-    const seats=[[-.138,.14-length+.38],[-.138,.14-length+.19],[.138,.14-length],[-.138,.022]];
+    const seats=[[-.138,.14-length+.38],[-.138,.14-length+.19],[.138,.14-length],[-.138,.022],
+      [.138,.14-length+.19],[-.138,.14-length]];
+    // Winter coats follow Sofia's season throughout the trip.
+    const season=rideShell?.season||(game.season()===3?'winter':'summer');
     for(let i=0;i<seats.length;i++){
-      const model=SofiaActorAssets.person([0,.31,.52,.73][i],'summer',i===3||i===0);
+      const seed=[0,.31,.52,.73,.11,.44][i];
+      const model=SofiaActorAssets.person(seed,season,i===3||i===0);
       if(!model?.skinned)continue;
       let [x,z]=seats[i],yaw=i===3?.08:Math.PI,stand=0,dist=0;
       if(i<2&&i<r.visits){
         if(i+1<r.visits||!r.stop||r.stationAge>2.65)continue;
         const t=r.stationAge;
-        stand=clamp(t/.52,0,1);
-        const first=clamp((t-.52)/.74,0,1),last=clamp((t-1.26)/1.39,0,1);
-        const dx=-x,dz=-.16-z;
-        dist=Math.hypot(dx,dz)*first+.29*last;
-        x+=dx*first+.29*last;z+=dz*first;
-        yaw=lerp(Math.PI,Math.atan2(dx,dz),stand);
-        yaw=lerp(yaw,Math.PI/2,clamp((t-1.12)/.28,0,1));
+        const smooth=u=>{const f=clamp(u,0,1);return f*f*(3-2*f);};
+        // Stand, sidestep fully into the aisle, then turn towards the open
+        // door. A straight diagonal here used to cut through the row ahead.
+        stand=smooth(t/.48);
+        const first=clamp((t-.42)/.55,0,1),middle=clamp((t-.97)/.81,0,1);
+        const last=clamp((t-1.78)/.87,0,1),dz=-.16-z;
+        dist=-x*first+Math.abs(dz)*middle+.29*last;
+        x*=1-first;x+=.29*last;z+=dz*middle;
+        yaw=lerp(Math.PI,Math.PI/2,stand);
+        const heading=Math.atan2(.035,dz);
+        yaw=lerp(yaw,heading,smooth((t-.83)/.26));
+        yaw=lerp(yaw,Math.PI/2,smooth((t-1.61)/.3));
       }
-      const gait=dist>0?1:0,phase=SofiaPedRig.frames(WorldScale.pedestrianWalkPhase(dist,1));
-      const base=SofiaActorAssets.skinPalette(model,phase,gait);
+      const gait=clamp(dist/.048,0,1),step=WorldScale.pedestrianWalkPhase(dist,1);
+      const base=SofiaActorAssets.skinPalette(model,SofiaPedRig.frames(step),gait);
       const seated=SofiaActorAssets.lifePose(model,base,game.vt+i*7,gait,true);
       const pose=SofiaActorAssets.actionPose(model,seated,'lap',1-stand).palette;
-      if(stand)for(let k=0;k<pose.length;k++)pose[k]=lerp(pose[k],base[k],stand);
-      const scale=.269,y=-.058*(1-stand);
+      if(stand){
+        const walking=SofiaActorAssets.lifePose(model,base,game.vt+i*7,gait,false,step,seed);
+        for(let k=0;k<pose.length;k++)pose[k]=lerp(pose[k],walking[k],stand);
+      }
+      const scale=.261,y=-.058*(1-stand);
       // Reuse static vertex buffers. Only the bone palette changes each frame.
       const buffers=pedSkinProg&&pedGpuCache?.acquire([model.rest,model.joints.data,model.weights.data]);
       if(buffers)cabinSkins.push({buffers,n:model.count,jointType:model.joints.data instanceof Uint8Array?gl.UNSIGNED_BYTE:gl.UNSIGNED_SHORT,
@@ -5501,14 +5683,108 @@ const Sofia3D = (() => {
     }
   }
 
+  // Reuse the decal program and its scratch buffer. Canvas rasterisation is
+  // needed only when a label changes. The display is depth-tested in cabin space.
+  let ridePanel=null,rideShell=null;
+  function clearRidePanel(){
+    if(ridePanel&&gl&&!gl.isContextLost())gl.deleteTexture(ridePanel.texture);
+    if(rideShell&&gl&&!gl.isContextLost())gl.deleteBuffer(rideShell.buffer);
+    ridePanel=rideShell=null;
+  }
+  function drawRidePanel(r,matrix){
+    if(!decalProg)return;
+    const bg=LANG==='bg',next=bg?r.nextStop:r.nextStopEn||r.nextStop;
+    const title=bg?'СЛЕДВАЩА СПИРКА':'NEXT STOP';
+    const alt=bg?r.nextStopEn:r.nextStop;
+    const name=next||(bg?'Няма данни':'Unavailable');
+    const status=r.requested?T('ride_requested'):r.stop?(r.currentStop||(bg?'На спирка':'At stop')):'';
+    const key=JSON.stringify([r.kind,r.num,title,name,alt,status,r.requested]);
+    if(!ridePanel){
+      const canvas=document.createElement('canvas');
+      canvas.width=1024;canvas.height=256;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)return;
+      const texture=gl.createTexture();
+      if(!texture)return;
+      ridePanel={texture,ctx,key:null,vertices:new Float32Array([
+        -.16,.274,-.241,0,1, .12,.274,-.241,1,1, .12,.344,-.241,1,0,
+        -.16,.274,-.241,0,1, .12,.344,-.241,1,0,-.16,.344,-.241,0,0
+      ])};
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    }
+    const {ctx,texture,vertices}=ridePanel;
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
+    if(ridePanel.key!==key){
+      ctx.fillStyle='#061725';ctx.fillRect(0,0,1024,256);
+      ctx.fillStyle=r.kind==='tram'?'#f29a32':'#29bdd0';ctx.fillRect(0,0,200,256);
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#071327';
+      ctx.font='bold 114px sans-serif';ctx.fillText(r.num||'–',100,132,174);
+      ctx.textAlign='left';ctx.fillStyle='#8de9ec';
+      ctx.font='bold 44px sans-serif';ctx.fillText(title,227,49,status?418:765);
+      if(status){
+        ctx.fillStyle=r.requested?'#c73d26':'#1f755a';ctx.fillRect(665,15,344,61);
+        ctx.fillStyle='#fff';ctx.font='bold 36px sans-serif';ctx.fillText(status,677,49,317);
+      }
+      ctx.fillStyle='#fff9ea';ctx.font='bold 76px sans-serif';
+      if(name.includes(' ')&&ctx.measureText(name).width>1090){
+        const words=name.split(' ');
+        let best=1;
+        for(let i=2;i<words.length;i++){
+          const length=words.slice(0,i).join(' ').length;
+          if(Math.abs(length-name.length*.5)<Math.abs(words.slice(0,best).join(' ').length-name.length*.5))best=i;
+        }
+        ctx.font='bold 66px sans-serif';
+        ctx.fillText(words.slice(0,best).join(' '),227,124,765);
+        ctx.fillText(words.slice(best).join(' '),227,202,765);
+      }else{
+        ctx.fillText(name,227,alt?133:152,765);
+        if(alt&&alt!==name){
+          ctx.fillStyle='#bfd7df';ctx.font='bold 50px sans-serif';ctx.fillText(alt,227,212,765);
+        }
+      }
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ctx.canvas);
+      gl.generateMipmap(gl.TEXTURE_2D);ridePanel.key=key;
+      ridePanel.info={name,title,status,route:r.num,uploads:(ridePanel.info?.uploads||0)+1};
+    }
+    gl.useProgram(decalProg);
+    gl.uniformMatrix4fv(decalLoc.mvp,false,matrix);
+    gl.uniform1f(decalLoc.night,0);gl.uniform1f(decalLoc.alpha,1);
+    gl.uniform1i(decalLoc.tex,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,decalBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(decalLoc.pos);gl.vertexAttribPointer(decalLoc.pos,3,gl.FLOAT,false,20,0);
+    gl.enableVertexAttribArray(decalLoc.uv);gl.vertexAttribPointer(decalLoc.uv,2,gl.FLOAT,false,20,12);
+    gl.drawArrays(gl.TRIANGLES,0,6);drawCalls++;
+    gl.disableVertexAttribArray(decalLoc.uv);
+  }
   function drawRideCabin(setUniforms){
     cabinSkins.length=0;
     const r=firstPerson()&&SofiaWalk.ride;
-    if(!r)return;
+    if(!r){clearRidePanel();return;}
     const p=SofiaWalk.pose,a=p.heading-r.base,cp=Math.cos(p.pitch);
     const eye=[.135,.181,.274],view=lookAt(eye,[eye[0]+Math.sin(a)*cp,eye[1]-Math.sin(p.pitch),eye[2]-Math.cos(a)*cp],[0,1,0]);
     const old=out;out=cabinVertices;out.length=0;
-    try{rideCabin(r);}finally{out=old;}
+    try{
+      // One immutable GPU shell per trip. Leave only doors, status lights,
+      // passenger faces and the CPU skin fallback in the dynamic upload.
+      if(rideShell&&rideShell.id!==r.id)clearRidePanel();
+      if(!rideShell){
+        rideCabin(r,true);
+        const buffer=gl.createBuffer();
+        if(buffer){
+          gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+          gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.STATIC_DRAW);
+          rideShell={buffer,id:r.id,count:out.length,season:game.season()===3?'winter':'summer'};
+          out.length=0;
+        }
+      }
+      rideCabin(r,false);
+    }finally{out=old;}
     const matrix=mul(perspective(cameraFov(),canvas.width/canvas.height,.008,3),view);
     function lighting(l){
       setUniforms(l);
@@ -5523,12 +5799,14 @@ const Sofia3D = (() => {
     // Reuse the dynamic buffer after its last exterior draw. Preserve the
     // world colour through the glazing and give the cabin its own depth.
     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
+    if(rideShell)bind(rideShell.buffer,rideShell.count);
     gl.bindBuffer(gl.ARRAY_BUFFER,dbuf);
     if(dynArr.length<cabinVertices.length)dynArr=new Float32Array(cabinVertices.length*2);
     dynArr.set(cabinVertices);
     gl.bufferData(gl.ARRAY_BUFFER,dynArr.subarray(0,cabinVertices.length),gl.DYNAMIC_DRAW);
     bind(dbuf,cabinVertices.length);
     for(const person of cabinSkins)drawGpuSkins(lighting,person);
+    drawRidePanel(r,matrix);
     cabinSkins.length=0;
   }
 
@@ -7094,6 +7372,7 @@ const Sofia3D = (() => {
   }
 
   function stop() {
+    clearRidePanel();
     if(gl&&!gl.isContextLost())for(const c of outerBuffers.values())gl.deleteBuffer(c.buf);
     outerBuffers.clear();
     if(gl&&!gl.isContextLost())for(const t of outerTrim.values())gl.deleteBuffer(t.buf);
@@ -7275,7 +7554,7 @@ const Sofia3D = (() => {
       } catch (e) { renderer = 'unreadable'; }
       return {
         version: (typeof SofiaNights !== 'undefined' && SofiaNights.version) || '',
-        renderer, vendor, glver,
+        renderer, vendor, glver,rideDisplay:ridePanel?.info?{...ridePanel.info}:null,
         rung, probeDone, probeSpreads, fault, logs: shaderLogs.slice(0, 6),
         ok: !!loc, postOK, ssaoOK, depthTexOK, shadowOK: !!shadowOK, instanced: !!ext,
         chunks: chunks.size, verts: cityVerts(),

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Controlled platform events replayed through the real walking HUD and WebGL cabin."""
 from pathlib import Path
+import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +11,7 @@ OUT.mkdir(exist_ok=True, parents=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader', '--allow-file-access-from-files'])
     page = browser.new_page(viewport={'width': 880, 'height': 530})
+    page.set_default_timeout(90000)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('https://**/*', lambda route: route.abort())
@@ -29,7 +31,8 @@ with sync_playwright() as pw:
       if(!Sofia3D.running)UI.open3D(true);
     }""")
     page.wait_for_function('Sofia3D.running')
-    for kind in ['bus','tram']:
+    for kind in (sys.argv[1:] or ['bus','tram']):
+        assert kind in ('bus','tram')
         page.evaluate("""kind=>{
           document.querySelectorAll('.m-close').forEach(b=>b.click());
           window.replay=true;
@@ -76,16 +79,30 @@ with sync_playwright() as pw:
         page.wait_for_function('!!SofiaWalk.ride',timeout=30000)
         page.evaluate('depart()')
         page.wait_for_function('SofiaWalk.ride.opening===0')
+        page.wait_for_function('Sofia3D.diag.rideDisplay?.title==="NEXT STOP" && !Sofia3D.diag.rideDisplay.status')
+        assert page.evaluate('''() => {
+          const d=Sofia3D.diag.rideDisplay,r=SofiaWalk.ride;
+          return d.route===r.num && d.name===(r.nextStopEn||r.nextStop||'Unavailable');
+        }''')
         page.screenshot(path=OUT/f'{kind}.png')
+        page.evaluate("LANG='bg'")
+        page.wait_for_function('Sofia3D.diag.rideDisplay?.title==="СЛЕДВАЩА СПИРКА"')
+        assert page.evaluate("Sofia3D.diag.rideDisplay.name===(SofiaWalk.ride.nextStop||'Няма данни')")
+        page.screenshot(path=OUT/f'{kind}-bg.png')
+        page.evaluate("LANG='en'")
         page.evaluate('arrive(1)')
         page.wait_for_function('SofiaWalk.ride.visits===1 && SofiaWalk.ride.stationAge>.68')
+        page.wait_for_function('Sofia3D.diag.rideDisplay?.status===(SofiaWalk.ride.currentStop||"At stop")')
         page.screenshot(path=OUT/f'{kind}-doors.png')
         button.click()
         assert page.evaluate('SofiaWalk.ride.requested')
+        page.wait_for_function("Sofia3D.diag.rideDisplay?.status===T('ride_requested')")
+        page.screenshot(path=OUT/f'{kind}-requested.png')
         page.evaluate('depart()')
         page.wait_for_function('!SofiaWalk.ride.stop')
         page.evaluate('arrive(2)')
         page.wait_for_function('!SofiaWalk.ride',timeout=30000)
+        page.wait_for_function('Sofia3D.diag.rideDisplay===null')
         page.evaluate('restore();UI.exitFirstPerson()')
         assert not errors,errors
     browser.close()
