@@ -8453,3 +8453,9 @@ e6d5cc2 reserves both Parensov approaches before entry and sets back the through
 ### Phase 3 signal clearance and network audit
 
 ffdcdc7 uses projected crossing width for long single-lane signalized T approaches. Confirmed the old semi overlap and verified six vehicle classes at Zletovo and Byalo More. [Chromium staging](visual/traffic/zletovo.png) shows route 79 clearing the waiting truck. 64dbe56 records the network source limits and painted-road transitions in [Phase 3 results](phase-3-results.md). All 124 Node contracts passed under dist/cross32/contracts. Seed 5170 was rerun to completion after process termination. The three calendar runs had 260 sampled contacts overall, down from 264, including one new car pair on seed 1. No off-road samples, transit pair contacts or 60-second bus holds. Other car conflicts, long queues and performance remain open. No phase sign-off or release.
+
+### Phase 3 Dondukov tram bend
+
+430c401 continues the outer lane and reserves the signal before cars enter the rail bend. A cached coach sweep had blocked a trolleybus on a car behind its rear bumper. The regression checks a clear follower, an overlapping follower and an obstruction ahead. Six vehicle classes verified against the TM20 departure sweep. [Staged Chromium view](visual/traffic/dondukov.png).
+
+All 124 Node contracts passed (dist/rail33/contracts). Calendar replays for 0, 1, 5170 over 240 seconds recorded 71, 81, 90 contacts at one-second sampling (previously 80, 82, 98). Zero car–tram samples on the two targeted links, zero transit pair and off-road samples and no 60-second bus holds. Junction clearances were 2301, 2220 and 2062, down by 15 on seed 5170. Car holds still reach 134.4 seconds. Alabin and Botev conflicts and performance remain open. No release.
