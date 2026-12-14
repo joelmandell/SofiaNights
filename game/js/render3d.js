@@ -3523,7 +3523,7 @@ const Sofia3D = (() => {
   const PED_S = WorldScale.pedestrianMeshScale;
   let pedDetail='near';
   const pedLods=new WeakMap();
-  let pedStats={closePeople:0,near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0};
+  let pedStats={detailedActors:0,detailedTriangles:0,closePeople:0,near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0};
 
   /* A tapered tube between two points. Four faces, shaded by the face normal
      against the sun: a leg is a cylinder, and a cylinder is what a person is
@@ -3603,6 +3603,10 @@ const Sofia3D = (() => {
       const model=SofiaActorAssets.person(p.seed,d.coat?'winter':'summer',close);
       if(model&&pedStats.importedTriangles+model.triangles<=SofiaPedRig.importBudget.triangles){
         pedStats.importedActors++;pedStats.importedTriangles+=model.triangles;
+        if(model.triangles>3000){
+          pedStats.detailedActors++;
+          pedStats.detailedTriangles+=model.triangles;
+        }
         if(model.skinned)pedStats.skinnedActors++;else pedStats.morphFallbackActors++;
         const scale=PED_S*.96*(p.hgt||1);
         if(model.skinned){
@@ -3617,6 +3621,7 @@ const Sofia3D = (() => {
           if(distance<2&&pedStats.importedTriangles+(model.triangles>3000?204:68)<=SofiaPedRig.importBudget.triangles){
             const face=SofiaActorAssets.faceFrame(model,pose.palette,game.vt+7*p.seed);
             pedStats.importedTriangles+=face.length/30;
+            if(model.triangles>3000)pedStats.detailedTriangles+=face.length/30;
             const previous=out,start=fadeV.length;
             if(opacity<.999)out=fadeV;
             emitFace(face,p.x,walkerBase(p),p.y,scale,Math.atan2(p.fx||0,p.fy??1),0);
@@ -5550,7 +5555,7 @@ const Sofia3D = (() => {
     dynV.length = 0;
     fadeV.length=0;fadeItems.length=0;
     pedN = 0;gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();SofiaActorAssets.closeRegistry.begin();
-    pedStats={closePeople:0,near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
+    pedStats={detailedActors:0,detailedTriangles:0,closePeople:0,near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
     if (!renderer) return;
     out = dynV;
     if(indoor()){

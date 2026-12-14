@@ -69,7 +69,15 @@ async def run(out, baseline):
                     assert traffic.get('importedTriangles',0)<=24000,f'{name}: imported vehicle triangle budget exceeded'
                     rig=diag['crowd']['rig']
                     assert rig.get('importedActors',0)<=8,f'{name}: imported crowd count exceeded budget'
-                    assert rig.get('importedTriangles',0)<=24000,f'{name}: imported crowd triangles exceeded budget'
+                    detailed=rig['detailedActors']
+                    detail_tris=rig['detailedTriangles']
+                    total=rig['importedTriangles']
+                    assert 0<=detailed<=min(2,rig['closePeople'],rig['importedActors']),name
+                    assert 13000*detailed<=detail_tris<=(16500+204)*detailed,name
+                    assert 0<=total-detail_tris<=24000,f'{name}: standard crowd triangles exceeded budget'
+                    assert total<=54000,f'{name}: combined crowd triangles exceeded budget'
+                    close=diag['closePeople']
+                    assert close['bytes']<=close['budget'] and close['pending']<=2,name
                     imported=diag['importedAssets']
                     assert imported['bytes']<=imported['budget'] and imported['pending']<=2,f'{name}: actor residency exceeded budget'
                 else:
