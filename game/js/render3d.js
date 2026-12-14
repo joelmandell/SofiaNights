@@ -922,6 +922,9 @@ const Sofia3D = (() => {
         if(!renderer.walkable(a,b))return false;
         return !(game.rival&&game.rival.buildings.some(q=>a>=q.x&&a<q.x+(q.w||1)&&b>=q.y&&b<q.y+(q.h||1)));
       },
+      boardable:(x,y,id)=>SofiaRide.near(x,y,id,routeClear),
+      rideVehicle:SofiaRide.vehicle,
+      exitPoint:(car,clear)=>SofiaRide.exitPoint(car,clear,routeClear),
       entranceValid(e){
         const q=game.buildings.includes(e.b)&&renderer.entranceOf(e.b);
         return q&&q.x===e.x&&q.y===e.y;
@@ -5090,6 +5093,12 @@ const Sofia3D = (() => {
         const opacity=Drivers.busOpacity(b);if(opacity>0)road.push({actor:b,p,opacity,kind:b.kind==='trolleybus'?'trolleybus':'bus',distance:Math.hypot(p.x-cam.tx,p.y-cam.tz)});
       }
     }
+    const ridden=firstPerson()&&SofiaWalk.ride;
+    if(ridden){
+      const list=ridden.kind==='tram'?rail:road;
+      const i=list.findIndex(q=>q.actor.id===ridden.id);
+      if(i>=0)list.splice(i,1);
+    }
     const selected=SofiaVehicles.selectImports([...road,...rail],cam.dist,firstPerson(),previousTrafficDetail);
     // Request selected models in camera-priority order. Draw order puts
     // cars before coaches and can consume both asynchronous loader slots.
@@ -5218,6 +5227,145 @@ const Sofia3D = (() => {
       leaf(.132,.006,.132,.178,'#d7ad64',.014);
     }
     return people;
+  }
+
+  // A local passenger compartment overlays the already rendered street. Window
+  // openings are real gaps, so turns, lighting and passing vehicles remain live.
+  const cabinVertices=[];
+  function rideCabin(r){
+    const tram=r.kind==='tram',vintage=tram&&['older-bogie','city-tram','multi-section-a'].includes(SofiaVehicles.transitProfile('tram',r.id).id);
+    const length=tram?.97:.72,w=.204,ceiling=.353;
+    const steel='#777f83',rubber='#20262b',cream=vintage?'#e1c995':'#d6dcda';
+    const rail=vintage?'#9a8159':'#ffb817',seat=vintage?'#903f2e':tram?'#32699c':'#194a7c';
+    const block=(x,z,a,b,y,h,c,em=0)=>box(x-a/2,z-b/2,x+a/2,z+b/2,y,y+h,rgb(c),false,em);
+    const under=(x,z,a,b,y,c,em=0)=>quad([x-a/2,y,z-b/2],[x+a/2,y,z-b/2],[x+a/2,y,z+b/2],[x-a/2,y,z+b/2],[0,-1,0],rgb(c),em);
+    block(0,0,w*2,length*2,-.01,.01,'#434951');
+    for(let i=-1;i<=1;i++)block(i*.118,0,.002,length*2,.0002,.001,'#adb1ac');
+    under(0,0,w*2,length*2,ceiling,cream);
+    for(const s of [-1,1]){
+      const x=w*s;
+      under(.088*s,0,.032,2*length,.346,steel);
+      under(.088*s,0,.022,2*length,.343,'#fffae5',.84);
+      block(x,0,.022,length*2,.286,.07,cream);
+      block(x,0,.031,length*2,.28,.009,rubber);
+      for(const [a,b] of s>0?[[-length,-.27],[-.05,length]]:[[-length,length]]){
+        block(x,(a+b)/2,.023,b-a,0,.127,cream);
+        block(x,(a+b)/2,.033,b-a,.123,.009,rubber);
+        block(x,(a+b)/2,.031,b-a,.132,.003,steel);
+      }
+      for(const z of [-.61,-.275,-.047,.33,.655]){
+        block(x,z,.034,.022,.126,.157,rubber);
+        block(x-s*.015,z,.009,.012,.128,.152,steel);
+      }
+      block(s*.057,0,.006,length*2,.308,.006,rail);
+      for(let z=-length+.11;z<length;z+=.151){
+        block(s*.057,z,.005,.005,.310,.043,steel);
+        block(s*.057,z,.004,.005,.265,.045,rubber);
+        for(const k of [-1,1])block(s*.057+k*.014,z,.004,.005,.245,.023,rail);
+        for(const y of [.244,.266])block(s*.057,z,.031,.005,y,.004,rail);
+      }
+      block(0,s*length,w*2,.022,0,.128,cream);
+      block(0,s*length,w*2,.022,.273,.08,cream);
+      block(0,s*length,.016,.026,.128,.145,rubber);
+      for(const z of [-.54,-.27,-.049,.32,.61]){
+        cylinder(.072*s,z,0,.34,.0035,9,rgb(rail));
+        for(const y of [.013,.28])cylinder(.072*s,z,y,y+.009,.005,9,rgb(steel));
+      }
+    }
+    for(const s of [-1,1]){
+      const z=-.16+s*(.054+.102*r.opening);
+      block(.19,z,.015,.107,0,.12,rubber);
+      block(.19,z,.015,.107,.253,.03,rubber);
+      for(const k of [-1,1])block(.19,z+k*.05,.015,.008,.12,.134,rubber);
+      block(.18,z,.006,.097,.097,.008,rail);
+      block(.182,z,.003,.097,.235,.005,'#d6a049');
+      block(.183,z,.004,.093,.259,.006,r.stop?'#60e39d':'#d74332',.18);
+    }
+    block(.157,-.16,.09,.221,0,.004,'#7b8282');
+    for(let i=0;i<5;i++)block(.137+i*.013,-.16,.004,.22,.004,.001,rail);
+    // Yellow pole, contactless validator and concentric reader markings.
+    cylinder(.096,-.038,0,.342,.005,12,rgb(rail));
+    block(.096,-.036,.058,.032,.141,.098,'#176894');
+    block(.096,-.017,.053,.011,.144,.091,rubber);
+    block(.096,-.010,.041,.004,.193,.032,'#71deda',.20);
+    for(let j=0;j<3;j++)block(.096,-.007,.032-.006*j,.003,.217-.007*j,.002,'#114764');
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      block(.096+Math.cos(a)*.014,-.009,.004,.003,.167+Math.sin(a)*.014,.004,'#d5e0df');
+    }
+    for(let i=0;i<3;i++)block(.09+i*.006,-.007,.002,.003,.164,.005+i*.003,'#85dcfe',.15);
+    block(.096,-.009,.021,.005,.229,.003,r.requested?'#ff6439':'#64f48c',.38);
+    for(const side of [-1,1]){
+      for(let z=-length+.14;z<length-.04;z+=.19){
+        if(side>0&&z>-.344&&z<.38||side<0&&z>-.12&&z<.34)continue;
+        cabinSeat(side*.138,z);
+      }
+    }
+    cabinSeat(.138,.285);
+    cabinSeat(-.138,.022,true);
+    function cabinSeat(x,z,reverse=false){
+      const d=reverse?-1:1;
+      block(x,z,.041,.035,0,.055,steel);
+      block(x,z,.096,.083,.05,.016,rubber);
+      block(x,z-.004,.089,.073,.064,.013,seat);
+      block(x,z+d*.035,.093,.013,.067,.079,cream);
+      block(x,z+d*.026,.084,.013,.079,.057,seat);
+      for(let j=0;j<5;j++)block(x-.032+j*.016,z+d*.018,.003,.003,.083,.049,'#73959d');
+      block(x,z+d*.043,.078,.006,.095,.036,seat);
+      for(const k of [-1,1])block(x+k*.027,z+d*.034,.005,.007,.146,.011,rail);
+      block(x,z+d*.034,.058,.007,.155,.005,rail);
+    }
+    // Local occupants are presentation details, separate from commuters in
+    // the city simulation. Keep each person's seat and appearance stable.
+    const seats=[[-.138,.14-length+.38],[-.138,.14-length+.19],[.138,.14-length],[-.138,.022]];
+    for(let i=0;i<seats.length;i++){
+      const model=SofiaActorAssets.registry.pedestrian([0,.31,.52,.73][i],'summer');
+      if(!model?.skinned)continue;
+      let [x,z]=seats[i],yaw=i===3?.08:Math.PI,stand=0,dist=0;
+      if(i<2&&i<r.visits){
+        if(i+1<r.visits||!r.stop||r.stationAge>2.65)continue;
+        const t=r.stationAge;
+        stand=clamp(t/.52,0,1);
+        const first=clamp((t-.52)/.74,0,1),last=clamp((t-1.26)/1.39,0,1);
+        const dx=-x,dz=-.16-z;
+        dist=Math.hypot(dx,dz)*first+.29*last;
+        x+=dx*first+.29*last;z+=dz*first;
+        yaw=lerp(Math.PI,Math.atan2(dx,dz),stand);
+        yaw=lerp(yaw,Math.PI/2,clamp((t-1.12)/.28,0,1));
+      }
+      const gait=dist>0?1:0,phase=SofiaPedRig.frames(WorldScale.pedestrianWalkPhase(dist,1));
+      const base=SofiaActorAssets.skinPalette(model,phase,gait);
+      const seated=SofiaActorAssets.lifePose(model,base,game.vt+i*7,gait,true);
+      const pose=SofiaActorAssets.actionPose(model,seated,'lap',1-stand).palette;
+      if(stand)for(let k=0;k<pose.length;k++)pose[k]=lerp(pose[k],base[k],stand);
+      const mesh=SofiaActorAssets.skinWithPalette(model,pose),scale=.269,y=-.058*(1-stand);
+      emitFace(mesh,x,y,z,scale,yaw);
+      emitFace(SofiaActorAssets.faceFrame(model,pose,game.vt+i),x,y,z,scale,yaw);
+    }
+  }
+
+  function drawRideCabin(setUniforms){
+    const r=firstPerson()&&SofiaWalk.ride;
+    if(!r)return;
+    const p=SofiaWalk.pose,a=p.heading-r.base,cp=Math.cos(p.pitch);
+    const eye=[.135,.181,.274],view=lookAt(eye,[eye[0]+Math.sin(a)*cp,eye[1]-Math.sin(p.pitch),eye[2]-Math.cos(a)*cp],[0,1,0]);
+    const old=out;out=cabinVertices;out.length=0;
+    try{rideCabin(r);}finally{out=old;}
+    gl.useProgram(prog);setUniforms(loc);
+    gl.uniformMatrix4fv(loc.mvp,false,mul(perspective(cameraFov(),canvas.width/canvas.height,.008,3),view));
+    gl.uniform3fv(loc.eye,eye);
+    gl.uniform3f(loc.sky,.81,.82,.85);gl.uniform3f(loc.ground,.44,.42,.41);
+    gl.uniform3f(loc.sunCol,.24,.21,.17);gl.uniform3f(loc.sun,-.4,.8,.44);
+    gl.uniform1f(loc.actor,3);gl.uniform1f(loc.bump,0);gl.uniform1f(loc.night,0);
+    gl.uniform1f(loc.snow,0);gl.uniform1f(loc.wet,0);
+    // Reuse the dynamic buffer after its last exterior draw. Preserve the
+    // world colour through the glazing and give the cabin its own depth.
+    gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.bindBuffer(gl.ARRAY_BUFFER,dbuf);
+    if(dynArr.length<cabinVertices.length)dynArr=new Float32Array(cabinVertices.length*2);
+    dynArr.set(cabinVertices);
+    gl.bufferData(gl.ARRAY_BUFFER,dynArr.subarray(0,cabinVertices.length),gl.DYNAMIC_DRAW);
+    bind(dbuf,cabinVertices.length);
   }
 
   function hallway(room){
@@ -6291,9 +6439,10 @@ const Sofia3D = (() => {
       drawFadedTraffic(setActorUniforms);
       drawFadeDecals(mvp);
       drawRainRibbons(mvp);
+      drawRideCabin(setActorUniforms);
       bloomPass(sk.night);
       composite(sk.night, tsec);
-    } else {drawFadedTraffic(setActorUniforms);drawFadeDecals(mvp);drawRainRibbons(mvp);}
+    } else {drawFadedTraffic(setActorUniforms);drawFadeDecals(mvp);drawRainRibbons(mvp);drawRideCabin(setActorUniforms);}
     probe(now);
   }
 

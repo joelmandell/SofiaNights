@@ -128,6 +128,7 @@ const OuterTransit=(()=>{
         a.x=pose.x;a.y=pose.y;a.dx=a.ux=pose.dx;a.dy=a.uy=pose.dy;
         a.ang=Math.atan2(a.dy,a.dx);a.distance=distance/25;
         a.stopped=a.braking=t<=leave;
+        a.platformIndex=a.stopped?j:null;
         if(!OuterStreets.central(a.x,a.y))fleet.push(a);
       }
       return fleet;

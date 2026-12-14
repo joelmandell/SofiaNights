@@ -1432,7 +1432,14 @@ const UI = {
       this.refreshFirstPerson();
     };
     $('#walk-view-exit').textContent=T('walk_exit');
-    $('#walk-door').onclick=()=>SofiaWalk.room?SofiaWalk.leaveRoom():SofiaWalk.enterRoom();
+    $('#walk-door').onclick=()=>{
+      const id=$('#walk-door').dataset.vehicle;
+      if(SofiaWalk.ride)SofiaWalk.requestStop();
+      else if(id)SofiaWalk.board(id);
+      else if(SofiaWalk.room)SofiaWalk.leaveRoom();
+      else SofiaWalk.enterRoom();
+      this.refreshFirstPerson();
+    };
     $('#walk-view-exit').onclick=()=>this.exitFirstPerson();
     $('#walk-view-hint').textContent=T('walk_hint');
     this.refreshWalkDestinations();
@@ -1560,12 +1567,21 @@ const UI = {
     const source=p.follow&&p.source!=='manual'&&performance.now()-p.sensorTime<3000?T('walk_heading_sensor'):T('walk_heading_manual');
     const reasonKey=(p.blockedReason||'obstacle').replace(/-/g,'_');const reason=p.blocked?T('walk_blocked_'+reasonKey):'';const status=source+' · '+deg+'°'+(p.blocked?' · '+T('walk_blocked')+' ('+reason+')':'');
     const room=SofiaWalk.room,entry=room?.entry||SofiaWalk.entrance,door=$('#walk-door');
-    door.hidden=!entry;
-    if(entry)door.textContent=T(room?'walk_leave':'walk_enter')+' · '+BUILDINGS[entry.b.type].name[LANG];
+    const ride=SofiaWalk.ride,waiting=SofiaWalk.waiting,car=ride||waiting||SofiaWalk.boardable;
+    const message=SofiaWalk.takeRideMessage();
+    if(message)this.toast(T('ride_'+message),'info');
+    door.hidden=!entry&&!car;door.disabled=!!ride?.requested;
+    door.dataset.vehicle=car?.id||'';
+    for(const id of ['forward','back'])$('#walk-view-'+id).disabled=!!ride;
+    if(car){
+      const key=ride?(ride.requested?'requested':'stop'):waiting?'cancel':car.stop?'board':'wait';
+      door.textContent=T('ride_'+key)+' · '+T('ride_'+car.kind)+' '+car.num;
+    }
+    else if(entry)door.textContent=T(room?'walk_leave':'walk_enter')+' · '+BUILDINGS[entry.b.type].name[LANG];
     const street=room?'':StreetGeometry.namedStreet(p.x,p.y)||'';
     const streetEl=$('#walk-view-street');if(streetEl.textContent!==street)streetEl.textContent=street;streetEl.hidden=!street;
     const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;
-    const routeEl=$('#walk-view-route'),nav=room?null:p.navigation;
+    const routeEl=$('#walk-view-route'),nav=room||ride?null:p.navigation;
     if(!nav){routeEl.hidden=true;routeEl.textContent='';}
     else{
       const place=PLACES.find(q=>q.id===nav.id);

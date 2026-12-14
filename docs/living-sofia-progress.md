@@ -8607,3 +8607,13 @@ First-person players can [enter at the starter bakery](visual/visits/entry.jpg) 
 Reviewed [runtime skeletal poses](visual/visits/poses.jpg) and [head details](visual/visits/faces.jpg) in Blender Workbench with fallback colour management. Adjusted the seated elbows, added breathing, head movement, blinking, fitted eye and brow geometry and softer character shading. These are stylized low-poly characters. Mesh detail and animation fidelity remain below photorealistic console characters. New checks cover the starter visit, furniture blocking, invalidated entrances, grip transforms and all 36 face fits. Initial dormant-culling contract failed when a new render loop changed which path the test inspected. Restored a single actor traversal for mesh selection with explicit dormant exclusion and a lookup for entry poses.
 
 All 125 Node contracts passed across resumed runs in dist/h2/contracts. Re-ran the expanded imported-actor checks after fitting the eyes. Both test-building-visits-visual.py and test-walk-controls-visual.py passed. Phase 3 remains active, with no phase release.
+
+### First-person transit rides on phase3/living-traffic
+
+Added boarding at nearby platform events and optional advance selection for approaching simulated city buses. Follow the selected vehicle by ID from a window seat, look around and request the next stop in English or Bulgarian. The camera checks for a clear landing and keeps the request active when blocked. Traffic and route clocks remain independent. Service loss or a large position discontinuity triggers recovery near the last observed position. Separate central and outer services do not guarantee a continuous cross-boundary journey.
+
+Reviewed [bus 72](visual/rides/bus.jpg), [bus doors](visual/rides/bus-doors.jpg), [tram 1](visual/rides/tram.jpg) and [tram doors](visual/rides/tram-doors.jpg) in Chromium. Lowered obstructing seat backs, turned the view toward the aisle, adjusted passenger seating and added a lap pose. The validator is decorative. Interior passengers are visual occupants, with two departures per ride. Brief dwells can cut off the animation. No persistent connection to the citizen roster yet.
+
+The browser replay in tools/test-ride-visual.py pauses traffic in the test page and advances real simulated vehicles along their routes through three mapped stops. Boarding, passenger movement, requesting departure and returning to walking passed. This does not measure continuous real-time service, live feed behavior or Android performance.
+
+All 126 Node contracts passed across resumed runs in dist/ride/contracts. Walk controls and building visit browser regressions also passed. No APK published for this development checkpoint.

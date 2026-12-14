@@ -37,6 +37,64 @@ const WalkCamera = (() => {
     // Interior coordinates stay local. Traffic, map navigation and recovery
     // retain the actual pavement position outside the selected entrance.
     let room=null;
+    // Keep a stable vehicle key across refreshed position snapshots. The player
+    // never owns a fleet actor and cannot extend dwell or change the timetable.
+    let ride=null,rideEnd='',waiting=null;
+    function boardable(){
+      if(!active||room||ride||crossing||!terrainPass(x,y))return null;
+      return world.boardable?.(x,y)||null;
+    }
+    function board(id){
+      if(waiting&&id===waiting.id){waiting=null;return true;}
+      const car=boardable();
+      if(!car||car.id!==id)return false;
+      if(!car.stop){waiting={id:car.id,num:car.num,kind:car.kind,age:0};return true;}
+      return startRide(car);
+    }
+    function startRide(car){
+      waiting=null;
+      ride={...car,base:car.bearing,age:0,stationAge:0,requested:false,skip:car.stop,
+        visits:0,opening:1,warned:false,previousStop:car.stop};
+      rideEnd='';move=pending=speed=bob=0;blocked=false;blockedReason='';
+      heading=target=wrap(car.bearing-.37);pitch=.055;
+      if(raw!==null)offset=wrap(target-raw);
+      return true;
+    }
+    function rideStep(dt){
+      const car=world.rideVehicle(ride);
+      if(!car||Math.hypot(car.x-ride.x,car.y-ride.y)>2){
+        // A retired service has no authoritative next stop. Recover at the
+        // last observed position or close the camera if no safe access exists.
+        x=ride.x;y=ride.y;ride=null;rideEnd='ended';
+        const q=recoveryPoint();
+        if(!q)recoveryFailed=true;
+        else{x=q.x;y=q.y;}
+        return;
+      }
+      const turn=delta(ride.base,car.bearing)*(1-Math.exp(-dt*9));
+      heading=wrap(heading+turn);target=wrap(target+turn);offset=wrap(offset+turn);
+      ride.base=wrap(ride.base+turn);
+      ride.age+=dt;
+      if(car.stop!==ride.previousStop){
+        ride.stationAge=0;
+        if(car.stop){
+          ride.visits++;
+          ride.warned=false;
+        }
+        ride.previousStop=car.stop;
+      }
+      ride.stationAge+=dt;
+      ride.opening=clamp(ride.opening+(car.stop?1:-1)*dt*4,0,1);
+      Object.assign(ride,car);
+      if(!car.stop)ride.skip=null;
+      if(!car.stop||!ride.requested||ride.skip===car.stop)return;
+      const q=world.exitPoint(ride,(a,b)=>terrainPass(a,b)&&pass(a,b));
+      if(!q){if(!ride.warned)rideEnd='unsafe';ride.warned=true;return;}
+      x=q.x;y=q.y;ride=null;rideEnd='arrived';worldRevision=world.walkRouteRevision?.()??null;
+      move=pending=speed=bob=0;pitch=.05;
+      updateWalkRoute();
+    }
+
     function leaveRoom(){
       if(!room)return false;
       const saved=room;
@@ -48,7 +106,7 @@ const WalkCamera = (() => {
       return true;
     }
     function enterRoom(){
-      if(!active||room||crossing||!terrainPass(x,y)||!pass(x,y))return false;
+      if(!active||ride||room||crossing||!terrainPass(x,y)||!pass(x,y))return false;
       const e=world.entranceAt?.(x,y);
       if(!e)return false;
       room={entry:e,heading,pitch,offset,x:0,y:.75,age:0};
@@ -190,7 +248,7 @@ const WalkCamera = (() => {
           if(!pass(px,py)||world.onCarriageway&&world.onCarriageway(px,py)||world.onTrack&&world.onTrack(px,py))continue;
           // Keep an explicitly selected doorway in reach instead of scoring
           // its safe approach as too close to the facade.
-          if(radius===0&&world.entranceAt?.(px,py))return {x:px,y:py};
+          if(radius===0&&(world.entranceAt?.(px,py)||world.boardable?.(px,py)))return {x:px,y:py};
           const f=world.frontage?world.frontage(px,py):null;
           const buildingGap=world.spawnClearance?world.spawnClearance(px,py):Infinity;
           const facadePenalty=Number.isFinite(buildingGap)?Math.max(0,.6-buildingGap)*2:0;
@@ -204,7 +262,7 @@ const WalkCamera = (() => {
     return {
       start(w,a,b,initial=0){
         if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
-        room=null;
+        room=ride=waiting=null;rideEnd='';
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
         x=q.x;y=q.y;
         const door=world.entranceAt?.(x,y);
@@ -214,10 +272,19 @@ const WalkCamera = (() => {
         destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
+      board,
+      get ride(){return ride;},
+      get waiting(){return waiting;},
+      get boardable(){return boardable();},
+      takeRideMessage(){const key=rideEnd;rideEnd='';return key;},
+      requestStop(){
+        if(!ride||ride.requested)return false;
+        ride.requested=true;ride.skip=ride.stop;return true;
+      },
       enterRoom,leaveRoom,
       get room(){return room;},
-      get entrance(){return active&&!room&&!crossing&&terrainPass(x,y)?world.entranceAt?.(x,y):null;},
-      stop(){room=null;clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
+      get entrance(){return active&&!ride&&!room&&!crossing&&terrainPass(x,y)?world.entranceAt?.(x,y):null;},
+      stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
       navigateTo(target){
         if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
         destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
@@ -244,9 +311,9 @@ const WalkCamera = (() => {
         follow=!follow;offset=0;if(follow&&raw!==null)target=raw;return follow;
       },
       setReducedMotion(on){reducedMotion=!!on;return reducedMotion;},
-      manual(dir){move=active?clamp(Number(dir)||0,-1,1):0;},
+      manual(dir){move=active&&!ride?clamp(Number(dir)||0,-1,1):0;},
       manualStep(dir){
-        if(!active)return false;
+        if(!active||ride)return false;
         const sign=Math.sign(Number(dir)||0);if(!sign)return false;
         pending=clamp(pending+sign*MANUAL_TAP,-MAX_PENDING,MAX_PENDING);
         pendingSpeed=WorldScale.manualTapWalkMetresPerSecond;return true;
@@ -254,7 +321,7 @@ const WalkCamera = (() => {
       steps(n){
         // Native counters can deliver batches after a pause. Never replay a
         // backlog as a camera teleport; the reward ledger is independent.
-        if(active&&Number.isInteger(n)&&n>0&&n<=4){pending=Math.min(MAX_PENDING,pending+n*STRIDE);pendingSpeed=WorldScale.stepWalkMetresPerSecond;}
+        if(active&&!ride&&Number.isInteger(n)&&n>0&&n<=4){pending=Math.min(MAX_PENDING,pending+n*STRIDE);pendingSpeed=WorldScale.stepWalkMetresPerSecond;}
       },
       update(dt,now=performance.now()){
         if(!active||!Number.isFinite(dt)||dt<=0)return;
@@ -268,7 +335,7 @@ const WalkCamera = (() => {
           const before=room.age;room.age+=dt;
           if(room.age<.42)return;
           if(before<.42){heading=target=0;pitch=.07;if(raw!==null)offset=-raw;}
-        }else recoverAfterWorldChange();
+        }else if(!ride)recoverAfterWorldChange();
         if(recoveryFailed)return;
         // A stopped sensor must not remain reported as the active heading
         // source. Keep the last camera direction, then let touch look take
@@ -277,6 +344,16 @@ const WalkCamera = (() => {
           raw=null;source='manual';follow=false;offset=0;
         }
         heading=wrap(heading+delta(heading,target)*(1-Math.exp(-dt*12)));
+        if(waiting){
+          waiting.age+=dt;
+          if(room||crossing||waiting.age>60||!terrainPass(x,y))waiting=null;
+          else{
+            const car=world.boardable(x,y,waiting.id);
+            if(car?.stop){waiting=null;startRide(car);}
+            else if(!car)waiting=null;
+          }
+        }
+        if(ride){rideStep(dt);return;}
         const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(Math.abs(pending)>1e-5?Math.sign(pending)*WorldScale.toTiles(pendingSpeed):0);
         speed+=(desired-speed)*(1-Math.exp(-dt*14));
         if(Math.abs(speed)<.001&&desired===0)speed=0;
@@ -325,7 +402,7 @@ const WalkCamera = (() => {
         if(!room)updateWalkRoute();
       },
       get active(){return active;},
-      get pose(){return {x,y,height:EYE+bob,heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
+      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??(EYE+bob),heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
     };
   }
   // Merge independently held keyboard and touch sources. Releasing one source

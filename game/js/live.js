@@ -230,6 +230,7 @@ const SofiaLive = {
       rows[index]={...mode,id:key,...journey,x:t.x,y:t.y,lat,lon,observedAt:at,
         bearing:Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing:null,
         speed,
+        atPlatform:PB.num(veh,4)===1,
         stopped:PB.num(veh,4)===1||(speed!=null&&speed<.6),
         at:PB.str(veh,7),name:route?route.name:'',color:route?route.color:mode.kind==='trolleybus'?'#3275aa':mode.kind==='tram'?'#F7941D':'#2f7a4f',source:'live'};
     }
