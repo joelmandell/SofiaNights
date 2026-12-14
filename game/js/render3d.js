@@ -243,7 +243,7 @@ const Sofia3D = (() => {
       // Indirect skylight reaches vertical surfaces even inside the shadow map.
       if (uActor < .5 && vFlat < .5 && !pane) {
         float wall = 1.0-smoothstep(.02,.25,abs(n.y));
-        c += vCol * wall * (.17 + .39*(1.0-sh)) * (1.0-uNight);
+        c += vCol * wall * (.43 + .82*(1.0-sh)) * (1.0-uNight);
       }
       float axial = max(max(abs(n.x), abs(n.z)), abs(n.y));
       // Align tile courses with the eaves on pitched terracotta roofs.
@@ -317,7 +317,14 @@ const Sofia3D = (() => {
           vec2 uv = vPos.xz;
           float grit = texture2D(uStone,uv*.84).a-.625;
           float patch = texture2D(uStone,mat2(.14,.08,-.08,.14)*uv).a-.625;
-          c *= 1.0 + (.45*grit+.30*patch)*(1.0-smoothstep(8.0,26.0,rangeToEye));
+          float grass = smoothstep(.015,.065,vCol.g-max(vCol.r,vCol.b));
+          float closeGround = 1.0-smoothstep(8.0,26.0,rangeToEye);
+          c *= 1.0 + (.45*grit+.30*patch)*closeGround;
+          // Sun-bleached patches break up the repeating turf at walking height.
+          if (grass > .01) {
+            float turf = texture2D(uStone,uv*2.7).a-.625;
+            c *= 1.0 + grass*closeGround*(.78*turf + vec3(.82,.48,.19)*patch);
+          }
         }
       }
       /* weather on the surfaces: a wet street is darker and slicker, snow lies
@@ -2942,7 +2949,7 @@ const Sofia3D = (() => {
     const paint=rgb(['#ecd6aa','#d9c7bc','#b8cbd0','#e3dfcc','#c6b7a3','#e6b39a','#c5cabb'][seed%7]);
     const accent=rgb(['#a95f44','#537d80','#817166','#ba8740','#6c808e'][seed%5]);
     const roof=rgb(h<.5?['#a75740','#894439','#b56847'][seed%3]:'#80888e');
-    const skyGlass=rgb('#536d7a'),trim=mix(paint,[1,.98,.91],.59),base=shade(paint,.62),iron=rgb('#414b51');
+    const skyGlass=rgb('#607f94'),blueGlass=rgb('#405b85'),trim=mix(paint,[1,.98,.91],.59),base=shade(paint,.62),iron=rgb('#414b51');
     const turn=(a,b,c)=>(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
     let longest=0,entry=0;
     for(let i=1;i<p.length;i+=2){
@@ -2984,7 +2991,7 @@ const Sofia3D = (() => {
         const l=(n+.23)/count,r=(n+.77)/count,c=(l+r)/2;
         const y=floor*.125,b=y+(door?.004:.038),t=y+.097;
         if(!trimOnly){
-          const glass=key%3===0?skyGlass:GLASS;
+          const glass=key%3===0?skyGlass:blueGlass;
           face(l,r,b,t,.004,door?iron:lit?mix(glass,GLASS_LIT,.38):glass,lit&&!door?.38:0);
           continue;
         }
@@ -3005,11 +3012,19 @@ const Sofia3D = (() => {
             face(l-w,l,b,t,.008,trim);
             face(r,r+w,b,t,.008,trim);
             face(l-w,r+w,t,t+.005,.008,trim);
-            face(l,r,t-.015,t-.012,.009,trim);
+            // Split the transom around the central mullion to avoid depth ties.
+            face(l,c-.002/len,t-.015,t-.012,.009,trim);
+            face(c+.002/len,r,t-.015,t-.012,.009,trim);
             face(l,r,t-.012,t,.008,skyGlass);
             if(key%4!==0){
               const curtain=key%2?l:r-.13/count;
-              face(curtain,curtain+.13/count,b,t,.006,shade(paint,.65));
+              face(curtain,curtain+.13/count,b,t-.015,.006,shade(paint,.82));
+              const fold=curtain+.04/count;
+              face(fold,fold+.024/count,b,t-.015,.007,shade(paint,.51));
+            }else{
+              const drop=.021+.005*(key%3);
+              face(l,r,t-drop,t-.015,.006,trim);
+              face(l,r,t-drop-.002,t-drop,.006,base);
             }
           }
           if(key%4===0&&floors>3)face(l,r,t-.021,t,.007,shade(trim,.76));
