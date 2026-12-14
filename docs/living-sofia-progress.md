@@ -8655,3 +8655,7 @@ Added new regression checks to the existing release workflow and increased the b
 Candidate ac34da1 passed all 130 local Node contracts and browser tests for cars, street sound, close pedestrians, rides and building visits. [Release attempt](https://github.com/joelmandell/SofiaNights/actions/runs/49254841015) stopped before signing because the separate inventory audit omitted the close-up manifest. Integrated those assets with base identity and provenance validation. Local inventory now verifies 112 unique meshes and the pedestrian triangle target passed.
 
 [Second run](https://github.com/joelmandell/SofiaNights/actions/runs/49256293119) passed inventory and caught a stale single-tier crowd assertion during walker capture, reproduced locally. Added explicit detailed mesh counters and checks for at most two close actors, per-tier triangle ranges, combined 54k runtime budget and close cache residency. The standard tier retains the original 24k ceiling.
+
+### Published Android beta 26
+
+[Release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.26) from 5dddd4c via [successful workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49258711413). Full local visual regression passed. Downloaded APK verified against the checksum (720bb59c06f29974b618dac528a9a76a102d419bc5b8041764787cbf14a2029c), tag and source file, versionCode 80 and beta 25 signing certificate. No Android device test. Phase 3 still open.
