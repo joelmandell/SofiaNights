@@ -1538,7 +1538,9 @@ const Drivers = (() => {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
-    if(e.sourceWayId==='671108369')return {idx,off:.23};
+    // On Dondukov westbound the mapped centreline clips the opposing
+    // TM22 cab. Stay on the right through both segments up to Veslets.
+    if(e.sourceWayId==='1189693526'||e.sourceWayId==='671108369')return {idx,off:.23};
     if(e.terminalLane)return {idx,off:.275};
     if(e.pragaLane)return {idx,off:e.pragaLane};
     if(e.railMedian||e.railOffset)
@@ -2664,6 +2666,8 @@ const Drivers = (() => {
             if(along>0&&along<.65&&cross<.18){room=Math.min(room,Math.max(0,along-.23));c.waitReason='crossing';}
           }
         }
+        const curveRoom=botevCurveRoom(c,R,room);
+        if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         room=shortLinkRoom(c,remain,body,t,R,room,step);
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
@@ -4168,6 +4172,32 @@ const Drivers = (() => {
       }
     }
     return distance;
+  }
+  // The Botev curve crosses the southbound strip between junctions.
+  // Wait before the bend if a simulated tram will sweep the lane
+  // before the rear can clear it, including a restart from rest.
+  function botevCurveRoom(c,R,room){
+    const e=c.e,link=c.next;
+    if(e.sourceWayId!=='317182842'||e.sourceSegment!==0||link?.sourceWayId!==e.sourceWayId||
+       !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
+    const dim=VehicleGeometry.size(c.kind),body=dim.l;
+    const gap=e.len-c.s-body-.12;
+    if(gap<-.001||gap>.35||room<=gap)return room;
+    const span=Math.min(link.len,1.28);
+    const seconds=(gap+2*body+span)/Math.max(.1,c.v)+.6;
+    const offset=laneOffset(link,c.lane,c.kind).off;
+    const strip={x:link.a.x+link.dx*span/2-link.dy*offset,y:link.a.y+link.dy*span/2+link.dx*offset,
+      ang:Math.atan2(link.dy,link.dx),halfLength:body+span/2,halfWidth:dim.w,pad:.06};
+    const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
+    for(const tram of R.networkTrams){
+      if(tram.source!=='sim'||Math.hypot(tram.x-strip.x,tram.y-strip.y)>strip.halfLength+t.l+.25+seconds*tram.speed)continue;
+      const poses=Trams.departureSweep(tram,seconds);
+      poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
+      for(const q of poses){
+        if(Math.abs(Math.sin(q.ang-strip.ang))>.35&&boxesOverlap(strip,strip,q,shape))return Math.max(0,gap);
+      }
+    }
+    return room;
   }
   function tramClearance(kind,current,distance,R,poseAt){
     if(current.underground||!R?.networkTrams?.length||distance<=0)return distance;

@@ -51,7 +51,7 @@ function busContext(b){
 }
 function sample(){
  const rows=[];
- function add(group,kind,id,p){
+ function add(group,kind,id,p,car){
   if(group!=='tram'){
    samples[group]++;
    if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))offRoad[group]++;
@@ -66,8 +66,10 @@ function sample(){
    if(!Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p))continue;
    totals[key]++;
    if(trace===key||trace==='all'){
-    const actor=(id,kind,p)=>({id,kind,x:p.x,y:p.y,ang:p.ang,underground:!!p.underground});
-    console.error(JSON.stringify({time:g.vt,pair:key,actors:[actor(other.id,other.kind,other.p),actor(id,kind,p)]}));
+    const actor=(id,kind,p,c)=>({id,kind,x:p.x,y:p.y,ang:p.ang,underground:!!p.underground,
+      road:c?{edge:c.e.id,next:c.next?.id,lane:c.lane,s:c.s,remaining:c.e.len-c.s,
+       signal:!!c.e.b.signal,speed:c.speed,cruise:c.v,wait:c.waitReason||null,stuck:c.stuck}:undefined});
+    console.error(JSON.stringify({time:g.vt,pair:key,actors:[actor(other.id,other.kind,other.p,other.car),actor(id,kind,p,car)]}));
    }
    if(key==='tram-tram'){
     const dot=Math.cos(p.ang-other.p.ang);
@@ -77,9 +79,9 @@ function sample(){
    if(group===other.group)ids.sort();
    pairs[key].add(JSON.stringify(ids));
   }
-  rows.push({group,kind,id,p,reach});
+  rows.push({group,kind,id,p,reach,car});
  }
- for(const c of Drivers.fleet)add('car',c.kind,c.id,Drivers.place(c));
+ for(const c of Drivers.fleet)add('car',c.kind,c.id,Drivers.place(c),c);
  for(const b of Drivers.visibleBuses)add('bus',b.kind,b.id,Drivers.placeBus(b));
  R.networkTrams.forEach((t,i)=>add('tram','tram',t.id||'tram:'+i,
    {x:t.x,y:t.y,ang:Number.isFinite(t.ang)?t.ang:Math.atan2(t.dy,t.dx)}));

@@ -3,6 +3,25 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Sweep the westbound Dondukov lane against the opposing tram chord
+// before the Veslets junction. Include the taper from the previous road.
+{
+ const e=graph.edges.find(q=>q.sourceWayId==='1189693526'&&q.sourceSegment===0);
+ const prev=e.a.incoming.find(q=>q.sourceWayId==='546580468'),next=e.b.out[0];
+ const rail=RailGeometry.edges().find(q=>q.a[0]===41.75&&q.a[1]===26.5&&q.b[0]===43.75);
+ assert(rail);
+ for(const kind of ['hatch','taxi','van','semi']){
+  const off=graph.laneOffset(e,0,kind).off,prevOff=graph.laneOffset(prev,0,kind).off;
+  for(let i=0;i<=100;i++){
+   const p=Drivers.place({e,prev,next,kind,lane:0,prevOff,off,s:e.len*i/100});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'Dondukov road '+kind);
+   for(let j=0;j<=100;j++){
+    const t={x:rail.a[0]+rail.dx*rail.len*j/100,y:rail.a[1]+rail.dy*rail.len*j/100,ang:Math.atan2(rail.dy,rail.dx)};
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.015),'Dondukov tram '+kind+' '+i);
+   }
+  }
+ }
+}
 // Opposing line 9 coaches at the shared bend, including both return
 // variants and the taper beyond the corrected lane profile.
 {
@@ -827,5 +846,26 @@ for(const {r,e} of west){
   const q=Drivers.placeBus({r:turn.r,kind:turn.r.kind,s:turn.e.s+i*.01,bay:0});
   assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,turn.r.kind,q,.025),'line 9 clips '+r.id);
  }
+}
+`)(require('node:assert/strict'));
+// The TM58 curve cuts across the southbound Botev lane in the middle
+// of the block. The car must wait before entering the swept area.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({botevCurveRoom,')+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='317182842'&&e.sourceSegment===0);
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM58:0:0');
+tr.s=100.52;tr.dir=1;tr.dwell=0;
+const t=Trams.list().find(t=>t.id===tr.id);
+assert(Math.hypot(t.x-6.46,t.y-29.51)<.025);
+for(const kind of ['taxi','van','hatch','sedan']){
+ const c={kind,e,next:e.b.out[0],s:.45,lane:0,off:g.laneOffset(e,0,kind).off,v:.55};
+ const gap=g.botevCurveRoom(c,{networkTrams:[t]},Infinity);
+ assert(Number.isFinite(gap)&&gap>0);
+ c.s+=gap;
+ const p=Drivers.place(c);
+ for(const q of Trams.departureSweep(t,6))
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.06),kind+' waits on TM58');
+ assert(g.botevCurveRoom(c,{networkTrams:[t]},Infinity)<1e-6);
+ assert.equal(g.botevCurveRoom(c,{networkTrams:[]},Infinity),Infinity);
 }
 `)(require('node:assert/strict'));
