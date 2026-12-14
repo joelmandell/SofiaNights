@@ -388,6 +388,17 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // The short Vasil Levski links can leave a stopped trailer
+    // projecting back into the previous junction. Allow for the
+    // shortest signal stop distance and the change in heading.
+    if(e.len>1&&(e.sourceWayId==='672349357'||e.sourceWayId==='19790306'&&e.sourceSegment===2)){
+      const link=e.b.out.find(q=>q.b.signal&&q.len<.5&&e.dx*q.dx+e.dy*q.dy>.98);
+      if(link){
+        const truck=VehicleGeometry.size('semi');
+        const stored=link.len-entryStopLine(link,null,truck.l);
+        return body+Math.max(.045,Math.hypot(truck.l,truck.w)+GAP-stored+.025);
+      }
+    }
     // Keep waiting noses behind diagonal coach traffic on the
     // southbound approaches at Nansen and 6-ti Septemvri.
     if(e.sourceWayId==='422219428')return body+.55;

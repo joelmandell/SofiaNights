@@ -777,3 +777,26 @@ for(const kind of ['police','semi','hatch','van'])for(const lane of [0,1]){
  for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'semi',q,.01),'Botev trailer contact');
 }
 `)(assert);
+
+// A red signal on either short Vasil Levski link can leave the rear
+// of a truck inside the upstream box. Check every incoming lane.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest();
+for(const [id,seg,stub] of [['672349357',0,'546579788'],['19790306',2,'258888366']]){
+ const e=g.edges.find(e=>e.sourceWayId===id&&e.sourceSegment===seg);
+ const link=e.b.out.find(e=>e.sourceWayId===stub);
+ assert(link.b.signal);
+ const s=link.len-g.entryStopLine(link,null,VehicleGeometry.size('semi').l);
+ for(const prev of e.b.incoming)for(let lane=0;lane<prev.lanes;lane++){
+  const off=g.laneOffset(link,lane,'semi').off;
+  const truck=Drivers.place({e:link,prev,prevOff:g.laneOffset(prev,lane,'semi').off,s,lane,off,kind:'semi'});
+  for(const kind of ['semi','van','sedan','police','hatch'])for(let i=0;i<e.lanes;i++)for(const next of e.b.out){
+   const line=g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+   const p=Drivers.place({kind,e,s:e.len-line,lane:i,off:g.laneOffset(e,i,kind).off,next});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'semi',truck,.025),'trailer overhang '+id);
+  }
+ }
+}
+`)(assert);
