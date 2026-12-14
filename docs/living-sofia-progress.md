@@ -8719,3 +8719,7 @@ Added the requested 50 visual iterations, bilingual onboard displays and audio, 
 Source ffc2c6564b09f3299e2e6c4d6ef28aeb51cbbe83 includes [15 cabin passes](ride-iterations.md) alongside the wardrobe and portrait changes. Reviewed integrated bilingual bus 72 and tram 1 views and exit indicators. Separate Chromium runs passed after two interrupted combined runs. Passengers remain visual during alighting.
 - [Signed APK workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49298756909) dispatched for 3.28.0-beta.28, code 82.
 - [Desktop matrix](https://github.com/joelmandell/SofiaNights/actions/runs/49298758851) started via desktop-build-3.28.0-beta.28. Verify each archive and attach successful builds and checksums to the beta after publication. Do not overwrite any existing assets.
+
+### Desktop verification · beta 28
+
+All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files from ffc2c65. Native launch and relocation passed. Windows failed twice on a directory lock after closing. The [bounded rename retry](https://github.com/joelmandell/SofiaNights/actions/runs/49299526303) tested the original release commit with the corrected test and passed. Reviewed Linux, Apple Silicon and Windows first-person and overview frames. Intel Mac runner only supported the fallback view. Ad hoc macOS signatures, no notarization, unsigned Windows. Awaiting signed APK before uploading ZIPs.
