@@ -8685,3 +8685,7 @@ Seed 42, 480 seconds with calendar enabled, dist/queue28/prod vs dist/queue29/b.
 ### Phase 3 Evlogi turns · ffc7b5d
 
 Junction-strips and junction-exit passed. Chromium staged sequence and five replay comparisons in phase-3-results.md. Cleared the 362-second Evlogi queue. Resolve seed 42 contact increase, route 94 and 271.4-second hold on 288281160 before phase completion.
+
+### Phase 3 route 94 · 39be767
+
+Bus-green-window and bus-signals passed with final staging. Bus-rail-lane passed before pole and car staging changes. Walk-signal-collision passed with revised poles. Chromium and five replay comparisons in phase-3-results.md. Continue Pirotska 271.4-second hold and car/bus regressions. Phase 3 open.
