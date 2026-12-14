@@ -27,6 +27,31 @@ const graph=Drivers.__roundTest();
   }
  }
 }
+// The eastbound Dondukov lane must stay outside the opposing TM56
+// bogie sweep between the Veslets bend and the next junction.
+{
+ const e=graph.edges.find(q=>q.sourceWayId==='951274609'&&q.sourceSegment===1);
+ const prev=e.a.incoming[0],path=Trams.routes.find(r=>r.id==='TM56').paths[0];
+ const trams=[];
+ for(let s=0;s<path.len;s+=.025){
+  const q=Trams.__pointAt(path,s,-1);
+  if(q.x>40.7&&q.x<45.8&&Math.abs(q.y-26.5)<1.5)
+   trams.push({...q,ang:Math.atan2(-q.dy,-q.dx)});
+ }
+ assert(trams.length>100);
+ for(const kind of ['hatch','taxi','van','semi']){
+  const off=graph.laneOffset(e,0,kind).off,prevOff=graph.laneOffset(prev,0,kind).off;
+  for(const next of e.b.out){
+   if(!graph.legalTurn(e,next,kind))continue;
+   for(let i=0;i<=100;i++){
+    const p=Drivers.place({e,prev,next,kind,lane:0,prevOff,off,s:e.len*i/100});
+    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'Dondukov curb '+kind+' '+i);
+    for(const t of trams)
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.015),'TM56 '+kind+' '+i+' '+next.sourceWayId);
+   }
+  }
+ }
+}
 // Sweep the westbound Dondukov lane against the opposing tram chord
 // before the Veslets junction. Include the taper from the previous road.
 {
@@ -935,4 +960,38 @@ function admit(distance){
 assert(!admit(-.15),'car on merge did not block coach');
 assert(!admit(.4),'overlapping rear did not block coach');
 assert(admit(.58),'clear follower blocked coach');
+`)(require('node:assert/strict'));
+
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest();
+// A northbound tram must clear a southbound truck. A southbound
+// tram on the same track waits until the truck moves away.
+{
+ const e=graph.edges.find(q=>q.sourceWayId==='1001137134');
+ const path=Trams.routes.find(r=>r.id==='TM33').paths[1];
+ const truck={id:'truck',kind:'semi',e,lane:0,off:graph.laneOffset(e,0,'semi').off,s:.21};
+ const p=Drivers.place(truck);
+ Drivers.fleet.splice(0,Drivers.fleet.length,truck);
+ Drivers.buses.length=0;
+ Drivers.__indexVehicles();
+ const pose=(s,dir)=>{
+  const q=Trams.__pointAt(path,s,dir);
+  return {...q,ang:Math.atan2(dir*q.dy,dir*q.dx)};
+ };
+ let held=null;
+ const tram={};
+ for(let s=path.len;s>0;s-=.01){
+  const t=pose(s,1);
+  if(Math.hypot(p.x-t.x,p.y-t.y)>1.4)continue;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'tram',t,.015),'opposing TM33');
+  const q=pose(s,-1);
+  if(held===null&&Drivers.tramCrossingRoom(q,.01,d=>pose(s-d,-1),tram)===0)held=s;
+ }
+ assert.equal(tram.yieldingTo,truck.id);
+ assert(held!==null&&!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'tram',pose(held,-1),.06));
+ Drivers.fleet.length=0;
+ Drivers.__indexVehicles();
+ assert.equal(Drivers.tramCrossingRoom(pose(held,-1),.01,d=>pose(held-d,-1),tram),.01);
+}
 `)(require('node:assert/strict'));

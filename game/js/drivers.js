@@ -153,6 +153,14 @@ const Drivers = (() => {
         // Maria Luiza at Ekzarh Yosif. The road source follows the
         // running rail. Keep the queue outside the southbound cab.
         if(e.one&&(e.sourceWayId==='671108374'||e.sourceWayId==='311177017'))e.railOffset=.27;
+        // Southbound on Maria Luiza, the three one-lane links run
+        // between tracks. Stay right of the opposing cab and let a
+        // following tram queue behind traffic on the shared rail.
+        if(e.one&&e.lanes===1&&(e.sourceWayId==='672182803'||
+           e.sourceWayId==='1001137134'||e.sourceWayId==='1001137133')){
+          e.railOffset=.27;
+          e.sharedTrack=true;
+        }
         // The San Stefano westbound tracks occupy the inside strip.
         // Keep one through queue across the change in mapped lane count.
         if(e.one&&(e.sourceWayId==='769475704'||e.sourceWayId==='1083608012')){
@@ -1702,6 +1710,8 @@ const Drivers = (() => {
     // On Dondukov westbound the mapped centreline clips the opposing
     // TM22 cab. Stay on the right through both segments up to Veslets.
     if(e.sourceWayId==='1189693526'||e.sourceWayId==='671108369')return {idx,off:.23};
+    // Eastbound, carry the offset through the Veslets entry taper.
+    if(e.sourceWayId==='951274609')return {idx,off:.34};
     // Keep freight to the right of trolleybus 9 through both segments
     // of the Vasil Levski bend, including the final blend at red.
     if(e.sourceWayId==='157725692')return {idx,off:.22};
@@ -4335,7 +4345,7 @@ const Drivers = (() => {
       // the car's own .06 rail exclusion so the leader can pull away.
       if(q.kind!=='bus'){
         const e=q.actor.e;
-        if(!e||e.one||e.lanes!==1||e.len<2||alignment<.98||
+        if(!e||e.lanes!==1||(!e.sharedTrack&&(e.one||e.len<2))||alignment<.98||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)continue;
         const gap=.085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
