@@ -8617,3 +8617,15 @@ Reviewed [bus 72](visual/rides/bus.jpg), [bus doors](visual/rides/bus-doors.jpg)
 The browser replay in tools/test-ride-visual.py pauses traffic in the test page and advances real simulated vehicles along their routes through three mapped stops. Boarding, passenger movement, requesting departure and returning to walking passed. This does not measure continuous real-time service, live feed behavior or Android performance.
 
 All 126 Node contracts passed across resumed runs in dist/ride/contracts. Walk controls and building visit browser regressions also passed. No APK published for this development checkpoint.
+
+### Close-up people after 2abcbda
+
+Rebuilt 24 summer and 12 winter people from the original MakeHuman rigs in Blender 5.2.2 with MPFB. The new indexed GLBs target 14,500 triangles each and add about 29 MiB uncompressed. The two nearest first-person pedestrians within 1.6 tiles, two cabin occupants and the reception guard can use these meshes. They load on demand with an independent 18 MiB decoded cache, a 54,000 triangle street budget and normal-detail fallback. Kept the original models for crowds. Additional memory and mobile performance need device measurements.
+
+Reviewed [the same four poses before and after](visual/people/comparison.jpg) and [all 36 faces](visual/people/catalogue.jpg) in Blender Workbench with exported normals and fallback colour management. Fitted eyes from mesh socket depth and replaced four hair styles whose opaque cards obscured faces. Some hairstyles change between detail levels. Materials still use sampled vertex colours. Expressions, fingers and hair need further work.
+
+Browser verification passed in Chromium with SwiftShader. [Street](visual/people/street.jpg) used GPU skinning for 14,500 body and 204 face triangles in a controlled pose. Rechecked [bus 72](visual/people/bus.jpg), [tram 1](visual/people/tram.jpg), door events and exiting with test-ride-visual.py. The new cache initially passed options in the clock argument and broke boarding. Corrected this, asserted its budget, and retested. Security, bakery and notice board entries passed test-building-visits-visual.py.
+
+Phase 3 remains open. Kept Botev traffic experiments in dist/t51 out of production. On calendar seeds 0/1/5170 over 480 seconds, diversion d produced 452 contacts, short hold e reproduced 419, extended holds f and g produced 488 and 484. The straight approach upstream of the TM28 bend can also carry a following TM51. Account for rear clearance before staging there.
+
+All 127 Node contracts passed across resumed runs in dist/hd/contracts. No APK or phase release for this checkpoint.

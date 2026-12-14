@@ -207,6 +207,8 @@ const Sofia3D = (() => {
       // coverage. Decode it for smooth color blending; only the shadow pass
       // uses the coverage threshold as a dither mask.
       if (uActor > 0.5 && emission >= 4.0) emission = fract(emission) * 5.0 - 1.0;
+      bool passenger = uActor > 2.5 && abs(emission - 3.08) < .01;
+      if(passenger) emission=0.;
       float em = max(emission, 0.0);
       float shed = max(-emission, 0.0);
       vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (em * uNight * 1.15);
@@ -396,7 +398,7 @@ const Sofia3D = (() => {
         c = mix(c, snowC, cover);
       }
       // Indoor material response is independent of outdoor light and rain.
-      if(uActor>2.5){
+      if(uActor>2.5 && !passenger){
         float wallGap=min(.685-abs(vPos.x),.945-abs(vPos.z));
         float corner=1.0-smoothstep(.0,.13,max(0.,wallGap));
         float low=1.0-smoothstep(.0,.12,vPos.y);
@@ -3513,7 +3515,7 @@ const Sofia3D = (() => {
   const PED_S = WorldScale.pedestrianMeshScale;
   let pedDetail='near';
   const pedLods=new WeakMap();
-  let pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0};
+  let pedStats={closePeople:0,near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0};
 
   /* A tapered tube between two points. Four faces, shaded by the face normal
      against the sun: a leg is a cylinder, and a cylinder is what a person is
@@ -3588,7 +3590,9 @@ const Sofia3D = (() => {
     const gait=SofiaPedRig.gait(p.gait??(p.idle?0:1));
     // Imported frames share geometry across people; actions retain the jointed fallback.
     if(allowImport&&lod==='near'){
-      const model=SofiaActorAssets.registry.pedestrian(p.seed,d.coat?'winter':'summer');
+      const close=firstPerson()&&distance<1.6&&pedStats.closePeople<2;
+      if(close)pedStats.closePeople++;
+      const model=SofiaActorAssets.person(p.seed,d.coat?'winter':'summer',close);
       if(model&&pedStats.importedTriangles+model.triangles<=SofiaPedRig.importBudget.triangles){
         pedStats.importedActors++;pedStats.importedTriangles+=model.triangles;
         if(model.skinned)pedStats.skinnedActors++;else pedStats.morphFallbackActors++;
@@ -3602,10 +3606,17 @@ const Sofia3D = (() => {
           const pose=action?SofiaActorAssets.actionPose(model,palette,action,amount):{palette,grip:null};
           if(action&&pose.grip){pedStats.actionSkinnedActors=(pedStats.actionSkinnedActors||0)+1;
             if(action!=='door'&&amount>.55)importedAccessory(p,scale,action,pose.grip,opacity,distance);}
-          if(distance<2&&opacity>=.999&&pedStats.importedTriangles+68<=SofiaPedRig.importBudget.triangles){
+          if(distance<2&&pedStats.importedTriangles+(model.triangles>3000?204:68)<=SofiaPedRig.importBudget.triangles){
             const face=SofiaActorAssets.faceFrame(model,pose.palette,game.vt+7*p.seed);
             pedStats.importedTriangles+=face.length/30;
-            emitFace(face,p.x,walkerBase(p),p.y,scale,Math.atan2(p.fx||0,p.fy??1));
+            const previous=out,start=fadeV.length;
+            if(opacity<.999)out=fadeV;
+            emitFace(face,p.x,walkerBase(p),p.y,scale,Math.atan2(p.fx||0,p.fy??1),0);
+            out=previous;
+            if(opacity<.999){
+              for(let i=start+9;i<fadeV.length;i+=10)fadeV[i]=packFadeEmission(0,opacity);
+              fadeItems.push({kind:'cpuPed',start,n:fadeV.length-start,distance,opacity});
+            }
           }
           return {skinModel:model,palette:pose.palette,scale};
         }
@@ -3661,11 +3672,11 @@ const Sofia3D = (() => {
       origin:[p.x,walkerBase(p),p.y],yaw:[Math.cos(yaw),Math.sin(yaw)]});
     return true;
   }
-  function emitFace(v,x,y,z,scale,yaw){
+  function emitFace(v,x,y,z,scale,yaw,material=3.08){
     const c=Math.cos(yaw),s=Math.sin(yaw);
     for(let i=0;i<v.length;i+=10){
       out.push(x+scale*(v[i]*c+v[i+2]*s),y+scale*v[i+1],z+scale*(v[i+2]*c-v[i]*s),
-        v[i+3]*c+v[i+5]*s,v[i+4],v[i+5]*c-v[i+3]*s,v[i+6],v[i+7],v[i+8],0);
+        v[i+3]*c+v[i+5]*s,v[i+4],v[i+5]*c-v[i+3]*s,v[i+6],v[i+7],v[i+8],material);
     }
   }
 
@@ -3698,7 +3709,7 @@ const Sofia3D = (() => {
     pedStats.gpuSkinnedActors++;return true;
   }
   function drawGpuSkins(setUniforms,only=null,alpha=1){
-    if(!pedSkinProg||!gpuSkins.length)return;
+    if(!pedSkinProg||(!only&&!gpuSkins.length))return;
     const l=pedSkinLoc;gl.useProgram(pedSkinProg);setUniforms(l);gl.uniform1f(l.bump,0);gl.uniform1f(l.actor,2);if(l.alpha)gl.uniform1f(l.alpha,alpha);
     const attr=(buffer,loc,n,type,stride,offset)=>{gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,type,false,stride,offset);};
     for(const p of (only?[only]:gpuSkins)){
@@ -5231,7 +5242,7 @@ const Sofia3D = (() => {
 
   // A local passenger compartment overlays the already rendered street. Window
   // openings are real gaps, so turns, lighting and passing vehicles remain live.
-  const cabinVertices=[];
+  const cabinVertices=[],cabinSkins=[];
   function rideCabin(r){
     const tram=r.kind==='tram',vintage=tram&&['older-bogie','city-tram','multi-section-a'].includes(SofiaVehicles.transitProfile('tram',r.id).id);
     const length=tram?.97:.72,w=.204,ceiling=.353;
@@ -5319,7 +5330,7 @@ const Sofia3D = (() => {
     // the city simulation. Keep each person's seat and appearance stable.
     const seats=[[-.138,.14-length+.38],[-.138,.14-length+.19],[.138,.14-length],[-.138,.022]];
     for(let i=0;i<seats.length;i++){
-      const model=SofiaActorAssets.registry.pedestrian([0,.31,.52,.73][i],'summer');
+      const model=SofiaActorAssets.person([0,.31,.52,.73][i],'summer',i===3||i===0);
       if(!model?.skinned)continue;
       let [x,z]=seats[i],yaw=i===3?.08:Math.PI,stand=0,dist=0;
       if(i<2&&i<r.visits){
@@ -5338,26 +5349,35 @@ const Sofia3D = (() => {
       const seated=SofiaActorAssets.lifePose(model,base,game.vt+i*7,gait,true);
       const pose=SofiaActorAssets.actionPose(model,seated,'lap',1-stand).palette;
       if(stand)for(let k=0;k<pose.length;k++)pose[k]=lerp(pose[k],base[k],stand);
-      const mesh=SofiaActorAssets.skinWithPalette(model,pose),scale=.269,y=-.058*(1-stand);
-      emitFace(mesh,x,y,z,scale,yaw);
+      const scale=.269,y=-.058*(1-stand);
+      // Reuse static vertex buffers. Only the bone palette changes each frame.
+      const buffers=pedSkinProg&&pedGpuCache?.acquire([model.rest,model.joints.data,model.weights.data]);
+      if(buffers)cabinSkins.push({buffers,n:model.count,jointType:model.joints.data instanceof Uint8Array?gl.UNSIGNED_BYTE:gl.UNSIGNED_SHORT,
+        palette:pose,scale,origin:[x,y,z],yaw:[Math.cos(yaw),Math.sin(yaw)]});
+      else emitFace(SofiaActorAssets.skinWithPalette(model,pose),x,y,z,scale,yaw);
       emitFace(SofiaActorAssets.faceFrame(model,pose,game.vt+i),x,y,z,scale,yaw);
     }
   }
 
   function drawRideCabin(setUniforms){
+    cabinSkins.length=0;
     const r=firstPerson()&&SofiaWalk.ride;
     if(!r)return;
     const p=SofiaWalk.pose,a=p.heading-r.base,cp=Math.cos(p.pitch);
     const eye=[.135,.181,.274],view=lookAt(eye,[eye[0]+Math.sin(a)*cp,eye[1]-Math.sin(p.pitch),eye[2]-Math.cos(a)*cp],[0,1,0]);
     const old=out;out=cabinVertices;out.length=0;
     try{rideCabin(r);}finally{out=old;}
-    gl.useProgram(prog);setUniforms(loc);
-    gl.uniformMatrix4fv(loc.mvp,false,mul(perspective(cameraFov(),canvas.width/canvas.height,.008,3),view));
-    gl.uniform3fv(loc.eye,eye);
-    gl.uniform3f(loc.sky,.81,.82,.85);gl.uniform3f(loc.ground,.44,.42,.41);
-    gl.uniform3f(loc.sunCol,.24,.21,.17);gl.uniform3f(loc.sun,-.4,.8,.44);
-    gl.uniform1f(loc.actor,3);gl.uniform1f(loc.bump,0);gl.uniform1f(loc.night,0);
-    gl.uniform1f(loc.snow,0);gl.uniform1f(loc.wet,0);
+    const matrix=mul(perspective(cameraFov(),canvas.width/canvas.height,.008,3),view);
+    function lighting(l){
+      setUniforms(l);
+      gl.uniformMatrix4fv(l.mvp,false,matrix);
+      gl.uniform3fv(l.eye,eye);
+      gl.uniform3f(l.sky,.81,.82,.85);gl.uniform3f(l.ground,.44,.42,.41);
+      gl.uniform3f(l.sunCol,.24,.21,.17);gl.uniform3f(l.sun,-.4,.8,.44);
+      gl.uniform1f(l.actor,3);gl.uniform1f(l.bump,0);gl.uniform1f(l.night,0);
+      gl.uniform1f(l.snow,0);gl.uniform1f(l.wet,0);
+    }
+    gl.useProgram(prog);lighting(loc);
     // Reuse the dynamic buffer after its last exterior draw. Preserve the
     // world colour through the glazing and give the cabin its own depth.
     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -5366,6 +5386,8 @@ const Sofia3D = (() => {
     dynArr.set(cabinVertices);
     gl.bufferData(gl.ARRAY_BUFFER,dynArr.subarray(0,cabinVertices.length),gl.DYNAMIC_DRAW);
     bind(dbuf,cabinVertices.length);
+    for(const person of cabinSkins)drawGpuSkins(lighting,person);
+    cabinSkins.length=0;
   }
 
   function hallway(room){
@@ -5435,7 +5457,7 @@ const Sofia3D = (() => {
         block(x,-.322,.142,.054,.168,.008,metal);
         for(let i=0;i<11;i++)for(let j=0;j<4;j++)block(x-.06+i*.012,-.340+j*.012,.009,.009,.176,.003,'#718283');
         cylinder(x,-.43,.002,.096,.019,10,rgb(metal));
-        const person=SofiaActorAssets.registry.pedestrian(0,'summer');
+        const person=SofiaActorAssets.person(0,'summer',true);
         if(person?.skinned){
           const pose=SofiaActorAssets.lifePose(person,person.palettes.idle,game.vt,0,true);
           const arms=SofiaActorAssets.actionPose(person,pose,'desk',1);
@@ -5444,7 +5466,7 @@ const Sofia3D = (() => {
           for(let i=0;i<v.length;i+=10){
             const uniform=v[i+1]>.51&&v[i+1]<.81;
             out.push(x+v[i]*.35,-.061+v[i+1]*.35,-.429+v[i+2]*.34,v[i+3],v[i+4],v[i+5],
-              uniform?.091:v[i+6],uniform?.16:v[i+7],uniform?.254:v[i+8],.032);
+              uniform?.091:v[i+6],uniform?.16:v[i+7],uniform?.254:v[i+8],3.08);
           }
         }
         for(const s of [-1,1]){
@@ -5490,8 +5512,8 @@ const Sofia3D = (() => {
   function actors() {
     dynV.length = 0;
     fadeV.length=0;fadeItems.length=0;
-    pedN = 0;gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();
-    pedStats={near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
+    pedN = 0;gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();SofiaActorAssets.closeRegistry.begin();
+    pedStats={closePeople:0,near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
     if (!renderer) return;
     out = dynV;
     if(indoor()){
@@ -5634,6 +5656,8 @@ const Sofia3D = (() => {
           ?drawGpuPeds(setActorUniforms,item.actor,alpha)
           :drawGpuSkins(setActorUniforms,item.actor,alpha);
         drawFadedActor(draw,item.opacity);
+        // A fading face or accessory may follow a GPU-skinned body.
+        gl.useProgram(prog);
         continue;
       }
       if(!fb)continue;
@@ -6803,7 +6827,7 @@ const Sofia3D = (() => {
     raf = 0;lastFrameT=0;
     wheelPoseScratch.clear();
     if(perfView)SofiaPerf.pause(perfView);perfView=null;
-    gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.clear();SofiaActorAssets.registry.clear();
+    gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.clear();SofiaActorAssets.registry.clear();SofiaActorAssets.closeRegistry.clear();
     releaseFadeBuffer();
     releaseRainRibbons();
   }
@@ -6981,7 +7005,7 @@ const Sofia3D = (() => {
         canvas: canvas ? [canvas.width, canvas.height] : null,
         dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
         lastBuild: lastBuildMs,
-        performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),gpuPose:{ready:!!pedGpuCache,skinReady:!!pedSkinProg,...(pedGpuCache?pedGpuCache.stats():{})},
+        performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),closePeople:SofiaActorAssets.closeRegistry.stats(),gpuPose:{ready:!!pedGpuCache,skinReady:!!pedSkinProg,...(pedGpuCache?pedGpuCache.stats():{})},
         traffic:{...lastTraffic},crowd:{...lastCrowd,rig:{...pedStats}},
         localNightLighting:{available:localNightLightingSupported,fragmentUniforms:fragmentUniformLimit,sources:nightLampSources.length,active:activeNightLampCount,limit:LOCAL_NIGHT_LAMP_COUNT},
         scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},

@@ -9,7 +9,7 @@ const SofiaActorAssets=(()=>{
  }
  const sourceIndex=(m,i)=>m.idx?m.idx.data[i]:i;
  function frame(m,target=null){
-  if(!m.nrm||!m.col||m.tris<1||m.tris>3000||!m.size.every(x=>Number.isFinite(x)&&x>0))throw Error('invalid imported actor geometry');
+  if(!m.nrm||!m.col||m.tris<1||m.tris>(m.skin?16500:3000)||!m.size.every(x=>Number.isFinite(x)&&x>0))throw Error('invalid imported actor geometry');
   const n=m.idx?m.idx.data.length:m.count,v=new Float32Array(n*10);
   for(let i=0;i<n;i++){
    const j=sourceIndex(m,i)*3,o=i*10;
@@ -91,11 +91,22 @@ const SofiaActorAssets=(()=>{
  function skinnedPedestrian(m){
   const skin=m.skin;
   if(!skin||!m.joints||!m.weights)throw Error('invalid skinned pedestrian');
-  if(!m.size[1]||m.size[1]<.5||m.size[1]>3||m.idx)throw Error('invalid skinned bounds');
+  if(!m.size[1]||m.size[1]<.5||m.size[1]>3)throw Error('invalid skinned bounds');
   if(!['idle','walk'].every(name=>m.animations?.some(a=>a.name===name)))throw Error('missing pedestrian clip');
+  // Detailed GLBs retain shared vertices on disk. Expand influences in the
+  // same order as frame() so both skinning paths see identical corners.
+  const expand=a=>{
+   if(!m.idx)return a;
+   const data=new a.data.constructor(m.tris*12);
+   for(let i=0;i<m.idx.data.length;i++){
+    const j=m.idx.data[i]*4;
+    for(let k=0;k<4;k++)data[i*4+k]=a.data[j+k];
+   }
+   return {...a,data};
+  };
   const joints=m.joints.data;
   for(let i=0;i<joints.length;i++)if(joints[i]>=skin.joints.length)throw Error('joint index outside skin');
-  const model={skinned:true,rest:frame(m),skin,animations:m.animations||[],triangles:m.tris,count:m.count,joints:m.joints,weights:m.weights};
+  const model={skinned:true,rest:frame(m),skin,animations:m.animations||[],triangles:m.tris,count:m.tris*3,joints:expand(m.joints),weights:expand(m.weights)};
   // Canonical samples store only 3 affine rows per joint, not full poses.
   const raw={idle:samplePalette(model,'idle',0),walk:Array.from({length:12},(_,i)=>samplePalette(model,'walk',i))};
   // Locate the lowest evaluated vertices across all canonical samples. Keep
@@ -208,6 +219,29 @@ const SofiaActorAssets=(()=>{
    }
    return best;
   }
+  // Detect the recess of the original MakeHuman eye socket. Hair can
+  // occlude one side, so fit both eyes from the uncovered side.
+  if(model.triangles>3000){
+   const rows=[];
+   for(let j=0;j<=41;j++){
+    const y=.904+j*.001;
+    rows.push(Math.min(depth(-.018,y),depth(.018,y)));
+   }
+   let best=.008,at=-1;
+   for(let i=5;i<rows.length-5;i++){
+    const drop=Math.min(rows[i-5],rows[i+5])-rows[i];
+    if(Number.isFinite(drop)&&drop>best){best=drop;at=i;}
+   }
+   if(at>=0){
+    let lo=at,hi=at;
+    while(lo>0&&rows[lo-1]<rows[at]+.008)lo--;
+    while(hi<rows.length-1&&rows[hi+1]<rows[at]+.008)hi++;
+    const y=.904+(lo+hi)*.0005;
+    const z=Math.max(rows[lo-1],rows[hi+1]);
+    const brow=Math.min(depth(.018,y+.009),depth(-.018,y+.009));
+    if(Number.isFinite(z+brow))return [-1,1].map(sign=>({sign,x:sign*.018,y,z,brow}));
+   }
+  }
   const eyes=[];
   for(const sign of [-1,1]){
    const samples=[];
@@ -234,7 +268,8 @@ const SofiaActorAssets=(()=>{
   if(!model.face)return [];
   const v=[],id=model.arms.head.id;
   const blink=Math.abs(time%4.17-2.08),open=Math.max(.08,Math.min(1,blink/.094));
-  const white=[.76,.70,.60],dark=[.054,.031,.023],iris=[.15,.095,.054];
+  const close=model.triangles>3000;
+  const white=close?[.54,.48,.41]:[.76,.70,.60],dark=[.054,.031,.023],iris=[.15,.095,.054];
   function triangle(a,b,c,col){
    for(const q of [a,b,c])v.push(...palettePoint(palette,id,q),palette[id*12+2],palette[id*12+6],palette[id*12+10],...col,0);
   }
@@ -243,8 +278,11 @@ const SofiaActorAssets=(()=>{
    function disc(w,h,d,col,offset=0){
     const center=point(0,offset,d);
     let last=point(w,offset,d);
-    for(let i=1;i<=8;i++){
-     const a=i*Math.PI/4,next=point(Math.cos(a)*w,offset+Math.sin(a)*h,d);
+    const n=close?20:8;
+    for(let i=1;i<=n;i++){
+     const a=i*2*Math.PI/n,t=Math.cos(a);
+     const lid=close&&w>.005?(.68+.32*Math.abs(Math.sin(a))):1;
+     const next=point(t*w,offset+Math.sin(a)*h*lid+(close&&w>.005?sign*t*.00055:0),d);
      triangle(center,last,next,col);last=next;
     }
    }
@@ -253,6 +291,7 @@ const SofiaActorAssets=(()=>{
     disc(.0075,.0029*open,z+.0013,white);
     disc(.0033,.003*open,z+.0016,iris);
     disc(.0019,.0023*open,z+.0019,dark);
+    if(close&&open>.6)disc(.00065,.00058,z+.0022,[.94,.91,.85],.0012);
    }
    const left=point(-sign*.010,.008,brow+.002),top=point(sign*.003,.012,brow+.003);
    const mid=point(sign*.002,.009,brow+.003),right=point(sign*.012,.008,brow+.002);
@@ -460,5 +499,18 @@ const SofiaActorAssets=(()=>{
   };
  }
  const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- return Object.freeze({create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,actionPose,appearance,registry,limits});
+ // Independent residency keeps a close-up load from evicting the street fleet.
+ const closeRegistry=create(typeof SofiaClosePeople==='undefined'?{}:SofiaClosePeople,
+   url=>SofiaGltf.load(url,false),undefined,{decodedBytes:18*1024*1024,concurrent:1});
+ function person(seed,season,detailed){
+  if(detailed){
+   const entry=registry.pedestrianEntry(seed,season);
+   if(entry&&entry.id===closeRegistry.pedestrianEntry(seed,season)?.id){
+    const high=closeRegistry.pedestrian(seed,season);
+    if(high)return high;
+   }
+  }
+  return registry.pedestrian(seed,season);
+ }
+ return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,actionPose,appearance,registry,limits});
 })();

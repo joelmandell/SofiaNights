@@ -2,8 +2,8 @@
 """Convert a meshoptimizer GLB to SofiaNights' compact skinned-actor subset.
 
 gltfpack emits indexed geometry and may quantize skin weights and animation
-rotations. The runtime intentionally consumes a single triangle-soup mesh with
-float weights and animation tracks, so expand its indices and normalize only
+rotations. The runtime consumes a single triangle mesh with
+float weights and animation tracks. Close LODs keep indices until load. Normalize
 those attributes while preserving the skin, hierarchy and two source clips.
 """
 from __future__ import annotations
@@ -113,7 +113,7 @@ def append_accessor(doc: dict, binary: bytearray, values: list, code: str,
     return index
 
 
-def convert(src: Path, dst: Path) -> dict:
+def convert(src: Path, dst: Path, indexed=False) -> dict:
     doc, binary = read_glb(src)
     meshes = doc.get("meshes", [])
     if len(meshes) != 1 or len(meshes[0].get("primitives", [])) != 1:
@@ -136,7 +136,7 @@ def convert(src: Path, dst: Path) -> dict:
         if max(indices) >= source_count or len(values) != source_count * width:
             raise ValueError("mesh attribute/index count mismatch")
         expanded = []
-        for vertex in indices:
+        for vertex in (range(source_count) if indexed else indices):
             expanded.extend(values[vertex * width:(vertex + 1) * width])
 
         kind = accessor["type"]
@@ -158,10 +158,11 @@ def convert(src: Path, dst: Path) -> dict:
                     expanded[start:start + 4] = [value / total for value in row]
             code, component, is_normalized = "f", 5126, False
         accessor_index = append_accessor(
-            doc, binary, expanded, code, component, width, len(indices), kind,
+            doc, binary, expanded, code, component, width, source_count if indexed else len(indices), kind,
             is_normalized, semantic == "POSITION")
         primitive["attributes"][semantic] = accessor_index
-    primitive.pop("indices", None)
+    if not indexed:
+        primitive.pop("indices", None)
 
     # The game's parser accepts float animation tracks. gltfpack stores some
     # rotations as normalized signed 16-bit values; expand those to floats.
