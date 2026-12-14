@@ -1436,6 +1436,7 @@ const UI = {
       const id=$('#walk-door').dataset.vehicle;
       if(SofiaWalk.ride)SofiaWalk.requestStop();
       else if(id)SofiaWalk.board(id);
+      else if(SofiaWalk.room?.area)ApartmentUI.back();
       else if(SofiaWalk.room)SofiaWalk.leaveRoom();
       else SofiaWalk.enterRoom();
       this.refreshFirstPerson();
@@ -1462,6 +1463,7 @@ const UI = {
     window.addEventListener('blur',()=>{inputs.clear();SofiaWalk.suspend();});
     window.addEventListener('keydown',e=>{
       if(!Sofia3D.firstPerson||e.repeat||e.target===$('#walk-view-destination'))return;
+      if(typeof ApartmentUI!=='undefined'&&ApartmentUI.busy())return;
       if(e.key==='Escape'){this.exitFirstPerson();e.preventDefault();}
       else if(e.key==='ArrowUp'||e.key.toLowerCase()==='w'){inputs.set('key:'+(e.code||e.key),1);e.preventDefault();}
       else if(e.key==='ArrowDown'||e.key.toLowerCase()==='s'){inputs.set('key:'+(e.code||e.key),-1);e.preventDefault();}
@@ -1479,6 +1481,7 @@ const UI = {
     const current=select.value;
     select.replaceChildren();
     const first=document.createElement('option');first.value='';first.textContent=T('walk_destination');select.append(first);
+    if(typeof ApartmentUI!=='undefined')select.add(new Option(ApartmentUI.name(),'player-home'));
     for(const place of PLACES){
       const tile=geoToTile(place.lat,place.lon);
       if(!tile||tile.x<1||tile.y<1||tile.x>=GRID-1||tile.y>=GRID-1)continue;
@@ -1491,6 +1494,7 @@ const UI = {
   },
 
   setWalkDestination(id){
+    if(id==='player-home')return ApartmentUI.route(this.g,this.r);
     if(!id){SofiaWalk.clearNavigation();this.refreshFirstPerson();return false;}
     const place=PLACES.find(p=>p.id===id);if(!place)return false;
     const target=geoToTile(place.lat,place.lon);
@@ -1577,6 +1581,7 @@ const UI = {
       const key=ride?(ride.requested?'requested':'stop'):waiting?'cancel':car.stop?'board':'wait';
       door.textContent=T('ride_'+key)+' · '+T('ride_'+car.kind)+' '+car.num;
     }
+    else if(room?.area)door.textContent=ApartmentUI.backLabel(room);
     else if(entry)door.textContent=T(room?'walk_leave':'walk_enter')+' · '+BUILDINGS[entry.b.type].name[LANG];
     const street=room?'':StreetGeometry.namedStreet(p.x,p.y)||'';
     const streetEl=$('#walk-view-street');if(streetEl.textContent!==street)streetEl.textContent=street;streetEl.hidden=!street;

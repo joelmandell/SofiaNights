@@ -628,3 +628,31 @@ body.first-person #traffic-overlay,body.clean #traffic-overlay{display:none}
 .tram-stop strong{color:#fff4db}
 #walk-door{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);width:max-content;max-width:100%;white-space:normal;min-height:44px;background:#ffdb91;color:#302416;border:1px solid #fff0bc;border-radius:14px;padding:8px 18px;font-weight:700}
 @media(max-height:540px){#walk-door{width:auto;position:static;transform:none;grid-column:1/-1;white-space:normal}}
+
+/* The pin and room controls use CSS pixels, matching Sofia3D.project. */
+#home-pin,#home-actions button,#home-actions span,#home-close{
+  color:#fff6da;background:#18282cef;border:1px solid #c9ab72;border-radius:16px;
+  padding:10px 16px;font:600 14px/1.3 system-ui;box-shadow:0 4px 14px #15132044}
+#home-pin{position:fixed;z-index:16;transform:translate(-50%,-100%);border-radius:50% 50% 12px 12px;
+  padding:0;width:40px;height:40px;font:bold 29px/36px system-ui;background:#135651;color:#fff4ce}
+#home-actions{position:fixed;z-index:43;left:50%;top:calc(10px + var(--safe-t,0px));transform:translateX(-50%);
+  width:max-content;max-width:90vw;text-align:center;pointer-events:none}
+#home-actions button{pointer-events:auto;background:#ffe1a3;color:#202627;margin:0 3px;min-height:44px}
+#home-actions span{display:inline-block}
+#home-pc{margin:auto;box-sizing:border-box;width:min(490px,94vw);max-height:92dvh;overflow:auto;
+  padding:clamp(16px,4vw,36px);border:1px solid #627e79;border-radius:22px;background:linear-gradient(145deg,#183e40,#101a29 77%);
+  color:#f5efd8;text-align:left;box-shadow:0 24px 70px #080c11a3;font-family:system-ui}
+#home-pc::backdrop{background:#071019aa;backdrop-filter:blur(5px)}
+#home-pc header,#home-jobs div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#home-pc header{font:600 12px monospace;letter-spacing:2px;color:#edbb76}
+#home-pc h2{margin:18px 0 5px;font:500 30px Georgia,serif}
+#home-pc time,#home-pc footer{font:12px/1.6 monospace;color:#a6c8c0}
+#home-jobs{margin:16px 0}
+#home-jobs div{padding:12px 0;border-top:1px solid #edf4e425;font-size:15px}
+#home-jobs b{font:600 14px monospace;white-space:nowrap;color:#f8bf82}
+#home-jobs .complete,#home-jobs .complete b{color:#86e3bd}
+@media(max-height:470px){#home-jobs div{padding:6px 0}#home-pc h2{margin:4px 0}#home-jobs{margin:6px 0}}
+#walk-view.at-home:not([hidden]){display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:fit-content;max-width:94vw;margin:auto;padding:7px}
+#walk-view.at-home :is(#walk-view-navigation,#walk-view-motion,#walk-view-options,#walk-view-steps,#walk-view-hint,#walk-view-status,#walk-view-route){display:none}
+#walk-view.at-home .walk-view-controls{display:flex;gap:6px}
+#walk-view.at-home #walk-door{position:static;transform:none;width:auto;padding:7px 10px}

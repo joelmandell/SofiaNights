@@ -50,6 +50,11 @@
 
   <canvas id="gl3d" hidden></canvas>
   <button id="gl3d-back" class="gl3d-back" hidden></button>
+  <button id="home-pin" hidden type="button">⌂</button>
+  <div id="home-actions" hidden></div>
+  <dialog id="home-pc"><header><b>SOFIA / 01</b><button type="button" id="home-close"></button></header>
+    <h2></h2><time></time><div id="home-jobs"></div><footer></footer>
+  </dialog>
   <section id="walk-view" hidden aria-label="First-person controls">
     <div id="walk-view-status" aria-live="polite"></div>
     <div id="walk-view-street" hidden style="font-size:.87em;margin:4px 0 8px;color:#cfe8ff"></div>
@@ -160,6 +165,8 @@
 <script src="js/drivers.js"></script>
 <script src="js/steps.js"></script>
 <script src="js/ride.js"></script>
+<script src="js/apartment.js"></script>
+<script src="js/apartment-art.js"></script>
 <script src="js/walk.js"></script>
 <script src="js/art.js"></script>
 <script src="js/homeassets.js"></script>
@@ -195,6 +202,8 @@
 <script src="js/street-audio.js"></script>
 <script src="js/music.js"></script>
 <script src="js/city-map.js"></script>
+<script src="js/apartment-music.js"></script>
+<script src="js/apartment-ui.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
 </body>

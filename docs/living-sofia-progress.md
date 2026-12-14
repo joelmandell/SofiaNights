@@ -8659,3 +8659,9 @@ Candidate ac34da1 passed all 130 local Node contracts and browser tests for cars
 ### Published Android beta 26
 
 [Release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.26) from 5dddd4c via [successful workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49258711413). Full local visual regression passed. Downloaded APK verified against the checksum (720bb59c06f29974b618dac528a9a76a102d419bc5b8041764787cbf14a2029c), tag and source file, versionCode 80 and beta 25 signing certificate. No Android device test. Phase 3 still open.
+
+### Beta 27 candidate
+
+Added 125 requested car profiles across 15 more makes in 365556c, with [Blender](visual/street-cars/bodywork.jpg) and [Chromium](visual/street-cars/first-person.jpg) evidence in 3bab55b. All 277 are selectable with distinct geometry hashes, shared construction and approximate styling. The first-person close view has the detailed cars.
+
+Apartment furnishings 8e82794 and f54480f draw inspiration from the [Santara gallery](https://santara.bg/gallery-interior.html). Original lo-fi, jazz and acoustic stereo tracks in 7ef1142 and f5cabdb. Tested playback handoff, mute, suspend and resume, city soundtrack and RNG isolation. [Walkthrough](visual/apartment/walkthrough.jpg) covers entry from the home marker, stairs, desk, live local map, daily missions and vinyl controls. Repaired the ceiling gap, rail geometry and obstructive HUD found during first inspection. Chromium passed a second trip with a real screen click, Escape, both records, return down the stairs and progress after reload. Node tests cover midnight on Sofia summer and winter time and multiple landings. Home selection prefers the first accessible larger block, then an accessible two-storey home. The window skyline is decorative. Daily missions do not award resources. No phone performance measurement.

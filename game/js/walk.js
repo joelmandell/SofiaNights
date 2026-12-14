@@ -115,6 +115,10 @@ const WalkCamera = (() => {
     }
     function roomStep(dx,dy){
       const a=room.x+dx,b=room.y+dy,r=WorldScale.walkingRadius;
+      if(room.area){
+        if(!world.roomClear?.(room,a,b,r))return false;
+        room.x=a;room.y=b;room.levelHeight=world.roomHeight(room);return true;
+      }
       const style=room.entry.style;
       if(Math.abs(a)>.68-r||Math.abs(b)>.94-r)return false;
       if(style==='security'&&a<-.10+r&&b<-.10+r)return false;
@@ -282,6 +286,17 @@ const WalkCamera = (() => {
         ride.requested=true;ride.skip=ride.stop;return true;
       },
       enterRoom,leaveRoom,
+      changeRoom(area){
+        if(!room||!room.home||room.age<.42)return false;
+        const to=world.roomTransition(room,area);
+        if(!to)return false;
+        Object.assign(room,to,{area,record:null,screen:false});
+        room.levelHeight=world.roomHeight(room);
+        heading=target=to.direction;pitch=area==='stairs'&&heading===0?-.2:.05;
+        if(raw!==null)offset=wrap(heading-raw);
+        move=pending=speed=bob=0;blocked=false;blockedReason='';
+        return true;
+      },
       get room(){return room;},
       get entrance(){return active&&!ride&&!room&&!crossing&&terrainPass(x,y)?world.entranceAt?.(x,y):null;},
       stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
@@ -333,7 +348,7 @@ const WalkCamera = (() => {
         if(room&&!world.entranceValid?.(room.entry))leaveRoom();
         if(room){
           const before=room.age;room.age+=dt;
-          if(room.age<.42)return;
+          if(room.age<.42||room.screen){move=pending=speed=bob=0;return;}
           if(before<.42){heading=target=0;pitch=.07;if(raw!==null)offset=-raw;}
         }else if(!ride)recoverAfterWorldChange();
         if(recoveryFailed)return;
@@ -402,7 +417,7 @@ const WalkCamera = (() => {
         if(!room)updateWalkRoute();
       },
       get active(){return active;},
-      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??(EYE+bob),heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
+      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??((room?.area==="flat" ? .29 : EYE)+(room?.levelHeight||0)+bob),heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
     };
   }
   // Merge independently held keyboard and touch sources. Releasing one source

@@ -407,13 +407,14 @@ const Sofia3D = (() => {
       }
       // Indoor material response is independent of outdoor light and rain.
       if(uActor>2.5 && !passenger){
-        float wallGap=min(.685-abs(vPos.x),.945-abs(vPos.z));
+        float wallGap=uActor>3.5?min(1.4-abs(vPos.x),1.35-abs(vPos.z)):min(.685-abs(vPos.x),.945-abs(vPos.z));
         float corner=1.0-smoothstep(.0,.13,max(0.,wallGap));
         float low=1.0-smoothstep(.0,.12,vPos.y);
         vec2 uv=vec2(dot(vPos.xz,vec2(.74,.67)),vPos.y+vPos.z*.27);
         float grain=texture2D(uStone,uv*3.1).a-.625;
         float timber=texture2D(uStone,uv*vec2(4.,.23)).a-.625;
         float pool=1.-smoothstep(.0,.65,length(vec2(vPos.x,mod(vPos.z+.305,.61)-.305)));
+        if(uActor>3.5)pool=1.-smoothstep(.0,.68,length(mod(vPos.xz+vec2(.48,.45),vec2(.96,.90))-vec2(.48,.45)));
         c=vCol*(.79+.41*pool+.29*grain+.31*timber)*(1.-.48*corner*low);
         c+=vec3(1.,.89,.68)*em*.84;
       }else if(uActor>1.5){
@@ -935,6 +936,9 @@ const Sofia3D = (() => {
       boardable:(x,y,id)=>SofiaRide.near(x,y,id,routeClear),
       rideVehicle:SofiaRide.vehicle,
       exitPoint:(car,clear)=>SofiaRide.exitPoint(car,clear,routeClear),
+      roomClear:typeof Apartment==='undefined'?null:Apartment.clear,
+      roomHeight:room=>room.area==='stairs'?Apartment.elevation(room):0,
+      roomTransition:(room,area)=>Apartment.transition(room,area),
       entranceValid(e){
         const q=game.buildings.includes(e.b)&&renderer.entranceOf(e.b);
         return q&&q.x===e.x&&q.y===e.y;
@@ -5432,11 +5436,24 @@ const Sofia3D = (() => {
     cabinSkins.length=0;
   }
 
+  let flatMesh=null;
   function hallway(room){
     const type=room.entry.style,bakery=type==='bakery',guard=type==='security';
     const wood=bakery?'#884927':'#654331',metal='#263339',brass='#cd9951';
     const block=(x,z,w,d,y,h,c,em=0)=>box(x-w/2,z-d/2,x+w/2,z+d/2,y,y+h,rgb(c),false,em);
     const panel=(x,z,w,d,h,c,em=0)=>quad([x-w/2,h,z-d/2],[x+w/2,h,z-d/2],[x+w/2,h,z+d/2],[x-w/2,h,z+d/2],[0,-1,0],rgb(c),em);
+    if(room.area==='stairs'){Apartment.stairs(room,block,panel,(a,b,c,d,n,col)=>quad(a,b,c,d,n,rgb(col)));return;}
+    if(room.area==='flat'){
+      const triangle=(a,na,b,nb,c,nc,hex,em)=>triN(a,na,b,nb,c,nc,rgb(hex),em);
+      if(!flatMesh){
+        const previous=out;
+        try{out=[];ApartmentArt.draw(room,block,panel,game,triangle);flatMesh=Float32Array.from(out);}
+        finally{out=previous;}
+      }
+      for(let j=0;j<flatMesh.length;j++)out.push(flatMesh[j]);
+      ApartmentArt.dynamic(room,block,panel,game,triangle);
+      return;
+    }
     const wall=bakery?'#f4d5a5':'#e4d9c6',lower=bakery?'#994b34':'#42605e';
     block(0,0,1.44,2,-.035,.035,'#595651');
     for(let i=-4;i<=4;i++)for(let j=-6;j<=6;j++)
@@ -6487,7 +6504,7 @@ const Sofia3D = (() => {
     /* the people and the cars of the street are painted, not built: a brick
        course wrapped round a coat reads as stripes */
     if (loc.bump) gl.uniform1f(loc.bump, 0);
-    if (loc.actor) gl.uniform1f(loc.actor, indoor()?3:1);
+    if (loc.actor) gl.uniform1f(loc.actor, indoor()?(SofiaWalk.room.area==="flat"?4:3):1);
     bind(dbuf, dynV.length);
     if (pedN){gl.uniform1f(loc.actor,2);bind(pedVBO, pedN);}
     if (loc.actor) gl.uniform1f(loc.actor, 0);

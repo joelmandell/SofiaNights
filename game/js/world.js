@@ -67,6 +67,7 @@ class Game {
     this.nextId = 1;
     this.res = { coins: 3000, mats: 240, food: 120, rose: 0 };
     this.materialGiftAt = Date.now();
+    this.homeDay=null;
     this.pop = 0;
     this.happiness = 62;
     this.level = 1;
@@ -1128,7 +1129,7 @@ class Game {
           type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
           state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
         })),
-        materialGiftAt:this.materialGiftAt,
+        materialGiftAt:this.materialGiftAt,homeDay:this.homeDay,
         savedAt: Date.now()
       };
       if(this._citizenOpaqueSet)data.citizens=this._citizenOpaque;
@@ -1169,6 +1170,7 @@ class Game {
         if (this.realRoad[i] || this.track[i]) this.road[i] = 1;
       }
       this.res = Object.assign({ coins: 0, mats: 0, food: 0, rose: 0 }, data.res);
+      this.homeDay=typeof Apartment!=='undefined'?Apartment.restore(data.homeDay):null;
       this.materialGiftAt=Number.isFinite(data.materialGiftAt)&&data.materialGiftAt>0?data.materialGiftAt:Date.now();
       this.pop = data.pop || 0;
       this.level = data.level || 1;

@@ -125,6 +125,7 @@
         // WebGL and Canvas read the same simulation; only paint the active view.
         if(!Sofia3D.running){const t=performance.now();renderer.draw();SofiaPerf.record('2d',now,performance.now()-t);}
         UI.updateStartPin();
+        ApartmentUI.update(game,renderer,now);
         if(UI.showTraffic)UI.positionTrafficOverlay();
         if (now - hud > 260) { hud = now; UI.refreshHUD(); UI.refreshLiveTrams(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
         StreetAudio.update();
@@ -140,6 +141,7 @@
     // android back button bridge
     window.SofiaNights = {
       handleBack() {
+        if(ApartmentUI.close())return true;
         const backs = document.querySelectorAll('.modal-back');
         if (backs.length) { backs[backs.length - 1].remove(); UI.modals = Math.max(0, UI.modals - 1); return true; }
         if(Sofia3D.firstPerson){UI.exitFirstPerson();return true;}
@@ -148,7 +150,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.28.0-beta.26'
+      version: '3.28.0-beta.27'
     };
 
     window.addEventListener('pagehide', () => game.save());
