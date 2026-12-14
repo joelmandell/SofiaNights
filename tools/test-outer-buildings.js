@@ -28,4 +28,15 @@ assert(emit(block,true,true).length/30<1500);
 const stack=emit(house,true,true);
 assert(stack.some((y,i)=>i%10===1&&y>ridge));
 assert(!emit(court,true,true).some((y,i)=>i%10===1&&y>.25));
+// The entrance handle belongs to close trim, never to the district mesh.
+function brassVertices(mesh){
+ let count=0;
+ for(let i=0;i<mesh.length;i+=10){
+  if(mesh[i+6]===213/255&&mesh[i+7]===178/255&&mesh[i+8]===117/255)count++;
+ }
+ return count;
+}
+assert.equal(brassVertices(stack),6);
+assert.equal(brassVertices(emit(house)),0);
+assert.equal(brassVertices(emit(house,false)),0);
 console.log('Exterior roof, courtyard, facade LOD and trim contracts passed');

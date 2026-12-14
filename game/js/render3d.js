@@ -240,6 +240,11 @@ const Sofia3D = (() => {
          has its own grain, and it covers half the screen */
       float rangeToEye = length(vPos-uEye);
       bool pane = vPane > .99 && uActor < .5 && vFlat < .5;
+      // Indirect skylight reaches vertical surfaces even inside the shadow map.
+      if (uActor < .5 && vFlat < .5 && !pane) {
+        float wall = 1.0-smoothstep(.02,.25,abs(n.y));
+        c += vCol * wall * (.17 + .39*(1.0-sh)) * (1.0-uNight);
+      }
       float axial = max(max(abs(n.x), abs(n.z)), abs(n.y));
       // Align tile courses with the eaves on pitched terracotta roofs.
       bool pitched = up > .55 && up < .995 && vCol.r > vCol.b * 1.25 && vPos.y > .12;
@@ -257,7 +262,10 @@ const Sofia3D = (() => {
              carries one normal — so the sampler keeps its derivatives and one
              tap is enough */
           if (up > .55) {
-            nmv = texture2D(uTile, uv).xyz * 2.0 - 1.0; k = .6;
+            vec4 clay = texture2D(uTile, uv);
+            nmv = clay.xyz * 2.0 - 1.0; k = .6;
+            // Keep the baked joint shadows legible under diffuse light.
+            c *= 1.0 + (clay.a - .68) * relief;
           } else if (vCol.r - vCol.g > .10) {
             nmv = texture2D(uBrick, uv).xyz * 2.0 - 1.0; k = .72;
           } else {
@@ -289,8 +297,16 @@ const Sofia3D = (() => {
         float sky = smoothstep(-.19,.24,ray.y);
         vec3 horizon = mix(vec3(.12,.16,.19),uFogCol,sky);
         vec3 reflection = mix(horizon,vec3(.27,.53,.78),smoothstep(.05,.8,ray.y));
+        // Approximate distant rooflines in reflected direction space. The
+        // horizontal coordinate is continuous across the camera yaw seam.
+        float az = dot(ray.xz,vec2(12.0,9.0));
+        float block = floor(az);
+        float height = -.035 + .105 * fract(block * .618 + .37);
+        float silhouette = 1.0-smoothstep(height-.012,height+.012,ray.y);
+        float nearGlass = 1.0-smoothstep(4.0,14.0,rangeToEye);
+        reflection = mix(reflection,vec3(.21,.30,.39),silhouette*nearGlass*.82);
         reflection *= 1.0-.82*uNight;
-        c = mix(c,reflection,(.24+.52*rim)*(1.0-.75*min(em,1.0)*uNight));
+        c = mix(c,reflection,(.24+.52*rim+.17*nearGlass)*(1.0-.75*min(em,1.0)*uNight));
         c += uSunCol * pow(max(dot(ray,uSun),0.0),96.0)*sh*.65;
       }
       if (uActor < .5 && vFlat < .5 && !pane) {
@@ -394,7 +410,8 @@ const Sofia3D = (() => {
         img.data[o + 1] = (ny / l * .5 + .5) * 255;
         img.data[o + 2] = (nz / l * .5 + .5) * 255;
         img.data[o + 3] = kind==='stone' ?
-          64+96*hash(x,y)+60*vnoise(x/S,y/S,32)+35*vnoise(x/S,y/S,7) : 255;
+          64+96*hash(x,y)+60*vnoise(x/S,y/S,32)+35*vnoise(x/S,y/S,7) :
+          kind==='tile' ? 77 + 130*at(0,0) + 52*hash(Math.floor(x*8/S),Math.floor(y*7/S)) : 255;
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -2974,19 +2991,28 @@ const Sofia3D = (() => {
         if(floor>=12)continue;
         if(door){
           face(l+.004/len,r-.004/len,.038,.088,.007,rgb('#65818b'),.17);
-          ledge(l-.02/count,r+.02/count,.105,.032,accent);
+          const jamb=.006/len;
+          face(l-jamb,l,.004,.103,.011,trim);
+          face(r,r+jamb,.004,.103,.011,trim);
+          face(l-jamb,r+jamb,.094,.103,.011,trim);
+          ledge(l-jamb,r+jamb,.009,.024,base);
+          ledge(l-jamb,r+jamb,.105,.032,accent);
+          // Brass pull on the right leaf, below the transom.
+          face(r-.012/len,r-.009/len,.036,.053,.012,rgb('#d5b275'));
         }else{
           if(floors<=3){
             const w=Math.min(.005/len,.06/count);
             face(l-w,l,b,t,.008,trim);
             face(r,r+w,b,t,.008,trim);
             face(l-w,r+w,t,t+.005,.008,trim);
+            face(l,r,t-.015,t-.012,.009,trim);
+            face(l,r,t-.012,t,.008,skyGlass);
             if(key%4!==0){
               const curtain=key%2?l:r-.13/count;
               face(curtain,curtain+.13/count,b,t,.006,shade(paint,.65));
             }
           }
-          if(key%4===0)face(l,r,t-.021,t,.007,shade(trim,.76));
+          if(key%4===0&&floors>3)face(l,r,t-.021,t,.007,shade(trim,.76));
           ledge(l-.035/count,r+.035/count,b,.012,trim);
         }
         face(c-.002/len,c+.002/len,b,t,.009,door?iron:trim);
