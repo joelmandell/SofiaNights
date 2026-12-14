@@ -8673,3 +8673,7 @@ Apartment furnishings 8e82794 and f54480f draw inspiration from the [Santara gal
 ### Phase 3 after beta 27 · f949263
 
 Signal-aware coach clearance and paired stop lines passed coach-turn-room, bus-signals, bus-terminal-circuit, junction-strips, bus-rail-lane, bus-startup and bus-identities. See phase-3-results.md for the 385 to 379 contact comparison and four fewer junction exits. New test included in release CI. Open work includes the four residual local contacts, route 94 longitudinal clearance and prolonged Botev and Evlogi queues. No graphical or device verification of this change yet. Phase 3 remains open.
+
+### Phase 3 long waits · 06cf7ad
+
+Passed botev-through, tram-headway, tram-berth, botev-bend, junction-exit, junction-strips and coach-turn-room. Controlled Chromium merge sequence and five replay comparisons are in phase-3-results.md. Worst wait on the original three seeds fell from 225.4 to 102.9 seconds. Additional seed 42 still reaches 362 seconds and has sustained TM32 overlap. Phase 3 open.
