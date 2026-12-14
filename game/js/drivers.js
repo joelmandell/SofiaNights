@@ -474,6 +474,8 @@ const Drivers = (() => {
     }
     // Tsar Osvoboditel crosses at a skew. Northbound trucks need
     // additional clearance for the outer westbound lane.
+    // Shorter westbound vehicles also need to clear trolleybus 2.
+    if(e.sourceWayId==='53562668'&&e.direction==='forward'&&body<.3)return body+.35;
     if(body>=.3&&e.b.x===68.66&&e.b.y===47.38)return body+(e.dy<-.95 ? .80 : .55);
     // The short Vasil Levski links can leave a stopped trailer
     // projecting back into the previous junction. Allow for the
@@ -1696,6 +1698,9 @@ const Drivers = (() => {
     // On Dondukov westbound the mapped centreline clips the opposing
     // TM22 cab. Stay on the right through both segments up to Veslets.
     if(e.sourceWayId==='1189693526'||e.sourceWayId==='671108369')return {idx,off:.23};
+    // Keep freight to the right of trolleybus 9 through both segments
+    // of the Vasil Levski bend, including the final blend at red.
+    if(e.sourceWayId==='157725692')return {idx,off:.22};
     if(e.terminalLane)return {idx,off:.275};
     if(e.pragaLane)return {idx,off:e.pragaLane};
     if(e.railMedian||e.railOffset)

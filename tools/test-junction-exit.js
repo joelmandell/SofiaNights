@@ -1064,3 +1064,45 @@ for(const kind of ['sedan','semi']){
  assert.equal(Drivers.tramCrossingRoom(pose(held),.01,d=>pose(held+d)),.01,'tram remained held after rear clearance');
 }
 `)(assert);
+
+// A northbound line 2 trolleybus must clear every westbound lane on
+// Tsar Osvoboditel while the nearest waiting vehicle is on red.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='53562668'&&e.direction==='forward');
+const r=Drivers.__busRoutes().find(r=>r.id==='2:shape:wvxt91');
+const ev=Drivers.__busJunctionEvents(r).find(q=>q.node.x===68.66&&q.node.y===47.38);
+const next=e.b.out.find(q=>q.sourceWayId==='503016672');
+assert(ev.sig&&next&&e.lanes===3);
+const pass=Array.from({length:201},(_,i)=>Drivers.placeBus({r,kind:r.kind,s:ev.s-1+i*.01,bay:0}));
+for(const kind of ['hatch','taxi','sedan','police','van','semi'])for(let lane=0;lane<e.lanes;lane++){
+ const off=g.laneOffset(e,lane,kind).off;
+ const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,e,next,lane,off,s});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const q of pass)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,r.kind,q,.025),kind+' lane '+lane);
+}
+`)(assert);
+
+// Route 9 cuts across the previous segment's tangent on Vasil Levski.
+// Sweep the actual blended trailer through both segments to its red line.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='157725692'&&e.sourceSegment===1);
+const prev=e.a.incoming[0],next=e.b.out.find(q=>q.sourceWayId==='690320355');
+const r=Drivers.__busRoutes().find(r=>r.id==='9:shape:e9pyb8');
+const ev=Drivers.__busJunctionEvents(r).find(q=>q.node.x===30.86&&q.node.y===78.26);
+const pass=Array.from({length:201},(_,i)=>Drivers.placeBus({r,kind:r.kind,s:ev.s-1+i*.01,bay:0}));
+const off=g.laneOffset(e,0,'semi').off,prevOff=g.laneOffset(prev,0,'semi').off;
+const end=e.len-g.entryStopLine(e,next,VehicleGeometry.size('semi').l);
+let last;
+for(let i=0;i<=120;i++){
+ const s=end-(120-i)*.01;
+ const p=Drivers.place(s<0?{kind:'semi',e:prev,next:e,s:prev.len+s,off:prevOff,lane:0}:
+  {kind:'semi',e,prev,prevOff,next,off,s,lane:0});
+ assert(VehicleGeometry.roadClear('semi',p.x,p.y,p.ang));
+ if(last)assert(Math.hypot(p.x-last.x,p.y-last.y)<.02,'trailer jumped at bend');
+ for(const q of pass)assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,r.kind,q,.01),'route 9 clipped trailer at '+s);
+ last=p;
+}
+`)(assert);

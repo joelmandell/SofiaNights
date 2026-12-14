@@ -134,9 +134,12 @@ const Trams = (() => {
     }
     // The short UASG working reverses inside the southern taper.
     // Through services also need clearance until both tracks separate.
+    // The southern taper reaches full spacing at 2.55 tiles. Opposing
+    // bogie sweeps overlap to 2.62. Keep a buffer to 2.85 while
+    // preserving the northern stop line upstream of the bus crossing.
     const uasgTip=pts.findIndex(([x,y])=>x===56.25&&y===81.75);
     const uasg=uasgTip>0&&pts[uasgTip-1][1]===96?
-      {origin:cum[uasgTip],sign:-1,low:-8.5,high:3.3}:
+      {origin:cum[uasgTip],sign:-1,low:-8.5,high:2.85}:
       pts.at(-1)[0]===56&&pts.at(-1)[1]===82&&pts.at(-2)?.[1]===81.5?
       {origin:cum.at(-1),sign:1,low:-8.5,high:.1,short:true}:null;
     return { pts, cum, tracks, uasg, northStart, northEnd, square, eastern, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
