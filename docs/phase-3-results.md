@@ -2227,3 +2227,11 @@ The van on 1224369993 was waiting for a semi's reservation on 769446293. After a
 480-second calendar replays on 0, 1, 42, 5170, 8099 (dist/q30/c → dist/q31/m). Bus/bus samples 10 → 3, none involving 94 in the final set. Car/tram 265 → 258, car/car 355 → 357, car/bus 171 → 182, bus/tram 1 unchanged. Total 802 → 801. Junction exits 21749 → 21747. No off-road or tram/tram samples. Seed 1 regressed from 96 to 103.3 seconds maximum hold. Two 431859930 contacts with 94 remain. Moving only the bus line and offset left 191 car/bus samples.
 
 Pirotska remains unresolved. TM22 at (11.9244,16.2407) blocks the broad exit envelope of a police car on way 288281160. Narrowing that envelope allowed the car to return west into opposing trams and raised seed 42 contacts from 213 to 266. Delaying the narrower reservation by one cycle left the next car stuck for 254 seconds. Neither change shipped.
+
+### Garibaldi and Vazrazhdane
+
+The [Garibaldi passing sequence](visual/traffic/garibaldi.jpg) stages two opposing trams on the production curve. Sweeping moving footprints through 12 shapes at 0.04-tile increments with 0.01 clearance gave 15,922 failed pose pairs before the change and zero after. These are synthetic clearance checks. The five 480-second calendar replays on 0, 1, 42, 5170 and 8099 separately gave 799 contact samples after the curve change, down from 801. The difference was two fewer car/tram samples in seed 42. The longest hold remained 271.4 seconds.
+
+At [Vazrazhdane](visual/traffic/vazrazhdane.jpg), the Pirotska straight service now requests the crossing that the turning service already reserves. The production Chromium fixture shows the straight service waiting through dwell and departure, then resuming. The isolated pair collided after 77 steps before this change. Both fleet orders now yield and clear.
+
+In separate experiments, moving the Pirotska waiting point from −6.6 to −4.2 along the track reduced the longest seed 42 car hold to 106.7 seconds but introduced three opposed tram contacts east of Market Hall. Sharing the Market reservation through the eastern merge displaced contacts to the northern terminus and the eastern route. Neither experiment was adopted.
