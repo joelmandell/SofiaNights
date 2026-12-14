@@ -8373,3 +8373,7 @@ c7c8e2f restores passing clearance after the terminal circuit and holds the east
 ### Phase 3 short signal approaches
 
 605acfa stages vehicles before very short one-way and two-way signal approaches. Trucks on Dondukov wait ahead of the shallow merge when the downstream red would leave the trailer in the crossing. The new red/green contract exercises three approaches. All 123 Node contracts passed (dist/queue25/contracts). Ninety-second calendar replays against 928c437 show seed 0 falling from 39 contacts to 31, seed 1 unchanged at 38 and seed 5170 unchanged at 65. Zero off-road samples across these runs. Files dist/queue25/revised{0,1,5170}.json and contacts{0,1,5170}. Seed 1 has one trolleybus 9 / bus 94 overlap and a 68.3 second wait. Seed 5170 has one 604 / TM40 overlap and a 63.8 second wait. No device or visual claim.
+
+### Phase 3 staggered coach queues
+
+66aca56 adjusts the southwest rail crossing and the queue beside trolleybus 9. Swept five approaches against the turning trolley and six against the rails. Inspected Chromium staged snapshots in dist/coach25/passing.png and turn.png. Both show a small gap. All 123 Node contracts passed (dist/coach25/contracts). Seeds 0, 1 and 5170 recorded no transit-only contacts in 96-second calendar replays (dist/coach25/final*.json). The first 90 seconds still contain 31, 37 and 64 car-related contacts respectively. Longer runs, waits and car clearance remain open. No Android run or release.
