@@ -210,7 +210,10 @@ const Sofia3D = (() => {
       bool passenger = uActor > 2.5 && abs(emission - 3.08) < .01;
       if(passenger) emission=0.;
       float em = max(emission, 0.0);
-      float shed = max(-emission, 0.0);
+      // A static road ribbon stores the transverse coordinate in the
+      // snow-shedding channel. Never interpret a fading actor as pavement.
+      bool ploughed=uActor<.5 && emission<=-1.99;
+      float shed = ploughed ? .72 : max(-emission, 0.0);
       vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (em * uNight * 1.15);
       /* Only the unique active traffic-signal marker replaces the warm glow. */
       if (uActor > 0.5 && emission >= 3.4 && emission < 3.6) {
@@ -397,13 +400,35 @@ const Sofia3D = (() => {
           c = mix(c,uFogCol,sheen*(1.0-smoothstep(12.0,30.0,rangeToEye)));
         }
       }
-      if (uSnow > 0.002) {
-        /* never quite all the way: the tile courses and the grass grain have
-           to show through or a snowy city reads as a white model */
-        float cover = clamp(uSnow * (0.10 + 0.90 * flat2), 0.0, 0.92) * (1.0 - shed);
-        vec3 snowC = mix(vec3(.94, .96, 1.0), vec3(.30, .36, .52), uNight) * (0.66 + 0.34 * sh);
-        snowC *= 1.0 + (g - .5) * .07;
-        c = mix(c, snowC, cover);
+      if (uSnow>.002 && up>.2 && uActor<.5 && !pane && em<.01 && shed<.999) {
+        // Drift and melt follow the same world-anchored ridges. Ploughed
+        // streets shed snow, while turf and shaded roof courses retain it.
+        vec2 uv=mat2(.72,.34,-.34,.72)*vPos.xz + vPos.y*.22;
+        float drift=0.,grain=0.;
+        if(uBump>.5){
+          drift=texture2D(uStone,uv*.084).a-.625;
+          grain=texture2D(uStone,uv*1.31).a-.625;
+        }
+        float slopeMask=smoothstep(.20,.93,up);
+        float retention=clamp(1.-shed,0.,1.);
+        // Low windrows build up along paving, with dirty slush on asphalt.
+        float slush=smoothstep(.55,.7,shed);
+        float slushGrain=smoothstep(-.075,.095,drift+.4*grain);
+        retention*=mix(1.,.32+.99*slushGrain,slush);
+        if(ploughed){
+          float verge=abs(emission+2.5)*2.;
+          float bank=smoothstep(.72,.99,verge+drift*.48+grain*.14);
+          retention=mix(retention,.84,bank);
+        }
+        float powder=clamp(uSnow+drift*.86+grain*.42+(1.-sh)*.22,0.,1.);
+        float cover=mix(uSnow,smoothstep(.1,.82,powder),.73)*smoothstep(0.,.26,uSnow);
+        cover*=slopeMask*retention*.965;
+        float facing=max(0.,dot(nn,uSun));
+        vec3 snowC=mix(vec3(.75,.798,.84),vec3(.21,.26,.38),uNight);
+        snowC*=.57+.20*sh+.23*sh*facing+.26*drift+.14*grain;
+        snowC+=vec3(.04,.023,.004)*slush;
+        snowC+=uNight*min(vec3(.21),.55*c);
+        c=mix(c,snowC,cover);
       }
       // Indoor material response is independent of outdoor light and rain.
       if(uActor>2.5 && !passenger){
@@ -428,6 +453,9 @@ const Sofia3D = (() => {
       float fog = clamp((rangeToEye - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
       // Aerial perspective builds gradually beyond the street frontage.
       fog += (1.0-fog)*.19*smoothstep(7.0,41.0,rangeToEye)*(1.0-smoothstep(1.0,5.0,uEye.y))*(1.0-vFlat);
+      // Near whiteout fades with the snowfall, even while the ground stays white.
+      float flurry=min(uSnow,max(0.,uFogK-1.0));
+      fog+=(1.-fog)*flurry*.72*smoothstep(2.4,26.,rangeToEye)*(1.-smoothstep(1.0,5.0,uEye.y));
       gl_FragColor = vec4(mix(c, uFogCol, fog), uActor > 0.5 ? uAlpha : 1.0);
     }`;
 
@@ -1804,7 +1832,7 @@ const Sofia3D = (() => {
     }
     if (kind === 'pond') {
       lawnQuad(lawn);
-      quad([x0 + .12, .03, z0 + .12], [x1 - .12, .03, z0 + .12], [x1 - .12, .03, z1 - .12], [x0 + .12, .03, z1 - .12], [0, 1, 0], water);
+      quad([x0 + .12, .03, z0 + .12], [x1 - .12, .03, z0 + .12], [x1 - .12, .03, z1 - .12], [x0 + .12, .03, z1 - .12], [0, 1, 0], water,-1);
       for (let i = 0; i < 5; i++) {
         const a = i * 1.3, r = .22 + (i % 3) * .07;
         box(cx + Math.cos(a) * r - .05, cz + Math.sin(a) * r - .05, cx + Math.cos(a) * r + .05, cz + Math.sin(a) * r + .05, .02, .09, rgb('#9a9689'), false);
@@ -2354,12 +2382,21 @@ const Sofia3D = (() => {
 
   /* Asphalt and pavement follow the same centreline. Round caps join bends.
      Assign each segment to exactly one chunk to avoid overlapping meshes. */
+  function snowRoad(a,b,c,d,col,em){
+    const first=out.length;
+    quad(a,b,c,d,[0,1,0],col,em);
+    if(em!==-.72)return;
+    // a,d lie on one verge, b,c on the opposite verge. Interpolate
+    // between them without emitting additional coplanar snow geometry.
+    out[first+9]=out[first+39]=out[first+59]=-2;
+    out[first+19]=out[first+29]=out[first+49]=-3;
+  }
   function streetRibbons(x0,z0,x1,z1) {
     function ribbon(a,b,w,y,col,em){
       const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
       if(len<.001)return;
       const nx=-dz/len*w/2,nz=dx/len*w/2;
-      quad([a[0]-nx,y,a[1]-nz],[a[0]+nx,y,a[1]+nz],[b[0]+nx,y,b[1]+nz],[b[0]-nx,y,b[1]-nz],[0,1,0],col,em);
+      snowRoad([a[0]-nx,y,a[1]-nz],[a[0]+nx,y,a[1]+nz],[b[0]+nx,y,b[1]+nz],[b[0]-nx,y,b[1]-nz],col,em);
       for(const p of [a,b])for(let i=0;i<10;i++){
         const t=i*Math.PI/5,u=(i+1)*Math.PI/5;
         tri([p[0],y,p[1]],[p[0]+Math.cos(u)*w/2,y,p[1]+Math.sin(u)*w/2],
@@ -3346,7 +3383,7 @@ const Sofia3D = (() => {
         if(water){
           const color=rgb('#4188a2'),scale=WorldScale.metresPerTile;
           const point=i=>[48+water[i]/scale,.008,48+water[i+1]/scale];
-          for(let n=0;n<water.length;n+=6)tri(point(n),point(n+2),point(n+4),[0,1,0],color);
+          for(let n=0;n<water.length;n+=6)tri(point(n),point(n+2),point(n+4),[0,1,0],color,-1);
         }
         const asphalt=rgb('#555862'),paving=rgb('#b9b7ac'),mark=rgb('#e5dfce'),rail=rgb('#646572');
         for(let i=0;i<segments.length;i+=5){
@@ -3354,7 +3391,7 @@ const Sofia3D = (() => {
           const len=Math.hypot(dx,dz),F=carFrame(a,b,dx/len,dz/len);
           function strip(lo,hi,h,col,start=0,end=len){
             const pt=(s,t)=>[a+F.ux*s+F.vx*t,h,b+F.uz*s+F.vz*t];
-            quad(pt(start,lo),pt(start,hi),pt(end,hi),pt(end,lo),[0,1,0],col);
+            snowRoad(pt(start,lo),pt(start,hi),pt(end,hi),pt(end,lo),col,col===asphalt?-.72:col===paving?-.35:-.2);
           }
           if(kind===3){
             strip(-.08,.08,.048,rail);
@@ -5765,7 +5802,11 @@ const Sofia3D = (() => {
     sun.col = mix(mix(dayCol, [1, .72, .45], warm * .8), [.34, .42, .62], night).map(v => v * .86 * (1 - night * .55));
     const skyTop = mix(mix([.36, .55, .82], [.5, .62, .82], warm * .5), [.05, .08, .16], night);
     const skyLow = mix(mix([.72, .82, .9], [.96, .78, .6], warm * .7), [.12, .16, .28], night);
-    return { top: skyTop, low: skyLow, night };
+    const snow=clamp(game?.environment?.atmosphere?.snowfall||0,0,1);
+    const cloudTop=mix([.39,.46,.54],[.08,.105,.17],night);
+    const cloudLow=mix([.65,.71,.77],[.17,.20,.29],night);
+    sun.col=sun.col.map(v=>v*(1-.38*snow));
+    return { top: mix(skyTop,cloudTop,snow), low: mix(skyLow,cloudLow,snow), night };
   }
 
   /* how much cloud the sky pass paints for each kind of weather */
@@ -6010,6 +6051,115 @@ const Sofia3D = (() => {
     rainRibbonProg=rainRibbonBuf=rainRibbonLoc=null;rainRibbonFailed=false;
   }
 
+  // A static seed buffer feeds one depth-tested point draw. The volume wraps
+  // around the viewer but the flake positions stay in world space while walking.
+  const SNOW_LIMIT=3200;
+  let snowPass=null,snowFailed=false,snowDrawn=0,snowDrift=0;
+  const SNOW_VERT=`
+    precision highp float;
+    attribute vec4 seed;
+    uniform mat4 viewProjection;
+    uniform vec3 center;
+    uniform vec4 volume; // half span, height, focal scale, walking
+    uniform vec4 weather; // animation seconds, drift, intensity, reduced motion
+    varying mediump vec3 fleck;
+    void main(){
+      float t=weather.x;
+      float radius=volume.x;
+      float height=volume.y;
+      // A closer layer gives parallax even on streets with little sightline.
+      if(volume.w>.5 && seed.w>.72){radius*=.34;height*=.55;}
+      float phase=seed.x*71.0+seed.y*139.;
+      float size=fract(seed.z*97.42);
+      float spin=t*(1.55+seed.y*1.6)+phase;
+      float rise=fract(seed.z-t*(.19+.23*size+.045*seed.x)/height);
+      float flutter=1.-.7*weather.w;
+      vec2 sway=vec2(sin(spin*.76)+.32*sin(spin*1.3),cos(spin*.58));
+      vec2 offset=seed.xy*(2.*radius)+weather.y*vec2(.93,-.31)*(1.+.26*size);
+      offset+=flutter*(.042+.071*size)*sway;
+      vec2 local=mod(offset-center.xz+radius,2.*radius)-radius;
+      vec3 pos=vec3(center.x+local.x,.025+rise*height,center.z+local.y);
+      gl_Position=viewProjection*vec4(pos,1.);
+      float range=length(local)/radius;
+      float fade=1.-smoothstep(.76,1.,range);
+      fade*=smoothstep(.0,.045,rise)*(1.-smoothstep(.89,1.,rise));
+      if(volume.w>.5)fade*=smoothstep(.13,.72,gl_Position.w);
+      float turn=sin(spin);
+      float diameter=(.008+.021*size)*volume.z/max(.1,gl_Position.w);
+      gl_PointSize=clamp(diameter*(.92+.08*turn),2.45,13.-6.*weather.w);
+      fleck=vec3(fade*weather.z*(.58+.33*size),.67+.28*turn,cos(spin*.83));
+    }`;
+  const SNOW_FRAG=`
+    precision mediump float;
+    varying mediump vec3 fleck;
+    uniform vec3 snowLight;
+    void main(){
+      vec2 p=gl_PointCoord*2.-1.;
+      // Flakes tip in the air. Soft crystal edges avoid square cut-outs.
+      p.y=(p.y+p.x*.26*fleck.z)/(.68+.32*fleck.y);
+      float edge=1.-smoothstep(.04,1.,dot(p,p));
+      gl_FragColor=vec4(snowLight,fleck.x*edge);
+    }`;
+  function ensureSnow(){
+    if(snowPass)return true;
+    if(snowFailed)return false;
+    let pr,buf;
+    try{
+      pr=shaderProgram(SNOW_VERT,SNOW_FRAG);
+      buf=gl.createBuffer();
+      if(!buf)throw Error('snow seed buffer allocation failed');
+      const seeds=new Float32Array(SNOW_LIMIT*4),random=rng(0x5b010a);
+      for(let j=0;j<seeds.length;j++)seeds[j]=random();
+      gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+      gl.bufferData(gl.ARRAY_BUFFER,seeds,gl.STATIC_DRAW);
+      const seed=gl.getAttribLocation(pr,'seed');
+      if(seed<0)throw Error('snow shader missing seeds');
+      snowPass={pr,buf,seed};
+      for(const name of ['viewProjection','center','volume','weather','snowLight'])
+        snowPass[name]=gl.getUniformLocation(pr,name);
+      return true;
+    }catch(error){
+      if(buf)gl.deleteBuffer(buf);
+      if(pr)gl.deleteProgram(pr);
+      snowPass=null;snowFailed=true;
+      console.warn('Snow point shader unavailable',error);
+      return false;
+    }
+  }
+  function releaseSnow(){
+    if(snowPass&&gl&&!gl.isContextLost()){
+      gl.deleteBuffer(snowPass.buf);
+      gl.deleteProgram(snowPass.pr);
+    }
+    snowPass=null;snowFailed=false;snowDrawn=0;
+  }
+  function drawSnow(mvp,dt,night){
+    snowDrawn=0;
+    const intensity=clamp(game.environment?.atmosphere?.snowfall??(game.weather==='snow'?1:0),0,1);
+    if(indoor()||!(intensity>.004)||!ensureSnow())return;
+    const walking=firstPerson(),reduced=typeof SofiaWalk!=='undefined'&&SofiaWalk.pose.reducedMotion;
+    const count=Math.ceil(SNOW_LIMIT*(reduced ? .45 : 1)*(.18+.82*intensity));
+    const s=snowPass,span=walking?8:clamp(cam.dist*1.13,5,85);
+    const center=walking?camEye():[cam.tx,cam.ty,cam.tz];
+    const focal=canvas.height/(2*Math.tan(cameraFov()*.5)*(cam.persp?1:cam.dist));
+    const wind=clamp(game.environment?.windMps??2,0,24);
+    snowDrift+=dt*wind*(reduced ? .009 : .037);
+    gl.useProgram(s.pr);
+    gl.uniformMatrix4fv(s.viewProjection,false,mvp);
+    gl.uniform3f(s.center,center[0],center[1],center[2]);
+    gl.uniform4f(s.volume,span,walking?4.1:Math.min(7,span*.52),focal,walking?1:0);
+    gl.uniform4f(s.weather,game.vt||0,snowDrift,Math.min(1,intensity*3.4),reduced?1:0);
+    gl.uniform3f(s.snowLight,.98-.38*night,.99-.32*night,1.-.21*night);
+    gl.bindBuffer(gl.ARRAY_BUFFER,s.buf);
+    gl.enableVertexAttribArray(s.seed);
+    gl.vertexAttribPointer(s.seed,4,gl.FLOAT,false,0,0);
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.drawArrays(gl.POINTS,0,count);
+    snowDrawn=count;drawCalls++;
+    gl.depthMask(true);gl.disable(gl.BLEND);gl.disableVertexAttribArray(s.seed);
+  }
+
   function pushWeather(dt, night) {
     const kind = (game && game.weather) || 'clear';
     const atmosphere=game&&game.environment&&game.environment.atmosphere||{};
@@ -6018,7 +6168,7 @@ const Sofia3D = (() => {
     const storm=Number.isFinite(atmosphere.storm)?clamp(atmosphere.storm,0,1):(kind==='storm'?1:0);
     const hasRibbons=rain+storm>.005&&ensureRainRibbons();
     const rainCount=hasRibbons?0:Math.round(460*(rain+storm));
-    const snowCount=Math.round(520*snowfall);
+    const snowCount=snowfall>.004&&!ensureSnow()?Math.round(520*snowfall):0;
     if(!rainCount&&!snowCount)return;
     const n=rainCount+snowCount;
     const R = 30;
@@ -6334,7 +6484,9 @@ const Sofia3D = (() => {
       gl.uniform1f(postLoc.ao, .9);
       gl.uniform1f(postLoc.aoOn, ssao ? 1 : 0);
     }
-    gl.uniform1f(postLoc.bloomK, .55 + night * .75);
+    // Limit light bleed from wide, bright snow fields in daytime.
+    const frost=indoor()?0:clamp(game.environment?.snow||0,0,1);
+    gl.uniform1f(postLoc.bloomK, .55 + night * .75-.36*frost*(1-night));
     gl.uniform1f(postLoc.time, time);
     gl.uniform1f(postLoc.vig, .30);
     gl.uniform1f(postLoc.expose, 1.0);
@@ -6472,15 +6624,11 @@ const Sofia3D = (() => {
     const rain=Number.isFinite(atmosphere.rain)?atmosphere.rain:(kind==='rain'?1:0);
     const storm=Number.isFinite(atmosphere.storm)?atmosphere.storm:(kind==='storm'?1:0);
     const fogWeight=Math.max(fog,snowfall*.5,rain*.32,storm*.42);
-    const fogTintTarget=snowfall>=Math.max(rain,storm)?[.86,.89,.94]:(rain+storm>0)?[.62,.66,.72]:[.72,.76,.82];
+    const fogTintTarget=snowfall>=Math.max(rain,storm)?mix([.72,.78,.85],[.17,.2,.29],sk.night):(rain+storm>0)?[.62,.66,.72]:[.72,.76,.82];
     const fogTint=mix(sk.low,fogTintTarget,fogWeight);
     gl.uniform3f(l.fogCol,fogTint[0]+lift*.3,fogTint[1]+lift*.3,fogTint[2]+lift*.3);
     gl.uniform1f(l.fogK,1+2.2*fog+1.1*snowfall+.7*Math.max(rain,storm));
-    /* the board keeps the depth of the snow on the ground (it also settles on
-       a clear cold day), so read it rather than counting flakes here */
-    /* the board's snow depth, but only a dusting in 3D: a full cover turns
-       the green blocks beige and the whole city reads as a model */
-    const snowAmt = Math.max(0, Math.min(.28, (game && game.environment && game.environment.snow) || 0));
+    const snowAmt = clamp((game && game.environment && game.environment.snow) || 0,0,1);
     if (l.snow) gl.uniform1f(l.snow, snowAmt);
     if (l.wet) gl.uniform1f(l.wet, wetAmt);
     gl.uniform1f(l.night, sk.night);
@@ -6531,10 +6679,11 @@ const Sofia3D = (() => {
       drawFadedTraffic(setActorUniforms);
       drawFadeDecals(mvp);
       drawRainRibbons(mvp);
+      drawSnow(mvp,dt,sk.night);
       drawRideCabin(setActorUniforms);
       bloomPass(sk.night);
       composite(sk.night, tsec);
-    } else {drawFadedTraffic(setActorUniforms);drawFadeDecals(mvp);drawRainRibbons(mvp);drawRideCabin(setActorUniforms);}
+    } else {drawFadedTraffic(setActorUniforms);drawFadeDecals(mvp);drawRainRibbons(mvp);drawSnow(mvp,dt,sk.night);drawRideCabin(setActorUniforms);}
     probe(now);
   }
 
@@ -6898,6 +7047,7 @@ const Sofia3D = (() => {
     gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.clear();SofiaActorAssets.registry.clear();SofiaActorAssets.closeRegistry.clear();
     releaseFadeBuffer();
     releaseRainRibbons();
+    releaseSnow();
   }
 
   return {
@@ -7075,6 +7225,7 @@ const Sofia3D = (() => {
         lastBuild: lastBuildMs,
         performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),closePeople:SofiaActorAssets.closeRegistry.stats(),gpuPose:{ready:!!pedGpuCache,skinReady:!!pedSkinProg,...(pedGpuCache?pedGpuCache.stats():{})},
         traffic:{...lastTraffic},crowd:{...lastCrowd,rig:{...pedStats}},
+        snow:{flakes:snowDrawn,limit:SNOW_LIMIT,ready:!!snowPass,failed:snowFailed},
         localNightLighting:{available:localNightLightingSupported,fragmentUniforms:fragmentUniformLimit,sources:nightLampSources.length,active:activeNightLampCount,limit:LOCAL_NIGHT_LAMP_COUNT},
         scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},
         ua: navigator.userAgent
