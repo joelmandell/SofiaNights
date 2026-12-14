@@ -617,3 +617,58 @@ assert.equal(seen.size,3);
 assert(routes.size>=9);
 console.log('Line 9 and N4 stop line sweeps',Array.from(routes));
 `)(require('node:assert/strict'));
+
+// Both westbound routes wait clear of the northbound Opera approaches.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const opera=Drivers.__busRoutes().flatMap(r=>Drivers.__busJunctionEvents(r)
+ .filter(e=>e.node.x===70.04&&e.node.y===22.48).map(e=>({r,e})));
+const west=opera.filter(({e})=>e.dx<-.98),north=opera.filter(({e})=>e.dy<-.95);
+assert.deepEqual(west.map(({r})=>r.num).sort(),['78','79']);
+assert(north.some(({r})=>r.num==='11'));
+for(const {r,e} of west){
+ const s=e.s-VehicleGeometry.size(r.kind).l-Math.max(.045,e.setback||0);
+ const p=Drivers.placeBus({r,kind:r.kind,s,bay:0});
+ assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+ for(const a of north)for(let i=-100;i<=100;i++){
+  const q=Drivers.placeBus({r:a.r,kind:a.r.kind,s:a.e.s+i*.01,bay:0});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,a.r.kind,q,.025),'Opera contact with '+a.r.id);
+ }
+}
+`)(require('node:assert/strict'));
+
+// Sweep every southbound return past the diagonal queue on line 94.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const paths=Drivers.__busRoutes().flatMap(r=>[r,r.returnPath].filter(Boolean));
+const events=paths.flatMap(r=>Drivers.__busJunctionEvents(r)
+ .filter(e=>e.node.x===37.88&&e.node.y===75.7).map(e=>({r,e})));
+const queue=events.filter(({e})=>e.dx>.9),turns=events.filter(({e})=>e.dy>.95);
+assert(queue.some(({r})=>r.num==='94')&&turns.some(({r})=>r.num==='94'));
+const graph=Drivers.__roundTest();
+const diagonal=graph.edges.find(e=>e.sourceWayId==='672412385');
+const through=diagonal.b.out.find(e=>e.dx>.9);
+for(const {r,e} of turns){
+ const s=e.s-VehicleGeometry.size(r.kind).l-Math.max(.045,e.setback||0);
+ const p=Drivers.placeBus({r,kind:r.kind,s,bay:0});
+ assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+ for(let lane=0;lane<diagonal.lanes;lane++){
+  const off=graph.laneOffset(diagonal,lane,'semi').off;
+  for(let d=-1;d<1;d+=.01){
+   const c=d<0?{e:diagonal,next:through,s:diagonal.len+d,off,lane}:
+     {e:through,prev:diagonal,prevOff:off,s:d,lane,off:graph.laneOffset(through,lane,'semi').off};
+   const q=Drivers.place({...c,kind:'semi'});
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,'semi',q,.015),'return blocks diagonal lane '+lane);
+  }
+ }
+}
+const sweep=[];
+for(const {r,e} of turns)for(let i=-100;i<=100;i++)
+ sweep.push({kind:r.kind,p:Drivers.placeBus({r,kind:r.kind,s:e.s+i*.01,bay:0})});
+for(const {r,e} of queue){
+ const s=e.s-VehicleGeometry.size(r.kind).l-Math.max(.045,e.setback||0);
+ const p=Drivers.placeBus({r,kind:r.kind,s,bay:0});
+ assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+ for(const q of sweep)assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,q.kind,q.p,.025),'turning coach contact '+r.id);
+}
+`)(require('node:assert/strict'));

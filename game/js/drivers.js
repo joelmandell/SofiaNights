@@ -3582,6 +3582,17 @@ const Drivers = (() => {
         }
       }
     }
+    // Westbound coaches wait outside the northbound trolleybus sweep
+    // at the Opera, including its rear axle on the split approach.
+    for(const e of events)if(e.sig?.x===70.04&&e.sig.y===22.48&&e.dx<-.98)
+      e.setback=Math.max(e.setback||0,.24);
+    // The southbound return turns across the diagonal waiting lane.
+    for(const e of events)if(e.sig?.x===37.88&&e.sig.y===75.7&&e.dx>.9)
+      e.setback=Math.max(e.setback||0,.39);
+    // On the reciprocal approach the waiting return must also leave
+    // the inner diagonal lane clear for turning cars.
+    for(const e of events)if(e.sig?.x===37.88&&e.sig.y===75.7&&e.dy>.95)
+      e.setback=Math.max(e.setback||0,.39);
     // The diagonal approach shares the Praga tracks even when the
     // projected signal has no transverse road width on this route.
     for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx>.65&&e.dy>.6)
