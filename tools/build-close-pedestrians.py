@@ -7,6 +7,8 @@ import runpy
 import subprocess
 import sys
 
+from peds.wardrobe import finish
+
 build=runpy.run_path(str(Path(__file__).with_name('build-pedestrians.py')))
 root=build['ROOT']
 out=root/'dist/close-pedestrians'
@@ -27,14 +29,15 @@ def export(actor):
     raw=out/(actor+'.raw.glb')
     packed=out/(actor+'.packed.glb')
     final=out/(actor+'-close.glb')
-    env=dict(os.environ,PED_CONFIG=str(catalogue),PED_ID=actor,SN_ACTOR_GLB=str(raw),SN_ACTOR_SKIN='1',SN_ACTOR_RAW='1')
+    env=dict(os.environ,SN_GARMENT_MAP=str(out/(actor+'.parts.json')),PED_CONFIG=str(catalogue),PED_ID=actor,SN_ACTOR_GLB=str(raw),SN_ACTOR_SKIN='1',SN_ACTOR_RAW='1')
     with (out/(actor+'.log')).open('w') as log:
         def run(args):
             subprocess.run(args,env=env,stdout=log,stderr=subprocess.STDOUT,check=True)
         run([os.getenv('BLENDER','blender'),'-b','-t','2','--python-exit-code','1','--python',build['HUMAN'],'--',out/actor,'0','8'])
         ratio=min(1,14500/build['triangle_count'](raw))
         run(build['GLTFPACK']+['-i',raw,'-o',packed,'-si',str(ratio),'-se','0.05','-sp','-sv','-kn','-ke','-noq','-af','0'])
-        convert(packed,final,indexed=True)
+        entry = data['pedestrians'][ids.index(actor)]
+        convert(packed,final,indexed=True,finish_mesh=lambda streams,indices: finish(out,entry,streams,indices))
         count=build['triangle_count'](final)
         if not 13000<count<=16500:
             raise ValueError((actor,count))

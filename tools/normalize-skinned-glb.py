@@ -113,7 +113,7 @@ def append_accessor(doc: dict, binary: bytearray, values: list, code: str,
     return index
 
 
-def convert(src: Path, dst: Path, indexed=False) -> dict:
+def convert(src: Path, dst: Path, indexed=False, finish_mesh=None) -> dict:
     doc, binary = read_glb(src)
     meshes = doc.get("meshes", [])
     if len(meshes) != 1 or len(meshes[0].get("primitives", [])) != 1:
@@ -130,6 +130,7 @@ def convert(src: Path, dst: Path, indexed=False) -> dict:
     if index_accessor.get("normalized"):
         raise ValueError("normalized mesh indices are invalid")
 
+    streams = {}
     for semantic, source_index in list(primitive["attributes"].items()):
         values, accessor, width, code = accessor_values(doc, binary, source_index)
         source_count = accessor["count"]
@@ -157,8 +158,17 @@ def convert(src: Path, dst: Path, indexed=False) -> dict:
                 else:
                     expanded[start:start + 4] = [value / total for value in row]
             code, component, is_normalized = "f", 5126, False
+        streams[semantic] = expanded, code, component, width, kind, is_normalized
+
+    if finish_mesh:
+        if not indexed:
+            raise ValueError("mesh finishing requires indexed geometry")
+        finish_mesh({key: stream[0] for key,stream in streams.items()}, indices)
+        primitive['indices'] = append_accessor(doc, binary, indices, "H", 5123, 1, len(indices), "SCALAR", False, False)
+
+    for semantic,(expanded,code,component,width,kind,is_normalized) in streams.items():
         accessor_index = append_accessor(
-            doc, binary, expanded, code, component, width, source_count if indexed else len(indices), kind,
+            doc, binary, expanded, code, component, width, len(expanded)//width, kind,
             is_normalized, semantic == "POSITION")
         primitive["attributes"][semantic] = accessor_index
     if not indexed:

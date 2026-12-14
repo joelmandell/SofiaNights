@@ -6,6 +6,7 @@ or rig are shipped by this compact mobile runtime format.
 """
 import json
 import math
+import os
 import struct
 from array import array
 from pathlib import Path
@@ -573,6 +574,10 @@ def skinned_pedestrian(path, idle, walk):
         b.matrix_basis.identity()
     bpy.context.view_layer.update()
     positions, normals, colours, raw_weights, topology = _capture_skinned('-Y')
+    if os.environ.get('SN_GARMENT_MAP'):
+        from itertools import groupby
+        groups = [(name, 3 * sum(1 for _ in rows)) for name, rows in groupby(topology, key=lambda row: row[0])]
+        Path(os.environ['SN_GARMENT_MAP']).write_text(json.dumps(groups))
     lo = [min(positions[k::3]) for k in range(3)]
     hi = [max(positions[k::3]) for k in range(3)]
     A = _norm_matrix(lo, hi)
