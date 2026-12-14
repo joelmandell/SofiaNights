@@ -380,3 +380,35 @@ for(const id of ['157756030','672179288','651603536']){
  }
 }
 `)(assert);
+
+// Two adjacent boxes at Evlogi. The semi turns northwest while the
+// van turns southeast. The broad fallback circles intersect.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest();
+function approach(kind,id,to,s,prev){
+ const e=g.edges.find(e=>e.sourceWayId===id);
+ const next=e.b.out.find(q=>q.sourceWayId===to);
+ const off=g.laneOffset(e,0,kind).off;
+ return {kind,e,next,s,off,lane:0,distance:s,prev,prevOff:prev?g.laneOffset(prev,0,kind).off:0};
+}
+const truck=approach('semi','769446293','20275109',.730821);
+const van=approach('van','1224369993','769446289',.176086,g.edges.find(e=>e.sourceWayId==='256185603'));
+const reserve=c=>Drivers.__reserveVehicleCrossing(c,c.e.b,c.e.len-c.s,VehicleGeometry.size(c.kind).l,null);
+assert(reserve(truck));
+assert(!reserve(van));
+van.stuck=18;
+assert(reserve(van),'disjoint turns blocked through a full cycle');
+assert(!reserve({...van,junctions:new Set()}),'second vehicle entered an occupied junction');
+// Sweep both links, including the second blend for every continuation.
+function poses(c){
+ const ps=[],e=c.next,lane=g.laneOffset(e,c.lane,c.kind);
+ for(let i=0;i<=24;i++)ps.push(Drivers.place({...c,s:c.s+(c.e.len-c.s)*i/24}));
+ for(const next of e.b.out)for(let i=0;i<=48;i++)
+  ps.push(Drivers.place({...c,prev:c.e,prevOff:c.off,e,off:lane.off,lane:lane.idx,next,s:e.len*i/48}));
+ return ps;
+}
+const trucks=poses(truck),vans=poses(van);
+for(const p of trucks)for(const q of vans)
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'van',q,.01));
+`)(assert);

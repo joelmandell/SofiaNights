@@ -2213,3 +2213,9 @@ Calendar replays of 480 seconds per seed, before and after (dist/coach27/two and
 | 8099 | 184 → 96.5 | 4253 → 4264 | 213 → 215 |
 
 No off-road car or bus samples. No tram/tram contacts. The initial three seeds had eight fewer car/tram contacts, six more car/car and two more car/bus. The extreme queue in seed 42 remains. The sustained TM32 conflict at way 672924369 accounts for 217 of its samples.
+
+### Evlogi adjacent turns
+
+The van on 1224369993 was waiting for a semi's reservation on 769446293. After a full signal cycle the second test projects the remaining approach and all lane joins, including the next blend, onto the axis between the two boxes. Same-node ownership still blocks admission. [Chromium comparison](visual/traffic/evlogi-turns.jpg) stages the two vehicles at three distances, with unrelated traffic removed. The regression also checks pairs of sampled poses on every continuation.
+
+480-second calendar replays in dist/q30/c compared with dist/queue29/b for seed 42 and dist/queue28/prod for the other four (the latter comparison includes Pirotska). Seed 42 cleared the queue, 19 → 0 buses held on road for 60 seconds, 4310 → 4571 exits. The worst remaining hold is 271.4 s on 288281160. Contact samples increased 180 → 213 including four between trolleybus 3 and bus 94. Seed 5170 contacts 133 → 128, exits 4113 → 4104. Other seeds 0, 1, 8099 unchanged in both measures. No off-road samples. These are unresolved contact regressions.

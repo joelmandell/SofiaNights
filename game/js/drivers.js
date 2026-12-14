@@ -1312,6 +1312,30 @@ const Drivers = (() => {
       ang:Math.atan2(dy,dx),halfLength:remaining/2+dim.l,halfWidth:width/2+dim.w,pad:.005};
     return {strips:[strip],segments:[[strip,strip]],radius:Math.hypot(strip.halfLength,strip.halfWidth)+.01};
   }
+  // On short links a second turn can begin before rear clearance.
+  // Project every possible lane join onto the line between junctions.
+  // Smooth blends and road-clearance fallback stay in the convex hull
+  // of these offsets and zero. The diagonal covers arbitrary rotation.
+  function turnReach(c,m,x,y){
+    const a=c.e,b=c.next,dim=VehicleGeometry.size(c.kind);
+    const lane=laneOffset(b,c.lane,c.kind);
+    const dot=p=>p.x*x+p.y*y;
+    const join=dot(laneJoin(a,c.off,b,lane.off));
+    const offset=(e,off)=>off*(e.dx*y-e.dy*x);
+    let incoming=Math.max(0,join,offset(a,c.off)),outgoing=Math.max(0,join,offset(b,lane.off));
+    if(c.prev)incoming=Math.max(incoming,dot(laneJoin(c.prev,c.prevOff,a,c.off)));
+    for(const next of b.b.out)outgoing=Math.max(outgoing,dot(laneJoin(b,lane.off,next,laneOffset(next,lane.idx,c.kind).off)));
+    const origin=dot(a.b);
+    return Math.hypot(dim.l,dim.w)+.005+Math.max(incoming+Math.max(0,(c.s-a.len)*(a.dx*x+a.dy*y)),
+      outgoing+Math.max(0,dot(m.segments[1][1])-origin));
+  }
+  function disjointTurns(c,node,m,other){
+    const q=other.actor;
+    if(c.e?.b!==node||!q.e?.b||!other.node||!c.next||!q.next||c.parking||q.parking||q.e.b.x!==other.node.x||q.e.b.y!==other.node.y||
+       !Number.isFinite(c.s)||!Number.isFinite(q.s)||!m.strips||!other.movement?.strips||m.segments.length!==2||other.movement.segments.length!==2)return false;
+    const x=q.e.b.x-c.e.b.x,y=q.e.b.y-c.e.b.y,d=Math.hypot(x,y);
+    return d>0&&turnReach(c,m,x/d,y/d)+turnReach(q,other.movement,-x/d,-y/d)<d;
+  }
   // An exiting car may be waiting at a second light. Keep the original
   // reservation, but check new cars against only the path left to cover.
   // Pedestrians and buses still get the full protected movement.
@@ -1342,7 +1366,7 @@ const Drivers = (() => {
       if(!other||other.actor===actor||!!node.underground!==!!other.node?.underground)continue;
       const occupied=other.movement?(actor.e?remainingMovement(other):other.movement)
         :movement&&clearance!==null&&remainingReturn(other);
-      if(movement&&occupied){if(movementsConflict(movement,occupied))return false;}
+      if(movement&&occupied){if(movementsConflict(movement,occupied)&&!(actor.stuck>=SIGNAL_CYCLE&&disjointTurns(actor,node,movement,other)))return false;}
       else if(other.node&&((movement&&unknownNearMovement(other.node,movement))||
         (other.movement&&unknownNearMovement(node,other.movement))||
         (!movement&&!other.movement&&Math.hypot(node.x-other.node.x,node.y-other.node.y)<.8)))return false;
