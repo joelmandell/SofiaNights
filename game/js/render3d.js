@@ -243,7 +243,7 @@ const Sofia3D = (() => {
       // Indirect skylight reaches vertical surfaces even inside the shadow map.
       if (uActor < .5 && vFlat < .5 && !pane) {
         float wall = 1.0-smoothstep(.02,.25,abs(n.y));
-        c += vCol * wall * (.43 + .82*(1.0-sh)) * (1.0-uNight);
+        c += vCol * wall * (vec3(.39,.45,.53) + vec3(.90,.96,1.05)*(1.0-sh)) * (1.0-uNight);
       }
       float axial = max(max(abs(n.x), abs(n.z)), abs(n.y));
       // Align tile courses with the eaves on pitched terracotta roofs.
@@ -305,6 +305,9 @@ const Sofia3D = (() => {
         float silhouette = 1.0-smoothstep(height-.012,height+.012,ray.y);
         float nearGlass = 1.0-smoothstep(4.0,14.0,rangeToEye);
         reflection = mix(reflection,vec3(.21,.30,.39),silhouette*nearGlass*.82);
+        // Broken bands of reflected sky above the neighbouring roofline.
+        float veil = smoothstep(.015,.16,ray.y)*(1.0-smoothstep(.22,.6,ray.y));
+        reflection += vec3(.14,.125,.095)*veil*nearGlass;
         reflection *= 1.0-.82*uNight;
         c = mix(c,reflection,(.24+.52*rim+.17*nearGlass)*(1.0-.75*min(em,1.0)*uNight));
         c += uSunCol * pow(max(dot(ray,uSun),0.0),96.0)*sh*.65;
@@ -320,9 +323,18 @@ const Sofia3D = (() => {
           float grass = smoothstep(.015,.065,vCol.g-max(vCol.r,vCol.b));
           float closeGround = 1.0-smoothstep(8.0,26.0,rangeToEye);
           c *= 1.0 + (.45*grit+.30*patch)*closeGround;
+          // Fragmented road aggregate fades before individual grains alias.
+          if (abs(vPos.y-.030)<.002 && grass<.01) {
+            float chips = texture2D(uStone,uv*6.4).a-.625;
+            c *= 1.0+(.82*chips+.42*patch)*(1.0-smoothstep(2.0,9.0,rangeToEye));
+          }
           // Sun-bleached patches break up the repeating turf at walking height.
           if (grass > .01) {
             float turf = texture2D(uStone,uv*2.7).a-.625;
+            // Ochre tips and deep green hollows share one stationary field.
+            float straw = smoothstep(.02,.17,turf+patch*.65);
+            c *= mix(vec3(.86,.95,.89),vec3(1.44,1.09,.73),straw)*grass*closeGround
+               + vec3(1.0-grass*closeGround);
             c *= 1.0 + grass*closeGround*(.78*turf + vec3(.82,.48,.19)*patch);
           }
         }
@@ -336,6 +348,13 @@ const Sofia3D = (() => {
         c *= 1.0 - 0.26 * uWet * flat2;
         c += vec3(.62, .72, .86) * spec * uWet * 2.2;
         c += uFogCol * flat2 * uWet * .05;
+        // Fresnel sky sheen concentrates in shallow depressions on wet asphalt.
+        if (uActor < .5 && vFlat < .5 && up>.98 && abs(vPos.y-.030)<.002 && uBump>.5) {
+          float pool = smoothstep(.54,.71,texture2D(uStone,vPos.xz*.41).a);
+          float angle = 1.0-clamp(V.y,0.0,1.0);
+          float sheen = angle*angle*angle*(.09+.37*pool)*uWet;
+          c = mix(c,uFogCol,sheen*(1.0-smoothstep(12.0,30.0,rangeToEye)));
+        }
       }
       if (uSnow > 0.002) {
         /* never quite all the way: the tile courses and the grass grain have
@@ -346,6 +365,8 @@ const Sofia3D = (() => {
         c = mix(c, snowC, cover);
       }
       float fog = clamp((rangeToEye - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
+      // Aerial perspective builds gradually beyond the street frontage.
+      fog += (1.0-fog)*.19*smoothstep(7.0,41.0,rangeToEye)*(1.0-smoothstep(1.0,5.0,uEye.y))*(1.0-vFlat);
       gl_FragColor = vec4(mix(c, uFogCol, fog), uActor > 0.5 ? uAlpha : 1.0);
     }`;
 
@@ -512,7 +533,7 @@ const Sofia3D = (() => {
       vec2 s = vUV * 2.0 - 1.0;
       vec3 dir = normalize(uFwd + uRight * (s.x * uTan.x) + uUp * (s.y * uTan.y));
       float h = clamp(dir.y * 1.45, 0.0, 1.0);
-      vec3 c = mix(uLow, uTop, pow(h, .75));
+      vec3 c = mix(uLow, uTop, pow(h, .62));
       /* the sun: a disc inside a halo, washed over the horizon it is near */
       float sd = max(dot(dir, uSunDir), 0.0);
       float above = smoothstep(-.10, .07, uSunDir.y);
@@ -541,10 +562,16 @@ const Sofia3D = (() => {
         vec2 p = dir.xz / dir.y * .85 + vec2(uTime * .013, uTime * .0045);
         float n = fbm(p * 1.1);
         float m = smoothstep(.47, .76, n) * smoothstep(.004, .10, dir.y) * uCloud;
-        float lit = .55 + .45 * pow(sd, 2.0);
+        // Dense cloud cores absorb more light than their scattering edges.
+        float core = smoothstep(.55,.84,n);
+        float lit = .67 + .33*sd*sd - .55*core;
+        lit += .25*pow(sd,8.0)*(1.0-core);
         vec3 cc = mix(vec3(.62, .67, .74), vec3(1.0, .96, .89), lit) * (1.0 - uNight * .70);
         c = mix(c, cc, clamp(m, 0.0, .95));
       }
+      // Low sun colours the horizon most strongly towards the light.
+      float dusk = above*(1.0-smoothstep(.04,.40,uSunDir.y));
+      c += vec3(.32,.115,.028)*dusk*(.25+.75*sd*sd)*(1.0-smoothstep(.0,.4,abs(dir.y)));
       /* Sofia lights its own cloud base: a warm band over the roofs */
       float band = (1.0 - smoothstep(0.0, .34, abs(dir.y))) * uNight;
       c += vec3(1.0, .70, .38) * band * .16;
