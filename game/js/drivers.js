@@ -481,13 +481,38 @@ const Drivers = (() => {
     // fits inside the six-lane crossing. Stage on its continuation.
     const feeder=e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572'&&
       link.b.junction&&!link.b.signal;
-    if(!link.b.signal&&!feeder)return room;
+    if(!link.b.signal&&!feeder){
+      // A lane split immediately beyond a merge can leave too little
+      // storage for a trailer at red. At the shallow Dondukov merge
+      // the lanes converge one segment before the mapped junction.
+      const early=e.sourceWayId==='672180402'&&link.sourceWayId==='546580466'&&body>=.30;
+      const merge=early?link.b:e.b;
+      if(!merge.junction||merge.signal)return room;
+      const middle=early?merge.out.find(q=>q.sourceWayId==='1429173845'):link;
+      if(!middle?.one||middle.b.junction||middle.len>=2*body+GAP||middle.b.out.length!==1)return room;
+      const stub=middle.b.out[0],signal=stub.b.signal;
+      if(signal&&stub.len<body+.045&&middle.dx*stub.dx+middle.dy*stub.dy>.99){
+        const line=remain-Math.max(body+GAP,entryStopLine(e,link,body));
+        if(line>=-1e-6&&line<room&&line<=c.v*step){
+          const arrival=t+(remain+(early?link.len:0)+middle.len+stub.len)/c.v+.35;
+          if(!phase(signal,stub.dx,stub.dy,t).green||!phase(signal,stub.dx,stub.dy,arrival).green){
+            c.waitReason='signal';return Math.max(0,line);
+          }
+        }
+      }
+      return room;
+    }
     // Tsar Osvoboditel is split just before the Rakovski signal.
     // Neither two-way stub can hold a car clear of the trolleybus.
     const rakovski=link.b.x===52.36&&link.b.y===38.34&&
       (link.sourceWayId==='1128202025'||link.sourceWayId==='1128202026')&&
       !e.b.junction&&!e.b.signal&&e.dx*link.dx+e.dy*link.dy>.99;
-    if(!terminal&&!feeder&&!rakovski&&(e.b.junction||e.b.signal||e.b.out.length!==1||
+    // A degree-two split can leave less road than the front half of
+    // the vehicle. Include two-way continuations and short upstream
+    // segments when the only other option is reversing onto the twin.
+    const stub=link.len<body+.045&&!e.b.junction&&!e.b.signal&&
+      e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
+    if(!terminal&&!feeder&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
     const node=link.b;
