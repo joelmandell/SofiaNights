@@ -139,7 +139,7 @@ const Sofia3D = (() => {
     /* weather lying on the surfaces: snow whitens what faces the sky, rain
        darkens and slicks the same faces. Both are fragment-only, so they do
        not join the shared-uniform precision rule. */
-    uniform float uSnow; uniform float uWet;
+    uniform float uSnow; uniform float uSnowfall; uniform float uWet;
     /* the normal maps — brick, limestone, roof tile — and a switch, because a
        phone that cannot afford the taps can turn the relief off without
        losing anything else */
@@ -418,13 +418,20 @@ const Sofia3D = (() => {
         if(ploughed){
           float verge=abs(emission+2.5)*2.;
           float bank=smoothstep(.72,.99,verge+drift*.48+grain*.14);
-          retention=mix(retention,.84,bank);
+          // Wheel paths clear two strips per lane. Break up the compacted
+          // strip between them and fade the pattern before it aliases.
+          float path=abs(abs(verge-.5+drift*.055)-.185);
+          float tracks=1.-smoothstep(.032,.096,path+grain*.035);
+          float compact=mix(.24+.27*slushGrain,.045,tracks*(.83+.14*slushGrain));
+          retention=mix(retention,compact,1.-smoothstep(2.,6.,rangeToEye));
+          retention=mix(retention,.94,bank);
         }
         float powder=clamp(uSnow+drift*.86+grain*.42+(1.-sh)*.22,0.,1.);
         float cover=mix(uSnow,smoothstep(.1,.82,powder),.73)*smoothstep(0.,.26,uSnow);
-        cover*=slopeMask*retention*.965;
+        cover=mix(cover,1.,smoothstep(.72,.96,uSnow));
+        cover*=slopeMask*retention*.995;
         float facing=max(0.,dot(nn,uSun));
-        vec3 snowC=mix(vec3(.75,.798,.84),vec3(.21,.26,.38),uNight);
+        vec3 snowC=mix(vec3(.785,.825,.875),vec3(.21,.26,.38),uNight);
         snowC*=.57+.20*sh+.23*sh*facing+.26*drift+.14*grain;
         snowC+=vec3(.04,.023,.004)*slush;
         snowC+=uNight*min(vec3(.21),.55*c);
@@ -454,7 +461,7 @@ const Sofia3D = (() => {
       // Aerial perspective builds gradually beyond the street frontage.
       fog += (1.0-fog)*.19*smoothstep(7.0,41.0,rangeToEye)*(1.0-smoothstep(1.0,5.0,uEye.y))*(1.0-vFlat);
       // Near whiteout fades with the snowfall, even while the ground stays white.
-      float flurry=min(uSnow,max(0.,uFogK-1.0));
+      float flurry=uSnowfall;
       fog+=(1.-fog)*flurry*.72*smoothstep(2.4,26.,rangeToEye)*(1.-smoothstep(1.0,5.0,uEye.y));
       gl_FragColor = vec4(mix(c, uFogCol, fog), uActor > 0.5 ? uAlpha : 1.0);
     }`;
@@ -5793,7 +5800,7 @@ const Sofia3D = (() => {
       gl.uniform3f(l.sky,.81,.82,.85);gl.uniform3f(l.ground,.44,.42,.41);
       gl.uniform3f(l.sunCol,.24,.21,.17);gl.uniform3f(l.sun,-.4,.8,.44);
       gl.uniform1f(l.actor,3);gl.uniform1f(l.bump,0);gl.uniform1f(l.night,0);
-      gl.uniform1f(l.snow,0);gl.uniform1f(l.wet,0);
+      gl.uniform1f(l.snow,0);gl.uniform1f(l.snowfall,0);gl.uniform1f(l.wet,0);
     }
     gl.useProgram(prog);lighting(loc);
     // Reuse the dynamic buffer after its last exterior draw. Preserve the
@@ -6967,6 +6974,7 @@ const Sofia3D = (() => {
     gl.uniform1f(l.fogK,1+2.2*fog+1.1*snowfall+.7*Math.max(rain,storm));
     const snowAmt = clamp((game && game.environment && game.environment.snow) || 0,0,1);
     if (l.snow) gl.uniform1f(l.snow, snowAmt);
+    if (l.snowfall) gl.uniform1f(l.snowfall, indoor()?0:snowfall);
     if (l.wet) gl.uniform1f(l.wet, wetAmt);
     gl.uniform1f(l.night, sk.night);
     if(l.alpha)gl.uniform1f(l.alpha,1);
@@ -6993,7 +7001,7 @@ const Sofia3D = (() => {
       gl.uniform3f(loc.ground,.41,.38,.35);
       gl.uniform3f(loc.sunCol,.36,.33,.31);
       gl.uniform3f(loc.sun,-.4,.8,.44);
-      gl.uniform1f(loc.snow,0);gl.uniform1f(loc.wet,0);gl.uniform1f(loc.night,0);
+      gl.uniform1f(loc.snow,0);gl.uniform1f(loc.snowfall,0);gl.uniform1f(loc.wet,0);gl.uniform1f(loc.night,0);
     }
     /* the people and the cars of the street are painted, not built: a brick
        course wrapped round a coat reads as stripes */
@@ -7249,7 +7257,7 @@ const Sofia3D = (() => {
         shadowOn: gl.getUniformLocation(prog, 'uShadowOn'),
         shadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
         fogK: gl.getUniformLocation(prog, 'uFogK'),
-        snow: gl.getUniformLocation(prog, 'uSnow'), wet: gl.getUniformLocation(prog, 'uWet'),
+        snow: gl.getUniformLocation(prog, 'uSnow'), snowfall: gl.getUniformLocation(prog,'uSnowfall'), wet: gl.getUniformLocation(prog, 'uWet'),
         brick: gl.getUniformLocation(prog, 'uBrick'), stone: gl.getUniformLocation(prog, 'uStone'),
         tile: gl.getUniformLocation(prog, 'uTile'), bump: gl.getUniformLocation(prog, 'uBump'),
         actor: gl.getUniformLocation(prog, 'uActor'),
@@ -7340,7 +7348,7 @@ const Sofia3D = (() => {
       try{
         if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=8){
           pedGpuProg=link(PED_GPU_VERT,frameFragmentSource);pedGpuLoc={};
-          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale'};
+          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',snowfall:'uSnowfall',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale'};
           for(const [k,n] of Object.entries(uniformKeys))pedGpuLoc[k]=gl.getUniformLocation(pedGpuProg,n);
           const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',nextPos:'aNextPos',nextNrm:'aNextNrm',idlePos:'aIdlePos',idleNrm:'aIdleNrm'};
           for(const [k,n] of Object.entries(attrs)){pedGpuLoc[k]=gl.getAttribLocation(pedGpuProg,n);if(pedGpuLoc[k]<0)throw Error('missing pose attribute '+n);}
@@ -7351,7 +7359,7 @@ const Sofia3D = (() => {
       try{
         if(gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=6&&gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)>=128){
           pedSkinProg=link(PED_SKIN_VERT,frameFragmentSource);pedSkinLoc={};
-          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale',bones:'uBones[0]'};
+          const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',snowfall:'uSnowfall',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale',bones:'uBones[0]'};
           for(const [k,n] of Object.entries(uniformKeys))pedSkinLoc[k]=gl.getUniformLocation(pedSkinProg,n);
           if(pedSkinLoc.bones===null)throw Error('missing skeletal palette');
           const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',joints:'aJoints',weights:'aWeights'};

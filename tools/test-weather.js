@@ -95,3 +95,13 @@ for(const change of [{weather_code:4},{weather_code:52},{weather_code:98},{time:
 for(const code of [0,1,2,3,45,48,51,53,55,56,57,61,63,65,66,67,71,73,75,77,80,81,82,85,86,95,96,99])assert.ok(weather.kindOf(code),`known WMO code ${code}`);
 stored[weather.KEY]=JSON.stringify({...weather.data,code:4,kind:'clear'});weather.load();assert.equal(weather.data,null,'unsupported cached code treated as clear');
 console.log('Weather source time, unknown codes and non-regressing cache pass');
+
+// The API reports snow depth separately from the weather code.
+assert(new URL(weather.URL).searchParams.get('current').split(',').includes('snow_depth'));
+for(const [depth,unit,expected] of [[.05,'m',.05],[0,'m',0],[-1,'m'],[Infinity,'m'],['.2','m'],[4,'cm'],[null,'m']]){
+  assert(weather.ingest({current:{...current,time:Math.floor(Date.now()/1000),snow_depth:depth},
+    current_units:{snow_depth:unit}}));
+  assert.equal(applied.at(-1).snowDepthM,expected);
+  weather.load();
+  assert.equal(weather.data.snowDepthM,expected);
+}

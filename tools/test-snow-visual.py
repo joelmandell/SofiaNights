@@ -64,6 +64,17 @@ with sync_playwright() as pw:
             p.evaluate('Sofia3D.post=false')
         else:
             clear=capture('clear')
+            p.evaluate('''()=>{
+              const g=__sn.game;
+              SofiaWeather.ingest({current:{time:Math.floor(Date.now()/1000),temperature_2m:-1,
+                weather_code:45,is_day:1,wind_speed_10m:5,snow_depth:.05}});
+              for(let i=0;i<200;i++)g.advanceEnvironment(.1);
+            }''')
+            settled=capture('settled')
+            assert p.evaluate("__sn.game.weather==='fog' && __sn.game.environment.snow>.9 && !Sofia3D.diag.snow.flakes")
+            region=(50,100,900,360)
+            assert ImageStat.Stat(settled.crop(region)).mean[2]>ImageStat.Stat(clear.crop(region)).mean[2]+20
+            p.evaluate('__sn.game.liveWeather=null')
         assert p.evaluate('Sofia3D.diag.snow.flakes===0')
         p.evaluate("""()=>{
           const g=__sn.game;g.weather='snow';

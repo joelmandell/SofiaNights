@@ -1022,18 +1022,21 @@ class Game {
       atmosphere: { cloud: .55, rain: 0, snowfall: 0, fog: 0, storm: 0 }
     });
     const target=ENV_WEATHER_TARGETS[this.weather]||ENV_WEATHER_TARGETS.clear;
-    const snowTarget=target.snow,wetTarget=target.wet;
+    const wetTarget=target.wet;
     const liveWeather=this.liveFresh()?this.liveWeather:null;
+    // A few centimetres cover exposed grass. Keep the visual fraction
+    // separate from the depth in metres and the atmospheric flake intensity.
+    const depth=liveWeather?.snowDepthM;
+    const hasDepth=Number.isFinite(depth)&&depth>=0&&depth<=10;
+    const snowTarget=hasDepth?Math.min(1,Math.sqrt(depth/.06)):target.snow;
     const liveTemp=Number.isFinite(liveWeather?.temp)?Math.max(-100,Math.min(70,liveWeather.temp)):null;
     const oldTemp=Number.isFinite(env.temperatureC)?env.temperatureC:null;
     const temperatureC=liveTemp===null?oldTemp:oldTemp===null?liveTemp:
       oldTemp+(liveTemp-oldTemp)*(1-Math.exp(-seconds/12));
     const meltTemp=liveTemp===null?null:temperatureC;
-    const snowRate=snowTarget>=env.snow ? 1.4 :
+    const snowRate=snowTarget>=env.snow ? 1.4 : hasDepth ? .55 :
       meltTemp === null ? .08 : meltTemp > 0 ? .025 + meltTemp * .03 : .01;
-    const snow=snowTarget>=env.snow
-      ?env.snow+(snowTarget-env.snow)*(1-Math.exp(-snowRate*seconds))
-      :env.snow*Math.exp(-snowRate*seconds);
+    const snow=env.snow+(snowTarget-env.snow)*(1-Math.exp(-snowRate*seconds));
     const wet = env.wet + (wetTarget - env.wet) * (1 - Math.exp(-3.70805020110221 * seconds));
     const current=env.atmosphere||(env.atmosphere={cloud:.55,rain:0,snowfall:0,fog:0,storm:0});
     let atmosphereChanged=false;
@@ -1102,6 +1105,8 @@ class Game {
       kind: rec.kind, temp: rec.temp, isDay: !!rec.isDay,
       feels: rec.feels, wind: rec.wind, at: rec.at === 0 ? 0 : (rec.at || Date.now())
     };
+    if(Number.isFinite(rec.snowDepthM)&&rec.snowDepthM>=0&&rec.snowDepthM<=10)
+      this.liveWeather.snowDepthM=rec.snowDepthM;
     return true;
 
   }
