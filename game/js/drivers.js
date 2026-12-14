@@ -181,6 +181,12 @@ const Drivers = (() => {
           e.railMedian=true;
           e.lanes=1;
         }
+        // Vitosha's inside lane overlaps TM55. Keep the mapped width
+        // but queue in one outer strip through the signal and its exit.
+        if(e.one&&(e.sourceWayId==='23129354'||e.sourceWayId==='1050186715')){
+          e.railOffset=.15;
+          e.lanes=1;
+        }
         // Dondukov's inner strip is occupied by the tram. Preserve
         // the mapped road width and queue on the clear outer strip.
         if(e.one&&e.sourceWayId==='541620979'){
@@ -444,6 +450,9 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // Vitosha northbound. Leave the eastern turn clear of the queue,
+    // including the trailer's rear corner at the tightest part of the bend.
+    if(e.sourceWayId==='23129354')return body+.40;
     // Keep a waiting van outside the turn blend so a late diversion
     // does not change the heading or lateral position at rest.
     if(next?.railApproach&&!e.railApproach)return Math.max(body+.045,body*1.25+.01);
@@ -787,12 +796,16 @@ const Drivers = (() => {
       const a=actor.e,b=actor.next;
       if(!a.a||!a.b||!b.a||!b.b||!Number.isFinite(a.len)||!Number.isFinite(b.len))return null;
       let cache=carSweepCache.get(a);if(!cache){cache=new Map();carSweepCache.set(a,cache);}
-      const key=[b.uid,actor.kind,actor.lane,actor.off,actor.prev?.uid,actor.prevOff,actor.parking?.bay?.offset].join(':');
+      // A truck already beyond the Vitosha stop line cannot travel
+      // backwards into the upstream queue. Keep a separate cached
+      // envelope for that shorter remaining approach.
+      const advanced=a.sourceWayId==='23129354'&&a.len-actor.s<=.55;
+      const key=[advanced,b.uid,actor.kind,actor.lane,actor.off,actor.prev?.uid,actor.prevOff,actor.parking?.bay?.offset].join(':');
       if(cache.has(key))return sweepCacheGet(cache,key);
       const off=laneOffset(b,actor.lane,actor.kind).off;
       const shift=Math.max(.36,Math.abs(actor.off||0),Math.abs(actor.prevOff||0),Math.abs(off),Math.abs(actor.parking?.bay?.offset||0));
       const p=(e,s)=>({x:e.a.x+e.dx*s,y:e.a.y+e.dy*s});
-      const approach=Math.max(.55,entryStopLine(a,b,dim.l)+.05);
+      const approach=advanced ? .55 : Math.max(.55,entryStopLine(a,b,dim.l)+.05);
       const departure=pragaExit(b)?PRAGA_CLEAR:.55;
       const segments=[[p(a,Math.max(0,a.len-approach)),p(a,a.len)],[p(b,0),p(b,Math.min(departure,b.len))]];
       const movement={radius:body+shift+.005,segments};

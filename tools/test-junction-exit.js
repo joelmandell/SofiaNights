@@ -987,3 +987,46 @@ assert(!space(-.13),'entered a stationary queue');
 assert(!space(.121,.55),'entered across an angled coach');
 assert(!space(.01),'ignored the side of a coach');
 `)(assert);
+
+// Vitosha northbound at the split signal. The queued car must leave
+// both the parallel tram and the crossing turn from the east unobstructed.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const {edges,laneOffset,entryStopLine}=Drivers.__roundTest();
+const edge=id=>edges.find(e=>e.sourceWayId===String(id));
+const e=edge(23129354),next=edge(1050186715),arm=edge(280653320);
+assert.equal(e.lanes,1);
+const truck={kind:'semi',e,next,lane:0,off:laneOffset(e,0,'semi').off};
+const queued=Drivers.__vehicleMovement({...truck,s:e.len-entryStopLine(e,next,.305)},e.b);
+const entering=Drivers.__vehicleMovement({...truck,s:e.len-.35},e.b);
+assert.notEqual(queued,entering);
+assert(Math.hypot(queued.segments[0][0].x-e.b.x,queued.segments[0][0].y-e.b.y)>=.705);
+assert.equal(Drivers.__vehicleMovement({...truck,s:e.len-.2},e.b),entering);
+const trams=[],turns=[];
+for(const r of Trams.routes)for(const path of r.paths){
+ for(let i=1;i<path.pts.length;i++){
+  const a=path.pts[i-1],b=path.pts[i];
+  if(Math.min(a[1],b[1])>93||Math.max(a[1],b[1])<89)continue;
+  for(let s=path.cum[i-1];s<path.cum[i];s+=.01)for(const d of [-1,1]){
+   const p=Trams.__pointAt(path,s,d);
+   if(Math.hypot(p.x-e.b.x,p.y-e.b.y)<1.6)trams.push({...p,ang:Math.atan2(p.dy,p.dx)});
+  }
+ }
+}
+assert(trams.length>100);
+for(const moving of ['van','semi'])for(let lane=0;lane<arm.lanes;lane++){
+ const off=laneOffset(arm,lane,moving).off;
+ for(let s=-.8;s<.52;s+=.01){
+  turns.push([moving,Drivers.place(s<0?{kind:moving,lane,e:arm,next,off,s:arm.len+s}:
+   {kind:moving,lane:0,e:next,prev:arm,prevOff:off,off:laneOffset(next,0,moving).off,s})]);
+ }
+}
+for(const kind of ['hatch','taxi','sedan','van','semi'])for(let lane=0;lane<e.lanes;lane++){
+ const off=laneOffset(e,lane,kind).off;
+ const s=e.len-entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,lane,e,next,off,s});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const q of trams)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.01),'tram '+kind+' '+lane);
+ for(const [moving,q] of turns)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,moving,q,.01),'turn '+kind+' '+lane);
+}
+`)(assert);
