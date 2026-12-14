@@ -672,3 +672,50 @@ for(const {r,e} of queue){
  for(const q of sweep)assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,q.kind,q.p,.025),'turning coach contact '+r.id);
 }
 `)(require('node:assert/strict'));
+
+// A southbound trolleybus at Krakra crosses the curved rail beyond
+// the projected signal. Never release the reservation under its rear.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.fleet.length=0;
+const b=Drivers.buses.find(b=>b.r.id==='4:shape:1740t4b');
+Drivers.buses.splice(0,Drivers.buses.length,b);
+const e=Drivers.__busJunctionEvents(b.r).find(e=>e.node.x===80.63&&e.node.y===21.45);
+const body=VehicleGeometry.size(b.kind).l;
+const ang=-1.734704,tram={x:80.74807,y:22.3875,dx:Math.cos(ang),dy:Math.sin(ang),source:'sim'};
+Object.assign(b,{s:e.s-body-e.setback,bay:0,wait:0,stopProfileSpeed:b.v});
+Drivers.__indexVehicles();
+const scene={nearPeds:()=>[],networkTrams:[tram]};
+assert(!Drivers.__reserveVehicleCrossing(b,e.node,e.s-b.s,body,scene,e));
+assert.equal(b.approachBlock,'rail-crossing');
+assert(!Drivers.__junctionHeld(b,e.node));
+scene.networkTrams=[];
+let crossed=false;
+for(let i=0;i<640;i++){
+ const t=2+i*.05;
+ Drivers.__tickOfflineBus(.05,{...scene,g:{vt:t}});
+ if(b.s>e.s+.8&&b.s<e.s+1.6){
+  crossed=true;
+  assert(Drivers.__junctionHeld(b,e.node),'released before rear cleared');
+ }
+ if(b.s>e.s+2.5)break;
+}
+assert(crossed&&b.s>e.s+2.5);
+assert(!Drivers.__junctionHeld(b,e.node));
+`)(require('node:assert/strict'));
+
+// The westbound truck queue clears the recorded TM22 curve at Krakra.
+new Function('assert',prefix+code+`
+Drivers.build();
+const graph=Drivers.__roundTest(),e=graph.edges.find(q=>q.sourceWayId==='541620979');
+const rails=[{x:79.829961,y:21.521586,ang:.038975},{x:80.184815,y:21.592407,ang:.360597}];
+assert.equal(e.lanes,1);
+const off=graph.laneOffset(e,0,'semi').off;
+assert(Math.abs(off)+VehicleGeometry.size('semi').w<=StreetGeometry.width(e.road)/2);
+for(let s=0;s<e.len;s+=.02){
+ const p=Drivers.place({e,kind:'semi',s,lane:0,off});
+ assert(VehicleGeometry.roadClear('semi',p.x,p.y,p.ang));
+ assert(RailGeometry.nearest(p.x,p.y).d>=.29);
+ for(const tram of rails)assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'tram',tram,.005),'TM22 at '+s);
+}
+`)(require('node:assert/strict'));

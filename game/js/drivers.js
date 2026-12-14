@@ -130,6 +130,12 @@ const Drivers = (() => {
           e.railMedian=true;
           e.lanes=1;
         }
+        // Dondukov's inner strip is occupied by the tram. Preserve
+        // the mapped road width and queue on the clear outer strip.
+        if(e.one&&e.sourceWayId==='541620979'){
+          e.railOffset=.35;
+          e.lanes=1;
+        }
         // The diagonal tram tracks leave one usable queue on the left.
         // Keep the mapped lane count on the source road for rendering.
         // Continue the Praga queue left of the opposing rail curve.
@@ -858,14 +864,21 @@ const Drivers = (() => {
       // Northbound N4 stays in the outer lane beside the Botev tracks.
       // The centreline envelope includes both tracks, so test the
       // actual coach footprint from the stop line to rear clearance.
+      // Southbound Krakra crosses the curved rail at the near vertex,
+      // then runs beside the opposing tram past the projected signal.
+      const krakra=event.krakra;
       const parallelBotev=node.x===6.12&&node.y===42.5&&event.dy<-.98;
-      if((parallelBotev||terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||
+      if((krakra||parallelBotev||terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||
           node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
          !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         movement.railTurn=true;
         movement.railPoses=[];
-        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):(pragaTurn||terminalApproach)?low:Math.max(low,event.s-dim.l-.045);
+        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):(krakra||pragaTurn||terminalApproach)?low:Math.max(low,event.s-dim.l-.045);
         let end=path.terminalBend&&path.throughReturn?Math.max(high,event.s+dim.l+.22):high;
+        if(krakra){
+          end=Math.min(path.len,event.s+2.2);
+          movement.railExtension=end-release;
+        }
         const coachAt=s=>placeBus(s>path.len&&path.throughReturn?
           {...actor,r:path.returnPath,s:s-path.len,bay:0}:{...actor,s,bay:0});
         // The second rail lies beyond the ordinary junction exit.
@@ -3522,7 +3535,8 @@ const Drivers = (() => {
         // Eastbound Dondukov approaches the curved tracks at Krakra.
         // Leave the entire coach behind the bend while waiting on red.
         const dondukov=light.sig.x===80.63&&light.sig.y===21.45&&light.dx>.98;
-        events.push({...light,doubleTrack,setback:dondukov ? .98 : setback,dondukov,node:light.sig});
+        const krakra=light.sig.x===80.63&&light.sig.y===21.45&&light.dy>.98;
+        events.push({...light,doubleTrack,setback:dondukov||krakra ? .98 : setback,dondukov,krakra,node:light.sig});
       }
     }
     // At this skewed merge, the northbound chord crosses the two
