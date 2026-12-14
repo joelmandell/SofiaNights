@@ -8459,3 +8459,7 @@ ffdcdc7 uses projected crossing width for long single-lane signalized T approach
 430c401 continues the outer lane and reserves the signal before cars enter the rail bend. A cached coach sweep had blocked a trolleybus on a car behind its rear bumper. The regression checks a clear follower, an overlapping follower and an obstruction ahead. Six vehicle classes verified against the TM20 departure sweep. [Staged Chromium view](visual/traffic/dondukov.png).
 
 All 124 Node contracts passed (dist/rail33/contracts). Calendar replays for 0, 1, 5170 over 240 seconds recorded 71, 81, 90 contacts at one-second sampling (previously 80, 82, 98). Zero car–tram samples on the two targeted links, zero transit pair and off-road samples and no 60-second bus holds. Junction clearances were 2301, 2220 and 2062, down by 15 on seed 5170. Car holds still reach 134.4 seconds. Alabin and Botev conflicts and performance remain open. No release.
+
+### Interim beta 24 published
+
+[3.28.0-beta.24](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.24) code 78 from c9ca563b9ad7e8668db9761007dbb52852f299e3 passed the [signed workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49200464963). Downloaded the published APK, checksum and source.txt to dist/beta24. Tag and source matched. APK SHA-256 95a0b900a52d8b8ee8c6955a1037fce1e91266cce7171b5961516e1fe42d5b0b verified. apksigner matched beta 23, zipalign and badging passed. Web verification only. Phase 3 remains in progress.
