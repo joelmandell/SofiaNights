@@ -64,6 +64,7 @@ jobs:
           node tools/test-tram-listener-lifecycle.js
           node tools/test-bus-signals.js
           node tools/test-coach-turn-room.js
+          node tools/test-botev-through.js
           node tools/test-bus-green-window.js
           node tools/test-crossing-safety.js
           node tools/test-vehicle-index-radius.js

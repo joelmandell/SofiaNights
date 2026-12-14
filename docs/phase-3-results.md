@@ -2197,3 +2197,19 @@ The outer trial (dist/coach27/m) moved all reverse lanes of 220886123 to that of
 Retained the original lane count. Cars on the reverse approach of 220886123 now check the indexed coach poses and the fitted crossing event while they still have space to stop. Coaches following the same lane do not trigger this early stop. A coach beyond the immediate turn must have green and be free to proceed. The original signal and junction checks still control admission. A new trolley 6 and route 604 contact in seed 1 at second 377 exposed a second signal with short setbacks on both legs. Setting back only 604 moved the contact to second 376. The final change protects both waiting poses.
 
 Run `node tools/test-coach-turn-room.js` for six vehicle classes, bus 94 through movement, routes 204 and 280 and the two-way trolley/coach sweep. Calendar trials in dist/coach27/two used the same 480 seconds and seeds 0, 1, 5170 as the baseline. Contacts on the reverse approach fell from 10 to 4. Across the board car/bus fell from 94 to 88, car/car remained 175, bus/bus 3 and car/tram 113. Per-seed totals 127, 119, 133 compare with 129, 124, 132. Junction exits decreased by four to 12,896. Zero sampled off-road poses and no bus held on road for 60 seconds. Longest car hold remains 225.4 seconds. The residual reverse approach conflicts include cars already inside the earlier stopping position and route 94 longitudinal clearance.
+
+### Long Botev and Evlogi queues after f949263
+
+The Botev through lane at 936872668 stays outside the median over the shallow bend. After six signal cycles the rail reservation now covers that fitted lane. The test samples all four corners of six vehicle classes at 0.001 tile intervals, including the exit blend. On Evlogi, a blocked turn toward 544150315 can choose the legal through route after the same threshold while still behind the line. The vehicle must acquire normal clearance before moving.
+
+A Macedonia Square contact in the trial led to an additional spacing rule for inbound coaches on different arms. The TM51 follower previously hit a stationary TM40 after 48 fixed steps. The new regression checks 500 steps. [Controlled Chromium sequence](visual/traffic/macedonia-merge.jpg) shows approach, wait and release with two trams and road traffic removed.
+
+Calendar replays of 480 seconds per seed, before and after (dist/coach27/two and dist/queue28/prod).
+
+| Seeds | Longest hold, seconds | Junction exits | Contact samples |
+|---|---:|---:|---:|
+| 0, 1, 5170 | 225.4 → 102.9 | 12896 → 12923 | 379 → 379 |
+| 42 | 362 → 362 | 4277 → 4301 | 397 → 390 |
+| 8099 | 184 → 96.5 | 4253 → 4264 | 213 → 215 |
+
+No off-road car or bus samples. No tram/tram contacts. The initial three seeds had eight fewer car/tram contacts, six more car/car and two more car/bus. The extreme queue in seed 42 remains. The sustained TM32 conflict at way 672924369 accounts for 217 of its samples.

@@ -1541,6 +1541,18 @@ const Drivers = (() => {
       }
     }
     let movement=vehicleMovement(actor,node,event);
+    // A long queue beside the Botev switch can see the centreline
+    // occupied throughout successive signal cycles. The through lane
+    // remains on the outer strip across the shallow bend. Reserve the
+    // fitted corridor in both directions of the car/tram conflict test.
+    if(actor.e?.sourceWayId==='936872668'&&actor.next?.sourceWayId==='442347182'&&
+       actor.stuck>=6*SIGNAL_CYCLE&&!actor.parking&&movement?.strips){
+      const a=actor.e,x=node.x-a.dy*actor.off,y=node.y+a.dx*actor.off;
+      const dim=VehicleGeometry.size(actor.kind);
+      const railSweep={x,y,ang:Math.atan2(a.dy,a.dx),halfLength:Math.hypot(dim.l,dim.w)+.565,
+        halfWidth:dim.w+.04,pad:.065};
+      movement={...movement,railTurn:true,railSweep};
+    }
     // After a missed cycle, reserve the through movement against a
     // tram held at the switch. Check its current body and hold any
     // attempted advance until the car clears. Never mutate cached strips.
@@ -3062,6 +3074,11 @@ const Drivers = (() => {
           const lane=laneOffset(c.e,c.lane,c.kind);c.off=lane.off;c.lane=lane.idx;
           c.chosen=false;c.next=null;c.turn=0;
           if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);
+        }else if(c.stuck>=6*SIGNAL_CYCLE&&c.waitReason==='junction'&&
+                 e.sourceWayId==='280990334'&&c.next?.sourceWayId==='544150315'){
+          // Evlogi left turn blocked across successive greens. Stay
+          // behind the line and recheck the legal through exit next step.
+          tryDetour(c,byEdge);
         }else if(c.stuck>4&&c.waitReason==='queue'){
           tryDetour(c,byEdge);
         }else if((c.tramBlocked||0)>=12&&c.waitReason==='tram'){

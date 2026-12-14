@@ -706,6 +706,15 @@ const Trams = (() => {
       if(!rows)continue;
       for(const q of rows){
         if(q.tr===tr)continue;
+        // Both approaches to Macedonia Square curve into the same
+        // inbound track. Use distance from the switch while headings
+        // differ enough that the tangent test misses a leading coach.
+        if(tr.path.terminal&&q.tr.path.terminal&&tr.dir!==tr.path.terminal&&q.tr.dir!==q.tr.path.terminal){
+          const d=terminalDistance(tr),other=terminalDistance(q.tr);
+          if(tr.path.northTurn!==q.tr.path.northTurn&&d<8.5&&other>TURNOUT_WEST&&
+             (d>other||d===other&&tr.id>q.tr.id))
+            travel=Math.min(travel,Math.max(0,d-other-1.55));
+        }
         const dot=q.dx*dx+q.dy*dy;
         if(dot<.45)continue;
         const x=q.x-p.x,y=q.y-p.y,along=x*dx+y*dy;
