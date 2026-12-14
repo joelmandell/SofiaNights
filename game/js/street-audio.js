@@ -1,0 +1,132 @@
+'use strict';
+// Acoustic presentation only. Metres use the map projection even though
+// the meshes are exaggerated. All mix levels are artistic estimates.
+const StreetAudio=(()=>{
+ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+ const propagation=343;
+ function path(listener,x,y,inside=false){
+  const dx=(x-listener.x)*WorldScale.metresPerTile,dy=(y-listener.y)*WorldScale.metresPerTile;
+  const metres=Math.hypot(dx,dy),range=Math.max(2,metres);
+  return {metres,delay:metres/propagation,
+   gain:(inside?.24:1)*2/range*Math.exp(-metres/1750),
+   pan:clamp((dx*Math.cos(listener.heading)+dy*Math.sin(listener.heading))/range,-1,1),
+   cutoff:Math.max(180,(inside?1700:15500)/(1+metres/108))};
+ }
+ // Seeded mono source recordings synthesized once per audio context.
+ function waveform(kind,rate){
+  const bell=kind==='bell',hiss=kind==='brake',rail=kind==='tram',electric=rail||kind==='trolleybus';
+  const samples=new Float32Array(Math.round(rate*(bell?2.2:hiss?1.15:3)));
+  const random=rng(71971+kind.charCodeAt(0)),tau=Math.PI*2;
+  let bass=0,mid=0;
+  for(let i=0;i<samples.length;i++){
+   const t=i/rate,n=random()*2-1;
+   bass+=.027*(n-bass);mid+=.26*(n-mid);
+   const sin=f=>Math.sin(tau*f*t);
+   if(bell){
+    let v=0;
+    for(const strike of [0,.31]){
+     const u=t-strike;if(u<0)continue;
+     for(const [f,a,k] of [[782,.23,3.8],[786,.17,4.2],[1606,.13,5],[2249,.09,7],[3762,.07,11]])
+      v+=a*Math.sin(tau*f*u)*Math.exp(-k*u);
+    }
+    samples[i]=v;
+   }else if(hiss){
+    samples[i]=((n-mid)*.36+.18*sin(226)*Math.exp(-26*t))*Math.min(1,t*45)*Math.exp(-3.9*t);
+   }else{
+    const heavy=kind==='bus'||kind==='semi',f=heavy?43:67;
+    const motor=electric?.062*sin(294)+.023*sin(588)+.012*sin(881):
+      (.12*sin(f)+.075*sin(f*2)+.052*sin(f*3)+.021*sin(f*5))*(.84+.16*sin(4));
+    const joint=rail?Math.exp(-34*(t%.375))+.67*Math.exp(-36*((t+.29)%.375)):0;
+    samples[i]=(motor+.66*bass+.095*(mid-bass)+joint*(bass+.065*sin(134)))*
+      Math.min(1,t*80,(samples.length-i)/rate*80);
+   }
+  }
+  return samples;
+ }
+ let context=null,output=null,next=0,last=0;
+ const buffers=new Map(),history=new Map(),voices=new Map(),events=[],shots=new Set();
+ function buffer(kind){
+  if(!buffers.has(kind)){
+   const a=waveform(kind,context.sampleRate),b=context.createBuffer(1,a.length,context.sampleRate);
+   b.getChannelData(0).set(a);buffers.set(kind,b);
+  }
+  return buffers.get(kind);
+ }
+ function create(kind,loop){
+  const source=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain();
+  const pan=context.createStereoPanner?.();
+  source.buffer=buffer(kind);source.loop=loop;filter.type='lowpass';gain.gain.value=0;
+  source.connect(filter);filter.connect(gain);gain.connect(pan||output);if(pan)pan.connect(output);
+  const v={source,filter,gain,pan,kind};
+  source.onended=()=>{shots.delete(v);source.disconnect();filter.disconnect();gain.disconnect();pan?.disconnect();};
+  return v;
+ }
+ function mix(v,p,level,pitch,now,first){
+  const set=(param,value)=>first?param.setValueAtTime(value,now):param.setTargetAtTime(value,now,.065);
+  set(v.gain.gain,level*p.gain);set(v.filter.frequency,Math.min(context.sampleRate*.45,p.cutoff));
+  if(v.pan)set(v.pan.pan,p.pan);
+  set(v.source.playbackRate,pitch);
+ }
+ function stop(){
+  if(output){output.disconnect();output=null;}
+  for(const v of [...voices.values(),...shots])v.source.stop();
+  voices.clear();history.clear();events.length=0;shots.clear();next=last=0;
+ }
+ function update(){
+  const ctx=SFX.ctx;
+  if(!SofiaWalk.active||!ctx||!SFX.enabled||ctx.state!=='running'||document.hidden){
+   if(output)stop();return;
+  }
+  if(ctx!==context){stop();context=ctx;buffers.clear();}
+  const now=ctx.currentTime;
+  if(now<next)return;
+  if(now-last>1&&output)stop();
+  next=now+.08;
+  if(!output){output=ctx.createGain();output.gain.value=.42;output.connect(SFX.master);}
+  const eye=SofiaWalk.pose,ride=SofiaWalk.ride,room=SofiaWalk.room;
+  const candidates=[],seen=new Set(),dt=now-last;last=now;
+  function observe(a,q,kind,platform){
+   if(a.retired||a.transitionBlocked||a.source==='stale'||!Number.isFinite(q.x+q.y))return;
+   const id=a.id,prev=history.get(id),own=ride?.id===id;
+   const tr=kind==='tram',coach=kind==='bus'||kind==='trolleybus',heavy=coach||kind==='semi';
+   const p=path(eye,q.x,q.y,!own&&(room||ride));
+   const moved=prev?Math.hypot(q.x-prev.x,q.y-prev.y)*WorldScale.metresPerTile:0;
+   const speed=prev&&dt>0&&moved<dt*45?moved/dt:0;
+   const velocity=prev&&dt>0?clamp((prev.d-p.metres)/dt,-38,38):0;
+   seen.add(id);history.set(id,{x:q.x,y:q.y,d:p.metres,platform,born:prev?.born??now});
+   if(prev&&!own&&(tr&&prev.platform&&!platform||coach&&!prev.platform&&platform)){
+    events.push({x:q.x,y:q.y,at:now,kind:tr?'bell':'brake'});
+   }
+   const level=(tr?.56:heavy?.38:.18)*(.14+.86*Math.min(1,speed/9));
+   if(level*p.gain<.001||!prev||now-prev.born<p.delay)return;
+   const pitch=(.68+Math.min(1.05,speed*.046))*propagation/(propagation-velocity);
+   candidates.push({id,kind:heavy||tr?kind:'car',p,level,pitch,score:level*p.gain*(voices.has(id)?1.25:1)});
+  }
+  for(const c of Drivers.fleet)observe(c,Drivers.place(c),c.kind,false);
+  for(const a of Drivers.visibleBuses)observe(a,Drivers.placeBus(a),a.kind||'bus',!!SofiaRide.sample(a,a.kind||'bus')?.stop);
+  for(const a of Trams.list())observe(a,a,'tram',!!SofiaRide.sample(a,'tram')?.stop);
+  for(const a of OuterTransit.fleet)observe(a,a,a.kind,a.platformIndex!=null&&!a.waitReason);
+  for(const a of OuterTransit.cars)observe(a,a,a.kind,false);
+  for(const id of history.keys())if(!seen.has(id))history.delete(id);
+  const active=new Set();
+  for(const c of candidates.sort((a,b)=>b.score-a.score).slice(0,12)){
+   active.add(c.id);
+   let v=voices.get(c.id);
+   if(!v){v=create(c.kind,true);voices.set(c.id,v);v.source.start(now,now%3);}
+   mix(v,c.p,c.level,c.pitch,now,false);
+  }
+  for(const [id,v] of voices)if(!active.has(id)){
+   v.gain.gain.setTargetAtTime(0,now,.035);v.source.stop(now+.18);voices.delete(id);
+  }
+  for(let i=events.length-1;i>=0;i--){
+   const e=events[i],p=path(eye,e.x,e.y,room||ride),age=now-e.at;
+   if(age<p.delay&&age<120)continue;
+   events.splice(i,1);
+   if(age<p.delay||age-p.delay>.5||p.gain<.0004||shots.size>=10)continue;
+   const v=create(e.kind,false);shots.add(v);
+   mix(v,p,e.kind==='bell'?.72:.45,1,now,true);
+   v.source.start(now,age-p.delay);
+  }
+ }
+ return Object.freeze({path,waveform,update,stop,stats:()=>({voices:voices.size,events:events.length,shots:shots.size})});
+})();

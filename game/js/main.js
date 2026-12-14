@@ -92,6 +92,7 @@
     // main loop
     let last = performance.now(), hud = 0, lastMode=null;
     document.addEventListener('visibilitychange',()=>{
+      if(document.hidden)StreetAudio.stop();
       last=performance.now();
       for(const mode of ['simulation','2d','overview','walking'])SofiaPerf.pause(mode);
     });
@@ -126,6 +127,7 @@
         UI.updateStartPin();
         if(UI.showTraffic)UI.positionTrafficOverlay();
         if (now - hud > 260) { hud = now; UI.refreshHUD(); UI.refreshLiveTrams(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
+        StreetAudio.update();
       } catch (e) {
         console.error(e);
       }

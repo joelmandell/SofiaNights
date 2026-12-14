@@ -8633,3 +8633,9 @@ All 127 Node contracts passed across resumed runs in dist/hd/contracts. No APK o
 ### Botev curve after 8fa83d5
 
 Checked 480 seconds of calendar traffic at seeds 0/1/5170. The outer strip alone (dist/t51/h) produced 411 contacts. Combining that strip with a full signal-cycle lookahead for semis entering way 292558505 (dist/t51/i) reduced the previous 419 samples to 385 (129/124/132). None on that bend, previously 26. No off-road car or bus samples, no bus held on road for 60 seconds. Total junction clears increased from 12,853 to 12,900. Longest car hold remains 225.4 seconds. Added a passing regression for trailer admission and rear clearance against TM51 and TM28. Phase 3 remains open.
+
+### Street audio and beta scope after 3d0e7d0
+
+Added a first-person Web Audio mix with 12 moving voices, separate bell and pneumatic brake events, heading-relative stereo, Doppler pitch, geographic attenuation, indoor filtering and delayed point events. The 5 km test yields 14.58 seconds at the chosen 343 m/s, with ordinary sounds below the mix threshold there. These are synthetic sources and estimated levels, without measured street acoustics. Continuous loops use current poses after initial propagation delay. Node street audio and audio RNG tests passed. Chromium measured nonzero Web Audio samples with 12 voices, and exit cleared the mix.
+
+Remaining beta scope includes the requested passenger car catalogue, smooth bodywork, clothing variety, faces, hair, hand and expression work, visual inspection, full regressions and a signed GitHub beta. Galaxy S24 performance has not been measured.
