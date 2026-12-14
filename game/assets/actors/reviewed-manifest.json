@@ -259,7 +259,7 @@
       "path": "car-classic-saloon.glb",
       "kind": "sedan",
       "profile": "classic-saloon",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -267,7 +267,7 @@
       "path": "car-executive-saloon.glb",
       "kind": "sedan",
       "profile": "executive-saloon",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -275,7 +275,7 @@
       "path": "car-compact-saloon.glb",
       "kind": "sedan",
       "profile": "compact-saloon",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -283,7 +283,7 @@
       "path": "car-estate.glb",
       "kind": "sedan",
       "profile": "estate",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -291,7 +291,7 @@
       "path": "car-sport-coupe.glb",
       "kind": "sedan",
       "profile": "sport-coupe",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -299,7 +299,7 @@
       "path": "car-liftback.glb",
       "kind": "sedan",
       "profile": "liftback",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -307,7 +307,7 @@
       "path": "car-city-hatch.glb",
       "kind": "hatch",
       "profile": "city-hatch",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -315,7 +315,7 @@
       "path": "car-compact-three-door.glb",
       "kind": "hatch",
       "profile": "compact-three-door",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -323,7 +323,7 @@
       "path": "car-five-door.glb",
       "kind": "hatch",
       "profile": "five-door",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -331,7 +331,7 @@
       "path": "car-crossover.glb",
       "kind": "hatch",
       "profile": "crossover",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -339,7 +339,7 @@
       "path": "car-mini-mpv.glb",
       "kind": "hatch",
       "profile": "mini-mpv",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -347,7 +347,7 @@
       "path": "car-sport-hatch.glb",
       "kind": "hatch",
       "profile": "sport-hatch",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -355,7 +355,7 @@
       "path": "car-city-taxi.glb",
       "kind": "taxi",
       "profile": "city-taxi",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -363,7 +363,7 @@
       "path": "car-estate-taxi.glb",
       "kind": "taxi",
       "profile": "estate-taxi",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -371,7 +371,7 @@
       "path": "car-patrol-saloon.glb",
       "kind": "police",
       "profile": "patrol-saloon",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -379,7 +379,7 @@
       "path": "car-patrol-estate.glb",
       "kind": "police",
       "profile": "patrol-estate",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -387,7 +387,7 @@
       "path": "car-delivery-van.glb",
       "kind": "van",
       "profile": "delivery-van",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -395,7 +395,7 @@
       "path": "car-minibus.glb",
       "kind": "van",
       "profile": "minibus",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -403,7 +403,7 @@
       "path": "car-high-roof-van.glb",
       "kind": "van",
       "profile": "high-roof-van",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -411,7 +411,7 @@
       "path": "car-compact-van.glb",
       "kind": "van",
       "profile": "compact-van",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -419,7 +419,7 @@
       "path": "car-service-van.glb",
       "kind": "van",
       "profile": "service-van",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -427,7 +427,7 @@
       "path": "car-crew-van.glb",
       "kind": "van",
       "profile": "crew-van",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -435,7 +435,7 @@
       "path": "car-box-truck.glb",
       "kind": "semi",
       "profile": "box-truck",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -443,7 +443,7 @@
       "path": "car-regional-truck.glb",
       "kind": "semi",
       "profile": "regional-truck",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -451,7 +451,7 @@
       "path": "car-high-cab-truck.glb",
       "kind": "semi",
       "profile": "high-cab-truck",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -459,7 +459,7 @@
       "path": "car-compact-cab-truck.glb",
       "kind": "semi",
       "profile": "compact-cab-truck",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -467,7 +467,7 @@
       "path": "bus-city-bus.glb",
       "kind": "bus",
       "profile": "city-bus",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -475,7 +475,7 @@
       "path": "bus-midibus.glb",
       "kind": "bus",
       "profile": "midibus",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -483,7 +483,7 @@
       "path": "bus-low-floor-rigid.glb",
       "kind": "bus",
       "profile": "low-floor-rigid",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -491,7 +491,7 @@
       "path": "bus-suburban-body.glb",
       "kind": "bus",
       "profile": "suburban-body",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -499,7 +499,7 @@
       "path": "bus-articulated-inspired.glb",
       "kind": "bus",
       "profile": "articulated-inspired",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -507,7 +507,7 @@
       "path": "bus-city-trolley.glb",
       "kind": "trolleybus",
       "profile": "city-trolley",
-      "source": "SofiaNights original Blender vehicle builder; trolley collector geometry regenerated with Blender 5.2.2 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -515,7 +515,7 @@
       "path": "bus-modern-trolley.glb",
       "kind": "trolleybus",
       "profile": "modern-trolley",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -523,7 +523,7 @@
       "path": "bus-articulated-trolley.glb",
       "kind": "trolleybus",
       "profile": "articulated-trolley",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -531,7 +531,7 @@
       "path": "tram-city-tram.glb",
       "kind": "tram",
       "profile": "city-tram",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -539,7 +539,7 @@
       "path": "tram-older-bogie.glb",
       "kind": "tram",
       "profile": "older-bogie",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -547,7 +547,7 @@
       "path": "tram-modern-low-floor.glb",
       "kind": "tram",
       "profile": "modern-low-floor",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -555,7 +555,7 @@
       "path": "tram-multi-section-a.glb",
       "kind": "tram",
       "profile": "multi-section-a",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -563,7 +563,7 @@
       "path": "tram-multi-section-b.glb",
       "kind": "tram",
       "profile": "multi-section-b",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     },
     {
@@ -571,7 +571,7 @@
       "path": "tram-contemporary-body.glb",
       "kind": "tram",
       "profile": "contemporary-body",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT"
     }
   ]

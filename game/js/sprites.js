@@ -1375,8 +1375,9 @@ const SofiaActorSprites=(()=>{
     a[i]*=dim.w;a[i+1]*=h;a[i+2]*=dim.l;
     const nx=a[i+3]/dim.w,ny=a[i+4]/h,nz=a[i+5]/dim.l,n=Math.hypot(nx,ny,nz)||1;
     a[i+3]=nx/n;a[i+4]=ny/n;a[i+5]=nz/n;
-    if(tint){const cr=a[i+6],cg=a[i+7],cb=a[i+8],hi=Math.max(cr,cg,cb),lo=Math.min(cr,cg,cb);
-     if(.2126*cr+.7152*cg+.0722*cb>.28&&hi-lo<.22)for(let k=0;k<3;k++)a[i+6+k]=a[i+6+k]*.22+tint[k]*.78;}
+    if(tint&&Math.abs(a[i+6]-.80)<.001&&Math.abs(a[i+7]-.81)<.001&&Math.abs(a[i+8]-.83)<.001){
+     for(let k=0;k<3;k++)a[i+6+k]=a[i+6+k]*.08+tint[k]*.92;
+    }
    }
    return a;
   },angle,pitch,night);

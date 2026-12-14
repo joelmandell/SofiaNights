@@ -24,7 +24,7 @@ const WorldScale = Object.freeze({
   pedestrianGaitCycleModelUnits:1.0672,
   coatGaitCycleModelUnits:.7435,
   shortStride(id){return /^ped-winter-(02|05|06|08|10|12)$/.test(id);},
-  vehicleHeightFactors:Object.freeze({sedan:1.1,hatch:1.08,taxi:1.1,police:1.1,van:1.20,semi:1.35,bus:1.85,trolleybus:1.85,tram:1}),
+  vehicleHeightFactors:Object.freeze({sedan:.75,hatch:.76,taxi:.80,police:.80,van:.96,semi:.91,bus:1.13,trolleybus:1.55,tram:1}),
   toTiles(m){return m/this.metresPerTile;},
   toMetres(t){return t*this.metresPerTile;},
   pedestrianGaitCycleTiles(height=1,short=false){

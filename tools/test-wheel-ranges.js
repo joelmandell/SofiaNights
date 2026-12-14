@@ -29,6 +29,10 @@ const parse=bytes=>{ctx._wheelBytes=toRealmBuffer(bytes);return get('SofiaGltf.p
    assert.equal(attached.wheelGroups.metadataSha256,record.sha256);assert.equal(model.wheelGroups.length,record.groups.length);
    assert.equal(model.wheelMetadataSha256,record.sha256);
    const marked=new Set();
+   for(const g of model.wheelGroups){
+    assert(g.center[1]>0&&g.center[1]<.5,entry.file+" axle outside lower body");
+    assert(Math.abs(g.center[1]-g.radiusNormY)<.025,entry.file+" tyre detached from ground");
+   }
    for(const group of model.wheelGroups)for(const range of group.ranges){
     totalRanges++;assert(range.startVertex>=0&&range.startVertex%3===0&&range.vertexCount>0&&range.vertexCount%3===0);
     assert(range.startVertex+range.vertexCount<=model.vertices.length/10);

@@ -29,19 +29,24 @@ def record_from_capture(profile, capture, asset_sha):
     half = [(maximum[i] - minimum[i]) / 2 for i in range(3)]
     middle = [(maximum[i] + minimum[i]) / 2 for i in range(3)]
     objects = {o['name']: o for o in capture['objects']}
-    wheel_names = [name for name in objects if name == 'tyre' or name.startswith('tyre.')]
-    if len(wheel_names) != 4:
-        raise ValueError(f'{profile}: expected four tyre meshes, found {len(wheel_names)}')
+    tram = profile.startswith('tram-')
+    prefix = 'tram_wheel' if tram else 'tyre'
+    wheel_names = [name for name in objects if name.split('.')[0] == prefix]
+    expected = 8 if tram or profile.endswith('-truck') else 4
+    if len(wheel_names) != expected:
+        raise ValueError(f'{profile}: expected {expected} wheels, found {len(wheel_names)}')
     groups = []
     for tyre_name in wheel_names:
-        suffix = tyre_name[4:]
-        names = ['hub' + suffix, 'rim' + suffix, tyre_name]
+        suffix = tyre_name[len(prefix):]
+        names = [tyre_name] if tram else ['hub' + suffix, 'rim' + suffix, tyre_name]
         if any(name not in objects for name in names):
             raise ValueError(f'{profile}: incomplete wheel objects {names}')
         tyre = objects[tyre_name]
-        center = tyre['center']
+        center = [(lo + hi) / 2 for lo, hi in zip(tyre['min'], tyre['max'])]
         groups.append({
-            'center': [(center[i] - middle[i]) / half[i] for i in range(3)],
+            'center': [(center[0] - middle[0]) / half[0],
+                       (center[1] - minimum[1]) / (maximum[1] - minimum[1]),
+                       (center[2] - middle[2]) / half[2]],
             'radiusNormY': max(abs(tyre['min'][1] - center[1]), abs(tyre['max'][1] - center[1])) / (maximum[1] - minimum[1]),
             'radiusNormZ': max(abs(tyre['min'][2] - center[2]), abs(tyre['max'][2] - center[2])) / half[2],
             'axis': 'x',
@@ -77,7 +82,7 @@ def main():
             env = os.environ.copy()
             env.update(VEHICLE_PROFILE=profile_id, VEHICLE_CATALOGUE=str(CATALOGUE),
                        SN_ACTOR_GLB=str(glb), SN_WHEEL_RANGES_OUT=str(capture_path))
-            subprocess.run(['blender', '-b', '--python', str(ROOT / 'tools/cars/vehicle.py'),
+            subprocess.run(['blender', '-b', '-t', '2', '--python-exit-code', '1', '--python', str(ROOT / 'tools/cars/vehicle.py'),
                             '--', str(tmp / 'out'), entry['model']], cwd=ROOT, env=env, check=True)
             if sha(glb) != sha(asset):
                 raise SystemExit(f'{filename}: Blender output differs from installed asset; refusing metadata update')

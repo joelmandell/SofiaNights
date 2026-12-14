@@ -8585,3 +8585,15 @@ Follow-up review added near-camera grass outside the central board with road, wa
 All 124 Node contracts passed across resumed runs in dist/g26/contracts. Rechecked environment and outer building geometry. The storm-sky, local-night-lights and seasonal-vegetation Playwright tests passed, including a fresh seasonal run after the crown edit. Reviewed the screenshots. No APK published for this development pass.
 
 Phase 3 remains active. Before switching to graphics, the rejected dist/t50/a trial reduced the Botev queue but increased total contacts and the longest wait (265.9 seconds). Keep the a99bac1 traffic code. Trace the Evlogi turn toward 544150315 separately from the Botev through movement, including the actual next join and a held TM23.
+
+### 2026-12-14 · Phase 3 vehicle art after 38c6d02
+
+Rebuilt all 40 production meshes with Blender 5.2.2. Reviewed exported meshes in Blender Workbench using fallback colour management because local OCIO 2.4 cannot load the 2.5 configuration. [Cars, vans and trucks](visual/vehicles/blender-cars.jpg) and [transit profiles](visual/vehicles/blender-transit.jpg) show the final shapes. Corrected hatch spoilers, van glazing, truck frames and vintage tram windscreen pillars. Used [Sofia tram photography](https://dizzyriders.bg/post/16562/sofiya-kupuva-oshte-18-novi-tramvaya) and [Conecto reference](https://commons.wikimedia.org/wiki/File:A_Mercedes_Conecto_Lf_bus_in_Sofia.jpg) for appearance only. The older and modern designs are original approximations assigned by stable actor key. Real vehicle assignments remain unknown.
+
+Inspected staged Chromium close-ups of [cars](visual/vehicles/cars.jpg), [buses](visual/vehicles/buses.jpg) and [trams](visual/vehicles/trams.jpg) with two confirmed imports in each frame. The comparison uses a narrower camera and fixed poses on the same road, including the trams, solely for visual inspection. Fixed mirrored front route plates, oversized trolley poles and bright dwell geometry. Added glass reflections and nearby contact shadows. Kept the shared traffic footprints and import limits. Regenerated and byte-verified 38 wheel records with 480 spans. Two patrol variants retain static wheels. Added axle height and ground clearance assertions.
+
+Phase 3 traffic work remains open. The separate Evlogi experiment in dist/t51/c improved the local queue but increased aggregate contact samples from 419 to 437 over the three 480-second runs. Kept it out of production. No Android or device performance claims and no phase release.
+
+Chromium WebGL checks for tram braking, partial handoff opacity and live bus wheel movement passed. Inspected [the two tram generations on rails](visual/vehicles/rail.jpg) in the controlled handoff test. The live bus wheel transform changed after 0.037 tiles of movement.
+
+All 124 Node contracts passed in dist/v53/contracts. Both renderer scripts passed syntax checks.
