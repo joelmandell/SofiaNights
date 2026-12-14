@@ -2,7 +2,68 @@
 // Read-only adapter for public transport. A red light or a held observation
 // does not open a door. The service must report an actual platform event.
 const SofiaRide=(()=>{
-  function sample(a,kind,outer=false){
+  // English passenger labels for the bundled central OSM and GTFS platforms.
+  const labels=new Map([["бул. васил левски", "Vasil Levski Boulevard"],
+    ["бул. витоша", "Vitosha Boulevard"],
+    ["бул. пенчо славейков", "Pencho Slaveykov Boulevard"],
+    ["бул. прага", "Praga Boulevard"],
+    ["бул. христо ботев", "Hristo Botev Boulevard"],
+    ["женски пазар", "Women's Market"],
+    ["младежки театър", "Youth Theatre"],
+    ["национална опера", "National Opera"],
+    ["ндк", "National Palace of Culture"],
+    ["национален дворец на културата", "National Palace of Culture"],
+    ["пл. възраждане", "Vazrazhdane Square"],
+    ["пл. гарибалди", "Garibaldi Square"],
+    ["пл. македония", "Macedonia Square"],
+    ["пл. св. неделя", "Saint Nedelya Square"],
+    ["пл. славейков", "Slaveykov Square"],
+    ["петте кьошета", "Five Corners"],
+    ["първа градска болница", "First City Hospital"],
+    ["смг „паисий хилендарски“", "Paisiy Hilendarski Mathematics High School"],
+    ["съдебна палата", "Palace of Justice"],
+    ["сатиричен театър", "Satirical Theatre"],
+    ["софийски университет \"св. климент охридски\"", "Sofia University Saint Kliment Ohridski"],
+    ["уасг", "University of Architecture, Civil Engineering and Geodesy"],
+    ["ул. пиротска", "Pirotska Street"],
+    ["ул. сан стефано", "San Stefano Street"],
+    ["централни хали", "Central Market Hall"],
+    ["бул. проф. фритьоф нансен", "Professor Fridtjof Nansen Boulevard"],
+    ["бул. черни връх", "Cherni Vrah Boulevard"],
+    ["метростанция национален стадион \"васил левски\"", "Vasil Levski National Stadium Metro Station"],
+    ["метростанция су св. климент охридски", "Sofia University Metro Station"],
+    ["метростанция сердика", "Serdika Metro Station"],
+    ["пл. александър невски", "Alexander Nevsky Square"],
+    ["пл. васил левски", "Vasil Levski Square"],
+    ["пл. княз александър i", "Knyaz Alexander the First Square"],
+    ["пл. орлов мост", "Orlov Most Square"],
+    ["пл. патриарх евтимий", "Patriarch Evtimiy Square"],
+    ["пл. св. александър невски", "Saint Alexander Nevsky Square"],
+    ["ул. 6-ти септември", "Sixth of September Street"],
+    ["ул. бяло море", "Byalo More Street"],
+    ["ул. ген. гурко", "General Gurko Street"],
+    ["ул. георги раковски", "Georgi Rakovski Street"],
+    ["ул. искър", "Iskar Street"],
+    ["ул. кракра", "Krakra Street"],
+    ["ул. поп богомил", "Pop Bogomil Street"]]);
+  const clips=new Map(Array.from(labels.keys(),(key,index)=>[key,index]));
+  const english=name=>name?labels.get(name.toLowerCase())||null:null;
+  function stopInfo(a,tram,outer,stop){
+    let currentStop=stop?a.at||null:null,nextStop=null;
+    if(!outer&&a.source!=='live'){
+      const path=tram?Trams.ridePath?.(a):{stops:a.r?.stops,s:a.s,dir:a.dir};
+      if(!tram&&stop)currentStop=path.stops?.[a.stop]?.n||null;
+      let distance=Infinity;
+      for(const q of path?.stops||[]){
+        const d=(q.s-path.s)*path.dir;
+        if(d<=1e-6||d>=distance||(path.limit!=null&&(q.s-path.limit)*path.dir>1e-6))continue;
+        distance=d;nextStop=q.n||null;
+      }
+    }
+    return {currentStop,nextStop,nextStopEn:english(nextStop),
+      announcement:nextStop?clips.get(nextStop.toLowerCase())??null:null};
+  }
+  function sample(a,kind,outer=false,details=true){
     if(!a?.id||a.retired||a.layover>0||a.transitionBlocked||a.source==='stale')return null;
     const tram=kind==='tram',p=tram||outer?a:Drivers.placeBus(a);
     const dx=p.ux??p.dx??Math.cos(p.ang),dy=p.uy??p.dy??Math.sin(p.ang);
@@ -22,7 +83,7 @@ const SofiaRide=(()=>{
       }
     }
     const bearing=Math.atan2(dx,-dy);
-    return {id:a.id,kind,num:String(a.num??''),x:p.x,y:p.y,bearing,stop,approach,
+    return {id:a.id,kind,num:String(a.num??''),x:p.x,y:p.y,bearing,stop,approach,...(details?stopInfo(a,tram,outer,stop):null),
       underground:!!p.underground,eye:tram?.233:.182,outer};
   }
   function vehicle(ride){
@@ -67,4 +128,37 @@ const SofiaRide=(()=>{
     return null;
   }
   return Object.freeze({sample,near,vehicle,exitPoint});
+})();
+
+// A single local PA per listener. Never let a late media event from
+// the previous vehicle start a translation on the next one.
+const RideAnnouncements=(()=>{
+  let audio=null,key=null;
+  function stop(){
+    key=null;
+    if(audio){
+      audio.onended=audio.onerror=null;
+      audio.pause();audio=null;
+    }
+  }
+  function update(ride,language){
+    if(!ride||ride.stop||ride.announcement==null){if(key)stop();return;}
+    const id=ride.id+'/'+ride.visits+'/'+ride.announcement;
+    if(key===id)return;
+    stop();key=id;
+    if(typeof Audio==='undefined')return;
+    const play=lang=>{
+      const clip=new Audio('audio/stops/'+lang+'-'+ride.announcement+'.ogg');
+      audio=clip;clip.volume=.65;
+      clip.onended=()=>{
+        if(audio!==clip)return;
+        audio=null;
+        if(lang==='bg'&&language==='en')play('en');
+      };
+      clip.onerror=()=>{if(audio===clip)audio=null;};
+      clip.play().catch(clip.onerror);
+    };
+    play('bg');
+  }
+  return {update,stop};
 })();

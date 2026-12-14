@@ -3572,7 +3572,7 @@ const Drivers = (() => {
         }
         for(const st of stops){
           const q=project(st.x,st.y);
-          if(q.d<.8)path.stops.push({s:q.s,x:st.x,y:st.y,nodeId:st.nodeId??null});
+          if(q.d<.8)path.stops.push({s:q.s,n:st.n||null,x:st.x,y:st.y,nodeId:st.nodeId??null});
         }
         if(len<6&&!path.stops.length)continue;
         path.stops.sort((a,b)=>a.s-b.s);

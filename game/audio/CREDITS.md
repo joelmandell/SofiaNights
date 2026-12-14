@@ -43,3 +43,13 @@ Run `tools/render-apartment-music.py` to recreate them without third-party sampl
 
 CC BY requires attribution: it is shown in the game under Settings → Music, and
 here.
+
+## Onboard announcements
+
+The offline stop clips are synthetic speech generated with Piper 1.9.1.
+[Dimitar](https://huggingface.co/rhasspy/piper-voices/blob/main/bg/bg_BG/dimitar/medium/MODEL_CARD)
+uses a CC0 Bulgarian dataset and [LJ Speech](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD)
+uses a public-domain English dataset. No voice model or operator recording
+is distributed. Stop labels follow the bundled Sofia GTFS and OSM fixtures.
+English labels are game translations. Run tools/build-stop-audio.py with a
+directory containing both medium ONNX models and their JSON configurations.

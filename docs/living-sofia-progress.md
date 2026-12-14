@@ -8701,3 +8701,9 @@ Bus-green-window and bus-signals passed with final staging. Bus-rail-lane passed
 ### Phase 3 · Garibaldi and Vazrazhdane
 
 b2469a1 added cab clearance through Garibaldi and 49dd1a0 added the missing straight route reservation at Vazrazhdane. Tram curves, headway and berth passed. Reviewed Chromium passing, waiting and resumption frames in [Phase 3 results](phase-3-results.md). Five 480-second calendar replays after each fix yielded 799 contact samples, no tram/tram or off-road samples. Pirotska still holds cars for 271.4 seconds. Seed 8099 also has a semi waiting across tracks on 672999662. A downstream signal forecast alone left all 36 samples involving that edge. Investigate reserving the second junction before entering the short link. Phase 3 and release gates remain open.
+
+### Phase 3 · Botev and onboard information
+
+0ed1f0b added a second reservation for trailers with rollback on denied entry. [Chromium turn](visual/traffic/botev-trailer.jpg). Junction exit, junction strips and bus rail lane passed. Five 480-second replays (dist/q33/prod) reduced contacts from 799 to 774. Seed 8099 lost all 36 samples on the connector but the truck waited upstream for 107.4 seconds. Seed 5170 gained 11 contacts. Pirotska remains open. NDK trial ndkb produced 742 samples but a waiting van still overlapped TM55 twice, so it remains experimental.
+
+Added the requested 50 visual iterations, bilingual onboard displays and audio, desktop ZIP builds and Android beta 28 to the outstanding scope. Keep phase completion and beta publication distinct.

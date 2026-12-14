@@ -996,6 +996,11 @@ const Trams = (() => {
     update,
     list,
     setLive,tramReplacement,
+    // Use the actual simulated run and cab direction, including turnbacks.
+    ridePath(snapshot){
+      const tr=fleet.find(t=>t.id===snapshot.id&&!t.parked);
+      return tr?{stops:tr.path.stops,s:tr.s,dir:tr.dir,limit:turnback(tr)}:null;
+    },
     // Read-only startup forecast. End at the first platform or
     // terminus, without advancing dwell, listeners or route state.
     departureSweep(snapshot,seconds){

@@ -68,6 +68,7 @@ const StreetAudio=(()=>{
   set(v.source.playbackRate,pitch);
  }
  function stop(){
+  if(typeof RideAnnouncements!=='undefined')RideAnnouncements.stop();
   if(output){output.disconnect();output=null;}
   for(const v of [...voices.values(),...shots])v.source.stop();
   voices.clear();history.clear();events.length=0;shots.clear();next=last=0;
@@ -84,6 +85,7 @@ const StreetAudio=(()=>{
   next=now+.08;
   if(!output){output=ctx.createGain();output.gain.value=.42;output.connect(SFX.master);}
   const eye=SofiaWalk.pose,ride=SofiaWalk.ride,room=SofiaWalk.room;
+  if(typeof RideAnnouncements!=='undefined')RideAnnouncements.update(ride,typeof LANG==='undefined'?'bg':LANG);
   const candidates=[],seen=new Set(),dt=now-last;last=now;
   function observe(a,q,kind,platform){
    if(a.retired||a.transitionBlocked||a.source==='stale'||!Number.isFinite(q.x+q.y))return;
@@ -103,8 +105,8 @@ const StreetAudio=(()=>{
    candidates.push({id,kind:heavy||tr?kind:'car',p,level,pitch,score:level*p.gain*(voices.has(id)?1.25:1)});
   }
   for(const c of Drivers.fleet)observe(c,Drivers.place(c),c.kind,false);
-  for(const a of Drivers.visibleBuses)observe(a,Drivers.placeBus(a),a.kind||'bus',!!SofiaRide.sample(a,a.kind||'bus')?.stop);
-  for(const a of Trams.list())observe(a,a,'tram',!!SofiaRide.sample(a,'tram')?.stop);
+  for(const a of Drivers.visibleBuses)observe(a,Drivers.placeBus(a),a.kind||'bus',!!SofiaRide.sample(a,a.kind||'bus',false,false)?.stop);
+  for(const a of Trams.list())observe(a,a,'tram',!!SofiaRide.sample(a,'tram',false,false)?.stop);
   for(const a of OuterTransit.fleet)observe(a,a,a.kind,a.platformIndex!=null&&!a.waitReason);
   for(const a of OuterTransit.cars)observe(a,a,a.kind,false);
   for(const id of history.keys())if(!seen.has(id))history.delete(id);

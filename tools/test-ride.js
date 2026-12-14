@@ -38,3 +38,30 @@ assert.equal(api.exitPoint(platform,()=>true,()=>false),null);
 assert(!api.sample({...tram,transitionBlocked:true},'tram'));
 assert(!api.sample({...tram,platformIndex:2,waitReason:'crossing'},'tram',true).stop);
 assert(api.sample({...tram,platformIndex:2},'tram',true).stop);
+
+// A route can reverse. Select the nearest stop ahead in that direction,
+// never a similarly named stop behind the passenger.
+const route={id:'fixture',stops:[{s:1,n:'НДК'},{s:3,n:'ПЛ. ГАРИБАЛДИ'},{s:5,n:'УЛ. ПИРОТСКА'}]};
+const service={id:'fixture',x:1,y:2,ux:0,uy:1,r:route,dir:-1,s:5,wait:2,stop:2};
+const info=api.sample(service,'bus');
+assert.equal(info.currentStop,'УЛ. ПИРОТСКА');
+assert.equal(info.nextStop,'ПЛ. ГАРИБАЛДИ');
+assert.equal(info.nextStopEn,'Garibaldi Square');
+assert.equal(api.sample({...service,s:.5,wait:0},'bus').nextStop,null);
+assert.equal(api.sample({...service,source:'live'},'bus').announcement,null);
+const played=[];
+const pa=new Function('Audio',code+';return RideAnnouncements;')(class{
+ constructor(url){this.url=url;}
+ play(){played.push(this);return Promise.resolve();}
+ pause(){this.paused=true;}
+});
+const trip={...info,stop:null,visits:0};
+pa.update(info,'en');assert.equal(played.length,0);
+pa.update(trip,'en');pa.update(trip,'en');
+assert.equal(played.length,1);assert.match(played[0].url,/bg-/);
+played[0].onended();assert.match(played[1].url,/en-/);
+pa.update(null,'en');assert(played[1].paused);
+pa.update(trip,'bg');played[2].onended();assert.equal(played.length,3);
+pa.update({...trip,visits:1},'en');
+const late=played[3].onended;
+pa.stop();late();assert.equal(played.length,4);
