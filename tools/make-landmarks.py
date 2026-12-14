@@ -420,45 +420,68 @@ DARK = (0.157, 0.184, 0.208)
 
 
 def ndk():
-    """The National Palace of Culture: a concrete mass that steps down to the
-    boulevard, a slab with fins, and the fountains in front."""
+    """Chamfered palace, fluted wings, bronze entrance and radial sun relief."""
     m = Mesh()
-    m.box(-1.45, -0.95, 1.45, 0.95, 0.0, 0.06, SAND, STONE)
-    m.stairs(-1.30, -0.20, 0.95, 0.06, 5, STONE)
-    # the podium: three terraces stepping back towards the slab
-    m.box(-1.25, -0.72, 1.05, 0.72, 0.06, 0.46, CONCRETE, CONCRETE_D)
-    m.box(-1.10, -0.66, 0.95, 0.66, 0.46, 0.74, CONCRETE, CONCRETE_D)
-    m.box(-1.00, -0.60, 0.90, 0.60, 0.74, 1.02, CONCRETE, CONCRETE_D)
-    for x0, z0, x1, z1, y in ((-1.25, -0.72, 1.05, 0.72, 0.46), (-1.10, -0.66, 0.95, 0.66, 0.74)):
-        for i in range(9):
-            xx = x0 + 0.06 + i * (x1 - x0 - 0.12) / 8
-            m.box(xx, z0 - 0.02, xx + 0.03, z0 + 0.02, y, y + 0.16, CONCRETE_D)
-            m.box(xx, z1 - 0.02, xx + 0.03, z1 + 0.02, y, y + 0.16, CONCRETE_D)
-    # the slab, cantilevered over a colonnade
-    m.box(-1.20, -0.62, -0.15, 0.62, 1.02, 1.92, CONCRETE, CONCRETE_D)
-    m.box(-1.24, -0.66, -0.11, 0.66, 1.92, 2.00, CONCRETE_D, CONCRETE)
-    for i in range(14):
-        x = -1.16 + i * 0.073
-        m.box(x, -0.64, x + 0.028, -0.585, 1.05, 1.90, CONCRETE_D)
-        m.box(x, 0.585, x + 0.028, 0.64, 1.05, 1.90, CONCRETE_D)
-    for i in range(6):
-        m.box(-1.02 + i * 0.15, -0.585, -1.00 + i * 0.15, 0.585, 1.05, 1.88, CONCRETE)
-    for y in (0.35, 0.52, 0.66, 1.12, 1.28, 1.55, 1.72):
-        m.box(-1.26, -0.73, 1.06, 0.73, y, y + 0.10, GLASS, None, 0.35)
-    # the wing on the east side and its roof plant
-    m.box(0.25, -0.55, 1.02, 0.55, 1.02, 1.32, CONCRETE, CONCRETE_D)
-    m.box(0.30, -0.50, 0.97, 0.50, 1.32, 1.38, CONCRETE_D)
-    for i in range(4):
-        m.box(0.28, -0.52 + i * 0.26, 1.00, -0.50 + i * 0.26, 1.06, 1.30, GLASS, None, 0.3)
-    # the tulip fountain and the basin in front
-    m.box(0.10, 0.62, 1.30, 0.90, 0.06, 0.14, STONE, CONCRETE_D)
-    m.box(0.16, 0.67, 1.24, 0.85, 0.12, 0.145, WATER)
+    dark, glass, rib = (.17,.15,.15), (.17,.25,.30), (.80,.76,.69)
+    copper = (.62,.36,.15)
+    m.box(-1.48,-.98,1.48,.98,0,.045,STONE)
     for i in range(5):
-        m.cylinder(0.30 + i * 0.22, 0.76, 0.14, 0.24 + 0.06 * (i % 3), 0.02, 0.012, 8, WATER, 0.15)
-        m.sphere(0.30 + i * 0.22, 0.30 + 0.06 * (i % 3), 0.76, 0.035, WATER, 8, 5, 0.2)
-    for x in (-1.30, -0.60, 0.10):
-        m.lamp(x, 0.86, 0.06, 0.42, CONCRETE_D, (1.0, 0.86, 0.62))
-    m.flag(-0.60, -0.66, 2.00, 0.42, CONCRETE_D, (0.9, 0.92, 0.94))
+        m.box(-.92,-.1,.92,.97-.034*i,.045+i*.016,.061+i*.016,rib)
+    # Continuous octagonal belts, with glazing recessed behind the cornices.
+    def belt(w,d,lo,hi,col):
+        ring = [(-.86,d),(.86,d),(w,.27),(w,-.27),(.86,-d),(-.86,-d),(-w,-.27),(-w,.27)]
+        for (x,z),(u,v) in zip(ring,ring[1:]+ring[:1]):
+            m.quad((x,lo,z),(u,lo,v),(u,hi,v),(x,hi,z),col)
+            m.tri((0,hi,0),(x,hi,z),(u,hi,v),shade(col,1.12))
+    belt(1.31,.68,.045,.30,glass)
+    belt(1.39,.735,.30,.335,dark)
+    belt(1.35,.70,.335,.925,glass)
+    belt(1.39,.735,.925,.966,dark)
+    belt(1.33,.68,.966,.99,STONE)
+    m.box(-.76,-.47,.76,.47,.99,1.055,CONCRETE_D)
+    for i in range(13):
+        x = -.69+i*.115
+        m.box(x,-.45,x+.024,.45,1.055,1.076,STONE)
+    for sign in (-1,1):
+        for i in range(11):
+            x = sign*(.282+.053*i)
+            wide = i%2 == 0
+            m.box(x-.015,.698,x+.015,.748 if wide else .718,.336,.924,rib if wide else STONE)
+            m.box(x-.014,-.73,x+.014,-.697,.336,.924,rib)
+        for i in range(7):
+            t = (i+.5)/7
+            x,z = sign*(.86+.49*t),.70-.43*t
+            for side in (-1,1):
+                m.box(x-.026,z*side-.032,x+.026,z*side+.032,.333,.925,rib)
+        for i in range(5):
+            x = sign*(.91+i*.047)
+            m.box(x-.018,.12,x+.018,.69-i*.042,.045,1.02,dark if i%2 else copper)
+        for i in range(8):
+            z = -.245+i*.069
+            m.box(sign*1.35-.027,z,sign*1.35+.027,z+.032,.335,.925,rib)
+    for i in range(31):
+        x = -.84+i*.056
+        m.box(x-.006,.679,x+.006,.71,.125,.30,copper)
+    for i in range(7):
+        y = .37+.08*i
+        m.box(-.85,.70,.85,.709,y,y+.009,dark)
+    m.box(-.24,.704,.24,.735,.335,.925,dark)
+    m.box(-.39,.702,.39,.825,.29,.327,copper)
+    for x in (-.35,-.28,.28,.35):
+        m.box(x-.014,.75,x+.014,.778,.125,.29,dark)
+    for i in range(48):
+        a = i*math.tau/48
+        def sun(r,t,z):
+            return (r*math.cos(t),.686+r*math.sin(t),z)
+        tip = sun(.134 if i%2 else .149,a,.747)
+        for j in (-1,1):
+            p = sun(.051,a+j*.064,.742)
+            q = sun(.048,a,.773)
+            m.tri(q if j==1 else p,tip,p if j==1 else q,GOLD_HI if j==1 else copper,.16)
+        m.tri((0,.686,.784),sun(.053,a,.751),sun(.053,a+math.tau/48,.751),GOLD,.13)
+    for i in range(9):
+        x = -.22+i*.05
+        m.box(x,.736,x+.038,.746,.365,.447,GOLD if i%2 else copper,em=.24)
     return m
 
 
@@ -518,17 +541,73 @@ def halite():
 
 
 def svetasofia():
-    """Saint Sofia: bronze on a stone column, owl in hand, gold face."""
+    """Gilded face, outstretched arms, owl and laurel over a granite shaft."""
     m = Mesh()
-    m.box(-0.34, -0.34, 0.34, 0.34, 0.0, 0.12, STONE, WALL_DARK)
-    m.box(-0.26, -0.26, 0.26, 0.26, 0.12, 0.30, WALL, STONE)
-    m.cylinder(0, 0, 0.30, 0.92, 0.10, 0.085, 16, STONE)
-    m.box(-0.16, -0.16, 0.16, 0.16, 0.92, 0.98, STONE)
-    m.lathe([(.14, 0), (.12, .28), (.11, .48), (.13, .56)], 0, 0, 0.98, 16, BRONZE)
-    m.sphere(0, 1.62, 0, 0.085, GOLD_HI, 14, 8)
-    m.cylinder(0, 0, 1.68, 1.74, 0.07, 0.05, 12, GOLD, 0.2)
-    m.box(0.10, -0.04, 0.26, 0.04, 1.44, 1.47, BRONZE)
-    m.sphere(0.20, 1.52, 0, 0.055, GOLD, 10, 6)
+    stone, trim = (.24,.22,.21), (.40,.36,.33)
+    robe, fold = (.135,.17,.175), (.23,.255,.24)
+    for i in range(3):
+        w = .29-.065*i
+        m.box(-w,-w,w,w,.05*i,.05*(i+1),stone,trim)
+    m.lathe([(.115,0),(.077,.095),(.064,1.21),(.089,1.27),(.089,1.293)],0,0,.15,6,stone)
+    m.box(-.082,-.082,.082,.082,1.442,1.465,trim)
+    # Elliptical sections in ascending order, with spiral pleats in the fabric.
+    def sculpt(rows,col,count=16,flute=0):
+        prev = None
+        for y,x,z,w,d in rows:
+            ring = []
+            for i in range(count):
+                a = math.tau*i/count+y*flute*12
+                r = 1+flute*(i%2)
+                ring.append((x+w*r*math.cos(a),y,z+d*r*math.sin(a)))
+            if prev:
+                for i in range(count):
+                    m.quad(prev[i-1],ring[i-1],ring[i],prev[i],shade(col,.82 if flute and i%2 else 1))
+            prev = ring
+    sculpt([(1.47,0,0,.068,.046),(1.54,-.007,0,.053,.04),(1.68,.012,0,.063,.042),
+            (1.79,0,0,.068,.046),(1.84,0,0,.048,.036),(1.89,0,0,.068,.048),
+            (1.932,0,0,.081,.034),(1.943,0,0,.028,.026)],robe,36,.12)
+    m.cylinder(0,0,1.831,1.839,.059,.058,12,fold)
+    sculpt([(1.874,0,.052,.001,.002),(1.93,0,.025,.042,.022),
+            (1.95,0,0,.021,.022),(1.995,0,0,.018,.02)],GOLD)
+    sculpt([(1.974,0,.016,.009,.014),(1.994,0,.009,.026,.027),
+            (2.018,0,.007,.031,.03),(2.043,0,0,.029,.026)],GOLD_HI)
+    m.sphere(0,2.008,-.011,.036,robe)
+    m.cylinder(0,0,2.03,2.051,.032,.035,12,GOLD,top=True)
+    for i in range(9):
+        a = i*math.tau/9
+        x,z = .03*math.sin(a),.03*math.cos(a)
+        m.box(x-.006,z-.006,x+.006,z+.006,2.05,2.06,GOLD_HI)
+    m.sphere(0,2.002,.036,.004,GOLD,5,3)
+    for s in (-1,1):
+        m.sphere(.012*s,2.012,.035,.003,BRONZE,4,3)
+        m.sphere(.023*s,1.473,.029,.016,GOLD,6,4)
+        for j in range(4):
+            m.sphere(.031*s,1.961+j*.018,-.012,.016,robe,5,3)
+        m.sphere(.033*s,1.982,.012,.005,GOLD_HI,5,3)
+        y = 1.89 if s>0 else 1.845
+        sculpt([(1.757,.088*s,0,.014,.013),(1.78,.11*s,0,.041,.026),
+                (y,.12*s,.013,.036,.039),(1.925,.075*s,0,.025,.026),
+                (1.936,.065*s,0,.01,.012)],robe,20,.14)
+        # Continuous tapered forearm sections, tilted up towards the owl.
+        for j in range(12):
+            def wrist(k,t):
+                a = t*math.tau/12
+                r = .016-.006*k
+                return (s*(.132+.086*k),y+s*.017*k+r*math.cos(a),.024+.042*k+r*math.sin(a))
+            u,v = (0,1) if s>0 else (1,0)
+            m.quad(wrist(u,j),wrist(u,j+1),wrist(v,j+1),wrist(v,j),GOLD)
+        m.sphere(.218*s,y+s*.017,.066,.014,GOLD_HI,6,4)
+    for i in range(28):
+        a = math.tau*i/28
+        m.sphere(-.203+.043*math.cos(a),1.828+.013*math.sin(a),.105+.04*math.sin(a),.007,fold,4,3)
+    sculpt([(1.903,.165,.04,.01,.01),(1.94,.165,.04,.027,.02),
+            (1.979,.157,.04,.018,.016)],fold)
+    m.sphere(.155,1.976,.043,.02,robe)
+    for x in (.147,.162):
+        m.sphere(x,1.98,.061,.003,GOLD,4,3)
+    for i in range(7):
+        y = 1.933+i*.005
+        m.tri((.17,y,.047),(.257+i*.004,y+.016,.001),(.17,y+.016,.044),shade(fold,1-.06*i))
     return m
 
 
