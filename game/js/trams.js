@@ -125,7 +125,10 @@ const Trams = (() => {
       }
       else if(east>=0&&(north>=0||south>=0)){
         const n=Math.max(north,south),sign=Math.sign(east-n);
-        const a=cum[n]-sign*(north>=0?2.75:1.25),b=cum[east]-sign*(pts[east][0]-7.95);
+        // The southern chord cuts diagonally across the outgoing
+        // northern cab. Hold its westbound queue on the common straight.
+        const eastLimit=north>=0?7.95:8.55;
+        const a=cum[n]-sign*(north>=0?2.75:1.25),b=cum[east]-sign*(pts[east][0]-eastLimit);
         square={arm:north>=0?'north':'south',low:Math.min(a,b),high:Math.max(a,b)};
       }
     }

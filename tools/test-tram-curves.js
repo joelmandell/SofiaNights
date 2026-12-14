@@ -469,6 +469,29 @@ for(const [west] of palace)for(const [,east] of palace){
  }
  assert(sampled>100);
 }
+// Sweep both eastern waiting tracks against the opposite branch.
+// TM55's diagonal entry must stay clear of TM24's outbound rear.
+{
+ const paths=Trams.routes.flatMap(r=>r.paths).filter(p=>['north','south'].includes(p.square?.arm));
+ for(const arm of ['north','south']){
+  const sweep=[];
+  for(const path of paths.filter(p=>p.square.arm!==arm)){
+   const {low,high}=path.square;
+   const dir=Trams.__pointAt(path,low).x<7?1:-1;
+   for(let s=low-2;s<high+2;s+=.02)sweep.push(footprint(Trams.__pointAt(path,s,dir)));
+  }
+  assert(sweep.length>100);
+  for(const path of paths.filter(p=>p.square.arm===arm)){
+   const {low,high}=path.square;
+   const dir=Trams.__pointAt(path,low).x<7?-1:1;
+   for(let i=0;i<=50;i++){
+    const p=footprint(Trams.__pointAt(path,(dir>0?low:high)-dir*i*.02,dir));
+    for(const q of sweep)if(Math.abs(p.x-q.x)<1.6)
+     assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q,.015),'Macedonia '+arm+' approach blocked');
+   }
+  }
+ }
+}
 const macedonia=[];
 for(const route of Trams.routes)for(const path of route.paths){
  const stop=path.stops.find(q=>q.n==='ПЛ. МАКЕДОНИЯ'&&q.x>8);
