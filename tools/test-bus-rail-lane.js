@@ -995,3 +995,32 @@ const graph=Drivers.__roundTest();
  assert.equal(Drivers.tramCrossingRoom(pose(held,-1),.01,d=>pose(held-d,-1),tram),.01);
 }
 `)(require('node:assert/strict'));
+// The first car behind trolleybus 1 must leave the Krakra crossing
+// unclaimed while the coach waits on the far side of the short link.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({shortLinkRoom,')+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='20568936');
+const link=e.b.out.find(q=>q.sourceWayId==='1462612854');
+const exit=link.b.out.find(q=>q.sourceWayId==='541620978');
+const through=exit.b.out.find(q=>q.sourceWayId==='951268898');
+const b=Drivers.buses.find(b=>b.r.id==='1:shape:5rnulw');
+Object.assign(b,{s:127.97796332879865,bay:0,dir:1,retired:false});
+const kind='semi',body=VehicleGeometry.size(kind).l,remain=body+.16;
+const c={kind,e,next:link,routeEdges:[link,exit,through],lane:0,off:g.laneOffset(e,0,kind).off,
+ s:e.len-remain,v:.68,speed:.58,distance:0,stuck:0};
+Drivers.fleet.splice(0,Drivers.fleet.length,c);
+Drivers.buses.splice(0,Drivers.buses.length,b);
+Drivers.__indexVehicles();
+const scene={networkTrams:[],nearPeds:()=>[]};
+const admit=t=>g.shortLinkRoom(c,remain,body,t,scene,Infinity,.05);
+const light=link.b.signal;
+const green=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(light,link.dx,link.dy,i).green&&
+ Drivers.phase(light,link.dx,link.dy,i+(remain+link.len)/c.v+.35).green);
+assert(Number.isFinite(green));
+assert(admit(green)<1e-6,'truck entered blocked crossing');
+assert(!Drivers.__junctionHeld(c,link.b));
+Drivers.buses.length=0;
+Drivers.__indexVehicles();
+assert.equal(admit(green),Infinity);
+assert(Drivers.__junctionHeld(c,link.b));
+`)(require('node:assert/strict'));

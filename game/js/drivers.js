@@ -751,6 +751,19 @@ const Drivers = (() => {
       }
       far={target,turn,sweep,reach,plan:after?null:car};
     }
+    // At Krakra the short eastbound exit cannot store a queue.
+    // A coach queued at the next signal needs this claim to depart.
+    // Check the receiving lane before entering the curved rail link.
+    if(curve&&exit.sourceWayId==='541620978'){
+      const through=exit.b.out.find(q=>q.sourceWayId==='951268898');
+      const plannedTurn=planned?c.routeEdges[2]:preview.routeEdges?.[1];
+      if(through&&(!plannedTurn||plannedTurn===through)){
+        const incoming={...projected,e:exit,next:through,lane:laneOffset(exit,lane.idx,c.kind).idx};
+        if(!downstreamSpace(exit.b,through.dx,through.dy,body+.22,incoming)){
+          c.waitReason='junction';return Math.max(0,line);
+        }
+      }
+    }
     const movement=vehicleMovement(projected,node);
     if(feeder){
       for(const q of nearbyVehicles(node.x,node.y,1,false)){
