@@ -8677,3 +8677,7 @@ Signal-aware coach clearance and paired stop lines passed coach-turn-room, bus-s
 ### Phase 3 long waits · 06cf7ad
 
 Passed botev-through, tram-headway, tram-berth, botev-bend, junction-exit, junction-strips and coach-turn-room. Controlled Chromium merge sequence and five replay comparisons are in phase-3-results.md. Worst wait on the original three seeds fell from 225.4 to 102.9 seconds. Additional seed 42 still reaches 362 seconds and has sustained TM32 overlap. Phase 3 open.
+
+### Phase 3 Pirotska tram clearance
+
+Seed 42, 480 seconds with calendar enabled, dist/queue28/prod vs dist/queue29/b. Checking trucks ahead on the Pirotska merge removed 217 TM32 overlap samples. Car/tram 263 → 46, car/car 93 → 101, car/bus 31 → 30, exits 4301 → 4310. The citywide trial gave the same totals so retained the local rule. Junction-exit and tram-headway passed on the trial condition before readability cleanup. No visual or device verification of this change yet. Investigate the 362-second Evlogi queue and remaining contacts. Phase 3 remains open.

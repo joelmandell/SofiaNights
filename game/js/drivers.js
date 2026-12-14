@@ -4433,8 +4433,12 @@ const Drivers = (() => {
       // the car's own .06 rail exclusion so the leader can pull away.
       if(q.kind!=='bus'){
         const e=q.actor.e;
-        if(!e||e.lanes!==1||(!e.sharedTrack&&(e.one||e.len<2))||alignment<.98||
+        // The Pirotska turnback shares a lane even on the two-lane
+        // approach. The footprint sweep excludes adjacent traffic.
+        if(!e||alignment<.98||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)continue;
+        const shared=e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
+        if(!shared&&!pirotskaApproach(e,q.actor.next))continue;
         const gap=.085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);

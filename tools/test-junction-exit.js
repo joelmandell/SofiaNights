@@ -1110,3 +1110,21 @@ for(let i=0;i<=120;i++){
  last=p;
 }
 `)(assert);
+
+// A semi can wait upstream of the Pirotska merge on a two-lane road.
+// TM32 shares its lane until the turnback.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const e=Drivers.__roundTest().edges.find(q=>q.sourceWayId==='672924369');
+const truck={id:'semi',kind:'semi',e,next:e.b.out.find(q=>q.sourceWayId==='1302311014')};
+const p={x:9.778473,y:11.869323,ang:1.788911};
+Drivers.__moveIndexedVehicle(truck,truck.kind,p);
+const pose=d=>({x:9.82739+Math.cos(1.788034)*d,y:11.15713+Math.sin(1.788034)*d,ang:1.788034});
+const tram={};
+const room=Drivers.tramCrossingRoom(pose(-.6),.7,d=>pose(d-.6),tram);
+assert(room>0&&room<.6);
+assert.equal(tram.yieldingTo,truck.id);
+assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(room-.6),truck.kind,p,.06));
+Drivers.__moveIndexedVehicle(truck,truck.kind,pose(1.5));
+assert.equal(Drivers.tramCrossingRoom(pose(-.6),.7,d=>pose(d-.6),tram),.7);
+`)(assert);
