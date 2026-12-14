@@ -2179,3 +2179,15 @@ Calendar seeds 0/1/5170 over 480 seconds recorded 9/4/9 tram–tram contact samp
 ### Market Hall split and Dondukov westbound merge
 
 Eight-minute calendar replays for seeds 0/1/5170 reduced total contact samples from 430 to 419. The revised branch reservations cleared all 22 sampled tram–tram contacts. Bus pairs fell to three, all in seed 1. Car–tram contacts increased by eight and car–bus contacts by eight. Junction clearances were 4527/4228/4098, down 56 overall. Tram travel fell to 4164.2/4169.7/4164.8 tiles. The Dondukov test sweeps both incoming lane choices from the merge through three single-lane segments. The separate simultaneous freight test remains unchanged.
+
+### Tsar Osvoboditel signal at (78.20, 58.25) · beta 27 source
+
+Run `node tools/audit-osvoboditel-clearance.js`. This sweeps 221 positions per fitted coach route at 0.01-tile intervals (±1.1 tiles around the junction). It tests six stationary road bodies on the inside approach from way 220886123 toward 431859930, with 0.012 tile clearance. Counts are potential geometric conflicts across 1,326 pose pairs per row, independent of timing. Route 94 continues onto its return path.
+
+| Route | Current | Stop 0.38 tile before node plus half-length | Same stop on 0.37 outer offset |
+|---|---:|---:|---:|
+| 94 | 658 | 636 | 0 |
+| 204 | 443 | 37 | 0 |
+| 280 | 374 | 0 | 0 |
+
+The outer trial (dist/coach27/m) moved all reverse lanes of 220886123 to that offset, sharing longitudinal spacing, with the longer stop only on the indicated continuation. Three calendar replays (480 seconds each, seeds 0, 1, 5170) eliminated all ten original samples at this approach. Across the network car/bus samples fell from 94 to 83 but overall samples rose from 385 to 417 and junction exits fell from 12,900 to 12,882. Seed 0 now included repeated tram encounters on Botev around Pirotska. Rejected for production. A follow-up should reserve the shared coach path before entry and release after actual passage instead of permanently reducing usable lanes.
