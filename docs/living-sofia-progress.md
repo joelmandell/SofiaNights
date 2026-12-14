@@ -8681,3 +8681,7 @@ Passed botev-through, tram-headway, tram-berth, botev-bend, junction-exit, junct
 ### Phase 3 Pirotska tram clearance
 
 Seed 42, 480 seconds with calendar enabled, dist/queue28/prod vs dist/queue29/b. Checking trucks ahead on the Pirotska merge removed 217 TM32 overlap samples. Car/tram 263 → 46, car/car 93 → 101, car/bus 31 → 30, exits 4301 → 4310. The citywide trial gave the same totals so retained the local rule. Junction-exit and tram-headway passed on the trial condition before readability cleanup. No visual or device verification of this change yet. Investigate the 362-second Evlogi queue and remaining contacts. Phase 3 remains open.
+
+### Phase 3 Evlogi turns · ffc7b5d
+
+Junction-strips and junction-exit passed. Chromium staged sequence and five replay comparisons in phase-3-results.md. Cleared the 362-second Evlogi queue. Resolve seed 42 contact increase, route 94 and 271.4-second hold on 288281160 before phase completion.
