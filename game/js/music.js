@@ -207,8 +207,7 @@ const Music = {
 
   crossfade(ms) {
     clearInterval(this.fadeTimer);
-    const steps = Math.max(1, Math.round(ms / 80));
-    let i = 0;
+    const start = performance.now();
     const from = this.slots[1 - this.active], to = this.slots[this.active];
     const from0 = from.gain;
     if (ms === 0) {
@@ -217,15 +216,16 @@ const Music = {
       return;
     }
     this.fadeTimer = setInterval(() => {
-      i++;
-      const k = i / steps;
+      // Shader compilation or a busy UI can delay timer callbacks. Advance
+      // with elapsed time so a fade doesn't outlast its outgoing cue.
+      const k = Math.min(1, (performance.now() - start) / ms);
       to.gain = Math.min(1, k);
       from.gain = Math.max(0, from0 * (1 - k));
       if (this.on) {
         to.el.volume = to.gain * this.volume;
         from.el.volume = from.gain * this.volume;
       }
-      if (i >= steps) {
+      if (k >= 1) {
         clearInterval(this.fadeTimer);
         this.fadeTimer = null;
         try { from.el.pause(); } catch (e) { }

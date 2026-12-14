@@ -5,7 +5,8 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[1]
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
-    page = browser.new_page()
+    page = browser.new_page(viewport={'width':480, 'height':380})
+    page.set_default_timeout(90000)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('https://**/*', lambda route: route.abort())
