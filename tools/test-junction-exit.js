@@ -491,15 +491,20 @@ for(let i=0;i<420;i++){
 assert(cleared&&bus.s>28.8,'both approaches must clear');
 `)(assert);
 
-// On the short feeder a van used to queue inside a waiting semi.
-new Function('assert',prefix+code+`
+// Both short Parensov feeders end inside the boulevard's through lanes.
+for(const [approach,last,lane] of [[503016700,1340857572,0],[280465080,1340857571,0],[280465080,1340857571,1]]){
+new Function('assert','approach','last','lane',prefix+code+`
 Drivers.update(.001,null);Drivers.__pauseAdmission();
 const {edges,laneOffset}=Drivers.__roundTest();
 const edge=id=>edges.find(e=>e.sourceWayId===String(id)&&e.direction==='forward');
-const e=edge(503016700),link=edge(1340857572),out=link.b.out.find(e=>e.direction==='reverse');
+const e=edge(approach),link=edge(last),out=link.b.out.find(e=>e.direction==='reverse');
+for(const arm of link.b.incoming.filter(a=>!a.one)){
+ const van=VehicleGeometry.size("van");
+ assert(Drivers.__roundTest().entryStopLine(arm,null,van.l)>=van.l+.37);
+}
 const c=Drivers.fleet[0],blocker={distance:0};
 Drivers.fleet.splice(1);Drivers.buses.length=0;
-Object.assign(c,{kind:'van',e,next:link,s:e.len-.65,v:.6,speed:.6,lane:0,off:laneOffset(e,0,'van').off,
+Object.assign(c,{kind:'van',e,next:link,s:e.len-.65,v:.6,speed:.6,lane,off:laneOffset(e,lane,'van').off,
  chosen:true,prev:null,routeEdges:[link,out],goal:out.b});
 Drivers.__indexVehicles();
 assert(Drivers.__claimJunction(blocker,link.b,1));
@@ -514,7 +519,8 @@ for(let i=0;i<130;i++){
  if(c.e===link)assert(Drivers.__junctionHeld(c,link.b));
 }
 assert(c.e===out);
-`)(assert)
+`)(assert,approach,last,lane);
+}
 
 // The oldest queue at the rail terminal may have a van at its head.
 new Function('assert',prefix+code+`

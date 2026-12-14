@@ -388,6 +388,9 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // At Parensov a queue on either boulevard approach can block
+    // the opposite feeder's turning sweep even after releasing its claim.
+    if(e.b.x===53.85&&e.b.y===66.55&&!e.one)return body+.37;
     // Tsar Osvoboditel crosses at a skew. Northbound trucks need
     // additional clearance for the outer westbound lane.
     if(body>=.3&&e.b.x===68.66&&e.b.y===47.38)return body+(e.dy<-.95 ? .80 : .55);
@@ -516,9 +519,10 @@ const Drivers = (() => {
     const serdika=e.sourceWayId==='1198210004'&&link?.sourceWayId==='457343665'&&body>=.20;
     const terminal=terminalSignalTurn(e,link)||splitRailEntry(e,link)||serdika;
     if(!link?.b||c.parking)return room;
-    // At the unsignalled terminal feeder the entire last segment
+    // On both Parensov approaches the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
-    const feeder=e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572'&&
+    const feeder=((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
+      (e.sourceWayId==='280465080'&&link.sourceWayId==='1340857571'))&&
       link.b.junction&&!link.b.signal;
     if(!link.b.signal&&!feeder){
       // A lane split immediately beyond a merge can leave too little
