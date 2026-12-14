@@ -1128,3 +1128,62 @@ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(room-.6),truck.kind
 Drivers.__moveIndexedVehicle(truck,truck.kind,pose(1.5));
 assert.equal(Drivers.tramCrossingRoom(pose(-.6),.7,d=>pose(d-.6),tram),.7);
 `)(assert);
+
+// A Botev trailer cannot wait on the 0.485-tile connector. Keep it
+// behind the first line until it owns the merge as well.
+for(const prolonged of [false,true])new Function('assert','prolonged',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(q=>q.sourceWayId===String(id));
+const e=edge(668557311),next=edge(672999662),exit=edge(672925847),kind='semi',lane=0;
+const line=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+const {off}=g.laneOffset(e,lane,kind);
+for(const actor of [...Drivers.fleet,...Drivers.buses])Drivers.__releaseJunction(actor);
+const truck={...Drivers.fleet.find(c=>c.kind===kind),kind,e,next,chosen:true,prev:null,off,lane,s:line,
+ speed:.4,v:.74,junctions:new Set(),parking:null,routeEdges:null,goal:{x:exit.b.x,y:exit.b.y},retryRouteAt:0,routeMisses:0};
+Drivers.fleet.splice(0,Drivers.fleet.length,truck);Drivers.buses.length=0;
+Drivers.__indexVehicles();
+const vt=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(e.b.signal,e.dx,e.dy,i).green);
+const scene={g:{vt},networkTrams:[],nearPeds:()=>[]};
+const blocker={};
+assert(Drivers.__claimJunction(blocker,e.b));
+Drivers.update(.05,scene);
+assert.equal(truck.s,line);
+assert(!Drivers.__junctionHeld(truck,next.b),'leaked merge after denied entry');
+if(prolonged){
+ for(let i=0;i<1000&&truck.next===next;i++){
+  Drivers.__claimJunction(blocker,e.b);
+  scene.g.vt+=.05;
+  Drivers.update(.05,scene);
+  assert.equal(truck.s,line);
+  assert(!Drivers.__junctionHeld(truck,next.b));
+ }
+ assert(truck.next!==next&&g.legalTurn(e,truck.next,kind),'no legal alternative after two missed cycles');
+ Drivers.__releaseJunction(blocker);
+ for(let i=0;i<500&&truck.e===e;i++){
+  scene.g.vt+=.05;
+  Drivers.update(.05,scene);
+ }
+ assert(truck.e!==e&&!truck.retiring);
+ return;
+}
+Drivers.__releaseJunction(blocker);
+Drivers.update(.05,scene);
+assert(Drivers.__junctionHeld(truck,e.b),'truck never entered');
+assert(Drivers.__junctionHeld(truck,next.b),'entered without securing merge');
+let stopped=false;
+const path=Trams.__fleet().find(t=>t.id==='tram:sim:TM32:1:0').path;
+const {origin,sign}=path.botev;
+for(let i=0;i<150;i++){
+ const pose=d=>{
+  const p=Trams.__pointAt(path,origin+sign*(2+i*.04+d),sign);
+  return {...p,ang:Math.atan2(p.dy*sign,p.dx*sign)};
+ };
+ if(Drivers.tramCrossingRoom(pose(0),.04,pose)===0){stopped=true;break;}
+}
+assert(stopped,'tram ignored the truck reservation');
+for(let i=0;i<500&&truck.e!==exit;i++){
+ scene.g.vt+=.05;
+ Drivers.update(.05,scene);
+}
+assert.equal(truck.e.id,exit.id);
+`)(assert,prolonged);

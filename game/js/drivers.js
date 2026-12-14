@@ -646,11 +646,39 @@ const Drivers = (() => {
   // The short approach between these two junctions cannot store
   // a waiting semi clear of the straight queue or its turning path.
   function blockedTrailerMerge(c,byEdge){
-    if(c.kind!=='semi'||c.e.sourceWayId!=='668557311'||c.next?.sourceWayId!=='672999662')return false;
+    if(!trailerMerge(c))return false;
     const merge=c.next.b,straight=merge.incoming.find(e=>e.sourceWayId==='1167966916');
     const exit=merge.out.find(e=>e.sourceWayId==='672925847');
     if(!straight||!exit)return false;
     return !!byEdge.get(exit)?.length||(byEdge.get(straight)||[]).some(q=>straight.len-q.s<1);
+  }
+  // The turning trailer spans both Botev junctions. Secure the merge
+  // before committing the tractor to the rail crossing.
+  function reserveTrailerMerge(c,remain,body,R){
+    const link=c.next,node=link.b;
+    const planned=c.routeEdges?.[0]===link&&c.routeEdges[1];
+    // Plan once even if the tram has to finish a platform dwell.
+    // Keep the intended turn for retries without occupying either box.
+    const preview=planned?null:{...c,e:link,next:null,chosen:false,routeEdges:null};
+    const exit=planned||nextEdge(preview);
+    if(!exit||!legalTurn(link,exit,c.kind))return false;
+    if(!planned){
+      c.routeEdges=[link,...(preview.routeEdges?.[0]===exit?preview.routeEdges:[exit])];
+      c.goal=preview.goal;c.trip=preview.trip;c.choice=preview.choice;
+      c.routeMisses=preview.routeMisses;c.retryRouteAt=preview.retryRouteAt;
+    }
+    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c)||
+       !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
+       junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R))return false;
+    const lane=laneOffset(link,c.lane,c.kind);
+    const turn=vehicleMovement({...c,e:link,next:exit,prev:c.e,prevOff:c.off,lane:lane.idx,off:lane.off,s:0},node);
+    const movement={...turn,railTurn:true,railApproach:true};
+    if(tramConflictsMovement(node,movement,R)||
+       !claimJunction(c,node,remain+link.len+body+.22,movement))return false;
+    return true;
+  }
+  function trailerMerge(c){
+    return c.kind==='semi'&&c.e.sourceWayId==='668557311'&&c.next?.sourceWayId==='672999662';
   }
   // Stop before the tram starts turning across the outer lane. Both
   // signal admission and rail clearance must use the same waiting pose.
@@ -3014,8 +3042,10 @@ const Drivers = (() => {
            !(c.junctions?.has(junctionId(e.b))&&(terminalSignalTurn(e,c.next)||splitRailEntry(e,c.next)))&&
            lineRoom<=c.v*step&&(blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
+           (trailerMerge(c)&&!reserveTrailerMerge(c,remain,body,R))||
            (pirotskaApproach(e,c.next)&&!reserveSpur(c,remain,body,t,R))||
            !reserveVehicleCrossing(c,e.b,remain,body,R))){
+          if(trailerMerge(c))releaseJunction(c,junctionId(c.next.b));
           if(pirotskaApproach(e,c.next)){
             const link=c.next.sourceWayId==='1041804302'?c.next.b.out[0]:c.next;
             if(link?.b.out.length===1)releaseJunction(c,junctionId(link.b.out[0].b));
@@ -3110,6 +3140,10 @@ const Drivers = (() => {
           const lane=laneOffset(c.e,c.lane,c.kind);c.off=lane.off;c.lane=lane.idx;
           c.chosen=false;c.next=null;c.turn=0;
           if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);
+        }else if(c.stuck>=2*SIGNAL_CYCLE&&c.waitReason==='junction'&&trailerMerge(c)){
+          // Still behind the first line after two missed cycles. Only
+          // change intent here. The next update checks the new crossing.
+          tryDetour(c,byEdge);
         }else if(c.stuck>=6*SIGNAL_CYCLE&&c.waitReason==='junction'&&
                  e.sourceWayId==='280990334'&&c.next?.sourceWayId==='544150315'){
           // Evlogi left turn blocked across successive greens. Stay
