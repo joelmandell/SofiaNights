@@ -784,3 +784,48 @@ for(const id of ['422219428','157756032']){
  }
 }
 `)(require('node:assert/strict'));
+
+// An inbound coach at the end of the short service still occupies
+// its carriageway while trolleybuses pass in the opposing direction.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const routes=Drivers.__busRoutes();
+const opposite=[];
+for(const r of routes){
+ const k=r.pts.findIndex(([x,y],i)=>i>0&&x>r.pts[i-1][0]&&Math.hypot(x-60.69,y-58.98)<.3);
+ if(k<0||r.kind!=='trolleybus')continue;
+ for(let i=-50;i<=170;i++){
+  const p=Drivers.placeBus({r,kind:r.kind,s:r.cum[k]+i*.02,bay:0});
+  if(Math.cos(p.ang+.842)>.98)opposite.push(p);
+ }
+}
+assert(opposite.length>100);
+for(const num of ['84','183']){
+ const r=routes.find(r=>r.num===num&&r.pts[0][0]===60.69).returnPath;
+ for(let i=0;i<126;i++){
+  const p=Drivers.placeBus({r,kind:r.kind,s:r.len-i*.02,bay:0});
+  assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+  for(const q of opposite)if(Math.abs(p.x-q.x)<1)
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,'trolleybus',q,.01),'terminal conflict '+num+' at '+i);
+ }
+}
+`)(require('node:assert/strict'));
+
+// A turning line 9 must clear every westbound queue at red.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const events=Drivers.__busRoutes().flatMap(r=>Drivers.__busJunctionEvents(r)
+ .filter(e=>e.node.x===32.06&&e.node.y===67.51).map(e=>({r,e})));
+const turn=events.find(({r,e})=>r.num==='9'&&e.dy>.95);
+const west=events.filter(({e})=>e.dx<-.95);
+assert(turn&&west.some(({r})=>r.num==='2'));
+for(const {r,e} of west){
+ const s=e.s-VehicleGeometry.size(r.kind).l-Math.max(.045,e.setback||0);
+ const p=Drivers.placeBus({r,kind:r.kind,s,bay:0});
+ assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+ for(let i=-100;i<=100;i++){
+  const q=Drivers.placeBus({r:turn.r,kind:turn.r.kind,s:turn.e.s+i*.01,bay:0});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,turn.r.kind,q,.025),'line 9 clips '+r.id);
+ }
+}
+`)(require('node:assert/strict'));

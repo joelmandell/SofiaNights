@@ -3606,6 +3606,9 @@ const Drivers = (() => {
     // Keep diagonal queues clear of northbound returns and line 94.
     for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dx<-.9)
       e.setback=Math.max(e.setback||0,.43);
+    // Line 9 swings across the westbound queue on its right turn.
+    for(const e of events)if(e.sig?.x===32.06&&e.sig.y===67.51&&e.dx<-.95)
+      e.setback=Math.max(e.setback||0,.28);
     // Westbound coaches wait outside the northbound trolleybus sweep
     // at the Opera, including its rear axle on the split approach.
     for(const e of events)if(e.sig?.x===70.04&&e.sig.y===22.48&&e.dx<-.98)
@@ -4748,6 +4751,12 @@ const Drivers = (() => {
         if(VehicleGeometry.roadClear('bus',x-bend.dy*(LANE*.5+shift),y+bend.dx*(LANE*.5+shift),Math.atan2(bend.dy,bend.dx)))
           offsets[i]=Math.max(offsets[i],shift);
       }
+      // The short airport services terminate on the shared boulevard.
+      // Keep the inbound cab on its side during the terminal layover.
+      const last=path.pts.length-1,tip=path.pts[last];
+      const inbound=tip[0]===60.69&&tip[1]===58.98&&path.pts[last-1][0]>tip[0];
+      if(inbound)for(let i=last;i>0&&path.len-path.cum[i]<2.5;i--)
+        offsets[i]=Math.max(offsets[i],.14);
       for(let i=1;i<offsets.length;i++)offsets[i]=Math.min(offsets[i],offsets[i-1]+.2*(path.cum[i]-path.cum[i-1]));
       for(let i=offsets.length-2;i>=0;i--)offsets[i]=Math.min(offsets[i],offsets[i+1]+.2*(path.cum[i+1]-path.cum[i]));
       // Trolleybuses approaching Skobelev share a one-way carriageway
