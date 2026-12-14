@@ -565,7 +565,7 @@ const SofiaActorAssets=(()=>{
    ranges:g.ranges.map(r=>({startVertex:r.startVertex,vertexCount:r.vertexCount}))
   })):null;
   const wheelRuns=wheelGroups?wheelGroups.flatMap((g,gi)=>g.ranges.map(r=>({startVertex:r.startVertex,endVertex:r.startVertex+r.vertexCount,group:gi}))).sort((a,b)=>a.startVertex-b.startVertex):null;
-  return {vertices:v,triangles:m.tris,wheelGroups,wheelRuns,wheelRangeStatus:m.wheelRangeStatus||'static-profile',wheelMetadataSha256:m.wheelGroups?.metadataSha256||null};
+  return {vertices:v,triangles:m.tris,authoredSize:m.size.slice(),wheelGroups,wheelRuns,wheelRangeStatus:m.wheelRangeStatus||'static-profile',wheelMetadataSha256:m.wheelGroups?.metadataSha256||null};
  }
  function wheelPose(model,distanceTiles,height,length,poses=null){
   if(!model?.wheelRuns?.length)return null;

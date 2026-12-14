@@ -3965,11 +3965,6 @@ const Sofia3D = (() => {
     }
   }
 
-  function wheelAngle(obj) {
-    const travelled=Number.isFinite(obj.distance)?obj.distance:(Number(obj.s)||0);
-    return (travelled/.085)%(Math.PI*2);
-  }
-
   /* A car body is not a crate with a lid: the cabin is narrower than the
      body, it starts behind the bonnet and ends before the boot, and the
      windscreen rakes back. Built in the car's own frame — `u` along the road,
@@ -4121,8 +4116,54 @@ const Sofia3D = (() => {
     return true;
   }
 
-  function streetCar(car,kind,px,pz,ux,uz,base,tint,actor,lit){
-    const model=StreetCars.geometry(car,kind),angle=-(actor.distance||0)/model.r;
+  // Fit small coachwork pieces to the authored box van and truck meshes.
+  // Nominal lengths are the lengths in the Blender vehicle catalogue.
+  function freightTrim(F,kind,profile,L,W,H,base,lit){
+    const truck=kind==='semi';
+    const steel=rgb('#979da2'),black=rgb('#191f24'),glass=[.10,.145,.17],lens=rgb('#eff9ff'),amber=rgb('#e79a31');
+    const box=(u0,u1,v0,v1,y0,y1,c,em=0)=>carBox(F,u0*L,u1*L,v0*W,v1*W,base+y0*H,base+y1*H,c,em);
+    const grille=truck?.391:.416;
+    box(.987,1.005,-.51,.51,grille-.101,grille+.075,black);
+    for(let i=0;i<4;i++){
+      const y=grille-.085+.042*i;
+      box(1.005,1.01,-.475,.475,y,y+.009,steel);
+    }
+    const cargoEnd=truck?({'box-truck':.363,'regional-truck':.29,'high-cab-truck':.35,'compact-cab-truck':.305}[profile]??.30):.215;
+    const windows=profile==='minibus'||profile==='crew-van';
+    const side=truck?.895:.921;
+    const mirror=truck?.938:.785;
+    for(const s of [-1,1]){
+      const flank=(x,z,a,b,h,k,c,em)=>box(x,z,s*a,s*b,h,k,c,em);
+      flank(.984,1.007,.542,.827,grille-.076,grille+.015,black);
+      flank(1.007,1.01,.57,.79,grille-.045,grille+.005,lens,lit?1:.04);
+      flank(mirror-.013,mirror+.014,side-.067,side+.067,.651,.68,black);
+      flank(mirror-.021,mirror+.018,side+.035,.998,.638,.772,black);
+      flank(mirror-.026,mirror-.021,side+.043,.987,.651,.759,glass);
+      // Cab shut line, door pull and sill step.
+      const door=truck?.658:.406;
+      flank(door,door+.009,side-.011,side+.011,.36,.867,black);
+      flank(door+.026,door+.097,side-.011,side+.022,.534,.551,black);
+      flank(door,truck?.861:.67,side-.05,side+.021,.293,.311,steel);
+      // Sliding door runner, rear hinges, marker lights and upper seam.
+      const rail=truck?.31:.404;
+      flank(-.952,cargoEnd,side-.018,side+.017,rail,rail+.019,steel);
+      flank(-.941,cargoEnd,side-.02,side+.014,.917,.927,steel);
+      for(let i=0;i<3;i++){
+        const x=-.854+(cargoEnd+.78)*i/2;
+        flank(x,x+.05,side+.016,side+.022,rail,rail+.021,amber,lit?.55:0);
+      }
+      for(let i=0;i<4;i++){
+        const x=cargoEnd-(cargoEnd+.92)*i/4;
+        if(!truck&&windows&&(i===0||profile==='minibus'))flank(x-.259,x-.012,side-.009,side+.021,.591,.876,glass);
+        else flank(x-.007,x,side-.009,side+.012,rail+.019,.913,steel);
+      }
+      flank(-1.005,-.99,.64,.785,.328,truck?.423:.751,black);
+      flank(-1.008,-1.005,.667,.759,.343,truck?.41:.732,rgb('#9d2125'),lit?.51:0);
+    }
+    box(-1.001,-.991,-.009,.009,.331,.909,black);
+  }
+  function streetCar(car,kind,px,pz,ux,uz,base,tint,actor,lit,distant){
+    const model=StreetCars.geometry(car,kind,distant),angle=-(actor.distance||0)/model.r;
     const co=Math.cos(angle),si=Math.sin(angle);
     function draw(a,axle=0,side=0){
       for(let i=0;i<a.length;i+=10){
@@ -4133,7 +4174,7 @@ const Sofia3D = (() => {
           nx=co*n-si*ny;ny=si*n+co*ny;nz*=side;
         }
         const paint=a[i+6]<0,k=-a[i+6],tag=a[i+9];
-        const em=tag===1?(lit?1:.08):tag===2?(actor.braking?1.8:lit?.69:0):
+        const em=tag===1?(lit?1:.08):tag===2?(actor.braking?1.8:lit?.69:0):tag===5?(lit?.57:0):
           tag>=3&&actor.blink>.5&&actor.turn&&(actor.turn>0?3:4)===tag?1.5:paint?-.72:0;
         out.push(px+ux*x-uz*z,base+y,pz+uz*x+ux*z,ux*nx-uz*nz,ny,uz*nx+ux*nz,
           paint?k*tint[0]:a[i+6],paint?k*tint[1]:a[i+7],paint?k*tint[2]:a[i+8],em);
@@ -4141,23 +4182,26 @@ const Sofia3D = (() => {
     }
     draw(model.body);
     for(const axle of model.axles)for(const side of [-1,1])draw(model.tyres,axle,side);
-    lastTraffic.streetCars=(lastTraffic.streetCars||0)+1;
+    if(distant)lastTraffic.distantCars=(lastTraffic.distantCars||0)+1;
+    else lastTraffic.streetCars=(lastTraffic.streetCars||0)+1;
     lastTraffic.streetCarTriangles=(lastTraffic.streetCarTriangles||0)+(model.body.length+4*model.tyres.length)/30;
   }
   function carBody(px,pz,ux,uz,kind,paint,travel,allowImport=false){
-    const start=out.length,ds=decalV.length;
-    // Keep semi wheels on the asphalt surface (y=.030).
-    const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),L=dim.l,W=dim.w,H=dim.h,base=kind==='semi'?.030:.038;
-    const col=rgb(paint||'#b9bfc4'),glass=rgb('#263743'),dark=rgb('#24282b'),hub=rgb('#a4a9ad');
-    const commercial=kind==='van'||kind==='semi',truck=kind==='semi',lit=sun.night>.25;
-    if(allowImport&&travel&&firstPerson()&&(kind==='sedan'||kind==='hatch')){
-      const car=StreetCars.choose(kind,travel.id);
-      streetCar(car,kind,px,pz,ux,uz,base,col,travel,lit);
+    const F=carFrame(px,pz,ux,uz),dim=VehicleGeometry.size(kind),base=.030;
+    const col=rgb(paint||'#b9bfc4');
+    const commercial=kind==='van'||kind==='semi',lit=sun.night>.25;
+    const service=kind==='taxi'||kind==='police';
+    const passenger=service||kind==='sedan'||kind==='hatch';
+    const drawPassenger=distant=>{
+      const actor=travel||{};
+      const tint=kind==='taxi'?rgb('#f6b917'):kind==='police'?rgb('#eef1f3'):col;
+      streetCar(StreetCars.choose(kind,actor.id),kind,px,pz,ux,uz,base,tint,actor,lit,distant);
+    };
+    if(passenger&&(service||firstPerson()||!allowImport)){
+      drawPassenger(!allowImport);
       return;
     }
     const profile=SofiaVehicles.variant(kind,travel?.variant);
-    const belt=base+profile.belt,roof=base+H*profile.height;
-    const distance=Math.hypot(px-cam.tx,pz-cam.tz),near=distance<Math.max(14,cam.dist*.7);
     let imported=allowImport?SofiaActorAssets.registry.vehicle(kind,profile.id):null;
     if(!imported&&allowImport){
       const first=SofiaVehicles.profiles[kind]?.[0]?.id;
@@ -4165,9 +4209,13 @@ const Sofia3D = (() => {
     }
     if(canImport(imported)){
       const actorId=travel?.id||'',travelled=Number.isFinite(travel?.distance)?travel.distance:0;
-      const a=imported.vertices,h=H*profile.height*WorldScale.vehicleHeightFactor(kind),
+      // Normalized GLBs lose the original aspect ratio. Fit all three
+      // dimensions together to avoid tall cabins and elliptical wheels.
+      const [width,height,length]=imported.authoredSize;
+      const scale=Math.min(dim.l*2/(length*1.026),dim.w*2/(width*1.022));
+      const a=imported.vertices,h=height*scale,L=length*scale*.5,W=width*scale*.5,
         runs=wheelPoseFor(kind,profile.id,actorId,imported,travelled,h,L);
-      const tint=kind==='sedan'||kind==='hatch'||kind==='van'?rgb(paint||'#b9bfc4'):null;
+      const tint=rgb(paint||'#b9bfc4');
       const vertexCount=a.length/10;let v=0,ri=0,run=runs[0];
       while(v<vertexCount){
         if(run&&v===run.startVertex){
@@ -4189,58 +4237,67 @@ const Sofia3D = (() => {
             const i=v*10,x=a[i]*W,y=a[i+1]*h,z=a[i+2]*L,nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L,n=Math.hypot(nx,ny,nz)||1;
             let cr=a[i+6],cg=a[i+7],cb=a[i+8];
             // Preserve chrome, number plates, lamps and alloy wheels.
-            if(tint&&Math.abs(cr-.80)<.001&&Math.abs(cg-.81)<.001&&Math.abs(cb-.83)<.001){
+            const panel=Math.abs(cr-.80)<.001&&Math.abs(cg-.81)<.001&&Math.abs(cb-.83)<.001;
+            if(panel){
               cr=lerp(cr,tint[0],.92);cg=lerp(cg,tint[1],.92);cb=lerp(cb,tint[2],.92);
             }
-            out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,cr,cg,cb,a[i+9]*(lit?1:0));
+            out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,cr,cg,cb,panel?-.72:a[i+9]*(lit?1:0));
           }
         }
       }
       noteImported(kind,imported);
-      // Imported geometry already uses the world height factor. Apply the
-      // same transform only to the procedural lights added on top of it.
-      const signalStart=out.length;
-      vehicleSignals(F,L,W,belt,travel,lit);
-      elevateVehicle(signalStart,decalV.length,WorldScale.vehicleHeightFactor(kind),base);
+      if(commercial)freightTrim(F,kind,profile.id,L,W,h,base,lit);
+      vehicleSignals(F,L,W,base+h*(commercial?.42:.61),travel,lit);
       return;
     }
-    const ring=(l,w,y,b=profile.bevel,c=0)=>vehicleRing(F,l,w,y,b,c);
-    const bottom=ring(L*.95,W*.88,base+.029),shoulder=ring(L,W,belt-.023),top=ring(L*.94,W*.92,belt);
-    vehicleSkin(bottom,shoulder,col);vehicleSkin(shoulder,top,shade(col,1.04));vehicleCap(top,shade(col,1.08));
-    const cabinL=L*profile.cabin,center=L*profile.centre;
-    const low=ring(cabinL,W*.89,belt+.002,profile.bevel,center);
-    const high=ring(cabinL*profile.taper,W*(profile.roofWidth+.03),roof-.015,.22,center-(commercial?0:.012));
-    const cap=ring(cabinL*(profile.taper-.025),W*profile.roofWidth,roof,.22,center-(commercial?0:.012));
-    vehicleSkin(low,high,[col,glass,glass,glass,glass,glass,glass,glass],lit?.08:0);
-    vehicleSkin(high,cap,col);vehicleCap(cap,shade(col,1.08));
-    if(truck)carBox(F,-L*.95,L*.23,-W*.95,W*.95,belt+.006,roof,shade(col,.94));
-    const wr=commercial?.040:.033;
-    for(const a of [-1,1])for(const b of [-1,1]){
-      const u=a*L*profile.axle,v=b*W*.76;
-      if(near)tyreMesh(F,u,v,base+wr,wr,W*.24,dark,hub,travel?wheelAngle(travel):0);
-      else carBox(F,u-wr,u+wr,v-W*.20,v+W*.20,base,base+wr*2,dark);
+    if(passenger){
+      drawPassenger(false);
+      return;
     }
-    const front=lit?rgb('#fff0c6'):rgb('#c4d2d7'),rear=lit?rgb('#ff4939'):rgb('#b62d29');
+    // Freight fallback. Keep a separate trailer, cab, wheel wells and
+    // short nose rather than stretching one glass cabin along the van.
+    const truck=kind==='semi',L=dim.l*.972,W=dim.w*(truck?.827:.934);
+    const H=dim.h*profile.height*(truck?.785:.857);
+    const glass=[.035,.045,.055],dark=rgb('#22272b'),hub=rgb('#acb2b6');
+    const belt=base+H*(truck?.435:.562);
+    const ring=(a,b,w,y,e=.096)=>vehicleRing(F,(b-a)*.5*L,w*W,base+y*H,e,(a+b)*.5*L);
+    const rear=truck?.598:-.984,nose=truck?.985:.931;
+    const low=ring(rear,1,.95,.191),waist=ring(rear,1,.982,truck?.488:.545),seal=ring(rear,nose,.975,.585);
+    const upper=ring(rear+.018,truck?.945:.756,.942,.889),cap=ring(rear+.028,truck?.891:.73,.9,.962);
+    vehicleSkin(low,waist,col);vehicleSkin(waist,seal,shade(col,1.08));
+    vehicleSkin(seal,upper,[col,col,col,glass,col,col,col,col]);
+    vehicleSkin(upper,cap,col);vehicleCap(cap,shade(col,1.08));
+    if(truck){
+      const cargo=ring(-1,.369,.98,.277,.034),top=ring(-1,.369,.98,.974,.034);
+      vehicleSkin(cargo,top,rgb('#d4d7da'));vehicleCap(top,rgb('#e0e2e4'));
+      carBox(F,-L*.965,L*.77,-W*.70,W*.70,base+.029,base+.051,dark);
+    }
+    const wr=H*(truck?.142:.146);
     for(const side of [-1,1]){
-      const a=side*W*.52;
-      carBox(F,L*.90,L*.995,a-W*.24,a+W*.24,belt-.039,belt-.015,front,lit?1.1:0);
-      carBox(F,-L*.995,-L*.90,a-W*.24,a+W*.24,belt-.037,belt-.014,
-        travel&&travel.braking?rgb('#ff2820'):rear,travel&&travel.braking?1.8:lit?.8:0);
-      if(near&&!truck){
-        carBox(F,L*.21,L*.32,side*W-W*.10,side*W+W*.10,belt+.008,belt+.026,shade(col,.9));
-        const y=belt-.012,v=side*W*.94;
-        carBox(F,-L*.04,L*.10,v-.003,v+.003,y-.004,y,hub);
+      const a=side*W*.665;
+      carBox(F,L*.977,L*1.005,a-W*.15,a+W*.15,belt-.023,belt-.009,rgb('#f1eddb'),lit?1:0);
+      carBox(F,-L*1.005,-L*.95,a-W*.112,a+W*.112,belt-.016,belt+.002,rgb('#b62421'),lit?.72:0);
+      const glazing=(x,y,v)=>{
+        const p=F.at(x*L,side*W*v);return [p[0],base+y*H,p[1]];
+      };
+      const normal=[side*F.vx,0,side*F.vz];
+      const from=truck?.645:.393;
+      quad(glazing(from,.61,.981),glazing(truck?.93:.79,.61,.981),glazing(truck?.892:.664,.864,.955),glazing(from,.864,.955),normal,glass);
+      if(profile.id==='minibus'||profile.id==='crew-van'){
+        for(let i=0;i<(profile.id==='minibus'?4:1);i++){
+          const x=.296-i*.304;
+          quad(glazing(x-.275,.61,.981),glazing(x,.61,.981),glazing(x,.864,.955),glazing(x-.275,.864,.955),normal,glass);
+        }
+      }
+      const span=truck?.337:.27;
+      carBox(F,-L*.95,L*span,side*W*.95,side*W*.997,base+H*.336,base+H*.357,hub);
+      for(const axle of truck?[-.866,-.436,.033,.801]:[-.568,.583]){
+        const u=L*axle,v=side*W*.88;
+        tyreMesh(F,u,v,base+wr,wr,W*.157,dark,hub,-(travel?.distance||0)/wr);
       }
     }
-    carBox(F,L*.97,L*1.005,-W*.30,W*.30,base+.037,base+.064,dark);
-    carBox(F,-L*1.005,-L*.98,-W*.23,W*.23,base+.041,base+.055,rgb('#e8e6dd'));
+    carBox(F,L*.982,L*1.008,-W*.448,W*.448,belt-.028,belt,dark);
     vehicleSignals(F,L,W,belt,travel,lit);
-    if(kind==='taxi')carBox(F,-.026,.026,-.021,.021,roof,roof+.017,rgb('#e6c438'));
-    if(kind==='police'){
-      carBox(F,-.024,.024,-.039,0,roof,roof+.016,rgb('#327dd0'),lit?.6:0);
-      carBox(F,-.024,.024,0,.039,roof,roof+.016,rgb('#dc4239'),lit?.6:0);
-    }
-    elevateVehicle(start,ds,WorldScale.vehicleHeightFactor(kind),base);
   }
 
   function vehicleSignals(F,L,W,belt,travel,lit){
@@ -5198,7 +5255,7 @@ const Sofia3D = (() => {
     // Request selected models in camera-priority order. Draw order puts
     // cars before coaches and can consume both asynchronous loader slots.
     for(const {actor,kind} of selected){
-      if(firstPerson()&&(kind==='sedan'||kind==='hatch'))continue;
+      if(kind==='taxi'||kind==='police'||(firstPerson()&&(kind==='sedan'||kind==='hatch')))continue;
       const transit=kind==='bus'||kind==='trolleybus'||kind==='tram';
       const profile=transit?SofiaVehicles.transitProfile(kind,actor.id??actor.num??actor.route??''):
         SofiaVehicles.variant(kind,actor.variant);

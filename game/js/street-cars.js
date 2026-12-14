@@ -6,8 +6,19 @@ const StreetCars=(()=>{
  const cars=StreetCarDimensions.map(([make,name,style,generation,year,length,width,height,wheelbase])=>
   Object.freeze({make,name,style,generation,year,length,width,height,wheelbase}));
  const choices={hatch:cars.filter(c=>'bhcmj'.includes(c.style)),sedan:cars.filter(c=>'dfsrwp'.includes(c.style))};
+ // Distinct immutable identities keep service liveries out of the
+ // ordinary civilian mesh cache even when a donor nameplate is shared.
+ const serviceCars={
+  taxi:['Corolla','V60','Octavia','V50'],
+  police:['3 Series','V70','A4','V60']
+ };
+ for(const [kind,names] of Object.entries(serviceCars)){
+  serviceCars[kind]=names.map(name=>Object.freeze({...cars.find(c=>c.name===name),kind}));
+ }
  function choose(kind,id){
-  const pool=choices[kind];if(!pool)return null;
+  // Driver variants increment by ten for each recurring kind. Selecting
+  // on the actor id avoids confining every taxi to the two estate bodies.
+  const pool=serviceCars[kind]||choices[kind];if(!pool)return null;
   let hash=2166136261;
   for(const ch of String(id))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
   return pool[(hash>>>0)%pool.length];
@@ -50,8 +61,9 @@ const StreetCars=(()=>{
   Civic:[-77,-43,4,46], Accord:[-73,-43,6,40], Jazz:[-96,-77,22,68], 'CR-V':[-95,-79,15,48],
   'HR-V':[-90,-62,10,47], 'ZR-V':[-92,-67,11,47]
  };
- const cache=new Map();
- function build(c,kind){
+ const detailedCache=new Map(),distantCache=new Map();
+ function build(c,kind,distant){
+  const service=kind==='taxi'||kind==='police';
   const {style:s,make,name,year}=c,box=s==='j',sport='pr'.includes(s),long='wsjm'.includes(s);
   const old=year<2000,round=s==='b'||make==='Porsche'||name==='Wrangler'||name==='Jimny'||name==='Niva'||name==='G-Class';
   const dim=VehicleGeometry.size(kind),scale=Math.min(dim.l*2/(1.04*c.length),dim.w*2/(1.09*c.width));
@@ -107,7 +119,7 @@ const StreetCars=(()=>{
    ring(tail+.045,brow-.035,.667,.976,.43),ring(tail+.12,brow-.091,.54,.993,.51),
    ring((tail+brow)*.5-.001,(tail+brow)*.5+.001,.001,1,.6)
   ];
-  const N=128;
+  const N=distant?24:128;
   // Even sampling along the flat sides prevents a single broad quad
   // from swallowing the pillars, door shut lines and wheel arches.
   function section(a,e){
@@ -129,15 +141,17 @@ const StreetCars=(()=>{
    const n=Math.hypot(...f.map((v,k)=>v+g[k]))||1;
    return f.map((v,k)=>(v+g[k])/n);
   }));
-  for(let j=0;j<rows.length-1;j++)for(let i=0;i<N;i++){
+  const layers=distant?[0,2,4,6,9,11,14,16,17]:rows.map((_,i)=>i);
+  for(let layer=0;layer<layers.length-1;layer++)for(let i=0;i<N;i++){
+   const j=layers[layer],next=layers[layer+1];
    const k=(i+1)%N;
-   const side=Math.abs(Math.sin(tau*(i+.5)/N)),pillar=side>.675&&side<.789;
-   const center=Math.abs(Math.cos(tau*(i+.5)/N))<.055;
+   const side=Math.abs(Math.sin(tau*(i+.5)/N)),pillar=distant?side>.76&&side<.81:side>.675&&side<.789;
+   const center=Math.abs(Math.cos(tau*(i+.5)/N))<(distant?.14:.055);
    const rearQuarter=long&&Math.cos(tau*(i+.5)/N)<0&&side>.858&&side<.905;
    const trim=darkRoof||make==='MINI'||roadster;
    const col=j>=14&&trim?black:j>=14&&make==='Tesla'?glass:j===0?black:j===1?shadow:j===10?(trim||box?black:chrome):j>=11&&j<14?
     (pillar?(trim?black:paint):(center&&!twoDoors||rearQuarter)?black:glass):paint;
-   for(const [a,b] of [[j,i],[j+1,i],[j+1,k],[j,i],[j+1,k],[j,k]])vertex(rings[a][b],normals[a][b],col,0);
+   for(const [a,b] of [[j,i],[next,i],[next,k],[j,i],[next,k],[j,k]])vertex(rings[a][b],normals[a][b],col,0);
   }
   // Project lamp lenses onto the same loft as the sheet metal. The front
   // and rear corners have different curvature on every type of body.
@@ -153,7 +167,7 @@ const StreetCars=(()=>{
   }
   function strip(end,z1,z2,y1,y2,h,col,tag=0,push=.006){
    const point=(t,k)=>panel(end,y1+(y2-y1)*t+h*k,z1+(z2-z1)*t,push);
-   const ncols=Math.max(1,Math.ceil(Math.abs(z2-z1)*24)),nrows=Math.ceil(h/.025);
+   const ncols=distant?2:Math.max(1,Math.ceil(Math.abs(z2-z1)*24)),nrows=distant?1:Math.ceil(h/.025);
    for(let j=0;j<nrows;j++)for(let i=0;i<ncols;i++){
     const lo=j/nrows-.5,hi=(j+1)/nrows-.5;
     const a=point(i/ncols,lo),b=point(i/ncols,hi),c=point((i+1)/ncols,hi),d=point((i+1)/ncols,lo);
@@ -185,6 +199,89 @@ const StreetCars=(()=>{
    }
    const t=(y-rows[i][3])/(rows[i+1][3]-rows[i][3]);
    return [x*L,y*H,side*W*(at(rows[i])*(1-t)+at(rows[i+1])*t+offset)];
+  }
+  // Livery patches follow the curvature of the doors. The sign face and
+  // both sides read left to right when viewed from outside the car.
+  if(service){
+   const taxi=kind==='taxi',blue=[.017,.107,.415],white=[.914,.941,.96],reflective=[.88,.944,.176];
+   const barX=(tail+brow)*.42*L;
+   const glyphs={
+    T:[31,4,4,4,4,4,4],A:[14,17,17,31,17,17,17],X:[17,17,10,4,10,17,17],I:[31,4,4,4,4,4,31],
+    П:[31,17,17,17,17,17,17],О:[14,17,17,17,17,17,14],Л:[15,9,9,9,9,9,17],И:[17,17,19,21,25,17,17],
+    Ц:[18,18,18,18,18,31,1],Я:[15,17,17,15,5,9,17]
+   };
+   function label(text,width,height,map,normal,col){
+    const step=width/(text.length*6-1),rise=height/7;
+    for(let i=0;i<text.length;i++)for(let row=0;row<7;row++){
+     const bits=glyphs[text[i]][row];
+     for(let j=0;j<5;j++)if(bits&(16>>j)){
+      const x=(6*i+j)*step-width*.5,y=height*.5-row*rise;
+      let end=j+1;while(end<5&&(bits&(16>>end)))end++;
+      const x1=x+(end-j)*step;
+      quad(map(x,y),map(x1,y),map(x1,y-rise),map(x,y-rise),col,0,normal);
+      j=end-1;
+     }
+    }
+   }
+   for(const side of [-1,1]){
+    const n=[0,0,side];
+    function patch(a,b,y,h,col,offset=.012){
+     const point=(x,d)=>flank(x,y+d,side,offset);
+     quad(point(a,0),point(b,0),point(b,h),point(a,h),col,0,n);
+    }
+    const count=distant?12:28;
+    for(let i=0;i<count;i++){
+     const a=i/count,b=(i+1)/count;
+     if(taxi){
+      const x=a*.86-.43,x1=b*.86-.43;
+      if(distant)patch(x,x1,.408,.061,i%2?black:white);
+      else for(let j=0;j<2;j++)patch(x,x1,.405+.039*j,.039,(i+j)%2?black:white);
+     }else{
+      const x=a*1.12-.56,x1=b*1.12-.56;
+      patch(x,x1,.394,.105,blue);
+      patch(x,x1,.368,.019,reflective);
+     }
+    }
+    if(!distant){
+     if(taxi)label('TAXI',.231,.073,(x,y)=>flank(.145+side*x,.321+y,side,.016),n,black);
+     else label('ПОЛИЦИЯ',.468,.072,(x,y)=>flank(.004+side*x,.446+y,side,.022),n,white);
+    }
+   }
+   if(taxi){
+    block(barX,H*.997,0,.112*L,.022*H,.57*W,black);
+    block(barX,H*1.043,0,.086*L,.081*H,.521*W,[1,.85,.39],5);
+    if(!distant)for(const d of [-1,1])label('TAXI',.412,.056,
+      (x,y)=>[barX+d*.046*L,(1.043+y)*H,-d*x*W],[d,0,0],black);
+   }else{
+    block(barX,H*.994,0,.076*L,.038*H,1.08*W,black);
+    block(barX,H*1.027,0,.092*L,.028*H,1.224*W,chrome);
+    for(const side of [-1,1]){
+     block(barX,H*1.059,side*.388*W,.088*L,.038*H,.448*W,side>0?[.8,.032,.019]:[.017,.25,.91]);
+     if(!distant)for(const d of [-1,1])for(let i=0;i<4;i++){
+      block(barX+d*.045*L,H*1.059,side*(.21+.11*i)*W,.005*L,.014*H,.04*W,white);
+     }
+    }
+    block(barX,H*1.059,0,.089*L,.038*H,.321*W,glass);
+   }
+  }
+  // The far mesh uses the same glass line, wheelbase, service identity
+  // and body proportions. Omit small details below the surface pixel size.
+  if(distant){
+   for(const side of [-1,1]){
+    strip(1,.51*side,.873*side,.441,.48,.068,led,1,.022);
+    strip(-1,.51*side,.873*side,.451,.469,.074,red,2,.022);
+    strip(1,.69*side,.85*side,.384,.395,.035,amber,side===1?3:4,.024);
+    strip(-1,.69*side,.85*side,.394,.405,.035,amber,side===1?3:4,.024);
+   }
+   out=tyres;
+   const wheel=(a,k,w)=>[Math.cos(a)*r*k,Math.sin(a)*r*k,w*W];
+   for(let i=0;i<10;i++){
+    const a=i*tau/10,b=(i+1)*tau/10;
+    quad(wheel(a,1,.769),wheel(b,1,.769),wheel(b,1,1.015),wheel(a,1,1.015),black,0,[Math.cos((a+b)/2),Math.sin((a+b)/2),0]);
+    quad(wheel(a,1,1.015),wheel(b,1,1.015),wheel(b,.61,1.015),wheel(a,.61,1.015),black,0,[0,0,1]);
+    for(const p of [wheel(a,.61,1.015),wheel(b,.61,1.015),wheel(0,0,1.015)])vertex(p,[0,0,1],chrome,0);
+   }
+   return {body:Float32Array.from(body),tyres:Float32Array.from(tyres),axles,r};
   }
   function seam(side,x0,x1,y0,y1,w,col){
    const f=(t,d)=>flank(x0+(x1-x0)*t+d,y0+(y1-y0)*t,side,.006);
@@ -427,14 +524,15 @@ const StreetCars=(()=>{
   }
   return {body:Float32Array.from(body),tyres:Float32Array.from(tyres),axles,r};
  }
- function geometry(car,kind){
+ function geometry(car,kind,distant=false){
+  const cache=distant?distantCache:detailedCache;
   if(cache.has(car)){
    const existing=cache.get(car);
    cache.delete(car);cache.set(car,existing);
    return existing;
   }
-  if(cache.size>=20)cache.delete(cache.keys().next().value);
-  const model=build(car,kind);cache.set(car,model);return model;
+  if(cache.size>=(distant?cars.length+8:20))cache.delete(cache.keys().next().value);
+  const model=build(car,kind,distant);cache.set(car,model);return model;
  }
  return Object.freeze({cars,choose,geometry});
 })();

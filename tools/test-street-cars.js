@@ -42,3 +42,40 @@ for(const kind of ['sedan','hatch']){
 }
 assert.equal(reached.size,277);
 console.log('All 277 vehicle dimension profiles reachable and bounded');
+
+// Both details retain the same livery, body, roof equipment and rolling
+// radius. Exercise the actual repeating spawn cadence, not arbitrary IDs.
+for(const kind of ['taxi','police']){
+ const seen=new Set(),styles=new Set(),d=G.size(kind);
+ for(let i=kind==='taxi'?3:4;i<195;i+=9){
+  const c=S.choose(kind,'car:'+i);
+  if(seen.has(c))continue;
+  seen.add(c);styles.add(c.style);
+  const donor=S.cars.find(x=>x.name===c.name);
+  const near=S.geometry(c,kind),far=S.geometry(c,kind,true);
+  assert.notEqual(c,donor);
+  assert.notEqual(near,S.geometry(donor,'sedan'));
+  assert.equal(near.r,far.r);
+  assert.deepEqual(near.axles,far.axles);
+  assert((far.body.length+4*far.tyres.length)/30<800);
+  const heights=[];
+  for(const {body} of [near,far]){
+   const tags=new Set();
+   let top=0,painted=0;
+   for(let j=0;j<body.length;j+=10){
+    tags.add(body[j+9]);
+    assert(Math.abs(body[j])<=d.l&&Math.abs(body[j+2])<=d.w,c.name);
+    top=Math.max(top,body[j+1]);
+    if(body[j+6]<0)painted++;
+   }
+   assert(painted>0);
+   assert.deepEqual([...tags].sort(),kind==='taxi'?[0,1,2,3,4,5]:[0,1,2,3,4]);
+   assert(top>.09&&top<.117,c.name+' service silhouette regressed');
+   heights.push(top);
+  }
+  assert.equal(heights[0],heights[1]);
+ }
+ assert.equal(seen.size,4);
+ assert(styles.has('w')&&styles.has('d'));
+}
+console.log('Eight stable liveries match across both levels of detail');
