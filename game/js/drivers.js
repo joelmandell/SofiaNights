@@ -491,6 +491,9 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // Keep the southbound nose outside the short westbound link
+    // on Botev even when both approaches are waiting for green.
+    if(e.sourceWayId==='300226733')return body+.25;
     // Pirotska's diagonal feeder crosses the eastbound tram bend
     // well before the mapped road junction. Keep the nose upstream
     // of the swept cab and tail while waiting for the short link.
@@ -3053,6 +3056,9 @@ const Drivers = (() => {
             if(along>0&&along<.65&&cross<.18){room=Math.min(room,Math.max(0,along-.23));c.waitReason='crossing';}
           }
         }
+        if(beforeLine&&room>lineRoom&&lineRoom<c.v*step&&tramMergeBusy(c,R,remain)){
+          room=lineRoom;c.waitReason='tram';
+        }
         if(beforeLine&&room>lineRoom&&lineRoom<c.v*step&&railCorridorBusy(c,R)){
           room=lineRoom;c.waitReason='tram';
           // Reconsider an occupied strip before committing to the
@@ -4603,6 +4609,21 @@ const Drivers = (() => {
     }
     return distance;
   }
+  // TM55 curves into the lane from the side. The short connecting
+  // road is inside TM27's opposing sweep, so wait one junction back.
+  // Keep the intended turn while yielding to the moving tram.
+  function tramMergeBusy(c,R,remain){
+    if(c.e.sourceWayId!=='255117119'||c.next?.sourceWayId!=='255117114'||
+       !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return false;
+    const e=c.next.b.out.find(q=>q.sourceWayId==='946378368');
+    if(c.routeEdges?.[0]!==c.next||c.routeEdges[1]!==e)return false;
+    if(!e)return false;
+    const dim=VehicleGeometry.size(c.kind);
+    const seconds=(remain+c.next.len+e.len+dim.l)/Math.max(.1,c.v)+.6;
+    const strip={x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2,ang:Math.atan2(e.dy,e.dx),
+      halfLength:e.len/2+dim.l,halfWidth:dim.w,pad:.06};
+    return tramSweepsStrip(R,strip,seconds);
+  }
   // The Botev curve crosses the southbound strip between junctions.
   // Wait before the bend if a simulated tram will sweep the lane
   // before the rear can clear it, including a restart from rest.
@@ -4623,16 +4644,19 @@ const Drivers = (() => {
     const offset=laneOffset(link,c.lane,c.kind).off;
     const strip={x:link.a.x+link.dx*span/2-link.dy*offset,y:link.a.y+link.dy*span/2+link.dx*offset,
       ang:Math.atan2(link.dy,link.dx),halfLength:body+span/2,halfWidth:dim.w,pad:.06};
+    return tramSweepsStrip(R,strip,seconds,botev)?Math.max(0,gap):room;
+  }
+  function tramSweepsStrip(R,strip,seconds,crossingOnly=false){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
     for(const tram of R.networkTrams){
       if(tram.source!=='sim'||Math.hypot(tram.x-strip.x,tram.y-strip.y)>strip.halfLength+t.l+.25+seconds*tram.speed)continue;
       const poses=Trams.departureSweep(tram,seconds);
       poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
       for(const q of poses){
-        if((dondukov||bend||Math.abs(Math.sin(q.ang-strip.ang))>.35)&&boxesOverlap(strip,strip,q,shape))return Math.max(0,gap);
+        if((!crossingOnly||Math.abs(Math.sin(q.ang-strip.ang))>.35)&&boxesOverlap(strip,strip,q,shape))return true;
       }
     }
-    return room;
+    return false;
   }
   function tramClearance(kind,current,distance,R,poseAt){
     if(current.underground||!R?.networkTrams?.length||distance<=0)return distance;

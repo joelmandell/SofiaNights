@@ -1218,3 +1218,60 @@ Drivers.__releaseJunction(car);
 assert.equal(Drivers.tramCrossingRoom(pose(0),1.4,pose),1.4);
 assert.equal(Drivers.__vehicleMovement(car,e.b),stored);
 `)(assert);
+
+// The short westbound link at Botev cannot store a queue clear of
+// the trailer nose unless the southbound stop line leaves room.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='300226733');
+const arm=e.b.incoming.find(a=>a.sourceWayId==='1198097540');
+const exit=e.b.out.find(a=>a.sourceWayId==='317182842');
+const next=e.b.out.find(a=>a.sourceWayId==='1198097539');
+assert(arm&&exit&&next&&e.b.signal);
+for(const kind of ['semi','van','sedan','police','hatch']){
+ const off=g.laneOffset(e,0,kind).off;
+ const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,e,next,s,off,lane:0});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const moving of ['hatch','police','sedan','van']){
+  const end=arm.len-g.entryStopLine(arm,exit,VehicleGeometry.size(moving).l);
+  for(let i=0;i<=30;i++){
+   const q=Drivers.place({kind:moving,e:arm,next:exit,s:end*i/30,lane:0,off:g.laneOffset(arm,0,moving).off});
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,moving,q,.025),kind+' against '+moving);
+  }
+ }
+}
+`)(assert);
+
+// A van reached the TM55 bend from the north as the tram turned
+// south. Waiting on the connector instead obstructed TM27.
+{
+ const calendar=['transit-calendar-data','transit-calendar'].map(n=>
+  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n');
+ const marker='seed=(i||0)*65537+serial*8191';
+ new Function('assert',prefix+calendar+'\n'+code.replace(marker,marker+'+8099')+`
+const g=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
+TransitCalendar.sync(g);
+Trams.fit(0,GRID);
+let held=0,passed=false;
+for(let step=0;step<1200;step++){
+ TransitCalendar.sync(g,.05);
+ Trams.update(.05);
+ R.networkTrams=Trams.list();
+ g.vt=(step+1)*.05;
+ Drivers.update(.05,R);
+ const c=Drivers.fleet.find(c=>c.id==='car:89');
+ assert(c&&c.kind==='van');
+ if(c.e.sourceWayId==='255117119'&&c.waitReason==='tram')held++;
+ if(c.e.sourceWayId==='946378368'&&c.e.sourceSegment===1)passed=true;
+ const p=Drivers.place(c);
+ for(const t of R.networkTrams){
+  if(Math.hypot(p.x-t.x,p.y-t.y)>1.5)continue;
+  const q={x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)};
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,'tram',q,0),t.id+' at step '+step);
+ }
+}
+assert(held>0&&passed,'van must wait upstream and resume its intended turn');
+`)(assert);
+}
