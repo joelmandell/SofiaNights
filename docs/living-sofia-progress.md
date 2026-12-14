@@ -8713,3 +8713,9 @@ Added the requested 50 visual iterations, bilingual onboard displays and audio, 
 - 9b7d731 and cce63c2 cover [15 wardrobe passes](clothing-iterations.md) and [20 portrait adjustments](portrait-iterations.md). The portrait sheet reconstructs cumulative detail changes for inspection. Reviewed Blender and Chromium captures. The models retain solid hair and vertex-coloured skin. No claim of GTA parity.
 - ec219e2 retains projected stop names and uses the active run and direction for simulated tram announcements. Generated 86 offline Ogg files for 43 central labels. FFprobe durations 1.67–5.30 seconds. Chromium played bg-10 then en-10. English follows Bulgarian for English UI as an accessibility choice. Unconfirmed live and outer stops have no predicted names. Ride and street audio Node checks passed.
 - aa9a05c, 5547f40 and 1105e26 package four desktop targets. The Linux preview launched and preserved its save across relocation. Windows preview ZIP checked. Native final builds and release verification pending.
+
+### Beta 28 builds in progress
+
+Source ffc2c6564b09f3299e2e6c4d6ef28aeb51cbbe83 includes [15 cabin passes](ride-iterations.md) alongside the wardrobe and portrait changes. Reviewed integrated bilingual bus 72 and tram 1 views and exit indicators. Separate Chromium runs passed after two interrupted combined runs. Passengers remain visual during alighting.
+- [Signed APK workflow](https://github.com/joelmandell/SofiaNights/actions/runs/49298756909) dispatched for 3.28.0-beta.28, code 82.
+- [Desktop matrix](https://github.com/joelmandell/SofiaNights/actions/runs/49298758851) started via desktop-build-3.28.0-beta.28. Verify each archive and attach successful builds and checksums to the beta after publication. Do not overwrite any existing assets.
