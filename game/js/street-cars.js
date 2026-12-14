@@ -16,7 +16,7 @@ const StreetCars=(()=>{
  function build(c,kind){
   const {style:s,make,name,year}=c,box=s==='j',sport='pr'.includes(s),long='wsjm'.includes(s);
   const old=year<2000,round=s==='b'||make==='Porsche'||name==='Wrangler'||name==='Jimny'||name==='Niva';
-  const dim=VehicleGeometry.size(kind),scale=Math.min(dim.l*2/c.length,dim.w*2/c.width);
+  const dim=VehicleGeometry.size(kind),scale=Math.min(dim.l*2/(1.04*c.length),dim.w*2/(1.09*c.width));
   const L=c.length*scale/2,W=c.width*scale/2,H=c.height*scale;
   const axle=c.wheelbase*scale/2,r=Math.min(H*.247,scale*(box?385:sport?330:long?356:318));
   const shift=Math.min(L-axle-r*1.12,L*(sport?.015:long?.049:.036));

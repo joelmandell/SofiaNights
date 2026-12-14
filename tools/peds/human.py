@@ -90,6 +90,30 @@ if CONFIG:
     for key, value in (body.get('race') or {'caucasian': 1}).items():
         macro['race'][key] = float(value)
     human = HumanService.create_human(macro_detail_dict=macro)
+    if CONFIG.get('portrait'):
+        # Fit clothes and the armature to the sculpted rest body.
+        portrait = CONFIG['portrait']
+        def sculpt(name, weight):
+            path = TargetService.target_full_path(name)
+            if not path:
+                raise ValueError('missing portrait target '+name)
+            TargetService.load_target(human, path, weight=weight)
+        def variation(name, phase, amount):
+            value = math.sin(portrait*phase)
+            sculpt(name+('-incr' if value>0 else '-decr'), abs(value)*amount)
+        variation('chin-bones', 1.87, .43)
+        variation('chin-height', 2.71, .21)
+        variation('nose-point-width', 1.39, .32)
+        variation('nose-width2', 3.58, .24)
+        variation('mouth-scale-horiz', 2.28, .23)
+        variation('mouth-lowerlip-volume', 1.35, .29)
+        sculpt('mouth-angles-up', [.34,.12,.02,.22,.07][portrait%5])
+        for side in ['l','r']:
+            variation(side+'-cheek-bones', 1.68, .43)
+            variation(side+'-cheek-volume', 2.38, .31)
+            sculpt(side+'-hand-fingers-distance-decr', .46)
+            sculpt(side+'-hand-fingers-diameter-incr', .1)
+        bpy.context.view_layer.update()
     bpy.ops.object.select_all(action='DESELECT')
     human.select_set(True)
     bpy.context.view_layer.objects.active = human
@@ -216,6 +240,18 @@ if winter:
             if material:
                 tint(material, tuple(CONFIG.get('coat', shirt_col)), keep_texture=True)
 
+
+if CONFIG and CONFIG.get('portrait'):
+    # Explicitly label the material groups for the offline vertex bake.
+    for obj in bpy.context.scene.objects:
+        if obj.type != 'MESH':
+            continue
+        role = ('skin' if obj.name=='Human' else 'hair' if hair in obj.name.lower()
+                else 'cloth' if shirt in obj.name.lower() or (outerwear and outerwear in obj.name.lower()) else '')
+        if role:
+            obj['sn_portrait'] = role
+            obj['sn_person'] = portrait
+            obj['sn_hair'] = hair_col
 
 # ---- the walk, in armature space ----
 def rot(bone, rx=0.0, ry=0.0, rz=0.0):

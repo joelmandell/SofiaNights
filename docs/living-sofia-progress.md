@@ -8645,3 +8645,9 @@ Remaining beta scope includes the requested passenger car catalogue, smooth body
 Added [reference dimensions](street-car-sources.md) and selectable first-person models for all 152 requested nameplates across 25 makes. The nearby sedan and hatchback path now builds smooth cached meshes with rotating wheels, wheel arches, glazing, paint highlights, grille and lighting variations. Profiles use common body templates, with model-specific proportions and some individual styling. These are not exact manufacturer replicas. Distant and overview cars retain the previous models. Additional model-specific detailing and consistent transitions remain open.
 
 Reviewed eight generated cars in Blender Workbench and [four in Chromium](visual/street-cars/first-person.jpg) via controlled placements. Corrected detached lamp surfaces, blocked spokes, pillar sampling and mirror placement. Node coverage passed for selection and geometry bounds across all 152. No device performance claim or beta release yet.
+
+### Beta 26 candidate following edd4c6a
+
+Rebuilt 36 close pedestrian meshes with MPFB facial targets, lip and cheek variations, adjusted finger spacing, skin and fabric tint variation, hair highlights, gaze and brow animation. Inspected all [faces](visual/people/catalogue.jpg) and [outfits](visual/people/outfits.jpg) in Blender Workbench plus a [Chromium street view](visual/people/street.jpg). Remaining limitations include stiff hair silhouettes, repeated garments, baked vertex colours and limited expressions. No independent finger animation. Tightened the vehicle footprint check to include mirrors and plates. All 152 passed and four browser views were recaptured.
+
+Added new regression checks to the existing release workflow and increased the build timeout from 45 to 75 minutes. Previous release took 44m37s. Version 3.28.0-beta.26 code 80 is an interim Phase 3 build. Device performance remains unmeasured.

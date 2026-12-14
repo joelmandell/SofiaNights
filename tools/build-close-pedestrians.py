@@ -15,7 +15,8 @@ catalogue=build['CATALOGUE']
 data=json.loads(catalogue.read_text())
 # The original fringe and afro use translucent stacked hair cards. The
 # offline opaque mesh renderer needs hairstyles with a closed silhouette.
-for entry in data['pedestrians']:
+for index,entry in enumerate(data['pedestrians']):
+    entry['portrait']=index+1
     entry['hair']={'bob01':'long01','bob02':'ponytail01','short03':'short01','afro01':'short02'}.get(entry['hair'],entry['hair'])
 catalogue=out/'close-catalogue.json'
 catalogue.write_text(json.dumps(data))

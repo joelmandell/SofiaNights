@@ -16,7 +16,7 @@ for(const kind of ['sedan','hatch']){
   for(const a of [m.body,m.tyres]){
    assert(a.length>0&&a.length%30===0&&a.every(Number.isFinite));
    for(let j=0;j<a.length;j+=10){
-    assert(Math.abs(a[j])<d.l*1.04&&Math.abs(a[j+2])<d.w*1.1,c.name);
+    assert(Math.abs(a[j])<d.l&&Math.abs(a[j+2])<d.w,c.name);
     assert(Math.hypot(a[j+3],a[j+4],a[j+5])>.98,c.name);
    }
   }

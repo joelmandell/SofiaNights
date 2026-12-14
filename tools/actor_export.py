@@ -315,6 +315,9 @@ def _capture_skinned(front='-Y'):
             uv = mesh.uv_layers.active
             materials = {i: _material_sample(mat, obj)
                          for i, mat in enumerate(mesh.materials)}
+            role = obj.get('sn_portrait')
+            seed = obj.get('sn_person', 0)
+            hair = obj.get('sn_hair')
             group_names = [g.name for g in obj.vertex_groups]
             for tri in mesh.loop_triangles:
                 topology.append((obj.name, tuple(tri.vertices), tuple(tri.loops)))
@@ -336,6 +339,23 @@ def _capture_skinned(front='-Y'):
                         c = _apply_export_tint(pixels[j:j + 3], export_tint)
                     else:
                         c = _apply_export_tint(c, export_tint)
+                    if role:
+                        u, v = uv.data[li].uv if uv else (0, 0)
+                        if role == 'skin':
+                            warmth = math.sin(seed*1.76)
+                            tone = .96 + .09*math.cos(seed*2.35)
+                            c = (c[0]*tone*(1+.045*warmth), c[1]*tone, c[2]*tone*(1-.09*warmth))
+                        elif role == 'hair':
+                            sheen = .83 + .15*math.cos(61*u+3*v) + .09*math.sin(163*u+9*v)
+                            c = [x*sheen for x in hair]
+                        elif role == 'cloth':
+                            dye = [.85+.25*math.sin(seed*2.13+k*2.1) for k in range(3)]
+                            weave = 1.
+                            if seed%4 == 0:
+                                weave = .84+.16*math.cos(v*54)
+                                if seed%8 == 0:
+                                    weave *= .85+.15*math.cos(u*54)
+                            c = [x*d*weave for x,d in zip(c,dye)]
                     colours.extend(max(0., min(1., float(x))) for x in c)
                     influences = []
                     try:

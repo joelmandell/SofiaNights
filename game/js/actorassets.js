@@ -269,20 +269,23 @@ const SofiaActorAssets=(()=>{
   const v=[],id=model.arms.head.id;
   const blink=Math.abs(time%4.17-2.08),open=Math.max(.08,Math.min(1,blink/.094));
   const close=model.triangles>3000;
-  const white=close?[.54,.48,.41]:[.76,.70,.60],dark=[.054,.031,.023],iris=[.15,.095,.054];
+  const white=close?[.54,.48,.41]:[.76,.70,.60],dark=[.054,.031,.023],iris=close?[[.09,.135,.14],[.13,.14,.08],[.119,.064,.039],[.06,.039,.025]][model.count%4]:[.15,.095,.054];
+  // Both eyes track the same point. Keep the iris inside the lid at full travel.
+  const gaze=close ? .00145*Math.tanh(5*Math.sin(time*1.12))*Math.cos(time*.68):0;
+  const lift=close ? .0017*Math.pow(Math.max(0,Math.sin(time*1.56)),6):0;
   function triangle(a,b,c,col){
    for(const q of [a,b,c])v.push(...palettePoint(palette,id,q),palette[id*12+2],palette[id*12+6],palette[id*12+10],...col,0);
   }
   for(const {x,y,z,brow,sign} of model.face){
    const point=(dx,dy,d)=>[x+dx,y+dy,d-sign*dx*.24];
    function disc(w,h,d,col,offset=0){
-    const center=point(0,offset,d);
-    let last=point(w,offset,d);
+    const shift=w<.005?gaze:0,center=point(shift,offset,d);
+    let last=point(shift+w,offset,d);
     const n=close?20:8;
     for(let i=1;i<=n;i++){
      const a=i*2*Math.PI/n,t=Math.cos(a);
      const lid=close&&w>.005?(.68+.32*Math.abs(Math.sin(a))):1;
-     const next=point(t*w,offset+Math.sin(a)*h*lid+(close&&w>.005?sign*t*.00055:0),d);
+     const next=point(shift+t*w,offset+Math.sin(a)*h*lid+(close&&w>.005?sign*t*.00055:0),d);
      triangle(center,last,next,col);last=next;
     }
    }
@@ -293,8 +296,8 @@ const SofiaActorAssets=(()=>{
     disc(.0019,.0023*open,z+.0019,dark);
     if(close&&open>.6)disc(.00065,.00058,z+.0022,[.94,.91,.85],.0012);
    }
-   const left=point(-sign*.010,.008,brow+.002),top=point(sign*.003,.012,brow+.003);
-   const mid=point(sign*.002,.009,brow+.003),right=point(sign*.012,.008,brow+.002);
+   const left=point(-sign*.010,.008+lift,brow+.002),top=point(sign*.003,.012+lift,brow+.003);
+   const mid=point(sign*.002,.009+lift,brow+.003),right=point(sign*.012,.008,brow+.002);
    triangle(left,top,mid,dark);triangle(mid,top,right,dark);
   }
   return v;
