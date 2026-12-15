@@ -8778,3 +8778,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - After 31f4b5f, gave older crossing queues a green window at Praga and adjusted trolley clearance. [Browser comparison](visual/traffic/praga-priority.jpg) shows the truck clearing and traffic resuming. Added tests for 11 trolley variants, a second terminal crossing and near and distant approaching trams at map entry.
 - Extending the rail reservation produced six tram pair contacts, so the car checks predicted occupancy at both crossings before entering. Five 480-second calendar replays (0, 1, 42, 5170, 8099) sampled once per second produced 155/120/121/144/134 physical contacts (674 vs 687), no tram pairs and no off-road cars or buses. Longest observed car hold dropped from 203.7 to 121.4 seconds. Seed 0 rose by six contacts and total junctions cleared fell from 22,636 to 22,555. Phase 3 remains open.
 - Tram admission, junction exit, bus green window, junction strips and bus rail lane passed locally.
+
+### 15 December · Beta 30 desktop packages
+
+- [Desktop run](https://github.com/joelmandell/SofiaNights/actions/runs/49657550278) at f6ca529 passed native launch and relocation with save recovery on all four runners. Reviewed overview captures and walking on Windows x64, Linux x64 and Apple silicon. Intel macOS reported WebGL unavailable and only exercised fallback.
+- Added four ZIPs and checksum files to [beta 30](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.30). Local SHA-256 and ZIP integrity checks passed. All eight published asset digests matched.
+- Separate [branch CI](https://github.com/joelmandell/SofiaNights/actions/runs/49658284773) at fb3c78f failed test-roundabout-entry.js. Locally f6ca529 passed, 638c153 and later delayed trolleybus 3 at Tsar Osvoboditel and the truck missed the circulating yield. Keep phase gate open.
