@@ -420,8 +420,8 @@ const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id
 const before=edge(157694431),bend=edge(1292783807),end=edge(379952744);
 const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM32:1:0');
 const poses=[];
-for(let s=0;s<tr.path.cum.at(-1);s+=.01){
- const p=Trams.__pointAt(tr.path,s,1);
+for(const dir of [-1,1])for(let s=0;s<tr.path.cum.at(-1);s+=.01){
+ const p=Trams.__pointAt(tr.path,s,dir);
  if(Math.hypot(p.x-2.6,p.y-95.07)<2.6)poses.push({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
 }
 assert(poses.length>100);

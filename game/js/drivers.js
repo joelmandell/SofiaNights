@@ -188,6 +188,7 @@ const Drivers = (() => {
         // outer strip can carry an independent queue on Botev.
         if(e.one&&e.lanes<=2&&botevRailWays.has(e.sourceWayId)){
           e.railMedian=true;
+          if(e.sourceWayId==='671908754'||e.sourceWayId==='671908752'||e.sourceWayId==='292558505')e.sharedTrack=true;
           e.lanes=1;
         }
         // On the southbound Vitosha exit TM32 occupies the inner
@@ -4819,11 +4820,14 @@ const Drivers = (() => {
     const center=(span-approach)/2;
     const strip={x:link.a.x+link.dx*center-link.dy*offset,y:link.a.y+link.dy*center+link.dx*offset,
       ang:Math.atan2(link.dy,link.dx),halfLength:body+(span+approach)/2,halfWidth:dim.w,pad:.06};
-    return tramSweepsStrip(R,strip,seconds,botev)?Math.max(0,gap):room;
+    return tramSweepsStrip(R,strip,seconds,botev,bend&&e.sharedTrack?c.id:null)?Math.max(0,gap):room;
   }
-  function tramSweepsStrip(R,strip,seconds,crossingOnly=false){
+  function tramSweepsStrip(R,strip,seconds,crossingOnly=false,leaderId=null){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
     for(const tram of R.networkTrams){
+      // A following tram explicitly yielding to this trailer cannot
+      // take its projected turn until the trailer clears the bend.
+      if(leaderId!=null&&tram.yieldingTo===leaderId)continue;
       if(tram.source!=='sim'||Math.hypot(tram.x-strip.x,tram.y-strip.y)>strip.halfLength+t.l+.25+seconds*tram.speed)continue;
       const poses=Trams.departureSweep(tram,seconds);
       poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
