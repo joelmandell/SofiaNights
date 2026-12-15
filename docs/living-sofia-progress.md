@@ -8789,3 +8789,7 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - 3cf9e91 fixes the regression introduced by 638c153. The lead truck released the Tsar crossing during the car pass. A hatchback claimed it before bus 200, delaying trolleybus 3 behind it by a signal cycle. Retry the normal reservation for a backed-up service when that slot opens. The revised stop lines remain intact.
 - Unchanged roundabout entry, bus green window, junction strips and bus rail lane passed. [Browser replay](visual/traffic/trolley-3-roundabout.jpg) renders captured vehicle states at 17.50/20.75 and 54.50/58.75 seconds. The blue trolleybus clears the truck before it joins the ring. All five 480-second calendar replays matched fb3c78f contact totals, throughput and longest holds. [Branch checks](https://github.com/joelmandell/SofiaNights/actions/runs/49662171485) dispatched. Next investigate 30 physical samples at 78,58.
+
+### 15 December · Connected return clearance
+
+- CI on 3cf9e91 reached the matched return assertion. Trolleybus 8 occupied trolleybus 5's departure footprint at the one-second check. The test now requires proof of occupancy for extra waiting, opaque visibility and retention of the pending route, and departure on the first clear update within 40 steps. The clear-path deadline remains one second. Local test-traffic.js reached the final passing Botev clearance check. No simulation change.
