@@ -4689,8 +4689,11 @@ const Drivers = (() => {
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)continue;
         const shared=e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
         // TM33 shares the inner Botev lane with through traffic.
-        if(!shared&&e.sourceWayId!=='658247782'&&!pirotskaApproach(e,q.actor.next))continue;
-        const gap=.085;
+        // On Dondukov, TM56 must also clear the turn reservation
+        // behind the short signal approach so its leader can depart.
+        const dondukov=e.sourceWayId==='951273141';
+        if(!shared&&!dondukov&&e.sourceWayId!=='658247782'&&!pirotskaApproach(e,q.actor.next))continue;
+        const gap=dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);
         for(let i=1;i<=steps;i++){

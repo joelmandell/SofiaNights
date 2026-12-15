@@ -8798,3 +8798,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - [Return test CI](https://github.com/joelmandell/SofiaNights/actions/runs/49662967273) covers a22fe1b. [Browser comparison](visual/traffic/evlogi-94.jpg) shows the former taxi contact and revised stop position as 94 returns. A hatch in lane 0 failed on the old line. All 5,151 swept checks, Evlogi collision and feeder tests and roundabout entry passed locally.
 - Five 480-second calendar replays sampled 154/119/120/143/134 physical contacts (670 vs 674). Junction throughput and longest holds unchanged, no off-road cars or buses. Other overlaps and long waits remain open.
+
+### 15 December · Dondukov shared approach
+
+- 52c6451 covers Evlogi. [TM56 browser comparison](visual/traffic/tm56-dondukov.jpg) reproduces the tram passing through the signal queue on 951273141 and shows the new clearance. Tram headway passed including the new stop and restart check. Broad following and crossing experiments caused long holds and were rejected. A .24 gap still blocked the car's turn for over 200 seconds. The .35 gap restored baseline throughput and longest holds.
+- Five 480-second replays removed all eight sampled TM56 contacts on that approach. Across the map car–tram samples dropped 253 to 251, car–bus rose 148 to 152, total 670 to 672. No tram pairs or off-road samples. Seed 8099 needs follow-up near 54,24 and downstream. Contracts passed at a22fe1b. Full verification remains open.

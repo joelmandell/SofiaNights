@@ -490,3 +490,19 @@ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(truck),'tram
 truck.s+=.6;Drivers.__indexVehicles();
 assert.equal(Drivers.tramCrossingRoom(pose(d),.3,t=>pose(t+d),tram),.3);
 `)(assert);
+// TM56 reaches a police car queued at the Dondukov signal.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:951273141:segment:0:forward');
+const kind='police',lane=0,off=g.laneOffset(e,lane,kind).off;
+const car={kind,id:'waiting',e,next:e.b.out.find(q=>q.sourceWayId==='670304475'),s:.15488140624361665,off,lane};
+Drivers.fleet.splice(0,Drivers.fleet.length,car);Drivers.buses.length=0;Drivers.__indexVehicles();
+const ang=3.0057439123280014;
+const pose=d=>({x:54.845950143647634+(d-.8)*Math.cos(ang),y:24.562383902805863+(d-.8)*Math.sin(ang),ang});
+const tram={};
+const d=Drivers.tramCrossingRoom(pose(0),.9,pose,tram);
+assert(d>0&&d<.3&&tram.yieldingTo===car.id);
+assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(car),'tram',pose(d),.06));
+Drivers.fleet.length=0;Drivers.__indexVehicles();
+assert.equal(Drivers.tramCrossingRoom(pose(d),.3,t=>pose(t+d),tram),.3);
+`)(assert);
