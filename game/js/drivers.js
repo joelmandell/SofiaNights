@@ -4786,16 +4786,20 @@ const Drivers = (() => {
     // outer approach clear of TM51 and account for a full signal cycle.
     const bend=c.kind==='semi'&&link?.sourceWayId==='292558505';
     const botev=e.sourceWayId==='317182842'&&e.sourceSegment===0&&link?.sourceWayId===e.sourceWayId;
-    if(!(dondukov||botev||bend)||
+    // On 6 September Street the near track crosses before the bend.
+    // Include the approach in the sweep and in the time to clear it.
+    const approach=link?.sourceWayId==='1209042746' ? .65 : 0;
+    if(!(dondukov||botev||bend||approach)||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
     const dim=VehicleGeometry.size(c.kind),body=dim.l;
-    const gap=e.len-c.s-body-(dondukov?DONDUKOV_CURVE_GAP:bend ? .18 : .12);
+    const gap=e.len-c.s-body-(approach||(dondukov?DONDUKOV_CURVE_GAP:bend ? .18 : .12));
     if(gap<-.001||gap>.35||room<=gap)return room;
     const span=Math.min(link.len,1.28);
-    const seconds=(gap+2*body+span)/Math.max(.1,c.v)+(bend?SIGNAL_CYCLE:.6);
+    const seconds=(gap+2*body+span+approach)/Math.max(.1,c.v)+(bend?SIGNAL_CYCLE:.6);
     const offset=laneOffset(link,c.lane,c.kind).off;
-    const strip={x:link.a.x+link.dx*span/2-link.dy*offset,y:link.a.y+link.dy*span/2+link.dx*offset,
-      ang:Math.atan2(link.dy,link.dx),halfLength:body+span/2,halfWidth:dim.w,pad:.06};
+    const center=(span-approach)/2;
+    const strip={x:link.a.x+link.dx*center-link.dy*offset,y:link.a.y+link.dy*center+link.dx*offset,
+      ang:Math.atan2(link.dy,link.dx),halfLength:body+(span+approach)/2,halfWidth:dim.w,pad:.06};
     return tramSweepsStrip(R,strip,seconds,botev)?Math.max(0,gap):room;
   }
   function tramSweepsStrip(R,strip,seconds,crossingOnly=false){

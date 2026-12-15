@@ -8808,3 +8808,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - After 67d278c the westbound queue could still project into route 9. [Browser comparison](visual/traffic/dondukov-trolley9.jpg) shows the original sedan and revised position. Stage on the preceding segment and extend TM56 following to cover that queue. The former line failed the trolleybus sweep. Dondukov merge admission passed including 201 return poses, TM56 holding and the sedan turning on green.
 - Five 480-second replays sampled 160/118/121/134/125 contacts (658 vs 672), including 249 car pairs, 255 car–tram, 144 car–bus and 10 bus pairs. Seeds 0 and 42 rose by six and one respectively. No off-road cars or buses or tram pairs. Longest car hold remained 121.4 seconds, junctions cleared fell 22,555 to 22,543. Investigate increased rail contacts before phase acceptance.
+
+### 15 December · 6 September Street
+
+- After b384076, TM23 and TM58 caught vehicles between junctions. [Browser replay](visual/traffic/september-crossing.jpg) shows TM23 crossing the old van position and the revised queue. Extended the approach check across the near track. The shorter setback intersected TM23 for all six vehicle classes. Both directions now pass the swept clearance and release checks. Bus rail lane and Botev bend passed locally.
+- Five 480-second calendar replays sampled 156/116/123/130/125 physical contacts (650 vs 658), including 243 car–tram samples vs 255 and none involving 1209042746. Seed 42 rose by two. Junction throughput fell by 11 to 22,532. Longest car hold stayed 121.4 seconds. No off-road car or bus samples or tram pairs. Contracts passed at 67d278c. Phase 3 remains open.

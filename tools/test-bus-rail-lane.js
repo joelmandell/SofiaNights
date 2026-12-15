@@ -1148,3 +1148,32 @@ for(const [id,line] of [['280993924','8'],['53562670','8'],['53562668','94'],['1
  }
 }
 `)(require('node:assert/strict'));
+
+// Both directions cross 6 September between mapped junctions.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({railCurveRoom,')+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:80062578:segment:1:forward');
+for(const [id,x,y,ang] of [['TM23:1',43.01179,60.28082,-2.285888],['TM58:0',41.90664,59.52677,.855705]]){
+ const tr=Trams.__fleet().find(t=>t.id==='tram:sim:'+id+':0');
+ let nearest=Infinity;
+ for(const dir of [-1,1])for(let s=0;s<tr.path.cum.at(-1);s+=.01){
+  const p=Trams.__pointAt(tr.path,s,dir),d=Math.hypot(p.x-x,p.y-y);
+  if(d<nearest&&(p.dx*Math.cos(ang)+p.dy*Math.sin(ang))*dir>0){nearest=d;tr.dir=p.dx*Math.cos(ang)+p.dy*Math.sin(ang)>0?1:-1;tr.s=s;}
+ }
+ assert(nearest<.01);
+ tr.s-=tr.dir*.9;tr.dwell=0;
+ const t=Trams.list().find(q=>q.id===tr.id);
+ const poses=Trams.departureSweep(t,6);
+ assert(poses.length>15);
+ for(const kind of ['hatch','taxi','sedan','police','van','semi']){
+  const c={kind,e,next:e.b.out[0],lane:0,off:g.laneOffset(e,0,kind).off,s:e.len-VehicleGeometry.size(kind).l-.73,v:.57};
+  const gap=g.railCurveRoom(c,{networkTrams:[t]},Infinity);
+  assert(gap>0&&gap<.1,id+' approaching '+kind);
+  c.s+=gap;
+  const p=Drivers.place(c);
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.06),kind+' waits on '+id);
+  assert.equal(g.railCurveRoom(c,{networkTrams:[]},Infinity),Infinity);
+ }
+}
+`)(require('node:assert/strict'));
