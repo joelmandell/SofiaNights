@@ -60,3 +60,29 @@ for(let i=0;i<100&&b.s<=e94.s;i++)Drivers.__tickOfflineBus(.05,R);
 assert(b.s>e94.s,'route 94 failed to resume');
 console.log('Evlogi coach stop-line swept clearance and signal resume passed',{checks,line:line(e94)});
 `)(assert);
+
+// A returning 94 starts across the noses of the three westbound lanes.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest();
+const approach=graph.edges.find(e=>e.id==='osm:283133452:segment:0:forward');
+const route=Drivers.__busRoutes().find(r=>r.id==='94:shape:pz6nti').returnPath;
+assert(approach.lanes===3&&route.len>=1);
+const sweep=Array.from({length:101},(_,i)=>Drivers.placeBus({r:route,s:i*.01,bay:0,dir:1,kind:'bus'}));
+let checks=0;
+for(const next of approach.b.out)for(const kind of ['hatch','taxi','sedan','police','van','semi']){
+ if(!graph.legalTurn(approach,next,kind))continue;
+ for(let lane=0;lane<approach.lanes;lane++){
+  const off=graph.laneOffset(approach,lane,kind).off;
+  const s=approach.len-graph.entryStopLine(approach,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({e:approach,next,kind,lane,off,s});
+  assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const q of sweep){
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'bus',q,.015),kind+' lane '+lane+' clips returning 94');
+   checks++;
+  }
+ }
+}
+assert(checks>=1818);
+console.log('Route 94 westbound queue clearance passed',checks);
+`)(assert);

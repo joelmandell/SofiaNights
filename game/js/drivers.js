@@ -495,6 +495,8 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // Keep the westbound queue clear of line 94 as it starts its return.
+    if(e.sourceWayId==='283133452'&&e.direction==='forward')return body+.15;
     // Dondukov: neither arm may wait inside the shallow merge sweep.
     if(e.sourceWayId==='22893228'&&e.direction==='forward'&&e.b.x===54.9&&e.b.y===24.52)return body+.81;
     if(e.sourceWayId==='672180402'&&next?.sourceWayId==='546580466')return body+.21;

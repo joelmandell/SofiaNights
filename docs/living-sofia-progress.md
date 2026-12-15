@@ -8793,3 +8793,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 ### 15 December · Connected return clearance
 
 - CI on 3cf9e91 reached the matched return assertion. Trolleybus 8 occupied trolleybus 5's departure footprint at the one-second check. The test now requires proof of occupancy for extra waiting, opaque visibility and retention of the pending route, and departure on the first clear update within 40 steps. The clear-path deadline remains one second. Local test-traffic.js reached the final passing Botev clearance check. No simulation change.
+
+### 15 December · Evlogi westbound queue
+
+- [Return test CI](https://github.com/joelmandell/SofiaNights/actions/runs/49662967273) covers a22fe1b. [Browser comparison](visual/traffic/evlogi-94.jpg) shows the former taxi contact and revised stop position as 94 returns. A hatch in lane 0 failed on the old line. All 5,151 swept checks, Evlogi collision and feeder tests and roundabout entry passed locally.
+- Five 480-second calendar replays sampled 154/119/120/143/134 physical contacts (670 vs 674). Junction throughput and longest holds unchanged, no off-road cars or buses. Other overlaps and long waits remain open.
