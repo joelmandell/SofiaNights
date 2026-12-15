@@ -33,10 +33,12 @@ SETUP = r"""() => {
           if(Math.hypot(d.x-destination.x,d.y-destination.y)>6)continue;
           const start=R.busStopAccess({x:board.x,y:board.y},board,{x:board.x,y:board.y});if(!start)continue;
           const rider=R.makePed(start.x,start.y);
+          // Match the route contract. Walking speed changes the benefit of a ride.
+          rider.sp=.4;
           Object.assign(rider,{x:start.x,y:start.y,gone:false,citizenSlot:0,citizenId:'representative:0',citizenLifecycle:'active',routineActivity:'work',routinePhase:Citizens.period(g.t,0).key,routineBuilding:target,routineBuildingKey:Citizens.key(target),routineTime:g.t,routineWeather:g.weather,routineCount:g.buildings.length,routineRevision:g.citizenRevision,routineRoadRevision:g.roadRevision,routineLockRevision:g.citizenLockRevision,routineTripElapsed:0,dest:target,tx:d.x,ty:d.y,state:'walk',inTransit:false});
           Object.assign(bus,{s:board.s-.3,dir:1,v:.48,wait:0,layover:0,retired:false});
           const plan=R.planCitizenBusTransit(rider);
-          if(plan){
+          if(plan&&plan.vehicleId===bus.id&&plan.runId===bus.r.id){
             const plannedBoard=bus.r.stops.find(stop=>Math.abs(stop.s-plan.boardStop.s)<.01);
             const plannedDestination=bus.r.stops.find(stop=>Math.abs(stop.s-plan.destinationStop.s)<.01);
             if(plannedBoard&&plannedDestination)fixture={bus,board:plannedBoard,destination:plannedDestination,target,start:plan.boardAccess,d,rider,plan};
@@ -93,6 +95,8 @@ async def main():
         await page.wait_for_timeout(120)
         await page.screenshot(path=str(OUT/"02-onboard.png"),clip={"x":280,"y":160,"width":420,"height":380})
         state=await page.evaluate("""() => {const j=window.__citizenBusJourney,b=j.bus,p=j.rider;return {onboard:b.passengers?.includes(p)||false,inTransit:!!p.inTransit,visibleBodies:__sn.renderer.peds.filter(q=>q.citizenSlot===0&&!q.gone).length,bus:b.id};}""")
+        if not state["onboard"] or not state["inTransit"] or state["visibleBodies"]:
+            raise AssertionError(f"Inconsistent onboard passenger state {state}")
         await page.evaluate(ALIGHT)
         await page.wait_for_timeout(300)
         await page.evaluate("""() => {const p=__sn.renderer.peds.find(q=>q.citizenSlot===0);__sn.UI.open3D(true);Sofia3D.setTarget(p.x,p.y);Sofia3D.cam.dist=4;Sofia3D.cam.pitch=.48;Sofia3D.cam.yaw=Math.PI/4;Sofia3D.rebuild();}""")

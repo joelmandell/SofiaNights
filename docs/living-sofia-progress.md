@@ -8813,3 +8813,7 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - After b384076, TM23 and TM58 caught vehicles between junctions. [Browser replay](visual/traffic/september-crossing.jpg) shows TM23 crossing the old van position and the revised queue. Extended the approach check across the near track. The shorter setback intersected TM23 for all six vehicle classes. Both directions now pass the swept clearance and release checks. Bus rail lane and Botev bend passed locally.
 - Five 480-second calendar replays sampled 156/116/123/130/125 physical contacts (650 vs 658), including 243 car–tram samples vs 255 and none involving 1209042746. Seed 42 rose by two. Junction throughput fell by 11 to 22,532. Longest car hold stayed 121.4 seconds. No off-road car or bus samples or tram pairs. Contracts passed at 67d278c. Phase 3 remains open.
+
+### 16 December · N1 passenger verification
+
+- At c18cb29 contracts passed. Earlier visual run 49666392803 failed to find a beneficial passenger trip. Local rerun passed before changes. Match the visual commuter's walking speed to the route contract (.4), require a plan on the exact candidate vehicle and run, and assert onboard membership, transit state and zero duplicate bodies. Chromium N1 boarding took 25 steps. Walking resumed with zero passengers and no page errors. Reviewed three night captures. The wide alighting view is too distant for facial detail.
