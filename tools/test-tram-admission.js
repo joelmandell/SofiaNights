@@ -37,15 +37,20 @@ assert(Math.hypot(Drivers.place(entrySafe).x-entryPose.x,Drivers.place(entrySafe
 // towards the vehicle. Only a sweep that reaches the entry blocks it.
 const {dx,dy}=entryPreview.e,ang=Math.atan2(-dy,-dx);
 const reach=VehicleGeometry.size(entryPreview.kind).l+VehicleGeometry.size('tram').l;
-const incoming={source:'sim',speed:.4,x:entryPose.x+dx*(reach+.15),y:entryPose.y+dy*(reach+.15),dx:-dx,dy:-dy};
-const arrival={...empty,networkTrams:[incoming]};
 const sweep=Trams.departureSweep;
-for(const reaches of [false,true]){
- Trams.departureSweep=(tr,seconds)=>reaches?[{x:tr.x+tr.dx*seconds*tr.speed,y:tr.y+tr.dy*seconds*tr.speed,ang}]:[];
- Drivers.seed(0,arrival);
- const car=Drivers.__spawn(0,true,arrival),p=Drivers.place(car);
- const reused=Math.hypot(p.x-entryPose.x,p.y-entryPose.y)<1e-8;
- assert(reused!==reaches,'entry admission ignored the opposing tram path');
+for(const gap of [.15,.85]){
+ const incoming={source:'sim',speed:.4,x:entryPose.x+dx*(reach+gap),y:entryPose.y+dy*(reach+gap),dx:-dx,dy:-dy};
+ const arrival={...empty,networkTrams:[incoming]};
+ for(const reaches of [false,true]){
+  Trams.departureSweep=(tr,seconds)=>reaches?Array.from({length:Math.ceil(seconds/.1)},(_,i)=>{
+   const d=Math.min(seconds,(i+1)*.1)*tr.speed;
+   return {x:tr.x+tr.dx*d,y:tr.y+tr.dy*d,ang};
+  }):[];
+  Drivers.seed(0,arrival);
+  const car=Drivers.__spawn(0,true,arrival),p=Drivers.place(car);
+  const reused=Math.hypot(p.x-entryPose.x,p.y-entryPose.y)<1e-8;
+  assert(reused!==reaches,'entry admission ignored the opposing tram path');
+ }
 }
 Trams.departureSweep=sweep;
 

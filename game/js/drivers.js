@@ -872,6 +872,19 @@ const Drivers = (() => {
       c.waitReason='queue';return Math.max(0,line);
     }
     const movement=vehicleMovement(projected,node);
+    if(movement?.terminalSweep&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const seconds=(remain+link.len+movement.terminalReach)/c.v+.4;
+      const dim=VehicleGeometry.size('tram'),shape={halfLength:dim.l,halfWidth:dim.w,pad:0};
+      for(const tram of R.networkTrams){
+        if(tram.source!=='sim'||Math.hypot(tram.x-node.x,tram.y-node.y)>3+seconds*tram.speed)continue;
+        const poses=Trams.departureSweep(tram,seconds);
+        poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
+        if(poses.some(p=>movement.terminalSweep.some(q=>
+          Math.abs(q.x-p.x)<1.25&&Math.abs(q.y-p.y)<1.25&&boxesOverlap(q,q,p,shape)))){
+          c.waitReason='tram';return Math.max(0,line);
+        }
+      }
+    }
     if(feeder){
       for(const q of nearbyVehicles(node.x,node.y,1,false)){
         if(q.actor===c)continue;
@@ -988,6 +1001,27 @@ const Drivers = (() => {
         });
       }
       if(stefanoSignal(a.b))movement.railTurn=true;
+      // The terminal exit crosses the tracks twice before reaching
+      // the long straight. Include both short links and the first
+      // part of the straight in the cached admission check.
+      if(a.sourceWayId==='1510873262'&&a.sourceSegment===0&&b.sourceWayId==='1510873262'){
+        const bend=b.b.out[0],straight=bend?.b.out[0];
+        if(bend?.sourceWayId==='15090648'&&straight?.sourceWayId==='43699758'){
+          movement.terminalSweep=[];
+          let prev=a,prevOff=actor.off,lane=actor.lane;
+          for(const [e,next,end] of [[a,b,a.len],[b,bend,b.len],[bend,straight,bend.len],[straight,null,.65]]){
+            const l=laneOffset(e,lane,actor.kind);
+            const n=Math.ceil(end/.04);
+            for(let k=0;k<=n;k++){
+              const p=place({kind:actor.kind,e,next,prev:e===a?actor.prev:prev,prevOff:e===a?actor.prevOff:prevOff,
+                off:e===a?actor.off:l.off,lane:l.idx,s:end*k/n});
+              movement.terminalSweep.push({x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.10});
+            }
+            prev=e;prevOff=l.off;lane=l.idx;
+          }
+          movement.terminalReach=b.len+bend.len+.65;
+        }
+      }
       // The short northbound link on Botev ends inside the westbound
       // tram crossing. Hold an approaching tram outside the driver's
       // own clearance margin until the rear leaves the signal.
@@ -2446,8 +2480,8 @@ const Drivers = (() => {
             const side=Math.abs((tr.x-x)*q.dy-(tr.y-y)*q.dx);
             const reach=VehicleGeometry.size('tram').l+body;
             if(along>0&&along<q.len-pos+reach&&side<.5&&
-               along<reach+tr.speed*1.5&&typeof Trams!=='undefined'&&Trams.departureSweep&&
-               Trams.departureSweep(tr,1.5).some(p=>vehicleFootprintsOverlap(kind,{x,y,ang},'tram',p,.04))){
+               along<reach+tr.speed*4&&typeof Trams!=='undefined'&&Trams.departureSweep&&
+               Trams.departureSweep(tr,4).some(p=>vehicleFootprintsOverlap(kind,{x,y,ang},'tram',p,.04))){
               blockedByTram=true;break;
             }
           }
@@ -2879,14 +2913,16 @@ const Drivers = (() => {
          b.r!==wait.path||wait.events!==busJunctionEvents(b.r)||Math.abs(b.s-wait.s)>1e-6||!vehicleIndex.has(b))continue;
       const event=wait.events[wait.index];
       if(!phase(event.sig,event.dx,event.dy,t).green)continue;
-      // Do not pre-empt an older queue on a parallel approach.
+      // Respect older parallel queues. At Praga the diagonal truck
+      // approach shares green with the returning trolleybus too.
       // Both still request the normal reservation this step. After
       // two cycles the coach regains its early request unconditionally.
       if(clock-wait.since<2*SIGNAL_CYCLE&&nearbyVehicles(event.node.x,event.node.y,.9,!!event.node.underground).some(q=>{
         const c=q.actor;
         if(!c.e||c.parking||c.retiring||!c.next||c.junctions?.size||
            !(c.stuck>clock-wait.since)||junctionId(c.e.b)!==junctionId(event.node)||
-           c.e.dx*event.dx+c.e.dy*event.dy<.95)return false;
+           (c.e.dx*event.dx+c.e.dy*event.dy<.95&&
+            !(pragaExit(c.next)&&phase(c.e.b.signal,c.e.dx,c.e.dy,t).green)))return false;
         const line=entryStopLine(c.e,c.next,VehicleGeometry.size(c.kind).l);
         return Math.abs(c.e.len-c.s-line)<1e-6;
       }))continue;
@@ -4158,6 +4194,10 @@ const Drivers = (() => {
     // across the opposing queue before it aligns with the outbound lane.
     for(const e of events)if(e.sig&&e.node.x===41.27&&e.node.y===83.53&&(e.dx<-.9||e.dy>.9))
       e.setback=Math.max(e.setback||0,.30);
+    // Keep the westbound trolleybus nose outside the swept trailer
+    // corners across all three Praga through lanes.
+    for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx<-.9)
+      e.setback=Math.max(e.setback||0,.78);
     // The diagonal approach shares the Praga tracks even when the
     // projected signal has no transverse road width on this route.
     for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx>.65&&e.dy>.6)

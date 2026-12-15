@@ -1404,3 +1404,24 @@ Drivers.fleet.pop();Drivers.__indexVehicles();
 assert.equal(admit(green),Infinity);
 assert(Drivers.__junctionHeld(c,node));
 `)(assert);
+// The second rail crossing lies beyond the signal's normal exit box.
+// A tram approaching that crossing must delay entry at the first line.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:524238720:segment:0:reverse');
+const link=e.b.out.find(q=>q.sourceWayId==='1510873262'),exit=link.b.out[0];
+const kind='semi',body=VehicleGeometry.size(kind).l,remain=g.entryStopLine(e,link,body);
+const c={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
+ s:e.len-remain,v:.65,speed:0,distance:0,stuck:0,junctions:new Set()};
+const t=Array.from({length:64},(_,i)=>i*.25).find(t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).green&&
+ Drivers.phase(link.b.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green);
+const scene={networkTrams:[{source:'sim',speed:.378,x:49.3,y:68,dx:.65,dy:.76}],nearPeds:()=>[]};
+const admit=()=>Drivers.__shortRoom(c,remain,body,t,scene,Infinity,.05);
+Trams.departureSweep=()=>[{x:50.33,y:69.23,ang:.856}];
+assert(admit()<1e-6,'entered ahead of approaching TM34');
+assert(!Drivers.__junctionHeld(c,link.b)&&!Drivers.__junctionHeld(c,e.b));
+scene.networkTrams=[];
+assert.equal(admit(),Infinity);
+assert(Drivers.__junctionHeld(c,link.b)&&Drivers.__junctionHeld(c,e.b));
+`)(assert);

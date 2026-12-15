@@ -485,3 +485,61 @@ for(const kind of ['hatch','van','semi','police','sedan']){
 // Skewed Evlogi stop-line collision regression.
 require('./test-evlogi-collision');
 require('./test-evlogi-feeder');
+
+// The diagonal Praga queue and returning trolleybus 5 share green.
+// A younger coach may try normally, then regains early priority after
+// two cycles even if the older truck is still blocked.
+new Function('assert',prefix+code.replace('__busRoutes:', '__waitingGaps:requestWaitingBusGaps, __busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:1338892529:segment:0:forward');
+const exit=e.b.out.find(q=>q.sourceWayId==='81104257');
+const b=Drivers.buses.find(b=>b.r.id==='5:shape:1b4r1dw');
+b.r=b.r.returnPath;
+const events=Drivers.__busJunctionEvents(b.r);
+const i=events.findIndex(q=>q.node.x===2.1&&q.node.y===63.72);
+const event=events[i],kind='semi',body=VehicleGeometry.size(kind).l,lane=2;
+const car={id:'truck',kind,e,next:exit,chosen:true,goal:exit.b,off:g.laneOffset(e,lane,kind).off,lane,
+ v:.57,speed:0,s:e.len-g.entryStopLine(e,exit,body),distance:0,seed:1,stuck:40};
+Object.assign(b,{s:event.s-VehicleGeometry.size(b.kind).l-event.setback,bay:0,wait:0,dir:1,stopProfileSpeed:b.v});
+Drivers.fleet.splice(0,Drivers.fleet.length,car);Drivers.buses.splice(0,Drivers.buses.length,b);
+Drivers.__indexVehicles();
+const t=238.7,R={g:{vt:t},networkTrams:[],nearPeds:()=>[]};
+assert(Drivers.phase(event.sig,event.dx,event.dy,t).green&&Drivers.phase(e.b.signal,e.dx,e.dy,t).green);
+b.signalQueue={since:-20,events,index:i,path:b.r,s:b.s};
+Drivers.__waitingGaps(R,t);
+assert(!Drivers.__junctionHeld(b,event.node),'coach preempted the older Praga truck');
+b.signalQueue.since=-33;
+Drivers.__waitingGaps(R,t);
+assert(Drivers.__junctionHeld(b,event.node),'coach lost priority after two cycles');
+Drivers.__releaseJunction(b);
+b.signalQueue.since=-20;
+Drivers.update(.05,R);
+assert(Drivers.__junctionHeld(car,event.node),'truck missed clear green');
+const start=b.s;
+for(let step=1;step<=110;step++){
+ R.g.vt=t+step*.05;
+ Drivers.update(.05,R);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(car),b.kind,Drivers.placeBus(b),.01));
+}
+assert(car.prev===exit&&car.e.sourceWayId==='1338889272'&&b.s>start+.5,'both queues must advance');
+`)(assert);
+new Function('assert',prefix+code.replace('__busRoutes:', '__rail:railSetback,__busRoutes:')+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),exit=g.edges.find(e=>e.sourceWayId==='81104257');
+const poses=[];
+for(const e of exit.a.incoming)for(const kind of ['semi','van','sedan'])for(let lane=0;lane<e.lanes;lane++){
+ if(!g.legalTurn(e,exit,kind))continue;
+ const off=g.laneOffset(e,lane,kind).off,n=g.laneOffset(exit,lane,kind);
+ for(let i=-50;i<=110;i++)poses.push([kind,Drivers.place(i<0?{kind,e,lane,off,next:exit,s:e.len+i*.01}:{kind,e:exit,lane:n.idx,off:n.off,prev:e,prevOff:off,s:i*.01})]);
+}
+let checked=0;
+for(const r of Drivers.__busRoutes().flatMap(b=>[b,b.returnPath].filter(Boolean))){
+ const ev=Drivers.__busJunctionEvents(r).find(e=>e.node.x===2.1&&e.node.y===63.72&&e.dx<-.9);if(!ev)continue;
+ const line=Math.max(ev.setback,Drivers.__rail(ev));
+ const p=Drivers.placeBus({r,kind:r.kind,s:ev.s-VehicleGeometry.size(r.kind).l-line,bay:0,dir:1});
+ assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+ for(const [kind,q] of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,q,r.kind,p,.025),r.id+' against '+kind);
+ checked++;
+}
+assert(checked>=11);
+`)(assert);
