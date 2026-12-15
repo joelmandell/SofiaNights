@@ -494,7 +494,13 @@ const Drivers = (() => {
   }
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
+  const vladayskaTurn=(e,next)=>e.sourceWayId==='1054414078'&&next?.sourceWayId==='22878513';
   function entryStopLine(e,next,body){
+    // Keep the side of trolleybus 9 and the nose of line 11 clear
+    // of the Patriarch Evtimiy and Oborishte queues respectively.
+    if(e.sourceWayId==='672412404'||e.sourceWayId==='682251439')return body+.30;
+    // Leave room to keep going north if the tram blocks the left turn.
+    if(vladayskaTurn(e,next))return body+.32;
     // The inside turn onto Nansen sweeps the following lane.
     if(e.sourceWayId==='672412400'&&next?.sourceWayId==='15384917')return body+.32;
     // Keep the westbound queue clear of line 94 as it starts its return.
@@ -3318,7 +3324,7 @@ const Drivers = (() => {
           const lane=laneOffset(c.e,c.lane,c.kind);c.off=lane.off;c.lane=lane.idx;
           c.chosen=false;c.next=null;c.turn=0;
           if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);
-        }else if(c.stuck>=2*SIGNAL_CYCLE&&c.waitReason==='junction'&&trailerMerge(c)){
+        }else if(c.stuck>=2*SIGNAL_CYCLE&&c.waitReason==='junction'&&(trailerMerge(c)||vladayskaTurn(e,c.next))){
           // Still behind the first line after two missed cycles. Only
           // change intent here. The next update checks the new crossing.
           tryDetour(c,byEdge);

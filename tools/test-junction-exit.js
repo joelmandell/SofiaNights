@@ -1469,3 +1469,22 @@ for(let i=0;i<200;i++){
 }
 assert(trucks.every(c=>c.e===turn),'Nansen turn queue failed to clear');
 `)(assert);
+
+// Trolleybus 9 approaches the Patriarch Evtimiy queue while line 11
+// passes the Oborishte right turn. Check the actual stopped bodies.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),routes=Drivers.__busRoutes();
+for(const [way,id,back,s] of [['672412404','9:shape:1ar9uic',true,48.8906],['682251439','11:shape:fvepa6',false,42.9032]]){
+ const e=g.edges.find(e=>e.sourceWayId===way);
+ const route=routes.find(r=>r.id===id),r=back?route.returnPath:route;
+ const poses=Array.from({length:101},(_,i)=>Drivers.placeBus({r,kind:'trolleybus',dir:1,bay:0,s:s-.5+i*.01}));
+ for(const kind of ['semi','van','sedan','police','hatch','taxi'])for(let lane=0;lane<e.lanes;lane++)for(const next of e.b.out){
+  if(!g.legalTurn(e,next,kind))continue;
+  const off=g.laneOffset(e,lane,kind).off;
+  const p=Drivers.place({kind,e,next,off,lane,s:e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l)});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const q of poses)assert(!Drivers.__vehicleFootprintsOverlap(kind,p,'trolleybus',q,.015),way+' '+kind+' '+lane+' clips '+id);
+ }
+}
+`)(assert);

@@ -44,3 +44,25 @@ for(const kind of ['sedan','taxi','police','hatch','van','semi']){
  Drivers.__releaseJunction(car);
 }
 `)(assert);
+
+// A tram held at the switch can block the left turn for several cycles.
+// Keep the original route for at least one cycle.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='1054414078');
+const next=e.b.out.find(q=>q.sourceWayId==='22878513'),through=e.b.out.find(q=>q.sourceWayId==='936872670');
+const kind='sedan',body=VehicleGeometry.size(kind).l,line=g.entryStopLine(e,next,body);
+const car=Drivers.fleet.find(c=>c.kind===kind);
+Object.assign(car,{e,next,kind,s:e.len-line,prev:null,parking:null,chosen:true,routeEdges:[next],lane:0,
+ off:g.laneOffset(e,0,kind).off,v:.6,speed:0,distance:0,stuck:0,junctions:new Set()});
+Drivers.fleet.splice(0,Drivers.fleet.length,car);Drivers.buses.length=0;Drivers.__indexVehicles();
+const tram={x:6.1520575,y:35.678146,dx:-.014,dy:.9999,speed:.42,source:'sim',clearanceBlocked:true};
+const scene={g:{vt:0},nearPeds:()=>[],networkTrams:[tram]};
+for(let i=0;i<1000&&car.e===e;i++){
+ scene.g.vt=i*.05;
+ Drivers.update(.05,scene);
+ if(i<320)assert.equal(car.next?.id,next.id);
+ assert(!Drivers.__vehicleFootprintsOverlap(kind,Drivers.place(car),'tram',{...tram,ang:Math.atan2(tram.dy,tram.dx)}));
+}
+assert.equal(car.e.id,through.id,'Vladayska turn did not reroute after two cycles');
+`)(assert);
