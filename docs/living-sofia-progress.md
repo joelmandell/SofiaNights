@@ -8827,3 +8827,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - 0f3c712 covers Nansen. At Vladayska, stage far enough back for the existing legal detour after two cycles of junction blockage. [Browser replay](visual/traffic/vladayska-turn.jpg) shows a sedan taking the northbound exit beside the held tram. Earlier general recovery on Evlogi and Botev increased contacts and was discarded. Added stop clearance at Oborishte and [Patriarch Evtimiy](visual/traffic/trolley9-queue.jpg). The previous line failed the van sweep. Local Vladayska, Botev through, tram headway, trolleybus sweeps and bus signal tests passed.
 - Five 480-second calendar replays sampled 150/119/121/119/121 contacts (630 vs 647). Longest car wait fell from 116.85 to 106.7 seconds. Cleared junctions rose from 22,616 to 22,618. No tram pairs or off-road car or bus samples. New bus 79 and TM22 contact on seed 42 at 134 seconds near 79,21 needs investigation. Contracts passed at 0f3c712, visual job pending.
+
+### 16 December · Krakra experiment after 3705aa3
+
+- Reproduced the bus 79 and TM22 overlap at 134 seconds on calendar seed 42. A swept rail check before both westbound junctions kept the coach clear in a staged Chromium comparison and the focused fixture.
+- Rejected the trial. Five 480-second replays reduced sampled physical contacts from 630 to 603 but seed 1 reached a 232.9-second hold and total cleared junctions fell to 22,421. Investigate downstream queues before adopting a narrower check. Local experiment and images in dist/q46.
+- Rechecked the [beta 30 release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.30) listing for Windows and Linux x64 and both macOS architectures with checksums. These packages predate 3705aa3.
