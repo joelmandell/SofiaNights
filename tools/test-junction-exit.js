@@ -1425,3 +1425,47 @@ scene.networkTrams=[];
 assert.equal(admit(),Infinity);
 assert(Drivers.__junctionHeld(c,link.b)&&Drivers.__junctionHeld(c,e.b));
 `)(assert);
+
+// A turning trailer can claim the first signal while queued behind
+// a van that still needs to reserve the far end of the short link.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const e=edge(672412400),first=edge(1067288083),last=edge(1282586721);
+const through=edge(255069198),turn=edge(15384917);
+function staged(kind,s,routeEdges,v){
+ const car=Drivers.fleet.find(c=>c.kind===kind);
+ return {...car,kind,e,s,next:routeEdges[0],routeEdges,chosen:true,prev:null,parking:null,
+  lane:0,off:g.laneOffset(e,0,kind).off,speed:0,v,junctions:new Set(),distance:0,stuck:0};
+}
+const van=staged('van',e.len-.25,[first,last,through],.48);
+const truck=staged('semi',1.31,[turn],.55);
+Drivers.fleet.splice(0,Drivers.fleet.length,van,truck);Drivers.__indexVehicles();
+const scene={g:{vt:356},networkTrams:[],nearPeds:()=>[]};
+let crossed=false;
+for(let i=0;i<200;i++){
+ scene.g.vt+=.05;Drivers.update(.05,scene);
+ if(van.e===last)crossed=true;
+ assert(!Drivers.__vehicleFootprintsOverlap('van',Drivers.place(van),'semi',Drivers.place(truck)));
+}
+assert(crossed&&van.e===through&&truck.e===turn,'Nansen turn blocked the Patriarch Evtimiy exit');
+`)(assert);
+
+// The inside turn puts the trailer tail across the following lane.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='672412400');
+const turn=e.b.out.find(q=>q.sourceWayId==='15384917');
+const trucks=Drivers.fleet.filter(c=>c.kind==='semi').slice(0,2);
+assert.equal(trucks.length,2);
+for(const [i,c] of trucks.entries())Object.assign(c,{e,next:turn,routeEdges:[turn],chosen:true,prev:null,parking:null,
+ lane:0,off:g.laneOffset(e,0,'semi').off,s:e.len-.64-i*.85,v:.59,speed:0,junctions:new Set(),distance:0,stuck:0});
+Drivers.fleet.splice(0,Drivers.fleet.length,...trucks);Drivers.buses.length=0;Drivers.__indexVehicles();
+const scene={g:{vt:356},networkTrams:[],nearPeds:()=>[]};
+for(let i=0;i<200;i++){
+ scene.g.vt+=.05;Drivers.update(.05,scene);
+ assert(!Drivers.__vehicleFootprintsOverlap('semi',Drivers.place(trucks[0]),'semi',Drivers.place(trucks[1])),'trailer overlap at '+scene.g.vt);
+}
+assert(trucks.every(c=>c.e===turn),'Nansen turn queue failed to clear');
+`)(assert);

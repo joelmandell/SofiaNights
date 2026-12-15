@@ -495,6 +495,8 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   function entryStopLine(e,next,body){
+    // The inside turn onto Nansen sweeps the following lane.
+    if(e.sourceWayId==='672412400'&&next?.sourceWayId==='15384917')return body+.32;
     // Keep the westbound queue clear of line 94 as it starts its return.
     if(e.sourceWayId==='283133452'&&e.direction==='forward')return body+.15;
     // Dondukov: neither arm may wait inside the shallow merge sweep.
@@ -1759,6 +1761,10 @@ const Drivers = (() => {
     return admitted;
   }
   function downstreamSpace(node,dx,dy,clearance,actor){
+    // At Nansen the turn reservation overlaps the second westbound
+    // connector. Its occupant needs that space to clear the queue.
+    if(actor.e?.sourceWayId==='672412400'&&nearbyVehicles(node.x,node.y,1,false)
+      .some(q=>q.actor!==actor&&q.actor.e?.sourceWayId==='1282586721'))return false;
     // Both inbound strips merge beside the tracks. Leave room to get
     // the rear past the curved rails before committing to this exit.
     if(pragaExit(actor.next)&&actor.next.a===node){

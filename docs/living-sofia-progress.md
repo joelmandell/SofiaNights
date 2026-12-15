@@ -8817,3 +8817,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 ### 16 December · N1 passenger verification
 
 - At c18cb29 contracts passed. Earlier visual run 49666392803 failed to find a beneficial passenger trip. Local rerun passed before changes. Match the visual commuter's walking speed to the route contract (.4), require a plan on the exact candidate vehicle and run, and assert onboard membership, transit state and zero duplicate bodies. Chromium N1 boarding took 25 steps. Walking resumed with zero passengers and no page errors. Reviewed three night captures. The wide alighting view is too distant for facial detail.
+
+### 16 December · Patriarch Evtimiy and Nansen
+
+- After 26b0d63, prevented a turning trailer from taking the reservation needed by a van on the second connector. Moved the turning queue back to clear trailer tails. [Production browser fixture](visual/traffic/nansen-exit.jpg) shows the van exiting before the truck turns. Junction exit passed with the reservation fix. Both targeted regressions passed with the revised stop line. Full CI still required.
+- Five 480-second calendar replays sampled 152/121/122/129/123 contacts, 647 vs 650. Seed 1 rose by five, with three remaining samples near 27,67. Cleared junctions rose from 22,532 to 22,616. Longest car hold on seed 1 fell from 121.4 to 96.05 seconds. Overall longest now 116.85 seconds at Botev. No tram pairs or off-road car or bus samples.
