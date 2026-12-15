@@ -535,11 +535,10 @@ const Drivers = (() => {
       }
       if(width)return body+width+GAP+(e.lanes===3?.12:0);
     }
-    // Tsar Osvoboditel crosses at a skew. Northbound trucks need
-    // additional clearance for the outer westbound lane.
-    // Shorter westbound vehicles also need to clear trolleybus 2.
-    if(e.sourceWayId==='53562668'&&e.direction==='forward'&&body<.3)return body+.35;
-    if(body>=.3&&e.b.x===68.66&&e.b.y===47.38)return body+(e.dy<-.95 ? .80 : .55);
+    // At Tsar Osvoboditel each queue needs the same nose clearance
+    // regardless of body length. The northbound approach also has to
+    // clear the outer westbound lane at the skewed crossing.
+    if(e.b.x===68.66&&e.b.y===47.38)return body+(e.dy<-.95 ? .80 : .55);
     // The short Vasil Levski links can leave a stopped trailer
     // projecting back into the previous junction. Allow for the
     // shortest signal stop distance and the change in heading.

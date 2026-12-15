@@ -1308,3 +1308,35 @@ for(const [id,dest] of [['538086282','442347179'],['424435386','672924369']]){
 // Northbound Levski queue must clear both short connector exits.
 require('./test-levski-merge-clearance');
 require('./test-dondukov-merge-admission');
+// Cars waiting on the skewed approaches must leave room for traffic
+// crossing on green, including the full width of the through lanes.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest(),node=g.edges.find(e=>e.b.x===68.66&&e.b.y===47.38).b;
+const kinds=['hatch','sedan','police','taxi','van','semi'];
+for(const e of node.incoming){
+ const next=node.out.find(a=>e.dx*a.dx+e.dy*a.dy>.9);
+ const poses=[];
+ for(const kind of kinds)for(let j=0;j<e.lanes;j++){
+  const prevOff=g.laneOffset(e,j,kind).off;
+  const {idx:lane,off}=g.laneOffset(next,j,kind);
+  for(let i=-55;i<=55;i++){
+   const p=Drivers.place(i<0?{kind,e,next,s:e.len+i*.02,lane:j,off:prevOff}:
+     {kind,prev:e,prevOff,e:next,s:i*.02,lane,off});
+   poses.push([kind,p]);
+  }
+ }
+ for(const arm of node.incoming){
+  if(Math.abs(e.dx*arm.dx+e.dy*arm.dy)>.8)continue;
+  const exit=node.out.find(a=>arm.dx*a.dx+arm.dy*a.dy>.9);
+  for(const kind of kinds)for(let lane=0;lane<arm.lanes;lane++){
+   const off=g.laneOffset(arm,lane,kind).off;
+   const s=arm.len-g.entryStopLine(arm,exit,VehicleGeometry.size(kind).l);
+   const p=Drivers.place({kind,e:arm,next:exit,s,lane,off});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   for(const [moving,q] of poses)if(VehicleGeometry.vehicleFootprintsOverlap(kind,p,moving,q,.01))
+    assert.fail(kind+' waiting on '+arm.id+' lane '+lane+' hit by '+moving+' on '+e.id);
+  }
+ }
+}
+`)(assert);
