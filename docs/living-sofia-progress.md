@@ -8803,3 +8803,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - 52c6451 covers Evlogi. [TM56 browser comparison](visual/traffic/tm56-dondukov.jpg) reproduces the tram passing through the signal queue on 951273141 and shows the new clearance. Tram headway passed including the new stop and restart check. Broad following and crossing experiments caused long holds and were rejected. A .24 gap still blocked the car's turn for over 200 seconds. The .35 gap restored baseline throughput and longest holds.
 - Five 480-second replays removed all eight sampled TM56 contacts on that approach. Across the map car–tram samples dropped 253 to 251, car–bus rose 148 to 152, total 670 to 672. No tram pairs or off-road samples. Seed 8099 needs follow-up near 54,24 and downstream. Contracts passed at a22fe1b. Full verification remains open.
+
+### 15 December · Dondukov and trolleybus 9
+
+- After 67d278c the westbound queue could still project into route 9. [Browser comparison](visual/traffic/dondukov-trolley9.jpg) shows the original sedan and revised position. Stage on the preceding segment and extend TM56 following to cover that queue. The former line failed the trolleybus sweep. Dondukov merge admission passed including 201 return poses, TM56 holding and the sedan turning on green.
+- Five 480-second replays sampled 160/118/121/134/125 contacts (658 vs 672), including 249 car pairs, 255 car–tram, 144 car–bus and 10 bus pairs. Seeds 0 and 42 rose by six and one respectively. No off-road cars or buses or tram pairs. Longest car hold remained 121.4 seconds, junctions cleared fell 22,555 to 22,543. Investigate increased rail contacts before phase acceptance.

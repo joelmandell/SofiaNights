@@ -111,3 +111,36 @@ for(const [first,shortKind,longKind,lane] of [['short','semi','sedan',0],['long'
  console.log('Dondukov merge passed',first,shortKind,longKind,lane);
  `)(assert,first,shortKind,longKind,lane);
 }
+
+// A red queue on the westbound Dondukov stub must clear the returning 9.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='1429173845');
+const link=e.b.out[0],exit=link.b.out.find(q=>q.sourceWayId==='404864480');
+const route=Drivers.__busRoutes().find(r=>r.id==='9:shape:e9pyb8').returnPath;
+assert.equal(link.sourceWayId,'951273141');
+assert.equal(route.id,'9:shape:e9pyb8:return:9:shape:1ar9uic');
+const kind='sedan',lane=0;
+const car={...Drivers.fleet.find(c=>c.kind===kind),kind,e,next:link,prev:null,chosen:true,
+ lane,off:g.laneOffset(e,lane,kind).off,s:0,speed:.4,v:.6,routeEdges:[link,exit],junctions:new Set()};
+Drivers.fleet.splice(0,Drivers.fleet.length,car);Drivers.buses.length=0;Drivers.__indexVehicles();
+const scene={g:{vt:0},networkTrams:[],nearPeds:()=>[]};
+const phase=()=>Drivers.phase(link.b.signal,link.dx,link.dy,scene.g.vt);
+while(!phase().red)scene.g.vt+=.1;
+for(let i=0;i<60;i++)Drivers.update(.05,scene);
+assert(car.s>0&&car.waitReason==='signal');
+for(let i=0;i<=200;i++){
+ const p=Drivers.placeBus({r:route,kind:'trolleybus',s:24+i*.01,dir:1,bay:0});
+ assert(!Drivers.__vehicleFootprintsOverlap(kind,Drivers.place(car),'trolleybus',p,.015),'queued sedan clips trolleybus 9');
+}
+const ang=3.0057439123280023;
+const pose=d=>({x:55.268080606031496+(d-.7)*Math.cos(ang),y:24.50468261658073+(d-.7)*Math.sin(ang),ang});
+const tram={};
+const held=Drivers.tramCrossingRoom(pose(0),.9,pose,tram);
+assert(held>0&&held<.7&&tram.yieldingTo===car.id,'TM56 failed to hold at the new queue');
+const p=pose(held);
+scene.networkTrams=[{...p,dx:Math.cos(ang),dy:Math.sin(ang),source:'sim',speed:.426,clearanceBlocked:true,yieldingTo:car.id}];
+while(!phase().green)scene.g.vt+=.1;
+for(let i=0;i<55&&car.e!==exit;i++)Drivers.update(.05,scene);
+assert.equal(car.e.id,exit.id);
+`)(assert);

@@ -755,7 +755,10 @@ const Drivers = (() => {
     // A degree-two split can leave less road than the front half of
     // the vehicle. Include two-way continuations and short upstream
     // segments when the only other option is reversing onto the twin.
-    const stub=link.len<body+.045&&!e.b.junction&&!e.b.signal&&
+    // Even a hatch on the final Dondukov segment projects into the
+    // southbound trolleybus sweep. Reserve the signal before entering.
+    const dondukovSignal=link.sourceWayId==='951273141';
+    const stub=(dondukovSignal||link.len<body+.045)&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
     if(!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
@@ -766,7 +769,7 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+.34-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
+    const setback=dondukovSignal?body+.25-link.len:dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+.34-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
     if(line>=room||line>c.v*step)return room;
@@ -4691,7 +4694,7 @@ const Drivers = (() => {
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
-        const dondukov=e.sourceWayId==='951273141';
+        const dondukov=e.sourceWayId==='951273141'||e.sourceWayId==='1429173845';
         if(!shared&&!dondukov&&e.sourceWayId!=='658247782'&&!pirotskaApproach(e,q.actor.next))continue;
         const gap=dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
