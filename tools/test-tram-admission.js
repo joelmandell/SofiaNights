@@ -33,6 +33,22 @@ const entrySafe=Drivers.__spawn(0,true,entryBlocked);assert(entrySafe,'blocked a
 assert(!Drivers.__vehicleFootprintsOverlap(entrySafe.kind,Drivers.place(entrySafe),'tram',{x:entryBlocker.x,y:entryBlocker.y,ang:Math.atan2(entryBlocker.dy,entryBlocker.dx)}),'admission still overlaps blocking tram');
 assert(Math.hypot(Drivers.place(entrySafe).x-entryPose.x,Drivers.place(entrySafe).y-entryPose.y)>.001,'admission kept the blocked entry pose');
 
+// A simulated tram is just beyond the entry footprint, travelling
+// towards the vehicle. Only a sweep that reaches the entry blocks it.
+const {dx,dy}=entryPreview.e,ang=Math.atan2(-dy,-dx);
+const reach=VehicleGeometry.size(entryPreview.kind).l+VehicleGeometry.size('tram').l;
+const incoming={source:'sim',speed:.4,x:entryPose.x+dx*(reach+.15),y:entryPose.y+dy*(reach+.15),dx:-dx,dy:-dy};
+const arrival={...empty,networkTrams:[incoming]};
+const sweep=Trams.departureSweep;
+for(const reaches of [false,true]){
+ Trams.departureSweep=(tr,seconds)=>reaches?[{x:tr.x+tr.dx*seconds*tr.speed,y:tr.y+tr.dy*seconds*tr.speed,ang}]:[];
+ Drivers.seed(0,arrival);
+ const car=Drivers.__spawn(0,true,arrival),p=Drivers.place(car);
+ const reused=Math.hypot(p.x-entryPose.x,p.y-entryPose.y)<1e-8;
+ assert(reused!==reaches,'entry admission ignored the opposing tram path');
+}
+Trams.departureSweep=sweep;
+
 // Nonfinite tram poses must not leak NaN into the SAT test. Unknown headings
 // at a finite position use conservative circumradius clearance.
 Drivers.seed(0,empty);const reference=Drivers.__spawn(0,false,empty),refPose=Drivers.place(reference);

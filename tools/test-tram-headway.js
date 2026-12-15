@@ -472,3 +472,21 @@ for(const reverse of [false,true])new Function('assert','reverse',prefix+code+`
  }
  assert(waited&&pair[0].s>pair[0].path.botev.origin-7&&pair[1].s>pair[1].path.cum[2]+11,'turnout failed to clear');
 `)(assert,reverse);
+
+// TM33 follows a trailer in the inner lane on northern Botev.
+// The tram must leave the .06 clearance the trailer needs to restart.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='658247782');
+const kind='semi',lane=0,off=g.laneOffset(e,lane,kind).off;
+const truck={kind,id:'truck',e,next:e.b.out[0],s:1.1482170077123035,off,lane};
+Drivers.fleet.splice(0,Drivers.fleet.length,truck);Drivers.buses.length=0;Drivers.__indexVehicles();
+const ang=-1.3535586776534878;
+const pose=d=>({x:7.982779876751777+(d-.3)*Math.cos(ang),y:21.41720137471644+(d-.3)*Math.sin(ang),ang});
+const tram={};
+const d=Drivers.tramCrossingRoom(pose(0),.4,pose,tram);
+assert(d>0&&d<.3&&tram.yieldingTo===truck.id);
+assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(truck),'tram',pose(d),.06));
+truck.s+=.6;Drivers.__indexVehicles();
+assert.equal(Drivers.tramCrossingRoom(pose(d),.3,t=>pose(t+d),tram),.3);
+`)(assert);

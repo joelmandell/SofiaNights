@@ -1340,3 +1340,67 @@ for(const e of node.incoming){
  }
 }
 `)(assert);
+
+// A straight-running bus at the eastern signal can be alongside a
+// departing left turn. The car must clear its reservation without
+// touching the bus or losing its route.
+{
+ const calendar=['transit-calendar-data','transit-calendar'].map(n=>
+  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n');
+ const marker='seed=(i||0)*65537+serial*8191';
+ new Function('assert',prefix+calendar+'\n'+code.replace(marker,marker+'+8099')+`
+const g=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
+TransitCalendar.sync(g);
+Trams.fit(0,GRID);
+let node,held=false,entered=false,cleared=false;
+for(let step=0;step<900;step++){
+ TransitCalendar.sync(g,.05);Trams.update(.05);
+ R.networkTrams=Trams.list();g.vt=(step+1)*.05;
+ Drivers.update(.05,R);
+ const c=Drivers.fleet.find(c=>c.id==='car:19');
+ if(!c||step<400)continue;
+ const p=Drivers.place(c);
+ if(c.e.sourceWayId==='769446293'&&c.next?.sourceWayId==='20275109'&&Drivers.__junctionHeld(c,c.e.b)){held=true;node=c.e.b;}
+ if(c.e.sourceWayId==='20275109')entered=true;
+ if(node&&entered&&c.e.sourceWayId==='431860079'&&!Drivers.__junctionHeld(c,node))cleared=true;
+ if(Math.hypot(p.x-79.55,p.y-59.56)>1)continue;
+ for(const q of Drivers.nearbyVehicles(p.x,p.y,1.3,false)){
+  if(q.actor===c)continue;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,q.kind,q.p,0),q.actor.id+' at step '+step);
+ }
+}
+assert(held&&entered&&cleared,'left turn must clear the eastern junction');
+`)(assert);
+}
+
+// A follower must let the occupant of the Evlogi stub claim green.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='431860079'&&e.direction==='reverse');
+const link=e.b.out.find(q=>q.sourceWayId==='20275109'),node=link.b;
+const exit=node.out.find(q=>q.sourceWayId==='1203490293');
+const kind='semi',body=VehicleGeometry.size(kind).l;
+const c={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
+ v:.65,speed:0,distance:0,stuck:0,junctions:new Set()};
+const leader={kind:'hatch',e:link,next:exit,s:.144,lane:1,off:g.laneOffset(link,1,'hatch').off};
+Drivers.fleet.splice(0,Drivers.fleet.length,c,leader);Drivers.buses.length=0;
+const times=Array.from({length:64},(_,i)=>i*.25);
+const red=times.find(t=>Drivers.phase(node.signal,link.dx,link.dy,t).red);
+const scene={networkTrams:[],nearPeds:()=>[]};
+const admit=t=>Drivers.__shortRoom(c,e.len-c.s,body,t,scene,Infinity,.05);
+for(c.s=0;c.s<e.len;c.s+=.01){
+ const room=admit(red);
+ if(Number.isFinite(room)){c.s+=room;break;}
+}
+assert(c.s<e.len);
+const green=times.find(t=>Drivers.phase(node.signal,link.dx,link.dy,t).green&&
+ Drivers.phase(node.signal,link.dx,link.dy,t+(e.len-c.s+link.len)/c.v+.35).green);
+assert(Number.isFinite(green));
+Drivers.__indexVehicles();
+assert(admit(green)<1e-6,'follower took occupied signal');
+assert(!Drivers.__junctionHeld(c,node));
+Drivers.fleet.pop();Drivers.__indexVehicles();
+assert.equal(admit(green),Infinity);
+assert(Drivers.__junctionHeld(c,node));
+`)(assert);

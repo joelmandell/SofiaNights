@@ -864,6 +864,13 @@ const Drivers = (() => {
         }
       }
     }
+    // The eastern stub is shorter than a vehicle. An upstream
+    // follower must never reserve the signal ahead of its leader
+    // already on the stub, even if they occupy different lanes.
+    if(link.sourceWayId==='20275109'&&node.x===79.55&&node.y===59.56&&
+       nearbyVehicles(node.x,node.y,1,false).some(q=>q.actor!==c&&q.actor.e===link)){
+      c.waitReason='queue';return Math.max(0,line);
+    }
     const movement=vehicleMovement(projected,node);
     if(feeder){
       for(const q of nearbyVehicles(node.x,node.y,1,false)){
@@ -2432,6 +2439,18 @@ const Drivers = (() => {
         const suppliedAngle=Number(tr.ang),tramAng=hasDirection?Math.atan2(dy,dx):Number.isFinite(suppliedAngle)?suppliedAngle:0;
         if(hasDirection||Number.isFinite(suppliedAngle)){
           if(vehicleFootprintsOverlap(kind,{x,y,ang},'tram',{x:tr.x,y:tr.y,ang:tramAng})){blockedByTram=true;break;}
+          // At a clipped entrance a car has no retreat if an opposing
+          // tram reaches its lane before it can clear the first segment.
+          if(entering&&hasDirection&&tr.source==='sim'&&dx*q.dx+dy*q.dy<-.85&&tr.speed>0){
+            const along=(tr.x-x)*q.dx+(tr.y-y)*q.dy;
+            const side=Math.abs((tr.x-x)*q.dy-(tr.y-y)*q.dx);
+            const reach=VehicleGeometry.size('tram').l+body;
+            if(along>0&&along<q.len-pos+reach&&side<.5&&
+               along<reach+tr.speed*1.5&&typeof Trams!=='undefined'&&Trams.departureSweep&&
+               Trams.departureSweep(tr,1.5).some(p=>vehicleFootprintsOverlap(kind,{x,y,ang},'tram',p,.04))){
+              blockedByTram=true;break;
+            }
+          }
         }else{
           const carSize=VehicleGeometry.size(kind),tramSize=VehicleGeometry.size('tram');
           const safeRadius=Math.hypot(carSize.l,carSize.w)+Math.hypot(tramSize.l,tramSize.w)+.006;
@@ -3084,6 +3103,23 @@ const Drivers = (() => {
             }
           }
           if(along>0&&along<1.6&&(turnAcross||cross<width+.01)){
+            // At the eastern junction the left turn is already leaving
+            // the incoming lane. Check the actual remaining turn before
+            // treating a stopped bus on the straight exit as a leader.
+            if(e.sourceWayId==='769446293'&&out?.sourceWayId==='20275109'&&
+               remain<body&&c.junctions?.has(junctionId(e.b))&&q.actor.waitReason){
+              const lane=laneOffset(out,c.lane,c.kind);
+              const after=out.b.out.find(edge=>edge!==out.twin);
+              const n=Math.ceil((remain+out.len)/.015);
+              let clear=true;
+              for(let i=0;i<=n;i++){
+                const s=(remain+out.len)*i/n-remain;
+                const p=place(s<0?{...c,s:e.len+s}:{kind:c.kind,e:out,s,lane:lane.idx,
+                  off:lane.off,prev:e,prevOff:c.off,next:after});
+                if(vehicleFootprintsOverlap(c.kind,p,q.kind,q.p,.03)){clear=false;break;}
+              }
+              if(clear)continue;
+            }
             room=Math.min(room,Math.max(0,along-gapFor(c.kind,'bus')));c.waitReason='queue';
           }
         }
@@ -4586,7 +4622,8 @@ const Drivers = (() => {
         if(!e||alignment<.98||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)continue;
         const shared=e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
-        if(!shared&&!pirotskaApproach(e,q.actor.next))continue;
+        // TM33 shares the inner Botev lane with through traffic.
+        if(!shared&&e.sourceWayId!=='658247782'&&!pirotskaApproach(e,q.actor.next))continue;
         const gap=.085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);
