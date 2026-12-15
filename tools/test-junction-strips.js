@@ -412,3 +412,28 @@ const trucks=poses(truck),vans=poses(van);
 for(const p of trucks)for(const q of vans)
  assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'van',q,.01));
 `)(assert);
+
+// Both incoming lanes merge beside TM32 on the last bend of Vitosha.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const before=edge(157694431),bend=edge(1292783807),end=edge(379952744);
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM32:1:0');
+const poses=[];
+for(let s=0;s<tr.path.cum.at(-1);s+=.01){
+ const p=Trams.__pointAt(tr.path,s,1);
+ if(Math.hypot(p.x-2.6,p.y-95.07)<2.6)poses.push({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+}
+assert(poses.length>100);
+for(const [prev,e,next] of [[before,bend,end],[bend,end,null]]){
+ assert.equal(e.lanes,1);
+ for(const kind of ['semi','van','taxi','police','hatch','sedan'])for(let lane=0;lane<prev.lanes;lane++){
+  const off=g.laneOffset(e,0,kind).off,prevOff=g.laneOffset(prev,lane,kind).off;
+  for(let s=0;s<=e.len;s+=.01){
+   const p=Drivers.place({kind,e,prev,next,prevOff,s,off,lane:0});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),e.id+' off road at '+s);
+   assert(!poses.some(t=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.006)),kind+' overlaps TM32 at '+s);
+  }
+ }
+}
+`)(assert);

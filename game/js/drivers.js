@@ -190,6 +190,13 @@ const Drivers = (() => {
           e.railMedian=true;
           e.lanes=1;
         }
+        // On the southbound Vitosha exit TM32 occupies the inner
+        // lanes. Continue a single queue through
+        // the bend, leaving .025 tiles between a semi and the kerb.
+        if(e.one&&(e.sourceWayId==='1292783807'||e.sourceWayId==='379952744')){
+          e.railOffset=.23;
+          e.lanes=1;
+        }
         // Vitosha's inside lane overlaps TM55. Keep the mapped width
         // but queue in one outer strip through the signal and its exit.
         if(e.one&&(e.sourceWayId==='23129354'||e.sourceWayId==='1050186715')){

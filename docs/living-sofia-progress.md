@@ -8838,3 +8838,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Baseline 97a2504 on beta.30, main 7a05e0a. [c18cb29 quality jobs](https://github.com/joelmandell/SofiaNights/actions/runs/49668363949) passed. The baseline's 630 physical samples represent 415 observed episodes when grouped by consecutive snapshots and stable actor IDs.
 - The replay and matrix tools now distinguish physical episodes from padded contact. A physical gap breaks an episode even when padded bounds still touch. An independent raw event count matched the 30-second seed 42 replay (3 episodes at 1 Hz). `node tools/replay-traffic-matrix.js 30 42 --sample-steps=5` reported 14 physical samples in 7 episodes at 4 Hz, longest observed span 1.25 seconds. The clearance gate remains open.
+
+### 16 December · Southbound Vitosha and TM32
+
+- After 09b2975, moved the through queue onto the outer strip of ways 1292783807 and 379952744. The earlier signal has crossing traffic and retains its own lane choices. [Staged Chromium comparison](visual/traffic/vitosha-tm32.jpg) shows the former overlap on the left and separate truck and tram footprints on the right.
+- `node tools/test-junction-strips.js` and `node tools/test-truck-dead-ends.js` passed. The new fixture samples six vehicle classes from both incoming lanes against the actual TM32 path with the .006 clearance margin. The old inner-lane semi intersected the route at all 310 sampled positions.
+- Five 480-second calendar replays for 0/1/42/5170/8099 recorded 149/115/121/119/124 physical samples (628 vs 630), 408 episodes vs 415 and 22,709 cleared junctions vs 22,618. No off-road car or bus samples and no physical contacts on either revised edge. Seed 8099 increased by three samples, longest observed overlap span five seconds. The 106.7-second car hold and broader clearance gate remain open.
