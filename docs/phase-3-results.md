@@ -2559,3 +2559,19 @@ Remaining high-priority hotspots include (68,47) car/car across both
 seeds; (50,69)/(51,69) car/tram and car/bus; and (6,27) car/tram.
 The regional seed-8099 queue still requires a separate diagnosis and fix.
 The other three benchmark seeds and final acceptance gates remain open.
+
+## Central traffic recheck, 16 December 2026
+
+Fetched main at 7a05e0a and phase3/living-traffic at 97a2504. The branch
+still carries version 3.28.0-beta.30 (Android code 84, release commit
+f6ca529). [Quality checks for c18cb29](https://github.com/joelmandell/SofiaNights/actions/runs/49668363949)
+passed both contracts and visual jobs. The later branch changes require
+their own verification.
+
+Run `node tools/replay-traffic.js 480 SEED --calendar --contacts=all --summary`
+for each central seed. The 3705aa3 baseline recorded 150, 119, 121, 119
+and 121 physical overlap samples for seeds 0, 1, 42, 5170 and 8099.
+Across these five runs, 22,618 junctions cleared. The longest car hold
+was 106.7 seconds. The one-second sampling interval can miss brief
+contacts and can count a prolonged contact multiple times. Regional
+coverage and the full release gate remain separate.

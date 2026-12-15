@@ -100,10 +100,18 @@ function sample(){
    const ids=group===other.group?[other.id,id].sort():[other.id,id];
    const pairId=JSON.stringify([key,...ids]);
    const episode=activeContacts.get(pairId);
-   const stats=contactStats[key]||(contactStats[key]={episodes:0,longestObservedSeconds:0});
+   const stats=contactStats[key]||(contactStats[key]={episodes:0,longestObservedSeconds:0,physicalEpisodes:0,longestPhysicalSeconds:0});
    const start=episode?.last===snapshotCount-1?episode.start:g.vt;
    if(start===g.vt)stats.episodes++;
-   activeContacts.set(pairId,{last:snapshotCount,start});
+   // A padded near miss between two physical overlaps breaks the
+   // physical episode even when the protective margins stay in contact.
+   let physicalStart;
+   if(physical){
+    physicalStart=episode?.last===snapshotCount-1?episode.physicalStart:undefined;
+    if(physicalStart===undefined){physicalStart=g.vt;stats.physicalEpisodes++;}
+    stats.longestPhysicalSeconds=Math.max(stats.longestPhysicalSeconds,g.vt-physicalStart);
+   }
+   activeContacts.set(pairId,{last:snapshotCount,start,physicalStart});
    stats.longestObservedSeconds=Math.max(stats.longestObservedSeconds,g.vt-start);
    if((trace===key||trace==='all')&&(!traceCells.length||traceCells.some(q=>q.x===cellX&&q.y===cellY))){
     const actor=(id,kind,p,c)=>({id,kind,x:p.x,y:p.y,ang:p.ang,underground:!!p.underground,

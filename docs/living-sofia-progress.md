@@ -8833,3 +8833,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - Reproduced the bus 79 and TM22 overlap at 134 seconds on calendar seed 42. A swept rail check before both westbound junctions kept the coach clear in a staged Chromium comparison and the focused fixture.
 - Rejected the trial. Five 480-second replays reduced sampled physical contacts from 630 to 603 but seed 1 reached a 232.9-second hold and total cleared junctions fell to 22,421. Investigate downstream queues before adopting a narrower check. Local experiment and images in dist/q46.
 - Rechecked the [beta 30 release](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.30) listing for Windows and Linux x64 and both macOS architectures with checksums. These packages predate 3705aa3.
+
+### 16 December · Physical contact diagnostics
+
+- Baseline 97a2504 on beta.30, main 7a05e0a. [c18cb29 quality jobs](https://github.com/joelmandell/SofiaNights/actions/runs/49668363949) passed. The baseline's 630 physical samples represent 415 observed episodes when grouped by consecutive snapshots and stable actor IDs.
+- The replay and matrix tools now distinguish physical episodes from padded contact. A physical gap breaks an episode even when padded bounds still touch. An independent raw event count matched the 30-second seed 42 replay (3 episodes at 1 Hz). `node tools/replay-traffic-matrix.js 30 42 --sample-steps=5` reported 14 physical samples in 7 episodes at 4 Hz, longest observed span 1.25 seconds. The clearance gate remains open.

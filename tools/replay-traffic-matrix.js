@@ -36,12 +36,16 @@ for(const seed of seeds){
  assert.equal(metrics.snapshots,Math.ceil(seconds*20/sampleSteps)+(sampleSteps===1?0:1));
  const watch=lines.filter(l=>l.startsWith('WATCH ')).map(l=>JSON.parse(l.slice(6)));
  assert.equal(watch.length,watched.length);
+ const contacts=Object.values(metrics.contactStats);
  const row={seed,physical:Object.values(metrics.physicalTotals).reduce((a,b)=>a+b,0),
+  physicalEpisodes:contacts.reduce((n,c)=>n+c.physicalEpisodes,0),
+  longestPhysicalSeconds:Math.max(0,...contacts.map(c=>c.longestPhysicalSeconds)),
   physicalByPair:metrics.physicalTotals,margin:Object.values(metrics.totals).reduce((a,b)=>a+b,0),
   offRoad:metrics.offRoad,junctions:metrics.throughput.junctionsCleared,carHold:metrics.maxStuck,
   busHolds60:bus.heldOnRoad60s,railContacts:rail.contacts,railTiles:rail.travelTiles,
   p95Ms:metrics.timingMs.p95,p99Ms:metrics.timingMs.p99,
   watched:watch.map(({x,y,physical})=>({x,y,physical}))};
+ assert(row.physicalEpisodes<=row.physical&&(row.physicalEpisodes===0)===(row.physical===0));
  totals.push(row);console.log('SEED '+JSON.stringify(row));
  for(const line of lines.filter(l=>l.startsWith('HOTSPOT ')).slice(0,6))console.log('SEED '+seed+' '+line);
  if(seed===42){
@@ -57,6 +61,8 @@ for(const seed of seeds){
 }
 const matrix={seconds,seeds,sampleSteps,
  physical:totals.reduce((n,r)=>n+r.physical,0),
+ physicalEpisodes:totals.reduce((n,r)=>n+r.physicalEpisodes,0),
+ longestPhysicalSeconds:Math.max(...totals.map(r=>r.longestPhysicalSeconds)),
  margin:totals.reduce((n,r)=>n+r.margin,0),
  offRoad:totals.reduce((n,r)=>n+r.offRoad.car+r.offRoad.bus,0),
  tramContacts:totals.reduce((n,r)=>n+Object.values(r.railContacts).reduce((a,b)=>a+b,0),0),
