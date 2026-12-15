@@ -1662,7 +1662,15 @@ const Drivers = (() => {
     }
   }
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
-    if(activeJunction(junctionId(node))?.actor===actor)return true;
+    const id=junctionId(node),owner=activeJunction(id);
+    if(owner?.actor===actor)return true;
+    // The previous owner may have cleared during this same car pass.
+    // Retry queued services before a later car takes the released slot.
+    if(!owner&&actor.e&&skewQueue.length&&id===skewQueue[0].id){
+      for(const q of skewQueue){
+        if(reserveBusApproach(q.bus,q.events,q.index,q.body,R,q.time))return false;
+      }
+    }
     // Also cover actors already on the short connector at initialization.
     if(actor.e?.sourceWayId==='22893228'&&node.x===54.9&&node.y===24.52&&
        nearbyVehicles(node.x,node.y,1.3,!!node.underground).some(q=>q.actor!==actor&&q.actor.e?.sourceWayId==='546580466'))return false;
@@ -2903,16 +2911,28 @@ const Drivers = (() => {
     car.nextParkingAt=clock+70;
     return true;
   }
+  const skewQueue=[];
   function requestWaitingBusGaps(R,t){
+    skewQueue.length=0;
     // After a complete signal cycle, let a queued service request
     // the next available gap before newly arriving cars. The same
     // reservations, downstream space and rail checks still apply.
     for(const b of buses){
       const wait=b.signalQueue;
-      if(!wait||clock-wait.since<SIGNAL_CYCLE||b.retired||b.dir!==1||b.wait>0||
+      if(!wait||b.retired||b.dir!==1||b.wait>0||
          b.r!==wait.path||wait.events!==busJunctionEvents(b.r)||Math.abs(b.s-wait.s)>1e-6||!vehicleIndex.has(b))continue;
       const event=wait.events[wait.index];
+      const skew=event.node.x===68.66&&event.node.y===47.38;
+      if(!skew&&clock-wait.since<SIGNAL_CYCLE)continue;
       if(!phase(event.sig,event.dx,event.dy,t).green)continue;
+      // At Tsar Osvoboditel two queued services can miss the entire
+      // green if another turn gets the gap between their departures.
+      if(clock-wait.since<SIGNAL_CYCLE){
+        const p=placeBus(b);
+        if(!nearbyVehicles(p.x,p.y,1,false).some(q=>q.actor!==b&&q.actor.r&&
+          q.actor.waitReason==='queue'&&followsSameDirection(q.p,p.ux,p.uy)&&
+          (q.p.x-p.x)*p.ux+(q.p.y-p.y)*p.uy<0))continue;
+      }
       // Respect older parallel queues. At Praga the diagonal truck
       // approach shares green with the returning trolleybus too.
       // Both still request the normal reservation this step. After
@@ -2926,7 +2946,10 @@ const Drivers = (() => {
         const line=entryStopLine(c.e,c.next,VehicleGeometry.size(c.kind).l);
         return Math.abs(c.e.len-c.s-line)<1e-6;
       }))continue;
-      reserveBusApproach(b,wait.events,wait.index,VehicleGeometry.size(b.kind).l,R,t);
+      const body=VehicleGeometry.size(b.kind).l;
+      if(skew&&activeJunction(junctionId(event.node))){
+        skewQueue.push({id:junctionId(event.node),bus:b,events:wait.events,index:wait.index,body,time:t});
+      }else reserveBusApproach(b,wait.events,wait.index,body,R,t);
     }
   }
   function update(dt,R) {
@@ -3306,6 +3329,7 @@ const Drivers = (() => {
          shared pose buckets before buses query them, then update bus entries
          incrementally so following buses see the leader's current pose. */
       indexVehicles();
+      skewQueue.length=0;
       updateBuses(step,R);
       elapsed+=step;
     }
