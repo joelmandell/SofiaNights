@@ -1439,7 +1439,8 @@ const Drivers = (() => {
       // before the signal. Protect its full turn from that line.
       const terminalApproach=node.x===51.57&&node.y===69.13&&!event.sig&&
         event.dx<-.6&&event.dy>0;
-      movement.requireSimulatedPath=terminalApproach||!!(terminalEntry&&clippedExit);
+      movement.terminalApproach=terminalApproach;
+      movement.clippedTerminalEntry=!!(terminalEntry&&clippedExit);
       const terminalCorner=path.terminalBend&&Math.abs(event.s-path.terminalBend.s)<1e-6;
       // Northbound N4 stays in the outer lane beside the Botev tracks.
       // The centreline envelope includes both tracks, so test the
@@ -1633,7 +1634,7 @@ const Drivers = (() => {
       }
       // Live positions lack the simulated path guarantee. Keep the
       // broad exclusion on the approach and clipped terminal turns.
-      if(movement?.railPoses&&(!movement.requireSimulatedPath||tram.source==='sim')){
+      if(movement?.railPoses&&(!(movement.terminalApproach||movement.clippedTerminalEntry)||tram.source==='sim')){
         if(movement.railPoses.some(p=>boxesOverlap(p,p,pose,shape)))return true;
       }else if(movement?.railSweep){
         if(boxesOverlap(movement.railSweep,movement.railSweep,pose,shape))return true;
