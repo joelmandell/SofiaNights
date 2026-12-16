@@ -1577,17 +1577,24 @@ const VehicleGeometry = (() => {
     if(!!a.underground!==!!b.underground)return false;
     return boxesOverlap(size(kindA),a,size(kindB),b,pad);
   }
-  function boxesOverlap(A,a,B,b,pad=0){
-    const axes=[
-      [Math.cos(a.ang),Math.sin(a.ang)],[ -Math.sin(a.ang),Math.cos(a.ang)],
-      [Math.cos(b.ang),Math.sin(b.ang)],[ -Math.sin(b.ang),Math.cos(b.ang)]
-    ],dx=b.x-a.x,dy=b.y-a.y;
-    for(const [x,y] of axes){
-      const ra=A.l*Math.abs(x*Math.cos(a.ang)+y*Math.sin(a.ang))+A.w*Math.abs(-x*Math.sin(a.ang)+y*Math.cos(a.ang));
-      const rb=B.l*Math.abs(x*Math.cos(b.ang)+y*Math.sin(b.ang))+B.w*Math.abs(-x*Math.sin(b.ang)+y*Math.cos(b.ang));
-      if(Math.abs(dx*x+dy*y)>ra+rb+pad)return false;
-    }
+  // Project onto both local axes of each rectangle. Keep the original
+  // dot products even for a box's own axes so grazing ties are stable.
+  function orientedOverlap(a,al,aw,ap,b,bl,bw,bp,pad){
+    const ax=Math.cos(a.ang),ay=Math.sin(a.ang),bx=Math.cos(b.ang),by=Math.sin(b.ang);
+    const dx=b.x-a.x,dy=b.y-a.y;
+    const aa=ax*ax+ay*ay,bb=bx*bx+by*by;
+    const dot=Math.abs(ax*bx+ay*by),cross=Math.abs(ax*by-ay*bx);
+    if(Math.abs(dx*ax+dy*ay)>(al*aa+ap)+(bl*dot+bw*cross+bp)+pad)return false;
+    if(Math.abs(dy*ax-dx*ay)>(aw*aa+ap)+(bl*cross+bw*dot+bp)+pad)return false;
+    if(Math.abs(dx*bx+dy*by)>(al*dot+aw*cross+ap)+(bl*bb+bp)+pad)return false;
+    if(Math.abs(dy*bx-dx*by)>(al*cross+aw*dot+ap)+(bw*bb+bp)+pad)return false;
     return true;
   }
-  return {size,contains,intersectsDisc,roadClear,boxesOverlap,vehicleFootprintsOverlap};
+  function boxesOverlap(A,a,B,b,pad=0){
+    return orientedOverlap(a,A.l,A.w,0,b,B.l,B.w,0,pad);
+  }
+  function clearanceOverlap(a,A,b,B){
+    return orientedOverlap(a,A.halfLength,A.halfWidth,A.pad,b,B.halfLength,B.halfWidth,B.pad,0);
+  }
+  return {size,contains,intersectsDisc,roadClear,boxesOverlap,clearanceOverlap,vehicleFootprintsOverlap};
 })();

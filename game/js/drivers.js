@@ -1495,12 +1495,7 @@ const Drivers = (() => {
     return null;
   }
   function boxesOverlap(a,ma,b,mb){
-    const axes=[[Math.cos(a.ang),Math.sin(a.ang)],[-Math.sin(a.ang),Math.cos(a.ang)],[Math.cos(b.ang),Math.sin(b.ang)],[-Math.sin(b.ang),Math.cos(b.ang)]];
-    for(const [x,y] of axes){
-      const span=(p,m)=>m.halfLength*Math.abs(Math.cos(p.ang)*x+Math.sin(p.ang)*y)+m.halfWidth*Math.abs(-Math.sin(p.ang)*x+Math.cos(p.ang)*y)+m.pad;
-      if(Math.abs((a.x-b.x)*x+(a.y-b.y)*y)>span(a,ma)+span(b,mb))return false;
-    }
-    return true;
+    return VehicleGeometry.clearanceOverlap(a,ma,b,mb);
   }
   function segmentHitsBox(segment,pose,vehicle,radius){
     const c=Math.cos(pose.ang),s=Math.sin(pose.ang),p=segment.map(q=>({x:(q.x-pose.x)*c+(q.y-pose.y)*s,y:-(q.x-pose.x)*s+(q.y-pose.y)*c}));
