@@ -1998,6 +1998,9 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // Keep the Tsar Osvoboditel fork clear of both Dondukov approaches.
+    // The two lanes diverge gradually from the opposing stop line.
+    if(e.sourceWayId==='157756008')return {idx,off:.075+idx*.15};
     const half=StreetGeometry.width(e.road)/2;
     // The opposing carriageways converge beside trolleybus 8. Keep
     // both directions right of the shared centre through the fork.
