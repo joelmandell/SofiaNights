@@ -342,11 +342,12 @@ const Drivers = (() => {
       if(s.x===7.37&&s.y===21.93)s.offset=5;
       for(const e of q.approaches){
         const halfWidth=StreetGeometry.width(e.road)/2,w=halfWidth+.085;
-        // The skewed Evlogi approaches put the nominal pavement
+        // At split Botev and Evlogi junctions the nominal pavement is
         // inside a crossing road. Follow the same kerb upstream.
         let back=.26;
-        if((s.x===78.2&&s.y===58.25)||(s.x===79.12&&s.y===57.81)){
-          for(let i=0;i<=30;i++){
+        const botev=(s.x===7.37&&s.y===21.93)||(s.x===7.92&&s.y===21.69);
+        if(botev||(s.x===78.2&&s.y===58.25)||(s.x===79.12&&s.y===57.81)){
+          for(let i=0;i<=(botev?35:30);i++){
             const d=.26+i*.02;
             if(!StreetGeometry.carriageway(s.x-e.dx*d-e.dy*w,s.y-e.dy*d+e.dx*w,.045)){back=d;break;}
           }
@@ -2330,6 +2331,11 @@ const Drivers = (() => {
     return true;
   }
   function legalTurn(a,b,kind){
+    // Rakovski stops just short of the Dondukov crossing in this
+    // snapshot. Reversing here leaves the car over the tram tracks.
+    // Re-evaluate the fit if the map gains a continuation.
+    if(b.sourceWayId==='22893221'&&b.b.out.length===1&&b.b.out[0]===b.twin&&
+       b.len<2*VehicleGeometry.size(kind).l)return false;
     // The Vitosha turn leaves less than a trailer plus signal clearance
     // between the two Pencho Slaveykov crossings. Through traffic stays legal.
     if(kind==='semi'&&(
@@ -5228,10 +5234,11 @@ const Drivers = (() => {
       // the car's own .06 rail exclusion so the leader can pull away.
       if(q.kind!=='bus'){
         const e=q.actor.e;
-        // The short Todor Aleksandrov median straddles both Botev
-        // tracks. A car waiting for the second junction still owns the
-        // first, even when the approaching tram is perpendicular.
-        const median=e?.sourceWayId==='672999662'&&q.actor.prev&&
+        // Both Todor Aleksandrov medians straddle the Botev tracks.
+        // On the eastbound exit a trailer can still span the far rail
+        // until its distance-based junction claim expires.
+        const median=(e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
+          e?.sourceWayId==='300225753')&&q.actor.prev&&
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
         // approach. The footprint sweep excludes adjacent traffic.

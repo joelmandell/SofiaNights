@@ -30,3 +30,20 @@ for(let step=1;step<=800;step++){
 assert(pair.every(c=>c.distance>5),'neither driver should be trapped in the initial queue');
 `)(assert);
 console.log('Positano Square initial driver spacing and progress passed');
+// Rakovski ends just short of the Dondukov tracks in this snapshot.
+// A through car cannot stage there to reverse. Preserve the way for
+// existing traffic and allow entry again if another exit is connected.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest();
+const stub=g.edges.find(e=>e.id==='osm:22893221:segment:0:reverse');
+const from=stub.a.incoming.find(e=>e!==stub.twin&&e.sourceWayId==='951273141');
+assert(from&&stub.b.out.length===1&&stub.b.out[0]===stub.twin);
+for(const kind of ['hatch','sedan','police','taxi','van']){
+ assert(stub.len<2*VehicleGeometry.size(kind).l);
+ assert(!g.legalTurn(from,stub,kind),kind+' entered a dead end shorter than its body');
+ assert(stub.a.out.some(e=>e!==from.twin&&g.legalTurn(from,e,kind)));
+ assert(g.legalTurn(from,{...stub,b:{...stub.b,out:[stub.twin,from]}},kind));
+ assert(g.legalTurn(from,{...stub,len:1},kind));
+}
+`)(assert);

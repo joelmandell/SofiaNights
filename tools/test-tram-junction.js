@@ -1061,3 +1061,42 @@ for(const kind of ['hatch','taxi','police','sedan','van','semi']){
  assert(!Drivers.__junctionHeld(c,e.a));
 }
 `)(assert);
+// Eastbound Todor Aleksandrov. The rear remains on the northbound
+// track after the front has entered the boulevard (calendar seed 42).
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const prev=find(671910669),e=find(300225753),next=find(672974537);
+const heads=Drivers.signals.filter(s=>s.x===7.37&&s.y===21.93||s.x===7.92&&s.y===21.69).flatMap(s=>s.heads);
+assert.equal(heads.length,4);
+for(const h of heads)assert(!StreetGeometry.carriageway(h.x,h.y,.045),'Botev pole on crossing road');
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM51:reverse');
+Trams.__fleet().splice(0,Infinity,tram);
+Drivers.buses.length=0;
+const R={g:{vt:69.05},nearPeds:()=>[],networkTrams:[]};
+for(const kind of ['sedan','semi','hatch','taxi','police','van']){
+ const c=Drivers.fleet[0],body=VehicleGeometry.size(kind).l;
+ Drivers.fleet.splice(0,Infinity,c);
+ Object.assign(c,{kind,e,next,prev,lane:0,s:body-.055,off:g.laneOffset(e,0,kind).off,
+   prevOff:g.laneOffset(prev,0,kind).off,distance:0,v:.51,speed:.51,chosen:true});
+ Object.assign(tram,{s:9.197,dir:-1,speed:.42,dwell:0,parked:false});
+ Drivers.__indexVehicles();
+ assert(Drivers.__claimJunction(c,e.a,body+.22-c.s));
+ let yielded=false;
+ for(let i=0;i<100;i++){
+   Trams.update(.05);
+   R.networkTrams=Trams.list();
+   const t=R.networkTrams[0];
+   yielded||=t.yieldingTo===c.id;
+   const check=()=>assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),'tram',
+     {...t,ang:Math.atan2(t.dy,t.dx)},.006),kind+' struck by TM51 at step '+i);
+   check();
+   R.g.vt+=.05;
+   Drivers.update(.05,R);
+   check();
+ }
+ assert(yielded,kind+' did not exercise the rail crossing');
+ assert(!Drivers.__junctionHeld(c,e.a)&&c.s>2&&tram.s<7.5,kind+' failed to clear');
+}
+`)(assert);
