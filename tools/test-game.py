@@ -1454,6 +1454,11 @@ async def main():
         res.append(("PASS " if shadow_grow.get("placed") and shadow_grow["grew"] > 0 else "FAIL ")
                    + "a new wall darkens the ground beside it :: " + str(shadow_grow))
 
+        # Release the primary WebGL loop before the isolated fallback pages
+        # compete for the same software renderer.
+        off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
+        res.append(("PASS " if not off else "FAIL ") + "3D view stops")
+
         # a device that cannot link the city program must say so and stay in 2D,
         # and a second tap on the button must not leave a half-built 3D view
         pg3 = await b.new_page(viewport={"width": 420, "height": 780})
@@ -1508,9 +1513,6 @@ async def main():
         res.append(("PASS " if fell["rung"] == 2 and fell["done"] and fell["view3d"] is False
                     and fell["running"] is False else "FAIL ")
                    + "3D steps down to the 2D city when it draws nothing :: " + str(fell))
-
-        off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
-        res.append(("PASS " if not off else "FAIL ") + "3D view stops")
 
         # the watchdog, with the loop stopped so the frame times are the test's
         watchdog = await pg.evaluate("""() => {
