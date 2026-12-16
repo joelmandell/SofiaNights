@@ -8,6 +8,22 @@ const audit = new Function(prefix + code + String.raw`
 Drivers.update(.001, null);
 const graph = Drivers.__roundTest().edges;
 const routes = Drivers.__busRoutes();
+// Recreate the graph in another runtime so cached objects cannot hide
+// unstable identifiers. Match each ID to the geometry it represents.
+function identities(items, describe) {
+  const ids=new Map();
+  for(const item of items){
+    if(item.id==null||item.id===''||ids.has(item.id))throw Error('Missing or duplicate ID '+item.id);
+    ids.set(item.id,describe(item));
+  }
+  return [...ids].sort(([a],[b])=>String(a).localeCompare(String(b)));
+}
+const identity={
+  nodes:identities(new Set(graph.flatMap(e=>[e.a,e.b])),n=>[n.x,n.y]),
+  edges:identities(graph,e=>[e.a.id,e.b.id,e.sourceWayId]),
+  buses:identities(routes,r=>[r.num,r.pts]),
+  rail:identities(Trams.routes,r=>[r.num,r.paths.map(p=>p.pts)])
+};
 const parent = new Map();
 const nodePositions = new Map();
 for (const edge of graph) {
@@ -298,7 +314,7 @@ for(const e of graph){
   classifications[key]=(classifications[key]||0)+1;
 }
 return {
-  classifications,
+  identity, classifications,
   roundabouts:roundabouts(),
   projectedRailPairs:{total:railPairs.length,underground:railPairs.filter(p=>p.underground).length,matches:railPairs},
   stopCoverage:{
@@ -306,7 +322,7 @@ return {
     rail:stopCoverage(TRAM_STOPS,Trams.routes.flatMap(r=>r.paths.map((p,i)=>({
       id:r.id+':'+i,num:r.num,stops:p.stops,len:p.len}))),true)
   },
-  directedAccess:['sedan','hatch','van','taxi','police','semi'].map(directedAccess),
+  directedAccess:['sedan','hatch','van','taxi','police','semi','bus','trolleybus'].map(directedAccess),
   graph: {
     reviewedEndpoints: reviewedEndpoints(),
     nodes: parent.size,
@@ -378,6 +394,9 @@ return {cell:[56,42],added:added.map(e=>e.id),removed:[...original].filter(id=>!
 `);
 
 const results=audit();
+require('node:assert/strict').deepEqual(results.identity,audit().identity);
+results.repeatableIds=Object.fromEntries(Object.entries(results.identity).map(([k,v])=>[k,v.length]));
+delete results.identity;
 results.paintedAccess=paintedAccess();
 results.sources={
   mappedRoadGeometryDate:null,
@@ -387,4 +406,5 @@ results.sources={
   turnRestrictions:'Runtime legalTurn simulation rules. No OSM restriction relations in the bundled graph.',
   signalTiming:'Simulated'
 };
-process.stdout.write(JSON.stringify(results, null, 2) + '\n');
+if(require.main===module)process.stdout.write(JSON.stringify(results, null, 2) + '\n');
+module.exports=results;

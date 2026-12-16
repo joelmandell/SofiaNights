@@ -2745,3 +2745,20 @@ gain shared graph nodes. The graph goes from 1,369 to 1,365 nodes while
 retaining 1,766 directed edges and 61 weak components. The candidate
 remains experimental because the additional through movements still
 cause traffic conflicts. No road or transit snapshot changed in this audit.
+
+### 16 December 2026 — Repeatable network IDs and transit access
+
+On the central board at 6525bcf, two independent JS runtime builds matched
+1,369 node coordinates, 1,766 directed edge endpoint and way references,
+100 bus run shapes and 16 rail route IDs with 30 paths. The audit now rejects
+duplicate or missing identifiers and compares geometry by ID across builds.
+This verifies repeatability for this snapshot only.
+
+For both bus and trolleybus the simulated graph has 2,177 legal turns,
+63 entry edges, 62 exit edges and 1,240 edges reachable from an entry
+with a route to an exit. Eleven entry edges have no legal route out.
+Run `node tools/audit-traffic-network.js` and inspect
+`directedAccess[].entriesWithoutExit` for their source segments. This
+tests possible road routing. Scheduled runs follow bundled shapes and
+require a separate continuity check. All 40,469 shape samples had a
+directional road match, which alone cannot establish connected turns.
