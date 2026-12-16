@@ -7,7 +7,7 @@ Drivers.fleet.length=Drivers.buses.length=0;
 Drivers.__indexVehicles();
 const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='220886123'&&e.direction==='reverse');
 const next=e.b.out.find(e=>e.sourceWayId==='431859930');
-for(const id of ['204:shape:13v2x6c','280:shape:1wvya6g','94:shape:pz6nti']){
+for(const id of ['9:shape:19v0s8h','204:shape:13v2x6c','280:shape:1wvya6g','94:shape:pz6nti']){
  const r=Drivers.__busRoutes().find(r=>r.id===id);
  const ev=Drivers.__busJunctionEvents(r).find(q=>q.node.x===e.b.x&&q.node.y===e.b.y);
  const b={r,kind:'bus',dir:1,bay:0,s:ev.s-1};
@@ -27,7 +27,9 @@ for(const id of ['204:shape:13v2x6c','280:shape:1wvya6g','94:shape:pz6nti']){
    assert(Math.abs(room(green,.52)-.11)<1e-6);
    assert.equal(room(green,.4),Infinity,'never pull a committed car back');
    b.waitReason='queue';assert.equal(room(green),Infinity);b.waitReason=null;
-   const car=Drivers.place({...c,s:e.len-body-.41});
+   const line=g.entryStopLine(e,next,body);
+   assert.equal(line,body+.41);
+   const car=Drivers.place({...c,s:e.len-line});
    for(let j=-100;j<=100;j++){
      b.s=ev.s+j*.01;
      assert(!Drivers.__vehicleFootprintsOverlap(kind,car,b.kind,Drivers.placeBus(b),.012),id+' '+kind+' '+j);

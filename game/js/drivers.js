@@ -150,6 +150,9 @@ const Drivers = (() => {
                     a, b, dx: dx / len, dy: dy / len, len,
                     lanes: Math.max(1, Math.min(4, Math.ceil((r.l || 2) / ((r.o || r.r) ? 1 : 2)))),
                     round: !!r.r, one: !!r.o, name: r.n || '', road: r };
+        // TM51 uses the inside lane along Botev and through the bend.
+        // Only one freight queue fits between the tram and the kerb.
+        if(e.one&&e.sourceWayId==='300226733'){e.lanes=1;e.railOffset=.25;}
         // Maria Luiza at Ekzarh Yosif. The road source follows the
         // running rail. Keep the queue outside the southbound cab.
         if(e.one&&(e.sourceWayId==='671108374'||e.sourceWayId==='311177017'))e.railOffset=.27;
@@ -508,6 +511,8 @@ const Drivers = (() => {
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   const vladayskaTurn=(e,next)=>e.sourceWayId==='1054414078'&&next?.sourceWayId==='22878513';
   function entryStopLine(e,next,body){
+    // Keep red-light queues behind the same turning sweep as coachTurnRoom.
+    if(e.sourceWayId==='220886123'&&e.direction==='reverse')return body+.41;
     // At Botev the two queues flank the tram bend. The eastern
     // approach faces TM51 and the western one a wide trailer turn.
     if(e.sourceWayId==='1198097539'&&e.direction==='reverse')return body+.66;
@@ -776,13 +781,14 @@ const Drivers = (() => {
     const rakovski=link.b.x===52.36&&link.b.y===38.34&&
       (link.sourceWayId==='1128202025'||link.sourceWayId==='1128202026')&&
       !e.b.junction&&!e.b.signal&&e.dx*link.dx+e.dy*link.dy>.99;
-    // A degree-two split can leave less road than the front half of
-    // the vehicle. Include two-way continuations and short upstream
-    // segments when the only other option is reversing onto the twin.
+    // A queue on a single-lane continuation cannot pass a waiting
+    // vehicle. Keep its full length upstream when the final segment
+    // cannot store it. Multi-lane approaches still need nose clearance.
     // Even a hatch on the final Dondukov segment projects into the
     // southbound trolleybus sweep. Reserve the signal before entering.
     const dondukovSignal=link.sourceWayId==='951273141';
-    const stub=(dondukovSignal||link.len<body+.045)&&!e.b.junction&&!e.b.signal&&
+    const storage=link.lanes===1?2*body:body;
+    const stub=(dondukovSignal||link.len<storage+.045)&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
     if(!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
@@ -1975,9 +1981,6 @@ const Drivers = (() => {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
-    // TM51 occupies the inside of the southbound Botev approach.
-    // Keep the waiting lanes on its kerb side with shared headway.
-    if(e.sourceWayId==='300226733')return {idx,off:.19+idx*.06};
     // The opposing carriageways converge beside trolleybus 8. Keep
     // both directions right of the shared centre through the fork.
     // Neighbouring lanes closer than body width queue via sharesStrip.

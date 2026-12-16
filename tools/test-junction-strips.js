@@ -591,6 +591,7 @@ assert(Drivers.__junctionHeld(c,link.a)&&Drivers.__junctionHeld(c,link.b));
 new Function('assert',prefix+code+`
 Drivers.update(.001,null);Trams.fit(0,GRID);
 const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='300226733');
+assert.equal(e.lanes,1);
 const next=e.b.out.find(q=>q.sourceWayId==='1198097540');
 const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM51:0:0');
 let min=Infinity,at;
@@ -604,7 +605,7 @@ for(const kind of ['hatch','sedan','police','van'])for(let lane=0;lane<e.lanes;l
  const p=Drivers.place({kind,e,next,s,off:g.laneOffset(e,lane,kind).off,lane});
  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
  let hits=0;
- for(let i=-100;i<=100;i++){
+ for(let i=-350;i<=350;i++){
   const q=Trams.__pointAt(tram.path,at+i*.01,tram.dir);
   if(VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.015))hits++;
  }
