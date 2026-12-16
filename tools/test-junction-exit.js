@@ -1403,12 +1403,12 @@ assert(held&&entered&&cleared,'left turn must clear the eastern junction');
 }
 
 // A follower must let the occupant of the Evlogi stub claim green.
-new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`
+for(const kind of ['semi','police','hatch','sedan'])new Function('assert','kind',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`
 Drivers.update(.001,null);Drivers.__pauseAdmission();
 const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='431860079'&&e.direction==='reverse');
 const link=e.b.out.find(q=>q.sourceWayId==='20275109'),node=link.b;
 const exit=node.out.find(q=>q.sourceWayId==='1203490293');
-const kind='semi',body=VehicleGeometry.size(kind).l;
+const body=VehicleGeometry.size(kind).l;
 const c={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
  v:.65,speed:0,distance:0,stuck:0,junctions:new Set()};
 const leader={kind:'hatch',e:link,next:exit,s:.144,lane:1,off:g.laneOffset(link,1,'hatch').off};
@@ -1421,7 +1421,7 @@ for(c.s=0;c.s<e.len;c.s+=.01){
  const room=admit(red);
  if(Number.isFinite(room)){c.s+=room;break;}
 }
-assert(c.s<e.len);
+assert(c.s<e.len,kind+' entered the short Evlogi approach on red');
 const green=times.find(t=>Drivers.phase(node.signal,link.dx,link.dy,t).green&&
  Drivers.phase(node.signal,link.dx,link.dy,t+(e.len-c.s+link.len)/c.v+.35).green);
 assert(Number.isFinite(green));
@@ -1431,7 +1431,7 @@ assert(!Drivers.__junctionHeld(c,node));
 Drivers.fleet.pop();Drivers.__indexVehicles();
 assert.equal(admit(green),Infinity);
 assert(Drivers.__junctionHeld(c,node));
-`)(assert);
+`)(assert,kind);
 // The second rail crossing lies beyond the signal's normal exit box.
 // A tram approaching that crossing must delay entry at the first line.
 new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`

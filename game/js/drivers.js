@@ -1012,7 +1012,10 @@ const Drivers = (() => {
     const gurko=link.sourceWayId==='1341771839'&&link.direction==='reverse';
     const stub=(gurko||dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
-    if(!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
+    // The final Evlogi stop line leaves even a compact car in the sweep
+    // of routes 76 and 204. Reserve the signal on the upstream approach.
+    const eastern=e.sourceWayId==='431860079'&&link.sourceWayId==='20275109'&&link.direction==='reverse';
+    if(!eastern&&!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
     const node=link.b;
