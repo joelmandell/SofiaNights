@@ -54,6 +54,16 @@ const R={g:{vt:175.6},networkTrams:[],nearPeds:()=>[]};
 assert(!Drivers.__reserveBusApproach(bus,events,i,.34,R,175.6));
 assert.equal(bus.approachBlock,'yield');
 assert(!Drivers.__junctionHeld(bus,e.b));
+// The rear coach can be two car lengths away. An adjacent
+// queue at the same distance must not change this approach.
+const far={...position,x:lead.x-e.dx*2,y:lead.y-e.dy*2};
+Drivers.__moveIndexedVehicle(behind,'bus',far);
+assert(!Drivers.__reserveBusApproach(bus,events,i,.34,R,175.6));
+assert.equal(bus.approachBlock,'yield');
+Drivers.__moveIndexedVehicle(behind,'bus',{...far,x:far.x-e.dy*.7,y:far.y+e.dx*.7});
+assert(Drivers.__reserveBusApproach(bus,events,i,.34,R,175.6),'adjacent queue claimed priority');
+Drivers.__releaseJunction(bus);
+Drivers.__moveIndexedVehicle(behind,'bus',position);
 behind.waitReason=null;
 assert(Drivers.__reserveBusApproach(bus,events,i,.34,R,175.6),'empty lane retained priority');
 Drivers.__releaseJunction(bus);

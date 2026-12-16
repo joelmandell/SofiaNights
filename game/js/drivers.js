@@ -3857,7 +3857,7 @@ const Drivers = (() => {
             if(along>0&&along<.65&&cross<.18){room=Math.min(room,Math.max(0,along-.23));c.waitReason='crossing';}
           }
         }
-        if(beforeLine&&room>lineRoom&&lineRoom<c.v*step&&tramMergeBusy(c,R,remain)){
+        if(beforeLine&&room>lineRoom&&lineRoom<c.v*step&&tramMergeBusy(c,R,remain,t)){
           room=lineRoom;c.waitReason='tram';
           // Replan once at the line. The next update validates the
           // alternative against the signal and junction reservations.
@@ -5311,8 +5311,14 @@ const Drivers = (() => {
            clock-car.stuck<bus.terminalSince){
           // A coach queued behind the lead car loses the same green.
           // Give that queue a chance after one cycle instead of two.
-          const priorityDue=car.stuck>=2*SIGNAL_CYCLE||nearbyVehicles(q.p.x,q.p.y,1,false)
-            .some(x=>x.kind==='bus'&&x.actor.waitReason==='queue'&&followsSameDirection(x.p,car.e.dx,car.e.dy));
+          // Beyond the immediate queue, require a coach behind
+          // this car in the same approach corridor.
+          const priorityDue=car.stuck>=2*SIGNAL_CYCLE||nearbyVehicles(q.p.x,q.p.y,2,false).some(x=>{
+            if(x.kind!=='bus'||x.actor.waitReason!=='queue'||!followsSameDirection(x.p,car.e.dx,car.e.dy))return false;
+            const dx=q.p.x-x.p.x,dy=q.p.y-x.p.y;
+            return Math.hypot(dx,dy)<=1+x.r||
+              dx*car.e.dx+dy*car.e.dy>0&&Math.abs(dy*car.e.dx-dx*car.e.dy)<.4;
+          });
           if(!priorityDue)continue;
           const link=car.next,remain=car.e.len-car.s;
           if(Math.abs(remain-entryStopLine(car.e,link,VehicleGeometry.size(car.kind).l))<1e-6){
@@ -5589,7 +5595,7 @@ const Drivers = (() => {
     }
     return distance;
   }
-  function tramMergeBusy(c,R,remain){
+  function tramMergeBusy(c,R,remain,t=clock){
     // On Dragan Tsankov the first two blocks share the opposing track.
     // Wait before entering the short median, while the diversion is open.
     if(c.next?.sourceWayId==='544150315'&&c.next.direction==='reverse'&&R?.networkTrams?.length){
@@ -5599,7 +5605,31 @@ const Drivers = (() => {
         if(!next)break;
         run.push(next);
       }
-      return tramOnRun(run,R.networkTrams,remain+VehicleGeometry.size(c.kind).l,c.v,true);
+      // Include the downstream red in the opposing tram's arrival
+      // window. A vehicle stopped here has no lane clear of TM34.
+      const approach=run[1],body=VehicleGeometry.size(c.kind).l;
+      let delay=0;
+      if(approach?.b.signal&&run[2]&&c.v>0){
+        const distance=remain+c.next.len+approach.len-entryStopLine(approach,run[2],body);
+        const arrival=t+distance/c.v;
+        const progress=signalProgress(approach.b.signal,approach.dx,approach.dy,arrival);
+        if(progress>=.4)delay=(1-progress)*SIGNAL_CYCLE;
+      }
+      if(tramOnRun(run,R.networkTrams,remain+body+delay*c.v,c.v,true))return true;
+      if(!approach||!run[2]||!delay||typeof Trams==='undefined'||!Trams.departureSweep)return false;
+      const lane=laneOffset(approach,c.lane,c.kind);
+      const waiting=place({kind:c.kind,e:approach,next:run[2],lane:lane.idx,off:lane.off,
+        s:approach.len-entryStopLine(approach,run[2],body)});
+      const seconds=(remain+body+c.next.len+approach.len)/c.v+delay+1;
+      // A cab leaving the platform faces across the road before
+      // rounding the bend. Its sampled footprint covers both headings.
+      for(const tram of R.networkTrams){
+        if(tram.source!=='sim'||Math.hypot(tram.x-waiting.x,tram.y-waiting.y)>seconds*tram.speed+1)continue;
+        for(const q of Trams.departureSweep(tram,seconds,true)){
+          if(vehicleFootprintsOverlap(c.kind,waiting,'tram',q,.06))return true;
+        }
+      }
+      return false;
     }
     // The clipped tram path reverses just beyond Vazrazhdane Square.
     // Check both headings through the last bend before entering.

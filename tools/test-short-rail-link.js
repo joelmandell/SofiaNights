@@ -236,3 +236,28 @@ for(const e of g.edges){
 assert(hits>0);
 console.log('Indexed rail crossing queries matched full scan',{lanes,hits});
 `)(assert);
+
+// An approaching TM34 turns toward a red-light queue after departure.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({tramMergeBusy,')+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),next=g.edges.find(e=>e.sourceWayId==='544150315'&&e.direction==='reverse');
+const e=next.a.incoming.find(e=>e.sourceWayId==='280990334');
+const c={kind:'van',e,next,v:.7,lane:0};
+const a=next.b.out.find(e=>e.sourceWayId==='20210186');
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM34:1:0');
+const at=tram.path.stops.find(q=>{
+ const p=Trams.__pointAt(tram.path,q.s,-1);
+ return Math.hypot(p.x-58.31,p.y-79.98)<.01;
+}).s;
+Object.assign(tram,{s:at,dir:-1,dwell:1.55,speed:.426,parked:false});
+const t=Trams.list().find(q=>q.id===tram.id);
+const remain=g.entryStopLine(e,next,VehicleGeometry.size(c.kind).l);
+const d=remain+next.len+a.len-g.entryStopLine(a,a.b.out.find(e=>e.sourceWayId==='603512964'),VehicleGeometry.size(c.kind).l);
+assert(t.stopped&&t.dx>0&&t.dy<0);
+assert(Drivers.phase(e.b.signal,e.dx,e.dy,422).green);
+assert(Drivers.phase(a.b.signal,a.dx,a.dy,422+d/c.v).red);
+const busy=()=>g.tramMergeBusy(c,{networkTrams:Trams.list().filter(q=>q.id===tram.id)},remain,422);
+assert(busy(),'van entered before TM34 rounded the bend');
+tram.dwell=9;
+assert(!busy(),'platform dwell covers the entire crossing');
+`)(assert);
