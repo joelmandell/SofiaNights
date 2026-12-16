@@ -62,3 +62,26 @@ for(const kind of ['semi','sedan','police','hatch','taxi','van']){
  }
 }
 `)(assert);
+
+// A southbound trolleybus can reach red first. Check each westbound
+// service along its actual curved path past the waiting coach.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const waits=[],through=[];
+for(const r of Drivers.__busRoutes())for(const ev of Drivers.__busJunctionEvents(r)){
+ if(ev.node.x!==23.48||ev.node.y!==91.5)continue;
+ if(ev.dy>.8){
+  const s=ev.s-VehicleGeometry.size(r.kind).l-Math.max(.045,ev.setback);
+  const p=Drivers.placeBus({r,kind:r.kind,s,dir:1,bay:0});
+  assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+  waits.push({r,p});
+ }else if(ev.dx<-.8){
+  for(let i=-150;i<=150;i++)through.push({r,p:Drivers.placeBus({r,kind:r.kind,s:ev.s+i*.01,dir:1,bay:0})});
+ }
+}
+assert.deepEqual(waits.map(q=>q.r.id.split(':')[0]).sort(),['6','7','N2']);
+assert(through.some(q=>q.r.id.startsWith('604:')));
+for(const {r,p} of waits)for(const q of through)
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(q.r.kind,q.p,r.kind,p,.02),r.id+' waits inside '+q.r.id);
+console.log('Nansen southbound coach clearance passed',waits.length*through.length);
+`)(assert);

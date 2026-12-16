@@ -138,3 +138,96 @@ assert(busy(tram),'entered the shared lane ahead of TM34');
 assert(!busy({...tram,dx:-tram.dx,dy:-tram.dy}),'departing service blocked the approach');
 assert(!busy({...tram,x:65,y:85}),'distant tram outside the clearance window');
 `)(assert);
+
+// TM30 follows the queue past Pencho Slaveykov onto the next way.
+// Replay seed 1's lane position and the fitted inbound tram tangent.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest();
+const e=g.edges.find(q=>q.id==='osm:1005303927:segment:0:forward');
+const car={id:'leader',kind:'sedan',e,next:e.b.out[0],s:2.592187190812588,lane:0,off:g.laneOffset(e,0).off};
+const p=Drivers.place(car),tram={};
+Drivers.__moveIndexedVehicle(car,car.kind,p);
+const ang=-Math.PI/4;
+const at=s=>({x:13.12547+s*Math.cos(ang),y:81.16254+s*Math.sin(ang),ang});
+let s=-.9;
+for(let i=0;i<50;i++){
+ const room=Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram);
+ s+=room;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',at(s),car.kind,p,.06));
+ if(!room)break;
+}
+assert(s>-.9&&s<0);
+assert.equal(tram.yieldingTo,car.id);
+assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),0);
+Drivers.__moveIndexedVehicle(car,car.kind,Drivers.place({...car,s:car.s+.4}));
+assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),.02);
+`)(assert);
+// Solunska and Serdika cross rail between road nodes. Use actual fitted
+// bogie headings and a departure while a vehicle is approaching.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({midRailRoom,')+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest();
+let checked=0;
+for(const [id,line,s] of [['1093799011','TM24',56.42],['20309901','TM20',39.08]]){
+ const e=g.edges.find(e=>e.sourceWayId===id);
+ const tr=Trams.__fleet().find(q=>q.id==='tram:sim:'+line+':0:1');
+ Object.assign(tr,{s,dir:1,dwell:0,parked:false});
+ const tram=Trams.list().find(q=>q.id===tr.id);
+ const R={networkTrams:[tram]};
+ const sweep=[];
+ for(let d=-1.6;d<=1.6;d+=.01){
+  const p=Trams.__pointAt(tr.path,s+d,1);
+  sweep.push({...p,ang:Math.atan2(p.dy,p.dx)});
+ }
+ for(const kind of ['hatch','sedan','taxi','police','van','semi'])for(let lane=0;lane<e.lanes;lane++){
+  const c={kind,e,next:e.b.out[0],s:0,v:.56,lane,off:g.laneOffset(e,lane,kind).off};
+  for(;c.s<e.len;c.s+=.03){
+   const room=g.midRailRoom(c,R,Infinity);
+   if(Number.isFinite(room)){c.s+=room;break;}
+  }
+  assert(c.s<e.len&&g.midRailRoom(c,R,Infinity)<1e-6);
+  const p=Drivers.place(c);
+  assert(Drivers.__roadClear(kind,p.x,p.y,p.ang));
+  for(const q of sweep){
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.01),[line,kind,lane,c.s].join(' '));
+   checked++;
+  }
+  assert.equal(g.midRailRoom(c,{networkTrams:[]},Infinity),Infinity);
+  assert.equal(g.midRailRoom({...c,s:c.s+.1},R,Infinity),Infinity);
+ }
+}
+console.log('Between-junction rail clearance passed',checked);
+`)(assert);
+
+// Compare the indexed lane query to a full segment scan. Compute hits
+// from signed endpoint distances rather than the production ray formula.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest(),rails=RailGeometry.edges();
+let lanes=0,hits=0;
+for(const e of g.edges){
+ if(e.len<.85||e.round||StreetGeometry.underground(e.road))continue;
+ for(let lane=0;lane<e.lanes;lane++){
+  const off=g.laneOffset(e,lane,'sedan').off;
+  const x=e.a.x-e.dy*off,y=e.a.y+e.dx*off;
+  const actual=RailGeometry.crossings(x,y,e.dx,e.dy,e.len)
+   .filter(q=>q.sine>=.6&&q.at>1e-7&&q.at<e.len-1e-7);
+  const expected=[];
+  for(const r of rails){
+   const a=(r.a[0]-x)*e.dy-(r.a[1]-y)*e.dx;
+   const b=(r.b[0]-x)*e.dy-(r.b[1]-y)*e.dx;
+   if(a*b>0||Math.abs(a-b)<.6*r.len)continue;
+   const t=a/(a-b);
+   const at=(r.a[0]+t*(r.b[0]-r.a[0])-x)*e.dx+(r.a[1]+t*(r.b[1]-r.a[1])-y)*e.dy;
+   if(at>1e-7&&at<e.len-1e-7)expected.push(at);
+  }
+  expected.sort((a,b)=>a-b);
+  assert.equal(actual.length,expected.length,e.id);
+  for(let i=0;i<actual.length;i++)assert(Math.abs(actual[i].at-expected[i])<1e-7,e.id);
+  lanes++;hits+=actual.length;
+ }
+}
+assert(hits>0);
+console.log('Indexed rail crossing queries matched full scan',{lanes,hits});
+`)(assert);

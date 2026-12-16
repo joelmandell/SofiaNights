@@ -3390,7 +3390,7 @@ const Drivers = (() => {
           // junction. Let the next step validate the revised turn.
           if(c.stuck>=4&&remain>=body*1.25)divertFromRail(c);
         }
-        const curveRoom=railCurveRoom(c,R,room);
+        const curveRoom=railCurveRoom(c,R,midRailRoom(c,R,room));
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         room=shortLinkRoom(c,remain,body,t,R,room,step);
         // A left turn from Botev enters the short median on the
@@ -4364,6 +4364,10 @@ const Drivers = (() => {
     for(const e of events)if(e.node.x===23.48&&e.node.y===91.5&&e.dx<-.8)
       e.setback=Math.max(e.setback||0,.57);
 
+    // Southbound 6, 7 and N2 wait behind the westbound coach sweep.
+    for(const e of events)if(e.node.x===23.48&&e.node.y===91.5&&e.dy>.8)
+      e.setback=Math.max(e.setback||0,.44);
+
     // At this skewed merge, the northbound chord crosses the two
     // turning coach sweeps before the signal node. Keep waiting noses
     // beyond the last measured overlap on each approach.
@@ -4429,6 +4433,9 @@ const Drivers = (() => {
     }
     for(const e of events)if(e.sig?.x===79.12&&e.sig.y===57.81&&e.dx<-.7&&e.dy<-.5)
       e.setback=Math.max(e.setback||0,.40);
+    // Conversely, the returning 94 turns across five diagonal queues.
+    for(const e of events)if(e.sig?.x===79.12&&e.sig.y===57.81&&e.dx<-.9&&e.dy>.3)
+      e.setback=Math.max(e.setback||0,.42);
     // At Pencho Slaveykov the southbound trailer continues across
     // the diagonal bus approach before reaching the tram median.
     for(const e of events)if(e.sig?.x===4.98&&e.sig.y===91.46&&e.dx>.65&&e.dy>.65)
@@ -4937,7 +4944,7 @@ const Drivers = (() => {
         const pirotska=e.sourceWayId==='672925846'||pirotskaApproach(e,q.actor.next);
         // TM30 follows the queue past Pencho Slaveykov even on the
         // short segment immediately beyond the two signals.
-        const pencho=e.sourceWayId==='157694430';
+        const pencho=e.sourceWayId==='157694430'||e.sourceWayId==='1005303927';
         if(!shared&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
         const gap=dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
@@ -5055,6 +5062,44 @@ const Drivers = (() => {
       halfLength:e.len/2+dim.l,halfWidth:dim.w,pad:.06};
     return tramSweepsStrip(R,strip,seconds);
   }
+  // Road and rail sources can cross between road nodes. Locate the
+  // occupied strips per lane, including adjacent parallel tracks.
+  const midRail=new WeakMap();
+  function midRailRoom(c,R,room){
+    const e=c.e;
+    if(!R?.networkTrams?.length||c.parking||e.len<.85||e.custom||e.round||
+       StreetGeometry.underground(e.road)||typeof RailGeometry==='undefined'||!RailGeometry.crossings||
+       typeof Trams==='undefined'||!Trams.departureSweep)return room;
+    let lanes=midRail.get(e);
+    if(!lanes){lanes=new Map();midRail.set(e,lanes);}
+    let spans=lanes.get(c.off);
+    if(!spans){
+      lanes.set(c.off,spans=[]);
+      const x=e.a.x-e.dy*c.off,y=e.a.y+e.dx*c.off;
+      for(const {at,sine} of RailGeometry.crossings(x,y,e.dx,e.dy,e.len)){
+        if(sine<.6)continue;
+        // Include the tram half-width and .175 tile for the bogie
+        // offset on bends and clearance from the waiting nose.
+        const half=(VehicleGeometry.size("tram").w+.175)/sine;
+        const last=spans[spans.length-1];
+        if(last&&at-half<last.end+.4){
+          last.start=Math.min(last.start,at-half);
+          last.end=Math.max(last.end,at+half);
+        }
+        else spans.push({start:at-half,end:at+half});
+      }
+    }
+    for(const span of spans){
+      const size=VehicleGeometry.size(c.kind),gap=span.start-size.l-c.s;
+      if(gap<-.00001||gap>.3||gap>=room||e.b.junction&&span.end>e.len-.2)continue;
+      const center=(span.start+span.end)/2;
+      const strip={x:e.a.x+e.dx*center-e.dy*c.off,y:e.a.y+e.dy*center+e.dx*c.off,
+        ang:Math.atan2(e.dy,e.dx),halfLength:(span.end-span.start)/2,halfWidth:size.w,pad:.06};
+      const seconds=(span.end+size.l-c.s)/Math.max(.1,c.v)+.55;
+      if(tramSweepsStrip(R,strip,seconds,true,null,true))return Math.max(0,gap);
+    }
+    return room;
+  }
   // The Botev curve crosses the southbound strip between junctions.
   // Wait before the bend if a simulated tram will sweep the lane
   // before the rear can clear it, including a restart from rest.
@@ -5091,14 +5136,14 @@ const Drivers = (() => {
     // lane before its heading meets the crossing-angle threshold.
     return tramSweepsStrip(R,strip,seconds,false,bend&&e.sharedTrack?c.id:null)?Math.max(0,gap):room;
   }
-  function tramSweepsStrip(R,strip,seconds,crossingOnly=false,leaderId=null){
+  function tramSweepsStrip(R,strip,seconds,crossingOnly=false,leaderId=null,departures=false){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
     for(const tram of R.networkTrams){
       // A following tram explicitly yielding to this trailer cannot
       // take its projected turn until the trailer clears the bend.
       if(leaderId!=null&&tram.yieldingTo===leaderId)continue;
       if(tram.source!=='sim'||Math.hypot(tram.x-strip.x,tram.y-strip.y)>strip.halfLength+t.l+.25+seconds*tram.speed)continue;
-      const poses=Trams.departureSweep(tram,seconds);
+      const poses=Trams.departureSweep(tram,seconds,departures);
       poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
       for(const q of poses){
         if((!crossingOnly||Math.abs(Math.sin(q.ang-strip.ang))>.35)&&boxesOverlap(strip,strip,q,shape))return true;

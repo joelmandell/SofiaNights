@@ -1494,6 +1494,27 @@ const RailGeometry = (() => {
     node.left=branch(rows.slice(0,mid));node.right=branch(rows.slice(mid));
     return node;
   }
+  // Exact lane/track intersections. The running-track tree includes
+  // both directions of paired rail and the fitted chords around curves.
+  function crossings(x,y,dx,dy,len){
+    if(!root)root=branch(runningTracks().map((e,i)=>({e,i})));
+    const endX=x+dx*len,endY=y+dy*len;
+    const x0=Math.min(x,endX),x1=Math.max(x,endX),y0=Math.min(y,endY),y1=Math.max(y,endY);
+    const hits=[];
+    function visit(node){
+      if(node.x0>x1||node.x1<x0||node.y0>y1||node.y1<y0)return;
+      if(!node.rows){visit(node.left);visit(node.right);return;}
+      for(const {e} of node.rows){
+        const cross=dx*e.dy-dy*e.dx;
+        if(Math.abs(cross)<1e-8)continue;
+        const ax=e.a[0]-x,ay=e.a[1]-y;
+        const at=(ax*e.dy-ay*e.dx)/cross,rail=(ax*dy-ay*dx)/cross;
+        if(at>=0&&at<=len&&rail>=0&&rail<=e.len)hits.push({at,sine:Math.abs(cross)});
+      }
+    }
+    visit(root);
+    return hits.sort((a,b)=>a.at-b.at);
+  }
   function nearest(x,y){
     if(!root)root=branch(runningTracks().map((e,i)=>({e,i})));
     let best=null,dist=Infinity,index=Infinity;
@@ -1521,7 +1542,7 @@ const RailGeometry = (() => {
     visit(root);
     return best;
   }
-  return {build,edges:runningTracks,runningSegment,trackPoint,straightMargin,nearest,HALF_BED,GAUGE,RAIL};
+  return {build,edges:runningTracks,runningSegment,trackPoint,straightMargin,nearest,crossings,HALF_BED,GAUGE,RAIL};
 })();
 
 /* Shared visual and collision dimensions: half-length, half-width, height. */

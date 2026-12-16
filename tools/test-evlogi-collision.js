@@ -16,6 +16,19 @@ const line=e=>e.s-VehicleGeometry.size('bus').l-Math.max(.045,e.setback||0,Drive
 const held=pose(route94,line(e94));
 const old94=pose(route94,4.315350189657641),old280=pose(route280,17.408856642352607);
 const overlaps=(p,q,kind='bus',pad=.025)=>VehicleGeometry.vehicleFootprintsOverlap('bus',p,kind,q,pad);
+// Reverse arrival order. The westbound queue must leave the return
+// sweep open when route 94 has the green.
+const diagonal=[];
+for(const r of routes){
+ const ev=event(r);
+ if(!ev||ev.dx>=-.9||ev.dy<=.3)continue;
+ const p=pose(r,line(ev),r.kind);
+ assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+ for(let i=-150;i<=150;i++)
+  assert(!overlaps(pose(route94,e94.s+i*.01),p,r.kind),r.id+' waits inside 94 at '+i);
+ diagonal.push(r.id.split(':')[0]);
+}
+assert.deepEqual(diagonal.sort(),['213','280','72','75','9']);
 assert(overlaps(old94,old280,'bus',0),'historical contact not reproduced');
 assert(line(e94)<4.0&&line(e94)>3.6,'unexpected waiting position');
 assert(VehicleGeometry.roadClear('bus',held.x,held.y,held.ang),'setback outside roadway');
