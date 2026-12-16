@@ -423,6 +423,11 @@ const Drivers = (() => {
     const planned=approach.every((q,i)=>c.routeEdges?.[i]===q)&&c.routeEdges[approach.length];
     const exit=planned||spur.b.out.find(q=>legalTurn(spur,q,c.kind));
     if(!exit||!legalTurn(spur,exit,c.kind))return false;
+    // A tram leaving the turnback can stop just beyond the junction
+    // envelope. Do not trap it behind a through car awaiting the
+    // opposite cab. The separate turn still uses its own sweep.
+    if(exit.sourceWayId==='672924372'&&R?.networkTrams?.some(q=>
+      q.dx*exit.dx+q.dy*exit.dy>.7&&Math.hypot(q.x-node.x,q.y-node.y)<1.5))return false;
     const reach=remain+link.len+spur.len+(side?c.next.len:0);
     // Allow for acceleration from rest, and check the actual light
     // again when the vehicle reaches its stop line.
@@ -3458,6 +3463,9 @@ const Drivers = (() => {
           // behind the line and recheck the legal through exit next step.
           tryDetour(c,byEdge);
         }else if(c.stuck>4&&c.waitReason==='queue'){
+          // The short Evlogi exit backs up until the downstream green.
+          // Give the left turn a full cycle before abandoning its route.
+          if(e.sourceWayId==='769446293'&&c.next?.sourceWayId==='20275109'&&c.stuck<SIGNAL_CYCLE)continue;
           tryDetour(c,byEdge);
         }else if((c.tramBlocked||0)>=12&&c.waitReason==='tram'){
           if(!c.tramRecoveryTried){c.tramRecoveryTried=true;if(tryDetour(c,byEdge))c.tramRetryAt=clock+3;else retireCar(c,'tramBlocked');}

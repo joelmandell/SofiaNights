@@ -2802,7 +2802,8 @@ const Sofia3D = (() => {
     out = [];
     const x0 = (k % 16) * CHUNK, z0 = ((k / 16) | 0) * CHUNK;
     const x1 = Math.min(GRID, x0 + CHUNK), z1 = Math.min(GRID, z0 + CHUNK);
-    if (props && props.length) scatterProps(props, roadAt, blocked, !detail, pieces);
+    c.buildingKeys = []; c.propKeys = [];
+    if (props && props.length) scatterProps(props, roadAt, blocked, !detail, pieces, c.propKeys);
     if (detail) { tramFurniture(x0, z0, x1, z1); tramStops(x0, z0, x1, z1); }
     for (const b of list) {
       const key = (b.rival ? 'rival|' : '') + b.type + '|' + b.id + '|' + b.level + '|' + (b.variant||0) + '|' + b.x + ',' + b.y + ',' + b.w + ',' + b.h +
@@ -2833,7 +2834,7 @@ const Sofia3D = (() => {
         }
         bCache.set(key, ent);
       }
-      used.add(key);
+      c.buildingKeys.push(key);
       shadowTris += ent.s;
       if (!ent.f32) { ent.f32 = new Float32Array(ent.v); ent.v = null; }
       pieces.push(ent.f32);
@@ -3104,6 +3105,9 @@ const Sofia3D = (() => {
         if (lod) nearSquares++; else farSquares++;
       } else if (c.lod === 0) farSquares++;
       else nearSquares++;
+      // Unchanged chunks still own their meshes until their next rebuild.
+      for (const key of c.buildingKeys) used.add(key);
+      for (const key of c.propKeys) propUsed.add(key);
       totalV += c.n + c.gn;
     }
     lastBuild = { chunks: built, ms: +(performance.now() - t0).toFixed(2), verts: totalV / 10, parts: builtParts,
@@ -3566,7 +3570,7 @@ const Sofia3D = (() => {
     return v;
   }
 
-  function scatterProps(props, roadAt, blocked, cheap, pieces) {
+  function scatterProps(props, roadAt, blocked, cheap, pieces, keys) {
     for (const p of props) {
       if (roadAt(p.x, p.y)) continue;
       if (blocked && blocked(p.x, p.y)) continue;
@@ -3577,7 +3581,7 @@ const Sofia3D = (() => {
         ent = { kind: p.kind, s: p.s, v: new Float32Array(propMesh(p, cheap)) };
         propCache.set(key, ent);
       }
-      propUsed.add(key);
+      keys.push(key);
       pieces.push(ent.v);
     }
   }

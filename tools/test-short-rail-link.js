@@ -102,3 +102,24 @@ assert(busy({x:.42,y:26.48,dx:-.5,dy:-.87,speed:.378}),'missed departing cab bef
 assert(busy({x:.42,y:26.49,dx:.5,dy:.87,speed:.378}),'missed returning cab');
 assert(!busy({x:4,y:32,dx:.5,dy:.87,speed:.378}),'unrelated tram blocked entry');
 `)(assert);
+
+// A southbound tram leaving the Pirotska block can trap
+// through traffic just past its green. Keep the spur free until
+// the through exit clears, without blocking the independent turn.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({reserveSpur,')+`
+Drivers.update(.001,null);
+Drivers.fleet.length=Drivers.buses.length=0;
+Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id)&&e.direction==='forward');
+const e=find(672924369),link=find(1302311014),spur=find(672924371);
+const wait={x:9.00,y:16.45,dx:-.34,dy:.94,speed:.378,source:'sim'};
+for(const out of [672924372,672924362]){
+ const exit=find(out),kind='sedan',body=VehicleGeometry.size(kind).l,remain=body+.55;
+ const c={kind,e,next:link,routeEdges:[link,spur,exit],goal:exit.b,v:.55,s:e.len-remain,lane:0,off:g.laneOffset(e,0,kind).off};
+ const admit=networkTrams=>Array.from({length:160},(_,i)=>i/10).some(t=>g.reserveSpur(c,remain,body,t,{networkTrams,nearPeds:()=>[]}));
+ assert.equal(admit([out===672924372?wait:{...wait,x:8.74,y:16.8}]),out!==672924372,'conflict check on exit '+out);
+ Drivers.__releaseJunction(c);
+ assert(admit([]),'no release on green');
+ Drivers.__releaseJunction(c);
+}
+`)(assert);
