@@ -617,6 +617,11 @@ const Drivers = (() => {
     // Vitosha northbound. Leave the eastern turn clear of the queue,
     // including the trailer's rear corner at the tightest part of the bend.
     if(e.sourceWayId==='23129354')return body+.40;
+    // Pencho surface crossing. Passenger cars and vans fit behind
+    // both turning sweeps. Trailers need the short-link calculation
+    // below to release the upstream signal before joining the queue.
+    if(e.sourceWayId==='23129609'&&body<.30)return body+.43;
+    if(e.sourceWayId==='280653323'&&body<.30)return body+.30;
     // Keep a waiting van outside the turn blend so a late diversion
     // does not change the heading or lateral position at rest.
     if(next?.railApproach&&!e.railApproach)return Math.max(body+.045,body*1.25+.01);

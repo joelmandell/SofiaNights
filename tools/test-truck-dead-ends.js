@@ -105,3 +105,44 @@ for(let i=0;i<100;i++)tick([tram]);
 assert(car.next?.sourceWayId==='157756044'||car.e.sourceWayId==='157756044',
  'driver never reconsidered the turn after a tram arrived');
 `)(assert,kind);
+// Surface approaches above the Pencho underpass. Test waiting cars
+// and vans against all crossing classes, including the short exit links.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id));
+function car(kind,e,next,lane,s){
+ const {idx,off}=g.laneOffset(e,lane,kind);
+ return {kind,e,next,s,lane:idx,off};
+}
+let comparisons=0;
+for(const [a,b] of [[23129609,280653323],[280653323,23129609]]){
+ const waiting=[],approach=edge(a),other=edge(b);
+ for(const e of [approach,other])for(const n of e.b.out){
+  for(const kind of ['semi','van','sedan','police','hatch','taxi'])for(let i=0;i<e.lanes;i++){
+   if(!g.legalTurn(e,n,kind))continue;
+   const body=VehicleGeometry.size(kind),line=g.entryStopLine(e,n,body.l);
+   const c=car(kind,e,n,i,e.len-line);
+   assert(c.s>0&&Math.abs(c.off)+body.w<StreetGeometry.width(e.road)/2);
+   if(e===approach){
+    if(kind==="semi")continue;
+    const p=Drivers.place(c);
+    assert(Drivers.__roadClear(kind,p.x,p.y,p.ang));
+    waiting.push({kind,p});
+    continue;
+   }
+   for(let j=-100;j<=Math.floor(n.len*100);j++){
+    const d=j/100;
+    const q=d<0?{...c,s:e.len+d}:{...car(kind,n,n.b.out[0],i,d),prev:e,prevOff:c.off};
+    const p=Drivers.place(q);
+    for(const w of waiting){
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,w.kind,w.p,.005),
+       [a,b,kind,i,d,w.kind].join(' '));
+     comparisons++;
+    }
+   }
+  }
+ }
+}
+assert(comparisons>100000);
+console.log('Pencho surface queue clearance passed',comparisons);
+`)(assert);
