@@ -82,6 +82,13 @@ Drivers.fleet.push({speed:0,stuck:.05,waitReason:'signal'},
  {speed:.5,stuck:0});
 const waits=Drivers.diagnostics().carWaits;
 assert(waits.stopped===3&&waits.long===1&&waits.threshold===32&&waits.longest===32,'stops, parking and long waits');
+const heldCar={speed:.62,progressSpeed:0,stuck:40,waitReason:'tram'};
+Drivers.fleet.push(heldCar);
+const heldWaits=Drivers.diagnostics().carWaits;
+assert(heldWaits.stopped===4&&heldWaits.long===2&&heldWaits.longest===40,'motion clamp missing from stopped traffic');
+assert(Drivers.measuredSpeed(heldCar)===0&&heldCar.speed===.62,'measuring motion changed speed control');
+heldCar.progressSpeed=.2;
+assert(Drivers.diagnostics().carWaits.long===1,'released car counted as stopped');
 Drivers.fleet.splice(0,Infinity,...originalFleet);
 const offRoad={kind:'sedan',s:0,off:0,e:{a:{x:1,y:1},dx:1,dy:0,len:1,road:{}}};
 Drivers.fleet.push(offRoad,{...offRoad,s:NaN});
@@ -128,8 +135,29 @@ assert(band.segments===2&&band.vehicleSeconds===3&&band.passages===1&&band.trave
   band.estimatedSeconds===3&&Math.abs(band.congestion-1/3)<1e-8,'exposure weighted rates');
 assert(band.meanQueue===.25&&band.passagesPerMinute===15,'wrong time base for queue or passage rate');
 Drivers.fleet.pop();
+for(const step of [.05,.025,.01,.005]){
+  Drivers.seed(0);
+  for(let i=0;i<Math.round(1/step);i++){
+    Drivers.__pressureFixture(car,step,.02*step);
+    Drivers.__pressureFixture(car,step,.005*step);
+  }
+  const row=Drivers.trafficPressure().segments[0];
+  assert(Math.abs(row.queueSeconds-1)<1e-8&&Math.abs(row.stopSeconds-1)<1e-8,
+    'queue duration changed with simulation substep '+step);
+}
 Drivers.update(0,{...renderFixture,g:new Game()});
 assert(!Drivers.trafficPressure().districts.length,'new city inherited old congestion');
+Drivers.update(.05,{...renderFixture,g:signalGame});
+const progress=new Map(Drivers.fleet.map(c=>[c,c.distance]));
+Drivers.update(.05,{...renderFixture,g:signalGame});
+let observed=0;
+for(const c of Drivers.fleet){
+  if(!progress.has(c)||c.retiring||c.parking)continue;
+  const delta=c.distance-progress.get(c);
+  assert(Math.abs(Drivers.measuredSpeed(c)*.05-delta)<1e-8,'reported speed differs from substep progress');
+  if(delta>0)observed++;
+}
+assert(observed>0,'no moving cars for speed measurement');
 return {metresPerTile:WorldScale.metresPerTile,tileMetreRoundTrip:true,networkIdentityCounts:identities,
   vehicleHalfExtents:{bus:{length:bus.l,width:bus.w},tram:{length:tram.l,width:tram.w}},
   visualSeconds:game.vt,gameCalendarSeconds:game.t-turnTime,turnSeconds:TURN_SEC,

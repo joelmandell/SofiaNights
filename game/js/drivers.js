@@ -3059,13 +3059,16 @@ const Drivers = (() => {
     }
     return row;
   }
+  // Preserve the .0005 tile threshold at a 50 ms simulation step.
+  // Shorter substeps cover less ground even at the same road speed.
+  const stoppedProgress=(advance,step)=>advance<.01*step;
   function sampleSegment(c,step,advance){
     if(c.parking||c.retiring||!c.e.id)return;
     const r=segmentCounter(c.e);
     r.vehicleSeconds+=step;
     r.travelTiles+=advance;
     if(c.v>0)r.freeFlowSeconds+=Math.min(step,advance/c.v);
-    if(advance<.0005&&c.waitReason){
+    if(stoppedProgress(advance,step)&&c.waitReason){
       r.stopSeconds+=step;
       if(c.waitReason==='queue')r.queueSeconds+=step;
     }
@@ -3137,6 +3140,11 @@ const Drivers = (() => {
     return {cars,road,transit,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
       a.kind.localeCompare(b.kind)||a.num.localeCompare(b.num,'en',{numeric:true}))};
   }
+  // A last-moment clearance check can clamp motion after the speed
+  // controller runs. Report progress along the road for that substep.
+  function measuredSpeed(c){
+    return c.retiring||c.parking?.phase==='parked'?0:(c.progressSpeed??c.speed??0);
+  }
   function diagnostics(){
     const visible=visibleBuses(),live=visible.filter(b=>b.source==='live').length,stale=visible.filter(b=>b.source==='stale').length,sim=visible.length-live-stale;
     const stuck=fleet.filter(c=>(c.stuck||0)>0),t={green:0,amber:0,red:0};
@@ -3145,7 +3153,7 @@ const Drivers = (() => {
     const queuedCars=fleet.filter(c=>c.stuck>.5&&!c.parking&&c.waitReason).length;
     // Diagnose long waits independently of the motion counter used
     // for recovery. A stopped car can be waiting legally at a light.
-    const stopped=fleet.filter(c=>!c.parking&&!c.retiring&&(c.speed||0)<.02);
+    const stopped=fleet.filter(c=>!c.parking&&!c.retiring&&measuredSpeed(c)<.02);
     const longWaits=stopped.filter(c=>c.stuck>=2*SIGNAL_CYCLE);
     const carWaits={stopped:stopped.length,long:longWaits.length,threshold:2*SIGNAL_CYCLE,
       longest:stopped.reduce((max,c)=>Math.max(max,c.stuck||0),0)};
@@ -3164,7 +3172,7 @@ const Drivers = (() => {
       unmatchedBusRuns:busRoutes?busRoutes.filter(r=>!r.returnPath).length:0,retiredBuses:buses.filter(b=>b.retired).length,
       destinationCars:fleet.filter(c=>c.goal).length,
       routing:{...routeStats},
-      stoppedCars:fleet.filter(c=>(c.speed||0)<.02).length,stuckCars:stuck.length,
+      stoppedCars:fleet.filter(c=>measuredSpeed(c)<.02).length,stuckCars:stuck.length,
       maxStuck:stuck.reduce((m,c)=>Math.max(m,c.stuck||0),0),busDwell:visible.filter(b=>b.source!=='live'&&b.source!=='stale'&&b.wait>0&&busOpacity(b)>0).length,
       signalCycleSeconds:SIGNAL_CYCLE,signals:{...t},signalSource:signalSource.kind};
   }
@@ -3921,6 +3929,7 @@ const Drivers = (() => {
         const moved=c.parking?place(c):null;
         const actual=moved?Math.hypot(moved.x-pose.x,moved.y-pose.y):advance;
         if(advance>0&&(!c.next||c.s<e.len-1e-7))rollCar(c,pose,moved||place(c));
+        c.progressSpeed=step>0?actual/step:0;
         c.distance=(c.distance||0)+actual;
         sampleSegment(c,step,advance);
         networkStats.travelTiles+=actual;
@@ -3935,7 +3944,7 @@ const Drivers = (() => {
           releaseParking(c);
           parkingStats.departures++;
         }
-        c.stuck=advance<.0005?(c.stuck||0)+step:0;
+        c.stuck=stoppedProgress(advance,step)?(c.stuck||0)+step:0;
         if(terminalRoom<=advance+1e-7&&!stop){
           retireCar(c,'disconnected');
           continue;
@@ -6522,6 +6531,6 @@ const Drivers = (() => {
       return { edges: n, oneWay, deadEnd, onRing, withExit };
     },
     get minGap() { return GAP; },
-    place, placeBus, busDoorPoint, carOpacity, busOpacity
+    measuredSpeed, place, placeBus, busDoorPoint, carOpacity, busOpacity
   };
 })();

@@ -139,7 +139,7 @@ function sample(){
    if((trace===key||trace==='all')&&(!traceCells.length||traceCells.some(q=>q.x===cellX&&q.y===cellY))){
     const actor=(id,kind,p,c)=>({id,kind,x:p.x,y:p.y,ang:p.ang,underground:!!p.underground,
       road:c?.e?{edge:c.e.id,next:c.next?.id,lane:c.lane,s:c.s,remaining:c.e.len-c.s,
-       signal:!!c.e.b.signal,speed:c.speed,cruise:c.v,wait:c.waitReason||null,stuck:c.stuck,claims:[...c.junctions||[]]}:undefined,
+       signal:!!c.e.b.signal,speed:Drivers.measuredSpeed(c),controllerSpeed:c.speed,cruise:c.v,wait:c.waitReason||null,stuck:c.stuck,claims:[...c.junctions||[]]}:undefined,
       bus:c?.r?{route:c.r.id,s:c.s,dir:c.dir,stop:c.stop,dwell:c.wait,reason:c.waitReason,claims:[...c.junctions||[]]}:undefined,
       rail:kind==='tram'&&c?{route:c.routeId,speed:c.speed,stopped:c.stopped,blocked:c.clearanceBlocked,leader:c.yieldingTo,at:c.at,distance:c.distance}:undefined});
     console.error(JSON.stringify({time:g.vt,pair:key,physical,cell:[cellX,cellY],actors:[actor(other.id,other.kind,other.p,other.car),actor(id,kind,p,car)]}));
