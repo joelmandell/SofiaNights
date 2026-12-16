@@ -4894,6 +4894,11 @@ const Drivers = (() => {
         events.push({...light,doubleTrack,setback:dondukov||krakra ? .98 : setback,dondukov,krakra,node:light.sig});
       }
     }
+    // Keep northbound trolleybus 9 behind the outer westbound
+    // turn at Patriarch Evtimiy, including the trailer sweep.
+    for(const e of events)if(e.sig?.x===32.06&&e.sig.y===67.51&&e.dy<-.95)
+      e.setback=Math.max(e.setback||0,.45);
+
     // The diagonal Bulgaria approach crosses the Nansen lanes
     // before reaching the light. Leave room for the innermost trailer.
     for(const e of events)if(e.node.x===23.48&&e.node.y===91.5&&e.dx<-.8)
