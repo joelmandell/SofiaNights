@@ -4992,6 +4992,17 @@ const Drivers = (() => {
     return distance;
   }
   function tramMergeBusy(c,R,remain){
+    // On Dragan Tsankov the first two blocks share the opposing track.
+    // Wait before entering the short median, while the diversion is open.
+    if(c.next?.sourceWayId==='544150315'&&c.next.direction==='reverse'&&R?.networkTrams?.length){
+      const run=[c.next];
+      for(const id of ['20210186','603512964','603512959']){
+        const next=run[run.length-1].b.out.find(e=>e.sourceWayId===id);
+        if(!next)break;
+        run.push(next);
+      }
+      return tramOnRun(run,R.networkTrams,remain+VehicleGeometry.size(c.kind).l,c.v,true);
+    }
     // The clipped tram path reverses just beyond Vazrazhdane Square.
     // Check both headings through the last bend before entering.
     if(c.next?.sourceWayId==='1180240086'&&c.next.direction==='reverse'&&c.next.sourceSegment===2&&R?.networkTrams?.length){

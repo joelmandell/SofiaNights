@@ -123,3 +123,18 @@ for(const out of [672924372,672924362]){
  Drivers.__releaseJunction(c);
 }
 `)(assert);
+
+// An opposing TM34 can reach Dragan Tsankov while a long vehicle is
+// traversing the median. Keep the queue before the shared section.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({tramMergeBusy,')+`
+Drivers.build();
+const g=Drivers.__roundTest();
+const next=g.edges.find(e=>e.sourceWayId==='544150315'&&e.direction==='reverse');
+const e=next.a.incoming.find(e=>e.sourceWayId==='280990334');
+const c={kind:'semi',e,next,v:.68};
+const tram={x:58.11121,y:78.0124,dx:Math.cos(-2.20883),dy:Math.sin(-2.20883),speed:.426};
+const busy=t=>g.tramMergeBusy(c,{networkTrams:[t]},.6);
+assert(busy(tram),'entered the shared lane ahead of TM34');
+assert(!busy({...tram,dx:-tram.dx,dy:-tram.dy}),'departing service blocked the approach');
+assert(!busy({...tram,x:65,y:85}),'distant tram outside the clearance window');
+`)(assert);
