@@ -3,6 +3,33 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code.replace('__busRoutes:', '__laneOffsets:busLaneOffsets, __busRoutes:')+`
 Drivers.update(.001,null);
 const graph=Drivers.__roundTest();
+// Southbound from Dondukov. Beyond the signal box, queued traffic
+// must remain clear of both opposing routes up to the next segment.
+{
+ const e=graph.edges.find(q=>q.sourceWayId==='671108370');
+ const next=e.b.out.find(q=>q.sourceWayId==='671108369');
+ const rails=[];
+ for(const id of ['TM20','TM22']){
+  const start=rails.length;
+  for(const {path,dir} of Trams.__fleet().filter(t=>t.route.id===id)){
+   for(let s=0;s<path.len;s+=.025){
+    const p=Trams.__pointAt(path,s,dir);
+    if(Math.abs(p.x-e.a.x)<.8&&p.y>e.a.y-.5&&p.y<e.b.y+1&&p.dy*dir<-.75)
+     rails.push({...p,ang:Math.atan2(p.dy*dir,p.dx*dir)});
+   }
+  }
+  assert(rails.length>start,id+' missing northbound run');
+ }
+ for(const kind of ['semi','hatch','police','van','taxi','sedan']){
+  const off=graph.laneOffset(e,0,kind).off;
+  for(let i=0;i<=100;i++){
+   const s=e.len*i/100,p=Drivers.place({e,s,next,off,lane:0,kind});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'southbound pavement '+kind+' '+s);
+   if(s<.7)continue;
+   for(const q of rails)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.06),'opposing tram '+kind+' '+s);
+  }
+ }
+}
 // Northbound Botev. The mapped lane count drops to one beside the
 // northbound rail. Check the full queue, including the entry tapers.
 {

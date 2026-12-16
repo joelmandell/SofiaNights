@@ -1993,7 +1993,9 @@ const Drivers = (() => {
     // On Dondukov westbound the mapped centreline clips the opposing
     // TM22 cab. Stay on the right through both segments up to Veslets.
     if(e.sourceWayId==='404864480'||e.sourceWayId==='672141057'||e.sourceWayId==='546580468')return {idx,off:.245};
-    if(e.sourceWayId==='1189693526'||e.sourceWayId==='671108369')return {idx,off:.23};
+    // Continue the right-hand line on both southbound segments
+    // from Dondukov past the opposing TM20 and TM22 cabs.
+    if(e.sourceWayId==='1189693526'||e.sourceWayId==='671108370'||e.sourceWayId==='671108369')return {idx,off:.23};
     // Eastbound, carry the offset through the Veslets entry taper.
     if(e.sourceWayId==='951274609')return {idx,off:.34};
     // Keep freight to the right of trolleybus 9 through both segments
@@ -4255,6 +4257,10 @@ const Drivers = (() => {
     // Six southwest services cross the outside rail before the light.
     for(const e of events)if(e.node.x===56.87&&e.node.y===76.4&&e.dx<-.7&&e.dy>.6)
       e.setback=Math.max(e.setback||0,.33);
+    // At the next light the northbound 94 passes the front corner
+    // of the eastbound queue at an oblique angle.
+    for(const e of events)if(e.node.x===24.85&&e.node.y===93.67&&e.dx>.9)
+      e.setback=Math.max(e.setback||0,.09);
     // Keep eastbound noses outside the trolleybus terminal sweep.
     for(const e of events)if(e.node.x===23.8&&e.node.y===94.12&&e.dx>.9&&e.dy<0)
       e.setback=Math.max(e.setback||0,.28);
@@ -4798,7 +4804,8 @@ const Drivers = (() => {
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
-        const dondukov=e.sourceWayId==='951273141'||e.sourceWayId==='1429173845';
+        const dondukov=e.sourceWayId==='672180402'||e.sourceWayId==='546580466'||
+          e.sourceWayId==='951273141'||e.sourceWayId==='1429173845';
         const pirotska=e.sourceWayId==='672925846'||pirotskaApproach(e,q.actor.next);
         // TM30 follows the queue past Pencho Slaveykov even on the
         // short segment immediately beyond the two signals.
@@ -4902,13 +4909,18 @@ const Drivers = (() => {
     const botev=e.sourceWayId==='317182842'&&e.sourceSegment===0&&link?.sourceWayId===e.sourceWayId;
     // On 6 September Street the near track crosses before the bend.
     // Include the approach in the sweep and in the time to clear it.
-    const approach=link?.sourceWayId==='1209042746' ? .65 : 0;
+    // The westbound turn onto Botev also crosses the near track.
+    // Stage at the same setback as the signal, before committing.
+    const northbound=e.sourceWayId==='668557311'&&link?.sourceWayId==='658247782';
+    const approach=link?.sourceWayId==='1209042746' ? .65 : northbound ? .58 : 0;
     if(!(dondukov||botev||bend||approach)||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
     const dim=VehicleGeometry.size(c.kind),body=dim.l;
     const gap=e.len-c.s-body-(approach||(dondukov?DONDUKOV_CURVE_GAP:bend ? .18 : .12));
     if(gap<-.001||gap>.35||room<=gap)return room;
-    const span=Math.min(link.len,1.28);
+    // Once aligned northbound, the tram follows the queue. Only
+    // reserve the turn itself to avoid holding through repeated greens.
+    const span=Math.min(link.len,northbound ? .62 : 1.28);
     const seconds=(gap+2*body+span+approach)/Math.max(.1,c.v)+(bend?SIGNAL_CYCLE:.6);
     const offset=laneOffset(link,c.lane,c.kind).off;
     const center=(span-approach)/2;

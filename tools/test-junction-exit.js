@@ -1593,3 +1593,53 @@ for(let step=1;step<=800;step++){
 assert(held>0&&progress>stoppedAt+1,'TM30 must yield and clear the queue');
 `)(assert);
 }
+
+// A westbound semi can stop before the Dondukov merge while TM20
+// approaches from behind. Leave enough room to release the turn.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const e=Drivers.__roundTest().edges.find(q=>q.sourceWayId==='672180402');
+const truck={id:'semi',kind:'semi',e,next:e.b.out.find(q=>q.sourceWayId==='546580466')};
+const p={x:55.999077,y:24.437056,ang:3.010371};
+Drivers.__moveIndexedVehicle(truck,truck.kind,p);
+const pose=d=>({x:56.881114+Math.cos(3.005744)*d,y:24.284196+Math.sin(3.005744)*d,ang:3.005744});
+const tram={};
+const room=Drivers.tramCrossingRoom(pose(-.8),1,d=>pose(d-.8),tram);
+assert(room>0&&room<.8);
+assert.equal(tram.yieldingTo,truck.id);
+assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(room-.8),truck.kind,p,.35));
+Drivers.__moveIndexedVehicle(truck,truck.kind,pose(2));
+assert.equal(Drivers.tramCrossingRoom(pose(-.8),1,d=>pose(d-.8)),1);
+`)(assert);
+
+// A northbound tram approaches the Botev turn after the trailer
+// would have crossed its stop line. Keep the rear out of both tracks.
+new Function('assert',prefix+code.replace('    build, update, seed, phase,','    railCurveRoom, build, update, seed, phase,')+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest(),e=graph.edges.find(q=>q.sourceWayId==='668557311');
+const next=e.b.out.find(q=>q.sourceWayId==='658247782');
+const c={kind:'semi',e,next,lane:0,v:.594,s:e.len-graph.entryStopLine(e,next,VehicleGeometry.size('semi').l)};
+const R={networkTrams:[{source:'sim',speed:.378,x:7.4,y:24,dx:.215,dy:-.976}]};
+Trams.departureSweep=()=>[{x:7.759,y:22.433,ang:-1.354}];
+assert(Drivers.railCurveRoom(c,R,.025)<1e-6);
+Trams.departureSweep=()=>[];
+assert.equal(Drivers.railCurveRoom(c,R,.025),.025);
+`)(assert);
+
+// Route 94 crosses the eastbound stop line at an angle. Sweep its
+// front and rear past all seven coach queues, including the 76.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='94:shape:1by35eu');
+const poses=Array.from({length:301},(_,i)=>Drivers.placeBus({...b,s:1.6+i*.005,bay:0,dir:1}));
+let checked=0;
+for(const r of Drivers.__busRoutes()){
+ const ev=Drivers.__busJunctionEvents(r).find(e=>e.node.x===24.85&&e.node.y===93.67&&e.dx>.9);
+ if(!ev)continue;
+ const line=ev.s-VehicleGeometry.size(r.kind).l-Math.max(.045,ev.setback);
+ const p=Drivers.placeBus({r,kind:r.kind,s:line,dir:1,bay:0});
+ for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,b.kind,q,.02),r.id+' clipped route 94');
+ checked++;
+}
+assert(checked>=7);
+`)(assert);
