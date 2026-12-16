@@ -668,3 +668,61 @@ for(let step=0;step<150;step++){
 assert(held>0&&held<120&&b.s>events[i+1].s+body,'both services must clear the crossing');
 assert(!Drivers.__junctionHeld(b,events[i+1].node));
 `)(assert);
+
+// A van turning north and a westbound TM20 both clip a queued left
+// turner at the default stop line. Keep through traffic at its own line.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='672925846');
+const left=e.b.out.find(e=>e.sourceWayId==='672924362'),north=e.b.out.find(e=>e.sourceWayId==='288281161');
+const west=e.b.incoming.find(e=>e.sourceWayId==='288281160');
+const tram=Trams.__fleet().find(t=>t.id==='tram:sim:TM20:1:0');
+const poses=[];
+for(let s=0;s<tram.path.len;s+=.005){
+ const q=Trams.__pointAt(tram.path,s,1);
+ if(Math.hypot(q.x-e.b.x,q.y-e.b.y)<1.4)poses.push({x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)});
+}
+assert(poses.length>100);
+for(const kind of ['police','van','sedan','hatch','taxi']){
+ const body=VehicleGeometry.size(kind).l;
+ const p=Drivers.place({kind,e,next:left,s:e.len-g.entryStopLine(e,left,body),lane:0,off:g.laneOffset(e,0,kind).off});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.01),kind+' against TM20');
+ for(let i=0;i<=100;i++){
+  const q=Drivers.place({kind:'van',e:west,next:north,s:west.len-i*.005,lane:0,off:g.laneOffset(west,0,'van').off});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'van',q,.01),kind+' against van');
+ }
+}
+`)(assert);
+
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='672925846');
+const next=e.b.out.find(e=>e.sourceWayId==='672924362'),kind='police';
+const car={id:'leader',kind,e,next,s:e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l),lane:0,off:g.laneOffset(e,0,kind).off};
+const p=Drivers.place(car);
+Drivers.__moveIndexedVehicle(car,kind,p);
+// The northbound rail shares the inner lane on the approach.
+for(const run of ['TM28:0:0','TM51:reverse','TM32:0:0','TM30:1:0','TM33:0:0']){
+ const {path,dir,id}=Trams.__fleet().find(t=>t.id==='tram:sim:'+run);
+ let best=Infinity,s0=0;
+ const at=s=>{const q=Trams.__pointAt(path,s,dir);return {x:q.x,y:q.y,ang:Math.atan2(q.dy*dir,q.dx*dir)}};
+ for(let s=0;s<path.len;s+=.02){
+  const q=at(s),d=Math.hypot(p.x-q.x,p.y-q.y);
+  if(d<best){best=d;s0=s;}
+ }
+ assert(best<.3&&Math.cos(at(s0).ang-p.ang)>.9,id);
+ const t={};let s=s0-dir*1.25;
+ for(let i=0;i<65;i++){
+  const room=Drivers.tramCrossingRoom(at(s),.02,d=>at(s+dir*d),t);
+  s+=room*dir;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',at(s),.06),id);
+  if(!room)break;
+ }
+ assert.equal(t.yieldingTo,car.id,id);
+ assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+dir*d),t),0);
+ Drivers.__moveIndexedVehicle(car,kind,Drivers.place({...car,s:car.s+.3}));
+ assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+dir*d),t),.02);
+ Drivers.__moveIndexedVehicle(car,kind,p);
+}
+`)(assert)

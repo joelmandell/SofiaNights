@@ -1529,3 +1529,34 @@ assert(Drivers.__merge(car,scene,.4),'committed before TM30 crossed');
 assert(!Drivers.__merge(car,{networkTrams:[]},.4));
 assert.equal(car.routeEdges[1],west);
 `)(assert);
+
+// A westbound car committed while TM22 was dwelling on the shared
+// lane (seed 42) or TM20 was about to approach from the west (5170).
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=Drivers.fleet.length=0;
+const g=Drivers.__roundTest(),e=g.edges.find(q=>q.sourceWayId==='672971956');
+const next=e.b.out.find(q=>q.sourceWayId==='288281160');
+for(const [kind,x,y,dx,dy,speed,dwellRemaining] of [
+ ['police',10.07,16.09,.97,.24,.426,7.5],
+ ['hatch',7.69,15.53,.973,.23,.414,8]
+]){
+ const body=VehicleGeometry.size(kind).l,line=g.entryStopLine(e,next,body);
+ const car={id:'return',kind,e,next,s:e.len-line,lane:0,off:g.laneOffset(e,0,kind).off,
+  chosen:true,routeEdges:[next],distance:0,stuck:0,v:.5,speed:0,junctions:new Set()};
+ const tram={source:'sim',x,y,dx,dy,speed,stopped:true,dwellRemaining};
+ const scene={networkTrams:[tram],nearPeds:()=>[]};
+ Drivers.fleet.splice(0,Drivers.fleet.length,car);Drivers.__indexVehicles();
+ for(let i=0;i<20;i++)Drivers.update(.05,scene);
+ assert.equal(car.waitReason,'tram',kind+' committed during dwell');
+ assert.equal(car.distance,0);
+ assert.equal(car.junctions.size,0);
+ assert.equal(car.next,next);
+ const p=Drivers.place(car);
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ scene.networkTrams=[];
+ for(let i=0;i<5;i++)Drivers.update(.05,scene);
+ assert(car.distance>0&&Drivers.__junctionHeld(car,e.b),'westbound traffic did not restart');
+ Drivers.__releaseJunction(car);
+}
+`)(assert);

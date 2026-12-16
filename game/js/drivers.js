@@ -511,6 +511,8 @@ const Drivers = (() => {
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   const vladayskaTurn=(e,next)=>e.sourceWayId==='1054414078'&&next?.sourceWayId==='22878513';
   function entryStopLine(e,next,body){
+    // Keep the left-turn queue clear of TM20 and the northbound turn.
+    if(e.sourceWayId==='672925846'&&next?.sourceWayId==='672924362')return body+.22;
     // Keep red-light queues behind the same turning sweep as coachTurnRoom.
     if(e.sourceWayId==='220886123'&&e.direction==='reverse')return body+.41;
     // At Botev the two queues flank the tram bend. The eastern
@@ -4778,7 +4780,8 @@ const Drivers = (() => {
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
         const dondukov=e.sourceWayId==='951273141'||e.sourceWayId==='1429173845';
-        if(!shared&&!dondukov&&e.sourceWayId!=='658247782'&&!pirotskaApproach(e,q.actor.next))continue;
+        const pirotska=e.sourceWayId==='672925846'||pirotskaApproach(e,q.actor.next);
+        if(!shared&&!dondukov&&e.sourceWayId!=='658247782'&&!pirotska)continue;
         const gap=dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);
@@ -4844,11 +4847,16 @@ const Drivers = (() => {
     }
     return distance;
   }
-  // TM55 curves into the southern exit and TM30 opposes the westbound
-  // turn. Check the planned exit before committing. The short connecting
-  // road is inside TM27's opposing sweep, so wait one junction back.
-  // Keep the intended turn while yielding to the moving tram.
   function tramMergeBusy(c,R,remain){
+    // Westbound traffic leaves the turnback into opposing tram tracks.
+    // Wait at the switch until the rear can clear the entire shared run.
+    if(c.next?.sourceWayId==='288281160'&&c.next.dx<0&&R?.networkTrams?.length)
+      return tramOnRun([c.next],R.networkTrams,remain+VehicleGeometry.size(c.kind).l,c.v);
+
+    // TM55 curves into the southern exit and TM30 opposes the westbound
+    // turn. Check the planned exit before committing. The short connecting
+    // road is inside TM27's opposing sweep, so wait one junction back.
+    // Keep the intended turn while yielding to the moving tram.
     if(c.e.sourceWayId!=='255117119'||c.next?.sourceWayId!=='255117114'||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return false;
     const e=c.routeEdges?.[1];
