@@ -5,8 +5,8 @@ const {prefix,code:baseCode}=require(path.join(ROOT,'tools/traffic-fixture-harne
 const render=fs.readFileSync(path.join(ROOT,'game/js/render.js'),'utf8');
 const env=fs.readFileSync(path.join(ROOT,'game/js/environmentassets.js'),'utf8');
 const walk=fs.readFileSync(path.join(ROOT,'game/js/walk.js'),'utf8');
-function load(renderSource=render){return new Function(prefix+env+baseCode.replace(render,renderSource)+walk+`return {Game,Renderer,Drivers,WalkCamera,WorldScale,StreetGeometry};`)();}
-const {Game,Renderer,Drivers,WalkCamera,WorldScale,StreetGeometry}=load();
+function load(renderSource=render){return new Function(prefix+env+baseCode.replace(render,renderSource)+walk+`return {Game,Renderer,Drivers,WalkCamera,WorldScale,StreetGeometry,RailGeometry};`)();}
+const {Game,Renderer,Drivers,WalkCamera,WorldScale,StreetGeometry,RailGeometry}=load();
 const g=new Game(),r=Object.create(Renderer.prototype);Object.assign(r,{g,peds:[],cars:[],networkTrams:[],tram:{}});
 const radius=.014;let chosen=null;
 outer:for(const signal of Drivers.signals)for(const h of signal.heads||[]){
@@ -77,6 +77,26 @@ const render3d=fs.readFileSync(path.join(ROOT,'game/js/render3d.js'),'utf8');
 assert.match(render3d,/cylinder\(h\.x,h\.y,\.014,\.40,\.014,6,SIG\.pole\)/,'collision radius no longer matches rendered signal pole');
 const realSigns=StreetGeometry.signSites();let nearestSign=Infinity;
 for(const signal of Drivers.signals)for(const h of signal.heads||[])for(const s of realSigns)nearestSign=Math.min(nearestSign,Math.hypot(h.x-s.x,h.y-s.y));
+// Check every central approach before any painted connectors are added.
+// A clear pole centre alone is insufficient at angled rail crossings.
+const feet=Drivers.signals.flatMap(s=>s.heads);
+assert.equal(feet.length,159);
+for(const [i,h] of feet.entries()){
+  assert(!StreetGeometry.carriageway(h.x,h.y,.045),'signal housing over carriageway');
+  const track=RailGeometry.nearest(h.x,h.y);
+  assert(!track||track.d>=RailGeometry.HALF_BED+.025,'signal post on rail bed');
+  const pavement=[...StreetGeometry.nearby(h.x,h.y,h.x,h.y)].some(seg=>{
+    if(!StreetGeometry.motorRoad(seg.r)||StreetGeometry.underground(seg.r))return false;
+    const inset=StreetGeometry.distance(seg,h.x,h.y)-seg.w/2;
+    return inset>=.045&&inset<=StreetGeometry.sidewalk(seg.r);
+  });
+  assert(pavement,'no pavement at '+h.x+','+h.y);
+  for(const p of feet.slice(0,i))assert(Math.hypot(p.x-h.x,p.y-h.y)>=.12,'overlapping signal heads');
+  for(const q of realSigns){
+    const t=Math.max(-q.hw,Math.min(q.hw,(h.x-q.x)*q.dx+(h.y-q.y)*q.dy));
+    assert(Math.hypot(h.x-q.x-t*q.dx,h.y-q.y-t*q.dy)>=.065,'signal intersects a street sign');
+  }
+}
 const overlappingSigns=[...realSigns,{name:'synthetic overlap regression',x:head.x,y:head.y,dx:1,dy:0,hw:.3}];StreetGeometry.signSites=()=>overlappingSigns;
 assert(r.walkPropDisc(head.x+.0895,head.y,WorldScale.walkingRadius),'coincident sign and signal radii were incorrectly accumulated');
 assert(!r.walkPropDisc(head.x+.088,head.y,WorldScale.walkingRadius),'overlapping sign failed to preserve signal pole footprint');

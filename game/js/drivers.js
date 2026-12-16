@@ -292,6 +292,52 @@ const Drivers = (() => {
     for(const e of edges)if(!e.round&&boardEdge(e.a)&&!boardEdge(e.b))entryEdges.push(e);
   }
 
+  // Fit the foot of the signal to an actual pavement. A constant
+  // setback puts it inside the crossing street at a skew junction.
+  function signalFoot(s,e,halfWidth,feet){
+    const w=halfWidth+.085;
+    const x=s.x-e.dx*.26-e.dy*w,y=s.y-e.dy*.26+e.dx*w;
+    let best=null,score=Infinity;
+    function consider(px,py){
+      const dx=px-s.x,dy=py-s.y,back=-dx*e.dx-dy*e.dy,side=dy*e.dx-dx*e.dy;
+      if(back<-.85||back>1.55||Math.abs(side)>1.35||px<.05||py<.05||px>GRID-.05||py>GRID-.05)return;
+      // Prefer the near right corner. A far-side head retains the
+      // incoming direction and controller of its original approach.
+      const cost=(px-x)**2+(py-y)**2+(side<0 ? .25 : 0)+(back<.06 ? .23 : 0);
+      if(cost>=score||StreetGeometry.carriageway(px,py,.045))return;
+      if(feet.some(h=>(h.x-px)**2+(h.y-py)**2<.12**2))return;
+      if(typeof RailGeometry!=='undefined'&&RailGeometry.nearest(px,py)?.d<RailGeometry.HALF_BED+.025)return;
+      if(signs.some(q=>{
+        const along=Math.max(-q.hw,Math.min(q.hw,(px-q.x)*q.dx+(py-q.y)*q.dy));
+        return (px-q.x-along*q.dx)**2+(py-q.y-along*q.dy)**2<.065**2;
+      }))return;
+      best={x:px,y:py};score=cost;
+    }
+    const nearby=StreetGeometry.nearby(x-1.6,y-1.6,x+1.6,y+1.6);
+    const signs=StreetGeometry.signSites().filter(q=>Math.abs(q.x-x)<3&&Math.abs(q.y-y)<3);
+    if(e.len>=.26){
+      consider(x,y);
+      if(best)return best;
+    }
+    for(const seg of nearby){
+      if(!StreetGeometry.motorRoad(seg.r)||StreetGeometry.underground(seg.r))continue;
+      const start=(x-seg.a[0])*seg.dx+(y-seg.a[1])*seg.dy;
+      for(const sign of [1,-1]){
+        const off=(seg.w/2+.065)*sign;
+        const across=(y-seg.a[1])*seg.dx-(x-seg.a[0])*seg.dy-off;
+        if(Math.abs(across)>1.8||across*across>=score)continue;
+        const low=Math.max(0,start-1.8),high=Math.min(seg.len,start+1.8);
+        if(low>high)continue;
+        const n=Math.max(1,Math.ceil((high-low)/.04));
+        for(let i=0;i<=n;i++){
+          const d=low+(high-low)*i/n;
+          consider(seg.a[0]+seg.dx*d-seg.dy*off,seg.a[1]+seg.dy*d+seg.dx*off);
+        }
+      }
+    }
+    return best||{x,y};
+  }
+
   /* Signalise real non-collinear junctions on the main network. One
      reference approach defines the two conflict groups, even on angled roads. */
   function buildSignals() {
@@ -333,6 +379,7 @@ const Drivers = (() => {
       chosen=[...matches.values()];
       signalSource={kind:'osm',mapped:snap.nodes.length,matched,at:snap.at||null};
     }
+    const feet=[];
     for(const q of chosen){
       if(signals.some(s=>Math.hypot(s.x-q.n.x,s.y-q.n.y)<(signalSource.kind==='osm'?.42:1.8)))continue;
       const s={x:q.n.x,y:q.n.y,source:signalSource.kind,dx:q.axis.dx,dy:q.axis.dy,offset:((q.n.x*13+q.n.y*7)%16+16)%16,heads:[]};
@@ -341,18 +388,9 @@ const Drivers = (() => {
       // OSM supplies the junction locations only, not phase timing.
       if(s.x===7.37&&s.y===21.93)s.offset=5;
       for(const e of q.approaches){
-        const halfWidth=StreetGeometry.width(e.road)/2,w=halfWidth+.085;
-        // At split Botev and Evlogi junctions the nominal pavement is
-        // inside a crossing road. Follow the same kerb upstream.
-        let back=.26;
-        const botev=(s.x===7.37&&s.y===21.93)||(s.x===7.92&&s.y===21.69);
-        if(botev||(s.x===78.2&&s.y===58.25)||(s.x===79.12&&s.y===57.81)){
-          for(let i=0;i<=(botev?35:30);i++){
-            const d=.26+i*.02;
-            if(!StreetGeometry.carriageway(s.x-e.dx*d-e.dy*w,s.y-e.dy*d+e.dx*w,.045)){back=d;break;}
-          }
-        }
-        s.heads.push({halfWidth,x:s.x-e.dx*back-e.dy*w,y:s.y-e.dy*back+e.dx*w,dx:e.dx,dy:e.dy});
+        const halfWidth=StreetGeometry.width(e.road)/2;
+        const head={halfWidth,...signalFoot(s,e,halfWidth,feet),dx:e.dx,dy:e.dy};
+        s.heads.push(head);feet.push(head);
       }
       q.n.signal=s;signals.push(s);
     }
