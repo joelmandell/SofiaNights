@@ -3,7 +3,7 @@
 // independently of the reservation limits to reproduce the collision.
 const assert=require('node:assert/strict');
 const {prefix,code}=require('./traffic-fixture-harness');
-new Function('assert',prefix+code+`
+new Function('assert',prefix+code.replace('__fleet:()=>fleet,','__loopRequest:loopRequest, __fleet:()=>fleet,')+`
 const fleet=Trams.__fleet();
 const a=fleet.find(t=>t.id==='tram:sim:TM25:reverse');
 const b=fleet.find(t=>t.id==='tram:sim:TM24:0:1');
