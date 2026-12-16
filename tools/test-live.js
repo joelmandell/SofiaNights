@@ -104,9 +104,16 @@ for(const paths of [[north,south],[south,north]]){
  SofiaLive.apply(frame(destination),destination.observedAt);
  const track=SofiaLive.tracks.get(origin.id),held=SofiaLive.sample(track,now+20000);
  assert(track.hold&&held.transitionBlocked&&Math.abs(held.x-10)<.001,'short ambiguous branch used chord or endpoint');
+ const counts=SofiaLive.matchDiagnostics(now+20000);
+ assert(counts.ambiguous===1&&Object.values(counts).reduce((a,b)=>a+b)===1,'ambiguous fix misclassified');
+ assert(SofiaLive.matchDiagnostics(destination.observedAt+SofiaLive.MAX_AGE).expired===1,'held fix did not expire');
  const fix=branchRow(10.2,9.84,now+20000,45);
  SofiaLive.apply(frame(fix),fix.observedAt);
  const recovered=SofiaLive.tracks.get(origin.id);
+ assert(SofiaLive.matchDiagnostics(fix.observedAt).matched===1,'match did not recover');
+ const changed={...fix,routeId:'other',observedAt:now+30000};
+ SofiaLive.apply(frame(changed),changed.observedAt);
+ assert(SofiaLive.matchDiagnostics(changed.observedAt).journeyChanged===1,'route change unreported');
  assert(recovered.motion&&!recovered.hold&&recovered.motion.path===north,'unique branch did not recover');
 }
 SofiaLive.routePaths=()=>[north,branchPath(-1)];

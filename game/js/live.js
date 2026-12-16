@@ -417,6 +417,16 @@ const SofiaLive = {
     // Missing provenance or impossible input is unknown, never a fresh ETA.
     return Number.isSafeInteger(seconds)?seconds:null;
   },
+  // Count the latest observations without advancing display handoffs via list().
+  matchDiagnostics(now=Date.now()){
+    const counts={pending:0,matched:0,initial:0,local:0,ambiguous:0,journeyChanged:0,unmatched:0,expired:0};
+    for(const t of this.tracks.values()){
+      if(now-t.row.observedAt>this.MAX_AGE||(t.hold&&now-t.holdSince>=this.MAX_AGE))counts.expired++;
+      else if(t.pending)counts.pending++;
+      else counts[t.matchState]++;
+    }
+    return counts;
+  },
   apply(snapshot,now=Date.now()){
     this.notices=this.mergeNotices(this.notices,snapshot.cancellations,now);
     if(this.notices.size&&(snapshot.rows.length||snapshot.cancellations?.size)){
@@ -506,7 +516,9 @@ const SofiaLive = {
       const travelMs=WorldScale.toMetres(motion?motion.distance:dist)/8*1000;
       const duration=prev?Math.min(this.MAX_AGE,Math.max(interval,travelMs)):1;
       const holdSince=hold?(old&&old.hold?old.holdSince:now):null;
-      next.set(v.id,{row:v,from,start:now,duration,motion,hold,holdSince});
+      const matchState=!prev?'initial':routeChanged?'journeyChanged':matching.ambiguous?'ambiguous':
+        hold?'unmatched':motion?'matched':'local';
+      next.set(v.id,{row:v,from,start:now,duration,motion,hold,holdSince,matchState});
       staged.push(v);
     }
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh

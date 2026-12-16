@@ -41,6 +41,7 @@ assert(!occupancy({...row,id:'bus:against-stale'},null),'stale bus actor was exe
 SofiaLive.stop();SofiaLive.HANDOFF_MS=0;Drivers.refreshVehicleIndex();
 const blind={...row,bearing:null,tripId:'blind',x:p.x-.05*p.ux,y:p.y-.05*p.uy};
 SofiaLive.apply({rows:[blind],coverage:new Set(['bus']),feedAt:now},now);
+assert(SofiaLive.matchDiagnostics(now).pending===1,'pending observation missing');
 assert(SofiaLive.tracks.get(row.id).pending,'undirected first fix erased a simulated coach');
 const moved={...blind,x:p.x,y:p.y,observedAt:now+1000};
 SofiaLive.apply({rows:[moved],coverage:new Set(['bus']),feedAt:now+1000},now+1000);

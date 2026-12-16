@@ -19,8 +19,10 @@ const snap=(rows,coverage=['bus'],stamp=rows.length?Math.max(...rows.map(x=>x.ob
 // same bad fix does not reset its bounded hold or produce an endpoint snap.
 const id='bus:long';
 L.apply(snap([bus(id,1,base)]),base);
+assert.equal(L.matchDiagnostics(base).initial,1);
 const jumpAt=base+60_000;
 L.apply(snap([bus(id,35,jumpAt)]),jumpAt);
+assert.equal(L.matchDiagnostics(jumpAt).unmatched,1);
 let p=L.list('bus',jumpAt+89_000).find(x=>x.id===id);
 assert(p&&Math.abs(p.x-1)<.01&&p.transitionBlocked,'unmatched jump moved while held');
 assert.equal(p.num,'84','same-route held actor lost its presentation line');

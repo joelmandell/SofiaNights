@@ -1231,7 +1231,13 @@ const UI = {
     let sample;
     try { sample=Drivers.trafficDiagnostics(Trams.list()); } catch (_) {}
     const {cars,road,transit}=sample||{};
+    const fixes=typeof SofiaLive!=='undefined'&&SofiaLive.matchDiagnostics?.();
     const trafficRows=[
+      ...(fixes?[
+        [T('diag_fix_status'),[fixes.matched,fixes.initial,fixes.local].join(' / ')],
+        [T('diag_fix_hold'),[fixes.ambiguous,fixes.journeyChanged,fixes.unmatched].join(' / ')],
+        [T('diag_fix_age'),[fixes.pending,fixes.expired].join(' / ')],
+      ]:[]),
       ...(sample?[
         [T('diag_transit_sources'),[transit.live,transit.stale,transit.sim].join(' / ')],
         [T('diag_transit_held'),transit.held],
