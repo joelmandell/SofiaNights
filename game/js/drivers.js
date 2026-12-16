@@ -4705,19 +4705,30 @@ const Drivers = (() => {
     const along=(1-slot)*body.l*.65,across=side*(body.w+clearance);
     return {x:p.x+dx*along-dy*across,y:p.y+dy*along+dx*across};
   }
+  function closeBoardingWindow(b,stop,R){
+    if(!stop||!R?.peds)return;
+    for(const q of R.peds){
+      const plan=q.transitPlan;
+      if(!plan?.boardStop||q.boarding||q.gone||q.inTransit||plan.vehicleId!==b.id||plan.runId!==b.r.id)continue;
+      if((plan.dir!=null&&plan.dir!==b.dir)||(plan.boardStop.s-stop.s)*(b.dir||1)<=1e-6)
+        plan.cancelled=true;
+    }
+  }
   function busDoors(b, p, R) {
     if (!R || !R.peds) { b.boarders = null; return 0; }
     const stop=Number.isInteger(b.stop)?b.r?.stops?.[b.stop]:null;
     if(stop&&R.networkBusDoors)R.networkBusDoors(b,stop);
-    if(b.finishing){b.boarders=null;return 0;}
+    if(b.finishing){closeBoardingWindow(b,stop,R);b.boarders=null;return 0;}
     const boarders=[];
     // Alighting frees seats first. Reserve each remaining seat as its
     // passenger starts walking, before the next candidate is checked.
     let seats=MAX_CITIZEN_BUS_PASSENGERS-(b.passengers?.length||0);
-    for(const q of R.peds){
+    // Give planned journeys the first opportunity to reserve a door.
+    for(let pass=0;pass<2&&boarders.length<3;pass++)for(const q of R.peds){
       if(boarders.length>=3)break;
       if(q.boarding||q.gone||q.state==='dormant'||q.off>0)continue;
       const resident=q.citizenSlot!==undefined;
+      if(resident!==(pass===0))continue;
       if(resident){
         const plan=q.transitPlan;
         if(seats<=0||!stop||q.transitLeg!=='waiting'||!plan||plan.cancelled||
@@ -4736,6 +4747,7 @@ const Drivers = (() => {
       if(resident)seats--;
       boarders.push(q);
     }
+    closeBoardingWindow(b,stop,R);
     b.boarders = boarders.length ? boarders : null;
     return boarders.length;
   }
@@ -5946,6 +5958,7 @@ const Drivers = (() => {
       if(stop!==null){
         b.stop=stop;
         const atDoor=placeBus(b);
+        if(covered)closeBoardingWindow(b,b.r.stops[stop],R);
         const n=covered?0:busDoors(b,atDoor,R);
         /* Allow enough time for the walk to the door; the boarders themselves
            release the bus earlier once they are aboard. */

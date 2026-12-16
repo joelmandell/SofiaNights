@@ -2273,6 +2273,11 @@ class Renderer {
 
   updatePassage(p,dt){
     const trip=p.stationTrip,plan=p.transitPlan;
+    if(trip.phase==='in'&&(plan.cancelled||p.citizenLifecycle==='retiring')){
+      // Retrace only the stairs already traversed, from the current position.
+      trip.points=trip.passage.slice(0,Math.max(1,trip.index)).reverse();
+      trip.index=0;trip.phase='out';p.transitLeg='leaving-station';
+    }
     if(trip.phase==='platform'){
       p.transitWaitElapsed=(p.transitWaitElapsed||0)+dt;
       if(plan.cancelled||p.transitWaitElapsed>plan.waitBudget||p.citizenLifecycle==='retiring')this.startPassage(p,trip.passage,true);
@@ -2338,7 +2343,7 @@ class Renderer {
         if(access===undefined){access=this.busStopAccess(p,board);accessCache.set(key,access||null);}
         if(!access||access.length>2.8)continue;
         const passageTime=(access.passageLength||0)/pedSpeed;
-        if(access.passage&&(access.length/pedSpeed+passageTime+1>ahead/bus.v))continue;
+        if(access.length/pedSpeed+passageTime+(access.passage?1:0)>ahead/bus.v)continue;
         for(const destination of bus.r.stops){
           const ride=(destination.s-board.s)*dir;if(ride<1||Math.hypot(destination.x-p.tx,destination.y-p.ty)>6)continue;
           const endKey=bus.r.id+':'+destination.s;let end=destinationCache.get(endKey);
@@ -2346,7 +2351,8 @@ class Renderer {
           if(!end)continue;
           const final=this.pedRoute({...p,x:end.x,y:end.y,path:null},p.tx,p.ty);if(!final.length)continue;
           const finalLength=this.transitPathLength(final,end),intermediateStops=bus.r.stops.filter(stop=>(stop.s-board.s)*dir>.15&&(destination.s-stop.s)*dir>.15).length;
-          const total=(access.passage?0:access.length/pedSpeed)+ahead/bus.v+ride/bus.v+2.5+intermediateStops*.7+(finalLength+(end.passageLength||0))/pedSpeed;
+          // Walking to the stop and the bus approach happen concurrently.
+          const total=ahead/bus.v+ride/bus.v+2.5+intermediateStops*.7+(finalLength+(end.passageLength||0))/pedSpeed;
           if(total+2>=walkSeconds*(p.routineActivity==='leisure'&&['rain','snow','storm'].includes(this.g.weather)?1.35:1.2))continue;
           if(!best||total<best.total)best={total,bus,board,destination,access,end};
         }

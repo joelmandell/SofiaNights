@@ -15,12 +15,20 @@ const accepted=[],R={
   beginBoarding(q,x,y){
     if(q.citizenSlot===7)return false;
     assert(x>pose.x&&y>pose.y);
-    accepted.push(q.citizenSlot);return true;
+    q.boarding=true;accepted.push(q.citizenSlot);return true;
   }
 };
 assert.equal(Drivers.__busDoors(bus,pose,R),1);
 assert.deepEqual(accepted,[8]);
 assert.equal(bus.boarders[0],R.peds[8]);
+for(const i of [2,5,7,9])assert.equal(R.peds[i].transitPlan.cancelled,true);
+for(const i of [1,3,4,8])assert(!R.peds[i].transitPlan.cancelled);
+const waiting=rider(10);
+R.peds=[{x:10,y:10},{x:10,y:10},{x:10,y:10},waiting];
+R.beginBoarding=q=>{q.boarding=true;return true;};
+assert.equal(Drivers.__busDoors(bus,pose,R),3);
+assert.equal(bus.boarders[0],waiting);
+assert(!waiting.transitPlan.cancelled);
 for(const kind of ['bus','trolleybus'])for(const side of [-1,1])for(let i=0;i<16;i++){
   const ang=i*Math.PI/8,dx=Math.cos(ang),dy=Math.sin(ang),body=VehicleGeometry.size(kind);
   const platform={x:10-dy*side,y:10+dx*side};
