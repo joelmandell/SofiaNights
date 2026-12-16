@@ -210,7 +210,11 @@ function roundabouts(){
     const gaps=[...nodes].filter(n=>n.incoming.filter(e=>e.round).length!==1||
       n.out.filter(e=>e.round).length!==1);
     const area=edges.reduce((a,e)=>a+e.a.x*e.b.y-e.b.x*e.a.y,0)/2;
+    // A closed loop can still be isolated from the driving network.
+    // Report directed connections separately from ring orientation.
+    const connections=key=>[...nodes].flatMap(n=>n[key].filter(e=>!e.round&&!e.closed).map(e=>e.id)).sort();
     groups.push({edges:edges.map(e=>e.id).sort(),irregularNodes:gaps.map(n=>n.id).sort(),
+      approaches:connections('incoming'),departures:connections('out'),
       orientation:gaps.length?'unresolved':Math.abs(area)<1e-8?'degenerate':
         area<0?'counterclockwise':'clockwise'});
   }

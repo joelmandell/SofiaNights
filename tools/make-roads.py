@@ -2,9 +2,12 @@
 
     python3 tools/make-roads.py [extract.osm.pbf] [out.js]
     python3 tools/make-roads.py --grades generated.js existing.js
+    python3 tools/make-roads.py --roundabouts generated.js existing.js
 
 The second form imports only verified layer and tunnel tags for matching
 way IDs and projected geometry, preserving the existing transit snapshot.
+
+The third form restores only the reviewed shared vertices along Pirotska.
 
 The board is 96 tiles of 25 m, anchored on the City Garden (geo.js), so the
 extract only needs to cover the 2.4 km square plus a margin. Geofabrik's
@@ -171,7 +174,7 @@ def merge_metadata(src, dst):
 
     header, fresh, routes, _ = read(src)
     timestamp = header.split('Extract replication timestamp: ', 1)[1].splitlines()[0]
-    _, roads, bus, stops = read(dst)
+    before, roads, bus, stops = read(dst)
     by_id = {r['i']: r for r in fresh}
     for way in roads:
         match = by_id.get(way['i'])
@@ -191,10 +194,60 @@ def merge_metadata(src, dst):
         match = matches[0]
         used.add(match['relationId'])
         route.update(mode=match['mode'], relationId=match['relationId'], s=match['s'])
-    write_network(dst, roads, bus, stops, 'Lane and route metadata only (original geometry date unknown): ' + timestamp)
+    provenance = 'Lane and route metadata only (original geometry date unknown): ' + timestamp
+    for line in before.splitlines():
+        if line.startswith('   Pirotska roundabout geometry '):
+            provenance += '\n' + line
+    write_network(dst, roads, bus, stops, provenance)
+
+
+def merge_roundabouts(src, dst):
+    """Restore shared vertices on the reviewed Pirotska rings."""
+    def read(path):
+        with open(path, encoding='utf-8') as fh:
+            before, body = fh.read().split('const SOFIA_ROADS = ', 1)
+        rows, after = body.split(';\n', 1)
+        return before, json.loads(rows), after
+
+    header, fresh, _ = read(src)
+    stamp = header.split('Extract replication timestamp: ', 1)[1].splitlines()[0]
+    before, roads, after = read(dst)
+    by_id = {way['i']: way for way in fresh}
+    current = {way['i']: way for way in roads}
+    reviewed = {584384490: (157740235, 584384491), 584384498: (584384500,)}
+    shared = {tuple(p) for way in fresh if not way['r'] for p in way['p']}
+    for wid, approaches in reviewed.items():
+        way, source = current[wid], by_id[wid]
+        points = source['p']
+        if not source['r'] or points[0] != points[-1]:
+            raise ValueError(f'roundabout alignment changed for {wid}')
+        for other in (wid, *approaches):
+            if any(current[other].get(k) != by_id[other].get(k)
+                   for k in ('r', 'o', 'c', 'l', 'layer', 'tunnel')):
+                raise ValueError(f'road attributes changed for {other}')
+        for other in approaches:
+            if not any(p in points and p in by_id[other]['p'] for p in current[other]['p']):
+                raise ValueError(f'missing shared vertex on {wid} and {other}')
+        # A closed way can start between junctions. Simplify the arc
+        # across that seam at the same tolerance as all other arcs.
+        if tuple(points[0]) not in shared and len(points) > 4:
+            seam = rdp([points[-2], points[0], points[1]], TOL / M_PER_TILE)
+            if len(seam) == 2:
+                points = points[1:-1] + [points[1]]
+        way['p'] = points
+    label = '   Pirotska roundabout geometry (584384490, 584384498): '
+    before = ''.join(line for line in before.splitlines(True) if not line.startswith(label))
+    marker = '   Lane counts use OSM tags'
+    before = before.replace(marker, label + stamp + '\n' + marker)
+    body = json.dumps(roads, ensure_ascii=False, separators=(',', ':'))
+    with open(dst, 'w', encoding='utf-8') as fh:
+        fh.write(before + 'const SOFIA_ROADS = ' + body + ';\n' + after)
 
 
 def main():
+    if sys.argv[1:2] == ['--roundabouts']:
+        merge_roundabouts(sys.argv[2], sys.argv[3])
+        return
     if sys.argv[1:2] == ['--metadata']:
         merge_metadata(sys.argv[2], sys.argv[3])
         return

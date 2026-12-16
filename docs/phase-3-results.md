@@ -2575,3 +2575,45 @@ Across these five runs, 22,618 junctions cleared. The longest car hold
 was 106.7 seconds. The one-second sampling interval can miss brief
 contacts and can count a prolonged contact multiple times. Regional
 coverage and the full release gate remain separate.
+
+## 16 December 2026 · Pirotska roundabout connectivity
+
+The previous four closed loops had only one ring with any connection to
+the motor graph. The audit now lists directed approaches and departures,
+which distinguishes a complete cycle from a usable motor junction.
+
+The source is the Geofabrik Bulgaria OpenStreetMap extract dated
+2026-12-09T21:20:55Z, © OpenStreetMap contributors, ODbL. The PBF SHA-256
+is `7ae54385a9bba930b0fa068d245f326388edcef9f1410b5e57a9e401687f3dea`.
+Reproduce the geometry update from the checkout using Python with osmium.
+
+```sh
+python tools/make-roads.py bulgaria-261209.osm.pbf /tmp/sofia-generated.js
+python tools/make-roads.py --roundabouts /tmp/sofia-generated.js game/js/roads.js
+node tools/audit-traffic-network.js
+node tools/test-roundabout-entry.js
+```
+
+The merge uses exact projected vertices shared with the existing approaches.
+It removes the redundant start point on a closed arc only within the
+generator's existing two-metre tolerance. All bus shapes and stops remain
+unchanged. Current and historical road masks matched the parent in all
+9,216 cells per mask. All twelve starter buildings retained their positions.
+
+| Ring way | Motor approaches | Motor departures | Notes |
+|---|---:|---:|---|
+| 1151004370 and connected arcs | 3 | 3 | Ten circulating edges |
+| 584384490 | 1 | 1 | Tsar Samuil through movement restored |
+| 584384498 | 0 | 1 | Georg Washington is one-way out. Pedestrian arms stay pedestrian |
+| 584430342 | 0 | 0 | Bratya Miladinovi connection pending traffic corrections |
+
+The graph has 1,369 nodes, 1,766 directed edges and 61 weak components.
+The matrix exercises 59 reachable class/approach/exit combinations, nine
+for semis, and 3,406 ring poses. It closes the intended exit in 54 cases
+with alternatives and follows the replacement until departure. A separate
+four-arm synthetic ring covers 16 movements including four full laps.
+The [staged Chromium views](visual/traffic/tsar-samuil-ring.jpg) show the
+entry, two circulating arcs and departure. The 20 Hz sedan test measured
+peak heading change of 5.45° per update after approach braking, down from
+20.05°. The matrix checks pavement and routing. It does not certify every
+vehicle pairing or the physical turn radius of a real car.

@@ -3351,7 +3351,11 @@ const Drivers = (() => {
         const terminalRoom=!c.next&&!boardEdge(e.b)?Math.max(0,remain-body-.025):Infinity;
         if(terminalRoom<room){room=terminalRoom;c.waitReason='disconnected';}
         if(c.parking?.phase==='entering')room=Math.min(room,Math.max(0,c.parking.bay.center-c.s));
-        const target=Math.min(c.parking?.phase==='entering'?.34:c.v,Math.sqrt(Math.max(0,room)*1.8));
+        // A mini-roundabout can turn almost ninety degrees in less
+        // than one car length. Ease down before the first short arc.
+        const miniLimit=e.round&&e.len<.30 ? .18 :
+          c.next?.round&&c.next.len<.30 ? Math.sqrt(.18*.18+Math.max(0,remain-.22)*1.8) : Infinity;
+        const target=Math.min(c.parking?.phase==='entering'?.34:c.v,miniLimit,Math.sqrt(Math.max(0,room)*1.8));
         c.braking=target+1e-4<(c.speed||0);
         c.speed+=(target-(c.speed||0))*Math.min(1,step*(target<c.speed?8:3));
         let advance=Math.max(0,Math.min(room,c.speed*step));
