@@ -1310,6 +1310,12 @@ const Drivers = (() => {
         movement.railPoses=[];
         const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):(southwest||krakra||pragaTurn||terminalApproach)?low:Math.max(low,event.s-dim.l-.045);
         let end=path.terminalBend&&path.throughReturn?Math.max(high,event.s+dim.l+.22):high;
+        // The rear of 604 still crosses the near rail at the normal
+        // release point. Retain the sampled sweep until the tail clears.
+        if(southwest){
+          end=Math.max(end,Math.min(path.len,event.s+.95));
+          movement.railExtension=end-release;
+        }
         if(krakra){
           end=Math.min(path.len,event.s+2.2);
           movement.railExtension=end-release;
@@ -5630,7 +5636,9 @@ const Drivers = (() => {
       }
       // Pull toward the kerb before the stop, not only after the doors open.
       const nextStop=b.r.stops.find(st=>st.s>b.s+1e-6);
-      const approaching=!!nextStop&&nextStop.s-b.s<1.5;
+      // At the stadium metro stop, pulling in early shifts the tail
+      // outside the straight crossing reservation while still on rails.
+      const approaching=!!nextStop&&nextStop.s-b.s<(nextStop.nodeId===387817267 ? .65 : 1.5);
       const want=(b.wait>0||approaching)?1:0;
       // A passenger clearing a cancelled boarding owns the space at the
       // door. The lateral approach must honour that claim too.

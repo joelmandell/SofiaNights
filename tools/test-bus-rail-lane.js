@@ -1291,3 +1291,31 @@ for(const kind of ['taxi','van','hatch','sedan','police']){
 `)(require('node:assert/strict'));
 
 require('./test-nansen-bus-queue');
+
+// Replay 61 arrival offsets at the Levski stadium crossing.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();Trams.fit(0,GRID);
+const b=Drivers.buses.find(b=>b.r.id==='604:shape:13v2x6c');
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM34:1:0');
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
+Trams.__fleet().splice(0,Trams.__fleet().length,tram);
+let yielded=0;
+for(const start of Array.from({length:61},(_,i)=>68.8+i*.025)){
+  Object.assign(b,{v:.55,stopProfileSpeed:.55,s:45.0,wait:0,bay:0,dir:1,stop:1,layover:0,retired:false});
+  Object.assign(tram,{dir:1,dwell:0,parked:false,speed:.426,s:start});
+  let held=0,arrived=false;
+  for(let i=0;i<400;i++){
+    Trams.update(.05);
+    const t=Trams.list()[0];
+    Drivers.__tickOfflineBus(.05,{g:{vt:11+(i+1)*.05},nearPeds:()=>[],networkTrams:[t]});
+    const p=Drivers.placeBus(b);
+    if(b.wait>0&&b.r.stops[b.stop]?.nodeId===387817267)arrived=true;
+    if(tram.clearanceBlocked)held++;
+    assert(!Drivers.__vehicleFootprintsOverlap('bus',p,'tram',{...t,ang:Math.atan2(t.dy,t.dx)},.02),'bus 604 struck by TM34 at '+start+' step '+i);
+  }
+  if(held)yielded++;
+  assert(tram.s>72&&arrived,'bus must clear both rails');
+}
+assert(yielded>=3);
+`)(require('node:assert/strict'));
+console.log('Bus 604 and TM34 clear the northern approach to UASG');
