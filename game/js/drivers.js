@@ -1958,6 +1958,11 @@ const Drivers = (() => {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
+    // The opposing carriageways converge beside trolleybus 8. Keep
+    // both directions right of the shared centre through the fork.
+    // Neighbouring lanes closer than body width queue via sharesStrip.
+    if(e.sourceWayId==='676214282'||e.sourceWayId==='503016664'&&e.sourceSegment===0)
+      return {idx,off:.17+idx*.08};
     // On Dondukov westbound the mapped centreline clips the opposing
     // TM22 cab. Stay on the right through both segments up to Veslets.
     if(e.sourceWayId==='404864480'||e.sourceWayId==='672141057'||e.sourceWayId==='546580468')return {idx,off:.245};
@@ -2152,7 +2157,9 @@ const Drivers = (() => {
   function legalTurn(a,b,kind){
     // The Vitosha turn leaves less than a trailer plus signal clearance
     // between the two Pencho Slaveykov crossings. Through traffic stays legal.
-    if(kind==='semi'&&a.sourceWayId==='23129354'&&b.sourceWayId==='280653326')return false;
+    if(kind==='semi'&&(
+       a.sourceWayId==='23129354'&&b.sourceWayId==='280653326'||
+       a.sourceWayId==='23129609'&&b.sourceWayId==='280653325'))return false;
     // A trailer cannot stage on Botev's .48-tile median without
     // blocking the previous light while waiting for the opposing phase.
     if(kind==='semi'&&a.sourceWayId==='300226733'&&b.sourceWayId==='1198097540')return false;

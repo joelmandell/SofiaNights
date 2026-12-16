@@ -23,12 +23,25 @@ const edge=id=>edges.find(q=>q.sourceWayId===id&&q.direction==='forward');
 assert(!allowed(edge('157694430'),'semi'));
 assert(allowed(edge('157694430'),'sedan'));
 assert(!allowed(edge('317182842'),'semi'));
-for(const [from,to] of [['23129354','280653326'],['300226733','1198097540']]){
+for(const [from,to] of [['23129354','280653326'],['23129609','280653325'],['300226733','1198097540']]){
  const incoming=edge(from),link=incoming.b.out.find(e=>e.sourceWayId===to);
  assert(link.len<2*VehicleGeometry.size('semi').l+.1);
  assert(!legalTurn(incoming,link,'semi'));
  assert(legalTurn(incoming,link,'sedan'));
 }
+// The southbound trailer can continue across Pencho Slaveykov without
+// waiting for the opposing phase on the TM27 tracks.
+const south=edge('23129609'),through=edge('1050186713');
+assert(legalTurn(south,through,'semi')&&canLeave(through,'semi'));
+// Reconstruct the stopped turn and the north-end cab of TM27 from
+// second 20 of the seed 0 calendar replay.
+const median=edge('280653325'),exit=edge('677152153');
+const trailer={kind:'semi',e:median,prev:south,next:exit,lane:1,
+ off:laneOffset(median,1,'semi').off,prevOff:laneOffset(south,1,'semi').off,
+ s:median.len-entryStopLine(median,exit,VehicleGeometry.size('semi').l)};
+const cab={x:5.312832193240491,y:91.25866289422572,ang:2.210522927913947};
+assert(VehicleGeometry.vehicleFootprintsOverlap('semi',Drivers.place(trailer),'tram',cab,0),
+ 'recheck the inferred turn restriction if the median now fits');
 const a=edge('424435386'),b=edge('672924370'),out=edge('672924369');
 assert(a.b===b.b&&b.b===out.a);
 const truck=(e,s,lane=0)=>({e,s,kind:'semi',lane,off:laneOffset(e,lane,'semi').off,next:out});

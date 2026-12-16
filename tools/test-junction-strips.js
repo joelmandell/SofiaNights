@@ -480,3 +480,39 @@ for(const kind of ['hatch','van','sedan','police','taxi']){
  }
 }
 `)(assert);
+
+// Trolleybus 8 and the northbound turn pass a three-lane southbound queue.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const {edges,laneOffset,entryStopLine}=Drivers.__roundTest();
+const edge=(id,dir='forward')=>edges.find(e=>e.sourceWayId===String(id)&&e.direction===dir);
+const e=edge(676214282),next=edge(670649270,'reverse'),arm=edge(670649270),out=edge(503016664);
+const b=Drivers.buses.find(b=>b.r.id==='8:shape:6hea8u');
+assert(e.b===out.a&&e.b===arm.b&&e.b===next.a);
+const turns=[];
+for(const kind of ['hatch','van','semi'])for(let lane=0;lane<e.lanes;lane++){
+ const off=laneOffset(e,lane,kind).off;
+ for(let s=-1;s<1;s+=.01){
+  const p=Drivers.place(s<0?{kind,lane,e,next,off,s:e.len+s}:
+   {kind,lane,e:next,prev:e,prevOff:off,off:laneOffset(next,lane,kind).off,s});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'southbound '+kind+' '+s);
+ }
+}
+for(const moving of ['van','semi'])for(let lane=0;lane<arm.lanes;lane++){
+ const off=laneOffset(arm,lane,moving).off;
+ for(let s=-.8;s<1.1;s+=.01){
+  turns.push([moving,Drivers.place(s<0?{kind:moving,lane,e:arm,next:out,off,s:arm.len+s}:
+   {kind:moving,lane,e:out,prev:arm,prevOff:off,off:laneOffset(out,lane,moving).off,s})]);
+ }
+}
+for(let s=40.8;s<43;s+=.01)turns.push(['bus',Drivers.placeBus({...b,s,bay:0,dir:1})]);
+for(const [k,q] of turns)assert(VehicleGeometry.roadClear(k,q.x,q.y,q.ang),'northbound '+k);
+for(const kind of ['hatch','taxi','van','semi'])for(let lane=0;lane<e.lanes;lane++){
+ const s=e.len-entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,lane,e,next,off:laneOffset(e,lane,kind).off,s});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'queue off road');
+ for(const [k,q] of turns){
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.01),'queue blocks '+k);
+ }
+}
+`)(assert);
