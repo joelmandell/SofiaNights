@@ -1206,6 +1206,10 @@ const Drivers = (() => {
       const left=stop!=null&&high>stop-PRAGA_IN&&low<stop+PRAGA_OUT;
       const width=Math.max(left?PRAGA_OFFSET:0,LANE*.5+lateral);
       const movement={radius:body+width+bend+.005,segments:[chord]};
+      // At the Levski terminal the returning coach still spans the
+      // TM58 crossing during layover and the change of direction.
+      if(path.networkReturn&&!path.throughReturn&&event.sig&&event.s+dim.l+.22>path.len&&
+         node.x===50.97&&node.y===70.1)movement.railTurn=true;
       // A stopped tram beside a crossing can lie within the broad turning
       // radius while clearing every possible coach pose. Bound the axle
       // chord between successive axle/vertex crossings. The chord varies
@@ -5013,6 +5017,20 @@ const Drivers = (() => {
       const s=event.s+body+.22;
       const exit=bus.r.throughReturn&&s>bus.r.len?
         placeBus({...bus,r:bus.r.returnPath,s:s-bus.r.len,bay:0}):placeBus({...bus,s,bay:0});
+      // A clipped terminal can fall inside the reservation. A leader
+      // may clear the parked footprint but still leave less than the
+      // following gap, stranding the bus short of its layover while
+      // the same reservation prevents that leader from departing.
+      if(s>bus.r.len&&!bus.r.throughReturn){
+        // A diagonal leader may leave the lane at the endpoint but
+        // still block the final part of the bend.
+        const reach=Math.min(bus.r.len-event.s,body);
+        const approach=placeBus({...bus,s:bus.r.len-reach,bay:0});
+        if(busQueueRoom(bus,approach,approach.ux,approach.uy,reach)<reach||
+           busQueueRoom(bus,exit,exit.ux,exit.uy,1e-6)<1e-6){
+          bus.approachBlock='downstream';return false;
+        }
+      }
       for(const q of nearbyVehicles(exit.x,exit.y,body+.2,!!exit.underground)){
         if(q.actor===bus||!followsSameDirection(q.p,exit.ux,exit.uy))continue;
         if(vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP)){bus.approachBlock='downstream';return false;}

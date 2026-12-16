@@ -55,3 +55,33 @@ for(const kind of kinds)for(let l=0;l<lev.lanes;l++){
 assert(waiting>=18&&checks>14000);
 console.log('Levski swept stop-line clearance passed',{checks,waiting,moving:moving.length});
 `)(assert);
+
+// A taxi at the next line fits beyond the terminal but inside the coach following gap.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const r=Drivers.__busRoutes().find(r=>r.id==='94:shape:2yp6hu').returnPath;
+const events=Drivers.__busJunctionEvents(r),i=events.findIndex(a=>a.node.x===50.97&&a.node.y===70.1&&a.s>60),ev=events[i];
+const b={r,kind:'bus',s:ev.s-.85,distance:0,dir:1,v:.4,bay:0};
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:1510873265:segment:1:forward');
+const c={kind:'taxi',e,next:e.b.out.find(e=>e.sourceWayId==='524238720'),prev:g.edges.find(e=>e.id==='osm:1510873265:segment:0:forward'),lane:0,s:.25698180143463745,off:-.13,prevOff:-.13,waitReason:null};
+Drivers.fleet.splice(0,Infinity,c);
+Drivers.buses.splice(0,Infinity,b);
+Drivers.__indexVehicles();
+const enter=()=>Drivers.__reserveBusApproach(b,events,i,VehicleGeometry.size(b.kind).l,null,0);
+assert(!enter(),'bus 94 must wait for the taxi before claiming the terminal approach');
+assert.equal(b.approachBlock,'downstream');
+assert(!Drivers.__junctionHeld(b,ev.node));
+assert(Drivers.__claimJunction(c,e.b,1,Drivers.__vehicleMovement(c,e.b)),'taxi must be free to leave');
+Drivers.__releaseJunction(c);
+Drivers.fleet.length=0;Drivers.__indexVehicles();
+assert(enter(),'service must resume when the leader clears');
+assert(Drivers.__junctionHeld(b,ev.node));
+const ang=-2.2858880057566493;
+const at=s=>({x:51.73537123697176+s*Math.cos(ang),y:70.3261580973401+s*Math.sin(ang),ang});
+const room=()=>Drivers.tramCrossingRoom(at(-1.5),1.5,d=>at(d-1.5));
+assert(room()<1.5,'TM58 must stop before the terminal while the coach holds the crossing');
+Drivers.__releaseJunction(b);
+Drivers.buses.length=0;Drivers.__indexVehicles();
+assert.equal(room(),1.5,'TM58 must be able to resume');
+`)(assert);
