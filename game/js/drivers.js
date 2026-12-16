@@ -568,10 +568,30 @@ const Drivers = (() => {
     }
     return Infinity;
   }
+  // OSM node 207603659 is inside the simplified Levski chord.
+  // Han Krum traffic yields before entering the boulevard. Once
+  // committed, keep clearing instead of stopping across its lanes.
+  function hanKrumRoom(c,remain,body){
+    const e=c.e;
+    if(c.next?.sourceWayId!=='27408688')return Infinity;
+    const line=body+.56;
+    if(remain<line-1e-6||remain>line+.6)return Infinity;
+    const seconds=(line+body+.56)/Math.max(.1,c.v)+.6;
+    for(const q of nearbyVehicles(e.b.x,e.b.y,seconds*1.1+1,false)){
+      if(q.actor.e?.sourceWayId!=='33851628'&&q.kind!=='bus')continue;
+      const dx=Math.cos(q.p.ang),dy=Math.sin(q.p.ang);
+      if(dx<.9||dy>-.16||dy<-.48)continue;
+      const x=e.b.x-q.p.x,y=e.b.y-q.p.y;
+      const along=x*dx+y*dy,reach=VehicleGeometry.size(q.kind).l+.32;
+      if(Math.abs(x*dy-y*dx)<.6&&along>=-reach&&along<=reach+seconds*Math.max(.1,q.actor.v||q.actor.speed||1.1))return Math.max(0,remain-line);
+    }
+    return Infinity;
+  }
   // The short Pirotska crossover can hold a car at the far signal.
   // Stop short of its side only while occupied. Moving the signal line
   // permanently would push the queue back onto the tram turnback.
   function crossoverRoom(c,remain,body,byEdge){
+    if(c.e.sourceWayId==='1120597863')return hanKrumRoom(c,remain,body);
     if(c.e.sourceWayId!=='672925846')return Infinity;
     const link=c.e.b.incoming.find(e=>e.sourceWayId==='672924362');
     if(!link)return Infinity;
@@ -632,6 +652,9 @@ const Drivers = (() => {
     return 0;
   }
   function entryStopLine(e,next,body){
+    // Leave room for eastbound traffic crossing the feeder at right angles.
+    if(e.sourceWayId==='940759213')return body+.24;
+    if(e.sourceWayId==='1224868379'&&e.direction==='forward')return Math.min(e.len-.03,body+.24);
     // The TM55 loop crosses both lanes at the unsignalled bend.
     // Include the tram body and the same .06 gap as tramClearance.
     if(e.sourceWayId==='672354313')return body+.29;
@@ -4928,6 +4951,8 @@ const Drivers = (() => {
       e.setback=Math.max(e.setback||0,.33);
     // At the next light the northbound 94 passes the front corner
     // of the eastbound queue at an oblique angle.
+    for(const e of events)if(e.node.x===24.85&&e.node.y===93.67&&e.dy<-.95)
+      e.setback=Math.max(e.setback||0,.40);
     for(const e of events)if(e.node.x===24.85&&e.node.y===93.67&&e.dx>.9)
       e.setback=Math.max(e.setback||0,.09);
     // Keep eastbound noses outside the trolleybus terminal sweep.
