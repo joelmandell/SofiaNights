@@ -632,6 +632,8 @@ const Drivers = (() => {
     return 0;
   }
   function entryStopLine(e,next,body){
+    // Keep the Levski queue behind the swept tail of the turning truck.
+    if(e.terminalLane&&e.b.junction&&!e.b.signal)return body+.22;
     const gap=boulevardGap(e);
     if(gap)return body+gap;
     // Leave room for northbound buses crossing the Bulgaria approach.
@@ -2249,6 +2251,9 @@ const Drivers = (() => {
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
   function laneJoin(a,ao,b,bo){
+    // Clear the opposed route 2 trolleybus through the bend. Only the
+    // join shifts outward. The exit blend returns to the assigned lane.
+    if(a.terminalLane&&b.sourceWayId==='280998224')bo=.22;
     // Complete the Dondukov merge at the start of the single lane.
     // Averaging offsets here leaves the trailer inside the tram sweep.
     if(b.sourceWayId==='404864480'&&a.sourceWayId==='951273141')return {x:-b.dy*bo,y:b.dx*bo};
