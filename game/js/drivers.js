@@ -3324,7 +3324,7 @@ const Drivers = (() => {
     build();
     refreshWorld(R&&R.g);
     const target=demandFor(R?.g);
-    if(!initialized&&edges.length)seed(Math.min(96,target),Array.isArray(R?.networkTrams)?R:null);
+    if(!initialized&&edges.length)seed(Math.min(96,roadCapacity),Array.isArray(R?.networkTrams)?R:null);
     // Refill ordinary exits at the usual rate. Spread new demand over
     // simulation seconds even when a turn skips straight to rush hour.
     if(target>desiredCars&&target>fleet.length)growthAt=clock+.5;

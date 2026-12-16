@@ -188,6 +188,24 @@ jobs:
           python tools/test-snow-visual.py
           python tools/test-service-cars-visual.py
           python tools/test-seasonal-vegetation-visual.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-regression
+          path: dist/visual/
+          if-no-files-found: warn
+  visual-city:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.51.0 pillow==11.1.0
+          python -m playwright install --with-deps chromium
+      - run: |
           python tools/test-local-night-lights-visual.py
           python tools/test-live-poll-rng-visual.py
           python tools/test-live-fetch-owner-visual.py
@@ -207,6 +225,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-regression
+          name: visual-regression-city
           path: dist/visual/
           if-no-files-found: warn

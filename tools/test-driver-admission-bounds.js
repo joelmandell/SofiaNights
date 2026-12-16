@@ -185,7 +185,10 @@ const g=new Game(),at=(day,hour)=>(day+hour/24-.665)*420;
 const R={g,networkTrams:[]};
 g.t=at(1,2);
 Drivers.update(0,R);
-assert.equal(Drivers.fleet.length,78);
+assert.equal(Drivers.fleet.length,96);
+assert.equal(Drivers.diagnostics().targetCars,78);
+// Model a settled quiet period before jumping to the next peak.
+Drivers.seed(78,R);
 assert.equal(Drivers.demandFor({t:at(6,2)}),78);
 const graph=Drivers.__roundTest();
 const start=graph.edges.find(q=>q.id==='osm:22893222:segment:0:forward');
