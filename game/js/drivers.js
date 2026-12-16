@@ -1116,6 +1116,20 @@ const Drivers = (() => {
             halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(Math.max(delta,extraAngle)),pad:.005};
         });
       }
+      // Stamboliyski at the western boundary. TM24 turns back beside
+      // the short merge. Use the same rail envelope at both nodes so
+      // the second claim cannot block the car holding the tram back.
+      // The approach axis bounds both lanes through the boundary exit.
+      if(a.sourceWayId==='1198097538'&&b.sourceWayId==='1198097536'||
+         a.sourceWayId==='1198097536'&&b.sourceWayId==='658247783'){
+        const first=a.sourceWayId==='1198097538',link=first?b:a;
+        const approachEdge=first?a:link.a.incoming.find(q=>q.sourceWayId==='1198097538');
+        if(approachEdge){
+          movement.railTurn=true;
+          movement.railSweep={x:link.a.x,y:link.a.y,ang:Math.atan2(approachEdge.dy,approachEdge.dx),
+            halfLength:body+.55,halfWidth:dim.w+.28,pad:.085};
+        }
+      }
       if(stefanoSignal(a.b))movement.railTurn=true;
       // The terminal exit crosses the tracks twice before reaching
       // the long straight. Include both short links and the first

@@ -1726,3 +1726,67 @@ Drivers.__indexVehicles();
 assert.equal(room(),Infinity);
 assert(Drivers.__junctionHeld(van,link.b),'van did not take cleared junction');
 `)(assert);
+
+// Calendar seed 5170, 109 s. The westbound semi stopped with its
+// trailer across the terminal while TM24 reversed. Check both orders.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:1198097538:segment:0:forward');
+const next=e.b.out.find(a=>a.sourceWayId==='1198097536');
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM24:0:0');
+Trams.__fleet().splice(0,Infinity,tram);
+const fleet=Drivers.fleet.slice();
+Drivers.buses.length=0;
+let count=0,yields=0,waits=0;
+const exit=next.b.out.find(a=>a.sourceWayId==='658247783');
+for(const kind of ['semi','sedan','police','hatch','taxi','van'])for(let lane=0;lane<e.lanes;lane++){
+ const dim=VehicleGeometry.size(kind),off=g.laneOffset(e,lane,kind).off;
+ const sweep=Drivers.__vehicleMovement({e,next,kind,lane,off},e.b).railSweep;
+ const linkOff=g.laneOffset(next,0,kind).off;
+ assert.deepEqual(Drivers.__vehicleMovement({e:next,next:exit,kind,lane:0,off:linkOff,prev:e,prevOff:off},next.b).railSweep,sweep);
+ let prev,prevOff;
+ for(const [road,out] of [[e,next],[next,exit],[exit,null]]){
+   const l=g.laneOffset(road,lane,kind);
+   for(let i=0;i<=200;i++){
+     const s=road===e?e.len-g.entryStopLine(e,next,dim.l)*i/200:road.len*i/200;
+     const p=Drivers.place({kind,e:road,next:out,s,prev,prevOff,lane:l.idx,off:l.off});
+     const dx=p.x-sweep.x,dy=p.y-sweep.y,h=Math.abs(Math.sin(p.ang-sweep.ang)),w=Math.abs(Math.cos(p.ang-sweep.ang));
+     assert(Math.abs(dx*e.dy-dy*e.dx)+dim.l*h+dim.w*w<=sweep.halfWidth,kind+' outside rail sweep');
+     assert(Math.abs(dx*e.dx+dy*e.dy)+dim.l*w+dim.w*h<=sweep.halfLength,kind+' beyond rail sweep');
+   }
+   prev=road;prevOff=l.off;
+ }
+ for(let k=-15;k<=12;k++){
+   const c={...fleet.find(q=>q.kind===kind),kind,junctions:new Set(),id:'west-'+count};
+   Drivers.fleet.splice(0,Infinity,c);
+   const body=VehicleGeometry.size(kind).l;
+   const R={g:{vt:108.1},nearPeds:()=>[],networkTrams:[]};
+   Object.assign(c,{e,next,prev:null,lane,s:e.len-g.entryStopLine(e,next,body),off,
+     distance:0,v:.736,speed:.736,chosen:true});
+   Object.assign(tram,{s:107.507+k*.05,dir:1,speed:.378,dwell:0,parked:false,at:null});
+   Drivers.__indexVehicles();
+   let held=false,waited=false;
+   for(let i=0;i<300;i++){
+     Trams.update(.05);
+     R.networkTrams=Trams.list();
+     const t=R.networkTrams[0];
+     if(tram.clearanceReason==='road-crossing')held=true;
+     const check=()=>assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),'tram',
+       {...t,ang:Math.atan2(t.dy,t.dx)}),'TM24 struck '+kind+' at '+i+' offset '+k);
+     if(Drivers.fleet.includes(c))check();
+     R.g.vt+=.05;
+     Drivers.update(.05,R);
+     if(c.e===e&&c.waitReason==='junction')waited=true;
+     if(Drivers.fleet.includes(c))check();
+     else if(tram.dir===-1&&tram.s<107)break;
+   }
+   assert.equal(c.retiring?.reason,'boundaryExit',kind+' stuck at '+k);
+   assert(!Drivers.fleet.includes(c)&&tram.dir===-1&&tram.s<107);
+   yields+=+held;waits+=+waited;count++;
+  }
+}
+console.log('Stamboliyski TM24 turnback',{count,yields,waits});
+assert.equal(count,336);
+assert(yields&&waits);
+`)(assert);
