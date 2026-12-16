@@ -46,3 +46,24 @@ for(const type of Object.keys(H.families))for(let v=0;v<6;v++){
   assert(p.faces.every((f,i)=>f.col.every(c=>c>=0&&c<=255)&&(i===0||f.depth>=p.faces[i-1].depth)));
  }
 }
+
+// Compare the cached placement buffer against the original double-precision
+// transform followed by a single Float32 conversion at upload. Rivals still
+// need the full precision for a subsequent non-uniform lot resize.
+const renderer=fs.readFileSync(path.join(root,'render3d.js'),'utf8');
+const transform=renderer.match(/function placeHomeVertices\([\s\S]*?\n  \}/)[0];
+const place=new Function('return '+transform)();
+for(const type of Object.keys(H.families))for(const detail of [false,true]){
+ const a=H.mesh(type,2,2,detail).vertices,original=a.slice();
+ for(const angle of [0,Math.PI/2,Math.PI,1.5*Math.PI]){
+  const co=Math.cos(angle),si=Math.sin(angle),cx=23.5,cz=72.5;
+  const prefix=[1,.1,3,0,1,0,.7,.5,.3,0],expected=prefix.slice();
+  for(let i=0;i<a.length;i+=10)expected.push(cx+a[i]*co+a[i+2]*si,a[i+1],cz-a[i]*si+a[i+2]*co,
+   a[i+3]*co+a[i+5]*si,a[i+4],-a[i+3]*si+a[i+5]*co,a[i+6],a[i+7],a[i+8],a[i+9]);
+  for(const rival of [false,true]){
+   const BufferType=rival?Float64Array:Float32Array;
+   assert.deepEqual(place(prefix,a,co,si,cx,cz,rival),new BufferType(expected));
+  }
+ }
+ assert.deepEqual(a,original);
+}

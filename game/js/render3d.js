@@ -2176,6 +2176,23 @@ const Sofia3D = (() => {
     }
   }
 
+  function placeHomeVertices(prefix,a,co,si,cx,cz,rival){
+    // Allocate the cached layer once. Keep the optional hull shadow
+    // prefix and transform the shared local mesh directly into floats.
+    const offset=prefix.length,placed=rival?new Float64Array(offset+a.length):new Float32Array(offset+a.length);
+    placed.set(prefix);
+    for(let i=0,j=offset;i<a.length;i+=10,j+=10){
+      placed[j]=cx+a[i]*co+a[i+2]*si;
+      placed[j+1]=a[i+1];
+      placed[j+2]=cz-a[i]*si+a[i+2]*co;
+      placed[j+3]=a[i+3]*co+a[i+5]*si;
+      placed[j+4]=a[i+4];
+      placed[j+5]=-a[i+3]*si+a[i+5]*co;
+      placed[j+6]=a[i+6];placed[j+7]=a[i+7];placed[j+8]=a[i+8];placed[j+9]=a[i+9];
+    }
+    return placed;
+  }
+
   function emitBuilding(b, roadAt, paved) {
     const defn = BUILDINGS[b.type] || {};
     const art = ART[defn.art] || ART[b.type] || {};
@@ -2203,7 +2220,7 @@ const Sofia3D = (() => {
     if(home){
       if(!shadowOK)castShadow(x0,z0,x1,z1,home.height,shade(GROUND.grass,.62));
       const a=home.vertices,angle=buildingFacing(b),co=Math.cos(angle),si=Math.sin(angle);
-      for(let i=0;i<a.length;i+=10)out.push(cx+a[i]*co+a[i+2]*si,a[i+1],cz-a[i]*si+a[i+2]*co,a[i+3]*co+a[i+5]*si,a[i+4],-a[i+3]*si+a[i+5]*co,a[i+6],a[i+7],a[i+8],a[i+9]);
+      out=placeHomeVertices(out,a,co,si,cx,cz,b.rival);
       return;
     }
 
@@ -2829,19 +2846,18 @@ const Sofia3D = (() => {
               out[i + 3] = nx / nl; out[i + 4] = ny / nl; out[i + 5] = nz / nl;
             }
           }
-          ent = { v: out, s: shadowTris - before };
+          ent = { f32: out instanceof Float32Array ? out : new Float32Array(out), s: shadowTris - before };
           out = keep;
         }
         bCache.set(key, ent);
       }
       c.buildingKeys.push(key);
       shadowTris += ent.s;
-      if (!ent.f32) { ent.f32 = new Float32Array(ent.v); ent.v = null; }
       pieces.push(ent.f32);
     }
     let total = out.length;
     for (const f of pieces) total += f.length;
-    const buf = new Float32Array(total);
+    const buf = c.f?.length===total ? c.f : new Float32Array(total);
     buf.set(out, 0);
     let at = out.length;
     for (const f of pieces) { buf.set(f, at); at += f.length; }
