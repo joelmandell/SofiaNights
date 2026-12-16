@@ -2689,3 +2689,25 @@ uses isolated replay poses at 191.8, 192.55, 193.3 and 194.3 seconds.
 The van approaches and stops short of the waiting orange bus. This
 sequence checks separation only. Both vehicles were still waiting
 in the last frame.
+
+### Western reversal and opposing queues
+
+Seed 5170 placed van 71 on the westbound bend at Vazrazhdane while
+TM23 reversed at the clipped service boundary around 284 s. Testing
+only oncoming trams missed the approaching return. Reserving the road
+in both directions without changing the waiting position merely moved
+the collision to Marko Balabanov. Sampling 5,011 nearby cab poses from
+TM23, TM24, TM27 and TM58 in both directions found overlap through
+0.38 tile beyond body length with 0.06 clearance. The revised approach
+uses 0.40 and tests both tram headings before entry. The isolated change
+reduced the five-seed count from 405 to 398, with 16 fewer junction
+passages. Run `node tools/test-short-rail-link.js`.
+
+For the reverse arrival order at Bulgaria Boulevard, four northbound
+coach shapes sweep the queue through 0.42 tile beyond body length.
+At Evlogi the returning 94 alone underestimated the through coach
+sweep. The measured maximum there was also 0.42. Both approaches use
+0.44. The four-lane feeder at Evlogi needs 0.54 before the signal for
+a crossing trailer. Cars already inside it retain their existing red
+gate. Run `node tools/test-nansen-bus-queue.js` and
+`node tools/test-evlogi-collision.js` to exercise both arrival orders.

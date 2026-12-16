@@ -68,6 +68,16 @@ const graph=Drivers.__roundTest();
 const approach=graph.edges.find(e=>e.id==='osm:283133452:segment:0:forward');
 const route=Drivers.__busRoutes().find(r=>r.id==='94:shape:pz6nti').returnPath;
 assert(approach.lanes===3&&route.len>=1);
+const through=[];
+for(const r of Drivers.__busRoutes()){
+ for(const ev of Drivers.__busJunctionEvents(r)){
+  if(ev.node.x!==approach.b.x||ev.node.y!==approach.b.y||
+     Math.abs(ev.dx*approach.dx+ev.dy*approach.dy)>.8)continue;
+  for(let i=-100;i<=100;i++)through.push({kind:r.kind,id:r.id,
+   p:Drivers.placeBus({r,kind:r.kind,s:ev.s+i*.01,bay:0,dir:1})});
+ }
+}
+assert(through.some(q=>q.id.startsWith('604:'))&&through.some(q=>q.id.startsWith('3:')));
 const sweep=Array.from({length:101},(_,i)=>Drivers.placeBus({r:route,s:i*.01,bay:0,dir:1,kind:'bus'}));
 let checks=0;
 for(const next of approach.b.out)for(const kind of ['hatch','taxi','sedan','police','van','semi']){
@@ -77,6 +87,7 @@ for(const next of approach.b.out)for(const kind of ['hatch','taxi','sedan','poli
   const s=approach.len-graph.entryStopLine(approach,next,VehicleGeometry.size(kind).l);
   const p=Drivers.place({e:approach,next,kind,lane,off,s});
   assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const q of through)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,q.kind,q.p,.02),kind+" clips "+q.id);
   for(const q of sweep){
    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'bus',q,.015),kind+' lane '+lane+' clips returning 94');
    checks++;
@@ -85,4 +96,31 @@ for(const next of approach.b.out)for(const kind of ['hatch','taxi','sedan','poli
 }
 assert(checks>=1818);
 console.log('Route 94 westbound queue clearance passed',checks);
+`)(assert);
+
+// An Evlogi car held on red must also clear the westbound trailer.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom, __busRoutes:')+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===id&&e.direction==='forward');
+const a=find('283133452'),e=find('431860079'),link=find('431859930');
+const exit=link.b.out.find(q=>q.sourceWayId==='769446292');
+const red=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(link.b.signal,link.dx,link.dy,i).red);
+const poses=[];
+const kinds=['semi','sedan','police','hatch','taxi','van'];
+for(const kind of kinds)for(let lane=0;lane<a.lanes;lane++)for(const b of a.b.out){
+ if(!g.legalTurn(a,b,kind))continue;
+ const {off}=g.laneOffset(a,lane,kind),to=g.laneOffset(b,lane,kind);
+ for(let i=-80;i<=50;i++)poses.push([kind,Drivers.place(i<0?{kind,e:a,next:b,s:a.len+i*.01,lane,off}:
+  {kind,e:b,prev:a,prevOff:off,lane:to.idx,off:to.off,s:i*.01})]);
+}
+assert(poses.length>0);
+for(let lane=0;lane<e.lanes;lane++)for(const kind of kinds){
+ const {off}=g.laneOffset(e,lane,kind),body=VehicleGeometry.size(kind).l;
+ const remain=body+.54-link.len;
+ const c={kind,e,next:link,routeEdges:[link,exit],s:e.len-remain,lane,off,v:.6};
+ assert.equal(Drivers.__shortRoom(c,remain,body,red,{networkTrams:[]},Infinity,.05),0);
+ const p=Drivers.place(c);
+ for(const [k,q] of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.02),
+  kind+' in lane '+lane+' waits inside '+k+' sweep');
+}
 `)(assert);

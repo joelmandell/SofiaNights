@@ -511,6 +511,10 @@ const Drivers = (() => {
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   const vladayskaTurn=(e,next)=>e.sourceWayId==='1054414078'&&next?.sourceWayId==='22878513';
   function entryStopLine(e,next,body){
+    // Leave room for northbound buses crossing the Bulgaria approach.
+    if(e.sourceWayId==='280653317')return body+.44;
+    // The reversing tram sweeps both lanes on Marko Balabanov.
+    if(e.sourceWayId==='24597058')return body+.40;
     // Reserve the inside corner for the turn from the 11 August median.
     if(e.sourceWayId==='455891709')return body+.35;
     // Route 9 cuts furthest across the three waiting lanes here.
@@ -530,8 +534,8 @@ const Drivers = (() => {
     if(vladayskaTurn(e,next))return body+.32;
     // The inside turn onto Nansen sweeps the following lane.
     if(e.sourceWayId==='672412400'&&next?.sourceWayId==='15384917')return body+.32;
-    // Keep the westbound queue clear of line 94 as it starts its return.
-    if(e.sourceWayId==='283133452'&&e.direction==='forward')return body+.15;
+    // The diagonal through services sweep farther than the returning 94.
+    if(e.sourceWayId==='283133452'&&e.direction==='forward')return body+.44;
     // Dondukov: neither arm may wait inside the shallow merge sweep.
     if(e.sourceWayId==='22893228'&&e.direction==='forward'&&e.b.x===54.9&&e.b.y===24.52)return body+.81;
     if(e.sourceWayId==='672180402'&&next?.sourceWayId==='546580466')return body+.21;
@@ -783,6 +787,9 @@ const Drivers = (() => {
     // Even a hatchback on this short Evlogi link would project into
     // route 94's turn. Stage on the preceding segment until green.
     const evlogi=e.sourceWayId==='431860079'&&link.sourceWayId==='431859930'&&link.dx<0;
+    // A crossing trailer sweeps farther than route 94. Cars already
+    // inside the new line must still obey the original red-light gate.
+    const evlogiGap=evlogi&&remain>=body+.54-link.len-1e-6 ? .54 : .34;
     const curve=dondukovCurve(e,link);
     const rakovski=link.b.x===52.36&&link.b.y===38.34&&
       (link.sourceWayId==='1128202025'||link.sourceWayId==='1128202026')&&
@@ -805,7 +812,7 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=dondukovSignal?body+.25-link.len:dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+.34-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
+    const setback=dondukovSignal?body+.25-link.len:dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
     if(line>=room||line>c.v*step)return room;
@@ -4929,6 +4936,17 @@ const Drivers = (() => {
     return distance;
   }
   function tramMergeBusy(c,R,remain){
+    // The clipped tram path reverses just beyond Vazrazhdane Square.
+    // Check both headings through the last bend before entering.
+    if(c.next?.sourceWayId==='1180240086'&&c.next.direction==='reverse'&&c.next.sourceSegment===2&&R?.networkTrams?.length){
+      const run=[c.next];
+      for(const edge of run){
+        const next=edge.b.out.find(q=>q!==edge.twin&&
+          (q.sourceWayId==='1180240086'||q.sourceWayId==='1390469271')&&q.direction==='reverse');
+        if(next&&!run.includes(next))run.push(next);
+      }
+      return tramOnRun(run,R.networkTrams,remain+VehicleGeometry.size(c.kind).l,c.v);
+    }
     // TM25 reverses on the simulated Knyaz Boris I run. Following it
     // into the single lane can leave the car facing the returning cab.
     if(c.next?.sourceWayId==='566032575'&&R?.networkTrams?.length)return tramOnRun([c.next],R.networkTrams,remain+VehicleGeometry.size(c.kind).l,c.v);

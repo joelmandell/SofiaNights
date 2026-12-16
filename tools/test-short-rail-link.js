@@ -72,3 +72,33 @@ assert(!busy({...t,x:t.x+2}),'blocked unrelated parallel tram');
 assert(!busy({...t,x:next.b.x+2*next.dx,y:next.b.y+2*next.dy}),'failed to release after departure');
 assert(!g.tramMergeBusy(c,{networkTrams:[]},.22));
 `)(assert);
+
+// A clipped westbound run can reverse before the road vehicle reaches
+// the last bend. Check both simulated cab directions on the approach.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({tramMergeBusy,')+`
+Drivers.build();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='24597058');
+const poses=[];
+for(const route of Trams.routes)for(const path of route.paths)for(const dir of [-1,1]){
+ for(let s=path.serviceStart??path.startS??0;s<(path.endS??path.len);s+=.01){
+  const p=Trams.__pointAt(path,s,dir);
+  if(Math.hypot(p.x-e.b.x,p.y-e.b.y)<1.6)poses.push({id:route.id,x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+ }
+}
+assert.deepEqual([...new Set(poses.map(p=>p.id))].sort(),['TM23','TM24','TM27','TM58']);
+for(let lane=0;lane<e.lanes;lane++)for(const next of e.b.out){
+ for(const kind of ['semi','van','sedan','police','hatch','taxi']){
+  const {off}=g.laneOffset(e,lane,kind),body=VehicleGeometry.size(kind).l;
+  const s=e.len-g.entryStopLine(e,next,body);
+  const p=Drivers.place({kind,e,next,s,lane,off});
+  assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.06),
+   kind+' lane '+lane+' waits inside '+q.id);
+ }
+}
+const c={e,next:e.b.out.find(q=>q.sourceWayId==='1180240086'),kind:'van',v:.701};
+const busy=t=>g.tramMergeBusy(c,{networkTrams:[t]},.605);
+assert(busy({x:.42,y:26.48,dx:-.5,dy:-.87,speed:.378}),'missed departing cab before reversal');
+assert(busy({x:.42,y:26.49,dx:.5,dy:.87,speed:.378}),'missed returning cab');
+assert(!busy({x:4,y:32,dx:.5,dy:.87,speed:.378}),'unrelated tram blocked entry');
+`)(assert);

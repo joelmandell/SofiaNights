@@ -38,3 +38,27 @@ for(const [way,approach,lines] of [
  }
 }
 `)(assert);
+
+// Reverse the order of arrival. A northbound coach can pass while a
+// car is still waiting for its downstream junction to clear.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='280653317');
+const north=[];
+for(const r of Drivers.__busRoutes())for(const ev of Drivers.__busJunctionEvents(r)){
+ if(ev.node.x!==e.b.x||ev.node.y!==e.b.y||ev.dy>=-.8)continue;
+ for(let i=-100;i<=100;i++)north.push({id:r.id,kind:r.kind,
+  p:Drivers.placeBus({r,kind:r.kind,dir:1,bay:0,s:ev.s+i*.01})});
+}
+assert.equal(north.length,4*201);
+for(const kind of ['semi','sedan','police','hatch','taxi','van']){
+ for(let lane=0;lane<e.lanes;lane++)for(const next of e.b.out){
+  if(!g.legalTurn(e,next,kind))continue;
+  const {off}=g.laneOffset(e,lane,kind),s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({kind,e,next,s,lane,off});
+  assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const w of north)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,w.kind,w.p,.02),
+   kind+' lane '+lane+' waits inside '+w.id);
+ }
+}
+`)(assert);
