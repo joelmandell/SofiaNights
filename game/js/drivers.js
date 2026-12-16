@@ -492,6 +492,10 @@ const Drivers = (() => {
     return Infinity;
   }
   function splitRailEntry(e,link){
+    // Through traffic crosses Botev on two synchronized signals. The
+    // short link straddles the tracks. Turning entries run on the
+    // opposite phase and cannot require simultaneous green.
+    if(link?.sourceWayId==='1198097540'&&e.dx*link.dx+e.dy*link.dy>.99)return true;
     return !e.b.signal&&e.len>1&&link?.b?.signal&&link.len<.45&&link.one&&
       e.dx*link.dx+e.dy*link.dy>.98&&typeof RailGeometry!=='undefined'&&
       railSetback(e)>.045&&railSetback(link)>link.len+.045;
@@ -504,6 +508,10 @@ const Drivers = (() => {
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   const vladayskaTurn=(e,next)=>e.sourceWayId==='1054414078'&&next?.sourceWayId==='22878513';
   function entryStopLine(e,next,body){
+    // At Botev the two queues flank the tram bend. The eastern
+    // approach faces TM51 and the western one a wide trailer turn.
+    if(e.sourceWayId==='1198097539'&&e.direction==='reverse')return body+.66;
+    if(e.sourceWayId==='1198097541'&&e.direction==='forward')return body+.48;
     // Keep the side of trolleybus 9 and the nose of line 11 clear
     // of the Patriarch Evtimiy and Oborishte queues respectively.
     if(e.sourceWayId==='672412404'||e.sourceWayId==='682251439')return body+.30;

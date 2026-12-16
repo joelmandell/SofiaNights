@@ -516,3 +516,72 @@ for(const kind of ['hatch','taxi','van','semi'])for(let lane=0;lane<e.lanes;lane
  }
 }
 `)(assert);
+
+// Check both Botev queues against the cross street and both rail directions.
+new Function('assert',prefix+code+`
+Drivers.build();Trams.fit(0,GRID);
+const g=Drivers.__roundTest();
+for(const [id,direction,from,to] of [
+ ['1198097541','forward','658247780','671908756'],
+ ['1198097539','reverse','300226733','1198097539']
+]){
+ const e=g.edges.find(e=>e.sourceWayId===id&&e.direction===direction);
+ const arm=e.b.incoming.find(a=>a.sourceWayId===from);
+ const exit=e.b.out.find(a=>a.sourceWayId===to);
+ const poses=[];
+ for(const kind of ['semi','sedan','police'])for(let lane=0;lane<arm.lanes;lane++){
+  assert(g.legalTurn(arm,exit,kind));
+  const off=g.laneOffset(arm,lane,kind).off;
+  for(let s=-1;s<1;s+=.01){
+   poses.push([kind,Drivers.place(s<0?{kind,e:arm,next:exit,off,lane,s:arm.len+s}:
+    {kind,e:exit,prev:arm,prevOff:off,lane,off:g.laneOffset(exit,lane,kind).off,s})]);
+  }
+ }
+ const paths=new Set(Trams.__fleet().map(t=>t.path));
+ for(const path of paths){
+  for(let i=1;i<path.pts.length;i++){
+   const a=path.pts[i-1],b=path.pts[i];
+   if(Math.min(a[1],b[1])>29||Math.max(a[1],b[1])<25||Math.min(a[0],b[0])>9||Math.max(a[0],b[0])<4)continue;
+   for(let s=path.cum[i-1];s<path.cum[i];s+=.02)for(const d of [-1,1]){
+    const p=Trams.__pointAt(path,s,d);
+    if(Math.hypot(p.x-e.b.x,p.y-e.b.y)<1.5)poses.push(['tram',{...p,ang:Math.atan2(p.dy,p.dx)}]);
+   }
+  }
+ }
+ assert(poses.length>1000,'expected Botev tram and road sweeps');
+ for(const next of e.b.out)for(const kind of ['semi','van','sedan','police','hatch'])for(let lane=0;lane<e.lanes;lane++){
+  if(!g.legalTurn(e,next,kind))continue;
+  const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({kind,e,next,s,off:g.laneOffset(e,lane,kind).off,lane});
+  assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const [k,q] of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.015),
+    kind+' lane '+lane+' blocks '+k+' near '+e.id);
+ }
+}
+`)(assert);
+// Both Botev signals can be green while there is too little time left
+// for a van to leave the median. Reserve the far exit before entry.
+for(const dir of ['forward','reverse']){
+ new Function('assert','dir',prefix+code.replace('__busRoutes:', '__splitEntry:splitRailEntry, __shortRoom:shortLinkRoom, __busRoutes:')+`
+Drivers.build();
+const g=Drivers.__roundTest(),link=g.edges.find(e=>e.sourceWayId==='1198097540'&&e.direction===dir);
+const e=link.a.incoming.find(a=>a.dx*link.dx+a.dy*link.dy>.99);
+const turn=link.a.incoming.find(a=>Math.abs(a.dx*link.dx+a.dy*link.dy)<.5);
+assert(turn&&!Drivers.__splitEntry(turn,link),'opposing phases cannot share a green window');
+const exit=link.b.out.find(a=>a.dx*link.dx+a.dy*link.dy>.99);
+const kind='van',body=VehicleGeometry.size(kind).l,remain=g.entryStopLine(e,link,body);
+const c={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
+ s:e.len-remain,v:.65,speed:0,distance:0,stuck:0,junctions:new Set()};
+Drivers.fleet.splice(0,Drivers.fleet.length,c);Drivers.buses.length=0;Drivers.__indexVehicles();
+const green=t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).green;
+const arrival=t=>t+(remain+link.len)/c.v+.35;
+const times=Array.from({length:64},(_,i)=>i*.25).filter(green);
+const early=times.find(t=>green(arrival(t))),late=times.find(t=>!green(arrival(t)));
+assert(Number.isFinite(early)&&Number.isFinite(late));
+const admit=t=>Drivers.__shortRoom(c,remain,body,t,{networkTrams:[],nearPeds:()=>[]},Infinity,.05);
+assert.equal(admit(late),0);
+assert(!Drivers.__junctionHeld(c,link.b));
+assert.equal(admit(early),Infinity);
+assert(Drivers.__junctionHeld(c,link.a)&&Drivers.__junctionHeld(c,link.b));
+`)(assert,dir);
+}
