@@ -44,6 +44,7 @@ jobs:
           node tools/test-tram-stop-events.js
           node tools/test-tram-stop-order.js
           python3 tools/test-tram-generator.py
+          python3 tools/test-road-generator.py
           node tools/test-tram-berth.js
           node tools/test-tram-headway.js
           node tools/test-tram-uasg.js

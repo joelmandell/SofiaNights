@@ -3,11 +3,13 @@
     python3 tools/make-roads.py [extract.osm.pbf] [out.js]
     python3 tools/make-roads.py --grades generated.js existing.js
     python3 tools/make-roads.py --roundabouts generated.js existing.js
+    python3 tools/make-roads.py --junctions generated.js existing.js
 
 The second form imports only verified layer and tunnel tags for matching
 way IDs and projected geometry, preserving the existing transit snapshot.
 
 The third form restores only the reviewed shared vertices along Pirotska.
+The fourth restores reviewed shared road endpoints, retaining bus geometry.
 
 The board is 96 tiles of 25 m, anchored on the City Garden (geo.js), so the
 extract only needs to cover the 2.4 km square plus a margin. Geofabrik's
@@ -86,11 +88,24 @@ def rdp(pts, tol):
 
 def tidy(pts, tol):
     out = []
-    for p in pts:
+    for p in pts[:-1]:
         if not out or math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) > 0.02:
             out.append(p)
+    # Both ends may be shared OSM nodes. Drop a nearby interior
+    # sample instead of silently shifting the end of one approach.
+    if pts:
+        end = pts[-1]
+        if len(out) > 1 and math.dist(out[-1], end) <= .02:
+            out.pop()
+        if not out or out[-1] != end:
+            out.append(end)
     out = rdp(out, tol) if len(out) > 2 else out
-    return [[round(x, 2), round(y, 2)] for x, y in out]
+    rounded = []
+    for x, y in out:
+        point = [round(x, 2), round(y, 2)]
+        if not rounded or rounded[-1] != point:
+            rounded.append(point)
+    return rounded
 
 
 class Collector(osmium.SimpleHandler):
@@ -196,13 +211,13 @@ def merge_metadata(src, dst):
         route.update(mode=match['mode'], relationId=match['relationId'], s=match['s'])
     provenance = 'Lane and route metadata only (original geometry date unknown): ' + timestamp
     for line in before.splitlines():
-        if line.startswith('   Pirotska roundabout geometry '):
+        if line.startswith(('   Pirotska roundabout geometry ', '   Shared road endpoints ')):
             provenance += '\n' + line
     write_network(dst, roads, bus, stops, provenance)
 
 
-def merge_roundabouts(src, dst):
-    """Restore shared vertices on the reviewed Pirotska rings."""
+def merge_junctions(src, dst, endpoints=False):
+    """Restore reviewed road endpoints or the Pirotska rings."""
     def read(path):
         with open(path, encoding='utf-8') as fh:
             before, body = fh.read().split('const SOFIA_ROADS = ', 1)
@@ -214,30 +229,55 @@ def merge_roundabouts(src, dst):
     before, roads, after = read(dst)
     by_id = {way['i']: way for way in fresh}
     current = {way['i']: way for way in roads}
-    reviewed = {584384490: (157740235, 584384491), 584384498: (584384500,)}
-    shared = {tuple(p) for way in fresh if not way['r'] for p in way['p']}
-    for wid, approaches in reviewed.items():
-        way, source = current[wid], by_id[wid]
-        points = source['p']
-        if not source['r'] or points[0] != points[-1]:
-            raise ValueError(f'roundabout alignment changed for {wid}')
-        for other in (wid, *approaches):
-            if any(current[other].get(k) != by_id[other].get(k)
-                   for k in ('r', 'o', 'c', 'l', 'layer', 'tunnel')):
-                raise ValueError(f'road attributes changed for {other}')
-        for other in approaches:
-            if not any(p in points and p in by_id[other]['p'] for p in current[other]['p']):
-                raise ValueError(f'missing shared vertex on {wid} and {other}')
-        # A closed way can start between junctions. Simplify the arc
-        # across that seam at the same tolerance as all other arcs.
-        if tuple(points[0]) not in shared and len(points) > 4:
-            seam = rdp([points[-2], points[0], points[1]], TOL / M_PER_TILE)
-            if len(seam) == 2:
-                points = points[1:-1] + [points[1]]
-        way['p'] = points
-    label = '   Pirotska roundabout geometry (584384490, 584384498): '
+    if endpoints:
+        # Source endpoints confirmed by OSM node ID. Do not join
+        # nearby roads by rounded distance alone.
+        reviewed = {
+            125290062: (276767618, 603512959),
+            6304355074: (685562224, 1239365075),
+            11366269640: (1225654671, 1225654668),
+            11453825143: (1234144805, 22893221),
+            11512178739: (1248250644, 1239220395),
+        }
+        for node, (first, second) in reviewed.items():
+            for wid in (first, second):
+                old, new = current[wid], by_id[wid]
+                if any(old.get(k) != new.get(k) for k in ('r', 'o', 'c', 'l', 'layer', 'tunnel')):
+                    raise ValueError(f'road attributes changed for {wid}')
+            points = by_id[first]['p']
+            prev = current[first]['p']
+            if (points[:-1] != prev[:-1] or math.dist(points[-1], prev[-1]) > .02 or
+                    by_id[second]['p'] != current[second]['p'] or points[-1] != current[second]['p'][0]):
+                raise ValueError(f'alignment changed at {node}')
+            current[first]['p'] = points
+        label = '   Shared road endpoints (' + ', '.join(map(str, reviewed)) + '): '
+    else:
+        reviewed = {584384490: (157740235, 584384491), 584384498: (584384500,)}
+        shared = {tuple(p) for way in fresh if not way['r'] for p in way['p']}
+        for wid, approaches in reviewed.items():
+            way, source = current[wid], by_id[wid]
+            points = source['p']
+            if not source['r'] or points[0] != points[-1]:
+                raise ValueError(f'roundabout alignment changed for {wid}')
+            for other in (wid, *approaches):
+                if any(current[other].get(k) != by_id[other].get(k)
+                       for k in ('r', 'o', 'c', 'l', 'layer', 'tunnel')):
+                    raise ValueError(f'road attributes changed for {other}')
+            for other in approaches:
+                if not any(p in points and p in by_id[other]['p'] for p in current[other]['p']):
+                    raise ValueError(f'missing shared vertex on {wid} and {other}')
+            # A closed way can start between junctions. Simplify the arc
+            # across that seam at the same tolerance as all other arcs.
+            if tuple(points[0]) not in shared and len(points) > 4:
+                seam = rdp([points[-2], points[0], points[1]], TOL / M_PER_TILE)
+                if len(seam) == 2:
+                    points = points[1:-1] + [points[1]]
+            way['p'] = points
+        label = '   Pirotska roundabout geometry (584384490, 584384498): '
     before = ''.join(line for line in before.splitlines(True) if not line.startswith(label))
     marker = '   Lane counts use OSM tags'
+    if not endpoints and '   Shared road endpoints ' in before:
+        marker = '   Shared road endpoints '
     before = before.replace(marker, label + stamp + '\n' + marker)
     body = json.dumps(roads, ensure_ascii=False, separators=(',', ':'))
     with open(dst, 'w', encoding='utf-8') as fh:
@@ -245,8 +285,8 @@ def merge_roundabouts(src, dst):
 
 
 def main():
-    if sys.argv[1:2] == ['--roundabouts']:
-        merge_roundabouts(sys.argv[2], sys.argv[3])
+    if sys.argv[1:2] in (['--roundabouts'], ['--junctions']):
+        merge_junctions(sys.argv[2], sys.argv[3], sys.argv[1] == '--junctions')
         return
     if sys.argv[1:2] == ['--metadata']:
         merge_metadata(sys.argv[2], sys.argv[3])
