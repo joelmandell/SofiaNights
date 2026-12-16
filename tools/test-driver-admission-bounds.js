@@ -180,3 +180,60 @@ assert(!diverted.includes(queued)&&diverted.at(-1).b===goal);
 assert.notEqual(diverted[0],ordinary[0]);
 assert.deepEqual(plan(20),ordinary);
 `)(assert);
+new Function('assert',prefix+code+`
+const g=new Game(),at=(day,hour)=>(day+hour/24-.665)*420;
+const R={g,networkTrams:[]};
+g.t=at(1,2);
+Drivers.update(0,R);
+assert.equal(Drivers.fleet.length,78);
+assert.equal(Drivers.demandFor({t:at(6,2)}),78);
+const graph=Drivers.__roundTest();
+const start=graph.edges.find(q=>q.id==='osm:22893222:segment:0:forward');
+const far=graph.edges.find(q=>q.id==='osm:15362903:segment:0:forward');
+for(const [day,hour,purpose,categories] of [
+ [1,8,'work',['prod','service']],[1,17,'home',['home']],[1,12,'errand',['service']],
+ [6,12,'leisure',['park','landmark']],[6,2,'home',['home']]]){
+ g.t=at(day,hour);
+ const destinations=[];
+ for(let i=0;i<500;i++){
+   if(purpose==='leisure')assert(!graph.chooseDestination(far.a.x,far.a.y,i,far,'sedan')?.purpose);
+   const choose=()=>graph.chooseDestination(start.a.x,start.a.y,i,start,'sedan');
+   const dest=choose();
+   if(!dest?.purpose)continue;
+   assert.deepEqual(choose(),dest);
+   assert.equal(dest.purpose,purpose);
+   assert(g.buildings.some(b=>categories.includes(BUILDINGS[b.type].cat)&&
+     Math.hypot(Math.max(0,b.x-dest.x,dest.x-b.x-b.w),Math.max(0,b.y-dest.y,dest.y-b.y-b.h))<=3));
+   const route=Drivers.__planCarRoute({kind:'sedan',e:start,goal:dest});
+   assert.equal(route.at(-1)?.b.x,dest.x);
+   assert.equal(route.at(-1)?.b.y,dest.y);
+   destinations.push(dest);
+ }
+ console.log(day,hour,purpose,destinations.length);
+ assert(destinations.length>0&&destinations.length<250);
+}
+g.t=at(1,8);
+const ids=Drivers.fleet.map(c=>c.id);
+Drivers.update(0,R);
+assert.deepEqual(Drivers.fleet.map(c=>c.id),ids);
+for(let i=1;i<=40;i++){
+ g.vt=i*.05;
+ Drivers.update(.05,R);
+ assert(Drivers.fleet.filter(c=>!ids.includes(c.id)).length<=Math.floor(i/10));
+}
+assert(Drivers.fleet.some(c=>!ids.includes(c.id)));
+g.t=at(1,2);
+const peak=Drivers.fleet.map(c=>c.id);
+Drivers.update(0,R);
+assert.deepEqual(Drivers.fleet.map(c=>c.id),peak);
+assert.equal(Drivers.diagnostics().targetCars,78);
+const blocked=new Game();
+blocked.occ.fill(1);
+Drivers.seed(0);
+Drivers.update(.1,{g:blocked,networkTrams:[]});
+assert.equal(Drivers.demandFor(blocked),0);
+assert.equal(Drivers.fleet.length,0);
+Drivers.update(.1,R);
+assert.equal(Drivers.demandFor(g),78);
+console.log('Seeded destinations, road capacity and turn jumps passed');
+`)(assert);

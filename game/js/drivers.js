@@ -59,20 +59,62 @@ const Drivers = (() => {
   }
   const paintedAt=(x,y)=>!!world&&StreetGeometry.paintedCarriageway(world,x,y,true);
 
-  function demandFor(g){
-    // Keep traffic demand on the same turn-based calendar as the sky,
-    // weather and citizen schedules. One Sofia game day is 420 game seconds;
-    // the .665 phase is shared with Game.dayTime().
-    const time=Math.max(0,Number(g&&g.t)||0),dayNumber=time/420+.665,
-      calendarDay=Math.floor(dayNumber+1e-10),hour=(((dayNumber%1)+1e-10)%1)*24,
-      day=calendarDay%7;
-    const weekend=day===5||day===6,rush=(hour>=7&&hour<10)||(hour>=16&&hour<19);
-    if(weekend)return rush?96:84;
-    if(rush)return 114;
-    if(hour<5||hour>=23)return 78;
-    return 96;
+  // Visual demand only. One simulated day is 420 turn-owned seconds.
+  function demandBand(g){
+    const time=Math.max(0,Number(g?.t)||0),dayNumber=time/420+.665,
+      calendarDay=Math.floor(dayNumber+1e-10),hour=(((dayNumber%1)+1e-10)%1)*24;
+    const weekend=calendarDay%7>=5,morning=hour>=7&&hour<10,evening=hour>=16&&hour<19;
+    const quiet=hour<5||hour>=23,rush=morning||evening;
+    const target=quiet?78:weekend?(rush?96:84):rush?114:96;
+    const purpose=quiet||evening?'home':weekend?'leisure':morning?'work':'errand';
+    return {target,purpose,calendarDay,rush,quiet,weekend};
   }
-
+  let roadCapacity=Infinity,demandPools={},growthAt=0;
+  function demandFor(g){
+    return Math.min(demandBand(g).target,g&&g===world?roadCapacity:Infinity);
+  }
+  function refreshDemand(g){
+    // Leave headroom for junction queues and transit on the playable
+    // network. The spacing budget is a simulation policy in lane tiles.
+    let laneTiles=0;
+    for(const e of edges)if(!e.closed&&!e.round&&!e.railPinch&&e.len>=.25&&canLeave(e,'sedan'))
+      laneTiles+=e.len*e.lanes;
+    roadCapacity=Math.floor(laneTiles/48);
+    demandPools={home:[],work:[],leisure:[],errand:[]};
+    if(typeof BUILDINGS==='undefined')return;
+    for(const b of g.buildings){
+      const cat=BUILDINGS[b.type]?.cat;
+      if(!cat||!['home','prod','service','park','landmark'].includes(cat))continue;
+      if(cat==='home')demandPools.home.push(b);
+      if(cat==='prod'||cat==='service')demandPools.work.push(b);
+      if(cat==='park'||cat==='landmark')demandPools.leisure.push(b);
+      if(cat==='service')demandPools.errand.push(b);
+    }
+    for(const pool of Object.values(demandPools))pool.sort((a,b)=>a.y-b.y||a.x-b.x);
+  }
+  function zoneDestination(x,y,seed,origin,kind){
+    if(!world||!origin||kind==='police'||kind==='semi')return null;
+    const band=demandBand(world),salt=seed+band.calendarDay*65537;
+    // Most journeys still cross the wider road network. A small shop
+    // should not attract the entire city when it is the only one built.
+    const purpose=kind==='van'?'work':band.purpose,pool=demandPools[purpose];
+    if(!pool?.length||hashUnit(salt+5431)>=Math.min(band.rush?.36:.18,pool.length*.045))return null;
+    const b=pool[Math.floor(hashUnit(salt+8171)*pool.length)];
+    // Neighborhood trips stay within a 500 m catchment. Distribute
+    // them among nearby approaches instead of funneling all trips to
+    // the same junction. A building under construction has no visitors.
+    if(b.state==='build'||Math.hypot(b.x+b.w/2-x,b.y+b.h/2-y)>20)return null;
+    const approaches=nearbyTripNodes(b);
+    const offset=Math.floor(hashUnit(salt+1709)*approaches.length);
+    for(let i=0;i<approaches.length;i++){
+      const {node}=approaches[(offset+i)%approaches.length];
+      if(Math.hypot(node.x-x,node.y-y)<4||enclosedStreetTree(node))continue;
+      if(!node.incoming.some(e=>allowed(e,kind)&&canLeave(e,kind)&&!queueDelay.has(e)&&
+        !StreetGeometry.underground(e.road)))continue;
+      return {x:node.x,y:node.y,purpose};
+    }
+    return null;
+  }
   const key = (p) => Math.round(p[0] * NODE) + ',' + Math.round(p[1] * NODE);
 
   // Short rail crossings can use a timed gap. A long single lane with
@@ -2330,7 +2372,7 @@ const Drivers = (() => {
   function roadTrips(){
     return fleet.filter(c=>!c.retiring).map(c=>{
       const leg=itineraries.get(c),goal=leg?.node||c.goal;
-      const routeClass=leg?.activity||(c.driverProfile==='delivery'?'delivery':
+      const routeClass=leg?.activity||goal?.purpose||(c.driverProfile==='delivery'?'delivery':
         c.driverProfile==='service'?'service':c.admittedAt!=null?'through':'local');
       return {vehicleId:c.id,trip:leg?.trip??c.trip,routeClass,source:leg?'citizen':'sim',
         slot:leg?.slot??null,targetKey:leg?.targetKey??null,edgeId:c.e.id,
@@ -2387,6 +2429,8 @@ const Drivers = (() => {
       if(goals.length){const n=goals[Math.floor(hashUnit(seed)*goals.length)];return {x:n.x,y:n.y};}
       return {x:origin.b.x,y:origin.b.y};
     }
+    const zone=zoneDestination(x,y,seed,origin,kind);
+    if(zone)return zone;
     let best=null,bestDistance=-1;
     for(let i=0;i<48;i++){
       const e=edges[Math.floor(hashUnit(seed+i*104729)*edges.length)];
@@ -2707,7 +2751,7 @@ const Drivers = (() => {
       routeEdges:null,routeMisses:0,retryRouteAt:0,admittedAt:entering?clock:null};
   }
   function seed(n,R=null) {
-    initialized=true;
+    initialized=true;growthAt=0;
     resetTrips();
     for(const c of fleet)releaseParking(c);
     queueDelay.clear();railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();railTurns.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
@@ -3063,6 +3107,7 @@ const Drivers = (() => {
     }
     refreshJunctions();
     refreshRailApproaches();
+    refreshDemand(g);
     refreshParking(g);
     for(const c of fleet){
       if(c.e.closed&&!c.retiring&&!canClearClosedEdge(c,g))retireCar(c,'mapClosed');
@@ -3278,8 +3323,13 @@ const Drivers = (() => {
   function update(dt,R) {
     build();
     refreshWorld(R&&R.g);
-    if(!initialized&&edges.length)seed(96,Array.isArray(R?.networkTrams)?R:null);
-    desiredCars=demandFor(R&&R.g);
+    const target=demandFor(R?.g);
+    if(!initialized&&edges.length)seed(Math.min(96,target),Array.isArray(R?.networkTrams)?R:null);
+    // Refill ordinary exits at the usual rate. Spread new demand over
+    // simulation seconds even when a turn skips straight to rush hour.
+    if(target>desiredCars&&target>fleet.length)growthAt=clock+.5;
+    if(target<=fleet.length)growthAt=0;
+    desiredCars=target;
     // Large dt from background tabs/tests is split into stable substeps.
     let left=Math.min(Math.max(0,dt),5),elapsed=0,total=left||1;
     while(left>1e-8){
@@ -3289,9 +3339,12 @@ const Drivers = (() => {
       for(const id of junctionOwners.keys())activeJunction(id);
       sweepRetiredCars();
       for(const [c,leg] of itineraries)if(clock>=leg.deadline)finishTrip(c,'blocked');
-      if(fleet.length<desiredCars&&clock>=nextAdmission){
+      if(fleet.length<desiredCars&&clock>=nextAdmission&&clock>=growthAt){
         const c=spawn(fleet.length,true,R);
-        if(c)fleet.push(c);
+        if(c){
+          fleet.push(c);
+          if(growthAt>0)growthAt=fleet.length>=desiredCars?0:clock+.5;
+        }
         // A clipped board has many independent entry streets. Pace recovery
         // with a bounded rate and keep the physical entry-clearance check.
         nextAdmission=clock+.10;
