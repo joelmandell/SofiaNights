@@ -57,4 +57,25 @@ for(let i=-200;i<=200;i++){
  assert(!Drivers.__vehicleFootprintsOverlap('bus',waiting,'trolleybus',p,.015),'604 clipped during trolley return '+i);
 }
 `)(assert);
+// Seed 0, second 343. Sweep the crossing and return curves against
+// every lane and both onward movements, including the queued trailer.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='280990338'&&e.direction==='reverse');
+for(const id of ['604:shape:13v2x6c','9:shape:19v0s8h','76:shape:13v2x6c','204:shape:13v2x6c']){
+ const r=Drivers.__busRoutes().find(r=>r.id===id);
+ const ev=Drivers.__busJunctionEvents(r).find(q=>q.node.x===e.b.x&&q.node.y===e.b.y);
+ const poses=Array.from({length:201},(_,i)=>Drivers.placeBus({r,kind:'bus',dir:1,bay:0,s:ev.s-1+i*.01}));
+ for(const next of e.b.out.filter(x=>x!==e.twin))for(let lane=0;lane<e.lanes;lane++){
+  for(const kind of ['semi','sedan','police','hatch','taxi','van']){
+   const off=g.laneOffset(e,lane,kind).off,body=VehicleGeometry.size(kind).l;
+   const s=e.len-g.entryStopLine(e,next,body);
+   const p=Drivers.place({kind,e,next,s,lane,off});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'bus',q,.02),
+    id+' through lane '+lane+' hit waiting '+kind);
+  }
+ }
+}
+`)(assert);
 console.log('Turning coach clearance, through traffic and release passed');

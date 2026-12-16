@@ -1560,3 +1560,36 @@ for(const [kind,x,y,dx,dy,speed,dwellRemaining] of [
  Drivers.__releaseJunction(car);
 }
 `)(assert);
+
+// Seed 1. TM30 approached two queued cars on the short segment at
+// Pencho Slaveykov. Follow both the stop and the restart at 20 Hz.
+{
+ const calendar=['transit-calendar-data','transit-calendar'].map(n=>
+  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n');
+ const marker='seed=(i||0)*65537+serial*8191';
+ new Function('assert',prefix+calendar+'\n'+code.replace(marker,marker+'+1')+`
+const g=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
+TransitCalendar.sync(g);Trams.fit(0,GRID);
+let held=0,stoppedAt=0,progress=0;
+for(let step=1;step<=800;step++){
+ TransitCalendar.sync(g,.05);
+ Trams.update(.05);
+ R.networkTrams=Trams.list();
+ g.vt=step*.05;
+ Drivers.update(.05,R);
+ const tram=R.networkTrams.find(t=>t.id==='tram:sim:TM30:1:0');
+ if(!tram)continue;
+ const q={x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)};
+ if(['car:60','car:65'].includes(tram.yieldingTo)){held++;stoppedAt=tram.distance;}
+ progress=tram.distance;
+ for(const car of Drivers.fleet){
+  if(car.id!=='car:60'&&car.id!=='car:65')continue;
+  const p=Drivers.place(car);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(car.kind,p,'tram',q,0),car.id+' at '+g.vt);
+ }
+}
+
+assert(held>0&&progress>stoppedAt+1,'TM30 must yield and clear the queue');
+`)(assert);
+}

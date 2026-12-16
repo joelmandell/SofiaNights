@@ -511,6 +511,8 @@ const Drivers = (() => {
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   const vladayskaTurn=(e,next)=>e.sourceWayId==='1054414078'&&next?.sourceWayId==='22878513';
   function entryStopLine(e,next,body){
+    // Route 9 cuts furthest across the three waiting lanes here.
+    if(e.sourceWayId==='280990338'&&e.direction==='reverse')return body+.59;
     // Keep the left-turn queue clear of TM20 and the northbound turn.
     if(e.sourceWayId==='672925846'&&next?.sourceWayId==='672924362')return body+.22;
     // Keep red-light queues behind the same turning sweep as coachTurnRoom.
@@ -4781,7 +4783,10 @@ const Drivers = (() => {
         // behind the short signal approach so its leader can depart.
         const dondukov=e.sourceWayId==='951273141'||e.sourceWayId==='1429173845';
         const pirotska=e.sourceWayId==='672925846'||pirotskaApproach(e,q.actor.next);
-        if(!shared&&!dondukov&&e.sourceWayId!=='658247782'&&!pirotska)continue;
+        // TM30 follows the queue past Pencho Slaveykov even on the
+        // short segment immediately beyond the two signals.
+        const pencho=e.sourceWayId==='157694430';
+        if(!shared&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
         const gap=dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);
