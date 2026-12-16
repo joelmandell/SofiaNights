@@ -16,6 +16,24 @@ const line=e=>e.s-VehicleGeometry.size('bus').l-Math.max(.045,e.setback||0,Drive
 const held=pose(route94,line(e94));
 const old94=pose(route94,4.315350189657641),old280=pose(route280,17.408856642352607);
 const overlaps=(p,q,kind='bus',pad=.025)=>VehicleGeometry.vehicleFootprintsOverlap('bus',p,kind,q,pad);
+// The front corner of line 11 used to overlap the turning rear of 604.
+const diagonalLight=r=>Drivers.__busJunctionEvents(r).find(e=>e.node.x===78.2&&e.node.y===58.25);
+const west=routes.find(r=>r.id==='604:shape:13v2x6c'),turn=diagonalLight(west);
+const crossing604=Array.from({length:641},(_,i)=>pose(west,turn.s+(i-320)*.005));
+let checked11=false;
+for(const r of routes){
+ const e=diagonalLight(r);
+ if(!e||e.dx<=.68||e.dy<=.65)continue;
+ const waiting=pose(r,line(e),r.kind);
+ assert(VehicleGeometry.roadClear(r.kind,waiting.x,waiting.y,waiting.ang));
+ if(r.id==='11:shape:nd8np5'){
+   const old=pose(r,e.s-VehicleGeometry.size(r.kind).l-.38,r.kind);
+   assert(crossing604.some(p=>overlaps(p,old,r.kind,0)));
+   checked11=true;
+ }
+ for(const p of crossing604)assert(!overlaps(p,waiting,r.kind,.02),r.id+' waits inside 604');
+}
+assert(checked11);
 // Reverse arrival order. The westbound queue must leave the return
 // sweep open when route 94 has the green.
 const diagonal=[];
@@ -136,4 +154,32 @@ for(let lane=0;lane<e.lanes;lane++)for(const kind of kinds){
  for(const [k,q] of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.02),
   kind+' in lane '+lane+' waits inside '+k+' sweep');
 }
+`)(assert);
+
+// A waiting van can keep its destination via the through lanes when
+// the left turn stays blocked by trams for a full signal cycle.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='280990334');
+const next=e.b.out.find(e=>e.sourceWayId==='544150315');
+const goal={x:31.54,y:77.82},kind='van',body=VehicleGeometry.size(kind).l;
+const c={id:'car:83',kind,e,next,s:e.len-g.entryStopLine(e,next,body),goal,
+ lane:1,off:g.laneOffset(e,1,kind).off,v:.6,speed:0,distance:0,stuck:16,chosen:true,junctions:new Set()};
+const b=Drivers.buses.find(b=>b.r.id==='604:shape:13v2x6c');
+Object.assign(b,{s:44.46658317517871,dir:1,bay:0,wait:0,waitReason:'queue'});
+Drivers.buses.splice(0,Drivers.buses.length,b);Drivers.fleet.splice(0,Drivers.fleet.length,c);
+const arm=next.b.out.find(q=>q.sourceWayId==='20210186');
+const t={x:arm.b.x,y:arm.b.y,dx:-arm.dx,dy:-arm.dy,speed:.42,source:'sim',clearanceBlocked:true};
+const R={g:{vt:135.6},networkTrams:[t],nearPeds:()=>[]};
+Drivers.update(.05,R);
+assert.equal(c.next,next);
+assert.equal(b.waitReason,'queue');
+const stopped=c.s;
+Drivers.update(.05,R);
+assert.equal(c.s,stopped);
+assert.equal(c.next.sourceWayId,'280990332');
+assert.equal(c.goal,goal);
+assert.equal(c.routeEdges.at(-1).b.x,goal.x);
+assert.equal(c.routeEdges.at(-1).b.y,goal.y);
+assert(!c.junctions.size);
 `)(assert);

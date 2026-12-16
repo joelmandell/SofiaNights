@@ -1319,3 +1319,31 @@ for(const start of Array.from({length:61},(_,i)=>68.8+i*.025)){
 assert(yielded>=3);
 `)(require('node:assert/strict'));
 console.log('Bus 604 and TM34 clear the northern approach to UASG');
+
+// A westbound trailer must wait before TM20 turns across Dondukov.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({railCurveRoom,')+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='546580468');
+const next=e.b.out.find(q=>q.sourceWayId==='1189693526');
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM20:1:0');
+let best=Infinity;
+for(const d of [-1,1])for(let s=0;s<tr.path.len;s+=.01){
+ const p=Trams.__pointAt(tr.path,s,d);
+ const dist=Math.hypot(p.x-44.58853,p.y-25.42706);
+ if(p.dy*d>.8&&dist<best){best=dist;tr.s=s;tr.dir=d;}
+}
+assert(best<.01);
+tr.dwell=0;tr.speed=.426;
+const t=Trams.list().find(t=>t.id===tr.id);
+const c={kind:'semi',e,next,lane:0,off:g.laneOffset(e,0,'semi').off,v:.68,s:2.7252418165718635};
+assert(VehicleGeometry.vehicleFootprintsOverlap('semi',Drivers.place(c),'tram',{...t,ang:Math.atan2(t.dy,t.dx)}));
+c.s=e.len-VehicleGeometry.size(c.kind).l-1.1;
+const gap=g.railCurveRoom(c,{networkTrams:[t]},Infinity);
+assert(gap>0&&gap<.25);
+c.s+=gap;
+const pose=Drivers.place(c);
+assert(VehicleGeometry.roadClear('semi',pose.x,pose.y,pose.ang));
+const sweep=Trams.departureSweep(t,6);assert(sweep.length>0);
+for(const q of sweep)assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',pose,'tram',q,.06));
+assert.equal(g.railCurveRoom(c,{networkTrams:[]},Infinity),Infinity);
+`)(require("node:assert/strict"));

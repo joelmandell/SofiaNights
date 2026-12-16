@@ -3492,6 +3492,14 @@ const Drivers = (() => {
       fleet.splice(i,1);
     }
   }
+  function queuedServiceBehind(c){
+    const p=place(c),{dx,dy}=c.e;
+    return nearbyVehicles(p.x,p.y,2,false).some(q=>{
+      if(q.kind!=='bus'||q.actor.waitReason!=='queue'||!followsSameDirection(q.p,dx,dy))return false;
+      const x=p.x-q.p.x,y=p.y-q.p.y;
+      return x*dx+y*dy>0&&Math.abs(y*dx-x*dy)<.4;
+    });
+  }
   function tryDetour(c,byEdge){
     if(!c.next||c.e.round||c.parking||c.e.len-c.s<.42||c.junctions?.size||
        clock<(c.nextDetourAt||0))return false;
@@ -4119,6 +4127,18 @@ const Drivers = (() => {
           // Still behind the first line after two missed cycles. Only
           // change intent here. The next update checks the new crossing.
           tryDetour(c,byEdge);
+        }else if(c.stuck>=SIGNAL_CYCLE&&c.waitReason==='tram'&&c.goal&&c.railRetryEdge!==e&&
+                 e.sourceWayId==='280990334'&&c.next?.sourceWayId==='544150315'&&
+                 !c.parking&&!c.junctions?.size&&queuedServiceBehind(c)){
+          // After one missed cycle, try the through route once. Keep
+          // the destination and recheck all reservations next step.
+          c.railRetryEdge=e;
+          const alt=planCarRoute(c,c.next);
+          if(alt.length){
+            c.routeEdges=alt;c.next=alt[0];
+            c.turn=Math.sign(e.dx*c.next.dy-e.dy*c.next.dx);
+            recoveryStats.rerouted++;
+          }
         }else if(c.stuck>=6*SIGNAL_CYCLE&&c.waitReason==='junction'&&
                  e.sourceWayId==='280990334'&&c.next?.sourceWayId==='544150315'){
           // Evlogi left turn blocked across successive greens. Stay
@@ -5083,6 +5103,9 @@ const Drivers = (() => {
     // of trolleybus 3 at the diagonal crossing.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)
       e.setback=Math.max(e.setback||0,.30);
+    // The rear of 604 turns across the diagonal trolleybus stop line.
+    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx>.68&&e.dy>.65)
+      e.setback=Math.max(e.setback||0,.44);
     // Northbound coaches face the same trailer sweep at the next light.
     for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dy<-.8)
       e.setback=Math.max(e.setback||0,.46);
@@ -5842,7 +5865,9 @@ const Drivers = (() => {
     // Turning from Dondukov onto 11 August crosses the second track
     // before the car can wait again. Check TM22 before leaving the first stop line.
     const august=e.sourceWayId==='951270563'&&link?.sourceWayId==='15362166';
-    const approach=august ? .045 : link?.sourceWayId==='1209042746' ? .65 : northbound ? .58 : 0;
+    // TM20 curves across the westbound trailer lane before Veslets.
+    const veslets=e.sourceWayId==='546580468'&&link?.sourceWayId==='1189693526';
+    const approach=veslets ? .92 : august ? .045 : link?.sourceWayId==='1209042746' ? .65 : northbound ? .58 : 0;
     if(!(dondukov||botev||bend||approach)||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
     const dim=VehicleGeometry.size(c.kind),body=dim.l;
