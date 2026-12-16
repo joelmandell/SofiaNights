@@ -880,6 +880,32 @@ const Drivers = (() => {
   function dondukovCurve(e,link){
     return e.sourceWayId==='20568936'&&link?.sourceWayId==='1462612854';
   }
+  // The divided Levski approach has four short links. A trailer
+  // waiting on the last one would block the opposing turn. Give an
+  // older truck a green window while we can still wait at the light.
+  function yieldToTerminalTruck(c,t){
+    if(c.kind!=='semi'||c.e.sourceWayId!=='43699756'||c.next?.sourceWayId!=='1510873261'||
+       c.stuck>=SIGNAL_CYCLE||!(c.v>0))return false;
+    let link=c.next,distance=c.e.len-c.s+link.len;
+    for(let i=0;i<3;i++){
+      if(link.b.out.length!==1)return false;
+      link=link.b.out[0];
+      distance+=link.len;
+    }
+    const corner=link.b;
+    for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
+      const car=q.actor;
+      if(car.kind!=='semi'||!car.e||!terminalSignalTurn(car.e,car.next)||car.e.b!==corner||
+         !(car.stuck>=2*SIGNAL_CYCLE)||!(car.v>0)||car.junctions?.size)continue;
+      const out=car.next,d=car.e.len-car.s;
+      if(Math.abs(d-entryStopLine(car.e,out,VehicleGeometry.size(car.kind).l))>1e-6)continue;
+      const duration=(d+out.len)/car.v+.35;
+      const reach=Math.min(SIGNAL_CYCLE,distance/c.v+.35);
+      for(let dt=0;dt<=reach+1;dt+=.25)if(phase(out.b.signal,out.dx,out.dy,t+dt).green&&
+        phase(out.b.signal,out.dx,out.dy,t+dt+duration).green)return true;
+    }
+    return false;
+  }
   function shortLinkRoom(c,remain,body,t,R,room,step){
     const e=c.e,link=c.next;
     // The tight trolleybus return has a junction at the upstream
@@ -3820,7 +3846,7 @@ const Drivers = (() => {
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
            !(c.junctions?.has(junctionId(e.b))&&(terminalSignalTurn(e,c.next)||splitRailEntry(e,c.next)))&&
-           lineRoom<=c.v*step&&(blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
+           lineRoom<=c.v*step&&(yieldToTerminalTruck(c,t)||blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
            (trailerMerge(c)&&!reserveTrailerMerge(c,remain,body,R))||
            (pirotskaApproach(e,c.next)&&!reserveSpur(c,remain,body,t,R))||

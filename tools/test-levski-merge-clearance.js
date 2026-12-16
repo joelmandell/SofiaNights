@@ -134,3 +134,41 @@ for(let i=56;i<=80;i++){
 assert(!Drivers.__junctionHeld(b,event.node));
 assert.equal(room(),1.5);
 `)(assert);
+
+// Wait at the Levski signal before the four-link terminal approach.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),a=g.edges.find(e=>e.sourceWayId==='1510873265'&&e.sourceSegment===0);
+const before=a.a.incoming[0],link=a.b.out[0],opp=link.b.incoming.find(e=>e!==link);
+const out=opp.b.out.find(e=>e.sourceWayId==='1510873262'),exit=out.b.out[0];
+const [truck,other]=Drivers.fleet;
+Drivers.fleet.splice(2);
+function stage(c,e,route,s,speed,stuck){
+ Object.assign(c,{kind:'semi',e,next:route[0],routeEdges:route.slice(),goal:route.at(-1).b,
+ lane:0,off:g.laneOffset(e,0,'semi').off,chosen:true,prev:null,v:.65,speed,stuck,s,distance:0,parking:null});
+}
+stage(truck,opp,[out,exit],opp.len-g.entryStopLine(opp,out,VehicleGeometry.size('semi').l),0,44);
+const start=g.edges.find(e=>e.sourceWayId==='43699756'),first=start.b.out[0];
+const stop=start.len-g.entryStopLine(start,first,VehicleGeometry.size('semi').l);
+stage(other,start,[first,before,a,link,opp.twin],stop,0,0);
+Drivers.__indexVehicles();
+let waited=false,passed=false,departed=false;
+for(let i=0;i<200;i++){
+ Drivers.update(.05,{g:{vt:415.0+i*.05},nearPeds:()=>[],networkTrams:[]});
+ const p=Drivers.place(truck),q=Drivers.place(other);
+ if(other.waitReason==='junction'&&other.e===start){
+  assert.equal(other.s,stop);
+  assert(!Drivers.__junctionHeld(other,start.b));
+  waited=true;
+ }
+ if(!departed&&other.s>stop){
+  assert(!Drivers.phase(start.b.signal,start.dx,start.dy,415+i*.05).red);
+  departed=true;
+ }
+ if(truck.e===out)passed=true;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'semi',q,.015),'contact at '+i);
+}
+assert(waited&&passed&&departed);
+assert.equal(other.e.id,opp.twin.id);
+`)(assert);
