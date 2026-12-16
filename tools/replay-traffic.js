@@ -24,6 +24,14 @@ const watchCars=new Set(options.filter(arg=>arg.startsWith('--watch-car=')).map(
  return 'car:'+n;
 }));
 if(watchCars.size>20)throw Error('At most 20 cars for --watch-car');
+// Follow a scheduled vehicle by its full stable ID, including short waits.
+// Example: --watch-bus=sim:bus:604:shape:13v2x6c:0:0
+const watchBuses=new Set(options.filter(arg=>arg.startsWith('--watch-bus=')).map(arg=>{
+ const id=arg.slice('--watch-bus='.length);
+ if(!id||id.length>256||/\s/.test(id))throw Error('Use --watch-bus=vehicle-id');
+ return id;
+}));
+if(watchBuses.size>20)throw Error('At most 20 buses for --watch-bus');
 const allWaits=options.includes('--all-waits');
 // Preserve the full-fleet stress baseline alongside production dispatch.
 const timed=options.includes('--calendar');
@@ -44,13 +52,13 @@ function cellsFor(flag){
  return cells;
 }
 const watchCells=cellsFor('--watch-cell'),traceCells=cellsFor('--trace-cell');
-const contacts=options.filter(arg=>!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
+const contacts=options.filter(arg=>!arg.startsWith('--watch-bus=')&&!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
 const calendar=timed?['transit-calendar-data','transit-calendar'].map(n=>
  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n'):'';
 const trace=contacts[0]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
 if(contacts.length>1||contacts.length&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
 if(traceCells.length&&!trace)throw Error('--trace-cell requires --contacts');
-const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells','watchCars',prefix+calendar+'\n'+seeded+`
+const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells','watchCars','watchBuses',prefix+calendar+'\n'+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g);
@@ -64,7 +72,8 @@ const railProgress=new Map(),busProgress=new Map(),railWaitSeconds={},railEpisod
 const waitingSeconds={},longest=new Map(),episodes=new Map();
 function queueContext(car,p=Drivers.place(car)){
  return Drivers.nearbyVehicles(p.x,p.y,1.5,!!p.underground).filter(q=>q.actor!==car).map(q=>({
-  id:q.actor.id,underground:!!q.p.underground,reason:q.actor.waitReason||null,along:+((q.p.x-p.x)*Math.cos(p.ang)+(q.p.y-p.y)*Math.sin(p.ang)).toFixed(3),
+  id:q.actor.id,edge:q.actor.e?.id,next:q.actor.next?.id,lane:q.actor.lane,route:q.actor.r?.id,
+  underground:!!q.p.underground,reason:q.actor.waitReason||null,along:+((q.p.x-p.x)*Math.cos(p.ang)+(q.p.y-p.y)*Math.sin(p.ang)).toFixed(3),
   lateral:+((q.p.y-p.y)*Math.cos(p.ang)-(q.p.x-p.x)*Math.sin(p.ang)).toFixed(3),
   claims:[...q.actor.junctions||[]],braking:!!q.actor.braking
  }));
@@ -202,6 +211,13 @@ for(let step=0;step<seconds*20;step++){
   const inactive=b.retired&&!b.transitionBlocked&&!(b.fadeRemaining>0);
   row.inactive=(row.inactive||0)+(inactive ? .05 : 0);
   row.onRoadHold=!inactive&&distance===row.distance?(row.onRoadHold||0)+.05:0;
+  if(watchBuses.has(b.id)){
+   const prior=busEpisodes.get(b.id),last=prior?.changes?.at(-1)||prior?.start;
+   if(row.onRoadHold?(!last||last.reason!==(b.waitReason||null)):prior){
+    console.error(JSON.stringify({event:row.onRoadHold?'wait':inactive?'inactive':'resume',
+     id:b.id,seconds:row.onRoadHold||prior.seconds,...busContext(b)}));
+   }
+  }
   if(!row.onRoadHold)busEpisodes.delete(b.id);
   else {
    if(!busEpisodes.has(b.id))busEpisodes.set(b.id,{id:b.id,start:busContext(b),waitSeconds:{}});
@@ -280,7 +296,7 @@ return {seconds,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,allWaits?undefined:10),
  recovery:diagnostics.recovery,throughput:diagnostics.throughput};
 `);
-const result={seed,calendar:timed,...run(seconds,trace,allWaits,sampleSteps,watchCells,traceCells,watchCars)};
+const result={seed,calendar:timed,...run(seconds,trace,allWaits,sampleSteps,watchCells,traceCells,watchCars,watchBuses)};
 if(summary){
  // Keep the measurements and the most useful locations, omit deep queue
  // context and long episode traces from the concise console result.
