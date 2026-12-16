@@ -2656,3 +2656,17 @@ shows isolated car and tram poses from seed 42 at 72.55, 74.05,
 76.05 and 78.05 seconds. The car holds while the tram moves east
 and begins moving once its rear clears. The images use the production
 meshes and recorded poses with unrelated traffic removed for inspection.
+
+### Knyaz Boris I and the eastbound Dondukov queue
+
+In seed 5170 the police car entered way 566032575 behind simulated
+TM25. At 29 seconds both headed south. At 36–39 seconds the returning
+cab faced the stopped car in a single lane. The existing shared-run
+check now covers this segment in both directions. The regression uses
+the recorded headings and positions, a parallel tram and a cleared exit.
+
+At the Dondukov median, an eastbound queue on way 455891709 could
+clip vehicles turning out of 15362166. Sampling at 0.01 tile across
+both non-return exits and six vehicle classes required up to 0.34 tile
+beyond body length including 0.02 clearance. The stop position uses
+0.35. Run `node tools/test-short-rail-link.js` for both checks.

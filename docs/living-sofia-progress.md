@@ -8990,3 +8990,10 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - [Reproduction and Chromium frames](phase-3-results.md) show how a turning car stopped inside TM22's path. Check the far track from the first stop line. The new short-link fixture fails on the previous hatch case and passes locally for hatch, van and semi. Added it to the tram junction suite.
 - A trial reducing padding during outward travel still reproduced the collision. Giving the car priority eliminated the six local overlap samples but increased the longest tram hold to 104.5 s in seed 42. Rejected both. Early yielding reduced samples across 42 and 5170 from 188 to 170, with 8,872 junction passages and the previous 97.65 s longest tram hold. Full five-seed totals and current CI pending.
+
+- 73dd094 passed test-traffic.js. Across seeds 0, 1, 42, 5170, 8099 at 480 seconds, 441 → 423 overlap samples (189 car/car, 122 car/tram, 112 car/bus), 304 episodes, 22,450 junction passages, no off-road cars or buses, no transit/transit overlaps. Peak holds stayed at 107.15 s for cars and 97.65 s for trams. [Quality run](https://github.com/joelmandell/SofiaNights/actions/runs/49719981017) started. Seed 42 still records an eastbound sedan clipping the turn at 79 seconds.
+
+### 16 December · Shared TM25 run and eastbound Dondukov after 73dd094
+
+- Reused the shared-run check for the simulated TM25 reversal. Moved the eastbound waiting position behind both turns from the median. [Regression details](phase-3-results.md). The short-link suite passes. The previous waiting position failed the semi sweep.
+- Five 480-second replays, seeds 0, 1, 42, 5170, 8099. TM25 alone reduced the 423 samples to 414. Combined changes recorded 413 samples (188 car/car, 113 car/tram, 112 car/bus), 300 episodes, 22,450 junction passages, no off-road cars or buses and no transit/transit overlaps. Peak holds unchanged. Citywide clearance remains open.

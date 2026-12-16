@@ -27,3 +27,48 @@ for(const kind of ['hatch','van','semi']){
  assert.equal(g.railCurveRoom(car,{networkTrams:[past]},.025),.025);
 }
 `)(assert);
+// The eastbound queue must leave room for both permitted movements
+// from the median. Cover the full width of a turning semi at the join.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest();
+const a=g.edges.find(e=>e.sourceWayId==='15362166'&&e.direction==='reverse');
+const e=a.b.incoming.find(e=>e.sourceWayId==='455891709');
+const kinds=['semi','sedan','police','hatch','taxi','van'];
+const waits=[];
+for(const kind of kinds)for(const next of e.b.out){
+ if(!g.legalTurn(e,next,kind))continue;
+ const {off}=g.laneOffset(e,0,kind),s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ assert(s>0);
+ waits.push({kind,p:Drivers.place({kind,e,next,s,lane:0,off})});
+}
+assert(waits.length>=kinds.length);
+const exits=new Set();
+for(const kind of kinds)for(const b of a.b.out){
+ if(b===a.twin||!g.legalTurn(a,b,kind))continue;
+ exits.add(b.id);
+ const {off}=g.laneOffset(a,0,kind),exit=g.laneOffset(b,0,kind);
+ for(let i=-39;i<=65;i++){
+  const p=Drivers.place(i<0?{kind,e:a,next:b,s:a.len+i*.01,lane:0,off}:
+   {kind,e:b,prev:a,prevOff:off,lane:exit.idx,off:exit.off,s:i*.01});
+  for(const w of waits)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,w.kind,w.p,.02),
+   kind+' to '+b.id+' clipped waiting '+w.kind+' at '+i);
+ }
+}
+assert.equal(exits.size,2);
+`)(assert);
+
+// A southbound TM25 can reverse within the shared single lane.
+// A driver entering behind it must wait for the full run to clear.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({tramMergeBusy,')+`
+Drivers.build();
+const g=Drivers.__roundTest(),next=g.edges.find(e=>e.sourceWayId==='566032575');
+const c={e:next.a.incoming[0],next,kind:'police',v:.73856};
+const busy=t=>g.tramMergeBusy(c,{networkTrams:[t]},.22);
+const t={x:17.25,y:35.17691,dx:Math.cos(1.97852),dy:Math.sin(1.97852),speed:.378};
+assert(busy(t),'entered behind TM25 before the reversal');
+assert(busy({...t,x:17.06126,y:35.94206,dx:Math.cos(-1.30454),dy:Math.sin(-1.30454)}));
+assert(!busy({...t,x:t.x+2}),'blocked unrelated parallel tram');
+assert(!busy({...t,x:next.b.x+2*next.dx,y:next.b.y+2*next.dy}),'failed to release after departure');
+assert(!g.tramMergeBusy(c,{networkTrams:[]},.22));
+`)(assert);

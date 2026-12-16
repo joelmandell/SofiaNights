@@ -511,6 +511,8 @@ const Drivers = (() => {
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   const vladayskaTurn=(e,next)=>e.sourceWayId==='1054414078'&&next?.sourceWayId==='22878513';
   function entryStopLine(e,next,body){
+    // Reserve the inside corner for the turn from the 11 August median.
+    if(e.sourceWayId==='455891709')return body+.35;
     // Route 9 cuts furthest across the three waiting lanes here.
     if(e.sourceWayId==='280990338'&&e.direction==='reverse')return body+.59;
     // Keep the left-turn queue clear of TM20 and the northbound turn.
@@ -4919,6 +4921,9 @@ const Drivers = (() => {
     return distance;
   }
   function tramMergeBusy(c,R,remain){
+    // TM25 reverses on the simulated Knyaz Boris I run. Following it
+    // into the single lane can leave the car facing the returning cab.
+    if(c.next?.sourceWayId==='566032575'&&R?.networkTrams?.length)return tramOnRun([c.next],R.networkTrams,remain+VehicleGeometry.size(c.kind).l,c.v);
     // West of Maria Luiza the long one-way stretch has no passing
     // space for oncoming TM20/22. Same-direction cars can follow.
     if(c.next?.sourceWayId==='362916615'&&R?.networkTrams?.length)
