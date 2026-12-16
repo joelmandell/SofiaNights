@@ -585,3 +585,85 @@ assert.equal(admit(early),Infinity);
 assert(Drivers.__junctionHeld(c,link.a)&&Drivers.__junctionHeld(c,link.b));
 `)(assert,dir);
 }
+
+// A southbound left turn can reach the median before the tram but
+// cannot leave it until the opposite phase. Wait clear of both tracks.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='300226733');
+const next=e.b.out.find(q=>q.sourceWayId==='1198097540');
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM51:0:0');
+let min=Infinity,at;
+for(let s=0;s<tram.path.len;s+=.005)for(const d of [1,-1]){
+ const p=Trams.__pointAt(tram.path,s,d),r=Math.hypot(p.x-6.223414,p.y-27.398101);
+ if(r<min){min=r;at=s;tram.dir=d;}
+}
+assert(min<.005&&tram.dir===1);
+for(const kind of ['hatch','sedan','police','van'])for(let lane=0;lane<e.lanes;lane++){
+ const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,e,next,s,off:g.laneOffset(e,lane,kind).off,lane});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ let hits=0;
+ for(let i=-100;i<=100;i++){
+  const q=Trams.__pointAt(tram.path,at+i*.01,tram.dir);
+  if(VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',{...q,ang:Math.atan2(q.dy,q.dx)},.015))hits++;
+ }
+ assert.equal(hits,0,kind+' waiting on the TM51 bend');
+}
+Drivers.fleet.length=Drivers.buses.length=0;Drivers.__pauseAdmission();
+Trams.__fleet().splice(0,Trams.__fleet().length,tram);
+Object.assign(tram,{s:at-2,dir:1,dwell:0,parked:false});
+const kind='van',body=VehicleGeometry.size(kind).l;
+const c={id:'test',kind,e,next,s:e.len-g.entryStopLine(e,next,body),v:.65,speed:0,lane:0,off:g.laneOffset(e,0,kind).off,
+ distance:0,stuck:0,junctions:new Set(),routeEdges:[next,next.b.out.find(q=>q.sourceWayId==='1198097541')]};
+Drivers.fleet.push(c);Drivers.__indexVehicles();
+const R={nearPeds:()=>[],networkTrams:Trams.list(),g:{vt:3}};
+assert(Drivers.phase(e.b.signal,e.dx,e.dy,3).green);
+Drivers.update(.05,R);
+assert.equal(c.waitReason,'tram');
+assert.equal(c.distance,0);
+assert(!c.junctions.size);
+R.networkTrams=[];
+Drivers.update(.05,R);
+assert(c.distance>0&&Drivers.__junctionHeld(c,e.b),'left turn did not resume');
+`)(assert);
+
+// A free road crossing can still be unsafe when TM30 is approaching
+// the far rail of the paired Pencho Slaveykov signals.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();Trams.fit(0,GRID);
+const b=Drivers.buses.find(b=>b.id==='sim:bus:72:shape:1m2g6f7:0:0');
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM30:1:0');
+const events=Drivers.__busJunctionEvents(b.r),i=events.findIndex(t=>t.sig?.x===4.98&&t.sig.y===91.46);
+const body=VehicleGeometry.size(b.kind).l;
+Object.assign(b,{s:events[i].s-body-events[i].setback,dir:1,wait:0,bay:0});
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);Drivers.__indexVehicles();
+let best=Infinity;
+for(let s=0;s<tram.path.len;s+=.005)for(const d of [1,-1]){
+ const p=Trams.__pointAt(tram.path,s,d),r=Math.hypot(p.x-4.992898,p.y-92.252218);
+ if(r<best){best=r;Object.assign(tram,{s:s-d*1.065,dir:d,dwell:0,parked:false});}
+}
+assert(best<.005);
+Trams.__fleet().splice(0,Trams.__fleet().length,tram);
+const scene={g:{vt:8},nearPeds:()=>[],networkTrams:Trams.list()};
+const admit=()=>Drivers.__reserveBusApproach(b,events,i,body,scene,8);
+assert(admit());
+assert(Drivers.__junctionHeld(b,events[i].node)&&Drivers.__junctionHeld(b,events[i+1].node));
+const pose=d=>{
+ const q=Trams.__pointAt(tram.path,tram.s+d*tram.dir,tram.dir);
+ return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tram.dir,q.dx*tram.dir)};
+};
+let held=0;
+for(let step=0;step<150;step++){
+ scene.g.vt=8+step*.05;
+ const advance=Drivers.tramCrossingRoom(pose(0),.02,pose,tram);
+ if(!advance)held++;
+ tram.s+=advance*tram.dir;
+ scene.networkTrams=Trams.list();
+ Drivers.__tickOfflineBus(.05,scene);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('bus',Drivers.placeBus(b),'tram',pose(0),.015),
+   'TM30 struck bus 72 at step '+step);
+}
+assert(held>0&&held<120&&b.s>events[i+1].s+body,'both services must clear the crossing');
+assert(!Drivers.__junctionHeld(b,events[i+1].node));
+`)(assert);

@@ -1730,6 +1730,15 @@ const Drivers = (() => {
       const incoming={...p,x:p.x+e.dx*cut,y:p.y+e.dy*cut,halfLength:p.halfLength-cut};
       movement={...movement,railTurn:true,railPoses:[incoming,movement.turnbackExit]};
     }
+    // The two Pencho Slaveykov signals straddle the tram tracks.
+    // Once a coach owns both boxes, protect the entire crossing from
+    // approaching trams until the rear clears the far signal.
+    if(event?.sig&&node.x===5.43&&node.y===91.96&&event.dx>.65&&event.dy>.65&&actor.r){
+      const p=placeBus(actor),span=event.s-actor.s;
+      const railSweep={x:p.x+p.ux*span/2,y:p.y+p.uy*span/2,ang:p.ang,
+        halfLength:span/2+body,halfWidth:VehicleGeometry.size(actor.kind).w,pad:.08};
+      movement={...movement,railTurn:true,railSweep};
+    }
     // A long queue beside the Botev switch can see the centreline
     // occupied throughout successive signal cycles. The through lane
     // remains on the outer strip across the shallow bend. Reserve the
@@ -1966,6 +1975,9 @@ const Drivers = (() => {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     const half=StreetGeometry.width(e.road)/2;
+    // TM51 occupies the inside of the southbound Botev approach.
+    // Keep the waiting lanes on its kerb side with shared headway.
+    if(e.sourceWayId==='300226733')return {idx,off:.19+idx*.06};
     // The opposing carriageways converge beside trolleybus 8. Keep
     // both directions right of the shared centre through the fork.
     // Neighbouring lanes closer than body width queue via sharesStrip.
@@ -3259,6 +3271,20 @@ const Drivers = (() => {
         const curveRoom=railCurveRoom(c,R,room);
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         room=shortLinkRoom(c,remain,body,t,R,room,step);
+        // A left turn from Botev enters the short median on the
+        // opposite phase. Its stopping point is on the TM51 bend.
+        // Look through the downstream red and the restart from rest.
+        if(beforeLine&&!stop&&room>lineRoom&&lineRoom<=c.v*step&&
+           e.sourceWayId==='300226733'&&c.next?.sourceWayId==='1198097540'&&
+           R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+          const link=c.next,progress=signalProgress(link.b.signal,link.dx,link.dy,t);
+          const seconds=(progress<.4?0:(1-progress)*SIGNAL_CYCLE)+(link.len+body)/c.v+.4;
+          const strip={x:(link.a.x+link.b.x)/2,y:(link.a.y+link.b.y)/2,
+            ang:Math.atan2(link.dy,link.dx),halfLength:link.len/2+body,halfWidth:.35,pad:.02};
+          if(tramSweepsStrip(R,strip,seconds,true)){
+            room=lineRoom;c.waitReason='tram';
+          }
+        }
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
            !(c.junctions?.has(junctionId(e.b))&&(terminalSignalTurn(e,c.next)||splitRailEntry(e,c.next)))&&
@@ -4248,6 +4274,10 @@ const Drivers = (() => {
     }
     for(const e of events)if(e.sig?.x===79.12&&e.sig.y===57.81&&e.dx<-.7&&e.dy<-.5)
       e.setback=Math.max(e.setback||0,.40);
+    // At Pencho Slaveykov the southbound trailer continues across
+    // the diagonal bus approach before reaching the tram median.
+    for(const e of events)if(e.sig?.x===4.98&&e.sig.y===91.46&&e.dx>.65&&e.dy>.65)
+      e.setback=Math.max(e.setback||0,.30);
     // The westbound return of 94 must wait outside the swept rear
     // of trolleybus 3 at the diagonal crossing.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)

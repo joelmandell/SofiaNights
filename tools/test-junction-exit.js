@@ -6,7 +6,7 @@ const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 Trams.fit(0,GRID);
 const queue=new Map(),junction='355000,291800';
-let coach,van,vanStart,semi,coach72;
+let coach,van,vanStart,semi,coach72,throughDistance,exitDistance;
 for(let step=1;step<=1500;step++){
  Trams.update(.05);
  R.networkTrams=Trams.list();
@@ -18,13 +18,26 @@ for(let step=1;step<=1500;step++){
   assert(semi&&coach72&&semi.e.id==='osm:23129609:segment:0:forward');
  }
  if(step>=140&&step<=580){
-  assert(Drivers.fleet.includes(semi)&&!coach72.retired);
+  assert(!coach72.retired);
+  // The straight route now reaches the southern boundary before the
+  // bus finishes crossing. Require the complete trip and normal fade.
+  if(semi.e.sourceWayId==='1050186713')throughDistance=semi.distance;
+  if(semi.retiring){
+   assert.equal(semi.retiring.reason,'boundaryExit');
+   assert.equal(semi.e.b.y,GRID);
+   assert(semi.distance>throughDistance+4);
+   exitDistance=semi.distance;
+  }else assert(Drivers.fleet.includes(semi));
   assert(!VehicleGeometry.vehicleFootprintsOverlap(semi.kind,Drivers.place(semi),coach72.kind,Drivers.placeBus(coach72)),
     'semi obstructed route 72 at '+g.vt);
   if(step===240)assert(!semi.junctions?.has('56400,905900'),'trailer still holds upstream signal');
   if(step===580)assert(coach72.s>9,'route 72 failed to clear the second light');
  }
- if(step===800)assert(Drivers.fleet.includes(semi)&&semi.e.id!=='osm:23129609:segment:0:forward','semi never resumed');
+ if(step===800){
+  assert(Number.isFinite(exitDistance)&&!Drivers.fleet.includes(semi),'trailer did not complete its southbound trip');
+  assert.equal(semi.distance,exitDistance);
+  assert(!semi.junctions?.size);
+ }
  if(step===900){
   coach=Drivers.buses.find(b=>b.id==='sim:bus:11:shape:54v30m:0:0');
   van=Drivers.fleet.find(c=>c.id==='car:47');
