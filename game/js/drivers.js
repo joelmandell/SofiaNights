@@ -652,6 +652,8 @@ const Drivers = (() => {
     return 0;
   }
   function entryStopLine(e,next,body){
+    // Leave the diagonal coach sweep and the curved Levski queue clear.
+    if(e.sourceWayId==='953082076'&&e.b.x===30.86&&e.b.y===78.26)return body+.46;
     // Leave room for eastbound traffic crossing the feeder at right angles.
     if(e.sourceWayId==='940759213')return body+.24;
     if(e.sourceWayId==='1224868379'&&e.direction==='forward')return Math.min(e.len-.03,body+.24);
@@ -5742,6 +5744,9 @@ const Drivers = (() => {
         if(progress>=.4)delay=(1-progress)*SIGNAL_CYCLE;
       }
       if(tramOnRun(run,R.networkTrams,remain+body+delay*c.v,c.v,true))return true;
+      // A trailer waiting for junction clearance can miss the next
+      // green. Include a platform departure during the extra cycle.
+      if(c.kind==='semi')delay=Math.max(delay,SIGNAL_CYCLE);
       if(!approach||!run[2]||!delay||typeof Trams==='undefined'||!Trams.departureSweep)return false;
       const lane=laneOffset(approach,c.lane,c.kind);
       const waiting=place({kind:c.kind,e:approach,next:run[2],lane:lane.idx,off:lane.off,

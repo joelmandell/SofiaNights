@@ -260,4 +260,12 @@ const busy=()=>g.tramMergeBusy(c,{networkTrams:Trams.list().filter(q=>q.id===tra
 assert(busy(),'van entered before TM34 rounded the bend');
 tram.dwell=9;
 assert(!busy(),'platform dwell covers the entire crossing');
+// A trailer can miss its departure while waiting for the junction.
+// TM34 must be able to clear the median during that cycle.
+c.kind='semi';
+const trailerLine=g.entryStopLine(e,next,VehicleGeometry.size(c.kind).l);
+const trailerBusy=()=>g.tramMergeBusy(c,{networkTrams:Trams.list().filter(q=>q.id===tram.id)},trailerLine,422);
+assert(trailerBusy(),'trailer missed the platform departure');
+tram.dwell=30;
+assert(!trailerBusy(),'long dwell covers a missed cycle');
 `)(assert);

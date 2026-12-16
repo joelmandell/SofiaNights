@@ -1791,3 +1791,51 @@ console.log('Stamboliyski TM24 turnback',{count,yields,waits});
 assert.equal(count,336);
 assert(yields&&waits);
 `)(assert);
+// Northbound traffic at Vasil Levski must wait clear of the diagonal
+// services and the queue on the adjacent curved approach.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='953082076');
+const side=e.b.incoming.find(a=>a.sourceWayId==='157725692'),next=e.b.out.find(q=>q.sourceWayId==='690320355');
+const pass=[],services=new Set();
+for(const r of Drivers.__busRoutes()){
+ const ev=Drivers.__busJunctionEvents(r).find(q=>q.node===e.b||q.node.x===e.b.x&&q.node.y===e.b.y);
+ if(!ev||ev.dx<.7||ev.dy>-.2)continue;
+ services.add(r.num);
+ for(let i=-150;i<=150;i++)pass.push([r.kind,Drivers.placeBus({r,kind:r.kind,s:ev.s+i*.01,bay:0})]);
+}
+for(const num of ['94','6','7'])assert(services.has(num),'missing service '+num);
+for(const kind of ['semi','sedan','police','van']){
+ const prev=side.a.incoming[0],s=side.len-g.entryStopLine(side,next,VehicleGeometry.size(kind).l);
+ pass.push([kind,Drivers.place({e:side,prev,prevOff:g.laneOffset(prev,0,kind).off,next,s,lane:0,off:g.laneOffset(side,0,kind).off,kind})]);
+}
+for(const kind of ['semi','van','sedan','police','hatch','taxi']){
+ if(!g.legalTurn(e,next,kind))continue;
+ const line=g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,e,next,s:e.len-line,lane:0,off:g.laneOffset(e,0,kind).off});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const [k,q] of pass)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.03),kind+' waits in '+k+' sweep');
+}
+`)(assert);
+// The taxi and 94 previously blocked one another through the next green.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='953082076');
+const next=e.b.out.find(q=>q.sourceWayId==='690320355');
+const c=Drivers.fleet[0],lane=g.laneOffset(e,0,'taxi');
+Drivers.fleet.splice(1);
+Object.assign(c,{kind:'taxi',e,next,v:.6,speed:0,lane:0,off:lane.off,prev:null,chosen:true,parking:null,routeEdges:[next],
+ s:e.len-g.entryStopLine(e,next,VehicleGeometry.size('taxi').l),junctions:new Set(),stuck:0});
+const r=Drivers.__busRoutes().find(r=>r.id==='94:shape:1by35eu');
+const b=Drivers.buses[0],start=21.007638097946685;
+Drivers.buses.splice(1);
+Object.assign(b,{r,s:start,kind:r.kind,dir:1,bay:0,v:.56,speed:0,wait:0,retired:false,signalQueue:null});
+Drivers.__indexVehicles();
+const R={g:{vt:395.25},networkTrams:[],nearPeds:()=>[]};
+for(let i=1;i<=220;i++){
+ R.g.vt+=.05;Drivers.update(.05,R);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),b.kind,Drivers.placeBus(b),.005));
+ if(i===15){assert.equal(c.waitReason,'signal');assert(b.s>start+.4);}
+}
+assert(c.e!==e&&b.s>start+4,'both approaches must clear');
+`)(assert);
