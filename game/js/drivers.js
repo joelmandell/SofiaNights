@@ -4852,6 +4852,26 @@ const Drivers = (() => {
     }
     return false;
   }
+  // UASG has a double-track bend between road junctions. A coach
+  // checking only the current cab can stop across the approaching rail.
+  // Reserve enough time to clear both tracks, including the rear axle.
+  function coachBendRoom(b,current,distance,R){
+    if(distance<=0||!R?.networkTrams?.length||current.underground||
+       Math.abs(current.x-58.6)>1.6||Math.abs(current.y-78.3)>1.6)return distance;
+    const body=VehicleGeometry.size(b.kind);
+    const seconds=(2*body.l+2*VehicleGeometry.size('tram').w+.4)/b.v;
+    const next=placeBus({...b,s:b.s+b.dir*distance});
+    for(const t of R.networkTrams){
+      if(t.source!=='sim'||t.stopped||Math.hypot(current.x-t.x,current.y-t.y)>1.25+t.speed*seconds)continue;
+      const sweep=Trams.departureSweep(t,seconds).filter(p=>Math.abs(Math.cos(p.ang-current.ang))<=.7);
+      // The wider entry margin absorbs changes in sample spacing as the tram moves.
+      // A committed coach needs to clear the crossing without stopping.
+      if(sweep.some(p=>vehicleFootprintsOverlap(b.kind,current,'tram',p,.06)))continue;
+      if(sweep.some(p=>vehicleFootprintsOverlap(b.kind,next,'tram',p,.12)))return 0;
+    }
+    return distance;
+  }
+
   function tramClearance(kind,current,distance,R,poseAt){
     if(current.underground||!R?.networkTrams?.length||distance<=0)return distance;
     const B=VehicleGeometry.size(kind),T=VehicleGeometry.size('tram');
@@ -5104,7 +5124,7 @@ const Drivers = (() => {
           }
         }
       }
-      const beforeTram=distance,tramDistance=tramClearance(b.kind,current,distance,R,d=>placeBus({...b,s:b.s+d*b.dir}));
+      const beforeTram=distance,tramDistance=tramClearance(b.kind,current,coachBendRoom(b,current,distance,R),R,d=>placeBus({...b,s:b.s+d*b.dir}));
       if(tramDistance<beforeTram){distance=tramDistance;stop=null;b.waitReason='tram';}
       const liveDistance=liveRoadClearance(b.kind,current,distance,d=>placeBus({...b,s:Math.max(0,Math.min(b.r.len,b.s+d*b.dir))}),b);
       if(liveDistance<distance){distance=liveDistance;stop=null;b.waitReason='live-traffic';}

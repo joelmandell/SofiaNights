@@ -8872,3 +8872,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Rejected earlier release of the single-track reservation after the reversing tram cleared the platform by 3.55 tiles. The staged Chromium sequence and 14 dispatch pair checks showed successful following, but 480-second calendar replays on 0/1/42/5170/8099 rose to 153/124/122/141/117 physical overlap samples (657 vs 605). Restored the existing reservation.
 - Bus 72 overlapped TM33 at 166–168 seconds near (58.6,78.3) on the candidate. A trial crossing guard still reproduced those contacts before the run was interrupted. Investigate approach braking and shared clearance before retrying. No change to the published [desktop and Android packages](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.30).
+
+### 16 December · Bus 72 crossing the UASG bend
+
+- After 548408e, added advance clearance against simulated tram paths at the UASG crossing between road junctions. The initial equal entry and commitment margins still let bus 72 creep into TM33. Separating the margins held it at route distance 42.588 through seconds 166–168 and released it by second 171 in the 175-second seed 5170 replay with experimental short-service dispatch. That dispatch change remains excluded.
+- Reviewed the [staged Chromium crossing](visual/traffic/uasg-bus.jpg). The original isolated replay overlapped at step 58. All 13 arrival offsets passed with the revised guard in tools/test-bus-rail-lane.js. tools/test-traffic.js passed.
+- All five 480-second calendar contact logs matched 0ca1d33 byte for byte (605 physical samples, 390 episodes, 22,709 cleared junctions). The protection addresses a different dispatch timing. Phase 3 remains open for citywide overlaps and the 106.7-second hold.

@@ -1197,3 +1197,27 @@ const held=b.s;
 for(let i=0;i<35;i++)Drivers.__tickOfflineBus(.05,R);
 assert(b.s>held&&b.bay<.01,'coach failed to merge after the queue cleared');
 `)(require('node:assert/strict'));
+
+// Replay thirteen arrival offsets at the unsignalled UASG double-track bend.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();Trams.fit(0,GRID);
+const b=Drivers.buses.find(b=>b.r.id==='72:shape:10mx8qj');
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM33:1:0');
+Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
+Trams.__fleet().splice(0,Trams.__fleet().length,tram);
+for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,18,18.3,18.6]){
+  Object.assign(b,{v:.53,stopProfileSpeed:.53,s:41.5,wait:0,bay:0,dir:1,stop:1,layover:0,retired:false});
+  Object.assign(tram,{dir:1,dwell:0,parked:false,speed:.426,s:start});
+  let held=0;
+  for(let i=0;i<220;i++){
+    tram.s=start+i*.05*.426;
+    const t=Trams.list()[0];
+    Drivers.__tickOfflineBus(.05,{nearPeds:()=>[],networkTrams:[t]});
+    const p=Drivers.placeBus(b);
+    if(b.waitReason==='tram')held++;
+    assert(!Drivers.__vehicleFootprintsOverlap('bus',p,'tram',{...t,ang:Math.atan2(t.dy,t.dx)},.01),'bus 72 struck by TM33 at step '+i);
+  }
+  assert(held>0&&b.s>44,'bus must wait then clear both rails');
+}
+`)(require('node:assert/strict'));
+console.log('Bus 72 yields to TM33 and clears UASG');
