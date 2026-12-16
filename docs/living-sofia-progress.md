@@ -8959,3 +8959,10 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - Five 480 s replays (0, 1, 42, 5170, 8099) sampled each second. All eight physical overlaps on 317182842 cleared. 433 samples vs 439 and 298 episodes vs 303. Car/car 180, car/tram 143, car/bus 110. No sampled transit/transit or off-road contacts. Seed 5170 increased from 102 to 108 contacts. Junction clearances 22,480 vs 22,490. Peak waits unchanged.
 - Rejected a separate full-run TM22 hold at 362916615. Seed 0 peak wait increased to 163 s even with an attempted diversion. Seed 8099 produced 71 contacts with TM56 on the downstream junction approach. Keep the TM22 issue open.
 - Passed test-bus-rail-lane.js, test-botev-through.js and test-tram-curves.js. Curve checks reported 39,576 paired samples and 139,196 steps.
+
+### 16 December · Westbound TM20 and TM22 admission
+
+- [54e77a7](https://github.com/joelmandell/SofiaNights/actions/runs/49711429296) is the baseline. [Staged Chromium comparison](visual/traffic/tm22-westbound.jpg) shows why the sedan must wait before entering the long shared stretch. The parent failed the police dwell fixture.
+- Test oncoming trams only. Preserve the intended turn for brief holds, then try one legal route to the original destination before a fallback diversion. No new junction claim until the next movement check. The regression checks same-direction release and a longer wait with a reachable goal.
+- Five 480 s replays (0, 1, 42, 5170, 8099) sampled each second. No sampled contacts on 362916615. Citywide 420 vs 433 samples and 296 vs 298 episodes. Car/car 182, car/tram 128, car/bus 110. Zero transit/transit and off-road samples. 22,476 vs 22,480 junction clearances. Seed 0 peak wait increased from 96.05 to 104.7 seconds. Overall peak waits unchanged. Phase 3 remains open.
+- Full local test-junction-exit.js passed. Parent CI contracts passed, visual job pending.

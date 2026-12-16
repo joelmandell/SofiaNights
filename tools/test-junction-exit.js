@@ -1643,3 +1643,42 @@ for(const r of Drivers.__busRoutes()){
 }
 assert(checked>=7);
 `)(assert);
+
+// Opposing TM20 and TM22 occupy the long westbound run. A short wait
+// preserves the turn. A longer hold permits a route to the original goal.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=Drivers.fleet.length=0;
+const g=Drivers.__roundTest(),e=g.edges.find(q=>q.sourceWayId==='20309506');
+const next=e.b.out.find(q=>q.sourceWayId==='362916615');
+for(const [kind,x,y,dx,dy,speed,dwellRemaining] of [
+ ['police',24.668,14.974,.97,.24,.426,7.5],
+ ['hatch',16.65,13.01,.973,.23,.414,8]
+]){
+ const body=VehicleGeometry.size(kind).l,line=g.entryStopLine(e,next,body);
+ const car={id:'return',kind,e,next,s:e.len-line,lane:0,off:g.laneOffset(e,0,kind).off,
+  chosen:true,routeEdges:[next],distance:0,stuck:0,v:.5,speed:0,junctions:new Set()};
+ const tram={source:'sim',x,y,dx,dy,speed,stopped:true,dwellRemaining};
+ const scene={networkTrams:[tram],nearPeds:()=>[]};
+ Drivers.fleet.splice(0,Drivers.fleet.length,car);Drivers.__indexVehicles();
+ for(let i=0;i<20;i++)Drivers.update(.05,scene);
+ assert.equal(car.waitReason,'tram',kind+' committed during dwell');
+ assert.equal(car.distance,0);
+ assert.equal(car.junctions.size,0);
+ assert.equal(car.next,next);
+ const p=Drivers.place(car);
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ if(kind==='hatch'){
+  const alternate=e.b.out.find(q=>q.sourceWayId==='362916614');
+  car.goal={x:alternate.b.x,y:alternate.b.y};
+  for(let i=0;i<100&&car.next===next;i++)Drivers.update(.05,scene);
+  assert.equal(car.next?.id,alternate.id);
+  assert.equal(car.routeEdges?.at(-1)?.id,alternate.id);
+  assert.equal(car.junctions.size,0);
+  assert.equal(car.distance,0);
+ }else scene.networkTrams=[{...tram,dx:-dx,dy:-dy}];
+ for(let i=0;i<5;i++)Drivers.update(.05,scene);
+ if(kind==='police')assert(car.distance>0,'same-direction tram held entry');
+ Drivers.__releaseJunction(car);
+}
+`)(assert);

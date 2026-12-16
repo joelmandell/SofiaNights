@@ -2143,12 +2143,13 @@ const Drivers = (() => {
     if(!run||c.e.railPinch===run||c.e.railApproach===run||!R?.networkTrams?.length)return false;
     return tramOnRun(run,R.networkTrams,c.e.len-c.s,Math.max(.1,c.v));
   }
-  function tramOnRun(run,trams,travel,speed){
+  function tramOnRun(run,trams,travel,speed,opposingOnly=false){
     const reach=VehicleGeometry.size('tram').l+.3;
     for(const e of run){
       travel+=e.len;
       const seconds=travel/speed+1;
       for(const t of trams){
+        if(opposingOnly&&t.dx*e.dx+t.dy*e.dy>=-.7)continue;
         const x=t.x-e.a.x,y=t.y-e.a.y;
         const along=x*e.dx+y*e.dy,side=Math.abs(x*e.dy-y*e.dx);
         if(along>=-reach&&along<=e.len+reach&&side<.6)return true;
@@ -3133,6 +3134,7 @@ const Drivers = (() => {
           startParking(c,bay,R);
         }
         if(!c.chosen){
+          c.railRetryEdge=null;
           c.next=nextEdge(c);c.chosen=true;
           avoidVesletsConflict(c,R);
           // Avoid returning immediately through the opposite lane of
@@ -3291,6 +3293,17 @@ const Drivers = (() => {
         }
         if(beforeLine&&room>lineRoom&&lineRoom<c.v*step&&tramMergeBusy(c,R,remain)){
           room=lineRoom;c.waitReason='tram';
+          // Replan once at the line. The next update validates the
+          // alternative against the signal and junction reservations.
+          if(c.stuck>=4&&c.next?.sourceWayId==='362916615'&&
+             !c.junctions?.has(junctionId(e.b))&&c.railRetryEdge!==e){
+            c.railRetryEdge=e;
+            const alt=c.goal&&planCarRoute(c,c.next);
+            if(alt?.length){
+              c.routeEdges=alt;c.next=alt[0];
+              c.turn=Math.sign(e.dx*c.next.dy-e.dy*c.next.dx);
+            }else divertFromRail(c);
+          }
         }
         if(beforeLine&&room>lineRoom&&lineRoom<c.v*step&&railCorridorBusy(c,R)){
           room=lineRoom;c.waitReason='tram';
@@ -4898,6 +4911,11 @@ const Drivers = (() => {
     return distance;
   }
   function tramMergeBusy(c,R,remain){
+    // West of Maria Luiza the long one-way stretch has no passing
+    // space for oncoming TM20/22. Same-direction cars can follow.
+    if(c.next?.sourceWayId==='362916615'&&R?.networkTrams?.length)
+      return tramOnRun([c.next],R.networkTrams,remain+VehicleGeometry.size(c.kind).l,c.v,true);
+
     // Westbound traffic leaves the turnback into opposing tram tracks.
     // Wait at the switch until the rear can clear the entire shared run.
     if(c.next?.sourceWayId==='288281160'&&c.next.dx<0&&R?.networkTrams?.length)
