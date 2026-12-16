@@ -1,0 +1,63 @@
+name: Gameplay showcase
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase3/living-traffic]
+    paths:
+      - .github/workflows/gameplay-showcase.yml
+      - tools/record-gameplay.py
+permissions:
+  contents: write
+concurrency:
+  group: gameplay-showcase-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  record:
+    if: github.ref == 'refs/heads/phase3/living-traffic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - run: python tools/record-gameplay.py
+      - name: Encode and validate video
+        run: |
+          mkdir -p docs/gameplay
+          ffmpeg -y -i dist/gameplay/gameplay.webm -an -c:v libx264 -preset fast -crf 24 -pix_fmt yuv420p -movflags +faststart docs/gameplay/phase3.mp4
+          cp dist/gameplay/poster.png docs/gameplay/poster.png
+          ffprobe -v error -show_entries format=duration,size -of json docs/gameplay/phase3.mp4
+          test "$(stat -c%s docs/gameplay/phase3.mp4)" -lt 50000000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gameplay-showcase
+          path: docs/gameplay/
+      - name: Publish recording and README link
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          s = p.read_text()
+          start = "<!-- gameplay-showcase:start -->"
+          end = "<!-- gameplay-showcase:end -->"
+          block = start + "\n## Gameplay video\n\n[![Watch the Phase 3 gameplay showcase](docs/gameplay/poster.png)](docs/gameplay/phase3.mp4)\n\n[Watch or download the MP4](docs/gameplay/phase3.mp4). Actual offline Chromium gameplay from the Phase 3 branch; scripted camera and walking inputs, no audio. Not an Android performance benchmark.\n" + end + "\n\n"
+          if start in s:
+              a = s.index(start)
+              b = s.index(end, a) + len(end)
+              s = s[:a] + block + s[b:].lstrip("\n")
+          else:
+              s = s.replace("## About\n", block + "## About\n", 1)
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md docs/gameplay/
+          git diff --cached --quiet && exit 0
+          git commit -m "docs: publish recorded Phase 3 gameplay"
+          git push origin HEAD:phase3/living-traffic
