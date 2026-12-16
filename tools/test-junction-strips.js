@@ -726,3 +726,25 @@ for(const run of ['TM28:0:0','TM51:reverse','TM32:0:0','TM30:1:0','TM33:0:0']){
  Drivers.__moveIndexedVehicle(car,kind,p);
 }
 `)(assert)
+
+// A semi following a van around Rakovski onto Dondukov reaches the
+// van's rotated rear before exhausting the arc-length following gap.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({rearBlocksTurn,')+`
+Drivers.build();
+const g=Drivers.__roundTest(),a=g.edges.find(e=>e.id==='osm:670304475:segment:0:reverse');
+const b=a.b.out.find(e=>e.sourceWayId==='404864480');
+const c={kind:'semi',e:a,next:b,lane:0,off:g.laneOffset(a,0,'semi').off};
+const q={kind:'van',e:b,prev:a,lane:0,off:g.laneOffset(b,0,'van').off,
+ prevOff:g.laneOffset(a,0,'van').off,s:.082};
+let blocked=false;
+for(c.s=a.len-1;c.s<a.len-.61;c.s+=.02){
+ const p=Drivers.place(c);
+ if(g.rearBlocksTurn(c,p,.02,[q])){
+  blocked=true;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,q.kind,Drivers.place(q)));
+  assert(!g.rearBlocksTurn(c,p,.02,[{...q,s:1.2}]));
+  break;
+ }
+}
+assert(blocked,'following semi must yield to the turning van');
+`)(assert);

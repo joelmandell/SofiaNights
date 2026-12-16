@@ -2039,6 +2039,25 @@ const Drivers = (() => {
   function sharesStrip(kind,lane,off,q){
     return lane===q.lane||Math.abs(off-q.off)<=VehicleGeometry.size(kind).w+VehicleGeometry.size(q.kind).w+.006;
   }
+  // The arc length around a turn can overstate physical separation.
+  // Inspect the current and receiving edges using the leader's latest
+  // pose. Never trap a pair that already overlaps at the start of a step.
+  function rearBlocksTurn(c,pose,advance,leaders){
+    let projected;
+    const remain=c.e.len-c.s;
+    for(const leader of leaders){
+      if(leader===c)continue;
+      if(leader.e===c.e){
+        if(leader.s<c.s||leader.s-c.s>1.1)continue;
+      }else if(leader.s>1.1-remain)continue;
+      const rear=place(leader);
+      if((rear.x-pose.x)*Math.cos(pose.ang)+(rear.y-pose.y)*Math.sin(pose.ang)<=0)continue;
+      projected??=place({...c,s:Math.min(c.e.len,c.s+advance)});
+      if(vehicleFootprintsOverlap(c.kind,projected,leader.kind,rear,.012)&&
+         !vehicleFootprintsOverlap(c.kind,pose,leader.kind,rear,.012))return true;
+    }
+    return false;
+  }
   // Centreline distance overstates separation around the inside of
   // a bend. Project both lane offsets onto the bisector and bound the
   // rotating bodies by their corner radii. Limit this to uninterrupted
@@ -3690,6 +3709,10 @@ const Drivers = (() => {
               advance=0;c.waitReason='junction';c.braking=true;
             }
           }
+        }
+        if(advance>0&&c.next&&(rearBlocksTurn(c,pose,advance,byEdge.get(e))||
+            remain<1.1&&rearBlocksTurn(c,pose,advance,byEdge.get(c.next)||[]))){
+          advance=0;c.waitReason='queue';c.braking=true;
         }
         const beforeTrain=advance,trainSafe=tramClearance(c.kind,pose,advance,R,d=>place({...c,s:Math.min(e.len,c.s+d)}));
         if(trainSafe<advance){advance=trainSafe;c.waitReason='tram';c.braking=true;}
