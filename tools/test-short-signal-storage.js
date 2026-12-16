@@ -71,3 +71,62 @@ for(const kind of ['hatch','taxi','police','van','sedan','semi']){
  Drivers.__releaseJunction(c);
 }
 `)(assert);
+
+// A narrow approach can end inside the outer lane of a much wider road.
+// Compare the queue with actual cross traffic, including long trucks.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),c=Drivers.fleet[0];
+Drivers.fleet.splice(1);
+let checks=0,staged=0;
+for(const id of ['69975256','1190019663','1264454169','1315643035']){
+ const a=g.edges.find(e=>e.sourceWayId===id&&e.b.signal);
+ const prev=a.a.incoming.find(e=>e!==a.twin);
+ const next=a.b.out.find(e=>e.dx*a.dx+e.dy*a.dy>.8)||a.b.out.find(e=>e.dx*a.dx+e.dy*a.dy>0);
+ assert(prev&&next);
+ const sweep=[];
+ for(const r of Drivers.__busRoutes())for(const ev of Drivers.__busJunctionEvents(r)){
+  if(ev.node.x!==a.b.x||ev.node.y!==a.b.y||Math.abs(ev.dx*a.dx+ev.dy*a.dy)>.8)continue;
+  for(let i=-100;i<=100;i++)sweep.push([r.kind,Drivers.placeBus({r,kind:r.kind,s:ev.s+i*.01,bay:0,dir:1})]);
+ }
+ assert(sweep.length>0);
+ for(const e of a.b.incoming)for(const b of a.b.out){
+  if(Math.abs(e.dx*a.dx+e.dy*a.dy)>.8||e.dx*b.dx+e.dy*b.dy<.85)continue;
+  for(const kind of ['semi','van'])for(let lane=0;lane<e.lanes;lane++){
+   const from=g.laneOffset(e,lane,kind),to=g.laneOffset(b,lane,kind);
+   for(let i=-90;i<=90;i++)sweep.push([kind,Drivers.place(i<0?
+    {kind,e,next:b,s:e.len+i*.01,lane,off:from.off}:
+    {kind,e:b,prev:e,prevOff:from.off,lane:to.idx,off:to.off,s:i*.01})]);
+  }
+ }
+ for(const kind of ['hatch','sedan','taxi','police','van']){
+  const body=VehicleGeometry.size(kind).l,line=g.entryStopLine(a,next,body);
+  const upstream=line>a.len;
+  if(upstream)staged++;
+  const e=upstream?prev:a;
+  const target=e.len-(upstream?line-a.len:line);
+  assert(target>0);
+  Object.assign(c,{e,kind,next:upstream?a:next,s:Math.max(0,target-.4),v:.64,speed:.45,prev:null,
+   lane:0,off:g.laneOffset(e,0,kind).off,chosen:true,routeEdges:upstream?[a,next]:[next],goal:next.b});
+  Drivers.__indexVehicles();
+  let red=0;
+  while(!Drivers.phase(a.b.signal,a.dx,a.dy,red).red)red+=.1;
+  const tick=vt=>Drivers.update(.05,{g:{vt},nearPeds:()=>[],networkTrams:[]});
+  for(let i=0;i<45;i++)tick(red);
+  assert(c.e===e&&Math.abs(c.s-target)<1e-5&&c.waitReason==='signal',id+' '+kind+' missed line '+c.s+' vs '+target);
+  const p=Drivers.place(c);
+  assert(Drivers.__roadClear(kind,p.x,p.y,p.ang));
+  for(const [k,q] of sweep){
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.01),id+' '+kind+' clips '+k);
+   checks++;
+  }
+  for(let i=0;i<480&&c.e!==next;i++)tick(red+i*.05);
+  assert(c.e===next&&!c.retiring,id+' failed to leave on green');
+  Drivers.__releaseJunction(c);
+ }
+}
+assert(staged>0);
+console.log('Gurko and Oborishte cross traffic cleared',{checks,staged});
+`)(assert);

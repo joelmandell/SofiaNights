@@ -515,7 +515,20 @@ const Drivers = (() => {
   const STEFANO_SETBACK=1.12;
   const stefanoSignal=node=>node?.x===80.36&&node.y===31.73;
   const vladayskaTurn=(e,next)=>e.sourceWayId==='1054414078'&&next?.sourceWayId==='22878513';
+  // Narrow two-way feeders need to clear the full diagonal sweep of
+  // both directions of the boulevard, including its outer coach lane.
+  function boulevardGap(e){
+    if(e.one||e.lanes!==1||!e.b.signal||e.b.incoming.length!==4)return 0;
+    let width=0;
+    for(const arm of e.b.incoming){
+      const sine=Math.abs(e.dx*arm.dy-e.dy*arm.dx);
+      if(arm.lanes>=2&&sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
+    }
+    return width?width+GAP:0;
+  }
   function entryStopLine(e,next,body){
+    const gap=boulevardGap(e);
+    if(gap)return body+gap;
     // Leave room for northbound buses crossing the Bulgaria approach.
     if(e.sourceWayId==='280653317')return body+.44;
     // The reversing tram sweeps both lanes on Marko Balabanov.
@@ -806,7 +819,7 @@ const Drivers = (() => {
     // southbound trolleybus sweep. Reserve the signal before entering.
     const dondukovSignal=link.sourceWayId==='951273141';
     const storage=link.lanes===1?2*body:body;
-    const stub=(dondukovSignal||link.len<storage+.045)&&!e.b.junction&&!e.b.signal&&
+    const stub=(dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
     if(!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
@@ -2000,7 +2013,7 @@ const Drivers = (() => {
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
     // Keep the Tsar Osvoboditel fork clear of both Dondukov approaches.
     // The two lanes diverge gradually from the opposing stop line.
-    if(e.sourceWayId==='157756008')return {idx,off:.075+idx*.15};
+    if(e.sourceWayId==='157756008')return {idx,off:.075+idx*.184};
     const half=StreetGeometry.width(e.road)/2;
     // The opposing carriageways converge beside trolleybus 8. Keep
     // both directions right of the shared centre through the fork.
@@ -2550,7 +2563,7 @@ const Drivers = (() => {
         // Never seed a car inside a roundabout yield zone. It would
         // obstruct the very circulating vehicle it needs to wait for.
         const ring=q.b.out.find(out=>out.round);
-        const end=ring?q.len-entryStopLine(q,ring,body):q.len;
+        const end=ring||boulevardGap(q)?q.len-entryStopLine(q,ring,body):q.len;
         if(pos>end)continue;
         // A neighbouring lane on this road preserves the intended route.
         const first=l.idx,radius=Math.hypot(body,VehicleGeometry.size(kind).w)+.02;
