@@ -128,11 +128,17 @@ const UI = {
     chip.hidden = false;
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
-    const label=live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):st.held?T('transit_held'):stale?T('trams_stale'):T('trams_sim');
-    const count=Trams.list().length+Drivers.visibleBuses.length;
+    const trams=Trams.list().length,road=Drivers.visibleBuses;
+    const count=trams+road.length;
+    const label=!count?T('transit_empty'):live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):st.held?T('transit_held'):stale?T('trams_stale'):T('trams_sim');
+    const trolley=road.filter(v=>v.kind==='trolleybus').length;
+    const modes=T('transit_fleet',{trams,buses:road.length-trolley,trolley});
+    const age=(live||stale||st.held)&&st.feedAt?
+      ', '+T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):'';
     const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
     if(chip.innerHTML!==html)chip.innerHTML=html;
-    chip.setAttribute('aria-label',label+' '+count+(st.held?', '+T('transit_held_note',{n:st.held}):''));
+    chip.title=modes+age;
+    chip.setAttribute('aria-label',label+' '+count+', '+chip.title+(st.held?', '+T('transit_held_note',{n:st.held}):''));
   },
 
   openCitizenActivity() {
@@ -196,24 +202,28 @@ const UI = {
     }).join('');
     const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
       this.r.screenToWorld(this.r.w/2,this.r.h/2));
-    const here=Trams.nextAt(focus.x,focus.y,60);
+    const trams=Trams.list().length,road=Drivers.visibleBuses;
+    const empty=!trams&&!road.length;
+    const trolley=road.filter(v=>v.kind==='trolleybus').length;
+    const totals=empty?'':`<div class="m-sub">${T('transit_fleet',{trams,buses:road.length-trolley,trolley})}</div>`;
+    const here=empty?null:Trams.nextAt(focus.x,focus.y,60);
     const eta = here ? here.eta.map(transitEtaRow).join('') : '';
     const stopName=name=>String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const platform=(mode,result,rows)=>result?
       `<section class="transit-platform"><h3>${T('transit_'+mode)} · ${stopName(result.stop.n)}</h3>${rows||T('transit_no_arrivals')}${transitStopDetails(mode,result.stop,this.r.peds,Drivers.buses)}</section>`:'';
-    const arrivals=platform('tram',here,eta)+['bus','trolleybus'].map(kind=>{
+    const arrivals=empty?'':platform('tram',here,eta)+['bus','trolleybus'].map(kind=>{
       const result=Drivers.roadArrivals(focus.x,focus.y,kind);
       return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
     }).join('');
     const feedAge=st.feedAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):T('transit_unknown_age');
-    const head=(live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:st.held?'':`<div class="wx-status">${T('trams_sim_note')}</div>`)+
+    const head=(empty?`<div class="wx-status">${T('transit_empty_note')}</div>`:live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:st.held?'':`<div class="wx-status">${T('trams_sim_note')}</div>`)+
       (st.held?`<div class="m-sub">${T('transit_held_note',{n:st.held})}</div>`:'')+
       (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
     const toggle=Sofia3D.firstPerson?'':`<button class="traffic-toggle" aria-pressed="${!!this.showTraffic}">${T(this.showTraffic?'traffic_hide':'traffic_show')}</button>`;
     const closeTransit=this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
-      body: `<button class="act primary city-open">${T("city_map")} ↗</button>` + head + trafficSummary(Drivers.trafficSnapshot()) + toggle + arrivals +
+      body: `<button class="act primary city-open">${T("city_map")} ↗</button>` + head + totals + trafficSummary(Drivers.trafficSnapshot()) + toggle + arrivals +
         `<div style="margin-top:8px">${lines}</div>` +
         `<div class="tram-attr">${st.attrib}</div>`,
       actions: [

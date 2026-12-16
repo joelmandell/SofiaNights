@@ -96,3 +96,20 @@ assert(points.length===2&&points[0].x===focus.x&&points[0].height===VehicleGeome
 points[0].x+=20;
 assert(Drivers.place(car).x===area.x&&JSON.stringify(before)===JSON.stringify(Drivers.fleet.map(c=>[c.s,c.waitReason,c.stuck])),'overlay mutated traffic');
 `)(assert);
+
+// An empty fleet may still have mapped routes. Never advertise
+// simulated arrivals just because the station index is populated.
+const open=ui.match(/  openTrams\(\) \{([\s\S]*?)\n  \},/)[1];
+for(const lang of ['en','bg']){
+ const ctx=vm.createContext({navigator:{language:lang}});
+ vm.runInContext(i18n+`\nLANG='${lang}';globalThis.t=T;`,ctx);
+ const panel=vm.runInNewContext(`(function(){${open}})`,{
+  T:ctx.t,SofiaLive:{status:()=>({source:'sim',attrib:'fixture'})},
+  Trams:{routes:[],list:()=>[]},Drivers:{visibleBuses:[],trafficSnapshot:()=>({})},
+  Sofia3D:{walkPose:{x:1,y:2}},trafficSummary:()=>'',document:{querySelector:()=>null}
+ });
+ let html;
+ panel.call({modal:m=>{html=m.body;}});
+ assert(html.includes(ctx.t('transit_empty_note'))&&!html.includes('transit-platform')&&
+   !html.includes(ctx.t('trams_sim_note')),'empty fleet advertised service');
+}

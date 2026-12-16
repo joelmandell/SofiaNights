@@ -84,3 +84,29 @@ assert.equal(eta().seconds,null,'weak heading');
 row.etaBearing=270;
 assert.equal(eta(),undefined,'heading away from stop');
 `)(assert);
+
+// A shared inbound track may give an ETA without identifying the exit.
+new Function('assert',`
+const window={},document={};
+const TRAM_STOPS=['West','Centre','East'].map((n,i)=>({n,nums:['P'],x:15+10*i,y:20}));
+const TRAM_ROUTES=[{num:'P',id:'TMP',paths:[[[10,20],[40,20]]],stops:TRAM_STOPS}];
+const TRAM_RAILS=[];
+`+modules+`
+Trams.fit(0,96);
+const row={kind:'tram',source:'live',num:'P',x:20,y:20,etaBearing:90,speed:5,observedAt:Date.now()};
+SofiaLive.list=()=>[row];
+const eta=()=>Trams.nextAt(25,20,.1).eta.find(e=>e.live);
+const path=Trams.routes[0].paths[0];
+assert.equal(eta().nextStop,'East');
+const other={...path,stops:path.stops.map(st=>st.n==='East'?{...st,n:'Other'}:st)};
+Trams.routes[0].paths.push(other);
+assert(eta().seconds>0);
+assert.equal(eta().nextStop,null,'ambiguous exit advertised');
+Trams.routes[0].paths.pop();
+row.x=30;row.etaBearing=270;
+assert.equal(eta().nextStop,'West');
+path.serviceStart=10;
+assert.equal(eta().nextStop,null,'exit beyond service boundary');
+row.transitionBlocked=true;
+assert.equal(eta().nextStop,null);
+`)(assert);

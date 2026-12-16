@@ -988,7 +988,14 @@ const Trams = (() => {
         if(marker.ambiguous||marker.d>=2.2)return null;
         const along=(marker.s-car.s)*dir;
         const stops=path.stops.filter(s=>(s.s-car.s)*dir>0&&(marker.s-s.s)*dir>0).length;
-        matches.push({along,stops,d:car.d,dot:car.dot});
+        // A projected marker is enough to estimate distance. Only name
+        // the onward platform when this run actually serves both stops.
+        const platforms=path.stops.filter(s=>s.n===stop.n&&Math.hypot(s.x-stop.x,s.y-stop.y)<.36);
+        const here=platforms.length===1?platforms[0]:null;
+        const next=here&&path.stops[path.stops.indexOf(here)+dir];
+        const served=s=>s.s>=(path.serviceStart??path.startS??0)&&s.s<=(path.endS??path.len);
+        const nextStop=next&&served(here)&&served(next)&&(next.s-here.s)*dir>0?next.n:null;
+        matches.push({along,stops,d:car.d,dot:car.dot,nextStop});
       }
     }
     // An exact position and tangent distinguish diverging tracks at
@@ -1001,6 +1008,8 @@ const Trams = (() => {
     const first=candidates[0];
     if(!first||candidates.some(m=>(m.along<0)!==(first.along<0)||
       first.along-m.along>.16||first.stops!==m.stops))return null;
+    // Agreement on arrival time does not imply agreement after a fork.
+    if(matches.some(m=>m.nextStop!==first.nextStop))first.nextStop=null;
     return first;
   }
 
@@ -1025,7 +1034,7 @@ const Trams = (() => {
         if(approach&&approach.along<0)continue;
         const seconds=approach&&typeof SofiaLive!=='undefined'?
           SofiaLive.conservativeEta(approach.along,tr,approach.stops):null;
-        eta.push({num:tr.num,nextStop:null,seconds,live:tr.source==='live',
+        eta.push({num:tr.num,nextStop:tr.source==='live'&&Number.isFinite(seconds)?approach.nextStop:null,seconds,live:tr.source==='live',
           stale:tr.source==='stale',uncertain:!approach,observedAt:tr.observedAt});
         continue;
       }
