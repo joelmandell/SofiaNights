@@ -2762,3 +2762,24 @@ Run `node tools/audit-traffic-network.js` and inspect
 tests possible road routing. Scheduled runs follow bundled shapes and
 require a separate continuity check. All 40,469 shape samples had a
 directional road match, which alone cannot establish connected turns.
+
+### Directed continuity of scheduled road runs
+
+The audit carries every viable directed edge forward between consecutive
+shape samples. It allows legal intermediate turns within the sampled
+distance plus projection error at both ends. If all alternatives fail,
+it records a gap and restarts matching at that sample. This diagnostic
+does not change vehicle routes or establish swept body clearance.
+
+The 40,469 individually matched samples contain 14 disconnected transitions
+across 13 runs. Five occur on lines 72, 76, 204, 304 and 604, two on
+opposite directions of 9 and one on N3. The regenerated five-junction
+candidate in dist/q82/allroads.js resolves those eight in this audit.
+It still has the replay contact regression documented above.
+
+The remaining six trolleybus runs (1, 2, 5, 7, 8 and 9) switch from
+157725694 to 544840016 near (15.32,78.05). The first edge ends
+at (15.10,77.84) with a forward connection to 946378368. The second
+starts at (10.84,73.42). The close parallel alignments require source
+review before any change to the graph. The regression test rejects new
+gaps and counts the remaining known cases explicitly.

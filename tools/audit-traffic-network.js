@@ -92,7 +92,31 @@ for (const edge of graph) {
     buckets.get(key).push(edge);
   }
 }
-function nearestRoad(x, y, dx, dy) {
+// Retain every possible predecessor at ambiguous junctions. Between
+// samples permit short intermediate edges only within the sample gap
+// plus endpoint projection tolerance. Never jump between crossing ways.
+const {allowed,legalTurn}=Drivers.__roundTest();
+function connected(prev, next, kind, budget) {
+  if(prev.edge===next.edge)return next.s>=prev.s-1e-6&&next.s-prev.s<=budget;
+  const left=budget-(prev.edge.len-prev.s)-next.s;
+  if(left<0)return false;
+  const best=new Map([[prev.edge,0]]);
+  const queue=[prev.edge];
+  for(const e of queue){
+    for(const q of e.b.out){
+      if(!legalTurn(e,q,kind))continue;
+      if(q===next.edge)return true;
+      const d=best.get(e)+q.len;
+      if(d<=left&&d<(best.get(q)??Infinity)){
+        best.set(q,d);
+        queue.push(q);
+      }
+    }
+  }
+  return false;
+}
+const gaps=[];
+function nearestRoad(x, y, dx, dy, kind, options) {
   const candidates = buckets.get(Math.floor(x) + ',' + Math.floor(y)) || [];
   let best = null, legalMatch = null;
   for (const edge of candidates) {
@@ -104,6 +128,7 @@ function nearestRoad(x, y, dx, dy) {
     const directionDot = edge.dx * dx + edge.dy * dy;
     const directed = edge.one || edge.round ? directionDot > .35 : Math.abs(directionDot) > .35;
     const clearance = Math.min(.22, StreetGeometry.width(edge.road) / 2);
+    if(distance<clearance&&directionDot>.35&&allowed(edge,kind))options.push({edge,s:t*edge.len,distance});
     if (distance < clearance && directed && (!legalMatch || distance < legalMatch.distance)) {
       legalMatch = { edge, distance, directionDot };
     }
@@ -121,6 +146,7 @@ const wrongWayExamples = [];
 let samplesWithoutDirectionalMatch = 0;
 const missingDirectionalExamples = [];
 for (const route of routes) {
+  let previous=null, previousStep=0;
   let samples = 0, within = 0, routeMaxOffset = 0, routeOffsetSum = 0;
   const routeComponents = new Map();
   for (let i = 1; i < route.pts.length; i++) {
@@ -131,7 +157,15 @@ for (const route of routes) {
     for (let j = 0; j < count; j++) {
       const t = (j + .5) / count;
       const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
-      const match = nearestRoad(x, y, dx, dy);
+      const options=[],step=length/count;
+      const match = nearestRoad(x,y,dx,dy,route.kind,options);
+      const viable=previous?.length?options.filter(q=>previous.some(p=>
+        connected(p,q,route.kind,(step+previousStep)/2+p.distance+q.distance+1e-6))):options;
+      if(!viable.length)gaps.push({run:route.id,kind:route.kind,sample:samples,x,y,
+        from:previous?.map(p=>p.edge.id)||[],to:options.map(p=>p.edge.id)});
+      // Restart after a gap to expose independent failures downstream.
+      previous=viable.length?viable:options;
+      previousStep=step;
       samples++;
       if (!match) continue;
       const root = find(match.edge.a.id);
@@ -337,6 +371,7 @@ return {
     }, {})
   },
   busRoutes: {
+    continuity:{runsWithGaps:new Set(gaps.map(g=>g.run)).size,gaps},
     runs: routes.length,
     samples: routeSamples,
     withinRoadTolerance: String(withinRoadTolerance) + '/' + routeSamples,
