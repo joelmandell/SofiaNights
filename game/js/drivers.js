@@ -4947,7 +4947,9 @@ const Drivers = (() => {
     const center=(span-approach)/2;
     const strip={x:link.a.x+link.dx*center-link.dy*offset,y:link.a.y+link.dy*center+link.dx*offset,
       ang:Math.atan2(link.dy,link.dx),halfLength:body+(span+approach)/2,halfWidth:dim.w,pad:.06};
-    return tramSweepsStrip(R,strip,seconds,botev,bend&&e.sharedTrack?c.id:null)?Math.max(0,gap):room;
+    // TM51 starts nearly parallel to Botev. Its cab sweeps the
+    // lane before its heading meets the crossing-angle threshold.
+    return tramSweepsStrip(R,strip,seconds,false,bend&&e.sharedTrack?c.id:null)?Math.max(0,gap):room;
   }
   function tramSweepsStrip(R,strip,seconds,crossingOnly=false,leaderId=null){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};

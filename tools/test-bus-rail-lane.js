@@ -1269,3 +1269,23 @@ for(let i=0;i<=500;i++){
  prior=p;
 }
 `)(require('node:assert/strict'));
+// TM51 approaches almost parallel, then its cab swings into the lane.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({railCurveRoom,')+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='317182842'&&e.sourceSegment===0);
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM51:0:0');
+tr.dir=-1;tr.s=16.8;tr.dwell=0;
+const t=Trams.list().find(t=>t.id===tr.id);
+assert(t.dy<-.9&&Math.hypot(t.x-6.40,t.y-30.32)<.03);
+for(const kind of ['taxi','van','hatch','sedan','police']){
+ const c={kind,e,next:e.b.out[0],s:.45,lane:0,off:g.laneOffset(e,0,kind).off,v:.55};
+ const gap=g.railCurveRoom(c,{networkTrams:[t]},Infinity);
+ assert(gap>0&&Number.isFinite(gap),kind+' failed to yield to TM51');
+ c.s+=gap;
+ const p=Drivers.place(c);
+ for(const q of Trams.departureSweep(t,7))
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.02),kind+' waiting on TM51');
+ assert(g.railCurveRoom(c,{networkTrams:[t]},Infinity)<1e-6);
+ assert.equal(g.railCurveRoom(c,{networkTrams:[]},Infinity),Infinity);
+}
+`)(require('node:assert/strict'));
