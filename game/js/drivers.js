@@ -1629,6 +1629,14 @@ const Drivers = (() => {
       // moving, following and unverified trams.
       if(movement?.parallelSweep&&tram.source==='sim'&&tram.clearanceBlocked&&tram.dy<-.98&&tram.x>6.4&&tram.y>31&&tram.y<31.2&&
          !boxesOverlap(movement.parallelSweep,movement.parallelSweep,pose,shape))continue;
+      // The trailing tram is already yielding to this car. The
+      // approach strip extends back past its current rear bumper.
+      if(movement?.railLeader&&tram.source==='sim'&&tram.clearanceBlocked&&tram.yieldingTo===movement.railLeader.id){
+        const car=movement.railLeader,p=place(car);
+        const along=(p.x-tram.x)*tram.dx+(p.y-tram.y)*tram.dy;
+        if(along>tramSize.l+VehicleGeometry.size(car.kind).l+.06&&
+           car.e.dx*tram.dx+car.e.dy*tram.dy>.98&&car.next.dx*tram.dx+car.next.dy*tram.dy>0)continue;
+      }
       if(lead){
         pose.x+=tram.dx*lead/2;pose.y+=tram.dy*lead/2;
         shape.halfLength+=lead/2;
@@ -2031,6 +2039,13 @@ const Drivers = (() => {
     // attempted advance until the car clears. Never mutate cached strips.
     if(actor.e?.sourceWayId==='280990334'&&actor.next?.sourceWayId==='280990332'&&actor.stuck>=SIGNAL_CYCLE){
       movement={...movement,railTurn:true,evlogiThrough:true};
+    }
+    if(actor.id&&((actor.e?.sourceWayId==='603512959'&&actor.next?.sourceWayId==='603512962')||
+       (actor.e?.sourceWayId==='672925846'&&actor.next?.sourceWayId==='288281161'))&&
+       R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.yieldingTo===actor.id)){
+      // Share this reservation with the tram controller only while
+      // the follower is held. Keep cached lane strips immutable.
+      movement={...movement,railLeader:actor,railTurn:true};
     }
     // The outer lane merges back toward the through lane. A car already
     // at its line must clear before a bus can claim the shared exit.
@@ -5558,7 +5573,10 @@ const Drivers = (() => {
         // TM30 follows the queue past Pencho Slaveykov even on the
         // short segment immediately beyond the two signals.
         const pencho=e.sourceWayId==='157694430'||e.sourceWayId==='1005303927';
-        if(!median&&!shared&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
+        // A tram following the Evlogi turn reaches the tail of the
+        // signal queue on the short Dragan Tsankov median.
+        const tsankov=e.sourceWayId==='603512959'&&e.direction==='forward';
+        if(!median&&!shared&&!tsankov&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
         const gap=dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);
