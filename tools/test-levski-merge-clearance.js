@@ -85,3 +85,52 @@ Drivers.__releaseJunction(b);
 Drivers.buses.length=0;Drivers.__indexVehicles();
 assert.equal(room(),1.5,'TM58 must be able to resume');
 `)(assert);
+// Route 94 changes paths on the TM58 crossing. A tram arriving after
+// the layover must wait until the bus's rear clears the track.
+new Function('assert',prefix+code.replace('__busRoutes:', 'startPendingReturn,returnPoseAvailable,__busRoutes:')+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const r=Drivers.__busRoutes().find(r=>r.id==='94:shape:2yp6hu');
+const b=Drivers.buses.find(b=>b.r===r);
+Drivers.fleet.length=Drivers.buses.length=0;
+Drivers.__indexVehicles();
+const back=r.returnPath;
+const event=Drivers.__busJunctionEvents(back).find(e=>e.node.x===50.97&&e.node.y===70.1&&e.s>60);
+Object.assign(b,{r:back,s:event.s-.85,distance:0,dir:1,v:.4,bay:0});
+const m=Drivers.__vehicleMovement(b,event.node,event);
+assert(m.railTurn);
+assert(Drivers.__claimJunction(b,event.node,.85+VehicleGeometry.size(b.kind).l+.22,m));
+b.distance=back.len-b.s;
+b.s=back.len;
+b.pendingReturn=r;
+assert(Drivers.returnPoseAvailable(b,null));
+Drivers.startPendingReturn(b);
+assert.equal(b.r,r);
+const ang=-2.2858880057566493;
+const at=s=>({x:51.73537123697176+s*Math.cos(ang),y:70.3261580973401+s*Math.sin(ang),ang});
+const room=()=>Drivers.tramCrossingRoom(at(-1.5),1.5,d=>at(d-1.5));
+const start=b.distance;
+b.s=.361253433568466;b.distance=start+b.s;
+assert(Drivers.__junctionHeld(b,event.node));
+assert(room()<1.5);
+// Sweep both tracks at the clearance boundary. A release at
+// .56 tiles on departure still leaves the rear within the .06 margin.
+const path=Trams.routes.find(r=>r.id==='TM58').paths[1];
+const poses=[];
+for(const dir of [-1,1])for(let i=0;i<path.len*100;i++){
+ const q=Trams.__pointAt(path,i*.01,dir);
+ if(Math.hypot(q.x-51.61,q.y-70.18)<2)poses.push({...q,ang:Math.atan2(q.dy,q.dx)});
+}
+function touches(s){
+ const p=Drivers.placeBus({...b,s});
+ return poses.some(q=>VehicleGeometry.vehicleFootprintsOverlap('bus',p,'tram',q,.06));
+}
+assert(touches(.56));
+for(let i=56;i<=80;i++){
+ b.s=i/100;b.distance=start+b.s;
+ if(touches(b.s))assert(Drivers.__junctionHeld(b,event.node));
+ else if(!Drivers.__junctionHeld(b,event.node))assert.equal(room(),1.5);
+}
+assert(!Drivers.__junctionHeld(b,event.node));
+assert.equal(room(),1.5);
+`)(assert);

@@ -1300,7 +1300,12 @@ const Drivers = (() => {
       // At the Levski terminal the returning coach still spans the
       // TM58 crossing during layover and the change of direction.
       if(path.networkReturn&&!path.throughReturn&&event.sig&&event.s+dim.l+.22>path.len&&
-         node.x===50.97&&node.y===70.1)movement.railTurn=true;
+         node.x===50.97&&node.y===70.1){
+          movement.railTurn=true;
+          // The departing coach still intersects the padded TM58
+          // sweep at .58 tiles. Measure release from the new path.
+          movement.returnClearance=dim.l+.28;
+        }
       // A stopped tram beside a crossing can lie within the broad turning
       // radius while clearing every possible coach pose. Bound the axle
       // chord between successive axle/vertex crossings. The chord varies
@@ -4960,7 +4965,12 @@ const Drivers = (() => {
     // The destination reservation is acquired before this transition. Drop
     // stale terminal claims only after that succeeds; otherwise a bus can
     // hold an abandoned crossing for the rest of the route.
-    for(const id of [...(bus.junctions||[])])if(id!==keepId)releaseJunction(bus,id);
+    for(const id of [...(bus.junctions||[])]){
+      const claim=activeJunction(id);
+      if(claim?.actor===bus&&claim.movement?.returnClearance&&bus.r.returnPath===bus.pendingReturn){
+        claim.clearAt=(bus.distance||0)+claim.movement.returnClearance;
+      }else if(id!==keepId)releaseJunction(bus,id);
+    }
     bus.r=bus.pendingReturn;bus.pendingReturn=null;bus.s=0;bus.wait=0;bus.stop=-1;
     bus.retired=false;bus.transitionBlocked=false;bus.fadeInRemaining=BUS_EXIT_FADE_SECONDS;
     bus.terminalHold=false;bus.bay=0;bus.dispatchWait=0;
