@@ -5517,7 +5517,11 @@ const Drivers = (() => {
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
         // approach. The footprint sweep excludes adjacent traffic.
-        if(!e||(!median&&(alignment<.98||
+        // The diagonal Pirotska feeder shares the bend with TM22
+        // and TM56. Include their changing heading while following
+        // the queue, then test each swept footprint as on straight track.
+        const feeder=e?.sourceWayId==='672971956';
+        if(!e||(!median&&(alignment<(feeder ? .82 : .98)||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)))continue;
         const shared=e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
         // TM33 shares the inner Botev lane with through traffic.
@@ -5525,7 +5529,7 @@ const Drivers = (() => {
         // behind the short signal approach so its leader can depart.
         const dondukov=e.sourceWayId==='672180402'||e.sourceWayId==='546580466'||
           e.sourceWayId==='951273141'||e.sourceWayId==='1429173845';
-        const pirotska=e.sourceWayId==='672925846'||pirotskaApproach(e,q.actor.next);
+        const pirotska=feeder||e.sourceWayId==='672925846'||pirotskaApproach(e,q.actor.next);
         // TM30 follows the queue past Pencho Slaveykov even on the
         // short segment immediately beyond the two signals.
         const pencho=e.sourceWayId==='157694430'||e.sourceWayId==='1005303927';
