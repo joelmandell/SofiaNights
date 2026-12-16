@@ -1177,3 +1177,23 @@ for(const [id,x,y,ang] of [['TM23:1',43.01179,60.28082,-2.285888],['TM58:0',41.9
  }
 }
 `)(require('node:assert/strict'));
+
+// Trolleybus 2 is already past its stop when the lane beside it queues.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const b=Drivers.buses.find(b=>b.r.id==='2:shape:wvxt91');
+Object.assign(b,{s:52.11524361392575,dir:1,wait:0,bay:1,layover:0,retired:false});
+const p={x:70.5189129302293,y:24.815157578149684,ang:-1.7845938178394616};
+Drivers.buses.splice(0,Drivers.buses.length,b);Drivers.fleet.length=0;Drivers.__indexVehicles();
+const R={nearPeds:()=>[],networkTrams:[]},blocker={actor:{id:'queue'},kind:'sedan',p};
+const start=b.s;
+assert(VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus({...b,bay:0}),'sedan',p,0));
+for(let i=0;i<35;i++){
+ Drivers.__tickOfflineBus(.05,R,blocker);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,Drivers.placeBus(b),'sedan',p,0),'occupied lane at '+i);
+}
+assert(b.s>start&&b.bay>0,'coach should advance without merging into the queue');
+const held=b.s;
+for(let i=0;i<35;i++)Drivers.__tickOfflineBus(.05,R);
+assert(b.s>held&&b.bay<.01,'coach failed to merge after the queue cleared');
+`)(require('node:assert/strict'));

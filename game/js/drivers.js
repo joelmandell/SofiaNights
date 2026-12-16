@@ -4926,16 +4926,16 @@ const Drivers = (() => {
   // Check the destination lane before leaving a stop. A queue
   // alongside can be behind the coach centre and invisible to the
   // forward following check. Let existing overlaps separate.
-  function blockedBayDeparture(b){
+  function blockedBayShift(b,bay,departure=false){
     const current=placeBus(b),dim=VehicleGeometry.size(b.kind);
-    const lane=placeBus({...b,bay:0});
+    const lane=placeBus({...b,bay});
     const travel=Math.hypot(lane.x-current.x,lane.y-current.y);
     if(travel<1e-6)return false;
     for(const q of nearbyVehicles(current.x,current.y,Math.hypot(dim.l,dim.w)+travel+.02,!!current.underground)){
       // Wait until the rear of a passing vehicle has cleared too.
-      if(q.actor===b||!followsSameDirection(q.p,current.ux,current.uy))continue;
+      if(q.actor===b||departure&&!followsSameDirection(q.p,current.ux,current.uy))continue;
       if(vehicleFootprintsOverlap(b.kind,current,q.kind,q.p))continue;
-      if(vehicleFootprintsOverlap(b.kind,lane,q.kind,q.p,.01))return true;
+      if(vehicleFootprintsOverlap(b.kind,lane,q.kind,q.p,departure ? .01 : .006))return true;
     }
     return false;
   }
@@ -5007,11 +5007,14 @@ const Drivers = (() => {
       // A passenger clearing a cancelled boarding owns the space at the
       // door. The lateral approach must honour that claim too.
       const bayStep=(want-b.bay)*Math.min(1,dt*2.6);
-      if(bayStep<0&&b.bay>.01&&!covered&&b.r.stops.some(st=>Math.abs(st.s-b.s)<1e-6)&&blockedBayDeparture(b)){
+      if(bayStep<0&&b.bay>.01&&!covered&&b.r.stops.some(st=>Math.abs(st.s-b.s)<1e-6)&&blockedBayShift(b,0,true)){
         b.waitReason='queue';b.braking=true;b.stopProfileSpeed=0;
         continue;
       }
-      if(bayStep&&(!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),bayLimit(VehicleGeometry.size(b.kind))*Math.abs(bayStep))))
+      // Between stops a queue can still be alongside. Defer the lateral
+      // step independently so the coach can move forward to clear it.
+      if(bayStep&&(covered||!blockedBayShift(b,b.bay+bayStep))&&
+         (!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),bayLimit(VehicleGeometry.size(b.kind))*Math.abs(bayStep))))
         b.bay+=bayStep;
       if(b.wait>0){
         b.waitReason='dwell';
