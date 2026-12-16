@@ -42,6 +42,7 @@ for(const seed of seeds){
   longestPhysicalSeconds:Math.max(0,...contacts.map(c=>c.longestPhysicalSeconds)),
   physicalByPair:metrics.physicalTotals,margin:Object.values(metrics.totals).reduce((a,b)=>a+b,0),
   offRoad:metrics.offRoad,junctions:metrics.throughput.junctionsCleared,carHold:metrics.maxStuck,
+  railHolds60:rail.holds60s,railWaitSeconds:rail.waitSeconds,
   busHolds60:bus.heldOnRoad60s,railContacts:rail.contacts,railTiles:rail.travelTiles,
   p95Ms:metrics.timingMs.p95,p99Ms:metrics.timingMs.p99,
   watched:watch.map(({x,y,physical})=>({x,y,physical}))};
@@ -53,6 +54,10 @@ for(const seed of seeds){
  }
  // Queue causes must be available for every seed, not only seed 42.
  const busEpisodes=lines.filter(l=>l.startsWith('BUS EPISODE ')).map(l=>JSON.parse(l.slice(12)));
+ const railEpisodes=lines.filter(l=>l.startsWith('RAIL EPISODE ')).map(l=>JSON.parse(l.slice(13)));
+ assert.equal(railEpisodes.length,rail.holds60s);
+ for(const hold of railEpisodes.sort((a,b)=>b.seconds-a.seconds))
+  console.log('SEED '+seed+' RAIL EPISODE '+JSON.stringify(hold));
  const carEpisodes=lines.filter(l=>l.startsWith('CAR HOLD ')).map(l=>JSON.parse(l.slice(9)));
  for(const row of busEpisodes.sort((a,b)=>b.seconds-a.seconds).slice(0,20))
   console.log('SEED '+seed+' BUS EPISODE '+JSON.stringify(row));
@@ -65,6 +70,7 @@ const matrix={seconds,seeds,sampleSteps,
  longestPhysicalSeconds:Math.max(...totals.map(r=>r.longestPhysicalSeconds)),
  margin:totals.reduce((n,r)=>n+r.margin,0),
  offRoad:totals.reduce((n,r)=>n+r.offRoad.car+r.offRoad.bus,0),
+ railHolds60:totals.reduce((n,r)=>n+r.railHolds60,0),
  tramContacts:totals.reduce((n,r)=>n+Object.values(r.railContacts).reduce((a,b)=>a+b,0),0),
  junctions:totals.reduce((n,r)=>n+r.junctions,0),
  longestCarHold:Math.max(...totals.map(r=>r.carHold)),busHolds60:totals.reduce((n,r)=>n+r.busHolds60,0),

@@ -394,7 +394,7 @@ const Trams = (() => {
       if(list().some(q=>Math.hypot(q.x-p.x,q.y-p.y)<1.5))continue;
       if(typeof Drivers!=='undefined'&&Drivers.nearbyVehicles(p.x,p.y,1.6,false).some(q=>
         VehicleGeometry.vehicleFootprintsOverlap('tram',p,q.kind,q.p,.12)))continue;
-      Object.assign(tr,{s,parked:false,dwell:0,at:null,sweepFrom:null,clearanceBlocked:false});
+      Object.assign(tr,{s,parked:false,dwell:0,at:null,sweepFrom:null,clearanceBlocked:false,clearanceReason:null});
     }
   }
 
@@ -819,7 +819,7 @@ const Trams = (() => {
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
-    tr.clearanceBlocked=false;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
+    tr.clearanceBlocked=false;tr.clearanceReason=null;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
     const dirBefore=tr.dir||1;
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
@@ -831,7 +831,7 @@ const Trams = (() => {
     // crossing. Live observations are never altered by this check.
     if(typeof Drivers!=='undefined'&&Drivers.pedestrianClaimBlocksTram){
       const p=before,travel=Math.max(0,tr.speed*dt);
-      if(Drivers.pedestrianClaimBlocksTram(p,travel)){tr.clearanceBlocked=true;return;}
+      if(Drivers.pedestrianClaimBlocksTram(p,travel)){tr.clearanceBlocked=true;tr.clearanceReason='pedestrian';return;}
     }
     const prev=tr.s;
     const limit=turnback(tr);
@@ -839,8 +839,9 @@ const Trams = (() => {
     if(remaining<=0){tr.dir=-tr.dir;return;}
     let travel=Math.min(remaining,tr.speed*dt);
     if(cells){
-      const room=Math.min(cells.limits.get(tr)??travel,followingRoom(tr,before,cells,travel));
-      if(room<travel-1e-8)tr.clearanceBlocked=true;
+      const crossing=cells.limits.get(tr)??travel,following=followingRoom(tr,before,cells,travel);
+      const room=Math.min(crossing,following);
+      if(room<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason=crossing<=following?'rail-junction':'rail-queue';}
       travel=room;
     }
     if(typeof Drivers!=='undefined'&&Drivers.tramCrossingRoom&&travel>0){
@@ -848,18 +849,18 @@ const Trams = (() => {
         const q=pointAt(tr.path,tr.s+d*tr.dir,tr.dir);
         return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
       },tr);
-      if(room<travel-1e-8)tr.clearanceBlocked=true;
+      if(room<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason='road-crossing';}
       travel=room;
     }
     const opposingRoom=opposingBotevRoom(tr,tr.sweepFrom,travel);
-    if(opposingRoom<travel-1e-8)tr.clearanceBlocked=true;
+    if(opposingRoom<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason='opposing-car';}
     travel=opposingRoom;
     if(typeof Drivers!=='undefined'&&Drivers.liveRoadClearance&&travel>0){
       const p=before,ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
       const safe=Drivers.liveRoadClearance('tram',{x:p.x,y:p.y,ang},travel,d=>{
         const q=pointAt(tr.path,tr.s+d*tr.dir,tr.dir);return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
       },tr);
-      if(safe<travel-1e-8)tr.clearanceBlocked=true;
+      if(safe<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason='live-traffic';}
       travel=Math.min(travel,safe);
     }
     // Stops are sorted along the path. Visit the first crossed platform
@@ -935,7 +936,7 @@ const Trams = (() => {
         braking:tr.dwell>0||!!tr.clearanceBlocked,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
         straightAhead:Math.min(p.straight||0,Math.abs(turnback(tr)-tr.s)),
-        speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,
+        speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,clearanceReason:tr.clearanceReason??null,
         // Keep coaches fully opaque while the service source changes. The
         // source selector already guarantees one representation per departure;
         // alpha fades made the same physical tram appear to flicker.

@@ -101,6 +101,7 @@ for(const reverse of [false,true]){
   assert((leader.s-follower.s)*leader.dir>=2*VehicleGeometry.size('tram').l+.05,'rear-end overlap');
  }
  assert(follower.clearanceBlocked);
+ assert.equal(follower.clearanceReason,'rail-queue');
  const before=follower.s;
  for(let i=0;i<80;i++)Trams.update(.05);
  assert((follower.s-before)*follower.dir>1,'queue did not restart');

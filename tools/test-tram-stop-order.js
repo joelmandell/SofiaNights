@@ -122,3 +122,35 @@ for(const dir of [1,-1]){
  assert.equal(tr.s,start);assert.equal(tr.dwell,1);assert.equal(events,0);
 }
 `)(assert);
+
+// A hold is distinct from station dwell. Report its active constraint
+// until a positive simulation step actually releases it.
+new Function('assert',prefix+code+`
+const fleet=Trams.__fleet(),tram=fleet[0];
+fleet.splice(1);
+const path={pts:[[40,40],[44,40]],cum:[0,4],len:4,stops:[]};
+Object.assign(tram,{path,s:1,dir:1,dwell:0,at:null,speed:.5,parked:false});
+const snapshot=()=>Trams.list().find(t=>t.id===tram.id);
+for(const [method,reason,limit] of [
+ ['pedestrianClaimBlocksTram','pedestrian',true],
+ ['tramCrossingRoom','road-crossing',0],
+ ['liveRoadClearance','live-traffic',0]
+]){
+ const saved=Drivers[method],start=tram.s;
+ Drivers[method]=()=>limit;
+ Trams.update(.05);
+ assert.equal(tram.s,start);
+ assert.equal(snapshot().clearanceReason,reason);
+ assert(snapshot().clearanceBlocked);
+ Drivers[method]=saved;
+ Trams.update(0);
+ assert.equal(snapshot().clearanceReason,reason);
+ Trams.update(.05);
+ assert(tram.s>start);
+ assert.equal(snapshot().clearanceReason,null);
+}
+tram.dwell=2;
+Trams.update(.05);
+assert(snapshot().stopped&&!snapshot().clearanceBlocked);
+assert.equal(snapshot().clearanceReason,null);
+`)(assert);
