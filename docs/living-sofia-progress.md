@@ -8855,3 +8855,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - After be8b0cf, changed the shared lane join for shallow merges from a left-offset one-way lane onto an undivided multilane road. Checked six vehicle classes at Levski and Tsar Osvoboditel against an opposing truck. [Staged Chromium comparison](visual/traffic/levski-merge.jpg) shows the former and revised positions at Levski. A geometry sweep found no off-road poses across 11 candidate transitions.
 - Completed five 480-second calendar replays after retrying interrupted processes. Seeds 0/1/42/5170/8099 recorded 145/115/120/116/115 physical overlaps (611 vs 622), 396 observed episodes vs 407 and 22,709 cleared junctions vs 22,710. Opposite-direction contacts on the same road segment fell from 24 to 16. No off-road car or bus samples. The 106.7-second hold remains.
+
+### 17 December · U-turn clearance
+
+- 5346558 covers divided approaches. The junction-exit suite passed on that change after the earlier interrupted run. Dead-end following now reserves the turning vehicle's diagonal until it straightens on the opposite strip. [Staged Chromium example](visual/traffic/parchevich-turn.jpg) compares a sedan close to a turning van with the revised stopping gap.
+- All 25 pairings on Parchevich overlapped in the original isolated sweep. The combined changes passed `node tools/test-junction-strips.js` including the 25 pairings and release check, and `node tools/test-truck-dead-ends.js`.
+- Across five 480-second calendar replays on seeds 0/1/42/5170/8099, physical samples fell from 611 to 606 (145/115/119/115/112), observed episodes from 396 to 391. Junction throughput stayed at 22,709 with zero sampled off-road cars or buses. The 106.7-second hold and further collisions keep Phase 3 open.

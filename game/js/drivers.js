@@ -1923,6 +1923,14 @@ const Drivers = (() => {
   // carriageways, where the following lane continues through the join.
   function bendGap(c,q){
     const a=c.e,b=c.next,gap=gapFor(c.kind,q.kind);
+    // Arc distance via a dead end counts the same stretch twice.
+    // Keep the nose behind the returning body's swept corner until
+    // the leader has straightened onto the opposite strip.
+    if(b&&b===a.twin&&q.prev===a){
+      const dim=VehicleGeometry.size(q.kind);
+      const blend=Math.min(Math.max(.12,dim.l*1.25),b.len*.5);
+      if(q.s<blend)return gap+blend+q.s+Math.hypot(dim.l,dim.w)-dim.l;
+    }
     if(!b||a.b.junction||a.b.signal||a.b.out.length!==1||a.lanes<2||
        a.sourceWayId!==b.sourceWayId||a.lanes!==b.lanes)return gap;
     const dot=a.dx*b.dx+a.dy*b.dy;

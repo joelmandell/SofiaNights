@@ -460,3 +460,23 @@ for(const [from,to] of [[1510873265,524238720],[157756008,375682041]]){
  }
 }
 `)(assert);
+
+// A returning leader on P. Parchevich still sweeps the inbound lane.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({bendGap,')+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='255061237'&&e.direction==='forward');
+const b=e.twin;
+for(const kind of ['hatch','van','sedan','police','taxi']){
+ const leader={kind,e:b,prev:e,lane:0,off:g.laneOffset(b,0,kind).off,prevOff:g.laneOffset(e,0,kind).off};
+ for(const follower of ['hatch','van','sedan','police','taxi']){
+  const c={kind:follower,e,next:b,lane:0,off:g.laneOffset(e,0,follower).off};
+  for(let i=0;i<60;i++){
+   leader.s=i*.005;
+   c.s=e.len-Math.max(g.bendGap(c,leader)-leader.s,g.entryStopLine(e,b,VehicleGeometry.size(follower).l));
+   const a=Drivers.place(c),p=Drivers.place(leader);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,follower,a,.006),kind+' turning into '+follower);
+   if(i===59)assert(c.s>e.len-.4,'queue failed to advance after the turn');
+  }
+ }
+}
+`)(assert);
