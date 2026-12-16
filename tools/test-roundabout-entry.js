@@ -290,3 +290,80 @@ console.log({steps,yaw,gap,edge:car.e.id});
 assert(steps<200);
 assert(yaw<.11&&gap<.04,'abrupt mini-roundabout movement');
 `)(assert);
+
+// Side street and boulevard arrivals within half a tile of the seed 8099 encounter.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id)&&e.direction==='reverse');
+const a=edge(322427020),b=edge(670306239),exit=edge(444904616);
+const [van,car]=Drivers.fleet;
+Drivers.fleet.splice(2);
+let contacts=0,stalls=0,n=0;
+for(const major of ['van','semi','hatch'])for(const minor of ['hatch','semi','van'])for(let offset=-10;offset<=10;offset++){
+ for(const [c,kind,e,s,v] of [[van,major,a,.57158+offset*.05,.65107],[car,minor,b,.43429,.66099]]){
+  Drivers.__releaseJunction(c);
+  Object.assign(c,{e,kind,next:exit,prev:null,v,speed:v,s,off:g.laneOffset(e,0,kind).off,
+   lane:0,chosen:true,routeEdges:[exit],goal:exit.b,stuck:0,junctions:new Set(),distance:0,waitNode:null});
+ }
+ Drivers.__indexVehicles();
+ let touch=false;
+ for(let i=0;i<200&&(van.e===a||car.e===b);i++){
+  Drivers.update(.05,{g:{vt:337+i*.05},nearPeds:()=>[],networkTrams:[]});
+  touch||=VehicleGeometry.vehicleFootprintsOverlap(van.kind,Drivers.place(van),car.kind,Drivers.place(car),.01);
+ }
+ if(touch)contacts++;
+ if(van.e!==exit||car.e!==exit)stalls++;
+ n++;
+}
+assert.equal(contacts,0,'15 November merge contact');
+assert.equal(stalls,0,'15 November merge stalled');
+console.log('Tsar Osvoboditel arrival combinations',n);
+`)(assert);
+
+// Levski's short ring segments hide the approaching truck beyond the
+// last arc. Both trailers use the inner lane and leave at the same exit.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),edge=(id,i)=>g.edges.find(e=>e.id==='osm:'+id+':segment:'+i+':forward');
+const a=edge(503016664,1),b=edge(676214284,1),first=edge(679010800,0),last=edge(679010800,1);
+const ring=edge(1151004370,0),exit=edge(672352076,0);
+const [entry,inside]=Drivers.fleet;
+Drivers.fleet.splice(2);
+for(const [c,e,s,v,route] of [[entry,a,.07547,.620714,[ring,exit]],[inside,b,.56079,.645,[first,last,ring,exit]]]){
+ Object.assign(c,{kind:'semi',e,s,v,speed:v,prev:null,lane:0,off:g.laneOffset(e,0,'semi').off,
+  chosen:true,next:route[0],routeEdges:route,roundExit:exit,goal:exit.b,stuck:0,junctions:new Set()});
+}
+Drivers.__indexVehicles();
+assert(!Drivers.__roundClear(entry),'two short arcs hid circulating semi');
+let yielded=false;
+for(let i=0;i<240&&entry.e!==exit;i++){
+ Drivers.update(.05,{g:{vt:396.3+i*.05},nearPeds:()=>[],networkTrams:[]});
+ yielded||=entry.waitReason==='roundabout';
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',Drivers.place(entry),'semi',Drivers.place(inside),.01),'ring merge contact '+i);
+}
+assert(yielded&&entry.e===exit,'roundabout did not yield and release');
+`)(assert);
+
+// Trolleybus 1 catches the waiting trailer on the curved Levski
+// approach. Hold the truck at the yield line, then release both.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),a=g.edges.find(e=>e.id==='osm:503016664:segment:1:forward');
+const ring=a.b.out.find(q=>q.round),exit=ring.b.out.find(q=>!q.round);
+const c=Drivers.fleet[0],bus=Drivers.buses.find(b=>b.r.id==='1:shape:5rnulw');
+Drivers.fleet.splice(1);Drivers.buses.splice(0,Infinity,bus);
+Object.assign(c,{kind:'semi',e:a,s:a.len-g.entryStopLine(a,ring,VehicleGeometry.size('semi').l),v:.62,speed:0,prev:null,lane:0,off:g.laneOffset(a,0,'semi').off,
+ chosen:true,next:ring,routeEdges:[ring,exit],roundExit:exit,goal:exit.b,stuck:0,junctions:new Set()});
+Object.assign(bus,{s:102.9,dir:1,v:.558,stop:5,wait:0,bay:0,layover:0,retired:false});
+Drivers.__indexVehicles();
+let waited=false;
+for(let i=0;i<240;i++){
+ const R={g:{vt:398+i*.05},nearPeds:()=>[],networkTrams:[]};
+ if(i<65)Drivers.__updateBuses(.05,R);else Drivers.update(.05,R);
+ waited||=bus.waitReason==='queue';
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',Drivers.place(c),bus.kind,Drivers.placeBus(bus)), 'trolley contact '+i+' '+bus.s+' '+c.s);
+}
+assert(waited&&bus.s>107&&c.e.sourceWayId===exit.sourceWayId,'coach or trailer failed to clear');
+`)(assert);

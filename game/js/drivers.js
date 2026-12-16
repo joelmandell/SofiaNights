@@ -3155,15 +3155,19 @@ const Drivers = (() => {
      gap. Look into the next edge before entering a junction. */
   function roundClear(c) {
     const node=c.e.b,oblique=c.e.sourceWayId==='1083608011';
+    const trailer=c.kind==='semi'&&c.e.sourceWayId==='503016664';
+    const approach=trailer?entryStopLine(c.e,c.next,VehicleGeometry.size(c.kind).l):0;
     for(const o of fleet){
       if(o===c||!o.e.round)continue;
       if(o.e.a===node&&o.s<.8)return false;
       if(o.e.b===node&&o.e.len-o.s<.8)return false;
-      // Follow the circulating path across short mapped arcs. The
-      // incoming coach lane and ring traffic share this approach.
-      if(oblique){
+      // A Levski trailer needs to travel from the yield line to
+      // the merge and leave a full following gap. Count short arcs
+      // along the ring even when the circulating car is two arcs back.
+      if(oblique||trailer){
+        const clearance=oblique?1.6:approach+gapFor(c.kind,o.kind);
         let distance=o.e.len-o.s,arc=o.e;
-        while(distance<1.6){
+        while(distance<clearance){
           if(arc.b===node)return false;
           arc=arc.b.out.find(link=>link.round);
           if(!arc||!(arc.len>0))break;
@@ -3607,10 +3611,15 @@ const Drivers = (() => {
         // queue position. Hold red arrivals farther back. Keep the inner
         // reservation line for green traffic and allow committed cars out.
         const fork=e.sourceWayId==='314726789'&&e.b.signal;
-        const queueGap=fork ? .51 : c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge);
+        // The turning sweep from 15 November extends across both
+        // boulevard lanes. Check the side street before entering it.
+        const turning=e.sourceWayId==='322427020'&&e.direction==='reverse'&&
+          e.b.incoming.some(q=>q.sourceWayId==='670306239'&&byEdge.get(q)?.length);
+        const queueGap=fork ? .51 : turning ? .66 :
+          c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge);
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
-        const early=queueGap&&toQueue>=-1e-6&&(
+        const early=!turning&&queueGap&&toQueue>=-1e-6&&(
           mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,toQueue)||
           toQueue<=c.v*c.v/1.8+c.v*step&&phase(e.b.signal,e.dx,e.dy,t+.54/c.v+.35).red);
         if(!fork&&early){c.queueEdge=e;c.queueGap=queueGap;}
@@ -5109,6 +5118,10 @@ const Drivers = (() => {
       // When the car reached the inside stop line first, leave its
       // right turn open even where the two straight lanes just clear.
       const car=q.actor;
+      // Trolleybus 1 converges on the waiting Levski trailer from
+      // the adjacent strip before the mapped centre lines meet.
+      if(car.kind==='semi'&&car.e?.sourceWayId==='503016664'&&car.next?.round&&along>0&&cross<width+.16)
+        distance=Math.min(distance,Math.max(0,along-gapFor(b.kind,q.kind)));
       const turning=along>0&&cross<width+.015&&dy*ux-dx*uy<0&&
         car.e?.b.junction&&car.next&&(car.waitReason==='junction'||car.waitReason==='crossing')&&
         car.e.dx*car.next.dy-car.e.dy*car.next.dx>.35;
