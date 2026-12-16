@@ -9076,3 +9076,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - The remaining seed 0 contact at 409 s came from a trailer turning from Pencho across the Vitosha trailer's nose. Sample the turning vehicle before granting the junction. The new reservation test failed on cedbe0a, then passed with the conflicting truck present and with the approach clear. No stop line or upstream reservation changes.
 - Five 480 s replays (0, 1, 42, 5170, 8099) showed no remaining sampled physical conflicts on either Pencho approach. Overall 295 samples (130 car/car, 86 car/bus, 79 car/tram), one fewer. Bus and tram travel unchanged. [bf189ae contracts](https://github.com/joelmandell/SofiaNights/actions/runs/49741969709) passed. Phase 3 open.
+
+### Phase 3 — Levski and Dondukov trial
+
+- [bf189ae quality](https://github.com/joelmandell/SofiaNights/actions/runs/49741969709) passed contracts and both visual jobs in 29m34s. Pencho fix cf8d4e9 is pushed separately.
+- Kept the Levski trial out of production. The southbound 672349357 stop line needs at least body + .63 tiles to clear 29,376 sampled westbound turn poses with .025 padding. Changing only that approach exposed cars stopping across TM20, TM22 and TM56 on 546579788. Seed 8099 car 78 passed the first light from 96644678 at 219 s, entered 258888784 then reached the far signal at 220.8 s. Three overlaps followed at 227–229 s.
+- Checking the second green and tram sweep before entry removed the local conflicts. Local Levski, truck and tram junction tests passed, but five 480 s replays showed 17 bus holds of at least 60 s instead of six. Seed 1 car 47 stopped on 672939966 at 236.55 s and car 74 waited on 524238720 from 247.5 s. TM58 held for 218.9 s. Checking only the second light or using stop-line arrival instead of centre arrival did not resolve this. Inspect the terminal queue near (51.57,69.13) before retrying. Trial patch retained locally at dist/q80/levski-candidate.patch.
