@@ -948,7 +948,8 @@ const Trams = (() => {
         // Keep coaches fully opaque while the service source changes. The
         // source selector already guarantees one representation per departure;
         // alpha fades made the same physical tram appear to flicker.
-        source: 'sim',junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:1
+        source: 'sim',handoffOpacity:1,
+        junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom
       };
       if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
     }
