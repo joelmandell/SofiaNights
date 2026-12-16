@@ -187,7 +187,17 @@ const Trams = (() => {
     const tipNorth=pts.at(-1),approachNorth=pts.at(-2);
     if(tipNorth[0]===30.25&&tipNorth[1]===14.5&&approachNorth?.[0]===27.75&&approachNorth[1]===27.25)
       northCrossing={origin:cum.at(-1),sign:1,low:-2.95,high:.1,short:true};
-    return { pts, cum, tracks, uasg, vazrazhdane, northStart, northEnd, merge, market, northBend, square, eastern, northCrossing, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+    // The TM25 curve crosses the westbound track, then rejoins
+    // beside eastbound traffic on its return. Separate the two
+    // opposing pairs so through trams can still pass each other.
+    const curve=pts.findIndex(([x,y])=>x===18.25&&y===39);
+    const straight=pts.findIndex(([x,y])=>(x===19||x===19.25)&&y===38.75);
+    let loopCrossing=null;
+    if(curve>0&&pts[curve+1]?.[0]===18.5)
+      loopCrossing={origin:cum[curve],sign:1,arm:'curve'};
+    else if(straight>0&&pts[straight+1])
+      loopCrossing={origin:cum[straight],sign:Math.sign(pts[straight+1][0]-pts[straight][0]),arm:'straight'};
+    return { pts, cum, tracks, loopCrossing, uasg, vazrazhdane, northStart, northEnd, merge, market, northBend, square, eastern, northCrossing, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -345,6 +355,15 @@ const Trams = (() => {
     if(room>.3||(east?at>high:at<low))return null;
     return {tr,arm:block.arm||(short?tr.id:east?'east':'west'),room};
   }
+  function loopRequest(tr,s=tr.s){
+    const block=tr.path.loopCrossing;
+    if(!block)return null;
+    const curve=block.arm==='curve',forward=tr.dir===block.sign;
+    const group=curve===forward?0:1;
+    const low=curve?(forward?-.55:-3.1):(forward?-4.35:-1.85);
+    const q=corridorRequest(tr,{...block,low,high:curve?1.65:.7},s);
+    return q&&{...q,group};
+  }
   function westernRequest(tr,s=tr.s){
     if(!tr.path.western)return null;
     const {sign,origin,exclusive,low,high}=tr.path.western;
@@ -381,6 +400,12 @@ const Trams = (() => {
       if(tr.path.terminal===tr.dir&&fleet.some(other=>other!==tr&&!other.parked&&
          other.path.terminal&&terminalDistance(other)<TERMINAL_LIMIT))continue;
       if(singleLead(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&singleLead(other)))continue;
+      const loop=loopRequest(tr,s);
+      if(loop&&fleet.some(other=>{
+        if(other===tr||other.parked)return false;
+        const q=loopRequest(other);
+        return q&&q.group===loop.group&&q.arm!==loop.arm;
+      }))continue;
       if(westernRequest(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&westernRequest(other)))continue;
       if(corridorRequest(tr,tr.path.merge,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.merge)))continue;
       if(corridorRequest(tr,tr.path.eastern,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.eastern)))continue;
@@ -432,6 +457,7 @@ const Trams = (() => {
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
+      const loopArms=[];
       let terminalOccupied=false,mergeArm=null,marketArm=null,bendArm=null,turnoutDirection=0,easternArm=null,northCrossingArm=null,vazArm=null,botevArm=null,westernArm=null,leadOccupied=false;
       // Preserve scheduled through departures before fitting short turns
       // or oncoming coaches into the remaining space outside the taper.
@@ -456,6 +482,8 @@ const Trams = (() => {
           if(east&&east.room<0&&easternArm&&east.arm!==easternArm)continue;
           const north=corridorRequest(tr,tr.path.northCrossing,s);
           if(north&&north.room<0&&northCrossingArm&&north.arm!==northCrossingArm)continue;
+          const loop=loopRequest(tr,s);
+          if(loop&&loop.room<0&&loopArms[loop.group]&&loop.arm!==loopArms[loop.group])continue;
           const west=westernRequest(tr,s);
           if(west&&west.room<0&&westernArm&&west.arm!==westernArm)continue;
           const turn=corridorRequest(tr,tr.path.vazrazhdane,s);
@@ -483,6 +511,7 @@ const Trams = (() => {
           if(!clear)continue;
           const key=bx+','+by;
           if(!cells.has(key))cells.set(key,[]);
+          if(loop&&loop.room<0)loopArms[loop.group]=loop.arm;
           if(southern&&southern.room<0)uasgArm=southern.arm;
           if(lead&&lead.room<0)leadOccupied=true;
           if(east&&east.room<0)easternArm=east.arm;
@@ -629,10 +658,11 @@ const Trams = (() => {
   // A shared-track queue spans route IDs. Rebuild once per bounded step
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
+    const loops=[[],[]];
     const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],markets=[],merges=[],vaz=[],botev=[],eastern=[],northCrossings=[],western=[],lead=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.vazArrival=null;tr.uasgArrival=null;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.loopArrival=null;tr.vazArrival=null;tr.uasgArrival=null;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
       const southern=corridorRequest(tr,tr.path.uasg);
       if(southern){
         tr.uasgArrival??=clock;
@@ -689,6 +719,12 @@ const Trams = (() => {
         north.arrival=tr.northCrossingArrival;
         northCrossings.push(north);
       }else tr.northCrossingArrival=null;
+      const loop=loopRequest(tr);
+      if(loop){
+        tr.loopArrival??=clock;
+        loop.arrival=tr.loopArrival;
+        loops[loop.group].push(loop);
+      }else tr.loopArrival=null;
       const west=westernRequest(tr);
       if(west){
         tr.westernArrival??=clock;
@@ -734,7 +770,7 @@ const Trams = (() => {
     const bendLimits=crossingLimits(bends);
     const ready=turnout.filter(q=>!bendLimits.has(q.tr));
     const available=western.filter(q=>!leadLimits.has(q.tr));
-    for(const limits of [leadLimits,bendLimits,...[markets,merges,uasg,terminal,ready,vaz,botev,eastern,northCrossings,available].map(crossingLimits)]){
+    for(const limits of [leadLimits,bendLimits,...[...loops,markets,merges,uasg,terminal,ready,vaz,botev,eastern,northCrossings,available].map(crossingLimits)]){
       for(const [tr,limit] of limits)
         if(limit.room<(cells.limits.get(tr)?.room??Infinity))cells.limits.set(tr,limit);
     }
