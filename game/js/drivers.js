@@ -632,6 +632,9 @@ const Drivers = (() => {
     return 0;
   }
   function entryStopLine(e,next,body){
+    // The TM55 loop crosses both lanes at the unsignalled bend.
+    // Include the tram body and the same .06 gap as tramClearance.
+    if(e.sourceWayId==='672354313')return body+.29;
     // At the Levski merge the westbound coach cuts across the curved
     // feeder. Keep the queue on the final link, behind the coach tail.
     if(e.sourceWayId==='1510873265'&&e.sourceSegment===1)
@@ -883,6 +886,24 @@ const Drivers = (() => {
   const DONDUKOV_CURVE_GAP=.16;
   function dondukovCurve(e,link){
     return e.sourceWayId==='20568936'&&link?.sourceWayId==='1462612854';
+  }
+  // The final curve cannot store a trailer clear of both tram tracks.
+  // Moving trams already enter the junction check. Include vehicles
+  // that will leave a platform during the crossing as well.
+  function terminalRailBusy(c,R,remain,body){
+    if(c.kind!=='semi'||c.e.sourceWayId!=='43699756'||c.next?.sourceWayId!=='1510873261'||
+       !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep||!(c.v>0))return false;
+    let link=c.next,reach=remain;
+    for(let i=0;i<3;i++){
+      if(link.b.out.length!==1)return false;
+      reach+=link.len;
+      link=link.b.out[0];
+    }
+    const a=c.e.b,b=link.b,dim=VehicleGeometry.size(c.kind);
+    const strip={x:(a.x+b.x)/2,y:(a.y+b.y)/2,ang:Math.atan2(b.y-a.y,b.x-a.x),
+      halfLength:Math.hypot(b.x-a.x,b.y-a.y)/2+body,halfWidth:dim.w+.24,pad:.06};
+    const departures=R.networkTrams.filter(t=>t.stopped&&t.dwellRemaining>0);
+    return tramSweepsStrip({networkTrams:departures},strip,(reach+link.len+body)/c.v+.4,true,c.id,true);
   }
   // The divided Levski approach has four short links. A trailer
   // waiting on the last one would block the opposing turn. Give an
@@ -1409,7 +1430,10 @@ const Drivers = (() => {
       }
       // The exit bends away from the platform. Bound the rotating
       // coach along its actual lane rather than the whole junction disc.
-      const terminalEntry=path.terminalBend&&event.sig&&node.x===50.97&&node.y===70.1;
+      // Lines 94 and 200 also turn here, but their clipped paths have
+      // no return connector. Cover the approach across both tracks.
+      const clippedExit=!path.returnPath&&event.dy<0&&path.len-event.s<1.5;
+      const terminalEntry=(path.terminalBend||clippedExit)&&event.sig&&node.x===50.97&&node.y===70.1;
       const terminalExit=event.sig&&node.x===51.15&&node.y===69.28&&event.dx<-.8;
       // The southwest approach begins at an extended stop line
       // before the signal. Protect its full turn from that line.
@@ -3850,6 +3874,16 @@ const Drivers = (() => {
             room=lineRoom;c.waitReason='tram';
           }
         }
+        if(beforeLine&&!stop&&room>lineRoom&&lineRoom<=c.v*step&&e.sourceWayId==='672354313'&&
+           R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+          const strip={x:e.b.x,y:e.b.y,ang:Math.atan2(e.dy,e.dx),halfLength:body+.55,halfWidth:.35,pad:.06};
+          if(tramSweepsStrip(R,strip,(remain+body+.55)/c.v+.4,true,c.id,true)){
+            room=lineRoom;c.waitReason='tram';
+          }
+        }
+        if(beforeLine&&!stop&&!give&&room>lineRoom&&lineRoom<=c.v*step&&terminalRailBusy(c,R,remain,body)){
+          room=lineRoom;c.waitReason='tram';
+        }
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
            !(c.junctions?.has(junctionId(e.b))&&(terminalSignalTurn(e,c.next)||splitRailEntry(e,c.next)))&&
@@ -4881,7 +4915,10 @@ const Drivers = (() => {
         const along=Math.max(0,Math.min(len,(node.x-a[0])*dx+(node.y-a[1])*dy));
         const d=Math.hypot(node.x-a[0]-along*dx,node.y-a[1]-along*dy);
         const s=path.cum[i-1]+along;
-        if(d>radius||s<.45||s>path.len-.5&&!path.terminalBend)continue;
+        // The clipped coach is still visible as it doubles back into
+        // this junction. Keep the exact vertex through the exit fade.
+        const clippedCorner=!path.returnPath&&node.x===51.57&&node.y===69.13&&dy<0&&d<1e-6;
+        if(d>radius||s<.45||s>path.len-.5&&!path.terminalBend&&!clippedCorner)continue;
         if(!!node.underground!==StreetGeometry.busTunnels(path).some(span=>s>=span.start&&s<span.end))continue;
         if(!node.incoming.some(e=>!e.closed&&!e.custom&&e.dx*dx+e.dy*dy>.6))continue;
         const k=junctionId(node),prior=local.get(k);
@@ -5240,13 +5277,19 @@ const Drivers = (() => {
         // A queued coach may be behind a car taking the same
         // signal link. Allow the head of that queue to clear first.
         const car=q.actor;
-        if(car.e&&car.v>0&&car.stuck>=32&&terminalSignalTurn(car.e,car.next)&&
+        if(car.e&&car.v>0&&car.stuck>=SIGNAL_CYCLE&&terminalSignalTurn(car.e,car.next)&&
            car.e.b===corner&&!car.junctions?.size&&clock-bus.terminalSince<16&&
            clock-car.stuck<bus.terminalSince){
+          // A coach queued behind the lead car loses the same green.
+          // Give that queue a chance after one cycle instead of two.
+          const priorityDue=car.stuck>=2*SIGNAL_CYCLE||nearbyVehicles(q.p.x,q.p.y,1,false)
+            .some(x=>x.kind==='bus'&&x.actor.waitReason==='queue'&&followsSameDirection(x.p,car.e.dx,car.e.dy));
+          if(!priorityDue)continue;
           const link=car.next,remain=car.e.len-car.s;
           if(Math.abs(remain-entryStopLine(car.e,link,VehicleGeometry.size(car.kind).l))<1e-6){
             const duration=(remain+link.len)/car.v+.35;
-            for(let dt=0;dt<=3;dt+=.25)if(phase(link.b.signal,link.dx,link.dy,t+dt).green&&
+            // The coach can occupy both boxes for five seconds.
+            for(let dt=0;dt<=5;dt+=.25)if(phase(link.b.signal,link.dx,link.dy,t+dt).green&&
                phase(link.b.signal,link.dx,link.dy,t+dt+duration).green){
               bus.approachBlock='yield';return false;
             }

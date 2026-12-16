@@ -1,0 +1,45 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {prefix,code}=require('./traffic-fixture-harness');
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='672354313'),next=e.b.out[0];
+const poses=[];
+for(const tr of Trams.__fleet().filter(t=>t.id.includes('TM55')))for(let s=0;s<tr.path.len;s+=.01){
+ const p=Trams.__pointAt(tr.path,s,tr.dir);
+ if(Math.hypot(p.x-e.b.x,p.y-e.b.y)<1.9)poses.push({...p,ang:Math.atan2(p.dy,p.dx)});
+}
+assert(poses.length>100);
+for(const kind of ['semi','van','police','hatch','sedan','taxi'])for(let lane=0;lane<2;lane++){
+ const body=VehicleGeometry.size(kind).l,off=g.laneOffset(e,lane,kind).off;
+ const line=g.entryStopLine(e,next,body);
+ assert(line>0&&line<e.len);
+ const p=Drivers.place({kind,lane,e,next,off,s:e.len-line});
+ assert(!poses.some(t=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.06)),kind+' waits in TM55 path');
+}
+const kind='police',lane=0,s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+const tram=Trams.__fleet().find(t=>t.id==='tram:sim:TM55:0:1');
+let at,min=Infinity;
+for(let d=0;d<tram.path.len;d+=.005){
+ const p=Trams.__pointAt(tram.path,d,1),dist=Math.hypot(p.x-2.92655,p.y-60.73726);
+ if(dist<min){min=dist;at=d;}
+}
+assert(min<.01);
+const c=Drivers.fleet[0];
+Drivers.__pauseAdmission();Drivers.buses.length=0;Drivers.fleet.splice(1);
+Trams.__fleet().splice(0,Infinity,tram);
+Object.assign(tram,{s:at-.5,dir:1,dwell:0,speed:.402,parked:false});
+Object.assign(c,{kind,e,next,s,chosen:true,prev:null,v:.724,speed:0,lane,off:g.laneOffset(e,lane,kind).off,
+ distance:0,stuck:0,junctions:new Set(),routeEdges:[next],parking:null});
+Drivers.__indexVehicles();
+let waited=false,cleared=false;
+for(let i=0;i<180;i++){
+ Trams.update(.05);
+ const t=Trams.list()[0];
+ Drivers.update(.05,{g:{vt:125+i*.05},nearPeds:()=>[],networkTrams:[t]});
+ if(c.s===s&&c.waitReason==='tram')waited=true;
+ if(c.e===next)cleared=true;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),'tram',{...t,ang:Math.atan2(t.dy,t.dx)}),'TM55 contact '+i);
+}
+assert(waited&&cleared);
+`)(assert);
