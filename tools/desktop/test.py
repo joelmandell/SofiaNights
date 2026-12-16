@@ -67,10 +67,18 @@ def launch(pw,exe,profile,version,label,second):
     with subprocess.Popen(args) as proc:
         try:
             deadline = time.monotonic()+70
-            while proc.poll() is None and not portfile.exists() and time.monotonic()<deadline:
+            # Chromium can hold an exclusive Windows handle during publication.
+            while proc.poll() is None and time.monotonic()<deadline:
+                try:
+                    lines = portfile.read_text().splitlines()
+                except (FileNotFoundError, PermissionError):
+                    lines = []
+                if len(lines)>=2 and lines[0].isdigit() and lines[1].startswith('/devtools/browser/'):
+                    port = lines[0]
+                    break
                 time.sleep(.15)
-            assert portfile.exists(),f'Application failed to launch, status {proc.poll()}'
-            port = portfile.read_text().splitlines()[0]
+            else:
+                raise AssertionError(f'No readable DevTools endpoint, status {proc.poll()}')
             browser = pw.chromium.connect_over_cdp('http://127.0.0.1:'+port)
             ctx = browser.contexts[0]
             page = ctx.pages[0] if ctx.pages else ctx.wait_for_event('page')
