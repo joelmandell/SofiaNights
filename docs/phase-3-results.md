@@ -2636,3 +2636,23 @@ per join. This samples 26,080 approach and departure intervals.
 sedan advancing northeast on 1151004370 at 8, 9, 10 and 11 twelfths of
 the segment. The join test iterates over every incoming
 lane. It does not establish that disconnected rings admit traffic.
+
+### Dondukov to 11 August Street
+
+With the calendar enabled, seed 42 sent hatchback 34 across TM22 via
+the short connector from 951270563 to 15362166. The immediate cab
+check stopped it 0.221 tile into 670304470. The tram then overlapped
+it at seconds 75–77. Seed 5170 reproduced this with a van. The car
+now checks the approaching simulated tram's swept path at the first
+stop line. This uses the existing departure forecast and preserves
+the clearance check for live vehicles.
+
+Run `node tools/test-short-rail-link.js` for the hatch, van and semi
+stop-line, commitment and release cases. The regression fails on
+9baec30 at the first hatch admission. Reproduce the full approach
+with `node tools/replay-traffic.js 480 42 --calendar --contacts=all --summary`
+and repeat with 5170. [Chromium replay](visual/traffic/tm22-august.jpg)
+shows isolated car and tram poses from seed 42 at 72.55, 74.05,
+76.05 and 78.05 seconds. The car holds while the tram moves east
+and begins moving once its rear clears. The images use the production
+meshes and recorded poses with unrelated traffic removed for inspection.

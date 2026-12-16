@@ -1021,3 +1021,5 @@ assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),.02);
 // The quality workflow runs this suite explicitly; retain the standalone
 // northern rail geometry and arrival-order regression in that gate.
 require('./test-tram-northern-crossing');
+
+require('./test-short-rail-link');

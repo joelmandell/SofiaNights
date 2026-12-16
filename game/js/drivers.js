@@ -4959,7 +4959,10 @@ const Drivers = (() => {
     // The westbound turn onto Botev also crosses the near track.
     // Stage at the same setback as the signal, before committing.
     const northbound=e.sourceWayId==='668557311'&&link?.sourceWayId==='658247782';
-    const approach=link?.sourceWayId==='1209042746' ? .65 : northbound ? .58 : 0;
+    // Turning from Dondukov onto 11 August crosses the second track
+    // before the car can wait again. Check TM22 before leaving the first stop line.
+    const august=e.sourceWayId==='951270563'&&link?.sourceWayId==='15362166';
+    const approach=august ? .045 : link?.sourceWayId==='1209042746' ? .65 : northbound ? .58 : 0;
     if(!(dondukov||botev||bend||approach)||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
     const dim=VehicleGeometry.size(c.kind),body=dim.l;

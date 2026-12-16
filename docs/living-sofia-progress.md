@@ -8985,3 +8985,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - Rejected separate three-arm signal changes at (34.49,27.98). A uniform setback raised samples from 441 to 444. Individual setbacks of 0.58, 0.51 and 0.31 tiles cleared isolated turn sweeps but shifted queues into way 157756008 and raised samples to 445. Keep this junction open for coordinated queue admission across both ends.
 
 - e6a7619 passed test-traffic.js and test-roundabout-entry.js locally. Five 480-second replays matched the parent totals (441 samples, 312 episodes, 22,453 junction passages, no off-road cars or buses, no transit/transit overlaps). Per-seed sample counts matched, though two detailed traces differed. [Issue 11 update](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7759190903) verified. [CI](https://github.com/joelmandell/SofiaNights/actions/runs/49718129014) running. No phase release.
+
+### 16 December · TM22 at 11 August Street after 9baec30
+
+- [Reproduction and Chromium frames](phase-3-results.md) show how a turning car stopped inside TM22's path. Check the far track from the first stop line. The new short-link fixture fails on the previous hatch case and passes locally for hatch, van and semi. Added it to the tram junction suite.
+- A trial reducing padding during outward travel still reproduced the collision. Giving the car priority eliminated the six local overlap samples but increased the longest tram hold to 104.5 s in seed 42. Rejected both. Early yielding reduced samples across 42 and 5170 from 188 to 170, with 8,872 junction passages and the previous 97.65 s longest tram hold. Full five-seed totals and current CI pending.
