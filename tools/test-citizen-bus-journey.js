@@ -64,6 +64,8 @@ assert(R.beginBoarding(rider,pose.x,pose.y,bus),'citizen could not reserve the r
 let boardSteps=0;while(Math.hypot(rider.tx-rider.x,rider.ty-rider.y)>=.1&&boardSteps<400){R.moveTo(rider,rider.tx,rider.ty,.05,.1);boardSteps++;}
 assert(boardSteps<400,'citizen did not reach the bus door');
 assert(R.completeBoarding(rider)&&rider.inTransit&&rider.gone&&bus.passengers.includes(rider),'boarding did not transfer one citizen identity into the vehicle');
+R.retireDepartedPeds();
+assert(R.peds.length===0&&bus.passengers.length===1,'onboard resident spawned a replacement walker');
 SofiaLive.simOpacity=()=>1;
 g.save();
 const saved=JSON.parse(localStorage.getItem(SAVE_KEY)),savedTransitRecord=saved?.citizens?.r?.find(row=>row[0]===rider.citizenSlot);

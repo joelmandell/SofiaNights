@@ -4697,31 +4697,43 @@ const Drivers = (() => {
     return bus;
   }
 
-  /* whoever is waiting at the stop gets on: the door is the bus itself, so a
-     walker heads there and the board's boarding state removes it */
+  // Measure door positions in the coach frame, including at angled stops.
+  function busDoorPoint(p,stop,kind,slot=0,clearance=0){
+    const angle=p.ang??0,dx=Math.cos(angle),dy=Math.sin(angle);
+    const side=stop&&(stop.y-p.y)*dx-(stop.x-p.x)*dy<0?-1:1;
+    const body=VehicleGeometry.size(kind);
+    const along=(1-slot)*body.l*.65,across=side*(body.w+clearance);
+    return {x:p.x+dx*along-dy*across,y:p.y+dy*along+dx*across};
+  }
   function busDoors(b, p, R) {
     if (!R || !R.peds) { b.boarders = null; return 0; }
     const stop=Number.isInteger(b.stop)?b.r?.stops?.[b.stop]:null;
     if(stop&&R.networkBusDoors)R.networkBusDoors(b,stop);
     if(b.finishing){b.boarders=null;return 0;}
-    const boarders = [];
-    for (const q of R.peds) {
-      if (boarders.length >= 3) break;
-      // Surface walkers cannot board a vehicle through the station roof.
-      if(p.underground){
-        if(!stop||q.stationTrip?.phase!=='platform'||q.transitPlan?.vehicleId!==b.id||
-           q.transitPlan.runId!==b.r.id||Math.abs(q.transitPlan.boardStop.s-stop.s)>.15||
-           (b.passengers?.length||0)+boarders.length>=MAX_CITIZEN_BUS_PASSENGERS)continue;
-        if(R.beginPlatformBoarding?.(q,b,p))boarders.push(q);
-        continue;
+    const boarders=[];
+    // Alighting frees seats first. Reserve each remaining seat as its
+    // passenger starts walking, before the next candidate is checked.
+    let seats=MAX_CITIZEN_BUS_PASSENGERS-(b.passengers?.length||0);
+    for(const q of R.peds){
+      if(boarders.length>=3)break;
+      if(q.boarding||q.gone||q.state==='dormant'||q.off>0)continue;
+      const resident=q.citizenSlot!==undefined;
+      if(resident){
+        const plan=q.transitPlan;
+        if(seats<=0||!stop||q.transitLeg!=='waiting'||!plan||plan.cancelled||
+           plan.vehicleId!==b.id||plan.runId!==b.r.id||(plan.dir!=null&&plan.dir!==b.dir)||
+           !Number.isFinite(stop.s)||!Number.isFinite(plan.boardStop?.s)||
+           Math.abs(plan.boardStop.s-stop.s)>1e-6)continue;
       }
-      if ((q.citizenSlot!==undefined&&(!stop||!q.transitPlan||q.transitPlan.vehicleId!==b.id||q.transitPlan.runId!==b.r.id||Math.abs(q.transitPlan.boardStop.s-stop.s)>.35)) || q.boarding || q.gone || q.state === 'inside' || q.state==='dormant' || q.off > 0) continue;
-      if(q.citizenSlot!==undefined&&(b.passengers?.length||0)>=MAX_CITIZEN_BUS_PASSENGERS)continue;
-      if (Math.hypot(q.x - p.x, q.y - p.y) > 2.4) continue;
-      const slot=boarders.length;
-      const x=p.x+((slot%3)-1)*.24,y=p.y+(slot===2?.18:-.08);
-      if(R.beginBoarding){if(R.beginBoarding(q,x,y,b)===false)continue;}
-      else {q.boarding=true;q.boardT=0;q.tx=x;q.ty=y;}
+      if(p.underground){
+        if(!resident||q.stationTrip?.phase!=='platform'||!R.beginPlatformBoarding?.(q,b,p))continue;
+      }else{
+        if(q.state==='inside'||q.stationTrip||Math.hypot(q.x-p.x,q.y-p.y)>2.4)continue;
+        const {x,y}=busDoorPoint(p,stop,b.kind,boarders.length);
+        if(R.beginBoarding){if(R.beginBoarding(q,x,y,b)===false)continue;}
+        else {q.boarding=true;q.boardT=0;q.tx=x;q.ty=y;}
+      }
+      if(resident)seats--;
       boarders.push(q);
     }
     b.boarders = boarders.length ? boarders : null;
@@ -5933,7 +5945,7 @@ const Drivers = (() => {
       b.distance=(b.distance||0)+Math.abs(b.s-priorS);
       if(stop!==null){
         b.stop=stop;
-        const atDoor=placeBus({...b,bay:1});
+        const atDoor=placeBus(b);
         const n=covered?0:busDoors(b,atDoor,R);
         /* Allow enough time for the walk to the door; the boarders themselves
            release the bus earlier once they are aboard. */
@@ -6493,6 +6505,6 @@ const Drivers = (() => {
       return { edges: n, oneWay, deadEnd, onRing, withExit };
     },
     get minGap() { return GAP; },
-    place, placeBus, carOpacity, busOpacity
+    place, placeBus, busDoorPoint, carOpacity, busOpacity
   };
 })();

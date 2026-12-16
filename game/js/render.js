@@ -628,6 +628,27 @@ class Renderer {
   }
 
   /* ---------- update ---------- */
+  retireDepartedPeds() {
+    if (this.peds.some(p => p.gone)) {
+      // Residents on board return under their original identity.
+      const gone = this.peds.filter(p => p.gone && !p.inTransit).length;
+      /* a walker that left on the tram is still standing in whatever queue it
+         had joined, and the line behind it never moves again: take it out */
+      for (const p of this.peds) {
+        if (!p.gone || !p.dest || !p.dest.queue) continue;
+        const i = p.dest.queue.indexOf(p);
+        if (i < 0) continue;
+        p.dest.queue.splice(i, 1);
+        for (let k = 0; k < p.dest.queue.length; k++) p.dest.queue[k].qSlot = k;
+      }
+      this.peds = this.peds.filter(p => !p.gone);
+      for (let k = 0; k < gone; k++) {
+        const a = this.randomWalkTile();
+        const p=this.walkPoint(a);this.peds.push(this.makePed(p.x,p.y));
+      }
+    }
+  }
+
   update(dt) {
     const g = this.g;
     if (Math.abs(this.pitchT - this.pitch) > .0005) {
@@ -703,23 +724,7 @@ class Renderer {
     this.separatePeds(dt);
     for (const f of this.flashes) f.t += dt;
     this.flashes = this.flashes.filter(f => f.t < 2.6);
-    if (this.peds.some(p => p.gone)) {
-      const gone = this.peds.filter(p => p.gone).length;
-      /* a walker that left on the tram is still standing in whatever queue it
-         had joined, and the line behind it never moves again: take it out */
-      for (const p of this.peds) {
-        if (!p.gone || !p.dest || !p.dest.queue) continue;
-        const i = p.dest.queue.indexOf(p);
-        if (i < 0) continue;
-        p.dest.queue.splice(i, 1);
-        for (let k = 0; k < p.dest.queue.length; k++) p.dest.queue[k].qSlot = k;
-      }
-      this.peds = this.peds.filter(p => !p.gone);
-      for (let k = 0; k < gone; k++) {
-        const a = this.randomWalkTile();
-        const p=this.walkPoint(a);this.peds.push(this.makePed(p.x,p.y));
-      }
-    }
+    this.retireDepartedPeds();
     Drivers.update(dt, this);
     this.resolveCitizenRestores();
 
@@ -2348,13 +2353,14 @@ class Renderer {
       }
     }
     if(!best)return null;
-    return {vehicleId:best.bus.id,runId:best.bus.r.id,routeNum:String(best.bus.num),boardStop:{s:best.board.s,x:best.board.x,y:best.board.y},destinationStop:{s:best.destination.s,x:best.destination.x,y:best.destination.y},boardAccess:{x:best.access.x,y:best.access.y},errandTarget:{x:p.tx,y:p.ty,destId:p.dest.id},errandAccess:{x:best.end.x,y:best.end.y},estimatedSeconds:best.total,walkingSeconds:walkSeconds,waitBudget:(best.board.s-best.bus.s)*(best.bus.dir||1)/best.bus.v+20,automatic:true};
+    return {vehicleId:best.bus.id,dir:best.bus.dir||1,runId:best.bus.r.id,routeNum:String(best.bus.num),boardStop:{s:best.board.s,x:best.board.x,y:best.board.y},destinationStop:{s:best.destination.s,x:best.destination.x,y:best.destination.y},boardAccess:{x:best.access.x,y:best.access.y},errandTarget:{x:p.tx,y:p.ty,destId:p.dest.id},errandAccess:{x:best.end.x,y:best.end.y},estimatedSeconds:best.total,walkingSeconds:walkSeconds,waitBudget:(best.board.s-best.bus.s)*(best.bus.dir||1)/best.bus.v+20,automatic:true};
   }
 
   networkBusDoors(bus,stop){
     if(!bus?.passengers?.length||!stop)return 0;
-    const pose=Drivers.placeBus({...bus,bay:1}),side=((stop.x-pose.x)*-Math.sin(pose.ang)+(stop.y-pose.y)*Math.cos(pose.ang))>=0?1:-1;
-    const door={x:pose.x-Math.sin(pose.ang)*side*.24,y:pose.y+Math.cos(pose.ang)*side*.24};let count=0;
+    const pose=Drivers.placeBus(bus);
+    const door=Drivers.busDoorPoint(pose,stop,bus.kind,1,.145);
+    let count=0;
     for(let i=bus.passengers.length-1;i>=0;i--){
       const rider=bus.passengers[i],plan=rider.transitPlan;if(!plan||plan.vehicleId!==bus.id)continue;
       if(plan.runId===bus.r.id&&(stop.s-plan.destinationStop.s)*(bus.dir||1)<-.15)continue;
