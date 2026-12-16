@@ -372,8 +372,8 @@ assert(Drivers.downstreamSpace(e.b,link.dx,link.dy,.525,truck));
 
 // The Pirotska spur crosses both southbound lanes. Stage upstream
 // of the merge until the truck can reach the far signal on green.
-for(const [kind,out,side] of [['semi',672924372,false],['sedan',672924362,false],['police',672924372,true]])
-new Function('assert','kind','out','side',prefix+code+`
+for(const [kind,out,side,inbound] of [['semi',672924372,false],['sedan',672924362,false],['police',672924372,true],['sedan',672924372,false,true],['police',672924372,true,true]])
+new Function('assert','kind','out','side','inbound',prefix+code+`
 Drivers.update(.001,null);Drivers.__pauseAdmission();
 const {edges,laneOffset}=Drivers.__roundTest();
 const edge=id=>edges.find(e=>e.sourceWayId===String(id)&&e.direction==='forward');
@@ -383,10 +383,11 @@ Drivers.fleet.splice(1);Drivers.buses.length=0;
 Object.assign(c,{e,kind,prev:null,next:side?branch:link,chosen:true,routeEdges:side?[branch,link,spur,exit]:[link,spur,exit],goal:exit.b,
  s:e.len-1.1,speed:.55,v:.55,lane:0,off:laneOffset(e,0,kind).off});
 Drivers.__indexVehicles();
-const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM51:reverse');
+const tram=Trams.__fleet().find(q=>q.id===(inbound?'tram:sim:TM28:0:0':'tram:sim:TM51:reverse'));
 Trams.__fleet().splice(0,Trams.__fleet().length,tram);
-Object.assign(tram,{s:tram.path.serviceStart,dir:-1,dwell:20});
+Object.assign(tram,{s:inbound?tram.path.endS-3.25:tram.path.serviceStart,dir:inbound?1:-1,dwell:20});
 const R={g:{vt:0},nearPeds:()=>[],networkTrams:Trams.list()};
+if(inbound)assert(Math.abs(R.networkTrams[0].turnbackDistance-3.25)<1e-8);
 for(let i=0;i<400;i++){
  R.g.vt=i*.05;
  Drivers.update(.05,R);
@@ -405,7 +406,7 @@ for(let i=400;i<1000&&c.e!==exit;i++){
  if(c.e===exit)assert(Drivers.phase(spur.b.signal,spur.dx,spur.dy,R.g.vt).green);
 }
 assert(c.e===exit,'vehicle failed to clear the shared track');
-`)(assert,kind,out,side);
+`)(assert,kind,out,side,inbound);
 
 // A semi turns north into the short link ahead of a waiting route 200.
 // Sample both bodies while the trailer rotates and waits for green.

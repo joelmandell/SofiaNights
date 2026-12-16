@@ -507,8 +507,12 @@ const Drivers = (() => {
     // A tram leaving the turnback can stop just beyond the junction
     // envelope. Do not trap it behind a through car awaiting the
     // opposite cab. The separate turn still uses its own sweep.
+    // Also protect the inbound cab on the last bend into Pirotska.
+    // A southbound claim here can block its reversal while the car
+    // itself must wait for that cab. Through trams keep normal priority.
     if(exit.sourceWayId==='672924372'&&R?.networkTrams?.some(q=>
-      q.dx*exit.dx+q.dy*exit.dy>.7&&Math.hypot(q.x-node.x,q.y-node.y)<1.5))return false;
+      q.dx*exit.dx+q.dy*exit.dy>.7&&Math.hypot(q.x-node.x,q.y-node.y)<1.5||
+      q.turnbackDistance<3.8&&q.dy<-.7&&Math.abs(q.x-9)<.55&&q.y>15&&q.y<17.3))return false;
     const reach=remain+link.len+spur.len+(side?c.next.len:0);
     // Allow for acceleration from rest, and check the actual light
     // again when the vehicle reaches its stop line.

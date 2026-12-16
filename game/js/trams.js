@@ -935,6 +935,7 @@ const Trams = (() => {
     for (const tr of fleet) {
       if(tr.parked||served(tr))continue;
       const p = pointAt(tr.path,tr.s,tr.dir);
+      const turnbackDistance=Math.abs(turnback(tr)-tr.s);
       const snapshot={
         id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
@@ -942,7 +943,7 @@ const Trams = (() => {
         bodySign:tr.bodySign||1,wheelDistance:tr.wheelDistance||0,
         braking:tr.dwell>0||!!tr.clearanceBlocked,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
-        straightAhead:Math.min(p.straight||0,Math.abs(turnback(tr)-tr.s)),
+        turnbackDistance,straightAhead:Math.min(p.straight||0,turnbackDistance),
         speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,clearanceReason:tr.clearanceReason??null,
         // Keep coaches fully opaque while the service source changes. The
         // source selector already guarantees one representation per departure;
