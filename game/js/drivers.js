@@ -581,7 +581,13 @@ const Drivers = (() => {
     }
     return Infinity;
   }
+  // The Dunav median lies on the westbound tram alignment. Claim
+  // both junctions before entering and use one sweep for both ends.
+  function dunavEntry(e,link){
+    return e.sourceWayId==='1315708431'&&link?.sourceWayId==='951270561';
+  }
   function splitRailEntry(e,link){
+    if(dunavEntry(e,link))return true;
     // Through traffic crosses Botev on two synchronized signals. The
     // short link straddles the tracks. Turning entries run on the
     // opposite phase and cannot require simultaneous green.
@@ -723,6 +729,7 @@ const Drivers = (() => {
     if(e.sourceWayId==='672354312'&&e.sourceSegment===1)return Math.min(e.len-.05,body+.36);
     // The displaced outer lane crosses the waiting coach before the rail.
     if(e.railOffset&&e.len>1&&e.b.junction)return body+.44;
+    if(dunavEntry(e,next))return body+.32;
     if(splitRailEntry(e,next))return body+Math.max(railSetback(e),railSetback(next)-next.len);
     if(pirotskaApproach(e,next))return body+.55;
     // The trolleybus body swings beyond the terminal node before
@@ -864,7 +871,7 @@ const Drivers = (() => {
     // On both Parensov approaches the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
     const dondukovMerge=e.sourceWayId==='672180402'&&link.sourceWayId==='546580466'&&link.b.x===54.9&&link.b.y===24.52;
-    const feeder=(dondukovMerge||((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
+    const feeder=(dunavEntry(e,link)||dondukovMerge||((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
       (e.sourceWayId==='280465080'&&link.sourceWayId==='1340857571')))&&
       link.b.junction&&!link.b.signal;
     if(!link.b.signal&&!feeder){
@@ -907,7 +914,10 @@ const Drivers = (() => {
     // southbound trolleybus sweep. Reserve the signal before entering.
     const dondukovSignal=link.sourceWayId==='951273141';
     const storage=link.lanes===1?2*body:body;
-    const stub=(dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
+    // The short Gurko approach cannot store even a hatchback clear
+    // of route 9. Stage on the preceding segment in both lanes.
+    const gurko=link.sourceWayId==='1341771839'&&link.direction==='reverse';
+    const stub=(gurko||dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
     if(!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
@@ -918,7 +928,8 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=dondukovSignal?body+.25-link.len:dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
+    const setback=gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+      dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
     if(line>=room||line>c.v*step)return room;
@@ -1169,6 +1180,12 @@ const Drivers = (() => {
         }
       }
       if(stefanoSignal(a.b))movement.railTurn=true;
+      if(dunavEntry(a,b)||a.sourceWayId==='951270561'&&b.sourceWayId==='951270565'){
+        const link=dunavEntry(a,b)?b:a;
+        movement.railTurn=true;
+        movement.railSweep={x:link.a.x,y:link.a.y,ang:Math.atan2(link.dy,link.dx),
+          halfLength:body+.65,halfWidth:dim.w+.08,pad:.085};
+      }
       // The terminal exit crosses the tracks twice before reaching
       // the long straight. Include both short links and the first
       // part of the straight in the cached admission check.
@@ -2247,13 +2264,17 @@ const Drivers = (() => {
     if(!a.round&&b.round&&x*b.dx+y*b.dy>.075)return {x:bx+b.dx*.075,y:by+b.dy*.075};
     return Math.hypot(x,y)<.36?{x,y}:{x:0,y:0};
   }
-  // On the right turn from Levski into Dondukov the rail-side offset
+  // On the right turns from Levski and Dunav into Dondukov the rail-side offset
   // exceeds the old heading blend distance. Join the two lane tangents
   // with one quadratic curve across both edges. The control point is
   // their intersection. Keep both halves within the reserved .55 tiles.
-  const LEVSKI_TURN_SPAN=.55;
-  function levskiBend(a,ao,b,bo,s){
-    const span=LEVSKI_TURN_SPAN,t=(s+span)/(2*span),u=1-t;
+  const TURN_SPAN=.55;
+  function offsetTurn(a,b){
+    return a?.sourceWayId==='672349357'&&b?.sourceWayId==='546579783'||
+      a?.sourceWayId==='1315708431'&&b?.sourceWayId==='951270562';
+  }
+  function offsetBend(a,ao,b,bo,s){
+    const span=TURN_SPAN,t=(s+span)/(2*span),u=1-t;
     const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
     const d=((bx-ax)*b.dy-(by-ay)*b.dx)/(a.dx*b.dy-a.dy*b.dx);
     const mx=ax+a.dx*d,my=ay+a.dy*d;
@@ -2280,10 +2301,10 @@ const Drivers = (() => {
     }
     const x=e.a.x+e.dx*c.s,y=e.a.y+e.dy*c.s;
     let p={x:x+ox,y:y+oy,ang};
-    if(e.sourceWayId==='672349357'&&c.next?.sourceWayId==='546579783'&&e.len-c.s<LEVSKI_TURN_SPAN)
-      p=levskiBend(e,c.off,c.next,laneOffset(c.next,c.lane,c.kind).off,c.s-e.len);
-    if(e.sourceWayId==='546579783'&&c.prev?.sourceWayId==='672349357'&&c.s<LEVSKI_TURN_SPAN)
-      p=levskiBend(c.prev,c.prevOff,e,c.off,c.s);
+    if(e.len-c.s<TURN_SPAN&&offsetTurn(e,c.next))
+      p=offsetBend(e,c.off,c.next,laneOffset(c.next,c.lane,c.kind).off,c.s-e.len);
+    if(c.s<TURN_SPAN&&offsetTurn(c.prev,e))
+      p=offsetBend(c.prev,c.prevOff,e,c.off,c.s);
     if(!roadClear(c.kind,p.x,p.y,p.ang)){
       outer:for(const factor of [.75,.5,.25,0])for(const a of [ang,angleMix(ang,theta,.5),theta]){
         const q={x:x+ox*factor,y:y+oy*factor,ang:a};
@@ -3565,11 +3586,20 @@ const Drivers = (() => {
         if(c.parking)c.turn=c.parking.phase==='entering'?1:-1;
         c.blink=c.turn&&(c.parking||remain<.8)?(clock*2)%1:0;
         const body=VehicleGeometry.size(c.kind).l;
-        const stopLine=entryStopLine(e,c.next,body);
-        const beforeLine=remain>=stopLine-1e-6;
+        // At the Dondukov fork the outer trailer lane crosses the normal
+        // queue position. Hold red arrivals farther back. Keep the inner
+        // reservation line for green traffic and allow committed cars out.
+        const fork=e.sourceWayId==='314726789'&&e.b.signal;
+        const committed=fork&&c.junctions?.has(junctionId(e.b));
+        const toQueue=remain-body-.51;
+        const early=fork&&toQueue>=-1e-6&&(
+          mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,toQueue)||
+          toQueue<=c.v*c.v/1.8+c.v*step&&phase(e.b.signal,e.dx,e.dy,t+.54/c.v+.35).red);
+        const stopLine=early?body+.51:entryStopLine(e,c.next,body);
+        const beforeLine=!committed&&remain>=stopLine-1e-6;
         // The turning queue needs to clear the diagonal rails before
         // opposing traffic gets green. Include acceleration from rest.
-        const stop=beforeLine&&e.b.signal&&(
+        const stop=beforeLine&&e.b.signal&&(early||
           mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,remain-stopLine)||
           pragaExit(c.next)&&(stopLine+PRAGA_CLEAR)/c.v+.35>
             (.5-signalProgress(e.b.signal,e.dx,e.dy,t))*SIGNAL_CYCLE);

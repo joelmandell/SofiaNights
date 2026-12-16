@@ -750,12 +750,14 @@ assert(blocked,'following semi must yield to the turning van');
 `)(assert);
 
 // A wide rail offset on Dondukov used to reverse the cab on the
-// Levski approach. Sweep across the edge transition and check that
+// Levski and Dunav approaches. Sweep across the edge transition and check that
 // the same movement reservation covers each rotated body corner.
 new Function('assert',prefix+code+`
 Drivers.build();
-const g=Drivers.__roundTest(),a=g.edges.find(e=>e.sourceWayId==='672349357');
-const b=a.b.out.find(e=>e.sourceWayId==='546579783');
+const g=Drivers.__roundTest();
+for(const [from,to] of [['672349357','546579783'],['1315708431','951270562']]){
+const a=g.edges.find(e=>e.sourceWayId===from);
+const b=a.b.out.find(e=>e.sourceWayId===to);
 for(const kind of ['semi','van','sedan','police','hatch','taxi'])for(let lane=0;lane<a.lanes;lane++){
  const off=g.laneOffset(a,lane,kind).off,target=g.laneOffset(b,lane,kind);
  const approach={kind,e:a,next:b,lane,off},exit={kind,e:b,prev:a,prevOff:off,lane:target.idx,off:target.off};
@@ -768,7 +770,7 @@ for(const kind of ['semi','van','sedan','police','hatch','taxi'])for(let lane=0;
   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
   if(last){
    const dx=p.x-last.x,dy=p.y-last.y;
-   assert(dx*ux+dy*uy>0,'Levski turn reversed '+kind+' '+lane+' '+i);
+   assert(dx*ux+dy*uy>0,from+' turn reversed '+kind+' '+lane+' '+i);
    assert(Math.hypot(dx,dy)<=.01001&&Math.abs(p.ang-last.ang)<.04,'turn jumped');
   }
   if(Math.abs(i)<=55)for(const l of [-dim.l,dim.l])for(const w of [-dim.w,dim.w]){
@@ -780,5 +782,6 @@ for(const kind of ['semi','van','sedan','police','hatch','taxi'])for(let lane=0;
   }
   last=p;
  }
+}
 }
 `)(assert);

@@ -130,3 +130,89 @@ for(const id of ['69975256','1190019663','1264454169','1315643035']){
 assert(staged>0);
 console.log('Gurko and Oborishte cross traffic cleared',{checks,staged});
 `)(assert);
+
+// Gurko at Evlogi. The western signal link ends inside route 9's
+// through lane. Wait on the preceding segment until there is exit room.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),edge=(id,dir='forward')=>g.edges.find(e=>e.sourceWayId===String(id)&&e.direction===dir);
+const e=edge(20275107,'reverse'),link=edge(1341771839,'reverse'),exit=edge(280990338);
+const arm=edge(672353545),through=edge(53562669);
+const r=Drivers.__busRoutes().find(r=>r.id==='9:shape:19v0s8h');
+const ev=Drivers.__busJunctionEvents(r).find(t=>t.node.x===link.b.x&&t.node.y===link.b.y);
+assert(e.b===link.a&&arm.b===link.b&&ev);
+const poses=[];
+for(let i=-100;i<=100;i++){
+ const s=i*.01;
+ poses.push(['bus',Drivers.placeBus({r,dir:1,bay:0,s:ev.s+s})]);
+ for(let lane=0;lane<arm.lanes;lane++){
+  const off=g.laneOffset(arm,lane,'semi').off,l=g.laneOffset(through,lane,'semi');
+  poses.push(['semi',Drivers.place(s<0?{kind:'semi',e:arm,next:through,s:arm.len+s,lane,off}:
+   {kind:'semi',e:through,prev:arm,s,lane:l.idx,prevOff:off,off:l.off})]);
+ }
+}
+const fleet=Drivers.fleet.slice();
+Drivers.buses.length=0;
+const signal=link.b.signal;
+let red=0,checks=0;
+while(!Drivers.phase(signal,link.dx,link.dy,red).red)red+=.1;
+const tick=t=>Drivers.update(.05,{g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+for(const kind of ['hatch','taxi','police','van','sedan','semi'])for(let lane=0;lane<e.lanes;lane++){
+ const c={...fleet.find(q=>q.kind===kind),kind,e,next:link,routeEdges:[link,exit],goal:exit.b,
+  lane,off:g.laneOffset(e,lane,kind).off,s:0,v:.65,speed:.6,distance:0,chosen:true,prev:null,junctions:new Set()};
+ Drivers.fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
+ for(let i=0;i<100;i++)tick(red);
+ assert(c.e===e&&c.s>0&&c.waitReason==='signal',kind+' entered link on red');
+ const p=Drivers.place(c);
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const [k,q] of poses){
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.025),kind+' obstructs '+k+' lane '+lane);
+  checks++;
+ }
+ for(let i=0;i<480&&c.e!==exit;i++)tick(red+i*.05);
+ assert(c.e===exit&&!c.retiring,kind+' failed to clear on green');
+ Drivers.__releaseJunction(c);
+}
+console.log('Gurko holds clear of line 9 and through trailers',checks);
+`)(assert);
+
+// Seed 42. A car waiting on the short Dunav link straddled TM56.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),next=g.edges.find(e=>e.id==='osm:951270565:segment:0:forward');
+const t=Trams.__fleet().find(q=>q.id==='tram:sim:TM56:0:0');
+Trams.__fleet().splice(0,Infinity,t);
+const fleet=Drivers.fleet.slice();Drivers.buses.length=0;
+let count=0,yields=0;
+const link=next.a.incoming.find(q=>q.sourceWayId==='951270561');
+const e=link.a.incoming.find(q=>q.sourceWayId==='1315708431');
+for(const kind of ['hatch','sedan','police','taxi','van','semi']){
+ if(!g.legalTurn(link,next,kind))continue;
+ for(let k=0;k<24;k++){
+  const c={...fleet.find(q=>q.kind===kind),kind,e,next:link,goal:next.b,routeEdges:[link,next],prev:null,chosen:true,junctions:new Set(),id:'dunav-'+count,
+    s:e.len-g.entryStopLine(e,link,VehicleGeometry.size(kind).l),off:g.laneOffset(e,0,kind).off,lane:0,distance:0,v:.61,speed:.61};
+  Drivers.fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
+  Object.assign(t,{s:74.48+k*.05,dir:-1,speed:.378,dwell:0,parked:false,at:null});
+  const R={g:{vt:151},nearPeds:()=>[],networkTrams:[]};
+  let held=false,cleared=false;
+  for(let i=0;i<360;i++){
+    Trams.update(.05);
+    R.networkTrams=Trams.list();
+    const p=R.networkTrams[0];
+    if(t.clearanceReason==='road-crossing')held=true;
+    const check=()=>assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),'tram',
+      {...p,ang:Math.atan2(p.dy,p.dx)}),'TM56 struck '+kind+' '+e.sourceWayId+' at '+i+' offset '+k);
+    check();R.g.vt+=.05;Drivers.update(.05,R);check();
+    if(c.e===next&&c.s>.7)cleared=true;
+    if(cleared&&t.s<72.8)break;
+  }
+  assert(cleared&&t.s<72.8,'stuck '+kind+' '+e.sourceWayId+' '+k+' '+c.s+' '+t.s+' '+c.waitReason+' '+t.clearanceReason);
+  Drivers.__releaseJunction(c);
+  yields+=+held;count++;
+ }
+}
+assert.equal(count,120);
+assert(yields>0&&yields<count);
+console.log('Dunav protected TM56 crossings',{count,yields});
+`)(assert);
