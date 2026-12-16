@@ -9166,3 +9166,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - 02c8e74 keeps the fleet stationary through the fourth browser portrait, chooses an opaque above-ground sedan and requires the sedan GLB. Local tools/test-visual.py passed (dist/q95/visual/report.json, no errors, importedByKind.sedan = 1). Reviewed phase2-car-close-canvas.png showing a taxi and two cars on the approach. [CI rerun](https://github.com/joelmandell/SofiaNights/actions/runs/49804208570) pending.
 - Calendar seed 42, dist/q37/trace96/p42 shows TM56 queued behind TM20, TM30 and the TM28 cab reversal at Pirotska. TM28 stopped after boarding for approximately 19 seconds before continuing. Investigating the underlying restriction. Phase 3 remains open.
+
+### 16 December — trace rail junction ownership
+
+- 24405d8 reports the controlling tram ID for the nearest restrictive junction, separately from coach yielding. The replay now records changes of owner during a wait. Northern crossing, junction, stop order, headway and berth tests passed. Seed 42 over 480 s (owner96) matched curve95 byte for byte for contacts and all BUS/RAIL summary lines excluding enriched episodes.
+- TM56 queued from 375.55 s behind TM28, then TM30 at 431.90 s and TM20 at 458.95 s. TM28 faced a road reservation while car 159 entered the southbound spur and stopped for a tram. The broad spur96 staging experiment shortened TM56's observed wait from 104.5 to 90.25 s but increased total physical samples from 255 to 263 in five replays, with all net increases in seed 0. Rejected for production. Checking narrower admission criteria.
