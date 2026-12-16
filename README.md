@@ -12,6 +12,14 @@
 
 </div>
 
+<!-- gameplay-showcase:start -->
+## Gameplay video
+
+[![Watch the Phase 3 gameplay showcase](docs/gameplay/poster.png)](docs/gameplay/phase3.mp4)
+
+[Watch or download the MP4](docs/gameplay/phase3.mp4). Actual offline Chromium gameplay from the Phase 3 branch; scripted camera and walking inputs, no audio. Not an Android performance benchmark.
+<!-- gameplay-showcase:end -->
+
 ## About
 
 SofiaNights combines a turn-based city builder with a real-world-inspired urban simulation. Build neighbourhoods, manage production and taxes, unlock Sofia landmarks, compete with Plovdiv for prestige, or leave the overhead camera and explore the streets at pedestrian level.
