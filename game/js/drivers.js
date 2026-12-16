@@ -44,7 +44,7 @@ const Drivers = (() => {
   const junctionBuckets=new Map();
   const transitJunctions=new WeakMap();
   let junctionRevision=0;
-  const parkingByEdge=new Map();
+  const parkingByEdge=new Map(),deliveryByEdge=new Map();
   const parkingKinds=new Set(['sedan','hatch','taxi','van']);
   const parkingStats={arrivals:0,departures:0};
   const networkStats={travelTiles:0,delaySeconds:0,junctionsCleared:0};
@@ -2750,7 +2750,7 @@ const Drivers = (() => {
     const driverProfiles={patient:0,normal:0,delivery:0,service:0};
     for(const c of fleet)driverProfiles[c.driverProfile??'normal']++;
     return {driverProfiles,busWaits,cars:fleet.length,targetCars:desiredCars,buses:visible.length,liveBuses:live,staleBuses:stale,simBuses:sim,
-      parking:{bays:parkingByEdge.size,parked,...parkingStats},
+      parking:{bays:parkingByEdge.size+deliveryByEdge.size,parked,...parkingStats},
       throughput:{...networkStats,queuedCars},
       recovery:{...recoveryStats},transitRecovery:{...transitRecoveryStats},
       pairedBusRuns:busRoutes?busRoutes.filter(r=>r.returnPath).length:0,
@@ -3008,40 +3008,51 @@ const Drivers = (() => {
       const offset=StreetGeometry.width(e.road)/2-VehicleGeometry.size('sedan').w-.01;
       const through=laneOffset(e,0,'sedan').off;
       if(offset-through<VehicleGeometry.size('bus').w+.075+.01)continue;
-      const existing=parkingByEdge.get(e);
-      if(existing){existing.delivery=deliveryFits(g,existing);continue;}
-      for(const fraction of e.len>=5.6?[.5,.4,.6,.35,.65,.3,.7,.25,.75]:[.5,.4,.6]){
-        const center=e.len*fraction,run=e.len>=5.6?1.1:.62;
-        const bay={e,entry:center-run,exit:center+run,center,offset,driver:null};
-        if(bay.entry<1.1||e.len-bay.exit<1.1)continue;
-        const point=parkingPose(e,through,bay,center);
-        if(transitStops.some(q=>Math.hypot(q.x-point.x,q.y-point.y)<1.9))continue;
-        let safe=true;
-        for(let i=0;i<=24&&safe;i++){
-          const s=bay.entry+(bay.exit-bay.entry)*i/24;
-          const pose=parkingPose(e,through,bay,s);
-          if(!roadClear('sedan',pose.x,pose.y,pose.ang)){safe=false;break;}
-          if(!vehicleParcelClear(g,pose,{l:.18,w:.076},true)){safe=false;break;}
-          for(const q of StreetGeometry.nearby(pose.x-.4,pose.y-.4,pose.x+.4,pose.y+.4)){
-            if(q.r!==e.road&&StreetGeometry.gameplay(q.r)&&StreetGeometry.distance(q,pose.x,pose.y)<q.w/2+.24){safe=false;break;}
+      // Keep short passenger manoeuvres separate from longer van sweeps.
+      // Moving the original bays also changes when unrelated cars rejoin.
+      for(const loading of [false,true]){
+        if(loading&&e.len<5.6)continue;
+        const slots=loading?deliveryByEdge:parkingByEdge;
+        const existing=slots.get(e);
+        if(existing){if(loading)existing.delivery=deliveryFits(g,existing);continue;}
+        for(const fraction of loading?[.5,.4,.6,.35,.65,.3,.7,.25,.75]:[.5,.4,.6]){
+          const center=e.len*fraction,run=loading?1.1:.62;
+          const ordinary=parkingByEdge.get(e);
+          if(loading&&ordinary&&center+run+.42>ordinary.entry&&center-run-.42<ordinary.exit)continue;
+          const bay={e,entry:center-run,exit:center+run,center,offset,driver:null};
+          if(bay.entry<1.1||e.len-bay.exit<1.1)continue;
+          const point=parkingPose(e,through,bay,center);
+          if(transitStops.some(q=>Math.hypot(q.x-point.x,q.y-point.y)<1.9))continue;
+          let safe=true;
+          for(let i=0;i<=24&&safe;i++){
+            const s=bay.entry+(bay.exit-bay.entry)*i/24;
+            const pose=parkingPose(e,through,bay,s);
+            if(!roadClear('sedan',pose.x,pose.y,pose.ang)){safe=false;break;}
+            if(!vehicleParcelClear(g,pose,{l:.18,w:.076},true)){safe=false;break;}
+            for(const q of StreetGeometry.nearby(pose.x-.4,pose.y-.4,pose.x+.4,pose.y+.4)){
+              if(q.r!==e.road&&StreetGeometry.gameplay(q.r)&&StreetGeometry.distance(q,pose.x,pose.y)<q.w/2+.24){safe=false;break;}
+            }
           }
-        }
-        if(safe){
-          bay.delivery=deliveryFits(g,bay);
-          bay.x=point.x;bay.y=point.y;
-          const mark=(along,across)=>[point.x+e.dx*along-e.dy*across,point.y+e.dy*along+e.dx*across];
-          bay.marks=[
-            [mark(-.28,-.087),mark(-.28,.087)],
-            [mark(-.28,.087),mark(.28,.087)],
-            [mark(.28,.087),mark(.28,-.087)]
-          ];
-          parkingByEdge.set(e,bay);break;
+          if(safe){
+            bay.loading=loading;
+            if(loading&&!deliveryFits(g,bay))continue;
+            bay.delivery=loading;
+            bay.x=point.x;bay.y=point.y;
+            const mark=(along,across)=>[point.x+e.dx*along-e.dy*across,point.y+e.dy*along+e.dx*across];
+            bay.marks=[
+              [mark(-.28,-.087),mark(-.28,.087)],
+              [mark(-.28,.087),mark(.28,.087)],
+              [mark(.28,.087),mark(.28,-.087)]
+            ];
+            if(loading)bay.marks.push([mark(-.28,-.087),mark(-.16,.087)],[mark(.16,-.087),mark(.28,.087)]);
+            slots.set(e,bay);break;
+          }
         }
       }
     }
-    for(const [e,bay] of parkingByEdge)if(e.closed){
+    for(const slots of [parkingByEdge,deliveryByEdge])for(const [e,bay] of slots)if(e.closed){
       if(bay.driver)releaseParking(bay.driver);
-      parkingByEdge.delete(e);
+      slots.delete(e);
     }
   }
   function parkingGapClear(car,bay,R){
@@ -3055,7 +3066,7 @@ const Drivers = (() => {
     return !(R&&R.nearPeds&&R.nearPeds(bay.x,bay.y,1).some(p=>!p.gone&&p.state!=='inside'));
   }
   function startParking(car,bay,R){
-    if(!bay||bay.driver||!parkingKinds.has(car.kind)||(car.kind==='van'&&!bay.delivery)||!parkingGapClear(car,bay,R))return false;
+    if(!bay||bay.driver||!!bay.loading!==(car.kind==='van')||!parkingKinds.has(car.kind)||(car.kind==='van'&&!bay.delivery)||!parkingGapClear(car,bay,R))return false;
     bay.driver=car;
     car.parking={phase:'entering',bay};
     car.nextParkingAt=clock+70;
@@ -3177,7 +3188,7 @@ const Drivers = (() => {
       for(const c of order){
         if(c.retiring)continue;
         const e=c.e,remain=e.len-c.s;
-        const bay=parkingByEdge.get(e);
+        const bay=(c.kind==='van'?deliveryByEdge:parkingByEdge).get(e);
         if(c.parking?.phase==='parked'){
           if(clock<c.parking.until||!parkingGapClear(c,c.parking.bay,R))continue;
           c.parking.phase='leaving';
@@ -5908,7 +5919,7 @@ const Drivers = (() => {
     diagnostics,identityDiagnostics,
     nearbyVehicles,
     tramCrossingRoom,liveRoadClearance,refreshVehicleIndex:indexVehicles,
-    get parkingBays(){return [...parkingByEdge.values()];},
+    get parkingBays(){return [...parkingByEdge.values(),...deliveryByEdge.values()];},
     reservePedestrianCrossing, updatePedestrianCrossing, recoverPedestrianCrossing, pedestrianRecoveryStepClear, passengerMovingOutward, reservePassengerPath, pedestrianClaimBlocksVehicle, pedestrianClaimBlocksTram,
     get routes() { return busRoutes ? busRoutes.length : 0; },
     /* the rings, and whether the twin of each is out of the graph */

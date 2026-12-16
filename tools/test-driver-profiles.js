@@ -49,13 +49,17 @@ Drivers.update(0,{g});
 Drivers.__pauseAdmission();
 const graph=Drivers.__roundTest();
 const bays=Drivers.parkingBays;
-assert(bays.some(b=>b.busNearby));
+assert.equal(bays.filter(b=>!b.loading).length,6);
 for(const bay of bays){
  const e=bay.e,lane=graph.laneOffset(e,0,'van');
  const van={id:'delivery',kind:'van',driverProfile:'delivery',e,s:bay.entry,off:lane.off,lane:0,v:.56,speed:.28,seed:27};
  Drivers.fleet.splice(0,Drivers.fleet.length,van);
  Drivers.__indexVehicles();
- if(bay.busNearby){assert(!Drivers.__startParking(van,bay,{}));continue;}
+ if(!bay.loading){assert(!Drivers.__startParking(van,bay,{}));continue;}
+ assert(!bay.busNearby);
+ const passenger=bays.find(b=>b.e===e&&!b.loading);
+ assert(passenger&&(passenger.exit<bay.entry||bay.exit<passenger.entry));
+ assert(!Drivers.__startParking({...van,kind:'sedan'},bay,{}));
  assert(Drivers.__startParking(van,bay,{}));
  let dwell=0;
  for(let i=0;i<500&&van.parking;i++){
