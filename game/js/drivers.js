@@ -1964,6 +1964,15 @@ const Drivers = (() => {
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
+    // The four-to-three lane merge can fill while the coach waits
+    // behind the light. Leave one cycle to drain the downstream queue.
+    if(actor.next?.sourceWayId==='43699756'&&actor.e?.sourceWayId==='280990331'&&
+       !actor.junctions?.size&&nearbyVehicles(node.x,node.y,1,false).some(q=>{
+         const b=q.actor,w=b.signalQueue;
+         if(!w||b.retired||b.wait>0||b.dir!==1||b.r!==w.path||Math.abs(b.s-w.s)>1e-6)return false;
+         const waited=clock-w.since;
+         return w.blockedExit&&waited>=SIGNAL_CYCLE&&waited<2*SIGNAL_CYCLE&&junctionId(w.events[w.index].node)===id;
+       }))return false;
     // The previous owner may have cleared during this same car pass.
     // Retry queued services before a later car takes the released slot.
     if(!owner&&actor.e&&skewQueue.length&&id===skewQueue[0].id){
@@ -2905,12 +2914,43 @@ const Drivers = (() => {
     }
     return cache.get(kind).has(edge);
   }
+  function seedApproach(q,kind,initialLane,tramRows,threatened){
+    const body=VehicleGeometry.size(kind).l,tram=VehicleGeometry.size('tram');
+    const tramRadius=Math.hypot(tram.l,tram.w);
+    // Keep the intended first link and destination. Stage on a
+    // legal approach before the crossing, outside the tram sweep.
+    const options=[[q]];
+    for(const route of options){
+      const link=route[0];
+      for(const prev of link.a.incoming){
+        if(prev===link.twin||route.includes(prev)||prev.round||prev.closed||prev.railPinch||prev.railApproach||
+           !allowed(prev,kind)||!legalTurn(prev,link,kind)||!paintedTurnFits(prev,link,kind)||
+           StreetGeometry.underground(prev.road))continue;
+        if(route.length===1&&prev.len<2*body+.55)options.push([prev,q]);
+        const line=prev.len-entryStopLine(prev,link,body);
+        const start=Math.min(line,prev.len-body-.55);
+        if(start<body+GAP)continue;
+        const lane=laneOffset(prev,initialLane,kind);
+        const staged={kind,e:prev,next:link,s:start,lane:lane.idx,off:lane.off};
+        const p=place(staged),horizon=(prev.len-start+route.reduce((n,r)=>n+r.len,body))/.48+SIGNAL_CYCLE;
+        if(p.x<0||p.y<0||p.x>GRID||p.y>GRID||!roadClear(kind,p.x,p.y,p.ang))continue;
+        if(fleet.some(c=>c.e===prev&&sharesStrip(kind,lane.idx,lane.off,c)&&Math.abs(c.s-start)<gapFor(c.kind,kind)))continue;
+        const tree=enclosedStreetTree(prev.b);
+        if(tree&&fleet.some(c=>tree.has(c.e.a)||tree.has(c.e.b)))continue;
+        if(threatened(place({...staged,s:line}),horizon)||threatened(p,horizon)||
+           nearbyVehicles(p.x,p.y,1,false).some(other=>vehicleFootprintsOverlap(kind,p,other.kind,other.p,GAP))||
+           tramRows.some(t=>t&&Math.hypot(p.x-t.x,p.y-t.y)<Math.hypot(body,VehicleGeometry.size(kind).w)+tramRadius+GAP))continue;
+        return {e:prev,s:start,lane,route};
+      }
+    }
+    return null;
+  }
   function spawn(i,entering=false,R=null) {
     build();
     const source=entering?entryEdges:edges;
     if(!source?.length)return null;
     // Prefer long edges with room, distributed across the complete board.
-    let e=null,s=0,lane=null;
+    let e=null,s=0,lane=null,approach=null;
     const kind=KINDS[(i||0)%KINDS.length];
     const serial=spawnSerial++,seed=(i||0)*65537+serial*8191;
     for(let k=0;k<Math.min(source.length,64);k++){
@@ -3006,12 +3046,25 @@ const Drivers = (() => {
         const tree=enclosedStreetTree(q.b);
         if(tree&&fleet.some(c=>tree.has(c.e.a)||tree.has(c.e.b)))continue;
       }
+      if(!entering&&q.len<2*body+.55&&typeof Trams!=='undefined'&&Trams.departureSweep){
+        const seconds=(q.len-pos+body+.55)/.48+.6;
+        const threatened=(p,secondsAhead=seconds)=>tramRows.some(tr=>tr?.source==='sim'&&tr.speed>0&&
+          Math.hypot(p.x-tr.x,p.y-tr.y)<=secondsAhead*tr.speed+body+1&&
+          Trams.departureSweep(tr,secondsAhead,true).some(t=>vehicleFootprintsOverlap(kind,p,'tram',t,.06)));
+        if(threatened({x,y,ang})){
+          approach=seedApproach(q,kind,l.idx,tramRows,threatened);
+          if(!approach)continue;
+        }
+      }
       e=q;s=pos;lane=l;break;
     }
     if(!e)return null;
-    return {id:`car:${serial}`,e,s,distance:0,wheelDistance:0,off:lane.off,lane:lane.idx,v:.48+hashUnit(seed+101)*.26,speed:.25,turn:0,blink:0,seed,choice:0,goal:chooseDestination(e.a.x,e.a.y,seed+31337,e,kind),trip:0,
+    const car={id:`car:${serial}`,e,s,distance:0,wheelDistance:0,off:lane.off,lane:lane.idx,v:.48+hashUnit(seed+101)*.26,speed:.25,turn:0,blink:0,seed,choice:0,goal:chooseDestination(e.a.x,e.a.y,seed+31337,e,kind),trip:0,
       kind,driverProfile:driverProfile(kind,seed),variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0,roundExit:null,
       routeEdges:null,routeMisses:0,retryRouteAt:0,admittedAt:entering?clock:null};
+    if(approach)Object.assign(car,{e:approach.e,s:approach.s,lane:approach.lane.idx,off:approach.lane.off,
+      next:approach.route[0],routeEdges:approach.route,chosen:true,turn:Math.sign(approach.e.dx*approach.route[0].dy-approach.e.dy*approach.route[0].dx)});
+    return car;
   }
   function seed(n,R=null) {
     initialized=true;growthAt=0;
@@ -6081,6 +6134,7 @@ const Drivers = (() => {
               b.signalQueue=previousQueue?.events===junctionEvents&&previousQueue.index===eventIndex&&
                 previousQueue.path===b.r&&Math.abs(previousQueue.s-b.s)<1e-6?previousQueue:
                 {since:clock,events:junctionEvents,index:eventIndex,path:b.r,s:b.s};
+              if(!red&&b.approachBlock==='downstream')b.signalQueue.blockedExit=true;
             }
             if(event.splitLight&&b.approachBlock==='rail-crossing'&&b.missedRail!==event.splitLight){
               b.missedRail=event.splitLight;b.railWaitStart=clock;
