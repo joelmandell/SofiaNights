@@ -2188,6 +2188,20 @@ const Drivers = (() => {
     if(!a.round&&b.round&&x*b.dx+y*b.dy>.075)return {x:bx+b.dx*.075,y:by+b.dy*.075};
     return Math.hypot(x,y)<.36?{x,y}:{x:0,y:0};
   }
+  // On the right turn from Levski into Dondukov the rail-side offset
+  // exceeds the old heading blend distance. Join the two lane tangents
+  // with one quadratic curve across both edges. The control point is
+  // their intersection. Keep both halves within the reserved .55 tiles.
+  const LEVSKI_TURN_SPAN=.55;
+  function levskiBend(a,ao,b,bo,s){
+    const span=LEVSKI_TURN_SPAN,t=(s+span)/(2*span),u=1-t;
+    const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
+    const d=((bx-ax)*b.dy-(by-ay)*b.dx)/(a.dx*b.dy-a.dy*b.dx);
+    const mx=ax+a.dx*d,my=ay+a.dy*d;
+    const x0=ax-span*a.dx,y0=ay-span*a.dy,x2=bx+span*b.dx,y2=by+span*b.dy;
+    return {x:a.b.x+u*u*x0+2*u*t*mx+t*t*x2,y:a.b.y+u*u*y0+2*u*t*my+t*t*y2,
+      ang:Math.atan2(u*(my-y0)+t*(y2-my),u*(mx-x0)+t*(x2-mx))};
+  }
   function place(c){
     if(c.parking)return parkingPose(c.e,c.off,c.parking.bay,c.s);
     const e=c.e,cached=poses.get(c);
@@ -2207,6 +2221,10 @@ const Drivers = (() => {
     }
     const x=e.a.x+e.dx*c.s,y=e.a.y+e.dy*c.s;
     let p={x:x+ox,y:y+oy,ang};
+    if(e.sourceWayId==='672349357'&&c.next?.sourceWayId==='546579783'&&e.len-c.s<LEVSKI_TURN_SPAN)
+      p=levskiBend(e,c.off,c.next,laneOffset(c.next,c.lane,c.kind).off,c.s-e.len);
+    if(e.sourceWayId==='546579783'&&c.prev?.sourceWayId==='672349357'&&c.s<LEVSKI_TURN_SPAN)
+      p=levskiBend(c.prev,c.prevOff,e,c.off,c.s);
     if(!roadClear(c.kind,p.x,p.y,p.ang)){
       outer:for(const factor of [.75,.5,.25,0])for(const a of [ang,angleMix(ang,theta,.5),theta]){
         const q={x:x+ox*factor,y:y+oy*factor,ang:a};
