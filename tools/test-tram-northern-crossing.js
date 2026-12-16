@@ -56,6 +56,12 @@ new Function('assert',prefix+code+`
       const p=state(e),q=state(n);
       assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q,.06),
         first+' incompatible trams overlapped at step '+i);
+      for(const [tr,other] of [[e,n],[n,e]]){
+        if(tr.clearanceReason==='rail-junction'){
+          assert.equal(tr.junctionOwner,other.id);
+          assert(!tr.yieldingTo);
+        }else assert(!tr.junctionOwner);
+      }
       waited||=e.clearanceBlocked||n.clearanceBlocked;
       turned||=n.dir<0;
       if(turned&&(n.s-b.origin)<b.low-.2&&(e.s-a.origin)*a.sign<a.low-.2)break;

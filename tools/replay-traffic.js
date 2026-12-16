@@ -155,7 +155,7 @@ for(let step=0;step<seconds*20;step++){
     start:(step+1)*.05,waitSeconds:{},changes:[]});
    const episode=railEpisodes.get(t.id);
    for(const table of [episode.waitSeconds,railWaitSeconds])table[reason]=(table[reason]||0)+.05;
-   const last=episode.changes.at(-1),leader=t.yieldingTo||null;
+   const last=episode.changes.at(-1),leader=t.junctionOwner||t.yieldingTo||null;
    if(last?.reason!==reason||last.leader!==leader)episode.changes.push({time:(step+1)*.05,reason,leader});
    episode.seconds=row.held;
    if(Math.abs(row.held-60)<1e-8)longRailHolds.push(episode);

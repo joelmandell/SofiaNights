@@ -613,7 +613,9 @@ const Trams = (() => {
     let closed=false;
     for(const q of pending){
       if(q.arm!==admitted.arm)closed=true;
-      if(closed)limits.set(q.tr,Math.max(0,q.room));
+      if(closed){
+        limits.set(q.tr,{room:Math.max(0,q.room),owner:admitted.tr.id});
+      }
     }
     return limits;
   }
@@ -725,6 +727,8 @@ const Trams = (() => {
     }
     // A tram held outside the single lead cannot own the junction
     // while the returning tram needs it to release the lead.
+    // Keep the controlling cab separate from road yieldingTo, which
+    // participates in coach priority on the next step.
     const leadLimits=crossingLimits(lead);
     cells.limits=crossingLimits(requests);
     const bendLimits=crossingLimits(bends);
@@ -732,7 +736,7 @@ const Trams = (() => {
     const available=western.filter(q=>!leadLimits.has(q.tr));
     for(const limits of [leadLimits,bendLimits,...[markets,merges,uasg,terminal,ready,vaz,botev,eastern,northCrossings,available].map(crossingLimits)]){
       for(const [tr,limit] of limits)
-        cells.limits.set(tr,Math.min(limit,cells.limits.get(tr)??Infinity));
+        if(limit.room<(cells.limits.get(tr)?.room??Infinity))cells.limits.set(tr,limit);
     }
     return cells;
   }
@@ -819,7 +823,7 @@ const Trams = (() => {
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
-    tr.clearanceBlocked=false;tr.clearanceReason=null;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
+    tr.clearanceBlocked=false;tr.clearanceReason=null;tr.junctionOwner=null;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
     const dirBefore=tr.dir||1;
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
@@ -839,9 +843,12 @@ const Trams = (() => {
     if(remaining<=0){tr.dir=-tr.dir;return;}
     let travel=Math.min(remaining,tr.speed*dt);
     if(cells){
-      const crossing=cells.limits.get(tr)??travel,following=followingRoom(tr,before,cells,travel);
+      const claim=cells.limits.get(tr),crossing=claim?.room??travel,following=followingRoom(tr,before,cells,travel);
       const room=Math.min(crossing,following);
-      if(room<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason=crossing<=following?'rail-junction':'rail-queue';}
+      if(room<travel-1e-8){
+        tr.clearanceBlocked=true;tr.clearanceReason=crossing<=following?'rail-junction':'rail-queue';
+        if(crossing<=following)tr.junctionOwner=claim.owner;
+      }
       travel=room;
     }
     if(typeof Drivers!=='undefined'&&Drivers.tramCrossingRoom&&travel>0){
@@ -940,7 +947,7 @@ const Trams = (() => {
         // Keep coaches fully opaque while the service source changes. The
         // source selector already guarantees one representation per departure;
         // alpha fades made the same physical tram appear to flicker.
-        source: 'sim',yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:1
+        source: 'sim',junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom,handoffOpacity:1
       };
       if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
     }
