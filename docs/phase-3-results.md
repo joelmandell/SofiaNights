@@ -2617,3 +2617,22 @@ entry, two circulating arcs and departure. The 20 Hz sedan test measured
 peak heading change of 5.45° per update after approach braking, down from
 20.05°. The matrix checks pavement and routing. It does not certify every
 vehicle pairing or the physical turn radius of a real car.
+
+### Roundabout join direction
+
+The old join put the intersection of two offset lane lines too far
+along the circulating lane at entry and too far behind it at departure.
+On ways 1151004370 and 1151005482 the car could visibly reverse while
+its centreline distance increased. The previous geometry still passed
+the pavement test. Limiting the longitudinal contribution on the ring
+to 0.075 tile keeps it below two thirds of the minimum 0.12 tile blend
+on these arcs. The maximum derivative of smoothstep is 1.5.
+
+Run `node tools/test-roundabout-entry.js`. For each legal route in
+the matrix, the test checks rotation about the closed ring's vertex
+centroid and forward displacement in the car's frame at 80 intervals
+per join. This samples 26,080 approach and departure intervals.
+[Four staged Chromium frames](visual/traffic/ring-exit.jpg) show the
+sedan advancing northeast on 1151004370 at 8, 9, 10 and 11 twelfths of
+the segment. The join test iterates over every incoming
+lane. It does not establish that disconnected rings admit traffic.

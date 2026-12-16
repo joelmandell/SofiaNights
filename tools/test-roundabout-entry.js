@@ -130,7 +130,7 @@ assert(Drivers.__roundClear(c),'entry stayed blocked after ring cleared');
 new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({truckRoute,')+`
 Drivers.update(.001,null);
 const g=Drivers.__roundTest(),rings=g.edges.filter(e=>e.round);
-let pairs=0,heavy=0,full=0,blocked=0,poses=0;
+let intervals=0,pairs=0,heavy=0,full=0,blocked=0,poses=0;
 const covered=new Set();
 for(const kind of ['sedan','police','taxi','hatch','van','semi']){
  for(const entry of rings)for(const incoming of entry.a.incoming){
@@ -141,8 +141,15 @@ for(const kind of ['sedan','police','taxi','hatch','van','semi']){
    path.push(arc);
    arc=arc.b.out.find(q=>q.round&&g.legalTurn(arc,q,kind));
   }
+  // The shared pavement mask can cover an entire small island.
+  // Check each sampled chord against the directed ring centre too.
+  const centre=arc===entry?{
+   x:path.reduce((sum,q)=>sum+q.a.x,0)/path.length,
+   y:path.reduce((sum,q)=>sum+q.a.y,0)/path.length
+  }:null;
   const car={e:incoming,kind};
   const exits=g.roundExits(entry,car);
+  if(exits.length)assert(centre,"missing closed ring at "+entry.id);
   const expected=path.flatMap(q=>q.b.out.filter(x=>!x.round&&x!==incoming&&x!==incoming.twin&&
     g.legalTurn(q,x,kind)&&(kind!=='semi'||g.truckRoute(x))&&(!g.reachesExit(entry,kind)||g.reachesExit(x,kind))));
   assert.deepEqual(exits.map(q=>q.id),expected.map(q=>q.id));
@@ -156,16 +163,39 @@ for(const kind of ['sedan','police','taxi','hatch','van','semi']){
     assert.equal(next.a,c.e.b);
     if(c.e.round){
      covered.add(c.e);
+     let prevPose;
      for(let i=0;i<=12;i++){
       const p=Drivers.place({...c,next,s:c.e.len*i/12});
       assert(Number.isFinite(p.x+p.y+p.ang));
       assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),kind+' off ring '+c.e.id+' to '+next.id+' '+i);
+      if(centre&&prevPose){
+       const cross=(prevPose.x-centre.x)*(p.y-centre.y)-(prevPose.y-centre.y)*(p.x-centre.x);
+       assert(cross<0,kind+' reversed or crossed centre on '+c.e.id+' sample '+i+' '+cross);
+      }
+      prevPose=p;
       poses++;
      }
     }
     const lane=g.laneOffset(next,c.lane||0,kind);
     Object.assign(c,{prev:c.e,prevOff:c.off??g.laneOffset(c.e,0,kind).off,e:next,off:lane.off,lane:lane.idx});
     c.routeEdges.shift();
+   }
+   // Follow each approach and departure through the same join, checking
+   // forward progress in the vehicle frame on either side of the seam.
+   for(const [a,b] of [[incoming,entry],[route.at(-1),exit]]){
+    for(let lane=0;lane<a.lanes;lane++){
+     const from=g.laneOffset(a,lane,kind),to=g.laneOffset(b,lane,kind);
+     let prior;
+     for(let i=-40;i<=40;i++){
+      const s=i*Math.min(.01,a.len/80,b.len/80);
+      const p=Drivers.place(i<0?{kind,e:a,next:b,lane,off:from.off,s:a.len+s}:
+       {kind,e:b,prev:a,prevOff:from.off,lane:to.idx,off:to.off,s});
+      if(prior)assert((p.x-prior.x)*Math.cos(prior.ang)+(p.y-prior.y)*Math.sin(prior.ang)>0,
+       kind+' moved backwards from '+a.id+' to '+b.id+' at '+i);
+      if(prior)intervals++;
+      prior=p;
+     }
+    }
    }
    pairs++;
    if(kind==='semi')heavy++;
@@ -232,7 +262,7 @@ for(const [i,incoming] of arrivals.entries())for(const [j,exit] of departures.en
  if(route.length===4)full++;
 }
 assert.equal(full,4);
-console.log({pairs,heavy,full,blocked,poses,covered:covered.size,rings:rings.length});
+console.log({intervals,pairs,heavy,full,blocked,poses,covered:covered.size,rings:rings.length});
 `)(assert);
 
 // Drive through the two newly connected Tsar Samuil arcs at 20 Hz.

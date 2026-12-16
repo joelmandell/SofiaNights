@@ -2065,6 +2065,10 @@ const Drivers = (() => {
     if(Math.abs(cross)<.10||wideBend)return {x:(ax+bx)/2,y:(ay+by)/2};
     const t=((bx-ax)*b.dy-(by-ay)*b.dx)/cross;
     const x=ax+a.dx*t,y=ay+a.dy*t;
+    // Smoothstep peaks at 1.5 times the average slope. A long miter
+    // can pull a circulating car backwards during the short entry or exit blend.
+    if(a.round&&!b.round&&(t<-.075||x*b.dx+y*b.dy>.075))return {x:ax-a.dx*.075,y:ay-a.dy*.075};
+    if(!a.round&&b.round&&x*b.dx+y*b.dy>.075)return {x:bx+b.dx*.075,y:by+b.dy*.075};
     return Math.hypot(x,y)<.36?{x,y}:{x:0,y:0};
   }
   function place(c){

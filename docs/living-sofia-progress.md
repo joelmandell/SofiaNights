@@ -8978,3 +8978,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - [Routing tests and measurements](phase-3-results.md) and [Chromium sequence](visual/traffic/tsar-samuil-ring.jpg). Roundabout entry, driver admission bounds and traffic tests passed locally.
 - Five 480-second replays (0, 1, 42, 5170, 8099) recorded 22,453 junction passages, no off-road cars or buses and no transit pairs overlapping. Contact samples increased from 420 to 441 across 312 episodes (193 car/car, 132 car/tram, 116 car/bus samples). Peak waits remained 107.15 s for cars and 97.65 s for trams. Investigate seed 42 and junction clearance before phase approval.
 - Retained the previous Bratya Miladinovi geometry pending resolution of seven transit overlap samples with that connection enabled. The three-ring trial recorded 486 samples with peak waits of 141.7 s and 130.9 s. Phase 3 remains open. Published beta 30 packages are unchanged.
+
+### 16 December · Roundabout direction after e187e07
+
+- The older pavement test missed 69 backwards chord samples across ways 1151004370 and 1151005482. A longer blend still reversed on the third lane. Bounded the join on entry and departure instead. The full roundabout test passed with 26,080 forward intervals, 59 entry/exit pairs, 54 blocked-exit replans, 9 heavy pairs and 4 synthetic full laps. [Staged Chromium exit](visual/traffic/ring-exit.jpg) and [method](phase-3-results.md).
+- Rejected separate three-arm signal changes at (34.49,27.98). A uniform setback raised samples from 441 to 444. Individual setbacks of 0.58, 0.51 and 0.31 tiles cleared isolated turn sweeps but shifted queues into way 157756008 and raised samples to 445. Keep this junction open for coordinated queue admission across both ends.
