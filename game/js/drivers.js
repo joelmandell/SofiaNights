@@ -2003,6 +2003,13 @@ const Drivers = (() => {
     // Finish merging to the right before the divided rail crossing
     // narrows into a two-way street. The inside strip ends here.
     if(a.sourceWayId==='566099550'&&b.sourceWayId==='609935114')return {x:-b.dy*bo,y:b.dx*bo};
+    // At a one-way to two-way transition an inside lane may be
+    // left of the receiving centreline. Finish merging before the
+    // oncoming queue rather than averaging across opposing lanes.
+    if(a.one&&!a.round&&!b.one&&b.twin&&b.lanes>=2&&a.len>=.4&&ao<0&&bo>0&&a.dx*b.dx+a.dy*b.dy>.8){
+      const outer=Math.min(StreetGeometry.width(b.road)/2-.1,bo+.045);
+      return {x:-b.dy*outer,y:b.dx*outer};
+    }
     // A wide rail-side offset on Dondukov would put the miter back
     // inside the Levski queue. Finish merging onto the receiving lane
     // at the stop approach, before the cab can be held by the signal.

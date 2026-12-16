@@ -437,3 +437,26 @@ for(const [prev,e,next] of [[before,bend,end],[bend,end,null]]){
  }
 }
 `)(assert);
+
+// Levski and Tsar Osvoboditel receive a divided approach alongside a waiting semi.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest();
+for(const [from,to] of [[1510873265,524238720],[157756008,375682041]]){
+ const prev=g.edges.find(e=>e.sourceWayId===String(from)&&e.b.out.some(q=>q.sourceWayId===String(to)));
+ const e=prev.b.out.find(e=>e.sourceWayId===String(to)),opp=e.twin;
+ for(const kind of ['semi','van','sedan','hatch','taxi','police']){
+  const lane=0,off=g.laneOffset(e,lane,kind).off,prevOff=g.laneOffset(prev,lane,kind).off;
+  const other=Drivers.place({kind:'semi',e:opp,s:opp.len-.605,lane,off:g.laneOffset(opp,lane,'semi').off});
+  let last;
+  for(let i=-40;i<=65;i++){
+   const p=Drivers.place(i<0?{kind,e:prev,next:e,s:prev.len+i/100,lane,off:prevOff}:
+     {kind,e,prev,s:i/100,lane,off,prevOff});
+   if(last)assert(Math.hypot(p.x-last.x,p.y-last.y)<.021,'discontinuous merge on '+to);
+   last=p;
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'semi',other,.006),kind+' crossed into opposing queue on '+to);
+  }
+ }
+}
+`)(assert);
