@@ -172,3 +172,23 @@ for(let i=0;i<200;i++){
 assert(waited&&passed&&departed);
 assert.equal(other.e.id,opp.twin.id);
 `)(assert);
+// Sweep the two services past a queued taxi on the curved feeder.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:1510873265:segment:1:forward');
+const prev=e.a.incoming[0],kind='taxi',lane=0;
+for(const next of e.b.out){
+ const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ assert(s>0&&s<e.len);
+ const p=Drivers.place({kind,e,next,prev,lane,s,off:g.laneOffset(e,lane,kind).off,
+   prevOff:g.laneOffset(prev,lane,kind).off});
+ for(const [id,center,vehicle] of [['8:shape:u4q8bw',61.977,'trolleybus'],['94:shape:2yp6hu',25.4,'bus']]){
+  const route=Drivers.__busRoutes().find(r=>r.id===id);
+  const r=vehicle==='bus'?route.returnPath:route;
+  for(let i=-60;i<=60;i++){
+   const q=Drivers.placeBus({r,kind:vehicle,dir:1,s:center+i*.01,bay:0});
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,vehicle,q),id+' swept the waiting taxi at '+i);
+  }
+ }
+}
+`)(assert);

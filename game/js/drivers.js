@@ -632,6 +632,10 @@ const Drivers = (() => {
     return 0;
   }
   function entryStopLine(e,next,body){
+    // At the Levski merge the westbound coach cuts across the curved
+    // feeder. Keep the queue on the final link, behind the coach tail.
+    if(e.sourceWayId==='1510873265'&&e.sourceSegment===1)
+      return Math.min(e.len-.03,body+.30);
     // Keep the Levski queue behind the swept tail of the turning truck.
     if(e.terminalLane&&e.b.junction&&!e.b.signal)return body+.22;
     const gap=boulevardGap(e);
