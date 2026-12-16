@@ -8997,3 +8997,5 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Reused the shared-run check for the simulated TM25 reversal. Moved the eastbound waiting position behind both turns from the median. [Regression details](phase-3-results.md). The short-link suite passes. The previous waiting position failed the semi sweep.
 - Five 480-second replays, seeds 0, 1, 42, 5170, 8099. TM25 alone reduced the 423 samples to 414. Combined changes recorded 413 samples (188 car/car, 113 car/tram, 112 car/bus), 300 episodes, 22,450 junction passages, no off-road cars or buses and no transit/transit overlaps. Peak holds unchanged. Citywide clearance remains open.
+
+- 2c6518c passed test-traffic.js and test-tram-junction.js locally, including the northern crossing and short-link tests. This clean rerun replaced a mixed-version run that loaded the new test with the old driver. [Full CI](https://github.com/joelmandell/SofiaNights/actions/runs/49720913087) running. Next investigate the western TM23 approach and the repeated route 604 overlaps.
