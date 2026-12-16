@@ -5105,6 +5105,19 @@ const Drivers = (() => {
   // before the rear can clear it, including a restart from rest.
   function railCurveRoom(c,R,room){
     const e=c.e,link=c.next;
+    // Iskar crosses the tram bend at a shallow angle. The approaching
+    // cab is still on the perpendicular leg when a car must decide.
+    if(e.sourceWayId==='230378259'&&link&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const size=VehicleGeometry.size(c.kind),start=e.len-1.52;
+      const gap=start-size.l-c.s;
+      if(gap>=-1e-6&&gap<.25&&room>gap){
+        const span=e.len-start,center=start+span/2;
+        const strip={x:e.a.x+e.dx*center-e.dy*c.off,y:e.a.y+e.dy*center+e.dx*c.off,
+          ang:Math.atan2(e.dy,e.dx),halfLength:span/2+size.l,halfWidth:size.w,pad:.06};
+        const seconds=(e.len-c.s+size.l+.65)/Math.max(.1,c.v)+.6;
+        if(tramSweepsStrip(R,strip,seconds,false,null,true))return Math.max(0,gap);
+      }
+    }
     const dondukov=dondukovCurve(e,link);
     // The TM28 bend has no trailer-length waiting space. Stage on the
     // outer approach clear of TM51 and account for a full signal cycle.

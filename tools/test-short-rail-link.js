@@ -165,36 +165,41 @@ assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),.02);
 `)(assert);
 // Solunska and Serdika cross rail between road nodes. Use actual fitted
 // bogie headings and a departure while a vehicle is approaching.
-new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({midRailRoom,')+`
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({midRailRoom,railCurveRoom,')+`
 Drivers.update(.001,null);
 const g=Drivers.__roundTest();
 let checked=0;
-for(const [id,line,s] of [['1093799011','TM24',56.42],['20309901','TM20',39.08]]){
+for(const [id,line,s,dir,clearance] of [
+ ['1093799011','TM24',56.42,1,g.midRailRoom],
+ ['20309901','TM20',39.08,1,g.midRailRoom],
+ // Iskar taxi approach at 310 s in calendar replay 42, before TM22 turns.
+ ['230378259','TM22',35.14,-1,g.railCurveRoom]
+]){
  const e=g.edges.find(e=>e.sourceWayId===id);
  const tr=Trams.__fleet().find(q=>q.id==='tram:sim:'+line+':0:1');
- Object.assign(tr,{s,dir:1,dwell:0,parked:false});
+ Object.assign(tr,{s,dir,dwell:0,parked:false});
  const tram=Trams.list().find(q=>q.id===tr.id);
  const R={networkTrams:[tram]};
  const sweep=[];
- for(let d=-1.6;d<=1.6;d+=.01){
-  const p=Trams.__pointAt(tr.path,s+d,1);
+ for(let d=dir===1?-1.6:0;d<=(dir===1?1.6:4.2);d+=.01){
+  const p=Trams.__pointAt(tr.path,s+d*dir,dir);
   sweep.push({...p,ang:Math.atan2(p.dy,p.dx)});
  }
  for(const kind of ['hatch','sedan','taxi','police','van','semi'])for(let lane=0;lane<e.lanes;lane++){
   const c={kind,e,next:e.b.out[0],s:0,v:.56,lane,off:g.laneOffset(e,lane,kind).off};
   for(;c.s<e.len;c.s+=.03){
-   const room=g.midRailRoom(c,R,Infinity);
+   const room=clearance(c,R,Infinity);
    if(Number.isFinite(room)){c.s+=room;break;}
   }
-  assert(c.s<e.len&&g.midRailRoom(c,R,Infinity)<1e-6);
+  assert(c.s<e.len&&clearance(c,R,Infinity)<1e-6);
   const p=Drivers.place(c);
   assert(Drivers.__roadClear(kind,p.x,p.y,p.ang));
   for(const q of sweep){
    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',q,.01),[line,kind,lane,c.s].join(' '));
    checked++;
   }
-  assert.equal(g.midRailRoom(c,{networkTrams:[]},Infinity),Infinity);
-  assert.equal(g.midRailRoom({...c,s:c.s+.1},R,Infinity),Infinity);
+  assert.equal(clearance(c,{networkTrams:[]},Infinity),Infinity);
+  assert.equal(clearance({...c,s:c.s+.1},R,Infinity),Infinity);
  }
 }
 console.log('Between-junction rail clearance passed',checked);
