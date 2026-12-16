@@ -30,3 +30,57 @@ const crossing=p.crossingJunction;p.crossingJunction={x:p.x,y:p.y};const previou
 return {representatives:actors.length,weekday:'home/work/errand/leisure',weekend:true,saveReconstructed:true,actualJourney:entered,maxStep,demolitionReplanned:true,movedTargetReplanned:true};
 `;
 console.log('Citizen routine trial:',new Function(prefix+code+'\n'+check)());
+
+// A scheduled destination replaces a simulated journey on an existing car.
+// Planning the following turn must not complete the current leg early.
+new Function('assert',prefix+code+`
+const g=new Game(); g.vt=0; Drivers.update(0,{g});
+const c=Drivers.fleet.find(c=>c.id==='car:60'),before=Drivers.roadTrips();
+assert.equal(before.length,Drivers.fleet.length);
+assert(before.every(r=>r.source==='sim'&&r.edgeId&&r.routeClass&&Number.isFinite(r.destination.x)));
+const activity=Citizens.plan(g,0),initial=Drivers.place(c);
+assert.equal(Drivers.assignRoadTrip(c.id,-1),null);
+assert.equal(Drivers.assignRoadTrip(c.id,Citizens.LIMIT),null);
+assert.equal(Drivers.assignRoadTrip(Drivers.fleet.find(v=>v.kind==='semi').id,0),null);
+const first=Drivers.assignRoadTrip(c.id,0);
+assert(first&&first.targetKey===activity.targetKey);
+assert.equal(Drivers.assignRoadTrip(c.id,1),null);
+assert.equal(Drivers.assignRoadTrip('car:42',0),null);
+first.cancel();
+assert.equal(first.status,'cancelled');
+const leg=Drivers.assignRoadTrip(c.id,0);
+first.cancel();
+assert.equal(leg.status,'travelling');
+assert.deepEqual(Drivers.place(c),initial);
+const snapshot=()=>Drivers.roadTrips().find(r=>r.vehicleId===c.id);
+const row=snapshot();
+assert.equal(row.routeClass,activity.activity);
+assert.equal(row.targetKey,activity.targetKey);
+assert.equal(row.source,'citizen');
+row.destination.x=-1;
+assert.equal(snapshot().destination.x,leg.x);
+let finalApproach=false;
+for(let i=0;i<1200&&leg.status==='travelling';i++){
+  g.vt+=.05;
+  Drivers.update(.05,{g,networkTrams:[]});
+  if(c.e.b.x===leg.x&&c.e.b.y===leg.y&&c.chosen){
+    finalApproach=true;
+    assert.equal(leg.status,'travelling');
+    assert.equal(snapshot().trip,row.trip);
+    assert.deepEqual(snapshot().destination,{x:leg.x,y:leg.y});
+  }
+}
+assert(finalApproach);
+assert.equal(leg.status,'arrived');
+assert.equal(c.prev.b.x,leg.x);assert.equal(c.prev.b.y,leg.y);
+assert.equal(snapshot().source,'sim');
+assert.equal(Drivers.assignRoadTrip(c.id,0),null,'must preserve committed turn');
+Drivers.seed(96);
+const next=Drivers.fleet.map(v=>v.id).reduce((ticket,id)=>ticket||Drivers.assignRoadTrip(id,0),null);
+assert(next);
+g.buildings.splice(g.buildings.indexOf(activity.target),1);
+Drivers.update(0,{g});
+assert.equal(next.status,'cancelled');
+assert(!Drivers.roadTrips().some(r=>r.source==='citizen'));
+console.log('Scheduled car leg arrived at',leg.x,leg.y,'after',g.vt,'seconds');
+`)(require('node:assert/strict'));

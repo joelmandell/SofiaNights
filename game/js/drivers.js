@@ -2311,6 +2311,74 @@ const Drivers = (() => {
     if(kind==='semi')return truckRoute(e);
     return boardEdge(e.b)||e.b.out.some(out=>legalTurn(e,out,kind));
   }
+  // Road service owns the vehicle leg only. The caller owns the traveller
+  // and any walk from the destination junction to the building.
+  const itineraries=new Map();
+  let tripNodes=null;
+  function finishTrip(c,status){
+    const leg=itineraries.get(c);
+    if(!leg)return;
+    leg.status=status;
+    itineraries.delete(c);
+    if(status!=='arrived'&&c.goal===leg.goal){
+      c.goal=null;c.routeEdges=null;
+    }
+  }
+  function resetTrips(){
+    for(const c of itineraries.keys())finishTrip(c,'cancelled');
+  }
+  function roadTrips(){
+    return fleet.filter(c=>!c.retiring).map(c=>{
+      const leg=itineraries.get(c),goal=leg?.node||c.goal;
+      const routeClass=leg?.activity||(c.driverProfile==='delivery'?'delivery':
+        c.driverProfile==='service'?'service':c.admittedAt!=null?'through':'local');
+      return {vehicleId:c.id,trip:leg?.trip??c.trip,routeClass,source:leg?'citizen':'sim',
+        slot:leg?.slot??null,targetKey:leg?.targetKey??null,edgeId:c.e.id,
+        destination:goal?{x:goal.x,y:goal.y}:null};
+    });
+  }
+  function nearbyTripNodes(b){
+    if(!tripNodes){
+      tripNodes=new Map();
+      for(const node of nodes.values()){
+        const cell=Math.floor(node.y)*(GRID+1)+Math.floor(node.x);
+        if(!tripNodes.has(cell))tripNodes.set(cell,[]);
+        tripNodes.get(cell).push(node);
+      }
+    }
+    const candidates=[];
+    for(let y=Math.max(0,b.y-3);y<=Math.min(GRID,b.y+b.h+3);y++)
+      for(let x=Math.max(0,b.x-3);x<=Math.min(GRID,b.x+b.w+3);x++){
+        for(const node of tripNodes.get(y*(GRID+1)+x)||[]){
+          const d=Math.hypot(Math.max(0,b.x-node.x,node.x-b.x-b.w),Math.max(0,b.y-node.y,node.y-b.y-b.h));
+          if(d<=3&&node.incoming.some(e=>!e.closed&&!StreetGeometry.underground(e.road)))candidates.push({node,d});
+        }
+      }
+    return candidates.sort((a,b)=>a.d-b.d).slice(0,4);
+  }
+  function assignRoadTrip(vehicleId,slot){
+    if(!world||typeof Citizens==='undefined'||!Number.isInteger(slot)||slot<0||slot>=Citizens.LIMIT)return null;
+    const c=fleet.find(q=>q.id===vehicleId);
+    if(!c||c.chosen||c.next||c.retiring||c.parking||c.junctions?.size||c.e.closed||c.e.round||
+       !['taxi','sedan','hatch'].includes(c.kind)||itineraries.has(c))return null;
+    for(const leg of itineraries.values())if(leg.slot===slot)return null;
+    const plan=Citizens.plan(world,slot),b=plan?.target;
+    if(!b||!world.buildings.includes(b)||b.state==='build')return null;
+    for(const {node} of nearbyTripNodes(b)){
+      const path=planCarRoute({...c,goal:node});
+      if(!path.length||StreetGeometry.underground(path[path.length-1].road))continue;
+      c.goal={x:node.x,y:node.y};c.routeEdges=path;c.routeMisses=0;c.retryRouteAt=0;c.roundExit=null;
+      c.trip=(c.trip||0)+1;
+      const leg={slot,node,goal:c.goal,trip:c.trip,activity:plan.activity,targetKey:plan.targetKey,
+        deadline:clock+Citizens.MAX_TRIP_SECONDS,
+        building:b,status:'travelling'};
+      itineraries.set(c,leg);
+      return Object.freeze({vehicleId,slot,targetKey:leg.targetKey,x:node.x,y:node.y,
+        get status(){return leg.status;},
+        cancel(){if(itineraries.get(c)===leg)finishTrip(c,'cancelled');}});
+    }
+    return null;
+  }
   function chooseDestination(x,y,seed,origin=null,kind='sedan'){
     if(!edges||!edges.length)return null;
     const local=origin?enclosedStreetTree(origin.b):null;
@@ -2417,6 +2485,7 @@ const Drivers = (() => {
   }
   function nextEdge(c) {
     const back=c.e.twin,here=c.e.b;
+    if(c.routeMisses>=3)finishTrip(c,'blocked');
     if(!c.goal||c.routeMisses>=3||Math.hypot(here.x-c.goal.x,here.y-c.goal.y)<.001){
       c.trip=(c.trip||0)+1;
       c.goal=chooseDestination(here.x,here.y,(c.seed||0)+c.trip*65537,c.e,c.kind);
@@ -2639,6 +2708,7 @@ const Drivers = (() => {
   }
   function seed(n,R=null) {
     initialized=true;
+    resetTrips();
     for(const c of fleet)releaseParking(c);
     queueDelay.clear();railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();railTurns.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
     Object.assign(parkingStats,{arrivals:0,departures:0});
@@ -2964,7 +3034,12 @@ const Drivers = (() => {
     const roadRev=Number(g.roadRevision)||0;
     if(world===g&&sig===worldSignature&&roadRev===worldRoadRevision)return;
     const networkChanged=world!==g||roadRev!==worldRoadRevision;
-    if(world!==g)resetPressure();
+    if(world!==g){resetPressure();resetTrips();}
+    if(networkChanged)tripNodes=null;
+    for(const [c,leg] of itineraries){
+      if(!g.buildings.includes(leg.building)||leg.building.state==='build'||Citizens.key(leg.building)!==leg.targetKey)
+        finishTrip(c,'cancelled');
+    }
     world=g;worldSignature=sig;worldRoadRevision=roadRev;
     customTurnChecks=new Map();
     exitAccess.clear();railFreeAccess.clear();truckRoutes=null;
@@ -3012,6 +3087,7 @@ const Drivers = (() => {
   function retireCar(c,reason){
     if(c.retiring)return;
     if(c.e?.id&&reason!=='boundaryExit')segmentCounter(c.e).blockedTrips++;
+    finishTrip(c,'blocked');
     c.retiring={reason,at:clock};
     c.speed=0;c.stuck=0;c.braking=false;c.blink=0;
     recoveryStats[reason]++;
@@ -3152,7 +3228,7 @@ const Drivers = (() => {
     return !(R&&R.nearPeds&&R.nearPeds(bay.x,bay.y,1).some(p=>!p.gone&&p.state!=='inside'));
   }
   function startParking(car,bay,R){
-    if(!bay||bay.driver||!!bay.loading!==(car.kind==='van')||!parkingKinds.has(car.kind)||(car.kind==='van'&&!bay.delivery)||!parkingGapClear(car,bay,R))return false;
+    if(itineraries.has(car)||!bay||bay.driver||!!bay.loading!==(car.kind==='van')||!parkingKinds.has(car.kind)||(car.kind==='van'&&!bay.delivery)||!parkingGapClear(car,bay,R))return false;
     bay.driver=car;
     car.parking={phase:'entering',bay};
     car.nextParkingAt=clock+70;
@@ -3212,6 +3288,7 @@ const Drivers = (() => {
       liveSweepT1=Math.max(liveSweepT0,Math.min(1,(elapsed+step)/total));
       for(const id of junctionOwners.keys())activeJunction(id);
       sweepRetiredCars();
+      for(const [c,leg] of itineraries)if(clock>=leg.deadline)finishTrip(c,'blocked');
       if(fleet.length<desiredCars&&clock>=nextAdmission){
         const c=spawn(fleet.length,true,R);
         if(c)fleet.push(c);
@@ -3571,6 +3648,7 @@ const Drivers = (() => {
           continue;
         }
         if(c.s>=e.len-1e-7){
+          if(itineraries.get(c)?.node===e.b)finishTrip(c,'arrived');
           if(!c.next){
             c.s=e.len;
             retireCar(c,boardEdge(e.b)?'boundaryExit':'disconnected');
@@ -6062,7 +6140,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, queueLocations, trafficSnapshot, trafficDiagnostics, trafficPressure, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, queueLocations, trafficSnapshot, trafficDiagnostics, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },
