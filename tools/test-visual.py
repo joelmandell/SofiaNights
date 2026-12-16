@@ -55,7 +55,8 @@ async def run(out, baseline):
                     # Capture the actual imported frame and still assert its
                     # kind, triangle budget and cache limits below.
                     expected={'phase2-bus-close':'bus','phase3-bus-fade':'bus',
-                              'phase2-trolleybus-close':'trolleybus','phase2-tram-close':'tram'}.get(name)
+                              'phase2-trolleybus-close':'trolleybus','phase2-tram-close':'tram',
+                              'phase2-car-close':'sedan'}.get(name)
                     if expected:
                         await pg.wait_for_function(
                             'kind => Sofia3D.diag.traffic.importedByKind?.[kind] > 0',
@@ -265,7 +266,7 @@ async def run(out, baseline):
             # Put the camera beside a simulated bus and a tram so the reviewed
             # transit GLBs, their route decals and the trolley poles are visible.
             bus=await pg.evaluate("""() => {
-              // Freeze the production poses for the three model portraits.
+              // Freeze the production poses for the four model portraits.
               // Mutating a snapshot's speed cannot stop a retirement or a
               // moving tram. A tunnel pose is intentionally culled in WebGL.
               window.__portraitUpdates={drivers:Drivers.update,trams:Trams.update};
@@ -311,17 +312,16 @@ async def run(out, baseline):
             }""")
             assert tram,'dense fixture has no visible tram'
             await capture('phase2-tram-close','#gl3d',True)
-            await pg.evaluate('''() => {
-              Drivers.update=__portraitUpdates.drivers;Trams.update=__portraitUpdates.trams;
-              delete window.__portraitUpdates;delete window.__surfaceCoach;
-            }''')
             traffic=report['scenes']['phase2-tram-close']['diag']['traffic']
             assert traffic.get('importedByKind',{}).get('tram',0)>0,'tram did not use a reviewed GLB'
             report['transitClose']['tram']=tram
             car=await pg.evaluate("""() => {
-              const c=(Drivers.fleet||[]).find(x=>x.kind==='sedan')||(Drivers.fleet||[])[0];
+              const c=Drivers.fleet.find(x=>{
+                if(x.kind!=='sedan'||x.retiring||Drivers.carOpacity(x)<1)return false;
+                const p=Drivers.place(x);
+                return !p.underground&&Math.min(p.x,p.y,GRID-p.x,GRID-p.y)>2;
+              });
               if(!c)return null;
-              c.sp=0;
               const p=Drivers.place(c);
               Object.assign(Sofia3D.cam,{tx:p.x,tz:p.y,ty:.2,dist:7,pitch:1.35,yaw:p.ang});
               return {x:p.x,y:p.y,kind:c.kind};
@@ -329,12 +329,14 @@ async def run(out, baseline):
             assert car,'dense fixture has no car'
             report['transitClose']['car']=car
             await capture('phase2-car-close','#gl3d',True)
-            # Assert against the captured frame: querying after both screenshots
-            # lets the moving fleet leave range before the assertion runs.
+            await pg.evaluate('''() => {
+              Drivers.update=__portraitUpdates.drivers;Trams.update=__portraitUpdates.trams;
+              delete window.__portraitUpdates;delete window.__surfaceCoach;
+            }''')
             traffic=report['scenes']['phase2-car-close']['diag']['traffic']
             roadKinds=('sedan','hatch','taxi','police','van','semi')
             loadedRoadKinds={k:v for k,v in traffic.get('importedByKind',{}).items() if k in roadKinds and v>0}
-            assert loadedRoadKinds,'close-car frame did not use a reviewed road-vehicle GLB'
+            assert car['kind'] in loadedRoadKinds,'close-car frame did not use the selected road-vehicle GLB'
             report['transitClose']['loadedRoadKinds']=loadedRoadKinds
             # Capture each storefront from a close overview, then restore the camera.
             shops=await pg.evaluate("""() => __sn.game.buildings.filter(b=>b.type==='bakery').map(b=>({x:b.x+.5,y:b.y+.5,variant:SofiaAssets.shop('bakery',b.variant).id}))""")
