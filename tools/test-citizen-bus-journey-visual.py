@@ -12,7 +12,7 @@ OUT = ROOT / "dist" / "visual" / "phase6-bus-journey"
 
 SETUP = r"""() => {
   const g=__sn.game,R=__sn.renderer;
-  try { localStorage.clear(); } catch (_) {}
+  SofiaLive.stop();
   g.reset();g.tutorial=99;g.pop=500;__sn.UI.afterChange();
   document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;
   // The starter neighbourhood's useful transfer is N1. Advance to
@@ -51,7 +51,7 @@ SETUP = r"""() => {
   if(!fixture)throw new Error('No automatically selected beneficial real bus journey visual fixture');
   const {bus,board,destination,target,start,d,rider,plan}=fixture;
   Drivers.buses.splice(0,Drivers.buses.length,bus);Drivers.fleet.splice(0);
-  Object.assign(bus,{s:board.s,dir:1,wait:100,layover:0,retired:false,bay:0,passengers:[],stop:bus.r.stops.indexOf(board)});
+  Object.assign(bus,{s:board.s,dir:1,wait:100,layover:0,retired:false,bay:1,passengers:[],stop:bus.r.stops.indexOf(board)});
   R.networkTrams=[];
   Drivers.update(0,R);
   Object.assign(rider,{x:start.x,y:start.y,gone:false,citizenSlot:0,citizenId:'representative:0',citizenLifecycle:'active',routineActivity:'work',routinePhase:Citizens.period(g.t,0).key,routineBuilding:target,routineBuildingKey:Citizens.key(target),dest:target,tx:d.x,ty:d.y,state:'walk',inTransit:false});
@@ -60,8 +60,14 @@ SETUP = r"""() => {
   R.peds=[rider];
   const pose=Drivers.placeBus({...bus,s:board.s,bay:1});
   if(plan.vehicleId!==bus.id||plan.runId!==bus.r.id)throw new Error('Automatic plan lost its production bus/run');
+  // Keep the staged street fixed while SwiftShader captures frames.
+  // An unrelated RAF must not advance the rider, repopulate traffic or
+  // replace the planned departure between reservation and boarding.
+  if(!R.beginBoarding(rider,pose.x,pose.y,bus))
+    throw new Error('Safe boarding reservation failed '+JSON.stringify({bus:bus.id,start,pose}));
+  R.update=()=>{};
   R.centerOn((start.x+pose.x)/2,(start.y+pose.y)/2);R.zoomTo(2.1,R.w/2,R.h/2,0);
-  __sn.UI.open3D(true);Sofia3D.setTarget((start.x+pose.x)/2,(start.y+pose.y)/2);Sofia3D.cam.dist=8;Sofia3D.cam.pitch=.48;Sofia3D.cam.yaw=Math.PI/4;Sofia3D.rebuild();
+  __sn.UI.open3D(true);Sofia3D.setTarget((start.x+pose.x)/2,(start.y+pose.y)/2);Object.assign(Sofia3D.cam,{ty:.12,dist:2.6,pitch:.93,yaw:Math.PI/4,persp:true});Sofia3D.rebuild();
   document.getElementById('dock').style.display='none';
   window.__citizenBusJourney={rider,bus,board,destination,target,start,door:d};
   return {bus:bus.id,run:bus.r.id,board,destination,start};
@@ -69,12 +75,18 @@ SETUP = r"""() => {
 
 ALIGHT = r"""() => {
   const {rider,bus,destination}=window.__citizenBusJourney;
-  bus.s=destination.s;bus.dir=1;bus.bay=0;bus.wait=2;bus.stop=bus.r.stops.indexOf(destination);
-  rider.inTransit=true;rider.gone=true;rider.state='transit';rider.boarding=false;rider.boardingVehicle=null;
-  rider.transitLeg='riding';rider.clearanceVehicle=null;bus.passengers=[rider];
+  bus.s=destination.s;bus.dir=1;bus.bay=1;bus.wait=2;bus.stop=bus.r.stops.indexOf(destination);
+  if(!rider.inTransit||!rider.gone||bus.passengers.length!==1||bus.passengers[0]!==rider)
+    throw new Error('Passenger identity changed before alighting');
+  Drivers.update(0,__sn.renderer);
   const count=__sn.renderer.networkBusDoors(bus,destination);
+  // Follow the same passenger off the vehicle using the reserved
+  // production path. Capture the street side of the door.
+  const x=rider.x,y=rider.y,coach=Drivers.placeBus(bus);
+  for(let i=0;i<60&&Math.hypot(rider.x-x,rider.y-y)<.35;i++)
+    __sn.renderer.moveTo(rider,rider.tx,rider.ty,.05,.1);
   __sn.renderer.centerOn(destination.x,destination.y);__sn.renderer.zoomTo(2.1,__sn.renderer.w/2,__sn.renderer.h/2,0);
-  return {count,visible:!rider.gone&&__sn.renderer.peds.includes(rider),state:rider.state,run:bus.r.id,stop:destination};
+  return {count,coach,x:rider.x,y:rider.y,visible:!rider.gone&&__sn.renderer.peds.includes(rider),state:rider.state,run:bus.r.id,stop:destination};
 }"""
 
 async def main():
@@ -89,24 +101,27 @@ async def main():
         except Exception: pass
         await page.wait_for_timeout(500)
         setup=await page.evaluate(SETUP)
-        await page.wait_for_timeout(700)
+        await page.wait_for_function("() => Sofia3D.diag.crowd.rig.near===1")
         await page.screenshot(path=str(OUT/"01-boarding.png"),clip={"x":280,"y":160,"width":420,"height":380})
-        steps=await page.evaluate("""() => {const {rider,bus,board}=window.__citizenBusJourney,pose=Drivers.placeBus({...bus,s:board.s,bay:1});if(!__sn.renderer.beginBoarding(rider,pose.x,pose.y,bus))throw new Error('Safe boarding reservation failed');let n=0;while(Math.hypot(rider.tx-rider.x,rider.ty-rider.y)>=.1&&n<400){__sn.renderer.moveTo(rider,rider.tx,rider.ty,.05,.1);n++;}const state={n,distance:Math.hypot(rider.tx-rider.x,rider.ty-rider.y),boarding:rider.boarding,hasVehicle:!!rider.boardingVehicle,hasPlan:!!rider.transitPlan,x:rider.x,y:rider.y,tx:rider.tx,ty:rider.ty};if(n>=400||!__sn.renderer.completeBoarding(rider))throw new Error('Reserved boarding action did not complete '+JSON.stringify(state));return n;}""")
-        await page.wait_for_timeout(120)
+        steps=await page.evaluate("""() => {const {rider,bus}=window.__citizenBusJourney;if(!rider.boarding||rider.boardingVehicle!==bus)throw new Error('Lost boarding reservation');let n=0;while(Math.hypot(rider.tx-rider.x,rider.ty-rider.y)>=.1&&n<400){__sn.renderer.moveTo(rider,rider.tx,rider.ty,.05,.1);n++;}const state={n,distance:Math.hypot(rider.tx-rider.x,rider.ty-rider.y),boarding:rider.boarding,hasVehicle:!!rider.boardingVehicle,hasPlan:!!rider.transitPlan,x:rider.x,y:rider.y,tx:rider.tx,ty:rider.ty};if(n>=400||!__sn.renderer.completeBoarding(rider))throw new Error('Reserved boarding action did not complete '+JSON.stringify(state));return n;}""")
+        await page.wait_for_function("() => Sofia3D.diag.crowd.rig.near===0")
         await page.screenshot(path=str(OUT/"02-onboard.png"),clip={"x":280,"y":160,"width":420,"height":380})
         state=await page.evaluate("""() => {const j=window.__citizenBusJourney,b=j.bus,p=j.rider;return {onboard:b.passengers?.includes(p)||false,inTransit:!!p.inTransit,visibleBodies:__sn.renderer.peds.filter(q=>q.citizenSlot===0&&!q.gone).length,bus:b.id};}""")
         if not state["onboard"] or not state["inTransit"] or state["visibleBodies"]:
             raise AssertionError(f"Inconsistent onboard passenger state {state}")
-        await page.evaluate(ALIGHT)
+        alight=await page.evaluate(ALIGHT)
+
+        if alight["count"]!=1 or not alight["visible"]:
+            raise AssertionError(f"Passenger failed to alight {alight}")
         await page.wait_for_timeout(300)
-        await page.evaluate("""() => {const p=__sn.renderer.peds.find(q=>q.citizenSlot===0);__sn.UI.open3D(true);Sofia3D.setTarget(p.x,p.y);Sofia3D.cam.dist=4;Sofia3D.cam.pitch=.48;Sofia3D.cam.yaw=Math.PI/4;Sofia3D.rebuild();}""")
-        await page.wait_for_timeout(1200)
+        await page.evaluate("""() => {const p=__sn.renderer.peds.find(q=>q.citizenSlot===0),b=Drivers.placeBus(window.__citizenBusJourney.bus);Sofia3D.setTarget(p.x,p.y);Object.assign(Sofia3D.cam,{ty:.12,dist:1.9,pitch:.62,yaw:Math.atan2(p.x-b.x,p.y-b.y),persp:true});Sofia3D.rebuild();}""")
+        await page.wait_for_function("() => Sofia3D.diag.crowd.rig.near===1")
         await page.screenshot(path=str(OUT/"03-alighted.png"))
         after=await page.evaluate("""() => {const p=__sn.renderer.peds.find(q=>q.citizenSlot===0);return {visible:!!p&&!p.gone,state:p?.state,passengers:Drivers.buses[0].passengers?.length||0};}""")
         await browser.close()
     if errors: raise AssertionError(f"Browser page errors: {errors[:5]}")
     if not after["visible"] or after["state"]!="walk" or after["passengers"]:
         raise AssertionError(f"Production browser alight visual state is inconsistent: {after}")
-    print(json.dumps({"fixture":setup,"boardingSteps":steps,"boarding":state,"alighted":after,"screenshots":str(OUT),"pageErrors":errors},indent=2))
+    print(json.dumps({"fixture":setup,"boardingSteps":steps,"boarding":state,"door":alight,"alighted":after,"screenshots":str(OUT),"pageErrors":errors},indent=2))
 
 asyncio.run(main())

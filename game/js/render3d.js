@@ -4569,6 +4569,9 @@ const Sofia3D = (() => {
     }
   }
 
+  // The reserved walk to a surface bus is still a street movement.
+  // completeBoarding removes the actor only after reaching the door.
+  const hiddenBoarder=p=>p.boarding&&(!p.boardingVehicle||p.stationTrip);
   const meshPed=p=>firstPerson()||(cam.dist<18&&Math.hypot(p.x-cam.tx,p.y-cam.tz)<Math.max(3,cam.dist*.5));
   function drawPedSprites(mvp) {
     const sprites=!firstPerson() && PED_SHEET.ready >= PED_SHEET.n && renderer;
@@ -4576,7 +4579,7 @@ const Sofia3D = (() => {
     pedSpriteV.length = 0;
     const bySheet = [];
     if(sprites)for (const p of renderer.peds) {
-      if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
+      if (p.state === 'inside' || p.state === 'dormant' || p.gone || hiddenBoarder(p)) continue;
       if(meshPed(p))continue;
       const sheet = pedSheet(p);
       const yaw = Math.atan2(p.fx || 0, p.fy === undefined ? 1 : p.fy);
@@ -4601,7 +4604,7 @@ const Sofia3D = (() => {
     gl.uniform1i(pedSpriteLoc.shade,1);
     for(const value of trafficShade)pedSpriteV.push(value);
     if(sprites)for (const p of renderer.peds) {
-      if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
+      if (p.state === 'inside' || p.state === 'dormant' || p.gone || hiddenBoarder(p)) continue;
       pedShadowQuad(p, p.x, p.y);
     }
     if (pedSpriteV.length) {
@@ -6149,7 +6152,7 @@ const Sofia3D = (() => {
       const visible=[];
       for (const p of renderer.peds) {
         const stairs=p.stationTrip&&meshPed(p)&&stairDepth(p)<1;
-        if ((p.state === 'inside'&&!stairs&&!entering.has(p)) || p.state === 'dormant' || p.gone || p.boarding) continue;
+        if ((p.state === 'inside'&&!stairs&&!entering.has(p)) || p.state === 'dormant' || p.gone || hiddenBoarder(p)) continue;
         collect(entering.get(p)||p);
       }
       function collect(p){
@@ -7082,7 +7085,7 @@ const Sofia3D = (() => {
     if (ext&&!indoor()) {
       let i = 0;
       for (const p of renderer.peds) {
-        if (p.state === 'inside' || p.state === 'dormant' || p.gone || p.boarding) continue;
+        if (p.state === 'inside' || p.state === 'dormant' || p.gone || hiddenBoarder(p)) continue;
         // actors() already emitted procedural walkers in street-level mode.
         if (firstPerson() || PED_SHEET.ready >= PED_SHEET.n) continue;
         pushPerson(p);
