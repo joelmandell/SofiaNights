@@ -5168,10 +5168,15 @@ const Drivers = (() => {
       // the car's own .06 rail exclusion so the leader can pull away.
       if(q.kind!=='bus'){
         const e=q.actor.e;
+        // The short Todor Aleksandrov median straddles both Botev
+        // tracks. A car waiting for the second junction still owns the
+        // first, even when the approaching tram is perpendicular.
+        const median=e?.sourceWayId==='672999662'&&q.actor.prev&&
+          q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
         // approach. The footprint sweep excludes adjacent traffic.
-        if(!e||alignment<.98||
-           (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)continue;
+        if(!e||(!median&&(alignment<.98||
+           (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)))continue;
         const shared=e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
@@ -5182,7 +5187,7 @@ const Drivers = (() => {
         // TM30 follows the queue past Pencho Slaveykov even on the
         // short segment immediately beyond the two signals.
         const pencho=e.sourceWayId==='157694430'||e.sourceWayId==='1005303927';
-        if(!shared&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
+        if(!median&&!shared&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
         const gap=dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);

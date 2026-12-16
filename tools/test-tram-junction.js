@@ -1023,3 +1023,41 @@ assert.equal(Drivers.tramCrossingRoom(at(s),.02,d=>at(s+d),tram),.02);
 require('./test-tram-northern-crossing');
 
 require('./test-short-rail-link');
+// Cars waiting between the Botev signals can still span the northbound
+// rail. Replay the TM33 tangent at the observed hatchback and taxi queue.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.fleet.length=Drivers.buses.length=0;
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const prev=find(668557311),e=find(672999662),next=find(672925847);
+const ang=-1.3535586776534867;
+const at=d=>({x:7.7772291790680255+d*Math.cos(ang),y:22.34847188258976+d*Math.sin(ang),ang});
+for(const kind of ['hatch','taxi','police','sedan','van','semi']){
+ const lane=0,body=VehicleGeometry.size(kind).l;
+ const c={id:'median-'+kind,kind,e,next,prev,lane,s:e.len-g.entryStopLine(e,next,body),
+   off:g.laneOffset(e,lane,kind).off,prevOff:g.laneOffset(prev,lane,kind).off,distance:0};
+ assert(c.s>=0&&c.s<body+.22);
+ Drivers.fleet.splice(0,Infinity,c);
+ Drivers.__indexVehicles();
+ const tram={},remaining=body+.22-c.s;
+ assert(Drivers.__claimJunction(c,e.a,remaining));
+ const p=Drivers.place(c);
+ assert(VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',at(.6)),kind+' fixture misses track');
+ let d=-1;
+ for(let i=0;i<100;i++){
+   const step=Drivers.tramCrossingRoom(at(d),.02,u=>at(d+u),tram);
+   d+=step;
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',at(d),.06),kind+' blocked by tram');
+   if(step<.02)break;
+ }
+ assert.equal(tram.yieldingTo,c.id);
+ assert.equal(Drivers.tramCrossingRoom(at(d),.02,u=>at(d+u)),0);
+ assert(Drivers.__junctionHeld(c,e.a));
+ c.distance+=1;
+ Object.assign(c,{prev:e,e:next,next:next.b.out[0],s:next.len-.01,prevOff:c.off,off:g.laneOffset(next,lane,kind).off});
+ Drivers.__indexVehicles();
+ assert.equal(Drivers.tramCrossingRoom(at(d),.02,u=>at(d+u)),.02);
+ assert(!Drivers.__junctionHeld(c,e.a));
+}
+`)(assert);
