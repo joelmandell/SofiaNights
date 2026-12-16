@@ -1,4 +1,5 @@
 name: Gameplay showcase
+# Record the beta 31 gameplay checkpoint.
 on:
   workflow_dispatch:
   push:
