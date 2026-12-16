@@ -361,3 +361,51 @@ assert(Drivers.__junctionHeld(b,last.node),'released while coach still visible')
 for(let i=0;i<25;i++)tick(green);
 assert(!Drivers.__junctionHeld(b,last.node),'stale endpoint claim');
 `)(assert);
+
+// Route 280 starts on the crossing used by trolleybus 2. At the west
+// boundary, 2 and 9 share an endpoint through a return transition.
+new Function('assert',prefix+code.replace('__busRoutes:', 'terminalQueueRoom,__busRoutes:')+`
+Drivers.update(.001,null);
+const find=id=>Drivers.buses.find(b=>b.r.id===id);
+const two=find('2:shape:wvxt91'),depart=find('280:shape:1l7p3w8');
+const returning=find('2:shape:1b6pae2'),nine=find('9:shape:1ar9uic');
+Drivers.buses.length=Drivers.fleet.length=0;
+Drivers.__indexVehicles();
+const R={networkTrams:[],nearPeds:()=>[]};
+assert(Drivers.__dispatchBus(depart,R));
+Object.assign(two,{s:33.81,bay:0});
+Drivers.__moveIndexedVehicle(two,'bus',Drivers.placeBus(two));
+assert(!Drivers.__dispatchBus(depart,R),'280 dispatched across trolleybus 2');
+two.s=36;
+Drivers.__moveIndexedVehicle(two,'bus',Drivers.placeBus(two));
+assert(Drivers.__dispatchBus(depart,R),'280 failed to restart');
+returning.r=returning.r.returnPath;
+returning.s=returning.r.len-1.56;
+Drivers.__indexVehicles();
+Object.assign(nine,{s:nine.r.len,layover:1,bay:0});
+Drivers.__moveIndexedVehicle(nine,'bus',Drivers.placeBus(nine));
+assert(Drivers.terminalQueueRoom(returning,.025)<.011,'entered shared taper during layover');
+nine.r=nine.r.returnPath;nine.s=.1;
+Drivers.__moveIndexedVehicle(nine,'bus',Drivers.placeBus(nine));
+assert(Drivers.terminalQueueRoom(returning,.025)<.011,'entered during return departure');
+nine.s=1.6;
+Drivers.__moveIndexedVehicle(nine,'bus',Drivers.placeBus(nine));
+assert.equal(Drivers.terminalQueueRoom(returning,.025),.025);
+`)(assert);
+
+// Keep eastbound queues clear through the final tile of route 6.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const six=Drivers.buses.find(b=>b.r.id==='6:shape:1qtayt6');
+const poses=Array.from({length:201},(_,i)=>Drivers.placeBus({...six,s:six.r.len-i*.005,bay:0}));
+let checked=0;
+for(const r of Drivers.__busRoutes()){
+ const ev=Drivers.__busJunctionEvents(r).find(e=>e.node.x===23.8&&e.node.y===94.12&&e.dx>.9);
+ if(!ev)continue;
+ const line=ev.s-VehicleGeometry.size(r.kind).l-ev.setback;
+ const p=Drivers.placeBus({r,kind:r.kind,s:line,dir:1,bay:0});
+ for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(r.kind,p,'trolleybus',q,.02),r.id);
+ checked++;
+}
+assert(checked>=7);
+`)(assert);

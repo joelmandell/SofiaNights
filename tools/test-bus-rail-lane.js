@@ -1221,3 +1221,24 @@ for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,
 }
 `)(require('node:assert/strict'));
 console.log('Bus 72 yields to TM33 and clears UASG');
+
+// Seed 42, second 134. Check the entire westbound chord against TM22.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const b=Drivers.buses.find(b=>b.r.id==='79:shape:1yckbqu');
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM22:0:0');
+const poses=[];
+for(let s=0;s<tr.path.len;s+=.01){
+ const p=Trams.__pointAt(tr.path,s,1);
+ if(Math.hypot(p.x-80,p.y-21)<4)poses.push({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+}
+assert(poses.length>100);
+let prior;
+for(let i=0;i<=500;i++){
+ const p=Drivers.placeBus({...b,s:14+i*.01,bay:0});
+ assert(VehicleGeometry.roadClear(b.kind,p.x,p.y,p.ang));
+ if(prior)assert(Math.hypot(prior.x-p.x,prior.y-p.y)<.011,'route 79 lateral jump');
+ for(const q of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,p,'tram',q,.02),'79 crossed TM22 at '+i);
+ prior=p;
+}
+`)(require('node:assert/strict'));

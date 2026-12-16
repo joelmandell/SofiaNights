@@ -3905,7 +3905,7 @@ const Drivers = (() => {
     // Opposed runs can share a clipped terminal. The lane offset tapers
     // over the first tile, so a queue here also blocks the return lane.
     const returns=busRoutes.map(r=>r.returnPath).filter(r=>r?.networkReturn);
-    for(const path of busRoutes){
+    for(const path of new Set(busRoutes.flatMap(r=>[r,r.returnPath]).filter(Boolean))){
       const [x,y]=path.pts[0];
       if(Math.min(x,y,GRID-x,GRID-y)>=.02)continue;
       path.sharedEntry=returns.some(r=>{
@@ -4040,6 +4040,23 @@ const Drivers = (() => {
     const bus=createBus(service,ended.slot,ended.trip+1);
     bus.r=path;
     const p=placeBus(bus),size=VehicleGeometry.size(bus.kind);
+    // An interior origin can coincide with another service's signal.
+    // Wait for approaching coaches whose crossing overlaps departure.
+    const [ox,oy]=path.pts[0];
+    const origin=nodes.get(key(path.pts[0]));
+    if(origin?.signal){
+      for(const q of nearbyVehicles(ox,oy,2,!!p.underground)){
+        const other=q.actor;
+        if(!other.r||other.dir!==1||other.retired||other.wait>0)continue;
+        const crossing=busJunctionEvents(other.r).find(e=>e.sig===origin.signal&&e.s>=other.s&&e.s-other.s<1.6);
+        if(!crossing)continue;
+        for(let i=0;i<=24;i++){
+          const a=placeBus({...bus,s:Math.min(path.len,i*.1*bus.v)});
+          const b=placeBus({...other,s:Math.min(other.r.len,other.s+i*.1*other.v)});
+          if(vehicleFootprintsOverlap(bus.kind,a,other.kind,b,.04))return null;
+        }
+      }
+    }
     const radius=Math.hypot(size.l,size.w);
     if(path.sharedEntry){
       // Leave space for a full departure past the taper, including the
@@ -4240,7 +4257,7 @@ const Drivers = (() => {
       e.setback=Math.max(e.setback||0,.33);
     // Keep eastbound noses outside the trolleybus terminal sweep.
     for(const e of events)if(e.node.x===23.8&&e.node.y===94.12&&e.dx>.9&&e.dy<0)
-      e.setback=Math.max(e.setback||0,.24);
+      e.setback=Math.max(e.setback||0,.28);
     const local=new Map(),radius=.20;
     for(let i=1;i<path.pts.length;i++){
       const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
@@ -4534,7 +4551,7 @@ const Drivers = (() => {
       const other=q.actor,r=other.r;
       if(other===b||!r||q.kind!=='bus')continue;
       const departing=r.sharedEntry&&other.s<1;
-      const turning=r.networkReturn&&r.len-other.s<1;
+      const turning=(r.networkReturn||r.returnPath?.sharedEntry)&&r.len-other.s<1;
       if(!departing&&!turning)continue;
       const [u,v]=departing?r.pts[0]:r.pts.at(-1);
       if(Math.hypot(u-x,v-y)<.02)return Math.max(0,remain-1.55);
@@ -5423,6 +5440,11 @@ const Drivers = (() => {
         const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
         if(len<.001)continue;
         const ux=(b[0]-a[0])/len,uy=(b[1]-a[1])/len;
+        // Westbound coaches pass the outer corner of the TM22 bend
+        // between two junctions. Leave room for the articulated tail.
+        if(ux<-.98&&Math.abs(x-79.65)<1.25&&Math.abs(y-21.25)<.35&&
+           roadClear('bus',x-uy*.21,y+ux*.21,Math.atan2(uy,ux)))
+          offsets[i]=Math.max(offsets[i],.21-LANE*.5);
         // Opposing 94 and trolleybus 3 chords converge before the bend.
         if(Math.hypot(x-70.3,y-49.3)<1.9&&Math.abs(ux*.66+uy*.751)>.99&&
            roadClear("bus",x-uy*.17,y+ux*.17,Math.atan2(uy,ux)))offsets[i]=.17-LANE*.5;
