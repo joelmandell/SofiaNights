@@ -45,7 +45,7 @@ const Drivers = (() => {
   const transitJunctions=new WeakMap();
   let junctionRevision=0;
   const parkingByEdge=new Map();
-  const parkingKinds=new Set(['sedan','hatch','taxi']);
+  const parkingKinds=new Set(['sedan','hatch','taxi','van']);
   const parkingStats={arrivals:0,departures:0};
   const networkStats={travelTiles:0,delaySeconds:0,junctionsCleared:0};
   const recoveryStats={rerouted:0,mapClosed:0,disconnected:0,stalled:0,boundaryExit:0,tramBlocked:0};
@@ -2332,6 +2332,14 @@ const Drivers = (() => {
   }
   // Freeze delays before any car moves. Only sustained queues affect
   // new route choices, so a normal red light cannot cause route churn.
+  // Simulated trip preferences only. Every profile uses the same legal
+  // turns, signal phases, reservations, braking and clearance checks.
+  const queueWeight={patient:.75,normal:1,delivery:1.15,service:1.3};
+  function driverProfile(kind,seed){
+    if(kind==='semi'||kind==='van')return 'delivery';
+    if(kind==='police'||kind==='taxi')return 'service';
+    return hashUnit(seed+1709)<.35?'patient':'normal';
+  }
   const queueDelay=new Map();
   function snapshotQueues(byEdge){
     queueDelay.clear();
@@ -2356,6 +2364,7 @@ const Drivers = (() => {
     if(!goal||goal===start)return [];
     // Through traffic entering at the boundary needs a route back out.
     // Other trips keep their normal routing, except sealed one-way ingress.
+    const weight=queueWeight[c.driverProfile]??1;
     const preserveExit=c.admittedAt!=null&&reachesExit(c.e,c.kind);
     const heap=[],best=new Map([['start',0]]),startState={node:start,prev:c.e,via:null,parent:null,g:0,distance:0,key:'start',f:Math.hypot(start.x-goal.x,start.y-goal.y)};
     const push=q=>{let i=heap.length;heap.push(q);while(i){const p=(i-1)>>1;if(heap[p].f<=q.f)break;heap[i]=heap[p];i=p;}heap[i]=q;};
@@ -2371,7 +2380,7 @@ const Drivers = (() => {
         if(e.b===goal&&!canLeave(e,c.kind))continue;
         // A simulated delay must not consume the physical distance budget.
         const distance=state.distance+e.len;if(distance>GRID*2)continue;
-        const cost=state.g+e.len+railRouteDelay(e)+(queueDelay.get(e)||0);
+        const cost=state.g+e.len+railRouteDelay(e)+weight*(queueDelay.get(e)||0);
         const k=String(e.uid);if(cost>=(best.get(k)??Infinity))continue;
         best.set(k,cost);const h=Math.hypot(e.b.x-goal.x,e.b.y-goal.y);
         push({node:e.b,prev:e,via:e,parent:state,g:cost,distance,key:k,f:cost+h});
@@ -2417,7 +2426,7 @@ const Drivers = (() => {
        !c.e.round&&!plannedNext.round&&clock>=(c.reviewAt||0)&&
        queueAhead(c)&&
        here.out.some(q=>q!==plannedNext&&q!==c.e.twin&&legalTurn(c.e,q,c.kind))){
-      c.reviewAt=clock+SIGNAL_CYCLE;
+      c.reviewAt=clock+SIGNAL_CYCLE*(c.driverProfile==='patient'?2:1);
       const alternate=planCarRoute(c);
       if(alternate.length&&alternate[0]!==plannedNext)c.routeEdges=alternate;
     }
@@ -2609,7 +2618,7 @@ const Drivers = (() => {
     }
     if(!e)return null;
     return {id:`car:${serial}`,e,s,distance:0,off:lane.off,lane:lane.idx,v:.48+hashUnit(seed+101)*.26,speed:.25,turn:0,blink:0,seed,choice:0,goal:chooseDestination(e.a.x,e.a.y,seed+31337,e,kind),trip:0,
-      kind,variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0,roundExit:null,
+      kind,driverProfile:driverProfile(kind,seed),variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0,roundExit:null,
       routeEdges:null,routeMisses:0,retryRouteAt:0,admittedAt:entering?clock:null};
   }
   function seed(n,R=null) {
@@ -2738,7 +2747,9 @@ const Drivers = (() => {
     const queuedCars=fleet.filter(c=>c.stuck>.5&&!c.parking&&c.waitReason).length;
     const busWaits={};
     for(const b of visible)if(b.waitReason)busWaits[b.waitReason]=(busWaits[b.waitReason]||0)+1;
-    return {busWaits,cars:fleet.length,targetCars:desiredCars,buses:visible.length,liveBuses:live,staleBuses:stale,simBuses:sim,
+    const driverProfiles={patient:0,normal:0,delivery:0,service:0};
+    for(const c of fleet)driverProfiles[c.driverProfile??'normal']++;
+    return {driverProfiles,busWaits,cars:fleet.length,targetCars:desiredCars,buses:visible.length,liveBuses:live,staleBuses:stale,simBuses:sim,
       parking:{bays:parkingByEdge.size,parked,...parkingStats},
       throughput:{...networkStats,queuedCars},
       recovery:{...recoveryStats},transitRecovery:{...transitRecoveryStats},
@@ -2969,6 +2980,27 @@ const Drivers = (() => {
     return !e.one&&!e.round&&!e.custom&&!StreetGeometry.underground(e.road)&&e.lanes===1&&e.len>=3.8&&StreetGeometry.width(e.road)>=.68&&
       ['tertiary','residential','unclassified'].includes(e.road.c);
   }
+  function deliveryFits(g,bay){
+    const e=bay.e,body=VehicleGeometry.size('van'),off=laneOffset(e,0,'van').off;
+    // Check static bus corridors once per bay. A passing coach needs
+    // more space than the remaining through strip alongside a van.
+    if(bay.busNearby===undefined){
+      const p=parkingPose(e,off,bay,bay.center);
+      bay.busNearby=typeof SOFIA_BUS==='undefined'||SOFIA_BUS.some(r=>r.p?.some(([x,y],i)=>{
+        if(!i)return false;
+        const [u,v]=r.p[i-1];
+        if(Math.min(u,x)>p.x+1.5||Math.max(u,x)<p.x-1.5||Math.min(v,y)>p.y+1.5||Math.max(v,y)<p.y-1.5)return false;
+        return segmentDistance([p,p],[{x,y},{x:u,y:v}])<1.5;
+      }));
+    }
+    if(bay.busNearby||bay.offset+body.w>StreetGeometry.width(e.road)/2+1e-6||
+       bay.offset-laneOffset(e,0,'semi').off<VehicleGeometry.size('semi').w+body.w+.004)return false;
+    for(let i=0;i<=48;i++){
+      const p=parkingPose(e,off,bay,bay.entry+(bay.exit-bay.entry)*i/48);
+      if(!roadClear('van',p.x,p.y,p.ang)||!vehicleParcelClear(g,p,body,true))return false;
+    }
+    return true;
+  }
   function refreshParking(g){
     const transitStops=typeof SOFIA_BUS_STOPS==='undefined'?[]:SOFIA_BUS_STOPS;
     for(const e of edges){
@@ -2977,9 +3009,10 @@ const Drivers = (() => {
       const through=laneOffset(e,0,'sedan').off;
       if(offset-through<VehicleGeometry.size('bus').w+.075+.01)continue;
       const existing=parkingByEdge.get(e);
-      if(existing)continue;
-      for(const fraction of [.5,.4,.6]){
-        const center=e.len*fraction,bay={e,entry:center-.62,exit:center+.62,center,offset,driver:null};
+      if(existing){existing.delivery=deliveryFits(g,existing);continue;}
+      for(const fraction of e.len>=5.6?[.5,.4,.6,.35,.65,.3,.7,.25,.75]:[.5,.4,.6]){
+        const center=e.len*fraction,run=e.len>=5.6?1.1:.62;
+        const bay={e,entry:center-run,exit:center+run,center,offset,driver:null};
         if(bay.entry<1.1||e.len-bay.exit<1.1)continue;
         const point=parkingPose(e,through,bay,center);
         if(transitStops.some(q=>Math.hypot(q.x-point.x,q.y-point.y)<1.9))continue;
@@ -2994,6 +3027,7 @@ const Drivers = (() => {
           }
         }
         if(safe){
+          bay.delivery=deliveryFits(g,bay);
           bay.x=point.x;bay.y=point.y;
           const mark=(along,across)=>[point.x+e.dx*along-e.dy*across,point.y+e.dy*along+e.dx*across];
           bay.marks=[
@@ -3021,7 +3055,7 @@ const Drivers = (() => {
     return !(R&&R.nearPeds&&R.nearPeds(bay.x,bay.y,1).some(p=>!p.gone&&p.state!=='inside'));
   }
   function startParking(car,bay,R){
-    if(!bay||bay.driver||!parkingKinds.has(car.kind)||!parkingGapClear(car,bay,R))return false;
+    if(!bay||bay.driver||!parkingKinds.has(car.kind)||(car.kind==='van'&&!bay.delivery)||!parkingGapClear(car,bay,R))return false;
     bay.driver=car;
     car.parking={phase:'entering',bay};
     car.nextParkingAt=clock+70;
@@ -3424,7 +3458,7 @@ const Drivers = (() => {
         networkStats.travelTiles+=actual;
         if(!c.parking&&c.waitReason&&c.v>0)networkStats.delaySeconds+=Math.max(0,step-advance/c.v);
         if(c.parking?.phase==='entering'&&c.s>=c.parking.bay.center-1e-7){
-          c.parking.phase='parked';c.parking.until=clock+4+hashUnit(c.seed)*5;
+          c.parking.phase='parked';c.parking.until=clock+(c.kind==='van'?10:4)+hashUnit(c.seed)*5;
           c.speed=0;c.stuck=0;c.braking=false;c.blink=0;
           parkingStats.arrivals++;
           continue;
