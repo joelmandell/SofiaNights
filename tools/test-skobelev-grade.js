@@ -1,0 +1,52 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {prefix,code}=require('./traffic-fixture-harness');
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const relations=new Set([13973778,13974505,14156822,14597380,15066858,16364046]);
+for(const path of Drivers.__busRoutes()){
+  if(!relations.has(path.sourceRelationId)||!path.relationPoints)continue;
+  const pts=path.relationPoints,cum=[0];
+  assert.equal(pts.length,path.pts.length);
+  for(let i=1;i<pts.length;i++)cum.push(cum.at(-1)+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+  const raw=StreetGeometry.busTunnels({pts,cum}),actual=StreetGeometry.busTunnels(path);
+  assert.equal(raw.length,1);
+  assert.equal(actual.length,1);
+  for(const key of ['start','end']){
+    const i=cum.indexOf(raw[0][key]);
+    assert(i>0);
+    assert.equal(actual[0][key],path.cum[i]);
+    const enter=key==='start';
+    for(const delta of [-.01,.01]){
+      const p=Drivers.placeBus({r:path,kind:path.kind,s:actual[0][key]+delta,dir:1,bay:0});
+      assert.equal(!!p.underground,enter===(delta>0));
+      assert(Math.abs(p.portalDepth-(enter?delta:-delta))<1e-6);
+    }
+  }
+  relations.delete(path.sourceRelationId);
+}
+assert.equal(relations.size,0);
+`)(assert);
+
+// A surface semi catches a trolleybus entering the covered lane.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const graph=Drivers.__roundTest(),e=graph.edges.find(e=>e.sourceWayId==='58789674');
+const b=Drivers.buses.find(b=>b.r.id==='8:shape:u4q8bw'),c=Drivers.fleet[0];
+Drivers.buses.splice(0,Infinity,b);
+Drivers.fleet.splice(1);
+const lane=graph.laneOffset(e,0,'semi');
+Object.assign(c,{e,next:e.b.out[0],prev:null,chosen:true,kind:'semi',lane:lane.idx,off:lane.off,
+  s:e.len-1.1,speed:.7,v:.7,parking:null,routeEdges:null,stuck:0,junctions:new Set()});
+Object.assign(b,{s:16.48,wait:4,dir:1,bay:0,retired:false});
+Drivers.__indexVehicles();
+const R={g:{vt:0},networkTrams:[],nearPeds:()=>[]};
+assert(Drivers.placeBus(b).underground&&!Drivers.place(c).underground);
+for(let i=0;i<180;i++){
+  R.g.vt+=.05;
+  Drivers.update(.05,R);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),b.kind,Drivers.placeBus(b)),'portal contact at '+i);
+}
+assert(c.e!==e&&b.s>17,'traffic failed to resume');
+`)(assert);

@@ -148,8 +148,9 @@ const StreetGeometry = (() => {
   function busTunnels(path){
     if(busTunnelCache.has(path))return busTunnelCache.get(path);
     const spans=[];
-    for(let i=1;i<path.pts.length;i++){
-      const a=path.pts[i-1],b=path.pts[i],dx=b[0]-a[0],dy=b[1]-a[1];
+    const points=path.relationPoints||path.pts;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i],dx=b[0]-a[0],dy=b[1]-a[1];
       const len=Math.hypot(dx,dy);
       if(!len)continue;
       // Live paths retain long OSM chords. Sample them at the same
@@ -164,8 +165,11 @@ const StreetGeometry = (() => {
           if((s.r.o?dot:Math.abs(dot))>=.94&&distance(s,x,y)<.16){matched=true;break;}
         }
         if(!matched)continue;
-        const last=spans.at(-1),start=path.cum[i-1]+len*j/count;
-        const end=j+1===count?path.cum[i]:path.cum[i-1]+len*(j+1)/count;
+        // Project the match back onto the actual travel distance. A
+        // tapered lane can be longer than its source chord.
+        const travel=path.cum[i]-path.cum[i-1];
+        const last=spans.at(-1),start=path.cum[i-1]+travel*j/count;
+        const end=j+1===count?path.cum[i]:path.cum[i-1]+travel*(j+1)/count;
         if(last&&last.end===start)last.end=end;
         else spans.push({start,end});
       }

@@ -115,7 +115,16 @@ function connected(prev, next, kind, budget) {
   }
   return false;
 }
-const gaps=[];
+const gaps=[],relationGaps=[];
+function advance(state,options,step,route,samples,x,y,failures){
+  const viable=state.previous?.length?options.filter(q=>state.previous.some(p=>
+    connected(p,q,route.kind,(step+state.step)/2+p.distance+q.distance+1e-6))):options;
+  if(!viable.length)failures.push({run:route.id,kind:route.kind,sample:samples,x,y,
+    from:state.previous?.map(p=>p.edge.id)||[],to:options.map(p=>p.edge.id)});
+  // Restart after a gap to expose independent failures downstream.
+  state.previous=viable.length?viable:options;
+  state.step=step;
+}
 function nearestRoad(x, y, dx, dy, kind, options) {
   const candidates = buckets.get(Math.floor(x) + ',' + Math.floor(y)) || [];
   let best = null, legalMatch = null;
@@ -146,7 +155,7 @@ const wrongWayExamples = [];
 let samplesWithoutDirectionalMatch = 0;
 const missingDirectionalExamples = [];
 for (const route of routes) {
-  let previous=null, previousStep=0;
+  const lane={},relation={};
   let samples = 0, within = 0, routeMaxOffset = 0, routeOffsetSum = 0;
   const routeComponents = new Map();
   for (let i = 1; i < route.pts.length; i++) {
@@ -159,13 +168,13 @@ for (const route of routes) {
       const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
       const options=[],step=length/count;
       const match = nearestRoad(x,y,dx,dy,route.kind,options);
-      const viable=previous?.length?options.filter(q=>previous.some(p=>
-        connected(p,q,route.kind,(step+previousStep)/2+p.distance+q.distance+1e-6))):options;
-      if(!viable.length)gaps.push({run:route.id,kind:route.kind,sample:samples,x,y,
-        from:previous?.map(p=>p.edge.id)||[],to:options.map(p=>p.edge.id)});
-      // Restart after a gap to expose independent failures downstream.
-      previous=viable.length?viable:options;
-      previousStep=step;
+      advance(lane,options,step,route,samples,x,y,gaps);
+      if(route.relationPoints){
+        const [ax,ay]=route.relationPoints[i-1],[bx,by]=route.relationPoints[i];
+        const d=Math.hypot(bx-ax,by-ay),rx=ax+t*(bx-ax),ry=ay+t*(by-ay),candidates=[];
+        nearestRoad(rx,ry,(bx-ax)/d,(by-ay)/d,route.kind,candidates);
+        advance(relation,candidates,d/count,route,samples,rx,ry,relationGaps);
+      }else advance(relation,options,step,route,samples,x,y,relationGaps);
       samples++;
       if (!match) continue;
       const root = find(match.edge.a.id);
@@ -371,6 +380,7 @@ return {
     }, {})
   },
   busRoutes: {
+    relationContinuity:{runsWithGaps:new Set(relationGaps.map(g=>g.run)).size,gaps:relationGaps},
     continuity:{runsWithGaps:new Set(gaps.map(g=>g.run)).size,gaps},
     runs: routes.length,
     samples: routeSamples,

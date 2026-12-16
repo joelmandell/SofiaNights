@@ -2783,3 +2783,19 @@ at (15.10,77.84) with a forward connection to 946378368. The second
 starts at (10.84,73.42). The close parallel alignments require source
 review before any change to the graph. The regression test rejects new
 gaps and counts the remaining known cases explicitly.
+
+### Skobelev trolleybus tunnel and clearance
+
+The 9 December Bulgaria extract assigns trolleybus relations 13973778,
+13974505, 14156822, 14597380, 15066858 and 16364046 to ways 544840020,
+544840019, 544840016 and 946378367 in that order. Way 157725694 is a
+surface street, while 544840016 is in the tunnel. Joining the two
+would create a false movement across levels.
+
+The unshifted clipped relations have eight directed gaps. The shifted
+coach paths have fourteen. The six additional matches to the surface
+street come from the simulated offset around TM30. Removing that offset
+caused a line 2 tram contact at 8.925 tiles in test-bus-rail-lane.
+The runtime now matches tunnel spans on relation points and carries
+each match to the same segment fraction on the travel path. The audit
+keeps both counts visible. Lane geometry still needs separate review.

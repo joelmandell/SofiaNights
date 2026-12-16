@@ -31,3 +31,9 @@ for(const gap of busRoutes.continuity.gaps){
     'New directed route discontinuity '+JSON.stringify(gap));
 }
 console.log('Outstanding directed route gaps',busRoutes.continuity.gaps.length);
+const laneFailures=new Set(busRoutes.continuity.gaps.map(g=>g.run+'/'+g.sample));
+for(const gap of busRoutes.relationContinuity.gaps){
+  assert.ok(laneFailures.has(gap.run+'/'+gap.sample),'unexplained source gap '+gap.run);
+  assert(!gap.from.some(id=>id.startsWith('osm:157725694:')),'lost Skobelev tunnel relation');
+}
+console.log('Outstanding source gaps',busRoutes.relationContinuity.gaps.length);

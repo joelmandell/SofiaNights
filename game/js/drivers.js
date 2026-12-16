@@ -3761,6 +3761,25 @@ const Drivers = (() => {
         /* Bus poses share the same local occupancy buckets as cars. Stop at
            the physical gap when a bus is ahead on the current approach. */
         const pose=place(c);
+        // The coach reaches the covered lane before the truck. Keep
+        // following its rear across the portal while their levels differ.
+        if(e.sourceWayId===SKOBELEV_THROUGH&&remain<1.3){
+          for(const q of nearbyVehicles(pose.x+e.dx*.5,pose.y+e.dy*.5,1,true)){
+            if(q.kind!=='bus'||!q.actor.r?.relationPoints||!followsSameDirection(q.p,e.dx,e.dy))continue;
+            const x=q.p.x-pose.x,y=q.p.y-pose.y,along=x*e.dx+y*e.dy;
+            const coach=VehicleGeometry.size(q.kind);
+            const skew=Math.abs(Math.sin(q.p.ang-pose.ang));
+            // The outside truck lane narrows at the portal. Project
+            // both bumpers onto the receiving lane as well.
+            const out=c.next;
+            if(!out||along<=0)continue;
+            const lateral=(q.p.y-out.a.y)*out.dx-(q.p.x-out.a.x)*out.dy-laneOffset(out,c.lane,c.kind).off;
+            if(Math.min(Math.abs(lateral),Math.abs(x*e.dy-y*e.dx))<VehicleGeometry.size(c.kind).w+coach.w+coach.l*skew+.01){
+              room=Math.min(room,Math.max(0,along-gapFor(c.kind,q.kind)));
+              c.waitReason='queue';
+            }
+          }
+        }
         for(const q of nearbyVehicles(pose.x+e.dx*.3,pose.y+e.dy*.3,.8,!!pose.underground)){
           // Different mapped ways can run closer together than the
           // two vehicle bodies. Follow the leading bumper across the
@@ -4354,6 +4373,7 @@ const Drivers = (() => {
     if(!next||!legalTurn(out,next,'bus'))return;
     const shift=back.cum[1];
     pts.splice(n-2,2,exit);
+    if(path.relationPoints)path.relationPoints.splice(n-2,2,exit);
     path.terminalBend={s,from:Math.atan2(incoming.dy,incoming.dx),to:Math.atan2(out.dy,out.dx)};
     path.len=s+out.len;
     path.cum.splice(n-2,2,path.len);
@@ -4424,6 +4444,9 @@ const Drivers = (() => {
           /^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
         const num=busLine(r.n);
         const path={id:busRunId(r,source),sourceRelationId:r.relationId??null,num,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
+        // Lane clearance shifts the coach away from the tram tracks.
+        // Preserve the corresponding relation points for grade matching.
+        if(pts!==source&&pts.length===source.length)path.relationPoints=source;
         const stops=r.s||[];
         function project(x,y){
           let at=0,best={d:Infinity,s:0,dx:1,dy:0};
