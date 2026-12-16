@@ -1257,6 +1257,20 @@ const UI = {
       [LANG==='bg'?'Източник на сигналите':'Signal source',traffic.signalSource||'—']
     ];
     const escapeDiag=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const pressure=Drivers.trafficPressure?.();
+    const districtName=i=>DISTRICTS[i]?pick(DISTRICTS[i].name):'—';
+    const pressureRows=(title,items,label)=>!items?.length?'':
+      '<details class="diag-lines diag-pressure"><summary>'+T(title)+'</summary>'+
+      items.map(r=>'<div><b>'+escapeDiag(label(r))+'</b><br>'+
+        T('diag_queue_mean')+' '+r.meanQueue.toFixed(2)+' · '+T('diag_stops')+' '+Math.round(r.stopSeconds)+' s · '+
+        T('diag_blocked')+' '+r.blockedTrips+'<br>'+T('diag_rate')+' '+r.passagesPerMinute.toFixed(1)+' · '+
+        T('diag_estimate')+' '+(r.estimatedSeconds==null?'—':r.estimatedSeconds.toFixed(1)+' s')+' · '+
+        T('diag_congestion')+' '+Math.round(100*r.congestion)+'%</div>').join('')+'</details>';
+    const pressureDetails=pressure?pressureRows('diag_districts',
+      pressure.districts.sort((a,b)=>a.districtIndex-b.districtIndex),r=>districtName(r.districtIndex))+
+      pressureRows('diag_segments',pressure.segments.filter(r=>r.queueSeconds>0)
+        .sort((a,b)=>b.queueSeconds-a.queueSeconds).slice(0,10),
+        r=>[districtName(r.districtIndex),r.name,r.id].filter(Boolean).join(' · ')):'';
     const lines=sample?.routes.length?
       '<details class="diag-lines"><summary>'+T('diag_routes')+'</summary><table><thead><tr>'+
       ['line','live','stale','sim'].map(k=>'<th scope="col">'+T('diag_'+k)+'</th>').join('')+
@@ -1288,7 +1302,7 @@ const UI = {
     const close = this.modal({
       title: (LANG === 'bg' ? '3D диагностика' : '3D diagnostics'),
       sub: 'v' + (d.version || '') + ' — ' + (LANG === 'bg' ? 'направете снимка на този екран' : 'screenshot this screen'),
-      body: lines+rows
+      body: lines+pressureDetails+rows
     });
     return close;
   },

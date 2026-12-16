@@ -85,10 +85,49 @@ Drivers.update(.05,{...renderFixture,g:signalGame});
 const counts=Drivers.diagnostics().signals;
 const green=Drivers.signals.filter(s=>Drivers.phase(s,s.dx,s.dy,signalGame.vt).green).length;
 assert(counts.green===green&&counts.green+counts.amber+counts.red===Drivers.signals.length,'diagnostics disagree with signal controllers');
+const pressure=Drivers.trafficPressure();
+assert(pressure.segments.length>0&&pressure.seconds>0,'movement did not record exposure');
+for(const group of pressure.districts){
+  const rows=pressure.segments.filter(r=>r.districtIndex===group.districtIndex);
+  assert(rows.length===group.segments&&DISTRICTS[group.districtIndex],'missing district or road');
+  for(const field of ['travelTiles','vehicleSeconds','stopSeconds','queueSeconds','freeFlowSeconds','blockedTrips','passages','queued'])
+    assert(Math.abs(rows.reduce((n,r)=>n+r[field],0)-group[field])<1e-8,'district total for '+field);
+}
+const untouched=JSON.stringify(pressure);
+pressure.segments[0].vehicleSeconds=-1;
+assert(JSON.stringify(Drivers.trafficPressure())===untouched,'mutable session counters exposed');
+Drivers.seed(0);
+assert(!Drivers.trafficPressure().segments.length,'reseed retained old samples');
+const edge=(id,x)=>({id,a:{x:x-1,y:48},b:{x:x+1,y:48},len:2});
+const e1=edge('east',58),e2=edge('west',38),e3=edge('parallel',59);
+const car={e:e1,s:0,v:1,waitReason:'queue',stuck:1};
+Drivers.fleet.push(car);
+Drivers.__pressureFixture(car,1,0);
+Drivers.__pressureFixture({...car,e:e2,waitReason:'signal'},1,0);
+Drivers.__pressureFixture({...car,e:e3,s:2,waitReason:null},2,2);
+Drivers.__pressureFixture({...car,parking:{}},4,0);
+const blockedCar={e:e1};
+Drivers.__retireFixture(blockedCar,'disconnected');
+Drivers.__retireFixture(blockedCar,'disconnected');
+Drivers.__retireFixture({e:e2},'boundaryExit');
+const report=Drivers.trafficPressure();
+const [east,west]=report.segments,band=report.districts.find(r=>r.districtIndex===1);
+assert(east.districtIndex===1&&west.districtIndex===0,'district edges must be half open');
+assert(east.queued===1&&east.queueSeconds===1&&east.stopSeconds===1,'queue measurement or parking exclusion');
+assert(!west.queueSeconds&&west.stopSeconds===1&&west.estimatedSeconds===null,'red counted as queue or finite ETA');
+assert(east.blockedTrips===1&&!west.blockedTrips,'wrong blocked trip classification');
+assert(band.segments===2&&band.vehicleSeconds===3&&band.passages===1&&band.travelTiles===2&&
+  band.estimatedSeconds===3&&Math.abs(band.congestion-1/3)<1e-8,'exposure weighted rates');
+assert(band.meanQueue===.25&&band.passagesPerMinute===15,'wrong time base for queue or passage rate');
+Drivers.fleet.pop();
+Drivers.update(0,{...renderFixture,g:new Game()});
+assert(!Drivers.trafficPressure().districts.length,'new city inherited old congestion');
 return {metresPerTile:WorldScale.metresPerTile,tileMetreRoundTrip:true,networkIdentityCounts:identities,
   vehicleHalfExtents:{bus:{length:bus.l,width:bus.w},tram:{length:tram.l,width:tram.w}},
   visualSeconds:game.vt,gameCalendarSeconds:game.t-turnTime,turnSeconds:TURN_SEC,
   busSpeedTilesPerSecond:busRows[0].v,busSpeedMetresPerSecond:busMetresPerSecond};
 `;
-const result=new Function(prefix+code+fixture)();
+const instrumented=code.replace('    build, update, seed, phase,',
+  '    build, update, seed, phase, __pressureFixture:(c,step,d)=>{if(!c.parking)clock+=step;sampleSegment(c,step,d)}, __retireFixture:retireCar,');
+const result=new Function(prefix+instrumented+fixture)();
 console.log('Traffic coordinate/time unit contract passed:',JSON.stringify(result));

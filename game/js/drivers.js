@@ -2642,6 +2642,7 @@ const Drivers = (() => {
     for(const c of fleet)releaseParking(c);
     queueDelay.clear();railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();railTurns.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
     Object.assign(parkingStats,{arrivals:0,departures:0});
+    resetPressure();
     Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0});
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
     for(const reason of Object.keys(transitRecoveryStats))transitRecoveryStats[reason]=0;
@@ -2720,6 +2721,73 @@ const Drivers = (() => {
   }
   // Sample on demand only. Distance to the latest observation includes
   // intentional playback lag and does not measure real-world accuracy.
+  // Session counters for simulated road trips. Readouts never feed route
+  // choice or the economy. Districts are game expansion bands, assigned
+  // once by edge midpoint so a trip cannot be counted on both sides.
+  const segmentStats=new Map();
+  let pressureStart=0;
+  function resetPressure(){
+    segmentStats.clear();
+    pressureStart=clock;
+  }
+  function emptyTraffic(){
+    return {vehicleSeconds:0,travelTiles:0,stopSeconds:0,queueSeconds:0,
+      freeFlowSeconds:0,blockedTrips:0,passages:0,queued:0};
+  }
+  function segmentCounter(e){
+    let row=segmentStats.get(e);
+    if(!row){
+      const x=(e.a.x+e.b.x-GRID)/2,y=(e.a.y+e.b.y-GRID)/2;
+      const districtIndex=typeof DISTRICTS==='undefined'?-1:DISTRICTS.findIndex(({size})=>
+        x>=-size/2&&x<size/2&&y>=-size/2&&y<size/2);
+      row={...emptyTraffic(),districtIndex,id:e.id,name:e.name||'',lengthTiles:e.len};
+      segmentStats.set(e,row);
+    }
+    return row;
+  }
+  function sampleSegment(c,step,advance){
+    if(c.parking||c.retiring||!c.e.id)return;
+    const r=segmentCounter(c.e);
+    r.vehicleSeconds+=step;
+    r.travelTiles+=advance;
+    if(c.v>0)r.freeFlowSeconds+=Math.min(step,advance/c.v);
+    if(advance<.0005&&c.waitReason){
+      r.stopSeconds+=step;
+      if(c.waitReason==='queue')r.queueSeconds+=step;
+    }
+    if(c.s>=c.e.len-1e-7)r.passages++;
+  }
+  function trafficPressure(){
+    const seconds=clock-pressureStart,groups=new Map(),segments=[],queues=new Map();
+    for(const c of fleet)if(!c.parking&&!c.retiring&&c.waitReason==='queue'&&c.stuck>0)
+      queues.set(c.e,(queues.get(c.e)||0)+1);
+    // Mean segment length at observed space-mean speed. No motion
+    // provides no finite estimate. Aggregate raw exposure before ratios.
+    const rates=r=>({
+      estimatedSeconds:r.travelTiles>0?r.lengthTiles*r.vehicleSeconds/r.travelTiles:null,
+      congestion:r.vehicleSeconds?Math.max(0,1-r.freeFlowSeconds/r.vehicleSeconds):0,
+      meanQueue:seconds?r.queueSeconds/seconds:0,
+      passagesPerMinute:seconds?r.passages*60/seconds:0
+    });
+    const fields=Object.keys(emptyTraffic());
+    for(const [e,row] of segmentStats){
+      const r={...row,queued:queues.get(e)||0};
+      segments.push({...r,...rates(r)});
+      let group=groups.get(r.districtIndex);
+      if(!group){
+        group={...emptyTraffic(),districtIndex:r.districtIndex,lengthTiles:0,segments:0};
+        groups.set(r.districtIndex,group);
+      }
+      group.segments++;
+      group.lengthTiles+=r.lengthTiles;
+      for(const field of fields)group[field]+=r[field];
+    }
+    const districts=Array.from(groups.values(),g=>{
+      g.lengthTiles/=g.segments;
+      return {...g,...rates(g)};
+    });
+    return {seconds,segments,districts};
+  }
   function trafficDiagnostics(trams,now=Date.now()){
     const cars=trafficSnapshot(),road={checked:0,offRoad:0,invalid:0};
     const transit={live:0,stale:0,sim:0,held:0,oldestSeconds:null,maxPlaybackMetres:null};
@@ -2896,6 +2964,7 @@ const Drivers = (() => {
     const roadRev=Number(g.roadRevision)||0;
     if(world===g&&sig===worldSignature&&roadRev===worldRoadRevision)return;
     const networkChanged=world!==g||roadRev!==worldRoadRevision;
+    if(world!==g)resetPressure();
     world=g;worldSignature=sig;worldRoadRevision=roadRev;
     customTurnChecks=new Map();
     exitAccess.clear();railFreeAccess.clear();truckRoutes=null;
@@ -2942,6 +3011,7 @@ const Drivers = (() => {
   }
   function retireCar(c,reason){
     if(c.retiring)return;
+    if(c.e?.id&&reason!=='boundaryExit')segmentCounter(c.e).blockedTrips++;
     c.retiring={reason,at:clock};
     c.speed=0;c.stuck=0;c.braking=false;c.blink=0;
     recoveryStats[reason]++;
@@ -3482,6 +3552,7 @@ const Drivers = (() => {
         const moved=c.parking?place(c):null;
         const actual=moved?Math.hypot(moved.x-pose.x,moved.y-pose.y):advance;
         c.distance=(c.distance||0)+actual;
+        sampleSegment(c,step,advance);
         networkStats.travelTiles+=actual;
         if(!c.parking&&c.waitReason&&c.v>0)networkStats.delaySeconds+=Math.max(0,step-advance/c.v);
         if(c.parking?.phase==='entering'&&c.s>=c.parking.bay.center-1e-7){
@@ -5991,7 +6062,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, queueLocations, trafficSnapshot, trafficDiagnostics, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, queueLocations, trafficSnapshot, trafficDiagnostics, trafficPressure, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },
