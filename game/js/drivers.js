@@ -3118,11 +3118,17 @@ const Drivers = (() => {
     for(const s of signals){const p=phase(s,s.dx,s.dy,Number.isFinite(world?.vt)?world.vt:clock);t[p.green?'green':p.amber?'amber':'red']++;}
     const parked=fleet.filter(c=>c.parking?.phase==='parked').length;
     const queuedCars=fleet.filter(c=>c.stuck>.5&&!c.parking&&c.waitReason).length;
+    // Diagnose long waits independently of the motion counter used
+    // for recovery. A stopped car can be waiting legally at a light.
+    const stopped=fleet.filter(c=>!c.parking&&!c.retiring&&(c.speed||0)<.02);
+    const longWaits=stopped.filter(c=>c.stuck>=2*SIGNAL_CYCLE);
+    const carWaits={stopped:stopped.length,long:longWaits.length,threshold:2*SIGNAL_CYCLE,
+      longest:stopped.reduce((max,c)=>Math.max(max,c.stuck||0),0)};
     const busWaits={};
     for(const b of visible)if(b.waitReason)busWaits[b.waitReason]=(busWaits[b.waitReason]||0)+1;
     const driverProfiles={patient:0,normal:0,delivery:0,service:0};
     for(const c of fleet)driverProfiles[c.driverProfile??'normal']++;
-    return {driverProfiles,busWaits,cars:fleet.length,targetCars:desiredCars,buses:visible.length,liveBuses:live,staleBuses:stale,simBuses:sim,
+    return {driverProfiles,busWaits,carWaits,cars:fleet.length,targetCars:desiredCars,buses:visible.length,liveBuses:live,staleBuses:stale,simBuses:sim,
       parking:{bays:parkingByEdge.size+deliveryByEdge.size,parked,...parkingStats},
       throughput:{...networkStats,queuedCars},
       recovery:{...recoveryStats},transitRecovery:{...transitRecoveryStats},

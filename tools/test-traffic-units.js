@@ -75,6 +75,14 @@ busRows[0].boarders=saved;
 Drivers.__releaseJunction(claimant);
 assert(state()===before,'diagnostics advanced traffic or time');
 assert(Drivers.diagnostics().signalCycleSeconds===16,'simulated signal period');
+const originalFleet=Drivers.fleet.splice(0);
+Drivers.fleet.push({speed:0,stuck:.05,waitReason:'signal'},
+ {speed:0,stuck:31.95,waitReason:'junction'},{speed:0,stuck:32,waitReason:'queue'},
+ {speed:0,stuck:65,parking:{phase:'parked'}},{speed:0,stuck:80,retiring:true},
+ {speed:.5,stuck:0});
+const waits=Drivers.diagnostics().carWaits;
+assert(waits.stopped===3&&waits.long===1&&waits.threshold===32&&waits.longest===32,'stops, parking and long waits');
+Drivers.fleet.splice(0,Infinity,...originalFleet);
 const offRoad={kind:'sedan',s:0,off:0,e:{a:{x:1,y:1},dx:1,dy:0,len:1,road:{}}};
 Drivers.fleet.push(offRoad,{...offRoad,s:NaN});
 const invalid=Drivers.trafficDiagnostics([],100000);

@@ -1263,7 +1263,10 @@ const UI = {
       [LANG==='bg'?'Автобусни курсове: свързани / конектор / обратни / пътна мрежа / без връзка':'Bus routes: paired / linked / reverse / road path / unmatched',`${traffic.pairedBusRuns??'—'} / ${traffic.linkedBusRuns??0} / ${traffic.validatedReverseRuns??0} / ${traffic.networkReturnBusRuns??0} / ${traffic.unmatchedBusRuns??'—'}`],
       [LANG==='bg'?'Целеви автомобили / спрени автобуси':'Cars with destinations / retired buses',`${traffic.destinationCars??'—'} / ${traffic.retiredBuses??'—'}`],
       [LANG==='bg'?'Планирани маршрути / неуспешни':'Planned routes / no path found',`${traffic.routing?.plans??'—'} / ${traffic.routing?.failed??'—'}`],
-      [LANG==='bg'?'Спрели / блокирани автомобили':'Stopped / stuck cars',`${traffic.stoppedCars??'—'} / ${traffic.stuckCars??'—'} (max ${Number(traffic.maxStuck||0).toFixed(1)} s)`],
+      ...(traffic.carWaits?[
+        [T('diag_wait_cars',{seconds:traffic.carWaits.threshold}),traffic.carWaits.stopped+' / '+traffic.carWaits.long],
+        [T('diag_wait_max'),traffic.carWaits.longest.toFixed(1)]
+      ]:[]),
       [LANG==='bg'?'Паркоместа / заети':'Curb bays / occupied',`${traffic.parking?.bays??'—'} / ${traffic.parking?.parked??'—'}`],
       [LANG==='bg'?'Чакащи / преминали кръстовище':'Waiting cars / junctions cleared',`${traffic.throughput?.queuedCars??'—'} / ${traffic.throughput?.junctionsCleared??'—'}`],
       [LANG==='bg'?'Общо забавяне на автомобилите (секунди)':'Total car delay (simulated seconds)',Math.round(traffic.throughput?.delaySeconds||0)],
