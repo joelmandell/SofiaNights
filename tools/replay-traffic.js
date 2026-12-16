@@ -16,6 +16,14 @@ const seeded=code.replace(marker,marker+'+'+seed);
 // Add --trace-cell=8,17 (repeatable) to focus on specific intersections.
 // Include each car's longest hold when comparing a known queue across runs.
 const options=process.argv.slice(4);
+// --watch-car=133 writes queue transitions as JSON lines on stderr,
+// including the trams near the exit and the end of each hold.
+const watchCars=new Set(options.filter(arg=>arg.startsWith('--watch-car=')).map(arg=>{
+ const n=arg.slice('--watch-car='.length);
+ if(!/^[1-9][0-9]*$/.test(n)||!Number.isSafeInteger(Number(n)))throw Error('Use --watch-car=positive-integer');
+ return 'car:'+n;
+}));
+if(watchCars.size>20)throw Error('At most 20 cars for --watch-car');
 const allWaits=options.includes('--all-waits');
 // Preserve the full-fleet stress baseline alongside production dispatch.
 const timed=options.includes('--calendar');
@@ -36,13 +44,13 @@ function cellsFor(flag){
  return cells;
 }
 const watchCells=cellsFor('--watch-cell'),traceCells=cellsFor('--trace-cell');
-const contacts=options.filter(arg=>arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
+const contacts=options.filter(arg=>!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
 const calendar=timed?['transit-calendar-data','transit-calendar'].map(n=>
  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n'):'';
 const trace=contacts[0]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
 if(contacts.length>1||contacts.length&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
 if(traceCells.length&&!trace)throw Error('--trace-cell requires --contacts');
-const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells',prefix+calendar+'\n'+seeded+`
+const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells','watchCars',prefix+calendar+'\n'+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g);
@@ -69,6 +77,21 @@ function busContext(b){
  return {time:g.vt,x:p.x,y:p.y,underground:!!p.underground,route:b.r.id,s:b.s,dir:b.dir,
   reason:b.waitReason||null,dwell:b.wait||0,layover:b.layover||0,transition:!!b.transitionBlocked,
   claims:[...b.junctions||[]],nearby:queueContext(b,p)};
+}
+const watchState=new Map();
+function traceCar(c){
+ const held=c.stuck>0,reason=held?(c.waitReason||'unknown'):null;
+ if((watchState.get(c.id)??null)===reason)return;
+ watchState.set(c.id,reason);
+ const p=Drivers.place(c),node=c.next?.b||c.e.b;
+ const rail=R.networkTrams.filter(t=>Math.hypot(t.x-node.x,t.y-node.y)<3).map(t=>({
+  id:t.id,x:t.x,y:t.y,speed:t.speed,stopped:!!t.stopped,blocked:!!t.clearanceBlocked
+ }));
+ const signal=c.e.b.signal?Drivers.phase(c.e.b.signal,c.e.dx,c.e.dy,g.vt):null;
+ const exitSignal=node.signal&&c.next?Drivers.phase(node.signal,c.next.dx,c.next.dy,g.vt):null;
+ console.error(JSON.stringify({event:held?'wait':'resume',time:g.vt,id:c.id,kind:c.kind,
+  edge:c.e.id,next:c.next?.id,lane:c.lane,s:c.s,seconds:c.stuck,reason,
+  claims:[...c.junctions||[]],signal,exitSignal,nearby:queueContext(c,p),rail}));
 }
 function sample(){
  snapshotCount++;
@@ -204,6 +227,7 @@ for(let step=0;step<seconds*20;step++){
   busProgress.set(b.id,row);
  }
  for(const c of Drivers.fleet){
+  if(watchCars.has(c.id))traceCar(c);
   if(!(c.stuck>0)){episodes.delete(c.id);continue;}
   // Keep the first stationary neighborhood, before the queue accumulates.
   if(!episodes.has(c.id))episodes.set(c.id,{
@@ -256,7 +280,7 @@ return {seconds,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,allWaits?undefined:10),
  recovery:diagnostics.recovery,throughput:diagnostics.throughput};
 `);
-const result={seed,calendar:timed,...run(seconds,trace,allWaits,sampleSteps,watchCells,traceCells)};
+const result={seed,calendar:timed,...run(seconds,trace,allWaits,sampleSteps,watchCells,traceCells,watchCars)};
 if(summary){
  // Keep the measurements and the most useful locations, omit deep queue
  // context and long episode traces from the concise console result.
