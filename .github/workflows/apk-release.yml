@@ -1,8 +1,8 @@
 name: Signed Android APK release
 on:
   push:
-    branches: [main]
-    paths: ['tools/build-apk.sh']
+    branches: [main, phase3/living-traffic]
+    paths: ['tools/build-apk.sh', '.github/workflows/apk-release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/'))
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/')) || github.ref == 'refs/heads/phase3/living-traffic'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
