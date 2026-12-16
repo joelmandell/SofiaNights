@@ -146,3 +146,28 @@ for(const [a,b] of [[23129609,280653323],[280653323,23129609]]){
 assert(comparisons>100000);
 console.log('Pencho surface queue clearance passed',comparisons);
 `)(assert);
+// The short Vitosha link cannot store a trailer behind the full
+// turning sweep. The turning truck must yield until the box is clear.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const exit=find(1050186713);
+const truck=(id,way)=>{
+ const e=find(way),kind='semi',body=VehicleGeometry.size(kind).l;
+ return {id,e,kind,next:exit,chosen:true,lane:0,off:g.laneOffset(e,0,kind).off,
+   s:e.len-g.entryStopLine(e,exit,body),distance:0,v:.65,speed:0};
+};
+const waiting=truck('south',23129609),turn=truck('east',280653323),node=turn.e.b;
+Drivers.fleet.splice(0,Drivers.fleet.length,waiting,turn);
+Drivers.__indexVehicles();
+const p=Drivers.place(waiting),body=VehicleGeometry.size(turn.kind).l;
+const reserve=()=>Drivers.__reserveVehicleCrossing(turn,node,turn.e.len-turn.s,body,{networkTrams:[]});
+assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'semi',Drivers.place(turn)));
+assert(VehicleGeometry.vehicleFootprintsOverlap('semi',p,'semi',Drivers.place({...turn,s:turn.e.len-.353})));
+assert(!reserve(),'turning trailer must wait');
+assert(!Drivers.__junctionHeld(turn,node));
+Drivers.fleet.shift();Drivers.__indexVehicles();
+assert(reserve(),'released turn never admitted');
+assert(Drivers.__junctionHeld(turn,node));
+`)(assert);

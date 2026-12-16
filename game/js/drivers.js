@@ -1789,6 +1789,18 @@ const Drivers = (() => {
        nearbyVehicles(node.x,node.y,1.3,!!node.underground).some(q=>q.actor!==actor&&q.actor.e?.sourceWayId==='546580466'))return false;
     const peds=R&&R.nearPeds?R.nearPeds(node.x,node.y,.5):[];
     if(!node.underground&&junctionPedestrian(node,peds,R))return false;
+    // A Pencho trailer turning south sweeps the nose of a trailer
+    // stopped on Vitosha. Wait on the longer approach. Moving the
+    // Vitosha stop line back would strand the rear in the prior box.
+    if(actor.kind==='semi'&&actor.e?.sourceWayId==='280653323'&&actor.next?.sourceWayId==='1050186713'){
+      for(const q of nearbyVehicles(node.x,node.y,1,false)){
+        if(q.kind!=='semi'||q.actor.e?.sourceWayId!=='23129609')continue;
+        for(let i=0;i<=24;i++){
+          const p=place({...actor,s:actor.s+remain*i/24});
+          if(vehicleFootprintsOverlap(actor.kind,p,q.kind,q.p,.01))return false;
+        }
+      }
+    }
     // A turn across an adjacent coach lane can swing the rear into
     // a bus waiting at the same light before the front reaches the exit.
     if(actor.e&&actor.next&&actor.e.dx*actor.next.dy-actor.e.dy*actor.next.dx>.35){
