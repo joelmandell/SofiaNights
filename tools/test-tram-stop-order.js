@@ -99,3 +99,26 @@ for(const id of ['TM51','TM28']){
  assert.equal(events.filter(n=>n==='УЛ. ПИРОТСКА').length,1);
 }
 `)(assert);
+
+// A crossing reservation may span departure from the current stop and
+// later platforms. Forecast both directions without firing stop events.
+new Function('assert',prefix+code+`
+const tr=Trams.__fleet()[0],path={pts:[[40,40],[44,40]],cum:[0,4],len:4,
+ stops:[1,2,3].map(s=>({s,x:40+s,y:40,n:String(s)}))};
+let events=0;
+Trams.onStop(()=>events++);
+for(const dir of [1,-1]){
+ const start=dir===1?1:3;
+ Object.assign(tr,{dir,path,s:start,at:path.stops[start-1],speed:.5,dwell:1,parked:false});
+ const snapshot=Trams.list().find(t=>t.id===tr.id);
+ const forecast=seconds=>Trams.departureSweep(snapshot,seconds,true);
+ assert.deepEqual(Trams.departureSweep(snapshot,25),[]);
+ assert.deepEqual(forecast(1),[]);
+ assert.deepEqual(Trams.departureSweep({...snapshot,source:'live'},25,true),[]);
+ for(const [seconds,distance] of [[2,.5],[3,1],[11,1],[13,1.5],[15,2],[24,2.5],[60,3]]){
+  const end=forecast(seconds).at(-1);
+  assert(Math.abs(end.x-40-start-distance*dir)<1e-6);
+ }
+ assert.equal(tr.s,start);assert.equal(tr.dwell,1);assert.equal(events,0);
+}
+`)(assert);

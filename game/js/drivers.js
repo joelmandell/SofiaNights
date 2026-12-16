@@ -912,7 +912,7 @@ const Drivers = (() => {
       const dim=VehicleGeometry.size('tram'),shape={halfLength:dim.l,halfWidth:dim.w,pad:0};
       for(const tram of R.networkTrams){
         if(tram.source!=='sim'||Math.hypot(tram.x-node.x,tram.y-node.y)>3+seconds*tram.speed)continue;
-        const poses=Trams.departureSweep(tram,seconds);
+        const poses=Trams.departureSweep(tram,seconds,true);
         poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
         if(poses.some(p=>movement.terminalSweep.some(q=>
           Math.abs(q.x-p.x)<1.25&&Math.abs(q.y-p.y)<1.25&&boxesOverlap(q,q,p,shape)))){

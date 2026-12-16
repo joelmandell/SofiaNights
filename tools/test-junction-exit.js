@@ -1431,6 +1431,18 @@ const t=Array.from({length:64},(_,i)=>i*.25).find(t=>Drivers.phase(link.b.signal
  Drivers.phase(link.b.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green);
 const scene={networkTrams:[{source:'sim',speed:.378,x:49.3,y:68,dx:.65,dy:.76}],nearPeds:()=>[]};
 const admit=()=>Drivers.__shortRoom(c,remain,body,t,scene,Infinity,.05);
+// Seed 1, 307.55 s. TM24 still had 0.2 s of dwell as the semi
+// committed to both boxes. At 312 s their bodies overlapped.
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM24:0:1');
+const stop=tram.path.stops.find(q=>q.n==='БУЛ. ВАСИЛ ЛЕВСКИ');
+assert(stop);
+Object.assign(tram,{s:stop.s,at:stop,dir:1,dwell:.2,parked:false,speed:.402});
+const original=scene.networkTrams;
+scene.networkTrams=Trams.list().filter(q=>q.id===tram.id);
+assert.equal(scene.networkTrams.length,1);
+assert(admit()<1e-6&&c.waitReason==='tram','entered before TM24 departed');
+assert(!Drivers.__junctionHeld(c,link.b)&&!Drivers.__junctionHeld(c,e.b));
+scene.networkTrams=original;
 Trams.departureSweep=()=>[{x:50.33,y:69.23,ang:.856}];
 assert(admit()<1e-6,'entered ahead of approaching TM34');
 assert(!Drivers.__junctionHeld(c,link.b)&&!Drivers.__junctionHeld(c,e.b));

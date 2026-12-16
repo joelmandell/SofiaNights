@@ -1081,16 +1081,25 @@ const Trams = (() => {
       const tr=fleet.find(t=>t.id===snapshot.id&&!t.parked);
       return tr?{stops:tr.path.stops,s:tr.s,dir:tr.dir,limit:turnback(tr)}:null;
     },
-    // Read-only startup forecast. End at the first platform or
-    // terminus, without advancing dwell, listeners or route state.
-    departureSweep(snapshot,seconds){
-      if(snapshot.source!=='sim'||snapshot.stopped)return [];
+    // Startup checks end at the next platform. Longer reservations can
+    // span a departure, but must pay each dwell in travel order and
+    // never extrapolate through the turnback or move the actual fleet.
+    departureSweep(snapshot,seconds,includeDepartures=false){
+      if(snapshot.source!=='sim'||(snapshot.stopped&&!includeDepartures))return [];
       const tr=fleet.find(t=>t.id===snapshot.id);
-      if(!tr)return [];
-      let reach=Math.min(tr.speed*seconds,(turnback(tr)-tr.s)*tr.dir);
-      for(const stop of tr.path.stops){
-        const d=(stop.s-tr.s)*tr.dir;
-        if(d>1e-6&&d<reach)reach=d;
+      if(!tr||tr.parked)return [];
+      let available=seconds-(includeDepartures?tr.dwell:0);
+      if(!(available>0))return [];
+      let reach=Math.min(tr.speed*available,(turnback(tr)-tr.s)*tr.dir);
+      const stops=tr.path.stops;
+      for(let i=tr.dir>0?0:stops.length-1;i>=0&&i<stops.length;i+=tr.dir){
+        const d=(stops[i].s-tr.s)*tr.dir;
+        if(d>=reach)break;
+        if(d<=1e-6)continue;
+        if(!includeDepartures){reach=d;break;}
+        available-=DWELL;
+        reach=Math.min(reach,Math.max(d,tr.speed*available));
+        if(reach<=d)break;
       }
       const poses=[],n=Math.ceil(reach/.08);
       for(let i=1;i<=n;i++){
