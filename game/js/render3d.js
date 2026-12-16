@@ -4189,8 +4189,11 @@ const Sofia3D = (() => {
     }
     box(-1.001,-.991,-.009,.009,.331,.909,black);
   }
+  function carWheelDistance(actor){
+    return actor?.wheelDistance??actor?.distance??0;
+  }
   function streetCar(car,kind,px,pz,ux,uz,base,tint,actor,lit,distant){
-    const model=StreetCars.geometry(car,kind,distant),angle=-(actor.distance||0)/model.r;
+    const model=StreetCars.geometry(car,kind,distant),angle=-carWheelDistance(actor)/model.r;
     const co=Math.cos(angle),si=Math.sin(angle);
     function draw(a,axle=0,side=0){
       for(let i=0;i<a.length;i+=10){
@@ -4235,7 +4238,7 @@ const Sofia3D = (() => {
       if(first&&first!==profile.id)imported=SofiaActorAssets.registry.vehicle(kind,first);
     }
     if(canImport(imported)){
-      const actorId=travel?.id||'',travelled=Number.isFinite(travel?.distance)?travel.distance:0;
+      const actorId=travel?.id||'',travelled=carWheelDistance(travel);
       // Normalized GLBs lose the original aspect ratio. Fit all three
       // dimensions together to avoid tall cabins and elliptical wheels.
       const [width,height,length]=imported.authoredSize;
@@ -4320,7 +4323,7 @@ const Sofia3D = (() => {
       carBox(F,-L*.95,L*span,side*W*.95,side*W*.997,base+H*.336,base+H*.357,hub);
       for(const axle of truck?[-.866,-.436,.033,.801]:[-.568,.583]){
         const u=L*axle,v=side*W*.88;
-        tyreMesh(F,u,v,base+wr,wr,W*.157,dark,hub,-(travel?.distance||0)/wr);
+        tyreMesh(F,u,v,base+wr,wr,W*.157,dark,hub,-carWheelDistance(travel)/wr);
       }
     }
     carBox(F,L*.982,L*1.008,-W*.448,W*.448,belt-.028,belt,dark);

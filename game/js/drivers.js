@@ -2809,7 +2809,7 @@ const Drivers = (() => {
       e=q;s=pos;lane=l;break;
     }
     if(!e)return null;
-    return {id:`car:${serial}`,e,s,distance:0,off:lane.off,lane:lane.idx,v:.48+hashUnit(seed+101)*.26,speed:.25,turn:0,blink:0,seed,choice:0,goal:chooseDestination(e.a.x,e.a.y,seed+31337,e,kind),trip:0,
+    return {id:`car:${serial}`,e,s,distance:0,wheelDistance:0,off:lane.off,lane:lane.idx,v:.48+hashUnit(seed+101)*.26,speed:.25,turn:0,blink:0,seed,choice:0,goal:chooseDestination(e.a.x,e.a.y,seed+31337,e,kind),trip:0,
       kind,driverProfile:driverProfile(kind,seed),variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0,roundExit:null,
       routeEdges:null,routeMisses:0,retryRouteAt:0,admittedAt:entering?clock:null};
   }
@@ -3191,6 +3191,11 @@ const Drivers = (() => {
     c.next=next;c.chosen=true;c.routeEdges=null;
     recoveryStats.rerouted++;
     return true;
+  }
+  // Reservations use progress along the road. Wheels follow the actual
+  // lane curve, including its lateral movement, once per moving substep.
+  function rollCar(c,from,to){
+    c.wheelDistance=(c.wheelDistance||0)+Math.hypot(to.x-from.x,to.y-from.y);
   }
   function retireCar(c,reason){
     if(c.retiring)return;
@@ -3748,6 +3753,7 @@ const Drivers = (() => {
         c.s+=advance;
         const moved=c.parking?place(c):null;
         const actual=moved?Math.hypot(moved.x-pose.x,moved.y-pose.y):advance;
+        if(advance>0&&(!c.next||c.s<e.len-1e-7))rollCar(c,pose,moved||place(c));
         c.distance=(c.distance||0)+actual;
         sampleSegment(c,step,advance);
         networkStats.travelTiles+=actual;
@@ -3782,6 +3788,8 @@ const Drivers = (() => {
           c.s=Math.max(0,Math.min(c.s-e.len,c.e.len));
           const lane=laneOffset(c.e,c.lane,c.kind);c.off=lane.off;c.lane=lane.idx;
           c.chosen=false;c.next=null;c.turn=0;
+          // Count the remainder on the receiving edge with its new offset.
+          if(advance>0)rollCar(c,pose,place(c));
           if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);
         }else if(c.stuck>=2*SIGNAL_CYCLE&&c.waitReason==='junction'&&(trailerMerge(c)||vladayskaTurn(e,c.next))){
           // Still behind the first line after two missed cycles. Only

@@ -104,5 +104,29 @@ const parse=bytes=>{ctx._wheelBytes=toRealmBuffer(bytes);return get('SofiaGltf.p
  assert((tram.travelDistance||0)>beforeTravel,'moving simulated tram did not accumulate wheel distance');
  const rendered=traffic.Trams.list().some(t=>t.source==='sim'&&t.num===tram.route.num&&t.distance===tram.travelDistance);
  assert(rendered,'simulated tram renderer pose omitted cumulative distance');
+ // Compare actual motion on both sides of edge transitions. An intent
+ // change at rest must never spin the wheels, even if the pose is refit.
+ const D=traffic.Drivers;
+ let curved=0,crossed=0,stopped=0;
+ for(let step=0;step<80;step++){
+  const before=new Map(D.fleet.map(c=>[c,{p:D.place(c),e:c.e,next:c.next,dist:c.distance,w:c.wheelDistance}]));
+  D.update(.05,renderer);
+  for(const c of D.fleet){
+   const old=before.get(c);
+   if(!old)continue;
+   const roll=c.wheelDistance-old.w,progress=c.distance-old.dist;
+   if(!progress){assert.equal(roll,0,'stopped car spun wheels');stopped++;continue;}
+   if(!old.next||old.next!==(old.e===c.e?c.next:c.e))continue;
+   const p=D.place(c),travel=Math.hypot(p.x-old.p.x,p.y-old.p.y);
+   assert(Math.abs(roll-travel)<1e-8,'wheel travel diverged from body '+c.id);
+   if(Math.abs(travel-progress)>.0001)curved++;
+   if(old.e!==c.e)crossed++;
+   const phase=c.wheelDistance;
+   D.place(c);D.place(c);
+   assert.equal(c.wheelDistance,phase,'pose reads advanced wheels');
+  }
+ }
+ assert(curved&&crossed&&stopped,'fixture missed curved, crossing or stationary cars');
+ console.log('Car wheel travel verified',{curved,crossed,stopped});
  console.log(JSON.stringify({profiles:results.length,verified:38,staticFallback:2,ranges:totalRanges,failClosed:['missing WebCrypto','whole-file SHA mismatch'],geometry:'vertices and triangle counts unchanged',tramDistance:{dwellingStable:true,movementAdvanced:true}}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
