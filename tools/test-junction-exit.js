@@ -1513,3 +1513,19 @@ for(const [way,id,back,s] of [['672412404','9:shape:1ar9uic',true,48.8906],['682
  }
 }
 `)(assert);
+
+// Seed 0. A sedan turns west instead of following the van south.
+// It needs to wait before the connector while TM30 occupies its exit.
+new Function('assert',prefix+code.replace('__busRoutes:', '__merge:tramMergeBusy, __busRoutes:')+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),link=g.edges.find(e=>e.sourceWayId==='255117114'&&
+ e.b.out.some(q=>q.sourceWayId==='157725694'));
+const e=link.a.incoming.find(q=>q.sourceWayId==='255117119');
+const west=link.b.out.find(q=>q.sourceWayId==='157725694');
+const car={kind:'sedan',e,next:link,routeEdges:[link,west],v:.645};
+const tram={x:14.385,y:77.247,dx:.665,dy:.746,speed:.378,source:'sim'};
+const scene={networkTrams:[tram]};
+assert(Drivers.__merge(car,scene,.4),'committed before TM30 crossed');
+assert(!Drivers.__merge(car,{networkTrams:[]},.4));
+assert.equal(car.routeEdges[1],west);
+`)(assert);

@@ -4844,15 +4844,16 @@ const Drivers = (() => {
     }
     return distance;
   }
-  // TM55 curves into the lane from the side. The short connecting
+  // TM55 curves into the southern exit and TM30 opposes the westbound
+  // turn. Check the planned exit before committing. The short connecting
   // road is inside TM27's opposing sweep, so wait one junction back.
   // Keep the intended turn while yielding to the moving tram.
   function tramMergeBusy(c,R,remain){
     if(c.e.sourceWayId!=='255117119'||c.next?.sourceWayId!=='255117114'||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return false;
-    const e=c.next.b.out.find(q=>q.sourceWayId==='946378368');
-    if(c.routeEdges?.[0]!==c.next||c.routeEdges[1]!==e)return false;
-    if(!e)return false;
+    const e=c.routeEdges?.[1];
+    if(c.routeEdges?.[0]!==c.next||!e||e.a!==c.next.b)return false;
+    if(e.sourceWayId!=='946378368'&&e.sourceWayId!=='157725694')return false;
     const dim=VehicleGeometry.size(c.kind);
     const seconds=(remain+c.next.len+e.len+dim.l)/Math.max(.1,c.v)+.6;
     const strip={x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2,ang:Math.atan2(e.dy,e.dx),
