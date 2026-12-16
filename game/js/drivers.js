@@ -476,11 +476,12 @@ const Drivers = (() => {
     const arrival=(reach-entryStopLine(spur,exit,body))/c.v;
     if(!phase(node.signal,spur.dx,spur.dy,t+arrival-.05).green||
        !phase(node.signal,spur.dx,spur.dy,t+reach/c.v+.45).green)return false;
-    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c)||
+    const mid=laneOffset(link,c.lane,c.kind),lane=laneOffset(spur,mid.idx,c.kind);
+    const projected={...c,e:spur,prev:link,prevOff:mid.off,off:lane.off,lane:lane.idx,next:exit};
+    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c,projected)||
        !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
        junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R))return false;
-    const mid=laneOffset(link,c.lane,c.kind),lane=laneOffset(spur,mid.idx,c.kind);
-    const turn=vehicleMovement({...c,e:spur,prev:link,prevOff:mid.off,off:lane.off,lane:lane.idx,next:exit},node);
+    const turn=vehicleMovement(projected,node);
     // A short turning exit can lack a lane strip. Keep the full
     // segment bound in that case, including for approaching trams.
     const strips=turn.segments.map(([a,b],i)=>turn.strips?.[i]||{
@@ -609,7 +610,7 @@ const Drivers = (() => {
     if(e.b.x===14.27&&e.b.y===36.63)return Math.min(e.len*.85,body+.45);
     // Keep the southbound nose outside the short westbound link
     // on Botev even when both approaches are waiting for green.
-    if(e.sourceWayId==='300226733')return body+.25;
+    if(e.sourceWayId==='300226733')return body+.43;
     // Pirotska's diagonal feeder crosses the eastbound tram bend
     // well before the mapped road junction. Keep the nose upstream
     // of the swept cab and tail while waiting for the short link.
@@ -794,11 +795,12 @@ const Drivers = (() => {
       c.goal=preview.goal;c.trip=preview.trip;c.choice=preview.choice;
       c.routeMisses=preview.routeMisses;c.retryRouteAt=preview.retryRouteAt;
     }
-    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c)||
+    const lane=laneOffset(link,c.lane,c.kind);
+    const projected={...c,e:link,next:exit,prev:c.e,prevOff:c.off,lane:lane.idx,off:lane.off,s:0};
+    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c,projected)||
        !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
        junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R))return false;
-    const lane=laneOffset(link,c.lane,c.kind);
-    const turn=vehicleMovement({...c,e:link,next:exit,prev:c.e,prevOff:c.off,lane:lane.idx,off:lane.off,s:0},node);
+    const turn=vehicleMovement(projected,node);
     const movement={...turn,railTurn:true,railApproach:true};
     if(tramConflictsMovement(node,movement,R)||
        !claimJunction(c,node,remain+link.len+body+.22,movement))return false;
@@ -956,7 +958,7 @@ const Drivers = (() => {
           }
         }
       }
-      if(!downstreamSpace(target,turn.dx,turn.dy,body+.22,c)||
+      if(!downstreamSpace(target,turn.dx,turn.dy,body+.22,c,car)||
          !downstreamJunctionSpace(c,target,turn.dx,turn.dy,body+.22,R)||
          junctionPedestrian(target,R?.nearPeds?.(target.x,target.y,.5),R)||
          tramConflictsMovement(target,sweep,R)){
@@ -972,7 +974,7 @@ const Drivers = (() => {
       const plannedTurn=planned?c.routeEdges[2]:preview.routeEdges?.[1];
       if(through&&(!plannedTurn||plannedTurn===through)){
         const incoming={...projected,e:exit,next:through,lane:laneOffset(exit,lane.idx,c.kind).idx};
-        if(!downstreamSpace(exit.b,through.dx,through.dy,body+.22,incoming)){
+        if(!downstreamSpace(exit.b,through.dx,through.dy,body+.22,c,incoming)){
           c.waitReason='junction';return Math.max(0,line);
         }
       }
@@ -1009,7 +1011,7 @@ const Drivers = (() => {
         }
       }
     }
-    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c)||
+    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c,projected)||
        !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
        junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R)||
        tramConflictsMovement(node,movement,R)||
@@ -1891,17 +1893,20 @@ const Drivers = (() => {
     if(admitted&&movement?.turnbackExit&&movement.railPoses)actor.turnbackUntil=clock+4*SIGNAL_CYCLE;
     return admitted;
   }
-  function downstreamSpace(node,dx,dy,clearance,actor){
+  // Advance reservations may look several edges ahead. Test the lane
+  // at that future junction while excluding the real vehicle from its
+  // own occupancy query. A projected approach has no current stop pose.
+  function downstreamSpace(node,dx,dy,clearance,owner,actor=owner){
     // At Nansen the turn reservation overlaps the second westbound
     // connector. Its occupant needs that space to clear the queue.
     if(actor.e?.sourceWayId==='672412400'&&nearbyVehicles(node.x,node.y,1,false)
-      .some(q=>q.actor!==actor&&q.actor.e?.sourceWayId==='1282586721'))return false;
+      .some(q=>q.actor!==owner&&q.actor.e?.sourceWayId==='1282586721'))return false;
     // Both inbound strips merge beside the tracks. Leave room to get
     // the rear past the curved rails before committing to this exit.
     if(pragaExit(actor.next)&&actor.next.a===node){
       const exit=actor.next,off=laneOffset(exit,actor.lane,actor.kind).off;
       for(const q of nearbyVehicles(node.x+dx,node.y+dy,1.5,false)){
-        if(q.actor===actor||!followsSameDirection(q.p,dx,dy))continue;
+        if(q.actor===owner||!followsSameDirection(q.p,dx,dy))continue;
         const x=q.p.x-node.x,y=q.p.y-node.y,along=x*dx+y*dy;
         if(along>0&&along<PRAGA_CLEAR+gapFor(actor.kind,q.kind)&&
            Math.abs(y*dx-x*dy-off)<.22)return false;
@@ -1910,13 +1915,13 @@ const Drivers = (() => {
     // Clearance is measured to the entering vehicle's centre when its
     // rear clears the box. Leave its front half and the following gap too.
     for(const q of nearbyVehicles(node.x+dx*clearance*.5,node.y+dy*clearance*.5,clearance+.4,!!node.underground)){
-      if(q.actor===actor||!followsSameDirection(q.p,dx,dy))continue;
+      if(q.actor===owner||!followsSameDirection(q.p,dx,dy))continue;
       const x=q.p.x-node.x,y=q.p.y-node.y,along=x*dx+y*dy,cross=Math.abs(-x*dy+y*dx);
       if(along<=0||along>=clearance+gapFor(actor.kind,q.kind))continue;
       // At a one-way lane drop the centreline can intersect a stopped
       // coach even though the through lane passes beside it. Check the
       // actual blended poses all the way to rear clearance.
-      if(actor.stuck>=3*SIGNAL_CYCLE&&q.kind==='bus'&&node.signal&&actor.e?.one&&actor.next?.one&&actor.next.a===node&&
+      if(owner===actor&&actor.stuck>=3*SIGNAL_CYCLE&&q.kind==='bus'&&node.signal&&actor.e?.one&&actor.next?.one&&actor.next.a===node&&
          actor.e.lanes>actor.next.lanes&&actor.next.lanes>=3&&actor.next.len>=clearance&&
          actor.e.dx*dx+actor.e.dy*dy>.99&&actor.e.b===node){
         const e=actor.e,out=actor.next,off=laneOffset(out,actor.lane,actor.kind).off;

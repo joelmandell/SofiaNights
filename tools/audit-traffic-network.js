@@ -221,6 +221,26 @@ function roundabouts(){
   return groups;
 }
 
+// Reviewed in the 2026-12-09 Bulgaria extract, © OpenStreetMap contributors,
+// ODbL. Only report known shared nodes. Proximity cannot establish a join.
+function reviewedEndpoints(){
+  const roads=new Map(SOFIA_ROADS.map(way=>[way.i,way]));
+  return [
+    [125290062,276767618,603512959],
+    [6304355074,685562224,1239365075],
+    [11366269640,1225654671,1225654668],
+    [11453825143,1234144805,22893221],
+    [11512178739,1248250644,1239220395]
+  ].map(([nodeId,from,to])=>{
+    const a=roads.get(from)?.p.at(-1),b=roads.get(to)?.p[0];
+    const entry=graph.find(e=>e.sourceWayId===String(from)&&e.b.x===a?.[0]&&e.b.y===a?.[1]);
+    const exit=graph.find(e=>e.sourceWayId===String(to)&&e.a.x===b?.[0]&&e.a.y===b?.[1]);
+    return {nodeId,from,to,projectedEnd:a,projectedStart:b,
+      gapTiles:a&&b?Math.hypot(a[0]-b[0],a[1]-b[1]):null,
+      sameGraphNode:entry&&exit?entry.b===exit.a:null};
+  });
+}
+
 // Enumerate projected intersections once per physical segment pair.
 // Projection alone cannot prove an at-grade crossing or a signal.
 function railIntersections(){
@@ -288,6 +308,7 @@ return {
   },
   directedAccess:['sedan','hatch','van','taxi','police','semi'].map(directedAccess),
   graph: {
+    reviewedEndpoints: reviewedEndpoints(),
     nodes: parent.size,
     directedEdges: graph.length,
     weakComponentCount: components.length,

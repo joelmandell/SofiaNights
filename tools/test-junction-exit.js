@@ -1241,7 +1241,7 @@ const arm=e.b.incoming.find(a=>a.sourceWayId==='1198097540');
 const exit=e.b.out.find(a=>a.sourceWayId==='317182842');
 const next=e.b.out.find(a=>a.sourceWayId==='1198097539');
 assert(arm&&exit&&next&&e.b.signal);
-for(const kind of ['semi','van','sedan','police','hatch']){
+for(const kind of ['semi','van','sedan','police','hatch','taxi']){
  const off=g.laneOffset(e,0,kind).off;
  const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
  const p=Drivers.place({kind,e,next,s,off,lane:0});
@@ -1251,6 +1251,20 @@ for(const kind of ['semi','van','sedan','police','hatch']){
   for(let i=0;i<=30;i++){
    const q=Drivers.place({kind:moving,e:arm,next:exit,s:end*i/30,lane:0,off:g.laneOffset(arm,0,moving).off});
    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,moving,q,.025),kind+' against '+moving);
+  }
+ }
+ // Follow the westbound vehicle past its own line and through
+ // the southbound turn. The outside rear corner swings north.
+ for(const moving of ['hatch','police','sedan','van','taxi'])for(let lane=0;lane<arm.lanes;lane++){
+  const prevOff=g.laneOffset(arm,lane,moving).off;
+  const out=g.laneOffset(exit,lane,moving);
+  for(let i=0;i<=160;i++){
+   const d=i*.005;
+   const q=Drivers.place(d<arm.len?
+    {kind:moving,e:arm,next:exit,s:d,lane,off:prevOff}:
+    {kind:moving,e:exit,prev:arm,prevOff,s:d-arm.len,lane:out.idx,off:out.off});
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,moving,q,.025),
+    kind+' waiting beside turning '+moving+' in lane '+lane+' at '+d);
   }
  }
 }
@@ -1681,4 +1695,34 @@ for(const [kind,x,y,dx,dy,speed,dwellRemaining] of [
  if(kind==='police')assert(car.distance>0,'same-direction tram held entry');
  Drivers.__releaseJunction(car);
 }
+`)(assert);
+
+// A van turning from Cherni Vrah onto Bulgaria must leave the junction
+// free for the hatchback queued one short segment beyond the turn.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom,__busRoutes:')+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const e=find(882277037),link=find(577845202),exit=find(257782893),end=find(882277035);
+const van={kind:'van',e,next:link,routeEdges:[link,exit,end],s:e.len-.42,lane:0,
+ off:g.laneOffset(e,0,'van').off,v:.65,distance:0};
+const leader={kind:'hatch',e:end,prev:exit,next:find(1216180699),s:.107,lane:0,
+ off:g.laneOffset(end,0,'hatch').off,prevOff:g.laneOffset(exit,0,'hatch').off};
+Drivers.fleet.splice(0,Infinity,van,leader);
+Drivers.buses.length=0;Drivers.__indexVehicles();
+const body=VehicleGeometry.size(van.kind).l;
+const t=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(link.b.signal,link.dx,link.dy,i).green&&Drivers.phase(link.b.signal,link.dx,link.dy,i+3).green);
+const room=()=>Drivers.__shortRoom(van,e.len-van.s,body,t,{networkTrams:[]},Infinity,.05);
+assert(Number.isFinite(t));
+const available=room();
+assert(available>=0&&available<van.v*.05,'stop before reserving an occupied continuation');
+assert.equal(van.waitReason,'junction');
+assert(!Drivers.__junctionHeld(van,link.b));
+assert(Drivers.__claimJunction(leader,end.b,1,Drivers.__vehicleMovement(leader,end.b)),
+ 'queue must be able to discharge');
+Drivers.__releaseJunction(leader);
+Drivers.fleet.splice(1);
+Drivers.__indexVehicles();
+assert.equal(room(),Infinity);
+assert(Drivers.__junctionHeld(van,link.b),'van did not take cleared junction');
 `)(assert);

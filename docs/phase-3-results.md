@@ -2711,3 +2711,37 @@ sweep. The measured maximum there was also 0.42. Both approaches use
 a crossing trailer. Cars already inside it retain their existing red
 gate. Run `node tools/test-nansen-bus-queue.js` and
 `node tools/test-evlogi-collision.js` to exercise both arrival orders.
+
+### Reviewed road endpoints on 16 December 2026
+
+The five pairs below share source nodes in the 9 December Bulgaria extract
+identified above (© OpenStreetMap contributors, ODbL). The current projected
+gaps arise from dropping the last node during simplification. They measure
+differences between rounded game coordinates. They do not measure real
+gaps in the pavement.
+
+| Source node | Incoming way | Outgoing way | Production gap in tiles |
+|---|---|---|---:|
+| 125290062 | 276767618 | 603512959 | 0.0100 |
+| 6304355074 | 685562224 | 1239365075 | 0.0100 |
+| 11366269640 | 1225654671 | 1225654668 | 0.0100 |
+| 11453825143 | 1234144805 | 22893221 | 0.0100 |
+| 11512178739 | 1248250644 | 1239220395 | 0.0141 |
+
+Run `node tools/audit-traffic-network.js` and inspect
+`graph.reviewedEndpoints`. A null `sameGraphNode` means at least one
+edge is absent from the driving graph, as expected for the service-road
+pair at node 11366269640. Reproduce the candidate in a separate checkout
+with the same PBF and pyosmium.
+
+```sh
+python tools/make-roads.py bulgaria-261209.osm.pbf /tmp/sofia-generated.js
+python tools/make-roads.py --junctions /tmp/sofia-generated.js game/js/roads.js
+node tools/audit-traffic-network.js
+```
+
+All five gaps become zero in the candidate. The four motor-road pairs
+gain shared graph nodes. The graph goes from 1,369 to 1,365 nodes while
+retaining 1,766 directed edges and 61 weak components. The candidate
+remains experimental because the additional through movements still
+cause traffic conflicts. No road or transit snapshot changed in this audit.
