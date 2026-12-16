@@ -618,6 +618,19 @@ const Drivers = (() => {
     }
     return width?width+GAP:0;
   }
+  // Turning trailers from Oborishte sweep both Levski approaches.
+  // Leave their inside corners clear when forming a red queue.
+  function levskiQueueGap(e,byEdge){
+    if(!e.b.signal||e.b.x!==70.91||e.b.y!==36.68)return 0;
+    const arm=e.b.incoming.find(q=>q.sourceWayId==='682251439');
+    if(!arm)return 0;
+    const crossing=byEdge.get(arm)?.length||nearbyVehicles(e.b.x,e.b.y,4).some(q=>
+      q.actor.r&&q.p.x>e.b.x&&Math.cos(q.p.ang)<-.5);
+    if(!crossing)return 0;
+    if(e.sourceWayId==='524238719'&&e.direction==='reverse')return .54;
+    if(e.sourceWayId==='28107681'&&e.direction==='forward')return .37;
+    return 0;
+  }
   function entryStopLine(e,next,body){
     const gap=boulevardGap(e);
     if(gap)return body+gap;
@@ -3594,12 +3607,18 @@ const Drivers = (() => {
         // queue position. Hold red arrivals farther back. Keep the inner
         // reservation line for green traffic and allow committed cars out.
         const fork=e.sourceWayId==='314726789'&&e.b.signal;
-        const committed=fork&&c.junctions?.has(junctionId(e.b));
-        const toQueue=remain-body-.51;
-        const early=fork&&toQueue>=-1e-6&&(
+        const queueGap=fork ? .51 : c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge);
+        const committed=queueGap&&c.junctions?.has(junctionId(e.b));
+        const toQueue=remain-body-queueGap;
+        const early=queueGap&&toQueue>=-1e-6&&(
           mustStopSignal(e.b.signal,e.dx,e.dy,t,c.speed||0,toQueue)||
           toQueue<=c.v*c.v/1.8+c.v*step&&phase(e.b.signal,e.dx,e.dy,t+.54/c.v+.35).red);
-        const stopLine=early?body+.51:entryStopLine(e,c.next,body);
+        if(!fork&&early){c.queueEdge=e;c.queueGap=queueGap;}
+        else if(c.queueEdge){c.queueEdge=null;c.queueGap=0;}
+        // Claim the Levski crossing before entering the swept area,
+        // even on green. A coach may still occupy the junction.
+        const outerLine=early||(!fork&&queueGap&&toQueue>=-1e-6);
+        const stopLine=outerLine?body+queueGap:entryStopLine(e,c.next,body);
         const beforeLine=!committed&&remain>=stopLine-1e-6;
         // The turning queue needs to clear the diagonal rails before
         // opposing traffic gets green. Include acceleration from rest.

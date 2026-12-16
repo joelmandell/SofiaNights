@@ -216,3 +216,97 @@ assert.equal(count,120);
 assert(yields>0&&yields<count);
 console.log('Dunav protected TM56 crossings',{count,yields});
 `)(assert);
+
+// Oborishte traffic turns across both sides of Vasil Levski. Check the
+// complete turn on either side of the node, including the trailer tail.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='682251439');
+const route=Drivers.__busRoutes().find(r=>r.id==='1:shape:pun1sw');
+const event=Drivers.__busJunctionEvents(route).find(t=>t.node===e.b||t.node.x===e.b.x&&t.node.y===e.b.y);
+assert(event);
+const sweep=[];
+for(let i=-100;i<=100;i++)sweep.push(['trolleybus',Drivers.placeBus({r:route,kind:'trolleybus',s:event.s+i*.01,dir:1,bay:0})]);
+const approaches=e.b.incoming.filter(a=>['28107681','524238719'].includes(a.sourceWayId));
+assert.equal(approaches.length,2);
+for(const b of e.b.out.filter(b=>approaches.some(a=>a.sourceWayId===b.sourceWayId))){
+ for(const kind of ['semi','van'])for(let lane=0;lane<e.lanes;lane++){
+  const from=g.laneOffset(e,lane,kind),to=g.laneOffset(b,lane,kind);
+  for(let i=-100;i<=100;i++)sweep.push([kind,Drivers.place(i<0?
+   {kind,e,next:b,s:e.len+i*.01,lane,off:from.off}:
+   {kind,e:b,prev:e,prevOff:from.off,lane:to.idx,off:to.off,s:i*.01})]);
+ }
+}
+assert.equal(sweep.length,1809);
+// Use the actual red signal pose. Green traffic can approach the
+// inner reservation line, so a static lane sample alone is insufficient.
+Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const [car,cross]=Drivers.fleet;
+Drivers.fleet.splice(1);
+let checks=0;
+for(const a of approaches){
+ let red=0;
+ while(!Drivers.phase(a.b.signal,a.dx,a.dy,red).red)red+=.1;
+ const tick=vt=>Drivers.update(.05,{g:{vt},nearPeds:()=>[],networkTrams:[]});
+ for(const kind of ['semi','van','sedan','police','hatch','taxi']){
+  for(let lane=0;lane<a.lanes;lane++)for(const next of a.b.out){
+   if(!g.legalTurn(a,next,kind))continue;
+   Object.assign(car,{kind,e:a,next,prev:null,s:Math.max(0,a.len-1.3),lane,off:g.laneOffset(a,lane,kind).off,
+    speed:.55,v:.6,chosen:true,routeEdges:[next],goal:next.b,stuck:0,junctions:new Set()});
+   // An actual Oborishte trailer approaches as the boulevard turns red.
+   const exit=a.b.out.find(q=>q.sourceWayId==='524238719');
+   Object.assign(cross,{kind:'semi',e,next:exit,prev:null,s:0,lane:0,off:g.laneOffset(e,0,'semi').off,
+    speed:.55,v:.6,chosen:true,routeEdges:[exit],goal:exit.b,stuck:0,junctions:new Set()});
+   Drivers.fleet.push(cross);
+   Drivers.__indexVehicles();
+   for(let i=0;i<60;i++)tick(red);
+   assert(car.e===a&&car.s>0&&car.waitReason==='signal'&&car.speed<.001,a.id+' '+kind+' missed line');
+   assert(!Drivers.__junctionHeld(car,a.b));
+   const p=Drivers.place(car);
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   for(const [k,q] of sweep){
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.015),a.id+' '+kind+' lane '+lane+' clips '+k);
+    checks++;
+   }
+   Drivers.fleet.splice(Drivers.fleet.indexOf(cross),1);
+   Drivers.__releaseJunction(cross);
+   Drivers.__indexVehicles();
+   const stoppedAt=car.s;
+   for(let i=0;i<30;i++)tick(red);
+   assert.equal(car.s,stoppedAt,'red queue crept forward after cross traffic cleared');
+   for(let i=0;i<480&&car.e!==next;i++)tick(red+i*.05);
+   assert(car.e===next&&!car.retiring,a.id+' failed to leave on green');
+   Drivers.__releaseJunction(car);
+  }
+ }
+}
+console.log('Levski signal clearance',checks);
+`)(assert);
+
+// Seed 42. The trolleybus still holds the junction at the end of
+// green. Also check the free junction, where the trailer can go first.
+for(const occupied of [true,false])new Function('assert','occupied',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),a=g.edges.find(e=>e.sourceWayId==='524238719'&&e.b.signal);
+const e=a.b.incoming.find(q=>q.sourceWayId==='682251439');
+const exit=a.b.out.find(q=>q.sourceWayId==='28107681');
+const [car,cross]=Drivers.fleet;
+Drivers.fleet.splice(2);
+for(const [c,arm,s,v] of [[car,a,.00491,.58249],[cross,e,e.len-.605,.5165]]){
+ Object.assign(c,{e:arm,kind:'semi',s,v,speed:c===car?v:0,lane:0,off:g.laneOffset(arm,0,'semi').off,
+  next:exit,prev:null,chosen:true,routeEdges:[exit],goal:exit.b,stuck:0,junctions:new Set()});
+}
+Drivers.__indexVehicles();
+const coach={id:'clearing',distance:0,junctions:new Set()};
+assert(Drivers.phase(a.b.signal,a.dx,a.dy,474.95).green);
+for(let i=0;i<400&&(car.e===a||cross.e===e);i++){
+ if(occupied&&i===2)assert(Drivers.__claimJunction(coach,a.b,1));
+ if(occupied&&i===55)Drivers.__releaseJunction(coach);
+ Drivers.update(.05,{g:{vt:474.95+i*.05},nearPeds:()=>[],networkTrams:[]});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',Drivers.place(car),'semi',Drivers.place(cross),.015));
+ if(occupied&&i===60)assert(car.waitReason==='signal'&&car.s<a.len-.8,'trailer stopped inside the Oborishte sweep');
+}
+assert(car.e===exit&&cross.e===exit,'trailers failed to merge after green');
+`)(assert,occupied);
