@@ -2670,3 +2670,22 @@ clip vehicles turning out of 15362166. Sampling at 0.01 tile across
 both non-return exits and six vehicle classes required up to 0.34 tile
 beyond body length including 0.02 clearance. The stop position uses
 0.35. Run `node tools/test-short-rail-link.js` for both checks.
+
+### Nansen and Bulgaria Boulevard waiting buses
+
+On the diagonal westbound approach the old stop position left the
+coach nose inside the southbound turn. Seed 42 reproduced this with
+604 and a van at seconds 193–194. The last sampled conflict was 0.55
+tile beyond half bus length. The new setback is 0.57. On the adjacent
+northbound approach the corresponding values are 0.44 and 0.46.
+`node tools/test-nansen-bus-queue.js` covers seven westbound and four
+northbound route shapes, every simulated incoming lane, six car and
+truck classes and legal exits at 0.01 tile steps with 0.02 clearance.
+The driver graph currently models up to four lanes even where the
+source records five. The parent test case failed with a semi and 76.
+
+[Chromium view of the first stop-line trial](visual/traffic/nansen-604.jpg)
+uses isolated replay poses at 191.8, 192.55, 193.3 and 194.3 seconds.
+The van approaches and stops short of the waiting orange bus. This
+sequence checks separation only. Both vehicles were still waiting
+in the last frame.

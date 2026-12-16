@@ -1289,3 +1289,5 @@ for(const kind of ['taxi','van','hatch','sedan','police']){
  assert.equal(g.railCurveRoom(c,{networkTrams:[]},Infinity),Infinity);
 }
 `)(require('node:assert/strict'));
+
+require('./test-nansen-bus-queue');

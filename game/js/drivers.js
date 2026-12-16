@@ -4283,6 +4283,11 @@ const Drivers = (() => {
         events.push({...light,doubleTrack,setback:dondukov||krakra ? .98 : setback,dondukov,krakra,node:light.sig});
       }
     }
+    // The diagonal Bulgaria approach crosses the Nansen lanes
+    // before reaching the light. Leave room for the innermost trailer.
+    for(const e of events)if(e.node.x===23.48&&e.node.y===91.5&&e.dx<-.8)
+      e.setback=Math.max(e.setback||0,.57);
+
     // At this skewed merge, the northbound chord crosses the two
     // turning coach sweeps before the signal node. Keep waiting noses
     // beyond the last measured overlap on each approach.
@@ -4356,6 +4361,9 @@ const Drivers = (() => {
     // of trolleybus 3 at the diagonal crossing.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)
       e.setback=Math.max(e.setback||0,.30);
+    // Northbound coaches face the same trailer sweep at the next light.
+    for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dy<-.8)
+      e.setback=Math.max(e.setback||0,.46);
     // Keep diagonal queues clear of northbound returns and line 94.
     for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dx<-.9)
       e.setback=Math.max(e.setback||0,.43);

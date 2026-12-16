@@ -8999,3 +8999,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - Five 480-second replays, seeds 0, 1, 42, 5170, 8099. TM25 alone reduced the 423 samples to 414. Combined changes recorded 413 samples (188 car/car, 113 car/tram, 112 car/bus), 300 episodes, 22,450 junction passages, no off-road cars or buses and no transit/transit overlaps. Peak holds unchanged. Citywide clearance remains open.
 
 - 2c6518c passed test-traffic.js and test-tram-junction.js locally, including the northern crossing and short-link tests. This clean rerun replaced a mixed-version run that loaded the new test with the old driver. [Full CI](https://github.com/joelmandell/SofiaNights/actions/runs/49720913087) running. Next investigate the western TM23 approach and the repeated route 604 overlaps.
+
+### 16 December · Waiting coaches at Nansen and Bulgaria Boulevard
+
+- Parent 1608a3e reproduced a stopped route 76 clipping a passing semi. Protected the westbound and adjacent northbound queues. The bus rail lane suite and the new 11-approach regression passed locally. [Measurements and isolated Chromium replay](phase-3-results.md).
+- Five 480-second replays (0, 1, 42, 5170, 8099) dropped from 413 to 405 samples (179 car/car, 113 car/tram, 113 car/bus), 292 episodes, 22,436 junction passages. No off-road or transit/transit samples. Peak car and tram holds unchanged. Bus travel fell from 39,595.9 to 39,536.5 tiles. On-road holds of at least 60 seconds fell from 10 to 8, while services waiting at least 30 seconds increased from 71 to 82. The adjacent reverse arrival order still showed a waiting hatch against route 94 at second 452 of seed 42. Check that queue separately.
