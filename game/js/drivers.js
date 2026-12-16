@@ -2761,13 +2761,34 @@ const Drivers = (() => {
   /* Advance front-to-back, never push a car backwards to manufacture a
      gap. Look into the next edge before entering a junction. */
   function roundClear(c) {
-    const node=c.e.b;
+    const node=c.e.b,oblique=c.e.sourceWayId==='1083608011';
     for(const o of fleet){
       if(o===c||!o.e.round)continue;
       if(o.e.a===node&&o.s<.8)return false;
       if(o.e.b===node&&o.e.len-o.s<.8)return false;
+      // Follow the circulating path across short mapped arcs. The
+      // incoming coach lane and ring traffic share this approach.
+      if(oblique){
+        let distance=o.e.len-o.s,arc=o.e;
+        while(distance<1.6){
+          if(arc.b===node)return false;
+          arc=arc.b.out.find(link=>link.round);
+          if(!arc||!(arc.len>0))break;
+          distance+=arc.len;
+        }
+      }
     }
-    for(const q of nearbyVehicles(node.x,node.y,.55))if(q.actor!==c&&q.kind==='bus')return false;
+    // On the oblique approach the nose crosses the circulating coach
+    // lane before reaching the mapped node. Check inbound coaches far
+    // enough upstream for the trailer to clear. Ignore passing traffic
+    // whose heading misses the entry and release receding coaches.
+    for(const q of nearbyVehicles(node.x,node.y,oblique?1.3:.55)){
+      if(q.actor===c||q.kind!=='bus')continue;
+      if(!oblique)return false;
+      const dx=node.x-q.p.x,dy=node.y-q.p.y;
+      if(Math.hypot(dx,dy)<=.55+q.r)return false;
+      if(dx*q.p.ux+dy*q.p.uy>0&&Math.abs(dx*q.p.uy-dy*q.p.ux)<.55+q.r)return false;
+    }
     return true;
   }
   function pedestrianClearanceDistance(x,y,ux,uy,distance,peds){

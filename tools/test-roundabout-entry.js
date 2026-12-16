@@ -90,3 +90,37 @@ for(let i=0;i<60;i++){
 }
 assert(near.s>1.2&&near.s<slow.s&&far.s>slow.s,'truck spacing blocked a physically separate lane');
 `)(assert);
+
+// Trolleybus 2 can reach the oblique entry before a trailer clears it.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const graph=Drivers.__roundTest(),e=graph.edges.find(q=>q.id==='osm:1083608011:segment:1:forward');
+const next=e.b.out.find(q=>q.round);
+const b=Drivers.buses.find(b=>b.r.id==='2:shape:wvxt91');
+const c={kind:'semi',e,next,lane:0,off:graph.laneOffset(e,0,'semi').off,s:e.len-graph.entryStopLine(e,next,VehicleGeometry.size('semi').l)};
+Drivers.fleet.length=Drivers.buses.length=0;
+Drivers.__indexVehicles();
+const p=Drivers.place(c);
+for(let i=0;i<=150;i++){
+ const q=Drivers.placeBus({...b,s:44.65+i*.02,dir:1,bay:0});
+ Drivers.__moveIndexedVehicle(b,'bus',q);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,b.kind,q,.02),"trailer inside swept lane "+i);
+ if(i<=90)assert(!Drivers.__roundClear(c),"premature admission "+i);
+ if(i>=110)assert(Drivers.__roundClear(c),"departing bus blocked entry "+i);
+}
+const last=e.b.incoming.find(q=>q.round);
+const prior=last.a.incoming.find(q=>q.round);
+const circulating={e:prior,s:prior.len-.4,kind:'semi',next:last};
+Drivers.fleet.push(circulating);
+assert(!Drivers.__roundClear(c),'ignored circulating truck one segment back');
+circulating.e=prior.a.incoming.find(q=>q.round);
+circulating.s=circulating.e.len-.3;
+assert(!Drivers.__roundClear(c),'ignored circulating truck two segments back');
+circulating.s=0;
+assert(Drivers.__roundClear(c),'distant truck blocked merge');
+circulating.e=next;
+circulating.s=0;
+assert(!Drivers.__roundClear(c),'occupied exit');
+Drivers.fleet.length=0;
+assert(Drivers.__roundClear(c),'entry stayed blocked after ring cleared');
+`)(assert);
