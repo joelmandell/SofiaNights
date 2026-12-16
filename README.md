@@ -6,7 +6,7 @@
 
 **Build, explore and experience a living 3D Sofia, Bulgaria.**
 
-**Development snapshot: 3.28.0-beta.30 · Phase 3 — Living Traffic**
+**Development snapshot: 3.28.0-beta.31 · Phase 3 — Living Traffic**
 
 [Releases](../../releases) · [Play locally](#play-in-a-browser) · [Build](#build-and-test) · [Phase 3 tracker](../../issues/11)
 
@@ -25,9 +25,9 @@ The game uses a geographically anchored central Sofia map, OpenStreetMap road ge
 | Phase 1 — shared engine and save safety | Foundation for subsequent phases |
 | Phase 2 — advanced 3D assets and animation | Released as [v3.27.0](../../releases/tag/v3.27.0) |
 | Phase 3 — living traffic | In progress on `phase3/living-traffic` |
-| Current branch version | 3.28.0-beta.30 (Android versionCode 84) |
+| Current branch version | 3.28.0-beta.31 (Android versionCode 85) |
 
-Beta 30 is an interim development snapshot, not final Phase 3 acceptance. See the [beta notes](docs/releases/v3.28.0-beta.30.md), [engineering results](docs/phase-3-results.md) and [issue #11](../../issues/11) for evidence and outstanding work. The version in source does not by itself establish that a signed APK has been published.
+Beta 31 is an interim development snapshot, not final Phase 3 acceptance. See the [beta notes](docs/releases/v3.28.0-beta.31.md), [engineering results](docs/phase-3-results.md) and [issue #11](../../issues/11) for evidence and outstanding work. The version in source does not by itself establish that a signed APK has been published.
 
 ## What you can experience
 
@@ -158,7 +158,7 @@ These are entry points, not the complete release gate. See the [quality workflow
 - [Boarding safety limitations](docs/boarding-safety-limitations.md)
 - [Crossing crowd limitations](docs/crossing-crowd-limitations.md)
 - [Desktop packaging](docs/desktop.md)
-- [Release notes for beta 30](docs/releases/v3.28.0-beta.30.md)
+- [Release notes for beta 31](docs/releases/v3.28.0-beta.31.md)
 
 ## Data and license
 
