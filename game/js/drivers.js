@@ -1140,7 +1140,9 @@ const Drivers = (() => {
       if(early>=-1e-6&&early<=c.v*step){
         const red=!phase(link.b.signal,link.dx,link.dy,t).green||
           !phase(link.b.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green;
-        if(nearbyVehicles(e.b.x,e.b.y,red?4:1.55,false).some(q=>{
+        // A vehicle outside the search radius can reach the inner lane
+        // during red. Keep that lane clear until there is time to cross.
+        if((red&&c.lane===0)||nearbyVehicles(e.b.x,e.b.y,red?4:1.55,false).some(q=>{
           const arm=q.actor.e;
           if(!arm)return false;
           if(arm.sourceWayId==='546579783')return q.actor.s<.85;

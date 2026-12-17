@@ -1867,11 +1867,12 @@ const next=e.b.out.find(q=>q.sourceWayId==='546579788');
 const exit=next.b.out.find(q=>q.sourceWayId==='673170247');
 const [car,truck]=Drivers.fleet;Drivers.fleet.splice(2);Drivers.buses.length=0;
 let checks=0;
-for(const kind of types)for(let lane=0;lane<e.lanes;lane++){
+// A trailer outside the initial search radius can still arrive during red.
+for(const approach of [3.1,4.9])for(const kind of types)for(let lane=0;lane<(approach===3.1?e.lanes:1);lane++){
  Drivers.__releaseJunction(car);Drivers.__releaseJunction(truck);
  const prev=link.a.incoming.find(q=>q.sourceWayId==='96644678');
  const through=link.b.out.find(q=>q.sourceWayId==='546579783');
- Object.assign(truck,{kind:'semi',e:prev,next:link,prev:null,parking:null,chosen:true,routeEdges:[link,through],s:prev.len-3.1,
+ Object.assign(truck,{kind:'semi',e:prev,next:link,prev:null,parking:null,chosen:true,routeEdges:[link,through],s:prev.len-approach,
   lane:0,off:g.laneOffset(prev,0,'semi').off,v:.57,speed:.55,stuck:0,distance:0});
  Object.assign(car,{kind,e,next,prev:null,parking:null,chosen:true,routeEdges:[next,exit],s:e.len-1.25,
   lane,off:g.laneOffset(e,lane,kind).off,v:.56,speed:.45,stuck:0,distance:0});
@@ -1893,6 +1894,6 @@ for(const kind of types)for(let lane=0;lane<e.lanes;lane++){
  }
  assert(car.e===exit,kind+' failed to leave on green');
 }
-assert(checks>130000);
+assert(checks>175000);
 console.log('Vasil Levski southbound queue and green release',checks);
 `)(assert);
