@@ -1312,19 +1312,22 @@ const RailGeometry = (() => {
     operaTracks();
     // The UASG southern lead has one shape and no parallel variant.
     // Infer both running rails about its centre, keeping the platform
-    // and clipped turnback fixed. Match the complete source alignment.
+    // fixed. Centre the simulated turnback on Smirnenski where both
+    // tracks share one tip between opposing road lanes.
     for(const e of sourceEdges()){
       const key=e.ka+'|'+e.kb;
       if(key!=='56250,81750|58802,96000'||paired.has(key))continue;
       const bend=[-1,1].map(side=>{
         const pts=[],cum=[0];
         // Leave the platform tangent intact for the trailing bogie.
-        for(const [start,end] of [[.55,2.55],[e.len,e.len-2]]){
+        for(const [start,end] of [[.55,2.55],[e.len,e.len-3.5]]){
           const section=[];
           for(let i=0;i<=turnoutSteps;i++){
             const t=i/turnoutSteps,s=start+(end-start)*t;
-            const offset=side*.18*t*t*(3-2*t);
-            section.push([e.a[0]+s*e.dx+offset*e.nx,e.a[1]+s*e.dy+offset*e.ny]);
+            const blend=t*t*(3-2*t);
+            const offset=side*.18*blend;
+            const shift=start>end?(58.718-e.b[0])*(1-blend):0;
+            section.push([e.a[0]+s*e.dx+shift+offset*e.nx,e.a[1]+s*e.dy+offset*e.ny]);
           }
           pts.push(...(start>end?section.reverse():section));
         }

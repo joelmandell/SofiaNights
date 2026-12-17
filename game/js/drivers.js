@@ -2527,6 +2527,9 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // On Smirnenski the inner part of each shared lane is swept by
+    // opposing trams. Keep right through the approach to the UASG taper.
+    if(e.sourceWayId==='96399109'||e.sourceWayId==='673693843')return {idx,off:.19};
     // Keep the Tsar Osvoboditel fork clear of both Dondukov approaches.
     // The two lanes diverge gradually from the opposing stop line.
     if(e.sourceWayId==='157756008')return {idx,off:.075+idx*.184};
@@ -2722,6 +2725,12 @@ const Drivers = (() => {
     let ang=theta,ox=-e.dy*c.off,oy=e.dx*c.off;
     const blend=Math.min(Math.max(.12,VehicleGeometry.size(c.kind).l*1.25),e.len*.5);
     const smooth=t=>t*t*(3-2*t);
+    if(e.sourceWayId==='96399109'){
+      const d=e.direction==='forward'?c.s:e.len-c.s;
+      const t=Math.max(0,Math.min(1,(5-d)/3)),delta=.066*smooth(t);
+      ox-=e.dy*delta;oy+=e.dx*delta;
+      ang+=Math.atan((e.direction==='forward'?-1:1)*.132*t*(1-t));
+    }
     if(c.prev&&c.s<blend){
       const t=smooth(c.s/blend),p=c.prev,j=laneJoin(p,c.prevOff,e,c.off);
       ox=j.x*(1-t)+ox*t;oy=j.y*(1-t)+oy*t;
