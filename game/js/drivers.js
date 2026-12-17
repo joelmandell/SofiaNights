@@ -686,6 +686,10 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // A blocked exit can strand a car beyond the upstream route 94
+    // hold. Leave room for the inner Evlogi lane's trailer sweep.
+    if(e.sourceWayId==='769446289'&&e.direction==='forward')
+      return Math.min(e.len-.01,body+.16);
     // Keep through traffic behind the swept turn of the single-lane
     // feeder, including the body width projected onto the through lane.
     if(!e.b.signal&&e.one&&e.lanes>=2&&e.len>body*2+.8&&e.b.incoming.length===2&&
