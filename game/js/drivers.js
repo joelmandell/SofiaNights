@@ -2633,8 +2633,21 @@ const Drivers = (() => {
   // Join offset tangents with a quadratic curve so the front never
   // backs up toward a follower. At the TM55 loop the turn must start
   // after the stop line and fit the narrower outer lane.
+  // Hold before steering left while oncoming traffic is approaching
+  // or its trailer is still passing. Keep the normal line on a clear road.
+  function aksakovQueueGap(e,next,byEdge){
+    if(!aksakovTurn(e,next))return 0;
+    const passing=byEdge.get(e.twin)?.some(q=>q.s<1.2);
+    const approaching=e.b.incoming.some(arm=>arm!==e&&byEdge.get(arm)?.some(q=>
+      q.next===e.twin&&arm.len-q.s<2.2));
+    return passing||approaching ? .45 : 0;
+  }
+  function aksakovTurn(a,b){
+    return a?.sourceWayId==='953078700'&&b?.sourceWayId==='20316164';
+  }
   const turnFits=new WeakMap();
   function offsetTurnSpan(a,b,ao,bo,kind){
+    if(aksakovTurn(a,b))return .55;
     if(a?.sourceWayId==='1223449813'&&b?.sourceWayId==='1223449814')return .22;
     if(a?.sourceWayId==='672354313'&&b?.sourceWayId==='936872652'&&kind!=='semi')return .44;
     if(a?.sourceWayId==='672349357'&&b?.sourceWayId==='546579783'||
@@ -2674,8 +2687,18 @@ const Drivers = (() => {
     const d=((bx-ax)*b.dy-(by-ay)*b.dx)/(a.dx*b.dy-a.dy*b.dx);
     const mx=ax+a.dx*d,my=ay+a.dy*d;
     const x0=ax-span*a.dx,y0=ay-span*a.dy,x2=bx+span*b.dx,y2=by+span*b.dy;
-    return {x:a.b.x+u*u*x0+2*u*t*mx+t*t*x2,y:a.b.y+u*u*y0+2*u*t*my+t*t*y2,
-      ang:Math.atan2(u*(my-y0)+t*(y2-my),u*(mx-x0)+t*(x2-mx))};
+    let x=a.b.x+u*u*x0+2*u*t*mx+t*t*x2,y=a.b.y+u*u*y0+2*u*t*my+t*t*y2;
+    let dx=u*(mx-x0)+t*(x2-mx),dy=u*(my-y0)+t*(y2-my);
+    if(aksakovTurn(a,b)){
+      // The Aksakov left turn must clear both southbound Rakovski queues.
+      // Ease toward the approach after the apex, preserving both endpoint
+      // tangents. Like dx and dy, slope is half the derivative with respect to t.
+      const weight=.045*16,skew=.5+t;
+      const bias=weight*t*t*u*u*skew,slope=weight*t*u*((u-t)*skew+.5*t*u);
+      x-=a.dx*bias;y-=a.dy*bias;
+      dx-=a.dx*slope;dy-=a.dy*slope;
+    }
+    return {x,y,ang:Math.atan2(dy,dx)};
   }
   function place(c){
     if(c.parking)return parkingPose(c.e,c.off,c.parking.bay,c.s);
@@ -4083,7 +4106,7 @@ const Drivers = (() => {
         // while a vehicle is approaching that branch.
         const branchGap=c.kind==='semi'&&e.sourceWayId==='951268078'&&e.direction==='forward'&&e.b.incoming.some(arm=>
           (byEdge.get(arm)||[]).some(q=>q.next?.sourceWayId==='1183712813'&&arm.len-q.s<1.5)) ? .32 : 0;
-        const queueGap=branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
+        const queueGap=aksakovQueueGap(e,c.next,byEdge)||branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
           c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge));
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
