@@ -31,10 +31,13 @@ async def main():
   ctx=await browser.new_context(viewport={'width':390,'height':844},device_scale_factor=1,is_mobile=True,has_touch=True)
   await ctx.add_init_script("(()=>{let s=4271;Math.random=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return(s>>>0)/4294967296}})()")
   await ctx.add_init_script("""(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){const gl=original.call(this,type,...args);if(gl&&type==='webgl'&&!gl.__signalTestWrapped){window.__signalTestGl=gl;window.__signalDraws=[];window.__signalCleanupStates=[];window.__signalTrace=false;window.__signalFrozenTimes=[];const state=()=>({depthFunc:gl.getParameter(gl.DEPTH_FUNC),depthWrite:gl.getParameter(gl.DEPTH_WRITEMASK),colorMask:Array.from(gl.getParameter(gl.COLOR_WRITEMASK)),blend:gl.isEnabled(gl.BLEND)});const draw=gl.drawArrays.bind(gl);gl.drawArrays=function(mode,first,count){if(window.__signalTrace)window.__signalDraws.push({mode,first,count,...state()});return draw(mode,first,count)};const disable=gl.disable.bind(gl);gl.disable=function(cap){disable(cap);if(window.__signalTrace&&cap===gl.BLEND)window.__signalCleanupStates.push(state())};const names=new WeakMap(),getLocation=gl.getUniformLocation.bind(gl),set1f=gl.uniform1f.bind(gl);gl.getUniformLocation=function(program,name){const location=getLocation(program,name);if(location)names.set(location,name);return location};gl.uniform1f=function(location,value){if(names.get(location)==='uTime'){window.__signalFrozenTimes.push(1.234567);value=1.234567}return set1f(location,value)};gl.__signalTimeFrozen=true;gl.__signalTestWrapped=true}return gl}})()""")
+  # External observations can expire between the two render passes even
+  # when simulation updates are frozen. Use only bundled city data here.
+  await ctx.route('**/*',lambda route: route.continue_() if route.request.url.startswith(f'http://127.0.0.1:{srv.server_port}/') else route.abort())
   page=await ctx.new_page();page.on('pageerror',lambda e:result['errors'].append(str(e)))
   await page.goto(f'http://127.0.0.1:{srv.server_port}/',wait_until='domcontentloaded');await page.wait_for_function('!!window.__sn',timeout=60000);await page.wait_for_function("!document.getElementById('loading')",timeout=30000)
   assert await page.evaluate('Sofia3D.signalSelfDepthPrepass===true'), 'production signal housing self-depth must default on'
-  await page.evaluate("""()=>{document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();__sn.game.tick=()=>{};Trams.update=()=>{};__sn.renderer.update=()=>{};if(Drivers.update)Drivers.update=()=>{};}""")
+  await page.evaluate("""()=>{document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();SofiaLive.stop();SofiaWeather.refresh=()=>{};__sn.game.tick=()=>{};TransitCalendar.sync=()=>{};OuterTransit.tick=()=>{};Trams.update=()=>{};__sn.renderer.update=()=>{};if(Drivers.update)Drivers.update=()=>{};}""")
   site=await page.evaluate("""()=>{const r=__sn.renderer,rad=WorldScale.walkingRadius,h=Drivers.signals.flatMap(s=>s.heads||[]).find(q=>Math.abs(q.x-23.935318701466493)<1e-8&&Math.abs(q.y-31.30752506395269)<1e-8);if(!h)throw Error('fixed signal missing');const x=h.x-h.dx*.26,y=h.y-h.dy*.26;if(!r.walkableDisc(x,y,rad)||!r.walkPropDisc(x,y,rad)||r.onCarriageway(x,y)||r.onTrack(x,y)||r.vehicleAt(x,y,rad))throw Error('signal approach is unsafe');return{h,x,y,rad};}""")
   if not await page.evaluate("""q=>{if(!__sn.UI.open3D())return false;Sofia3D.setTarget(q.x,q.y);return true;}""",site):raise AssertionError('WebGL scene failed')
   await page.wait_for_timeout(350)
@@ -87,7 +90,9 @@ async def main():
     captures['difference']=frame_diff(Image.open(captures['no-prepass']['path']),Image.open(captures['self-prepass']['path']),box)
     result['modes'][mode+'/'+period]=captures
   world_after=await page.evaluate("""()=>JSON.stringify({turn:__sn.game.turn,resources:__sn.game.res,pop:__sn.game.pop,cars:Drivers.fleet.map(c=>[c.id,c.s,c.v]),trams:Trams.list().map(t=>[t.id,t.x,t.y])})""")
-  assert world_before==world_after,'view/shader toggle changed simulation or actor identities'
+  before,after=map(json.loads,(world_before,world_after))
+  changed=[key for key in before if before[key]!=after.get(key)]
+  assert world_before==world_after,f'view/shader toggle changed simulation or actor identities: {changed}'
   assert not result['errors'],result['errors']
   await ctx.close();await browser.close()
  srv.shutdown();srv.server_close()
