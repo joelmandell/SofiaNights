@@ -4439,6 +4439,7 @@ const Drivers = (() => {
         const curveRoom=railCurveRoom(c,R,midRailRoom(c,R,room));
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         room=shortLinkRoom(c,remain,body,t,R,room,step);
+        if(e.sourceWayId==='22893217')room=simeonRoom(c,remain,body,room);
         const box=e.crossingBox;
         if(box&&c.next&&!c.parking&&!box.node.junction&&(!box.link||box.link===c.next)){
           // Include both lane offsets and the turning body overhang.
@@ -6409,6 +6410,27 @@ const Drivers = (() => {
     const strip={x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2,ang:Math.atan2(e.dy,e.dx),
       halfLength:e.len/2+dim.l,halfWidth:dim.w,pad:.06};
     return tramSweepsStrip(R,strip,seconds);
+  }
+  // The simplified links retain through routing at the two shared
+  // OSM nodes on Tsar Simeon (3167553810 and 3167553784). Yield before
+  // the southbound outer lane so no car waits between the tram tracks.
+  function simeonRoom(c,remain,body,room){
+    const gap=remain-body-.96;
+    if(gap<-.00001||gap>c.v*c.v/1.8+.05||gap>=room||c.parking)return room;
+    const node=c.e.b;
+    // Cross both carriageways, including restart time from the line.
+    const seconds=(remain+body+.36)/Math.max(.1,c.v)+.55;
+    for(const q of nearbyVehicles(node.x,node.y,seconds*1.1+1,false)){
+      const road=q.actor.e;
+      if(!road||(road.sourceWayId!=='1189405695'&&road.sourceWayId!=='362916614'))continue;
+      const along=(node.x-q.p.x)*road.dx+(node.y-q.p.y)*road.dy;
+      const half=VehicleGeometry.size(q.kind).l+.24;
+      if(along>=-half&&along<=half+seconds*q.actor.v){
+        c.waitReason='junction';
+        return Math.max(0,gap);
+      }
+    }
+    return room;
   }
   // Road and rail sources can cross between road nodes. Locate the
   // occupied strips per lane, including adjacent parallel tracks.
