@@ -6627,6 +6627,9 @@ const Drivers = (() => {
     const represented=representedBusServices(liveRoadTransit());
     for(let i=0;i<buses.length;i++){
       const b=buses[i];
+      // Door travel belongs to the served stop, never to the render clock.
+      const priorOpen=b.doorOpen||0;
+      b.doorOpen=0;
       // Count uninterrupted stationary time across changing traffic reasons.
       // Dwell, dispatch, terminal and hidden replacement services reset it.
       const priorBlocked=b.blockedSeconds||0;
@@ -6682,6 +6685,15 @@ const Drivers = (() => {
         if(!covered&&b.terminalHold)moveIndexedVehicle(b,'bus',placeBus(b));
         continue;
       }
+      // A passenger may complete boarding before the timeout. Finish
+      // closing the leaves at the platform before allowing departure.
+      if(!covered&&priorOpen>0&&!(b.wait>0)&&Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6&&
+         !(b.passengers?.length&&b.r.stops[b.stop]===b.r.stops.at(-1))){
+        b.doorOpen=Math.max(0,priorOpen-dt/.35);
+        b.waitReason='dwell';b.stopProfileSpeed=0;b.braking=true;
+        b.turn=0;b.blink=0;
+        continue;
+      }
       // Pull toward the kerb before the stop, not only after the doors open.
       const nextStop=b.r.stops.find(st=>st.s>b.s+1e-6);
       // At the stadium metro stop, pulling in early shifts the tail
@@ -6712,8 +6724,12 @@ const Drivers = (() => {
            for a fixed guess. The four-second walk timeout still releases a
            passenger who cannot reach the door. */
         const still=(b.boarders||[]).some(q=>q.boarding&&!q.gone&&(q.state!=='inside'||q.stationTrip?.phase==='door'));
-        if(b.boarders&&!still){b.wait=0;b.boarders=null;}
+        if(b.boarders&&!still){b.wait=0;b.boarders=null;if(!covered)b.doorOpen=priorOpen;}
         else b.wait=Math.max(0,b.wait-dt);
+        if(!covered&&b.wait>0&&Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6){
+          const stroke=b.boarders?.length ? .35 : EMPTY_STOP_SECONDS*.4;
+          b.doorOpen=Math.min(1,priorOpen+dt/stroke,b.wait/stroke);
+        }
         if(b.wait===0){
           for(const p of b.boarders||[])if(p.boarding&&!p.gone&&R?.cancelBoarding)R.cancelBoarding(p);
           b.boarders=null;
@@ -6725,6 +6741,7 @@ const Drivers = (() => {
       const lastPlatform=b.r.stops.at(-1);
       if(b.passengers?.length&&lastPlatform&&Math.abs(lastPlatform.s-b.s)<1e-6){
         b.waitReason='alighting';b.stopProfileSpeed=0;b.braking=true;
+        if(!covered)b.doorOpen=Math.min(1,priorOpen+dt/.35);
         b.exitRetry=(b.exitRetry||0)-dt;
         if(b.exitRetry<=0){
           R?.networkBusDoors?.(b,lastPlatform);

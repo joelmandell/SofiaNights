@@ -20,6 +20,23 @@ for(let i=0;i<5;i++){
   assert.equal(b.waitReason,"dwell");
 }
 const end=Drivers.placeBus(b);
+assert.equal(b.doorOpen,0,'unassigned stop opened doors');
+b.stop=b.r.stops.indexOf(stop);
+const rider={boarding:true};
+b.boarders=[rider];b.wait=4;
+for(let i=0;i<9;i++)Drivers.__updateBuses(.05,null);
+assert.equal(b.doorOpen,1);
+rider.boarding=false;
+Drivers.__updateBuses(.05,null);
+assert.equal(b.wait,0);
+assert.equal(b.doorOpen,1);
+for(let i=0;i<8;i++){
+  const prior=b.doorOpen;
+  Drivers.__updateBuses(.05,null);
+  assert(b.doorOpen<=prior);
+  if(prior>0)assert.equal(b.s,stop.s);
+}
+assert.equal(b.doorOpen,0);
 assert(Math.hypot(end.x-start.x,end.y-start.y)>.01,'fixture never pulled toward the kerb');
 `)(assert);
 console.log('Dwelling bus occupancy follows lateral movement on every substep');
@@ -56,7 +73,20 @@ for(const dt of [.05,1/30,1/60]){
   assert.equal(b.s,target);
   assert.equal(b.stopProfileSpeed,0);
   assert.equal(b.wait,.3);
-  for(let i=0;i<30&&b.wait>0;i++)advance();
+  assert.equal(b.doorOpen,0);
+  let peak=0,closing=false;
+  for(let i=0;i<30&&b.wait>0;i++){
+    const before=b.doorOpen;
+    advance();
+    assert.equal(b.s,target);
+    assert(b.doorOpen>=0&&b.doorOpen<=1);
+    if(b.doorOpen<before)closing=true;
+    if(closing)assert(b.doorOpen<=before);
+    peak=Math.max(peak,b.doorOpen);
+  }
+  assert.equal(peak,1);
+  assert(closing);
+  assert.equal(b.doorOpen,0);
   assert.equal(b.wait,0);
   for(let i=0;i<40&&b.stopProfileSpeed<b.v;i++){
    const prior=b.stopProfileSpeed;

@@ -4124,13 +4124,40 @@ const Sofia3D = (() => {
     if(wheelPoseScratch.size>WHEEL_POSE_CACHE_MAX)wheelPoseScratch.delete(wheelPoseScratch.keys().next().value);
     return slot.poses;
   }
-  function importedActor(kind, profile, x, z, ux, uz, base=.038, travelled=0, actorId='') {
+  // The Blender catalogue exports each sliding leaf as four flat panels
+  // (glass, seal, step and frame). Match their metre dimensions once per
+  // mesh. A different export stays static unless complete pairs match.
+  const coachLeafCache=new WeakMap();
+  function coachLeaves(model){
+    if(coachLeafCache.has(model))return coachLeafCache.get(model);
+    const a=model.vertices,half=model.authoredSize[2]/2,groups=new Map();
+    for(let i=0;i<a.length;i+=30){
+      if(a[i]>-.8||Math.abs(a[i+3])<.999||a[i]!==a[i+10]||a[i]!==a[i+20])continue;
+      const lo=Math.min(a[i+2],a[i+12],a[i+22]),hi=Math.max(a[i+2],a[i+12],a[i+22]);
+      const width=Math.round((hi-lo)*half*1000);
+      if(width!==400&&width!==500&&width!==516)continue;
+      const key=Math.round((hi+lo)*half*500);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(i);
+    }
+    const keys=[...groups.keys()].filter(k=>groups.get(k).length===8).sort((a,b)=>a-b);
+    let leaves=null;
+    if((keys.length===4||keys.length===6)&&keys.every((k,j)=>j%2===0||Math.abs(k-keys[j-1]-580)<=1)){
+      leaves=new Int8Array(a.length/10);
+      keys.forEach((k,j)=>{for(const i of groups.get(k))leaves.fill(j%2?1:-1,i/10,i/10+3);});
+    }
+    coachLeafCache.set(model,leaves);
+    return leaves;
+  }
+  function importedActor(kind, profile, x, z, ux, uz, base=.038, travelled=0, actorId='', opening=0) {
     const model=SofiaActorAssets.registry.vehicle(kind,profile);
     if(!canImport(model))return false;
     travelled=Number.isFinite(travelled)?travelled:0;
     const dim=VehicleGeometry.size(kind),W=dim.w,L=dim.l;
     const h=dim.h*WorldScale.vehicleHeightFactor(kind),lit=sun.night>.25,a=model.vertices,
       runs=wheelPoseFor(kind,profile,actorId,model,travelled,h,L);
+    const leaves=opening>0?coachLeaves(model):null;
+    const slide=leaves?opening*.82*L/model.authoredSize[2]:0;
     const vertexCount=a.length/10;let v=0,ri=0,run=runs[0];
     while(v<vertexCount){
       if(run&&v===run.startVertex){
@@ -4149,7 +4176,8 @@ const Sofia3D = (() => {
       }else{
         const stop=run?run.startVertex:vertexCount;
         for(;v<stop;v++){
-          const i=v*10,lx=a[i]*W,ly=a[i+1]*h,lz=a[i+2]*L,nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L,n=Math.hypot(nx,ny,nz)||1;
+          const i=v*10,leaf=leaves?leaves[v]:0;
+          const lx=a[i]*W-(leaf ? .003*opening : 0),ly=a[i+1]*h,lz=a[i+2]*L+leaf*slide,nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L,n=Math.hypot(nx,ny,nz)||1;
           out.push(x+lx*uz+lz*ux,base+ly,z-lx*ux+lz*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,
             a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
         }
@@ -5209,7 +5237,7 @@ const Sofia3D = (() => {
     const band=rgb(kind==='trolleybus'?'#2474ac':busProfile.id==='suburban-body'?'#deded6':'#ed821a'),body=band;
     const travelled=busWheelDistance(b);
     if(allowImport&&importedActor(kind,busProfile.id,x,z,ux,uz,.038,
-      travelled,b.id??String(b.num??b.route??''))){
+      travelled,b.id??String(b.num??b.route??''),b.doorOpen||0)){
       const signalStart=out.length,signalDecalStart=decalV.length,F=carFrame(x,z,ux,uz);
       busSignals(F,L,W,.075,b,lit);
       elevateVehicle(signalStart,signalDecalStart,WorldScale.vehicleHeightFactor('bus'),.038);
@@ -5259,7 +5287,7 @@ const Sofia3D = (() => {
         if(side>0)for(const u of [-.84,.29,.84]){
           carBox(F,(u-.098)*L,(u+.098)*L,W+.0035,W+.005,.046,.158,trim);
           for(const d of [-1,1]){
-            const m=u+d*.046;
+            const m=u+d*(.046+.083*(b.doorOpen||0));
             carBox(F,(m-.036)*L,(m+.036)*L,W+.0055,W+.0065,.063,.149,BUS_GLASS,lit?.35:0);
           }
           carBox(F,(u-.09)*L,(u+.09)*L,W+.0055,W+.0065,.05,.056,stripe);
