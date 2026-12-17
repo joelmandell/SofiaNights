@@ -136,7 +136,7 @@ assert.equal(room(),1.5);
 `)(assert);
 
 // Wait at the Levski signal before the four-link terminal approach.
-new Function('assert',prefix+code+`
+for(const [kind,age] of [['semi',44],['semi',27],['van',27]])new Function('assert','kind','age',prefix+code+`
 Drivers.update(.001,null);Drivers.__pauseAdmission();
 Drivers.buses.length=0;
 const g=Drivers.__roundTest(),a=g.edges.find(e=>e.sourceWayId==='1510873265'&&e.sourceSegment===0);
@@ -145,12 +145,13 @@ const out=opp.b.out.find(e=>e.sourceWayId==='1510873262'),exit=out.b.out[0];
 const [truck,other]=Drivers.fleet;
 Drivers.fleet.splice(2);
 function stage(c,e,route,s,speed,stuck){
- Object.assign(c,{kind:'semi',e,next:route[0],routeEdges:route.slice(),goal:route.at(-1).b,
- lane:0,off:g.laneOffset(e,0,'semi').off,chosen:true,prev:null,v:.65,speed,stuck,s,distance:0,parking:null});
+ const type=c===truck?'semi':kind;
+ Object.assign(c,{kind:type,e,next:route[0],routeEdges:route.slice(),goal:route.at(-1).b,
+ lane:0,off:g.laneOffset(e,0,type).off,chosen:true,prev:null,v:.65,speed,stuck,s,distance:0,parking:null});
 }
-stage(truck,opp,[out,exit],opp.len-g.entryStopLine(opp,out,VehicleGeometry.size('semi').l),0,44);
+stage(truck,opp,[out,exit],opp.len-g.entryStopLine(opp,out,VehicleGeometry.size('semi').l),0,age);
 const start=g.edges.find(e=>e.sourceWayId==='43699756'),first=start.b.out[0];
-const stop=start.len-g.entryStopLine(start,first,VehicleGeometry.size('semi').l);
+const stop=start.len-g.entryStopLine(start,first,VehicleGeometry.size(kind).l);
 stage(other,start,[first,before,a,link,opp.twin],stop,0,0);
 Drivers.__indexVehicles();
 let waited=false,passed=false,departed=false;
@@ -167,11 +168,11 @@ for(let i=0;i<200;i++){
   departed=true;
  }
  if(truck.e===out)passed=true;
- assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'semi',q,.015),'contact at '+i);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,kind,q,.015),'contact at '+i);
 }
 assert(waited&&passed&&departed);
 assert.equal(other.e.id,opp.twin.id);
-`)(assert);
+`)(assert,kind,age);
 // Sweep the two services past a queued taxi on the curved feeder.
 new Function('assert',prefix+code+`
 Drivers.update(.001,null);
@@ -191,4 +192,33 @@ for(const next of e.b.out){
   }
  }
 }
+`)(assert);
+
+// Route 94 has missed a cycle and can clear the second light. A
+// trailer entering the final bend now would block the coach.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),a=g.edges.find(e=>e.sourceWayId==='1510873265'&&e.sourceSegment===0);
+const before=a.a.incoming[0],link=a.b.out[0],opp=link.b.incoming.find(e=>e!==link);
+const start=g.edges.find(e=>e.sourceWayId==='43699756'),first=start.b.out[0];
+const stop=start.len-g.entryStopLine(start,first,VehicleGeometry.size('semi').l);
+const c=Drivers.fleet.find(c=>c.kind==='semi')||Drivers.fleet[0];
+Object.assign(c,{kind:'semi',e:start,next:first,routeEdges:[first,before,a,link,opp.twin],goal:opp.twin.b,
+ lane:0,off:g.laneOffset(start,0,'semi').off,chosen:true,prev:null,v:.5253,speed:0,stuck:23.95,s:stop,distance:0,parking:null});
+const r=Drivers.__busRoutes().find(r=>r.id==='94:shape:2yp6hu').returnPath;
+const b=Drivers.buses.find(b=>b.r.returnPath===r)||Drivers.buses[0];
+const events=Drivers.__busJunctionEvents(r),ev=events.find(q=>q.node===link.b&&q.s<30);
+Object.assign(b,{r,kind:'bus',dir:1,v:.375,s:24.71249450546932,bay:0,distance:0,stop:1,dwell:0,
+ windowEntry:ev,windowSince:-17,waitReason:'signal-window',junctions:new Set()});
+Drivers.fleet.splice(0,Infinity,c);Drivers.buses.splice(0,Infinity,b);Drivers.__indexVehicles();
+assert(ev);
+let yielded=false,cleared=false;
+for(let i=0;i<500;i++){
+ Drivers.update(.05,{g:{vt:142.7+i*.05},nearPeds:()=>[],networkTrams:[]});
+ const hit=VehicleGeometry.vehicleFootprintsOverlap('semi',Drivers.place(c),'bus',Drivers.placeBus(b),.01);
+ assert(!hit,'Levski route 94 contact at '+i);
+ if(c.e===start&&c.waitReason==='junction'&&b.s>ev.s)yielded=true;
+ if(c.e===opp.twin)cleared=true;
+}
+assert(yielded&&cleared&&b.s>ev.s+2,'service and trailer must both clear');
 `)(assert);

@@ -942,12 +942,12 @@ const Drivers = (() => {
     const departures=R.networkTrams.filter(t=>t.stopped&&t.dwellRemaining>0);
     return tramSweepsStrip({networkTrams:departures},strip,(reach+link.len+body)/c.v+.4,'crossing',c.id,true);
   }
-  // The divided Levski approach has four short links. A trailer
-  // waiting on the last one would block the opposing turn. Give an
-  // older truck a green window while we can still wait at the light.
-  function yieldToTerminalTruck(c,t){
-    if(c.kind!=='semi'||c.e.sourceWayId!=='43699756'||c.next?.sourceWayId!=='1510873261'||
-       c.stuck>=SIGNAL_CYCLE||!(c.v>0))return false;
+  // The last of four short links cannot hold a van or trailer clear
+  // of the opposing turn. Yield at the upstream signal while a truck
+  // or scheduled service has time to clear the far light.
+  function yieldAtTerminal(c,t){
+    if((c.kind!=='semi'&&c.kind!=='van')||c.e.sourceWayId!=='43699756'||
+       c.next?.sourceWayId!=='1510873261'||!(c.v>0)||c.stuck>=2*SIGNAL_CYCLE)return false;
     let link=c.next,distance=c.e.len-c.s+link.len;
     for(let i=0;i<3;i++){
       if(link.b.out.length!==1)return false;
@@ -957,8 +957,16 @@ const Drivers = (() => {
     const corner=link.b;
     for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
       const car=q.actor;
+      // A trailer spans the coach lane. Reuse the service's own
+      // departure prediction and bound the courtesy wait to two cycles.
+      if(c.kind==='semi'&&car.r&&car.dir===1&&car.v>0&&car.waitReason==='signal-window'&&
+         car.windowEntry?.node===corner){
+        const events=busJunctionEvents(car.r),i=events.indexOf(car.windowEntry);
+        if(i>=0)for(let dt=0;dt<3;dt+=.25)if(closeSignalWindowClear(events,i,car,t+dt))return true;
+      }
+      if(c.stuck>=SIGNAL_CYCLE)continue;
       if(car.kind!=='semi'||!car.e||!terminalSignalTurn(car.e,car.next)||car.e.b!==corner||
-         !(car.stuck>=2*SIGNAL_CYCLE)||!(car.v>0)||car.junctions?.size)continue;
+         !(car.stuck>=SIGNAL_CYCLE)||!(car.v>0)||car.junctions?.size)continue;
       const out=car.next,d=car.e.len-car.s;
       if(Math.abs(d-entryStopLine(car.e,out,VehicleGeometry.size(car.kind).l))>1e-6)continue;
       const duration=(d+out.len)/car.v+.35;
@@ -4050,7 +4058,7 @@ const Drivers = (() => {
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
            !(c.junctions?.has(junctionId(e.b))&&(terminalSignalTurn(e,c.next)||splitRailEntry(e,c.next)))&&
-           lineRoom<=c.v*step&&(yieldToTerminalTruck(c,t)||blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
+           lineRoom<=c.v*step&&(yieldAtTerminal(c,t)||blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
            (trailerMerge(c)&&!reserveTrailerMerge(c,remain,body,R))||
            (pirotskaApproach(e,c.next)&&!reserveSpur(c,remain,body,t,R))||
