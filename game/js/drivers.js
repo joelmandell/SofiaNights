@@ -680,6 +680,16 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // Keep through traffic behind the swept turn of the single-lane
+    // feeder, including the body width projected onto the through lane.
+    if(!e.b.signal&&e.one&&e.lanes>=2&&e.len>body*2+.8&&e.b.incoming.length===2&&
+       e.b.out.length===1&&next?.one&&next.lanes===e.lanes&&e.dx*next.dx+e.dy*next.dy>.95){
+      const side=e.b.incoming.find(a=>a!==e);
+      if(side?.one&&side.lanes===1){
+        const sine=Math.abs(side.dx*e.dy-side.dy*e.dx);
+        if(sine>.9)return body+StreetGeometry.width(side.road)/(2*sine)+GAP;
+      }
+    }
     if(tsankovApproach(e))return body+.55;
     // The westbound trolleybus crosses north of the mapped node.
     if(e.sourceWayId==='111639651'&&e.direction==='forward'&&e.sourceSegment===0)return body+.23;

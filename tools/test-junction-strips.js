@@ -1111,3 +1111,39 @@ for(let i=0;i<120;i++){
 }
 assert(c.e!==e&&b.e===e.twin);
 `)(assert);
+
+// Sweep the feeder turn across every waiting lane at unsignalized
+// one-way merges with a straight multi-lane continuation.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),kinds=['semi','sedan','police','van','hatch','taxi'];
+let checked=0;
+for(const e of g.edges){
+ if(e.b.signal||!e.one||e.lanes<2||e.len<1.5||e.b.incoming.length!==2||e.b.out.length!==1)continue;
+ const a=e.b.incoming.find(arm=>arm!==e),b=e.b.out[0];
+ if(!a.one||a.lanes!==1||!b.one||b.lanes!==e.lanes||e.dx*b.dx+e.dy*b.dy<=.95||
+    Math.abs(a.dx*e.dy-a.dy*e.dx)<=.9)continue;
+
+ const moves=[];
+ for(const kind of kinds){
+  if(!g.legalTurn(a,b,kind))continue;
+  const off=g.laneOffset(a,0,kind).off,l=g.laneOffset(b,0,kind);
+  for(let i=-110;i<=110;i++){
+   if(-i/100>a.len||i/100>b.len)continue;
+   const c=i<0?{kind,e:a,next:b,lane:0,off,s:a.len+i/100}:
+     {kind,e:b,prev:a,lane:l.idx,off:l.off,prevOff:off,s:i/100};
+   moves.push([kind,Drivers.place(c)]);
+  }
+ }
+ assert(moves.length>=221,e.id);
+ for(const kind of kinds)for(let lane=0;lane<e.lanes;lane++){
+  if(!g.legalTurn(e,b,kind))continue;
+  const line=g.entryStopLine(e,b,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({kind,e,next:b,s:e.len-line,lane,off:g.laneOffset(e,lane,kind).off});
+  assert(line<e.len&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  assert(!moves.some(([k,q])=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.02)),kind+' branch turn '+lane);
+  checked++;
+ }
+}
+assert(checked>=52,'missing merge or lane cases');
+`)(assert);
