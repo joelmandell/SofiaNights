@@ -33,3 +33,35 @@ for(const step of [.05,.025,.01]){
  Drivers.__indexVehicles();
 }
 `)(assert);
+
+// Before the downstream merge, the same service meets the circulating
+// truck at the north entrance. Check the approach and both short arcs.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({busQueueRoom,')+`
+Drivers.update(.001,null);
+Drivers.buses.length=Drivers.fleet.length=0;
+const g=Drivers.__roundTest();
+const a=g.edges.find(e=>e.sourceWayId==='480520074'&&e.sourceSegment===1);
+const b=a.b.out.find(e=>e.sourceWayId==='676214284'),c=b.b.out.find(e=>e.sourceWayId==='676214284');
+const exit=c.b.out.find(e=>e.sourceWayId==='96645536');
+const r=Drivers.__busRoutes().find(r=>r.id==='11:shape:nd8np5');
+for(const dt of [.01,.025,.05]){
+ Drivers.__indexVehicles();
+ const truck={kind:'semi',lane:0},bus={r,kind:'trolleybus',dir:1,s:31.07,bay:0};
+ let waited=false;
+ for(let i=0;i*dt<=3;i++){
+  const d=.73287+(i*dt-1.25)*.5431;
+  const [prev,e,next,s]=d<a.len?[a.a.incoming[0],a,b,d]:
+   d<a.len+b.len?[a,b,c,d-a.len]:[b,c,exit,d-a.len-b.len];
+  Object.assign(truck,{e,next,prev,s,off:g.laneOffset(e,0,'semi').off,prevOff:g.laneOffset(prev,0,'semi').off});
+  assert(s>=0&&s<=e.len);
+  const p=Drivers.place(truck);
+  Drivers.__moveIndexedVehicle(truck,truck.kind,p);
+  const q=Drivers.placeBus(bus),room=g.busQueueRoom(bus,q,q.ux,q.uy,dt*.49);
+  if(room<dt*.49)waited=true;
+  bus.s+=room;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'trolleybus',Drivers.placeBus(bus),.006),
+    'circulating trailer clipped trolleybus at '+i*dt);
+ }
+ assert(waited&&bus.s>31.7,'coach failed to yield and resume on the roundabout');
+}
+`)(assert);

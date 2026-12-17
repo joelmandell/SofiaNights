@@ -5766,6 +5766,17 @@ const Drivers = (() => {
       }
     }
     for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!!current.underground)){
+      // On the north entrance to the Levski roundabout a circulating
+      // trailer reaches the coach lane before their headings align.
+      // Keep the coach behind the entry until the trailer clears.
+      const arc=q.actor.e;
+      if(q.kind==='semi'&&arc?.round&&arc.sourceWayId==='480520074'&&
+         q.actor.next?.sourceWayId==='676214284'){
+        const dx=arc.b.x-current.x,dy=arc.b.y-current.y;
+        const ahead=dx*ux+dy*uy;
+        if(ahead>0&&Math.abs(dx*uy-dy*ux)<.35&&arc.len-q.actor.s<1.1)
+          distance=Math.min(distance,Math.max(0,ahead-VehicleGeometry.size(b.kind).l-.2));
+      }
       // The short feeder converges before the cab rotates parallel
       // to the coach. Respect the merge owner throughout that turn.
       if(q.kind==='semi'&&q.actor.e?.sourceWayId==='19790611'&&q.actor.next?.sourceWayId==='907861145'&&
@@ -5797,7 +5808,7 @@ const Drivers = (() => {
       // the truck lane bends across its cab. Allow for the trailer
       // before it swings into the common strip.
       const merging=car.kind==='semi'&&
-        (car.e?.sourceWayId==='676214282'||car.next?.sourceWayId==='676214282')&&
+        (car.e?.sourceWayId==='676214282'||car.next?.sourceWayId==='676214282'||car.e?.sourceWayId==='676214284')&&
         cross<width+.22;
       if(along>0&&along<1.6&&(cross<width||turning||merging)){
         const room=Math.max(0,along-gapFor('bus',q.kind));
