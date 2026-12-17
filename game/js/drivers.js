@@ -4390,7 +4390,12 @@ const Drivers = (() => {
           room=lineRoom;c.waitReason='tram';
           // Replan once at the line. The next update validates the
           // alternative against the signal and junction reservations.
-          if(c.stuck>=4&&c.next?.sourceWayId==='362916615'&&
+          // On the Pirotska feeder the queue can pin a following
+          // tram behind a car waiting for the westbound track.
+          const feeder=c.stuck>=4&&e.sourceWayId==='672971956'&&c.next?.sourceWayId==='288281160'&&
+            R.networkTrams.some(tram=>tram.source==='sim'&&tram.clearanceBlocked&&tram.yieldingTo&&
+              (tram.yieldingTo===c.id||byEdge.get(e)?.some(q=>q.id===tram.yieldingTo&&q.s<c.s)));
+          if(c.stuck>=4&&(c.next?.sourceWayId==='362916615'||feeder)&&
              !c.junctions?.has(junctionId(e.b))&&c.railRetryEdge!==e){
             c.railRetryEdge=e;
             const alt=c.goal&&planCarRoute(c,c.next);
