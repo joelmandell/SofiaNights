@@ -1141,3 +1141,39 @@ for(let i=0;i<250;i++){
 }
 assert(yielded&&entered&&tr.dir*(tr.s-start)>2,[tr.id,kind,'failed to yield and clear']);
 `)(assert,median);
+
+// An opposing TM55 rounds the bend after the route has been chosen.
+// The driver must wait before entering the shared lane and resume.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),fleet=Trams.__fleet();
+const e=g.edges.find(e=>e.sourceWayId==='415759689'&&e.sourceSegment===2),prev=null,next=e.b.out.find(q=>q.sourceWayId==='1166075032');
+const tr=fleet.find(t=>t.id==='tram:sim:TM55:1:0');
+fleet.splice(0,Infinity,tr);
+let best=Infinity;
+for(const d of [-1,1])for(let s=0;s<tr.path.len;s+=.02){
+ const p=Trams.__pointAt(tr.path,s,d);
+ const dist=Math.hypot(p.x-12.27098,p.y-74.64386);
+ if(p.dx*d<-.65&&dist<best){best=dist;tr.s=s;tr.dir=d;}
+}
+if(best>.02)throw Error('TM55 path');
+Object.assign(tr,{s:tr.s-tr.dir*1.04,dwell:0,speed:.426,parked:false});
+const c=Drivers.fleet[0]; Drivers.fleet.splice(1); Drivers.buses.length=0;
+const kind='police';
+Object.assign(c,{kind,e,next,lane:0,off:g.laneOffset(e,0,kind).off,v:.57,s:e.len-.85,speed:.57,prev,parking:null,chosen:true,routeEdges:[next],junctions:new Set(),distance:0});
+Drivers.__indexVehicles();
+const R={g:{vt:92.8},networkTrams:[],nearPeds:()=>[]};
+let waited=false;
+for(let i=0;i<320;i++){
+ Trams.update(.05);
+ R.networkTrams=Trams.list();
+ Drivers.update(.05,R);R.g.vt+=.05;
+ const t=R.networkTrams.find(q=>q.id===tr.id);
+ assert(t);
+ const pose={x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)};
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),'tram',pose,.01),'TM55 contact '+i);
+ if(c.e===e&&c.waitReason==='tram')waited=true;
+ if(c.e!==e&&c.e.sourceWayId!=='1166075032')break;
+}
+assert(waited&&c.e!==e&&c.e.sourceWayId!=='1166075032','Police car failed to yield to TM55 and clear both links');
+`)(assert);

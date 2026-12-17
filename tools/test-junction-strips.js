@@ -860,3 +860,67 @@ for(const id of ['287251036','673203907']){
  }
 }
 `)(assert);
+
+// Sweep through lanes and turning vehicles past both red queues at the T.
+new Function('assert',prefix+code.replace('__busRoutes:', '__turnGap:boulevardTurnGap,__busRoutes:')+`
+Drivers.build();
+const g=Drivers.__roundTest();
+for(const id of ['688554626','1279571133']){
+ const e=g.edges.find(a=>a.sourceWayId===id&&a.b.signal);
+ const moves=[];
+ for(const a of e.b.incoming){
+  if(a===e||Math.abs(a.dx*e.dx+a.dy*e.dy)>.4)continue;
+  for(const b of e.b.out)for(const kind of ['semi','sedan','police','van','hatch','taxi']){
+   if(!g.legalTurn(a,b,kind))continue;
+   for(let lane=0;lane<a.lanes;lane++){
+    const off=g.laneOffset(a,lane,kind).off,l=g.laneOffset(b,lane,kind);
+    for(let i=-85;i<=85;i++){
+     if(-i/100>a.len||i/100>b.len)continue;
+     const c=i<0?{kind,e:a,next:b,lane,off,s:a.len+i/100}:
+       {kind,e:b,prev:a,lane:l.idx,off:l.off,prevOff:off,s:i/100};
+     moves.push([kind,Drivers.place(c),a.sourceWayId,b.sourceWayId,lane,i]);
+    }
+   }
+  }
+ }
+ assert(moves.length>3000,id);
+ for(const kind of ['van','taxi','police','hatch','sedan','semi'])for(let lane=0;lane<e.lanes;lane++){
+  for(const next of e.b.out){
+   if(!g.legalTurn(e,next,kind))continue;
+   const dim=VehicleGeometry.size(kind);
+   const traffic=new Map(e.b.incoming.map(a=>[a,[{}]]));
+   const line=e.one?dim.l+Drivers.__turnGap(e,dim.l,traffic):g.entryStopLine(e,next,dim.l);
+   if(e.one)assert.equal(Drivers.__turnGap(e,dim.l,new Map()),0);
+   const p=Drivers.place({kind,e,next,s:e.len-line,lane,off:g.laneOffset(e,lane,kind).off});
+   assert(line<e.len&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   const hit=moves.find(([k,q])=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.02));
+   assert(!hit,[id,kind,lane,hit?.[0],hit?.slice(2)]);
+  }
+ }
+}
+`)(assert);
+
+// A van leaves the side street on green while the boulevard queue
+// waits. Verify the queue resumes after the van clears the approach.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),side=g.edges.find(e=>e.sourceWayId==='688554626'&&e.b.signal);
+const main=side.b.incoming.find(e=>e!==side),exit=side.b.out.find(e=>e!==side.twin);
+const [van,car]=Drivers.fleet;
+Drivers.fleet.splice(2);Drivers.buses.length=0;
+for(const [actor,e,kind,next] of [[van,side,'van',exit],[car,main,'hatch',side.twin]]){
+ Object.assign(actor,{kind,e,next,lane:0,off:g.laneOffset(e,0,kind).off,v:.6,s:e.len-1,speed:.6,
+   prev:null,parking:null,chosen:true,routeEdges:[next],junctions:new Set(),distance:0});
+}
+Drivers.__indexVehicles();
+const sig=side.b.signal,start=32-sig.offset-(Math.abs(side.dx*sig.dx+side.dy*sig.dy)>.707?0:8);
+let waited=false,turned=false;
+for(let i=0;i<240;i++){
+ Drivers.update(.05,{g:{vt:start+.3+i*.05},networkTrams:[],nearPeds:()=>[]});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('van',Drivers.place(van),'hatch',Drivers.place(car),.01),'turn '+i);
+ if(car.waitReason==='signal'&&car.e===main&&main.len-car.s>.55)waited=true;
+ if(van.e===exit)turned=true;
+ if(car.e===side.twin)break;
+}
+assert(waited&&turned&&car.e===side.twin,'boulevard failed to wait and release');
+`)(assert);

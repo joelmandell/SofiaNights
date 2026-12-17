@@ -651,7 +651,21 @@ const Drivers = (() => {
     if(e.sourceWayId==='28107681'&&e.direction==='forward')return .37;
     return 0;
   }
+  // The turning trailer sweeps the inside lane of a signalized T.
+  // Keep the side street clear of all four through lanes, and set
+  // the boulevard queue back when the side approach is occupied.
+  function boulevardTurnGap(e,body,byEdge){
+    if(!e.b.signal||e.len<=body*2+.8||e.b.incoming.length!==2||e.b.out.length!==2)return 0;
+    const cross=e.b.incoming.find(a=>a!==e);
+    const side=e.one?cross:e,main=e.one?e:cross;
+    if(side.one||side.lanes!==2||!main.one||main.lanes<4)return 0;
+    if(e.one&&!byEdge?.get(side)?.length)return 0;
+    const sine=Math.abs(e.dx*cross.dy-e.dy*cross.dx);
+    return sine>.9?StreetGeometry.width(main.road)/(2*sine)+GAP:0;
+  }
   function entryStopLine(e,next,body){
+    const turnGap=!e.one&&e.lanes===2&&boulevardTurnGap(e,body);
+    if(turnGap)return body+turnGap;
     // At a one-way T merge the outgoing boulevard carries the same
     // through queue as the opposite arm. Keep the side street clear
     // of the outer lane until its driver owns the merge.
@@ -3840,8 +3854,9 @@ const Drivers = (() => {
         // boulevard lanes. Check the side street before entering it.
         const turning=e.sourceWayId==='322427020'&&e.direction==='reverse'&&
           e.b.incoming.some(q=>q.sourceWayId==='670306239'&&byEdge.get(q)?.length);
-        const queueGap=westFork ? .35 : fork ? .51 : turning ? .66 :
-          c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge);
+        const sideGap=e.one&&e.lanes>=4&&boulevardTurnGap(e,body,byEdge);
+        const queueGap=sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
+          c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge));
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
         const early=!turning&&queueGap&&toQueue>=-1e-6&&(
@@ -5790,10 +5805,24 @@ const Drivers = (() => {
     return distance;
   }
   function tramMergeBusy(c,R,remain,t=clock){
+    const link=c.next;
+    // TM55 passes diagonally across both short links of this fork.
+    // Wait at the preceding junction until the rear can clear the bend.
+    if(link?.sourceWayId==='1166075032'&&link.sourceSegment===0&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const size=VehicleGeometry.size(c.kind),end=link.b.out[0];
+      if(end?.sourceWayId==='1166075032'){
+        const seconds=(remain+link.len+end.len+size.l)/Math.max(.1,c.v)+.6;
+        for(const part of [link,end]){
+          const strip={x:(part.a.x+part.b.x)/2,y:(part.a.y+part.b.y)/2,
+            ang:Math.atan2(part.dy,part.dx),halfLength:part.len/2+size.l,halfWidth:size.w,pad:.06};
+          if(tramSweepsStrip(R,strip,seconds,null,c.id,true))return true;
+        }
+      }
+    }
     // At the Veslets fork either exit can carry an opposing tram.
     // Recheck at commitment because a tram can round the bend during
     // the long approach, after the driver's route choice.
-    const link=c.next;
     if((link?.sourceWayId==='20310067'||link?.sourceWayId==='20310203')&&
        R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
       const dim=VehicleGeometry.size(c.kind),off=laneOffset(link,c.lane,c.kind).off;
