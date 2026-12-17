@@ -37,7 +37,11 @@ for(const seed of seeds){
  const watch=lines.filter(l=>l.startsWith('WATCH ')).map(l=>JSON.parse(l.slice(6)));
  assert.equal(watch.length,watched.length);
  const contacts=Object.values(metrics.contactStats);
- const row={seed,physical:Object.values(metrics.physicalTotals).reduce((a,b)=>a+b,0),
+ const cars=metrics.cars;
+ assert(cars.unique>=cars.peak&&cars.peak>=cars.peakStoppedInLane);
+ assert(cars.stoppedSeconds+cars.parkedSeconds<=seconds*cars.peak+1e-6);
+ assert(Number.isFinite(cars.travelTiles)&&cars.travelTiles>=0);
+ const row={seed,cars,busTiles:bus.travelTiles,p50Ms:metrics.timingMs.p50,physical:Object.values(metrics.physicalTotals).reduce((a,b)=>a+b,0),
   physicalEpisodes:contacts.reduce((n,c)=>n+c.physicalEpisodes,0),
   longestPhysicalSeconds:Math.max(0,...contacts.map(c=>c.longestPhysicalSeconds)),
   physicalByPair:metrics.physicalTotals,margin:Object.values(metrics.totals).reduce((a,b)=>a+b,0),
@@ -65,6 +69,10 @@ for(const seed of seeds){
   console.log('SEED '+seed+' CAR HOLD '+JSON.stringify(row));
 }
 const matrix={seconds,seeds,sampleSteps,
+ carTiles:totals.reduce((n,r)=>n+r.cars.travelTiles,0),
+ carStoppedSeconds:totals.reduce((n,r)=>n+r.cars.stoppedSeconds,0),
+ peakStoppedInLane:Math.max(...totals.map(r=>r.cars.peakStoppedInLane)),
+ busTiles:totals.reduce((n,r)=>n+r.busTiles,0),railTiles:totals.reduce((n,r)=>n+r.railTiles,0),
  physical:totals.reduce((n,r)=>n+r.physical,0),
  physicalEpisodes:totals.reduce((n,r)=>n+r.physicalEpisodes,0),
  longestPhysicalSeconds:Math.max(...totals.map(r=>r.longestPhysicalSeconds)),

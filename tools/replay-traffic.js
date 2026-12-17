@@ -65,6 +65,10 @@ if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g);
 Trams.fit(0,GRID);
 const totals={},pairs={},offRoad={car:0,bus:0},samples={car:0,bus:0};
 const physicalTotals={},hotspots=new Map(),activeContacts=new Map(),contactStats={};
+// Count path progress independently of frame rate, including cars
+// that leave before the last snapshot. Keep parked time separate.
+const carDistance=new Map(),laneStops=new Map();
+const cars={unique:0,peak:0,travelTiles:0,stoppedSeconds:0,parkedSeconds:0,peakStoppedInLane:0,peakLane:null};
 const tickMs=new Float64Array(seconds*20);
 let maxStuck=0,snapshotCount=0;
 const railContacts={following:0,opposing:0,crossing:0};
@@ -242,7 +246,24 @@ for(let step=0;step<seconds*20;step++){
   row.distance=distance;
   busProgress.set(b.id,row);
  }
+ laneStops.clear();
+ cars.peak=Math.max(cars.peak,Drivers.fleet.length);
  for(const c of Drivers.fleet){
+  const distance=c.distance??0,previous=carDistance.get(c.id)??0;
+  if(!Number.isFinite(distance)||distance<previous)throw Error('Invalid odometer for '+c.id);
+  cars.travelTiles+=distance-previous;
+  carDistance.set(c.id,distance);
+  if(c.parking?.phase==='parked')cars.parkedSeconds+=.05;
+  else if(!c.retiring&&distance===previous){
+   cars.stoppedSeconds+=.05;
+   // Simultaneous stationary vehicles on one directed edge and lane.
+   // Separate stop lines on the same road are distinct queues.
+   const key=c.e.id+'@'+c.lane,n=(laneStops.get(key)||0)+1;
+   laneStops.set(key,n);
+   if(n>cars.peakStoppedInLane){
+    cars.peakStoppedInLane=n;cars.peakLane={edge:c.e.id,lane:c.lane,time:g.vt};
+   }
+  }
   if(watchCars.has(c.id))traceCar(c);
   if(!(c.stuck>0)){episodes.delete(c.id);continue;}
   // Keep the first stationary neighborhood, before the queue accumulates.
@@ -281,7 +302,8 @@ for(const e of longBusHolds){
  const total=Object.values(e.waitSeconds).reduce((a,b)=>a+b,0);
  if(Math.abs(total-e.seconds)>1e-6)throw Error('Missing bus hold time for '+e.id);
 }
-return {seconds,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
+cars.unique=carDistance.size;
+return {seconds,cars,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  travelTiles:trips.reduce((n,b)=>n+b.distance,0),
  inactiveSeconds:trips.reduce((n,b)=>n+b.inactive,0),
  heldOnRoad60s:trips.filter(b=>b.longestOnRoad>=60-1e-8).length,
