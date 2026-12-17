@@ -108,8 +108,12 @@ function traceCar(c){
 }
 function sample(){
  snapshotCount++;
- const rows=[];
+ // Index each centre once. Search far enough for both padded bodies
+ // and visit candidates in insertion order to preserve trace ordering.
+ const cells=new Map(),groups=new Set(),candidates=[];
+ let largest=0,ordinal=0;
  function add(group,kind,id,p,car){
+  if(!Number.isFinite(p.ang)||!Number.isSafeInteger(Math.floor(p.x))||!Number.isSafeInteger(Math.floor(p.y)))throw Error('Invalid pose for '+id+' at '+g.vt);
   if(group!=='tram'){
    samples[group]++;
    if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))offRoad[group]++;
@@ -117,9 +121,21 @@ function sample(){
   // Conservative axis bounds for the padded oriented rectangles. Keep
   // counting every pair category, but skip SAT for clearly distant poses.
   const size=VehicleGeometry.size(kind),reach=size.l+size.w+.006;
-  for(const other of rows){
-   const key=other.group+'-'+group;
+  for(const seen of groups){
+   const key=seen+'-'+group;
    if(!pairs[key]){pairs[key]=new Set();totals[key]=0;}
+  }
+  groups.add(group);
+  const radius=reach+largest;
+  candidates.length=0;
+  for(let x=Math.floor((p.x-radius)/2);x<=Math.floor((p.x+radius)/2);x++)
+   for(let y=Math.floor((p.y-radius)/2);y<=Math.floor((p.y+radius)/2);y++){
+    const bucket=cells.get(x+','+y);
+    if(bucket)for(const other of bucket)candidates.push(other);
+   }
+  if(candidates.length>1)candidates.sort((a,b)=>a.ordinal-b.ordinal);
+  for(const other of candidates){
+   const key=other.group+'-'+group;
    if(Math.abs(p.x-other.p.x)>reach+other.reach||Math.abs(p.y-other.p.y)>reach+other.reach)continue;
    if(!Drivers.__vehicleFootprintsOverlap(kind,p,other.kind,other.p))continue;
    totals[key]++;
@@ -163,7 +179,10 @@ function sample(){
    }
    pairs[key].add(JSON.stringify(ids));
   }
-  rows.push({group,kind,id,p,reach,car});
+  const cell=Math.floor(p.x/2)+','+Math.floor(p.y/2);
+  if(!cells.has(cell))cells.set(cell,[]);
+  cells.get(cell).push({group,kind,id,p,reach,car,ordinal:ordinal++});
+  largest=Math.max(largest,reach);
  }
  for(const c of Drivers.fleet)add('car',c.kind,c.id,Drivers.place(c),c);
  for(const b of Drivers.visibleBuses)add('bus',b.kind,b.id,Drivers.placeBus(b),b);
