@@ -50,3 +50,27 @@ for(let i=60;i<380;i++){
 assert(b.s>light.s+.5,'line 9 failed to depart');
 console.log('Patriarch Evtimiy westbound sweep',checks);
 `)(assert);
+
+// The hatchback still crosses the westbound trolleybus lane after
+// its centre leaves the junction. Both vehicles must then depart.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();const g=Drivers.__roundTest();
+const e=g.edges.find(q=>q.sourceWayId==='672412404'),next=e.b.out.find(q=>q.sourceWayId==='459903185');
+const c=Drivers.fleet[0],kind='hatch',lane=1;
+Drivers.fleet.splice(1);
+const bus=Drivers.buses.find(b=>b.id==='sim:trolleybus:1:shape:pun1sw:1:0');
+Drivers.buses.splice(0,Infinity,bus);
+Object.assign(c,{kind,e,next,lane,off:g.laneOffset(e,lane,kind).off,v:.616452357,s:2.41520905162,speed:0,
+ prev:null,parking:null,chosen:true,routeEdges:[next],junctions:new Set(),distance:0});
+Object.assign(bus,{s:98.806397854,v:.62,stopProfileSpeed:.62,retired:false,dir:1,bay:0,wait:0});
+Drivers.__indexVehicles();
+const R={g:{vt:14},networkTrams:[],nearPeds:()=>[]};
+let held=false;
+for(let i=0;i<100;i++){
+ R.g.vt+=.05;Drivers.update(.05,R);
+ held||=bus.waitReason==='junction';
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),bus.kind,Drivers.placeBus(bus),.005),'trolleybus contact '+i);
+}
+assert(held&&c.e===next&&bus.s>100);
+`)(assert);

@@ -2171,7 +2171,10 @@ const Drivers = (() => {
     // At Tsar Osvoboditel the coach rear still crosses the northbound
     // lane when ordinary rear clearance would release the signal.
     const skewTurn=event&&node.x===68.66&&node.y===47.38&&event.dy>.95;
-    const clearAt=remain+body+.22+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
+    // The westbound trolleybus lane crosses the northbound turn.
+    // Hold the junction until the tail clears the outer bus lane.
+    const northTurn=actor.e?.sourceWayId==='672412404'&&actor.next?.sourceWayId==='459903185';
+    const clearAt=remain+body+(northTurn ? .55 : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
