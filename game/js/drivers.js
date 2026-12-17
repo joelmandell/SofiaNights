@@ -686,6 +686,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // The inside lane of the crossing boulevard sweeps across all three waiting lanes.
+    if(e.sourceWayId==='672338624')return body+.17;
     // Leave room for a car turning onto the return lane from the
     // other approach while waiting to reverse at a one-way merge.
     if(next&&next===e.twin&&e.b.incoming.length>1&&e.b.out.every(q=>q===next||sealedTreeIngress(q)))
