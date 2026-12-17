@@ -1017,3 +1017,42 @@ for(let i=0;i<121;i++){
 }
 assert(c.e===next&&b.e===next&&c.s>b.s);
 `)(assert);
+
+// Sweep both directions through the four-segment bend and the one-way exit.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest(),a=g.edges.find(e=>e.sourceWayId==='1223449813'&&e.direction==='forward'&&e.sourceSegment===3);
+const b=a.b.out.find(e=>e!==a.twin),back=a.a.incoming.find(e=>e!==a.twin);
+const kinds=['van','police','sedan','taxi','hatch'];
+const poses=(edges,kind)=>{
+ const result=[];
+ let last;
+ for(const [i,e] of edges.entries()){
+  const prev=edges[i-1],next=edges[i+1];
+  const off=g.laneOffset(e,0,kind).off,prevOff=prev&&g.laneOffset(prev,0,kind).off;
+  for(let n=0;n<Math.ceil(e.len*100);n++){
+   const p=Drivers.place({kind,e,next,prev,off,prevOff,lane:0,s:n/100});
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   if(last){
+    const dx=p.x-last.x,dy=p.y-last.y;
+    assert(Math.hypot(dx,dy)<=.03&&dx*Math.cos(p.ang)+dy*Math.sin(p.ang)>=0,[kind,e.id,n]);
+   }
+   last=p; result.push(p);
+  }
+ }
+ return result;
+};
+const c=back.a.incoming.find(q=>q!==back.twin),d=c.a.incoming.find(q=>q!==c.twin);
+const entry=a.b.incoming.find(e=>e!==a),middle=entry.a.incoming[0],start=middle.a.incoming[0];
+assert(start.sourceSegment===0&&middle.sourceSegment===1&&entry.sourceSegment===2);
+const returns=kinds.map(k=>[k,poses([start,middle,entry,a.twin,back.twin,c.twin,d.twin],k)]);
+for(const kind of kinds){
+ const inbound=poses([d,c,back,a,b,b.b.out[0]],kind);
+ for(const [other,outbound] of returns){
+  for(const p of inbound)for(const q of outbound){
+   if(Math.abs(p.x-q.x)<.5&&Math.abs(p.y-q.y)<.5)
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,other,q,.006),[kind,other,p.x,p.y]);
+  }
+ }
+}
+`)(assert);

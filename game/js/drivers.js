@@ -2379,6 +2379,11 @@ const Drivers = (() => {
     // Keep the Tsar Osvoboditel fork clear of both Dondukov approaches.
     // The two lanes diverge gradually from the opposing stop line.
     if(e.sourceWayId==='157756008')return {idx,off:.075+idx*.184};
+    // On the narrow bend the turning van's tail sweeps the opposing
+    // lane. Give the outside lane additional clearance at the apex.
+    if(e.sourceWayId==='1223449815')
+      return {idx,off:e.sourceSegment===2 ? .154 : e.sourceSegment===1 ? .10 : 0};
+    if(e.sourceWayId==='1223449813'&&e.direction==='reverse')return {idx,off:0.154};
     const half=StreetGeometry.width(e.road)/2;
     // The opposing carriageways converge beside trolleybus 8. Keep
     // both directions right of the shared centre through the fork.
@@ -2436,6 +2441,10 @@ const Drivers = (() => {
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
   function laneJoin(a,ao,b,bo){
+    // Taper out from the single-lane feeder. Intersecting its nearly
+    // parallel offsets would put the join behind the approaching car.
+    if(a.sourceWayId==='1223449815'&&b.sourceWayId==='1223449815')
+      return {x:(-a.dy*ao-b.dy*bo)/2,y:(a.dx*ao+b.dx*bo)/2};
     // Clear the opposed route 2 trolleybus through the bend. Only the
     // join shifts outward. The exit blend returns to the assigned lane.
     if(a.terminalLane&&b.sourceWayId==='280998224')bo=.22;
@@ -2477,6 +2486,7 @@ const Drivers = (() => {
   // after the stop line and fit the narrower outer lane.
   const turnFits=new WeakMap();
   function offsetTurnSpan(a,b,ao,bo,kind){
+    if(a?.sourceWayId==='1223449813'&&b?.sourceWayId==='1223449814')return .22;
     if(a?.sourceWayId==='672354313'&&b?.sourceWayId==='936872652'&&kind!=='semi')return .44;
     if(a?.sourceWayId==='672349357'&&b?.sourceWayId==='546579783'||
        a?.sourceWayId==='1315708431'&&b?.sourceWayId==='951270562')return .55;
