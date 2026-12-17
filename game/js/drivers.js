@@ -6755,7 +6755,7 @@ const Drivers = (() => {
         }
         if(b.boarders&&!still){b.wait=0;b.boarders=null;if(!covered)b.doorOpen=priorOpen;}
         else b.wait=Math.max(0,b.wait-dt);
-        if(!covered&&b.wait>0&&Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6){
+        if(!covered&&b.wait>0&&(still||Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6)){
           const stroke=b.boarders?.length||b.passengerStop ? .35 : EMPTY_STOP_SECONDS*.4;
           b.doorOpen=Math.min(1,priorOpen+dt/stroke,b.wait/stroke);
         }
