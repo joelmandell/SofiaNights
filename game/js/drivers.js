@@ -2162,11 +2162,13 @@ const Drivers = (() => {
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
-    // The westbound left turn crosses the Dondukov tracks before the
-    // southbound signal. Its median cannot store a waiting vehicle.
-    if(actor.e?.sourceWayId==='96644678'&&actor.next?.sourceWayId==='258888784'&&
+    // Both left turns cross the Dondukov tracks before a second
+    // signal. Neither median can store a waiting vehicle.
+    const west=actor.e?.sourceWayId==='96644678'&&actor.next?.sourceWayId==='258888784';
+    const east=actor.e?.sourceWayId==='673181475'&&actor.next?.sourceWayId==='1289683093';
+    if((west||east)&&
        R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
-      const link=actor.next,turn=link.b.out.find(q=>q.sourceWayId==='546579788');
+      const link=actor.next,turn=link.b.out.find(q=>q.sourceWayId===(west?'546579788':'258888366'));
       if(turn?.b.signal&&actor.v>0&&(!actor.routeEdges?.[1]||actor.routeEdges[1]===turn)){
         const signal=turn.b.signal;
         const arrival=(remain+link.len+turn.len)/actor.v+.4;
