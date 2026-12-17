@@ -947,7 +947,7 @@ class Renderer {
     if (this._realRoads !== undefined) return this._realRoads;
     const CH = 8, byChunk = new Map();
     if (typeof SOFIA_ROADS === 'undefined') return (this._realRoads = byChunk);
-    for (const r of SOFIA_ROADS) {
+    for (const road of SOFIA_ROADS) for(const r of StreetGeometry.surfaceRuns(road)) {
       if(StreetGeometry.underground(r))continue;
       /* the gameplay streets are ribbons too: the tile grid is only the
          placement rule, and a one-tile rasterised road reads as a row of
@@ -956,7 +956,7 @@ class Renderer {
       const w=StreetGeometry.width(r), walk=StreetGeometry.sidewalk(r),cls=r.c+'|'+w+'|'+walk;
       for (let i = 0; i < r.p.length - 1; i++) {
         const a = r.p[i], b = r.p[i + 1];
-        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+        const mx = (a[0] + b[0]) / 2, mz = ((r.turnback ? GRID : a[1]) + b[1]) / 2;
         if (mx < 1 || mz < 1 || mx > GRID - 1 || mz > GRID - 1) continue;
         const k = Math.floor(mx / CH) * 16 + Math.floor(mz / CH);
         let rec = byChunk.get(k);

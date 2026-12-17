@@ -59,6 +59,8 @@ for(const route of Trams.routes)for(const path of route.paths){
   const sweep=Trams.departureSweep(Trams.list()[0],1);
   assert.equal(sweep.length,1);
   assert(Math.hypot(sweep[0].x-a.x,sweep[0].y-a.y)<1e-8);
+  assert(dir*(Math.cos(sweep[0].ang)*a.dx+Math.sin(sweep[0].ang)*a.dy)>.999999,
+    'forecast must use the active cab heading');
   Trams.update(.05);
   assert.equal(tr.dir,-dir);
   assert.equal(tr.s,s);

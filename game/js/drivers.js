@@ -2730,9 +2730,11 @@ const Drivers = (() => {
     const smooth=t=>t*t*(3-2*t);
     if(e.sourceWayId==='96399109'){
       const d=e.direction==='forward'?c.s:e.len-c.s;
-      const t=Math.max(0,Math.min(1,(5-d)/3)),delta=.066*smooth(t);
+      const t=Math.max(0,Math.min(1,(5-d)/3));
+      const spread=e.direction==='forward' ? .18 : .066;
+      const delta=spread*smooth(t);
       ox-=e.dy*delta;oy+=e.dx*delta;
-      ang+=Math.atan((e.direction==='forward'?-1:1)*.132*t*(1-t));
+      ang+=Math.atan((e.direction==='forward'?-1:1)*2*spread*t*(1-t));
     }
     if(c.prev&&c.s<blend){
       const t=smooth(c.s/blend),p=c.prev,j=laneJoin(p,c.prevOff,e,c.off);
@@ -6216,6 +6218,12 @@ const Drivers = (() => {
       const waiting=place({kind:c.kind,e:approach,next:run[2],lane:lane.idx,off:lane.off,
         s:approach.len-entryStopLine(approach,run[2],body)});
       const seconds=(remain+body+c.next.len+approach.len)/c.v+delay+1;
+      // Include the merge from the median. The nose at the red light
+      // can clear the cab while a following vehicle still spans the join.
+      const strip={x:(approach.a.x+waiting.x)/2,y:(approach.a.y+waiting.y)/2,
+        ang:Math.atan2(approach.dy,approach.dx),halfLength:approach.len/2+body,
+        halfWidth:VehicleGeometry.size(c.kind).w+Math.abs(lane.off)/2,pad:.06};
+      if(tramSweepsStrip(R,strip,seconds,'opposing',c.id,true))return true;
       // A cab leaving the platform faces across the road before
       // rounding the bend. Its sampled footprint covers both headings.
       for(const tram of R.networkTrams){

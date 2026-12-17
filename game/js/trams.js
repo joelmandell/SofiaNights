@@ -1218,7 +1218,7 @@ const Trams = (() => {
       const poses=[],n=Math.ceil(reach/.08);
       for(let i=1;i<=n;i++){
         const p=pointAt(tr.path,tr.s+tr.dir*reach*i/n,tr.dir);
-        poses.push({x:p.x,y:p.y,ang:Math.atan2(p.dy,p.dx)});
+        poses.push({x:p.x,y:p.y,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir)});
       }
       return poses;
     },

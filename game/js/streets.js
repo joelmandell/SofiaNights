@@ -8,6 +8,7 @@ const StreetGeometry = (() => {
   const legacyGameplay=r=>!!r&&!!r.c&&r.c!=='service'&&!!r.n;
   const gameplay=r=>legacyGameplay(r)||motorRoad(r);
   function width(r,legacy=false) {
+    if(!legacy&&r.turnback)return .94;
     const min=legacy?{trunk:.85,primary:.85,secondary:.65,tertiary:.60,pedestrian:.45,residential:.38,unclassified:.32,service:.16}:
       {trunk:1.04,primary:.94,secondary:.76,tertiary:.68,pedestrian:.30,residential:.47,unclassified:.40,service:.19};
     const lanes = Math.max(1,Math.min(6,Number(r.l)||2));
@@ -35,10 +36,18 @@ const StreetGeometry = (() => {
     }
     return out;
   }
+  // Widen only the final approach to the shared Smirnenski rail tip.
+  // Keep the source road intact for graph routing and historical saves.
+  function surfaceRuns(r){
+    const [a,b]=r.p;
+    if(r.i!==96399109||r.p.length!==2||a[1]<=96||b[1]>=91)return [r];
+    const split=[a[0]+(b[0]-a[0])*(91-a[1])/(b[1]-a[1]),91];
+    return [{...r,p:[a,split],turnback:true},{...r,p:[split,b]}];
+  }
   function init() {
     if(buckets)return;
     buckets=new Map();
-    for(const r of typeof SOFIA_ROADS==='undefined'?[]:SOFIA_ROADS){
+    for(const road of typeof SOFIA_ROADS==='undefined'?[]:SOFIA_ROADS)for(const r of surfaceRuns(road)){
       for(let i=1;i<r.p.length;i++){
         const a=r.p[i-1],b=r.p[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
         if(len<.001)continue;
@@ -351,7 +360,7 @@ const StreetGeometry = (() => {
     }
     return signCache;
   }
-  return {gameplay,motorRoad,underground,tunnelPortal,busTunnels,busLevel,platformPaths,stationTile,stationApproaches,stationPaths:palaceAccess,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,carriagewayInset,laneMarks,namedStreet,signSites};
+  return {surfaceRuns,gameplay,motorRoad,underground,tunnelPortal,busTunnels,busLevel,platformPaths,stationTile,stationApproaches,stationPaths:palaceAccess,width,sidewalk,clip,runs,nearby,distance,overlaps,frontage,carriageway,custom,paintedConnections,paintedCarriageway,paintedLinkRadius:linkRadius,carriagewayInset,laneMarks,namedStreet,signSites};
 })();
 
 /* GTFS is route geometry, not a surveyed track plan. Join only compatible
@@ -425,7 +434,7 @@ const RailGeometry = (() => {
     // services on the opposing road queue at the stop line.
     const leads=chains.map((chain,i)=>paired.get(keyOf(i?[37.75,54.75]:[38,54.5])+'|'+keyOf(chain[0])));
     if(leads.some(r=>!r?.mate))return;
-    const [x,y]=chains[0][0];
+    const [x,y]=[58.73,78.36];
     (leads[1].joins??=[])[1]={x,y,nx:0,ny:0,side:-1};
     const paths=new Map();
     for(const chain of chains){
@@ -439,8 +448,15 @@ const RailGeometry = (() => {
         }
         // Preserve the original distance parameter beyond the join,
         // including the platform and the southern turnback.
-        if(chain===chains[1]&&side===-1)
-          for(let i=0;i<(pts.length-1)/6;i++)pts[i]=bendPoint(chains[0],i/(pts.length-1),side);
+        if(chain===chains[1]&&side===-1){
+          const end=24,station=cum[end];
+          for(let i=0;i<=end;i++){
+            pts[i]=bendPoint([[x,y],chain.at(-1)],i/80,side);
+            if(i)cum[i]=cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
+          }
+          const scale=station/cum[end];
+          for(let i=1;i<=end;i++)cum[i]*=scale;
+        }
         sides.push({pts,cum});
       }
       paths.set(chain,sides);
@@ -1323,22 +1339,19 @@ const RailGeometry = (() => {
     operaTracks();
     // The UASG southern lead has one shape and no parallel variant.
     // Infer both running rails about its centre, keeping the platform
-    // fixed. Centre the simulated turnback on Smirnenski where both
-    // tracks share one tip between opposing road lanes.
+    // and clipped turnback fixed. Match the complete source alignment.
     for(const e of sourceEdges()){
       const key=e.ka+'|'+e.kb;
       if(key!=='56250,81750|58802,96000'||paired.has(key))continue;
       const bend=[-1,1].map(side=>{
         const pts=[],cum=[0];
         // Leave the platform tangent intact for the trailing bogie.
-        for(const [start,end] of [[.55,2.55],[e.len,e.len-3.5]]){
+        for(const [start,end] of [[.55,2.55],[e.len,e.len-2]]){
           const section=[];
           for(let i=0;i<=turnoutSteps;i++){
             const t=i/turnoutSteps,s=start+(end-start)*t;
-            const blend=t*t*(3-2*t);
-            const offset=side*.18*blend;
-            const shift=start>end?(58.718-e.b[0])*(1-blend):0;
-            section.push([e.a[0]+s*e.dx+shift+offset*e.nx,e.a[1]+s*e.dy+offset*e.ny]);
+            const offset=side*.18*t*t*(3-2*t);
+            section.push([e.a[0]+s*e.dx+offset*e.nx,e.a[1]+s*e.dy+offset*e.ny]);
           }
           pts.push(...(start>end?section.reverse():section));
         }

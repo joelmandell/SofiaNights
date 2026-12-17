@@ -7,6 +7,9 @@ const g=Drivers.__roundTest();
 const track=Trams.__fleet().find(t=>t.route.id==='TM33'&&t.path.uasg&&!t.path.uasg.short).path;
 const roads=g.edges.filter(e=>e.sourceWayId==='96399109');
 assert.equal(roads.length,2);
+// The wider road at the boundary must not reserve either free plot
+// farther upstream in an existing city.
+for(const x of [56,58])assert(!StreetGeometry.overlaps(x,89));
 for(const e of roads){
  const dir=e.direction==='forward'?-1:1;
  const poses=[];
