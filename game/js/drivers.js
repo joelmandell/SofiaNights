@@ -4048,7 +4048,11 @@ const Drivers = (() => {
         const turning=e.sourceWayId==='322427020'&&e.direction==='reverse'&&
           e.b.incoming.some(q=>q.sourceWayId==='670306239'&&byEdge.get(q)?.length);
         const sideGap=e.one&&e.lanes>=4&&boulevardTurnGap(e,body,byEdge);
-        const queueGap=sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
+        // Keep the westbound trailer behind the northbound turn only
+        // while a vehicle is approaching that branch.
+        const branchGap=c.kind==='semi'&&e.sourceWayId==='951268078'&&e.direction==='forward'&&e.b.incoming.some(arm=>
+          (byEdge.get(arm)||[]).some(q=>q.next?.sourceWayId==='1183712813'&&arm.len-q.s<1.5)) ? .32 : 0;
+        const queueGap=branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
           c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge));
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
@@ -5265,6 +5269,9 @@ const Drivers = (() => {
         events.push({...light,doubleTrack,setback:dondukov||krakra ? .98 : setback,dondukov,krakra,node:light.sig});
       }
     }
+    // Keep the coach nose clear while inside traffic turns right.
+    for(const e of events)if(e.sig?.x===94.53&&path.num==='79'&&e.sig.y===13.77&&e.dx>0)
+      e.setback=Math.max(e.setback||0,.14);
     // Keep northbound trolleybus 9 behind the outer westbound
     // turn at Patriarch Evtimiy, including the trailer sweep.
     for(const e of events)if(e.sig?.x===32.06&&e.sig.y===67.51&&e.dy<-.95)
@@ -5660,6 +5667,13 @@ const Drivers = (() => {
       }
     }
     for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!!current.underground)){
+      // The short feeder converges before the cab rotates parallel
+      // to the coach. Respect the merge owner throughout that turn.
+      if(q.kind==='semi'&&q.actor.e?.sourceWayId==='19790611'&&q.actor.next?.sourceWayId==='907861145'&&
+         q.actor.junctions?.has(junctionId(q.actor.e.b))){
+        const along=(q.p.x-current.x)*ux+(q.p.y-current.y)*uy;
+        if(along>0)distance=Math.min(distance,Math.max(0,along-gapFor(b.kind,q.kind)));
+      }
       if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
       // Cars beyond the entry on a diverging leg can project back
       // into this lane. Their clearance belongs to the exit checks.
@@ -6727,7 +6741,7 @@ const Drivers = (() => {
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
   const MAX_BUS_SHIFT=.19,DONDUKOV_SHIFT=.33;
   const outerLanePaths=new WeakSet();
-  const laneProfiles=new WeakMap(),pragaApproaches=new WeakMap(),operaTurns=new WeakMap();
+  const laneProfiles=new WeakMap(),pragaApproaches=new WeakMap(),operaTurns=new WeakMap(),coachCorners=new WeakMap();
   const PRAGA_IN=3.45,PRAGA_OUT=1.85,PRAGA_OFFSET=.235;
   let trackCells;
   // A simplified transit shape can cut across the centre of a two-way
@@ -6818,6 +6832,22 @@ const Drivers = (() => {
         // Approach the passenger door at the normal bay offset.
         if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
         offsets[i]=Math.max(offsets[i],shift);
+      }
+      // Route 79 turns between two queues. A rotating lateral offset
+      // at the raw vertex swings the rear through both stop lines.
+      // Intersect the offset tangents and round their join instead.
+      const corner=path.pts.findIndex(([x,y])=>x===94.53&&y===13.77);
+      if(corner>0&&corner+1<path.pts.length){
+        const [x,y]=path.pts[corner],a=path.pts[corner-1],b=path.pts[corner+1];
+        const from=Math.atan2(y-a[1],x-a[0]),to=Math.atan2(b[1]-y,b[0]-x);
+        if(from>0&&from<.6&&to>1.3&&to<1.6){
+          const ax=Math.cos(from),ay=Math.sin(from),bx=Math.cos(to),by=Math.sin(to);
+          const span=1.05;
+          const off=VehicleGeometry.size('bus').w+.012;
+          const inset=off*Math.tan((to-from)/2);
+          coachCorners.set(path,{s:path.cum[corner],ax,ay,bx,by,
+            x:x-ay*off-ax*inset,y:y+ax*off-ay*inset,inset,span});
+        }
       }
       // Opposite source chords cut across the waiting trolleybus nose.
       // Keep both coaches right through the bend and taper on the straights.
@@ -7058,7 +7088,13 @@ const Drivers = (() => {
     // A terminal circuit uses a narrow offset around the loop. Restore
     // normal passing clearance on the shared road after its final turn.
     const circuitEnd=turns?cum[turns.length]:0;
-    const blend=Math.max(0,Math.min(1,s-circuitEnd,b.r.len-s));
+    // Opposing coaches pass at the clipped eastern edge. Neither
+    // service turns around there, so keep the normal passing width
+    // through the boundary instead of narrowing it for a cab change.
+    const tip=pts.at(-1),start=pts[0];
+    const eastExit=tip[0]===GRID&&tip[1]>19&&tip[1]<19.3&&coachCorners.has(b.r);
+    const eastEntry=start[0]===GRID&&start[1]>19&&start[1]<19.3&&!turns;
+    const blend=Math.max(0,Math.min(1,eastEntry?1:s-circuitEnd,eastExit?1:b.r.len-s));
     const passing=blend*(VehicleGeometry.size(b.kind).w+.012-LANE*.5);
     // Pull over from the moving lane, retaining a wider mapped offset.
     let dock=0;
@@ -7083,6 +7119,17 @@ const Drivers = (() => {
     // rear is through the turn. Rotating it around the sharp source
     // vertex would move the bus backwards through its own approach.
     let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
+    const corner=coachCorners.get(b.r);
+    if(corner&&Math.abs(s-corner.s)<corner.span){
+      // Quadratic Bézier with the same endpoints and tangent directions
+      // as the two straight lanes. Use the derivative for body heading.
+      const {ax,ay,bx,by,inset,span}=corner;
+      const t=.5+(s-corner.s)/(2*span),u=1-t,w=span-inset;
+      const vx=u*ax+t*bx,vy=u*ay+t*by,length=Math.hypot(vx,vy);
+      ang=Math.atan2(vy,vx);
+      p={x:corner.x+w*(t*t*bx-u*u*ax),y:corner.y+w*(t*t*by-u*u*ay),
+        ang,ux:vx/length,uy:vy/length};
+    }
     const opera=operaTurns.get(b.r);
     if(opera){
       const d=(s-opera.s)*(opera.dx>0?-1:1),u=Math.max(0,Math.min(1,(d+9)/1.5,(2-d)/1.4));
