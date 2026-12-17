@@ -5125,7 +5125,9 @@ const Sofia3D = (() => {
     tramQueue.length=0;
     if(!renderer||typeof Trams==='undefined')return [];
     const reach=cam.dist*.95+14;
-    return Trams.list().filter(t=>inCity(t.x,t.y)).map(t=>({actor:t,kind:'tram',opacity:1,distance:Math.hypot(t.x-cam.tx,t.y-cam.tz)}))
+    // Clipped routes reverse on the boundary itself. Unlike tile indices,
+    // vehicle centres can reach GRID while the body is still in view.
+    return Trams.list().filter(t=>t.x>=0&&t.y>=0&&t.x<=GRID&&t.y<=GRID).map(t=>({actor:t,kind:'tram',opacity:1,distance:Math.hypot(t.x-cam.tx,t.y-cam.tz)}))
       .filter(q=>q.distance<reach).sort((a,b)=>a.distance-b.distance).slice(0,28);
   }
 

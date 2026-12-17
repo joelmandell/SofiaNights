@@ -77,6 +77,13 @@ const trafficStart=source.indexOf('function graphTraffic()'),trafficEnd=source.i
 const traffic=source.slice(trafficStart,trafficEnd);
 need(/tramCar\(q\.actor,q\.distance>near,selected\.has\(q\)\)/.test(traffic),'selected imported tram is filtered out');
 const tramListStart=source.indexOf('function visibleTrams()'),tramListEnd=source.indexOf('/* ---------- traffic lights',tramListStart);
+const selectTrams=new Function('Trams','cam','GRID','renderer','tramQueue',
+  source.slice(tramListStart,tramListEnd)+'\nreturn visibleTrams();');
+for(const [x,y] of [[0,48],[48,0],[96,48],[48,96]]){
+  const actor={x,y};
+  const rows=selectTrams({list:()=>[actor,{x:-1,y},{x,y:97}]},{tx:x,tz:y,dist:4},96,true,[]);
+  need(rows.length===1&&rows[0].actor===actor&&rows[0].opacity===1,'tram vanished at turnback '+x+','+y);
+}
 need(/kind:'tram',opacity:1/.test(source.slice(tramListStart,tramListEnd)),'tram actor entered a translucent draw pass');
 need(/const opacity=1;/.test(fs.readFileSync(require('node:path').join(__dirname,'../game/js/render.js'),'utf8').match(/drawNetworkTram\(t\)\s*\{[\s\S]*?\n  \}/)?.[0]||''),'Canvas trams inherit a transient handoff alpha');
 need(/uniform sampler2D uTex; uniform float uNight; uniform float uAlpha;/.test(source)&&/gl_FragColor = vec4\(c\.rgb \* \(1\.0 \+ uNight \* \.3\), uAlpha\)/.test(source),'decal shader does not apply smooth alpha');
