@@ -412,7 +412,9 @@ const SofiaLive = {
     const age=now-vehicle.observedAt;
     if(age>this.MAX_AGE||age< -30000)return null;
     // Tiles are 25 m. Never use an optimistic instantaneous top speed.
-    const speed=Math.min(vehicle.kind==='tram'?6:5,vehicle.speed);
+    if(vehicle.etaSpeed===null)return null;
+    const speed=Math.min(vehicle.kind==='tram'?6:5,vehicle.speed,vehicle.etaSpeed??vehicle.speed);
+    if(!Number.isFinite(speed)||speed<=0)return null;
     const seconds=Math.ceil(WorldScale.toMetres(distance)/speed+Math.max(20,age/1000)+stops*20);
     // Missing provenance or impossible input is unknown, never a fresh ETA.
     return Number.isSafeInteger(seconds)?seconds:null;
@@ -500,7 +502,12 @@ const SofiaLive = {
       const moved=sameJourney&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025;
       const etaBearing=Number.isFinite(row.bearing)?row.bearing:
         moved?bearing:sameJourney?old.row.etaBearing:null;
-      const v={...row,bearing,etaBearing},from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
+      // A slowdown applies immediately. Require a second moving fix to
+      // confirm recovery from a stop or a higher speed on the same trip.
+      // Compare raw observations so an old delay cannot latch indefinitely.
+      const etaSpeed=!sameJourney?row.speed:
+        old.row.stopped||!Number.isFinite(old.row.speed)?null:Math.min(old.row.speed,row.speed);
+      const v={...row,bearing,etaBearing,etaSpeed},from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
       const key=this.serviceKey(v.kind,v.num),handoff=this.handoffs.get(key);
       if(!handoff||handoff.phase==='sim'||handoff.phase==='toSim')this.handoffs.set(key,{phase:'toLive',start:now,trackId:v.id});
       // A display-only street or rail tangent must never veto a valid match.

@@ -8,6 +8,24 @@ const prefix="const window={},document={};\n";
 const fixtureMap="const SOFIA_TRANSIT_ROUTES={A123:{kind:'bus',num:'84'},TB99:{kind:'trolleybus',num:'9'}};\n";
 const timeChecks=`
 // Arrival estimates require a trustworthy observation clock and finite route inputs.
+// A noisy speed spike must not shorten a delayed service's ETA.
+for(const [kind,routeId,num] of [['bus','A123','84'],['tram','TM27','1'],['trolleybus','TB99','9']]){
+ const id=kind+':speed-check',at=now+200000;
+ const fix=(n,speed,tripId='same')=>{
+  const observedAt=at+n*10000;
+  const row={kind,id,routeId,num,lineKnown:true,x:48,y:48,bearing:90,tripId,observedAt,speed,stopped:speed===0};
+  SofiaLive.apply({rows:[row],coverage:new Set([kind]),feedAt:observedAt},observedAt);
+  const v=SofiaLive.sample(SofiaLive.tracks.get(id),observedAt);
+  assert(v.speed===speed,'ETA changed reported speed');
+  return SofiaLive.conservativeEta(4,v,0,observedAt);
+ };
+ assert(fix(0,1)===120,'slow first fix');
+ assert(fix(1,35)===120,'single high speed shortened delayed ETA');
+ assert(fix(2,1)===120,'slowdown ignored');
+ assert(fix(3,5)===120&&fix(4,5)===40,'sustained recovery ignored');
+ assert(fix(5,0)===null&&fix(6,5)===null&&fix(7,5)===40,'unconfirmed departure');
+ assert(fix(8,1)===120&&fix(18,5)===40,'expired speed retained');
+}
 const etaFix={kind:'bus',source:'live',speed:5,observedAt:now};
 const estimate=(d=4,v=etaFix,stops=0,t=now)=>SofiaLive.conservativeEta(d,v,stops,t);
 assert(estimate()===40&&estimate(4,etaFix,2)===80,'valid ETA or dwell budget changed');
