@@ -2237,7 +2237,7 @@ const Drivers = (() => {
     // TM55 follows a curved queue. TM30 and TM34 cross short medians.
     // Once the tram yields, reserve only the remaining drive from the
     // stopped pose against rail traffic. Keep the full road reservation.
-    if((actor.e?.sourceWayId==='566099550'||actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325')&&
+    if((actor.e?.sourceWayId==='566099550'||actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325'||actor.e?.sourceWayId==='672925847')&&
        actor.next&&!actor.parking&&movement?.strips&&actor.id&&
        R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.yieldingTo===actor.id)){
       const dim=VehicleGeometry.size(actor.kind),railPoses=[];
@@ -6147,7 +6147,9 @@ const Drivers = (() => {
         const feeder=northernLink||e?.sourceWayId==='672971956'||e?.sourceWayId==='511717872';
         if(!e||(!median&&(alignment<(feeder ? .82 : .98)||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)))continue;
-        const shared=e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
+        // A trailer at the second Botev signal still occupies the track
+        // on the short connector before the shared southbound lane.
+        const shared=e.sourceWayId==='672925847'||e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
