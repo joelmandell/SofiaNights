@@ -111,6 +111,11 @@ const StreetGeometry = (() => {
   const aleksandrovWays=new Set(['668557312','672974537','22804104','1259179086']);
   const pairedWays=new Set(['609935109','609935111','1259179085','566099549']);
   function carriagewayInset(id,lanes){
+    // The opposing western approaches share a narrow median. Keep
+    // more of the separation on the eastbound side so westbound
+    // trailers can turn past the southbound Botev queue.
+    if(lanes===3&&(id==='141322634'||id==='672999662'))return .04;
+    if(lanes===3&&(id==='258849358'||id==='671910670'||id==='671910669'))return .08;
     if(lanes===3&&id==='668557311')return .14;
     if(lanes===3&&aleksandrovWays.has(id))return .105;
     if(lanes===3&&levskiWays.has(id))return .105;
