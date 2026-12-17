@@ -1100,3 +1100,44 @@ for(const kind of ['sedan','semi','hatch','taxi','police','van']){
  assert(!Drivers.__junctionHeld(c,e.a)&&c.s>2&&tram.s<7.5,kind+' failed to clear');
 }
 `)(assert);
+
+// Calendar seed 42. A van queues ahead of TM55 on a bend. A trailer
+// occupies the short Pencho Slaveykov median across TM30's path.
+for(const median of [false,true])new Function('assert','median',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const prev=edge(median?280653323:589505827),e=edge(median?280653325:511717872),next=edge(median?677152153:505244612);
+const fleet=Trams.__fleet(),tr=fleet.find(t=>t.id===(median?'tram:sim:TM30:0:0':'tram:sim:TM55:0:0'));
+fleet.splice(0,Infinity,tr);
+let best=Infinity;
+for(const d of [-1,1])for(let s=0;s<tr.path.len;s+=.005){
+ const p=Trams.__pointAt(tr.path,s,d);
+ const dist=Math.hypot(p.x-(median?4.97784:24.55601),p.y-(median?92.2723:30.21697));
+ if(p.dy*d*(median?-1:1)>.6&&dist<best){best=dist;tr.s=s;tr.dir=d;}
+}
+assert(best<.01,tr.id+' missing track');
+Object.assign(tr,{s:tr.s-tr.dir*.8,dwell:0,speed:.378,parked:false});
+const c=Drivers.fleet[0];Drivers.fleet.splice(1); Drivers.buses.length=0;
+const kind=median?'semi':'van',body=VehicleGeometry.size(kind).l;
+const line=g.entryStopLine(e,next,body);
+Object.assign(c,{kind,e,next,lane:0,off:g.laneOffset(e,0,kind).off,v:median ? .714 : .597,s:e.len-line,speed:0,
+ prev,prevOff:g.laneOffset(prev,0,kind).off,parking:null,chosen:true,routeEdges:[next],junctions:new Set(),distance:0});
+Drivers.__indexVehicles();
+if(median)assert(Drivers.__claimJunction(c,e.a,body+.22-c.s));
+const R={g:{vt:median?264.9:160.9},networkTrams:[],nearPeds:()=>[]};
+
+const start=tr.s;
+let yielded=false,entered=false;
+for(let i=0;i<250;i++){
+ Trams.update(.05);
+ R.networkTrams=Trams.list();
+ Drivers.update(.05,R);R.g.vt+=.05;
+ const t=R.networkTrams.find(q=>q.id===tr.id);
+ const pose={x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)};
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),'tram',pose,.01),
+   [tr.id,kind,'overlap',i]);
+ if(t.yieldingTo===c.id&&t.clearanceBlocked)yielded=true;
+ if(c.e===next)entered=true;
+}
+assert(yielded&&entered&&tr.dir*(tr.s-start)>2,[tr.id,kind,'failed to yield and clear']);
+`)(assert,median);

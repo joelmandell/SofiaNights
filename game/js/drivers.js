@@ -652,6 +652,16 @@ const Drivers = (() => {
     return 0;
   }
   function entryStopLine(e,next,body){
+    // At a one-way T merge the outgoing boulevard carries the same
+    // through queue as the opposite arm. Keep the side street clear
+    // of the outer lane until its driver owns the merge.
+    if(!e.b.signal&&e.one&&e.lanes===1&&e.len>body*2+.8&&e.b.incoming.length===2&&
+       e.b.out.length===1&&next?.one&&next.lanes>=3){
+      const through=e.b.incoming.find(q=>q!==e);
+      const sine=Math.abs(e.dx*next.dy-e.dy*next.dx);
+      if(through?.one&&through.lanes>=2&&sine>.9&&through.dx*next.dx+through.dy*next.dy>.95)
+        return body+Math.max(StreetGeometry.width(through.road),StreetGeometry.width(next.road))/(2*sine)+GAP;
+    }
     // Leave room for the TM22 cab swinging across the Veslets fork.
     if(e.sourceWayId==='20310063'&&(next?.sourceWayId==='20310203'||next?.sourceWayId==='20310067'))return body+.42;
     // Leave the diagonal coach sweep and the curved Levski queue clear.
@@ -1612,7 +1622,11 @@ const Drivers = (() => {
       // Include only the travel possible after its remaining dwell.
       const rakovski=node.x===38.14&&node.y===55.04&&!coachActor;
       const dwell=tram.stopped?Math.max(0,tram.dwellRemaining||0):0;
-      const lead=movement?.evlogiThrough&&tram.source==='sim'&&tram.clearanceBlocked?0:rakovski&&tram.source==='sim'&&tram.speed>0?
+      // A yielding tram stays behind this reservation until the rear
+      // clears. Still test its current footprint and all other approaches.
+      const held=tram.source==='sim'&&tram.clearanceBlocked&&
+        (movement?.evlogiThrough||movement?.heldFor&&movement.heldFor===tram.yieldingTo);
+      const lead=held?0:rakovski&&tram.source==='sim'&&tram.speed>0?
         Math.min(1.7,tram.speed*Math.max(0,3.5-dwell)):
         movement?.strips&&movement.railApproach&&tram.source==='sim'&&!tram.stopped&&tram.speed>0?
           Math.min(.9,tram.speed*1.75):0;
@@ -2020,6 +2034,24 @@ const Drivers = (() => {
       }
     }
     let movement=vehicleMovement(actor,node,event);
+    // TM55 follows a curved queue and TM30 crosses a short median.
+    // Once the tram yields, reserve only the remaining drive from the
+    // stopped pose against rail traffic. Keep the full road reservation.
+    if((actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325')&&
+       actor.next&&!actor.parking&&movement?.strips&&actor.id&&
+       R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.yieldingTo===actor.id)){
+      const dim=VehicleGeometry.size(actor.kind),railPoses=[];
+      const lane=laneOffset(actor.next,actor.lane,actor.kind);
+      const exit={kind:actor.kind,e:actor.next,prev:actor.e,prevOff:actor.off,lane:lane.idx,off:lane.off};
+      for(const [car,start,end] of [[actor,actor.s,actor.e.len],[exit,0,Math.min(.55,exit.e.len)]]){
+        const n=Math.max(1,Math.ceil((end-start)/.02));
+        for(let i=0;i<=n;i++){
+          const p=place({...car,s:start+(end-start)*i/n});
+          railPoses.push({...p,halfLength:dim.l,halfWidth:dim.w,pad:.072});
+        }
+      }
+      movement={...movement,railTurn:true,railPoses,heldFor:actor.id,bounds:null};
+    }
     // At Pirotska a waiting westbound tram can sit behind the car
     // inside its cached approach. After two cycles protect only the
     // remaining sweep against trams, retaining full road reservations.
@@ -5655,18 +5687,19 @@ const Drivers = (() => {
             }
           }
         }
-        // Both Todor Aleksandrov medians straddle the Botev tracks.
+        // The Pencho Slaveykov and Todor Aleksandrov medians straddle tracks.
         // On the eastbound exit a trailer can still span the far rail
         // until its distance-based junction claim expires.
         const median=(e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
-          e?.sourceWayId==='300225753')&&q.actor.prev&&
+          e?.sourceWayId==='300225753'||e?.sourceWayId==='280653325')&&q.actor.prev&&
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
         // approach. The footprint sweep excludes adjacent traffic.
+        // TM55 also follows a curved approach to the signal.
         // The diagonal Pirotska feeder shares the bend with TM22
         // and TM56. Include their changing heading while following
         // the queue, then test each swept footprint as on straight track.
-        const feeder=e?.sourceWayId==='672971956';
+        const feeder=e?.sourceWayId==='672971956'||e?.sourceWayId==='511717872';
         if(!e||(!median&&(alignment<(feeder ? .82 : .98)||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)))continue;
         const shared=e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));

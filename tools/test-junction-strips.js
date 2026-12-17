@@ -832,3 +832,31 @@ for(const [way,id,x,y] of [['20310203','tram:sim:TM22:1:0',42.4868,19.0302],
  }
 }
 `)(assert);
+
+// A vehicle queuing on the side street must leave every through lane
+// open, including the tail of a trailer crossing the merge (seed 42).
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest();
+for(const id of ['287251036','673203907']){
+ const e=g.edges.find(q=>q.sourceWayId===id);
+ const through=e.b.incoming.find(q=>q!==e),out=e.b.out[0];
+ for(const kind of ['sedan','police','taxi','van','hatch']){
+  const body=VehicleGeometry.size(kind).l,line=g.entryStopLine(e,out,body);
+  assert(line<e.len);
+  const p=Drivers.place({e,next:out,lane:0,off:g.laneOffset(e,0,kind).off,s:e.len-line,kind});
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(let lane=0;lane<through.lanes;lane++)for(const other of ['van','semi','sedan']){
+   if(!g.legalTurn(through,out,other))continue;
+   const prevOff=g.laneOffset(through,lane,other).off,exit=g.laneOffset(out,lane,other);
+   for(let i=-75;i<=75;i++){
+    const s=i/100;
+    if(-s>through.len||s>out.len)continue;
+    const q=Drivers.place(s<0?{e:through,kind:other,lane,off:prevOff,next:out,s:through.len+s}:
+      {e:out,kind:other,lane:exit.idx,off:exit.off,prev:through,prevOff,s});
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,other,q,.04),[id,kind,other,lane,s]);
+   }
+  }
+ }
+}
+`)(assert);
