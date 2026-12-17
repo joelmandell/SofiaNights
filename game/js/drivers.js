@@ -236,6 +236,12 @@ const Drivers = (() => {
           if(e.sourceWayId==='671908754'||e.sourceWayId==='671908752'||e.sourceWayId==='292558505')e.sharedTrack=true;
           e.lanes=1;
         }
+        // At the northern turnback TM32 returns through the inner
+        // lane. Merge into one outer queue before the board edge.
+        if(e.one&&e.sourceWayId==='936872678'){
+          e.railOffset=.26;
+          e.lanes=1;
+        }
         // On the southbound Vitosha exit TM32 occupies the inner
         // lanes. Continue a single queue through
         // the bend, leaving .025 tiles between a semi and the kerb.
@@ -6238,15 +6244,17 @@ const Drivers = (() => {
         if(tramSweepsStrip(R,strip,blocked?12:seconds,null,c.id,true))return Math.max(0,gap);
       }
     }
-    // Westbound at Veslets the entire dogleg is inside the TM20/TM22
-    // sweep. Wait on the straight until the rear can clear the bend.
-    if(e.sourceWayId==='1189693526'&&e.sourceSegment===0&&link&&
+    // Both the TM27 connector and the westbound Veslets bend lie
+    // inside tram turns. Wait on the approach until the rear can clear.
+    const connector=link?.sourceWayId==='946378364';
+    if(link&&(connector||e.sourceWayId==='1189693526'&&e.sourceSegment===0)&&
        R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
-      const dim=VehicleGeometry.size(c.kind),gap=e.len-c.s-dim.l-.18;
+      const dim=VehicleGeometry.size(c.kind);
+      const gap=connector?e.len-c.s-entryStopLine(e,link,dim.l):e.len-c.s-dim.l-.18;
       if(gap>=-1e-6&&gap<.25&&room>gap){
         const p=place({e:link,prev:e,prevOff:c.off,kind:c.kind,s:link.len/2,lane:c.lane,off:laneOffset(link,c.lane,c.kind).off});
-        const strip={x:p.x,y:p.y,ang:p.ang,halfLength:dim.l+link.len/2,halfWidth:dim.w,pad:.06};
-        const seconds=(gap+2*dim.l+link.len+.65)/Math.max(.1,c.v)+.6;
+        const strip={x:p.x,y:p.y,ang:p.ang,halfLength:dim.l+link.len/2,halfWidth:dim.w+(connector ? .05 : 0),pad:.06};
+        const seconds=(connector?gap+2*dim.l+1.6:gap+2*dim.l+link.len+.65)/Math.max(.1,c.v)+.6;
         if(tramSweepsStrip(R,strip,seconds,null,c.id,true))return Math.max(0,gap);
       }
     }
