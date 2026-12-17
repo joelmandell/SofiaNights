@@ -4087,7 +4087,7 @@ const Sofia3D = (() => {
       for(let i=0;i<5;i++){
         const a=spin+i*Math.PI*2/5,half=.13;
         const point=t=>{const q=F.at(u+Math.cos(t)*r*.53,v+side*(w+.003));return [q[0],y+Math.sin(t)*r*.53,q[1]];};
-        tri(center,point(a-half),point(a+half),normal,shade(hub,1.22));
+        tri([center[0],y,center[1]],point(a-half),point(a+half),normal,shade(hub,1.22));
       }
     }
   }
@@ -5196,15 +5196,20 @@ const Sofia3D = (() => {
      green-banded box with a lit window strip, built in the bus's own frame. */
   const BUS_BODY = rgb('#e9e6dc'), BUS_BAND = rgb('#2f7a4f'), BUS_GLASS = rgb('#22303a'), BUS_TYRE = rgb('#1d1d20');
 
+  function busWheelDistance(b){
+    const simulatedBus=typeof b.id==='string'&&b.id.startsWith('sim:');
+    return simulatedBus&&Number.isFinite(b.distance)?b.distance:liveWheelDistance(b);
+  }
+
   function busBody(x, z, ux, uz, b, allowImport=false, opacity=1) {
     const start=out.length,ds=decalV.length;
     const dim=VehicleGeometry.size('bus'),L=dim.l,W=dim.w,lit=sun.night>.3;
     const kind=b.kind==='trolleybus'?'trolleybus':'bus';
     const busProfile=SofiaVehicles.transitProfile(kind,b.id??b.num??b.route??b.trip??'');
     const band=rgb(kind==='trolleybus'?'#2474ac':busProfile.id==='suburban-body'?'#deded6':'#ed821a'),body=band;
-    const simulatedBus=typeof b.id==='string'&&b.id.startsWith('sim:');
+    const travelled=busWheelDistance(b);
     if(allowImport&&importedActor(kind,busProfile.id,x,z,ux,uz,.038,
-      simulatedBus&&Number.isFinite(b.distance)?b.distance:liveWheelDistance(b),b.id??String(b.num??b.route??''))){
+      travelled,b.id??String(b.num??b.route??''))){
       const signalStart=out.length,signalDecalStart=decalV.length,F=carFrame(x,z,ux,uz);
       busSignals(F,L,W,.075,b,lit);
       elevateVehicle(signalStart,signalDecalStart,WorldScale.vehicleHeightFactor('bus'),.038);
@@ -5222,7 +5227,7 @@ const Sofia3D = (() => {
       obox(x,z,ux,uz,L,W,.11,.16,BUS_GLASS);
       obox(x,z,ux,uz,L,W,.16,.205,body);busSignals(F,L,W,.075,b,lit);elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);return;
     }
-    for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'));
+    for(const s of [-1,1])for(const o of [-1,1])tyreMesh(F,s*L*.62,o*W*.90,.077,.039,.018,BUS_TYRE,rgb('#a6adb0'),-travelled/.039);
     obox(x, z, ux, uz, L, W, .045, .085, body);
     obox(x, z, ux, uz, L, W, .085, .108, band);
     /* the glass is the wall, cut into runs that share one width */
