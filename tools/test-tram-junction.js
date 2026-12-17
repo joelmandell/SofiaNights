@@ -1025,6 +1025,7 @@ require('./test-tram-northern-crossing');
 require('./test-short-rail-link');
 require('./test-pirotska-departure');
 require('./test-dondukov-tram-turn');
+require('./test-veslets-bend');
 // Cars waiting between the Botev signals can still span the northbound
 // rail. Replay the TM33 tangent at the observed hatchback and taxi queue.
 new Function('assert',prefix+code+`

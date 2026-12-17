@@ -2517,6 +2517,9 @@ const Drivers = (() => {
     // On Dondukov westbound the mapped centreline clips the opposing
     // TM22 cab. Stay on the right through both segments up to Veslets.
     if(e.sourceWayId==='404864480'||e.sourceWayId==='672141057'||e.sourceWayId==='546580468')return {idx,off:.245};
+    // On the short eastbound Veslets link, the rear of a turning
+    // tram swings across the centreline before the divided road.
+    if(e.sourceWayId==='1228681005'&&e.direction==='reverse')return {idx,off:.24};
     // Continue the right-hand line on both southbound segments
     // from Dondukov past the opposing TM20 and TM22 cabs.
     if(e.sourceWayId==='1189693526'||e.sourceWayId==='671108370'||e.sourceWayId==='671108369')return {idx,off:.23};
@@ -6233,6 +6236,18 @@ const Drivers = (() => {
         const blocked=R.networkTrams.some(t=>!t.stopped&&t.dx*link.dx+t.dy*link.dy<-.8&&
           Math.hypot(t.x-e.b.x,t.y-e.b.y)<3&&(t.x-e.b.x)*link.dx+(t.y-e.b.y)*link.dy>0);
         if(tramSweepsStrip(R,strip,blocked?12:seconds,null,c.id,true))return Math.max(0,gap);
+      }
+    }
+    // Westbound at Veslets the entire dogleg is inside the TM20/TM22
+    // sweep. Wait on the straight until the rear can clear the bend.
+    if(e.sourceWayId==='1189693526'&&e.sourceSegment===0&&link&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const dim=VehicleGeometry.size(c.kind),gap=e.len-c.s-dim.l-.18;
+      if(gap>=-1e-6&&gap<.25&&room>gap){
+        const p=place({e:link,prev:e,prevOff:c.off,kind:c.kind,s:link.len/2,lane:c.lane,off:laneOffset(link,c.lane,c.kind).off});
+        const strip={x:p.x,y:p.y,ang:p.ang,halfLength:dim.l+link.len/2,halfWidth:dim.w,pad:.06};
+        const seconds=(gap+2*dim.l+link.len+.65)/Math.max(.1,c.v)+.6;
+        if(tramSweepsStrip(R,strip,seconds,null,c.id,true))return Math.max(0,gap);
       }
     }
     // Iskar crosses the tram bend at a shallow angle. The approaching
