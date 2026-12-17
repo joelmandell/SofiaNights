@@ -2154,6 +2154,11 @@ const Drivers = (() => {
       p.crossingJunction=null;p.crossingMovement=null;p.crossingSegment=0;p.crossingEmergencyId=null;p.emergencyExit=null;
     }
   }
+  // Both Levski medians can leave the rear of a stopped vehicle on
+  // Dondukov's tracks while it still owns the entry junction.
+  function levskiMedian(e){
+    return e?.sourceWayId==='258888366'||e?.sourceWayId==='546579788';
+  }
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
@@ -2237,7 +2242,7 @@ const Drivers = (() => {
     // TM55 follows a curved queue. TM30 and TM34 cross short medians.
     // Once the tram yields, reserve only the remaining drive from the
     // stopped pose against rail traffic. Keep the full road reservation.
-    if((actor.e?.sourceWayId==='566099550'||actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325'||actor.e?.sourceWayId==='672925847')&&
+    if((levskiMedian(actor.e)||actor.e?.sourceWayId==='566099550'||actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325'||actor.e?.sourceWayId==='672925847')&&
        actor.next&&!actor.parking&&movement?.strips&&actor.id&&
        R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.yieldingTo===actor.id)){
       const dim=VehicleGeometry.size(actor.kind),railPoses=[];
@@ -6134,7 +6139,7 @@ const Drivers = (() => {
         // Serdika, Pencho Slaveykov and Todor Aleksandrov medians straddle tracks.
         // On the eastbound exit a trailer can still span the far rail
         // until its distance-based junction claim expires.
-        const median=(e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
+        const median=(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
           e?.sourceWayId==='300225753'||e?.sourceWayId==='280653325')&&q.actor.prev&&
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
@@ -6163,7 +6168,8 @@ const Drivers = (() => {
         // signal queue on the short Dragan Tsankov median.
         const tsankov=e.sourceWayId==='603512959'&&e.direction==='forward';
         if(!median&&!shared&&!tsankov&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
-        const gap=northernLink ? .75 : dondukov ? .35 : .085;
+        // Allow the rear corner to swing clear on the first step of green.
+        const gap=levskiMedian(e) ? .14 : northernLink ? .75 : dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);
         for(let i=1;i<=steps;i++){
