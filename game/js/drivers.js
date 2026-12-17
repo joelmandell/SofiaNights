@@ -999,6 +999,9 @@ const Drivers = (() => {
       distance+=link.len;
     }
     const corner=link.b;
+    // A trailer cannot stop clear of a van already turning across
+    // the final bend. Wait at the preceding signal.
+    if(c.kind==='semi'&&activeJunction(junctionId(corner))?.actor.kind==='van')return true;
     for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
       const car=q.actor;
       // A trailer spans the coach lane. Reuse the service's own
@@ -1111,6 +1114,19 @@ const Drivers = (() => {
       }
     }
     if(!feeder){
+      // Two trailers fill the terminal approach and block the service
+      // lane behind them. After a missed cycle, request a gap up to
+      // four seconds before green. Trams already inside can leave.
+      if(terminalSignalTurn(e,link)&&c.kind==='semi'&&c.stuck>=SIGNAL_CYCLE&&queuedServiceBehind(c)&&
+         nearbyVehicles(e.b.x,e.b.y,1.7,false).some(q=>q.actor!==c&&q.kind==='semi'&&
+           q.actor.waitReason==='queue'&&q.actor.next===e)&&
+         !railGaps.has(c)&&!c.junctions?.size&&phase(node.signal,link.dx,link.dy,t).red&&
+         phase(node.signal,link.dx,link.dy,t+4).green&&R?.networkTrams?.length){
+        const lane=laneOffset(link,c.lane,c.kind);
+        const m=vehicleMovement({...c,e:link,next:exit,prev:e,prevOff:c.off,off:lane.off,lane:lane.idx,s:0},node);
+        if(m?.terminalSweep)railGaps.set(c,{turns:[{railPoses:m.terminalSweep}],until:clock+10,
+          clearAt:(c.distance||0)+remain+link.len+m.terminalReach});
+      }
       // Enter only on green. At Rakovski a committed car may finish
       // the short link during amber while holding the crossing.
       const arrival=phase(node.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35);
@@ -1198,13 +1214,20 @@ const Drivers = (() => {
        nearbyVehicles(node.x,node.y,1,false).some(q=>q.actor!==c&&q.actor.e===link)){
       c.waitReason='queue';return Math.max(0,line);
     }
+    // Once the trailer passes its signal the van must yield instead.
+    if(terminalSignalTurn(e,link)&&c.kind==='van'&&nearbyVehicles(e.b.x,e.b.y,1.3,false).some(q=>{
+      const arm=q.actor.e;
+      return q.kind==='semi'&&(arm?.sourceWayId==='1510873265'||arm?.sourceWayId==='1510873264'||arm?.sourceWayId==='1510873261');
+    })){
+      c.waitReason='junction';return Math.max(0,line);
+    }
     const movement=vehicleMovement(projected,node);
     if(movement?.terminalSweep&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
       const seconds=(remain+link.len+movement.terminalReach)/c.v+.4;
       const dim=VehicleGeometry.size('tram'),shape={halfLength:dim.l,halfWidth:dim.w,pad:0};
       for(const tram of R.networkTrams){
         if(tram.source!=='sim'||Math.hypot(tram.x-node.x,tram.y-node.y)>3+seconds*tram.speed)continue;
-        const poses=Trams.departureSweep(tram,seconds,true);
+        const poses=c.id&&tram.yieldingTo===c.id&&railGaps.has(c)?[]:Trams.departureSweep(tram,seconds,true);
         poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
         if(poses.some(p=>movement.terminalSweep.some(q=>
           Math.abs(q.x-p.x)<1.25&&Math.abs(q.y-p.y)<1.25&&boxesOverlap(q,q,p,shape)))){
@@ -5762,7 +5785,10 @@ const Drivers = (() => {
         const hits=p=>turns.some(turn=>turn.railPoses.some(q=>boxesOverlap(q,q,p,shape)));
         if(hits(current))continue;
         const steps=Math.ceil(distance/.01);
-        for(let i=1;i<=steps;i++)if(hits(poseAt(distance*i/steps)))return true;
+        for(let i=1;i<=steps;i++)if(hits(poseAt(distance*i/steps))){
+          if(b.e)tram.yieldingTo=b.id;
+          return true;
+        }
         continue;
       }
       if(Math.hypot(current.x-m.coach.x,current.y-m.coach.y)>3||

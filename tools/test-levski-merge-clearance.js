@@ -222,3 +222,30 @@ for(let i=0;i<500;i++){
 }
 assert(yielded&&cleared&&b.s>ev.s+2,'service and trailer must both clear');
 `)(assert);
+// A van and an opposing trailer cannot share the last curved link.
+// Check both orders of arrival, including release after the turn.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom,__yield:yieldAtTerminal,__busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.id===id);
+const e=find('osm:524238720:segment:0:reverse'),link=e.b.out.find(q=>q.sourceWayId==='1510873262');
+const exit=link.b.out[0],kind='van',body=VehicleGeometry.size(kind).l,d=g.entryStopLine(e,link,body);
+const van={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
+ s:e.len-d,v:.6,speed:0,distance:0,stuck:0,junctions:new Set()};
+const start=find('osm:43699756:segment:0:forward'),truck={kind:'semi',e:start,next:start.b.out[0],s:0,v:.65,stuck:0};
+const green=t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).green;
+const t=Array.from({length:64},(_,i)=>i*.25).find(t=>green(t)&&green(t+(d+link.len)/van.v+.35));
+const scene={networkTrams:[],nearPeds:()=>[],g:{vt:t}};
+const enter=()=>Drivers.__shortRoom(van,d,body,t,scene,Infinity,.05);
+const arm=find('osm:1510873265:segment:1:forward');
+const approaching={kind:'semi',e:arm,next:e.twin,s:.03,prev:arm.a.incoming[0],lane:0,
+ off:g.laneOffset(arm,0,'semi').off,prevOff:g.laneOffset(arm.a.incoming[0],0,'semi').off};
+Drivers.__moveIndexedVehicle(approaching,'semi',Drivers.place(approaching));
+assert(enter()<1e-6&&van.waitReason==='junction');
+assert(!Drivers.__junctionHeld(van,link.b));
+Drivers.__indexVehicles();
+assert.equal(enter(),Infinity);
+assert(Drivers.__yield(truck,t));
+Drivers.__releaseJunction(van);
+assert(!Drivers.__yield(truck,t));
+`)(assert);

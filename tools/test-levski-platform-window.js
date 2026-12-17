@@ -101,3 +101,39 @@ tram.dwell=15;R.networkTrams=Trams.list();
 Drivers.update(.05,R);
 assert(c.s>s,'truck failed to use a clear departure window');
 `)(assert);
+// The terminal signal has no room for a second trailer. A missed
+// cycle with a queued service requests a gap for the next green.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom,__busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=Drivers.fleet.length=0;
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:524238720:segment:0:reverse');
+const link=e.b.out.find(q=>q.sourceWayId==='1510873262'),exit=link.b.out[0];
+const kind='semi',body=VehicleGeometry.size(kind).l,remain=g.entryStopLine(e,link,body);
+const c={kind,id:'lead',e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
+ s:e.len-remain,v:.65,speed:0,distance:0,stuck:16,junctions:new Set()};
+Drivers.__indexVehicles();
+const p=Drivers.place(c),bus={id:'follower',waitReason:'queue'};
+const t=Array.from({length:64},(_,i)=>i*.25).find(t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).red&&
+ Drivers.phase(link.b.signal,link.dx,link.dy,t+4).green&&!Drivers.phase(link.b.signal,link.dx,link.dy,t+3).green);
+const pose=s=>({x:50.27367556+.656*s,y:69.1615337+.754*s,ang:Math.atan2(.754,.656)});
+const tram={...pose(-1.5),dx:.656,dy:.754,source:'sim',speed:.402};
+const scene={networkTrams:[tram],nearPeds:()=>[],g:{vt:t}};
+const request=()=>assert(Drivers.__shortRoom(c,remain,body,t,scene,Infinity,.05)<1e-6);
+const approach=()=>{
+ for(let s=-1.5;s<0;s+=.02)
+  if(!Drivers.tramCrossingRoom(pose(s),.02,d=>pose(s+d),tram))return s;
+ return null;
+};
+request();assert.equal(approach(),null);
+Drivers.__moveIndexedVehicle(bus,'bus',{x:p.x-e.dx*1.35,y:p.y-e.dy*1.35,ang:Math.atan2(e.dy,e.dx)});
+c.stuck=15;request();assert.equal(approach(),null);
+c.stuck=16;request();assert.equal(approach(),null,'a lone trailer claimed a gap');
+const second={kind:'semi',next:e,waitReason:'queue'};
+Drivers.__moveIndexedVehicle(second,'semi',{x:p.x-e.dx*.68,y:p.y-e.dy*.68,ang:Math.atan2(e.dy,e.dx)});
+request();assert(approach()!==null);
+assert.equal(tram.yieldingTo,c.id);
+assert.equal(Drivers.tramCrossingRoom(pose(0),.02,d=>pose(d),tram),.02);
+assert(!Drivers.__junctionHeld(c,e.b)&&!Drivers.__junctionHeld(c,link.b));
+Drivers.__tickOfflineBus(.05,scene);
+assert.equal(approach(),null,"removed actor retained a rail gap");
+`)(assert);
