@@ -1039,7 +1039,7 @@ const Drivers = (() => {
   // or scheduled service has time to clear the far light.
   function yieldAtTerminal(c,t){
     if((c.kind!=='semi'&&c.kind!=='van')||c.e.sourceWayId!=='43699756'||
-       c.next?.sourceWayId!=='1510873261'||!(c.v>0)||c.stuck>=2*SIGNAL_CYCLE)return false;
+       c.next?.sourceWayId!=='1510873261'||!(c.v>0))return false;
     let link=c.next,distance=c.e.len-c.s+link.len;
     for(let i=0;i<3;i++){
       if(link.b.out.length!==1)return false;
@@ -1053,9 +1053,10 @@ const Drivers = (() => {
     if(c.kind==='semi'&&(owner?.kind==='van'||owner?.r))return true;
     for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
       const car=q.actor;
-      // A trailer spans the coach lane. Reuse the service's own
-      // departure prediction and bound the courtesy wait to two cycles.
-      if(c.kind==='semi'&&car.r&&car.dir===1&&car.v>0){
+      // A trailer spans the coach lane. Even after two cycles a coach
+      // already waiting for its departure window can still cross first.
+      if(c.kind==='semi'&&car.r&&car.dir===1&&car.v>0&&
+         (c.stuck<2*SIGNAL_CYCLE||car.waitReason==='signal-window')){
         const events=busJunctionEvents(car.r);
         const i=events.findIndex(ev=>ev.node===corner&&ev.s>=car.s&&ev.s-car.s<=1);
         if(i>=0)for(let dt=0;dt<3;dt+=.25)if(closeSignalWindowClear(events,i,car,t+dt))return true;
