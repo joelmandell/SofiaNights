@@ -10,6 +10,8 @@ way IDs and projected geometry, preserving the existing transit snapshot.
 
 The third form restores only the reviewed shared vertices along Pirotska.
 The fourth restores reviewed shared road endpoints, retaining bus geometry.
+Node 119081321 records a crossing on an existing through link without
+changing its route segments or introducing new turn permissions.
 
 The board is 96 tiles of 25 m, anchored on the City Garden (geo.js), so the
 extract only needs to cover the 2.4 km square plus a margin. Geofabrik's
@@ -239,7 +241,25 @@ def merge_junctions(src, dst, endpoints=False, nodes=None):
             11453825143: (1234144805, 22893221),
             11512178739: (1248250644, 1239220395),
         }
-        if nodes is not None:
+        if nodes == [119081321]:
+            # Gurko crosses 6 September inside the short two-way link.
+            # Require the shared source ID on all three ways.
+            node = nodes[0]
+            first, second, middle = 458167915, 80062578, 1315532647
+            for wid in (first, second, middle):
+                if any(current[wid].get(k) != by_id[wid].get(k)
+                       for k in ('r', 'o', 'c', 'l', 'layer', 'tunnel')):
+                    raise ValueError(f'road attributes changed for {wid}')
+            points = by_id[middle]['p']
+            if (by_id[first].get('endNode') != node or by_id[second].get('startNode') != node
+                    or by_id[middle].get('interiorNodes') != [node] or len(points) != 3
+                    or points[1] != current[first]['p'][-1] or points[1] != current[second]['p'][0]
+                    or points[1] != by_id[first]['p'][-1] or points[1] != by_id[second]['p'][0]
+                    or current[middle]['p'] not in (points, points[::2])):
+                raise ValueError(f'Gurko shared vertex changed at {node}')
+            current[middle]['crossing'] = {'node': node, 'incoming': first, 'outgoing': second}
+            reviewed = {}
+        elif nodes is not None:
             selected = set(nodes)
             if not selected or not selected.issubset(reviewed):
                 raise ValueError('Specify reviewed junction node IDs only')
@@ -257,7 +277,8 @@ def merge_junctions(src, dst, endpoints=False, nodes=None):
                     by_id[second]['p'] != current[second]['p'] or points[-1] != current[second]['p'][0]):
                 raise ValueError(f'alignment changed at {node}')
             current[first]['p'] = points
-        label = '   Shared road endpoints (' + ', '.join(map(str, reviewed)) + '): '
+        label = ('   Shared road endpoints (' + ', '.join(map(str, reviewed)) + '): '
+                 if reviewed else '   Shared interior node (119081321): ')
     else:
         reviewed = {584384490: (157740235, 584384491), 584384498: (584384500,)}
         shared = {tuple(p) for way in fresh if not way['r'] for p in way['p']}
@@ -359,6 +380,7 @@ def main():
             ids.reverse()
         roads.append({
             'i': wid, 'startNode': ids[0], 'endNode': ids[-1],
+            **({'interiorNodes': ids[1:-1]} if wid == 1315532647 else {}),
             **({'layer': int(tags['layer'])} if tags.get('layer', '').lstrip('-').isdigit() else {}),
             **({'tunnel': True} if tags.get('tunnel') == 'yes' else {}),
             'n': tags.get('name') or '',

@@ -285,6 +285,27 @@ const Drivers = (() => {
         edges.push(e);
       }
     }
+    // A verified OSM junction can fall inside a simplified through link.
+    // Keep route IDs and turn permissions intact. Both streets reserve
+    // the same box, starting on the long edges before the short link.
+    for(const link of edges){
+      const cross=link.road.crossing;
+      if(!cross)continue;
+      const arm=edges.find(q=>q.sourceWayId===String(cross.incoming)&&
+        q.b.out.some(out=>out.sourceWayId===String(cross.outgoing)));
+      if(!arm||!!arm.road.tunnel!==!!link.road.tunnel||
+          (arm.road.layer||0)!==(link.road.layer||0))continue;
+      const node=arm.b;
+      const dx=node.x-link.a.x,dy=node.y-link.a.y,along=dx*link.dx+dy*link.dy;
+      if(along<=0||along>=link.len||Math.abs(dx*link.dy-dy*link.dx)>.01)continue;
+      arm.crossingBox={node,offset:0};
+      link.crossingStart=along;
+      for(const out of node.out)if(out.sourceWayId===String(cross.outgoing))out.crossingStart=0;
+      for(const out of link.b.out)if(out!==link.twin)out.crossingStart=along-link.len;
+      for(const approach of link.a.incoming){
+        if(approach!==link.twin)approach.crossingBox={node,offset:along,link};
+      }
+    }
     buildSignals();
     refreshJunctions();
     markSharedRailCorridors();
@@ -1094,9 +1115,10 @@ const Drivers = (() => {
     // On both Parensov approaches the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
     const dondukovMerge=e.sourceWayId==='672180402'&&link.sourceWayId==='546580466'&&link.b.x===54.9&&link.b.y===24.52;
-    // This two-way stub is shorter than a hatchback. Keep the queue
+    // These short two-way links leave no safe storage. Keep the queue
     // upstream until the turning vehicle has released the whole stub.
-    const shortFork=e.sourceWayId==='953080942'&&link.sourceWayId==='260618020';
+    const shortFork=e.sourceWayId==='953080942'&&link.sourceWayId==='260618020'||
+      e.sourceWayId==='667945906'&&link.sourceWayId==='1104923027';
     const feeder=(shortFork||dunavEntry(e,link)||dondukovMerge||((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
       (e.sourceWayId==='280465080'&&link.sourceWayId==='1340857571')))&&
       link.b.junction&&!link.b.signal;
@@ -3376,6 +3398,9 @@ const Drivers = (() => {
         }
         if(!l)continue;
       }
+      // Initial placement must not bypass the crossing reservation.
+      if(q.crossingBox&&q.len-pos+q.crossingBox.offset<body+.30||
+         q.crossingStart!=null&&Math.abs(pos-q.crossingStart)<body+.30)continue;
       const x=q.a.x+q.dx*pos-q.dy*l.off,y=q.a.y+q.dy*pos+q.dx*l.off,ang=Math.atan2(q.dy,q.dx);
       // Clipping the road centreline does not clip the offset lane.
       if(x<0||y<0||x>GRID||y>GRID)continue;
@@ -4414,6 +4439,14 @@ const Drivers = (() => {
         const curveRoom=railCurveRoom(c,R,midRailRoom(c,R,room));
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         room=shortLinkRoom(c,remain,body,t,R,room,step);
+        const box=e.crossingBox;
+        if(box&&c.next&&!c.parking&&!box.node.junction&&(!box.link||box.link===c.next)){
+          // Include both lane offsets and the turning body overhang.
+          const reach=remain+box.offset,gap=reach-body-.30;
+          if(gap>=-1e-6&&gap<room&&gap<=c.v*step&&!claimJunction(c,box.node,reach+body+.30)){
+            room=Math.max(0,gap);c.waitReason='junction';
+          }
+        }
         // A left turn from Botev enters the short median on the
         // opposite phase. Its stopping point is on the TM51 bend.
         // Look through the downstream red and the restart from rest.

@@ -92,4 +92,32 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         raise AssertionError('Changed grade was silently accepted')
     assert dst.read_bytes() == once
+    # The crossing on Gurko was simplified out of the original link.
+    node = 119081321
+    source_ways[458167915]['endNode'] = source_ways[80062578]['startNode'] = node
+    middle = source_ways[1315532647]
+    middle['interiorNodes'] = [node]
+    middle['p'] = [middle['p'][0], source_ways[80062578]['p'][0], middle['p'][-1]]
+    previous = json.loads(rows)
+    for way in previous:
+        if way['i'] == 1315532647:
+            way['p'] = middle['p'][::2]
+    dst.write_text(network.read_text(encoding='utf-8').replace(rows, json.dumps(previous)), encoding='utf-8')
+    write_source()
+    merge(src, dst, True, [node])
+    once = dst.read_bytes()
+    data, suffix = once.decode().split('const SOFIA_ROADS = ')[1].split(';\n', 1)
+    assert suffix == tail
+    assert json.loads(data) == [dict(w, crossing={'node': node, 'incoming': 458167915, 'outgoing': 80062578}) if w['i'] == 1315532647 else w for w in previous]
+    merge(src, dst, True, [node])
+    assert dst.read_bytes() == once
+    middle['interiorNodes'] = [node + 1]
+    write_source()
+    try:
+        merge(src, dst, True, [node])
+    except ValueError as exc:
+        assert 'shared vertex' in str(exc)
+    else:
+        raise AssertionError('Gurko must share a source node with September 6th')
+    assert dst.read_bytes() == once
 print('Shared road endpoints, grade validation and transit preservation passed')
