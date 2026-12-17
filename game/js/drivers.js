@@ -2540,6 +2540,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='951274609')return {idx,off:.34};
     // Keep wide vans and trailers clear of the opposing tram overhang past Veslets.
     if(e.sourceWayId==='1189693525'&&(kind==='semi'||kind==='van'))return {idx,off:.34};
+    // Rakovski widens into two northbound lanes. The single approach
+    // needs room for the opposing trolleybus tail at the stop line.
+    if(e.sourceWayId==='953078700'&&e.direction==='forward')return {idx,off:.17};
     // Keep freight to the right of trolleybus 9 through both segments
     // of the Vasil Levski bend, including the final blend at red.
     if(e.sourceWayId==='157725692')return {idx,off:.22};
@@ -2583,6 +2586,10 @@ const Drivers = (() => {
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
   function laneJoin(a,ao,b,bo){
+    // Start the fan into the outgoing lanes beyond the conflict point.
+    // The usual miter fallback would pull cars onto the centreline.
+    if(a.sourceWayId==='953078700'&&b.sourceWayId==='451756746')
+      return {x:-a.dy*ao,y:a.dx*ao};
     // Taper out from the single-lane feeder. Intersecting its nearly
     // parallel offsets would put the join behind the approaching car.
     if(a.sourceWayId==='1223449815'&&b.sourceWayId==='1223449815')
