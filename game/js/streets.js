@@ -420,6 +420,13 @@ const RailGeometry = (() => {
         parts.push({key,e,chain,lengths,i});
       }
     }
+    // Continue the paired Tsankov tracks into the UASG curve. Tapering
+    // each source back to its own vertex here puts returning short
+    // services on the opposing road queue at the stop line.
+    const leads=chains.map((chain,i)=>paired.get(keyOf(i?[37.75,54.75]:[38,54.5])+'|'+keyOf(chain[0])));
+    if(leads.some(r=>!r?.mate))return;
+    const [x,y]=chains[0][0];
+    (leads[1].joins??=[])[1]={x,y,nx:0,ny:0,side:-1};
     const paths=new Map();
     for(const chain of chains){
       const sides=[];
@@ -430,6 +437,10 @@ const RailGeometry = (() => {
           if(i)cum.push(cum[i-1]+Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]));
           pts.push(p);
         }
+        // Preserve the original distance parameter beyond the join,
+        // including the platform and the southern turnback.
+        if(chain===chains[1]&&side===-1)
+          for(let i=0;i<(pts.length-1)/6;i++)pts[i]=bendPoint(chains[0],i/(pts.length-1),side);
         sides.push({pts,cum});
       }
       paths.set(chain,sides);
@@ -1447,7 +1458,7 @@ const RailGeometry = (() => {
         (a[i]-e.a[i])*(1-f)+(b[i]-e.b[i])*f);
     }
     const end=t<.5?0:1,join=!straight&&run.joins?.[end];
-    if(join){
+    if(join&&(join.side==null||join.side===side)){
       const f=Math.min(1,Math.min(t,1-t)/turnoutFraction(run));
       const weight=1-f*f*(3-2*f);
       const p=end?run.e.b:run.e.a,[x,y]=trackPoint(run,t,side,true);

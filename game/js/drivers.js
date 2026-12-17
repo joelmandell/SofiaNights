@@ -2527,6 +2527,9 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // Carry the shared right-hand strip over the Dragan Tsankov stop
+    // line so queued cars clear the opposing UASG tram overhang.
+    if((e.sourceWayId==='20210186'||e.sourceWayId==='603512964')&&e.direction==='reverse')return {idx,off:.245};
     // On Smirnenski the inner part of each shared lane is swept by
     // opposing trams. Keep right through the approach to the UASG taper.
     if(e.sourceWayId==='96399109'||e.sourceWayId==='673693843')return {idx,off:.19};
