@@ -2,6 +2,12 @@
 const assert=require('node:assert/strict');
 const {graph,repeatableIds,stopCoverage,directedAccess,busRoutes}=require('./audit-traffic-network');
 
+// The two service ways share an OSM vertex. Their pavement must join
+// without admitting either way into the motor traffic graph.
+const service=graph.reviewedEndpoints.find(row=>row.nodeId===11366269640);
+assert.deepEqual(service.projectedEnd,service.projectedStart);
+assert.equal(service.gapTiles,0);
+assert.equal(service.sameGraphNode,null);
 assert.equal(repeatableIds.nodes,graph.nodes);
 assert.equal(repeatableIds.edges,graph.directedEdges);
 assert.equal(repeatableIds.buses,busRoutes.runs);

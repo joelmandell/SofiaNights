@@ -28,22 +28,62 @@ pairs = [(276767618, 603512959), (685562224, 1239365075), (1225654671, 122565466
          (1234144805, 22893221), (1248250644, 1239220395)]
 for a, b in pairs:
     ways[a]['p'][-1] = ways[b]['p'][0]
+# Match the independent source extract evidence, not just projected coordinates.
+source_ways = {wid: dict(w) for wid, w in ways.items()}
+for node, (a, b) in zip([125290062, 6304355074, 11366269640, 11453825143, 11512178739], pairs):
+    source_ways[a]['endNode'] = source_ways[b]['startNode'] = node
 with tempfile.TemporaryDirectory() as folder:
     src, dst = Path(folder) / 'new.js', Path(folder) / 'existing.js'
     dst.write_bytes(network.read_bytes())
 
     def write_source():
         src.write_text('Extract replication timestamp: fixture\nconst SOFIA_ROADS = ' +
-                       json.dumps(list(ways.values())) + ';\n', encoding='utf-8')
+                       json.dumps(list(source_ways.values())) + ';\n', encoding='utf-8')
 
     write_source()
+    # A partial import must not move any other junction, even if its
+    # source endpoints have changed since the bundled snapshot.
+    original = json.loads(rows)
+    for way in original:
+        if way['i'] in (276767618, 1248250644):
+            way['p'][-1][0] = round(way['p'][-1][0] - .005, 3)
+    dst.write_text(network.read_text(encoding='utf-8').replace(rows, json.dumps(original)),
+                   encoding='utf-8')
+    merge(src, dst, True, [11512178739])
+    partial = dst.read_bytes()
+    text = partial.decode()
+    assert 'Shared road endpoints (11512178739): fixture' in text
+    data, suffix = text.split('const SOFIA_ROADS = ')[1].split(';\n', 1)
+    assert suffix == tail
+    assert json.loads(data) == [ways[1248250644] if w['i'] == 1248250644 else w for w in original]
+    merge(src, dst, True, [11512178739])
+    assert dst.read_bytes() == partial
+    for invalid in ([], [11512178739, 999]):
+        try:
+            merge(src, dst, True, invalid)
+        except ValueError as exc:
+            assert 'reviewed junction' in str(exc)
+        else:
+            raise AssertionError('Unreviewed junction set accepted')
+        assert dst.read_bytes() == partial
+    dst.write_bytes(network.read_bytes())
     merge(src, dst, True)
     once = dst.read_bytes()
     merge(src, dst, True)
     assert once == dst.read_bytes()
     merged, after = once.decode().split('const SOFIA_ROADS = ')[1].split(';\n', 1)
     assert after == tail and json.loads(merged) == list(ways.values())
-    ways[22893221]['layer'] = 7
+    source_ways[22893221]['startNode'] = 123
+    write_source()
+    try:
+        merge(src, dst, True)
+    except ValueError as exc:
+        assert 'endpoint identity' in str(exc)
+    else:
+        raise AssertionError('Rounded coordinates cannot establish an OSM junction')
+    assert dst.read_bytes() == once
+    source_ways[22893221]['startNode'] = 11453825143
+    source_ways[22893221]['layer'] = 7
     write_source()
     try:
         merge(src, dst, True)

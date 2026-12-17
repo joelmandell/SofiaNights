@@ -3,7 +3,7 @@
     python3 tools/make-roads.py [extract.osm.pbf] [out.js]
     python3 tools/make-roads.py --grades generated.js existing.js
     python3 tools/make-roads.py --roundabouts generated.js existing.js
-    python3 tools/make-roads.py --junctions generated.js existing.js
+    python3 tools/make-roads.py --junctions generated.js existing.js [reviewed-node-id ...]
 
 The second form imports only verified layer and tunnel tags for matching
 way IDs and projected geometry, preserving the existing transit snapshot.
@@ -216,7 +216,7 @@ def merge_metadata(src, dst):
     write_network(dst, roads, bus, stops, provenance)
 
 
-def merge_junctions(src, dst, endpoints=False):
+def merge_junctions(src, dst, endpoints=False, nodes=None):
     """Restore reviewed road endpoints or the Pirotska rings."""
     def read(path):
         with open(path, encoding='utf-8') as fh:
@@ -239,11 +239,18 @@ def merge_junctions(src, dst, endpoints=False):
             11453825143: (1234144805, 22893221),
             11512178739: (1248250644, 1239220395),
         }
+        if nodes is not None:
+            selected = set(nodes)
+            if not selected or not selected.issubset(reviewed):
+                raise ValueError('Specify reviewed junction node IDs only')
+            reviewed = {node: ways for node, ways in reviewed.items() if node in selected}
         for node, (first, second) in reviewed.items():
             for wid in (first, second):
                 old, new = current[wid], by_id[wid]
                 if any(old.get(k) != new.get(k) for k in ('r', 'o', 'c', 'l', 'layer', 'tunnel')):
                     raise ValueError(f'road attributes changed for {wid}')
+            if (by_id[first].get('endNode') != node or by_id[second].get('startNode') != node):
+                raise ValueError(f'OSM endpoint identity missing or changed at {node}')
             points = by_id[first]['p']
             prev = current[first]['p']
             if (points[:-1] != prev[:-1] or math.dist(points[-1], prev[-1]) > .02 or
@@ -286,7 +293,9 @@ def merge_junctions(src, dst, endpoints=False):
 
 def main():
     if sys.argv[1:2] in (['--roundabouts'], ['--junctions']):
-        merge_junctions(sys.argv[2], sys.argv[3], sys.argv[1] == '--junctions')
+        endpoints = sys.argv[1] == '--junctions'
+        nodes = [int(arg) for arg in sys.argv[4:]] if endpoints and len(sys.argv) > 4 else None
+        merge_junctions(sys.argv[2], sys.argv[3], endpoints, nodes)
         return
     if sys.argv[1:2] == ['--metadata']:
         merge_metadata(sys.argv[2], sys.argv[3])
@@ -347,8 +356,9 @@ def main():
                 start = i
         if tags.get('oneway') == '-1':
             pieces.reverse()
+            ids.reverse()
         roads.append({
-            'i': wid,
+            'i': wid, 'startNode': ids[0], 'endNode': ids[-1],
             **({'layer': int(tags['layer'])} if tags.get('layer', '').lstrip('-').isdigit() else {}),
             **({'tunnel': True} if tags.get('tunnel') == 'yes' else {}),
             'n': tags.get('name') or '',

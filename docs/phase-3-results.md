@@ -2803,3 +2803,25 @@ keeps both counts visible. Lane geometry still needs separate review.
 ### Reproducing brief contacts on long routes
 
 Run `node tools/replay-traffic.js 578 8099 --calendar --summary --contacts=all --dense-window=568,578` to inspect the Aksakov approach. The simulation always advances in 50 ms steps. The extra samples cover times strictly after second 568 through second 578 inclusive. The existing once-per-second samples outside that interval remain in the result. Shared sample times count once. Compare totals only between runs with identical sampling options. The summary records the window, while stderr includes the timestamp, actor IDs, route and physical contact flag for each reported pair.
+
+### 17 December 2026 — Selective endpoint recovery
+
+Regenerate the source with the current generator before merging. It retains the first and last OSM node IDs in travel order, including reversed one-way roads. The importer requires both IDs to match the reviewed junction. To reproduce the service-road repair from the 9 December Bulgaria PBF, use the following commands.
+
+```sh
+python tools/make-roads.py bulgaria-261209.osm.pbf /tmp/sofia-generated.js
+python tools/make-roads.py --junctions /tmp/sofia-generated.js game/js/roads.js 11366269640
+```
+
+This changes the last x coordinate of service way 1225654671 from 11.83 to 11.84. It now matches way 1225654668 at (11.84, 30.13). Neither way carries motor traffic. Five 480 s calendar runs sampled once per second produced byte-identical contact traces to a5c469a.
+
+| Candidate junctions | Physical samples | Car/tram | Buses held at least 60 s |
+|---|---:|---:|---:|
+| Service only | 77 | 0 | 0 |
+| 125290062 | 183 | 74 | 8 |
+| 11453825143 | 232 | 93 | 7 |
+| 11512178739 | 161 | 35 | 2 |
+| 6304355074 and service | 105 | 11 | 0 |
+| All five | 313 | 146 | 5 |
+
+The remaining four changes are experimental. In particular, opening the eastern through route allows trailers onto the Smirnenski rail alignment. Connecting Rakovski permits traffic to queue on the short Dondukov approach across TM22. Keep the candidate geometry outside the release until the movements clear their respective tracks.
