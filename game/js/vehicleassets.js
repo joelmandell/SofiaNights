@@ -51,8 +51,18 @@ const SofiaVehicles=(()=>{
    ['multi-section-b',.96,.99,.97,0,1,.107,.64,.04],
    ['contemporary-body',.95,.98,.96,0,1,.106,.64,.05]]
  };
+ // Portal centres, measured in half-lengths from the exported GLB origin.
+ // Available offline before mesh download and verified by test-coach-leaves.
+ const coachDoors={
+  'city-bus':[.80136,-.08462],midibus:[.74140,-.11016],
+  'low-floor-rigid':[.81370,.16914,-.82488],'suburban-body':[.79097,-.08905],
+  'articulated-inspired':[.84297,.14257,-.85239],
+  'city-trolley':[.80136,-.08462],'modern-trolley':[.81076,.17181,-.82212],
+  'articulated-trolley':[.84088,.14446,-.85043]
+ };
  const profiles={};
  for(const [kind,rows] of Object.entries(raw))profiles[kind]=Object.freeze(rows.map(r=>Object.freeze({
+  ...(coachDoors[r[0]]?{doors:Object.freeze(coachDoors[r[0]])}:{}),
   id:r[0],cabin:r[1],taper:r[2],roofWidth:r[3],centre:r[4],height:r[5],belt:r[6],axle:r[7],bevel:r[8]})));
  Object.freeze(profiles);
  const list=kind=>Object.prototype.hasOwnProperty.call(profiles,kind)?profiles[kind]:profiles.sedan;

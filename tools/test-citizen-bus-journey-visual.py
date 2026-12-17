@@ -63,8 +63,14 @@ SETUP = r"""() => {
   // Keep the staged street fixed while SwiftShader captures frames.
   // An unrelated RAF must not advance the rider, repopulate traffic or
   // replace the planned departure between reservation and boarding.
-  if(!R.beginBoarding(rider,pose.x,pose.y,bus))
+  rider.transitLeg='waiting';rider.state='routineWait';
+  const door=Drivers.busDoorPoint(pose,board,bus.kind,0,0,bus);
+  Object.assign(bus,{s:board.s-.001,wait:0,stop:bus.r.stops.indexOf(board)-1,stopProfileSpeed:.1});
+  Drivers.update(.05,R);
+  if(!rider.boarding||rider.boardingVehicle!==bus||Math.hypot(rider.tx-door.x,rider.ty-door.y)>1e-5)
     throw new Error('Safe boarding reservation failed '+JSON.stringify({bus:bus.id,start,pose}));
+  for(let i=0;i<8;i++)Drivers.update(.05,R);
+  if(bus.doorOpen!==1)throw new Error('Coach door did not open');
   R.update=()=>{};
   R.centerOn((start.x+pose.x)/2,(start.y+pose.y)/2);R.zoomTo(2.1,R.w/2,R.h/2,0);
   __sn.UI.open3D(true);Sofia3D.setTarget((start.x+pose.x)/2,(start.y+pose.y)/2);Object.assign(Sofia3D.cam,{ty:.12,dist:2.6,pitch:.93,yaw:Math.PI/4,persp:true});Sofia3D.rebuild();
@@ -75,11 +81,22 @@ SETUP = r"""() => {
 
 ALIGHT = r"""() => {
   const {rider,bus,destination}=window.__citizenBusJourney;
-  bus.s=destination.s;bus.dir=1;bus.bay=1;bus.wait=2;bus.stop=bus.r.stops.indexOf(destination);
+  Object.assign(bus,{s:destination.s-.001,dir:1,bay:1,wait:0,stop:bus.r.stops.indexOf(destination)-1,
+    doorOpen:0,boarders:null,stopProfileSpeed:.1});
   if(!rider.inTransit||!rider.gone||bus.passengers.length!==1||bus.passengers[0]!==rider)
     throw new Error('Passenger identity changed before alighting');
   Drivers.update(0,__sn.renderer);
-  const count=__sn.renderer.networkBusDoors(bus,destination);
+  const before=bus.passengers.length;
+  Drivers.update(.05,__sn.renderer);
+  if(!bus.pendingDoors||!rider.inTransit)throw new Error('Passenger left before opening');
+  for(let i=0;i<10&&bus.pendingDoors;i++){
+    if(!rider.inTransit)throw new Error('Passenger crossed a closed door');
+    Drivers.update(.05,__sn.renderer);
+  }
+  if(bus.doorOpen!==1)throw new Error('Exit door did not open');
+  const count=before-bus.passengers.length;
+  const exit=Drivers.busDoorPoint(Drivers.placeBus(bus),destination,bus.kind,1,.145,bus);
+  if(Math.hypot(rider.x-exit.x,rider.y-exit.y)>1e-5)throw new Error('Alighting missed door');
   // Follow the same passenger off the vehicle using the reserved
   // production path. Capture the street side of the door.
   const x=rider.x,y=rider.y,coach=Drivers.placeBus(bus);

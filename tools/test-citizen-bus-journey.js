@@ -86,6 +86,7 @@ if(blockedExit){
   R.networkBusDoors=(vehicle,stop)=>{
     if(stop===destination){
       assert(!vehicle.retired&&vehicle.passengers.includes(rider),'lost rider at clipped terminal');
+      assert(vehicle.doorOpen===1,'terminal alighting attempted through closed doors');
       if(++attempts===1){firstAttempt=rideSteps;return 0;}
       assert(rideSteps>firstAttempt&&vehicle.s===destination.s,'bus moved before exit retry');
     }

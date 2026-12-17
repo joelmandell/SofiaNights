@@ -5277,11 +5277,16 @@ const Drivers = (() => {
   }
 
   // Measure door positions in the coach frame, including at angled stops.
-  function busDoorPoint(p,stop,kind,slot=0,clearance=0){
+  function busDoorLayout(bus){
+    if(!bus?.id||typeof SofiaVehicles==='undefined')return null;
+    return SofiaVehicles.transitProfile(bus.kind,bus.id).doors;
+  }
+  function busDoorPoint(p,stop,kind,slot=0,clearance=0,bus=null){
     const angle=p.ang??0,dx=Math.cos(angle),dy=Math.sin(angle);
     const side=stop&&(stop.y-p.y)*dx-(stop.x-p.x)*dy<0?-1:1;
     const body=VehicleGeometry.size(kind);
-    const along=(1-slot)*body.l*.65,across=side*(body.w+clearance);
+    const doors=busDoorLayout(bus);
+    const along=(doors?.[slot]??(1-slot)*.65)*body.l,across=side*(body.w+clearance);
     return {x:p.x+dx*along-dy*across,y:p.y+dy*along+dx*across};
   }
   function closeBoardingWindow(b,stop,R){
@@ -5298,13 +5303,13 @@ const Drivers = (() => {
     const stop=Number.isInteger(b.stop)?b.r?.stops?.[b.stop]:null;
     if(stop&&R.networkBusDoors)R.networkBusDoors(b,stop);
     if(b.finishing){closeBoardingWindow(b,stop,R);b.boarders=null;return 0;}
-    const boarders=[];
+    const boarders=[],doorCount=busDoorLayout(b)?.length??3;
     // Alighting frees seats first. Reserve each remaining seat as its
     // passenger starts walking, before the next candidate is checked.
     let seats=MAX_CITIZEN_BUS_PASSENGERS-(b.passengers?.length||0);
     // Give planned journeys the first opportunity to reserve a door.
-    for(let pass=0;pass<2&&boarders.length<3;pass++)for(const q of R.peds){
-      if(boarders.length>=3)break;
+    for(let pass=0;pass<2&&boarders.length<doorCount;pass++)for(const q of R.peds){
+      if(boarders.length>=doorCount)break;
       if(q.boarding||q.gone||q.state==='dormant'||q.off>0)continue;
       const resident=q.citizenSlot!==undefined;
       if(resident!==(pass===0))continue;
@@ -5319,7 +5324,7 @@ const Drivers = (() => {
         if(!resident||q.stationTrip?.phase!=='platform'||!R.beginPlatformBoarding?.(q,b,p))continue;
       }else{
         if(q.state==='inside'||q.stationTrip||Math.hypot(q.x-p.x,q.y-p.y)>2.4)continue;
-        const {x,y}=busDoorPoint(p,stop,b.kind,boarders.length);
+        const {x,y}=busDoorPoint(p,stop,b.kind,boarders.length,0,b);
         if(R.beginBoarding){if(R.beginBoarding(q,x,y,b)===false)continue;}
         else {q.boarding=true;q.boardT=0;q.tx=x;q.ty=y;}
       }
@@ -6724,10 +6729,23 @@ const Drivers = (() => {
            for a fixed guess. The four-second walk timeout still releases a
            passenger who cannot reach the door. */
         const still=(b.boarders||[]).some(q=>q.boarding&&!q.gone&&(q.state!=='inside'||q.stationTrip?.phase==='door'));
+        // Occupied coaches wait for the leaves before transferring riders.
+        // Alight first so the same stop can reuse the released seats.
+        if(b.pendingDoors){
+          b.doorOpen=Math.min(1,priorOpen+dt/.35);
+          if(b.doorOpen<1)continue;
+          const pending=b.pendingDoors;
+          b.pendingDoors=null;
+          if(!covered&&pending===b.r.stops[b.stop]&&Math.abs(pending.s-b.s)<1e-6){
+            const n=busDoors(b,placeBus(b),R);
+            b.wait=n>0?Math.min(9,3.2+n*1.4):.7;
+          }else {b.wait=0;b.doorOpen=0;}
+          continue;
+        }
         if(b.boarders&&!still){b.wait=0;b.boarders=null;if(!covered)b.doorOpen=priorOpen;}
         else b.wait=Math.max(0,b.wait-dt);
         if(!covered&&b.wait>0&&Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6){
-          const stroke=b.boarders?.length ? .35 : EMPTY_STOP_SECONDS*.4;
+          const stroke=b.boarders?.length||b.passengerStop ? .35 : EMPTY_STOP_SECONDS*.4;
           b.doorOpen=Math.min(1,priorOpen+dt/stroke,b.wait/stroke);
         }
         if(b.wait===0){
@@ -6743,7 +6761,7 @@ const Drivers = (() => {
         b.waitReason='alighting';b.stopProfileSpeed=0;b.braking=true;
         if(!covered)b.doorOpen=Math.min(1,priorOpen+dt/.35);
         b.exitRetry=(b.exitRetry||0)-dt;
-        if(b.exitRetry<=0){
+        if(b.exitRetry<=0&&b.doorOpen===1){
           R?.networkBusDoors?.(b,lastPlatform);
           b.exitRetry=b.passengers.length ? .5 : 0;
         }
@@ -6851,10 +6869,12 @@ const Drivers = (() => {
         b.stop=stop;
         const atDoor=placeBus(b);
         if(covered)closeBoardingWindow(b,b.r.stops[stop],R);
-        const n=covered?0:busDoors(b,atDoor,R);
+        b.passengerStop=!covered&&!!b.passengers?.length;
+        b.pendingDoors=b.passengerStop?b.r.stops[stop]:null;
+        const n=covered||b.pendingDoors?0:busDoors(b,atDoor,R);
         /* Allow enough time for the walk to the door; the boarders themselves
            release the bus earlier once they are aboard. */
-        b.wait=n>0?Math.min(9,3.2+n*1.4):EMPTY_STOP_SECONDS;
+        b.wait=b.pendingDoors?1.05:n>0?Math.min(9,3.2+n*1.4):EMPTY_STOP_SECONDS;
       }
       // When the platform coincides with the terminus, finish its door
       // event before deciding whether the vehicle can leave service.

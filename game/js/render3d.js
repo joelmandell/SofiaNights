@@ -5284,7 +5284,7 @@ const Sofia3D = (() => {
         panel(-.46,.46,.046,.054,trim);
         for(const u of [-.51,-.26,.26,.51])panel(u-.009,u+.009,.108,.158,trim);
         for(const u of [-.93,-.42,.42,.93])panel(u-.021,u+.021,.06,.067,rgb('#ffad32'),lit?.65:0);
-        if(side>0)for(const u of [-.84,.29,.84]){
+        if(side>0)for(const u of busProfile.doors){
           carBox(F,(u-.098)*L,(u+.098)*L,W+.0035,W+.005,.046,.158,trim);
           for(const d of [-1,1]){
             const m=u+d*(.046+.083*(b.doorOpen||0));

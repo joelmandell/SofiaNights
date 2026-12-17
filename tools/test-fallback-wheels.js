@@ -33,7 +33,7 @@ assert.deepEqual(draw({id:'live:bus',source:'live',distance:99}),still);
 // Exercise the actual fallback draw path and compare all four hub phases.
 const drawBus=new Function('b',`
 const spins=[],out=[],decalV=[],sun={night:0},cam={tx:0,tz:0,dist:1};
-const VehicleGeometry={size:()=>({l:.34,w:.09})},SofiaVehicles={transitProfile:()=>({id:'local'})};
+const VehicleGeometry={size:()=>({l:.34,w:.09})},SofiaVehicles={transitProfile:()=>({id:'local',doors:[.8,-.08]})};
 const WorldScale={vehicleHeightFactor:()=>1},BUS_GLASS=[],BUS_TYRE=[];
 const shade=c=>c,carBox=()=>{},rgb=()=>[],obox=()=>{},vehicleRing=()=>[],vehicleSkin=()=>{},vehicleCap=()=>{},
   quad=()=>{},busSignals=()=>{},elevateVehicle=()=>{},decalCell=()=>-1;

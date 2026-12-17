@@ -703,7 +703,9 @@ class Renderer {
         // between frames. Check it before completing the boarding event.
         const bus=p.boardingVehicle;
         if(bus&&(bus.retired||bus.wait<=0||!Drivers.visibleBuses.some(v=>v.id===bus.id)))this.cancelBoarding(p);
-        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.1){
+        // A rider already at the kerb must wait for the sliding leaves.
+        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.1&&
+           (!bus||bus.doorOpen===undefined||bus.doorOpen>=.95)){
           this.completeBoarding(p);continue;
         }
         if(p.boarding){
@@ -2365,7 +2367,7 @@ class Renderer {
   networkBusDoors(bus,stop){
     if(!bus?.passengers?.length||!stop)return 0;
     const pose=Drivers.placeBus(bus);
-    const door=Drivers.busDoorPoint(pose,stop,bus.kind,1,.145);
+    const door=Drivers.busDoorPoint(pose,stop,bus.kind,1,.145,bus);
     let count=0;
     for(let i=bus.passengers.length-1;i>=0;i--){
       const rider=bus.passengers[i],plan=rider.transitPlan;if(!plan||plan.vehicleId!==bus.id)continue;

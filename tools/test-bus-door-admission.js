@@ -41,3 +41,32 @@ for(const kind of ['bus','trolleybus'])for(const side of [-1,1])for(let i=0;i<16
 }
 `)(require('node:assert/strict'));
 console.log('Bus door admission and rotated coach geometry passed');
+
+// Exercise the same stable vehicle profile lookup used by WebGL even when
+// the GLB has not been downloaded yet.
+const profiles=require('node:fs').readFileSync(require.resolve('../game/js/vehicleassets.js'),'utf8');
+new Function('assert',prefix+source+'\n'+profiles+`
+for(const kind of ['bus','trolleybus']){
+ const seen=new Set();
+ for(let i=0;i<200&&seen.size<SofiaVehicles.profiles[kind].length;i++){
+  const id='sim:'+kind+':'+i,profile=SofiaVehicles.transitProfile(kind,id);
+  if(seen.has(profile.id))continue;
+  seen.add(profile.id);
+  for(let turn=0;turn<16;turn++){
+   const ang=turn*Math.PI/8,dx=Math.cos(ang),dy=Math.sin(ang);
+   const p={x:10,y:15,ang},stop={x:p.x-dy,y:p.y+dx,s:8};
+   const bus={id,kind,stop:0,r:{stops:[stop]}};
+   const R={peds:Array.from({length:4},()=>({x:stop.x,y:stop.y}))};
+   assert.equal(Drivers.__busDoors(bus,p,R),profile.doors.length);
+   for(const [j,q] of bus.boarders.entries()){
+    const x=q.tx-p.x,y=q.ty-p.y,body=VehicleGeometry.size(kind);
+    assert(Math.abs(x*dx+y*dy-profile.doors[j]*body.l)<1e-8);
+    assert(Math.abs(y*dx-x*dy-body.w)<1e-8);
+   }
+   const exit=Drivers.busDoorPoint(p,stop,kind,1,.145,bus);
+   assert(Math.abs((exit.x-p.x)*dx+(exit.y-p.y)*dy-profile.doors[1]*VehicleGeometry.size(kind).l)<1e-8);
+  }
+ }
+ assert.equal(seen.size,SofiaVehicles.profiles[kind].length);
+}
+`)(require('node:assert/strict'));
