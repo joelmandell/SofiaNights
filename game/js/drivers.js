@@ -5497,8 +5497,9 @@ const Drivers = (() => {
     // of trolleybus 3 at the diagonal crossing.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)
       e.setback=Math.max(e.setback||0,.30);
-    // The rear of 604 turns across the diagonal trolleybus stop line.
-    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx>.68&&e.dy>.65)
+    // The rear of 604 and the return of 94 sweep across the diagonal
+    // stop line, including the steeper southeast approach used by 84.
+    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx>.65&&e.dy>.65)
       e.setback=Math.max(e.setback||0,.44);
     // Northbound coaches face the same trailer sweep at the next light.
     for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dy<-.8)

@@ -18,6 +18,13 @@ const old94=pose(route94,4.315350189657641),old280=pose(route280,17.408856642352
 const overlaps=(p,q,kind='bus',pad=.025)=>VehicleGeometry.vehicleFootprintsOverlap('bus',p,kind,q,pad);
 // The front corner of line 11 used to overlap the turning rear of 604.
 const diagonalLight=r=>Drivers.__busJunctionEvents(r).find(e=>e.node.x===78.2&&e.node.y===58.25);
+// The steeper approach used by 84 also crosses the returning 94.
+const route84=routes.find(r=>r.id==='84:shape:3bghum'),light84=diagonalLight(route84);
+const held84=pose(route84,line(light84)),old84=pose(route84,11.252710637111399);
+assert(overlaps(pose(route94,5.767654092376195),old84,'bus',0));
+assert(VehicleGeometry.roadClear('bus',held84.x,held84.y,held84.ang));
+for(let i=4800;i<=7100;i+=2)
+ assert(!overlaps(pose(route94,i*.001),held84,'bus',.02),'84 waits inside returning 94 at '+i);
 const west=routes.find(r=>r.id==='604:shape:13v2x6c'),turn=diagonalLight(west);
 const crossing604=Array.from({length:641},(_,i)=>pose(west,turn.s+(i-320)*.005));
 let checked11=false;
