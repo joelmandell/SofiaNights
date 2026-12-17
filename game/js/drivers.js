@@ -6543,7 +6543,7 @@ const Drivers = (() => {
     const body=VehicleGeometry.size(b.kind);
     // Allow for the cab swinging across the second track after
     // departure. Include remaining platform dwell in the prediction.
-    const seconds=(2*body.l+2*VehicleGeometry.size('tram').w+.4)/b.v+1.2;
+    const seconds=(2*body.l+2*VehicleGeometry.size('tram').w+.4)/b.v+1.6;
     const next=placeBus({...b,s:b.s+b.dir*distance});
     for(const t of R.networkTrams){
       if(t.source!=='sim'||Math.hypot(current.x-t.x,current.y-t.y)>1.25+t.speed*seconds)continue;
