@@ -2194,6 +2194,11 @@ const Drivers = (() => {
         }
       }
     }
+    // Do not commit the first box if the outgoing vehicle on the median
+    // still needs to claim the second. Its tail occupies our exit.
+    if(actor.e?.sourceWayId==='280653323'&&actor.next?.sourceWayId==='1050186713'&&
+       nearbyVehicles(node.x,node.y,1,false).some(q=>q.actor.e?.sourceWayId==='280653325'&&
+         q.actor.next?.sourceWayId==='23129354'&&!q.actor.junctions?.has(junctionId(q.actor.e.b))))return false;
     let movement=vehicleMovement(actor,node,event);
     // At Pirotska a westbound car can stop across the rails between
     // the two lights. While the exit is closed, allow one crossover
