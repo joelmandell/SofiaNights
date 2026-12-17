@@ -776,6 +776,15 @@ const Trams = (() => {
     }
     return cells;
   }
+  // Keep the limiting tram separate from road priority (yieldingTo).
+  // Break equal gaps by stable ID so the diagnostic survives fleet reorder.
+  function limitFollowing(tr,leader,travel,gap){
+    const room=Math.max(0,gap);
+    if(room<travel||room===travel&&tr.queueLeader&&leader.id<tr.queueLeader)
+      tr.queueLeader=leader.id;
+    return Math.min(travel,room);
+  }
+
   function followingRoom(tr,p,cells,travel){
     const dx=p.dx*tr.dir,dy=p.dy*tr.dir,size=VehicleGeometry.size('tram');
     const bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
@@ -798,13 +807,13 @@ const Trams = (() => {
           const d=terminalDistance(tr),other=terminalDistance(q.tr);
           if(tr.path.northTurn!==q.tr.path.northTurn&&d<8.5&&other>TURNOUT_WEST&&
              (d>other||d===other&&tr.id>q.tr.id))
-            travel=Math.min(travel,Math.max(0,d-other-1.55));
+            travel=limitFollowing(tr,q.tr,travel,d-other-1.55);
         }
         const dot=q.dx*dx+q.dy*dy;
         if(dot<.45)continue;
         const x=q.x-p.x,y=q.y-p.y,along=x*dx+y*dy;
         if(crossing&&dot>.98&&along>0&&along<approach+1.45+2*size.l+.06&&
-           Math.abs(x*dy-y*dx)<2*size.w)travel=Math.min(travel,Math.max(0,staging));
+           Math.abs(x*dy-y*dx)<2*size.w)travel=limitFollowing(tr,q.tr,travel,staging);
         // Both cars must agree on their order even where two source
         // tracks merge at an angle. Project onto their shared tangent.
         const order=x*(dx+q.dx)+y*(dy+q.dy);
@@ -815,10 +824,10 @@ const Trams = (() => {
           const norm=Math.sqrt(2+2*dot);
           const across=Math.abs(x*(dy+q.dy)-y*(dx+q.dx))/norm;
           if(across>=2*size.w)continue;
-          travel=Math.min(travel,Math.max(0,order/norm-2*Math.hypot(size.l,size.w)-.06));
+          travel=limitFollowing(tr,q.tr,travel,order/norm-2*Math.hypot(size.l,size.w)-.06);
           continue;
         }
-        travel=Math.min(travel,Math.max(0,along-2*size.l-.06));
+        travel=limitFollowing(tr,q.tr,travel,along-2*size.l-.06);
       }
     }
     return travel;
@@ -859,7 +868,7 @@ const Trams = (() => {
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
-    tr.clearanceBlocked=false;tr.clearanceReason=null;tr.junctionOwner=null;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
+    tr.clearanceBlocked=false;tr.clearanceReason=null;tr.junctionOwner=null;tr.queueLeader=null;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
     const dirBefore=tr.dir||1;
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
@@ -985,6 +994,7 @@ const Trams = (() => {
         // source selector already guarantees one representation per departure;
         // alpha fades made the same physical tram appear to flicker.
         source: 'sim',handoffOpacity:1,
+        queueLeader:tr.clearanceReason==='rail-queue'?tr.queueLeader:null,
         junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom
       };
       if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);

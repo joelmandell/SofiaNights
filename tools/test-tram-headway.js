@@ -102,9 +102,16 @@ for(const reverse of [false,true]){
  }
  assert(follower.clearanceBlocked);
  assert.equal(follower.clearanceReason,'rail-queue');
+ const queued=Trams.list().find(t=>t.id===follower.id);
+ assert.equal(queued.queueLeader,leader.id);
+ assert.equal(queued.junctionOwner,null);
+ assert(!queued.yieldingTo);
  const before=follower.s;
  for(let i=0;i<80;i++)Trams.update(.05);
  assert((follower.s-before)*follower.dir>1,'queue did not restart');
+ leader.s+=leader.dir*2;
+ Trams.update(.05);
+ assert.equal(Trams.list().find(t=>t.id===follower.id).queueLeader,null);
 }
 reset(false);
 Trams.setLive([{num:leader.route.num,x:36,y:10,dx:1,dy:0}]);
