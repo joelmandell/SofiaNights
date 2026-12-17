@@ -836,6 +836,24 @@ const Trams = (() => {
              (d>other||d===other&&tr.id>q.tr.id))
             travel=limitFollowing(tr,q.tr,travel,d-other-1.55);
         }
+        // At the UASG hairpin a leading cab can face across the
+        // following cab. Measure progress along the common track.
+        const u=tr.path.uasg,v=q.tr.path.uasg;
+        if(u&&v&&!u.short&&!v.short&&tr.dir*u.sign===q.tr.dir*v.sign){
+          const at=(tr.s-u.origin)*u.sign,other=(q.tr.s-v.origin)*v.sign;
+          if(at> -6.5&&at< -2.5&&other> -6.5&&other< -2.5){
+            const gap=(other-at)*tr.dir*u.sign;
+            if(gap>0||gap===0&&tr.id>q.tr.id)
+              travel=limitFollowing(tr,q.tr,travel,gap-1.55);
+          }
+        }
+        // Southbound branches converge before sharing the median.
+        const a=tr.path.western,b=q.tr.path.western;
+        if(a&&b&&a.low!==b.low&&!a.exclusive&&!b.exclusive&&tr.dir===a.sign&&q.tr.dir===b.sign){
+          const at=(tr.s-a.origin)*a.sign,other=(q.tr.s-b.origin)*b.sign;
+          if(at> -3&&at<.5&&(other>at||other===at&&tr.id>q.tr.id))
+            travel=limitFollowing(tr,q.tr,travel,other-at-1.6);
+        }
         const dot=q.dx*dx+q.dy*dy;
         if(dot<.45)continue;
         const x=q.x-p.x,y=q.y-p.y,along=x*dx+y*dy;
