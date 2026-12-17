@@ -5793,7 +5793,13 @@ const Drivers = (() => {
       const turning=along>0&&cross<width+.015&&dy*ux-dx*uy<0&&
         car.e?.b.junction&&car.next&&(car.waitReason==='junction'||car.waitReason==='crossing')&&
         car.e.dx*car.next.dy-car.e.dy*car.next.dx>.35;
-      if(along>0&&along<1.6&&(cross<width||turning)){
+      // Trolleybus 11 runs alongside the southbound feeder before
+      // the truck lane bends across its cab. Allow for the trailer
+      // before it swings into the common strip.
+      const merging=car.kind==='semi'&&
+        (car.e?.sourceWayId==='676214282'||car.next?.sourceWayId==='676214282')&&
+        cross<width+.22;
+      if(along>0&&along<1.6&&(cross<width||turning||merging)){
         const room=Math.max(0,along-gapFor('bus',q.kind));
         distance=Math.min(distance,room);
       }
@@ -6347,7 +6353,11 @@ const Drivers = (() => {
     }
     // The TM58 rear swings across the northbound stop line at Botev.
     // Stage before the bend when a westbound tram can reach the fork.
+    // From the western median, staging here leaves the tail on the
+    // tracks. Finish the reserved merge so tramCrossingRoom can hold
+    // the approaching cab at the protected northbound stop line.
     if(e.sourceWayId==='904431778'&&e.b.signal&&link?.sourceWayId==='287247457'&&
+       !(c.prev?.sourceWayId==='630209977'&&activeJunction(junctionId(e.a))?.actor===c)&&
        R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
       const dim=VehicleGeometry.size(c.kind);
       const gap=e.len-c.s-Math.min(dim.l+.31,e.len-.025);
