@@ -91,3 +91,23 @@ assert(!b.clearanceBlocked);
 assert.equal(b.blockedSeconds,0);
 assert(!sample().some(q=>q.id===b.id));
 `)(assert);
+
+// A queued tram can be waiting indirectly on a different junction.
+// Use IDs for traversal even when two consecutive services share a line.
+new Function('assert',prefix+code+`
+const tram=(id,num,seconds,extra)=>Object.freeze({source:'sim',id,num,
+  blockedSeconds:seconds,clearanceBlocked:seconds>0,...extra});
+const a=tram('a','13',24,{queueLeader:'b',clearanceReason:'rail-queue'});
+const b=tram('b','13',19,{junctionOwner:'c',clearanceReason:'rail-junction'});
+const c=tram('c','8',0,{stopped:true,queueLeader:'a'});
+const waits=list=>Drivers.trafficDiagnostics(list).railWaits;
+const rows=waits([c,b,a]);
+assert.equal(rows.length,2);
+assert.deepEqual(rows[0].chain,[{id:'b',num:'13'},{id:'c',num:'8'}]);
+assert.equal(rows[0].cycle,false);
+assert.deepEqual(waits([a,b,c]),rows);
+assert.deepEqual(waits([a,b,{...c,source:'live'}])[0].chain,[{id:'b',num:'13'}]);
+const circular=waits([a,b,tram('c','8',5,{queueLeader:'a'})]);
+assert(circular.every(row=>row.cycle&&row.chain.length===2));
+assert.deepEqual(waits([a,b,c]),rows);
+`)(assert);
