@@ -62,3 +62,34 @@ for(let i=0;i<100;i++){
 }
 assert(c.e===next&&b.e===next&&c.s>b.s);
 `)(assert);
+
+// TM27 must wait behind the Praga queue without blocking its turn on green.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Trams.fit(0,GRID);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='672354312'&&e.sourceSegment===1),next=e.b.out.find(q=>q.sourceWayId==='81104257');
+const kind='van',lane=0,s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+const tram=Trams.__fleet().find(t=>t.id==='tram:sim:TM27:0:0');
+let at,min=Infinity;
+for(let d=0;d<tram.path.len;d+=.005){
+ const p=Trams.__pointAt(tram.path,d,-1),dist=Math.hypot(p.x-2.09312,p.y-62.36757);
+ if(dist<min){min=dist;at=d;}
+}
+assert(min<.01);
+const c=Drivers.fleet[0];
+Drivers.__pauseAdmission();Drivers.buses.length=0;Drivers.fleet.splice(1);
+Trams.__fleet().splice(0,Infinity,tram);
+Object.assign(tram,{s:at+1.4,dir:-1,dwell:0,speed:.378,parked:false});
+Object.assign(c,{kind,e,next,s,chosen:true,prev:null,v:.66957,speed:0,lane,off:g.laneOffset(e,lane,kind).off,
+ distance:0,stuck:0,junctions:new Set(),routeEdges:[next],parking:null});
+Drivers.__indexVehicles();
+let waited=false,cleared=false;
+for(let i=0;i<300;i++){
+ Trams.update(.05);
+ const t=Trams.list()[0];
+ Drivers.update(.05,{g:{vt:392.3+i*.05},nearPeds:()=>[],networkTrams:[t]});
+ if(t.yieldingTo===c.id)waited=true;
+ if(c.e===next)cleared=true;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),'tram',{...t,ang:Math.atan2(t.dy,t.dx)}),'TM27 contact '+i);
+}
+assert(waited&&cleared&&tram.s<at-1);
+`)(assert);

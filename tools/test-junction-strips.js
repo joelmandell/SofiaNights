@@ -965,3 +965,55 @@ for(const a of g.edges)for(const b of a.b.out){
 console.log('Fitted curves checked',turns);
 assert(turns>=200,"lost coverage of fitted lane and vehicle combinations");
 `)(assert);
+
+// Sweep all legal movements past the oblique feeder queues, then replay
+// the taxi and van arriving together at 35 seconds in seed 42.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest(),a=g.edges.find(e=>e.sourceWayId==='497764376'&&e.b.x===38.62);
+const kinds=['semi','van','sedan','police','hatch','taxi'];
+const arms=a.b.incoming;
+for(const arm of arms){
+ for(const kind of kinds)for(let lane=0;lane<arm.lanes;lane++)for(const next of a.b.out){
+  if(!g.allowed(arm,kind)||!g.legalTurn(arm,next,kind))continue;
+  const off=g.laneOffset(arm,lane,kind).off,target=g.laneOffset(next,lane,kind);
+  for(const queue of arms){
+   if(queue===arm||arm!==a&&queue!==a)continue;
+   for(const k of kinds)for(let l=0;l<queue.lanes;l++){
+    if(!g.allowed(queue,k))continue;
+    const dest=a.b.out.find(e=>g.legalTurn(queue,e,k));
+    if(!dest)continue;
+    const dim=VehicleGeometry.size(k);
+    const line=g.entryStopLine(queue,dest,dim.l);
+    const q=Drivers.place({kind:k,e:queue,next:dest,lane:l,off:g.laneOffset(queue,l,k).off,s:queue.len-line});
+    assert(VehicleGeometry.roadClear(k,q.x,q.y,q.ang));
+    for(let i=-110;i<=110;i++){
+     const p=Drivers.place(i<0?{kind,e:arm,next,lane,off,s:arm.len+i/100}:
+      {kind,e:next,prev:arm,prevOff:off,lane:target.idx,off:target.off,s:i/100});
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.025),arm.id+' hits '+queue.id);
+    }
+   }
+  }
+ }
+}
+`)(assert);
+
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest();
+const e=g.edges.find(q=>q.sourceWayId==='497764376'&&q.b.x===38.62);
+const main=e.b.incoming.find(q=>q.sourceWayId==='375682041');
+const next=e.b.out.find(q=>q.sourceWayId==='951531197');
+const [c,b]=Drivers.fleet;Drivers.fleet.splice(2);Drivers.buses.length=0;
+for(const [car,kind,arm,gap,v] of [[c,'taxi',e,.24444,.53874],[b,'van',main,.42255,.60175]]){
+ Object.assign(car,{kind,e:arm,next,lane:0,off:g.laneOffset(arm,0,kind).off,v,s:arm.len-gap-2*v,speed:v,
+ prev:null,parking:null,chosen:true,routeEdges:[next],junctions:new Set(),distance:0});
+}
+Drivers.__indexVehicles();
+const R={g:{vt:33},networkTrams:[],nearPeds:()=>[]};
+for(let i=0;i<121;i++){
+ Drivers.update(.05,R);R.g.vt+=.05;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),b.kind,Drivers.place(b),.005),'merge contact '+i);
+}
+assert(c.e===next&&b.e===next&&c.s>b.s);
+`)(assert);

@@ -664,6 +664,20 @@ const Drivers = (() => {
     return sine>.9?StreetGeometry.width(main.road)/(2*sine)+GAP:0;
   }
   function entryStopLine(e,next,body){
+    // At an oblique one-way feeder, the two queues overlap well
+    // upstream of the junction. Claim the shared pavement before
+    // either nose enters the projected half-width of the boulevard.
+    if(!e.b.signal&&e.len>body*2+.8&&e.b.incoming?.length===3&&e.b.out?.length===2){
+      const arms=e.b.incoming,side=arms.find(q=>q.one&&q.lanes===1);
+      if(side&&side.len>1.3&&arms.every(q=>q===side||(!q.one&&q.lanes===2&&q.len>1.3))){
+        const main=arms.find(q=>q!==side),other=arms.find(q=>q!==side&&q!==main);
+        const sine=Math.abs(side.dx*main.dy-side.dy*main.dx);
+        if(sine>.5&&sine<.9&&main.dx*other.dx+main.dy*other.dy<-.98){
+          const width=Math.max(StreetGeometry.width(main.road),StreetGeometry.width(other.road));
+          return body+width/(2*sine)+GAP;
+        }
+      }
+    }
     const turnGap=!e.one&&e.lanes===2&&boulevardTurnGap(e,body);
     if(turnGap)return body+turnGap;
     // At a one-way T merge the outgoing boulevard carries the same
@@ -5725,7 +5739,10 @@ const Drivers = (() => {
   function tramCrossingRoom(current,distance,poseAt,tram=null){
     if(railTurns.size&&enteringRailTurn(current,distance,poseAt))return 0;
     if(tram&&railGaps.size&&holdsForCoach(current,distance,poseAt,tram))return 0;
-    for(const q of nearbyVehicles(current.x,current.y,1.1+distance)){
+    // On the southbound Praga bend a tram needs room behind the
+    // short signal link so the leader can reserve its turn on green.
+    const praga=current.x<4&&current.y>57&&current.y<64&&Math.sin(current.ang)>.8;
+    for(const q of nearbyVehicles(current.x,current.y,(praga?1.85:1.1)+distance)){
       const alignment=Math.cos(q.p.ang-current.ang);
       // On long shared track (e.g. Hristo Smirnenski) a road queue
       // can form well before a junction. Hold the following tram outside
@@ -5762,7 +5779,8 @@ const Drivers = (() => {
         // The diagonal Pirotska feeder shares the bend with TM22
         // and TM56. Include their changing heading while following
         // the queue, then test each swept footprint as on straight track.
-        const feeder=e?.sourceWayId==='672971956'||e?.sourceWayId==='511717872';
+        const northernLink=praga&&e?.sourceWayId==='672354312';
+        const feeder=northernLink||e?.sourceWayId==='672971956'||e?.sourceWayId==='511717872';
         if(!e||(!median&&(alignment<(feeder ? .82 : .98)||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)))continue;
         const shared=e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
@@ -5779,7 +5797,7 @@ const Drivers = (() => {
         // signal queue on the short Dragan Tsankov median.
         const tsankov=e.sourceWayId==='603512959'&&e.direction==='forward';
         if(!median&&!shared&&!tsankov&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
-        const gap=dondukov ? .35 : .085;
+        const gap=northernLink ? .75 : dondukov ? .35 : .085;
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
         const steps=Math.ceil(distance/.01);
         for(let i=1;i<=steps;i++){
