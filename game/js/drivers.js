@@ -4088,7 +4088,23 @@ const Drivers = (() => {
         // Claim the Levski crossing before entering the swept area,
         // even on green. A coach may still occupy the junction.
         const outerLine=early||(!fork&&queueGap&&toQueue>=-1e-6);
-        const stopLine=outerLine?body+queueGap:entryStopLine(e,c.next,body);
+        // On Levski a westbound trailer sweeps across the turning
+        // queue. Check the reservation before entering its path.
+        let westbound=false,unreserved=false;
+        if(e.sourceWayId==='672349357'&&c.next?.sourceWayId==='546579783'&&
+           remain>=body+.65-1e-6&&remain<=body+.65+c.v*step){
+          for(const {actor,kind} of nearbyVehicles(e.b.x,e.b.y,1.55,false)){
+            const arm=actor.e?.sourceWayId;
+            if(arm==='258888784'||arm==='96644678'){
+              westbound=true;
+              // A vehicle starting past the feeder line may not own
+              // a claim yet. Yield until it has cleared the median.
+              if(kind==='semi'&&!actor.junctions?.size&&(arm==='258888784'||
+                 actor.e.len-actor.s<entryStopLine(actor.e,actor.next,VehicleGeometry.size(kind).l)))unreserved=true;
+            }else if(arm==='258888366'||arm==='546579783'&&actor.s<.85)westbound=true;
+          }
+        }
+        const stopLine=westbound?body+.65:outerLine?body+queueGap:entryStopLine(e,c.next,body);
         const beforeLine=!committed&&remain>=stopLine-1e-6;
         // The turning queue needs to clear the diagonal rails before
         // opposing traffic gets green. Include acceleration from rest.
@@ -4294,7 +4310,7 @@ const Drivers = (() => {
         // Queuing vehicles stop before the line without reserving the box.
         if(beforeLine&&c.next&&(e.b.junction||c.next===e.twin)&&!e.round&&!stop&&!give&&room>lineRoom&&
            !(c.junctions?.has(junctionId(e.b))&&(terminalSignalTurn(e,c.next)||splitRailEntry(e,c.next)))&&
-           lineRoom<=c.v*step&&(yieldAtTerminal(c,t)||blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
+           lineRoom<=c.v*step&&(unreserved||yieldAtTerminal(c,t)||blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
            (trailerMerge(c)&&!reserveTrailerMerge(c,remain,body,R))||
            (pirotskaApproach(e,c.next)&&!reserveSpur(c,remain,body,t,R))||
