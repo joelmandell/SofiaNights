@@ -3603,10 +3603,15 @@ const Drivers = (() => {
         transit.maxPlaybackMetres=Math.max(transit.maxPlaybackMetres??0,metres);
       }
     };
+    const busHolds=[];
     for(const b of visibleBuses()){
       observe(b,b.kind==='trolleybus'?'trolleybus':'bus');
       for(const p of b.boarders||[])if(p.boarding&&!p.gone&&(p.state!=='inside'||p.stationTrip?.phase==='door'))boarders++;
-      if(b.source!=='live'&&b.source!=='stale')check(b.kind,placeBus(b));
+      if(b.source!=='live'&&b.source!=='stale'){
+        check(b.kind,placeBus(b));
+        if(!b.retired&&b.blockedSeconds>0&&b.waitReason)
+          busHolds.push({id:b.id,num:b.num,kind:b.kind,seconds:b.blockedSeconds,reason:b.waitReason});
+      }
     }
     const simulated=new Map(),railWaits=[];
     for(const tram of trams){
@@ -3620,7 +3625,8 @@ const Drivers = (() => {
         reason:tram.clearanceReason,leader:leader?.num??null});
     }
     railWaits.sort((a,b)=>b.seconds-a.seconds||a.id.localeCompare(b.id));
-    return {cars,road,transit,railWaits,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
+    busHolds.sort((a,b)=>b.seconds-a.seconds||String(a.id).localeCompare(String(b.id)));
+    return {cars,road,transit,busHolds,railWaits,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
       a.kind.localeCompare(b.kind)||a.num.localeCompare(b.num,'en',{numeric:true}))};
   }
   // A last-moment clearance check can clamp motion after the speed
@@ -6621,6 +6627,10 @@ const Drivers = (() => {
     const represented=representedBusServices(liveRoadTransit());
     for(let i=0;i<buses.length;i++){
       const b=buses[i];
+      // Count uninterrupted stationary time across changing traffic reasons.
+      // Dwell, dispatch, terminal and hidden replacement services reset it.
+      const priorBlocked=b.blockedSeconds||0;
+      b.blockedSeconds=0;
       const previousQueue=b.signalQueue;
       b.signalQueue=null;
       b.waitReason=null;
@@ -6682,6 +6692,7 @@ const Drivers = (() => {
       // door. The lateral approach must honour that claim too.
       const bayStep=(want-b.bay)*Math.min(1,dt*2.6);
       if(bayStep<0&&b.bay>.01&&!covered&&b.r.stops.some(st=>Math.abs(st.s-b.s)<1e-6)&&blockedBayShift(b,0,true)){
+        b.blockedSeconds=priorBlocked+dt;
         b.waitReason='queue';b.braking=true;b.stopProfileSpeed=0;
         continue;
       }
@@ -6816,6 +6827,8 @@ const Drivers = (() => {
       // still advance a smaller odometer, breaking continuous wait tracking.
       const priorS=b.s;
       b.s+=distance*b.dir;
+      if(!covered&&b.waitReason&&b.s===priorS&&stop===null&&b.s<b.r.len)
+        b.blockedSeconds=priorBlocked+dt;
       b.distance=(b.distance||0)+Math.abs(b.s-priorS);
       if(stop!==null){
         b.stop=stop;

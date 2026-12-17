@@ -20,13 +20,22 @@ Object.assign(b,{r,kind:'trolleybus',dir:1,v:.62,s:position,bay:0,distance:0,sto
  windowEntry:ev,windowSince:-17,waitReason:reason,junctions:new Set()});
 Drivers.fleet.splice(0,Infinity,c);Drivers.buses.splice(0,Infinity,b);Drivers.__indexVehicles();
 assert(ev);
-let yielded=false,cleared=false;
+let yielded=false,cleared=false,peakHold=0;
 for(let i=0;i<500;i++){
  Drivers.update(.05,{g:{vt:time+i*.05},nearPeds:()=>[],networkTrams:[]});
+ if(b.blockedSeconds>peakHold){
+  peakHold=b.blockedSeconds;
+  const snapshot=Drivers.trafficDiagnostics([]);
+  assert.deepEqual(snapshot.busHolds,[{id:b.id,num:b.num,kind:b.kind,seconds:peakHold,reason:b.waitReason}]);
+  assert.equal(b.blockedSeconds,peakHold);
+ }
  const hit=VehicleGeometry.vehicleFootprintsOverlap('semi',Drivers.place(c),'trolleybus',Drivers.placeBus(b),.01);
  assert(!hit,'Levski trolleybus '+id+' contact at '+i);
  if(c.e===start&&c.waitReason==='junction'&&b.s>position)yielded=true;
  if(c.e===opp.twin)cleared=true;
 }
+if(reason==='signal-window')assert(peakHold>.1,'expected stationary hold '+id);
+assert.equal(b.blockedSeconds,0);
+assert.deepEqual(Drivers.trafficDiagnostics([]).busHolds,[]);
 assert(yielded&&cleared&&b.s>ev.s+2,'service and trailer must both clear');
 `)(assert,id,time,speed,wait,reason,position);
