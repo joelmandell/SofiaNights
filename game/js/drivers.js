@@ -674,7 +674,15 @@ const Drivers = (() => {
     return !e.one&&e.lanes===1&&e.twin&&e.b.incoming?.length===3&&
       e.b.incoming.some(a=>insideTurn(a,e.twin));
   }
+  // TM40's arc reaches .53 tiles back along this approach. Keep both
+  // newly admitted traffic and waiting vehicles upstream of the sweep.
+  function tsankovApproach(e){
+    return e.sourceWayId==='603512962'&&e.direction==='reverse';
+  }
   function entryStopLine(e,next,body){
+    if(tsankovApproach(e))return body+.55;
+    // The westbound trolleybus crosses north of the mapped node.
+    if(e.sourceWayId==='111639651'&&e.direction==='forward'&&e.sourceSegment===0)return body+.23;
     // At a hairpin fork the departing tail crosses both approach lanes
     // again before reaching the downstream signal. Reserve the turn
     // before the following driver reaches its swept path.
@@ -2223,7 +2231,7 @@ const Drivers = (() => {
     // tram held at the switch. Check its current body and hold any
     // attempted advance until the car clears. Never mutate cached strips.
     if(actor.e?.sourceWayId==='280990334'&&actor.next?.sourceWayId==='280990332'&&actor.stuck>=SIGNAL_CYCLE){
-      movement={...movement,railTurn:true,evlogiThrough:true};
+      movement={...movement,railTurn:true,evlogiThrough:true,railExtension:.92};
     }
     if(actor.id&&((actor.e?.sourceWayId==='603512959'&&actor.next?.sourceWayId==='603512962')||
        (actor.e?.sourceWayId==='672925846'&&actor.next?.sourceWayId==='288281161'))&&
@@ -3206,7 +3214,7 @@ const Drivers = (() => {
         // Never seed a car inside a roundabout yield zone. It would
         // obstruct the very circulating vehicle it needs to wait for.
         const ring=q.b.out.find(out=>out.round);
-        const end=ring||boulevardGap(q)?q.len-entryStopLine(q,ring,body):q.len;
+        const end=ring||boulevardGap(q)||tsankovApproach(q)?q.len-entryStopLine(q,ring,body):q.len;
         if(pos>end)continue;
         // A neighbouring lane on this road preserves the intended route.
         const first=l.idx,radius=Math.hypot(body,VehicleGeometry.size(kind).w)+.02;
@@ -6011,6 +6019,17 @@ const Drivers = (() => {
   }
   function tramMergeBusy(c,R,remain,t=clock){
     const link=c.next;
+    // A tram can arrive after the front clears the junction but before
+    // the rear leaves the short link. Check the entire outgoing lane.
+    const evlogi=c.e.sourceWayId==='280990334'&&link?.sourceWayId==='280990332';
+    const tsankov=c.e.sourceWayId==='603512962'&&link?.sourceWayId==='603512959';
+    if((evlogi||tsankov)&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const size=VehicleGeometry.size(c.kind),off=laneOffset(link,c.lane,c.kind).off;
+      const strip={x:link.a.x+link.dx*link.len/2-link.dy*off,y:link.a.y+link.dy*link.len/2+link.dx*off,
+        ang:Math.atan2(link.dy,link.dx),halfLength:link.len/2+size.l,halfWidth:size.w,pad:.06};
+      return tramSweepsStrip(R,strip,(remain+link.len+size.l)/Math.max(.1,c.v)+.4,'crossing',c.id,true,evlogi&&c.stuck>=SIGNAL_CYCLE);
+    }
     // TM55 passes diagonally across both short links of this fork.
     // Wait at the preceding junction until the rear can clear the bend.
     if(link?.sourceWayId==='1166075032'&&link.sourceSegment===0&&
@@ -6202,9 +6221,11 @@ const Drivers = (() => {
     // lane before its heading meets the crossing-angle threshold.
     return tramSweepsStrip(R,strip,seconds,null,bend&&e.sharedTrack?c.id:null)?Math.max(0,gap):room;
   }
-  function tramSweepsStrip(R,strip,seconds,direction=null,leaderId=null,departures=false){
+  function tramSweepsStrip(R,strip,seconds,direction=null,leaderId=null,departures=false,skipHeld=false){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
     for(const tram of R.networkTrams){
+      // Evlogi still checks the held body in the crossing reservation.
+      if(skipHeld&&tram.clearanceBlocked)continue;
       // A following tram explicitly yielding to this trailer cannot
       // take its projected turn until the trailer clears the bend.
       if(leaderId!=null&&tram.yieldingTo===leaderId)continue;
@@ -6466,6 +6487,20 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
+        // A trailer holding the terminal corner swings into the ordinary
+        // waiting position. Keep the approaching coach outside its arc
+        // until release, without reserving the junction any earlier.
+        if(remain>=body+.27-1e-6&&remain<=body+.27+distance&&
+           event.node.x===51.57&&event.node.y===69.13&&event.dx>0&&event.dy<0&&
+           (activeJunction(junctionId(event.node))?.actor.kind==='semi'||
+            nearbyVehicles(event.node.x,event.node.y,1.4,false).some(q=>q.kind==='semi'&&
+              q.actor.e?.b===event.node&&terminalSignalTurn(q.actor.e,q.actor.next)&&
+              phase(q.actor.next.b.signal,q.actor.next.dx,q.actor.next.dy,t+.15).green&&
+              phase(q.actor.next.b.signal,q.actor.next.dx,q.actor.next.dy,t+2).green))){
+          distance=Math.max(0,remain-body-.27);
+          b.waitReason='junction';stop=null;
+          break;
+        }
         const rail=!event.sig?event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
           Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the

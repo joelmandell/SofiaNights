@@ -207,3 +207,83 @@ assert.equal(c.routeEdges.at(-1).b.x,goal.x);
 assert.equal(c.routeEdges.at(-1).b.y,goal.y);
 assert(!c.junctions.size);
 `)(assert);
+
+// Vary arrival time on both sides of the conflict. Include an Evlogi
+// driver already waiting a full cycle when a moving tram approaches.
+for(const test of [
+  {from:280990334,to:280990332,kind:'hatch',speed:.515,distance:.535,time:6,
+   tram:'tram:sim:TM23:1:0',s:84,tramSpeed:.426,delays:[0,17]},
+  {from:603512962,to:603512959,exit:'603512964',kind:'police',speed:.673,distance:.75,time:10,
+   tram:'tram:sim:TM40:0:1',s:16.25,tramSpeed:.402,delays:[0]}
+])new Function('assert','test',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const e=find(test.from),link=find(test.to),south=link.b.out.find(q=>!test.exit||q.sourceWayId===test.exit);
+const {kind,speed}=test;
+const tram=Trams.__fleet().find(t=>t.id===test.tram);
+Trams.__fleet().splice(0,Trams.__fleet().length,tram);
+const c=Drivers.fleet[0];Drivers.fleet.splice(1);Drivers.buses.length=0;
+for(const stuck of test.delays)for(let n=0;n<40;n++){
+ Drivers.__releaseJunction(c);
+ Object.assign(tram,{s:test.s+n*.05,dir:1,bodySign:1,dwell:0,speed:test.tramSpeed,parked:false});
+ Object.assign(c,{kind,e,next:link,prev:null,parking:null,chosen:true,routeEdges:[link,south],s:e.len-test.distance,
+ lane:0,off:g.laneOffset(e,0,kind).off,v:speed,speed,stuck,distance:0,junctions:new Set()});
+ Drivers.__indexVehicles();
+ const R={g:{vt:test.time},nearPeds:()=>[],networkTrams:[]};
+ let waited=false;
+ for(let i=0;i<520;i++){
+  Trams.update(.05);R.networkTrams=Trams.list();
+  Drivers.update(.05,R);R.g.vt+=.05;
+  const t=R.networkTrams[0];
+  const p={x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)};
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),'tram',p,.01),test.tram+' overlap '+n+' at '+i);
+  if(c.e===south)break;
+  if(c.e===e&&c.waitReason==='tram')waited=true;
+ }
+ assert.equal(c.e.id,south.id,test.tram+' must drain '+n);
+ if(n===22)assert(waited,test.tram+' must have priority');
+}
+`)(assert,test);
+
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest();
+const routes=Drivers.__busRoutes().flatMap(r=>[r,r.returnPath]);
+for(const [way,exit,route,carWaits] of [
+  ['111639651','1125888513','5:shape:1sbki07:network-return',true],
+  ['1510873262','1510873262','6:shape:iq1b63',false]
+]){
+  const r=routes.find(r=>r?.id===route);
+  const e=g.edges.find(e=>e.sourceWayId===way&&e.sourceSegment===0&&e.direction==='forward');
+  const next=e.b.out.find(q=>q.sourceWayId===exit);
+  const event=Drivers.__busJunctionEvents(r).find(t=>t.node===(carWaits?e.b:e.a));
+  assert(next&&event);
+  let held;
+  if(!carWaits){
+    const trailer={kind:'semi',distance:0};
+    assert(Drivers.__claimJunction(trailer,event.node,1));
+    const b=Drivers.buses.find(b=>b.r===r);
+    Drivers.buses.splice(0,Drivers.buses.length,b);
+    Drivers.fleet.length=0;
+    Object.assign(b,{s:.04,dir:1,wait:0,bay:0,parked:false,stop:-1});
+    for(let i=0;i<30;i++)Drivers.__tickOfflineBus(.05,null);
+    held=b.s;
+    assert(held>.04&&b.waitReason==='junction');
+    Drivers.__releaseJunction(trailer);
+    for(let i=0;i<500&&b.s<=event.s;i++)Drivers.__tickOfflineBus(.05,null);
+    assert(b.s>event.s,'Terminal queue must drain');
+  }
+  for(const kind of ['semi','sedan','police','hatch','taxi','van']){
+    const stop=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+    const off=g.laneOffset(e,0,kind).off;
+    const busStop=held;
+    assert(carWaits?stop>0:busStop>0);
+    for(let i=0;i<=200;i++){
+      const s=carWaits?stop:e.len*i/200;
+      const car=Drivers.place({e,next,kind,lane:0,off,s});
+      const bus=Drivers.placeBus({r,kind:r.kind,s:carWaits?event.s-1+i*.01:busStop,dir:1,bay:0});
+      assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,car,r.kind,bus,.015),kind+' against '+route+' at '+i);
+    }
+  }
+}
+`)(assert);
