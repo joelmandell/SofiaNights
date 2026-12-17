@@ -79,6 +79,36 @@ const graph=Drivers.__roundTest();
   }
  }
 }
+// Sweep westbound services beyond the Veslets taper. The
+// opposing bogie chord reaches into the eastbound lane near x=45.5.
+{
+ const e=graph.edges.find(q=>q.sourceWayId==='1189693525');
+ const prev=e.a.incoming.find(q=>q.sourceWayId==='951274609');
+ const trams=[];
+ for(const id of ['TM56','TM22','TM20']){
+  const start=trams.length;
+  for(const path of Trams.routes.find(r=>r.id===id).paths)
+   for(let s=0;s<path.len;s+=.02)for(const d of [-1,1]){
+    const q=Trams.__pointAt(path,s,d);
+    if(q.x>43.4&&q.x<49&&Math.abs(q.y-26)<1.5&&q.dx*d<-.8)
+     trams.push({...q,ang:Math.atan2(q.dy*d,q.dx*d)});
+   }
+  assert(trams.length>start+100,id);
+ }
+ for(const kind of ['van','semi']){
+  const off=graph.laneOffset(e,0,kind).off,prevOff=graph.laneOffset(prev,0,kind).off;
+  for(const next of e.b.out){
+   if(!graph.legalTurn(e,next,kind))continue;
+   for(let i=0;i<=150;i++){
+    const p=Drivers.place({e,prev,next,kind,lane:0,prevOff,off,s:e.len*i/150});
+    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),'Dondukov kerb '+kind+' '+i);
+    for(const t of trams)if(Math.abs(t.x-p.x)<1.1)
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',t,.06),'Veslets '+kind+' '+i+' '+next.sourceWayId);
+   }
+  }
+ }
+}
+
 // Sweep both directions of the Pirotska through tracks past the
 // westbound red queue on Todor Aleksandrov, including the outer lane.
 {

@@ -121,3 +121,37 @@ for(const kind of ['sedan','semi'])for(const v of [.42,.55,.72])for(let n=0;n<40
 assert(stopped>0&&stopped<total);
 console.log('Dondukov late arrivals',{total,stopped});
 `)(assert);
+
+// Dondukov westbound. Keep the red queue clear of the turn from
+// Tsar Osvoboditel and release it after the turning vehicle leaves.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:314726788:segment:0:reverse');
+const next=e.b.out.find(q=>q.sourceWayId==='554835481');
+const other=e.b.incoming.find(q=>q.sourceWayId==='314726789');
+const kinds=['sedan','hatch','taxi','police','van','semi'];
+const start=-e.b.signal.offset-(Math.abs(e.dx*e.b.signal.dx+e.dy*e.b.signal.dy)>.707?0:8)+32;
+const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
+const fleet=Drivers.fleet.slice();Drivers.buses.length=0;
+function stage(edge,kind,lane,s,id){
+ return {...fleet.find(q=>q.kind===kind),kind,e:edge,next,s,prev:null,off:g.laneOffset(edge,lane,kind).off,lane,chosen:true,
+   speed:.55,v:.55,distance:0,junctions:new Set(),parking:null,routeEdges:[next],id};
+}
+for(const kind of kinds)for(let lane=0;lane<e.lanes;lane++)for(const turn of kinds){
+ const c=stage(e,kind,lane,.46,'queue'),b=stage(other,turn,0,.03,'turn');
+ Drivers.fleet.splice(0,Infinity,c,b);Drivers.__indexVehicles();
+ let passed=false;
+ for(let i=0;i<240;i++){
+  R.g.vt=start+9+i*.05;Drivers.update(.05,R);
+  if(i<95){
+   const p=Drivers.place(c),q=Drivers.place(b);
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,turn,q,.01),[kind,lane,turn,i]);
+   if(b.e===next)passed=true;
+   assert(c.e===e);
+  }
+  if(c.e===next)break;
+ }
+ assert(passed&&c.e===next,[kind,lane,turn,'queue did not resume']);
+ for(const a of [c,b])Drivers.__releaseJunction(a);
+}
+`)(assert);

@@ -2317,6 +2317,8 @@ const Drivers = (() => {
     if(e.sourceWayId==='1189693526'||e.sourceWayId==='671108370'||e.sourceWayId==='671108369')return {idx,off:.23};
     // Eastbound, carry the offset through the Veslets entry taper.
     if(e.sourceWayId==='951274609')return {idx,off:.34};
+    // Keep wide vans and trailers clear of the opposing tram overhang past Veslets.
+    if(e.sourceWayId==='1189693525'&&(kind==='semi'||kind==='van'))return {idx,off:.34};
     // Keep freight to the right of trolleybus 9 through both segments
     // of the Vasil Levski bend, including the final blend at red.
     if(e.sourceWayId==='157725692')return {idx,off:.22};
@@ -3788,12 +3790,15 @@ const Drivers = (() => {
         // At the Dondukov fork the outer trailer lane crosses the normal
         // queue position. Hold red arrivals farther back. Keep the inner
         // reservation line for green traffic and allow committed cars out.
+        // Set the westbound queue back only while the crossing approach is occupied.
+        const westFork=e.sourceWayId==='314726788'&&e.direction==='reverse'&&e.b.signal&&
+          e.b.incoming.some(q=>q.sourceWayId==='314726789'&&byEdge.get(q)?.length);
         const fork=e.sourceWayId==='314726789'&&e.b.signal;
         // The turning sweep from 15 November extends across both
         // boulevard lanes. Check the side street before entering it.
         const turning=e.sourceWayId==='322427020'&&e.direction==='reverse'&&
           e.b.incoming.some(q=>q.sourceWayId==='670306239'&&byEdge.get(q)?.length);
-        const queueGap=fork ? .51 : turning ? .66 :
+        const queueGap=westFork ? .35 : fork ? .51 : turning ? .66 :
           c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge);
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
