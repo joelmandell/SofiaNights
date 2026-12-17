@@ -1047,16 +1047,17 @@ const Drivers = (() => {
       distance+=link.len;
     }
     const corner=link.b;
-    // A trailer cannot stop clear of a van already turning across
+    // A trailer cannot stop clear of a van or coach turning across
     // the final bend. Wait at the preceding signal.
-    if(c.kind==='semi'&&activeJunction(junctionId(corner))?.actor.kind==='van')return true;
+    const owner=activeJunction(junctionId(corner))?.actor;
+    if(c.kind==='semi'&&(owner?.kind==='van'||owner?.r))return true;
     for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
       const car=q.actor;
       // A trailer spans the coach lane. Reuse the service's own
       // departure prediction and bound the courtesy wait to two cycles.
-      if(c.kind==='semi'&&car.r&&car.dir===1&&car.v>0&&car.waitReason==='signal-window'&&
-         car.windowEntry?.node===corner){
-        const events=busJunctionEvents(car.r),i=events.indexOf(car.windowEntry);
+      if(c.kind==='semi'&&car.r&&car.dir===1&&car.v>0){
+        const events=busJunctionEvents(car.r);
+        const i=events.findIndex(ev=>ev.node===corner&&ev.s>=car.s&&ev.s-car.s<=1);
         if(i>=0)for(let dt=0;dt<3;dt+=.25)if(closeSignalWindowClear(events,i,car,t+dt))return true;
       }
       if(c.stuck>=SIGNAL_CYCLE)continue;
