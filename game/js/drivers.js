@@ -675,6 +675,10 @@ const Drivers = (() => {
       e.b.incoming.some(a=>insideTurn(a,e.twin));
   }
   function entryStopLine(e,next,body){
+    // The diagonal coach lane and the northern trailer turn sweep
+    // across the feeder before reaching the mapped junction.
+    if(e.sourceWayId==='615374341'&&e.direction==='forward')return body+.60;
+    if(e.sourceWayId==='672179287'&&e.direction==='forward')return body+.55;
     if(facesInsideTurn(e))return body+.46;
     // At an oblique one-way feeder, the two queues overlap well
     // upstream of the junction. Claim the shared pavement before
@@ -5286,6 +5290,12 @@ const Drivers = (() => {
     // the diagonal bus approach before reaching the tram median.
     for(const e of events)if(e.sig?.x===4.98&&e.sig.y===91.46&&e.dx>.65&&e.dy>.65)
       e.setback=Math.max(e.setback||0,.30);
+    // A turn out of the feeder also needs room past the waiting
+    // coaches. The northeast queue faces the wider outside turn.
+    for(const e of events)if(e.node.x===62.75&&e.node.y===56.67)
+      e.setback=Math.max(e.setback||0,e.dx<0 ? .28 : .45);
+    for(const e of events)if(e.sig?.x===67.07&&e.sig.y===10.6&&e.dy>.95)
+      e.setback=Math.max(e.setback||0,.27);
     // Keep northwest queues clear of westbound trailers on the diagonal.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.65&&e.dy<-.65)
       e.setback=Math.max(e.setback||0,.52);
