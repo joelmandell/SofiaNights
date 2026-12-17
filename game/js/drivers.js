@@ -5497,9 +5497,8 @@ const Drivers = (() => {
     // of trolleybus 3 at the diagonal crossing.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)
       e.setback=Math.max(e.setback||0,.30);
-    // The rear of 604 and the return of 94 sweep across the diagonal
-    // stop line, including the steeper southeast approach used by 84.
-    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx>.65&&e.dy>.65)
+    // The rear of 604 turns across the diagonal trolleybus stop line.
+    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx>.68&&e.dy>.65)
       e.setback=Math.max(e.setback||0,.44);
     // Northbound coaches face the same trailer sweep at the next light.
     for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dy<-.8)
@@ -6962,7 +6961,7 @@ const Drivers = (() => {
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
   const MAX_BUS_SHIFT=.19,DONDUKOV_SHIFT=.33;
   const outerLanePaths=new WeakSet();
-  const laneProfiles=new WeakMap(),pragaApproaches=new WeakMap(),operaTurns=new WeakMap(),coachCorners=new WeakMap();
+  const evlogiApproaches=new WeakMap(),laneProfiles=new WeakMap(),pragaApproaches=new WeakMap(),operaTurns=new WeakMap(),coachCorners=new WeakMap();
   const PRAGA_IN=3.45,PRAGA_OUT=1.85,PRAGA_OFFSET=.235;
   let trackCells;
   // A simplified transit shape can cut across the centre of a two-way
@@ -7014,6 +7013,8 @@ const Drivers = (() => {
       }
       offsets=new Float32Array(path.pts.length);
       const junctions=path.lights?busJunctionEvents(path):[];
+      const evlogi=junctions.find(e=>e.node.x===78.2&&e.node.y===58.25&&e.dx>.65&&e.dx<=.68&&e.dy>.65);
+      if(evlogi)evlogiApproaches.set(path,evlogi.s);
       const clear=VehicleGeometry.size('bus').w+VehicleGeometry.size('tram').w+.06;
       for(let i=1;i<offsets.length-1;i++){
         const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
@@ -7324,6 +7325,13 @@ const Drivers = (() => {
       if(u>dock)dock=u;
     }
     let off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    // The southeast lane bends beside returning 94. Ease right before
+    // reaching the stop line, keeping the route distance unchanged.
+    const evlogi=evlogiApproaches.get(b.r);
+    if(evlogi!=null){
+      const u=Math.max(0,Math.min(1,(1.6-Math.abs(s-evlogi+.72))/1.2,(evlogi-s)/.72));
+      off+=.09*u*u*(3-2*u);
+    }
     const praga=pragaApproaches.get(b.r);
     if(praga!=null){
       const d=s-praga;

@@ -19,12 +19,30 @@ const overlaps=(p,q,kind='bus',pad=.025)=>VehicleGeometry.vehicleFootprintsOverl
 // The front corner of line 11 used to overlap the turning rear of 604.
 const diagonalLight=r=>Drivers.__busJunctionEvents(r).find(e=>e.node.x===78.2&&e.node.y===58.25);
 // The steeper approach used by 84 also crosses the returning 94.
-const route84=routes.find(r=>r.id==='84:shape:3bghum'),light84=diagonalLight(route84);
-const held84=pose(route84,line(light84)),old84=pose(route84,11.252710637111399);
+const old84={x:77.61571725137858,y:57.80551956943676,ang:.8468591192802369};
 assert(overlaps(pose(route94,5.767654092376195),old84,'bus',0));
-assert(VehicleGeometry.roadClear('bus',held84.x,held84.y,held84.ang));
-for(let i=4800;i<=7100;i+=2)
- assert(!overlaps(pose(route94,i*.001),held84,'bus',.02),'84 waits inside returning 94 at '+i);
+const swept94=Array.from({length:1151},(_,i)=>pose(route94,4.8+i*.002));
+const steep=new Set();
+for(const r of new Set(routes.flatMap(r=>[r,r.returnPath]).filter(Boolean))){
+ const ev=diagonalLight(r);
+ if(!ev||ev.dx<=.65||ev.dx>.68||ev.dy<=.65)continue;
+ steep.add(r.id);
+ const waiting=pose(r,line(ev),r.kind);
+ assert(VehicleGeometry.roadClear(r.kind,waiting.x,waiting.y,waiting.ang));
+ let prior;
+ for(let i=-240;i<=100;i++){
+  const s=ev.s+i*.01;
+  const p=s>r.len?pose(r.returnPath,s-r.len,r.kind):pose(r,s,r.kind);
+  assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang),r.id+' leaves road at '+i);
+  if(prior){
+   const dx=p.x-prior.x,dy=p.y-prior.y;
+   assert(Math.hypot(dx,dy)<.025&&dx*p.ux+dy*p.uy>0,r.id+' jumps or reverses at '+i);
+  }
+  prior=p;
+ }
+ for(const p of swept94)assert(!overlaps(p,waiting,r.kind,.02),r.id+' waits inside returning 94');
+}
+assert(steep.has('84:shape:3bghum')&&steep.size>=6);
 const west=routes.find(r=>r.id==='604:shape:13v2x6c'),turn=diagonalLight(west);
 const crossing604=Array.from({length:641},(_,i)=>pose(west,turn.s+(i-320)*.005));
 let checked11=false;
