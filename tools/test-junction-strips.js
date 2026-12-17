@@ -1056,3 +1056,58 @@ for(const kind of kinds){
  }
 }
 `)(assert);
+
+// A right turn from either lane of the one-way approach must clear
+// the opposing queue, even when the patrol car takes the inside lane.
+new Function('assert',prefix+code+`
+Drivers.build();
+const g=Drivers.__roundTest(),kinds=['van','police','hatch','sedan','taxi','semi'];
+for(const id of ['23217129','157740288','229988059','385228989','672141056']){
+ const a=g.edges.find(e=>e.sourceWayId===id&&e.b.out.some(b=>b.twin&&e.dx*b.dy-e.dy*b.dx>.9));
+ const b=a.b.out.find(q=>q.twin&&a.dx*q.dy-a.dy*q.dx>.9),e=b.twin;
+ const queue=[];
+ for(const kind of kinds)for(const next of e.b.out){
+  if(!g.allowed(e,kind)||!g.legalTurn(e,next,kind))continue;
+  const off=g.laneOffset(e,0,kind).off,s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({kind,e,next,s,lane:0,off});
+  assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  queue.push([kind,p]);
+ }
+ let checked=0;
+ for(const kind of kinds)for(let lane=0;lane<a.lanes;lane++){
+  if(!g.allowed(a,kind)||!g.legalTurn(a,b,kind))continue;
+  const off=g.laneOffset(a,lane,kind).off,l=g.laneOffset(b,lane,kind);
+  for(let i=-55;i<=55;i++){
+   const car=i<0?{kind,e:a,next:b,lane,off,s:a.len+i/100}:
+    {kind,e:b,prev:a,lane:l.idx,off:l.off,prevOff:off,s:i/100};
+   const p=Drivers.place(car);
+   for(const [k,q] of queue){
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.01),[id,kind,k,lane,i]);
+    checked++;
+   }
+  }
+ }
+ assert(checked>1000,id);
+}
+`)(assert);
+
+// Seed 42, opposing truck and police car at 2.55 seconds.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest();
+const e=g.edges.find(q=>q.sourceWayId==='404864481'&&q.direction==='forward');
+const side=e.b.incoming.find(q=>q.sourceWayId==='672141056');
+const [c,b]=Drivers.fleet;Drivers.fleet.splice(2);Drivers.buses.length=0;
+for(const [car,kind,arm,gap,v] of [[c,'semi',e,.40458,.6008],[b,'police',side,.00173,.67325]]){
+ const next=arm===e?e.b.out.find(q=>q.sourceWayId==='953074961'):e.twin;
+ Object.assign(car,{kind,e:arm,next,lane:0,off:g.laneOffset(arm,0,kind).off,v,s:arm.len-gap-1.5*v,speed:v,
+ prev:null,parking:null,chosen:true,routeEdges:[next],junctions:new Set(),distance:0});
+}
+Drivers.__indexVehicles();
+const R={g:{vt:1.05},networkTrams:[],nearPeds:()=>[]};
+for(let i=0;i<120;i++){
+ Drivers.update(.05,R);R.g.vt+=.05;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),b.kind,Drivers.place(b),.005),'opposing turn '+i);
+}
+assert(c.e!==e&&b.e===e.twin);
+`)(assert);

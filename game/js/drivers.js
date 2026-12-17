@@ -663,7 +663,19 @@ const Drivers = (() => {
     const sine=Math.abs(e.dx*cross.dy-e.dy*cross.dx);
     return sine>.9?StreetGeometry.width(main.road)/(2*sine)+GAP:0;
   }
+  // At a two-lane one-way approach turning onto an undivided road,
+  // the inside lane swings across the centre before joining its lane.
+  function insideTurn(a,b){
+    return a?.one&&a.lanes===2&&!a.round&&a.len>=1&&!a.b.signal&&
+      a.b.incoming?.length===3&&a.b.out?.length===3&&b?.twin&&!b.one&&
+      b.lanes===1&&b.len>=1&&a.dx*b.dy-a.dy*b.dx>.9;
+  }
+  function facesInsideTurn(e){
+    return !e.one&&e.lanes===1&&e.twin&&e.b.incoming?.length===3&&
+      e.b.incoming.some(a=>insideTurn(a,e.twin));
+  }
   function entryStopLine(e,next,body){
+    if(facesInsideTurn(e))return body+.46;
     // At an oblique one-way feeder, the two queues overlap well
     // upstream of the junction. Claim the shared pavement before
     // either nose enters the projected half-width of the boulevard.
@@ -2421,7 +2433,9 @@ const Drivers = (() => {
     // on its own side of an undivided road. Keep one-way lanes centered.
     // Reserve curb space only where a bay actually fits. Even there the
     // opposing through lanes need to clear each vehicle's half-width.
-    const inset=parkingStreet(e)?.005:.014;
+    // Preserve a small centre gap even when a turning van has not
+    // quite straightened out beside the opposing parking lane.
+    const inset=!parkingStreet(e) ? .014 : facesInsideTurn(e)||e.twin&&facesInsideTurn(e.twin) ? .007 : .005;
     const center=e.one||e.round?off0:Math.max(off0,VehicleGeometry.size(kind).w+inset);
     // Heavy vehicles on broad arterials need additional room for the
     // trailer when passing coaches on a slightly angled alignment.
