@@ -6218,6 +6218,23 @@ const Drivers = (() => {
   // before the rear can clear it, including a restart from rest.
   function railCurveRoom(c,R,room){
     const e=c.e,link=c.next;
+    // On Dondukov the normal junction line puts the nose on the near
+    // track. Test that pose before committing to the last .25 tiles.
+    if(e.sourceWayId==='671934347'&&e.direction==='forward'&&link&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const dim=VehicleGeometry.size(c.kind);
+      const gap=e.len-c.s-dim.l-.25;
+      if(gap>=-1e-6&&gap<.25&&room>gap){
+        const p=place({...c,s:e.len-dim.l-.05});
+        const strip={x:p.x,y:p.y,ang:p.ang,halfLength:dim.l+.05,halfWidth:dim.w,pad:.06};
+        const seconds=(gap+2*dim.l+1.28)/Math.max(.1,c.v)+.6;
+        // A tram approaching along the exit can delay the turn until
+        // a second tram arrives. Cover a platform dwell plus restart.
+        const blocked=R.networkTrams.some(t=>!t.stopped&&t.dx*link.dx+t.dy*link.dy<-.8&&
+          Math.hypot(t.x-e.b.x,t.y-e.b.y)<3&&(t.x-e.b.x)*link.dx+(t.y-e.b.y)*link.dy>0);
+        if(tramSweepsStrip(R,strip,blocked?12:seconds,null,c.id,true))return Math.max(0,gap);
+      }
+    }
     // Iskar crosses the tram bend at a shallow angle. The approaching
     // cab is still on the perpendicular leg when a car must decide.
     if(e.sourceWayId==='230378259'&&link&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
