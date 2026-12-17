@@ -675,6 +675,13 @@ const Drivers = (() => {
       e.b.incoming.some(a=>insideTurn(a,e.twin));
   }
   function entryStopLine(e,next,body){
+    // At a hairpin fork the departing tail crosses both approach lanes
+    // again before reaching the downstream signal. Reserve the turn
+    // before the following driver reaches its swept path.
+    if(e.one&&e.lanes===2&&e.len>=1.6&&!e.b.signal&&
+       e.b.incoming?.length===2&&e.b.out?.length===2&&
+       e.b.out.some(q=>q.one&&q.lanes===2&&q.b.signal&&q.dx*e.dx+q.dy*e.dy<-.65))
+      return body+.36;
     // The diagonal coach lane and the northern trailer turn sweep
     // across the feeder before reaching the mapped junction.
     if(e.sourceWayId==='615374341'&&e.direction==='forward')return body+.60;
