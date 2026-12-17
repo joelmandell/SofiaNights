@@ -35,7 +35,7 @@ const drawBus=new Function('b',`
 const spins=[],out=[],decalV=[],sun={night:0},cam={tx:0,tz:0,dist:1};
 const VehicleGeometry={size:()=>({l:.34,w:.09})},SofiaVehicles={transitProfile:()=>({id:'local'})};
 const WorldScale={vehicleHeightFactor:()=>1},BUS_GLASS=[],BUS_TYRE=[];
-const rgb=()=>[],obox=()=>{},vehicleRing=()=>[],vehicleSkin=()=>{},vehicleCap=()=>{},
+const shade=c=>c,carBox=()=>{},rgb=()=>[],obox=()=>{},vehicleRing=()=>[],vehicleSkin=()=>{},vehicleCap=()=>{},
   quad=()=>{},busSignals=()=>{},elevateVehicle=()=>{},decalCell=()=>-1;
 function tyreMesh(F,u,v,y,r,w,col,hub,spin){spins.push(spin*r);}
 ${['carFrame','liveWheelDistance','busWheelDistance','busBody'].map(extract).join('\n')}

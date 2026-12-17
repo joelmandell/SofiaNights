@@ -5245,6 +5245,29 @@ const Sofia3D = (() => {
            [fx + rx * hw, .156, fz + rz * hw], [fx - rx * hw, .156, fz - rz * hw],
            [ux * d, 0, uz * d], lit ? shade(BUS_GLASS, 1.4) : BUS_GLASS, lit ? .5 : 0);
     }
+    // Side panels live just outside the shell. Doors face the kerb
+    // (positive lateral axis in the east/south road frame).
+    if(Math.hypot(x-cam.tx,z-cam.tz)<4){
+      const trim=rgb('#202b36'),stripe=kind==='trolleybus'?rgb('#dce5eb'):rgb('#ffe6ba');
+      for(const side of [-1,1]){
+        const v=side*(W+.002);
+        const panel=(a,b,y,h,c,em=0)=>carBox(F,a*L,b*L,v-.001,v+.001,y,h,c,em);
+        panel(-.99,.99,.096,.105,stripe);
+        panel(-.46,.46,.046,.054,trim);
+        for(const u of [-.51,-.26,.26,.51])panel(u-.009,u+.009,.108,.158,trim);
+        for(const u of [-.93,-.42,.42,.93])panel(u-.021,u+.021,.06,.067,rgb('#ffad32'),lit?.65:0);
+        if(side>0)for(const u of [-.84,.29,.84]){
+          carBox(F,(u-.098)*L,(u+.098)*L,W+.0035,W+.005,.046,.158,trim);
+          for(const d of [-1,1]){
+            const m=u+d*.046;
+            carBox(F,(m-.036)*L,(m+.036)*L,W+.0055,W+.0065,.063,.149,BUS_GLASS,lit?.35:0);
+          }
+          carBox(F,(u-.09)*L,(u+.09)*L,W+.0055,W+.0065,.05,.056,stripe);
+        }
+      }
+      carBox(F,-L*.42,L*.23,-W*.62,W*.62,.205,.22,shade(stripe,.8));
+      for(let i=0;i<6;i++)carBox(F,L*(-.37+i*.055),L*(-.35+i*.055),-W*.48,W*.48,.22,.222,trim);
+    }
     /* Public line number from static GTFS, not the internal route ID. */
     const cell=opacity>=.98?decalCell(b.num):-1;
     if(cell>=0){
