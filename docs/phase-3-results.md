@@ -2799,3 +2799,7 @@ caused a line 2 tram contact at 8.925 tiles in test-bus-rail-lane.
 The runtime now matches tunnel spans on relation points and carries
 each match to the same segment fraction on the travel path. The audit
 keeps both counts visible. Lane geometry still needs separate review.
+
+### Reproducing brief contacts on long routes
+
+Run `node tools/replay-traffic.js 578 8099 --calendar --summary --contacts=all --dense-window=568,578` to inspect the Aksakov approach. The simulation always advances in 50 ms steps. The extra samples cover times strictly after second 568 through second 578 inclusive. The existing once-per-second samples outside that interval remain in the result. Shared sample times count once. Compare totals only between runs with identical sampling options. The summary records the window, while stderr includes the timestamp, actor IDs, route and physical contact flag for each reported pair.

@@ -41,6 +41,17 @@ const sampleArg=options.filter(arg=>arg.startsWith('--sample-steps='));
 const sampleSteps=sampleArg.length?Number(sampleArg[0].slice('--sample-steps='.length)):20;
 if(sampleArg.length>1||!Number.isInteger(sampleSteps)||sampleSteps<1||sampleSteps>20)
  throw Error('Use --sample-steps=1..20');
+// Inspect every 50 ms step in a half-open interval of simulation seconds
+// in addition to the normal samples. For example, --dense-window=568,578
+// includes times after 568 s through 578 s, preserving the regular grid.
+const windows=options.filter(arg=>arg.startsWith('--dense-window='));
+let denseWindow=null;
+if(windows.length){
+ const match=windows[0].match(/^--dense-window=(\d+),(\d+)$/);
+ if(windows.length!==1||!match||Number(match[1])>=Number(match[2])||Number(match[2])>seconds)
+  throw Error('Use one --dense-window=start,end within the replay, in whole seconds');
+ denseWindow={start:Number(match[1]),end:Number(match[2])};
+}
 const summary=options.includes('--summary');
 function cellsFor(flag){
  const cells=options.filter(arg=>arg.startsWith(flag+'=')).map(arg=>{
@@ -52,13 +63,13 @@ function cellsFor(flag){
  return cells;
 }
 const watchCells=cellsFor('--watch-cell'),traceCells=cellsFor('--trace-cell');
-const contacts=options.filter(arg=>!arg.startsWith('--watch-bus=')&&!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
+const contacts=options.filter(arg=>!arg.startsWith('--dense-window=')&&!arg.startsWith('--watch-bus=')&&!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
 const calendar=timed?['transit-calendar-data','transit-calendar'].map(n=>
  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n'):'';
 const trace=contacts[0]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
 if(contacts.length>1||contacts.length&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
 if(traceCells.length&&!trace)throw Error('--trace-cell requires --contacts');
-const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells','watchCars','watchBuses',prefix+calendar+'\n'+seeded+`
+const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells','watchCars','watchBuses','denseWindow',prefix+calendar+'\n'+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g);
@@ -297,7 +308,8 @@ for(let step=0;step<seconds*20;step++){
    longest.set(c.id,{id:c.id,seconds:c.stuck,reason,edge:c.e.id,at:g.vt,start:episodes.get(c.id)});
   }
  }
- if(step===0||(step+1)%sampleSteps===0||step+1===seconds*20)sample();
+ const dense=denseWindow&&step>=denseWindow.start*20&&step<denseWindow.end*20;
+ if(dense||step===0||(step+1)%sampleSteps===0||step+1===seconds*20)sample();
 }
 const rail=[...railProgress.values()],diagnostics=Drivers.diagnostics();
 const sortedTickMs=tickMs.slice(1).sort();
@@ -338,7 +350,8 @@ return {seconds,cars,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,allWaits?undefined:10),
  recovery:diagnostics.recovery,throughput:diagnostics.throughput};
 `);
-const result={seed,calendar:timed,...run(seconds,trace,allWaits,sampleSteps,watchCells,traceCells,watchCars,watchBuses)};
+const result={seed,calendar:timed,...run(seconds,trace,allWaits,sampleSteps,watchCells,traceCells,watchCars,watchBuses,denseWindow)};
+if(denseWindow)result.denseWindow=denseWindow;
 if(summary){
  // Keep the measurements and the most useful locations, omit deep queue
  // context and long episode traces from the concise console result.
