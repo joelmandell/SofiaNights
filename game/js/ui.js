@@ -1290,6 +1290,13 @@ const UI = {
       pressureRows('diag_segments',pressure.segments.filter(r=>r.queueSeconds>0)
         .sort((a,b)=>b.queueSeconds-a.queueSeconds).slice(0,10),
         r=>[districtName(r.districtIndex),r.name,r.id].filter(Boolean).join(' · ')):'';
+    const railReasons=new Map([['rail-junction','junction'],['rail-queue','queue'],
+      ['road-crossing','road'],['opposing-car','car'],['pedestrian','pedestrian'],['live-traffic','live']]);
+    const railDetails=sample?.railWaits?.length?
+      '<details class="diag-lines diag-pressure"><summary>'+T('diag_rail_waits')+' · '+sample.railWaits.length+'</summary>'+
+      sample.railWaits.map(r=>'<div><b>'+T('transit_tram')+' '+escapeDiag(r.num)+' · '+r.seconds.toFixed(1)+' s</b><br>'+
+        T('diag_rail_'+(railReasons.get(r.reason)||'other'))+
+        (r.leader==null?'':' · '+T('diag_rail_leader')+' '+escapeDiag(r.leader))+'</div>').join('')+'</details>':'';
     const lines=sample?.routes.length?
       '<details class="diag-lines"><summary>'+T('diag_routes')+'</summary><table><thead><tr>'+
       ['line','live','stale','sim'].map(k=>'<th scope="col">'+T('diag_'+k)+'</th>').join('')+
@@ -1321,7 +1328,7 @@ const UI = {
     const close = this.modal({
       title: (LANG === 'bg' ? '3D диагностика' : '3D diagnostics'),
       sub: 'v' + (d.version || '') + ' — ' + (LANG === 'bg' ? 'направете снимка на този екран' : 'screenshot this screen'),
-      body: lines+pressureDetails+rows
+      body: lines+railDetails+pressureDetails+rows
     });
     return close;
   },

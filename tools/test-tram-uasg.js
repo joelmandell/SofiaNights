@@ -64,3 +64,30 @@ for(const reverse of [false,true]){
 }
 `)(assert);
 console.log('UASG approach, cab change, passing clearance and release passed');
+
+// A platform dwell, a paused frame and a held departure have distinct
+// meanings. The diagnostics snapshot must not advance any of them.
+new Function('assert',prefix+code+`
+const fleet=Trams.__fleet();
+const a=fleet.find(t=>t.route.id==='TM40'&&t.path.uasg?.short);
+const b=fleet.find(t=>t.route.id==='TM33'&&t.path.uasg&&!t.path.uasg.short);
+fleet.splice(0,fleet.length,a,b);
+Object.assign(a,{dir:-1,s:a.path.stops.at(-1).s,dwell:1,parked:false});
+const u=b.path.uasg;
+Object.assign(b,{dir:-u.sign,s:u.origin+u.sign*u.high,dwell:0,parked:false});
+for(let i=0;i<10;i++)Trams.update(.05);
+const list=Trams.list(),sample=()=>Drivers.trafficDiagnostics(Trams.list()).railWaits;
+const rows=sample();
+assert.equal(rows.length,1);
+assert.equal(rows[0].reason,'rail-junction');
+assert.equal(rows[0].leader,a.route.num);
+assert.equal(rows[0].id,b.id);
+assert(Math.abs(rows[0].seconds-.5)<1e-8);
+Trams.update(0);
+assert.deepEqual(sample(),rows);
+assert.equal(Drivers.trafficDiagnostics(list.map(t=>({...t,source:'stale'}))).railWaits.length,0);
+for(let i=0;i<800&&b.clearanceBlocked;i++)Trams.update(.05);
+assert(!b.clearanceBlocked);
+assert.equal(b.blockedSeconds,0);
+assert(!sample().some(q=>q.id===b.id));
+`)(assert);

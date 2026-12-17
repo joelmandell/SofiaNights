@@ -419,7 +419,7 @@ const Trams = (() => {
       if(list().some(q=>Math.hypot(q.x-p.x,q.y-p.y)<1.5))continue;
       if(typeof Drivers!=='undefined'&&Drivers.nearbyVehicles(p.x,p.y,1.6,false).some(q=>
         VehicleGeometry.vehicleFootprintsOverlap('tram',p,q.kind,q.p,.12)))continue;
-      Object.assign(tr,{s,parked:false,dwell:0,at:null,sweepFrom:null,clearanceBlocked:false,clearanceReason:null});
+      Object.assign(tr,{s,parked:false,dwell:0,at:null,sweepFrom:null,clearanceBlocked:false,clearanceReason:null,blockedSeconds:0});
     }
   }
 
@@ -958,6 +958,9 @@ const Trams = (() => {
       if(tr.parked)continue;
       const before=pointAt(tr.path,tr.s,tr.dir),dir=tr.dir,s=tr.s,sign=tr.bodySign||1;
       advance(tr,dt,cells,before);
+      // Count consecutive standstill only. A partial advance can apply
+      // the brake without stopping, and platform dwell is scheduled.
+      if(dt>0)tr.blockedSeconds=tr.clearanceBlocked&&tr.s===s?(tr.blockedSeconds||0)+dt:0;
       if(tr.finishing&&tr.dir!==dir){tr.parked=true;continue;}
       if(tr.s===s&&tr.dir===dir)continue;
       // Switch cabs at a reversal. Lamps follow travel while the body
@@ -994,6 +997,7 @@ const Trams = (() => {
         // source selector already guarantees one representation per departure;
         // alpha fades made the same physical tram appear to flicker.
         source: 'sim',handoffOpacity:1,
+        blockedSeconds:tr.blockedSeconds||0,
         queueLeader:tr.clearanceReason==='rail-queue'?tr.queueLeader:null,
         junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom
       };

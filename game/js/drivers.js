@@ -3487,8 +3487,19 @@ const Drivers = (() => {
       for(const p of b.boarders||[])if(p.boarding&&!p.gone&&(p.state!=='inside'||p.stationTrip?.phase==='door'))boarders++;
       if(b.source!=='live'&&b.source!=='stale')check(b.kind,placeBus(b));
     }
-    for(const tram of trams)observe(tram,'tram');
-    return {cars,road,transit,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
+    const simulated=new Map(),railWaits=[];
+    for(const tram of trams){
+      observe(tram,'tram');
+      if(tram.source==='sim'&&tram.id)simulated.set(tram.id,tram);
+    }
+    for(const tram of simulated.values()){
+      if(!tram.clearanceBlocked||tram.stopped||!(tram.blockedSeconds>0))continue;
+      const leader=simulated.get(tram.junctionOwner||tram.queueLeader);
+      railWaits.push({id:tram.id,num:tram.num,seconds:tram.blockedSeconds,
+        reason:tram.clearanceReason,leader:leader?.num??null});
+    }
+    railWaits.sort((a,b)=>b.seconds-a.seconds||a.id.localeCompare(b.id));
+    return {cars,road,transit,railWaits,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
       a.kind.localeCompare(b.kind)||a.num.localeCompare(b.num,'en',{numeric:true}))};
   }
   // A last-moment clearance check can clamp motion after the speed
