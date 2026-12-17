@@ -47,9 +47,10 @@ for(const seed of seeds){
   physicalByPair:metrics.physicalTotals,margin:Object.values(metrics.totals).reduce((a,b)=>a+b,0),
   offRoad:metrics.offRoad,junctions:metrics.throughput.junctionsCleared,carHold:metrics.maxStuck,
   railHolds60:rail.holds60s,railWaitSeconds:rail.waitSeconds,
-  busHolds60:bus.heldOnRoad60s,railContacts:rail.contacts,railTiles:rail.travelTiles,
+  busHolds30:bus.heldOnRoad30s,busHolds60:bus.heldOnRoad60s,railContacts:rail.contacts,railTiles:rail.travelTiles,
   p95Ms:metrics.timingMs.p95,p99Ms:metrics.timingMs.p99,
   watched:watch.map(({x,y,physical})=>({x,y,physical}))};
+ assert(Number.isInteger(row.busHolds30)&&row.busHolds30>=row.busHolds60&&row.busHolds30<=bus.held30s);
  assert(row.physicalEpisodes<=row.physical&&(row.physicalEpisodes===0)===(row.physical===0));
  totals.push(row);console.log('SEED '+JSON.stringify(row));
  for(const line of lines.filter(l=>l.startsWith('HOTSPOT ')).slice(0,6))console.log('SEED '+seed+' '+line);
@@ -81,6 +82,7 @@ const matrix={seconds,seeds,sampleSteps,
  railHolds60:totals.reduce((n,r)=>n+r.railHolds60,0),
  tramContacts:totals.reduce((n,r)=>n+Object.values(r.railContacts).reduce((a,b)=>a+b,0),0),
  junctions:totals.reduce((n,r)=>n+r.junctions,0),
+ busHolds30:totals.reduce((n,r)=>n+r.busHolds30,0),
  longestCarHold:Math.max(...totals.map(r=>r.carHold)),busHolds60:totals.reduce((n,r)=>n+r.busHolds60,0),
  worstP95Ms:Math.max(...totals.map(r=>r.p95Ms))};
 console.log('MATRIX '+JSON.stringify(matrix));

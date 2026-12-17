@@ -95,7 +95,7 @@ function queueContext(car,p=Drivers.place(car)){
 }
 // Retain the first stationary frame, before followers obscure the
 // original approach. Do not query or renew junction reservations here.
-const busEpisodes=new Map(),longBusHolds=[],busWaitSeconds={};
+const busEpisodes=new Map(),longBusHolds=[],roadHolds30=[],busWaitSeconds={};
 function busContext(b){
  const p=Drivers.placeBus(b);
  return {time:g.vt,x:p.x,y:p.y,underground:!!p.underground,route:b.r.id,s:b.s,dir:b.dir,
@@ -245,6 +245,13 @@ for(let step=0;step<seconds*20;step++){
   // so an unfilled departure is distinguishable from a traffic queue.
   const inactive=b.retired&&!b.transitionBlocked&&!(b.fadeRemaining>0);
   row.inactive=(row.inactive||0)+(inactive ? .05 : 0);
+  // A retired slot may disappear entirely and reappear with the same ID.
+  // Never join the two waits across that gap.
+  if(row.lastStep!=null&&row.lastStep!==step-1){
+   row.onRoadHold=0;
+   busEpisodes.delete(b.id);
+  }
+  row.lastStep=step;
   row.onRoadHold=!inactive&&distance===row.distance?(row.onRoadHold||0)+.05:0;
   if(watchBuses.has(b.id)){
    const prior=busEpisodes.get(b.id),last=prior?.changes?.at(-1)||prior?.start;
@@ -266,6 +273,10 @@ for(let step=0;step<seconds*20;step++){
     (episode.changes??=[]).push(busContext(b));
    }
    episode.seconds=row.onRoadHold;
+   if(!episode.atHalfMinute&&row.onRoadHold>=30-1e-8){
+    episode.atHalfMinute=busContext(b);
+    roadHolds30.push(episode);
+   }
    if(!episode.atMinute&&row.onRoadHold>=60-1e-8){
     episode.atMinute=busContext(b);
     longBusHolds.push(episode);
@@ -330,7 +341,9 @@ for(const e of longRailHolds){
 const trips=[...busProgress.values()];
 const heldIds=new Set(longBusHolds.map(e=>e.id));
 if(heldIds.size!==trips.filter(b=>b.longestOnRoad>=60-1e-8).length)throw Error('Bus hold accounting mismatch');
-for(const e of longBusHolds){
+const roadIds30=new Set(roadHolds30.map(e=>e.id));
+if(roadIds30.size!==trips.filter(b=>b.longestOnRoad>=30-1e-8).length)throw Error('Half-minute hold accounting mismatch');
+for(const e of roadHolds30){
  const total=Object.values(e.waitSeconds).reduce((a,b)=>a+b,0);
  if(Math.abs(total-e.seconds)>1e-6)throw Error('Missing bus hold time for '+e.id);
 }
@@ -341,6 +354,8 @@ return {seconds,cars,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  heldOnRoad60s:trips.filter(b=>b.longestOnRoad>=60-1e-8).length,
  held30s:trips.filter(b=>b.longest>=30-1e-8).length,
  held60s:trips.filter(b=>b.longest>=60-1e-8).length,
+ heldOnRoad30s:roadIds30.size,
+ onRoadEpisodes30s:roadHolds30,
  longOnRoadEpisodes:longBusHolds,
  longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,waitSeconds:railWaitSeconds,longEpisodes:longRailHolds,
  travelTiles:rail.reduce((n,t)=>n+t.distance,0),
@@ -355,7 +370,9 @@ if(denseWindow)result.denseWindow=denseWindow;
 if(summary){
  // Keep the measurements and the most useful locations, omit deep queue
  // context and long episode traces from the concise console result.
- result.buses.longOnRoadEpisodes=result.buses.longOnRoadEpisodes.map(e=>({id:e.id,seconds:e.seconds,start:{x:e.start.x,y:e.start.y,time:e.start.time,reason:e.start.reason},waitSeconds:e.waitSeconds}));
+ const concise=e=>({id:e.id,seconds:e.seconds,start:{x:e.start.x,y:e.start.y,time:e.start.time,reason:e.start.reason},waitSeconds:e.waitSeconds});
+ result.buses.longOnRoadEpisodes=result.buses.longOnRoadEpisodes.map(concise);
+ result.buses.onRoadEpisodes30s=result.buses.onRoadEpisodes30s.filter(e=>!e.atMinute).map(concise);
  result.longestWaits=result.longestWaits.map(({start,...e})=>({...e,since:start?.since,initialReason:start?.initialReason}));
 }
 // Keep one bounded diagnostic record per line: the remote worker truncates
@@ -363,12 +380,13 @@ if(summary){
 if(summary){
  const {buses,rail,contactHotspots,watched,longestWaits,...metrics}=result;
  console.log('METRICS '+JSON.stringify(metrics));
- console.log('BUS '+JSON.stringify({departures:buses.departures,travelTiles:buses.travelTiles,inactiveSeconds:buses.inactiveSeconds,heldOnRoad60s:buses.heldOnRoad60s,held30s:buses.held30s,held60s:buses.held60s,waitSeconds:buses.waitSeconds}));
+ console.log('BUS '+JSON.stringify({departures:buses.departures,travelTiles:buses.travelTiles,inactiveSeconds:buses.inactiveSeconds,heldOnRoad30s:buses.heldOnRoad30s,heldOnRoad60s:buses.heldOnRoad60s,held30s:buses.held30s,held60s:buses.held60s,waitSeconds:buses.waitSeconds}));
  console.log('RAIL '+JSON.stringify({contacts:rail.contacts,actors:rail.actors,travelTiles:rail.travelTiles,waitSeconds:rail.waitSeconds,holds60s:rail.longEpisodes.length}));
  for(const row of watched)console.log('WATCH '+JSON.stringify(row));
  for(const row of contactHotspots)console.log('HOTSPOT '+JSON.stringify(row));
  for(const row of longestWaits)console.log('CAR HOLD '+JSON.stringify(row));
  for(const row of buses.longestHolds)console.log('BUS HOLD '+JSON.stringify(row));
+ for(const row of buses.onRoadEpisodes30s)console.log('BUS HOLD30 '+JSON.stringify(row));
  for(const row of buses.longOnRoadEpisodes)console.log('BUS EPISODE '+JSON.stringify(row));
  for(const row of rail.longEpisodes)console.log('RAIL EPISODE '+JSON.stringify(row));
  for(const row of rail.longestHolds)console.log('RAIL HOLD '+JSON.stringify(row));
