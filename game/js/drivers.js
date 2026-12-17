@@ -686,6 +686,9 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // The opposing trolleybus sweeps across the north-east approach
+    // before reaching the mapped junction centre.
+    if(e.sourceWayId==='953080550'&&e.direction==='reverse')return body+.56;
     if(dondukovTurn(e,next))return body+.15;
     if(e.sourceWayId==='672141058'&&next?.sourceWayId==='671934347')return body+.19;
     // A blocked exit can strand a car beyond the upstream route 94
@@ -1085,7 +1088,10 @@ const Drivers = (() => {
     // On both Parensov approaches the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
     const dondukovMerge=e.sourceWayId==='672180402'&&link.sourceWayId==='546580466'&&link.b.x===54.9&&link.b.y===24.52;
-    const feeder=(dunavEntry(e,link)||dondukovMerge||((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
+    // This two-way stub is shorter than a hatchback. Keep the queue
+    // upstream until the turning vehicle has released the whole stub.
+    const shortFork=e.sourceWayId==='953080942'&&link.sourceWayId==='260618020';
+    const feeder=(shortFork||dunavEntry(e,link)||dondukovMerge||((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
       (e.sourceWayId==='280465080'&&link.sourceWayId==='1340857571')))&&
       link.b.junction&&!link.b.signal;
     if(!link.b.signal&&!feeder){
@@ -1178,9 +1184,9 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
-    if((!terminal&&!width&&!dondukovMerge)||setback<=0||remain<setback-1e-6)return room;
+    if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
     if(line>=room||line>c.v*step)return room;
     const planned=c.routeEdges?.[0]===link&&c.routeEdges[1];
@@ -5490,6 +5496,9 @@ const Drivers = (() => {
       e.setback=Math.max(e.setback||0,e.dx<0 ? .28 : .45);
     for(const e of events)if(e.sig?.x===67.07&&e.sig.y===10.6&&e.dy>.95)
       e.setback=Math.max(e.setback||0,.27);
+    // The short two-way fork is inside the returning trolleybus turn.
+    for(const e of events)if(e.node.x===33.21&&e.node.y===58.48&&e.dx<-.8&&e.dy>.55)
+      e.setback=Math.max(e.setback||0,.64);
     // Keep northwest queues clear of westbound trailers on the diagonal.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.65&&e.dy<-.65)
       e.setback=Math.max(e.setback||0,.52);
