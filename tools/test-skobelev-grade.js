@@ -50,3 +50,32 @@ for(let i=0;i<180;i++){
 }
 assert(c.e!==e&&b.s>17,'traffic failed to resume');
 `)(assert);
+
+// A leader crossing the tunnel boundary stays in the same lane.
+// Check physical separation even when only one centre is underground.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const buses=['5:shape:1b4r1dw','7:shape:1xxims1'].map(id=>Drivers.buses.find(b=>b.r.id===id));
+const [lead,tail]=buses;
+const tailPath=tail.r;
+Drivers.fleet.length=0;
+for(const end of ['start','end'])for(const reverse of [false,true]){
+ tail.r=end==="start"?tailPath:lead.r;
+ Drivers.buses.splice(0,Infinity,...(reverse?buses.slice().reverse():buses));
+ for(const b of buses){
+  const at=StreetGeometry.busTunnels(b.r)[0][end];
+  Object.assign(b,{s:at+(b===lead ? .38:-.46),dir:1,bay:0,retired:false,
+   wait:b===lead?1.5:0,v:.5,stopProfileSpeed:.5,passengers:[]});
+ }
+ Drivers.__indexVehicles();
+ const R={g:{vt:13},networkTrams:[],nearPeds:()=>[]};
+ let waited=false;
+ for(let i=0;i<120;i++){
+  Drivers.update(.05,R);R.g.vt+=.05;
+  const a=Drivers.placeBus(lead),b=Drivers.placeBus(tail);
+  waited||=tail.waitReason==='queue'&&!!a.underground!==!!b.underground;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(lead.kind,{...a,underground:false},tail.kind,{...b,underground:false},.01),'portal contact '+end+' '+i);
+ }
+ assert(waited&&tail.s>StreetGeometry.busTunnels(tail.r)[0][end],'queue must wait and resume at '+end);
+}
+`)(assert);

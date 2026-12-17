@@ -5486,6 +5486,31 @@ const Drivers = (() => {
   }
 
   function busQueueRoom(b,current,ux,uy,distance,entry=null){
+    // At a tunnel mouth the leader changes grade before its follower.
+    // Keep checking buses on the same ramp across that transition.
+    // A street above the tunnel must remain independent.
+    if(b.r?.pts&&distance>0){
+      const underground=!!current.underground;
+      for(const span of StreetGeometry.busTunnels(b.r)){
+        const boundary=underground?span.end:span.start;
+        const ahead=boundary-b.s;
+        if(ahead<0||ahead>gapFor('bus','bus')+distance)continue;
+        for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!underground)){
+          if(q.kind!=='bus'||!q.actor.r?.pts||!followsSameDirection(q.p,ux,uy))continue;
+          const dx=q.p.x-current.x,dy=q.p.y-current.y;
+          if(dx*ux+dy*uy<=0)continue;
+          const ax=ux+q.p.ux,ay=uy+q.p.uy,norm=Math.hypot(ax,ay);
+          if(Math.abs(dy*ax-dx*ay)/norm>VehicleGeometry.size('bus').w*2+.01)continue;
+          for(const other of StreetGeometry.busTunnels(q.actor.r)){
+            const behind=q.actor.s-(underground?other.end:other.start);
+            if(behind<0||behind>gapFor('bus','bus'))continue;
+            const along=(dx*ax+dy*ay)/norm;
+            if(Math.abs(ahead+behind-along)<.1)
+              distance=Math.min(distance,Math.max(0,along-gapFor('bus','bus')));
+          }
+        }
+      }
+    }
     for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!!current.underground)){
       if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
       // Cars beyond the entry on a diverging leg can project back
