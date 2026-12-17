@@ -41,6 +41,11 @@ jobs:
           python-version: '3.12'
       - run: |
           python -m pip install playwright==1.51.0 pillow==11.1.0
+          # Chromium uses Ubuntu packages. An unrelated Microsoft feed
+          # sometimes returns 403 and prevents apt from updating at all.
+          for feed in /etc/apt/sources.list.d/microsoft-prod.{list,sources}; do
+            if [[ -f "$feed" ]]; then sudo mv "$feed" "$RUNNER_TEMP/"; fi
+          done
           python -m playwright install --with-deps chromium
       - run: |
           python tools/test-game.py
@@ -74,6 +79,11 @@ jobs:
           python-version: '3.12'
       - run: |
           python -m pip install playwright==1.51.0 pillow==11.1.0
+          # Chromium uses Ubuntu packages. An unrelated Microsoft feed
+          # sometimes returns 403 and prevents apt from updating at all.
+          for feed in /etc/apt/sources.list.d/microsoft-prod.{list,sources}; do
+            if [[ -f "$feed" ]]; then sudo mv "$feed" "$RUNNER_TEMP/"; fi
+          done
           python -m playwright install --with-deps chromium
       - run: |
           python tools/test-local-night-lights-visual.py
