@@ -822,7 +822,7 @@ const Drivers = (() => {
     // Leave room to keep going north if the tram blocks the left turn.
     if(vladayskaTurn(e,next))return body+.32;
     // The inside turn onto Nansen sweeps the following lane.
-    if(e.sourceWayId==='672412400'&&next?.sourceWayId==='15384917')return body+.32;
+    if(e.sourceWayId==='672412400')return body+.32;
     // The diagonal through services sweep farther than the returning 94.
     if(e.sourceWayId==='283133452'&&e.direction==='forward')return body+.44;
     // The inside of both southbound approaches lies in the westbound
@@ -2577,6 +2577,8 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // Reserve the outer strip for westbound trolleybuses at Nansen.
+    if(e.sourceWayId==='672412400')return {idx,off:(idx-1.5)*LANE-.12};
     // Keep northbound bodies clear of southbound trolleybus 9 at the signal.
     if(e.sourceWayId==='670304475'&&e.direction==='forward')return {idx,off:.17+idx*.07};
     // Carry the shared right-hand strip over the Dragan Tsankov stop
@@ -5482,6 +5484,9 @@ const Drivers = (() => {
     // Keep the coach nose clear while inside traffic turns right.
     for(const e of events)if(e.sig?.x===94.53&&path.num==='79'&&e.sig.y===13.77&&e.dx>0)
       e.setback=Math.max(e.setback||0,.14);
+    // Leave trailer swing room in front of the westbound trolleybus.
+    for(const e of events)if(e.node.x===27.57&&e.node.y===66.96&&e.dx<-.8)
+      e.setback=Math.max(e.setback||0,.52);
     // Keep northbound trolleybus 9 behind the outer westbound
     // turn at Patriarch Evtimiy, including the trailer sweep.
     for(const e of events)if(e.sig?.x===32.06&&e.sig.y===67.51&&e.dy<-.95)
@@ -7116,7 +7121,7 @@ const Drivers = (() => {
   // Limit lateral travel to .2 tiles per tile, tapering at both ends.
   const MAX_BUS_SHIFT=.19,DONDUKOV_SHIFT=.33;
   const outerLanePaths=new WeakSet();
-  const evlogiApproaches=new WeakMap(),laneProfiles=new WeakMap(),pragaApproaches=new WeakMap(),operaTurns=new WeakMap(),coachCorners=new WeakMap();
+  const nansenApproaches=new WeakMap(),evlogiApproaches=new WeakMap(),laneProfiles=new WeakMap(),pragaApproaches=new WeakMap(),operaTurns=new WeakMap(),coachCorners=new WeakMap();
   const PRAGA_IN=3.45,PRAGA_OUT=1.85,PRAGA_OFFSET=.235;
   let trackCells;
   // A simplified transit shape can cut across the centre of a two-way
@@ -7170,6 +7175,9 @@ const Drivers = (() => {
       const junctions=path.lights?busJunctionEvents(path):[];
       const evlogi=junctions.find(e=>e.node.x===78.2&&e.node.y===58.25&&e.dx>.65&&e.dx<=.68&&e.dy>.65);
       if(evlogi)evlogiApproaches.set(path,evlogi.s);
+      const nansen=junctions.find(e=>e.node.x===27.57&&e.node.y===66.96&&e.dx<-.8);
+      const approach=nansen&&edges.find(e=>e.sourceWayId==='672412400'&&e.b.x===nansen.node.x&&e.b.y===nansen.node.y);
+      if(approach)nansenApproaches.set(path,{s:nansen.s,approach});
       const clear=VehicleGeometry.size('bus').w+VehicleGeometry.size('tram').w+.06;
       for(let i=1;i<offsets.length-1;i++){
         const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
@@ -7486,6 +7494,15 @@ const Drivers = (() => {
     if(evlogi!=null){
       const u=Math.max(0,Math.min(1,(1.6-Math.abs(s-evlogi+.72))/1.2,(evlogi-s)/.72));
       off+=.09*u*u*(3-2*u);
+    }
+    const nansen=nansenApproaches.get(b.r);
+    if(nansen!=null){
+      // Ease out of the kerb lane before the junction bends.
+      const {dx,dy,b:node}=nansen.approach;
+      const d=s-nansen.s;
+      const u=Math.max(0,Math.min(1,(d+2.4)/.85,(-.1-d)/.6));
+      const lateral=(y-node.y)*dx-(x-node.x)*dy;
+      off+=u*u*(3-2*u)*(.36-lateral-off);
     }
     const praga=pragaApproaches.get(b.r);
     if(praga!=null){
