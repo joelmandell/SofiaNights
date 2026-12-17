@@ -1107,6 +1107,27 @@ const Drivers = (() => {
     if(!eastern&&!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
+    // On Levski a westbound trailer sweeps the inner southbound
+    // lane. Look down the feeder while waiting for green. Once the
+    // window opens, yield only to traffic within the crossing approach.
+    // Vehicles past the staging line retain the normal reservation point.
+    if(e.sourceWayId==='672349357'&&link.sourceWayId==='546579788'&&c.v>0){
+      const early=remain-body-.65;
+      if(early>=-1e-6&&early<=c.v*step){
+        const red=!phase(link.b.signal,link.dx,link.dy,t).green||
+          !phase(link.b.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green;
+        if(nearbyVehicles(e.b.x,e.b.y,red?4:1.55,false).some(q=>{
+          const arm=q.actor.e;
+          if(!arm)return false;
+          if(arm.sourceWayId==='546579783')return q.actor.s<.85;
+          return arm.sourceWayId==='258888784'||arm.sourceWayId==='96644678'||
+            arm.sourceWayId==='258888366';
+        })){
+          c.waitReason=red?'signal':'junction';
+          return Math.min(room,Math.max(0,early));
+        }
+      }
+    }
     const node=link.b;
     let width=0;
     for(const arm of node.incoming){

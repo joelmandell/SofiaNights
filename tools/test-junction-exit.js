@@ -1839,3 +1839,60 @@ for(let i=1;i<=220;i++){
 }
 assert(c.e!==e&&b.s>start+4,'both approaches must clear');
 `)(assert);
+
+// Sweep both approaches across a simulated red queue. Then advance
+// both drivers through the paired signals for up to two cycles.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),types=['sedan','police','taxi','van','hatch','semi'];
+const e=g.edges.find(e=>e.sourceWayId==='672349357');
+const link=e.b.incoming.find(a=>a!==e);
+const poses=[];
+for(const kind of types)for(const prev of link.a.incoming)for(const next of link.b.out){
+ if(!g.legalTurn(prev,link,kind)||!g.legalTurn(link,next,kind))continue;
+ for(let l=0;l<prev.lanes;l++){
+  const a=g.laneOffset(prev,l,kind),b=g.laneOffset(link,l,kind),c=g.laneOffset(next,b.idx,kind);
+  for(let i=-100;i<=130;i++){
+   const d=i*.01;
+   if(-d>prev.len||d>link.len+next.len)continue;
+   const actor=d<0?{e:prev,next:link,s:prev.len+d,lane:l,off:a.off}:
+    d<link.len?{e:link,prev,prevOff:a.off,next,s:d,lane:b.idx,off:b.off}:
+    {e:next,prev:link,prevOff:b.off,s:d-link.len,lane:c.idx,off:c.off};
+   poses.push([kind,Drivers.place({...actor,kind}),d]);
+  }
+ }
+}
+assert(poses.length>7300);
+const next=e.b.out.find(q=>q.sourceWayId==='546579788');
+const exit=next.b.out.find(q=>q.sourceWayId==='673170247');
+const [car,truck]=Drivers.fleet;Drivers.fleet.splice(2);Drivers.buses.length=0;
+let checks=0;
+for(const kind of types)for(let lane=0;lane<e.lanes;lane++){
+ Drivers.__releaseJunction(car);Drivers.__releaseJunction(truck);
+ const prev=link.a.incoming.find(q=>q.sourceWayId==='96644678');
+ const through=link.b.out.find(q=>q.sourceWayId==='546579783');
+ Object.assign(truck,{kind:'semi',e:prev,next:link,prev:null,parking:null,chosen:true,routeEdges:[link,through],s:prev.len-3.1,
+  lane:0,off:g.laneOffset(prev,0,'semi').off,v:.57,speed:.55,stuck:0,distance:0});
+ Object.assign(car,{kind,e,next,prev:null,parking:null,chosen:true,routeEdges:[next,exit],s:e.len-1.25,
+  lane,off:g.laneOffset(e,lane,kind).off,v:.56,speed:.45,stuck:0,distance:0});
+ Drivers.__indexVehicles();
+ const R={g:{vt:1},nearPeds:()=>[],networkTrams:[]};
+ assert(Drivers.phase(next.b.signal,next.dx,next.dy,R.g.vt).red);
+ for(let i=0;i<60;i++)Drivers.update(.05,R);
+ assert(car.e===e&&car.waitReason==='signal'&&car.s>e.len-1.25);
+ const p=Drivers.place(car);
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(const [k,q,d] of poses){
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.025),
+   kind+' in southbound lane '+lane+' hit by '+k+' at '+d);
+  checks++;
+ }
+ for(let i=0;i<600&&car.e!==exit;i++){
+  R.g.vt+=.05;Drivers.update(.05,R);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(car),'semi',Drivers.place(truck),.01),'queue release '+kind+' '+lane+' '+i);
+ }
+ assert(car.e===exit,kind+' failed to leave on green');
+}
+assert(checks>130000);
+console.log('Vasil Levski southbound queue and green release',checks);
+`)(assert);
