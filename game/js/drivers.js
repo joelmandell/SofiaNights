@@ -6249,6 +6249,29 @@ const Drivers = (() => {
         if(tramSweepsStrip(R,strip,blocked?12:seconds,null,c.id,true))return Math.max(0,gap);
       }
     }
+    // The TM58 rear swings across the northbound stop line at Botev.
+    // Stage before the bend when a westbound tram can reach the fork.
+    if(e.sourceWayId==='904431778'&&e.b.signal&&link?.sourceWayId==='287247457'&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const dim=VehicleGeometry.size(c.kind);
+      const gap=e.len-c.s-Math.min(dim.l+.31,e.len-.025);
+      if(gap>=-1e-6&&gap<.25&&room>gap){
+        const p=place({...c,s:e.len-entryStopLine(e,link,dim.l)});
+        const strip={x:p.x,y:p.y,ang:p.ang,halfLength:dim.l,halfWidth:dim.w,pad:.06};
+        const progress=signalProgress(e.b.signal,e.dx,e.dy,R.g?.vt??clock);
+        const seconds=(progress<.4?0:(1-progress)*SIGNAL_CYCLE)+(gap+dim.l*2+.55)/Math.max(c.v,.1)+.4;
+        const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:0};
+        for(const t of R.networkTrams){
+          // Track the cab through the bend until its tail clears.
+          const approaching=t.x>e.b.x&&(t.dx<-.8||t.dy<-.5&&t.y<e.b.y);
+          if(t.source!=='sim'||!approaching||t.yieldingTo===c.id||
+             Math.hypot(t.x-p.x,t.y-p.y)>seconds*t.speed+size.l+dim.l+.4)continue;
+          const path=Trams.departureSweep(t,seconds,true);
+          path.push({x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)});
+          if(path.some(q=>Math.sin(q.ang)<-.5&&boxesOverlap(strip,strip,q,shape)))return Math.max(0,gap);
+        }
+      }
+    }
     // Both the TM27 connector and the westbound Veslets bend lie
     // inside tram turns. Wait on the approach until the rear can clear.
     const connector=link?.sourceWayId==='946378364';
