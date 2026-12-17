@@ -686,6 +686,10 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // Leave room for a car turning onto the return lane from the
+    // other approach while waiting to reverse at a one-way merge.
+    if(next&&next===e.twin&&e.b.incoming.length>1&&e.b.out.every(q=>q===next||sealedTreeIngress(q)))
+      return body+.38;
     // The opposing trolleybus sweeps across the north-east approach
     // before reaching the mapped junction centre.
     if(e.sourceWayId==='953080550'&&e.direction==='reverse')return body+.56;
@@ -2504,6 +2508,13 @@ const Drivers = (() => {
     }
     return false;
   }
+  function turnBlend(e,kind){
+    return Math.min(Math.max(.12,VehicleGeometry.size(kind).l*1.25),e.len*.5);
+  }
+  function returnGap(c,q,edge){
+    const dim=VehicleGeometry.size(q.kind);
+    return turnBlend(edge,q.kind)+VehicleGeometry.size(c.kind).l+Math.hypot(dim.l,dim.w)+GAP;
+  }
   // Centreline distance overstates separation around the inside of
   // a bend. Project both lane offsets onto the bisector and bound the
   // rotating bodies by their corner radii. Limit this to uninterrupted
@@ -2514,9 +2525,7 @@ const Drivers = (() => {
     // Keep the nose behind the returning body's swept corner until
     // the leader has straightened onto the opposite strip.
     if(b&&b===a.twin&&q.prev===a){
-      const dim=VehicleGeometry.size(q.kind);
-      const blend=Math.min(Math.max(.12,dim.l*1.25),b.len*.5);
-      if(q.s<blend)return gap+blend+q.s+Math.hypot(dim.l,dim.w)-dim.l;
+      if(q.s<turnBlend(b,q.kind))return returnGap(c,q,b)+q.s;
     }
     if(!b||a.b.junction||a.b.signal||a.b.out.length!==1||a.lanes<2||
        a.sourceWayId!==b.sourceWayId||a.lanes!==b.lanes)return gap;
@@ -2756,7 +2765,7 @@ const Drivers = (() => {
     if(cached&&cached.e===e&&cached.s===c.s&&cached.next===c.next&&cached.prev===c.prev&&cached.off===c.off)return cached.p;
     const theta=Math.atan2(e.dy,e.dx);
     let ang=theta,ox=-e.dy*c.off,oy=e.dx*c.off;
-    const blend=Math.min(Math.max(.12,VehicleGeometry.size(c.kind).l*1.25),e.len*.5);
+    const blend=turnBlend(e,c.kind);
     const smooth=t=>t*t*(3-2*t);
     if(e.sourceWayId==='96399109'){
       const d=e.direction==='forward'?c.s:e.len-c.s;
@@ -4228,6 +4237,10 @@ const Drivers = (() => {
         for(const q of byEdge.get(e)||[]){
           if(q===c||!sharesStrip(c.kind,c.lane,c.off,q)||q.s<c.s||(q.s===c.s&&q.id>c.id)||q.parking?.phase==='parked')continue;
           room=Math.min(room,Math.max(0,q.s-c.s-gapFor(c.kind,q.kind)));
+          // Leave room for the returning vehicle before its centre
+          // changes edges. bendGap keeps the same limit after the turn.
+          if(q.next&&q.next===e.twin)
+            room=Math.min(room,Math.max(0,remain-returnGap(c,q,q.next)));
         }
         if(c.next){
           const l=laneOffset(c.next,c.lane,c.kind);
