@@ -6,6 +6,19 @@ Drivers.update(.001,null);
 const g=Drivers.__roundTest(),edge=(id,d='forward')=>g.edges.find(e=>e.sourceWayId===String(id)&&e.direction===d);
 const routes=Drivers.__busRoutes();
 const south=routes.find(r=>r.id==='9:shape:1ar9uic'),north=routes.find(r=>r.id==='9:shape:e9pyb8');
+// The trailer turns from the short diagonal while the southbound
+// trolleybus waits at the preceding signal (seed 42, 38.35 seconds).
+const departure=edge(451756746,'reverse');
+const approach=departure.a.incoming.find(a=>a.sourceWayId==='1128202025');
+const stop=Drivers.__busJunctionEvents(south).find(q=>q.node.x===departure.a.x&&q.node.y===departure.a.y&&q.dy>.85);
+const coach=Drivers.placeBus({r:south,kind:'trolleybus',s:stop.s-stop.setback-VehicleGeometry.size('trolleybus').l,dir:1,bay:0});
+for(let lane=0;lane<departure.lanes;lane++){
+ const off=g.laneOffset(departure,lane,'semi').off,prevOff=g.laneOffset(approach,lane,'semi').off;
+ for(let i=0;i<=60;i++){
+  const p=Drivers.place({kind:'semi',e:departure,prev:approach,prevOff,off,lane,s:i*.01});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,'trolleybus',coach,.01),'Rakovski trailer clipped coach at '+i);
+ }
+}
 // Test both trips and both return paths against the opposing queue.
 for(const [back,paths,centre] of [[false,[south,north.returnPath],43.5],[true,[north,south.returnPath],82.25]]){
   const e=back?edge(451756746,'reverse'):edge(953078700);

@@ -686,6 +686,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    if(dondukovTurn(e,next))return body+.15;
+    if(e.sourceWayId==='672141058'&&next?.sourceWayId==='671934347')return body+.19;
     // A blocked exit can strand a car beyond the upstream route 94
     // hold. Leave room for the inner Evlogi lane's trailer sweep.
     if(e.sourceWayId==='769446289'&&e.direction==='forward')
@@ -2529,6 +2531,8 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // Keep northbound bodies clear of southbound trolleybus 9 at the signal.
+    if(e.sourceWayId==='670304475'&&e.direction==='forward')return {idx,off:.17+idx*.07};
     // Carry the shared right-hand strip over the Dragan Tsankov stop
     // line so queued cars clear the opposing UASG tram overhang.
     if((e.sourceWayId==='20210186'||e.sourceWayId==='603512964')&&e.direction==='reverse')return {idx,off:.245};
@@ -2668,7 +2672,11 @@ const Drivers = (() => {
     return a?.sourceWayId==='953078700'&&b?.sourceWayId==='20316164';
   }
   const turnFits=new WeakMap();
+  function dondukovTurn(a,b){
+    return a?.sourceWayId==='671934347'&&b?.sourceWayId==='672127631';
+  }
   function offsetTurnSpan(a,b,ao,bo,kind){
+    if(dondukovTurn(a,b))return .55;
     if(aksakovTurn(a,b))return .55;
     if(a?.sourceWayId==='1223449813'&&b?.sourceWayId==='1223449814')return .22;
     if(a?.sourceWayId==='672354313'&&b?.sourceWayId==='936872652'&&kind!=='semi')return .44;
@@ -2704,11 +2712,18 @@ const Drivers = (() => {
     return 0;
   }
   function offsetBend(a,ao,b,bo,s,span){
-    const t=(s+span)/(2*span),u=1-t;
+    // Stay square to oncoming traffic at the stop line. Start steering
+    // only after admission, using the full departure to clear the queue.
+    const right=dondukovTurn(a,b),entry=right ? .35 : span;
+    if(right){
+      bo=Math.max(0,bo);
+      if(s<-entry)return {x:a.b.x+a.dx*s-a.dy*ao,y:a.b.y+a.dy*s+a.dx*ao,ang:Math.atan2(a.dy,a.dx)};
+    }
+    const t=(s+entry)/(entry+span),u=1-t;
     const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
     const d=((bx-ax)*b.dy-(by-ay)*b.dx)/(a.dx*b.dy-a.dy*b.dx);
     const mx=ax+a.dx*d,my=ay+a.dy*d;
-    const x0=ax-span*a.dx,y0=ay-span*a.dy,x2=bx+span*b.dx,y2=by+span*b.dy;
+    const x0=ax-entry*a.dx,y0=ay-entry*a.dy,x2=bx+span*b.dx,y2=by+span*b.dy;
     let x=a.b.x+u*u*x0+2*u*t*mx+t*t*x2,y=a.b.y+u*u*y0+2*u*t*my+t*t*y2;
     let dx=u*(mx-x0)+t*(x2-mx),dy=u*(my-y0)+t*(y2-my);
     if(aksakovTurn(a,b)){
@@ -2757,6 +2772,12 @@ const Drivers = (() => {
     if(c.prev&&c.s<.55){
       const span=offsetTurnSpan(c.prev,e,c.prevOff,c.off,c.kind);
       if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span);
+    }
+    // Clear the westbound queue before easing back into the inner lane.
+    if(dondukovTurn(c.prev,e)&&c.off<0&&c.s>=.55&&c.s<1.85){
+      const t=(c.s-.55)/1.3,delta=(-c.off)*(1-smooth(t));
+      p.x-=e.dy*delta;p.y+=e.dx*delta;
+      p.ang-=Math.atan((-c.off)*6*t*(1-t)/1.3);
     }
     if(!roadClear(c.kind,p.x,p.y,p.ang)){
       outer:for(const factor of [.75,.5,.25,0])for(const a of [ang,angleMix(ang,theta,.5),theta]){
@@ -5400,7 +5421,7 @@ const Drivers = (() => {
     for(const e of events)if(e.node.x===30.86&&e.node.y===78.26&&e.dx>0)
       e.setback=Math.max(e.setback||0,e.dy<-.45 ? .36 : .16);
     for(const e of events)if(e.node.x===52.36&&e.node.y===38.34)
-      e.setback=Math.max(e.setback||0,.42);
+      e.setback=Math.max(e.setback||0,e.dy>.85 ? .53 : .42);
     // Six southwest services cross the outside rail before the light.
     for(const e of events)if(e.node.x===56.87&&e.node.y===76.4&&e.dx<-.7&&e.dy>.6)
       e.setback=Math.max(e.setback||0,.33);
@@ -5511,6 +5532,9 @@ const Drivers = (() => {
     // projected signal has no transverse road width on this route.
     for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx>.65&&e.dy>.6)
       e.setback=Math.max(e.setback||0,.38);
+    // Keep the southbound trolleybus clear of long northbound turns.
+    for(const e of events)if(e.sig&&e.node.x===54.11&&e.node.y===24.62&&e.dy>.98)
+      e.setback=Math.max(e.setback||0,.59);
     // The westbound lane meets the outside of a diagonal tram bend
     // before reaching the intersection centre. Clear the full overhang.
     for(const e of events)if(stefanoSignal(e.sig)&&e.dy>.98)
