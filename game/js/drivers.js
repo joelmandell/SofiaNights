@@ -2210,10 +2210,10 @@ const Drivers = (() => {
        actor.next.b.signal&&!phase(actor.next.b.signal,actor.next.dx,actor.next.dy,R?.g?.vt??clock).green){
       movement={...movement,railExit:{...movement.railExit,pad:.45}};
     }
-    // TM55 follows a curved queue and TM30 crosses a short median.
+    // TM55 follows a curved queue. TM30 and TM34 cross short medians.
     // Once the tram yields, reserve only the remaining drive from the
     // stopped pose against rail traffic. Keep the full road reservation.
-    if((actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325')&&
+    if((actor.e?.sourceWayId==='566099550'||actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325')&&
        actor.next&&!actor.parking&&movement?.strips&&actor.id&&
        R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.yieldingTo===actor.id)){
       const dim=VehicleGeometry.size(actor.kind),railPoses=[];
@@ -5983,7 +5983,9 @@ const Drivers = (() => {
         // vehicle waiting on red. A westbound tram must leave its exit
         // open. Reuse the strip that will protect the car on green.
         if(e?.sourceWayId==='904431778'&&q.actor.next?.sourceWayId==='287247457'&&
-           tram?.path?.terminal&&tram.dir!==tram.path.terminal&&
+           ((tram?.path?.terminal&&tram.dir!==tram.path.terminal)||
+            (tram?.path?.northBend&&Math.cos(current.ang)<-.8&&
+             e.len-q.actor.s<VehicleGeometry.size(q.kind).l+.31-1e-6))&&
            q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor){
           const sweep=vehicleMovement(q.actor,e.b).railSweep;
           const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:0};
@@ -5997,10 +5999,10 @@ const Drivers = (() => {
             }
           }
         }
-        // The Pencho Slaveykov and Todor Aleksandrov medians straddle tracks.
+        // Serdika, Pencho Slaveykov and Todor Aleksandrov medians straddle tracks.
         // On the eastbound exit a trailer can still span the far rail
         // until its distance-based junction claim expires.
-        const median=(e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
+        const median=(e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
           e?.sourceWayId==='300225753'||e?.sourceWayId==='280653325')&&q.actor.prev&&
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
