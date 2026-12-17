@@ -5630,6 +5630,24 @@ const Drivers = (() => {
       // the car's own .06 rail exclusion so the leader can pull away.
       if(q.kind!=='bus'){
         const e=q.actor.e;
+        // At Botev the merge still covers the rear of a northbound
+        // vehicle waiting on red. A westbound tram must leave its exit
+        // open. Reuse the strip that will protect the car on green.
+        if(e?.sourceWayId==='904431778'&&q.actor.next?.sourceWayId==='287247457'&&
+           tram?.path?.terminal&&tram.dir!==tram.path.terminal&&
+           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor){
+          const sweep=vehicleMovement(q.actor,e.b).railSweep;
+          const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:0};
+          // Let a tram already inside finish crossing.
+          if(sweep&&!boxesOverlap(sweep,sweep,current,shape)){
+            const steps=Math.ceil(distance/.01);
+            for(let i=1;i<=steps;i++){
+              if(!boxesOverlap(sweep,sweep,poseAt(distance*i/steps),shape))continue;
+              distance=distance*(i-1)/steps;
+              break;
+            }
+          }
+        }
         // Both Todor Aleksandrov medians straddle the Botev tracks.
         // On the eastbound exit a trailer can still span the far rail
         // until its distance-based junction claim expires.

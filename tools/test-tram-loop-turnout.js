@@ -63,3 +63,44 @@ for(const dir of [1,-1])for(const first of ['curve','through','both']){
 }
 console.log('TM25 loop opposing approaches cleared');
 `)(assert);
+
+// Northbound traffic waiting at Botev still occupies the upstream
+// merge. A later tram must leave space for the car to clear on green.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=Drivers.fleet.length=0;
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const prev=edge(630209977),e=edge(904431778),next=edge(287247457);
+const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM25:reverse');
+const pose=s=>{
+ const q=Trams.__pointAt(tr.path,s,-1);
+ return {...q,ang:Math.atan2(-q.dy,-q.dx)};
+};
+for(const kind of ['police','van','semi']){
+ const lane=0,body=VehicleGeometry.size(kind).l,remain=g.entryStopLine(prev,e,body);
+ const car={kind,e:prev,next:e,s:prev.len-remain,off:g.laneOffset(prev,lane,kind).off,lane,distance:0};
+ Drivers.fleet.push(car);Drivers.__indexVehicles();
+ const R={nearPeds:()=>[],networkTrams:[]};
+ assert(Drivers.__reserveVehicleCrossing(car,prev.b,remain,body,R));
+ const line=g.entryStopLine(e,next,body);
+ Object.assign(car,{e,prev,prevOff:car.off,off:g.laneOffset(e,lane,kind).off,next,s:e.len-line,distance:remain+e.len-line});
+ Drivers.__indexVehicles();
+ assert(Drivers.__junctionHeld(car,prev.b));
+ const waiting=Drivers.place(car);
+ const inside=8.2;
+ assert.equal(Drivers.tramCrossingRoom(pose(inside),.01,d=>pose(inside-d),tr),.01,'trapped a cab inside the merge');
+ let held;
+ for(let s=10;s>6;s-=.01){
+  if(Drivers.tramCrossingRoom(pose(s),.01,d=>pose(s-d),tr)===0){held=s;break;}
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,waiting,'tram',pose(s)),kind+' struck by TM25');
+ }
+ assert(held!==undefined,'tram ignored the occupied merge');
+ const p=pose(held);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,waiting,'tram',p,.06));
+ R.networkTrams=[{...p,dx:Math.cos(p.ang),dy:Math.sin(p.ang),speed:.42,source:'sim',clearanceBlocked:true}];
+ assert(Drivers.__reserveVehicleCrossing(car,e.b,line,body,R),'blocked departure for '+kind);
+ Drivers.__releaseJunction(car);
+ assert.equal(Drivers.tramCrossingRoom(p,.01,d=>pose(held-d),tr),.01);
+ Drivers.fleet.pop();Drivers.__indexVehicles();
+}
+`)(assert);
