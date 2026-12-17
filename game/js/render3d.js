@@ -4020,13 +4020,16 @@ const Sofia3D = (() => {
   }
 
   function carBox(F, u0, u1, v0, v1, y0, y1, col, em) {
+    if(u1<u0)[u0,u1]=[u1,u0];
+    if(v1<v0)[v0,v1]=[v1,v0];
+    if(y1<y0)[y0,y1]=[y1,y0];
     const [a0, a1] = F.at(u0, v0), [b0, b1] = F.at(u0, v1);
     const [c0, c1] = F.at(u1, v1), [d0, d1] = F.at(u1, v0);
     quad([a0, y1, a1], [b0, y1, b1], [c0, y1, c1], [d0, y1, d1], [0, 1, 0], shade(col, 1.06), em);
-    quad([a0, y0, a1], [d0, y0, d1], [d0, y1, d1], [a0, y1, a1], [F.ux, 0, F.uz], shade(col, .97), em);
-    quad([c0, y0, c1], [b0, y0, b1], [b0, y1, b1], [c0, y1, c1], [-F.ux, 0, -F.uz], shade(col, .9), em);
-    quad([b0, y0, b1], [a0, y0, a1], [a0, y1, a1], [b0, y1, b1], [F.vx, 0, F.vz], shade(col, .87), em);
-    quad([d0, y0, d1], [c0, y0, c1], [c0, y1, c1], [d0, y1, d1], [-F.vx, 0, -F.vz], shade(col, .82), em);
+    quad([a0, y1, a1], [d0, y1, d1], [d0, y0, d1], [a0, y0, a1], [-F.vx, 0, -F.vz], shade(col, .97), em);
+    quad([c0, y1, c1], [b0, y1, b1], [b0, y0, b1], [c0, y0, c1], [F.vx, 0, F.vz], shade(col, .9), em);
+    quad([b0, y1, b1], [a0, y1, a1], [a0, y0, a1], [b0, y0, b1], [-F.ux, 0, -F.uz], shade(col, .87), em);
+    quad([d0, y1, d1], [c0, y1, c1], [c0, y0, c1], [d0, y0, d1], [F.ux, 0, F.uz], shade(col, .82), em);
   }
 
   /* a pane of glass standing in a face of the car, a hair proud of it */
@@ -4187,6 +4190,22 @@ const Sofia3D = (() => {
     return true;
   }
 
+  // Tractor deck and air deflectors bridge the chassis between the
+  // sleeper cab and the cargo box, including the procedural fallback.
+  function tractorDeck(F,L,W,H,base,paint,start,end){
+    const deck=rgb('#525b63'),steel=rgb('#9aa5ac');
+    const box=(u,v,a,b,h,k,c)=>carBox(F,L*u,L*v,W*a,W*b,base+H*h,base+H*k,c);
+    const rear=end-(end-start)*.46;
+    box(start,end,-.78,.78,.18,.30,deck);
+    box(rear,end,-.81,.81,.30,.87,paint);
+    for(const side of [-1,1]){
+      const x=side*.77;
+      box(start+.018,rear,x-.115,x+.115,.21,.42,steel);
+      box(rear-.04,end,x-.045,x+.045,.43,.915,paint);
+    }
+    box(rear+.012,end,-.69,.69,.87,.94,paint);
+  }
+
   // Fit small coachwork pieces to the authored box van and truck meshes.
   // Nominal lengths are the lengths in the Blender vehicle catalogue.
   function freightTrim(F,kind,profile,L,W,H,base,lit){
@@ -4321,6 +4340,7 @@ const Sofia3D = (() => {
       }
       noteImported(kind,imported);
       if(commercial)freightTrim(F,kind,profile.id,L,W,h,base,lit);
+      if(kind==='semi')tractorDeck(F,L,W,h,base,tint,.31,.64);
       vehicleSignals(F,L,W,base+h*(commercial?.42:.61),travel,lit);
       return;
     }
@@ -4342,6 +4362,7 @@ const Sofia3D = (() => {
     vehicleSkin(seal,upper,[col,col,col,glass,col,col,col,col]);
     vehicleSkin(upper,cap,col);vehicleCap(cap,shade(col,1.08));
     if(truck){
+      tractorDeck(F,L,W,H,base,col,.369,rear);
       const cargo=ring(-1,.369,.98,.277,.034),top=ring(-1,.369,.98,.974,.034);
       vehicleSkin(cargo,top,rgb('#d4d7da'));vehicleCap(top,rgb('#e0e2e4'));
       carBox(F,-L*.965,L*.77,-W*.70,W*.70,base+.029,base+.051,dark);
