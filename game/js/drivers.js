@@ -1101,6 +1101,16 @@ const Drivers = (() => {
       }
       return room;
     }
+    // On Tsar Ivan Asen II, a queue on the final bend obstructs
+    // route 94. If the light will be red at arrival, hold upstream.
+    // The usual signal and junction checks still apply on the link.
+    if(link.b.signal&&link.sourceWayId==='769446289'&&link.direction==='forward'){
+      const line=remain+link.len-body-.54;
+      if(line>=-1e-6&&line<=c.v*step&&line<room){
+        const arrival=phase(link.b.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35);
+        if(arrival.red){c.waitReason='signal';return Math.max(0,line);}
+      }
+    }
     // Tsar Osvoboditel is split just before the Rakovski signal.
     // Neither two-way stub can hold a car clear of the trolleybus.
     // Even a hatchback on this short Evlogi link would project into
