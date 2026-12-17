@@ -785,3 +785,50 @@ for(const kind of ['semi','van','sedan','police','hatch','taxi'])for(let lane=0;
 }
 }
 `)(assert);
+
+// Both Veslets exits share track with opposing TM22 services. Check
+// the whole encounter, including the cab turning past the waiting car.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),fleet=Trams.__fleet(),services=fleet.slice();
+const e=g.edges.find(e=>e.sourceWayId==='20310063');
+const cars=Drivers.fleet.slice();
+Drivers.buses.length=0;
+for(const [way,id,x,y] of [['20310203','tram:sim:TM22:1:0',42.4868,19.0302],
+                            ['20310067','tram:sim:TM22:0:0',40.7834,22.7335]]){
+ const next=e.b.out.find(q=>q.sourceWayId===way);
+ const service=services.find(t=>t.id===id);
+ let best=Infinity,start,dir;
+ for(const d of [-1,1])for(let s=0;s<service.path.len;s+=.02){
+   const p=Trams.__pointAt(service.path,s,d),dist=Math.hypot(p.x-x,p.y-y);
+   if((p.dx*next.dx+p.dy*next.dy)*d<-.8&&dist<best){best=dist;start=s;dir=d;}
+ }
+ assert(best<.02,id+' missing opposing run');
+ for(const kind of ['sedan','taxi','hatch','police','van'])for(let lane=0;lane<e.lanes;lane++){
+   assert(g.legalTurn(e,next,kind));
+   const tr={...service,s:start-dir*1.35,dir,dwell:0,speed:.426,parked:false};
+   fleet.splice(0,Infinity,tr);
+   const c={...cars.find(q=>q.kind===kind),kind,e,next,lane,off:g.laneOffset(e,lane,kind).off,
+     v:.57,s:e.len-.95,speed:.57,prev:null,parking:null,chosen:true,routeEdges:[next],junctions:new Set(),distance:0};
+   Drivers.fleet.splice(0,Infinity,c);
+   Drivers.__indexVehicles();
+   const R={g:{vt:92.8},networkTrams:[],nearPeds:()=>[]};
+   let waited=false;
+   for(let i=0;i<600;i++){
+     Trams.update(.05);
+     R.networkTrams=Trams.list();
+     Drivers.update(.05,R);R.g.vt+=.05;
+     const t=R.networkTrams.find(q=>q.id===id);
+     assert(t);
+     const pose={x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)};
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),'tram',pose,.01),
+       ['Veslets contact',way,kind,lane,i]);
+     if(c.e===e&&c.waitReason==='tram')waited=true;
+     if(c.e===next&&c.s>1.5)break;
+   }
+   assert(waited&&c.e===next&&c.s>1.5,['Veslets wait and release',way,kind,lane,c.waitReason,c.s]);
+   Drivers.__releaseJunction(c);
+ }
+}
+`)(assert);

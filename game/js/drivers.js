@@ -652,6 +652,8 @@ const Drivers = (() => {
     return 0;
   }
   function entryStopLine(e,next,body){
+    // Leave room for the TM22 cab swinging across the Veslets fork.
+    if(e.sourceWayId==='20310063'&&(next?.sourceWayId==='20310203'||next?.sourceWayId==='20310067'))return body+.42;
     // Leave the diagonal coach sweep and the curved Levski queue clear.
     if(e.sourceWayId==='953082076'&&e.b.x===30.86&&e.b.y===78.26)return body+.46;
     // Leave room for eastbound traffic crossing the feeder at right angles.
@@ -928,7 +930,7 @@ const Drivers = (() => {
     const strip={x:(a.x+b.x)/2,y:(a.y+b.y)/2,ang:Math.atan2(b.y-a.y,b.x-a.x),
       halfLength:Math.hypot(b.x-a.x,b.y-a.y)/2+body,halfWidth:dim.w+.24,pad:.06};
     const departures=R.networkTrams.filter(t=>t.stopped&&t.dwellRemaining>0);
-    return tramSweepsStrip({networkTrams:departures},strip,(reach+link.len+body)/c.v+.4,true,c.id,true);
+    return tramSweepsStrip({networkTrams:departures},strip,(reach+link.len+body)/c.v+.4,'crossing',c.id,true);
   }
   // The divided Levski approach has four short links. A trailer
   // waiting on the last one would block the opposing turn. Give an
@@ -3999,14 +4001,14 @@ const Drivers = (() => {
           const seconds=(progress<.4?0:(1-progress)*SIGNAL_CYCLE)+(link.len+body)/c.v+.4;
           const strip={x:(link.a.x+link.b.x)/2,y:(link.a.y+link.b.y)/2,
             ang:Math.atan2(link.dy,link.dx),halfLength:link.len/2+body,halfWidth:.35,pad:.02};
-          if(tramSweepsStrip(R,strip,seconds,true)){
+          if(tramSweepsStrip(R,strip,seconds,'crossing')){
             room=lineRoom;c.waitReason='tram';
           }
         }
         if(beforeLine&&!stop&&room>lineRoom&&lineRoom<=c.v*step&&e.sourceWayId==='672354313'&&
            R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
           const strip={x:e.b.x,y:e.b.y,ang:Math.atan2(e.dy,e.dx),halfLength:body+.55,halfWidth:.35,pad:.06};
-          if(tramSweepsStrip(R,strip,(remain+body+.55)/c.v+.4,true,c.id,true)){
+          if(tramSweepsStrip(R,strip,(remain+body+.55)/c.v+.4,'crossing',c.id,true)){
             room=lineRoom;c.waitReason='tram';
           }
         }
@@ -5747,6 +5749,18 @@ const Drivers = (() => {
     return distance;
   }
   function tramMergeBusy(c,R,remain,t=clock){
+    // At the Veslets fork either exit can carry an opposing tram.
+    // Recheck at commitment because a tram can round the bend during
+    // the long approach, after the driver's route choice.
+    const link=c.next;
+    if((link?.sourceWayId==='20310067'||link?.sourceWayId==='20310203')&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const dim=VehicleGeometry.size(c.kind),off=laneOffset(link,c.lane,c.kind).off;
+      const seconds=(remain+link.len+dim.l)/Math.max(.1,c.v)+1;
+      const strip={x:link.a.x+link.dx*link.len/2-link.dy*off,y:link.a.y+link.dy*link.len/2+link.dx*off,
+        ang:Math.atan2(link.dy,link.dx),halfLength:link.len/2+dim.l,halfWidth:dim.w,pad:.06};
+      return tramSweepsStrip(R,strip,seconds,'opposing',c.id,true);
+    }
     // On Dragan Tsankov the first two blocks share the opposing track.
     // Wait before entering the short median, while the diversion is open.
     if(c.next?.sourceWayId==='544150315'&&c.next.direction==='reverse'&&R?.networkTrams?.length){
@@ -5858,7 +5872,7 @@ const Drivers = (() => {
       const strip={x:e.a.x+e.dx*center-e.dy*c.off,y:e.a.y+e.dy*center+e.dx*c.off,
         ang:Math.atan2(e.dy,e.dx),halfLength:(span.end-span.start)/2,halfWidth:size.w,pad:.06};
       const seconds=(span.end+size.l-c.s)/Math.max(.1,c.v)+.55;
-      if(tramSweepsStrip(R,strip,seconds,true,null,true))return Math.max(0,gap);
+      if(tramSweepsStrip(R,strip,seconds,'crossing',null,true))return Math.max(0,gap);
     }
     return room;
   }
@@ -5877,7 +5891,7 @@ const Drivers = (() => {
         const strip={x:e.a.x+e.dx*center-e.dy*c.off,y:e.a.y+e.dy*center+e.dx*c.off,
           ang:Math.atan2(e.dy,e.dx),halfLength:span/2+size.l,halfWidth:size.w,pad:.06};
         const seconds=(e.len-c.s+size.l+.65)/Math.max(.1,c.v)+.6;
-        if(tramSweepsStrip(R,strip,seconds,false,null,true))return Math.max(0,gap);
+        if(tramSweepsStrip(R,strip,seconds,null,null,true))return Math.max(0,gap);
       }
     }
     const dondukov=dondukovCurve(e,link);
@@ -5911,9 +5925,9 @@ const Drivers = (() => {
       ang:Math.atan2(link.dy,link.dx),halfLength:body+(span+approach)/2,halfWidth:dim.w,pad:.06};
     // TM51 starts nearly parallel to Botev. Its cab sweeps the
     // lane before its heading meets the crossing-angle threshold.
-    return tramSweepsStrip(R,strip,seconds,false,bend&&e.sharedTrack?c.id:null)?Math.max(0,gap):room;
+    return tramSweepsStrip(R,strip,seconds,null,bend&&e.sharedTrack?c.id:null)?Math.max(0,gap):room;
   }
-  function tramSweepsStrip(R,strip,seconds,crossingOnly=false,leaderId=null,departures=false){
+  function tramSweepsStrip(R,strip,seconds,direction=null,leaderId=null,departures=false){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
     for(const tram of R.networkTrams){
       // A following tram explicitly yielding to this trailer cannot
@@ -5923,7 +5937,9 @@ const Drivers = (() => {
       const poses=Trams.departureSweep(tram,seconds,departures);
       poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
       for(const q of poses){
-        if((!crossingOnly||Math.abs(Math.sin(q.ang-strip.ang))>.35)&&boxesOverlap(strip,strip,q,shape))return true;
+        if(direction==='opposing'&&Math.cos(q.ang-strip.ang)>-.8)continue;
+        if(direction==='crossing'&&Math.abs(Math.sin(q.ang-strip.ang))<=.35)continue;
+        if(boxesOverlap(strip,strip,q,shape))return true;
       }
     }
     return false;
