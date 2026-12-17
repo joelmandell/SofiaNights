@@ -2043,6 +2043,21 @@ const Drivers = (() => {
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
+    // The westbound left turn crosses the Dondukov tracks before the
+    // southbound signal. Its median cannot store a waiting vehicle.
+    if(actor.e?.sourceWayId==='96644678'&&actor.next?.sourceWayId==='258888784'&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const link=actor.next,turn=link.b.out.find(q=>q.sourceWayId==='546579788');
+      if(turn?.b.signal&&actor.v>0&&(!actor.routeEdges?.[1]||actor.routeEdges[1]===turn)){
+        const signal=turn.b.signal;
+        const arrival=(remain+link.len+turn.len)/actor.v+.4;
+        const progress=signalProgress(signal,turn.dx,turn.dy,(R?.g?.vt??clock)+arrival);
+        const wait=progress<.4?0:(1-progress)*SIGNAL_CYCLE;
+        const strip={x:(turn.a.x+turn.b.x)/2,y:(turn.a.y+turn.b.y)/2,
+          ang:Math.atan2(turn.dy,turn.dx),halfLength:turn.len/2+body,halfWidth:.35,pad:.06};
+        if(wait>0&&tramSweepsStrip(R,strip,arrival+wait+(body+.55)/actor.v+.4,'crossing',actor.id,true))return false;
+      }
+    }
     // The four-to-three lane merge can fill while the coach waits
     // behind the light. Leave one cycle to drain the downstream queue.
     if(actor.next?.sourceWayId==='43699756'&&actor.e?.sourceWayId==='280990331'&&

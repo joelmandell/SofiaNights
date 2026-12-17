@@ -1177,3 +1177,41 @@ for(let i=0;i<320;i++){
 }
 assert(waited&&c.e!==e&&c.e.sourceWayId!=='1166075032','Police car failed to yield to TM55 and clear both links');
 `)(assert);
+// A westbound driver can reach the far signal after green expires.
+// Verify the holding point on all bodies, including the shortest car.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.buses.length=Drivers.fleet.length=0;
+Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id));
+const e=find(96644678),west=find(258888784),median=find(546579788),south=find(673170247);
+const through=find(546579783);
+assert(e.b===west.a&&west.b===median.a&&median.b===south.a);
+const tram=Trams.__fleet().find(t=>t.id==='tram:sim:TM22:1:0');
+Trams.__fleet().splice(0,Trams.__fleet().length,tram);
+Object.assign(tram,{s:tram.path.stops.find(q=>Math.abs(q.s-34.16)<.01).s,dir:1,bodySign:1,dwell:1.6,speed:.426,parked:false});
+Trams.update(0);
+const R={g:{vt:0},nearPeds:()=>[],networkTrams:Trams.list()};
+for(const kind of ['hatch','taxi','van','police','semi','sedan']){
+ const dim=VehicleGeometry.size(kind);
+ for(let lane=0;lane<median.lanes;lane++){
+  const s=median.len-g.entryStopLine(median,south,dim.l);
+  const p=Drivers.place({e:median,prev:west,prevOff:g.laneOffset(west,0,kind).off,
+   off:g.laneOffset(median,lane,kind).off,next:south,lane,s,kind});
+  assert(RailGeometry.nearest(p.x,p.y).d<dim.l+VehicleGeometry.size('tram').w);
+ }
+ const remain=g.entryStopLine(e,west,dim.l);
+ const c={kind,e,next:west,routeEdges:[west,median,south],s:e.len-remain,off:g.laneOffset(e,0,kind).off,lane:0,v:.56};
+ const reserve=t=>{R.g.vt=t;assert(Drivers.phase(e.b.signal,e.dx,e.dy,t).green);
+  return Drivers.__reserveVehicleCrossing(c,e.b,remain,dim.l,R);};
+ assert(!reserve(10),'late turn would leave '+kind+' on the tracks');
+ assert(!Drivers.__junctionHeld(c,e.b));
+ c.routeEdges=[west,through];
+ assert(reserve(10),'unaffected through movement');
+ Drivers.__releaseJunction(c);
+ c.routeEdges=[west,median,south];
+ assert(reserve(5),'left turn available early in green');
+ Drivers.__releaseJunction(c);
+}
+`)(assert);
