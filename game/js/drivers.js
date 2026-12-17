@@ -1256,6 +1256,11 @@ const Drivers = (() => {
       if(!actor.parking&&Number.isFinite(actor.off)){
         const j=laneJoin(a,actor.off,b,off);
         const delta=Math.abs(Math.atan2(a.dx*b.dy-a.dy*b.dx,a.dx*b.dx+a.dy*b.dy))/2;
+        // Each quadratic half leaves its lane monotonically up to the
+        // shared midpoint. Unequal tangent lengths can rotate the body
+        // beyond half the turn angle there, so reserve its diagonal.
+        const span=offsetTurnSpan(a,b,actor.off,off,actor.kind);
+        const bend=span&&offsetBend(a,actor.off,b,off,0,span);
         movement.strips=segments.map(([p,q],i)=>{
           const e=i?b:a,extent=i ? departure : approach;
           let far=null,extraAngle=0;
@@ -1289,12 +1294,13 @@ const Drivers = (() => {
           }
           const side=-j.x*e.dy+j.y*e.dx,lane=i?off:actor.off;
           const farSide=far?-far.x*e.dy+far.y*e.dx:0;
-          const lo=Math.min(0,lane,side,farSide),hi=Math.max(0,lane,side,farSide),mid=(lo+hi)/2;
+          const lateral=bend?(bend.y-node.y)*e.dx-(bend.x-node.x)*e.dy:0;
+          const lo=Math.min(0,lane,side,farSide,lateral),hi=Math.max(0,lane,side,farSide,lateral),mid=(lo+hi)/2;
           const along=j.x*e.dx+j.y*e.dy,farAlong=far?far.x*e.dx+far.y*e.dy:0;
           const min=Math.min(0,along,farAlong),max=Math.max(0,along,farAlong),centre=(min+max)/2;
           return {x:(p.x+q.x)/2-e.dy*mid+e.dx*centre,y:(p.y+q.y)/2+e.dx*mid+e.dy*centre,
             ang:Math.atan2(e.dy,e.dx),halfLength:Math.min(extent,e.len)/2+body+(max-min)/2,
-            halfWidth:(hi-lo)/2+dim.w+dim.l*Math.sin(Math.max(delta,extraAngle)),pad:.005};
+            halfWidth:(hi-lo)/2+(bend?body:dim.w+dim.l*Math.sin(Math.max(delta,extraAngle))),pad:.005};
         });
       }
       // Stamboliyski at the western boundary. TM24 turns back beside
@@ -2451,17 +2457,46 @@ const Drivers = (() => {
     if(!a.round&&b.round&&x*b.dx+y*b.dy>.075)return {x:bx+b.dx*.075,y:by+b.dy*.075};
     return Math.hypot(x,y)<.36?{x,y}:{x:0,y:0};
   }
-  // On the right turns from Levski and Dunav into Dondukov the rail-side offset
-  // exceeds the old heading blend distance. Join the two lane tangents
-  // with one quadratic curve across both edges. The control point is
-  // their intersection. Keep both halves within the reserved .55 tiles.
-  const TURN_SPAN=.55;
-  function offsetTurn(a,b){
-    return a?.sourceWayId==='672349357'&&b?.sourceWayId==='546579783'||
-      a?.sourceWayId==='1315708431'&&b?.sourceWayId==='951270562';
+  // The receiving rail-side lane starts beyond the heading blend.
+  // Join offset tangents with a quadratic curve so the front never
+  // backs up toward a follower. At the TM55 loop the turn must start
+  // after the stop line and fit the narrower outer lane.
+  const turnFits=new WeakMap();
+  function offsetTurnSpan(a,b,ao,bo,kind){
+    if(a?.sourceWayId==='672354313'&&b?.sourceWayId==='936872652'&&kind!=='semi')return .44;
+    if(a?.sourceWayId==='672349357'&&b?.sourceWayId==='546579783'||
+       a?.sourceWayId==='1315708431'&&b?.sourceWayId==='951270562')return .55;
+    if(!a||!b||a.len<.88||b.len<.88||a.round||b.round)return 0;
+    const dot=a.dx*b.dx+a.dy*b.dy;
+    if(dot>.7||dot<-.45)return 0;
+    // Signed distances from the junction to the tangent intersection.
+    // The usual smoothstep blend peaks at 1.5 times its mean slope.
+    // Near two thirds of the blend length it can reverse the vehicle.
+    const cross=a.dx*b.dy-a.dy*b.dx;
+    const incoming=(ao*dot-bo)/cross,outgoing=(ao-bo*dot)/cross;
+    const blend=Math.max(.12,VehicleGeometry.size(kind).l*1.25);
+    if(Math.max(-incoming,outgoing)<blend*.65||incoming<-.36||outgoing>.36)return 0;
+    if(a.b.signal||a.custom||b.custom||!Number.isFinite(ao)||!Number.isFinite(bo))return 0;
+    let cache=turnFits.get(a);
+    if(!cache)turnFits.set(a,cache=new Map());
+    const key=[b.uid,ao,bo,kind].join(':');
+    if(cache.has(key))return cache.get(key);
+    // Signal approaches need a separate fit against their stop lines.
+    // Avoid blending both ends of a short edge at once.
+    for(const span of [.44,.38,.50]){
+      if(span>Math.min(a.len,b.len)/2||Math.max(-incoming,outgoing)+.06>span)continue;
+      let clear=true;
+      for(let i=-48;i<=48;i++){
+        const p=offsetBend(a,ao,b,bo,span*i/48,span);
+        if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang)){clear=false;break;}
+      }
+      if(clear){cache.set(key,span);return span;}
+    }
+    cache.set(key,0);
+    return 0;
   }
-  function offsetBend(a,ao,b,bo,s){
-    const span=TURN_SPAN,t=(s+span)/(2*span),u=1-t;
+  function offsetBend(a,ao,b,bo,s,span){
+    const t=(s+span)/(2*span),u=1-t;
     const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
     const d=((bx-ax)*b.dy-(by-ay)*b.dx)/(a.dx*b.dy-a.dy*b.dx);
     const mx=ax+a.dx*d,my=ay+a.dy*d;
@@ -2488,10 +2523,15 @@ const Drivers = (() => {
     }
     const x=e.a.x+e.dx*c.s,y=e.a.y+e.dy*c.s;
     let p={x:x+ox,y:y+oy,ang};
-    if(e.len-c.s<TURN_SPAN&&offsetTurn(e,c.next))
-      p=offsetBend(e,c.off,c.next,laneOffset(c.next,c.lane,c.kind).off,c.s-e.len);
-    if(c.s<TURN_SPAN&&offsetTurn(c.prev,e))
-      p=offsetBend(c.prev,c.prevOff,e,c.off,c.s);
+    if(c.next&&e.len-c.s<.55){
+      const off=laneOffset(c.next,c.lane,c.kind).off;
+      const span=offsetTurnSpan(e,c.next,c.off,off,c.kind);
+      if(span&&e.len-c.s<span)p=offsetBend(e,c.off,c.next,off,c.s-e.len,span);
+    }
+    if(c.prev&&c.s<.55){
+      const span=offsetTurnSpan(c.prev,e,c.prevOff,c.off,c.kind);
+      if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span);
+    }
     if(!roadClear(c.kind,p.x,p.y,p.ang)){
       outer:for(const factor of [.75,.5,.25,0])for(const a of [ang,angleMix(ang,theta,.5),theta]){
         const q={x:x+ox*factor,y:y+oy*factor,ang:a};

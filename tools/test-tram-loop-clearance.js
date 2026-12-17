@@ -43,3 +43,22 @@ for(let i=0;i<180;i++){
 }
 assert(waited&&cleared);
 `)(assert);
+// Reproduce the TM55 taxi braking with a faster hatchback following.
+
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(q=>q.sourceWayId==='672354313'),next=e.b.out[0];
+const [c,b]=Drivers.fleet;Drivers.fleet.splice(2);Drivers.buses.length=0;
+for(const [car,kind,s,v] of [[c,'taxi',.52,.532],[b,'hatch',.01,.725]]){
+ Object.assign(car,{kind,e,next,lane:0,off:g.laneOffset(e,0,kind).off,v,s,speed:.532,
+ prev:null,parking:null,chosen:true,routeEdges:[next],junctions:new Set(),distance:0});
+}
+Drivers.__indexVehicles();
+const R={g:{vt:264.3},networkTrams:[],nearPeds:()=>[]};
+
+for(let i=0;i<100;i++){
+ Drivers.update(.05,R);R.g.vt+=.05;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,Drivers.place(c),b.kind,Drivers.place(b),.005),'rear contact '+i);
+}
+assert(c.e===next&&b.e===next&&c.s>b.s);
+`)(assert);

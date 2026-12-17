@@ -924,3 +924,44 @@ for(let i=0;i<240;i++){
 }
 assert(waited&&turned&&car.e===side.twin,'boulevard failed to wait and release');
 `)(assert);
+
+// Sweep both sides of each fitted turn, including the edge handoff.
+new Function('assert',prefix+code.replace('__busRoutes:', '__span:offsetTurnSpan,__distance:segmentDistance,__busRoutes:')+`
+Drivers.build();
+const g=Drivers.__roundTest();
+let turns=0;
+for(const a of g.edges)for(const b of a.b.out){
+ if(a.len<.88||b.len<.88)continue;
+ const from=a.sourceWayId;
+ for(const kind of ['semi','van','sedan','police','hatch','taxi'])for(let lane=0;lane<a.lanes;lane++){
+  const off=g.laneOffset(a,lane,kind).off,target=g.laneOffset(b,lane,kind);
+  const approach={kind,e:a,next:b,lane,off},exit={kind,e:b,prev:a,prevOff:off,lane:target.idx,off:target.off};
+  if(!g.allowed(a,kind)||!g.legalTurn(a,b,kind)||!Drivers.__span(a,b,off,target.off,kind))continue;
+  const movement=Drivers.__vehicleMovement(approach,a.b),strips=movement.strips;
+  const dim=VehicleGeometry.size(kind);
+  turns++;
+  let last;
+  for(let i=-60;i<=60;i++){
+   const p=Drivers.place(i<0?{...approach,s:a.len+i/100}:{...exit,s:i/100});
+   const ux=Math.cos(p.ang),uy=Math.sin(p.ang);
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+   if(last){
+    const dx=p.x-last.x,dy=p.y-last.y;
+    assert(dx*ux+dy*uy>0,from+' turn reversed '+kind+' '+lane+' '+i);
+    assert(Math.hypot(dx,dy)<=.03&&Math.abs(Math.atan2(Math.sin(p.ang-last.ang),Math.cos(p.ang-last.ang)))<.15,'turn jumped');
+   }
+   if(Math.abs(i)<=55)for(const l of [-dim.l,dim.l])for(const w of [-dim.w,dim.w]){
+    const x=p.x+ux*l-uy*w,y=p.y+uy*l+ux*w;
+    assert(strips.some((q,index)=>{
+     if(!q)return Drivers.__distance([{x,y},{x,y}],movement.segments[index])<=movement.radius;
+     const dx=x-q.x,dy=y-q.y,c=Math.cos(q.ang),s=Math.sin(q.ang);
+     return Math.abs(dx*c+dy*s)<=q.halfLength+q.pad&&Math.abs(dy*c-dx*s)<=q.halfWidth+q.pad;
+    }),'corner outside turn reservation '+kind+' '+lane+' '+i);
+   }
+   last=p;
+  }
+ }
+}
+console.log('Fitted curves checked',turns);
+assert(turns>=200,"lost coverage of fitted lane and vehicle combinations");
+`)(assert);
