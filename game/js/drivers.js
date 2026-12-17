@@ -1194,7 +1194,11 @@ const Drivers = (() => {
           !phase(link.b.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35).green;
         // A vehicle outside the search radius can reach the inner lane
         // during red. Keep that lane clear until there is time to cross.
-        if((red&&c.lane===0)||nearbyVehicles(e.b.x,e.b.y,red?4:1.55,false).some(q=>{
+        // A trailer following a queue can miss the green and strand
+        // its tail in the westbound sweep. Require room for the rear
+        // to clear the far end of the short link before advancing.
+        const blockedTrailer=c.kind==='semi'&&room<remain+link.len+body;
+        if(((red||blockedTrailer)&&c.lane===0)||nearbyVehicles(e.b.x,e.b.y,red?4:1.55,false).some(q=>{
           const arm=q.actor.e;
           if(!arm)return false;
           if(arm.sourceWayId==='546579783')return q.actor.s<.85;
