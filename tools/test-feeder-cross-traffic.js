@@ -59,6 +59,7 @@ const g=Drivers.__roundTest(),types=['hatch','taxi','police','van','sedan','semi
 const routes=Drivers.__busRoutes().flatMap(r=>r.returnPath?[r,r.returnPath]:[r]);
 for(const [id,dir,services] of [
  ['615374341','forward',[['1:shape:pun1sw',63.53],['94:shape:2yp6hu:network-return',8.63]]],
+ ['1315643034','forward',[]],
  ['672179287','forward',[['6:shape:1qtayt6',11.36]]],
 ]){
  const arm=g.edges.find(e=>e.sourceWayId===id&&e.direction===dir);

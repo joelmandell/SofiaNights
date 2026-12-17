@@ -679,6 +679,15 @@ const Drivers = (() => {
     // across the feeder before reaching the mapped junction.
     if(e.sourceWayId==='615374341'&&e.direction==='forward')return body+.60;
     if(e.sourceWayId==='672179287'&&e.direction==='forward')return body+.55;
+    // A two-lane one-way approach can swing across the opposing queue
+    // when it merges onto a short continuation of a divided boulevard.
+    if(!e.one&&e.lanes===2&&e.len>=1.5&&!e.b.signal&&
+       e.b.incoming?.length===3&&e.b.out?.length===2){
+      const cross=e.b.incoming.find(a=>a.one&&a.lanes===2&&a.len>=1);
+      const exit=e.b.out.find(q=>q!==e.twin);
+      if(cross&&exit?.lanes===2&&exit.len<=.6&&e.dx*exit.dx+e.dy*exit.dy>.95&&
+         e.dx*cross.dy-e.dy*cross.dx<-.9)return body+.32;
+    }
     if(facesInsideTurn(e))return body+.46;
     // At an oblique one-way feeder, the two queues overlap well
     // upstream of the junction. Claim the shared pavement before
