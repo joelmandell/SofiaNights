@@ -6232,6 +6232,17 @@ const Drivers = (() => {
   // before the rear can clear it, including a restart from rest.
   function railCurveRoom(c,R,room){
     const e=c.e,link=c.next;
+    // At Lavele the TM25 tail sweeps across the end of the lane.
+    // Keep a full body clear until the final approach is safe.
+    if(!link&&e.sourceWayId==='157690186'&&e.sourceSegment===1&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const dim=VehicleGeometry.size(c.kind),gap=e.len-c.s-dim.l-.32;
+      if(gap>=-1e-6&&gap<.30&&room>gap){
+        const p=place({...c,s:e.len-dim.l-.17});
+        const strip={x:p.x,y:p.y,ang:p.ang,halfLength:dim.l+.15,halfWidth:dim.w,pad:.06};
+        if(tramSweepsStrip(R,strip,(gap+.32)/Math.max(.1,c.v)+1.4,null,c.id,true))return Math.max(0,gap);
+      }
+    }
     // On Dondukov the normal junction line puts the nose on the near
     // track. Test that pose before committing to the last .25 tiles.
     if(e.sourceWayId==='671934347'&&e.direction==='forward'&&link&&
