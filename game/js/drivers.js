@@ -2189,6 +2189,14 @@ const Drivers = (() => {
       }
     }
     let movement=vehicleMovement(actor,node,event);
+    // At Pirotska a westbound car can stop across the rails between
+    // the two lights. While the exit is closed, allow one crossover
+    // length (rounded up) for a departing tram. Keep the cached road
+    // strips and the original approach check intact.
+    if(movement?.railExit&&actor.next.direction==='reverse'&&
+       actor.next.b.signal&&!phase(actor.next.b.signal,actor.next.dx,actor.next.dy,R?.g?.vt??clock).green){
+      movement={...movement,railExit:{...movement.railExit,pad:.45}};
+    }
     // TM55 follows a curved queue and TM30 crosses a short median.
     // Once the tram yields, reserve only the remaining drive from the
     // stopped pose against rail traffic. Keep the full road reservation.
