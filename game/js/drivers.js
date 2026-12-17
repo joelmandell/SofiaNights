@@ -6387,11 +6387,13 @@ const Drivers = (() => {
     if(distance<=0||!R?.networkTrams?.length||current.underground||
        Math.abs(current.x-58.6)>1.6||Math.abs(current.y-78.3)>1.6)return distance;
     const body=VehicleGeometry.size(b.kind);
-    const seconds=(2*body.l+2*VehicleGeometry.size('tram').w+.4)/b.v;
+    // Allow for the cab swinging across the second track after
+    // departure. Include remaining platform dwell in the prediction.
+    const seconds=(2*body.l+2*VehicleGeometry.size('tram').w+.4)/b.v+1.2;
     const next=placeBus({...b,s:b.s+b.dir*distance});
     for(const t of R.networkTrams){
-      if(t.source!=='sim'||t.stopped||Math.hypot(current.x-t.x,current.y-t.y)>1.25+t.speed*seconds)continue;
-      const sweep=Trams.departureSweep(t,seconds).filter(p=>Math.abs(Math.cos(p.ang-current.ang))<=.7);
+      if(t.source!=='sim'||Math.hypot(current.x-t.x,current.y-t.y)>1.25+t.speed*seconds)continue;
+      const sweep=Trams.departureSweep(t,seconds,true).filter(p=>Math.abs(Math.cos(p.ang-current.ang))<=.7);
       // The wider entry margin absorbs changes in sample spacing as the tram moves.
       // A committed coach needs to clear the crossing without stopping.
       if(sweep.some(p=>vehicleFootprintsOverlap(b.kind,current,'tram',p,.06)))continue;
