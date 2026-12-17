@@ -745,6 +745,10 @@ const Drivers = (() => {
     if(e.sourceWayId==='672412400'&&next?.sourceWayId==='15384917')return body+.32;
     // The diagonal through services sweep farther than the returning 94.
     if(e.sourceWayId==='283133452'&&e.direction==='forward')return body+.44;
+    // The inside of both southbound approaches lies in the westbound
+    // turn sweep. Claim the junction before entering that shared space.
+    if(e.sourceWayId==='670304475'&&e.direction==='reverse'||
+       e.sourceWayId==='673180522'&&e.direction==='forward')return body+.65;
     // Dondukov: neither arm may wait inside the shallow merge sweep.
     if(e.sourceWayId==='22893228'&&e.direction==='forward'&&e.b.x===54.9&&e.b.y===24.52)return body+.81;
     if(e.sourceWayId==='672180402'&&next?.sourceWayId==='546580466')return body+.21;
@@ -5244,6 +5248,9 @@ const Drivers = (() => {
     // the diagonal bus approach before reaching the tram median.
     for(const e of events)if(e.sig?.x===4.98&&e.sig.y===91.46&&e.dx>.65&&e.dy>.65)
       e.setback=Math.max(e.setback||0,.30);
+    // Keep northwest queues clear of westbound trailers on the diagonal.
+    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.65&&e.dy<-.65)
+      e.setback=Math.max(e.setback||0,.52);
     // The westbound return of 94 must wait outside the swept rear
     // of trolleybus 3 at the diagonal crossing.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)

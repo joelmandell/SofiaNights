@@ -34,6 +34,30 @@ for(const r of routes){
  for(const p of crossing604)assert(!overlaps(p,waiting,r.kind,.02),r.id+' waits inside 604');
 }
 assert(checked11);
+// Sweep both halves of the westbound trailer movement past northwest
+// queues. The front corner of a stationary 604 was inside the trailer.
+{
+ const arm=graph.edges.find(q=>q.sourceWayId==='283133452'&&q.direction==='forward');
+ const exit=arm.b.out.find(q=>q.sourceWayId==='220886123');
+ const kind='semi',lane=0,off=graph.laneOffset(arm,lane,kind).off;
+ const exitOff=graph.laneOffset(exit,lane,kind).off;
+ const trailer=Array.from({length:401},(_,i)=>{
+  const d=(i-200)*.005;
+  return Drivers.place(d<0?{e:arm,next:exit,kind,lane,off,s:arm.len+d}:
+   {e:exit,prev:arm,prevOff:off,lane,off:exitOff,s:d,kind});
+ });
+ const seen=new Set();
+ for(const r of routes){
+  const ev=diagonalLight(r);
+  if(!ev||ev.dx>=-.65||ev.dy>=-.65)continue;
+  const waiting=pose(r,line(ev),r.kind);
+  assert(VehicleGeometry.roadClear(r.kind,waiting.x,waiting.y,waiting.ang));
+  for(const p of trailer)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,r.kind,waiting,.02),
+    'westbound trailer hit waiting '+r.id);
+  seen.add(r.id.split(':')[0]);
+ }
+ assert(seen.has('604')&&seen.has('3')&&seen.has('200'));
+}
 // Reverse arrival order. The westbound queue must leave the return
 // sweep open when route 94 has the green.
 const diagonal=[];

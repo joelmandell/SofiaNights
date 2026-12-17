@@ -41,6 +41,23 @@ function sweep(e,next,reach){
  return rows;
 }
 let checks=0,waiting=0;
+// Westbound trailers and vans cross the two southbound approaches.
+// Check the receiving lane as well as the last tile before the merge.
+const rakovski=g.edges.find(e=>e.id==='osm:670304475:segment:0:reverse');
+const west=find(672141057),south=find(673180522),out=find(546580469);
+for(const [e,next,arm] of [[rakovski,exit,stub],[south,out,west]]){
+ assert(e.b===arm.b&&arm.b===next.a);
+ const moving=sweep(arm,next,1);
+ assert(moving.some(q=>q.kind===(arm===stub?'semi':'van')));
+ for(const kind of kinds)for(let l=0;l<e.lanes;l++){
+  const a=g.laneOffset(e,l,kind);
+  const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+  const p=Drivers.place({kind,e,next,s,off:a.off,lane:a.idx});
+  assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  for(const q of moving)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,q.kind,q.p,.015),
+    e.id+' queue '+kind+' '+l+' hit by '+q.kind);
+ }
+}
 for(const [e,next,setback,moving] of [[long,merge,.81,sweep(link,merge,1.3)],[up,link,.21,sweep(long,merge,1.8)]]){
  for(const kind of kinds)for(let l=0;l<e.lanes;l++){
   const body=VehicleGeometry.size(kind).l,a=g.laneOffset(e,l,kind),line=g.entryStopLine(e,next,body);
