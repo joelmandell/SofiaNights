@@ -9998,3 +9998,7 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 ### 18 December 2026 — Neofit Rilski at Rakovski
 - Hold turning vehicles farther back only when a trailer owns the crossing as they reach the extended line. The staged regression failed before the change and passed on both lanes for six body types, including discharge. Passed shared-exit-queue and turn-stop-lines. Inspected Chromium frames dist/q291/rak-*.png showing the van waiting and then turning behind the trailer.
 - Five 480 s seeds median290 → rak291 removed seed 1 car 44 / 97 at 122 s (10 → 9 physical samples), no new pairs. Bus and rail progress and long holds unchanged. Two car/car and seven car/bus samples remain. Phase 3 ongoing.
+
+### 18 December 2026 — Evlogi median crossing
+- Hold inbound traffic outside the turn while the median crossing is owned. Regression reproduced the old overlap and passed on six body types in four lanes, including release. Final evlogi-median-queue, rakovski-trailer-clearance and evlogi-collision passed. Inspected staged Chromium dist/q293/ev-*.png.
+- Five 480 s seeds rak291 → ev293 removed seed 1 car 19 / 67 at 71 s (9 → 8 physical samples), no new pairs. Unchanged bus and rail totals. Rejected skew292 (19 samples), and skew294 introduced a new contact at 215 s in seed 1. One car/car and seven car/bus samples remain. Phase 3 ongoing.

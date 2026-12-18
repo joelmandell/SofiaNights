@@ -4507,7 +4507,13 @@ const Drivers = (() => {
         const rakovskiTurn=e.sourceWayId==='22896494'&&c.next?.sourceWayId==='661793090'&&
           remain>=body+.32-1e-6&&remain<=body+.32+c.v*step&&
           activeJunction(junctionId(e.b))?.actor.kind==='semi';
-        const stopLine=rakovskiTurn?body+.32:medianTurn?body+.18:westbound?body+.65:outerLine?body+queueGap:entryStopLine(e,c.next,body);
+        // A vehicle leaving the Evlogi median sweeps across the
+        // ordinary stop line. Wait outside its path until release.
+        const evlogiTurn=e.sourceWayId==='1203490293'&&c.next?.sourceWayId==='20275109'&&
+          remain>=body+.55-1e-6&&remain<=body+.55+c.v*step&&
+          activeJunction(junctionId(e.b))?.actor!=null;
+        const stopLine=evlogiTurn ? body+.55 : rakovskiTurn ? body+.32 : medianTurn ? body+.18 :
+          westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
         const beforeLine=!committed&&remain>=stopLine-1e-6;
         // The turning queue needs to clear the diagonal rails before
         // opposing traffic gets green. Include acceleration from rest.
