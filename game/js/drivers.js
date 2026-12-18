@@ -618,6 +618,17 @@ const Drivers = (() => {
   // Stop short of its side only while occupied. Moving the signal line
   // permanently would push the queue back onto the tram turnback.
   function crossoverRoom(c,remain,body,byEdge){
+    // The skew side street ends over the southbound running lane.
+    // Yield upstream while traffic on the main road crosses its nose.
+    if(c.e.sourceWayId==='258407815'&&c.e.direction==='forward'&&remain<body+1&&
+       !c.junctions?.has(junctionId(c.e.b))){
+      const approach=c.e.b.incoming.find(e=>e.sourceWayId==='1224028544');
+      const exit=c.e.b.out.find(e=>e.sourceWayId==='1223476496');
+      if(approach&&exit&&(
+        byEdge.get(approach)?.some(q=>q.next===exit&&approach.len-q.s<1.2)||
+        byEdge.get(exit)?.some(q=>q.prev===approach&&q.s<VehicleGeometry.size(q.kind).l+.32)))
+        return Math.max(0,remain-body-.34);
+    }
     if(c.e.sourceWayId==='1120597863')return hanKrumRoom(c,remain,body);
     if(c.e.sourceWayId!=='672925846')return Infinity;
     const link=c.e.b.incoming.find(e=>e.sourceWayId==='672924362');
