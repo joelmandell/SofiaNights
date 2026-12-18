@@ -7263,8 +7263,15 @@ const Drivers = (() => {
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
         const committed=!event.splitEntry&&rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;
-        const d=remain-body-(remain>=body+rail-1e-6||committed?Math.max(.045,rail):.045);
+        let d=remain-body-(remain>=body+rail-1e-6||committed?Math.max(.045,rail):.045);
         if(b.dir===1&&remain-body>distance+event.lookahead)break;
+        // A northbound 6 stopped on red must reserve from behind the
+        // eastbound turn even if the next green starts with a blocked exit.
+        const turnGap=remain-body-.25;
+        if(event.sig?.x===67.49&&event.sig.y===10.51&&event.dy<-.95&&b.r.num==='6'&&
+           turnGap>=-1e-6&&turnGap<distance&&turnGap<d&&
+           (previousQueue?.events===junctionEvents&&previousQueue.index===eventIndex||
+            mustStopSignal(event.sig,event.dx,event.dy,t,b.v,turnGap)))d=turnGap;
         if(d>=-1e-6&&d<distance){
           const red=event.sig&&mustStopSignal(event.sig,event.dx*b.dir,event.dy*b.dir,t,b.v,d);
           if(red||(!covered&&!reserveBusApproach(b,junctionEvents,eventIndex,body,R,t))){

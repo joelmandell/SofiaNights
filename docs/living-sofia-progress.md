@@ -10010,3 +10010,7 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 ### 18 December 2026 — Bus 78 at Panayot Volov
 - The original waiting position clipped a northbound hatch at step 14 in the staged regression. Moved the westbound 78 stop line upstream at this crossing. The six vehicle classes now pass with both actors leaving the crossing. Inspected Chromium dist/q295/final306-*.png. The isolated copy of bus-rail-lane lacked its Nansen test dependency. Both volov-bus-clearance and bus-rail-lane passed from tools/ on the final source.
 - Five 480 s seeds door299 (2f710af) → vol306 removed seed 1 at 27 s without new pairs (6 → 5 physical samples), unchanged bus and rail progress and holds. Four car/bus and one car/car remain. Rejected combined vol303 with 22 samples. Phase 3 ongoing.
+
+### 18 December 2026 — Trolleybus 6 blocked green
+- At 345.1 s in seed 0 the northbound 6 left its red queue for the ordinary line despite an occupied crossing and remained there into the next red. Keep the extra clearance through reservation denial. The original failed police clearance and red311 crept on green. Final line6-signal-clearance, volov-bus-clearance and bus-rail-lane passed. Inspected staged Chromium dist/q300/reserve2.jpg showing hold and discharge.
+- Five 480 s seeds vol306 (4c9cf5a) → red312 removed seed 0 at 354 s with no new pairs (5 → 4 physical samples). Bus travel 39687.9 tiles, zero 60 s holds, rail 20752 tiles, 95 waits over or equal to 60 s. Three car/bus and one car/car remain. Phase 3 ongoing.
