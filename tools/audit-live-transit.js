@@ -6,7 +6,7 @@ function audit(live,size,metres,frames,replay=false){
   // Replay only in a dedicated adapter instance, without the city occupancy
   // gate. This measures boundary continuity, not final on-screen admission.
   const playback={matchedStarts:0,maxJumpMetres:0,maxTurnDegrees:0};
-  const result={frames:0,ambiguous:0,repeated:0,incompatible:0,accepted:0,missingBearing:0,inBoard:0,pairs:0,matched:0,continuous:0};
+  const result={frames:0,ambiguous:0,speedRejected:0,repeated:0,incompatible:0,accepted:0,missingBearing:0,inBoard:0,pairs:0,matched:0,continuous:0};
   const lines=new Set(),ages=[],errors=[];
   const byMode={};
   const boardFrames=[];
@@ -62,6 +62,7 @@ function audit(live,size,metres,frames,replay=false){
       const diagnostic={};
       const match=entry.match=live.match(prior.row,row,diagnostic);
       if(diagnostic.ambiguous){mode.ambiguous++;result.ambiguous++;}
+      if(!match&&diagnostic.speed&&!diagnostic.ambiguous)result.speedRejected++;
       if(!match)continue;
       result.matched++;mode.matched++;
       const before=prior.match;

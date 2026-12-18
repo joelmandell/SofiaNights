@@ -9800,3 +9800,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Reproduced a stationary coach creeping along the line after a noisy stop update. Repeated same-stop, same-journey fixes within two metres now retain the displayed pose, level, wheel phase and waiting state. Updated observation coordinates and timestamps remain available separately. In-progress arrival playback still completes.
 - All 19 live JS suites passed after the change, including the new three-mode jitter and departure fixture. Eight-capture replay still has 88 continuous matched starts with maximum instantaneous changes below 1e-10 metres and degrees.
+
+### 18 December 2026 — Live speed validation after 1772050
+
+- Reproduced acceptance of a 250 m displacement in one second on a valid straight route. The matcher now checks straight-line and route distance against observation times using the last credible fix. A delayed packet, lagging presentation pose or rejected fix cannot act as the speed reference. The 30 m/s plus 10 m combined location allowance is a plausibility guard, not measured Sofia infrastructure or a legal speed limit.
+- Passed 20 live JS suites, road-arrivals and transit-eta-ui (dist/q209), including bus, tram and trolleybus recovery, fast updates during delayed playback and a U bend with plausible chord but impossible route travel. Replayed dist/q208/*.pb with zero speed rejections and the same 101/107 matched pairs. No change to the six geometry misses or independent ETA verification.

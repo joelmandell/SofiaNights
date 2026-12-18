@@ -305,7 +305,17 @@ const SofiaLive = {
     const dx=(b[0]-a[0])/len*dir,dy=(b[1]-a[1])/len*dir;
     return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,bearing:(Math.atan2(dx,-dy)*180/Math.PI+360)%360};
   },
-  match(a,b,diagnostic=null){
+  // Sanity bound for city transit, not a local speed limit. Allow a
+  // combined ten metres of position noise between successive fixes.
+  impossibleTravel(a,b,distance){
+    const elapsed=(b.observedAt-a.observedAt)/1000;
+    return elapsed>0&&WorldScale.toMetres(distance)>10+elapsed*30;
+  },
+  match(a,b,diagnostic=null,observed=a){
+    if(this.impossibleTravel(observed,b,Math.hypot(b.x-observed.x,b.y-observed.y))){
+      if(diagnostic)diagnostic.speed=true;
+      return null;
+    }
     const preferred=[],reverse=[];const forward=b.kind!=='tram';
     for(const path of this.routePaths(b)){
       const p=this.project(path,a.x,a.y,a.bearing,forward),q=this.project(path,b.x,b.y,b.bearing,forward);
@@ -324,6 +334,18 @@ const SofiaLive = {
       // Reject a wrong branch/loop or physically implausible observation pair.
       const distance=Math.abs(delta),chord=Math.hypot(b.x-a.x,b.y-a.y);
       if(distance>Math.max(chord*2.8+.35,.65)||distance>18)continue;
+      // The sampled pose can lag the last real fix by a whole poll.
+      // Compare measured chainage only when both fixes fit this path.
+      const last=observed===a?p:this.impossibleTravel(observed,b,path.len)?
+        this.project(path,observed.x,observed.y,null,forward):null;
+      if(last&&last.d<=.42){
+        let arc=Math.abs(q.s-last.s);
+        if(this.closedPath(path))arc=Math.min(arc,path.len-arc);
+        if(this.impossibleTravel(observed,b,arc)){
+          if(diagnostic)diagnostic.speed=true;
+          continue;
+        }
+      }
       // Preserve a valid ordered route variant when both orientations
       // explain the same two heading-free fixes. Reverse is a fallback
       // on shared rail geometry with no matching forward variant.
@@ -545,12 +567,15 @@ const SofiaLive = {
       // series of small errors cannot walk a parked coach down the street.
       const stationary=!!(sameJourney&&old.row.stopped&&v.stopped&&
         old.row.at===v.at&&dist<=.08&&(old.stationary||now>=old.start+old.duration));
-      const motion=prev&&sameRoute&&!stationary?this.match(origin,v,matching):null;
+      // A rejected fix cannot validate another one or prevent recovery
+      // near the last credible observation.
+      const anchor=old?.trustedFix||old?.row;
+      const motion=prev&&sameRoute&&!stationary?this.match(origin,v,matching,anchor):null;
       const routeChanged=!!old&&!sameRoute;
       // Large unmatched displacements, ambiguous branches and route changes
       // hold the last trusted pose, even for short ambiguous displacements.
       // Never snap to a reported endpoint at the playback horizon.
-      const hold=!!prev&&(routeChanged||matching.ambiguous||(!motion&&dist>.55)||!!(old&&old.hold&&!motion&&dist>.1));
+      const hold=!!prev&&(routeChanged||matching.ambiguous||(!motion&&(matching.speed||dist>.55))||!!(old&&old.hold&&!motion&&dist>.1));
       const interval=old?Math.max(this.MIN_PLAY,Math.min(this.MAX_AGE,v.observedAt-old.row.observedAt)):this.MIN_PLAY;
       const travelMs=WorldScale.toMetres(motion?motion.distance:dist)/8*1000;
       const duration=prev?Math.min(this.MAX_AGE,Math.max(interval,travelMs)):1;
@@ -567,7 +592,8 @@ const SofiaLive = {
           correction={x,y,yaw,ms};
         }
       }
-      next.set(v.id,{row:v,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState});
+      const trustedFix=hold?anchor:v;
+      next.set(v.id,{row:v,trustedFix,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState});
       staged.push(v);
     }
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh

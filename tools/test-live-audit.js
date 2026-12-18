@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const {audit}=require('./audit-live-transit');
-const live=vm.runInNewContext(fs.readFileSync(require.resolve('../game/js/live.js'),'utf8')+'\n;SofiaLive',{});
+const live=vm.runInNewContext(fs.readFileSync(require.resolve('../game/js/live.js'),'utf8')+'\n;SofiaLive',{WorldScale:{toMetres:n=>n*25}});
 const loop={pts:[[10,10],[14,10],[14,14],[10,14],[10,10]],cum:[0,4,8,12,16],len:16};
 live.routePaths=()=>[loop];
 function frame(s,t,extra={}){
