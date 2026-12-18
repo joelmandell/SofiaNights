@@ -55,3 +55,27 @@ for(const a of n.incoming.filter(a=>a.lanes===2)){
 assert(checks>10000);
 console.log('Diagonal signal queue clearance',checks);
 `)(assert);
+
+// A van arriving after red must still have room for the turn from Gurko.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),arm=g.edges.find(e=>e.sourceWayId==='672185579'&&e.direction==='forward');
+const side=arm.b.incoming.find(e=>e.sourceWayId==='1315643035');
+const exit=arm.b.out.find(e=>e.sourceWayId==='454967846');
+const car=Drivers.fleet[0];
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
+while(R.g.vt<16&&!Drivers.phase(arm.b.signal,arm.dx,arm.dy,R.g.vt).red)R.g.vt+=.1;
+Object.assign(car,{e:arm,kind:'sedan',s:.01,v:.72,speed:.72,lane:1,off:g.laneOffset(arm,1,'sedan').off,
+ next:side.twin,routeEdges:[side.twin],chosen:true,prev:null,parking:null,distance:0,stuck:0,junctions:new Set()});
+Drivers.__indexVehicles();
+for(let i=0;i<60;i++)Drivers.update(.05,R);
+assert.equal(car.waitReason,'signal');
+assert(car.s>.5);
+const waiting=Drivers.place(car),off=g.laneOffset(side,0,'van').off;
+for(let i=-50;i<=50;i++){
+ const turn=Drivers.place(i<0?{kind:'van',e:side,next:exit,s:side.len+i*.01,lane:0,off}:
+  {kind:'van',prev:side,prevOff:off,e:exit,s:i*.01,lane:0,off:g.laneOffset(exit,0,'van').off});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('sedan',waiting,'van',turn,.01),'late Gurko arrival '+i);
+}
+`)(assert);

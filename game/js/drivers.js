@@ -4644,10 +4644,12 @@ const Drivers = (() => {
         const branchGap=c.kind==='semi'&&e.sourceWayId==='951268078'&&e.direction==='forward'&&(
           e.b.incoming.some(arm=>byEdge.get(arm)?.some(q=>q.next?.sourceWayId==='1183712813'&&arm.len-q.s<1.5))||
           e.b.out.some(out=>out.sourceWayId==='1183712813'&&byEdge.get(out)?.some(q=>q.s<.75))) ? .32 : 0;
-        // Keep both diagonal queues clear of approaching side-street
-        // traffic. Retain the chosen line until the signal releases it.
-        const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&
-          e.b.incoming.some(q=>q.lanes===1&&byEdge.get(q)?.some(v=>q.len-v.s<1.5)) ? .35 : 0;
+        // A red queue can form before the crossing vehicle reaches
+        // Gurko's short final link. Retain the outer line even then.
+        const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&(
+          e.sourceWayId==='672185579'&&c.lane===1&&c.next?.sourceWayId==='1315643035'&&
+          e.b.signal&&phase(e.b.signal,e.dx,e.dy,t).red||
+          e.b.incoming.some(q=>q.lanes===1&&byEdge.get(q)?.some(v=>q.len-v.s<1.5))) ? .35 : 0;
         // The .13-tile median is shorter than a trailer. Watch the
         // approach before the truck reaches the turn across our queue.
         const medianGap=e.sourceWayId==='280990336'&&e.direction==='forward'&&
@@ -4687,6 +4689,11 @@ const Drivers = (() => {
           remain>=body+.18-1e-6&&nearbyVehicles(e.b.x,e.b.y,1.3,false).some(q=>
             q.kind==='semi'&&(q.actor.e?.sourceWayId==='17364799'&&q.actor.next===c.next||
             q.actor.e===c.next&&q.actor.prev?.sourceWayId==='17364799'&&q.actor.s<.7));
+        // A car turning from Rakovski onto Tsar Simeon crosses the
+        // opposing stop line. Yield while it owns the approach.
+        const simeonTurn=e.sourceWayId==='953074961'&&c.next?.sourceWayId==='404864481'&&
+          remain>=body+.32-1e-6&&remain<=body+.32+c.v*step&&
+          activeJunction(junctionId(e.b))?.actor.next?.sourceWayId==='22893216';
         // A trailer crossing Neofit Rilski still sweeps the turning car's
         // normal waiting position after its centre enters Rakovski.
         const rakovskiTurn=e.sourceWayId==='22896494'&&c.next?.sourceWayId==='661793090'&&
@@ -4697,7 +4704,7 @@ const Drivers = (() => {
         const evlogiTurn=e.sourceWayId==='1203490293'&&c.next?.sourceWayId==='20275109'&&
           remain>=body+.55-1e-6&&remain<=body+.55+c.v*step&&
           activeJunction(junctionId(e.b))?.actor!=null;
-        let stopLine=evlogiTurn ? body+.55 : rakovskiTurn ? body+.32 : medianTurn ? body+.18 :
+        let stopLine=evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
           westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
         // A vehicle may join this short approach inside the outer line.
         // It must still reserve the junction before entering the median.

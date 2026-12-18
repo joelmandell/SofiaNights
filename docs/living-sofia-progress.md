@@ -10113,3 +10113,9 @@ Rejected trial402 and trial403 combining earlier UASG clearance with upstream re
 ### 18 December 2026 — Starter and dense profile
 
 [b1bfc96 CI](https://github.com/joelmandell/SofiaNights/actions/runs/50341308217) was running during profiling. [89ceaf9 CI](https://github.com/joelmandell/SofiaNights/actions/runs/50335329795) passed. Added a 12 versus 80 building comparison in docs/phase-3-results.md with replay, draw calls, JS heap and recovery counters. Ran tools/profile-traffic.py, inspected both Chromium screenshots in dist/traffic-profile and passed test-traffic-replay-window.js. Dense seed 0 adds nine physical samples for cars 92 and 42 at (43,49). Investigate before changing traffic. Remaining Phase 3 clearance, queue and release gates are open.
+
+### 18 December 2026 — Rakovski at Gurko and Tsar Simeon
+
+[6b41220 checks](https://github.com/joelmandell/SofiaNights/actions/runs/50338269534) and [b1bfc96 checks](https://github.com/joelmandell/SofiaNights/actions/runs/50341308217) passed. After d67cf5c the red queue turning onto Gurko leaves room before a van reaches the final link. On Tsar Simeon the opposing queue yields to an active turn. Both new regressions failed against the earlier runtime and passed on the revision, including 91,476 existing diagonal checks. Reviewed the four staged WebGL frames dist/q332/gurko415-*.png. Rejected broader stop lines after gurko410 and gurko411 increased overlap counts.
+
+Dense 60-second calendar seed 0 dist/q410/d415 recorded zero physical overlaps in 1,200 snapshots versus ten previously. Five 480-second starter runs in dist/q37/gurko415 improved from 318 samples in 80 groups to 317 in 79 with no new groups versus aka401. Bus and tram travel unchanged. No minute-long on-road bus waits. Remaining traffic contacts and 95 long tram waits still require work.

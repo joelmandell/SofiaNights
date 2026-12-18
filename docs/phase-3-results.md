@@ -2968,3 +2968,12 @@ Separate offline Chromium 153.0.8010.12 overview sessions used 850 × 520
 canvases, 12 warm-up frames and 30 measured frames. Both screenshots were
 reviewed. JS heap snapshots vary with garbage collection and exclude GPU
 memory. These desktop measurements cannot establish phone performance.
+
+### Rakovski clearance follow-up
+
+With the Gurko red queue and Tsar Simeon turn protected, the 60-second
+dense seed 0 calendar replay at 20 Hz recorded no physical overlaps, down
+from ten samples. Off-road counts stayed at zero. The same 60-second
+window of the starter seed 0 replay cleared its one overlap sample.
+Five 480-second starter runs still recorded 317 physical samples across
+79 groups, down from 318 across 80. The tram wait count remained 95.
