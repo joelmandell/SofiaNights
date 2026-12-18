@@ -718,6 +718,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // Keep Byalo More clear of the diagonal coach approach.
+    if(e.sourceWayId==='980089237'&&e.direction==='forward')return body+.24;
     // A van from 1291695472 sweeps across both opposing queues.
     if(e.sourceWayId==='1291695472'&&e.direction==='forward')return body+.36;
     if(e.sourceWayId==='953080099'&&e.direction==='reverse')return body+.42;
