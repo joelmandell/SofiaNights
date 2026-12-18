@@ -310,6 +310,24 @@ const Drivers = (() => {
         if(approach!==link.twin)approach.crossingBox={node,offset:along,link};
       }
     }
+    // OSM node 207620692 is shared by Tsar Shishman and Ivan Vazov
+    // (Geofabrik Bulgaria 2026-12-09). Both simplified one-way chords
+    // skip the node. Reserve their intersection without adding turns.
+    const shishman=edges.find(e=>e.sourceWayId==='19851266'&&e.one);
+    const vazov=edges.find(e=>e.sourceWayId==='503016691'&&e.one);
+    if(shishman&&vazov&&!shishman.road.tunnel&&!vazov.road.tunnel&&
+       (shishman.road.layer||0)===(vazov.road.layer||0)){
+      const a=shishman,b=vazov,x=b.a.x-a.a.x,y=b.a.y-a.a.y;
+      const det=a.dx*b.dy-a.dy*b.dx;
+      const sa=(x*b.dy-y*b.dx)/det,sb=(x*a.dy-y*a.dx)/det;
+      if(Math.abs(det)>.9&&sa>1&&sb>1&&sa<a.len-1&&sb<b.len-1){
+        const node={x:a.a.x+sa*a.dx,y:a.a.y+sa*a.dy};
+        for(const [edge,at] of [[a,sa],[b,sb]]){
+          edge.crossingBox={node,offset:at-edge.len};
+          edge.crossingStart=at;
+        }
+      }
+    }
     buildSignals();
     refreshJunctions();
     markSharedRailCorridors();
@@ -2604,6 +2622,24 @@ const Drivers = (() => {
   // The arc length around a turn can overstate physical separation.
   // Inspect the current and receiving edges using the leader's latest
   // pose. Never trap a pair that already overlaps at the start of a step.
+  // At a fork the incoming tangent can point straight at a queued
+  // vehicle even after a committed driver has started turning away.
+  // Check the remaining bend and the exit until the rear clears.
+  function clearsDivergingQueue(c,leader,remain,body){
+    const e=c.e,out=c.next;
+    if(!out||leader.actor.e.a!==e.b||remain>=turnBlend(e,c.kind)||
+       !c.junctions?.has(junctionId(e.b))||e.dx*out.dx+e.dy*out.dy>=.5||
+       out.len<body+.2+turnBlend(out,c.kind))return false;
+    const lane=laneOffset(out,c.lane,c.kind);
+    const exit={kind:c.kind,e:out,prev:e,prevOff:c.off,lane:lane.idx,off:lane.off};
+    const span=remain+body+.2,steps=Math.ceil(span/.01);
+    for(let i=0;i<=steps;i++){
+      const d=span*i/steps-remain;
+      const p=place(d<0?{...c,s:e.len+d}:{...exit,s:d});
+      if(vehicleFootprintsOverlap(c.kind,p,leader.kind,leader.p,.02))return false;
+    }
+    return true;
+  }
   function rearBlocksTurn(c,pose,advance,leaders){
     let projected;
     const remain=c.e.len-c.s;
@@ -3514,7 +3550,7 @@ const Drivers = (() => {
         if(!l)continue;
       }
       // Initial placement must not bypass the crossing reservation.
-      if(q.crossingBox&&q.len-pos+q.crossingBox.offset<body+.30||
+      if(q.crossingBox&&q.crossingBox.offset>=0&&q.len-pos+q.crossingBox.offset<body+.30||
          q.crossingStart!=null&&Math.abs(pos-q.crossingStart)<body+.30)continue;
       const x=q.a.x+q.dx*pos-q.dy*l.off,y=q.a.y+q.dy*pos+q.dx*l.off,ang=Math.atan2(q.dy,q.dx);
       // Clipping the road centreline does not clip the offset lane.
@@ -4500,6 +4536,7 @@ const Drivers = (() => {
             const other=VehicleGeometry.size(q.kind);
             const skew=Math.abs(Math.sin(q.p.ang-Math.atan2(e.dy,e.dx)));
             if(along>0&&lateral<VehicleGeometry.size(c.kind).w+other.w+other.l*skew+.01){
+              if(along-gapFor(c.kind,q.kind)<room&&clearsDivergingQueue(c,q,remain,body))continue;
               room=Math.min(room,Math.max(0,along-gapFor(c.kind,q.kind)));
             }
           }
@@ -4595,7 +4632,7 @@ const Drivers = (() => {
         room=shortLinkRoom(c,remain,body,t,R,room,step);
         if(e.sourceWayId==='22893217')room=simeonRoom(c,remain,body,room);
         const box=e.crossingBox;
-        if(box&&c.next&&!c.parking&&!box.node.junction&&(!box.link||box.link===c.next)){
+        if(box&&(c.next||box.offset<0)&&!c.parking&&!box.node.junction&&(!box.link||box.link===c.next)){
           // Include both lane offsets and the turning body overhang.
           const reach=remain+box.offset,gap=reach-body-.30;
           if(gap>=-1e-6&&gap<room&&gap<=c.v*step&&!claimJunction(c,box.node,reach+body+.30)){
