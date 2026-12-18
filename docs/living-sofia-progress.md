@@ -9754,3 +9754,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - The five 480 s production calendar replays at 6c93867 (dist/q37/production204) completed with 26 car/car and 21 car/bus physical samples at 1 Hz, no tram contacts, no minute-long road holds and 95 rail holds over one minute. No aggregate regression versus paired196. CI passed through 8a5a415.
 - Fixed lateral movement while stopped for boarding. An obstructed approach with 55% bay offset previously shifted to 60.85% on the first stationary step. The new platform test failed before and passed after. Boarding safety, bus door admission, citizen bus journey, live bus boarding and live passenger handoff passed. Reviewed three Chromium captures dist/q205/bus-*.png. Trolleybus 1 stayed at (86.084257,20.369737) with doors open and departed with doors closed. Network replay pending.
+
+### 18 December 2026 — Platform lock correction
+
+- Five 480 s replays of 3ab28a5 matched 6c93867 on contacts, distances and long holds. CI 50202164845 passed both browser jobs but failed test-bus-dwell-index.js. The first lock also prevented unassigned closed-door vehicles from pulling toward the kerb.
+- Restrict the position lock to the assigned stop during dwell. Unchanged test-bus-dwell-index.js passed locally including 20/30/60 Hz braking and departure, alongside bus-platform-dwell, boarding-safety, bus-door-admission and citizen-bus-journey. CI 50201325154 passed at 6c93867.

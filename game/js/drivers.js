@@ -6843,7 +6843,8 @@ const Drivers = (() => {
       const approaching=!!nextStop&&nextStop.s-b.s<(nextStop.nodeId===387817267 ? .65 : 1.5);
       // Keep the doorway fixed against the platform until departure.
       // A late or obstructed approach may have reached only part of the bay.
-      const want=b.wait>0?b.bay:approaching?1:0;
+      const atPlatform=b.wait>0&&Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6;
+      const want=atPlatform?b.bay:((b.wait>0||approaching)?1:0);
       // A passenger clearing a cancelled boarding owns the space at the
       // door. The lateral approach must honour that claim too.
       const bayStep=(want-b.bay)*Math.min(1,dt*2.6);
