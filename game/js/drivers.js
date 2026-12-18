@@ -5524,6 +5524,9 @@ const Drivers = (() => {
         events.push({...light,doubleTrack,setback:dondukov||krakra ? .98 : setback,dondukov,krakra,node:light.sig});
       }
     }
+    // A northeast queue must leave room for the returning line 7 cab.
+    for(const e of events)if(path.num==='8'&&e.node.x===50.16&&e.node.y===70.78&&e.dx>.7&&e.dy<-.6)
+      e.setback=Math.max(e.setback||0,.25);
     // Keep the coach nose clear while inside traffic turns right.
     for(const e of events)if(e.sig?.x===94.53&&path.num==='79'&&e.sig.y===13.77&&e.dx>0)
       e.setback=Math.max(e.setback||0,.14);

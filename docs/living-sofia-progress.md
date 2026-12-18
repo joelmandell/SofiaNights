@@ -9783,3 +9783,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - Identified omitted one-way primary_link 16376297 in the 9 December Bulgaria extract, joining 168728843 to 119079678. Added opt-in generator commands only. Rebuilt the trial twice with identical output and verified repeat import SHA-256 078ed377ccfd5674bacaa9e93d0f7cffa14b1982aa1dfc6d9a9304ea77f1b7c3. Default generator and shipped map remain unchanged.
 - Trial artifacts in dist/q207 include slip.patch, test-levski-slip.js, traffic-before-levski-slip.js and three inspected Chromium captures slip-0 through slip-2. Lines 5/84/94/183 traversed the curve continuously. The five 480 s replays in dist/q37/slip207 regressed to 673 sampled contacts and 43 minute-long bus holds, including 285 contacts in cell 69,48. Line 11 conflicted with 183 at 109 s on seed 42. Tram-junction and junction-exit also failed on the trial geometry. Hold map changes until safe merging, revised route fixtures, save compatibility and traffic flow are verified.
 - A separate broad stop setback at 50.16,70.78 cleared the line 7 departure but regressed to 65 sampled contacts and six minute-long bus holds (return207). Testing a narrower approach.
+
+### 18 December 2026 — Trolleybus departure clearance
+
+- [Quality run 50210001847](https://github.com/joelmandell/SofiaNights/actions/runs/50210001847) passed all jobs for 7867297. Generator trial committed separately as f7348d6.
+- Restricted the northeast signal setback to line 8, preserving the other movements at the junction. The new trolley-return-queue test reproduced the former overlap with returning 7 and passed 7,381 swept comparisons. Unmodified test-traffic passed locally.
+- Five 480 s replays (dist/q37/eight207) match the former 45 sampled contacts, 39,593.1 bus tiles, 79 holds of 30 s or more, zero minute-long road holds and 97.65 s longest rail hold. The broader contact and rail work and the missing production slip road remain open.
