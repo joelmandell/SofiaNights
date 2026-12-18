@@ -229,25 +229,30 @@ Drivers.update(.001,null);Drivers.__pauseAdmission();
 Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
 const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.id===id);
 const e=find('osm:524238720:segment:0:reverse'),link=e.b.out.find(q=>q.sourceWayId==='1510873262');
-const exit=link.b.out[0],kind='van',body=VehicleGeometry.size(kind).l,d=g.entryStopLine(e,link,body);
-const van={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
+const exit=link.b.out[0];
+for(const kind of ['van','semi']){
+const body=VehicleGeometry.size(kind).l,d=g.entryStopLine(e,link,body);
+const turning={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
  s:e.len-d,v:.6,speed:0,distance:0,stuck:0,junctions:new Set()};
 const start=find('osm:43699756:segment:0:forward'),truck={kind:'semi',e:start,next:start.b.out[0],s:0,v:.65,stuck:0};
 const green=t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).green;
-const t=Array.from({length:64},(_,i)=>i*.25).find(t=>green(t)&&green(t+(d+link.len)/van.v+.35));
+const t=Array.from({length:64},(_,i)=>i*.25).find(t=>green(t)&&green(t+(d+link.len)/turning.v+.35));
 const scene={networkTrams:[],nearPeds:()=>[],g:{vt:t}};
-const enter=()=>Drivers.__shortRoom(van,d,body,t,scene,Infinity,.05);
+const enter=()=>Drivers.__shortRoom(turning,d,body,t,scene,Infinity,.05);
 const arm=find('osm:1510873265:segment:1:forward');
-const approaching={kind:'semi',e:arm,next:e.twin,s:.03,prev:arm.a.incoming[0],lane:0,
- off:g.laneOffset(arm,0,'semi').off,prevOff:g.laneOffset(arm.a.incoming[0],0,'semi').off};
-Drivers.__moveIndexedVehicle(approaching,'semi',Drivers.place(approaching));
-assert(enter()<1e-6&&van.waitReason==='junction');
-assert(!Drivers.__junctionHeld(van,link.b));
+for(const waiting of kind==='van'?['semi']:['semi','police','taxi','van','sedan','hatch']){
+const approaching={kind:waiting,e:arm,next:e.twin,s:.03,prev:arm.a.incoming[0],lane:0,
+ off:g.laneOffset(arm,0,waiting).off,prevOff:g.laneOffset(arm.a.incoming[0],0,waiting).off};
+Drivers.__moveIndexedVehicle(approaching,waiting,Drivers.place(approaching));
+assert(enter()<1e-6&&turning.waitReason==='junction',kind+' failed to yield to '+waiting);
+assert(!Drivers.__junctionHeld(turning,link.b));
 Drivers.__indexVehicles();
+}
 assert.equal(enter(),Infinity);
-assert(Drivers.__yield(truck,t));
-Drivers.__releaseJunction(van);
+if(kind==='van')assert(Drivers.__yield(truck,t));
+Drivers.__releaseJunction(turning);
 assert(!Drivers.__yield(truck,t));
+}
 `)(assert);
 
 // A second trailer cannot inherit the first trailer's priority.

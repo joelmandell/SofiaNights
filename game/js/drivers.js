@@ -1540,10 +1540,11 @@ const Drivers = (() => {
        nearbyVehicles(node.x,node.y,1,false).some(q=>q.actor!==c&&q.actor.e===link)){
       c.waitReason='queue';return Math.max(0,line);
     }
-    // Once the trailer passes its signal the van must yield instead.
-    if(terminalSignalTurn(e,link)&&c.kind==='van'&&nearbyVehicles(e.b.x,e.b.y,1.3,false).some(q=>{
+    // A turning trailer sweeps across even the inner car lane.
+    // Yield to vehicles already committed beyond the upstream signal.
+    if(terminalSignalTurn(e,link)&&(c.kind==='van'||c.kind==='semi')&&nearbyVehicles(e.b.x,e.b.y,1.3,false).some(q=>{
       const arm=q.actor.e;
-      return q.kind==='semi'&&(arm?.sourceWayId==='1510873265'||arm?.sourceWayId==='1510873264'||arm?.sourceWayId==='1510873261');
+      return (c.kind==='semi'||q.kind==='semi')&&(arm?.sourceWayId==='1510873265'||arm?.sourceWayId==='1510873264'||arm?.sourceWayId==='1510873261');
     })){
       c.waitReason='junction';return Math.max(0,line);
     }
