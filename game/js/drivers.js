@@ -4213,7 +4213,16 @@ const Drivers = (() => {
   // Reservations use progress along the road. Wheels follow the actual
   // lane curve, including its lateral movement, once per moving substep.
   function rollCar(c,from,to){
-    c.wheelDistance=(c.wheelDistance||0)+Math.hypot(to.x-from.x,to.y-from.y);
+    const ds=Math.hypot(to.x-from.x,to.y-from.y);
+    c.wheelDistance=(c.wheelDistance||0)+ds;
+    if(ds<1e-7)return;
+    // Bicycle approximation from actual motion. Wrap north-west joins
+    // and damp by distance so a parked car holds its last steering angle.
+    const delta=to.ang-from.ang,yaw=Math.atan2(Math.sin(delta),Math.cos(delta));
+    const wheelbase=VehicleGeometry.size(c.kind).l*1.2;
+    const target=Math.max(-.46,Math.min(.46,Math.atan(wheelbase*yaw/ds)));
+    const previous=c.steer||0;
+    c.steer=previous+(target-previous)*(1-Math.exp(-ds/.075));
   }
   function retireCar(c,reason){
     if(c.retiring)return;

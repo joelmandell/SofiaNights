@@ -215,6 +215,12 @@ const Sofia3D = (() => {
       bool ploughed=uActor<.5 && emission<=-1.99;
       float shed = ploughed ? .72 : max(-emission, 0.0);
       vec3 c = vCol * sh + vec3(1.0, 0.78, 0.42) * (em * uNight * 1.15);
+      // Brake and indicator lenses retain their hue under night lighting.
+      // Keep neutral headlamps and the separate signal marker unchanged.
+      if (uActor > .5 && uActor < 1.5 && em > .45 && em < 2. && vCol.r > 2. * vCol.b) {
+        vec3 lens = vCol / max(.001,vCol.r);
+        c = vCol * sh + lens * em * (.32 + .39 * uNight);
+      }
       /* Only the unique active traffic-signal marker replaces the warm glow. */
       if (uActor > 0.5 && emission >= 3.4 && emission < 3.6) {
         vec3 signalColor = vCol / max(max(vCol.r, vCol.g), max(vCol.b, 0.001));
@@ -4258,13 +4264,20 @@ const Sofia3D = (() => {
   function streetCar(car,kind,px,pz,ux,uz,base,tint,actor,lit,distant){
     const model=StreetCars.geometry(car,kind,distant),angle=-carWheelDistance(actor)/model.r;
     const co=Math.cos(angle),si=Math.sin(angle);
+    const steer=actor.steer||0,cs=Math.cos(steer),sn=Math.sin(steer);
     function draw(a,axle=0,side=0){
+      const front=steer&&side&&axle===model.axles[1];
       for(let i=0;i<a.length;i+=10){
         let x=a[i],y=a[i+1],z=a[i+2],nx=a[i+3],ny=a[i+4],nz=a[i+5];
         if(side){
           const u=x,n=nx;
           x=axle+co*u-si*y;y=model.r+si*u+co*y;z*=side;
           nx=co*n-si*ny;ny=si*n+co*ny;nz*=side;
+          if(front){
+            const hub=side*model.hubOffset,dx=x-axle,dz=z-hub,normal=nx;
+            x=axle+cs*dx-sn*dz;z=hub+sn*dx+cs*dz;
+            nx=cs*normal-sn*nz;nz=sn*normal+cs*nz;
+          }
         }
         const paint=a[i+6]<0,k=-a[i+6],tag=a[i+9];
         const em=tag===1?(lit?1:.08):tag===2?(actor.braking?1.8:lit?.69:0):tag===5?(lit?.57:0):
@@ -4309,6 +4322,10 @@ const Sofia3D = (() => {
       const a=imported.vertices,h=height*scale,L=length*scale*.5,W=width*scale*.5,
         runs=wheelPoseFor(kind,profile.id,actorId,imported,travelled,h,L);
       const tint=rgb(paint||'#b9bfc4');
+      const steer=travel?.steer||0,cs=Math.cos(steer),sn=Math.sin(steer);
+      // Some trucks have a non-steering middle axle slightly ahead of centre.
+      let front=-Infinity;
+      if(steer&&runs.length)for(const g of imported.wheelGroups)front=Math.max(front,g.center[2]);
       const vertexCount=a.length/10;let v=0,ri=0,run=runs[0];
       while(v<vertexCount){
         if(run&&v===run.startVertex){
@@ -4316,12 +4333,20 @@ const Sofia3D = (() => {
             const i=v*10;let lx=a[i],ly=a[i+1],lz=a[i+2],nx=a[i+3],ny=a[i+4],nz=a[i+5];
             const c=run.center,dy=(ly-c[1])*h,dz=(lz-c[2])*L*run.zComp,ry=dy*run.co-dz*run.si,rz=dy*run.si+dz*run.co;
             ly=c[1]*h+ry;lz=c[2]*L+rz/run.zComp;
-            const ddy=ny/h,ddz=nz/(L*run.zComp),inv=1/(Math.hypot(ddy,ddz)||1);
-            const nxw=nx/W,nyw=(ddy*run.co-ddz*run.si)*inv,
-              nzw=(ddy*run.si+ddz*run.co)*inv*run.zComp;
-            const x=lx*W,y=ly,z=lz,n=Math.hypot(nxw,nyw,nzw)||1;
+            const ddy=ny/h,ddz=nz/(L*run.zComp);
+            const nxw=nx/W,nyw=ddy*run.co-ddz*run.si,
+              nzw=(ddy*run.si+ddz*run.co)*run.zComp;
+            // Imported +Z is forward and +X is left. Pivot each front
+            // wheel about its own hub after applying the rolling rotation.
+            let x=lx*W,z=lz,right=-nxw,forward=nzw;
+            if(steer&&c[2]>=front-.001){
+              const dx=x-c[0]*W,dz=z-c[2]*L;
+              x=c[0]*W+cs*dx-sn*dz;z=c[2]*L+sn*dx+cs*dz;
+              right=-cs*nxw+sn*nzw;forward=sn*nxw+cs*nzw;
+            }
+            const y=ly,n=Math.hypot(nxw,nyw,nzw)||1;
             let cr=a[i+6],cg=a[i+7],cb=a[i+8];
-            out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nxw*uz+nzw*ux)/n,nyw/n,(-nxw*ux+nzw*uz)/n,cr,cg,cb,a[i+9]*(lit?1:0));
+            out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(forward*ux-right*uz)/n,nyw/n,(forward*uz+right*ux)/n,cr,cg,cb,a[i+9]*(lit?1:0));
           }
           run=runs[++ri];
         }else{
@@ -4334,7 +4359,14 @@ const Sofia3D = (() => {
             if(panel){
               cr=lerp(cr,tint[0],.92);cg=lerp(cg,tint[1],.92);cb=lerp(cb,tint[2],.92);
             }
-            out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,cr,cg,cb,panel?-.72:a[i+9]*(lit?1:0));
+            // The catalogue bakes the LAMP and TAIL colours from
+            // tools/cars/vehicle.py but some exports omit emission.
+            let emission=panel?-.72:a[i+9]*(lit?1:0);
+            if(lit&&a[i+2]>.75&&cr>.999&&Math.abs(cg-.97)<.001&&Math.abs(cb-.90)<.001)
+              emission=Math.max(1,emission);
+            if(a[i+2]<-.75&&Math.abs(cr-.62)<.001&&Math.abs(cg-.04)<.001&&Math.abs(cb-.04)<.001)
+              emission=travel?.braking?1.8:lit?.69:0;
+            out.push(px+x*uz+z*ux,base+y,pz-x*ux+z*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,cr,cg,cb,emission);
           }
         }
       }
@@ -4388,7 +4420,11 @@ const Sofia3D = (() => {
       carBox(F,-L*.95,L*span,side*W*.95,side*W*.997,base+H*.336,base+H*.357,hub);
       for(const axle of truck?[-.866,-.436,.033,.801]:[-.568,.583]){
         const u=L*axle,v=side*W*.88;
-        tyreMesh(F,u,v,base+wr,wr,W*.157,dark,hub,-carWheelDistance(travel)/wr);
+        if(axle>0.5&&travel?.steer){
+          const [x,z]=F.at(u,v),cs=Math.cos(travel.steer),sn=Math.sin(travel.steer);
+          const wheel=carFrame(x,z,ux*cs-uz*sn,uz*cs+ux*sn);
+          tyreMesh(wheel,0,0,base+wr,wr,W*.157,dark,hub,-carWheelDistance(travel)/wr);
+        }else tyreMesh(F,u,v,base+wr,wr,W*.157,dark,hub,-carWheelDistance(travel)/wr);
       }
     }
     carBox(F,L*.982,L*1.008,-W*.448,W*.448,belt-.028,belt,dark);
@@ -4400,8 +4436,8 @@ const Sofia3D = (() => {
     if(travel.braking){
       const brake=rgb('#ff2820');
       for(const side of [-1,1]){
-        const v=side*W*.53;
-        carBox(F,-L*.995,-L*.90,v-W*.24,v+W*.24,belt-.041,belt-.008,brake,1.8);
+        const v=side*W*.64;
+        carBox(F,-L*1.009,-L*.965,v-W*.13,v+W*.13,belt-.019,belt-.010,brake,1.8);
       }
     }
     if(travel.blink>.5&&travel.turn){
@@ -4409,9 +4445,9 @@ const Sofia3D = (() => {
       // Simulation y points south, so a positive cross product is a right
       // turn and the frame's positive lateral axis is the right side.
       const side=travel.turn>0?1:-1;
-      const v=side*W*.62,lo=v-W*.18,hi=v+W*.18;
-      carBox(F,L*.98,L*1.025,lo,hi,belt-.042,belt-.010,amber,1.65);
-      carBox(F,-L*1.025,-L*.98,lo,hi,belt-.042,belt-.010,amber,1.65);
+      const v=side*W*.76,lo=v-W*.105,hi=v+W*.105;
+      carBox(F,L*.98,L*1.025,lo,hi,belt-.031,belt-.022,amber,1.25);
+      carBox(F,-L*1.025,-L*.98,lo,hi,belt-.031,belt-.022,amber,1.25);
       carBox(F,L*.70,L*.84,side*W*.98,side*W*1.02,belt-.038,belt-.018,amber,1.2);
     }
   }

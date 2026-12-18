@@ -281,7 +281,7 @@ const StreetCars=(()=>{
     quad(wheel(a,1,1.015),wheel(b,1,1.015),wheel(b,.61,1.015),wheel(a,.61,1.015),black,0,[0,0,1]);
     for(const p of [wheel(a,.61,1.015),wheel(b,.61,1.015),wheel(0,0,1.015)])vertex(p,[0,0,1],chrome,0);
    }
-   return {body:Float32Array.from(body),tyres:Float32Array.from(tyres),axles,r};
+   return {body:Float32Array.from(body),tyres:Float32Array.from(tyres),axles,r,hubOffset:.89*W};
   }
   function seam(side,x0,x1,y0,y1,w,col){
    const f=(t,d)=>flank(x0+(x1-x0)*t+d,y0+(y1-y0)*t,side,.006);
@@ -522,7 +522,7 @@ const StreetCars=(()=>{
    const a=i*tau/5;
    quad(point(a-.11,.134,1.025),point(a+.11,.134,1.025),point(a+.11,.177,1.025),point(a-.11,.177,1.025),chrome,0,[0,0,1]);
   }
-  return {body:Float32Array.from(body),tyres:Float32Array.from(tyres),axles,r};
+  return {body:Float32Array.from(body),tyres:Float32Array.from(tyres),axles,r,hubOffset:.89*W};
  }
  function geometry(car,kind,distant=false){
   const cache=distant?distantCache:detailedCache;

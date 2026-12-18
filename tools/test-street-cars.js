@@ -79,3 +79,31 @@ for(const kind of ['taxi','police']){
  assert(styles.has('w')&&styles.has('d'));
 }
 console.log('Eight stable liveries match across both levels of detail');
+// The procedural model uses +X forward and +Z right, unlike imported GLBs.
+const renderer=fs.readFileSync(__dirname+'/../game/js/render3d.js','utf8');
+const draw=new Function('StreetCars','car','kind','distant','actor',`
+ const out=[],lastTraffic={};
+ ${renderer.slice(renderer.indexOf('  function carWheelDistance('),renderer.indexOf('  function carBody('))}
+ streetCar(car,kind,0,0,1,0,0,[1,1,1],actor,false,distant);
+ return out;
+`);
+for(const kind of ['hatch','sedan','police','taxi'])for(const distant of [true,false]){
+ const car=S.choose(kind,'car:1'),model=S.geometry(car,kind,distant);
+ const actor=Object.freeze({wheelDistance:.041,turn:1,blink:.8,braking:true});
+ const base=draw(S,car,kind,distant,actor);
+ const right=draw(S,car,kind,distant,{...actor,steer:.3});
+ const front=model.body.length+2*model.tyres.length;
+ assert.deepEqual(right.slice(0,front),base.slice(0,front));
+ assert(right.slice(front).every(Number.isFinite));
+ for(let i=front;i<right.length;i+=10){
+  const hub=(i<front+model.tyres.length?-1:1)*model.hubOffset;
+  const expected=hub+(base[i]-model.axles[1])*Math.sin(.3)+(base[i+2]-hub)*Math.cos(.3);
+  assert(Math.abs(right[i+2]-expected)<1e-7);
+ }
+ for(let i=0;i<model.body.length;i+=10){
+  const tag=model.body[i+9];
+  if(tag===2)assert.equal(right[i+9],1.8);
+  if(tag===3)assert.equal(right[i+9],1.5);
+  if(tag===4)assert(right[i+9]<=0);
+ }
+}
