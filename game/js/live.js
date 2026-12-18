@@ -375,7 +375,9 @@ const SofiaLive = {
     // into an observed stop, but never invent movement beyond the fix.
     const u=v.stopped?f*(2-f):f;
     let x,y,heading,routeHeading;
-    if(track.motion){
+    if(track.stationary){
+      x=a.x;y=a.y;heading=a.bearing;
+    }else if(track.motion){
       const m=track.motion,p=this.point(m.path,m.a+(m.b-m.a)*u,m.dir);
       x=p.x;y=p.y;
       heading=m.distance<.025?v.bearing:this.motionHeading(m,m.a+(m.b-m.a)*u);
@@ -403,17 +405,17 @@ const SofiaLive = {
     const etaBearing=track.hold?a.etaBearing:f<1&&track.motion?.distance>=.025&&Number.isFinite(v.etaBearing)?routeHeading:v.etaBearing;
     // Integrate the displayed arc, never a GPS correction or elapsed
     // wall time. A replacement track starts at the last sampled phase.
-    const travelled=track.hold?0:track.motion?track.motion.distance*u:Math.hypot(x-a.x,y-a.y);
+    const travelled=track.hold||track.stationary?0:track.motion?track.motion.distance*u:Math.hypot(x-a.x,y-a.y);
     const wheelDistance=(a.wheelDistance||0)+travelled;
     const result={...pose,x,y,bearing:heading,etaBearing,wheelDistance,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
-      reportedAt:v.observedAt,reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
+      reportedAt:v.observedAt,reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.stationary||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
       // Lamp state is inferred from playback, not a reported brake switch.
       braking:!!(track.hold?a.braking:v.stopped),
-      wait:track.hold||v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
+      wait:track.hold||track.stationary||v.stopped&&f>=1?1:0,layover:0,bay:0,live:true};
     if(v.kind!=='tram'&&v.lineKnown&&typeof StreetGeometry!=='undefined'&&StreetGeometry.busLevel){
       // Level follows the displayed position, not the newest feed endpoint.
       delete result.portalDepth;delete result.underground;
-      if(track.hold){
+      if(track.hold||track.stationary){
         if(a.underground)result.underground=true;
         if(a.portalDepth!=null)result.portalDepth=a.portalDepth;
       }else if(track.motion){
@@ -538,7 +540,12 @@ const SofiaLive = {
       // A display-only street or rail tangent must never veto a valid match.
       const origin=from.etaBearing===null?{...from,bearing:null}:from;
       const matching={};
-      const motion=prev&&sameRoute?this.match(origin,v,matching):null;
+      // Repeated stopped observations are often offset from the line.
+      // Anchor to the displayed stop, not the last noisy GPS fix, so a
+      // series of small errors cannot walk a parked coach down the street.
+      const stationary=!!(sameJourney&&old.row.stopped&&v.stopped&&
+        old.row.at===v.at&&dist<=.08&&(old.stationary||now>=old.start+old.duration));
+      const motion=prev&&sameRoute&&!stationary?this.match(origin,v,matching):null;
       const routeChanged=!!old&&!sameRoute;
       // Large unmatched displacements, ambiguous branches and route changes
       // hold the last trusted pose, even for short ambiguous displacements.
@@ -560,7 +567,7 @@ const SofiaLive = {
           correction={x,y,yaw,ms};
         }
       }
-      next.set(v.id,{row:v,from,start:now,duration,motion,correction,hold,holdSince,matchState});
+      next.set(v.id,{row:v,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState});
       staged.push(v);
     }
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh
