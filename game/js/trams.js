@@ -677,13 +677,13 @@ const Trams = (() => {
     const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],markets=[],merges=[],returnMerges=[],vaz=[],botev=[],eastern=[],northEast=[],northCrossings=[],western=[],lead=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.loopArrival=null;tr.vazArrival=null;tr.uasgArrival=null;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.returnMergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northEastArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.loopArrival=null;tr.vazArrival=null;tr.uasgArrival=null;tr.uasgFollower=false;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.returnMergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northEastArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;continue;}
       const southern=corridorRequest(tr,tr.path.uasg);
       if(southern){
         tr.uasgArrival??=clock;
         southern.arrival=tr.uasgArrival;
         uasg.push(southern);
-      }else tr.uasgArrival=null;
+      }else {tr.uasgArrival=null;tr.uasgFollower=false;}
       const merge=corridorRequest(tr,tr.path.merge);
       if(merge){
         tr.mergeArrival??=clock;
@@ -793,11 +793,27 @@ const Trams = (() => {
     // Keep the controlling cab separate from road yieldingTo, which
     // participates in coach priority on the next step.
     const leadLimits=crossingLimits(lead);
+    const southernLimits=crossingLimits(uasg);
+    // Let one following through tram use the same release as its
+    // leader while the leader still occupies the entrance. The next
+    // incompatible service keeps its original place in the queue.
+    const active=uasg.filter(q=>q.room< -1e-8);
+    if(active.length===1&&!uasg.some(q=>q.arm!==active[0].arm&&clock-q.arrival>30)){
+      const leader=active[0];
+      if(leader.arm==='west'&&!leader.tr.path.uasg.short&&!leader.tr.uasgFollower&&leader.room>=-2.6){
+        const follower=uasg.filter(q=>q.arm===leader.arm&&q.room>=-1e-8)
+          .sort((a,b)=>a.room-b.room||a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id))[0];
+        if(follower&&southernLimits.has(follower.tr)){
+          southernLimits.delete(follower.tr);
+          follower.tr.uasgFollower=true;
+        }
+      }
+    }
     cells.limits=crossingLimits(requests);
     const bendLimits=crossingLimits(bends);
     const ready=turnout.filter(q=>!bendLimits.has(q.tr));
     const available=western.filter(q=>!leadLimits.has(q.tr));
-    for(const limits of [leadLimits,bendLimits,...[...loops,markets,merges,returnMerges,uasg,terminal,ready,vaz,botev,eastern,northEast,northCrossings,available].map(crossingLimits)]){
+    for(const limits of [leadLimits,bendLimits,southernLimits,...[...loops,markets,merges,returnMerges,terminal,ready,vaz,botev,eastern,northEast,northCrossings,available].map(crossingLimits)]){
       for(const [tr,limit] of limits)
         if(limit.room<(cells.limits.get(tr)?.room??Infinity))cells.limits.set(tr,limit);
     }

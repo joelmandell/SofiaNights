@@ -9700,3 +9700,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Set waiting positions back on approaches 23960271 segment 1, 23694744 and 672353545. The old code failed van/semi at -25. A uniform .38 setback failed semi/semi at -2 at the last junction. The .55 setback there passed the combined 80,286 comparisons. Inspected Chromium dist/q195/split-{0,1,2}.png with two trailers at each crossing. Nansen and Levski queue tests passed.
 - Five 480 s replays at 1 Hz (split195 vs near194) cleared all three new seed 1 pairs and two seed 5170 contacts with no new sampled pairs. Remaining 47 samples (26 car/car, 21 car/bus). Bus travel 39662.5 tiles with 79 waits of 30 seconds and none of 60 seconds. Tram travel 20744 tiles with 95 holds of 60 seconds. Levski CI 50187632268 passed. Phase 3 remains open.
+
+### 18 December 2026 — UASG tram priority
+
+- Permit one following through tram at the southern entrance while the leader is within 2.6 tiles and no opposing request has waited over 30 seconds. This is a simulated admission rule, not a maximum wait guarantee. Checked reversed fleet order, aged opposing request and swept spacing. The priority, UASG, converging tracks, Smirnenski and loop tests passed. Inspected Chromium dist/q196/paired-{0,1,2}.png.
+- Five completed 480 s replays (paired196 vs split195 after excluding an interrupted attempt) reduced aggregate rail waiting from 23698 to 23675 seconds and raised travel from 20744 to 20749 tiles. Long holds remain 95 with a 97.65 s maximum. Identical 47 sampled overlap pairs at 1 Hz and 39662.5 bus tiles, no minute-long bus holds. Rejected a 60-second threshold with 11 long bus waits and 69 contacts. CI 50191395709 passed for 4eaff7b.
