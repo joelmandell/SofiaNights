@@ -239,7 +239,9 @@ for(const test of [
   {from:280990334,to:280990332,kind:'hatch',speed:.515,distance:.535,time:6,
    tram:'tram:sim:TM23:1:0',s:84,tramSpeed:.426,delays:[0,17]},
   {from:603512962,to:603512959,exit:'603512964',kind:'police',speed:.673,distance:.75,time:10,
-   tram:'tram:sim:TM40:0:1',s:16.25,tramSpeed:.402,delays:[0]}
+   tram:'tram:sim:TM40:0:1',s:16.25,tramSpeed:.402,delays:[0]},
+  {from:603512962,to:603512959,exit:'673724111',kind:'police',speed:.7222,distance:.75,time:473,
+   tram:'tram:sim:TM40:0:0',s:19.8,dir:-1,tramSpeed:.378,delays:[0]}
 ])new Function('assert','test',prefix+code+`
 Drivers.update(.001,null);Drivers.__pauseAdmission();
 const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id));
@@ -250,7 +252,7 @@ Trams.__fleet().splice(0,Trams.__fleet().length,tram);
 const c=Drivers.fleet[0];Drivers.fleet.splice(1);Drivers.buses.length=0;
 for(const stuck of test.delays)for(let n=0;n<40;n++){
  Drivers.__releaseJunction(c);
- Object.assign(tram,{s:test.s+n*.05,dir:1,bodySign:1,dwell:0,speed:test.tramSpeed,parked:false});
+ Object.assign(tram,{s:test.s+n*.05,dir:test.dir??1,bodySign:1,dwell:0,speed:test.tramSpeed,parked:false});
  Object.assign(c,{kind,e,next:link,prev:null,parking:null,chosen:true,routeEdges:[link,south],s:e.len-test.distance,
  lane:0,off:g.laneOffset(e,0,kind).off,v:speed,speed,stuck,distance:0,junctions:new Set()});
  Drivers.__indexVehicles();

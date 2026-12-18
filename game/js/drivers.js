@@ -6438,7 +6438,11 @@ const Drivers = (() => {
       const size=VehicleGeometry.size(c.kind),off=laneOffset(link,c.lane,c.kind).off;
       const strip={x:link.a.x+link.dx*link.len/2-link.dy*off,y:link.a.y+link.dy*link.len/2+link.dx*off,
         ang:Math.atan2(link.dy,link.dx),halfLength:link.len/2+size.l,halfWidth:size.w,pad:.06};
-      return tramSweepsStrip(R,strip,(remain+link.len+size.l)/Math.max(.1,c.v)+.4,'crossing',c.id,true,evlogi&&c.stuck>=SIGNAL_CYCLE);
+      // The opposing cab on Tsankov can stay almost parallel to the
+      // lane throughout the approach before crossing the turning car.
+      const seconds=(remain+link.len+size.l)/Math.max(.1,c.v)+.4;
+      return tsankov&&tramSweepsStrip(R,strip,seconds,'opposing',c.id,true)||
+        tramSweepsStrip(R,strip,seconds,'crossing',c.id,true,evlogi&&c.stuck>=SIGNAL_CYCLE);
     }
     // TM55 passes diagonally across both short links of this fork.
     // Wait at the preceding junction until the rear can clear the bend.
