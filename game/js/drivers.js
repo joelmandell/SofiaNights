@@ -6258,7 +6258,12 @@ const Drivers = (() => {
         // Serdika, Pencho Slaveykov and Todor Aleksandrov medians straddle tracks.
         // On the eastbound exit a trailer can still span the far rail
         // until its distance-based junction claim expires.
-        const median=(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
+        // At the northern crossing the road claim may expire before
+        // the trailer clears the transverse rail. Keep the crossing
+        // protected by its physical footprint through the exit.
+        const transverseExit=e?.sharedTrack&&tram?.path?.northCrossing?.arm==='east-west'&&
+          Math.abs(alignment)<.5&&q.actor.s<VehicleGeometry.size(q.kind).l+.5;
+        const median=transverseExit||(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
           e?.sourceWayId==='300225753'||e?.sourceWayId==='280653325')&&q.actor.prev&&
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
@@ -6297,7 +6302,7 @@ const Drivers = (() => {
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap)){
           // A turning car may enter the Dondukov buffer between steps.
           // Hold before physical contact while the car clears the tracks.
-          if(e.sourceWayId==='951273141'&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
+          if((transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
             if(tram)tram.yieldingTo=q.actor.id;
             return 0;
           }
