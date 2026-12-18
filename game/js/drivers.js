@@ -331,7 +331,7 @@ const Drivers = (() => {
     // Verified shared nodes omitted from the simplified through chords.
     // Geofabrik Bulgaria 2026-12-09, OSM/ODbL. Preserve the existing
     // directed routes and reserve the shared space on both roads.
-    function protectCrossing(armId,segment,direction,wayId,waySegment){
+    function protectCrossing(armId,segment,direction,wayId,waySegment,armMargin=.30){
       const arm=edges.find(e=>e.sourceWayId===armId&&e.sourceSegment===segment&&e.direction===direction);
       if(!arm||arm.road.tunnel)return;
       const node=arm.b;
@@ -348,7 +348,7 @@ const Drivers = (() => {
         else (e.extraCrossings??=[]).push(box);
       }
       function reserve(e,at){
-        addBox(e,{node,offset:at-e.len});
+        addBox(e,{node,offset:at-e.len,margin:e===arm?armMargin:.30});
         if(e.crossingStart==null)e.crossingStart=at;
         // A short entry cannot hold the full stop margin. Claim on
         // the feeding edge before advancing onto the short segment.
@@ -366,6 +366,8 @@ const Drivers = (() => {
     protectCrossing('157694459',0,'forward','157694430',1); // Stambolski, 1699545488
     protectCrossing('1412674584',0,'forward','424435386',0); // Paisiy, 243138010
     protectCrossing('19851266',0,'forward','503016684',0); // Aksakov, 207611768
+    // The inside lane cuts diagonally across the approach before the shared node.
+    protectCrossing('20210179',0,'forward','20270542',0,.48); // Akatsia, 3146661313
     buildSignals();
     refreshJunctions();
     markSharedRailCorridors();
@@ -2158,6 +2160,13 @@ const Drivers = (() => {
     for(const otherId of candidates){
       const other=activeJunction(otherId);
       if(!other||other.actor===actor||!!node.underground!==!!other.node?.underground)continue;
+      // Opposite lanes of Tsanko Tserkovski diverge toward separate
+      // crossings. The default junction bounds also cover the opposite
+      // approach behind the car, which has already left that crossing.
+      const arm=actor.e;
+      if(arm?.sourceWayId==='20210179'&&arm.twin===other.actor.e&&
+         actor.next!==arm.twin&&other.actor.next!==arm&&
+         id===junctionId(arm.b)&&otherId===junctionId(arm.a))continue;
       const occupied=other.movement?(actor.e?remainingMovement(other):other.movement)
         :movement&&clearance!==null&&remainingReturn(other);
       if(movement&&occupied){if(movementsConflict(movement,occupied)&&!(actor.stuck>=SIGNAL_CYCLE&&disjointTurns(actor,node,movement,other)))return false;}
@@ -3748,9 +3757,9 @@ const Drivers = (() => {
         if(!l)continue;
       }
       // Initial placement must not bypass the crossing reservation.
-      if(q.crossingBox&&q.crossingBox.offset>=0&&q.len-pos+q.crossingBox.offset<body+.30||
+      if(q.crossingBox&&q.crossingBox.offset>=0&&q.len-pos+q.crossingBox.offset<body+(q.crossingBox.margin??.30)||
          q.crossingStart!=null&&Math.abs(pos-q.crossingStart)<body+.30||
-         q.extraCrossings?.some(box=>Math.abs(q.len-pos+box.offset)<body+.30))continue;
+         q.extraCrossings?.some(box=>Math.abs(q.len-pos+box.offset)<body+(box.margin??.30)))continue;
       const x=q.a.x+q.dx*pos-q.dy*l.off,y=q.a.y+q.dy*pos+q.dx*l.off,ang=Math.atan2(q.dy,q.dx);
       // Clipping the road centreline does not clip the offset lane.
       if(x<0||y<0||x>GRID||y>GRID)continue;
@@ -4889,7 +4898,7 @@ const Drivers = (() => {
           const link=c.next||(e.b.out.length===1?e.b.out[0]:null);
           if(box.link?box.link!==link:!c.next&&box.offset>=0)continue;
           // Include both lane offsets and the turning body overhang.
-          const reach=remain+box.offset,gap=reach-body-.30;
+          const reach=remain+box.offset,gap=reach-body-(box.margin??.30);
           if(gap>=-1e-6&&gap<room&&gap<=c.v*step&&!claimJunction(c,box.node,reach+body+.30)){
             room=Math.max(0,gap);c.waitReason='junction';
           }
@@ -6742,7 +6751,7 @@ const Drivers = (() => {
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
-        const dondukov=e.sourceWayId==='672180402'||e.sourceWayId==='546580466'||
+        const dondukov=e.sourceWayId==='672127623'||e.sourceWayId==='672180402'||e.sourceWayId==='546580466'||
           e.sourceWayId==='951273141'||e.sourceWayId==='1429173845';
         const pirotska=feeder||e.sourceWayId==='672925846'||pirotskaApproach(e,q.actor.next);
         // TM30 follows the queue past Pencho Slaveykov even on the

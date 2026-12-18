@@ -514,3 +514,25 @@ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(car),'tram',
 Drivers.fleet.length=0;Drivers.__indexVehicles();
 assert.equal(Drivers.tramCrossingRoom(pose(d),.3,t=>pose(t+d),tram),.3);
 `)(assert);
+
+// TM56 catches the tail of the westbound queue before the lane split.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='672127623');
+const kind='semi',lane=0,off=g.laneOffset(e,lane,kind).off;
+const car={kind,id:'trailer',e,next:e.b.out.find(q=>q.sourceWayId==='672180402'),s:e.len-.13636,off,lane};
+Drivers.fleet.splice(0,Infinity,car);Drivers.buses.length=0;Drivers.__indexVehicles();
+const ang=3.0057439123280014;
+const pose=d=>({x:58.50973+(d-.65)*Math.cos(ang),y:24.06158+(d-.65)*Math.sin(ang),ang});
+const tram={};
+let at=0;
+for(let i=0;i<45;i++){
+ const step=Drivers.tramCrossingRoom(pose(at),.0213,d=>pose(at+d),tram);
+ at+=step;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(car),'tram',pose(at),.06));
+ if(step===0)break;
+}
+assert(at>0&&at<.65&&tram.yieldingTo===car.id);
+Drivers.fleet.length=0;Drivers.__indexVehicles();
+assert.equal(Drivers.tramCrossingRoom(pose(at),.3,d=>pose(at+d),tram),.3);
+`)(assert);
