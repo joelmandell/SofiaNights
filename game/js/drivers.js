@@ -809,6 +809,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // The skewed three-lane turn sweeps .60 tiles into the opposing queue.
+    if(e.sourceWayId==='258890155'&&next?.sourceWayId==='258890156')return body+.62;
     if(e.sourceWayId==='20210186'&&next?.sourceWayId==='603512964')return body+.46;
     // The angled nose of bus 204 sweeps the Tsankov median before the light.
     if(e.sourceWayId==='603512964'&&next?.sourceWayId==='603512959')return body+.15;

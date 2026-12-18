@@ -1335,6 +1335,7 @@ for(const [id,dest] of [['538086282','442347179'],['424435386','672924369']]){
 
 // Northbound Levski queue must clear both short connector exits.
 require('./test-levski-merge-clearance');
+require('./test-skewed-turn-queue');
 require('./test-dondukov-merge-admission');
 // Cars waiting on the skewed approaches must leave room for traffic
 // crossing on green, including the full width of the through lanes.
