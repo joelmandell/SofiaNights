@@ -4684,7 +4684,10 @@ const Drivers = (() => {
           e.b.incoming.some(link=>link.sourceWayId==='1341771838'&&
             (byEdge.get(link)?.length||link.a.incoming.some(arm=>arm!==link.twin&&
               byEdge.get(arm)?.some(v=>v.next===link&&arm.len-v.s<1.6)))) ? .50 : 0;
-        const queueGap=medianGap||diagonalGap||aksakovQueueGap(e,c.next,byEdge)||branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
+        // Stage outside the diagonal if a tram is approaching Botev.
+        const botevGap=e.sourceWayId==='904431776'&&c.next?.sourceWayId==='630209975'&&
+          R?.networkTrams?.some(tr=>tr.dx>.55&&tr.dy<-.25&&tr.x<e.b.x&&Math.hypot(tr.x-e.b.x,tr.y-e.b.y)<3) ? .64 : 0;
+        const queueGap=botevGap||medianGap||diagonalGap||aksakovQueueGap(e,c.next,byEdge)||branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
           c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge));
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
@@ -7596,10 +7599,13 @@ const Drivers = (() => {
         }
         // A crossing coach can still swing its rear over the
         // northbound return lane after it passes the junction.
+        // The northbound coach turns east after the stop line. Its nose
+        // must stay south of both the connector and the turning trailer.
+        const coachGap=b.r.num==='94'&&event.node.x===25.9&&event.node.y===79.85 ? .30 : 0;
         const returnGap=b.r.networkReturn&&event.node.x===25.9&&event.node.y===79.85&&
           event.dx>.95&&remain>=body+.30-1e-6&&remain<=body+.30+distance&&
           nearbyVehicles(current.x,current.y,1.4).some(q=>q.actor.r?.num==='94'&&q.p.ux>.65) ? .30 : 0;
-        const rail=!event.sig?returnGap||event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
+        const rail=!event.sig?coachGap||returnGap||event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
           Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.

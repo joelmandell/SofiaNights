@@ -10200,3 +10200,9 @@ A longer run revealed a turn across 953078700. Staging that approach .14 tiles b
 
 Rejected the longer UASG pairing window (unchanged) and earlier through requests (71 long tram holds but 15 minute-long road bus waits and 3240 overlap samples).
 The expanded skewed queue test and test-junction-exit.js passed.
+
+### 18 December 2026 — TM25 and bus 94 clearance
+
+After 1616ba5 ([contracts passed](https://github.com/joelmandell/SofiaNights/actions/runs/50364417210)), stage the southbound Botev queue .64 tiles behind the diagonal when a northeast-bound tram approaches from the west. Hold bus 94 farther south before it turns east at Levski. Both six-class regressions reproduce the old collision and check release. Passed test-botev-southbound, botev-northbound, levski-line94-turn, levski-line7-turn, tram-queue-clearance and tsankov-queue. Rejected unconditional Botev setback, an expanded search affecting TM58, and the broader diagonal trigger. Wider TM40 clearance remains unresolved.
+
+Five 480-second calendar replays per layout, 50 ms samples, seeds 0,1,42,5170,8099 (dense458/skew458). Physical overlap samples fell from 831 to 728 dense and 237 to 236 starter. Dense seed 8099 TM25 versus van went from 86 to zero. Long bus waits remained 4 dense and 0 starter, long tram waits 98 and 95. Starter 30-second bus waits rose from 78 to 79, dense fell from 81 to 80. Changed timing exposed new car pairs in seed 8099 at (43,49) in both layouts, (32,67) starter and (69,47), (16,74) dense. These account for four starter and eleven dense samples. Investigate trailer following distance and opposing turns. Phase 3 remains open.
