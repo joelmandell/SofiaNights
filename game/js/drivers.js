@@ -792,6 +792,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // The angled nose of bus 204 sweeps the Tsankov median before the light.
+    if(e.sourceWayId==='603512964'&&next?.sourceWayId==='603512959')return body+.15;
     // Keep the southbound trailer outside the turn onto the western arm.
     if(e.sourceWayId==='953072136'&&next?.sourceWayId==='953073758')return body+.32;
     // Keep the southbound approach outside the northeast exit sweep.
