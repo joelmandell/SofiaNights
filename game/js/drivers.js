@@ -4502,7 +4502,12 @@ const Drivers = (() => {
           remain>=body+.18-1e-6&&nearbyVehicles(e.b.x,e.b.y,1.3,false).some(q=>
             q.kind==='semi'&&(q.actor.e?.sourceWayId==='17364799'&&q.actor.next===c.next||
             q.actor.e===c.next&&q.actor.prev?.sourceWayId==='17364799'&&q.actor.s<.7));
-        const stopLine=medianTurn?body+.18:westbound?body+.65:outerLine?body+queueGap:entryStopLine(e,c.next,body);
+        // A trailer crossing Neofit Rilski still sweeps the turning car's
+        // normal waiting position after its centre enters Rakovski.
+        const rakovskiTurn=e.sourceWayId==='22896494'&&c.next?.sourceWayId==='661793090'&&
+          remain>=body+.32-1e-6&&remain<=body+.32+c.v*step&&
+          activeJunction(junctionId(e.b))?.actor.kind==='semi';
+        const stopLine=rakovskiTurn?body+.32:medianTurn?body+.18:westbound?body+.65:outerLine?body+queueGap:entryStopLine(e,c.next,body);
         const beforeLine=!committed&&remain>=stopLine-1e-6;
         // The turning queue needs to clear the diagonal rails before
         // opposing traffic gets green. Include acceleration from rest.
