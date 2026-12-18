@@ -7329,7 +7329,8 @@ const Drivers = (() => {
       }
       const old=rows.get(String(b.num));
       if(!old||seconds!==null&&(old.seconds===null||seconds<old.seconds))
-        rows.set(String(b.num),{num:b.num,seconds,live,stale,stopped:live&&!!b.stopped,observedAt:b.observedAt,nextStop,terminal});
+        rows.set(String(b.num),{num:b.num,seconds,live,stale,stopped:live&&!!b.stopped,observedAt:b.observedAt,nextStop,terminal,
+          reportedStop:live&&typeof SofiaLive!=='undefined'?SofiaLive.reportedStop?.(b):null});
     }
     const eta=[...rows.values()].sort((a,b)=>(a.seconds??Infinity)-(b.seconds??Infinity)).slice(0,4);
     return {stop,eta};

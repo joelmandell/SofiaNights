@@ -15,7 +15,9 @@ function transitEtaRow(e) {
   const source = T(stopped ? 'transit_stopped_live' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  const direction=!e.uncertain&&e.terminal?T('transit_terminal'):!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):T('transit_unknown_direction');
+  const reported=e.live&&!e.stale&&!e.uncertain&&e.reportedStop?
+    T('transit_reported_stop',{name:escape(e.reportedStop)}):null;
+  const direction=!e.uncertain&&e.terminal?T('transit_terminal'):!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):reported||T('transit_unknown_direction');
   const line = `${T('trams_line')} ${escape(e.num)}`;
   return `<div class="tram-stop" role="group" aria-label="${line}, ${direction}, ${source}, ${about}"><span><strong>${line}</strong> · ${direction}<small>${source}</small></span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
 }

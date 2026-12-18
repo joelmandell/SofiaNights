@@ -62,10 +62,14 @@ def build(archive):
               for r in rows('routes') if r['route_type'] in modes}
     trips = {t['trip_id']: (routes[t['route_id']], t['service_id'])
              for t in rows('trips') if t['route_id'] in routes}
-    local = {s['stop_id'] for s in rows('stops') if inside(s)}
+    local = {s['stop_id']: s['stop_name'].strip() for s in rows('stops') if inside(s)}
+    route_ids = {t['trip_id']: t['route_id'] for t in rows('trips') if t['trip_id'] in trips}
+    platforms = defaultdict(set)
     stops = defaultdict(list)
     for row in rows('stop_times'):
         if row['trip_id'] in trips:
+            if row['stop_id'] in local:
+                platforms[row['stop_id']].add(route_ids[row['trip_id']])
             stops[row['trip_id']].append((int(row['stop_sequence']), minutes(row['arrival_time']),
                                          minutes(row['departure_time']), row['stop_id'] in local))
     services = defaultdict(lambda: defaultdict(list))
@@ -91,7 +95,9 @@ def build(archive):
                 cache[enabled] = numbers[intervals]
             ids.append(cache[enabled])
         lines[key] = ids
-    return dict(first=first.isoformat(), last=last.isoformat(), patterns=patterns, lines=lines)
+    return dict(first=first.isoformat(), last=last.isoformat(), patterns=patterns, lines=lines,
+                platforms={sid: [local[sid], sorted(ids)] for sid, ids in sorted(platforms.items())
+                           if local[sid]})
 
 
 if __name__ == '__main__':

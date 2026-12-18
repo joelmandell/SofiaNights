@@ -457,6 +457,24 @@ const SofiaLive = {
     }
     return result;
   },
+  // The provider's stop ID can refer to a later stop than the next
+  // predicted arrival. Treat it as a reported platform only, never
+  // as proof of direction, proximity or a scheduled arrival.
+  reportedStop(vehicle,now=Date.now()){
+    if(typeof SOFIA_TRANSIT_CALENDAR==='undefined'||!vehicle?.lineKnown||
+       vehicle.source!=='live'||vehicle.transitionBlocked||!vehicle.tripId||
+       !vehicle.at||!Number.isSafeInteger(vehicle.observedAt)||vehicle.observedAt<=0||
+       vehicle.observedAt>8640000000000000||!Number.isFinite(now)||
+       now-vehicle.observedAt>this.MAX_AGE||vehicle.observedAt-now>30000)return null;
+    const {platforms,first,last}=SOFIA_TRANSIT_CALENDAR;
+    // Missing trip dates are common. The fix date only bounds use of
+    // this static name index. It does not assign a service day.
+    const day=vehicle.startDate??new Date(vehicle.observedAt).toISOString().slice(0,10).replaceAll('-','');
+    if(!platforms||!Object.hasOwn(platforms,vehicle.at)||!/^\d{8}$/.test(day)||
+       day<first.replaceAll('-','')||day>last.replaceAll('-',''))return null;
+    const [name,routes]=platforms[vehicle.at];
+    return routes.includes(vehicle.routeId)?name:null;
+  },
   conservativeEta(distance,vehicle,stops=0,now=Date.now()){
     // The feed header can advance while a vehicle has no new fix.
     // Keep an old observation from implying a fresh arrival prediction.

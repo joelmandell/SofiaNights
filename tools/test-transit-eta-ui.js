@@ -28,6 +28,12 @@ for(const lang of ['en','bg']){
   for(const key of ['transit_sim_estimate','transit_live_estimate','transit_stale_estimate','trams_stale','trams_stale_note','transit_about','transit_eta_unavailable'])
     assert(T(key)!==key,`${lang} missing ${key}`);
   const make=vm.runInNewContext(`(${fn})`,{T});
+  const report={num:'12',live:true,reportedStop:'A <B>',seconds:null};
+  const label=T('transit_reported_stop',{name:'A &lt;B&gt;'});
+  assert(label.includes('A &lt;B&gt;')&&make(report).includes(label)&&
+    make(report).includes(T('transit_eta_unavailable'))&&!make(report).includes('<B>'),'unsafe reported stop');
+  for(const extra of [{live:false},{stale:true},{uncertain:true},{nextStop:'Confirmed'},{terminal:true}])
+    assert(!make({...report,...extra}).includes(label),'reported stop overrides status or onward direction');
   const held=make({num:'12',seconds:12,live:true,uncertain:true,nextStop:'Rejected'});
   assert(held.includes(T('transit_held'))&&held.includes(T('transit_eta_unavailable'))&&!held.includes('Rejected')&&!held.includes(T('transit_live_estimate')),'untrusted ETA or direction');
   const stationary=make({num:'12',seconds:10,live:true,stopped:true});

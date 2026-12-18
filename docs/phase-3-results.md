@@ -30,6 +30,34 @@ recovery open.
 [Quality run 50232905699](https://github.com/joelmandell/SofiaNights/actions/runs/50232905699)
 passed on ccc8d72. Subsequent changes require separate verification.
 
+## Morning transit observations, 18 December 2026
+
+Four paired Sofia Traffic vehicle-position and trip-update snapshots from
+06:22 UTC onward contained 2,567 accepted position observations. Of 2,551
+with a compatible trip update, 2,456 named the first future arrival at the
+observation time. The other 95 differed. These feeds can update asynchronously.
+
+The local GTFS calendar generator now indexes the names and serving route
+IDs of 139 central platforms from the same pinned archive as the calendar.
+The panel labels a matched stop as reported when onward direction is unknown.
+The stop ID alone cannot establish direction, actual arrival or remaining time.
+A missing service date permits lookup by observation date for name validity
+only. Stale and held observations receive no reported stop label.
+
+| Central observations | Count | Stop and route matched | Matched position pairs |
+|---|---:|---:|---:|
+| Tram | 161 | 151 | 109 of 117 |
+| Trolleybus | 90 | 74 | 49 of 61 |
+| Bus | 67 | 54 | 37 of 42 |
+
+Run `node tools/audit-live-transit.js` with local position captures in
+receive-time order, preserving modification times. On 23 changed forecasts
+the speed cap reduced distance overshoots from 15 to 10 but increased mean
+absolute distance error from 67.5 m to 88.1 m. In a separate comparison
+of 14 tram predictions the game averaged 124 seconds later than the operator.
+These are prediction comparisons. Actual stop arrival accuracy remains open.
+The game continues to request vehicle positions only.
+
 ## Lane and signal sources, 18 December 2026
 
 Run `node tools/audit-traffic-network.js` and inspect `networkSources`.

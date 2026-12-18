@@ -37,8 +37,9 @@ function audit(live,size,metres,frames,replay=false){
       if(row.x<0||row.y<0||row.x>=size||row.y>=size)continue;
       result.inBoard++;
       board[row.kind]++;
-      const mode=byMode[row.kind]??={observations:0,known:0,withShape:0,withTrip:0,withSpeed:0,withBearing:0,withDirection:0,ambiguous:0,pairs:0,matched:0};
+      const mode=byMode[row.kind]??={observations:0,known:0,withShape:0,withTrip:0,withReportedStop:0,withSpeed:0,withBearing:0,withDirection:0,ambiguous:0,pairs:0,matched:0};
       mode.observations++;
+      if(live.reportedStop?.(row,time))mode.withReportedStop++;
       if(Number.isFinite(row.speed))mode.withSpeed++;
       if(Number.isFinite(row.bearing))mode.withBearing++;
       if(Number.isInteger(row.directionId))mode.withDirection++;
@@ -110,7 +111,7 @@ module.exports={audit};
 if(require.main===module){
   const files=process.argv.slice(2).map(file=>({file,time:fs.statSync(file).mtimeMs})).sort((a,b)=>a.time-b.time);
   if(!files.length)throw Error('Usage: node tools/audit-live-transit.js captures/*.pb');
-  const source=['util','data','geo','tramroutes','transit-routes-data','roads','streets','trams','live']
+  const source=['util','data','geo','tramroutes','transit-calendar-data','transit-routes-data','roads','streets','trams','live']
     .map(name=>fs.readFileSync(require.resolve('../game/js/'+name+'.js'),'utf8')).join('\n');
   const {live,size,metres}=vm.runInNewContext(source+'\n;({live:SofiaLive,size:GRID,metres:WorldScale.toMetres(1)})',
     {window:{},document:{},Uint8Array,TextDecoder});

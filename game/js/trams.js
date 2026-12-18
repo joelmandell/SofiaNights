@@ -1164,6 +1164,7 @@ const Trams = (() => {
           SofiaLive.conservativeEta(approach.along,tr,approach.stops):null;
         eta.push({num:tr.num,nextStop:tr.source==='live'&&Number.isFinite(seconds)?approach.nextStop:null,seconds,live:tr.source==='live',
           stale:tr.source==='stale',uncertain:!!tr.transitionBlocked,
+          reportedStop:typeof SofiaLive!=='undefined'?SofiaLive.reportedStop?.(tr):null,
           stopped:!!tr.stopped,observedAt:tr.observedAt});
         continue;
       }
