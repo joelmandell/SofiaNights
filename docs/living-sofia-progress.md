@@ -9738,3 +9738,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - Added per-kind motion samples to the replay, with stable IDs, shortest angular differences and locations for peak displacement and rotation. Only adjacent 50 ms steps qualify. The 0.12 tile and 45 degree flags are investigation thresholds.
 - Passed node tools/test-traffic-replay-window.js. Running node tools/replay-traffic.js 30 42 --calendar --summary --sample-steps=1 found two bus translation and two bus heading flags, plus two tram heading flags. Investigate bus 84 at 16.55 s and TM56 at 7.65 s. Evidence in dist/q202/full.
 - Rejected the initial Byalo More candidate after five 480-second calendar replays produced 57 physical samples and three minute-long road holds against 47 and zero previously. Captures in dist/q202 showed the local improvement did not predict network behavior.
+
+### 18 December 2026 — Tram body orientation
+
+- Following 55149a1, used the renderer's bodySign to distinguish cab changes from actual body rotations. In the same 30-second seed 42 replay, 19,168 tram comparisons yielded two cab changes, zero heading flags and peak body rotation 0.097 radians. Verified with test-tram-curves.js and test-traffic-replay-window.js including TM56 at the boundary.
+- The bus flags remain real route transitions. The 84 reversal at 16.55 s joins an inferred reverse run with full opacity. The shortest directed circuit found through the nearby node under the existing turn constraint was 38.85 tiles. This needs further route work.

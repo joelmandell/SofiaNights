@@ -129,12 +129,17 @@ function sample(step){
  function add(group,kind,id,p,car){
   if(!Number.isFinite(p.ang)||!Number.isSafeInteger(Math.floor(p.x))||!Number.isSafeInteger(Math.floor(p.y)))throw Error('Invalid pose for '+id+' at '+g.vt);
   if(car.id){
+   // Tram travel direction reverses at a cab change. Compare the
+   // physical body axis used by the renderer, retaining a cab count.
+   const sign=group==='tram'&&car.bodySign===-1?-1:1;
+   const bodyAngle=p.ang+(sign<0?Math.PI:0);
    const key=kind+'|'+id,prev=priorPoses.get(key);
-   const row=motion[kind]??={pairs:0,translationFlags:0,yawFlags:0,maxTiles:0,maxRadians:0};
+   const row=motion[kind]??={pairs:0,cabChanges:0,translationFlags:0,yawFlags:0,maxTiles:0,maxRadians:0};
    if(prev?.step===step-1){
-    const tiles=Math.hypot(p.x-prev.x,p.y-prev.y),delta=p.ang-prev.ang;
+    const tiles=Math.hypot(p.x-prev.x,p.y-prev.y),delta=bodyAngle-prev.ang;
     const radians=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)));
     row.pairs++;
+    if(sign!==prev.sign)row.cabChanges++;
     // Screening thresholds, not collision or legal-speed verdicts.
     if(tiles>.12)row.translationFlags++;
     if(radians>Math.PI/4)row.yawFlags++;
@@ -144,7 +149,7 @@ function sample(step){
      if(radians>row.maxRadians){row.maxRadians=radians;row.rotation=record;}
     }
    }
-   priorPoses.set(key,{step,x:p.x,y:p.y,ang:p.ang});
+   priorPoses.set(key,{step,x:p.x,y:p.y,ang:bodyAngle,sign});
   }
   if(group!=='tram'){
    samples[group]++;
