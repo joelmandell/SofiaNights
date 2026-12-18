@@ -87,7 +87,7 @@ const cars={unique:0,peak:0,travelTiles:0,stoppedSeconds:0,parkedSeconds:0,peakS
 const tickMs=new Float64Array(seconds*20);
 let maxStuck=0,snapshotCount=0;
 const railContacts={following:0,opposing:0,crossing:0};
-const railProgress=new Map(),busProgress=new Map(),railWaitSeconds={},railEpisodes=new Map(),longRailHolds=[];
+const railProgress=new Map(),busProgress=new Map(),railWaitSeconds={},sectionSeconds={},railEpisodes=new Map(),longRailHolds=[];
 const waitingSeconds={},longest=new Map(),episodes=new Map();
 function queueContext(car,p=Drivers.place(car)){
  return Drivers.nearbyVehicles(p.x,p.y,1.5,!!p.underground).filter(q=>q.actor!==car).map(q=>({
@@ -269,7 +269,10 @@ for(let step=0;step<seconds*20;step++){
    for(const table of [episode.waitSeconds,railWaitSeconds])table[reason]=(table[reason]||0)+.05;
    const last=episode.changes.at(-1),leader=t.junctionOwner||t.queueLeader||t.yieldingTo||null;
    if(reason==='rail-queue'&&(!leader||leader===t.id))throw Error('Missing tram queue leader for '+t.id);
-   if(last?.reason!==reason||last.leader!==leader)episode.changes.push({time:(step+1)*.05,reason,leader});
+   const section=t.railSection??null;
+   if(section)sectionSeconds[section]=(sectionSeconds[section]||0)+.05;
+   if(last?.reason!==reason||last.leader!==leader||last.section!==section)
+    episode.changes.push({time:(step+1)*.05,reason,leader,section});
    episode.seconds=row.held;
    if(Math.abs(row.held-60)<1e-8)longRailHolds.push(episode);
   }
@@ -403,7 +406,7 @@ return {seconds,city,cars,buses:{waitSeconds:busWaitSeconds,departures:trips.len
  heldOnRoad30s:roadIds30.size,
  onRoadEpisodes30s:roadHolds30,
  longOnRoadEpisodes:longBusHolds,
- longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,waitSeconds:railWaitSeconds,longEpisodes:longRailHolds,
+ longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,waitSeconds:railWaitSeconds,sectionSeconds,longEpisodes:longRailHolds,
  travelTiles:rail.reduce((n,t)=>n+t.distance,0),
  longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:snapshotCount,motion,sampleSteps,totals,physicalTotals,contactStats,contactHotspots,watched,timingMs,
  unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),
@@ -429,7 +432,7 @@ if(summary){
  for(const [kind,{translation,rotation,...stats}] of Object.entries(motion))
   console.log('MOTION '+JSON.stringify({kind,translation,rotation,...stats}));
  console.log('BUS '+JSON.stringify({departures:buses.departures,travelTiles:buses.travelTiles,inactiveSeconds:buses.inactiveSeconds,heldOnRoad30s:buses.heldOnRoad30s,heldOnRoad60s:buses.heldOnRoad60s,held30s:buses.held30s,held60s:buses.held60s,waitSeconds:buses.waitSeconds}));
- console.log('RAIL '+JSON.stringify({contacts:rail.contacts,actors:rail.actors,travelTiles:rail.travelTiles,waitSeconds:rail.waitSeconds,holds60s:rail.longEpisodes.length}));
+ console.log('RAIL '+JSON.stringify({contacts:rail.contacts,actors:rail.actors,travelTiles:rail.travelTiles,waitSeconds:rail.waitSeconds,sectionSeconds:rail.sectionSeconds,holds60s:rail.longEpisodes.length}));
  for(const row of watched)console.log('WATCH '+JSON.stringify(row));
  for(const row of contactHotspots)console.log('HOTSPOT '+JSON.stringify(row));
  for(const row of longestWaits)console.log('CAR HOLD '+JSON.stringify(row));

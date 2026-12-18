@@ -647,7 +647,7 @@ const Trams = (() => {
 
   // Decide from the previous simulation snapshot. A waiting incompatible
   // movement closes admission behind the current group until it clears.
-  function crossingLimits(rows){
+  function crossingLimits(rows,section){
     const limits=new Map();
     const order=(a,b)=>a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id);
     const inside=rows.filter(q=>q.room< -1e-8).sort(order);
@@ -658,7 +658,7 @@ const Trams = (() => {
     for(const q of pending){
       if(q.arm!==admitted.arm)closed=true;
       if(closed){
-        limits.set(q.tr,{room:Math.max(0,q.room),owner:admitted.tr.id});
+        limits.set(q.tr,{room:Math.max(0,q.room),owner:admitted.tr.id,section});
       }
     }
     return limits;
@@ -792,8 +792,8 @@ const Trams = (() => {
     // while the returning tram needs it to release the lead.
     // Keep the controlling cab separate from road yieldingTo, which
     // participates in coach priority on the next step.
-    const leadLimits=crossingLimits(lead);
-    const southernLimits=crossingLimits(uasg);
+    const leadLimits=crossingLimits(lead,'singleLead');
+    const southernLimits=crossingLimits(uasg,'uasg');
     // Let one following through tram use the same release as its
     // leader while the leader still occupies the entrance. The next
     // incompatible service keeps its original place in the queue.
@@ -809,11 +809,18 @@ const Trams = (() => {
         }
       }
     }
-    cells.limits=crossingLimits(requests);
-    const bendLimits=crossingLimits(bends);
+    cells.limits=crossingLimits(requests,'vitosha');
+    const bendLimits=crossingLimits(bends,'northBend');
     const ready=turnout.filter(q=>!bendLimits.has(q.tr));
     const available=western.filter(q=>!leadLimits.has(q.tr));
-    for(const limits of [leadLimits,bendLimits,southernLimits,...[...loops,markets,merges,returnMerges,terminal,ready,vaz,botev,eastern,northEast,northCrossings,available].map(crossingLimits)]){
+    for(const limits of [leadLimits,bendLimits,southernLimits,
+      crossingLimits(loops[0],'loop0'),crossingLimits(loops[1],'loop1'),
+      crossingLimits(markets,'market'),crossingLimits(merges,'merge'),
+      crossingLimits(returnMerges,'returnMerge'),crossingLimits(terminal,'terminal'),
+      crossingLimits(ready,'turnout'),crossingLimits(vaz,'vazrazhdane'),
+      crossingLimits(botev,'botev'),crossingLimits(eastern,'eastern'),
+      crossingLimits(northEast,'northEast'),crossingLimits(northCrossings,'northCrossing'),
+      crossingLimits(available,'western')]){
       for(const [tr,limit] of limits)
         if(limit.room<(cells.limits.get(tr)?.room??Infinity))cells.limits.set(tr,limit);
     }
@@ -929,7 +936,7 @@ const Trams = (() => {
   function advance(tr, dt, cells, before) {
     // Feed-only refreshes preserve the brake and heading.
     if(dt===0)return;
-    tr.clearanceBlocked=false;tr.clearanceReason=null;tr.junctionOwner=null;tr.queueLeader=null;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
+    tr.clearanceBlocked=false;tr.clearanceReason=null;tr.junctionOwner=null;tr.railSection=null;tr.queueLeader=null;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
     const dirBefore=tr.dir||1;
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
@@ -953,7 +960,10 @@ const Trams = (() => {
       const room=Math.min(crossing,following);
       if(room<travel-1e-8){
         tr.clearanceBlocked=true;tr.clearanceReason=crossing<=following?'rail-junction':'rail-queue';
-        if(crossing<=following)tr.junctionOwner=claim.owner;
+        if(crossing<=following){
+          tr.junctionOwner=claim.owner;
+          tr.railSection=claim.section;
+        }
       }
       travel=room;
     }
@@ -1060,6 +1070,7 @@ const Trams = (() => {
         source: 'sim',handoffOpacity:1,
         blockedSeconds:tr.blockedSeconds||0,
         queueLeader:tr.clearanceReason==='rail-queue'?tr.queueLeader:null,
+        railSection:tr.clearanceReason==='rail-junction'?tr.railSection:null,
         junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom
       };
       if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);

@@ -4054,8 +4054,9 @@ const Drivers = (() => {
       // Resolve the queue from one immutable snapshot. Distinct vehicles
       // on the same line must remain distinct, including in a wait cycle.
       const seen=new Set([tram.id]),chain=[];
-      let current=tram,cycle=false;
+      let current=tram,cycle=false,section=null;
       while(current.clearanceBlocked&&!current.stopped){
+        if(current.clearanceReason==='rail-junction')section=current.railSection??section;
         const next=simulated.get(current.junctionOwner||current.queueLeader);
         if(!next)break;
         if(seen.has(next.id)){cycle=true;break;}
@@ -4064,7 +4065,7 @@ const Drivers = (() => {
         current=next;
       }
       railWaits.push({id:tram.id,num:tram.num,seconds:tram.blockedSeconds,
-        reason:tram.clearanceReason,leader:chain[0]?.num??null,chain,cycle});
+        reason:tram.clearanceReason,section,leader:chain[0]?.num??null,chain,cycle});
     }
     railWaits.sort((a,b)=>b.seconds-a.seconds||a.id.localeCompare(b.id));
     busHolds.sort((a,b)=>b.seconds-a.seconds||String(a.id).localeCompare(String(b.id)));

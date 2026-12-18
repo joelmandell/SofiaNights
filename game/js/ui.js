@@ -1405,6 +1405,7 @@ const UI = {
       '<details class="diag-lines diag-pressure"><summary>'+T('diag_rail_waits')+' · '+sample.railWaits.length+'</summary>'+
       sample.railWaits.map(r=>'<div><b>'+T('transit_tram')+' '+escapeDiag(r.num)+' · '+r.seconds.toFixed(1)+' s</b><br>'+
         T('diag_rail_'+(railReasons.get(r.reason)||'other'))+
+        (r.section?' · '+escapeDiag(T('diag_section_'+r.section)):'')+
         (r.leader==null?'':' · '+T('diag_rail_leader')+' '+r.chain.map(q=>escapeDiag(q.num)).join(' → '))+
         (r.cycle?' · '+T('diag_rail_cycle'):'')+'</div>').join('')+'</details>':'';
     const lines=sample?.routes.length?

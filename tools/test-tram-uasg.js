@@ -80,6 +80,7 @@ const list=Trams.list(),sample=()=>Drivers.trafficDiagnostics(Trams.list()).rail
 const rows=sample();
 assert.equal(rows.length,1);
 assert.equal(rows[0].reason,'rail-junction');
+assert.equal(rows[0].section,'uasg');
 assert.equal(rows[0].leader,a.route.num);
 assert.equal(rows[0].id,b.id);
 assert(Math.abs(rows[0].seconds-.5)<1e-8);
@@ -89,6 +90,7 @@ assert.equal(Drivers.trafficDiagnostics(list.map(t=>({...t,source:'stale'}))).ra
 for(let i=0;i<800&&b.clearanceBlocked;i++)Trams.update(.05);
 assert(!b.clearanceBlocked);
 assert.equal(b.blockedSeconds,0);
+assert.equal(Trams.list().find(t=>t.id===b.id).railSection,null);
 assert(!sample().some(q=>q.id===b.id));
 `)(assert);
 
@@ -98,13 +100,15 @@ new Function('assert',prefix+code+`
 const tram=(id,num,seconds,extra)=>Object.freeze({source:'sim',id,num,
   blockedSeconds:seconds,clearanceBlocked:seconds>0,...extra});
 const a=tram('a','13',24,{queueLeader:'b',clearanceReason:'rail-queue'});
-const b=tram('b','13',19,{junctionOwner:'c',clearanceReason:'rail-junction'});
+const b=tram('b','13',19,{junctionOwner:'c',clearanceReason:'rail-junction',railSection:'western'});
 const c=tram('c','8',0,{stopped:true,queueLeader:'a'});
 const waits=list=>Drivers.trafficDiagnostics(list).railWaits;
 const rows=waits([c,b,a]);
 assert.equal(rows.length,2);
 assert.deepEqual(rows[0].chain,[{id:'b',num:'13'},{id:'c',num:'8'}]);
 assert.equal(rows[0].cycle,false);
+assert.equal(rows[0].section,'western');
+assert.equal(waits([a])[0].section,null);
 assert.deepEqual(waits([a,b,c]),rows);
 assert.deepEqual(waits([a,b,{...c,source:'live'}])[0].chain,[{id:'b',num:'13'}]);
 const circular=waits([a,b,tram('c','8',5,{queueLeader:'a'})]);
