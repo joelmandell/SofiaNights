@@ -651,6 +651,23 @@ const Drivers = (() => {
   // leaving the regular line and junction reservation intact on release.
   function coachTurnRoom(c,remain,body,t,step){
     const e=c.e;
+    // The projected bus chord crosses Tsankov between signal nodes.
+    // Yield before committing if a coach can reach the median before
+    // the rear leaves it, including a restart from the waiting line.
+    if(e.sourceWayId==='603512964'&&c.next?.sourceWayId==='603512959'){
+      const gap=remain-entryStopLine(e,c.next,body);
+      if(gap< -1e-6||gap>c.v*step||!(c.v>0))return Infinity;
+      const seconds=(remain+body+.55)/c.v+.5;
+      for(const {actor:bus,p} of nearbyVehicles(e.b.x,e.b.y,seconds+1,false)){
+        if(!bus.r?.pts||bus.retired||bus.dir!==1||bus.wait>seconds||p.ux<.55||p.uy>-.35)continue;
+        const reach=Math.min(bus.r.len-bus.s,seconds*bus.v);
+        for(let i=0,n=Math.ceil(reach/.08);i<=n;i++){
+          const q=i?placeBus({...bus,s:bus.s+reach*i/n}):p;
+          if(Math.hypot(q.x-e.b.x,q.y-e.b.y)<.64)return Math.max(0,gap);
+        }
+      }
+      return Infinity;
+    }
     if(e.sourceWayId!=='220886123'||e.direction!=='reverse')return Infinity;
     const gap=remain-body-.41;
     if(gap< -1e-6||gap>c.v*step+c.speed*c.speed/1.8)return Infinity;

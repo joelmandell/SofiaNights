@@ -10169,3 +10169,9 @@ After 83a02dc, moved the northeast line 9 stop line outside the swept Gurko lane
 Five 480 s replays in dist/q37/gurko434 reduced physical samples from 260 to 256 in 71 groups, with unchanged aggregate travel, zero minute-long on-road bus waits and 95 long tram waits. Both seed 1 stress runs gurko435 and gurko436 removed the 19 van / line 9 samples. The 8.2-tile trial still has five extra contacts with bus 72. Production timing unchanged.
 
 The passenger panel now names the occupied rail section on simulated holds, including indirect queues when identifiable. It preserves unavailable arrival times and excludes missing, circular and stale data. All tram-eta tests, transit-eta-ui and tram-uasg passed. Reviewed 390 px Chromium arrivals in dist/q434/en.png and bg.png for tram 12 waiting at UASG.
+
+### 18 December 2026 — Tsankov approaching buses
+
+After cfce1e0, check bus trajectories between mapped signal nodes before admitting cars to the Tsankov median. Test-tsankov-bus-approach passed 70 clearance and resumption cases on lines 72 and 204. The regression checks the planner excludes trailers from the disconnected continuation. The other Tsankov tests, Gurko crossing and Evlogi collision passed. Reviewed dist/q437/view.jpg in Chromium showing the sedan waiting for bus 72 and both proceeding.
+
+All five 480 s replays in dist/q37/coach437 matched the prior 256 physical samples in 71 groups, unchanged aggregate travel, zero minute-long on-road bus waits and 95 long tram waits. The separate seed 1 stress case with the 8.2-tile departure in coach438 eliminated the five bus 72 samples from gurko435, leaving 59. Production dispatch unchanged. [93c857f CI](https://github.com/joelmandell/SofiaNights/actions/runs/50352252606) passed.
