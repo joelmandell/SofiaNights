@@ -5,7 +5,9 @@ const {spawnSync}=require('node:child_process');
 function replay(...args){
  const p=spawnSync(process.execPath,[path.join(__dirname,'replay-traffic.js'),'3','42','--calendar','--summary',...args],{encoding:'utf8'});
  assert.equal(p.status,0,p.stderr);
- return JSON.parse(p.stdout.split('\n').find(s=>s.startsWith('METRICS ')).slice(8));
+ const lines=p.stdout.split('\n');
+ const motion=lines.filter(s=>s.startsWith('MOTION ')).map(s=>JSON.parse(s.slice(7)));
+ return {...JSON.parse(lines.find(s=>s.startsWith('METRICS ')).slice(8)),motion};
 }
 for(const flag of ['--dense-window=2,2','--dense-window=1,4','--dense-window=-1,2','--dense-window=2,1']){
  assert.throws(()=>replay(flag),/Use one --dense-window/);
@@ -13,6 +15,14 @@ for(const flag of ['--dense-window=2,2','--dense-window=1,4','--dense-window=-1,
 assert.throws(()=>replay('--dense-window=0,1','--dense-window=2,3'),/Use one --dense-window/);
 const base=replay(),dense=replay('--dense-window=1,2');
 assert.equal(base.snapshots,4);
+assert(base.motion.every(m=>m.pairs===0));
+for(const kind of ['sedan','semi','bus','trolleybus','tram']){
+ const m=dense.motion.find(m=>m.kind===kind);
+ assert(m.pairs>0&&m.maxTiles>0);
+ assert(m.translation.id&&m.translation.time>1&&m.translation.time<=2);
+ assert(m.maxRadians>=0&&m.maxRadians<=Math.PI);
+ assert(m.translationFlags<=m.pairs&&m.yawFlags<=m.pairs);
+}
 assert.equal(dense.snapshots,23);
 assert.deepEqual(dense.denseWindow,{start:1,end:2});
 assert.equal(dense.sampleSteps,20);

@@ -117,7 +117,10 @@ function traceCar(c){
   edge:c.e.id,next:c.next?.id,lane:c.lane,s:c.s,seconds:c.stuck,reason,
   claims:[...c.junctions||[]],signal,exitSignal,nearby:queueContext(c,p),rail}));
 }
-function sample(){
+// Only compare consecutive 50 ms steps. Sparse snapshots cannot distinguish
+// a discontinuity from ordinary movement around a bend.
+const motion={},priorPoses=new Map();
+function sample(step){
  snapshotCount++;
  // Index each centre once. Search far enough for both padded bodies
  // and visit candidates in insertion order to preserve trace ordering.
@@ -125,6 +128,24 @@ function sample(){
  let largest=0,ordinal=0;
  function add(group,kind,id,p,car){
   if(!Number.isFinite(p.ang)||!Number.isSafeInteger(Math.floor(p.x))||!Number.isSafeInteger(Math.floor(p.y)))throw Error('Invalid pose for '+id+' at '+g.vt);
+  if(car.id){
+   const key=kind+'|'+id,prev=priorPoses.get(key);
+   const row=motion[kind]??={pairs:0,translationFlags:0,yawFlags:0,maxTiles:0,maxRadians:0};
+   if(prev?.step===step-1){
+    const tiles=Math.hypot(p.x-prev.x,p.y-prev.y),delta=p.ang-prev.ang;
+    const radians=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)));
+    row.pairs++;
+    // Screening thresholds, not collision or legal-speed verdicts.
+    if(tiles>.12)row.translationFlags++;
+    if(radians>Math.PI/4)row.yawFlags++;
+    if(tiles>row.maxTiles||radians>row.maxRadians){
+     const record={id,time:(step+1)/20,from:[prev.x,prev.y],to:[p.x,p.y]};
+     if(tiles>row.maxTiles){row.maxTiles=tiles;row.translation=record;}
+     if(radians>row.maxRadians){row.maxRadians=radians;row.rotation=record;}
+    }
+   }
+   priorPoses.set(key,{step,x:p.x,y:p.y,ang:p.ang});
+  }
   if(group!=='tram'){
    samples[group]++;
    if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))offRoad[group]++;
@@ -199,6 +220,7 @@ function sample(){
  for(const b of Drivers.visibleBuses)add('bus',b.kind,b.id,Drivers.placeBus(b),b);
  R.networkTrams.forEach((t,i)=>add('tram','tram',t.id||'tram:'+i,
    {x:t.x,y:t.y,ang:Number.isFinite(t.ang)?t.ang:Math.atan2(t.dy,t.dx)},t));
+ for(const [key,p] of priorPoses)if(p.step!==step)priorPoses.delete(key);
  // Retain only the previous/current sampled contacts, not historical pairs.
  for(const [id,e] of activeContacts)if(e.last!==snapshotCount)activeContacts.delete(id);
 }
@@ -320,7 +342,7 @@ for(let step=0;step<seconds*20;step++){
   }
  }
  const dense=denseWindow&&step>=denseWindow.start*20&&step<denseWindow.end*20;
- if(dense||step===0||(step+1)%sampleSteps===0||step+1===seconds*20)sample();
+ if(dense||step===0||(step+1)%sampleSteps===0||step+1===seconds*20)sample(step);
 }
 const rail=[...railProgress.values()],diagnostics=Drivers.diagnostics();
 const sortedTickMs=tickMs.slice(1).sort();
@@ -359,7 +381,7 @@ return {seconds,cars,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  longOnRoadEpisodes:longBusHolds,
  longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,waitSeconds:railWaitSeconds,longEpisodes:longRailHolds,
  travelTiles:rail.reduce((n,t)=>n+t.distance,0),
- longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:snapshotCount,sampleSteps,totals,physicalTotals,contactStats,contactHotspots,watched,timingMs,
+ longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:snapshotCount,motion,sampleSteps,totals,physicalTotals,contactStats,contactHotspots,watched,timingMs,
  unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),
  samples,offRoad,maxStuck,waitingSeconds,
  longestWaits:[...longest.values()].sort((a,b)=>b.seconds-a.seconds).slice(0,allWaits?undefined:10),
@@ -378,8 +400,10 @@ if(summary){
 // Keep one bounded diagnostic record per line: the remote worker truncates
 // long console lines, even when the overall log is not truncated.
 if(summary){
- const {buses,rail,contactHotspots,watched,longestWaits,...metrics}=result;
+ const {buses,rail,motion,contactHotspots,watched,longestWaits,...metrics}=result;
  console.log('METRICS '+JSON.stringify(metrics));
+ for(const [kind,{translation,rotation,...stats}] of Object.entries(motion))
+  console.log('MOTION '+JSON.stringify({kind,translation,rotation,...stats}));
  console.log('BUS '+JSON.stringify({departures:buses.departures,travelTiles:buses.travelTiles,inactiveSeconds:buses.inactiveSeconds,heldOnRoad30s:buses.heldOnRoad30s,heldOnRoad60s:buses.heldOnRoad60s,held30s:buses.held30s,held60s:buses.held60s,waitSeconds:buses.waitSeconds}));
  console.log('RAIL '+JSON.stringify({contacts:rail.contacts,actors:rail.actors,travelTiles:rail.travelTiles,waitSeconds:rail.waitSeconds,holds60s:rail.longEpisodes.length}));
  for(const row of watched)console.log('WATCH '+JSON.stringify(row));
