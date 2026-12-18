@@ -6390,6 +6390,18 @@ const Drivers = (() => {
       // trailer reaches the coach lane before their headings align.
       // Keep the coach behind the entry until the trailer clears.
       const arc=q.actor.e;
+      // At Levski a right-turning leader swings its tail across the
+      // trolleybus lane after its heading stops matching the approach.
+      if(record&&uy<-.8&&q.actor.junctions?.size&&
+         ((arc?.sourceWayId==='287905046'&&q.actor.next?.sourceWayId==='1189701283')||
+          (arc?.sourceWayId==='1189701283'&&q.actor.prev?.sourceWayId==='287905046'&&q.actor.s<.55))){
+        const dx=q.p.x-current.x,dy=q.p.y-current.y,along=dx*ux+dy*uy;
+        const room=Math.max(0,along-gapFor(b.kind,q.kind)-.10);
+        if(along>0&&Math.abs(dx*uy-dy*ux)<.38&&room<distance){
+          distance=room;
+          b.queueBlockerId=q.actor.id;
+        }
+      }
       if(q.kind==='semi'&&arc?.round&&arc.sourceWayId==='480520074'&&
          q.actor.next?.sourceWayId==='676214284'){
         const dx=arc.b.x-current.x,dy=arc.b.y-current.y;

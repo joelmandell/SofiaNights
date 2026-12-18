@@ -10137,3 +10137,9 @@ Five 480-second calendar replays in dist/q37/krum422 removed 18 car–bus overla
 After 2a5519b, widened the minimum westbound trailer offset within the carriageway on the clipped Praga exit. Before the change the line 7 sweep conflicted at 113 sampled trolleybus positions in the inner lane. All three lanes now pass test-praga-passing including road bounds. Praga opposing coaches, lane change, three-lane crossing and bus opposing bend passed. Reviewed Chromium sequence dist/q423/praga.jpg showing the truck passing the trolleybus.
 
 Five 480-second calendar replays in dist/q37/praga424 reduced physical contact samples from 287 to 275 in 73 groups, no new groups, unchanged bus and tram travel and zero minute-long on-road bus waits. Still 95 long tram waits. Excluded an initial Levski queue rule that cleared 25 isolated turns but caused 36 minute-long bus waits and 367 contact samples in dist/q37/levski423.
+
+### 18 December 2026 — Northbound Levski following turns
+
+After f066525, limited the Levski right-turn tail clearance to northbound coaches following a car with an active junction reservation. The 25 initially clear approaches in test-levski-following-turn now remain clear and both vehicles proceed. Levski trolleybus, queue clearance, line 7 turn, Praga passing, bus turn clearance and Han Krum trolleybus passed. Reviewed Chromium sequence dist/q423/final.jpg showing line 8 yielding and resuming.
+
+Five 480-second calendar replays sampled at 20 Hz in dist/q37/both427 reduced physical contacts from 275 to 260 samples in 71 groups. No new groups, unchanged aggregate travel to one decimal place and zero minute-long on-road bus waits. The 95 long tram waits and remaining overlaps are open. [Earlier Rakovski CI](https://github.com/joelmandell/SofiaNights/actions/runs/50345491674) passed.
