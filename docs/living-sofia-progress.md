@@ -9759,3 +9759,10 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Five 480 s replays of 3ab28a5 matched 6c93867 on contacts, distances and long holds. CI 50202164845 passed both browser jobs but failed test-bus-dwell-index.js. The first lock also prevented unassigned closed-door vehicles from pulling toward the kerb.
 - Restrict the position lock to the assigned stop during dwell. Unchanged test-bus-dwell-index.js passed locally including 20/30/60 Hz braking and departure, alongside bus-platform-dwell, boarding-safety, bus-door-admission and citizen-bus-journey. CI 50201325154 passed at 6c93867.
+
+### 18 December 2026 — Diagonal fork, TM55 and line 72
+
+- Extended both stop lines and separated opposing lanes at the fork onto 255117114. A stop-line-only fix still clipped the passing hatchback. Checked stationary and moving traffic across six body types in both directions. Reviewed baseline and candidate Chromium captures in dist/q205 (production204, fork205, safe205).
+- A trip ending on the connector skipped rail checks until choosing the next exit. Check legal exits before commitment, accounting for approaching departures. The seed 8099 trace (dist/q205/trace) showed the late route choice and four TM55 contact samples in safe205. The regression failed before and passed after. The intermediate junction-exit suite passed.
+- At converging clipped endpoints, check the projected coach against the departing leader. Seed 5170 trace (dist/q205/boundary) showed line 72 hitting a trailer at 422.4 s before retirement. The test failed before and passed after. Inspected Chromium boundary captures showing queue and release.
+- Final local suites passed for diagonal-fork-clearance, boundary-coach-clearance, bus-platform-dwell, bus-dwell-index, traffic and bus-green-window. Five 480 s calendar replays (dist/q37/edge205) sampled at 1 Hz produced 46 physical contacts versus 47 at 6c93867. 26 car/car, 20 car/bus, no tram contacts, no road holds over a minute, 80 holds at least 30 s vs 79. Rail holds at least a minute unchanged at 95. New contacts at (35,56) seed 42 and (68,68) seed 1 remain open. No phase signoff.

@@ -707,6 +707,10 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // The diagonal exit onto 255117114 sweeps across the northbound
+    // waiting lane before the trailer clears the fork.
+    if(e.sourceWayId==='946378366'&&e.direction==='forward')return body+.4;
+    if(e.sourceWayId==='255117119'&&e.direction==='reverse')return body+.5;
     // Keep waiting noses out of the turn onto the shared exit. The
     // wider crossing also has a diagonal trailer approach.
     if(e.direction==='forward'&&(
@@ -2587,6 +2591,8 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // Allow room for the opposing trailer tail at the diagonal fork.
+    if(e.sourceWayId==='255117119')return {idx,off:.14};
     // Reserve the outer strip for westbound trolleybuses at Nansen.
     if(e.sourceWayId==='672412400')return {idx,off:(idx-1.5)*LANE-.12};
     // Keep northbound bodies clear of southbound trolleybus 9 at the signal.
@@ -5930,6 +5936,18 @@ const Drivers = (() => {
         if(along>0)distance=Math.min(distance,Math.max(0,along-gapFor(b.kind,q.kind)));
       }
       if(q.actor===b||!followsSameDirection(q.p,ux,uy))continue;
+      // Clipping can leave two converging exits with separate endpoints.
+      // A departing car still occupies its lane until retirement completes.
+      if(!entry&&distance>0&&arc&&!q.actor.next&&boardEdge(arc.b)&&
+         arc.len-q.actor.s<.8&&b.r.len-b.s<.8&&
+         (q.p.x-current.x)*ux+(q.p.y-current.y)*uy>0){
+        const end=b.r.pts.at(-1);
+        if(Math.min(end[0],end[1],GRID-end[0],GRID-end[1])<.02){
+          const projected=placeBus({...b,s:Math.min(b.r.len,b.s+distance)});
+          if(vehicleFootprintsOverlap(b.kind,projected,q.kind,q.p,.025)&&
+             !vehicleFootprintsOverlap(b.kind,current,q.kind,q.p,0))return 0;
+        }
+      }
       // Cars beyond the entry on a diverging leg can project back
       // into this lane. Their clearance belongs to the exit checks.
       if(entry&&(q.p.x-entry.x)*ux+(q.p.y-entry.y)*uy>0)continue;
@@ -6443,14 +6461,19 @@ const Drivers = (() => {
     // Keep the intended turn while yielding to the moving tram.
     if(c.e.sourceWayId!=='255117119'||c.next?.sourceWayId!=='255117114'||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return false;
-    const e=c.routeEdges?.[1];
-    if(c.routeEdges?.[0]!==c.next||!e||e.a!==c.next.b)return false;
-    if(e.sourceWayId!=='946378368'&&e.sourceWayId!=='157725694')return false;
+    // A destination can end on this connector. In that case the next
+    // trip chooses its exit only after entry, too late to wait off the rails.
+    const planned=c.routeEdges?.[0]===link&&c.routeEdges[1]?.a===link.b?c.routeEdges[1]:null;
     const dim=VehicleGeometry.size(c.kind);
-    const seconds=(remain+c.next.len+e.len+dim.l)/Math.max(.1,c.v)+.6;
-    const strip={x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2,ang:Math.atan2(e.dy,e.dx),
-      halfLength:e.len/2+dim.l,halfWidth:dim.w,pad:.06};
-    return tramSweepsStrip(R,strip,seconds);
+    for(const e of planned?[planned]:link.b.out){
+      if(e.sourceWayId!=='946378368'&&e.sourceWayId!=='157725694')continue;
+      if(!planned&&!legalTurn(link,e,c.kind))continue;
+      const seconds=(remain+link.len+e.len+dim.l)/Math.max(.1,c.v)+.6;
+      const strip={x:(e.a.x+e.b.x)/2,y:(e.a.y+e.b.y)/2,ang:Math.atan2(e.dy,e.dx),
+        halfLength:e.len/2+dim.l,halfWidth:dim.w,pad:.06};
+      if(tramSweepsStrip(R,strip,seconds,null,c.id,true))return true;
+    }
+    return false;
   }
   // The simplified links retain through routing at the two shared
   // OSM nodes on Tsar Simeon (3167553810 and 3167553784). Yield before
