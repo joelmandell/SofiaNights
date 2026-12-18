@@ -10191,3 +10191,12 @@ Rejected earlier UASG departures at 8.2 and 5.5 tiles. Both exceeded the baselin
 ### 18 December 2026 — Skewed signal approach
 
 After d100d87, moved the stop line on 258890155 into 258890156 outside the swept turn from 691268843. The new six-class regression reproduces the old collision and passed standalone and through test-junction-exit.js. Five 480-second calendar replays (0, 1, 42, 5170, 8099) dropped from 256 overlap samples in 71 groups to 243 in 68, without new groups. Bus and tram distances unchanged to 0.1 tile, zero minute-long bus waits and 95 minute-long tram waits. Earlier UASG discharge trials finished at 325 and 1310 samples and six and five minute-long bus waits respectively. Neither adopted. [Issue 11 evidence](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7849545051) records the live observation checks.
+
+### 18 December 2026 — Dense traffic comparison and opposing turn
+
+After a0e986a, run `node tools/replay-traffic-matrix.js 60 0,42 --dense-city --sample-steps=1` for the same calendar workload with 80 legal buildings per seed. The matrix checks fixture identity and reports building counts. Saw zero physical overlaps, three margin samples and no off-road samples. Also tested the default starter fixture and a strict three-second dense run.
+
+A longer run revealed a turn across 953078700. Staging that approach .14 tiles beyond the vehicle half-length cleared the swept turn for six classes. Five 480-second replays per layout at 50 ms intervals (0, 1, 42, 5170, 8099) reduced physical samples from 243 to 237 starter and 849 to 831 dense, with no new contact groups. Minute-long waits remained 0 bus and 95 tram starter, 4 bus and 98 tram dense. The dense TM25 conflict at (5,41) remains open. Staging on 292556575 passed isolated sweeps but left 85 samples in seed 8099 and was rejected.
+
+Rejected the longer UASG pairing window (unchanged) and earlier through requests (71 long tram holds but 15 minute-long road bus waits and 3240 overlap samples).
+The expanded skewed queue test and test-junction-exit.js passed.

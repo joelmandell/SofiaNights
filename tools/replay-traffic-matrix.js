@@ -12,17 +12,19 @@ if(!seeds.length||seeds.length>12||new Set(seeds).size!==seeds.length||
  seeds.some(x=>!Number.isSafeInteger(x)||x<0||x>0xffffffff))
  throw Error('Use 1..12 distinct unsigned 32-bit seeds');
 const flags=process.argv.slice(4);
+const denseCity=flags.includes('--dense-city');
 const requireClear=flags.includes('--require-clear');
 const sampleFlag=flags.find(v=>v.startsWith('--sample-steps='));
 const sampleSteps=sampleFlag?Number(sampleFlag.slice('--sample-steps='.length)):20;
 if(!Number.isInteger(sampleSteps)||sampleSteps<1||sampleSteps>20||
- new Set(flags).size!==flags.length||flags.some(v=>v!=='--require-clear'&&v!==sampleFlag))
- throw Error('Use --require-clear and/or --sample-steps=1..20');
+ new Set(flags).size!==flags.length||flags.some(v=>v!=='--require-clear'&&v!=='--dense-city'&&v!==sampleFlag))
+ throw Error('Use --dense-city, --require-clear and/or --sample-steps=1..20');
 const watched=['14,36','8,17','79,57','52,38','29,15','70,23','55,24'];
 const totals=[],railSectionSeconds={};
 for(const seed of seeds){
  const args=[path.join(__dirname,'replay-traffic.js'),String(seconds),String(seed),'--calendar','--summary',
   '--sample-steps='+sampleSteps,...watched.map(c=>'--watch-cell='+c)];
+ if(denseCity)args.push('--dense-city');
  if(seed===42)args.push('--contacts=all','--trace-cell=8,17','--trace-cell=79,57','--trace-cell=52,38','--trace-cell=70,23','--trace-cell=55,24');
  const result=spawnSync(process.execPath,args,{encoding:'utf8',maxBuffer:32*1024*1024,timeout:1_200_000});
  if(result.error||result.status!==0){
@@ -40,6 +42,8 @@ for(const seed of seeds){
  assert.equal(metrics.seed,seed);assert.equal(metrics.seconds,seconds);
  assert.equal(metrics.sampleSteps,sampleSteps);
  assert.equal(metrics.snapshots,Math.ceil(seconds*20/sampleSteps)+(sampleSteps===1?0:1));
+ assert.equal(metrics.city.fixture,denseCity?'dense':'starter');
+ if(denseCity)assert(metrics.city.buildings>=80,'Incomplete dense fixture');
  const watch=lines.filter(l=>l.startsWith('WATCH ')).map(l=>JSON.parse(l.slice(6)));
  assert.equal(watch.length,watched.length);
  const contacts=Object.values(metrics.contactStats);
@@ -47,7 +51,7 @@ for(const seed of seeds){
  assert(cars.unique>=cars.peak&&cars.peak>=cars.peakStoppedInLane);
  assert(cars.stoppedSeconds+cars.parkedSeconds<=seconds*cars.peak+1e-6);
  assert(Number.isFinite(cars.travelTiles)&&cars.travelTiles>=0);
- const row={seed,cars,busTiles:bus.travelTiles,p50Ms:metrics.timingMs.p50,physical:Object.values(metrics.physicalTotals).reduce((a,b)=>a+b,0),
+ const row={seed,city:metrics.city,cars,busTiles:bus.travelTiles,p50Ms:metrics.timingMs.p50,physical:Object.values(metrics.physicalTotals).reduce((a,b)=>a+b,0),
   physicalEpisodes:contacts.reduce((n,c)=>n+c.physicalEpisodes,0),
   longestPhysicalSeconds:Math.max(0,...contacts.map(c=>c.longestPhysicalSeconds)),
   physicalByPair:metrics.physicalTotals,margin:Object.values(metrics.totals).reduce((a,b)=>a+b,0),
@@ -76,6 +80,7 @@ for(const seed of seeds){
   console.log('SEED '+seed+' CAR HOLD '+JSON.stringify(row));
 }
 const matrix={seconds,seeds,sampleSteps,railSectionSeconds,
+ fixture:totals[0].city.fixture,buildingCounts:totals.map(r=>r.city.buildings),
  carTiles:totals.reduce((n,r)=>n+r.cars.travelTiles,0),
  carStoppedSeconds:totals.reduce((n,r)=>n+r.cars.stoppedSeconds,0),
  peakStoppedInLane:Math.max(...totals.map(r=>r.cars.peakStoppedInLane)),
