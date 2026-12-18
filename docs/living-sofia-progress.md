@@ -9985,3 +9985,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 ### 18 December 2026 — turn clearance at three approaches
 - Measured crossing paths through the exit blend at Dondukov/Budapest, Moskovska/Benkovski and Pencho/Vitosha. Moved waiting noses back on the affected movements. The new test-turn-stop-lines failed on aff422c and passed on the patch, including road clearance and six body types. All six test-dondukov-* files passed. Inspected staged Chromium sequences dist/q279/{d,m,p}-*.png.
 - Five 480 s seeds (verify278 → sweep279) removed the three targeted car contacts, 16 → 13 samples, no new pairs. Unchanged bus progress 39687.9 tiles, zero minute-long road holds and 95 minute-long rail episodes. Six car/car and seven car/bus samples remain. Phase 3 ongoing.
+
+### 18 December 2026 — Tsar Osvoboditel queue storage
+- Watched seeds 0 and 42 in trace280. A trailer crossed the outer line before its exit opened, then waited inside the through lane on red. A taxi behind a signal queue fouled the previous junction. Reserve the fork from the outer line on green and check storage behind a stopped leader before entering the link.
+- Both added fixtures failed on 3ac29c4 and passed on queue281. Final test-dondukov-fork and test-dondukov-merge-admission passed after simplifying the equivalent outer-line condition. Inspected staged Chromium trailer frames dist/q280/fork-*.png.
+- Five 480 s seeds sweep279 → queue281 removed both contacts (13 → 11), with no new sampled pairs. Bus and rail progress and long holds unchanged. Four car/car and seven car/bus samples remain. Phase 3 ongoing.

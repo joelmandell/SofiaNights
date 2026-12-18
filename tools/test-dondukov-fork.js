@@ -162,3 +162,42 @@ for(const kind of kinds)for(let lane=0;lane<e.lanes;lane++)for(const turn of kin
  for(const a of [c,b])Drivers.__releaseJunction(a);
 }
 `)(assert);
+// A green light with a blocked exit must leave the trailer behind
+// the same swept boundary as a red light.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='314726789');
+const next=e.b.out.find(q=>q.sourceWayId==='554835481');
+const [truck]=Drivers.fleet;
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+Object.assign(truck,{kind:'semi',e,next,s:.1,prev:null,parking:null,off:g.laneOffset(e,0,'semi').off,lane:0,
+ chosen:true,routeEdges:[next],speed:.65,v:.65,distance:0,junctions:new Set()});
+const vt=Array.from({length:16},(_,i)=>i).find(i=>Drivers.phase(e.b.signal,e.dx,e.dy,i).green&&
+ Drivers.phase(e.b.signal,e.dx,e.dy,i+2).green);
+const R={g:{vt},nearPeds:()=>[],networkTrams:[]};
+const blocker={distance:0};
+assert(Drivers.__claimJunction(blocker,e.b,1));
+for(let i=0;i<60;i++)Drivers.update(.05,R);
+assert.equal(truck.waitReason,'junction');
+assert(e.len-truck.s>=VehicleGeometry.size('semi').l+.51-1e-6,'entered the through lane without a reservation');
+Drivers.__releaseJunction(blocker);
+for(let i=0;i<60&&truck.e===e;i++)Drivers.update(.05,R);
+assert.equal(truck.e.id,next.id);
+`)(assert);
+// The short link can hold one van at the light, but the following
+// taxi would leave its rear in the eastbound through lane.
+new Function('assert',prefix+code.replace('__busRoutes:', '__space:downstreamSpace,__busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),link=g.edges.find(e=>e.sourceWayId==='314726789');
+const e=link.a.incoming.find(a=>a.sourceWayId==='375682041');
+const lead={kind:'van',e:link,next:link.b.out[0],s:link.len-VehicleGeometry.size('van').l-.51,
+ lane:0,off:g.laneOffset(link,0,'van').off,waitReason:'signal'};
+const taxi={kind:'taxi',e,next:link,lane:0,off:g.laneOffset(e,0,'taxi').off};
+const room=()=>Drivers.__space(link.a,link.dx,link.dy,VehicleGeometry.size('taxi').l+.22,taxi);
+Drivers.__moveIndexedVehicle(lead,lead.kind,Drivers.place(lead));
+assert(!room(),'taxi queued across through traffic');
+lead.s=link.len-.1;
+Drivers.__moveIndexedVehicle(lead,lead.kind,Drivers.place(lead));
+assert(room(),'clear link blocked');
+`)(assert);

@@ -2497,6 +2497,16 @@ const Drivers = (() => {
   // at that future junction while excluding the real vehicle from its
   // own occupancy query. A projected approach has no current stop pose.
   function downstreamSpace(node,dx,dy,clearance,owner,actor=owner){
+    // A second queueing car can clear the nominal box while its
+    // tail still occupies the through trailer sweep at the fork.
+    if(actor.next?.sourceWayId==='314726789'&&actor.next.a===node){
+      const lane=laneOffset(actor.next,actor.lane,actor.kind);
+      for(const q of nearbyVehicles(node.x,node.y,1.5,false)){
+        const lead=q.actor;
+        if(lead.e===actor.next&&lead.waitReason==='signal'&&sharesStrip(actor.kind,lane.idx,lane.off,lead)&&
+           lead.s<clearance+.23+gapFor(actor.kind,lead.kind))return false;
+      }
+    }
     // At Nansen the turn reservation overlaps the second westbound
     // connector. Its occupant needs that space to clear the queue.
     if(actor.e?.sourceWayId==='672412400'&&nearbyVehicles(node.x,node.y,1,false)
@@ -4431,8 +4441,8 @@ const Drivers = (() => {
         c.blink=c.turn&&(c.parking||remain<.8)?(clock*2)%1:0;
         const body=VehicleGeometry.size(c.kind).l;
         // At the Dondukov fork the outer trailer lane crosses the normal
-        // queue position. Hold red arrivals farther back. Keep the inner
-        // reservation line for green traffic and allow committed cars out.
+        // queue position. Reserve at the outer line even on green so
+        // a blocked exit cannot trap a trailer in the crossing.
         // Set the westbound queue back only while the crossing approach is occupied.
         const westFork=e.sourceWayId==='314726788'&&e.direction==='reverse'&&e.b.signal&&
           e.b.incoming.some(q=>q.sourceWayId==='314726789'&&byEdge.get(q)?.length);
@@ -4468,7 +4478,7 @@ const Drivers = (() => {
         else if(c.queueEdge){c.queueEdge=null;c.queueGap=0;}
         // Claim the Levski crossing before entering the swept area,
         // even on green. A coach may still occupy the junction.
-        const outerLine=early||(!fork&&queueGap&&toQueue>=-1e-6);
+        const outerLine=queueGap&&toQueue>=-1e-6;
         // On Levski a westbound trailer sweeps across the turning
         // queue. Check the reservation before entering its path.
         let westbound=false,unreserved=false;
