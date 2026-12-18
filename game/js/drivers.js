@@ -310,6 +310,23 @@ const Drivers = (() => {
         if(approach!==link.twin)approach.crossingBox={node,offset:along,link};
       }
     }
+    // Dospat meets Baba Nedelya at OSM node 1699545500 (Geofabrik
+    // Bulgaria 2026-12-09). The simplified through chord skips this
+    // vertex. Protect both directions during the end-of-spur reversal.
+    const spur=edges.find(e=>e.sourceWayId==='157694474'&&e.direction==='reverse');
+    const through=edges.filter(e=>e.sourceWayId==='255070977'&&e.sourceSegment===0);
+    if(spur&&through.length===2&&through.every(e=>
+       !e.road.tunnel&&!spur.road.tunnel&&(e.road.layer||0)===(spur.road.layer||0)&&
+       Math.abs((spur.b.x-e.a.x)*e.dy-(spur.b.y-e.a.y)*e.dx)<.05)){
+      const node=spur.b;
+      spur.crossingBox={node,offset:0};
+      spur.twin.crossingStart=0;
+      for(const e of through){
+        const at=(node.x-e.a.x)*e.dx+(node.y-e.a.y)*e.dy;
+        e.crossingBox={node,offset:at-e.len};
+        e.crossingStart=at;
+      }
+    }
     // OSM node 207620692 is shared by Tsar Shishman and Ivan Vazov
     // (Geofabrik Bulgaria 2026-12-09). Both simplified one-way chords
     // skip the node. Reserve their intersection without adding turns.
@@ -3068,6 +3085,19 @@ const Drivers = (() => {
     if(c.prev&&c.s<.55){
       const span=offsetTurnSpan(c.prev,e,c.prevOff,c.off,c.kind);
       if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span,c.kind);
+    }
+    // At Pencho the left through lane narrows at the median. Ease
+    // trailers away from the Vitosha queue without moving it onto rail.
+    if(c.kind==='semi'&&c.lane===0){
+      const before=e.sourceWayId==='280653323'&&c.next?.sourceWayId==='280653325';
+      const after=e.sourceWayId==='280653325'&&c.prev?.sourceWayId==='280653323';
+      if(before||after){
+        const approach=before?e:c.prev;
+        const d=(before?c.s-e.len:c.s)+.16;
+        const span=.8,width=.055,t=Math.max(0,1-Math.abs(d)/span),shift=width*smooth(t);
+        p.x-=approach.dy*shift;p.y+=approach.dx*shift;
+        p.ang-=Math.atan(width*6*t*(1-t)*Math.sign(d)/span);
+      }
     }
     // Round the outside diagonal turn across the width of the box.
     // Carry the vehicle along the receiving lane as the road bends,
@@ -8040,7 +8070,7 @@ const Drivers = (() => {
     // Carry the coach in the outer Pencho lane beside the narrowing median.
     if(ux>.65&&uy>.65&&Math.abs(x-4.48)<.64&&Math.abs(y-91.05)<.64){
       const u=Math.max(0,1-Math.hypot(x-4.48,y-91.05)/.64);
-      off+=.035*u*u*(3-2*u);
+      off+=.095*u*u*(3-2*u);
     }
     // Line 1 turns beside the Levski signal queue. Ease right across
     // the bend and return to the mapped lane before the next stop.
