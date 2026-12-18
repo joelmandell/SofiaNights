@@ -2281,6 +2281,17 @@ const Drivers = (() => {
         if(wait>0&&tramSweepsStrip(R,strip,arrival+wait+(body+.55)/actor.v+.4,'crossing',actor.id,true))return false;
       }
     }
+    // Two successive trailers can fill the short Evlogi exit for
+    // consecutive coach greens. After a missed cycle, defer new
+    // trailer claims for one cycle. Existing owners can still leave.
+    if(actor.kind==='semi'&&actor.e?.sourceWayId==='769446293'&&actor.next?.sourceWayId==='20275109'&&
+       !actor.junctions?.size&&nearbyVehicles(node.x,node.y,1,false).some(q=>{
+         const b=q.actor,w=b.signalQueue;
+         if(!w||b.retired||b.dir!==1||b.r!==w.path||b.wait>0||Math.abs(b.s-w.s)>1e-6)return false;
+         const event=w.events[w.index],age=clock-w.since;
+         return junctionId(event.node)===id&&event.dx<-.65&&event.dy<-.65&&
+           age>=SIGNAL_CYCLE&&age<2*SIGNAL_CYCLE;
+       }))return false;
     // The four-to-three lane merge can fill while the coach waits
     // behind the light. Leave one cycle to drain the downstream queue.
     if(actor.next?.sourceWayId==='43699756'&&actor.e?.sourceWayId==='280990331'&&
@@ -2485,7 +2496,10 @@ const Drivers = (() => {
         }
         continue;
       }
-      if(cross<.16)return false;
+      if(cross<.16){
+        if(owner.r)owner.approachBlockerId=q.actor.id;
+        return false;
+      }
       // The centreline can clear a coach while the actual exit lane
       // queues behind it. Use the same strip as the following check
       // before acquiring a reservation the leader may need to leave.
@@ -6105,6 +6119,7 @@ const Drivers = (() => {
 
   function reserveBusApproach(bus,events,index,body,R,t){
     bus.approachBlock=null;
+    bus.approachBlockerId=null;
     const first=events[index],held=activeJunction(junctionId(first.node));
     if(held?.actor===bus)return true;
     // A leader stopped between a rail setback and the junction needs
@@ -6199,7 +6214,10 @@ const Drivers = (() => {
       }
       for(const q of nearbyVehicles(exit.x,exit.y,body+.2,!!exit.underground)){
         if(q.actor===bus||!followsSameDirection(q.p,exit.ux,exit.uy))continue;
-        if(vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP)){bus.approachBlock='downstream';return false;}
+        if(vehicleFootprintsOverlap(bus.kind,exit,q.kind,q.p,GAP)){
+          bus.approachBlockerId=q.actor.id;
+          bus.approachBlock='downstream';return false;
+        }
       }
     }
     const prior=new Set(bus.junctions||[]);

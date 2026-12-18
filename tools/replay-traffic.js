@@ -96,9 +96,14 @@ function queueContext(car,p=Drivers.place(car)){
 // Retain the first stationary frame, before followers obscure the
 // original approach. Do not query or renew junction reservations here.
 const busEpisodes=new Map(),longBusHolds=[],roadHolds30=[],busWaitSeconds={};
+function busWaitChanged(last,b){
+ return !last||last.reason!==(b.waitReason||null)||
+  b.waitReason==='downstream'&&last.blockerId!==(b.approachBlockerId??undefined);
+}
 function busContext(b){
  const p=Drivers.placeBus(b);
  return {time:g.vt,x:p.x,y:p.y,underground:!!p.underground,route:b.r.id,s:b.s,dir:b.dir,
+  blockerId:b.waitReason==='downstream'?(b.approachBlockerId??undefined):undefined,
   reason:b.waitReason||null,dwell:b.wait||0,layover:b.layover||0,transition:!!b.transitionBlocked,
   claims:[...b.junctions||[]],nearby:queueContext(b,p)};
 }
@@ -282,7 +287,7 @@ for(let step=0;step<seconds*20;step++){
   row.onRoadHold=!inactive&&distance===row.distance?(row.onRoadHold||0)+.05:0;
   if(watchBuses.has(b.id)){
    const prior=busEpisodes.get(b.id),last=prior?.changes?.at(-1)||prior?.start;
-   if(row.onRoadHold?(!last||last.reason!==(b.waitReason||null)):prior){
+   if(row.onRoadHold?busWaitChanged(last,b):prior){
     console.error(JSON.stringify({event:row.onRoadHold?'wait':inactive?'inactive':'resume',
      id:b.id,seconds:row.onRoadHold||prior.seconds,...busContext(b)}));
    }
@@ -296,7 +301,7 @@ for(let step=0;step<seconds*20;step++){
    // Capture cause transitions so a queue forming behind a blocked
    // crossing can be traced back to the leader at each change.
    const last=episode.changes?.at(-1)||episode.start;
-   if(last.reason!==(b.waitReason||null)){
+   if(busWaitChanged(last,b)){
     (episode.changes??=[]).push(busContext(b));
    }
    episode.seconds=row.onRoadHold;

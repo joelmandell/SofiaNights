@@ -1,0 +1,25 @@
+'use strict';
+const {prefix,code}=require('./traffic-fixture-harness');
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.fleet.length=Drivers.buses.length=0;
+const r=Drivers.__busRoutes().find(r=>r.id==='604:shape:13v2x6c');
+const events=Drivers.__busJunctionEvents(r);
+const i=events.findIndex(e=>e.node.x===79.55&&e.node.y===59.56);
+const event=events[i],body=VehicleGeometry.size('bus').l;
+const b={id:'coach',r,kind:'bus',dir:1,s:event.s-body-event.setback,bay:0,v:.65};
+const e=Drivers.__roundTest().edges.find(e=>e.direction==='forward'&&e.sourceWayId==='431860079');
+const next=e.b.out.find(e=>e.sourceWayId==='431859930');
+const kind='sedan',off=Drivers.__roundTest().laneOffset(e,0,kind).off;
+const car={id:'leader',kind,e,next,s:.77445,lane:0,off};
+Drivers.fleet.push(car);
+Drivers.__indexVehicles();
+assert.equal(Drivers.__reserveBusApproach(b,events,i,body,null,0),false);
+assert.equal(b.approachBlock,'downstream');
+assert.equal(b.approachBlockerId,'leader');
+Drivers.fleet.length=0;
+Drivers.__indexVehicles();
+Drivers.__reserveBusApproach(b,events,i,body,null,0);
+assert.equal(b.approachBlockerId,null);
+`)(require('node:assert/strict'));
