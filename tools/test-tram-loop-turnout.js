@@ -71,6 +71,18 @@ Drivers.update(.001,null);Drivers.__pauseAdmission();
 Drivers.buses.length=Drivers.fleet.length=0;
 const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id));
 const prev=edge(630209977),e=edge(904431778),next=edge(287247457);
+const south=Trams.__fleet().find(t=>t.id==='tram:sim:TM23:0:0');
+south.dir=-1;
+const southPose=s=>{
+ const q=Trams.__pointAt(south.path,s,south.dir);
+ return {...q,ang:Math.atan2(q.dy*south.dir,q.dx*south.dir)};
+};
+let at,min=Infinity;
+for(let s=0;s<south.path.len;s+=.005){
+ const q=southPose(s),d=Math.hypot(q.x-6.49463,q.y-39.58879);
+ if(d<min){at=s;min=d;}
+}
+assert(min<.01&&Math.sin(southPose(at).ang)>.8,JSON.stringify([min,southPose(at)]));
 const tr=Trams.__fleet().find(t=>t.id==='tram:sim:TM25:reverse');
 const pose=s=>{
  const q=Trams.__pointAt(tr.path,s,-1);
@@ -87,6 +99,18 @@ for(const kind of ['police','van','semi']){
  Drivers.__indexVehicles();
  assert(Drivers.__junctionHeld(car,prev.b));
  const waiting=Drivers.place(car);
+ let southHeld;
+ for(let d=-2.5;d<1;d+=.01){
+  const s=at+d*south.dir,p=southPose(s);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,waiting,'tram',p),'southbound TM23 hit '+kind);
+  if(Drivers.tramCrossingRoom(p,.01,x=>southPose(s+x*south.dir),south)===0){southHeld=s;break;}
+ }
+ assert(Number.isFinite(southHeld),'southbound tram entered reserved exit');
+ const cab=southPose(southHeld);
+ R.networkTrams=[{...cab,dx:Math.cos(cab.ang),dy:Math.sin(cab.ang),speed:.378,source:'sim',clearanceBlocked:true}];
+ assert(Drivers.__reserveVehicleCrossing(car,e.b,line,body,R),'TM23 trapped '+kind);
+ Drivers.__releaseJunction(car,Math.round(e.b.x*10000)+','+Math.round(e.b.y*10000));
+ R.networkTrams=[];
  const inside=8.2;
  assert.equal(Drivers.tramCrossingRoom(pose(inside),.01,d=>pose(inside-d),tr),.01,'trapped a cab inside the merge');
  let held;
@@ -103,4 +127,42 @@ for(const kind of ['police','van','semi']){
  assert.equal(Drivers.tramCrossingRoom(p,.01,d=>pose(held-d),tr),.01);
  Drivers.fleet.pop();Drivers.__indexVehicles();
 }
+`)(assert);
+
+// Keep the reservation through the exit curve. Releasing at the front
+// bumper can leave the van stopped across the opposing tram's path.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const fleet=Trams.__fleet(),tram=fleet.find(t=>t.id==='tram:sim:TM23:0:0');
+fleet.splice(0,Infinity,tram);
+let at,min=Infinity;
+for(let s=0;s<tram.path.len;s+=.005){
+ const p=Trams.__pointAt(tram.path,s,-1),d=Math.hypot(p.x-6.49463,p.y-39.58879);
+ if(d<min){min=d;at=s;}
+}
+assert(min<.01);
+Object.assign(tram,{dir:-1,s:at+1.85,dwell:0,parked:false,speed:.378});
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id)&&e.direction==='forward');
+const prev=edge(630209977),e=edge(904431778),next=edge(287247457);
+const car=Drivers.fleet[0];Drivers.fleet.splice(1);
+const kind='van',body=VehicleGeometry.size(kind).l,lane=0,remain=g.entryStopLine(prev,e,body);
+Object.assign(car,{kind,e:prev,next:e,s:prev.len-remain,off:g.laneOffset(prev,lane,kind).off,lane,distance:0,
+ parking:null,prev:null,chosen:true,routeEdges:[e,next],junctions:new Set(),speed:0,v:.65,stuck:0});
+Drivers.__indexVehicles();
+const R={g:{vt:430},networkTrams:[],nearPeds:()=>[]};
+assert(Drivers.__reserveVehicleCrossing(car,prev.b,remain,body,R));
+const line=g.entryStopLine(e,next,body);
+Object.assign(car,{e,prev,prevOff:car.off,off:g.laneOffset(e,lane,kind).off,next,s:e.len-line,distance:remain+e.len-line,routeEdges:[next]});
+Drivers.__indexVehicles();
+let waited=false;
+for(let i=0;i<285;i++){
+ Trams.update(.05);R.networkTrams=Trams.list();Drivers.update(.05,R);R.g.vt+=.05;
+ const t=R.networkTrams[0];
+ waited||=tram.clearanceReason==='road-crossing';
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(car),'tram',{...t,ang:Math.atan2(t.dy,t.dx)},0),
+   'van struck on exit at '+R.g.vt);
+}
+assert(waited&&car.distance>3&&tram.s<at-1,'both vehicles must clear the merge');
 `)(assert);

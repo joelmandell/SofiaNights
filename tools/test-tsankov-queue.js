@@ -103,6 +103,11 @@ t.source='sim';
 t.clearanceBlocked=false;
 assert(!admit(),'moving tram must retain priority');
 t.clearanceBlocked=true;
+const bumper=Drivers.place(c);
+const touch=VehicleGeometry.size(c.kind).l+VehicleGeometry.size('tram').l;
+const close={...t,x:bumper.x-t.dx*touch,y:bumper.y-t.dy*touch};
+assert(!Drivers.__reserveVehicleCrossing(c,e.b,e.len-c.s,.175,{networkTrams:[close],nearPeds:()=>[]}),
+ 'a held tram touching the rear bumper must still block admission');
 assert(admit(),'TM32 trapped the car it was yielding to');
 Drivers.__releaseJunction(c);
 Object.assign(t,{x:e.b.x,y:e.b.y});

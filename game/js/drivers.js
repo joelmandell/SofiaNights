@@ -790,6 +790,9 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // The angled tram body reaches past the rail centreline at these approaches.
+    if(e.sourceWayId==='630209977'&&next?.sourceWayId==='904431778')return body+.22;
+    if(e.sourceWayId==='672925846'&&next?.sourceWayId==='288281161')return body+.12;
     // The opposing turn cuts diagonally across the single approach lane.
     if(e.sourceWayId==='670306239'&&next?.sourceWayId==='444904616')return body+.65;
     // Trolleybus 9 crosses the two outer lanes while joining the tunnel.
@@ -1999,7 +2002,11 @@ const Drivers = (() => {
       if(movement?.railLeader&&tram.source==='sim'&&tram.clearanceBlocked&&tram.yieldingTo===movement.railLeader.id){
         const car=movement.railLeader,p=place(car);
         const along=(p.x-tram.x)*tram.dx+(p.y-tram.y)*tram.dy;
-        if(along>tramSize.l+VehicleGeometry.size(car.kind).l+.06&&
+        // The follower is stationary and yielding. Project the entire rear
+        // bumper onto its heading, including the width of a skewed car.
+        const dim=VehicleGeometry.size(car.kind),angle=p.ang-Math.atan2(tram.dy,tram.dx);
+        const rear=dim.l*Math.abs(Math.cos(angle))+dim.w*Math.abs(Math.sin(angle));
+        if(along>tramSize.l+rear+.006&&
            car.e.dx*tram.dx+car.e.dy*tram.dy>.98&&car.next.dx*tram.dx+car.next.dy*tram.dy>0)continue;
       }
       if(lead){
@@ -2526,6 +2533,13 @@ const Drivers = (() => {
     // The westbound trolleybus lane crosses the northbound turn.
     // Hold the junction until the tail clears the outer bus lane.
     const northTurn=actor.e?.sourceWayId==='672412404'&&actor.next?.sourceWayId==='459903185';
+    // A southbound tram held at Botev needs to wait until the car's
+    // rear clears the opposing curve beyond the next short link.
+    if(actor.e?.sourceWayId==='904431778'&&actor.next?.sourceWayId==='287247457'&&
+       R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.dy>.8&&
+         t.y<node.y&&Math.hypot(t.x-node.x,t.y-node.y)<2.5)){
+      movement={...movement,railExtension:1.15};
+    }
     const clearAt=remain+body+(northTurn ? .55 : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
@@ -4668,8 +4682,12 @@ const Drivers = (() => {
         const evlogiTurn=e.sourceWayId==='1203490293'&&c.next?.sourceWayId==='20275109'&&
           remain>=body+.55-1e-6&&remain<=body+.55+c.v*step&&
           activeJunction(junctionId(e.b))?.actor!=null;
-        const stopLine=evlogiTurn ? body+.55 : rakovskiTurn ? body+.32 : medianTurn ? body+.18 :
+        let stopLine=evlogiTurn ? body+.55 : rakovskiTurn ? body+.32 : medianTurn ? body+.18 :
           westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
+        // A vehicle may join this short approach inside the outer line.
+        // It must still reserve the junction before entering the median.
+        if(e.sourceWayId==='630209977'&&c.next?.sourceWayId==='904431778'&&
+           remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b)))stopLine=body+.045;
         const beforeLine=!committed&&remain>=stopLine-1e-6;
         // The turning queue needs to clear the diagonal rails before
         // opposing traffic gets green. Include acceleration from rest.
@@ -6647,7 +6665,10 @@ const Drivers = (() => {
     // On the southbound Praga bend a tram needs room behind the
     // short signal link so the leader can reserve its turn on green.
     const praga=current.x<4&&current.y>57&&current.y<64&&Math.sin(current.ang)>.8;
-    for(const q of nearbyVehicles(current.x,current.y,(praga?1.85:1.1)+distance)){
+    // A southbound cab reaches the reserved Botev exit before it is
+    // within a single tram length of the vehicle waiting at the light.
+    const botev=current.x>5&&current.x<8&&current.y>37&&current.y<41&&Math.sin(current.ang)>.8;
+    for(const q of nearbyVehicles(current.x,current.y,(botev?2.5:praga?1.85:1.1)+distance)){
       const alignment=Math.cos(q.p.ang-current.ang);
       // On long shared track (e.g. Hristo Smirnenski) a road queue
       // can form well before a junction. Hold the following tram outside
@@ -6658,7 +6679,7 @@ const Drivers = (() => {
         // vehicle waiting on red. A westbound tram must leave its exit
         // open. Reuse the strip that will protect the car on green.
         if(e?.sourceWayId==='904431778'&&q.actor.next?.sourceWayId==='287247457'&&
-           ((tram?.path?.terminal&&tram.dir!==tram.path.terminal)||
+           (botev||(tram?.path?.terminal&&tram.dir!==tram.path.terminal)||
             (tram?.path?.northBend&&Math.cos(current.ang)<-.8&&
              e.len-q.actor.s<VehicleGeometry.size(q.kind).l+.31-1e-6))&&
            q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor){
