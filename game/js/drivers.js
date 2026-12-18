@@ -6841,7 +6841,9 @@ const Drivers = (() => {
       // At the stadium metro stop, pulling in early shifts the tail
       // outside the straight crossing reservation while still on rails.
       const approaching=!!nextStop&&nextStop.s-b.s<(nextStop.nodeId===387817267 ? .65 : 1.5);
-      const want=(b.wait>0||approaching)?1:0;
+      // Keep the doorway fixed against the platform until departure.
+      // A late or obstructed approach may have reached only part of the bay.
+      const want=b.wait>0?b.bay:approaching?1:0;
       // A passenger clearing a cancelled boarding owns the space at the
       // door. The lateral approach must honour that claim too.
       const bayStep=(want-b.bay)*Math.min(1,dt*2.6);
@@ -6858,8 +6860,7 @@ const Drivers = (() => {
       if(b.wait>0){
         b.waitReason='dwell';
         b.stopProfileSpeed=0;
-        // The kerb offset keeps changing during dwell. Publish it before
-        // following vehicles query the index in this same substep.
+        // Retain occupancy while passengers use the stationary doorway.
         if(!covered)moveIndexedVehicle(b,'bus',placeBus(b));
         b.turn=0;b.blink=0;b.braking=true;
         /* Hold the doors open until the boarders actually reach the bus, not
