@@ -809,6 +809,9 @@ const Drivers = (() => {
       }
     }
     if(tsankovApproach(e))return body+.55;
+    // Keep northbound Han Krum traffic behind the westbound inner lane.
+    if(e.sourceWayId==='690327060'&&e.direction==='forward')return body+.24;
+    if(e.sourceWayId==='1283100159'&&e.direction==='forward')return body+.32;
     // The westbound trolleybus crosses north of the mapped node.
     if(e.sourceWayId==='111639651'&&e.direction==='forward'&&e.sourceSegment===0)return body+.23;
     // At a hairpin fork the departing tail crosses both approach lanes
@@ -7204,12 +7207,20 @@ const Drivers = (() => {
           b.waitReason='junction';stop=null;
           break;
         }
-        // A vehicle can commit after the coach starts approaching.
-        // Leave the normal line open again as soon as its rear clears.
-        if(event.node.x===82.63&&event.node.y===20.99&&event.dx<-.95&&remain>=body+.32-1e-6&&remain<=body+.32+distance){
-          const owner=activeJunction(junctionId(event.node))?.actor;
-          if(owner?.next?.sourceWayId==='1183712813'||owner?.e?.sourceWayId==='1183712813'&&owner.e.direction==='reverse'){
-            stop=null;b.waitReason='junction';distance=Math.max(0,remain-body-.32);break;
+        // A turning vehicle can leave the following lane before its
+        // rear clears the trolleybus nose. Retain the extra space only
+        // while that vehicle owns the crossing.
+        if(event.dx<-.95&&remain>=body+.28-1e-6&&remain<=body+.32+distance){
+          const {x,y}=event.node;
+          const branch=x===82.63&&y===20.99?'1183712813':x===42.41&&y===68.78?'111639651':null;
+          const gap=branch==='1183712813' ? .32 : .28;
+          if(branch&&remain>=body+gap-1e-6&&remain<=body+gap+distance){
+            const owner=activeJunction(junctionId(event.node))?.actor;
+            if(owner?.next?.sourceWayId===branch||owner?.e?.sourceWayId===branch&&owner.e.direction==='reverse'){
+              distance=Math.max(0,remain-body-gap);
+              b.waitReason='junction';stop=null;
+              break;
+            }
           }
         }
         const rail=!event.sig?event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
