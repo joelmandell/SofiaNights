@@ -8298,6 +8298,13 @@ const Drivers = (() => {
       if(u>dock)dock=u;
     }
     let off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    // On the westbound approach the inside trailer swings into the
+    // adjacent trolleybus lane as it turns south. Ease out before the
+    // stop line and meet the through lane again after the bend.
+    if(ux<-.97&&Math.abs(y-65.88)<.5&&Math.abs(x-18.57)<1.6){
+      const u=Math.max(0,Math.min(1,(1.55-Math.abs(x-18.57))/.85));
+      off+=Math.max(0,.21-off)*u*u*(3-2*u);
+    }
     // Carry the coach in the outer Pencho lane beside the narrowing median.
     if(ux>.65&&uy>.65&&Math.abs(x-4.48)<.64&&Math.abs(y-91.05)<.64){
       const u=Math.max(0,1-Math.hypot(x-4.48,y-91.05)/.64);
