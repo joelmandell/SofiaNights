@@ -13,7 +13,10 @@ for(const flag of ['--dense-window=2,2','--dense-window=1,4','--dense-window=-1,
  assert.throws(()=>replay(flag),/Use one --dense-window/);
 }
 assert.throws(()=>replay('--dense-window=0,1','--dense-window=2,3'),/Use one --dense-window/);
-const base=replay(),dense=replay('--dense-window=1,2');
+for(const id of ['','-1','00','01','9007199254740992']){
+ assert.throws(()=>replay('--watch-car='+id),/Use --watch-car=nonnegative-integer/);
+}
+const base=replay(),dense=replay('--dense-window=1,2','--watch-car=0');
 assert.equal(base.snapshots,4);
 assert(base.motion.every(m=>m.pairs===0));
 for(const kind of ['sedan','semi','bus','trolleybus','tram']){

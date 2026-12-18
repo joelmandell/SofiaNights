@@ -20,7 +20,7 @@ const options=process.argv.slice(4);
 // including the trams near the exit and the end of each hold.
 const watchCars=new Set(options.filter(arg=>arg.startsWith('--watch-car=')).map(arg=>{
  const n=arg.slice('--watch-car='.length);
- if(!/^[1-9][0-9]*$/.test(n)||!Number.isSafeInteger(Number(n)))throw Error('Use --watch-car=positive-integer');
+ if(!/^(?:0|[1-9][0-9]*)$/.test(n)||!Number.isSafeInteger(Number(n)))throw Error('Use --watch-car=nonnegative-integer');
  return 'car:'+n;
 }));
 if(watchCars.size>20)throw Error('At most 20 cars for --watch-car');
