@@ -7637,6 +7637,19 @@ const Drivers = (() => {
         if(roadClear('bus',x-Math.sin(angle)*off,y+Math.cos(angle)*off,angle))
           offsets[i]=Math.max(offsets[i],off-LANE*.5);
       }
+      // Southbound line 9 cuts toward oncoming traffic at the two
+      // Rakovski bends. Ease the coach right within the carriageway.
+      if(path.num==='9')for(let i=1;i<offsets.length-1;i++){
+        const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
+        if(b[1]<=a[1])continue;
+        const u=Math.min(1,x>52.9&&x<54.1?Math.min(y-17.5,22.2-y):
+          x>54.6&&x<55.5?1.7-Math.abs(y-31.34):0);
+        if(u<=0)continue;
+        const ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
+        const off=.11+.075*u*u*(3-2*u);
+        if(roadClear(path.kind,x-Math.sin(ang)*off,y+Math.cos(ang)*off,ang))
+          offsets[i]=Math.max(offsets[i],off-LANE*.5);
+      }
       // Opposing line 9 chords share a vertex here. Keep both cabs
       // right until the rear axle clears, then use the usual taper.
       if(path.num==='9'){

@@ -10002,3 +10002,7 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 ### 18 December 2026 — Evlogi median crossing
 - Hold inbound traffic outside the turn while the median crossing is owned. Regression reproduced the old overlap and passed on six body types in four lanes, including release. Final evlogi-median-queue, rakovski-trailer-clearance and evlogi-collision passed. Inspected staged Chromium dist/q293/ev-*.png.
 - Five 480 s seeds rak291 → ev293 removed seed 1 car 19 / 67 at 71 s (9 → 8 physical samples), no new pairs. Unchanged bus and rail totals. Rejected skew292 (19 samples), and skew294 introduced a new contact at 215 s in seed 1. One car/car and seven car/bus samples remain. Phase 3 ongoing.
+
+### 18 December 2026 — Rakovski southbound trolleybus 9
+- Adjusted the path at two bends without crowding adjacent car lanes. Rejected bus296 because the stop door offset exceeded the existing limit and set297 because the Dondukov setback raised overlaps to 46. Final door299 passed bus-rail-lane, driver-profiles and rakovski-trolleybus-clearance (six car classes, every opposing lane, 402 trolleybus poses). Inspected eight staged Chromium captures dist/q295/new*.png covering both passes.
+- Five 480 s calendar runs ev293 → door299 removed seed 1 at 99 s and seed 0 at 165 s with no new pairs (8 → 6 physical samples). Bus travel 39687.9 tiles, zero 60 s holds. Rail travel 20752 tiles, 95 waits of at least 60 s. Five car/bus and one car/car samples remain. Phase 3 ongoing.
