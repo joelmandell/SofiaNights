@@ -310,23 +310,6 @@ const Drivers = (() => {
         if(approach!==link.twin)approach.crossingBox={node,offset:along,link};
       }
     }
-    // Dospat meets Baba Nedelya at OSM node 1699545500 (Geofabrik
-    // Bulgaria 2026-12-09). The simplified through chord skips this
-    // vertex. Protect both directions during the end-of-spur reversal.
-    const spur=edges.find(e=>e.sourceWayId==='157694474'&&e.direction==='reverse');
-    const through=edges.filter(e=>e.sourceWayId==='255070977'&&e.sourceSegment===0);
-    if(spur&&through.length===2&&through.every(e=>
-       !e.road.tunnel&&!spur.road.tunnel&&(e.road.layer||0)===(spur.road.layer||0)&&
-       Math.abs((spur.b.x-e.a.x)*e.dy-(spur.b.y-e.a.y)*e.dx)<.05)){
-      const node=spur.b;
-      spur.crossingBox={node,offset:0};
-      spur.twin.crossingStart=0;
-      for(const e of through){
-        const at=(node.x-e.a.x)*e.dx+(node.y-e.a.y)*e.dy;
-        e.crossingBox={node,offset:at-e.len};
-        e.crossingStart=at;
-      }
-    }
     // OSM node 207620692 is shared by Tsar Shishman and Ivan Vazov
     // (Geofabrik Bulgaria 2026-12-09). Both simplified one-way chords
     // skip the node. Reserve their intersection without adding turns.
@@ -345,6 +328,44 @@ const Drivers = (() => {
         }
       }
     }
+    // Verified shared nodes omitted from the simplified through chords.
+    // Geofabrik Bulgaria 2026-12-09, OSM/ODbL. Preserve the existing
+    // directed routes and reserve the shared space on both roads.
+    function protectCrossing(armId,segment,direction,wayId,waySegment){
+      const arm=edges.find(e=>e.sourceWayId===armId&&e.sourceSegment===segment&&e.direction===direction);
+      if(!arm||arm.road.tunnel)return;
+      const node=arm.b;
+      const links=edges.filter(e=>e.sourceWayId===wayId&&e.sourceSegment===waySegment);
+      if(!links.length||links.some(e=>e.road.tunnel||
+          (arm.road.layer||0)!==(e.road.layer||0)))return;
+      const approaches=links.map(e=>{
+        const x=node.x-e.a.x,y=node.y-e.a.y;
+        return {e,at:x*e.dx+y*e.dy,error:Math.abs(x*e.dy-y*e.dx)};
+      });
+      if(approaches.some(({e,at,error})=>error>.05||at<=0||at>=e.len))return;
+      function addBox(e,box){
+        if(!e.crossingBox)e.crossingBox=box;
+        else (e.extraCrossings??=[]).push(box);
+      }
+      function reserve(e,at){
+        addBox(e,{node,offset:at-e.len});
+        if(e.crossingStart==null)e.crossingStart=at;
+        // A short entry cannot hold the full stop margin. Claim on
+        // the feeding edge before advancing onto the short segment.
+        if(at<.65)for(const prev of e.a.incoming){
+          if(prev!==e.twin)addBox(prev,{node,offset:at,link:e});
+        }
+        if(e.len-at<.65)for(const out of e.b.out){
+          if(out!==e.twin&&out.crossingStart==null)out.crossingStart=at-e.len;
+        }
+      }
+      reserve(arm,arm.len);
+      for(const {e,at} of approaches)reserve(e,at);
+    }
+    protectCrossing('157694474',0,'reverse','255070977',0); // Dospat, 1699545500
+    protectCrossing('157694459',0,'forward','157694430',1); // Stambolski, 1699545488
+    protectCrossing('1412674584',0,'forward','424435386',0); // Paisiy, 243138010
+    protectCrossing('19851266',0,'forward','503016684',0); // Aksakov, 207611768
     buildSignals();
     refreshJunctions();
     markSharedRailCorridors();
@@ -769,6 +790,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // The opposing turn cuts diagonally across the single approach lane.
+    if(e.sourceWayId==='670306239'&&next?.sourceWayId==='444904616')return body+.65;
     // Trolleybus 9 crosses the two outer lanes while joining the tunnel.
     if(e.sourceWayId==='157725744'&&next?.sourceWayId==='22729886')return body+.38;
     // Keep the waiting nose outside the sweep from the crossing arm.
@@ -780,6 +803,7 @@ const Drivers = (() => {
     if(e.sourceWayId==='157740286'&&next?.sourceWayId==='934550597'||
        e.sourceWayId==='404864480'&&next?.sourceWayId==='672141057'||
        e.sourceWayId==='953080942'&&next?.sourceWayId==='661793090'||
+       e.sourceWayId==='444904616'&&next?.sourceWayId==='670306239'||
        e.sourceWayId==='670306239'&&next?.sourceWayId==='322427020')return body+.32;
     // Keep the Ivan Vazov queue clear of the trailer sweep across the short link.
     if(e.sourceWayId==='503016691'&&next?.sourceWayId==='953079241')return body+.30;
@@ -3663,6 +3687,8 @@ const Drivers = (() => {
       const body=VehicleGeometry.size(kind).l;
       let l=laneOffset(q,null,kind);
       let pos=entering?body+.025:hashUnit(seed+k*31)*q.len;
+      // Keep local trips on their selected street when the lane begins at a crossing.
+      if(!entering&&q.crossingStart===0&&pos<body+.30&&q.len>2*body+.31)pos=body+.31;
       if(entering){
         // Move along the offset lane until its centre is inside the board.
         // Never clamp world coordinates independently of route distance.
@@ -3703,7 +3729,8 @@ const Drivers = (() => {
       }
       // Initial placement must not bypass the crossing reservation.
       if(q.crossingBox&&q.crossingBox.offset>=0&&q.len-pos+q.crossingBox.offset<body+.30||
-         q.crossingStart!=null&&Math.abs(pos-q.crossingStart)<body+.30)continue;
+         q.crossingStart!=null&&Math.abs(pos-q.crossingStart)<body+.30||
+         q.extraCrossings?.some(box=>Math.abs(q.len-pos+box.offset)<body+.30))continue;
       const x=q.a.x+q.dx*pos-q.dy*l.off,y=q.a.y+q.dy*pos+q.dx*l.off,ang=Math.atan2(q.dy,q.dx);
       // Clipping the road centreline does not clip the offset lane.
       if(x<0||y<0||x>GRID||y>GRID)continue;
@@ -4833,8 +4860,10 @@ const Drivers = (() => {
         if(curveRoom<room){room=curveRoom;c.waitReason='tram';}
         room=shortLinkRoom(c,remain,body,t,R,room,step);
         if(e.sourceWayId==='22893217')room=simeonRoom(c,remain,body,room);
-        const box=e.crossingBox;
-        if(box&&(c.next||box.offset<0)&&!c.parking&&!box.node.junction&&(!box.link||box.link===c.next)){
+        for(let i=0,box=e.crossingBox;box;box=e.extraCrossings?.[i++]){
+          if(c.parking||box.node.junction)continue;
+          const link=c.next||(e.b.out.length===1?e.b.out[0]:null);
+          if(box.link?box.link!==link:!c.next&&box.offset>=0)continue;
           // Include both lane offsets and the turning body overhang.
           const reach=remain+box.offset,gap=reach-body-.30;
           if(gap>=-1e-6&&gap<room&&gap<=c.v*step&&!claimJunction(c,box.node,reach+body+.30)){
