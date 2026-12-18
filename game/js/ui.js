@@ -14,7 +14,7 @@ function transitEtaRow(e) {
   const source = T(e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  const direction=!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):T('transit_unknown_direction');
+  const direction=!e.uncertain&&e.terminal?T('transit_terminal'):!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):T('transit_unknown_direction');
   const line = `${T('trams_line')} ${escape(e.num)}`;
   return `<div class="tram-stop" role="group" aria-label="${line}, ${direction}, ${source}, ${about}"><span><strong>${line}</strong> · ${direction}<small>${source}</small></span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
 }
@@ -255,18 +255,34 @@ const UI = {
         if(current.arrivals!==last.arrivals){
           const fragment=document.createElement('template');
           fragment.innerHTML=current.arrivals;
-          for(const section of fragment.content.querySelectorAll('.transit-platform')){
-            const title=section.querySelector('h3').textContent;
-            const old=Array.from(root.children).find(el=>el.querySelector('h3').textContent===title);
-            if(!old)continue;
-            const details=old.querySelector('details');
+          // Update text in place so a one-second age change cannot detach
+          // a pressed summary, reset selection or interrupt scrolling.
+          const sections=Array.from(fragment.content.children);
+          const title=section=>section.querySelector('h3').textContent;
+          const sameStops=sections.length===root.children.length&&sections.every((section,i)=>
+            title(section)===title(root.children[i]));
+          if(!sameStops)root.replaceChildren(fragment.content);
+          else sections.forEach((section,i)=>{
+            const old=root.children[i],details=old.querySelector('details');
             const fresh=section.querySelector('details');
-            const focused=details.contains(document.activeElement);
-            fresh.open=details.open;
-            if(focused)fresh.dataset.restoreFocus='1';
-          }
-          root.replaceChildren(fragment.content);
-          root.querySelector('[data-restore-focus] summary')?.focus({preventScroll:true});
+            const rows=Array.from(section.childNodes).slice(1,-1);
+            const prior=Array.from(old.childNodes).slice(1,-1);
+            rows.forEach((row,j)=>{
+              const target=prior[j];
+              if(!target)old.insertBefore(row,details);
+              else if(target.nodeType!==row.nodeType)target.replaceWith(row);
+              else if(row.nodeType===3)target.data=row.data;
+              else if(!target.isEqualNode(row)){
+                target.setAttribute('aria-label',row.getAttribute('aria-label'));
+                target.replaceChildren(...row.childNodes);
+              }
+            });
+            prior.slice(rows.length).forEach(row=>row.remove());
+            for(let j=1;j<fresh.children.length;j++){
+              const value=fresh.children[j].textContent;
+              if(details.children[j].textContent!==value)details.children[j].textContent=value;
+            }
+          });
         }
         last=current;
       }};

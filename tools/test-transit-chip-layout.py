@@ -54,6 +54,7 @@ async def main():
        Trams.nextAt=at;
        if(!document.querySelector(".transit-arrivals").textContent.includes("TEST"))throw Error("arrival did not refresh");
        if(!document.querySelector('.transit-status').textContent.includes(T('transit_age',{n:37})))throw Error('age did not refresh');
+       if(document.activeElement!==summary)throw Error('replaced active stop inspector');
        if(!document.activeElement.matches('.stop-inspector[open] summary'))throw Error('lost stop focus');
       }""")
       await pg.locator('.modal .row-actions [data-i="0"]').click()

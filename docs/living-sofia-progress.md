@@ -9715,3 +9715,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Match the shorter arc across exactly coincident route endpoints. Normalize sampled position, tangent and road level while retaining continuous wheel travel. Nearby open ends remain disconnected. The baseline returned unmatched for a bus crossing a right-angle seam. The new test covers both tram directions, bus and trolleybus across Sofia midnight, late frames and the bundled bus 200 geometry.
 - All 17 tools/test-live*.js suites passed locally, plus node tools/test-transit-clock.js and python tools/test-live-wheel-visual.py. Inspected Chromium start and moving frames for the controlled line 72 fixture in dist/visual/live-wheels. Loop checks use synthetic positions, not independently observed arrivals.
+
+### 18 December 2026 — Circular service terminal estimates
+
+- The road-validated bus 200 fragments end before the final approach to Alexander Nevsky Square. Added a live-only fallback for a unique closed source shape with a repeated platform ID, directional match on its last segment and fresh speed. Count signal crossings without joining simulated fragments or predicting another departure. The new terminal test failed on the baseline and passed after the change.
+- Browser capture originally lost the arrival row during a refresh. Preserve row and inspector elements during updates at unchanged stops. Added English and Bulgarian final-stop labels and verified the controlled line 200 row in Chromium (dist/q199/bus.png, 430×900). The displayed 25-second estimate used a synthetic position, not an observed arrival.
+- Passed 25 JS suites covering live transit, road arrivals, tram ETA and ETA UI, plus python tools/test-transit-chip-layout.py at three sizes in both languages with focused inspector identity checked.

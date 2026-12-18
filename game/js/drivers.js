@@ -7055,7 +7055,39 @@ const Drivers = (() => {
       return opacity>0&&opacity<1?{...b,handoffOpacity:opacity,handoffPhase:'to-live'}:b;
     });
   }
-  // Only called when the transit panel opens. Match platform coordinates,
+  // A circular relation can repeat its departure platform as its terminal.
+  // The final segment may be absent from the road-validated simulation.
+  // Use only the observed approach on that segment, never another lap.
+  const terminalApproaches=new WeakMap();
+  function liveTerminalEta(b,stop){
+    if(typeof SOFIA_BUS==='undefined'||!SofiaLive.routePaths||!SofiaLive.closedPath)return null;
+    const routes=SOFIA_BUS.filter(r=>r.mode===b.kind&&busLine(r.n)===String(b.num));
+    if(routes.length!==1)return null;
+    const stops=routes[0].s,first=stops?.[0],last=stops?.at(-1);
+    if(!first?.nodeId||stops.length<3||first.nodeId!==last.nodeId||
+       last.x!==stop.x||last.y!==stop.y)return null;
+    const paths=SofiaLive.routePaths(b);
+    if(paths.length!==1||!SofiaLive.closedPath(paths[0]))return null;
+    const path=paths[0],end=path.pts.at(-1);
+    if(Math.hypot(end[0]-stop.x,end[1]-stop.y)>.8)return null;
+    const p=SofiaLive.project(path,b.x,b.y,b.etaBearing,true,true);
+    if(!p||p.ambiguous||p.s<=path.cum.at(-2)||p.s>=path.len)return null;
+    const seconds=SofiaLive.conservativeEta(path.len-p.s,b);
+    if(!Number.isFinite(seconds))return null;
+    let crossings=terminalApproaches.get(path);
+    if(!crossings){
+      const start=path.pts.at(-2),len=path.len-path.cum.at(-2);
+      const dx=(end[0]-start[0])/len,dy=(end[1]-start[1])/len;
+      crossings=[];
+      for(const sig of signals){
+        const x=sig.x-start[0],y=sig.y-start[1],along=x*dx+y*dy;
+        if(along>0&&along<len&&Math.abs(x*dy-y*dx)<.4)crossings.push(path.cum.at(-2)+along);
+      }
+      terminalApproaches.set(path,crossings);
+    }
+    return seconds+16*crossings.filter(s=>s>p.s).length;
+  }
+  // While the transit panel is open, match platform coordinates,
   // never just the name shared by opposite directions. A return path
   // carries simulated stop events but is not evidence for a live trip.
   function roadArrivals(x,y,kind){
@@ -7086,7 +7118,7 @@ const Drivers = (() => {
     for(const b of fleet){
       if(!stop.nums.some(n=>busLine(n)===String(b.num)))continue;
       const live=b.source==='live',stale=b.source==='stale';
-      let seconds=null,nextStop=null;
+      let seconds=null,nextStop=null,terminal=false;
       if(live||stale){
         if(!b.lineKnown)continue;
         if(live&&Number.isFinite(b.etaBearing)&&!b.stopped&&Number.isFinite(b.speed)&&b.speed>0){
@@ -7094,6 +7126,10 @@ const Drivers = (() => {
           for(const r of liveRuns.get(String(b.num))||[]){
             const p=SofiaLive.project(r,b.x,b.y,b.etaBearing,true,true);
             if(p)matches.push({r,s:p.s,ambiguous:p.ambiguous});
+          }
+          if(!matches.length){
+            seconds=liveTerminalEta(b,stop);
+            terminal=Number.isFinite(seconds);
           }
           if(matches.length===1&&!matches[0].ambiguous){
             const {r,s}=matches[0],targets=r.stops.filter(st=>key(st)===key(stop));
@@ -7125,7 +7161,7 @@ const Drivers = (() => {
       }
       const old=rows.get(String(b.num));
       if(!old||seconds!==null&&(old.seconds===null||seconds<old.seconds))
-        rows.set(String(b.num),{num:b.num,seconds,live,stale,observedAt:b.observedAt,nextStop});
+        rows.set(String(b.num),{num:b.num,seconds,live,stale,observedAt:b.observedAt,nextStop,terminal});
     }
     const eta=[...rows.values()].sort((a,b)=>(a.seconds??Infinity)-(b.seconds??Infinity)).slice(0,4);
     return {stop,eta};
