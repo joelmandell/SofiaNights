@@ -351,13 +351,15 @@ function stopCoverage(markers,runs,rail=false){
 }
 
 const railPairs=railIntersections();
+const networkSources=Drivers.networkSources();
+identity.controllers=identities(networkSources.controllers,s=>[s.x,s.y,s.approaches,s.observations]);
 const classifications={};
 for(const e of graph){
   const key=[e.road.c,e.road.laneSource||'unknown',e.round?'ring':e.one?'one-way':'two-way',e.lanes].join('/');
   classifications[key]=(classifications[key]||0)+1;
 }
 return {
-  identity, classifications,
+  identity, classifications, networkSources,
   roundabouts:roundabouts(),
   projectedRailPairs:{total:railPairs.length,underground:railPairs.filter(p=>p.underground).length,matches:railPairs},
   stopCoverage:{
@@ -435,7 +437,8 @@ for(const kind of ['sedan','semi','bus','trolleybus']){
   }
   transitions[kind]=movements;
 }
-return {cell:[56,42],added:added.map(e=>e.id),removed:[...original].filter(id=>!ids.has(id)),transitions};
+const paintedSources=Drivers.networkSources().roads.filter(r=>r.geometry==='player'&&ids.has(r.id));
+return {cell:[56,42],paintedSources,added:added.map(e=>e.id),removed:[...original].filter(id=>!ids.has(id)),transitions};
 `);
 
 const results=audit();
@@ -449,6 +452,7 @@ results.sources={
     .match(/Lane and route metadata only .*?: ([0-9T:Z-]+)/)?.[1]||null,
   tramGeometryDate:null,
   turnRestrictions:'Runtime legalTurn simulation rules. No OSM restriction relations in the bundled graph.',
+  restrictionRelations:results.networkSources.restrictionRelations,
   signalTiming:'Simulated'
 };
 if(require.main===module)process.stdout.write(JSON.stringify(results, null, 2) + '\n');

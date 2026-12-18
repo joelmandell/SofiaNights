@@ -9,7 +9,7 @@ snapshot, not a phase sign-off.
 | Source | Commit | Android version | versionCode |
 |---|---|---|---|
 | main | 7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3 | 3.27.0 | 54 |
-| phase3/living-traffic | 13ca4dbdc104eb08e0b514ad52e9c08a7a27415f | 3.28.0-beta.31 | 85 |
+| phase3/living-traffic | 6463fbc256ca2c28bf56373377a56d190c3887db | 3.28.0-beta.31 | 85 |
 
 The [published Android beta](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.31)
 predates the latest traffic fixes. The version fields alone do not identify
@@ -21,17 +21,41 @@ The original 76 comprise 36 seasonal pedestrians and 40 vehicles. The other
 triangle count ranged from 1,544 to 15,360 per model.
 
 Five 480-second calendar replays at 20 simulation steps per second sampled
-contacts at 1 Hz with seeds 0, 42, 1, 8099 and 5170. There were 22 car–car and
-15 car–bus overlap samples. No bus was held on the road for a minute, but
+contacts at 1 Hz with seeds 0, 42, 1, 8099 and 5170. There were 16 car–car and
+12 car–bus overlap samples. No bus was held on the road for a minute, but
 95 tram holds lasted at least a minute. The longest lasted 97.65 seconds.
 Sampling can miss shorter contacts. These results leave clearance and queue
 recovery open.
 
-[Quality run 50224220434](https://github.com/joelmandell/SofiaNights/actions/runs/50224220434)
-passed the contract, visual and visual-city jobs on 20ada21, including the
-JavaScript contracts, inventory, game and browser tests. Only the progress
-ledger changed between that commit and 13ca4db. Later work needs separate
-verification.
+[Quality run 50232905699](https://github.com/joelmandell/SofiaNights/actions/runs/50232905699)
+passed on ccc8d72. Subsequent changes require separate verification.
+
+## Lane and signal sources, 18 December 2026
+
+Run `node tools/audit-traffic-network.js` and inspect `networkSources`.
+Each road row describes a directed edge. A single OSM way can contribute
+many edges. The 1,766 rows use 983 tagged lane totals and 783 class defaults.
+The game assigns directional lane counts as follows.
+
+| Basis | Directed edges |
+|---|---:|
+| Tagged total used on a one-way or ring | 566 |
+| Inferred split on a two-way road | 618 |
+| Other inferred allocation | 541 |
+| Reduced for clearance | 41 |
+
+Painted roads appear separately under `paintedAccess.paintedSources`.
+Their lane counts come from the game. Turn rules are simulated. The graph
+contains no OSM turn-restriction relations.
+
+The 9 December OSM signal snapshot contains 165 nodes. The game used 149
+to locate 67 controllers. Eight matched junctions too close to an existing
+controller and eight had no junction match. Inspect `signalSnapshot.suppressed`
+and `signalSnapshot.unmatched` for their IDs. Source node direction is retained
+when supplied. The game infers which approaches receive heads and where
+to place them. All timing is simulated, including the coordinated Botev pair.
+The snapshot provides no measured green intervals. Without the snapshot
+the game infers controllers from topology and reports no OSM observations.
 
 ## Central network audit, 14 December 2026
 

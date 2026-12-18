@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {graph,repeatableIds,stopCoverage,directedAccess,busRoutes}=require('./audit-traffic-network');
+const {graph,repeatableIds,stopCoverage,directedAccess,busRoutes,paintedAccess,networkSources}=require('./audit-traffic-network');
 
 // The two service ways share an OSM vertex. Their pavement must join
 // without admitting either way into the motor traffic graph.
@@ -43,3 +43,10 @@ for(const gap of busRoutes.relationContinuity.gaps){
   assert(!gap.from.some(id=>id.startsWith('osm:157725694:')),'lost Skobelev tunnel relation');
 }
 console.log('Outstanding source gaps',busRoutes.relationContinuity.gaps.length);
+assert.equal(repeatableIds.controllers,networkSources.controllers.length);
+assert(paintedAccess.paintedSources.length>0);
+for(const r of paintedAccess.paintedSources){
+  assert.equal(r.laneSource,'game');
+  assert.equal(r.totalSource,'game');
+  assert(paintedAccess.added.includes(r.id));
+}

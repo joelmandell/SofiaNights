@@ -22,6 +22,7 @@ const Drivers = (() => {
   let spawnSerial=0,desiredCars=96,nextAdmission=0,initialized=false;
   const routeStats={plans:0,expanded:0,failed:0};
   const poses=new WeakMap();
+  const unmatchedSignals=[],suppressedSignals=[];
   let signalSource={kind:'inferred',mapped:0,matched:0};
   const MAJOR = new Set(['trunk','primary','secondary','tertiary']);
   let busRoutes = null, buses = [];
@@ -165,6 +166,9 @@ const Drivers = (() => {
       }
     }
   }
+  function directionalLanes(r){
+    return Math.max(1,Math.min(4,Math.ceil((r.l||2)/((r.o||r.r)?1:2))));
+  }
   /* one pass over the streets: every way becomes an edge between the nodes
      its ends land on, with its length, its direction and its lanes */
   function build() {
@@ -190,7 +194,7 @@ const Drivers = (() => {
         const stableId=`osm:${r.i}:segment:${i}:forward`;
         const e = { id:stableId,stableId,sourceWayId:String(r.i),sourceSegment:i,direction:'forward',
                     a, b, dx: dx / len, dy: dy / len, len,
-                    lanes: Math.max(1, Math.min(4, Math.ceil((r.l || 2) / ((r.o || r.r) ? 1 : 2)))),
+                    lanes: directionalLanes(r),
                     round: !!r.r, one: !!r.o, name: r.n || '', road: r };
         // TM51 uses the inside lane along Botev and through the bend.
         // Only one freight queue fits between the tram and the kerb.
@@ -401,22 +405,34 @@ const Drivers = (() => {
             best={n,axis:approaches[0],approaches,score:approaches.length};dist=delta;
           }
         }
-        if(best){matched++;if(!matches.has(best.n))matches.set(best.n,best);}
+        if(best){
+          matched++;
+          if(!matches.has(best.n))matches.set(best.n,{...best,observations:[]});
+          // Several OSM signal heads can map to one simulated controller.
+          // Preserve source direction separately from the inferred approach.
+          matches.get(best.n).observations.push({id:point.id,x:point.x,y:point.y,
+            direction:point.direction??null,distanceTiles:dist});
+        }else unmatchedSignals.push({...point});
       }
       chosen=[...matches.values()];
       signalSource={kind:'osm',mapped:snap.nodes.length,matched,at:snap.at||null};
     }
     const feet=[];
     for(const q of chosen){
-      if(signals.some(s=>Math.hypot(s.x-q.n.x,s.y-q.n.y)<(signalSource.kind==='osm'?.42:1.8)))continue;
-      const s={x:q.n.x,y:q.n.y,source:signalSource.kind,dx:q.axis.dx,dy:q.axis.dy,offset:((q.n.x*13+q.n.y*7)%16+16)%16,heads:[]};
+      const nearby=signals.find(s=>Math.hypot(s.x-q.n.x,s.y-q.n.y)<(signalSource.kind==='osm'?.42:1.8));
+      if(nearby){
+        for(const p of q.observations||[])suppressedSignals.push({...p,junction:q.n.id,nearby:nearby.id});
+        continue;
+      }
+      const s={id:'signal:'+q.n.id,observations:q.observations||[],timingSource:'simulated',
+        x:q.n.x,y:q.n.y,source:signalSource.kind,dx:q.axis.dx,dy:q.axis.dy,offset:((q.n.x*13+q.n.y*7)%16+16)%16,heads:[]};
       // Coordinate the Botev pair in simulation. The far southbound
       // light opens after a westbound coach traverses the short link.
       // OSM supplies the junction locations only, not phase timing.
       if(s.x===7.37&&s.y===21.93)s.offset=5;
       for(const e of q.approaches){
         const halfWidth=StreetGeometry.width(e.road)/2;
-        const head={halfWidth,...signalFoot(s,e,halfWidth,feet),dx:e.dx,dy:e.dy};
+        const head={approachId:e.id,halfWidth,...signalFoot(s,e,halfWidth,feet),dx:e.dx,dy:e.dy};
         s.heads.push(head);feet.push(head);
       }
       q.n.signal=s;signals.push(s);
@@ -3797,6 +3813,27 @@ const Drivers = (() => {
       stoppedCars:fleet.filter(c=>measuredSpeed(c)<.02).length,stuckCars:stuck.length,
       maxStuck:stuck.reduce((m,c)=>Math.max(m,c.stuck||0),0),busDwell:visible.filter(b=>b.source!=='live'&&b.source!=='stale'&&b.wait>0&&busOpacity(b)>0).length,
       signalCycleSeconds:SIGNAL_CYCLE,signals:{...t},signalSource:signalSource.kind};
+  }
+  // Build detached audit rows only on request, never in the frame loop.
+  // OSM lanes are a way total. Even an exact tag does not establish a
+  // directional allocation, swept clearance or a permitted turn.
+  function networkSources(){
+    build();
+    const roads=edges.map(e=>{
+      const r=e.road,total=r.l;
+      const nominal=directionalLanes(r);
+      return {id:e.id,way:e.sourceWayId,geometry:e.custom?'player':'osm',
+        totalLanes:total??null,totalSource:e.custom?'game':r.laneSource||'unknown',
+        lanes:e.lanes,laneSource:e.custom?'game':e.lanes!==nominal?'clearance':
+          !r.o&&!r.r?'inferred-split':r.laneSource==='tag'&&total===e.lanes?'tag':'inferred'};
+    });
+    const controllers=signals.map(s=>({id:s.id,x:s.x,y:s.y,source:s.source,
+      observations:s.observations.map(p=>({...p})),timing:s.timingSource,
+      headPlacement:'inferred',approaches:s.heads.map(h=>h.approachId)}));
+    return {roads,controllers,signalSnapshot:{...signalSource,
+      unmatched:unmatchedSignals.map(p=>({...p})),suppressed:suppressedSignals.map(p=>({...p}))},
+      turnRules:'simulated',
+      restrictionRelations:false};
   }
   function identityDiagnostics(){
     if(!edges)build();
@@ -7752,7 +7789,7 @@ const Drivers = (() => {
     busReplacement,
     busesForObservations:visibleBuses,
     get visibleBuses(){return visibleBuses();},
-    diagnostics,identityDiagnostics,
+    diagnostics,identityDiagnostics,networkSources,
     nearbyVehicles,
     tramCrossingRoom,liveRoadClearance,refreshVehicleIndex:indexVehicles,
     get parkingBays(){return [...parkingByEdge.values(),...deliveryByEdge.values()];},
