@@ -10031,3 +10031,7 @@ Rounded the outside turn from way 28107587 to 53562668 for non-articulated traff
 ### 18 December 2026 — Desktop refresh 3
 
 [Published desktop ZIPs](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.31-desktop.3) at 9d885657f0e62cad9a363bc4778e5ad8f78dd141, before dfa4990. [Native jobs](https://github.com/joelmandell/SofiaNights/actions/runs/50291415751) restored saves on all four targets. Windows x64, Linux x64 and macOS arm64 passed first-person WebGL. Intel Mac verified fallback only. Reviewed runner screenshots, checked ZIP contents, source and checksums, and matched all eight GitHub digests before and after publishing. Windows unsigned, macOS ad hoc signed without notarization.
+
+### 18 December 2026 — Trolleybus 1 at Levski
+
+After dfa4990, a 50 ms replay revealed 40 overlapping samples beside the stationary queue at (51,68). Moving the stop line introduced 18 overlaps at one-second sampling and was rejected. Easing line 1 right through its bend instead removed all 40 without adding new pair groups across the same five 480-second calendar runs. 504 overlapping samples remain elsewhere in 48,000 snapshots. No car or bus off-road samples. Inspected four staged Chromium views in dist/q332/trolley.jpg. The new six-class sweep reproduced the original trailer contact at 61.83 and passed after the change, as did levski-van-clearance, levski-trolleybus and trolleybus-bend-clearance. Phase 3 remains open.

@@ -7940,6 +7940,12 @@ const Drivers = (() => {
       if(u>dock)dock=u;
     }
     let off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    // Line 1 turns beside the Levski signal queue. Ease right across
+    // the bend and return to the mapped lane before the next stop.
+    if(b.r.id==="1:shape:5rnulw"){
+      const u=Math.max(0,1-Math.abs(s-61.92)/.95);
+      off+=.15*u*u*(3-2*u);
+    }
     // Ease both directions west across Dondukov to clear the east queue.
     if(b.r.num==='9'&&Math.abs(uy)>.95&&x>53.7&&x<54.65){
       const u=Math.max(0,Math.min(1,1.65-Math.abs(y-24.62)));
