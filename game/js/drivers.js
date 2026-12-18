@@ -7501,6 +7501,20 @@ const Drivers = (() => {
           b.waitReason='junction';stop=null;
           break;
         }
+        // A Han Krum vehicle may reach its stop line after the
+        // westbound coach, or have already released the junction
+        // while its rear still sweeps the coach lane.
+        if(event.node.x===42.41&&event.node.y===68.78&&event.dx<-.95&&
+           remain>=body+.32-1e-6&&remain<=body+.32+distance&&
+           nearbyVehicles(event.node.x,event.node.y,1.1).some(({actor:c})=>{
+             if(!c.e)return false;
+             if(c.e.b===event.node)return c.e.sourceWayId==='111639651'||c.next?.sourceWayId==='111639651';
+             return c.e.sourceWayId==='111639651'&&c.e.direction==='reverse'&&c.s<.7;
+           })){
+          distance=Math.max(0,remain-body-.32);
+          b.waitReason='junction';stop=null;
+          break;
+        }
         // A turning vehicle can leave the following lane before its
         // rear clears the trolleybus nose. Retain the extra space only
         // while that vehicle owns the crossing.
