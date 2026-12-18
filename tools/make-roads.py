@@ -3,13 +3,17 @@
     python3 tools/make-roads.py [extract.osm.pbf] [out.js]
     python3 tools/make-roads.py --grades generated.js existing.js
     python3 tools/make-roads.py --roundabouts generated.js existing.js
+    python3 tools/make-roads.py --include-levski extract.osm.pbf trial.js
+    python3 tools/make-roads.py --levski-slip trial.js copy-of-existing.js
     python3 tools/make-roads.py --junctions generated.js existing.js [reviewed-node-id ...]
 
 The second form imports only verified layer and tunnel tags for matching
 way IDs and projected geometry, preserving the existing transit snapshot.
 
 The third form restores only the reviewed shared vertices along Pirotska.
-The fourth restores reviewed shared road endpoints, retaining bus geometry.
+The optional Levski trial imports one reviewed slip lane and its four
+services into a copy for traffic replay. It is not in the production map.
+The junctions mode restores reviewed shared road endpoints, retaining bus geometry.
 Node 119081321 records a crossing on an existing through link without
 changing its route segments or introducing new turn permissions.
 
@@ -114,8 +118,9 @@ class Collector(osmium.SimpleHandler):
     """One pass: nodes for the geometry, ways for the streets, relations for
     the bus lines."""
 
-    def __init__(self):
+    def __init__(self, include_levski=False):
         super().__init__()
+        self.include_levski = include_levski
         self.nodes = {}
         self.names = {}
         self.ways = {}
@@ -129,7 +134,7 @@ class Collector(osmium.SimpleHandler):
                 self.names[n.id] = name
 
     def way(self, w):
-        if w.tags.get('highway') not in KEEP:
+        if w.tags.get('highway') not in KEEP and not (self.include_levski and w.id == 16376297):
             return
         ids = [n.ref for n in w.nodes]
         if not any(i in self.nodes for i in ids):
@@ -218,7 +223,7 @@ def merge_metadata(src, dst):
     write_network(dst, roads, bus, stops, provenance)
 
 
-def merge_junctions(src, dst, endpoints=False, nodes=None):
+def merge_junctions(src, dst, endpoints=False, nodes=None, slip=False):
     """Restore reviewed road endpoints or the Pirotska rings."""
     def read(path):
         with open(path, encoding='utf-8') as fh:
@@ -231,7 +236,39 @@ def merge_junctions(src, dst, endpoints=False, nodes=None):
     before, roads, after = read(dst)
     by_id = {way['i']: way for way in fresh}
     current = {way['i']: way for way in roads}
-    if endpoints:
+    if slip:
+        link = by_id[16376297]
+        if (link['c'], link['o'], link['startNode'], link['endNode']) != (
+                'primary_link', 1, 168728843, 119079678):
+            raise ValueError('Review Levski slip road direction and endpoints')
+        for way, point in [(53562667, 0), (53562668, -1)]:
+            if current[way]['p'][0] != link['p'][point]:
+                raise ValueError('Disconnected Levski slip road')
+        if link['i'] not in current:
+            before = before.replace(f'{len(roads)} ways (', f'{len(roads)+1} ways (')
+            roads.append(link)
+        elif current[link['i']] != link:
+            raise ValueError('Review changed slip road geometry')
+        # Keep every vertex of the slip lane, including both junctions.
+        # Simplifying the relation again cuts across the central island.
+        prefix, raw = after.split('const SOFIA_BUS = ', 1)
+        data, suffix = raw.split(';\n', 1)
+        routes = json.loads(data)
+        with open(src, encoding='utf-8') as fh:
+            generated = json.JSONDecoder().raw_decode(fh.read().split('const SOFIA_BUS = ', 1)[1])[0]
+        for rid in (16928721, 16130284, 14156822, 16149001):
+            fresh_path = next(r['p'] for r in generated if r.get('relationId') == rid)
+            if link['p'][-1] not in fresh_path or not any(q in fresh_path[:fresh_path.index(link['p'][-1])] for q in link['p'][1:-1]):
+                raise ValueError('Check slip road relation membership')
+            pts = next(r['p'] for r in routes if r.get('relationId') == rid)
+            i, j = pts.index(link['p'][0]), pts.index(link['p'][-1])
+            if j != i+1 and pts[i:j+1] != link['p']:
+                raise ValueError('Review existing service geometry')
+            pts[i:j+1] = link['p']
+        data = json.dumps(routes, ensure_ascii=False, separators=(',', ':'))
+        after = prefix + 'const SOFIA_BUS = ' + data + ';\n' + suffix
+        label = '   Levski slip road (16376297): '
+    elif endpoints:
         # Source endpoints confirmed by OSM node ID. Do not join
         # nearby roads by rounded distance alone.
         reviewed = {
@@ -313,6 +350,9 @@ def merge_junctions(src, dst, endpoints=False, nodes=None):
 
 
 def main():
+    if sys.argv[1:2] == ['--levski-slip']:
+        merge_junctions(sys.argv[2], sys.argv[3], slip=True)
+        return
     if sys.argv[1:2] in (['--roundabouts'], ['--junctions']):
         endpoints = sys.argv[1] == '--junctions'
         nodes = [int(arg) for arg in sys.argv[4:]] if endpoints and len(sys.argv) > 4 else None
@@ -342,6 +382,11 @@ def main():
         with open(sys.argv[3], 'w', encoding='utf-8') as fh:
             fh.write(before + 'const SOFIA_ROADS = ' + body + ';\n' + after)
         return
+    include_levski = sys.argv[1:2] == ['--include-levski']
+    if include_levski:
+        if len(sys.argv) != 4:
+            raise SystemExit('Specify an extract and a trial destination')
+        del sys.argv[1]
     src = sys.argv[1] if len(sys.argv) > 1 else '/tmp/bg.osm.pbf'
     dst = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'game/js/roads.js')
@@ -350,7 +395,7 @@ def main():
 
     with osmium.io.Reader(src, osmium.osm.NOTHING) as reader:
         timestamp = reader.header().get('osmosis_replication_timestamp') or 'unknown'
-    col = Collector()
+    col = Collector(include_levski)
     col.apply_file(src, locations=True)
 
     # Preserve shared junction nodes when simplifying ways.

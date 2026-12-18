@@ -9776,3 +9776,10 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Adjusted the Praga return offset and three van approach stop lines. Chromium captures in dist/q206 show clearance for the staged opposing trolleybuses and the queued van. Dropped a separate semi turn change after replay regressions.
 - Local diagonal-queue-sweeps (39,528 comparisons), praga-opposing-coaches (242,406), diagonal-fork-clearance, driver-profiles and traffic passed. Five 480 s replays in dist/q37/parking206 still show 45 contact samples at 1 Hz (24 car/car, 21 car/bus, versus 26 and 20 before the parking and clearance work). No bus road waits reached a minute. Rail holds still reach 97.65 s. Phase 3 remains open.
+
+### 18 December 2026 — Levski route investigation after 7867297
+
+- Issue #11 updated at https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7828157901. Contracts passed in 50209530414 at e486e37. Later run 50210001847 still pending.
+- Identified omitted one-way primary_link 16376297 in the 9 December Bulgaria extract, joining 168728843 to 119079678. Added opt-in generator commands only. Rebuilt the trial twice with identical output and verified repeat import SHA-256 078ed377ccfd5674bacaa9e93d0f7cffa14b1982aa1dfc6d9a9304ea77f1b7c3. Default generator and shipped map remain unchanged.
+- Trial artifacts in dist/q207 include slip.patch, test-levski-slip.js, traffic-before-levski-slip.js and three inspected Chromium captures slip-0 through slip-2. Lines 5/84/94/183 traversed the curve continuously. The five 480 s replays in dist/q37/slip207 regressed to 673 sampled contacts and 43 minute-long bus holds, including 285 contacts in cell 69,48. Line 11 conflicted with 183 at 109 s on seed 42. Tram-junction and junction-exit also failed on the trial geometry. Hold map changes until safe merging, revised route fixtures, save compatibility and traffic flow are verified.
+- A separate broad stop setback at 50.16,70.78 cleared the line 7 departure but regressed to 65 sampled contacts and six minute-long bus holds (return207). Testing a narrower approach.
