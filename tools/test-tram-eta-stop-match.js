@@ -16,8 +16,9 @@
     fleet.splice(0,fleet.length,tram);
     const arrival=()=>Trams.nextAt(station.x,station.y,.01).eta[0];
     for(const dir of [-1,1]){
-      Object.assign(tram,{s:platform.s-dir*.005,dir,dwell:0,at:null,clearanceBlocked:true});
+      Object.assign(tram,{s:platform.s-dir*.005,dir,dwell:0,at:null,clearanceBlocked:true,clearanceReason:'rail-junction'});
       assert.equal(arrival().seconds,null,'blocked short of berth');
+      assert.equal(arrival().waitReason,'rail-junction');
       tram.clearanceBlocked=false;
       assert.equal(arrival().seconds,1,'approaching berth');
     }

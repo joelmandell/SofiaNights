@@ -28,6 +28,15 @@ for(const lang of ['en','bg']){
   for(const key of ['transit_sim_estimate','transit_live_estimate','transit_stale_estimate','trams_stale','trams_stale_note','transit_about','transit_eta_unavailable'])
     assert(T(key)!==key,`${lang} missing ${key}`);
   const make=vm.runInNewContext(`(${fn})`,{T});
+  for(const [waitReason,key] of [['rail-junction','rail'],['queue','queue'],['signal-window','signal'],
+      ['road-crossing','crossing'],['tram','tram'],['alighting','passengers'],['junction','junction']]){
+    const label=T('transit_wait_'+key),row={num:'12',waitReason,seconds:null};
+    const html=make(row);
+    assert(label!=='transit_wait_'+key&&html.includes(label)&&html.includes(T('transit_sim_wait'))&&html.includes(T('transit_eta_unavailable')),lang+' missing '+key);
+    for(const override of [{live:true},{stale:true},{uncertain:true},{seconds:0},{seconds:44}])
+      assert(!make({...row,...override}).includes(label),'stale wait displayed for '+key);
+  }
+  assert(!make({num:'12',seconds:null,waitReason:'<bad>'}).includes('<bad>'),'unrecognized wait reason leaked');
   const report={num:'12',live:true,reportedStop:'A <B>',seconds:null};
   const label=T('transit_reported_stop',{name:'A &lt;B&gt;'});
   assert(label.includes('A &lt;B&gt;')&&make(report).includes(label)&&

@@ -34,6 +34,7 @@ Object.assign(b,{s:1,wait:0,waitReason:null});
 const free=eta();
 assert(free.seconds>=(first.s-b.s)/b.v&&!free.live&&!free.stale);
 b.waitReason='queue';assert.equal(eta().seconds,null);
+assert.equal(eta().waitReason,'queue');
 Object.assign(b,{s:first.s,stop:0,wait:3,waitReason:'dwell'});
 assert.equal(eta().seconds,0);
 const later=b.r.stops[1],next=()=>Drivers.roadArrivals(later.x,later.y,'bus').eta[0];

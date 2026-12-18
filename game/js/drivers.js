@@ -790,6 +790,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // Keep the southbound trailer outside the turn onto the western arm.
+    if(e.sourceWayId==='953072136'&&next?.sourceWayId==='953073758')return body+.32;
     // Keep the southbound approach outside the northeast exit sweep.
     if(e.sourceWayId==='460104609'&&next?.sourceWayId==='111639651')return body+.32;
     // The angled tram body reaches past the rail centreline at these approaches.
@@ -7740,6 +7742,7 @@ const Drivers = (() => {
       const old=rows.get(String(b.num));
       if(!old||seconds!==null&&(old.seconds===null||seconds<old.seconds))
         rows.set(String(b.num),{num:b.num,seconds,upperSeconds,live,stale,stopped:live&&!!b.stopped,observedAt:b.observedAt,nextStop,terminal,
+          waitReason:!live&&!stale&&seconds===null?b.waitReason:null,
           reportedStop:live&&typeof SofiaLive!=='undefined'?SofiaLive.reportedStop?.(b):null});
     }
     const eta=[...rows.values()].sort((a,b)=>(a.seconds??Infinity)-(b.seconds??Infinity)).slice(0,4);

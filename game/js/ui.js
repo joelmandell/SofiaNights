@@ -16,7 +16,18 @@ function transitEtaRow(e) {
   const time=valid?(high>low?low+'–'+high:low)+(unit===60?' min':' s'):T('transit_eta_unavailable');
   const age=(e.live||e.stale)&&Number.isFinite(e.observedAt)?
     ' · '+T('transit_fix_age',{n:Math.max(0,Math.floor((Date.now()-e.observedAt)/1000))}):'';
-  const source = T(stopped ? 'transit_stopped_live' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
+  let wait='';
+  if(e.seconds===null&&!e.live&&!e.stale&&!e.uncertain){
+    const reason=new Map([
+      ['signal','signal'],['signal-window','signal'],['junction','junction'],
+      ['queue','queue'],['downstream','queue'],['live-traffic','queue'],['opposing-car','queue'],
+      ['rail-queue','rail'],['rail-junction','rail'],['crossing','crossing'],
+      ['pedestrian','crossing'],['road-crossing','crossing'],['tram','tram'],
+      ['rail-crossing','tram'],['alighting','passengers']
+    ]).get(e.waitReason);
+    if(reason)wait=' · '+T('transit_wait_'+reason);
+  }
+  const source = T(stopped ? 'transit_stopped_live' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : wait ? 'transit_sim_wait' : 'transit_sim_estimate')+age+wait;
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const reported=e.live&&!e.stale&&!e.uncertain&&e.reportedStop?

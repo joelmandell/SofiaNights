@@ -1211,7 +1211,8 @@ const Trams = (() => {
         // Only a known run identifies the next platform beyond this stop.
         const next=routeStops.length===1?
           knownPath.stops[knownPath.stops.indexOf(routeStops[0])+direction]:null;
-        eta.push({num:tr.num,nextStop:next&&withinService(next.s)?next.n:null,seconds:simulated,live:false,stale:false});
+        eta.push({num:tr.num,nextStop:next&&withinService(next.s)?next.n:null,seconds:simulated,live:false,stale:false,
+          waitReason:simulated===null&&tr.clearanceBlocked?tr.clearanceReason:null});
       }
     }
     eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));
