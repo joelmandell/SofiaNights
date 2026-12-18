@@ -1,0 +1,57 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {prefix,code}=require('./traffic-fixture-harness');
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),arm=g.edges.find(e=>e.sourceWayId==='672185579'&&e.direction==='forward');
+const types=['semi','van','sedan','police','hatch','taxi'];
+const n=arm.b;
+let checks=0;
+const template={...Drivers.fleet[0]};
+Drivers.fleet.splice(1);
+Drivers.buses.length=0;
+for(const a of n.incoming.filter(a=>a.lanes===2)){
+ const waiting=[];
+ for(const kind of types)for(let lane=0;lane<a.lanes;lane++){
+  const next=n.out.find(q=>q.dx*a.dx+q.dy*a.dy>.95);
+  Drivers.__releaseJunction(Drivers.fleet[0]);
+  const car=Drivers.fleet[0]={...template,junctions:new Set()};
+  Object.assign(car,{kind,e:a,next,prev:null,parking:null,chosen:true,routeEdges:[next],s:.01,
+   lane,off:g.laneOffset(a,lane,kind).off,v:.56,speed:.45,stuck:0,distance:0,queueEdge:null});
+  const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
+  while(R.g.vt<16&&!Drivers.phase(n.signal,a.dx,a.dy,R.g.vt).red)R.g.vt+=.1;
+  const side=n.incoming.find(q=>q.sourceWayId==='1315643035');
+  const cross={...template,id:'cross',kind:'taxi',e:side,s:.1,next,chosen:true,prev:null,parking:null,
+   lane:0,off:g.laneOffset(side,0,'taxi').off,v:.001,speed:.001,junctions:new Set(),routeEdges:[next]};
+  Drivers.fleet.push(cross);
+  Drivers.__indexVehicles();
+  for(let i=0;i<60;i++)Drivers.update(.05,R);
+  assert(car.e===a&&car.waitReason==='signal'&&car.s>.01,[a.sourceWayId,kind,lane,car.s,car.waitReason,car.e.sourceWayId].join(' '));
+  Drivers.__releaseJunction(cross);
+  Drivers.fleet.splice(Drivers.fleet.indexOf(cross),1);
+  Drivers.__indexVehicles();
+  waiting.push({kind,p:Drivers.place(car)});
+  for(let i=0;i<600&&car.e===a;i++){
+   R.g.vt+=.05;Drivers.update(.05,R);
+  }
+  assert(car.e.a===n&&g.legalTurn(a,car.e,kind),[kind,lane,a.sourceWayId,car.s,car.waitReason,car.e.sourceWayId,Drivers.fleet.includes(car),car.next?.sourceWayId].join(' '));
+ }
+ for(const e of n.incoming.filter(q=>q.lanes===1))for(const next of n.out){
+  if(next.b===a.a)continue;
+  for(const kind of types){
+   if(!g.legalTurn(e,next,kind))continue;
+   const off=g.laneOffset(e,0,kind).off;
+   for(let i=-60;i<=60;i++){
+    const p=Drivers.place(i<0?{kind,e,next,s:e.len+i*.01,lane:0,off}:
+     {kind,e:next,prev:e,prevOff:off,s:i*.01,lane:0,off:g.laneOffset(next,0,kind).off});
+    for(const w of waiting){
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,w.kind,w.p,.01),[a.sourceWayId,e.sourceWayId,next.sourceWayId,kind,w.kind,i].join(' '));
+     checks++;
+    }
+   }
+  }
+ }
+}
+assert(checks>10000);
+console.log('Diagonal signal queue clearance',checks);
+`)(assert);

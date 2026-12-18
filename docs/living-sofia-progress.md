@@ -9689,3 +9689,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Five contacts around (43.91,49.62) involve waiting traffic on 672185579 and 454967846. The local sweep in dist/q193/test.js reproduced a van/trailer overlap. Setbacks of 0.35 and 0.42 beyond body length passed 91,476 comparisons. The short approach continues straight upstream into 1315643034.
 - Rejected angle193, both193 and min193 after five 480 s replays each. They produced 63, 77 and 63 sampled overlaps respectively versus 56 on trailer192. Both two-sided changes introduced four bus waits of at least 60 seconds. Keep production unchanged and investigate upstream queue propagation and the crossing movement itself. No phase release.
+
+### 18 December 2026 — Conditional diagonal signal queues
+
+- At (43.91,49.62) reserve extra space when side-street traffic is within 1.5 tiles. The dynamic test reproduced the baseline van/trailer overlap at step -22. Both queues now passed 91,476 swept comparisons and released to legal exits. A hatchback rerouted through 69975256 during the test.
+- Five 480 s replays at 1 Hz (near194 vs trailer192) reduced samples from 56 to 52 (31 car/car, 21 car/bus). Seven disappeared and three new seed 1 pairs appeared near (39,62), (44,57) and (67,67). Bus travel 39662.9 tiles, 79 waits of 30 seconds, none of 60 seconds. Tram travel 20744 tiles, longest wait 97.65 s. No visual approval claimed.
+- Rejected signal194 and active194 with 71 and 59 samples. Extending trailer reservations to all cars in merge194 increased the maximum tram wait to 267.2 seconds. Nansen CI 50185652906 passed.

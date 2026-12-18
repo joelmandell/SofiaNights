@@ -4229,7 +4229,11 @@ const Drivers = (() => {
         // while a vehicle is approaching that branch.
         const branchGap=c.kind==='semi'&&e.sourceWayId==='951268078'&&e.direction==='forward'&&e.b.incoming.some(arm=>
           (byEdge.get(arm)||[]).some(q=>q.next?.sourceWayId==='1183712813'&&arm.len-q.s<1.5)) ? .32 : 0;
-        const queueGap=aksakovQueueGap(e,c.next,byEdge)||branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
+        // Keep both diagonal queues clear of approaching side-street
+        // traffic. Retain the chosen line until the signal releases it.
+        const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&
+          e.b.incoming.some(q=>q.lanes===1&&byEdge.get(q)?.some(v=>q.len-v.s<1.5)) ? .35 : 0;
+        const queueGap=diagonalGap||aksakovQueueGap(e,c.next,byEdge)||branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
           c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge));
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
