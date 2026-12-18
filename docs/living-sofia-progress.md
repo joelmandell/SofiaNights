@@ -10131,3 +10131,9 @@ Both pairs overlapped in both update orders before the fix. New test-bus-turn-cl
 After 6bacd4b, westbound coaches approaching Han Krum leave space while cross traffic approaches or clears the turn. Tested 14 arrival offsets on lines 1 and 6 across two movements. The new regression, han-krum-crossing, evlogi-collision and bus-turn-clearance passed. Reviewed dist/q421/krum422.jpg in Chromium showing the van crossing and the trolleybus resuming. [d67cf5c CI](https://github.com/joelmandell/SofiaNights/actions/runs/50342147336) passed.
 
 Five 480-second calendar replays in dist/q37/krum422 removed 18 car–bus overlap samples compared with coach420, leaving 287 physical samples in 75 groups and no new groups. Bus travel fell from 39706.5 to 39699.5 tiles. No minute-long on-road bus waits, bus–bus overlaps, tram contacts or off-road samples. Still 95 long tram waits. The separate turn from 287905046 onto 1189701283 conflicts with line 8 in seed 1 at 55 seconds. A shared setback failed the parallel approach stress test and was excluded.
+
+### 18 December 2026 — Praga passing clearance
+
+After 2a5519b, widened the minimum westbound trailer offset within the carriageway on the clipped Praga exit. Before the change the line 7 sweep conflicted at 113 sampled trolleybus positions in the inner lane. All three lanes now pass test-praga-passing including road bounds. Praga opposing coaches, lane change, three-lane crossing and bus opposing bend passed. Reviewed Chromium sequence dist/q423/praga.jpg showing the truck passing the trolleybus.
+
+Five 480-second calendar replays in dist/q37/praga424 reduced physical contact samples from 287 to 275 in 73 groups, no new groups, unchanged bus and tram travel and zero minute-long on-road bus waits. Still 95 long tram waits. Excluded an initial Levski queue rule that cleared 25 isolated turns but caused 36 minute-long bus waits and 367 contact samples in dist/q37/levski423.

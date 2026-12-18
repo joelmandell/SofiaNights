@@ -2937,7 +2937,10 @@ const Drivers = (() => {
     // Heavy vehicles on broad arterials need additional room for the
     // trailer when passing coaches on a slightly angled alignment.
     const extra=kind==='semi'&&!e.one&&!e.round&&half>=.45?LANE*.35:0;
-    const off=Math.max(-half+margin,Math.min(half-margin,center+extra));
+    // The clipped Praga exit and the opposing trolleybus shape have
+    // different centre lines. Keep long trailers outside the cab sweep.
+    const clearance=kind==='semi'&&e.sourceWayId==='298468525'&&e.direction==='reverse' ? .245:-Infinity;
+    const off=Math.max(-half+margin,Math.min(half-margin,Math.max(clearance,center+extra)));
     return {idx,off};
   }
   function angleMix(a,b,t){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}
