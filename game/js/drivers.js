@@ -3511,6 +3511,12 @@ const Drivers = (() => {
       for(const b of rows)add(b,'bus',placeBus(b));
       vehicleBuckets=next;vehicleIndex=index;
     };
+    // The provisional index lets live clearance query current simulated
+    // poses. Without any observations no callback can consult it.
+    if(typeof SofiaLive==='undefined'||SofiaLive.tracks?.size===0){
+      publish(visibleBuses());
+      return;
+    }
     const sim=buses.filter(b=>(!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&(!(b.layover>0)||b.terminalHold));
     const readLive=()=>[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
     const oldLive=typeof SofiaLive==='undefined'?[]:(SofiaLive.withClearancePaused?SofiaLive.withClearancePaused(readLive):readLive())||[];
@@ -4117,8 +4123,10 @@ const Drivers = (() => {
     if(target<=fleet.length)growthAt=0;
     desiredCars=target;
     // Large dt from background tabs/tests is split into stable substeps.
+    const measure=typeof performance!=='undefined'&&typeof performance.now==='function'&&typeof SofiaPerf!=='undefined';
     let left=Math.min(Math.max(0,dt),5),elapsed=0,total=left||1;
     while(left>1e-8){
+      const started=measure?performance.now():0;
       const step=Math.min(left,.05);left-=step;clock+=step;
       liveSweepT0=Math.max(0,Math.min(1,elapsed/total));
       liveSweepT1=Math.max(liveSweepT0,Math.min(1,(elapsed+step)/total));
@@ -4644,6 +4652,7 @@ const Drivers = (() => {
       indexVehicles();
       skewQueue.length=0;
       updateBuses(step,R);
+      if(measure)SofiaPerf.recordTrafficStep(performance.now()-started);
       elapsed+=step;
     }
     liveSweepT0=0;liveSweepT1=1;

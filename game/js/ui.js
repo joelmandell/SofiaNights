@@ -6,7 +6,7 @@
 /* Arrival times are estimates in both modes. Keep the source explicit and
    round calculations to five seconds to avoid false precision. */
 function transitEtaRow(e) {
-  const valid = !e.uncertain && Number.isFinite(e.seconds) && e.seconds >= 0;
+  const valid = !e.uncertain && !e.stale && Number.isFinite(e.seconds) && e.seconds >= 0;
   const rounded = valid ? (e.seconds === 0 ? 0 : Math.ceil(e.seconds / 5) * 5) : null;
   const time = valid ? (rounded < 60 ? rounded + ' s' : Math.ceil(rounded / 60) + ' min') : T('transit_eta_unavailable');
   const age=(e.live||e.stale)&&Number.isFinite(e.observedAt)?
@@ -17,6 +17,15 @@ function transitEtaRow(e) {
   const direction=!e.uncertain&&e.terminal?T('transit_terminal'):!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):T('transit_unknown_direction');
   const line = `${T('trams_line')} ${escape(e.num)}`;
   return `<div class="tram-stop" role="group" aria-label="${line}, ${direction}, ${source}, ${about}"><span><strong>${line}</strong> · ${direction}<small>${source}</small></span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
+}
+
+// Count only rows the nearby platform panel can actually display.
+// A missing platform differs from a platform with no approaching service.
+function arrivalCoverage(result){
+  if(!result)return null;
+  const rows=result.eta;
+  const valid=rows.filter(e=>!e.uncertain&&!e.stale&&Number.isFinite(e.seconds)&&e.seconds>=0);
+  return {available:valid.length,live:valid.filter(e=>e.live).length,total:rows.length};
 }
 
 function trafficSummary(snapshot){
@@ -1302,7 +1311,17 @@ const UI = {
     try { sample=Drivers.trafficDiagnostics(Trams.list()); } catch (_) {}
     const {cars,road,transit}=sample||{};
     const fixes=typeof SofiaLive!=='undefined'&&SofiaLive.matchDiagnostics?.();
+    const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
+      this.r.screenToWorld(this.r.w/2,this.r.h/2));
+    const arrivals=['tram','bus','trolleybus'].map(kind=>{
+      const result=kind==='tram'?Trams.nextAt(focus.x,focus.y,60):Drivers.roadArrivals(focus.x,focus.y,kind);
+      const counts=arrivalCoverage(result);
+      return [T('diag_eta',{mode:T('transit_'+kind)}),counts?[counts.available,counts.live,counts.total].join(' / '):'—'];
+    });
+    const steps=d.performance?.trafficStepMs;
     const trafficRows=[
+      [T('diag_traffic_step'),steps?.samples?[steps.p50,steps.p95,steps.samples].join(' / '):'—'],
+      ...arrivals,
       ...(fixes?[
         [T('diag_fix_status'),[fixes.matched,fixes.initial,fixes.local].join(' / ')],
         [T('diag_fix_hold'),[fixes.ambiguous,fixes.journeyChanged,fixes.unmatched].join(' / ')],

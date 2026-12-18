@@ -52,6 +52,21 @@ async def main():
     }""",timeout=60000)).json_value()
     for lang in ['en','bg']:
      report[lang]=await pg.evaluate("""(lang)=>{LANG=lang;__sn.UI.openDiag();let want=lang==='bg'?'Симулирани автобуси на спирка':'Simulated buses dwelling at stops';let label=[...document.querySelectorAll('.modal b')].find(x=>x.textContent===want);if(!label)throw Error('source label absent');label.scrollIntoView({block:'center'});return {label:label.textContent,value:label.nextElementSibling?.textContent};}""",lang)
+     report[lang]['timing']=await pg.evaluate("""()=>{
+       const labels=Array.from(document.querySelectorAll('.modal b'));
+       const value=name=>labels.find(el=>el.textContent===name)?.nextElementSibling?.textContent;
+       const timing=value(T('diag_traffic_step'));
+       if(!timing||timing==='—')throw Error('missing road timing');
+       for(const kind of ['tram','bus','trolleybus']){
+         const row=value(T('diag_eta',{mode:T('transit_'+kind)}));
+         if(!row||row==='—'||row.split(' / ').length!==3)throw Error('missing nearby estimates '+kind);
+       }
+       labels.find(el=>el.textContent===T('diag_traffic_step')).scrollIntoView({block:'center'});
+       return timing;
+     }""")
+     await pg.screenshot(path=str(out/('timing-'+lang+'.png')))
+     await pg.evaluate("""()=>{const want=LANG==='bg'?'Симулирани автобуси на спирка':'Simulated buses dwelling at stops';
+       Array.from(document.querySelectorAll('.modal b')).find(el=>el.textContent===want).scrollIntoView({block:'center'});}""")
      await pg.wait_for_timeout(300);await pg.screenshot(path=str(out/('diag-'+lang+'.png')));await pg.evaluate("()=>{document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;}")
     report['diag']=await pg.evaluate('({fault:Sofia3D.diag.fault,running:Sofia3D.running})');assert not report['errors'] and not report['diag']['fault'];await ctx.close()
    finally:await browser.close()

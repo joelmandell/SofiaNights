@@ -53,7 +53,7 @@ const SofiaPerf=(()=>{
       }
     };
   }
-  const modes=new Map();
+  const modes=new Map(),trafficStep=series();
   function get(mode){
     if(!modes.has(mode))modes.set(mode,{interval:series(),cpu:series(),last:null,frames:0,details:{}});
     return modes.get(mode);
@@ -64,7 +64,7 @@ const SofiaPerf=(()=>{
     m.last=at;m.cpu.add(cpu);m.frames++;m.details=details;
   }
   function pause(mode){get(mode).last=null;}
-  function reset(){modes.clear();}
+  function reset(){modes.clear();trafficStep.clear();}
   function report(){
     const out={};
     for(const [k,v] of modes){
@@ -72,9 +72,9 @@ const SofiaPerf=(()=>{
       out[k]={frames:v.frames,intervalMs:interval,cpuMs:cpu,fps:interval.mean>0?Math.round(1000/interval.mean*10)/10:null,...v.details};
     }
     const mem=typeof performance!=='undefined'&&performance.memory;
-    return {modes:out,heapBytes:mem&&Number.isFinite(mem.usedJSHeapSize)?mem.usedJSHeapSize:null};
+    return {modes:out,trafficStepMs:trafficStep.summary(),heapBytes:mem&&Number.isFinite(mem.usedJSHeapSize)?mem.usedJSHeapSize:null};
   }
-  return {record,pause,reset,report,series};
+  return {record,pause,reset,report,series,recordTrafficStep:trafficStep.add};
 })();
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
