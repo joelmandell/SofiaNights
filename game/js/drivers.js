@@ -8037,6 +8037,11 @@ const Drivers = (() => {
       if(u>dock)dock=u;
     }
     let off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    // Carry the coach in the outer Pencho lane beside the narrowing median.
+    if(ux>.65&&uy>.65&&Math.abs(x-4.48)<.64&&Math.abs(y-91.05)<.64){
+      const u=Math.max(0,1-Math.hypot(x-4.48,y-91.05)/.64);
+      off+=.035*u*u*(3-2*u);
+    }
     // Line 1 turns beside the Levski signal queue. Ease right across
     // the bend and return to the mapped lane before the next stop.
     if(b.r.id==="1:shape:5rnulw"){
