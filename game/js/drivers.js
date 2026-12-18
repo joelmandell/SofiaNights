@@ -790,6 +790,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // Keep the southbound approach outside the northeast exit sweep.
+    if(e.sourceWayId==='460104609'&&next?.sourceWayId==='111639651')return body+.32;
     // The angled tram body reaches past the rail centreline at these approaches.
     if(e.sourceWayId==='630209977'&&next?.sourceWayId==='904431778')return body+.22;
     if(e.sourceWayId==='672925846'&&next?.sourceWayId==='288281161')return body+.12;
@@ -947,6 +949,8 @@ const Drivers = (() => {
     // approach faces TM51 and the western one a wide trailer turn.
     if(e.sourceWayId==='1198097539'&&e.direction==='reverse')return body+.66;
     if(e.sourceWayId==='1198097541'&&e.direction==='forward')return body+.48;
+    // The returning trolleybus crosses the eastbound trailer nose.
+    if(e.sourceWayId==='672412385'&&next?.sourceWayId==='33851628')return body+.46;
     // Keep the side of trolleybus 9 and the nose of line 11 clear
     // of the Patriarch Evtimiy and Oborishte queues respectively.
     if(e.sourceWayId==='672412404'||e.sourceWayId==='682251439')return body+.30;
@@ -1044,7 +1048,7 @@ const Drivers = (() => {
     // At Praga the diagonal exit crosses the eastern waiting lanes.
     // The short northern link also needs clearance from turning buses.
     if(e.sourceWayId==='608968959')return body+1.06;
-    if(e.sourceWayId==='672354312'&&e.sourceSegment===1)return Math.min(e.len-.05,body+.36);
+    if(e.sourceWayId==='672354312'&&e.sourceSegment===1)return Math.min(e.len-.03,body+.45);
     // The displaced outer lane crosses the waiting coach before the rail.
     if(e.railOffset&&e.len>1&&e.b.junction)return body+.44;
     if(dunavEntry(e,next))return body+.32;
@@ -4974,7 +4978,10 @@ const Drivers = (() => {
             remain<1.1&&rearBlocksTurn(c,pose,advance,byEdge.get(c.next)||[]))){
           advance=0;c.waitReason='queue';c.braking=true;
         }
-        const beforeTrain=advance,trainSafe=tramClearance(c.kind,pose,advance,R,d=>place({...c,s:Math.min(e.len,c.s+d)}));
+        // The rear cab swings back towards the queue on these bends.
+        // Leave lateral clearance before the tram starts to straighten.
+        const cabMargin=e.sourceWayId==='856362907'||e.sourceWayId==='658247782' ? .10 : .06;
+        const beforeTrain=advance,trainSafe=tramClearance(c.kind,pose,advance,R,d=>place({...c,s:Math.min(e.len,c.s+d)}),cabMargin);
         if(trainSafe<advance){advance=trainSafe;c.waitReason='tram';c.braking=true;}
         const liveSafe=liveRoadClearance(c.kind,pose,advance,d=>place({...c,s:Math.min(e.len,c.s+d)}),c);
         if(liveSafe<advance){advance=liveSafe;c.waitReason='live-traffic';c.braking=true;}
@@ -6077,6 +6084,12 @@ const Drivers = (() => {
     // across the opposing queue before it aligns with the outbound lane.
     for(const e of events)if(e.sig&&e.node.x===41.27&&e.node.y===83.53&&(e.dx<-.9||e.dy>.9))
       e.setback=Math.max(e.setback||0,.30);
+    // Route 9 shares the inside of a trailer turn before the first
+    // signal and the lane taper at the second. Leave its tail clear.
+    for(const e of events)if(e.sig){
+      if(e.node.x===30.86&&e.node.y===78.26&&e.dx>.9)e.setback=Math.max(e.setback||0,.42);
+      if(e.node.x===32.06&&e.node.y===67.51&&e.dy<-.95)e.setback=Math.max(e.setback||0,.59);
+    }
     // Keep the westbound trolleybus nose outside the swept trailer
     // corners across all three Praga through lanes.
     for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx<-.9)
@@ -7162,10 +7175,10 @@ const Drivers = (() => {
     return distance;
   }
 
-  function tramClearance(kind,current,distance,R,poseAt){
+  function tramClearance(kind,current,distance,R,poseAt,margin=.06){
     if(current.underground||!R?.networkTrams?.length||distance<=0)return distance;
     const B=VehicleGeometry.size(kind),T=VehicleGeometry.size('tram');
-    const reach=Math.hypot(B.l,B.w)+Math.hypot(T.l,T.w)+distance+.08;
+    const reach=Math.hypot(B.l,B.w)+Math.hypot(T.l,T.w)+distance+margin+.02;
     for(const tram of R.networkTrams){
       if(!Number.isFinite(tram.x)||!Number.isFinite(tram.y)||!Number.isFinite(tram.dx)||!Number.isFinite(tram.dy))continue;
       if((tram.x-current.x)**2+(tram.y-current.y)**2>reach*reach)continue;
@@ -7174,7 +7187,7 @@ const Drivers = (() => {
       for(let i=0;i<=n;i++){
         const travelled=distance*i/n,phase=liveSweepT0+(liveSweepT1-liveSweepT0)*(distance>1e-8?travelled/distance:0),pose=i===0?current:poseAt(travelled);
         const moving={x:from.x+(tp.x-from.x)*phase,y:from.y+(tp.y-from.y)*phase,ang:(from.ang??tp.ang)+delta*phase};
-        if(vehicleFootprintsOverlap(kind,pose,'tram',moving,.06))return Math.min(distance,Math.max(0,distance*(i-1)/n));
+        if(vehicleFootprintsOverlap(kind,pose,'tram',moving,margin))return Math.min(distance,Math.max(0,distance*(i-1)/n));
       }
     }
     return distance;

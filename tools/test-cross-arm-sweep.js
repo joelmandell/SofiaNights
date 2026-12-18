@@ -5,6 +5,7 @@ Drivers.update(.001,null);
 const g=Drivers.__roundTest();
 // Waiting approach, exit, competing approach and optional separate exit.
 const movements=[
+  [460104609,111639651,111639651,460109464],
   [255060358,454580589,287251039],
   [157740286,934550597,255966285],
   [404864480,672141057,951273879],
