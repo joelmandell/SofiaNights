@@ -120,7 +120,18 @@ const UI = {
     const wx = $('#weather-chip');
     if (wx) wx.addEventListener('click', () => { SFX.click(); this.openWeather(); });
     const tc = $('#tram-chip');
-    if (tc) tc.addEventListener('click', () => { SFX.click(); this.openTrams(); });
+    if (tc) {
+      tc.addEventListener('click', () => { SFX.click(); this.openTrams(); });
+      // Only resolve nearby services while someone is inspecting the
+      // control. Touch opens the full platform panel directly.
+      const inspect=()=>{
+        this.inspectTransit=tc.matches(':hover,:focus');
+        this.transitHint=null;
+        this.refreshLiveTrams();
+      };
+      for(const event of ['focus','blur','pointerenter','pointerleave'])
+        tc.addEventListener(event,inspect);
+    }
     $('#btn-zoom-in').textContent = '+';
     $('#btn-zoom-out').textContent = '−';
     $('#btn-center').innerHTML = I.target;
@@ -175,8 +186,30 @@ const UI = {
       ', '+T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):'';
     const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
     if(chip.innerHTML!==html)chip.innerHTML=html;
-    chip.title=modes+age;
+    const nearby=this?.inspectTransit&&count?this.nearbyTransitHint(st.source):'';
+    chip.title=modes+age+(nearby?'\n'+nearby:'');
     chip.setAttribute('aria-label',label+' '+count+', '+chip.title+(st.held?', '+T('transit_held_note',{n:st.held}):''));
+  },
+
+  nearbyTransitHint(source) {
+    const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
+      this.r.screenToWorld(this.r.w/2,this.r.h/2));
+    const key=[LANG,source,Math.floor(focus.x*4),Math.floor(focus.y*4)].join('|');
+    const now=Date.now();
+    if(this.transitHint?.key===key&&now<this.transitHint.due)return this.transitHint.text;
+    const rows=[];
+    for(const mode of ['tram','bus','trolleybus']){
+      const result=mode==='tram'?Trams.nextAt(focus.x,focus.y,60):Drivers.roadArrivals(focus.x,focus.y,mode);
+      if(!result?.eta.length)continue;
+      // Use the panel's own source, direction, age and uncertainty labels.
+      const template=document.createElement('template');
+      template.innerHTML=transitEtaRow(result.eta[0]);
+      const label=template.content.firstElementChild.getAttribute('aria-label');
+      rows.push(T('transit_'+mode)+' · '+result.stop.n+' · '+label);
+    }
+    const text=rows.join('\n');
+    this.transitHint={key,due:now+1000,text};
+    return text;
   },
 
   openCitizenActivity() {

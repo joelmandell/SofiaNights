@@ -10175,3 +10175,9 @@ The passenger panel now names the occupied rail section on simulated holds, incl
 After cfce1e0, check bus trajectories between mapped signal nodes before admitting cars to the Tsankov median. Test-tsankov-bus-approach passed 70 clearance and resumption cases on lines 72 and 204. The regression checks the planner excludes trailers from the disconnected continuation. The other Tsankov tests, Gurko crossing and Evlogi collision passed. Reviewed dist/q437/view.jpg in Chromium showing the sedan waiting for bus 72 and both proceeding.
 
 All five 480 s replays in dist/q37/coach437 matched the prior 256 physical samples in 71 groups, unchanged aggregate travel, zero minute-long on-road bus waits and 95 long tram waits. The separate seed 1 stress case with the 8.2-tile departure in coach438 eliminated the five bus 72 samples from gurko435, leaving 59. Production dispatch unchanged. [93c857f CI](https://github.com/joelmandell/SofiaNights/actions/runs/50352252606) passed.
+
+### 18 December 2026 — Transit chip arrival details
+
+After 6ba6857, hovering or focusing the fleet chip exposes the first available arrival per mode in its title and accessible label, reusing the panel's stop, line, uncertainty, source and age formatting. Touch opens the full platform panel. Nearby lookups run only during inspection with a one-second cache. The first mobile run exposed focus without focus-visible after touch. Corrected the event handling and reran both languages.
+
+Node test-transit-chip-count and test-transit-eta-ui passed. Chromium test-transit-chip-layout.py passed 12 layout combinations at 320, 430 and 900 pixels and compared focused labels to the panel. Test-transit-chip-visual.py passed simulated, mixed, stale, fallback, restored and cancellation fixtures. Reviewed dist/q437/layout.jpg and live.jpg. These are local fixtures, without provider arrival accuracy or device performance evidence.

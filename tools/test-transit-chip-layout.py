@@ -28,7 +28,17 @@ async def main():
        if w==900 and lang=='bg' and safe==24:await pg.screenshot(path=str(out/'layout-900-bg.png'))
        assert not state['conflicts'],state
        assert all(x['l']>=0 and x['r']<=w and x['hit']==x['id'] for x in state['boxes']),state
-      await pg.evaluate('()=>__sn.UI.openTrams()')
+      # The chip uses the same localized arrival labels as the touch panel.
+      hint=await pg.evaluate("""()=>{
+        const chip=document.getElementById('tram-chip');
+        chip.focus();
+        UI.refreshLiveTrams();
+        const title=chip.title,aria=chip.getAttribute('aria-label');
+        UI.openTrams();
+        const labels=[...document.querySelectorAll('.transit-platform .tram-stop:first-of-type')].map(e=>e.getAttribute('aria-label'));
+        return {title,aria,labels};
+      }""")
+      assert hint['labels'] and all(label in hint['title'] and label in hint['aria'] for label in hint['labels']),hint
       toggle=pg.locator('.traffic-toggle')
       assert await toggle.get_attribute('aria-pressed')=='false'
       await toggle.click()
