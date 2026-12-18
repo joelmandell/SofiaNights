@@ -137,3 +137,29 @@ assert(!Drivers.__junctionHeld(c,e.b)&&!Drivers.__junctionHeld(c,link.b));
 Drivers.__tickOfflineBus(.05,scene);
 assert.equal(approach(),null,"removed actor retained a rail gap");
 `)(assert);
+// Route 94 starts clear of the trailer sweep but crosses it as it
+// departs. Neither signal-link endpoint owns the terminal reservation.
+new Function('assert',prefix+code.replace('__busRoutes:', '__shortRoom:shortLinkRoom,__busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.length=Drivers.fleet.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:524238720:segment:0:reverse');
+const link=e.b.out.find(q=>q.sourceWayId==='1510873262'),exit=link.b.out[0];
+const kind='semi',body=VehicleGeometry.size(kind).l,remain=g.entryStopLine(e,link,body);
+const c={kind,id:'lead',e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
+ s:e.len-remain,v:.65,speed:0,distance:0,stuck:13,junctions:new Set()};
+const r=Drivers.__busRoutes().find(r=>r.id==='94:shape:2yp6hu');
+const b={r,kind:r.kind,s:0,dir:1,bay:0,distance:0};
+const m=Drivers.__vehicleMovement({...c,e:link,next:exit,prev:e,prevOff:c.off,
+ off:g.laneOffset(link,0,kind).off,s:0},link.b);
+const hits=s=>m.terminalSweep.some(q=>VehicleGeometry.vehicleFootprintsOverlap(kind,q,b.kind,Drivers.placeBus({...b,s}),.02));
+assert(!hits(0)&&hits(.3),'coach departure no longer crosses the turn');
+const terminal=g.edges.find(a=>a.b.x===50.97&&a.b.y===70.1).b;
+const room=()=>Drivers.__shortRoom(c,remain,body,274.1,{networkTrams:[],nearPeds:()=>[]},Infinity,.05);
+assert(Drivers.phase(link.b.signal,link.dx,link.dy,274.1).green);
+assert(Drivers.__claimJunction(b,terminal,1));
+assert(room()<1e-6,'entered across coach departure');
+assert(!Drivers.__junctionHeld(c,e.b)&&!Drivers.__junctionHeld(c,link.b));
+Drivers.__releaseJunction(b);
+assert(room()>0.01,'clear green still blocked');
+assert(Drivers.__junctionHeld(c,e.b)&&Drivers.__junctionHeld(c,link.b));
+`)(assert);
