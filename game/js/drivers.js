@@ -8294,8 +8294,11 @@ const Drivers = (() => {
     }
     // Keep northbound line 9 in the outer lane as the mapped route
     // drifts toward oncoming traffic on the straight north of Simeon.
-    if(b.r.num==='9'&&uy<-.98&&Math.abs(x-51.75)<.45){
-      const u=Math.max(0,Math.min(1,(1.55-Math.abs(y-6.82))/.85));
+    if(b.r.num==='9'&&uy<-.98&&Math.abs(x-51.75)<1){
+      // At the northern boundary the shape converges on the centre
+      // line again. Keep passing clearance through the clipped exit.
+      const north=b.r.id==='9:shape:e9pyb8'?(3.75-y)/.9:0;
+      const u=Math.max(0,Math.min(1,Math.max(north,(1.55-Math.abs(y-6.82))/.85)));
       off+=u*u*(3-2*u)*Math.max(0,.19-off);
     }
     // Ease both directions west across Dondukov to clear the east queue.

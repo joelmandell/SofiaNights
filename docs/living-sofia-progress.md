@@ -10220,3 +10220,9 @@ After 57ff9e8 ([quality checks passed](https://github.com/joelmandell/SofiaNight
 Passed cross-arm-sweep, rakovski-passing, rakovski-trailer-clearance, rakovski-trolleybus-clearance, short-fork-clearance, rakovski-simeon, rakovski-queue, trolleybus-trailer-queue, skewed-turn-queue and bus-rail-lane. Rejected unconditional northbound staging (starter regressions) and trial 466 (undefined signal at an unsignalized merge). The separate merge check passed seed 8099 in both layouts.
 
 Final dense467 and skew467 each ran 480 s at 50 ms intervals for seeds 0,1,42,5170,8099. Dense overlap samples fell from 664 to 497 and starter from 236 to 225. No new starter groups. Two new single-sample dense contacts in seed 1 at (33,58) and (32,67) remain to investigate. Minute-long waits unchanged at 4 bus and 98 tram dense, 0 bus and 95 tram starter. Phase 3 remains open.
+
+### 18 December 2026 — northern line 9 passing clearance
+
+Held the northbound lane through the clipped exit beside OSM 672093818. The new line9-north sweep, rakovski-passing and bus-edge-return passed. Reviewed four WebGL browser frames in dist/q468/north-0.png through north-3.png with a staged trailer and trolleybus approaching, pulling toward the curb and passing side by side. Both bodies stayed on the asphalt with visible separation.
+
+Against 3533ec2, dense468 and skew468 each completed five 480-second calendar replays sampled every 50 ms. Dense physical overlap samples fell from 497 to 483 (81 to 80 groups), starter stayed at 225 (65 groups). No new contact groups, changes in minute-long holds or aggregate transit travel at replay precision. Dense still has four minute-long road holds and 98 long rail holds. Starter still has 95 long rail holds. Phase 3 remains open.
