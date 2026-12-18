@@ -113,6 +113,18 @@ assert(!parseRows([service(2)]).rows.length,'invalid direction accepted');
 for(const relation of [3,7]){
   assert(parseRows([coach,service(2,relation)]).rows.length===1,'invalid direction cancelled service');
   assert(parseRows([coach,service(0,relation,'20261212',0)]).rows.length===1,'invalid timestamp cancelled service');
+  // Exact numeric values with incompatible protobuf wire types are still corrupt.
+  const doubleTime=new Uint8Array(8);
+  new DataView(doubleTime.buffer).setFloat64(0,ts,true);
+  for(const [rel,dir,time] of [
+    [fl(4,relation),v(6,0),v(4,ts)],
+    [v(4,relation),fl(6,0),v(4,ts)],
+    [v(4,relation),v(6,0),bytes(33,doubleTime)]
+  ]){
+    const malformed=b(2,bytes(s(1,'notice'),b(3,bytes(b(1,bytes(s(1,'run'),rel,dir)),time))));
+    const frame=parseRows([coach,malformed]);
+    assert(frame.rows.length===1&&!frame.cancellations.size,'wrong wire type cancelled service');
+  }
   const cancel=service(0,relation);
   for(const rows of [[cancel,coach,sibling],[coach,sibling,cancel]]){
     const frame=parseRows(rows);

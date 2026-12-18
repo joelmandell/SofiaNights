@@ -10280,3 +10280,6 @@ Phase 3 remains open. Rejected northbound signal changes 487 and 488 despite pas
 
 ### 18 December 2026 — Ambiguous live positions
 Reproduced wire-order dependent latitude in test-live.js. Reject repeated position, bearing, speed, stop status, stop ID and deletion fields while retaining independent vehicles. Both orders tested for each field. All 22 tools/test-live*.js suites passed (dist/q489). Phase 3 traffic clearance and long waits remain open.
+
+### 18 December 2026 — Cancellation wire types
+A malformed GTFS notice could retire a valid coach when a floating-point value decoded to the same number as a cancellation enum, direction or timestamp. Reproduced before fixing. Require integer wire encoding for these fields and preserve double coordinates. Both cancellation types passed the new tests, all 22 live JS suites passed, and the controlled browser handoff completed. Reviewed captures in dist/live-handoff-visual (contact sheet dist/q490/views.jpg). Static captures cannot prove flicker-free playback.

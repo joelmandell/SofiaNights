@@ -64,11 +64,16 @@ const PB = (() => {
         val = dv.getFloat32(0, true);
         i += 4;
       } else { throw Error('unsupported wire type'); }
-      (out[field] || (out[field] = [])).push(val);
+      // Fixed-width floats can have the same JS value as an enum or clock.
+      // Keep that distinction for singular integer fields.
+      const values=out[field]||(out[field]=[]);
+      if(wt===1||wt===5)values.floating=true;
+      values.push(val);
     }
     return out;
   }
   const num = (m, f) => (m && m[f] && typeof m[f][0] === 'number' ? m[f][0] : null);
+  const integer=(m,f)=>m?.[f]?.floating?null:num(m,f);
   const str = (m, f) => {
     const v = m && m[f] && m[f][0];
     if(v==null)return null;
@@ -78,7 +83,7 @@ const PB = (() => {
     try { return decodeURIComponent(escape(s)); } catch (e) { throw Error('invalid UTF-8'); }
   };
   const msg = (m, f) => m?.[f] ? decode(m[f][0]) : null;
-  return { decode, num, str, msg };
+  return { decode, num, integer, str, msg };
 })();
 
 /* One network adapter for all surface transit. Raw observations are kept
@@ -147,7 +152,7 @@ const SofiaLive = {
   },
   // GTFS TripDescriptor. Direction zero is a value, not missing data.
   journey(trip){
-    const direction=PB.num(trip,6);
+    const direction=PB.integer(trip,6);
     return {tripId:PB.str(trip,1),routeId:PB.str(trip,5),startDate:PB.str(trip,3),
       startTime:PB.str(trip,2),directionId:direction===0||direction===1?direction:null};
   },
@@ -182,18 +187,18 @@ const SofiaLive = {
     if(!version)throw Error('missing GTFS header');
     if(version!=='2.0'&&version!=='1.0')throw Error('unsupported GTFS version');
     if(feed[1].length!==1||header[2]?.length>1||header[3]?.length>1)throw Error('ambiguous GTFS header');
-    const stamp=PB.num(header,3);
+    const stamp=PB.integer(header,3);
     if(header[3]&&(!Number.isSafeInteger(stamp)||stamp<=0))throw Error('invalid feed timestamp');
     const feedAt=(stamp||0)*1000;
     if(feedAt&&(now-feedAt>this.MAX_AGE||feedAt-now>30000))throw Error('stale or future feed');
-    if(header[2]&&PB.num(header,2)!==0)throw Error('differential or unknown snapshot unsupported');
+    if(header[2]&&PB.integer(header,2)!==0)throw Error('differential or unknown snapshot unsupported');
     const rows=[],seen=new Map(),cancellations=new Map();
     const entities=new Map(),ambiguous=new Set();
     const validId=id=>id==null||id.trim().length>0&&!/[\x00-\x1f\x7f]/.test(id);
     let missingTimes=0;
     for(const raw of feed[2]||[]){
       const ent=PB.decode(raw),veh=PB.msg(ent,4);
-      if(ent[2]&&(ent[2].length!==1||PB.num(ent,2)!==0))continue;
+      if(ent[2]&&(ent[2].length!==1||PB.integer(ent,2)!==0))continue;
       if(ent[1]?.length>1||ent[3]?.length>1||ent[4]?.length>1||ent[3]&&ent[4])continue;
       const update=veh?null:PB.msg(ent,3),payload=veh||update;
       if(payload?.[1]?.length>1||veh?.[5]?.length>1||update?.[4]?.length>1)continue;
@@ -202,15 +207,16 @@ const SofiaLive = {
       // An invalid direction must not become a wildcard cancellation.
       // Reject repeated identity fields rather than choosing a wire order.
       if([1,2,3,4,5,6].some(f=>trip[f]?.length>1)||
-         trip[6]&&![0,1].includes(PB.num(trip,6)))continue;
+         trip[6]&&![0,1].includes(PB.integer(trip,6)))continue;
       const journey=this.journey(trip),{tripId,routeId}=journey;
       if(!validId(tripId)||!validId(routeId))continue;
-      const relation=PB.num(trip,4);
+      const relation=PB.integer(trip,4);
+      if(trip[4]&&relation==null)continue;
       if(relation===3||relation===7){
         // A cancellation can omit position and route. Require a trip and
         // source time so a delayed message cannot retire a newer fix.
         const hasTime=veh?.[5]||update?.[4];
-        const at=hasTime?(PB.num(veh,5)??PB.num(update,4))*1000:feedAt;
+        const at=hasTime?(PB.integer(veh,5)??PB.integer(update,4))*1000:feedAt;
         if(!Number.isSafeInteger(at)||at<=0)continue;
         if(tripId&&at&&now-at<=this.MAX_AGE&&at-now<=30000){
           if(!cancellations.has(tripId))cancellations.set(tripId,[]);
@@ -227,7 +233,7 @@ const SofiaLive = {
          pos?.[2]?.length>1||pos?.[3]?.length>1||pos?.[5]?.length>1)continue;
       if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat<42.4||lat>43||lon<22.9||lon>23.8)continue;
       // A publication or receipt timestamp cannot date a vehicle fix.
-      const at=PB.num(veh,5)*1000;
+      const at=PB.integer(veh,5)*1000;
       if(!Number.isSafeInteger(at)||at<=0){missingTimes++;continue;}
       if(now-at>this.MAX_AGE||at-now>30000)continue;
       const desc=PB.msg(veh,8);
@@ -255,8 +261,8 @@ const SofiaLive = {
       const fix={...mode,id:key,...journey,x:t.x,y:t.y,lat,lon,observedAt:at,
         bearing:Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing:null,
         speed,
-        atPlatform:PB.num(veh,4)===1,
-        stopped:PB.num(veh,4)===1||(speed!=null&&speed<.6),
+        atPlatform:PB.integer(veh,4)===1,
+        stopped:PB.integer(veh,4)===1||(speed!=null&&speed<.6),
         at:PB.str(veh,7),name:route?route.name:'',color:route?route.color:mode.kind==='trolleybus'?'#3275aa':mode.kind==='tram'?'#F7941D':'#2f7a4f',source:'live'};
       // A newer fix supersedes an older tie. Equal timestamps with
       // incompatible observations cannot be ordered by wire position.
