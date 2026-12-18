@@ -10272,3 +10272,8 @@ Isolated cross483 and dense483 versus west479 and dense479, five 480 s seeds per
 Cross486/dense486 versus cross483/dense483, 480 s for each of five seeds per layout sampled every 50 ms, retained 204/443 road overlap samples, zero tram contacts, 95/98 minute-long tram waits, 0/4 minute-long bus holds and identical transit distances at report precision. This is a timing regression covered by the focused test.
 
 Withheld northbound shared signal and Levski fixed stop-line experiments. Cross482 cleared the eastbound conflict but increased starter overlap samples to 237. Cross485 exposed a van waiting on the reverse 15067574 approach inside the trolleybus path and increased starter samples to 305. A future change needs to address the westbound holding position too. No phase signoff.
+
+### 18 December 2026 — Desktop refresh 4
+Published [four ZIPs and checksums](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.31-desktop.4) from f38f384. [Quality](https://github.com/joelmandell/SofiaNights/actions/runs/50401855469) and [desktop builds](https://github.com/joelmandell/SofiaNights/actions/runs/50403186198) passed. Reviewed seven desktop captures. Intel Mac verified fallback only, Windows/Linux x64 and Apple silicon verified first-person WebGL. Checked all ZIP checksums and all eight published digests.
+
+Phase 3 remains open. Rejected northbound signal changes 487 and 488 despite passing staged sweeps and visible van clearance in 487. Five 480-second replays per layout increased starter overlap samples from 204 to 270 and 290, dense from 443 to 462 and 479. Revisit downstream reservations and long rail holds.
