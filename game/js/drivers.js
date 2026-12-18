@@ -2734,6 +2734,8 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // Keep the inner eastbound queue clear of the westbound trailer swing.
+    if(e.sourceWayId==='609935109'&&idx===0)return {idx,off:.01};
     // Reserve the outer strip for westbound trolleybuses at Nansen.
     if(e.sourceWayId==='672412400')return {idx,off:(idx-1.5)*LANE-.12};
     // Keep northbound bodies clear of southbound trolleybus 9 at the signal.
@@ -4495,7 +4497,12 @@ const Drivers = (() => {
             }else if(arm==='258888366'||arm==='546579783'&&actor.s<.85)westbound=true;
           }
         }
-        const stopLine=westbound?body+.65:outerLine?body+queueGap:entryStopLine(e,c.next,body);
+        // Protect the trailer turning across the north approach until its rear clears.
+        const medianTurn=e.sourceWayId==='56806552'&&c.next?.sourceWayId==='609935111'&&c.kind==='semi'&&
+          remain>=body+.18-1e-6&&nearbyVehicles(e.b.x,e.b.y,1.3,false).some(q=>
+            q.kind==='semi'&&(q.actor.e?.sourceWayId==='17364799'&&q.actor.next===c.next||
+            q.actor.e===c.next&&q.actor.prev?.sourceWayId==='17364799'&&q.actor.s<.7));
+        const stopLine=medianTurn?body+.18:westbound?body+.65:outerLine?body+queueGap:entryStopLine(e,c.next,body);
         const beforeLine=!committed&&remain>=stopLine-1e-6;
         // The turning queue needs to clear the diagonal rails before
         // opposing traffic gets green. Include acceleration from rest.
