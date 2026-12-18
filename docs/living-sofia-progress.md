@@ -9743,3 +9743,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Following 55149a1, used the renderer's bodySign to distinguish cab changes from actual body rotations. In the same 30-second seed 42 replay, 19,168 tram comparisons yielded two cab changes, zero heading flags and peak body rotation 0.097 radians. Verified with test-tram-curves.js and test-traffic-replay-window.js including TM56 at the boundary.
 - The bus flags remain real route transitions. The 84 reversal at 16.55 s joins an inferred reverse run with full opacity. The shortest directed circuit found through the nearby node under the existing turn constraint was 38.85 tiles. This needs further route work.
+
+### 18 December 2026 — Dondukov tram following
+
+- TM22 now checks the inner eastbound lane after the junction claim expires and the angled westbound signal approach, including a turning car entering the clearance buffer between ticks. Reproduced both directions and the late arrival in test-dondukov-tram-following.js. Six suites passed including that test, dondukov-tram-turn, dondukov-turn-clearance, botev-tram-following, bus-rail-lane and traffic. The traffic suite still recorded failed route plans.
+- Inspected Chromium captures dist/q202/following-{0,1,2}.png. TM22 held at path distance 52.1941 behind the trailer for steps 30 through 78 and reached 50.8096 after the staged obstruction was removed.
+- In the seed 5170 stress replay with experimental stop lines, over 480 s at 1 Hz, compact202 had four physical car/tram samples, rail203 five on the opposite approach and rail204 zero, with 12 other physical samples and 18 rail holds of at least a minute remaining. The experimental stop lines are excluded from production. Combined202 had 48 contacts vs 47 baseline despite clearing the targeted bus 94 and trolleybus 5 contacts. Full production replay pending. Phase 3 remains open.

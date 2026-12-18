@@ -6234,11 +6234,16 @@ const Drivers = (() => {
         // the queue, then test each swept footprint as on straight track.
         const northernLink=praga&&e?.sourceWayId==='672354312';
         const feeder=northernLink||e?.sourceWayId==='672971956'||e?.sourceWayId==='511717872';
-        if(!e||(!median&&(alignment<(feeder ? .82 : .98)||
+        // On the short Dondukov signal link a car can already be
+        // steering across the rails. Still test its swept footprint.
+        const alignmentLimit=e?.sourceWayId==='951273141' ? .65 : feeder ? .82 : .98;
+        if(!e||(!median&&(alignment<alignmentLimit||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)))continue;
         // A trailer at the second Botev signal still occupies the track
         // on the short connector before the shared southbound lane.
-        const shared=e.sourceWayId==='672925847'||e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
+        // Eastbound TM22 shares the inner Dondukov lane with trailers
+        // even after they release the junction behind them.
+        const shared=e.sourceWayId==='672127631'||e.sourceWayId==='672925847'||e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
@@ -6254,7 +6259,15 @@ const Drivers = (() => {
         if(!median&&!shared&&!tsankov&&!dondukov&&!pencho&&e.sourceWayId!=='658247782'&&!pirotska)continue;
         // Allow the rear corner to swing clear on the first step of green.
         const gap=levskiMedian(e) ? .14 : northernLink ? .75 : dondukov ? .35 : .085;
-        if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap))continue;
+        if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap)){
+          // A turning car may enter the Dondukov buffer between steps.
+          // Hold before physical contact while the car clears the tracks.
+          if(e.sourceWayId==='951273141'&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
+            if(tram)tram.yieldingTo=q.actor.id;
+            return 0;
+          }
+          continue;
+        }
         const steps=Math.ceil(distance/.01);
         for(let i=1;i<=steps;i++){
           if(!vehicleFootprintsOverlap('tram',poseAt(distance*i/steps),q.kind,q.p,gap))continue;
