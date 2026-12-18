@@ -32,3 +32,14 @@ for(const change of [{directionId:1},{startDate:'20261219'},{startTime:'05:30:00
 }
 assert.equal(run(frame(1,0),frame(2,10)).pairs,0);
 console.log('Live audit journey, loop, repeat and privacy checks passed');
+const replay=vm.runInNewContext(fs.readFileSync(require.resolve('../game/js/live.js'),'utf8')+'\n;SofiaLive',
+ {WorldScale:{toMetres:n=>25*n},GRID:96});
+replay.routePaths=()=>[loop];
+const moving=[1,2,3].map((s,i)=>{
+ const f=frame(s,i,{speed:9,bearing:90,source:'live'});
+ f.frame.coverage=new Set(['tram']);
+ return f;
+});
+const progress=audit(replay,96,25,moving,true).progress;
+assert.deepEqual(progress,{changed:1,previousOver:1,boundedOver:0,previousAbsoluteMetres:35,boundedAbsoluteMetres:0});
+console.log('Held-out distance forecast audit passed');

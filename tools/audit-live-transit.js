@@ -6,6 +6,7 @@ function audit(live,size,metres,frames,replay=false){
   // Replay only in a dedicated adapter instance, without the city occupancy
   // gate. This measures boundary continuity, not final on-screen admission.
   const playback={matchedStarts:0,maxJumpMetres:0,maxTurnDegrees:0};
+  const progress={changed:0,previousOver:0,boundedOver:0,previousAbsoluteMetres:0,boundedAbsoluteMetres:0};
   const result={frames:0,ambiguous:0,speedRejected:0,repeated:0,incompatible:0,accepted:0,missingBearing:0,inBoard:0,pairs:0,matched:0,continuous:0};
   const lines=new Set(),ages=[],errors=[];
   const byMode={};
@@ -13,6 +14,7 @@ function audit(live,size,metres,frames,replay=false){
   let previous=new Map();
   for(const {frame,time} of frames){
     result.frames++;
+    const oldTracks=replay?live.tracks:null;
     if(replay){
       live.apply(frame,time);
       for(const track of live.tracks.values()){
@@ -47,6 +49,13 @@ function audit(live,size,metres,frames,replay=false){
       const key=JSON.stringify([row.id,row.routeId,row.tripId]);
       const prior=previous.get(key),entry={row};
       next.set(key,entry);
+      const track=replay&&live.tracks.get(row.id);
+      if(track?.motion?.progressSpeed&&track.start===time&&!row.stopped&&track.row.etaSpeed>0){
+        const cap=row.kind==='tram'?6:5;
+        const baseline=Math.min(cap,row.speed,oldTracks.get(row.id)?.row.speed);
+        const bounded=Math.min(cap,track.row.etaSpeed);
+        if(baseline>bounded)entry.forecast={baseline,bounded,path:track.motion.path};
+      }
       if(!prior)continue;
       if(!live.compatibleJourney(prior.row,row)){result.incompatible++;continue;}
       const dt=row.observedAt-prior.row.observedAt;
@@ -65,6 +74,18 @@ function audit(live,size,metres,frames,replay=false){
       if(!match&&diagnostic.speed&&!diagnostic.ambiguous)result.speedRejected++;
       if(!match)continue;
       result.matched++;mode.matched++;
+      // Hold out the next fix to compare distance forecasts for the
+      // affected samples only. This does not measure station arrivals.
+      const prediction=prior.forecast;
+      if(prediction&&prediction.path===match.path&&dt<=45000){
+        const actual=match.distance*metres;
+        const old=prediction.baseline*dt/1000-actual,bound=prediction.bounded*dt/1000-actual;
+        progress.changed++;
+        if(old>0)progress.previousOver++;
+        if(bound>0)progress.boundedOver++;
+        progress.previousAbsoluteMetres+=Math.abs(old);
+        progress.boundedAbsoluteMetres+=Math.abs(bound);
+      }
       const before=prior.match;
       if(!before||before.path!==match.path||before.dir!==match.dir)continue;
       // Unwrap both segments into the same lap before comparing distances.
@@ -78,7 +99,10 @@ function audit(live,size,metres,frames,replay=false){
     }
     previous=next;
   }
-  if(replay)result.playback=playback;
+  if(replay){
+    result.playback=playback;
+    result.progress=progress;
+  }
   return {...result,boardFrames,byMode,lines:[...lines].sort(),headerAgeMs:ages.length?[Math.min(...ages),Math.max(...ages)].map(Math.round):null,
     meanAbsoluteInterpolationResidualMetres:errors.length?errors.reduce((a,b)=>a+b,0)/errors.length:null};
 }

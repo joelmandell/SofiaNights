@@ -44,3 +44,25 @@ assert.equal(live.match(a,b,diag),null);
 assert(diag.speed);
 assert.equal(live.match(a,{...b,observedAt:11000}).distance,2.5);
 console.log('Live speed follows route distance on a bend');
+
+// A stable but inflated speed field must not override slower route progress.
+live.routePaths=()=>[path];
+for(const kind of ['bus','tram','trolleybus']){
+ const t=2e12+1000000,id=kind+':progress';
+ const update=(s,x,speed=9,tripId='run')=>{
+  const observedAt=t+1000*s;
+  const row={id,kind,routeId:kind+'1',num:'1',tripId,x,y:10,bearing:90,observedAt,speed,stopped:!speed,source:'live'};
+  live.apply({rows:[row],coverage:new Set([kind]),feedAt:observedAt},observedAt);
+  return live.sample(live.tracks.get(id),observedAt);
+ };
+ update(0,2);
+ const slow=update(20,4);
+ assert.equal(slow.speed,9);
+ assert.equal(live.conservativeEta(4,slow,0,t+20000),60,'reported speed overrode 50 m in 20 s');
+ const fast=update(40,8);
+ assert.equal(live.conservativeEta(4,fast,0,t+40000),40,'sustained movement did not update estimate');
+ const stop=update(60,9,0);
+ assert.equal(live.conservativeEta(4,stop,0,t+60000),null);
+ const departure=update(80,10);
+ assert.equal(live.conservativeEta(4,departure,0,t+80000),null);
+}

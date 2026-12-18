@@ -336,8 +336,8 @@ const SofiaLive = {
       if(distance>Math.max(chord*2.8+.35,.65)||distance>18)continue;
       // The sampled pose can lag the last real fix by a whole poll.
       // Compare measured chainage only when both fixes fit this path.
-      const last=observed===a?p:this.impossibleTravel(observed,b,path.len)?
-        this.project(path,observed.x,observed.y,null,forward):null;
+      const last=observed===a?p:this.project(path,observed.x,observed.y,null,forward);
+      let progressSpeed=null;
       if(last&&last.d<=.42){
         let arc=Math.abs(q.s-last.s);
         if(this.closedPath(path))arc=Math.min(arc,path.len-arc);
@@ -345,6 +345,12 @@ const SofiaLive = {
           if(diagnostic)diagnostic.speed=true;
           continue;
         }
+        // Use the short arc between actual observations, never playback
+        // distance. Ignore jitter and brief sampling intervals.
+        const seconds=(b.observedAt-observed.observedAt)/1000;
+        const metres=WorldScale.toMetres(arc);
+        if(seconds>=5&&seconds<=this.MAX_AGE/1000&&metres>=10)
+          progressSpeed=metres/seconds;
       }
       // Preserve a valid ordered route variant when both orientations
       // explain the same two heading-free fixes. Reverse is a fallback
@@ -352,7 +358,7 @@ const SofiaLive = {
       const reverseFallback=dir<0&&Math.abs(delta)>.08&&
         (!Number.isFinite(a.bearing)||!Number.isFinite(b.bearing));
       const cost=p.d+q.d+.015*distance;
-      (reverseFallback?reverse:preferred).push({path,a:p.s,b:p.s+delta,dir,distance,cost});
+      (reverseFallback?reverse:preferred).push({path,a:p.s,b:p.s+delta,dir,distance,cost,progressSpeed});
     }
     const candidates=preferred.length?preferred:reverse;
     candidates.sort((a,b)=>a.cost-b.cost);
@@ -590,6 +596,10 @@ const SofiaLive = {
       // near the last credible observation.
       const anchor=old?.trustedFix||old?.row;
       const motion=prev&&sameRoute&&!stationary?this.match(origin,v,matching,anchor):null;
+      // Keep reported speed for telemetry. A slower measured trip
+      // segment bounds the estimate without assuming feed-specific units.
+      if(sameJourney&&Number.isFinite(v.etaSpeed)&&Number.isFinite(motion?.progressSpeed))
+        v.etaSpeed=Math.min(v.etaSpeed,motion.progressSpeed);
       const routeChanged=!!old&&!sameRoute;
       // Large unmatched displacements, ambiguous branches and route changes
       // hold the last trusted pose, even for short ambiguous displacements.
