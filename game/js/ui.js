@@ -1376,10 +1376,18 @@ const UI = {
       pressureRows('diag_segments',pressure.segments.filter(r=>r.queueSeconds>0)
         .sort((a,b)=>b.queueSeconds-a.queueSeconds).slice(0,10),
         r=>[districtName(r.districtIndex),r.name,r.id].filter(Boolean).join(' · ')):'';
+    const blockerLabel=b=>{
+      if(!b)return '';
+      if(b.kind==='bus'||b.kind==='trolleybus')
+        return T('transit_'+b.kind)+' '+escapeDiag(b.num??'—');
+      return T(b.kind==='semi'?'diag_block_truck':'diag_block_vehicle')+' #'+escapeDiag(String(b.id).replace(/^car:/,''));
+    };
     const busDetails=sample?.busHolds?.length?
       '<details class="diag-lines diag-pressure"><summary>'+T('diag_bus_waits')+' · '+sample.busHolds.length+'</summary>'+
       sample.busHolds.map(r=>'<div><b>'+T('transit_'+r.kind)+' '+escapeDiag(r.num)+' · '+r.seconds.toFixed(1)+' s</b><br>'+
-        T('diag_bus_'+r.reason.replace(/-/g,'_'))+'</div>').join('')+'</details>':'';
+        T('diag_bus_'+r.reason.replace(/-/g,'_'))+
+        (r.chain?' · '+r.chain.map(blockerLabel).join(' → '):'')+
+        (r.cycle?' · '+T('diag_rail_cycle'):'')+'</div>').join('')+'</details>':'';
     const railReasons=new Map([['rail-junction','junction'],['rail-queue','queue'],
       ['road-crossing','road'],['opposing-car','car'],['pedestrian','pedestrian'],['live-traffic','live']]);
     const railDetails=sample?.railWaits?.length?

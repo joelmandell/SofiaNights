@@ -3803,14 +3803,34 @@ const Drivers = (() => {
         transit.maxPlaybackMetres=Math.max(transit.maxPlaybackMetres??0,metres);
       }
     };
-    const busHolds=[];
-    for(const b of visibleBuses()){
+    const busHolds=[],visible=visibleBuses();
+    // Resolve only the IDs present in this snapshot. A vehicle may
+    // have retired between the last approach check and opening the UI.
+    const blockers=new Map();
+    for(const c of fleet)if(c.id&&!c.retiring)blockers.set(c.id,c);
+    for(const b of visible)if(b.id&&!b.retired)blockers.set(b.id,b);
+    for(const b of visible){
       observe(b,b.kind==='trolleybus'?'trolleybus':'bus');
       for(const p of b.boarders||[])if(p.boarding&&!p.gone&&(p.state!=='inside'||p.stationTrip?.phase==='door'))boarders++;
       if(b.source!=='live'&&b.source!=='stale'){
         check(b.kind,placeBus(b));
-        if(!b.retired&&b.blockedSeconds>0&&b.waitReason)
-          busHolds.push({id:b.id,num:b.num,kind:b.kind,seconds:b.blockedSeconds,reason:b.waitReason});
+        if(!b.retired&&b.blockedSeconds>0&&b.waitReason){
+          const hold={id:b.id,num:b.num,kind:b.kind,seconds:b.blockedSeconds,reason:b.waitReason};
+          const seen=new Set([b.id]);
+          let current=b;
+          while(current){
+            const id=current.waitReason==='downstream'?current.approachBlockerId:
+              current.waitReason==='queue'?current.queueBlockerId:null;
+            const leader=blockers.get(id);
+            if(!leader)break;
+            if(seen.has(id)){hold.cycle=true;break;}
+            seen.add(id);
+            (hold.chain??=[]).push({id,kind:leader.kind,num:leader.num});
+            if(!leader.r||!leader.blockedSeconds)break;
+            current=leader;
+          }
+          busHolds.push(hold);
+        }
       }
     }
     const simulated=new Map(),railWaits=[];
@@ -6063,7 +6083,7 @@ const Drivers = (() => {
     return distance;
   }
 
-  function busQueueRoom(b,current,ux,uy,distance,entry=null){
+  function busQueueRoom(b,current,ux,uy,distance,entry=null,record=false){
     // At a tunnel mouth the leader changes grade before its follower.
     // Keep checking buses on the same ramp across that transition.
     // A street above the tunnel must remain independent.
@@ -6148,7 +6168,11 @@ const Drivers = (() => {
         cross<width+.22;
       if(along>0&&along<1.6&&(cross<width||turning||merging)){
         const room=Math.max(0,along-gapFor('bus',q.kind));
-        distance=Math.min(distance,room);
+        if(room<distance){
+          if(entry)b.approachBlockerId=q.actor.id;
+          else if(record)b.queueBlockerId=q.actor.id;
+          distance=room;
+        }
       }
     }
     return distance;
@@ -6164,6 +6188,7 @@ const Drivers = (() => {
     if(first.sig&&bus.r?.pts&&first.s-bus.s>body+.045+1e-6){
       const p=placeBus(bus),reach=first.s-bus.s;
       if(busQueueRoom(bus,p,p.ux,p.uy,reach,first.node)<reach){
+        bus.queueBlockerId=bus.approachBlockerId;
         bus.approachBlock='queue';return false;
       }
     }
@@ -6987,6 +7012,7 @@ const Drivers = (() => {
       // Dwell, dispatch, terminal and hidden replacement services reset it.
       const priorBlocked=b.blockedSeconds||0;
       b.blockedSeconds=0;
+      b.queueBlockerId=null;
       const previousQueue=b.signalQueue;
       b.signalQueue=null;
       b.waitReason=null;
@@ -7137,7 +7163,7 @@ const Drivers = (() => {
       if(distance>0&&!current.underground&&pedestrianClaimBlocksVehicle(b,b.kind,current,distance))distance=0;
       if(!current.underground&&R&&R.nearPeds)distance=pedestrianClearanceDistance(current.x,current.y,ux,uy,distance,R.nearPeds(current.x+ux*.35,current.y+uy*.35,.7));
       if(distance<desiredDistance)b.waitReason='crossing';
-      const queueRoom=busQueueRoom(b,current,ux,uy,terminalQueueRoom(b,distance));
+      const queueRoom=busQueueRoom(b,current,ux,uy,terminalQueueRoom(b,distance),null,true);
       if(queueRoom<distance){distance=queueRoom;b.waitReason='queue';}
       for(let i=0;i<b.r.stops.length;i++){
         const st=b.r.stops[i],d=(st.s-b.s)*b.dir;

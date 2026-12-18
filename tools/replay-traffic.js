@@ -96,14 +96,18 @@ function queueContext(car,p=Drivers.place(car)){
 // Retain the first stationary frame, before followers obscure the
 // original approach. Do not query or renew junction reservations here.
 const busEpisodes=new Map(),longBusHolds=[],roadHolds30=[],busWaitSeconds={};
+function busBlocker(b){
+ return (b.waitReason==='downstream'?b.approachBlockerId:
+   b.waitReason==='queue'?b.queueBlockerId:null)??undefined;
+}
 function busWaitChanged(last,b){
  return !last||last.reason!==(b.waitReason||null)||
-  b.waitReason==='downstream'&&last.blockerId!==(b.approachBlockerId??undefined);
+  last.blockerId!==busBlocker(b);
 }
 function busContext(b){
  const p=Drivers.placeBus(b);
  return {time:g.vt,x:p.x,y:p.y,underground:!!p.underground,route:b.r.id,s:b.s,dir:b.dir,
-  blockerId:b.waitReason==='downstream'?(b.approachBlockerId??undefined):undefined,
+  blockerId:busBlocker(b),
   reason:b.waitReason||null,dwell:b.wait||0,layover:b.layover||0,transition:!!b.transitionBlocked,
   claims:[...b.junctions||[]],nearby:queueContext(b,p)};
 }
