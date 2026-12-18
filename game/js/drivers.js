@@ -3005,6 +3005,29 @@ const Drivers = (() => {
       const span=offsetTurnSpan(c.prev,e,c.prevOff,c.off,c.kind);
       if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span,c.kind);
     }
+    // Round the outside diagonal turn across the width of the box.
+    // Carry the vehicle along the receiving lane as the road bends,
+    // preserving both endpoint tangents and the stop approach.
+    if(c.lane===2&&c.kind!=='semi'){
+      const entry=e.sourceWayId==='28107587'&&c.next?.sourceWayId==='53562668';
+      const exit=c.prev?.sourceWayId==='28107587'&&e.sourceWayId==='53562668';
+      if(entry||exit){
+        const d=entry?c.s-e.len:c.s;
+        if(d>-.55&&d<2.1){
+          const a=entry?e:c.prev,b=entry?c.next:e;
+          const ao=entry?c.off:c.prevOff,bo=entry?laneOffset(b,c.lane,c.kind).off:c.off;
+          const t=(d+.55)/2.65,u=1-t;
+          const x0=-.55*a.dx-ao*a.dy,y0=-.55*a.dy+ao*a.dx;
+          const x3=2.1*b.dx-bo*b.dy,y3=2.1*b.dy+bo*b.dx;
+          const x1=x0+0.8*a.dx,y1=y0+0.8*a.dy,x2=x3-0.8*b.dx,y2=y3-0.8*b.dy;
+          const bias=.21,shift=bias*16*t*t*u*u,rate=bias*32*t*u*(u-t)/3;
+          p.x=a.b.x+u*u*u*x0+3*t*u*u*x1+3*t*t*u*x2+t*t*t*x3+b.dy*shift;
+          p.y=a.b.y+u*u*u*y0+3*t*u*u*y1+3*t*t*u*y2+t*t*t*y3-b.dx*shift;
+          p.ang=Math.atan2(u*u*(y1-y0)+2*t*u*(y2-y1)+t*t*(y3-y2)-b.dx*rate,
+            u*u*(x1-x0)+2*t*u*(x2-x1)+t*t*(x3-x2)+b.dy*rate);
+        }
+      }
+    }
     // Clear the westbound queue before easing back into the inner lane.
     if(dondukovTurn(c.prev,e)&&c.off<0&&c.s>=.55&&c.s<1.85){
       const t=(c.s-.55)/1.3,delta=(-c.off)*(1-smooth(t));
