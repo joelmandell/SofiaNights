@@ -5912,6 +5912,9 @@ const Drivers = (() => {
       e.setback=Math.max(e.setback||0,STEFANO_SETBACK);
     for(const e of events)if(stefanoSignal(e.sig)&&e.dx<-.98)
       e.setback=Math.max(e.setback||0,.76);
+    // Keep the westbound coach nose outside the Panayot Volov crossing.
+    for(const e of events)if(path.num==='78'&&e.node.x===75.31&&e.node.y===21.77&&e.dx<-.95)
+      e.setback=Math.max(e.setback||0,.28);
     events.sort((a,b)=>a.s-b.s);
     // A projected controller can be at the far side of the tracks
     // while the actual path turns at the near vertex. Measure the
