@@ -5771,7 +5771,7 @@ const Drivers = (() => {
     // beyond the last measured overlap on each approach.
     for(const e of events)if(e.node.x===68.66&&e.node.y===47.38){
       if(Math.abs(e.dy)>.95)e.setback=Math.max(e.setback||0,.55);
-      else if(e.dx<-.6&&e.dy<-.7)e.setback=Math.max(e.setback||0,.34);
+      else if(e.dx<-.6&&e.dy<-.7)e.setback=Math.max(e.setback||0,path.num==='3' ? .52 : .34);
     }
     // The inside trolleybus turns sharply north. Its rear sweeps
     // across the adjacent queue before the two projected lights.

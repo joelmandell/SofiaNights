@@ -10014,3 +10014,7 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 ### 18 December 2026 — Trolleybus 6 blocked green
 - At 345.1 s in seed 0 the northbound 6 left its red queue for the ordinary line despite an occupied crossing and remained there into the next red. Keep the extra clearance through reservation denial. The original failed police clearance and red311 crept on green. Final line6-signal-clearance, volov-bus-clearance and bus-rail-lane passed. Inspected staged Chromium dist/q300/reserve2.jpg showing hold and discharge.
 - Five 480 s seeds vol306 (4c9cf5a) → red312 removed seed 0 at 354 s with no new pairs (5 → 4 physical samples). Bus travel 39687.9 tiles, zero 60 s holds, rail 20752 tiles, 95 waits over or equal to 60 s. Three car/bus and one car/car remain. Phase 3 ongoing.
+
+### 18 December 2026 — Tsar Osvoboditel trailer clearance
+- Hold northwest-bound trolleybus 3 outside the trailer swing on the diagonal approach. Swept the turn using the previous road and offset for six classes in both lanes. The old line clipped a semi at the start of the exit. Final trolleybus-bend-clearance, line6-signal-clearance and bus-rail-lane passed. Inspected four staged Chromium frames in dist/q313/final.jpg.
+- Five 480 s seeds red312 (607706f) → three317 removed seed 5170 at 122 s with no new pairs (4 → 3 physical samples), unchanged travel and long holds. Rejected bend314 and bend318 because fixed line 7 setbacks introduced late overlaps. Two car/bus and one car/car remain. Phase 3 ongoing.
