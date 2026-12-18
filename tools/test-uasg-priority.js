@@ -3,15 +3,21 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code+`
 const fleet=Trams.__fleet();
 const through=['TM33','TM24','TM58'].map(id=>fleet.find(t=>t.route.id===id&&t.path.uasg&&!t.path.uasg.short));
-const short=fleet.find(t=>t.route.id==='TM40'&&t.path.uasg?.short);
+const rivals=fleet.filter(t=>t.route.id==='TM40'&&t.path.uasg);
+for(const southbound of [false,true]){
+const opposing=rivals.find(t=>!!t.path.uasg.short!==southbound);
 for(const aged of [false,true])for(const reverse of [false,true]){
- const order=[...through,short];
+ const order=[...through,opposing];
  fleet.splice(0,fleet.length,...(reverse?order.reverse():order));
  for(const [i,t] of through.entries()){
   const u=t.path.uasg;
-  Object.assign(t,{s:u.origin+u.sign*(u.high+1.4*i-(aged ? .01 : 0)),dir:-u.sign,dwell:0,parked:false,uasgArrival:null,uasgFollower:false});
+  const dir=southbound?u.sign:-u.sign;
+  const entry=u.origin+u.sign*(southbound?u.low:u.high);
+  Object.assign(t,{s:entry-dir*(1.4*i-(aged ? .01 : 0)),dir,dwell:0,parked:false,uasgArrival:null,uasgFollower:false});
  }
- Object.assign(short,{s:short.path.len-(aged?8.7:8.91),dir:1,dwell:0,parked:false,uasgArrival:aged?-30:null});
+ const v=opposing.path.uasg,dir=southbound?-v.sign:v.sign;
+ const entry=v.origin+v.sign*(southbound?v.high:v.low);
+ Object.assign(opposing,{s:entry-dir*(aged ? .2 : .41),dir,dwell:0,parked:false,uasgArrival:aged?-30:null});
  const admitted=[];
  for(let step=0;step<3300;step++){
   Trams.update(.05);
@@ -24,6 +30,7 @@ for(const aged of [false,true])for(const reverse of [false,true]){
   }
   if(admitted.length===4)break;
  }
- assert.deepEqual(admitted.map(t=>t.id),(aged?[through[0],short,through[1],through[2]]:[through[0],through[1],short,through[2]]).map(t=>t.id));
+ assert.deepEqual(admitted.map(t=>t.id),(aged?[through[0],opposing,through[1],through[2]]:[through[0],through[1],opposing,through[2]]).map(t=>t.id));
+}
 }
 `)(require('node:assert/strict'));

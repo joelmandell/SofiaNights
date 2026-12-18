@@ -10286,3 +10286,6 @@ A malformed GTFS notice could retire a valid coach when a floating-point value d
 
 ### 19 December 2026 — Overview vehicle detail stability
 Reproduced tram body switching around zoom 24. Retain selected models through zoom 25, admit new models at 24, preserve the eight-actor cap. Vehicle assets and live handoff suites passed. Controlled Chromium WebGL bus/trolleybus captures (dist/q491/view2.jpg) and import counts confirmed stability over 23.95 ↔ 24.05, release at 25.1 and re-entry at 23.95. This addresses zoom-driven switches only. Phase 3 still needs clearance and queue improvements.
+
+### 19 December 2026 — Bidirectional UASG tram priority
+Extended the existing bounded pair release to southbound through trams. The old code failed the staged southbound admission order. Both directions now pass test-uasg-priority with reversed fleet order, aged and fresh opposition, and footprint checks. test-tram-uasg and test-bus-uasg-departure passed. Five starter and five dense 480-second calendar replays (cross492/dense492) matched baseline 486 exactly on sampled overlap totals (204/443), long rail holds (95/98), long bus holds (0/4) and aggregate travel. This solves the staged pairing case only. The frequent alternating short workings still need attention.

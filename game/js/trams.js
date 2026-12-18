@@ -810,13 +810,13 @@ const Trams = (() => {
     // participates in coach priority on the next step.
     const leadLimits=crossingLimits(lead,'singleLead');
     const southernLimits=crossingLimits(uasg,'uasg');
-    // Let one following through tram use the same release as its
+    // On either approach, let one through tram follow its
     // leader while the leader still occupies the entrance. The next
     // incompatible service keeps its original place in the queue.
     const active=uasg.filter(q=>q.room< -1e-8);
     if(active.length===1&&!uasg.some(q=>q.arm!==active[0].arm&&clock-q.arrival>30)){
       const leader=active[0];
-      if(leader.arm==='west'&&!leader.tr.path.uasg.short&&!leader.tr.uasgFollower&&leader.room>=-2.6){
+      if(!leader.tr.path.uasg.short&&!leader.tr.uasgFollower&&leader.room>=-2.6){
         const follower=uasg.filter(q=>q.arm===leader.arm&&q.room>=-1e-8)
           .sort((a,b)=>a.room-b.room||a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id))[0];
         if(follower&&southernLimits.has(follower.tr)){
