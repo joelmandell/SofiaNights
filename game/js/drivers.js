@@ -734,6 +734,16 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // Keep the waiting nose outside the sweep from the crossing arm.
+    // These movements share an exit, including the northbound turn
+    // across the through queue. Other exits retain their own stop line.
+    if(e.sourceWayId==='255060358'&&next?.sourceWayId==='454580589'||
+       e.sourceWayId==='157740286'&&next?.sourceWayId==='934550597'||
+       e.sourceWayId==='404864480'&&next?.sourceWayId==='672141057'||
+       e.sourceWayId==='953080942'&&next?.sourceWayId==='661793090'||
+       e.sourceWayId==='1093799009'&&next?.sourceWayId==='661793090'||
+       e.sourceWayId==='670306239'&&next?.sourceWayId==='322427020'||
+       e.sourceWayId==='444904616'&&next?.sourceWayId==='322427020')return body+.32;
     // Stage through traffic before the diagonal turn into the short signal link.
     if(e.sourceWayId==='56806552'&&e.direction==='forward'&&next?.sourceWayId==='609935113')return body+.45;
     if(e.sourceWayId==='672093824'&&e.direction==='forward')return body+.55;
