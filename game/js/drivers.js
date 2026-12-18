@@ -2343,6 +2343,22 @@ const Drivers = (() => {
         }
       }
     }
+    // The projected westbound coach line extends into the northbound
+    // turn. Check the nose before claiming the crossing, including
+    // the outgoing blend after the vehicle changes edges.
+    if(actor.e?.sourceWayId==='951268898'&&actor.next?.sourceWayId==='1183712813'){
+      for(const q of nearbyVehicles(node.x,node.y,1,false)){
+        if(q.kind!=='bus'||!followsSameDirection(q.p,-actor.e.dx,-actor.e.dy))continue;
+        const lane=laneOffset(actor.next,actor.lane,actor.kind);
+        const after={...actor,e:actor.next,prev:actor.e,prevOff:actor.off,next:null,lane:lane.idx,off:lane.off};
+        const count=Math.ceil((remain+.65)/.025);
+        for(let i=0;i<=count;i++){
+          const s=(remain+.65)*i/count-remain;
+          const p=s<0?place({...actor,s:actor.e.len+s}):place({...after,s});
+          if(vehicleFootprintsOverlap(actor.kind,p,q.actor.kind,q.p,.02))return false;
+        }
+      }
+    }
     // A turn across an adjacent coach lane can swing the rear into
     // a bus waiting at the same light before the front reaches the exit.
     if(actor.e&&actor.next&&actor.e.dx*actor.next.dy-actor.e.dy*actor.next.dx>.35){
@@ -7187,6 +7203,14 @@ const Drivers = (() => {
           distance=Math.max(0,remain-body-.27);
           b.waitReason='junction';stop=null;
           break;
+        }
+        // A vehicle can commit after the coach starts approaching.
+        // Leave the normal line open again as soon as its rear clears.
+        if(event.node.x===82.63&&event.node.y===20.99&&event.dx<-.95&&remain>=body+.32-1e-6&&remain<=body+.32+distance){
+          const owner=activeJunction(junctionId(event.node))?.actor;
+          if(owner?.next?.sourceWayId==='1183712813'||owner?.e?.sourceWayId==='1183712813'&&owner.e.direction==='reverse'){
+            stop=null;b.waitReason='junction';distance=Math.max(0,remain-body-.32);break;
+          }
         }
         const rail=!event.sig?event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
           Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
