@@ -809,6 +809,10 @@ const Drivers = (() => {
       }
     }
     if(tsankovApproach(e))return body+.55;
+    // Leave room for the incoming turn through its exit blend.
+    if(e.sourceWayId==='1189693525'&&next?.sourceWayId==='546580469')return body+.34;
+    if(e.sourceWayId==='1232453510'&&next?.sourceWayId==='908498535')return body+.19;
+    if(e.sourceWayId==='280653320'&&next?.sourceWayId==='1050186715')return body+.32;
     // Keep northbound Han Krum traffic behind the westbound inner lane.
     if(e.sourceWayId==='690327060'&&e.direction==='forward')return body+.24;
     if(e.sourceWayId==='1283100159'&&e.direction==='forward')return body+.32;
