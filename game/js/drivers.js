@@ -7034,9 +7034,10 @@ const Drivers = (() => {
     }
     return match;
   }
-  const liveRoadTransit=()=>{
-    if(typeof SofiaLive==='undefined')return [];
-    const live=[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
+  const liveRoadTransit=(observations)=>{
+    if(!observations&&typeof SofiaLive==='undefined')return [];
+    const live=observations?observations.filter(v=>v.kind==='bus'||v.kind==='trolleybus'):
+      [...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
     if(!live.length)return live;
     const protectedIds=new Set(buses.filter(hasPassengerActivity).map(b=>b.id));
     return live.filter(row=>!protectedIds.has(row.replacementId));
@@ -7044,8 +7045,8 @@ const Drivers = (() => {
   function representedBusServices(live){
     return new Set(live.filter(v=>v.lineKnown&&v.replacementId!=null).map(v=>v.replacementId));
   }
-  function visibleBuses(){
-    const live=liveRoadTransit(),represented=representedBusServices(live);
+  function visibleBuses(observations){
+    const live=liveRoadTransit(observations),represented=representedBusServices(live);
     return [...live,...buses.filter(b=>(!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&
       (!(b.layover>0)||b.terminalHold)&&!represented.has(b.id))].map(b=>{
       if(b.source==='live'||b.source==='stale')return b;
@@ -7613,6 +7614,7 @@ const Drivers = (() => {
     get nodes() { return nodes ? nodes.size : 0; },
     get buses() { return buses; },
     busReplacement,
+    busesForObservations:visibleBuses,
     get visibleBuses(){return visibleBuses();},
     diagnostics,identityDiagnostics,
     nearbyVehicles,

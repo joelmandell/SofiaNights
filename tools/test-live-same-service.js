@@ -27,6 +27,18 @@ SofiaLive.apply({rows:[row],coverage:new Set(['bus']),feedAt:now},now);
 assert(SofiaLive.list('bus',now).some(v=>v.id===row.id),'first same-service live fix did not become visible');
 assert(!Drivers.visibleBuses.includes(fallback),'Drivers did not suppress the replaced same-service fallback');
 assert(Drivers.visibleBuses.includes(sibling),'live position erased another departure on the same line');
+// A passenger may board between feed polls. The display must keep the
+// occupied departure and count only observations still presented.
+const priorPassengers=fallback.passengers;
+fallback.passengers=[{citizenSlot:1}];
+assert(Drivers.visibleBuses.includes(fallback),'occupied departure disappeared');
+assert(!Drivers.visibleBuses.some(v=>v.id===row.id),'two owners shown');
+const protectedStatus=SofiaLive.status(now);
+assert(protectedStatus.shown.road===Drivers.visibleBuses.length,'panel count disagrees with visible coaches');
+assert(protectedStatus.count===0&&protectedStatus.buses===0&&!protectedStatus.busLive&&protectedStatus.source==='sim',
+ 'hidden live replacement reported as active');
+fallback.passengers=priorPassengers;
+assert(SofiaLive.status(now).buses===1,'live owner did not resume after alighting');
 Drivers.refreshVehicleIndex();
 const other=Drivers.placeBus(sibling);
 assert(Drivers.nearbyVehicles(other.x,other.y,.5,!!other.underground).some(q=>q.actor===sibling),'uncovered departure missing from collision index');
@@ -35,6 +47,8 @@ assert(!occupancy({...row,id:'bus:against-live'},null),'live bus actor was exemp
 SofiaLive.HANDOFF_MS=650;SofiaLive.at=now-SofiaLive.MAX_AGE-1;SofiaLive.feedAt=now-SofiaLive.MAX_AGE-1;
 assert(SofiaLive.list(undefined,now).some(v=>v.id===row.id&&v.source==='stale'),'real live row did not enter stale transition');
 Drivers.refreshVehicleIndex();
+const staleStatus=SofiaLive.status(now);
+assert(staleStatus.stale===1&&staleStatus.shown.road===Drivers.visibleBuses.length,'stale owner was not counted once');
 const staleRow=Drivers.visibleBuses.find(v=>v.id===row.id&&v.source==='stale');
 assert(staleRow&&Drivers.placeBus(staleRow)===staleRow,'stale road pose did not pass through the real bus position adapter');
 assert(!occupancy({...row,id:'bus:against-stale'},null),'stale bus actor was exempted as simulated same-service fallback');

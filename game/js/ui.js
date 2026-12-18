@@ -133,11 +133,13 @@ const UI = {
     chip.hidden = false;
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
-    const trams=Trams.list().length,road=Drivers.visibleBuses;
-    const count=trams+road.length;
+    const {trams,road,trolley}=st.shown??{
+      trams:Trams.list().length,road:Drivers.visibleBuses.length,
+      trolley:Drivers.visibleBuses.filter(v=>v.kind==='trolleybus').length
+    };
+    const count=trams+road;
     const label=!count?T('transit_empty'):live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):st.held?T('transit_held'):stale?T('trams_stale'):T('trams_sim');
-    const trolley=road.filter(v=>v.kind==='trolleybus').length;
-    const modes=T('transit_fleet',{trams,buses:road.length-trolley,trolley});
+    const modes=T('transit_fleet',{trams,buses:road-trolley,trolley});
     const age=(live||stale||st.held)&&st.feedAt?
       ', '+T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):'';
     const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
@@ -208,10 +210,12 @@ const UI = {
       const live=st.source==='live'||st.source==='mixed',stale=st.source==='stale';
       const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
         this.r.screenToWorld(this.r.w/2,this.r.h/2));
-      const trams=Trams.list().length,road=Drivers.visibleBuses;
-      const empty=!trams&&!road.length;
-      const trolley=road.filter(v=>v.kind==='trolleybus').length;
-      const totals=empty?'':`<div class="m-sub">${T('transit_fleet',{trams,buses:road.length-trolley,trolley})}</div>`;
+      const {trams,road,trolley}=st.shown??{
+        trams:Trams.list().length,road:Drivers.visibleBuses.length,
+        trolley:Drivers.visibleBuses.filter(v=>v.kind==='trolleybus').length
+      };
+      const empty=!trams&&!road;
+      const totals=empty?'':`<div class="m-sub">${T('transit_fleet',{trams,buses:road-trolley,trolley})}</div>`;
       const here=empty?null:Trams.nextAt(focus.x,focus.y,60);
       const eta = here ? here.eta.map(transitEtaRow).join('') : '';
       const stopName=name=>String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');

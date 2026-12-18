@@ -1206,6 +1206,14 @@ const Trams = (() => {
     update,
     list,
     setLive,tramReplacement,
+    departureCounts(observations){
+      const real=observations.filter(v=>v.kind==='tram');
+      const rows=real.length?real:(live?.list||[]).filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID);
+      const served=representedTrams(rows);
+      let simulated=0;
+      for(const tr of fleet)if(!tr.parked&&!served(tr))simulated++;
+      return {total:rows.length+simulated,simulated};
+    },
     // Use the actual simulated run and cab direction, including turnbacks.
     ridePath(snapshot){
       const tr=fleet.find(t=>t.id===snapshot.id&&!t.parked);

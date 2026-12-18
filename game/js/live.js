@@ -773,18 +773,25 @@ const SofiaLive = {
     const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;},
   emit(){if(typeof this.onChange==='function')this.onChange();},
   status(now=Date.now()){
-    const a=this.list(undefined,now),held=a.filter(v=>v.transitionBlocked);
+    // Resolve ownership once at the caller's timestamp. A simulated coach
+    // carrying riders can retain a departure after a live fix was admitted.
+    const fixes=this.list(undefined,now);
+    const road=typeof Drivers!=='undefined'&&Drivers.busesForObservations?
+      Drivers.busesForObservations(fixes):null;
+    const a=road?fixes.filter(v=>v.kind==='tram').concat(road.filter(v=>v.source==='live'||v.source==='stale')):fixes;
+    const held=a.filter(v=>v.transitionBlocked);
     const current=a.filter(v=>!v.transitionBlocked&&v.source==='live');
     const stale=a.filter(v=>!v.transitionBlocked&&v.source==='stale');
     const trams=current.filter(v=>v.kind==='tram').length,buses=current.filter(v=>v.kind==='bus').length,trolleybuses=current.filter(v=>v.kind==='trolleybus').length;
     const tramLive=current.some(v=>v.kind==='tram'),busLive=current.some(v=>v.kind==='bus'),trolleybusLive=current.some(v=>v.kind==='trolleybus');
     const anyLive=tramLive||busLive||trolleybusLive,allLive=tramLive&&busLive&&trolleybusLive;
-    const simBuses=typeof Drivers!=='undefined'&&Drivers.visibleBuses.some(v=>v.source!=='live'&&v.source!=='stale');
-    const staleBuses=typeof Drivers!=='undefined'&&Drivers.visibleBuses.some(v=>v.source==='stale');
-    const simTrams=typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='sim');
-    const staleTrams=typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='stale');
-    const mixed=held.length||stale.length||!allLive||simBuses||simTrams||staleBuses||staleTrams;
-    return {on:!!this.timer,source:anyLive?(mixed?'mixed':'live'):held.length?'held':stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,held:held.length,stale:stale.length,
+    const busesShown=road??(typeof Drivers!=='undefined'?Drivers.visibleBuses:[]);
+    const simBuses=busesShown.some(v=>v.source!=='live'&&v.source!=='stale');
+    const rail=typeof Trams!=='undefined'?Trams.departureCounts?.(fixes):null;
+    const simTrams=rail?rail.simulated>0:typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='sim');
+    const shown=rail&&road?{trams:rail.total,road:road.length,trolley:road.filter(v=>v.kind==='trolleybus').length}:null;
+    const mixed=held.length||stale.length||!allLive||simBuses||simTrams;
+    return {shown,on:!!this.timer,source:anyLive?(mixed?'mixed':'live'):held.length?'held':stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,held:held.length,stale:stale.length,
       tramLive,busLive,trolleybusLive,roadLive:busLive||trolleybusLive,at:this.at,feedAt:this.feedAt,missingTimes:this.missingTimes||0,via:this.via,error:this.error,attrib:this.ATTRIB};
   }
 };
