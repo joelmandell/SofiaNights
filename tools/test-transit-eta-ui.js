@@ -30,6 +30,10 @@ for(const lang of ['en','bg']){
   const make=vm.runInNewContext(`(${fn})`,{T});
   const held=make({num:'12',seconds:12,live:true,uncertain:true,nextStop:'Rejected'});
   assert(held.includes(T('transit_held'))&&held.includes(T('transit_eta_unavailable'))&&!held.includes('Rejected')&&!held.includes(T('transit_live_estimate')),'untrusted ETA or direction');
+  const stationary=make({num:'12',seconds:10,live:true,stopped:true});
+  assert(T('transit_stopped_live')!=='transit_stopped_live'&&stationary.includes(T('transit_stopped_live'))&&
+    stationary.includes(T('transit_eta_unavailable'))&&!stationary.includes('eta-time'),'stationary ETA');
+  assert(make({num:'12',live:true,stopped:true,stale:true}).includes(T('transit_stale_estimate')),'stale source masked');
   const simulated=make({num:'12',seconds:12,live:false});
   assert(simulated.includes(T('transit_sim_estimate'))&&simulated.includes(T('transit_about',{time:'15 s'})),`${lang} simulated ETA is unlabeled or falsely precise: ${simulated}`);
   assert(simulated.includes('role="group"')&&simulated.includes('aria-label='),`${lang} simulated row lacks accessible group label`);

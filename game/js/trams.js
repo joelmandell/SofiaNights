@@ -282,7 +282,7 @@ const Trams = (() => {
         for (const st of r.stops) {
           const q = project(p, st.x, st.y);
           if (q.d > 2.2) continue;      // that platform is not on this direction
-          p.stops.push({ s: berth(p,q.s), n: st.n, x: st.x, y: st.y });
+          p.stops.push({ s: berth(p,q.s), markerS:q.s, n: st.n, x: st.x, y: st.y });
         }
         p.stops.sort((a, b) => a.s - b.s);
         p.startS=terminalInset(p,false,lo,hi);
@@ -1107,12 +1107,19 @@ const Trams = (() => {
         if(car.ambiguous)return null;
         const marker=project(path,stop.x,stop.y,true);
         if(marker.ambiguous||marker.d>=2.2)return null;
-        const along=(marker.s-car.s)*dir;
-        const stops=path.stops.filter(s=>(s.s-car.s)*dir>0&&(marker.s-s.s)*dir>0).length;
+        // The public stop can group offset directional platforms.
+        const platforms=path.stops.filter(s=>s.n===stop.n&&Math.hypot(s.x-stop.x,s.y-stop.y)<.36);
+        if(platforms.length>1)return null;
+        const here=platforms[0],target=here?.markerS??marker.s;
+        const along=(target-car.s)*dir;
+        // Simulation berths move away from crossings. Live observations
+        // follow the mapped platform, including the target itself.
+        const stops=path.stops.filter(st=>{
+          const at=st.markerS??st.s;
+          return (at-car.s)*dir>0&&(target-at)*dir>0;
+        }).length;
         // A projected marker is enough to estimate distance. Only name
         // the onward platform when this run actually serves both stops.
-        const platforms=path.stops.filter(s=>s.n===stop.n&&Math.hypot(s.x-stop.x,s.y-stop.y)<.36);
-        const here=platforms.length===1?platforms[0]:null;
         const next=here&&path.stops[path.stops.indexOf(here)+dir];
         const served=s=>s.s>=(path.serviceStart??path.startS??0)&&s.s<=(path.endS??path.len);
         const nextStop=next&&served(here)&&served(next)&&(next.s-here.s)*dir>0?next.n:null;
@@ -1156,7 +1163,8 @@ const Trams = (() => {
         const seconds=approach&&typeof SofiaLive!=='undefined'?
           SofiaLive.conservativeEta(approach.along,tr,approach.stops):null;
         eta.push({num:tr.num,nextStop:tr.source==='live'&&Number.isFinite(seconds)?approach.nextStop:null,seconds,live:tr.source==='live',
-          stale:tr.source==='stale',uncertain:!approach,observedAt:tr.observedAt});
+          stale:tr.source==='stale',uncertain:!!tr.transitionBlocked,
+          stopped:!!tr.stopped,observedAt:tr.observedAt});
         continue;
       }
       const carS=details.s,direction=details.dir;

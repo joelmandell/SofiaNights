@@ -140,6 +140,7 @@ body.clean #tram-chip{display:none !important}
 .tram-stop{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;padding:4px 0;color:rgba(251,243,228,.8)}
 .tram-stop span{min-width:0;overflow-wrap:anywhere}
 .tram-stop b{max-width:48%;text-align:right;align-self:center;overflow-wrap:anywhere;color:var(--gold);font-family:Unbounded,sans-serif;font-size:11px}
+.tram-stop b:not(.eta-time){font:inherit;color:#dbd1e8;max-width:38%;line-height:1.35}
 .tram-stop .eta-time{flex:none;white-space:nowrap;max-width:none}
 .tram-attr{font-size:10px;line-height:1.5;opacity:.55;margin-top:12px}
 

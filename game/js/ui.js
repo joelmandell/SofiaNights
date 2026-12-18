@@ -6,12 +6,13 @@
 /* Arrival times are estimates in both modes. Keep the source explicit and
    round calculations to five seconds to avoid false precision. */
 function transitEtaRow(e) {
-  const valid = !e.uncertain && !e.stale && Number.isFinite(e.seconds) && e.seconds >= 0;
+  const stopped=e.live&&e.stopped&&!e.stale&&!e.uncertain;
+  const valid = !stopped && !e.uncertain && !e.stale && Number.isFinite(e.seconds) && e.seconds >= 0;
   const rounded = valid ? (e.seconds === 0 ? 0 : Math.ceil(e.seconds / 5) * 5) : null;
   const time = valid ? (rounded < 60 ? rounded + ' s' : Math.ceil(rounded / 60) + ' min') : T('transit_eta_unavailable');
   const age=(e.live||e.stale)&&Number.isFinite(e.observedAt)?
     ' · '+T('transit_fix_age',{n:Math.max(0,Math.floor((Date.now()-e.observedAt)/1000))}):'';
-  const source = T(e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
+  const source = T(stopped ? 'transit_stopped_live' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const direction=!e.uncertain&&e.terminal?T('transit_terminal'):!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):T('transit_unknown_direction');
@@ -24,7 +25,7 @@ function transitEtaRow(e) {
 function arrivalCoverage(result){
   if(!result)return null;
   const rows=result.eta;
-  const valid=rows.filter(e=>!e.uncertain&&!e.stale&&Number.isFinite(e.seconds)&&e.seconds>=0);
+  const valid=rows.filter(e=>!(e.live&&e.stopped)&&!e.uncertain&&!e.stale&&Number.isFinite(e.seconds)&&e.seconds>=0);
   return {available:valid.length,live:valid.filter(e=>e.live).length,total:rows.length};
 }
 

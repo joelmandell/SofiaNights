@@ -68,7 +68,7 @@ assert.equal(SofiaLive.conservativeEta(4,{...row,observedAt:1000},0,61000),fresh
 row.observedAt=Date.now()-91000;
 assert.equal(eta().seconds,null);
 row.observedAt=Date.now();
-row.stopped=true;assert.equal(eta().seconds,null);
+row.stopped=true;assert.equal(eta().seconds,null);assert.equal(eta().stopped,true);
 row.stopped=false;row.source='stale';
 assert(eta().stale&&eta().seconds===null);
 row.source='live';row.etaBearing=null;assert.equal(eta().seconds,null);
