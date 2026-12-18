@@ -816,6 +816,8 @@ const Drivers = (() => {
       byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // Keep the nose behind the inward sweep of the UASG terminal cab.
+    if(e.sourceWayId==='676835085'&&e.direction==='reverse')return body+.24;
     // Keep all three lanes behind the trailer sweep through
     // the two short links shared with trolleybus 7.
     if(e.sourceWayId==="1301038791")return body+.37;
