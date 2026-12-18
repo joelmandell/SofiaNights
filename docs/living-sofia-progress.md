@@ -10091,3 +10091,9 @@ Compared dist/q332/rail384 and rail390 over five 480-second calendar replays (0,
 Added English and Bulgarian delay reasons to simulated road and tram stop rows. Suppressed those reasons for live, stale, uncertain and timed arrivals. Verified eight arrival contracts including both adapters and reviewed staged English and Bulgarian Chromium rows at 360 CSS pixels in dist/q391/clean-{en,bg}.png. Both panels measured 286 px wide without horizontal overflow. Extended the crossing sweep and set back the southbound trailer line on 953072136 after a police turn exposed contact during a timing experiment.
 
 Kept the original UASG reservation. Earlier release after reversal at 3.5, 5.5 or 7 tiles reduced tram holds to 86, 86 or 93 but introduced respectively 10, 5 or 6 minute-long on-road bus holds and 1268, 1209 or 884 physical overlap samples. A stopped leader also exposed follower contact on the hairpin at 4.2–4.8 tiles. Investigate downstream Levski and Tsankov conflicts before changing priority. Five 480-second calendar replays (dist/q37/queue395 vs dist/q332/rail390) retained zero car-tram, tram-tram and off-road samples, 328 other overlaps in 81 groups, 95 minute-long tram waits and zero minute-long on-road bus waits. Phase 3 remains open.
+
+### 18 December 2026 — Phase 3 shared-platform arrivals
+
+After cd0b239, simulated arrivals on the same path and direction account for each preceding tram's platform dwell in order. A blocked leader suppresses the follower's countdown until clearance returns. This change only reads snapshots. Crossing conflicts, queues across separate route shapes and long UASG waits remain open.
+
+All seven test-tram-eta scripts plus test-transit-eta-ui, test-road-arrivals and test-live-terminal passed locally. The new queue regression covers both directions, three-tram ordering, blocked and passed leaders, opposing service and remaining platform dwell. No new device or rendering claims.

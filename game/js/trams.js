@@ -1151,7 +1151,8 @@ const Trams = (() => {
     }
     if (!best) return null;
     const eta = [];
-    for (const tr of list(true)) {
+    const vehicles=list(true);
+    for (const tr of vehicles) {
       const route = routeOf(tr.num);
       if (!route || !best.stop.nums.includes(tr.num)) continue;
       const details=simulatedSnapshotPath.get(tr),knownPath=details?.path;
@@ -1205,14 +1206,39 @@ const Trams = (() => {
       if(!withinService(stopS))continue;
       const along=(stopS-carS)*direction;
       if(along>=0||atSelected){
-        const stops=knownPath.stops.filter(s=>s.s>Math.min(carS,stopS)&&s.s<Math.max(carS,stopS)).length;
-        const dwell=along>1e-6?tr.dwellRemaining:0;
-        const simulated=atSelected||along<=1e-6?0:(tr.clearanceBlocked||!Number.isFinite(tr.speed)||tr.speed<=0||!Number.isFinite(dwell)?null:Math.ceil(along/tr.speed+stops*DWELL+dwell));
+        function travelTime(vehicle,s){
+          if(vehicle.clearanceBlocked||!Number.isFinite(vehicle.speed)||vehicle.speed<=0||
+             !Number.isFinite(vehicle.dwellRemaining))return null;
+          const stops=knownPath.stops.filter(q=>(q.s-s)*direction>0&&(stopS-q.s)*direction>0).length;
+          return (stopS-s)*direction/vehicle.speed+stops*DWELL+vehicle.dwellRemaining;
+        }
+        let simulated=atSelected||along<=1e-6?0:travelTime(tr,carS);
+        let waitReason=simulated===null&&tr.clearanceBlocked?tr.clearanceReason:null;
+        // No overtaking on a shared run. Bound arrival by the latest
+        // leader departure, without adding time already spent in parallel.
+        if(simulated>0){
+          const queue=[];
+          for(const leader of vehicles){
+            const ahead=simulatedSnapshotPath.get(leader);
+            if(ahead?.path!==knownPath||ahead.dir!==direction)continue;
+            const remaining=(stopS-ahead.s)*direction;
+            if(remaining>=0&&remaining<along)queue.push({leader,remaining,s:ahead.s});
+          }
+          let departure=0;
+          for(const {leader,remaining,s} of queue.sort((a,b)=>a.remaining-b.remaining)){
+            const time=travelTime(leader,s);
+            if(time===null){simulated=null;waitReason='rail-queue';break;}
+            const upcomingDwell=routeStops.length&&remaining>1e-6?DWELL:0;
+            departure=Math.max(departure,time)+upcomingDwell;
+            simulated=Math.max(simulated,departure);
+          }
+        }
+        if(simulated!==null)simulated=Math.ceil(simulated);
         // Only a known run identifies the next platform beyond this stop.
         const next=routeStops.length===1?
           knownPath.stops[knownPath.stops.indexOf(routeStops[0])+direction]:null;
         eta.push({num:tr.num,nextStop:next&&withinService(next.s)?next.n:null,seconds:simulated,live:false,stale:false,
-          waitReason:simulated===null&&tr.clearanceBlocked?tr.clearanceReason:null});
+          waitReason});
       }
     }
     eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));
