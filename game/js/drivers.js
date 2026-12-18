@@ -1470,7 +1470,7 @@ const Drivers = (() => {
         // shared midpoint. Unequal tangent lengths can rotate the body
         // beyond half the turn angle there, so reserve its diagonal.
         const span=offsetTurnSpan(a,b,actor.off,off,actor.kind);
-        const bend=span&&offsetBend(a,actor.off,b,off,0,span);
+        const bend=span&&offsetBend(a,actor.off,b,off,0,span,actor.kind);
         movement.strips=segments.map(([p,q],i)=>{
           const e=i?b:a,extent=i ? departure : approach;
           let far=null,extraAngle=0;
@@ -2764,7 +2764,13 @@ const Drivers = (() => {
   function dondukovTurn(a,b){
     return a?.sourceWayId==='671934347'&&b?.sourceWayId==='672127631';
   }
+  function byaloTurn(a,b){
+    return a?.sourceWayId==='980089237'&&b?.sourceWayId==='691268843';
+  }
   function offsetTurnSpan(a,b,ao,bo,kind){
+    // Byalo More turns into the boulevard beside a stopped coach.
+    // Trailers have a longer nose setback and can start steering earlier.
+    if(byaloTurn(a,b))return .55;
     if(dondukovTurn(a,b))return .55;
     if(aksakovTurn(a,b))return .55;
     if(a?.sourceWayId==='1223449813'&&b?.sourceWayId==='1223449814')return .22;
@@ -2792,7 +2798,7 @@ const Drivers = (() => {
       if(span>Math.min(a.len,b.len)/2||Math.max(-incoming,outgoing)+.06>span)continue;
       let clear=true;
       for(let i=-48;i<=48;i++){
-        const p=offsetBend(a,ao,b,bo,span*i/48,span);
+        const p=offsetBend(a,ao,b,bo,span*i/48,span,kind);
         if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang)){clear=false;break;}
       }
       if(clear){cache.set(key,span);return span;}
@@ -2800,14 +2806,13 @@ const Drivers = (() => {
     cache.set(key,0);
     return 0;
   }
-  function offsetBend(a,ao,b,bo,s,span){
+  function offsetBend(a,ao,b,bo,s,span,kind){
     // Stay square to oncoming traffic at the stop line. Start steering
     // only after admission, using the full departure to clear the queue.
-    const right=dondukovTurn(a,b),entry=right ? .35 : span;
-    if(right){
-      bo=Math.max(0,bo);
-      if(s<-entry)return {x:a.b.x+a.dx*s-a.dy*ao,y:a.b.y+a.dy*s+a.dx*ao,ang:Math.atan2(a.dy,a.dx)};
-    }
+    const right=dondukovTurn(a,b);
+    const entry=right ? .35 : byaloTurn(a,b)&&kind!=='semi' ? .35 : span;
+    if(right)bo=Math.max(0,bo);
+    if(s<-entry)return {x:a.b.x+a.dx*s-a.dy*ao,y:a.b.y+a.dy*s+a.dx*ao,ang:Math.atan2(a.dy,a.dx)};
     const t=(s+entry)/(entry+span),u=1-t;
     const ax=-a.dy*ao,ay=a.dx*ao,bx=-b.dy*bo,by=b.dx*bo;
     const d=((bx-ax)*b.dy-(by-ay)*b.dx)/(a.dx*b.dy-a.dy*b.dx);
@@ -2865,11 +2870,11 @@ const Drivers = (() => {
     if(c.next&&e.len-c.s<.55){
       const off=laneOffset(c.next,c.lane,c.kind).off;
       const span=offsetTurnSpan(e,c.next,c.off,off,c.kind);
-      if(span&&e.len-c.s<span)p=offsetBend(e,c.off,c.next,off,c.s-e.len,span);
+      if(span&&e.len-c.s<span)p=offsetBend(e,c.off,c.next,off,c.s-e.len,span,c.kind);
     }
     if(c.prev&&c.s<.55){
       const span=offsetTurnSpan(c.prev,e,c.prevOff,c.off,c.kind);
-      if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span);
+      if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span,c.kind);
     }
     // Clear the westbound queue before easing back into the inner lane.
     if(dondukovTurn(c.prev,e)&&c.off<0&&c.s>=.55&&c.s<1.85){

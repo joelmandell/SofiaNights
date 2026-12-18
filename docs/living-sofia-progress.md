@@ -9885,3 +9885,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - Moved the side-street stop line on 980089237 outside the diagonal coach path. The new swept clearance test failed on 734a191 and passed after the change for six stopped vehicle types. Bus signals and eastern turn passed. Inspected Chromium dist/q220/final-{0,1,2}.png showing route 79 passing the waiting sedan.
 - Five 480 s replays (both219 to car220) removed the seed 5170 second 98 sedan contact without adding samples or changing bus and tram aggregate metrics. 21 car–car and 14 car–bus samples remain. Route 11 waiting while a hatch turns at second 91 of seed 8099 is unresolved.
 - Rejected fixed coach setback (byalo220 and bus220) despite passing local sweeps and the combined junction-exit suite. It produced 42 contacts, three minute-long bus holds and 143.3 s max tram hold. Conditional setback approach220 missed the hatch. Both directions captured in dist/q220/both.js. Full checks pending.
+
+### 18 December 2026 — Byalo More turning clearance
+
+- Fitted the turn onto 691268843 with the same quadratic path in reservations and vehicle poses. Start steering later for short vehicles to keep their nose straight when stopped. Leave the coach line and timetable unchanged.
+- The expanded Byalo More test failed on abda66e and passed with the curve. Checked turning and waiting cars against eight coach approaches, road clearance and adjacent 0.01-tile pose changes. Aksakov turn, Dondukov turn clearance, bus eastern turn and junction strips passed (263 fitted curves). Inspected dist/q221/west-{0,1,2}.png from Chromium.
+- Five 480 s replays (car220 to curve221) removed only the seed 8099 second 91 hatch–bus 11 contact. No new sampled contacts. Remaining 21 car–car and 13 car–bus. Aggregate transit waits and distances unchanged. Full CI pending.
