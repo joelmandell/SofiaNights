@@ -4419,10 +4419,11 @@ const Drivers = (() => {
         const turning=e.sourceWayId==='322427020'&&e.direction==='reverse'&&
           e.b.incoming.some(q=>q.sourceWayId==='670306239'&&byEdge.get(q)?.length);
         const sideGap=e.one&&e.lanes>=4&&boulevardTurnGap(e,body,byEdge);
-        // Keep the westbound trailer behind the northbound turn only
-        // while a vehicle is approaching that branch.
-        const branchGap=c.kind==='semi'&&e.sourceWayId==='951268078'&&e.direction==='forward'&&e.b.incoming.some(arm=>
-          (byEdge.get(arm)||[]).some(q=>q.next?.sourceWayId==='1183712813'&&arm.len-q.s<1.5)) ? .32 : 0;
+        // A northbound vehicle leaves the approach index before its
+        // rear clears the westbound trailer's path. Cover both edges.
+        const branchGap=c.kind==='semi'&&e.sourceWayId==='951268078'&&e.direction==='forward'&&(
+          e.b.incoming.some(arm=>byEdge.get(arm)?.some(q=>q.next?.sourceWayId==='1183712813'&&arm.len-q.s<1.5))||
+          e.b.out.some(out=>out.sourceWayId==='1183712813'&&byEdge.get(out)?.some(q=>q.s<.75))) ? .32 : 0;
         // Keep both diagonal queues clear of approaching side-street
         // traffic. Retain the chosen line until the signal releases it.
         const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&
