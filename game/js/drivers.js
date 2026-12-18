@@ -2585,7 +2585,7 @@ const Drivers = (() => {
   // The northbound Botev centreline follows the track even where the
   // mapped count falls to one. Keep the queue on the same outer strip
   // through the lane changes so the entry taper stays clear of the cab.
-  const botevRailWays=new Set(['671908754','671908752','292558505','904431763','671908755',
+  const botevRailWays=new Set(['671908754','671908752','292558505','671908756','904431763','671908755',
     '442347179','936872652','936872654','936872655',
     '936872660','936872662','749217714',
     '317182842','408154961','448856110','904431772',
