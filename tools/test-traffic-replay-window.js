@@ -35,8 +35,15 @@ assert.deepEqual(dense.recovery,base.recovery);
 console.log('Dense traffic sampling preserves the simulation and counts shared boundaries once');
 // TM56 changes direction at the map edge at 7.65 s. The physical
 // carriage keeps its orientation even as the leading cab changes.
-const edge=spawnSync(process.execPath,[path.join(__dirname,'replay-traffic.js'),'8','42','--calendar','--summary','--dense-window=7,8'],{encoding:'utf8'});
+const edge=spawnSync(process.execPath,[path.join(__dirname,'replay-traffic.js'),'15','42','--calendar','--summary','--dense-window=7,8','--watch-car=4'],{encoding:'utf8'});
 assert.equal(edge.status,0,edge.stderr);
 const rail=JSON.parse(edge.stdout.split('\n').find(s=>s.startsWith('MOTION {"kind":"tram"')).slice(7));
 assert(rail.cabChanges>0);
 assert.equal(rail.yawFlags,0);
+const claims=edge.stderr.trim().split('\n').map(line=>JSON.parse(line));
+const changed=claims.findIndex(row=>row.entryOwner==='car:92');
+assert(changed>0);
+assert.equal(claims[changed-1].entryOwner,null);
+assert.equal(claims[changed].reason,claims[changed-1].reason);
+assert.equal(claims[changed].exitOwner,null);
+assert.equal(claims[changed+1].entryOwner,null);

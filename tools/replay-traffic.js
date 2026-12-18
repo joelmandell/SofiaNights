@@ -114,8 +114,14 @@ function busContext(b){
 const watchState=new Map();
 function traceCar(c){
  const held=c.stuck>0,reason=held?(c.waitReason||'unknown'):null;
- if((watchState.get(c.id)??null)===reason)return;
- watchState.set(c.id,reason);
+ // Snapshot stored claims without invoking activeJunction, which can
+ // release them. An owner is context, not necessarily the blocker.
+ const entryOwner=held?Drivers.__storedOwnerId(c.e.b):null;
+ const exitOwner=held&&c.next?Drivers.__storedOwnerId(c.next.b):null;
+ const last=watchState.get(c.id);
+ if(!held&&!last||last&&last.reason===reason&&last.entryOwner===entryOwner&&last.exitOwner===exitOwner)return;
+ if(held)watchState.set(c.id,{reason,entryOwner,exitOwner});
+ else watchState.delete(c.id);
  const p=Drivers.place(c),node=c.next?.b||c.e.b;
  const rail=R.networkTrams.filter(t=>Math.hypot(t.x-node.x,t.y-node.y)<3).map(t=>({
   id:t.id,x:t.x,y:t.y,speed:t.speed,stopped:!!t.stopped,blocked:!!t.clearanceBlocked
@@ -123,7 +129,7 @@ function traceCar(c){
  const signal=c.e.b.signal?Drivers.phase(c.e.b.signal,c.e.dx,c.e.dy,g.vt):null;
  const exitSignal=node.signal&&c.next?Drivers.phase(node.signal,c.next.dx,c.next.dy,g.vt):null;
  console.error(JSON.stringify({event:held?'wait':'resume',time:g.vt,id:c.id,kind:c.kind,
-  edge:c.e.id,next:c.next?.id,lane:c.lane,s:c.s,seconds:c.stuck,reason,
+  edge:c.e.id,next:c.next?.id,lane:c.lane,s:c.s,seconds:c.stuck,reason,entryOwner,exitOwner,
   claims:[...c.junctions||[]],signal,exitSignal,nearby:queueContext(c,p),rail}));
 }
 // Only compare consecutive 50 ms steps. Sparse snapshots cannot distinguish
