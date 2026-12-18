@@ -5764,7 +5764,12 @@ const Drivers = (() => {
     if(!p.underground&&typeof Trams!=='undefined'&&Trams.departureSweep){
       for(const tram of R?.networkTrams||[]){
         if(Math.hypot(tram.x-p.x,tram.y-p.y)>4)continue;
-        if(Trams.departureSweep(tram,4).some(q=>vehicleFootprintsOverlap(bus.kind,p,'tram',q,GAP)))return null;
+        // A platform departure matters if the coach's rear still
+        // covers its origin when the tram reaches it. Keep the existing
+        // four-second approach check for trams already moving.
+        const clearance=(2*size.l+GAP)/bus.v+.4;
+        const sweep=tram.stopped?Trams.departureSweep(tram,clearance,true):Trams.departureSweep(tram,4);
+        if(sweep.some(q=>vehicleFootprintsOverlap(bus.kind,p,'tram',q,GAP)))return null;
       }
     }
     // A car or coach can be clear of the departure pose but already
