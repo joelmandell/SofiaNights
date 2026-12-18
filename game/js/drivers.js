@@ -1123,7 +1123,12 @@ const Drivers = (() => {
       }
       if(c.stuck>=SIGNAL_CYCLE)continue;
       if(car.kind!=='semi'||!car.e||!terminalSignalTurn(car.e,car.next)||car.e.b!==corner||
-         !(car.stuck>=SIGNAL_CYCLE)||!(car.v>0)||car.junctions?.size)continue;
+         !(car.v>0)||car.junctions?.size)continue;
+      // The inner through lane has no refuge from a turning trailer.
+      // Give an equally long or longer waiting truck first use of the
+      // next green, without making the van yield to successive arrivals.
+      const through=c.kind==='van'&&c.lane===0&&c.routeEdges?.[4]===car.e.twin;
+      if(!(car.stuck>=SIGNAL_CYCLE)&&!(through&&car.stuck>=c.stuck))continue;
       const out=car.next,d=car.e.len-car.s;
       if(Math.abs(d-entryStopLine(car.e,out,VehicleGeometry.size(car.kind).l))>1e-6)continue;
       const duration=(d+out.len)/car.v+.35;

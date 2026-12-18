@@ -136,7 +136,7 @@ assert.equal(room(),1.5);
 `)(assert);
 
 // Wait at the Levski signal before the four-link terminal approach.
-for(const [kind,age] of [['semi',44],['semi',27],['van',27]])new Function('assert','kind','age',prefix+code+`
+for(const [kind,age] of [['semi',44],['semi',27],['van',27],['van',0]])new Function('assert','kind','age',prefix+code+`
 Drivers.update(.001,null);Drivers.__pauseAdmission();
 Drivers.buses.length=0;
 const g=Drivers.__roundTest(),a=g.edges.find(e=>e.sourceWayId==='1510873265'&&e.sourceSegment===0);
@@ -248,4 +248,28 @@ assert.equal(enter(),Infinity);
 assert(Drivers.__yield(truck,t));
 Drivers.__releaseJunction(van);
 assert(!Drivers.__yield(truck,t));
+`)(assert);
+
+// A second trailer cannot inherit the first trailer's priority.
+new Function('assert',prefix+code.replace('__busRoutes:', '__yield:yieldAtTerminal,__busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),start=g.edges.find(e=>e.sourceWayId==='43699756');
+const route=[start.b.out[0]];
+while(route.length<4)route.push(route.at(-1).b.out[0]);
+const e=route.at(-1).b.incoming.find(a=>a!==route.at(-1));
+const next=e.b.out.find(a=>a.sourceWayId==='1510873262');
+route.push(e.twin);
+const d=g.entryStopLine(e,next,VehicleGeometry.size('semi').l);
+const truck={kind:'semi',e,next,lane:0,off:g.laneOffset(e,0,'semi').off,s:e.len-d,v:.55,stuck:0};
+const van={kind:'van',e:start,next:route[0],routeEdges:route,lane:0,
+ s:start.len-g.entryStopLine(start,route[0],VehicleGeometry.size('van').l),v:.6,stuck:8};
+Drivers.__moveIndexedVehicle(truck,'semi',Drivers.place(truck));
+const green=t=>Drivers.phase(next.b.signal,next.dx,next.dy,t).green;
+const t=Array.from({length:64},(_,i)=>i*.25).find(t=>green(t)&&green(t+(d+next.len)/truck.v+.35));
+assert(!Drivers.__yield(van,t));
+truck.stuck=8;
+assert(Drivers.__yield(van,t));
+van.stuck=16;
+assert(!Drivers.__yield(van,t));
 `)(assert);
