@@ -95,15 +95,19 @@ const SofiaVehicles=(()=>{
  const importBudget=Object.freeze({actors:8,triangles:24000,perActor:3000});
  function selectImports(candidates,zoom,walking,previous=null){
   const ranked=[];
-  if(!walking&&(!Number.isFinite(zoom)||zoom>24))return new Set();
+  if(!walking&&(!Number.isFinite(zoom)||zoom>25))return new Set();
   for(let i=0;i<candidates.length;i++){
    const q=candidates[i],d=q.distance;
    if(!Number.isFinite(d)||d<0)continue;
    const transit=q.kind==='bus'||q.kind==='trolleybus'||q.kind==='tram';
+   // Pinch jitter near the overview cutoff should not swap an existing
+   // vehicle body back and forth. Admit new detail only at the inner limit.
+   const retained=q.actor?.id!=null&&previous?.has(q.actor.id);
+   if(!walking&&zoom>24&&!retained)continue;
    const radius=transit?(walking?9:8):(walking?6:5);
    // Keep the current coach model across small camera or snapshot changes.
    // A clearly closer challenger can still take its place within the cap.
-   const margin=transit&&q.actor?.id!=null&&previous?.has(q.actor.id) ? .35 : 0;
+   const margin=transit&&retained ? .35 : 0;
    if(d>radius+margin)continue;
    ranked.push({q,i,priority:(d-margin)/(transit?1.4:1)});
   }

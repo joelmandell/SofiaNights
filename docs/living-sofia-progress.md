@@ -10283,3 +10283,6 @@ Reproduced wire-order dependent latitude in test-live.js. Reject repeated positi
 
 ### 18 December 2026 — Cancellation wire types
 A malformed GTFS notice could retire a valid coach when a floating-point value decoded to the same number as a cancellation enum, direction or timestamp. Reproduced before fixing. Require integer wire encoding for these fields and preserve double coordinates. Both cancellation types passed the new tests, all 22 live JS suites passed, and the controlled browser handoff completed. Reviewed captures in dist/live-handoff-visual (contact sheet dist/q490/views.jpg). Static captures cannot prove flicker-free playback.
+
+### 19 December 2026 — Overview vehicle detail stability
+Reproduced tram body switching around zoom 24. Retain selected models through zoom 25, admit new models at 24, preserve the eight-actor cap. Vehicle assets and live handoff suites passed. Controlled Chromium WebGL bus/trolleybus captures (dist/q491/view2.jpg) and import counts confirmed stability over 23.95 ↔ 24.05, release at 25.1 and re-entry at 23.95. This addresses zoom-driven switches only. Phase 3 still needs clearance and queue improvements.

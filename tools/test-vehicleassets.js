@@ -42,6 +42,19 @@ assert.deepEqual([...V.selectImports(reversed,4.5,false)], [...selected]);
 // cutoff. Snapshot objects are fresh every frame, but actor IDs persist.
 for(const kind of ['tram','bus','trolleybus']){
  const previous=new Set();
+ const zoomFrame=zoom=>{
+  const coach={kind,actor:{id:kind+'-zoom'},distance:3};
+  const chosen=V.selectImports([coach],zoom,false,previous);
+  previous.clear();
+  if(chosen.has(coach))previous.add(coach.actor.id);
+  return chosen.has(coach);
+ };
+ assert(!zoomFrame(24.1));
+ assert(zoomFrame(24));
+ for(let i=0;i<30;i++)assert(zoomFrame(i%2?23.95:24.05),kind+' model toggled during pinch');
+ assert(!zoomFrame(25.1));
+ assert(!zoomFrame(24.1));
+ assert(!zoomFrame(NaN));
  function frame(distance,other=4){
   const rows=Array.from({length:9},(_,i)=>({kind,actor:{id:kind+i},distance:i<7?i*.4:i===7?distance:other}));
   const chosen=V.selectImports(rows,6,false,previous);
