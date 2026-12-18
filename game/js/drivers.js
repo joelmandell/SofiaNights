@@ -718,6 +718,8 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // Stage through traffic before the diagonal turn into the short signal link.
+    if(e.sourceWayId==='56806552'&&e.direction==='forward'&&next?.sourceWayId==='609935113')return body+.45;
     if(e.sourceWayId==='672093824'&&e.direction==='forward')return body+.55;
     // Keep Byalo More clear of the diagonal coach approach.
     if(e.sourceWayId==='980089237'&&e.direction==='forward')return body+.24;
