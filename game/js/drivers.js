@@ -1223,7 +1223,14 @@ const Drivers = (() => {
         // its tail in the westbound sweep. Require room for the rear
         // to clear the far end of the short link before advancing.
         const blockedTrailer=c.kind==='semi'&&room<remain+link.len+body;
-        if(((red||blockedTrailer)&&c.lane===0)||nearbyVehicles(e.b.x,e.b.y,red?4:1.55,false).some(q=>{
+        // A leader can release the merge while its rear still
+        // occupies the short signal link. Check both reservations
+        // before letting the inner queue enter the westbound sweep.
+        const near=activeJunction(junctionId(e.b))?.actor;
+        const far=activeJunction(junctionId(link.b))?.actor;
+        const occupied=near&&near!==c&&(near.e===link||near.prev===link)||
+          far&&far!==c&&(far.e===link||far.prev===link);
+        if(((red||blockedTrailer||occupied)&&c.lane===0)||nearbyVehicles(e.b.x,e.b.y,red?4:1.55,false).some(q=>{
           const arm=q.actor.e;
           if(!arm)return false;
           if(arm.sourceWayId==='546579783')return q.actor.s<.85;

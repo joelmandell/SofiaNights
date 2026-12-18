@@ -21,5 +21,27 @@ for(let i=0;i<320;i++){
  Drivers.__releaseJunction(car);
 }
 assert(clear>0,'empty link must admit trailers on green');
+// A van can also reach the inside stop line on green while the
+// preceding vehicle still owns the merge. Hold outside its sweep.
+const leader={distance:0,e:next};
+const length=VehicleGeometry.size('van').l;
+Object.assign(car,{kind:'van',stuck:1,speed:0,s:e.len-length-.65,off:g.laneOffset(e,0,'van').off});
+Drivers.__indexVehicles();
+for(const node of [e.b,next.b]){
+ leader.e=node===e.b?next:exit;
+ leader.prev=node===e.b?e:next;
+ let released=false;
+ for(let i=0;i<320;i++){
+  const t=i*.05,R={g:{vt:t},nearPeds:()=>[],networkTrams:[]};
+  if(!Drivers.phase(next.b.signal,next.dx,next.dy,t).green)continue;
+  assert(Drivers.__claimJunction(leader,node,.5));
+  const room=Drivers.__linkRoom(car,length+.65,length,t,R,Infinity,.05);
+  assert(room<1e-6,'van entered the turn before the leader cleared at '+t);
+  Drivers.__releaseJunction(leader);
+  if(Drivers.__linkRoom(car,length+.65,length,t,R,Infinity,.05)>.01)released=true;
+  Drivers.__releaseJunction(car);
+ }
+ assert(released,'van must proceed once the junction is clear');
+}
 console.log('Levski trailer queue and release',clear);
 `)(assert);

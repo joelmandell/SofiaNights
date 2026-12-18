@@ -9873,3 +9873,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Fetched main 7a05e0a (3.27.0, Android 54) and phase3/living-traffic 13ca4db (3.28.0-beta.31, Android 85). Reviewed the handover and [20ada21 quality run](https://github.com/joelmandell/SofiaNights/actions/runs/50224220434). All three jobs passed including JS contracts, game and browser checks. The intervening change was ledger-only. Signing configuration remains unchanged.
 - Reran node tools/phase2-inventory.js. 76 original models plus 36 close-up pedestrians gave 112 unique geometry hashes. Updated docs/phase-3-results.md with this checkpoint and remaining traffic gates.
+
+### 18 December 2026 — Levski linked junction release
+
+- Checked the [issue 11 baseline task](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-7830666594) after ec58520. The broader collision and wait requirements remain open.
+- Corrected diagnostic trace dist/q37/step219/p42 shows car 154 owning the near junction at 422.5 s, then both, then only the far one by 423.45 s. Check both owners for current or previous travel on the link before releasing the inner queue. Earlier diagnostic trace219 failed from an undefined debug variable and is excluded.
+- Existing code failed the expanded van release test. Five suites passed after the change (Levski queue clearance, Levski trailer, short median, tram junction and junction exit). Inspected three staged Chromium poses dist/q219/queue-*.png. Five 480 s replays both219 vs arm217 removed only the second 431 van–semi contact. 21 car–car and 15 car–bus samples remain. Bus and rail aggregate metrics unchanged. Full CI pending.
