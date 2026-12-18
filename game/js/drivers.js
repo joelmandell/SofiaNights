@@ -2670,11 +2670,11 @@ const Drivers = (() => {
     if(coachNodes?.routes!==busRoutes||coachNodes.revision!==junctionRevision){
       const busy=new Set();
       for(const r of busRoutes)for(const path of [r,r.returnPath]){
-        if(path)for(const event of busJunctionEvents(path))busy.add(event.node);
+        if(path)for(const event of busJunctionEvents(path))busy.add(junctionId(event.node));
       }
       coachNodes={routes:busRoutes,revision:junctionRevision,busy};
     }
-    return coachNodes.busy.has(node);
+    return coachNodes.busy.has(junctionId(node));
   }
   function prepareLaneChange(c,list,R){
     const e=c.e,n=c.next;
@@ -6343,6 +6343,21 @@ const Drivers = (() => {
     bus.approachBlockerId=null;
     const first=events[index],held=activeJunction(junctionId(first.node));
     if(held?.actor===bus)return true;
+    // On Tsar Osvoboditel a car can clear the ordinary junction box
+    // while its rear still crosses the northbound trolleybus chord.
+    // Check the receiving lane without delaying unrelated approaches.
+    if(first.node.x===68.66&&first.node.y===47.38&&first.dy<-.95){
+      for(const q of nearbyVehicles(first.node.x,first.node.y,1.3,false)){
+        const c=q.actor;
+        if(c.e?.sourceWayId!=='53562668'||c.e.direction!=='reverse'||c.s>1.15)continue;
+        for(let i=0;i<=12;i++){
+          const pose=placeBus({r:bus.r,kind:bus.kind,s:bus.s+.04*i,bay:bus.bay});
+          if(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,q.p,bus.kind,pose,.015))continue;
+          bus.approachBlock='junction';bus.approachBlockerId=c.id;
+          return false;
+        }
+      }
+    }
     // A leader stopped between a rail setback and the junction needs
     // this same claim to leave. Exit checks alone look beyond it.
     if(first.sig&&bus.r?.pts&&first.s-bus.s>body+.045+1e-6){
