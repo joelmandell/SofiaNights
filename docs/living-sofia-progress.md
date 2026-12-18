@@ -9868,3 +9868,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - [77f583a CI](https://github.com/joelmandell/SofiaNights/actions/runs/50223397530) passed. Seed 42 trace dist/q218/log shows van 92 moving off the outer line at 422.5 s behind car 154, stopping at 423.2 s with 0.612 tiles left, then conflicting with semi 142 at 431 s. The moving leader held two reservations when the van resumed. Local dist/q218/test.js checks the stationary leader case, which alone cannot predict this replay.
 - No Levski changes retained. Earlier full crossing reservation (stage218) removed the pair but raised samples to 39. Applying it on restart (restart218) yielded 41 including three TM22 contacts in seed 8099 at 215–217 s. Checking both reservations (far218) raised samples to 38. Owner-only, rear timing and occupied-link checks (owner218, tail218, queued218) each left 37 and missed the target. Need to check the downstream claim and moving leader at the exact release step.
+
+### 18 December 2026 — Phase 3 baseline refresh
+
+- Fetched main 7a05e0a (3.27.0, Android 54) and phase3/living-traffic 13ca4db (3.28.0-beta.31, Android 85). Reviewed the handover and [20ada21 quality run](https://github.com/joelmandell/SofiaNights/actions/runs/50224220434). All three jobs passed including JS contracts, game and browser checks. The intervening change was ledger-only. Signing configuration remains unchanged.
+- Reran node tools/phase2-inventory.js. 76 original models plus 36 close-up pedestrians gave 112 unique geometry hashes. Updated docs/phase-3-results.md with this checkpoint and remaining traffic gates.

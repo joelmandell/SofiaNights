@@ -4,6 +4,35 @@
 beta checkpoint and the unresolved gates. The published beta is a development
 snapshot, not a phase sign-off.
 
+## Baseline refreshed 18 December 2026
+
+| Source | Commit | Android version | versionCode |
+|---|---|---|---|
+| main | 7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3 | 3.27.0 | 54 |
+| phase3/living-traffic | 13ca4dbdc104eb08e0b514ad52e9c08a7a27415f | 3.28.0-beta.31 | 85 |
+
+The [published Android beta](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.31)
+predates the latest traffic fixes. The version fields alone do not identify
+the tested code. Signing configuration was unchanged during this refresh.
+
+The Phase 2 inventory rerun found **112 unique geometries** with no duplicates.
+The original 76 comprise 36 seasonal pedestrians and 40 vehicles. The other
+36 are close-up pedestrians. Total asset size was 61,758,492 bytes and the
+triangle count ranged from 1,544 to 15,360 per model.
+
+Five 480-second calendar replays at 20 simulation steps per second sampled
+contacts at 1 Hz with seeds 0, 42, 1, 8099 and 5170. There were 22 car–car and
+15 car–bus overlap samples. No bus was held on the road for a minute, but
+95 tram holds lasted at least a minute. The longest lasted 97.65 seconds.
+Sampling can miss shorter contacts. These results leave clearance and queue
+recovery open.
+
+[Quality run 50224220434](https://github.com/joelmandell/SofiaNights/actions/runs/50224220434)
+passed the contract, visual and visual-city jobs on 20ada21, including the
+JavaScript contracts, inventory, game and browser tests. Only the progress
+ledger changed between that commit and 13ca4db. Later work needs separate
+verification.
+
 ## Central network audit, 14 December 2026
 
 Main was 7a05e0a and the phase branch was ebc7826 before this check.
