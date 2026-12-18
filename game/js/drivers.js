@@ -6423,6 +6423,16 @@ const Drivers = (() => {
       const ax=ux+(q.p.ux??Math.cos(q.p.ang)),ay=uy+(q.p.uy??Math.sin(q.p.ang));
       const norm=Math.hypot(ax,ay),along=(dx*ax+dy*ay)/norm,cross=Math.abs(dy*ax-dx*ay)/norm;
       const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
+      // A returning coach can swing into the lane before the two
+      // centre lines align. Follow its rear through the entry bend.
+      if(record&&q.kind==='bus'&&q.actor.r?.reverseOf&&q.actor.s<.45&&
+         along>0&&along<gapFor('bus','bus')+distance&&cross>=width&&cross<.55){
+        const ahead=placeBus({...q.actor,s:Math.min(q.actor.r.len,q.actor.s+.35)});
+        if(Math.abs((ahead.x-current.x)*uy-(ahead.y-current.y)*ux)<width){
+          b.queueBlockerId=q.actor.id;
+          distance=Math.min(distance,Math.max(0,along-gapFor('bus','bus')));
+        }
+      }
       // When the car reached the inside stop line first, leave its
       // right turn open even where the two straight lanes just clear.
       const car=q.actor;
@@ -7507,7 +7517,12 @@ const Drivers = (() => {
             }
           }
         }
-        const rail=!event.sig?event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
+        // A crossing coach can still swing its rear over the
+        // northbound return lane after it passes the junction.
+        const returnGap=b.r.networkReturn&&event.node.x===25.9&&event.node.y===79.85&&
+          event.dx>.95&&remain>=body+.30-1e-6&&remain<=body+.30+distance&&
+          nearbyVehicles(current.x,current.y,1.4).some(q=>q.actor.r?.num==='94'&&q.p.ux>.65) ? .30 : 0;
+        const rail=!event.sig?returnGap||event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
           Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
