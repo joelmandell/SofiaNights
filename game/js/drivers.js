@@ -2486,6 +2486,14 @@ const Drivers = (() => {
        actor.next.b.signal&&!phase(actor.next.b.signal,actor.next.dx,actor.next.dy,R?.g?.vt??clock).green){
       movement={...movement,railExit:{...movement.railExit,pad:.45}};
     }
+    // Both signals can be green while a departing cab turns across
+    // the far end of the Pirotska connector. Check the curved path
+    // through the time needed to accelerate and clear the second box.
+    if(actor.e?.sourceWayId==='288281160'&&actor.next?.sourceWayId==='672924362'&&
+       movement?.railExit&&actor.v>0&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const seconds=(remain+actor.next.len+body+.22)/actor.v+.4;
+      if(tramSweepsStrip(R,movement.railExit,seconds,'crossing',actor.id,true))return false;
+    }
     // TM55 follows a curved queue. TM30 and TM34 cross short medians.
     // Once the tram yields, reserve only the remaining drive from the
     // stopped pose against rail traffic. Keep the full road reservation.
@@ -2988,7 +2996,11 @@ const Drivers = (() => {
       return {x:-a.dy*ao,y:a.dx*ao};
     // Taper out from the single-lane feeder. Intersecting its nearly
     // parallel offsets would put the join behind the approaching car.
-    if(a.sourceWayId==='1223449815'&&b.sourceWayId==='1223449815')
+    // At Levski the inside lane narrows across a shallow bend. Its
+    // offset intersection lies .30 tiles behind the signal and reverses
+    // the leading trailer into its follower during the approach blend.
+    if(a.sourceWayId==='53562668'&&b.sourceWayId==='503016672'||
+       a.sourceWayId==='1223449815'&&b.sourceWayId==='1223449815')
       return {x:(-a.dy*ao-b.dy*bo)/2,y:(a.dx*ao+b.dx*bo)/2};
     // Clear the opposed route 2 trolleybus through the bend. Only the
     // join shifts outward. The exit blend returns to the assigned lane.
