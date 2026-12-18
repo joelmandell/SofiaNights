@@ -816,6 +816,9 @@ const Drivers = (() => {
       byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // Keep all three lanes behind the trailer sweep through
+    // the two short links shared with trolleybus 7.
+    if(e.sourceWayId==="1301038791")return body+.37;
     // The northbound trailer from Patriarch Evtimiy sweeps across
     // the southbound nose until its steering straightens on Rakovski.
     if(e.sourceWayId==="459903185"&&e.direction==="reverse")return body+.61;
@@ -1156,7 +1159,11 @@ const Drivers = (() => {
     }
     // A short link between split signal heads must leave room behind
     // the trailer for the previous junction as well as ahead for buses.
-    if(e.one&&e.b.signal&&(body>=.3||isolatedOneWayCrossing(e.b))){
+    // A wide one-way crossing needs full setback even for compact
+    // vehicles. A short downstream exit does not narrow the cross street.
+    const wideCrossing=e.one&&e.b.signal&&e.lanes>=4&&!e.a.junction&&e.len>1.6&&
+      e.b.incoming.length===2&&e.b.incoming.every(a=>a.one&&a.lanes>=4);
+    if(e.one&&e.b.signal&&(body>=.3||wideCrossing||isolatedOneWayCrossing(e.b))){
       let cross=0;
       for(const arm of e.b.incoming){
         if(!arm.one||Math.abs(e.dx*arm.dx+e.dy*arm.dy)>.5)continue;
