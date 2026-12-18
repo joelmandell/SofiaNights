@@ -878,7 +878,7 @@ const Trams = (() => {
         // At the UASG hairpin a leading cab can face across the
         // following cab. Measure progress along the common track.
         const u=tr.path.uasg,v=q.tr.path.uasg;
-        if(u&&v&&!u.short&&!v.short&&tr.dir*u.sign===q.tr.dir*v.sign){
+        if(u&&v&&tr.dir*u.sign===q.tr.dir*v.sign){
           const at=(tr.s-u.origin)*u.sign,other=(q.tr.s-v.origin)*v.sign;
           if(at> -6.5&&at< -2.5&&other> -6.5&&other< -2.5){
             const gap=(other-at)*tr.dir*u.sign;

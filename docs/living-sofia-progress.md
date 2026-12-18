@@ -10289,3 +10289,6 @@ Reproduced tram body switching around zoom 24. Retain selected models through zo
 
 ### 19 December 2026 — Bidirectional UASG tram priority
 Extended the existing bounded pair release to southbound through trams. The old code failed the staged southbound admission order. Both directions now pass test-uasg-priority with reversed fleet order, aged and fresh opposition, and footprint checks. test-tram-uasg and test-bus-uasg-departure passed. Five starter and five dense 480-second calendar replays (cross492/dense492) matched baseline 486 exactly on sampled overlap totals (204/443), long rail holds (95/98), long bus holds (0/4) and aggregate travel. This solves the staged pairing case only. The frequent alternating short workings still need attention.
+
+### 19 December 2026 — UASG hairpin clearance
+The stopped short working at 4.3 tiles caused a through tram overlap at step 220. Apply shared track spacing to short workings around the bend too. test-uasg-hairpin passed 13 stop positions in both fleet orders with queue and release checks. UASG priority, approach, bus departure and tram headway suites passed. Inspected four WebGL frames in dist/q493/view.jpg showing approach, separation and release. All ten 480 s replays (cross493/dense493) matched the previous travel, overlap and long wait totals. No change to release timing yet.
