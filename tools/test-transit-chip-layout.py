@@ -40,9 +40,29 @@ async def main():
       assert await pg.evaluate("""()=>[...document.querySelectorAll('.modal,.tram-stop,.stop-inspector')].every(e=>e.scrollWidth<=e.clientWidth+1)&&
        [...document.querySelectorAll('.stop-inspector summary,.traffic-toggle')].every(e=>e.getBoundingClientRect().height>=44)""")
       await pg.screenshot(path=str(out/f'stops-{w}-{lang}.png'))
+      # Feed age and estimates must update without losing the open stop.
+      await pg.evaluate("""()=>{
+       const ui=__sn.UI, original=SofiaLive.status;
+       SofiaLive.status=()=>({...original.call(SofiaLive),source:'mixed',feedAt:Date.now()-37000});
+       const summary=document.querySelector('.stop-inspector[open] summary');
+       const at=Trams.nextAt;
+       Trams.nextAt=(...args)=>{const r=at.apply(Trams,args);return r?{...r,eta:[{num:'TEST',seconds:45,live:false}]}:r;};
+       summary.focus();
+       ui.transitPanel.due=0;
+       ui.refreshLiveTrams();
+       SofiaLive.status=original;
+       Trams.nextAt=at;
+       if(!document.querySelector(".transit-arrivals").textContent.includes("TEST"))throw Error("arrival did not refresh");
+       if(!document.querySelector('.transit-status').textContent.includes(T('transit_age',{n:37})))throw Error('age did not refresh');
+       if(!document.activeElement.matches('.stop-inspector[open] summary'))throw Error('lost stop focus');
+      }""")
+      await pg.locator('.modal .row-actions [data-i="0"]').click()
+      assert await pg.locator('.stop-inspector[open]').count()==1
+      assert await toggle.get_attribute('aria-pressed')=='true'
       await toggle.click()
       assert await pg.locator('#traffic-overlay').evaluate('e=>e.hidden')
       await pg.locator('.m-close').click()
+      assert await pg.evaluate('()=>{__sn.UI.refreshLiveTrams();return !__sn.UI.transitPanel}')
     report['diag']=await pg.evaluate('({fault:Sofia3D.diag.fault,running:Sofia3D.running})');assert not report['errors'] and not report['diag']['fault'];await ctx.close()
    finally:await browser.close()
  finally:server.shutdown();(out/'layout-report.json').write_text(json.dumps(report,indent=2))

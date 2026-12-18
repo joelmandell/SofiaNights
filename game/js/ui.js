@@ -121,6 +121,11 @@ const UI = {
   /* the tram chip: how many trams are on the board, and whether they are the
      real ones */
   refreshLiveTrams() {
+    const panel=this?.transitPanel;
+    if(panel){
+      if(!panel.root.isConnected)this.transitPanel=null;
+      else if(Date.now()>=panel.due)panel.refresh();
+    }
     const chip = $('#tram-chip');
     if (!chip) return;
     const st = SofiaLive.status();
@@ -193,44 +198,79 @@ const UI = {
   },
 
   openTrams() {
-    const st = SofiaLive.status();
-    const live=st.source==='live'||st.source==='mixed',stale=st.source==='stale';
     const lines = Trams.routes.map(r => {
       const stops = r.stops.length;
       return `<div class="tram-line"><span class="tram-no">${r.num}</span>` +
         `<span class="tram-name"><b>${r.name}</b>${stops} ${T('trams_stops')}</span></div>`;
     }).join('');
-    const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
-      this.r.screenToWorld(this.r.w/2,this.r.h/2));
-    const trams=Trams.list().length,road=Drivers.visibleBuses;
-    const empty=!trams&&!road.length;
-    const trolley=road.filter(v=>v.kind==='trolleybus').length;
-    const totals=empty?'':`<div class="m-sub">${T('transit_fleet',{trams,buses:road.length-trolley,trolley})}</div>`;
-    const here=empty?null:Trams.nextAt(focus.x,focus.y,60);
-    const eta = here ? here.eta.map(transitEtaRow).join('') : '';
-    const stopName=name=>String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    const platform=(mode,result,rows)=>result?
-      `<section class="transit-platform"><h3>${T('transit_'+mode)} · ${stopName(result.stop.n)}</h3>${rows||T('transit_no_arrivals')}${transitStopDetails(mode,result.stop,this.r.peds,Drivers.buses)}</section>`:'';
-    const arrivals=empty?'':platform('tram',here,eta)+['bus','trolleybus'].map(kind=>{
-      const result=Drivers.roadArrivals(focus.x,focus.y,kind);
-      return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
-    }).join('');
-    const feedAge=st.feedAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):T('transit_unknown_age');
-    const head=(empty?`<div class="wx-status">${T('transit_empty_note')}</div>`:live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:st.held?'':`<div class="wx-status">${T('trams_sim_note')}</div>`)+
-      (st.held?`<div class="m-sub">${T('transit_held_note',{n:st.held})}</div>`:'')+
-      (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
+    const snapshot=()=>{
+      const st = SofiaLive.status();
+      const live=st.source==='live'||st.source==='mixed',stale=st.source==='stale';
+      const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
+        this.r.screenToWorld(this.r.w/2,this.r.h/2));
+      const trams=Trams.list().length,road=Drivers.visibleBuses;
+      const empty=!trams&&!road.length;
+      const trolley=road.filter(v=>v.kind==='trolleybus').length;
+      const totals=empty?'':`<div class="m-sub">${T('transit_fleet',{trams,buses:road.length-trolley,trolley})}</div>`;
+      const here=empty?null:Trams.nextAt(focus.x,focus.y,60);
+      const eta = here ? here.eta.map(transitEtaRow).join('') : '';
+      const stopName=name=>String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const platform=(mode,result,rows)=>result?
+        `<section class="transit-platform"><h3>${T('transit_'+mode)} · ${stopName(result.stop.n)}</h3>${rows||T('transit_no_arrivals')}${transitStopDetails(mode,result.stop,this.r.peds,Drivers.buses)}</section>`:'';
+      const arrivals=empty?'':platform('tram',here,eta)+['bus','trolleybus'].map(kind=>{
+        const result=Drivers.roadArrivals(focus.x,focus.y,kind);
+        return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
+      }).join('');
+      const feedAge=st.feedAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):T('transit_unknown_age');
+      const head=(empty?`<div class="wx-status">${T('transit_empty_note')}</div>`:live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:st.held?'':`<div class="wx-status">${T('trams_sim_note')}</div>`)+
+        (st.held?`<div class="m-sub">${T('transit_held_note',{n:st.held})}</div>`:'')+
+        (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
+      return {attrib:st.attrib,head:head+totals+trafficSummary(Drivers.trafficSnapshot()),arrivals};
+    };
+    const initial=snapshot();
     const toggle=Sofia3D.firstPerson?'':`<button class="traffic-toggle" aria-pressed="${!!this.showTraffic}">${T(this.showTraffic?'traffic_hide':'traffic_show')}</button>`;
     const closeTransit=this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
-      body: `<button class="act primary city-open">${T("city_map")} ↗</button>` + head + totals + trafficSummary(Drivers.trafficSnapshot()) + toggle + arrivals +
+      body: `<button class="act primary city-open">${T("city_map")} ↗</button>` +
+        `<div class="transit-status">${initial.head}</div>` + toggle +
+        `<div class="transit-arrivals">${initial.arrivals}</div>` +
         `<div style="margin-top:8px">${lines}</div>` +
-        `<div class="tram-attr">${st.attrib}</div>`,
+        `<div class="tram-attr">${initial.attrib}</div>`,
       actions: [
-        { label: T('trams_refresh'), icon: 'arrow', onClick: () => { SofiaLive.poll(true); setTimeout(() => this.refreshLiveTrams(), 1200); } },
+        { label: T('trams_refresh'), icon: 'arrow', keepOpen:true, onClick: () => { SofiaLive.poll(true); this.transitPanel?.refresh(); } },
         { label: T('close'), cls: 'primary' }
       ]
     });
+    // Use the existing HUD cadence. Keep the controls and expanded stop
+    // inspectors in place while estimates, feed age and fleet counts change.
+    const root=document.querySelector('#modal-root .modal-back:last-child .transit-arrivals');
+    if(root){
+      const status=root.parentElement.querySelector('.transit-status');
+      let last=initial;
+      this.transitPanel={root,due:Date.now()+1000,refresh(){
+        this.due=Date.now()+1000;
+        const current=snapshot();
+        if(current.head!==last.head)status.innerHTML=current.head;
+        if(current.arrivals!==last.arrivals){
+          const fragment=document.createElement('template');
+          fragment.innerHTML=current.arrivals;
+          for(const section of fragment.content.querySelectorAll('.transit-platform')){
+            const title=section.querySelector('h3').textContent;
+            const old=Array.from(root.children).find(el=>el.querySelector('h3').textContent===title);
+            if(!old)continue;
+            const details=old.querySelector('details');
+            const fresh=section.querySelector('details');
+            const focused=details.contains(document.activeElement);
+            fresh.open=details.open;
+            if(focused)fresh.dataset.restoreFocus='1';
+          }
+          root.replaceChildren(fragment.content);
+          root.querySelector('[data-restore-focus] summary')?.focus({preventScroll:true});
+        }
+        last=current;
+      }};
+    }
     const city=document.querySelector("#modal-root .modal-back:last-child .city-open");
     if(city)city.onclick=()=>CityMap.open(this,closeTransit);
     const button=document.querySelector('#modal-root .modal-back:last-child .traffic-toggle');
