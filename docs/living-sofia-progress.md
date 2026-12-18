@@ -9710,3 +9710,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - The transport panel previously froze estimates and ages at opening and dismissed itself on Refresh. Use the existing HUD update to refresh counts, observation age, nearby estimates and stop details once per second while open. Refresh requests a feed update without closing. Preserve expanded stop and summary focus across changed arrival rows. Updated English and Bulgarian labels.
 - Passed node tools/test-transit-eta-ui.js and node tools/test-transit-chip-count.js. Python tools/test-transit-chip-layout.py passed at 320×700, 430×900 and 900×430 in both languages with simulated feed and ETA changes, focus, queue toggle, Refresh and cleanup assertions. Inspected 320 BG and 430 EN captures in dist/transit-chip-visual. Removed obsolete at-opening wording after visual review. Synthetic observations do not establish live arrival accuracy.
+
+### 18 December 2026 — Live route loop playback
+
+- Match the shorter arc across exactly coincident route endpoints. Normalize sampled position, tangent and road level while retaining continuous wheel travel. Nearby open ends remain disconnected. The baseline returned unmatched for a bus crossing a right-angle seam. The new test covers both tram directions, bus and trolleybus across Sofia midnight, late frames and the bundled bus 200 geometry.
+- All 17 tools/test-live*.js suites passed locally, plus node tools/test-transit-clock.js and python tools/test-live-wheel-visual.py. Inspected Chromium start and moving frames for the controlled line 72 fixture in dist/visual/live-wheels. Loop checks use synthetic positions, not independently observed arrivals.

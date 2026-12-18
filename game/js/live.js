@@ -290,8 +290,16 @@ const SofiaLive = {
     if(best&&ambiguous)best.ambiguous=true;
     return best;
   },
+  closedPath(path){
+    const first=path.pts[0],last=path.pts[path.pts.length-1];
+    return path.len>0&&path.pts.length>=4&&first[0]===last[0]&&first[1]===last[1];
+  },
+  routeDistance(path,s){
+    if(s>=0&&s<=path.len)return s;
+    return this.closedPath(path)?((s%path.len)+path.len)%path.len:Math.max(0,Math.min(path.len,s));
+  },
   point(path,s,dir){
-    s=Math.max(0,Math.min(path.len,s));let lo=0,hi=path.pts.length-1;
+    s=this.routeDistance(path,s);let lo=0,hi=path.pts.length-1;
     while(lo+1<hi){const m=(lo+hi)>>1;if(path.cum[m]<=s)lo=m;else hi=m;}
     const a=path.pts[lo],b=path.pts[hi],len=path.cum[hi]-path.cum[lo]||1e-6,t=(s-path.cum[lo])/len;
     const dx=(b[0]-a[0])/len*dir,dy=(b[1]-a[1])/len*dir;
@@ -302,7 +310,12 @@ const SofiaLive = {
     for(const path of this.routePaths(b)){
       const p=this.project(path,a.x,a.y,a.bearing,forward),q=this.project(path,b.x,b.y,b.bearing,forward);
       if(!p||!q||p.d>.42||q.d>.42)continue;
-      const delta=q.s-p.s,dir=delta<0?-1:1;
+      // Keep progress continuous across a closed shape's origin. Only
+      // unwrap the shorter arc. Open runs can end near their start.
+      let delta=q.s-p.s;
+      if(Math.abs(delta)>path.len/2&&this.closedPath(path))
+        delta-=Math.sign(delta)*path.len;
+      const dir=delta<0?-1:1;
       if(forward&&delta<-.025)continue;
       // Without a heading, project() uses a neutral forward score.
       // It cannot exclude a reverse tram on a bidirectional shape.
@@ -317,7 +330,7 @@ const SofiaLive = {
       const reverseFallback=dir<0&&Math.abs(delta)>.08&&
         (!Number.isFinite(a.bearing)||!Number.isFinite(b.bearing));
       const cost=p.d+q.d+.015*distance;
-      (reverseFallback?reverse:preferred).push({path,a:p.s,b:q.s,dir,distance,cost});
+      (reverseFallback?reverse:preferred).push({path,a:p.s,b:p.s+delta,dir,distance,cost});
     }
     const candidates=preferred.length?preferred:reverse;
     candidates.sort((a,b)=>a.cost-b.cost);
@@ -393,7 +406,7 @@ const SofiaLive = {
         if(a.portalDepth!=null)result.portalDepth=a.portalDepth;
       }else if(track.motion){
         const m=track.motion;
-        StreetGeometry.busLevel(result,m.path,m.a+(m.b-m.a)*u);
+        StreetGeometry.busLevel(result,m.path,this.routeDistance(m.path,m.a+(m.b-m.a)*u));
       }else if(a!==v&&f<1)return this.roadLevel(result);
       else{
         if(v.underground)result.underground=true;
