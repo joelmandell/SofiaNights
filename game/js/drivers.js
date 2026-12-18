@@ -4050,6 +4050,25 @@ const Drivers = (() => {
     });
     return {seconds,segments,districts};
   }
+  function railWaitChain(tram,simulated){
+    // Resolve the queue from one immutable snapshot. Distinct vehicles
+    // on the same line must remain distinct, including in a wait cycle.
+    const seen=new Set([tram.id]),chain=[];
+    let current=tram,cycle=false,section=null;
+    while(current.clearanceBlocked&&!current.stopped){
+      if(current.clearanceReason==='rail-junction')section=current.railSection??section;
+      const next=simulated.get(current.junctionOwner||current.queueLeader);
+      if(!next)break;
+      if(seen.has(next.id)){cycle=true;break;}
+      seen.add(next.id);
+      chain.push({id:next.id,num:next.num});
+      current=next;
+    }
+    const cause=cycle?'cycle':section?'junction:'+section:
+      current.stopped?'stop':!current.clearanceBlocked?'unblocked':
+      current.clearanceReason==='road-crossing'?'road-crossing':'unresolved';
+    return {chain,cycle,section,cause};
+  }
   function trafficDiagnostics(trams,now=Date.now()){
     const cars=trafficSnapshot(),road={checked:0,offRoad:0,invalid:0};
     const transit={live:0,stale:0,sim:0,held:0,oldestSeconds:null,maxPlaybackMetres:null};
@@ -4113,19 +4132,7 @@ const Drivers = (() => {
     }
     for(const tram of simulated.values()){
       if(!tram.clearanceBlocked||tram.stopped||!(tram.blockedSeconds>0))continue;
-      // Resolve the queue from one immutable snapshot. Distinct vehicles
-      // on the same line must remain distinct, including in a wait cycle.
-      const seen=new Set([tram.id]),chain=[];
-      let current=tram,cycle=false,section=null;
-      while(current.clearanceBlocked&&!current.stopped){
-        if(current.clearanceReason==='rail-junction')section=current.railSection??section;
-        const next=simulated.get(current.junctionOwner||current.queueLeader);
-        if(!next)break;
-        if(seen.has(next.id)){cycle=true;break;}
-        seen.add(next.id);
-        chain.push({id:next.id,num:next.num});
-        current=next;
-      }
+      const {chain,cycle,section}=railWaitChain(tram,simulated);
       railWaits.push({id:tram.id,num:tram.num,seconds:tram.blockedSeconds,
         reason:tram.clearanceReason,section,leader:chain[0]?.num??null,chain,cycle});
     }
@@ -8394,7 +8401,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, queueLocations, trafficSnapshot, trafficDiagnostics, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, queueLocations, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },

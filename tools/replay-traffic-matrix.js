@@ -20,7 +20,7 @@ if(!Number.isInteger(sampleSteps)||sampleSteps<1||sampleSteps>20||
  new Set(flags).size!==flags.length||flags.some(v=>v!=='--require-clear'&&v!=='--dense-city'&&v!==sampleFlag))
  throw Error('Use --dense-city, --require-clear and/or --sample-steps=1..20');
 const watched=['14,36','8,17','79,57','52,38','29,15','70,23','55,24'];
-const totals=[],railSectionSeconds={};
+const totals=[],railSectionSeconds={},railQueueCauseSeconds={};
 for(const seed of seeds){
  const args=[path.join(__dirname,'replay-traffic.js'),String(seconds),String(seed),'--calendar','--summary',
   '--sample-steps='+sampleSteps,...watched.map(c=>'--watch-cell='+c)];
@@ -39,6 +39,10 @@ for(const seed of seeds){
  assert(Math.abs(accounted-(rail.waitSeconds['rail-junction']||0))<1e-5,'Unattributed rail junction hold');
  for(const [section,value] of Object.entries(rail.sectionSeconds))
   railSectionSeconds[section]=(railSectionSeconds[section]||0)+value;
+ const queued=Object.values(rail.queueCauseSeconds).reduce((a,b)=>a+b,0);
+ assert(Math.abs(queued-(rail.waitSeconds['rail-queue']||0))<1e-5,'Unattributed tram queue time');
+ for(const [cause,value] of Object.entries(rail.queueCauseSeconds))
+  railQueueCauseSeconds[cause]=(railQueueCauseSeconds[cause]||0)+value;
  assert.equal(metrics.seed,seed);assert.equal(metrics.seconds,seconds);
  assert.equal(metrics.sampleSteps,sampleSteps);
  assert.equal(metrics.snapshots,Math.ceil(seconds*20/sampleSteps)+(sampleSteps===1?0:1));
@@ -56,7 +60,7 @@ for(const seed of seeds){
   longestPhysicalSeconds:Math.max(0,...contacts.map(c=>c.longestPhysicalSeconds)),
   physicalByPair:metrics.physicalTotals,margin:Object.values(metrics.totals).reduce((a,b)=>a+b,0),
   offRoad:metrics.offRoad,junctions:metrics.throughput.junctionsCleared,carHold:metrics.maxStuck,
-  railHolds60:rail.holds60s,railWaitSeconds:rail.waitSeconds,railSectionSeconds:rail.sectionSeconds,
+  railHolds60:rail.holds60s,railWaitSeconds:rail.waitSeconds,railSectionSeconds:rail.sectionSeconds,railQueueCauseSeconds:rail.queueCauseSeconds,
   busHolds30:bus.heldOnRoad30s,busHolds60:bus.heldOnRoad60s,railContacts:rail.contacts,railTiles:rail.travelTiles,
   p95Ms:metrics.timingMs.p95,p99Ms:metrics.timingMs.p99,
   watched:watch.map(({x,y,physical})=>({x,y,physical}))};
@@ -79,7 +83,7 @@ for(const seed of seeds){
  for(const row of carEpisodes.sort((a,b)=>b.seconds-a.seconds).slice(0,5))
   console.log('SEED '+seed+' CAR HOLD '+JSON.stringify(row));
 }
-const matrix={seconds,seeds,sampleSteps,railSectionSeconds,
+const matrix={seconds,seeds,sampleSteps,railSectionSeconds,railQueueCauseSeconds,
  fixture:totals[0].city.fixture,buildingCounts:totals.map(r=>r.city.buildings),
  carTiles:totals.reduce((n,r)=>n+r.cars.travelTiles,0),
  carStoppedSeconds:totals.reduce((n,r)=>n+r.cars.stoppedSeconds,0),

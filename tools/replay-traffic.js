@@ -87,7 +87,7 @@ const cars={unique:0,peak:0,travelTiles:0,stoppedSeconds:0,parkedSeconds:0,peakS
 const tickMs=new Float64Array(seconds*20);
 let maxStuck=0,snapshotCount=0;
 const railContacts={following:0,opposing:0,crossing:0};
-const railProgress=new Map(),busProgress=new Map(),railWaitSeconds={},sectionSeconds={},railEpisodes=new Map(),longRailHolds=[];
+const railProgress=new Map(),busProgress=new Map(),railWaitSeconds={},sectionSeconds={},queueCauseSeconds={},railEpisodes=new Map(),longRailHolds=[];
 const waitingSeconds={},longest=new Map(),episodes=new Map();
 function queueContext(car,p=Drivers.place(car)){
  return Drivers.nearbyVehicles(p.x,p.y,1.5,!!p.underground).filter(q=>q.actor!==car).map(q=>({
@@ -253,6 +253,7 @@ for(let step=0;step<seconds*20;step++){
  if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g,.05);
  Trams.update(.05);
  R.networkTrams=Trams.list();
+ let simulated;
  for(const t of R.networkTrams){
   if(t.source!=='sim')continue;
   const row=railProgress.get(t.id)||{id:t.id,distance:0,held:0,longest:0};
@@ -270,9 +271,15 @@ for(let step=0;step<seconds*20;step++){
    const last=episode.changes.at(-1),leader=t.junctionOwner||t.queueLeader||t.yieldingTo||null;
    if(reason==='rail-queue'&&(!leader||leader===t.id))throw Error('Missing tram queue leader for '+t.id);
    const section=t.railSection??null;
+   let cause=null;
+   if(reason==='rail-queue'){
+    simulated??=new Map(R.networkTrams.filter(q=>q.source==='sim'&&q.id).map(q=>[q.id,q]));
+    cause=Drivers.railWaitChain(t,simulated).cause;
+    queueCauseSeconds[cause]=(queueCauseSeconds[cause]||0)+.05;
+   }
    if(section)sectionSeconds[section]=(sectionSeconds[section]||0)+.05;
-   if(last?.reason!==reason||last.leader!==leader||last.section!==section)
-    episode.changes.push({time:(step+1)*.05,reason,leader,section});
+   if(last?.reason!==reason||last.cause!==cause||last.leader!==leader||last.section!==section)
+    episode.changes.push({time:(step+1)*.05,reason,leader,section,cause});
    episode.seconds=row.held;
    if(Math.abs(row.held-60)<1e-8)longRailHolds.push(episode);
   }
@@ -406,7 +413,7 @@ return {seconds,city,cars,buses:{waitSeconds:busWaitSeconds,departures:trips.len
  heldOnRoad30s:roadIds30.size,
  onRoadEpisodes30s:roadHolds30,
  longOnRoadEpisodes:longBusHolds,
- longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,waitSeconds:railWaitSeconds,sectionSeconds,longEpisodes:longRailHolds,
+ longestHolds:trips.sort((a,b)=>b.longest-a.longest).slice(0,5)},rail:{contacts:railContacts,actors:rail.length,waitSeconds:railWaitSeconds,sectionSeconds,queueCauseSeconds,longEpisodes:longRailHolds,
  travelTiles:rail.reduce((n,t)=>n+t.distance,0),
  longestHolds:rail.sort((a,b)=>b.longest-a.longest).slice(0,5)},snapshots:snapshotCount,motion,sampleSteps,totals,physicalTotals,contactStats,contactHotspots,watched,timingMs,
  unique:Object.fromEntries(Object.entries(pairs).map(([k,v])=>[k,v.size])),
@@ -432,7 +439,7 @@ if(summary){
  for(const [kind,{translation,rotation,...stats}] of Object.entries(motion))
   console.log('MOTION '+JSON.stringify({kind,translation,rotation,...stats}));
  console.log('BUS '+JSON.stringify({departures:buses.departures,travelTiles:buses.travelTiles,inactiveSeconds:buses.inactiveSeconds,heldOnRoad30s:buses.heldOnRoad30s,heldOnRoad60s:buses.heldOnRoad60s,held30s:buses.held30s,held60s:buses.held60s,waitSeconds:buses.waitSeconds}));
- console.log('RAIL '+JSON.stringify({contacts:rail.contacts,actors:rail.actors,travelTiles:rail.travelTiles,waitSeconds:rail.waitSeconds,sectionSeconds:rail.sectionSeconds,holds60s:rail.longEpisodes.length}));
+ console.log('RAIL '+JSON.stringify({contacts:rail.contacts,actors:rail.actors,travelTiles:rail.travelTiles,waitSeconds:rail.waitSeconds,sectionSeconds:rail.sectionSeconds,queueCauseSeconds:rail.queueCauseSeconds,holds60s:rail.longEpisodes.length}));
  for(const row of watched)console.log('WATCH '+JSON.stringify(row));
  for(const row of contactHotspots)console.log('HOTSPOT '+JSON.stringify(row));
  for(const row of longestWaits)console.log('CAR HOLD '+JSON.stringify(row));
