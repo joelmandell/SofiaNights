@@ -6854,6 +6854,7 @@ const Drivers = (() => {
     return false;
   }
 
+  function terminalOverhang(kind){return kind==='semi'||kind==='van';}
   function updateBuses(dt,R) {
     for(const [b,r] of railGaps)if(clock>=r.until||b.retired||!vehicleIndex.has(b)||
       (b.distance||0)>=r.clearAt)railGaps.delete(b);
@@ -7030,13 +7031,13 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        // A trailer holding the terminal corner swings into the ordinary
+        // Vans and trailers turning at the terminal reach the ordinary
         // waiting position. Keep the approaching coach outside its arc
         // until release, without reserving the junction any earlier.
         if(remain>=body+.27-1e-6&&remain<=body+.27+distance&&
            event.node.x===51.57&&event.node.y===69.13&&event.dx>0&&event.dy<0&&
-           (activeJunction(junctionId(event.node))?.actor.kind==='semi'||
-            nearbyVehicles(event.node.x,event.node.y,1.4,false).some(q=>q.kind==='semi'&&
+           (terminalOverhang(activeJunction(junctionId(event.node))?.actor.kind)||
+            nearbyVehicles(event.node.x,event.node.y,1.4,false).some(q=>terminalOverhang(q.kind)&&
               q.actor.e?.b===event.node&&terminalSignalTurn(q.actor.e,q.actor.next)&&
               phase(q.actor.next.b.signal,q.actor.next.dx,q.actor.next.dy,t+.15).green&&
               phase(q.actor.next.b.signal,q.actor.next.dx,q.actor.next.dy,t+2).green))){
