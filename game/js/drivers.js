@@ -6500,7 +6500,8 @@ const Drivers = (() => {
     // the rear leaves the short link. Check the entire outgoing lane.
     const evlogi=c.e.sourceWayId==='280990334'&&link?.sourceWayId==='280990332';
     const tsankov=c.e.sourceWayId==='603512962'&&link?.sourceWayId==='603512959';
-    if((evlogi||tsankov)&&
+    const pencho=c.e.sourceWayId==='280653320'&&link?.sourceWayId==='280653326';
+    if((evlogi||tsankov||pencho)&&
        R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
       const size=VehicleGeometry.size(c.kind),off=laneOffset(link,c.lane,c.kind).off;
       const strip={x:link.a.x+link.dx*link.len/2-link.dy*off,y:link.a.y+link.dy*link.len/2+link.dx*off,

@@ -236,6 +236,9 @@ assert(!c.junctions.size);
 // Vary arrival time on both sides of the conflict. Include an Evlogi
 // driver already waiting a full cycle when a moving tram approaches.
 for(const test of [
+  // The through trailer needs to clear the Pencho median before TM30 arrives.
+  {from:280653320,to:280653326,exit:'907861233',kind:'semi',speed:.6008,distance:1,time:235,
+   tram:'tram:sim:TM30:0:0',s:97.8,tramSpeed:.378,delays:[0]},
   {from:280990334,to:280990332,kind:'hatch',speed:.515,distance:.535,time:6,
    tram:'tram:sim:TM23:1:0',s:84,tramSpeed:.426,delays:[0,17]},
   {from:603512962,to:603512959,exit:'603512964',kind:'police',speed:.673,distance:.75,time:10,
