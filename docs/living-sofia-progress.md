@@ -10277,3 +10277,6 @@ Withheld northbound shared signal and Levski fixed stop-line experiments. Cross4
 Published [four ZIPs and checksums](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.31-desktop.4) from f38f384. [Quality](https://github.com/joelmandell/SofiaNights/actions/runs/50401855469) and [desktop builds](https://github.com/joelmandell/SofiaNights/actions/runs/50403186198) passed. Reviewed seven desktop captures. Intel Mac verified fallback only, Windows/Linux x64 and Apple silicon verified first-person WebGL. Checked all ZIP checksums and all eight published digests.
 
 Phase 3 remains open. Rejected northbound signal changes 487 and 488 despite passing staged sweeps and visible van clearance in 487. Five 480-second replays per layout increased starter overlap samples from 204 to 270 and 290, dense from 443 to 462 and 479. Revisit downstream reservations and long rail holds.
+
+### 18 December 2026 — Ambiguous live positions
+Reproduced wire-order dependent latitude in test-live.js. Reject repeated position, bearing, speed, stop status, stop ID and deletion fields while retaining independent vehicles. Both orders tested for each field. All 22 tools/test-live*.js suites passed (dist/q489). Phase 3 traffic clearance and long waits remain open.

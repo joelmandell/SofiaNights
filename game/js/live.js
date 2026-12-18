@@ -193,7 +193,7 @@ const SofiaLive = {
     let missingTimes=0;
     for(const raw of feed[2]||[]){
       const ent=PB.decode(raw),veh=PB.msg(ent,4);
-      if(PB.num(ent,2)===1)continue;
+      if(ent[2]&&(ent[2].length!==1||PB.num(ent,2)!==0))continue;
       if(ent[1]?.length>1||ent[3]?.length>1||ent[4]?.length>1||ent[3]&&ent[4])continue;
       const update=veh?null:PB.msg(ent,3),payload=veh||update;
       if(payload?.[1]?.length>1||veh?.[5]?.length>1||update?.[4]?.length>1)continue;
@@ -222,6 +222,9 @@ const SofiaLive = {
       const mode=this.mode(routeId);
       if(!mode)continue;
       const pos=PB.msg(veh,2),lat=PB.num(pos,1),lon=PB.num(pos,2);
+      // Singular fields cannot resolve conflicting observations by wire order.
+      if(veh[4]?.length>1||veh[7]?.length>1||pos?.[1]?.length>1||
+         pos?.[2]?.length>1||pos?.[3]?.length>1||pos?.[5]?.length>1)continue;
       if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat<42.4||lat>43||lon<22.9||lon>23.8)continue;
       // A publication or receipt timestamp cannot date a vehicle fix.
       const at=PB.num(veh,5)*1000;

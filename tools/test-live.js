@@ -64,6 +64,22 @@ for(const pair of [[newer,clash],[clash,newer]]){
     assert(fixed.rows.length===1&&fixed.rows[0].observedAt===ts*1000,'newest unambiguous fix lost');
   }
 }
+// Flipping duplicate fields must never move a vehicle or change its stop state.
+for(const [level,a,bad] of [
+ ['position',fl(1,42.69),fl(1,42.71)],['position',fl(2,23.32),fl(2,23.35)],
+ ['position',fl(3,90),fl(3,270)],['position',fl(5,0),fl(5,12)],
+ ['vehicle',v(4,1),v(4,2)],['vehicle',s(7,'A'),s(7,'B')],
+ ['entity',v(2,0),v(2,1)]
+]){
+ for(const pair of [[a,bad],[bad,a]]){
+  const extra=where=>where===level?pair:[];
+  const pos=bytes(...[fl(1,42.69),fl(2,23.32)].filter(q=>q[0]!==a[0]),...extra('position'));
+  const vehicle=bytes(b(1,s(5,'A123')),b(2,pos),v(5,ts),...extra('vehicle'));
+  const malformed=b(2,bytes(s(1,'mixed'),b(4,vehicle),...extra('entity')));
+  const result=SofiaLive.parse(feed([malformed,peer]),now);
+  assert(result.rows.length===1&&result.rows[0].id==='bus:peer','ambiguous '+level+' field '+(a[0]>>3));
+ }
+}
 const conflictVehicle=id=>b(2,bytes(s(1,'shared'),b(4,bytes(b(1,s(5,'A123')),
   b(2,bytes(fl(1,42.69),fl(2,23.32))),v(5,ts),b(8,s(1,id))))));
 const mixedIds=SofiaLive.parse(feed([conflictVehicle('one'),peer,conflictVehicle('two')]),now);
