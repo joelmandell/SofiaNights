@@ -718,6 +718,7 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    if(e.sourceWayId==='672093824'&&e.direction==='forward')return body+.55;
     // Keep Byalo More clear of the diagonal coach approach.
     if(e.sourceWayId==='980089237'&&e.direction==='forward')return body+.24;
     // A van from 1291695472 sweeps across both opposing queues.
@@ -2771,6 +2772,7 @@ const Drivers = (() => {
     // Byalo More turns into the boulevard beside a stopped coach.
     // Trailers have a longer nose setback and can start steering earlier.
     if(byaloTurn(a,b))return .55;
+    if(a?.sourceWayId==='15067688'&&b?.sourceWayId==='672093824')return .55;
     if(dondukovTurn(a,b))return .55;
     if(aksakovTurn(a,b))return .55;
     if(a?.sourceWayId==='1223449813'&&b?.sourceWayId==='1223449814')return .22;
@@ -2820,6 +2822,13 @@ const Drivers = (() => {
     const x0=ax-entry*a.dx,y0=ay-entry*a.dy,x2=bx+span*b.dx,y2=by+span*b.dy;
     let x=a.b.x+u*u*x0+2*u*t*mx+t*t*x2,y=a.b.y+u*u*y0+2*u*t*my+t*t*y2;
     let dx=u*(mx-x0)+t*(x2-mx),dy=u*(my-y0)+t*(y2-my);
+    // Keep the trailer inside the diagonal turn and clear of the
+    // opposing queue. Preserve the position and tangent at both ends.
+    if(a.sourceWayId==='15067688'&&b.sourceWayId==='672093824'&&kind==='semi'){
+      const weight=.025*16;
+      y+=weight*t*t*u*u;
+      dy+=weight*t*u*(u-t);
+    }
     if(aksakovTurn(a,b)){
       // The Aksakov left turn must clear both southbound Rakovski queues.
       // Ease toward the approach after the apex, preserving both endpoint

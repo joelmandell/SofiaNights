@@ -9891,3 +9891,9 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - Fitted the turn onto 691268843 with the same quadratic path in reservations and vehicle poses. Start steering later for short vehicles to keep their nose straight when stopped. Leave the coach line and timetable unchanged.
 - The expanded Byalo More test failed on abda66e and passed with the curve. Checked turning and waiting cars against eight coach approaches, road clearance and adjacent 0.01-tile pose changes. Aksakov turn, Dondukov turn clearance, bus eastern turn and junction strips passed (263 fitted curves). Inspected dist/q221/west-{0,1,2}.png from Chromium.
 - Five 480 s replays (car220 to curve221) removed only the seed 8099 second 91 hatch–bus 11 contact. No new sampled contacts. Remaining 21 car–car and 13 car–bus. Aggregate transit waits and distances unchanged. Full CI pending.
+
+### 18 December 2026 — Diagonal signal turn at (52.68,13.94)
+
+- Fitted the turn from 15067688 onto 672093824. For trailers, the extra .025 tile at the apex tapers to zero with matching endpoint tangents. Set the opposing queue back to clear the inside of the turn. The curve alone left that queue exposed in the geometric sweep.
+- test-diagonal-signal-turn failed on 44b4421. The updated geometry passed 72 moving/waiting combinations across both queues, with road clearance and step continuity. Diagonal merge, Byalo More, Aksakov and junction strips passed (268 fitted curves). Inspected five staged Chromium captures dist/q222/turn-*.png.
+- Five 480 s replays (curve221 to clear222) removed the seed 0 second 32 van–semi contact and added no sampled contacts. Remaining 20 car–car and 13 car–bus at 1 Hz. Aggregate transit waits and distances unchanged. Full CI pending.
