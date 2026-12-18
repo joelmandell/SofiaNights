@@ -4227,7 +4227,10 @@ const Drivers = (() => {
   function roundClear(c) {
     const node=c.e.b,oblique=c.e.sourceWayId==='1083608011';
     const trailer=c.kind==='semi'&&c.e.sourceWayId==='503016664';
-    const approach=trailer?entryStopLine(c.e,c.next,VehicleGeometry.size(c.kind).l):0;
+    // On the north entry, the last arc is shorter than the gap needed
+    // to clear a circulating trailer. Measure around the preceding arc.
+    const northEntry=c.e.sourceWayId==='673170247'&&c.e.sourceSegment===2;
+    const approach=trailer||northEntry?entryStopLine(c.e,c.next,VehicleGeometry.size(c.kind).l):0;
     for(const o of fleet){
       if(o===c||!o.e.round)continue;
       if(o.e.a===node&&o.s<.8)return false;
@@ -4235,7 +4238,7 @@ const Drivers = (() => {
       // A Levski trailer needs to travel from the yield line to
       // the merge and leave a full following gap. Count short arcs
       // along the ring even when the circulating car is two arcs back.
-      if(oblique||trailer){
+      if(oblique||trailer||northEntry){
         const clearance=oblique?1.6:approach+gapFor(c.kind,o.kind);
         let distance=o.e.len-o.s,arc=o.e;
         while(distance<clearance){
