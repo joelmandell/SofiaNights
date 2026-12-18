@@ -37,6 +37,12 @@ for(const lang of ['en','bg']){
       assert(!make({...row,...override}).includes(label),'stale wait displayed for '+key);
   }
   assert(!make({num:'12',seconds:null,waitReason:'<bad>'}).includes('<bad>'),'unrecognized wait reason leaked');
+  const waiting={num:'12',seconds:null,waitReason:'rail-queue',railSection:'uasg'};
+  const section=lang==='en'?'UASG':'УАСГ';
+  assert(make(waiting).includes(section),'missing section for '+lang);
+  for(const override of [{live:true},{stale:true},{uncertain:true},{seconds:0},{waitReason:'queue'}])
+    assert(!make({...waiting,...override}).includes(section),'obsolete rail section');
+  assert(!make({...waiting,railSection:'<bad>'}).includes('<bad>'),'unknown section leaked');
   const report={num:'12',live:true,reportedStop:'A <B>',seconds:null};
   const label=T('transit_reported_stop',{name:'A &lt;B&gt;'});
   assert(label.includes('A &lt;B&gt;')&&make(report).includes(label)&&

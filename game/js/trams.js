@@ -1163,6 +1163,20 @@ const Trams = (() => {
     if (!best) return null;
     const eta = [];
     const vehicles=list(true);
+    // Queue leaders may serve another line or skip this platform.
+    // Follow only simulated IDs in this snapshot and stop at cycles.
+    let byId;
+    function waitingSection(tr){
+      if(!tr.clearanceBlocked)return null;
+      byId??=new Map(vehicles.filter(v=>v.source==='sim'&&v.id).map(v=>[v.id,v]));
+      const seen=new Set();
+      while(tr?.clearanceBlocked&&!tr.stopped&&!seen.has(tr.id)){
+        if(tr.railSection)return tr.railSection;
+        seen.add(tr.id);
+        tr=byId.get(tr.queueLeader);
+      }
+      return null;
+    }
     for (const tr of vehicles) {
       const route = routeOf(tr.num);
       if (!route || !best.stop.nums.includes(tr.num)) continue;
@@ -1225,6 +1239,7 @@ const Trams = (() => {
         }
         let simulated=atSelected||along<=1e-6?0:travelTime(tr,carS);
         let waitReason=simulated===null&&tr.clearanceBlocked?tr.clearanceReason:null;
+        let blocker=tr;
         // No overtaking on a shared run. Bound arrival by the latest
         // leader departure, without adding time already spent in parallel.
         if(simulated>0){
@@ -1238,7 +1253,7 @@ const Trams = (() => {
           let departure=0;
           for(const {leader,remaining,s} of queue.sort((a,b)=>a.remaining-b.remaining)){
             const time=travelTime(leader,s);
-            if(time===null){simulated=null;waitReason='rail-queue';break;}
+            if(time===null){simulated=null;waitReason='rail-queue';blocker=leader;break;}
             const upcomingDwell=routeStops.length&&remaining>1e-6?DWELL:0;
             departure=Math.max(departure,time)+upcomingDwell;
             simulated=Math.max(simulated,departure);
@@ -1249,7 +1264,7 @@ const Trams = (() => {
         const next=routeStops.length===1?
           knownPath.stops[knownPath.stops.indexOf(routeStops[0])+direction]:null;
         eta.push({num:tr.num,nextStop:next&&withinService(next.s)?next.n:null,seconds:simulated,live:false,stale:false,
-          waitReason});
+          waitReason,...(waitReason?{railSection:waitingSection(blocker)}:{})});
       }
     }
     eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));

@@ -22,6 +22,16 @@ for(const dir of [-1,1]){
  leader.clearanceBlocked=true;
  assert.deepEqual(times(),[null,null]);
  assert.equal(arrivals()[0].waitReason,'rail-queue');
+ Object.assign(leader,{clearanceReason:'rail-junction',railSection:'uasg'});
+ assert(arrivals().every(a=>a.railSection==='uasg'&&a.seconds===null));
+ const head={...leader,id:'head',s:target+dir};
+ Object.assign(leader,{clearanceReason:'rail-queue',railSection:null,queueLeader:head.id});
+ fleet.push(head);
+ assert(arrivals().every(a=>a.railSection==='uasg'));
+ Object.assign(head,{clearanceReason:'rail-queue',railSection:null,queueLeader:leader.id});
+ assert(arrivals().every(a=>!a.railSection));
+ fleet.pop();
+ assert(arrivals().every(a=>!a.railSection));
  leader.dir=-dir;
  assert.deepEqual(times(),[4]);
  leader.dir=dir;

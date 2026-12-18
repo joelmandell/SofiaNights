@@ -26,6 +26,10 @@ function transitEtaRow(e) {
       ['rail-crossing','tram'],['alighting','passengers']
     ]).get(e.waitReason);
     if(reason)wait=' · '+T('transit_wait_'+reason);
+    if(reason==='rail'&&e.railSection){
+      const key='diag_section_'+e.railSection,section=T(key);
+      if(section!==key)wait+=' · '+section;
+    }
   }
   const source = T(stopped ? 'transit_stopped_live' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : wait ? 'transit_sim_wait' : 'transit_sim_estimate')+age+wait;
   const about = valid ? T('transit_about', { time }) : time;
