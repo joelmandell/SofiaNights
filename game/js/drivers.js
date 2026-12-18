@@ -707,6 +707,10 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // A van from 1291695472 sweeps across both opposing queues.
+    if(e.sourceWayId==='1291695472'&&e.direction==='forward')return body+.36;
+    if(e.sourceWayId==='953080099'&&e.direction==='reverse')return body+.42;
+    if(e.sourceWayId==='953080550'&&e.direction==='forward')return body+.32;
     // The diagonal exit onto 255117114 sweeps across the northbound
     // waiting lane before the trailer clears the fork.
     if(e.sourceWayId==='946378366'&&e.direction==='forward')return body+.4;
@@ -7596,6 +7600,12 @@ const Drivers = (() => {
       if(u>dock)dock=u;
     }
     let off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    // Network returns from Praga converge with the opposing clipped
+    // trolleybus approach. Taper back to the shared terminal position.
+    if(b.r.networkReturn&&tip[0]===0&&tip[1]>61.4&&tip[1]<61.5){
+      const d=b.r.len-s,u=Math.max(0,Math.min(1,d,4.2-d));
+      off+=.145*u*u*(3-2*u);
+    }
     // The southeast lane bends beside returning 94. Ease right before
     // reaching the stop line, keeping the route distance unchanged.
     const evlogi=evlogiApproaches.get(b.r);

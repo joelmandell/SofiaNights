@@ -9771,3 +9771,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - CI 50205394754 passed at 42926b6. In 50206910491 at bc4fee4, test-driver-profiles.js caught only four of six passenger bays. The full-street lane widening prevented the original parking and delivery clearance on 255117119.
 - Tapered the wider fork lanes back into the original centre-section offsets, matching the turn reservation at the junction. Unchanged driver-profiles and diagonal-fork-clearance passed locally, including the six passenger bays, delivery dwell and exit, and both directions of the fork. Combined replay and CI pending.
+
+### 18 December 2026 — Praga and diagonal queues
+
+- Adjusted the Praga return offset and three van approach stop lines. Chromium captures in dist/q206 show clearance for the staged opposing trolleybuses and the queued van. Dropped a separate semi turn change after replay regressions.
+- Local diagonal-queue-sweeps (39,528 comparisons), praga-opposing-coaches (242,406), diagonal-fork-clearance, driver-profiles and traffic passed. Five 480 s replays in dist/q37/parking206 still show 45 contact samples at 1 Hz (24 car/car, 21 car/bus, versus 26 and 20 before the parking and clearance work). No bus road waits reached a minute. Rail holds still reach 97.65 s. Phase 3 remains open.
