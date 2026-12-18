@@ -792,6 +792,7 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    if(e.sourceWayId==='20210186'&&next?.sourceWayId==='603512964')return body+.46;
     // The angled nose of bus 204 sweeps the Tsankov median before the light.
     if(e.sourceWayId==='603512964'&&next?.sourceWayId==='603512959')return body+.15;
     // Keep the southbound trailer outside the turn onto the western arm.
@@ -6877,6 +6878,25 @@ const Drivers = (() => {
   }
   function tramMergeBusy(c,R,remain,t=clock){
     const link=c.next;
+    // The Tsankov median has no safe waiting position between the two
+    // signals. Check the curved approach through the next red phase
+    // before leaving the last line outside the opposing tram sweep.
+    if(c.e.sourceWayId==='20210186'&&link?.sourceWayId==='603512964'&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep&&c.v>0){
+      const exit=link.b.out.find(e=>e.sourceWayId==='603512959');
+      if(exit?.b.signal){
+        const body=VehicleGeometry.size(c.kind).l;
+        const arrival=t+(remain+link.len+exit.len-body)/c.v+.5;
+        const progress=signalProgress(exit.b.signal,exit.dx,exit.dy,arrival);
+        const delay=progress<.4?0:(1-progress)*SIGNAL_CYCLE;
+        const seconds=arrival-t+delay+(2*body+1.1)/c.v+.6;
+        const a=link.a,b=exit.b;
+        const strip={x:(a.x+b.x)/2,y:(a.y+b.y)/2,ang:Math.atan2(b.y-a.y,b.x-a.x),
+          halfLength:Math.hypot(b.x-a.x,b.y-a.y)/2+body+.4,halfWidth:.35,pad:.06};
+        if(tramSweepsStrip(R,strip,seconds,'opposing',c.id,true)||
+           tramSweepsStrip(R,strip,seconds,'crossing',c.id,true))return true;
+      }
+    }
     // A tram can arrive after the front clears the junction but before
     // the rear leaves the short link. Check the entire outgoing lane.
     const evlogi=c.e.sourceWayId==='280990334'&&link?.sourceWayId==='280990332';
