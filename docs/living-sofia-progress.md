@@ -10027,3 +10027,7 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 ### 18 December 2026 — Levski diagonal exit after 9d88565
 
 Rounded the outside turn from way 28107587 to 53562668 for non-articulated traffic. Kept the original trailer path. The Levski diagonal, trolleybus bend, bus/rail lane and junction exit tests passed. Inspected four Chromium frames in dist/q332/isolated.jpg showing the police car passing the trailer. Across seeds 0, 1, 42, 5170 and 8099 in 480-second calendar replays the one-second samples showed no overlaps or off-road vehicles. At 50 ms intervals across 48,000 snapshots, overlapping pair samples fell from 555 to 544, removing 11 for seed 1 cars 67 and 95. Phase 3 remains open. Excluded the combined Iskar and Rakovski experiment because it introduced an additional tram contact. Desktop refresh 3 targets the prior green revision.
+
+### 18 December 2026 — Desktop refresh 3
+
+[Published desktop ZIPs](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.31-desktop.3) at 9d885657f0e62cad9a363bc4778e5ad8f78dd141, before dfa4990. [Native jobs](https://github.com/joelmandell/SofiaNights/actions/runs/50291415751) restored saves on all four targets. Windows x64, Linux x64 and macOS arm64 passed first-person WebGL. Intel Mac verified fallback only. Reviewed runner screenshots, checked ZIP contents, source and checksums, and matched all eight GitHub digests before and after publishing. Windows unsigned, macOS ad hoc signed without notarization.
