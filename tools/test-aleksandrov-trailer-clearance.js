@@ -33,6 +33,20 @@ for(const kind of kinds){
 }
 // The other queue must also clear the trailer arriving from the diagonal.
 const approach=edge(56806552),cross=edge(17364799);
+// A queue already at its stop line must clear a later arrival from the diagonal.
+for(const kind of kinds){
+ const s=approach.len-g.entryStopLine(approach,west,VehicleGeometry.size(kind).l);
+ const waiting=Drivers.place({kind,e:approach,next:west,lane:0,s,off:g.laneOffset(approach,0,kind).off});
+ for(const k of kinds){
+  for(let i=-48;i<=100;i++){
+   const off=g.laneOffset(cross,0,k).off;
+   const p=Drivers.place(i<0?{kind:k,e:cross,next:west,s:cross.len+i*.01,off,lane:0}:
+     {kind:k,e:west,prev:cross,prevOff:off,lane:0,off:g.laneOffset(west,0,k).off,s:i*.01});
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(k,p,kind,waiting,.01),
+    k+' clipped stopped '+kind+' at '+i);
+  }
+ }
+}
 const follower={kind:'semi',e:approach,next:west,chosen:true,routeEdges:[west],lane:0,off:g.laneOffset(approach,0,'semi').off,
  s:approach.len-.50,v:.56,speed:.56,distance:0,junctions:new Set()};
 const turning={kind:'semi',e:cross,next:west,chosen:true,routeEdges:[west],lane:0,off:g.laneOffset(cross,0,'semi').off,

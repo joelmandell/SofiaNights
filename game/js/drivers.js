@@ -764,6 +764,8 @@ const Drivers = (() => {
        e.sourceWayId==='404864480'&&next?.sourceWayId==='672141057'||
        e.sourceWayId==='953080942'&&next?.sourceWayId==='661793090'||
        e.sourceWayId==='670306239'&&next?.sourceWayId==='322427020')return body+.32;
+    // Leave room for a later diagonal arrival even before it reserves the median.
+    if(e.sourceWayId==='56806552'&&next?.sourceWayId==='609935111')return body+.14;
     // Stage through traffic before the diagonal turn into the short signal link.
     if(e.sourceWayId==='56806552'&&e.direction==='forward'&&next?.sourceWayId==='609935113')return body+.45;
     if(e.sourceWayId==='672093824'&&e.direction==='forward')return body+.55;
