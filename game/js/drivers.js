@@ -4278,7 +4278,13 @@ const Drivers = (() => {
         // traffic. Retain the chosen line until the signal releases it.
         const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&
           e.b.incoming.some(q=>q.lanes===1&&byEdge.get(q)?.some(v=>q.len-v.s<1.5)) ? .35 : 0;
-        const queueGap=diagonalGap||aksakovQueueGap(e,c.next,byEdge)||branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
+        // The .13-tile median is shorter than a trailer. Watch the
+        // approach before the truck reaches the turn across our queue.
+        const medianGap=e.sourceWayId==='280990336'&&e.direction==='forward'&&
+          e.b.incoming.some(link=>link.sourceWayId==='1341771838'&&
+            (byEdge.get(link)?.length||link.a.incoming.some(arm=>arm!==link.twin&&
+              byEdge.get(arm)?.some(v=>v.next===link&&arm.len-v.s<1.6)))) ? .50 : 0;
+        const queueGap=medianGap||diagonalGap||aksakovQueueGap(e,c.next,byEdge)||branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
           c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge));
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
