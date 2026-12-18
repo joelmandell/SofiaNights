@@ -53,6 +53,33 @@ for(const pair of [[older,newer],[newer,older]]){
   assert(frame.rows[0].observedAt===(ts-5)*1000&&Math.abs(frame.rows[0].x-50)<.01,'duplicate displaced newer fix');
   assert(frame.receivedAt===now&&frame.feedAt===ts*1000,'receipt and header conflated');
 }
+const clash=entity('same','A123',52,52,ts-5);
+const latest=entity('same','A123',51,51,ts);
+const peer=entity('peer','A123',49,49);
+for(const pair of [[newer,clash],[clash,newer]]){
+  const isolated=SofiaLive.parse(feed([...pair,peer,older]),now);
+  assert(isolated.rows.length===1&&isolated.rows[0].id==='bus:peer','ambiguous equal-time fix shown');
+  for(const rows of [[latest,...pair],[...pair,latest]]){
+    const fixed=SofiaLive.parse(feed(rows),now);
+    assert(fixed.rows.length===1&&fixed.rows[0].observedAt===ts*1000,'newest unambiguous fix lost');
+  }
+}
+const conflictVehicle=id=>b(2,bytes(s(1,'shared'),b(4,bytes(b(1,s(5,'A123')),
+  b(2,bytes(fl(1,42.69),fl(2,23.32))),v(5,ts),b(8,s(1,id))))));
+const mixedIds=SofiaLive.parse(feed([conflictVehicle('one'),peer,conflictVehicle('two')]),now);
+assert(mixedIds.rows.length===1&&mixedIds.rows[0].id==='bus:peer','duplicate entity produced two vehicles');
+for(const id of ['  ','bad\\x00id','bad\\nid'])
+  assert(!SofiaLive.parse(feed([conflictVehicle(id)]),now).rows.length,'bad ID admitted');
+SofiaLive.apply(SofiaLive.parse(feed([peer]),now),now);
+for(const pair of [[entity('same','A123',50,50),entity('same','TB99',50,50)],
+                   [entity('same','TB99',50,50),entity('same','A123',50,50)]])
+  assert(!SofiaLive.parse(feed(pair),now).rows.length,'one entity appeared in two modes');
+const beforeTracks=SofiaLive.tracks,beforeFrame=SofiaLive.pendingSnapshot;
+assert(beforeTracks.has('bus:peer'),'no prior track for corruption test');
+SofiaLive.pending='ambiguous';
+SofiaLive.deliver('ambiguous',feed([newer,clash]));
+assert(SofiaLive.error&&SofiaLive.tracks.has('bus:peer')&&SofiaLive.tracks===beforeTracks&&SofiaLive.pendingSnapshot===beforeFrame,
+  'conflicting snapshot replaced usable data');
 const noHeaderTime=SofiaLive.parse(bytes(b(1,s(1,'2.0')),newer),now);
 assert(noHeaderTime.feedAt===null,'invented publication timestamp');
 SofiaLive.apply(noHeaderTime,now+1000);
@@ -66,7 +93,10 @@ const service=(direction,relation=0,date='20261212',at=ts)=>{
 };
 const coach=service(0),sibling=entity('sibling','A123',51,51);
 const parseRows=rows=>SofiaLive.parse(feed(rows),now);
+assert(!parseRows([service(2)]).rows.length,'invalid direction accepted');
 for(const relation of [3,7]){
+  assert(parseRows([coach,service(2,relation)]).rows.length===1,'invalid direction cancelled service');
+  assert(parseRows([coach,service(0,relation,'20261212',0)]).rows.length===1,'invalid timestamp cancelled service');
   const cancel=service(0,relation);
   for(const rows of [[cancel,coach,sibling],[coach,sibling,cancel]]){
     const frame=parseRows(rows);

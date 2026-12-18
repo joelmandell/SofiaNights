@@ -188,18 +188,30 @@ const SofiaLive = {
     if(feedAt&&(now-feedAt>this.MAX_AGE||feedAt-now>30000))throw Error('stale or future feed');
     if(header[2]&&PB.num(header,2)!==0)throw Error('differential or unknown snapshot unsupported');
     const rows=[],seen=new Map(),cancellations=new Map();
+    const entities=new Map(),ambiguous=new Set();
+    const validId=id=>id==null||id.trim().length>0&&!/[\x00-\x1f\x7f]/.test(id);
     let missingTimes=0;
     for(const raw of feed[2]||[]){
       const ent=PB.decode(raw),veh=PB.msg(ent,4);
       if(PB.num(ent,2)===1)continue;
-      const update=veh?null:PB.msg(ent,3),trip=PB.msg(veh||update,1);
+      if(ent[1]?.length>1||ent[3]?.length>1||ent[4]?.length>1||ent[3]&&ent[4])continue;
+      const update=veh?null:PB.msg(ent,3),payload=veh||update;
+      if(payload?.[1]?.length>1||veh?.[5]?.length>1||update?.[4]?.length>1)continue;
+      const trip=PB.msg(payload,1);
       if(!trip)continue;
+      // An invalid direction must not become a wildcard cancellation.
+      // Reject repeated identity fields rather than choosing a wire order.
+      if([1,2,3,4,5,6].some(f=>trip[f]?.length>1)||
+         trip[6]&&![0,1].includes(PB.num(trip,6)))continue;
       const journey=this.journey(trip),{tripId,routeId}=journey;
+      if(!validId(tripId)||!validId(routeId))continue;
       const relation=PB.num(trip,4);
       if(relation===3||relation===7){
         // A cancellation can omit position and route. Require a trip and
         // source time so a delayed message cannot retire a newer fix.
-        const at=(PB.num(veh,5)??PB.num(update,4)??0)*1000||feedAt;
+        const hasTime=veh?.[5]||update?.[4];
+        const at=hasTime?(PB.num(veh,5)??PB.num(update,4))*1000:feedAt;
+        if(!Number.isSafeInteger(at)||at<=0)continue;
         if(tripId&&at&&now-at<=this.MAX_AGE&&at-now<=30000){
           if(!cancellations.has(tripId))cancellations.set(tripId,[]);
           cancellations.get(tripId).push({...journey,at});
@@ -216,25 +228,40 @@ const SofiaLive = {
       if(!Number.isSafeInteger(at)||at<=0){missingTimes++;continue;}
       if(now-at>this.MAX_AGE||at-now>30000)continue;
       const desc=PB.msg(veh,8);
-      const id=PB.str(desc,1)||PB.str(ent,1)||PB.str(trip,1);
+      if(desc?.[1]?.length>1||veh[8]?.length>1||veh[2]?.length>1)continue;
+      const entityId=PB.str(ent,1),vehicleId=PB.str(desc,1);
+      if(!validId(entityId)||!validId(vehicleId))continue;
+      const id=vehicleId||entityId||tripId;
       if(!id)continue;
       const key=mode.kind+':'+id;
-      const index=seen.get(key)??rows.length;
-      if(rows[index]&&rows[index].observedAt>=at)continue;
+      // One entity cannot identify two vehicles in a full snapshot.
+      // Quarantine both conflicting keys without losing unrelated fixes.
+      if(entityId){
+        const prior=entities.get(entityId);
+        if(prior&&prior!==key){ambiguous.add(prior);ambiguous.add(key);}
+        entities.set(entityId,key);
+      }
+      const index=seen.get(key)??rows.length,prior=rows[index];
+      if(prior&&prior.observedAt>at)continue;
       seen.set(key,index);
       const t=geoToTile(lat,lon),bearing=PB.num(pos,3),rawSpeed=PB.num(pos,5);
       // A deliberately broad plausibility bound in metres per second.
       // Discard a bad optional sensor value without inventing a stop.
       const speed=Number.isFinite(rawSpeed)&&rawSpeed>=0&&rawSpeed<=55?rawSpeed:null;
       const route=mode.kind==='tram'&&mode.lineKnown?Trams.routeOf(mode.num):null;
-      rows[index]={...mode,id:key,...journey,x:t.x,y:t.y,lat,lon,observedAt:at,
+      const fix={...mode,id:key,...journey,x:t.x,y:t.y,lat,lon,observedAt:at,
         bearing:Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing:null,
         speed,
         atPlatform:PB.num(veh,4)===1,
         stopped:PB.num(veh,4)===1||(speed!=null&&speed<.6),
         at:PB.str(veh,7),name:route?route.name:'',color:route?route.color:mode.kind==='trolleybus'?'#3275aa':mode.kind==='tram'?'#F7941D':'#2f7a4f',source:'live'};
+      // A newer fix supersedes an older tie. Equal timestamps with
+      // incompatible observations cannot be ordered by wire position.
+      if(prior?.observedAt===at){
+        if(Object.keys(fix).some(k=>fix[k]!==prior[k]))prior.conflict=true;
+      }else rows[index]=fix;
     }
-    const active=rows.filter(row=>!this.cancelled(row,cancellations));
+    const active=rows.filter(row=>!row.conflict&&!ambiguous.has(row.id)&&!this.cancelled(row,cancellations));
     return {rows:active,coverage:new Set(active.map(row=>row.kind)),cancellations,
       feedAt:feedAt||null,receivedAt:now,missingTimes};
   },

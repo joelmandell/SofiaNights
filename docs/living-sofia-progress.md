@@ -10181,3 +10181,9 @@ All five 480 s replays in dist/q37/coach437 matched the prior 256 physical sampl
 After 6ba6857, hovering or focusing the fleet chip exposes the first available arrival per mode in its title and accessible label, reusing the panel's stop, line, uncertainty, source and age formatting. Touch opens the full platform panel. Nearby lookups run only during inspection with a one-second cache. The first mobile run exposed focus without focus-visible after touch. Corrected the event handling and reran both languages.
 
 Node test-transit-chip-count and test-transit-eta-ui passed. Chromium test-transit-chip-layout.py passed 12 layout combinations at 320, 430 and 900 pixels and compared focused labels to the panel. Test-transit-chip-visual.py passed simulated, mixed, stale, fallback, restored and cancellation fixtures. Reviewed dist/q437/layout.jpg and live.jpg. These are local fixtures, without provider arrival accuracy or device performance evidence.
+
+### 18 December 2026 — Conflicting live observations
+
+After 414fc30, quarantine conflicting equal-time fixes until a newer observation and reject conflicting entity assignments while retaining independent vehicles. Reject malformed cancellation timestamps, directions and repeated identity fields. All 22 Node live test scripts passed. Rechecked test-live.js and test-live-limits.js after final edits, plus the native bridge mock. Eight archived feeds produced identical audit results before and after the change. These captures do not establish current service or device performance.
+
+Rejected earlier UASG departures at 8.2 and 5.5 tiles. Both exceeded the baseline of 256 overlap samples before the five replays had finished. Phase 3 remains open. Rechecked all eight desktop.3 asset digests against the local builds at 9d88565. The new parser is outside that release.
