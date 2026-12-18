@@ -707,6 +707,12 @@ const Drivers = (() => {
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
   function entryStopLine(e,next,body){
+    // Keep waiting noses out of the turn onto the shared exit. The
+    // wider crossing also has a diagonal trailer approach.
+    if(e.direction==='forward'&&(
+       e.sourceWayId==='23960271'&&e.sourceSegment===1||
+       e.sourceWayId==='23694744'))return body+.38;
+    if(e.sourceWayId==='672353545'&&e.direction==='forward')return body+.55;
     // The inside lane of the crossing boulevard sweeps across all three waiting lanes.
     if(e.sourceWayId==='672338624')return body+.17;
     // Leave room for a car turning onto the return lane from the

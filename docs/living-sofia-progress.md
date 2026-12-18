@@ -9695,3 +9695,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 - At (43.91,49.62) reserve extra space when side-street traffic is within 1.5 tiles. The dynamic test reproduced the baseline van/trailer overlap at step -22. Both queues now passed 91,476 swept comparisons and released to legal exits. A hatchback rerouted through 69975256 during the test.
 - Five 480 s replays at 1 Hz (near194 vs trailer192) reduced samples from 56 to 52 (31 car/car, 21 car/bus). Seven disappeared and three new seed 1 pairs appeared near (39,62), (44,57) and (67,67). Bus travel 39662.9 tiles, 79 waits of 30 seconds, none of 60 seconds. Tram travel 20744 tiles, longest wait 97.65 s. No visual approval claimed.
 - Rejected signal194 and active194 with 71 and 59 samples. Extending trailer reservations to all cars in merge194 increased the maximum tram wait to 267.2 seconds. Nansen CI 50185652906 passed.
+
+### 18 December 2026 — Three shared exits
+
+- Set waiting positions back on approaches 23960271 segment 1, 23694744 and 672353545. The old code failed van/semi at -25. A uniform .38 setback failed semi/semi at -2 at the last junction. The .55 setback there passed the combined 80,286 comparisons. Inspected Chromium dist/q195/split-{0,1,2}.png with two trailers at each crossing. Nansen and Levski queue tests passed.
+- Five 480 s replays at 1 Hz (split195 vs near194) cleared all three new seed 1 pairs and two seed 5170 contacts with no new sampled pairs. Remaining 47 samples (26 car/car, 21 car/bus). Bus travel 39662.5 tiles with 79 waits of 30 seconds and none of 60 seconds. Tram travel 20744 tiles with 95 holds of 60 seconds. Levski CI 50187632268 passed. Phase 3 remains open.
