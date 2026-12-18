@@ -364,19 +364,31 @@ const SofiaLive = {
     }
     return best?StreetGeometry.busLevel({...row},best.path,best.s):row;
   },
+  motionHeading(m,s){
+    const pa=this.point(m.path,s-.10*m.dir,m.dir),pb=this.point(m.path,s+.10*m.dir,m.dir);
+    return Math.hypot(pb.x-pa.x,pb.y-pa.y)>.001?
+      (Math.atan2(pb.x-pa.x,-(pb.y-pa.y))*180/Math.PI+360)%360:this.point(m.path,s,m.dir).bearing;
+  },
   sample(track,now){
     const v=track.row,a=track.from,f=Math.max(0,Math.min(1,(now-track.start)/track.duration));
     // Linear progress avoids repeated acceleration/braking every poll. Ease
     // into an observed stop, but never invent movement beyond the fix.
     const u=v.stopped?f*(2-f):f;
-    let x,y,heading;
+    let x,y,heading,routeHeading;
     if(track.motion){
       const m=track.motion,p=this.point(m.path,m.a+(m.b-m.a)*u,m.dir);
       x=p.x;y=p.y;
-      // Blend tangents around vertices to keep the coach from snapping yaw.
-      const s=m.a+(m.b-m.a)*u,pa=this.point(m.path,s-.10*m.dir,m.dir),pb=this.point(m.path,s+.10*m.dir,m.dir);
-      heading=Math.hypot(pb.x-pa.x,pb.y-pa.y)>.001?(Math.atan2(pb.x-pa.x,-(pb.y-pa.y))*180/Math.PI+360)%360:p.bearing;
-      if(m.distance<.025)heading=v.bearing;
+      heading=m.distance<.025?v.bearing:this.motionHeading(m,m.a+(m.b-m.a)*u);
+      routeHeading=heading;
+      // Preserve the last displayed pose at a poll boundary. Decay the
+      // projection error while following the route, without adding wheel
+      // travel or treating a display correction as a direction observation.
+      if(track.correction){
+        const c=track.correction,t=Math.min(1,f*track.duration/c.ms);
+        const weight=1-t*t*(3-2*t);
+        x+=c.x*weight;y+=c.y*weight;
+        heading=(heading+c.yaw*weight+360)%360;
+      }
     }else{
       // An unmatched fix is not a destination to interpolate to. Keep the last
       // trusted pose until observations establish a continuous same-route path.
@@ -388,7 +400,7 @@ const SofiaLive = {
     const pose=track.hold?{...v,...a,source:'live'}:v;
     // During matched movement the rendered location can still be before
     // a bend that the newest observation has already passed.
-    const etaBearing=track.hold?a.etaBearing:f<1&&track.motion?.distance>=.025&&Number.isFinite(v.etaBearing)?heading:v.etaBearing;
+    const etaBearing=track.hold?a.etaBearing:f<1&&track.motion?.distance>=.025&&Number.isFinite(v.etaBearing)?routeHeading:v.etaBearing;
     // Integrate the displayed arc, never a GPS correction or elapsed
     // wall time. A replacement track starts at the last sampled phase.
     const travelled=track.hold?0:track.motion?track.motion.distance*u:Math.hypot(x-a.x,y-a.y);
@@ -538,7 +550,17 @@ const SofiaLive = {
       const holdSince=hold?(old&&old.hold?old.holdSince:now):null;
       const matchState=!prev?'initial':routeChanged?'journeyChanged':matching.ambiguous?'ambiguous':
         hold?'unmatched':motion?'matched':'local';
-      next.set(v.id,{row:v,from,start:now,duration,motion,hold,holdSince,matchState});
+      let correction=null;
+      if(motion){
+        const p=this.point(motion.path,motion.a,motion.dir);
+        const h=motion.distance<.025?v.bearing:this.motionHeading(motion,motion.a);
+        const yaw=((from.bearing-h+540)%360)-180,x=from.x-p.x,y=from.y-p.y;
+        if(Math.abs(yaw)>.00001||Math.hypot(x,y)>1e-8){
+          const ms=Math.min(duration,Math.max(650,Math.abs(yaw)*15,WorldScale.toMetres(Math.hypot(x,y))*400));
+          correction={x,y,yaw,ms};
+        }
+      }
+      next.set(v.id,{row:v,from,start:now,duration,motion,correction,hold,holdSince,matchState});
       staged.push(v);
     }
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh

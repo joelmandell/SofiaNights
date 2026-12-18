@@ -138,3 +138,33 @@ for(const [a,b] of [[null,null],[null,270],[270,null],[270,270]]){
 assert(!L.match(west(3,90),west(1,null)),'conflicting measured heading ignored');
 assert(!L.match(west(3,null,'bus'),west(1,null,'bus')),'reverse road service invented');
 console.log('Isolated live continuity tests passed:',{heldUntilExpiry:true,reappearance:true,routeChange:true,partialCoverage:true,staleExpiry:true,initialOccupancyGate:true});
+
+// A first GPS fix can be off the centreline with only a display heading.
+// A later fix establishes route progress. Neither camera should see a snap.
+for(const kind of ['tram','bus','trolleybus']){
+ const t=base+900000,key='correction-'+kind;
+ const service={...bus(key,6,t,'test-'+kind,kind),tripId:'trip',y:.4,bearing:null};
+ L.routePaths=()=>[path];
+ const begin={...service,bearing:270,etaBearing:null};
+ L.tracks.clear();
+ L.tracks.set(key,{row:begin,from:begin,start:t,duration:1,motion:null,hold:false});
+ const next={...service,x:8,y:0,observedAt:t+10000};
+ L.apply(snap([next],[kind]),t+10000);
+ const track=L.tracks.get(key);
+ assert(track.motion&&track.correction);
+ let prior=L.sample(track,track.start);
+ assert(Math.abs(prior.y-.4)<1e-8&&prior.bearing===270);
+ assert.equal(prior.etaBearing,90);
+ for(let ms=50;ms<=track.duration;ms+=50){
+  const cur=L.sample(track,track.start+ms);
+  assert(Math.hypot(cur.x-prior.x,cur.y-prior.y)<.015);
+  assert(Math.cos((cur.bearing-prior.bearing)*Math.PI/180)>.995);
+  assert(cur.y>=0&&cur.y<=prior.y&&cur.x>=prior.x);
+  assert(Math.abs(cur.wheelDistance-(cur.x-6))<1e-8);
+  prior=cur;
+ }
+ assert.equal(prior.x,8);
+ assert.equal(prior.y,0);
+ assert.equal(prior.bearing,90);
+}
+console.log('Live centreline and heading correction passed');
