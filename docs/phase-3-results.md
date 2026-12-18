@@ -30,6 +30,27 @@ recovery open.
 [Quality run 50232905699](https://github.com/joelmandell/SofiaNights/actions/runs/50232905699)
 passed on ccc8d72. Subsequent changes require separate verification.
 
+## Live arrival playback lag, 18 December 2026
+
+A displayed vehicle can still be before a platform after a matched observation
+has passed it. The panel now projects the latest matched observation onto
+the run and excludes passed stops. When the displayed and observed positions
+agree on the approach, the panel can show the spread between estimates from
+those positions. This is a playback range, not a statistical confidence interval.
+The forecast keeps the existing speed, age, dwell and road signal allowances.
+
+For tram predictions available from both calculations, mean absolute
+disagreement with operator predictions changed as follows.
+
+| Capture start UTC | Paired predictions | Display pose | Latest matched pose | Latest pose earlier than operator |
+|---|---:|---:|---:|---:|
+| 03:15 | 8 | 93 s | 58 s | 1 |
+| 06:22 | 12 | 118 s | 87 s | 2 |
+
+These comparisons use unrounded seconds at the lower end of the displayed
+range. The operator can revise its predictions. Neither sample contains
+independent measurements of actual arrival times.
+
 ## Morning transit observations, 18 December 2026
 
 Four paired Sofia Traffic vehicle-position and trip-update snapshots from

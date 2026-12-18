@@ -7286,17 +7286,22 @@ const Drivers = (() => {
     for(const b of fleet){
       if(!stop.nums.some(n=>busLine(n)===String(b.num)))continue;
       const live=b.source==='live',stale=b.source==='stale';
-      let seconds=null,nextStop=null,terminal=false;
+      let seconds=null,upperSeconds=null,nextStop=null,terminal=false;
       if(live||stale){
         if(!b.lineKnown)continue;
         if(live&&Number.isFinite(b.etaBearing)&&!b.stopped&&Number.isFinite(b.speed)&&b.speed>0){
-          const matches=[];
-          for(const r of liveRuns.get(String(b.num))||[]){
-            const p=SofiaLive.project(r,b.x,b.y,b.etaBearing,true,true);
-            if(p)matches.push({r,s:p.s,ambiguous:p.ambiguous});
-          }
+          const fix=SofiaLive.arrivalPose?.(b)??b;
+          const candidates=pose=>{
+            const matches=[];
+            for(const r of liveRuns.get(String(b.num))||[]){
+              const p=SofiaLive.project(r,pose.x,pose.y,pose.etaBearing,true,true);
+              if(p)matches.push({r,s:p.s,ambiguous:p.ambiguous});
+            }
+            return matches;
+          };
+          const matches=candidates(fix);
           if(!matches.length){
-            seconds=liveTerminalEta(b,stop);
+            seconds=liveTerminalEta(fix,stop);
             terminal=Number.isFinite(seconds);
           }
           if(matches.length===1&&!matches[0].ambiguous){
@@ -7304,9 +7309,16 @@ const Drivers = (() => {
             if(!targets.length||targets[0].s<s)continue;
             if(targets.length===1){
               nextStop=onward(r,targets[0]);
-              const between=st=>st.s>s&&st.s<targets[0].s;
-              const estimate=SofiaLive.conservativeEta(targets[0].s-s,b,r.stops.filter(between).length);
-              if(Number.isFinite(estimate))seconds=estimate+16*r.lights.filter(between).length;
+              const estimate=from=>{
+                const between=st=>st.s>from&&st.s<targets[0].s;
+                const base=SofiaLive.conservativeEta(targets[0].s-from,b,r.stops.filter(between).length);
+                return Number.isFinite(base)?base+16*r.lights.filter(between).length:null;
+              };
+              seconds=estimate(s);
+              if(fix!==b&&Number.isFinite(seconds)){
+                const views=candidates(b),shown=views[0];
+                if(views.length===1&&shown.r===r&&!shown.ambiguous&&shown.s<s)upperSeconds=estimate(shown.s);
+              }
             }
           }
         }
@@ -7329,7 +7341,7 @@ const Drivers = (() => {
       }
       const old=rows.get(String(b.num));
       if(!old||seconds!==null&&(old.seconds===null||seconds<old.seconds))
-        rows.set(String(b.num),{num:b.num,seconds,live,stale,stopped:live&&!!b.stopped,observedAt:b.observedAt,nextStop,terminal,
+        rows.set(String(b.num),{num:b.num,seconds,upperSeconds,live,stale,stopped:live&&!!b.stopped,observedAt:b.observedAt,nextStop,terminal,
           reportedStop:live&&typeof SofiaLive!=='undefined'?SofiaLive.reportedStop?.(b):null});
     }
     const eta=[...rows.values()].sort((a,b)=>(a.seconds??Infinity)-(b.seconds??Infinity)).slice(0,4);

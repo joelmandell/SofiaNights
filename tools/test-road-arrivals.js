@@ -51,6 +51,19 @@ row.replacementId=Drivers.busReplacement(row);
 assert.equal(row.replacementId,b.id,'arrival fixture did not match the simulated departure');
 SofiaLive.list=kind=>kind==='bus'?[row]:[];
 assert(eta().live&&Number.isFinite(eta().seconds)&&eta().seconds>=SofiaLive.conservativeEta(first.s-1,row));
+// A matched coach has already passed the platform even when its model
+// still approaches it. The display pose must not change during the query.
+const endpoint=SofiaLive.point(b.r,first.s+.15,1);
+SofiaLive.tracks.set(row.id,{row,arrivalBearing:endpoint.bearing,
+ motion:{path:b.r,a:1,b:first.s+.15,dir:1,distance:first.s+.15-1}});
+assert.equal(eta(),undefined,'advertised a passed coach');
+assert.equal(row.x,p.x);
+const track=SofiaLive.tracks.get(row.id);
+track.motion.b=(first.s+1)/2;
+track.arrivalBearing=SofiaLive.point(b.r,track.motion.b,1).bearing;
+const range=eta();
+assert(range.seconds>0&&range.upperSeconds>range.seconds,'missing coach playback range');
+SofiaLive.tracks.delete(row.id);
 for(const stamp of [undefined,null,NaN]){
  row.observedAt=stamp;
  assert.equal(eta().seconds,null,'untimed live bus exposed an arrival');

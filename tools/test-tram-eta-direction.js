@@ -115,3 +115,37 @@ assert.equal(eta().nextStop,null,'exit beyond service boundary');
 row.transitionBlocked=true;
 assert.equal(eta().nextStop,null);
 `)(assert);
+
+// Playback can still be before the bend when a newer fix is past a stop.
+new Function('assert','Date',`
+const window={},document={};
+const TRAM_ROUTES=[{num:'P',id:'TMP',paths:[[[10,20],[20,20],[20,35]]],stops:[]}];
+const TRAM_STOPS=[{n:'West',nums:['P'],x:19,y:20},{n:'South',nums:['P'],x:20,y:28}];
+const TRAM_RAILS=[];
+`+modules+`
+SofiaLive.HANDOFF_MS=0;
+const fixTime=Date.now();
+function fix(x,y,t){
+ const row={kind:'tram',routeId:'TMP',num:'P',tripId:'out',id:'coach',source:'live',
+   x,y,bearing:null,speed:5,observedAt:t};
+ SofiaLive.apply({rows:[row],coverage:new Set(['tram']),feedAt:t},t);
+}
+fix(16,20,fixTime-40000);
+fix(20,24,fixTime);
+const track=SofiaLive.tracks.get('coach');
+const shown=SofiaLive.sample(track,fixTime);
+assert.equal(shown.x,16);
+assert.equal(shown.etaBearing,90);
+const endpoint=SofiaLive.arrivalPose(shown);
+assert.deepEqual([endpoint.x,endpoint.y,endpoint.etaBearing],[20,24,180]);
+assert.equal(Trams.nextAt(19,20,.1).eta.find(e=>e.live),undefined);
+const arrival=Trams.nextAt(20,28,.1).eta.find(e=>e.live);
+assert.equal(arrival.seconds,40);
+assert.equal(arrival.upperSeconds,80);
+for(const extra of [{tripId:'return'},{source:'stale'},{observedAt:fixTime-1},{transitionBlocked:true},
+                    {stopped:true},{etaBearing:null}]){
+ const other={...shown,...extra};
+ assert.equal(SofiaLive.arrivalPose(other),other);
+}
+assert.deepEqual(SofiaLive.sample(track,fixTime),shown);
+`)(assert,class extends Date {static now(){return 2e12;}});

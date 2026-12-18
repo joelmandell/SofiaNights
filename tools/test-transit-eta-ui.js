@@ -45,6 +45,11 @@ for(const lang of ['en','bg']){
   assert(simulated.includes('role="group"')&&simulated.includes('aria-label='),`${lang} simulated row lacks accessible group label`);
   const live=make({num:'18',seconds:20,live:true});
   assert(live.includes(T('transit_live_estimate'))&&live.includes(T('transit_about',{time:'20 s'})),`${lang} live-derived ETA is unlabeled: ${live}`);
+  const spread={num:'12',seconds:80,upperSeconds:158,live:true};
+  assert(make(spread).includes('2–3 min'),'live estimate spread missing');
+  assert(make({...spread,seconds:21,upperSeconds:44}).includes('25–45 s'),'short range rounding');
+  for(const extra of [{stale:true},{uncertain:true},{stopped:true},{live:false},{upperSeconds:NaN}])
+    assert(!make({...spread,...extra}).includes('2–3 min'),'invalid estimate spread');
   const aged=vm.runInNewContext(`(${fn})`,{T,Date:{now:()=>61000}})({num:'18',seconds:50,live:true,observedAt:1000});
   assert(aged.includes(T('transit_fix_age',{n:60}))&&!aged.includes('transit_fix_age'),'vehicle age missing');
   const stale=make({num:'18',seconds:35,stale:true});

@@ -457,6 +457,18 @@ const SofiaLive = {
     }
     return result;
   },
+  // The display intentionally follows behind the last matched fix. Use
+  // its measured chainage for platform queries without moving the model
+  // or advancing beyond the observation. Never borrow a newer journey.
+  arrivalPose(vehicle){
+    if(vehicle.source!=='live'||vehicle.transitionBlocked||vehicle.stopped||
+       !Number.isFinite(vehicle.etaBearing))return vehicle;
+    const track=this.tracks.get(vehicle.id),m=track?.motion;
+    if(!m||track.hold||track.pending||m.distance<.025||
+       track.row.observedAt!==vehicle.observedAt||!this.compatibleJourney(track.row,vehicle))return vehicle;
+    const end=this.point(m.path,m.b,m.dir);
+    return {...vehicle,x:end.x,y:end.y,etaBearing:track.arrivalBearing};
+  },
   // The provider's stop ID can refer to a later stop than the next
   // predicted arrival. Treat it as a reported platform only, never
   // as proof of direction, proximity or a scheduled arrival.
@@ -640,7 +652,9 @@ const SofiaLive = {
         }
       }
       const trustedFix=hold?anchor:v;
-      next.set(v.id,{row:v,trustedFix,admitAt,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState});
+      const arrivalBearing=motion&&motion.distance>=.025&&Number.isFinite(etaBearing)?
+        row.bearing??this.motionHeading(motion,motion.b):etaBearing;
+      next.set(v.id,{row:v,trustedFix,arrivalBearing,admitAt,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState});
       staged.push(v);
     }
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh

@@ -9,7 +9,11 @@ function transitEtaRow(e) {
   const stopped=e.live&&e.stopped&&!e.stale&&!e.uncertain;
   const valid = !stopped && !e.uncertain && !e.stale && Number.isFinite(e.seconds) && e.seconds >= 0;
   const rounded = valid ? (e.seconds === 0 ? 0 : Math.ceil(e.seconds / 5) * 5) : null;
-  const time = valid ? (rounded < 60 ? rounded + ' s' : Math.ceil(rounded / 60) + ' min') : T('transit_eta_unavailable');
+  const upper=valid&&e.live&&Number.isFinite(e.upperSeconds)&&e.upperSeconds>rounded?
+    Math.ceil(e.upperSeconds/5)*5:rounded;
+  const unit=upper>=60?60:1;
+  const low=Math.ceil(rounded/unit),high=Math.ceil(upper/unit);
+  const time=valid?(high>low?low+'–'+high:low)+(unit===60?' min':' s'):T('transit_eta_unavailable');
   const age=(e.live||e.stale)&&Number.isFinite(e.observedAt)?
     ' · '+T('transit_fix_age',{n:Math.max(0,Math.floor((Date.now()-e.observedAt)/1000))}):'';
   const source = T(stopped ? 'transit_stopped_live' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : 'transit_sim_estimate')+age;

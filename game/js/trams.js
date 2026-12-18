@@ -1123,7 +1123,7 @@ const Trams = (() => {
         const next=here&&path.stops[path.stops.indexOf(here)+dir];
         const served=s=>s.s>=(path.serviceStart??path.startS??0)&&s.s<=(path.endS??path.len);
         const nextStop=next&&served(here)&&served(next)&&(next.s-here.s)*dir>0?next.n:null;
-        matches.push({along,stops,d:car.d,dot:car.dot,nextStop});
+        matches.push({along,stops,d:car.d,dot:car.dot,nextStop,path,dir});
       }
     }
     // An exact position and tangent distinguish diverging tracks at
@@ -1158,11 +1158,20 @@ const Trams = (() => {
       const atSelected=!!(tr.stopped&&details?.stop&&details.stop.n===best.stop.n&&
         Math.hypot(details.stop.x-best.stop.x,details.stop.y-best.stop.y)<.36);
       if(!knownPath){
-        const approach=observedApproach(route,tr,best.stop);
+        const fix=typeof SofiaLive!=='undefined'&&SofiaLive.arrivalPose?SofiaLive.arrivalPose(tr):tr;
+        const approach=observedApproach(route,fix,best.stop);
         if(approach&&approach.along<0)continue;
         const seconds=approach&&typeof SofiaLive!=='undefined'?
           SofiaLive.conservativeEta(approach.along,tr,approach.stops):null;
-        eta.push({num:tr.num,nextStop:tr.source==='live'&&Number.isFinite(seconds)?approach.nextStop:null,seconds,live:tr.source==='live',
+        // Show the spread only when both positions agree on the run
+        // and direction. A passed platform must never reappear.
+        let upperSeconds=null;
+        if(fix!==tr&&Number.isFinite(seconds)){
+          const shown=observedApproach(route,tr,best.stop);
+          if(shown&&shown.path===approach.path&&shown.dir===approach.dir&&shown.along>approach.along)
+            upperSeconds=SofiaLive.conservativeEta(shown.along,tr,shown.stops);
+        }
+        eta.push({num:tr.num,upperSeconds,nextStop:tr.source==='live'&&Number.isFinite(seconds)?approach.nextStop:null,seconds,live:tr.source==='live',
           stale:tr.source==='stale',uncertain:!!tr.transitionBlocked,
           reportedStop:typeof SofiaLive!=='undefined'?SofiaLive.reportedStop?.(tr):null,
           stopped:!!tr.stopped,observedAt:tr.observedAt});
