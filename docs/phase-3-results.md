@@ -2927,3 +2927,44 @@ This changes the last x coordinate of service way 1225654671 from 11.83 to 11.84
 | All five | 313 | 146 | 5 |
 
 The remaining four changes are experimental. In particular, opening the eastern through route allows trailers onto the Smirnenski rail alignment. Connecting Rakovski permits traffic to queue on the short Dondukov approach across TM22. Keep the candidate geometry outside the release until the movements clear their respective tracks.
+
+## Starter and dense traffic baseline
+
+The runtime at b1bfc962b6c54f63aec36de48b9e63e8c4f4848b was measured on
+18 December 2026 before further traffic changes. Run
+`python tools/profile-traffic.py` with Node and Playwright Chromium installed.
+The script writes both screenshots and profile.json under dist/traffic-profile.
+Both fixtures start a fresh city. The dense fixture uses densePhase1City to
+place buildings through Game commands. The separate `--dense-window` option
+changes sampling frequency only.
+
+| Metric | Starter | Dense |
+|---|---:|---:|
+| Buildings | 12 | 80 |
+| Peak cars / unique cars | 96 / 132 | 96 / 132 |
+| Bus departures / tram actors | 50 / 34 | 50 / 34 |
+| Car travel in tiles | 3046.39 | 3046.74 |
+| Bus travel in tiles | 995.11 | 994.65 |
+| Tram travel in tiles | 545.94 | 545.94 |
+| Stationary car seconds excluding parking and retirement | 698.25 | 698.85 |
+| Peak stationary cars in one directed edge and lane | 2 | 2 |
+| Off-road car samples / checked | 0 / 115191 | 0 / 115191 |
+| Off-road bus samples / checked | 0 / 45534 | 0 / 45534 |
+| Physical car overlap samples | 1 | 10 |
+| Reroutes / disconnected retirements / boundary exits | 4 / 11 / 25 | 5 / 11 / 25 |
+| Stalls / map closures / tram-blocked recoveries | 0 / 0 / 0 | 0 / 0 / 0 |
+| Update p50 / p95 in ms | 13.98 / 18.55 | 14.44 / 22.78 |
+| Mean overview draw calls per frame | 59.03 | 58.97 |
+| Used JS heap in bytes at capture | 279606238 | 231071823 |
+
+Node 22.23.1 replayed 60 seconds with driver seed 0, calendar enabled,
+50 ms steps and all 1200 snapshots checked. The timing excludes the first
+update and includes traffic diagnostics within the timed loop. The replay
+isolates vehicles with no pedestrian input. The nine additional dense overlap
+samples involve cars 92 and 42 in cell (43,49). Consecutive samples may count
+the same encounter.
+
+Separate offline Chromium 153.0.8010.12 overview sessions used 850 × 520
+canvases, 12 warm-up frames and 30 measured frames. Both screenshots were
+reviewed. JS heap snapshots vary with garbage collection and exclude GPU
+memory. These desktop measurements cannot establish phone performance.

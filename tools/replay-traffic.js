@@ -16,6 +16,8 @@ const seeded=code.replace(marker,marker+'+'+seed);
 // Add --trace-cell=8,17 (repeatable) to focus on specific intersections.
 // Include each car's longest hold when comparing a known queue across runs.
 const options=process.argv.slice(4);
+const denseCity=options.includes('--dense-city');
+const fixture=denseCity?require('node:fs').readFileSync(require.resolve('./phase1-fixtures.js'),'utf8'):'';
 // --watch-car=133 writes queue transitions as JSON lines on stderr,
 // including the trams near the exit and the end of each hold.
 const watchCars=new Set(options.filter(arg=>arg.startsWith('--watch-car=')).map(arg=>{
@@ -63,14 +65,16 @@ function cellsFor(flag){
  return cells;
 }
 const watchCells=cellsFor('--watch-cell'),traceCells=cellsFor('--trace-cell');
-const contacts=options.filter(arg=>!arg.startsWith('--dense-window=')&&!arg.startsWith('--watch-bus=')&&!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
+const contacts=options.filter(arg=>arg!=='--dense-city'&&!arg.startsWith('--dense-window=')&&!arg.startsWith('--watch-bus=')&&!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
 const calendar=timed?['transit-calendar-data','transit-calendar'].map(n=>
  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n'):'';
 const trace=contacts[0]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
 if(contacts.length>1||contacts.length&&!trace)throw Error('Use --contacts=all or a pair such as --contacts=car-bus');
 if(traceCells.length&&!trace)throw Error('--trace-cell requires --contacts');
-const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells','watchCars','watchBuses','denseWindow',prefix+calendar+'\n'+seeded+`
+const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells','watchCars','watchBuses','denseWindow',prefix+calendar+'\n'+fixture+'\n'+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
+${denseCity?'densePhase1City(g);':''}
+const city={fixture:'${denseCity?"dense":"starter"}',buildings:g.buildings.length,types:new Set(g.buildings.map(b=>b.type)).size};
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g);
 Trams.fit(0,GRID);
@@ -390,7 +394,7 @@ for(const e of roadHolds30){
  if(Math.abs(total-e.seconds)>1e-6)throw Error('Missing bus hold time for '+e.id);
 }
 cars.unique=carDistance.size;
-return {seconds,cars,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
+return {seconds,city,cars,buses:{waitSeconds:busWaitSeconds,departures:trips.length,
  travelTiles:trips.reduce((n,b)=>n+b.distance,0),
  inactiveSeconds:trips.reduce((n,b)=>n+b.inactive,0),
  heldOnRoad60s:trips.filter(b=>b.longestOnRoad>=60-1e-8).length,
