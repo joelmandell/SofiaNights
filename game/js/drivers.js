@@ -5628,6 +5628,15 @@ const Drivers = (() => {
     }
     for(const e of events)if(e.sig?.x===79.12&&e.sig.y===57.81&&e.dx<-.7&&e.dy<-.5)
       e.setback=Math.max(e.setback||0,.40);
+    // On the northeast approach the opposing trailer swings across
+    // the waiting coach before aligning with the southeast exit.
+    for(const e of events)if(e.sig?.x===58.87&&e.sig.y===60.99&&e.dx>.6&&e.dy<-.7)
+      e.setback=Math.max(e.setback||0,.50);
+    // At the paired diagonal signals, keep the coach nose behind
+    // the same turn envelope as the adjacent road queue.
+    for(const e of events)if(e.sig&&(e.node.x===68.86&&e.node.y===68.79&&e.dy<-.6||
+       e.node.x===67.16&&e.node.y===67.48&&e.dx<-.6&&e.dy>.5))
+      e.setback=Math.max(e.setback||0,.36);
     // Conversely, the returning 94 turns across five diagonal queues.
     for(const e of events)if(e.sig?.x===79.12&&e.sig.y===57.81&&e.dx<-.9&&e.dy>.3)
       e.setback=Math.max(e.setback||0,.42);
