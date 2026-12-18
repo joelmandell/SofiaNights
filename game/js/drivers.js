@@ -793,7 +793,7 @@ const Drivers = (() => {
     // before reaching the mapped junction centre.
     if(e.sourceWayId==='953080550'&&e.direction==='reverse')return body+.56;
     if(dondukovTurn(e,next))return body+.15;
-    if(e.sourceWayId==='672141058'&&next?.sourceWayId==='671934347')return body+.19;
+    if(e.sourceWayId==='672141058'&&next?.sourceWayId==='671934347')return body+.26;
     // A blocked exit can strand a car beyond the upstream route 94
     // hold. Leave room for the inner Evlogi lane's trailer sweep.
     if(e.sourceWayId==='769446289'&&e.direction==='forward')
@@ -7242,6 +7242,19 @@ const Drivers = (() => {
           b.waitReason='junction';stop=null;
           break;
         }
+        // A car can enter the short Levski connector after the coach
+        // reaches its normal line. Wait outside the swept turn until
+        // both the approach and the crossing are clear.
+        if(remain>=body+.20-1e-6&&remain<=body+.20+distance&&event.node.x===25.9&&
+           event.node.y===79.85&&event.dx>.95&&b.r.num==='7'&&
+           (activeJunction(junctionId(event.node))?.actor.e||
+            nearbyVehicles(event.node.x,event.node.y,1.6,false).some(({actor:c})=>
+              c.e?.sourceWayId==='65699525'||c.next?.sourceWayId==='65699525'||
+              c.next?.sourceWayId==='1301038792'))){
+          distance=Math.max(0,remain-body-.20);
+          b.waitReason='junction';stop=null;
+          break;
+        }
         // A turning vehicle can leave the following lane before its
         // rear clears the trolleybus nose. Retain the extra space only
         // while that vehicle owns the crossing.
@@ -7904,6 +7917,11 @@ const Drivers = (() => {
       if(u>dock)dock=u;
     }
     let off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    // Ease both directions west across Dondukov to clear the east queue.
+    if(b.r.num==='9'&&Math.abs(uy)>.95&&x>53.7&&x<54.65){
+      const u=Math.max(0,Math.min(1,1.65-Math.abs(y-24.62)));
+      off+=(uy>0 ? .055 : -.061)*u*u*(3-2*u);
+    }
     // Network returns from Praga converge with the opposing clipped
     // trolleybus approach. Taper back to the shared terminal position.
     if(b.r.networkReturn&&tip[0]===0&&tip[1]>61.4&&tip[1]<61.5){
