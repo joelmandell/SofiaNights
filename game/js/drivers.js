@@ -48,7 +48,7 @@ const Drivers = (() => {
   const parkingByEdge=new Map(),deliveryByEdge=new Map();
   const parkingKinds=new Set(['sedan','hatch','taxi','van']);
   const parkingStats={arrivals:0,departures:0};
-  const networkStats={travelTiles:0,delaySeconds:0,junctionsCleared:0};
+  const networkStats={travelTiles:0,delaySeconds:0,junctionsCleared:0,laneChanges:0};
   const recoveryStats={rerouted:0,mapClosed:0,disconnected:0,stalled:0,boundaryExit:0,tramBlocked:0};
   const transitRecoveryStats={rerouted:0,tramBlocked:0};
   const RETIRE_SECONDS=.8, ADMIT_SECONDS=.55;
@@ -764,6 +764,8 @@ const Drivers = (() => {
        e.sourceWayId==='404864480'&&next?.sourceWayId==='672141057'||
        e.sourceWayId==='953080942'&&next?.sourceWayId==='661793090'||
        e.sourceWayId==='670306239'&&next?.sourceWayId==='322427020')return body+.32;
+    // Keep the Ivan Vazov queue clear of the trailer sweep across the short link.
+    if(e.sourceWayId==='503016691'&&next?.sourceWayId==='953079241')return body+.30;
     // Leave room for a later diagonal arrival even before it reserves the median.
     if(e.sourceWayId==='56806552'&&next?.sourceWayId==='609935111')return body+.14;
     // Stage through traffic before the diagonal turn into the short signal link.
@@ -2651,7 +2653,66 @@ const Drivers = (() => {
   }
   // Adjacent nominal lanes may be narrower than the enlarged bodies.
   // Reserve longitudinal space whenever their lateral footprints overlap.
+  // Lane arrows are not mapped. Infer the preferred side from a committed
+  // turn on a tagged one-way street, without changing the route itself.
+  const CHANGE_RUN=1.45,CHANGE_NOTICE=.32;
+  function laneChangePose(e,s,m){
+    const t=Math.max(0,Math.min(1,(s-m.start)/CHANGE_RUN));
+    const delta=m.off-m.from,off=m.from+delta*t*t*(3-2*t);
+    return {x:e.a.x+s*e.dx-off*e.dy,y:e.a.y+s*e.dy+off*e.dx,
+      ang:Math.atan2(e.dy,e.dx)+Math.atan(delta*6*t*(1-t)/CHANGE_RUN)};
+  }
+  // A mapped bus turn can use both strips. Never infer a preferred
+  // turning lane there from the road angle alone.
+  let coachNodes=null;
+  function coachJunction(node){
+    if(!busRoutes)return false;
+    if(coachNodes?.routes!==busRoutes||coachNodes.revision!==junctionRevision){
+      const busy=new Set();
+      for(const r of busRoutes)for(const path of [r,r.returnPath]){
+        if(path)for(const event of busJunctionEvents(path))busy.add(event.node);
+      }
+      coachNodes={routes:busRoutes,revision:junctionRevision,busy};
+    }
+    return coachNodes.busy.has(node);
+  }
+  function prepareLaneChange(c,list,R){
+    const e=c.e,n=c.next;
+    if(c.change||!e.one||e.round||e.custom||e.closed||e.lanes<2||e.road.l!==e.lanes||
+       !n||n.closed||n.round||!n.one||n.lanes!==e.lanes||n.len<2||e.b.out.length<2||c.parking||c.junctions?.size||e.railMedian||e.railOffset||
+       c.s<1||e.len-c.s<CHANGE_RUN+CHANGE_NOTICE+1.6||c.speed<.18||
+       clock<(c.mergeAfter||0)||StreetGeometry.underground(e.road))return;
+    const cross=e.dx*n.dy-e.dy*n.dx;
+    if(Math.abs(cross)<.6||e.dx*n.dx+e.dy*n.dy<-.65)return;
+    const dir=Math.sign(cross),lane=c.lane+dir;
+    if(lane<0||lane>=e.lanes)return;
+    c.mergeAfter=clock+.5;
+    if(!legalTurn(e,n,c.kind)||coachJunction(e.b))return;
+    const target=laneOffset(e,lane,c.kind),delta=target.off-c.off;
+    if(target.idx!==lane||dir*delta<.09||dir*delta>.18)return;
+    const start=c.s+CHANGE_NOTICE,end=start+CHANGE_RUN;
+    const m={e,lane,from:c.off,off:target.off,start,end};
+    // Reserve both strips. Leave a full manoeuvre ahead and room for
+    // a faster follower to react and brake if the merging driver stops.
+    for(const q of list){
+      if(q===c||!sharesStrip(c.kind,lane,target.off,q)&&!sharesStrip(c.kind,c.lane,c.off,q))continue;
+      const speed=Math.max(0,q.speed||0),ds=q.s-c.s;
+      const margin=ds>=0?end-c.s+.18:speed*.65+speed*speed/.8+.12;
+      if(Math.abs(ds)<gapFor(c.kind,q.kind)+margin)return;
+    }
+    const body=VehicleGeometry.size(c.kind);
+    const mid=laneChangePose(e,(c.s+end)/2,m);
+    if(nearbyVehicles(mid.x,mid.y,2.4).some(q=>q.actor.e!==e)||
+       R?.nearPeds?.(mid.x,mid.y,1.8).some(p=>!p.gone&&p.state!=='inside')||
+       R?.networkTrams?.some(q=>Math.hypot(q.x-mid.x,q.y-mid.y)<3))return;
+    for(let i=0;i<=16;i++){
+      const p=laneChangePose(e,start+CHANGE_RUN*i/16,m);
+      if(!roadClear(c.kind,p.x,p.y,p.ang)||world&&!vehicleParcelClear(world,p,body,true))return;
+    }
+    c.change=m;
+  }
   function sharesStrip(kind,lane,off,q){
+    if(q.change&&(lane===q.change.lane||Math.abs(off-q.change.off)<=VehicleGeometry.size(kind).w+VehicleGeometry.size(q.kind).w+.006))return true;
     return lane===q.lane||Math.abs(off-q.off)<=VehicleGeometry.size(kind).w+VehicleGeometry.size(q.kind).w+.006;
   }
   // The arc length around a turn can overstate physical separation.
@@ -2963,6 +3024,7 @@ const Drivers = (() => {
     return {x,y,ang:Math.atan2(dy,dx)};
   }
   function place(c){
+    if(c.change?.e===c.e)return laneChangePose(c.e,c.s,c.change);
     if(c.parking)return parkingPose(c.e,c.off,c.parking.bay,c.s);
     const e=c.e,cached=poses.get(c);
     if(cached&&cached.e===e&&cached.s===c.s&&cached.next===c.next&&cached.prev===c.prev&&cached.off===c.off)return cached.p;
@@ -3683,7 +3745,7 @@ const Drivers = (() => {
     queueDelay.clear();railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();railTurns.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
     Object.assign(parkingStats,{arrivals:0,departures:0});
     resetPressure();
-    Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0});
+    Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0,laneChanges:0});
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
     for(const reason of Object.keys(transitRecoveryStats))transitRecoveryStats[reason]=0;
     const spawnSnapshot=R||{networkTrams:typeof Trams!=='undefined'&&Trams.list?Trams.list():[]};
@@ -4464,8 +4526,11 @@ const Drivers = (() => {
           else if(!e.round&&(!c.next||!c.next.round))c.roundExit=null;
           c.turn=c.next?Math.sign(e.dx*c.next.dy-e.dy*c.next.dx):0;
         }
+        if(c.change&&c.change.e!==e)c.change=null;
+        prepareLaneChange(c,byEdge.get(e),R);
+        if(c.change)c.turn=Math.sign(c.change.off-c.change.from);
         if(c.parking)c.turn=c.parking.phase==='entering'?1:-1;
-        c.blink=c.turn&&(c.parking||remain<.8)?(clock*2)%1:0;
+        c.blink=c.turn&&(c.change||c.parking||remain<.8)?(clock*2)%1:0;
         const body=VehicleGeometry.size(c.kind).l;
         // At the Dondukov fork the outer trailer lane crosses the normal
         // queue position. Reserve at the outer line even on green so
@@ -4549,7 +4614,8 @@ const Drivers = (() => {
         let room=Math.min(crossoverRoom(c,remain,body,byEdge),coachTurnRoom(c,remain,body,t,step));
         c.waitReason=null;
         for(const q of byEdge.get(e)||[]){
-          if(q===c||!sharesStrip(c.kind,c.lane,c.off,q)||q.s<c.s||(q.s===c.s&&q.id>c.id)||q.parking?.phase==='parked')continue;
+          if(q===c||(!sharesStrip(c.kind,c.lane,c.off,q)&&
+             !(c.change&&sharesStrip(c.kind,c.change.lane,c.change.off,q)))||q.s<c.s||(q.s===c.s&&q.id>c.id)||q.parking?.phase==='parked')continue;
           room=Math.min(room,Math.max(0,q.s-c.s-gapFor(c.kind,q.kind)));
           // Leave room for the returning vehicle before its centre
           // changes edges. bendGap keeps the same limit after the turn.
@@ -4836,7 +4902,12 @@ const Drivers = (() => {
           if(projected.x<0||projected.y<0||projected.x>GRID||projected.y>GRID){retireCar(c,'boundaryExit');continue;}
         }
         c.s+=advance;
-        const moved=c.parking?place(c):null;
+        const moved=c.parking||c.change?place(c):null;
+        if(c.change&&c.s>=c.change.end){
+          c.lane=c.change.lane;c.off=c.change.off;c.change=null;
+          c.turn=c.next?Math.sign(e.dx*c.next.dy-e.dy*c.next.dx):0;
+          c.blink=0;c.mergeAfter=clock+2;networkStats.laneChanges++;
+        }
         const actual=moved?Math.hypot(moved.x-pose.x,moved.y-pose.y):advance;
         if(advance>0&&(!c.next||c.s<e.len-1e-7))rollCar(c,pose,moved||place(c));
         c.progressSpeed=step>0?actual/step:0;
