@@ -816,6 +816,9 @@ const Drivers = (() => {
       byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // The northbound trailer from Patriarch Evtimiy sweeps across
+    // the southbound nose until its steering straightens on Rakovski.
+    if(e.sourceWayId==="459903185"&&e.direction==="reverse")return body+.61;
     // Both arms of the Botev merge enter the outer tram-side lane.
     // Leave room for the other approach to finish its steering blend.
     if(next?.sourceWayId==='936872662'){
@@ -8344,6 +8347,12 @@ const Drivers = (() => {
     // rear is through the turn. Rotating it around the sharp source
     // vertex would move the bus backwards through its own approach.
     let p={x:x-uy*off,y:y+ux*off,ang,ux,uy};
+    // Carry returning line 9 east of the short Rakovski link until
+    // the rear clears southbound traffic. Docking already shifts it east.
+    if(b.r.id==="9:shape:1ar9uic:return:9:shape:e9pyb8"){
+      const u=Math.max(0,Math.min(1,(.82-Math.abs(s-58.46))/.60));
+      p.x+=(.14-.07*bay)*u*u*(3-2*u);
+    }
     const corner=coachCorners.get(b.r);
     if(corner&&Math.abs(s-corner.s)<corner.span){
       // Quadratic Bézier with the same endpoints and tangent directions

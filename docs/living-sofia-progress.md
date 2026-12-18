@@ -10226,3 +10226,9 @@ Final dense467 and skew467 each ran 480 s at 50 ms intervals for seeds 0,1,42,51
 Held the northbound lane through the clipped exit beside OSM 672093818. The new line9-north sweep, rakovski-passing and bus-edge-return passed. Reviewed four WebGL browser frames in dist/q468/north-0.png through north-3.png with a staged trailer and trolleybus approaching, pulling toward the curb and passing side by side. Both bodies stayed on the asphalt with visible separation.
 
 Against 3533ec2, dense468 and skew468 each completed five 480-second calendar replays sampled every 50 ms. Dense physical overlap samples fell from 497 to 483 (81 to 80 groups), starter stayed at 225 (65 groups). No new contact groups, changes in minute-long holds or aggregate transit travel at replay precision. Dense still has four minute-long road holds and 98 long rail holds. Starter still has 95 long rail holds. Phase 3 remains open.
+
+### 18 December 2026 — Rakovski trailer sweep and returning line 9
+
+Following b6a80c4, moved the southbound stop line outside the Patriarch Evtimiy trailer turn. Shifted returning line 9 east at the fork, allowing for the lateral movement already supplied by docking. Rejected earlier variants after discontinuities in the clearance sweep. Passed patriarch-queue, short-fork-clearance, rakovski-passing, line9-north, line9-fork (11 docking positions), rakovski-queue and rakovski-simeon. Inspected four WebGL frames of the staged taxi and trolleybus in dist/q468/fork-0.png through fork-3.png. They passed on separate sides as the bus turned.
+
+Five 480-second calendar replays per layout, 50 ms samples, seeds 0, 1, 42, 5170, 8099. Against b6a80c4, dense469 fell from 483 to 480 physical overlaps and skew469 from 225 to 214. Minute-long holds unchanged. One new single-sample starter contact between a police car and taxi on 672185579 at 462.1 s in seed 8099. Further work needed there. No phase signoff.

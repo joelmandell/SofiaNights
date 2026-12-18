@@ -74,3 +74,25 @@ for(let i=0;i<100;i++){
 }
 assert(held&&c.e===next&&bus.s>100);
 `)(assert);
+
+// A northbound trailer has crossed the centre of the junction before
+// its front corner passes the opposing red queue.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest();
+const e=g.edges.find(a=>a.sourceWayId==='459903185'&&a.direction==='reverse');
+const prev=e.b.incoming.find(a=>a.sourceWayId==='672412404');
+const next=e.b.out.find(a=>a.sourceWayId==='255067192');
+const trailer={kind:'semi',prev,prevOff:g.laneOffset(prev,0,'semi').off,
+ e:e.twin,lane:0,off:g.laneOffset(e.twin,0,'semi').off,
+ next:e.twin.b.out.find(a=>a.sourceWayId==='661793090')};
+for(const kind of ['hatch','taxi','police','sedan','van','semi']){
+ const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ const p=Drivers.place({kind,e,next,s,lane:0,off:g.laneOffset(e,0,kind).off});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ for(let i=0;i<=200;i++){
+  const q=Drivers.place({...trailer,s:i*.005});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'semi',q,.005),kind+' at '+i);
+ }
+}
+`)(assert);
