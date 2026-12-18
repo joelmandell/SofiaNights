@@ -501,6 +501,24 @@ const SofiaLive = {
       let row=this.roadLevel(observation);
       let old=this.tracks.get(row.id);
       if(old&&row.observedAt<=old.row.observedAt){if(coverage.has(old.row.kind))next.set(row.id,old);continue;}
+      // A stream of fresh reports can outlive an expired display hold.
+      // Require two fixes on the same journey and a connected route before
+      // admitting the vehicle again. Never sweep across the missing leg.
+      if(old&&(old.reacquiring||old.hold&&now-old.holdSince>=this.MAX_AGE)){
+        const prior=old.row;
+        const coherent=prior.tripId&&prior.tripId===row.tripId&&this.compatibleJourney(prior,row)&&
+          row.observedAt-prior.observedAt<=this.MAX_AGE&&
+          this.match(prior.etaBearing===null?{...prior,bearing:null}:prior,row);
+        if(!coherent){
+          next.set(row.id,{row,pending:true,reacquiring:true});
+          continue;
+        }
+        // The feed often omits headings. Use the matched direction at
+        // the new fix for admission, never the tangent at the old hold.
+        if(row.bearing===null&&coherent.distance>.025)
+          row={...row,bearing:this.motionHeading(coherent,coherent.b)};
+        old={row:prior,pending:true,reacquiring:true};
+      }
       // Bind only on admission or retry. Never switch departures merely
       // because the live vehicle passed another vehicle on its line.
       const replacement=row.kind==='tram'?
@@ -521,6 +539,7 @@ const SofiaLive = {
       // A first live fix has no trusted predecessor. Keep it pending until the
       // integrator confirms that the spawn pose is clear; this leaves the
       // route's simulated fleet visible while occupancy is unresolved.
+      const admitAt=old?.reacquiring?now+this.HANDOFF_MS:old?.admitAt;
       if(old&&old.pending){
         if(!this.canPresent(row,null)){next.set(row.id,{...old,row});continue;}
         old=null;
@@ -593,7 +612,7 @@ const SofiaLive = {
         }
       }
       const trustedFix=hold?anchor:v;
-      next.set(v.id,{row:v,trustedFix,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState});
+      next.set(v.id,{row:v,trustedFix,admitAt,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState});
       staged.push(v);
     }
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh
@@ -675,7 +694,7 @@ const SofiaLive = {
       const blocked=new Map(),available=new Set(),retry=new Map(),expired=new Set();
       for(const t of this.tracks.values()){
         const key=this.serviceKey(t.row.kind,t.row.num);let h=this.handoffs.get(key);const isStale=!this.fresh(now);
-        if(t.pending)continue;
+        if(t.pending||now<t.admitAt)continue;
         if(isStale&&(!h||now-t.row.observedAt>this.MAX_AGE+this.HANDOFF_MS||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
         if(!isStale&&(now-t.row.observedAt>this.MAX_AGE||
             (t.hold&&now-t.holdSince>=this.MAX_AGE))){expired.add(key);continue;}
