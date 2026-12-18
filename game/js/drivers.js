@@ -2591,8 +2591,6 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
-    // Allow room for the opposing trailer tail at the diagonal fork.
-    if(e.sourceWayId==='255117119')return {idx,off:.14};
     // Reserve the outer strip for westbound trolleybuses at Nansen.
     if(e.sourceWayId==='672412400')return {idx,off:(idx-1.5)*LANE-.12};
     // Keep northbound bodies clear of southbound trolleybus 9 at the signal.
@@ -2676,6 +2674,9 @@ const Drivers = (() => {
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
   function laneJoin(a,ao,b,bo){
+    // Use the same fork width for turn reservations and axle poses.
+    if(a.sourceWayId==='255117119'&&a.direction==='reverse')ao=.14;
+    if(b.sourceWayId==='255117119'&&b.direction==='forward')bo=.14;
     // Start the fan into the outgoing lanes beyond the conflict point.
     // The usual miter fallback would pull cars onto the centreline.
     if(a.sourceWayId==='953078700'&&b.sourceWayId==='451756746')
@@ -2807,6 +2808,15 @@ const Drivers = (() => {
     if(cached&&cached.e===e&&cached.s===c.s&&cached.next===c.next&&cached.prev===c.prev&&cached.off===c.off)return cached.p;
     const theta=Math.atan2(e.dy,e.dx);
     let ang=theta,ox=-e.dy*c.off,oy=e.dx*c.off;
+    // Widen the two lanes only at the diagonal fork. Keep the centre
+    // section at its normal through offset alongside the parking bays.
+    if(e.sourceWayId==='255117119'){
+      const forward=e.direction==='forward',d=forward?c.s:e.len-c.s;
+      const t=Math.max(0,Math.min(1,(1.9-d)/1.1));
+      const shift=(.14-c.off)*t*t*(3-2*t);
+      ox-=e.dy*shift;oy+=e.dx*shift;
+      ang+=Math.atan((forward?-1:1)*(.14-c.off)*6*t*(1-t)/1.1);
+    }
     const blend=turnBlend(e,c.kind);
     const smooth=t=>t*t*(3-2*t);
     if(e.sourceWayId==='96399109'){
