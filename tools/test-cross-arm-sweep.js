@@ -1,6 +1,6 @@
 'use strict';
 const {prefix,code}=require('./traffic-fixture-harness');
-new Function('assert',prefix+code+`
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({rakovskiMergeLine,')+`
 Drivers.update(.001,null);
 const g=Drivers.__roundTest();
 // Waiting approach, exit, competing approach and optional separate exit.
@@ -12,6 +12,8 @@ const movements=[
   [404864480,672141057,951273879],
   [953080942,661793090,1093799009],
   [1093799009,661793090,953080942],
+  [1093799009,953080942,953080942,661793090],
+  [661793090,953080942,1093799009],
   [444904616,322427020,670306239],
   [670306239,322427020,444904616],
   [444904616,670306239,670306239,444904616],
@@ -28,8 +30,21 @@ for(const [a,b,d,target=b] of movements){
       ?{kind,e:cross,next:exit,lane,off:prevOff,s:cross.len+i*.01}
       :{kind,e:exit,next:exit.b.out[0],prev:cross,prevOff,lane,off,s:i*.01})]);
  }
+ if(a===1093799009&&b===953080942){
+   const r=Drivers.__busRoutes().find(r=>r.id==='9:shape:1ar9uic');
+   const event=Drivers.__busJunctionEvents(r).find(ev=>ev.node===e.b);
+   assert(event);
+   for(let i=-100;i<=100;i++)turns.push([r.kind,Drivers.placeBus({r,kind:r.kind,s:event.s+i*.01,dir:1,bay:0})]);
+ }
  for(const kind of ['hatch','van','semi','taxi'])for(let lane=0;lane<e.lanes;lane++){
-   const line=g.entryStopLine(e,out,VehicleGeometry.size(kind).l);
+   const body=VehicleGeometry.size(kind).l;
+   let line=g.entryStopLine(e,out,body);
+   if(a===661793090){
+     const traffic=new Map([[cross,[{next:out,s:cross.len-.8}]]]);
+     assert.equal(g.rakovskiMergeLine(e,out,e.len,body,new Map()),0);
+     assert.equal(g.rakovskiMergeLine(e,out,body+.1,body,traffic),0);
+     line=g.rakovskiMergeLine(e,out,e.len,body,traffic);
+   }
    assert(line>0&&line<e.len);
    const p=Drivers.place({kind,e,next:out,lane,off:g.laneOffset(e,lane,kind).off,s:e.len-line});
    for(const [k,q] of turns){

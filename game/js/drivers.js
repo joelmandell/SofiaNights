@@ -808,7 +808,20 @@ const Drivers = (() => {
   function tsankovApproach(e){
     return e.sourceWayId==='603512962'&&e.direction==='reverse';
   }
+  // Keep the northbound queue clear while a side-street vehicle
+  // approaches the same exit. Preserve the normal line once past it.
+  function rakovskiMergeLine(e,next,remain,body,byEdge){
+    if(e.sourceWayId!=='661793090'||next?.sourceWayId!=='953080942'||remain<body+.38-1e-6)return 0;
+    return e.b.incoming.some(arm=>arm.sourceWayId==='1093799009'&&
+      byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)) ? body+.38 : 0;
+  }
   function entryStopLine(e,next,body){
+    // Both arms of the Botev merge enter the outer tram-side lane.
+    // Leave room for the other approach to finish its steering blend.
+    if(next?.sourceWayId==='936872662'){
+      if(e.sourceWayId==='455401389')return body+.42;
+      if(e.sourceWayId==='936872660')return body+.38;
+    }
     // Turning from 69975255 into 1209298975 sweeps the opposing approach.
     if(e.sourceWayId==='953078700'&&next?.sourceWayId==='69975255')return body+.14;
     // The skewed three-lane turn sweeps .60 tiles into the opposing queue.
@@ -833,6 +846,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='255060358'&&next?.sourceWayId==='454580589'||
        e.sourceWayId==='1093799009'&&next?.sourceWayId==='661793090'||
        e.sourceWayId==='444904616'&&next?.sourceWayId==='322427020')return body+.22;
+    // Turning north from the side street crosses the southbound
+    // trolleybus lane before reaching the centre of Rakovski.
+    if(e.sourceWayId==='1093799009'&&next?.sourceWayId==='953080942')return body+.32;
     if(e.sourceWayId==='157740286'&&next?.sourceWayId==='934550597'||
        e.sourceWayId==='404864480'&&next?.sourceWayId==='672141057'||
        e.sourceWayId==='953080942'&&next?.sourceWayId==='661793090'||
@@ -4749,6 +4765,7 @@ const Drivers = (() => {
           activeJunction(junctionId(e.b))?.actor!=null;
         let stopLine=evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
           westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
+        stopLine=rakovskiMergeLine(e,c.next,remain,body,byEdge)||stopLine;
         // A vehicle may join this short approach inside the outer line.
         // It must still reserve the junction before entering the median.
         if(e.sourceWayId==='630209977'&&c.next?.sourceWayId==='904431778'&&
@@ -8274,6 +8291,12 @@ const Drivers = (() => {
     if(b.r.id==="1:shape:5rnulw"){
       const u=Math.max(0,1-Math.abs(s-61.92)/.95);
       off+=.15*u*u*(3-2*u);
+    }
+    // Keep northbound line 9 in the outer lane as the mapped route
+    // drifts toward oncoming traffic on the straight north of Simeon.
+    if(b.r.num==='9'&&uy<-.98&&Math.abs(x-51.75)<.45){
+      const u=Math.max(0,Math.min(1,(1.55-Math.abs(y-6.82))/.85));
+      off+=u*u*(3-2*u)*Math.max(0,.19-off);
     }
     // Ease both directions west across Dondukov to clear the east queue.
     if(b.r.num==='9'&&Math.abs(uy)>.95&&x>53.7&&x<54.65){

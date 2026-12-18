@@ -4,9 +4,9 @@ const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code+`
 Drivers.update(.001,null);
 const g=Drivers.__roundTest();
-function check(queue,enter,out,leave){
+function check(queue,enter,out,leave,forward=false){
  const find=id=>g.edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
- const approach=find(queue).twin;
+ const approach=forward?find(queue):find(queue).twin;
  const turn=find(enter),outgoing=find(out);
  const exit=leave?find(leave):turn.twin;
  assert(turn.b===approach.b&&outgoing.a===turn.b&&exit.a===turn.b);
@@ -33,5 +33,7 @@ function check(queue,enter,out,leave){
 }
 check('258890155','691268843','258890155','258890156');
 check('953078700','69975255','1209298975');
+check('455401389','936872660','936872662','936872662',true);
+check('936872660','455401389','936872662','936872662',true);
 console.log('Skewed queues clear all six vehicle classes');
 `)(assert);
