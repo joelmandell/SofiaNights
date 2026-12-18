@@ -9684,3 +9684,8 @@ All four ZIPs under dist/q33/zips match the SHA-256 files and all 327 game files
 
 - Traced seed 42 at t464 after 2cef4bc. A southbound trailer followed a queue through green and stopped only 0.712 tiles before the junction in the westbound trailer sweep. Require room for the trailer rear to clear the short link. The new blocked-link regression failed at 4.1 s on the previous code and passed with 80 open-window releases. The existing trailer merge test also passed.
 - Five 480 s replays at 1 Hz (trailer192 vs stop191) removed the conflict with no new sampled pairs. Remaining 56 samples (35 car/car, 21 car/bus). Bus travel 39665.8 tiles, 79 waits of 30 seconds, none of 60 seconds. Tram travel 20744 tiles, 95 holds of 60 seconds. Rejected broader stop changes with 88 and 63 contacts. No visual approval claimed for this change. CI 50181864394 passed for Tsar Simeon.
+
+### 18 December 2026 — Diagonal crossing investigation after 257e4a8
+
+- Five contacts around (43.91,49.62) involve waiting traffic on 672185579 and 454967846. The local sweep in dist/q193/test.js reproduced a van/trailer overlap. Setbacks of 0.35 and 0.42 beyond body length passed 91,476 comparisons. The short approach continues straight upstream into 1315643034.
+- Rejected angle193, both193 and min193 after five 480 s replays each. They produced 63, 77 and 63 sampled overlaps respectively versus 56 on trailer192. Both two-sided changes introduced four bus waits of at least 60 seconds. Keep production unchanged and investigate upstream queue propagation and the crossing movement itself. No phase release.
