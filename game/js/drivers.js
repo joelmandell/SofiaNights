@@ -775,8 +775,18 @@ const Drivers = (() => {
     if(!arm)return 0;
     const crossing=byEdge.get(arm)?.length||nearbyVehicles(e.b.x,e.b.y,4).some(q=>
       q.actor.r&&q.p.x>e.b.x&&Math.cos(q.p.ang)<-.5);
+    if(e.sourceWayId==='524238719'&&e.direction==='reverse'){
+      // Opposing left turns also cross the nose of the southbound queue.
+      // Keep the setback until the rear has passed onto Oborishte.
+      const opposite=e.b.incoming.find(q=>q.sourceWayId==='28107681');
+      const exit=e.b.out.find(q=>q.sourceWayId==='1190019663');
+      const owner=activeJunction(junctionId(e.b))?.actor;
+      const approaching=opposite&&exit&&byEdge.get(opposite)?.some(c=>c.next===exit&&opposite.len-c.s<1.5);
+      if(!crossing&&!approaching&&exit&&owner?.e===exit&&owner.prev===e)return .24;
+      if(crossing||approaching||owner&&exit&&opposite&&(
+         owner.e===opposite&&owner.next===exit||owner.e===exit&&owner.prev===opposite))return .54;
+    }
     if(!crossing)return 0;
-    if(e.sourceWayId==='524238719'&&e.direction==='reverse')return .54;
     if(e.sourceWayId==='28107681'&&e.direction==='forward')return .37;
     return 0;
   }
