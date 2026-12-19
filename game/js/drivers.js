@@ -6494,6 +6494,21 @@ const Drivers = (() => {
       // trailer reaches the coach lane before their headings align.
       // Keep the coach behind the entry until the trailer clears.
       const arc=q.actor.e;
+      // On the southern entry the ring turns into the trolleybus lane.
+      // Yield before the circulating vehicle aligns with the coach.
+      if(arc?.round&&ux>0&&uy<-.7&&(
+         arc.sourceWayId==='679010800'&&arc.sourceSegment===1&&q.actor.next?.sourceWayId==='1151004370'||
+         arc.sourceWayId==='1151004370'&&q.actor.prev?.sourceWayId==='679010800'&&
+           q.actor.s<VehicleGeometry.size(q.kind).l+.1)){
+        const node=arc.sourceWayId==='1151004370'?arc.a:arc.b;
+        const dx=node.x-current.x,dy=node.y-current.y;
+        const ahead=dx*ux+dy*uy;
+        if(ahead>0&&Math.abs(dx*uy-dy*ux)<.35){
+          const room=Math.max(0,ahead-VehicleGeometry.size(b.kind).l-.2);
+          if(record&&room<distance)b.queueBlockerId=q.actor.id;
+          distance=Math.min(distance,room);
+        }
+      }
       // At Levski a right-turning leader swings its tail across the
       // trolleybus lane after its heading stops matching the approach.
       if(record&&uy<-.8&&q.actor.junctions?.size&&
