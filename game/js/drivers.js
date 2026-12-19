@@ -7668,6 +7668,19 @@ const Drivers = (() => {
           b.waitReason='junction';stop=null;
           break;
         }
+        // A southbound left turn crosses the northbound coach nose
+        // before the trailer straightens on the side street.
+        if(event.sig?.x===69.89&&event.sig.y===41.41&&event.dy<-.8&&
+           remain>=body+.32-1e-6&&remain<=body+.32+distance){
+          const owner=activeJunction(junctionId(event.node))?.actor;
+          const turning=nearbyVehicles(event.node.x,event.node.y,1.6,false).some(({actor:c})=>
+            c.kind==='semi'&&c.e?.sourceWayId==='28107681'&&c.next?.sourceWayId==='1189701283');
+          if(turning||owner?.next?.sourceWayId==='1189701283'||owner?.e?.sourceWayId==='1189701283'){
+            distance=Math.max(0,remain-body-.32);
+            b.waitReason='junction';stop=null;
+            break;
+          }
+        }
         // A turning vehicle can leave the following lane before its
         // rear clears the trolleybus nose. Retain the extra space only
         // while that vehicle owns the crossing.
