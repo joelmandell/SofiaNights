@@ -311,6 +311,14 @@ async def main():
         }""")
         assert all(report['sibling']),report['sibling']
         await frame('10-sibling-blocked',[liveTarget['x'],liveTarget['y']],'one-clear-coach')
+        # A wall-clock correction must not leave the old live owner
+        # hiding its simulated departure until the old timestamp recurs.
+        await pg.evaluate('()=>__liveVisual.advance(-3600000)')
+        await pg.wait_for_function('()=>SofiaLive.tracks.size===0&&SofiaLive.frameAt===__liveVisualNow')
+        fallback=await frame('11-clock-rollback',[liveTarget['x'],liveTarget['y']],'blocked-sim')
+        assert fallback['status']['source']=='sim' and fallback['status']['count']==0
+        assert fallback['bus'] and fallback['bus']['opacity']==1
+        assert fallback['tram'] and fallback['tram']['opacity']==1
         assert not report['errors'],f'browser or shader errors: {report["errors"]}'
         (OUT/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
         print('Controlled live handoff captures:',OUT)

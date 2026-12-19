@@ -100,6 +100,7 @@ const SofiaLive = {
   transition(key,phase,now){const h=this.handoffs.get(key);return h&&h.phase===phase&&now-h.start<this.HANDOFF_MS?h:null;},
   alpha(h,now){return this.HANDOFF_MS<=0?1:Math.max(0,Math.min(1,(now-h.start)/this.HANDOFF_MS));},
   simOpacity(kind,num,now=Date.now()){
+    if(this.clockRolledBack(now))return 1;
     const h=this.handoffs.get(this.serviceKey(kind,num));if(!h)return 1;
     if(h.phase==='toLive')return now-h.start<this.HANDOFF_MS?1:0;
     if(h.phase==='live')return 0;
@@ -714,8 +715,21 @@ const SofiaLive = {
     }finally{this.stagedRows=null;}
     this.count=this.list(undefined,now).length;
   },
+  // A phone can correct its wall clock while suspended. Discard only
+  // presentation and feed history, preserving polling and the offline fleet.
+  clockRolledBack(now){
+    return Math.max(this.at,this.pendingAt,this.frameAt)-now>30000;
+  },
+  clearObservations(){
+    this.pendingSnapshot=null;this.pendingAt=0;
+    this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;
+    this.at=0;this.feedAt=0;this.lastPublication=0;this.count=0;this.missingTimes=0;
+    this.tracks.clear();this.notices.clear();this.coverage.clear();this.handoffs.clear();
+    this.displayCache=null;this.revision++;
+  },
   stage(snapshot,now=Date.now()){
     if(!snapshot||!Array.isArray(snapshot.rows)||!(snapshot.coverage instanceof Set))return false;
+    if(this.clockRolledBack(now))this.clearObservations();
     // Position headers are optional. Keep the publication order across
     // missing timestamps and merged cancellation notices without using
     // the notice timestamp as the age of a vehicle position.
@@ -738,12 +752,15 @@ const SofiaLive = {
     this.apply(snapshot,now);this.emit();return true;
   },
   beginSimulationFrame(now=Date.now(),dt=0){
+    const reset=this.clockRolledBack(now);
+    if(reset)this.clearObservations();
     // Sampling at "now" for both ends erases the entire playback sweep.
     // Only simulation boundaries advance history, never camera or HUD reads.
     this.framePrevious=this.frameCurrent;
     this.frameCurrent=new Map();
     this.displayCache=null;
     this.frameAt=now;this.frameDuration=Math.max(0,Number(dt)||0);
+    if(reset)this.emit();
   },
   captureSimulationFrame(){
     for(const p of this.list(undefined,this.frameAt)){
@@ -752,7 +769,7 @@ const SofiaLive = {
       }
     }
   },
-  fresh(now=Date.now()){return this.at>0&&now-this.at<=this.MAX_AGE&&(!this.feedAt||now-this.feedAt<=this.MAX_AGE);},
+  fresh(now=Date.now()){return !this.clockRolledBack(now)&&this.at>0&&now-this.at<=this.MAX_AGE&&(!this.feedAt||now-this.feedAt<=this.MAX_AGE);},
   covered(kind,now=Date.now()){
     // A feed is not service coverage until its current pose passes clearance.
     // list() already guards re-entry by querying occupancy with the callback
@@ -766,6 +783,7 @@ const SofiaLive = {
     return present;
   },
   list(kind,now=Date.now()){
+    if(this.clockRolledBack(now))return [];
     if(!this.fresh(now))this.beginReturnToSimulation(now);
     // Shared presentation poses within a 16 ms interval, across both cameras.
     const bucket=Math.floor(now/16);let all=null;
@@ -859,7 +877,10 @@ const SofiaLive = {
     if(document.hidden){this.cancelRequest();return;}
     if(this.timer)this.poll();
   },
-  stop(){clearInterval(this.timer);this.cancelRequest();this.timer=0;this.failures=0;this.retryAt=0;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.feedAt=0;this.lastPublication=0;this.tracks.clear();this.notices.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
+  stop(){
+    clearInterval(this.timer);this.cancelRequest();this.timer=0;this.failures=0;this.retryAt=0;
+    this.busy=false;this.clearObservations();this.emit();
+  },
   poll(force=false){
     if(this.busy||this.nativePaused)return;
     if(typeof document!=='undefined'&&document.hidden)return;
