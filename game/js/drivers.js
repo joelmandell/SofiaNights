@@ -826,6 +826,9 @@ const Drivers = (() => {
       byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // The short Skobelev link can hold the full nose setback. The
+    // usual half-link cap leaves a trailer in line 9's turning path.
+    if(e.sourceWayId==='956532189'&&next?.sourceWayId==='34605333')return body+.045;
     // Keep the nose behind the inward sweep of the UASG terminal cab.
     if(e.sourceWayId==='676835085'&&e.direction==='reverse')return body+.24;
     // Keep all three lanes behind the trailer sweep through

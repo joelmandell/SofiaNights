@@ -32,3 +32,50 @@ for(let lane=0;lane<e.lanes;lane++)for(const kind of ['hatch','van','semi']){
  }
 }
 `)(require('node:assert/strict'));
+
+// Reverse the priority. The returning trolleybus has both junctions,
+// and the short Skobelev link must keep the waiting vehicle clear.
+new Function('assert',prefix+code.replace('__roundTest:()=>({','__roundTest:()=>({busQueueRoom,')+`
+Drivers.update(.001,null);
+Drivers.buses.length=Drivers.fleet.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='956532189'&&e.direction==='forward');
+const next=e.b.out.find(q=>q.sourceWayId==='34605333'),prev=e.a.incoming[0];
+const r=Drivers.__busRoutes().find(r=>r.id==='9:shape:1ar9uic').returnPath;
+const event=Drivers.__busJunctionEvents(r).find(q=>q.node.x===e.b.x&&q.node.y===e.b.y);
+assert(event);
+const sweep=[];
+for(let i=-150;i<=150;i++){
+ const p=Drivers.placeBus({r,kind:'trolleybus',s:event.s+i*.01,dir:1,bay:0});
+ assert(VehicleGeometry.roadClear('trolleybus',p.x,p.y,p.ang));
+ sweep.push(p);
+}
+for(const kind of ['semi','van','sedan','police','hatch','taxi']){
+ const line=g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ assert(line<e.len);
+ for(let lane=0;lane<e.lanes;lane++){
+  const c={kind,e,next,prev,lane,s:e.len-line,
+   off:g.laneOffset(e,lane,kind).off,prevOff:g.laneOffset(prev,lane,kind).off};
+  const p=Drivers.place(c);
+  assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  if(lane>0){
+   // In the shared lanes the trolleybus must wait for the queue.
+   Drivers.__moveIndexedVehicle(c,kind,p);
+   const b={r,kind:'trolleybus',dir:1,s:event.s-1.5,bay:0};
+   let held=false;
+   for(let i=0;i<180;i++){
+    if(i===70)Drivers.__indexVehicles();
+    const q=Drivers.placeBus(b);
+    const room=g.busQueueRoom(b,q,q.ux,q.uy,.0275);
+    b.s+=room;
+    if(i<70){
+     held||=room<.0275;
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,b.kind,Drivers.placeBus(b),0),
+      kind+' shared lane '+lane+' hit at '+i);
+    }
+   }
+   assert(held&&b.s>event.s+1,'line 9 must wait and resume');
+  }else for(const q of sweep)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'trolleybus',q,.01),
+    kind+' obstructed the returning line 9 turn');
+ }
+}
+`)(require('node:assert/strict'));
