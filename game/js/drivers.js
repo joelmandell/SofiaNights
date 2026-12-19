@@ -6356,10 +6356,22 @@ const Drivers = (() => {
     return first.sig&&first.node?.x===50.97&&first.node.y===70.1&&
       next?.node?.x===51.57&&next.node.y===69.13&&!next.sig&&next.s-first.s<1.3;
   }
+  function trakiaTurn(event,b){
+    if(event?.node?.x!==88.11||event.node.y!==20.26||event.dx>=-.95)return false;
+    const c=activeJunction(junctionId(event.node))?.actor;
+    if(c===b)return false;
+    return c?.e?.sourceWayId==='23201620'||c?.prev?.sourceWayId==='23201620'||
+      nearbyVehicles(event.node.x,event.node.y,1.5).some(({actor:a})=>
+        a.e?.b===event.node&&a.e.sourceWayId==='23201620'&&a.next?.sourceWayId==='96644683');
+  }
   // At a rail terminal the next stop line can sit on the return track.
   // Reserve the entire hairpin before leaving the first safe setback.
   function busApproachSpan(events,index,b,body){
     const first=events[index],exit=events[index+2],next=events[index+1];
+    // A coach waiting for a turn from Trakia cannot clear the
+    // preceding side street. Hold it before entering the short link.
+    if(first.node?.x===89.21&&first.node.y===20.11&&trakiaTurn(next,b)&&
+       next.s-first.s<2*body+.58+.22)return next.s-first.s;
     // A bus stopped at the unsignalled exit still overhangs the
     // northwestern rail. Reserve both boxes before crossing.
     if(pairedRailExit(first,next)&&b.dir===1){
@@ -7740,6 +7752,10 @@ const Drivers = (() => {
         const committed=!event.splitEntry&&rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;
         let d=remain-body-(remain>=body+rail-1e-6||committed?Math.max(.045,rail):.045);
         if(b.dir===1&&remain-body>distance+event.lookahead)break;
+        // A vehicle can approach Trakia after the coach has entered
+        // the link. Claim from behind the turn before either advances.
+        if(remain>=body+.58-1e-6&&remain<=body+.58+distance&&trakiaTurn(event,b))
+          d=remain-body-.58;
         // A northbound trolleybus stopped on red must reserve from behind the
         // eastbound turn even if the next green starts with a blocked exit.
         const turnGap=remain-body-.25;
