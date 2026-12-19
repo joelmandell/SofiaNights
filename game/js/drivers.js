@@ -359,9 +359,15 @@ const Drivers = (() => {
           if(out!==e.twin&&out.crossingStart==null)out.crossingStart=at-e.len;
         }
       }
+      // Project transit onto the verified crossing without inserting
+      // lane connections or giving cars any new turn permissions.
+      node.throughApproaches=links;
       reserve(arm,arm.len);
       for(const {e,at} of approaches)reserve(e,at);
     }
+    // Tsar Asen / Patriarch Evtimiy share OSM node 207559101
+    // (Bulgaria 2026-12-09), dropped from the simplified boulevard.
+    protectCrossing('1180238388',0,'forward','406712454',0,.42);
     protectCrossing('157694474',0,'reverse','255070977',0); // Dospat, 1699545500
     protectCrossing('157694459',0,'forward','157694430',1); // Stambolski, 1699545488
     protectCrossing('1412674584',0,'forward','424435386',0); // Paisiy, 243138010
@@ -2264,7 +2270,7 @@ const Drivers = (() => {
         n.incoming.every(e=>StreetGeometry.underground(e.road))&&n.out.every(e=>StreetGeometry.underground(e.road));
       if(n.signal)n.signal.underground=n.underground;
       n.junction=!!n.signal||approaches.size>=3||[...n.incoming,...n.out].some(e=>e.connector&&!e.closed);
-      if(!n.junction)continue;
+      if(!n.junction&&!n.throughApproaches)continue;
       const cell=Math.floor(n.x)+','+Math.floor(n.y);
       if(!junctionBuckets.has(cell))junctionBuckets.set(cell,[]);
       junctionBuckets.get(cell).push(n);
@@ -6148,12 +6154,14 @@ const Drivers = (() => {
         const clippedCorner=!path.returnPath&&node.x===51.57&&node.y===69.13&&dy<0&&d<1e-6;
         if(d>radius||s<.45||s>path.len-.5&&!path.terminalBend&&!clippedCorner)continue;
         if(!!node.underground!==StreetGeometry.busTunnels(path).some(span=>s>=span.start&&s<span.end))continue;
-        if(!node.incoming.some(e=>!e.closed&&!e.custom&&e.dx*dx+e.dy*dy>.6))continue;
+        const through=node.throughApproaches?.some(e=>!e.closed&&e.dx*dx+e.dy*dy>.95);
+        if(!through&&!node.incoming.some(e=>!e.closed&&!e.custom&&e.dx*dx+e.dy*dy>.6))continue;
         const k=junctionId(node),prior=local.get(k);
         if(prior&&s-prior.s<.45){
           if(d<prior.d)Object.assign(prior,{d,s,dx,dy});
         }else{
           const event={node,s,d,dx,dy};
+          if(node.throughApproaches)event.setback=.35;
           // Leave the southwest coach turn clear while the southbound
           // queue waits for both downstream lights.
           if(node.x===27.36&&node.y===26.86&&dy>.95&&Math.abs(dx)<.3)event.setback=.36;
