@@ -4085,6 +4085,26 @@ const Drivers = (() => {
       current.clearanceReason==='road-crossing'?'road-crossing':'unresolved';
     return {chain,cycle,section,cause};
   }
+  // Group by directed segment and lane. A count across a junction would
+  // combine unrelated turns. Only collect this detail on diagnostic demand.
+  function laneQueues(){
+    const groups=new Map();
+    for(const c of fleet){
+      if(c.parking||c.retiring||!(c.stuck>.5)||!c.waitReason)continue;
+      const lane=c.lane??0,key=c.e.id+'|'+lane;
+      let q=groups.get(key);
+      if(!q){
+        q={edge:c.e.id,name:c.e.name||'',lane,count:0,oldestSeconds:0,head:null};
+        groups.set(key,q);
+      }
+      q.count++;
+      q.oldestSeconds=Math.max(q.oldestSeconds,c.stuck);
+      if(!q.head||c.s>q.head.s||(c.s===q.head.s&&c.id<q.head.id))
+        q.head={id:c.id,s:c.s,seconds:c.stuck,reason:c.waitReason};
+    }
+    return [...groups.values()].sort((a,b)=>b.count-a.count||b.oldestSeconds-a.oldestSeconds||
+      a.edge.localeCompare(b.edge)||a.lane-b.lane);
+  }
   function trafficDiagnostics(trams,now=Date.now()){
     const cars=trafficSnapshot(),road={checked:0,offRoad:0,invalid:0};
     const transit={live:0,stale:0,sim:0,held:0,oldestSeconds:null,maxPlaybackMetres:null};
@@ -4154,7 +4174,7 @@ const Drivers = (() => {
     }
     railWaits.sort((a,b)=>b.seconds-a.seconds||a.id.localeCompare(b.id));
     busHolds.sort((a,b)=>b.seconds-a.seconds||String(a.id).localeCompare(String(b.id)));
-    return {cars,road,transit,busHolds,railWaits,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
+    return {cars,road,transit,laneQueues:laneQueues(),busHolds,railWaits,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
       a.kind.localeCompare(b.kind)||a.num.localeCompare(b.num,'en',{numeric:true}))};
   }
   // A last-moment clearance check can clamp motion after the speed

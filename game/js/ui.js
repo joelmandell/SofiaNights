@@ -1410,6 +1410,18 @@ const UI = {
       [LANG==='bg'?'Източник на сигналите':'Signal source',traffic.signalSource||'—']
     ];
     const escapeDiag=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const laneDetails=!sample?.laneQueues?.length?'':
+      '<details class="diag-lines diag-pressure diag-lanes"><summary>'+T('diag_lane_queues')+
+      ' ('+sample.laneQueues.length+')</summary>'+sample.laneQueues.map(q=>{
+        const key=q.head.reason==='signal'?'transit_wait_signal':
+          q.head.reason==='disconnected'?'diag_lane_disconnected':'diag_bus_'+q.head.reason.replace(/-/g,'_');
+        const reason=T(key);
+        return '<div><b>'+escapeDiag([q.name,q.edge].filter(Boolean).join(' · '))+'</b><br>'+
+          T('diag_lane_number')+' '+(q.lane+1)+' · '+T('diag_lane_cars')+' '+q.count+' · '+
+          T('diag_lane_longest')+' '+q.oldestSeconds.toFixed(1)+' s<br>'+
+          T('diag_lane_head')+' #'+escapeDiag(String(q.head.id).replace(/^car:/,''))+' · '+
+          (reason===key?T('diag_lane_other'):reason)+' · '+q.head.seconds.toFixed(1)+' s</div>';
+      }).join('')+'</details>';
     const pressure=Drivers.trafficPressure?.();
     const districtName=i=>DISTRICTS[i]?pick(DISTRICTS[i].name):'—';
     const pressureRows=(title,items,label)=>!items?.length?'':
@@ -1476,7 +1488,7 @@ const UI = {
     const close = this.modal({
       title: (LANG === 'bg' ? '3D диагностика' : '3D diagnostics'),
       sub: 'v' + (d.version || '') + ' — ' + (LANG === 'bg' ? 'направете снимка на този екран' : 'screenshot this screen'),
-      body: lines+busDetails+railDetails+pressureDetails+rows
+      body: lines+busDetails+railDetails+laneDetails+pressureDetails+rows
     });
     return close;
   },
