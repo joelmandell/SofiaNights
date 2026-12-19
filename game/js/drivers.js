@@ -4796,7 +4796,14 @@ const Drivers = (() => {
         const evlogiTurn=e.sourceWayId==='1203490293'&&c.next?.sourceWayId==='20275109'&&
           remain>=body+.55-1e-6&&remain<=body+.55+c.v*step&&
           activeJunction(junctionId(e.b))?.actor!=null;
-        let stopLine=evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
+        // At this unsignalled merge the turning vehicle sweeps the
+        // inside lane before the two approaches align on the exit.
+        const skewMerge=e.sourceWayId==='69975255'&&c.next?.sourceWayId==='953078700'&&
+          remain>=body+.41-1e-6&&remain<=body+.41+c.v*step&&
+          e.b.incoming.some(arm=>arm.sourceWayId==='346640091'&&(
+            byEdge.get(arm)?.some(q=>q.next===c.next&&arm.len-q.s<1.5)||
+            byEdge.get(c.next)?.some(q=>q.prev===arm&&q.s<.85)));
+        let stopLine=skewMerge ? body+.41 : evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
           westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
         stopLine=rakovskiMergeLine(e,c.next,remain,body,byEdge)||stopLine;
         // A vehicle may join this short approach inside the outer line.
