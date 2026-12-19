@@ -93,7 +93,7 @@ const SofiaLive = {
   ATTRIB:'GTFS Realtime © Център за градска мобилност (София), CC BY 4.0',
   MAX_BYTES:4194304, POLL:20000, MAX_AGE:90000, MIN_PLAY:6000,
   routeCache:new Map(),MAX_ROUTE_CACHE:256,
-  busy:false,pending:null,error:null,via:null,at:0,feedAt:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
+  busy:false,pending:null,error:null,via:null,at:0,feedAt:0,lastPublication:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,clearance:null,stagedRows:null,
   handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameCurrent:new Map(),frameAt:0,frameDuration:0,
   serviceKey(kind,num){return `${kind}:${String(num)}`;},
@@ -716,8 +716,12 @@ const SofiaLive = {
   },
   stage(snapshot,now=Date.now()){
     if(!snapshot||!Array.isArray(snapshot.rows)||!(snapshot.coverage instanceof Set))return false;
-    const newest=Math.max(this.feedAt||0,this.pendingSnapshot?.feedAt||0);
+    // Position headers are optional. Keep the publication order across
+    // missing timestamps and merged cancellation notices without using
+    // the notice timestamp as the age of a vehicle position.
+    const newest=Math.max(this.lastPublication,this.feedAt||0);
     if(Number.isFinite(snapshot.feedAt)&&snapshot.feedAt<newest)return false;
+    this.lastPublication=Number.isFinite(snapshot.feedAt)?snapshot.feedAt:newest;
     const pending=this.pendingSnapshot;
     if(pending&&(pending.cancellations?.size||snapshot.cancellations?.size)){
       const cancellations=this.mergeNotices(pending.cancellations,snapshot.cancellations,now);
@@ -855,7 +859,7 @@ const SofiaLive = {
     if(document.hidden){this.cancelRequest();return;}
     if(this.timer)this.poll();
   },
-  stop(){clearInterval(this.timer);this.cancelRequest();this.timer=0;this.failures=0;this.retryAt=0;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.tracks.clear();this.notices.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
+  stop(){clearInterval(this.timer);this.cancelRequest();this.timer=0;this.failures=0;this.retryAt=0;this.pendingSnapshot=null;this.pendingAt=0;this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;this.busy=false;this.at=0;this.feedAt=0;this.lastPublication=0;this.tracks.clear();this.notices.clear();this.coverage.clear();this.handoffs.clear();this.displayCache=null;this.emit();},
   poll(force=false){
     if(this.busy||this.nativePaused)return;
     if(typeof document!=='undefined'&&document.hidden)return;
