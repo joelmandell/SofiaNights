@@ -28,4 +28,22 @@ for(const kind of kinds)for(let lane=0;lane<e.lanes;lane++){
  assert.equal(turn.e.id,next.id,'queue did not resume');
  Drivers.__releaseJunction(turn);Drivers.__releaseJunction(truck);
 }
+// Both the northbound merge and the southbound turn cross the trailer
+// sweep before the through vehicle has entered the junction.
+for(const target of [next,out])for(const kind of kinds)for(const delta of [-.2,0,.2]){
+ setup(truck,'semi',a,out,a.len-1.1,0,.49);
+ setup(turn,kind,e,target,e.len-1.2-delta,0,.524);
+ truck.goal=turn.goal=null;
+ Drivers.__indexVehicles();
+ const scene={g:{vt:409.9},nearPeds:()=>[],networkTrams:[]};
+ let crossed=false,through=false;
+ for(let i=0;i<240;i++){
+  Drivers.update(.05,scene);scene.g.vt+=.05;
+  crossed||=turn.e===target;through||=truck.e===out;
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(turn),'semi',Drivers.place(truck),.005),
+   [kind,target.id,delta,i,turn.s,truck.s,turn.waitReason,truck.waitReason].join(' '));
+ }
+ assert(crossed&&through&&turn.distance>3&&truck.distance>3,[kind,target.id,delta,turn.e.id,truck.e.id,turn.distance,truck.distance,turn.waitReason,truck.waitReason].join(' '));
+ Drivers.__releaseJunction(turn);Drivers.__releaseJunction(truck);
+}
 `)(assert);

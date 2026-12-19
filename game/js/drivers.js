@@ -828,8 +828,10 @@ const Drivers = (() => {
   // approaches the same exit. Preserve the normal line once past it.
   function rakovskiMergeLine(e,next,remain,body,byEdge){
     if(e.sourceWayId!=='661793090'||next?.sourceWayId!=='953080942'||remain<body+.38-1e-6)return 0;
-    return e.b.incoming.some(arm=>arm.sourceWayId==='1093799009'&&
-      byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)) ? body+.38 : 0;
+    return e.b.incoming.some(arm=>
+      arm.sourceWayId==='22896494'&&byEdge.get(arm)?.some(q=>arm.len-q.s<1.6)||
+      arm.sourceWayId==='1093799009'&&byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)
+    ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
     // The short Skobelev link can hold the full nose setback. The
@@ -4817,9 +4819,12 @@ const Drivers = (() => {
           activeJunction(junctionId(e.b))?.actor.next?.sourceWayId==='22893216';
         // A trailer crossing Neofit Rilski still sweeps the turning car's
         // normal waiting position after its centre enters Rakovski.
-        const rakovskiTurn=e.sourceWayId==='22896494'&&c.next?.sourceWayId==='661793090'&&
+        const rakovskiTurn=e.sourceWayId==='22896494'&&
+          (c.next?.sourceWayId==='661793090'||c.next?.sourceWayId==='953080942')&&
           remain>=body+.32-1e-6&&remain<=body+.32+c.v*step&&
-          activeJunction(junctionId(e.b))?.actor.kind==='semi';
+          (activeJunction(junctionId(e.b))?.actor.kind==='semi'||
+           e.b.incoming.some(arm=>arm.sourceWayId==='661793090'&&byEdge.get(arm)?.some(q=>
+             q.kind==='semi'&&q.next?.sourceWayId==='953080942'&&arm.len-q.s<1.6)));
         // A vehicle leaving the Evlogi median sweeps across the
         // ordinary stop line. Wait outside its path until release.
         const evlogiTurn=e.sourceWayId==='1203490293'&&c.next?.sourceWayId==='20275109'&&
