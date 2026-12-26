@@ -135,3 +135,17 @@ for tag in ['bridge','tunnel','layer']:
 source.ways[1]['tags']={}
 source.ways[2]['nodes']=[3,8,4]
 assert not interior(roads,source)
+
+# Distinguish a preserved T/merge vertex from a mere visual intersection.
+through = generator['through_crossings']
+roads = [dict(i=1,c='primary',r=0,p=[[40,48],[55,48]]),
+         dict(i=2,c='secondary',r=0,p=[[48,42],[48,48]]),
+         dict(i=3,c='secondary',r=0,p=[[48,48],[48,57]])]
+source = SimpleNamespace(ways={1:dict(nodes=[1,7,2], tags={}), 2:dict(nodes=[3,7], tags={}),
+                               3:dict(nodes=[7,4], tags={})}, nodes={7:generator['ANCHOR']})
+assert through(roads, source)==[[7,2,0,1,1,0]]
+source.ways[1]['tags']={'bridge':'yes'}
+assert not through(roads, source)
+source.ways[1]['tags']={}
+source.ways[1]['nodes']=[1,8,2]
+assert not through(roads, source)

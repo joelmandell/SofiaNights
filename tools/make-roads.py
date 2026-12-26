@@ -350,11 +350,8 @@ def merge_junctions(src, dst, endpoints=False, nodes=None, slip=False):
         fh.write(before + 'const SOFIA_ROADS = ' + body + ';\n' + after)
 
 
-def interior_crossings(roads, source):
-    """Match through/through nodes lost to simplification. Never infer turns."""
-    from collections import defaultdict
-    from itertools import pairwise
-    arms = defaultdict(list)
+def crossing_ways(roads, source):
+    """Same-grade drivable ways with an identified OSM source."""
     for r in roads:
         w = source.ways.get(r['i'])
         if not w or r['c'] in ('service', 'pedestrian') or r['r'] or r.get('layer') or r.get('tunnel'):
@@ -362,6 +359,57 @@ def interior_crossings(roads, source):
         tags = w['tags']
         if any(tags.get(k, 'no') not in ('no', '0') for k in ('bridge', 'tunnel', 'layer')):
             continue
+        yield r, w
+
+
+def through_crossings(roads, source):
+    """A retained vertex on one road lies inside a simplified through link."""
+    from collections import defaultdict
+    from itertools import pairwise
+    ends, through = defaultdict(list), defaultdict(list)
+    for r, w in crossing_ways(roads, source):
+        refs = w['nodes']
+        if len(refs) < 2:
+            continue
+        for n in set(refs):
+            if n not in source.nodes:
+                continue
+            x, y = to_tile(*source.nodes[n])
+            if not (1 < x < 95 and 1 < y < 95):
+                continue
+            for i, (a, b) in enumerate(pairwise(r['p'])):
+                dx, dy = b[0]-a[0], b[1]-a[1]
+                length = math.hypot(dx, dy)
+                if length < 1:
+                    continue
+                dx, dy = dx / length, dy / length
+                # Use geometry to resolve reversed one-ways and board clipping.
+                for side, point in enumerate((a, b)):
+                    if math.hypot(x-point[0], y-point[1]) < .02:
+                        ends[n].append((r['i'], i, side, dx, dy))
+                pos = (x-a[0])*dx + (y-a[1])*dy
+                if (n in refs[1:-1] and 1 < pos < length-1 and
+                        abs((x-a[0])*dy-(y-a[1])*dx) < .05):
+                    through[n].append((r['i'], i, dx, dy))
+    result = []
+    for n, links in sorted(through.items()):
+        if len(links) != 1 or len(ends[n]) < 2:
+            continue
+        way, j, dx, dy = links[0]
+        if any(arm[0] == way for arm in ends[n]):
+            continue
+        arm = max(ends[n], key=lambda a: abs(a[3]*dy-a[4]*dx))
+        if abs(arm[3]*dy-arm[4]*dx) >= .95:
+            result.append([n, *arm[:3], way, j])
+    return result
+
+
+def interior_crossings(roads, source):
+    """Match through/through nodes lost to simplification. Never infer turns."""
+    from collections import defaultdict
+    from itertools import pairwise
+    arms = defaultdict(list)
+    for r, w in crossing_ways(roads, source):
         for n in set(w['nodes'][1:-1]):
             if n in source.nodes:
                 arms[n].append(r)
@@ -402,6 +450,7 @@ def add_interior_crossings(src, dst):
     source = Collector()
     source.apply_file(src)
     crossings = interior_crossings(rows, source)
+    links = through_crossings(rows, source)
     if not crossings:
         raise ValueError('No matching interior crossings')
     with open(dst, 'w', encoding='utf-8') as fh:
@@ -409,6 +458,9 @@ def add_interior_crossings(src, dst):
                  '. Node, first way/segment, second way/segment. */\n')
         fh.write('const SOFIA_INTERIOR_CROSSINGS = [\n  ' +
                  ',\n  '.join(json.dumps(row) for row in crossings) + '\n];\n')
+        fh.write('/* Node, approach way/segment/endpoint, through way/segment. */\n')
+        fh.write('const SOFIA_THROUGH_CROSSINGS = [\n  ' +
+                 ',\n  '.join(json.dumps(row) for row in links) + '\n];\n')
 
 
 def main():

@@ -69,10 +69,10 @@ for(const kind of types){
  assert(held,kind+' entered occupied stub');
 }
 }
-// The southwest queue must remain clear of both turning lanes.
-{
+// Both queues must remain clear of both turning lanes at Parensov.
+for(const route of ['1:shape:pun1sw','2:shape:wvxt91','94:shape:2yp6hu']){
  const e=find(1340857571),next=find(280465082,'reverse'),prev=find(280465080);
- const r=Drivers.__busRoutes().find(r=>r.id==='1:shape:pun1sw');
+ const r=Drivers.__busRoutes().find(r=>r.id===route);
  const event=Drivers.__busJunctionEvents(r).find(q=>q.node===e.b);
  const s=event.s-VehicleGeometry.size(r.kind).l-Math.max(.045,event.setback||0);
  const coach=Drivers.placeBus({r,kind:r.kind,s,dir:1,bay:0});
@@ -81,7 +81,7 @@ for(const kind of types){
   const p=Drivers.place({kind,e:edge,next:i<0?next:null,prev:before,
     prevOff:g.laneOffset(before,lane,kind).off,s:i<0?e.len+i/100:i/100,
     lane,off:g.laneOffset(edge,lane,kind).off});
-  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,r.kind,coach,.01),kind+' against line 1 in lane '+lane);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,r.kind,coach,.01),kind+' against '+route+' in lane '+lane);
  }
 }
 // A trailer crossing from the north must clear the line 2 queue at red.

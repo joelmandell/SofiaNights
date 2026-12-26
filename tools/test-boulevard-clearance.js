@@ -29,6 +29,14 @@ function sweep(a,b,check){
 }
 for(const [e,next,a,out] of [
  [find(672354313),find(936872652),g.edges.find(e=>e.sourceWayId==='442347179'&&e.sourceSegment===1&&e.direction==='forward'),find(936872652)],
+ // Seed 42, 345.8s. The inverse of the case above: a northbound van
+ // arrives while the police car, then a van, own the turn in succession.
+ // Include both turn lanes and the same merge beside Bistritsa.
+ [g.edges.find(e=>e.sourceWayId==='442347179'&&e.sourceSegment===1&&e.direction==='forward'),find(936872652),find(672354313),find(936872652)],
+ [find(936872668),find(442347182),find(1385144779),find(442347182)],
+ [g.edges.find(e=>e.sourceWayId==='554835481'&&e.sourceSegment===1&&e.direction==='forward'),find(314726788),
+    find(314726789),g.edges.find(e=>e.sourceWayId==='554835481'&&e.sourceSegment===1&&e.direction==='reverse')],
+ [find(375681829,'reverse'),find(442132580,'reverse'),find(950054987),find(375681829)],
  [find(22896494),find(953080942),find(661793090),find(953080942)],
  [find(23201625,'reverse'),find(951266243),find(951266243,'reverse'),find(951266244,'reverse')],
  [find(546580468),find(1189693526),find(673196825),find(1189693526)],

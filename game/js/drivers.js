@@ -386,6 +386,38 @@ const Drivers = (() => {
       }
     }
     protectCrossing('19851266',0,'forward','503016684',0); // Aksakov, 207611768
+    // A mapped vertex can survive simplification on one road but
+    // disappear from another. Preserve turns and use the existing
+    // junction controller for both halves of the crossing.
+    if(typeof SOFIA_THROUGH_CROSSINGS!=='undefined'){
+      const segments=new Map();
+      for(const e of edges)if(e.direction==='forward')segments.set(e.sourceWayId+':'+e.sourceSegment,e);
+      for(const [id,way,i,side,other,j] of SOFIA_THROUGH_CROSSINGS){
+        const arm=segments.get(way+':'+i),link=segments.get(other+':'+j);
+        if(!arm||!link||arm.road.tunnel||link.road.tunnel||arm.road.bridge||link.road.bridge||
+           (arm.road.layer||0)!==(link.road.layer||0))continue;
+        const node=side?arm.b:arm.a;
+        if(node.throughApproaches||!node.incoming.length||!node.out.length)continue;
+        const dx=node.x-link.a.x,dy=node.y-link.a.y,along=dx*link.dx+dy*link.dy;
+        if(Math.min(along,link.len-along)<.9||Math.abs(dx*link.dy-dy*link.dx)>.06)continue;
+        const arms=[...node.incoming,...node.out];
+        const line=Math.max(.33,StreetGeometry.width(link.road)/2+.07);
+        if(arms.some(q=>q.round||q.road.tunnel||q.road.bridge||q.len<line+VehicleGeometry.size('semi').l+.04||
+          (q.road.layer||0)!==(link.road.layer||0)))continue;
+        const across=Math.max(...arms.map(q=>StreetGeometry.width(q.road)));
+        node.throughId=id;
+        node.throughApproaches=[link,link.twin].filter(Boolean);
+        node.throughMargin=line;
+        for(const e of node.throughApproaches){
+          const at=e===link?along:e.len-along;
+          addBox(e,{node,offset:at-e.len,margin:Math.max(.35,across/2+.10),through:true});
+          if(e.crossingStart==null)e.crossingStart=at;
+        }
+        for(const e of node.incoming){
+          addBox(e,{node,offset:0,margin:node.throughMargin});
+        }
+      }
+    }
     buildSignals();
     refreshJunctions();
     markSharedRailCorridors();
@@ -846,6 +878,12 @@ const Drivers = (() => {
     ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // The inside queue on Dondukov must allow the northbound turn
+    // to complete across the centreline even when a trailer waits at red.
+    if(e.sourceWayId==='554835481'&&e.direction==='forward'&&e.sourceSegment===1)return body+.26;
+    // The side turn onto Tsar Osvoboditel enters the opposing queue
+    // during the first part of the receiving lane blend.
+    if(e.sourceWayId==='375681829'&&e.direction==='reverse')return body+.32;
     // The short approach at Gurko can already have a queue when the
     // side-street passenger car arrives. Reserve outside its trailer sweep.
     if(e.sourceWayId==='454967846'&&next?.sourceWayId==='672185579')return body+.35;
@@ -1203,6 +1241,22 @@ const Drivers = (() => {
     // A roundabout node lies on the ring centreline. Keep the vehicle
     // nose outside the circulating lane, bounded by the approach length.
     if(next?.round&&!e.round)return Math.min(body+StreetGeometry.width(next.road)/2+GAP,e.len*.85);
+    // At Han Asparuh and Bistritsa the through lane runs beside the
+    // tram median. Both lanes of the perpendicular street turn right
+    // into this single strip. Even with the junction reserved a truck's
+    // rear corner sweeps farther back than half the side street width.
+    if(e.railMedian&&e.one&&e.lanes===1&&e.b.junction&&!e.b.signal&&!e.round&&
+       e.len>body*2+.8&&e.b.incoming.length===2&&e.b.out.length===1){
+      const exit=e.b.out[0],side=e.b.incoming.find(arm=>arm!==e);
+      if(exit.railMedian&&exit.lanes===1&&exit.dx*e.dx+exit.dy*e.dy>.98&&
+         side?.one&&side.lanes>=2&&!side.round&&!side.closed){
+        const sine=side.dx*e.dy-side.dy*e.dx;
+        if(sine>.95){
+          const truck=VehicleGeometry.size('semi');
+          return body+Math.max(StreetGeometry.width(side.road)/2,Math.hypot(truck.l,truck.w))/sine+GAP;
+        }
+      }
+    }
     // Keep waiting noses out of the crossing carriageway on long
     // uncontrolled single-lane one-way approaches, even when both cars arrive together.
     if(e.b.junction&&!e.b.signal&&!e.round&&e.len>body*2+.8&&
@@ -2765,7 +2819,7 @@ const Drivers = (() => {
     // normal .22 clearance expires. Retain the claim until the rear
     // clears that lane and keep new arrivals behind its swept area.
     const gurkoExit=actor.next?.sourceWayId==='1315643035'&&actor.next.direction==='reverse';
-    const clearAt=remain+body+(gurkoExit ? .44 : northTurn ? .55 : vesletsExit ? .22+actor.next.len : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
+    const clearAt=remain+body+Math.max(node.throughMargin||0,gurkoExit ? .44 : northTurn ? .55 : vesletsExit ? .22+actor.next.len : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
@@ -5034,6 +5088,7 @@ const Drivers = (() => {
         let stopLine=opposedFork ? body+.11 : skewMerge ? body+.41 : evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
           westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
         stopLine=rakovskiMergeLine(e,c.next,remain,body,byEdge)||stopLine;
+        if(e.b.throughMargin)stopLine=Math.max(stopLine,body+e.b.throughMargin);
         // A vehicle may join this short approach inside the outer line.
         // It must still reserve the junction before entering the median.
         if(e.sourceWayId==='630209977'&&c.next?.sourceWayId==='904431778'&&
@@ -5251,7 +5306,7 @@ const Drivers = (() => {
         room=shortLinkRoom(c,remain,body,t,R,room,step);
         if(e.sourceWayId==='22893217')room=simeonRoom(c,remain,body,room);
         for(let i=0,box=e.crossingBox;box;box=e.extraCrossings?.[i++]){
-          if(c.parking||box.node.junction)continue;
+          if(c.parking||box.node.junction&&!box.through)continue;
           const link=c.next||(e.b.out.length===1?e.b.out[0]:null);
           if(box.link?box.link!==link:!c.next&&box.offset>=0)continue;
           // Include both lane offsets and the turning body overhang.
@@ -6442,7 +6497,8 @@ const Drivers = (() => {
           if(node.x===7.84&&node.y===22.04&&dy<-.95)event.setback=.26;
           // Both lanes from the short feeder turn across the southwest
           // trolleybus queue. The outside trailer sweeps 0.35 past its nose.
-          if(node.x===53.85&&node.y===66.55&&dx<-.6&&dy>.7)event.setback=.38;
+          if(node.x===53.85&&node.y===66.55&&Math.abs(dx)>.6&&Math.abs(dy)>.7)
+            event.setback=dx<0 ? .38 : .20;
           // Line 9 meets northbound traffic turning into Rakovski. The
           // turning bodies sweep the approach before the normal stop line.
           if(node.x===32.81&&node.y===61.88&&dy>.95)event.setback=.78;

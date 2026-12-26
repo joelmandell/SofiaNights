@@ -10594,3 +10594,8 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 6 tram journeys
 - 2132a2b added the platform/manifest interface. The central fleet now owns actual boarding, door timing, protected service continuity and alighting retries. Routes remain on the playable central board. Platform access and door positions are inferred.
 - tools/test-citizen-tram-journey.js and tools/test-citizen-bus-journey.js passed. A single resident walked, waited, boarded tram 6 at Pirotska, rode to Macedonia Square and reached a kiosk with the same ID. The trial also covers blocked alighting, live replacement deferral and capacity. Pending visual review and broader density checks.
+
+### 26 December 2026 · Phase 3 shared crossing controls
+- Reprocessed the same OSM snapshot. The generator now also identifies vertices retained on one street but omitted from another. Registered 49 additional junctions including Han Krum / Neofit Rilski, retaining the existing turn graph. The through carriageway now shares the existing junction reservation. Excludes short, ambiguous and grade-separated approaches.
+- Changed storage at Botev, Dondukov and Tsar Osvoboditel. Compared the turning sweep with 14 central coach paths at Parensov. The northeast approach required 0.18 tiles beyond the nose, now set at 0.20. The opposite one remains at 0.38.
+- Focused crossing checks test-through-crossings.js, test-boulevard-clearance.js and test-short-fork-clearance.js completed without errors. Combined traffic replay and long queue review pending.
