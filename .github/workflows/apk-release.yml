@@ -1,7 +1,7 @@
 name: Signed Android APK release
 on:
   push:
-    branches: [main, phase3/living-traffic]
+    branches: [main]
     paths: ['tools/build-apk.sh', '.github/workflows/apk-release.yml']
   workflow_dispatch:
 permissions:
@@ -10,8 +10,38 @@ concurrency:
   group: sofianights-apk-release
   cancel-in-progress: false
 jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      unused: ${{ steps.check.outputs.unused }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check for an unused release version
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify-version.py
+          version=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' tools/build-apk.sh)
+          # A main integration or workflow edit can retain a published version.
+          # A failed lookup must never be treated as an unused tag.
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')
+          if grep -Fxq "refs/tags/v$version" <<< "$refs"; then
+            test "$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+            echo "v$version is already published. No new APK requested." >> "$GITHUB_STEP_SUMMARY"
+            echo 'unused=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'unused=true' >> "$GITHUB_OUTPUT"
+          fi
   contracts:
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/')) || github.ref == 'refs/heads/phase3/living-traffic'
+    needs: version
+    if: needs.version.outputs.unused == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
@@ -35,19 +65,17 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python tools/verify-version.py
-          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
-            grep -Eq '^VERSION="[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*"$' tools/build-apk.sh
-          fi
           bash tools/run-js-contracts.sh
           node tools/phase2-inventory.js
           python3 tools/test-pedestrian-target.py
           python3 -m py_compile tools/actor_export.py tools/build-pedestrians.py tools/normalize-skinned-glb.py tools/peds/human.py tools/cars/vehicle.py
   visual:
+    needs: version
+    if: needs.version.outputs.unused == 'true'
     strategy:
       fail-fast: false
       matrix:
         suite: [game, street, weather, transit, lighting, interiors]
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/')) || github.ref == 'refs/heads/phase3/living-traffic'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
@@ -130,7 +158,6 @@ jobs:
           if-no-files-found: warn
   build:
     needs: [contracts, visual]
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/')) || github.ref == 'refs/heads/phase3/living-traffic'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
