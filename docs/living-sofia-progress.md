@@ -10386,3 +10386,6 @@ After a04a4aa, retain up to 36 recent motor samples within 800 m and interpolate
 
 ### 26 December 2026 — weather ambience and umbrellas
 After 085cb04, added separate wind and rain loops driven by the shared environment, attenuated indoors and aboard public transport. Bird calls originate at nearby unoccupied planted tree sites in calm daylight. Thunder noise now respects the same delay as the low rumble. Replaced umbrella domes with scalloped panels, edge trim and a continuous shaft. Close skinned walkers have ribs and windward tilt around the animated grip, with gust modulation disabled under reduced motion. Cached fallback walkers have static canopies. Added deferred waveform, indoor transition and daytime tree cases to test-street-audio.js. Browser, listening and full regression checks pending.
+
+### 26 December 2026 — desktop first-person steering
+After b6fc256, retained Up/Down and W/S walking. Left/Right and A/D now turn continuously on the walking clock while held, including during forward movement. Added bilingual desktop hints and preserved form controls and shortcut modifiers. Added held, opposing and released steering cases. Moved the previously unreachable sensor checks before the test fixture's return. Combined testing and desktop packaging pending.

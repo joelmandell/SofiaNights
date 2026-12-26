@@ -30,7 +30,7 @@ const WalkCamera = (() => {
     return (360-e.alpha-rotation+720)%360;
   }
   function create(){
-    let world=null,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,blockedReason='',crossing=null,crossingActor=null;
+    let world=null,steer=0,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,blockedReason='',crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false,sensitivity=1;
     let worldRevision=null,recoveryFailed=false;
     let footfalls=0,strideProgress=0;
@@ -313,7 +313,7 @@ const WalkCamera = (() => {
         const door=world.entranceAt?.(x,y);
         const safeHeading=door?Math.atan2(door.x-x,y-door.y):world.openHeading?.(x,y,wrap(initial));
         heading=target=Number.isFinite(safeHeading)?wrap(safeHeading):wrap(initial);pitch=.05;raw=null;offset=0;
-        footfalls=0;strideProgress=.5;pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
+        footfalls=0;strideProgress=.5;steer=pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
         search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
@@ -340,14 +340,14 @@ const WalkCamera = (() => {
       },
       get room(){return room;},
       get entrance(){return active&&!ride&&!room&&!crossing&&terrainPass(x,y)?world.entranceAt?.(x,y):null;},
-      stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';search=null;destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
+      stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;steer=pending=move=bob=speed=0;raw=null;source='manual';search=null;destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
       navigateTo(target){
         if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
         destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
         return planWalkRoute();
       },
       clearNavigation(){search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;return true;},
-      suspend(){pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
+      suspend(){steer=pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
       heading(deg,kind='compass',time=0){
         if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor)return false;
         if(kind==='browser'&&source==='native'&&time-lastSensor<2000)return false;
@@ -368,6 +368,7 @@ const WalkCamera = (() => {
         follow=!follow;offset=0;if(follow&&raw!==null)target=raw;return follow;
       },
       setReducedMotion(on){reducedMotion=!!on;return reducedMotion;},
+      steer(dir){steer=active?Math.sign(Number(dir)||0):0;},
       manual(dir){move=active&&!ride?clamp(Number(dir)||0,-1,1):0;},
       manualStep(dir){
         if(!active||ride)return false;
@@ -400,6 +401,8 @@ const WalkCamera = (() => {
         if(source!=='manual'&&Number.isFinite(now)&&now-lastSensor>=SENSOR_STALE_MS){
           raw=null;source='manual';follow=false;offset=0;
         }
+        // Integrate held keys on the walking clock, independent of OS key repeat.
+        if(steer)this.look(steer*450*dt,0);
         heading=wrap(heading+delta(heading,target)*(1-Math.exp(-dt*12)));
         if(waiting){
           waiting.age+=dt;
@@ -466,7 +469,7 @@ const WalkCamera = (() => {
   // Merge independently held keyboard and touch sources. Releasing one source
   // must not cancel another still-held input; opposing directions settle neutral.
   function createManualInput(camera){
-    const held=new Map();
+    const held=new Map(),turns=new Map();
     const sync=()=>{
       let forward=false,backward=false;
       for(const dir of held.values()){if(dir>0)forward=true;else if(dir<0)backward=true;}
@@ -474,9 +477,13 @@ const WalkCamera = (() => {
     };
     return {
       set(id,dir){if(id===undefined||id===null)return false;dir=Number(dir);if(!Number.isFinite(dir)||dir===0)return this.release(id);held.set(id,dir>0?1:-1);sync();return true;},
-      release(id){const changed=held.delete(id);if(changed)sync();return changed;},
-      clear(){if(!held.size)return;held.clear();sync();},
-      get size(){return held.size;}
+      turn(id,dir){
+        if(dir)turns.set(id,Math.sign(dir));else turns.delete(id);
+        camera.steer(Math.sign([...turns.values()].reduce((sum,d)=>sum+d,0)));
+      },
+      release(id){if(turns.has(id)){this.turn(id,0);return true;}const changed=held.delete(id);if(changed)sync();return changed;},
+      clear(){if(turns.size){turns.clear();camera.steer(0);}if(held.size){held.clear();sync();}},
+      get size(){return held.size+turns.size;}
     };
   }
   function loadReducedMotionPreference(storage,systemDefault=false){
