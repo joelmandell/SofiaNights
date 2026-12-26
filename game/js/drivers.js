@@ -1316,7 +1316,19 @@ const Drivers = (() => {
     const strip={x:(a.x+b.x)/2,y:(a.y+b.y)/2,ang:Math.atan2(b.y-a.y,b.x-a.x),
       halfLength:Math.hypot(b.x-a.x,b.y-a.y)/2+body,halfWidth:dim.w+.24,pad:.06};
     const departures=R.networkTrams.filter(t=>!t.stopped||t.dwellRemaining>0);
-    return tramSweepsStrip({networkTrams:departures},strip,(reach+link.len+body)/c.v+.4,'crossing',c.id,true);
+    const seconds=(reach+link.len+body)/c.v+.4;
+    if(!tramSweepsStrip({networkTrams:departures},strip,seconds,'crossing',c.id,true))return false;
+    // A tram held outside the crossing may otherwise consume every green
+    // with its predicted departure. Reserve the strip through rear clearance
+    // only when moving traffic and every current tram body are clear.
+    const moving=departures.filter(t=>!t.clearanceBlocked);
+    if(moving.length===departures.length||
+       tramSweepsStrip({networkTrams:moving},strip,seconds,'crossing',c.id,true))return true;
+    const tram=VehicleGeometry.size('tram'),shape={halfLength:tram.l,halfWidth:tram.w,pad:0};
+    if(R.networkTrams.some(t=>boxesOverlap(strip,strip,{x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)},shape)))return true;
+    c.pendingTerminalGap={terminalStrip:strip,turns:[{railPoses:[strip]}],until:clock+seconds+1,
+      clearAt:(c.distance||0)+reach+link.len+body};
+    return false;
   }
   // The last of four short links cannot hold a van or trailer clear
   // of the opposing turn. Yield at the upstream signal while a truck
@@ -2586,6 +2598,12 @@ const Drivers = (() => {
        nearbyVehicles(node.x,node.y,1,false).some(q=>q.actor.e?.sourceWayId==='280653325'&&
          q.actor.next?.sourceWayId==='23129354'&&!q.actor.junctions?.has(junctionId(q.actor.e.b))))return false;
     let movement=vehicleMovement(actor,node,event);
+    if(actor.e?.sourceWayId==='43699756'&&actor.next?.sourceWayId==='1510873261'){
+      // The timed sweep already checked moving trams. Use current
+      // footprints for held trams instead of predicting a second departure.
+      const strip=actor.pendingTerminalGap?.terminalStrip;
+      if(strip)movement={...movement,railPoses:[strip],terminalApproach:true,railApproach:false,bounds:null};
+    }
     // At Pirotska a westbound car can stop across the rails between
     // the two lights. While the exit is closed, allow one crossover
     // length (rounded up) for a departing tram. Keep the cached road
@@ -5274,6 +5292,11 @@ const Drivers = (() => {
         if(!c.next&&boardEdge(e.b)){
           const projected=place({...c,s:Math.min(e.len,c.s+advance)});
           if(projected.x<0||projected.y<0||projected.x>GRID||projected.y>GRID){retireCar(c,'boundaryExit');continue;}
+        }
+        // Publish only after every downstream and movement check passes.
+        if(c.pendingTerminalGap){
+          if(advance>lineRoom&&c.junctions?.has(junctionId(e.b)))railGaps.set(c,c.pendingTerminalGap);
+          c.pendingTerminalGap=null;
         }
         c.s+=advance;
         const moved=c.parking||c.change?place(c):null;
