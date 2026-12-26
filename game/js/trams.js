@@ -267,6 +267,7 @@ const Trams = (() => {
   function fit(lo, hi) {
     if (lo === cityLo && hi === cityHi) return false;
     if(fleet.some(passengerActivity))return false;
+    frame=null;
     cityLo = lo; cityHi = hi;
     routes.length = 0;
     for (const r of raw) {
@@ -339,7 +340,7 @@ const Trams = (() => {
     return tr.path.northTurn?10.4:9.8;
   }
   const fleet = [];
-  let clock = 0;
+  let clock = 0,frame=null;
   let live = null;          // { at, list } from js/live.js
   const listeners = [];
 
@@ -628,12 +629,18 @@ const Trams = (() => {
     return !!tr.passengers?.length||tr.boarders?.some(p=>p.boarding&&p.boardingVehicle===tr);
   }
   function passengerServices(){
+    const published=publishedFrame();
+    if(published)return [...published.byVehicle.keys()];
     const covered=representedTrams(visibleObservations());
     return fleet.filter(tr=>!tr.parked&&!covered(tr));
   }
   function passengerPose(tr,s=tr.s){
+    if(s===tr.s&&publishedFrame()){
+      const pose=frame.byVehicle.get(tr),run=simulatedSnapshotPath.get(pose);
+      if(run&&run.path===tr.path&&run.s===s&&run.dir===tr.dir)return pose;
+    }
     const p=pointAt(tr.path,s,tr.dir);
-    return {x:p.x,y:p.y,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir)};
+    return Object.freeze({x:p.x,y:p.y,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir)});
   }
   function protectPassengers(rows){
     if(!rows.length)return rows;
@@ -664,7 +671,13 @@ const Trams = (() => {
   }
 
   function visibleObservations(){
-    if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return protectPassengers(SofiaLive.list('tram'));
+    if(typeof SofiaLive!=='undefined'){
+      const rows=SofiaLive.simulationRows;
+      if(rows){
+        const trams=rows.filter(v=>v.kind==='tram');
+        if(trams.length)return protectPassengers(trams);
+      }else if(SofiaLive.covered('tram'))return protectPassengers(SofiaLive.list('tram'));
+    }
     return live?protectPassengers(live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID)):[];
   }
   function tramReplacement(row){
@@ -1137,6 +1150,7 @@ const Trams = (() => {
   }
 
   function update(dt) {
+    frame=null;
     if(typeof SofiaLive!=='undefined'){
       const now=Date.now();
       SofiaLive.beginSimulationFrame?.(now,dt);
@@ -1171,6 +1185,31 @@ const Trams = (() => {
 
   /* what a renderer needs: where each tram is and which way it points */
   const simulatedSnapshotPath=new WeakMap();
+  // Publish only after every tram has moved. The public list can be sorted
+  // or extended by its caller, but shares the same read-only pose records
+  // as crossing, boarding, ride cameras and ETAs throughout the frame.
+  function publishedFrame(){
+    if(!frame||typeof SofiaLive==='undefined')return frame;
+    return !SofiaLive.checkingOccupancy&&frame.observations===SofiaLive.simulationRows?frame:null;
+  }
+  function publishPoses(){
+    const cached=publishedFrame();
+    if(cached)return cached.rows;
+    const rows=Trams.list(true),byVehicle=new Map();
+    for(const pose of rows){
+      const run=simulatedSnapshotPath.get(pose);
+      if(run){
+        byVehicle.set(run.tr,pose);
+        if(pose.sweepFrom)pose.sweepFrom=Object.freeze({...pose.sweepFrom});
+      }
+      Object.freeze(pose);
+    }
+    frame={rows:Object.freeze(rows),byVehicle,observations:typeof SofiaLive==='undefined'?null:SofiaLive.simulationRows};
+    return frame.rows;
+  }
+  function readPoses(includeSimPath=false){
+    return publishedFrame()?.rows.slice()??list(includeSimPath);
+  }
   function list(includeSimPath=false) {
     const real=visibleObservations();
     const served=representedTrams(real);
@@ -1182,7 +1221,7 @@ const Trams = (() => {
       const snapshot={
         id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
-        x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
+        x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir),
         bodySign:tr.bodySign||1,wheelDistance:tr.wheelDistance||0,
         braking:tr.dwell>0||!!tr.clearanceBlocked,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
@@ -1197,7 +1236,7 @@ const Trams = (() => {
         railSection:tr.clearanceReason==='rail-junction'?tr.railSection:null,
         junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom
       };
-      if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
+      if(includeSimPath)simulatedSnapshotPath.set(snapshot,{tr,path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
     }
     return out;
   }
@@ -1205,6 +1244,7 @@ const Trams = (() => {
   /* the live feed hands us real vehicles in board tiles; they replace the
      simulated ones for as long as the feed stays fresh */
   function setLive(vehicles) {
+    frame=null;
     if (!vehicles || !vehicles.length) { live = null; return; }
     live = { at: Date.now(), list: vehicles.map(v => ({
       num: v.num, color: v.color || '#F7941D', name: v.name || '',
@@ -1287,7 +1327,7 @@ const Trams = (() => {
     }
     if (!best) return null;
     const eta = [];
-    const vehicles=list(true);
+    const vehicles=readPoses(true);
     // Queue leaders may serve another line or skip this platform.
     // Follow only simulated IDs in this snapshot and stop at cycles.
     let byId;
@@ -1403,7 +1443,7 @@ const Trams = (() => {
     routes,
     fit,
     update,
-    list,
+    list:readPoses,publishPoses,
     setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,dwellSeconds:DWELL,
     departureCounts(observations){
       const real=protectPassengers(observations.filter(v=>v.kind==='tram'));
@@ -1454,7 +1494,7 @@ const Trams = (() => {
     get live() { return !!live; },
     get source() {
       if(typeof SofiaLive!=='undefined'){
-        const rows=SofiaLive.list('tram');
+        const rows=SofiaLive.simulationRows?.filter(v=>v.kind==='tram')??SofiaLive.list('tram');
         if(rows.some(t=>t.source==='live'))return 'live';
         if(rows.some(t=>t.source==='stale'))return 'stale';
       }

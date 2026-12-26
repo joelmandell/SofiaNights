@@ -96,7 +96,7 @@ const SofiaLive = {
   MAX_TRACKS:10000,nextRetirement:Infinity,
   busy:false,pending:null,error:null,via:null,at:0,feedAt:0,lastPublication:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,clearance:null,stagedRows:null,
-  handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameCurrent:new Map(),frameAt:0,frameDuration:0,
+  handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameCurrent:new Map(),frameAt:0,frameDuration:0,frameRows:null,
   serviceKey(kind,num){return `${kind}:${String(num)}`;},
   // The validity of a retained fix belongs to its own publication. A
   // newer header for another vehicle must not restart this clock.
@@ -144,7 +144,7 @@ const SofiaLive = {
       if(h.phase==='live'||h.phase==='toLive')this.handoffs.delete(key);
     }
   },
-  setClearance(fn){this.clearance=typeof fn==='function'?fn:null;this.displayCache=null;},
+  setClearance(fn){this.clearance=typeof fn==='function'?fn:null;this.displayCache=null;this.frameRows=null;},
   canPresent(pose,previous=null){
     if(!this.clearance)return true;
     try{return this.clearance(pose,previous)!==false;}catch(e){return false;}
@@ -663,6 +663,7 @@ const SofiaLive = {
     return counts;
   },
   apply(snapshot,now=Date.now()){
+    this.frameRows=null;
     this.syncRouteSources();
     this.retireTracks(now);
     const publication=Math.min(snapshot.receivedAt??now,snapshot.feedAt||now);
@@ -891,6 +892,7 @@ const SofiaLive = {
     return Math.max(this.at,this.pendingAt,this.frameAt)-now>30000;
   },
   clearObservations(){
+    this.frameRows=null;
     this.pendingSnapshot=null;this.pendingAt=0;
     this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;
     this.at=0;this.feedAt=0;this.lastPublication=0;this.count=0;this.missingTimes=0;
@@ -924,6 +926,7 @@ const SofiaLive = {
     this.apply(snapshot,now);this.emit();return true;
   },
   beginSimulationFrame(now=Date.now(),dt=0){
+    this.frameRows=null;
     this.syncRouteSources();
     this.trimRouteCache(now);
     this.retireTracks(now);
@@ -938,29 +941,40 @@ const SofiaLive = {
     if(reset)this.emit();
   },
   captureSimulationFrame(){
-    for(const p of this.list(undefined,this.frameAt)){
+    const rows=this.list(undefined,this.frameAt);
+    this.advanceHandoffs(this.frameAt);
+    for(const p of rows){
       if(p.source==='live'||p.source==='stale'){
-        this.frameCurrent.set(p.id,{underground:!!p.underground,portalDepth:p.portalDepth,x:p.x,y:p.y,ang:p.ang,source:p.source,observedAt:p.observedAt});
+        this.frameCurrent.set(p.id,Object.freeze({underground:!!p.underground,portalDepth:p.portalDepth,x:p.x,y:p.y,ang:p.ang,source:p.source,observedAt:p.observedAt}));
       }
+      Object.freeze(p);
     }
+    // One approved observation per actor until the next simulation boundary.
+    // Camera reads must never advance playback or re-run clearance against a
+    // different world. Explicit list(time) probes and admission still test it.
+    this.frameRows=Object.freeze(rows);
   },
+  get simulationRows(){return this.checkingOccupancy?null:this.frameRows;},
   fresh(now=Date.now()){return !this.clockRolledBack(now)&&this.at>0&&now-this.at<=this.MAX_AGE&&(!this.feedAt||now-this.feedAt<=this.MAX_AGE);},
   covered(kind,now=Date.now()){
     // A feed is not service coverage until its current pose passes clearance.
     // list() already guards re-entry by querying occupancy with the callback
     // paused while its owners read the same live list.
     const present=this.list(kind,now).some(p=>p.source==='live'||p.source==='stale');
-    for(const t of this.tracks.values())if(t.row.kind===kind){
+    this.advanceHandoffs(now,kind);
+    return present;
+  },
+  advanceHandoffs(now,kind){
+    for(const t of this.tracks.values())if(!kind||t.row.kind===kind){
       const row=this.displayRow(t),key=this.serviceKey(row.kind,row.num),h=this.handoffs.get(key);
       if(h&&h.phase==='toLive'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))this.handoffs.set(key,{phase:'live',start:now,trackId:t.row.id});
       else if(h&&h.phase==='toSim'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))this.handoffs.set(key,{phase:'sim',start:now,trackId:t.row.id});
     }
-    return present;
   },
   list(kind,now=Date.now()){
     if(this.clockRolledBack(now))return [];
     if(!this.fresh(now))this.beginReturnToSimulation(now);
-    // Shared presentation poses within a 16 ms interval, across both cameras.
+    // Never use the presentation snapshot for a new clearance query.
     const bucket=Math.floor(now/16);let all=null;
     if(this.clearance||this.tracks.size||this.handoffs.size||!this.displayCache||this.displayCache.bucket!==bucket){
       all=[];
@@ -1127,7 +1141,7 @@ const SofiaLive = {
   status(now=Date.now()){
     // Resolve ownership once at the caller's timestamp. A simulated coach
     // carrying riders can retain a departure after a live fix was admitted.
-    const fixes=this.list(undefined,now);
+    const fixes=(!arguments.length&&this.simulationRows)||this.list(undefined,now);
     const road=typeof Drivers!=='undefined'&&Drivers.busesForObservations?
       Drivers.busesForObservations(fixes):null;
     const a=road?fixes.filter(v=>v.kind==='tram').concat(road.filter(v=>v.source==='live'||v.source==='stale')):fixes;

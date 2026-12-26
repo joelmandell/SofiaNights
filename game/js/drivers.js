@@ -3600,11 +3600,15 @@ const Drivers = (() => {
     return limit;
   }
   function place(c){
-    if(c.change?.e===c.e)return laneChangePose(c.e,c.s,c.change);
-    if(c.parking)return parkingPose(c.e,c.off,c.parking.bay,c.s);
-    const e=c.e,cached=poses.get(c);
+    const e=c.e,cached=poses.get(c),change=c.change?.e===e?c.change:null,bay=c.parking?.bay;
     if(cached&&cached.e===e&&cached.s===c.s&&cached.next===c.next&&cached.prev===c.prev&&
+       cached.change===change&&cached.bay===bay&&cached.world===world&&cached.rev===worldRoadRevision&&
        cached.off===c.off&&cached.prevOff===c.prevOff&&cached.lane===c.lane&&cached.kind===c.kind)return cached.p;
+    if(change||bay){
+      const p=change?laneChangePose(e,c.s,change):parkingPose(e,c.off,bay,c.s);
+      if(StreetGeometry.underground(e.road))p.underground=true;
+      return cacheCarPose(c,p,change,bay);
+    }
     const theta=Math.atan2(e.dy,e.dx);
     let ang=theta,ox=-e.dy*c.off,oy=e.dx*c.off;
     // Widen the two lanes only at the diagonal fork. Keep the centre
@@ -3707,7 +3711,12 @@ const Drivers = (() => {
       }
     }
     if(StreetGeometry.underground(e.road))p.underground=true;
-    poses.set(c,{e,s:c.s,next:c.next,prev:c.prev,prevOff:c.prevOff,off:c.off,lane:c.lane,kind:c.kind,p});return p;
+    return cacheCarPose(c,p,change,bay);
+  }
+  function cacheCarPose(c,p,change,bay){
+    poses.set(c,{e:c.e,s:c.s,next:c.next,prev:c.prev,prevOff:c.prevOff,off:c.off,lane:c.lane,kind:c.kind,
+      change,bay,world,rev:worldRoadRevision,p});
+    return Object.freeze(p);
   }
   // The mapped Veslets link shares a long alignment with opposing
   // trams. This is a simulation clearance constraint, not an OSM ban.
@@ -4416,7 +4425,7 @@ const Drivers = (() => {
     };
     // The provisional index lets live clearance query current simulated
     // poses. Without any observations no callback can consult it.
-    if(typeof SofiaLive==='undefined'||SofiaLive.tracks?.size===0){
+    if(typeof SofiaLive==='undefined'||SofiaLive.simulationRows||SofiaLive.tracks?.size===0){
       publish(visibleBuses());
       return;
     }
@@ -9092,6 +9101,7 @@ const Drivers = (() => {
   }
   const liveRoadTransit=(observations)=>{
     if(!observations&&typeof SofiaLive==='undefined')return [];
+    observations??=SofiaLive.simulationRows;
     const live=observations?observations.filter(v=>v.kind==='bus'||v.kind==='trolleybus'):
       [...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
     if(!live.length)return live;
@@ -9528,13 +9538,13 @@ const Drivers = (() => {
   }
   function placeBus(b){
     if(b.source==='live'||b.source==='stale')return b;
-    if(b.turning)return b.turning.pose;
+    if(b.turning)return Object.freeze(b.turning.pose);
     const {pts,cum}=b.r,s=Math.max(0,Math.min(b.r.len,b.s)),bay=b.bay||0,rev=world?.roadRevision;
     const cached=busPoseCache.get(b);
-    if(cached&&cached.r===b.r&&cached.s===s&&cached.bay===bay&&cached.world===world&&cached.rev===rev)return cached.pose;
+    if(cached&&cached.r===b.r&&cached.s===s&&cached.bay===bay&&cached.kind===b.kind&&cached.world===world&&cached.rev===rev)return cached.pose;
     const circuit=b.r.inferredCircuit;
     if(circuit&&s>=circuit.origin-circuit.reach&&s<=circuit.origin+circuit.span+circuit.reach)
-      return circuit.pose(s-circuit.origin);
+      return cacheBusPose(b,s,bay,rev,circuit.pose(s-circuit.origin));
     let lo=0,hi=pts.length-1;
     while(lo+1<hi){const mid=(lo+hi)>>1;if(cum[mid]<=s)lo=mid;else hi=mid;}
     const a=pts[lo],q=pts[hi],dx=q[0]-a[0],dy=q[1]-a[1],len=Math.hypot(dx,dy)||1e-6;
@@ -9731,8 +9741,11 @@ const Drivers = (() => {
       p={x:x-uy*off*f,y:y+ux*off*f,ang,ux,uy};
     }
     StreetGeometry.busLevel(p,b.r,s);
-    busPoseCache.set(b,{r:b.r,s,bay,world,rev,pose:p});
-    return p;
+    return cacheBusPose(b,s,bay,rev,p);
+  }
+  function cacheBusPose(b,s,bay,rev,p){
+    busPoseCache.set(b,{r:b.r,s,bay,kind:b.kind,world,rev,pose:p});
+    return Object.freeze(p);
   }
   function busOpacity(b){
     // Keep scheduled public transport solid through route/recovery changes.

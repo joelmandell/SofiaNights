@@ -1748,7 +1748,12 @@ const UI = {
       }
       return false;
     }
-    Sofia3D.focusCity();
+    // The WebGL camera survives stop/start. Only a new city needs its
+    // initial framing. In particular a view toggle must not hide a stop.
+    if(this._framedCity!==this.g){
+      Sofia3D.focusCity();
+      this._framedCity=this.g;
+    }
     Sofia3D.onTap = (x, y) => { if (x >= 0 && y >= 0 && x < GRID && y < GRID) { SFX.tap(); this.tapTile(x, y); } };
     /* the renderer steps itself down when the graded path draws nothing; if
        it runs out of steps, the 2D city is a better answer than a blue sky */
@@ -1896,7 +1901,7 @@ const UI = {
     const moved=pose&&origin&&Math.hypot(pose.x-origin.x,pose.y-origin.y)>4;
     if(select.dataset.revision===revision&&(!moved||document.activeElement===select||SofiaWalk.ride||SofiaWalk.room))return;
     this.walkMenuOrigin=pose&&{x:pose.x,y:pose.y};
-    const current=walking?(pose.navigation?.id||''):select.value;
+    const current=walking?(pose.navigation?.id||this._walkSession?.restoring||''):select.value;
     this.walkMenuTargets=new Map();
     select.replaceChildren();
     const first=document.createElement('option');first.value='';first.textContent=T('walk_destination');select.append(first);
@@ -2250,6 +2255,17 @@ const UI = {
     $('#walk-view').hidden=false;
     const spawn=SofiaWalk.pose;
     const session=this._walkSession={origin:{x:spawn.x,y:spawn.y}};
+    // Retain a selected destination, never a path through potentially edited
+    // streets. Include distant stops outside the nearest-16 menu shortcut.
+    const saved=this._walkSelection;
+    this._walkSelection=null;
+    if(saved?.city===this.g){
+      session.restoring=saved.id;
+      if(saved.id==='walk-origin')session.origin=saved.origin;
+      this.refreshWalkDestinations();
+      delete session.restoring;
+      if(saved.id==='player-home'||this.walkMenuTargets?.has(saved.id))this.setWalkDestination(saved.id);
+    }
     this.bindWalkGamepad();
     this._walkHeading=e=>{
       if(session!==this._walkSession||document.hidden||!Sofia3D.firstPerson)return;
@@ -2295,6 +2311,10 @@ const UI = {
   },
 
   exitFirstPerson(){
+    if(this._walkSession){
+      const id=SofiaWalk.pose.navigation?.id;
+      this._walkSelection=id?{city:this.g,id,origin:this._walkSession.origin}:null;
+    }
     this._walkSession?.closePostcard?.();
     this._walkSession=null;
     const map=$('#walk-map');if(map)map.hidden=true;

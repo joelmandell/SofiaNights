@@ -691,7 +691,7 @@ class Renderer {
       if(item&&typeof item==='object')getSprite(item.type,item.w,item.h,item.level,true,null,item.appearance);
     }
     // Cache the shared tram positions once per simulation frame.
-    this.networkTrams=Trams.list();
+    this.networkTrams=Trams.publishPoses?.()??Trams.list();
     if(typeof Citizens!=='undefined')this.updateTramPassengers();
     if(typeof Citizens!=='undefined'){Citizens.reconcile(g,this.peds,p=>this.citizenPoseSafe(p),(p)=>this.findCitizenReactivationPose(p));Citizens.snapshotLocks(g,this.peds,[...(Drivers.buses||[]),...this.tramServices]);}
     // pedestrians
