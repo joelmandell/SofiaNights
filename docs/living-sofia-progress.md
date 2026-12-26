@@ -10392,3 +10392,6 @@ After b6fc256, retained Up/Down and W/S walking. Left/Right and A/D now turn con
 
 ### 26 December 2026 — weather movement and graphics settings
 After a8f98fa, vegetation shares a world-space bend function in the colour and shadow shaders. Root anchoring, capped wind response and reduced motion use existing environment data. Both cloud layers follow accumulated drift. Settings cycles Auto, Low and High in both languages and stores the preference separately from saves. Low caps pixel ratio at 1 and skips postprocessing and bump shading. Auto adjusts the cap in 0.25 steps within 1–1.5 after 90 slow or 360 fast frames. High keeps 1.5 as the cap and skips timing reductions. GPU failure fallback remains active. Shader, timing, browser and combined checks pending.
+
+### 26 December 2026 — waiting conversations
+After 8d7bb77, idle residents and people behind the front of a shop queue can turn toward one nearby partner and alternate brief right-arm gestures on close skinned models. Uses the pedestrian index and checks the gap for obstructions, roads and tracks. No new destination, pause, reservation or persistent reference. Added deferred checks for occlusion, alternating gestures, unchanged waiting time and boarding. Visual review pending.

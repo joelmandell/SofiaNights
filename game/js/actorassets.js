@@ -699,7 +699,7 @@ const SofiaActorAssets=(()=>{
   return {palette,mesh,keys};
  }
  function actionPose(model,palette,action,amount,desk){
-  if(!['photo','umbrella','door','desk','lap','cabinLap'].includes(action)||amount<=.001||!model.arms?.L||!model.arms?.R)return {palette,grip:null};
+  if(!['photo','umbrella','door','desk','lap','cabinLap','chat'].includes(action)||amount<=.001||!model.arms?.L||!model.arms?.R)return {palette,grip:null};
   const p=new Float32Array(palette),hands=[];
   const sides=action==='lap'||action==='cabinLap'||action==='photo'||action==='desk'?['L','R']:['R'];
   for(const side of sides){
@@ -708,6 +708,7 @@ const SofiaActorAssets=(()=>{
    const a=Math.hypot(...sub(E,S)),b=Math.hypot(...sub(W,E));if(a<.03||b<.03)return {palette,grip:null};
    const sign=S[0]>=0?1:-1,desired=action==='lap'?[sign*.058,S[1]-.229,S[2]+.122]:action==='door'?[sign*.12,S[1]-.12,S[2]+.27]:action==='desk'&&desk?desk[side==='L'?0:1].target:action==='desk'?[sign*.105,S[1]-.143,S[2]+.205]:action==='photo'?[sign*.045,S[1]+.045,S[2]+.16]:[S[0]*.85,S[1]-.12,S[2]+.12];
    let aim=desired;
+   if(action==='chat')aim=[sign*(.09+.055*amount),S[1]-.08,S[2]+.19];
    if(action==='cabinLap'){
     const leg=model.arms.legs[side==='L'?0:1],H=palettePoint(p,leg.hip.id,leg.hip.origin);
     aim=[H[0]+sign*.015,H[1]+.065,H[2]+.07];

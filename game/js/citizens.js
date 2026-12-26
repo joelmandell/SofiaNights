@@ -205,5 +205,49 @@ const Citizens = (()=>{
     const existing=g.citizenRecords.findIndex(r=>r[0]===p.citizenSlot);
     if(existing<0)g.citizenRecords.push(row);else g.citizenRecords[existing]=row;
   }
-  return {LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
+  // Brief exchanges during an existing wait. Pairing never reserves a place,
+  // delays a departure or changes a route. Reconstruct from the active roster.
+  function conversations(peds,time,dt,near,clear){
+    const waiting=[];
+    for(const p of peds){
+      p.chatTarget=0;
+      if(p.idle&&!p.gone&&!p.boarding&&!p.crossingJunction&&!p.stationTrip&&
+         !p.clearanceVehicle&&(p.umbrellaBlend||0)<.1&&
+         (p.state==='routineWait'||(p.state==='queue'&&p.qSlot>0)))
+        waiting.push(p);
+    }
+    const order=p=>p.citizenSlot??(LIMIT+(p.seed||0));
+    waiting.sort((a,b)=>order(a)-order(b));
+    const available=new Set(waiting);
+    for(let i=0;i<waiting.length;i++){
+      const a=waiting[i];
+      if(!available.delete(a))continue;
+      let b=null,nearest=.85;
+      for(const q of near(a,.85)){
+        if(!available.has(q)||a.state!==q.state||a.dest!==q.dest)continue;
+        const d=Math.hypot(a.x-q.x,a.y-q.y);
+        if(d>=.36&&(d<nearest||(d===nearest&&b&&order(q)<order(b)))&&clear(a,q)){nearest=d;b=q;}
+      }
+      if(!b)continue;
+      available.delete(b);
+      const phase=(time+seed(Math.floor(997*order(a)+31*order(b)))*11)%11;
+      if(phase>=6)continue;
+      const face=(p,q,speaking)=>{
+        const angle=Math.atan2(p.fy??1,p.fx||0);
+        const delta=Math.atan2(q.y-p.y,q.x-p.x)-angle;
+        const yaw=angle+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*5));
+        p.fx=Math.cos(yaw);p.fy=Math.sin(yaw);
+        if(speaking)p.chatTarget=.67+.21*Math.sin(phase*5)+.1*Math.sin(phase*9);
+      };
+      face(a,b,phase<2.8);face(b,a,phase>3.1);
+    }
+    for(const p of peds){
+      const blend=p.chatBlend||0;
+      if(blend||p.chatTarget){
+        p.chatBlend=blend+(p.chatTarget-blend)*(1-Math.exp(-dt*8));
+        if(p.chatBlend<.001)p.chatBlend=0;
+      }
+    }
+  }
+  return {conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
 })();

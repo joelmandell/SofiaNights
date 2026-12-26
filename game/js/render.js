@@ -724,6 +724,13 @@ class Renderer {
       p.umbrellaBlend=(p.umbrellaBlend||0)+((!photo&&d.umbrella?1:0)-(p.umbrellaBlend||0))*(1-Math.exp(-dt*7));
     }
     this.separatePeds(dt);
+    if(typeof Citizens!=='undefined')Citizens.conversations(this.peds,g.vt||0,dt,(p,r)=>this.nearPeds(p.x,p.y,r,p),(a,b)=>{
+      for(let i=0;i<=5;i++){
+        const x=a.x+(b.x-a.x)*i/5,y=a.y+(b.y-a.y)*i/5;
+        if(!this.walkable(x,y)||this.onCarriageway(x,y)||this.onTrack(x,y))return false;
+      }
+      return true;
+    });
     for (const f of this.flashes) f.t += dt;
     this.flashes = this.flashes.filter(f => f.t < 2.6);
     this.retireDepartedPeds();

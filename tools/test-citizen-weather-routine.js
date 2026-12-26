@@ -28,6 +28,20 @@ g.weather='storm';const storm=Citizens.plan(g,0);assert(storm.target===home,'sto
 g.weather='clear';assert(Citizens.plan(g,0).target===park,'clearing weather did not restore outdoor leisure');
 g.buildings=[park];g.citizenRevision=(g.citizenRevision||0)+1;g.weather='rain';
 const fallback=Citizens.plan(g,0);assert(fallback.target===park,'weather fallback stranded resident when no home exists');
-return {sameTurnWeatherInvalidatesCache:true,waitingResidentUpdated:true,activeJourneyNotRedirected:true,insideStayPreserved:true,clearTarget:clear.target.type,rainTarget:rain.target.type,snowTarget:snow.target.type,stormTarget:storm.target.type,noHomeFallback:fallback.target.type};
+const pair=[0,1].map(i=>({x:i*.5,y:0,idle:true,citizenSlot:i,state:'routineWait',transitWaitElapsed:3}));
+const interact=(t,legal)=>Citizens.conversations(pair,t,.05,()=>pair,()=>legal);
+for(let i=0;i<220;i++)interact(i*.05,false);
+assert(pair.every(p=>!p.chatBlend),'chat through obstruction');
+const speakers=new Set();
+for(let i=0;i<220;i++){
+  interact(i*.05,true);
+  for(const p of pair)if(p.chatTarget)speakers.add(p.citizenSlot);
+  assert(!pair.every(p=>p.chatTarget),'simultaneous gestures');
+}
+assert(speakers.size===2&&pair[0].fx>.99&&pair[1].fx<-.99,'waiting pair did not exchange gestures');
+pair[1].boarding=true;
+for(let i=0;i<40;i++)interact(i*.05,true);
+assert(pair.every((p,i)=>!p.chatBlend&&p.x===i*.5&&p.transitWaitElapsed===3),'boarding or wait disturbed');
+return {waitingConversation:true,sameTurnWeatherInvalidatesCache:true,waitingResidentUpdated:true,activeJourneyNotRedirected:true,insideStayPreserved:true,clearTarget:clear.target.type,rainTarget:rain.target.type,snowTarget:snow.target.type,stormTarget:storm.target.type,noHomeFallback:fallback.target.type};
 `;
 console.log('Citizen weather routine contract:',new Function(prefix+code+'\n'+check)());

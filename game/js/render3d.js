@@ -3801,10 +3801,11 @@ const Sofia3D = (() => {
           const basePose=SofiaActorAssets.skinPalette(model,short?SofiaPedRig.frames(cycle):phase,gait);
           const palette=SofiaActorAssets.lifePose(model,basePose,game.vt+13*(p.seed||0),gait,false,cycle,p.seed,span,short);
           const photo=p.photoBlend??(p.photo>0?1:0),umbrella=p.umbrellaBlend??(d.umbrella?1:0);
-          const action=p.reach>.03?'door':photo>.03?'photo':umbrella>.03?'umbrella':null,amount=action==='door'?p.reach:action==='photo'?photo:umbrella;
+          const action=p.reach>.03?'door':photo>.03?'photo':umbrella>.03?'umbrella':p.chatBlend>.03?'chat':null;
+          const amount=action==='door'?p.reach:action==='photo'?photo:action==='chat'?p.chatBlend:umbrella;
           const pose=action?SofiaActorAssets.actionPose(model,palette,action,amount):{palette,grip:null};
           if(action&&pose.grip){pedStats.actionSkinnedActors=(pedStats.actionSkinnedActors||0)+1;
-            if(action!=='door'&&amount>.55)importedAccessory(p,scale,action,pose.grip,opacity,distance);}
+            if((action==='photo'||action==='umbrella')&&amount>.55)importedAccessory(p,scale,action,pose.grip,opacity,distance);}
           if(distance<2&&pedStats.importedTriangles+(model.triangles>3000?204:68)<=SofiaPedRig.importBudget.triangles){
             const face=SofiaActorAssets.faceFrame(model,pose.palette,game.vt+7*p.seed);
             pedStats.importedTriangles+=face.length/30;
