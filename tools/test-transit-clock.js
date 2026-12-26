@@ -1,0 +1,45 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const read=name=>fs.readFileSync(__dirname+'/../game/js/'+name+'.js','utf8');
+const sources=['transit-calendar-data','outer-transit-data','city-data'].map(read);
+const digest=sources[0].match(/GTFS SHA-256 ([0-9a-f]{64})/)[1];
+for(const src of sources)assert(src.slice(0,600).includes(digest),'calendar and route snapshots differ');
+const {clock,central,outer,fleet,city}=Function([...sources,...['util','outer-streets','transit-calendar','outer-transit'].map(read)].join('\n')+
+  ';return {clock:TransitCalendar,central:SOFIA_TRANSIT_CALENDAR,outer:SofiaOuterTimetable,fleet:OuterTransit,city:SofiaCityData}')();
+const first=new Date(central.first+'T00:00:00Z');
+first.setUTCDate(first.getUTCDate()+(8-first.getUTCDay())%7);
+assert.equal(first.toISOString().slice(0,10),outer.first);
+assert.equal(outer.days.length,2+(Date.parse(central.last)-first.getTime())/86400000);
+const game={t:(1439/1440-.665)*420};
+const original=game.t;
+clock.sync(game);
+assert.equal(clock.stamp,1439);
+for(let i=0;i<599;i++)clock.sync(game,.1);
+assert.equal(clock.stamp,1439);
+assert(Math.abs(clock.second-59.9)<1e-8);
+clock.sync(game,3600);
+assert.equal(clock.stamp,1440);
+assert(clock.second<1e-8);
+clock.sync(game,NaN);
+assert(clock.second<1e-8);
+assert.equal(game.t,original);
+fleet.tick(clock.stamp,0,0,clock.second);
+fleet.attach(city,outer);
+const reference=fleet.create(city,outer);
+for(const seconds of [0,30,60,120,4200]){
+  for(let i=0;i<seconds*10&&clock.stamp*60+clock.second<86400+seconds-.00001;i++)clock.sync(game,.1);
+  assert(Math.abs(clock.stamp*60+clock.second-86400-seconds)<.00001);
+  fleet.tick(clock.stamp,.1,seconds,clock.second);
+  const expected=reference.update(1440,seconds);
+  assert.deepEqual(fleet.fleet.map(a=>a.id),expected.map(a=>a.id));
+  assert(fleet.fleet.every((a,i)=>Math.hypot(a.x-expected[i].x,a.y-expected[i].y)<1e-6));
+}
+assert(fleet.fleet.some(a=>/^N[1-4]$/.test(a.num)));
+game.t=(1.5-.665)*420;
+clock.sync(game,.1);
+assert.equal(clock.stamp,2160);
+assert.equal(clock.second,0);
+fleet.tick(clock.stamp,.1,0,clock.second);
+assert(!fleet.fleet.some(a=>/^N[1-4]$/.test(a.num)));
+for(let i=1;i<=4;i++)assert.equal(clock.count('bus','N'+i),0);
+console.log('Shared GTFS archive, midnight, late attachment, bounded steps and turn reset passed');

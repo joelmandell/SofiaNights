@@ -51,8 +51,18 @@ const SofiaVehicles=(()=>{
    ['multi-section-b',.96,.99,.97,0,1,.107,.64,.04],
    ['contemporary-body',.95,.98,.96,0,1,.106,.64,.05]]
  };
+ // Portal centres, measured in half-lengths from the exported GLB origin.
+ // Available offline before mesh download and verified by test-coach-leaves.
+ const coachDoors={
+  'city-bus':[.80136,-.08462],midibus:[.74140,-.11016],
+  'low-floor-rigid':[.81370,.16914,-.82488],'suburban-body':[.79097,-.08905],
+  'articulated-inspired':[.84297,.14257,-.85239],
+  'city-trolley':[.80136,-.08462],'modern-trolley':[.81076,.17181,-.82212],
+  'articulated-trolley':[.84088,.14446,-.85043]
+ };
  const profiles={};
  for(const [kind,rows] of Object.entries(raw))profiles[kind]=Object.freeze(rows.map(r=>Object.freeze({
+  ...(coachDoors[r[0]]?{doors:Object.freeze(coachDoors[r[0]])}:{}),
   id:r[0],cabin:r[1],taper:r[2],roofWidth:r[3],centre:r[4],height:r[5],belt:r[6],axle:r[7],bevel:r[8]})));
  Object.freeze(profiles);
  const list=kind=>Object.prototype.hasOwnProperty.call(profiles,kind)?profiles[kind]:profiles.sedan;
@@ -83,16 +93,23 @@ const SofiaVehicles=(()=>{
  // The existing 3,000 triangle import cap makes this a hard 24k triangle
  // per-frame bound for detailed vehicle bodies, even on crowded streets.
  const importBudget=Object.freeze({actors:8,triangles:24000,perActor:3000});
- function selectImports(candidates,zoom,walking){
+ function selectImports(candidates,zoom,walking,previous=null){
   const ranked=[];
-  if(!walking&&(!Number.isFinite(zoom)||zoom>24))return new Set();
+  if(!walking&&(!Number.isFinite(zoom)||zoom>25))return new Set();
   for(let i=0;i<candidates.length;i++){
    const q=candidates[i],d=q.distance;
    if(!Number.isFinite(d)||d<0)continue;
    const transit=q.kind==='bus'||q.kind==='trolleybus'||q.kind==='tram';
+   // Pinch jitter near the overview cutoff should not swap an existing
+   // vehicle body back and forth. Admit new detail only at the inner limit.
+   const retained=q.actor?.id!=null&&previous?.has(q.actor.id);
+   if(!walking&&zoom>24&&!retained)continue;
    const radius=transit?(walking?9:8):(walking?6:5);
-   if(d>radius)continue;
-   ranked.push({q,i,priority:d/(transit?1.4:1)});
+   // Keep the current coach model across small camera or snapshot changes.
+   // A clearly closer challenger can still take its place within the cap.
+   const margin=transit&&retained ? .35 : 0;
+   if(d>radius+margin)continue;
+   ranked.push({q,i,priority:(d-margin)/(transit?1.4:1)});
   }
   ranked.sort((a,b)=>a.priority-b.priority||a.i-b.i);
   return new Set(ranked.slice(0,importBudget.actors).map(x=>x.q));

@@ -1,10 +1,8 @@
 'use strict';
 /* ============================================================
    SofiaNights · soundtrack player
-   Seven CC0 / CC-BY / public-domain recordings, crossfaded and
-   chosen by the weather. Nothing is synthesised: the tracks were
-   picked by their tags (bright, beat, balkan, acoustic, ...) and
-   normalised to one loudness so the radio never jumps.
+   Weather-selected recordings and original rendered arrangements.
+   All tracks are stored offline with a common loudness target.
    ============================================================ */
 const TRACKS = [
   { id: 'balkan-dance', file: 'music/balkan-dance.ogg', tags: ['balkan', 'beat', 'bright', 'day'],
@@ -21,8 +19,21 @@ const TRACKS = [
   { id: 'texture-e', file: 'music/texture-e.ogg', tags: ['calm', 'guitar', 'day', 'night'],
     title: 'Ambient Piano Guitar Texture E', artist: 'deadrobotmusic', license: 'CC0 1.0' },
   { id: 'dust-guitar', file: 'music/dust-guitar.ogg', tags: ['calm', 'guitar', 'night', 'cloud'],
-    title: 'Soundscape — Dust — Ambient Guitar', artist: 'Tri-Tachyon', license: 'CC BY 4.0' }
+    title: 'Soundscape — Dust — Ambient Guitar', artist: 'Tri-Tachyon', license: 'CC BY 4.0' },
+  { id: 'market-horo', file: 'music/market-horo.ogg', tags: ['balkan', 'folk', 'bright', 'beat', 'day'],
+    title: 'Market Horo', artist: 'SofiaNights', license: 'CC0 1.0' },
+  { id: 'garden-steps', file: 'music/garden-steps.ogg', tags: ['acoustic', 'guitar', 'calm', 'day', 'folk'],
+    title: 'Garden Steps', artist: 'SofiaNights', license: 'CC0 1.0' },
+  { id: 'last-tram', file: 'music/last-tram.ogg', tags: ['calm', 'beat', 'night', 'lofi', 'guitar'],
+    title: 'Last Tram Home', artist: 'SofiaNights', license: 'CC0 1.0' },
+  { id: 'apartment-desk', file: 'music/apartment-desk.ogg', tags: ['lofi'], room: 'desk',
+    title: 'Window Seat', artist: 'SofiaNights', license: 'CC0 1.0' },
+  { id: 'apartment-jazz', file: 'music/apartment-jazz.ogg', tags: ['jazz'], room: 'jazz',
+    title: 'Under the Chestnuts', artist: 'SofiaNights', license: 'CC0 1.0' },
+  { id: 'apartment-guitar', file: 'music/apartment-guitar.ogg', tags: ['acoustic'], room: 'guitar',
+    title: 'Balcony in May', artist: 'SofiaNights', license: 'CC0 1.0' }
 ];
+const CITY_TRACKS = TRACKS.filter(t => !t.room);
 
 /* What each sky asks for. There is no "dark" tag in here on purpose: a city
    builder should sound like a good day out, so even a storm at three in the
@@ -44,6 +55,7 @@ const Music = {
   volume: .34,
   slots: [],
   active: 0,
+  foreground: null,
   playing: null,
   recent: [],
   beds: {},
@@ -52,6 +64,9 @@ const Music = {
   fadeTimer: null,
   watchTimer: null,
   nextAt: 0,
+  pickRandom: rng(0x71ac5),
+  offsetRandom: rng(0x0ff5e7),
+  bedRandom: rng(0xbed123),
 
   /* ---------- lifecycle ---------- */
   start() {
@@ -62,6 +77,7 @@ const Music = {
     this.weatherBeds();
     this.pickBed();
     this.playNext(0);
+    this.syncOutput();
     this.watchTimer = setInterval(() => this.watch(), 400);
   },
 
@@ -69,6 +85,7 @@ const Music = {
     this.started = false;
     clearInterval(this.watchTimer);
     clearInterval(this.fadeTimer);
+    this.foreground?.pause();
     for (const s of this.slots) { try { s.el.pause(); } catch (e) { } }
     for (const k in this.beds) { try { this.beds[k].pause(); } catch (e) { } }
   },
@@ -86,7 +103,39 @@ const Music = {
     this.on = v;
     for (const s of this.slots) s.el.volume = v ? s.gain * this.volume : 0;
     for (const k in this.beds) this.beds[k].volume = v ? this.bedVol() : 0;
-    if (this.wet && SFX.ctx) this.wet.gain.setTargetAtTime(v ? this.wetLevel() : 0, SFX.ctx.currentTime, .5);
+    this.syncOutput();
+  },
+
+  // Keep the city playback position while the player uses the stereo or desk.
+  setForeground(el) {
+    if (el === this.foreground) return;
+    this.foreground?.pause();
+    this.foreground = el;
+    this.syncOutput();
+  },
+
+  get audible() {
+    return this.on && this.started && (typeof document === 'undefined' || !document.hidden);
+  },
+
+  syncOutput() {
+    const audible = this.audible;
+    const street = audible && !this.foreground;
+    for (const [i,slot] of this.slots.entries()) {
+      if (!street) slot.el.pause();
+      else if (i===this.active && slot.el.paused && slot.el.readyState>=1)
+        slot.el.play().catch(() => {});
+    }
+    for (const [name,bed] of Object.entries(this.beds)) {
+      if (!street) bed.pause();
+      else if (name===this.bedName && bed.paused) bed.play().catch(() => {});
+    }
+    if (this.wet && SFX.ctx)
+      this.wet.gain.setTargetAtTime(street ? this.wetLevel() : 0, SFX.ctx.currentTime, .5);
+    if (!this.foreground) return;
+    this.foreground.volume = this.volume;
+    if (audible) this.foreground.play().catch(() => {});
+    else this.foreground.pause();
   },
 
   /* ---------- weather ---------- */
@@ -94,7 +143,7 @@ const Music = {
     this.mood = kind || 'clear';
     this.day = day !== false;
     if (!this.started) return;
-    if (this.wet && SFX.ctx) this.wet.gain.setTargetAtTime(this.on ? this.wetLevel() : 0, SFX.ctx.currentTime, 1.5);
+    if (this.wet && SFX.ctx) this.wet.gain.setTargetAtTime(this.audible && !this.foreground ? this.wetLevel() : 0, SFX.ctx.currentTime, 1.5);
     this.pickBed();
     /* if the record no longer suits the sky, change it at the next phrase */
     if (this.playing && this.score(this.playing) < 1) this.nextAt = Math.min(this.nextAt, performance.now() + 6000);
@@ -113,11 +162,11 @@ const Music = {
   },
 
   pick() {
-    const pool = TRACKS.filter(t => this.recent.indexOf(t.id) < 0);
-    const list = pool.length ? pool : TRACKS;
+    const pool = CITY_TRACKS.filter(t => this.recent.indexOf(t.id) < 0);
+    const list = pool.length ? pool : CITY_TRACKS;
     let total = 0;
     const w = list.map(t => { const s = this.score(t); const v = (s + 1) * (s + 1); total += v; return v; });
-    let r = Math.random() * total;
+    let r = this.pickRandom() * total;
     for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; }
     return list[list.length - 1];
   },
@@ -130,7 +179,7 @@ const Music = {
     const to = this.slots[1 - this.active];
     this.active = 1 - this.active;
     this.recent.push(track.id);
-    if (this.recent.length > Math.max(3, TRACKS.length - 3)) this.recent.shift();
+    if (this.recent.length > Math.max(3, CITY_TRACKS.length - 3)) this.recent.shift();
     this.playing = track;
 
     try {
@@ -138,12 +187,14 @@ const Music = {
       to.track = track;
       /* never start at the top: a repeat should not sound like a repeat */
       const begin = () => {
+        if (to.track !== track || !this.started) return;
         try {
           if (isFinite(to.el.duration) && to.el.duration > 60) {
-            to.el.currentTime = Math.random() * to.el.duration * .35;
+            to.el.currentTime = this.offsetRandom() * to.el.duration * .35;
           }
         } catch (e) { }
-        to.el.play().catch(() => { });
+        if (this.audible && !this.foreground)
+          to.el.play().catch(() => { });
       };
       if (to.el.readyState >= 1) begin(); else to.el.addEventListener('loadedmetadata', begin, { once: true });
     } catch (e) { }
@@ -156,8 +207,7 @@ const Music = {
 
   crossfade(ms) {
     clearInterval(this.fadeTimer);
-    const steps = Math.max(1, Math.round(ms / 80));
-    let i = 0;
+    const start = performance.now();
     const from = this.slots[1 - this.active], to = this.slots[this.active];
     const from0 = from.gain;
     if (ms === 0) {
@@ -166,15 +216,16 @@ const Music = {
       return;
     }
     this.fadeTimer = setInterval(() => {
-      i++;
-      const k = i / steps;
+      // Shader compilation or a busy UI can delay timer callbacks. Advance
+      // with elapsed time so a fade doesn't outlast its outgoing cue.
+      const k = Math.min(1, (performance.now() - start) / ms);
       to.gain = Math.min(1, k);
       from.gain = Math.max(0, from0 * (1 - k));
       if (this.on) {
         to.el.volume = to.gain * this.volume;
         from.el.volume = from.gain * this.volume;
       }
-      if (i >= steps) {
+      if (k >= 1) {
         clearInterval(this.fadeTimer);
         this.fadeTimer = null;
         try { from.el.pause(); } catch (e) { }
@@ -184,7 +235,7 @@ const Music = {
 
   /* keep an eye on the end of the record and on the sky */
   watch() {
-    if (!this.started || !this.playing) return;
+    if (!this.audible || !this.playing || this.foreground) return;
     const s = this.slots[this.active];
     const el = s.el;
     const left = (isFinite(el.duration) ? el.duration : 0) - el.currentTime;
@@ -218,7 +269,7 @@ const Music = {
       el.volume = 0;
       this.beds[want] = el;
     }
-    el.play().catch(() => { });
+    if (this.audible && !this.foreground) el.play().catch(() => { });
     this.bedName = want;
     const target = this.on ? this.bedVol() : 0;
     let v = el.volume;
@@ -238,7 +289,7 @@ const Music = {
     const d = buf.getChannelData(0);
     let last = 0;
     for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
+      const w = this.bedRandom() * 2 - 1;
       last = (last + w * .06) * .995;
       d[i] = last * 3.2;
     }

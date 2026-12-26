@@ -2,9 +2,11 @@
 """Exercise the GLB writer without Blender. Fixture only, never shipped."""
 import sys
 from pathlib import Path
-from actor_export import write_glb
+from actor_export import write_glb, _apply_export_tint
 
 out = Path(sys.argv[1])
+assert _apply_export_tint((1, .8, .6), (0.25, 0.5, 1)) == (.25, .4, .6), 'texture tint was not baked into vertex colours'
+assert _apply_export_tint((1, .8, .6), None) == (1, .8, .6), 'untinted texture changed'
 p = [-.2,0,-.1,.2,0,.1,0,1.7,0]
 n = [0,0,1]*3
 c = [.6,.5,.4]*3

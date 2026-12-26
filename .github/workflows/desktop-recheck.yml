@@ -1,0 +1,37 @@
+name: Windows desktop relocation
+on:
+  push:
+    tags: ['desktop-windows-recheck-*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ffc2c6564b09f3299e2e6c4d6ef28aeb51cbbe83
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: recheck
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/desktop
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.51.0
+      - run: python tools/desktop/build.py windows-x64
+      - run: Copy-Item recheck/tools/desktop/test.py tools/desktop/test.py
+      - run: python tools/desktop/test.py windows-x64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-windows-x64
+          path: |
+            dist/desktop/*.zip
+            dist/desktop/*.zip.sha256
+            dist/desktop/*.png
+          if-no-files-found: error
+          compression-level: 0

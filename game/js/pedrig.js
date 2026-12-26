@@ -40,9 +40,11 @@ const SofiaPedRig=(()=>{
     const root=[x,j.shoulder+.010,0];
     if(action==='photo')return twoBone(root,[-side*.034,j.shoulder+.080,.080],lengths.upperArm,lengths.forearm,[-side*.5,-1,0]);
     if(action==='umbrella'&&side===1)return twoBone(root,[-.075,j.shoulder-.13,.055],lengths.upperArm,lengths.forearm,[-1,-1,0]);
-    const swing=Math.sin(phase(p))*gait(g)*(side>0?-1:1)*.52;
+    // The foot is behind at zero phase. Advance the opposite
+    // shoulder there, with the forearm trailing slightly.
+    const swing=-.14+side*Math.cos(phase(p)-.06)*gait(g)*.33;
     const joint=[x,root[1]-Math.cos(swing)*lengths.upperArm,Math.sin(swing)*lengths.upperArm];
-    const bend=swing+.42;
+    const bend=.22+gait(g)*(.08+side*Math.cos(phase(p)-.31)*.39);
     return {root,joint,end:[x,joint[1]-Math.cos(bend)*lengths.forearm,joint[2]+Math.sin(bend)*lengths.forearm]};
   }
   // Hysteresis keeps a walker from repeatedly rebuilding at an LOD boundary.
@@ -55,7 +57,7 @@ const SofiaPedRig=(()=>{
     const q=phase(p)/TAU*count,i=Math.floor(q);
     return {a:i,b:(i+1)%count,t:q-i};
   }
-  const importBudget=Object.freeze({actors:8,triangles:24000});
+  const importBudget=Object.freeze({actors:8,triangles:54000});
   function selectImports(candidates){
     return new Set(candidates.filter(q=>q.lod==='near'&&Number.isFinite(q.distance)&&q.distance>=0)
       .sort((a,b)=>a.distance-b.distance).slice(0,importBudget.actors));

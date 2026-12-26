@@ -48,7 +48,7 @@ ground_mat = bpy.data.materials.new("gallery neutral ground")
 ground_mat.diffuse_color = (.25, .28, .32, 1)
 ruler_mat = bpy.data.materials.new("gallery scale marker")
 ruler_mat.diffuse_color = (.95, .72, .20, 1)
-bpy.ops.mesh.primitive_plane_add(size=500, location=(0, 0, -.025))
+bpy.ops.mesh.primitive_plane_add(size=500, location=(0, 0, -.0001))
 ground = bpy.context.object
 ground.name = "gallery ground"
 ground.data.materials.append(ground_mat)
@@ -58,7 +58,7 @@ camera = bpy.context.object
 camera.data.type = "ORTHO"
 scene.camera = camera
 
-for location, energy, size in [((3, -5, 10), 1500, 7), ((-6, 3, 6), 850, 6)]:
+for location, energy, size in [((3, -5, 10), 620, 7), ((-6, 3, 6), 280, 6)]:
     bpy.ops.object.light_add(type="AREA", location=location)
     lamp = bpy.context.object
     lamp.data.energy = energy
@@ -122,7 +122,27 @@ for group in ("pedestrians", "vehicles"):
         source = os.path.join(os.path.dirname(manifest_path), record["path"])
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=source)
-        imported = [obj for obj in bpy.data.objects if obj not in before]
+        # Blender's glTF importer can create helper meshes in a
+        # ``glTF_not_exported`` collection (for example, MakeHuman's Icosphere
+        # armature control). Those are editor controls, not nodes in the GLB
+        # scene, and must not affect gallery bounds or appear in captures.
+        imported = list(bpy.context.selected_objects)
+        helpers = [obj for obj in bpy.data.objects if obj not in before and obj not in imported]
+        clear_imported(helpers)
+        if not imported:
+            raise RuntimeError("glTF import selected no scene objects for " + asset_id)
+        actions = {action.name: action for action in bpy.data.actions}
+        armatures = [obj for obj in imported if obj.type == "ARMATURE"]
+        # Measure the character in its displayed idle pose. Measuring the GLB
+        # bind pose first can miss animated head/foot offsets and crop the
+        # resulting gallery captures.
+        if group == "pedestrians":
+            for armature in armatures:
+                if armature.animation_data is None:
+                    armature.animation_data_create()
+                armature.animation_data.action = actions.get("idle")
+            scene.frame_set(0)
+            bpy.context.view_layer.update()
         lo, hi = bounds(imported)
         dimensions = hi - lo
         # Move the source pivot to the ground center while preserving hierarchy.
@@ -135,25 +155,22 @@ for group in ("pedestrians", "vehicles"):
         root.location = Vector((-(lo.x + hi.x) * .5, -(lo.y + hi.y) * .5, -lo.z))
         center = Vector((0, 0, dimensions.z * .5))
         horizontal = max(dimensions.x, dimensions.y, dimensions.z * .72)
-        scale = max(horizontal * 1.24, .8)
+        # Skinned pedestrian bounds can be smaller than their sampled pose
+        # once the glTF armature evaluates. Keep the full normalized height
+        # in frame with enough head/foot margin for all gallery views.
+        scale = max(horizontal * 1.24, dimensions.z * 1.8, .8)
         radius = max(horizontal * 1.5, 3.0)
         folder = os.path.join(output, asset_id)
         os.makedirs(folder, exist_ok=True)
         captures = {}
-        front_angle = -math.pi / 2 if group == "pedestrians" else math.pi / 2
+        # Both exported pedestrians and vehicles face -Y after the GLB axis
+        # conversion in actor_export.py. Keep front/rear labels aligned with
+        # the runtime forward convention.
+        front_angle = -math.pi / 2
         side_angle = 0
         rear_angle = front_angle + math.pi
         quarter_angle = front_angle + math.pi / 4
         markers = add_scale_reference(horizontal * .62)
-
-        actions = {action.name: action for action in bpy.data.actions}
-        armatures = [obj for obj in imported if obj.type == "ARMATURE"]
-        if group == "pedestrians":
-            for armature in armatures:
-                if armature.animation_data is None:
-                    armature.animation_data_create()
-                armature.animation_data.action = actions.get("idle")
-            scene.frame_set(0)
 
         for view, angle in zip(views, (front_angle, side_angle, rear_angle, quarter_angle)):
             aim_camera(center, radius, dimensions.z, angle, scale)
@@ -188,6 +205,7 @@ for group in ("pedestrians", "vehicles"):
         bg.inputs[1].default_value = old_strength
 
         walk_frames = []
+        sole_offsets = []
         if group == "pedestrians" and "walk" in actions:
             walk = actions["walk"]
             frame_start, frame_end = map(int, walk.frame_range)
@@ -199,6 +217,16 @@ for group in ("pedestrians", "vehicles"):
             aim_camera(center, radius, dimensions.z, quarter_angle, scale)
             for sample_no, frame in enumerate(samples):
                 scene.frame_set(frame)
+                # Match the runtime sole correction and retain raw drift for review.
+                root.location.z = -lo.z
+                bpy.context.view_layer.update()
+                deps = bpy.context.evaluated_depsgraph_get()
+                meshes = [obj.evaluated_get(deps) for obj in imported if obj.type == "MESH"]
+                sole_z = min((mesh.matrix_world @ v.co).z
+                             for mesh in meshes for v in mesh.data.vertices)
+                sole_offsets.append(sole_z)
+                root.location.z -= sole_z
+                bpy.context.view_layer.update()
                 name = "walk-%02d.png" % sample_no
                 scene.render.filepath = os.path.join(folder, name)
                 bpy.ops.render.render(write_still=True)
@@ -208,7 +236,7 @@ for group in ("pedestrians", "vehicles"):
                                 "season": record.get("season"), "source": record["source"],
                                 "license": record["license"], "dimensions": list(dimensions),
                                 "triangles": record.get("triangles"), "views": captures,
-                                "walkFrames": walk_frames})
+                                "rawSoleOffsets": sole_offsets, "walkFrames": walk_frames})
         clear_imported(imported)
         clear_imported(markers)
         bpy.data.objects.remove(root, do_unlink=True)

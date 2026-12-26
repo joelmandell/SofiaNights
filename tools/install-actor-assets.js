@@ -30,7 +30,18 @@ for(const group of ['pedestrians','vehicles']){
   dest[group].push({id:item.id,file,source:item.source,license:item.license,...(group==='pedestrians'?{season:item.season}:{kind:item.kind,profile:item.profile})});
  }
 }
-const folder=path.join(game,'assets','actors');fs.mkdirSync(folder,{recursive:true});
+// A filtered Blender batch can be complete for its own catalogue but
+// would silently drop the other seasons or vehicle profiles at install.
+const folder=path.join(game,'assets','actors');
+const reviewed=JSON.parse(fs.readFileSync(path.join(folder,'reviewed-manifest.json'),'utf8'));
+for(const group of ['pedestrians','vehicles']){
+ const replacements=new Map(dest[group].map(item=>[item.id,item]));
+ for(const prior of reviewed[group]){
+  const next=replacements.get(prior.id);
+  if(!next||next.season!==prior.season||next.kind!==prior.kind||next.profile!==prior.profile)
+   throw Error('missing or remapped reviewed actor: '+prior.id);
+ }
+}
 const staging=fs.mkdtempSync(path.join(folder,'.install-'));
 try{
  for(const [file,bytes] of files)fs.writeFileSync(path.join(staging,file),bytes);

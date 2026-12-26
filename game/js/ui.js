@@ -3,12 +3,97 @@
    SofiaNights · interface
    ============================================================ */
 
+/* Arrival times are estimates in both modes. Keep the source explicit and
+   round calculations to five seconds to avoid false precision. */
+function transitEtaRow(e) {
+  const stopped=e.live&&e.stopped&&!e.stale&&!e.uncertain;
+  const valid = !stopped && !e.uncertain && !e.stale && Number.isFinite(e.seconds) && e.seconds >= 0;
+  const rounded = valid ? (e.seconds === 0 ? 0 : Math.ceil(e.seconds / 5) * 5) : null;
+  const upper=valid&&e.live&&Number.isFinite(e.upperSeconds)&&e.upperSeconds>rounded?
+    Math.ceil(e.upperSeconds/5)*5:rounded;
+  const unit=upper>=60?60:1;
+  const low=Math.ceil(rounded/unit),high=Math.ceil(upper/unit);
+  const time=valid?(high>low?low+'–'+high:low)+(unit===60?' min':' s'):T('transit_eta_unavailable');
+  const age=(e.live||e.stale)&&Number.isFinite(e.observedAt)?
+    ' · '+T('transit_fix_age',{n:Math.max(0,Math.floor((Date.now()-e.observedAt)/1000))}):'';
+  let wait='';
+  if(e.seconds===null&&!e.live&&!e.stale&&!e.uncertain){
+    const reason=new Map([
+      ['signal','signal'],['signal-window','signal'],['junction','junction'],
+      ['queue','queue'],['downstream','queue'],['live-traffic','queue'],['opposing-car','queue'],
+      ['rail-queue','rail'],['rail-junction','rail'],['crossing','crossing'],
+      ['pedestrian','crossing'],['road-crossing','crossing'],['tram','tram'],
+      ['rail-crossing','tram'],['alighting','passengers']
+    ]).get(e.waitReason);
+    if(reason)wait=' · '+T('transit_wait_'+reason);
+    if(reason==='rail'&&e.railSection){
+      const key='diag_section_'+e.railSection,section=T(key);
+      if(section!==key)wait+=' · '+section;
+    }
+  }
+  const source = T(stopped ? 'transit_stopped_live' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : wait ? 'transit_sim_wait' : 'transit_sim_estimate')+age+wait;
+  const about = valid ? T('transit_about', { time }) : time;
+  const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const reported=e.live&&!e.stale&&!e.uncertain&&e.reportedStop?
+    T('transit_reported_stop',{name:escape(e.reportedStop)}):null;
+  const direction=!e.uncertain&&e.terminal?T('transit_terminal'):!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):reported||T('transit_unknown_direction');
+  const line = `${T('trams_line')} ${escape(e.num)}`;
+  return `<div class="tram-stop" role="group" aria-label="${line}, ${direction}, ${source}, ${about}"><span><strong>${line}</strong> · ${direction}<small>${source}</small></span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
+}
+
+// Count only rows the nearby platform panel can actually display.
+// A missing platform differs from a platform with no approaching service.
+function arrivalCoverage(result){
+  if(!result)return null;
+  const rows=result.eta;
+  const valid=rows.filter(e=>!(e.live&&e.stopped)&&!e.uncertain&&!e.stale&&Number.isFinite(e.seconds)&&e.seconds>=0);
+  return {available:valid.length,live:valid.filter(e=>e.live).length,total:rows.length};
+}
+
+function trafficSummary(snapshot){
+  if(!snapshot?.active)return '';
+  return `<section class="traffic-summary" aria-label="${T('traffic_sim')}">`+
+    `<b>${T('traffic_sim')}</b><div>${T('traffic_queue',snapshot)}</div>`+
+    `<div>${T('traffic_wait',snapshot)}</div></section>`;
+}
+
+function trafficStreetSummary(rows){
+  if(!rows?.length)return '';
+  const escape=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return '<div class="traffic-summary"><b>'+T('traffic_streets')+'</b>'+
+    rows.map(row=>'<div>'+escape(row.street)+' · '+T('traffic_street_wait',row)+'</div>').join('')+'</div>';
+}
+
+function passengerVehicles(){
+  const road=typeof Drivers==='undefined'?[]:Drivers.buses||[];
+  const rail=typeof Trams==='undefined'?[]:Trams.passengerServices?.()||[];
+  return rail.length?[...road,...rail]:road;
+}
+
+function transitStopDetails(mode,stop,peds,buses){
+  const traffic=Drivers.trafficSnapshot({x:stop.x,y:stop.y,radius:4});
+  let waiting=null;
+  const services=mode==='tram'?(typeof Trams!=='undefined'&&Trams.passengerServices?.()):buses;
+  if(Array.isArray(services)&&Array.isArray(peds)){
+    const runs=new Set(services.filter(b=>b.kind===mode&&!b.finishing&&!b.retired).map(b=>b.r.id));
+    waiting=peds.filter(p=>{
+      const plan=p.transitPlan,at=plan?.boardStop;
+      return p.transitLeg==='waiting'&&!p.gone&&!p.boarding&&!plan?.cancelled&&
+        at?.x===stop.x&&at.y===stop.y&&runs.has(plan.runId);
+    }).length;
+  }
+  return `<details class="stop-inspector"><summary>${T('transit_inspect')}</summary>`+
+    `<div>${waiting===null?T('transit_queue_unknown'):T('transit_queue',{n:waiting})}</div>`+
+    `<div>${T('transit_local',traffic)}</div></details>`;
+}
+
 const UI = {
   g: null, r: null, cat: 'home', buildType: null, moving: null, ghost: null,
   sheetB: null, lastHud: 0, tutorial: 0, modals: 0,
 
   init(g, r) {
     this.g = g; this.r = r;
+    this.initMotionPreference();
     this.tutorial = g.tutorial;
     r.onTap = (x, y) => this.tap(x, y);
     r.onDoubleTap = (x, y) => {
@@ -23,6 +108,7 @@ const UI = {
     this.refreshHUD();
     this.r.centerOn(48, 47.5);
     if (g.view3d) setTimeout(() => { if (!Sofia3D.running) this.open3D(true); }, 90);
+    if (g._saveProtected || g._pendingBackups?.length) return;
     if (this.tutorial === 0) setTimeout(() => this.welcome(), 420);
     else if (g.districtIndex === 0) setTimeout(() => this.hint('tap_landmark'), 1200);
   },
@@ -49,108 +135,394 @@ const UI = {
     const wx = $('#weather-chip');
     if (wx) wx.addEventListener('click', () => { SFX.click(); this.openWeather(); });
     const tc = $('#tram-chip');
-    if (tc) tc.addEventListener('click', () => { SFX.click(); this.openTrams(); });
+    if (tc) {
+      tc.addEventListener('click', () => { SFX.click(); this.openTrams(); });
+      // Only resolve nearby services while someone is inspecting the
+      // control. Touch opens the full platform panel directly.
+      const inspect=()=>{
+        this.inspectTransit=tc.matches(':hover,:focus');
+        this.transitHint=null;
+        this.refreshLiveTrams();
+      };
+      for(const event of ['focus','blur','pointerenter','pointerleave'])
+        tc.addEventListener(event,inspect);
+    }
     $('#btn-zoom-in').textContent = '+';
     $('#btn-zoom-out').textContent = '−';
     $('#btn-center').innerHTML = I.target;
     $('#city-chip').innerHTML = `<div class="row"><span class="dot"></span><span id="chip-text">СОФИЯ · SREDETS</span></div>
       <div class="city-stats"><span id="chip-pop">${I.pop}0</span><span id="chip-happy">${I.happy}0%</span></div>`;
+    $('#city-chip').setAttribute('role', 'button');
+    $('#city-chip').setAttribute('tabindex', '0');
+    $('#city-chip').setAttribute('aria-haspopup', 'dialog');
+    $('#city-chip').setAttribute('aria-label', T('citizen_activity_open'));
+    $('#city-chip').title = T('citizen_activity_open');
   },
 
   refreshWeatherChip() {
     const chip = $('#weather-chip');
     if (!chip) return;
-    const w = this.g.liveWeather;
-    const kind = w ? w.kind : this.g.weather;
+    const w = this.g.followSofiaWeather===false?null:this.g.liveWeather;
+    const kind = this.g.weather;
     const live = !!(w && this.g.liveFresh());
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
     chip.innerHTML =
       `<span class="wx-ico">${I[SofiaWeather.iconName(kind)] || I.sun}</span>` +
       `<b class="wx-temp">${w ? w.temp + '°' : '--°'}</b>` +
-      `<span class="wx-kind">${SofiaWeather.label(kind)}</span>`;
-    chip.setAttribute('aria-label', SofiaWeather.label(kind) + ' ' + (w ? w.temp + '°' : ''));
+      `<span class="wx-kind">${SofiaWeather.label(kind)}</span>` +
+      (w && !live ? `<span class="wx-stale">${T('wx_last_known')}</span>` : '');
+    chip.setAttribute('aria-label', SofiaWeather.label(kind) + ' ' + (w ? w.temp + '°' + (!live ? ' · ' + T('wx_last_known') : '') : ''));
   },
 
   /* the tram chip: how many trams are on the board, and whether they are the
      real ones */
   refreshLiveTrams() {
+    const panel=this?.transitPanel;
+    if(panel){
+      if(!panel.root.isConnected)this.transitPanel=null;
+      else if(Date.now()>=panel.due)panel.refresh();
+    }
     const chip = $('#tram-chip');
     if (!chip) return;
     const st = SofiaLive.status();
-    const live=st.source!=='sim';
+    const live=st.source==='live'||st.source==='mixed',stale=st.source==='stale';
     chip.hidden = false;
     chip.classList.toggle('live', live);
     chip.classList.toggle('offline', !live);
-    const label=live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):T('trams_sim');
-    const count=live?st.count:Trams.list().length+Drivers.visibleBuses.length;
+    const {trams,road,trolley}=st.shown??{
+      trams:Trams.list().length,road:Drivers.visibleBuses.length,
+      trolley:Drivers.visibleBuses.filter(v=>v.kind==='trolleybus').length
+    };
+    const count=trams+road;
+    const label=!count?T('transit_empty'):live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):st.held?T('transit_held'):stale?T('trams_stale'):T('trams_sim');
+    const modes=T('transit_fleet',{trams,buses:road-trolley,trolley});
+    const age=(live||stale||st.held)&&st.feedAt?
+      ', '+T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):'';
     const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
     if(chip.innerHTML!==html)chip.innerHTML=html;
-    chip.setAttribute('aria-label',label+' '+count);
+    const nearby=this?.inspectTransit&&count?this.nearbyTransitHint(st.source):'';
+    chip.title=modes+age+(nearby?'\n'+nearby:'');
+    chip.setAttribute('aria-label',label+' '+count+', '+chip.title+(st.held?', '+T('transit_held_note',{n:st.held}):''));
+  },
+
+  nearbyTransitHint(source) {
+    const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
+      this.r.screenToWorld(this.r.w/2,this.r.h/2));
+    const key=[LANG,source,Math.floor(focus.x*4),Math.floor(focus.y*4)].join('|');
+    const now=Date.now();
+    if(this.transitHint?.key===key&&now<this.transitHint.due)return this.transitHint.text;
+    const rows=[];
+    for(const mode of ['tram','bus','trolleybus']){
+      const result=mode==='tram'?Trams.nextAt(focus.x,focus.y,60):Drivers.roadArrivals(focus.x,focus.y,mode);
+      if(!result?.eta.length)continue;
+      // Use the panel's own source, direction, age and uncertainty labels.
+      const template=document.createElement('template');
+      template.innerHTML=transitEtaRow(result.eta[0]);
+      const label=template.content.firstElementChild.getAttribute('aria-label');
+      rows.push(T('transit_'+mode)+' · '+result.stop.n+' · '+label);
+    }
+    const text=rows.join('\n');
+    this.transitHint={key,due:now+1000,text};
+    return text;
+  },
+
+  // An optional observation guide. Its snapshot uses the same journeys as
+  // the roster, plus actual shop customers (including ambient visitors).
+  residentGuideSpots(trips) {
+    const active=new Set(this.g.buildings.filter(b=>b.state!=='build'));
+    const tripSpot=(activity,field)=>{
+      const current=trips.find(({p,state,target})=>p.routineActivity===activity&&
+        active.has(target)&&p.dest===target&&!p.transitPlan?.cancelled&&
+        !['inside','paused','queue'].includes(state)&&
+        (activity==='home'?Citizens.activityProfile(target)==='home':
+          ['study','work','service','culture','food'].includes(Citizens.activityProfile(target))));
+      if(current)return {building:current.target,description:
+        T('resident_guide_trip',{id:current.p.citizenSlot+1,state:T('resident_'+current.state)})};
+      const address=trips.find(({ties})=>active.has(ties[field]));
+      return address?{building:address.ties[field],description:T('resident_guide_usual',{id:address.p.citizenSlot+1})}:null;
+    };
+    const pedestrians=new Set(this.r.peds);
+    let shop=null,longest=-1;
+    for(const b of active){
+      if(b.type!=='cafe'&&b.type!=='bakery')continue;
+      const n=(b.queue||[]).filter(p=>pedestrians.has(p)&&!p.gone&&!p.inTransit&&
+        p.state==='queue'&&p.dest===b).length;
+      if(n>longest){shop=b;longest=n;}
+    }
+    return [
+      tripSpot('work','primary'),
+      shop&&{building:shop,description:T('resident_guide_queue',{n:longest})},
+      tripSpot('home','home')
+    ];
+  },
+
+  openCitizenActivity() {
+    const buses=passengerVehicles();
+    const services=new Map(buses.map(b=>[b.id,b]));
+    const agents=Citizens.representatives(this.r?.peds||[],buses);
+    const snapshot=agents.map(p=>({p,...Citizens.journey(this.g,p,services),
+      ties:Citizens.relationships(this.g,p.citizenSlot)||{}}));
+    const rows=snapshot.map(({p,state,target,line,stops,ties})=>{
+      const route=line?' · '+T('resident_line',{line,stops}):'';
+      const destination=target&&BUILDINGS[target.type];
+      const name=destination?pick(destination.name):'';
+      const role=T('resident_role_'+Citizens.role(p.citizenSlot));
+      const address=(key,b)=>b?`<small>${T(key)} · ${pick(BUILDINGS[b.type].name)}${Number.isSafeInteger(b.id)?' #'+b.id:''}</small>`:'';
+      return `<li><b>#${p.citizenSlot+1}</b> · ${role} · ${T('resident_'+state)}${route}${name?' · '+name:''}`+
+        address('resident_home',ties.home)+address(ties.role==='student'?'resident_school':'resident_workplace',ties.primary)+'</li>';
+    }).join('');
+    const trips=rows?`<details class="resident-trips"><summary>${T('resident_trips')}</summary><ul>${rows}</ul></details>`:'';
+    const spots=this.residentGuideSpots(snapshot);
+    const guide=`<details class="stop-inspector resident-guide">
+      <summary>${T('resident_guide_title')}</summary>
+      <div class="m-sub">${T(Sofia3D.firstPerson?'resident_guide_overview':'resident_guide_help')}</div>
+      ${['commute','bakery','return'].map((step,i)=>{
+        const spot=spots[i],b=spot?.building;
+        const name=b?pick(BUILDINGS[b.type].name)+' #'+b.id:'';
+        const control=!b||Sofia3D.firstPerson?'':`<button type="button" class="traffic-toggle" data-observe="${i}">${T('resident_guide_show',{name})}</button>`;
+        return `<div class="stat"><strong>${i+1} · ${T('resident_guide_'+step)}</strong>
+          <div>${T('resident_guide_'+step+'_tip')}</div>
+          <div class="m-sub">${spot?spot.description+(control?'':' · '+name):T('resident_guide_none')}</div>${control}</div>`;
+      }).join('')}
+      <div role="status"></div>
+    </details>`;
+    const activityLabels = { home: 'citizen_activity_home', work: 'citizen_activity_work', errand: 'citizen_activity_errand', leisure: 'citizen_activity_leisure' };
+    const counts = { home: 0, work: 0, errand: 0, leisure: 0, other: 0 };
+    for (const p of agents) {
+      const period = typeof Citizens !== 'undefined' ? Citizens.period(this.g.t, p.citizenSlot) : null;
+      const key = activityLabels[p.routineActivity] ? p.routineActivity : period?.activity;
+      if (key && Object.prototype.hasOwnProperty.call(counts, key)) counts[key]++;
+      else counts.other++;
+    }
+    const detail = Object.entries(activityLabels).map(([key, label]) =>
+      `<div class="stat"><div class="k">${T(label)}</div><div class="v">${counts[key]}</div></div>`).join('');
+    const population=typeof Citizens!=='undefined'?Citizens.populationActivity(this.g.pop,this.g.t):null;
+    const aggregate=population?Object.entries(activityLabels).map(([key,label])=>
+      `<div class="stat"><div class="k">${T(label)}</div><div class="v">${population.counts[key]}</div></div>`).join(''):'';
+    const body = `<div class="m-sub">${T('citizen_activity_representatives')}</div>` +
+      `<div class="m-sub">${T('citizen_activity_scope', { n: agents.length, population: Math.floor(this.g.pop) })}</div>` +
+      `<div class="stat-grid">${detail}<div class="stat"><div class="k">${T('citizen_activity_other')}</div><div class="v">${counts.other}</div></div></div>`+
+      (population?`<div class="m-sub">${T('citizen_attendance',Citizens.attendance(this.g,agents))}</div>${trips}${guide}
+        <div class="m-sub" style="margin-top:14px">${T('citizen_activity_population')}</div>`+
+        `<div class="m-sub">${T('citizen_activity_population_scope',{sample:population.sampleSize,population:population.population,active:agents.length})}</div>`+
+        `<div class="stat-grid">${aggregate}</div>`:'');
+    const restoreFocus=()=>$('#city-chip')?.focus({preventScroll:true});
+    const close=this.modal({title:T('citizen_activity_title'),body,onClose:restoreFocus,
+      actions:[{label:T('close'),cls:'primary',onClick:restoreFocus}]});
+    const dialog=document.querySelector('#modal-root .modal-back:last-child .modal');
+    dialog.setAttribute('role','dialog');
+    dialog.setAttribute('aria-label',T('citizen_activity_title'));
+    const exit=dialog.querySelector('.m-close');
+    exit.setAttribute('aria-label',T('close'));
+    exit.focus({preventScroll:true});
+    dialog.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.preventDefault();close();restoreFocus();}
+    });
+    dialog.querySelector('.resident-guide')?.addEventListener('click',e=>{
+      const button=e.target.closest('[data-observe]');
+      if(!button)return;
+      const b=spots[+button.dataset.observe]?.building;
+      if(!b||b.state==='build'||!this.g.buildings.includes(b)||Sofia3D.firstPerson){
+        dialog.querySelector('.resident-guide [role=status]').textContent=T('resident_guide_unavailable');
+        return;
+      }
+      const door=this.r.doorOf(b);
+      close();
+      restoreFocus();
+      if(Sofia3D.running){
+        Sofia3D.setTarget(door.x,door.y);
+        if(Sofia3D.cam.dist>14)Sofia3D.zoom(14/Sofia3D.cam.dist);
+      }else this.r.centerOn(door.x,door.y);
+      this.toast(pick(BUILDINGS[b.type].name)+' #'+b.id,'info','walk');
+    });
+  },
+
+  refreshTrafficOverlay() {
+    const layer=$('#traffic-overlay');
+    if(!layer)return;
+    layer.hidden=!this.showTraffic||Sofia3D.firstPerson;
+    if(layer.hidden){this.queuePins=null;return;}
+    const points=Drivers.queueLocations();
+    this.queuePins=points.map((point,i)=>{
+      let pin=layer.children[i];
+      if(!pin){
+        pin=el('span','queue-pin');
+        pin.textContent='Ⅱ';
+        layer.appendChild(pin);
+      }
+      return {point,pin};
+    });
+    while(layer.children.length>points.length)layer.lastElementChild.remove();
+    this.positionTrafficOverlay();
+  },
+  positionTrafficOverlay() {
+    if(!this.showTraffic||Sofia3D.firstPerson||!this.queuePins?.length)return;
+    for(const {point:p,pin} of this.queuePins){
+      const s=Sofia3D.running?Sofia3D.project(p.x,p.height+.04,p.y):this.r.worldToScreen(p.x,p.y,p.height*64);
+      pin.hidden=!s||s.x<0||s.y<0||s.x>innerWidth||s.y>innerHeight;
+      if(!pin.hidden)pin.style.transform=`translate(${Math.round(s.x)-9}px,${Math.round(s.y)-9}px)`;
+    }
   },
 
   openTrams() {
-    const st = SofiaLive.status();
-    const live=st.source!=='sim';
     const lines = Trams.routes.map(r => {
       const stops = r.stops.length;
       return `<div class="tram-line"><span class="tram-no">${r.num}</span>` +
         `<span class="tram-name"><b>${r.name}</b>${stops} ${T('trams_stops')}</span></div>`;
     }).join('');
-    /* the nearest platform to the middle of the city, and what is coming */
-    const here = Trams.nextAt(this.g ? (this.g.tramFocus || 48) : 48, 48, 60);
-    const eta = here ? here.eta.map(e =>
-      `<div class="tram-stop"><span>${T('trams_line')} ${e.num}${e.live ? ' · '+T('transit_estimate') : ''}</span>` +
-      `<b>${e.seconds < 60 ? e.seconds + ' s' : Math.ceil(e.seconds / 60) + ' min'}</b></div>`).join('') : '';
-    const head=live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))})}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:`<div class="wx-status">${T('trams_sim_note')}</div>`;
-    this.modal({
+    const snapshot=()=>{
+      const st = SofiaLive.status();
+      const live=st.source==='live'||st.source==='mixed',stale=st.source==='stale';
+      const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
+        this.r.screenToWorld(this.r.w/2,this.r.h/2));
+      const {trams,road,trolley}=st.shown??{
+        trams:Trams.list().length,road:Drivers.visibleBuses.length,
+        trolley:Drivers.visibleBuses.filter(v=>v.kind==='trolleybus').length
+      };
+      const empty=!trams&&!road;
+      const totals=empty?'':`<div class="m-sub">${T('transit_fleet',{trams,buses:road-trolley,trolley})}</div>`;
+      const here=empty?null:Trams.nextAt(focus.x,focus.y,60);
+      const eta = here ? here.eta.map(transitEtaRow).join('') : '';
+      const stopName=name=>String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const platform=(mode,result,rows)=>result?
+        `<section class="transit-platform"><h3>${T('transit_'+mode)} · ${stopName(result.stop.n)}</h3>${rows||T('transit_no_arrivals')}${transitStopDetails(mode,result.stop,this.r.peds,Drivers.buses)}</section>`:'';
+      const arrivals=empty?'':platform('tram',here,eta)+['bus','trolleybus'].map(kind=>{
+        const result=Drivers.roadArrivals(focus.x,focus.y,kind);
+        return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
+      }).join('');
+      const feedAge=st.feedAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):T('transit_unknown_age');
+      const head=(empty?`<div class="wx-status">${T('transit_empty_note')}</div>`:live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:st.held?'':`<div class="wx-status">${T('trams_sim_note')}</div>`)+
+        (st.held?`<div class="m-sub">${T('transit_held_note',{n:st.held})}</div>`:'')+
+        (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
+      return {attrib:st.attrib,head:head+totals+trafficSummary(Drivers.trafficSnapshot())+trafficStreetSummary(Drivers.streetQueues?.()),arrivals};
+    };
+    const initial=snapshot();
+    const toggle=Sofia3D.firstPerson?'':`<button class="traffic-toggle" aria-pressed="${!!this.showTraffic}">${T(this.showTraffic?'traffic_hide':'traffic_show')}</button>`;
+    const closeTransit=this.modal({
       title: T('trams_title'),
       sub: T('trams_sub'),
-      body: head + (eta ? `<div class="m-sub" style="margin-top:10px">${here.stop.n}</div>${eta}` : '') +
+      body: `<button class="act primary city-open">${T("city_map")} ↗</button>` +
+        `<div class="transit-status">${initial.head}</div>` + toggle +
+        `<div class="transit-arrivals">${initial.arrivals}</div>` +
         `<div style="margin-top:8px">${lines}</div>` +
-        `<div class="tram-attr">${st.attrib}</div>`,
+        `<div class="tram-attr">${initial.attrib}</div>`,
       actions: [
-        { label: T('trams_refresh'), icon: 'arrow', onClick: () => { SofiaLive.poll(true); setTimeout(() => this.refreshLiveTrams(), 1200); } },
+        { label: T('trams_refresh'), icon: 'arrow', keepOpen:true, onClick: () => { SofiaLive.poll(true); this.transitPanel?.refresh(); } },
         { label: T('close'), cls: 'primary' }
       ]
     });
+    // Use the existing HUD cadence. Keep the controls and expanded stop
+    // inspectors in place while estimates, feed age and fleet counts change.
+    const root=document.querySelector('#modal-root .modal-back:last-child .transit-arrivals');
+    if(root){
+      const status=root.parentElement.querySelector('.transit-status');
+      let last=initial;
+      this.transitPanel={root,due:Date.now()+1000,refresh(){
+        this.due=Date.now()+1000;
+        const current=snapshot();
+        if(current.head!==last.head)status.innerHTML=current.head;
+        if(current.arrivals!==last.arrivals){
+          const fragment=document.createElement('template');
+          fragment.innerHTML=current.arrivals;
+          // Update text in place so a one-second age change cannot detach
+          // a pressed summary, reset selection or interrupt scrolling.
+          const sections=Array.from(fragment.content.children);
+          const title=section=>section.querySelector('h3').textContent;
+          const sameStops=sections.length===root.children.length&&sections.every((section,i)=>
+            title(section)===title(root.children[i]));
+          if(!sameStops)root.replaceChildren(fragment.content);
+          else sections.forEach((section,i)=>{
+            const old=root.children[i],details=old.querySelector('details');
+            const fresh=section.querySelector('details');
+            const rows=Array.from(section.childNodes).slice(1,-1);
+            const prior=Array.from(old.childNodes).slice(1,-1);
+            rows.forEach((row,j)=>{
+              const target=prior[j];
+              if(!target)old.insertBefore(row,details);
+              else if(target.nodeType!==row.nodeType)target.replaceWith(row);
+              else if(row.nodeType===3)target.data=row.data;
+              else if(!target.isEqualNode(row)){
+                target.setAttribute('aria-label',row.getAttribute('aria-label'));
+                target.replaceChildren(...row.childNodes);
+              }
+            });
+            prior.slice(rows.length).forEach(row=>row.remove());
+            for(let j=1;j<fresh.children.length;j++){
+              const value=fresh.children[j].textContent;
+              if(details.children[j].textContent!==value)details.children[j].textContent=value;
+            }
+          });
+        }
+        last=current;
+      }};
+    }
+    const city=document.querySelector("#modal-root .modal-back:last-child .city-open");
+    if(city)city.onclick=()=>CityMap.open(this,closeTransit);
+    const button=document.querySelector('#modal-root .modal-back:last-child .traffic-toggle');
+    if(button)button.onclick=()=>{
+      this.showTraffic=!this.showTraffic;
+      this.refreshTrafficOverlay();
+      button.setAttribute('aria-pressed',String(this.showTraffic));
+      button.textContent=T(this.showTraffic?'traffic_hide':'traffic_show');
+    };
   },
 
   openWeather() {
-    const w = this.g.liveWeather;
-    const kind = w ? w.kind : this.g.weather;
+    const w = this.g.followSofiaWeather===false?null:this.g.liveWeather;
+    const kind = this.g.weather;
     const live = !!(w && this.g.liveFresh());
-    const rows = w ? `
+    const follow=this.g.followSofiaWeather!==false;
+    const clock=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')+' UTC';
+    const local=w?.timezone==='Europe/Sofia'&&[7200,10800].includes(w.utcOffsetSeconds)
+      ? ' · Europe/Sofia '+new Date(w.at+w.utcOffsetSeconds*1000).toISOString().slice(0,16).replace('T',' '):'';
+    const received=w&&Number.isSafeInteger(w.receivedAt)&&w.receivedAt>=w.at&&w.receivedAt<=Date.now();
+    const rows=`
       <div class="wx-big">
         <span class="wx-big-ico">${I[SofiaWeather.iconName(kind)] || I.sun}</span>
-        <span class="wx-big-temp">${w.temp}°</span>
+        ${live?`<span class="wx-big-temp">${w.temp}°C</span>`:''}
       </div>
       <div class="wx-cond">${SofiaWeather.label(kind)}</div>
+      <div class="m-sub">${T(live?'wx_live':'wx_simulated')}</div>
+      ${w?`
+      ${!live ? `<div class="wx-status">${T('wx_last_known')} · ${SofiaWeather.label(w.kind)} · ${w.temp}°C</div>` : ''}
       <div class="wx-grid">
-        <div><span>${T('wx_feels')}</span><b>${w.feels}°</b></div>
+        <div><span>${T('wx_feels')}</span><b>${w.feels}°C</b></div>
         <div><span>${T('wx_wind')}</span><b>${w.wind} km/h</b></div>
-        <div><span>${T('wx_updated')}</span><b>${SofiaWeather.ageText()}</b></div>
+        <div><span>${T('wx_observed')}</span><b>${SofiaWeather.ageText(w)}</b></div>
       </div>
-      ${SofiaWeather.error ? `<div class="wx-status bad">${SofiaWeather.statusText()}</div>` : ''}`
-      : `<div class="m-body">${T('wx_offline')}</div>
-         <div class="wx-status bad">${SofiaWeather.statusText()}</div>`;
-    this.modal({
-      title: T('wx_live'),
-      body: rows,
-      actions: [
-        { label: T('wx_refresh'), icon: 'arrow', onClick: () => { SofiaWeather.refresh(true); setTimeout(() => this.refreshWeatherChip(), 900); } },
-        { label: T('close'), cls: 'primary' }
+      ${Number.isFinite(w.snowDepthM)?`<div class="wx-status">${T('wx_depth')} · ${Number((w.snowDepthM*100).toFixed(1))} cm</div>`:''}
+      <div class="wx-status">${T('wx_source')} · ${clock(w.at)}${local}</div>
+      ${received?`<div class="wx-status">${T('wx_received')} · ${clock(w.receivedAt)}</div>`:''}`:
+      follow?`<div class="m-sub">${T('wx_offline_short')}</div>`:''}
+      ${follow&&(SofiaWeather.error||SofiaWeather.busy)?`<div class="wx-status bad">${T(SofiaWeather.busy?'wx_loading':'wx_err')}</div>`:''}
+      ${Number.isFinite(this.g.environment?.snow)&&Number.isFinite(this.g.environment?.wet)?
+        `<div class="wx-status">${T('wx_surface')} · ${T('wx_cover')} ${Math.round(this.g.environment.snow*100)}% · ${T('wx_wet')} ${Math.round(this.g.environment.wet*100)}%</div>`:''}
+      <label class="wx-follow"><input type="checkbox" ${follow?'checked':''}> ${T('wx_follow')}</label>`;
+    const close=this.modal({
+      title:T('wx_title'),body:rows,
+      actions:[
+        ...(follow?[{label:T('wx_refresh'),icon:'arrow',onClick:()=>SofiaWeather.refresh(true)}]:[]),
+        {label:T('close'),cls:'primary'}
       ]
     });
+    const checkbox=document.querySelector('#modal-root .modal-back:last-child .wx-follow input');
+    checkbox.onchange=()=>{
+      SofiaWeather.setFollowing(checkbox.checked);
+      close();this.openWeather();
+    };
   },
 
   refreshHUD() {
     const g = this.g;
     this.refreshWeatherChip();
+    this.refreshTrafficOverlay();
     this.refreshWalk();
     const set = (id, v) => { const n = document.getElementById('res-' + id); if (n && n.textContent !== v) n.textContent = v; };
     set('coins', fmt(g.res.coins));
     set('mats', fmt(g.res.mats));
+    const matsEl=document.getElementById('res-mats');
+    if(matsEl){const left=Math.max(0,(g.materialGiftAt+600000-Date.now())/1000),time=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');matsEl.title=T('material_gift_info',{time});}
     set('food', fmt(g.res.food));
     set('rose', fmt(g.res.rose));
     const cp = document.getElementById('chip-pop');
@@ -205,6 +577,7 @@ const UI = {
       btn.classList.toggle('show', n > 0);
     }
     this.lastHud = now();
+    if(this.sheetB)this.refreshBuildingActivity();
   },
 
   /* ---------------- dock ---------------- */
@@ -259,6 +632,11 @@ const UI = {
     $('#btn-collect').addEventListener('click', () => this.collectAll());
     $('#end-turn').addEventListener('click', () => this.endTurn());
     $('#rival-chip').addEventListener('click', () => this.rivalPanel());
+    const cityChip = $('#city-chip');
+    cityChip.addEventListener('click', () => { SFX.click(); this.openCitizenActivity(); });
+    cityChip.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); SFX.click(); this.openCitizenActivity(); }
+    });
     $('#cats').addEventListener('click', e => {
       const b = e.target.closest('.cat'); if (b) this.setCat(b.dataset.cat);
     });
@@ -664,18 +1042,37 @@ const UI = {
       </div>
       <div class="m-body" style="font-size:12px;color:#cbbfd8">${sub}</div>
       <div class="stat-grid">${stats}</div>
+      <div id="building-activity" class="m-sub" hidden></div>
       ${d.cat === 'landmark' && d.fact && pick(d.fact) !== sub ? `<div class="fact">${I.bulb}<span>${pick(d.fact)}</span></div>` : ''}
       <div class="row-actions">${actions}</div>
       <div class="row-actions">
+        ${b.state!=='build'&&d.cat!=='deco'&&Sofia3D.running?`<button class="act" data-act="directions">${I.walk}${T('walk_start_route')}</button>`:''}
         <button class="act" data-act="move">${I.move}${T('move')}</button>
         <button class="act danger" data-act="demolish">${I.trash}${T('demolish')}</button>
       </div>`;
+    this.refreshBuildingActivity();
+  },
+  refreshBuildingActivity(){
+    const node=$('#building-activity');
+    if(!node||!this.sheetB||typeof Citizens==='undefined')return;
+    const agents=Citizens.representatives(this.r?.peds||[],passengerVehicles());
+    const stats=Citizens.buildingActivity(this.g,this.sheetB,agents);
+    node.hidden=!stats;
+    if(stats){
+      const label=T('building_activity',stats);
+      if(node.textContent!==label)node.textContent=label;
+    }
   },
   sheetAction(act) {
     const b = this.sheetB;
     if (act === 'close') { this.closeSheet(); SFX.click(); return; }
     if (!b) return;
     const g = this.g;
+    if(act==='directions'){
+      this.enterFirstPerson();
+      if(Sofia3D.firstPerson)this.setWalkDestination('building:'+b.id);
+      return;
+    }
     if (act === 'collect') { this.collect(b); return; }
     if (act === 'start') {
       if (g.startProd(b)) { SFX.click(); this.renderSheet(b); this.r.addFloat(b.x + b.w / 2, b.y + b.h / 2, T('prod_started'), '#ffd98a', 44); }
@@ -1101,6 +1498,110 @@ const UI = {
   openDiag() {
     let d;
     try { d = Sofia3D.diag; } catch (e) { d = { fault: String(e) }; }
+    let traffic={};
+    try { traffic=Drivers.diagnostics(); } catch (_) {}
+    let sample;
+    try { sample=Drivers.trafficDiagnostics(Trams.list()); } catch (_) {}
+    const {cars,road,transit}=sample||{};
+    const fixes=typeof SofiaLive!=='undefined'&&SofiaLive.matchDiagnostics?.();
+    const focus=Sofia3D.walkPose||(Sofia3D.running?{x:Sofia3D.cam.tx,y:Sofia3D.cam.tz}:
+      this.r.screenToWorld(this.r.w/2,this.r.h/2));
+    const arrivals=['tram','bus','trolleybus'].map(kind=>{
+      const result=kind==='tram'?Trams.nextAt(focus.x,focus.y,60):Drivers.roadArrivals(focus.x,focus.y,kind);
+      const counts=arrivalCoverage(result);
+      return [T('diag_eta',{mode:T('transit_'+kind)}),counts?[counts.available,counts.live,counts.total].join(' / '):'—'];
+    });
+    const steps=d.performance?.trafficStepMs;
+    const trafficRows=[
+      [T('diag_traffic_step'),steps?.samples?[steps.p50,steps.p95,steps.samples].join(' / '):'—'],
+      ...arrivals,
+      ...(fixes?[
+        [T('diag_fix_status'),[fixes.matched,fixes.initial,fixes.local].join(' / ')],
+        [T('diag_fix_hold'),[fixes.ambiguous,fixes.journeyChanged,fixes.unmatched].join(' / ')],
+        [T('diag_fix_age'),[fixes.pending,fixes.expired].join(' / ')],
+      ]:[]),
+      ...(sample?[
+        [T('diag_transit_sources'),[transit.live,transit.stale,transit.sim].join(' / ')],
+        [T('diag_transit_held'),transit.held],
+        [T('diag_claims'),[sample.reservations.vehicles,sample.reservations.pedestrians].join(' / ')],
+        [T('diag_boarders'),sample.boarders],
+        [T('diag_oldest_fix'),transit.oldestSeconds==null?'—':Math.floor(transit.oldestSeconds)],
+        [T('diag_playback_gap'),transit.maxPlaybackMetres==null?'—':Math.round(transit.maxPlaybackMetres)],
+        [T('diag_road_clearance'),[road.checked,road.offRoad,road.invalid].join(' / ')],
+        [T('diag_wait_reasons'),[cars.queued,cars.signals,cars.yielding].join(' / ')],
+      ]:[]),
+      [T('diag_cycle'),traffic.signalCycleSeconds??'—'],
+      [LANG==='bg'?'Трафик: автомобили / цел / автобуси':'Traffic: cars / target / buses',`${traffic.cars??'—'} / ${traffic.targetCars??'—'} / ${traffic.buses??'—'}`],
+      [LANG==='bg'?'Автобусни курсове: свързани / конектор / обратни / пътна мрежа / без връзка':'Bus routes: paired / linked / reverse / road path / unmatched',`${traffic.pairedBusRuns??'—'} / ${traffic.linkedBusRuns??0} / ${traffic.validatedReverseRuns??0} / ${traffic.networkReturnBusRuns??0} / ${traffic.unmatchedBusRuns??'—'}`],
+      [LANG==='bg'?'Целеви автомобили / спрени автобуси':'Cars with destinations / retired buses',`${traffic.destinationCars??'—'} / ${traffic.retiredBuses??'—'}`],
+      [LANG==='bg'?'Планирани маршрути / неуспешни':'Planned routes / no path found',`${traffic.routing?.plans??'—'} / ${traffic.routing?.failed??'—'}`],
+      ...(traffic.carWaits?[
+        [T('diag_wait_cars',{seconds:traffic.carWaits.threshold}),traffic.carWaits.stopped+' / '+traffic.carWaits.long],
+        [T('diag_wait_max'),traffic.carWaits.longest.toFixed(1)]
+      ]:[]),
+      [LANG==='bg'?'Паркоместа / заети':'Curb bays / occupied',`${traffic.parking?.bays??'—'} / ${traffic.parking?.parked??'—'}`],
+      [LANG==='bg'?'Чакащи / преминали кръстовище':'Waiting cars / junctions cleared',`${traffic.throughput?.queuedCars??'—'} / ${traffic.throughput?.junctionsCleared??'—'}`],
+      [LANG==='bg'?'Общо забавяне на автомобилите (секунди)':'Total car delay (simulated seconds)',Math.round(traffic.throughput?.delaySeconds||0)],
+      [LANG==='bg'?'Отклонени / извадени автомобили':'Cars rerouted / removed',`${traffic.recovery?.rerouted??0} / ${(traffic.recovery?.mapClosed??0)+(traffic.recovery?.disconnected??0)+(traffic.recovery?.stalled??0)}`],
+      [LANG==='bg'?'Симулирани автобуси на спирка':'Simulated buses dwelling at stops',traffic.busDwell??'—'],
+      [LANG==='bg'?'Сигнали зелено / жълто / червено':'Signals green / amber / red',traffic.signals?[traffic.signals.green,traffic.signals.amber,traffic.signals.red].join(' / '):'—'],
+      [LANG==='bg'?'Източник на сигналите':'Signal source',traffic.signalSource||'—']
+    ];
+    const escapeDiag=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const laneDetails=!sample?.laneQueues?.length?'':
+      '<details class="diag-lines diag-pressure diag-lanes"><summary>'+T('diag_lane_queues')+
+      ' ('+sample.laneQueues.length+')</summary>'+sample.laneQueues.map(q=>{
+        const key=q.head.reason==='signal'?'transit_wait_signal':
+          q.head.reason==='disconnected'?'diag_lane_disconnected':'diag_bus_'+q.head.reason.replace(/-/g,'_');
+        const reason=T(key);
+        return '<div><b>'+escapeDiag([q.name,q.edge].filter(Boolean).join(' · '))+'</b><br>'+
+          T('diag_lane_number')+' '+(q.lane+1)+' · '+T('diag_lane_cars')+' '+q.count+' · '+
+          T('diag_lane_longest')+' '+q.oldestSeconds.toFixed(1)+' s<br>'+
+          T('diag_lane_head')+' #'+escapeDiag(String(q.head.id).replace(/^car:/,''))+' · '+
+          (reason===key?T('diag_lane_other'):reason)+' · '+q.head.seconds.toFixed(1)+' s</div>';
+      }).join('')+'</details>';
+    const pressure=Drivers.trafficPressure?.();
+    const districtName=i=>DISTRICTS[i]?pick(DISTRICTS[i].name):'—';
+    const pressureRows=(title,items,label)=>!items?.length?'':
+      '<details class="diag-lines diag-pressure"><summary>'+T(title)+'</summary>'+
+      items.map(r=>'<div><b>'+escapeDiag(label(r))+'</b><br>'+
+        T('diag_queue_mean')+' '+r.meanQueue.toFixed(2)+' · '+T('diag_stops')+' '+Math.round(r.stopSeconds)+' s · '+
+        T('diag_blocked')+' '+r.blockedTrips+'<br>'+T('diag_rate')+' '+r.passagesPerMinute.toFixed(1)+' · '+
+        T('diag_estimate')+' '+(r.estimatedSeconds==null?'—':r.estimatedSeconds.toFixed(1)+' s')+' · '+
+        T('diag_congestion')+' '+Math.round(100*r.congestion)+'%</div>').join('')+'</details>';
+    const pressureDetails=pressure?pressureRows('diag_districts',
+      pressure.districts.sort((a,b)=>a.districtIndex-b.districtIndex),r=>districtName(r.districtIndex))+
+      pressureRows('diag_segments',pressure.segments.filter(r=>r.queueSeconds>0)
+        .sort((a,b)=>b.queueSeconds-a.queueSeconds).slice(0,10),
+        r=>[districtName(r.districtIndex),r.name,r.id].filter(Boolean).join(' · ')):'';
+    const blockerLabel=b=>{
+      if(!b)return '';
+      if(b.kind==='bus'||b.kind==='trolleybus')
+        return T('transit_'+b.kind)+' '+escapeDiag(b.num??'—');
+      return T(b.kind==='semi'?'diag_block_truck':'diag_block_vehicle')+' #'+escapeDiag(String(b.id).replace(/^car:/,''));
+    };
+    const busDetails=sample?.busHolds?.length?
+      '<details class="diag-lines diag-pressure"><summary>'+T('diag_bus_waits')+' · '+sample.busHolds.length+'</summary>'+
+      sample.busHolds.map(r=>'<div><b>'+T('transit_'+r.kind)+' '+escapeDiag(r.num)+' · '+r.seconds.toFixed(1)+' s</b><br>'+
+        T('diag_bus_'+r.reason.replace(/-/g,'_'))+
+        (r.chain?' · '+r.chain.map(blockerLabel).join(' → '):'')+
+        (r.cycle?' · '+T('diag_rail_cycle'):'')+'</div>').join('')+'</details>':'';
+    const railReasons=new Map([['rail-junction','junction'],['rail-queue','queue'],
+      ['road-crossing','road'],['opposing-car','car'],['pedestrian','pedestrian'],['live-traffic','live']]);
+    const railDetails=sample?.railWaits?.length?
+      '<details class="diag-lines diag-pressure"><summary>'+T('diag_rail_waits')+' · '+sample.railWaits.length+'</summary>'+
+      sample.railWaits.map(r=>'<div><b>'+T('transit_tram')+' '+escapeDiag(r.num)+' · '+r.seconds.toFixed(1)+' s</b><br>'+
+        T('diag_rail_'+(railReasons.get(r.reason)||'other'))+
+        (r.section?' · '+escapeDiag(T('diag_section_'+r.section)):'')+
+        (r.leader==null?'':' · '+T('diag_rail_leader')+' '+r.chain.map(q=>escapeDiag(q.num)).join(' → '))+
+        (r.cycle?' · '+T('diag_rail_cycle'):'')+'</div>').join('')+'</details>':'';
+    const lines=sample?.routes.length?
+      '<details class="diag-lines"><summary>'+T('diag_routes')+'</summary><table><thead><tr>'+
+      ['line','live','stale','sim'].map(k=>'<th scope="col">'+T('diag_'+k)+'</th>').join('')+
+      '</tr></thead><tbody>'+sample.routes.map(r=>
+        '<tr><th scope="row">'+T('transit_'+r.kind)+' '+escapeDiag(r.num)+'</th>'+
+        [r.live,r.stale,r.sim].map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('')+
+      '</tbody></table></details>':'';
     const rows = [
       ['renderer', d.renderer], ['vendor', d.vendor], ['webgl', d.glver],
       ['rung', d.rung + ' (0 grade+ao, 1 grade, 2 direct)'],
@@ -1118,13 +1619,14 @@ const UI = {
       ['JS heap MiB',d.performance?.heapBytes==null?'unavailable':(d.performance.heapBytes/1048576).toFixed(1)],
       ['fault', d.fault || '—'],
       ['shader log', (d.logs && d.logs.length) ? d.logs.join(' | ') : '—'],
+      ...trafficRows,
       ['ua', d.ua]
-    ].map(([k, v]) => `<div style="display:flex;gap:8px;font-size:11px;line-height:1.5">
-        <b style="min-width:104px;opacity:.7">${k}</b><span style="word-break:break-word">${String(v)}</span></div>`).join('');
+    ].map(([k, v]) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 36%;gap:8px;font-size:12px;line-height:1.45;padding:3px 0;border-bottom:1px solid #ffffff12">
+        <b style="opacity:.8;overflow-wrap:anywhere">${escapeDiag(k)}</b><span style="overflow-wrap:anywhere;font-variant-numeric:tabular-nums">${escapeDiag(v)}</span></div>`).join('');
     const close = this.modal({
       title: (LANG === 'bg' ? '3D диагностика' : '3D diagnostics'),
       sub: 'v' + (d.version || '') + ' — ' + (LANG === 'bg' ? 'направете снимка на този екран' : 'screenshot this screen'),
-      body: rows
+      body: lines+busDetails+railDetails+laneDetails+pressureDetails+rows
     });
     return close;
   },
@@ -1142,15 +1644,21 @@ const UI = {
           <button class="act" data-save="1">${I.check}${T('save_now')}</button>
         </div>
         <div class="row-actions">
+          <label>${T('street_volume')} <input type="range" min="0" max="100" step="1" data-street-volume value="${StreetAudio.volume}"></label>
+          <output data-street-level>${StreetAudio.volume}%</output>
+        </div>
+        <div class="row-actions">
           <button class="act ${g.view3d ? 'on' : ''}" data-3d="1">${I.map}${T('view_3d')} · ${g.view3d ? T('on') : T('off')}</button>
           <button class="act ${g.geoOn ? 'on' : ''}" data-geo="1">${I.pin}${T('geo_setting')} · ${g.geoOn ? T('on') : T('off')}</button>
           <button class="act" data-music="1">${I.sound}${T('music_credits')}</button>
           <button class="act danger" data-restart="1">${I.trash}${T('restart')}</button>
         </div>
         <div class="row-actions">
+          <button class="act" data-quality="1"></button>
           <button class="act" data-diag="1">${I.map}${LANG === 'bg' ? '3D диагностика' : '3D diagnostics'}</button>
         </div>
-        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br><span style="opacity:.6">v${(window.SofiaNights && SofiaNights.version) || g.version || ''} · ${T('bg_note')}</span></div>`
+        <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br>
+          <small style="overflow-wrap:anywhere">${T('coat_credit')}<br>https://creativecommons.org/licenses/by/3.0/</small><br><span style="opacity:.6">v${(window.SofiaNights && SofiaNights.version) || g.version || ''} · ${T('bg_note')}</span></div>`
     });
     const root = $('#modal-root');
     root.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => {
@@ -1159,12 +1667,32 @@ const UI = {
       close();
       setTimeout(() => this.openSettings(), 100);
     });
+    const graphics=root.querySelector('[data-quality]');
+    if(typeof Sofia3D==='undefined'||!Sofia3D.quality)graphics.hidden=true;
+    else{
+      const names=LANG==='bg'?{auto:'Авто',low:'Ниско',high:'Високо'}:{auto:'Auto',low:'Low',high:'High'};
+      const label=()=>graphics.textContent=(LANG==='bg'?'Графика':'Graphics')+' · '+names[Sofia3D.quality];
+      graphics.onclick=()=>{
+        Sofia3D.quality=({auto:'low',low:'high',high:'auto'})[Sofia3D.quality];
+        label();
+      };
+      label();
+    }
+    root.querySelector('[data-street-volume]').oninput=event=>{
+      StreetAudio.setVolume(event.target.valueAsNumber);
+      root.querySelector('[data-street-level]').textContent=StreetAudio.volume+'%';
+    };
     root.querySelector('[data-sound]').onclick = () => {
       g.soundOn = !g.soundOn; SFX.setEnabled(g.soundOn); Music.setEnabled(g.soundOn);
       $('#btn-sound').innerHTML = g.soundOn ? I.sound : I.mute;
       close(); this.openSettings();
     };
-    root.querySelector('[data-save]').onclick = () => { g.save(); this.toast(T('saved'), 'good', 'check'); close(); };
+    root.querySelector('[data-save]').onclick = () => {
+      const saved = g.save();
+      close();
+      if (saved) this.toast(T('saved'), 'good', 'check');
+      else SaveStatus.open(g);
+    };
     const diagBtn = root.querySelector('[data-diag]');
     if (diagBtn) diagBtn.onclick = () => { close(); this.openDiag(); };
     root.querySelector('[data-3d]').onclick = () => {
@@ -1240,40 +1768,455 @@ const UI = {
   },
 
   bindFirstPersonControls(){
+    const inputs=this._walkManualInputs||(this._walkManualInputs=WalkCamera.createManualInput(SofiaWalk));
     const bind=(id,dir)=>{
-      const b=$(id);
-      b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch(err){}SofiaWalk.manual(dir);});
-      for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>SofiaWalk.manual(0));
+      const b=$(id),source=e=>'button:'+dir+':'+e.pointerId,started=new Map();
+      b.addEventListener('pointerdown',e=>{e.preventDefault();started.set(e.pointerId,performance.now());try{b.setPointerCapture(e.pointerId);}catch(err){}inputs.set(source(e),dir);});
+      b.addEventListener('pointerup',e=>{const at=started.get(e.pointerId);started.delete(e.pointerId);inputs.release(source(e));if(at!==undefined&&performance.now()-at<500)SofiaWalk.manualStep(dir);});
+      for(const ev of ['pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{started.delete(e.pointerId);inputs.release(source(e));});
     };
     bind('#walk-view-forward',1);bind('#walk-view-back',-1);
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
     $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
     $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
+    for(const id of ['options','settings']){
+      const toggle=$('#walk-view-'+id);
+      toggle.onclick=()=>this.setWalkOptions(toggle.getAttribute('aria-expanded')!=='true');
+    }
     $('#walk-view-compass').onclick=()=>{SofiaWalk.toggleCompass();this.refreshFirstPerson();};
+    $('#walk-view-motion').setAttribute('aria-label',T('walk_motion_label'));
+    $('#walk-view-sensitivity').onclick=()=>{
+      const current=SofiaWalk.pose.sensitivity;
+      const value=current===1?1.5:current===1.5 ? .65 : 1;
+      SofiaWalk.setSensitivity(value);
+      try{window.localStorage.setItem('sofianights.preference.lookSpeed.v1',String(value));}catch(e){}
+      this.refreshFirstPerson();
+    };
+    $('#walk-view-motion').onclick=()=>{
+      const value=!SofiaWalk.pose.reducedMotion;
+      SofiaWalk.setReducedMotion(value);
+      try{WalkCamera.saveReducedMotionPreference(window.localStorage,value);}catch(e){/* storage may be blocked */}
+      this.refreshFirstPerson();
+    };
     $('#walk-view-exit').textContent=T('walk_exit');
+    $('#walk-door').onclick=()=>{
+      const id=$('#walk-door').dataset.vehicle;
+      if(SofiaWalk.ride)SofiaWalk.requestStop();
+      else if(id)SofiaWalk.board(id);
+      else if(SofiaWalk.room?.area)ApartmentUI.back();
+      else if(SofiaWalk.room)SofiaWalk.leaveRoom();
+      else SofiaWalk.enterRoom();
+      this.refreshFirstPerson();
+    };
     $('#walk-view-exit').onclick=()=>this.exitFirstPerson();
-    $('#walk-view-hint').textContent=T('walk_hint');
+    $('#walk-view-hint').textContent=T(window.matchMedia?.('(pointer:fine)').matches?'walk_keyboard_hint':'walk_hint');
+    this.refreshWalkDestinations();
+    $('#walk-view-destination').onpointerdown=()=>{
+      if(!Sofia3D.firstPerson||SofiaWalk.room||SofiaWalk.ride)return;
+      const p=SofiaWalk.pose,o=this.walkMenuOrigin;
+      if(o&&Math.hypot(p.x-o.x,p.y-o.y)>.25){
+        delete $('#walk-view-destination').dataset.revision;
+        this.refreshWalkDestinations();
+      }
+    };
+    $('#walk-view-destination').onchange=e=>this.setWalkDestination(e.target.value);
+    $('#walk-guide').onclick=()=>this.openWalkGuide();
+    $('#walk-view-clear-route').onclick=()=>{
+      SofiaWalk.clearNavigation();$('#walk-view-destination').value='';this.refreshFirstPerson();
+    };
     $('#walk-view-steps').onclick=async()=>{
+      const session=this._walkSession,subscription=Steps.session;
+      const current=()=>session&&this._walkSession===session&&Sofia3D.firstPerson&&Steps.session===subscription;
+      if(!current())return;
       if(Steps.on){Steps.stop();this.refreshFirstPerson();return;}
       if(!Steps.available()){this.toast(T('walk_steps_unavailable'),'bad');return;}
       try{
         if(Steps.source==='motion'&&typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
           if(await DeviceMotionEvent.requestPermission()!=='granted')return;
         }
-        if(Sofia3D.firstPerson)Steps.start();
-      }catch(e){this.toast(T('walk_steps_unavailable'),'bad');}
+        if(!current())return;
+        Steps.start();
+      }catch(e){if(!current())return;this.toast(T('walk_steps_unavailable'),'bad');}
       this.refreshFirstPerson();
     };
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)SofiaWalk.suspend();});
-    window.addEventListener('blur',()=>SofiaWalk.suspend());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden){inputs.clear();SofiaWalk.suspend();}});
+    window.addEventListener('blur',()=>{inputs.clear();SofiaWalk.suspend();});
+    window.addEventListener('gamepaddisconnected',()=>this._walkSession?.pad?.reset());
+    const directions=new Map([['arrowup',1],['w',1],['arrowdown',-1],['s',-1]]);
+    const turns=new Map([['arrowleft',-1],['a',-1],['arrowright',1],['d',1]]);
     window.addEventListener('keydown',e=>{
-      if(!Sofia3D.firstPerson||e.repeat)return;
-      if(e.key==='Escape'){this.exitFirstPerson();e.preventDefault();}
-      else if(e.key==='ArrowUp'||e.key.toLowerCase()==='w'){SofiaWalk.manual(1);e.preventDefault();}
-      else if(e.key==='ArrowDown'||e.key.toLowerCase()==='s'){SofiaWalk.manual(-1);e.preventDefault();}
-      else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){SofiaWalk.look(e.key==='ArrowLeft'?-40:40,0);e.preventDefault();}
+      if(!Sofia3D.firstPerson||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
+      if(typeof ApartmentUI!=='undefined'&&ApartmentUI.busy())return;
+      if(!this.modals&&(e.target?.isContentEditable||e.target?.closest?.('input,textarea,select')))return;
+      if(e.key==='Escape'){if(!e.repeat)window.SofiaNights.handleBack();e.preventDefault();return;}
+      if(this.modals)return;
+      const key=e.key.toLowerCase(),id='key:'+(e.code||key);
+      if(!directions.has(key)&&!turns.has(key))return;
+      e.preventDefault();
+      if(e.repeat)return;
+      if(directions.has(key))inputs.set(id,directions.get(key));
+      else{
+        const dir=turns.get(key);
+        SofiaWalk.look(dir*18,0);
+        inputs.turn(id,dir);
+      }
     });
-    window.addEventListener('keyup',e=>{if(['ArrowUp','ArrowDown','w','s'].includes(e.key))SofiaWalk.manual(0);});
+    window.addEventListener('keyup',e=>inputs.release('key:'+(e.code||e.key.toLowerCase())));
+  },
+
+  refreshWalkDestinations(){
+    const select=$('#walk-view-destination');if(!select)return;
+    select.setAttribute('aria-label',T('walk_destination'));
+    $('#walk-guide').title=T('walk_guide');
+    $('#walk-guide').setAttribute('aria-label',T('walk_guide'));
+    $('#walk-view-clear-route').textContent='×';
+    $('#walk-view-clear-route').setAttribute('aria-label',T('walk_clear_route'));
+    const walking=Sofia3D.firstPerson;
+    const pose=walking?SofiaWalk.pose:null;
+    const revision=[LANG,walking,!!Sofia3D.outerDestinations,this.g?.turn,this.g?.citizenRevision,this.g?.roadRevision].join('/');
+    const origin=this.walkMenuOrigin;
+    const moved=pose&&origin&&Math.hypot(pose.x-origin.x,pose.y-origin.y)>4;
+    if(select.dataset.revision===revision&&(!moved||document.activeElement===select||SofiaWalk.ride||SofiaWalk.room))return;
+    this.walkMenuOrigin=pose&&{x:pose.x,y:pose.y};
+    const current=walking?(pose.navigation?.id||''):select.value;
+    this.walkMenuTargets=new Map();
+    select.replaceChildren();
+    const first=document.createElement('option');first.value='';first.textContent=T('walk_destination');select.append(first);
+    if(typeof ApartmentUI!=='undefined')select.add(new Option(ApartmentUI.name(),'player-home'));
+    if(walking){
+      const origin=this._walkSession?.origin;
+      if(origin){
+        const q={id:'walk-origin',name:T('walk_origin'),x:origin.x,y:origin.y};
+        this.walkMenuTargets.set(q.id,q);select.add(new Option(q.name,q.id));
+      }
+      const distance=q=>Math.hypot(q.x-pose.x,q.y-pose.y);
+      const group=(label,targets,limit)=>{
+        const list=document.createElement('optgroup');list.label=T(label);
+        targets.sort((a,b)=>distance(a)-distance(b)||a.id.localeCompare(b.id));
+        for(const [i,target] of targets.entries()){
+          if(i>=limit&&target.id!==current)continue;
+          this.walkMenuTargets.set(target.id,target);
+          const metres=Math.round(WorldScale.toMetres(distance(target)));
+          list.append(new Option(target.name+' · ≈'+metres+' m',target.id));
+        }
+        if(list.children.length)select.append(list);
+      };
+      const buildings=[];
+      for(const b of this.g.buildings){
+        const def=BUILDINGS[b.type];
+        if(!def||b.state==='build'||def.cat==='deco')continue;
+        const entry=this.r.entranceOf(b);
+        const point=entry?{x:entry.ax,y:entry.ay}:this.r.doorOf(b);
+        buildings.push({id:'building:'+b.id,name:pick(def.name)+' #'+b.id,x:point.x,y:point.y,building:b});
+      }
+      group('walk_buildings',buildings,Infinity);
+      const stops=Drivers.walkingPlatforms();
+      for(const st of TRAM_STOPS)if(st.n)stops.push({...st,id:'tram:'+st.x+','+st.y,kind:'tram'});
+      const platforms=[];
+      for(const st of stops){
+        if(st.x<0||st.y<0||st.x>=GRID||st.y>=GRID)continue;
+        const stairs=StreetGeometry.platformPaths(st)?' · '+T('walk_stairs'):'';
+        const name=T('ride_'+st.kind)+' '+st.n+' · '+st.nums.join(', ')+stairs;
+        platforms.push({id:'platform:'+st.id,name,x:st.x,y:st.y,kind:st.kind});
+      }
+      const outer=Sofia3D.outerDestinations;
+      if(outer){
+        const tile=m=>48+m/WorldScale.metresPerTile;
+        const places=[];
+        for(const [a,b,bg,en] of outer.places){
+          const x=tile(a),y=tile(b);
+          if(x<OuterStreets.min||y<OuterStreets.min||x>=OuterStreets.max||y>=OuterStreets.max)continue;
+          places.push({id:'district:'+a+','+b,name:LANG==='en'&&en?en:bg,x,y});
+        }
+        // Keep the full set of neighbourhoods available for cross-city trips.
+        group('walk_districts',places,Infinity);
+        for(const [a,b,n,types] of outer.stops){
+          const x=tile(a),y=tile(b);
+          if(!n||OuterStreets.central(x,y)||x<OuterStreets.min||y<OuterStreets.min||
+             x>=OuterStreets.max||y>=OuterStreets.max)continue;
+          const modes=types.map(t=>({'0':'ride_tram','3':'ride_bus','11':'ride_trolleybus'})[t]).filter(Boolean);
+          if(modes.length)platforms.push({id:'platform:outer:'+a+','+b,name:modes.map(k=>T(k)).join(' / ')+' '+n,x,y});
+        }
+      }else select.add(new Option(T('walk_load_city'),'load-city'));
+      group('walk_platforms',platforms,16);
+    }
+    for(const place of PLACES){
+      const tile=geoToTile(place.lat,place.lon);
+      if(!tile)continue;
+      if(tile.x<1||tile.y<1||tile.x>=GRID-1||tile.y>=GRID-1){
+        if(!walking||!Sofia3D.outerDestinations||tile.x<OuterStreets.min||tile.y<OuterStreets.min||
+          tile.x>=OuterStreets.max||tile.y>=OuterStreets.max)continue;
+      }
+      const option=document.createElement('option');option.value=place.id;
+      option.textContent=typeof place.name==='string'?place.name:(place.name[LANG]||place.name.en||place.id);
+      this.walkMenuTargets.set(place.id,{id:place.id,name:option.textContent,x:tile.x,y:tile.y,place});
+      select.append(option);
+    }
+    select.dataset.language=LANG;select.dataset.revision=revision;
+    if(current&&[...select.options].some(o=>o.value===current))select.value=current;
+    else if(walking&&current.startsWith('building:'))SofiaWalk.clearNavigation();
+  },
+
+  bindWalkGamepad(){
+    const session=this._walkSession;
+    if(!session)return;
+    session.pad=this.walkGamepad&&typeof navigator.getGamepads==='function'?
+      WalkCamera.createGamepad(()=>navigator.getGamepads(),()=>{
+        const focus=document.activeElement;
+        return this._walkSession===session&&Sofia3D.firstPerson&&!this.modals&&
+          !document.hidden&&document.hasFocus()&&!focus?.isContentEditable&&
+          !focus?.closest?.('input,textarea,select')&&!SofiaWalk.room?.screen;
+      }):null;
+    SofiaWalk.setController(session.pad);
+  },
+
+  // Render the optional inscription from the virtual street name and the
+  // same Sofia clock used by the apartment. The unlabelled source stays
+  // intact so changing the checkbox never samples a different game frame.
+  paintPostcard(target,source,street,day){
+    target.width=source.width;target.height=source.height;
+    const c=target.getContext('2d',{alpha:false});
+    c.drawImage(source,0,0);
+    if(!day)return;
+    const w=target.width,h=target.height,unit=Math.max(1,Math.min(w,h)/24);
+    const shade=c.createLinearGradient(0,h-4.9*unit,0,h);
+    shade.addColorStop(0,'rgba(12,9,24,0)');shade.addColorStop(1,'rgba(12,9,24,.92)');
+    c.fillStyle=shade;c.fillRect(0,h-4.9*unit,w,4.9*unit);
+    c.fillStyle='#ffcb74';c.fillRect(unit,h-3.15*unit,unit*1.9,.12*unit);
+    c.font='700 '+unit+'px Nunito, sans-serif';c.fillStyle='#fff5e3';
+    c.fillText(street||'София',unit,h-1.83*unit,w-2*unit);
+    c.font='600 '+(.58*unit)+'px Nunito, sans-serif';c.fillStyle='#ffdb9d';
+    c.fillText('SofiaNights   ·   '+day,unit,h-.78*unit,w-2*unit);
+  },
+
+  openPostcard(){
+    const session=this._walkSession;
+    if(!session||!Sofia3D.firstPerson||SofiaWalk.ride||SofiaWalk.room||this.modals)return;
+    this._walkManualInputs?.clear();SofiaWalk.suspend();
+    const close=this.modal({title:T('postcard_title'),body:
+      '<div class="postcard"><canvas hidden role="img"></canvas><div role="status"></div>'+
+      '<label><input type="checkbox" disabled> '+T('postcard_caption')+'</label>'+
+      '<div class="row-actions"><button type="button" class="act" disabled>'+T('postcard_retake')+'</button>'+
+      '<a class="act primary" hidden>'+T('postcard_save')+'</a></div></div>',
+      actions:[{label:T('cancel')}]});
+    const body=$('#modal-root .modal-back:last-child .postcard'),dialog=body.closest('.modal');
+    dialog.classList.add('walk-guide-modal','postcard-dialog');
+    dialog.setAttribute('role','dialog');dialog.setAttribute('aria-label',T('postcard_title'));
+    const exit=dialog.querySelector('.m-close');
+    exit.setAttribute('aria-label',T('cancel'));exit.focus({preventScroll:true});
+    const preview=body.querySelector('canvas'),status=body.querySelector('[role=status]'),
+      labels=body.querySelector('input'),retake=body.querySelector('button'),save=body.querySelector('a');
+    // Android's native WebView has no blob download handler. Keep preview
+    // and retakes available there without handing a blob URL to navigation.
+    const downloadable=!window.AndroidHeading&&!window.AndroidSteps&&!/; wv\)/i.test(navigator.userAgent)&&
+      'download' in save&&typeof preview.toBlob==='function'&&typeof URL.createObjectURL==='function';
+    const current=()=>session===this._walkSession&&body.isConnected&&Sofia3D.firstPerson;
+    const abort=new AbortController();
+    let serial=0,source=null,street='',day='',file='',url=null;
+    const release=()=>{
+      if(url)URL.revokeObjectURL(url);
+      url=null;save.hidden=true;save.removeAttribute('href');
+    };
+    // Back in the Android shell removes the modal node directly.
+    const observer=new MutationObserver(()=>{
+      if(body.isConnected)return;
+      observer.disconnect();abort.abort();release();source=null;
+      preview.width=preview.height=0;
+      if(session.closePostcard===dismiss)delete session.closePostcard;
+      if(session===this._walkSession)$('#walk-guide').focus({preventScroll:true});
+    });
+    observer.observe($('#modal-root'),{childList:true});
+    const dismiss=()=>{if(body.isConnected)close();};
+    session.closePostcard=dismiss;
+    function failed(){
+      status.textContent=T('postcard_failed');retake.disabled=false;
+    }
+    const show=()=>{
+      const generation=++serial;
+      release();
+      if(!current()||!source)return;
+      try{
+        this.paintPostcard(preview,source,street,labels.checked?day:null);
+        preview.hidden=false;preview.setAttribute('aria-label',street||T('postcard_title'));
+        status.textContent=T(downloadable?'postcard_local':'postcard_preview');
+        if(!downloadable)return;
+        // Encode first, then expose a real link so download requires its
+        // own user gesture even on browsers with short activation windows.
+        preview.toBlob(blob=>{
+          if(!current()||generation!==serial)return;
+          if(!blob){failed();return;}
+          try{
+            url=URL.createObjectURL(blob);
+            save.download=file;save.href=url;save.hidden=false;
+          }catch(e){failed();}
+        },'image/png');
+      }catch(e){failed();}
+    };
+    const capture=async()=>{
+      if(!current()||SofiaWalk.room||SofiaWalk.ride)return;
+      serial++;release();source=null;preview.hidden=true;
+      labels.disabled=retake.disabled=true;
+      status.textContent=T('postcard_loading');
+      try{
+        const frame=await Sofia3D.captureStreetFrame(abort.signal);
+        if(!current())return;
+        if(!frame){failed();return;}
+        const pose=SofiaWalk.pose,stamp=Date.now();
+        source=frame;street=StreetGeometry.namedStreet(pose.x,pose.y)||'';
+        day=Apartment.time(stamp)[0];file='SofiaNights-'+stamp+'.png';
+        labels.disabled=retake.disabled=false;
+        show();
+      }catch(e){if(current())failed();}
+    };
+    labels.onchange=show;retake.onclick=capture;capture();
+  },
+
+  // The guide uses the same ID registry as the route picker. Only an
+  // expanded platform requests a snapshot, matched by coordinates and mode.
+  openWalkGuide(){
+    if(!Sofia3D.firstPerson||SofiaWalk.ride||SofiaWalk.room||this.modals)return;
+    const session=this._walkSession;
+    this._walkManualInputs?.clear();SofiaWalk.suspend();
+    delete $('#walk-view-destination').dataset.revision;
+    this.refreshWalkDestinations();
+    const p=SofiaWalk.pose,selected=p.navigation?.id;
+    const distance=q=>Math.hypot(q.x-p.x,q.y-p.y);
+    const targets=[...this.walkMenuTargets.values()].sort((a,b)=>distance(a)-distance(b)||a.id.localeCompare(b.id));
+    const close=this.modal({title:T('walk_guide'),sub:T('walk_guide_help'),
+      body:'<div class="walk-guide-content"></div>',
+      actions:[{label:T('close'),cls:'primary'}]});
+    const body=$('#modal-root .modal-back:last-child .walk-guide-content'),dialog=body.closest('.modal');
+    dialog.classList.add('walk-guide-modal');dialog.setAttribute('role','dialog');
+    dialog.setAttribute('aria-label',T('walk_guide'));
+    const add=(parent,tag,text)=>{
+      const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+    };
+    const toggle=(key,name,checked,apply)=>{
+      const label=add(body,'label',T(key)),check=document.createElement('input');
+      check.type='checkbox';check.checked=checked;label.prepend(check);
+      check.onchange=()=>{
+        apply(check.checked);
+        try{window.localStorage.setItem('sofianights.preference.'+name+'.v1',check.checked?'1':'0');}catch(e){}
+        this.refreshFirstPerson();
+      };
+    };
+    const photo=add(body,'button',T('walk_photo'));
+    photo.type='button';photo.className='act primary';photo.id='walk-postcard';
+    photo.onclick=()=>{close();this.openPostcard();};
+    toggle('walk_map','walkMap',!!this.walkMap,v=>{this.walkMap=v;this.walkMapAt=0;});
+    add(body,'small',T('walk_map_help'));
+    toggle('walk_avoid','avoidCrossings',SofiaWalk.avoidCrossings,v=>SofiaWalk.setAvoidCrossings(v));
+    add(body,'small',T('walk_avoid_help'));
+    const panel=$('#walk-view');
+    toggle('walk_left_hand','moveRight',panel.classList.contains('move-right'),v=>panel.classList.toggle('move-right',v));
+    if(typeof navigator.getGamepads==='function'){
+      toggle('walk_gamepad','gamepad',!!this.walkGamepad,v=>{this.walkGamepad=v;this.bindWalkGamepad();});
+      add(body,'small',T('walk_pad_help'));
+    }
+    const recenter=add(body,'button',T('walk_recenter'));
+    recenter.type='button';recenter.className='act';
+    recenter.onclick=()=>{close();SofiaWalk.recenter();this.refreshFirstPerson();};
+    const group=(key,list)=>{
+      if(!list.length)return;
+      add(body,'h3',T(key));
+      for(const q of list){
+        const row=add(body,'details','');
+        const summary=add(row,'summary',q.name);
+        add(summary,'small',T('walk_direct',{n:Math.round(WorldScale.toMetres(distance(q)))}));
+        if(selected===q.id&&p.navigation.reachable&&!p.navigation.arrived){
+          const n=Math.ceil(WorldScale.toMetres(p.navigation.remaining));
+          const seconds=Math.ceil(n/WorldScale.manualWalkMetresPerSecond);
+          const time=seconds>=60?Math.ceil(seconds/60)+' min':seconds+' s';
+          add(row,'p',T('walk_duration',{n,time}));
+        }
+        if(q.place)add(row,'p',pick(q.place.fact));
+        if(q.building){
+          const b=q.building,d=BUILDINGS[b.type];
+          add(row,'p',T('level')+' '+b.level+' · '+pick(d.desc));
+          if(d.fact&&pick(d.fact)!==pick(d.desc))add(row,'p',pick(d.fact));
+        }
+        if(q.id.startsWith('platform:')){
+          const rows=add(row,'div','');
+          row.ontoggle=()=>{
+            if(!row.open||!row.isConnected)return;
+            const result=q.kind==='tram'?Trams.nextAt(q.x,q.y,.01):q.kind?Drivers.roadArrivals(q.x,q.y,q.kind):null;
+            // Do not attribute another stop's arrivals to an unserved stop.
+            if(result?.stop?.x===q.x&&result.stop.y===q.y){
+              rows.innerHTML=result.eta.map(transitEtaRow).join('')||T('transit_no_arrivals');
+            }else rows.textContent=T('transit_eta_unavailable');
+          };
+        }
+        if(q.id.startsWith('district:'))add(row,'p',T('walk_guide_district'));
+        const button=add(row,'button',T(selected===q.id?'walk_clear_route':'walk_start_route'));
+        button.type='button';button.className='act primary';
+        button.onclick=()=>{
+          close();
+          if(this._walkSession!==session||!Sofia3D.firstPerson||SofiaWalk.ride||SofiaWalk.room)return;
+          this.refreshWalkDestinations();
+          this.setWalkDestination(selected===q.id?'':q.id);
+          $('#walk-view-destination').blur();
+          $('#walk-guide').focus({preventScroll:true});
+        };
+        if(selected===q.id)row.open=true;
+      }
+    };
+    const current=this.walkMenuTargets.get(selected);
+    if(current)group('walk_current_route',[current]);
+    const remaining=targets.filter(q=>q.id!==selected);
+    group('walk_buildings',remaining.filter(q=>q.building).slice(0,6));
+    group('walk_platforms',remaining.filter(q=>q.id.startsWith('platform:')).slice(0,5));
+    group('walk_landmarks',remaining.filter(q=>q.place).slice(0,6));
+    dialog.querySelector('.m-close').setAttribute('aria-label',T('close'));
+    dialog.querySelector('.m-close').focus({preventScroll:true});
+  },
+
+  setWalkDestination(id){
+    if(id==='load-city'){
+      const select=$('#walk-view-destination');
+      select.value=SofiaWalk.pose.navigation?.id||'';
+      select.disabled=true;
+      Sofia3D.loadWalkingMap().then(()=>this.refreshFirstPerson()).catch(()=>this.toast(T('city_failed'),'bad'))
+        .finally(()=>{select.disabled=false;});
+      return true;
+    }
+    $('#walk-view-destination').value=id;
+    if(id==='player-home')return ApartmentUI.route(this.g,this.r);
+    if(!id){SofiaWalk.clearNavigation();this.refreshFirstPerson();return false;}
+    const local=this.walkMenuTargets?.get(id);
+    if(local){
+      const reachable=SofiaWalk.navigateTo(local);
+      this.refreshFirstPerson();return reachable;
+    }
+    return false;
+  },
+
+  initMotionPreference(){
+    if(this._walkMotionInitialized)return;
+    let systemDefault=false;
+    try{systemDefault=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch(e){}
+    let storage=null;try{storage=window.localStorage;}catch(e){}
+    try{
+      SofiaWalk.setAvoidCrossings(storage?.getItem('sofianights.preference.avoidCrossings.v1')==='1');
+      this.walkMap=storage?.getItem('sofianights.preference.walkMap.v1')==='1';
+      this.walkGamepad=storage?.getItem('sofianights.preference.gamepad.v1')==='1';
+      $('#walk-view').classList.toggle('move-right',storage?.getItem('sofianights.preference.moveRight.v1')==='1');
+    }catch(e){}
+    try{SofiaWalk.setSensitivity(Number(storage?.getItem('sofianights.preference.lookSpeed.v1')));}catch(e){}
+    SofiaWalk.setReducedMotion(WalkCamera.loadReducedMotionPreference(storage,systemDefault));
+    this._walkMotionInitialized=true;
+  },
+
+  // Landscape also folds navigation. Portrait always keeps routes visible.
+  // Share the expanded state so rotating the device preserves open controls.
+  setWalkOptions(open){
+    $('#walk-view').classList.toggle('expanded',open);
+    for(const id of ['options','settings']){
+      const button=$('#walk-view-'+id);
+      button.setAttribute('aria-expanded',String(open));
+      const label=T(open?'walk_less':'walk_options');
+      if(button.textContent!==label)button.textContent=label;
+    }
+    $('#walk-view-settings').setAttribute('aria-label',T(open?'walk_settings_close':'walk_settings_open'));
   },
 
   enterFirstPerson(){
@@ -1281,33 +2224,73 @@ const UI = {
     if(this.buildType)this.cancelBuild();
     this.closeSheet();
     if(!Sofia3D.running&&!this.open3D())return;
+    this.initMotionPreference();
     if(!Sofia3D.enterFirstPerson()){this.toast(T('walk_no_space'),'bad');return;}
+    delete $('#walk-view-destination').dataset.revision;
     document.body.classList.add('first-person');
+    this.setWalkOptions(false);
     $('#walk-view').hidden=false;
+    const spawn=SofiaWalk.pose;
+    const session=this._walkSession={origin:{x:spawn.x,y:spawn.y}};
+    this.bindWalkGamepad();
     this._walkHeading=e=>{
-      if(document.hidden||!Sofia3D.firstPerson)return;
+      if(session!==this._walkSession||document.hidden||!Sofia3D.firstPerson)return;
       const deg=WalkCamera.browserHeading(e);
       if(deg!==null)SofiaWalk.heading(deg,'browser',performance.now());
     };
-    this._walkStep=n=>{if(!document.hidden&&Sofia3D.firstPerson)SofiaWalk.steps(n);};
+    this._walkStep=n=>{if(session===this._walkSession&&!document.hidden&&!this.modals&&Sofia3D.firstPerson)SofiaWalk.steps(n);};
     Steps.onStep=this._walkStep;
     window.addEventListener('deviceorientationabsolute',this._walkHeading);
     window.addEventListener('deviceorientation',this._walkHeading);
     try{
-      if(window.AndroidHeading&&AndroidHeading.available())AndroidHeading.start();
+      if(window.AndroidHeading&&AndroidHeading.available())window.SofiaWalk.startNative(AndroidHeading);
       else if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')
         DeviceOrientationEvent.requestPermission().catch(()=>{});
     }catch(e){/* drag-to-look remains available */}
     this.refreshFirstPerson();
   },
 
+  // Back dismisses one layer. The explicit Exit button always restores
+  // the overview immediately, even during navigation or a ride.
+  backFirstPerson(){
+    this._walkManualInputs?.clear();
+    SofiaWalk.suspend();
+    const options=$('#walk-view-options');
+    const settings=$('#walk-view-settings');
+    if(options.getAttribute('aria-expanded')==='true'&&(options.offsetWidth||settings.offsetWidth)){
+      this.setWalkOptions(false);
+      (options.offsetWidth?options:settings).focus({preventScroll:true});
+    }else if(SofiaWalk.waiting){
+      SofiaWalk.board(SofiaWalk.waiting.id);
+    }else if(SofiaWalk.room?.area){
+      ApartmentUI.back();
+    }else if(SofiaWalk.room){
+      SofiaWalk.leaveRoom();
+    }else if(!SofiaWalk.ride&&SofiaWalk.pose.navigation){
+      SofiaWalk.clearNavigation();
+      $('#walk-view-destination').value='';
+    }else{
+      this.exitFirstPerson();
+      return;
+    }
+    this.refreshFirstPerson();
+  },
+
   exitFirstPerson(){
+    this._walkSession?.closePostcard?.();
+    this._walkSession=null;
+    const map=$('#walk-map');if(map)map.hidden=true;
+    this.walkMapAt=0;
+    this.walkMenuTargets=null;this.walkMenuOrigin=null;this.walkAnnouncement=null;this.walkStreet=null;
+    $('#walk-announcement').textContent='';
+    if(this._walkManualInputs)this._walkManualInputs.clear();
     if(this._walkHeading){
       window.removeEventListener('deviceorientationabsolute',this._walkHeading);
       window.removeEventListener('deviceorientation',this._walkHeading);this._walkHeading=null;
     }
     if(Steps.onStep===this._walkStep)Steps.onStep=null;
     this._walkStep=null;
+    window.SofiaWalk.stopNative();
     try{if(window.AndroidHeading)AndroidHeading.stop();}catch(e){}
     Sofia3D.exitFirstPerson();
     document.body.classList.remove('first-person');
@@ -1317,15 +2300,101 @@ const UI = {
 
   refreshFirstPerson(){
     if(!Sofia3D.firstPerson)return;
+    this.refreshWalkDestinations();
+    $('#walk-view').setAttribute('aria-label',T('first_person'));
+    this.setWalkOptions($('#walk-view').classList.contains('expanded'));
+    $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
+    $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
+    $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
+    $('#walk-view-exit').textContent=T('walk_exit');
+    $('#walk-view-hint').textContent=T(this._walkSession?.pad?.connected?'walk_pad_active':
+      window.matchMedia?.('(pointer:fine)').matches?'walk_keyboard_hint':'walk_hint');
     const p=SofiaWalk.pose;
     const deg=(Math.round(p.heading*180/Math.PI)+360)%360;
     const source=p.follow&&p.source!=='manual'&&performance.now()-p.sensorTime<3000?T('walk_heading_sensor'):T('walk_heading_manual');
-    const status=source+' · '+deg+'°'+(p.blocked?' · '+T('walk_blocked'):'');
-    const street=StreetGeometry.namedStreet(p.x,p.y)||'';
+    const reasonKey=(p.blockedReason||'obstacle').replace(/-/g,'_');
+    const wait=reasonKey==='crossing_traffic'?T('walk_wait_crossing'):reasonKey==='vehicle'?T('walk_wait_vehicle'):'';
+    const reason=p.blocked?(wait||T('walk_blocked')+' ('+T('walk_blocked_'+reasonKey)+')'):'';
+    const status=source+' · '+deg+'°'+(reason?' · '+reason:'');
+    const room=SofiaWalk.room,entry=room?.entry||SofiaWalk.entrance,door=$('#walk-door');
+    const ride=SofiaWalk.ride,waiting=SofiaWalk.waiting,car=ride||waiting||SofiaWalk.boardable;
+    const message=SofiaWalk.takeRideMessage();
+    if(message)this.toast(T('ride_'+message),'info');
+    door.hidden=!entry&&!car;door.disabled=!!ride?.requested;
+    door.dataset.vehicle=car?.id||'';
+    for(const id of ['forward','back'])$('#walk-view-'+id).disabled=!!ride;
+    if(car){
+      const key=ride?(ride.requested?'requested':'stop'):waiting?'cancel':car.stop?'board':'wait';
+      door.textContent=T('ride_'+key)+' · '+T('ride_'+car.kind)+' '+car.num;
+    }
+    else if(room?.area)door.textContent=ApartmentUI.backLabel(room);
+    else if(entry)door.textContent=T(room?'walk_leave':'walk_enter')+' · '+BUILDINGS[entry.b.type].name[LANG];
+    const nearest=room?'':StreetGeometry.namedStreet(p.x,p.y)||'';
+    // Keep the current street across small sideways corrections at a corner.
+    const old=this.walkStreet;
+    if(!old||!nearest||old.name===nearest||Math.hypot(p.x-old.x,p.y-old.y)>.15)
+      this.walkStreet={name:nearest,x:p.x,y:p.y};
+    const street=this.walkStreet.name;
     const streetEl=$('#walk-view-street');if(streetEl.textContent!==street)streetEl.textContent=street;streetEl.hidden=!street;
     const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;
+    el.classList.toggle('obstructed',!!reason);
+    const routeEl=$('#walk-view-route'),nav=room||ride?null:p.navigation;
+    $('#walk-guide').disabled=!!(room||ride);
+    let spoken=reason||source,token=reason||source;
+    if(ride){
+      // Stay readable while looking out a side window, away from the onboard display.
+      const here=ride.stop&&ride.currentStop;
+      const name=here?(LANG==='en'&&ride.currentStopEn||here):(LANG==='en'&&ride.nextStopEn||ride.nextStop);
+      const cue=name?T(here?'ride_here':'ride_next')+' · '+name:T('ride_unknown');
+      routeEl.hidden=false;
+      if(routeEl.textContent!==cue)routeEl.textContent=cue;
+      spoken=T('ride_'+ride.kind)+' '+ride.num+' · '+cue+(ride.requested?' · '+T('ride_requested'):'');
+      token=ride.id+'/'+ride.visits+'/'+spoken;
+    }else if(!nav){routeEl.hidden=true;routeEl.textContent='';}
+    else{
+      const place=PLACES.find(q=>q.id===nav.id);
+      const navName=place?(typeof place.name==='string'?place.name:(place.name[LANG]||place.name.en||place.id)):(this.walkMenuTargets?.get(nav.id)?.name||nav.name);
+      routeEl.hidden=false;
+      let instruction;
+      if(nav.planning)instruction=T('walk_planning');
+      else if(!nav.reachable)instruction=T(SofiaWalk.avoidCrossings?'walk_avoid_none':'walk_route_unavailable');
+      else if(nav.arrived)instruction=T('walk_route_arrived');
+      else if(p.blocked&&wait)instruction=wait;
+      else{
+        const turn=Math.atan2(Math.sin(nav.bearing-p.heading),Math.cos(nav.bearing-p.heading));
+        const metres=d=>Math.max(1,Math.round(WorldScale.toMetres(d)));
+        const cue=angle=>T(Math.abs(angle)>2.7?'walk_route_back':angle<0?'walk_route_left':'walk_route_right');
+        const next=nav.maneuver;
+        instruction=Math.abs(turn)>=.38?cue(turn):next&&metres(next.distance)<=100?
+          T('walk_route_in',{n:metres(next.distance),turn:cue(next.angle)}):T('walk_route_straight');
+        instruction+=' · '+metres(nav.remaining)+' m';
+      }
+      const message=navName+' · '+instruction;
+      if(routeEl.textContent!==message)routeEl.textContent=message;
+      if(!reason){
+        spoken=message;
+        // Speak a turn change once. A degree or metre update is visual only.
+        token=nav.id+' · '+instruction.replace(/[0-9]+/g,'');
+      }
+    }
+    const last=this.walkAnnouncement,now=performance.now();
+    const map=$('#walk-map');
+    if(map){
+      const show=this.walkMap&&!room&&!ride&&!document.hidden;
+      if(show&&(map.hidden||now>=(this.walkMapAt||0))){
+        WalkMap.paint(map,p,SofiaWalk.mapPath(5),this.g,this.walkMenuTargets,Sofia3D.nearbyOuterStreets,LANG==='bg'?'С':'N');
+        this.walkMapAt=now+150;
+      }
+      map.hidden=!show;
+    }
+    if(!this.modals&&!document.hidden&&(!last||token!==last.token&&now-last.at>=1600)){
+      this.walkAnnouncement={token,at:now};
+      $('#walk-announcement').textContent=spoken;
+    }
     $('#walk-view-steps').textContent=T(Steps.on?'walk_steps_off':'walk_steps_on');
     $('#walk-view-compass').setAttribute('aria-pressed',String(p.follow));
+    $('#walk-view-sensitivity').textContent=T('walk_sensitivity')+' '+Math.round(p.sensitivity*100)+'%';
+    const motion=$('#walk-view-motion');motion.textContent=T(p.reducedMotion?'walk_motion_on':'walk_motion_off');motion.setAttribute('aria-label',T('walk_motion_label'));motion.setAttribute('aria-pressed',String(p.reducedMotion));
   },
 
   openMusicCredits() {
@@ -1345,13 +2414,17 @@ const UI = {
     this.renderCats();
     this.renderCards();
     this.refreshHUD();
+    const cityChip = $('#city-chip');
+    cityChip.setAttribute('aria-label', T('citizen_activity_open'));
+    cityChip.title = T('citizen_activity_open');
     $('#btn-sound').innerHTML = this.g.soundOn ? I.sound : I.mute;
     if (this.sheetB) this.renderSheet(this.sheetB);
     $('#btn-first-person').title=T('first_person');$('#btn-first-person').setAttribute('aria-label',T('first_person'));
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
     $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
     $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
-    $('#walk-view-exit').textContent=T('walk_exit');$('#walk-view-hint').textContent=T('walk_hint');
+    $('#walk-view-motion').setAttribute('aria-label',T('walk_motion_label'));
+    $('#walk-view-exit').textContent=T('walk_exit');$('#walk-view-hint').textContent=T(window.matchMedia?.('(pointer:fine)').matches?'walk_keyboard_hint':'walk_hint');
     if(Sofia3D.firstPerson)this.refreshFirstPerson();
   },
 

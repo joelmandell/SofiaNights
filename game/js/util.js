@@ -9,11 +9,31 @@ const GRID = 96;
 // Centralise existing dimensions without migrating saves or changing road masks.
 const WorldScale = Object.freeze({
   metresPerTile:25, eyeHeight:.208, strideMetres:.75, walkingRadius:.075,
-  manualWalkMetresPerSecond:1.6, stepWalkMetresPerSecond:2.2,
+  // Manual virtual movement should respond promptly on touch screens; this is
+  // presentation locomotion and does not change the real step reward ledger.
+  // First-person art is deliberately much larger than geographic scale. A
+  // faster presentation pace makes the held arrows visibly move on phones;
+  // neither value is used by the real step reward ledger.
+  manualWalkMetresPerSecond:16, manualTapMetres:4,
+  manualTapWalkMetresPerSecond:16, stepWalkMetresPerSecond:3.6,
   pedestrianMeshScale:.245,
-  vehicleHeightFactors:Object.freeze({sedan:1.1,hatch:1.08,taxi:1.1,police:1.1,van:1.20,semi:1.35,bus:1.85,trolleybus:1.85,tram:1}),
+  // The foot-center travel across each planted half-cycle averages .5336
+  // normalized model units for the regular stride. Six coats use a shorter 16° swing.
+  // Advancing the root by twice that span per full animation cycle keeps the
+  // foot planted in world space while the gait phase advances by distance.
+  pedestrianGaitCycleModelUnits:1.0672,
+  coatGaitCycleModelUnits:.7435,
+  shortStride(id){return /^ped-winter-(02|05|06|08|10|12)$/.test(id);},
+  vehicleHeightFactors:Object.freeze({sedan:.75,hatch:.76,taxi:.80,police:.80,van:.96,semi:.91,bus:1.13,trolleybus:1.55,tram:1}),
   toTiles(m){return m/this.metresPerTile;},
   toMetres(t){return t*this.metresPerTile;},
+  pedestrianGaitCycleTiles(height=1,short=false){
+    const h=Number.isFinite(height)?Math.max(.5,Math.min(1.5,height)):1;
+    return (short?this.coatGaitCycleModelUnits:this.pedestrianGaitCycleModelUnits)*this.pedestrianMeshScale*.96*h;
+  },
+  pedestrianWalkPhase(distanceTiles,height=1,short=false){
+    return Number.isFinite(distanceTiles)?distanceTiles*Math.PI*2/this.pedestrianGaitCycleTiles(height,short):0;
+  },
   vehicleHeightFactor(kind){return this.vehicleHeightFactors[kind]||this.vehicleHeightFactors.sedan;}
 });
 
@@ -33,7 +53,7 @@ const SofiaPerf=(()=>{
       }
     };
   }
-  const modes=new Map();
+  const modes=new Map(),trafficStep=series();
   function get(mode){
     if(!modes.has(mode))modes.set(mode,{interval:series(),cpu:series(),last:null,frames:0,details:{}});
     return modes.get(mode);
@@ -44,7 +64,7 @@ const SofiaPerf=(()=>{
     m.last=at;m.cpu.add(cpu);m.frames++;m.details=details;
   }
   function pause(mode){get(mode).last=null;}
-  function reset(){modes.clear();}
+  function reset(){modes.clear();trafficStep.clear();}
   function report(){
     const out={};
     for(const [k,v] of modes){
@@ -52,9 +72,9 @@ const SofiaPerf=(()=>{
       out[k]={frames:v.frames,intervalMs:interval,cpuMs:cpu,fps:interval.mean>0?Math.round(1000/interval.mean*10)/10:null,...v.details};
     }
     const mem=typeof performance!=='undefined'&&performance.memory;
-    return {modes:out,heapBytes:mem&&Number.isFinite(mem.usedJSHeapSize)?mem.usedJSHeapSize:null};
+    return {modes:out,trafficStepMs:trafficStep.summary(),heapBytes:mem&&Number.isFinite(mem.usedJSHeapSize)?mem.usedJSHeapSize:null};
   }
-  return {record,pause,reset,report,series};
+  return {record,pause,reset,report,series,recordTrafficStep:trafficStep.add};
 })();
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;

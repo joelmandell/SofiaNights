@@ -114,7 +114,7 @@ const SofiaGltf = (() => {
       if(!Array.isArray(sk.joints)||sk.joints.length<1||sk.joints.length>32||ibm.n!==16||ibm.data.length!==sk.joints.length*16)throw new Error('invalid skin');
       const seen=new Set();
       for(const n of sk.joints){if(!Number.isSafeInteger(n)||n<0||n>=doc.nodes.length||seen.has(n))throw new Error('invalid skin joint');seen.add(n);}
-      if(!out.joints||!out.weights||out.tris>3000||out.idx)throw new Error('unsupported skin geometry');
+      if(!out.joints||!out.weights||out.tris>16500||out.count>49500)throw new Error('unsupported skin geometry');
       if(!(ibm.data instanceof Float32Array)||!ibm.data.every(Number.isFinite))throw Error('invalid inverse bind matrices');
       for(const j of out.joints.data)if(j>=sk.joints.length)throw Error('joint index outside skin');
       for(let i=0;i<ibm.data.length;i+=16){
@@ -206,7 +206,10 @@ const SofiaGltf = (() => {
           if (!r.ok) throw new Error('glb ' + r.status + ' ' + url);
           return r.arrayBuffer();
         }))
-        .then(parse)
+        .then(body=>{
+          const model=parse(body);
+          return typeof SofiaVerifiedWheelRanges==='undefined'?model:SofiaVerifiedWheelRanges.attach(body,model,url);
+        })
         .catch(e => {
           console.warn('landmark model unavailable', url, e && e.message);
           cache.delete(url);

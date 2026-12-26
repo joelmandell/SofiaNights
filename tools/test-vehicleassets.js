@@ -38,4 +38,48 @@ assert(V.selectImports([transit],4,false).has(transit));
 const reversed=fleet.slice().reverse();
 assert.deepEqual([...V.selectImports(reversed,4.5,false)], [...selected]);
 
+// The two furthest coaches trade places on either side of the budget
+// cutoff. Snapshot objects are fresh every frame, but actor IDs persist.
+for(const kind of ['tram','bus','trolleybus']){
+ const previous=new Set();
+ const zoomFrame=zoom=>{
+  const coach={kind,actor:{id:kind+'-zoom'},distance:3};
+  const chosen=V.selectImports([coach],zoom,false,previous);
+  previous.clear();
+  if(chosen.has(coach))previous.add(coach.actor.id);
+  return chosen.has(coach);
+ };
+ assert(!zoomFrame(24.1));
+ assert(zoomFrame(24));
+ for(let i=0;i<30;i++)assert(zoomFrame(i%2?23.95:24.05),kind+' model toggled during pinch');
+ assert(!zoomFrame(25.1));
+ assert(!zoomFrame(24.1));
+ assert(!zoomFrame(NaN));
+ function frame(distance,other=4){
+  const rows=Array.from({length:9},(_,i)=>({kind,actor:{id:kind+i},distance:i<7?i*.4:i===7?distance:other}));
+  const chosen=V.selectImports(rows,6,false,previous);
+  previous.clear();
+  for(const q of chosen)previous.add(q.actor.id);
+  assert.equal(chosen.size,distance===9?7:8);
+  return chosen.has(rows[7]);
+ }
+ assert(frame(3.99));
+ for(let i=0;i<30;i++)assert(frame(i%2?3.98:4.02),kind+' model toggled at budget cutoff');
+ assert(!frame(5),'closer challenger could not replace '+kind);
+ previous.clear();
+ assert(frame(7.99,10));
+ assert(frame(8.02,10),kind+' model toggled at range cutoff');
+ assert(!frame(9,10),kind+' model remained outside detail range');
+}
+
+// Inspect the actual 3D indicator geometry: a right turn illuminates only
+// the positive lateral side, a left turn only the negative side.
+const renderer=fs.readFileSync(path.join(root,'render3d.js'),'utf8');
+const signalBody=renderer.slice(renderer.indexOf('  function vehicleSignals('),renderer.indexOf('\n  const DECAL',renderer.indexOf('  function vehicleSignals(')));
+const lamps=new Function(`let boxes=[]; const rgb=x=>x; const carBox=(F,u0,u1,v0,v1,y0,y1,color,em)=>boxes.push({v0,v1,color}); ${signalBody} return turn=>{boxes=[];vehicleSignals({},1,1,1,{turn,blink:1},false);return boxes;};`)();
+const right=lamps(1),left=lamps(-1);
+assert.equal(right.length,3);assert.equal(left.length,3);
+assert(right.every(q=>q.v0>0&&q.v1>0),'right indicator illuminates the wrong side');
+assert(left.every(q=>q.v0<0&&q.v1<0),'left indicator illuminates the wrong side');
+assert.equal(lamps(0).length,0,'straight movement illuminates an indicator');
 console.log('Vehicle profile and residential GLB export contracts passed: 26 road vehicle profiles + 14 transit profiles, 72 round trips');

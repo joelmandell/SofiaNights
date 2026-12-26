@@ -1,0 +1,29 @@
+'use strict';
+const {prefix,code}=require('./traffic-fixture-harness');
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.sourceWayId===String(id)&&e.direction==='forward');
+const e=find(280653328),prev=find(280653317),exit=find(19790670);
+assert(e.b.signal&&prev.b===e.b&&exit.a===e.b);
+assert.equal(e.lanes,4);
+const kinds=['semi','van','police','taxi','sedan','hatch'];
+const waiting=[];
+for(const next of e.b.out)for(let lane=0;lane<e.lanes;lane++)for(const kind of kinds){
+ const body=VehicleGeometry.size(kind).l;
+ const s=e.len-g.entryStopLine(e,next,body);
+ assert(s>body,'rear blocks upstream link');
+ const p=Drivers.place({kind,e,next,s,lane,off:g.laneOffset(e,lane,kind).off});
+ assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+ waiting.push([kind,p]);
+}
+for(const kind of kinds)for(let lane=0;lane<prev.lanes;lane++){
+ const off=g.laneOffset(exit,lane,kind).off,prevOff=g.laneOffset(prev,lane,kind).off;
+ for(let i=-65;i<=63;i++){
+  const s=i/100;
+  const p=Drivers.place(s<0?{kind,e:prev,next:exit,s:prev.len+s,lane,off:prevOff}:
+    {kind,e:exit,s,lane,off,prev,prevOff});
+  for(const [k,q] of waiting)
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.01),kind+' against '+k+' in lane '+lane+' at '+s);
+ }
+}
+`)(require('node:assert/strict'));

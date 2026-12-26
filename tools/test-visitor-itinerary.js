@@ -1,0 +1,23 @@
+'use strict';
+const {prefix,code}=require('./citizen-fixture-harness');
+new Function('assert',prefix+code+`
+const noon=day=>(day+.5-.665)*Citizens.DAY_SECONDS;
+const museum={type:'museum',state:'idle',x:10,y:12,w:2,h:2};
+const bakery={type:'bakery',state:'idle',x:20,y:10,w:1,h:1};
+const g={t:noon(1),buildings:[bakery,museum],weather:'clear'};
+const pair=[Citizens.visitorTrip(51,1,1,51,-1),Citizens.visitorTrip(62,2,2,51,1)];
+const tour=v=>Citizens.nextVisit(g,v,[museum],[bakery]);
+assert.deepEqual(tour(pair[0]),tour(pair[1]));
+assert.notEqual(pair[0].id,pair[1].id);
+assert.notDeepEqual(pair[0].origin,pair[1].origin);
+const visitor=Citizens.visitorTrip(19,3,7);
+const step=()=>Citizens.nextVisit(g,visitor,[museum],[bakery]);
+assert.deepEqual([step().leg,step().leg].sort(),['food','photo']);
+assert.deepEqual(step(),{leg:'return',point:{x:3,y:7}});
+assert.equal(step(),null);
+g.weather='storm';g.t=noon(2);
+assert.equal(step().building,bakery);
+assert.equal(step().leg,'return');
+g.buildings=[];g.t=noon(3);
+assert.equal(step().leg,'return');
+`)(require('node:assert/strict'));

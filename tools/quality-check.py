@@ -141,11 +141,11 @@ async def main():
             check(f"{name} frame is not crushed", m["crushed"] <= .12, round(m["crushed"], 3))
 
         # ---- snow lies on the city, and the roads keep their colour ----
-        await page.evaluate("() => { __sn.game.t = 12 * 60; __sn.game.weather = 'clear'; __sn.renderer.snow = 0; }")
+        await page.evaluate("() => { __sn.game.t = 12 * 60; __sn.game.weather = 'clear'; __sn.game.environment.snow = 0; }")
         await page.wait_for_timeout(900)
         dry = OUT / "quality-snow-off.png"
         await page.screenshot(path=str(dry))
-        await page.evaluate("() => { __sn.renderer.snow = 1; }")
+        await page.evaluate("() => { __sn.game.environment.snow = 1; }")
         await page.wait_for_timeout(900)
         snowy = OUT / "quality-snow-on.png"
         await page.screenshot(path=str(snowy))
@@ -184,7 +184,7 @@ async def main():
                   f"road {dry_road:.0f}->{snow_road:.0f}, grass {snow_grass:.0f}")
         else:
             check("roads shed snow", False, "no road tile on screen")
-        await page.evaluate("() => { __sn.renderer.snow = 0; }")
+        await page.evaluate("() => { __sn.game.environment.snow = 0; }")
         await page.wait_for_timeout(500)
 
         # ---- rain wets the streets: darker than dry, brighter than night ----

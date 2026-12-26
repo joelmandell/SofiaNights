@@ -4,253 +4,253 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "ped-summer-01",
       "file": "ped-summer-01.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-02",
       "file": "ped-summer-02.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-03",
       "file": "ped-summer-03.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-04",
       "file": "ped-summer-04.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-winter-01",
       "file": "ped-winter-01.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-02",
       "file": "ped-winter-02.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
-      "license": "CC0-1.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0",
       "season": "winter"
     },
     {
       "id": "ped-summer-05",
       "file": "ped-summer-05.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-06",
       "file": "ped-summer-06.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-07",
       "file": "ped-summer-07.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-08",
       "file": "ped-summer-08.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-09",
       "file": "ped-summer-09.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-10",
       "file": "ped-summer-10.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-11",
       "file": "ped-summer-11.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-12",
       "file": "ped-summer-12.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-13",
       "file": "ped-summer-13.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-14",
       "file": "ped-summer-14.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-15",
       "file": "ped-summer-15.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-16",
       "file": "ped-summer-16.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-17",
       "file": "ped-summer-17.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-18",
       "file": "ped-summer-18.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-19",
       "file": "ped-summer-19.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-20",
       "file": "ped-summer-20.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-21",
       "file": "ped-summer-21.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-22",
       "file": "ped-summer-22.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-23",
       "file": "ped-summer-23.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-summer-24",
       "file": "ped-summer-24.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0",
       "license": "CC0-1.0",
       "season": "summer"
     },
     {
       "id": "ped-winter-03",
       "file": "ped-winter-03.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-04",
       "file": "ped-winter-04.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-05",
       "file": "ped-winter-05.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
-      "license": "CC0-1.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-06",
       "file": "ped-winter-06.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
-      "license": "CC0-1.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-07",
       "file": "ped-winter-07.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-08",
       "file": "ped-winter-08.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
-      "license": "CC0-1.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-09",
       "file": "ped-winter-09.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-10",
       "file": "ped-winter-10.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
-      "license": "CC0-1.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-11",
       "file": "ped-winter-11.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_male_double-breasted_suit by Margaret Toigo, https://www.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0)",
       "license": "CC0-1.0",
       "season": "winter"
     },
     {
       "id": "ped-winter-12",
       "file": "ped-winter-12.glb",
-      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender 4.5.17 LTS",
-      "license": "CC0-1.0",
+      "source": "MakeHuman MPFB2 2.0.18 + MakeHuman system assets CC0; Blender and meshoptimizer gltfpack 1.3.0; outfit toigo_female_double-breasted_suit by Margaret Toigo, https://static.makehumancommunity.org/assets/assetpacks/suits01.html (CC0-1.0); punkduck_winter_coat by punkduck, https://static.makehumancommunity.org/assets/assetpacks/dress03.html (CC-BY-3.0)",
+      "license": "CC0-1.0; CC-BY-3.0",
       "season": "winter"
     }
   ],
@@ -258,7 +258,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-classic-saloon",
       "file": "car-classic-saloon.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "sedan",
       "profile": "classic-saloon"
@@ -266,7 +266,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-executive-saloon",
       "file": "car-executive-saloon.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "sedan",
       "profile": "executive-saloon"
@@ -274,7 +274,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-compact-saloon",
       "file": "car-compact-saloon.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "sedan",
       "profile": "compact-saloon"
@@ -282,7 +282,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-estate",
       "file": "car-estate.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "sedan",
       "profile": "estate"
@@ -290,7 +290,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-sport-coupe",
       "file": "car-sport-coupe.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "sedan",
       "profile": "sport-coupe"
@@ -298,7 +298,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-liftback",
       "file": "car-liftback.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "sedan",
       "profile": "liftback"
@@ -306,7 +306,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-city-hatch",
       "file": "car-city-hatch.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "hatch",
       "profile": "city-hatch"
@@ -314,7 +314,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-compact-three-door",
       "file": "car-compact-three-door.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "hatch",
       "profile": "compact-three-door"
@@ -322,7 +322,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-five-door",
       "file": "car-five-door.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "hatch",
       "profile": "five-door"
@@ -330,7 +330,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-crossover",
       "file": "car-crossover.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "hatch",
       "profile": "crossover"
@@ -338,7 +338,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-mini-mpv",
       "file": "car-mini-mpv.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "hatch",
       "profile": "mini-mpv"
@@ -346,7 +346,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-sport-hatch",
       "file": "car-sport-hatch.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "hatch",
       "profile": "sport-hatch"
@@ -354,7 +354,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-city-taxi",
       "file": "car-city-taxi.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "taxi",
       "profile": "city-taxi"
@@ -362,7 +362,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-estate-taxi",
       "file": "car-estate-taxi.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "taxi",
       "profile": "estate-taxi"
@@ -370,7 +370,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-patrol-saloon",
       "file": "car-patrol-saloon.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "police",
       "profile": "patrol-saloon"
@@ -378,7 +378,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-patrol-estate",
       "file": "car-patrol-estate.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "police",
       "profile": "patrol-estate"
@@ -386,7 +386,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-delivery-van",
       "file": "car-delivery-van.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "van",
       "profile": "delivery-van"
@@ -394,7 +394,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-minibus",
       "file": "car-minibus.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "van",
       "profile": "minibus"
@@ -402,7 +402,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-high-roof-van",
       "file": "car-high-roof-van.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "van",
       "profile": "high-roof-van"
@@ -410,7 +410,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-compact-van",
       "file": "car-compact-van.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "van",
       "profile": "compact-van"
@@ -418,7 +418,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-service-van",
       "file": "car-service-van.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "van",
       "profile": "service-van"
@@ -426,7 +426,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-crew-van",
       "file": "car-crew-van.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "van",
       "profile": "crew-van"
@@ -434,7 +434,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-box-truck",
       "file": "car-box-truck.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "semi",
       "profile": "box-truck"
@@ -442,7 +442,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-regional-truck",
       "file": "car-regional-truck.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "semi",
       "profile": "regional-truck"
@@ -450,7 +450,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-high-cab-truck",
       "file": "car-high-cab-truck.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "semi",
       "profile": "high-cab-truck"
@@ -458,7 +458,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "car-compact-cab-truck",
       "file": "car-compact-cab-truck.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "semi",
       "profile": "compact-cab-truck"
@@ -466,7 +466,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-city-bus",
       "file": "bus-city-bus.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "bus",
       "profile": "city-bus"
@@ -474,7 +474,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-midibus",
       "file": "bus-midibus.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "bus",
       "profile": "midibus"
@@ -482,7 +482,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-low-floor-rigid",
       "file": "bus-low-floor-rigid.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "bus",
       "profile": "low-floor-rigid"
@@ -490,7 +490,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-suburban-body",
       "file": "bus-suburban-body.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "bus",
       "profile": "suburban-body"
@@ -498,7 +498,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-articulated-inspired",
       "file": "bus-articulated-inspired.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "bus",
       "profile": "articulated-inspired"
@@ -506,7 +506,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-city-trolley",
       "file": "bus-city-trolley.glb",
-      "source": "SofiaNights original Blender vehicle builder; trolley collector geometry regenerated with Blender 5.2.2 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "trolleybus",
       "profile": "city-trolley"
@@ -514,7 +514,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-modern-trolley",
       "file": "bus-modern-trolley.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "trolleybus",
       "profile": "modern-trolley"
@@ -522,7 +522,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "bus-articulated-trolley",
       "file": "bus-articulated-trolley.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "trolleybus",
       "profile": "articulated-trolley"
@@ -530,7 +530,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "tram-city-tram",
       "file": "tram-city-tram.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "tram",
       "profile": "city-tram"
@@ -538,7 +538,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "tram-older-bogie",
       "file": "tram-older-bogie.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "tram",
       "profile": "older-bogie"
@@ -546,7 +546,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "tram-modern-low-floor",
       "file": "tram-modern-low-floor.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "tram",
       "profile": "modern-low-floor"
@@ -554,7 +554,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "tram-multi-section-a",
       "file": "tram-multi-section-a.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "tram",
       "profile": "multi-section-a"
@@ -562,7 +562,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "tram-multi-section-b",
       "file": "tram-multi-section-b.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "tram",
       "profile": "multi-section-b"
@@ -570,7 +570,7 @@ const SofiaActorManifest = Object.freeze({
     {
       "id": "tram-contemporary-body",
       "file": "tram-contemporary-body.glb",
-      "source": "SofiaNights original Blender vehicle builder; Blender 4.5.17 LTS",
+      "source": "SofiaNights original Blender vehicle builder v2; Blender 5.2.2",
       "license": "MIT",
       "kind": "tram",
       "profile": "contemporary-body"

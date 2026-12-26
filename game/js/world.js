@@ -4,10 +4,87 @@
    ============================================================ */
 
 const SAVE_KEY = 'sofianights.save.v1';
+const CITIZEN_BACKUP_KEY = SAVE_KEY+'.pre-citizens-v1';
+// Occupancy uses signed Int32 entries and 0 means unoccupied. Leave room
+// for repairs and new construction even when a save has a corrupt high ID.
+const MAX_SAVED_BUILDING_ID = 0x7fffffff - GRID*GRID*2;
+function restoreBuildingIds(buildings, nextId) {
+  const valid=id=>Number.isInteger(id)&&id>0&&id<=MAX_SAVED_BUILDING_ID;
+  const used=new Set(),duplicates=new Set();
+  let next=valid(nextId)?nextId:1;
+  // Reserve every valid saved ID before repairing any earlier missing one.
+  const ids=buildings.map(b=>{
+    if(!valid(b.id))return null;
+    if(used.has(b.id)){duplicates.add(b.id);return null;}
+    used.add(b.id);
+    next=Math.max(next,b.id+1);
+    return b.id;
+  });
+  for(let i=0;i<ids.length;i++)if(ids[i]===null)ids[i]=next++;
+  return {ids,next,duplicates};
+}
+
+function preserveMigrationInput(key,raw){
+  try{
+    if(localStorage.getItem(key)==null)localStorage.setItem(key,raw);
+    return true;
+  }catch(e){console.warn('migration backup unavailable',e);return false;}
+}
 const TAX_SCALE = 2.2;
 const TURN_SEC = 20;          // game seconds that pass in one turn
 const RACE_TARGET = 700;     // prestige needed to win the race
 const COV_TYPES = ['water', 'health', 'culture', 'transport', 'safety', 'food'];
+const ENV_ATMOSPHERE_KEYS = ['cloud','rain','snowfall','fog','storm'];
+const ENV_ATMOSPHERE_TAU = { cloud:3.2, rain:2.2, snowfall:2.2, fog:2.2, storm:1.5 };
+// Reproducible offline profiles. Wind values are simulation presets in m/s,
+// replaced by a smoothed live observation when that observation is fresh.
+const ENV_WEATHER_TARGETS = {
+  clear:{snow:0,wet:0,cloud:.55,rain:0,snowfall:0,fog:0,storm:0,windMps:2},
+  cloud:{snow:0,wet:0,cloud:.72,rain:0,snowfall:0,fog:0,storm:0,windMps:3.5},
+  fog:{snow:0,wet:0,cloud:.18,rain:0,snowfall:0,fog:1,storm:0,windMps:1},
+  rain:{snow:0,wet:1,cloud:.88,rain:1,snowfall:0,fog:0,storm:0,windMps:7},
+  snow:{snow:1,wet:0,cloud:.8,rain:0,snowfall:1,fog:0,storm:0,windMps:4},
+  storm:{snow:0,wet:1,cloud:.95,rain:0,snowfall:0,fog:0,storm:1,windMps:18}
+};
+// Gameplay weights, not climatological observations. Match the four
+// foliage seasons. Only an explicit snow roll adds offline accumulation.
+const OFFLINE_WEATHER_WEIGHTS = [
+  {clear:43,cloud:28,rain:21,fog:5,storm:3},         // spring
+  {clear:66,cloud:18,rain:10,fog:1,storm:5},         // summer
+  {clear:36,cloud:31,rain:20,fog:11,storm:2},        // autumn
+  {clear:26,cloud:32,rain:9,fog:10,snow:23}          // winter
+];
+function offlineWeatherAt(seed,turn,season){
+  let bits=seed+Math.imul(Math.floor(turn/3),0x9e3779b9);
+  bits=Math.imul(bits^(bits>>>16),0x7feb352d);
+  bits=Math.imul(bits^(bits>>>15),0x846ca68b);
+  let roll=((bits^(bits>>>16))>>>0)*100/4294967296;
+  for(const [kind,weight] of Object.entries(OFFLINE_WEATHER_WEIGHTS[season]||OFFLINE_WEATHER_WEIGHTS[0])){
+    roll-=weight;
+    if(roll<0)return kind;
+  }
+  return 'clear';
+}
+// Game climate, not a local forecast. Use the same calendar as dayTime()
+// and season(). The daily maximum is in the afternoon and the warmest
+// part of the year is in the middle of summer. Snow still needs a snow roll.
+function simulatedTemperature(t,kind){
+  if(kind==='snow')return -2;
+  const seconds=Number.isFinite(t)?t:0;
+  const summer=Math.cos((seconds/1200-1.5)*Math.PI*.5);
+  const afternoon=Math.cos((seconds/420+.665-.625)*2*Math.PI);
+  const base=11+12*summer;
+  if(kind==='clear')return base+6*afternoon;
+  if(kind==='fog')return base+2*afternoon-3;
+  return base+3.5*afternoon-(kind==='rain'||kind==='storm'?3:1);
+}
+const LIVE_WEATHER_KINDS=new Set(Object.keys(ENV_WEATHER_TARGETS));
+function validGameWeatherRecord(w,now=Date.now()){
+  return !!(w&&LIVE_WEATHER_KINDS.has(w.kind)&&Number.isFinite(w.temp)&&w.temp>=-100&&w.temp<=70&&
+    Number.isFinite(w.feels)&&w.feels>=-100&&w.feels<=70&&typeof w.isDay==='boolean'&&
+    Number.isFinite(w.wind)&&w.wind>=0&&w.wind<=250&&Number.isSafeInteger(w.at)&&w.at>=0&&w.at<=now&&
+    (w.receivedAt==null||(Number.isSafeInteger(w.receivedAt)&&w.receivedAt>=w.at&&w.receivedAt<=now)));
+}
 
 /* Which OSM ways become the streets the player builds along: the real
    arteries, the pedestrian streets, and the residential streets long enough
@@ -37,6 +114,14 @@ class Game {
   constructor() { this.reset(); }
 
   reset() {
+    this._saveProtected=false;
+    this._lastSaveFailed=false;
+    this._pendingBackups=[];
+    this.unresolvedPlacementIds=[];
+    this.roadRevision = (this.roadRevision || 0) + 1;
+    this.citizenRevision=(this.citizenRevision||0)+1;this.citizenLocks=new Map();this._citizenLockSignature='';this.citizenLockRevision=(this.citizenLockRevision||0)+1;
+    if(typeof Citizens!=='undefined')Citizens.resetTies(this);
+    this.citizenRecords=[];this._citizenOpaqueSet=false;this._citizenOpaque=null;this._citizenLastValid=null;
     this.occ = new Int32Array(GRID * GRID);
     this.road = new Uint8Array(GRID * GRID);
     this.blocked = new Uint8Array(GRID * GRID);
@@ -45,6 +130,8 @@ class Game {
     this.buildings = [];
     this.nextId = 1;
     this.res = { coins: 3000, mats: 240, food: 120, rose: 0 };
+    this.materialGiftAt = Date.now();
+    this.homeDay=null;
     this.pop = 0;
     this.happiness = 62;
     this.level = 1;
@@ -54,7 +141,16 @@ class Game {
     this.questIndex = 0;
     this.t = 0;
     this.weather = 'clear';
+    // Surface accumulation is world simulation state, shared by every view
+    // and persisted with the offline city. Values are normalized [0, 1].
+    this.environment = {
+      snow: 0, wet: 0, revision: 0, temperatureC: null,
+      windMps: 2,
+      atmosphere: { cloud: .55, rain: 0, snowfall: 0, fog: 0, storm: 0 }
+    };
     this.weatherUntil = 90;
+    this.weatherSeed = Date.now() >>> 0;
+    this.followSofiaWeather = true;
     this.liveWeather = null;   // {kind, temp, isDay, at} from SofiaWeather
     this.eventTimer = 55;
     this.eventHappy = 0;
@@ -189,17 +285,12 @@ class Game {
 
   /* ---------------- terrain ---------------- */
   generate() {
-    const r = rng(77123);
     for (let y = 0; y < GRID; y++) {
       for (let x = 0; x < GRID; x++) {
         const i = y * GRID + x;
         // river Vladaya-ish, curving down the east side
         const rx = 68 + Math.sin(y * 0.085) * 5 + Math.sin(y * 0.03) * 2;
-        let water = Math.abs(x - rx) < 1.6;
-        // Pancharevo lake in the south-west
-        const dx = x - 22, dy = y - 79;
-        if (dx * dx + dy * dy < 82) water = true;
-        if (water) { this.blocked[i] = 1; continue; }
+        if (Math.abs(x - rx) < 1.6) this.blocked[i] = 1;
       }
     }
   }
@@ -214,9 +305,11 @@ class Game {
     const isRoad = k => this.realRoad[k] || this.track[k];
     const put = (x, y, h) => {
       const k = this.idx(x, y);
-      if (used.has(k) || isRoad(k) || this.blocked[k]) return;
+      if (used.has(k) || isRoad(k) || this.blocked[k] || StreetGeometry.stationTile(x,y)) return;
       used.add(k);
-      const kind = h > .93 ? 'chestnut' : h > .52 ? 'tree' : 'bush';
+      // Include evergreens on the existing tree plots. The seed belongs to
+      // the site, so season changes never swap families or move a trunk.
+      const kind = h > .93 ? 'chestnut' : h > .82 ? 'pine' : h > .52 ? 'tree' : 'bush';
       this.props.push({ x, y, kind, s: .55 + h * .5, seed: h });
     };
     /* street trees: one every twenty-third street tile, on a free verge */
@@ -402,7 +495,7 @@ class Game {
         if (!anywhere && !this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
         if (this.track[k]) return 'tram';
-        if (this.road[k]) return 'road';
+        if (this.road[k] || StreetGeometry.stationTile(i,j)) return 'road';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         if (this.occ[k]) return 'occupied';
       }
@@ -431,6 +524,7 @@ class Game {
     };
     for (let j = y; j < y + b.h; j++) for (let i = x; i < x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
     this.buildings.push(b);
+    this.citizenRevision++;
     if (d.cat === 'landmark') this.landmarksPlaced++;
     this.removeProps(x, y, b.w, b.h);
     if (!free) this.addXP(d.xp || 5);
@@ -448,7 +542,7 @@ class Game {
       for (let i = x; i < x + w; i++) {
         const k = this.idx(i, j);
         if (!anywhere && !this.unlocked(i, j)) return false;
-        if (this.blocked[k] || this.track[k] || this.road[k] || this.occ[k]) return false;
+        if (this.blocked[k] || this.track[k] || this.road[k] || this.occ[k] || StreetGeometry.stationTile(i,j)) return false;
         if (this.rival && this.rival.has(i, j)) return false;
       }
     }
@@ -502,11 +596,9 @@ class Game {
     }
   }
 
-  /* a save from before the real streets may have its city on the old cross.
-     Lift every building that now stands on a street, or on the water, and set
-     it on the nearest free plot; drop only what cannot be placed at all. */
+  /* A save from before the real streets may have its city on the old cross.
+     Retain the original building if there is no replacement plot. */
   migratePlacement() {
-    const keep = [];
     for (const b of this.buildings) {
       for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) {
         if (i >= 0 && j >= 0 && i < GRID && j < GRID && this.occ[this.idx(i, j)] === b.id) {
@@ -515,17 +607,13 @@ class Game {
       }
       if (this.spotFree(b.x, b.y, b.w, b.h, true)) {
         this.markOcc(b);
-        keep.push(b);
         continue;
       }
       const spot = this.findSpot(b.x, b.y, b.w, b.h, true);
-      if (!spot) continue;
-      b.x = spot.x;
-      b.y = spot.y;
+      if (spot) { b.x = spot.x; b.y = spot.y; }
+      else this.unresolvedPlacementIds.push(b.id);
       this.markOcc(b);
-      keep.push(b);
     }
-    this.buildings = keep;
     if (this.rival) this.rival.pruneRoads(this);
     this.props = this.props.filter(q => !this.road[this.idx(q.x, q.y)]);
     this.recomputeCoverage();
@@ -544,7 +632,10 @@ class Game {
         if(x>=0&&y>=0&&x<GRID&&y<GRID&&this.occ[this.idx(x,y)]===b.id)this.occ[this.idx(x,y)]=0;
       const anywhere=!this.unlocked(b.x,b.y);
       const q=this.findSpot(b.x,b.y,b.w,b.h,anywhere);
-      if(q&&Math.hypot(q.x-b.x,q.y-b.y)<=8){b.x=q.x;b.y=q.y;}
+      if(q&&Math.hypot(q.x-b.x,q.y-b.y)<=8){
+        b.x=q.x;b.y=q.y;
+        this.unresolvedPlacementIds=this.unresolvedPlacementIds.filter(id=>id!==b.id);
+      }else if(!this.unresolvedPlacementIds.includes(b.id))this.unresolvedPlacementIds.push(b.id);
       this.markOcc(b);
     }
     if(this.rival)this.rival.pruneRoads(this);
@@ -556,7 +647,7 @@ class Game {
     const k = this.idx(x, y);
     if (!this.unlocked(x, y)) return { ok: false, reason: 'locked' };
     if (this.rival && this.rival.has(x, y)) return { ok: false, reason: 'rival' };
-    if (this.blocked[k] || this.occ[k]) return { ok: false, reason: 'occupied' };
+    if (this.blocked[k] || this.occ[k] || StreetGeometry.stationTile(x,y)) return { ok: false, reason: 'occupied' };
     if (this.track[k]) return { ok: false, reason: 'tram' };
     const val = type === 'yellow' ? 2 : 1;
     if (this.road[k] === val) return { ok: false, reason: 'same' };
@@ -564,6 +655,7 @@ class Game {
     if (!free && !this.canAfford(cost)) return { ok: false, reason: 'cost' };
     if (!free) { this.pay(cost); this.addXP(1); }
     this.road[k] = val;
+    this.roadRevision++;
     this.removeProps(x, y, 1, 1);
     this.updateHappiness();
     return { ok: true };
@@ -581,7 +673,7 @@ class Game {
         if (!this.unlocked(i, j)) return 'locked';
         if (this.blocked[k]) return 'water';
         if (this.track[k]) return 'tram';
-        if (this.road[k]) return 'road';
+        if (this.road[k] || StreetGeometry.stationTile(i,j)) return 'road';
         if (this.rival && this.rival.has(i, j)) return 'rival';
         const o = this.occ[k];
         if (o && o !== b.id) return 'occupied';
@@ -593,7 +685,11 @@ class Game {
     const can = this.canMoveTo(b, x, y);
     if (can !== true) return { ok: false, reason: can };
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
+    const address=typeof Citizens!=='undefined'?Citizens.key(b):null;
     b.x = x; b.y = y;
+    if(address)Citizens.retarget(this,new Map([[address,b]]));
+    this.unresolvedPlacementIds=this.unresolvedPlacementIds.filter(id=>id!==b.id);
+    this.citizenRevision++;
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
     this.removeProps(x, y, b.w, b.h);
     this.recomputeCoverage();
@@ -607,6 +703,9 @@ class Game {
     this.res.coins += refund;
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
     this.buildings = this.buildings.filter(o => o.id !== b.id);
+    if(typeof Citizens!=='undefined')Citizens.retarget(this,new Map([[Citizens.key(b),null]]));
+    this.unresolvedPlacementIds=this.unresolvedPlacementIds.filter(id=>id!==b.id);
+    this.citizenRevision++;
     if (d.cat === 'landmark') this.landmarksPlaced = Math.max(0, this.landmarksPlaced - 1);
     this.recomputeCoverage();
     this.updateHappiness();
@@ -627,6 +726,7 @@ class Game {
     b.builtTurn = this.turn;
     b.buildEnd = this.turn + 1;
     b.state = 'build';
+    this.citizenRevision++;
     this.recomputeCoverage();
     this.updateHappiness();
     this.addXP(6);
@@ -763,12 +863,41 @@ class Game {
     return s;
   }
 
-  startProd(b) {
+  productionEndTurn(b) {
+    return this.turn + this.turnsFor(BUILDINGS[b.type].prod.time / this.prodSpeed(b));
+  }
+
+  productionSchedule() {
+    const rows = [];
+    for (const b of this.buildings) {
+      const prod = BUILDINGS[b.type]?.prod;
+      if (!prod || b.state === 'build') continue;
+      const amount = this.prodAmount(b);
+      rows.push({ id:b.id, type:b.type, x:b.x, y:b.y, state:b.state,
+        end:b.state === 'idle' ? this.productionEndTurn(b) : b.prodEnd,
+        resource:prod.res, amount, bonus:prod.res === 'rose' ? amount * 9 : 0 });
+    }
+    return rows.sort((a,b) => a.end - b.end || a.id - b.id);
+  }
+
+  startAllProduction() {
+    let count = 0;
+    for (const b of this.buildings) {
+      if (BUILDINGS[b.type]?.prod && this.startProd(b, true)) count++;
+    }
+    if (count) {
+      if (typeof SFX !== 'undefined') SFX.click();
+      this.save();
+    }
+    return count;
+  }
+
+  startProd(b, quiet = false) {
     const d = BUILDINGS[b.type];
     if (!d.prod || b.state !== 'idle') return false;
     b.state = 'prod';
-    b.prodEnd = this.turn + this.turnsFor(d.prod.time / this.prodSpeed(b));
-    if (typeof SFX !== 'undefined') SFX.click();
+    b.prodEnd = this.productionEndTurn(b);
+    if (!quiet && typeof SFX !== 'undefined') SFX.click();
     return true;
   }
 
@@ -923,6 +1052,7 @@ class Game {
       if (!d) continue;
       if (b.state === 'build' && this.turn >= b.buildEnd) {
         b.state = 'idle';
+        this.citizenRevision++;
         rep.built.push(b);
         if (typeof SFX !== 'undefined') SFX.ready();
       }
@@ -948,10 +1078,11 @@ class Game {
     if (this.res.food >= need) { this.res.food -= need; this.starving = false; }
     else { this.res.food = 0; this.starving = true; this.pop = Math.max(0, this.pop - this.pop * .02); }
 
-    if (this.turn % 3 === 0 && !this.liveFresh()) {
-      const r = Math.random();
-      this.weather = r < .55 ? 'clear' : r < .8 ? 'cloud' : r < .93 ? 'rain' : 'snow';
-      rep.weather = this.weather;
+    if (this.turn % 3 === 0) {
+      // Keep the offline schedule current even while following Sofia.
+      // Only announce a change when simulation controls the actual sky.
+      this.weather = offlineWeatherAt(this.weatherSeed,this.turn,this.season());
+      if(!this.liveFresh())rep.weather = this._simWeather;
     }
     if (this.turn % 4 === 0) {
       const e = EVENTS[(Math.random() * EVENTS.length) | 0];
@@ -979,7 +1110,101 @@ class Game {
   tick(dt) {
     this.t2 = (this.t2 || 0) + dt;
     this.vt = (this.vt || 0) + dt;
+    this.advanceEnvironment(dt);
+    this.updateMaterialGift(Date.now());
     if (this.t2 - this.lastSave > 15) { this.lastSave = this.t2; this.save(); }
+  }
+
+  advanceEnvironment(dt) {
+    const seconds = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
+    if (!seconds) return this.environment;
+    const env = this.environment || (this.environment = {
+      snow: 0, wet: 0, revision: 0, temperatureC: null, windMps: 2,
+      atmosphere: { cloud: .55, rain: 0, snowfall: 0, fog: 0, storm: 0 }
+    });
+    const liveWeather=this.liveFresh()?this.liveWeather:null;
+    const kind=liveWeather?.kind||this._simWeather;
+    const target=ENV_WEATHER_TARGETS[kind]||ENV_WEATHER_TARGETS.clear;
+    // A few centimetres cover exposed grass. Keep the visual fraction
+    // separate from the depth in metres and the atmospheric flake intensity.
+    const depth=liveWeather?.snowDepthM;
+    const hasDepth=Number.isFinite(depth)&&depth>=0&&depth<=10;
+    const snowTarget=hasDepth?Math.min(1,Math.sqrt(depth/.06)):target.snow;
+    const targetTemp=liveWeather?.temp??simulatedTemperature(this.t,kind);
+    const oldTemp=Number.isFinite(env.temperatureC)?env.temperatureC:null;
+    const temperatureC=oldTemp===null?targetTemp:oldTemp+(targetTemp-oldTemp)*(1-Math.exp(-seconds/12));
+    const meltTemp=oldTemp===null?temperatureC:(oldTemp+temperatureC)*.5;
+    const snowRate=snowTarget>=env.snow ? 1.4 : hasDepth ? .55 :
+      meltTemp > 0 ? .025 + meltTemp * .03 : .01;
+    const snow=env.snow+(snowTarget-env.snow)*(1-Math.exp(-snowRate*seconds));
+    // At positive temperatures route melt into slow-draining water.
+    // Integrate the decaying snow supply and drainage together, so fast
+    // and slow frames retain the same water at a steady temperature.
+    const drainRate=1/18,drain=Math.exp(-seconds*drainRate);
+    const deltaRate=snowRate-drainRate;
+    const supply=meltTemp>0 ? .85*Math.max(0,env.snow-snowTarget)*snowRate : 0;
+    const thaw=supply*drain*(Math.abs(deltaRate)<1e-8?seconds:-Math.expm1(-deltaRate*seconds)/deltaRate);
+    const oldMelt=Number.isFinite(env.meltwater)?env.meltwater:0;
+    const meltwater=Math.min(1,oldMelt*drain+thaw);
+    const wetTarget=Math.max(target.wet,meltwater);
+    const wet = env.wet + (wetTarget - env.wet) * (1 - Math.exp(-3.70805020110221 * seconds));
+    const current=env.atmosphere||(env.atmosphere={cloud:.55,rain:0,snowfall:0,fog:0,storm:0});
+    let atmosphereChanged=false;
+    for(const key of ENV_ATMOSPHERE_KEYS){
+      const before=Number.isFinite(current[key])?current[key]:(key==='cloud'?.55:0);
+      const value=before+(target[key]-before)*(1-Math.exp(-seconds/ENV_ATMOSPHERE_TAU[key]));
+      if(Math.abs(value-before)>1e-8)atmosphereChanged=true;
+      current[key]=Math.max(0,Math.min(1,value));
+    }
+    // Open-Meteo reports wind_speed_10m in km/h by default. Keep the shared
+    // environment in m/s and ease live samples and deterministic offline
+    // weather presets through the same bounded transition.
+    const liveWind=liveWeather?liveWeather.wind/3.6:target.windMps;
+    const hasWind=Number.isFinite(env.windMps)&&env.windMps>=0&&env.windMps<=70;
+    const oldWind=hasWind?env.windMps:2;
+    const windMps=oldWind+(liveWind-oldWind)*(1-Math.exp(-seconds/4.5));
+    // Meteorological bearings point upwind, clockwise from north.
+    // Tile axes point east and south. Ease across north by the short arc.
+    const bearing=liveWeather?.windFromDeg;
+    const desired=Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing%360:252;
+    const previous=Number.isFinite(env.windFromDeg)?env.windFromDeg:desired;
+    const turn=(desired-previous+540)%360-180;
+    const windFromDeg=(previous+turn*(1-Math.exp(-seconds/3))+360)%360;
+    const radians=windFromDeg*Math.PI/180;
+    const windEast=-Math.sin(radians),windSouth=Math.cos(radians);
+    // Integrate in the shared bounded clock, including while indoors.
+    const drift=.037*Math.min(24*seconds,liveWind*seconds+
+      (oldWind-liveWind)*4.5*(-Math.expm1(-seconds/4.5)));
+    const midBearing=(previous+turn*(1-Math.exp(-seconds/6)))*Math.PI/180;
+    env.driftX=(env.driftX||0)-drift*Math.sin(midBearing);
+    env.driftZ=(env.driftZ||0)+drift*Math.cos(midBearing);
+    env.windEast=windEast;env.windSouth=windSouth;
+    const tempChanged=temperatureC!==oldTemp&&(temperatureC===null||oldTemp===null||Math.abs(temperatureC-oldTemp)>1e-8);
+    const changed=!Number.isFinite(env.windFromDeg)||Math.abs(turn)>1e-6||Math.abs(oldMelt-meltwater)>1e-8||
+      Math.abs(snow-env.snow)>1e-8||Math.abs(wet-env.wet)>1e-8||tempChanged||
+      !hasWind||Math.abs(windMps-oldWind)>1e-8||atmosphereChanged;
+    if (changed) {
+      env.snow = Math.max(0, Math.min(1, snow));
+      env.wet = Math.max(0, Math.min(1, wet));
+      env.windMps=windMps;
+      env.windFromDeg=windFromDeg;
+      env.meltwater=meltwater;
+      env.temperatureC=temperatureC;
+      env.revision = Number.isSafeInteger(env.revision) && env.revision < Number.MAX_SAFE_INTEGER ? env.revision + 1 : 1;
+    }
+    return env;
+  }
+
+  updateMaterialGift(now) {
+    const interval=10*60*1000;
+    if(!Number.isFinite(now)||!Number.isFinite(this.materialGiftAt)||now<this.materialGiftAt){this.materialGiftAt=now;return 0;}
+    const count=Math.floor((now-this.materialGiftAt)/interval);
+    if(count<=0)return 0;
+    const amount=count*50;this.materialGiftAt+=count*interval;this.res.mats+=amount;
+    this.stats.giftMats=(this.stats.giftMats||0)+amount;
+    this.save();
+    if(typeof UI!=='undefined'&&UI.toast&&typeof T==='function')UI.toast(T('material_gift',{n:amount}),'good','sparkle');
+    return amount;
   }
 
   dayTime() { return ((this.t / 420) + .665) % 1; }
@@ -994,50 +1219,115 @@ class Game {
   }
   season() { return Math.floor(this.t / 1200) % 4; }
 
+  get weather() { return this.liveFresh() ? this.liveWeather.kind : (this._simWeather || 'clear'); }
+  set weather(kind) { this._simWeather = LIVE_WEATHER_KINDS.has(kind)?kind:'clear'; }
+
   liveFresh() {
-    return !!(this.liveWeather && Date.now() - this.liveWeather.at < 3 * 3600 * 1000);
+    const w=this.liveWeather, now=Date.now();
+    return !!(this.followSofiaWeather!==false&&validGameWeatherRecord(w,now)&&now-w.at<3*3600*1000);
   }
 
   setLiveWeather(rec) {
-    if (!rec || typeof rec.kind !== 'string') return;
+    if(!validGameWeatherRecord(rec))return false;
     this.liveWeather = {
       kind: rec.kind, temp: rec.temp, isDay: !!rec.isDay,
-      feels: rec.feels, wind: rec.wind, at: rec.at || Date.now()
+      feels: rec.feels, wind: rec.wind, at: rec.at === 0 ? 0 : (rec.at || Date.now())
     };
-    if (this.liveFresh()) this.weather = rec.kind;
+    if(Number.isSafeInteger(rec.receivedAt)&&rec.receivedAt>=rec.at&&rec.receivedAt<=Date.now())
+      this.liveWeather.receivedAt=rec.receivedAt;
+    if(rec.timezone==='Europe/Sofia'&&[7200,10800].includes(rec.utcOffsetSeconds)){
+      this.liveWeather.timezone=rec.timezone;
+      this.liveWeather.utcOffsetSeconds=rec.utcOffsetSeconds;
+    }
+    if(Number.isFinite(rec.windFromDeg)&&rec.windFromDeg>=0&&rec.windFromDeg<=360)
+      this.liveWeather.windFromDeg=rec.windFromDeg%360;
+    if(Number.isFinite(rec.snowDepthM)&&rec.snowDepthM>=0&&rec.snowDepthM<=10)
+      this.liveWeather.snowDepthM=rec.snowDepthM;
+    return true;
+
   }
 
   /* ---------------- persistence ---------------- */
+  // A migration backup can finish while the subsequent city write
+  // still fails. Report that failure until a complete save succeeds.
+  get lastSaveFailed() { return this._lastSaveFailed; }
   save() {
-    if (this.resetting) return;
+    if (this.resetting||this._saveProtected) return false;
     try {
+      // Quota/permission failures must not destroy the only copy of a city.
+      if(this._pendingBackups.length){
+        this._pendingBackups=this._pendingBackups.filter(({key,raw})=>!preserveMigrationInput(key,raw));
+        if(this._pendingBackups.length)return false;
+      }
       const data = {
         v: 2, res: this.res, pop: this.pop, level: this.level, xp: this.xp,
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
-        t: this.t, weather: this.weather, tutorial: this.tutorial, soundOn: this.soundOn,
+        t: this.t, weather: this.weather, simWeather: this._simWeather, weatherSeed: this.weatherSeed,
+        environment: {
+          snow: this.environment.snow, wet: this.environment.wet, revision: this.environment.revision,
+          meltwater:this.environment.meltwater,windFromDeg:this.environment.windFromDeg,
+          driftX:this.environment.driftX,driftZ:this.environment.driftZ,
+          temperatureC:this.environment.temperatureC,windMps: this.environment.windMps,
+          atmosphere: { ...(this.environment.atmosphere||{}) }
+        },
+        tutorial: this.tutorial, soundOn: this.soundOn,
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
-        liveWeather: this.liveWeather,
+        liveWeather: this.liveWeather, followSofiaWeather:this.followSofiaWeather,
         road: Array.from(this.road),
-        roadsVersion: 5,
+        roadsVersion: 5, buildingIdsVersion: 1, nextId: this.nextId,
         buildings: this.buildings.map(b => ({
-          type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
+          id: b.id, type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
           state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
         })),
+        materialGiftAt:this.materialGiftAt,homeDay:this.homeDay,
         savedAt: Date.now()
       };
+      if(typeof Citizens!=='undefined')Citizens.writeSave(this,data);
+      else Object.assign(data,this._unreadCitizenData);
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-    } catch (e) { console.warn('save failed', e); }
+      this._lastSaveFailed=false;
+      return true;
+    } catch (e) { this._lastSaveFailed=true; console.warn('save failed', e); return false; }
   }
 
   load() {
-    let raw;
-    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
-    if (!raw) return false;
-    let data;
-    try { data = JSON.parse(raw); } catch (e) { return false; }
-    if (!data || (data.v !== 1 && data.v !== 2)) return false;
+    // A failed read or a newer schema must survive the next autosave.
+    // Build the replacement world separately, including occupancy and ties.
+    this._saveProtected=true;
     try {
+      const raw=localStorage.getItem(SAVE_KEY);
+      if(raw==null){this._saveProtected=false;return false;}
+      const data=JSON.parse(raw);
+      if(!data||(data.v!==1&&data.v!==2)||!Array.isArray(data.buildings)||
+          data.buildings.length>GRID*GRID||
+          (data.buildingIdsVersion!==undefined&&data.buildingIdsVersion!==1))return false;
+      for(const b of data.buildings){
+        const def=b&&Object.prototype.hasOwnProperty.call(BUILDINGS,b.type)&&BUILDINGS[b.type];
+        if(!def||def.tile||!Number.isInteger(b.x)||!Number.isInteger(b.y)||
+            b.x<0||b.y<0||b.x+def.size[0]>GRID||b.y+def.size[1]>GRID)return false;
+      }
+      const draft=Object.create(Game.prototype);
+      draft.roadRevision=this.roadRevision;
+      draft.citizenRevision=this.citizenRevision;
+      draft.citizenLockRevision=this.citizenLockRevision;
+      draft.restoreWorld(data);
+      const backup=key=>{
+        if(!preserveMigrationInput(key,raw))draft._pendingBackups.push({key,raw});
+      };
+      if((data.roadsVersion||0)<5)backup(SAVE_KEY+'.pre-road-v5');
+      if(data.buildingIdsVersion!==1||data.v===1||data.nextId!==draft.nextId||
+         data.citizens?.v===1||data.citizens?.v===2)backup(CITIZEN_BACKUP_KEY);
+      Object.assign(this,draft);
+      if(typeof Citizens!=='undefined')Citizens.adoptTies(this,draft);
+      return true;
+    } catch (e) {
+      console.warn('load failed', e);
+      return false;
+    }
+  }
+
+  restoreWorld(data) {
       this.reset();
       this.buildings = [];
       this.occ.fill(0);
@@ -1061,6 +1351,8 @@ class Game {
         if (this.realRoad[i] || this.track[i]) this.road[i] = 1;
       }
       this.res = Object.assign({ coins: 0, mats: 0, food: 0, rose: 0 }, data.res);
+      this.homeDay=typeof Apartment!=='undefined'?Apartment.restore(data.homeDay):null;
+      this.materialGiftAt=Number.isFinite(data.materialGiftAt)&&data.materialGiftAt>0?data.materialGiftAt:Date.now();
       this.pop = data.pop || 0;
       this.level = data.level || 1;
       this.xp = data.xp || 0;
@@ -1070,8 +1362,33 @@ class Game {
       this.t = data.t || 0;
       this.turn = data.turn || 1;
       this.raceOver = data.raceOver || null;
-      this.weather = data.weather || 'clear';
-      this.liveWeather = data.liveWeather && typeof data.liveWeather.kind === 'string' ? data.liveWeather : null;
+      this.weather = ['clear','cloud','fog','rain','snow','storm'].includes(data.simWeather) ? data.simWeather : (data.weather || 'clear');
+      this.followSofiaWeather=data.followSofiaWeather!==false;
+      this.liveWeather=null;
+      if(data.liveWeather)this.setLiveWeather(data.liveWeather);
+      this.weatherSeed = Number.isInteger(data.weatherSeed) && data.weatherSeed >= 0 && data.weatherSeed <= 0xffffffff
+        ? data.weatherSeed : Math.imul(this.turn, 0x9e3779b9) >>> 0;
+      const savedEnvironment = data.environment;
+      this.environment = {
+        snow: Number.isFinite(savedEnvironment?.snow) && savedEnvironment.snow >= 0 && savedEnvironment.snow <= 1 ? savedEnvironment.snow : 0,
+        windFromDeg:Number.isFinite(savedEnvironment?.windFromDeg)&&savedEnvironment.windFromDeg>=0&&savedEnvironment.windFromDeg<360?savedEnvironment.windFromDeg:null,
+        driftX:Number.isFinite(savedEnvironment?.driftX)&&Math.abs(savedEnvironment.driftX)<1e8?savedEnvironment.driftX:0,
+        driftZ:Number.isFinite(savedEnvironment?.driftZ)&&Math.abs(savedEnvironment.driftZ)<1e8?savedEnvironment.driftZ:0,
+        meltwater:Number.isFinite(savedEnvironment?.meltwater)&&savedEnvironment.meltwater>=0&&savedEnvironment.meltwater<=1?savedEnvironment.meltwater:0,
+        wet: Number.isFinite(savedEnvironment?.wet) && savedEnvironment.wet >= 0 && savedEnvironment.wet <= 1 ? savedEnvironment.wet : 0,
+        revision: Number.isSafeInteger(savedEnvironment?.revision) && savedEnvironment.revision >= 0 ? savedEnvironment.revision : 0,
+        temperatureC:Number.isFinite(savedEnvironment?.temperatureC)&&savedEnvironment.temperatureC>=-100&&savedEnvironment.temperatureC<=70?savedEnvironment.temperatureC:null,
+        windMps:Number.isFinite(savedEnvironment?.windMps)&&savedEnvironment.windMps>=0&&savedEnvironment.windMps<=70?savedEnvironment.windMps:2,
+        atmosphere: Object.fromEntries(['cloud','rain','snowfall','fog','storm'].map(key=>[
+          key,Number.isFinite(savedEnvironment?.atmosphere?.[key])&&savedEnvironment.atmosphere[key]>=0&&savedEnvironment.atmosphere[key]<=1
+            ? savedEnvironment.atmosphere[key] : key==='cloud'?.55:0
+        ]))
+      };
+      if(this.environment.windFromDeg!=null){
+        const radians=this.environment.windFromDeg*Math.PI/180;
+        this.environment.windEast=-Math.sin(radians);
+        this.environment.windSouth=Math.cos(radians);
+      }
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
       this.geoOn = data.geoOn === true;
@@ -1079,13 +1396,15 @@ class Game {
       this.view3d = data.view3d !== false;
       this.landmarksPlaced = 0;
       const legacy = data.v === 1;
-      // Preserve the original migration input independently of autosave.
-      if((data.roadsVersion||0)<5){try{if(!localStorage.getItem(SAVE_KEY+'.pre-road-v5'))localStorage.setItem(SAVE_KEY+'.pre-road-v5',raw);}catch(e){console.warn('migration backup unavailable',e);}}
-      for (const sb of (data.buildings || [])) {
+      // Rival buildings live in Rival.own, never in the player's Int32
+      // occupancy map. They cannot reserve IDs or satisfy resident addresses.
+      const identities=restoreBuildingIds(data.buildings,data.nextId);
+      this.nextId=identities.next;
+      for (const [i,sb] of data.buildings.entries()) {
         const d = BUILDINGS[sb.type];
         if (!d) continue;
         const b = {
-          id: this.nextId++, type: sb.type, x: sb.x, y: sb.y, w: d.size[0], h: d.size[1],
+          id: identities.ids[i], type: sb.type, x: sb.x, y: sb.y, w: d.size[0], h: d.size[1],
           level: sb.level || 1, variant: sb.variant || 0,
           builtTurn: sb.builtTurn ?? this.turn,
           buildEnd: legacy ? this.turn + 1 : (sb.buildEnd || 0),
@@ -1099,20 +1418,24 @@ class Game {
         this.buildings.push(b);
         if (d.cat === 'landmark') this.landmarksPlaced++;
       }
+      // Resolve old spatial references before street repairs change addresses.
+      if(typeof Citizens!=='undefined')Citizens.readSave(this,data,identities.duplicates);
+      else this._unreadCitizenData=Object.fromEntries(['citizens','citizenTies','citizenRefs','citizenEntries']
+        .filter(k=>Object.prototype.hasOwnProperty.call(data,k)).map(k=>[k,data[k]]));
       if (data.rival) this.rival.load(data.rival, this);
       /* the old city stood on the old cross: put every building back on a
          free plot beside the real streets, and clear the trees that now
          stand in the road */
-      if(oldRoads)this.migratePlacement();
-      if((data.roadsVersion||0)<5)this.reconcileStreetPlacement();
+      if((data.roadsVersion||0)<5){
+        const addresses=typeof Citizens!=='undefined'?new Map(this.buildings.map(b=>[Citizens.key(b),b])):null;
+        if(oldRoads)this.migratePlacement();
+        this.reconcileStreetPlacement();
+        if(addresses)Citizens.retarget(this,addresses);
+      }
       this.props=this.props.filter(q=>!this.road[this.idx(q.x,q.y)]);
       this.recomputeCoverage();
       this.updateHappiness();
       this.startPlot = this.tutorial < 2 ? this.findStartPlot() : null;
-      return true;
-    } catch (e) {
-      console.warn('load failed', e);
-      return false;
-    }
+      this.roadRevision++;
   }
 }

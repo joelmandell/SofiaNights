@@ -30,13 +30,13 @@ done
 ```
 
 `human.py` takes an output directory, a variant index and a frame count, and
-reads `PED_SAMPLES`, `PED_W` and `PED_H` from the environment. Each variant is a
-different outfit, hair and skin, so the crowd is not a row of clones: two men,
-two women (one with long hair), and the last two — a man and a woman — in winter
-coats. A variant with the `winter` flag gets a coat body, a collar, a scarf and
-a beanie modelled over the dressed body, and its shirt is tinted to the same
-wool so the arms read as sleeves. The renderer picks `PED_SHEET.winter` when the
-live temperature is eight degrees or below, or when it is snowing.
+reads `PED_SAMPLES`, `PED_W` and `PED_H` from the environment. The legacy sprite
+bake has six variants; the production 3D catalogue has 36 bodies, including 12
+winter variants. The six female winter actors use a fitted trousers suit under
+a long coat by punkduck (MakeHuman Dress 03, CC-BY 3.0). The six male winter
+actors use the CC0 MakeHuman Suits 01 outfit by Margaret Toigo. Generated
+manifests record each garment's author, source and license. The renderer picks
+the winter set at eight degrees or below, or when it is snowing.
 
 ## Notes for the next change
 
@@ -49,14 +49,38 @@ live temperature is eight degrees or below, or when it is snowing.
   at `ry ±40°` and the fingers curl on `+x`, because the MakeHuman rest hand is a
   splayed claw.
 
-## Exporting actual 3D actors for Phase 2
+## Exporting skinned 3D actors for Phase 2
 
-The existing sprite bake remains unchanged. To export from the source rig, set `SN_ACTOR_GLB` before running the Blender command. The source must first be reduced to at most 3,000 evaluated triangles with stable topology before animation. The exporter rejects over-budget or changing topology rather than silently dropping geometry. It captures the standing pose and twelve walk poses into one GLB with standard morph targets. Complex materials are reduced to vertex colours; inspect the exported results before packaging.
+The sprite bake remains available as the Canvas and fallback representation.
+The catalogue builder exports each MakeHuman rig to a temporary high-poly GLB,
+reduces it with pinned `gltfpack` 1.3.0, then runs
+`tools/normalize-skinned-glb.py` to expand indexed geometry and restore the
+float skin-weight and animation attributes used by the WebGL runtime. The
+normalizer keeps the idle and walk clips, shared triangle topology, rig and
+materials. Final assets must stay under 3,000 triangles and 32 joints.
 
-Example manifest for `node tools/install-actor-assets.js reviewed-manifest.json` (paths relative to that manifest):
+Build the full pedestrian catalogue into a staging directory and review the
+Blender gallery before installation:
 
-```json
-{"pedestrians":[{"id":"ped-summer-01","path":"ped-summer-01.glb","season":"summer","source":"exact reviewed source and author","license":"verified license"}],"vehicles":[]}
+```bash
+MH_ASSETS=/path/to/makehuman/data python3 tools/build-pedestrians.py \
+  --out dist/pedestrian-candidate --blender /path/to/blender
+/path/to/blender -b --python tools/render-actor-gallery.py -- \
+  dist/pedestrian-candidate/manifest.json dist/pedestrian-candidate/gallery
+python3 tools/build-actor-gallery-sheets.py dist/pedestrian-candidate/gallery
+SOFIA_ACTOR_ASSET_DIR=$PWD/dist/pedestrian-candidate node tools/test-imported-actors.js
 ```
 
-Supply the real source/license records, not the example placeholders. For cars, run `SN_ACTOR_GLB=/tmp/sedan.glb blender -b --python tools/cars/vehicle.py -- /tmp/car sedan 8`; set `kind` to `sedan` and `profile` to `classic-saloon` in a vehicle manifest entry. The runtime supports passenger/commercial vehicle profiles, not imported trams yet. Review low-poly geometry, ground anchor, direction, skin appearance and gait before committing. A build with an empty manifest uses the original procedural meshes and does not request missing model files.
+The catalogue and generator retain MakeHuman asset provenance and licenses.
+Use clothing fitted and bound to the MakeHuman body. Inspect front, side and
+rear views, night materials and walk samples for clipping before installing a
+regenerated set.
+
+Supply real source and license records in reviewed manifests, not placeholders.
+For cars, run `SN_ACTOR_GLB=/tmp/sedan.glb blender -b --python
+tools/cars/vehicle.py -- /tmp/car sedan 8`; set `kind` to `sedan` and
+`profile` to `classic-saloon` in a vehicle manifest entry. The runtime supports
+passenger/commercial vehicle profiles, not imported trams yet. Review low-poly
+geometry, ground anchor, direction, skin appearance and gait before committing.
+A build with an empty manifest uses the original procedural meshes and does not
+request missing model files.

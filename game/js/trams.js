@@ -52,12 +52,221 @@ const Trams = (() => {
     for (let i = 1; i < pts.length; i++) {
       cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     }
-    return { pts, cum, len: cum[cum.length - 1] };
+    const tracks=typeof RailGeometry!=='undefined'&&RailGeometry.runningSegment?
+      pts.slice(1).map((b,i)=>RailGeometry.runningSegment(pts[i],b)):null;
+    // Macedonia Square: both GTFS terminal variants share the switch
+    // at (3.25,42.5). The parallel leads separate farther east and north.
+    const tip=([x,y])=>x===0&&(y===44.507||y===44.72);
+    const terminal=pts.some(([x,y])=>x===3.25&&y===42.5)?
+      (tip(pts[0])?1:tip(pts.at(-1))?-1:0):0;
+    const northTurn=terminal&&pts.some(([x,y])=>x===5.75&&y===40.25);
+    // The short Botev service changes cabs between the two through
+    // routes. Reserve the shared section and cab overhang until the
+    // directional tracks separate before Women's Market.
+    const fork=pts.findIndex(([x,y])=>x===17&&y===13);
+    let botev=null;
+    if(fork>0&&fork<pts.length-1){
+      const sign=pts[fork+1][0]>17?1:-1;
+      const west=sign>0?pts[0]:pts.at(-1);
+      const short=west[0]===7.75||west[0]===8.75;
+      const origin=cum[fork];
+      const span=sign>0?origin:cum.at(-1)-origin;
+      if((short||west[0]===0)&&pts.some(([x,y])=>x===9.25&&y===16||x===10&&y===16))
+        botev={sign,origin,low:short?-span:5.6-span,high:-6.6,short};
+    }
+    // Western Botev turnout. Measure from the common median at y=30
+    // along the seven directional chords. The short services change
+    // cabs inside the switch and need an exclusive path back out.
+    let western=null;
+    const chord=tracks?.findIndex(t=>t?.run.botevMedian);
+    if(chord>=0){
+      const [x,y]=pts[chord],[u,v]=pts[chord+1];
+      const sign=v>y?1:-1,origin=cum[chord]+(30-y)/(v-y)*(cum[chord+1]-cum[chord]);
+      const span=sign>0?origin:cum.at(-1)-origin;
+      const through=x===6&&u===6,short=span<3;
+      western={sign,origin,exclusive:short||through,single:through,high:1.08,low:short?-span-.1:through?-3.8:span>25?-5:-2.35};
+    }
+    // Five shapes share a tight bend into the western boundary.
+    // The reversing cab sweeps the inbound track until both bogies
+    // are on the straight. Keep the reservation through the cab change.
+    const westEnd=pts.at(-1)[0]===0&&pts.at(-1)[1]===25.75&&pts.at(-2)?.[1]===27.5?
+      {origin:cum.at(-1),sign:1,low:-4.65,high:.1,short:true}:null;
+    // Keep departures referenced to the original Botev switch. The
+    // northern extension changes trip distance, not initial city slots.
+    const northern=pts.findIndex(([x,y])=>x===12.5&&y===0);
+    const northStart=northern===0?cum[1]:0;
+    const northEnd=northern===pts.length-1?cum.at(-2):cum.at(-1);
+    // Two separate crossings on Botev. The centre-to-centre distances
+    // are measured along each shape, including the cab overhang at the
+    // curves. Keep the paired straight between the crossings available.
+    let vazrazhdane=null;
+    if(northern>=0){
+      const sign=northern===0?1:-1;
+      const span=northern===0?cum[1]:cum.at(-1)-cum.at(-2);
+      const origin=cum[northern]+sign*15.8*span/27.75;
+      botev={sign,origin,low:-3.8,high:3.85,arm:'pirotska'};
+      vazrazhdane={sign,origin,low:7.45,high:10.65,arm:'through'};
+    }
+    // Both short approaches reverse inside Pirotska. Hold the block
+    // across the cab change until the rear clears the opposing track.
+    if(pts[0][0]===8.75&&pts[0][1]===15.25&&pts[1][0]===9.25&&pts[1][1]===14.75){
+      botev={sign:1,origin:cum[2],low:-cum[2]-.1,high:4.25,short:true};
+      if(pts[2]?.[0]===8.75&&pts[2][1]===15.25&&pts[3]?.[0]===6.75&&pts[3][1]===24.25)
+        vazrazhdane={origin:cum[2],sign:1,low:7.85,high:10.7,arm:'turn'};
+      // The short straight service also crosses the turnout before
+      // joining the single Botev lead. Keep the two reservations separate.
+      else if(pts[3]?.[0]===6.25&&pts[3][1]===26.75)
+        vazrazhdane={origin:cum[2],sign:1,low:7.85,high:11.2,arm:'through'};
+    }
+    const pirotska=pts.findIndex(([x,y])=>x===9&&y===16.5);
+    if(pirotska>0&&pts[pirotska+1]?.[1]===15){
+      botev={sign:1,origin:cum[pirotska],low:-3.25,high:3.1,short:true};
+      vazrazhdane={origin:cum[pirotska],sign:1,low:-10,high:-7,arm:'turn'};
+    }
+    // San Stefano. Both directions converge before the right-angle
+    // bend. Hold the opposite approach until the trailing cab clears.
+    const corner=pts.findIndex(([x,y])=>x===80.5&&y===31.5);
+    const eastern=corner>0&&corner<pts.length-1&&pts.some(([x,y])=>x===96&&y>32.8&&y<33)?
+      {origin:cum[corner],sign:pts[0][0]===96?-1:1,low:-3.5,high:4.7}:null;
+    // The north bend converges again after a stretch of paired
+    // tracks. Reserve it separately so opposing trams can pass
+    // between this curve and San Stefano.
+    const northEast=eastern?{...eastern,low:-14.1,high:-5.8}:null;
+    // Macedonia Square. Through services cross the western turnout
+    // on three distinct movements, each with reciprocal running tracks.
+    let square=null,northBend=null;
+    if(!terminal){
+      const north=pts.findIndex(([x,y])=>x>=6.25&&x<=6.5&&y>=39.25&&y<=39.75);
+      const south=pts.findIndex(([x,y])=>x>=6&&x<=6.25&&y>=40.75&&y<=41.25);
+      const east=pts.findIndex(([x,y])=>x>=8.25&&x<=8.75&&y>=40&&y<=40.25);
+      if(north>=0&&south>=0){
+        const sign=Math.sign(south-north);
+        const a=cum[north]-sign*2.25,b=cum[south]+sign*1.2;
+        square={arm:'through',low:Math.min(a,b),high:Math.max(a,b)};
+      }
+      else if(east>=0&&(north>=0||south>=0)){
+        const n=Math.max(north,south),sign=Math.sign(east-n);
+        // The southern chord cuts diagonally across the outgoing
+        // northern cab. Hold its westbound queue on the common straight.
+        // Opposing cabs on the northern bend overlap to x=8.42.
+        // Keep this longer directional block independent of the switch
+        // so an unrelated movement can clear the square.
+        if(north>=0)northBend={origin:cum[east],sign,low:-5.65,high:-.2};
+        const eastLimit=north>=0?7.95:8.55;
+        const a=cum[n]-sign*(north>=0?2.75:1.25),b=cum[east]-sign*(pts[east][0]-eastLimit);
+        square={arm:north>=0?'north':'south',low:Math.min(a,b),high:Math.max(a,b)};
+      }
+    }
+    // Central Market Hall. Both variants share the platform but only
+    // the outer branch continues around the single-track eastern curve.
+    const marketIndex=pts.findIndex(([x,y])=>x===33&&(y===17||y===16.75));
+    let market=null;
+    if(marketIndex>0&&marketIndex+1<pts.length){
+      const sign=pts[marketIndex+1][0]>33?1:-1;
+      const next=pts[marketIndex+sign];
+      if(next[0]===39.75&&next[1]===20||next[0]===38.75&&next[1]===19.25)
+        market={origin:cum[marketIndex],sign,low:2.55,high:next[0]===39.75?9.4:21.5};
+    }
+    // The two branches rejoin east of the market. A service returning
+    // on its original shape meets the other branch at the merge. Protect
+    // that short section independently of the market platform.
+    const southBranch=market&&pts[marketIndex+market.sign][0]===39.75;
+    const merge=market&&{origin:market.origin,sign:market.sign,low:southBranch?15.6:16.5,
+      high:21.5,dir:southBranch?-market.sign:market.sign};
+    // Returning services also meet where the two market branches
+    // converge. Keep their claims separate from outbound traffic.
+    const returnMerge=merge&&{...merge,dir:-merge.dir};
+    // The short UASG working reverses inside the southern taper.
+    // Through services also need clearance until both tracks separate.
+    // The southern taper reaches full spacing at 2.55 tiles. Opposing
+    // bogie sweeps overlap to 2.62. Keep a buffer to 2.85 while
+    // preserving the northern stop line upstream of the bus crossing.
+    const uasgTip=pts.findIndex(([x,y])=>x===56.25&&y===81.75);
+    const uasg=uasgTip>0&&pts[uasgTip-1][1]===96?
+      {origin:cum[uasgTip],sign:-1,low:-8.5,high:2.85}:
+      pts.at(-1)[0]===56&&pts.at(-1)[1]===82&&pts.at(-2)?.[1]===81.5?
+      {origin:cum.at(-1),sign:1,low:-8.5,high:.1,short:true}:null;
+    // The north-south terminal lead intersects the east-west routes
+    // near (30,16). Keep the terminal lead exclusive through the cab
+    // change and protect both parallel east-west running tracks.
+    const northIndex=pts.findIndex(([x,y])=>x===29.5&&(y===16||y===15.75));
+    let northCrossing=null;
+    if(northIndex>0&&northIndex<pts.length-1){
+      const sign=pts[northIndex+1][0]>29.5?1:-1;
+      if(pts[northIndex+sign][0]===33&&pts[northIndex-sign][0]===17)
+        northCrossing={origin:cum[northIndex],sign,low:-1.35,high:1.75,arm:'east-west'};
+    }
+    const tipNorth=pts.at(-1),approachNorth=pts.at(-2);
+    if(tipNorth[0]===30.25&&tipNorth[1]===14.5&&approachNorth?.[0]===27.75&&approachNorth[1]===27.25)
+      northCrossing={origin:cum.at(-1),sign:1,low:-2.95,high:.1,short:true};
+    // The TM25 curve crosses the westbound track, then rejoins
+    // beside eastbound traffic on its return. Separate the two
+    // opposing pairs so through trams can still pass each other.
+    const curve=pts.findIndex(([x,y])=>x===18.25&&y===39);
+    const straight=pts.findIndex(([x,y])=>(x===19||x===19.25)&&y===38.75);
+    let loopCrossing=null;
+    if(curve>0&&pts[curve+1]?.[0]===18.5)
+      loopCrossing={origin:cum[curve],sign:1,arm:'curve'};
+    else if(straight>0&&pts[straight+1])
+      loopCrossing={origin:cum[straight],sign:Math.sign(pts[straight+1][0]-pts[straight][0]),arm:'straight'};
+    return { pts, cum, tracks, loopCrossing, westEnd, uasg, vazrazhdane, northStart, northEnd, merge, returnMerge, market, northBend, square, eastern, northEast, northCrossing, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
+  // GTFS markers identify platforms, not the centre of a long coach.
+  // Keep the marker alongside the body while clearing transverse roads.
+  function berth(path,s){
+    if(typeof StreetGeometry==='undefined'||typeof VehicleGeometry==='undefined')return s;
+    const dim=VehicleGeometry.size('tram'),p=pointAt(path,s);
+    const roads=[...StreetGeometry.nearby(p.x-2,p.y-2,p.x+2,p.y+2)].filter(e=>
+      StreetGeometry.motorRoad(e.r)&&Math.abs(e.dx*p.dx+e.dy*p.dy)<.5);
+    function obstructs(q,margin){
+      const car={x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)};
+      return roads.some(e=>{
+        const half=e.len/2;
+        const road={x:e.a[0]+half*e.dx,y:e.a[1]+half*e.dy,ang:Math.atan2(e.dy,e.dx)};
+        return VehicleGeometry.boxesOverlap(dim,car,{l:half,w:margin?e.w/2:0},road,margin);
+      });
+    }
+    if(!obstructs(p,0))return s;
+    for(let i=1;i*.025<dim.l-.05;i++)for(const sign of [-1,1]){
+      const at=s+sign*i*.025;
+      if(at<=0||at>=path.len)continue;
+      const q=pointAt(path,at);
+      // Both running rails serve this stop, including on the return trip.
+      if(q.dx*p.dx+q.dy*p.dy<=.98||obstructs(q,.015))continue;
+      if(!obstructs(pointAt(path,at,1),.015)&&!obstructs(pointAt(path,at,-1),.015))return at;
+    }
+    return s;
+  }
+
+  // An interior dead end describes the end of the rail, not the cab
+  // centre. Never shorten a clipped through route, skip a platform or
+  // swap running tracks at the reversal.
+  function terminalInset(path,end,lo,hi){
+    if(typeof VehicleGeometry==='undefined')return 0;
+    const edge=end?path.len:0,sign=end?-1:1;
+    if(path.pts.at(end?-1:0).some(v=>v<=lo+1e-6||v>=hi-1e-6))return 0;
+    const half=VehicleGeometry.size('tram').l;
+    const [x,y]=path.pts.at(end?-1:0);
+    // A bend can consume more route distance than the straight body.
+    // Keep the tip behind the endpoint in both cab orientations.
+    for(let i=0;i<=40;i++){
+      const inset=half+i*.01,s=edge+sign*inset;
+      if(inset>=path.len/2||path.stops.some(st=>Math.abs(st.s-edge)<=inset))break;
+      const a=pointAt(path,s,1),b=pointAt(path,s,-1);
+      if(Math.hypot(a.x-b.x,a.y-b.y)>.01||a.dx*b.dx+a.dy*b.dy<Math.cos(.05))continue;
+      if([a,b].some(q=>sign*((q.x-x)*q.dx+(q.y-y)*q.dy)<half-1e-8))continue;
+      const inner=pointAt(path,s+sign*half,1);
+      if(a.dx*inner.dx+a.dy*inner.dy<0)break;
+      return inset;
+    }
+    return 0;
+  }
+
   function fit(lo, hi) {
     if (lo === cityLo && hi === cityHi) return false;
+    if(fleet.some(passengerActivity))return false;
     cityLo = lo; cityHi = hi;
     routes.length = 0;
     for (const r of raw) {
@@ -79,9 +288,18 @@ const Trams = (() => {
         for (const st of r.stops) {
           const q = project(p, st.x, st.y);
           if (q.d > 2.2) continue;      // that platform is not on this direction
-          p.stops.push({ s: q.s, n: st.n, x: st.x, y: st.y });
+          p.stops.push({ s: berth(p,q.s), markerS:q.s, n: st.n, x: st.x, y: st.y });
         }
         p.stops.sort((a, b) => a.s - b.s);
+        p.startS=terminalInset(p,false,lo,hi);
+        p.endS=p.len-terminalInset(p,true,lo,hi);
+        // A short A-B-A prefix repeats the same rail in reverse.
+        // Keep source distances and the platform at B, but switch
+        // cabs there instead of running back to A and reversing again.
+        const [a,b,c]=p.pts;
+        if(c&&a[0]===c[0]&&a[1]===c[1]&&p.cum[1]<1&&
+           b.every(v=>v>lo&&v<hi)&&p.stops.every(st=>st.s>=p.cum[1]))
+          p.serviceStart=p.cum[1];
       }
     }
     spawn();
@@ -89,8 +307,8 @@ const Trams = (() => {
   }
 
   /* where a stop sits along a path: the nearest point on the polyline */
-  function project(path, x, y) {
-    let best = { s: 0, d: Infinity };
+  function project(path, x, y, checkPasses=false) {
+    let best = { s: 0, d: Infinity },firstPass=null,ambiguous=false;
     for (let i = 0; i < path.pts.length - 1; i++) {
       const [ax, ay] = path.pts[i], [bx, by] = path.pts[i + 1];
       const dx = bx - ax, dy = by - ay;
@@ -99,37 +317,290 @@ const Trams = (() => {
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const px = ax + dx * t, py = ay + dy * t;
       const d = Math.hypot(px - x, py - y);
-      if (d < best.d) best = { s: path.cum[i] + t * Math.sqrt(l2), d };
+      const s=path.cum[i]+t*Math.sqrt(l2);
+      if(checkPasses&&d<.16){
+        if(firstPass===null)firstPass=s;
+        else if(s-firstPass>.5)ambiguous=true;
+      }
+      if(d<best.d)best={s,d};
     }
+    if(ambiguous)best.ambiguous=true;
     return best;
   }
 
+  // The two rails merge for the cab change at the board edge.
+  // Reserve only the taper and the trailing half of a coach.
+  const TERMINAL_LIMIT=2.65;
+  // The coach nose must stay on the parallel section before the rails taper.
+  const TURNOUT_WEST=4.35;
+  // The Botev curve keeps opposing coaches in conflict farther than
+  // the straight branch. Allow clearance beyond the last swept contact.
+  function turnoutEnd(tr){
+    return tr.path.northTurn?10.4:9.8;
+  }
   const fleet = [];
   let clock = 0;
   let live = null;          // { at, list } from js/live.js
   const listeners = [];
 
+  let scheduleKey=null;
+  function squareRequest(tr,s=tr.s){
+    if(tr.path.terminal){
+      const d=terminalDistance(tr,s),outbound=tr.dir===tr.path.terminal;
+      const room=outbound?TURNOUT_WEST-d:d-turnoutEnd(tr);
+      if(room<=.3&&(outbound?d<=turnoutEnd(tr):d>=TURNOUT_WEST))
+        return {tr,arm:outbound?'out':'in',room};
+    }
+    const block=tr.path.square;
+    if(!block)return null;
+    const {arm,low,high}=block;
+    const room=tr.dir>0?low-s:s-high;
+    if(room<=.3&&(tr.dir>0?s<=high:s>=low))return {tr,arm,room};
+    return null;
+  }
+  function corridorRequest(tr,block,s=tr.s){
+    // A directional block only covers the conflicting return movements.
+    // Normal outbound services use the paired tracks without this hold.
+    if(!block||(block.dir!=null&&block.dir!==tr.dir))return null;
+    const {sign,origin,low,high,short}=block;
+    const at=(s-origin)*sign,east=tr.dir===sign;
+    const room=east?low-at:at-high;
+    if(room>.3||(east?at>high:at<low))return null;
+    return {tr,arm:block.arm||(short?tr.id:east?'east':'west'),room};
+  }
+  function loopRequest(tr,s=tr.s){
+    const block=tr.path.loopCrossing;
+    if(!block)return null;
+    const curve=block.arm==='curve',forward=tr.dir===block.sign;
+    const group=curve===forward?0:1;
+    const low=curve?(forward?-.55:-3.1):(forward?-4.35:-1.85);
+    const q=corridorRequest(tr,{...block,low,high:curve?1.65:.7},s);
+    return q&&{...q,group};
+  }
+  function westernRequest(tr,s=tr.s){
+    if(!tr.path.western)return null;
+    const {sign,origin,exclusive,low,high}=tr.path.western;
+    const at=(s-origin)*sign,south=tr.dir===sign;
+    const room=south?low-at:at-high;
+    if(room>.3||(south?at>high:at<low))return null;
+    return {tr,arm:exclusive?tr.id:south?'south':'north',room};
+  }
+  // The through route continues on a single rail to its northern
+  // terminus. Reserve that lead before the junction, independently of
+  // the branch, so the return trip can always leave the platform.
+  function singleLead(tr,s=tr.s){
+    if(!tr.path.western?.single)return null;
+    const {sign,origin,high}=tr.path.western;
+    const room=(s-origin)*sign-high;
+    return room<0||tr.dir!==sign&&room<=.3?{tr,arm:tr.id,room}:null;
+  }
+  function scheduleTrams(){
+    if(typeof TransitCalendar==='undefined')return;
+    const live=visibleObservations();
+    const key=TransitCalendar.stamp+'|'+live.map(v=>v.source+v.num+':'+v.replacementId).join('|');
+    if(key!==scheduleKey){
+      const wanted=TransitCalendar.allocate(fleet,live,()=> 'tram',tr=>tr.route.num,tr=>tr.slot);
+      for(const tr of fleet){
+        tr.finishing=!wanted.has(tr);
+        if(scheduleKey===null&&tr.finishing&&!passengerActivity(tr))tr.parked=true;
+      }
+      scheduleKey=key;
+    }
+    for(const tr of fleet){
+      if(!tr.parked||tr.finishing||clock<(tr.retryAt||0))continue;
+      tr.retryAt=clock+1;
+      const s=tr.dir>0?(tr.path.serviceStart??tr.path.startS??0):(tr.path.endS??tr.path.len);
+      if(tr.path.terminal===tr.dir&&fleet.some(other=>other!==tr&&!other.parked&&
+         other.path.terminal&&terminalDistance(other)<TERMINAL_LIMIT))continue;
+      if(corridorRequest(tr,tr.path.westEnd,s)&&fleet.some(other=>other!==tr&&!other.parked&&
+         corridorRequest(other,other.path.westEnd)))continue;
+      if(singleLead(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&singleLead(other)))continue;
+      const loop=loopRequest(tr,s);
+      if(loop&&fleet.some(other=>{
+        if(other===tr||other.parked)return false;
+        const q=loopRequest(other);
+        return q&&q.group===loop.group&&q.arm!==loop.arm;
+      }))continue;
+      if(westernRequest(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&westernRequest(other)))continue;
+      if(corridorRequest(tr,tr.path.merge,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.merge)))continue;
+      if(corridorRequest(tr,tr.path.returnMerge,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.returnMerge)))continue;
+      if(corridorRequest(tr,tr.path.eastern,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.eastern)))continue;
+      if(corridorRequest(tr,tr.path.northEast,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.northEast)))continue;
+      if(corridorRequest(tr,tr.path.northCrossing,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.northCrossing)))continue;
+      if(corridorRequest(tr,tr.path.uasg,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.uasg)))continue;
+      if(corridorRequest(tr,tr.path.vazrazhdane,s)&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.vazrazhdane)))continue;
+      const entry=corridorRequest(tr,tr.path.botev,s);
+      if(entry&&fleet.some(other=>other!==tr&&!other.parked&&corridorRequest(other,other.path.botev)))continue;
+      const p=pointAt(tr.path,s,tr.dir);
+      p.ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
+      if(list().some(q=>Math.hypot(q.x-p.x,q.y-p.y)<1.5))continue;
+      if(typeof Drivers!=='undefined'&&Drivers.nearbyVehicles(p.x,p.y,1.6,false).some(q=>
+        VehicleGeometry.vehicleFootprintsOverlap('tram',p,q.kind,q.p,.12)))continue;
+      Object.assign(tr,{s,parked:false,dwell:0,at:null,sweepFrom:null,clearanceBlocked:false,clearanceReason:null,blockedSeconds:0});
+    }
+  }
+
   function spawn() {
+    scheduleKey=null;
     fleet.length=0;
     for(const r of routes){
       for(const [index,p] of r.paths.entries()){
+        // Some second shapes already run back toward the first origin.
+        // Infer initial simulation direction from endpoint pairing only.
+        const first=r.paths[0].pts;
+        const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+        const same=distance(first[0],p.pts[0])+distance(first.at(-1),p.pts.at(-1));
+        const reverse=distance(first[0],p.pts.at(-1))+distance(first.at(-1),p.pts[0]);
+        // Keep the original in-city departure phases when adding the
+        // clipped western lead. Subsequent trips use the whole path.
+        const firstS=p.terminal>0?p.cum[1]:p.northStart;
+        const span=(p.terminal<0?p.cum.at(-2):p.northEnd)-firstS;
         const n=Math.max(1,Math.min(MAX_PER_DIR,Math.round(p.len/SPACING)));
         for(let i=0;i<n;i++)fleet.push({
-          route:r,path:p,dir:index%2===0?1:-1,
-          s:p.len*((((i+.5)/n)+r.phase)%1),dwell:0,at:null,
+          slot:i,id:`tram:sim:${r.id}:${index}:${i}`,
+          vehicleId:`tram:sim:${r.id}:${index}:${i}`,
+          routeId:r.id,runId:`${r.id}:${index}`,
+          route:r,path:p,dir:index%2===0||reverse<same?1:-1,
+          s:firstS+span*((((i+.5)/n)+r.phase)%1),travelDistance:0,dwell:0,at:null,
           speed:SPEED*(.9+.2*((i*37+index*11)%7)/7)
         });
       }
       if(r.paths.length===1&&r.paths[0].len>=24){
         const p=r.paths[0];
-        fleet.push({route:r,path:p,dir:-1,s:p.len*((r.phase+.15)%1),dwell:0,at:null,speed:SPEED});
+        const firstS=p.terminal>0?p.cum[1]:p.northStart;
+        const span=(p.terminal<0?p.cum.at(-2):p.northEnd)-firstS;
+        fleet.push({slot:0,id:`tram:sim:${r.id}:reverse`,vehicleId:`tram:sim:${r.id}:reverse`,routeId:r.id,runId:`${r.id}:reverse`,route:r,path:p,dir:-1,s:firstS+span*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
+      }
+    }
+    for(const tr of fleet){
+      Object.assign(tr,{kind:'tram',source:'sim',num:tr.route.num,
+        r:{id:tr.runId,stops:tr.path.stops},passengers:[],platformVisit:0});
+      Object.defineProperties(tr,{
+        v:{get:()=>tr.speed},
+        wait:{get:()=>tr.dwell},
+        doorOpen:{get:()=>tr.at?Math.min(1,tr.dwell/.35,(DWELL-tr.dwell)/.35):0},
+        stop:{get:()=>tr.at?tr.path.stops.indexOf(tr.at):-1}
+      });
+    }
+    if(typeof VehicleGeometry!=='undefined'){
+      const cells=new Map(),size=VehicleGeometry.size('tram');
+      const loopArms=[];
+      let westEndOccupied=false,terminalOccupied=false,mergeArm=null,returnMergeArm=null,marketArm=null,bendArm=null,turnoutDirection=0,easternArm=null,northEastArm=null,northCrossingArm=null,vazArm=null,botevArm=null,westernArm=null,leadOccupied=false;
+      // Preserve scheduled through departures before fitting short turns
+      // or oncoming coaches into the remaining space outside the taper.
+      const departures=fleet.filter(t=>t.path.uasg&&!t.path.uasg.short)
+        .map(t=>corridorRequest(t,t.path.uasg)).filter(q=>q&&q.room<0);
+      const count=arm=>departures.filter(q=>q.arm===arm).length;
+      let uasgArm=departures.length?(count('west')>=count('east')?'west':'east'):null;
+      const deferred=t=>{
+        const q=corridorRequest(t,t.path.uasg);
+        return Number(!!(q&&q.room<0&&uasgArm&&q.arm!==uasgArm));
+      };
+      for(const tr of fleet.slice().sort((a,b)=>deferred(a)-deferred(b)||
+        (a.path.northEnd-a.path.northStart)-(b.path.northEnd-b.path.northStart)||(a.id<b.id?-1:1))){
+        for(let i=0;i<=2*Math.ceil(tr.path.len/.2);i++){
+          const s=tr.s+Math.ceil(i/2)*(i%2?.2:-.2);
+          if(s<(tr.path.serviceStart??tr.path.startS)||s>tr.path.endS)continue;
+          const southern=corridorRequest(tr,tr.path.uasg,s);
+          if(southern&&southern.room<0&&uasgArm&&southern.arm!==uasgArm)continue;
+          const end=corridorRequest(tr,tr.path.westEnd,s);
+          if(end&&end.room<0&&westEndOccupied)continue;
+          const lead=singleLead(tr,s);
+          if(lead&&lead.room<0&&leadOccupied)continue;
+          const east=corridorRequest(tr,tr.path.eastern,s);
+          const bendEntry=corridorRequest(tr,tr.path.northEast,s);
+          if(east&&east.room<0&&easternArm&&east.arm!==easternArm)continue;
+          if(bendEntry&&bendEntry.room<0&&northEastArm&&bendEntry.arm!==northEastArm)continue;
+          const north=corridorRequest(tr,tr.path.northCrossing,s);
+          if(north&&north.room<0&&northCrossingArm&&north.arm!==northCrossingArm)continue;
+          const loop=loopRequest(tr,s);
+          if(loop&&loop.room<0&&loopArms[loop.group]&&loop.arm!==loopArms[loop.group])continue;
+          const west=westernRequest(tr,s);
+          if(west&&west.room<0&&westernArm&&west.arm!==westernArm)continue;
+          const turn=corridorRequest(tr,tr.path.vazrazhdane,s);
+          if(turn&&turn.room<0&&vazArm&&turn.arm!==vazArm)continue;
+          const request=corridorRequest(tr,tr.path.botev,s);
+          if(request&&request.room<0&&botevArm&&request.arm!==botevArm)continue;
+          const inTerminal=tr.path.terminal&&terminalDistance(tr,s)<TERMINAL_LIMIT;
+          if(inTerminal&&terminalOccupied)continue;
+          const merge=corridorRequest(tr,tr.path.merge,s);
+          const returnMerge=corridorRequest(tr,tr.path.returnMerge,s);
+          if(merge&&merge.room<0&&mergeArm&&merge.arm!==mergeArm)continue;
+          if(returnMerge&&returnMerge.room<0&&returnMergeArm&&returnMerge.arm!==returnMergeArm)continue;
+          const market=corridorRequest(tr,tr.path.market,s);
+          if(market&&market.room<0&&marketArm&&market.arm!==marketArm)continue;
+          const bend=corridorRequest(tr,tr.path.northBend,s);
+          if(bend&&bend.room<0&&bendArm&&bend.arm!==bendArm)continue;
+          const square=squareRequest(tr,s);
+          const movement=square&&square.room<0?square.arm:null;
+          if(movement&&turnoutDirection&&movement!==turnoutDirection)continue;
+          const p=pointAt(tr.path,s,tr.dir),bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
+          let clear=true;
+          for(let x=bx-1;x<=bx+1&&clear;x++)for(let y=by-1;y<=by+1&&clear;y++){
+            for(const q of cells.get(x+','+y)||[]){
+              if(Math.hypot(p.x-q.x,p.y-q.y)<2*Math.hypot(size.l,size.w)+.06){clear=false;break;}
+            }
+          }
+          if(!clear)continue;
+          const key=bx+','+by;
+          if(!cells.has(key))cells.set(key,[]);
+          if(loop&&loop.room<0)loopArms[loop.group]=loop.arm;
+          if(southern&&southern.room<0)uasgArm=southern.arm;
+          if(end&&end.room<0)westEndOccupied=true;
+          if(lead&&lead.room<0)leadOccupied=true;
+          if(east&&east.room<0)easternArm=east.arm;
+          if(bendEntry&&bendEntry.room<0)northEastArm=bendEntry.arm;
+          if(north&&north.room<0)northCrossingArm=north.arm;
+          if(west&&west.room<0)westernArm=west.arm;
+          if(turn&&turn.room<0)vazArm=turn.arm;
+          if(request&&request.room<0)botevArm=request.arm;
+          if(inTerminal)terminalOccupied=true;
+          if(merge&&merge.room<0)mergeArm=merge.arm;
+          if(returnMerge&&returnMerge.room<0)returnMergeArm=returnMerge.arm;
+          if(market&&market.room<0)marketArm=market.arm;
+          if(bend&&bend.room<0)bendArm=bend.arm;
+          if(movement)turnoutDirection=movement;
+          cells.get(key).push(p);tr.s=s;break;
+        }
       }
     }
   }
   /* Transit coverage is a property of the map, never of player expansion. */
   fit(0, GRID);
 
-  function pointAt(path, s) {
+  // The coach follows the chord between its bogies. Keep its centre
+  // on the directional running track and use the same heading for clearance and drawing.
+  function pointAt(path,s,dir=0){
+    const p=coachPose(path,s,dir);
+    if(!dir)return p;
+    // Merge the residual lateral separation and bogie
+    // yaw smoothly so switching cabs cannot move a stopped vehicle.
+    const gap=Math.min(path.startS?s-path.startS:Infinity,
+      path.endS<path.len?path.endS-s:Infinity);
+    if(gap>=.3)return p;
+    const q=coachPose(path,s,-dir),t=Math.max(0,gap/.3);
+    const w=.5*(1-t*t*(3-2*t));
+    // Only blend positions on the common end of the turnout. Farther
+    // out the two bogie chords can differ despite a shared centre.
+    const u=Math.min(1,t*3),lateral=.5*(1-u*u*(3-2*u));
+    p.x+=(q.x-p.x)*lateral;p.y+=(q.y-p.y)*lateral;
+    const dx=p.dx+(q.dx-p.dx)*w,dy=p.dy+(q.dy-p.dy)*w;
+    const len=Math.hypot(dx,dy);
+    if(len>1e-6){p.dx=dx/len;p.dy=dy/len;}
+    return p;
+  }
+  function coachPose(path,s,dir){
+    const p=samplePath(path,s,dir,true);
+    if(typeof VehicleGeometry==='undefined')return p;
+    // Common nominal spacing across the .62–.64 profile range.
+    const axle=VehicleGeometry.size('tram').l*.63;
+    if(p.straight)p.straight=Math.max(0,p.straight-axle);
+    const a=samplePath(path,s-axle,dir),b=samplePath(path,s+axle,dir);
+    const x=b.x-a.x,y=b.y-a.y,len=Math.hypot(x,y);
+    if(len>1e-6){p.dx=x/len;p.dy=y/len;}
+    return p;
+  }
+  function samplePath(path, s,dir=0,centre=false) {
     const cum = path.cum;
     s = s < 0 ? 0 : s > path.len ? path.len : s;
     let lo = 0, hi = cum.length - 1;
@@ -139,57 +610,590 @@ const Trams = (() => {
     }
     const seg = Math.max(1e-6, cum[hi] - cum[lo]);
     const t = (s - cum[lo]) / seg;
+    const rail=dir&&path.tracks?.[lo];
+    if(rail){
+      const {run,forward}=rail;
+      const [x,y]=RailGeometry.trackPoint(run,forward?t:1-t,forward?dir:-dir);
+      const straight=centre&&RailGeometry.straightMargin?.(run,t)*seg||0;
+      return {x,y,straight,dx:forward?run.e.dx:-run.e.dx,dy:forward?run.e.dy:-run.e.dy};
+    }
     const [ax, ay] = path.pts[lo], [bx, by] = path.pts[hi];
     return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: (bx - ax) / seg, dy: (by - ay) / seg };
   }
 
-  function advance(tr, dt) {
-    if (tr.dwell > 0) {
-      tr.dwell -= dt;
-      if (tr.dwell <= 0) { tr.dwell = 0; tr.at = null; }
-      return;
-    }
-    const prev=tr.s;
-    tr.s += tr.speed * dt * tr.dir;
-    if (tr.s >= tr.path.len || tr.s <= 0) {
-      tr.s = tr.s >= tr.path.len ? tr.path.len : 0;
-      tr.dir = -tr.dir;
-      return;
-    }
-    for (const st of tr.path.stops) {
-      const d=(st.s-prev)*tr.dir;
-      if (d > 1e-6 && d <= tr.speed*dt) {
-        tr.s = st.s;
-        tr.dwell = DWELL;
-        tr.at = st;
-        if(!(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram')))for (const fn of listeners) { try { fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
-        return;
+  // The actual simulated car owns the manifest for both directions of
+  // its journey. Live observations and render snapshots never own people.
+  function passengerActivity(tr){
+    return !!tr.passengers?.length||tr.boarders?.some(p=>p.boarding&&p.boardingVehicle===tr);
+  }
+  function passengerServices(){
+    const covered=representedTrams(visibleObservations());
+    return fleet.filter(tr=>!tr.parked&&!covered(tr));
+  }
+  function passengerPose(tr,s=tr.s){
+    const p=pointAt(tr.path,s,tr.dir);
+    return {x:p.x,y:p.y,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir)};
+  }
+  function protectPassengers(rows){
+    if(!rows.length)return rows;
+    const occupied=fleet.filter(passengerActivity);
+    // The legacy adapter has only line IDs. Defer those same-line rows
+    // while a rider is aboard, just as a matched realtime row is deferred.
+    return occupied.length?rows.filter(v=>!occupied.some(tr=>v.replacementId===undefined?
+      String(v.num)===String(tr.route.num):tr.id===v.replacementId)):rows;
+  }
+  // Serve each stop once on the same simulation tick as the street crowd.
+  // Alighting retries while the tram is still at the berth. Never start a
+  // new boarding after the doors begin to close.
+  function servePassengers(services,renderer){
+    for(const tr of services){
+      if(!tr.at||tr.dwell<=0||tr.doorOpen<.95)continue;
+      if(tr.servedVisit!==tr.platformVisit){
+        tr.servedVisit=tr.platformVisit;
+        Drivers.busDoors(tr,passengerPose(tr),renderer);
+        tr.exitRetryAt=clock+.5;
+      }else if(tr.passengers.length&&clock>=tr.exitRetryAt){
+        renderer.networkBusDoors(tr,tr.at);
+        tr.exitRetryAt=clock+.5;
       }
     }
   }
 
+  function visibleObservations(){
+    if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return protectPassengers(SofiaLive.list('tram'));
+    return live?protectPassengers(live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID)):[];
+  }
+  function tramReplacement(row){
+    if(!row.lineKnown||!Number.isFinite(row.bearing)||typeof VehicleGeometry==='undefined')return null;
+    const ang=(row.bearing-90)*Math.PI/180;
+    let match=null;
+    for(const tr of fleet){
+      if(tr.parked||passengerActivity(tr)||String(row.num)!==String(tr.route.num))continue;
+      const p=pointAt(tr.path,tr.s,tr.dir);
+      p.ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
+      if(Math.cos(p.ang-ang)<.8||!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',{...row,ang}))continue;
+      if(match)return null;
+      match=tr.id;
+    }
+    return match;
+  }
+  function representedTrams(real){
+    // setLive is the legacy line-level adapter. Parsed observations
+    // always supply a replacementId, explicitly null when unpaired.
+    const ids=new Set(),lines=new Set();
+    for(const t of real){
+      if(t.replacementId===undefined)lines.add(String(t.num));
+      else if(t.replacementId!==null)ids.add(t.replacementId);
+    }
+    return tr=>!passengerActivity(tr)&&(ids.has(tr.id)||lines.has(String(tr.route.num)));
+  }
+  function serviceRepresented(tr) {
+    return representedTrams(visibleObservations())(tr);
+  }
+
+  // Vitosha triangle. Distances are measured along the bundled shapes
+  // from the east or west switch. Include cab overhang on each arm.
+  function vitoshaBlock(pts,cum){
+    const i=pts.findIndex(([x,y])=>x===25.5&&(y===39.5||y===39.75)||
+      x===24&&(y===39.25||y===39.5));
+    if(i<=0||i>=pts.length-1)return null;
+    const west=pts[i][0]===24;
+    const sign=pts[i+1][0]>pts[i][0]?1:-1;
+    const through=!west&&pts[i-sign][0]<24;
+    return {origin:cum[i],sign,arm:west?'west':through?'through':'north',
+      low:west?-1.5:through?-3:-3.3,high:west?3.5:1.55};
+  }
+
+  // Decide from the previous simulation snapshot. A waiting incompatible
+  // movement closes admission behind the current group until it clears.
+  function crossingLimits(rows,section){
+    const limits=new Map();
+    const order=(a,b)=>a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id);
+    const inside=rows.filter(q=>q.room< -1e-8).sort(order);
+    const pending=rows.filter(q=>q.room>= -1e-8).sort(order);
+    const admitted=inside[0]||pending[0];
+    if(!admitted)return limits;
+    let closed=false;
+    for(const q of pending){
+      if(q.arm!==admitted.arm)closed=true;
+      if(closed){
+        limits.set(q.tr,{room:Math.max(0,q.room),owner:admitted.tr.id,section});
+      }
+    }
+    return limits;
+  }
+
+  // Measure from the common turnback along each variant. Keep the
+  // approach behind the split until an outbound cab has passed it.
+  function terminalDistance(tr,s=tr.s){
+    return tr.path.terminal>0?s:tr.path.len-s;
+  }
+
+  // A shared-track queue spans route IDs. Rebuild once per bounded step
+  // from the previous poses so update order cannot favour a particular line.
+  function railTraffic(){
+    const loops=[[],[]];
+    const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],markets=[],merges=[],returnMerges=[],vaz=[],botev=[],eastern=[],northEast=[],northCrossings=[],western=[],westEnds=[],lead=[];
+    const served=representedTrams(visibleObservations());
+    const northboundQueue=[];
+    for(const tr of fleet){
+      // Remember the start of this specific rail wait. blockedSeconds
+      // may also include time at another obstruction or behind a third
+      // cab, neither of which gives this service priority here.
+      const u=tr.path.uasg;
+      if(u&&!u.short){
+        const room=(tr.s-u.origin)*u.sign-u.high;
+        if(tr.parked||served(tr)||tr.dir!==-u.sign||room>2||room< -1e-8)tr.uasgQueue=null;
+        else if(!tr.uasgQueue?.paired){
+          if(tr.queueLeader&&tr.clearanceReason==='rail-queue'&&tr.blockedSeconds>0){
+            if(tr.uasgQueue?.leader!==tr.queueLeader)tr.uasgQueue={leader:tr.queueLeader,arrival:clock};
+            northboundQueue.push(tr);
+          }else tr.uasgQueue=null;
+        }
+      }
+      if(tr.parked||served(tr)){tr.loopArrival=null;tr.vazArrival=null;tr.uasgArrival=null;tr.uasgFollower=false;tr.uasgPartner=null;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.returnMergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northEastArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;tr.westEndArrival=null;continue;}
+      const southern=corridorRequest(tr,u);
+      if(southern){
+        tr.uasgArrival??=clock;
+        southern.arrival=tr.uasgArrival;
+        uasg.push(southern);
+      }else {tr.uasgArrival=null;tr.uasgFollower=false;tr.uasgPartner=null;}
+      const merge=corridorRequest(tr,tr.path.merge);
+      if(merge){
+        tr.mergeArrival??=clock;
+        merge.arrival=tr.mergeArrival;
+        merges.push(merge);
+      }else tr.mergeArrival=null;
+      const returnMerge=corridorRequest(tr,tr.path.returnMerge);
+      if(returnMerge){
+        tr.returnMergeArrival??=clock;
+        returnMerge.arrival=tr.returnMergeArrival;
+        returnMerges.push(returnMerge);
+      }else tr.returnMergeArrival=null;
+      const market=corridorRequest(tr,tr.path.market);
+      if(market){
+        tr.marketArrival??=clock;
+        market.arrival=tr.marketArrival;
+        markets.push(market);
+      }else tr.marketArrival=null;
+      const bend=corridorRequest(tr,tr.path.northBend);
+      if(bend&&(bend.room< -1e-8||!(tr.dwell>0))){
+        tr.bendArrival??=clock;
+        bend.arrival=tr.bendArrival;
+        bends.push(bend);
+      }else tr.bendArrival=null;
+      const square=squareRequest(tr);
+      // Boarding before the stop line must not reserve the turnout. Keep protection inside.
+      if(square&&(square.room< -1e-8||!(tr.dwell>0))){
+        tr.turnoutArrival??=clock;
+        square.arrival=tr.turnoutArrival;
+        turnout.push(square);
+      }else tr.turnoutArrival=null;
+      if(tr.path.terminal){
+        const room=terminalDistance(tr)-TERMINAL_LIMIT;
+        if(room<0||room<=.3&&tr.dir!==tr.path.terminal){
+          tr.terminalArrival??=clock;
+          terminal.push({tr,arm:tr.id,room,arrival:tr.terminalArrival});
+        }else tr.terminalArrival=null;
+      }
+      const end=corridorRequest(tr,tr.path.westEnd);
+      if(end&&(end.room< -1e-8||tr.dir===1&&!(tr.dwell>0))){
+        tr.westEndArrival??=clock;
+        end.arrival=tr.westEndArrival;
+        westEnds.push(end);
+      }else tr.westEndArrival=null;
+      const single=singleLead(tr);
+      if(single){
+        tr.leadArrival??=clock;
+        single.arrival=tr.leadArrival;
+        lead.push(single);
+      }else tr.leadArrival=null;
+      const bendRequest=corridorRequest(tr,tr.path.northEast);
+      if(bendRequest){
+        tr.northEastArrival??=clock;
+        bendRequest.arrival=tr.northEastArrival;
+        northEast.push(bendRequest);
+      }else tr.northEastArrival=null;
+      const east=corridorRequest(tr,tr.path.eastern);
+      if(east){
+        tr.easternArrival??=clock;
+        east.arrival=tr.easternArrival;
+        eastern.push(east);
+      }else tr.easternArrival=null;
+      const north=corridorRequest(tr,tr.path.northCrossing);
+      if(north){
+        tr.northCrossingArrival??=clock;
+        north.arrival=tr.northCrossingArrival;
+        northCrossings.push(north);
+      }else tr.northCrossingArrival=null;
+      const loop=loopRequest(tr);
+      if(loop){
+        tr.loopArrival??=clock;
+        loop.arrival=tr.loopArrival;
+        loops[loop.group].push(loop);
+      }else tr.loopArrival=null;
+      const west=westernRequest(tr);
+      if(west){
+        tr.westernArrival??=clock;
+        west.arrival=tr.westernArrival;
+        western.push(west);
+      }else tr.westernArrival=null;
+      const turn=corridorRequest(tr,tr.path.vazrazhdane);
+      if(turn){
+        tr.vazArrival??=clock;
+        turn.arrival=tr.vazArrival;
+        vaz.push(turn);
+      }else tr.vazArrival=null;
+      const request=corridorRequest(tr,tr.path.botev);
+      if(request){
+        tr.botevArrival??=clock;
+        request.arrival=tr.botevArrival;
+        botev.push(request);
+      }else tr.botevArrival=null;
+      const block=tr.path.block;
+      if(block){
+        const {origin,sign,arm,low,high}=block;
+        const s=(tr.s-origin)*sign,forward=tr.dir===sign;
+        const room=forward?low-s:s-high;
+        if(room<=.3&&(forward?s<=high:s>=low)){
+          tr.blockArrival??=clock;
+          requests.push({tr,arm,room,arrival:tr.blockArrival});
+        }else tr.blockArrival=null;
+      }
+      const p=pointAt(tr.path,tr.s,tr.dir);
+      const key=Math.floor(p.x/2)+','+Math.floor(p.y/2);
+      if(!cells.has(key))cells.set(key,[]);
+      // A tailback from the southern reservation can reach Vasil Levski.
+      if(tr.clearanceBlocked&&p.dy*tr.dir>0&&p.x>52&&p.x<57&&
+         Math.abs(p.y-70.1-(p.x-50.97)*1.15)<.6)cells.southernQueue=true;
+      cells.get(key).push({tr,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
+    }
+    // A tram held outside the single lead cannot own the junction
+    // while the returning tram needs it to release the lead.
+    // Keep the controlling cab separate from road yieldingTo, which
+    // participates in coach priority on the next step.
+    const leadLimits=crossingLimits(lead,'singleLead');
+    // A short service needs exclusive use while it approaches the
+    // terminus and changes cabs. Once its trailing end clears the taper,
+    // a northbound through service can follow on the shared exit track.
+    // Only pair the oldest waiting movement, never bypass another arm.
+    const active=uasg.filter(q=>q.room< -1e-8);
+    const returning=active.find(q=>q.tr.path.uasg.short);
+    if(returning){
+      const t=returning.tr,u=t.path.uasg;
+      const cleared=(u.origin-t.s)*u.sign;
+      if(active.length===1&&t.dir===-u.sign&&cleared>=2.85&&!t.dwell&&!t.clearanceBlocked){
+        const first=uasg.filter(q=>q.room>=-1e-8)
+          .sort((a,b)=>a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id))[0];
+        if(first?.arm==='west'&&clock-first.arrival>=45&&!t.uasgPartner){
+          t.uasgPartner=first.tr.id;
+          // The second cab cannot reach the detector (.3 tiles) until
+          // the first moves. Remember its own wait, never the leader's.
+          const next=northboundQueue.find(tr=>tr.queueLeader===first.tr.id);
+          if(next)next.uasgQueue.paired=true;
+        }
+      }
+    }
+    // A turnback and its partner stay exclusive until the turnback's
+    // rear is clear. Only then can that partner hand off to one older
+    // northbound request. An earlier opposing arrival retains priority.
+    // Normal headway, swept road clearance and both station dwells apply.
+    const handoff=active.length===1&&active[0].arm==='west'&&!active[0].tr.clearanceBlocked&&
+      uasg.find(q=>q.tr.uasgQueue?.paired&&q.tr.uasgQueue.leader===active[0].tr.id);
+    if(handoff)handoff.arrival=handoff.tr.uasgQueue.arrival;
+    const southernLimits=crossingLimits(uasg,'uasg');
+    if(handoff&&!southernLimits.has(handoff.tr))handoff.tr.uasgFollower=true;
+    if(returning?.tr.uasgPartner){
+      // A late-arriving short service can have a younger timestamp than
+      // its partner. Keep the turnback exclusive to that pair regardless
+      // of which one crossingLimits selected as the oldest inside cab.
+      for(const q of uasg){
+        if(q.room< -1e-8)continue;
+        if(q.tr.id===returning.tr.uasgPartner&&q.arm==='west'){
+          southernLimits.delete(q.tr);
+          q.tr.uasgFollower=true;
+        }else southernLimits.set(q.tr,{room:Math.max(0,q.room),owner:returning.tr.id,section:'uasg'});
+      }
+    }
+    // On either approach, let one through tram follow its
+    // leader while the leader still occupies the entrance. The next
+    // incompatible service keeps its original place in the queue.
+    if(active.length===1&&!uasg.some(q=>q.arm!==active[0].arm&&clock-q.arrival>30)){
+      const leader=active[0];
+      if(!leader.tr.path.uasg.short&&!leader.tr.uasgFollower&&leader.room>=-2.6){
+        const follower=uasg.filter(q=>q.arm===leader.arm&&q.room>=-1e-8)
+          .sort((a,b)=>a.room-b.room||a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id))[0];
+        if(follower&&southernLimits.has(follower.tr)){
+          southernLimits.delete(follower.tr);
+          follower.tr.uasgFollower=true;
+        }
+      }
+    }
+    cells.limits=crossingLimits(requests,'vitosha');
+    const bendLimits=crossingLimits(bends,'northBend');
+    const ready=turnout.filter(q=>!bendLimits.has(q.tr));
+    const available=western.filter(q=>!leadLimits.has(q.tr));
+    for(const limits of [leadLimits,bendLimits,southernLimits,crossingLimits(westEnds,'westEnd'),
+      crossingLimits(loops[0],'loop0'),crossingLimits(loops[1],'loop1'),
+      crossingLimits(markets,'market'),crossingLimits(merges,'merge'),
+      crossingLimits(returnMerges,'returnMerge'),crossingLimits(terminal,'terminal'),
+      crossingLimits(ready,'turnout'),crossingLimits(vaz,'vazrazhdane'),
+      crossingLimits(botev,'botev'),crossingLimits(eastern,'eastern'),
+      crossingLimits(northEast,'northEast'),crossingLimits(northCrossings,'northCrossing'),
+      crossingLimits(available,'western')]){
+      for(const [tr,limit] of limits)
+        if(limit.room<(cells.limits.get(tr)?.room??Infinity))cells.limits.set(tr,limit);
+    }
+    return cells;
+  }
+  // Keep the limiting tram separate from road priority (yieldingTo).
+  // Break equal gaps by stable ID so the diagnostic survives fleet reorder.
+  function limitFollowing(tr,leader,travel,gap){
+    const room=Math.max(0,gap);
+    if(room<travel||room===travel&&tr.queueLeader&&leader.id<tr.queueLeader)
+      tr.queueLeader=leader.id;
+    return Math.min(travel,room);
+  }
+
+  function followingRoom(tr,p,cells,travel){
+    const dx=p.dx*tr.dir,dy=p.dy*tr.dir,size=VehicleGeometry.size('tram');
+    const bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
+    // Keep a queue behind the Vasil Levski crossing until the entire
+    // coach fits after it. Use the actual leader on the same rail.
+    const approach=(50.97-p.x)*dx+(70.1-p.y)*dy;
+    const staging=approach-1.25;
+    const crossing=cells.southernQueue&&dy>0&&staging>=-1e-8&&staging<=travel&&
+      Math.abs((50.97-p.x)*dy-(70.1-p.y)*dx)<.4;
+    const span=crossing?2:1;
+    for(let i=bx-span;i<=bx+span;i++)for(let j=by-span;j<=by+span;j++){
+      const rows=cells.get(i+','+j);
+      if(!rows)continue;
+      for(const q of rows){
+        if(q.tr===tr)continue;
+        // Both approaches to Macedonia Square curve into the same
+        // inbound track. Use distance from the switch while headings
+        // differ enough that the tangent test misses a leading coach.
+        if(tr.path.terminal&&q.tr.path.terminal&&tr.dir!==tr.path.terminal&&q.tr.dir!==q.tr.path.terminal){
+          const d=terminalDistance(tr),other=terminalDistance(q.tr);
+          if(tr.path.northTurn!==q.tr.path.northTurn&&d<8.5&&other>TURNOUT_WEST&&
+             (d>other||d===other&&tr.id>q.tr.id))
+            travel=limitFollowing(tr,q.tr,travel,d-other-1.55);
+        }
+        // At the UASG hairpin a leading cab can face across the
+        // following cab. Measure progress along the common track.
+        const u=tr.path.uasg,v=q.tr.path.uasg;
+        if(u&&v&&tr.dir*u.sign===q.tr.dir*v.sign){
+          const at=(tr.s-u.origin)*u.sign,other=(q.tr.s-v.origin)*v.sign;
+          if(at> -6.5&&at< -2.5&&other> -6.5&&other< -2.5){
+            const gap=(other-at)*tr.dir*u.sign;
+            if(gap>0||gap===0&&tr.id>q.tr.id)
+              travel=limitFollowing(tr,q.tr,travel,gap-1.55);
+          }
+        }
+        // Southbound branches converge before sharing the median.
+        const a=tr.path.western,b=q.tr.path.western;
+        if(a&&b&&a.low!==b.low&&!a.exclusive&&!b.exclusive&&tr.dir===a.sign&&q.tr.dir===b.sign){
+          const at=(tr.s-a.origin)*a.sign,other=(q.tr.s-b.origin)*b.sign;
+          if(at> -3&&at<.5&&(other>at||other===at&&tr.id>q.tr.id))
+            travel=limitFollowing(tr,q.tr,travel,other-at-1.6);
+        }
+        const dot=q.dx*dx+q.dy*dy;
+        if(dot<.45)continue;
+        const x=q.x-p.x,y=q.y-p.y,along=x*dx+y*dy;
+        if(crossing&&dot>.98&&along>0&&along<approach+1.45+2*size.l+.06&&
+           Math.abs(x*dy-y*dx)<2*size.w)travel=limitFollowing(tr,q.tr,travel,staging);
+        // Both cars must agree on their order even where two source
+        // tracks merge at an angle. Project onto their shared tangent.
+        const order=x*(dx+q.dx)+y*(dy+q.dy);
+        if(order<0||(order===0&&tr.id<q.tr.id))continue;
+        if(dot<.85||Math.abs(x*dy-y*dx)>=2*size.w){
+          // A leader around a bend can be well outside the follower's
+          // tangent. The chord of a circular arc follows the bisector.
+          const norm=Math.sqrt(2+2*dot);
+          const across=Math.abs(x*(dy+q.dy)-y*(dx+q.dx))/norm;
+          if(across>=2*size.w)continue;
+          travel=limitFollowing(tr,q.tr,travel,order/norm-2*Math.hypot(size.l,size.w)-.06);
+          continue;
+        }
+        travel=limitFollowing(tr,q.tr,travel,along-2*size.l-.06);
+      }
+    }
+    return travel;
+  }
+
+  // The southbound road lane on Hristo Botev crosses the opposing
+  // rail envelope near Pirotska. A stationary road vehicle can be
+  // outside the old same-direction following policy but still in the
+  // next tram pose. Yield to its actual footprint until it clears or
+  // the existing road recovery retires it; do not move the car here.
+  function opposingBotevRoom(tr,current,travel){
+    if(typeof Drivers==='undefined'||!Drivers.nearbyVehicles||
+       typeof VehicleGeometry==='undefined'||travel<=0||
+       current.x<6.5||current.x>10.5||current.y<14||current.y>22)return travel;
+    for(const q of Drivers.nearbyVehicles(current.x,current.y,1.1+travel)){
+      if(q.actor?.e?.sourceWayId!=='672924372'||
+         Math.cos(q.p.ang-current.ang)>-.8)continue;
+      const overlaps=(p,pad)=>VehicleGeometry.vehicleFootprintsOverlap('tram',p,q.kind,q.p,pad);
+      // Allow an already intersecting pose to separate rather than
+      // trapping both actors; new motion must not create an intersection.
+      if(overlaps(current,0))continue;
+      const gap=overlaps(current,.075)?0:.075;
+      const n=Math.max(1,Math.ceil(travel/.01));
+      for(let i=1;i<=n;i++){
+        const s=tr.s+tr.dir*travel*i/n,p=pointAt(tr.path,s,tr.dir);
+        if(!overlaps({x:p.x,y:p.y,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir)},gap))continue;
+        travel=travel*(i-1)/n;
+        tr.yieldingTo=q.actor.id;
+        break;
+      }
+    }
+    return travel;
+  }
+
+  function turnback(tr){
+    return tr.dir>0?(tr.path.endS??tr.path.len):(tr.path.serviceStart??tr.path.startS??0);
+  }
+  function advance(tr, dt, cells, before) {
+    // Feed-only refreshes preserve the brake and heading.
+    if(dt===0)return;
+    tr.clearanceBlocked=false;tr.clearanceReason=null;tr.junctionOwner=null;tr.railSection=null;tr.queueLeader=null;tr.previousLeader=tr.yieldingTo;tr.yieldingTo=null;
+    const dirBefore=tr.dir||1;
+    tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
+    if (tr.dwell > 0) {
+      tr.dwell -= dt;
+      if (tr.dwell <= 0) { tr.dwell = 0; tr.at = null; tr.boarders=null; }
+      return;
+    }
+    // The fallback fleet is simulated and can yield to a pedestrian's
+    // crossing. Live observations are never altered by this check.
+    if(typeof Drivers!=='undefined'&&Drivers.pedestrianClaimBlocksTram){
+      const p=before,travel=Math.max(0,tr.speed*dt);
+      if(Drivers.pedestrianClaimBlocksTram(p,travel)){tr.clearanceBlocked=true;tr.clearanceReason='pedestrian';return;}
+    }
+    const prev=tr.s;
+    const limit=turnback(tr);
+    const remaining=(limit-prev)*tr.dir;
+    if(remaining<=0){tr.dir=-tr.dir;return;}
+    let travel=Math.min(remaining,tr.speed*dt);
+    if(cells){
+      const claim=cells.limits.get(tr),crossing=claim?.room??travel,following=followingRoom(tr,before,cells,travel);
+      const room=Math.min(crossing,following);
+      if(room<travel-1e-8){
+        tr.clearanceBlocked=true;tr.clearanceReason=crossing<=following?'rail-junction':'rail-queue';
+        if(crossing<=following){
+          tr.junctionOwner=claim.owner;
+          tr.railSection=claim.section;
+        }
+      }
+      travel=room;
+    }
+    if(typeof Drivers!=='undefined'&&Drivers.tramCrossingRoom&&travel>0){
+      const room=Drivers.tramCrossingRoom(tr.sweepFrom,travel,d=>{
+        const q=pointAt(tr.path,tr.s+d*tr.dir,tr.dir);
+        return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
+      },tr);
+      if(room<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason='road-crossing';}
+      travel=room;
+    }
+    const opposingRoom=opposingBotevRoom(tr,tr.sweepFrom,travel);
+    if(opposingRoom<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason='opposing-car';}
+    travel=opposingRoom;
+    if(typeof Drivers!=='undefined'&&Drivers.liveRoadClearance&&travel>0){
+      const p=before,ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
+      const safe=Drivers.liveRoadClearance('tram',{x:p.x,y:p.y,ang},travel,d=>{
+        const q=pointAt(tr.path,tr.s+d*tr.dir,tr.dir);return {x:q.x,y:q.y,ang:Math.atan2(q.dy*tr.dir,q.dx*tr.dir)};
+      },tr);
+      if(safe<travel-1e-8){tr.clearanceBlocked=true;tr.clearanceReason='live-traffic';}
+      travel=Math.min(travel,safe);
+    }
+    // Stops are sorted along the path. Visit the first crossed platform
+    // in travel order, including a terminal before the direction changes.
+    const stops=tr.path.stops;
+    for(let i=tr.dir>0?0:stops.length-1;i>=0&&i<stops.length;i+=tr.dir){
+      const st=stops[i],d=(st.s-prev)*tr.dir;
+      if(d>travel)break;
+      if(d>1e-6){
+        tr.s = st.s;
+        tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
+        tr.dwell = DWELL;
+        tr.at = st;tr.platformVisit=(tr.platformVisit||0)+1;
+        if(!serviceRepresented(tr))for (const listener of listeners.slice()) { if(!listener.active)continue; try { listener.fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
+        return;
+      }
+    }
+    if(travel<=0)return;
+    tr.s += travel * tr.dir;
+    if (travel>=remaining) {
+      tr.s = limit;
+      tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
+      tr.dir = -tr.dir;
+      return;
+    }
+    tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
+  }
+
   function update(dt) {
+    if(typeof SofiaLive!=='undefined'){
+      const now=Date.now();
+      SofiaLive.beginSimulationFrame?.(now,dt);
+      SofiaLive.commitPending?.(now);
+      SofiaLive.captureSimulationFrame?.();
+    }
     clock += dt;
+    if(typeof Drivers!=='undefined'&&Drivers.refreshVehicleIndex)Drivers.refreshVehicleIndex();
     if (live && Date.now() - live.at > 90000) live = null;
+    scheduleTrams();
     // Keep the fallback fleet moving even while the live feed is available.
-    for (const tr of fleet) advance(tr, dt);
+    const cells=typeof VehicleGeometry!=='undefined'?railTraffic():null;
+    for(const tr of fleet){
+      if(tr.parked)continue;
+      const before=pointAt(tr.path,tr.s,tr.dir),dir=tr.dir,s=tr.s,sign=tr.bodySign||1;
+      advance(tr,dt,cells,before);
+      // Count consecutive standstill only. A partial advance can apply
+      // the brake without stopping, and platform dwell is scheduled.
+      if(dt>0)tr.blockedSeconds=tr.clearanceBlocked&&tr.s===s?(tr.blockedSeconds||0)+dt:0;
+      if(tr.finishing&&tr.dir!==dir&&!passengerActivity(tr)){tr.parked=true;continue;}
+      if(tr.s===s&&tr.dir===dir)continue;
+      // Switch cabs at a reversal. Lamps follow travel while the body
+      // keeps its orientation and the wheels roll back continuously.
+      const p=pointAt(tr.path,tr.s,tr.dir);
+      tr.bodySign=(p.dx*before.dx+p.dy*before.dy)*tr.dir*dir<0?-sign:sign;
+      // The rectangular sweep is unchanged by swapping its ends. Avoid
+      // interpolating a fictitious half-turn through the neighbouring lane.
+      if(tr.bodySign!==sign)tr.sweepFrom.ang+=Math.PI;
+      tr.wheelDistance=(tr.wheelDistance||0)+sign*Math.abs(tr.s-s);
+    }
   }
 
   /* what a renderer needs: where each tram is and which way it points */
-  function list() {
-    if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return SofiaLive.list('tram');
-    const real=live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
-    const served=new Set(real.map(t=>String(t.num)));
+  const simulatedSnapshotPath=new WeakMap();
+  function list(includeSimPath=false) {
+    const real=visibleObservations();
+    const served=representedTrams(real);
     const out=[...real];
     for (const tr of fleet) {
-      if(served.has(String(tr.route.num)))continue;
-      const p = pointAt(tr.path, tr.s);
-      out.push({
+      if(tr.parked||served(tr))continue;
+      const p = pointAt(tr.path,tr.s,tr.dir);
+      const turnbackDistance=Math.abs(turnback(tr)-tr.s);
+      const snapshot={
+        id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
         x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,
+        bodySign:tr.bodySign||1,wheelDistance:tr.wheelDistance||0,
+        braking:tr.dwell>0||!!tr.clearanceBlocked,
         stopped: tr.dwell > 0, at: tr.at ? tr.at.n : null,
-        source: 'sim'
-      });
+        turnbackDistance,straightAhead:Math.min(p.straight||0,turnbackDistance),
+        speed:tr.speed,dwellRemaining:Number.isFinite(tr.dwell)?Math.max(0,tr.dwell):null,clearanceBlocked:!!tr.clearanceBlocked,clearanceReason:tr.clearanceReason??null,
+        // Keep coaches fully opaque while the service source changes. The
+        // source selector already guarantees one representation per departure;
+        // alpha fades made the same physical tram appear to flicker.
+        source: 'sim',handoffOpacity:1,
+        blockedSeconds:tr.blockedSeconds||0,
+        queueLeader:tr.clearanceReason==='rail-queue'?tr.queueLeader:null,
+        railSection:tr.clearanceReason==='rail-junction'?tr.railSection:null,
+        junctionOwner:tr.clearanceReason==='rail-junction'?tr.junctionOwner:null,yieldingTo:tr.yieldingTo,distance:tr.travelDistance||0,sweepFrom:tr.sweepFrom
+      };
+      if(includeSimPath)simulatedSnapshotPath.set(snapshot,{path:tr.path,stop:tr.at,s:tr.s,dir:tr.dir});out.push(snapshot);
     }
     return out;
   }
@@ -201,11 +1205,72 @@ const Trams = (() => {
     live = { at: Date.now(), list: vehicles.map(v => ({
       num: v.num, color: v.color || '#F7941D', name: v.name || '',
       x: v.x, y: v.y, dx: v.dx == null ? 1 : v.dx, dy: v.dy == null ? 0 : v.dy,
-      stopped: !!v.stopped, at: v.at || null, source: 'live', bearing: v.bearing
+      etaBearing:Number.isFinite(v.bearing)?v.bearing:
+        Number.isFinite(v.dx)&&Number.isFinite(v.dy)&&Math.hypot(v.dx,v.dy)>1e-6?
+          (Math.atan2(v.dx,-v.dy)*180/Math.PI+360)%360:null,
+      transitionBlocked:!!v.transitionBlocked,
+      braking:!!v.stopped,stopped: !!v.stopped, at: v.at || null, source: 'live', bearing: v.bearing
     })) };
   }
 
   function routeOf(num) { return routes.find(r => r.num === num) || null; }
+
+  // Resolve the vehicle before consulting the requested stop. Filtering
+  // by destination first would silently decide which branch a tram takes.
+  function observedApproach(route,tr,stop){
+    let bearing=tr.etaBearing;
+    if(bearing===undefined&&Math.hypot(tr.dx,tr.dy)>1e-6)
+      bearing=Math.atan2(tr.dx,-tr.dy)*180/Math.PI;
+    if(!Number.isFinite(bearing)||tr.transitionBlocked)return null;
+    const matches=[];
+    for(const path of route.paths){
+      for(const dir of [1,-1]){
+        let car;
+        if(typeof SofiaLive!=='undefined'&&SofiaLive.project){
+          car=SofiaLive.project(path,tr.x,tr.y,bearing+(dir<0?180:0),true,true);
+        }else{
+          car=project(path,tr.x,tr.y);
+          const h=samplePath(path,car.s),angle=bearing*Math.PI/180;
+          car.dot=dir*(h.dx*Math.sin(angle)-h.dy*Math.cos(angle));
+          if(car.d>=.16||car.dot<=.8)continue;
+        }
+        if(!car)continue;
+        if(car.ambiguous)return null;
+        const marker=project(path,stop.x,stop.y,true);
+        if(marker.ambiguous||marker.d>=2.2)return null;
+        // The public stop can group offset directional platforms.
+        const platforms=path.stops.filter(s=>s.n===stop.n&&Math.hypot(s.x-stop.x,s.y-stop.y)<.36);
+        if(platforms.length>1)return null;
+        const here=platforms[0],target=here?.markerS??marker.s;
+        const along=(target-car.s)*dir;
+        // Simulation berths move away from crossings. Live observations
+        // follow the mapped platform, including the target itself.
+        const stops=path.stops.filter(st=>{
+          const at=st.markerS??st.s;
+          return (at-car.s)*dir>0&&(target-at)*dir>0;
+        }).length;
+        // A projected marker is enough to estimate distance. Only name
+        // the onward platform when this run actually serves both stops.
+        const next=here&&path.stops[path.stops.indexOf(here)+dir];
+        const served=s=>s.s>=(path.serviceStart??path.startS??0)&&s.s<=(path.endS??path.len);
+        const nextStop=next&&served(here)&&served(next)&&(next.s-here.s)*dir>0?next.n:null;
+        matches.push({along,stops,d:car.d,dot:car.dot,nextStop,path,dir});
+      }
+    }
+    // An exact position and tangent distinguish diverging tracks at
+    // the fork itself. Equal tangents still leave both branches possible.
+    const exact=matches.filter(m=>m.d<1e-6&&m.dot>1-1e-6);
+    const candidates=exact.length?exact:matches;
+    // Reciprocal shapes can support the same prediction. Withhold it
+    // when they disagree on direction, stop count or distance.
+    candidates.sort((a,b)=>b.along-a.along);
+    const first=candidates[0];
+    if(!first||candidates.some(m=>(m.along<0)!==(first.along<0)||
+      first.along-m.along>.16||first.stops!==m.stops))return null;
+    // Agreement on arrival time does not imply agreement after a fork.
+    if(matches.some(m=>m.nextStop!==first.nextStop))first.nextStop=null;
+    return first;
+  }
 
   /* the platform nearest a point, for the "next tram" card */
   function nextAt(x, y, within) {
@@ -217,20 +1282,112 @@ const Trams = (() => {
     }
     if (!best) return null;
     const eta = [];
-    for (const tr of list()) {
+    const vehicles=list(true);
+    // Queue leaders may serve another line or skip this platform.
+    // Follow only simulated IDs in this snapshot and stop at cycles.
+    let byId;
+    function waitingSection(tr){
+      if(!tr.clearanceBlocked)return null;
+      byId??=new Map(vehicles.filter(v=>v.source==='sim'&&v.id).map(v=>[v.id,v]));
+      const seen=new Set();
+      while(tr?.clearanceBlocked&&!tr.stopped&&!seen.has(tr.id)){
+        if(tr.railSection)return tr.railSection;
+        seen.add(tr.id);
+        tr=byId.get(tr.queueLeader);
+      }
+      return null;
+    }
+    for (const tr of vehicles) {
       const route = routeOf(tr.num);
       if (!route || !best.stop.nums.includes(tr.num)) continue;
-      const match=route.paths.map(path=>({path,car:project(path,tr.x,tr.y),stop:project(path,best.stop.x,best.stop.y)})).filter(q=>q.stop.d<2.2).sort((a,b)=>a.car.d-b.car.d)[0];
-      if(!match)continue;
-      const heading=pointAt(match.path,match.car.s);
-      const along=(match.stop.s-match.car.s)*(tr.dx*heading.dx+tr.dy*heading.dy>=0?1:-1);
-      if(along>=0){
-        const stops=match.path.stops.filter(s=>s.s>Math.min(match.car.s,match.stop.s)&&s.s<Math.max(match.car.s,match.stop.s)).length;
-        const live=tr.source==='live';
-        eta.push({num:tr.num,seconds:live&&typeof SofiaLive!=='undefined'?SofiaLive.conservativeEta(along,tr,stops):Math.ceil(along/SPEED+stops*DWELL),live});
+      const details=simulatedSnapshotPath.get(tr),knownPath=details?.path;
+      const atSelected=!!(tr.stopped&&details?.stop&&details.stop.n===best.stop.n&&
+        Math.hypot(details.stop.x-best.stop.x,details.stop.y-best.stop.y)<.36);
+      if(!knownPath){
+        const fix=typeof SofiaLive!=='undefined'&&SofiaLive.arrivalPose?SofiaLive.arrivalPose(tr,true):tr;
+        const approach=observedApproach(route,fix,best.stop);
+        if(approach&&approach.along<0)continue;
+        const seconds=approach&&typeof SofiaLive!=='undefined'?
+          SofiaLive.conservativeEta(approach.along,tr,approach.stops):null;
+        // Show the spread only when both positions agree on the run
+        // and direction. A passed platform must never reappear.
+        let upperSeconds=null;
+        if(fix!==tr&&Number.isFinite(seconds)){
+          const shown=observedApproach(route,tr,best.stop);
+          if(shown&&shown.path===approach.path&&shown.dir===approach.dir&&shown.along>approach.along)
+            upperSeconds=SofiaLive.conservativeEta(shown.along,tr,shown.stops);
+        }
+        eta.push({num:tr.num,upperSeconds,nextStop:tr.source==='live'&&Number.isFinite(seconds)?approach.nextStop:null,seconds,live:tr.source==='live',
+          stale:tr.source==='stale',uncertain:!!tr.transitionBlocked,
+          reportedStop:typeof SofiaLive!=='undefined'?SofiaLive.reportedStop?.(tr):null,
+          stopped:!!tr.stopped,observedAt:tr.observedAt});
+        continue;
+      }
+      const carS=details.s,direction=details.dir;
+      // A matched simulated stop is the actual event position on this run.
+      // The public stop marker can be a nearby platform on the same line.
+      const namedStops=knownPath.stops.filter(s=>s.n===best.stop.n);
+      const routeStops=namedStops.filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.y)&&Number.isFinite(s.s)&&Math.hypot(s.x-best.stop.x,s.y-best.stop.y)<.36);
+      if(routeStops.length>1||namedStops.some(s=>!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.s))){
+        eta.push({num:tr.num,seconds:null,live:false,stale:false});continue;
+      }
+      let stopS=atSelected?carS:routeStops[0]?.s;
+      if(stopS==null){
+        // A platform listed for this line but absent on this run belongs
+        // to another direction or clipped section. Only project markers
+        // without a corresponding entry in the line inventory.
+        if(route.stops.some(s=>s.n===best.stop.n&&
+          Math.hypot(s.x-best.stop.x,s.y-best.stop.y)<.36))continue;
+        const marker=project(knownPath,best.stop.x,best.stop.y);
+        if(marker.d>=2.2)continue;
+        stopS=marker.s;
+      }
+      // A clipped source shape can continue beyond the actual cab-change
+      // point (including a repeated terminal spur). Never advertise an
+      // arrival or following platform that this service leg cannot reach.
+      const serviceStart=knownPath.serviceStart??knownPath.startS??0;
+      const serviceEnd=knownPath.endS??knownPath.len;
+      const withinService=s=>Number.isFinite(s)&&s>=serviceStart-1e-8&&s<=serviceEnd+1e-8;
+      if(!withinService(stopS))continue;
+      const along=(stopS-carS)*direction;
+      if(along>=0||atSelected){
+        function travelTime(vehicle,s){
+          if(vehicle.clearanceBlocked||!Number.isFinite(vehicle.speed)||vehicle.speed<=0||
+             !Number.isFinite(vehicle.dwellRemaining))return null;
+          const stops=knownPath.stops.filter(q=>(q.s-s)*direction>0&&(stopS-q.s)*direction>0).length;
+          return (stopS-s)*direction/vehicle.speed+stops*DWELL+vehicle.dwellRemaining;
+        }
+        let simulated=atSelected||along<=1e-6?0:travelTime(tr,carS);
+        let waitReason=simulated===null&&tr.clearanceBlocked?tr.clearanceReason:null;
+        let blocker=tr;
+        // No overtaking on a shared run. Bound arrival by the latest
+        // leader departure, without adding time already spent in parallel.
+        if(simulated>0){
+          const queue=[];
+          for(const leader of vehicles){
+            const ahead=simulatedSnapshotPath.get(leader);
+            if(ahead?.path!==knownPath||ahead.dir!==direction)continue;
+            const remaining=(stopS-ahead.s)*direction;
+            if(remaining>=0&&remaining<along)queue.push({leader,remaining,s:ahead.s});
+          }
+          let departure=0;
+          for(const {leader,remaining,s} of queue.sort((a,b)=>a.remaining-b.remaining)){
+            const time=travelTime(leader,s);
+            if(time===null){simulated=null;waitReason='rail-queue';blocker=leader;break;}
+            const upcomingDwell=routeStops.length&&remaining>1e-6?DWELL:0;
+            departure=Math.max(departure,time)+upcomingDwell;
+            simulated=Math.max(simulated,departure);
+          }
+        }
+        if(simulated!==null)simulated=Math.ceil(simulated);
+        // Only a known run identifies the next platform beyond this stop.
+        const next=routeStops.length===1?
+          knownPath.stops[knownPath.stops.indexOf(routeStops[0])+direction]:null;
+        eta.push({num:tr.num,nextStop:next&&withinService(next.s)?next.n:null,seconds:simulated,live:false,stale:false,
+          waitReason,...(waitReason?{railSection:waitingSection(blocker)}:{})});
       }
     }
-    eta.sort((a, b) => a.seconds - b.seconds);
+    eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));
     return { stop: best.stop, eta: eta.slice(0, 4) };
   }
 
@@ -239,15 +1396,65 @@ const Trams = (() => {
     fit,
     update,
     list,
-    setLive,
+    setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,dwellSeconds:DWELL,
+    departureCounts(observations){
+      const real=protectPassengers(observations.filter(v=>v.kind==='tram'));
+      const rows=real.length?real:protectPassengers((live?.list||[]).filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID));
+      const served=representedTrams(rows);
+      let simulated=0;
+      for(const tr of fleet)if(!tr.parked&&!served(tr))simulated++;
+      return {total:rows.length+simulated,simulated};
+    },
+    // Use the actual simulated run and cab direction, including turnbacks.
+    ridePath(snapshot){
+      const tr=fleet.find(t=>t.id===snapshot.id&&!t.parked);
+      return tr?{stops:tr.path.stops,s:tr.s,dir:tr.dir,limit:turnback(tr)}:null;
+    },
+    // Startup checks end at the next platform. Longer reservations can
+    // span a departure, but must pay each dwell in travel order and
+    // never extrapolate through the turnback or move the actual fleet.
+    departureSweep(snapshot,seconds,includeDepartures=false){
+      if(snapshot.source!=='sim'||(snapshot.stopped&&!includeDepartures))return [];
+      const tr=fleet.find(t=>t.id===snapshot.id);
+      if(!tr||tr.parked)return [];
+      let available=seconds-(includeDepartures?tr.dwell:0);
+      if(!(available>0))return [];
+      let reach=Math.min(tr.speed*available,(turnback(tr)-tr.s)*tr.dir);
+      const stops=tr.path.stops;
+      for(let i=tr.dir>0?0:stops.length-1;i>=0&&i<stops.length;i+=tr.dir){
+        const d=(stops[i].s-tr.s)*tr.dir;
+        if(d>=reach)break;
+        if(d<=1e-6)continue;
+        if(!includeDepartures){reach=d;break;}
+        available-=DWELL;
+        reach=Math.min(reach,Math.max(d,tr.speed*available));
+        if(reach<=d)break;
+      }
+      const poses=[],n=Math.ceil(reach/.08);
+      for(let i=1;i<=n;i++){
+        const p=pointAt(tr.path,tr.s+tr.dir*reach*i/n,tr.dir);
+        poses.push({x:p.x,y:p.y,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir)});
+      }
+      return poses;
+    },
     routeOf,
     nextAt,
-    onStop(fn) { listeners.push(fn); return () => listeners.splice(listeners.indexOf(fn), 1); },
+    onStop(fn) {
+      const listener={fn,active:true};listeners.push(listener);
+      return () => {if(!listener.active)return;listener.active=false;const i=listeners.indexOf(listener);if(i>=0)listeners.splice(i,1);};
+    },
     get live() { return !!live; },
-    get source() { return (typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))||live ? 'live' : 'sim'; },
+    get source() {
+      if(typeof SofiaLive!=='undefined'){
+        const rows=SofiaLive.list('tram');
+        if(rows.some(t=>t.source==='live'))return 'live';
+        if(rows.some(t=>t.source==='stale'))return 'stale';
+      }
+      return live?'live':'sim';
+    },
     get clock() { return clock; },
     /* for the tests: how many trams are out, and which way they are going */
-    get fleet() { return fleet.map(t => ({ num: t.route.num, s: t.s, dir: t.dir, len: t.path.len, dwell: t.dwell })); },
+    get fleet() { return fleet.filter(t=>!t.parked).map(t => ({ num: t.route.num, s: t.s, dir: t.dir, len: t.path.len, dwell: t.dwell, distance:t.travelDistance||0 })); },
     get speed() { return SPEED; }
   };
 })();

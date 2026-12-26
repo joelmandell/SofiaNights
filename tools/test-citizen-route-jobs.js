@@ -1,0 +1,65 @@
+'use strict';
+const {prefix,code}=require('./citizen-fixture-harness');
+new Function('assert',prefix+code+`
+const g=new Game(),R=Object.create(Renderer.prototype);
+Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null});
+R.walkable=()=>true;R.onCarriageway=()=>false;R.onTrack=()=>false;
+R.randomWalkTile=()=>({});R.walkPoint=()=>({x:1,y:1});
+let calls=[];
+R.pedRoute=(p,x,y)=>{calls.push(p.citizenSlot);return [{x,y}];};
+R.planCitizenBusTransit=()=>null;
+R.beginCitizenRoutes();
+for(let i=0;i<16;i++){
+  const p=R.makePed(1+i,1);
+  R.peds.push(p);R.syncCitizenRoutine(p);
+}
+assert.deepEqual(calls,[0,1]);
+assert.equal(R.citizenRoutes.size,14);
+assert(R.peds.slice(2).every(p=>p.routePending&&!p.transitPlan&&p.waitFor==='route'));
+R.peds[2].gone=true;
+R.peds[3].routineBuildingKey='old';
+R.beginCitizenRoutes();
+assert.deepEqual(calls,[0,1,4,5]);
+while(R.citizenRoutes.size){
+  const before=calls.length;
+  R.beginCitizenRoutes();
+  assert(calls.length>before&&calls.length<=before+2);
+}
+assert.deepEqual(calls,[0,1,4,5,6,7,8,9,10,11,12,13,14,15]);
+const active=R.peds[6],destination=active.dest;
+g.roadRevision++;
+active.clearanceVehicle={};
+R.syncCitizenRoutine(active);
+assert.notEqual(active.routineRoadRevision,g.roadRevision);
+active.clearanceVehicle=null;
+R.beginCitizenRoutes();R.syncCitizenRoutine(active);
+assert.equal(active.routineRoadRevision,g.roadRevision);
+assert.equal(active.dest,destination);
+assert.equal(calls.at(-1),6);
+const p=R.peds[5];
+R.beginCitizenRoutes();
+g.roadRevision++;
+R.pedRoute=()=>[];
+R.requestCitizenRoute(p);
+assert.equal(p.routineSkipReason,'unreachable');
+assert.equal(p.state,'routineWait');
+assert(!p.dest&&!p.transitPlan&&!p.routePending);
+let queries=0;
+R.pedRoute=(q,x,y)=>{queries++;return [{x:7,y:8},{x,y}];};
+const origin={x:1.04,y:2.05},goal={x:15,y:16};
+const first=R.citizenWalkPath(origin,goal.x,goal.y);
+first.shift();first[0].y=30;
+const second=R.citizenWalkPath({...origin,x:1.06},goal.x,goal.y);
+assert.deepEqual(second,[{x:7,y:8},goal]);
+assert.equal(queries,1);
+R.citizenWalkPath(goal,origin.x,origin.y);
+assert.equal(queries,2);
+g.citizenRevision++;
+R.citizenWalkPath(origin,goal.x,goal.y);
+assert.equal(queries,3);
+R.pedLineClear=()=>false;
+R.citizenWalkPath(origin,goal.x,goal.y);
+assert.equal(queries,4);
+for(let i=0;i<200;i++)R.citizenWalkPath(origin,goal.x+i/10,goal.y);
+assert.equal(R._citizenPaths.paths.size,128);
+`)(require('node:assert/strict'));

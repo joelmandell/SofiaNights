@@ -67,6 +67,16 @@ else:
     (shirt, shoes, hair, skin,
      shirt_col, pants_col, hair_col, winter) = OUTFITS[VARIANT % len(OUTFITS)]
 
+# Winter variants recolour fitted MakeHuman clothing already bound to this rig.
+# This keeps neck, sleeves and hands connected in every walk pose.
+if winter:
+    if CONFIG:
+        shirt_col = tuple(CONFIG.get('coat', shirt_col))
+        pants_col = tuple(CONFIG.get('pants', pants_col))
+    else:
+        shirt_col = (0.17, 0.20, 0.27) if VARIANT % 2 == 0 else (0.34, 0.22, 0.20)
+        pants_col = (0.14, 0.15, 0.18)
+
 if CONFIG:
     HumanService = importlib.import_module('bl_ext.user_default.mpfb.services.humanservice').HumanService
     TargetService = importlib.import_module('bl_ext.user_default.mpfb.services.targetservice').TargetService
@@ -80,6 +90,30 @@ if CONFIG:
     for key, value in (body.get('race') or {'caucasian': 1}).items():
         macro['race'][key] = float(value)
     human = HumanService.create_human(macro_detail_dict=macro)
+    if CONFIG.get('portrait'):
+        # Fit clothes and the armature to the sculpted rest body.
+        portrait = CONFIG['portrait']
+        def sculpt(name, weight):
+            path = TargetService.target_full_path(name)
+            if not path:
+                raise ValueError('missing portrait target '+name)
+            TargetService.load_target(human, path, weight=weight)
+        def variation(name, phase, amount):
+            value = math.sin(portrait*phase)
+            sculpt(name+('-incr' if value>0 else '-decr'), abs(value)*amount)
+        variation('chin-bones', 1.87, .43)
+        variation('chin-height', 2.71, .21)
+        variation('nose-point-width', 1.39, .32)
+        variation('nose-width2', 3.58, .24)
+        variation('mouth-scale-horiz', 2.28, .23)
+        variation('mouth-lowerlip-volume', 1.35, .29)
+        sculpt('mouth-angles-up', [.34,.12,.02,.22,.07][portrait%5])
+        for side in ['l','r']:
+            variation(side+'-cheek-bones', 1.68, .43)
+            variation(side+'-cheek-volume', 2.38, .31)
+            sculpt(side+'-hand-fingers-distance-decr', .46)
+            sculpt(side+'-hand-fingers-diameter-incr', .1)
+        bpy.context.view_layer.update()
     bpy.ops.object.select_all(action='DESELECT')
     human.select_set(True)
     bpy.context.view_layer.objects.active = human
@@ -91,6 +125,32 @@ for sub, name in (('clothes', shirt), ('clothes', shoes), ('hair', hair)):
     if not f:
         raise SystemExit('missing asset %s/%s' % (sub, name))
     bpy.ops.mpfb.load_clothes(filepath=f[0])
+
+# Optional fitted outer layer. This is separate from the base outfit so the
+# summer catalogue remains unchanged; MPFB binds both garments to the same rig.
+outerwear = CONFIG.get('outerwear') if CONFIG else None
+outerwear_object = None
+if outerwear:
+    f = glob.glob(os.path.join(ASSETS, 'clothes', outerwear, '*.mhclo'))
+    if not f:
+        raise SystemExit('missing asset clothes/%s' % outerwear)
+    # Keep only trousers beneath the belted coat. The fitted suit jacket
+    # otherwise breaks through the back and sleeves during arm swing.
+    import bmesh
+    suit = bpy.data.objects['Human.' + shirt]
+    bm = bmesh.new()
+    bm.from_mesh(suit.data)
+    low, high = min(v.co.z for v in bm.verts), max(v.co.z for v in bm.verts)
+    cutoff = low + .42 * (high - low)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > cutoff], context='VERTS')
+    bm.to_mesh(suit.data)
+    bm.free()
+    objects_before = set(bpy.data.objects)
+    bpy.ops.mpfb.load_clothes(filepath=f[0])
+    outerwear_object = next((o for o in bpy.data.objects
+                             if o not in objects_before and o.type == 'MESH'), None)
+    if outerwear_object is None:
+        raise SystemExit('MPFB did not create an outerwear mesh for %s' % outerwear)
 
 arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
 pb = arm.pose.bones
@@ -113,8 +173,14 @@ def tint(mat, colour, keep_texture=True):
         nt.links.new(src, mix.inputs[6])
         mix.inputs[7].default_value = (*colour, 1)
         nt.links.new(mix.outputs[2], base)
+        factor = [0.25 + 0.75 * channel for channel in colour]
+        previous = mat.get('sn_export_tint', (1, 1, 1))
+        mat['sn_export_tint'] = [previous[i] * factor[i] for i in range(3)]
     else:
+        for link in list(base.links):
+            nt.links.remove(link)
         base.default_value = (*colour, 1)
+        mat.pop('sn_export_tint', None)
 
 
 def apply_skin(mesh, name):
@@ -157,69 +223,35 @@ for m in bpy.data.materials:
     elif 'hair' in n:
         tint(m, hair_col, keep_texture=False)
 
-def wool(name, colour, rough=.85):
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    bsdf.inputs['Base Color'].default_value = (*colour, 1)
-    bsdf.inputs['Roughness'].default_value = rough
-    return mat
-
-
-def winter_wear(coat_col, scarf_col, hat_col):
-    """A coat that reads at sprite size: a body wide enough to hide the
-    shoulders, a scarf on the neck and a beanie on the crown. The pieces are
-    skinned to the torso/neck/head bones, not left standing in world space,
-    so they move with the walking body in the GLB export."""
-    parts = []
-    def piece(name, bone, maker, colour, rough=.85):
-        maker()
-        obj = bpy.context.object
-        obj.name = name
-        parts.append((obj, wool(name, colour, rough), bone))
-
-    piece('coat', 'spine02', lambda: bpy.ops.mesh.primitive_cone_add(
-        vertices=18, radius1=.185, radius2=.158, depth=.60, location=(0, 0, 1.10)), coat_col)
-    piece('collar', 'neck01', lambda: bpy.ops.mesh.primitive_cone_add(
-        vertices=18, radius1=.135, radius2=.112, depth=.08, location=(0, 0, 1.415)), coat_col, .9)
-    piece('scarf', 'neck01', lambda: bpy.ops.mesh.primitive_torus_add(
-        major_radius=.088, minor_radius=.034, major_segments=16, minor_segments=8,
-        location=(0, 0, 1.435)), scarf_col, .95)
-    def beanie():
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=.100,
-                                             location=(0, 0, 1.680))
-        bpy.context.object.scale = (1, 1, .82)
-    piece('beanie', 'head', beanie, hat_col, .95)
-    piece('brim', 'head', lambda: bpy.ops.mesh.primitive_torus_add(
-        major_radius=.098, minor_radius=.019, major_segments=16, minor_segments=6,
-        location=(0, 0, 1.628)), hat_col, .9)
-    for obj, mat, bone in parts:
-        obj.data.materials.clear()
-        obj.data.materials.append(mat)
-        for poly in obj.data.polygons:
-            poly.use_smooth = True
-        group = obj.vertex_groups.new(name=bone)
-        group.add(range(len(obj.data.vertices)), 1.0, 'REPLACE')
-        mod = obj.modifiers.new('Armature', 'ARMATURE')
-        mod.object = arm
-
-
 if winter:
-    shirt_col = (0.17, 0.20, 0.27) if VARIANT % 2 == 0 else (0.34, 0.22, 0.20)
-    # The suit is the under-layer. A flat wool colour keeps the sleeves
-    # reading as winter clothing after the exporter samples base colours.
-    suit = bpy.data.objects.get('Human.' + shirt)
-    if suit:
-        suit.data.materials.clear()
-        suit.data.materials.append(wool('winter_suit', shirt_col, .92))
+    # MPFB packs the complete outfit into one textured material. Multiplying
+    # that texture preserves its seams and trouser contrast while shifting the
+    # outfit into the winter palette.
+    outfit = bpy.data.objects.get('Human.' + shirt)
+    if outfit:
+        outfit['sn_export_tint'] = [.25 + .75 * channel for channel in shirt_col]
+        for material in outfit.data.materials:
+            if material:
+                tint(material, shirt_col, keep_texture=True)
 
-if winter:
-    if CONFIG:
-        winter_wear(tuple(CONFIG.get('coat', shirt_col)), tuple(CONFIG.get('scarf', (0.52, 0.16, 0.15))),
-                    tuple(CONFIG.get('hat', (0.16, 0.19, 0.26))))
-    else:
-        winter_wear(shirt_col, (0.52, 0.16, 0.15) if VARIANT % 2 == 0 else (0.70, 0.60, 0.34),
-                    (0.16, 0.19, 0.26) if VARIANT % 2 == 0 else (0.62, 0.20, 0.18))
+    if outerwear_object:
+        outerwear_object['sn_export_tint'] = [.25 + .75 * channel for channel in shirt_col]
+        for material in outerwear_object.data.materials:
+            if material:
+                tint(material, tuple(CONFIG.get('coat', shirt_col)), keep_texture=True)
+
+
+if CONFIG and CONFIG.get('portrait'):
+    # Explicitly label the material groups for the offline vertex bake.
+    for obj in bpy.context.scene.objects:
+        if obj.type != 'MESH':
+            continue
+        role = ('skin' if obj.name=='Human' else 'hair' if hair in obj.name.lower()
+                else 'cloth' if shirt in obj.name.lower() or (outerwear and outerwear in obj.name.lower()) else '')
+        if role:
+            obj['sn_portrait'] = role
+            obj['sn_person'] = portrait
+            obj['sn_hair'] = hair_col
 
 # ---- the walk, in armature space ----
 def rot(bone, rx=0.0, ry=0.0, rz=0.0):
@@ -245,8 +277,9 @@ def pose_walk(t):
         b.rotation_mode = 'QUATERNION'
         b.rotation_quaternion = (1, 0, 0, 0)
     # thighs carry the step; the left thigh is forward when s is positive
-    rot('upperleg01.L', rx=-26 * s)
-    rot('upperleg01.R', rx=26 * s)
+    stride = 16 if outerwear else 26
+    rot('upperleg01.L', rx=-stride * s)
+    rot('upperleg01.R', rx=stride * s)
     # The knee folds while the leg is behind the body and lifting for the
     # next step. Folding it under the body or in front reads as a kick from
     # the game camera, because the heel swings toward the viewer.
@@ -266,7 +299,7 @@ def pose_walk(t):
     rot('spine02', rz=4.5 * s)
     rot('spine04', rz=-3.0 * s)
     rot('head', rz=-1.5 * s)
-    arm.location.z = .014 * abs(s)
+    arm.location.z = -.028 * s * s if outerwear else .014 * abs(s)
 
 
 def pose_idle():
@@ -372,7 +405,13 @@ def prepare_lowpoly(budget=2850):
 if os.environ.get('SN_ACTOR_GLB'):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import actor_export
-    prepare_lowpoly()
+    # The production batch writes a high-poly intermediate and then uses the
+    # attribute-aware meshoptimizer pass in build-pedestrians.py. Keep the
+    # historical Blender decimator available for direct/legacy invocations.
+    if os.environ.get('SN_ACTOR_RAW') == '1':
+        actor_export.BUDGET = 100000
+    else:
+        prepare_lowpoly()
     if os.environ.get('SN_ACTOR_SKIN', '1') == '1':
         actor_export.skinned_pedestrian(os.environ['SN_ACTOR_GLB'], pose_idle, pose_walk)
     else:

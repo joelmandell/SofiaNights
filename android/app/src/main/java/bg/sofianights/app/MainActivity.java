@@ -31,6 +31,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * SofiaNights — a tiny native shell around the offline HTML5 game.
@@ -39,7 +42,8 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private WebView web;
-    private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    private final TramBridge tramBridge = new TramBridge();
+    private final WeatherBridge weatherBridge = new WeatherBridge();
     private LocationManager lm;
     private LocationListener geoListener;
     private static final int GEO_PERM = 71;
@@ -47,60 +51,141 @@ public class MainActivity extends Activity {
     private SensorManager sensors;
     private SensorEventListener stepListener;
     private float stepBase = -1f;
-    private boolean stepsWanted = false;
+    private volatile boolean stepsWanted = false;
+    private volatile long stepSessionToken = 0;
     private SensorEventListener headingListener;
     private boolean headingWanted = false;
     private long headingSent = 0;
+    private int headingSession;
+    private boolean headingPaused;
+    private long headingSince;
 
     /**
-     * Weather proxy for the web layer. The WebView keeps its default
-     * file:// sandbox; this is the only network path the game gets, and it
-     * is pinned to one https host.
+     * The weather request is restricted to the same fixed Sofia observation
+     * as the bundled browser adapter. No caller-supplied location or redirect.
      */
     public class WeatherBridge {
+        private static final String ENDPOINT =
+                "https://api.open-meteo.com/v1/forecast?latitude=42.6977&longitude=23.3219"
+                + "&current=temperature_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,snow_depth,wind_direction_10m"
+                + "&timezone=Europe%2FSofia&timeformat=unixtime&wind_speed_unit=kmh&temperature_unit=celsius";
+        private static final int LIMIT = 128 * 1024;
+        private static final int TIMEOUT_MS = 30000;
+        private final ExecutorService worker = Executors.newSingleThreadExecutor();
+        private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(1);
+        private Request active;
+        private boolean paused;
+
+        private class Request {
+            final String id;
+            HttpURLConnection connection;
+            ScheduledFuture<?> deadline;
+            boolean finished;
+            Request(String id) { this.id = id; }
+        }
+
+        WeatherBridge() {
+            deadlines.setRemoveOnCancelPolicy(true);
+        }
+
+        // A slow socket must never block the UI or the WebView bridge thread.
+        private void disconnect(final HttpURLConnection conn) {
+            if (conn != null) new Thread(new Runnable() {
+                @Override public void run() { conn.disconnect(); }
+            }, "weather-cancel").start();
+        }
+
         @JavascriptInterface
-        public void get(final String url, final String cb) {
-            pool.execute(new Runnable() {
+        public synchronized void cancel(String id) {
+            if (active == null || !active.id.equals(id)) return;
+            active.deadline.cancel(false);
+            disconnect(active.connection);
+            active = null;
+        }
+
+        synchronized void setPaused(boolean value) {
+            paused = value;
+            if (paused && active != null) cancel(active.id);
+        }
+
+        synchronized void close() {
+            setPaused(true);
+            deadlines.shutdownNow();
+            worker.shutdownNow();
+        }
+
+        private synchronized void finish(final Request request, String body, String error) {
+            if (active != request || request.finished) return;
+            request.finished = true;
+            request.deadline.cancel(false);
+            if (request.connection != null) disconnect(request.connection);
+            final String js = "try{SofiaWeather.deliver("
+                    + JSONObject.quote(request.id) + ","
+                    + (body == null ? "null" : JSONObject.quote(body)) + ","
+                    + (error == null ? "null" : JSONObject.quote(error)) + ")}catch(e){}";
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    synchronized (WeatherBridge.this) {
+                        if (active != request) return;
+                        active = null;
+                    }
+                    if (web != null) web.evaluateJavascript(js, null);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public synchronized void get(final String url, final String cb) {
+            if (paused || worker.isShutdown() || cb == null || !cb.matches("w[a-zA-Z0-9_-]{1,79}")) return;
+            if (active != null) cancel(active.id);
+            final Request request = new Request(cb);
+            active = request;
+            request.deadline = deadlines.schedule(new Runnable() {
+                @Override public void run() { finish(request, null, "timeout"); }
+            }, TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            if (!ENDPOINT.equals(url)) {
+                finish(request, null, "weather endpoint not allowed");
+                return;
+            }
+            worker.execute(new Runnable() {
                 @Override
                 public void run() {
                     String body = null;
                     String err = null;
                     HttpURLConnection conn = null;
                     try {
-                        URL u = new URL(url);
-                        if (!"https".equals(u.getProtocol()) || !"api.open-meteo.com".equals(u.getHost())) {
-                            throw new IllegalArgumentException("host not allowed");
+                        conn = (HttpURLConnection) new URL(ENDPOINT).openConnection();
+                        synchronized (WeatherBridge.this) {
+                            if (active != request || request.finished) return;
+                            request.connection = conn;
                         }
-                        conn = (HttpURLConnection) u.openConnection();
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setUseCaches(false);
                         conn.setConnectTimeout(8000);
                         conn.setReadTimeout(8000);
                         conn.setRequestProperty("Accept", "application/json");
                         conn.setRequestProperty("User-Agent", "SofiaNights/" + version());
                         int code = conn.getResponseCode();
                         if (code < 200 || code >= 300) throw new IllegalStateException("http " + code);
-                        InputStream in = conn.getInputStream();
+                        if (conn.getContentLength() > LIMIT) throw new IllegalStateException("oversize weather");
                         ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                        byte[] buf = new byte[4096];
-                        int n;
-                        while ((n = in.read(buf)) > 0 && bo.size() < 131072) bo.write(buf, 0, n);
-                        in.close();
+                        try (InputStream in = conn.getInputStream()) {
+                            byte[] buf = new byte[4096];
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                if (n > LIMIT - bo.size()) throw new IllegalStateException("oversize weather");
+                                bo.write(buf, 0, n);
+                            }
+                        }
                         body = bo.toString("UTF-8");
                     } catch (Exception e) {
                         body = null;
                         err = describe(e);
                     } finally {
+                        synchronized (WeatherBridge.this) { request.connection = null; }
                         if (conn != null) conn.disconnect();
                     }
-                    final String js = "try{SofiaWeather.deliver("
-                            + JSONObject.quote(cb) + ","
-                            + (body == null ? "null" : JSONObject.quote(body)) + ","
-                            + (err == null ? "null" : JSONObject.quote(err)) + ")}catch(e){}";
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (web != null) web.evaluateJavascript(js, null);
-                        }
-                    });
+                    finish(request, body, err);
                 }
             });
         }
@@ -115,8 +200,37 @@ public class MainActivity extends Activity {
     public class TramBridge {
         private final ExecutorService tramPool = Executors.newSingleThreadExecutor();
 
+        private String active;
+        private HttpURLConnection connection;
+        private boolean paused;
+
         @JavascriptInterface
-        public void get(final String url, final String cb) {
+        public synchronized void cancel(String id) {
+            if (id == null || !id.equals(active)) return;
+            active = null;
+            // Disconnect off the activity and WebView bridge threads.
+            final HttpURLConnection cancelled = connection;
+            connection = null;
+            if (cancelled != null) new Thread(new Runnable() {
+                @Override public void run() { cancelled.disconnect(); }
+            }, "tram-cancel").start();
+        }
+
+        synchronized void setPaused(boolean value) {
+            paused = value;
+            if (paused) cancel(active);
+        }
+
+        synchronized void close() {
+            setPaused(true);
+            tramPool.shutdownNow();
+        }
+
+        @JavascriptInterface
+        public synchronized void get(final String url, final String cb) {
+            if (paused || cb == null || tramPool.isShutdown()) return;
+            cancel(active);
+            active = cb;
             tramPool.execute(new Runnable() {
                 @Override
                 public void run() {
@@ -130,23 +244,34 @@ public class MainActivity extends Activity {
                             throw new IllegalArgumentException("host not allowed");
                         }
                         conn = (HttpURLConnection) u.openConnection();
+                        synchronized (TramBridge.this) {
+                            if (!cb.equals(active)) return;
+                            connection = conn;
+                        }
+                        conn.setInstanceFollowRedirects(false);
                         conn.setConnectTimeout(8000);
                         conn.setReadTimeout(10000);
                         conn.setRequestProperty("Accept", "application/x-protobuf, application/octet-stream");
                         conn.setRequestProperty("User-Agent", "SofiaNights/" + version());
                         int code = conn.getResponseCode();
                         if (code < 200 || code >= 300) throw new IllegalStateException("http " + code);
-                        InputStream in = conn.getInputStream();
                         ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = in.read(buf)) > 0 && bo.size() < 4194304) bo.write(buf, 0, n);
-                        in.close();
+                        try (InputStream in = conn.getInputStream()) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                if (n > 4194304 - bo.size()) throw new IllegalStateException("oversize feed");
+                                bo.write(buf, 0, n);
+                            }
+                        }
                         body = android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
                     } catch (Exception e) {
                         body = null;
                         err = describe(e);
                     } finally {
+                        synchronized (TramBridge.this) {
+                            if (connection == conn) connection = null;
+                        }
                         if (conn != null) conn.disconnect();
                     }
                     final String js = "try{SofiaLive.deliver("
@@ -156,6 +281,10 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            synchronized (TramBridge.this) {
+                                if (!cb.equals(active)) return;
+                                active = null;
+                            }
                             if (web != null) web.evaluateJavascript(js, null);
                         }
                     });
@@ -194,10 +323,10 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void start() { runOnUiThread(new Runnable() { public void run() { startSteps(); } }); }
+        public void start(final long session) { runOnUiThread(new Runnable() { public void run() { startSteps(session); } }); }
 
         @JavascriptInterface
-        public void stop() { runOnUiThread(new Runnable() { public void run() { stopSteps(); } }); }
+        public void stop(final long session) { runOnUiThread(new Runnable() { public void run() { stopSteps(session); } }); }
     }
 
     private boolean hasStepPerm() {
@@ -205,7 +334,11 @@ public class MainActivity extends Activity {
         return checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void startSteps() {
+    private void startSteps() { startSteps(stepSessionToken); }
+
+    private void startSteps(final long session) {
+        if (session < stepSessionToken) return;
+        stepSessionToken = session;
         stepsWanted = true;
         if (!hasStepPerm()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -215,24 +348,27 @@ public class MainActivity extends Activity {
         }
         if (sensors == null) sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         if (sensors == null) return;
-        if (stepListener == null) {
-            stepListener = new SensorEventListener() {
+        if (stepListener != null) {
+            try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
+        }
+        final long listenerSession = session;
+        stepListener = new SensorEventListener() {
                 @Override
                 public void onSensorChanged(SensorEvent e) {
+                    if (listenerSession != stepSessionToken || !stepsWanted) return;
                     if (e.sensor.getType() == Sensor.TYPE_STEP_COUNTER) {
                         float total = e.values[0];
                         /* the first reading is the whole day: it is the baseline,
                            not a walk we owe money for */
                         if (stepBase < 0) { stepBase = total; return; }
                         int delta = Math.round(total - stepBase);
-                        if (delta > 0) { stepBase = total; deliverSteps(delta); }
+                        if (delta > 0) { stepBase = total; deliverSteps(delta, listenerSession); }
                     } else if (e.sensor.getType() == Sensor.TYPE_STEP_DETECTOR) {
-                        deliverSteps(1);
+                        deliverSteps(1, listenerSession);
                     }
                 }
                 @Override public void onAccuracyChanged(Sensor s, int a) { }
             };
-        }
         // One sensor only. The detector delivers individual steps promptly;
         // the cumulative counter remains the fallback on other devices.
         sensors.unregisterListener(stepListener);
@@ -245,20 +381,24 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void stopSteps() {
+    private void stopSteps(final long session) {
+        if (session < stepSessionToken) return;
+        stepSessionToken = session;
         stepsWanted = false;
         if (sensors != null && stepListener != null) {
             try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
         }
     }
 
-    private void deliverSteps(final int n) {
+    private void stopSteps() { stopSteps(stepSessionToken + 1); }
+
+    private void deliverSteps(final int n, final long session) {
         if (web == null || n <= 0) return;
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (web != null) {
-                    web.evaluateJavascript("try{SofiaSteps.update(" + n + ")}catch(e){}", null);
+                if (web != null && stepsWanted && session == stepSessionToken) {
+                    web.evaluateJavascript("try{SofiaSteps.update(" + n + "," + session + ")}catch(e){}", null);
                 }
             }
         });
@@ -273,13 +413,23 @@ public class MainActivity extends Activity {
                     m.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR) != null);
         }
         @JavascriptInterface
-        public void start() { runOnUiThread(new Runnable() { public void run() { startHeading(); } }); }
+        public long start(final int session) {
+            if (session <= 0) return -1;
+            long base = android.os.SystemClock.elapsedRealtime();
+            runOnUiThread(new Runnable() { public void run() {
+                headingSession = session;
+                startHeading();
+            } });
+            return base;
+        }
         @JavascriptInterface
         public void stop() { runOnUiThread(new Runnable() { public void run() { stopHeading(); } }); }
     }
 
     private void startHeading() {
         headingWanted = true;
+        if (headingPaused) return;
+        headingSince = android.os.SystemClock.elapsedRealtimeNanos();
         if (sensors == null) sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         if (sensors == null) return;
         Sensor sensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
@@ -289,15 +439,17 @@ public class MainActivity extends Activity {
             headingListener = new SensorEventListener() {
                 private final float[] matrix = new float[9];
                 @Override public void onSensorChanged(SensorEvent event) {
-                    if (!headingWanted || web == null || event.accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) return;
+                    if (!headingWanted || headingPaused || web == null || event.timestamp < headingSince ||
+                            event.accuracy <= SensorManager.SENSOR_STATUS_UNRELIABLE) return;
                     long now = android.os.SystemClock.elapsedRealtime();
-                    if (now - headingSent < 50) return;
+                    long sample = event.timestamp / 1000000L;
+                    if (now - headingSent < 50 || sample > now || now - sample > 500) return;
+                    int rotation = getWindowManager().getDefaultDisplay().getRotation();
                     SensorManager.getRotationMatrixFromVector(matrix, event.values);
                     // Android world axes are east, north, up. Look along the
                     // rear camera axis when upright; use screen top when flat.
                     double east = -matrix[2], north = -matrix[5];
                     if (Math.hypot(east, north) < .25) {
-                        int rotation = getWindowManager().getDefaultDisplay().getRotation();
                         if (rotation == android.view.Surface.ROTATION_90) { east = -matrix[0]; north = -matrix[3]; }
                         else if (rotation == android.view.Surface.ROTATION_180) { east = -matrix[1]; north = -matrix[4]; }
                         else if (rotation == android.view.Surface.ROTATION_270) { east = matrix[0]; north = matrix[3]; }
@@ -307,7 +459,10 @@ public class MainActivity extends Activity {
                     double deg = (Math.toDegrees(Math.atan2(east,north)) + 360.0) % 360.0;
                     if (Double.isNaN(deg) || Double.isInfinite(deg)) return;
                     headingSent = now;
-                    web.evaluateJavascript("window.SofiaWalk&&window.SofiaWalk.heading(" + deg + ")", null);
+                    String source = event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR ? "rotation" : "geomagnetic";
+                    web.evaluateJavascript("window.SofiaWalk&&window.SofiaWalk.heading({v:1,session:" +
+                            headingSession + ",degrees:" + deg + ",source:'" + source + "',sample:" + sample +
+                            ",accuracy:" + event.accuracy + ",rotation:" + (rotation * 90) + "})", null);
                 }
                 @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
             };
@@ -406,8 +561,8 @@ public class MainActivity extends Activity {
         if (code == STEP_PERM) {
             boolean any = false;
             for (int g : granted) if (g == PackageManager.PERMISSION_GRANTED) any = true;
-            if (any) startSteps();
-            else if (web != null) {
+            if (any && stepsWanted) startSteps();
+            else if (!any && web != null) {
                 web.evaluateJavascript("try{SofiaSteps.stop()}catch(e){}", null);
             }
             return;
@@ -480,11 +635,11 @@ public class MainActivity extends Activity {
         }
 
         s.setGeolocationEnabled(true);
-        web.addJavascriptInterface(new WeatherBridge(), "AndroidWeather");
+        web.addJavascriptInterface(weatherBridge, "AndroidWeather");
         web.addJavascriptInterface(new GeoBridge(), "AndroidGeo");
         web.addJavascriptInterface(new StepBridge(), "AndroidSteps");
         web.addJavascriptInterface(new HeadingBridge(), "AndroidHeading");
-        web.addJavascriptInterface(new TramBridge(), "AndroidTrams");
+        web.addJavascriptInterface(tramBridge, "AndroidTrams");
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -544,17 +699,30 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        weatherBridge.setPaused(false);
+        if (web != null) web.evaluateJavascript("if(window.SofiaWeather)SofiaWeather.resumeNative()", null);
+        tramBridge.setPaused(false);
+        if (web != null) web.evaluateJavascript("if(typeof SofiaLive!=='undefined')SofiaLive.resumeNative()", null);
         if (stepsWanted) startSteps();
+        headingPaused = false;
         if (headingWanted) startHeading();
     }
 
     @Override
     protected void onPause() {
+        headingPaused = true;
+        weatherBridge.setPaused(true);
+        if (web != null) web.evaluateJavascript("if(window.SofiaWeather)SofiaWeather.pauseNative()", null);
+        tramBridge.setPaused(true);
+        if (web != null) web.evaluateJavascript("if(typeof SofiaLive!=='undefined')SofiaLive.pauseNative()", null);
         if (sensors != null && headingListener != null) sensors.unregisterListener(headingListener);
         /* the sensor costs battery; the count resumes from where it stopped */
         if (sensors != null && stepListener != null) {
             try { sensors.unregisterListener(stepListener); } catch (Exception e) { /* ignore */ }
         }
+        // Invalidate queued UI-thread deliveries. onResume subscribes again
+        // with this newer token while preserving the explicit opt-in.
+        if (stepsWanted) stepSessionToken++;
         if (web != null) {
             web.evaluateJavascript("window.SofiaNights && SofiaNights.save && SofiaNights.save()", null);
         }
@@ -565,7 +733,8 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopHeading();
         stopSteps();
-        pool.shutdownNow();
+        tramBridge.close();
+        weatherBridge.close();
         if (web != null) {
             web.loadUrl("about:blank");
             web.destroy();

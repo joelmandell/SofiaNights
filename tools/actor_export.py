@@ -6,6 +6,7 @@ or rig are shipped by this compact mobile runtime format.
 """
 import json
 import math
+import os
 import struct
 from array import array
 from pathlib import Path
@@ -34,6 +35,13 @@ def _image_from_socket(socket, seen=None):
     return None
 
 
+def _apply_export_tint(rgb, tint):
+    """Apply the flat texture multiplier recorded by the Blender builder."""
+    if not tint:
+        return rgb
+    return tuple(float(rgb[i]) * float(tint[i]) for i in range(3))
+
+
 def capture(front='-Y'):
     import bpy
     from mathutils import Vector
@@ -56,26 +64,11 @@ def capture(front='-Y'):
             matrix = ev.matrix_world
             normal_matrix = matrix.to_3x3().inverted_safe().transposed()
             uv = mesh.uv_layers.active
-            materials = {}
-            for i, mat in enumerate(mesh.materials):
-                col, image = (.65, .65, .65), None
-                if mat:
-                    col = tuple(mat.diffuse_color[:3])
-                    if mat.use_nodes:
-                        bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-                        if bsdf:
-                            base = bsdf.inputs['Base Color']
-                            col = tuple(base.default_value[:3])
-                            image = _image_from_socket(base)
-                pixels = None
-                if image and image.size[0] and image.size[1] and len(image.pixels) == image.size[0] * image.size[1] * 4:
-                    pixels = array('f', [0]) * len(image.pixels)
-                    image.pixels.foreach_get(pixels)
-                materials[i] = (col, image, pixels)
+            materials = {i: _material_sample(mat, obj) for i, mat in enumerate(mesh.materials)}
             corners = getattr(mesh, 'corner_normals', None)
             for tri in mesh.loop_triangles:
                 topology.append((obj.name, tuple(tri.vertices), tuple(tri.loops)))
-                col, image, pixels = materials.get(tri.material_index, ((.65,.65,.65),None,None))
+                col, image, pixels, export_tint = materials.get(tri.material_index, ((.65,.65,.65),None,None,None))
                 for vi, li in zip(tri.vertices, tri.loops):
                     positions.extend(axis(matrix @ mesh.vertices[vi].co))
                     raw = corners[li].vector if corners is not None else mesh.vertices[vi].normal
@@ -88,11 +81,55 @@ def capture(front='-Y'):
                         u, v = uv.data[li].uv
                         w, h = image.size
                         j = 4 * (int((v % 1) * h) * w + int((u % 1) * w))
-                        c = pixels[j:j+3]
+                        c = _apply_export_tint(pixels[j:j+3], export_tint)
+                    else:
+                        c = _apply_export_tint(c, export_tint)
                     colours.extend(max(0., min(1., float(x))) for x in c)
         finally:
             ev.to_mesh_clear()
     return positions, normals, colours, topology
+
+
+def write_wheel_capture(path):
+    """Record evaluated vehicle object spans in the exact exported vertex order.
+
+    The .glb combines Blender objects into one primitive, so wheel animation
+    ranges must be captured before export and cryptographically bound to that
+    output. Keep this report small: each object contributes only its exported
+    range, normalized-space bounds and centroid.
+    """
+    positions, _normals, _colours, topology = capture('+Y')
+    objects = {}
+    overall_min = [float('inf')] * 3
+    overall_max = [float('-inf')] * 3
+    for tri_index, row in enumerate(topology):
+        name = row[0]
+        item = objects.get(name)
+        if item is None:
+            item = {'name': name, 'startVertex': tri_index * 3,
+                    'vertexCount': 0, 'sum': [0.0, 0.0, 0.0],
+                    'min': [float('inf')] * 3, 'max': [float('-inf')] * 3}
+            objects[name] = item
+        item['vertexCount'] += 3
+        for vertex in range(tri_index * 9, tri_index * 9 + 9, 3):
+            point = positions[vertex:vertex + 3]
+            for axis, value in enumerate(point):
+                item['sum'][axis] += value
+                item['min'][axis] = min(item['min'][axis], value)
+                item['max'][axis] = max(item['max'][axis], value)
+                overall_min[axis] = min(overall_min[axis], value)
+                overall_max[axis] = max(overall_max[axis], value)
+    report_objects = []
+    for item in objects.values():
+        n = item.pop('vertexCount')
+        item['vertexCount'] = n
+        item['center'] = [v / n for v in item.pop('sum')]
+        report_objects.append(item)
+    report = {'schema': 1, 'triangleCount': len(topology),
+              'bounds': {'min': overall_min, 'max': overall_max},
+              'objects': report_objects}
+    Path(path).write_text(json.dumps(report, separators=(',', ':')) + '\n')
+    print('WHEEL_CAPTURE', path, len(report_objects), 'objects', len(topology), 'triangles')
 
 
 def write_glb(path, rest, poses=(), budget=BUDGET):
@@ -233,7 +270,7 @@ def _axis_matrix(front='-Y'):
     return Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
 
-def _material_sample(mat):
+def _material_sample(mat, obj):
     col, image = (.65, .65, .65), None
     if mat:
         col = tuple(mat.diffuse_color[:3])
@@ -247,7 +284,8 @@ def _material_sample(mat):
     if image and image.size[0] and image.size[1] and len(image.pixels) == image.size[0] * image.size[1] * 4:
         pixels = array('f', [0]) * len(image.pixels)
         image.pixels.foreach_get(pixels)
-    return col, image, pixels
+    export_tint = (mat.get("sn_export_tint") if mat else None) or obj.get("sn_export_tint")
+    return col, image, pixels, export_tint
 
 
 def _capture_skinned(front='-Y'):
@@ -276,11 +314,16 @@ def _capture_skinned(front='-Y'):
             matrix = ev.matrix_world
             normal_matrix = matrix.to_3x3().inverted_safe().transposed()
             uv = mesh.uv_layers.active
-            materials = {i: _material_sample(mat) for i, mat in enumerate(mesh.materials)}
+            materials = {i: _material_sample(mat, obj)
+                         for i, mat in enumerate(mesh.materials)}
+            role = obj.get('sn_portrait')
+            seed = obj.get('sn_person', 0)
+            hair = obj.get('sn_hair')
             group_names = [g.name for g in obj.vertex_groups]
             for tri in mesh.loop_triangles:
                 topology.append((obj.name, tuple(tri.vertices), tuple(tri.loops)))
-                col, image, pixels = materials.get(tri.material_index, ((.65, .65, .65), None, None))
+                col, image, pixels, export_tint = materials.get(
+                    tri.material_index, ((.65, .65, .65), None, None, None))
                 for vi, li in zip(tri.vertices, tri.loops):
                     positions.extend(axis(matrix @ mesh.vertices[vi].co))
                     corners = getattr(mesh, 'corner_normals', None)
@@ -294,7 +337,26 @@ def _capture_skinned(front='-Y'):
                         u, v = uv.data[li].uv
                         w, h = image.size
                         j = 4 * (int((v % 1) * h) * w + int((u % 1) * w))
-                        c = pixels[j:j + 3]
+                        c = _apply_export_tint(pixels[j:j + 3], export_tint)
+                    else:
+                        c = _apply_export_tint(c, export_tint)
+                    if role:
+                        u, v = uv.data[li].uv if uv else (0, 0)
+                        if role == 'skin':
+                            warmth = math.sin(seed*1.76)
+                            tone = .96 + .09*math.cos(seed*2.35)
+                            c = (c[0]*tone*(1+.045*warmth), c[1]*tone, c[2]*tone*(1-.09*warmth))
+                        elif role == 'hair':
+                            sheen = .83 + .15*math.cos(61*u+3*v) + .09*math.sin(163*u+9*v)
+                            c = [x*sheen for x in hair]
+                        elif role == 'cloth':
+                            dye = [.85+.25*math.sin(seed*2.13+k*2.1) for k in range(3)]
+                            weave = 1.
+                            if seed%4 == 0:
+                                weave = .84+.16*math.cos(v*54)
+                                if seed%8 == 0:
+                                    weave *= .85+.15*math.cos(u*54)
+                            c = [x*d*weave for x,d in zip(c,dye)]
                     colours.extend(max(0., min(1., float(x))) for x in c)
                     influences = []
                     try:
@@ -512,6 +574,10 @@ def skinned_pedestrian(path, idle, walk):
         b.matrix_basis.identity()
     bpy.context.view_layer.update()
     positions, normals, colours, raw_weights, topology = _capture_skinned('-Y')
+    if os.environ.get('SN_GARMENT_MAP'):
+        from itertools import groupby
+        groups = [(name, 3 * sum(1 for _ in rows)) for name, rows in groupby(topology, key=lambda row: row[0])]
+        Path(os.environ['SN_GARMENT_MAP']).write_text(json.dumps(groups))
     lo = [min(positions[k::3]) for k in range(3)]
     hi = [max(positions[k::3]) for k in range(3)]
     A = _norm_matrix(lo, hi)

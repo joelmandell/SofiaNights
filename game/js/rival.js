@@ -32,7 +32,7 @@ class Rival {
     if (!this.inside(x, y)) return false;
     const k = this.idx(x, y);
     if (this.own[k] || game.blocked[k] || game.occ[k]) return false;
-    if (game.road[k] || game.track[k]) return false;
+    if (game.road[k] || game.track[k] || StreetGeometry.stationTile(x,y)) return false;
     if (game.unlocked(x, y)) return false;
     return true;
   }

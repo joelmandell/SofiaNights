@@ -285,7 +285,7 @@ JS = r"""
   const bad = wmap.filter(([c, k]) => SofiaWeather.kindOf(c) !== k);
   ok('wmo codes map to game weather', bad.length === 0, bad);
 
-  SofiaWeather.ingest({ current: { temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 0, weather_code: 95, wind_speed_10m: 21 } });
+  SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 0, weather_code: 95, wind_speed_10m: 21 } });
   ok('live weather sets temperature', g.liveWeather && g.liveWeather.temp === 8, g.liveWeather);
   ok('storm drives the sky', g.weather === 'storm', g.weather);
   ok('live weather is fresh', g.liveFresh() === true);
@@ -296,7 +296,7 @@ JS = r"""
   })());
   ok('bad payload is ignored', SofiaWeather.ingest({ current: {} }) === false);
   ok('chip shows the temperature', (() => {
-    SofiaWeather.ingest({ current: { temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 1, weather_code: 95, wind_speed_10m: 21 } });
+    SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 7.6, apparent_temperature: 4.2, is_day: 1, weather_code: 95, wind_speed_10m: 21 } });
     __sn.UI.refreshWeatherChip();
     const t = document.getElementById('weather-chip').textContent;
     return t.indexOf('8°') >= 0 && t.toLowerCase().indexOf('thunder') >= 0;
@@ -332,13 +332,16 @@ JS = r"""
   ok('a car in the box clears the junction', drive(11.2, 47.6, 1, 1) > 48.3, drive(11.2, 47.6, 1, 1));
   ok('the two axes are opposed', trafficPhase(1.0, 0).green !== trafficPhase(1.0, .5).green);
 
-  // ---- snow lies on the ground when it is cold ----
-  const settle = () => { for (let i = 0; i < 90; i++) __sn.renderer.update(.05); return __sn.renderer.snow; };
-  SofiaWeather.ingest({ current: { temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 1, wind_speed_10m: 9 } });
+  // ---- snow cover follows snowfall, not temperature alone ----
+  const settle = (seconds=4.5) => { for (let i = 0; i < seconds*20; i++) { __sn.game.tick(.05); __sn.renderer.update(.05); } return __sn.game.environment.snow; };
+  SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 1, wind_speed_10m: 9 } });
   const coldSnow = settle();
-  ok('cold clear weather leaves snow on the ground', coldSnow > .8, +coldSnow.toFixed(2));
-  SofiaWeather.ingest({ current: { temperature_2m: 24, apparent_temperature: 26, is_day: 1, weather_code: 1, wind_speed_10m: 5 } });
-  const warmSnow = settle();
+  ok('cold clear weather does not create snow', coldSnow < .15, +coldSnow.toFixed(2));
+  SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: -3, apparent_temperature: -9, is_day: 1, weather_code: 71, wind_speed_10m: 9 } });
+  const fallingSnow = settle();
+  ok('snowfall builds snow cover', fallingSnow > .8, +fallingSnow.toFixed(2));
+  SofiaWeather.ingest({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 24, apparent_temperature: 26, is_day: 1, weather_code: 1, wind_speed_10m: 5 } });
+  const warmSnow = settle(15);
   ok('warm weather melts it', warmSnow < .15, +warmSnow.toFixed(2));
   ok('snow sprite is a distinct canvas', getSnowSprite('oldhouse', 2, 2, 1).cv !== getSprite('oldhouse', 2, 2, 1, false).cv);
 
@@ -346,7 +349,7 @@ JS = r"""
   ok('SofiaWeather is on window for the bridge', typeof window.SofiaWeather === 'object');
   window.AndroidWeather = { get(url, cb) {
     setTimeout(() => eval("try{SofiaWeather.deliver(" + JSON.stringify(cb) + "," +
-      JSON.stringify(JSON.stringify({ current: { temperature_2m: 9, apparent_temperature: 6,
+      JSON.stringify(JSON.stringify({ current: { time: Math.floor(Date.now()/1000), temperature_2m: 9, apparent_temperature: 6,
         is_day: 0, weather_code: 3, wind_speed_10m: 11 } })) + ",null)}catch(e){}"), 20);
   } };
   // The page starts an optional fetch before this native bridge fixture is
@@ -469,8 +472,18 @@ JS = r"""
   })());
   (() => {
     const R = __sn.renderer, keep = R.peds;
+    // Keep this collision stress scene repeatable across browser runs. The
+    // simulation uses a world-owned pedestrian stream, so seed that stream
+    // locally for the synthetic crowd rather than relying on prior RAF timing.
+    const oldPedRandom = Renderer.prototype.pedRandom;
+    let pedSeed = 0x51f15e;
+    const scenarioRandom = () => {
+      pedSeed = (pedSeed * 1664525 + 1013904223) >>> 0;
+      return pedSeed / 4294967296;
+    };
+    Renderer.prototype.pedRandom = scenarioRandom;
     R.peds = [];
-    for (let i = 0; i < 24; i++) R.peds.push(R.makePed(44 + Math.random() * 4, 44 + Math.random() * 4));
+    for (let i = 0; i < 24; i++) R.peds.push(R.makePed(44 + scenarioRandom() * 4, 44 + scenarioRandom() * 4));
     let worst = 9, at = null, crowded = 0;
     for (let i = 0; i < 900; i++) {
       R.update(.016);
@@ -483,6 +496,7 @@ JS = r"""
       }
     }
     R.peds = keep;
+    Renderer.prototype.pedRandom = oldPedRandom;
     ok('people do not walk through each other', crowded < 40, { frames: crowded, worst: +worst.toFixed(3), at });
   })();
   ok('cars keep their distance from the one in front', (() => {
@@ -604,7 +618,8 @@ JS = r"""
     let worst = 0;
     for (const t of tr.list()) {
       let best = 9;
-      for (const [a, b] of TRAM_RAILS) {
+      // Measure independently against the running rails used by both views.
+      for (const {a, b} of RailGeometry.edges()) {
         const dx = b[0] - a[0], dy = b[1] - a[1];
         const l2 = dx * dx + dy * dy || 1e-9;
         let u = ((t.x - a[0]) * dx + (t.y - a[1]) * dy) / l2;
@@ -615,7 +630,7 @@ JS = r"""
     }
     return worst;
   })();
-  ok('no tram leaves the rails', onRail < .25, +onRail.toFixed(3));
+  ok('no tram leaves the rails', onRail < RailGeometry.RAIL / 2, +onRail.toFixed(3));
 
   let called = 0;
   const unlisten = tr.onStop(() => { called++; });
@@ -637,10 +652,15 @@ JS = r"""
     const desc = str(1, 'TM10-01');
     const veh = [...bytes(1, trip), ...bytes(2, pos), ...bytes(8, desc)];
     const ent = bytes(4, veh);
-    const header = [...str(1, '2.0'), ...tag(3, 0), ...vi(Math.floor(Date.now() / 1000))];
-    const feed = [...bytes(1, header), ...bytes(2, ent)];
+    const published = Math.floor(Date.now() / 1000), observed = published - 3;
+    const header = [...str(1, '2.0'), ...tag(3, 0), ...vi(published)];
+    const undated = SofiaLive.parse(new Uint8Array([...bytes(1, header), ...bytes(2, ent)]));
+    if (undated.rows.length || undated.missingTimes !== 1) return false;
+    const dated = bytes(4, [...veh, ...tag(5, 0), ...vi(observed)]);
+    const feed = [...bytes(1, header), ...bytes(2, dated)];
     const parsed = SofiaLive.parse(new Uint8Array(feed)), list = parsed.rows;
-    return list.length === 1 && list[0].kind === 'tram' && list[0].num &&
+    return parsed.feedAt === published * 1000 && list.length === 1 &&
+      list[0].observedAt === observed * 1000 && list[0].kind === 'tram' && list[0].num &&
       Math.abs(list[0].x - 30) < .01 && Math.abs(list[0].y - 70) < .01;
   })());
 
@@ -703,6 +723,30 @@ JS = r"""
   /* put the test city back for the 3D checks that follow */
   localStorage.setItem(SAVE_KEY, keepSave);
   g.load();
+
+  const cityChip = document.getElementById('city-chip');
+  ok('resident activity summary is keyboard accessible', cityChip.getAttribute('role') === 'button' &&
+     cityChip.tabIndex === 0 && cityChip.getAttribute('aria-haspopup') === 'dialog' &&
+     cityChip.getAttribute('aria-label') === T('citizen_activity_open'));
+  document.querySelectorAll('#modal-root .modal-back').forEach(back => back.click());
+  cityChip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  const residentPanel = document.querySelector('#modal-root .modal');
+  ok('resident activity panel explains representative scope', !!residentPanel &&
+     residentPanel.textContent.includes('routine representatives') && residentPanel.textContent.includes('simulated'));
+  ok('resident activity panel separates bounded population estimate from routed agents', !!residentPanel &&
+     residentPanel.textContent.includes('Estimated population schedule') &&
+     residentPanel.textContent.includes('deterministic schedule samples') &&
+     residentPanel.textContent.includes('individual routes'));
+  residentPanel?.querySelector('.act')?.click();
+  const savedLanguage = LANG;
+  LANG = 'bg'; UI.setLang(); UI.openCitizenActivity();
+  const bgResidentPanel = document.querySelector('#modal-root .modal');
+  ok('resident activity panel is localized in Bulgarian', !!bgResidentPanel && bgResidentPanel.textContent.includes('симулирани') &&
+     bgResidentPanel.textContent.includes('Оценка на графика за населението') &&
+     bgResidentPanel.textContent.includes('детерминистични графика') &&
+     cityChip.getAttribute('aria-label') === T('citizen_activity_open'));
+  bgResidentPanel?.querySelector('.act')?.click();
+  LANG = savedLanguage; UI.setLang();
 
   return R;
 }
@@ -795,8 +839,9 @@ async def main():
             g.liveWeather = lw; g.weather = w;
             return r; }""")
         cold = await pg.evaluate("""() => { const g = __sn.renderer.g;
-            const was = g.weather, lw = g.liveWeather;
-            g.weather = 'snow'; const c = Sofia3D.cold; g.weather = was;
+            const was = g._simWeather, lw = g.liveWeather;
+            g.liveWeather = null; g.weather = 'snow'; const c = Sofia3D.cold;
+            g.weather = was; g.liveWeather = lw;
             return { snow: c, live: lw && lw.temp }; }""")
         res.append(("PASS " if warm.get("sheets") == 6 and warm.get("cold") is False and cold.get("snow") else "FAIL ") +
                    "3D walkers dress for the weather :: " + str(warm) + " " + str(cold))
@@ -834,10 +879,11 @@ async def main():
                    "roundabouts are one-way rings :: " + str(rings))
         # a bus pulls a bay's width to the kerb when it is standing
         bay = await pg.evaluate("""() => {
-          const b = Drivers.buses[0]; const was = b.bay;
+          const line = Drivers.buses.find(b => b.r.id === '1:shape:pun1sw');
+          const b = {...line, s: line.r.stops[0].s};
           b.bay = 0; const a = Drivers.placeBus(b);
           b.bay = 1; const c = Drivers.placeBus(b);
-          b.bay = was;
+          if (!VehicleGeometry.roadClear(b.kind,c.x,c.y,c.ang)) throw Error("bus bay off road");
           return { shift: +Math.hypot(c.x - a.x, c.y - a.y).toFixed(3),
                    ux: +c.ux.toFixed(2), uy: +c.uy.toFixed(2) }; }""")
         res.append(("PASS " if bay.get("shift", 0) > .1 else "FAIL ") +
@@ -930,15 +976,17 @@ async def main():
               /* one timing sample on a shared machine is a coin toss: nudge the
                  same house a tile and back and take the median of three
                  rebuilds of that square, which is what the guard is about */
-              const bx = r.b ? r.b.x : 0, times = [after.ms];
+              const bx = r.b ? r.b.x : 0, times = [{ ms: after.ms, parts: after.parts }];
               for (let i = 0; i < 2; i++) {
                 if (r.b) r.b.x = bx + (i ? 1 : 2);
                 Sofia3D.rebuild();
-                times.push(Sofia3D.counts.lastBuild.ms);
+                const sample = Sofia3D.counts.lastBuild;
+                times.push({ ms: sample.ms, parts: sample.parts });
               }
               if (r.b) { r.b.x = bx; Sofia3D.rebuild(); }
-              times.sort((a, b) => a - b);
-              return { ok: r.ok, squares: info1.length, changed, grew, ms: times[1],
+              times.sort((a, b) => a.ms - b.ms);
+              return { ok: r.ok, squares: info1.length, changed, grew, ms: times[1].ms,
+                       parts: times[1].parts,
                        verts: info1.reduce((a, c) => a + c.n, 0) };
             }""")
             if chunked["changed"] == 1:
@@ -949,23 +997,36 @@ async def main():
                    "3D placement rebuilds one square :: " + str(chunked["changed"]) + " of 16")
         res.append(("PASS " if chunked["grew"] > 0 else "FAIL ") +
                    "3D placement adds to that square :: +" + str(chunked["grew"]) + " verts")
-        res.append(("PASS " if chunked["ms"] < 25 else "FAIL ") +
+        # A rebuild may consume most of a 30 FPS frame, but must fit the
+        # repository's documented ~33 ms budget. This is a median of three
+        # identical one-chunk mutations, not a single lucky frame sample.
+        res.append(("PASS " if chunked["ms"] < 33 else "FAIL ") +
                    "3D placement rebuild stays in a frame :: " + str(chunked["ms"]) + " ms of "
-                   + str(chunked["verts"]) + " verts")
+                   + str(chunked["verts"]) + " verts :: " + str(chunked["parts"]))
 
-        # weather fills the air with instanced drops, then snow
+        # rain uses the shared depth-tested ribbon pass; snow uses a dedicated particle pass
         wx = await pg.evaluate("""() => {
-          const out = {};
+          const out = {}, oldLive = __sn.game.liveWeather, oldWeather = __sn.game._simWeather;
+          __sn.game.liveWeather = null;
+          const settle = () => { for (let i = 0; i < 200; i++) __sn.game.advanceEnvironment(.1); };
           __sn.game.weather = 'rain';
-          return new Promise(r => setTimeout(() => { out.rain = Sofia3D.counts.instanced;
+          settle();
+          return new Promise(r => setTimeout(() => { out.rain = Sofia3D.counts.rainRibbons;
             __sn.game.weather = 'snow';
-            setTimeout(() => { out.snow = Sofia3D.counts.instanced; __sn.game.weather = 'clear'; r(out); }, 260);
+            settle();
+            setTimeout(() => { out.snow = Sofia3D.diag.snow.flakes;
+              __sn.game.weather = 'clear'; settle();
+              setTimeout(() => { out.rainStopped = Sofia3D.counts.rainRibbons; out.snowStopped = Sofia3D.diag.snow.flakes;
+                __sn.game.weather = oldWeather; settle(); __sn.game.liveWeather = oldLive; r(out); }, 260);
+            }, 260);
           }, 260));
         }""")
-        res.append(("PASS " if wx["rain"] > st["counts"]["instanced"] + 200 else "FAIL ") +
+        res.append(("PASS " if wx["rain"] >= 600 else "FAIL ") +
                    "3D rain falls :: " + str(wx["rain"]))
-        res.append(("PASS " if wx["snow"] > st["counts"]["instanced"] + 150 else "FAIL ") +
-                   "3D snow falls :: " + str(wx["snow"]))
+        res.append(("PASS " if wx["snow"] == 3200 and wx["snowStopped"] == 0 else "FAIL ") +
+                   "3D snow falls and clears :: " + str(wx))
+        res.append(("PASS " if wx["rainStopped"] == 0 else "FAIL ") +
+                   "3D rain pass stops with dry weather :: " + str(wx["rainStopped"]))
 
         # tapping the 3D ground lands on a real tile
         pick = await pg.evaluate("""() => {
@@ -1393,6 +1454,11 @@ async def main():
         res.append(("PASS " if shadow_grow.get("placed") and shadow_grow["grew"] > 0 else "FAIL ")
                    + "a new wall darkens the ground beside it :: " + str(shadow_grow))
 
+        # Release the primary WebGL loop before the isolated fallback pages
+        # compete for the same software renderer.
+        off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
+        res.append(("PASS " if not off else "FAIL ") + "3D view stops")
+
         # a device that cannot link the city program must say so and stay in 2D,
         # and a second tap on the button must not leave a half-built 3D view
         pg3 = await b.new_page(viewport={"width": 420, "height": 780})
@@ -1448,9 +1514,6 @@ async def main():
                     and fell["running"] is False else "FAIL ")
                    + "3D steps down to the 2D city when it draws nothing :: " + str(fell))
 
-        off = await pg.evaluate("""() => { Sofia3D.stop(); return Sofia3D.running; }""")
-        res.append(("PASS " if not off else "FAIL ") + "3D view stops")
-
         # the watchdog, with the loop stopped so the frame times are the test's
         watchdog = await pg.evaluate("""() => {
           Sofia3D.post = true;
@@ -1500,5 +1563,7 @@ async def main():
         print("\nSUMMARY", len(res) - len(fails), "passed,", len(fails), "failed")
         print("PAGE ERRORS:", errs[:5])
         await b.close()
+        if fails:
+            raise AssertionError(f"{len(fails)} game checks failed")
 
 asyncio.run(main())

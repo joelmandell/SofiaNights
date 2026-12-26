@@ -1,0 +1,4946 @@
+{
+  "trafficBaseline": "f8398446bbc1266c4c863a5a4d5cc646eb470649",
+  "note": "Three 480-second starter diagnostics before road-deck, Botev and bus clearance changes. First physical sample per continuous pair encounter, plus final sample time and number of overlapping 50 ms samples. Synthetic game IDs only. No exterior network or recorded live feed.",
+  "runs": [
+    {
+      "seed": 0,
+      "metrics": {
+        "seed": 0,
+        "calendar": true,
+        "seconds": 480,
+        "city": {
+          "fixture": "starter",
+          "buildings": 12,
+          "types": 9
+        },
+        "cars": {
+          "unique": 190,
+          "peak": 96,
+          "travelTiles": 20092.354413182326,
+          "stoppedSeconds": 12381.349999960074,
+          "parkedSeconds": 72.79999999999801,
+          "peakStoppedInLane": 8,
+          "peakLane": {
+            "edge": "osm:668557312:segment:0:forward",
+            "lane": 0,
+            "time": 475.1
+          }
+        },
+        "snapshots": 9600,
+        "sampleSteps": 1,
+        "totals": {
+          "car-car": 58,
+          "car-bus": 3,
+          "bus-bus": 2,
+          "car-tram": 78,
+          "bus-tram": 0,
+          "tram-tram": 0
+        },
+        "physicalTotals": {
+          "car-car": 34,
+          "car-tram": 76,
+          "car-bus": 3
+        },
+        "contactStats": {
+          "car-car": {
+            "episodes": 9,
+            "longestObservedSeconds": 0.9000000000000341,
+            "physicalEpisodes": 4,
+            "longestPhysicalSeconds": 0.8500000000000227
+          },
+          "bus-bus": {
+            "episodes": 2,
+            "longestObservedSeconds": 0,
+            "physicalEpisodes": 0,
+            "longestPhysicalSeconds": 0
+          },
+          "car-tram": {
+            "episodes": 1,
+            "longestObservedSeconds": 3.8499999999999943,
+            "physicalEpisodes": 1,
+            "longestPhysicalSeconds": 3.75
+          },
+          "car-bus": {
+            "episodes": 2,
+            "longestObservedSeconds": 0.05000000000001137,
+            "physicalEpisodes": 2,
+            "longestPhysicalSeconds": 0.05000000000001137
+          }
+        },
+        "timingMs": {
+          "startup": 4152.284851,
+          "p50": 20.34704699998838,
+          "p95": 49.03872599999886,
+          "p99": 75.75161800000024,
+          "max": 293.8691120000003
+        },
+        "unique": {
+          "car-car": 7,
+          "car-bus": 2,
+          "bus-bus": 2,
+          "car-tram": 1,
+          "bus-tram": 0,
+          "tram-tram": 0
+        },
+        "samples": {
+          "car": 921591,
+          "bus": 398597
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 238.00000000001987,
+        "waitingSeconds": {
+          "signal": 5010.450000009462,
+          "queue": 3832.250000005176,
+          "junction": 2913.850000001835,
+          "tram": 625.4499999999789,
+          "roundabout": 10.000000000000007
+        },
+        "recovery": {
+          "rerouted": 206,
+          "mapClosed": 0,
+          "disconnected": 18,
+          "stalled": 0,
+          "boundaryExit": 72,
+          "tramBlocked": 4
+        },
+        "throughput": {
+          "travelTiles": 20092.35441318268,
+          "delaySeconds": 12993.516527954162,
+          "junctionsCleared": 4905,
+          "laneChanges": 3,
+          "queuedCars": 39
+        }
+      },
+      "motion": [
+        {
+          "kind": "sedan",
+          "translation": {
+            "id": "car:33",
+            "time": 179.25,
+            "from": [
+              0.15493806526361,
+              25.745115061338286
+            ],
+            "to": [
+              0.31564457656112493,
+              25.85376305104075
+            ]
+          },
+          "rotation": {
+            "id": "car:90",
+            "time": 24,
+            "from": [
+              73.04983741124568,
+              95.95736454446931
+            ],
+            "to": [
+              73.0801455979938,
+              95.92396138272235
+            ]
+          },
+          "pairs": 119244,
+          "cabChanges": 0,
+          "translationFlags": 2,
+          "yawFlags": 0,
+          "maxTiles": 0.19398703162790362,
+          "maxRadians": 0.5902024302437476
+        },
+        {
+          "kind": "hatch",
+          "translation": {
+            "id": "car:52",
+            "time": 55.1,
+            "from": [
+              58.79617274854548,
+              95.91771693322026
+            ],
+            "to": [
+              58.8872126629501,
+              95.86506602399858
+            ]
+          },
+          "rotation": {
+            "id": "car:28",
+            "time": 1.35,
+            "from": [
+              30.608226971571142,
+              59.02601773504253
+            ],
+            "to": [
+              30.597675074868206,
+              59.08932911526015
+            ]
+          },
+          "pairs": 110368,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.10516836148134127,
+          "maxRadians": 0.46288012524153754
+        },
+        {
+          "kind": "van",
+          "translation": {
+            "id": "car:26",
+            "time": 379.35,
+            "from": [
+              52.347623959728395,
+              32.23067107190688
+            ],
+            "to": [
+              52.24063333527907,
+              32.19398857209568
+            ]
+          },
+          "rotation": {
+            "id": "car:20",
+            "time": 1.3,
+            "from": [
+              0.4030700549091649,
+              25.88403468436597
+            ],
+            "to": [
+              0.3279129829564152,
+              25.87
+            ]
+          },
+          "pairs": 118984,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.11310437441785991,
+          "maxRadians": 0.6555097143809747
+        },
+        {
+          "kind": "taxi",
+          "translation": {
+            "id": "car:57",
+            "time": 158.5,
+            "from": [
+              52.352461609331606,
+              32.24290112319941
+            ],
+            "to": [
+              52.252306467105946,
+              32.20856221729346
+            ]
+          },
+          "rotation": {
+            "id": "car:3",
+            "time": 22.55,
+            "from": [
+              66.10362236205108,
+              35.97800435424515
+            ],
+            "to": [
+              66.14619560261274,
+              35.99100499159804
+            ]
+          },
+          "pairs": 58924,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.10587829320998542,
+          "maxRadians": 0.379454309351168
+        },
+        {
+          "kind": "police",
+          "translation": {
+            "id": "car:4",
+            "time": 4.65,
+            "from": [
+              75.34845639957419,
+              22.269933194464397
+            ],
+            "to": [
+              75.33907683811995,
+              22.14799889555925
+            ]
+          },
+          "rotation": {
+            "id": "car:40",
+            "time": 479.1,
+            "from": [
+              7.24575680744153,
+              82.52999382005926
+            ],
+            "to": [
+              7.204905618967461,
+              82.51864215513399
+            ]
+          },
+          "pairs": 86631,
+          "cabChanges": 0,
+          "translationFlags": 2,
+          "yawFlags": 0,
+          "maxTiles": 0.12229451918448027,
+          "maxRadians": 0.39006824362709797
+        },
+        {
+          "kind": "semi",
+          "translation": {
+            "id": "car:121",
+            "time": 124.35,
+            "from": [
+              0.12539132440499587,
+              25.723552467687842
+            ],
+            "to": [
+              0.31668020877086966,
+              25.854453472513914
+            ]
+          },
+          "rotation": {
+            "id": "car:98",
+            "time": 376.75,
+            "from": [
+              68.75131560401023,
+              68.82983434310935
+            ],
+            "to": [
+              68.7308669635923,
+              68.813475430775
+            ]
+          },
+          "pairs": 427250,
+          "cabChanges": 0,
+          "translationFlags": 4,
+          "yawFlags": 0,
+          "maxTiles": 0.23178979776171316,
+          "maxRadians": 0.4932093323205855
+        },
+        {
+          "kind": "trolleybus",
+          "translation": {
+            "id": "sim:trolleybus:9:shape:e9pyb8:0:0",
+            "time": 309.25,
+            "from": [
+              54.783557870808664,
+              32.534892596153036
+            ],
+            "to": [
+              54.83180411721966,
+              32.567135087763454
+            ]
+          },
+          "rotation": {
+            "id": "sim:trolleybus:6:shape:qhsoos:0:0",
+            "time": 378.7,
+            "from": [
+              24.522230033219778,
+              90.91819326415178
+            ],
+            "to": [
+              24.53026627431011,
+              90.92219737646475
+            ]
+          },
+          "pairs": 229937,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.058028256547983145,
+          "maxRadians": 0.24216259607611734
+        },
+        {
+          "kind": "bus",
+          "translation": {
+            "id": "sim:bus:280:shape:1wvya6g:0:2",
+            "time": 158.5,
+            "from": [
+              78.15311341146841,
+              58.177169857892125
+            ],
+            "to": [
+              78.11740094301649,
+              58.20725151771706
+            ]
+          },
+          "rotation": {
+            "id": "sim:bus:94:shape:pz6nti:0:0",
+            "time": 56.9,
+            "from": [
+              78.21147110014854,
+              58.17059523038302
+            ],
+            "to": [
+              78.21105630733553,
+              58.1532367016276
+            ]
+          },
+          "pairs": 168515,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.0466935398181863,
+          "maxRadians": 0.24099102947642723
+        },
+        {
+          "kind": "tram",
+          "translation": {
+            "id": "tram:sim:TM55:1:1",
+            "time": 87.65,
+            "from": [
+              24.215584595805144,
+              31.503590883323977
+            ],
+            "to": [
+              24.21948221255154,
+              31.527532018129854
+            ]
+          },
+          "rotation": {
+            "id": "tram:sim:TM58:1:0",
+            "time": 218.2,
+            "from": [
+              55.99988022435845,
+              81.99424947017512
+            ],
+            "to": [
+              56,
+              82
+            ]
+          },
+          "pairs": 351565,
+          "cabChanges": 38,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.02425632602219432,
+          "maxRadians": 0.4863334248753906
+        }
+      ],
+      "bus": {
+        "departures": 153,
+        "travelTiles": 7203.284949581792,
+        "inactiveSeconds": 783.7499999999981,
+        "heldOnRoad30s": 17,
+        "heldOnRoad60s": 10,
+        "held30s": 17,
+        "held60s": 10,
+        "waitSeconds": {
+          "signal-window": 155.75000000000117,
+          "downstream": 853.3499999997716,
+          "dwell": 121.09999999999526,
+          "signal": 2038.5499999986937,
+          "queue": 2392.449999999938,
+          "junction": 370.50000000004997,
+          "terminal": 92.79999999999687,
+          "return": 468.90000000007234,
+          "unclassified": 6.399999999999985,
+          "rail-crossing": 81.29999999999752,
+          "yield": 11.55000000000003,
+          "layover": 7.649999999999981,
+          "tram": 3.699999999999995
+        }
+      },
+      "rail": {
+        "contacts": {
+          "following": 0,
+          "opposing": 0,
+          "crossing": 0
+        },
+        "actors": 43,
+        "travelTiles": 4210.617684185051,
+        "waitSeconds": {
+          "rail-junction": 2468.350000000214,
+          "road-crossing": 407.45000000005837,
+          "rail-queue": 1742.399999998963
+        },
+        "sectionSeconds": {
+          "vitosha": 89.54999999999706,
+          "turnout": 968.5499999996669,
+          "uasg": 542.8000000000541,
+          "eastern": 68.04999999999828,
+          "botev": 257.05000000002417,
+          "loop0": 5.449999999999989,
+          "western": 156.15000000000126,
+          "terminal": 10.100000000000009,
+          "northBend": 115.74999999999557,
+          "market": 252.55000000002318,
+          "northCrossing": 2.3499999999999996
+        },
+        "queueCauseSeconds": {
+          "stop": 134.2999999999963,
+          "unblocked": 13.450000000000056,
+          "junction:turnout": 721.0999999998919,
+          "junction:uasg": 350.8500000000455,
+          "junction:botev": 12.100000000000037,
+          "road-crossing": 348.550000000045,
+          "junction:eastern": 1.0000000000000002,
+          "junction:vitosha": 9.349999999999998,
+          "junction:northBend": 66.19999999999838,
+          "junction:western": 8.349999999999984,
+          "junction:market": 77.14999999999776
+        },
+        "holds60s": 12
+      },
+      "busEpisodes": [
+        {
+          "id": "sim:trolleybus:2:shape:wvxt91:0:0",
+          "seconds": 238.50000000001998,
+          "start": {
+            "x": 67.4721696972314,
+            "y": 51.56512003766989,
+            "time": 63.5,
+            "reason": "downstream"
+          },
+          "waitSeconds": {
+            "downstream": 238.50000000001998
+          }
+        },
+        {
+          "id": "sim:trolleybus:8:shape:6hea8u:0:0",
+          "seconds": 238.45000000001997,
+          "start": {
+            "x": 66.97902818752748,
+            "y": 52.12355547464011,
+            "time": 63.550000000000004,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 238.45000000001997
+          }
+        },
+        {
+          "id": "sim:bus:94:shape:2yp6hu:0:0",
+          "seconds": 238.2000000000199,
+          "start": {
+            "x": 66.53293368369536,
+            "y": 52.72417842674774,
+            "time": 63.800000000000004,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 238.2000000000199
+          }
+        },
+        {
+          "id": "sim:bus:183:shape:1wmedec:0:0",
+          "seconds": 235.60000000001932,
+          "start": {
+            "x": 68.07171201261868,
+            "y": 50.55009309220869,
+            "time": 64.4,
+            "reason": "return"
+          },
+          "waitSeconds": {
+            "return": 235.60000000001932
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:0:0",
+          "seconds": 180.45000000000678,
+          "start": {
+            "x": 65.44295715479404,
+            "y": 53.86300852635847,
+            "time": 121.60000000000001,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 180.45000000000678
+          }
+        },
+        {
+          "id": "sim:trolleybus:5:shape:1sbki07:0:1",
+          "seconds": 76.69999999999779,
+          "start": {
+            "x": 64.14688351344978,
+            "y": 55.31439368689929,
+            "time": 226.65,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 76.69999999999779
+          }
+        },
+        {
+          "id": "sim:trolleybus:6:shape:iq1b63:0:1",
+          "seconds": 72.34999999999803,
+          "start": {
+            "x": 63.64808962572855,
+            "y": 55.86777737409397,
+            "time": 231,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 72.34999999999803
+          }
+        },
+        {
+          "id": "sim:bus:604:shape:13v2x6c:0:1",
+          "seconds": 78.39999999999769,
+          "start": {
+            "x": 80.28000789325064,
+            "y": 60.064486726770824,
+            "time": 262.55,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 0.2,
+            "downstream": 34.95000000000015,
+            "signal": 43.24999999999968
+          }
+        },
+        {
+          "id": "sim:bus:213:shape:15j4bk8:0:1",
+          "seconds": 75.14999999999787,
+          "start": {
+            "x": 80.82428848260686,
+            "y": 60.573230342719285,
+            "time": 265.85,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 75.14999999999787
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:0:0",
+          "seconds": 170.25000000000446,
+          "start": {
+            "x": 66.9231241702131,
+            "y": 52.18686141469994,
+            "time": 309.8,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 170.25000000000446
+          }
+        },
+        {
+          "id": "sim:bus:94:shape:2yp6hu:0:0",
+          "seconds": 169.9500000000044,
+          "start": {
+            "x": 68.07171201261868,
+            "y": 50.55009309220869,
+            "time": 310.1,
+            "reason": "return"
+          },
+          "waitSeconds": {
+            "return": 169.9500000000044
+          }
+        },
+        {
+          "id": "sim:trolleybus:5:shape:1sbki07:0:1",
+          "seconds": 169.40000000000427,
+          "start": {
+            "x": 65.98322766127833,
+            "y": 53.251198874216485,
+            "time": 310.65000000000003,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 169.40000000000427
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:1:1",
+          "seconds": 168.95000000000417,
+          "start": {
+            "x": 64.59924697098465,
+            "y": 54.81251310023601,
+            "time": 311.1,
+            "reason": "downstream"
+          },
+          "waitSeconds": {
+            "downstream": 168.95000000000417
+          }
+        },
+        {
+          "id": "sim:trolleybus:6:shape:iq1b63:0:1",
+          "seconds": 168.00000000000395,
+          "start": {
+            "x": 65.49008116726162,
+            "y": 53.80964511076649,
+            "time": 312.05,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 168.00000000000395
+          }
+        }
+      ],
+      "railEpisodes": [
+        {
+          "id": "tram:sim:TM33:1:0",
+          "num": "12",
+          "x": 56.928600346998564,
+          "y": 84.51785977289417,
+          "start": 54.2,
+          "waitSeconds": {
+            "rail-junction": 75.29999999999787
+          },
+          "changes": [
+            {
+              "time": 54.2,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM40:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 93.75,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:1:0",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 75.29999999999787
+        },
+        {
+          "id": "tram:sim:TM58:1:0",
+          "num": "13",
+          "x": 55.92275642567473,
+          "y": 75.66653616595978,
+          "start": 109.60000000000001,
+          "waitSeconds": {
+            "rail-junction": 79.59999999999762
+          },
+          "changes": [
+            {
+              "time": 109.60000000000001,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 151.85,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM33:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 165.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:0:1",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 79.59999999999762
+        },
+        {
+          "id": "tram:sim:TM58:0:1",
+          "num": "13",
+          "x": 56.928600346998564,
+          "y": 84.51785977289417,
+          "start": 155.25,
+          "waitSeconds": {
+            "rail-junction": 78.79999999999767
+          },
+          "changes": [
+            {
+              "time": 155.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM33:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 165.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:0:1",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 189.20000000000002,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:1:0",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 78.79999999999767
+        },
+        {
+          "id": "tram:sim:TM23:0:1",
+          "num": "8",
+          "x": 57.16483724738683,
+          "y": 85.83684913339529,
+          "start": 155.3,
+          "waitSeconds": {
+            "rail-queue": 78.79999999999767
+          },
+          "changes": [
+            {
+              "time": 155.3,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM58:0:1",
+              "section": null,
+              "cause": "junction:uasg"
+            },
+            {
+              "time": 234.05,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM58:0:1",
+              "section": null,
+              "cause": "unblocked"
+            }
+          ],
+          "seconds": 78.79999999999767
+        },
+        {
+          "id": "tram:sim:TM23:1:0",
+          "num": "8",
+          "x": 55.92275642567473,
+          "y": 75.66653616595978,
+          "start": 192.4,
+          "waitSeconds": {
+            "rail-junction": 92.2499999999969
+          },
+          "changes": [
+            {
+              "time": 192.4,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 247.3,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:0:1",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 271.40000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM23:0:1",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 92.2499999999969
+        },
+        {
+          "id": "tram:sim:TM34:1:0",
+          "num": "18",
+          "x": 55.044136327932435,
+          "y": 74.65479176946266,
+          "start": 192.55,
+          "waitSeconds": {
+            "rail-queue": 92.14999999999691
+          },
+          "changes": [
+            {
+              "time": 192.55,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM23:1:0",
+              "section": null,
+              "cause": "junction:uasg"
+            },
+            {
+              "time": 284.65000000000003,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM23:1:0",
+              "section": null,
+              "cause": "unblocked"
+            }
+          ],
+          "seconds": 92.14999999999691
+        },
+        {
+          "id": "tram:sim:TM32:0:0",
+          "num": "6",
+          "x": 7.677734653510886,
+          "y": 20.89638585552211,
+          "start": 327.15000000000003,
+          "waitSeconds": {
+            "road-crossing": 152.90000000000052
+          },
+          "changes": [
+            {
+              "time": 327.15000000000003,
+              "reason": "road-crossing",
+              "leader": "car:79",
+              "section": null,
+              "cause": null
+            }
+          ],
+          "seconds": 152.90000000000052
+        },
+        {
+          "id": "tram:sim:TM28:0:0",
+          "num": "3",
+          "x": 7.723810446583439,
+          "y": 22.557377359030006,
+          "start": 335.05,
+          "waitSeconds": {
+            "road-crossing": 144.99999999999872
+          },
+          "changes": [
+            {
+              "time": 335.05,
+              "reason": "road-crossing",
+              "leader": "car:79",
+              "section": null,
+              "cause": null
+            }
+          ],
+          "seconds": 144.99999999999872
+        },
+        {
+          "id": "tram:sim:TM20:1:0",
+          "num": "20",
+          "x": 35.252300855794914,
+          "y": 18.084007386724384,
+          "start": 336.6,
+          "waitSeconds": {
+            "rail-junction": 85.74999999999727
+          },
+          "changes": [
+            {
+              "time": 336.6,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM22:1:0",
+              "section": "market",
+              "cause": null
+            },
+            {
+              "time": 377.85,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM56:1:0",
+              "section": "market",
+              "cause": null
+            }
+          ],
+          "seconds": 85.74999999999727
+        },
+        {
+          "id": "tram:sim:TM30:1:0",
+          "num": "7",
+          "x": 7.441967379213395,
+          "y": 23.86741309825768,
+          "start": 348.15000000000003,
+          "waitSeconds": {
+            "rail-queue": 131.89999999999574
+          },
+          "changes": [
+            {
+              "time": 348.15000000000003,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM28:0:0",
+              "section": null,
+              "cause": "road-crossing"
+            }
+          ],
+          "seconds": 131.89999999999574
+        },
+        {
+          "id": "tram:sim:TM33:0:0",
+          "num": "12",
+          "x": 7.1531546795803695,
+          "y": 25.1759114516971,
+          "start": 378,
+          "waitSeconds": {
+            "rail-queue": 102.04999999999634
+          },
+          "changes": [
+            {
+              "time": 378,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM30:1:0",
+              "section": null,
+              "cause": "road-crossing"
+            }
+          ],
+          "seconds": 102.04999999999634
+        },
+        {
+          "id": "tram:sim:TM32:1:0",
+          "num": "6",
+          "x": 6.864340429104509,
+          "y": 26.48441683140406,
+          "start": 384.3,
+          "waitSeconds": {
+            "rail-queue": 95.7499999999967
+          },
+          "changes": [
+            {
+              "time": 384.3,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM33:0:0",
+              "section": null,
+              "cause": "road-crossing"
+            }
+          ],
+          "seconds": 95.7499999999967
+        }
+      ],
+      "physicalEncounters": [
+        {
+          "first": {
+            "time": 195.4,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              36,
+              22
+            ],
+            "actors": [
+              {
+                "id": "car:48",
+                "kind": "taxi",
+                "x": 36.8460121074846,
+                "y": 22.7565643775798,
+                "ang": 0.25168997175818714,
+                "underground": false,
+                "road": {
+                  "edge": "osm:20310580:segment:0:reverse",
+                  "next": "osm:20309914:segment:0:forward",
+                  "lane": 0,
+                  "s": 4.839407079885942,
+                  "remaining": 0.21999999999999975,
+                  "signal": false,
+                  "speed": 0,
+                  "controllerSpeed": 0.06480810134046483,
+                  "cruise": 0.6188885317416861,
+                  "wait": "junction",
+                  "stuck": 0.15000000000000002,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:57",
+                "kind": "taxi",
+                "x": 37.11130739298948,
+                "y": 22.786661517671043,
+                "ang": -1.7218372099990882,
+                "underground": false,
+                "road": {
+                  "edge": "osm:20309914:segment:0:reverse",
+                  "next": "osm:20309928:segment:0:forward",
+                  "lane": 0,
+                  "s": 3.898691027839439,
+                  "remaining": 0.0597051120131642,
+                  "signal": false,
+                  "speed": 0.6817983865411948,
+                  "controllerSpeed": 0.6817983865411948,
+                  "cruise": 0.6817983865411952,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "370800,227300"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 195.8,
+          "samples": 9
+        },
+        {
+          "first": {
+            "time": 227.25,
+            "pair": "car-tram",
+            "physical": true,
+            "cell": [
+              12,
+              1
+            ],
+            "actors": [
+              {
+                "id": "car:157",
+                "kind": "semi",
+                "x": 12.152929797906161,
+                "y": 1.1823150491631444,
+                "ang": 1.7957375918460674,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1198095905:segment:0:forward",
+                  "next": "osm:936872679:segment:0:forward",
+                  "lane": 0,
+                  "s": 1.1979977638409582,
+                  "remaining": 0.8947237302759963,
+                  "signal": false,
+                  "speed": 0,
+                  "controllerSpeed": 0.5624442096489064,
+                  "cruise": 0.5624553829198703,
+                  "wait": "tram",
+                  "stuck": 1.4500000000000006,
+                  "claims": []
+                }
+              },
+              {
+                "id": "tram:sim:TM32:0:0",
+                "kind": "tram",
+                "x": 12.323576004508165,
+                "y": 1.688371655464882,
+                "ang": -1.4275949820616347,
+                "underground": false,
+                "rail": {
+                  "route": "TM32",
+                  "speed": 0.378,
+                  "stopped": false,
+                  "blocked": false,
+                  "leader": null,
+                  "at": null,
+                  "distance": 54.40525475611141
+                }
+              }
+            ]
+          },
+          "lastTime": 231,
+          "samples": 76
+        },
+        {
+          "first": {
+            "time": 316.20000000000005,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              68,
+              47
+            ],
+            "actors": [
+              {
+                "id": "car:97",
+                "kind": "semi",
+                "x": 68.67456065087715,
+                "y": 47.66787920007719,
+                "ang": 1.0024390625608888,
+                "underground": false,
+                "road": {
+                  "edge": "osm:53562668:segment:0:reverse",
+                  "next": "osm:1207733482:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.24255667750327464,
+                  "remaining": 2.2478448965405566,
+                  "signal": false,
+                  "speed": 0.6571726505242106,
+                  "controllerSpeed": 0.6571726505242106,
+                  "cruise": 0.658336202641949,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "686600,473800"
+                  ]
+                }
+              },
+              {
+                "id": "sim:trolleybus:8:shape:6hea8u:0:0",
+                "kind": "trolleybus",
+                "x": 68.6082375144261,
+                "y": 48.27923662761624,
+                "ang": -1.358823854517892,
+                "underground": false,
+                "bus": {
+                  "route": "8:shape:6hea8u",
+                  "s": 27.880139956886204,
+                  "dir": 1,
+                  "stop": 1,
+                  "dwell": 0,
+                  "reason": "junction",
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 316.20000000000005,
+          "samples": 1
+        },
+        {
+          "first": {
+            "time": 349.5,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              35,
+              29
+            ],
+            "actors": [
+              {
+                "id": "car:145",
+                "kind": "semi",
+                "x": 36.115864634690546,
+                "y": 29.624059225061302,
+                "ang": 0.49394136891958157,
+                "underground": false,
+                "road": {
+                  "edge": "osm:375682041:segment:0:reverse",
+                  "next": "osm:951531197:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.7527794123277846,
+                  "remaining": 2.7907781221282293,
+                  "signal": false,
+                  "speed": 0.7350292973453174,
+                  "controllerSpeed": 0.7350292973453175,
+                  "cruise": 0.7350292973453179,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:151",
+                "kind": "semi",
+                "x": 35.775750045355224,
+                "y": 29.238912920528424,
+                "ang": -2.609285324171906,
+                "underground": false,
+                "road": {
+                  "edge": "osm:375682041:segment:0:forward",
+                  "next": "osm:314726789:segment:0:forward",
+                  "lane": 0,
+                  "s": 3.2728369835215063,
+                  "remaining": 0.27072055093450764,
+                  "signal": false,
+                  "speed": 0.3409009973995171,
+                  "controllerSpeed": 0.3409009973995171,
+                  "cruise": 0.5007316831825301,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "355000,291800"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 349.6,
+          "samples": 3
+        },
+        {
+          "first": {
+            "time": 394,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              35,
+              29
+            ],
+            "actors": [
+              {
+                "id": "car:60",
+                "kind": "sedan",
+                "x": 35.9612312137298,
+                "y": 29.52375874101294,
+                "ang": 0.49394136891958157,
+                "underground": false,
+                "road": {
+                  "edge": "osm:375682041:segment:0:reverse",
+                  "next": "osm:951531197:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.5690767123520929,
+                  "remaining": 2.974480822103921,
+                  "signal": false,
+                  "speed": 0.5506916250661013,
+                  "controllerSpeed": 0.5506916250661013,
+                  "cruise": 0.5506916250661016,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:164",
+                "kind": "semi",
+                "x": 35.76432950906243,
+                "y": 29.23688889915778,
+                "ang": -2.602365108984689,
+                "underground": false,
+                "road": {
+                  "edge": "osm:375682041:segment:0:forward",
+                  "next": "osm:314726789:segment:0:forward",
+                  "lane": 0,
+                  "s": 3.2838520238465714,
+                  "remaining": 0.2597055106094426,
+                  "signal": false,
+                  "speed": 0.3894477744371437,
+                  "controllerSpeed": 0.3894477744371437,
+                  "cruise": 0.5731370767019689,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "355000,291800"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 394.15000000000003,
+          "samples": 4
+        },
+        {
+          "first": {
+            "time": 426.5,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              37,
+              27
+            ],
+            "actors": [
+              {
+                "id": "car:74",
+                "kind": "van",
+                "x": 37.58736848458128,
+                "y": 27.207304359260938,
+                "ang": -0.4290781685937256,
+                "underground": false,
+                "road": {
+                  "edge": "osm:554835482:segment:0:reverse",
+                  "next": "osm:951274852:segment:0:reverse",
+                  "lane": 0,
+                  "s": 1.8040808730272344,
+                  "remaining": 0.16106543195873257,
+                  "signal": false,
+                  "speed": 0.4209558361585383,
+                  "controllerSpeed": 0.42095583615853827,
+                  "cruise": 0.6434014412714169,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "377000,270900"
+                  ]
+                }
+              },
+              {
+                "id": "car:122",
+                "kind": "police",
+                "x": 37.906777827064595,
+                "y": 26.977310469721253,
+                "ang": 3.007347483469489,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1210604386:segment:0:forward",
+                  "next": "osm:554835482:segment:0:forward",
+                  "lane": 0,
+                  "s": 3.2915950791627413,
+                  "remaining": 0.21999999999999975,
+                  "signal": false,
+                  "speed": 0,
+                  "controllerSpeed": 0.06341867983884465,
+                  "cruise": 0.7227982495259493,
+                  "wait": "junction",
+                  "stuck": 0.15000000000000002,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 427.35,
+          "samples": 18
+        },
+        {
+          "first": {
+            "time": 454.85,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              57,
+              76
+            ],
+            "actors": [
+              {
+                "id": "car:111",
+                "kind": "semi",
+                "x": 57.013946186620075,
+                "y": 76.36307859977641,
+                "ang": 2.0191802303769473,
+                "underground": false,
+                "road": {
+                  "edge": "osm:280990334:segment:0:forward",
+                  "next": "osm:544150315:segment:0:reverse",
+                  "lane": 0,
+                  "s": 5.193196492434975,
+                  "remaining": 0.1845725617360987,
+                  "signal": true,
+                  "speed": 0.6610761603458867,
+                  "controllerSpeed": 0.6610761603458867,
+                  "cruise": 0.687732342351228,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "568700,764000"
+                  ]
+                }
+              },
+              {
+                "id": "sim:bus:76:shape:13v2x6c:0:1",
+                "kind": "bus",
+                "x": 57.24106215057372,
+                "y": 75.80345761208645,
+                "ang": 2.4327583515088342,
+                "underground": false,
+                "bus": {
+                  "route": "76:shape:13v2x6c",
+                  "s": 44.99228260514406,
+                  "dir": 1,
+                  "stop": 0,
+                  "dwell": 0,
+                  "reason": "queue",
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 454.90000000000003,
+          "samples": 2
+        }
+      ]
+    },
+    {
+      "seed": 1,
+      "metrics": {
+        "seed": 1,
+        "calendar": true,
+        "seconds": 480,
+        "city": {
+          "fixture": "starter",
+          "buildings": 12,
+          "types": 9
+        },
+        "cars": {
+          "unique": 164,
+          "peak": 96,
+          "travelTiles": 18993.74846205794,
+          "stoppedSeconds": 12964.249999951591,
+          "parkedSeconds": 78.49999999999768,
+          "peakStoppedInLane": 4,
+          "peakLane": {
+            "edge": "osm:609935109:segment:0:forward",
+            "lane": 0,
+            "time": 105.45
+          }
+        },
+        "snapshots": 9600,
+        "sampleSteps": 1,
+        "totals": {
+          "car-car": 90,
+          "car-bus": 45,
+          "bus-bus": 0,
+          "car-tram": 0,
+          "bus-tram": 0,
+          "tram-tram": 0
+        },
+        "physicalTotals": {
+          "car-car": 77,
+          "car-bus": 33
+        },
+        "contactStats": {
+          "car-bus": {
+            "episodes": 8,
+            "longestObservedSeconds": 0.9499999999999886,
+            "physicalEpisodes": 4,
+            "longestPhysicalSeconds": 0.9499999999999886
+          },
+          "car-car": {
+            "episodes": 13,
+            "longestObservedSeconds": 1.0500000000000114,
+            "physicalEpisodes": 8,
+            "longestPhysicalSeconds": 1
+          }
+        },
+        "timingMs": {
+          "startup": 4091.3169470000003,
+          "p50": 19.96485400000529,
+          "p95": 47.95441700000083,
+          "p99": 74.34277999999904,
+          "max": 236.02054600000702
+        },
+        "unique": {
+          "car-car": 13,
+          "car-bus": 8,
+          "bus-bus": 0,
+          "car-tram": 0,
+          "bus-tram": 0,
+          "tram-tram": 0
+        },
+        "samples": {
+          "car": 921597,
+          "bus": 398963
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 237.20000000001968,
+        "waitingSeconds": {
+          "junction": 3149.6000000026925,
+          "signal": 5159.200000010003,
+          "tram": 481.35000000007517,
+          "queue": 4193.40000000649,
+          "roundabout": 2.9999999999999973
+        },
+        "recovery": {
+          "rerouted": 275,
+          "mapClosed": 0,
+          "disconnected": 14,
+          "stalled": 0,
+          "boundaryExit": 49,
+          "tramBlocked": 6
+        },
+        "throughput": {
+          "travelTiles": 18993.748462060903,
+          "delaySeconds": 13577.230232013759,
+          "junctionsCleared": 4560,
+          "laneChanges": 6,
+          "queuedCars": 26
+        }
+      },
+      "motion": [
+        {
+          "kind": "sedan",
+          "translation": {
+            "id": "car:54",
+            "time": 107.65,
+            "from": [
+              30.86628325973856,
+              78.39194845450979
+            ],
+            "to": [
+              30.860258217484226,
+              78.26542256716878
+            ]
+          },
+          "rotation": {
+            "id": "car:6",
+            "time": 468.3,
+            "from": [
+              73.05562548115955,
+              95.95062776289174
+            ],
+            "to": [
+              73.08291627982227,
+              95.92085681354256
+            ]
+          },
+          "pairs": 155660,
+          "cabChanges": 0,
+          "translationFlags": 1,
+          "yawFlags": 0,
+          "maxTiles": 0.12666925949730173,
+          "maxRadians": 0.5312247045615823
+        },
+        {
+          "kind": "hatch",
+          "translation": {
+            "id": "car:16",
+            "time": 28.2,
+            "from": [
+              75.35255127209612,
+              22.32316653724951
+            ],
+            "to": [
+              75.3434375320671,
+              22.204687916872167
+            ]
+          },
+          "rotation": {
+            "id": "car:16",
+            "time": 54.7,
+            "from": [
+              75.12233385110709,
+              5.627400690737889
+            ],
+            "to": [
+              75.09913658694957,
+              5.596331310668012
+            ]
+          },
+          "pairs": 97545,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.11882863183523963,
+          "maxRadians": 0.38820567807255535
+        },
+        {
+          "kind": "van",
+          "translation": {
+            "id": "car:83",
+            "time": 149.75,
+            "from": [
+              6.742061224329756,
+              31.657515772498723
+            ],
+            "to": [
+              6.606559005580293,
+              31.623640217811356
+            ]
+          },
+          "rotation": {
+            "id": "car:83",
+            "time": 166.9,
+            "from": [
+              0.4037946311849445,
+              25.880472184343386
+            ],
+            "to": [
+              0.330776541668263,
+              25.87
+            ]
+          },
+          "pairs": 187913,
+          "cabChanges": 0,
+          "translationFlags": 2,
+          "yawFlags": 0,
+          "maxTiles": 0.13967249010239635,
+          "maxRadians": 0.6884859654206653
+        },
+        {
+          "kind": "taxi",
+          "translation": {
+            "id": "car:57",
+            "time": 111.35,
+            "from": [
+              54.16735785571726,
+              24.52416021273873
+            ],
+            "to": [
+              54.11936791764407,
+              24.42333463160852
+            ]
+          },
+          "rotation": {
+            "id": "car:12",
+            "time": 158.7,
+            "from": [
+              80.36017706759888,
+              10.869552704683583
+            ],
+            "to": [
+              80.38085718265168,
+              10.900177190041422
+            ]
+          },
+          "pairs": 88969,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.1116639241944957,
+          "maxRadians": 0.34302633255751724
+        },
+        {
+          "kind": "police",
+          "translation": {
+            "id": "car:106",
+            "time": 336.3,
+            "from": [
+              30.864523272267018,
+              78.35498871760737
+            ],
+            "to": [
+              30.85943074834644,
+              78.24804571527527
+            ]
+          },
+          "rotation": {
+            "id": "car:67",
+            "time": 62.55,
+            "from": [
+              83.84244734648384,
+              63.53231028020389
+            ],
+            "to": [
+              83.8729792757004,
+              63.45066790918103
+            ]
+          },
+          "pairs": 77485,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.1070641842433108,
+          "maxRadians": 0.3829856771965048
+        },
+        {
+          "kind": "semi",
+          "translation": {
+            "id": "car:68",
+            "time": 86.5,
+            "from": [
+              0.1210489777881979,
+              25.724032651858803
+            ],
+            "to": [
+              0.3185466913957401,
+              25.85569779426383
+            ]
+          },
+          "rotation": {
+            "id": "car:32",
+            "time": 248.75,
+            "from": [
+              68.74750106732752,
+              68.8267827137632
+            ],
+            "to": [
+              68.72896565428445,
+              68.81195438332873
+            ]
+          },
+          "pairs": 313861,
+          "cabChanges": 0,
+          "translationFlags": 7,
+          "yawFlags": 0,
+          "maxTiles": 0.23736271106629747,
+          "maxRadians": 0.47613280902610877
+        },
+        {
+          "kind": "trolleybus",
+          "translation": {
+            "id": "sim:trolleybus:9:shape:1ar9uic:1:1",
+            "time": 121.4,
+            "from": [
+              54.783557870808664,
+              32.534892596153036
+            ],
+            "to": [
+              54.83180411721966,
+              32.567135087763454
+            ]
+          },
+          "rotation": {
+            "id": "sim:trolleybus:6:shape:qhsoos:0:0",
+            "time": 204.2,
+            "from": [
+              24.51948495416551,
+              90.92903739260954
+            ],
+            "to": [
+              24.5382017937973,
+              90.9161329356012
+            ]
+          },
+          "pairs": 230906,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.058028256547983145,
+          "maxRadians": 0.23951978227591297
+        },
+        {
+          "kind": "bus",
+          "translation": {
+            "id": "sim:bus:280:shape:1wvya6g:0:2",
+            "time": 158.5,
+            "from": [
+              78.15311341146841,
+              58.177169857892125
+            ],
+            "to": [
+              78.11740094301649,
+              58.20725151771706
+            ]
+          },
+          "rotation": {
+            "id": "sim:bus:94:shape:pz6nti:0:0",
+            "time": 72.9,
+            "from": [
+              78.21147110014854,
+              58.17059523038302
+            ],
+            "to": [
+              78.21105630733553,
+              58.1532367016276
+            ]
+          },
+          "pairs": 167909,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.0466935398181863,
+          "maxRadians": 0.24099102947642723
+        },
+        {
+          "kind": "tram",
+          "translation": {
+            "id": "tram:sim:TM55:1:1",
+            "time": 87.65,
+            "from": [
+              24.215584595805144,
+              31.503590883323977
+            ],
+            "to": [
+              24.21948221255154,
+              31.527532018129854
+            ]
+          },
+          "rotation": {
+            "id": "tram:sim:TM58:1:0",
+            "time": 218.2,
+            "from": [
+              55.99988022435845,
+              81.99424947017512
+            ],
+            "to": [
+              56,
+              82
+            ]
+          },
+          "pairs": 349157,
+          "cabChanges": 40,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.02425632602219432,
+          "maxRadians": 0.4863334248753906
+        }
+      ],
+      "bus": {
+        "departures": 156,
+        "travelTiles": 7105.993688483482,
+        "inactiveSeconds": 805.4999999999976,
+        "heldOnRoad30s": 23,
+        "heldOnRoad60s": 8,
+        "held30s": 23,
+        "held60s": 8,
+        "waitSeconds": {
+          "signal-window": 173.5500000000052,
+          "downstream": 867.199999999759,
+          "dwell": 118.29999999999542,
+          "signal": 2111.4499999989157,
+          "junction": 356.40000000004676,
+          "queue": 2448.300000000141,
+          "terminal": 96.19999999999668,
+          "return": 457.60000000006977,
+          "unclassified": 6.549999999999985,
+          "rail-crossing": 94.44999999999678,
+          "tram": 15.10000000000008,
+          "yield": 30.6500000000003,
+          "layover": 7.649999999999981
+        }
+      },
+      "rail": {
+        "contacts": {
+          "following": 0,
+          "opposing": 0,
+          "crossing": 0
+        },
+        "actors": 42,
+        "travelTiles": 4308.379718976282,
+        "waitSeconds": {
+          "rail-junction": 2478.9000000002525,
+          "road-crossing": 56.199999999998944,
+          "rail-queue": 1687.8999999990126
+        },
+        "sectionSeconds": {
+          "vitosha": 84.49999999999734,
+          "turnout": 974.2499999996617,
+          "uasg": 540.0500000000566,
+          "eastern": 56.9499999999989,
+          "botev": 500.7500000000796,
+          "loop0": 5.14999999999999,
+          "western": 119.59999999999535,
+          "terminal": 10.100000000000009,
+          "northBend": 128.79999999999504,
+          "market": 52.44999999999916,
+          "vazrazhdane": 3.949999999999994,
+          "northCrossing": 2.3499999999999996
+        },
+        "queueCauseSeconds": {
+          "stop": 113.3499999999957,
+          "unblocked": 11.65000000000003,
+          "junction:turnout": 856.2999999997689,
+          "junction:uasg": 369.60000000004976,
+          "junction:botev": 214.10000000001443,
+          "road-crossing": 2.499999999999999,
+          "junction:vitosha": 5.09999999999999,
+          "junction:northBend": 89.24999999999707,
+          "junction:western": 12.600000000000044,
+          "junction:market": 13.450000000000056
+        },
+        "holds60s": 10
+      },
+      "busEpisodes": [
+        {
+          "id": "sim:trolleybus:2:shape:wvxt91:0:0",
+          "seconds": 237.20000000001968,
+          "start": {
+            "x": 67.0263506126125,
+            "y": 52.06996737135028,
+            "time": 63.85,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 237.20000000001968
+          }
+        },
+        {
+          "id": "sim:trolleybus:8:shape:6hea8u:0:0",
+          "seconds": 237.15000000001967,
+          "start": {
+            "x": 66.53320911092071,
+            "y": 52.628402815466934,
+            "time": 63.900000000000006,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 237.15000000001967
+          }
+        },
+        {
+          "id": "sim:bus:94:shape:2yp6hu:0:0",
+          "seconds": 237.15000000001967,
+          "start": {
+            "x": 66.04005779581546,
+            "y": 53.18684425341088,
+            "time": 63.900000000000006,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 237.15000000001967
+          }
+        },
+        {
+          "id": "sim:bus:183:shape:1wmedec:0:0",
+          "seconds": 235.60000000001932,
+          "start": {
+            "x": 68.07171201261868,
+            "y": 50.55009309220869,
+            "time": 64.4,
+            "reason": "return"
+          },
+          "waitSeconds": {
+            "return": 235.60000000001932
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:0:0",
+          "seconds": 149.3499999999997,
+          "start": {
+            "x": 64.59924697098465,
+            "y": 54.81251310023601,
+            "time": 153.15,
+            "reason": "downstream"
+          },
+          "waitSeconds": {
+            "downstream": 149.3499999999997
+          }
+        },
+        {
+          "id": "sim:trolleybus:5:shape:1sbki07:0:1",
+          "seconds": 69.69999999999818,
+          "start": {
+            "x": 63.82261433933552,
+            "y": 55.674155009286444,
+            "time": 232.85000000000002,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 69.69999999999818
+          }
+        },
+        {
+          "id": "sim:trolleybus:6:shape:iq1b63:0:1",
+          "seconds": 67.09999999999833,
+          "start": {
+            "x": 63.32382051513581,
+            "y": 56.22753866533621,
+            "time": 235.45000000000002,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 67.09999999999833
+          }
+        },
+        {
+          "id": "sim:bus:94:shape:2yp6hu:0:0",
+          "seconds": 164.50000000000315,
+          "start": {
+            "x": 68.07171201261868,
+            "y": 50.55009309220869,
+            "time": 315.55,
+            "reason": "return"
+          },
+          "waitSeconds": {
+            "return": 164.50000000000315
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:0:0",
+          "seconds": 162.20000000000263,
+          "start": {
+            "x": 67.4721696972314,
+            "y": 51.5651200376699,
+            "time": 317.85,
+            "reason": "downstream"
+          },
+          "waitSeconds": {
+            "downstream": 162.20000000000263
+          }
+        },
+        {
+          "id": "sim:trolleybus:5:shape:1sbki07:0:1",
+          "seconds": 161.55000000000248,
+          "start": {
+            "x": 66.75932203473326,
+            "y": 52.48397803088548,
+            "time": 318.5,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 161.55000000000248
+          }
+        },
+        {
+          "id": "sim:trolleybus:6:shape:iq1b63:0:1",
+          "seconds": 161.55000000000248,
+          "start": {
+            "x": 66.21115180433895,
+            "y": 52.99310179522952,
+            "time": 318.5,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 161.55000000000248
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:1:1",
+          "seconds": 153.60000000000068,
+          "start": {
+            "x": 64.1468558064117,
+            "y": 55.3144197869683,
+            "time": 326.45000000000005,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 153.60000000000068
+          }
+        }
+      ],
+      "railEpisodes": [
+        {
+          "id": "tram:sim:TM33:1:0",
+          "num": "12",
+          "x": 56.928600346998564,
+          "y": 84.51785977289417,
+          "start": 54.2,
+          "waitSeconds": {
+            "rail-junction": 75.29999999999787
+          },
+          "changes": [
+            {
+              "time": 54.2,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM40:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 93.75,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:1:0",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 75.29999999999787
+        },
+        {
+          "id": "tram:sim:TM58:1:0",
+          "num": "13",
+          "x": 55.92275642567473,
+          "y": 75.66653616595978,
+          "start": 109.60000000000001,
+          "waitSeconds": {
+            "rail-junction": 79.59999999999762
+          },
+          "changes": [
+            {
+              "time": 109.60000000000001,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 151.85,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM33:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 165.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:0:1",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 79.59999999999762
+        },
+        {
+          "id": "tram:sim:TM58:0:1",
+          "num": "13",
+          "x": 56.928600346998564,
+          "y": 84.51785977289417,
+          "start": 155.25,
+          "waitSeconds": {
+            "rail-junction": 78.79999999999767
+          },
+          "changes": [
+            {
+              "time": 155.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM33:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 165.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:0:1",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 189.20000000000002,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:1:0",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 78.79999999999767
+        },
+        {
+          "id": "tram:sim:TM23:0:1",
+          "num": "8",
+          "x": 57.16483724738683,
+          "y": 85.83684913339529,
+          "start": 155.3,
+          "waitSeconds": {
+            "rail-queue": 78.79999999999767
+          },
+          "changes": [
+            {
+              "time": 155.3,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM58:0:1",
+              "section": null,
+              "cause": "junction:uasg"
+            },
+            {
+              "time": 234.05,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM58:0:1",
+              "section": null,
+              "cause": "unblocked"
+            }
+          ],
+          "seconds": 78.79999999999767
+        },
+        {
+          "id": "tram:sim:TM23:1:0",
+          "num": "8",
+          "x": 55.92275642567473,
+          "y": 75.66653616595978,
+          "start": 192.4,
+          "waitSeconds": {
+            "rail-junction": 92.2499999999969
+          },
+          "changes": [
+            {
+              "time": 192.4,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 247.3,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:0:1",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 271.40000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM23:0:1",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 92.2499999999969
+        },
+        {
+          "id": "tram:sim:TM34:1:0",
+          "num": "18",
+          "x": 55.044136327932435,
+          "y": 74.65479176946266,
+          "start": 192.55,
+          "waitSeconds": {
+            "rail-queue": 92.14999999999691
+          },
+          "changes": [
+            {
+              "time": 192.55,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM23:1:0",
+              "section": null,
+              "cause": "junction:uasg"
+            },
+            {
+              "time": 284.65000000000003,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM23:1:0",
+              "section": null,
+              "cause": "unblocked"
+            }
+          ],
+          "seconds": 92.14999999999691
+        },
+        {
+          "id": "tram:sim:TM56:0:0",
+          "num": "21",
+          "x": 11.812981285269759,
+          "y": 16.234944523374363,
+          "start": 371.15000000000003,
+          "waitSeconds": {
+            "rail-junction": 66.54999999999836
+          },
+          "changes": [
+            {
+              "time": 371.15000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM28:0:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 410.65000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM30:1:0",
+              "section": "botev",
+              "cause": null
+            }
+          ],
+          "seconds": 66.54999999999836
+        },
+        {
+          "id": "tram:sim:TM20:0:1",
+          "num": "20",
+          "x": 5.394744625925518,
+          "y": 15.180988710222124,
+          "start": 374,
+          "waitSeconds": {
+            "rail-junction": 90.649999999997
+          },
+          "changes": [
+            {
+              "time": 374,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM28:0:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 410.65000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM30:1:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 437.70000000000005,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM56:0:0",
+              "section": "botev",
+              "cause": null
+            }
+          ],
+          "seconds": 90.649999999997
+        },
+        {
+          "id": "tram:sim:TM33:0:0",
+          "num": "12",
+          "x": 8.387278317304888,
+          "y": 19.584575786904384,
+          "start": 414.25,
+          "waitSeconds": {
+            "rail-junction": 65.7999999999984
+          },
+          "changes": [
+            {
+              "time": 414.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM30:1:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 437.70000000000005,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM56:0:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 464.65000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM20:0:1",
+              "section": "botev",
+              "cause": null
+            }
+          ],
+          "seconds": 65.7999999999984
+        },
+        {
+          "id": "tram:sim:TM32:1:0",
+          "num": "6",
+          "x": 8.098464066829028,
+          "y": 20.893081166611346,
+          "start": 414.5,
+          "waitSeconds": {
+            "rail-queue": 65.54999999999842
+          },
+          "changes": [
+            {
+              "time": 414.5,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM33:0:0",
+              "section": null,
+              "cause": "junction:botev"
+            }
+          ],
+          "seconds": 65.54999999999842
+        }
+      ],
+      "physicalEncounters": [
+        {
+          "first": {
+            "time": 62.45,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              70,
+              36
+            ],
+            "actors": [
+              {
+                "id": "car:20",
+                "kind": "van",
+                "x": 70.94918828491186,
+                "y": 36.94419596619313,
+                "ang": -1.358420240173944,
+                "underground": false,
+                "road": {
+                  "edge": "osm:28107681:segment:0:forward",
+                  "next": "osm:524238719:segment:0:forward",
+                  "lane": 0,
+                  "s": 4.588729172003736,
+                  "remaining": 0.25,
+                  "signal": true,
+                  "speed": 0,
+                  "controllerSpeed": 3.323243308757111e-07,
+                  "cruise": 0.5180031293211504,
+                  "wait": "signal",
+                  "stuck": 1.3000000000000005,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:49",
+                "kind": "police",
+                "x": 70.76678466029557,
+                "y": 36.75339105501896,
+                "ang": -0.08052561478887976,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1190019663:segment:0:forward",
+                  "next": "osm:524238719:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.5085884348643195,
+                  "remaining": 0.1533027948705935,
+                  "signal": true,
+                  "speed": 0.699279207749865,
+                  "controllerSpeed": 0.699279207749865,
+                  "cruise": 0.7231022456567735,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "709100,366800"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 62.85,
+          "samples": 9
+        },
+        {
+          "first": {
+            "time": 69.10000000000001,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              51,
+              69
+            ],
+            "actors": [
+              {
+                "id": "car:72",
+                "kind": "sedan",
+                "x": 51.29947268124804,
+                "y": 69.59037168418328,
+                "ang": -0.8808236403029464,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1510873265:segment:0:forward",
+                  "next": "osm:1510873265:segment:1:forward",
+                  "lane": 0,
+                  "s": 0.2029866443110928,
+                  "remaining": 0.10115148220381798,
+                  "signal": false,
+                  "speed": 0.7113314236139692,
+                  "controllerSpeed": 0.7113314236139692,
+                  "cruise": 0.7159753439808264,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:91",
+                "kind": "hatch",
+                "x": 51.4350665869043,
+                "y": 69.31604953661899,
+                "ang": 2.798214595140373,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1510873262:segment:0:forward",
+                  "next": "osm:1510873262:segment:1:forward",
+                  "lane": 0,
+                  "s": 0.18964768119637193,
+                  "remaining": 0.2563343812231868,
+                  "signal": true,
+                  "speed": 0.6521209189758812,
+                  "controllerSpeed": 0.6521209189758812,
+                  "cruise": 0.663532219924964,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "511500,692800",
+                    "515700,691300"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 69.60000000000001,
+          "samples": 11
+        },
+        {
+          "first": {
+            "time": 91.95,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              45,
+              35
+            ],
+            "actors": [
+              {
+                "id": "car:25",
+                "kind": "hatch",
+                "x": 45.87884602866915,
+                "y": 35.18118413571661,
+                "ang": -0.9300126026173939,
+                "underground": false,
+                "road": {
+                  "edge": "osm:950054987:segment:0:forward",
+                  "next": "osm:375681829:segment:0:forward",
+                  "lane": 1,
+                  "s": 0.44618532620072926,
+                  "remaining": 0.28981739118556005,
+                  "signal": false,
+                  "speed": 0.614837495437823,
+                  "controllerSpeed": 0.614837495437823,
+                  "cruise": 0.6148374954378233,
+                  "wait": "queue",
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:76",
+                "kind": "police",
+                "x": 46.056778461798025,
+                "y": 35.03603413974588,
+                "ang": 0.4958766475072516,
+                "underground": false,
+                "road": {
+                  "edge": "osm:442132580:segment:0:reverse",
+                  "next": "osm:1179698776:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.10990713247763746,
+                  "remaining": 4.2524889980909775,
+                  "signal": false,
+                  "speed": 0.583676561439174,
+                  "controllerSpeed": 0.583676561439174,
+                  "cruise": 0.5923215737007558,
+                  "wait": "queue",
+                  "stuck": 0,
+                  "claims": [
+                    "460000,349100"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 92.25,
+          "samples": 7
+        },
+        {
+          "first": {
+            "time": 154.05,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              33,
+              28
+            ],
+            "actors": [
+              {
+                "id": "car:11",
+                "kind": "van",
+                "x": 33.93101415415151,
+                "y": 28.242014678118696,
+                "ang": -0.285462860266744,
+                "underground": false,
+                "road": {
+                  "edge": "osm:554835481:segment:1:forward",
+                  "next": "osm:314726788:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.3486531010378069,
+                  "remaining": 0.610148233963351,
+                  "signal": true,
+                  "speed": 0.6252872794884364,
+                  "controllerSpeed": 0.6252872794884364,
+                  "cruise": 0.7359173185192048,
+                  "wait": "signal",
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:78",
+                "kind": "sedan",
+                "x": 33.575857319960086,
+                "y": 28.160738273337696,
+                "ang": 3.024365758881424,
+                "underground": false,
+                "road": {
+                  "edge": "osm:554835481:segment:1:reverse",
+                  "next": "osm:554835481:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.9423160060790523,
+                  "remaining": 0.016485328922105635,
+                  "signal": false,
+                  "speed": 0.5899079736275595,
+                  "controllerSpeed": 0.5899079736275595,
+                  "cruise": 0.5899079736275599,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 154.05,
+          "samples": 1
+        },
+        {
+          "first": {
+            "time": 255.45000000000002,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              25,
+              79
+            ],
+            "actors": [
+              {
+                "id": "car:106",
+                "kind": "police",
+                "x": 25.503893712167994,
+                "y": 79.22301053264067,
+                "ang": 1.783032026740311,
+                "underground": false,
+                "road": {
+                  "edge": "osm:255069197:segment:0:forward",
+                  "next": "osm:1301038794:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.14010916544473756,
+                  "remaining": 0.58556293681634,
+                  "signal": false,
+                  "speed": 0.49154450214933587,
+                  "controllerSpeed": 0.49154450214933587,
+                  "cruise": 0.49154450214933604,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "sim:trolleybus:6:shape:1qtayt6:0:0",
+                "kind": "trolleybus",
+                "x": 25.414194236597677,
+                "y": 78.88418423319028,
+                "ang": 1.7997905610034062,
+                "underground": false,
+                "bus": {
+                  "route": "6:shape:1qtayt6",
+                  "s": 112.89251061509037,
+                  "dir": 1,
+                  "stop": 6,
+                  "dwell": 0,
+                  "reason": "queue",
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 255.85000000000002,
+          "samples": 9
+        },
+        {
+          "first": {
+            "time": 274.75,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              51,
+              47
+            ],
+            "actors": [
+              {
+                "id": "car:39",
+                "kind": "taxi",
+                "x": 51.42634843360506,
+                "y": 47.539719723799415,
+                "ang": 0.6669019411945065,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1415598837:segment:0:forward",
+                  "next": "osm:23856022:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.2114475884810974,
+                  "remaining": 3.97569941156559,
+                  "signal": false,
+                  "speed": 0.6597652928391468,
+                  "controllerSpeed": 0.6597652928391468,
+                  "cruise": 0.6597652928391471,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "512200,474600"
+                  ]
+                }
+              },
+              {
+                "id": "car:57",
+                "kind": "taxi",
+                "x": 51.45779721239762,
+                "y": 47.26864861833926,
+                "ang": 2.2494023235598783,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1209042747:segment:0:forward",
+                  "next": "osm:458167915:segment:0:forward",
+                  "lane": 0,
+                  "s": 4.146513940554943,
+                  "remaining": 0.29822452194203564,
+                  "signal": false,
+                  "speed": 0.6932298763934519,
+                  "controllerSpeed": 0.6932298763934519,
+                  "cruise": 0.6932298763934522,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 274.90000000000003,
+          "samples": 4
+        },
+        {
+          "first": {
+            "time": 304.15000000000003,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              67,
+              51
+            ],
+            "actors": [
+              {
+                "id": "car:5",
+                "kind": "semi",
+                "x": 67.67409097763887,
+                "y": 51.6029974357636,
+                "ang": -0.8744693337809343,
+                "underground": false,
+                "road": {
+                  "edge": "osm:280998224:segment:0:forward",
+                  "next": "osm:950163404:segment:0:forward",
+                  "lane": 2,
+                  "s": 4.055442586431584,
+                  "remaining": 0.28038490091151136,
+                  "signal": false,
+                  "speed": 0.35101428103050764,
+                  "controllerSpeed": 0.35101428103050764,
+                  "cruise": 0.563556140861474,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "676300,511900"
+                  ]
+                }
+              },
+              {
+                "id": "sim:trolleybus:2:shape:wvxt91:0:0",
+                "kind": "trolleybus",
+                "x": 67.4721696972314,
+                "y": 51.56512003766989,
+                "ang": -0.8424443425302204,
+                "underground": false,
+                "bus": {
+                  "route": "2:shape:wvxt91",
+                  "s": 24.433636222293543,
+                  "dir": 1,
+                  "stop": -1,
+                  "dwell": 0,
+                  "reason": "queue",
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 305.1,
+          "samples": 20
+        },
+        {
+          "first": {
+            "time": 312.6,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              18,
+              66
+            ],
+            "actors": [
+              {
+                "id": "car:38",
+                "kind": "van",
+                "x": 18.553613385682297,
+                "y": 66.33100923312672,
+                "ang": -1.3246589156350836,
+                "underground": false,
+                "road": {
+                  "edge": "osm:688554626:segment:0:forward",
+                  "next": "osm:406712454:segment:0:forward",
+                  "lane": 0,
+                  "s": 1.6516749124436607,
+                  "remaining": 0.4414089368084435,
+                  "signal": true,
+                  "speed": 0.6057530371611934,
+                  "controllerSpeed": 0.6057530371611934,
+                  "cruise": 0.6057530371611938,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "185700,658800"
+                  ]
+                }
+              },
+              {
+                "id": "car:79",
+                "kind": "hatch",
+                "x": 18.744757007013554,
+                "y": 66.09791050571201,
+                "ang": -3.019476043665025,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1279571133:segment:0:forward",
+                  "next": "osm:688554626:segment:0:reverse",
+                  "lane": 0,
+                  "s": 2.0165062598603236,
+                  "remaining": 0.20000000000000018,
+                  "signal": true,
+                  "speed": 3.3306690738754696e-15,
+                  "controllerSpeed": 1.7314584581993198e-08,
+                  "cruise": 0.6332058431953191,
+                  "wait": "signal",
+                  "stuck": 2.549999999999999,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 313.6,
+          "samples": 21
+        },
+        {
+          "first": {
+            "time": 317.70000000000005,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              67,
+              51
+            ],
+            "actors": [
+              {
+                "id": "car:72",
+                "kind": "sedan",
+                "x": 67.54000674284525,
+                "y": 51.14249254633314,
+                "ang": -2.3411350046565893,
+                "underground": false,
+                "road": {
+                  "edge": "osm:503016684:segment:0:forward",
+                  "next": "osm:258407819:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.13184707224051626,
+                  "remaining": 15.269467806691084,
+                  "signal": false,
+                  "speed": 0.6534334295430867,
+                  "controllerSpeed": 0.6534334295430867,
+                  "cruise": 0.7159753439808264,
+                  "wait": "queue",
+                  "stuck": 0,
+                  "claims": [
+                    "676300,511900"
+                  ]
+                }
+              },
+              {
+                "id": "sim:trolleybus:1:shape:5rnulw:0:0",
+                "kind": "trolleybus",
+                "x": 67.43267626615506,
+                "y": 51.609842562107005,
+                "ang": -0.8424443425302204,
+                "underground": false,
+                "bus": {
+                  "route": "1:shape:5rnulw",
+                  "s": 85.50557989442345,
+                  "dir": 1,
+                  "stop": 4,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 317.70000000000005,
+          "samples": 1
+        },
+        {
+          "first": {
+            "time": 421,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              51,
+              68
+            ],
+            "actors": [
+              {
+                "id": "car:102",
+                "kind": "semi",
+                "x": 52.09412038197824,
+                "y": 68.72565537552491,
+                "ang": -0.8771642448372537,
+                "underground": false,
+                "road": {
+                  "edge": "osm:524238720:segment:0:forward",
+                  "next": "osm:280465082:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.6460003871105027,
+                  "remaining": 0.5114537156512458,
+                  "signal": false,
+                  "speed": 0.6443259850963581,
+                  "controllerSpeed": 0.6443259850963581,
+                  "cruise": 0.6443287708703429,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:113",
+                "kind": "semi",
+                "x": 51.63296808639662,
+                "y": 68.95587824035749,
+                "ang": 2.415237082019729,
+                "underground": false,
+                "road": {
+                  "edge": "osm:524238720:segment:0:reverse",
+                  "next": "osm:1510873262:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.9833091845879779,
+                  "remaining": 0.17414491817377054,
+                  "signal": false,
+                  "speed": 0.5369325114150644,
+                  "controllerSpeed": 0.5369325114150644,
+                  "cruise": 0.5552247238671407,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "511500,692800",
+                    "515700,691300"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 421.1,
+          "samples": 3
+        },
+        {
+          "first": {
+            "time": 426.90000000000003,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              43,
+              49
+            ],
+            "actors": [
+              {
+                "id": "car:35",
+                "kind": "van",
+                "x": 43.930906214671765,
+                "y": 49.47181331693387,
+                "ang": 2.0905606269806967,
+                "underground": false,
+                "road": {
+                  "edge": "osm:454967846:segment:0:reverse",
+                  "next": "osm:69975256:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.6803365037888732,
+                  "remaining": 0.15452875480080375,
+                  "signal": true,
+                  "speed": 0.4720543791181589,
+                  "controllerSpeed": 0.47205437911815884,
+                  "cruise": 0.4856545326812193,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "439100,496200"
+                  ]
+                }
+              },
+              {
+                "id": "car:106",
+                "kind": "police",
+                "x": 43.807790617612994,
+                "y": 49.83215381719891,
+                "ang": -0.7571038295489468,
+                "underground": false,
+                "road": {
+                  "edge": "osm:672185579:segment:0:forward",
+                  "next": "osm:69975256:segment:0:forward",
+                  "lane": 0,
+                  "s": 1.279666629621395,
+                  "remaining": 0.21999999999999997,
+                  "signal": true,
+                  "speed": 0,
+                  "controllerSpeed": 0.0783584735078448,
+                  "cruise": 0.49154450214933604,
+                  "wait": "junction",
+                  "stuck": 0.15000000000000002,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 427.90000000000003,
+          "samples": 21
+        },
+        {
+          "first": {
+            "time": 441.40000000000003,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              59,
+              61
+            ],
+            "actors": [
+              {
+                "id": "car:102",
+                "kind": "semi",
+                "x": 59.008541861296386,
+                "y": 61.22065428968979,
+                "ang": 0.2247375581827873,
+                "underground": false,
+                "road": {
+                  "edge": "osm:608148980:segment:0:reverse",
+                  "next": "osm:280990338:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.1714381726893549,
+                  "remaining": 5.242811544492152,
+                  "signal": false,
+                  "speed": 0.6413092914589811,
+                  "controllerSpeed": 0.6413092914589812,
+                  "cruise": 0.6443287708703429,
+                  "wait": "queue",
+                  "stuck": 0,
+                  "claims": [
+                    "588700,609900"
+                  ]
+                }
+              },
+              {
+                "id": "sim:bus:9:shape:19v0s8h:0:1",
+                "kind": "bus",
+                "x": 59.63379233480909,
+                "y": 61.41071416203574,
+                "ang": -2.4773838838504787,
+                "underground": false,
+                "bus": {
+                  "route": "9:shape:19v0s8h",
+                  "s": 42.89846515413855,
+                  "dir": 1,
+                  "stop": 0,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 441.5,
+          "samples": 3
+        }
+      ]
+    },
+    {
+      "seed": 42,
+      "metrics": {
+        "seed": 42,
+        "calendar": true,
+        "seconds": 480,
+        "city": {
+          "fixture": "starter",
+          "buildings": 12,
+          "types": 9
+        },
+        "cars": {
+          "unique": 179,
+          "peak": 96,
+          "travelTiles": 20012.268530313504,
+          "stoppedSeconds": 11162.199999977815,
+          "parkedSeconds": 39.799999999999876,
+          "peakStoppedInLane": 4,
+          "peakLane": {
+            "edge": "osm:672924369:segment:0:forward",
+            "lane": 0,
+            "time": 57.400000000000006
+          }
+        },
+        "snapshots": 9600,
+        "sampleSteps": 1,
+        "totals": {
+          "car-car": 55,
+          "car-bus": 27,
+          "bus-bus": 151,
+          "car-tram": 426,
+          "bus-tram": 0,
+          "tram-tram": 0
+        },
+        "physicalTotals": {
+          "bus-bus": 14,
+          "car-bus": 24,
+          "car-car": 40,
+          "car-tram": 424
+        },
+        "contactStats": {
+          "car-car": {
+            "episodes": 9,
+            "longestObservedSeconds": 0.950000000000017,
+            "physicalEpisodes": 5,
+            "longestPhysicalSeconds": 0.9000000000000057
+          },
+          "bus-bus": {
+            "episodes": 5,
+            "longestObservedSeconds": 6.600000000000023,
+            "physicalEpisodes": 3,
+            "longestPhysicalSeconds": 0.4000000000000341
+          },
+          "car-bus": {
+            "episodes": 4,
+            "longestObservedSeconds": 0.5,
+            "physicalEpisodes": 4,
+            "longestPhysicalSeconds": 0.44999999999998863
+          },
+          "car-tram": {
+            "episodes": 4,
+            "longestObservedSeconds": 12.400000000000006,
+            "physicalEpisodes": 4,
+            "longestPhysicalSeconds": 12.300000000000011
+          }
+        },
+        "timingMs": {
+          "startup": 4140.371988,
+          "p50": 20.28624800001853,
+          "p95": 47.518604000004416,
+          "p99": 72.07948499999475,
+          "max": 229.961956000001
+        },
+        "unique": {
+          "car-car": 8,
+          "car-bus": 4,
+          "bus-bus": 5,
+          "car-tram": 4,
+          "bus-tram": 0,
+          "tram-tram": 0
+        },
+        "samples": {
+          "car": 921599,
+          "bus": 397111
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 170.50000000000452,
+        "waitingSeconds": {
+          "queue": 3109.900000002548,
+          "junction": 2828.2500000015234,
+          "signal": 4727.450000008433,
+          "tram": 513.7000000000805,
+          "roundabout": 4.249999999999993
+        },
+        "recovery": {
+          "rerouted": 211,
+          "mapClosed": 0,
+          "disconnected": 11,
+          "stalled": 0,
+          "boundaryExit": 66,
+          "tramBlocked": 6
+        },
+        "throughput": {
+          "travelTiles": 20012.268530312926,
+          "delaySeconds": 11860.30045142085,
+          "junctionsCleared": 4795,
+          "laneChanges": 3,
+          "queuedCars": 28
+        }
+      },
+      "motion": [
+        {
+          "kind": "sedan",
+          "translation": {
+            "id": "car:81",
+            "time": 150.05,
+            "from": [
+              69.82645091307954,
+              22.860143567470534
+            ],
+            "to": [
+              69.84889165161968,
+              22.985170539337048
+            ]
+          },
+          "rotation": {
+            "id": "car:87",
+            "time": 0.95,
+            "from": [
+              73.0954996160781,
+              95.93891191619186
+            ],
+            "to": [
+              73.13594150555436,
+              95.9138686370639
+            ]
+          },
+          "pairs": 131967,
+          "cabChanges": 0,
+          "translationFlags": 2,
+          "yawFlags": 0,
+          "maxTiles": 0.12702492054843864,
+          "maxRadians": 0.43034367173042964
+        },
+        {
+          "kind": "hatch",
+          "translation": {
+            "id": "car:91",
+            "time": 203.6,
+            "from": [
+              30.86433106984249,
+              78.35095246669233
+            ],
+            "to": [
+              30.85818069678487,
+              78.2217946324823
+            ]
+          },
+          "rotation": {
+            "id": "car:28",
+            "time": 87.9,
+            "from": [
+              54.13649490935662,
+              24.901018062414106
+            ],
+            "to": [
+              54.09614956722771,
+              24.93200008324011
+            ]
+          },
+          "pairs": 136414,
+          "cabChanges": 0,
+          "translationFlags": 1,
+          "yawFlags": 1,
+          "maxTiles": 0.1293041887433444,
+          "maxRadians": 0.83377931000815
+        },
+        {
+          "kind": "van",
+          "translation": {
+            "id": "car:74",
+            "time": 411.65,
+            "from": [
+              30.867580837240645,
+              78.4191975820536
+            ],
+            "to": [
+              30.86133166707945,
+              78.28796500866845
+            ]
+          },
+          "rotation": {
+            "id": "car:74",
+            "time": 252.05,
+            "from": [
+              3.813442517772951,
+              56.37001232244562
+            ],
+            "to": [
+              3.803916969437291,
+              56.348611317794564
+            ]
+          },
+          "pairs": 165654,
+          "cabChanges": 0,
+          "translationFlags": 1,
+          "yawFlags": 1,
+          "maxTiles": 0.1313812788984482,
+          "maxRadians": 0.9128283223474267
+        },
+        {
+          "kind": "taxi",
+          "translation": {
+            "id": "car:3",
+            "time": 66.65,
+            "from": [
+              47.739631304831825,
+              25.42710051805224
+            ],
+            "to": [
+              47.75343254550734,
+              25.53198994718614
+            ]
+          },
+          "rotation": {
+            "id": "car:57",
+            "time": 0.6,
+            "from": [
+              24.494632527483635,
+              30.78429328569067
+            ],
+            "to": [
+              24.45577147978856,
+              30.73889031651046
+            ]
+          },
+          "pairs": 72395,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.1057935091970165,
+          "maxRadians": 0.4307408569348161
+        },
+        {
+          "kind": "police",
+          "translation": {
+            "id": "car:40",
+            "time": 34.85,
+            "from": [
+              30.86632440346035,
+              78.3928124726674
+            ],
+            "to": [
+              30.85973039711664,
+              78.25433833944938
+            ]
+          },
+          "rotation": {
+            "id": "car:49",
+            "time": 474.4,
+            "from": [
+              73.04478722436424,
+              95.963706286956
+            ],
+            "to": [
+              73.07569487336148,
+              95.92883816270685
+            ]
+          },
+          "pairs": 83163,
+          "cabChanges": 0,
+          "translationFlags": 1,
+          "yawFlags": 0,
+          "maxTiles": 0.13863104446747984,
+          "maxRadians": 0.6024503398195473
+        },
+        {
+          "kind": "semi",
+          "translation": {
+            "id": "car:139",
+            "time": 350.95,
+            "from": [
+              0.1191041181526388,
+              25.722226260118987
+            ],
+            "to": [
+              0.31980004831735304,
+              25.8565333655449
+            ]
+          },
+          "rotation": {
+            "id": "car:77",
+            "time": 106.95,
+            "from": [
+              68.75100631239694,
+              68.82958690981872
+            ],
+            "to": [
+              68.73030729509122,
+              68.81302769597414
+            ]
+          },
+          "pairs": 331827,
+          "cabChanges": 0,
+          "translationFlags": 8,
+          "yawFlags": 0,
+          "maxTiles": 0.24148965806544936,
+          "maxRadians": 0.496304658500258
+        },
+        {
+          "kind": "trolleybus",
+          "translation": {
+            "id": "sim:trolleybus:9:shape:1ar9uic:1:1",
+            "time": 121.4,
+            "from": [
+              54.783557870808664,
+              32.534892596153036
+            ],
+            "to": [
+              54.83180411721966,
+              32.567135087763454
+            ]
+          },
+          "rotation": {
+            "id": "sim:trolleybus:6:shape:qhsoos:0:0",
+            "time": 346.7,
+            "from": [
+              24.522230033219778,
+              90.91819326415178
+            ],
+            "to": [
+              24.53026627431011,
+              90.92219737646475
+            ]
+          },
+          "pairs": 228996,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.058028256547983145,
+          "maxRadians": 0.24216259607611734
+        },
+        {
+          "kind": "bus",
+          "translation": {
+            "id": "sim:bus:280:shape:1wvya6g:0:1",
+            "time": 92.4,
+            "from": [
+              78.15311341146841,
+              58.177169857892125
+            ],
+            "to": [
+              78.11740094301649,
+              58.20725151771706
+            ]
+          },
+          "rotation": {
+            "id": "sim:bus:94:shape:pz6nti:0:0",
+            "time": 72.9,
+            "from": [
+              78.21147110014854,
+              58.17059523038302
+            ],
+            "to": [
+              78.21105630733553,
+              58.1532367016276
+            ]
+          },
+          "pairs": 167968,
+          "cabChanges": 0,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.0466935398181863,
+          "maxRadians": 0.24099102947642723
+        },
+        {
+          "kind": "tram",
+          "translation": {
+            "id": "tram:sim:TM55:1:1",
+            "time": 87.65,
+            "from": [
+              24.215584595805144,
+              31.503590883323977
+            ],
+            "to": [
+              24.21948221255154,
+              31.527532018129854
+            ]
+          },
+          "rotation": {
+            "id": "tram:sim:TM58:1:0",
+            "time": 218.2,
+            "from": [
+              55.99988022435845,
+              81.99424947017512
+            ],
+            "to": [
+              56,
+              82
+            ]
+          },
+          "pairs": 349032,
+          "cabChanges": 39,
+          "translationFlags": 0,
+          "yawFlags": 0,
+          "maxTiles": 0.02425632602219432,
+          "maxRadians": 0.4863334248753906
+        }
+      ],
+      "bus": {
+        "departures": 155,
+        "travelTiles": 7138.881840261437,
+        "inactiveSeconds": 776.8999999999975,
+        "heldOnRoad30s": 18,
+        "heldOnRoad60s": 8,
+        "held30s": 18,
+        "held60s": 8,
+        "waitSeconds": {
+          "signal-window": 155.80000000000118,
+          "downstream": 938.0999999996945,
+          "dwell": 117.59999999999546,
+          "signal": 2071.2499999987695,
+          "queue": 2302.899999999612,
+          "terminal": 95.34999999999673,
+          "return": 462.30000000007084,
+          "junction": 418.2500000000608,
+          "unclassified": 6.349999999999985,
+          "rail-crossing": 72.29999999999804,
+          "yield": 10.450000000000014,
+          "layover": 7.649999999999981,
+          "tram": 5.1999999999999895
+        }
+      },
+      "rail": {
+        "contacts": {
+          "following": 0,
+          "opposing": 0,
+          "crossing": 0
+        },
+        "actors": 42,
+        "travelTiles": 4246.74035043646,
+        "waitSeconds": {
+          "rail-junction": 2657.500000000902,
+          "road-crossing": 142.59999999999818,
+          "rail-queue": 1620.499999999074,
+          "opposing-car": 0.65
+        },
+        "sectionSeconds": {
+          "vitosha": 85.49999999999729,
+          "turnout": 979.0999999996573,
+          "uasg": 544.6500000000524,
+          "eastern": 67.79999999999829,
+          "botev": 445.9500000000671,
+          "loop0": 2.1500000000000004,
+          "western": 150.95000000000007,
+          "terminal": 10.100000000000009,
+          "northBend": 140.8999999999978,
+          "market": 228.0500000000176,
+          "northCrossing": 2.3499999999999996
+        },
+        "queueCauseSeconds": {
+          "stop": 114.74999999999562,
+          "unblocked": 12.250000000000039,
+          "junction:turnout": 789.2999999998299,
+          "road-crossing": 11.100000000000023,
+          "junction:uasg": 344.90000000004414,
+          "junction:botev": 139.1499999999974,
+          "junction:vitosha": 9.55,
+          "junction:northBend": 96.14999999999668,
+          "junction:western": 26.800000000000246,
+          "junction:market": 76.5499999999978
+        },
+        "holds60s": 13
+      },
+      "busEpisodes": [
+        {
+          "id": "sim:trolleybus:2:shape:wvxt91:0:0",
+          "seconds": 238.50000000001998,
+          "start": {
+            "x": 67.4721696972314,
+            "y": 51.56512003766989,
+            "time": 63.5,
+            "reason": "downstream"
+          },
+          "waitSeconds": {
+            "downstream": 238.50000000001998
+          }
+        },
+        {
+          "id": "sim:trolleybus:8:shape:6hea8u:0:0",
+          "seconds": 238.45000000001997,
+          "start": {
+            "x": 66.97902818752748,
+            "y": 52.12355547464011,
+            "time": 63.550000000000004,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 238.45000000001997
+          }
+        },
+        {
+          "id": "sim:bus:94:shape:2yp6hu:0:0",
+          "seconds": 238.2000000000199,
+          "start": {
+            "x": 66.53293368369536,
+            "y": 52.72417842674774,
+            "time": 63.800000000000004,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 238.2000000000199
+          }
+        },
+        {
+          "id": "sim:bus:183:shape:1wmedec:0:0",
+          "seconds": 235.60000000001932,
+          "start": {
+            "x": 68.07171201261868,
+            "y": 50.55009309220869,
+            "time": 64.4,
+            "reason": "return"
+          },
+          "waitSeconds": {
+            "return": 235.60000000001932
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:0:0",
+          "seconds": 177.35000000000608,
+          "start": {
+            "x": 65.99273012655755,
+            "y": 53.24044340043405,
+            "time": 124.7,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 177.35000000000608
+          }
+        },
+        {
+          "id": "sim:trolleybus:5:shape:1sbki07:0:1",
+          "seconds": 66.69999999999835,
+          "start": {
+            "x": 64.59882414608276,
+            "y": 54.812986913388535,
+            "time": 236.85000000000002,
+            "reason": "downstream"
+          },
+          "waitSeconds": {
+            "downstream": 66.69999999999835
+          }
+        },
+        {
+          "id": "sim:trolleybus:6:shape:iq1b63:0:1",
+          "seconds": 65.14999999999844,
+          "start": {
+            "x": 64.1000301038378,
+            "y": 55.36637069807889,
+            "time": 238.4,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 65.14999999999844
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:0:0",
+          "seconds": 170.95000000000462,
+          "start": {
+            "x": 67.4721696972314,
+            "y": 51.5651200376699,
+            "time": 309.1,
+            "reason": "downstream"
+          },
+          "waitSeconds": {
+            "downstream": 170.95000000000462
+          }
+        },
+        {
+          "id": "sim:trolleybus:5:shape:1sbki07:0:1",
+          "seconds": 170.0000000000044,
+          "start": {
+            "x": 66.41515971060615,
+            "y": 52.81349110767348,
+            "time": 310.05,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 170.0000000000044
+          }
+        },
+        {
+          "id": "sim:bus:94:shape:2yp6hu:0:0",
+          "seconds": 169.9500000000044,
+          "start": {
+            "x": 68.07171201261868,
+            "y": 50.55009309220869,
+            "time": 310.1,
+            "reason": "return"
+          },
+          "waitSeconds": {
+            "return": 169.9500000000044
+          }
+        },
+        {
+          "id": "sim:trolleybus:6:shape:iq1b63:0:1",
+          "seconds": 169.85000000000437,
+          "start": {
+            "x": 65.89667108932629,
+            "y": 53.34922103213956,
+            "time": 310.20000000000005,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 169.85000000000437
+          }
+        },
+        {
+          "id": "sim:trolleybus:1:shape:5rnulw:1:1",
+          "seconds": 168.50000000000406,
+          "start": {
+            "x": 65.40352957962237,
+            "y": 53.90765646910979,
+            "time": 311.55,
+            "reason": "queue"
+          },
+          "waitSeconds": {
+            "queue": 168.50000000000406
+          }
+        }
+      ],
+      "railEpisodes": [
+        {
+          "id": "tram:sim:TM33:1:0",
+          "num": "12",
+          "x": 56.928600346998564,
+          "y": 84.51785977289417,
+          "start": 54.2,
+          "waitSeconds": {
+            "rail-junction": 75.29999999999787
+          },
+          "changes": [
+            {
+              "time": 54.2,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM40:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 93.75,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:1:0",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 75.29999999999787
+        },
+        {
+          "id": "tram:sim:TM58:1:0",
+          "num": "13",
+          "x": 55.92275642567473,
+          "y": 75.66653616595978,
+          "start": 109.60000000000001,
+          "waitSeconds": {
+            "rail-junction": 79.59999999999762
+          },
+          "changes": [
+            {
+              "time": 109.60000000000001,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 151.85,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM33:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 165.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:0:1",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 79.59999999999762
+        },
+        {
+          "id": "tram:sim:TM58:0:1",
+          "num": "13",
+          "x": 56.928600346998564,
+          "y": 84.51785977289417,
+          "start": 155.25,
+          "waitSeconds": {
+            "rail-junction": 78.79999999999767
+          },
+          "changes": [
+            {
+              "time": 155.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM33:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 165.25,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM24:0:1",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 189.20000000000002,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:1:0",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 78.79999999999767
+        },
+        {
+          "id": "tram:sim:TM23:0:1",
+          "num": "8",
+          "x": 57.16483724738683,
+          "y": 85.83684913339529,
+          "start": 155.3,
+          "waitSeconds": {
+            "rail-queue": 78.79999999999767
+          },
+          "changes": [
+            {
+              "time": 155.3,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM58:0:1",
+              "section": null,
+              "cause": "junction:uasg"
+            },
+            {
+              "time": 234.05,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM58:0:1",
+              "section": null,
+              "cause": "unblocked"
+            }
+          ],
+          "seconds": 78.79999999999767
+        },
+        {
+          "id": "tram:sim:TM23:1:0",
+          "num": "8",
+          "x": 55.92275642567473,
+          "y": 75.66653616595978,
+          "start": 192.4,
+          "waitSeconds": {
+            "rail-junction": 92.2499999999969
+          },
+          "changes": [
+            {
+              "time": 192.4,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:1:0",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 247.3,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM58:0:1",
+              "section": "uasg",
+              "cause": null
+            },
+            {
+              "time": 271.40000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM23:0:1",
+              "section": "uasg",
+              "cause": null
+            }
+          ],
+          "seconds": 92.2499999999969
+        },
+        {
+          "id": "tram:sim:TM34:1:0",
+          "num": "18",
+          "x": 55.044136327932435,
+          "y": 74.65479176946266,
+          "start": 192.55,
+          "waitSeconds": {
+            "rail-queue": 92.14999999999691
+          },
+          "changes": [
+            {
+              "time": 192.55,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM23:1:0",
+              "section": null,
+              "cause": "junction:uasg"
+            },
+            {
+              "time": 284.65000000000003,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM23:1:0",
+              "section": null,
+              "cause": "unblocked"
+            }
+          ],
+          "seconds": 92.14999999999691
+        },
+        {
+          "id": "tram:sim:TM56:1:0",
+          "num": "21",
+          "x": 48.07614219432187,
+          "y": 25.487753334728094,
+          "start": 314.90000000000003,
+          "waitSeconds": {
+            "rail-junction": 61.299999999998654
+          },
+          "changes": [
+            {
+              "time": 314.90000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM22:0:1",
+              "section": "market",
+              "cause": null
+            },
+            {
+              "time": 322.6,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM22:1:0",
+              "section": "market",
+              "cause": null
+            }
+          ],
+          "seconds": 61.299999999998654
+        },
+        {
+          "id": "tram:sim:TM20:1:0",
+          "num": "20",
+          "x": 35.252300855794914,
+          "y": 18.084007386724384,
+          "start": 334.95000000000005,
+          "waitSeconds": {
+            "rail-junction": 85.74999999999727
+          },
+          "changes": [
+            {
+              "time": 334.95000000000005,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM22:1:0",
+              "section": "market",
+              "cause": null
+            },
+            {
+              "time": 376.20000000000005,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM56:1:0",
+              "section": "market",
+              "cause": null
+            }
+          ],
+          "seconds": 85.74999999999727
+        },
+        {
+          "id": "tram:sim:TM20:0:1",
+          "num": "20",
+          "x": 5.394744625925518,
+          "y": 15.180988710222124,
+          "start": 374,
+          "waitSeconds": {
+            "rail-junction": 65.9499999999984
+          },
+          "changes": [
+            {
+              "time": 374,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM28:0:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 412.90000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM30:1:0",
+              "section": "botev",
+              "cause": null
+            }
+          ],
+          "seconds": 65.9499999999984
+        },
+        {
+          "id": "tram:sim:TM56:0:0",
+          "num": "21",
+          "x": 11.812981285269759,
+          "y": 16.234944523374363,
+          "start": 375.55,
+          "waitSeconds": {
+            "rail-junction": 90.24999999999702
+          },
+          "changes": [
+            {
+              "time": 375.55,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM28:0:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 412.90000000000003,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM30:1:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 439.95000000000005,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM20:0:1",
+              "section": "botev",
+              "cause": null
+            }
+          ],
+          "seconds": 90.24999999999702
+        },
+        {
+          "id": "tram:sim:TM22:0:1",
+          "num": "22",
+          "x": 13.1506738439846,
+          "y": 15.925325749875377,
+          "start": 401.20000000000005,
+          "waitSeconds": {
+            "rail-queue": 64.64999999999847
+          },
+          "changes": [
+            {
+              "time": 401.20000000000005,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM56:0:0",
+              "section": null,
+              "cause": "junction:botev"
+            },
+            {
+              "time": 465.8,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM56:0:0",
+              "section": null,
+              "cause": "unblocked"
+            }
+          ],
+          "seconds": 64.64999999999847
+        },
+        {
+          "id": "tram:sim:TM33:0:0",
+          "num": "12",
+          "x": 8.387278317304888,
+          "y": 19.584575786904384,
+          "start": 417.45000000000005,
+          "waitSeconds": {
+            "rail-junction": 62.59999999999858
+          },
+          "changes": [
+            {
+              "time": 417.45000000000005,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM30:1:0",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 439.95000000000005,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM20:0:1",
+              "section": "botev",
+              "cause": null
+            },
+            {
+              "time": 465.8,
+              "reason": "rail-junction",
+              "leader": "tram:sim:TM56:0:0",
+              "section": "botev",
+              "cause": null
+            }
+          ],
+          "seconds": 62.59999999999858
+        },
+        {
+          "id": "tram:sim:TM32:1:0",
+          "num": "6",
+          "x": 8.098464066829028,
+          "y": 20.893081166611342,
+          "start": 417.70000000000005,
+          "waitSeconds": {
+            "rail-queue": 62.349999999998595
+          },
+          "changes": [
+            {
+              "time": 417.70000000000005,
+              "reason": "rail-queue",
+              "leader": "tram:sim:TM33:0:0",
+              "section": null,
+              "cause": "junction:botev"
+            }
+          ],
+          "seconds": 62.349999999998595
+        }
+      ],
+      "physicalEncounters": [
+        {
+          "first": {
+            "time": 154.10000000000002,
+            "pair": "bus-bus",
+            "physical": true,
+            "cell": [
+              32,
+              67
+            ],
+            "actors": [
+              {
+                "id": "sim:trolleybus:6:shape:1qtayt6:0:0",
+                "kind": "trolleybus",
+                "x": 32.68855378875445,
+                "y": 67.47775417832156,
+                "ang": -3.019983396239545,
+                "underground": false,
+                "bus": {
+                  "route": "6:shape:1qtayt6",
+                  "s": 95.61896056120759,
+                  "dir": 1,
+                  "stop": 5,
+                  "dwell": 0,
+                  "reason": "signal",
+                  "claims": []
+                }
+              },
+              {
+                "id": "sim:trolleybus:7:shape:1xxims1:0:0",
+                "kind": "trolleybus",
+                "x": 32.08229701020725,
+                "y": 67.42197234477682,
+                "ang": -2.4531690905839167,
+                "underground": false,
+                "bus": {
+                  "route": "7:shape:1xxims1:network-return",
+                  "s": 31.19598306652111,
+                  "dir": 1,
+                  "stop": -1,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": [
+                    "320600,675100"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 154.15,
+          "samples": 2
+        },
+        {
+          "first": {
+            "time": 162.75,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              54,
+              31
+            ],
+            "actors": [
+              {
+                "id": "car:53",
+                "kind": "van",
+                "x": 54.79791822357602,
+                "y": 31.68331212188424,
+                "ang": 2.928112690053608,
+                "underground": false,
+                "road": {
+                  "edge": "osm:674490680:segment:0:forward",
+                  "next": "osm:908498535:segment:0:forward",
+                  "lane": 1,
+                  "s": 0.3154720920395375,
+                  "remaining": 2.6109591817135285,
+                  "signal": false,
+                  "speed": 0.6550869118329133,
+                  "controllerSpeed": 0.6550869118329133,
+                  "cruise": 0.6550869118329137,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "551200,316800"
+                  ]
+                }
+              },
+              {
+                "id": "sim:trolleybus:9:shape:e9pyb8:1:0",
+                "kind": "trolleybus",
+                "x": 54.908533700019916,
+                "y": 31.230896647197106,
+                "ang": 1.4805759314855913,
+                "underground": false,
+                "bus": {
+                  "route": "9:shape:e9pyb8:return:9:shape:1ar9uic",
+                  "s": 31.505393320128608,
+                  "dir": 1,
+                  "stop": 1,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 163,
+          "samples": 6
+        },
+        {
+          "first": {
+            "time": 165.75,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              70,
+              36
+            ],
+            "actors": [
+              {
+                "id": "car:38",
+                "kind": "van",
+                "x": 70.97663571519755,
+                "y": 36.81691530321956,
+                "ang": -1.6470295173966214,
+                "underground": false,
+                "road": {
+                  "edge": "osm:28107681:segment:0:forward",
+                  "next": "osm:1190019663:segment:0:reverse",
+                  "lane": 0,
+                  "s": 4.682486871748646,
+                  "remaining": 0.15624230025509078,
+                  "signal": true,
+                  "speed": 0.4044597255244822,
+                  "controllerSpeed": 0.40445972552448217,
+                  "cruise": 0.5952989199338481,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "709100,366800"
+                  ]
+                }
+              },
+              {
+                "id": "car:48",
+                "kind": "taxi",
+                "x": 70.86994177492535,
+                "y": 36.447941088074884,
+                "ang": 1.7645947798572408,
+                "underground": false,
+                "road": {
+                  "edge": "osm:524238719:segment:0:reverse",
+                  "next": "osm:28107681:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.8704127658827201,
+                  "remaining": 0.21999999999999997,
+                  "signal": true,
+                  "speed": 0,
+                  "controllerSpeed": 3.3184820916018414e-39,
+                  "cruise": 0.6071713995980099,
+                  "wait": "junction",
+                  "stuck": 8.499999999999986,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 166.65,
+          "samples": 19
+        },
+        {
+          "first": {
+            "time": 203.75,
+            "pair": "car-tram",
+            "physical": true,
+            "cell": [
+              9,
+              16
+            ],
+            "actors": [
+              {
+                "id": "car:94",
+                "kind": "police",
+                "x": 9.344707720549636,
+                "y": 16.103026853916713,
+                "ang": 0.17714629910171475,
+                "underground": false,
+                "road": {
+                  "edge": "osm:288281160:segment:0:forward",
+                  "next": "osm:267646678:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.18335821698322913,
+                  "remaining": 3.629580282389663,
+                  "signal": false,
+                  "speed": 0,
+                  "controllerSpeed": 0.4913083003223665,
+                  "cruise": 0.499413230214268,
+                  "wait": "tram",
+                  "stuck": 0.15000000000000002,
+                  "claims": [
+                    "91900,159800"
+                  ]
+                }
+              },
+              {
+                "id": "tram:sim:TM22:1:0",
+                "kind": "tram",
+                "x": 10.166664606953265,
+                "y": 16.059953667459926,
+                "ang": -3.0895009448297803,
+                "underground": false,
+                "rail": {
+                  "route": "TM22",
+                  "speed": 0.426,
+                  "stopped": false,
+                  "blocked": false,
+                  "leader": null,
+                  "at": null,
+                  "distance": 68.09177915489461
+                }
+              }
+            ]
+          },
+          "lastTime": 216.05,
+          "samples": 247
+        },
+        {
+          "first": {
+            "time": 262.1,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              11,
+              73
+            ],
+            "actors": [
+              {
+                "id": "car:142",
+                "kind": "semi",
+                "x": 11.349549969014118,
+                "y": 73.41767723775894,
+                "ang": 0.8128663913324848,
+                "underground": true,
+                "road": {
+                  "edge": "osm:1327924318:segment:0:forward",
+                  "next": "osm:1327924318:segment:1:forward",
+                  "lane": 0,
+                  "s": 0.3498500502316257,
+                  "remaining": 5.846729651507068,
+                  "signal": false,
+                  "speed": 0.6850700386612899,
+                  "controllerSpeed": 0.68507003866129,
+                  "cruise": 0.685550061892718,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "sim:trolleybus:9:shape:1ar9uic:0:0",
+                "kind": "trolleybus",
+                "x": 11.58675255604875,
+                "y": 74.02884499152445,
+                "ang": 1.0936093769906556,
+                "underground": true,
+                "bus": {
+                  "route": "9:shape:1ar9uic:return:9:shape:e9pyb8",
+                  "s": 17.00967484080419,
+                  "dir": 1,
+                  "stop": 0,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 262.25,
+          "samples": 4
+        },
+        {
+          "first": {
+            "time": 263.90000000000003,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              4,
+              91
+            ],
+            "actors": [
+              {
+                "id": "car:146",
+                "kind": "semi",
+                "x": 4.575878493875921,
+                "y": 90.86457420084203,
+                "ang": 0.8992393310569249,
+                "underground": false,
+                "road": {
+                  "edge": "osm:280653323:segment:0:forward",
+                  "next": "osm:280653325:segment:0:forward",
+                  "lane": 0,
+                  "s": 1.235173514111271,
+                  "remaining": 0.71,
+                  "signal": true,
+                  "speed": 0,
+                  "controllerSpeed": 4.157367624799609e-13,
+                  "cruise": 0.7144052876112983,
+                  "wait": "junction",
+                  "stuck": 2.6499999999999986,
+                  "claims": []
+                }
+              },
+              {
+                "id": "sim:bus:72:shape:1m2g6f7:0:5",
+                "kind": "bus",
+                "x": 4.80809596174715,
+                "y": 91.40079813866055,
+                "ang": 0.7905974233067361,
+                "underground": false,
+                "bus": {
+                  "route": "72:shape:1m2g6f7",
+                  "s": 7.310967517810225,
+                  "dir": 1,
+                  "stop": 0,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": [
+                    "49800,914600",
+                    "54300,919600"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 264.05,
+          "samples": 4
+        },
+        {
+          "first": {
+            "time": 313.85,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              63,
+              44
+            ],
+            "actors": [
+              {
+                "id": "car:56",
+                "kind": "van",
+                "x": 63.858912471735174,
+                "y": 45.010625786918595,
+                "ang": -0.9613355741870567,
+                "underground": false,
+                "road": {
+                  "edge": "osm:752051545:segment:0:forward",
+                  "next": "osm:444904616:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.12178923841282185,
+                  "remaining": 0.3859508525786237,
+                  "signal": false,
+                  "speed": 0.523734803954139,
+                  "controllerSpeed": 0.523734803954139,
+                  "cruise": 0.5237348039541393,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:117",
+                "kind": "semi",
+                "x": 64.06499585955986,
+                "y": 44.79885785817933,
+                "ang": 0.4931655391957187,
+                "underground": false,
+                "road": {
+                  "edge": "osm:322427019:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.024776479258100892,
+                  "remaining": 3.057576518047688,
+                  "signal": false,
+                  "speed": 0.6246229599136855,
+                  "controllerSpeed": 0.6246229599136855,
+                  "cruise": 0.6246229599136859,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "640900,447000"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 314.3,
+          "samples": 10
+        },
+        {
+          "first": {
+            "time": 358.5,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              47,
+              45
+            ],
+            "actors": [
+              {
+                "id": "car:40",
+                "kind": "police",
+                "x": 47.859595639090664,
+                "y": 44.940717453807814,
+                "ang": 0.6661620642182158,
+                "underground": false,
+                "road": {
+                  "edge": "osm:346640091:segment:0:forward",
+                  "next": "osm:1209298975:segment:0:forward",
+                  "lane": 0,
+                  "s": 2.5966770337388203,
+                  "remaining": 0.3160708097931231,
+                  "signal": false,
+                  "speed": 0.7227167794946577,
+                  "controllerSpeed": 0.7227167794946577,
+                  "cruise": 0.7227167794946581,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:52",
+                "kind": "hatch",
+                "x": 48.03511941957254,
+                "y": 45.091366152076525,
+                "ang": 2.2433822578319527,
+                "underground": false,
+                "road": {
+                  "edge": "osm:69975255:segment:0:reverse",
+                  "next": "osm:953079241:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.09451558276633563,
+                  "remaining": 2.5089052437617134,
+                  "signal": false,
+                  "speed": 0.5833819013259242,
+                  "controllerSpeed": 0.5833819013259242,
+                  "cruise": 0.6164523570798337,
+                  "wait": "queue",
+                  "stuck": 0,
+                  "claims": [
+                    "481600,450700"
+                  ]
+                }
+              }
+            ]
+          },
+          "lastTime": 358.85,
+          "samples": 8
+        },
+        {
+          "first": {
+            "time": 362.95000000000005,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              64,
+              37
+            ],
+            "actors": [
+              {
+                "id": "car:57",
+                "kind": "taxi",
+                "x": 64.12720389195682,
+                "y": 38.02557142638407,
+                "ang": -0.6040525379612354,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1223449811:segment:0:forward",
+                  "next": "osm:1223449811:segment:1:forward",
+                  "lane": 0,
+                  "s": 0.4771450038827354,
+                  "remaining": 0.03275694747654245,
+                  "signal": false,
+                  "speed": 0.5808371928473931,
+                  "controllerSpeed": 0.5808371928473931,
+                  "cruise": 0.5808371928473934,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              },
+              {
+                "id": "car:58",
+                "kind": "police",
+                "x": 64.19981166355394,
+                "y": 37.806069513334364,
+                "ang": 2.7325763700832013,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1223449811:segment:1:reverse",
+                  "next": "osm:1223449811:segment:0:reverse",
+                  "lane": 0,
+                  "s": 0.7062274552939831,
+                  "remaining": 0.14135734872271166,
+                  "signal": false,
+                  "speed": 0.5173221612535414,
+                  "controllerSpeed": 0.5173221612535414,
+                  "cruise": 0.5173221612535417,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 363,
+          "samples": 2
+        },
+        {
+          "first": {
+            "time": 369.35,
+            "pair": "bus-bus",
+            "physical": true,
+            "cell": [
+              26,
+              80
+            ],
+            "actors": [
+              {
+                "id": "sim:trolleybus:6:shape:qhsoos:0:0",
+                "kind": "trolleybus",
+                "x": 26.326294596058172,
+                "y": 79.834439682984,
+                "ang": -0.2900258878502361,
+                "underground": false,
+                "bus": {
+                  "route": "6:shape:qhsoos",
+                  "s": 7.544820058512386,
+                  "dir": 1,
+                  "stop": 0,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": [
+                    "259000,798500"
+                  ]
+                }
+              },
+              {
+                "id": "sim:trolleybus:7:shape:1xxims1:0:0",
+                "kind": "trolleybus",
+                "x": 25.939766930611025,
+                "y": 80.35370223815517,
+                "ang": -1.4361984126344312,
+                "underground": false,
+                "bus": {
+                  "route": "7:shape:1xxims1:network-return",
+                  "s": 14.603422477257025,
+                  "dir": 1,
+                  "stop": -1,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 369.45000000000005,
+          "samples": 3
+        },
+        {
+          "first": {
+            "time": 371.75,
+            "pair": "bus-bus",
+            "physical": true,
+            "cell": [
+              26,
+              80
+            ],
+            "actors": [
+              {
+                "id": "sim:trolleybus:7:shape:1xxims1:0:0",
+                "kind": "trolleybus",
+                "x": 26.168569862336238,
+                "y": 79.9656335579215,
+                "ang": -0.1241026358024199,
+                "underground": false,
+                "bus": {
+                  "route": "7:shape:1xxims1:network-return",
+                  "s": 15.352732515118493,
+                  "dir": 1,
+                  "stop": -1,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": [
+                    "259000,798500"
+                  ]
+                }
+              },
+              {
+                "id": "sim:trolleybus:7:shape:1w6o8rd:0:1",
+                "kind": "trolleybus",
+                "x": 25.928360315407474,
+                "y": 80.40731409969938,
+                "ang": -1.4287009775274517,
+                "underground": false,
+                "bus": {
+                  "route": "7:shape:1w6o8rd",
+                  "s": 6.584198285484854,
+                  "dir": 1,
+                  "stop": 0,
+                  "dwell": 0,
+                  "reason": null,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 372.15000000000003,
+          "samples": 9
+        },
+        {
+          "first": {
+            "time": 395.40000000000003,
+            "pair": "car-tram",
+            "physical": true,
+            "cell": [
+              6,
+              27
+            ],
+            "actors": [
+              {
+                "id": "car:156",
+                "kind": "semi",
+                "x": 6.991849367753149,
+                "y": 27.172710684127267,
+                "ang": -2.1453678354263888,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1198097541:segment:0:forward",
+                  "next": "osm:671908756:segment:0:forward",
+                  "lane": 0,
+                  "s": 2.262965852939401,
+                  "remaining": 0.006241056974280124,
+                  "signal": true,
+                  "speed": 0,
+                  "controllerSpeed": 0.5069516646559111,
+                  "cruise": 0.5075996378995478,
+                  "wait": "tram",
+                  "stuck": 0.2,
+                  "claims": [
+                    "66900,272100"
+                  ]
+                }
+              },
+              {
+                "id": "tram:sim:TM33:0:0",
+                "kind": "tram",
+                "x": 6.541091348001081,
+                "y": 27.6880715461618,
+                "ang": -1.2758875946867534,
+                "underground": false,
+                "rail": {
+                  "route": "TM33",
+                  "speed": 0.378,
+                  "stopped": false,
+                  "blocked": false,
+                  "leader": null,
+                  "at": null,
+                  "distance": 89.41747529718599
+                }
+              }
+            ]
+          },
+          "lastTime": 399.40000000000003,
+          "samples": 81
+        },
+        {
+          "first": {
+            "time": 399,
+            "pair": "car-tram",
+            "physical": true,
+            "cell": [
+              6,
+              27
+            ],
+            "actors": [
+              {
+                "id": "car:156",
+                "kind": "semi",
+                "x": 6.991849367753149,
+                "y": 27.172710684127267,
+                "ang": -2.1453678354263888,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1198097541:segment:0:forward",
+                  "next": "osm:671908756:segment:0:forward",
+                  "lane": 0,
+                  "s": 2.262965852939401,
+                  "remaining": 0.006241056974280124,
+                  "signal": true,
+                  "speed": 0,
+                  "controllerSpeed": 0.5075996325326944,
+                  "cruise": 0.5075996378995478,
+                  "wait": "tram",
+                  "stuck": 3.7999999999999945,
+                  "claims": [
+                    "66900,272100"
+                  ]
+                }
+              },
+              {
+                "id": "tram:sim:TM32:1:0",
+                "kind": "tram",
+                "x": 6.541113611260469,
+                "y": 27.68801036898645,
+                "ang": -1.2762415190435301,
+                "underground": false,
+                "rail": {
+                  "route": "TM32",
+                  "speed": 0.426,
+                  "stopped": false,
+                  "blocked": true,
+                  "leader": null,
+                  "at": null,
+                  "distance": 105.34722718981432
+                }
+              }
+            ]
+          },
+          "lastTime": 403,
+          "samples": 81
+        },
+        {
+          "first": {
+            "time": 420.40000000000003,
+            "pair": "car-bus",
+            "physical": true,
+            "cell": [
+              42,
+              85
+            ],
+            "actors": [
+              {
+                "id": "car:0",
+                "kind": "sedan",
+                "x": 42.69242753708968,
+                "y": 85.6097431997252,
+                "ang": 0.42515054240868744,
+                "underground": false,
+                "road": {
+                  "edge": "osm:157691307:segment:0:reverse",
+                  "next": "osm:20213360:segment:0:forward",
+                  "lane": 0,
+                  "s": 0.0638021393142854,
+                  "remaining": 1.5087753627503868,
+                  "signal": false,
+                  "speed": 0.6222859818509396,
+                  "controllerSpeed": 0.6222859818509396,
+                  "cruise": 0.7078715397417545,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "428200,856500"
+                  ]
+                }
+              },
+              {
+                "id": "sim:bus:72:shape:10mx8qj:0:2",
+                "kind": "bus",
+                "x": 42.52329600786443,
+                "y": 85.9292676522001,
+                "ang": -0.42155978524280113,
+                "underground": false,
+                "bus": {
+                  "route": "72:shape:10mx8qj",
+                  "s": 25.442641228387256,
+                  "dir": 1,
+                  "stop": 1,
+                  "dwell": 0,
+                  "reason": "junction",
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 420.85,
+          "samples": 10
+        },
+        {
+          "first": {
+            "time": 424.65000000000003,
+            "pair": "car-tram",
+            "physical": true,
+            "cell": [
+              41,
+              26
+            ],
+            "actors": [
+              {
+                "id": "car:150",
+                "kind": "semi",
+                "x": 41.18323770446795,
+                "y": 26.813090182620115,
+                "ang": -0.1319958557241935,
+                "underground": false,
+                "road": {
+                  "edge": "osm:1210604386:segment:0:reverse",
+                  "next": "osm:1228681005:segment:0:reverse",
+                  "lane": 0,
+                  "s": 3.4894998502066588,
+                  "remaining": 0.02209522895608229,
+                  "signal": false,
+                  "speed": 0,
+                  "controllerSpeed": 0.6091090221889314,
+                  "cruise": 0.6091090221889317,
+                  "wait": "tram",
+                  "stuck": 0.2,
+                  "claims": []
+                }
+              },
+              {
+                "id": "tram:sim:TM22:0:0",
+                "kind": "tram",
+                "x": 41.320756794245426,
+                "y": 26.285378397122713,
+                "ang": -2.2574516842856527,
+                "underground": false,
+                "rail": {
+                  "route": "TM22",
+                  "speed": 0.378,
+                  "stopped": false,
+                  "blocked": false,
+                  "leader": null,
+                  "at": null,
+                  "distance": 135.4964982617231
+                }
+              }
+            ]
+          },
+          "lastTime": 425.35,
+          "samples": 15
+        },
+        {
+          "first": {
+            "time": 455.35,
+            "pair": "car-car",
+            "physical": true,
+            "cell": [
+              34,
+              27
+            ],
+            "actors": [
+              {
+                "id": "car:46",
+                "kind": "hatch",
+                "x": 34.363315862885095,
+                "y": 27.930425370281384,
+                "ang": -2.8487129847032358,
+                "underground": false,
+                "road": {
+                  "edge": "osm:314726789:segment:0:forward",
+                  "next": "osm:554835481:segment:1:reverse",
+                  "lane": 0,
+                  "s": 1.5676499933288879,
+                  "remaining": 0.0008205993186103377,
+                  "signal": true,
+                  "speed": 0.5893747796677049,
+                  "controllerSpeed": 0.5893747796677049,
+                  "cruise": 0.5893747796677052,
+                  "wait": null,
+                  "stuck": 0,
+                  "claims": [
+                    "344900,279800"
+                  ]
+                }
+              },
+              {
+                "id": "car:120",
+                "kind": "semi",
+                "x": 34.760005007122835,
+                "y": 27.71434153662759,
+                "ang": 2.7566667067246478,
+                "underground": false,
+                "road": {
+                  "edge": "osm:314726788:segment:0:reverse",
+                  "next": "osm:554835481:segment:1:reverse",
+                  "lane": 0,
+                  "s": 1.0315932831336445,
+                  "remaining": 0.34999999999999987,
+                  "signal": true,
+                  "speed": 0,
+                  "controllerSpeed": 1.3327873246618597e-12,
+                  "cruise": 0.5353392838081344,
+                  "wait": "signal",
+                  "stuck": 2.499999999999999,
+                  "claims": []
+                }
+              }
+            ]
+          },
+          "lastTime": 455.35,
+          "samples": 1
+        }
+      ]
+    }
+  ]
+}

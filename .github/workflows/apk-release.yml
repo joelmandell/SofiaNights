@@ -1,8 +1,8 @@
 name: Signed Android APK release
 on:
   push:
-    branches: [main]
-    paths: ['tools/build-apk.sh']
+    branches: [main, phase3/living-traffic]
+    paths: ['tools/build-apk.sh', '.github/workflows/apk-release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,10 +10,10 @@ concurrency:
   group: sofianights-apk-release
   cancel-in-progress: false
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
+  contracts:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/')) || github.ref == 'refs/heads/phase3/living-traffic'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:
@@ -35,35 +35,121 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python tools/verify-version.py
-          for f in game/js/*.js tools/test-*.js; do node --check "$f"; done
-          node tools/test-traffic.js
-          node tools/test-walk.js
-          node tools/test-live.js
-          node tools/test-phase1.js
-          node tools/test-save.js
-          node tools/test-assets.js
-          node tools/test-pedrig.js
-          node tools/test-homes.js
-          node tools/test-vehicleassets.js
-          node tools/test-posecache.js
-          node tools/test-environment.js
-          node tools/test-imported-actors.js
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            grep -Eq '^VERSION="[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*"$' tools/build-apk.sh
+          fi
+          bash tools/run-js-contracts.sh
           node tools/phase2-inventory.js
-          python3 -m py_compile tools/actor_export.py tools/peds/human.py tools/cars/vehicle.py
+          python3 tools/test-pedestrian-target.py
+          python3 -m py_compile tools/actor_export.py tools/build-pedestrians.py tools/normalize-skinned-glb.py tools/peds/human.py tools/cars/vehicle.py
+  visual:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [game, street, weather, transit, lighting, interiors]
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/')) || github.ref == 'refs/heads/phase3/living-traffic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install browser for visual smoke
         run: |
           python -m pip install playwright==1.51.0 pillow==11.1.0
           python -m playwright install --with-deps chromium
-      - name: Visual regression gate
+      - name: Visual regression gate — game
+        if: matrix.suite == 'game'
         run: |
           python tools/test-game.py
+          python tools/test-step-opt-out-visual.py
           python tools/test-visual.py
+      - name: Visual regression gate — street
+        if: matrix.suite == 'street'
+        run: |
+          python tools/test-walk-controls-visual.py
+          python tools/test-walk-crossing-visual.py
+          python tools/test-tram-alpha-visual.py
+          python tools/test-live-wheel-visual.py
+          python tools/test-citizen-bus-journey-visual.py
+          python tools/test-webgl-context-loss.py
+      - name: Visual regression gate — weather
+        if: matrix.suite == 'weather'
+        run: |
+          python tools/test-reduced-flash-visual.py
+          python tools/test-storm-sky-visual.py
+          python tools/test-rain-ribbons-visual.py
+          python tools/test-snow-visual.py
+          python tools/test-service-cars-visual.py
+          python tools/test-seasonal-vegetation-visual.py
+          python tools/test-local-night-lights-visual.py
+      - name: Visual regression gate — transit
+        if: matrix.suite == 'transit'
+        run: |
+          python tools/test-live-poll-rng-visual.py
+          python tools/test-live-fetch-owner-visual.py
+          python tools/test-transit-chip-layout.py
+          python tools/test-transit-chip-visual.py
+          python tools/test-bus-stop-source-visual.py
+          python tools/test-lightning-uniform.py
+          node tools/test-ped-simulation-rng.js
+          python tools/test-ped-sprite-visual.py
+      - name: Visual regression gate — lighting
+        if: matrix.suite == 'lighting'
+        run: |
+          python tools/test-weather-audio-visual.py
+          python tools/test-audio-rng-visual.py
+          python tools/test-signal-emission-visual.py
+          python tools/test-signal-housing-visual.py
+          python tools/test-close-people-visual.py
+          python tools/test-street-cars-visual.py
+          python tools/test-street-audio-browser.py
+      - name: Visual regression gate — interiors
+        if: matrix.suite == 'interiors'
+        run: |
+          python tools/test-ride-visual.py
+          python tools/test-building-visits-visual.py
+          python tools/test-shop-visits-visual.py
+          python tools/test-venue-visual.py
+          python tools/test-apartment-visual.py
+          python tools/test-apartment-music.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: release-visual
+          name: release-visual-${{ matrix.suite }}
           path: dist/visual/
           if-no-files-found: warn
+  build:
+    needs: [contracts, visual]
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/phase3/')) || github.ref == 'refs/heads/phase3/living-traffic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Check official live transport feed (network smoke)
         continue-on-error: true
         run: node tools/test-live.js --live
@@ -77,6 +163,7 @@ jobs:
           bash tools/build-apk.sh
           VERSION=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' tools/build-apk.sh)
           APK="SofiaNights-${VERSION}.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "dist/$APK" > dist/zipalign.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "dist/$APK" > dist/signature.txt
           python tools/verify-signing.py dist/signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "dist/$APK" > dist/badging.txt
@@ -97,6 +184,7 @@ jobs:
             dist/version.txt
             dist/source.txt
             dist/signature.txt
+            dist/zipalign.txt
             dist/badging.txt
             dist/release-notes.md
           if-no-files-found: error
@@ -123,4 +211,11 @@ jobs:
             echo "Release already exists; refusing to overwrite."
             exit 1
           fi
-          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --target "$GITHUB_SHA" --title "SofiaNights $VERSION" --notes-file dist/release-notes.md
+          # Create the tag atomically: an existing tag must never be reused,
+          # even if it has no release. GitHub rejects duplicate refs.
+          gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/v$VERSION" -f "sha=$GITHUB_SHA" >/dev/null
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" --jq '.object.sha')" = "$GITHUB_SHA"
+          FLAGS=()
+          if [[ "$VERSION" == *-beta.* ]]; then FLAGS+=(--prerelease); fi
+          gh release create "v$VERSION" "dist/$APK" "dist/$APK.sha256" "dist/source.txt" --verify-tag --title "SofiaNights $VERSION" --notes-file dist/release-notes.md "${FLAGS[@]}"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" --jq '.object.sha')" = "$GITHUB_SHA"
