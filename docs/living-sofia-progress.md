@@ -10625,3 +10625,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 6 daily visits and save feedback
 - Persist the current game day's arrival counts by building ID. Demolished sites still count toward the city total. Save status now tracks failed writes even when a migration backup succeeded. Updated both languages.
 - Focused save upgrade case passed with 3,221 added bytes on the 80-building fixture. After reload, residents who were aboard resume on foot from a checked surface. Exact vehicle reservations are intentionally transient.
+
+### 26 December 2026 · Phase 6 recovery interface
+- An unreadable city opens a recovery notice with the original input available locally when readable. Download a browser copy or copy text in WebView. Pending backups and quota errors expose a retry. The settings command now checks that the write succeeded before showing Saved.
+- Added tools/test-save-status-visual.py for the combined run. No automated restore or data deletion.

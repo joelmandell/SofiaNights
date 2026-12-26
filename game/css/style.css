@@ -734,3 +734,21 @@ body.in-shop #walk-view :is(#walk-view-navigation,#walk-view-sensitivity,#walk-v
 .resident-trips li{padding:7px 0;overflow-wrap:anywhere;border-bottom:1px solid #ffffff24}
 .resident-trips small{display:block;font-size:12px;color:#d4cae5}
 .wx-follow{display:flex;align-items:center;gap:10px;padding:12px 0;font-size:14px;cursor:pointer}.wx-follow input{width:20px;height:20px;accent-color:#ffd27d}
+
+/* Save protection remains visible after closing the recovery panel. */
+#save-status{
+  min-height:44px;flex:none;max-width:min(39vw,215px);overflow-wrap:anywhere;
+  padding:4px 8px;border:1px solid #ffc67b;border-radius:14px;
+  color:#fff1cf;background:#612632;box-shadow:0 4px 14px #150f24aa;
+  font:800 12px/1.15 Nunito,system-ui,sans-serif;cursor:pointer}
+.modal.save-dialog{min-width:0;max-height:calc(100dvh - var(--safe-t) - var(--safe-b) - 40px);overflow-wrap:anywhere}
+.save-dialog h2{padding-right:44px;min-height:38px;display:flex;align-items:center;color:#ffcf83}
+.save-dialog .m-close{width:44px;height:44px}
+.save-dialog .act{height:auto;min-height:44px;padding:8px;width:100%;margin-top:7px}
+#save-recovery [hidden]{display:none}
+#save-recovery p{font-size:14px;margin:8px 0}
+#save-recovery p:empty{display:none}
+#save-recovery details{border-top:1px solid var(--stroke);margin-top:14px}
+#save-recovery summary{color:var(--gold);font-size:14px;font-weight:800;cursor:pointer;padding:12px 0}
+#save-recovery textarea{width:100%;height:96px;margin-top:8px;border-radius:8px;font-size:16px;
+  -webkit-user-select:text;user-select:text;touch-action:pan-y;resize:none}

@@ -108,6 +108,7 @@ const UI = {
     this.refreshHUD();
     this.r.centerOn(48, 47.5);
     if (g.view3d) setTimeout(() => { if (!Sofia3D.running) this.open3D(true); }, 90);
+    if (g._saveProtected || g._pendingBackups?.length) return;
     if (this.tutorial === 0) setTimeout(() => this.welcome(), 420);
     else if (g.districtIndex === 0) setTimeout(() => this.hint('tap_landmark'), 1200);
   },
@@ -1614,7 +1615,12 @@ const UI = {
       $('#btn-sound').innerHTML = g.soundOn ? I.sound : I.mute;
       close(); this.openSettings();
     };
-    root.querySelector('[data-save]').onclick = () => { g.save(); this.toast(T('saved'), 'good', 'check'); close(); };
+    root.querySelector('[data-save]').onclick = () => {
+      const saved = g.save();
+      close();
+      if (saved) this.toast(T('saved'), 'good', 'check');
+      else SaveStatus.open(g);
+    };
     const diagBtn = root.querySelector('[data-diag]');
     if (diagBtn) diagBtn.onclick = () => { close(); this.openDiag(); };
     root.querySelector('[data-3d]').onclick = () => {

@@ -45,6 +45,7 @@
     if (SofiaGeo.on) UI.pendingWalkHint = true;
 
     UI.init(game, renderer);
+    SaveStatus.init(game);
 
     // Live transport is admitted against the current simulation owners. This
     // query is read-only and is installed only after those owners exist.
@@ -128,7 +129,7 @@
         ApartmentUI.update(game,renderer,now);
         ShopVisits.update(SofiaWalk.room,game);
         if(UI.showTraffic)UI.positionTrafficOverlay();
-        if (now - hud > 260) { hud = now; UI.refreshHUD(); UI.refreshLiveTrams(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
+        if (now - hud > 260) { hud = now; UI.refreshHUD(); SaveStatus.refresh(game); UI.refreshLiveTrams(); if(Sofia3D.firstPerson)UI.refreshFirstPerson(); }
         StreetAudio.update(game);
       } catch (e) {
         console.error(e);
