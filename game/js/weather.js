@@ -1,5 +1,30 @@
 'use strict';
 const WEATHER_KINDS = new Set(['clear','cloud','fog','rain','snow','storm']);
+const WEATHER_PAYLOAD_LIMIT=128*1024;
+async function weatherText(response){
+  if(!response?.ok)throw Error('http '+response?.status);
+  if(Number(response.headers?.get?.('Content-Length'))>WEATHER_PAYLOAD_LIMIT){
+    await response.body?.cancel?.();
+    throw Error('weather response too large');
+  }
+  // Stop reading chunked or compressed responses at the decoded byte limit.
+  // Older WebViews still use the text path, checked before JSON parsing.
+  if(!response.body?.getReader||typeof TextDecoder==='undefined')return response.text();
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  let count=0,text='';
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return text+decoder.decode();
+      count+=value.byteLength;
+      if(count>WEATHER_PAYLOAD_LIMIT){
+        await reader.cancel();
+        throw Error('weather response too large');
+      }
+      text+=decoder.decode(value,{stream:true});
+    }
+  }finally{reader.releaseLock();}
+}
 function weatherKind(c) {
     if (c === 0 || c === 1) return 'clear';
     if (c === 2 || c === 3) return 'cloud';
@@ -10,7 +35,7 @@ function weatherKind(c) {
     return null;
   }
 function validWeatherRecord(d, now=Date.now()) {
-  return !!(d && WEATHER_KINDS.has(d.kind) && weatherKind(d.code) === d.kind && Number.isFinite(d.at) && d.at >= 0 && d.at <= now &&
+  return !!(d && WEATHER_KINDS.has(d.kind) && weatherKind(d.code) === d.kind && Number.isSafeInteger(d.at) && d.at >= 0 && d.at <= now &&
     (d.receivedAt==null || (Number.isSafeInteger(d.receivedAt)&&d.receivedAt>=d.at&&d.receivedAt<=now)) &&
     (d.windFromDeg==null || (Number.isFinite(d.windFromDeg)&&d.windFromDeg>=0&&d.windFromDeg<360)) &&
     Number.isFinite(d.temp) && d.temp >= -100 && d.temp <= 70 &&
@@ -30,7 +55,7 @@ const SofiaWeather = {
   KEY: 'sofianights.weather.v1',
   URL: 'https://api.open-meteo.com/v1/forecast?latitude=42.6977&longitude=23.3219' +
        '&current=temperature_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,snow_depth,wind_direction_10m' +
-       '&timezone=Europe%2FSofia&timeformat=unixtime',
+       '&timezone=Europe%2FSofia&timeformat=unixtime&wind_speed_unit=kmh&temperature_unit=celsius',
   POLL: 3 * 3600 * 1000,
   TIMEOUT: 30000,
 
@@ -39,11 +64,13 @@ const SofiaWeather = {
   busy: false,
   pending: null,
   requestSerial: 0,
-  requestNonce: Math.random().toString(36).slice(2),
+  requestNonce: Date.now().toString(36)+'-'+Math.floor((globalThis.performance?.now?.()||0)*1000),
   requestTimer: null,
   requestController: null,
   retryOnVisible: false,
+  nativePaused: false,
   lastTry: 0,
+  failures: 0,
   onChange: null,
   error: null,
   via: null,
@@ -58,7 +85,7 @@ const SofiaWeather = {
     let data = null;
     try {
       const raw = localStorage.getItem(this.KEY);
-      if (raw) data = JSON.parse(raw);
+      if (raw&&raw.length<=WEATHER_PAYLOAD_LIMIT) data = JSON.parse(raw);
     } catch (e) { data = null; }
     this.data = validWeatherRecord(data) ? data : null;
   },
@@ -78,6 +105,9 @@ const SofiaWeather = {
   /* a stale cache still shows its temperature, but it does not force the sky */
   apply() {
     if (!validWeatherRecord(this.data) || !this.game) return false;
+    // The main city and the independent weather cache may have been
+    // written at different times. Never replace a newer valid observation.
+    if (this.game.liveFresh?.() && this.game.liveWeather.at>this.data.at) return false;
     this.game.setLiveWeather(this.data);
     return true;
   },
@@ -85,15 +115,17 @@ const SofiaWeather = {
   /* one poll every three hours; a failure retries sooner */
   due() {
     const t = Date.now();
-    if (this.game?.followSofiaWeather===false || this.fresh()) return false;
-    return t - this.lastTry > (this.error ? 2 * 60 * 1000 : 10 * 60 * 1000);
+    if (this.nativePaused || this.busy || this.game?.followSofiaWeather===false || this.fresh() || this.game?.liveFresh?.()) return false;
+    if(!this.lastTry || t<this.lastTry)return true;
+    const minutes=this.failures?Math.min(60,2**this.failures):10;
+    return t-this.lastTry>=minutes*60*1000;
   },
 
   refresh(force) {
     // Timers can continue after a browser tab or WebView is backgrounded.
     // The visibility listener requests a refresh when the player returns.
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (this.busy || this.game?.followSofiaWeather===false) return;
+    if (this.nativePaused || this.busy || this.game?.followSofiaWeather===false) return;
     if (!force && !this.due()) { this.apply(); return; }
     this.busy = true;
     this.lastTry = Date.now();
@@ -111,12 +143,15 @@ const SofiaWeather = {
       let controller = null;
       try { if (typeof AbortController === 'function') controller = new AbortController(); } catch (e) { }
       this.requestController = controller;
-      const options = { cache: 'no-store' };
+      const options = { cache: 'no-store', redirect:'error', credentials:'omit' };
       if (controller) options.signal = controller.signal;
-      fetch(this.URL, options)
-        .then(r => (r && r.ok ? r.text() : Promise.reject(new Error('http ' + (r && r.status)))))
-        .then(text => this.deliver(id, text))
-        .catch(e => this.deliver(id, null, String((e && e.message) || e)));
+      const failed=e=>this.deliver(id,null,String(e?.message||e));
+      try{
+        fetch(this.URL, options)
+          .then(weatherText)
+          .then(text => this.deliver(id, text))
+          .catch(failed);
+      }catch(e){failed(e);}
       return;
     }
     this.via = null;
@@ -127,12 +162,25 @@ const SofiaWeather = {
   cancelRequest(id, reason) {
     if (!this.pending || id !== this.pending) return;
     const controller = this.requestController;
+    const native=this.via==='bridge';
     this.deliver(id, null, reason);
+    if(native){try{window.AndroidWeather?.cancel?.(id);}catch(e){}}
     if (controller) { try { controller.abort(); } catch (e) { } }
   },
 
+  pauseNative() {
+    this.nativePaused=true;
+    this.visibilityChanged();
+  },
+
+  resumeNative() {
+    if(!this.nativePaused)return;
+    this.nativePaused=false;
+    this.visibilityChanged();
+  },
+
   visibilityChanged() {
-    if (typeof document !== 'undefined' && document.hidden) {
+    if (this.nativePaused || (typeof document !== 'undefined' && document.hidden)) {
       if (this.pending) {
         this.retryOnVisible = true;
         this.cancelRequest(this.pending, 'backgrounded');
@@ -153,18 +201,20 @@ const SofiaWeather = {
     this.requestController = null;
     this.pending = null;
     this.busy = false;
-    if (!text) {
-      this.error = err || 'empty response';
+    if (!text || typeof text!=='string' || text.length>WEATHER_PAYLOAD_LIMIT) {
+      if(err!=='disabled'&&err!=='backgrounded')this.failures=Math.min(6,this.failures+1);
+      this.error = err || (text?'bad payload':'empty response');
       if (typeof this.onChange === 'function') this.onChange();
       return;
     }
     let j;
     try { j = JSON.parse(text); } catch (e) {
+      this.failures=Math.min(6,this.failures+1);
       this.error = 'bad payload';
       if (typeof this.onChange === 'function') this.onChange();
       return;
     }
-    this.ingest(j);
+    if(!this.ingest(j))this.failures=Math.min(6,this.failures+1);
   },
 
   ingest(j) {
@@ -188,12 +238,14 @@ const SofiaWeather = {
         !Number.isInteger(code) || !kind ||
         !Number.isSafeInteger(at) || at < 0 || at > now || now - at >= this.POLL ||
         (validWeatherRecord(this.data, now) && at < this.data.at) ||
+        (this.game?.liveFresh?.() && at < this.game.liveWeather.at) ||
         !(day === 0 || day === 1 || typeof day === 'boolean')) {
       this.error = cur ? 'invalid current values' : 'no current block';
       if (typeof this.onChange === 'function') this.onChange();
       return false;
     }
     this.error = null;
+    this.failures=0;
     this.data = {
       temp: Math.round(temp),
       feels: Math.round(Number.isFinite(feels) ? feels : temp),
@@ -230,7 +282,11 @@ const SofiaWeather = {
 
   iconName(kind) {
     const k = kind || (this.data && this.data.kind) || 'clear';
-    if (k === 'clear') return (this.data && !this.data.isDay) ? 'moon' : 'sun';
+    if (k === 'clear') {
+      const night=this.game?.liveFresh?.()? !this.game.liveWeather.isDay :
+        (this.game?.nightFactor?.()??0)>.5;
+      return night?'moon':'sun';
+    }
     if (k === 'cloud') return 'cloud';
     if (k === 'fog') return 'fog';
     if (k === 'rain') return 'rain';

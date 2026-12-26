@@ -698,6 +698,7 @@ class Renderer {
     this.networkTrams=Trams.list();
     if(typeof Citizens!=='undefined'){Citizens.reconcile(g,this.peds,p=>this.citizenPoseSafe(p),(p)=>this.findCitizenReactivationPose(p));Citizens.snapshotLocks(g,this.peds,Drivers.buses);}
     // pedestrians
+    this.beginCitizenRoutes();
     this.buildPedGrid();
     if(g.vt>=(this._bakeryCheck||0)){
       this._bakeryCheck=g.vt+2;
@@ -1652,9 +1653,12 @@ class Renderer {
     if(entry&&this.walkableDisc(entry.ax,entry.ay,.10)&&!this.onTrack(entry.ax,entry.ay)&&!this.onCarriageway(entry.ax,entry.ay)){
       return {x:entry.ax,y:entry.ay,ox:entry.ux,oy:entry.uy};
     }
+    if(this._doorRevision!==this.g.citizenRevision||this._doorRoadRevision!==this.g.roadRevision){
+      this._doors={};this._doorRevision=this.g.citizenRevision;this._doorRoadRevision=this.g.roadRevision;
+    }
     const cache = this._doors || (this._doors = {});
     const key = b.x + ',' + b.y + ',' + b.w + ',' + b.h;
-    if (cache[key]) return cache[key];
+    if(cache[key]&&this.walkable(cache[key].x,cache[key].y))return cache[key];
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     const cands = [[cx, b.y + b.h + .45], [b.x + b.w + .45, cy], [b.x - .45, cy], [cx, b.y - .45]];
     for (const [x, y] of cands) {
@@ -2274,7 +2278,104 @@ class Renderer {
     }
   }
 
+  // Allocate the same departure budget regardless of camera or quality.
+  // Pending departures retain destination capacity but own no transit seat.
+  // Crossing recovery, boarding and passengers leaving vehicles never queue.
+  beginCitizenRoutes(){
+    this.citizenRouteBudget=2;
+    if(!this.citizenRoutes)this.citizenRoutes=new Map();
+    for(const [slot,p] of this.citizenRoutes){
+      this.citizenRoutes.delete(slot);
+      p.routePending=false;
+      if(p.waitFor==='route')p.waitFor='';
+      if(p.gone||p.inTransit||p.boarding||p.stationTrip||p.crossingJunction||
+         p.state!=='walk'||p.citizenLifecycle!=='active'||!this.peds.includes(p)||
+         !this.citizenDestinationValid(p))continue;
+      this.startCitizenRoute(p);
+      if(!this.citizenRouteBudget)break;
+    }
+  }
+
+  requestCitizenRoute(p){
+    if(this.citizenRouteBudget===0&&!p.crossingEmergencyId&&!p.clearanceVehicle&&
+       !this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)){
+      this.citizenRoutes.set(p.citizenSlot,p);
+      p.routePending=true;
+      p.waitFor='route';
+      p.vx=p.vy=0;
+      return;
+    }
+    this.startCitizenRoute(p);
+  }
+
+  // Only ordinary resident departures share static walking paths. Keep
+  // reserved approaches, station stairs and first-person access policies
+  // separate. Traffic and crossing claims are still checked on every step.
+  citizenWalkPath(p,tx,ty){
+    const g=this.g;
+    let cache=this._citizenPaths;
+    if(!cache||cache.game!==g||cache.roads!==g.roadRevision||cache.buildings!==g.citizenRevision){
+      cache=this._citizenPaths={game:g,roads:g.roadRevision,buildings:g.citizenRevision,paths:new Map()};
+    }
+    const key=[Math.floor(p.x*4),Math.floor(p.y*4),tx,ty].join('/');
+    const path=cache.paths.get(key);
+    if(path&&this.pedLineClear(p.x,p.y,path[0].x,path[0].y)){
+      cache.paths.delete(key);
+      cache.paths.set(key,path);
+      return path.map(q=>({...q}));
+    }
+    const fresh=this.pedRoute(p,tx,ty);
+    if(fresh.length&&fresh.length<=96){
+      cache.paths.set(key,fresh.map(q=>({...q})));
+      if(cache.paths.size>128)cache.paths.delete(cache.paths.keys().next().value);
+    }
+    return fresh;
+  }
+
+  startCitizenRoute(p){
+    if(this.citizenRouteBudget>0)this.citizenRouteBudget--;
+    if(p.waitFor==='route')p.waitFor='';
+    const door=this.doorOf(p.dest);
+    p.tx=door.x;p.ty=door.y;
+    if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return;
+    if(!this.walkable(door.x,door.y)){
+      this.deferCitizenTrip(p,'blocked-door');
+      return;
+    }
+    const direct=this.citizenWalkPath(p,p.tx,p.ty);
+    if(!direct.length&&!p.crossingEmergencyId&&!p.clearanceVehicle&&
+       !this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)){
+      this.deferCitizenTrip(p,'unreachable');
+      return;
+    }
+    p.routineRoadRevision=this.g.roadRevision;p.routineRevision=this.g.citizenRevision;
+    p.transitPlan=this.planCitizenBusTransit(p,direct);
+    if(p.transitPlan){
+      p.transitLeg='to-stop';
+      p.tx=p.transitPlan.boardAccess.x;p.ty=p.transitPlan.boardAccess.y;
+    }else if(direct.length){
+      p.path=direct;p.pathTX=p.tx;p.pathTY=p.ty;
+    }
+  }
+
+  deferCitizenTrip(p,reason){
+    const g=this.g,schedule=Citizens.period(g.t,p.citizenSlot);
+    this.releaseCitizenTrip(p);
+    p.routineSkipReason=reason;p.routineSkipTargetKey=p.routineBuildingKey;
+    p.routineSkipPhase=schedule.key;p.routineSkipRevision=g.citizenRevision;p.routineSkipRoadRevision=g.roadRevision;
+    p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.routineDeferred=false;
+    p.dest=null;p.vx=p.vy=0;p.state='routineWait';
+    p.routineActivity=schedule.activity;p.routinePhase=schedule.key;p.routineTime=g.t;
+    p.routineWeather=g.weather||'clear';p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;
+    p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;
+  }
+
   releaseCitizenTrip(p){
+    if(p.routePending){
+      this.citizenRoutes?.delete(p.citizenSlot);
+      p.routePending=false;
+      if(p.waitFor==='route')p.waitFor='';
+    }
     p.transitPlan=null;p.transitLeg=null;p.transitWaitElapsed=0;
     p.path=null;p.replan=0;p.prog=Infinity;p.stuck=0;p.routineTripElapsed=0;
     p.accessGoal=null;p.crossingCache=null;
@@ -2310,10 +2411,7 @@ class Renderer {
     const g=this.g,b=p.routineBuilding,weather=typeof g.weather==='string'?g.weather:'clear';
     const activeTrip=p.state==='walk'&&b&&g.buildings.includes(b)&&b.state!=='build'&&Citizens.key(b)===p.routineBuildingKey&&p.dest===b;
     if(activeTrip&&(p.routineTripElapsed||0)>=Citizens.MAX_TRIP_SECONDS&&!p.crossingEmergencyId&&!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)){
-      this.releaseCitizenTrip(p);
-      p.routineSkipTargetKey=p.routineBuildingKey;p.routineSkipPhase=Citizens.period(g.t,p.citizenSlot).key;p.routineSkipRevision=g.citizenRevision;p.routineSkipRoadRevision=g.roadRevision;
-      p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.dest=null;p.path=null;p.vx=p.vy=0;p.state='routineWait';
-      p.routineActivity=Citizens.period(g.t,p.citizenSlot).activity;p.routinePhase=Citizens.period(g.t,p.citizenSlot).key;p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;return true;
+      this.deferCitizenTrip(p,'timeout');return true;
     }
     const sameTurn=p.routineTime===g.t&&p.routineRevision===g.citizenRevision&&p.routineRoadRevision===g.roadRevision&&p.routineLockRevision===g.citizenLockRevision&&p.routineCount===g.buildings.length;
     if(sameTurn&&p.routineWeather!==weather&&p.state==='inside'&&p.routineAtKey===Citizens.period(g.t,p.citizenSlot).key){p.routineWeather=weather;return true;}
@@ -2323,7 +2421,21 @@ class Renderer {
     // redirects the resident mid-route; the next turn after arrival replans.
     if(activeTrip){
       p.routineDeferred=Citizens.period(g.t,p.citizenSlot).key!==p.routinePhase;
-      p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineLockRevision=g.citizenLockRevision;return true;
+      const changed=p.routineRoadRevision!==g.roadRevision||p.routineRevision!==g.citizenRevision;
+      p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;
+      p.routineLockRevision=g.citizenLockRevision;
+      if(!changed||p.routePending||p.transitPlan)return true;
+      // Preserve the original revision while clearing a live crossing.
+      // Recheck the path as soon as the resident reaches safe ground.
+      if(!p.crossingEmergencyId&&!p.clearanceVehicle&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
+         !this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y)){
+        p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;
+        const door=this.doorOf(b);
+        p.accessGoal=null;p.path=null;p.crossingCache=null;
+        p.tx=door.x;p.ty=door.y;
+        this.requestCitizenRoute(p);
+      }
+      return true;
     }
     const plan=Citizens.plan(g,p.citizenSlot);
     const scheduleKey=Citizens.period(g.t,p.citizenSlot).key;
@@ -2332,10 +2444,18 @@ class Renderer {
       if(skip){p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineRoadRevision=g.roadRevision;p.routineLockRevision=g.citizenLockRevision;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.dest=null;p.path=null;p.vx=p.vy=0;p.state='routineWait';return true;}
       if(p.routineSkipPhase!==scheduleKey||p.routineSkipRevision!==g.citizenRevision||p.routineSkipRoadRevision!==g.roadRevision)p.routineSkipTargetKey=null;
     }p.routineTime=g.t;p.routineWeather=weather;p.routineCount=g.buildings.length;p.routineRevision=g.citizenRevision;p.routineLockRevision=g.citizenLockRevision;
-    if(!plan.target){this.releaseCitizenTrip(p);p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.state='routineWait';p.dest=null;p.path=null;p.vx=p.vy=0;return true;}
-    const door=this.doorOf(plan.target);if(!this.walkable(door.x,door.y))return false;
-    const same=p.routineBuildingKey===plan.targetKey&&p.dest===plan.target;p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=plan.target;p.routineBuildingKey=plan.targetKey;
-    if(!same){this.releaseCitizenTrip(p);p.state='walk';p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.dest=plan.target;p.photoSpot=false;p.tx=door.x;p.ty=door.y;p.path=null;p.replan=0;p.prog=Infinity;p.stuck=0;p.transitPlan=this.planCitizenBusTransit(p);if(p.transitPlan){p.transitLeg='to-stop';p.tx=p.transitPlan.boardAccess.x;p.ty=p.transitPlan.boardAccess.y;}}else if(p.state==='inside'&&p.routineAtKey){p.routineAtKey=plan.key;}return true;
+    p.routineRoadRevision=g.roadRevision;
+    if(!plan?.target){this.releaseCitizenTrip(p);p.routineActivity=plan?.activity||'home';p.routinePhase=scheduleKey;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.state='routineWait';p.dest=null;p.path=null;p.vx=p.vy=0;return true;}
+    const same=p.routineBuildingKey===plan.targetKey&&p.dest===plan.target;
+    p.routineActivity=plan.activity;p.routinePhase=plan.key;p.routineBuilding=plan.target;p.routineBuildingKey=plan.targetKey;
+    if(!same){
+      this.releaseCitizenTrip(p);
+      p.state='walk';p.routineAtKey=null;p.routineDeferred=false;p.dest=plan.target;p.photoSpot=false;
+      const door=this.doorOf(plan.target);
+      p.tx=door.x;p.ty=door.y;
+      this.requestCitizenRoute(p);
+    }else if(p.state==='inside'&&p.routineAtKey)p.routineAtKey=plan.key;
+    return true;
   }
 
   transitPathLength(path,from){let length=0,last=from;for(const q of path||[]){length+=Math.hypot(q.x-last.x,q.y-last.y);last=q;}return length;}
@@ -2437,9 +2557,9 @@ class Renderer {
     return best;
   }
 
-  planCitizenBusTransit(p){
+  planCitizenBusTransit(p,direct=null){
     if(!p||p.citizenSlot===undefined||p.citizenLifecycle!=='active'||p.state!=='walk'||p.boarding||p.gone||!p.dest||!Number.isFinite(p.tx)||!Number.isFinite(p.ty))return null;
-    const direct=this.pedRoute(p,p.tx,p.ty);if(!direct.length)return null;
+    direct??=this.pedRoute(p,p.tx,p.ty);if(!direct.length)return null;
     const pedSpeed=Math.max(.1,p.sp||.4),walkSeconds=this.transitPathLength(direct,p)/pedSpeed,visibleIds=new Set(Drivers.visibleBuses.map(b=>b.id)),buses=(Drivers.buses||[]).filter(b=>visibleIds.has(b.id));
     let best=null,accessCache=new Map(),destinationCache=new Map();
     for(const bus of buses){
@@ -2534,6 +2654,7 @@ class Renderer {
     if(p.transitPlan?.cancelled&&(p.transitLeg==='to-stop'||p.transitLeg==='waiting'))
       this.resumeCitizenWalk(p);
     const routine=this.syncCitizenRoutine(p);
+    if(p.routePending)return;
     if(p.state==='routineWait'){
       if(p.transitLeg==='waiting'&&p.transitPlan){
         p.transitWaitElapsed=(p.transitWaitElapsed||0)+dt;

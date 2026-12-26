@@ -211,6 +211,110 @@ const Citizens = (()=>{
     }
     return {wanted,changes};
   }
+  // Relationships are long-term preferences. They do not occupy a building,
+  // claim a seat or bypass daily admission priority at a scarce destination.
+  // Keep the building objects while playing (a move preserves the object).
+  // Convert to spatial keys only at the save boundary, before runtime IDs
+  // are rebuilt. A retired slot may keep a preference, never a reservation.
+  const ties=new WeakMap();
+  function resetTies(g){
+    ties.delete(g);
+    cache.delete(g);
+  }
+  function loadTies(g,raw){
+    resetTies(g);
+    const byKey=new Map(g.buildings.map(b=>[key(b),b])),rows=[];
+    const valid=k=>k===null||typeof k==='string'&&k.length>0&&k.length<=120;
+    const validRows=raw&&raw.v===1&&Object.keys(raw).every(k=>k==='v'||k==='r')&&
+      Array.isArray(raw.r)&&raw.r.length<=LIMIT&&raw.r.every(row=>{
+        if(!Array.isArray(row)||row.length!==3)return false;
+        const [slot,home,primary]=row;
+        if(!Number.isInteger(slot)||slot<0||slot>=LIMIT||rows[slot]||!valid(home)||!valid(primary))return false;
+        rows[slot]={home:byKey.get(home)||null,primary:byKey.get(primary)||null};
+        return true;
+      });
+    // Preserve unrecognized extensions, including explicit null, verbatim.
+    ties.set(g,validRows?{rows}:{rows:[],opaque:raw});
+  }
+  function saveTies(g){
+    const memo=ties.get(g);
+    if(!memo)return undefined;
+    if('opaque' in memo)return memo.opaque;
+    const available=new Set(g.buildings),saved=b=>available.has(b)?key(b):null;
+    const r=[];
+    memo.rows.forEach(({home,primary},slot)=>r.push([slot,saved(home),saved(primary)]));
+    return {v:1,r};
+  }
+  function relationships(g,slot){
+    if(!Number.isInteger(slot)||slot<0||slot>=desiredCount(g.pop))return null;
+    plan(g,slot);
+    return cache.get(g).relationships[slot];
+  }
+  // Existing homes and workplaces take priority before any newcomers
+  // choose. A newly built office must not reshuffle an established street.
+  function allocateTies(g,count,homes,jobs,schools){
+    let memo=ties.get(g);
+    if(!memo)ties.set(g,memo={rows:[]});
+    const result=Array.from({length:count},(_,slot)=>({home:null,primary:null,role:role(slot),householdId:null}));
+    const seats=new Map(),residents=new Map();
+    const available=b=>b&&(seats.get(b)||0)<capacity(b);
+    const take=(slot,field,b)=>{
+      result[slot][field]=b;
+      seats.set(b,(seats.get(b)||0)+1);
+    };
+    for(let i=0;i<count;i++){
+      const home=memo.rows[i]?.home;
+      if(homes.includes(home)&&available(home))take(i,'home',home);
+    }
+    for(let i=0;i<count;i++){
+      const link=result[i];
+      if(!link.home){
+        const start=Math.floor(seed(i)*homes.length);
+        for(let j=0;j<homes.length;j++){
+          const b=homes[(start+j)%homes.length];
+          if(available(b)){take(i,'home',b);break;}
+        }
+      }
+      if(!link.home)continue;
+      let group=residents.get(link.home);
+      if(!group)residents.set(link.home,group=[]);
+      link.householdId='household:'+(group.length%2?group[group.length-1]:i);
+      group.push(i);
+    }
+    for(let i=0;i<count;i++){
+      const primary=memo.rows[i]?.primary;
+      if((role(i)==='student'?schools:jobs).includes(primary)&&available(primary))take(i,'primary',primary);
+    }
+    for(let i=0;i<count;i++){
+      const link=result[i],school=link.role==='student';
+      if(!link.primary){
+        const list=school?schools:jobs,start=Math.floor(seed(i)*list.length);
+        let best=null,score=Infinity;
+        for(let j=0;j<list.length;j++){
+          const b=list[(start+j)%list.length];
+          if(!available(b))continue;
+          const distance=link.home?Math.hypot(b.x-link.home.x,b.y-link.home.y):0;
+          const production=activityProfile(b)==='work';
+          const mismatch=link.role==='service'&&production||link.role==='commuter'&&!production;
+          // Prefer the usual kind of workplace when the extra commute
+          // fits within a neighbourhood (24 tiles, about 600 metres).
+          const penalty=mismatch?24:0;
+          if(distance+penalty<score){best=b;score=distance+penalty;}
+        }
+        if(best)take(i,'primary',best);
+      }
+      // An upgrade closes its building for a turn. Do not lose the old
+      // address if the resident makes a temporary visit elsewhere.
+      const prev=memo.rows[i];
+      const remember=field=>{
+        const old=prev?.[field];
+        return old?.state==='build'&&g.buildings.includes(old)?old:link[field];
+      };
+      memo.rows[i]={home:remember('home'),primary:remember('primary')};
+      Object.freeze(link);
+    }
+    return result;
+  }
   function plan(g,slot){
     const signature=(g.buildings||[]).map(b=>b?[key(b),b.state,b.level].join('/'):'-').join('|');
     const weather=typeof g.weather==='string'?g.weather:'clear';
@@ -223,14 +327,16 @@ const Citizens = (()=>{
     // Keep a stable primary destination across the two weekday work
     // windows. Reuse existing occupancy locks and capacity accounting.
     const education=ranked(['service','landmark']).filter(b=>activityProfile(b)==='study');
-    const jobs=pools.work.filter(b=>!['study','stop'].includes(activityProfile(b)));
+    const jobs=ranked(['prod','service','landmark']).filter(b=>
+      b.type!=='fountain'&&['work','food','service','culture'].includes(activityProfile(b)));
+    const links=allocateTies(g,populationCount,pools.home,jobs,education);
     const service=jobs.filter(b=>['food','service','culture'].includes(activityProfile(b)));
     const otherJobs=jobs.filter(b=>activityProfile(b)==='work');
     const food=pools.errand.filter(b=>activityProfile(b)==='food');
     const otherErrands=pools.errand.filter(b=>['service','culture'].includes(activityProfile(b)));
     const preferences=new Map();
     function preferred(slot,list){
-      const home=pools.home[Math.floor(seed(slot)*pools.home.length)];
+      const home=links[slot].home;
       let ranks=preferences.get(home);
       if(!ranks)preferences.set(home,ranks=new Map());
       if(ranks.has(list))return ranks.get(list);
@@ -248,19 +354,15 @@ const Citizens = (()=>{
     // housemates try the same outing during overlapping leisure windows.
     // A seat is never reserved on a companion's behalf.
     const companions=new Map();
-    const homes=new Map();
+    const firstMember=new Map();
     for(let i=0;day%7>=5&&i<populationCount;i++){
-      const home=pools.home[Math.floor(seed(i)*pools.home.length)];
-      if(!home||capacity(home)<2)continue;
-      let members=homes.get(home);
-      if(!members)homes.set(home,members=[]);
-      if(members.length>=capacity(home))continue;
-      if(members.length%2){
-        const partner=members[members.length-1];
-        companions.set(i,partner);
-        companions.set(partner,i);
+      const household=links[i].householdId;
+      if(!household)continue;
+      if(!firstMember.has(household))firstMember.set(household,i);
+      else{
+        const partner=firstMember.get(household);
+        companions.set(i,partner);companions.set(partner,i);
       }
-      members.push(i);
     }
     // Rotate priority once per simulated day so persistent scarcity does not
     // permanently favor the same representative slot.
@@ -273,7 +375,14 @@ const Citizens = (()=>{
       let target=null;
       for(const kind of order){
         let list=pools[kind],rankedJob=false;
+        if(kind==='home'){
+          const home=links[current].home;
+          if(home&&(used.get(home)||0)<capacity(home)){target=home;break;}
+          continue;
+        }
         if(kind==='work'){
+          const primary=links[current].primary;
+          if(primary&&(used.get(primary)||0)<capacity(primary)){target=primary;break;}
           const routine=role(current);
           if(routine==='flexible'&&phase.key.endsWith(':3')&&service.length){
             list=preferred(current,service).concat(otherJobs);rankedJob=true;
@@ -303,7 +412,7 @@ const Citizens = (()=>{
       if(target)used.set(target,(used.get(target)||0)+1);
       assignments[current]={...phase,target,targetKey:target?key(target):null};
     }
-    cache.set(g,{t:g.t,signature,buildings:g.buildings,revision:g.citizenRevision,lockRevision:g.citizenLockRevision,populationCount,weather,assignments});
+    cache.set(g,{t:g.t,signature,buildings:g.buildings,revision:g.citizenRevision,lockRevision:g.citizenLockRevision,populationCount,weather,assignments,relationships:links});
     return assignments[slot]||null;
   }
   // v1/v2 rows are [slot, activity, phase, buildingKey, state, x, y]; v3
@@ -386,5 +495,5 @@ const Citizens = (()=>{
       }
     }
   }
-  return {visitorTrip,nextVisit,role,activityProfile,buildingActivity,conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
+  return {resetTies,loadTies,saveTies,relationships,visitorTrip,nextVisit,role,activityProfile,buildingActivity,conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
 })();

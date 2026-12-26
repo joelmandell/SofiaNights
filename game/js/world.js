@@ -39,11 +39,25 @@ function offlineWeatherAt(seed,turn,season){
   }
   return 'clear';
 }
+// Game climate, not a local forecast. Use the same calendar as dayTime()
+// and season(). The daily maximum is in the afternoon and the warmest
+// part of the year is in the middle of summer. Snow still needs a snow roll.
+function simulatedTemperature(t,kind){
+  if(kind==='snow')return -2;
+  const seconds=Number.isFinite(t)?t:0;
+  const summer=Math.cos((seconds/1200-1.5)*Math.PI*.5);
+  const afternoon=Math.cos((seconds/420+.665-.625)*2*Math.PI);
+  const base=11+12*summer;
+  if(kind==='clear')return base+6*afternoon;
+  if(kind==='fog')return base+2*afternoon-3;
+  return base+3.5*afternoon-(kind==='rain'||kind==='storm'?3:1);
+}
 const LIVE_WEATHER_KINDS=new Set(Object.keys(ENV_WEATHER_TARGETS));
 function validGameWeatherRecord(w,now=Date.now()){
   return !!(w&&LIVE_WEATHER_KINDS.has(w.kind)&&Number.isFinite(w.temp)&&w.temp>=-100&&w.temp<=70&&
     Number.isFinite(w.feels)&&w.feels>=-100&&w.feels<=70&&typeof w.isDay==='boolean'&&
-    Number.isFinite(w.wind)&&w.wind>=0&&w.wind<=250&&Number.isFinite(w.at)&&w.at>=0&&w.at<=now);
+    Number.isFinite(w.wind)&&w.wind>=0&&w.wind<=250&&Number.isSafeInteger(w.at)&&w.at>=0&&w.at<=now&&
+    (w.receivedAt==null||(Number.isSafeInteger(w.receivedAt)&&w.receivedAt>=w.at&&w.receivedAt<=now)));
 }
 
 /* Which OSM ways become the streets the player builds along: the real
@@ -76,6 +90,7 @@ class Game {
   reset() {
     this.roadRevision = (this.roadRevision || 0) + 1;
     this.citizenRevision=(this.citizenRevision||0)+1;this.citizenLocks=new Map();this._citizenLockSignature='';this.citizenLockRevision=(this.citizenLockRevision||0)+1;
+    if(typeof Citizens!=='undefined')Citizens.resetTies(this);
     this.citizenRecords=[];this._citizenOpaqueSet=false;this._citizenOpaque=null;this._citizenLastValid=null;
     this.occ = new Int32Array(GRID * GRID);
     this.road = new Uint8Array(GRID * GRID);
@@ -1029,11 +1044,11 @@ class Game {
     if (this.res.food >= need) { this.res.food -= need; this.starving = false; }
     else { this.res.food = 0; this.starving = true; this.pop = Math.max(0, this.pop - this.pop * .02); }
 
-    if (this.turn % 3 === 0 && !this.liveFresh()) {
-      // A turn-indexed roll keeps the forecast independent of visual RNG,
-      // reloads and intervening live weather reports.
+    if (this.turn % 3 === 0) {
+      // Keep the offline schedule current even while following Sofia.
+      // Only announce a change when simulation controls the actual sky.
       this.weather = offlineWeatherAt(this.weatherSeed,this.turn,this.season());
-      rep.weather = this.weather;
+      if(!this.liveFresh())rep.weather = this._simWeather;
     }
     if (this.turn % 4 === 0) {
       const e = EVENTS[(Math.random() * EVENTS.length) | 0];
@@ -1073,27 +1088,30 @@ class Game {
       snow: 0, wet: 0, revision: 0, temperatureC: null, windMps: 2,
       atmosphere: { cloud: .55, rain: 0, snowfall: 0, fog: 0, storm: 0 }
     });
-    const target=ENV_WEATHER_TARGETS[this.weather]||ENV_WEATHER_TARGETS.clear;
-
     const liveWeather=this.liveFresh()?this.liveWeather:null;
+    const kind=liveWeather?.kind||this._simWeather;
+    const target=ENV_WEATHER_TARGETS[kind]||ENV_WEATHER_TARGETS.clear;
     // A few centimetres cover exposed grass. Keep the visual fraction
     // separate from the depth in metres and the atmospheric flake intensity.
     const depth=liveWeather?.snowDepthM;
     const hasDepth=Number.isFinite(depth)&&depth>=0&&depth<=10;
     const snowTarget=hasDepth?Math.min(1,Math.sqrt(depth/.06)):target.snow;
-    const liveTemp=Number.isFinite(liveWeather?.temp)?Math.max(-100,Math.min(70,liveWeather.temp)):null;
+    const targetTemp=liveWeather?.temp??simulatedTemperature(this.t,kind);
     const oldTemp=Number.isFinite(env.temperatureC)?env.temperatureC:null;
-    const temperatureC=liveTemp===null?oldTemp:oldTemp===null?liveTemp:
-      oldTemp+(liveTemp-oldTemp)*(1-Math.exp(-seconds/12));
-    const meltTemp=liveTemp===null?null:temperatureC;
+    const temperatureC=oldTemp===null?targetTemp:oldTemp+(targetTemp-oldTemp)*(1-Math.exp(-seconds/12));
+    const meltTemp=oldTemp===null?temperatureC:(oldTemp+temperatureC)*.5;
     const snowRate=snowTarget>=env.snow ? 1.4 : hasDepth ? .55 :
-      meltTemp === null ? .08 : meltTemp > 0 ? .025 + meltTemp * .03 : .01;
+      meltTemp > 0 ? .025 + meltTemp * .03 : .01;
     const snow=env.snow+(snowTarget-env.snow)*(1-Math.exp(-snowRate*seconds));
-    // Meltwater outlasts the snow front. Only warm observations imply
-    // thaw, so a reduced depth in freezing weather does not create rain.
-    const thaw=meltTemp>0?Math.max(0,env.snow-snow):0;
+    // At positive temperatures route melt into slow-draining water.
+    // Integrate the decaying snow supply and drainage together, so fast
+    // and slow frames retain the same water at a steady temperature.
+    const drainRate=1/18,drain=Math.exp(-seconds*drainRate);
+    const deltaRate=snowRate-drainRate;
+    const supply=meltTemp>0 ? .85*Math.max(0,env.snow-snowTarget)*snowRate : 0;
+    const thaw=supply*drain*(Math.abs(deltaRate)<1e-8?seconds:-Math.expm1(-deltaRate*seconds)/deltaRate);
     const oldMelt=Number.isFinite(env.meltwater)?env.meltwater:0;
-    const meltwater=Math.min(1,oldMelt*Math.exp(-seconds/18)+thaw*.85);
+    const meltwater=Math.min(1,oldMelt*drain+thaw);
     const wetTarget=Math.max(target.wet,meltwater);
     const wet = env.wet + (wetTarget - env.wet) * (1 - Math.exp(-3.70805020110221 * seconds));
     const current=env.atmosphere||(env.atmosphere={cloud:.55,rain:0,snowfall:0,fog:0,storm:0});
@@ -1107,8 +1125,7 @@ class Game {
     // Open-Meteo reports wind_speed_10m in km/h by default. Keep the shared
     // environment in m/s and ease live samples and deterministic offline
     // weather presets through the same bounded transition.
-    const liveWind=this.liveFresh()&&Number.isFinite(this.liveWeather.wind)
-      ?Math.max(0,Math.min(70,this.liveWeather.wind/3.6)):target.windMps;
+    const liveWind=liveWeather?liveWeather.wind/3.6:target.windMps;
     const hasWind=Number.isFinite(env.windMps)&&env.windMps>=0&&env.windMps<=70;
     const oldWind=hasWind?env.windMps:2;
     const windMps=oldWind+(liveWind-oldWind)*(1-Math.exp(-seconds/4.5));
@@ -1122,9 +1139,11 @@ class Game {
     const radians=windFromDeg*Math.PI/180;
     const windEast=-Math.sin(radians),windSouth=Math.cos(radians);
     // Integrate in the shared bounded clock, including while indoors.
-    const drift=seconds*Math.min(24,windMps)*.037;
-    env.driftX=(env.driftX||0)+drift*windEast;
-    env.driftZ=(env.driftZ||0)+drift*windSouth;
+    const drift=.037*Math.min(24*seconds,liveWind*seconds+
+      (oldWind-liveWind)*4.5*(-Math.expm1(-seconds/4.5)));
+    const midBearing=(previous+turn*(1-Math.exp(-seconds/6)))*Math.PI/180;
+    env.driftX=(env.driftX||0)-drift*Math.sin(midBearing);
+    env.driftZ=(env.driftZ||0)+drift*Math.cos(midBearing);
     env.windEast=windEast;env.windSouth=windSouth;
     const tempChanged=temperatureC!==oldTemp&&(temperatureC===null||oldTemp===null||Math.abs(temperatureC-oldTemp)>1e-8);
     const changed=!Number.isFinite(env.windFromDeg)||Math.abs(turn)>1e-6||Math.abs(oldMelt-meltwater)>1e-8||
@@ -1167,7 +1186,7 @@ class Game {
   season() { return Math.floor(this.t / 1200) % 4; }
 
   get weather() { return this.liveFresh() ? this.liveWeather.kind : (this._simWeather || 'clear'); }
-  set weather(kind) { this._simWeather = kind; }
+  set weather(kind) { this._simWeather = LIVE_WEATHER_KINDS.has(kind)?kind:'clear'; }
 
   liveFresh() {
     const w=this.liveWeather, now=Date.now();
@@ -1206,6 +1225,7 @@ class Game {
         environment: {
           snow: this.environment.snow, wet: this.environment.wet, revision: this.environment.revision,
           meltwater:this.environment.meltwater,windFromDeg:this.environment.windFromDeg,
+          driftX:this.environment.driftX,driftZ:this.environment.driftZ,
           temperatureC:this.environment.temperatureC,windMps: this.environment.windMps,
           atmosphere: { ...(this.environment.atmosphere||{}) }
         },
@@ -1221,6 +1241,10 @@ class Game {
         materialGiftAt:this.materialGiftAt,homeDay:this.homeDay,
         savedAt: Date.now()
       };
+      if(typeof Citizens!=='undefined'){
+        const links=Citizens.saveTies(this);
+        if(links!==undefined)data.citizenTies=links;
+      }
       if(this._citizenOpaqueSet)data.citizens=this._citizenOpaque;
       else if(this.citizenRecords.length){const records=Citizens.decode({v:3,r:this.citizenRecords});if(records){data.citizens={v:3,r:records};this._citizenLastValid=data.citizens;}else if(this._citizenLastValid)data.citizens=this._citizenLastValid;}
       else if(this._citizenLastValid)data.citizens=this._citizenLastValid;
@@ -1272,13 +1296,16 @@ class Game {
       this.raceOver = data.raceOver || null;
       this.weather = ['clear','cloud','fog','rain','snow','storm'].includes(data.simWeather) ? data.simWeather : (data.weather || 'clear');
       this.followSofiaWeather=data.followSofiaWeather!==false;
-      this.liveWeather = validGameWeatherRecord(data.liveWeather) ? data.liveWeather : null;
+      this.liveWeather=null;
+      if(data.liveWeather)this.setLiveWeather(data.liveWeather);
       this.weatherSeed = Number.isInteger(data.weatherSeed) && data.weatherSeed >= 0 && data.weatherSeed <= 0xffffffff
         ? data.weatherSeed : Math.imul(this.turn, 0x9e3779b9) >>> 0;
       const savedEnvironment = data.environment;
       this.environment = {
         snow: Number.isFinite(savedEnvironment?.snow) && savedEnvironment.snow >= 0 && savedEnvironment.snow <= 1 ? savedEnvironment.snow : 0,
         windFromDeg:Number.isFinite(savedEnvironment?.windFromDeg)&&savedEnvironment.windFromDeg>=0&&savedEnvironment.windFromDeg<360?savedEnvironment.windFromDeg:null,
+        driftX:Number.isFinite(savedEnvironment?.driftX)&&Math.abs(savedEnvironment.driftX)<1e8?savedEnvironment.driftX:0,
+        driftZ:Number.isFinite(savedEnvironment?.driftZ)&&Math.abs(savedEnvironment.driftZ)<1e8?savedEnvironment.driftZ:0,
         meltwater:Number.isFinite(savedEnvironment?.meltwater)&&savedEnvironment.meltwater>=0&&savedEnvironment.meltwater<=1?savedEnvironment.meltwater:0,
         wet: Number.isFinite(savedEnvironment?.wet) && savedEnvironment.wet >= 0 && savedEnvironment.wet <= 1 ? savedEnvironment.wet : 0,
         revision: Number.isSafeInteger(savedEnvironment?.revision) && savedEnvironment.revision >= 0 ? savedEnvironment.revision : 0,
@@ -1289,6 +1316,11 @@ class Game {
             ? savedEnvironment.atmosphere[key] : key==='cloud'?.55:0
         ]))
       };
+      if(this.environment.windFromDeg!=null){
+        const radians=this.environment.windFromDeg*Math.PI/180;
+        this.environment.windEast=-Math.sin(radians);
+        this.environment.windSouth=Math.cos(radians);
+      }
       this.tutorial = data.tutorial == null ? 99 : data.tutorial;
       this.soundOn = data.soundOn !== false;
       this.geoOn = data.geoOn === true;
@@ -1316,6 +1348,9 @@ class Game {
         this.buildings.push(b);
         if (d.cat === 'landmark') this.landmarksPlaced++;
       }
+      // Link addresses before any old-road repair relocates the buildings.
+      if(typeof Citizens!=='undefined'&&Object.prototype.hasOwnProperty.call(data,'citizenTies'))
+        Citizens.loadTies(this,data.citizenTies);
       if (data.rival) this.rival.load(data.rival, this);
       /* the old city stood on the old cross: put every building back on a
          free plot beside the real streets, and clear the trees that now

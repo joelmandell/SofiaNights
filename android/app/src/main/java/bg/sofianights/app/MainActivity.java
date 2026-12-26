@@ -31,6 +31,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * SofiaNights — a tiny native shell around the offline HTML5 game.
@@ -40,7 +43,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private final TramBridge tramBridge = new TramBridge();
-    private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    private final WeatherBridge weatherBridge = new WeatherBridge();
     private LocationManager lm;
     private LocationListener geoListener;
     private static final int GEO_PERM = 71;
@@ -58,54 +61,131 @@ public class MainActivity extends Activity {
     private long headingSince;
 
     /**
-     * Weather proxy for the web layer. The WebView keeps its default
-     * file:// sandbox; this is the only network path the game gets, and it
-     * is pinned to one https host.
+     * The weather request is restricted to the same fixed Sofia observation
+     * as the bundled browser adapter. No caller-supplied location or redirect.
      */
     public class WeatherBridge {
+        private static final String ENDPOINT =
+                "https://api.open-meteo.com/v1/forecast?latitude=42.6977&longitude=23.3219"
+                + "&current=temperature_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,snow_depth,wind_direction_10m"
+                + "&timezone=Europe%2FSofia&timeformat=unixtime&wind_speed_unit=kmh&temperature_unit=celsius";
+        private static final int LIMIT = 128 * 1024;
+        private static final int TIMEOUT_MS = 30000;
+        private final ExecutorService worker = Executors.newSingleThreadExecutor();
+        private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(1);
+        private Request active;
+        private boolean paused;
+
+        private class Request {
+            final String id;
+            HttpURLConnection connection;
+            ScheduledFuture<?> deadline;
+            boolean finished;
+            Request(String id) { this.id = id; }
+        }
+
+        WeatherBridge() {
+            deadlines.setRemoveOnCancelPolicy(true);
+        }
+
+        // A slow socket must never block the UI or the WebView bridge thread.
+        private void disconnect(final HttpURLConnection conn) {
+            if (conn != null) new Thread(new Runnable() {
+                @Override public void run() { conn.disconnect(); }
+            }, "weather-cancel").start();
+        }
+
         @JavascriptInterface
-        public void get(final String url, final String cb) {
-            pool.execute(new Runnable() {
+        public synchronized void cancel(String id) {
+            if (active == null || !active.id.equals(id)) return;
+            active.deadline.cancel(false);
+            disconnect(active.connection);
+            active = null;
+        }
+
+        synchronized void setPaused(boolean value) {
+            paused = value;
+            if (paused && active != null) cancel(active.id);
+        }
+
+        synchronized void close() {
+            setPaused(true);
+            deadlines.shutdownNow();
+            worker.shutdownNow();
+        }
+
+        private synchronized void finish(final Request request, String body, String error) {
+            if (active != request || request.finished) return;
+            request.finished = true;
+            request.deadline.cancel(false);
+            if (request.connection != null) disconnect(request.connection);
+            final String js = "try{SofiaWeather.deliver("
+                    + JSONObject.quote(request.id) + ","
+                    + (body == null ? "null" : JSONObject.quote(body)) + ","
+                    + (error == null ? "null" : JSONObject.quote(error)) + ")}catch(e){}";
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    synchronized (WeatherBridge.this) {
+                        if (active != request) return;
+                        active = null;
+                    }
+                    if (web != null) web.evaluateJavascript(js, null);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public synchronized void get(final String url, final String cb) {
+            if (paused || worker.isShutdown() || cb == null || !cb.matches("w[a-zA-Z0-9_-]{1,79}")) return;
+            if (active != null) cancel(active.id);
+            final Request request = new Request(cb);
+            active = request;
+            request.deadline = deadlines.schedule(new Runnable() {
+                @Override public void run() { finish(request, null, "timeout"); }
+            }, TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            if (!ENDPOINT.equals(url)) {
+                finish(request, null, "weather endpoint not allowed");
+                return;
+            }
+            worker.execute(new Runnable() {
                 @Override
                 public void run() {
                     String body = null;
                     String err = null;
                     HttpURLConnection conn = null;
                     try {
-                        URL u = new URL(url);
-                        if (!"https".equals(u.getProtocol()) || !"api.open-meteo.com".equals(u.getHost())) {
-                            throw new IllegalArgumentException("host not allowed");
+                        conn = (HttpURLConnection) new URL(ENDPOINT).openConnection();
+                        synchronized (WeatherBridge.this) {
+                            if (active != request || request.finished) return;
+                            request.connection = conn;
                         }
-                        conn = (HttpURLConnection) u.openConnection();
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setUseCaches(false);
                         conn.setConnectTimeout(8000);
                         conn.setReadTimeout(8000);
                         conn.setRequestProperty("Accept", "application/json");
                         conn.setRequestProperty("User-Agent", "SofiaNights/" + version());
                         int code = conn.getResponseCode();
                         if (code < 200 || code >= 300) throw new IllegalStateException("http " + code);
-                        InputStream in = conn.getInputStream();
+                        if (conn.getContentLength() > LIMIT) throw new IllegalStateException("oversize weather");
                         ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                        byte[] buf = new byte[4096];
-                        int n;
-                        while ((n = in.read(buf)) > 0 && bo.size() < 131072) bo.write(buf, 0, n);
-                        in.close();
+                        try (InputStream in = conn.getInputStream()) {
+                            byte[] buf = new byte[4096];
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                if (n > LIMIT - bo.size()) throw new IllegalStateException("oversize weather");
+                                bo.write(buf, 0, n);
+                            }
+                        }
                         body = bo.toString("UTF-8");
                     } catch (Exception e) {
                         body = null;
                         err = describe(e);
                     } finally {
+                        synchronized (WeatherBridge.this) { request.connection = null; }
                         if (conn != null) conn.disconnect();
                     }
-                    final String js = "try{SofiaWeather.deliver("
-                            + JSONObject.quote(cb) + ","
-                            + (body == null ? "null" : JSONObject.quote(body)) + ","
-                            + (err == null ? "null" : JSONObject.quote(err)) + ")}catch(e){}";
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (web != null) web.evaluateJavascript(js, null);
-                        }
-                    });
+                    finish(request, body, err);
                 }
             });
         }
@@ -555,7 +635,7 @@ public class MainActivity extends Activity {
         }
 
         s.setGeolocationEnabled(true);
-        web.addJavascriptInterface(new WeatherBridge(), "AndroidWeather");
+        web.addJavascriptInterface(weatherBridge, "AndroidWeather");
         web.addJavascriptInterface(new GeoBridge(), "AndroidGeo");
         web.addJavascriptInterface(new StepBridge(), "AndroidSteps");
         web.addJavascriptInterface(new HeadingBridge(), "AndroidHeading");
@@ -619,6 +699,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        weatherBridge.setPaused(false);
+        if (web != null) web.evaluateJavascript("if(window.SofiaWeather)SofiaWeather.resumeNative()", null);
         tramBridge.setPaused(false);
         if (web != null) web.evaluateJavascript("if(typeof SofiaLive!=='undefined')SofiaLive.resumeNative()", null);
         if (stepsWanted) startSteps();
@@ -629,6 +711,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         headingPaused = true;
+        weatherBridge.setPaused(true);
+        if (web != null) web.evaluateJavascript("if(window.SofiaWeather)SofiaWeather.pauseNative()", null);
         tramBridge.setPaused(true);
         if (web != null) web.evaluateJavascript("if(typeof SofiaLive!=='undefined')SofiaLive.pauseNative()", null);
         if (sensors != null && headingListener != null) sensors.unregisterListener(headingListener);
@@ -650,7 +734,7 @@ public class MainActivity extends Activity {
         stopHeading();
         stopSteps();
         tramBridge.close();
-        pool.shutdownNow();
+        weatherBridge.close();
         if (web != null) {
             web.loadUrl("about:blank");
             web.destroy();
