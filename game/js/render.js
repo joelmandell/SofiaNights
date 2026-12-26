@@ -389,6 +389,23 @@ class Renderer {
     return out;
   }
 
+  // The separation radius is comfortable spacing. Use the same hard .10
+  // disc as the vehicle sweeps for contact, even at a glancing corner.
+  // Already-overlapping spawn or recovery poses may only move apart.
+  pedestrianStepOpen(p,x,y){
+    const dx=x-p.x,dy=y-p.y,len2=dx*dx+dy*dy;
+    if(len2<1e-14)return true;
+    const reach=.20+Math.sqrt(len2)/2;
+    for(const q of this.nearPeds(p.x+dx/2,p.y+dy/2,reach,p)){
+      if(q.gone||q.inTransit||q.state==='inside'||q.state==='dormant')continue;
+      const ox=q.x-p.x,oy=q.y-p.y,dot=ox*dx+oy*dy;
+      if(dot<=0)continue;
+      const t=Math.min(1,dot/len2);
+      if((ox-t*dx)**2+(oy-t*dy)**2<.20*.20-1e-10)return false;
+    }
+    return true;
+  }
+
   /* shoulders are solid: nobody walks through anybody.  Queues and people
      posing for a photo hold their ground, everyone else gives way. */
   separatePeds(dt) {
@@ -409,10 +426,18 @@ class Renderer {
         }
         const give = (q.state === 'queue' || q.boarding ? 1 : .5) * (settled ? .25 : 1) * (p.state === 'queue' ? .6 : 1);
         const push = Math.min((R - d) * give, max);
-        const nx = p.x + dx / d * push, ny = p.y + dy / d * push;
         const clearBefore = !this.onCarriageway(p.x, p.y) && !this.onTrack(p.x, p.y);
-        if (clearBefore && (this.onCarriageway(nx, ny) || this.onTrack(nx, ny))) continue;
-        if(this.walkable(nx,ny)){p.x=nx;p.y=ny;}
+        // A person waiting at the opposite kerb must leave room for the
+        // current owner to exit. If directly backing away would enter the
+        // road, try a bounded step along the pavement in either direction.
+        const angles=q.crossingJunction&&clearBefore?[0,.65,-.65,1.2,-1.2,Math.PI/2,-Math.PI/2]:[0];
+        for(const angle of angles){
+          const c=Math.cos(angle),s=Math.sin(angle);
+          const nx=p.x+(dx*c-dy*s)/d*push,ny=p.y+(dy*c+dx*s)/d*push;
+          if(clearBefore&&(this.onCarriageway(nx,ny)||this.onTrack(nx,ny)||this.crossingStepIntersects(p,nx,ny)))continue;
+          if(!this.walkable(nx,ny)||!this.pedestrianStepOpen(p,nx,ny)||!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this))continue;
+          p.x=nx;p.y=ny;break;
+        }
       }
     }
   }
@@ -1973,7 +1998,7 @@ class Renderer {
       this.cancelBoarding(p);tx=p.tx;ty=p.ty;
     }
     if(p.accessGoal&&(Math.hypot(p.accessGoal.tx-tx,p.accessGoal.ty-ty)>1e-6||p.accessGoal.rev!==this.g.roadRevision||this.onCarriageway(p.accessGoal.x,p.accessGoal.y)||this.onTrack(p.accessGoal.x,p.accessGoal.y)||!this.walkable(p.accessGoal.x,p.accessGoal.y))){p.accessGoal=null;p.path=null;}
-    if(!p.crossingJunction&&!p.boarding&&!(p.off>0)&&(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y))){
+    if(!p.crossingJunction&&!p.boarding&&(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y))){
       const exit=this.crossingEmergencyGoal(p),movement=exit?this.crossingMovement({...p,path:[exit]},exit.x,exit.y):null;
       const point={x:p.x,y:p.y};
       Drivers.recoverPedestrianCrossing(p,movement||{radius:.14,points:[point,point],segments:[[point,point]]});
@@ -2015,7 +2040,10 @@ class Renderer {
       p.crossingSegment=i;q=segments[i][1];
     }
     let dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);
-    if(d<1e-5)return finalDist;
+    if(d<1e-5){
+      if(p.crossingJunction)Drivers.updatePedestrianCrossing(p,this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y));
+      return finalDist;
+    }
     dx/=d;dy/=d;
     const onRoad=this.onCarriageway(p.x,p.y);
     const inRoad=onRoad||this.onTrack(p.x,p.y);
@@ -2053,11 +2081,12 @@ class Renderer {
     const swept=!inRoad&&!nextRoad&&!nextTrack&&this.crossingStepIntersects(p,nx,ny,railProbe);
     const entering=!inRoad&&(nextRoad||nextTrack||swept);
     const enteringBlocked=entering&&!p.boardingVehicle&&this.vehicleNear(nx,ny,(p.wait||0)>2?.8:1.3);
-    const usesCrossing=!p.boarding&&!(p.off>0);
+    const usesCrossing=!p.boarding;
     let movement=usesCrossing&&entering?this.crossingMovement(p,goal.x,goal.y):null;
     // A tangent or narrow clipped fragment can begin and end between route
-    // samples. Reserve the entire actual step before traversing it.
-    if(usesCrossing&&entering&&!movement&&swept&&!nextRoad&&!nextTrack){
+    // samples. Reserve the actual step, even if a separate crossing farther
+    // along the same route has already been found by the sampler.
+    if(usesCrossing&&swept){
       const a={x:p.x,y:p.y},b={x:nx,y:ny};movement={radius:.14,points:[a,b],segments:[[a,b]]};
     }
     if(usesCrossing&&entering&&!movement&&!p.accessGoal&&(this.onCarriageway(tx,ty)||this.onTrack(tx,ty))){
@@ -2068,12 +2097,13 @@ class Renderer {
       }
     }
     const clearing=p.clearanceVehicle&&Drivers.passengerMovingOutward(p,nx,ny,p.clearanceVehicle);
-    const blocked=(p.boardingVehicle?!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this,p.boardingVehicle):p.clearanceVehicle?!clearing||!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this,p.clearanceVehicle):this.vehicleAt(nx,ny))||enteringBlocked||
-      (p.crossingEmergencyId&&!p.boardingVehicle&&!p.clearanceVehicle&&!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this))||
+    const crowdBlocked=usesCrossing&&!p.clearanceVehicle&&!this.pedestrianStepOpen(p,nx,ny);
+    const blocked=crowdBlocked||(p.boardingVehicle?!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this,p.boardingVehicle):p.clearanceVehicle?!clearing||!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this,p.clearanceVehicle):this.vehicleAt(nx,ny))||enteringBlocked||
+      (usesCrossing&&!p.clearanceVehicle&&(inRoad||entering||p.crossingEmergencyId)&&!Drivers.pedestrianRecoveryStepClear(p,nx,ny,this))||
       (usesCrossing&&entering&&(!movement||!inEnvelope(movement,nx,ny)||!Drivers.reservePedestrianCrossing(p,nx,ny,movement,this)));
-    if((!p.boarding&&!(p.off>0)||p.boardingVehicle)&&blocked){
+    if((usesCrossing||p.boardingVehicle)&&blocked){
       p.vx*=Math.exp(-dt*12);p.vy*=Math.exp(-dt*12);
-      p.waitFor='traffic';p.wait=(p.wait||0)+dt;
+      p.waitFor=crowdBlocked&&!inRoad&&!entering&&!p.crossingJunction?'crowd':'traffic';p.wait=(p.wait||0)+dt;
       return finalDist;
     }
     const mx=nx-p.x,my=ny-p.y,moved=Math.hypot(mx,my);
@@ -2938,9 +2968,8 @@ class Renderer {
       else this.pedNewWalk(p);
       return;
     }
-    /* a jam has no owner, so give up on the errand rather than stand in it --
-       but a walker holding at the kerb for a tram is doing as it was told, and
-       the commit timer in moveTo will let it across shortly anyway */
+    // Keep the errand during a red signal, occupied crossing or rail wait.
+    // Elapsed wait time never gives a walker permission to enter traffic.
     if (p.waitFor === 'traffic') p.stuck = 0;
     else if (d < p.prog - .02) { p.prog = d; p.stuck = 0; }
     else if((p.stuck+=dt)>5){if(p.transitPlan)this.resumeCitizenWalk(p);else this.pedNewWalk(p);}

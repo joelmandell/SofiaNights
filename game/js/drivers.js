@@ -572,7 +572,7 @@ const Drivers = (() => {
     const held=junctionOwners.get(id);
     if(!held)return null;
     const expired=held.clearAt===null?held.until<=clock:(held.actor.distance||0)>=held.clearAt;
-    if(expired||held.actor.gone||(held.actor.boarding&&!held.actor.boardingVehicle)||held.actor.state==='inside'){
+    if(expired||held.actor.gone||(held.actor.boarding&&!held.actor.boardingVehicle)||held.actor.state==='inside'||held.actor.state==='dormant'){
       if(expired&&held.clearAt!==null&&held.actor.e)networkStats.junctionsCleared++;
       releaseJunction(held.actor,id);
       return null;
@@ -2501,8 +2501,42 @@ const Drivers = (() => {
     }
     return best;
   }
+  // The kerb can sit outside the junction search radius or next to a
+  // different, unsignalled node. Find the controller crossed by the route
+  // itself and take the heading of the leg beside it. The simulated walk
+  // interval follows parallel green traffic. A turn across it still has to
+  // acquire a non-conflicting swept path. Timing is not sourced from OSM.
+  const crossingSignals=new WeakMap();
+  function crossingSignal(movement){
+    const saved=crossingSignals.get(movement);
+    if(saved?.revision===junctionRevision)return saved.entry;
+    const b=movementBounds(movement),reach=.64;
+    let entry=null,distance=reach;
+    for(let i=Math.floor(b.x0-reach);i<=Math.floor(b.x1+reach);i++)
+      for(let j=Math.floor(b.y0-reach);j<=Math.floor(b.y1+reach);j++){
+        for(const node of junctionBuckets.get(i+','+j)||[]){
+          if(!node.signal||node.underground)continue;
+          for(const seg of movement.segments){
+            const d=segmentDistance(seg,[node,node]);
+            if(d>=distance)continue;
+            const dx=seg[1].x-seg[0].x,dy=seg[1].y-seg[0].y,len=Math.hypot(dx,dy);
+            if(len<1e-8)continue;
+            entry={node,dx:dx/len,dy:dy/len};distance=d;
+          }
+        }
+      }
+    crossingSignals.set(movement,{revision:junctionRevision,entry});
+    return entry;
+  }
   function reservePedestrianCrossing(p,x,y,movement=null,R=null){
     let node=pedestrianJunction(x,y);
+    if(movement?.segments?.length){
+      const control=crossingSignal(movement);
+      if(control){
+        node=control.node;
+        if(!phase(node.signal,control.dx,control.dy,R?.g?.vt??clock).green)return false;
+      }
+    }
     if(!node&&movement?.segments?.length){
       const a=movement.segments[0][0],b=movement.segments.at(-1)[1];
       node={x:(a.x+b.x)/2,y:(a.y+b.y)/2,virtualCrossing:true};
@@ -2527,7 +2561,12 @@ const Drivers = (() => {
       }
     }
     if(!claimJunction(p,node,null,movement))return false;
-    const record=activeJunction(junctionId(node));if(record&&!record.pedestrian){record.pedestrian=true;activePedestrianClaims++;}
+    const record=activeJunction(junctionId(node));
+    if(!record)return false;
+    if(!record.pedestrian){record.pedestrian=true;activePedestrianClaims++;}
+    // An occupied corridor must survive a signal change and a stalled
+    // pedestrian update. Only a safe exit or removal clears the body.
+    if(movement)record.until=Infinity;
     p.crossingJunction=node;p.crossingMovement=movement;p.crossingSegment=0;
     return true;
   }
@@ -2564,7 +2603,8 @@ const Drivers = (() => {
     return false;
   }
   function pedestrianRecoveryStepClear(p,x,y,R,ignore=null){
-    const seg=[{x:p.x,y:p.y},{x,y}],center={x:(p.x+x)/2,y:(p.y+y)/2},reach=Math.hypot(x-p.x,y-p.y)/2+1.5;
+    // nearbyVehicles already expands by each vehicle's circumscribed radius.
+    const seg=[{x:p.x,y:p.y},{x,y}],center={x:(p.x+x)/2,y:(p.y+y)/2},reach=Math.hypot(x-p.x,y-p.y)/2+.100001;
     const hits=(kind,pose)=>passengerSweepHits(seg,kind,pose);
     for(const q of nearbyVehicles(center.x,center.y,reach))if(q.actor!==ignore&&hits(q.kind,q.p))return false;
     for(const q of R?.networkTrams||[])if(!(ignore?.kind==='tram'&&q.source==='sim'&&q.id===ignore.id)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.dx)&&Number.isFinite(q.dy)&&hits('tram',{x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)}))return false;
@@ -2628,9 +2668,13 @@ const Drivers = (() => {
   }
   function updatePedestrianCrossing(p,onRoad){
     if(!p.crossingJunction)return;
-    if((onRoad||p.boardingVehicle||p.clearanceVehicle)&&!p.gone&&(!p.boarding||p.boardingVehicle)&&p.state!=='inside'){
-      if(p.crossingEmergencyId)recoverPedestrianCrossing(p,p.crossingMovement);
-      else claimJunction(p,p.crossingJunction,null,p.crossingMovement);
+    if((onRoad||p.boardingVehicle||p.clearanceVehicle)&&!p.gone&&(!p.boarding||p.boardingVehicle)&&p.state!=='inside'&&p.state!=='dormant'){
+      const held=activeJunction(p.crossingEmergencyId||junctionId(p.crossingJunction));
+      // Rebuilding the vehicle graph can clear the index under an occupied
+      // crossing. Publish the pedestrian again without displacing any owner.
+      if(p.crossingMovement){
+        if(held?.actor!==p||!held.pedestrian)recoverPedestrianCrossing(p,p.crossingMovement);
+      }else claimJunction(p,p.crossingJunction,null,p.crossingMovement);
     }else{
       releaseJunction(p);
       p.crossingJunction=null;p.crossingMovement=null;p.crossingSegment=0;p.crossingEmergencyId=null;p.emergencyExit=null;
@@ -4864,11 +4908,16 @@ const Drivers = (() => {
     return true;
   }
   function pedestrianClearanceDistance(x,y,ux,uy,distance,peds){
+    const {l,w}=VehicleGeometry.size('bus'),radius=.10;
     let allowed=distance;
     for(const p of peds||[]){
-      if(p.state==='inside'||p.gone||p.boarding)continue;
+      if(p.state==='inside'||p.state==='dormant'||p.gone||p.boarding)continue;
       const dx=p.x-x,dy=p.y-y,along=dx*ux+dy*uy,cross=Math.abs(-dx*uy+dy*ux);
-      if(along>0&&along<.65&&cross<.18)allowed=Math.min(allowed,Math.max(0,along-.23));
+      // Distance to first contact with the moving nose, including the
+      // rounded corner of the walker's collision disc on either approach.
+      if(along<=0||along>allowed+l+radius||cross>w+radius)continue;
+      const gap=Math.max(0,cross-w);
+      allowed=Math.min(allowed,Math.max(0,along-l-Math.sqrt(Math.max(0,radius*radius-gap*gap))-.001));
     }
     return allowed;
   }
