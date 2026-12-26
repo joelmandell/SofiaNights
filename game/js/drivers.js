@@ -714,6 +714,17 @@ const Drivers = (() => {
   // leaving the regular line and junction reservation intact on release.
   function coachTurnRoom(c,remain,body,t,step){
     const e=c.e;
+    // At UASG, the converging coach lane crosses the inner waiting lane
+    // just beyond the line. Let a coach abreast take the junction first.
+    if(e.sourceWayId==='276767618'&&e.direction==='forward'&&c.next){
+      const gap=remain-entryStopLine(e,c.next,body);
+      if(gap< -1e-6||gap>c.v*step||!(c.v>0))return Infinity;
+      for(const {actor:bus,p} of nearbyVehicles(e.b.x,e.b.y,1.35,false)){
+        if(!bus.r?.pts||bus.retired||bus.dir!==1||p.ux<.55||p.uy>-.35)continue;
+        const ahead=(p.x-e.b.x)*e.dx+(p.y-e.b.y)*e.dy+remain;
+        if(ahead>-.1&&ahead<1.1)return Math.max(0,gap);
+      }
+    }
     // The projected bus chord crosses Tsankov between signal nodes.
     // Yield before committing if a coach can reach the median before
     // the rear leaves it, including a restart from the waiting line.
@@ -893,6 +904,9 @@ const Drivers = (() => {
     ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // At UASG, both cabs on the terminal bend sweep all three lanes.
+    // Keep the nose behind the full swept envelope while queued.
+    if(e.sourceWayId==='276767618'&&e.direction==='forward'&&e.b.x===58.52&&e.b.y===78.25)return body+.45;
     // The inside queue on Dondukov must allow the northbound turn
     // to complete across the centreline even when a trailer waits at red.
     if(e.sourceWayId==='554835481'&&e.direction==='forward'&&e.sourceSegment===1)return body+.26;
@@ -943,7 +957,7 @@ const Drivers = (() => {
     // swinging into the TM32 envelope.
     if(e.sourceWayId==='671908755'&&next?.sourceWayId==='300225753'&&body===VehicleGeometry.size('semi').l)return body+.17;
     // Keep both westbound lanes behind the Rakovski merge sweep.
-    if(e.sourceWayId==='22896494'&&next?.sourceWayId==='953080942')return body+.22;
+    if(e.sourceWayId==='22896494'&&(next?.sourceWayId==='953080942'||next?.sourceWayId==='661793090'))return body+.22;
     // The short eastern feeder meets the cross street at an angle.
     // A trailer's outside corner reaches .34 tiles into this approach.
     if(e.sourceWayId==='23201625'&&e.direction==='reverse'&&next?.sourceWayId==='951266243')return body+.36;
@@ -1062,7 +1076,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='953080550'&&e.direction==='reverse')return body+.56;
     // The left turn from 672141058 sweeps .62 tiles into the inner queue.
     if(dondukovTurn(e,next))return body+.63;
-    if(e.sourceWayId==='672141058'&&next?.sourceWayId==='671934347')return body+.26;
+    // The southbound trailer swings into this queue before it is
+    // straight on the two short links joining Dondukov and Rakovski.
+    if(e.sourceWayId==='672141058')return body+.43;
     // A blocked exit can strand a car beyond the upstream route 94
     // hold. Leave room for the inner Evlogi lane's trailer sweep.
     if(e.sourceWayId==='769446289'&&e.direction==='forward')
@@ -3911,9 +3927,8 @@ const Drivers = (() => {
     return true;
   }
   function legalTurn(a,b,kind){
-    // Rakovski stops just short of the Dondukov crossing in this
-    // snapshot. Reversing here leaves the car over the tram tracks.
-    // Re-evaluate the fit if the map gains a continuation.
+    // A disconnected Rakovski approach in an older map has too
+    // little space to reverse clear of the Dondukov tracks.
     if(b.sourceWayId==='22893221'&&b.b.out.length===1&&b.b.out[0]===b.twin&&
        b.len<2*VehicleGeometry.size(kind).l)return false;
     // The Vitosha turn leaves less than a trailer plus signal clearance
@@ -8181,16 +8196,28 @@ const Drivers = (() => {
         ang:Math.atan2(link.dy,link.dx),halfLength:.48+size.l,halfWidth:.29,pad:.085};
       if(tramSweepsStrip(R,strip,seconds,null,c.id,true))return true;
     }
-    // The Tsankov median has no safe waiting position between the two
-    // signals. Check the curved approach through the next red phase
-    // before leaving the last line outside the opposing tram sweep.
+    // At UASG, trams from both arms of the fork can sweep the whole
+    // straight exit before a car has cleared it. Reserve through departure.
+    if(c.e.sourceWayId==='276767618'&&link?.sourceWayId==='673724111'&&
+       R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep&&c.v>0){
+      const dim=VehicleGeometry.size(c.kind),off=laneOffset(link,c.lane,c.kind).off;
+      const seconds=(remain+dim.l+1)/c.v+1;
+      const strip={x:link.a.x+link.dx*.3-link.dy*off,y:link.a.y+link.dy*.3+link.dx*off,
+        ang:Math.atan2(link.dy,link.dx),halfLength:.7+dim.l,halfWidth:dim.w,pad:.085};
+      if(tramSweepsStrip(R,strip,seconds,null,c.id,true))return true;
+    }
+    // The Tsankov median has no safe waiting position. The restored
+    // UASG node carries the signal on the first link, while older maps
+    // put it on the far link. Check the actual red phase at arrival.
     if(c.e.sourceWayId==='20210186'&&link?.sourceWayId==='603512964'&&
        R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep&&c.v>0){
       const exit=link.b.out.find(e=>e.sourceWayId==='603512959');
-      if(exit?.b.signal){
+      if(exit&&(exit.b.signal||link.b.signal)){
         const body=VehicleGeometry.size(c.kind).l;
         const arrival=t+(remain+link.len+exit.len-body)/c.v+.5;
-        const progress=signalProgress(exit.b.signal,exit.dx,exit.dy,arrival);
+        const controlled=exit.b.signal?exit:link;
+        const atLight=arrival-(controlled===link?exit.len/c.v:0);
+        const progress=signalProgress(controlled.b.signal,controlled.dx,controlled.dy,atLight);
         const delay=progress<.4?0:(1-progress)*SIGNAL_CYCLE;
         const seconds=arrival-t+delay+(2*body+1.1)/c.v+.6;
         const a=link.a,b=exit.b;

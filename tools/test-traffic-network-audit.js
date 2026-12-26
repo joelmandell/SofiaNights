@@ -8,6 +8,12 @@ const service=graph.reviewedEndpoints.find(row=>row.nodeId===11366269640);
 assert.deepEqual(service.projectedEnd,service.projectedStart);
 assert.equal(service.gapTiles,0);
 assert.equal(service.sameGraphNode,null);
+for(const nodeId of [125290062,11453825143,11512178739]){
+  const join=graph.reviewedEndpoints.find(row=>row.nodeId===nodeId);
+  assert.deepEqual(join.projectedEnd,join.projectedStart);
+  assert.equal(join.gapTiles,0);
+  assert.equal(join.sameGraphNode,true,'disconnected OSM node '+nodeId);
+}
 assert.equal(repeatableIds.nodes,graph.nodes);
 assert.equal(repeatableIds.edges,graph.directedEdges);
 assert.equal(repeatableIds.buses,busRoutes.runs);
@@ -27,10 +33,6 @@ function record(runs,from,to,dir='forward'){
   for(const run of runs.split(' '))reviewed.add([run,'osm:'+from+':segment:0:'+dir,'osm:'+to+':segment:0:'+dir].join('/'));
 }
 record('1:shape:5rnulw 2:shape:1b6pae2 5:shape:1b4r1dw 7:shape:1xxims1 8:shape:u4q8bw 9:shape:e9pyb8',157725694,544840016);
-record('72:shape:10mx8qj 76:shape:g3iy6e 204:shape:g3iy6e 304:shape:g3iy6e 604:shape:g3iy6e',276767618,673724111);
-record('9:shape:e9pyb8',1234144805,22893221);
-record('9:shape:1ar9uic',670304475,1234144805,'reverse');
-record('N3:shape:1lj7qm',1248250644,1239220395);
 assert.ok(busRoutes.samples>0);
 for(const gap of busRoutes.continuity.gaps){
   assert.ok(gap.from.some(a=>gap.to.some(b=>reviewed.delete([gap.run,a,b].join('/')))),
@@ -43,6 +45,7 @@ for(const gap of busRoutes.relationContinuity.gaps){
   assert(!gap.from.some(id=>id.startsWith('osm:157725694:')),'lost Skobelev tunnel relation');
 }
 console.log('Outstanding unshifted relation-to-graph gaps',busRoutes.relationContinuity.gaps.length);
+assert.deepEqual(busRoutes.relationContinuity.gaps,[]);
 // Source evidence must remain independent of admission to the car graph.
 // The reverse line 9 sample spans a short intermediate member on Rakovski.
 const review=busRoutes.sourceReview;
