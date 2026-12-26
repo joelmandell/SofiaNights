@@ -68,3 +68,40 @@ for(const reverse of [false,true])for(const scenario of ['follow','older','dwell
   }
   `)(require('node:assert/strict'),reverse,scenario);
 }
+
+// TM58 reached the TM24 queue before the opposing TM23 request. The
+// short service and TM24 must leave room for one another before the
+// two through cabs can share the section. A third cab must wait its turn.
+for(const reverse of [false,true])for(const older of [false,true]){
+  new Function('assert','reverse','older',prefix+code+`
+  const fleet=Trams.__fleet();
+  const [short,head,second,third,opposing]=['TM58:1:0','TM24:0:1','TM58:0:1','TM23:0:1','TM23:1:0']
+    .map(id=>fleet.find(t=>t.id==='tram:sim:'+id));
+  const order=[short,head,second,third,opposing];
+  fleet.splice(0,fleet.length,...(reverse?order.slice().reverse():order));
+  function position(t,at,direction,arrival=null){
+    const u=t.path.uasg;
+    Object.assign(t,{s:u.origin+u.sign*at,dir:direction*u.sign,uasgArrival:arrival,parked:false,dwell:0});
+  }
+  position(short,-3,-1,-60);
+  short.dwell=3;
+  for(const [i,t] of [head,second,third].entries())position(t,t.path.uasg.high+i*1.35,-1,i?null:-46);
+  position(opposing,opposing.path.uasg.low-(older?0:.85),1,older?-5:null);
+  const entered=[];
+  for(let i=0;i<2300;i++){
+    Trams.update(.05);
+    const inside=order.filter(t=>{
+      const u=t.path.uasg,d=(t.s-u.origin)*u.sign;
+      return d>u.low+1e-8&&d<u.high-1e-8;
+    });
+    assert(inside.length<=2,'third simultaneous admission');
+    if(inside.includes(short))assert(!inside.includes(second),'second admitted while turning cab still inside');
+    for(const t of inside)if(!entered.includes(t))entered.push(t);
+    const rows=Trams.list().map(p=>({...p,ang:Math.atan2(p.dy,p.dx)}));
+    for(const [j,p] of rows.entries())for(const q of rows.slice(j+1))
+      assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',q,.005),'handoff contact at '+i+' '+p.id+' '+q.id);
+    if(entered.length===4)break;
+  }
+  assert.deepEqual(entered.map(t=>t.id),(older?[short,head,opposing,second]:[short,head,second,opposing]).map(t=>t.id));
+  `)(require('node:assert/strict'),reverse,older);
+}

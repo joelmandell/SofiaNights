@@ -10617,3 +10617,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 6 building identities and saved routines
 - Added durable building IDs and a bounded resident address index. Validate and assemble the replacement city before applying it. Preserve raw migration input at sofianights.save.v1.pre-citizens-v1. Suppress autosave after an unreadable city or failed backup. Keep unresolved buildings and record their IDs.
 - Old resident goals follow moved buildings. Restore waiting travellers on a checked surface without claiming a stale seat. Unknown resident extensions survive saving. Agent reported test-citizen-save-upgrade.js, test-save.js and test-citizen-persistence-trial.js passed, with 3,061 extra bytes for the 80-building fixture.
+
+### 26 December 2026 · Phase 3 UASG tram queue
+- Keep the second northbound tram’s own arrival time while waiting behind the first. Grant at most one handoff when the returning short service is clear and the opposing request is younger. Retain the normal swept clearance and dwell checks.
+- Four targeted five-tram cases passed including reversed fleet order and both opposing priorities. Network impact remains to be measured with the combined replay.
