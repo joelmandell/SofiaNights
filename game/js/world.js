@@ -20,6 +20,25 @@ const ENV_WEATHER_TARGETS = {
   snow:{snow:1,wet:0,cloud:.8,rain:0,snowfall:1,fog:0,storm:0,windMps:4},
   storm:{snow:0,wet:1,cloud:.95,rain:0,snowfall:0,fog:0,storm:1,windMps:18}
 };
+// Gameplay weights, not climatological observations. Match the four
+// foliage seasons. Only an explicit snow roll adds offline accumulation.
+const OFFLINE_WEATHER_WEIGHTS = [
+  {clear:43,cloud:28,rain:21,fog:5,storm:3},         // spring
+  {clear:66,cloud:18,rain:10,fog:1,storm:5},         // summer
+  {clear:36,cloud:31,rain:20,fog:11,storm:2},        // autumn
+  {clear:26,cloud:32,rain:9,fog:10,snow:23}          // winter
+];
+function offlineWeatherAt(seed,turn,season){
+  let bits=seed+Math.imul(Math.floor(turn/3),0x9e3779b9);
+  bits=Math.imul(bits^(bits>>>16),0x7feb352d);
+  bits=Math.imul(bits^(bits>>>15),0x846ca68b);
+  let roll=((bits^(bits>>>16))>>>0)*100/4294967296;
+  for(const [kind,weight] of Object.entries(OFFLINE_WEATHER_WEIGHTS[season]||OFFLINE_WEATHER_WEIGHTS[0])){
+    roll-=weight;
+    if(roll<0)return kind;
+  }
+  return 'clear';
+}
 const LIVE_WEATHER_KINDS=new Set(Object.keys(ENV_WEATHER_TARGETS));
 function validGameWeatherRecord(w,now=Date.now()){
   return !!(w&&LIVE_WEATHER_KINDS.has(w.kind)&&Number.isFinite(w.temp)&&w.temp>=-100&&w.temp<=70&&
@@ -1013,11 +1032,7 @@ class Game {
     if (this.turn % 3 === 0 && !this.liveFresh()) {
       // A turn-indexed roll keeps the forecast independent of visual RNG,
       // reloads and intervening live weather reports.
-      let bits = this.weatherSeed + Math.imul(this.turn / 3, 0x9e3779b9);
-      bits = Math.imul(bits ^ (bits >>> 16), 0x7feb352d);
-      bits = Math.imul(bits ^ (bits >>> 15), 0x846ca68b);
-      const r = ((bits ^ (bits >>> 16)) >>> 0) / 4294967296;
-      this.weather = r < .55 ? 'clear' : r < .8 ? 'cloud' : r < .93 ? 'rain' : 'snow';
+      this.weather = offlineWeatherAt(this.weatherSeed,this.turn,this.season());
       rep.weather = this.weather;
     }
     if (this.turn % 4 === 0) {

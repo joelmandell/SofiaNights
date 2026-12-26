@@ -10475,3 +10475,7 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 ### 26 December 2026 — Phase 4 compass sessions
 - Changed HeadingBridge and the walking UI together. The local v1 packet carries source, degree heading, elapsed sample time, accuracy, display rotation and walk generation. Reject stale, duplicate, hidden, pre-registration and wrong-session samples. The native listener stays paused until resume. No changes to GPS or step rewards.
 - Built resources and compiled Java against Android 35. Passed test-walk-heading-packets.js, test-walk.js, test-walk-manual-input.js and Chromium test-desktop-arrows.py including exit/reentry with a simulated native bridge. Hardware sensor accuracy and real Android lifecycle remain unverified.
+
+### 26 December 2026 — Phase 5 offline seasonal weather
+- Offline rolls now use separate spring, summer, autumn and winter weights for the existing six weather profiles. Snow rolls only in winter. Autumn favours fog and summer has the highest thunderstorm chance. These are gameplay choices, not a local forecast. Preserved the turn interval, weather seed, live priority and accumulation model.
+- Passed weather-season, weather-transition, weather-world, weather-rng, weather-shared-transition, snow-weather and provenance. The new fixture covers all four season boundaries, 4,000 deterministic rolls, reload and independent random calls.
