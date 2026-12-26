@@ -147,7 +147,7 @@ const UI = {
   refreshWeatherChip() {
     const chip = $('#weather-chip');
     if (!chip) return;
-    const w = this.g.liveWeather;
+    const w = this.g.followSofiaWeather===false?null:this.g.liveWeather;
     const kind = this.g.weather;
     const live = !!(w && this.g.liveFresh());
     chip.classList.toggle('live', live);
@@ -378,32 +378,43 @@ const UI = {
   },
 
   openWeather() {
-    const w = this.g.liveWeather;
+    const w = this.g.followSofiaWeather===false?null:this.g.liveWeather;
     const kind = this.g.weather;
     const live = !!(w && this.g.liveFresh());
-    const rows = w ? `
+    const follow=this.g.followSofiaWeather!==false;
+    const clock=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')+' UTC';
+    const received=w&&Number.isSafeInteger(w.receivedAt)&&w.receivedAt>=w.at&&w.receivedAt<=Date.now();
+    const rows=`
       <div class="wx-big">
         <span class="wx-big-ico">${I[SofiaWeather.iconName(kind)] || I.sun}</span>
-        <span class="wx-big-temp">${w.temp}°</span>
+        ${live?`<span class="wx-big-temp">${w.temp}°C</span>`:''}
       </div>
       <div class="wx-cond">${SofiaWeather.label(kind)}</div>
-      ${!live ? `<div class="wx-status">${T('wx_last_known')}: ${SofiaWeather.label(w.kind)}</div>` : ''}
+      <div class="m-sub">${T(live?'wx_live':'wx_simulated')}</div>
+      ${w?`
+      ${!live ? `<div class="wx-status">${T('wx_last_known')} · ${SofiaWeather.label(w.kind)} · ${w.temp}°C</div>` : ''}
       <div class="wx-grid">
-        <div><span>${T('wx_feels')}</span><b>${w.feels}°</b></div>
+        <div><span>${T('wx_feels')}</span><b>${w.feels}°C</b></div>
         <div><span>${T('wx_wind')}</span><b>${w.wind} km/h</b></div>
-        <div><span>${T('wx_updated')}</span><b>${SofiaWeather.ageText()}</b></div>
+        <div><span>${T('wx_observed')}</span><b>${SofiaWeather.ageText(w)}</b></div>
       </div>
-      ${SofiaWeather.error ? `<div class="wx-status bad">${SofiaWeather.statusText()}</div>` : ''}`
-      : `<div class="m-body">${T('wx_offline')}</div>
-         <div class="wx-status bad">${SofiaWeather.statusText()}</div>`;
-    this.modal({
-      title: T('wx_live'),
-      body: rows,
-      actions: [
-        { label: T('wx_refresh'), icon: 'arrow', onClick: () => { SofiaWeather.refresh(true); setTimeout(() => this.refreshWeatherChip(), 900); } },
-        { label: T('close'), cls: 'primary' }
+      <div class="wx-status">${T('wx_source')} · ${clock(w.at)}</div>
+      ${received?`<div class="wx-status">${T('wx_received')} · ${clock(w.receivedAt)}</div>`:''}`:
+      follow?`<div class="m-sub">${T('wx_offline_short')}</div>`:''}
+      ${follow&&(SofiaWeather.error||SofiaWeather.busy)?`<div class="wx-status bad">${T(SofiaWeather.busy?'wx_loading':'wx_err')}</div>`:''}
+      <label class="wx-follow"><input type="checkbox" ${follow?'checked':''}> ${T('wx_follow')}</label>`;
+    const close=this.modal({
+      title:T('wx_title'),body:rows,
+      actions:[
+        ...(follow?[{label:T('wx_refresh'),icon:'arrow',onClick:()=>SofiaWeather.refresh(true)}]:[]),
+        {label:T('close'),cls:'primary'}
       ]
     });
+    const checkbox=document.querySelector('#modal-root .modal-back:last-child .wx-follow input');
+    checkbox.onchange=()=>{
+      SofiaWeather.setFollowing(checkbox.checked);
+      close();this.openWeather();
+    };
   },
 
   refreshHUD() {

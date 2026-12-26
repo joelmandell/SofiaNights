@@ -686,3 +686,4 @@ body.in-shop #walk-view :is(#walk-view-navigation,#walk-view-sensitivity,#walk-v
 .resident-trips summary{cursor:pointer;padding:12px 0;font-weight:700}
 .resident-trips ul{list-style:none;padding:0;margin:0;max-height:30vh;overflow:auto}
 .resident-trips li{padding:7px 0;overflow-wrap:anywhere;border-bottom:1px solid #ffffff24}
+.wx-follow{display:flex;align-items:center;gap:10px;padding:12px 0;font-size:14px;cursor:pointer}.wx-follow input{width:20px;height:20px;accent-color:#ffd27d}

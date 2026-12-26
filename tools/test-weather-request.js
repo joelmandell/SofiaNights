@@ -30,3 +30,14 @@ const browserCtx=vm.createContext({Date:FakeDate,AbortController:FakeAbortContro
 vm.runInContext(fs.readFileSync('game/js/weather.js','utf8'),browserCtx);const b=browserCtx.window.SofiaWeather;b.init({setLiveWeather(){}});b.refresh(true);const old=b.pending;browserCtx.document.hidden=true;b.visibilityChanged();assert.equal(signals[0].aborted,true);assert.equal(b.pending,null);
 browserCtx.document.hidden=false;b.visibilityChanged();assert.equal(signals.length,2);const active=b.pending;b.deliver(old,payload);assert.equal(b.pending,active);clock+=b.TIMEOUT;for(const [id,t] of [...timers])if(t.at<=clock){timers.delete(id);t.fn();}assert.equal(signals[1].aborted,true);assert.equal(b.error,'timeout');
 console.log('Background cancellation, abort and visible retry pass');
+b.game.save=()=>{};
+b.refresh(true);
+const interruptedByPreference=b.pending,requestsBefore=signals.length;
+assert(interruptedByPreference);
+b.setFollowing(false);
+assert.equal(b.pending,null);
+assert(signals.at(-1).aborted);
+b.deliver(interruptedByPreference,payload);
+b.refresh(true);b.visibilityChanged();
+assert.equal(signals.length,requestsBefore);
+assert.equal(b.due(),false);

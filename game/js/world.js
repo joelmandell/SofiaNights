@@ -86,6 +86,7 @@ class Game {
     };
     this.weatherUntil = 90;
     this.weatherSeed = Date.now() >>> 0;
+    this.followSofiaWeather = true;
     this.liveWeather = null;   // {kind, temp, isDay, at} from SofiaWeather
     this.eventTimer = 55;
     this.eventHappy = 0;
@@ -1155,7 +1156,7 @@ class Game {
 
   liveFresh() {
     const w=this.liveWeather, now=Date.now();
-    return !!(validGameWeatherRecord(w,now)&&now-w.at<3*3600*1000);
+    return !!(this.followSofiaWeather!==false&&validGameWeatherRecord(w,now)&&now-w.at<3*3600*1000);
   }
 
   setLiveWeather(rec) {
@@ -1164,6 +1165,8 @@ class Game {
       kind: rec.kind, temp: rec.temp, isDay: !!rec.isDay,
       feels: rec.feels, wind: rec.wind, at: rec.at === 0 ? 0 : (rec.at || Date.now())
     };
+    if(Number.isSafeInteger(rec.receivedAt)&&rec.receivedAt>=rec.at&&rec.receivedAt<=Date.now())
+      this.liveWeather.receivedAt=rec.receivedAt;
     if(Number.isFinite(rec.windFromDeg)&&rec.windFromDeg>=0&&rec.windFromDeg<=360)
       this.liveWeather.windFromDeg=rec.windFromDeg%360;
     if(Number.isFinite(rec.snowDepthM)&&rec.snowDepthM>=0&&rec.snowDepthM<=10)
@@ -1189,7 +1192,7 @@ class Game {
         },
         tutorial: this.tutorial, soundOn: this.soundOn,
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
-        liveWeather: this.liveWeather,
+        liveWeather: this.liveWeather, followSofiaWeather:this.followSofiaWeather,
         road: Array.from(this.road),
         roadsVersion: 5,
         buildings: this.buildings.map(b => ({
@@ -1249,6 +1252,7 @@ class Game {
       this.turn = data.turn || 1;
       this.raceOver = data.raceOver || null;
       this.weather = ['clear','cloud','fog','rain','snow','storm'].includes(data.simWeather) ? data.simWeather : (data.weather || 'clear');
+      this.followSofiaWeather=data.followSofiaWeather!==false;
       this.liveWeather = validGameWeatherRecord(data.liveWeather) ? data.liveWeather : null;
       this.weatherSeed = Number.isInteger(data.weatherSeed) && data.weatherSeed >= 0 && data.weatherSeed <= 0xffffffff
         ? data.weatherSeed : Math.imul(this.turn, 0x9e3779b9) >>> 0;

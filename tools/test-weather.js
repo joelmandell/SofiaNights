@@ -30,7 +30,7 @@ const valid = { current: {
 assert.equal(weather.ingest(valid), true, 'valid current weather was rejected');
 assert.deepEqual(JSON.parse(JSON.stringify(weather.data)), {
   temp: -2, feels: -6, code: 71, kind: 'snow', isDay: false,
-  wind: 8, at: weather.data.at
+  wind: 8, at: weather.data.at, receivedAt:weather.data.receivedAt
 });
 assert.equal(weather.fresh(), true, 'new weather record is not fresh');
 
@@ -113,4 +113,16 @@ for(const [bearing,unit,expected] of [[359,'°',359],[360,'°',0],[0,'°',0],[-1
   assert.equal(applied.at(-1).windFromDeg,expected);
   weather.load();
   assert.equal(weather.data.windFromDeg,expected);
+}
+
+assert(weather.data.receivedAt>=weather.data.at&&weather.data.receivedAt<=Date.now());
+const saved=weather.data;
+for(const current_units of [[],null,{temperature_2m:'°F'},{apparent_temperature:'K'},{wind_speed_10m:'mph'},{time:'iso8601'}]){
+  assert.equal(weather.ingest({...valid,current_units}),false);
+  assert.equal(weather.data,saved);
+}
+for(const patch of [{windFromDeg:360},{receivedAt:saved.at-1},{receivedAt:Date.now()+60000}]){
+  stored[weather.KEY]=JSON.stringify({...saved,...patch});
+  weather.load();
+  assert.equal(weather.data,null);
 }

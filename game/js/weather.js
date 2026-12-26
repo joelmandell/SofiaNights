@@ -11,6 +11,8 @@ function weatherKind(c) {
   }
 function validWeatherRecord(d, now=Date.now()) {
   return !!(d && WEATHER_KINDS.has(d.kind) && weatherKind(d.code) === d.kind && Number.isFinite(d.at) && d.at >= 0 && d.at <= now &&
+    (d.receivedAt==null || (Number.isSafeInteger(d.receivedAt)&&d.receivedAt>=d.at&&d.receivedAt<=now)) &&
+    (d.windFromDeg==null || (Number.isFinite(d.windFromDeg)&&d.windFromDeg>=0&&d.windFromDeg<360)) &&
     Number.isFinite(d.temp) && d.temp >= -100 && d.temp <= 70 &&
     Number.isFinite(d.feels) && d.feels >= -100 && d.feels <= 70 &&
     Number.isInteger(d.code) && d.code >= 0 && d.code <= 99 &&
@@ -83,7 +85,7 @@ const SofiaWeather = {
   /* one poll every three hours; a failure retries sooner */
   due() {
     const t = Date.now();
-    if (this.fresh()) return false;
+    if (this.game?.followSofiaWeather===false || this.fresh()) return false;
     return t - this.lastTry > (this.error ? 2 * 60 * 1000 : 10 * 60 * 1000);
   },
 
@@ -91,7 +93,7 @@ const SofiaWeather = {
     // Timers can continue after a browser tab or WebView is backgrounded.
     // The visibility listener requests a refresh when the player returns.
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (this.busy) return;
+    if (this.busy || this.game?.followSofiaWeather===false) return;
     if (!force && !this.due()) { this.apply(); return; }
     this.busy = true;
     this.lastTry = Date.now();
@@ -176,7 +178,11 @@ const SofiaWeather = {
     const at = Number.isSafeInteger(sourceTime) ? sourceTime * 1000 : NaN;
     const now = Date.now();
     const kind = this.kindOf(code);
-    if (!Number.isFinite(temp) || temp < -100 || temp > 70 ||
+    const units=j?.current_units;
+    const validUnits=units===undefined||(units&&typeof units==='object'&&!Array.isArray(units)&&
+      Object.entries({time:'unixtime',temperature_2m:'°C',apparent_temperature:'°C',wind_speed_10m:'km/h'})
+        .every(([key,expected])=>!(key in units)||units[key]===expected));
+    if (!validUnits || !Number.isFinite(temp) || temp < -100 || temp > 70 ||
         (feels != null && (!Number.isFinite(feels) || feels < -100 || feels > 70)) ||
         !Number.isFinite(wind) || wind < 0 || wind > 250 ||
         !Number.isInteger(code) || !kind ||
@@ -195,7 +201,7 @@ const SofiaWeather = {
       kind,
       isDay: day === true || day === 1,
       wind: Math.round(wind),
-      at
+      at, receivedAt:now
     };
     const bearing=cur.wind_direction_10m;
     if(Number.isFinite(bearing)&&bearing>=0&&bearing<=360&&
@@ -237,9 +243,21 @@ const SofiaWeather = {
     return this.data ? this.data.temp + '°' : '--°';
   },
 
-  ageText() {
-    if (!this.data) return '';
-    const m = Math.max(0, Math.round((Date.now() - this.data.at) / 60000));
+  setFollowing(on) {
+    if(!this.game||typeof on!=='boolean')return;
+    this.game.followSofiaWeather=on;
+    if(!on){
+      this.retryOnVisible=false;
+      if(this.pending)this.cancelRequest(this.pending,'disabled');
+      this.error=null;
+    }else this.refresh();
+    this.game.save();
+    this.onChange?.();
+  },
+
+  ageText(record=this.data) {
+    if (!record) return '';
+    const m = Math.max(0, Math.round((Date.now() - record.at) / 60000));
     if (m < 1) return T('wx_now');
     if (m < 60) return T('wx_min_ago').replace('{n}', m);
     return T('wx_hr_ago').replace('{n}', Math.round(m / 60));

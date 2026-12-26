@@ -96,6 +96,7 @@ jobs:
           node tools/test-ped-simulation-rng.js
           python tools/test-ped-sprite-visual.py
           python tools/test-weather-audio-visual.py
+          python tools/test-weather-panel.py
           python tools/test-audio-rng-visual.py
           python tools/test-signal-emission-visual.py
           python tools/test-signal-housing-visual.py
