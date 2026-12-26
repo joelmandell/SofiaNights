@@ -846,6 +846,18 @@ const Drivers = (() => {
     ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // The short approach at Gurko can already have a queue when the
+    // side-street passenger car arrives. Reserve outside its trailer sweep.
+    if(e.sourceWayId==='454967846'&&next?.sourceWayId==='672185579')return body+.35;
+    // The Pencho turn and the Vitosha queue merge onto the same exit.
+    if(e.sourceWayId==='456124574'&&next?.sourceWayId==='23129609')return body+.19;
+    // On Dondukov a turning trailer reaches the opposing lane during
+    // the receiving blend, even after its centre crosses the stop line.
+    if(e.sourceWayId==='542482296'&&e.direction==='reverse')return body+.58;
+    if(e.sourceWayId==='951268898'&&next?.sourceWayId==='96644676')return body+.21;
+    // The four-to-three lane merge has two feeders. Hold far enough
+    // back for an adjacent car to straighten out across the inside lane.
+    if(e.sourceWayId==='672412395'&&next?.sourceWayId==='728202362')return body+.15;
     // Leave the opposing Levski left turn clear while queued northbound.
     if(e.sourceWayId==='287905046'&&next?.sourceWayId==='28107681')return body+.31;
     // Compact vehicles fit behind the diagonal sweep of trolleybus 6.
@@ -1523,6 +1535,9 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
+    // The outer trailer swings beyond the asphalt edge of the crossing
+    // before it straightens. Include the overhang on the western feeder.
+    if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
     const setback=pragaApproach?body+.28:longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0||remain<setback-1e-6)return room;
@@ -3187,7 +3202,8 @@ const Drivers = (() => {
     // At Levski the inside lane narrows across a shallow bend. Its
     // offset intersection lies .30 tiles behind the signal and reverses
     // the leading trailer into its follower during the approach blend.
-    if(a.sourceWayId==='53562668'&&b.sourceWayId==='503016672'||
+    if(a.sourceWayId==='676214282'&&b.sourceWayId==='670649270'||
+       a.sourceWayId==='53562668'&&b.sourceWayId==='503016672'||
        a.sourceWayId==='1223449815'&&b.sourceWayId==='1223449815')
       return {x:(-a.dy*ao-b.dy*bo)/2,y:(a.dx*ao+b.dx*bo)/2};
     // Clear the opposed route 2 trolleybus through the bend. Only the
