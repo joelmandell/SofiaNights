@@ -25,6 +25,12 @@ async def main():
   start=await page.evaluate(pose)
   await page.keyboard.down('ArrowUp')
   await page.wait_for_function('p=>Math.hypot(SofiaWalk.pose.x-p.x,SofiaWalk.pose.y-p.y)>.05',arg=start)
+  await page.keyboard.up('ArrowUp')
+  await page.keyboard.down('ArrowDown')
+  before=await page.evaluate(pose)
+  await page.wait_for_function('p=>(SofiaWalk.pose.x-p.x)*Math.sin(p.heading)-(SofiaWalk.pose.y-p.y)*Math.cos(p.heading)<-.01',arg=before)
+  await page.keyboard.up('ArrowDown')
+  await page.keyboard.down('ArrowUp')
   await page.keyboard.down('ArrowRight')
   await page.wait_for_function('p=>Math.sin(SofiaWalk.pose.heading-p.heading)>.15',arg=start)
   await page.evaluate("window.dispatchEvent(new Event('blur'))")
@@ -32,11 +38,11 @@ async def main():
   await page.keyboard.up('ArrowUp')
   await page.keyboard.up('ArrowRight')
   await page.screenshot(path=str(OUT/'desktop-arrows.png'))
-  for key in ['ArrowDown','ArrowLeft']:
-   await page.keyboard.down(key)
-   await page.wait_for_function('__sn.UI._walkManualInputs.size===1')
-   await page.keyboard.up(key)
-   assert await page.evaluate('__sn.UI._walkManualInputs.size===0')
+  before=await page.evaluate(pose)
+  await page.keyboard.down('ArrowLeft')
+  await page.wait_for_function('p=>Math.sin(SofiaWalk.pose.heading-p.heading)<-.15',arg=before)
+  await page.keyboard.up('ArrowLeft')
+  assert await page.evaluate('__sn.UI._walkManualInputs.size===0')
   # Exercise the actual UI subscription and callback boundary with a
   # deterministic native clock. A callback from the previous walk is stale.
   result=await page.evaluate('''() => {
