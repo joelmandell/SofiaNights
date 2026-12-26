@@ -161,3 +161,27 @@ while(!phase().green)scene.g.vt+=.1;
 for(let i=0;i<55&&car.e!==exit;i++)Drivers.update(.05,scene);
 assert.equal(car.e.id,exit.id);
 `)(assert);
+
+// A sedan entering from the long diagonal arm can be the leader of
+// westbound TM56 before it reaches the common outgoing segment.
+new Function('assert',prefix+hooks+setup+`
+const car=Drivers.fleet[0];
+Drivers.fleet.splice(1);
+stage(car,'sedan',long,[merge,stub,exit],0);
+car.s=long.len-.5653674498379493;
+Drivers.__indexVehicles();
+const ang=3.0057439123280023,tram={};
+const pose=d=>({x:56.049021961441646+(d-.85)*Math.cos(ang),y:24.39793523706424+(d-.85)*Math.sin(ang),ang});
+assert(VehicleGeometry.vehicleFootprintsOverlap('tram',pose(.85),car.kind,Drivers.place(car),.005));
+let distance=0;
+for(let i=0;i<50;i++){
+ const room=Drivers.tramCrossingRoom(pose(distance),.02,d=>pose(distance+d),tram);
+ distance+=room;
+ assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(distance),car.kind,Drivers.place(car),.005));
+ if(room===0)break;
+}
+assert(distance>0&&distance<.85);
+assert.equal(tram.yieldingTo,car.id);
+Drivers.fleet.length=0;Drivers.__indexVehicles();
+assert.equal(Drivers.tramCrossingRoom(pose(distance),.02,d=>pose(distance+d),tram),.02);
+`)(assert);

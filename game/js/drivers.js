@@ -4932,6 +4932,11 @@ const Drivers = (() => {
         // It must still reserve the junction before entering the median.
         if(e.sourceWayId==='630209977'&&c.next?.sourceWayId==='904431778'&&
            remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b)))stopLine=body+.045;
+        // A vehicle already inside the widened Patriarch approach
+        // still needs to claim the trolleybus crossing before turning.
+        if(e.sourceWayId==='672412404'&&c.next?.sourceWayId==='459903185'&&
+           remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b)))
+          stopLine=Math.min(remain,body+.30);
         const beforeLine=!committed&&remain>=stopLine-1e-6;
         // The turning queue needs to clear the diagonal rails before
         // opposing traffic gets green. Include acceleration from rest.
@@ -7092,7 +7097,11 @@ const Drivers = (() => {
         const feeder=northernLink||e?.sourceWayId==='672971956'||e?.sourceWayId==='511717872';
         // On the short Dondukov signal link a car can already be
         // steering across the rails. Still test its swept footprint.
-        const alignmentLimit=e?.sourceWayId==='951273141' ? .65 : feeder ? .82 : .98;
+        // The long arm converges at about 20 degrees. Its stopped
+        // leader may already occupy the shared lane before the join.
+        const merging=e?.sourceWayId==='22893228'&&q.actor.next?.sourceWayId==='1429173845'&&
+          q.actor.s>e.len-entryStopLine(e,q.actor.next,VehicleGeometry.size(q.kind).l);
+        const alignmentLimit=merging||e?.sourceWayId==='951273141' ? .65 : feeder ? .82 : .98;
         if(!e||(!median&&(alignment<alignmentLimit||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)))continue;
         // A trailer at the second Botev signal still occupies the track
@@ -7103,7 +7112,7 @@ const Drivers = (() => {
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
-        const dondukov=e.sourceWayId==='672127623'||e.sourceWayId==='672180402'||e.sourceWayId==='546580466'||
+        const dondukov=merging||e.sourceWayId==='672127623'||e.sourceWayId==='672180402'||e.sourceWayId==='546580466'||
           e.sourceWayId==='951273141'||e.sourceWayId==='1429173845';
         const pirotska=feeder||e.sourceWayId==='672925846'||pirotskaApproach(e,q.actor.next);
         // TM30 follows the queue past Pencho Slaveykov even on the
@@ -7118,7 +7127,7 @@ const Drivers = (() => {
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap)){
           // A turning car may enter the Dondukov buffer between steps.
           // Hold before physical contact while the car clears the tracks.
-          if((terminalExit||transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
+          if((merging||terminalExit||transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
             if(tram)tram.yieldingTo=q.actor.id;
             return 0;
           }
