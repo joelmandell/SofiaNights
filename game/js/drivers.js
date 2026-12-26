@@ -8289,15 +8289,76 @@ const Drivers = (() => {
     return 0;
   }
 
-  // Check the destination lane before leaving a stop. A queue
-  // alongside can be behind the coach centre and invisible to the
-  // forward following check. Let existing overlaps separate.
-  function blockedBayShift(b,bay,departure=false){
+  // Assign each OSM platform for one simulation step before advancing any
+  // coaches. Rebuilding the small set of approaching services releases
+  // claims after departure, route replacement, handoff and withdrawal.
+  function platformApproaches(represented){
+    const groups=new Map();
+    for(const b of buses){
+      b.berthOwnerId=null;b.berthNodeId=null;
+      if(b.retired||b.layover>0||b.turning||b.dir!==1||
+         represented.has(b.id)&&!hasPassengerActivity(b))continue;
+      const current=b.r.stops[b.stop];
+      const docked=current&&(b.wait>0||b.doorOpen>0||b.passengers?.length&&current===b.r.stops.at(-1))&&
+        Math.abs(current.s-b.s)<1e-6;
+      const stop=docked?current:b.r.stops.find(st=>st.s>b.s+1e-6);
+      if(stop?.nodeId==null||stop.s-b.s>=1.5)continue;
+      let group=groups.get(stop.nodeId);
+      if(!group)groups.set(stop.nodeId,group=[]);
+      b.berthNodeId=stop.nodeId;b.berthOwnerId=b.id;
+      group.push({b,stop,remaining:docked?0:stop.s-b.s});
+    }
+    for(const group of groups.values()){
+      if(group.length<2)continue;
+      // The leading coach keeps physical priority. Equal-distance arrivals
+      // use the stable departure ID, independent of fleet iteration order.
+      group.sort((a,b)=>a.remaining-b.remaining||(a.b.id<b.b.id?-1:a.b.id>b.b.id?1:0));
+      for(const row of group)row.pose=placeBus({...row.b,s:row.stop.s,bay:1});
+      for(let i=1;i<group.length;i++){
+        const row=group[i],p=row.pose;
+        for(let j=0;j<i;j++){
+          const first=group[j],q=first.pose;
+          if(!followsSameDirection(q,p.ux,p.uy)||
+             !vehicleFootprintsOverlap(row.b.kind,p,first.b.kind,q,GAP))continue;
+          row.b.berthOwnerId=first.b.berthOwnerId;break;
+        }
+      }
+    }
+  }
+  // Check the destination lane before leaving a stop. A queue alongside
+  // can be behind the coach centre and invisible to the forward probe.
+  function blockedBayShift(b,bay,departure=false,R=null){
     const current=placeBus(b),dim=VehicleGeometry.size(b.kind);
     const lane=placeBus({...b,bay});
     const travel=Math.hypot(lane.x-current.x,lane.y-current.y);
     if(travel<1e-6)return false;
     if(inCoachTurn(b,b.kind,lane))return true;
+    // The longitudinal controller starts at the *new* kerb offset. Test
+    // the lateral movement separately against the swept tram and walkers.
+    const dx=lane.x-current.x,dy=lane.y-current.y;
+    if(!current.underground&&!departure){
+      if(tramClearance(b.kind,current,travel,R,d=>({...current,
+        x:current.x+dx*d/travel,y:current.y+dy*d/travel}),.005)<travel)return true;
+      const near=R?.nearPeds?.(current.x,current.y,Math.hypot(dim.l,dim.w)+travel+.11);
+      if(near?.some(q=>!q.gone&&q.state!=='inside'&&
+        !VehicleGeometry.intersectsDisc(b.kind,q.x,q.y,.1,current.x,current.y,current.ang)&&
+        VehicleGeometry.intersectsDisc(b.kind,q.x,q.y,.1,lane.x,lane.y,lane.ang)))return true;
+      if(bay>b.bay){
+        // Check the leading side of the swept footprint. A mapped road
+        // crossing remains legal. The lateral move must not jump a parallel
+        // rail or move a coach corner beyond the paved road.
+        for(const a of [-dim.l,0,dim.l]){
+          const x=current.x+a*current.ux,y=current.y+a*current.uy;
+          if(typeof RailGeometry!=='undefined'&&RailGeometry.crossings?.(x,y,dx/travel,dy/travel,travel)
+              .some(hit=>hit.sine>.8))return true;
+          const edgeX=x-current.uy*dim.w,edgeY=y+current.ux*dim.w;
+          if(!StreetGeometry.carriageway(edgeX,edgeY,.008))continue;
+          const samples=Math.ceil(travel/.04);
+          for(let i=1;i<=samples;i++)
+            if(!StreetGeometry.carriageway(edgeX+dx*i/samples,edgeY+dy*i/samples,.008))return true;
+        }
+      }
+    }
     for(const q of nearbyVehicles(current.x,current.y,Math.hypot(dim.l,dim.w)+travel+.02,!!current.underground)){
       // Wait until the rear of a passing vehicle has cleared too.
       if(q.actor===b||departure&&!followsSameDirection(q.p,current.ux,current.uy))continue;
@@ -8472,6 +8533,7 @@ const Drivers = (() => {
     scheduleBuses(R);
     const t=R&&R.g&&Number.isFinite(R.g.vt)?R.g.vt:clock;
     const represented=representedBusServices(liveRoadTransit());
+    platformApproaches(represented);
     for(let i=0;i<buses.length;i++){
       const b=buses[i];
       // Door travel belongs to the served stop, never to the render clock.
@@ -8557,7 +8619,8 @@ const Drivers = (() => {
       const lastPlatform=b.r.stops.at(-1);
       const unloadingLast=b.passengers?.length&&lastPlatform&&Math.abs(lastPlatform.s-b.s)<1e-6;
       const atPlatform=unloadingLast||b.wait>0&&Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6;
-      const want=atPlatform?b.bay:((b.wait>0||approaching)?1:0);
+      const queued=b.berthOwnerId!=null&&b.berthOwnerId!==b.id&&b.berthNodeId===nextStop?.nodeId;
+      const want=atPlatform?b.bay:((b.wait>0||approaching&&!queued)?1:0);
       // A passenger clearing a cancelled boarding owns the space at the
       // door. The lateral approach must honour that claim too.
       const bayStep=(want-b.bay)*Math.min(1,dt*2.6);
@@ -8568,7 +8631,7 @@ const Drivers = (() => {
       }
       // Between stops a queue can still be alongside. Defer the lateral
       // step independently so the coach can move forward to clear it.
-      if(bayStep&&(covered||!blockedBayShift(b,b.bay+bayStep))&&
+      if(bayStep&&(covered||!blockedBayShift(b,b.bay+bayStep,false,R))&&
          (!activePedestrianClaims||!pedestrianClaimBlocksVehicle(b,b.kind,placeBus(b),bayLimit(VehicleGeometry.size(b.kind))*Math.abs(bayStep))))
         b.bay+=bayStep;
       if(b.wait>0){
@@ -8648,7 +8711,8 @@ const Drivers = (() => {
           continue;
         }
       }
-      const remaining=arc&&b.s<arc.enter?arc.enter-b.s:nextStop&&b.dir===1?nextStop.s-b.s:Infinity;
+      const berthRoom=queued?Math.max(0,nextStop.s-b.s-gapFor(b.kind,'bus')):Infinity;
+      const remaining=queued?berthRoom:arc&&b.s<arc.enter?arc.enter-b.s:nextStop&&b.dir===1?nextStop.s-b.s:Infinity;
       const limit=Math.sqrt(brakeStep*brakeStep+2*decel*remaining)-brakeStep;
       // A newly positioned coach may already be inside its braking
       // distance. Brake at the service rate and let the existing swept
@@ -8662,6 +8726,9 @@ const Drivers = (() => {
       if(distance<desiredDistance)b.waitReason='crossing';
       const queueRoom=busQueueRoom(b,current,ux,uy,terminalQueueRoom(b,distance),null,true);
       if(queueRoom<distance){distance=queueRoom;b.waitReason='queue';}
+      if(queued&&distance>=berthRoom){
+        distance=berthRoom;b.waitReason='queue';b.queueBlockerId=b.berthOwnerId;
+      }
       for(let i=0;i<b.r.stops.length;i++){
         const st=b.r.stops[i],d=(st.s-b.s)*b.dir;
         if(d>1e-6&&d<=distance){distance=d;stop=i;}
