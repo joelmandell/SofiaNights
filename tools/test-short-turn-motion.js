@@ -8,8 +8,8 @@ Drivers.update(.001,null);
 Drivers.__pauseAdmission();
 Drivers.buses.length=0;
 const g=Drivers.__roundTest(),fleet=Drivers.fleet;
-const pair=(from,to)=>{
- const a=g.edges.find(e=>e.sourceWayId===String(from)&&e.direction==='forward'&&e.b.out.some(b=>b.sourceWayId===String(to)));
+const pair=(from,to,direction='forward')=>{
+ const a=g.edges.find(e=>e.sourceWayId===String(from)&&e.direction===direction&&e.b.out.some(b=>b.sourceWayId===String(to)));
  assert(a,from+' to '+to);
  return [a,a.b.out.find(b=>b.sourceWayId===String(to))];
 };
@@ -17,11 +17,15 @@ const cases=[
  [1198097538,1198097536],[157725692,953081791],[1234144805,1234144805],
  [541620980,1041898722],[1041898722,96644678],[936872652,686398511],
  [936872672,288275769],[546579788,1289683093],[258888366,258888784],
- [1289683093,258888366],[258888784,546579788],[951273141,404864480]
+ [1289683093,258888366],[258888784,546579788],[951273141,404864480],
+ [215631370,1223449811,'reverse'],[951274609,673196825],[1189693525,546580469],
+ [20210176,20210176,'reverse'],[15067574,15067574,'reverse'],
+ [157740235,584384490],[480520074,480520074],[584384490,584384491],
+ [15067169,951270565],[17364799,609935113],[451618682,431859927]
 ];
 const delta=(a,b)=>Math.atan2(Math.sin(b.ang-a.ang),Math.cos(b.ang-a.ang));
 const ahead=(p,q)=>(q.x-p.x)*Math.cos(p.ang)+(q.y-p.y)*Math.sin(p.ang);
-let checks=0,steps=0,maxTravel=0,maxYaw=0;
+let checks=0,steps=0,maxTravel=0,maxYaw=0,wraps=0;
 for(const ids of cases){
  const [a,b]=pair(...ids);
  let count=0;
@@ -42,6 +46,7 @@ for(const ids of cases){
     assert(ahead(prev,p)>0,label+' reversed at '+d);
     assert(Math.hypot(p.x-prev.x,p.y-prev.y)<.007,label+' jumped at '+d);
     assert(Math.abs(delta(prev,p))<.04,label+' snapped at '+d);
+    if(Math.abs(prev.ang-p.ang)>Math.PI)wraps++;
     turn+=delta(prev,p);
    }
    const strip=move.strips[+(d>=0)];
@@ -62,14 +67,16 @@ for(const ids of cases){
  }
  assert(count>=5,'missing test bodies '+ids);
 }
+assert(wraps>0,'must sample heading wrap across +/- PI');
 // Use real driver admission and carStepPose across the junction. Start
 // with an unopposed green and a fast car about to enter each turn.
-for(const [from,to,kind] of [
+for(const [from,to,kind,direction] of [
  [1198097538,1198097536,'semi'],[157725692,953081791,'police'],
  [1234144805,1234144805,'hatch'],[936872652,686398511,'van'],
- [936872672,288275769,'van'],[951273141,404864480,'semi']
+ [936872672,288275769,'van'],[951273141,404864480,'semi'],
+ [215631370,1223449811,'van','reverse']
 ]){
- const [e,next]=pair(from,to);
+ const [e,next]=pair(from,to,direction);
  const c={id:'fixture:'+from,e,next,kind,lane:0,off:g.laneOffset(e,0,kind).off,s:e.len-Math.min(.6,e.len*.5),
    speed:.74,v:.74,chosen:true,seed:42,choice:0,stuck:0,distance:0,junctions:new Set(),routeEdges:[next],goal:null};
  fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
@@ -88,5 +95,5 @@ for(const [from,to,kind] of [
  assert(passed,from+' failed to clear the turn '+c.waitReason);
  Drivers.__releaseJunction(c);
 }
-console.log('Short connector motion',{checks,steps,maxTravel,maxYaw});
+console.log('Short connector motion',{checks,steps,maxTravel,maxYaw,wraps});
 `)(require('node:assert/strict'));

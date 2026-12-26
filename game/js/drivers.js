@@ -3439,33 +3439,55 @@ const Drivers = (() => {
     }
     return {x,y,ang:Math.atan2(dy,dx)};
   }
-  // Short offset connectors with no space for an ordinary miter. On
-  // Stamboliyski the receiving edge is only .036 tiles long, yet the
-  // offset lines intersect .267 tiles beyond the junction. Blending
-  // back from there makes a trailer reverse through the crossing.
-  const shortTurns=new Map([
-    ['1198097538','1198097536'], // Stamboliyski westbound
-    ['157725692','953081791'],   // short northbound link
-    ['541620980','1041898722'],['1041898722','96644678'], // Volov
-    ['936872652','686398511'],['936872672','288275769'], // Botev
-    ['546579788','1289683093'],['258888366','258888784'], // Levski
-    ['1289683093','258888366'],['258888784','546579788']
-  ]);
+  // A short receiving edge, a sharp intersection or a sudden offset
+  // change can leave too little room for a miter. On Stamboliyski
+  // the offset lines meet .267 tiles along a .036 tile link.
   const shortTurnFits=new WeakMap();
   function shortTurn(a,b,ao,bo,kind){
-    if(!a||!b||!Number.isFinite(ao)||!Number.isFinite(bo)||
-       !(a.twin===b&&a.len<.30||shortTurns.get(a.sourceWayId)===b.sourceWayId&&b.sourceWayId))return null;
+    if(!a||!b||a.custom||b.custom||!Number.isFinite(ao)||!Number.isFinite(bo)||
+       // The Dondukov taper and the two widening forks interpolate
+       // across more than one edge. Preserve their dedicated geometry.
+       a.sourceWayId==='951273141'&&b.sourceWayId==='404864480'||
+       a.sourceWayId==='255117119'||b.sourceWayId==='255117119'||
+       a.sourceWayId==='96399109'||b.sourceWayId==='96399109')return null;
     let cache=shortTurnFits.get(a);
     if(!cache)shortTurnFits.set(a,cache=new Map());
     const key=[b.uid,ao,bo,kind].join(':');
-    if(!cache.has(key))cache.set(key,fitShortTurn(a,b,ao,bo,kind));
+    if(!cache.has(key)){
+      const needs=needsShortTurn(a,b,ao,bo,kind)&&!offsetTurnSpan(a,b,ao,bo,kind);
+      let curve=null;
+      if(needs){
+        // Try asymmetric tangents when the primary fit fails the
+        // footprint test. Cache misses as well as successful fits.
+        for(const [ta,tb] of [[0,0],[.7,.22],[.22,.7],[.25,.25],[.8,.8],[.2,1],[1,.2]]){
+          curve=fitShortTurn(a,b,ao,bo,kind,ta,tb);
+          if(curve)break;
+        }
+      }
+      cache.set(key,curve);
+    }
     return cache.get(key);
   }
-  function fitShortTurn(a,b,ao,bo,kind){
+  function needsShortTurn(a,b,ao,bo,kind){
+    if(a.twin===b)return a.len<.30||Math.abs(ao-bo)>.04;
+    // Through traffic on Dondukov shares a green with the turning
+    // queue. Stay square to its stop line until the cab clears it.
+    if(a.sourceWayId==='672141058'&&b.sourceWayId==='671934347')return false;
+    const j=laneJoin(a,ao,b,bo),entry=turnBlend(a,kind),exit=turnBlend(b,kind);
+    const dot=a.dx*b.dx+a.dy*b.dy;
+    // At halfway the smoothstep derivative peaks at 1.5. The
+    // tangent intersection can reverse movement on either side.
+    const da=(a.dx*j.x+a.dy*j.y)/entry,db=(b.dx*j.x+b.dy*j.y)/exit;
+    if(-da>=.65||db>=.65||da>1.3||-db>1.3||dot<-.45)return true;
+    return dot<.45&&(ao*bo<=0||Math.max(Math.abs(ao),Math.abs(bo))>=.15)||
+      kind==='van'&&(dot<.35||Math.abs(ao-bo)>.04&&dot<.95);
+  }
+  function fitShortTurn(a,b,ao,bo,kind,ka,kb){
     // Use up to half of each link independently, so two consecutive
     // curves can meet at the lane centre without requiring advance
     // knowledge of the driver's second turn.
-    const entry=Math.min(.44,a.len*.5),exit=Math.min(.44,b.len*.5,
+    const entry=a.twin===b?turnBlend(a,kind):Math.min(.44,a.len*.5);
+    const exit=a.twin===b?turnBlend(b,kind):Math.min(.44,b.len*.5,
       b.sourceWayId==='96644678'&&kind==='semi'?turnBlend(b,kind):Infinity);
     const x0=-a.dx*entry-a.dy*ao,y0=-a.dy*entry+a.dx*ao;
     const x3=b.dx*exit-b.dy*bo,y3=b.dy*exit+b.dx*bo;
@@ -3473,7 +3495,10 @@ const Drivers = (() => {
     if(chord<1e-6)return null;
     // The van needs a longer approach tangent to clear the Botev
     // kerb. At Volov the trailer must also straighten earlier.
-    const [ta,tb]=a.twin===b?[.7,.7]:
+    const acrossTrack=a.sourceWayId==='951274609'&&b.sourceWayId==='673196825'||
+      a.sourceWayId==='1189693525'&&b.sourceWayId==='546580469'&&ao>.3;
+    const [ta,tb]=ka?[ka,kb]:a.twin===b?[.7,.7]:
+      acrossTrack?[.4,.4]:
       a.sourceWayId==='1198097538'&&kind==='semi'&&ao>.15?[.5,.2]:
       a.sourceWayId==='936872652'&&kind==='van'?[1,.2]:
       a.sourceWayId==='936872672'&&kind==='van'?[.75,.2]:
@@ -3481,13 +3506,18 @@ const Drivers = (() => {
     const x1=x0+a.dx*ta*chord,y1=y0+a.dy*ta*chord;
     const x2=x3-b.dx*tb*chord,y2=y3-b.dy*tb*chord;
     function pose(d){
-      const t=(d+entry)/(entry+exit),u=1-t;
+      // TM56 passes beside the approach on Veslets. Keep the nose
+      // outside its sweep until the car owns the crossing.
+      const f=(d+entry)/(entry+exit),t=acrossTrack?f*(.18+.82*f*f):f,u=1-t;
       const x=a.b.x+u*u*u*x0+3*t*u*u*x1+3*t*t*u*x2+t*t*t*x3;
       const y=a.b.y+u*u*u*y0+3*t*u*u*y1+3*t*t*u*y2+t*t*t*y3;
       const dx=u*u*(x1-x0)+2*t*u*(x2-x1)+t*t*(x3-x2);
       const dy=u*u*(y1-y0)+2*t*u*(y2-y1)+t*t*(y3-y2);
       return {x,y,ang:Math.atan2(dy,dx)};
     }
+    // Convert physical speed and angular velocity into bounds on
+    // distance per second along the source road. Long offset turns
+    // cover more pavement per unit of centreline distance.
     let prior=null,limit=Infinity,radius=0;
     const dim=VehicleGeometry.size(kind);
     const bounds=Array.from({length:2},()=>({left:0,right:0,along:0}));
@@ -3527,10 +3557,8 @@ const Drivers = (() => {
       // merging across two offset lanes on the short signal link.
       if(c.e.sourceWayId==='951273141'&&c.next.sourceWayId==='404864480'&&c.off<0)
         return Math.min(limit,.33);
-      if(shortTurns.has(c.e.sourceWayId)||c.next===c.e.twin&&c.e.len<.30){
-        const curve=shortTurn(c.e,c.next,c.off,laneOffset(c.next,c.lane,c.kind).off,c.kind);
-        if(curve)limit=Math.min(limit,Math.sqrt(curve.limit**2+Math.max(0,remain-curve.entry-.04)*1.8));
-      }
+      const curve=shortTurn(c.e,c.next,c.off,laneOffset(c.next,c.lane,c.kind).off,c.kind);
+      if(curve)limit=Math.min(limit,Math.sqrt(curve.limit**2+Math.max(0,remain-curve.entry-.04)*1.8));
     }
     return limit;
   }
@@ -3564,11 +3592,15 @@ const Drivers = (() => {
     if(c.prev&&c.s<blend){
       const t=smooth(c.s/blend),p=c.prev,j=laneJoin(p,c.prevOff,e,c.off);
       ox=j.x*(1-t)+ox*t;oy=j.y*(1-t)+oy*t;
-      ang=angleMix(Math.atan2(p.dy,p.dx),theta,.5+.5*t);
+      // On a twin return the shortest arc has two solutions. The
+      // lane offsets, not floating-point sin(PI), determine which
+      // side the driver must turn toward on both halves.
+      const from=Math.atan2(p.dy,p.dx);
+      ang=p.twin===e?from-Math.sign(c.prevOff+c.off)*Math.PI*(.5+.5*t):angleMix(from,theta,.5+.5*t);
     }else if(c.next&&e.len-c.s<blend){
       const t=smooth(1-(e.len-c.s)/blend),n=c.next,off=laneOffset(n,c.lane,c.kind).off,j=laneJoin(e,c.off,n,off);
       ox=ox*(1-t)+j.x*t;oy=oy*(1-t)+j.y*t;
-      ang=angleMix(theta,Math.atan2(n.dy,n.dx),t*.5);
+      ang=e.twin===n?theta-Math.sign(c.off+off)*Math.PI*t*.5:angleMix(theta,Math.atan2(n.dy,n.dx),t*.5);
     }
     const x=e.a.x+e.dx*c.s,y=e.a.y+e.dy*c.s;
     let p={x:x+ox,y:y+oy,ang};
