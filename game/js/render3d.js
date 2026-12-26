@@ -1299,6 +1299,7 @@ const Sofia3D = (() => {
     return true;
   }
   function exitFirstPerson(){
+    if(streetFrame)streetFrame.finish(null);
     if(!firstPerson())return;
     SofiaWalk.stop();if(overview)Object.assign(cam,overview);overview=null;
     gPts.clear();gPinch=gDrag=null;
@@ -7489,6 +7490,42 @@ const Sofia3D = (() => {
     return frameMs;
   }
 
+  // The default WebGL drawing buffer is transient. Copy the completed
+  // composite synchronously on request, before the browser presents it.
+  // Keep the normal frame path free of readbacks and extra render passes.
+  let streetFrame=null;
+  function captureStreetFrame(signal){
+    if(streetFrame||!raf||!firstPerson()||SofiaWalk.room||SofiaWalk.ride||
+       document.hidden||signal?.aborted||!gl||gl.isContextLost())return Promise.resolve(null);
+    return new Promise(resolve=>{
+      const cancel=()=>finish(null);
+      function finish(image){
+        if(streetFrame?.finish!==finish)return;
+        streetFrame=null;clearTimeout(timer);
+        document.removeEventListener('visibilitychange',cancel);
+        signal?.removeEventListener('abort',cancel);
+        resolve(image);
+      }
+      const timer=setTimeout(cancel,6000);
+      streetFrame={finish};
+      document.addEventListener('visibilitychange',cancel);
+      signal?.addEventListener('abort',cancel,{once:true});
+    });
+  }
+  function copyStreetFrame(request){
+    let image=null;
+    try{
+      if(firstPerson()&&!SofiaWalk.room&&!SofiaWalk.ride&&!gl.isContextLost()&&canvas.width&&canvas.height){
+        const copy=document.createElement('canvas');
+        const scale=Math.min(1,2560/Math.max(canvas.width,canvas.height));
+        copy.width=Math.max(1,Math.round(canvas.width*scale));
+        copy.height=Math.max(1,Math.round(canvas.height*scale));
+        copy.getContext('2d',{alpha:false}).drawImage(canvas,0,0,copy.width,copy.height);
+        image=copy;
+      }
+    }catch(e){/* An allocation failure must not stop the actual game. */}
+    request.finish(image);
+  }
   let drawCalls=0,perfView=null;
   function frame() {
     raf=0;
@@ -7670,6 +7707,7 @@ const Sofia3D = (() => {
       composite(sk.night, tsec);
     } else {drawFadedTraffic(setActorUniforms);drawFadeDecals(mvp);drawRainRibbons(mvp);drawSnow(mvp,dt,sk.night);drawRideCabin(setActorUniforms);}
     probe(now);
+    if(streetFrame)copyStreetFrame(streetFrame);
   }
 
   /* where a tap on the glass lands on the ground */
@@ -8040,7 +8078,7 @@ const Sofia3D = (() => {
   }
 
   return {
-    start, stop, enterFirstPerson, exitFirstPerson,
+    start, stop, enterFirstPerson, exitFirstPerson, captureStreetFrame,
     updateFirstPerson:updateWalkCamera,
     get firstPerson(){return firstPerson();},
     get signalSelfDepthPrepass(){return signalSelfDepthPrepass;},

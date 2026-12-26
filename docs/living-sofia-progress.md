@@ -10586,3 +10586,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 5 greenery
 - Stable evergreen plots, winter tree forks, flower and berry stages, close foliage and a bounded mesh cache. Seasonal shifts span seven turns. Canvas colour and snow sway together, with reduced motion support. Shared plot positions and occupancy unchanged.
 - Added tools/test-seasonal-canopy.js for deferred regression. Combined scene review pending.
+
+### 26 December 2026 · Phase 4 local postcards
+- Street guide adds Take a postcard. Copy one composited frame without controls, toggle a street and Sofia date inscription, retake or dismiss. Local PNG download in supported browsers, preview only in Android WebView. No camera, location permission or upload.
+- tools/test-walk-postcard-visual.py queued for the combined browser review.

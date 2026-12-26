@@ -1895,6 +1895,107 @@ const UI = {
     SofiaWalk.setController(session.pad);
   },
 
+  // Render the optional inscription from the virtual street name and the
+  // same Sofia clock used by the apartment. The unlabelled source stays
+  // intact so changing the checkbox never samples a different game frame.
+  paintPostcard(target,source,street,day){
+    target.width=source.width;target.height=source.height;
+    const c=target.getContext('2d',{alpha:false});
+    c.drawImage(source,0,0);
+    if(!day)return;
+    const w=target.width,h=target.height,unit=Math.max(1,Math.min(w,h)/24);
+    const shade=c.createLinearGradient(0,h-4.9*unit,0,h);
+    shade.addColorStop(0,'rgba(12,9,24,0)');shade.addColorStop(1,'rgba(12,9,24,.92)');
+    c.fillStyle=shade;c.fillRect(0,h-4.9*unit,w,4.9*unit);
+    c.fillStyle='#ffcb74';c.fillRect(unit,h-3.15*unit,unit*1.9,.12*unit);
+    c.font='700 '+unit+'px Nunito, sans-serif';c.fillStyle='#fff5e3';
+    c.fillText(street||'София',unit,h-1.83*unit,w-2*unit);
+    c.font='600 '+(.58*unit)+'px Nunito, sans-serif';c.fillStyle='#ffdb9d';
+    c.fillText('SofiaNights   ·   '+day,unit,h-.78*unit,w-2*unit);
+  },
+
+  openPostcard(){
+    const session=this._walkSession;
+    if(!session||!Sofia3D.firstPerson||SofiaWalk.ride||SofiaWalk.room||this.modals)return;
+    this._walkManualInputs?.clear();SofiaWalk.suspend();
+    const close=this.modal({title:T('postcard_title'),body:
+      '<div class="postcard"><canvas hidden role="img"></canvas><div role="status"></div>'+
+      '<label><input type="checkbox" disabled> '+T('postcard_caption')+'</label>'+
+      '<div class="row-actions"><button type="button" class="act" disabled>'+T('postcard_retake')+'</button>'+
+      '<a class="act primary" hidden>'+T('postcard_save')+'</a></div></div>',
+      actions:[{label:T('cancel')}]});
+    const body=$('#modal-root .modal-back:last-child .postcard'),dialog=body.closest('.modal');
+    dialog.classList.add('walk-guide-modal','postcard-dialog');
+    dialog.setAttribute('role','dialog');dialog.setAttribute('aria-label',T('postcard_title'));
+    const exit=dialog.querySelector('.m-close');
+    exit.setAttribute('aria-label',T('cancel'));exit.focus({preventScroll:true});
+    const preview=body.querySelector('canvas'),status=body.querySelector('[role=status]'),
+      labels=body.querySelector('input'),retake=body.querySelector('button'),save=body.querySelector('a');
+    // Android's native WebView has no blob download handler. Keep preview
+    // and retakes available there without handing a blob URL to navigation.
+    const downloadable=!window.AndroidHeading&&!window.AndroidSteps&&!/; wv\)/i.test(navigator.userAgent)&&
+      'download' in save&&typeof preview.toBlob==='function'&&typeof URL.createObjectURL==='function';
+    const current=()=>session===this._walkSession&&body.isConnected&&Sofia3D.firstPerson;
+    const abort=new AbortController();
+    let serial=0,source=null,street='',day='',file='',url=null;
+    const release=()=>{
+      if(url)URL.revokeObjectURL(url);
+      url=null;save.hidden=true;save.removeAttribute('href');
+    };
+    // Back in the Android shell removes the modal node directly.
+    const observer=new MutationObserver(()=>{
+      if(body.isConnected)return;
+      observer.disconnect();abort.abort();release();source=null;
+      preview.width=preview.height=0;
+      if(session.closePostcard===dismiss)delete session.closePostcard;
+      if(session===this._walkSession)$('#walk-guide').focus({preventScroll:true});
+    });
+    observer.observe($('#modal-root'),{childList:true});
+    const dismiss=()=>{if(body.isConnected)close();};
+    session.closePostcard=dismiss;
+    function failed(){
+      status.textContent=T('postcard_failed');retake.disabled=false;
+    }
+    const show=()=>{
+      const generation=++serial;
+      release();
+      if(!current()||!source)return;
+      try{
+        this.paintPostcard(preview,source,street,labels.checked?day:null);
+        preview.hidden=false;preview.setAttribute('aria-label',street||T('postcard_title'));
+        status.textContent=T(downloadable?'postcard_local':'postcard_preview');
+        if(!downloadable)return;
+        // Encode first, then expose a real link so download requires its
+        // own user gesture even on browsers with short activation windows.
+        preview.toBlob(blob=>{
+          if(!current()||generation!==serial)return;
+          if(!blob){failed();return;}
+          try{
+            url=URL.createObjectURL(blob);
+            save.download=file;save.href=url;save.hidden=false;
+          }catch(e){failed();}
+        },'image/png');
+      }catch(e){failed();}
+    };
+    const capture=async()=>{
+      if(!current()||SofiaWalk.room||SofiaWalk.ride)return;
+      serial++;release();source=null;preview.hidden=true;
+      labels.disabled=retake.disabled=true;
+      status.textContent=T('postcard_loading');
+      try{
+        const frame=await Sofia3D.captureStreetFrame(abort.signal);
+        if(!current())return;
+        if(!frame){failed();return;}
+        const pose=SofiaWalk.pose,stamp=Date.now();
+        source=frame;street=StreetGeometry.namedStreet(pose.x,pose.y)||'';
+        day=Apartment.time(stamp)[0];file='SofiaNights-'+stamp+'.png';
+        labels.disabled=retake.disabled=false;
+        show();
+      }catch(e){if(current())failed();}
+    };
+    labels.onchange=show;retake.onclick=capture;capture();
+  },
+
   // The guide uses the same ID registry as the route picker. Only an
   // expanded platform requests a snapshot, matched by coordinates and mode.
   openWalkGuide(){
@@ -1924,6 +2025,9 @@ const UI = {
         this.refreshFirstPerson();
       };
     };
+    const photo=add(body,'button',T('walk_photo'));
+    photo.type='button';photo.className='act primary';photo.id='walk-postcard';
+    photo.onclick=()=>{close();this.openPostcard();};
     toggle('walk_avoid','avoidCrossings',SofiaWalk.avoidCrossings,v=>SofiaWalk.setAvoidCrossings(v));
     add(body,'small',T('walk_avoid_help'));
     const panel=$('#walk-view');
@@ -2082,6 +2186,7 @@ const UI = {
   },
 
   exitFirstPerson(){
+    this._walkSession?.closePostcard?.();
     this._walkSession=null;
     this.walkMenuTargets=null;this.walkMenuOrigin=null;this.walkAnnouncement=null;this.walkStreet=null;
     $('#walk-announcement').textContent='';

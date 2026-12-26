@@ -6,6 +6,11 @@ const STRINGS = {
   en: {
     walk_options:"Options", walk_less:"Less",
     walk_guide:"Street guide",walk_start_route:"Walk here",walk_current_route:"Your destination",
+    walk_photo:"Take a postcard",postcard_title:"Sofia postcard",postcard_loading:"Capturing the street…",
+    postcard_save:"Save PNG",postcard_retake:"Retake",postcard_caption:"Show street and Sofia date",
+    postcard_local:"Game image only. Saved locally when you choose Save PNG.",
+    postcard_preview:"Preview only on this device. No image is uploaded.",
+    postcard_failed:"Could not capture this view. Try again on the street.",
     walk_landmarks:"Sofia landmarks",walk_direct:"About {n} m in a straight line",
     walk_origin:"Return to walk start",walk_recenter:"Recenter view",walk_duration:"{n} m along the route · about {time} at arrow speed, excluding waits",
     walk_gamepad:"Use a standard gamepad",walk_pad_help:"After closing, press a controller button and centre both sticks. Move with the left stick and look with the right. The D-pad also walks and turns.",
@@ -258,6 +263,11 @@ const STRINGS = {
   bg: {
     walk_options:"Опции", walk_less:"Скрий",
     walk_guide:"Градски пътеводител",walk_start_route:"Пеша дотук",walk_current_route:"Твоята цел",
+    walk_photo:"Направи картичка",postcard_title:"Картичка от София",postcard_loading:"Заснемане на улицата…",
+    postcard_save:"Запази PNG",postcard_retake:"Повтори",postcard_caption:"Покажи улицата и датата в София",
+    postcard_local:"Само кадър от играта. Запазва се локално при избор на „Запази PNG“.",
+    postcard_preview:"На това устройство е наличен само преглед. Снимката не се качва онлайн.",
+    postcard_failed:"Неуспешно заснемане. Опитай пак на улицата.",
     walk_landmarks:"Забележителности в София",walk_direct:"Около {n} м по права линия",
     walk_origin:"Обратно към началото на разходката",walk_recenter:"Центрирай изгледа",walk_duration:"{n} м по маршрута · около {time} със стрелките, без изчакване",
     walk_gamepad:"Стандартен геймпад",walk_pad_help:"Затвори пътеводителя, натисни бутон на геймпада и отпусни двата стика. Левият служи за движение, десният за оглед. Стрелките също позволяват ходене и завъртане.",

@@ -559,6 +559,20 @@ body.clean #city-chip, body.clean #build-bar { display: none !important; }
 .walk-guide-content details{border-top:1px solid var(--stroke);overflow-wrap:anywhere}
 .walk-guide-content small{display:block;color:#d4cae5;font-size:12px;font-weight:400}
 .walk-guide-content button{min-height:48px;margin:6px 0 14px}
+#walk-postcard{width:100%;margin-bottom:4px}
+.modal.postcard-dialog{max-width:680px;max-height:calc(100dvh - var(--safe-t) - var(--safe-b) - 36px)}
+.postcard [hidden]{display:none}
+.postcard canvas{display:block;width:auto;max-width:100%;height:auto;max-height:46vh;margin:auto;border-radius:10px}
+.postcard [role=status]{font-size:12px;color:#d4cae5;margin-top:8px}
+.postcard label{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:46px}
+.postcard input{width:20px;height:20px;accent-color:var(--gold)}
+.postcard .act{flex:1;min-height:46px;text-decoration:none}
+.postcard .row-actions{margin-top:0}
+@media(orientation:landscape) and (max-height:500px){
+  .postcard{display:grid;grid-template-columns:52% 1fr;gap:3px 12px}
+  .postcard canvas{grid-column:1;grid-row:1/4;max-height:42vh}
+  .postcard [role=status],.postcard .row-actions,.postcard label{grid-column:2}
+}
 .walk-view-navigation{display:flex;gap:8px;margin:0 0 8px;touch-action:auto}
 .walk-view-navigation select{flex:1;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--stroke);
   border-radius:12px;background:var(--glass);color:var(--cream);font:inherit}
