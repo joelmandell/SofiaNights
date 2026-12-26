@@ -6,43 +6,48 @@ Drivers.__pauseAdmission();
 Drivers.fleet.length=Drivers.buses.length=0;
 Drivers.__indexVehicles();
 const g=Drivers.__roundTest();
-const link=g.edges.find(e=>e.id==='osm:882277033:segment:0:forward');
-const prev=link.a.incoming[0],exit=link.b.out.find(e=>e.sourceWayId==='157691258');
-const r=Drivers.__busRoutes().find(r=>r.id==='6:shape:1qtayt6');
-const poses=[];
-for(let i=-100;i<=130;i++)for(const bay of [0,.5,1]){
-  poses.push(Drivers.placeBus({r,kind:r.kind,s:125.47+i*.01,dir:1,bay}));
-}
-const green=t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).green;
-const times=Array.from({length:160},(_,i)=>i/10);
-for(const kind of ['semi','van','sedan','police','hatch','taxi']){
-  const body=VehicleGeometry.size(kind).l;
-  const upstream=kind==='semi',e=upstream?prev:link;
-  for(let lane=0;lane<e.lanes;lane++){
-    const off=g.laneOffset(e,lane,kind).off;
-    const c={kind,e,lane,off,next:upstream?link:exit,routeEdges:[link,exit],
-      v:.62,speed:0,distance:0,stuck:0,junctions:new Set(),s:0};
-    if(upstream){
-      const admit=t=>Drivers.__shortRoom(c,e.len-c.s,body,t,null,Infinity,.05);
-      const red=times.find(t=>!green(t));
-      for(;c.s<e.len;c.s+=.01){
-        const room=admit(red);
-        if(Number.isFinite(room)){c.s+=room;break;}
+for(const [way,segment,out,route,at] of [
+  [882277033,0,157691258,'6:shape:1qtayt6',125.47],
+  [672354312,1,81104257,'7:shape:1xxims1:network-return',61.45]
+]){
+  const link=g.edges.find(e=>e.id==='osm:'+way+':segment:'+segment+':forward');
+  const prev=link.a.incoming[0],exit=link.b.out.find(e=>e.sourceWayId===String(out));
+  const r=Drivers.__busRoutes().flatMap(q=>[q,q.returnPath]).find(r=>r?.id===route);
+  const poses=[];
+  for(let i=-100;i<=130;i++)for(const bay of [0,.5,1]){
+    poses.push(Drivers.placeBus({r,kind:r.kind,s:at+i*.01,dir:1,bay}));
+  }
+  const green=t=>Drivers.phase(link.b.signal,link.dx,link.dy,t).green;
+  const times=Array.from({length:160},(_,i)=>i/10);
+  for(const kind of ['semi','van','sedan','police','hatch','taxi']){
+    const body=VehicleGeometry.size(kind).l;
+    const upstream=way===672354312||kind==='semi',e=upstream?prev:link;
+    for(let lane=0;lane<e.lanes;lane++){
+      const off=g.laneOffset(e,lane,kind).off;
+      const c={kind,e,lane,off,next:upstream?link:exit,routeEdges:[link,exit],
+        v:.62,speed:0,distance:0,stuck:0,junctions:new Set(),s:0};
+      if(upstream){
+        const admit=t=>Drivers.__shortRoom(c,e.len-c.s,body,t,null,Infinity,.05);
+        const red=times.find(t=>!green(t));
+        for(;c.s<e.len;c.s+=.01){
+          const room=admit(red);
+          if(Number.isFinite(room)){c.s+=room;break;}
+        }
+        assert(c.s<e.len&&c.waitReason==='signal');
+        const arrival=(e.len-c.s+link.len)/c.v+.35;
+        assert.equal(admit(times.find(t=>green(t)&&green(t+arrival))),Infinity);
+        assert(Drivers.__junctionHeld(c,link.b));
+        Drivers.__releaseJunction(c);
+      }else{
+        c.s=e.len-g.entryStopLine(e,exit,body);
+        c.prev=prev;
+        c.prevOff=g.laneOffset(prev,lane,kind).off;
       }
-      assert(c.s<e.len&&c.waitReason==='signal');
-      const arrival=(e.len-c.s+link.len)/c.v+.35;
-      assert.equal(admit(times.find(t=>green(t)&&green(t+arrival))),Infinity);
-      assert(Drivers.__junctionHeld(c,link.b));
-      Drivers.__releaseJunction(c);
-    }else{
-      c.s=e.len-g.entryStopLine(e,exit,body);
-      c.prev=prev;
-      c.prevOff=g.laneOffset(prev,lane,kind).off;
+      const p=Drivers.place(c);
+      assert(c.s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+      assert(!poses.some(b=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,r.kind,b,.015)),
+        kind+' in '+route+' path in lane '+lane);
     }
-    const p=Drivers.place(c);
-    assert(c.s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
-    assert(!poses.some(b=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,r.kind,b,.015)),
-      kind+' in line 6 path in lane '+lane);
   }
 }
 `)(require('node:assert/strict'));

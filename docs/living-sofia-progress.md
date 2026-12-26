@@ -10483,3 +10483,7 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 ### 26 December 2026 — Phase 6 weekend outings
 - Pair representative slots with the same preferred home up to its capacity. Matching weekend leisure windows share a destination preference. Capacity, journey locks and routing remain individual. These are derived pairs, not persistent household records.
 - Passed citizen routine, capacity, weather, persistence, population reconciliation and bus journey tests. Weekend outing fixture passed after expanding the fixture from six to twelve parks so the two independent weekday preferences actually differ. It checks matching weekend preferences, separate capacity and active locks, construction and rain fallback.
+
+### 26 December 2026 — Praga rail merge and bus stop clearance
+- Staged Praga's short southbound queue before trolleybus 7. The first experiment created 77 TM32 contacts. Moved the merge left of the opposing cab, kept the approach margin for TM55 and added a full sweep for both entry lanes. Moved line 305 back behind turning trailers and aligned the two signal events for northbound line 9 at Dondukov.
+- Nine focused tests passed on the combined change (dist/q538/combinedtests). Isolated 480 s seed 0 replay with line 305 alone reduced contacts from 74 to 55. Seed 42 with lines 305 and 9 fell from 13 to two, with five minute-long bus holds unchanged. Full combined replay pending. These figures are overlapping 50 ms samples, not collision counts.

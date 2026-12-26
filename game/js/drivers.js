@@ -1451,13 +1451,17 @@ const Drivers = (() => {
     // The short Gurko approach cannot store even a hatchback clear
     // of route 9. Stage on the preceding segment in both lanes.
     const gurko=link.sourceWayId==='1341771839'&&link.direction==='reverse';
+    // Praga's last southbound segment lies inside the return sweep
+    // of trolleybus 7. Hold behind the curve until the signal clears.
+    const pragaApproach=e.sourceWayId==='672354312'&&link.sourceWayId===e.sourceWayId&&
+      e.sourceSegment===0&&link.sourceSegment===1;
     const longApproach=body>=.30&&e.sourceWayId==='19790670'&&link.sourceWayId==='882277033';
     const stub=(gurko||dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
     // The final Evlogi stop line leaves even a compact car in the sweep
     // of routes 76 and 204. Reserve the signal on the upstream approach.
     const eastern=e.sourceWayId==='431860079'&&link.sourceWayId==='20275109'&&link.direction==='reverse';
-    if(!longApproach&&!eastern&&!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
+    if(!pragaApproach&&!longApproach&&!eastern&&!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
     // On Levski a westbound trailer sweeps the inner southbound
@@ -1500,7 +1504,7 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=pragaApproach?body+.28:longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
@@ -3104,6 +3108,8 @@ const Drivers = (() => {
     if(!e.one&&e.lanes===3&&idx===0&&diagonalCoachWays.has(e.sourceWayId))
       return {idx,off:.175};
     if(e.terminalLane)return {idx,off:.275};
+    // The narrow road initially shares the outside of the TM32 bend.
+    if(e.sourceWayId==='415759689'&&e.sourceSegment===0)return {idx,off:-.105};
     if(e.pragaLane)return {idx,off:e.pragaLane};
     if(e.railMedian||e.railOffset)
       return {idx,off:e.railOffset||half-VehicleGeometry.size('semi').w-.014};
@@ -3141,6 +3147,9 @@ const Drivers = (() => {
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
   function laneJoin(a,ao,b,bo){
+    // Merge on the left of the opposing cab, then follow the bend.
+    if(a.sourceWayId==='856362907'&&b.sourceWayId==='415759689')
+      return {x:a.dy*.17,y:-a.dx*.17};
     // Use the same fork width for turn reservations and axle poses.
     if(a.sourceWayId==='255117119'&&a.direction==='reverse')ao=.14;
     if(b.sourceWayId==='255117119'&&b.direction==='forward')bo=.14;
@@ -5279,7 +5288,7 @@ const Drivers = (() => {
         }
         // The rear cab swings back towards the queue on these bends.
         // Leave lateral clearance before the tram starts to straighten.
-        const cabMargin=e.sourceWayId==='856362907'||e.sourceWayId==='658247782' ? .10 : .06;
+        const cabMargin=e.sourceWayId==='856362907' ? .15 : e.sourceWayId==='658247782' ? .10 : .06;
         const beforeTrain=advance,trainSafe=tramClearance(c.kind,pose,advance,R,d=>place({...c,s:Math.min(e.len,c.s+d)}),cabMargin);
         if(trainSafe<advance){advance=trainSafe;c.waitReason='tram';c.braking=true;}
         const liveSafe=liveRoadClearance(c.kind,pose,advance,d=>place({...c,s:Math.min(e.len,c.s+d)}),c);
@@ -6277,8 +6286,12 @@ const Drivers = (() => {
     for(const e of events)if(path.num==='8'&&e.node.x===50.16&&e.node.y===70.78&&e.dx>.7&&e.dy<-.6)
       e.setback=Math.max(e.setback||0,.25);
     // Keep the coach nose clear while inside traffic turns right.
-    for(const e of events)if(e.sig?.x===94.53&&path.num==='79'&&e.sig.y===13.77&&e.dx>0)
-      e.setback=Math.max(e.setback||0,.14);
+    // The through coach keeps its straight heading while 79 curves
+    // south. Its front corner needs extra space behind the trailer.
+    for(const e of events)if(e.sig?.x===94.53&&e.sig.y===13.77&&e.dx>0){
+      if(path.num==='79')e.setback=Math.max(e.setback||0,.14);
+      if(path.num==='305')e.setback=Math.max(e.setback||0,.38);
+    }
     // Leave trailer swing room in front of the westbound trolleybus.
     for(const e of events)if(e.node.x===27.57&&e.node.y===66.96&&e.dx<-.8)
       e.setback=Math.max(e.setback||0,.52);
@@ -6487,6 +6500,8 @@ const Drivers = (() => {
       if(back>.045&&railSetback(entry)>.045){
         entry.setback=Math.max(entry.setback||0,back,railSetback(entry));
         if(entry.node.incoming?.some(edge=>edge.railOffset))entry.setback=Math.max(entry.setback,.60);
+        // A trailer turns across the northbound coach before the far light.
+        if(entry.node.x===54.17&&entry.node.y===25.01&&entry.dy<-.95)entry.setback=Math.max(entry.setback,.60);
         light.setback=Math.max(light.setback||0,entry.setback+gap);
         entry.splitLight=light;
         light.splitEntry=true;

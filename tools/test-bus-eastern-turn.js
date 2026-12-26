@@ -27,15 +27,19 @@ for(let i=-1500;i<=1500;i++){
  prev=p;
 }
 // A waiting coach must also allow the inner lane to turn out.
-const held=pose(r,ev.s-VehicleGeometry.size(r.kind).l-ev.setback);
-assert(VehicleGeometry.roadClear(r.kind,held.x,held.y,held.ang));
-for(const e of branch.b.incoming)for(const next of e.b.out)for(const kind of ['semi','van','sedan','police','hatch','taxi']){
- if(!g.allowed(e,kind)||!g.legalTurn(e,next,kind)||next===e.twin)continue;
- const off=g.laneOffset(e,0,kind).off,l=g.laneOffset(next,0,kind);
- for(let i=-110;i<=110;i++){
-  const c=i<0?{kind,e,next,lane:0,off,s:e.len+i/100}:
-    {kind,e:next,prev:e,lane:l.idx,off:l.off,prevOff:off,s:i/100};
-  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),r.kind,held,.025),kind+' against held bus at '+i);
+const through=routes.find(q=>q.id==='305:shape:54v30m');
+for(const service of [r,through]){
+ const stop=Drivers.__busJunctionEvents(service).find(q=>q.node===branch.b.signal);
+ const held=pose(service,stop.s-VehicleGeometry.size(service.kind).l-stop.setback);
+ assert(VehicleGeometry.roadClear(service.kind,held.x,held.y,held.ang));
+ for(const e of branch.b.incoming)for(const next of e.b.out)for(const kind of ['semi','van','sedan','police','hatch','taxi']){
+  if(!g.allowed(e,kind)||!g.legalTurn(e,next,kind)||next===e.twin)continue;
+  const off=g.laneOffset(e,0,kind).off,l=g.laneOffset(next,0,kind);
+  for(let i=-110;i<=110;i++){
+   const c=i<0?{kind,e,next,lane:0,off,s:e.len+i/100}:
+     {kind,e:next,prev:e,lane:l.idx,off:l.off,prevOff:off,s:i/100};
+   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(c),service.kind,held,.025),kind+' against '+service.id+' held bus at '+i);
+  }
  }
 }
 // The return service can reach its red light while 79 is still at
