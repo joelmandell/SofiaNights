@@ -3543,14 +3543,14 @@ const Drivers = (() => {
   ]);
   const shortTurnFits=new WeakMap();
   let paintedTurnCurves=new WeakMap();
-  function rakovskiMedianTurn(a,b,kind){
-    return kind==='semi'&&a.sourceWayId==='22893222'&&b.sourceWayId==='1128202025';
+  function rakovskiMedianTurn(a,b,ao){
+    return ao>.15&&a.sourceWayId==='22893222'&&b.sourceWayId==='1128202025';
   }
   function shortTurn(a,b,ao,bo,kind){
     if(!a||!b||!Number.isFinite(ao)||!Number.isFinite(bo))return null;
     const painted=a.custom||b.custom;
     if(!painted&&a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId)&&
-       !compactApproaches.has(a.sourceWayId)&&!rakovskiMedianTurn(a,b,kind))return null;
+       !compactApproaches.has(a.sourceWayId)&&!rakovskiMedianTurn(a,b,ao))return null;
     const fits=painted?paintedTurnCurves:shortTurnFits;
     let cache=fits.get(a);
     if(!cache)fits.set(a,cache=new Map());
@@ -3571,9 +3571,9 @@ const Drivers = (() => {
     return cache.get(key);
   }
   function needsShortTurn(a,b,ao,bo,kind){
-    // On the 0.25 tile Rakovski link the trailer's outside corner
-    // hits the kerb twice during the ordinary miter blend.
-    if(rakovskiMedianTurn(a,b,kind))return true;
+    // On the 0.25 tile Rakovski link the outer lane accelerates
+    // across the exit and a trailer clips the kerb twice.
+    if(rakovskiMedianTurn(a,b,ao))return true;
     if(a.custom||b.custom){
       if(a.twin===b)return true;
       // Check the *unclamped* lane blend on the painted apron.
