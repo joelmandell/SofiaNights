@@ -37,8 +37,43 @@ const StreetAudio=(()=>{
   }
   return samples;
  }
+ // Continuous weather uses a short overlap at each buffer seam. Keep
+ // the wind and rainfall independent so showers can pass under a gust.
+ function weatherNoise(kind,rate){
+  const n=Math.round(rate*4),fade=Math.round(rate*.12);
+  const a=new Float32Array(n+fade),random=rng(kind==='rain'?611:712);
+  let low=0,mid=0,drop=0;
+  for(let i=0;i<a.length;i++){
+   const v=random()*2-1;
+   low+=Math.min(1,760/rate)*(v-low);
+   mid+=Math.min(1,6400/rate)*(v-mid);
+   drop*=Math.exp(-115/rate);
+   if(random()<48/rate)drop=.25+random()*.75;
+   a[i]=kind==='rain'?(v-mid)*(.09+.26*drop)+.21*mid:
+    (low*1.6+.07*mid)*(.67+.24*Math.sin(i*4.3/rate)+.09*Math.sin(i*8/rate));
+  }
+  for(let i=0;i<fade;i++){
+   const t=i/fade;
+   a[i]=a[i]*Math.sqrt(t)+a[i+n]*Math.sqrt(1-t);
+  }
+  return a.subarray(0,n);
+ }
+ function birdCall(rate){
+  const a=new Float32Array(Math.ceil(.68*rate));
+  for(const [start,length,hz,sweep] of [[0,.096,2150,1540],[.15,.082,3680,-1330],[.32,.22,2490,680]]){
+   let phase=0;
+   for(let i=0;i<length*rate;i++){
+    const u=i/(rate*length);
+    phase+=2*Math.PI*(hz+sweep*u+165*Math.sin(16*u))/rate;
+    a[Math.floor(start*rate)+i]=Math.sin(Math.PI*u)**2*(.22*Math.sin(phase)+.042*Math.sin(2*phase));
+   }
+  }
+  return a;
+ }
  // Seeded mono source recordings synthesized once per audio context.
  function waveform(kind,rate){
+  if(kind==='rain'||kind==='wind')return weatherNoise(kind,rate);
+  if(kind==='bird')return birdCall(rate);
   if(kind.startsWith('foot:'))return footfall(kind.slice(5),rate);
   const bell=kind==='bell',hiss=kind==='brake',rail=kind==='tram',electric=rail||kind==='trolleybus';
   const samples=new Float32Array(Math.round(rate*(bell?2.2:hiss?1.15:3)));
@@ -88,6 +123,7 @@ const StreetAudio=(()=>{
   }
   return null;
  }
+ const beds=new Map();let birdAt=0;
  const buffers=new Map(),history=new Map(),voices=new Map(),events=[],shots=new Set();
  function buffer(kind){
   if(!buffers.has(kind)){
@@ -114,10 +150,38 @@ const StreetAudio=(()=>{
  function stop(){
   if(typeof RideAnnouncements!=='undefined')RideAnnouncements.stop();
   if(output){output.disconnect();output=null;}
-  for(const v of [...voices.values(),...shots])v.source.stop();
-  voices.clear();history.clear();events.length=0;shots.clear();next=last=0;lastFoot=null;footAt=-Infinity;
+  for(const v of [...voices.values(),...beds.values(),...shots])v.source.stop();
+  beds.clear();birdAt=0;voices.clear();history.clear();events.length=0;shots.clear();next=last=0;lastFoot=null;footAt=-Infinity;
  }
- function update(){
+ function ambience(game,eye,room,ride,now){
+  const env=game?.environment,air=env?.atmosphere;
+  if(!air)return;
+  const rain=clamp(air.rain+air.storm,0,1),wind=clamp(env.windMps/18,0,1);
+  const shelter=room?.area==='flat' ? .09 : room ? .18 : ride ? .38 : 1;
+  const along=(env.windEast||0)*Math.cos(eye.heading)+(env.windSouth||0)*Math.sin(eye.heading);
+  function bed(kind,level,cutoff,pan,pitch){
+   let v=beds.get(kind);
+   if(!(level>.003)){
+    if(v){v.gain.gain.setTargetAtTime(0,now,.06);v.source.stop(now+.35);beds.delete(kind);}
+    return;
+   }
+   if(!v){v=create(kind,true);beds.set(kind,v);v.source.start(now,now%4);}
+   mix(v,{gain:shelter,cutoff:cutoff*(.19+.81*shelter),pan},level,pitch,now,false);
+  }
+  bed('rain',.38*rain,11200,-.09*along,1+.11*wind);
+  bed('wind',.29*wind**1.4,650+wind*1900,-.52*along,.74+wind*.44);
+  if(now<birdAt)return;
+  birdAt=now+5+3*(1+Math.sin(now*1.73));
+  if(room||ride||rain>.15||wind>.6||air.snowfall>.1||game.nightFactor()>.3)return;
+  let perch=null,range=7;
+  for(const p of game.props||[]){
+   if(p.kind!=='tree'&&p.kind!=='chestnut'||game.occ?.[game.idx(p.x,p.y)])continue;
+   const d=Math.hypot(p.x+.5-eye.x,p.y+.5-eye.y);
+   if(d<range){perch=p;range=d;}
+  }
+  if(perch)events.push({x:perch.x+.5,y:perch.y+.5,kind:'bird',at:now});
+ }
+ function update(game){
   const ctx=SFX.ctx;
   if(!SofiaWalk.active||!ctx||!SFX.enabled||ctx.state!=='running'||document.hidden){
    if(output)stop();return;
@@ -129,6 +193,7 @@ const StreetAudio=(()=>{
   next=now+.08;
   if(!output){output=ctx.createGain();output.gain.value=.42;output.connect(SFX.master);}
   const eye=SofiaWalk.pose,ride=SofiaWalk.ride,room=SofiaWalk.room;
+  ambience(game,eye,room,ride,now);
   if(typeof RideAnnouncements!=='undefined')RideAnnouncements.update(ride,typeof LANG==='undefined'?'bg':LANG);
   if(!ride&&Number.isSafeInteger(eye.footfalls)&&lastFoot!==null&&eye.footfalls>lastFoot&&now-footAt>.175&&shots.size<10){
    const v=create('foot:'+SofiaWalk.footSurface(),false),side=eye.footfalls%2?1:-1;
@@ -195,7 +260,7 @@ const StreetAudio=(()=>{
    events.splice(i,1);
    if(age<p.delay||age-p.delay>.5||p.gain<.0004||shots.size>=10)continue;
    const v=create(e.kind,false);shots.add(v);
-   mix(v,p,e.kind==='bell'?.72:.45,1,now,true);
+   mix(v,p,e.kind==='bell' ? .72 : .45,e.kind==='bird' ? 1+.08*Math.sin(e.at) : 1,now,true);
    v.source.start(now,age-p.delay);
   }
  }

@@ -3841,6 +3841,47 @@ const Sofia3D = (() => {
     }
   }
 
+  // Keep the handle pinned to the animated grip. Rotate the shaft,
+  // fabric and their normals together into the oncoming wind.
+  function umbrellaMesh(x,y,z,top,r,seed,dynamic){
+    const first=out.length,cloth=rgb(['#29445f','#803a43','#265b55','#654566','#b68841'][Math.floor((seed||0)*17)%5]);
+    const metal=rgb('#595e64'),h=r*.33;
+    cylinder(x,z,y-r*.11,top+h+r*.04,r*.026,6,metal);
+    const at=(a,t)=>{
+      const radial=r*t*(1-.043*t*t*Math.sin(4*a)**2);
+      return [x+radial*Math.cos(a),top+h*(1-t*t)-r*.04*t*Math.sin(4*a)**2,z+radial*Math.sin(a)];
+    };
+    const normal=(a,t)=>{
+      const slope=2*t*h/r,l=Math.hypot(slope,1);
+      return [slope*Math.cos(a)/l,1/l,slope*Math.sin(a)/l];
+    };
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8,b=(i+1)*Math.PI/8;
+      const col=shade(cloth,i%2 ? .91 : 1.04);
+      for(let j=0;j<3;j++){
+        const t=j/3,u=(j+1)/3;
+        const A=at(a,t),B=at(b,t),C=at(b,u),D=at(a,u);
+        if(j)triN(A,normal(a,t),B,normal(b,t),C,normal(b,u),col);
+        triN(A,normal(a,t),C,normal(b,u),D,normal(a,u),col);
+        if(dynamic&&i%2===0)cabinBar(A,D,r*.008,'#45464b',4);
+        if(j===2){
+          const E=[C[0],C[1]-r*.027,C[2]],F=[D[0],D[1]-r*.027,D[2]];
+          quad(C,E,F,D,[Math.cos((a+b)/2),0,Math.sin((a+b)/2)],shade(col,.63));
+        }
+      }
+    }
+    const env=dynamic&&game?.environment;
+    if(!env?.windMps)return;
+    const gust=SofiaWalk.pose.reducedMotion?1:1+.08*Math.sin(game.vt*2.7+seed*19);
+    const angle=Math.min(.205,env.windMps*.014)*gust,c=Math.cos(angle),s=Math.sin(angle);
+    const dx=-(env.windEast??.951),dz=-(env.windSouth??-.309);
+    for(let i=first;i<out.length;i+=10)for(const k of [i,i+3]){
+      const px=out[k]-(i===k?x:0),py=out[k+1]-(i===k?y:0),pz=out[k+2]-(i===k?z:0);
+      const along=px*dx+pz*dz,shift=along*(c-1)+py*s;
+      out[k]+=shift*dx;out[k+1]+=py*(c-1)-along*s;out[k+2]+=shift*dz;
+    }
+  }
+
   function importedAccessory(p,scale,action,grip,opacity=1,distance=0){
     const previousOut=out;if(opacity<.999)out=fadeV;
     const target=out,fadeStart=target.length;
@@ -3848,8 +3889,7 @@ const Sofia3D = (() => {
     const y0=walkerBase(p),y=y0+scale*grip[1];
     if(action==='umbrella'){
       const top=Math.max(y+.20*scale,y0+1.12*scale);
-      cylinder(x,z,y-.02*scale,top,.008*scale,5,rgb('#5b5b60'));
-      dome(x,z,top,.23*scale,.075*scale,12,rgb(p.seed<.25?'#2f3a4a':'#7a3a3a'));
+      umbrellaMesh(x,y,z,top,.23*scale,p.seed||0,true);
     }else{
       const ux=Math.sin(yaw),uz=Math.cos(yaw);
       obox(x,z,ux,uz,.025*scale,.055*scale,y-.035*scale,y+.035*scale,rgb('#292e36'));
@@ -4065,8 +4105,7 @@ const Sofia3D = (() => {
     }
     if (d.umbrella && action==='umbrella' && umbrellaGrip) {
       const [hx3,gy,hz3]=umbrellaGrip;
-      cylinder(hx3,hz3,gy-.02*k,hy+.30*k,.006*k,5,rgb('#5b5b60'));
-      dome(hx3,hz3,hy+.28*k,.155*k,.07*k,10,rgb(sd<.25?'#2f3a4a':'#7a3a3a'));
+      umbrellaMesh(hx3,gy,hz3,hy+.28*k,.21*k,sd,false);
     }
   }
 

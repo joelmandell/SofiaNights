@@ -61,3 +61,25 @@ assert(camera.start(ground,10,10));
 camera.steps(2);
 for(let i=0;i<60;i++)camera.update(1/60);
 assert.equal(camera.pose.footfalls,2);
+
+for(const kind of ['wind','rain','bird']){
+ const a=audio.waveform(kind,24000);
+ assert(a.every(Number.isFinite)&&a.some(x=>Math.abs(x)>.01));
+ assert.deepEqual(a,audio.waveform(kind,24000));
+}
+const weather={environment:{windMps:12,windEast:1,windSouth:0,atmosphere:{rain:1,storm:0,snowfall:0}},
+ props:[{kind:'tree',x:0,y:0}],nightFactor:()=>0};
+sfx.enabled=true;
+const prior=starts.length;
+ctx.currentTime=3;audio.update(weather);
+assert.equal(starts.length,prior+2);
+walk.room={area:'flat'};
+ctx.currentTime=3.1;audio.update(weather);
+assert.equal(starts.length,prior+2,'indoor transition restarted weather');
+audio.stop();walk.room=null;
+weather.environment.windMps=weather.environment.atmosphere.rain=0;
+ctx.currentTime=4;audio.update(weather);
+assert.equal(audio.stats().events,1,'daytime tree call missing');
+ctx.currentTime=4.1;audio.update(weather);
+assert.equal(audio.stats().shots,1);
+audio.stop();

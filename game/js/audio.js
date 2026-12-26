@@ -39,7 +39,7 @@ const SFX = {
     o.connect(g); g.connect(this.master);
     o.start(t0); o.stop(t0 + dur + .03);
   },
-  noise(dur, gain, random = this.noiseRandom) {
+  noise(dur, gain, random = this.noiseRandom, delay = 0) {
     if (!this.ctx || !this.enabled) return;
     const len = Math.floor(this.ctx.sampleRate * dur);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -48,7 +48,7 @@ const SFX = {
     const src = this.ctx.createBufferSource(); src.buffer = buf;
     const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
     const g = this.ctx.createGain(); g.gain.value = gain || .06;
-    src.connect(f); f.connect(g); g.connect(this.master); src.start();
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(this.ctx.currentTime + delay);
   },
   click() { this.tone(620, .07, 'triangle', .05); },
   coin() { this.tone(1046, .09, 'triangle', .07); this.tone(1568, .12, 'triangle', .05, .05); },
@@ -63,7 +63,7 @@ const SFX = {
   tap() { this.tone(880, .05, 'sine', .03); },
   thunder(delay, random = this.noiseRandom) {
     const d = delay || .4;
-    this.noise(1.9, .11, random);
+    this.noise(1.9, .11, random, d);
     this.tone(58, 1.7, 'sine', .10, d, 34);
     this.tone(92, .9, 'triangle', .05, d + .06, 48);
   },
