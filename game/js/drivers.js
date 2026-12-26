@@ -8100,7 +8100,10 @@ const Drivers = (() => {
         // on the short connector before the shared southbound lane.
         // Eastbound TM22 shares the inner Dondukov lane with trailers
         // even after they release the junction behind them.
-        const shared=e.sourceWayId==='672127631'||e.sourceWayId==='672925847'||e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
+        // TM55 shares the inner southbound lane on Maria Luiza before
+        // Todor Aleksandrov. Leave room for a queued trailer to restart.
+        const shared=e.sourceWayId==='56806552'||e.sourceWayId==='672127631'||e.sourceWayId==='672925847'||
+          e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
