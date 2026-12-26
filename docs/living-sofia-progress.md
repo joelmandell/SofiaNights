@@ -10410,3 +10410,8 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 - Verified a8f98fa in desktop Chromium with WebGL at 960×540. Held Up and Right moved and turned simultaneously, simulated window blur cleared input and speed, Down and Left registered and released independently. Inspected dist/visual/desktop-arrows.png.
 - Fixed late compass packets after manual fallback. test-walk.js, test-walk-manual-input.js and test-desktop-arrows.py passed. Pending release.
 - Separate traffic experiments remain unshipped. Seed 42 regressed from 9 to 26 contact samples with the combined candidate. UASG priority still fails the follow case.
+
+### 26 December 2026 — Shop entrance clearance and scale
+- Measured park furniture vertex bounds, shop frame clearance and vehicle side clearance in docs/street-dimensions.md. Increased shop frame opening from .134 to .174 tiles for the .150 walking diameter. Moved café furniture away from the door after inspecting the front projection.
+- test-assets.js and test-street-dimensions.js passed. Inspected local dist/q533/facades.png before and after the café fix (orthographic browser projection of production mesh triangles). Separate WebGL visits completed two bakery order and exit cycles. Actor and vehicle pose extremes remain open.
+- The UASG pairing and Levski sweep experiment passed its focused checks but seed 42 still had ten buses waiting a minute or more. Traffic changes remain under investigation.

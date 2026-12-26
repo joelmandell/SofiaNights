@@ -37,7 +37,7 @@ const SofiaAssets = (() => {
   }
   // Presentation units, not geographic metres. A .235-tile adult should
   // fit below the lintel and canopy rather than walking into either.
-  const streetScale=Object.freeze({doorBottom:.025,doorTop:.300,doorHalfWidth:.075,canopyClearance:.315,streetSignY:.36,streetSignHalfHeight:.054});
+  const streetScale=Object.freeze({doorBottom:.025,doorTop:.300,doorHalfWidth:.095,canopyClearance:.315,streetSignY:.36,streetSignHalfHeight:.054});
   function facadeMetrics(h){
     const attach=h-.115,lower=Math.max(streetScale.canopyClearance,h-.19);
     return {doorBottom:streetScale.doorBottom,doorTop:streetScale.doorTop,doorHalfWidth:streetScale.doorHalfWidth,
@@ -176,7 +176,7 @@ const SofiaAssets = (() => {
     const door=x1-.16;
     front(door-m.doorHalfWidth,door+m.doorHalfWidth,m.doorBottom,m.doorTop,glass,.35,.027);
     front(door+.035,door+.049,.14,.18,stripe,.1,.036);
-    const a=x0+.055,c=door-.10;
+    const a=x0+.055,c=door-m.doorHalfWidth-.025;
     front(a,c,m.windowBottom,m.windowTop,glass,.6,.027);
     front(a,c,m.windowBottom,.145,stripe,0,.033);
     // Display shelves and pastry trays, café counter, produce or medicine.
@@ -219,9 +219,10 @@ const SofiaAssets = (() => {
       front(x-.011,x+.011,.223,.266,rgb('#f9d085'),.68,.055);
     }
     for(const y of [.17,.245])front(a,c,y,y+.008,brass,0,.041);
-    front(door-.068,door+.068,.047,.09,iron,0,.03);
-    front(door-.068,door+.068,.251,.26,stripe,0,.032);
-    for(const x of [door-.072,door+.072])front(x-.005,x+.005,.025,.30,brass,0,.033);
+    const clear=m.doorHalfWidth-.008;
+    front(door-clear,door+clear,.047,.09,iron,0,.03);
+    front(door-clear,door+clear,.251,.26,stripe,0,.032);
+    for(const x of [door-clear-.005,door+clear+.005])front(x-.005,x+.005,.025,.30,brass,0,.033);
     if(style.shape==='flat'){
       box(x0+.035,z0+.03,x1-.035,z0+.054,h+.055,h+.09,stone);
       box(x0+.035,z1-.054,x1-.035,z1-.03,h+.055,h+.09,stone);
@@ -239,7 +240,11 @@ const SofiaAssets = (() => {
     }
     if(kind==='cafe'){
       box(-.43,-.02,.43,.43,.005,.023,rgb('#dccbaa'),false);
-      for(const [tx,tz,tone] of [[-.23,.24,'#d9584a'],[.23,.24,'#3f7a6a']]){
+      // Keep the full doorway clear. A second table fits only on
+      // wider frontages, clear of the canopy and the door swing.
+      const tables=[[-.23,.32,'#d9584a']];
+      if(door-.16>.16+m.doorHalfWidth)tables.push([.16,.32,'#3f7a6a']);
+      for(const [tx,tz,tone] of tables){
         cylinder(tx,tz,.025,.15,.013,8,rgb('#53463b'));
         cylinder(tx,tz,.13,.15,.075,12,rgb('#9d6d48'));
         cylinder(tx,tz,.15,.35,.009,8,rgb('#7d6a54'));
