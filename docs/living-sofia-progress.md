@@ -10707,3 +10707,8 @@ Issue [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back with
 - `9a6eda3`, `fbea118`, `708c1bc`, `eaf3730`, `f86f7c6` and `99d1336` cover arrival status, persistent trips, boarding and alighting, weekday/weekend congestion and diagnostic counters. Reviewed N1 and crossing in Chromium.
 - `d03d5a1`, `4ad16c2` and `c7622f8` improve curve fitting and wraparound. Repeat the longer traffic replays before accepting motion.
 - [Interim build 52016996383](https://github.com/joelmandell/SofiaNights/actions/runs/52016996383) failed at the Dospat crossing on `d8e3082`, prior to `9e74012`. The repaired crossing tests passed locally. No Phase 3 release or device performance claim.
+
+### 26 December 2026 · Phase 3 through f48d01c
+
+- [Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) read back with 105 checked and 21 open. Twenty of the 41 items at restart are checked. See the [handoff](../HANDOFF27.md#traffic) and [evidence](phase-3-results.md#third-checkpoint-on-main--berths-following-and-shared-residency).
+- `a475762` shares stop berths, `9b0648e` corrects following speed and the Dondukov regression in [the failed manual APK job](https://github.com/joelmandell/SofiaNights/actions/runs/52019624979), and `f48d01c` shares actor residency and loading limits. Save, network identity and read-only feed fallback checks passed. Junction throughput and an integrated boarding regression are under investigation. No release produced.
