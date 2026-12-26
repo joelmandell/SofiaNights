@@ -7895,49 +7895,100 @@ const Drivers = (() => {
   function coachTurn(path){
     if(coachTurns.has(path))return coachTurns.get(path);
     coachTurns.set(path,null);
-    const back=path.returnPath,kind=path.kind,inset=TURN_INSET;
+    const back=path.returnPath,kind=path.kind;
     if(!back||path.throughReturn||back.kind!==kind||back.num!==path.num||
-       path.len<2||back.len<2||path.stops.some(st=>path.len-st.s<inset+.8)||
-       back.stops.some(st=>st.s<inset+.8)||
+       path.len<2||back.len<2)return null;
+    // At a clipped end keep the last served platform on each side.
+    // The street snapshot extends beyond the board. Validate the outside
+    // corners explicitly, since normal in-board clearance skips them.
+    const tip=path.pts.at(-1),edge=Math.min(tip[0],tip[1],GRID-tip[0],GRID-tip[1])<.02;
+    const inset=edge?0:TURN_INSET;
+    if(path.stops.some(st=>path.len-st.s<inset+(edge?.15:.8))||
+       back.stops.some(st=>st.s<inset+(edge?.15:.8))||
        busJunctionEvents(path).some(e=>path.len-e.s<inset+.35)||
        busJunctionEvents(back).some(e=>e.s<inset+.35))return null;
     const enter=path.len-inset;
     const a=placeBus({kind,r:path,s:enter}),b=placeBus({kind,r:back,s:inset});
     const dx=b.x-a.x,dy=b.y-a.y,width=Math.hypot(dx,dy);
-    if(a.underground||b.underground||a.ux*b.ux+a.uy*b.uy>-.995||
-       dx*a.uy-dy*a.ux<.26||width>.42||Math.abs(dx*a.ux+dy*a.uy)>.02)return null;
+    if(a.underground||b.underground||width>.42)return null;
+    const dot=a.ux*b.ux+a.uy*b.uy,left=dx*a.uy-dy*a.ux;
+    if(edge?dot>-.78||left<.10:dot>-.995||left<.26||Math.abs(dx*a.ux+dy*a.uy)>.02)return null;
     const center={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
     const {x,y}=center;
-    if(Math.min(x,y,GRID-x,GRID-y)<1)return null;
+    if(!edge&&Math.min(x,y,GRID-x,GRID-y)<1)return null;
     const lanes=[...StreetGeometry.nearby(x,y,x,y)].filter(s=>StreetGeometry.motorRoad(s.r)&&
-      !s.r.o&&!s.r.r&&!StreetGeometry.underground(s.r)&&s.w>=.90&&
-      StreetGeometry.distance(s,x,y)<.10&&Math.abs(s.dx*a.ux+s.dy*a.uy)>.98);
+      !s.r.o&&!s.r.r&&!StreetGeometry.underground(s.r)&&s.w>=(edge?.68:.90)&&
+      StreetGeometry.distance(s,x,y)<.16&&Math.abs(s.dx*a.ux+s.dy*a.uy)>(edge?.84:.98));
     if(!lanes.length||typeof RailGeometry!=='undefined'&&RailGeometry.nearest(x,y)?.d<1.2)return null;
-    // A circular arc for parallel lanes. Blend the tangent on a bend so
-    // both joins are exact. Derive heading from the very same curve.
-    function at(t){
-      if(t<=0)return a;
-      if(t>=1)return b;
-      const c=Math.cos(Math.PI*t),z=Math.sin(Math.PI*t),u=(1-c)*.5;
-      const hx=a.ux-u*(a.ux+b.ux),hy=a.uy-u*(a.uy+b.uy);
-      const vx=dx*z+width*(c*hx-z*z*.5*(a.ux+b.ux));
-      const vy=dy*z+width*(c*hy-z*z*.5*(a.uy+b.uy));
-      const speed=Math.hypot(vx,vy);
-      return {x:a.x+dx*u+width*z*hx*.5,y:a.y+dy*u+width*z*hy*.5,
-        ang:Math.atan2(vy,vx),ux:vx/speed,uy:vy/speed};
+
+    // Start and end tangents match the road lanes. At a narrow map seam
+    // a symmetric arc can swing a rear corner past the curb. Try a small
+    // bounded set of asymmetric leads, never move either service stop.
+    const candidates=edge?[[.15,.15,0],[.11,.11,0],[.225,.225,0],[.16,.30,0],
+      [.34,.22,-.09],[.38,.38,-.15]]:[[width*.5,width*.5,0]];
+    const dim=VehicleGeometry.size(kind);
+    for(const [lead,trail,bow] of candidates){
+      const samples=[],segments=[],strips=[];
+      const ax=a.ux*lead,ay=a.uy*lead,bx=b.ux*trail,by=b.uy*trail;
+      const count=edge?192:64;
+      let cost=0,countersteer=0;
+      for(let i=0;i<=count;i++){
+        const w=i*Math.PI/count,c=Math.cos(w),z=Math.sin(w),u=(1-c)*.5;
+        const hx=ax-u*(ax+bx),hy=ay-u*(ay+by);
+        const vx=dx*z*.5+c*hx-z*z*.5*(ax+bx)-2*z*c*bow*a.uy;
+        const vy=dy*z*.5+c*hy-z*z*.5*(ay+by)+2*z*c*bow*a.ux;
+        const speed=Math.hypot(vx,vy);
+        if(speed<.001)break;
+        const p=i===0?a:i===count?b:{x:a.x+dx*u+z*hx-z*z*bow*a.uy,
+          y:a.y+dy*u+z*hy+z*z*bow*a.ux,ang:Math.atan2(vy,vx),ux:vx/speed,uy:vy/speed};
+        if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang)||edge&&!seamClear(p,dim))break;
+        if(i){
+          const q=samples[i-1].p;
+          const yaw=Math.atan2(q.uy*p.ux-q.ux*p.uy,q.ux*p.ux+q.uy*p.uy);
+          // A diagonal exit can require gentle countersteering to align
+          // the rear with the departing lane. Reject loops and cusps.
+          countersteer+=Math.max(0,-yaw);
+          if(countersteer>.22||Math.abs(yaw)>.095)break;
+          // Limit the speed of the outer corner as well as the centre.
+          cost+=Math.hypot(p.x-q.x,p.y-q.y)+Math.abs(yaw)*dim.l;
+        }
+        samples.push({p,cost});
+        strips.push({...p,halfLength:dim.l,halfWidth:dim.w,pad:.021});
+        segments.push([p,p]);
+      }
+      if(samples.length!==count+1)continue;
+      const movement={segments,strips,radius:Math.hypot(dim.l,dim.w)+.03};
+      // Limit the outside corner to .46 tiles/s on average. A long
+      // diagonal at the seam needs longer than the ordinary 3.4 s.
+      const duration=Math.max(3.4,cost/.46);
+      const arc={center,enter,inset,edge,samples,cost,movement,back,duration};
+      coachTurns.set(path,arc);
+      return arc;
     }
-    const dim=VehicleGeometry.size(kind),strips=[],segments=[];
-    // Between adjacent samples even the far corner travels <.03 tiles.
-    for(let i=0;i<=64;i++){
-      const p=at(i/64);
-      if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))return null;
-      strips.push({...p,halfLength:dim.l,halfWidth:dim.w,pad:.018});
-      segments.push([p,p]);
+    return null;
+  }
+
+  function seamClear(p,dim,parcels=false){
+    for(const along of [-dim.l,-dim.l/2,0,dim.l/2,dim.l])for(const across of [-dim.w,0,dim.w]){
+      const x=p.x+p.ux*along-p.uy*across,y=p.y+p.uy*along+p.ux*across;
+      if(!StreetGeometry.carriageway(x,y,.008))return false;
+      if(parcels&&world?.occ&&world.blocked&&x>=0&&y>=0&&x<GRID&&y<GRID){
+        const index=world.idx(Math.floor(x),Math.floor(y));
+        if(world.occ[index]||world.blocked[index])return false;
+      }
     }
-    const movement={segments,strips,radius:Math.hypot(dim.l,dim.w)+.03};
-    const arc={center,enter,inset,at,movement,back};
-    coachTurns.set(path,arc);
-    return arc;
+    return true;
+  }
+
+  function sampleCoachTurn(arc,t){
+    const target=arc.cost*t,rows=arc.samples;
+    if(t<=0)return rows[0].p;
+    if(t>=1)return rows.at(-1).p;
+    let lo=0,hi=rows.length-1;
+    while(hi-lo>1){const mid=(lo+hi)>>1;if(rows[mid].cost<target)lo=mid;else hi=mid;}
+    const a=rows[lo].p,b=rows[hi].p,f=(target-rows[lo].cost)/(rows[hi].cost-rows[lo].cost);
+    const ang=Math.atan2(a.uy+(b.uy-a.uy)*f,a.ux+(b.ux-a.ux)*f);
+    return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,ang,ux:Math.cos(ang),uy:Math.sin(ang)};
   }
 
   function turnConflict(arc,kind,p){
@@ -7955,18 +8006,19 @@ const Drivers = (() => {
     for(const q of nearbyVehicles(x,y,1,false)){
       if(q.actor!==b&&turnConflict(arc,q.kind,q.p))return false;
     }
-    if(world?.occ&&world.blocked&&arc.movement.strips.some(p=>
-      !vehicleParcelClear(world,p,VehicleGeometry.size(b.kind))))return false;
+    if(world?.occ&&world.blocked&&arc.movement.strips.some(p=>arc.edge?
+      !seamClear(p,VehicleGeometry.size(b.kind),true):!vehicleParcelClear(world,p,VehicleGeometry.size(b.kind))))return false;
+    if(arc.edge&&typeof OuterTransit!=='undefined'&&OuterTransit.turnBlocked?.(arc.movement))return false;
     if(R?.nearPeds?.(x,y,1).some(q=>!q.gone&&q.state!=='inside'&&
       arc.movement.strips.some(p=>VehicleGeometry.intersectsDisc(b.kind,q.x,q.y,.14,p.x,p.y,p.ang))))return false;
     if(!claimJunction(b,arc.center,2,arc.movement))return false;
-    b.turning={arc,t:0,pose:arc.at(0)};
+    b.turning={arc,t:0,pose:arc.samples[0].p};
     turningCoaches.add(b);
     return true;
   }
   function advanceCoachTurn(b,dt,R){
     const turn=b.turning,{arc}=turn;
-    const t=Math.min(1,turn.t+dt/3.4),pose=arc.at(t*t*(3-2*t));
+    const t=Math.min(1,turn.t+dt/arc.duration),pose=sampleCoachTurn(arc,t*t*(3-2*t));
     b.turn=-1;b.blink=clock*2%1;b.braking=t>.65;b.stopProfileSpeed=0;
     // Recheck the next pose, including newcomers and live observations.
     if(nearbyVehicles(pose.x,pose.y,.5,false).some(q=>q.actor!==b&&
@@ -8154,16 +8206,18 @@ const Drivers = (() => {
       // Leave enough distance to brake on subsequent fixed steps. With
       // deceleration a, the next speed u must fit u*dt + u²/(2a).
       const arc=!covered&&!b.finishing&&b.dir===1&&!nextStop&&!hasPassengerActivity(b)&&
-        b.r.len-b.s<=2&&b.r.len-b.s>=TURN_INSET-1e-7&&coachTurn(b.r);
-      if(arc){
+        b.r.len-b.s<=2&&coachTurn(b.r);
+      if(arc&&b.s<=arc.enter+1e-7){
         b.turn=-1;b.blink=clock*2%1;
         if(b.s>=arc.enter-1e-7){
           b.stopProfileSpeed=0;b.braking=true;
+          // Release the last kerb offset gradually after a nearby stop.
+          if(b.bay>.001){b.waitReason='return';moveIndexedVehicle(b,'bus',placeBus(b));continue;}
           if(!beginCoachTurn(b,arc,R)){b.waitReason='return';b.blockedSeconds=priorBlocked+dt;}
           continue;
         }
       }
-      const remaining=arc?arc.enter-b.s:nextStop&&b.dir===1?nextStop.s-b.s:Infinity;
+      const remaining=arc&&b.s<arc.enter?arc.enter-b.s:nextStop&&b.dir===1?nextStop.s-b.s:Infinity;
       const limit=Math.sqrt(brakeStep*brakeStep+2*decel*remaining)-brakeStep;
       // A newly positioned coach may already be inside its braking
       // distance. Brake at the service rate and let the existing swept
@@ -8344,7 +8398,8 @@ const Drivers = (() => {
       // When the platform coincides with the terminus, finish its door
       // event before deciding whether the vehicle can leave service.
       if(b.s>=b.r.len&&stop!==null&&hasPassengerActivity(b))continue;
-      if(b.s>=b.r.len){
+      if(arc?.edge&&b.s>=b.r.len){b.s=b.r.len;b.stopProfileSpeed=0;}
+      else if(b.s>=b.r.len){
         const overshoot=b.s-b.r.len;
         b.s=b.r.len;b.wait=0;
         const end=b.r.pts.at(-1),atBoardEdge=Math.min(end[0],end[1],GRID-end[0],GRID-end[1])<.02;
@@ -9074,6 +9129,6 @@ const Drivers = (() => {
       return { edges: n, oneWay, deadEnd, onRing, withExit };
     },
     get minGap() { return GAP; },
-    measuredSpeed, place, placeBus, citizenSeatAvailable, busDoorPoint, busDoors, passengerPose, carOpacity, busOpacity
+    seamTurnBlocked:(kind,p)=>turningCoaches.size>0&&inCoachTurn(null,kind,p), measuredSpeed, place, placeBus, citizenSeatAvailable, busDoorPoint, busDoors, passengerPose, carOpacity, busOpacity
   };
 })();

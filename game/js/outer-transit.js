@@ -28,6 +28,13 @@ const OuterTransit=(()=>{
       }
       return false;
     }
+    function turnBlocked(movement){
+      const center=movement.strips[0];
+      const hit=a=>Math.abs(center.x-a.x)<1.8&&Math.abs(center.y-a.y)<1.8&&
+        movement.strips.some(p=>VehicleGeometry.vehicleFootprintsOverlap('bus',p,a.kind,a,p.pad));
+      return !!(traffic?.nearTurn(center.x,center.y,hit)||fleet.some(hit)||
+        crossing&&movement.strips.some(p=>conflict(crossing.movement,'bus',p.x,p.y)));
+    }
     function reserve(owner,movement){
       if(crossing)return crossing.owner===owner;
       const occupied=a=>conflict(movement,a.kind,a.x,a.y);
@@ -169,13 +176,16 @@ const OuterTransit=(()=>{
           pose.dx=Math.cos(angle);pose.dy=Math.sin(angle);
         }
 
-        if(crossing&&conflict(crossing.movement,a.kind,pose.x,pose.y)){
+        const atSeam=Math.abs(Math.max(Math.abs(pose.x-48),Math.abs(pose.y-48))-48)<1.8;
+        const turning=atSeam&&typeof Drivers!=='undefined'&&Drivers.seamTurnBlocked?.(a.kind,
+          {x:pose.x,y:pose.y,ang:Math.atan2(pose.dy,pose.dx)});
+        if(turning||crossing&&conflict(crossing.movement,a.kind,pose.x,pose.y)){
           // Hold the service cursor too, so release follows the original
           // curved path instead of cutting through to a later timetable fix.
           if(dt>=0&&dt<=.101&&Number.isFinite(a.x)){
             row.delay+=dt;
             a.stopped=a.braking=true;
-            a.waitReason='crossing';
+            a.waitReason=turning?'queue':'crossing';
             publish(a);
           }
           continue;
@@ -199,7 +209,7 @@ const OuterTransit=(()=>{
       return fleet;
     }
     function drive(dt,time){traffic?.update(dt,time,fleet,crossingBlocked);}
-    return {fleet,trip,update,reserve,release,drive,traffic};
+    return {fleet,trip,update,reserve,release,drive,traffic,turnBlocked};
   }
   function tick(minute,dt,time=elapsed,second=null){
     if(Number.isFinite(second)){stamp=minute;elapsed=second;}
@@ -222,5 +232,5 @@ const OuterTransit=(()=>{
   function release(owner){simulation?.release(owner);}
   function poleAt(x,y,r){return !!simulation?.traffic?.poleAt(x,y,r);}
   const empty=[];
-  return {create,tick,attach,trip,vehicleAt,poleAt,reserve,release,get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
+  return {create,tick,attach,trip,vehicleAt,poleAt,reserve,release,turnBlocked:movement=>!!simulation?.turnBlocked(movement),get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
 })();

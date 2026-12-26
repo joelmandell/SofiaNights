@@ -144,7 +144,8 @@ const OuterTraffic=(()=>{
         const ds=Math.min(speed*dt,room);
         const p=sample(route,a.s+ds);
         const reason=room<=.00001?'signal':crossingBlocked(a.kind,p.x,p.y)?'crossing':
-          overlaps(a,p,true)?'queue':null;
+          (Math.max(Math.abs(p.x-48),Math.abs(p.y-48))<50&&Drivers.seamTurnBlocked?.(a.kind,p)||
+            overlaps(a,p,true))?'queue':null;
         a.waitReason=reason;
         a.braking=!!reason||speed<a.speed;
         a.speed=reason?0:speed;
@@ -155,7 +156,18 @@ const OuterTraffic=(()=>{
         Object.assign(a,p);if(moved)add(a);
       }
     }
-    return {cars,signals,update,overlaps,poleAt};
+    // Look up only the indexed cells at a central-road turn, never
+    // scan the exterior fleet for each of the sampled poses.
+    function nearTurn(x,y,hit){
+      const k=key(x,y);
+      for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+        for(const actor of cells.get(k+4096*i+j)||[]){
+          if(actor.route?.edges&&hit(actor))return true;
+        }
+      }
+      return false;
+    }
+    return {cars,signals,update,overlaps,poleAt,nearTurn};
   }
   return {create};
 })();
