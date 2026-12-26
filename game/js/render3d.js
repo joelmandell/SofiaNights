@@ -879,7 +879,7 @@ const Sofia3D = (() => {
   function setQuality(value){
     if(!tiers.includes(value)||value===quality)return;
     quality=value;
-    slowResolution=fastResolution=slowFrames=slowBump=0;
+    resetQualityWindow();
     resolutionCap=1.5;
     // Only undo performance reductions. A failed framebuffer or blank-scene
     // fallback remains disabled regardless of the user's detail preference.
@@ -7302,18 +7302,40 @@ const Sofia3D = (() => {
     gl.enable(gl.DEPTH_TEST);
   }
 
-  /* 30 fps for four seconds on a phone: give up the offscreen chain rather than
-     the frame rate. Named so a test can feed it frame times directly. */
+  // Compare complete windows so an isolated shader compile or frame
+  // spike cannot switch tiers. Recovery needs four times the evidence.
+  let qualityIntervals=null,qualityCpu=null,qualitySamples=0,lastSubmitMs=0;
+  let qualityWindow=null;
+  function resetQualityWindow(){
+    qualityIntervals?.clear();qualityCpu?.clear();
+    qualitySamples=lastSubmitMs=slowResolution=fastResolution=slowFrames=slowBump=0;
+    qualityWindow=null;
+  }
   function noteFrame(ms) {
+    if(!Number.isFinite(ms)||ms<=0||ms>=1000)return frameMs;
     frameMs = frameMs * .92 + ms * .08;
-    /* the first seconds are shader compiles and model arrivals, not the game */
-    if (performance.now() - bootT < 2500) return frameMs;
-    if(quality!=='auto')return frameMs;
-    slowResolution=frameMs>34?slowResolution+1:0;
-    fastResolution=frameMs<21?fastResolution+1:0;
-    if(slowResolution>=90||fastResolution>=360){
-      resolutionCap=Math.max(1,Math.min(1.5,resolutionCap+(slowResolution>=90?-.25:.25)));
-      slowResolution=fastResolution=0;
+    if(performance.now()-bootT<2500||quality!=='auto')return frameMs;
+    qualityIntervals??=SofiaPerf.series(45);
+    qualityCpu??=SofiaPerf.series(45);
+    qualityIntervals.add(ms);
+    qualityCpu.add(lastSubmitMs);
+    if(++qualitySamples===45){
+      const interval=qualityIntervals.summary().p95,cpu=qualityCpu.summary().p95;
+      qualityWindow={intervalP95Ms:interval,submitP95Ms:cpu};
+      qualityIntervals.clear();qualityCpu.clear();qualitySamples=0;
+      slowResolution=interval>40||cpu>32||frameMs>34?slowResolution+1:0;
+      fastResolution=interval<25&&cpu<18&&frameMs<21?fastResolution+1:0;
+      if(slowResolution>=2){
+        resolutionCap=Math.max(1,resolutionCap-.25);
+        slowResolution=0;
+      }else if(fastResolution>=8){
+        // Restore only effects removed by the performance watchdog.
+        // Leave failed hardware paths and explicit overrides alone.
+        if(autoBumpOff){bump=true;autoBumpOff=false;}
+        else if(autoPostOff&&rung<2&&postProg){postOK=true;autoPostOff=false;}
+        else resolutionCap=Math.min(1.5,resolutionCap+.25);
+        fastResolution=0;
+      }
     }
     if (postOK && frameMs > 32) { if (++slowFrames > 120) { autoPostOff=true;postOK = false; slowFrames = 0; } }
     else slowFrames = 0;
@@ -7330,16 +7352,18 @@ const Sofia3D = (() => {
     // Do not schedule an orphaned RAF when the context failed.
     if(!prog||!loc)return;
     raf=requestAnimationFrame(frame);
-    if(document.hidden){lastFrameT=0;return;}
+    if(document.hidden){lastFrameT=0;resetQualityWindow();return;}
     const now=performance.now(),view=firstPerson()?'walking':'overview';
-    if(perfView!==view){if(perfView)SofiaPerf.pause(perfView);perfView=view;}
+    if(perfView!==view){resetQualityWindow();lastFrameT=0;if(perfView)SofiaPerf.pause(perfView);perfView=view;}
     const delta=lastFrameT?now-lastFrameT:1000/60;
-    if(lastFrameT&&delta<1000)noteFrame(delta);
+    if(delta>=1000)resetQualityWindow();
+    else if(lastFrameT)noteFrame(delta);
     lastFrameT=now;drawCalls=0;rainRibbonLastCount=0;
     prepareOuter(now);
     try{paintFrame(now,Math.min(.1,Math.max(0,delta/1000)));}
     catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}
-    finally{SofiaPerf.record(view,now,performance.now()-now,{
+    finally{lastSubmitMs=performance.now()-now;SofiaPerf.record(view,now,lastSubmitMs,{
+      qualityWindow,resolutionCap:quality==='low'?1:resolutionCap,
       drawCalls,staticVertices:indoor()?(venueCache?.buffer?venueCache.length/10:0):cityVerts(),dynamicVertices:(dynV.length+fadeV.length)/10+pedN/10+(pedStats.gpuVertices||0),
       rebuildMs:lastBuildMs,canvas:[canvas.width,canvas.height],pedestrians:{...pedStats}});}
   }
@@ -8023,14 +8047,14 @@ const Sofia3D = (() => {
     get quality(){return quality;},
     set quality(value){setQuality(value);},
     get post() { return quality!=='low'&&postOK; },
-    set post(on) { postOK = !!on && !!postProg; slowFrames = 0; },
+    set post(on) { autoPostOff=false;postOK = !!on && !!postProg; slowFrames = 0; },
     /* screen-space ambient occlusion, and whether this device can do it */
     get ssao() { return ssao; },
     set ssao(v) { ssao = !!v; },
     get ssaoSupported() { return ssaoOK; },
     /* the wall relief (brick, plaster, roof tiles): off costs no tap at all */
     get bump() { return bump; },
-    set bump(v) { bump = !!v; },
+    set bump(v) { autoBumpOff=false;bump = !!v; },
     /* what the renderer thinks of this device, for the settings sheet */
     get diag() {
       let renderer = '', vendor = '', glver = '';

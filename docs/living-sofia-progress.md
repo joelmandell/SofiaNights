@@ -10519,3 +10519,10 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 — Beta 32 and ongoing Phase 3
 - Source 64295c1575ecc34dbd886f41a428bc592df12ca1, versionCode 86. Local APK built and verified against the pinned certificate, zipalign and badging. [Release workflow](https://github.com/joelmandell/SofiaNights/actions/runs/51996237363) passed contracts and is running visuals. [Desktop builds](https://github.com/joelmandell/SofiaNights/actions/runs/51996236254) passed. Downloaded all four, verified ZIP integrity and checksums, inspected seven images. Intel Mac fallback only. Keep the release branch head fixed until publication.
 - Post-beta portal lane projection removed all remaining coach overlaps in seed 1 at 20 Hz for 480 s. No rail contacts or off-road samples. Four buses held for a minute. 60 car overlap samples persisted including the Levski approach. Expanded upstream trailer priority coverage passed but did not change this replay. Dondukov opposing turns need a different approach from a blanket setback.
+
+### 26 December 2026 — Cross-phase implementation after the beta cut
+- 9a20312 contains the Skobelev and Levski changes. Continue investigation of the Levski trailer already committed before the compact turn begins.
+- Phase 4 Android Back and desktop Escape dismiss expanded controls, boarding waits, rooms and routes before leaving first person. Exit remains direct.
+- Phase 5 auto resolution now observes 45-frame p95 interval and submission windows. Two slow windows reduce the cap, eight fast windows allow a single recovery step. Manual overrides are preserved. Hardware performance unmeasured.
+- Phase 6 added deterministic representative roles and localized trip list, education, food and service preferences with existing locks and capacity. School sorting uses straight-line distance from preferred home. Actual path access remains with walking and transit planners. Added test-citizen-roles.js for the deferred combined pass.
+- Broad verification deferred by request. These post-beta changes are not part of 64295c1.

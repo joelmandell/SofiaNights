@@ -145,7 +145,7 @@
         if(ApartmentUI.close())return true;
         const backs = document.querySelectorAll('.modal-back');
         if (backs.length) { backs[backs.length - 1].remove(); UI.modals = Math.max(0, UI.modals - 1); return true; }
-        if(Sofia3D.firstPerson){UI.exitFirstPerson();return true;}
+        if(Sofia3D.firstPerson){UI.backFirstPerson();return true;}
         if (UI.buildType) { UI.cancelBuild(); return true; }
         if (UI.sheetB) { UI.closeSheet(); return true; }
         return false;

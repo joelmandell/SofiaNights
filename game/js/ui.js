@@ -221,7 +221,8 @@ const UI = {
       const route=line?' · '+T('resident_line',{line,stops}):'';
       const destination=target&&BUILDINGS[target.type];
       const name=destination?pick(destination.name):'';
-      return `<li><b>#${p.citizenSlot+1}</b> · ${T('resident_'+state)}${route}${name?' · '+name:''}</li>`;
+      const role=T('resident_role_'+Citizens.role(p.citizenSlot));
+      return `<li><b>#${p.citizenSlot+1}</b> · ${role} · ${T('resident_'+state)}${route}${name?' · '+name:''}</li>`;
     }).join('');
     const trips=rows?`<details class="resident-trips"><summary>${T('resident_trips')}</summary><ul>${rows}</ul></details>`:'';
     const activityLabels = { home: 'citizen_activity_home', work: 'citizen_activity_work', errand: 'citizen_activity_errand', leisure: 'citizen_activity_leisure' };
@@ -1722,7 +1723,7 @@ const UI = {
       if(!Sofia3D.firstPerson||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||
          e.target?.isContentEditable||e.target?.closest?.('input,textarea,select'))return;
       if(typeof ApartmentUI!=='undefined'&&ApartmentUI.busy())return;
-      if(e.key==='Escape'){if(!e.repeat)this.exitFirstPerson();e.preventDefault();return;}
+      if(e.key==='Escape'){if(!e.repeat)window.SofiaNights.handleBack();e.preventDefault();return;}
       const key=e.key.toLowerCase(),id='key:'+(e.code||key);
       if(!directions.has(key)&&!turns.has(key))return;
       e.preventDefault();
@@ -1878,6 +1879,31 @@ const UI = {
       else if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')
         DeviceOrientationEvent.requestPermission().catch(()=>{});
     }catch(e){/* drag-to-look remains available */}
+    this.refreshFirstPerson();
+  },
+
+  // Back dismisses one layer. The explicit Exit button always restores
+  // the overview immediately, even during navigation or a ride.
+  backFirstPerson(){
+    this._walkManualInputs?.clear();
+    SofiaWalk.suspend();
+    const options=$('#walk-view-options');
+    if(options.getAttribute('aria-expanded')==='true'){
+      options.setAttribute('aria-expanded','false');
+      $('#walk-view').classList.remove('expanded');
+    }else if(SofiaWalk.waiting){
+      SofiaWalk.board(SofiaWalk.waiting.id);
+    }else if(SofiaWalk.room?.area){
+      ApartmentUI.back();
+    }else if(SofiaWalk.room){
+      SofiaWalk.leaveRoom();
+    }else if(!SofiaWalk.ride&&SofiaWalk.pose.navigation){
+      SofiaWalk.clearNavigation();
+      $('#walk-view-destination').value='';
+    }else{
+      this.exitFirstPerson();
+      return;
+    }
     this.refreshFirstPerson();
   },
 

@@ -37,6 +37,21 @@ const Citizens = (()=>{
   // This is a bounded *representative* allocation, not real occupancy or a
   // claim about job/service capacity. Housing cannot exceed its game-defined
   // population capacity; other destinations use a small footprint budget.
+  // Roles describe simulated routines only. They are derived from the
+  // representative slot and do not depend on clothing, age or sex.
+  const roles=['commuter','student','service','commuter','flexible','service','student','commuter'];
+  function role(slot){return roles[slot%roles.length];}
+  function activityProfile(b){
+    const type=b.type,cat=BUILDINGS[type]?.cat;
+    if(cat==='home')return 'home';
+    if(['school','university'].includes(type))return 'study';
+    if(['metro','tramstop'].includes(type))return 'stop';
+    if(['library','theater','theatre','ndk'].includes(type))return 'culture';
+    if(['grocery','kiosk','cafe','bakery'].includes(type))return 'food';
+    if(cat==='park'||cat==='landmark')return 'leisure';
+    if(cat==='prod')return 'work';
+    return cat==='service'?'service':null;
+  }
   function capacity(b){
     const def=BUILDINGS[b.type];if(!def||b.state==='build')return 0;
     if(def.cat==='home')return Math.min(LIMIT,Math.max(0,Math.floor((def.pop||0)*(1+.38*((b.level||1)-1)))));
@@ -158,6 +173,25 @@ const Citizens = (()=>{
     const buildings=(g.buildings||[]).filter(b=>b&&b.state!=='build'&&BUILDINGS[b.type]&&Number.isFinite(b.x)&&Number.isFinite(b.y));
     const ranked=cat=>buildings.filter(b=>cat.includes(BUILDINGS[b.type].cat)).sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0);
     const pools={home:ranked(['home']),work:ranked(['prod','service']),errand:ranked(['service','prod']),leisure:ranked(['park','landmark','service'])};
+    // Keep a stable primary destination across the two weekday work
+    // windows. Reuse existing occupancy locks and capacity accounting.
+    const education=ranked(['service','landmark']).filter(b=>activityProfile(b)==='study');
+    const jobs=pools.work.filter(b=>!['study','stop'].includes(activityProfile(b)));
+    const service=jobs.filter(b=>['food','service','culture'].includes(activityProfile(b)));
+    const otherJobs=jobs.filter(b=>activityProfile(b)==='work');
+    const food=pools.errand.filter(b=>activityProfile(b)==='food');
+    const otherErrands=pools.errand.filter(b=>['service','culture'].includes(activityProfile(b)));
+    const preferences=new Map();
+    function preferred(slot,list){
+      const home=pools.home[Math.floor(seed(slot)*pools.home.length)];
+      let ranks=preferences.get(home);
+      if(!ranks)preferences.set(home,ranks=new Map());
+      if(ranks.has(list))return ranks.get(list);
+      const cost=b=>home?Math.hypot(b.x-home.x,b.y-home.y):0;
+      const result=list.slice().sort((a,b)=>cost(a)-cost(b));
+      ranks.set(list,result);
+      return result;
+    }
     const used=new Map(),assignments=new Array(LIMIT),day=period(g.t,0).day;
     for(const [locked,b] of g.citizenLocks||[]){
       if(!Number.isInteger(locked)||locked<0||locked>=LIMIT||!buildings.includes(b))continue;
@@ -191,12 +225,31 @@ const Citizens = (()=>{
         badOutdoorWeather?['home','leisure']:['leisure','home'];
       let target=null;
       for(const kind of order){
-        const list=pools[kind];
+        let list=pools[kind],rankedJob=false;
+        if(kind==='work'){
+          const routine=role(current);
+          if(routine==='flexible'&&phase.key.endsWith(':3')&&service.length){
+            list=preferred(current,service).concat(otherJobs);rankedJob=true;
+          }else if(routine==='student'&&education.length){
+            list=preferred(current,education);
+            rankedJob=true;
+          }else if(routine==='service'){
+            if(service.length){
+              list=preferred(current,service).concat(otherJobs);
+              rankedJob=true;
+            }else list=jobs;
+          }else list=jobs;
+        }else if(kind==='errand'){
+          if(food.length){
+            list=preferred(current,food).concat(otherErrands);
+            rankedJob=true;
+          }
+        }
         let preference=current;
         const companion=companions.get(current);
         if(kind==='leisure'&&phase.weekend&&phase.activity==='leisure'&&companion!==undefined&&
            period(g.t,companion).key===phase.key)preference=Math.min(current,companion);
-        const start=list.length?Math.floor(seed(preference)*list.length)%list.length:0;
+        const start=!rankedJob&&list.length?Math.floor(seed(preference)*list.length)%list.length:0;
         for(let j=0;j<list.length;j++){const b=list[(start+j)%list.length];if((used.get(b)||0)<capacity(b)){target=b;break;}}
         if(target)break;
       }
@@ -286,5 +339,5 @@ const Citizens = (()=>{
       }
     }
   }
-  return {conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
+  return {role,activityProfile,conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
 })();
