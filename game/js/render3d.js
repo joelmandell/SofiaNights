@@ -6365,15 +6365,9 @@ const Sofia3D = (() => {
     for(const {x,z,role,seed,yaw=0} of staff){
       const model=SofiaActorAssets.person(seed,'summer',true);
       if(!model?.skinned)continue;
-      const t=room.age+seed*270,beat=room.order?room.age-room.order.start:-1;
-      const reach=beat<0?0:Math.sin(Math.PI*clamp(beat/1.6,0,1));
+      const t=room.age+seed*270;
       const idle=SofiaActorAssets.lifePose(model,model.palettes.idle,t,0,false,0,seed);
-      const usher=role==='usher',tech=role==='technician';
-      const hands=[1,-1].map(sign=>({sign,stroke:0,target:[
-        sign*(usher?.17+.18*reach:.127),
-        usher?.57+.16*reach:tech?.54+.022*Math.sin(t*5+sign*2):.57,
-        .16+(tech?.055*Math.cos(t*2+sign):.15*reach)]}));
-      const {palette}=SofiaActorAssets.actionPose(model,idle,'desk',usher?.44+.56*reach:.88,hands);
+      const {palette}=Venues.staffPose(type,room,model,idle,{x,z,role,seed,yaw},t,cabinBar);
       const body=SofiaActorAssets.skinWithPalette(model,palette);
       const scale=.328+seed*.65;
       Uniforms.dress(body,role,seed);

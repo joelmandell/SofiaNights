@@ -15,12 +15,23 @@ const Auditorium=(()=>{
   function staff(type){
     const {edge}=layout(type);
     return [{x:-edge-.16,z:.57,role:'usher',yaw:1.36},
-      {x:edge+.14,z:-.64,role:'technician',yaw:-.98}];
+      {x:edge+.14,z:-.64,role:'technician',yaw:0}];
+  }
+  // Two live channels share geometry and timing with the operator's hands.
+  // Travel eases in and out instead of reversing abruptly at each end.
+  function fader(type,room,sign){
+    const active=!!room.order;
+    const t=active?Math.max(0,room.age-room.order.start):0;
+    const cycle=active?Math.sin((sign>0?1.67:2.13)*t)*Math.min(1,t*1.6):0;
+    const value=.5+.46*cycle;
+    return {x:layout(type).edge+.14+sign*.036,z:-.538+.039*(value-.5),y:.192,
+      press:active?.6:.08,value};
   }
   function clear(type,x,z,r){
     const {wall,edge,rows}=layout(type);
     if(Math.abs(x)>wall-.12-r||z<-.89+r||z>1.16-r)return false;
     if(Math.abs(x)>.175-r&&Math.abs(x)<edge+r&&z>-.5-r&&z<-.33+.18*(rows-1)+r)return false;
+    if(Math.hypot(Math.max(0,Math.abs(x-edge-.14)-.103),Math.max(0,Math.abs(z+.532)-.056))<r)return false;
     return staff(type).every(p=>Math.hypot(x-p.x,z-p.z)>r+.079);
   }
   function draw(type,block,panel,bar,oval){
@@ -32,6 +43,30 @@ const Auditorium=(()=>{
     block(0,.15,.37,2.22,0,.002,shade);
     panel(0,-.29,wall*2+.16,depth+.08,height,royal?'#af865f':'#201d26');
     block(0,-1.85,wall*2,.07,0,height,ink);
+    // Road case on lockable casters with reinforced corners, cable loops
+    // and a short lighting desk at the stage end of the right aisle.
+    const consoleX=edge+.14;
+    block(consoleX,-.532,.194,.099,.022,.139,'#242832');
+    for(const s of sides){
+      for(const d of sides){
+        const x=consoleX+s*.089,z=-.532+d*.042;
+        oval(x,.011,z,.009,.011,.007,ink);
+        block(x,z,.013,.014,.017,.155,'#85858a');
+      }
+      block(consoleX,-.532,.201,.106,.091+s*.068,.008,'#93989d');
+      block(consoleX+s*.066,-.481,.024,.004,.094,.023,'#94989e');
+      block(consoleX+s*.066,-.476,.016,.005,.103,.005,ink);
+      bar([consoleX+s*.067,.14,-.48],[consoleX+s*.053,.081,-.477],.0025,ink);
+      bar([consoleX+s*.053,.081,-.477],[consoleX+s*.023,.094,-.48],.0025,ink);
+    }
+    block(consoleX,-.532,.206,.11,.163,.018,'#202937');
+    for(let i=-4;i<=4;i++){
+      const x=consoleX+i*.018;
+      block(x,-.538,.003,.052,.181,.001,'#0c1016');
+      if(Math.abs(i)!==2)block(x,-.546+.012*Math.sin(5*i),.012,.009,.182,.008,'#929a9f');
+      for(let j=0;j<2;j++)block(x,-.5+j*.012,.012,.008,.181,.004,j?bronze:'#337479',.18);
+      for(let j=0;j<6;j++)block(x+.005,-.562+j*.009,.004,.001,.181,.001,cream);
+    }
     block(0,rear,wall*2,.07,0,height,plaster);
     // Recessed exit doors with brass push bars and a lit lintel.
     block(0,1.209,.53,.06,0,.462,rail);
@@ -175,6 +210,13 @@ const Auditorium=(()=>{
     const hall=type==='ndk',royal=type==='theatre';
     const width=hall?1.118:royal?.922:.861,top=hall?1.094:royal?.99:.853;
     const t=room.order?Math.max(0,room.age-room.order.start):0;
+    for(const sign of sides){
+      const channel=fader(type,room,sign);
+      block(channel.x,channel.z,.014,.01,.182,.01,cream);
+      block(channel.x,channel.z,.015,.002,.192,.001,ink);
+      for(let i=0;i<6;i++)block(channel.x+.009*sign,-.56+i*.009,.003,.006,.181,.002,
+        i===5?'#ff814d':'#61d7bc',room.order&&i<6*channel.value?.62:.04);
+    }
     const u=Math.min(1,t/2.6),open=u*u*(3-2*u);
     const colors=royal?['#641226','#aa253a','#d94144']:hall?
       ['#191c2e','#282940','#353549']:['#11444c','#1d6667','#37918c'];
@@ -234,5 +276,5 @@ const Auditorium=(()=>{
       }
     }
   }
-  return Object.freeze({draw,dynamic,staff,clear});
+  return Object.freeze({draw,dynamic,staff,clear,fader});
 })();

@@ -6,7 +6,39 @@ const CivicInteriors=(()=>{
   const bindings=['#693329','#236565','#b67436','#364666','#823e48','#345547','#745741','#322536'];
   const sides=[-1,1];
   function staff(type){
-    return [{x:-.09,z:-.46,role:type==='hospital'?'clinician':'librarian',yaw:0}];
+    return [{x:-.013,z:-.423,role:type==='hospital'?'clinician':'librarian',yaw:0}];
+  }
+  function ease(t){
+    const u=Math.min(1,Math.max(0,t));return u*u*(3-2*u);
+  }
+  const serviceTime=room=>room.order?Math.max(0,room.age-room.order.start):0;
+  const cardZ=t=>-.309+.056*ease((t-.18)/.77)+.035*ease((t-.95)/.64);
+  function page(room){
+    const t=serviceTime(room),phase=(Math.max(0,t-1.6)%6);
+    const turn=Math.PI*ease(phase/1.82);
+    return {t,phase,turn,z:-.281+.047*ease(t/1.23)};
+  }
+  function contact(type,room,sign){
+    const t=serviceTime(room);
+    if(type==='hospital'){
+      const stroke=.5+.5*Math.cos(room.age*11.4+sign*2.7);
+      if(sign<0){
+        // A two-row keypad with intermittent index-finger taps.
+        const press=stroke**3*Math.max(0,Math.sin(room.age*2.1));
+        return {x:-.088+.017*Math.sin(room.age*2.1),z:-.323+.006*Math.cos(room.age*3),y:.204-.008*press,press};
+      }
+      const slide=room.order?ease(t/.33)-ease((t-.85)/.48):0;
+      return {x:.031-.008*slide,z:-.326+(cardZ(t)+.301)*slide,y:.218-.008*slide,press:slide};
+    }
+    const {turn,phase,z}=page(room);
+    const present=room.order?ease(t/.82):0;
+    if(sign<0)return {x:-.052-.011*present,z:-.332+.018*present,y:.201+.011*present,press:present};
+    // The librarian lifts the near edge, then lets the leaf settle on
+    // the opposite stack. Relax the hand before returning for a new page.
+    const hold=ease((t-1.13)/.47)*(1-ease((phase-.93)/.45)+ease((phase-5.53)/.47));
+    const u=Math.min(.089,.035+.056*ease(phase/.37));
+    return {x:.054+hold*((phase>5.53?.035:u*Math.cos(turn))-.054),z:-.326+hold*(z+.257),
+      y:.199+present*.012+hold*u*Math.sin(turn),press:hold*.55};
   }
   function clear(type,x,z,r){
     if(!(Math.abs(x)+r<=.665 && z+r<=.85 && z-r>=-.14))return false;
@@ -177,6 +209,13 @@ const CivicInteriors=(()=>{
       }
       block(0,-.23,.151,.129,.185,.017,ink);
       block(0,-.23,.13,.114,.202,.003,'#54878b');
+      block(0,-.319,.095,.052,.185,.02,'#3f505a');
+      block(-.098,-.327,.078,.061,.185,.006,'#35424a');
+      for(let i=0;i<4;i++)for(let row=0;row<3;row++){
+        const x=-.1235+i*.017,z=-.344+row*.017;
+        block(x,z,.014,.014,.191,.005,row===2&&i===3?teal:white);
+        block(x,z,.007,.002,.196,.001,ink);
+      }
       block(-.263,-.246,.118,.089,.185,.096,white);
       block(-.263,-.2,.092,.008,.241,.015,ink);
       block(-.263,-.186,.071,.036,.241,.003,paper);
@@ -206,16 +245,20 @@ const CivicInteriors=(()=>{
     if(type==='hospital'){
       block(0,-.164,.106,.005,.194,.004,active?'#51eac1':'#f0ab54',.65);
       if(!active)return;
-      const z=-.23+.065*Math.pow(Math.max(0,1-t*2),2);
+      const z=cardZ(t);
       block(0,z,.104,.074,.206,.003,white);
       block(-.031,z,.025,.057,.209,.001,teal);
       for(let k=0;k<9;k++)block(-.008+.007*k,z,.002+k%3*.001,.034,.209,.001,ink);
-      block(0,z+.031*Math.sin(t*5),.119,.004,.211,.001,'#63ffde',.88);
-      const pulse=.5+.5*Math.sin(t*4);
+      const scan=ease((t-1.33)/.92);
+      if(t>1.33&&t<2.25)block(0,z-.031+.062*scan,.119,.004,.211,.001,'#63ffde',.88);
+      const pulse=scan;
       block(.249,-.256,.203*pulse+.004,.002,.343,.005,mint,.6);
+      if(scan===1)for(let k=0;k<2;k++){
+        bar(k?[.236,.285,-.253]:[.22,.304,-.253],k?[.278,.321,-.253]:[.236,.285,-.253],.004,mint);
+      }
     }else if(active){
       // The folio slides onto the blotter and opens out from the binding.
-      const w=.125*Math.min(1,.1+t*1.6),z=-.288+.06*Math.min(1,t);
+      const {z,phase,turn}=page(room),w=.012+.113*ease(t/.83);
       for(const s of sides){
         const x=s*(w/2+.003);
         block(x,z,w,.168,.188,.005,'#7f3330');
@@ -226,7 +269,20 @@ const CivicInteriors=(()=>{
         }
       }
       block(0,z+.012,.006,.176,.206,.001,'#ab3a30');
+      if(t>1.6&&phase<1.82){
+        // Each strip bends progressively away from the spine. Put the
+        // printed lines directly on that arc so they turn with the leaf.
+        const point=(u,v,h=0)=>{
+          const angle=turn-.17*Math.sin(turn)*u;
+          return [.119*u*Math.cos(angle),.209+.119*u*Math.sin(angle)+h,z+v];
+        };
+        for(let i=0;i<=26;i++)bar(point(i/26,-.076),point(i/26,.076),.0025,paper,6);
+        for(let i=0;i<10;i++){
+          const v=-.048+i*.011;
+          bar(point(.15,v,.0027),point(i%4?.83:.62,v,.0027),.0008,'#68574b',6);
+        }
+      }
     }
   }
-  return {draw,dynamic,staff,clear};
+  return {draw,dynamic,staff,clear,contact};
 })();

@@ -10574,3 +10574,6 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 2 residential detail follow-up
 - Street review showed blank gable windows. Added projecting sills, painted frames, lintels and varied planters to low-rise side walls. Residential glazing now carries per-corner coordinates for view-dependent interiors and folded curtains, with the lamp strength decoded separately for Canvas and WebGL.
 - Existing home geometry contracts passed across 36 profiles, levels and LODs. Added a window corner regression for combined verification. Reviewed dist/retry32/second/{initial,guide,guidance,winter,night}.png offline in mobile Chromium. Side frames and planters now visible. The guide heading clears its close button. The rain scene remains dark away from street lights.
+
+### 26 December 2026 · Phase 4 interior staff
+- NDK and theatre mixing desks now have grounded cases, paired faders and timed hand targets. Ushers carry programmes and gesture. Library page turns and reception card scans follow wrist motion. Integrated through the venue room renderer. Hand contact and clearance await the combined visual pass.
