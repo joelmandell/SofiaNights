@@ -10603,3 +10603,8 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 4 walking map
 - Optional north-up map in Street guide. It uses projected streets, player roads and buildings, stop and landmark markers and the active route. The route snapshot returns a bounded copy through the edge of the instrument. No straight-line fallback through obstacles, sensor access or second simulation loop. The street index covers outer chunks when loaded.
 - Added snapshot cases to test-walk-directions.js. Combined mobile layout review pending.
+
+### 26 December 2026 · Beta 32 Android publication
+- [GitHub prerelease](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.32) from 93ffb32f8d1715d54e5eee69597b333841fc51c9. Android 3.28.0-beta.32 (86). [Run 52005368400](https://github.com/joelmandell/SofiaNights/actions/runs/52005368400) passed contracts, all six groups of visual checks, build and publish.
+- Downloaded the [published APK](https://github.com/joelmandell/SofiaNights/releases/download/v3.28.0-beta.32/SofiaNights-3.28.0-beta.32.apk). SHA-256 88cae6bfecd155e81b5f4da481d80e8cadffd29f8a5892cc3f628077d52ba37f matches published checksum. Source file and tag match. apksigner, verify-signing.py and verify-version.py passed. Browser checks by request. No Android performance or emulator claims. Desktop attachment in progress.
+- Subsequent changes including 37c0baf residents riding trams, dae59b8 junction control and 675531f optional walking map are outside this prerelease. Main remains at 7a05e0a.
