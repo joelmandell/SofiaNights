@@ -25,4 +25,21 @@ for(const kind of ['semi','van','sedan','hatch','taxi','police'])for(let lane=0;
  const line=g.entryStopLine(arm,next,body);
  assert(line<arm.len&&!hit(line),kind+' obstructs westbound trailer from lane '+lane);
 }
+// The other queue faces a vehicle turning off the northbound median.
+const median=find('258888366'),through=find('546579788');
+const turning=[];
+for(const kind of ['semi','van','sedan'])for(let lane=0;lane<median.lanes;lane++){
+ for(let i=-38;i<=80;i++){
+  const s=i/100;
+  const p=s<0?pose(median,kind,median.len+s,lane,null,link):
+   s<link.len?pose(link,kind,s,0,median,next):pose(next,kind,s-link.len,0,link,null);
+  turning.push([kind,p]);
+ }
+}
+for(const kind of ['semi','van','sedan','hatch','taxi','police'])for(let lane=0;lane<arm.lanes;lane++){
+ const line=g.entryStopLine(arm,through,VehicleGeometry.size(kind).l);
+ const p=pose(arm,kind,arm.len-line,lane,null,through);
+ for(const [k,q] of turning)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.015),
+   kind+' through queue obstructs '+k+' from the median');
+}
 `)(require('node:assert/strict'));

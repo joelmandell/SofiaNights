@@ -838,6 +838,12 @@ const Drivers = (() => {
     // after the southbound turn has passed its conditional staging point.
     // Keep the nose clear across all three approach lanes.
     if(e.sourceWayId==='672349357'&&next?.sourceWayId==='546579783')return body+.49;
+    // The northbound-to-westbound turn off the median also sweeps the
+    // through queue, even when the feeder was empty at the outer line.
+    if(e.sourceWayId==='672349357'&&next?.sourceWayId==='546579788')return body+.63;
+    // The returning trolleybus starts within the four-lane merge.
+    // Keep all queue noses behind its tail until it clears the signal.
+    if(e.sourceWayId==='280990331'&&next?.sourceWayId==='43699756')return body+.27;
     // The short Skobelev link can hold the full nose setback. The
     // usual half-link cap leaves a trailer in line 9's turning path.
     if(e.sourceWayId==='956532189'&&next?.sourceWayId==='34605333')return body+.045;
@@ -1030,7 +1036,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='672412385'&&next?.sourceWayId==='33851628')return body+.46;
     // Keep the side of trolleybus 9 and the nose of line 11 clear
     // of the Patriarch Evtimiy and Oborishte queues respectively.
-    if(e.sourceWayId==='672412404'||e.sourceWayId==='682251439')return body+.30;
+    // The line 7 return turns across the inner and outer lanes.
+    if(e.sourceWayId==='672412404')return body+.41;
+    if(e.sourceWayId==='682251439')return body+.30;
     // Leave room to keep going north if the tram blocks the left turn.
     if(vladayskaTurn(e,next))return body+.32;
     // The inside turn onto Nansen sweeps the following lane.
@@ -1338,7 +1346,10 @@ const Drivers = (() => {
     const dondukovMerge=e.sourceWayId==='672180402'&&link.sourceWayId==='546580466'&&link.b.x===54.9&&link.b.y===24.52;
     // These short two-way links leave no safe storage. Keep the queue
     // upstream until the turning vehicle has released the whole stub.
-    const shortFork=e.sourceWayId==='953080942'&&link.sourceWayId==='260618020'||
+    // The westbound 0.18-tile connector cannot hold even a hatchback
+    // outside the turning path from the south. Claim the merge upstream.
+    const shortFork=e.sourceWayId==='542482296'&&link.sourceWayId==='951266244'||
+      e.sourceWayId==='953080942'&&link.sourceWayId==='260618020'||
       e.sourceWayId==='667945906'&&link.sourceWayId==='1104923027';
     const feeder=(shortFork||dunavEntry(e,link)||dondukovMerge||((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
       (e.sourceWayId==='280465080'&&link.sourceWayId==='1340857571')))&&
@@ -2641,7 +2652,10 @@ const Drivers = (() => {
          t.y<node.y&&Math.hypot(t.x-node.x,t.y-node.y)<2.5)){
       movement={...movement,railExtension:1.15};
     }
-    const clearAt=remain+body+(northTurn ? .55 : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
+    // At Veslets the 0.23-tile link ends before the opposing trailer
+    // straightens. Retain the crossing through the following lane join.
+    const vesletsExit=actor.e?.sourceWayId==='1189693526'&&actor.next?.sourceWayId==='1228681005';
+    const clearAt=remain+body+(northTurn ? .55 : vesletsExit ? .22+actor.next.len : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
@@ -6209,6 +6223,12 @@ const Drivers = (() => {
           // A northbound semi can stop on the short signal link after
           // turning across the coach lane. Leave its trailer clear.
           if(node.x===7.84&&node.y===22.04&&dy<-.95)event.setback=.26;
+          // Both lanes from the short feeder turn across the southwest
+          // trolleybus queue. The outside trailer sweeps 0.35 past its nose.
+          if(node.x===53.85&&node.y===66.55&&dx<-.6&&dy>.7)event.setback=.38;
+          // Line 9 meets northbound traffic turning into Rakovski. The
+          // turning bodies sweep the approach before the normal stop line.
+          if(node.x===32.81&&node.y===61.88&&dy>.95)event.setback=.78;
           // Northbound Botev crosses the first rail before the signal.
           if(node.x===6.36&&node.y===40.72&&dy<-.98){
             event.botevEntry=true;
@@ -6261,6 +6281,10 @@ const Drivers = (() => {
     // Keep diagonal queues clear of northbound returns and line 94.
     for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dx<-.9)
       e.setback=Math.max(e.setback||0,.43);
+    // At the eastern boundary the trailer entering the westbound lanes
+    // sweeps across the eastbound trolleybus nose on red.
+    for(const e of events)if(e.sig&&e.node.x===95.23&&e.node.y===19.32&&e.dx>.95)
+      e.setback=Math.max(e.setback||0,.54);
     // Line 9 swings across the westbound queue on its right turn.
     for(const e of events)if(e.sig?.x===32.06&&e.sig.y===67.51&&e.dx<-.95)
       e.setback=Math.max(e.setback||0,.28);
@@ -7526,7 +7550,13 @@ const Drivers = (() => {
     return false;
   }
 
-  function terminalOverhang(kind){return kind==='semi'||kind==='van';}
+  function terminalOverhang(actor){
+    if(!actor?.e)return false;
+    // The short curved connector swings even a hatchback's rear into
+    // the trolleybus envelope. Keep protecting it after the edge change.
+    return actor.kind==='semi'||actor.kind==='van'||
+      terminalSignalTurn(actor.e,actor.next)||actor.e.sourceWayId==='1510873262'&&actor.e.sourceSegment===0;
+  }
   function updateBuses(dt,R) {
     for(const [b,r] of railGaps)if(clock>=r.until||b.retired||!vehicleIndex.has(b)||
       (b.distance||0)>=r.clearAt)railGaps.delete(b);
@@ -7704,14 +7734,13 @@ const Drivers = (() => {
       for(let eventIndex=0;eventIndex<junctionEvents.length;eventIndex++){
         const event=junctionEvents[eventIndex];
         const remain=(event.s-b.s)*b.dir,body=VehicleGeometry.size(b.kind).l;
-        // Vans and trailers turning at the terminal reach the ordinary
+        // Vehicles turning at the terminal reach the ordinary
         // waiting position. Keep the approaching coach outside its arc
         // until release, without reserving the junction any earlier.
         if(remain>=body+.27-1e-6&&remain<=body+.27+distance&&
            event.node.x===51.57&&event.node.y===69.13&&event.dx>0&&event.dy<0&&
-           (terminalOverhang(activeJunction(junctionId(event.node))?.actor.kind)||
-            nearbyVehicles(event.node.x,event.node.y,1.4,false).some(q=>terminalOverhang(q.kind)&&
-              q.actor.e?.b===event.node&&terminalSignalTurn(q.actor.e,q.actor.next)&&
+           (terminalOverhang(activeJunction(junctionId(event.node))?.actor)||
+            nearbyVehicles(event.node.x,event.node.y,1.4,false).some(q=>q.actor.e?.b===event.node&&terminalSignalTurn(q.actor.e,q.actor.next)&&
               phase(q.actor.next.b.signal,q.actor.next.dx,q.actor.next.dy,t+.15).green&&
               phase(q.actor.next.b.signal,q.actor.next.dx,q.actor.next.dy,t+2).green))){
           distance=Math.max(0,remain-body-.27);

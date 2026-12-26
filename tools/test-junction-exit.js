@@ -1516,7 +1516,7 @@ assert(trucks.every(c=>c.e===turn),'Nansen turn queue failed to clear');
 new Function('assert',prefix+code+`
 Drivers.update(.001,null);
 const g=Drivers.__roundTest(),routes=Drivers.__busRoutes();
-for(const [way,id,back,s] of [['672412404','9:shape:1ar9uic',true,48.8906],['682251439','11:shape:fvepa6',false,42.9032]]){
+for(const [way,id,back,s] of [['672412404','7:shape:1xxims1',true,31.1],['672412404','9:shape:1ar9uic',true,48.8906],['682251439','11:shape:fvepa6',false,42.9032]]){
  const e=g.edges.find(e=>e.sourceWayId===way);
  const route=routes.find(r=>r.id===id),r=back?route.returnPath:route;
  const poses=Array.from({length:101},(_,i)=>Drivers.placeBus({r,kind:'trolleybus',dir:1,bay:0,s:s-.5+i*.01}));

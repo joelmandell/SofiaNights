@@ -40,7 +40,10 @@ assert(!busSweep.some(([k,q])=>VehicleGeometry.vehicleFootprintsOverlap('trolley
 // then allow the same vehicle to acquire the fork before it moves.
 Drivers.__pauseAdmission();
 Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
-const up=find(953080942),stub=find(260618020),exit=find(953080550);
+for(const [up,stub,exit] of [
+ [find(953080942),find(260618020),find(953080550)],
+ [find(542482296),find(951266244),find(951266243)]
+]){
 assert(up.b===stub.a&&stub.b===exit.a);
 const R={nearPeds:()=>[],networkTrams:[]};
 for(const kind of types){
@@ -64,5 +67,37 @@ for(const kind of types){
   held=true;break;
  }
  assert(held,kind+' entered occupied stub');
+}
+}
+// The southwest queue must remain clear of both turning lanes.
+{
+ const e=find(1340857571),next=find(280465082,'reverse'),prev=find(280465080);
+ const r=Drivers.__busRoutes().find(r=>r.id==='1:shape:pun1sw');
+ const event=Drivers.__busJunctionEvents(r).find(q=>q.node===e.b);
+ const s=event.s-VehicleGeometry.size(r.kind).l-Math.max(.045,event.setback||0);
+ const coach=Drivers.placeBus({r,kind:r.kind,s,dir:1,bay:0});
+ for(const kind of types)for(let lane=0;lane<2;lane++)for(let i=-41;i<=100;i++){
+  const edge=i<0?e:next,before=i<0?prev:e;
+  const p=Drivers.place({kind,e:edge,next:i<0?next:null,prev:before,
+    prevOff:g.laneOffset(before,lane,kind).off,s:i<0?e.len+i/100:i/100,
+    lane,off:g.laneOffset(edge,lane,kind).off});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,r.kind,coach,.01),kind+' against line 1 in lane '+lane);
+ }
+}
+// A trailer crossing from the north must clear the line 2 queue at red.
+{
+ const e=find(993490740),next=find(542482296);
+ const r=Drivers.__busRoutes().find(r=>r.id==='2:shape:wvxt91');
+ const ev=Drivers.__busJunctionEvents(r).find(q=>q.node.x===next.a.x&&q.node.y===next.a.y);
+ const s=ev.s-VehicleGeometry.size(r.kind).l-Math.max(.045,ev.setback||0);
+ const coach=Drivers.placeBus({r,kind:r.kind,s,dir:1,bay:0});
+ assert(e.b===next.a&&ev.sig);
+ for(const kind of types)for(let i=-Math.floor(Math.min(1,e.len)*100);i<=100;i++){
+  const edge=i<0?e:next;
+  const p=Drivers.place({kind,e:edge,next:i<0?next:null,prev:i<0?null:e,
+    prevOff:g.laneOffset(e,0,kind).off,s:i<0?e.len+i/100:i/100,
+    lane:0,off:g.laneOffset(edge,0,kind).off});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,r.kind,coach,.01),kind+' against line 2 at '+i);
+ }
 }
 `)(require('node:assert/strict'));
