@@ -38,21 +38,26 @@ const OuterTraffic=(()=>{
       }
       return {edges,stops,length};
     }
-    function pose(route,s){
+    // Consecutive samples normally share a segment. Follow the hint in
+    // either direction for the heading probes, even around the loop seam.
+    function pose(route,s,i,out){
       const {edges,length}=route;
       s=(s+length)%length;
-      let lo=0,hi=edges.length-1;
-      while(lo<hi){
-        const m=(lo+hi+1)>>1;
-        if(edges[m].start>s)hi=m-1;else lo=m;
-      }
-      const e=edges[lo],next=edges[(lo+1)%edges.length],t=(s-e.start)/e.len;
-      return {x:e.lx+(next.lx-e.lx)*t,y:e.ly+(next.ly-e.ly)*t,major:e.major};
+      if(s<edges[i].start&&i===0)i=edges.length-1;
+      else if(s<edges[i].start&&i===edges.length-1&&s<edges[0].len)i=0;
+      while(i>0&&s<edges[i].start)i--;
+      while(i+1<edges.length&&s>=edges[i+1].start)i++;
+      const e=edges[i],next=edges[i+1]||edges[0],t=(s-e.start)/e.len;
+      out.x=e.lx+(next.lx-e.lx)*t;out.y=e.ly+(next.ly-e.ly)*t;
+      return i;
     }
-    function sample(route,s){
-      const p=pose(route,s),a=pose(route,s-.13),b=pose(route,s+.13);
-      p.ang=Math.atan2(b.y-a.y,b.x-a.x);
-      return p;
+    const tail={},nose={};
+    function sample(route,s,hint,p){
+      const i=pose(route,s,hint,p);
+      pose(route,s-.13,i,tail);pose(route,s+.13,i,nose);
+      p.ang=Math.atan2(nose.y-tail.y,nose.x-tail.x);
+      p.major=route.edges[i].major;
+      return i;
     }
     const key=(x,y)=>Math.floor(x/2)*4096+Math.floor(y/2);
     function remove(a){
@@ -67,9 +72,13 @@ const OuterTraffic=(()=>{
       if(!bucket){bucket=new Set();cells.set(k,bucket);}
       bucket.add(a);a.trafficCell=k;
     }
+    const future={},otherFuture={};
     function overlaps(actor,p,approach=false){
-      const k=key(p.x,p.y);
-      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      // The one-tile broad phase spans at most two 2-tile cells per
+      // axis. Preserve the same detailed checks and actor ordering.
+      const k=key(p.x-1,p.y-1);
+      let projected=false;
+      for(let i=0;i<=1;i++)for(let j=0;j<=1;j++){
         const bucket=cells.get(k+4096*i+j);
         if(!bucket)continue;
         for(const other of bucket){
@@ -84,9 +93,12 @@ const OuterTraffic=(()=>{
               const theirs=-ox*Math.cos(other.ang)-oy*Math.sin(other.ang);
               if(ahead>.08&&(theirs<.08||ahead>theirs+.03||
                   (Math.abs(ahead-theirs)<=.03&&actor.id>other.id))){
-                const future=sample(actor.route,actor.s+.32);
+                if(!projected){
+                  sample(actor.route,actor.s+.32,actor.edge,future);
+                  projected=true;
+                }
                 if(VehicleGeometry.vehicleFootprintsOverlap(actor.kind,future,other.kind,other,.025))return true;
-                const otherFuture=sample(other.route,other.s+.32);
+                sample(other.route,other.s+.32,other.edge,otherFuture);
                 if(VehicleGeometry.vehicleFootprintsOverlap(actor.kind,future,other.kind,otherFuture,.025))return true;
               }
             }
@@ -96,6 +108,7 @@ const OuterTraffic=(()=>{
       }
       return false;
     }
+    const p={};
     for(let i=0;i<routes.length;i++){
       const route=compile(routes[i]);
       const count=Math.max(1,Math.min(10,Math.floor(route.length/24)));
@@ -104,7 +117,8 @@ const OuterTraffic=(()=>{
         const car={id:'outer-car:'+i+':'+j,kind:['sedan','hatch','taxi','sedan'][n%4],
           col:n%4===2?'#e7b342':palette[(i+j)%palette.length],variant:n%24,
           route,s:route.length*(j+.5)/count,speed:0,distance:0};
-        const p=sample(route,car.s);
+        car.edge=sample(route,car.s,0,p);
+        car.firstSignal=0;
         if(overlaps(car,p)||!network.clearDisc(p.x,p.y,.075))continue;
         Object.assign(car,p);cars.push(car);add(car);
       }
@@ -132,9 +146,16 @@ const OuterTraffic=(()=>{
       for(const a of cars){
         const route=a.route;
         let limit=a.major?.52:.32,room=Infinity;
-        for(const stop of route.stops){
+        // Stops are sorted by chainage. Find the first upcoming one,
+        // then visit only the 1.5-tile decision window across the seam.
+        const stops=route.stops;
+        while(a.firstSignal<stops.length&&stops[a.firstSignal].s<a.s)a.firstSignal++;
+        for(let i=0;i<stops.length;i++){
+          const index=a.firstSignal+i;
+          const stop=stops[index<stops.length?index:index-stops.length];
           const d=(stop.s-a.s+route.length)%route.length;
-          if(d>1.5||d<.2)continue;
+          if(d>1.5)break;
+          if(d<.2)continue;
           const phase=Drivers.phase(stop.signal,stop.dx,stop.dy,time);
           const gap=d-.32;
           if(phase.red||(phase.amber&&gap>=a.speed*a.speed/.56))room=Math.min(room,Math.max(0,gap));
@@ -142,7 +163,7 @@ const OuterTraffic=(()=>{
         limit=Math.min(limit,Math.sqrt(.56*room));
         const speed=Math.max(a.speed-.32*dt,Math.min(limit,a.speed+.16*dt));
         const ds=Math.min(speed*dt,room);
-        const p=sample(route,a.s+ds);
+        const edge=sample(route,a.s+ds,a.edge,p);
         const reason=room<=.00001?'signal':crossingBlocked(a.kind,p.x,p.y)?'crossing':
           (Math.max(Math.abs(p.x-48),Math.abs(p.y-48))<50&&Drivers.seamTurnBlocked?.(a.kind,p)||
             overlaps(a,p,true))?'queue':null;
@@ -152,8 +173,10 @@ const OuterTraffic=(()=>{
         if(reason)continue;
         const moved=key(p.x,p.y)!==a.trafficCell;
         if(moved)remove(a);
+        if(a.s+ds>=route.length)a.firstSignal=0;
         a.s=(a.s+ds)%route.length;a.distance+=ds;
-        Object.assign(a,p);if(moved)add(a);
+        a.x=p.x;a.y=p.y;a.ang=p.ang;a.major=p.major;a.edge=edge;
+        if(moved)add(a);
       }
     }
     // Look up only the indexed cells at a central-road turn, never
