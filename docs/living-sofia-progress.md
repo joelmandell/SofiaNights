@@ -10450,3 +10450,7 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 ### 26 December 2026 — bus stop-line clearance after f3d0314
 - Set back cars on approaches crossed by 204 and returning trolleybus 9. New test-coach-approach-storage.js passed with six car types and three bay positions. Seed 8099, 480 s at 20 Hz (dist/q535/coach) recorded 84 car–car, 62 car–bus and zero car–tram samples, zero off-road, two minute-long bus holds and 13 long rail holds. Phase 3 remains open.
 - Discarded separate upstream staging changes at Praga and route 6 because the same replay produced six long bus holds and 77 car–bus samples (dist/q535/stage8099). Combined verification pending.
+
+### 26 December 2026 — Sofia University platform after 6527575
+- Retain the northbound mapped lane through bay entry at stop 1509496719. test-university-platform.js reproduced the old van overlap and passed across seven services at three bay positions. Levski opposing turn, Oborishte left turn and short signal storage passed.
+- dist/q536/univ seed 8099 calendar 480 s at 20 Hz reduced car–bus overlap samples from 62 to 48 with 84 car–car samples, zero off-road, two minute-long bus holds and 13 long rail holds.

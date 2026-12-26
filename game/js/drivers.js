@@ -8304,8 +8304,11 @@ const Drivers = (() => {
         const px=x-uy*(LANE*.5+shift),py=y+ux*(LANE*.5+shift);
         if(near?.some(e=>StreetGeometry.distance(e,px,py)<clear))continue;
         if(!VehicleGeometry.roadClear('bus',px,py,Math.atan2(uy,ux)))continue;
-        // Approach the passenger door at the normal bay offset.
-        if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45))continue;
+        // At Sofia University the northbound platform is outside the
+        // through lane. Dropping the mapped offset before the bay opens
+        // steers the trolleybus into opposing traffic before boarding.
+        if(path.stops?.some(stop=>Math.abs(stop.s-path.cum[i])<.45&&
+          !(stop.nodeId===1509496719&&uy<-.96)))continue;
         offsets[i]=Math.max(offsets[i],shift);
       }
       // Route 79 turns between two queues. A rotating lateral offset
