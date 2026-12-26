@@ -3442,14 +3442,18 @@ const Drivers = (() => {
   // A short receiving edge, a sharp intersection or a sudden offset
   // change can leave too little room for a miter. On Stamboliyski
   // the offset lines meet .267 tiles along a .036 tile link.
+  // These shared-track approaches have been swept as complete
+  // connectors. Other junctions keep their existing stop-line fits
+  // until the new footprint also clears approaching lanes and rails.
+  const sweptTurnApproaches=new Set([
+    '1198097538','157725692','541620980','1041898722','936872652','936872672',
+    '546579788','258888366','1289683093','258888784','1189693525','215631370',
+    '951274609','17364799','451618682'
+  ]);
   const shortTurnFits=new WeakMap();
   function shortTurn(a,b,ao,bo,kind){
     if(!a||!b||a.custom||b.custom||!Number.isFinite(ao)||!Number.isFinite(bo)||
-       // The Dondukov taper and the two widening forks interpolate
-       // across more than one edge. Preserve their dedicated geometry.
-       a.sourceWayId==='951273141'&&b.sourceWayId==='404864480'||
-       a.sourceWayId==='255117119'||b.sourceWayId==='255117119'||
-       a.sourceWayId==='96399109'||b.sourceWayId==='96399109')return null;
+       a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId))return null;
     let cache=shortTurnFits.get(a);
     if(!cache)shortTurnFits.set(a,cache=new Map());
     const key=[b.uid,ao,bo,kind].join(':');
@@ -3470,9 +3474,6 @@ const Drivers = (() => {
   }
   function needsShortTurn(a,b,ao,bo,kind){
     if(a.twin===b)return a.len<.30||Math.abs(ao-bo)>.04;
-    // Through traffic on Dondukov shares a green with the turning
-    // queue. Stay square to its stop line until the cab clears it.
-    if(a.sourceWayId==='672141058'&&b.sourceWayId==='671934347')return false;
     const j=laneJoin(a,ao,b,bo),entry=turnBlend(a,kind),exit=turnBlend(b,kind);
     const dot=a.dx*b.dx+a.dy*b.dy;
     // At halfway the smoothstep derivative peaks at 1.5. The
@@ -3980,6 +3981,25 @@ const Drivers = (() => {
     return hashUnit(seed+1709)<.35?'patient':'normal';
   }
   const queueDelay=new Map();
+  // Match the existing stop-distance controller (tiles and seconds).
+  // After reaction, both cars can brake at the same rate. The static
+  // bumper reserve is already excluded from gap. A blocked leader's
+  // measured speed can be zero while its controller still asks to move.
+  const FOLLOW_BRAKE=.9,FOLLOW_REACTION=.25;
+  function followingLimit(gap,speed){
+    const margin=FOLLOW_BRAKE*FOLLOW_REACTION;
+    return Math.sqrt(margin*margin+speed*speed+2*FOLLOW_BRAKE*Math.max(0,gap))-margin;
+  }
+  function roadSpeed(e,cruise){
+    // Bundled ways generally lack posted speeds. A missing, symbolic or
+    // ambiguous value leaves the simulated cruise limit in charge.
+    const raw=e.road?.maxspeed;
+    if(raw==null)return cruise;
+    const m=/^(\d+(?:\.\d+)?)\s*(mph|km\/h)?$/i.exec(String(raw).trim());
+    if(!m||!(+m[1]>0))return cruise;
+    const kmh=+m[1]*(m[2]?.toLowerCase()==='mph'?1.609344:1);
+    return Math.min(cruise,kmh/(3.6*WorldScale.metresPerTile));
+  }
   function snapshotQueues(byEdge){
     queueDelay.clear();
     for(const [edge,cars] of byEdge){
@@ -5170,13 +5190,17 @@ const Drivers = (() => {
       requestWaitingBusGaps(R,t);
       const byEdge=new Map();
       for(const c of fleet){
+        // Preserve the last completed substep through the leader-first
+        // pass. An earlier update must not change a follower's reaction.
+        c.leadSpeed=measuredSpeed(c);
         if(!byEdge.has(c.e))byEdge.set(c.e,[]);
         byEdge.get(c.e).push(c);
       }
       snapshotQueues(byEdge);
       // Reorder only competing approach slots. Keep followers behind
       // their leader and leave all clearance checks to the normal pass.
-      const groups=[...byEdge.values()].map(list=>[...list].sort((a,b)=>b.s-a.s));
+      const groups=[...byEdge.values()].map(list=>list.sort((a,b)=>b.s-a.s||
+        (a.id<b.id?-1:a.id>b.id?1:0)));
       const arrivals=new Map();
       for(let i=0;i<groups.length;i++){
         const c=groups[i][0],e=c.e,node=e.b;
@@ -5356,11 +5380,14 @@ const Drivers = (() => {
           pragaExit(c.next)&&(stopLine+PRAGA_CLEAR)/c.v+.35>
             (.5-signalProgress(e.b.signal,e.dx,e.dy,t))*SIGNAL_CYCLE);
         let room=Math.min(crossoverRoom(c,remain,body,byEdge),coachTurnRoom(c,remain,body,t,step));
+        let follow=Infinity;
         c.waitReason=null;
         for(const q of byEdge.get(e)||[]){
           if(q===c||(!sharesStrip(c.kind,c.lane,c.off,q)&&
              !(c.change&&sharesStrip(c.kind,c.change.lane,c.change.off,q)))||q.s<c.s||(q.s===c.s&&q.id>c.id)||q.parking?.phase==='parked')continue;
-          room=Math.min(room,Math.max(0,q.s-c.s-gapFor(c.kind,q.kind)));
+          const gap=Math.max(0,q.s-c.s-gapFor(c.kind,q.kind));
+          room=Math.min(room,gap);
+          follow=Math.min(follow,followingLimit(gap,q.leadSpeed));
           // Leave room for the returning vehicle before its centre
           // changes edges. bendGap keeps the same limit after the turn.
           if(q.next&&q.next===e.twin)
@@ -5370,7 +5397,9 @@ const Drivers = (() => {
           const l=laneOffset(c.next,c.lane,c.kind);
           for(const q of byEdge.get(c.next)||[]){
             if(q===c||!sharesStrip(c.kind,l.idx,l.off,q)||q.parking?.phase==='parked')continue;
-            room=Math.min(room,Math.max(0,remain+q.s-bendGap(c,q)));
+            const gap=Math.max(0,remain+q.s-bendGap(c,q));
+            room=Math.min(room,gap);
+            follow=Math.min(follow,followingLimit(gap,q.leadSpeed));
           }
           // A leader can enter the exit of a short fork while its rear
           // is still on the approach. Project the rotated rear onto our
@@ -5400,7 +5429,9 @@ const Drivers = (() => {
             lane=laneOffset(after,lane.idx,c.kind);
             for(const q of byEdge.get(after)||[]){
               if(q===c||!sharesStrip(c.kind,lane.idx,lane.off,q)||q.parking?.phase==='parked')continue;
-              room=Math.min(room,Math.max(0,along+q.s-gapFor(c.kind,q.kind)));
+              const gap=Math.max(0,along+q.s-gapFor(c.kind,q.kind));
+              room=Math.min(room,gap);
+              follow=Math.min(follow,followingLimit(gap,q.leadSpeed));
             }
             along+=after.len;link=after;
           }
@@ -5617,10 +5648,12 @@ const Drivers = (() => {
         const miniLimit=e.round&&e.len<.30 ? .18 :
           c.next?.round&&c.next.len<.30 ? Math.sqrt(.18*.18+Math.max(0,remain-.22)*1.8) : Infinity;
         const turnLimit=shortTurnLimit(c,remain);
-        const target=Math.min(c.parking?.phase==='entering'?.34:c.v,miniLimit,turnLimit,Math.sqrt(Math.max(0,room)*1.8));
+        const cruise=roadSpeed(e,c.v),nextSpeed=c.next?roadSpeed(c.next,c.v):c.v;
+        const limit=Math.min(cruise,Math.sqrt(nextSpeed*nextSpeed+2*FOLLOW_BRAKE*remain));
+        const target=Math.min(c.parking?.phase==='entering'?.34:Infinity,limit,miniLimit,turnLimit,follow,Math.sqrt(Math.max(0,room)*1.8));
         c.braking=target+1e-4<(c.speed||0);
         c.speed+=(target-(c.speed||0))*Math.min(1,step*(target<c.speed?8:3));
-        c.speed=Math.min(c.speed,turnLimit);
+        c.speed=Math.min(c.speed,turnLimit,cruise);
         let advance=Math.max(0,Math.min(room,c.speed*step));
         // The car stop line can sit inside a reserved coach taper.
         if(advance>0&&railTurns.size&&!pose.underground){
