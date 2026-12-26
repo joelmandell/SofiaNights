@@ -36,6 +36,7 @@ const watchBuses=new Set(options.filter(arg=>arg.startsWith('--watch-bus=')).map
 if(watchBuses.size>20)throw Error('At most 20 buses for --watch-bus');
 const allWaits=options.includes('--all-waits');
 // Preserve the full-fleet stress baseline alongside production dispatch.
+const rushHour=options.includes('--rush-hour');
 const timed=options.includes('--calendar');
 // Sample more frequently for short-lived collision investigations without
 // changing the legacy once-per-second comparison or the simulation dt.
@@ -65,7 +66,7 @@ function cellsFor(flag){
  return cells;
 }
 const watchCells=cellsFor('--watch-cell'),traceCells=cellsFor('--trace-cell');
-const contacts=options.filter(arg=>arg!=='--dense-city'&&!arg.startsWith('--dense-window=')&&!arg.startsWith('--watch-bus=')&&!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
+const contacts=options.filter(arg=>arg!=='--dense-city'&&arg!=='--rush-hour'&&!arg.startsWith('--dense-window=')&&!arg.startsWith('--watch-bus=')&&!arg.startsWith('--watch-car=')&&arg!=='--all-waits'&&arg!=='--calendar'&&arg!=='--summary'&&!arg.startsWith('--sample-steps=')&&!arg.startsWith('--watch-cell=')&&!arg.startsWith('--trace-cell='));
 const calendar=timed?['transit-calendar-data','transit-calendar'].map(n=>
  require('node:fs').readFileSync(require('node:path').join(__dirname,'../game/js/'+n+'.js'),'utf8')).join('\n'):'';
 const trace=contacts[0]?.match(/^--contacts=(car-car|car-bus|car-tram|bus-bus|bus-tram|tram-tram|all)$/)?.[1];
@@ -74,7 +75,10 @@ if(traceCells.length&&!trace)throw Error('--trace-cell requires --contacts');
 const run=new Function('seconds','trace','allWaits','sampleSteps','watchCells','traceCells','watchCars','watchBuses','denseWindow',prefix+calendar+'\n'+fixture+'\n'+seeded+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 ${denseCity?'densePhase1City(g);':''}
-const city={fixture:'${denseCity?"dense":"starter"}',buildings:g.buildings.length,types:new Set(g.buildings.map(b=>b.type)).size};
+// Use the normal weekday 17:00 service and demand bands. The fixture
+// sets only the starting city time and never changes production limits.
+${rushHour?'g.t=(17/24-.665)*420;':''}
+const city={rushHour:${rushHour},fixture:'${denseCity?"dense":"starter"}',buildings:g.buildings.length,types:new Set(g.buildings.map(b=>b.type)).size};
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 if(typeof TransitCalendar!=='undefined')TransitCalendar.sync(g);
 Trams.fit(0,GRID);

@@ -10712,3 +10712,7 @@ Issue [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back with
 
 - [Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) read back with 105 checked and 21 open. Twenty of the 41 items at restart are checked. See the [handoff](../HANDOFF27.md#traffic) and [evidence](phase-3-results.md#third-checkpoint-on-main--berths-following-and-shared-residency).
 - `a475762` shares stop berths, `9b0648e` corrects following speed and the Dondukov regression in [the failed manual APK job](https://github.com/joelmandell/SofiaNights/actions/runs/52019624979), and `f48d01c` shares actor residency and loading limits. Save, network identity and read-only feed fallback checks passed. Junction throughput and an integrated boarding regression are under investigation. No release produced.
+
+### 27 December 2026 · Phase 3 through c1a36f7
+
+[Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) has 107 checks and 19 outstanding items. `1014ee5` and `eca39e1` cover pedestrian intent, crossing occupancy and pose consistency through four view captures. `7f47564`, `704ab5e`, `a2125fb` and `c1a36f7` address measured turns, stop lines and trailer sweeps. The [handoff](../HANDOFF27.md#traffic) records commands. Longer runs still show rail overlaps and reduced road throughput. Phase 3 remains in development.

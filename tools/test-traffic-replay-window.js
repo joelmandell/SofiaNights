@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {spawnSync}=require('node:child_process');
 function replay(...args){
- const p=spawnSync(process.execPath,[path.join(__dirname,'replay-traffic.js'),'3','42','--calendar','--summary',...args],{encoding:'utf8'});
+ const p=spawnSync(process.execPath,[path.join(__dirname,'replay-traffic.js'),args.includes('--rush-hour')?'20':'3','42','--calendar','--summary',...args],{encoding:'utf8'});
  assert.equal(p.status,0,p.stderr);
  const lines=p.stdout.split('\n');
  const motion=lines.filter(s=>s.startsWith('MOTION ')).map(s=>JSON.parse(s.slice(7)));
@@ -17,12 +17,16 @@ for(const id of ['','-1','00','01','9007199254740992']){
  assert.throws(()=>replay('--watch-car='+id),/Use --watch-car=nonnegative-integer/);
 }
 const base=replay(),dense=replay('--dense-window=1,2','--watch-car=0');
-const city=replay('--dense-city');
+const city=replay('--dense-city'),rush=replay('--dense-city','--rush-hour');
+assert.equal(base.city.rushHour,false);
+assert.equal(rush.city.rushHour,true);
+assert(rush.cars.peak>100,'weekday peak fleet was not dispatched');
 assert.equal(base.city.fixture,'starter');
 assert.equal(city.city.fixture,'dense');
 assert.equal(city.city.buildings,80);
 assert(city.city.buildings>base.city.buildings);
 assert.equal(city.snapshots,base.snapshots);
+assert.equal(rush.snapshots,21);
 assert.equal(base.snapshots,4);
 assert(base.motion.every(m=>m.pairs===0));
 for(const kind of ['sedan','semi','bus','trolleybus','tram']){

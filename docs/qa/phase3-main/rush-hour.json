@@ -1,0 +1,227 @@
+{
+  "measurement": "Offline Node 22.23.1 under concurrent Linux CPU load. Simulation timings include diagnostics. No rendering, GPU or handset measurements. Counts are 50 ms samples, not unique collisions.",
+  "runs": {
+    "000e756": [
+      {
+        "seed": 42,
+        "calendar": true,
+        "seconds": 360,
+        "city": {
+          "rushHour": true,
+          "fixture": "dense",
+          "buildings": 80,
+          "types": 15
+        },
+        "snapshots": 7200,
+        "sampleSteps": 1,
+        "cars": {
+          "unique": 178,
+          "peak": 114,
+          "travelTiles": 16782.466836209223,
+          "stoppedSeconds": 11426.849999973963,
+          "parkedSeconds": 33.80000000000022,
+          "peakStoppedInLane": 6,
+          "peakLane": {
+            "edge": "osm:690979046:segment:0:reverse",
+            "lane": 0,
+            "time": 328.6
+          }
+        },
+        "physicalTotals": {
+          "tram-tram": 358,
+          "car-car": 84,
+          "car-bus": 62,
+          "car-tram": 315
+        },
+        "timingMs": {
+          "startup": 12521.273206999998,
+          "p50": 24.301415000052657,
+          "p95": 121.80008000000089,
+          "p99": 182.46932200000447,
+          "max": 328.51144000000204
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 201.55000000001158,
+        "waitingSeconds": {
+          "queue": 4045.600000005952,
+          "junction": 2561.4000000005526,
+          "signal": 4176.050000006427,
+          "tram": 666.049999999942,
+          "roundabout": 3.5499999999999954
+        },
+        "buses": {
+          "travelTiles": 5892.661790787917,
+          "heldOnRoad60s": 4
+        },
+        "railTravelTiles": 3534.632522106484
+      },
+      {
+        "seed": 42,
+        "calendar": true,
+        "seconds": 360,
+        "city": {
+          "rushHour": true,
+          "fixture": "starter",
+          "buildings": 12,
+          "types": 9
+        },
+        "snapshots": 7200,
+        "sampleSteps": 1,
+        "cars": {
+          "unique": 175,
+          "peak": 114,
+          "travelTiles": 16961.7513049559,
+          "stoppedSeconds": 11160.199999977844,
+          "parkedSeconds": 33.80000000000022,
+          "peakStoppedInLane": 6,
+          "peakLane": {
+            "edge": "osm:690979046:segment:0:reverse",
+            "lane": 0,
+            "time": 331.75
+          }
+        },
+        "physicalTotals": {
+          "tram-tram": 358,
+          "car-car": 106,
+          "car-bus": 52,
+          "car-tram": 248
+        },
+        "timingMs": {
+          "startup": 9580.282881000001,
+          "p50": 25.40339499997208,
+          "p95": 121.74457300000358,
+          "p99": 174.11293000000296,
+          "max": 306.3231940000005
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 201.55000000001158,
+        "waitingSeconds": {
+          "queue": 3782.6500000049955,
+          "junction": 2514.800000000383,
+          "signal": 4249.4000000066935,
+          "tram": 634.4999999999707,
+          "roundabout": 4.049999999999994
+        },
+        "buses": {
+          "travelTiles": 5994.269996690659,
+          "heldOnRoad60s": 0
+        },
+        "railTravelTiles": 3534.5416221064843
+      }
+    ],
+    "7f47564": [
+      {
+        "seed": 42,
+        "calendar": true,
+        "seconds": 360,
+        "city": {
+          "rushHour": true,
+          "fixture": "dense",
+          "buildings": 80,
+          "types": 15
+        },
+        "snapshots": 7200,
+        "sampleSteps": 1,
+        "cars": {
+          "unique": 167,
+          "peak": 114,
+          "travelTiles": 12152.354225753148,
+          "stoppedSeconds": 19527.84999985608,
+          "parkedSeconds": 18.55000000000013,
+          "peakStoppedInLane": 6,
+          "peakLane": {
+            "edge": "osm:442132580:segment:0:reverse",
+            "lane": 0,
+            "time": 333.05
+          }
+        },
+        "physicalTotals": {
+          "tram-tram": 358
+        },
+        "timingMs": {
+          "startup": 17697.432988,
+          "p50": 21.636219000036363,
+          "p95": 104.63436799999909,
+          "p99": 152.5482309999934,
+          "max": 312.49589299999934
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 341.5500000000434,
+        "waitingSeconds": {
+          "tram": 678.8999999999303,
+          "junction": 3642.4500000044854,
+          "signal": 5378.2500000108,
+          "queue": 9882.349999996439,
+          "roundabout": 1.1500000000000004
+        },
+        "buses": {
+          "travelTiles": 5101.5890642571185,
+          "heldOnRoad60s": 10
+        },
+        "railTravelTiles": 3413.1213376945275
+      },
+      {
+        "seed": 42,
+        "calendar": true,
+        "seconds": 360,
+        "city": {
+          "rushHour": true,
+          "fixture": "starter",
+          "buildings": 12,
+          "types": 9
+        },
+        "snapshots": 7200,
+        "sampleSteps": 1,
+        "cars": {
+          "unique": 163,
+          "peak": 114,
+          "travelTiles": 11801.696944523714,
+          "stoppedSeconds": 20145.449999847093,
+          "parkedSeconds": 18.55000000000013,
+          "peakStoppedInLane": 6,
+          "peakLane": {
+            "edge": "osm:442132580:segment:0:reverse",
+            "lane": 0,
+            "time": 334.70000000000005
+          }
+        },
+        "physicalTotals": {
+          "tram-tram": 358
+        },
+        "timingMs": {
+          "startup": 13282.409772,
+          "p50": 21.621435999986716,
+          "p95": 102.62064499998814,
+          "p99": 145.47607499999867,
+          "max": 253.37506500000018
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 341.5500000000434,
+        "waitingSeconds": {
+          "tram": 690.7499999999195,
+          "junction": 3715.5500000047514,
+          "signal": 5163.450000010019,
+          "queue": 10629.599999985565,
+          "roundabout": 1.0000000000000002
+        },
+        "buses": {
+          "travelTiles": 5068.014360149705,
+          "heldOnRoad60s": 12
+        },
+        "railTravelTiles": 3414.3636376945283
+      }
+    ]
+  }
+}
