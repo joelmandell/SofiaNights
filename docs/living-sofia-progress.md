@@ -10582,3 +10582,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 - Current or next platform appears in the walking HUD and screen-reader announcements while riding. Uses available localized labels. Unknown next stops remain unpredicted. The PA now follows street volume during both languages without restarting playback.
 - Added tram service consumption to the building and city resident views and the platform queue breakdown for the new manifest API. Language, mute and queue contracts queued for combined verification.
 - 480 s replay at 20 Hz after 6f1fafe showed no off-road samples or tram collisions. Seed 1 had 26 car/car and 18 car/coach overlap samples, 3 minute-long bus holds and 13 rail episodes. Seed 42 had 74 and 35 samples, 2 holds and 17 episodes. These are sample counts, not distinct crashes. First unresolved seed 1 conflict is the trolleybus 2 queue at 211.3 s.
+
+### 26 December 2026 · Phase 5 greenery
+- Stable evergreen plots, winter tree forks, flower and berry stages, close foliage and a bounded mesh cache. Seasonal shifts span seven turns. Canvas colour and snow sway together, with reduced motion support. Shared plot positions and occupancy unchanged.
+- Added tools/test-seasonal-canopy.js for deferred regression. Combined scene review pending.

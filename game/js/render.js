@@ -1490,9 +1490,19 @@ class Renderer {
 
   drawProp(p) {
     const c=this.ctx,z=this.z,sc=p.s||1;
-    const appearance={variant:SofiaEnvironment.seed(p.x,p.y),pitch:this.pitch,angle:0,prop:true,season:this.g?.season?.()??1};
+    const season=SofiaEnvironment.siteSeason(p.kind,p.x,p.y,this.g?.season?.()??1,this.g?.t);
+    const appearance={variant:SofiaEnvironment.seed(p.x,p.y),pitch:this.pitch,angle:0,prop:true,season};
     const sp=getSprite(p.kind,1,1,1,false,null,appearance);
     const center=this.worldToScreen(p.x+.5,p.y+.5,0),dy=HH*sp.pitch;
+    const sway=typeof SofiaWalk!=='undefined'&&SofiaWalk.pose.reducedMotion ? 0 :
+      SofiaEnvironment.canopySway(p.x+.5,p.y+.5,this.g?.environment,this.g?.vt||0);
+    if(sway){
+      // Anchor both colour and snow at the trunk. The projected shear is
+      // proportional to the distance above it, including on short shrubs.
+      c.save();
+      const shear=-sway*HW/64;
+      c.transform(1,0,shear,1,-shear*center.y,0);
+    }
     c.drawImage(sp.cv,center.x-sp.ax*z*sc,center.y-(sp.ay+dy)*z*sc,sp.w*z*sc,sp.h*z*sc);
     if(this.snow>.02){
       const sn=getSnowSprite(p.kind,1,1,1,appearance);
@@ -1500,6 +1510,7 @@ class Renderer {
       c.drawImage(sn.cv,center.x-sn.ax*z*sc,center.y-(sn.ay+dy)*z*sc,sn.w*z*sc,sn.h*z*sc);
       c.globalAlpha=1;
     }
+    if(sway)c.restore();
   }
 
   /* the tram only runs where the boulevard is actually paved */

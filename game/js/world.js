@@ -277,7 +277,9 @@ class Game {
       const k = this.idx(x, y);
       if (used.has(k) || isRoad(k) || this.blocked[k] || StreetGeometry.stationTile(x,y)) return;
       used.add(k);
-      const kind = h > .93 ? 'chestnut' : h > .52 ? 'tree' : 'bush';
+      // Include evergreens on the existing tree plots. The seed belongs to
+      // the site, so season changes never swap families or move a trunk.
+      const kind = h > .93 ? 'chestnut' : h > .82 ? 'pine' : h > .52 ? 'tree' : 'bush';
       this.props.push({ x, y, kind, s: .55 + h * .5, seed: h });
     };
     /* street trees: one every twenty-third street tile, on a free verge */

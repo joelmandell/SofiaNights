@@ -3185,8 +3185,8 @@ const Sofia3D = (() => {
       let arr = propGroups.get(ck);
       if (!arr) propGroups.set(ck, arr = []);
       arr.push(p);
-      const seasonal=p.kind==='tree'||p.kind==='chestnut'||p.kind==='bush';
-      const plantState=seasonal?(renderSeason+1)*0x9e3779b9:0;
+      const localSeason=SofiaEnvironment.siteSeason(p.kind,p.x,p.y,renderSeason,g.t);
+      const plantState=(localSeason+1)*0x9e3779b9;
       propSig.set(ck, Math.imul((propSig.get(ck) || 2166136261) ^ (p.x * 131 + p.y * 7 + typeId(p.kind)) ^ plantState, 16777619));
     }
     const blocked = (x, y) => x >= 0 && y >= 0 && x < N && y < N && blockTiles.has(x * 128 + y);
@@ -3776,11 +3776,11 @@ const Sofia3D = (() => {
   function parkAsset(kind,n,x,z,s=1){environmentMesh(SofiaEnvironment.street(kind,n,!!detail),x,z,s);}
   /* far away a tree is a trunk and a cone: a hundred triangles of foliage on
      a square that small is spent where nobody can see it */
-  function propMesh(p, cheap) {
+  function propMesh(p, cheap, localSeason) {
     const keep = out;
     out = [];
     const s = p.s || 1, x = p.x + .5, z = p.y + .5;
-    environmentMesh(SofiaEnvironment.vegetation(p.kind,SofiaEnvironment.seed(p.x,p.y),!cheap,renderSeason),x,z,s);
+    environmentMesh(SofiaEnvironment.vegetation(p.kind,SofiaEnvironment.seed(p.x,p.y),!cheap,localSeason),x,z,s);
     const v = out;
     out = keep;
     return v;
@@ -3790,11 +3790,11 @@ const Sofia3D = (() => {
     for (const p of props) {
       if (roadAt(p.x, p.y)) continue;
       if (blocked && blocked(p.x, p.y)) continue;
-      const seasonal=p.kind==='tree'||p.kind==='chestnut'||p.kind==='bush';
-      const key = p.x * 128 + p.y + (cheap ? 999999 : 0)+(seasonal?renderSeason*10000000:0);
+      const localSeason=SofiaEnvironment.siteSeason(p.kind,p.x,p.y,renderSeason,game.t);
+      const key = p.x * 128 + p.y + (cheap ? 999999 : 0)+localSeason*10000000;
       let ent = propCache.get(key);
       if (!ent || ent.kind !== p.kind || ent.s !== p.s) {
-        ent = { kind: p.kind, s: p.s, v: new Float32Array(propMesh(p, cheap)) };
+        ent = { kind: p.kind, s: p.s, v: new Float32Array(propMesh(p, cheap, localSeason)) };
         propCache.set(key, ent);
       }
       keys.push(key);

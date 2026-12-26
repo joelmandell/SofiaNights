@@ -1153,8 +1153,8 @@ const SPRITE_CACHE = new Map();
 const SPRITE_BUDGET = 58e6;
 let _spritePx = 0;
 
-/* White-capped copy of a sprite: snow on roofs, tree crowns and awnings.
-   Built once per sprite with source-atop so it follows the silhouette. */
+/* Snow on roofs, tree crowns and awnings. Project actual foliage normals
+   for trees. The legacy hand-painted assets retain a silhouette mask. */
 const SNOW_CACHE = new Map();
 const SNOW_BUDGET=10e6;let snowPx=0;
 
@@ -1166,16 +1166,31 @@ function getSnowSprite(artId, w, h, level, appearance) {
   const cv = document.createElement('canvas');
   cv.width = base.cv.width; cv.height = base.cv.height;
   const ctx = cv.getContext('2d');
-  ctx.drawImage(base.cv, 0, 0);
   const S = base.cv.width / base.w;
-  ctx.globalCompositeOperation = 'source-atop';
-  const g = ctx.createLinearGradient(0, 0, 0, Math.max(1, base.ay * S * 1.15));
-  g.addColorStop(0, 'rgba(252,254,255,.98)');
-  g.addColorStop(.55, 'rgba(248,252,255,.92)');
-  g.addColorStop(.85, 'rgba(240,248,255,.5)');
-  g.addColorStop(1, 'rgba(240,248,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, cv.width, cv.height);
+  const art=BUILDINGS[artId]?.art||artId;
+  const plant=SofiaEnvironment.vegetation(art,appearance?.variant,true,appearance?.season);
+  if(plant){
+    const scale=appearance?.prop?1:SofiaEnvironment.decoration(art,appearance?.variant,true,appearance?.season).scale;
+    const model=SofiaEnvironment.mesh(plant),vertices=new Float32Array(model.vertices);
+    for(let i=0;i<vertices.length;i+=10){
+      for(let j=0;j<3;j++)vertices[i+j]*=scale;
+      const up=Math.min(1,Math.max(0,(vertices[i+4]-.20)/.73));
+      const cover=up*up*(3-2*up);
+      for(let j=6;j<9;j++)vertices[i+j]+=(.94+.03*(j-6)-vertices[i+j])*cover;
+    }
+    const projection=SofiaHomes.projected({...model,vertices},{halfWidth:HW,halfHeight:HH*base.pitch,heightScale:64});
+    SofiaHomes.paint(ctx,projection,S,base.ax*S,base.ay*S);
+  }else{
+    ctx.drawImage(base.cv, 0, 0);
+    ctx.globalCompositeOperation = 'source-atop';
+    const g = ctx.createLinearGradient(0, 0, 0, Math.max(1, base.ay * S * 1.15));
+    g.addColorStop(0, 'rgba(252,254,255,.98)');
+    g.addColorStop(.55, 'rgba(248,252,255,.92)');
+    g.addColorStop(.85, 'rgba(240,248,255,.5)');
+    g.addColorStop(1, 'rgba(240,248,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  }
   s = { cv, w: base.w, h: base.h, ax: base.ax, ay: base.ay, px: base.px };
   SNOW_CACHE.set(key,s);snowPx+=s.px;
   while(snowPx>SNOW_BUDGET&&SNOW_CACHE.size>1){const k=SNOW_CACHE.keys().next().value;snowPx-=SNOW_CACHE.get(k).px;SNOW_CACHE.delete(k);}
