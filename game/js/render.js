@@ -2280,7 +2280,11 @@ class Renderer {
       const x=Number.isFinite(pending.x)?pending.x:null,y=Number.isFinite(pending.y)?pending.y:null;
       const dynamicBlocked=x!==null&&y!==null&&this.citizenPoseStaticSafe(x,y)&&
         (this.citizenPoseVehicleBlocked(x,y)||this.citizenPoseCrowdBlocked(p,x,y));
-      const pose=x!==null&&y!==null&&!dynamicBlocked?this.findCitizenPoseForTarget(p,target,x,y):null;
+      // A first save while crossing can precede any safe surface capture.
+      // Search near the assigned entrance or spawn, using the same clearance,
+      // crowd and route checks as a known pose. Keep dynamic blockers pending.
+      const fallback=x===null||y===null?(target?this.doorOf(target):p):null;
+      const pose=dynamicBlocked?null:this.findCitizenPoseForTarget(p,target,x??fallback.x,y??fallback.y);
       if(!pose){
         pending.retryAt=now+1;pending.citizenRevision=this.g.citizenRevision;pending.roadRevision=this.g.roadRevision;
         continue;

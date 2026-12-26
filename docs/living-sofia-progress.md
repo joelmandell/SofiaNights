@@ -10613,3 +10613,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 - Added offline pneumatic doors, latch and stop-request effects synchronized to the actual rider. In-cabin motors now sound centred. Estimated wall filtering uses up to two distinct inset occupied plots in the central area, excluding open sites. This is an acoustic approximation, not measured Sofia levels. Outer buildings are not in the wall filter.
 - Shared temperature and precipitation drive individual wardrobe, scarf and umbrella changes across render paths. Stable seasonal mapping pairs 24 summer and 12 winter looks. The smaller winter set still limits facial, hair and age continuity. Seated passengers keep their outfits until the ride ends.
 - Added street audio and pedestrian weather cases to the combined pass. No device performance claim.
+
+### 26 December 2026 · Phase 6 building identities and saved routines
+- Added durable building IDs and a bounded resident address index. Validate and assemble the replacement city before applying it. Preserve raw migration input at sofianights.save.v1.pre-citizens-v1. Suppress autosave after an unreadable city or failed backup. Keep unresolved buildings and record their IDs.
+- Old resident goals follow moved buildings. Restore waiting travellers on a checked surface without claiming a stale seat. Unknown resident extensions survive saving. Agent reported test-citizen-save-upgrade.js, test-save.js and test-citizen-persistence-trial.js passed, with 3,061 extra bytes for the 80-building fixture.

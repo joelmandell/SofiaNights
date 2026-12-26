@@ -4,6 +4,32 @@
    ============================================================ */
 
 const SAVE_KEY = 'sofianights.save.v1';
+const CITIZEN_BACKUP_KEY = SAVE_KEY+'.pre-citizens-v1';
+// Occupancy uses signed Int32 entries and 0 means unoccupied. Leave room
+// for repairs and new construction even when a save has a corrupt high ID.
+const MAX_SAVED_BUILDING_ID = 0x7fffffff - GRID*GRID*2;
+function restoreBuildingIds(buildings, nextId) {
+  const valid=id=>Number.isInteger(id)&&id>0&&id<=MAX_SAVED_BUILDING_ID;
+  const used=new Set(),duplicates=new Set();
+  let next=valid(nextId)?nextId:1;
+  // Reserve every valid saved ID before repairing any earlier missing one.
+  const ids=buildings.map(b=>{
+    if(!valid(b.id))return null;
+    if(used.has(b.id)){duplicates.add(b.id);return null;}
+    used.add(b.id);
+    next=Math.max(next,b.id+1);
+    return b.id;
+  });
+  for(let i=0;i<ids.length;i++)if(ids[i]===null)ids[i]=next++;
+  return {ids,next,duplicates};
+}
+
+function preserveMigrationInput(key,raw){
+  try{
+    if(localStorage.getItem(key)==null)localStorage.setItem(key,raw);
+    return true;
+  }catch(e){console.warn('migration backup unavailable',e);return false;}
+}
 const TAX_SCALE = 2.2;
 const TURN_SEC = 20;          // game seconds that pass in one turn
 const RACE_TARGET = 700;     // prestige needed to win the race
@@ -88,6 +114,9 @@ class Game {
   constructor() { this.reset(); }
 
   reset() {
+    this._saveProtected=false;
+    this._pendingBackups=[];
+    this.unresolvedPlacementIds=[];
     this.roadRevision = (this.roadRevision || 0) + 1;
     this.citizenRevision=(this.citizenRevision||0)+1;this.citizenLocks=new Map();this._citizenLockSignature='';this.citizenLockRevision=(this.citizenLockRevision||0)+1;
     if(typeof Citizens!=='undefined')Citizens.resetTies(this);
@@ -566,11 +595,9 @@ class Game {
     }
   }
 
-  /* a save from before the real streets may have its city on the old cross.
-     Lift every building that now stands on a street, or on the water, and set
-     it on the nearest free plot; drop only what cannot be placed at all. */
+  /* A save from before the real streets may have its city on the old cross.
+     Retain the original building if there is no replacement plot. */
   migratePlacement() {
-    const keep = [];
     for (const b of this.buildings) {
       for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) {
         if (i >= 0 && j >= 0 && i < GRID && j < GRID && this.occ[this.idx(i, j)] === b.id) {
@@ -579,17 +606,13 @@ class Game {
       }
       if (this.spotFree(b.x, b.y, b.w, b.h, true)) {
         this.markOcc(b);
-        keep.push(b);
         continue;
       }
       const spot = this.findSpot(b.x, b.y, b.w, b.h, true);
-      if (!spot) continue;
-      b.x = spot.x;
-      b.y = spot.y;
+      if (spot) { b.x = spot.x; b.y = spot.y; }
+      else this.unresolvedPlacementIds.push(b.id);
       this.markOcc(b);
-      keep.push(b);
     }
-    this.buildings = keep;
     if (this.rival) this.rival.pruneRoads(this);
     this.props = this.props.filter(q => !this.road[this.idx(q.x, q.y)]);
     this.recomputeCoverage();
@@ -608,7 +631,10 @@ class Game {
         if(x>=0&&y>=0&&x<GRID&&y<GRID&&this.occ[this.idx(x,y)]===b.id)this.occ[this.idx(x,y)]=0;
       const anywhere=!this.unlocked(b.x,b.y);
       const q=this.findSpot(b.x,b.y,b.w,b.h,anywhere);
-      if(q&&Math.hypot(q.x-b.x,q.y-b.y)<=8){b.x=q.x;b.y=q.y;}
+      if(q&&Math.hypot(q.x-b.x,q.y-b.y)<=8){
+        b.x=q.x;b.y=q.y;
+        this.unresolvedPlacementIds=this.unresolvedPlacementIds.filter(id=>id!==b.id);
+      }else if(!this.unresolvedPlacementIds.includes(b.id))this.unresolvedPlacementIds.push(b.id);
       this.markOcc(b);
     }
     if(this.rival)this.rival.pruneRoads(this);
@@ -658,7 +684,10 @@ class Game {
     const can = this.canMoveTo(b, x, y);
     if (can !== true) return { ok: false, reason: can };
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
+    const address=typeof Citizens!=='undefined'?Citizens.key(b):null;
     b.x = x; b.y = y;
+    if(address)Citizens.retarget(this,new Map([[address,b]]));
+    this.unresolvedPlacementIds=this.unresolvedPlacementIds.filter(id=>id!==b.id);
     this.citizenRevision++;
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = b.id;
     this.removeProps(x, y, b.w, b.h);
@@ -673,6 +702,8 @@ class Game {
     this.res.coins += refund;
     for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) this.occ[this.idx(i, j)] = 0;
     this.buildings = this.buildings.filter(o => o.id !== b.id);
+    if(typeof Citizens!=='undefined')Citizens.retarget(this,new Map([[Citizens.key(b),null]]));
+    this.unresolvedPlacementIds=this.unresolvedPlacementIds.filter(id=>id!==b.id);
     this.citizenRevision++;
     if (d.cat === 'landmark') this.landmarksPlaced = Math.max(0, this.landmarksPlaced - 1);
     this.recomputeCoverage();
@@ -1217,8 +1248,13 @@ class Game {
 
   /* ---------------- persistence ---------------- */
   save() {
-    if (this.resetting) return;
+    if (this.resetting||this._saveProtected) return false;
     try {
+      // Quota/permission failures must not destroy the only copy of a city.
+      if(this._pendingBackups.length){
+        this._pendingBackups=this._pendingBackups.filter(({key,raw})=>!preserveMigrationInput(key,raw));
+        if(this._pendingBackups.length)return false;
+      }
       const data = {
         v: 2, res: this.res, pop: this.pop, level: this.level, xp: this.xp,
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
@@ -1235,33 +1271,58 @@ class Game {
         geoOn: this.geoOn, view3d: this.view3d, steps: this.steps,
         liveWeather: this.liveWeather, followSofiaWeather:this.followSofiaWeather,
         road: Array.from(this.road),
-        roadsVersion: 5,
+        roadsVersion: 5, buildingIdsVersion: 1, nextId: this.nextId,
         buildings: this.buildings.map(b => ({
-          type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
+          id: b.id, type: b.type, x: b.x, y: b.y, level: b.level, variant: b.variant,
           state: b.state, buildEnd: b.buildEnd, prodEnd: b.prodEnd, taxAcc: b.taxAcc, builtTurn: b.builtTurn
         })),
         materialGiftAt:this.materialGiftAt,homeDay:this.homeDay,
         savedAt: Date.now()
       };
-      if(typeof Citizens!=='undefined'){
-        const links=Citizens.saveTies(this);
-        if(links!==undefined)data.citizenTies=links;
-      }
-      if(this._citizenOpaqueSet)data.citizens=this._citizenOpaque;
-      else if(this.citizenRecords.length){const records=Citizens.decode({v:3,r:this.citizenRecords});if(records){data.citizens={v:3,r:records};this._citizenLastValid=data.citizens;}else if(this._citizenLastValid)data.citizens=this._citizenLastValid;}
-      else if(this._citizenLastValid)data.citizens=this._citizenLastValid;
+      if(typeof Citizens!=='undefined')Citizens.writeSave(this,data);
+      else Object.assign(data,this._unreadCitizenData);
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-    } catch (e) { console.warn('save failed', e); }
+      return true;
+    } catch (e) { console.warn('save failed', e); return false; }
   }
 
   load() {
-    let raw;
-    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return false; }
-    if (!raw) return false;
-    let data;
-    try { data = JSON.parse(raw); } catch (e) { return false; }
-    if (!data || (data.v !== 1 && data.v !== 2)) return false;
+    // A failed read or a newer schema must survive the next autosave.
+    // Build the replacement world separately, including occupancy and ties.
+    this._saveProtected=true;
     try {
+      const raw=localStorage.getItem(SAVE_KEY);
+      if(raw==null){this._saveProtected=false;return false;}
+      const data=JSON.parse(raw);
+      if(!data||(data.v!==1&&data.v!==2)||!Array.isArray(data.buildings)||
+          data.buildings.length>GRID*GRID||
+          (data.buildingIdsVersion!==undefined&&data.buildingIdsVersion!==1))return false;
+      for(const b of data.buildings){
+        const def=b&&Object.prototype.hasOwnProperty.call(BUILDINGS,b.type)&&BUILDINGS[b.type];
+        if(!def||def.tile||!Number.isInteger(b.x)||!Number.isInteger(b.y)||
+            b.x<0||b.y<0||b.x+def.size[0]>GRID||b.y+def.size[1]>GRID)return false;
+      }
+      const draft=Object.create(Game.prototype);
+      draft.roadRevision=this.roadRevision;
+      draft.citizenRevision=this.citizenRevision;
+      draft.citizenLockRevision=this.citizenLockRevision;
+      draft.restoreWorld(data);
+      const backup=key=>{
+        if(!preserveMigrationInput(key,raw))draft._pendingBackups.push({key,raw});
+      };
+      if((data.roadsVersion||0)<5)backup(SAVE_KEY+'.pre-road-v5');
+      if(data.buildingIdsVersion!==1||data.v===1||data.nextId!==draft.nextId||
+         data.citizens?.v===1||data.citizens?.v===2)backup(CITIZEN_BACKUP_KEY);
+      Object.assign(this,draft);
+      if(typeof Citizens!=='undefined')Citizens.adoptTies(this,draft);
+      return true;
+    } catch (e) {
+      console.warn('load failed', e);
+      return false;
+    }
+  }
+
+  restoreWorld(data) {
       this.reset();
       this.buildings = [];
       this.occ.fill(0);
@@ -1330,13 +1391,15 @@ class Game {
       this.view3d = data.view3d !== false;
       this.landmarksPlaced = 0;
       const legacy = data.v === 1;
-      // Preserve the original migration input independently of autosave.
-      if((data.roadsVersion||0)<5){try{if(!localStorage.getItem(SAVE_KEY+'.pre-road-v5'))localStorage.setItem(SAVE_KEY+'.pre-road-v5',raw);}catch(e){console.warn('migration backup unavailable',e);}}
-      for (const sb of (data.buildings || [])) {
+      // Rival buildings live in Rival.own, never in the player's Int32
+      // occupancy map. They cannot reserve IDs or satisfy resident addresses.
+      const identities=restoreBuildingIds(data.buildings,data.nextId);
+      this.nextId=identities.next;
+      for (const [i,sb] of data.buildings.entries()) {
         const d = BUILDINGS[sb.type];
         if (!d) continue;
         const b = {
-          id: this.nextId++, type: sb.type, x: sb.x, y: sb.y, w: d.size[0], h: d.size[1],
+          id: identities.ids[i], type: sb.type, x: sb.x, y: sb.y, w: d.size[0], h: d.size[1],
           level: sb.level || 1, variant: sb.variant || 0,
           builtTurn: sb.builtTurn ?? this.turn,
           buildEnd: legacy ? this.turn + 1 : (sb.buildEnd || 0),
@@ -1350,25 +1413,24 @@ class Game {
         this.buildings.push(b);
         if (d.cat === 'landmark') this.landmarksPlaced++;
       }
-      // Link addresses before any old-road repair relocates the buildings.
-      if(typeof Citizens!=='undefined'&&Object.prototype.hasOwnProperty.call(data,'citizenTies'))
-        Citizens.loadTies(this,data.citizenTies);
+      // Resolve old spatial references before street repairs change addresses.
+      if(typeof Citizens!=='undefined')Citizens.readSave(this,data,identities.duplicates);
+      else this._unreadCitizenData=Object.fromEntries(['citizens','citizenTies','citizenRefs']
+        .filter(k=>Object.prototype.hasOwnProperty.call(data,k)).map(k=>[k,data[k]]));
       if (data.rival) this.rival.load(data.rival, this);
       /* the old city stood on the old cross: put every building back on a
          free plot beside the real streets, and clear the trees that now
          stand in the road */
-      if(oldRoads)this.migratePlacement();
-      if((data.roadsVersion||0)<5)this.reconcileStreetPlacement();
-      if(Object.prototype.hasOwnProperty.call(data,'citizens')){const records=Citizens.decode(data.citizens);if(records){this.citizenRecords=records;this._citizenLastValid=data.citizens;}else{this._citizenOpaqueSet=true;this._citizenOpaque=data.citizens;}}
+      if((data.roadsVersion||0)<5){
+        const addresses=typeof Citizens!=='undefined'?new Map(this.buildings.map(b=>[Citizens.key(b),b])):null;
+        if(oldRoads)this.migratePlacement();
+        this.reconcileStreetPlacement();
+        if(addresses)Citizens.retarget(this,addresses);
+      }
       this.props=this.props.filter(q=>!this.road[this.idx(q.x,q.y)]);
       this.recomputeCoverage();
       this.updateHappiness();
       this.startPlot = this.tutorial < 2 ? this.findStartPlot() : null;
       this.roadRevision++;
-      return true;
-    } catch (e) {
-      console.warn('load failed', e);
-      return false;
-    }
   }
 }

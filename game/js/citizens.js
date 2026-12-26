@@ -1,6 +1,6 @@
 'use strict';
-/* Deterministic representative schedule. Time is the turn-owned Game.t;
-   building keys use persisted spatial fields because runtime ids are rebuilt. */
+/* Deterministic representative schedule. Time is the turn-owned Game.t.
+   Spatial keys invalidate paths after moves, persisted IDs identify buildings. */
 const Citizens = (()=>{
   const LIMIT=16,DAY_SECONDS=420,MAX_TRIP_SECONDS=Math.ceil(GRID*Math.SQRT2/.4+120),ACTIVITY_SAMPLE_LIMIT=512;
   const cache=new WeakMap();
@@ -214,16 +214,24 @@ const Citizens = (()=>{
   // Relationships are long-term preferences. They do not occupy a building,
   // claim a seat or bypass daily admission priority at a scarce destination.
   // Keep the building objects while playing (a move preserves the object).
-  // Convert to spatial keys only at the save boundary, before runtime IDs
-  // are rebuilt. A retired slot may keep a preference, never a reservation.
+  // A retired slot may keep a preference, never a reservation.
   const ties=new WeakMap();
   function resetTies(g){
     ties.delete(g);
     cache.delete(g);
+    visits.delete(g);
+    delete g._citizenRefsOpaque;
   }
-  function loadTies(g,raw){
+  function adoptTies(g,draft){
+    ties.delete(g);
+    cache.delete(g);
+    visits.delete(g);
+    if(ties.has(draft))ties.set(g,ties.get(draft));
+    if(!('_citizenRefsOpaque' in draft))delete g._citizenRefsOpaque;
+  }
+  function loadTies(g,raw,byKey=new Map(g.buildings.map(b=>[key(b),b]))){
     resetTies(g);
-    const byKey=new Map(g.buildings.map(b=>[key(b),b])),rows=[];
+    const rows=[];
     const valid=k=>k===null||typeof k==='string'&&k.length>0&&k.length<=120;
     const validRows=raw&&raw.v===1&&Object.keys(raw).every(k=>k==='v'||k==='r')&&
       Array.isArray(raw.r)&&raw.r.length<=LIMIT&&raw.r.every(row=>{
@@ -244,6 +252,90 @@ const Citizens = (()=>{
     const r=[];
     memo.rows.forEach(({home,primary},slot)=>r.push([slot,saved(home),saved(primary)]));
     return {v:1,r};
+  }
+
+  // Preserve v1 ties and v3 snapshots for older clients. This small index
+  // binds their spatial keys to the original buildings, even on a reused lot.
+  // Resolve only the three possible references per representative.
+  function readSave(g,data,duplicates){
+    const has=k=>Object.prototype.hasOwnProperty.call(data,k);
+    if(!has('citizenTies')&&!has('citizens')&&!has('citizenRefs'))return;
+    const byKey=new Map(g.buildings.map(b=>[key(b),b]));
+    const raw=data.citizenRefs,refs=new Map();
+    const known=raw&&raw.v===1&&Object.keys(raw).every(k=>k==='v'||k==='r')&&
+      Array.isArray(raw.r)&&raw.r.length<=3*LIMIT&&raw.r.every(row=>{
+        if(!Array.isArray(row)||row.length!==2)return false;
+        const [address,id]=row;
+        if(typeof address!=='string'||!address||address.length>120||refs.has(address)||
+           !Number.isInteger(id)||id<1||id>0x7fffffff)return false;
+        refs.set(address,id);
+        return true;
+      });
+    if(known&&data.buildingIdsVersion===1){
+      // Only trust unambiguous original IDs. Fresh repair IDs cannot prove
+      // ownership of an old address. Duplicate IDs use the legacy address.
+      const byId=new Map();
+      data.buildings.forEach((b,i)=>{
+        if(b.id===g.buildings[i].id&&!duplicates.has(b.id))byId.set(b.id,g.buildings[i]);
+      });
+      for(const [address,id] of refs){
+        if(duplicates.has(id))continue;
+        const b=byId.get(id);
+        byKey.set(address,b&&address.startsWith(b.type+':')?b:null);
+      }
+    }
+    if(has('citizenTies'))loadTies(g,data.citizenTies,byKey);
+    if(has('citizenRefs')&&!known)g._citizenRefsOpaque=raw;
+    if(!has('citizens'))return;
+    const records=decode(data.citizens);
+    if(!records){
+      g._citizenOpaqueSet=true;
+      g._citizenOpaque=data.citizens;
+      return;
+    }
+    g.citizenRecords=records;
+    for(const row of records)if(row[3]&&!byKey.has(row[3]))byKey.set(row[3],null);
+    retarget(g,byKey);
+    g._citizenLastValid={v:3,r:records.map(row=>row.slice())};
+  }
+
+  function retarget(g,changes){
+    // Update the fallback copy as well. A later invalid in-memory pose must
+    // not bring back a demolished destination or an old indoor reservation.
+    for(const records of [g.citizenRecords,g._citizenLastValid?.r]){
+      if(!Array.isArray(records))continue;
+      for(const row of records){
+        if(!Array.isArray(row)||!row[3]||!changes.has(row[3]))continue;
+        const b=changes.get(row[3]);
+        if(!b){row[3]=null;row[4]=2;}
+        else if(key(b)!==row[3]||b.state==='build'){row[3]=key(b);row[4]=0;}
+      }
+    }
+  }
+
+  function writeSave(g,data){
+    const links=saveTies(g);
+    if(links!==undefined)data.citizenTies=links;
+    if(g._citizenOpaqueSet)data.citizens=g._citizenOpaque;
+    else{
+      const records=g.citizenRecords.length&&decode({v:3,r:g.citizenRecords});
+      if(records)g._citizenLastValid={v:3,r:records};
+      if(g._citizenLastValid)data.citizens=g._citizenLastValid;
+    }
+    if('_citizenRefsOpaque' in g){data.citizenRefs=g._citizenRefsOpaque;return;}
+    const addresses=new Set();
+    if(!g._citizenOpaqueSet)for(const row of data.citizens?.r||[])if(row[3])addresses.add(row[3]);
+    if(!('opaque' in (ties.get(g)||{})))for(const [,home,primary] of links?.r||[]){
+      if(home)addresses.add(home);
+      if(primary)addresses.add(primary);
+    }
+    if(!addresses.size)return;
+    const r=[];
+    for(const b of g.buildings){
+      const address=key(b);
+      if(addresses.has(address)&&Number.isInteger(b.id))r.push([address,b.id]);
+    }
+    data.citizenRefs={v:1,r};
   }
   function relationships(g,slot){
     if(!Number.isInteger(slot)||slot<0||slot>=desiredCount(g.pop))return null;
@@ -438,13 +530,21 @@ const Citizens = (()=>{
     return out.sort((a,b)=>a[0]-b[0]);
   }
   function capture(g,p,safe){
-    if(g._citizenOpaqueSet||!Array.isArray(g.citizenRecords)||p.citizenSlot===undefined||p.boarding||p.gone)return;
-    const dormant=p.citizenLifecycle==='dormant',waiting=p.state==='routineWait';
+    if(g._citizenOpaqueSet||!Array.isArray(g.citizenRecords)||!Number.isInteger(p.citizenSlot)||
+       p.citizenSlot<0||p.citizenSlot>=LIMIT||p.boarding||p.gone||p.inTransit||p.stationTrip||p.citizenRestorePending)return;
+    const dormant=p.citizenLifecycle==='dormant';
+    // A stop wait still has a destination. Resume on foot at the last
+    // checked surface anchor, without restoring vehicle or queue ownership.
+    const stopWait=p.state==='routineWait'&&p.transitLeg==='waiting'&&p.transitPlan&&!p.transitPlan.cancelled;
+    const waiting=p.state==='routineWait'&&!stopWait;
     if(!dormant&&!p.routineActivity)return;
     if(!dormant&&!p.routinePhase)return;
     if(!dormant&&!waiting&&(!p.routineBuilding||!g.buildings.includes(p.routineBuilding)||p.routineBuilding.state==='build'))return;
-    if(!dormant&&!waiting&&p.state!=='walk'&&!(p.state==='inside'&&p.routineAtKey))return;
-    const previous=g.citizenRecords.find(r=>r[0]===p.citizenSlot),x=safe?Math.round(p.x*10000)/10000:previous?.[5]??null,y=safe?Math.round(p.y*10000)/10000:previous?.[6]??null;
+    if(!dormant&&!waiting&&!stopWait&&p.state!=='walk'&&!(p.state==='inside'&&p.routineAtKey))return;
+    safe=safe&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<GRID&&p.y>=0&&p.y<GRID;
+    const previous=g.citizenRecords.find(r=>r[0]===p.citizenSlot);
+    const x=safe?Math.min(GRID-.0001,Math.round(p.x*10000)/10000):previous?.[5]??null;
+    const y=safe?Math.min(GRID-.0001,Math.round(p.y*10000)/10000):previous?.[6]??null;
     const target=dormant||waiting?null:key(p.routineBuilding),state=dormant?3:waiting?2:p.state==='inside'?1:0,lifecycle=p.citizenLifecycle==='retiring'?'retiring':dormant?'dormant':'active';
     if(previous&&previous[1]===p.routineActivity&&previous[2]===p.routinePhase&&previous[3]===target&&previous[4]===state&&previous[5]===x&&previous[6]===y&&previous[7]===lifecycle)return;
     const row=[p.citizenSlot,p.routineActivity||'home',p.routinePhase||period(g.t,p.citizenSlot).key,target,state,x,y,lifecycle];
@@ -495,5 +595,5 @@ const Citizens = (()=>{
       }
     }
   }
-  return {resetTies,loadTies,saveTies,relationships,visitorTrip,nextVisit,role,activityProfile,buildingActivity,conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
+  return {resetTies,adoptTies,loadTies,saveTies,readSave,writeSave,retarget,relationships,visitorTrip,nextVisit,role,activityProfile,buildingActivity,conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
 })();
