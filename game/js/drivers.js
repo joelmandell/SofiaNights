@@ -5300,7 +5300,7 @@ const Drivers = (() => {
         // The rear cab swings back towards the queue on these bends.
         // Leave lateral clearance before the tram starts to straighten.
         const cabMargin=e.sourceWayId==='856362907' ? .15 : e.sourceWayId==='658247782' ? .10 : .06;
-        const beforeTrain=advance,trainSafe=tramClearance(c.kind,pose,advance,R,d=>place({...c,s:Math.min(e.len,c.s+d)}),cabMargin);
+        const beforeTrain=advance,trainSafe=tramClearance(c.kind,pose,advance,R,d=>place({...c,s:Math.min(e.len,c.s+d)}),cabMargin,e.sourceWayId==='672182803');
         if(trainSafe<advance){advance=trainSafe;c.waitReason='tram';c.braking=true;}
         const liveSafe=liveRoadClearance(c.kind,pose,advance,d=>place({...c,s:Math.min(e.len,c.s+d)}),c);
         if(liveSafe<advance){advance=liveSafe;c.waitReason='live-traffic';c.braking=true;}
@@ -7671,10 +7671,10 @@ const Drivers = (() => {
     return distance;
   }
 
-  function tramClearance(kind,current,distance,R,poseAt,margin=.06){
+  function tramClearance(kind,current,distance,R,poseAt,margin=.06,mariaBend=false){
     if(current.underground||!R?.networkTrams?.length||distance<=0)return distance;
     const B=VehicleGeometry.size(kind),T=VehicleGeometry.size('tram');
-    const reach=Math.hypot(B.l,B.w)+Math.hypot(T.l,T.w)+distance+margin+.02;
+    const reach=Math.hypot(B.l,B.w)+Math.hypot(T.l,T.w)+distance+(mariaBend ? .16 : margin)+.02;
     for(const tram of R.networkTrams){
       if(!Number.isFinite(tram.x)||!Number.isFinite(tram.y)||!Number.isFinite(tram.dx)||!Number.isFinite(tram.dy))continue;
       if((tram.x-current.x)**2+(tram.y-current.y)**2>reach*reach)continue;
@@ -7683,7 +7683,10 @@ const Drivers = (() => {
       for(let i=0;i<=n;i++){
         const travelled=distance*i/n,phase=liveSweepT0+(liveSweepT1-liveSweepT0)*(distance>1e-8?travelled/distance:0),pose=i===0?current:poseAt(travelled);
         const moving={x:from.x+(tp.x-from.x)*phase,y:from.y+(tp.y-from.y)*phase,ang:(from.ang??tp.ang)+delta*phase};
-        if(vehicleFootprintsOverlap(kind,pose,'tram',moving,margin))return Math.min(distance,Math.max(0,distance*(i-1)/n));
+        // The trailing cab of TM33 swings towards the truck after passing.
+        // Preserve ordinary spacing on the perpendicular TM22 crossing.
+        const pad=mariaBend&&tram.dy>.8 ? .16 : margin;
+        if(vehicleFootprintsOverlap(kind,pose,'tram',moving,pad))return Math.min(distance,Math.max(0,distance*(i-1)/n));
       }
     }
     return distance;

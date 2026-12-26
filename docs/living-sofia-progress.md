@@ -10504,3 +10504,6 @@ Chromium passed tools/test-desktop-arrows.py with actual forward and reverse dis
 ### 26 December 2026 — Frame-rate independent walking
 Integrated the moving steering target and exponential speed over each bounded interval. Manual response rate is 16/s, with 14/s for steps and release. Tests cover 30/60/120 Hz equivalent inputs, interrupted frames and curved paths. All 12 test-walk*.js and Chromium test-desktop-arrows.py passed. No hardware frame-rate claim.
 Traffic 9b4ab46 replay seed 1 recorded four bus holds, 13 rail episodes, 109 overlap samples and zero off-road samples. TM33 and a waiting semi on Maria Luiza account for 22 samples. Full [quality run](https://github.com/joelmandell/SofiaNights/actions/runs/51995022291) pending.
+
+### 26 December 2026 — Maria Luiza tram clearance
+Reproduced the trailer contact at 391.5 s in a focused fixture. A blanket margin removed TM33 contacts but prevented TM22 clearing the transverse exit within its regression window. Narrowed the pad to the southbound bend. Maria tram cab, transverse exit, tram cab sweep, bus rail lane and Simeon crossing now pass. Longer seed 1 replay in progress. Ivan Vazov still shows van contacts despite a clear static waiting pose.
