@@ -2468,11 +2468,14 @@ const Drivers = (() => {
     const seg=[{x:p.x,y:p.y},{x,y}],center={x:(p.x+x)/2,y:(p.y+y)/2},reach=Math.hypot(x-p.x,y-p.y)/2+1.5;
     const hits=(kind,pose)=>passengerSweepHits(seg,kind,pose);
     for(const q of nearbyVehicles(center.x,center.y,reach))if(q.actor!==ignore&&hits(q.kind,q.p))return false;
-    for(const q of R?.networkTrams||[])if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.dx)&&Number.isFinite(q.dy)&&hits('tram',{x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)}))return false;
+    for(const q of R?.networkTrams||[])if(!(ignore?.kind==='tram'&&q.source==='sim'&&q.id===ignore.id)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.dx)&&Number.isFinite(q.dy)&&hits('tram',{x:q.x,y:q.y,ang:Math.atan2(q.dy,q.dx)}))return false;
     return true;
   }
+  function passengerPose(bus){
+    return bus.kind==='tram'?Trams.passengerPose(bus):placeBus(bus);
+  }
   function passengerMovingOutward(p,x,y,bus){
-    const pose=placeBus(bus),dim=VehicleGeometry.size(bus.kind),c=Math.cos(pose.ang),s=Math.sin(pose.ang);
+    const pose=passengerPose(bus),dim=VehicleGeometry.size(bus.kind),c=Math.cos(pose.ang),s=Math.sin(pose.ang);
     const signed=(x,y)=>{const dx=x-pose.x,dy=y-pose.y,a=Math.abs(dx*c+dy*s)-dim.l,b=Math.abs(-dx*s+dy*c)-dim.w;return Math.hypot(Math.max(a,0),Math.max(b,0))+Math.min(Math.max(a,b),0);};
     const start=signed(p.x,p.y);
     if(start>=.10)return !passengerSweepHits([p,{x,y}],bus.kind,pose);
@@ -2487,6 +2490,7 @@ const Drivers = (() => {
       if(movement.segments.some(seg=>segmentDistance(seg,[q.p,q.p])<=movement.radius+r))return false;
     }
     for(const tram of R?.networkTrams||[]){
+      if(bus.kind==='tram'&&tram.source==='sim'&&tram.id===bus.id)continue;
       if(!Number.isFinite(tram.x)||!Number.isFinite(tram.y))continue;
       const size=VehicleGeometry.size('tram'),r=Math.hypot(size.l,size.w)+2*(LANE*.5+BAY);
       if(movement.segments.some(seg=>segmentDistance(seg,[tram,tram])<=movement.radius+r))return false;
@@ -6183,6 +6187,8 @@ const Drivers = (() => {
 
   // Measure door positions in the coach frame, including at angled stops.
   function busDoorLayout(bus){
+    // The tram fallback mesh has two portals at +/- .14 tiles.
+    if(bus?.kind==='tram')return [.21875,-.21875];
     if(!bus?.id||typeof SofiaVehicles==='undefined')return null;
     return SofiaVehicles.transitProfile(bus.kind,bus.id).doors;
   }
@@ -6241,7 +6247,7 @@ const Drivers = (() => {
     // Longest waiting first. Never reorder the simulation's pedestrian list.
     const waiting=R.peds.filter(q=>q.transitLeg==='waiting'&&q.transitPlan?.vehicleId===b.id)
       .sort((a,b)=>(b.transitWaitElapsed||0)-(a.transitWaitElapsed||0));
-    for(let pass=0;pass<2&&boarders.length<doorCount;pass++)for(const q of (pass===0?waiting:R.peds)){
+    for(let pass=0;pass<(b.kind==='tram'?1:2)&&boarders.length<doorCount;pass++)for(const q of (pass===0?waiting:R.peds)){
       if(boarders.length>=doorCount)break;
       if(q.boarding||q.gone||q.state==='dormant'||q.off>0)continue;
       const resident=q.citizenSlot!==undefined;
@@ -8886,6 +8892,6 @@ const Drivers = (() => {
       return { edges: n, oneWay, deadEnd, onRing, withExit };
     },
     get minGap() { return GAP; },
-    measuredSpeed, place, placeBus, citizenSeatAvailable, busDoorPoint, carOpacity, busOpacity
+    measuredSpeed, place, placeBus, citizenSeatAvailable, busDoorPoint, busDoors, passengerPose, carOpacity, busOpacity
   };
 })();

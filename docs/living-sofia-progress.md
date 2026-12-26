@@ -10590,3 +10590,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 4 local postcards
 - Street guide adds Take a postcard. Copy one composited frame without controls, toggle a street and Sofia date inscription, retake or dismiss. Local PNG download in supported browsers, preview only in Android WebView. No camera, location permission or upload.
 - tools/test-walk-postcard-visual.py queued for the combined browser review.
+
+### 26 December 2026 · Phase 6 tram journeys
+- 2132a2b added the platform/manifest interface. The central fleet now owns actual boarding, door timing, protected service continuity and alighting retries. Routes remain on the playable central board. Platform access and door positions are inferred.
+- tools/test-citizen-tram-journey.js and tools/test-citizen-bus-journey.js passed. A single resident walked, waited, boarded tram 6 at Pirotska, rode to Macedonia Square and reached a kiosk with the same ID. The trial also covers blocked alighting, live replacement deferral and capacity. Pending visual review and broader density checks.

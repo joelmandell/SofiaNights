@@ -266,6 +266,7 @@ const Trams = (() => {
 
   function fit(lo, hi) {
     if (lo === cityLo && hi === cityHi) return false;
+    if(fleet.some(passengerActivity))return false;
     cityLo = lo; cityHi = hi;
     routes.length = 0;
     for (const r of raw) {
@@ -401,7 +402,7 @@ const Trams = (() => {
       const wanted=TransitCalendar.allocate(fleet,live,()=> 'tram',tr=>tr.route.num,tr=>tr.slot);
       for(const tr of fleet){
         tr.finishing=!wanted.has(tr);
-        if(scheduleKey===null&&tr.finishing)tr.parked=true;
+        if(scheduleKey===null&&tr.finishing&&!passengerActivity(tr))tr.parked=true;
       }
       scheduleKey=key;
     }
@@ -470,6 +471,16 @@ const Trams = (() => {
         const span=(p.terminal<0?p.cum.at(-2):p.northEnd)-firstS;
         fleet.push({slot:0,id:`tram:sim:${r.id}:reverse`,vehicleId:`tram:sim:${r.id}:reverse`,routeId:r.id,runId:`${r.id}:reverse`,route:r,path:p,dir:-1,s:firstS+span*((r.phase+.15)%1),travelDistance:0,dwell:0,at:null,speed:SPEED});
       }
+    }
+    for(const tr of fleet){
+      Object.assign(tr,{kind:'tram',source:'sim',num:tr.route.num,
+        r:{id:tr.runId,stops:tr.path.stops},passengers:[],platformVisit:0});
+      Object.defineProperties(tr,{
+        v:{get:()=>tr.speed},
+        wait:{get:()=>tr.dwell},
+        doorOpen:{get:()=>tr.at?Math.min(1,tr.dwell/.35,(DWELL-tr.dwell)/.35):0},
+        stop:{get:()=>tr.at?tr.path.stops.indexOf(tr.at):-1}
+      });
     }
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
@@ -610,16 +621,54 @@ const Trams = (() => {
     return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: (bx - ax) / seg, dy: (by - ay) / seg };
   }
 
+  // The actual simulated car owns the manifest for both directions of
+  // its journey. Live observations and render snapshots never own people.
+  function passengerActivity(tr){
+    return !!tr.passengers?.length||tr.boarders?.some(p=>p.boarding&&p.boardingVehicle===tr);
+  }
+  function passengerServices(){
+    const covered=representedTrams(visibleObservations());
+    return fleet.filter(tr=>!tr.parked&&!covered(tr));
+  }
+  function passengerPose(tr,s=tr.s){
+    const p=pointAt(tr.path,s,tr.dir);
+    return {x:p.x,y:p.y,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir)};
+  }
+  function protectPassengers(rows){
+    if(!rows.length)return rows;
+    const occupied=fleet.filter(passengerActivity);
+    // The legacy adapter has only line IDs. Defer those same-line rows
+    // while a rider is aboard, just as a matched realtime row is deferred.
+    return occupied.length?rows.filter(v=>!occupied.some(tr=>v.replacementId===undefined?
+      String(v.num)===String(tr.route.num):tr.id===v.replacementId)):rows;
+  }
+  // Serve each stop once on the same simulation tick as the street crowd.
+  // Alighting retries while the tram is still at the berth. Never start a
+  // new boarding after the doors begin to close.
+  function servePassengers(services,renderer){
+    for(const tr of services){
+      if(!tr.at||tr.dwell<=0||tr.doorOpen<.95)continue;
+      if(tr.servedVisit!==tr.platformVisit){
+        tr.servedVisit=tr.platformVisit;
+        Drivers.busDoors(tr,passengerPose(tr),renderer);
+        tr.exitRetryAt=clock+.5;
+      }else if(tr.passengers.length&&clock>=tr.exitRetryAt){
+        renderer.networkBusDoors(tr,tr.at);
+        tr.exitRetryAt=clock+.5;
+      }
+    }
+  }
+
   function visibleObservations(){
-    if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return SofiaLive.list('tram');
-    return live?live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID):[];
+    if(typeof SofiaLive!=='undefined'&&SofiaLive.covered('tram'))return protectPassengers(SofiaLive.list('tram'));
+    return live?protectPassengers(live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID)):[];
   }
   function tramReplacement(row){
     if(!row.lineKnown||!Number.isFinite(row.bearing)||typeof VehicleGeometry==='undefined')return null;
     const ang=(row.bearing-90)*Math.PI/180;
     let match=null;
     for(const tr of fleet){
-      if(tr.parked||String(row.num)!==String(tr.route.num))continue;
+      if(tr.parked||passengerActivity(tr)||String(row.num)!==String(tr.route.num))continue;
       const p=pointAt(tr.path,tr.s,tr.dir);
       p.ang=Math.atan2(p.dy*tr.dir,p.dx*tr.dir);
       if(Math.cos(p.ang-ang)<.8||!VehicleGeometry.vehicleFootprintsOverlap('tram',p,'tram',{...row,ang}))continue;
@@ -636,7 +685,7 @@ const Trams = (() => {
       if(t.replacementId===undefined)lines.add(String(t.num));
       else if(t.replacementId!==null)ids.add(t.replacementId);
     }
-    return tr=>ids.has(tr.id)||lines.has(String(tr.route.num));
+    return tr=>!passengerActivity(tr)&&(ids.has(tr.id)||lines.has(String(tr.route.num)));
   }
   function serviceRepresented(tr) {
     return representedTrams(visibleObservations())(tr);
@@ -984,7 +1033,7 @@ const Trams = (() => {
     tr.sweepFrom={x:before.x,y:before.y,ang:Math.atan2(before.dy*dirBefore,before.dx*dirBefore)};
     if (tr.dwell > 0) {
       tr.dwell -= dt;
-      if (tr.dwell <= 0) { tr.dwell = 0; tr.at = null; }
+      if (tr.dwell <= 0) { tr.dwell = 0; tr.at = null; tr.boarders=null; }
       return;
     }
     // The fallback fleet is simulated and can yield to a pedestrian's
@@ -1039,7 +1088,7 @@ const Trams = (() => {
         tr.s = st.s;
         tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
         tr.dwell = DWELL;
-        tr.at = st;
+        tr.at = st;tr.platformVisit=(tr.platformVisit||0)+1;
         if(!serviceRepresented(tr))for (const listener of listeners.slice()) { if(!listener.active)continue; try { listener.fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
         return;
       }
@@ -1075,7 +1124,7 @@ const Trams = (() => {
       // Count consecutive standstill only. A partial advance can apply
       // the brake without stopping, and platform dwell is scheduled.
       if(dt>0)tr.blockedSeconds=tr.clearanceBlocked&&tr.s===s?(tr.blockedSeconds||0)+dt:0;
-      if(tr.finishing&&tr.dir!==dir){tr.parked=true;continue;}
+      if(tr.finishing&&tr.dir!==dir&&!passengerActivity(tr)){tr.parked=true;continue;}
       if(tr.s===s&&tr.dir===dir)continue;
       // Switch cabs at a reversal. Lamps follow travel while the body
       // keeps its orientation and the wheels roll back continuously.
@@ -1319,10 +1368,10 @@ const Trams = (() => {
     fit,
     update,
     list,
-    setLive,tramReplacement,
+    setLive,tramReplacement,passengerServices,passengerPose,servePassengers,turnback,dwellSeconds:DWELL,
     departureCounts(observations){
-      const real=observations.filter(v=>v.kind==='tram');
-      const rows=real.length?real:(live?.list||[]).filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID);
+      const real=protectPassengers(observations.filter(v=>v.kind==='tram'));
+      const rows=real.length?real:protectPassengers((live?.list||[]).filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID));
       const served=representedTrams(rows);
       let simulated=0;
       for(const tr of fleet)if(!tr.parked&&!served(tr))simulated++;
