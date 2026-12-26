@@ -56,7 +56,8 @@ const WalkCamera = (() => {
     let ride=null,rideEnd='',waiting=null;
     function boardable(){
       if(!active||room||ride||crossing||!terrainPass(x,y))return null;
-      return world.boardable?.(x,y)||null;
+      const car=world.boardable?.(x,y);
+      return car&&!car.terminal?car:null;
     }
     function board(id){
       if(waiting&&id===waiting.id){waiting=null;return true;}
@@ -67,6 +68,7 @@ const WalkCamera = (() => {
     }
     function startRide(car){
       waiting=null;
+      if(!car.stop||car.terminal)return false;
       if(car.outer&&world.ridePathClear&&!world.ridePathClear({x,y},car)){
         rideEnd='blocked';return false;
       }
@@ -78,8 +80,27 @@ const WalkCamera = (() => {
       if(raw!==null)offset=wrap(target-raw);
       return true;
     }
+    function alight(){
+      const q=world.exitPoint(ride,(a,b)=>terrainPass(a,b)&&pass(a,b));
+      if(!q){
+        if(!ride.warned)rideEnd='unsafe';
+        ride.warned=true;
+        return false;
+      }
+      x=q.x;y=q.y;ride=null;rideEnd='arrived';worldRevision=world.walkRouteRevision?.()??null;
+      resetController();move=pending=speed=bob=0;pitch=.05;
+      updateWalkRoute();
+      return true;
+    }
     function rideStep(dt){
       const car=world.rideVehicle(ride);
+      // The service may leave while its last landing is obstructed.
+      // Try the same door again as the vehicle clears. Never follow it
+      // to a depot, a retirement pose or an unrelated departure.
+      if(ride.terminal&&ride.stop&&car?.stop!==ride.stop){
+        if(!alight()){ride=null;rideEnd='blocked';recoveryFailed=true;resetController();}
+        return;
+      }
       if(!car||Math.hypot(car.x-ride.x,car.y-ride.y)>2||
          (ride.outer&&world.ridePathClear&&!world.ridePathClear(ride,car))){
         // A retired trip or obstructed track cannot supply a safe next
@@ -107,11 +128,7 @@ const WalkCamera = (() => {
       Object.assign(ride,car);
       if(!car.stop)ride.skip=null;
       if(!car.stop||(!car.terminal&&(!ride.requested||ride.skip===car.stop)))return;
-      const q=world.exitPoint(ride,(a,b)=>terrainPass(a,b)&&pass(a,b));
-      if(!q){if(!ride.warned)rideEnd='unsafe';ride.warned=true;return;}
-      x=q.x;y=q.y;ride=null;rideEnd='arrived';worldRevision=world.walkRouteRevision?.()??null;
-      resetController();move=pending=speed=bob=0;pitch=.05;
-      updateWalkRoute();
+      alight();
     }
 
     function leaveRoom(){

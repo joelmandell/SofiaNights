@@ -10658,3 +10658,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 4 walking controls
 - Secondary walking preferences now open in Options. Navigation and primary movement remain visible. At 390×844 the active route panel shrank from about 340 px to 159 px.
 - Agent checked EN/BG at 390×844, BG at 320×568 and 568×320, right-hand mode, 44 px controls, and route continuity when using Options/Back. See dist/portrait-hud/. Combined regressions deferred by request.
+
+### 26 December 2026 · Phase 4 through rides
+- Preserve seating through linked coach departures and tram cab changes. Show the next call across the turn. Skip unusable trips at boarding, and alight at the last usable surface stop when a service finishes. Live journeys still depend on observed stops and feed continuity.
+- tools/test-ride.js and tools/test-ride-returns.js passed in the agent’s focused review including N4, lines 5, 7 and 9 and TM28. Browser review of these changes pending.

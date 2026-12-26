@@ -9246,6 +9246,7 @@ const Drivers = (() => {
       return { edges: n, oneWay, deadEnd, onRing, withExit };
     },
     get minGap() { return GAP; },
+    canTurnCoach:path=>!!path?.returnPath&&!!coachTurn(path),
     seamTurnBlocked:(kind,p)=>turningCoaches.size>0&&inCoachTurn(null,kind,p), measuredSpeed, place, placeBus, citizenSeatAvailable, busDoorPoint, busDoors, passengerPose, carOpacity, busOpacity
   };
 })();
