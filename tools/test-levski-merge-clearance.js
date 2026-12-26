@@ -230,7 +230,7 @@ Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
 const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.id===id);
 const e=find('osm:524238720:segment:0:reverse'),link=e.b.out.find(q=>q.sourceWayId==='1510873262');
 const exit=link.b.out[0];
-for(const kind of ['van','semi']){
+for(const kind of ['police','van','semi']){
 const body=VehicleGeometry.size(kind).l,d=g.entryStopLine(e,link,body);
 const turning={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
  s:e.len-d,v:.6,speed:0,distance:0,stuck:0,junctions:new Set()};
@@ -240,7 +240,7 @@ const t=Array.from({length:64},(_,i)=>i*.25).find(t=>green(t)&&green(t+(d+link.l
 const scene={networkTrams:[],nearPeds:()=>[],g:{vt:t}};
 const enter=()=>Drivers.__shortRoom(turning,d,body,t,scene,Infinity,.05);
 const arm=find('osm:1510873265:segment:1:forward');
-for(const waiting of kind==='van'?['semi']:['semi','police','taxi','van','sedan','hatch']){
+for(const waiting of kind==='police'?['van']:kind==='van'?['semi']:['semi','police','taxi','van','sedan','hatch']){
 const approaching={kind:waiting,e:arm,next:e.twin,s:.03,prev:arm.a.incoming[0],lane:0,
  off:g.laneOffset(arm,0,waiting).off,prevOff:g.laneOffset(arm.a.incoming[0],0,waiting).off};
 Drivers.__moveIndexedVehicle(approaching,waiting,Drivers.place(approaching));
@@ -277,4 +277,25 @@ truck.stuck=8;
 assert(Drivers.__yield(van,t));
 van.stuck=16;
 assert(!Drivers.__yield(van,t));
+`)(assert);
+
+// A van stopped between the terminal and the next junction no longer
+// holds the terminal reservation. Its tail still crosses the TM24 path.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.id==='osm:1510873265:segment:1:forward');
+const van={kind:'van',id:'van',e,prev:e.a.incoming[0],next:e.b.out.find(q=>q.sourceWayId==='1510873262'),
+ lane:0,s:.03,off:g.laneOffset(e,0,'van').off,prevOff:g.laneOffset(e.a.incoming[0],0,'van').off};
+Drivers.fleet.splice(0,Infinity,van);
+Drivers.__indexVehicles();
+const ang=-2.285888046496929,tram={};
+const at=d=>({x:51.677634586113044+(d-.4)*Math.cos(ang),y:70.25967187439213+(d-.4)*Math.sin(ang),ang});
+const room=Drivers.tramCrossingRoom(at(0),.5,at,tram);
+assert(room>0&&room<.4,'expected a safe approach before van tail, got '+room);
+assert.equal(tram.yieldingTo,van.id);
+assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',at(room),'van',Drivers.place(van),.005));
+Drivers.fleet.length=0;Drivers.__indexVehicles();
+assert.equal(Drivers.tramCrossingRoom(at(room),.5,d=>at(room+d),tram),.5);
 `)(assert);

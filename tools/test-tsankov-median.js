@@ -27,3 +27,25 @@ for(const kind of ['van','semi','sedan'])for(const start of [450,452,454,456,458
  Drivers.__releaseJunction(c);
 }
 `)(require('node:assert/strict'));
+
+// A leader can be outside the junction box but too close for the
+// follower to clear the diagonal tram track.
+new Function('assert',prefix+code.replace('__busRoutes:', '__storage:downstreamSpace,__busRoutes:')+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
+const g=Drivers.__roundTest(),link=g.edges.find(e=>e.sourceWayId==='544150315'&&e.direction==='reverse');
+const e=link.a.incoming.find(e=>e.sourceWayId==='280990334');
+const approach=link.b.out.find(e=>e.sourceWayId==='20210186');
+for(const kind of ['sedan','van','semi']){
+ const c={kind,e,next:link,s:e.len-.6,lane:0,off:g.laneOffset(e,0,kind).off};
+ const clear=()=>Drivers.__storage(link.a,link.dx,link.dy,VehicleGeometry.size(kind).l+.22,c);
+ assert(clear(),'empty exit unavailable');
+ for(const edge of [link,approach]){
+  const lead={kind:'sedan',e:edge,s:edge===link ? .3 : .4,lane:0,off:g.laneOffset(edge,0,'sedan').off};
+  Drivers.__moveIndexedVehicle(lead,lead.kind,Drivers.place(lead));
+  assert(!clear(),'insufficient rear clearance on '+edge.id);
+  Drivers.__indexVehicles();
+  assert(clear(),'stale leader');
+ }
+}
+`)(require('node:assert/strict'));
