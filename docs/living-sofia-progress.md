@@ -10716,3 +10716,7 @@ Issue [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back with
 ### 27 December 2026 · Phase 3 through c1a36f7
 
 [Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) has 107 checks and 19 outstanding items. `1014ee5` and `eca39e1` cover pedestrian intent, crossing occupancy and pose consistency through four view captures. `7f47564`, `704ab5e`, `a2125fb` and `c1a36f7` address measured turns, stop lines and trailer sweeps. The [handoff](../HANDOFF27.md#traffic) records commands. Longer runs still show rail overlaps and reduced road throughput. Phase 3 remains in development.
+
+### 27 December 2026 · Phase 3 stress comparison
+
+[Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) read back with 108 checked, 18 open through `92f8fa8`. [The handoff](../HANDOFF27.md#traffic) documents ten peak-hour runs, two browser profiles, the rail reservation and cab fixes, four road queues and map-edit recovery. The run with no physical contacts still has long waits. The new admission rules require fresh checks.
