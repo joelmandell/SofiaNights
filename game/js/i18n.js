@@ -26,7 +26,7 @@ const STRINGS = {
     citizen_activity_open: 'View simulated resident activity', citizen_activity_title: 'Life in your Sofia',
     citizen_activity_representatives: 'Active routine representatives', citizen_activity_population: 'Estimated population schedule',
     citizen_attendance: '{inside} residents inside {places} buildings now. Entries today since loading this city — {entries}.',
-    citizen_activity_scope: 'Simulated residents shown {n} · City population {population}',
+    citizen_activity_scope: 'Residents shown {n} · City population {population}. These routines are simulated.',
     citizen_activity_population_scope: 'Estimate from {sample} deterministic schedule samples for {population} residents; {active} representatives have individual routes.',
     citizen_activity_home: 'At home', citizen_activity_work: 'At work', citizen_activity_errand: 'Running errands',
     citizen_activity_leisure: 'Leisure', citizen_activity_other: 'Between activities',

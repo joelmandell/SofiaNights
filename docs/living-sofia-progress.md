@@ -10433,3 +10433,6 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 
 ### 26 December 2026 — Line 6 terminal reservation
 - Reproduced the 51985973764 contracts failure. An active trailer claim without an approach edge failed the terminal overhang guard. Measured .255 tiles required beyond the coach front. Checking wide claims before inspecting edge metadata restores the existing .27 setback. test-evlogi-collision.js passed unchanged, including queue release.
+
+### 26 December 2026 — Resident activity verification
+- In 51985973764 the game suite reported 205 passes and one failure because the panel no longer included the lowercase word “simulated”. Restored the explicit scope sentence. Renderer RNG comparison also failed because each new Game uses its own clock-derived weather seed. Compared the same three seeds (0, 42 and 4294967295) with and without renderer activity, preserving all outcome and RNG assertions. test-ped-simulation-rng.js passed for clear, snow and cloud. Browser suite rerun in progress.
