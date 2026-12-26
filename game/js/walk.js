@@ -31,7 +31,7 @@ const WalkCamera = (() => {
   }
   function create(){
     let world=null,steer=0,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,blockedReason='',crossing=null,crossingActor=null;
-    let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false,sensitivity=1;
+    let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,sensorCutoff=-Infinity,reducedMotion=false,sensitivity=1;
     let worldRevision=null,recoveryFailed=false;
     let footfalls=0,strideProgress=0;
     function travelFoot(distance,manual){
@@ -313,7 +313,7 @@ const WalkCamera = (() => {
         const door=world.entranceAt?.(x,y);
         const safeHeading=door?Math.atan2(door.x-x,y-door.y):world.openHeading?.(x,y,wrap(initial));
         heading=target=Number.isFinite(safeHeading)?wrap(safeHeading):wrap(initial);pitch=.05;raw=null;offset=0;
-        footfalls=0;strideProgress=.5;steer=pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
+        footfalls=0;strideProgress=.5;steer=pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=sensorCutoff=-Infinity;
         search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
@@ -349,7 +349,7 @@ const WalkCamera = (() => {
       clearNavigation(){search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;return true;},
       suspend(){steer=pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
       heading(deg,kind='compass',time=0){
-        if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor)return false;
+        if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor||time<sensorCutoff)return false;
         if(kind==='browser'&&source==='native'&&time-lastSensor<2000)return false;
         raw=wrap(deg*RAD);source=kind;lastSensor=time;
         if(follow)target=wrap(raw+offset);
@@ -399,7 +399,7 @@ const WalkCamera = (() => {
         // source. Keep the last camera direction, then let touch look take
         // over without applying future manual deltas as compass offsets.
         if(source!=='manual'&&Number.isFinite(now)&&now-lastSensor>=SENSOR_STALE_MS){
-          raw=null;source='manual';follow=false;offset=0;
+          sensorCutoff=now;raw=null;source='manual';follow=false;offset=0;
         }
         // Integrate held keys on the walking clock, independent of OS key repeat.
         if(steer)this.look(steer*450*dt,0);

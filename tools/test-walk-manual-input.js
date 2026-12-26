@@ -28,6 +28,8 @@ assert.match(ui,/inputs\.release\(source\(e\)\)/,'pointer up/cancel/capture loss
 assert.match(ui,/performance\.now\(\)-at<500/,'short arrow taps must be recognized for a full touch-release interval');
 assert.match(ui,/inputs\.clear\(\);SofiaWalk\.suspend\(\)/,'blur and hidden-page handling must clear all sources');
 assert.match(ui,/this\._walkManualInputs\.clear\(\)/,'exit must clear all movement sources');
-assert.match(ui,/inputs\.set\('key:'\+\(e\.code\|\|e\.key\),-1\)/,'keyboard directions must have independent source IDs');
-assert.match(ui,/inputs\.release\('key:'\+\(e\.code\|\|e\.key\)\)/,'keyboard release must only clear its own source');
+assert.match(ui,/id='key:'\+\(e\.code\|\|key\)/,'keyboard directions must have independent source IDs');
+assert.match(ui,/inputs\.set\(id,directions\.get\(key\)\)/);
+assert.match(ui,/inputs\.turn\(id,dir\)/);
+assert.match(ui,/inputs\.release\('key:'\+\(e\.code\|\|e\.key\.toLowerCase\(\)\)\)/,'keyboard release must only clear its own source');
 console.log('First-person simultaneous input arbitration passed:',result);

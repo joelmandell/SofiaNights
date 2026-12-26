@@ -1,0 +1,44 @@
+import asyncio, functools, http.server, json, pathlib, threading
+from playwright.async_api import async_playwright
+REPO=pathlib.Path(__file__).resolve().parents[1]
+GAME=REPO/'game'
+OUT=REPO/'dist'/'visual'
+class Quiet(http.server.SimpleHTTPRequestHandler):
+ def log_message(self,*args): pass
+async def main():
+ OUT.mkdir(parents=True,exist_ok=True)
+ server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(GAME)))
+ threading.Thread(target=server.serve_forever,daemon=True).start(); url=f'http://127.0.0.1:{server.server_port}/'
+ report={'errors':[]}
+ async with async_playwright() as p:
+  browser=await p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+  ctx=await browser.new_context(viewport={'width':960,'height':540},device_scale_factor=1,has_touch=False,is_mobile=False,locale='en-US')
+  async def offline(route):
+   if route.request.url.startswith(url): await route.continue_()
+   else: await route.abort()
+  await ctx.route('**/*',offline); page=await ctx.new_page(); page.on('pageerror',lambda e:report['errors'].append(str(e)))
+  await page.goto(url,wait_until='domcontentloaded'); await page.wait_for_function('!!window.__sn',timeout=60000); await page.wait_for_function("!document.getElementById('loading')",timeout=30000)
+  await page.evaluate("""() => {document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();if(Sofia3D.running)__sn.UI.close3D();__sn.game.t=0;__sn.game.weather='clear';__sn.UI.open3D(true);}""")
+  await page.wait_for_function('Sofia3D.running&&Sofia3D.ok',timeout=30000)
+  await page.evaluate('__sn.UI.enterFirstPerson()'); await page.wait_for_function('Sofia3D.firstPerson',timeout=5000)
+  pose='() => {const {x,y,heading,speed}=SofiaWalk.pose;return {x,y,heading,speed}}'
+  start=await page.evaluate(pose)
+  await page.keyboard.down('ArrowUp')
+  await page.wait_for_function('p=>Math.hypot(SofiaWalk.pose.x-p.x,SofiaWalk.pose.y-p.y)>.05',arg=start)
+  await page.keyboard.down('ArrowRight')
+  await page.wait_for_function('p=>Math.sin(SofiaWalk.pose.heading-p.heading)>.15',arg=start)
+  await page.evaluate("window.dispatchEvent(new Event('blur'))")
+  await page.wait_for_function('SofiaWalk.pose.speed===0&&__sn.UI._walkManualInputs.size===0')
+  await page.keyboard.up('ArrowUp')
+  await page.keyboard.up('ArrowRight')
+  await page.screenshot(path=str(OUT/'desktop-arrows.png'))
+  for key in ['ArrowDown','ArrowLeft']:
+   await page.keyboard.down(key)
+   await page.wait_for_function('__sn.UI._walkManualInputs.size===1')
+   await page.keyboard.up(key)
+   assert await page.evaluate('__sn.UI._walkManualInputs.size===0')
+  assert not report['errors'],report
+  print(start,await page.evaluate(pose))
+  await browser.close()
+ server.shutdown()
+asyncio.run(main())
