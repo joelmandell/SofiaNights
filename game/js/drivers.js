@@ -3538,7 +3538,8 @@ const Drivers = (() => {
     if(c.change?.e===c.e)return laneChangePose(c.e,c.s,c.change);
     if(c.parking)return parkingPose(c.e,c.off,c.parking.bay,c.s);
     const e=c.e,cached=poses.get(c);
-    if(cached&&cached.e===e&&cached.s===c.s&&cached.next===c.next&&cached.prev===c.prev&&cached.off===c.off)return cached.p;
+    if(cached&&cached.e===e&&cached.s===c.s&&cached.next===c.next&&cached.prev===c.prev&&
+       cached.off===c.off&&cached.prevOff===c.prevOff&&cached.lane===c.lane&&cached.kind===c.kind)return cached.p;
     const theta=Math.atan2(e.dy,e.dx);
     let ang=theta,ox=-e.dy*c.off,oy=e.dx*c.off;
     // Widen the two lanes only at the diagonal fork. Keep the centre
@@ -3637,7 +3638,7 @@ const Drivers = (() => {
       }
     }
     if(StreetGeometry.underground(e.road))p.underground=true;
-    poses.set(c,{e,s:c.s,next:c.next,prev:c.prev,off:c.off,p});return p;
+    poses.set(c,{e,s:c.s,next:c.next,prev:c.prev,prevOff:c.prevOff,off:c.off,lane:c.lane,kind:c.kind,p});return p;
   }
   // The mapped Veslets link shares a long alignment with opposing
   // trams. This is a simulation clearance constraint, not an OSM ban.
@@ -3847,8 +3848,13 @@ const Drivers = (() => {
       const leg=itineraries.get(c),goal=leg?.node||c.goal;
       const routeClass=leg?.activity||goal?.purpose||(c.driverProfile==='delivery'?'delivery':
         c.driverProfile==='service'?'service':c.admittedAt!=null?'through':'local');
-      return {vehicleId:c.id,trip:leg?.trip??c.trip,routeClass,source:leg?'citizen':'sim',
-        slot:leg?.slot??null,targetKey:leg?.targetKey??null,edgeId:c.e.id,
+      const trip=leg?.trip??c.trip,laneId=c.e.stableId+':lane:'+c.lane;
+      const nextLane=c.next?laneOffset(c.next,c.lane,c.kind).idx:null;
+      const nextLaneId=c.next?c.next.stableId+':lane:'+nextLane:null;
+      return {vehicleId:c.id,trip,routeId:c.id+':trip:'+trip,routeClass,source:leg?'citizen':'sim',
+        slot:leg?.slot??null,targetKey:leg?.targetKey??null,edgeId:c.e.stableId,
+        laneId,nextLaneId,connectorId:nextLaneId?laneId+'>'+nextLaneId:null,
+        alongTiles:c.s,travelTiles:c.distance,kind:c.kind,variant:c.variant,paint:c.col,
         destination:goal?{x:goal.x,y:goal.y}:null};
     });
   }
@@ -4267,7 +4273,9 @@ const Drivers = (() => {
     }
     if(!e)return null;
     const car={id:`car:${serial}`,e,s,distance:0,wheelDistance:0,off:lane.off,lane:lane.idx,v:.48+hashUnit(seed+101)*.26,speed:.25,turn:0,blink:0,seed,choice:0,goal:chooseDestination(e.a.x,e.a.y,seed+31337,e,kind),trip:0,
-      kind,driverProfile:driverProfile(kind,seed),variant:(Math.floor((i||0)/KINDS.length)+(i||0))%24,col:COLS[(i||0)%COLS.length],stuck:0,roundExit:null,
+      // Replacement cars often occupy the same fleet slot for their entire
+      // life. Use the admission serial for appearance, never that slot.
+      kind,driverProfile:driverProfile(kind,seed),variant:(Math.floor(serial/KINDS.length)+serial)%24,col:COLS[serial%COLS.length],stuck:0,roundExit:null,
       routeEdges:null,routeMisses:0,retryRouteAt:0,admittedAt:entering?clock:null};
     if(approach)Object.assign(car,{e:approach.e,s:approach.s,lane:approach.lane.idx,off:approach.lane.off,
       next:approach.route[0],routeEdges:approach.route,chosen:true,turn:Math.sign(approach.e.dx*approach.route[0].dy-approach.e.dy*approach.route[0].dx)});
