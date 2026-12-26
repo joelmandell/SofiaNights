@@ -80,7 +80,23 @@ const Sofia3D = (() => {
   const SHADOW_MAX = 2048;
   const LOCAL_NIGHT_LAMP_COUNT = 4;
 
+  // -8 marks vegetation only in packed city buffers. Restore ordinary diffuse
+  // material semantics before fragment shading, including snow accumulation.
+  const CANOPY = `
+    uniform vec4 uCanopyWind;
+    vec3 canopyPosition(vec3 p, float material) {
+      if (material == -8.0) {
+        float phase = dot(p.xz,vec2(.91,.67));
+        float t = uCanopyWind.z;
+        float bend = smoothstep(.06,1.12,p.y)*uCanopyWind.w;
+        vec2 wind = uCanopyWind.xy;
+        p.xz += bend*(wind*(.52+.32*sin(phase+t)+.16*sin(phase*2.7+t*2.3))
+                      +vec2(-wind.y,wind.x)*.14*sin(phase-t*1.6));
+      }
+      return p;
+    }`;
   const VERT = `
+    ${CANOPY}
     attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol; attribute float aEm;
     uniform mat4 uMVP; uniform mat4 uLightVP;
     uniform vec3 uSun; uniform vec3 uSunCol;
@@ -99,8 +115,10 @@ const Sofia3D = (() => {
       if (distance(aCol,vec3(.035,.045,.055)) < .001 ||
           distance(aCol,vec3(.10,.145,.17)) < .001) vPane = -1.0;
       vEm = aEm; vPos = aPos; vFlat = uFlat; vNrm = n;
-      vLight = uLightVP * vec4(aPos, 1.0);
-      gl_Position = uMVP * vec4(aPos, 1.0);
+      vPos = canopyPosition(vPos,aEm);
+      if (aEm == -8.0) vEm = 0.0;
+      vLight = uLightVP * vec4(vPos, 1.0);
+      gl_Position = uMVP * vec4(vPos, 1.0);
     }`;
   // Same lighting and fog as the city, with three canonical pose buffers.
   const PED_GPU_VERT=VERT.replace('attribute vec3 aNrm;', 'attribute vec3 aNrm; attribute vec3 aNextPos; attribute vec3 aNextNrm; attribute vec3 aIdlePos; attribute vec3 aIdleNrm; uniform vec2 uPoseBlend; uniform vec3 uPoseOrigin; uniform vec2 uPoseYaw; uniform float uPoseScale;')
@@ -566,13 +584,14 @@ const Sofia3D = (() => {
 
   /* depth only, packed into an RGBA8 target so it runs on every WebGL1 device */
   const DEPTH_VERT = `
+    ${CANOPY}
     attribute vec3 aPos; attribute float aEm;
     uniform mat4 uLightVP;
     varying float vDepth; varying float vEmission;
     void main() {
-      vec4 p = uLightVP * vec4(aPos, 1.0);
+      vec4 p = uLightVP * vec4(canopyPosition(aPos,aEm), 1.0);
       vDepth = p.z / p.w * 0.5 + 0.5;
-      vEmission = aEm;
+      vEmission = aEm == -8.0 ? 0.0 : aEm;
       gl_Position = p;
     }`;
   const DEPTH_FRAG = `
@@ -635,7 +654,7 @@ const Sofia3D = (() => {
     precision highp float;
     uniform vec3 uTop; uniform vec3 uLow; uniform vec3 uSunDir; uniform vec3 uSunCol;
     uniform vec3 uFwd; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uTan;
-    uniform float uNight; uniform float uTime; uniform float uCloud; uniform float uFlash; uniform float uStars;
+    uniform float uNight; uniform float uTime; uniform float uCloud; uniform vec2 uCloudDrift; uniform float uFlash; uniform float uStars;
     varying vec2 vUV;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p) {
@@ -677,7 +696,7 @@ const Sofia3D = (() => {
       }
       /* the cloud deck: a flat plane of fbm, lit by the sun, drifting */
       if (uCloud > .01 && dir.y > .004) {
-        vec2 p = dir.xz / dir.y * .85 + vec2(uTime * .013, uTime * .0045);
+        vec2 p = dir.xz / dir.y * .85 - uCloudDrift*.12;
         float n = fbm(p * 1.1);
         float m = smoothstep(.47, .76, n) * smoothstep(.004, .10, dir.y) * uCloud;
         // Dense cloud cores absorb more light than their scattering edges.
@@ -689,7 +708,7 @@ const Sofia3D = (() => {
       }
       // Distant cloud banks retain a shaded underside at street level.
       if (dir.y>.006 && uCloud>.01) {
-        vec2 drift = vec2(uTime*.005,uTime*.002);
+        vec2 drift = -uCloudDrift*.048;
         float bank = fbm(dir.xz*4.8 + vec2(dir.y*6.0,dir.y*3.0) + drift);
         float crest = .025 + .24*smoothstep(.39,.79,bank);
         float body = smoothstep(.008,.045,dir.y)*(1.0-smoothstep(crest-.04,crest,dir.y));
@@ -850,6 +869,26 @@ const Sofia3D = (() => {
   const aoTex = [null, null], aoFBO = [null, null];
   let aoW = 0, aoH = 0, aoProg = null, aoLoc = null;
   let bloomTex = [null, null], bloomFBO = [null, null];
+  const qualityKey='sofianights.graphics.v1';
+  const tiers=['auto','low','high'];
+  let quality='auto',resolutionCap=1.5,slowResolution=0,fastResolution=0;
+  try{
+    const saved=localStorage.getItem(qualityKey);
+    if(tiers.includes(saved))quality=saved;
+  }catch(e){/* storage unavailable */}
+  function setQuality(value){
+    if(!tiers.includes(value)||value===quality)return;
+    quality=value;
+    slowResolution=fastResolution=slowFrames=slowBump=0;
+    resolutionCap=1.5;
+    // Only undo performance reductions. A failed framebuffer or blank-scene
+    // fallback remains disabled regardless of the user's detail preference.
+    if(autoPostOff&&rung<2&&postProg)postOK=true;
+    if(autoBumpOff)bump=true;
+    autoPostOff=autoBumpOff=false;
+    try{localStorage.setItem(qualityKey,value);}catch(e){}
+  }
+  let autoPostOff=false,autoBumpOff=false;
   let postW = 0, postH = 0, bloomW = 0, bloomH = 0, postOK = false, frameMs = 16.7, slowFrames = 0;
   /* a frame that draws nothing looks exactly like a frame that draws only
      sky, so the renderer measures its own output and steps down until it
@@ -3633,7 +3672,7 @@ const Sofia3D = (() => {
   function environmentMesh(asset,x,z,scale=1){
     const model=SofiaEnvironment.mesh(asset);if(!model)return;
     const a=model.vertices;
-    for(let i=0;i<a.length;i+=10)out.push(x+a[i]*scale,a[i+1]*scale,z+a[i+2]*scale,a[i+3],a[i+4],a[i+5],a[i+6],a[i+7],a[i+8],a[i+9]);
+    for(let i=0;i<a.length;i+=10)out.push(x+a[i]*scale,a[i+1]*scale,z+a[i+2]*scale,a[i+3],a[i+4],a[i+5],a[i+6],a[i+7],a[i+8],asset.season!=null&&a[i+9]===0?-8:a[i+9]);
   }
   function parkAsset(kind,n,x,z,s=1){environmentMesh(SofiaEnvironment.street(kind,n,!!detail),x,z,s);}
   /* far away a tree is a trunk and a cone: a hundred triangles of foliage on
@@ -6453,7 +6492,7 @@ const Sofia3D = (() => {
   }
 
   function resize() {
-    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    const dpr = Math.min(quality==='low'?1:resolutionCap, window.devicePixelRatio || 1);
     const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
@@ -6500,7 +6539,7 @@ const Sofia3D = (() => {
     if(!fadeItems.length)return;
     // Restore the city shader after the sprite/decal passes and ensure all
     // opaque actors have populated depth before this transparent overlay.
-    gl.useProgram(prog);setActorUniforms(loc);
+    gl.useProgram(prog);setActorUniforms(loc);setCanopyWind(loc.canopy);
     if(loc.bump)gl.uniform1f(loc.bump,0);
     if(loc.actor)gl.uniform1f(loc.actor,1);
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);
@@ -6603,6 +6642,12 @@ const Sofia3D = (() => {
     lightVP.set(mul(ortho(-R, R, -R, R, 1, 200), lookAt(eye, c, [0, 1, 0])));
   }
 
+  function setCanopyWind(location) {
+    const env=game.environment||{};
+    const reduced=typeof SofiaWalk!=='undefined'&&SofiaWalk.pose.reducedMotion;
+    gl.uniform4f(location,env.windEast??.951,env.windSouth??-.309,
+      (game.vt||0)*1.8,reduced?0:Math.min(.045,(env.windMps||0)*.003));
+  }
   function shadowPass() {
     if (!shadowOK) return;
     lightMatrix();
@@ -6611,6 +6656,8 @@ const Sofia3D = (() => {
     gl.clearColor(1, 1, 1, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(depthProg);
+    setCanopyWind(depthLoc.canopy);
+    gl.enableVertexAttribArray(depthLoc.em);
     gl.uniformMatrix4fv(depthLoc.lightVP, false, lightVP);
     gl.enableVertexAttribArray(depthLoc.pos);
     gl.uniform1f(depthLoc.dynamic, 0);
@@ -6621,9 +6668,11 @@ const Sofia3D = (() => {
       if (Math.hypot(c.cx - cam.tx, c.cz - cam.tz) > c.r + 40) continue;
       gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
       gl.vertexAttribPointer(depthLoc.pos, 3, gl.FLOAT, false, 40, 0);
+      gl.vertexAttribPointer(depthLoc.em, 1, gl.FLOAT, false, 40, 36);
       drawCalls++;
       gl.drawArrays(gl.TRIANGLES, 0, c.n / 10);
     }
+    gl.disableVertexAttribArray(depthLoc.em);
     if (dynV.length) {
       gl.bindBuffer(gl.ARRAY_BUFFER, dbuf);
       gl.uniform1f(depthLoc.dynamic, 1);
@@ -7063,6 +7112,7 @@ const Sofia3D = (() => {
         sunDir: gl.getUniformLocation(skyProg, 'uSunDir'), sunCol: gl.getUniformLocation(skyProg, 'uSunCol'),
         fwd: gl.getUniformLocation(skyProg, 'uFwd'), right: gl.getUniformLocation(skyProg, 'uRight'),
         up: gl.getUniformLocation(skyProg, 'uUp'), tan: gl.getUniformLocation(skyProg, 'uTan'),
+        drift: gl.getUniformLocation(skyProg,'uCloudDrift'),
         night: gl.getUniformLocation(skyProg, 'uNight'), time: gl.getUniformLocation(skyProg, 'uTime'),
         stars: gl.getUniformLocation(skyProg, 'uStars'), cloud: gl.getUniformLocation(skyProg, 'uCloud'), flash: gl.getUniformLocation(skyProg, 'uFlash'),
         pos: gl.getAttribLocation(skyProg, 'aPos')
@@ -7150,6 +7200,7 @@ const Sofia3D = (() => {
     gl.uniform2f(skyLoc.tan, tanH * aspect, tanH);
     gl.uniform1f(skyLoc.night, sk.night);
     gl.uniform1f(skyLoc.time, time);
+    gl.uniform2f(skyLoc.drift,game.environment?.driftX||0,game.environment?.driftZ||0);
     gl.uniform1f(skyLoc.cloud, cloud);
     const kind=(game&&game.weather)||'clear',atmosphere=game&&game.environment&&game.environment.atmosphere||{};
     const rain=Number.isFinite(atmosphere.rain)?atmosphere.rain:(kind==='rain'?1:0);
@@ -7256,11 +7307,18 @@ const Sofia3D = (() => {
     frameMs = frameMs * .92 + ms * .08;
     /* the first seconds are shader compiles and model arrivals, not the game */
     if (performance.now() - bootT < 2500) return frameMs;
-    if (postOK && frameMs > 32) { if (++slowFrames > 120) { postOK = false; slowFrames = 0; } }
+    if(quality!=='auto')return frameMs;
+    slowResolution=frameMs>34?slowResolution+1:0;
+    fastResolution=frameMs<21?fastResolution+1:0;
+    if(slowResolution>=90||fastResolution>=360){
+      resolutionCap=Math.max(1,Math.min(1.5,resolutionCap+(slowResolution>=90?-.25:.25)));
+      slowResolution=fastResolution=0;
+    }
+    if (postOK && frameMs > 32) { if (++slowFrames > 120) { autoPostOff=true;postOK = false; slowFrames = 0; } }
     else slowFrames = 0;
     /* the relief is the last thing to go on a phone that cannot hold the
        frame rate: a flat wall costs nothing and beats a stuttering one */
-    if (bump && frameMs > 40) { if (++slowBump > 180) { bump = false; slowBump = 0; } }
+    if (bump && frameMs > 40) { if (++slowBump > 180) { autoBumpOff=true;bump = false; slowBump = 0; } }
     else slowBump = 0;
     return frameMs;
   }
@@ -7306,7 +7364,7 @@ const Sofia3D = (() => {
     /* draw the city into a texture, then grade it: the sky pass, the bloom and
        the filmic curve all live in that composite. If the device cannot make
        the targets, fall back to drawing straight to the canvas. */
-    const target = postOK && ensurePost(canvas.width, canvas.height) ? sceneFBO : null;
+    const target = quality!=='low' && postOK && ensurePost(canvas.width, canvas.height) ? sceneFBO : null;
     sceneTarget = target;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -7402,10 +7460,10 @@ const Sofia3D = (() => {
     gl.uniform1i(l.brick, 1);
     gl.uniform1i(l.stone, 2);
     gl.uniform1i(l.tile, 3);
-    gl.uniform1f(l.bump, bump ? 1 : 0);
+    gl.uniform1f(l.bump, quality!=='low' && bump ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
     };
-    gl.useProgram(prog);setActorUniforms(loc);
+    gl.useProgram(prog);setActorUniforms(loc);setCanopyWind(loc.canopy);
     if(!indoor())drawCity(eye);
     else{
       gl.uniform3f(loc.sky,.79,.68,.57);
@@ -7665,6 +7723,7 @@ const Sofia3D = (() => {
         night: gl.getUniformLocation(prog, 'uNight'),
         localNightLamps: gl.getUniformLocation(prog, 'uNightLamps[0]'),
         lightVP: gl.getUniformLocation(prog, 'uLightVP'),
+        canopy: gl.getUniformLocation(prog,'uCanopyWind'),
         shadow: gl.getUniformLocation(prog, 'uShadow'),
         shadowOn: gl.getUniformLocation(prog, 'uShadowOn'),
         shadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
@@ -7709,6 +7768,7 @@ const Sofia3D = (() => {
       try {
         depthProg = link(DEPTH_VERT, DEPTH_FRAG);
         depthLoc = {
+          canopy: gl.getUniformLocation(depthProg,'uCanopyWind'),
           lightVP: gl.getUniformLocation(depthProg, 'uLightVP'),
           pos: gl.getAttribLocation(depthProg, 'aPos'),
           em: gl.getAttribLocation(depthProg, 'aEm'),
@@ -7959,7 +8019,9 @@ const Sofia3D = (() => {
     /* fetch one landmark mesh; resolves with the model, or null if it has none */
     loadModel(type) { return wantModel(type); },
     /* the graded path can be turned off, for a slow device or an A/B look */
-    get post() { return postOK; },
+    get quality(){return quality;},
+    set quality(value){setQuality(value);},
+    get post() { return quality!=='low'&&postOK; },
     set post(on) { postOK = !!on && !!postProg; slowFrames = 0; },
     /* screen-space ambient occlusion, and whether this device can do it */
     get ssao() { return ssao; },
@@ -7981,7 +8043,7 @@ const Sofia3D = (() => {
         version: (typeof SofiaNights !== 'undefined' && SofiaNights.version) || '',
         renderer, vendor, glver,rideDisplay:ridePanel?.info?{...ridePanel.info}:null,
         rung, probeDone, probeSpreads, fault, logs: shaderLogs.slice(0, 6),
-        ok: !!loc, postOK, ssaoOK, depthTexOK, shadowOK: !!shadowOK, instanced: !!ext,
+        ok: !!loc, quality, resolutionCap:quality==='low'?1:resolutionCap, postOK:quality!=='low'&&postOK, ssaoOK, depthTexOK, shadowOK: !!shadowOK, instanced: !!ext,
         chunks: chunks.size, verts: cityVerts(),
         canvas: canvas ? [canvas.width, canvas.height] : null,
         dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,

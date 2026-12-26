@@ -1520,6 +1520,7 @@ const UI = {
           <button class="act danger" data-restart="1">${I.trash}${T('restart')}</button>
         </div>
         <div class="row-actions">
+          <button class="act" data-quality="1"></button>
           <button class="act" data-diag="1">${I.map}${LANG === 'bg' ? '3D диагностика' : '3D diagnostics'}</button>
         </div>
         <div class="m-sub" style="margin-top:14px;text-align:center;line-height:1.5">${T('credits')}<br>
@@ -1532,6 +1533,17 @@ const UI = {
       close();
       setTimeout(() => this.openSettings(), 100);
     });
+    const graphics=root.querySelector('[data-quality]');
+    if(typeof Sofia3D==='undefined'||!Sofia3D.quality)graphics.hidden=true;
+    else{
+      const names=LANG==='bg'?{auto:'Авто',low:'Ниско',high:'Високо'}:{auto:'Auto',low:'Low',high:'High'};
+      const label=()=>graphics.textContent=(LANG==='bg'?'Графика':'Graphics')+' · '+names[Sofia3D.quality];
+      graphics.onclick=()=>{
+        Sofia3D.quality=({auto:'low',low:'high',high:'auto'})[Sofia3D.quality];
+        label();
+      };
+      label();
+    }
     root.querySelector('[data-sound]').onclick = () => {
       g.soundOn = !g.soundOn; SFX.setEnabled(g.soundOn); Music.setEnabled(g.soundOn);
       $('#btn-sound').innerHTML = g.soundOn ? I.sound : I.mute;

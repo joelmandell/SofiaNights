@@ -10389,3 +10389,6 @@ After 085cb04, added separate wind and rain loops driven by the shared environme
 
 ### 26 December 2026 — desktop first-person steering
 After b6fc256, retained Up/Down and W/S walking. Left/Right and A/D now turn continuously on the walking clock while held, including during forward movement. Added bilingual desktop hints and preserved form controls and shortcut modifiers. Added held, opposing and released steering cases. Moved the previously unreachable sensor checks before the test fixture's return. Combined testing and desktop packaging pending.
+
+### 26 December 2026 — weather movement and graphics settings
+After a8f98fa, vegetation shares a world-space bend function in the colour and shadow shaders. Root anchoring, capped wind response and reduced motion use existing environment data. Both cloud layers follow accumulated drift. Settings cycles Auto, Low and High in both languages and stores the preference separately from saves. Low caps pixel ratio at 1 and skips postprocessing and bump shading. Auto adjusts the cap in 0.25 steps within 1–1.5 after 90 slow or 360 fast frames. High keeps 1.5 as the cap and skips timing reductions. GPU failure fallback remains active. Shader, timing, browser and combined checks pending.
