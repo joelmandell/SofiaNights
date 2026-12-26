@@ -92,11 +92,30 @@ const SofiaLive = {
   URL:'https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions',
   ATTRIB:'GTFS Realtime © Център за градска мобилност (София), CC BY 4.0',
   MAX_BYTES:4194304, POLL:20000, MAX_AGE:90000, MIN_PLAY:6000,
-  routeCache:new Map(),MAX_ROUTE_CACHE:256,
+  routeCache:new Map(),MAX_ROUTE_CACHE:256,ROUTE_TTL:270000,routeRevision:1,routeSources:null,
+  MAX_TRACKS:10000,nextRetirement:Infinity,
   busy:false,pending:null,error:null,via:null,at:0,feedAt:0,lastPublication:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,clearance:null,stagedRows:null,
   handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameCurrent:new Map(),frameAt:0,frameDuration:0,
   serviceKey(kind,num){return `${kind}:${String(num)}`;},
+  // The validity of a retained fix belongs to its own publication. A
+  // newer header for another vehicle must not restart this clock.
+  validUntil(t){return t.row.validUntil??t.row.observedAt+this.MAX_AGE;},
+  displayRow(t){return t.hold?t.from:t.row;},
+  retireTracks(now){
+    if(now<this.nextRetirement)return;
+    this.nextRetirement=Infinity;
+    const active=new Set();
+    for(const [id,t] of this.tracks){
+      const end=this.validUntil(t)+this.HANDOFF_MS;
+      if(now>end){this.tracks.delete(id);this.frameCurrent.delete(id);this.framePrevious.delete(id);continue;}
+      this.nextRetirement=Math.min(this.nextRetirement,end+1);
+      const row=this.displayRow(t);
+      if(!t.pending)active.add(this.serviceKey(row.kind,row.num));
+    }
+    for(const key of this.handoffs.keys())if(!active.has(key))this.handoffs.delete(key);
+    this.displayCache=null;
+  },
   transition(key,phase,now){const h=this.handoffs.get(key);return h&&h.phase===phase&&now-h.start<this.HANDOFF_MS?h:null;},
   alpha(h,now){return this.HANDOFF_MS<=0?1:Math.max(0,Math.min(1,(now-h.start)/this.HANDOFF_MS));},
   simOpacity(kind,num,now=Date.now()){
@@ -113,11 +132,13 @@ const SofiaLive = {
   },
   beginReturnToSimulation(now){
     for(const [id,t] of this.tracks){
-      const key=this.serviceKey(t.row.kind,t.row.num),h=this.handoffs.get(key);
+      const row=this.displayRow(t),key=this.serviceKey(row.kind,row.num),h=this.handoffs.get(key);
       if(!h||h.phase==='toSim'||h.phase==='sim')continue;
       // A late resume must not replay an old fix for a new handoff.
-      if(t.pending||now-t.row.observedAt>this.MAX_AGE+this.HANDOFF_MS)continue;
-      this.handoffs.set(key,{phase:'toSim',start:Math.min(now,t.row.observedAt+this.MAX_AGE),trackId:id});
+      const end=this.validUntil(t);
+      if(t.pending||now>end+this.HANDOFF_MS||end<t.admitAt||
+         (h.phase==='toLive'&&end<h.start+this.HANDOFF_MS))continue;
+      this.handoffs.set(key,{phase:'toSim',start:Math.min(now,end),trackId:id});
     }
     for(const [key,h] of this.handoffs){
       if(h.phase==='live'||h.phase==='toLive')this.handoffs.delete(key);
@@ -230,6 +251,8 @@ const SofiaLive = {
       if(!mode)continue;
       const pos=PB.msg(veh,2),lat=PB.num(pos,1),lon=PB.num(pos,2);
       // Singular fields cannot resolve conflicting observations by wire order.
+      const stopSequence=PB.integer(veh,3);
+      if(veh[3]&&(veh[3].length!==1||!Number.isSafeInteger(stopSequence)||stopSequence>0xffffffff))continue;
       if(veh[4]?.length>1||veh[7]?.length>1||pos?.[1]?.length>1||
          pos?.[2]?.length>1||pos?.[3]?.length>1||pos?.[5]?.length>1)continue;
       if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat<42.4||lat>43||lon<22.9||lon>23.8)continue;
@@ -261,7 +284,7 @@ const SofiaLive = {
       const route=mode.kind==='tram'&&mode.lineKnown?Trams.routeOf(mode.num):null;
       const fix={...mode,id:key,...journey,x:t.x,y:t.y,lat,lon,observedAt:at,
         bearing:Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing:null,
-        speed,
+        speed,stopSequence,
         atPlatform:PB.integer(veh,4)===1,
         stopped:PB.integer(veh,4)===1||(speed!=null&&speed<.6),
         at:PB.str(veh,7),name:route?route.name:'',color:route?route.color:mode.kind==='trolleybus'?'#3275aa':mode.kind==='tram'?'#F7941D':'#2f7a4f',source:'live'};
@@ -275,36 +298,60 @@ const SofiaLive = {
     return {rows:active,coverage:new Set(active.map(row=>row.kind)),cancellations,
       feedAt:feedAt||null,receivedAt:now,missingTimes};
   },
-  // Match two observations to the same route polyline. Motion follows bends,
-  // never extrapolates beyond the newest observation, and deliberately lags GPS.
-  routePaths(row){
+  // Generated arrays are immutable during play. A map reload can replace
+  // them or increment a source's revision in place. Never carry playback,
+  // clearance sweeps or line ownership across those coordinate systems.
+  syncRouteSources(){
+    const bus=typeof SOFIA_BUS==='undefined'?null:SOFIA_BUS;
+    const tram=typeof TRAM_ROUTES==='undefined'?null:TRAM_ROUTES;
+    const lines=typeof SOFIA_TRANSIT_ROUTES==='undefined'?null:SOFIA_TRANSIT_ROUTES;
+    const prev=this.routeSources;
+    if(prev&&prev.bus===bus&&prev.tram===tram&&prev.lines===lines&&
+       prev.b===bus?.revision&&prev.t===tram?.revision&&prev.l===lines?.revision)return;
+    this.routeSources={bus,tram,lines,b:bus?.revision,t:tram?.revision,l:lines?.revision};
+    if(prev){this.routeRevision++;this.clearObservations();}
+  },
+  trimRouteCache(now){
+    // Map iteration is in last-access order.
+    for(const [key,c] of this.routeCache){
+      if(c.touched<=now&&now-c.touched<=this.ROUTE_TTL)break;
+      this.routeCache.delete(key);
+    }
+  },
+  routePaths(row,now=Date.now()){
+    this.syncRouteSources();
+    this.trimRouteCache(now);
     // Only cache routes that resolve to bundled geometry. Unknown public
     // IDs may change every poll and must not grow a persistent negative cache.
     const key=row.kind+':'+row.routeId;
     if(this.routeCache.has(key)){
       const cached=this.routeCache.get(key);
-      this.routeCache.delete(key);this.routeCache.set(key,cached);
-      return cached;
+      this.routeCache.delete(key);
+      if(cached.num===row.num&&cached.lineKnown===row.lineKnown){
+        cached.touched=now;this.routeCache.set(key,cached);
+        return cached.paths;
+      }
     }
     let raw=[];
     if(row.kind==='tram'&&typeof TRAM_ROUTES!=='undefined'){
-      const r=TRAM_ROUTES.find(r=>r.id===row.routeId||String(r.num)===String(row.num));
+      const r=TRAM_ROUTES.find(r=>r.id===row.routeId)||
+        (row.lineKnown&&TRAM_ROUTES.find(r=>String(r.num)===String(row.num)));
       if(r)raw=r.paths;
     }else if(row.lineKnown&&typeof SOFIA_BUS!=='undefined'){
       raw=SOFIA_BUS.filter(r=>(!r.mode||r.mode===row.kind)&&
         (r.n==='Х50'?'X50':String(r.n))===String(row.num)).map(r=>r.p);
     }
-    const paths=raw.filter(p=>p&&p.length>1).map(pts=>{
+    const paths=raw.filter(p=>p&&p.length>1).map((pts,index)=>{
       const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
-      return {pts,cum,len:cum[cum.length-1]};
+      return {pts,cum,len:cum[cum.length-1],index,revision:this.routeRevision};
     });
     if(paths.length){
       if(this.routeCache.size>=this.MAX_ROUTE_CACHE)this.routeCache.delete(this.routeCache.keys().next().value);
-      this.routeCache.set(key,paths);
+      this.routeCache.set(key,{paths,touched:now,num:row.num,lineKnown:row.lineKnown});
     }
     return paths;
   },
-  project(path,x,y,bearing=null,forward=false,arrival=false){
+  project(path,x,y,bearing=null,forward=false,arrival=false,passes=null){
     let best=null,score=Infinity,firstPass=null,ambiguous=false;
     for(let i=1;i<path.pts.length;i++){
       const a=path.pts[i-1],b=path.pts[i],len=path.cum[i]-path.cum[i-1];
@@ -322,10 +369,24 @@ const SofiaLive = {
         else if(s-firstPass>.5)ambiguous=true;
       }
       const cost=d+(bearing===null?0:(1-(forward?dot:Math.abs(dot)))*.16);
+      if(passes&&d<=.42&&cost<=score+.035){
+        const s=path.cum[i-1]+t,last=passes[passes.length-1];
+        // Adjacent segments at a bend represent a single pass. Keep
+        // repeated visits at a self-intersection as separate candidates.
+        if(!last||s-last.s>.08)passes.push({s,d,dot,cost});
+        else if(cost<last.cost)passes[passes.length-1]={s,d,dot,cost};
+      }
       if(cost<score){score=cost;best={s:path.cum[i-1]+t,x:px,y:py,d,dot};}
     }
     if(best&&ambiguous)best.ambiguous=true;
     return best;
+  },
+  possiblePasses(path,v,forward){
+    const passes=[];
+    this.project(path,v.x,v.y,v.bearing,forward,false,passes);
+    if(!passes.length)return passes;
+    const min=passes.reduce((c,p)=>Math.min(c,p.cost),Infinity);
+    return passes.filter(p=>p.cost<=min+.035);
   },
   closedPath(path){
     const first=path.pts[0],last=path.pts[path.pts.length-1];
@@ -348,34 +409,55 @@ const SofiaLive = {
     const elapsed=(b.observedAt-a.observedAt)/1000;
     return elapsed>0&&WorldScale.toMetres(distance)>10+elapsed*30;
   },
+  orderedStops(a,b){
+    // current_stop_sequence is scoped to a GTFS trip. OSM node indices,
+    // clipped path order and the direction_id enum are not interchangeable.
+    if(!a.tripId||a.tripId!==b.tripId||a.stopSequence==null||b.stopSequence==null)return true;
+    if(a.stopSequence!==b.stopSequence)return a.stopSequence<b.stopSequence;
+    return !a.at||!b.at||a.at===b.at;
+  },
   match(a,b,diagnostic=null,observed=a){
+    if(!this.compatibleJourney(observed,b)||!this.orderedStops(observed,b))return null;
     if(this.impossibleTravel(observed,b,Math.hypot(b.x-observed.x,b.y-observed.y))){
       if(diagnostic)diagnostic.speed=true;
       return null;
     }
     const preferred=[],reverse=[];const forward=b.kind!=='tram';
     for(const path of this.routePaths(b)){
-      const p=this.project(path,a.x,a.y,a.bearing,forward),q=this.project(path,b.x,b.y,b.bearing,forward);
-      if(!p||!q||p.d>.42||q.d>.42)continue;
-      // Keep progress continuous across a closed shape's origin. Only
-      // unwrap the shorter arc. Open runs can end near their start.
-      let delta=q.s-p.s;
-      if(Math.abs(delta)>path.len/2&&this.closedPath(path))
-        delta-=Math.sign(delta)*path.len;
-      const dir=delta<0?-1:1;
-      if(forward&&delta<-.025)continue;
-      // Without a heading, project() uses a neutral forward score.
-      // It cannot exclude a reverse tram on a bidirectional shape.
-      if(Math.abs(delta)>.08&&((Number.isFinite(a.bearing)&&p.dot*dir<-.15)||
-         (Number.isFinite(b.bearing)&&q.dot*dir<-.15)))continue;
-      // Reject a wrong branch/loop or physically implausible observation pair.
-      const distance=Math.abs(delta),chord=Math.hypot(b.x-a.x,b.y-a.y);
-      if(distance>Math.max(chord*2.8+.35,.65)||distance>18)continue;
-      // The sampled pose can lag the last real fix by a whole poll.
-      // Compare measured chainage only when both fixes fit this path.
-      const last=observed===a?p:this.project(path,observed.x,observed.y,null,forward);
-      let progressSpeed=null;
-      if(last&&last.d<=.42){
+      if(path.directionId!=null&&b.directionId!=null&&path.directionId!==b.directionId)continue;
+      const starts=this.possiblePasses(path,a,forward),ends=this.possiblePasses(path,b,forward);
+      if(!starts.length||!ends.length)continue;
+      const measured=observed===a?null:this.possiblePasses(path,
+        observed.etaBearing===null?{...observed,bearing:null}:observed,forward);
+      if(starts.length*ends.length>16||measured?.length>8){
+        if(diagnostic)diagnostic.ambiguous=true;
+        return null;
+      }
+      for(const p of starts)for(const q of ends){
+        // Keep progress continuous across a closed shape's origin. Only
+        // unwrap the shorter arc. Open runs can end near their start.
+        let delta=q.s-p.s;
+        if(Math.abs(delta)>path.len/2&&this.closedPath(path))
+          delta-=Math.sign(delta)*path.len;
+        const dir=delta<0?-1:1;
+        if(forward&&delta<-.025)continue;
+        // Without a heading, project() uses a neutral forward score.
+        // It cannot exclude a reverse tram on a bidirectional shape.
+        if(Math.abs(delta)>.08&&((Number.isFinite(a.bearing)&&p.dot*dir<-.15)||
+           (Number.isFinite(b.bearing)&&q.dot*dir<-.15)))continue;
+        // Reject a wrong branch/loop or physically implausible observation pair.
+        const distance=Math.abs(delta),chord=Math.hypot(b.x-a.x,b.y-a.y);
+        if(distance>Math.max(chord*2.8+.35,.65)||distance>18||(distance<.025&&chord>.08))continue;
+        // When playback is behind, the previous *measured* fix must also
+        // belong to this leg. A crossing does not license a branch change.
+        const last=!measured?p:measured.find(v=>{
+          let progress=(v.s-p.s)*dir;
+          if(this.closedPath(path)&&Math.abs(progress)>path.len/2)
+            progress-=Math.sign(progress)*path.len;
+          return progress>=-.08&&progress<=distance+.08;
+        });
+        if(!last)continue;
+        let progressSpeed=null;
         let arc=Math.abs(q.s-last.s);
         if(this.closedPath(path))arc=Math.min(arc,path.len-arc);
         if(this.impossibleTravel(observed,b,arc)){
@@ -388,14 +470,19 @@ const SofiaLive = {
         const metres=WorldScale.toMetres(arc);
         if(seconds>=5&&seconds<=this.MAX_AGE/1000&&metres>=10)
           progressSpeed=metres/seconds;
+        // Preserve a valid ordered route variant when both orientations
+        // explain the same two heading-free fixes. Reverse is a fallback
+        // on shared rail geometry with no matching forward variant.
+        const reverseFallback=dir<0&&Math.abs(delta)>.08&&
+          (!Number.isFinite(a.bearing)||!Number.isFinite(b.bearing));
+        const cost=p.cost+q.cost+.015*distance;
+        // A diagnostic score, not a probability. Penalise projection error
+        // and missing measured headings. A hold always reports maximum doubt.
+        const uncertainty=Math.min(1,(p.cost+q.cost)/.84+
+          (a.etaBearing===null||a.bearing==null ? .1 : 0)+(b.etaBearing===null||b.bearing==null ? .1 : 0));
+        (reverseFallback?reverse:preferred).push({path,a:p.s,b:p.s+delta,dir,distance,cost,progressSpeed,
+          uncertainty,routeRevision:this.routeRevision,variant:path.index??null});
       }
-      // Preserve a valid ordered route variant when both orientations
-      // explain the same two heading-free fixes. Reverse is a fallback
-      // on shared rail geometry with no matching forward variant.
-      const reverseFallback=dir<0&&Math.abs(delta)>.08&&
-        (!Number.isFinite(a.bearing)||!Number.isFinite(b.bearing));
-      const cost=p.d+q.d+.015*distance;
-      (reverseFallback?reverse:preferred).push({path,a:p.s,b:p.s+delta,dir,distance,cost,progressSpeed});
     }
     const candidates=preferred.length?preferred:reverse;
     candidates.sort((a,b)=>a.cost-b.cost);
@@ -459,9 +546,7 @@ const SofiaLive = {
     }else{
       // An unmatched fix is not a destination to interpolate to. Keep the last
       // trusted pose until observations establish a continuous same-route path.
-      const k=track.hold?0:u;
-      x=a.x+(v.x-a.x)*k;y=a.y+(v.y-a.y)*k;
-      heading=a.bearing+Math.atan2(Math.sin((v.bearing-a.bearing)*Math.PI/180),Math.cos((v.bearing-a.bearing)*Math.PI/180))*180/Math.PI*k;
+      x=a.x;y=a.y;heading=a.bearing;
     }
     const rad=heading*Math.PI/180,dx=Math.sin(rad),dy=-Math.cos(rad);
     const pose=track.hold?{...v,...a,source:'live'}:v;
@@ -470,9 +555,10 @@ const SofiaLive = {
     const etaBearing=track.hold?a.etaBearing:f<1&&track.motion?.distance>=.025&&Number.isFinite(v.etaBearing)?routeHeading:v.etaBearing;
     // Integrate the displayed arc, never a GPS correction or elapsed
     // wall time. A replacement track starts at the last sampled phase.
-    const travelled=track.hold||track.stationary?0:track.motion?track.motion.distance*u:Math.hypot(x-a.x,y-a.y);
+    const travelled=track.motion&&!track.hold&&!track.stationary?track.motion.distance*u:0;
     const wheelDistance=(a.wheelDistance||0)+travelled;
     const result={...pose,x,y,bearing:heading,etaBearing,wheelDistance,dx,dy,ux:dx,uy:dy,ang:Math.atan2(dy,dx),
+      routeRevision:track.routeRevision,routeVariant:track.motion?.variant??null,matchUncertainty:track.uncertainty,
       reportedAt:v.observedAt,reportedX:v.x,reportedY:v.y,estimatedPosition:f<1||!!track.stationary||!!track.motion||!!track.hold,transitionBlocked:!!track.hold,
       // Lamp state is inferred from playback, not a reported brake switch.
       braking:!!(track.hold?a.braking:v.stopped),
@@ -545,13 +631,17 @@ const SofiaLive = {
   matchDiagnostics(now=Date.now()){
     const counts={pending:0,matched:0,initial:0,local:0,ambiguous:0,journeyChanged:0,unmatched:0,expired:0};
     for(const t of this.tracks.values()){
-      if(now-t.row.observedAt>this.MAX_AGE||(t.hold&&now-t.holdSince>=this.MAX_AGE))counts.expired++;
+      if(now>this.validUntil(t)||(t.hold&&now-t.holdSince>=this.MAX_AGE))counts.expired++;
       else if(t.pending)counts.pending++;
       else counts[t.matchState]++;
     }
     return counts;
   },
   apply(snapshot,now=Date.now()){
+    this.syncRouteSources();
+    this.retireTracks(now);
+    const publication=Math.min(snapshot.receivedAt??now,snapshot.feedAt||now);
+    if(now-publication>this.MAX_AGE)return;
     this.notices=this.mergeNotices(this.notices,snapshot.cancellations,now);
     if(this.notices.size&&(snapshot.rows.length||snapshot.cancellations?.size)){
       const rows=snapshot.rows.filter(row=>!this.cancelled(row,this.notices));
@@ -563,7 +653,9 @@ const SofiaLive = {
     // not a new vehicle snapshot and cannot renew unrelated tracks.
     if(!snapshot.rows.length&&snapshot.cancellations?.size){
       for(const [id,t] of this.tracks)if(this.cancelled(t.row,snapshot.cancellations))this.tracks.delete(id);
-      const remaining=new Set(Array.from(this.tracks.values(),t=>this.serviceKey(t.row.kind,t.row.num)));
+      const remaining=new Set(Array.from(this.tracks.values(),t=>{
+        const row=this.displayRow(t);return this.serviceKey(row.kind,row.num);
+      }));
       for(const key of this.handoffs.keys())if(!remaining.has(key))this.handoffs.delete(key);
       this.displayCache=null;this.revision++;this.count=this.list(undefined,now).length;
       return;
@@ -571,9 +663,21 @@ const SofiaLive = {
     this.stagedRows=staged;
     try{
     for(const observation of snapshot.rows){
-      let row=this.roadLevel(observation);
-      let old=this.tracks.get(row.id);
-      if(old&&row.observedAt<=old.row.observedAt){if(coverage.has(old.row.kind))next.set(row.id,old);continue;}
+      const validUntil=Math.min(observation.observedAt,publication)+this.MAX_AGE;
+      if(now>validUntil)continue;
+      let row=this.roadLevel({...observation,validUntil});
+      let old=this.tracks.get(row.id),stagedReentry=false;
+      if(old&&row.observedAt<=old.row.observedAt){
+        if(coverage.has(old.row.kind)&&now<=this.validUntil(old))next.set(row.id,old);
+        continue;
+      }
+      // Reappearance after expiry is a new presentation, even under a
+      // recycled vehicle key. No interpolation or sweep across the gap.
+      if(old&&(now>this.validUntil(old)||row.observedAt-old.row.observedAt>this.MAX_AGE)){
+        const shown=old.pending?null:this.sample(old,this.validUntil(old));
+        stagedReentry=!shown||!this.compatibleJourney(shown,row)||Math.hypot(row.x-shown.x,row.y-shown.y)>.08;
+        old=null;this.framePrevious.delete(row.id);this.frameCurrent.delete(row.id);
+      }
       // A stream of fresh reports can outlive an expired display hold.
       // Require two fixes on the same journey and a connected route before
       // admitting the vehicle again. Never sweep across the missing leg.
@@ -598,7 +702,8 @@ const SofiaLive = {
         (typeof Trams!=='undefined'&&Trams.tramReplacement):
         (typeof Drivers!=='undefined'&&Drivers.busReplacement);
       if(replacement){
-        const continuing=old&&this.compatibleJourney(old.row,row)&&row.observedAt-old.row.observedAt<=this.MAX_AGE;
+        const prior=old?.trustedFix||old?.row;
+        const continuing=prior&&this.compatibleJourney(prior,row)&&row.observedAt-prior.observedAt<=this.MAX_AGE;
         let candidate=row;
         if(continuing&&old.pending&&row.bearing===null){
           const dx=row.x-old.row.x,dy=row.y-old.row.y;
@@ -606,13 +711,13 @@ const SofiaLive = {
           if(distance>.025&&WorldScale.toMetres(distance)<=seconds*20)
             candidate={...row,bearing:(Math.atan2(dx,-dy)*180/Math.PI+360)%360};
         }
-        const replacementId=continuing&&!old.pending?old.row.replacementId:replacement(candidate);
+        const replacementId=continuing&&!old.pending?prior.replacementId:replacement(candidate);
         row={...candidate,replacementId};
       }
       // A first live fix has no trusted predecessor. Keep it pending until the
       // integrator confirms that the spawn pose is clear; this leaves the
       // route's simulated fleet visible while occupancy is unresolved.
-      const admitAt=old?.reacquiring?now+this.HANDOFF_MS:old?.admitAt;
+      const admitAt=old?.reacquiring||stagedReentry?now+this.HANDOFF_MS:old?.admitAt;
       if(old&&old.pending){
         if(!this.canPresent(row,null)){next.set(row.id,{...old,row});continue;}
         old=null;
@@ -621,11 +726,12 @@ const SofiaLive = {
         continue;
       }
       const prev=old?this.sample(old,now):null;
-      const sameRoute=!!old&&old.row.routeId===row.routeId&&this.compatibleJourney(old.row,row);
+      const anchor=old?.trustedFix||old?.row;
+      const sameRoute=!!anchor&&anchor.routeId===row.routeId&&this.compatibleJourney(anchor,row);
       let bearing=row.bearing;
-      if(bearing===null&&sameRoute&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025)
-        bearing=(Math.atan2(row.x-old.row.x,-(row.y-old.row.y))*180/Math.PI+360)%360;
-      if(bearing===null&&sameRoute)bearing=old.row.bearing;
+      if(bearing===null&&sameRoute&&Math.hypot(row.x-anchor.x,row.y-anchor.y)>.025)
+        bearing=(Math.atan2(row.x-anchor.x,-(row.y-anchor.y))*180/Math.PI+360)%360;
+      if(bearing===null&&sameRoute)bearing=anchor.bearing;
       if(bearing===null&&row.kind==='tram'){
         const rail=typeof RailGeometry!=='undefined'?RailGeometry.nearest(row.x,row.y):null;
         if(rail)bearing=(Math.atan2(rail.ux,-rail.uy)*180/Math.PI+360)%360;
@@ -649,29 +755,28 @@ const SofiaLive = {
       const etaSpeed=!sameJourney?row.speed:
         old.row.stopped||!Number.isFinite(old.row.speed)?null:Math.min(old.row.speed,row.speed);
       const v={...row,bearing,etaBearing,etaSpeed},from=prev||v,dist=Math.hypot(from.x-v.x,from.y-v.y);
-      const key=this.serviceKey(v.kind,v.num),handoff=this.handoffs.get(key);
-      if(!handoff||handoff.phase==='sim'||handoff.phase==='toSim')this.handoffs.set(key,{phase:'toLive',start:now,trackId:v.id});
       // A display-only street or rail tangent must never veto a valid match.
       const origin=from.etaBearing===null?{...from,bearing:null}:from;
       const matching={};
       // Repeated stopped observations are often offset from the line.
       // Anchor to the displayed stop, not the last noisy GPS fix, so a
       // series of small errors cannot walk a parked coach down the street.
-      const stationary=!!(sameJourney&&old.row.stopped&&v.stopped&&
+      const ordered=!anchor||this.orderedStops(anchor,v);
+      const stationary=!!(sameJourney&&ordered&&old.row.stopped&&v.stopped&&
         old.row.at===v.at&&dist<=.08&&(old.stationary||now>=old.start+old.duration));
       // A rejected fix cannot validate another one or prevent recovery
       // near the last credible observation.
-      const anchor=old?.trustedFix||old?.row;
-      const motion=prev&&sameRoute&&!stationary?this.match(origin,v,matching,anchor):null;
+      const motion=prev&&sameRoute&&ordered&&!stationary?this.match(origin,v,matching,anchor):null;
       // Keep reported speed for telemetry. A slower measured trip
       // segment bounds the estimate without assuming feed-specific units.
       if(sameJourney&&Number.isFinite(v.etaSpeed)&&Number.isFinite(motion?.progressSpeed))
         v.etaSpeed=Math.min(v.etaSpeed,motion.progressSpeed);
       const routeChanged=!!old&&!sameRoute;
-      // Large unmatched displacements, ambiguous branches and route changes
-      // hold the last trusted pose, even for short ambiguous displacements.
-      // Never snap to a reported endpoint at the playback horizon.
-      const hold=!!prev&&(routeChanged||matching.ambiguous||(!motion&&(matching.speed||dist>.55))||!!(old&&old.hold&&!motion&&dist>.1));
+      // Even a short chord can cut through a building or across a median.
+      const hold=!!prev&&(routeChanged||!ordered||matching.ambiguous||
+        (!motion&&!stationary&&(dist>1e-8||matching.speed||old.hold)));
+      const display=hold?from:v,key=this.serviceKey(display.kind,display.num),handoff=this.handoffs.get(key);
+      if(!handoff||handoff.phase==='sim'||handoff.phase==='toSim')this.handoffs.set(key,{phase:'toLive',start:now,trackId:v.id});
       const interval=old?Math.max(this.MIN_PLAY,Math.min(this.MAX_AGE,v.observedAt-old.row.observedAt)):this.MIN_PLAY;
       const travelMs=WorldScale.toMetres(motion?motion.distance:dist)/8*1000;
       const duration=prev?Math.min(this.MAX_AGE,Math.max(interval,travelMs)):1;
@@ -688,23 +793,40 @@ const SofiaLive = {
           correction={x,y,yaw,ms};
         }
       }
-      const trustedFix=hold?anchor:v;
+      // Bridge a missing optional field without relabeling the public fix.
+      const trustedFix=hold?anchor:sameJourney&&v.stopSequence==null&&anchor.stopSequence!=null?
+        {...v,stopSequence:anchor.stopSequence,at:anchor.at}:v;
       const arrivalBearing=motion&&motion.distance>=.025&&Number.isFinite(etaBearing)?
         row.bearing??this.motionHeading(motion,motion.b):etaBearing;
-      next.set(v.id,{row:v,trustedFix,arrivalBearing,admitAt,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState});
-      staged.push(v);
+      next.set(v.id,{row:v,trustedFix,arrivalBearing,admitAt,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState,
+        routeRevision:this.routeRevision,uncertainty:hold?1:motion?.uncertainty??null});
+      staged.push(display);
     }
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh
     // identities for covered classes; uncovered classes fall back immediately.
     for(const [id,track] of this.tracks){
-      if(next.has(id)||!coverage.has(track.row.kind)||now-track.row.observedAt>this.MAX_AGE||
+      if(next.has(id)||!coverage.has(track.row.kind)||now>this.validUntil(track)||
           this.cancelled(track.row,snapshot.cancellations))continue;
       next.set(id,track);
     }
+    // Churning IDs across otherwise valid partial snapshots must not
+    // multiply the protobuf entity cap. Prefer current in-board positions,
+    // resolving equal timestamps by stable ID rather than wire order.
+    if(next.size>this.MAX_TRACKS){
+      const inside=v=>v.x>=0&&v.y>=0&&v.x<=GRID&&v.y<=GRID;
+      const ids=[...next.keys()].sort((a,b)=>{
+        const u=next.get(a).row,v=next.get(b).row;
+        return inside(v)-inside(u)||v.observedAt-u.observedAt||(a<b?-1:a>b?1:0);
+      });
+      for(const id of ids.slice(this.MAX_TRACKS))next.delete(id);
+    }
     const continuing=new Set();
+    this.nextRetirement=Infinity;
     for(const track of next.values()){
-      if(!track.pending&&now-track.row.observedAt<=this.MAX_AGE)
-        continuing.add(this.serviceKey(track.row.kind,track.row.num));
+      const row=this.displayRow(track);
+      this.nextRetirement=Math.min(this.nextRetirement,this.validUntil(track)+this.HANDOFF_MS+1);
+      if(!track.pending&&now<=this.validUntil(track))
+        continuing.add(this.serviceKey(row.kind,row.num));
     }
     // A removed service has no outgoing pose to display. Retaining its
     // ownership would hide the simulated fallback indefinitely.
@@ -725,9 +847,11 @@ const SofiaLive = {
     this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;
     this.at=0;this.feedAt=0;this.lastPublication=0;this.count=0;this.missingTimes=0;
     this.tracks.clear();this.notices.clear();this.coverage.clear();this.handoffs.clear();
+    this.routeCache.clear();this.nextRetirement=Infinity;
     this.displayCache=null;this.revision++;
   },
   stage(snapshot,now=Date.now()){
+    this.syncRouteSources();
     if(!snapshot||!Array.isArray(snapshot.rows)||!(snapshot.coverage instanceof Set))return false;
     if(this.clockRolledBack(now))this.clearObservations();
     // Position headers are optional. Keep the publication order across
@@ -752,6 +876,9 @@ const SofiaLive = {
     this.apply(snapshot,now);this.emit();return true;
   },
   beginSimulationFrame(now=Date.now(),dt=0){
+    this.syncRouteSources();
+    this.trimRouteCache(now);
+    this.retireTracks(now);
     const reset=this.clockRolledBack(now);
     if(reset)this.clearObservations();
     // Sampling at "now" for both ends erases the entire playback sweep.
@@ -776,7 +903,7 @@ const SofiaLive = {
     // paused while its owners read the same live list.
     const present=this.list(kind,now).some(p=>p.source==='live'||p.source==='stale');
     for(const t of this.tracks.values())if(t.row.kind===kind){
-      const key=this.serviceKey(t.row.kind,t.row.num),h=this.handoffs.get(key);
+      const row=this.displayRow(t),key=this.serviceKey(row.kind,row.num),h=this.handoffs.get(key);
       if(h&&h.phase==='toLive'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))this.handoffs.set(key,{phase:'live',start:now,trackId:t.row.id});
       else if(h&&h.phase==='toSim'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))this.handoffs.set(key,{phase:'sim',start:now,trackId:t.row.id});
     }
@@ -793,14 +920,14 @@ const SofiaLive = {
       // every coach so one obstructed row cannot hide a clear sibling.
       const blocked=new Map(),available=new Set(),retry=new Map(),expired=new Set();
       for(const t of this.tracks.values()){
-        const key=this.serviceKey(t.row.kind,t.row.num);let h=this.handoffs.get(key);const isStale=!this.fresh(now);
+        const row=this.displayRow(t),key=this.serviceKey(row.kind,row.num);let h=this.handoffs.get(key);const isStale=!this.fresh(now);
         if(t.pending||now<t.admitAt)continue;
-        if(isStale&&(!h||now-t.row.observedAt>this.MAX_AGE+this.HANDOFF_MS||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
-        if(!isStale&&(now-t.row.observedAt>this.MAX_AGE||
+        if(isStale&&(!h||now>this.validUntil(t)+this.HANDOFF_MS||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
+        if(!isStale&&(now>this.validUntil(t)||
             (t.hold&&now-t.holdSince>=this.MAX_AGE))){expired.add(key);continue;}
         if(!isStale&&h&&h.phase==='toLive'&&this.HANDOFF_MS>0&&now-h.start<this.HANDOFF_MS)continue;
         if(t.hold&&now-t.holdSince>=this.MAX_AGE)continue;
-        const p=this.sample(t,Math.min(now,t.row.observedAt+this.MAX_AGE));
+        const p=this.sample(t,Math.min(now,this.validUntil(t)));
         const inBoard=p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID;
         const makeShown=()=>{
           const alpha=1;
