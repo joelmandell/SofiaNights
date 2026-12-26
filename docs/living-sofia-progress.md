@@ -10646,3 +10646,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 3 boundary turnbacks
 - Extended the steering work to the eleven paired crossings at the edge of the central route dataset. Preserve every stop before turning and validate corners against the street segments beyond the clipping plane. Both outer fleets now yield to an active sweep. These are inferred simulated turns, not through trips matched to the exterior timetable. Outer actors are checked when the exterior network is loaded.
 - tools/test-coach-boundary-turn.js initially found excess rotation at the N4 diagonal (0.135 radians per 50 ms). Slowed the longer turns according to outer-corner travel. All eleven cases then passed with the complete original limit of 0.105 radians, road checks, platform checks and occupancy in the shared vehicle index. Mixed traffic replay pending.
+
+### 26 December 2026 · Phase 3 N4 turnaround
+- a144481 covers 11 boundary turns. The remaining narrow N4 junction now uses an inferred return on the mapped Dunav, Moskovska and 11 August directed circuit. Only linked simulation paths gain 15.624475 tiles. Original IDs, lengths, arrival points and platforms remain intact. Missing directed access, incompatible geometry or insufficient road clearance rejects the fit.
+- Agent verified tools/test-n4-terminal-circuit.js including both joins, opposing separation and an isolated night bus through the full loop. Three diagnostic traffic replays underway. Full suite deferred to the combined review per owner request.

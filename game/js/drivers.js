@@ -5604,6 +5604,113 @@ const Drivers = (() => {
   function vehicleFootprintsOverlap(...args){
     return VehicleGeometry.vehicleFootprintsOverlap(...args);
   }
+
+  // The two western N4 fragments meet nose to nose on Oborishte.
+  // Complete the turn on the mapped Dunav / Moskovska / 11 August
+  // one-way circuit. Only the simulation's linked copies gain length.
+  // Keep the original runs, source IDs, schedules and platforms intact.
+  function oborishteCircuit(inbound,outbound){
+    if(inbound.num!=='N4'||inbound.kind!=='bus')return;
+    const tip=inbound.pts.at(-1),node=nodes.get(key(tip));
+    if(node?.x!==66.22||node.y!==35.96||node.signal||
+       outbound.pts[0][0]!==node.x||outbound.pts[0][1]!==node.y)return;
+    const lead=node.incoming.find(e=>e.sourceWayId==='1223449811'&&allowed(e,'bus'));
+    const from=lead?.a.incoming.find(e=>e.sourceWayId===lead.sourceWayId&&e!==lead.twin);
+    if(!from||!lead.twin||!from.twin||![from,lead,lead.twin,from.twin].every(e=>
+       allowed(e,'bus')&&!StreetGeometry.underground(e.road)&&StreetGeometry.width(e.road)>=.47)||
+       !legalTurn(from,lead,'bus')||!legalTurn(lead.twin,from.twin,'bus'))return;
+    // Restrict the fit to the measured directed edges. A missing edge,
+    // blocked way, changed turn or grade must invalidate the entire loop.
+    const ways=[1223449813,1223449813,1223449813,1223449813,1223449814,
+      15067490,15067490,690346025,15362123,1223449815,1223449815,1223449815,
+      1223449813,1223449813,1223449813,1223449813];
+    const loop=[tip],lengths=[0];
+    let prev=lead;
+    for(const id of ways){
+      const e=prev.b.out.find(e=>e.sourceWayId===String(id)&&e!==prev.twin&&legalTurn(prev,e,'bus'));
+      if(!e||e.round||e.b.signal||StreetGeometry.underground(e.road)||
+         StreetGeometry.width(e.road)<.47||prev.dx*e.dx+prev.dy*e.dy<-.55)return;
+      loop.push([e.b.x,e.b.y]);
+      lengths.push(lengths.at(-1)+e.len);
+      prev=e;
+    }
+    if(prev.b!==node||!legalTurn(prev,lead.twin,'bus'))return;
+    const span=lengths.at(-1);
+    const corner=[from.a.x,from.a.y],bend=[lead.a.x,lead.a.y];
+    const approach=Math.hypot(corner[0]-tip[0],corner[1]-tip[1]);
+    // The source relation skips the intermediate bend on 15 November.
+    // Follow the road for those two edges and rejoin the source tangent
+    // after the wheelbase clears the corner. No platform lies on this fit.
+    const reach=approach+.58;
+    if(inbound.stops.some(q=>inbound.len-q.s<reach+1)||outbound.stops.some(q=>q.s<reach+1))return;
+    const anchor=outbound.pts.find((p,i)=>outbound.cum[i]>reach);
+    if(!anchor)return;
+    const points=[anchor,corner,bend,...loop,bend,corner,anchor];
+    const road=lead.len+from.len,extent=road+.58;
+    const at=[-extent,-road,-lead.len,...lengths,span+lead.len,span+road,span+extent];
+    const unit=(p,q)=>{
+      const x=q[0]-p[0],y=q[1]-p[1],l=Math.hypot(x,y);
+      return [x/l,y/l];
+    };
+    const directions=points.slice(1).map((q,i)=>unit(points[i],q));
+    const passing=VehicleGeometry.size('bus').w+.012;
+    // Rounded tangent trims in tiles. The two-way lead needs a full
+    // passing lane. The three sharp one-way turns can use the full road.
+    const trim=[0,.33,.30,.34,.34,.34,.31,.24,.1,.20,.4,.42,.2,.2,.4,.24,.31,.34,.34,.34,.30,.33,0];
+    if(at.some((d,i)=>i&&d-at[i-1]<trim[i]+trim[i-1]))return;
+    const profile=[[-extent,passing],[-road-.4,.115],[-road-.2,.118],
+      [-road,.119],[-road+.26,.114],[at[2],.113],[lengths[4],.113],
+      [lengths[5],.09],[lengths[6],.018],[lengths[11],.018],[lengths[12],.107],
+      [lengths[13],.113],[span,.113],[span-at[2],.115],[span+road-.26,.119],
+      [span+road,.127],[span+road+.2,.132],[span+road+.4,.100],[span+extent,passing]];
+    function pose(s){
+      if(s<0)s*=extent/reach;
+      if(s>span)s=span+(s-span)*extent/reach;
+      let i=1,j=1;
+      while(i<points.length-2&&s>at[i]+trim[i])i++;
+      while(j<profile.length-1&&s>profile[j][0])j++;
+      const [d,offset]=profile[j-1],[end,target]=profile[j];
+      const off=offset+(target-offset)*(s-d)/(end-d);
+      const [x,y]=points[i],w=trim[i],u=s-at[i];
+      const a=directions[i-1],b=directions[i];
+      const t=Math.max(0,Math.min(1,.5+u/(2*w))),v=1-t;
+      const [ux,uy]=unit([0,0],[a[0]*v+b[0]*t,a[1]*v+b[1]*t]);
+      const extra=u-w*(t-v);
+      return {x:x+w*(b[0]*t*t-a[0]*v*v)+ux*extra-uy*off,
+        y:y+w*(b[1]*t*t-a[1]*v*v)+uy*extra+ux*off,ux,uy,ang:Math.atan2(uy,ux)};
+    }
+    // Both mapped directions must be tangent to the new lane at its
+    // extremities. A future source edit can change one without the other.
+    const ab=inbound.returnPath,ba=outbound.returnPath;
+    for(const [r,s,d] of [[inbound,inbound.len-reach,-reach],[ba,ba.len-reach,-reach],
+      [outbound,reach,span+reach],[ab,reach,span+reach]]){
+      const p=pose(d),q=placeBus({kind:'bus',r:{...r},s});
+      if(q.underground||Math.hypot(p.x-q.x,p.y-q.y)>1e-6||p.ux*q.ux+p.uy*q.uy<.999999)return;
+    }
+    // Test the actual turning coach rather than the sharp node chords.
+    // Reject a fit that would require custom pavement or a discontinuity.
+    let last;
+    for(let i=0,count=Math.ceil((span+2*reach)/.02);i<=count;i++){
+      const p=pose((span+2*reach)*i/count-reach);
+      if(!VehicleGeometry.roadClear('bus',p.x,p.y,p.ang)||last&&
+        (Math.hypot(p.x-last.x,p.y-last.y)>.04||p.ux*last.ux+p.uy*last.uy<.99))return;
+      last=p;
+    }
+    const before=ba.len;
+    ab.pts=[...loop,...ab.pts.slice(1)];
+    ab.cum=[...lengths,...ab.cum.slice(1).map(s=>s+span)];
+    ab.len+=span;
+    for(const q of [...ab.stops,...ab.lights])q.s+=span;
+    ba.pts.push(...loop.slice(1));
+    ba.cum.push(...lengths.slice(1).map(s=>before+s));
+    ba.len+=span;
+    for(const [a,b,start] of [[inbound,ab,0],[ba,outbound,span]]){
+      a.throughReturn=true;
+      a.exitAngle=b.entryAngle=pose(start).ang;
+      a.inferredCircuit={pose,origin:a.len-start,span,reach,ways};
+      b.inferredCircuit={pose,origin:-start,span,reach,ways};
+    }
+  }
   // A clipped relation ending at a signal cannot turn around in the
   // intersection. Seek a short directed circuit back to the same approach.
   function terminalCircuit(path,back){
@@ -5960,7 +6067,11 @@ const Drivers = (() => {
     for(const q of links)if(!q.a.returnPath&&!q.b.returnPath){
       const aEnd=q.a.pts.at(-1),aStart=q.a.pts[0],bEnd=q.b.pts.at(-1),bStart=q.b.pts[0];
       const ab=linkedBusPath(q.b,aEnd,aStart,`${q.a.id}:return:${q.b.id}`),ba=linkedBusPath(q.a,bEnd,bStart,`${q.b.id}:return:${q.a.id}`);
-      if(ab&&ba){q.a.returnPath=ab;ab.returnPath=q.a;q.b.returnPath=ba;ba.returnPath=q.b;}
+      if(ab&&ba){
+        q.a.returnPath=ab;ab.returnPath=q.a;q.b.returnPath=ba;ba.returnPath=q.b;
+        oborishteCircuit(q.a,q.b);
+        oborishteCircuit(q.b,q.a);
+      }
     }
     /* A missing OSM reverse relation is recoverable only when the exact
        reversed centerline independently passes the same directed-road and
@@ -6483,7 +6594,8 @@ const Drivers = (() => {
         // The clipped coach is still visible as it doubles back into
         // this junction. Keep the exact vertex through the exit fade.
         const clippedCorner=!path.returnPath&&node.x===51.57&&node.y===69.13&&dy<0&&d<1e-6;
-        if(d>radius||s<.45||s>path.len-.5&&!path.terminalBend&&!clippedCorner)continue;
+        const circuitJoin=path.inferredCircuit&&path.throughReturn&&d<1e-6&&s===path.len;
+        if(d>radius||s<.45||s>path.len-.5&&!path.terminalBend&&!clippedCorner&&!circuitJoin)continue;
         if(!!node.underground!==StreetGeometry.busTunnels(path).some(span=>s>=span.start&&s<span.end))continue;
         const through=node.throughApproaches?.some(e=>!e.closed&&e.dx*dx+e.dy*dy>.95);
         if(!through&&!node.incoming.some(e=>!e.closed&&!e.custom&&e.dx*dx+e.dy*dy>.6))continue;
@@ -6492,6 +6604,8 @@ const Drivers = (() => {
           if(d<prior.d)Object.assign(prior,{d,s,dx,dy});
         }else{
           const event={node,s,d,dx,dy};
+          if(path.inferredCircuit&&s>=path.inferredCircuit.origin-1e-6&&
+             s<=path.inferredCircuit.origin+path.inferredCircuit.span+1e-6)event.setback=.22;
           if(node.throughApproaches)event.setback=.35;
           // Leave the southwest coach turn clear while the southbound
           // queue waits for both downstream lights.
@@ -8878,6 +8992,9 @@ const Drivers = (() => {
     const {pts,cum}=b.r,s=Math.max(0,Math.min(b.r.len,b.s)),bay=b.bay||0,rev=world?.roadRevision;
     const cached=busPoseCache.get(b);
     if(cached&&cached.r===b.r&&cached.s===s&&cached.bay===bay&&cached.world===world&&cached.rev===rev)return cached.pose;
+    const circuit=b.r.inferredCircuit;
+    if(circuit&&s>=circuit.origin-circuit.reach&&s<=circuit.origin+circuit.span+circuit.reach)
+      return circuit.pose(s-circuit.origin);
     let lo=0,hi=pts.length-1;
     while(lo+1<hi){const mid=(lo+hi)>>1;if(cum[mid]<=s)lo=mid;else hi=mid;}
     const a=pts[lo],q=pts[hi],dx=q[0]-a[0],dy=q[1]-a[1],len=Math.hypot(dx,dy)||1e-6;
