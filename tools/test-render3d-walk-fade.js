@@ -58,7 +58,7 @@ assert.match(source,/pedestrianAt:\(a,b,r\)=>pedestrianCameraBlocked/);
 assert.match(source,/gpuSkinWalker\(mesh,p,opacity,distance\)/);
 assert.match(source,/gpuWalker\(mesh,p,opacity,distance\)/);
 assert.match(source,/emitWalker\(mesh,p\.x,p\.y,p,opacity\)/);
-assert.match(source,/importedAccessory\(p,scale,action,pose\.grip,opacity,distance\)/);
+assert.match(source,/importedAccessory\(p,scale,action,pose\.grip,d,opacity,distance\)/);
 assert.match(source,/kind:'gpuSkinPed'/);
 assert.match(source,/kind:'gpuPed'/);
 assert.match(source,/if\(!only&&p\.opacity<\.999\)continue/);
