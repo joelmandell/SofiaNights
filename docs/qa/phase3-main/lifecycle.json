@@ -1,0 +1,406 @@
+{
+  "browser": "153.0.8010.12",
+  "cycles": [
+    {
+      "live": {
+        "vt": 0.7999999999999999,
+        "cars": 96,
+        "queued": 2,
+        "claims": {
+          "vehicles": 14,
+          "pedestrians": 6
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 41,
+        "rail": 33
+      },
+      "offline": {
+        "cars": 96,
+        "queued": 2,
+        "claims": {
+          "vehicles": 20,
+          "pedestrians": 7
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 188996104,
+        "totalSize": 194125824,
+        "embedderHeapUsedSize": 5024392,
+        "backingStorageSize": 92144176
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1241,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 1.249900000000009,
+        "cars": 96,
+        "queued": 2,
+        "claims": {
+          "vehicles": 25,
+          "pedestrians": 7
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 41,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 96,
+        "queued": 1,
+        "claims": {
+          "vehicles": 28,
+          "pedestrians": 4
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 189323248,
+        "totalSize": 192028672,
+        "embedderHeapUsedSize": 5070768,
+        "backingStorageSize": 92144176
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1241,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 1.6499000000000092,
+        "cars": 96,
+        "queued": 1,
+        "claims": {
+          "vehicles": 28,
+          "pedestrians": 4
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 40,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 95,
+        "queued": 1,
+        "claims": {
+          "vehicles": 25,
+          "pedestrians": 2
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 202123420,
+        "totalSize": 216096768,
+        "embedderHeapUsedSize": 5265784,
+        "backingStorageSize": 92635216
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1241,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 2.2499000000000096,
+        "cars": 95,
+        "queued": 2,
+        "claims": {
+          "vehicles": 20,
+          "pedestrians": 2
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 41,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 94,
+        "queued": 2,
+        "claims": {
+          "vehicles": 17,
+          "pedestrians": 3
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 184050396,
+        "totalSize": 187293696,
+        "embedderHeapUsedSize": 5086512,
+        "backingStorageSize": 92144176
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1241,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 2.64990000000001,
+        "cars": 94,
+        "queued": 2,
+        "claims": {
+          "vehicles": 18,
+          "pedestrians": 3
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 41,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 94,
+        "queued": 2,
+        "claims": {
+          "vehicles": 19,
+          "pedestrians": 4
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 244991296,
+        "totalSize": 253251584,
+        "embedderHeapUsedSize": 5481488,
+        "backingStorageSize": 98012078
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1287,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 3.3499000000000105,
+        "cars": 94,
+        "queued": 5,
+        "claims": {
+          "vehicles": 19,
+          "pedestrians": 6
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 41,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 95,
+        "queued": 5,
+        "claims": {
+          "vehicles": 24,
+          "pedestrians": 4
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 190178692,
+        "totalSize": 193077248,
+        "embedderHeapUsedSize": 5103544,
+        "backingStorageSize": 93666802
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1241,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 3.749900000000011,
+        "cars": 95,
+        "queued": 5,
+        "claims": {
+          "vehicles": 23,
+          "pedestrians": 4
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 40,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 95,
+        "queued": 4,
+        "claims": {
+          "vehicles": 26,
+          "pedestrians": 6
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 190559216,
+        "totalSize": 193728512,
+        "embedderHeapUsedSize": 5113816,
+        "backingStorageSize": 93666802
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1241,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 4.24990000000001,
+        "cars": 95,
+        "queued": 4,
+        "claims": {
+          "vehicles": 23,
+          "pedestrians": 6
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 40,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 95,
+        "queued": 6,
+        "claims": {
+          "vehicles": 20,
+          "pedestrians": 6
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 190164964,
+        "totalSize": 193863680,
+        "embedderHeapUsedSize": 5120368,
+        "backingStorageSize": 93666802
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1241,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 4.649900000000009,
+        "cars": 95,
+        "queued": 6,
+        "claims": {
+          "vehicles": 21,
+          "pedestrians": 6
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 40,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 96,
+        "queued": 7,
+        "claims": {
+          "vehicles": 20,
+          "pedestrians": 8
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 237093536,
+        "totalSize": 251301888,
+        "embedderHeapUsedSize": 5397080,
+        "backingStorageSize": 99043678
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1287,
+        "jsEventListeners": 111
+      }
+    },
+    {
+      "live": {
+        "vt": 5.149900000000007,
+        "cars": 96,
+        "queued": 7,
+        "claims": {
+          "vehicles": 23,
+          "pedestrians": 7
+        },
+        "tracks": 3,
+        "handoffs": 1,
+        "coverage": 3,
+        "road": 40,
+        "rail": 32
+      },
+      "offline": {
+        "cars": 96,
+        "queued": 5,
+        "claims": {
+          "vehicles": 23,
+          "pedestrians": 7
+        },
+        "tracks": 0,
+        "handoffs": 0,
+        "coverage": 0,
+        "road": 39,
+        "rail": 32
+      },
+      "retained": {
+        "usedSize": 190891004,
+        "totalSize": 194076672,
+        "embedderHeapUsedSize": 5134944,
+        "backingStorageSize": 94204402
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1241,
+        "jsEventListeners": 111
+      }
+    }
+  ],
+  "errors": []
+}

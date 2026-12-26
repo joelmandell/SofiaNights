@@ -1,0 +1,51 @@
+{
+  "command": "node tools/replay-traffic.js 30 42 --summary --sample-steps=1 --calendar --rush-hour",
+  "base": "bc0a435",
+  "patch": "98aa10d (index changes only)",
+  "setup": "Node v22.23.1 on Linux, concurrent CPU load. Simulation timings include diagnostics. No rendering.",
+  "runs": [
+    {
+      "index": "original",
+      "timingMs": {
+        "startup": 7824.064984999999,
+        "p50": 27.127093999999488,
+        "p95": 81.17093100000056,
+        "p99": 120.31624100000045,
+        "max": 173.33977100000266
+      }
+    },
+    {
+      "index": "revised",
+      "timingMs": {
+        "startup": 4752.147437,
+        "p50": 17.729174000000057,
+        "p95": 57.69756099999995,
+        "p99": 91.6754609999989,
+        "max": 131.9431399999994
+      }
+    },
+    {
+      "index": "revised",
+      "timingMs": {
+        "startup": 4972.846228,
+        "p50": 36.448277999999846,
+        "p95": 92.01025300000038,
+        "p99": 129.86246100000062,
+        "max": 250.52257100000134
+      }
+    },
+    {
+      "index": "original",
+      "timingMs": {
+        "startup": 8846.474319,
+        "p50": 36.16125199999988,
+        "p95": 112.32239800000389,
+        "p99": 155.35729299999366,
+        "max": 248.47183700000096
+      }
+    }
+  ],
+  "identicalOutputExceptTiming": true,
+  "outputLines": 34,
+  "carDistance": 1682.916780683786
+}
