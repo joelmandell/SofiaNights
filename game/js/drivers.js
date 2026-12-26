@@ -6437,15 +6437,20 @@ const Drivers = (() => {
       const lead=[edge.a.x+.5*edge.dx,edge.a.y+.5*edge.dy];
       pts=[...pts.slice(0,start+2),lead,pts[start+2],[a[0]+t*(z[0]-a[0]),a[1]+t*(z[1]-a[1])],...pts.slice(start+3)];
     }
+    // On the six trolleybus relations start easing back 2.2 tiles
+    // before the portal. The front corners reach the covered lane
+    // while the rear is still on the surface beside TM30. A sparse
+    // graph return instead follows the adjacent surface through lane.
+    const taper=network?2.8:6.2,finish=edge.len+(network?2.25:4);
     const mapped=pts.slice();
     for(let i=start+1;i<pts.length;i++){
       const [x,y]=pts[i],dx=x-edge.a.x,dy=y-edge.a.y;
       const s=dx*edge.dx+dy*edge.dy;
-      if(s>edge.len+2.5)return mapped;
+      if(s>finish+.1)return mapped;
       if(s< -1.1)return source;
       const side=dy*edge.dx-dx*edge.dy;
       if(Math.abs(side)>.55)return source;
-      const u=Math.max(0,Math.min(1,(s+1.05)/1.42,(edge.len+2.25-s)/2.8));
+      const u=Math.max(0,Math.min(1,(s+1.05)/1.42,(finish-s)/taper));
       const shift=(target-side)*u*u*(3-2*u);
       mapped[i]=[x-edge.dy*shift,y+edge.dx*shift];
     }
