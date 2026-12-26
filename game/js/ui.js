@@ -1702,7 +1702,7 @@ const UI = {
     $('#walk-view-clear-route').setAttribute('aria-label',T('walk_clear_route'));
     const walking=Sofia3D.firstPerson;
     const pose=walking?SofiaWalk.pose:null;
-    const revision=[LANG,walking,this.g?.turn,this.g?.citizenRevision,this.g?.roadRevision].join('/');
+    const revision=[LANG,walking,!!Sofia3D.outerDestinations,this.g?.turn,this.g?.citizenRevision,this.g?.roadRevision].join('/');
     const origin=this.walkMenuOrigin;
     const moved=pose&&origin&&Math.hypot(pose.x-origin.x,pose.y-origin.y)>4;
     if(select.dataset.revision===revision&&(!moved||document.activeElement===select||SofiaWalk.ride||SofiaWalk.room))return;
@@ -1743,6 +1743,25 @@ const UI = {
         const name=T('ride_'+st.kind)+' '+st.n+' · '+st.nums.join(', ')+stairs;
         platforms.push({id:'platform:'+st.id,name,x:st.x,y:st.y});
       }
+      const outer=Sofia3D.outerDestinations;
+      if(outer){
+        const tile=m=>48+m/WorldScale.metresPerTile;
+        const places=[];
+        for(const [a,b,bg,en] of outer.places){
+          const x=tile(a),y=tile(b);
+          if(x<OuterStreets.min||y<OuterStreets.min||x>=OuterStreets.max||y>=OuterStreets.max)continue;
+          places.push({id:'district:'+a+','+b,name:LANG==='en'&&en?en:bg,x,y});
+        }
+        // Keep the full set of neighbourhoods available for cross-city trips.
+        group('walk_districts',places,Infinity);
+        for(const [a,b,n,types] of outer.stops){
+          const x=tile(a),y=tile(b);
+          if(!n||OuterStreets.central(x,y)||x<OuterStreets.min||y<OuterStreets.min||
+             x>=OuterStreets.max||y>=OuterStreets.max)continue;
+          const modes=types.map(t=>({'0':'ride_tram','3':'ride_bus','11':'ride_trolleybus'})[t]).filter(Boolean);
+          if(modes.length)platforms.push({id:'platform:outer:'+a+','+b,name:modes.map(k=>T(k)).join(' / ')+' '+n,x,y});
+        }
+      }else select.add(new Option(T('walk_load_city'),'load-city'));
       group('walk_platforms',platforms,16);
     }
     for(const place of PLACES){
@@ -1758,6 +1777,14 @@ const UI = {
   },
 
   setWalkDestination(id){
+    if(id==='load-city'){
+      const select=$('#walk-view-destination');
+      select.value=SofiaWalk.pose.navigation?.id||'';
+      select.disabled=true;
+      Sofia3D.loadWalkingMap().then(()=>this.refreshFirstPerson()).catch(()=>this.toast(T('city_failed'),'bad'))
+        .finally(()=>{select.disabled=false;});
+      return true;
+    }
     if(id==='player-home')return ApartmentUI.route(this.g,this.r);
     if(!id){SofiaWalk.clearNavigation();this.refreshFirstPerson();return false;}
     const local=this.walkMenuTargets?.get(id);
@@ -1863,7 +1890,8 @@ const UI = {
       const place=PLACES.find(q=>q.id===nav.id);
       const navName=place?(typeof place.name==='string'?place.name:(place.name[LANG]||place.name.en||place.id)):(this.walkMenuTargets?.get(nav.id)?.name||nav.name);
       routeEl.hidden=false;
-      if(!nav.reachable)routeEl.textContent=navName+' · '+T('walk_route_unavailable');
+      if(nav.planning)routeEl.textContent=navName+' · '+T('walk_planning');
+      else if(!nav.reachable)routeEl.textContent=navName+' · '+T('walk_route_unavailable');
       else if(nav.arrived)routeEl.textContent=navName+' · '+T('walk_route_arrived');
       else{
         const turn=Math.atan2(Math.sin(nav.bearing-p.heading),Math.cos(nav.bearing-p.heading));

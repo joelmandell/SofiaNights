@@ -5,6 +5,108 @@ const OuterStreets=(()=>{
   const min=48-half,max=48+half;
   const central=(x,y)=>x>=0&&y>=0&&x<GRID&&y<GRID;
   const key=(i,j)=>i+','+j;
+  // Search a local lattice across the board seam. Yield after each expansion
+  // so a distant neighbourhood cannot monopolise a walking frame. Only dry
+  // land can be a waypoint. Traverse road/rail strips as a single edge.
+  function* walkingPath(from,target,clear,hazard){
+    const step=.5,open=[],best=new Map(),closed=new Set(),samples=new Map();
+    const key=(x,y)=>Math.round(x/step)*8192+Math.round(y/step);
+    const rank=(a,b)=>a.f-b.f||a.h-b.h||a.id-b.id;
+    function put(x,y,g,parent){
+      const id=key(x,y);
+      if(closed.has(id)||g>=(best.get(id)??Infinity))return;
+      best.set(id,g);
+      const h=Math.hypot(target.x-x,target.y-y);
+      const node={x,y,g,h,f:g+1.18*h,id,parent};
+      let i=open.length;
+      while(i){
+        const j=(i-1)>>1;
+        if(rank(open[j],node)<=0)break;
+        open[i]=open[j];i=j;
+      }
+      open[i]=node;
+    }
+    function pop(){
+      const node=open[0],tail=open.pop();
+      if(open.length){
+        let i=0;
+        while(i*2+1<open.length){
+          let j=i*2+1;
+          if(j+1<open.length&&rank(open[j+1],open[j])<0)j++;
+          if(rank(tail,open[j])<=0)break;
+          open[i]=open[j];i=j;
+        }
+        open[i]=tail;
+      }
+      return node;
+    }
+    function sample(x,y){
+      if(!clear(x,y))return -1;
+      return hazard(x,y)?1:0;
+    }
+    // Shared midpoints are identical in either traversal direction.
+    function segment(a,b){
+      const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.ceil(d/.09);
+      let road=false;
+      for(let j=1;j<=n;j++){
+        const x=a.x+(b.x-a.x)*j/n,y=a.y+(b.y-a.y)*j/n;
+        const id=Math.round(x*1e5)+','+Math.round(y*1e5);
+        let value=samples.get(id);
+        if(value===undefined){
+          value=sample(x,y);
+          if(samples.size>=32768)samples.clear();
+          samples.set(id,value);
+        }
+        if(value<0)return null;
+        road ||= value===1;
+        if(j===n)return {road,end:value};
+      }
+      return {road,end:0};
+    }
+    const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+    put(from.x,from.y,0,null);
+    while(open.length&&closed.size<16000){
+      const a=pop();
+      if(closed.has(a.id))continue;
+      closed.add(a.id);
+      if(a.h<1.6){
+        const last=segment(a,target);
+        if(last&&last.end===0){
+          const path=[{x:target.x,y:target.y}];
+          for(let p=a;p.parent;p=p.parent){
+            const q=path[path.length-1],r=p.parent;
+            // Keep corners, and limit straight spans to bound per-frame
+            // clearance checks and deviation recovery.
+            if(Math.hypot(q.x-r.x,q.y-r.y)>3||
+               Math.abs((p.x-r.x)*(q.y-p.y)-(p.y-r.y)*(q.x-p.x))>1e-6||
+               (p.x-r.x)*(q.x-p.x)+(p.y-r.y)*(q.y-p.y)<0)
+              path.push({x:p.x,y:p.y});
+          }
+          return path.reverse();
+        }
+      }
+      for(const [dx,dy] of dirs){
+        // Yield within a fan as well, especially for dense centre chunks.
+        if(central(a.x,a.y))yield;
+        const stride=step*Math.hypot(dx,dy);
+        let prev=a,road=false;
+        for(let k=1;k*stride<=3.2;k++){
+          const x=a.x+dx*step*k,y=a.y+dy*step*k;
+          if(k===1&&closed.has(key(x,y)))break;
+          const part=segment(prev,{x,y});
+          if(!part)break;
+          road ||= part.road;
+          if(!part.end){
+            put(x,y,a.g+k*stride+(road?1.5:0),a);
+            break;
+          }
+          prev={x,y};
+        }
+      }
+      yield;
+    }
+    return null;
+  }
   function create(data){
     const cells=new Map();
     function index(line,start,kind){
@@ -44,17 +146,41 @@ const OuterStreets=(()=>{
         }
     }
     const buildings=data.buildings||{};
+    // Build the fine index lazily. Include neighbouring source chunks
+    // because footprints are stored once and may straddle a chunk seam.
+    const wallCells=new Map(),indexed=new Set(),scale=WorldScale.metresPerTile;
+    function indexWalls(i,j){
+      const id=key(i,j);
+      if(indexed.has(id))return;
+      indexed.add(id);
+      for(const p of buildings[id]||[]){
+        let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+        for(let k=1;k<p.length;k+=2){
+          const x=48+p[k]/scale,y=48+p[k+1]/scale;
+          left=Math.min(left,x);right=Math.max(right,x);
+          top=Math.min(top,y);bottom=Math.max(bottom,y);
+        }
+        for(let u=Math.floor(left/2);u<=Math.floor(right/2);u++)
+          for(let v=Math.floor(top/2);v<=Math.floor(bottom/2);v++){
+            const cell=key(u,v);
+            if(!wallCells.has(cell))wallCells.set(cell,[]);
+            wallCells.get(cell).push(p);
+          }
+      }
+    }
     function wallAt(x,y,r){
-      for(let i=Math.floor(x/side)-1;i<=Math.floor(x/side)+1;i++)
-        for(let j=Math.floor(y/side)-1;j<=Math.floor(y/side)+1;j++){
-          for(const p of buildings[key(i,j)]||[]){
+      for(let i=Math.floor((x-r)/side)-1;i<=Math.floor((x+r)/side)+1;i++)
+        for(let j=Math.floor((y-r)/side)-1;j<=Math.floor((y+r)/side)+1;j++)indexWalls(i,j);
+      const a=(x-48)*scale,b=(y-48)*scale;
+      for(let i=Math.floor((x-r)/2);i<=Math.floor((x+r)/2);i++)
+        for(let j=Math.floor((y-r)/2);j<=Math.floor((y+r)/2);j++){
+          for(const p of wallCells.get(key(i,j))||[]){
             let inside=false;
-            const a=(x-48)*25,b=(y-48)*25;
             for(let u=1,v=p.length-2;u<p.length;v=u,u+=2){
               const dx=p[u]-p[v],dy=p[u+1]-p[v+1],px=a-p[v],py=b-p[v+1];
               if((p[u+1]>b)!==(p[v+1]>b)&&px<dx*py/dy)inside=!inside;
               const t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));
-              if((px-t*dx)**2+(py-t*dy)**2<=(r*25)**2)return true;
+              if((px-t*dx)**2+(py-t*dy)**2<=(r*scale)**2)return true;
             }
             if(inside)return true;
           }
@@ -138,5 +264,5 @@ const OuterStreets=(()=>{
 
   }
   const width=kind=>[.12,.21,.29,.08][kind];
-  return {create,width,side,min,max,central};
+  return {create,width,side,min,max,central,walkingPath};
 })();

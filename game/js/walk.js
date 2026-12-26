@@ -33,7 +33,7 @@ const WalkCamera = (() => {
     let world=null,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,blockedReason='',crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false,sensitivity=1;
     let worldRevision=null,recoveryFailed=false;
-    let destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
+    let search=null,destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
     // Interior coordinates stay local. Traffic, map navigation and recovery
     // retain the actual pavement position outside the selected entrance.
     let room=null;
@@ -203,11 +203,16 @@ const WalkCamera = (() => {
       return crossing;
     }
     function planWalkRoute(){
+      search=null;
       walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin={x,y};
       walkRouteRevision=world?.walkRouteRevision?.()??-1;
       walkRouteAttempt={x,y};
       if(!world?.walkRoute||!destination)return false;
       const plan=world.walkRoute({x,y},{x:destination.x,y:destination.y,id:destination.id});
+      if(plan?.search){search=plan;return true;}
+      return acceptRoute(plan);
+    }
+    function acceptRoute(plan){
       if(!plan||!Array.isArray(plan.path)||!plan.path.length)return false;
       destination.anchor=plan.anchor||{x:destination.x,y:destination.y};
       walkRoute=plan.path.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
@@ -224,6 +229,19 @@ const WalkCamera = (() => {
       if(!destination)return;
       const revision=world?.walkRouteRevision?.()??-1;
       if(revision!==walkRouteRevision){planWalkRoute();return;}
+      if(search){
+        const deadline=performance.now()+3;
+        for(let i=0;i<32;i++){
+          const step=search.search.next();
+          if(step.done){
+            const anchor=search.anchor;search=null;
+            acceptRoute({path:step.value,anchor});
+            break;
+          }
+          if(performance.now()>=deadline)break;
+        }
+        return;
+      }
       if(!walkRouteReachable){
         if(walkRouteAttempt&&Math.hypot(x-walkRouteAttempt.x,y-walkRouteAttempt.y)>.75)planWalkRoute();
         return;
@@ -245,7 +263,7 @@ const WalkCamera = (() => {
       if(!destination)return null;
       const arrived=walkRouteReachable&&walkRouteAt>=walkRoute.length;
       const waypoint=arrived?destination.anchor||destination:walkRoute[walkRouteAt];
-      if(!walkRouteReachable||!waypoint)return {id:destination.id,name:destination.name,reachable:false,arrived:false,distance:Infinity,bearing:null,remaining:Infinity};
+      if(!walkRouteReachable||!waypoint)return {id:destination.id,name:destination.name,reachable:false,planning:!!search,arrived:false,distance:Infinity,bearing:null,remaining:Infinity};
       const bearing=wrap(Math.atan2(waypoint.x-x,-(waypoint.y-y)));
       let remaining=0,px=x,py=y;
       for(let i=walkRouteAt;i<walkRoute.length;i++){
@@ -283,7 +301,7 @@ const WalkCamera = (() => {
         const safeHeading=door?Math.atan2(door.x-x,y-door.y):world.openHeading?.(x,y,wrap(initial));
         heading=target=Number.isFinite(safeHeading)?wrap(safeHeading):wrap(initial);pitch=.05;raw=null;offset=0;
         pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
-        destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
+        search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
       board,
@@ -309,13 +327,13 @@ const WalkCamera = (() => {
       },
       get room(){return room;},
       get entrance(){return active&&!ride&&!room&&!crossing&&terrainPass(x,y)?world.entranceAt?.(x,y):null;},
-      stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
+      stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;pending=move=bob=speed=0;raw=null;source='manual';search=null;destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
       navigateTo(target){
         if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
         destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
-        planWalkRoute();return walkRouteReachable;
+        return planWalkRoute();
       },
-      clearNavigation(){destination=null;walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;return true;},
+      clearNavigation(){search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;return true;},
       suspend(){pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
       heading(deg,kind='compass',time=0){
         if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor)return false;

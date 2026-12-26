@@ -982,6 +982,7 @@ const Sofia3D = (() => {
       const def=BUILDINGS[q.type]||{};return q.cat!=='park'&&q.cat!=='deco'&&def.art!=='tree';
     });
     const routeClear=(a,b)=>{
+      if(outerNetwork&&!nearBoard(a,b))return clearDisc(a,b,WorldScale.walkingRadius);
       if(!clearDisc(a,b,WorldScale.walkingRadius)||!renderer.walkPropDisc(a,b,WorldScale.walkingRadius))return false;
       return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,WorldScale.walkingRadius,q)));
     };
@@ -1050,9 +1051,10 @@ const Sofia3D = (() => {
       onTrack:(a,b)=>nearBoard(a,b)&&renderer.onTrack(a,b),
       frontage:(a,b)=>StreetGeometry.frontage(a,b),
       pedestrianAt:(a,b,r)=>pedestrianCameraBlocked(renderer,a,b,r),
-      walkRouteRevision:()=>`${game.roadRevision}:${game.citizenRevision||0}`,
+      walkRouteRevision:()=>`${game.roadRevision}:${game.citizenRevision||0}:${!!outerNetwork}`,
       walkRoute(from,target){
-        if(outerNetwork&&!OuterStreets.central(from.x,from.y))return null;
+        const hazard=(x,y)=>(nearBoard(x,y)&&(renderer.onCarriageway(x,y)||renderer.onTrack(x,y)))||
+          !!outerNetwork&&outerNetwork.onRoad(x,y,WorldScale.walkingRadius);
         let anchors=[],reach=4;
         if(target.id==='player-home'){
           const home=Apartment.home(game,renderer);
@@ -1079,8 +1081,7 @@ const Sofia3D = (() => {
           const count=radius===0?1:16,candidates=[];
           for(let i=0;i<count;i++){
             const angle=i*2*Math.PI/count,x=target.x+Math.sin(angle)*radius,y=target.y+Math.cos(angle)*radius;
-            if(x<WorldScale.walkingRadius||y<WorldScale.walkingRadius||x>=GRID-WorldScale.walkingRadius||y>=GRID-WorldScale.walkingRadius)continue;
-            if(!routeClear(x,y)||renderer.onCarriageway(x,y)||renderer.onTrack(x,y))continue;
+            if(!routeClear(x,y)||hazard(x,y))continue;
             candidates.push({x,y});
           }
           if(candidates.length){
@@ -1089,8 +1090,10 @@ const Sofia3D = (() => {
           }
         }
         for(const anchor of anchors){
+          if(outerNetwork&&(!OuterStreets.central(from.x,from.y)||!OuterStreets.central(anchor.x,anchor.y)))
+            return {search:OuterStreets.walkingPath(from,anchor,routeClear,hazard),anchor};
           const path=renderer.pedRoute(from,anchor.x,anchor.y,routeClear);
-          if(path.length)return {path,anchor,revision:`${game.roadRevision}:${game.citizenRevision||0}`};
+          if(path.length)return {path,anchor,revision:world.walkRouteRevision()};
         }
         return null;
       },
@@ -3166,11 +3169,12 @@ const Sofia3D = (() => {
   }
 
   /* the squares in front of the camera, nearest first */
-  let outerNetwork=null,loadingOuter=false,retryOuterAt=0;
+  let outerDestinations=null,outerNetwork=null,loadingOuter=false,retryOuterAt=0;
   function connectOuter(data){
     if(outerNetwork)return;
     const network=OuterStreets.create(data);
     OuterTransit.attach(data,data.timetable,network);
+    outerDestinations={places:data.places||[],stops:data.stops||[]};
     outerNetwork=network;
   }
   function prepareOuter(now){
@@ -7789,6 +7793,10 @@ const Sofia3D = (() => {
     /* Aim at the city and back off until it fits: the buildings a player
        actually built, not the lamps and trees around them, and never off
        screen. Called on open, from the centre button and after a jump. */
+    get outerDestinations(){return outerDestinations;},
+    async loadWalkingMap(){
+      if(!outerNetwork)connectOuter(await CityMap.loadWorld());
+    },
     exploreCity(data,east,south){
       if(!raf||firstPerson()||!Number.isFinite(east)||!Number.isFinite(south))return false;
       connectOuter(data);

@@ -57,3 +57,27 @@ assert(!fixture.onRoad(-29,-47));
 assert(fixture.wallAt(-3,-3,.075));
 assert(fixture.wallAt(-1.95,-3,.075));
 assert(!fixture.wallAt(-1.8,-3,.075));
+
+// Cross the central boundary, detour around a real polygon fixture and
+// avoid giving a turn instruction in a traffic strip.
+function routeAcross(start,end,blocked){
+  const search=outer.walkingPath(start,end,(x,y)=>fixture.clearDisc(x,y,.075),blocked);
+  let result,steps=0;
+  do{result=search.next();steps++;}while(!result.done&&steps<=144001);
+  assert(result.done&&steps>1);
+  return result.value;
+}
+const origin={x:-8,y:-8},goal={x:2,y:2};
+const strip=(x,y)=>Math.abs(x+6)<.36;
+const walked=routeAcross(origin,goal,strip);
+assert.deepEqual(walked.at(-1),goal);
+let previous=origin;
+for(const q of walked){
+  assert(!strip(q.x,q.y));
+  for(let i=0;i<=100;i++){
+    const t=i/100;
+    assert(fixture.clearDisc(previous.x+t*(q.x-previous.x),previous.y+t*(q.y-previous.y),.075));
+  }
+  previous=q;
+}
+assert.equal(routeAcross(origin,goal,(x,y)=>x> -7&&x< -2),null);
