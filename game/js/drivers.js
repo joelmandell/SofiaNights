@@ -3463,18 +3463,24 @@ const Drivers = (() => {
   // A short receiving edge, a sharp intersection or a sudden offset
   // change can leave too little room for a miter. On Stamboliyski
   // the offset lines meet .267 tiles along a .036 tile link.
-  // These shared-track approaches have been swept as complete
-  // connectors. Other junctions keep their existing stop-line fits
-  // until the new footprint also clears approaching lanes and rails.
+  // These shared-track approaches have clearance for a wider curve.
+  // Elsewhere keep the original steering distances to avoid swinging
+  // the nose across a neighbouring queue before the stop line.
   const sweptTurnApproaches=new Set([
     '1198097538','157725692','541620980','1041898722','936872652','936872672',
     '546579788','258888366','1289683093','258888784','1189693525','215631370',
     '951274609','17364799','451618682'
   ]);
+  // These constrained approaches must steer entirely between the
+  // existing blend points to avoid the stop lines and rail queues.
+  const compactApproaches=new Set([
+    '936872660','260618020','671108374','20210179',
+    '157690212','297760943','431859927','1232453510'
+  ]);
   const shortTurnFits=new WeakMap();
   function shortTurn(a,b,ao,bo,kind){
     if(!a||!b||a.custom||b.custom||!Number.isFinite(ao)||!Number.isFinite(bo)||
-       a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId))return null;
+       a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId)&&!compactApproaches.has(a.sourceWayId))return null;
     let cache=shortTurnFits.get(a);
     if(!cache)shortTurnFits.set(a,cache=new Map());
     const key=[b.uid,ao,bo,kind].join(':');
@@ -3500,7 +3506,10 @@ const Drivers = (() => {
     // At halfway the smoothstep derivative peaks at 1.5. The
     // tangent intersection can reverse movement on either side.
     const da=(a.dx*j.x+a.dy*j.y)/entry,db=(b.dx*j.x+b.dy*j.y)/exit;
-    if(-da>=.65||db>=.65||da>1.3||-db>1.3||dot<-.45)return true;
+    const reverse=-da>=.65||db>=.65;
+    if(compactApproaches.has(a.sourceWayId))
+      return !a.round&&!b.round&&(reverse||dot<.8&&Math.abs(ao-bo)>.04);
+    if(reverse||da>1.3||-db>1.3||dot<-.45)return true;
     return dot<.45&&(ao*bo<=0||Math.max(Math.abs(ao),Math.abs(bo))>=.15)||
       kind==='van'&&(dot<.35||Math.abs(ao-bo)>.04&&dot<.95);
   }
@@ -3508,8 +3517,9 @@ const Drivers = (() => {
     // Use up to half of each link independently, so two consecutive
     // curves can meet at the lane centre without requiring advance
     // knowledge of the driver's second turn.
-    const entry=a.twin===b?turnBlend(a,kind):Math.min(.44,a.len*.5);
-    const exit=a.twin===b?turnBlend(b,kind):Math.min(.44,b.len*.5,
+    const compact=a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId);
+    const entry=compact||a.twin===b?turnBlend(a,kind):Math.min(.44,a.len*.5);
+    const exit=compact||a.twin===b?turnBlend(b,kind):Math.min(.44,b.len*.5,
       b.sourceWayId==='96644678'&&kind==='semi'?turnBlend(b,kind):Infinity);
     const x0=-a.dx*entry-a.dy*ao,y0=-a.dy*entry+a.dx*ao;
     const x3=b.dx*exit-b.dy*bo,y3=b.dy*exit+b.dx*bo;
@@ -3540,7 +3550,7 @@ const Drivers = (() => {
     // Convert physical speed and angular velocity into bounds on
     // distance per second along the source road. Long offset turns
     // cover more pavement per unit of centreline distance.
-    let prior=null,limit=Infinity,radius=0;
+    let prior=null,limit=Infinity,radius=0,rotation=0;
     const dim=VehicleGeometry.size(kind);
     const bounds=Array.from({length:2},()=>({left:0,right:0,along:0}));
     const step=(entry+exit)/128;
@@ -3550,8 +3560,9 @@ const Drivers = (() => {
       if(prior){
         const dx=p.x-prior.x,dy=p.y-prior.y,ang=p.ang-prior.ang;
         if(dx*Math.cos(p.ang)+dy*Math.sin(p.ang)<=0)return null;
-        const yaw=Math.abs(Math.atan2(Math.sin(ang),Math.cos(ang)));
-        limit=Math.min(limit,step/Math.hypot(dx,dy),4*step/yaw);
+        const yaw=Math.atan2(Math.sin(ang),Math.cos(ang));
+        rotation+=yaw;
+        limit=Math.min(limit,step/Math.hypot(dx,dy),4*step/Math.abs(yaw));
       }
       // Include the junction on both arms even when d=0 is between samples.
       for(let j=0;j<2;j++){
@@ -3566,6 +3577,10 @@ const Drivers = (() => {
       }
       prior=p;
     }
+    // If a corner is tighter than its lateral offset, the incoming
+    // and outgoing tangents can intersect behind the axle. Reject a
+    // three-quarter spin or a cusp that would stall the vehicle.
+    if(compact&&(Math.abs(rotation)>Math.PI+.001||limit<.06))return null;
     return {entry,exit,pose,limit,radius,bounds};
   }
   function shortTurnLimit(c,remain){
