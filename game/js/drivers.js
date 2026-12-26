@@ -902,6 +902,10 @@ const Drivers = (() => {
     // Wait short of the coach lanes on Dyakon Ignatiy. A turning
     // vehicle cannot clear if it has already straddled the first lane.
     if(e.sourceWayId==='950054987')return body+.30;
+    // At Oborishte turns swing into the opposing queue after the
+    // receiving lane blend starts. Rakovski curves at this junction,
+    // putting the other two queues within the outer trailer sweep.
+    if(e.b.x===54.81&&e.b.y===33.67)return body+(e.sourceWayId==='439815630' ? .35 : .72);
     // The short approach at Gurko can already have a queue when the
     // side-street passenger car arrives. Reserve outside its trailer sweep.
     if(e.sourceWayId==='454967846'&&next?.sourceWayId==='672185579')return body+.35;
@@ -7309,6 +7313,10 @@ const Drivers = (() => {
     // stopped at red. Keep the queue outside its complete turning sweep.
     for(const e of events)if(e.sig?.x===69.89&&e.sig.y===41.41&&e.dy<-.8)
       e.setback=Math.max(e.setback||0,.32);
+    // The opposing turn also sweeps the trolleybus lane at Oborishte.
+    // The northbound coach faces the outer trailer arc from the side road.
+    for(const e of events)if(e.node.x===54.81&&e.node.y===33.67)
+      e.setback=Math.max(e.setback||0,e.dy<0 ? .68 : .54);
     // At Tsar Osvoboditel the short feeder swings across both coach
     // approaches. The westbound queue faces the longer trailer sweep.
     for(const e of events)if(e.node.x===46&&e.node.y===34.91)
@@ -9635,7 +9643,9 @@ const Drivers = (() => {
       const rakovski=junctions.find(e=>e.node.x===52.36&&e.node.y===38.34&&e.dy<-.85);
       if(rakovski&&path.num==='9')for(let i=1;i<offsets.length-1;i++){
         const d=path.cum[i]-rakovski.s;
-        if(!(d>=-6.1&&d<=-3.6||d>=4.5&&d<=6.3))continue;
+        // Continue past the Oborishte platform. Dropping back to the
+        // centre here brings the rear into a queued southbound trailer.
+        if(!(d>=-6.1&&d<=-3.6||d>=4.5&&d<=7.4))continue;
         const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
         const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
         const off=.19;
