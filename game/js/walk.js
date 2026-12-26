@@ -207,7 +207,7 @@ const WalkCamera = (() => {
       walkRouteRevision=world?.walkRouteRevision?.()??-1;
       walkRouteAttempt={x,y};
       if(!world?.walkRoute||!destination)return false;
-      const plan=world.walkRoute({x,y},{x:destination.x,y:destination.y});
+      const plan=world.walkRoute({x,y},{x:destination.x,y:destination.y,id:destination.id});
       if(!plan||!Array.isArray(plan.path)||!plan.path.length)return false;
       destination.anchor=plan.anchor||{x:destination.x,y:destination.y};
       walkRoute=plan.path.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
@@ -229,7 +229,13 @@ const WalkCamera = (() => {
         return;
       }
       while(walkRouteAt<walkRoute.length&&Math.hypot(walkRoute[walkRouteAt].x-x,walkRoute[walkRouteAt].y-y)<.20)walkRouteAt++;
-      if(walkRouteAt>=walkRoute.length)return;
+      if(walkRouteAt>=walkRoute.length){
+        // Hysteresis prevents bob and small positioning corrections from
+        // restarting guidance at a doorway. Resume if the player leaves.
+        const end=walkRoute[walkRoute.length-1];
+        if(end&&Math.hypot(end.x-x,end.y-y)>.45)planWalkRoute();
+        return;
+      }
       const from=walkRouteAt?walkRoute[walkRouteAt-1]:walkRouteOrigin,to=walkRoute[walkRouteAt];
       let deviation=distanceToSegment(x,y,from,to);
       for(let i=walkRouteAt;i<walkRoute.length-1;i++)deviation=Math.min(deviation,distanceToSegment(x,y,walkRoute[i],walkRoute[i+1]));

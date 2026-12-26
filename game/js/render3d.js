@@ -1053,8 +1053,29 @@ const Sofia3D = (() => {
       walkRouteRevision:()=>`${game.roadRevision}:${game.citizenRevision||0}`,
       walkRoute(from,target){
         if(outerNetwork&&!OuterStreets.central(from.x,from.y))return null;
-        let anchors=[];
-        for(let radius=0;radius<=4&&!anchors.length;radius+=.25){
+        let anchors=[],reach=4;
+        if(target.id==='player-home'){
+          const home=Apartment.home(game,renderer);
+          if(!home)return null;
+          target={x:home.e.ax,y:home.e.ay};
+          reach=.25;
+        }else if(target.id?.startsWith('building:')){
+          const b=game.buildings.find(b=>'building:'+b.id===target.id);
+          if(!b||b.state==='build')return null;
+          const e=renderer.entranceOf(b);
+          target=e?{x:e.ax,y:e.ay}:renderer.doorOf(b);
+          reach=e ? .25 : .75;
+        }else if(target.id?.startsWith('platform:')){
+          const stairs=StreetGeometry.platformPaths(target);
+          if(stairs){
+            anchors=stairs.map(path=>path[0]).filter(p=>routeClear(p.x,p.y)&&
+              !renderer.onCarriageway(p.x,p.y)&&!renderer.onTrack(p.x,p.y));
+            anchors.sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y));
+            if(!anchors.length)return null;
+          }
+          reach=1;
+        }
+        for(let radius=0;radius<=reach&&!anchors.length;radius+=.25){
           const count=radius===0?1:16,candidates=[];
           for(let i=0;i<count;i++){
             const angle=i*2*Math.PI/count,x=target.x+Math.sin(angle)*radius,y=target.y+Math.cos(angle)*radius;
@@ -1062,7 +1083,10 @@ const Sofia3D = (() => {
             if(!routeClear(x,y)||renderer.onCarriageway(x,y)||renderer.onTrack(x,y))continue;
             candidates.push({x,y});
           }
-          if(candidates.length)anchors=candidates;
+          if(candidates.length){
+            candidates.sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y));
+            anchors=candidates;
+          }
         }
         for(const anchor of anchors){
           const path=renderer.pedRoute(from,anchor.x,anchor.y,routeClear);

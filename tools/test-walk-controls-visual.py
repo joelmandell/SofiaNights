@@ -41,6 +41,19 @@ async def main():
   if liveMove['blocked'] and not liveMove['reason']: raise AssertionError(f'blocked live arrow did not expose its cause: {liveMove}')
   if report['productionArrow']['distanceTiles']<.2: raise AssertionError(f'production first-person spawn arrow remained sluggish: {report["productionArrow"]}')
   await page.evaluate("""() => {window.__routePlanCalls=0;window.__pedRoute=__sn.renderer.pedRoute;__sn.renderer.pedRoute=function(...args){window.__routePlanCalls++;return __pedRoute.apply(this,args);};}""")
+  for prefix in ['building:', 'platform:']:
+   choices=await page.locator('#walk-view-destination option').evaluate_all("(options,prefix)=>options.map(o=>o.value).filter(v=>v.startsWith(prefix))",prefix)
+   assert choices, f'No walking destinations for {prefix}'
+   for choice in choices[:6]:
+    await page.select_option('#walk-view-destination',value=choice)
+    nav=await page.evaluate('SofiaWalk.pose.navigation')
+    assert nav and nav['id']==choice, f'Wrong walking destination for {choice}'
+    if nav['reachable']: break
+   assert nav['reachable'], f'No reachable local destination for {prefix}'
+   report[prefix]=nav
+   await page.screenshot(path=str(OUT/('walk-local-'+prefix[:-1]+'.png')))
+   await page.locator('#walk-view-clear-route').click()
+   assert await page.evaluate('SofiaWalk.pose.navigation===null')
   await page.select_option('#walk-view-destination',value='nevsky')
   await page.wait_for_timeout(250)
   route=await page.evaluate("({nav:SofiaWalk.pose.navigation,status:document.querySelector('#walk-view-route').textContent,visible:!document.querySelector('#walk-view-route').hidden})")

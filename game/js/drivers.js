@@ -8547,6 +8547,18 @@ const Drivers = (() => {
     get edges() { return edges ? edges.length : 0; },
     get nodes() { return nodes ? nodes.size : 0; },
     get buses() { return buses; },
+    // Static service geometry survives changes of timetable and live coverage.
+    walkingPlatforms(){
+      const stops=new Map();
+      for(const run of busRoutes||[])for(const st of run.stops){
+        const id=run.kind+':'+st.x+','+st.y;
+        if(!stops.has(id))stops.set(id,{id,kind:run.kind,x:st.x,y:st.y,n:st.n,nums:[]});
+        const row=stops.get(id);
+        row.n ||= st.n;
+        if(!row.nums.includes(run.num))row.nums.push(run.num);
+      }
+      return [...stops.values()].filter(st=>st.n);
+    },
     busReplacement,
     busesForObservations:visibleBuses,
     get visibleBuses(){return visibleBuses();},

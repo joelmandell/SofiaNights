@@ -983,6 +983,7 @@ class Game {
       if (!d) continue;
       if (b.state === 'build' && this.turn >= b.buildEnd) {
         b.state = 'idle';
+        this.citizenRevision++;
         rep.built.push(b);
         if (typeof SFX !== 'undefined') SFX.ready();
       }
