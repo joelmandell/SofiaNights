@@ -643,11 +643,7 @@ class Renderer {
       /* a walker that left on the tram is still standing in whatever queue it
          had joined, and the line behind it never moves again: take it out */
       for (const p of this.peds) {
-        if (!p.gone || !p.dest || !p.dest.queue) continue;
-        const i = p.dest.queue.indexOf(p);
-        if (i < 0) continue;
-        p.dest.queue.splice(i, 1);
-        for (let k = 0; k < p.dest.queue.length; k++) p.dest.queue[k].qSlot = k;
+        if(p.gone&&(p.queueBuilding||p.dest?.queue?.includes(p)))this.leaveShopLine(p);
       }
       this.peds = this.peds.filter(p => !p.gone);
       for (let k = 0; k < gone; k++) {
@@ -1645,7 +1641,7 @@ class Renderer {
          this.onTrack(e.ax,e.ay)||this.onCarriageway(e.ax,e.ay)||
          this.peds.some(q=>!q.gone&&q.dest===b&&q.state!=='inside'))continue;
       const slot=this.queuePoint(b,0);
-      if(!this.walkable(slot.x,slot.y)||this.onTrack(slot.x,slot.y)||this.onCarriageway(slot.x,slot.y))continue;
+      if(!slot)continue;
       p.dest=b;p.photoSpot=false;p.tx=slot.x;p.ty=slot.y;p.path=null;p.prog=Infinity;p.stuck=0;p.replan=0;
       (this._nextBakery??=new WeakMap()).set(b,this.g.vt+18);
       return true;
@@ -1680,30 +1676,92 @@ class Renderer {
     return cache[key];
   }
 
-  /* slot i of the line, walking away from the counter */
+  // Extend a single line from the actual counter. Turn along the pavement
+  // when the next place would be in a wall or out in traffic. A narrow
+  // frontage can support fewer than MAX_QUEUE people.
   queuePoint(b, i) {
-    const d = this.doorOf(b);
-    const n = Math.hypot(d.ox, d.oy) || 1;
-    const ux = d.ox / n, uy = d.oy / n;
-    if(i===0&&this.entranceOf(b)&&!this.onCarriageway(d.x,d.y)&&!this.onTrack(d.x,d.y))return {x:d.x,y:d.y};
-    const gap = .56 + i * .46;
-    const cands = [
-      [d.x + ux * gap, d.y + uy * gap],
-      [d.x - uy * gap * .85, d.y + ux * gap * .85],   // the line turns the corner
-      [d.x + uy * gap * .85, d.y - ux * gap * .85],
-      [d.x + ux * gap, d.y + uy * gap + .55],
-      [d.x + ux * gap * .8, d.y + uy * gap * .8 + .55],
-      [d.x - uy * gap * .6, d.y + ux * gap * .6]
-    ];
-    for (const [x, y] of cands) {
-      if (this.walkable(x, y) && !this.onCarriageway(x, y) && !this.onTrack(x, y)) return { x, y };
+    if(!b||b.state==='build'||i<0||i>=MAX_QUEUE)return null;
+    const g=this.g,lines=this._shopLines??=new WeakMap();
+    let line=lines.get(b);
+    if(!line||line.x!==b.x||line.y!==b.y||line.level!==b.level||
+       line.roads!==g.roadRevision||line.buildings!==g.citizenRevision||line.props!==g.props){
+      const d=this.doorOf(b);
+      line={x:b.x,y:b.y,level:b.level,roads:g.roadRevision,buildings:g.citizenRevision,props:g.props,
+        points:[{x:d.x,y:d.y}],heading:Math.atan2(d.oy,d.ox),
+        counter:this.entranceOf(b),
+        closed:!this.citizenPoseStaticSafe(d.x,d.y)};
+      if(line.closed)line.points.length=0;
+      lines.set(b,line);
     }
-    /* every slot still needs its own spot, or the whole line piles onto the door */
-    return { x: d.x + ux * gap, y: d.y + uy * gap };
+    while(!line.closed&&line.points.length<=i){
+      const prev=line.points[line.points.length-1];
+      let next=null;
+      for(const delta of [0,1,-1,2,-2,3,-3,4,-4]){
+        const angle=line.heading+delta*Math.PI/8,dx=Math.cos(angle)*.49,dy=Math.sin(angle)*.49;
+        const x=prev.x+dx,y=prev.y+dy;
+        if(line.points.some(q=>Math.hypot(q.x-x,q.y-y)<.43))continue;
+        if(!this.citizenPoseStaticSafe(x,y)||!this.citizenPoseStaticSafe(prev.x+dx*.5,prev.y+dy*.5)||
+           !this.pedLineClear(prev.x,prev.y,x,y))continue;
+        if(typeof SofiaEnvironment!=='undefined'&&!this.walkPropDisc(x,y,.10))continue;
+        next={x,y};
+        line.heading=angle;
+        break;
+      }
+      if(next)line.points.push(next);
+      else line.closed=true;
+    }
+    return line.points[i]||null;
   }
 
   queueTail(b) {
     return (b.queue ? b.queue.length : 0);
+  }
+
+  // Only shopping errands use the line. An employee going to work at the
+  // very same bakery and a resident returning home use their usual entrance.
+  citizenShopping(p){
+    return p.citizenSlot!==undefined&&p.routineActivity==='errand'&&
+      p.dest===p.routineBuilding&&QUEUE_SHOPS.has(p.dest?.type);
+  }
+
+  joinShopLine(p){
+    const b=p.dest,index=this.queueTail(b);
+    if(!this.g.buildings.includes(b)||index>=MAX_QUEUE||!this.queuePoint(b,index)||
+       p.queueBuilding||b.queue?.includes(p))return false;
+    (b.queue??=[]).push(p);
+    p.state='queue';p.qSlot=index;p.queueBuilding=b;p.queueX=b.x;p.queueY=b.y;
+    p.prog=Infinity;p.qStuck=0;p.queueElapsed=0;p.path=null;p.accessGoal=null;
+    p.timer=p.citizenSlot===undefined?2.6+this.pedRandom()*2.6:
+      2.6+Citizens.seed(p.citizenSlot+53)*2.6;
+    return true;
+  }
+
+  leaveShopLine(p){
+    const b=p.queueBuilding||p.dest,i=b?.queue?.indexOf(p)??-1;
+    if(i>=0){
+      b.queue.splice(i,1);
+      for(let k=i;k<b.queue.length;k++){
+        const q=b.queue[k];
+        q.qSlot=k;q.qStuck=0;q.prog=Infinity;q.path=null;
+      }
+    }
+    p.qSlot=-1;p.queueBuilding=null;p.qStuck=0;p.queueElapsed=0;
+  }
+
+  cancelShopLine(p,reason){
+    this.leaveShopLine(p);
+    if(p.citizenSlot!==undefined)this.deferCitizenTrip(p,reason);
+    else this.pedNewWalk(p);
+  }
+
+  faceShopCounter(p,b,dt){
+    if(p.chatBlend>.1)return;
+    const next=p.qSlot>0?this.queuePoint(b,p.qSlot-1):this._shopLines?.get(b)?.counter;
+    const x=next?.x??b.x+b.w/2,y=next?.y??b.y+b.h/2;
+    if(!Number.isFinite(x)||!Number.isFinite(y))return;
+    const angle=Math.atan2(p.fy??1,p.fx||0),turn=Math.atan2(y-p.y,x-p.x)-angle;
+    const heading=angle+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*6));
+    p.fx=Math.cos(heading);p.fy=Math.sin(heading);
   }
 
   serviceBuildings() {
@@ -2107,10 +2165,12 @@ class Renderer {
         shops.sort((a, c) => Math.hypot(a.x + a.w / 2 - p.x, a.y + a.h / 2 - p.y) -
                              Math.hypot(c.x + c.w / 2 - p.x, c.y + c.h / 2 - p.y));
         const b = this.pedRandom() < .62 ? shops[0] : shops[(this.pedRandom() * shops.length) | 0];
-        p.dest = b; p.photoSpot = false;
         const spot = QUEUE_SHOPS.has(b.type) ? this.queuePoint(b, this.queueTail(b)) : this.doorOf(b);
-        p.tx = spot.x; p.ty = spot.y;
-        return;
+        if(spot){
+          p.dest = b; p.photoSpot = false;
+          p.tx = spot.x; p.ty = spot.y;
+          return;
+        }
       }
     }
     const t = this.randomWalkTile();
@@ -2195,11 +2255,7 @@ class Renderer {
       return;
     }
     if (QUEUE_SHOPS.has(b.type)) {
-      if (!b.queue) b.queue = [];
-      if (b.queue.length >= MAX_QUEUE) { this.pedNewWalk(p); return; }
-      b.queue.push(p);
-      p.state = 'queue'; p.qSlot = b.queue.length - 1;
-      p.timer = 2.6 + this.pedRandom() * 2.6;
+      if(!this.joinShopLine(p))this.pedNewWalk(p);
       return;
     }
     /* a building with no window: in you go */
@@ -2211,15 +2267,18 @@ class Renderer {
 
   pedServed(p) {
     const b = p.dest;
-    if (b && b.queue) {
-      const i = b.queue.indexOf(p);
-      if (i >= 0) b.queue.splice(i, 1);
-      for (let k = 0; k < b.queue.length; k++) b.queue[k].qSlot = k;
-    }
+    this.leaveShopLine(p);
+    if(p.citizenSlot!==undefined){this.enterCitizenDestination(p);return;}
     if(b)this.enterDoor(p,b);
     p.state = 'inside';
     p.timer = 2.4 + this.pedRandom() * 3.2;
-    if (b) { const d = this.doorOf(b); p.x = d.x; p.y = d.y; }
+    p.vx=p.vy=0;
+  }
+
+  enterCitizenDestination(p){
+    this.enterDoor(p,p.dest);
+    Citizens.recordEntry(this.g,p);
+    p.state='inside';p.routineAtKey=p.routinePhase;p.routineTripElapsed=0;p.vx=p.vy=0;
   }
 
   citizenPoseSafe(p,x=p.x,y=p.y){
@@ -2738,7 +2797,7 @@ class Renderer {
 
   updatePed(p,dt){
     try{return this.updatePedCore(p,dt);}
-    finally{if(typeof Citizens!=='undefined'&&p.citizenSlot!==undefined&&!p.boarding&&!p.gone&&(p.citizenLifecycle==='dormant'||p.routineActivity&&(p.state==='walk'||p.state==='routineWait'||p.state==='inside'&&p.routineAtKey))){const safe=this.walkableDisc(p.x,p.y,.10)&&!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y);Citizens.capture(this.g,p,safe);}}
+    finally{if(typeof Citizens!=='undefined'&&p.citizenSlot!==undefined&&!p.boarding&&!p.gone&&(p.citizenLifecycle==='dormant'||p.routineActivity&&(p.state==='walk'||p.state==='queue'||p.state==='routineWait'||p.state==='inside'&&p.routineAtKey))){const safe=this.walkableDisc(p.x,p.y,.10)&&!this.onCarriageway(p.x,p.y)&&!this.onTrack(p.x,p.y);Citizens.capture(this.g,p,safe);}}
   }
 
   updatePedCore(p, dt) {
@@ -2776,23 +2835,29 @@ class Renderer {
     }
     if (p.state === 'queue') {
       const b = p.dest;
-      if (!b || !b.queue || b.queue.indexOf(p) < 0) { this.pedNewWalk(p); return; }
+      if (!b||b.queue?.[p.qSlot]!==p||b.state==='build'||
+          (p.queueBuilding&&(b!==p.queueBuilding||p.queueX!==b.x||p.queueY!==b.y||!this.g.buildings.includes(b)))||
+          (p.citizenSlot!==undefined&&!this.citizenDestinationValid(p))){
+        this.cancelShopLine(p,'shop-closed');return;
+      }
       const slot = this.queuePoint(b, p.qSlot);
+      if(!slot){this.cancelShopLine(p,'queue-blocked');return;}
+      p.tx=slot.x;p.ty=slot.y;
+      p.queueElapsed=(p.queueElapsed||0)+dt;
+      if(p.queueElapsed>MAX_QUEUE*10&&!p.crossingJunction&&!p.crossingEmergencyId){
+        this.cancelShopLine(p,'queue-timeout');return;
+      }
       const d=this.moveTo(p,slot.x,slot.y,dt,.12);
-      p.idle=d<.14;
-      if (d < .14) {
+      p.idle=d<.14&&!p.crossingJunction&&!p.crossingEmergencyId&&!p.clearanceVehicle&&
+        !this.onTrack(p.x,p.y)&&!this.onCarriageway(p.x,p.y)&&this.pedLineClear(p.x,p.y,slot.x,slot.y);
+      if (p.idle) {
         p.qStuck = 0;
-        p.timer -= dt;
-        if (p.qSlot === 0 && p.timer <= 0) this.pedServed(p);
+        this.faceShopCounter(p,b,dt);
+        if (p.qSlot===0&&(p.timer-=dt)<=0)this.pedServed(p);
       } else if(p.waitFor==='traffic') { p.qStuck=0;
       } else if (d < p.prog - .02) { p.prog = d; p.qStuck = 0; }
-      else if ((p.qStuck += dt) > 6) {
-        /* eight deep at a kiosk and the line has not moved: leave it */
-        const i = b.queue.indexOf(p);
-        if (i >= 0) b.queue.splice(i, 1);
-        for (let k = 0; k < b.queue.length; k++) b.queue[k].qSlot = k;
-        p.qStuck = 0;
-        this.pedNewWalk(p);
+      else if ((p.qStuck += dt)>6&&!p.crossingJunction&&!p.crossingEmergencyId) {
+        this.cancelShopLine(p,'queue-blocked');
       }
       return;
     }
@@ -2807,10 +2872,22 @@ class Renderer {
       return;
     }
     p.idle = false;
+    // Reserve only upon reaching the back of the line. A new customer can
+    // move that point while the resident is on the bus or approaching on foot.
+    const shopping=routine&&!p.transitPlan&&this.citizenShopping(p);
+    if(shopping&&!p.crossingEmergencyId&&!p.clearanceVehicle){
+      const b=p.dest;
+      if(Math.hypot(p.x-b.x-b.w/2,p.y-b.y-b.h/2)<MAX_QUEUE*.5+2){
+        const tail=this.queuePoint(b,this.queueTail(b));
+        if(!tail){this.deferCitizenTrip(p,'queue-full');return;}
+        p.tx=tail.x;p.ty=tail.y;
+      }
+    }
     const d=this.moveTo(p,p.tx,p.ty,dt,.1);
     /* someone standing where you are heading counts as arrived: a crowd in
        front of a door must not keep everybody circling for ever */
     if (d < .28) {
+      if(p.citizenSlot!==undefined&&!routine)return;
       if(p.transitLeg==='to-stop'&&p.transitPlan){
         const passages=p.transitPlan.kind==='tram'?null:StreetGeometry.platformPaths(p.transitPlan.boardStop);
         if(passages){
@@ -2829,9 +2906,11 @@ class Renderer {
         // following a verified route, or let the bounded stuck-trip policy
         // defer an entrance that cannot be reached from this side.
         if(!this.pedLineClear(p.x,p.y,p.tx,p.ty)){p.waitFor='access';return;}
-        this.enterDoor(p,p.dest);
-        Citizens.recordEntry(this.g,p);
-        p.state='inside';p.routineAtKey=p.routinePhase;p.routineTripElapsed=0;p.vx=p.vy=0;return;
+        if(shopping){
+          if(p.crossingEmergencyId||p.clearanceVehicle||this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y))return;
+          if(!this.joinShopLine(p))this.deferCitizenTrip(p,'queue-full');
+        }else this.enterCitizenDestination(p);
+        return;
       }
       if (p.dest) this.pedArrive(p);
       else this.pedNewWalk(p);

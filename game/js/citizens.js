@@ -582,7 +582,9 @@ const Citizens = (()=>{
     if(!dormant&&!p.routineActivity)return;
     if(!dormant&&!p.routinePhase)return;
     if(!dormant&&!waiting&&(!p.routineBuilding||!g.buildings.includes(p.routineBuilding)||p.routineBuilding.state==='build'))return;
-    if(!dormant&&!waiting&&!stopWait&&p.state!=='walk'&&!(p.state==='inside'&&p.routineAtKey))return;
+    // A shop queue is live shared state. Restore its customer as a walker
+    // at the last safe place and reacquire a slot with the current line.
+    if(!dormant&&!waiting&&!stopWait&&p.state!=='walk'&&p.state!=='queue'&&!(p.state==='inside'&&p.routineAtKey))return;
     safe=safe&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<GRID&&p.y>=0&&p.y<GRID;
     const previous=g.citizenRecords.find(r=>r[0]===p.citizenSlot);
     const x=safe?Math.min(GRID-.0001,Math.round(p.x*10000)/10000):previous?.[5]??null;
