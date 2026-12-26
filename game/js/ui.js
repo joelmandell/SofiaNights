@@ -64,11 +64,18 @@ function trafficStreetSummary(rows){
     rows.map(row=>'<div>'+escape(row.street)+' · '+T('traffic_street_wait',row)+'</div>').join('')+'</div>';
 }
 
+function passengerVehicles(){
+  const road=typeof Drivers==='undefined'?[]:Drivers.buses||[];
+  const rail=typeof Trams==='undefined'?[]:Trams.passengerServices?.()||[];
+  return rail.length?[...road,...rail]:road;
+}
+
 function transitStopDetails(mode,stop,peds,buses){
   const traffic=Drivers.trafficSnapshot({x:stop.x,y:stop.y,radius:4});
   let waiting=null;
-  if(mode!=='tram'&&Array.isArray(peds)){
-    const runs=new Set(buses.filter(b=>b.kind===mode&&!b.finishing&&!b.retired).map(b=>b.r.id));
+  const services=mode==='tram'?(typeof Trams!=='undefined'&&Trams.passengerServices?.()):buses;
+  if(Array.isArray(services)&&Array.isArray(peds)){
+    const runs=new Set(services.filter(b=>b.kind===mode&&!b.finishing&&!b.retired).map(b=>b.r.id));
     waiting=peds.filter(p=>{
       const plan=p.transitPlan,at=plan?.boardStop;
       return p.transitLeg==='waiting'&&!p.gone&&!p.boarding&&!plan?.cancelled&&
@@ -220,7 +227,7 @@ const UI = {
   },
 
   openCitizenActivity() {
-    const buses=typeof Drivers==='undefined'?[]:Drivers.buses||[];
+    const buses=passengerVehicles();
     const services=new Map(buses.map(b=>[b.id,b]));
     const agents=Citizens.representatives(this.r?.peds||[],buses);
     const rows=agents.map(p=>{
@@ -975,7 +982,7 @@ const UI = {
   refreshBuildingActivity(){
     const node=$('#building-activity');
     if(!node||!this.sheetB||typeof Citizens==='undefined')return;
-    const agents=Citizens.representatives(this.r?.peds||[],typeof Drivers==='undefined'?[]:Drivers.buses||[]);
+    const agents=Citizens.representatives(this.r?.peds||[],passengerVehicles());
     const stats=Citizens.buildingActivity(this.g,this.sheetB,agents);
     node.hidden=!stats;
     if(stats){
@@ -2136,7 +2143,16 @@ const UI = {
     const routeEl=$('#walk-view-route'),nav=room||ride?null:p.navigation;
     $('#walk-guide').disabled=!!(room||ride);
     let spoken=reason||source,token=reason||source;
-    if(!nav){routeEl.hidden=true;routeEl.textContent='';}
+    if(ride){
+      // Stay readable while looking out a side window, away from the onboard display.
+      const here=ride.stop&&ride.currentStop;
+      const name=here?(LANG==='en'&&ride.currentStopEn||here):(LANG==='en'&&ride.nextStopEn||ride.nextStop);
+      const cue=name?T(here?'ride_here':'ride_next')+' · '+name:T('ride_unknown');
+      routeEl.hidden=false;
+      if(routeEl.textContent!==cue)routeEl.textContent=cue;
+      spoken=T('ride_'+ride.kind)+' '+ride.num+' · '+cue+(ride.requested?' · '+T('ride_requested'):'');
+      token=ride.id+'/'+ride.visits+'/'+spoken;
+    }else if(!nav){routeEl.hidden=true;routeEl.textContent='';}
     else{
       const place=PLACES.find(q=>q.id===nav.id);
       const navName=place?(typeof place.name==='string'?place.name:(place.name[LANG]||place.name.en||place.id)):(this.walkMenuTargets?.get(nav.id)?.name||nav.name);

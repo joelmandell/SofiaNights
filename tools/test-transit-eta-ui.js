@@ -104,6 +104,8 @@ for(const lang of ['en','bg']){
   assert(html.includes(T('transit_queue',{n:1}))&&html.includes('100')&&!html.includes('transit_'),'waiting queue or local count');
   assert(inspect('trolleybus',stop,peds,buses).includes(T('transit_queue',{n:0})),'wrong mode');
   assert(inspect('tram',stop,peds,buses).includes(T('transit_queue_unknown')),'untracked riders shown as zero');
+  const rail=vm.runInNewContext(`(${details})`,{T,Drivers,Trams:{passengerServices:()=>[{kind:'tram',r:{id:'a'}}]}});
+  assert(rail('tram',stop,peds,[]).includes(T('transit_queue',{n:1})),'tram passenger not counted');
   const make=vm.runInNewContext(`(${fn})`,{T});
   const held=make({num:'12',seconds:12,live:true,uncertain:true,nextStop:'Rejected'});
   assert(held.includes(T('transit_held'))&&held.includes(T('transit_eta_unavailable'))&&!held.includes('Rejected')&&!held.includes(T('transit_live_estimate')),'untrusted ETA or direction');

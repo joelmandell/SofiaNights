@@ -191,6 +191,7 @@ const StreetAudio=(()=>{
   if(!Number.isFinite(value))return;
   volume=Math.max(0,Math.min(100,Math.round(value)));
   if(output)output.gain.setTargetAtTime(.42*volume/100,context.currentTime,.04);
+  if(typeof RideAnnouncements!=='undefined')RideAnnouncements.setVolume?.(volume);
   try{window.localStorage.setItem(volumeKey,String(volume));}catch(e){}
  }
  function update(game){
@@ -206,7 +207,7 @@ const StreetAudio=(()=>{
   if(!output){output=ctx.createGain();output.gain.value=.42*volume/100;output.connect(SFX.master);}
   const eye=SofiaWalk.pose,ride=SofiaWalk.ride,room=SofiaWalk.room;
   ambience(game,eye,room,ride,now);
-  if(typeof RideAnnouncements!=='undefined')RideAnnouncements.update(ride,typeof LANG==='undefined'?'bg':LANG);
+  if(typeof RideAnnouncements!=='undefined')RideAnnouncements.update(ride,typeof LANG==='undefined'?'bg':LANG,volume);
   if(!ride&&Number.isSafeInteger(eye.footfalls)&&lastFoot!==null&&eye.footfalls>lastFoot&&now-footAt>.175&&shots.size<10){
    const v=create('foot:'+SofiaWalk.footSurface(),false),side=eye.footfalls%2?1:-1;
    shots.add(v);footAt=now;

@@ -61,7 +61,7 @@ const SofiaRide=(()=>{
         distance=d;nextStop=q.n||null;
       }
     }
-    return {currentStop,nextStop,nextStopEn:english(nextStop),
+    return {currentStop,currentStopEn:english(currentStop),nextStop,nextStopEn:english(nextStop),
       announcement:nextStop?clips.get(nextStop.toLowerCase())??null:null};
   }
   function sample(a,kind,outer=false,details=true){
@@ -140,7 +140,7 @@ const SofiaRide=(()=>{
 // A single local PA per listener. Never let a late media event from
 // the previous vehicle start a translation on the next one.
 const RideAnnouncements=(()=>{
-  let audio=null,key=null;
+  let audio=null,key=null,level=.65;
   function stop(){
     key=null;
     if(audio){
@@ -148,7 +148,13 @@ const RideAnnouncements=(()=>{
       audio.pause();audio=null;
     }
   }
-  function update(ride,language){
+  function setVolume(percent){
+    if(!Number.isFinite(percent))return;
+    level=.65*Math.min(100,Math.max(0,percent))/100;
+    if(audio)audio.volume=level;
+  }
+  function update(ride,language,percent=100){
+    setVolume(percent);
     if(!ride||ride.stop||ride.announcement==null){if(key)stop();return;}
     const id=ride.id+'/'+ride.visits+'/'+ride.announcement;
     if(key===id)return;
@@ -156,7 +162,7 @@ const RideAnnouncements=(()=>{
     if(typeof Audio==='undefined')return;
     const play=lang=>{
       const clip=new Audio('audio/stops/'+lang+'-'+ride.announcement+'.ogg');
-      audio=clip;clip.volume=.65;
+      audio=clip;clip.volume=level;
       clip.onended=()=>{
         if(audio!==clip)return;
         audio=null;
@@ -167,5 +173,5 @@ const RideAnnouncements=(()=>{
     };
     play('bg');
   }
-  return {update,stop};
+  return {update,stop,setVolume};
 })();
