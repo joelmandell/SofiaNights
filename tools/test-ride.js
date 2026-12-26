@@ -65,3 +65,18 @@ pa.update(trip,'bg');played[2].onended();assert.equal(played.length,3);
 pa.update({...trip,visits:1},'en');
 const late=played[3].onended;
 pa.stop();late();assert.equal(played.length,4);
+
+const outside={id:'outer-trip',x:-8,y:4,dx:1,dy:0,kind:'bus',num:'42',stopped:true,
+  platformIndex:1,at:'НДК',nextPlatform:{n:'ПЛ. ГАРИБАЛДИ'}};
+const outerInfo=api.sample(outside,'bus',true);
+assert.equal(outerInfo.nextStopEn,'Garibaldi Square');
+assert.equal(outerInfo.announcement,info.announcement);
+assert.equal(outerInfo.currentStop,'НДК');
+assert.equal(api.sample({...outside,waitReason:'crossing'},'bus',true).stop,null);
+const terminalWalk=new Function('window',code+';return WalkCamera.create()')({});
+const initialOuter=api.sample(outside,'bus',true);
+const lastOuter=api.sample({...outside,terminal:true,platformIndex:4,at:'Last',nextPlatform:null},'bus',true);
+assert(terminalWalk.start({...world,boardable:()=>initialOuter,rideVehicle:()=>lastOuter},5.4,5));
+assert(terminalWalk.board(outside.id));
+terminalWalk.update(.05);
+assert(!terminalWalk.ride&&terminalWalk.takeRideMessage()==='arrived');

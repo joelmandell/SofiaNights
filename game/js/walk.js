@@ -87,7 +87,7 @@ const WalkCamera = (() => {
       ride.opening=clamp(ride.opening+(car.stop?1:-1)*dt*4,0,1);
       Object.assign(ride,car);
       if(!car.stop)ride.skip=null;
-      if(!car.stop||!ride.requested||ride.skip===car.stop)return;
+      if(!car.stop||(!car.terminal&&(!ride.requested||ride.skip===car.stop)))return;
       const q=world.exitPoint(ride,(a,b)=>terrainPass(a,b)&&pass(a,b));
       if(!q){if(!ride.warned)rideEnd='unsafe';ride.warned=true;return;}
       x=q.x;y=q.y;ride=null;rideEnd='arrived';worldRevision=world.walkRouteRevision?.()??null;

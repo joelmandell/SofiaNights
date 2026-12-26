@@ -45,3 +45,30 @@ console.log('Exterior GTFS calendar, road placement, motion and collision checks
 const ids=rows=>rows.map(a=>a.id).sort();
 assert.deepEqual(ids(sim.update(957,3600)),ids(OuterTransit.create(data,table,roads).update(1017,0)));
 assert.deepEqual(ids(sim.update(1439,4260)),ids(OuterTransit.create(data,table,roads).update(1510,0)));
+
+// A final arrival on a minute boundary must remain available for alighting.
+// Match only the mode on the route and suppress ambiguous platform labels.
+for(const type of ['0','3','11']){
+  const sample={roads:[],routes:[[type,'8',-2500,-2000,-1900,-2000]],
+    stops:[[-2500,-2000,'First',[type]],[-2200,-2000,'Middle',[type]],
+      [-2200,-2000,'Metro',['1']],[-1900,-2000,'Last',[type]]]};
+  const timetable={days:[[],[1]],trips:[[0,60,1,0]],patterns:[[0,0,0,0,30,30,300,60,60,600]]};
+  const run=OuterTransit.create(sample,timetable);
+  const first=run.update(0,0)[0];
+  assert.equal(first.at,'First');
+  assert.equal(first.nextPlatform.n,'Middle');
+  assert.equal(run.update(0,28)[0].approach.n,'Middle');
+  assert.equal(run.update(0,30)[0].at,'Middle');
+  assert.equal(first.nextPlatform.n,'Last');
+  assert.equal(run.update(0,59.95)[0].approach,null);
+  assert.equal(run.update(1,0)[0],first);
+  assert(first.terminal&&first.stopped&&first.at==='Last'&&!first.nextPlatform);
+  for(let i=1;i<50;i++)assert.equal(run.update(1,i/10)[0],first);
+  assert.equal(run.update(1,5).length,0);
+  assert.equal(OuterTransit.create(sample,timetable).update(1,0).length,0);
+  sample.stops.push([-2202,-2000,'Other',[type]]);
+  assert.equal(OuterTransit.create(sample,timetable).update(0,0)[0].nextPlatform.n,null);
+  timetable.platforms=[[0,1,2]];timetable.labels=['First','Middle','Last'];
+  const named=OuterTransit.create(sample,timetable).update(0,0)[0];
+  assert(named.nextPlatform.exact&&named.nextPlatform.n==='Middle');
+}

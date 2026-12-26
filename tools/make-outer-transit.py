@@ -33,6 +33,7 @@ for r in rows('calendar_dates'):
     i = (date(r['date'])-first).days+1
     if 0<=i<len(days) and r['exception_type']=='1':
         days[i].add(services.setdefault(r['service_id'],len(services)))
+names = {r['stop_id']:r['stop_name'] for r in rows('stops')}
 stops = {r['stop_id']:((float(r['stop_lon'])-23.328)*111320*math.cos(math.radians(42.693)),
                        (42.693-float(r['stop_lat']))*111320) for r in rows('stops')}
 trips = list(rows('trips'))
@@ -80,6 +81,7 @@ def distances(idx,ids):
     return result
 
 patterns,lookup,records = [],{},[]
+platforms, label_ids = [], {}
 for r in trips:
     idx = indices.get((r['route_id'],r['shape_id']))
     if idx is None or routes[idx][0]=='1' or r['service_id'] not in services:
@@ -90,12 +92,16 @@ for r in trips:
     start = seq[0][2]
     ds = distances(idx,tuple(t[1] for t in seq))
     pattern = (idx,*[v for (_,_,a,b),d in zip(seq,ds) for v in (a-start,b-start,d)])
-    if pattern not in lookup:
-        lookup[pattern] = len(patterns)
+    # The same distances and times need not mean the same named stops.
+    sequence = tuple(label_ids.setdefault(names[stop], len(label_ids)) for _,stop,_,_ in seq)
+    key = (pattern, sequence)
+    if key not in lookup:
+        lookup[key] = len(patterns)
         patterns.append(pattern)
-    records.append([start,seq[-1][3],services[r['service_id']],lookup[pattern]])
+        platforms.append(sequence)
+    records.append([start,seq[-1][3],services[r['service_id']],lookup[key]])
 print(len(records),len(patterns),len(positions))
 with open('game/js/outer-transit-data.js','w') as f:
     print('// Sofia Urban Mobility Centre CC BY 4.0 https://gtfs.sofiatraffic.bg/api/v1/static',digest,file=f)
-    data = dict(first=str(first),days=[sorted(day) for day in days],trips=sorted(records),patterns=patterns)
+    data = dict(first=str(first),days=[sorted(day) for day in days],trips=sorted(records),patterns=patterns,platforms=platforms,labels=list(label_ids))
     print('const SofiaOuterTimetable = '+json.dumps(data,separators=(',',':'))+';',file=f)

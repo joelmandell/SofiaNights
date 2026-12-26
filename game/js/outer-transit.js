@@ -44,7 +44,45 @@ const OuterTransit=(()=>{
       paths.set(index,segments);
       return segments;
     }
-    function select(minute){
+    // Older timetables store chainage only. Resolve against the bundled
+    // snapshot, never a later feed or another mode's nearby platform.
+    const stopCells=new Map(),stopCache=new Map();
+    const cell=(x,y)=>Math.floor(x/32)+','+Math.floor(y/32);
+    for(const stop of data.stops||[]){
+      const key=cell(stop[0],stop[1]);
+      if(!stopCells.has(key))stopCells.set(key,[]);
+      stopCells.get(key).push(stop);
+    }
+    function platform(row,j){
+      const p=row.pattern;
+      if(j<1||j+2>=p.length)return null;
+      const at=p[j+2],key=row.index+':'+j;
+      if(stopCache.has(key))return stopCache.get(key);
+      const segments=row.segments;
+      let lo=0,hi=segments.length-1;
+      while(lo<hi){
+        const mid=(lo+hi)>>1;
+        if(segments[mid].end<=at)lo=mid+1;else hi=mid;
+      }
+      const s=segments[lo],d=Math.min(s.end,at)-s.start;
+      const x=s.x+s.dx*d,y=s.y+s.dy*d;
+      const index=table.platforms?.[row.index]?.[(j-1)/3];
+      let name=table.labels?.[index]||null;
+      const exact=!!name;
+      if(!exact){
+        const mode=data.routes[p[0]][0],names=new Set();
+        for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++){
+          for(const [a,b,n,modes] of stopCells.get(cell(x+i*32,y+k*32))||[]){
+            if(n&&modes.includes(mode)&&Math.hypot(a-x,b-y)<=16)names.add(n);
+          }
+        }
+        if(names.size===1)name=names.values().next().value;
+      }
+      const q={x:48+x/25,y:48+y/25,n:name,exact};
+      stopCache.set(key,q);
+      return q;
+    }
+    function select(minute,continuous){
       const prior=new Map(active.map(row=>[row.actor.id,row]));
       active.length=0;
       const day=Math.floor(minute/1440);
@@ -55,27 +93,35 @@ const OuterTransit=(()=>{
         for(let i=0;i<table.trips.length;i++){
           const [start,end,service,index]=table.trips[i];
           if(start>at)break;
-          if(at>=end||!services.has(service))continue;
+          if(!services.has(service))continue;
+          const id='sim:outer:'+date+':'+i;
+          const existing=prior.get(id);
+          // Keep the delayed final approach through a minute boundary.
+          // Never resurrect completed trips after a clock jump.
+          if(at>=end&&!(continuous&&existing&&at-start<existing.duration+existing.delay))continue;
           const pattern=table.patterns[index],route=pattern[0];
           const [type,num]=data.routes[route];
           const kind=type==='0'?'tram':type==='11'?'trolleybus':'bus';
           const segments=path(route);
           if(!segments.length)continue;
-          const id='sim:outer:'+date+':'+i;
-          const existing=prior.get(id);
           if(existing){existing.age=at-start;active.push(existing);continue;}
           const actor={id,kind,num,source:'sim',route,ang:0};
-          active.push({actor,pattern,segments,age:at-start,duration:end-start});
+          const duration=Math.max(end-start,pattern[pattern.length-3]+5);
+          active.push({actor,index,pattern,segments,age:at-start,duration,scheduledEnd:end-start});
         }
       }
       current=minute;
     }
+    let lastTime=null;
     function update(minute,seconds){
       // Admit departures throughout a long turn, including midnight.
       // An economy turn reanchors the schedule to Game.dayTime.
       const offset=Math.floor(seconds/60);
       minute+=offset;seconds-=offset*60;
-      if(current!==minute)select(minute);
+      const now=minute*60+seconds;
+      const continuous=lastTime!==null&&now>=lastTime&&now-lastTime<=.101;
+      if(current!==minute)select(minute,continuous);
+      lastTime=now;
       fleet.length=0;
       for(const row of active){
         const {pattern:p,segments,actor:a}=row;
@@ -84,7 +130,9 @@ const OuterTransit=(()=>{
         row.last=scheduled;
         if(!(dt>=0&&dt<=.101))row.delay=0;
         const t=scheduled-row.delay;
-        if(t>=row.duration)continue;
+        if(!continuous||row.expired==null)row.expired=scheduled>=row.scheduledEnd;
+        if(scheduled<0)continue;
+        if(row.expired||t>=row.duration)continue;
         let j=1;
         while(j+3<p.length&&p[j+3]<=t)j+=3;
         const terminal=j+3>=p.length;
@@ -127,8 +175,17 @@ const OuterTransit=(()=>{
         a.waitReason=null;
         a.x=pose.x;a.y=pose.y;a.dx=a.ux=pose.dx;a.dy=a.uy=pose.dy;
         a.ang=Math.atan2(a.dy,a.dx);a.distance=distance/25;
-        a.stopped=a.braking=t<=leave;
+        a.stopped=a.braking=terminal||t<=leave;
         a.platformIndex=a.stopped?j:null;
+        a.terminal=terminal;
+        if(row.cursor!==j){
+          row.cursor=j;
+          row.current=platform(row,j);
+          row.next=platform(row,j+3);
+        }
+        a.at=a.stopped?row.current?.n||null:null;
+        a.nextPlatform=row.next;
+        a.approach=!a.stopped&&j+6<p.length&&row.next&&p[j+5]>distance&&p[j+5]-distance<75?row.next:null;
         if(!OuterStreets.central(a.x,a.y))fleet.push(a);
       }
       return fleet;

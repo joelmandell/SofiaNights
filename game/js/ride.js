@@ -50,7 +50,8 @@ const SofiaRide=(()=>{
   const english=name=>name?labels.get(name.toLowerCase())||null:null;
   function stopInfo(a,tram,outer,stop){
     let currentStop=stop?a.at||null:null,nextStop=null;
-    if(!outer&&a.source!=='live'){
+    if(outer)nextStop=a.nextPlatform?.n||null;
+    else if(a.source!=='live'){
       const path=tram?Trams.ridePath?.(a):{stops:a.r?.stops,s:a.s,dir:a.dir};
       if(!tram&&stop)currentStop=path.stops?.[a.stop]?.n||null;
       let distance=Infinity;
@@ -71,6 +72,7 @@ const SofiaRide=(()=>{
     let stop=null,approach=null;
     if(outer){
       if(a.stopped&&!a.waitReason&&a.platformIndex!=null)stop='outer:'+a.platformIndex;
+      else if(!a.stopped&&!a.waitReason&&a.approach)approach=a.approach;
     }else if(a.source==='live'){
       if(a.atPlatform&&a.at&&!a.estimatedPosition)stop='live:'+a.at;
     }else if(tram){
@@ -84,7 +86,7 @@ const SofiaRide=(()=>{
     }
     const bearing=Math.atan2(dx,-dy);
     return {id:a.id,kind,num:String(a.num??''),x:p.x,y:p.y,bearing,stop,approach,...(details?stopInfo(a,tram,outer,stop):null),
-      underground:!!p.underground,eye:tram?.233:.182,outer};
+      terminal:outer&&!!a.terminal,underground:!!p.underground,eye:tram?.233:.182,outer};
   }
   function vehicle(ride){
     const list=ride.outer?OuterTransit.fleet:ride.kind==='tram'?Trams.list():Drivers.visibleBuses;
@@ -102,7 +104,7 @@ const SofiaRide=(()=>{
     let best=null,score=Infinity;
     function consider(a,kind,outer){
       if(id&&a.id!==id)return;
-      if(outer&&Math.hypot(a.x-x,a.y-y)>1.25)return;
+      if(outer&&(a.terminal||Math.hypot(a.x-x,a.y-y)>4.5))return;
       const car=sample(a,kind,outer);
       if(!car||car.underground||(!car.stop&&!car.approach))return;
       const q=car.stop?car:car.approach,d=Math.hypot(x-q.x,y-q.y);
