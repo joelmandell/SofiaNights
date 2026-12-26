@@ -10629,3 +10629,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 6 recovery interface
 - An unreadable city opens a recovery notice with the original input available locally when readable. Download a browser copy or copy text in WebView. Pending backups and quota errors expose a retry. The settings command now checks that the write succeeded before showing Saved.
 - Added tools/test-save-status-visual.py for the combined run. No automated restore or data deletion.
+
+### 26 December 2026 · Phase 6 observing routines
+- Added an optional resident panel guide to the morning commute, café or bakery queue and return home. The guide distinguishes a live activity snapshot from a usual address. Entrance buttons focus the overview camera only.
+- Agent verified English and Bulgarian portrait screenshots in dist/resident-guide/ and the keyboard, camera and economy checks of tools/test-resident-guide-visual.py before shortening labels.

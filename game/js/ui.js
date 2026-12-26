@@ -227,22 +227,66 @@ const UI = {
     return text;
   },
 
+  // An optional observation guide. Its snapshot uses the same journeys as
+  // the roster, plus actual shop customers (including ambient visitors).
+  residentGuideSpots(trips) {
+    const active=new Set(this.g.buildings.filter(b=>b.state!=='build'));
+    const tripSpot=(activity,field)=>{
+      const current=trips.find(({p,state,target})=>p.routineActivity===activity&&
+        active.has(target)&&p.dest===target&&!p.transitPlan?.cancelled&&
+        !['inside','paused','queue'].includes(state)&&
+        (activity==='home'?Citizens.activityProfile(target)==='home':
+          ['study','work','service','culture','food'].includes(Citizens.activityProfile(target))));
+      if(current)return {building:current.target,description:
+        T('resident_guide_trip',{id:current.p.citizenSlot+1,state:T('resident_'+current.state)})};
+      const address=trips.find(({ties})=>active.has(ties[field]));
+      return address?{building:address.ties[field],description:T('resident_guide_usual',{id:address.p.citizenSlot+1})}:null;
+    };
+    const pedestrians=new Set(this.r.peds);
+    let shop=null,longest=-1;
+    for(const b of active){
+      if(b.type!=='cafe'&&b.type!=='bakery')continue;
+      const n=(b.queue||[]).filter(p=>pedestrians.has(p)&&!p.gone&&!p.inTransit&&
+        p.state==='queue'&&p.dest===b).length;
+      if(n>longest){shop=b;longest=n;}
+    }
+    return [
+      tripSpot('work','primary'),
+      shop&&{building:shop,description:T('resident_guide_queue',{n:longest})},
+      tripSpot('home','home')
+    ];
+  },
+
   openCitizenActivity() {
     const buses=passengerVehicles();
     const services=new Map(buses.map(b=>[b.id,b]));
     const agents=Citizens.representatives(this.r?.peds||[],buses);
-    const rows=agents.map(p=>{
-      const {state,target,line,stops}=Citizens.journey(this.g,p,services);
+    const snapshot=agents.map(p=>({p,...Citizens.journey(this.g,p,services),
+      ties:Citizens.relationships(this.g,p.citizenSlot)||{}}));
+    const rows=snapshot.map(({p,state,target,line,stops,ties})=>{
       const route=line?' · '+T('resident_line',{line,stops}):'';
       const destination=target&&BUILDINGS[target.type];
       const name=destination?pick(destination.name):'';
       const role=T('resident_role_'+Citizens.role(p.citizenSlot));
-      const ties=Citizens.relationships(this.g,p.citizenSlot)||{};
       const address=(key,b)=>b?`<small>${T(key)} · ${pick(BUILDINGS[b.type].name)}${Number.isSafeInteger(b.id)?' #'+b.id:''}</small>`:'';
       return `<li><b>#${p.citizenSlot+1}</b> · ${role} · ${T('resident_'+state)}${route}${name?' · '+name:''}`+
         address('resident_home',ties.home)+address(ties.role==='student'?'resident_school':'resident_workplace',ties.primary)+'</li>';
     }).join('');
     const trips=rows?`<details class="resident-trips"><summary>${T('resident_trips')}</summary><ul>${rows}</ul></details>`:'';
+    const spots=this.residentGuideSpots(snapshot);
+    const guide=`<details class="stop-inspector resident-guide">
+      <summary>${T('resident_guide_title')}</summary>
+      <div class="m-sub">${T(Sofia3D.firstPerson?'resident_guide_overview':'resident_guide_help')}</div>
+      ${['commute','bakery','return'].map((step,i)=>{
+        const spot=spots[i],b=spot?.building;
+        const name=b?pick(BUILDINGS[b.type].name)+' #'+b.id:'';
+        const control=!b||Sofia3D.firstPerson?'':`<button type="button" class="traffic-toggle" data-observe="${i}">${T('resident_guide_show',{name})}</button>`;
+        return `<div class="stat"><strong>${i+1} · ${T('resident_guide_'+step)}</strong>
+          <div>${T('resident_guide_'+step+'_tip')}</div>
+          <div class="m-sub">${spot?spot.description+(control?'':' · '+name):T('resident_guide_none')}</div>${control}</div>`;
+      }).join('')}
+      <div role="status"></div>
+    </details>`;
     const activityLabels = { home: 'citizen_activity_home', work: 'citizen_activity_work', errand: 'citizen_activity_errand', leisure: 'citizen_activity_leisure' };
     const counts = { home: 0, work: 0, errand: 0, leisure: 0, other: 0 };
     for (const p of agents) {
@@ -259,11 +303,39 @@ const UI = {
     const body = `<div class="m-sub">${T('citizen_activity_representatives')}</div>` +
       `<div class="m-sub">${T('citizen_activity_scope', { n: agents.length, population: Math.floor(this.g.pop) })}</div>` +
       `<div class="stat-grid">${detail}<div class="stat"><div class="k">${T('citizen_activity_other')}</div><div class="v">${counts.other}</div></div></div>`+
-      (population?`<div class="m-sub">${T('citizen_attendance',Citizens.attendance(this.g,agents))}</div>${trips}
+      (population?`<div class="m-sub">${T('citizen_attendance',Citizens.attendance(this.g,agents))}</div>${trips}${guide}
         <div class="m-sub" style="margin-top:14px">${T('citizen_activity_population')}</div>`+
         `<div class="m-sub">${T('citizen_activity_population_scope',{sample:population.sampleSize,population:population.population,active:agents.length})}</div>`+
         `<div class="stat-grid">${aggregate}</div>`:'');
-    this.modal({ title: T('citizen_activity_title'), body, actions: [{ label: T('close'), cls: 'primary' }] });
+    const restoreFocus=()=>$('#city-chip')?.focus({preventScroll:true});
+    const close=this.modal({title:T('citizen_activity_title'),body,onClose:restoreFocus,
+      actions:[{label:T('close'),cls:'primary',onClick:restoreFocus}]});
+    const dialog=document.querySelector('#modal-root .modal-back:last-child .modal');
+    dialog.setAttribute('role','dialog');
+    dialog.setAttribute('aria-label',T('citizen_activity_title'));
+    const exit=dialog.querySelector('.m-close');
+    exit.setAttribute('aria-label',T('close'));
+    exit.focus({preventScroll:true});
+    dialog.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.preventDefault();close();restoreFocus();}
+    });
+    dialog.querySelector('.resident-guide')?.addEventListener('click',e=>{
+      const button=e.target.closest('[data-observe]');
+      if(!button)return;
+      const b=spots[+button.dataset.observe]?.building;
+      if(!b||b.state==='build'||!this.g.buildings.includes(b)||Sofia3D.firstPerson){
+        dialog.querySelector('.resident-guide [role=status]').textContent=T('resident_guide_unavailable');
+        return;
+      }
+      const door=this.r.doorOf(b);
+      close();
+      restoreFocus();
+      if(Sofia3D.running){
+        Sofia3D.setTarget(door.x,door.y);
+        if(Sofia3D.cam.dist>14)Sofia3D.zoom(14/Sofia3D.cam.dist);
+      }else this.r.centerOn(door.x,door.y);
+      this.toast(pick(BUILDINGS[b.type].name)+' #'+b.id,'info','walk');
+    });
   },
 
   refreshTrafficOverlay() {
