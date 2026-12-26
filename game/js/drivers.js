@@ -3937,36 +3937,35 @@ const Drivers = (() => {
     }
     return exits[Math.floor(hashUnit(Math.round(entry.a.x*10000)^Math.round(entry.b.y*10000))*exits.length)];
   }
-  // Semis cannot turn around at a dead end. Remove each approach
-  // whose last legal continuation has disappeared, working backwards
-  // until only routes to the boundary or a legal circuit remain.
-  let truckRoutes=null;
-  function truckRoute(edge){
-    if(!truckRoutes){
+  // Prune one-way chains into sealed interior stubs before admission.
+  // Walk backwards until only paths leading to a boundary or a legal
+  // local circuit survive. A two-way dead end can serve local traffic
+  // only if this driver's body can make the return turn.
+  const continuations=new Map();
+  function truckRoute(edge){return canLeave(edge,'semi');}
+  function canLeave(edge,kind){
+    if(!continuations.has(kind)){
       const choices=new Map(),dead=[];
       for(const e of edges){
-        if(!allowed(e,'semi'))continue;
-        const n=boardEdge(e.b)?Infinity:e.b.out.filter(q=>legalTurn(e,q,'semi')).length;
+        if(!allowed(e,kind))continue;
+        const n=boardEdge(e.b)?Infinity:e.b.out.filter(q=>legalTurn(e,q,kind)&&!sealedTreeIngress(q)).length;
         choices.set(e,n);
         if(!n)dead.push(e);
       }
       while(dead.length){
         const e=dead.pop();
         choices.delete(e);
+        if(sealedTreeIngress(e))continue;
         for(const p of e.a.incoming){
           const n=choices.get(p);
-          if(!n||!Number.isFinite(n)||!legalTurn(p,e,'semi'))continue;
+          if(!n||!Number.isFinite(n)||!legalTurn(p,e,kind))continue;
           choices.set(p,n-1);
           if(n===1)dead.push(p);
         }
       }
-      truckRoutes=choices;
+      continuations.set(kind,choices);
     }
-    return truckRoutes.has(edge);
-  }
-  function canLeave(e,kind){
-    if(kind==='semi')return truckRoute(e);
-    return boardEdge(e.b)||e.b.out.some(out=>legalTurn(e,out,kind));
+    return continuations.get(kind).has(edge);
   }
   // Road service owns the vehicle leg only. The caller owns the traveller
   // and any walk from the destination junction to the building.
@@ -4143,9 +4142,8 @@ const Drivers = (() => {
       if(state.node===goal){finish=state;break;}
       for(const e of state.node.out){
         if(e===avoid||e===state.prev.twin||sealedTreeIngress(e)||!legalTurn(state.prev,e,c.kind))continue;
-        if(c.kind==='semi'&&!truckRoute(e))continue;
+        if(!canLeave(e,c.kind))continue;
         if(preserveExit&&!reachesExit(e,c.kind))continue;
-        if(e.b===goal&&!canLeave(e,c.kind))continue;
         // A simulated delay must not consume the physical distance budget.
         const distance=state.distance+e.len;if(distance>GRID*2)continue;
         const cost=state.g+e.len+railRouteDelay(e)+weight*(queueDelay.get(e)||0);
@@ -4216,14 +4214,11 @@ const Drivers = (() => {
       else if(!planned.round&&!c.e.round)c.roundExit=null;
       return planned;
     }
-    let opts=here.out.filter(e=>e!==back&&!sealedTreeIngress(e)&&(!preserveExit||reachesExit(e,c.kind))&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
-    if(c.kind==='semi')opts=opts.filter(truckRoute);
-    if(!preserveExit&&opts.length>1){
-      const onward=opts.filter(e=>canLeave(e,c.kind));
-      if(onward.length)opts=onward;
-    }
-    // A legal U-turn is preferable to a teleport at a two-way dead end.
-    if(!opts.length)return here.out.includes(back)&&legalTurn(c.e,back,c.kind)?back:null;
+    const opts=here.out.filter(e=>e!==back&&!sealedTreeIngress(e)&&canLeave(e,c.kind)&&
+      (!preserveExit||reachesExit(e,c.kind))&&legalTurn(c.e,e,c.kind)&&(!e.round||roundExits(e,c).length>0));
+    // At a clipped edge the road continues outside the simulation.
+    // Do not turn back into oncoming traffic on the shared rail lane.
+    if(!opts.length)return !boardEdge(here)&&here.out.includes(back)&&legalTurn(c.e,back,c.kind)?back:null;
     c.choice=(c.choice||0)+1;const want=hashUnit((c.seed||0)+c.choice*7919);let best=null,bestScore=-Infinity;
     // A short spur cannot fit the car beyond the upstream reservation
     // before it must reverse. Prefer a through street for unplanned trips.
@@ -5005,7 +5000,7 @@ const Drivers = (() => {
     }
     world=g;worldSignature=sig;worldRoadRevision=roadRev;
     customTurnChecks=new Map();
-    exitAccess.clear();railFreeAccess.clear();truckRoutes=null;
+    exitAccess.clear();railFreeAccess.clear();continuations.clear();
     if(networkChanged)refreshCustomRoads(g);
     for(const e of edges){
       if(e.custom&&!e.painted)continue;
@@ -5159,7 +5154,7 @@ const Drivers = (() => {
     const e=c.e;
     for(const next of e.b.out){
       if(reachesExit(e,c.kind)&&!reachesExit(next,c.kind))continue;
-      if(next===c.next||next===e.twin||next.round||!legalTurn(e,next,c.kind)||!paintedTurnFits(e,next,c.kind))continue;
+      if(next===c.next||next===e.twin||next.round||!canLeave(next,c.kind)||!legalTurn(e,next,c.kind)||!paintedTurnFits(e,next,c.kind))continue;
       const lane=laneOffset(next,c.lane,c.kind);
       if((byEdge.get(next)||[]).some(q=>sharesStrip(c.kind,lane.idx,lane.off,q)&&q.s<gapFor(c.kind,q.kind)+.12))continue;
       // Curved approaches can begin before the nominal decision point.
