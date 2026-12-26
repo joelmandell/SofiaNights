@@ -91,16 +91,51 @@ const Citizens = (()=>{
   // Count actual entries only. Restoring an indoor pose is not a new visit.
   const visits=new WeakMap();
   function recordEntry(g,p){
-    if(!Number.isInteger(p.citizenSlot)||!p.routineBuilding||!g.buildings.includes(p.routineBuilding))return;
+    if(!Number.isInteger(p.citizenSlot)||p.citizenSlot<0||p.citizenSlot>=LIMIT||
+       !p.routineBuilding||!g.buildings.includes(p.routineBuilding))return;
     const day=period(g.t,0).day;
     let record=visits.get(g);
     if(!record||record.day!==day){
       record={day,count:0,byBuilding:new WeakMap()};
       visits.set(g,record);
     }
+    if(record.count===Number.MAX_SAFE_INTEGER)return;
     record.count++;
     const b=p.routineBuilding;
     record.byBuilding.set(b,(record.byBuilding.get(b)||0)+1);
+  }
+
+  // Only the current turn-day is retained. The city total also includes
+  // visits to demolished buildings. Their replacements start at zero.
+  function readEntries(g,raw,byId){
+    const seen=new Set(),byBuilding=new WeakMap();
+    let remaining=raw?.count;
+    const valid=raw&&raw.v===1&&Object.keys(raw).every(k=>['v','day','count','r'].includes(k))&&
+      Number.isSafeInteger(raw.day)&&raw.day>=0&&Number.isSafeInteger(raw.count)&&raw.count>=0&&
+      Array.isArray(raw.r)&&raw.r.length<=GRID*GRID&&raw.r.every(row=>{
+        if(!Array.isArray(row)||row.length!==2)return false;
+        const [id,n]=row;
+        if(!Number.isInteger(id)||id<1||id>0x7fffffff||seen.has(id)||
+           !Number.isSafeInteger(n)||n<1||n>remaining)return false;
+        seen.add(id);
+        remaining-=n;
+        const b=byId.get(id);
+        if(b)byBuilding.set(b,n);
+        return true;
+      });
+    if(!valid){g._citizenEntriesOpaque=raw;return;}
+    if(raw.day===period(g.t,0).day)visits.set(g,{day:raw.day,count:raw.count,byBuilding});
+  }
+  function writeEntries(g,data){
+    if('_citizenEntriesOpaque' in g){data.citizenEntries=g._citizenEntriesOpaque;return;}
+    const record=visits.get(g);
+    if(!record||record.day!==period(g.t,0).day)return;
+    const r=[];
+    for(const b of g.buildings){
+      const count=record.byBuilding.get(b);
+      if(count)r.push([b.id,count]);
+    }
+    data.citizenEntries={v:1,day:record.day,count:record.count,r};
   }
   // While riding, ownership moves from the walking list to the vehicle.
   // Read both at the same instant and show each representative once.
@@ -221,13 +256,16 @@ const Citizens = (()=>{
     cache.delete(g);
     visits.delete(g);
     delete g._citizenRefsOpaque;
+    delete g._citizenEntriesOpaque;
   }
   function adoptTies(g,draft){
     ties.delete(g);
     cache.delete(g);
     visits.delete(g);
     if(ties.has(draft))ties.set(g,ties.get(draft));
+    if(visits.has(draft))visits.set(g,visits.get(draft));
     if(!('_citizenRefsOpaque' in draft))delete g._citizenRefsOpaque;
+    if(!('_citizenEntriesOpaque' in draft))delete g._citizenEntriesOpaque;
   }
   function loadTies(g,raw,byKey=new Map(g.buildings.map(b=>[key(b),b]))){
     resetTies(g);
@@ -259,7 +297,7 @@ const Citizens = (()=>{
   // Resolve only the three possible references per representative.
   function readSave(g,data,duplicates){
     const has=k=>Object.prototype.hasOwnProperty.call(data,k);
-    if(!has('citizenTies')&&!has('citizens')&&!has('citizenRefs'))return;
+    if(!has('citizenTies')&&!has('citizens')&&!has('citizenRefs')&&!has('citizenEntries'))return;
     const byKey=new Map(g.buildings.map(b=>[key(b),b]));
     const raw=data.citizenRefs,refs=new Map();
     const known=raw&&raw.v===1&&Object.keys(raw).every(k=>k==='v'||k==='r')&&
@@ -271,13 +309,15 @@ const Citizens = (()=>{
         refs.set(address,id);
         return true;
       });
-    if(known&&data.buildingIdsVersion===1){
+    const byId=new Map();
+    if(data.buildingIdsVersion===1){
       // Only trust unambiguous original IDs. Fresh repair IDs cannot prove
       // ownership of an old address. Duplicate IDs use the legacy address.
-      const byId=new Map();
       data.buildings.forEach((b,i)=>{
         if(b.id===g.buildings[i].id&&!duplicates.has(b.id))byId.set(b.id,g.buildings[i]);
       });
+    }
+    if(known&&data.buildingIdsVersion===1){
       for(const [address,id] of refs){
         if(duplicates.has(id))continue;
         const b=byId.get(id);
@@ -285,6 +325,7 @@ const Citizens = (()=>{
       }
     }
     if(has('citizenTies'))loadTies(g,data.citizenTies,byKey);
+    if(has('citizenEntries'))readEntries(g,data.citizenEntries,byId);
     if(has('citizenRefs')&&!known)g._citizenRefsOpaque=raw;
     if(!has('citizens'))return;
     const records=decode(data.citizens);
@@ -314,6 +355,7 @@ const Citizens = (()=>{
   }
 
   function writeSave(g,data){
+    writeEntries(g,data);
     const links=saveTies(g);
     if(links!==undefined)data.citizenTies=links;
     if(g._citizenOpaqueSet)data.citizens=g._citizenOpaque;

@@ -62,12 +62,20 @@ const home=Citizens.relationships(g,0).home,old=Citizens.key(home);
 const actor={citizenSlot:0,state:'inside',routineActivity:'home',routinePhase:Citizens.period(g.t,0).key,
   routineBuilding:home,routineAtKey:'inside',x:home.x-.5,y:home.y-.5,citizenLifecycle:'active'};
 Citizens.capture(g,actor,true);
+Citizens.recordEntry(g,actor);
+Citizens.recordEntry(g,actor);
+Citizens.recordEntry(g,{citizenSlot:1,routineBuilding:g.buildings.find(b=>b.type==='bakery')});
+const entries=(city,b)=>b?Citizens.buildingActivity(city,b,[]).entries:Citizens.attendance(city,[]).entries;
+assert.equal(entries(g),3);
+assert.equal(entries(g,home),2);
 assert(g.save());
 const occupied=read();
 assert(occupied.citizenRefs.r.some(([k,id])=>k===old&&id===home.id));
 const replacement=clone(occupied);
 replacement.buildings.find(b=>b.id===home.id).id=replacement.nextId++;
 const without=reload(replacement);
+assert.equal(entries(without),3);
+assert.equal(entries(without,without.buildingAt(home.x,home.y)),0);
 assert.deepEqual(without.citizenRecords[0].slice(3,5),[null,2]);
 assert.equal(Citizens.saveTies(without).r[0][1],null);
 // Same type on a different lot and shuffled input. The original IDs win.
@@ -79,6 +87,8 @@ shuffled.buildings.reverse();
 const swapped=reload(shuffled);
 checkIds(swapped);
 assert.equal(Citizens.relationships(swapped,0).home.id,home.id);
+assert.equal(entries(swapped,Citizens.relationships(swapped,0).home),2);
+assert.equal(entries(swapped),3);
 assert.deepEqual(swapped.citizenRecords[0].slice(3,5),[Citizens.key(swapped.buildings.find(q=>q.id===home.id)),0]);
 let plot;
 for(let y=0;y<GRID&&!plot;y++)for(let x=0;x<GRID;x++){
@@ -103,6 +113,8 @@ assert(rebuilt.ok&&rebuilt.b.id!==home.id);
 g.citizenRecords[0][5]=NaN;
 assert(g.save());
 const removed=reload();
+assert.equal(entries(removed),3);
+assert.equal(read().citizenEntries.r.length,1);
 assert.deepEqual(removed.citizenRecords[0].slice(3,5),[null,2]);
 assert.equal(Citizens.saveTies(removed).r[0][1],null);
 const highest=removed.nextId-1;
@@ -125,6 +137,32 @@ assert(!p.citizenRestorePending&&R.citizenPoseSafe(p));
 assert.equal(p.citizenId,'representative:0');
 assert.equal(p.routineBuilding.id,home.id);
 assert(!p.inTransit&&!p.transitPlan&&!p.boarding);
+assert.equal(entries(game),3);
+assert.equal(entries(game,p.routineBuilding),2);
+game.t+=Citizens.DAY_SECONDS;
+assert.equal(entries(game),0);
+assert.equal(entries(game,p.routineBuilding),0);
+assert(game.save());
+assert(!('citizenEntries' in read()));
+Citizens.recordEntry(game,p);
+assert.equal(entries(game),1);
+const malformedCounts=[
+  {v:1,day:1,count:1,r:[[home.id,2]]},
+  {v:1,day:1,count:3,r:[[home.id,1],[home.id,1]]},
+  {v:1,day:1,count:1,r:[[home.id,1]],extra:'future'},
+  {v:2,day:1,count:1,r:[[home.id,1]]},null
+];
+for(const citizenEntries of malformedCounts){
+  localStorage.setItem(SAVE_KEY,JSON.stringify({...occupied,citizenEntries}));
+  assert(game.load());
+  assert.equal(entries(game),0);
+  Citizens.recordEntry(game,{citizenSlot:0,routineBuilding:game.buildings[0]});
+  assert(game.save());
+  assert.deepEqual(read().citizenEntries,citizenEntries);
+}
+localStorage.setItem(SAVE_KEY,JSON.stringify(occupied));
+assert(game.load()&&game.save());
+assert.deepEqual(read().citizenEntries,occupied.citizenEntries);
 // Unknown extensions, including explicit null, must survive normal use.
 for(const ext of [null,{v:9,r:['future'],more:{preserve:true}},{v:1,r:[[old,0]]}]){
   const f=reload({...occupied,citizenRefs:ext,citizens:ext,citizenTies:ext});
@@ -166,12 +204,15 @@ const city=new Game();
 densePhase1City(city);
 for(let i=0;i<Citizens.LIMIT;i++){
   const plan=Citizens.plan(city,i);
-  if(plan.target)Citizens.capture(city,{citizenSlot:i,state:'walk',routineActivity:plan.activity,
-    routinePhase:plan.key,routineBuilding:plan.target,x:22.5,y:14.5},true);
+  if(plan.target){
+    Citizens.capture(city,{citizenSlot:i,state:'walk',routineActivity:plan.activity,
+      routinePhase:plan.key,routineBuilding:plan.target,x:22.5,y:14.5},true);
+    Citizens.recordEntry(city,{citizenSlot:i,routineBuilding:plan.target});
+  }
 }
 assert(city.save());
 const complete=read(),priorSchema=clone(complete);
-for(const k of ['buildingIdsVersion','citizens','citizenTies','citizenRefs','nextId'])delete priorSchema[k];
+for(const k of ['buildingIdsVersion','citizens','citizenTies','citizenRefs','citizenEntries','nextId'])delete priorSchema[k];
 for(const b of priorSchema.buildings)delete b.id;
 const extraBytes=Buffer.byteLength(JSON.stringify(complete))-Buffer.byteLength(JSON.stringify(priorSchema));
 assert(extraBytes<512000);

@@ -115,6 +115,7 @@ class Game {
 
   reset() {
     this._saveProtected=false;
+    this._lastSaveFailed=false;
     this._pendingBackups=[];
     this.unresolvedPlacementIds=[];
     this.roadRevision = (this.roadRevision || 0) + 1;
@@ -1247,6 +1248,9 @@ class Game {
   }
 
   /* ---------------- persistence ---------------- */
+  // A migration backup can finish while the subsequent city write
+  // still fails. Report that failure until a complete save succeeds.
+  get lastSaveFailed() { return this._lastSaveFailed; }
   save() {
     if (this.resetting||this._saveProtected) return false;
     try {
@@ -1282,8 +1286,9 @@ class Game {
       if(typeof Citizens!=='undefined')Citizens.writeSave(this,data);
       else Object.assign(data,this._unreadCitizenData);
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      this._lastSaveFailed=false;
       return true;
-    } catch (e) { console.warn('save failed', e); return false; }
+    } catch (e) { this._lastSaveFailed=true; console.warn('save failed', e); return false; }
   }
 
   load() {
@@ -1415,7 +1420,7 @@ class Game {
       }
       // Resolve old spatial references before street repairs change addresses.
       if(typeof Citizens!=='undefined')Citizens.readSave(this,data,identities.duplicates);
-      else this._unreadCitizenData=Object.fromEntries(['citizens','citizenTies','citizenRefs']
+      else this._unreadCitizenData=Object.fromEntries(['citizens','citizenTies','citizenRefs','citizenEntries']
         .filter(k=>Object.prototype.hasOwnProperty.call(data,k)).map(k=>[k,data[k]]));
       if (data.rival) this.rival.load(data.rival, this);
       /* the old city stood on the old cross: put every building back on a
