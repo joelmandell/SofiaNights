@@ -86,11 +86,11 @@ On Linux use Playwright’s `install --with-deps chromium` where system librarie
 
 ## 2. What is actually left
 
-GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **177 checked and 265 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
+GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **187 checked and 255 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
 
 | Epic | Checked | Unchecked | Next decision |
 |---|---:|---:|---|
-| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 90 | 36 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
+| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 100 | 26 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
 | [#12 Walk Sofia](https://github.com/joelmandell/SofiaNights/issues/12) | 30 | 62 | Finish the connected navigation and interaction audit, movement and sensor lifecycle, and a complete actual walk and ride. |
 | [#13 Sofia atmosphere](https://github.com/joelmandell/SofiaNights/issues/13) | 27 | 78 | Verify the existing weather and lighting system, complete resource accounting and fallback, and check season, snow, signage and accessibility across views. |
 | [#14 Citizens](https://github.com/joelmandell/SofiaNights/issues/14) | 30 | 89 | Complete ownership, group, crowd, routing and service lifecycles at scale. Prove a whole day, an end-to-end commute and a safe save upgrade. |
@@ -146,11 +146,20 @@ A sustained overlap contributes many samples. Seed 42’s longest observed physi
 
 ### Phase 3 work since the single-branch merge
 
-- **Scope** — The owner resumed the 41 open traffic items on `main` at `000e756`. Phase 3 remains in development. [Interim Android source](https://github.com/joelmandell/SofiaNights/commit/d8e3082) uses 3.29.0 (87). Its workflow predates the crossing repair.
+- **Scope** — The owner resumed the 41 open traffic items on `main` at `000e756`. Phase 3 remains in development. [Interim Android source](https://github.com/joelmandell/SofiaNights/commit/d8e3082) uses 3.29.0 (87). Its [workflow failed](https://github.com/joelmandell/SofiaNights/actions/runs/52016996383) on the crossing regression before the repair.
 - **New baseline** — Ran `node tools/replay-traffic.js 480 SEED --calendar --summary --sample-steps=1 --contacts=all` for seeds 0, 1 and 42 before new edits. Physical car/car, car/bus and car/tram sample counts were 97/12/512, 76/25/80 and 0/46/265 respectively. All other physical pair totals were zero. There were 9,600 snapshots per seed. The older evidence below still provides exact reproduction poses for related traffic configurations.
 - **Five live-feed items checked** — [feaa22c](https://github.com/joelmandell/SofiaNights/commit/feaa22c) resolved L341, L347–349 and L351. See `game/js/live.js` and `tools/test-live-track-boundaries.js`. All 25 live Node fixtures passed. In a separate five-poll overnight provider audit, 16 observations were in the board. No independently confirmed arrivals were available. Keep L356 open.
 - **CI regression** — [9e74012](https://github.com/joelmandell/SofiaNights/commit/9e74012) addresses the [missing interior crossing](https://github.com/joelmandell/SofiaNights/actions/runs/52015865954/job/160828647435). `drivers.js` checks the actual waiting space on clipped edges and excludes illegal reverse approaches. Both `node tools/test-interior-crossings.js` (29) and `node tools/test-through-crossings.js` (49) passed locally.
 - **Rejected trial** — Extra collision guards eliminated sampled overlaps in all three starter replays but caused some queues to stall for almost 480 s. Keep measuring distance and queue duration alongside contacts. The phase is still open.
+
+### Phase 3 checkpoint through `c7622f8`
+
+GitHub #11 was read back with 15 of the original 41 items completed and 26 left. [Test results](docs/phase-3-results.md#second-checkpoint-on-main--trips-boarding-motion-and-telemetry) include exact sample counts. The current task list is [below](#issue11).
+
+- L265, L352–353 and L463 passed. `fbea118` keeps trip, lane and connector IDs consistent in `drivers.js`. `9a6eda3` reports ETA confidence, delayed service, observation age and the limits of line counts. No precise timetable or verified stop arrivals are bundled.
+- L309–310 and L313–314 passed. `708c1bc` and `eaf3730` update [passenger state and transfers](docs/phase-3-passengers.md). Keep the [N1 alighting scene](docs/qa/phase3-main/n1/03-alighted.png) clear of traffic. Multi-bus approach and alignment are a separate L308 task.
+- L406 passed in `f86f7c6`. Run `node tools/test-traffic-day.js` for accelerated weekday and weekend demand, queue release, replan, boundary retirement and repeated parking. L415 passed in `99d1336`. See `trafficDiagnostics`, `recordPoseDiagnostics`, the bilingual UI and `tools/test-transit-diagnostics.js`.
+- Check L266–271 with the new curves in `drivers.js` (`d03d5a1`, `4ad16c2`, `c7622f8`). `node tools/test-short-turn-motion.js` passed 108,243 samples, including both return directions and roundabouts. Recheck all seeds and wait durations before closing the wider requirements.
 
 ### Exact remaining fault locations
 
@@ -424,14 +433,13 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 3 · #11 · Living Traffic Simulation
 
-[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 22:23:53 UTC · 90 checked · 36 open · 5 checked since resuming Phase 3.
+[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 22:38:39 UTC · 100 checked · 26 open · 15 checked since resuming Phase 3.
 
 #### Remaining work for #11
 
 <details>
-<summary>3B — Lane-level navigation and smooth movement (P0) · 7 open</summary>
+<summary>3B — Lane-level navigation and smooth movement (P0) · 6 open</summary>
 
-- [ ] `11-L265` Introduce persistent agent ID, stable route/edge/lane/connector reference and travel distance. Avoid array-index identity and render-time randomness. Retain body profile and paint identity across LOD, source and camera transitions.
 - [ ] `11-L266` Model lane position and legal lane-to-lane transition; ensure right-hand traffic and one-way/roundabout semantics. Validate vehicle class fit (including vans, trucks and buses) with shared road clearance and turn radius.
 - [ ] `11-L267` Build bounded smooth connector curves or arc-length sampled trajectories at junctions; handle sharp, acute, skewed and near-parallel joins, small segments, U-turns and roundabout entries/exits. Sample pose from same path for board, WebGL and collision; avoid interpolation across a building or a lane change that violates swept envelope.
 - [ ] `11-L268` Add acceleration, braking and following policies using remaining distance, safe gap, reaction margin, leader speed and legal target speed. Use per-lane sorted indexes and route reservations; do not depend on frame order or visible camera.
@@ -451,54 +459,39 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 8 open</summary>
+<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 4 open</summary>
 
 - [ ] `11-L307` Ensure real road and rail route geometry is respected; route progression monotonic within a trip direction, loops explicitly handled, terminal turnaround/layover legal. Keep tram rail gauge/track alignment and safe platform placement.
 - [ ] `11-L308` Model stop approach, deceleration, bay reservation, alignment and door anchor. A bus pulls safely toward kerb before stopping; never crosses sidewalk/track to reach a nominal bay. Support multiple buses competing for berth with bounded queue.
-- [ ] `11-L309` Door/dwell state machine: approach, stop, open, unload, board, close, merge, continue. Doors only open at served stop and near-zero speed; no premature departure while authorized boarding, bounded timeout for blocked boarder, safe recovery when stop unavailable.
-- [ ] `11-L310` Replace proximity-only boarding with explicit waiting intent (minimal interface now, full itinerary in Phase 6). Assign eligible passengers to actual stop/route/direction/capacity, safe walk to door, remove street representation only when boarding confirmed. Do not choose random passing pedestrians. Add safe alight anchor and conserve passenger state.
 - [ ] `11-L311` Coordinate simulated buses with road signals, queues, crossing reservations and other vehicles; integrate trams at shared crossing conflict zones. Live observations are presentation inputs, not authority to command actual road users.
 - [ ] `11-L312` Keep source-aware vehicle colors and unique profiles; readable route numbers/destination indicator, doors and collector/pantograph alignment. Do not misrepresent approximation as exact fleet model. Use Blender if new door/light anchors or body changes are needed; retain 40 existing reviewed vehicle bodies.
-- [ ] `11-L313` Add deterministic fixtures: approach to correct bay, blocked bay, boarding and alighting, delayed/absent passenger, full capacity, consecutive stops, terminal layover, route direction, track junction, loop and simultaneous stop arrivals. Boarder conservation rather than despawn masking errors.
-- [ ] `11-L314` Define interface for Phase 6 citizen travel and Phase 10 player rides (#8); do not implement player interiors in Phase 3.
 
 </details>
 
 <details>
-<summary>3F — Route matching, interpolation and conservative ETA (P0) · 3 open</summary>
+<summary>3F — Route matching, interpolation and conservative ETA (P0) · 1 open</summary>
 
-- [ ] `11-L352` ETA service uses remaining along-route distance and ordered stops, not straight-line distance. Account for direction, dwell, confirmed stopped state, traffic delay, conservative speed, uncertainty of playback age, schedule availability and route connectivity.
-- [ ] `11-L353` Return an estimated range or conservative estimate plus status/age; show unknown when route, timestamp or stop ordering is inadequate. If scheduled timetable available, show separately from predicted time; never imply a guarantee. A delayed vehicle should not gain an optimistic estimate because of a noisy speed sample.
 - [ ] `11-L356` Follow up with in-board daytime samples and independently confirmed arrivals for quantitative accuracy.
 
 </details>
 
 <details>
-<summary>3G — Demand, traffic pressure and optional parking (P1) · 1 open</summary>
-
-- [ ] `11-L406` Test multiple seeds over simulated day, capacity peaks, no path, congested corridor, vehicle creation/removal at valid boundary, repeated stop and parking cycles. Optional extra vehicle classes only if proven useful and budgeted.
-
-</details>
-
-<details>
-<summary>3H — Shared UI, visual motion and mobile performance (P1) · 6 open</summary>
+<summary>3H — Shared UI, visual motion and mobile performance (P1) · 5 open</summary>
 
 - [ ] `11-L411` Consume the same canonical snapshot for both renderers, collision checks and pedestrian/boarding. Use read-only pose caching; no per-camera vehicle updates or random profiles. Preserve selected route and camera when switching views.
 - [ ] `11-L412` Verify moving close-ups in Blender where body/rig/light changes are made and actual game videos on Android emulator: cars through junction, wheels/indicators/brake lights, bus bay/doors, trolley collectors, tram curve, route labels, pedestrians clearing crossings.
 - [ ] `11-L413` Use existing 40 vehicle profiles, weighted pedestrians, shared geometry and resource limits (<=8 detailed imported vehicles, <=24k imported vehicle triangles per frame, <=3k/body; shared actor decoded 24 MiB, GPU cache 12 MiB, <=2 concurrent asset loads). Do not increase limits without device measurements.
 - [ ] `11-L414` Optimize per-lane/spatial indexes, graph revision invalidation, route lookup caches, path sampling and snapshot reuse where measured. Avoid full fleet all-pairs scans and full graph rebuild per frame. Bounded queue/track counts, memory stable through view switching, pause and offline/live transitions.
-- [ ] `11-L415` Report diagnostic metrics: simulated/live/stale by mode and route, match rejects/uncertain tracks, pose discontinuities, queue length, conflict reservations, stops/dwell/boarders, stranded/recovery reasons, ETA availability, substep duration, render budget and memory. No real user GPS logging.
 - [ ] `11-L416` Compare starter/dense performance to baseline, 100+ vehicle stress and repeated 5–10 min runs. Actual handset target remains >=30 FPS sustained/p95 around 33 ms if hardware available; emulator/Chromium evidence labeled separately, no fabricated performance.
 
 </details>
 
 <details>
-<summary>7. Definition of done — initial Phase 3 release · 8 open</summary>
+<summary>7. Definition of done — initial Phase 3 release · 7 open</summary>
 
 - [ ] `11-L460` Existing road/rail network and saved city intact; shared authoritative traffic simulation, stable agent/run identity, no competing render simulation.
 - [ ] `11-L461` All traffic and transit movement, safe turn/yield/crossing/roundabout/stop/boarding fixtures pass; visible recovery no abrupt teleport.
 - [ ] `11-L462` Read-only live GTFS optional, route/trip-aware partial fallback, robust interpolation and stale/uncertain labels; correct no-data behavior.
-- [ ] `11-L463` Conservative, direction-aware ETA and real/sim/scheduled distinction; no invented arrival guarantee. Record actual observed-feed test when available and label any provider blocker.
 - [ ] `11-L465` Shared UI and actual visual review of road turns, traffic lights, roundabouts, stop boarding, bus/trolley/tram, rain/night and live/offline fallback on Android emulator. Browser test assertions verify real imported model use. Blender only where required for actual asset fixes.
 - [ ] `11-L466` Existing JS/game/visual/inventory/save and new deterministic contracts pass; stress results and bounded resource diagnostics recorded. Physical handset and owner art approval distinct from emulator evidence.
 - [ ] `11-L467` Update master progress ledger and Phase 3 results with final SHA, exact test commands, scene evidence, remaining limitations, future interfaces and verified release URL.
@@ -581,8 +574,9 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3B — Lane-level navigation and smooth movement (P0) · 2 checked</summary>
+<summary>3B — Lane-level navigation and smooth movement (P0) · 3 checked</summary>
 
+- [x] `11-L265` Introduce persistent agent ID, stable route/edge/lane/connector reference and travel distance. Avoid array-index identity and render-time randomness. Retain body profile and paint identity across LOD, source and camera transitions.
 - [x] `11-L269` Define lane change decision (only if useful and safe) with front/rear gap, desired lane, turn approach, transition duration and hysteresis. If lane data insufficient, retain safe lane rather than invent unsafe maneuvers.
 - [x] `11-L272` Audit render-only wheel rotation/light states (actual traveled distance, steering/braking, turn signal and headlights); deterministic behavior and correct orientation for imported bodies.
 
@@ -599,9 +593,13 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 1 checked</summary>
+<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 5 checked</summary>
 
 - [x] `11-L306` Normalize stable service/run/vehicle/route IDs and directions, ordered stop sequences, shape distances, route variants and layover state. Distinguish public line number from internal GTFS ID; a shared line number does not prove same direction or trip.
+- [x] `11-L309` Door/dwell state machine: approach, stop, open, unload, board, close, merge, continue. Doors only open at served stop and near-zero speed; no premature departure while authorized boarding, bounded timeout for blocked boarder, safe recovery when stop unavailable.
+- [x] `11-L310` Replace proximity-only boarding with explicit waiting intent (minimal interface now, full itinerary in Phase 6). Assign eligible passengers to actual stop/route/direction/capacity, safe walk to door, remove street representation only when boarding confirmed. Do not choose random passing pedestrians. Add safe alight anchor and conserve passenger state.
+- [x] `11-L313` Add deterministic fixtures: approach to correct bay, blocked bay, boarding and alighting, delayed/absent passenger, full capacity, consecutive stops, terminal layover, route direction, track junction, loop and simultaneous stop arrivals. Boarder conservation rather than despawn masking errors.
+- [x] `11-L314` Define interface for Phase 6 citizen travel and Phase 10 player rides (#8); do not implement player interiors in Phase 3.
 
 </details>
 
@@ -620,40 +618,45 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3F — Route matching, interpolation and conservative ETA (P0) · 7 checked</summary>
+<summary>3F — Route matching, interpolation and conservative ETA (P0) · 9 checked</summary>
 
 - [x] `11-L347` Match successive observations to route shapes using ordered stop/direction metadata, distance along route, heading, plausible speed and continuity; disambiguate loops, branches, crossing shapes and opposite direction. Keep uncertainty score and selected route revision.
 - [x] `11-L348` Use a delayed/controlled playback buffer to interpolate along actual path rather than straight chords. Prevent forward extrapolation beyond validated horizon/newest observation unless an explicitly bounded estimated mode is introduced and labeled. No visual shortcuts through blocks, no rail-to-road motion.
 - [x] `11-L349` On unmatched or implausible jump, retain last credible pose temporarily and mark uncertain; reacquire on safe connected path, or fade/retire and show new credible observation with clear source status. Never mask a discontinuity as normal motion.
 - [x] `11-L350` Smooth heading through route vertices using local tangents and shortest angular path; maintain stopped state and smooth braking into observed stop. Do not drift beyond latest fix or move a vehicle that is confirmed stopped.
 - [x] `11-L351` When feed becomes stale, expire observations based on both header and sample age; transition to clear stale/estimated display or simulated service fallback, without duplicate identities or sudden camera-visible teleport. Keep uncovered simulated trips alive.
+- [x] `11-L352` ETA service uses remaining along-route distance and ordered stops, not straight-line distance. Account for direction, dwell, confirmed stopped state, traffic delay, conservative speed, uncertainty of playback age, schedule availability and route connectivity.
+- [x] `11-L353` Return an estimated range or conservative estimate plus status/age; show unknown when route, timestamp or stop ordering is inadequate. If scheduled timetable available, show separately from predicted time; never imply a guarantee. A delayed vehicle should not gain an optimistic estimate because of a noisy speed sample.
 - [x] `11-L354` Test synthetic observations including 90-degree turn, loop wrap, branch ambiguity, missing bearing, same-position dwell, invalid jump, out-of-order update, route reassignment, stale and partial feeds, off-map, reacquisition, midnight and source-time vs game-time difference.
 - [x] `11-L355` Add calibration report against available lawful observations (no personal data). Measure along-route error, progress continuity, ETA early/late error where actual arrivals can be observed; report sample coverage and uncertainty. Without verified arrival ground truth, claim only fixture behavior, not real-world accuracy.
 
 </details>
 
 <details>
-<summary>3G — Demand, traffic pressure and optional parking (P1) · 5 checked</summary>
+<summary>3G — Demand, traffic pressure and optional parking (P1) · 6 checked</summary>
 
 - [x] `11-L401` Introduce seeded demand policy by game-time bands (morning/evening peak, quiet night, weekend), zone/destination and available road capacity. Keep traffic population bounded and avoid respawn bursts on clock jumps.
 - [x] `11-L402` Record intended trip destination/route class in a minimal transport service contract; allow Phase 6 to replace abstract demand with actual citizen itineraries. Do not build a competing citizen system.
 - [x] `11-L403` Measure queue pressure, stop delay, blocked trips, throughput, estimated travel time and congestion per segment/district. No unrequested economic penalties; Phase 8 (#6) consumes aggregate outcomes.
 - [x] `11-L404` Implement small safe parking/pickup/delivery vertical slice using validated curb or designated bay, reservation and merge gap. Avoid parking on crossings, tracks, sidewalks, travel lane without policy or inside plot. Keep optional if safety/geometry cannot be validated.
 - [x] `11-L405` Add simple behavior profiles (patient/normal, commercial delivery, service vehicle) bounded by same safety contracts; no deliberately dangerous driving mechanics.
+- [x] `11-L406` Test multiple seeds over simulated day, capacity peaks, no path, congested corridor, vehicle creation/removal at valid boundary, repeated stop and parking cycles. Optional extra vehicle classes only if proven useful and budgeted.
 
 </details>
 
 <details>
-<summary>3H — Shared UI, visual motion and mobile performance (P1) · 2 checked</summary>
+<summary>3H — Shared UI, visual motion and mobile performance (P1) · 3 checked</summary>
 
 - [x] `11-L409` Extend existing transport panel/openTrams and live status chip to show mode, verified public route label, source (observed/estimated/stale/simulated), age and available next stop/ETA. Distinguish no live data from no scheduled/simulated service; no fake exact arrivals.
 - [x] `11-L410` Add optional traffic overlay and stop inspector with queue/route/direction and simulated congestion metrics. Explain units and unknown values; accessible colors/text, EN/BG, thumb-friendly portrait/landscape. Keep optional overlay out of normal first-person view unless requested.
+- [x] `11-L415` Report diagnostic metrics: simulated/live/stale by mode and route, match rejects/uncertain tracks, pose discontinuities, queue length, conflict reservations, stops/dwell/boarders, stranded/recovery reasons, ETA availability, substep duration, render budget and memory. No real user GPS logging.
 
 </details>
 
 <details>
-<summary>7. Definition of done — initial Phase 3 release · 1 checked</summary>
+<summary>7. Definition of done — initial Phase 3 release · 2 checked</summary>
 
+- [x] `11-L463` Conservative, direction-aware ETA and real/sim/scheduled distinction; no invented arrival guarantee. Record actual observed-feed test when available and label any provider blocker.
 - [x] `11-L464` Meaningful simulated demand/traffic pressure and at least one safe stopping/parking or pickup vertical slice if geometry supports it; document deferred optional work.
 
 </details>

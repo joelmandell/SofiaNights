@@ -10699,3 +10699,11 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 - The owner resumed issue #11 only. The other phases remain paused. Normal development continues on main. See [HANDOFF27](../HANDOFF27.md#traffic) for the updated checklist and replay comparison.
 - [feaa22c](https://github.com/joelmandell/SofiaNights/commit/feaa22c) bounds track and path retention, uses ordered evidence for matching, prevents unverified shortcuts, and expires observations independently of newer publications. All 25 live Node fixtures passed. GitHub #11 was read back with 90 checked and 36 open.
 - Incorporated the separate interim 3.29.0 / 87 build commit `d8e3082`. [9e74012](https://github.com/joelmandell/SofiaNights/commit/9e74012) fixes the clipped Dospat crossing failure seen in the [earlier integration run](https://github.com/joelmandell/SofiaNights/actions/runs/52015865954). The two crossing contracts pass locally. Phase acceptance, full verification and a milestone release are pending.
+
+### 26 December 2026 · Phase 3 traffic checkpoint
+
+Issue [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back with 100 checked and 26 open. Of the 41 reopened for work, 15 are now covered. See [detailed verification](phase-3-results.md#second-checkpoint-on-main--trips-boarding-motion-and-telemetry) and [remaining work](../HANDOFF27.md#issue11).
+
+- `9a6eda3`, `fbea118`, `708c1bc`, `eaf3730`, `f86f7c6` and `99d1336` cover arrival status, persistent trips, boarding and alighting, weekday/weekend congestion and diagnostic counters. Reviewed N1 and crossing in Chromium.
+- `d03d5a1`, `4ad16c2` and `c7622f8` improve curve fitting and wraparound. Repeat the longer traffic replays before accepting motion.
+- [Interim build 52016996383](https://github.com/joelmandell/SofiaNights/actions/runs/52016996383) failed at the Dospat crossing on `d8e3082`, prior to `9e74012`. The repaired crossing tests passed locally. No Phase 3 release or device performance claim.
