@@ -10461,3 +10461,8 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 
 ### 26 December 2026 — compact landscape walking controls
 - CI 51987127184 exposed 104 px horizontal overflow with the expanded Bulgarian route selector at 480×320. Allowed the narrow landscape grid column to shrink below the destination list’s intrinsic width. tools/test-walk-controls-visual.py passed locally without test changes. Inspected both dist/visual/walk-landscape-bg-480-{False,True}.png captures. The route and controls fit and the collapsed panel leaves the centre open.
+
+### 26 December 2026 — line 6, Rakovski and eastern fork
+- Long vehicles reserve before the short four-lane link to line 6. Smaller vehicles use the final link. Both line 9 directions keep clear of turning trailers at Rakovski. The eastern fork now follows an offset curve, with the next turn starting after it ends.
+- Passed line-six-storage, rakovski-clearance (77,760 coach comparisons), eastern-fork, bus-eastern-turn, skewed-turn-queue, bus-rail-lane and short-signal-storage. The last was rerun separately after a terminated batch.
+- dist/q537/fork seed 8099 calendar 480 s at 20 Hz recorded 56 car–car and eight car–bus overlaps versus 56 and 45 before, zero off-road, two minute-long bus holds and 13 long rail holds. Intermediate seed 0 before fork change regressed from 67 to 74 samples. CI 51987798748 failed test-tram-junction.js at the van progress assertion, also reproduced locally. No phase release.

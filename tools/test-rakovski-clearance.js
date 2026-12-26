@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {prefix,code}=require('./traffic-fixture-harness');
 const result=new Function('assert',prefix+code+`
-Drivers.build();
+Drivers.update(.001,null);
 const g=Drivers.__roundTest(),node=g.edges.find(e=>e.sourceWayId==='451756746'&&e.direction==='forward').b;
 assert.equal(node.x,52.36);assert.equal(node.y,38.34);
 const kinds=['sedan','hatch','taxi','police','van','semi'];
@@ -37,6 +37,28 @@ for(const e of approaches)for(const next of node.out)for(const k of kinds)for(le
   }
  }
 }
-return {waiting,sweptComparisons:checked,approaches:approaches.length};
+let coaches=0;
+for(const r of Drivers.__busRoutes().flatMap(r=>[r,r.returnPath])){
+ if(r?.num!=='9')continue;
+ for(const event of Drivers.__busJunctionEvents(r)){
+  if(event.node.x!==node.x||event.node.y!==node.y||Math.abs(event.dy)<=.85)continue;
+  const s=event.s-VehicleGeometry.size(r.kind).l-event.setback;
+  assert(event.lookahead>=event.setback);
+  for(const bay of [0,.5,1]){
+   const p=Drivers.placeBus({r,kind:r.kind,s,dir:1,bay});
+   assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+   for(const m of moves){
+    if(m.a.dx*event.dx+m.a.dy*event.dy>.95)continue;
+    for(const q of m.points){
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(m.k,q,r.kind,p,.012),
+       m.a.id+' to '+m.b.id+' overlaps '+r.id+' lane '+m.l+' '+m.k);
+     coaches++;
+    }
+   }
+  }
+ }
+}
+assert(coaches>0);
+return {waiting,sweptComparisons:checked,approaches:approaches.length,coaches};
 `)(assert);
 console.log('Rakovski long-arm clearance passed:',result);

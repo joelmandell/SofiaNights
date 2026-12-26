@@ -834,6 +834,9 @@ const Drivers = (() => {
     ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // Compact vehicles fit behind the diagonal sweep of trolleybus 6.
+    // Trailers must reserve from the previous segment in shortLinkRoom.
+    if(e.sourceWayId==='882277033'&&next?.sourceWayId==='157691258'&&body<.30)return body+.19;
     // The Levski westbound trailer crosses the inner waiting line even
     // after the southbound turn has passed its conditional staging point.
     // Keep the nose clear across all three approach lanes.
@@ -1436,12 +1439,13 @@ const Drivers = (() => {
     // The short Gurko approach cannot store even a hatchback clear
     // of route 9. Stage on the preceding segment in both lanes.
     const gurko=link.sourceWayId==='1341771839'&&link.direction==='reverse';
+    const longApproach=body>=.30&&e.sourceWayId==='19790670'&&link.sourceWayId==='882277033';
     const stub=(gurko||dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
     // The final Evlogi stop line leaves even a compact car in the sweep
     // of routes 76 and 204. Reserve the signal on the upstream approach.
     const eastern=e.sourceWayId==='431860079'&&link.sourceWayId==='20275109'&&link.direction==='reverse';
-    if(!eastern&&!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
+    if(!longApproach&&!eastern&&!evlogi&&!terminal&&!feeder&&!curve&&!rakovski&&!stub&&(e.b.junction||e.b.signal||e.b.out.length!==1||
        !link.one||link.lanes<2||link.len>=body+.35||e.len<1||
        e.dx*link.dx+e.dy*link.dy<.95))return room;
     // On Levski a westbound trailer sweeps the inner southbound
@@ -1484,7 +1488,7 @@ const Drivers = (() => {
       const sine=Math.abs(link.dx*arm.dy-link.dy*arm.dx);
       if(sine>.7)width=Math.max(width,StreetGeometry.width(arm.road)/2/sine);
     }
-    const setback=shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
@@ -3198,7 +3202,14 @@ const Drivers = (() => {
   function botevTrailerTurn(a,b,kind){
     return kind==='semi'&&a?.sourceWayId==='671908755'&&b?.sourceWayId==='300225753';
   }
+  // The eastern fork diverges from a two-way road and bends again
+  // immediately. Round the split before starting the second turn.
+  const EAST_FORK_SPAN=.50;
+  function easternFork(a,b){
+    return a?.sourceWayId==='907861146'&&b?.sourceWayId==='19790611'&&b.sourceSegment===0;
+  }
   function offsetTurnSpan(a,b,ao,bo,kind){
+    if(easternFork(a,b))return EAST_FORK_SPAN;
     if(botevTrailerTurn(a,b,kind))return BOTEV_TRAILER_SPAN;
     // Byalo More turns into the boulevard beside a stopped coach.
     // Trailers have a longer nose setback and can start steering earlier.
@@ -3287,7 +3298,7 @@ const Drivers = (() => {
       ox-=e.dy*shift;oy+=e.dx*shift;
       ang+=Math.atan((forward?-1:1)*(.14-c.off)*6*t*(1-t)/1.1);
     }
-    const blend=turnBlend(e,c.kind);
+    const blend=easternFork(c.prev,e)?Math.min(e.len-EAST_FORK_SPAN,turnBlend(e,c.kind)):turnBlend(e,c.kind);
     const smooth=t=>t*t*(3-2*t);
     if(e.sourceWayId==='96399109'){
       const d=e.direction==='forward'?c.s:e.len-c.s;
@@ -6275,8 +6286,10 @@ const Drivers = (() => {
     // rear of the trolleybus arriving from the steeper diagonal.
     for(const e of events)if(e.node.x===30.86&&e.node.y===78.26&&e.dx>0)
       e.setback=Math.max(e.setback||0,e.dy<-.45 ? .36 : .16);
+    // Both Rakovski approaches need space for the nose of a trailer
+    // turning out of the short cross street while line 9 waits at red.
     for(const e of events)if(e.node.x===52.36&&e.node.y===38.34)
-      e.setback=Math.max(e.setback||0,e.dy>.85 ? .53 : .42);
+      e.setback=Math.max(e.setback||0,Math.abs(e.dy)>.85 ? .78 : .42);
     // Six southwest services cross the outside rail before the light.
     for(const e of events)if(e.node.x===56.87&&e.node.y===76.4&&e.dx<-.7&&e.dy>.6)
       e.setback=Math.max(e.setback||0,.33);
