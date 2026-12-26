@@ -58,6 +58,14 @@ const endpoint=SofiaLive.point(b.r,first.s+.15,1);
 SofiaLive.tracks.set(row.id,{row,arrivalBearing:endpoint.bearing,
  motion:{path:b.r,a:1,b:first.s+.15,dir:1,distance:first.s+.15-1}});
 assert.equal(eta(),undefined,'advertised a passed coach');
+row.stopped=true;
+assert.equal(eta(),undefined,'advertised a coach stopped beyond the platform');
+row.stopped=false;
+for(const speed of [0,undefined]){
+ row.speed=speed;
+ assert.equal(eta(),undefined,'advertised a passed coach without speed');
+}
+row.speed=4;
 assert.equal(row.x,p.x);
 const track=SofiaLive.tracks.get(row.id);
 track.motion.b=(first.s+1)/2;

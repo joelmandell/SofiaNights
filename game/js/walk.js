@@ -31,7 +31,7 @@ const WalkCamera = (() => {
   }
   function create(){
     let world=null,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,blockedReason='',crossing=null,crossingActor=null;
-    let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false;
+    let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false,sensitivity=1;
     let worldRevision=null,recoveryFailed=false;
     let destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
     // Interior coordinates stay local. Traffic, map navigation and recovery
@@ -318,12 +318,13 @@ const WalkCamera = (() => {
         if(follow)target=wrap(raw+offset);
         return true;
       },
+      setSensitivity(value){sensitivity=[.65,1,1.5].includes(value)?value:1;},
       look(dx,dy){
         if(!active)return;
-        const turn=dx*.004;
+        const turn=dx*.004*sensitivity;
         if(follow&&raw!==null){offset=wrap(offset+turn);target=wrap(raw+offset);}
         else target=wrap(target+turn);
-        pitch=clamp(pitch+dy*.004,-.55,.65);
+        pitch=clamp(pitch+dy*.004*sensitivity,-.55,.65);
       },
       recenter(){offset=0;follow=true;if(raw!==null)target=raw;pitch=.05;},
       toggleCompass(){
@@ -421,7 +422,7 @@ const WalkCamera = (() => {
         if(!room)updateWalkRoute();
       },
       get active(){return active;},
-      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??((room?.venue||room?.area==="flat" ? .29 : EYE)+(room?.levelHeight||0)+bob),heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,navigation:navigationPose()};}
+      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??((room?.venue||room?.area==="flat" ? .29 : EYE)+(room?.levelHeight||0)+bob),heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,sensitivity,navigation:navigationPose()};}
     };
   }
   // Merge independently held keyboard and touch sources. Releasing one source

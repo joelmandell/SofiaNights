@@ -42,6 +42,30 @@ const Citizens = (()=>{
     if(def.cat==='home')return Math.min(LIMIT,Math.max(0,Math.floor((def.pop||0)*(1+.38*((b.level||1)-1)))));
     return Math.min(LIMIT,Math.max(1,Math.floor((b.w||1)*(b.h||1))));
   }
+  // Count actual entries only. Restoring an indoor pose is not a new visit.
+  const visits=new WeakMap();
+  function recordEntry(g,p){
+    if(!Number.isInteger(p.citizenSlot)||!p.routineBuilding||!g.buildings.includes(p.routineBuilding))return;
+    const day=period(g.t,0).day;
+    let record=visits.get(g);
+    if(!record||record.day!==day){
+      record={day,count:0};
+      visits.set(g,record);
+    }
+    record.count++;
+  }
+  function attendance(g,agents){
+    const record=visits.get(g),occupied=new Set();
+    let inside=0;
+    for(const p of agents){
+      const b=p.routineBuilding;
+      if(p.state!=='inside'||!p.routineAtKey||!b||p.dest!==b||b.state==='build'||
+         !g.buildings.includes(b)||key(b)!==p.routineBuildingKey)continue;
+      inside++;
+      occupied.add(b);
+    }
+    return {inside,places:occupied.size,entries:record?.day===period(g.t,0).day?record.count:0};
+  }
   function snapshotLocks(g,peds,vehicles=[]){
     const locks=new Map();
     const riders=(vehicles||[]).flatMap(v=>Array.isArray(v?.passengers)?v.passengers:[]);
@@ -156,5 +180,5 @@ const Citizens = (()=>{
     const existing=g.citizenRecords.findIndex(r=>r[0]===p.citizenSlot);
     if(existing<0)g.citizenRecords.push(row);else g.citizenRecords[existing]=row;
   }
-  return {LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,snapshotLocks,plan,decode,capture};
+  return {LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,attendance,snapshotLocks,plan,decode,capture};
 })();

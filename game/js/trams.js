@@ -1200,7 +1200,7 @@ const Trams = (() => {
       const atSelected=!!(tr.stopped&&details?.stop&&details.stop.n===best.stop.n&&
         Math.hypot(details.stop.x-best.stop.x,details.stop.y-best.stop.y)<.36);
       if(!knownPath){
-        const fix=typeof SofiaLive!=='undefined'&&SofiaLive.arrivalPose?SofiaLive.arrivalPose(tr):tr;
+        const fix=typeof SofiaLive!=='undefined'&&SofiaLive.arrivalPose?SofiaLive.arrivalPose(tr,true):tr;
         const approach=observedApproach(route,fix,best.stop);
         if(approach&&approach.along<0)continue;
         const seconds=approach&&typeof SofiaLive!=='undefined'?

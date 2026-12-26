@@ -497,11 +497,11 @@ const SofiaLive = {
   // The display intentionally follows behind the last matched fix. Use
   // its measured chainage for platform queries without moving the model
   // or advancing beyond the observation. Never borrow a newer journey.
-  arrivalPose(vehicle){
-    if(vehicle.source!=='live'||vehicle.transitionBlocked||vehicle.stopped||
+  arrivalPose(vehicle,includeStopped=false){
+    if(vehicle.source!=='live'||vehicle.transitionBlocked||(vehicle.stopped&&!includeStopped)||
        !Number.isFinite(vehicle.etaBearing))return vehicle;
     const track=this.tracks.get(vehicle.id),m=track?.motion;
-    if(!m||track.hold||track.pending||m.distance<.025||
+    if(!m||(vehicle.stopped&&!track.row.stopped)||track.hold||track.pending||m.distance<.025||
        track.row.observedAt!==vehicle.observedAt||!this.compatibleJourney(track.row,vehicle))return vehicle;
     const end=this.point(m.path,m.b,m.dir);
     return {...vehicle,x:end.x,y:end.y,etaBearing:track.arrivalBearing};

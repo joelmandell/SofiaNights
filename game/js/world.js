@@ -85,6 +85,7 @@ class Game {
       atmosphere: { cloud: .55, rain: 0, snowfall: 0, fog: 0, storm: 0 }
     };
     this.weatherUntil = 90;
+    this.weatherSeed = Date.now() >>> 0;
     this.liveWeather = null;   // {kind, temp, isDay, at} from SofiaWeather
     this.eventTimer = 55;
     this.eventHappy = 0;
@@ -1008,7 +1009,12 @@ class Game {
     else { this.res.food = 0; this.starving = true; this.pop = Math.max(0, this.pop - this.pop * .02); }
 
     if (this.turn % 3 === 0 && !this.liveFresh()) {
-      const r = Math.random();
+      // A turn-indexed roll keeps the forecast independent of visual RNG,
+      // reloads and intervening live weather reports.
+      let bits = this.weatherSeed + Math.imul(this.turn / 3, 0x9e3779b9);
+      bits = Math.imul(bits ^ (bits >>> 16), 0x7feb352d);
+      bits = Math.imul(bits ^ (bits >>> 15), 0x846ca68b);
+      const r = ((bits ^ (bits >>> 16)) >>> 0) / 4294967296;
       this.weather = r < .55 ? 'clear' : r < .8 ? 'cloud' : r < .93 ? 'rain' : 'snow';
       rep.weather = this.weather;
     }
@@ -1148,7 +1154,7 @@ class Game {
         v: 2, res: this.res, pop: this.pop, level: this.level, xp: this.xp,
         turn: this.turn, raceOver: this.raceOver, rival: this.rival ? this.rival.toJSON() : null,
         districtIndex: this.districtIndex, stats: this.stats, questIndex: this.questIndex,
-        t: this.t, weather: this.weather, simWeather: this._simWeather,
+        t: this.t, weather: this.weather, simWeather: this._simWeather, weatherSeed: this.weatherSeed,
         environment: {
           snow: this.environment.snow, wet: this.environment.wet, revision: this.environment.revision,
           temperatureC:this.environment.temperatureC,windMps: this.environment.windMps,
@@ -1217,6 +1223,8 @@ class Game {
       this.raceOver = data.raceOver || null;
       this.weather = ['clear','cloud','fog','rain','snow','storm'].includes(data.simWeather) ? data.simWeather : (data.weather || 'clear');
       this.liveWeather = validGameWeatherRecord(data.liveWeather) ? data.liveWeather : null;
+      this.weatherSeed = Number.isInteger(data.weatherSeed) && data.weatherSeed >= 0 && data.weatherSeed <= 0xffffffff
+        ? data.weatherSeed : Math.imul(this.turn, 0x9e3779b9) >>> 0;
       const savedEnvironment = data.environment;
       this.environment = {
         snow: Number.isFinite(savedEnvironment?.snow) && savedEnvironment.snow >= 0 && savedEnvironment.snow <= 1 ? savedEnvironment.snow : 0,

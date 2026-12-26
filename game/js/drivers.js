@@ -7957,8 +7957,8 @@ const Drivers = (() => {
       let seconds=null,upperSeconds=null,nextStop=null,terminal=false;
       if(live||stale){
         if(!b.lineKnown)continue;
-        if(live&&Number.isFinite(b.etaBearing)&&!b.stopped&&Number.isFinite(b.speed)&&b.speed>0){
-          const fix=SofiaLive.arrivalPose?.(b)??b;
+        if(live&&Number.isFinite(b.etaBearing)){
+          const fix=SofiaLive.arrivalPose?.(b,true)??b;
           const candidates=pose=>{
             const matches=[];
             for(const r of liveRuns.get(String(b.num))||[]){
@@ -7976,13 +7976,13 @@ const Drivers = (() => {
             const {r,s}=matches[0],targets=r.stops.filter(st=>key(st)===key(stop));
             if(!targets.length||targets[0].s<s)continue;
             if(targets.length===1){
-              nextStop=onward(r,targets[0]);
               const estimate=from=>{
                 const between=st=>st.s>from&&st.s<targets[0].s;
                 const base=SofiaLive.conservativeEta(targets[0].s-from,b,r.stops.filter(between).length);
                 return Number.isFinite(base)?base+16*r.lights.filter(between).length:null;
               };
               seconds=estimate(s);
+              if(Number.isFinite(seconds))nextStop=onward(r,targets[0]);
               if(fix!==b&&Number.isFinite(seconds)){
                 const views=candidates(b),shown=views[0];
                 if(views.length===1&&shown.r===r&&!shown.ambiguous&&shown.s<s)upperSeconds=estimate(shown.s);

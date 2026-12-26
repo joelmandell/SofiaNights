@@ -230,7 +230,8 @@ const UI = {
     const body = `<div class="m-sub">${T('citizen_activity_representatives')}</div>` +
       `<div class="m-sub">${T('citizen_activity_scope', { n: agents.length, population: Math.floor(this.g.pop) })}</div>` +
       `<div class="stat-grid">${detail}<div class="stat"><div class="k">${T('citizen_activity_other')}</div><div class="v">${counts.other}</div></div></div>`+
-      (population?`<div class="m-sub" style="margin-top:14px">${T('citizen_activity_population')}</div>`+
+      (population?`<div class="m-sub">${T('citizen_attendance',Citizens.attendance(this.g,agents))}</div>
+        <div class="m-sub" style="margin-top:14px">${T('citizen_activity_population')}</div>`+
         `<div class="m-sub">${T('citizen_activity_population_scope',{sample:population.sampleSize,population:population.population,active:agents.length})}</div>`+
         `<div class="stat-grid">${aggregate}</div>`:'');
     this.modal({ title: T('citizen_activity_title'), body, actions: [{ label: T('close'), cls: 'primary' }] });
@@ -1625,6 +1626,13 @@ const UI = {
     };
     $('#walk-view-compass').onclick=()=>{SofiaWalk.toggleCompass();this.refreshFirstPerson();};
     $('#walk-view-motion').setAttribute('aria-label',T('walk_motion_label'));
+    $('#walk-view-sensitivity').onclick=()=>{
+      const current=SofiaWalk.pose.sensitivity;
+      const value=current===1?1.5:current===1.5 ? .65 : 1;
+      SofiaWalk.setSensitivity(value);
+      try{window.localStorage.setItem('sofianights.preference.lookSpeed.v1',String(value));}catch(e){}
+      this.refreshFirstPerson();
+    };
     $('#walk-view-motion').onclick=()=>{
       const value=!SofiaWalk.pose.reducedMotion;
       SofiaWalk.setReducedMotion(value);
@@ -1708,6 +1716,7 @@ const UI = {
     let systemDefault=false;
     try{systemDefault=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch(e){}
     let storage=null;try{storage=window.localStorage;}catch(e){}
+    try{SofiaWalk.setSensitivity(Number(storage?.getItem('sofianights.preference.lookSpeed.v1')));}catch(e){}
     SofiaWalk.setReducedMotion(WalkCamera.loadReducedMotionPreference(storage,systemDefault));
     this._walkMotionInitialized=true;
   },
@@ -1802,6 +1811,7 @@ const UI = {
     }
     $('#walk-view-steps').textContent=T(Steps.on?'walk_steps_off':'walk_steps_on');
     $('#walk-view-compass').setAttribute('aria-pressed',String(p.follow));
+    $('#walk-view-sensitivity').textContent=T('walk_sensitivity')+' '+Math.round(p.sensitivity*100)+'%';
     const motion=$('#walk-view-motion');motion.textContent=T(p.reducedMotion?'walk_motion_on':'walk_motion_off');motion.setAttribute('aria-label',T('walk_motion_label'));motion.setAttribute('aria-pressed',String(p.reducedMotion));
   },
 

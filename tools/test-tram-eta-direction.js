@@ -142,6 +142,12 @@ assert.equal(Trams.nextAt(19,20,.1).eta.find(e=>e.live),undefined);
 const arrival=Trams.nextAt(20,28,.1).eta.find(e=>e.live);
 assert.equal(arrival.seconds,40);
 assert.equal(arrival.upperSeconds,80);
+track.row.stopped=true;
+assert.equal(Trams.nextAt(19,20,.1).eta.find(e=>e.live),undefined);
+const waiting=Trams.nextAt(20,28,.1).eta.find(e=>e.live);
+assert(waiting.stopped);
+assert.equal(waiting.seconds,null);
+delete track.row.stopped;
 for(const extra of [{tripId:'return'},{source:'stale'},{observedAt:fixTime-1},{transitionBlocked:true},
                     {stopped:true},{etaBearing:null}]){
  const other={...shown,...extra};

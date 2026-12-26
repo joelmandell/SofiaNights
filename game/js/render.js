@@ -2479,6 +2479,7 @@ class Renderer {
         // defer an entrance that cannot be reached from this side.
         if(!this.pedLineClear(p.x,p.y,p.tx,p.ty)){p.waitFor='access';return;}
         this.enterDoor(p,p.dest);
+        Citizens.recordEntry(this.g,p);
         p.state='inside';p.routineAtKey=p.routinePhase;p.routineTripElapsed=0;p.vx=p.vy=0;return;
       }
       if (p.dest) this.pedArrive(p);
