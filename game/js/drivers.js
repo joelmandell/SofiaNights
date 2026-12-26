@@ -1255,7 +1255,11 @@ const Drivers = (() => {
     // At Tsar Osvoboditel each queue needs the same nose clearance
     // regardless of body length. The northbound approach also has to
     // clear the outer westbound lane at the skewed crossing.
-    if(e.b.x===68.66&&e.b.y===47.38)return body+(e.dy<-.95 ? .80 : .55);
+    if(e.b.x===68.66&&e.b.y===47.38){
+      // A southbound coach turns across the outer diagonal queue.
+      if(e.sourceWayId==='503016672')return body+.89;
+      return body+(e.dy<-.95 ? .80 : .55);
+    }
     // The short Vasil Levski links can leave a stopped trailer
     // projecting back into the previous junction. Allow for the
     // shortest signal stop distance and the change in heading.
@@ -7205,6 +7209,7 @@ const Drivers = (() => {
       // opposite van at .92, including the waiting nose.
       if(Math.abs(e.dy)>.95)e.setback=Math.max(e.setback||0,path.id==='1:shape:5rnulw'?.94:.55);
       else if(e.dx<-.6&&e.dy<-.7)e.setback=Math.max(e.setback||0,path.num==='3' ? .52 : .34);
+      else if(e.dx>.6&&e.dy>.5)e.setback=Math.max(e.setback||0,.57);
     }
     // The inside trolleybus turns sharply north. Its rear sweeps
     // across the adjacent queue before the two projected lights.
@@ -7811,6 +7816,17 @@ const Drivers = (() => {
     bus.approachBlockerId=null;
     const first=events[index],held=activeJunction(junctionId(first.node));
     if(held?.actor===bus)return true;
+    // Give the second westbound coach a chance to follow the first
+    // through this green. A fresh request expires after four seconds.
+    // The usual signal, queue and exit checks still govern both legs.
+    if(first.node.x===68.66&&first.node.y===47.38&&first.dx>.6&&first.dy>.5&&
+       nearbyVehicles(first.node.x,first.node.y,1.3,false).some(q=>{
+         const other=q.actor,wait=other.signalQueue;
+         if(!wait||other.retired||wait.path!==other.r||other.dir!==1||
+            q.p.ux>=-.6||clock-wait.since>=4||Math.abs(other.s-wait.s)>1e-6)return false;
+         const ev=wait.events[wait.index];
+         return ev.node.x===first.node.x&&ev.node.y===first.node.y&&phase(ev.sig,ev.dx,ev.dy,t).green;
+       })){bus.approachBlock='yield';return false;}
     // On Tsar Osvoboditel a car can clear the ordinary junction box
     // while its rear still crosses the northbound trolleybus chord.
     // Check the receiving lane without delaying unrelated approaches.
@@ -9856,6 +9872,15 @@ const Drivers = (() => {
       const inbound=tip[0]===60.69&&tip[1]===58.98&&path.pts[last-1][0]>tip[0];
       if(inbound)for(let i=last;i>0&&path.len-path.cum[i]<2.5;i--)
         offsets[i]=Math.max(offsets[i],.14);
+      // Preserve the three-metre docking envelope on both ends of a
+      // stop segment before the slope limit propagates up the road.
+      for(const stop of path.stops||[]){
+        for(let i=1;i<offsets.length&&path.cum[i-1]<=stop.s;i++){
+          if(path.cum[i]<stop.s)continue;
+          offsets[i-1]=Math.min(offsets[i-1],3/25);
+          offsets[i]=Math.min(offsets[i],3/25);
+        }
+      }
       for(let i=1;i<offsets.length;i++)offsets[i]=Math.min(offsets[i],offsets[i-1]+.2*(path.cum[i]-path.cum[i-1]));
       for(let i=offsets.length-2;i>=0;i--)offsets[i]=Math.min(offsets[i],offsets[i+1]+.2*(path.cum[i+1]-path.cum[i]));
       // Trolleybuses approaching Skobelev share a one-way carriageway
@@ -10000,6 +10025,17 @@ const Drivers = (() => {
       if(u>dock)dock=u;
     }
     let off=LANE*.5+Math.max(passing,bay*(BAY+passing*dock*dock*(3-2*dock)),shift);
+    // West of Tsar Osvoboditel the opposing chords converge. Keep
+    // each service in its outer lane until the rear clears the bend.
+    if(b.r.id==='N1:shape:ncw89d'){
+      const u=Math.max(0,Math.min(1,(1.9-Math.abs(s-73.83))/1.25));
+      off+=.105*u*u*(3-2*u);
+    }
+    if(x>65&&x<71&&y>44&&y<50&&ux<-.35&&uy<-.25){
+      const u=Math.max(0,Math.min(1,(2.2-Math.hypot(x-67.86,y-46.84))/1.75));
+      const a=Math.min(1,(-ux-.35)/.24,(-uy-.25)/.2);
+      off+=.105*u*u*(3-2*u)*a*a*(3-2*a);
+    }
     // On the westbound approach the inside trailer swings into the
     // adjacent trolleybus lane as it turns south. Ease out before the
     // stop line and meet the through lane again after the bend.
