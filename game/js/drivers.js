@@ -3325,6 +3325,9 @@ const Drivers = (() => {
   // Botev's rail-side approach meets a divided boulevard. Start the
   // trailer turn early enough to straighten before the opposite queue.
   const BOTEV_TRAILER_SPAN=.70;
+  function botevNorthTurn(a,b){
+    return a?.sourceWayId==='1198097541'&&b?.sourceWayId==='671908756';
+  }
   function botevTrailerTurn(a,b,kind){
     return kind==='semi'&&a?.sourceWayId==='671908755'&&b?.sourceWayId==='300225753';
   }
@@ -3335,6 +3338,10 @@ const Drivers = (() => {
     return a?.sourceWayId==='907861146'&&b?.sourceWayId==='19790611'&&b.sourceSegment===0;
   }
   function offsetTurnSpan(a,b,ao,bo,kind){
+    // Three westbound lanes turn onto the same northbound strip.
+    // The usual lane join falls back to the middle of the tram track
+    // on the outside lane. A .48 tangent fits all six body types.
+    if(botevNorthTurn(a,b))return .48;
     if(easternFork(a,b))return EAST_FORK_SPAN;
     if(botevTrailerTurn(a,b,kind))return BOTEV_TRAILER_SPAN;
     // Byalo More turns into the boulevard beside a stopped coach.
@@ -6671,8 +6678,9 @@ const Drivers = (() => {
     // of trolleybus 3 at the diagonal crossing.
     for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx<-.89&&e.dy>.4)
       e.setback=Math.max(e.setback||0,.30);
-    // The rear of 604 turns across the diagonal trolleybus stop line.
-    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx>.68&&e.dy>.65)
+    // The rear of 604 turns across both diagonal approaches, including
+    // the steeper kerb lane shared by trolleybus 5 and bus 84.
+    for(const e of events)if(e.sig&&e.node.x===78.2&&e.node.y===58.25&&e.dx>.65&&e.dy>.65)
       e.setback=Math.max(e.setback||0,.44);
     // Northbound coaches face the same trailer sweep at the next light.
     for(const e of events)if(e.sig?.x===24.46&&e.sig.y===91.02&&e.dy<-.8)
@@ -6688,9 +6696,10 @@ const Drivers = (() => {
     // sweeps across the eastbound trolleybus nose on red.
     for(const e of events)if(e.sig&&e.node.x===95.23&&e.node.y===19.32&&e.dx>.95)
       e.setback=Math.max(e.setback||0,.54);
-    // Line 9 swings across the westbound queue on its right turn.
+    // Line 9 turns across the outer westbound queue. The inside lanes
+    // must also clear the return of 7 as its tail swings out from the south.
     for(const e of events)if(e.sig?.x===32.06&&e.sig.y===67.51&&e.dx<-.95)
-      e.setback=Math.max(e.setback||0,.28);
+      e.setback=Math.max(e.setback||0,e.d>LANE ? .28 : .38);
     // Westbound coaches wait outside the northbound trolleybus sweep
     // at the Opera, including its rear axle on the split approach.
     for(const e of events)if(e.sig?.x===70.04&&e.sig.y===22.48&&e.dx<-.98)
@@ -7108,7 +7117,14 @@ const Drivers = (() => {
         arc.len-car.s<1.1&&cross<width+.1&&
         Math.abs((current.y-car.next.a.y)*car.next.dx-(current.x-car.next.a.x)*car.next.dy-
           laneOffset(car.next,car.lane,car.kind).off)<width;
-      if(along>0&&along<1.6&&(cross<width||turning||merging||taper||portal)){
+      // On the Nansen approach the two coach lanes converge between
+      // samples. Check the actual next footprint before the lateral
+      // shift carries a follower inside the standing queue.
+      const mergingCoach=record&&distance>0&&q.kind==='bus'&&cross>=width&&cross<width+GAP&&
+        along>0&&along<gapFor(b.kind,q.kind)+distance&&
+        vehicleFootprintsOverlap(b.kind,placeBus({...b,s:b.s+distance*b.dir}),q.kind,q.p,.012)&&
+        !vehicleFootprintsOverlap(b.kind,current,q.kind,q.p,0);
+      if(along>0&&along<1.6&&(cross<width||turning||merging||taper||portal||mergingCoach)){
         const room=Math.max(0,along-gapFor('bus',q.kind));
         if(room<distance){
           if(entry)b.approachBlockerId=q.actor.id;
@@ -7251,6 +7267,11 @@ const Drivers = (() => {
     for(const e of group){
       const claim=junctionOwners.get(junctionId(e.node));
       if(claim?.movement?.railMerge)bus.railMergeEnd=claim.clearAt+2*body;
+      // A northbound network return from the diagonal crosses the
+      // through lane again with its rear after straightening. Keep
+      // the green queue at its existing line until that corner clears.
+      if(claim?.actor===bus&&bus.r.networkReturn&&e.node.x===24.46&&e.node.y===91.02&&e.dx<-.9)
+        claim.clearAt=Math.max(claim.clearAt,(bus.distance||0)+e.s-bus.s+body+.44);
     }
     return true;
   }
@@ -7412,7 +7433,12 @@ const Drivers = (() => {
         // clears the rail. The previous junction claim can already
         // have expired while the rear still occupies the crossing.
         const terminalExit=e?.sourceWayId==='1510873265';
-        const median=terminalExit||transverseExit||(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
+        // Preserve the northbound turn if the car has entered on a
+        // clear signal but the downstream queue stalls during the merge.
+        const turningNorth=botevNorthTurn(e,q.actor.next)&&
+          e.len-q.actor.s<entryStopLine(e,q.actor.next,VehicleGeometry.size(q.kind).l)-1e-6||
+          botevNorthTurn(q.actor.prev,e)&&q.actor.s<.55;
+        const median=turningNorth||terminalExit||transverseExit||(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
           e?.sourceWayId==='300225753'||e?.sourceWayId==='280653325')&&q.actor.prev&&
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
@@ -7455,7 +7481,7 @@ const Drivers = (() => {
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap)){
           // A turning car may enter the Dondukov buffer between steps.
           // Hold before physical contact while the car clears the tracks.
-          if((merging||terminalExit||transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
+          if((turningNorth||merging||terminalExit||transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
             if(tram)tram.yieldingTo=q.actor.id;
             return 0;
           }
@@ -7526,6 +7552,18 @@ const Drivers = (() => {
   }
   function tramMergeBusy(c,R,remain,t=clock){
     const link=c.next;
+    // Keep the entire turn outside an arriving northbound tram. At
+    // the apex the trailer has swung across the shared rail, although
+    // its approach and its lane afterwards are clear. Include dwell
+    // and acceleration from a red light, and test the actual cab path.
+    if(botevNorthTurn(c.e,link)&&R?.networkTrams?.length&&
+       typeof Trams!=='undefined'&&Trams.departureSweep&&c.v>0){
+      const size=VehicleGeometry.size(c.kind);
+      const seconds=(remain+size.l+.55)/c.v+1;
+      const strip={x:link.a.x+link.dx*.14,y:link.a.y+link.dy*.14,
+        ang:Math.atan2(link.dy,link.dx),halfLength:.48+size.l,halfWidth:.29,pad:.085};
+      if(tramSweepsStrip(R,strip,seconds,null,c.id,true))return true;
+    }
     // The Tsankov median has no safe waiting position between the two
     // signals. Check the curved approach through the next red phase
     // before leaving the last line outside the opposing tram sweep.
@@ -8426,15 +8464,14 @@ const Drivers = (() => {
             }
           }
         }
-        // A crossing coach can still swing its rear over the
-        // northbound return lane after it passes the junction.
-        // The northbound coach turns east after the stop line. Its nose
-        // must stay south of both the connector and the turning trailer.
-        const coachGap=b.r.num==='94'&&event.node.x===25.9&&event.node.y===79.85 ? .30 : 0;
-        const returnGap=b.r.networkReturn&&event.node.x===25.9&&event.node.y===79.85&&
-          event.dx>.95&&remain>=body+.30-1e-6&&remain<=body+.30+distance&&
-          nearbyVehicles(current.x,current.y,1.4).some(q=>q.actor.r?.num==='94'&&q.p.ux>.65) ? .30 : 0;
-        const rail=!event.sig?coachGap||returnGap||event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
+        // The northbound coaches turn east here. The leader becomes
+        // perpendicular to its follower while its rear still crosses
+        // the approach. Keep the nose behind that sweep until release.
+        const coachGap=event.node.x===25.9&&event.node.y===79.85&&
+          (b.r.num==='94'||event.dx>.95&&remain>=body+.30-1e-6&&remain<=body+.30+distance&&
+            (activeJunction(junctionId(event.node))?.actor.r||
+             b.r.networkReturn&&nearbyVehicles(current.x,current.y,1.4).some(q=>q.actor.r?.num==='94'&&q.p.ux>.65))) ? .30 : 0;
+        const rail=!event.sig?coachGap||event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
           Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
