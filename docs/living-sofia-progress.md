@@ -10507,3 +10507,7 @@ Traffic 9b4ab46 replay seed 1 recorded four bus holds, 13 rail episodes, 109 ove
 
 ### 26 December 2026 — Maria Luiza tram clearance
 Reproduced the trailer contact at 391.5 s in a focused fixture. A blanket margin removed TM33 contacts but prevented TM22 clearing the transverse exit within its regression window. Narrowed the pad to the southbound bend. Maria tram cab, transverse exit, tram cab sweep, bus rail lane and Simeon crossing now pass. Longer seed 1 replay in progress. Ivan Vazov still shows van contacts despite a clear static waiting pose.
+
+### 26 December 2026 — Session ownership and TM33 replay
+First-person browser heading, step callbacks and motion permission results now belong to their initiating walk session. Chromium test-desktop-arrows.py passed with delayed and fresh permission responses, native packet replay and real keyboard events. Motion and native callbacks were simulated.
+The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tram or off-road samples. The trace showed the van had the Ivan Vazov reservation and the trolleybus stopped inside its turn.

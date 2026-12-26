@@ -43,6 +43,32 @@ async def main():
   await page.wait_for_function('p=>Math.sin(SofiaWalk.pose.heading-p.heading)<-.15',arg=before)
   await page.keyboard.up('ArrowLeft')
   assert await page.evaluate('__sn.UI._walkManualInputs.size===0')
+  # Resolve a browser motion prompt after leaving and reentering.
+  result=await page.evaluate('''async () => {
+    const saved={source:Steps.source,start:Steps.start,motion:window.DeviceMotionEvent};
+    let resolve,starts=0;
+    try {
+      Steps.source='motion';
+      Steps.start=()=>{starts++};
+      window.DeviceMotionEvent={requestPermission:()=>new Promise(r=>resolve=r)};
+      const request=()=>document.getElementById('walk-view-steps').onclick();
+      const old=request();
+      __sn.UI.exitFirstPerson();
+      __sn.UI.enterFirstPerson();
+      resolve('granted');
+      await old;
+      const stale=starts;
+      const fresh=request();
+      resolve('granted');
+      await fresh;
+      return {stale,starts};
+    } finally {
+      Steps.source=saved.source;
+      Steps.start=saved.start;
+      window.DeviceMotionEvent=saved.motion;
+    }
+  }''')
+  assert result==dict(stale=0,starts=1),result
   # Exercise the actual UI subscription and callback boundary with a
   # deterministic native clock. A callback from the previous walk is stale.
   result=await page.evaluate('''() => {

@@ -1698,14 +1698,18 @@ const UI = {
       SofiaWalk.clearNavigation();$('#walk-view-destination').value='';this.refreshFirstPerson();
     };
     $('#walk-view-steps').onclick=async()=>{
+      const session=this._walkSession,subscription=Steps.session;
+      const current=()=>session&&this._walkSession===session&&Sofia3D.firstPerson&&Steps.session===subscription;
+      if(!current())return;
       if(Steps.on){Steps.stop();this.refreshFirstPerson();return;}
       if(!Steps.available()){this.toast(T('walk_steps_unavailable'),'bad');return;}
       try{
         if(Steps.source==='motion'&&typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
           if(await DeviceMotionEvent.requestPermission()!=='granted')return;
         }
-        if(Sofia3D.firstPerson)Steps.start();
-      }catch(e){this.toast(T('walk_steps_unavailable'),'bad');}
+        if(!current())return;
+        Steps.start();
+      }catch(e){if(!current())return;this.toast(T('walk_steps_unavailable'),'bad');}
       this.refreshFirstPerson();
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden){inputs.clear();SofiaWalk.suspend();}});
@@ -1857,12 +1861,13 @@ const UI = {
     $('#walk-view-options').setAttribute('aria-expanded','false');
     $('#walk-view').classList.remove('expanded');
     $('#walk-view').hidden=false;
+    const session=this._walkSession={};
     this._walkHeading=e=>{
-      if(document.hidden||!Sofia3D.firstPerson)return;
+      if(session!==this._walkSession||document.hidden||!Sofia3D.firstPerson)return;
       const deg=WalkCamera.browserHeading(e);
       if(deg!==null)SofiaWalk.heading(deg,'browser',performance.now());
     };
-    this._walkStep=n=>{if(!document.hidden&&Sofia3D.firstPerson)SofiaWalk.steps(n);};
+    this._walkStep=n=>{if(session===this._walkSession&&!document.hidden&&Sofia3D.firstPerson)SofiaWalk.steps(n);};
     Steps.onStep=this._walkStep;
     window.addEventListener('deviceorientationabsolute',this._walkHeading);
     window.addEventListener('deviceorientation',this._walkHeading);
@@ -1875,6 +1880,7 @@ const UI = {
   },
 
   exitFirstPerson(){
+    this._walkSession=null;
     if(this._walkManualInputs)this._walkManualInputs.clear();
     if(this._walkHeading){
       window.removeEventListener('deviceorientationabsolute',this._walkHeading);
