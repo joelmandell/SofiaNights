@@ -252,10 +252,13 @@ const at=tram.path.stops.find(q=>{
 Object.assign(tram,{s:at,dir:-1,dwell:1.55,speed:.426,parked:false});
 const t=Trams.list().find(q=>q.id===tram.id);
 const remain=g.entryStopLine(e,next,VehicleGeometry.size(c.kind).l);
-const d=remain+next.len+a.len-g.entryStopLine(a,a.b.out.find(e=>e.sourceWayId==='603512964'),VehicleGeometry.size(c.kind).l);
+const light=a.b.out.find(e=>e.sourceWayId==='603512964');
+const exit=light.b.out.find(e=>e.sourceWayId==='603512959');
+assert(light.b.signal&&light.b.incoming.some(q=>q.sourceWayId==='276767618'),'missing UASG signal');
+const d=remain+next.len+a.len+light.len-g.entryStopLine(light,exit,VehicleGeometry.size(c.kind).l);
 assert(t.stopped&&t.dx>0&&t.dy<0);
 assert(Drivers.phase(e.b.signal,e.dx,e.dy,422).green);
-assert(Drivers.phase(a.b.signal,a.dx,a.dy,422+d/c.v).red);
+assert(Drivers.phase(light.b.signal,light.dx,light.dy,422+d/c.v).red);
 const busy=()=>g.tramMergeBusy(c,{networkTrams:Trams.list().filter(q=>q.id===tram.id)},remain,422);
 assert(busy(),'van entered before TM34 rounded the bend');
 tram.dwell=9;

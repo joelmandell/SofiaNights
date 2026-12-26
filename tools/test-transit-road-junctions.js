@@ -18,6 +18,15 @@ const reset=(...actors)=>{
  Drivers.fleet.splice(0,Infinity,...actors); Drivers.__indexVehicles();
 };
 const scene=t=>({g:{vt:t},nearPeds:()=>[],networkTrams:[]});
+// The N3 endpoint correction must not extend 200 backwards onto an
+// opposing one-way or move its origin and downstream stop distances.
+const run200=Drivers.__busRoutes().find(r=>r.id==='200:shape:zhmkbj');
+assert.equal(run200.sourceRelationId,17898776);
+assert.deepEqual(run200.pts[1],[24.58,30.83]);
+assert.equal(Drivers.__legalBusConnector([24.7,30.58142857142857],run200.pts[0]),null);
+assert(Drivers.__legalBusConnector(run200.pts[0],run200.pts[1]));
+assert(Math.abs(run200.cum[1]-.13801064732661)<1e-8);
+assert(Math.abs(run200.stops[0].s-25.7231518533016)<1e-8);
 // Keep checking the same eight source chains after the gaps disappear
 // from the network audit. Reverse way membership reverses its endpoints.
 for(const id of [16148335,16148336,16148340,16350673,16364046,16868617,20726379,20733709]){

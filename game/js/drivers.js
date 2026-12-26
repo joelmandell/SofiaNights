@@ -6560,6 +6560,14 @@ const Drivers = (() => {
   // Never reverse individual fragments or bridge a rejected road segment.
   function directedBusRuns(route){
     const runs=busRuns(route.p,true);
+    // At Maria Luiza, relation 17898776 approaches the N3 join on
+    // a service way. The first interval's midpoint can match the new
+    // shared node while its origin still lies on the opposing one-way.
+    // Start line 200 at its first supported point, before fingerprinting.
+    if(route.relationId===17898776)for(const run of runs){
+      if(run[2]?.[0]!==24.58||run[2][1]!==30.83)continue;
+      if(!legalBusConnector(run[0],run[1])&&legalBusConnector(run[1],run[2]))run.shift();
+    }
     if(runs.length||!route.s?.length)return {runs};
     const clipped=StreetGeometry.runs(route.p,GRID);
     if(clipped.length!==1)return {runs};
@@ -8248,7 +8256,15 @@ const Drivers = (() => {
         ang:Math.atan2(link.dy,link.dx),halfLength:link.len/2+size.l,halfWidth:size.w,pad:.06};
       // The opposing cab on Tsankov can stay almost parallel to the
       // lane throughout the approach before crossing the turning car.
-      const seconds=(remain+link.len+size.l)/Math.max(.1,c.v)+.4;
+      let seconds=(remain+link.len+size.l)/Math.max(.1,c.v)+.4;
+      // TM40 crosses the queue approaching from the southeast.
+      // Include the red and restart before entering the shared lane.
+      if(tsankov&&link.b.signal&&c.v>0){
+        const exit=c.routeEdges?.[1];
+        const atLight=t+(remain+link.len-entryStopLine(link,exit,size.l))/c.v;
+        const progress=signalProgress(link.b.signal,link.dx,link.dy,atLight);
+        if(progress>=.4)seconds+=(1-progress)*SIGNAL_CYCLE+.6;
+      }
       return tsankov&&tramSweepsStrip(R,strip,seconds,'opposing',c.id,true)||
         tramSweepsStrip(R,strip,seconds,'crossing',c.id,true,evlogi&&c.stuck>=SIGNAL_CYCLE);
     }
@@ -8289,26 +8305,32 @@ const Drivers = (() => {
       // Include the downstream red in the opposing tram's arrival
       // window. A vehicle stopped here has no lane clear of TM34.
       const approach=run[1],body=VehicleGeometry.size(c.kind).l;
+      // The UASG signal moved one short link downstream when the
+      // diagonal OSM approach rejoined the median. Measure both the
+      // red phase and the cab sweep to the same actual stop line.
+      const arm=!approach?.b.signal&&run[2]?.b.signal&&run[3]?2:1;
+      const controlled=run[arm],out=run[arm+1];
+      const span=(approach?.len||0)+(arm===2?controlled.len:0);
       let delay=0;
-      if(approach?.b.signal&&run[2]&&c.v>0){
-        const distance=remain+c.next.len+approach.len-entryStopLine(approach,run[2],body);
+      if(controlled?.b.signal&&out&&c.v>0){
+        const distance=remain+c.next.len+span-entryStopLine(controlled,out,body);
         const arrival=t+distance/c.v;
-        const progress=signalProgress(approach.b.signal,approach.dx,approach.dy,arrival);
+        const progress=signalProgress(controlled.b.signal,controlled.dx,controlled.dy,arrival);
         if(progress>=.4)delay=(1-progress)*SIGNAL_CYCLE;
       }
       if(tramOnRun(run,R.networkTrams,remain+body+delay*c.v,c.v,true))return true;
       // A trailer waiting for junction clearance can miss the next
       // green. Include a platform departure during the extra cycle.
       if(c.kind==='semi')delay=Math.max(delay,SIGNAL_CYCLE);
-      if(!approach||!run[2]||!delay||typeof Trams==='undefined'||!Trams.departureSweep)return false;
-      const lane=laneOffset(approach,c.lane,c.kind);
-      const waiting=place({kind:c.kind,e:approach,next:run[2],lane:lane.idx,off:lane.off,
-        s:approach.len-entryStopLine(approach,run[2],body)});
-      const seconds=(remain+body+c.next.len+approach.len)/c.v+delay+1;
+      if(!controlled||!out||!delay||typeof Trams==='undefined'||!Trams.departureSweep)return false;
+      const lane=laneOffset(controlled,c.lane,c.kind);
+      const waiting=place({kind:c.kind,e:controlled,next:out,lane:lane.idx,off:lane.off,
+        s:controlled.len-entryStopLine(controlled,out,body)});
+      const seconds=(remain+body+c.next.len+span)/c.v+delay+1;
       // Include the merge from the median. The nose at the red light
       // can clear the cab while a following vehicle still spans the join.
       const strip={x:(approach.a.x+waiting.x)/2,y:(approach.a.y+waiting.y)/2,
-        ang:Math.atan2(approach.dy,approach.dx),halfLength:approach.len/2+body,
+        ang:Math.atan2(approach.dy,approach.dx),halfLength:span/2+body,
         halfWidth:VehicleGeometry.size(c.kind).w+Math.abs(lane.off)/2,pad:.06};
       if(tramSweepsStrip(R,strip,seconds,'opposing',c.id,true))return true;
       // A cab leaving the platform faces across the road before
