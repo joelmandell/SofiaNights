@@ -105,5 +105,37 @@ assert(side(a.p.x,a.p.y)>VehicleGeometry.size(a.bus.kind).w+.1);
 const landing=a.p.path[0];
 assert(side(landing.x,landing.y)>.19&&!R.onTrack(landing.x,landing.y)&&!R.onCarriageway(landing.x,landing.y));
 assert(!R.networkBusDoors(a.bus,a.end),'repeated exit duplicated a passenger');
+// Repeat the visit at a clipped service terminal. Two different riders use
+// the same portal. An occupied door holds the second rider off the street.
+const {bus,end}=a;
+const riders=Array.from({length:2},()=>Object.assign(R.makePed(0,0),{
+ state:'transit',gone:true,inTransit:true,transitLeg:'riding',sp:.55,
+ transitPlan:{...a.plan,errandTarget:{x:54.45,y:46.5}}
+}));
+for(let step=0;step<40&&a.p.crossingEmergencyId;step++)R.updatePed(a.p,.05);
+assert(!a.p.crossingEmergencyId&&!a.p.clearanceVehicle);
+for(let step=0;step<25;step++)R.updatePed(a.p,.05);
+Object.assign(bus,{s:end.s-.001,bay:1,wait:0,doorOpen:0,stopProfileSpeed:.1,
+ r:{...bus.r,stops:bus.r.stops.filter(st=>st.s<=end.s),len:end.s,returnPath:null},
+ passengers:[...riders]});
+for(let step=0;step<18;step++)tick();
+assert(bus.pendingDoors===end&&bus.pendingAlight&&bus.doorOpen===1);
+assert(!bus.layover&&!bus.retired&&bus.s===end.s);
+assert.deepEqual(bus.passengers,[riders[0]]);assert(R.peds.includes(riders[1])&&!R.peds.includes(riders[0]));
+const berth=Drivers.placeBus(bus);
+for(let step=0;step<150&&bus.passengers.length;step++){
+ R.updatePed(riders[1],.05);
+ tick();
+ assert.deepEqual(Drivers.placeBus(bus),berth);
+}
+assert.equal(bus.passengers.length,0);
+assert.equal(new Set(R.peds).size,6);assert(riders.every(p=>R.peds.includes(p)&&!p.gone&&!p.inTransit));
+assert(Math.hypot(riders[1].x-riders[0].x,riders[1].y-riders[0].y)>=.30);
+for(let step=0;step<100&&!bus.layover;step++){
+ for(const p of riders)R.updatePed(p,.05);
+ tick();
+}
+assert(bus.layover>0&&bus.terminalHold&&!bus.retired&&bus.doorOpen===0);
+console.log('Terminal layover waits for two distinct exits and closing travel');
 console.log('Simultaneous N1 and trolleybus 1, delayed and absent riders, direction, repeated stop names and kerb-side exit passed');
 `)(require('node:assert/strict'));
