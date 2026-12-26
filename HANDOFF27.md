@@ -10,11 +10,11 @@ Offline task lists for [#11](#issue11), [#12](#issue12), [#13](#issue13) and [#1
 
 ## 1. Start here on the other machine
 
-**Use `phase3/living-traffic`.** The working source is [edc1355](https://github.com/joelmandell/SofiaNights/commit/edc135583c73f680605240525801770dacb4b541). The handoff and evidence commit follows it. At this checkpoint `main` still has Phase 2. Checking out the latest APK tag will also miss 39 branch commits including the merge and documentation updates. No Phase 3–6 stable release has been approved.
+**Use `phase3/living-traffic`.** The working source is [edc1355](https://github.com/joelmandell/SofiaNights/commit/edc135583c73f680605240525801770dacb4b541). Keep the [original handoff and evidence](https://github.com/joelmandell/SofiaNights/commit/2b8a1bbfe20d32bcab5494d6510f4e7c93880bf5) and the subsequent issue synchronization commit. At this checkpoint `main` still has Phase 2. The game checkpoint is 39 commits ahead of the Beta 32 source, including the merge and documentation updates. No Phase 3–6 stable release has been approved.
 
 | Reference | What it contains |
 |---|---|
-| [Working branch](https://github.com/joelmandell/SofiaNights/tree/phase3/living-traffic) | `edc135583c73f680605240525801770dacb4b541` is the last game code before this document. Keep the subsequent handoff commit too. |
+| [Working branch](https://github.com/joelmandell/SofiaNights/tree/phase3/living-traffic) | `edc135583c73f680605240525801770dacb4b541` is the last game code before this document. Use the latest branch tip for documentation. |
 | [Stable main and v3.27.0](https://github.com/joelmandell/SofiaNights/releases/tag/v3.27.0) | `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3`, versionCode 54. Phase 2 released. [Evidence](docs/phase-2-results.md). |
 | [Latest published beta](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.32) | `93ffb32f8d1715d54e5eee69597b333841fc51c9`, versionCode 86. Existing signed [APK](https://github.com/joelmandell/SofiaNights/releases/download/v3.28.0-beta.32/SofiaNights-3.28.0-beta.32.apk), checksum, source and four desktop ZIP/checksum pairs. |
 | [Traffic diagnosis](docs/qa/handoff27/traffic-baseline.json) | Starter city on `f8398446bbc1266c4c863a5a4d5cc646eb470649`. **Pre-fix evidence** for the three latest replays. The later deck, northbound turn, bus and exterior changes have only focused evidence. |
@@ -77,16 +77,33 @@ On Linux use Playwright’s `install --with-deps chromium` where system librarie
 
 ## 2. What is actually left
 
-GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** The issues lag the code. Later sections map them to specific changes, and the final appendix carries every unchecked item for offline use.
+GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **172 checked and 270 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
 
 | Epic | Checked | Unchecked | Next decision |
 |---|---:|---:|---|
-| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 75 | 51 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
-| [#12 Walk Sofia](https://github.com/joelmandell/SofiaNights/issues/12) | 8 | 84 | Finish the connected navigation and interaction audit, movement and sensor lifecycle, and a complete actual walk and ride. |
-| [#13 Sofia atmosphere](https://github.com/joelmandell/SofiaNights/issues/13) | 0 | 105 | Verify the existing weather and lighting system, complete resource accounting and fallback, and check season, snow, signage and accessibility across views. |
-| [#14 Citizens](https://github.com/joelmandell/SofiaNights/issues/14) | 0 | 119 | Complete ownership, group, crowd, routing and service lifecycles at scale. Prove a whole day, an end-to-end commute and a safe save upgrade. |
+| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 85 | 41 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
+| [#12 Walk Sofia](https://github.com/joelmandell/SofiaNights/issues/12) | 30 | 62 | Finish the connected navigation and interaction audit, movement and sensor lifecycle, and a complete actual walk and ride. |
+| [#13 Sofia atmosphere](https://github.com/joelmandell/SofiaNights/issues/13) | 27 | 78 | Verify the existing weather and lighting system, complete resource accounting and fallback, and check season, snow, signage and accessibility across views. |
+| [#14 Citizens](https://github.com/joelmandell/SofiaNights/issues/14) | 30 | 89 | Complete ownership, group, crowd, routing and service lifecycles at scale. Prove a whole day, an end-to-end commute and a safe save upgrade. |
 
-Latest progress comments at handoff were [#11 through 31fbda3](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-8100659408) and [#12 through 22541e8](https://github.com/joelmandell/SofiaNights/issues/12#issuecomment-8100630907). Issues 13 and 14 had no comments. No issues were edited during the pause. Reconcile only fully satisfied rows with fresh evidence, preserving existing checks and comments. Keep mixed implementation and device requirements open with a note explaining waiver or pending proof. The issue descriptions include proposed class names, tests, budgets and future projects. Prefer an equivalent implemented contract and document differences. Do not expand Phases 7–11 into release dependencies.
+Latest progress comments at handoff were [#11 through 31fbda3](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-8100659408) and [#12 through 22541e8](https://github.com/joelmandell/SofiaNights/issues/12#issuecomment-8100630907). Issues 13 and 14 had no comments. The owner requested a follow-up checklist sync during the pause. The issue bodies now link to this handoff. No new comments were posted. Reconcile only fully satisfied rows with fresh evidence, preserving existing checks and comments. Keep mixed implementation and device requirements open with a note explaining waiver or pending proof. The issue descriptions include proposed class names, tests, budgets and future projects. Prefer an equivalent implemented contract and document differences. Do not expand Phases 7–11 into release dependencies.
+
+### What changed in the issue review
+
+The four issue bodies were reread after editing. The new checks use the source checkpoint `edc1355` and prior verification notes. The older checks are retained as recorded, including test runs on older commits. No gameplay, new test run, build, release or change to `main` was part of this review. A checked test-writing task means the fixture exists. Consult the ledger for the revision on which it ran.
+
+| Issue and newly checked body lines | Evidence for the checks | Keep open on resume |
+|---|---|---|
+| #11 · 277, 278, 282 | [Drivers](game/js/drivers.js) uses mapped or inferred controllers, shared `phase`, stop lines, wait age, right-hand priority and actor ID ties. [Traffic](tools/test-traffic.js), [junction strips](tools/test-junction-strips.js), [exit](tools/test-junction-exit.js) and [roundabout](tools/test-roundabout-entry.js) fixtures exercise admission and release. | Citywide contact, exit storage and queue recovery still need the multi-seed replays below. |
+| #11 · 306, 337, 338, 340, 343, 350 | [Bus identities](tools/test-bus-identities.js), [tram order](tools/test-tram-stop-order.js), [live adapter](game/js/live.js), [payload limits](tools/test-live-limits.js), [service matching](tools/test-live-same-service.js), [continuity](tools/test-live-continuity.js), [trip labels](tools/test-transit-eta-ui.js) and [December observations](docs/phase-3-results.md). Replacement requires one aligned counterpart. Unpaired positions face occupancy checks. The GTFS feed is treated as partial. | OSM departures have no verified GTFS trip crosswalk. Keep testing ambiguous short displacements, stale handoff, timetable display, revision-aware caching and arrival accuracy. |
+| #11 · 464 | [Demand and parking](tools/test-traffic.js) and [driver profiles](tools/test-driver-profiles.js) cover the rush-hour target, measured queues and throughput, curb reservations, blocked merge and departure. | Further optional vehicle classes and broader pickup coverage are deferred. The full-day parking and congestion stress task remains open. |
+| #12 · 133, 269–270, 296, 298–299, 301–302, 333, 336–337, 371, 374–375 | [Walk controller](game/js/walk.js), [step accounting](game/js/steps.js), [session UI](game/js/ui.js), [movement](tools/test-walk.js), [heading packets](tools/test-walk-heading-packets.js), [desktop arrows](tools/test-desktop-arrows.py) and [pedestrian clearance](tools/test-walk-pedestrian-clearance.js). | Recheck lost capture and keyboard focus, swept corner and vehicle motion, crossing phases, session stress and real hardware calibration. |
+| #12 · 426, 430, 432, 434, 486–487, 493, 495 | [Shared camera and route adapter](game/js/render3d.js), [route instructions](tools/test-walk-directions.js), [local postcards](tools/test-walk-postcard-visual.py) and [spatial audio](game/js/street-audio.js). The walking menu supports manual controls, sensitivity, reduced motion and left-handed layout. | Check route continuity and unreachable doors, sign visibility, line of sight, independent sound controls and the complete walkthrough. |
+| #13 · 205–206, 208, 214–218, 220, 265, 356, 358–359, 642, 751 | [Game environment](game/js/world.js), [weather adapter](game/js/weather.js), [season](tools/test-weather-season.js), [requests](tools/test-weather-request.js), [weather panel](tools/test-weather-panel.py), [lighting](tools/test-lighting.js) and material response in `render3d.js`. | Review thaw and missing depth when an observation reports snow above freezing, the provider and native origin audit, and mixed condition changes. |
+| #13 · 402–404, 407–408, 414–416, 419, 421, 463, 482 | [Weather motion and quality](game/js/render3d.js), [reduced flashes](tools/test-reduced-flash.js), [seasonal assets](game/js/environmentassets.js), [canopy bounds](tools/test-seasonal-canopy.js) and [seasonal views](tools/test-seasonal-vegetation-visual.py). | Check shadow fallback uniforms, tier cooldown, resource accounting, thumbnail season keys and visual stability across views. |
+| #14 · 254, 267, 272, 277, 282, 284–285, 334, 371, 488, 490, 746, 748 | [Main loop](game/js/main.js), [roster and schedules](game/js/citizens.js), [walking path cache](game/js/render.js), [mixed shop queue](tools/test-citizen-shop-line.js), [fixture harness](tools/citizen-fixture-harness.js) and [clock and economy](tools/test-citizen-clock-trial.js). | Verify party separation, group and visitor departure, equal-wait boarding order, crowd stress and deterministic ownership across frame rates. |
+| #14 · 401, 403, 406–409, 411 | [Simulated bus journeys](tools/test-citizen-bus-journey.js) and [tram journeys](tools/test-citizen-tram-journey.js) cover stop access, seat availability, boarding, manifest identity and safe alighting. | Verify disrupted journeys, transfers and all modes in the full city. Ambient riders outside resident plans still need the broader #11 boarding audit. |
+| #14 · 523, 525, 527–530, 557, 562, 569, 572 | [Save upgrade](tools/test-citizen-save-upgrade.js), [resident guide](tools/test-resident-guide-visual.py), `render.js` actor seeds and `render3d.js` doorway motion. Restored riders return to a validated surface on foot. | Verify visitor persistence, older timer migration, seasonal face continuity, visible-actor selection and full-day observations. |
 
 ### Highest priority when work resumes
 
@@ -233,7 +250,7 @@ The isolated Chromium review used SwiftShader with external requests blocked, fi
 
 ## 5. Phase 5 · environment and graphics
 
-Issue [#13](https://github.com/joelmandell/SofiaNights/issues/13) has no checked rows. A substantial implementation already exists. Review it against each requirement and use its current names. The 6A–6C headings **inside #13** concern graphics capabilities and memory, independent of the Phase 6 citizen headings.
+Issue [#13](https://github.com/joelmandell/SofiaNights/issues/13) has 27 checked rows and 78 open. Keep the existing implementation and verify the remaining requirements against it. The 6A–6C headings **inside #13** concern graphics capabilities and memory, independent of the Phase 6 citizen headings.
 
 | Workstream | Existing owner and implementation | Remaining action |
 |---|---|---|
@@ -262,7 +279,7 @@ There is a real resident model. Do not build another one. `citizens.js` is the d
 
 | Issue area | Where to continue | Remaining work and completion evidence |
 |---|---|---|
-| 6A · ownership | `main.js` frame, `render.js` `updatePed` / `updatePedCore`, `citizens.js` `representatives`, `snapshotLocks`, `reconcile` | Define one update order and read-only snapshots. Move remaining controller logic behind a simulation interface incrementally. Audit deterministic PRNG boundaries, bounded substeps and pause. Add an invariant check for a single owner per citizen, finite position, valid activity/goal, building, queue and vehicle. Compare 30/60/120 Hz and camera order. |
+| 6A · ownership | `main.js` frame, `render.js` `updatePed` / `updatePedCore`, `citizens.js` `representatives`, `snapshotLocks`, `reconcile` | Preserve the single update order and finish read-only snapshots. Move remaining controller logic behind a simulation interface incrementally. Audit deterministic PRNG boundaries, bounded substeps and pause. Add an invariant check for a single owner per citizen, finite position, valid activity/goal, building, queue and vehicle. Compare 30/60/120 Hz and camera order. |
 | 6B · homes and roles | `citizens.js` `desiredCount`, `activityProfile`, `allocateTies`, `relationships`, `capacity`, `attendance`, `visitorTrip`, `nextVisit` | Retain demographic abstraction, stable fictional IDs and home/study/work continuity. Primary school preference previously used straight-line distance. Rank by reachable walking/travel cost where meaningful and handle reassignment after move, demolition, full capacity or interrupted construction. Check fractional population, growth, shrink, no housing and no jobs. Keep visitors separate from residents. |
 | 6C · day planner | `citizens.js` `period`, `populationActivity`, `plan`, `recordEntry`, `render.js` `syncCitizenRoutine`, `deferCitizenTrip` | Check staggered departures, work, school, lunch, errands, evening, rest, weekends and weather alternatives. Bound due work during fast turns. Count planned, travelling, present, completed, missed and rescheduled separately. Preserve home/work lock semantics. Demonstrate a full weekday and weekend with no double transition or false visit. |
 | 6D · navigation | `render.js` `beginCitizenRoutes`, `requestCitizenRoute`, `citizenWalkPath`, `startCitizenRoute`, `checkCitizenDestination`, `findCitizenPoseForTarget`, `pedRoute`. Shared `streets.js` and `drivers.js` | Check access to reachable doors from safe frontage. Reuse shared crossing policy. Bound/de-duplicate path jobs and apply fair aging. If cache keys lack a topology, occupancy, approach or policy revision, add it. Validate each reused segment and handle no-path retries without jumps. Check stale paths on custom roads and relocated buildings. |
@@ -384,13 +401,15 @@ Use the matching source checkout for `verify-version.py --badging`. On macOS `sh
 
 ## 9. Offline GitHub checklist snapshot
 
-These are the **359 unchecked boxes** in issues 11–14 at the pause. They are reproduced from the project’s issue bodies so the next machine can work offline. IDs such as `11-L267` are frozen issue-body line numbers for this snapshot. Search the text if the issue has since changed. Section numbers belong to the issue itself. Each group is collapsible on GitHub. See sections 3–6 above for current implementation, actual file paths and what remains. GitHub wording below preserves older workflow assumptions, including the emulator requirement superseded by the owner. The checkbox state here is historical and does not update GitHub.
+All **442 checkboxes** from the four issue bodies are included below. Each issue lists its remaining work first, followed by the completed items for reference. The identifiers preserve issue-body line numbers on 26 December 2026. Example `11-L267` means issue 11, line 267. Search by text if the issue changes. The original issue wording includes older emulator requirements. The owner permits browser visual review instead. Unverified hardware and release checks stay open.
 
 <a id="issue11"></a>
 
 ### Phase 3 · #11 · Living Traffic Simulation
 
-[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 18:50:57 UTC · 51 unchecked at snapshot.
+[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 22:00:17 UTC · 85 checked · 41 open · 10 newly checked.
+
+#### Remaining work for #11
 
 <details>
 <summary>3B — Lane-level navigation and smooth movement (P0) · 7 open</summary>
@@ -406,21 +425,17 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>3C — Intersections, roundabouts and pedestrian crossings (P0) · 6 open</summary>
+<summary>3C — Intersections, roundabouts and pedestrian crossings (P0) · 3 open</summary>
 
 - [ ] `11-L276` Create connector conflict groups/reservations (proposed spatial conflict zone or equivalent) for incompatible movements; only admit an agent with safe exit room. Release upon physical exit and recover stale reservations safely.
-- [ ] `11-L277` Use mapped signal controllers when available, inferred controllers explicitly marked otherwise. Add stop-line approach and amber/all-red clearance policy, preserve no-conflicting-green assertion and shared 2D/3D signal phase.
-- [ ] `11-L278` Uncontrolled junction priority: deterministic yield rules appropriate to simulated graph, safe gap checks and fairness. Avoid asserting complete legal simulation of every real Bulgarian junction without verified metadata.
 - [ ] `11-L280` Use shared pedestrian intent/crossing occupancy. Vehicles yield to a pedestrian already crossing; pedestrians choose safe gaps and respect signals/rail track vehicles. Validate actual swept paths and avoid actors walking through each other or into vehicles.
 - [ ] `11-L281` Resolve intersection deadlock/starvation with bounded waiting/replan and deterministic tie-breaks, never releasing incompatible traffic just to satisfy an arbitrary timeout. Maintain queue bounds and diagnostic reason codes.
-- [ ] `11-L282` Add focused pure tests for conflict matrix, signal transitions, stop line, roundabout exit lifetime, yielding, occupied crossing and blocked-exit recovery. Include adversarial simultaneous arrivals.
 
 </details>
 
 <details>
-<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 9 open</summary>
+<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 8 open</summary>
 
-- [ ] `11-L306` Normalize stable service/run/vehicle/route IDs and directions, ordered stop sequences, shape distances, route variants and layover state. Distinguish public line number from internal GTFS ID; a shared line number does not prove same direction or trip.
 - [ ] `11-L307` Ensure real road and rail route geometry is respected; route progression monotonic within a trip direction, loops explicitly handled, terminal turnaround/layover legal. Keep tram rail gauge/track alignment and safe platform placement.
 - [ ] `11-L308` Model stop approach, deceleration, bay reservation, alignment and door anchor. A bus pulls safely toward kerb before stopping; never crosses sidewalk/track to reach a nominal bay. Support multiple buses competing for berth with bounded queue.
 - [ ] `11-L309` Door/dwell state machine: approach, stop, open, unload, board, close, merge, continue. Doors only open at served stop and near-zero speed; no premature departure while authorized boarding, bounded timeout for blocked boarder, safe recovery when stop unavailable.
@@ -433,23 +448,18 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>3E — Real GTFS-RT ingestion and partial coverage (P0) · 5 open</summary>
+<summary>3E — Real GTFS-RT ingestion and partial coverage (P0) · 1 open</summary>
 
-- [ ] `11-L337` Reuse existing SofiaLive endpoint and attribution, `https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions` as recorded in source. Verify actual public availability/terms and source data when connected; offline tests use captured/synthetic fixtures. No paid endpoint, credentials, proxy tracking or new location collection.
-- [ ] `11-L338` Inspect PB.decode, SofiaLive.parse/mode/routePaths/project/point/match/sample/apply/fresh/covered/list/poll/deliver. Enforce bounded payload/entity/field lengths, timeouts, supported snapshot semantics, finite values, plausible coords/speed/bearing and validated IDs. Reject corrupt or incompatible feed without losing usable state.
-- [ ] `11-L340` Maintain per-mode, route, direction and trip coverage; distinguish complete authoritative coverage from partial observation. A single observed trolleybus cannot suppress every simulated bus; a single tram route cannot erase uncovered lines. Do not duplicate an observed trip with its simulated counterpart. If exact mapping unknown, prefer clearly separated or conservative fallback, document policy.
 - [ ] `11-L341` Bound track history and route match cache by IDs, age and map revision. Stable vehicle keys across polls; deterministic replacement and stale grace period. Handle reappearance, missing intermediate snapshots, overlapping route variants and data outside active board.
-- [ ] `11-L343` Keep read-only real-world observations separate from simulated service policy, clock, player edits and boarding capacity. Display source label and last-update time; do not claim all real vehicles visible or exact location between observations.
 
 </details>
 
 <details>
-<summary>3F — Route matching, interpolation and conservative ETA (P0) · 8 open</summary>
+<summary>3F — Route matching, interpolation and conservative ETA (P0) · 7 open</summary>
 
 - [ ] `11-L347` Match successive observations to route shapes using ordered stop/direction metadata, distance along route, heading, plausible speed and continuity; disambiguate loops, branches, crossing shapes and opposite direction. Keep uncertainty score and selected route revision.
 - [ ] `11-L348` Use a delayed/controlled playback buffer to interpolate along actual path rather than straight chords. Prevent forward extrapolation beyond validated horizon/newest observation unless an explicitly bounded estimated mode is introduced and labeled. No visual shortcuts through blocks, no rail-to-road motion.
 - [ ] `11-L349` On unmatched or implausible jump, retain last credible pose temporarily and mark uncertain; reacquire on safe connected path, or fade/retire and show new credible observation with clear source status. Never mask a discontinuity as normal motion.
-- [ ] `11-L350` Smooth heading through route vertices using local tangents and shortest angular path; maintain stopped state and smooth braking into observed stop. Do not drift beyond latest fix or move a vehicle that is confirmed stopped.
 - [ ] `11-L351` When feed becomes stale, expire observations based on both header and sample age; transition to clear stale/estimated display or simulated service fallback, without duplicate identities or sudden camera-visible teleport. Keep uncovered simulated trips alive.
 - [ ] `11-L352` ETA service uses remaining along-route distance and ordered stops, not straight-line distance. Account for direction, dwell, confirmed stopped state, traffic delay, conservative speed, uncertainty of playback age, schedule availability and route connectivity.
 - [ ] `11-L353` Return an estimated range or conservative estimate plus status/age; show unknown when route, timestamp or stop ordering is inadequate. If scheduled timetable available, show separately from predicted time; never imply a guarantee. A delayed vehicle should not gain an optimistic estimate because of a noisy speed sample.
@@ -477,13 +487,12 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>7. Definition of done — initial Phase 3 release · 9 open</summary>
+<summary>7. Definition of done — initial Phase 3 release · 8 open</summary>
 
 - [ ] `11-L460` Existing road/rail network and saved city intact; shared authoritative traffic simulation, stable agent/run identity, no competing render simulation.
 - [ ] `11-L461` All traffic and transit movement, safe turn/yield/crossing/roundabout/stop/boarding fixtures pass; visible recovery no abrupt teleport.
 - [ ] `11-L462` Read-only live GTFS optional, route/trip-aware partial fallback, robust interpolation and stale/uncertain labels; correct no-data behavior.
 - [ ] `11-L463` Conservative, direction-aware ETA and real/sim/scheduled distinction; no invented arrival guarantee. Record actual observed-feed test when available and label any provider blocker.
-- [ ] `11-L464` Meaningful simulated demand/traffic pressure and at least one safe stopping/parking or pickup vertical slice if geometry supports it; document deferred optional work.
 - [ ] `11-L465` Shared UI and actual visual review of road turns, traffic lights, roundabouts, stop boarding, bus/trolley/tram, rain/night and live/offline fallback on Android emulator. Browser test assertions verify real imported model use. Blender only where required for actual asset fixes.
 - [ ] `11-L466` Existing JS/game/visual/inventory/save and new deterministic contracts pass; stress results and bounded resource diagnostics recorded. Physical handset and owner art approval distinct from emulator evidence.
 - [ ] `11-L467` Update master progress ledger and Phase 3 results with final SHA, exact test commands, scene evidence, remaining limitations, future interfaces and verified release URL.
@@ -491,30 +500,176 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 
 </details>
 
-<a id="issue12"></a>
-
-### Phase 4 · #12 · Walk Sofia
-
-[Live issue 12](https://github.com/joelmandell/SofiaNights/issues/12) · Last issue update 2026-12-26 18:49:29 UTC · 84 unchecked at snapshot.
+#### Checked items for #11
 
 <details>
-<summary>Scale, horizon and time-based movement · 3 open</summary>
+<summary>Current implementation progress (phase3/living-traffic) · 54 checked</summary>
 
-- [ ] `12-L131` Create documented dimension audit for camera, human, door, awning, bench, bollard, bin, street sign, curb, car, van, bus and tram; check actual rendered extents and collision clearance. Do not silently enlarge/shrink the entire city.
-- [ ] `12-L132` Keep perspective, near clipping and horizon stable; audit existing cameraNear/cameraFar/FOV and target/eye computations. Any changed FOV is configurable, validated against mobile frame/visibility.
-- [ ] `12-L133` Use time-based smoothing rather than fixed per-frame factors; define dt bounds and motion behavior for interrupted frames. Test 30/60/120 Hz equivalent input, not hardware performance claims.
+- [x] `11-L196` Add deterministic car destination/demand behavior and curb-bay parking foundations, with traffic regression coverage.
+- [x] `11-L197` Add simulated-bus crossing/boarding clearance and safe cancellation when a same-service live observation suppresses its assigned fallback.
+- [x] `11-L198` Stage live transport updates at the simulation boundary and test partial-coverage handoffs, occupancy, stale states, and same-service fallback behavior.
+- [x] `11-L199` Restore simulated tram stop callbacks for services not represented by a partial live feed; test unknown, empty and stale coverage.
+- [x] `11-L200` Add distance-driven wheel motion for 38 verified vehicle profiles, with static fallback for unverified assets and fail-closed metadata checks.
+- [x] `11-L201` Keep real streets visible through locked-area mist in the 2D view; verify the draw order and browser before/after.
+- [x] `11-L202` Run the complete local quality-workflow contract block against the current source, including the added traffic, transit and asset regressions.
+- [x] `11-L204` Separate the initial departures of all 153 simulated buses and reserve exit space on bends. See [the departure audit](https://github.com/joelmandell/SofiaNights/blob/31be2ac/docs/phase-3-results.md#combined-departure-spacing-and-exit-clearance).
+- [x] `11-L205` Test X43 departure after a missed signal cycle, including obstruction, slow approach and stop-line phase checks (7917028).
+- [x] `11-L206` Verify Praga crossing and return cases for trolleybuses 7 and 9 and bus N4 against opposing trams (990d73d, d55e157). Four 300-second replays recorded zero local bus/tram overlap samples in x 2–11, y 63–75.
+- [x] `11-L207` Run all 108 Node contracts at this checkpoint and visually review the Praga and X43 crossings in Chromium.
+- [x] `11-L208` Protect the eastbound Dondukov merge and test red-light stops clear of the Krakra rail curve (f238813).
+- [x] `11-L209` Test southbound N4 paired reservations and following tram clearance at Positano and Botev (93ca0d4, 88348a5).
+- [x] `11-L210` Stage northbound N4 clear of TM40 at Botev and verify continuous movement and green entry (a6a5578).
+- [x] `11-L211` Separate receipt, header and vehicle timestamps and reject older duplicate fixes (2492df1).
+- [x] `11-L212` Process fresh CANCELED and DELETED trip notices at simulation boundaries and break motion matching on direction or service-day changes (c7d5d05).
+- [x] `11-L213` Limit matched live road departures to one aligned simulated vehicle and preserve sibling buses and protected passenger journeys (098e52e).
+- [x] `11-L214` Keep unmatched simulated tram departures, spacing and stop events active under partial coverage (8bda210).
+- [x] `11-L215` Sweep both line 9 stop lines against six tram services and verify late-entry protection and release at (38.14, 55.04) (60a5ac4, d579576).
+- [x] `11-L216` Test N4 against six trams at the northern Botev merge and sweep the westbound stop line against TM20, TM56 and TM22 (54f50b6).
+- [x] `11-L217` Check both cab directions at 24 interior tram route ends and review TM56 reversing beside N4 in Chromium (282aecc).
+- [x] `11-L218` Cover westbound and southeast Praga turns with rotating coach footprints through rear clearance (93f6834).
+- [x] `11-L219` Verify line 1 red-light clearance and late tram arrivals behind N4 and line 9 at Praga (4d8f95f).
+- [x] `11-L220` Defer blocked western boundary dispatch and check axle headings on four short return connectors (c32c0e5).
+- [x] `11-L221` Test both arrival orders at the route 200 inside turn and clear the three initial long holds (29e541c).
+- [x] `11-L222` Stage cars upstream of short straight signal links and reserve their planned exit (f1fdfd6).
+- [x] `11-L223` Keep following clearance while the leading truck straddles a fork and cover the two-truck regression (267369b).
+- [x] `11-L224` Verify opposing trams on all eleven Vitosha platform paths and continuity at the western join (44aaa69).
+- [x] `11-L225` Separate Garibaldi turnout paths and verify crossing priority and TM55 clearance at Vitosha (d011ea1, 6e0bd39).
+- [x] `11-L226` Stage N2 clear of the N3 turning path across staggered signals (6e3d38f).
+- [x] `11-L227` Reserve the far eastbound rail crossing and keep westbound queues outside the TM33, TM34 and TM55 sweep (e443e16, c9032b6).
+- [x] `11-L228` Defer route 200 terminal dispatch while a car holds a conflicting exit reservation and test readmission (f302700).
+- [x] `11-L229` Verify the paired terminal signal, line 7 tunnel merge and route 61 short exit regressions in seed 1 (bfbd3cc).
+- [x] `11-L230` Keep northbound cars clear of occupied Pirotska crossover stops and test clearance for the tram turnback (45af218, 7704c1f).
+- [x] `11-L231` Stage semi-trucks before the short merge and separate the opposing truck lanes (0b7f1db).
+- [x] `11-L232` Test a legal diversion around approaching trams on narrow Veslets (30ac147).
+- [x] `11-L233` Verify N1 and N3 clearance at the Dondukov fork with sampled turns, Chromium review and four seeded replays (7704c1f, 31ad9ea).
+- [x] `11-L234` Count actual movement when measuring long waits at stop lines (6090c6d).
+- [x] `11-L235` Verify route 200 and N4 clearance at the paired Botev signals, including a waiting trailer (d577db8, 13db08d, 232faa3).
+- [x] `11-L236` Check outgoing lane queues before a truck rounds the bend behind a coach (04fbe80).
+- [x] `11-L237` Hold route 79 in its bay while a taxi is alongside (45b1f61).
+- [x] `11-L238` Prevent line 7 dispatch into an occupied western turnaround (6e6b023).
+- [x] `11-L239` Separate opposing tracks through the Sveta Nedelya platform and measure remaining taper contacts (a9b424a).
+- [x] `11-L240` Check route 200 dispatch for red, late green and tram occupancy at Sveta Nedelya (22cb586).
+- [x] `11-L241` Check forward motion and heading over 501 poses at the short route 200 origin (5e0f771).
+- [x] `11-L242` Verify opposing TM33/34/55 paths at the northern Sveta Nedelya switch and recheck truck clearance and coach dispatch (3a9c092).
+- [x] `11-L243` Continue paired tram tracks through the southern Sveta Nedelya join (66447bb).
+- [x] `11-L244` Smooth tight coach turns and clipped endpoints across 114 scheduled paths (47dc3f8).
+- [x] `11-L245` Check bounded priority for delayed coaches and cars and stage short feeder traffic outside the through lane (34e1108, 2f77837, 98dc3a7).
+- [x] `11-L246` Show live, stale and simulated counts by mode and line and verify totals in English and Bulgarian at 360 px (990599a).
+- [x] `11-L247` Separate opposing TM28 coaches at Vazrazhdane Square and move the stop sign clear of the turn (32191e0).
+- [x] `11-L248` Align seven Botev rail shapes, move through queues to the outer lanes and protect the N4 exit at Positano (d27399a).
+- [x] `11-L249` Verify X43 and truck staging at the Dondukov split rail crossing and seven turning services across 801 poses each (79f03e8).
+- [x] `11-L250` Check replacement trolleybus dispatch against approaching TM24 and the reserved route 200 exit (79f03e8).
 
 </details>
 
 <details>
-<summary>4A — Baseline and mode/session lifecycle (P0) · 9 open</summary>
+<summary>3A — Baseline, graph audit and shared time model (P0) · 6 checked</summary>
+
+- [x] `11-L257` Fetch current main and phase branches, inspect master handover and latest CI; record baseline SHA and version in docs/phase-3-results.md and living-sofia-progress.md. Re-run Phase 2 inventory (76), all JS contracts, game and visual tests. Preserve existing signing identity.
+- [x] `11-L258` Document existing coordinate/units contract (tile, metre, seconds, game tick versus UTC source time), VehicleGeometry half-extents versus presentation mesh heights, road/rail masks and current collision APIs. Convert speed/acceleration/ETA only at explicit boundaries.
+- [x] `11-L259` Produce network audit: stable edge/node/route IDs, directed connectivity, one-way lanes, roundabout orientation, road classification, intersection/turn restrictions, disconnected components, stop and shape membership, rail crossings, custom-road implications and source dates.
+- [x] `11-L260` Use actual source metadata where present; explicitly mark inferred lane/signal/turn defaults. Do not invent OSM turn restrictions or real signal timings. Refresh datasets only through existing generator tools with provenance and review, never during release build.
+- [x] `11-L261` Define shared fixed or bounded substep simulation clock independent of rendering and network receive time. Reuse 50 ms substep foundation; define background resume policy with bounded catch-up, not a huge burst of updates or repeated rewards.
+- [x] `11-L262` Record baseline metrics for seeded starter and dense fixture: vehicle count, travel distance, stopped time, queue length, invalid footprint samples, route recovery, p50/p95 update time, render calls and memory. Define test fixtures before changing behavior.
+
+</details>
+
+<details>
+<summary>3B — Lane-level navigation and smooth movement (P0) · 2 checked</summary>
+
+- [x] `11-L269` Define lane change decision (only if useful and safe) with front/rear gap, desired lane, turn approach, transition duration and hysteresis. If lane data insufficient, retain safe lane rather than invent unsafe maneuvers.
+- [x] `11-L272` Audit render-only wheel rotation/light states (actual traveled distance, steering/braking, turn signal and headlights); deterministic behavior and correct orientation for imported bodies.
+
+</details>
+
+<details>
+<summary>3C — Intersections, roundabouts and pedestrian crossings (P0) · 4 checked</summary>
+
+- [x] `11-L277` Use mapped signal controllers when available, inferred controllers explicitly marked otherwise. Add stop-line approach and amber/all-red clearance policy, preserve no-conflicting-green assertion and shared 2D/3D signal phase.
+- [x] `11-L278` Uncontrolled junction priority: deterministic yield rules appropriate to simulated graph, safe gap checks and fairness. Avoid asserting complete legal simulation of every real Bulgarian junction without verified metadata.
+- [x] `11-L279` Roundabout entry yields to circulating traffic, retains planned reachable exit across the entire ring, handles blocked exit by legal continuation/replan, no crossing the middle or changing direction. Test every reachable entry/exit in selected real and synthetic rings; full-ring, short-gap and heavy-vehicle scenarios.
+- [x] `11-L282` Add focused pure tests for conflict matrix, signal transitions, stop line, roundabout exit lifetime, yielding, occupied crossing and blocked-exit recovery. Include adversarial simultaneous arrivals.
+
+</details>
+
+<details>
+<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 1 checked</summary>
+
+- [x] `11-L306` Normalize stable service/run/vehicle/route IDs and directions, ordered stop sequences, shape distances, route variants and layover state. Distinguish public line number from internal GTFS ID; a shared line number does not prove same direction or trip.
+
+</details>
+
+<details>
+<summary>3E — Real GTFS-RT ingestion and partial coverage (P0) · 7 checked</summary>
+
+- [x] `11-L337` Reuse existing SofiaLive endpoint and attribution, `https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions` as recorded in source. Verify actual public availability/terms and source data when connected; offline tests use captured/synthetic fixtures. No paid endpoint, credentials, proxy tracking or new location collection.
+- [x] `11-L338` Inspect PB.decode, SofiaLive.parse/mode/routePaths/project/point/match/sample/apply/fresh/covered/list/poll/deliver. Enforce bounded payload/entity/field lengths, timeouts, supported snapshot semantics, finite values, plausible coords/speed/bearing and validated IDs. Reject corrupt or incompatible feed without losing usable state.
+- [x] `11-L339` Keep header timestamp, observation timestamp and receive time separately; label absent source timestamp as missing/uncertain rather than an observed fix. Handle duplicate entity/vehicle IDs, out-of-order observations, stale/future stamps, cancellation, trip/route/direction change and transport mode ambiguity.
+- [x] `11-L340` Maintain per-mode, route, direction and trip coverage; distinguish complete authoritative coverage from partial observation. A single observed trolleybus cannot suppress every simulated bus; a single tram route cannot erase uncovered lines. Do not duplicate an observed trip with its simulated counterpart. If exact mapping unknown, prefer clearly separated or conservative fallback, document policy.
+- [x] `11-L342` Preserve current poll cadence as baseline (20 s, 90 s freshness, 6–35 s playback limits observed). Tune only with evidence. Stop polling on background/disabled state, abort in-flight requests safely, exponential bounded retry/backoff, no busy loop. Native bridge and browser fallback share cancellation and generation rules.
+- [x] `11-L343` Keep read-only real-world observations separate from simulated service policy, clock, player edits and boarding capacity. Display source label and last-update time; do not claim all real vehicles visible or exact location between observations.
+- [x] `11-L344` Optional real-feed smoke (`node tools/test-live.js --live`) remains separate from deterministic required CI. Record actual service status/observed data date if run; don't invent a successful response or block offline release solely on a provider outage.
+
+</details>
+
+<details>
+<summary>3F — Route matching, interpolation and conservative ETA (P0) · 3 checked</summary>
+
+- [x] `11-L350` Smooth heading through route vertices using local tangents and shortest angular path; maintain stopped state and smooth braking into observed stop. Do not drift beyond latest fix or move a vehicle that is confirmed stopped.
+- [x] `11-L354` Test synthetic observations including 90-degree turn, loop wrap, branch ambiguity, missing bearing, same-position dwell, invalid jump, out-of-order update, route reassignment, stale and partial feeds, off-map, reacquisition, midnight and source-time vs game-time difference.
+- [x] `11-L355` Add calibration report against available lawful observations (no personal data). Measure along-route error, progress continuity, ETA early/late error where actual arrivals can be observed; report sample coverage and uncertainty. Without verified arrival ground truth, claim only fixture behavior, not real-world accuracy.
+
+</details>
+
+<details>
+<summary>3G — Demand, traffic pressure and optional parking (P1) · 5 checked</summary>
+
+- [x] `11-L401` Introduce seeded demand policy by game-time bands (morning/evening peak, quiet night, weekend), zone/destination and available road capacity. Keep traffic population bounded and avoid respawn bursts on clock jumps.
+- [x] `11-L402` Record intended trip destination/route class in a minimal transport service contract; allow Phase 6 to replace abstract demand with actual citizen itineraries. Do not build a competing citizen system.
+- [x] `11-L403` Measure queue pressure, stop delay, blocked trips, throughput, estimated travel time and congestion per segment/district. No unrequested economic penalties; Phase 8 (#6) consumes aggregate outcomes.
+- [x] `11-L404` Implement small safe parking/pickup/delivery vertical slice using validated curb or designated bay, reservation and merge gap. Avoid parking on crossings, tracks, sidewalks, travel lane without policy or inside plot. Keep optional if safety/geometry cannot be validated.
+- [x] `11-L405` Add simple behavior profiles (patient/normal, commercial delivery, service vehicle) bounded by same safety contracts; no deliberately dangerous driving mechanics.
+
+</details>
+
+<details>
+<summary>3H — Shared UI, visual motion and mobile performance (P1) · 2 checked</summary>
+
+- [x] `11-L409` Extend existing transport panel/openTrams and live status chip to show mode, verified public route label, source (observed/estimated/stale/simulated), age and available next stop/ETA. Distinguish no live data from no scheduled/simulated service; no fake exact arrivals.
+- [x] `11-L410` Add optional traffic overlay and stop inspector with queue/route/direction and simulated congestion metrics. Explain units and unknown values; accessible colors/text, EN/BG, thumb-friendly portrait/landscape. Keep optional overlay out of normal first-person view unless requested.
+
+</details>
+
+<details>
+<summary>7. Definition of done — initial Phase 3 release · 1 checked</summary>
+
+- [x] `11-L464` Meaningful simulated demand/traffic pressure and at least one safe stopping/parking or pickup vertical slice if geometry supports it; document deferred optional work.
+
+</details>
+
+<a id="issue12"></a>
+
+### Phase 4 · #12 · Walk Sofia
+
+[Live issue 12](https://github.com/joelmandell/SofiaNights/issues/12) · Last issue update 2026-12-26 22:00:23 UTC · 30 checked · 62 open · 22 newly checked.
+
+#### Remaining work for #12
+
+<details>
+<summary>Scale, horizon and time-based movement · 2 open</summary>
+
+- [ ] `12-L131` Create documented dimension audit for camera, human, door, awning, bench, bollard, bin, street sign, curb, car, van, bus and tram; check actual rendered extents and collision clearance. Do not silently enlarge/shrink the entire city.
+- [ ] `12-L132` Keep perspective, near clipping and horizon stable; audit existing cameraNear/cameraFar/FOV and target/eye computations. Any changed FOV is configurable, validated against mobile frame/visibility.
+
+</details>
+
+<details>
+<summary>4A — Baseline and mode/session lifecycle (P0) · 7 open</summary>
 
 - [ ] `12-L265` Fetch current main/branches, verify prior Phase 3 release, inspect relevant CI and native/JS code; preserve local agent work. Record exact baseline SHA, version, tests and screenshots in docs/phase-4-results.md and master progress ledger.
 - [ ] `12-L266` Run baseline contracts (traffic, live, walk, phase1, save, assets, pedrig, homes, vehicleassets, posecache, environment, imported-actors, inventory) plus game and visual suite; reproduce source hypotheses above. Capture portrait/landscape actual emulator behavior before editing.
 - [ ] `12-L267` Define explicit mode/session ownership: board, 3D overview, entering walking, active walking, paused/modal, exiting, safe fallback. One authoritative simulation tick and one active render path. Enter/exit idempotent and rollback if shader/spawn fails.
 - [ ] `12-L268` Snapshot exact overview camera, view preference, selected building and relevant UI state. Cancel construction before walking; close modal cleanly; restore intended previous camera and selection without altering world, building timers or resources.
-- [ ] `12-L269` Add session generation/token for async permission callbacks, route jobs and native sensor packets; stale callbacks from previous sessions cannot re-open walking, move camera or change rewards.
-- [ ] `12-L270` Define Android back order: close current interaction/modal, clear route if appropriate, exit walking, restore overview, existing app back behavior. No trapped mode or accidental building demolition.
 - [ ] `12-L271` Handle orientation, visibilitychange, pointer cancellation, blur, app background/resume, process restart, WebGL context loss and browser fallback. Stop movement and clear pending steps on suspend, release listeners/resources exactly once.
 - [ ] `12-L272` Keep a safe overview or board fallback when 3D unavailable; no black canvas or broken gameplay. Recovery from changed/deleted target or newly blocked area revalidates safe anchor and explains failure.
 - [ ] `12-L273` Test 50+ enter/exit cycles, mode switch during loading/permission dialog, orientation changes, back/relaunch/offline, save equality for inspection-only flow and active-view-only frame counters.
@@ -522,43 +677,32 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>4B — Input, touch ergonomics and camera comfort (P0) · 9 open</summary>
+<summary>4B — Input, touch ergonomics and camera comfort (P0) · 4 open</summary>
 
-- [ ] `12-L296` Implement independent movement and look channels with a single input router. Support existing forward/back buttons; optional compact analog movement pad and drag-to-look zone, keyboard WASD/arrows, optional mouse/controller if available. Preserve default simple controls.
 - [ ] `12-L297` Track pointer IDs and key states, capture correct pointer per control, support simultaneous walk+look, normalize diagonal magnitude, release only matching pointer/key, clear all on blur/pointercancel/lost capture/visibility. Do not allow world/build gestures through walking controls.
-- [ ] `12-L298` Resolve manual input versus step queue policy: manual takes priority, stale pending movement discarded, validated real-step rewards still accounted once independent of camera. No step backlog teleport or artificial rewards from analog/keyboard.
-- [ ] `12-L299` Use acceleration/deceleration curves and bounded per-update displacement; comfortable turn/pitch interpolation, stable horizon, optional left/right strafe if validated against collision. No uncontrolled camera drift when fingers released.
 - [ ] `12-L300` Add persistent sensitivity, FOV/comfort setting if measured useful, reduced-motion/head-bob toggle, compass follow/manual toggle, recenter and optional left-handed layout. Defaults preserve existing 1.6 m/s and 2.2 m/s caps.
-- [ ] `12-L301` Head bob based on actual travelled distance, not time when blocked; fade to neutral at stop, avoid exaggerated vertical motion or roll. Footstep audio matches actual movement.
-- [ ] `12-L302` Prevent screen scrolling, unwanted selection, pinch or double-tap side effects in walk mode, while allowing normal interaction panel scroll. Respect system safe areas, cutouts, navigation bars and short landscape heights.
 - [ ] `12-L303` Keyboard handling respects focused fields/buttons; keyup casing and simultaneous keys tested. Optional controller uses same normalized input and cancel rules, not separate movement.
 - [ ] `12-L304` Add pure input tests for two pointers, overlapping keys, release order, diagonal speed, touch-look during forward motion, stale generation and focus loss. Inspect actual Android input in landscape and portrait, not only JS calls.
 
 </details>
 
 <details>
-<summary>4C — Native heading, step and permission reliability (P0) · 9 open</summary>
+<summary>4C — Native heading, step and permission reliability (P0) · 6 open</summary>
 
 - [ ] `12-L330` Audit MainActivity.HeadingBridge/StepBridge/GeoBridge, sensor registration, permission result callbacks, onResume/onPause/onDestroy and WebView navigation origin. Scope native bridge access to trusted bundled game origin; external links open outside privileged WebView where appropriate. No unrestricted remote page access to local bridges.
 - [ ] `12-L332` Verify Android rotation vector / geomagnetic fallback and absolute browser heading across upright/flat/tilted phone and 0/90/180/270 display rotations. Reject degenerate/unreliable readings; distinguish magnetic heading and true-north approximation, never claim calibrated precision without measurement.
-- [ ] `12-L333` Implement source arbitration: prefer recent reliable native input; browser only if native unavailable/stale and authorized; manual remains available always. Do not let a delayed older packet override newer target or cause abrupt flip. Smooth shortest-angle wrap, stable recenter and offset.
 - [ ] `12-L334` Permission and sensor UX: heading permission request only when needed and supported; steps/activity permission explicitly requested on user toggle; GPS independently opted in. Denied/revoked/unavailable state visible, no repeated permission spam or blocked normal walking.
 - [ ] `12-L335` Step sensor: distinguish cumulative counter baseline from delta, reboot/reset, detector duplicates, stale events, bursts and lifecycle generation. Validate expected deltas, no camera catch-up after pause; preserve legitimate existing reward rules and fractional material carry.
-- [ ] `12-L336` Clarify whether explicitly enabled pedometer continues while walking mode exits (existing behavior) versus app background (foreground sampling policy); no unintended consent revocation or reward from disabled delayed callback. Fix Steps.update/grant policy with existing compatibility tests and document any behavior change.
-- [ ] `12-L337` Maintain onStep as validated movement event separate from reward grant. Camera steps consume bounded queue; manual/simulated movement never calls grant. No duplicate reward from multiple sensors, UI taps, reentry or emulator test hooks in production.
 - [ ] `12-L338` GPS fixes must remain separate from virtual position. Preserve SofiaGeo place/visit limits and existing ledger, stop/clear subscriptions on disable/permission revoke/background per agreed foreground policy, reject stale/inaccurate/out-of-range fixes where relevant. No automatic location upload or new background location permission.
 - [ ] `12-L339` Add native/browser test adapter and deterministic event fixtures; Android emulator rotation and geo/sensor simulation where supported. If real heading accuracy or step sensor unavailable in emulator, record hardware-only pending status, not fake physical sensor result.
 
 </details>
 
 <details>
-<summary>4D — Swept player collision, safe crossings and crowd clearance (P0) · 11 open</summary>
+<summary>4D — Swept player collision, safe crossings and crowd clearance (P0) · 8 open</summary>
 
-- [ ] `12-L371` Define collision contract from shared world and Phase 3 pose snapshots: world bounds, occupied/blocked plots including rival, building footprint, solid props, moving vehicle oriented rectangle, rail conflict and player disc/capsule. Separate decorative art from actual obstacles.
 - [ ] `12-L372` Extend endpoint checks to swept disc movement or adaptive conservative substeps. Compute earliest collision along displacement, including corner grazing, narrow passage, dt spikes and moving vehicle relative motion. Do not allow tunnelling or teleport through obstacles.
 - [ ] `12-L373` Use broad-phase spatial index and narrow-phase geometry; reuse Phase 3 canonical vehicle poses and class extents, eliminate legacy duplicate sources only after proving current graph traffic covers them. Bound work per tick and use snapshot consistency.
-- [ ] `12-L374` Define wall response (stop or tangential slide with bounded iterations). Slide only if safe along boundary; preserve intended movement and don't replay blocked steps. Avoid getting permanently stuck on corner due to tiny floating-point errors.
-- [ ] `12-L375` Pedestrian clearance: soft separation/steering or safe stop with bounded crowd interaction, no camera inside people, no pushing NPCs into lanes. Coordinate Phase 6 shared navigation instead of inventing new citizen behaviors. Use actual visual body envelope and action accessories where sensible.
 - [ ] `12-L376` Semantic surface classification: sidewalk, plaza, park path, crossing, carriageway, rail bed, blocked/private plot, curb and safe stop platform. Use existing StreetGeometry/RailGeometry with explicit provenance; never infer actual real-world pedestrian legality solely from decorative road art.
 - [ ] `12-L377` Crossing gate uses Phase 3 pedestrian intent, signals, vehicle arrival/clearance and active reservation. On approaching hazardous crossing, stop with clear reason and allow safe crossing when permitted. If already in crossing, allow safe completion/recovery without teleport. Manual player cannot force incompatible reservation; no real road safety advice implied.
 - [ ] `12-L378` Spawn search must evaluate full disc, safe surface, nearby dynamic traffic, connected route to intended target and camera clearance. Bounded deterministic search and score; if no safe anchor, stay overview with useful explanation.
@@ -569,31 +713,25 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>4E — Virtual pedestrian graph and wayfinding (P0) · 10 open</summary>
+<summary>4E — Virtual pedestrian graph and wayfinding (P0) · 6 open</summary>
 
-- [ ] `12-L426` Inspect existing Renderer.pedRoute, walkable/disc, nearPeds, doorOf, StreetGeometry.frontage/namedStreet and Phase 3 graph/crossing interfaces. Extract pure/shared walk graph or adapter where practical; avoid duplicating per-renderer routing or prematurely rewriting world simulation.
 - [ ] `12-L427` Create connected walkable path network from sidewalks, crossings, plazas, parks, existing safe building frontage and stop anchors. Stable node/link IDs and graph revision. Links have distance, surface/access policy, crossing ID, clearance, temporary closure and optional cost.
 - [ ] `12-L428` Connect arbitrary safe player point and target to nearby reachable graph nodes; reject disconnected target with reason and alternative. Do not fall back to straight path through occupied tile/building/road.
 - [ ] `12-L429` Bounded A* or equivalent with admissible distance heuristic, deterministic tie break and limited expansions/time budget. Cache by graph revision, start/goal and policy; cancel stale jobs on new target/exit. Use hierarchical extension seam for Phase 9 regions without implementing large-map streaming now.
-- [ ] `12-L430` Route output: ordered waypoints and semantic steps, remaining metres, approximate virtual walking time, next-turn/crossing instruction, current segment and reason for pause. No automatic external navigation or real GPS requirement.
 - [ ] `12-L431` Advance route by projected progress with tolerance and hysteresis; recompute when player deliberately deviates or network changes. Avoid replan every frame, oscillating route or arrow pointing through walls. At blocked crossing show "wait" rather than demand unsafe move.
-- [ ] `12-L432` Optional route overlay/minimap uses same graph; arrow points along next reachable segment, not straight at destination if obstacle. Use accessible text/icons and EN/BG street/landmark names; clear route action and destination selection from overview/map or inspect panel.
 - [ ] `12-L433` Destination types: own completed building, landmark, public stop, park/square, street point or safe map marker. Map/POI positions stable, target anchor matches actual facade orientation and safe approach; revalidate after building move/demolish/closure.
-- [ ] `12-L434` Keep route guidance optional; user can explore freely, decline route, reverse direction or return to overview. Do not implement forced auto-walking by default; optional accessibility guided mode requires same collision and crossing gates.
 - [ ] `12-L435` Add deterministic fixtures: start/goal same segment, corner route, crossing, blocked door, moved target, unreachable target, loop, alternate path, graph revision, repeated cancellation and route progress. Compare path length to actual graph distance in metres.
 
 </details>
 
 <details>
-<summary>4F — Street identity, POIs and contextual interaction (P1) · 10 open</summary>
+<summary>4F — Street identity, POIs and contextual interaction (P1) · 8 open</summary>
 
 - [ ] `12-L481` Centralize street label selection near player using StreetGeometry.namedStreet and frontage/segment proximity with hysteresis so junction labels do not flicker. Distinguish unknown street, square/park and intersection.
 - [ ] `12-L482` Audit street sign mesh/decal height, Cyrillic glyph coverage, text contrast, orientation, occlusion, physical placement and first-person legibility. Use actual signSites/asset geometry and reviewed source names. Preserve existing labels in board/overview.
 - [ ] `12-L483` Introduce small POI registry/view adapter keyed by existing building ID, landmark/place ID or stop ID. Expose kind, localized display name, safe approach anchor, visible/accessible status and supported interaction; not a new city database.
 - [ ] `12-L484` Improve entrance anchors shared by visual frontage, citizen queue, player approach and future interior templates. Cache by building ID, variant, orientation and graph/occupancy revision, not coordinates alone. Preserve saved plots and do not route into forbidden building interior.
 - [ ] `12-L485` First-person targeting uses ray/pick test or screen-space proximity with line-of-sight and distance validation; identify actual target (not a hidden building behind wall). Clear highlight on move/exit, no expensive per-frame full-world picking.
-- [ ] `12-L486` Context action: inspect building/landmark/stop, view existing game detail, set route or clear route. Stop shows Phase 3 source-aware simulated/live ETA and direction, unknown when data unavailable. No claim of actual shop opening hours or real fare.
-- [ ] `12-L487` Optional photo mode captures game canvas locally with HUD toggle and clear user action, no real camera permission or upload. Preserve existing photo/geo reward semantics; inspecting or photographing virtual landmark cannot duplicate actual GPS visit.
 - [ ] `12-L488` Add compact discoverable points and tutorial: walk to selected bakery, inspect facade, route to stop or landmark, return overview. No mandatory navigation or permanent overlay; user may dismiss tutorial.
 - [ ] `12-L489` Define future interaction interface with safe entry anchor for #8, but no full interiors, shop purchases or player boarding in Phase 4.
 - [ ] `12-L490` Visual checks at eye level: all three bakery variants, representative homes, 24 landmarks sample, readable sign, parked/moving car, bus/trolley/tram, park furniture, snow/rain/night. Use Blender for actual needed anchor/mesh fixes, not speculative art replacement.
@@ -601,11 +739,9 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>4G — Audio, accessibility and performance (P1) · 8 open</summary>
+<summary>4G — Audio, accessibility and performance (P1) · 6 open</summary>
 
-- [ ] `12-L493` Inspect existing audio.js/music.js and mute/settings. Add bounded local ambience layers (footsteps by surface, nearby traffic, tram/bus, birds, wind/rain) using original or properly licensed assets; use Web Audio spatial pan/attenuation or simple supported fallback.
 - [ ] `12-L494` Footsteps follow accepted distance/stride and selected surface, stop when blocked/suspended; no duplicate looping sounds, no audio on hidden app, no autoplay before permitted gesture. Crossfade ambience smoothly and preserve independent music/SFX mute.
-- [ ] `12-L495` Add accessibility controls: large touch targets (initial aim at least 48 dp where feasible), high-contrast and text labels, reduced-motion/head-bob off, sensitivity, optional left-handed controls, manual mode without physical steps/compass. Accessible interaction announcements throttled; do not update aria-live every frame.
 - [ ] `12-L496` UI localizations and Cyrillic font correctness; meaningful status labels for sensor unavailable/stale/disabled, blocked path, route unavailable, virtual vs GPS and mode exit. Verify portrait/landscape safe areas and no control overlap at smallest supported viewport.
 - [ ] `12-L497` Culling/LOD audit uses camera eye and actual view direction in walking mode, not stale overview cam.dist or target. Keep appropriate near detail and readable signs; avoid visible actors popping or missing behind turns. Preserve Phase 2 imported budgets, GPU skinning/fallback and shared asset registry.
 - [ ] `12-L498` Maintain only active renderer; bounded render target, actor buffer and navigation caches; discard route/interaction scratch data on exit; handle context loss and memory pressure. No additional unbounded texture/mesh atlas for minimap/HUD.
@@ -641,47 +777,125 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 
 </details>
 
+#### Checked items for #12
+
+<details>
+<summary>Scale, horizon and time-based movement · 1 checked</summary>
+
+- [x] `12-L133` Use time-based smoothing rather than fixed per-frame factors; define dt bounds and motion behavior for interrupted frames. Test 30/60/120 Hz equivalent input, not hardware performance claims.
+
+</details>
+
+<details>
+<summary>Current implementation progress (phase3/living-traffic) · 7 checked</summary>
+
+- [x] `12-L252` Add an EN/BG reduced-motion walking control, defaulting to the system preference and persisting separately from the gameplay save.
+- [x] `12-L253` Detect stale compass input, return to manual heading, and reject nonfinite or regressing sensor timestamps.
+- [x] `12-L254` Allow walking across empty rival-owned land while blocking the actual rival building footprint; add focused collision and economy-preservation coverage.
+- [x] `12-L255` Render rival buildings in the shared WebGL city with footprint-aware chunk/cache invalidation; verify removal and restoration in the browser visual suite.
+- [x] `12-L256` Verify reduced-motion controls in the full browser game at English/Bulgarian portrait and landscape sizes, including manual movement and persistence across reload.
+- [x] `12-L257` Install a signed local QA APK over the existing Android API 34 emulator app and inspect the WebGL overview and first-person controls; exercise manual movement and the reduced-motion toggle.
+- [x] `12-L258` Run focused walking regressions and the full local quality-workflow contract block, including reduced-motion and rival-territory tests.
+
+</details>
+
+<details>
+<summary>4A — Baseline and mode/session lifecycle (P0) · 2 checked</summary>
+
+- [x] `12-L269` Add session generation/token for async permission callbacks, route jobs and native sensor packets; stale callbacks from previous sessions cannot re-open walking, move camera or change rewards.
+- [x] `12-L270` Define Android back order: close current interaction/modal, clear route if appropriate, exit walking, restore overview, existing app back behavior. No trapped mode or accidental building demolition.
+
+</details>
+
+<details>
+<summary>4B — Input, touch ergonomics and camera comfort (P0) · 5 checked</summary>
+
+- [x] `12-L296` Implement independent movement and look channels with a single input router. Support existing forward/back buttons; optional compact analog movement pad and drag-to-look zone, keyboard WASD/arrows, optional mouse/controller if available. Preserve default simple controls.
+- [x] `12-L298` Resolve manual input versus step queue policy: manual takes priority, stale pending movement discarded, validated real-step rewards still accounted once independent of camera. No step backlog teleport or artificial rewards from analog/keyboard.
+- [x] `12-L299` Use acceleration/deceleration curves and bounded per-update displacement; comfortable turn/pitch interpolation, stable horizon, optional left/right strafe if validated against collision. No uncontrolled camera drift when fingers released.
+- [x] `12-L301` Head bob based on actual travelled distance, not time when blocked; fade to neutral at stop, avoid exaggerated vertical motion or roll. Footstep audio matches actual movement.
+- [x] `12-L302` Prevent screen scrolling, unwanted selection, pinch or double-tap side effects in walk mode, while allowing normal interaction panel scroll. Respect system safe areas, cutouts, navigation bars and short landscape heights.
+
+</details>
+
+<details>
+<summary>4C — Native heading, step and permission reliability (P0) · 4 checked</summary>
+
+- [x] `12-L331` Define versioned local heading packet with angle, source, monotonic timestamp, accuracy/status, display rotation and active session generation (or equivalent validated metadata). Native and browser adapters convert to common north/east convention.
+- [x] `12-L333` Implement source arbitration: prefer recent reliable native input; browser only if native unavailable/stale and authorized; manual remains available always. Do not let a delayed older packet override newer target or cause abrupt flip. Smooth shortest-angle wrap, stable recenter and offset.
+- [x] `12-L336` Clarify whether explicitly enabled pedometer continues while walking mode exits (existing behavior) versus app background (foreground sampling policy); no unintended consent revocation or reward from disabled delayed callback. Fix Steps.update/grant policy with existing compatibility tests and document any behavior change.
+- [x] `12-L337` Maintain onStep as validated movement event separate from reward grant. Camera steps consume bounded queue; manual/simulated movement never calls grant. No duplicate reward from multiple sensors, UI taps, reentry or emulator test hooks in production.
+
+</details>
+
+<details>
+<summary>4D — Swept player collision, safe crossings and crowd clearance (P0) · 3 checked</summary>
+
+- [x] `12-L371` Define collision contract from shared world and Phase 3 pose snapshots: world bounds, occupied/blocked plots including rival, building footprint, solid props, moving vehicle oriented rectangle, rail conflict and player disc/capsule. Separate decorative art from actual obstacles.
+- [x] `12-L374` Define wall response (stop or tangential slide with bounded iterations). Slide only if safe along boundary; preserve intended movement and don't replay blocked steps. Avoid getting permanently stuck on corner due to tiny floating-point errors.
+- [x] `12-L375` Pedestrian clearance: soft separation/steering or safe stop with bounded crowd interaction, no camera inside people, no pushing NPCs into lanes. Coordinate Phase 6 shared navigation instead of inventing new citizen behaviors. Use actual visual body envelope and action accessories where sensible.
+
+</details>
+
+<details>
+<summary>4E — Virtual pedestrian graph and wayfinding (P0) · 4 checked</summary>
+
+- [x] `12-L426` Inspect existing Renderer.pedRoute, walkable/disc, nearPeds, doorOf, StreetGeometry.frontage/namedStreet and Phase 3 graph/crossing interfaces. Extract pure/shared walk graph or adapter where practical; avoid duplicating per-renderer routing or prematurely rewriting world simulation.
+- [x] `12-L430` Route output: ordered waypoints and semantic steps, remaining metres, approximate virtual walking time, next-turn/crossing instruction, current segment and reason for pause. No automatic external navigation or real GPS requirement.
+- [x] `12-L432` Optional route overlay/minimap uses same graph; arrow points along next reachable segment, not straight at destination if obstacle. Use accessible text/icons and EN/BG street/landmark names; clear route action and destination selection from overview/map or inspect panel.
+- [x] `12-L434` Keep route guidance optional; user can explore freely, decline route, reverse direction or return to overview. Do not implement forced auto-walking by default; optional accessibility guided mode requires same collision and crossing gates.
+
+</details>
+
+<details>
+<summary>4F — Street identity, POIs and contextual interaction (P1) · 2 checked</summary>
+
+- [x] `12-L486` Context action: inspect building/landmark/stop, view existing game detail, set route or clear route. Stop shows Phase 3 source-aware simulated/live ETA and direction, unknown when data unavailable. No claim of actual shop opening hours or real fare.
+- [x] `12-L487` Optional photo mode captures game canvas locally with HUD toggle and clear user action, no real camera permission or upload. Preserve existing photo/geo reward semantics; inspecting or photographing virtual landmark cannot duplicate actual GPS visit.
+
+</details>
+
+<details>
+<summary>4G — Audio, accessibility and performance (P1) · 2 checked</summary>
+
+- [x] `12-L493` Inspect existing audio.js/music.js and mute/settings. Add bounded local ambience layers (footsteps by surface, nearby traffic, tram/bus, birds, wind/rain) using original or properly licensed assets; use Web Audio spatial pan/attenuation or simple supported fallback.
+- [x] `12-L495` Add accessibility controls: large touch targets (initial aim at least 48 dp where feasible), high-contrast and text labels, reduced-motion/head-bob off, sensitivity, optional left-handed controls, manual mode without physical steps/compass. Accessible interaction announcements throttled; do not update aria-live every frame.
+
+</details>
+
 <a id="issue13"></a>
 
 ### Phase 5 · #13 · Sofia Atmosphere Engine
 
-[Live issue 13](https://github.com/joelmandell/SofiaNights/issues/13) · Last issue update 2026-12-10 15:11:51 UTC · 105 unchecked at snapshot.
+[Live issue 13](https://github.com/joelmandell/SofiaNights/issues/13) · Last issue update 2026-12-26 22:00:28 UTC · 27 checked · 78 open · 27 newly checked.
+
+#### Remaining work for #13
 
 <details>
-<summary>5A — Unified environment state and deterministic weather (P0) · 9 open</summary>
+<summary>5A — Unified environment state and deterministic weather (P0) · 6 open</summary>
 
 - [ ] `13-L201` Fetch current main/branches; verify Phase 3/4 release evidence, existing CI and active agent work. Record exact SHA, version, tests and baseline screenshot/motion samples in docs/phase-5-results.md and living-sofia-progress.md.
 - [ ] `13-L202` Re-run prior contracts, actor inventory and game/visual tests; reproduce audit hypotheses. Record same-camera baseline under clear/rain/snow/night, low and high tier.
 - [ ] `13-L203` Define EnvironmentFrame units, finite bounded fields, revision, source status, serialization/defaults and invalid-data policy. Distinguish graphics preferences from simulation state.
 - [ ] `13-L204` Separate game clock, visual phase and external UTC. Preserve Game.t, endTurn, taxes, production and saved plots. Add compatible defaults and migration/rollback tests.
-- [ ] `13-L205` Advance shared environment once in existing main loop; never in paintFrame, drawSky or view switch. Freeze or bound catch-up on suspend; external timestamps still expire.
-- [ ] `13-L206` Introduce seeded weather schedule with isolated PRNG; persist seed/schedule/accumulation for deterministic reload. Do not alter unrelated random outcomes.
 - [ ] `13-L207` Continuous cloud/fog/precipitation/wind/temperature/light targets; dt-invariant exponential interpolation or bounded change rate. Prevent abrupt sky, snow or wetness pops; avoid two uncontrolled transition particle pools.
-- [ ] `13-L208` Offline seasonal weather weights and explicit presets for clear/cloud/fog/rain/snow/storm. Cold does not imply new snow; season is not a forecast.
 - [ ] `13-L209` Test equivalent elapsed time at 30/60/120 Hz, midnight rollover, pause/resume, rapid condition toggles, save/reload and semantic parity across views.
 
 </details>
 
 <details>
-<summary>5B — Optional live weather, source provenance and lifecycle (P0) · 9 open</summary>
+<summary>5B — Optional live weather, source provenance and lifecycle (P0) · 3 open</summary>
 
 - [ ] `13-L213` Reuse Open-Meteo URL and fixed Sofia coordinates already in weather.js; verify actual provider schema, licensing/attribution, units and optional fields. No player GPS request or new location collection.
-- [ ] `13-L214` Separate source observation timestamp, received timestamp, timezone/offset and request generation. Explicit units (°C, wind m/s normalized from verified provider unit; do not assume speed unit), weather code, direction/intensity only when present and validated.
-- [ ] `13-L215` Validate JSON structure, finite ranges, enums, known weather codes, timestamps and cache schema; unknown condition remains unknown, not falsely "clear". Bound payload length and retain credible prior data on invalid response.
-- [ ] `13-L216` Settings: simulated, optional follow Sofia conditions, optional sandbox preview. Handle previous defaults compatibly. Observed is_day never silently changes Game.t or grants rewards.
-- [ ] `13-L217` Keep existing 3-hour refresh baseline unless measured need; single in-flight request, explicit timeout/abort for fetch/native, bounded backoff and generation invalidation. Stop polling while disabled/backgrounded, release busy on timeout, ignore late callbacks.
-- [ ] `13-L218` Stale cache may show clearly labeled last known temperature/age, but must not drive weather or snow indefinitely. Blend toward offline target and back on credible reconnection.
 - [ ] `13-L219` Protect native bridge trusted game origin and HTTPS host allowlist, callback ID and lifecycle. No arbitrary URL fetch, precise user location logs or new background permission.
-- [ ] `13-L220` Weather panel shows observed/received time when known, source, stale/unknown, refresh result, mode, temperature/wind units and simulation caveat; EN/BG, accessible, no unsupported forecast.
 - [ ] `13-L221` Fixtures for malformed JSON, unknown code, missing/old/future timestamp, invalid units, NaN/infinity in direct object injection, timeout, duplicate/late callback, denial, disabled mode, clock rollback and offline startup. Real endpoint smoke optional, not required for offline CI.
 
 </details>
 
 <details>
-<summary>5C — Shared sky, solar cycle, fog and color management (P0/P1) · 8 open</summary>
+<summary>5C — Shared sky, solar cycle, fog and color management (P0/P1) · 7 open</summary>
 
 - [ ] `13-L264` Pure shared day/night curve for directional light, sky/ground ambient, horizon, cloud cover, visibility and night factor. Preserve Game.dayTime/nightFactor meaning; continuous cyclic midnight endpoints.
-- [ ] `13-L265` Art-directed solar arc initial default; optional documented astronomical approximation with Sofia latitude/date/timezone only if useful. Do not claim physical solar accuracy from stylized values.
 - [ ] `13-L266` Audit SKY_FRAG gradient, camera basis, sun/moon/stars/cloud motion, world orientation and horizon. Stable sky during turning, orbit and aspect ratio changes; no seam or sudden rotation.
 - [ ] `13-L267` Cloud/fog/rain/snow/storm continuously alter palette, ambient and visibility. Fog via bounded distance attenuation (e.g. exp(-density*distance)); document coordinate units. Nearby crossing/signs stay readable.
 - [ ] `13-L268` Same semantic palette in 2D skyColors/drawSky/night tint and WebGL; not pixel-identical, but no contradictory conditions at same state.
@@ -710,13 +924,10 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>5E — Material semantics, rainfall, wet surfaces and snow (P0/P1) · 9 open</summary>
+<summary>5E — Material semantics, rainfall, wet surfaces and snow (P0/P1) · 6 open</summary>
 
 - [ ] `13-L355` Add compact optional material semantics compatible with existing narrow GLB/interleaved mesh formats: masonry, glass, asphalt, pavement, roof, soil, foliage, metal, skin, cloth, emissive/sign, snow-shedding. Prefer small masks/descriptors to PBR rewrite; preserve legacy RGB/_EMISSIVE and all assets.
-- [ ] `13-L356` Shared normalized precipitation, wetness and snow cover with bounded accumulation, drain and melt. Use simulation dt, persist meaningful accumulated state, cap pause/reload catch-up.
 - [ ] `13-L357` Liquid precipitation and melt increase wetness; drain/evaporation reduce it. Snow requires actual snowfall and suitable temperature, not merely cold reading. No stale-feed accumulation; all values finite and bounded.
-- [ ] `13-L358` Surface response by class: wet asphalt darkens with restrained specular, stone/brick may darken, glass/metal retain appropriate highlights, soil/foliage/cloth natural. No generic wet sheen across entire HUD.
-- [ ] `13-L359` Optional bounded puddles on validated road/paved/low areas, deterministic placement, approximation of sky reflection and ripple. No full reflection pass or hydrodynamics in first release.
 - [ ] `13-L360` Snow on roofs, ground, appropriate branches/furniture via eligibility, exposure, normal and shelter. Keep windows/signs visible, no floating snow over sloped roofs or indiscriminate white people/cars.
 - [ ] `13-L361` Shared 2D/3D surface masks and quantized coverage; bounded sprite/mesh cache. Avoid full chunk rebuild each frame when wetness changes; uniforms/quantized overlays instead.
 - [ ] `13-L362` Test cold clear, rain→dry drainage, snow→mild thaw, mixed precipitation, freeze-thaw policy and view switching. No unrequested economy penalty.
@@ -725,31 +936,21 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>5F — Particle systems, wind, storm safety and ambience (P1) · 9 open</summary>
+<summary>5F — Particle systems, wind, storm safety and ambience (P1) · 4 open</summary>
 
-- [ ] `13-L402` Shared wind vector/intensity, precipitation density, transition progress and seeded event timeline. Convert verified provider speed/direction once; document "from" vs "toward" and coordinate signs.
-- [ ] `13-L403` Stable world-space hashed cells or bounded camera-local pool that re-centers without a visible wall of precipitation. Use actual walking eye origin rather than overview target.
-- [ ] `13-L404` Instanced rain/snow or compact billboards with controlled size, fall speed, wind drift, depth test and near-camera fade. If instancing unavailable, bounded small fallback or disable decorative effects while surface state remains correct.
 - [ ] `13-L405` Cap by tier/intensity, not world size. Reuse typed buffers/pool slots; avoid excessive overdraw and per-frame array churn. No particle swarm or screen-filling glare.
 - [ ] `13-L406` Optional bounded splash/ripple/leaf/drift effects where visible and measured. Approximate shelter/roof/ground clipping only where meaningful; no collision for every drop.
-- [ ] `13-L407` Storm flashes scheduled by seeded time/event policy rather than random probability per painted frame. Separate event occurrence from rendering; quality changes cannot change game state.
-- [ ] `13-L408` Restrained lightning by default; reduced flashes / disable lightning option; no rapid strobe patterns. Prefer subtle sky brightening and distant thunder. Respect Phase 4 reduced-motion settings; test reduced mode suppresses full-screen flashes.
 - [ ] `13-L409` Weather ambience (rain, wind, distant thunder, snow hush) using original/licensed audio. Existing audio.js/music.js interfaces, bounded loops, gain crossfade, mute, pause/resume and gesture activation. No duplicate AudioContext/loop on mode switch.
 - [ ] `13-L410` Test deterministic effect schedule at variable dt, weather swaps, camera jumps, resize, hidden/resume, low tier, mute and offline; inspect emulator motion clips.
 
 </details>
 
 <details>
-<summary>5G — Seasonal vegetation, parks and recognizable streets (P1) · 8 open</summary>
+<summary>5G — Seasonal vegetation, parks and recognizable streets (P1) · 3 open</summary>
 
-- [ ] `13-L414` Preserve 18 vegetation and 42 furniture recipes with stable IDs/seed. Classify deciduous linden/chestnut, evergreen pine/fir and shrub groups with appropriate seasonal behavior; no random species swaps.
-- [ ] `13-L415` Spring budding/blossom where appropriate, summer canopy, autumn palette and sparse winter branches, evergreen needles and snow dusting. Blender for needed reusable branch/leaf/flower assets; don't regenerate all recipes.
-- [ ] `13-L416` Deterministic seasonal interpolation/quantization and stable per-tree variation. Wind sway subtle and bounded; no whole-tree sliding, footprint or collision drift.
 - [ ] `13-L417` Shared appearance descriptors and cache keys across board/WebGL/preview, day/night/snow masks. Key by species/variant/season bucket/LOD, not continuously changing time.
 - [ ] `13-L418` Review gardens/squares/flower beds, benches/planters/bin/bollard/shelter/fountain; preserve path/road/rail clearance and visible signage. Optional stylized seasonal water appearance, no claim of actual seasonal operation.
-- [ ] `13-L419` Foliage LOD preserves recognizable silhouette near/far; no sudden unrelated model during season transition. Bound geometry/cache.
 - [ ] `13-L420` Actual Blender review of changed assets and same-tree overview/walking shots across four seasons. Keep Sofia style, not photorealistic scope expansion.
-- [ ] `13-L421` Tests for stable recipe IDs, reachable variants, finite normals, bounds, seasonal determinism, evergreen preservation and view parity; retain Phase 2 inventory/provenance.
 
 </details>
 
@@ -767,22 +968,20 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>6A — Capability probing and resource ownership (P0) · 7 open</summary>
+<summary>6A — Capability probing and resource ownership (P0) · 6 open</summary>
 
 - [ ] `13-L458` Explicit capability snapshot: WebGL1, precision, MAX_TEXTURE_SIZE/renderbuffer/viewport bounds, vertex attrib/uniform limits, depth texture, instancing, optional timer query, FBO completeness and context state. Reuse Sofia3D.diag and probe. Extension presence does not guarantee sampled depth works.
 - [ ] `13-L459` Separate unsupported/failed feature fallback from adaptive performance quality. Requested/effective tier and reason; High never forces unsupported feature. Keep board available.
 - [ ] `13-L460` Compile optional shaders once per context/config; failure must not disable base city. Preserve existing overview-only pixel-spread probe guard (close wall/sky/vehicle is legitimate).
 - [ ] `13-L461` Per-pass resource ownership and release on disable/resize/context loss. Track shadow depth renderbuffer and color, scene depth/texture, AO/bloom ping-pong, bump maps, particle/contact buffers. No lost handles on partial allocation.
 - [ ] `13-L462` Allocate enabled targets only; reuse same-size resources. Atomic replacement or safe direct path, clean partial failures. No deleted/incomplete sampling or read/write feedback.
-- [ ] `13-L463` CSS canvas dimensions separate from render resolution/DPR. HUD native CSS; correct aspect, projection and picking despite adaptive scale.
 - [ ] `13-L464` Context loss suspends render, invalidates GL handles, reconstructs under new generation, retains world/pose or safe board fallback. Test WEBGL_lose_context if supported, repeated view exit/entry and resize.
 
 </details>
 
 <details>
-<summary>6B — Proposed quality tiers (measure and adjust) · 5 open</summary>
+<summary>6B — Proposed quality tiers (measure and adjust) · 4 open</summary>
 
-- [ ] `13-L482` User mode low/auto/high plus accessibility constraints. Auto observes bounded sample windows of frame intervals and JS submission; optional GPU timer queries with disjoint validation. CPU submission is not GPU execution time.
 - [ ] `13-L483` Downshift on sustained misses (candidate p95 >40ms for multiple windows), upgrade only after sustained headroom (candidate p95 <25ms for longer window), 5–15s cooldown and minimum samples. Ignore startup, hidden, deliberate pauses and resize spikes.
 - [ ] `13-L484` Prefer cheap reversible reductions (particles/local lights/relief/AO), then internal scale or shadow resolution. No per-frame framebuffer reallocation.
 - [ ] `13-L485` Preserve user maximum and capability mask, track reason codes, reset safely on session/viewport change without thrashing. Explicit settings respected.
@@ -800,10 +999,9 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>8. QA matrix — contracts and actual scene evidence · 4 open</summary>
+<summary>8. QA matrix — contracts and actual scene evidence · 3 open</summary>
 
 - [ ] `13-L641` Add focused tools/test-environment-state.js, test-weather-adapter.js, test-lighting.js, test-surface-state.js, test-graphics-quality.js, test-render-resources.js or equivalent cohesive suites. Extend existing test-environment.js, test-game.py, test-visual.py, test-save.js, test-traffic.js, test-walk.js and inventory.
-- [ ] `13-L642` Use fake clock and seeded RNG, explicit provider fixtures and invalid payload tests. Optional real network smoke separate; never require Internet for deterministic quality job.
 - [ ] `13-L643` Compile actual shader variants and force capabilities in test-only harness, not string checks alone. Assert direct path and missing-depth behavior on actual canvas, no errors and disabled passes. No unrestricted production test hooks.
 - [ ] `13-L644` Register tests in both quality.yml and apk-release.yml including path triggers for new tools/modules. Keep all earlier gates; no weakened assertions or unapproved golden replacement.
 
@@ -822,10 +1020,9 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>10. Definition of done — initial Phase 5 release · 9 open</summary>
+<summary>10. Definition of done — initial Phase 5 release · 8 open</summary>
 
 - [ ] `13-L750` One deterministic weather/time/surface snapshot consumed by board, WebGL, UI, audio and bounded simulation policy; no view-dependent state or altered economy clock.
-- [ ] `13-L751` Optional Sofia observation validated, source/age labeled, timeout/cancel/backoff handled, stale/offline transition safe; no location collection or required network.
 - [ ] `13-L752` Coherent dawn/day/dusk/night, rain/fog/snow and seasons; appropriate wetness/drain and snow/melt, material/sign readability.
 - [ ] `13-L753` Street-level lighting and actor grounding improved where needed; stable shadows, no severe artifacts, old assets compatible, low/direct/2D fallback works.
 - [ ] `13-L754` Bounded wind/precipitation, reduced flashes/motion, ambience/mute and EN/BG settings. Preserve Phase 3 crossing safety and Phase 4 controls.
@@ -836,18 +1033,108 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 
 </details>
 
+#### Checked items for #13
+
+<details>
+<summary>5A — Unified environment state and deterministic weather (P0) · 3 checked</summary>
+
+- [x] `13-L205` Advance shared environment once in existing main loop; never in paintFrame, drawSky or view switch. Freeze or bound catch-up on suspend; external timestamps still expire.
+- [x] `13-L206` Introduce seeded weather schedule with isolated PRNG; persist seed/schedule/accumulation for deterministic reload. Do not alter unrelated random outcomes.
+- [x] `13-L208` Offline seasonal weather weights and explicit presets for clear/cloud/fog/rain/snow/storm. Cold does not imply new snow; season is not a forecast.
+
+</details>
+
+<details>
+<summary>5B — Optional live weather, source provenance and lifecycle (P0) · 6 checked</summary>
+
+- [x] `13-L214` Separate source observation timestamp, received timestamp, timezone/offset and request generation. Explicit units (°C, wind m/s normalized from verified provider unit; do not assume speed unit), weather code, direction/intensity only when present and validated.
+- [x] `13-L215` Validate JSON structure, finite ranges, enums, known weather codes, timestamps and cache schema; unknown condition remains unknown, not falsely "clear". Bound payload length and retain credible prior data on invalid response.
+- [x] `13-L216` Settings: simulated, optional follow Sofia conditions, optional sandbox preview. Handle previous defaults compatibly. Observed is_day never silently changes Game.t or grants rewards.
+- [x] `13-L217` Keep existing 3-hour refresh baseline unless measured need; single in-flight request, explicit timeout/abort for fetch/native, bounded backoff and generation invalidation. Stop polling while disabled/backgrounded, release busy on timeout, ignore late callbacks.
+- [x] `13-L218` Stale cache may show clearly labeled last known temperature/age, but must not drive weather or snow indefinitely. Blend toward offline target and back on credible reconnection.
+- [x] `13-L220` Weather panel shows observed/received time when known, source, stale/unknown, refresh result, mode, temperature/wind units and simulation caveat; EN/BG, accessible, no unsupported forecast.
+
+</details>
+
+<details>
+<summary>5C — Shared sky, solar cycle, fog and color management (P0/P1) · 1 checked</summary>
+
+- [x] `13-L265` Art-directed solar arc initial default; optional documented astronomical approximation with Sofia latitude/date/timezone only if useful. Do not claim physical solar accuracy from stylized values.
+
+</details>
+
+<details>
+<summary>5E — Material semantics, rainfall, wet surfaces and snow (P0/P1) · 3 checked</summary>
+
+- [x] `13-L356` Shared normalized precipitation, wetness and snow cover with bounded accumulation, drain and melt. Use simulation dt, persist meaningful accumulated state, cap pause/reload catch-up.
+- [x] `13-L358` Surface response by class: wet asphalt darkens with restrained specular, stone/brick may darken, glass/metal retain appropriate highlights, soil/foliage/cloth natural. No generic wet sheen across entire HUD.
+- [x] `13-L359` Optional bounded puddles on validated road/paved/low areas, deterministic placement, approximation of sky reflection and ripple. No full reflection pass or hydrodynamics in first release.
+
+</details>
+
+<details>
+<summary>5F — Particle systems, wind, storm safety and ambience (P1) · 5 checked</summary>
+
+- [x] `13-L402` Shared wind vector/intensity, precipitation density, transition progress and seeded event timeline. Convert verified provider speed/direction once; document "from" vs "toward" and coordinate signs.
+- [x] `13-L403` Stable world-space hashed cells or bounded camera-local pool that re-centers without a visible wall of precipitation. Use actual walking eye origin rather than overview target.
+- [x] `13-L404` Instanced rain/snow or compact billboards with controlled size, fall speed, wind drift, depth test and near-camera fade. If instancing unavailable, bounded small fallback or disable decorative effects while surface state remains correct.
+- [x] `13-L407` Storm flashes scheduled by seeded time/event policy rather than random probability per painted frame. Separate event occurrence from rendering; quality changes cannot change game state.
+- [x] `13-L408` Restrained lightning by default; reduced flashes / disable lightning option; no rapid strobe patterns. Prefer subtle sky brightening and distant thunder. Respect Phase 4 reduced-motion settings; test reduced mode suppresses full-screen flashes.
+
+</details>
+
+<details>
+<summary>5G — Seasonal vegetation, parks and recognizable streets (P1) · 5 checked</summary>
+
+- [x] `13-L414` Preserve 18 vegetation and 42 furniture recipes with stable IDs/seed. Classify deciduous linden/chestnut, evergreen pine/fir and shrub groups with appropriate seasonal behavior; no random species swaps.
+- [x] `13-L415` Spring budding/blossom where appropriate, summer canopy, autumn palette and sparse winter branches, evergreen needles and snow dusting. Blender for needed reusable branch/leaf/flower assets; don't regenerate all recipes.
+- [x] `13-L416` Deterministic seasonal interpolation/quantization and stable per-tree variation. Wind sway subtle and bounded; no whole-tree sliding, footprint or collision drift.
+- [x] `13-L419` Foliage LOD preserves recognizable silhouette near/far; no sudden unrelated model during season transition. Bound geometry/cache.
+- [x] `13-L421` Tests for stable recipe IDs, reachable variants, finite normals, bounds, seasonal determinism, evergreen preservation and view parity; retain Phase 2 inventory/provenance.
+
+</details>
+
+<details>
+<summary>6A — Capability probing and resource ownership (P0) · 1 checked</summary>
+
+- [x] `13-L463` CSS canvas dimensions separate from render resolution/DPR. HUD native CSS; correct aspect, projection and picking despite adaptive scale.
+
+</details>
+
+<details>
+<summary>6B — Proposed quality tiers (measure and adjust) · 1 checked</summary>
+
+- [x] `13-L482` User mode low/auto/high plus accessibility constraints. Auto observes bounded sample windows of frame intervals and JS submission; optional GPU timer queries with disjoint validation. CPU submission is not GPU execution time.
+
+</details>
+
+<details>
+<summary>8. QA matrix — contracts and actual scene evidence · 1 checked</summary>
+
+- [x] `13-L642` Use fake clock and seeded RNG, explicit provider fixtures and invalid payload tests. Optional real network smoke separate; never require Internet for deterministic quality job.
+
+</details>
+
+<details>
+<summary>10. Definition of done — initial Phase 5 release · 1 checked</summary>
+
+- [x] `13-L751` Optional Sofia observation validated, source/age labeled, timeout/cancel/backoff handled, stale/offline transition safe; no location collection or required network.
+
+</details>
+
 <a id="issue14"></a>
 
 ### Phase 6 · #14 · The Citizens of Sofia
 
-[Live issue 14](https://github.com/joelmandell/SofiaNights/issues/14) · Last issue update 2026-12-10 15:11:55 UTC · 119 unchecked at snapshot.
+[Live issue 14](https://github.com/joelmandell/SofiaNights/issues/14) · Last issue update 2026-12-26 22:00:32 UTC · 30 checked · 89 open · 30 newly checked.
+
+#### Remaining work for #14
 
 <details>
-<summary>6A — Deterministic simulation ownership (P0) · 9 open</summary>
+<summary>6A — Deterministic simulation ownership (P0) · 8 open</summary>
 
 - [ ] `14-L252` Fetch latest main/branches; verify Phase 3–5 releases/CI and active CLI work. Record exact SHA, versions, tests and baseline captures in docs/phase-6-results.md and living-sofia-progress.md.
 - [ ] `14-L253` Run prior contracts, inventory and game/visual tests; baseline starter/dense citizen count, trip/queue behavior, p50/p95 update and memory; reproduce audit hypotheses.
-- [ ] `14-L254` Define shared update order with traffic, environment, walk graph and Game. Exactly one citizen tick per logical update. No extra frame loop or renderer-owned economy.
 - [ ] `14-L255` Fixed/bounded locomotion substeps (candidate <=50 ms aligned with Phase 3), separate schedule events and presentation interpolation. Explicit maximum catch-up, suspend/resume and background policy.
 - [ ] `14-L256` Isolated seeded PRNG/keyed hash for creation, schedule, destination and appearance. Stable tie-break by ID for conflicts. No uncontrolled Math.random in authoritative core.
 - [ ] `14-L257` Unique citizen/household/activity/journey/reservation IDs; no array-index identity, object reference persistence or recycled transaction IDs.
@@ -858,45 +1145,38 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>6B — Population, homes, jobs/study and destinations (P0) · 10 open</summary>
+<summary>6B — Population, homes, jobs/study and destinations (P0) · 8 open</summary>
 
 - [ ] `14-L264` Specify Game.pop vs represented residents; integer roster slots up to bounded cap plus aggregate remainder/weight if needed. Visitors separate with explicit arrival/departure.
 - [ ] `14-L265` Reconcile only on Game changes (turn, capacity/load), not visibility. Deterministic allocation/retirement; never silently delete onboard passenger or active reservation.
 - [ ] `14-L266` Household grouping and stable completed home building reference. Derive resident allocations from existing BUILDINGS metadata and level/perk capacity; explicit unassigned state when unavailable.
-- [ ] `14-L267` BuildingActivityProfile descriptors for home, work, study, food/service, culture, park/leisure, landmark and stop; derive from actual categories/validated metadata. No fake job or school location.
 - [ ] `14-L268` Primary work/study assignment using reachable destinations, role compatibility, capacity and deterministic score (distance, available slot, schedule). Fictional activity assignment, not a job market.
 - [ ] `14-L269` Occupancy buckets: home, work/study, visiting service, waiting queue, onboard vehicle, outside/coarse. Distinguish assigned capacity and physical occupancy.
 - [ ] `14-L270` Handle no home/job/valid destination, completed construction, upgrades, moved/deleted building, unavailable service and district lock. Safe reassignment or hold with reason.
 - [ ] `14-L271` Fictional visitor IDs with explicit origin/exit anchor and itinerary (landmark/park/photo/café). Entry/exit governed by schedule and budget, not visibility. No arbitrary instant resources.
-- [ ] `14-L272` Small household/visitor groups share destination/window but reserve safe route and capacity individually. Avoid real identities and stereotyped demographic assumptions.
 - [ ] `14-L273` Test fractional reconciliation, growth/shrink, full housing, missing destination, demolition/move, construction, visitor count, stable IDs and conservation. Preserve capacity/happiness formulas by default.
 
 </details>
 
 <details>
-<summary>6C — Daily schedule engine (P0) · 10 open</summary>
+<summary>6C — Daily schedule engine (P0) · 6 open</summary>
 
-- [ ] `14-L277` Virtual calendar/day type from Phase 5 clock; preserve Game.t/endTurn and document compressed-day mapping. No Date.now/render frame count for fictional schedules.
 - [ ] `14-L278` Data-driven routine templates: commuter, study attendee, errands/leisure, flexible routine, visitor/tourist and service role where appropriate. No obligatory job/school when unavailable.
 - [ ] `14-L279` Activity earliest/latest start, desired duration, destination query, priority, optional flag, interruptibility and completion condition.
 - [ ] `14-L280` Seeded staggered departures: morning/evening peaks, lunch, quiet night, weekday/weekend. No synchronized mass departure.
 - [ ] `14-L281` Min-heap/time-wheel or bounded due-event queue rather than evaluating all schedules every animation frame. Coalesce obsolete optional activities on rapid turn advance; preserve active trips/reservations.
-- [ ] `14-L282` Next activity on completion/failure/timeout; bounded fallback (alternate, postpone, return home, safe idle) with reason/retry cooldown. No endless replan loop or despawn to conceal blocked task.
 - [ ] `14-L283` Distinguish scheduled, travelling, arrived, occupying, completed and skipped/failed. Rough proximity insufficient when entrance/slot unreachable.
-- [ ] `14-L284` Weather policy: outdoor leisure may move indoors/postpone; clothing/umbrella context shared. No arbitrary loss of player money/resources or mandatory difficulty.
-- [ ] `14-L285` Read-only aggregate/event hooks for future Phase 8/11, not new economy/event engine now.
 - [ ] `14-L286` Test virtual 24h day, weekday/weekend rollover, rapid turns, pause, clock wrap, missed window, cancelled trip, full target and deterministic weather choice. Measure completion/skip reasons.
 
 </details>
 
 <details>
-<summary>6D — Shared pathfinding and scheduled route jobs (P0) · 9 open</summary>
+<summary>6D — Shared pathfinding and scheduled route jobs (P0) · 8 open</summary>
 
 - [ ] `14-L330` Reuse Phase 4 WalkGraph, collision/sweep, safe approaches and Phase 3 crossing reservations. Extract common routing from Renderer.pedRoute/lineClear if needed; no separate graph.
 - [ ] `14-L331` Resolve home, workplace, shop, park, landmark and stop anchors against facade, graph and clearance. Stable IDs and revision invalidation.
 - [ ] `14-L332` Connected paths with distance, surface/access/clearance/crossing policy, deterministic A*/heap. Empty path => unreachable/deferred; no direct-through-building fallback.
 - [ ] `14-L333` Bounded route jobs: priority by age/urgency/active crossing, not camera; deduplicate compatible queries, cap expansions/tick, cancel stale journey/graph generations, yield across ticks. Deterministic work caps primary, elapsed CPU secondary.
-- [ ] `14-L334` Bounded LRU/TTL cache by revision, origin/destination cluster and access policy; validated local connection. Never reuse wrong direction, blocked crossing or stale door.
 - [ ] `14-L335` Progress by accepted movement; replan on invalid link/target, sustained congestion or meaningful deviation. Cooldown/hysteresis; no per-frame global pathfinding.
 - [ ] `14-L336` Shared crossing gate for carriageway/rail. Release reservation when physically clear; safe wait/replan, no reduced safety margin to force crossing.
 - [ ] `14-L337` Explicit units: NPC speed .40–.66 tile/s and gait cycle .32 tile at baseline are stylized/accelerated. Calibrate motion and virtual trip time; preserve Phase 4 player 1.6/2.2 m/s caps. Document compromise for compressed days.
@@ -905,13 +1185,12 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>6E — Crowd dynamics, queues and groups (P0/P1) · 11 open</summary>
+<summary>6E — Crowd dynamics, queues and groups (P0/P1) · 10 open</summary>
 
 - [ ] `14-L367` Reuse spatial hash/grid (current .6 tile buckets), build from authoritative snapshot; update indices coherently after movement. Limit neighbors by radius and stable ordering.
 - [ ] `14-L368` Two-phase desired velocity/proposal and accepted movement commit; no half-updated neighbors. Bounded acceleration, turn rate, predictive short horizon or safe steering; no all-pairs scans.
 - [ ] `14-L369` Shared player/citizen/vehicle/solid prop/wall/door/platform clearance. Separation cannot push agents into road/rail or moving vehicles.
 - [ ] `14-L370` Reserve distinct valid queue slots at actual entrance/stop; capacity constrained by geometry, not only MAX_QUEUE=8. FIFO/documented priority; service starts at head in correct slot.
-- [ ] `14-L371` Full queue => defer/alternate, not unvalidated coordinates. Revalidate on move/demolition/revision, release stale reservations.
 - [ ] `14-L372` Waiting does not consume inside slot; enter only on grant, release exactly once. Stable IDs, no duplicate queue membership or dangling object refs.
 - [ ] `14-L373` Bounded deadlock/starvation recovery: patience, safe step aside, alternate route/slot, defer. Never teleport/despawn to hide jams. Log reason/count.
 - [ ] `14-L374` Small groups share intent and soft formation spacing; regroup at safe waypoint, split if narrow or capacity restricted. No leader dragging followers through obstacles.
@@ -922,30 +1201,21 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>6F — Multimodal journeys and passenger conservation (P0) · 13 open</summary>
+<summary>6F — Multimodal journeys and passenger conservation (P0) · 6 open</summary>
 
-- [ ] `14-L401` Integrate Phase 3 TransitRun, stop/berth, door and capacity events. Stable service/run/vehicle/route/direction IDs and ordered stop sequence; no boarding by proximity or public line number alone.
 - [ ] `14-L402` TripPlan ordered walk/wait/ride/alight/walk legs, start/destination anchors, departure window, approximate virtual duration, graph/service revision and retry limits.
-- [ ] `14-L403` Compare reachable walk-only and transit routes by distance, approximate travel/wait, accessibility, weather and simulated capacity. Simple deterministic scoring; car optional if Phase 3 supports driver/passenger identity and parking.
 - [ ] `14-L404` Walk graph to stop; correct direction/served destination, transfer if supported. Initial mandatory journey one surface-transit ride plus walking legs; transfer vertical slice where service data allows. Metro and regional journeys later.
 - [ ] `14-L405` Register wait intent at correct stop and safe queue slot. On simulated run arrival, alight first, eligible boarding by capacity/queue order. Validate berth, open doors, zero speed and reachable door.
-- [ ] `14-L406` Reservation/commit handshake: pending boarder still street/door approach, not onboard until confirmed; atomically transfer ownership to exactly one vehicle manifest entry.
-- [ ] `14-L407` Timeout/door closure/full capacity releases reservation, wait or replan; never gone/success or spawn replacement. Passenger count <=capacity and no duplicate seats.
-- [ ] `14-L408` While riding same logical ID, appearance, itinerary and destination stop. Exterior render excludes onboard body; no full interior rendering required.
-- [ ] `14-L409` Alight at served stop and safe platform/kerb anchor; reserve space, atomically update manifest/street, continue walk leg. No random newly spawned alighter or teleport onto road/track.
 - [ ] `14-L410` Missed stop, cancelled/short-turn run, terminal, unavailable service, interrupted save and graph revision: safe fallback or explicit coarse recovery preserving ID and cleanup.
-- [ ] `14-L411` Live GTFS observations read-only estimates/presentation. Citizens ride clearly simulated services or validated modeled counterpart, not real vehicle state. Feed loss cannot delete passengers/duplicate run.
 - [ ] `14-L412` Visitor entry/exit, resident growth/retirement and aggregate transitions separate from boarding. Passenger conservation after every leg/failure.
 - [ ] `14-L413` Test wrong line/direction, full bus, eligible order, timeout, alighting, missed stop, transfer, canceled run, feed stale/partial, save waiting/riding, multiple stops, tram/bus/trolley and safe platform.
 
 </details>
 
 <details>
-<summary>6G — Bounded simulation and LOD (P0) · 10 open</summary>
+<summary>6G — Bounded simulation and LOD (P0) · 8 open</summary>
 
-- [ ] `14-L488` Logical roster cap/aggregate strategy from measured population scale; avoid rich JS object, path and mesh for every unit of Game.pop. Compact records/typed arrays where beneficial.
 - [ ] `14-L489` Detailed active agents, coarse agents/trips and stationary occupancy; authoritative scheduler across tiers. Presentation LOD independent of simulation tier.
-- [ ] `14-L490` Detailed simulation residency by active journey, crossing/boarding obligations and geographic workload, not simply camera. Camera may change rendering, not logical schedule/economy/capacity. If refinement depends on camera, prove high-level transition invariants and measure divergence.
 - [ ] `14-L491` Coarse movement uses validated progress/time and aggregate service events; promote at legitimate connected position with stable ID/appearance. No visible spawn inside building/vehicle; fade or offscreen boundary if needed.
 - [ ] `14-L492` Bound roster, active motion, jobs, reservations, event history, cache and per-tick work. Candidate 100–150 detailed moving agents, 500–1000 logical records or aggregates in dense fixture; measure/tune.
 - [ ] `14-L493` Spatial buckets, resource indexes, stable scheduling heap, route LRU and bounded due events. Avoid O(N²) scans, all-agent per-frame sorting and mesh per identity.
@@ -957,42 +1227,32 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>6H — Persistence, stable building IDs and migration (P0) · 9 open</summary>
+<summary>6H — Persistence, stable building IDs and migration (P0) · 3 open</summary>
 
-- [ ] `14-L523` Audit Game.save/load, building id/nextId, occupancy, move/demolish/upgrade, rival IDs, roadsVersion and pre-road-v5 backup. Baseline save omits id; persist IDs before durable home/work references. No changed coordinates.
 - [ ] `14-L524` Legacy v1/v2 migration: deterministic unique IDs in valid load order; preserve building state, upgrade/production/tax timers, variants, custom roads, rival, resources, quests and geo/steps. nextId > all IDs, validate duplicates, backup original.
-- [ ] `14-L525` Additive citizen schema/version/defaults, bounded roster or deterministic reconstruction seed, schedule clock, stable references and necessary journey/occupancy/reservation data. No raw object refs, GL handles, transient paths/spatial grids or personal sensor data.
 - [ ] `14-L526` Persist stable ID/appearance, home/primary assignment, activity/target, trip progress and safe anchor, visitor state and bounded aggregates. Reconstruct derived route/pose/cache safely; document coarse restoration.
-- [ ] `14-L527` Save while onboard/waiting/inside: restore valid simulated run/service or explicit safe recovery preserving ID and population; cleanup obsolete reservations atomically. Never two owners.
-- [ ] `14-L528` Corrupt/unknown fields, duplicate IDs, missing building/run, mismatched graph revision, storage failure/interrupted migration: recover bounded citizen state while preserving original city/backup; do not silently reset game.
-- [ ] `14-L529` Stage load validation/reconciliation and commit coherent state; if atomic write unavailable, use backup and explicit versioned commit marker.
-- [ ] `14-L530` Measure incremental serialized size; candidate <=500 KiB dense fixture. Compact records/counters, regenerate derived state, prune history without reusing IDs.
 - [ ] `14-L531` Test legacy/new save, deterministic ID, moved/deleted home/work, malformed citizen state, interrupted write, queue/onboard, visitor retirement and geo/steps compatibility. No resource/production mutation merely from load/inspection.
 
 </details>
 
 <details>
-<summary>6I — Appearance, animations and recognizable individual life (P1) · 8 open</summary>
+<summary>6I — Appearance, animations and recognizable individual life (P1) · 6 open</summary>
 
-- [ ] `14-L557` Stable appearance seed/key per citizen, existing 36 reviewed weighted models (24 mild, 12 cold), body scale, hair/outfit and procedural fallback. Reuse registry; no count inflation with recolors.
 - [ ] `14-L558` Seasonal wardrobe changes preserve recognizable identity (paired body/hair or documented compatible mapping). No weather-frame reroll; same ID/model choice across board/WebGL/LOD/CPU/GPU.
 - [ ] `14-L559` Gait/facing/body movement continuous from accepted motion, not random frame phase. Stop/turn, idle and grounding; inspect residual horizontal foot slide.
 - [ ] `14-L560` Reuse weighted runtime photo/umbrella IK/grip; add useful actions (wait/chat/sit/shop/board/alight) with shared activity/action state and reserved anchor. Blender for needed clip/pose/art fixes.
 - [ ] `14-L561` Correct bench height, queue facing, photo safe outside road, umbrella not clipping into shelter. Visible LOD transition and action props; distant simplification preserves identity.
-- [ ] `14-L562` Inside activity via occupancy indicator/short doorway transition, no full interior reconstruction (Phase 10). Onboard people excluded from street; avoid body pop.
 - [ ] `14-L563` Actual Blender/contact sheets and game clips: body silhouettes, casual/work/winter, tourists/groups, close wait/walk/photo/sit, board/alight. Preserve provenance and 76-actor audit.
 - [ ] `14-L564` Existing imported actor caps/fallback; measure pose uploads, sprite cache and near selection under dense crowds. No full pose cache per citizen.
 
 </details>
 
 <details>
-<summary>6J — City Pulse, citizen inspection and extensibility (P1) · 8 open</summary>
+<summary>6J — City Pulse, citizen inspection and extensibility (P1) · 6 open</summary>
 
 - [ ] `14-L568` Optional City Pulse: time/day, economic pop vs represented residents/visitors, activity counts, commuting/waiting/onboard, visits/trip outcomes and congestion reasons. Simulated/approximate labels; no actual Sofia population claim.
-- [ ] `14-L569` Fictional citizen inspector: stable neutral name/ID/role, activity, destination and travel state, optional home/assignment. No real-person identity or sensitive attributes.
 - [ ] `14-L570` Select visible actor in board/first-person by actual ID and line-of-sight where relevant; read-only, no unintended building edit; graceful coarse/hidden status. Optional comfortable follow-camera.
 - [ ] `14-L571` Building detail: assigned/occupied/waiting and recent summaries for homes, workplace, bakery, parks, landmarks and stop; capacity and reason no visits. Bounded aggregate window.
-- [ ] `14-L572` Small tutorial: observe commute, café/banitsa queue, evening return. Optional non-rewarding time preview must not modify economy clock.
 - [ ] `14-L573` EN/BG, readable portrait/landscape, accessible controls, text not color-only, reduced motion and opt-out; original casual build mode intact.
 - [ ] `14-L574` Read-only aggregates for Phase 8 (#6): occupancy, visits, trip demand/completion, wait/delay, unmet service, mode share. Advanced economic effects deferred.
 - [ ] `14-L575` Extension seams for Phase 9 (#7) streamed districts/portals/coarse regional trips, Phase 10 (#8) interiors/player rides, Phase 11 (#9) events, Phase 12 (#10) graph edits, Phase 13 (#15) optional real-world context. Don't implement later epics prematurely.
@@ -1000,12 +1260,10 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 </details>
 
 <details>
-<summary>9. QA — deterministic contracts and actual gameplay · 5 open</summary>
+<summary>9. QA — deterministic contracts and actual gameplay · 3 open</summary>
 
 - [ ] `14-L745` Add focused tools/test-citizens.js, test-citizen-schedule.js, test-citizen-population.js, test-citizen-journeys.js, test-crowd.js, test-citizen-save.js or equivalent cohesive suites. Extend existing traffic, live, walk, environment, assets/inventory, save, game, visual.
-- [ ] `14-L746` Inject seed/fake schedule clock, building/service fixtures and graph revisions. Test invalid transitions, duplicate events, cancel/retry; no random crowd encounters required.
 - [ ] `14-L747` Multi-seed virtual day/week and dense stress with hundreds of logical travelers. Record completed/deferred/failed reasons, queue bounds, invalid movement and occupancy. Set meaningful completion thresholds after baseline; don't mark everyone complete by despawn.
-- [ ] `14-L748` Verify legacy economic outcomes for identical inputs/seed when citizen economy coupling disabled. No weakened prior assertions.
 - [ ] `14-L749` Register tests in quality.yml and apk-release.yml including new module/tool triggers. Exercise production integration, not isolated mocks alone; no production reward/save-mutation test hooks.
 
 </details>
@@ -1036,6 +1294,104 @@ These are the **359 unchecked boxes** in issues 11–14 at the pause. They are r
 - [ ] `14-L848` Complete docs/phase-6-results.md, docs/living-sofia-progress.md and docs/living-sofia-final-results.md with exact SHAs, tests, Blender/Android evidence, metrics, limitations and remaining gates. Verify earlier releases and final source.
 - [ ] `14-L849` Follow authorized phase release workflow: increment version in tools/build-apk.sh, AndroidManifest.xml and main.js, tested main integration, unique v4.0.0 or next appropriate tag, signed APK through pinned certificate workflow, checksum/source SHA and phase-specific release notes. No force push, key rotation, save clearing, existing release overwrite or CI bypass.
 - [ ] `14-L850` Verify actual published GitHub APK/checksum, remote main and source tag. Continue Phase 7 Project Atlas (#5) only after required Living Sofia engineering gates, or document external blockers and preserve release gate order.
+
+</details>
+
+#### Checked items for #14
+
+<details>
+<summary>6A — Deterministic simulation ownership (P0) · 1 checked</summary>
+
+- [x] `14-L254` Define shared update order with traffic, environment, walk graph and Game. Exactly one citizen tick per logical update. No extra frame loop or renderer-owned economy.
+
+</details>
+
+<details>
+<summary>6B — Population, homes, jobs/study and destinations (P0) · 2 checked</summary>
+
+- [x] `14-L267` BuildingActivityProfile descriptors for home, work, study, food/service, culture, park/leisure, landmark and stop; derive from actual categories/validated metadata. No fake job or school location.
+- [x] `14-L272` Small household/visitor groups share destination/window but reserve safe route and capacity individually. Avoid real identities and stereotyped demographic assumptions.
+
+</details>
+
+<details>
+<summary>6C — Daily schedule engine (P0) · 4 checked</summary>
+
+- [x] `14-L277` Virtual calendar/day type from Phase 5 clock; preserve Game.t/endTurn and document compressed-day mapping. No Date.now/render frame count for fictional schedules.
+- [x] `14-L282` Next activity on completion/failure/timeout; bounded fallback (alternate, postpone, return home, safe idle) with reason/retry cooldown. No endless replan loop or despawn to conceal blocked task.
+- [x] `14-L284` Weather policy: outdoor leisure may move indoors/postpone; clothing/umbrella context shared. No arbitrary loss of player money/resources or mandatory difficulty.
+- [x] `14-L285` Read-only aggregate/event hooks for future Phase 8/11, not new economy/event engine now.
+
+</details>
+
+<details>
+<summary>6D — Shared pathfinding and scheduled route jobs (P0) · 1 checked</summary>
+
+- [x] `14-L334` Bounded LRU/TTL cache by revision, origin/destination cluster and access policy; validated local connection. Never reuse wrong direction, blocked crossing or stale door.
+
+</details>
+
+<details>
+<summary>6E — Crowd dynamics, queues and groups (P0/P1) · 1 checked</summary>
+
+- [x] `14-L371` Full queue => defer/alternate, not unvalidated coordinates. Revalidate on move/demolition/revision, release stale reservations.
+
+</details>
+
+<details>
+<summary>6F — Multimodal journeys and passenger conservation (P0) · 7 checked</summary>
+
+- [x] `14-L401` Integrate Phase 3 TransitRun, stop/berth, door and capacity events. Stable service/run/vehicle/route/direction IDs and ordered stop sequence; no boarding by proximity or public line number alone.
+- [x] `14-L403` Compare reachable walk-only and transit routes by distance, approximate travel/wait, accessibility, weather and simulated capacity. Simple deterministic scoring; car optional if Phase 3 supports driver/passenger identity and parking.
+- [x] `14-L406` Reservation/commit handshake: pending boarder still street/door approach, not onboard until confirmed; atomically transfer ownership to exactly one vehicle manifest entry.
+- [x] `14-L407` Timeout/door closure/full capacity releases reservation, wait or replan; never gone/success or spawn replacement. Passenger count <=capacity and no duplicate seats.
+- [x] `14-L408` While riding same logical ID, appearance, itinerary and destination stop. Exterior render excludes onboard body; no full interior rendering required.
+- [x] `14-L409` Alight at served stop and safe platform/kerb anchor; reserve space, atomically update manifest/street, continue walk leg. No random newly spawned alighter or teleport onto road/track.
+- [x] `14-L411` Live GTFS observations read-only estimates/presentation. Citizens ride clearly simulated services or validated modeled counterpart, not real vehicle state. Feed loss cannot delete passengers/duplicate run.
+
+</details>
+
+<details>
+<summary>6G — Bounded simulation and LOD (P0) · 2 checked</summary>
+
+- [x] `14-L488` Logical roster cap/aggregate strategy from measured population scale; avoid rich JS object, path and mesh for every unit of Game.pop. Compact records/typed arrays where beneficial.
+- [x] `14-L490` Detailed simulation residency by active journey, crossing/boarding obligations and geographic workload, not simply camera. Camera may change rendering, not logical schedule/economy/capacity. If refinement depends on camera, prove high-level transition invariants and measure divergence.
+
+</details>
+
+<details>
+<summary>6H — Persistence, stable building IDs and migration (P0) · 6 checked</summary>
+
+- [x] `14-L523` Audit Game.save/load, building id/nextId, occupancy, move/demolish/upgrade, rival IDs, roadsVersion and pre-road-v5 backup. Baseline save omits id; persist IDs before durable home/work references. No changed coordinates.
+- [x] `14-L525` Additive citizen schema/version/defaults, bounded roster or deterministic reconstruction seed, schedule clock, stable references and necessary journey/occupancy/reservation data. No raw object refs, GL handles, transient paths/spatial grids or personal sensor data.
+- [x] `14-L527` Save while onboard/waiting/inside: restore valid simulated run/service or explicit safe recovery preserving ID and population; cleanup obsolete reservations atomically. Never two owners.
+- [x] `14-L528` Corrupt/unknown fields, duplicate IDs, missing building/run, mismatched graph revision, storage failure/interrupted migration: recover bounded citizen state while preserving original city/backup; do not silently reset game.
+- [x] `14-L529` Stage load validation/reconciliation and commit coherent state; if atomic write unavailable, use backup and explicit versioned commit marker.
+- [x] `14-L530` Measure incremental serialized size; candidate <=500 KiB dense fixture. Compact records/counters, regenerate derived state, prune history without reusing IDs.
+
+</details>
+
+<details>
+<summary>6I — Appearance, animations and recognizable individual life (P1) · 2 checked</summary>
+
+- [x] `14-L557` Stable appearance seed/key per citizen, existing 36 reviewed weighted models (24 mild, 12 cold), body scale, hair/outfit and procedural fallback. Reuse registry; no count inflation with recolors.
+- [x] `14-L562` Inside activity via occupancy indicator/short doorway transition, no full interior reconstruction (Phase 10). Onboard people excluded from street; avoid body pop.
+
+</details>
+
+<details>
+<summary>6J — City Pulse, citizen inspection and extensibility (P1) · 2 checked</summary>
+
+- [x] `14-L569` Fictional citizen inspector: stable neutral name/ID/role, activity, destination and travel state, optional home/assignment. No real-person identity or sensitive attributes.
+- [x] `14-L572` Small tutorial: observe commute, café/banitsa queue, evening return. Optional non-rewarding time preview must not modify economy clock.
+
+</details>
+
+<details>
+<summary>9. QA — deterministic contracts and actual gameplay · 2 checked</summary>
+
+- [x] `14-L746` Inject seed/fake schedule clock, building/service fixtures and graph revisions. Test invalid transitions, duplicate events, cancel/retry; no random crowd encounters required.
+- [x] `14-L748` Verify legacy economic outcomes for identical inputs/seed when citizen economy coupling disabled. No weakened prior assertions.
 
 </details>
 
