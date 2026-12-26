@@ -834,6 +834,10 @@ const Drivers = (() => {
     ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // The Levski westbound trailer crosses the inner waiting line even
+    // after the southbound turn has passed its conditional staging point.
+    // Keep the nose clear across all three approach lanes.
+    if(e.sourceWayId==='672349357'&&next?.sourceWayId==='546579783')return body+.49;
     // The short Skobelev link can hold the full nose setback. The
     // usual half-link cap leaves a trailer in line 9's turning path.
     if(e.sourceWayId==='956532189'&&next?.sourceWayId==='34605333')return body+.045;

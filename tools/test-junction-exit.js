@@ -1898,3 +1898,4 @@ for(const approach of [3.1,4.9])for(const kind of types)for(let lane=0;lane<(app
 assert(checks>175000);
 console.log('Vasil Levski southbound queue and green release',checks);
 `)(assert);
+require('./test-levski-turn-sweep');

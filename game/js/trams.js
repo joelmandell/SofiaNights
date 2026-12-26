@@ -687,13 +687,13 @@ const Trams = (() => {
     const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],markets=[],merges=[],returnMerges=[],vaz=[],botev=[],eastern=[],northEast=[],northCrossings=[],western=[],westEnds=[],lead=[];
     const served=representedTrams(visibleObservations());
     for(const tr of fleet){
-      if(tr.parked||served(tr)){tr.loopArrival=null;tr.vazArrival=null;tr.uasgArrival=null;tr.uasgFollower=false;tr.uasgPartner=null;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.returnMergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northEastArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;tr.westEndArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.loopArrival=null;tr.vazArrival=null;tr.uasgArrival=null;tr.uasgFollower=false;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.returnMergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northEastArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;tr.westEndArrival=null;continue;}
       const southern=corridorRequest(tr,tr.path.uasg);
       if(southern){
         tr.uasgArrival??=clock;
         southern.arrival=tr.uasgArrival;
         uasg.push(southern);
-      }else {tr.uasgArrival=null;tr.uasgFollower=false;tr.uasgPartner=null;}
+      }else {tr.uasgArrival=null;tr.uasgFollower=false;}
       const merge=corridorRequest(tr,tr.path.merge);
       if(merge){
         tr.mergeArrival??=clock;
@@ -809,38 +809,11 @@ const Trams = (() => {
     // Keep the controlling cab separate from road yieldingTo, which
     // participates in coach priority on the next step.
     const leadLimits=crossingLimits(lead,'singleLead');
-    // A short service needs exclusive use while it approaches the
-    // terminus and changes cabs. Once its trailing end clears the taper,
-    // a northbound through service can follow on the shared exit track.
-    // Only pair the oldest waiting movement, never bypass another arm.
-    const active=uasg.filter(q=>q.room< -1e-8);
-    const returning=active.find(q=>q.tr.path.uasg.short);
-    if(returning){
-      const t=returning.tr,u=t.path.uasg;
-      const cleared=(u.origin-t.s)*u.sign;
-      if(active.length===1&&t.dir===-u.sign&&cleared>=2.85&&!t.dwell&&!t.clearanceBlocked){
-        const first=uasg.filter(q=>q.room>=-1e-8)
-          .sort((a,b)=>a.arrival-b.arrival||a.tr.id.localeCompare(b.tr.id))[0];
-        if(first?.arm==='west'&&clock-first.arrival>=45&&!t.uasgPartner)
-          t.uasgPartner=first.tr.id;
-      }
-    }
     const southernLimits=crossingLimits(uasg,'uasg');
-    if(returning?.tr.uasgPartner){
-      // A late-arriving short service can have a younger timestamp than
-      // its partner. Keep the turnback exclusive to that pair regardless
-      // of which one crossingLimits selected as the oldest inside cab.
-      for(const q of uasg){
-        if(q.room< -1e-8)continue;
-        if(q.tr.id===returning.tr.uasgPartner&&q.arm==='west'){
-          southernLimits.delete(q.tr);
-          q.tr.uasgFollower=true;
-        }else southernLimits.set(q.tr,{room:Math.max(0,q.room),owner:returning.tr.id,section:'uasg'});
-      }
-    }
     // On either approach, let one through tram follow its
     // leader while the leader still occupies the entrance. The next
     // incompatible service keeps its original place in the queue.
+    const active=uasg.filter(q=>q.room< -1e-8);
     if(active.length===1&&!uasg.some(q=>q.arm!==active[0].arm&&clock-q.arrival>30)){
       const leader=active[0];
       if(!leader.tr.path.uasg.short&&!leader.tr.uasgFollower&&leader.room>=-2.6){
