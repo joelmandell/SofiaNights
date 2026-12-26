@@ -214,3 +214,26 @@ for(const dir of [1,-1]){
 }
 `;
 new Function(prefix+code+'\n'+capacity)();
+
+const disruption=`
+const assert=(ok,message)=>{if(!ok)throw Error(message);};
+const R=Object.create(Renderer.prototype);
+const b={type:'oldhouse',x:8,y:5,w:1,h:1,state:'idle'};
+R.g={buildings:[b]};
+const walker=()=>({citizenSlot:1,routineBuilding:b,dest:b,routineBuildingKey:Citizens.key(b),
+  x:3,y:4,state:'routineWait',transitLeg:'waiting',transitPlan:{vehicleId:3,errandTarget:{x:8,y:6}}});
+const waiting=walker(),stairs=walker(),boarding=walker();
+stairs.stationTrip={phase:'platform'};
+boarding.boarding=true;
+R.checkCitizenDestination(waiting);
+assert(waiting.transitPlan,'valid trip was dropped');
+b.x++;
+R.checkCitizenDestination(waiting);
+assert(!waiting.transitPlan&&!waiting.dest&&!waiting.transitLeg&&waiting.tx===3,'moved building retained seat');
+R.g.buildings=[];
+R.checkCitizenDestination(stairs);
+assert(stairs.transitPlan.cancelled&&stairs.stationTrip,'lost return stairs');
+R.checkCitizenDestination(boarding);
+assert(boarding.transitPlan&&!boarding.transitPlan.cancelled,'interrupted a doorway crossing');
+`;
+new Function(prefix+code+'\n'+disruption)();

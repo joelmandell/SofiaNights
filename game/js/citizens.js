@@ -127,8 +127,9 @@ const Citizens = (()=>{
       if(!p.citizenLifecycle||p.citizenLifecycle==='active'){p.citizenLifecycle='retiring';changes.push({slot,from:'active',to:'retiring'});}
       if(p.citizenLifecycle!=='retiring')continue;
       const settled=p.state==='inside'||p.state==='routineWait';
-      const safe=settled&&!p.boarding&&!p.boardingVehicle&&!p.clearanceVehicle&&!(p.off>0)&&!p.crossingJunction&&!p.crossingEmergencyId&&!(p.junctions&&p.junctions.size)&&p.state!=='queue'&&(!isSafe||isSafe(p));
+      const safe=settled&&!p.stationTrip&&!p.boarding&&!p.boardingVehicle&&!p.clearanceVehicle&&!(p.off>0)&&!p.crossingJunction&&!p.crossingEmergencyId&&!(p.junctions&&p.junctions.size)&&p.state!=='queue'&&(!isSafe||isSafe(p));
       if(!safe)continue;
+      p.transitPlan=null;p.transitLeg=null;p.transitWaitElapsed=0;
       p.citizenLifecycle='dormant';p.state='dormant';p.dest=null;p.routineBuilding=null;p.routineBuildingKey=null;p.routineAtKey=null;p.routineDeferred=false;p.routineTripElapsed=0;p.path=null;p.vx=p.vy=0;
       capture(g,p,!!(isSafe&&isSafe(p)));changes.push({slot,from:'retiring',to:'dormant'});
     }
