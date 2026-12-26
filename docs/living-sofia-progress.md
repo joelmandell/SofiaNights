@@ -10545,3 +10545,6 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 6 visitor pairs
 - Two visitors in each three share destination choices and opening time. Each keeps an independent route, queue and return point. Photo targets spread laterally only on safe ground. No guarantee that companions arrive together.
 - Pair identity and shared first destination case queued for the combined run.
+
+### 26 December 2026 · Phase 5 ground conditions
+- Weather detail distinguishes provider snow depth (when supplied, including zero) from the game snow and wetness mix. EN/BG, visual review pending.

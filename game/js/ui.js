@@ -408,10 +408,13 @@ const UI = {
         <div><span>${T('wx_wind')}</span><b>${w.wind} km/h</b></div>
         <div><span>${T('wx_observed')}</span><b>${SofiaWeather.ageText(w)}</b></div>
       </div>
+      ${Number.isFinite(w.snowDepthM)?`<div class="wx-status">${T('wx_depth')} · ${Number((w.snowDepthM*100).toFixed(1))} cm</div>`:''}
       <div class="wx-status">${T('wx_source')} · ${clock(w.at)}${local}</div>
       ${received?`<div class="wx-status">${T('wx_received')} · ${clock(w.receivedAt)}</div>`:''}`:
       follow?`<div class="m-sub">${T('wx_offline_short')}</div>`:''}
       ${follow&&(SofiaWeather.error||SofiaWeather.busy)?`<div class="wx-status bad">${T(SofiaWeather.busy?'wx_loading':'wx_err')}</div>`:''}
+      ${Number.isFinite(this.g.environment?.snow)&&Number.isFinite(this.g.environment?.wet)?
+        `<div class="wx-status">${T('wx_surface')} · ${T('wx_cover')} ${Math.round(this.g.environment.snow*100)}% · ${T('wx_wet')} ${Math.round(this.g.environment.wet*100)}%</div>`:''}
       <label class="wx-follow"><input type="checkbox" ${follow?'checked':''}> ${T('wx_follow')}</label>`;
     const close=this.modal({
       title:T('wx_title'),body:rows,
