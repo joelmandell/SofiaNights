@@ -10548,3 +10548,12 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 
 ### 26 December 2026 · Phase 5 ground conditions
 - Weather detail distinguishes provider snow depth (when supplied, including zero) from the game snow and wetness mix. EN/BG, visual review pending.
+
+### 26 December 2026 · Beta 32 workflow retry
+- [Run 51996237363](https://github.com/joelmandell/SofiaNights/actions/runs/51996237363) completed contracts then timed out during visual checks at 75 minutes. No release or tag created. Changed only the workflow in 93ffb32f8d1715d54e5eee69597b333841fc51c9. The 37 browser-stage commands are split across six jobs. Signing requires successful contracts and every group.
+- [Retry](https://github.com/joelmandell/SofiaNights/actions/runs/52005368400) in progress. [Desktop retry](https://github.com/joelmandell/SofiaNights/actions/runs/52005368226) passed on all four runners. Download, review and publication pending.
+
+### 26 December 2026 · Phase 3 interior intersections
+- The 447.5 s seed 1 Лавеле / Stamboliyski contact exposed a lost crossing at OSM node 3232012717. Added a reproducible extraction mode to tools/make-roads.py, using --interior-crossings with Geofabrik Bulgaria 2026-12-09T21:20:55Z (SHA-256 7ae54385a9bba930b0fa068d245f326388edcef9f1410b5e57a9e401687f3dea).
+- 29 same-grade, near-perpendicular shared nodes inside long simplified chords, including the previous Shishman special case. Approach margins account for road width and skew. The car, coach and pedestrian reservation index shares the nodes without adding turns. Short approaches and ambiguous matches still need separate review.
+- Added generator and crossing fixtures for combined validation. No broad replay result yet.

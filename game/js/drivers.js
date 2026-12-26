@@ -42,7 +42,7 @@ const Drivers = (() => {
   let liveSweepT0=0,liveSweepT1=1;
   const junctionOwners=new Map(),junctionClaimBuckets=new Map();
   let activePedestrianClaims=0,emergencyClaimSerial=0;
-  const junctionBuckets=new Map();
+  const junctionBuckets=new Map(),interiorNodes=[];
   const transitJunctions=new WeakMap();
   let junctionRevision=0;
   const parkingByEdge=new Map(),deliveryByEdge=new Map();
@@ -310,23 +310,9 @@ const Drivers = (() => {
         if(approach!==link.twin)approach.crossingBox={node,offset:along,link};
       }
     }
-    // OSM node 207620692 is shared by Tsar Shishman and Ivan Vazov
-    // (Geofabrik Bulgaria 2026-12-09). Both simplified one-way chords
-    // skip the node. Reserve their intersection without adding turns.
-    const shishman=edges.find(e=>e.sourceWayId==='19851266'&&e.one);
-    const vazov=edges.find(e=>e.sourceWayId==='503016691'&&e.one);
-    if(shishman&&vazov&&!shishman.road.tunnel&&!vazov.road.tunnel&&
-       (shishman.road.layer||0)===(vazov.road.layer||0)){
-      const a=shishman,b=vazov,x=b.a.x-a.a.x,y=b.a.y-a.a.y;
-      const det=a.dx*b.dy-a.dy*b.dx;
-      const sa=(x*b.dy-y*b.dx)/det,sb=(x*a.dy-y*a.dx)/det;
-      if(Math.abs(det)>.9&&sa>1&&sb>1&&sa<a.len-1&&sb<b.len-1){
-        const node={x:a.a.x+sa*a.dx,y:a.a.y+sa*a.dy};
-        for(const [edge,at] of [[a,sa],[b,sb]]){
-          edge.crossingBox={node,offset:at-edge.len};
-          edge.crossingStart=at;
-        }
-      }
+    function addBox(e,box){
+      if(!e.crossingBox)e.crossingBox=box;
+      else (e.extraCrossings??=[]).push(box);
     }
     // Verified shared nodes omitted from the simplified through chords.
     // Geofabrik Bulgaria 2026-12-09, OSM/ODbL. Preserve the existing
@@ -343,10 +329,6 @@ const Drivers = (() => {
         return {e,at:x*e.dx+y*e.dy,error:Math.abs(x*e.dy-y*e.dx)};
       });
       if(approaches.some(({e,at,error})=>error>.05||at<=0||at>=e.len))return;
-      function addBox(e,box){
-        if(!e.crossingBox)e.crossingBox=box;
-        else (e.extraCrossings??=[]).push(box);
-      }
       function reserve(e,at){
         addBox(e,{node,offset:at-e.len,margin:e===arm?armMargin:.30});
         if(e.crossingStart==null)e.crossingStart=at;
@@ -371,9 +353,39 @@ const Drivers = (() => {
     protectCrossing('157694474',0,'reverse','255070977',0); // Dospat, 1699545500
     protectCrossing('157694459',0,'forward','157694430',1); // Stambolski, 1699545488
     protectCrossing('1412674584',0,'forward','424435386',0); // Paisiy, 243138010
-    protectCrossing('19851266',0,'forward','503016684',0); // Aksakov, 207611768
     // The inside lane cuts diagonally across the approach before the shared node.
     protectCrossing('20210179',0,'forward','20270542',0,.48); // Akatsia, 3146661313
+    // These OSM pairs share a mapped node inside two simplified chords.
+    // Register a common right of way, never an extra routing connection.
+    // Each direction and lane must clear the full width of the other road.
+    if(typeof SOFIA_INTERIOR_CROSSINGS!=='undefined'){
+      const segments=new Map();
+      for(const e of edges)if(e.direction==='forward')segments.set(e.sourceWayId+':'+e.sourceSegment,e);
+      for(const [osmId,wayA,i,wayB,j] of SOFIA_INTERIOR_CROSSINGS){
+        const a=segments.get(wayA+':'+i),b=segments.get(wayB+':'+j);
+        if(!a||!b||a.road.tunnel||b.road.tunnel||a.road.bridge||b.road.bridge||
+            (a.road.layer||0)!==(b.road.layer||0))continue;
+        const x=b.a.x-a.a.x,y=b.a.y-a.a.y,det=a.dx*b.dy-a.dy*b.dx;
+        if(Math.abs(det)<.95)continue;
+        const sa=(x*b.dy-y*b.dx)/det,sb=(x*a.dy-y*a.dx)/det;
+        if(Math.min(sa,sb,a.len-sa,b.len-sb)<.9)continue;
+        const node={osmId,x:a.a.x+sa*a.dx,y:a.a.y+sa*a.dy,incoming:[],out:[],
+          throughApproaches:[a,a.twin,b,b.twin].filter(Boolean)};
+        const skew=Math.abs(a.dx*b.dx+a.dy*b.dy);
+        for(const [road,at,across] of [[a,sa,b],[b,sb,a]]){
+          const half=(StreetGeometry.width(across.road)+skew*StreetGeometry.width(road.road))/2;
+          const margin=Math.max(.30,half/Math.abs(det)+.025);
+          for(const e of [road,road.twin]){
+            if(!e)continue;
+            const s=e===road?at:e.len-at;
+            addBox(e,{node,offset:s-e.len,margin});
+            if(e.crossingStart==null)e.crossingStart=s;
+          }
+        }
+        interiorNodes.push(node);
+      }
+    }
+    protectCrossing('19851266',0,'forward','503016684',0); // Aksakov, 207611768
     buildSignals();
     refreshJunctions();
     markSharedRailCorridors();
@@ -2348,7 +2360,7 @@ const Drivers = (() => {
   function refreshJunctions(){
     junctionBuckets.clear();
     junctionRevision++;
-    for(const n of nodes.values()){
+    for(const n of [...nodes.values(),...interiorNodes]){
       const approaches=new Set();
       for(const e of n.incoming)if(!e.closed)approaches.add(e.a);
       for(const e of n.out)if(!e.closed)approaches.add(e.b);
@@ -3987,7 +3999,7 @@ const Drivers = (() => {
       }
       // Initial placement must not bypass the crossing reservation.
       if(q.crossingBox&&q.crossingBox.offset>=0&&q.len-pos+q.crossingBox.offset<body+(q.crossingBox.margin??.30)||
-         q.crossingStart!=null&&Math.abs(pos-q.crossingStart)<body+.30||
+         q.crossingStart!=null&&Math.abs(pos-q.crossingStart)<body+(q.crossingBox?.margin??.30)||
          q.extraCrossings?.some(box=>Math.abs(q.len-pos+box.offset)<body+(box.margin??.30)))continue;
       const x=q.a.x+q.dx*pos-q.dy*l.off,y=q.a.y+q.dy*pos+q.dx*l.off,ang=Math.atan2(q.dy,q.dx);
       // Clipping the road centreline does not clip the offset lane.
@@ -5224,7 +5236,7 @@ const Drivers = (() => {
           if(box.link?box.link!==link:!c.next&&box.offset>=0)continue;
           // Include both lane offsets and the turning body overhang.
           const reach=remain+box.offset,gap=reach-body-(box.margin??.30);
-          if(gap>=-1e-6&&gap<room&&gap<=c.v*step&&!claimJunction(c,box.node,reach+body+.30)){
+          if(gap>=-1e-6&&gap<room&&gap<=c.v*step&&!claimJunction(c,box.node,reach+body+(box.margin??.30))){
             room=Math.max(0,gap);c.waitReason='junction';
           }
         }

@@ -121,3 +121,17 @@ with tempfile.TemporaryDirectory() as folder:
         raise AssertionError('Gurko must share a source node with September 6th')
     assert dst.read_bytes() == once
 print('Shared road endpoints, grade validation and transit preservation passed')
+
+# A plan-view crossing alone says nothing about shared right of way.
+interior = generator['interior_crossings']
+roads = [dict(i=1,c='primary',r=0,p=[[40,48],[55,48]]),
+         dict(i=2,c='secondary',r=0,p=[[48,42],[48,55]])]
+source = SimpleNamespace(ways={1:dict(nodes=[1,7,2], tags={}), 2:dict(nodes=[3,7,4], tags={})},
+                         nodes={7:generator['ANCHOR']})
+assert interior(roads,source)==[[7,1,0,2,0]]
+for tag in ['bridge','tunnel','layer']:
+    source.ways[1]['tags']={tag:'1'}
+    assert not interior(roads,source)
+source.ways[1]['tags']={}
+source.ways[2]['nodes']=[3,8,4]
+assert not interior(roads,source)

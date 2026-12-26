@@ -1,16 +1,17 @@
 """Build game/js/roads.js from an OpenStreetMap extract of Sofia.
 
     python3 tools/make-roads.py [extract.osm.pbf] [out.js]
+    python3 tools/make-roads.py --interior-crossings extract.osm.pbf existing.js
     python3 tools/make-roads.py --grades generated.js existing.js
     python3 tools/make-roads.py --roundabouts generated.js existing.js
     python3 tools/make-roads.py --include-levski extract.osm.pbf trial.js
     python3 tools/make-roads.py --levski-slip trial.js copy-of-existing.js
     python3 tools/make-roads.py --junctions generated.js existing.js [reviewed-node-id ...]
 
-The second form imports only verified layer and tunnel tags for matching
+The grades form imports only verified layer and tunnel tags for matching
 way IDs and projected geometry, preserving the existing transit snapshot.
 
-The third form restores only the reviewed shared vertices along Pirotska.
+The roundabouts form restores only the reviewed shared vertices along Pirotska.
 The optional Levski trial imports one reviewed slip lane and its four
 services into a copy for traffic replay. It is not in the production map.
 The junctions mode restores reviewed shared road endpoints, retaining bus geometry.
@@ -349,7 +350,71 @@ def merge_junctions(src, dst, endpoints=False, nodes=None, slip=False):
         fh.write(before + 'const SOFIA_ROADS = ' + body + ';\n' + after)
 
 
+def interior_crossings(roads, source):
+    """Match through/through nodes lost to simplification. Never infer turns."""
+    from collections import defaultdict
+    from itertools import pairwise
+    arms = defaultdict(list)
+    for r in roads:
+        w = source.ways.get(r['i'])
+        if not w or r['c'] in ('service', 'pedestrian') or r['r'] or r.get('layer') or r.get('tunnel'):
+            continue
+        tags = w['tags']
+        if any(tags.get(k, 'no') not in ('no', '0') for k in ('bridge', 'tunnel', 'layer')):
+            continue
+        for n in set(w['nodes'][1:-1]):
+            if n in source.nodes:
+                arms[n].append(r)
+    result = []
+    for n, pair in sorted(arms.items()):
+        if len(pair) != 2:
+            continue
+        x, y = to_tile(*source.nodes[n])
+        if not (0 < x < 96 and 0 < y < 96):
+            continue
+        matches = []
+        for r in pair:
+            for i, ((ax, ay), (bx, by)) in enumerate(pairwise(r['p'])):
+                dx, dy = bx - ax, by - ay
+                length = math.hypot(dx, dy)
+                if length < 2:
+                    continue
+                dx, dy = dx / length, dy / length
+                s = (x - ax)*dx + (y - ay)*dy
+                # Both queues must have space for a trailer and a stop margin.
+                if 1 < s < length - 1 and abs((x-ax)*dy - (y-ay)*dx) < .10:
+                    matches.append((r['i'], i, dx, dy))
+        if len(matches) != 2 or matches[0][0] == matches[1][0]:
+            continue
+        a, b = matches
+        if abs(a[2]*b[3] - a[3]*b[2]) < .95:
+            continue
+        result.append([n, a[0], a[1], b[0], b[1]])
+    return result
+
+
+def add_interior_crossings(src, dst):
+    with open(dst, encoding='utf-8') as fh:
+        data = fh.read().split('\n/* Shared interior crossings,', 1)[0]
+    rows = json.JSONDecoder().raw_decode(data.split('const SOFIA_ROADS = ', 1)[1])[0]
+    with osmium.io.Reader(src, osmium.osm.NOTHING) as reader:
+        stamp = reader.header().get('osmosis_replication_timestamp') or 'unknown'
+    source = Collector()
+    source.apply_file(src)
+    crossings = interior_crossings(rows, source)
+    if not crossings:
+        raise ValueError('No matching interior crossings')
+    with open(dst, 'w', encoding='utf-8') as fh:
+        fh.write(data + '\n/* Shared interior crossings, OSM/ODbL ' + stamp +
+                 '. Node, first way/segment, second way/segment. */\n')
+        fh.write('const SOFIA_INTERIOR_CROSSINGS = [\n  ' +
+                 ',\n  '.join(json.dumps(row) for row in crossings) + '\n];\n')
+
+
 def main():
+    if sys.argv[1:2] == ['--interior-crossings']:
+        add_interior_crossings(sys.argv[2], sys.argv[3])
+        return
     if sys.argv[1:2] == ['--levski-slip']:
         merge_junctions(sys.argv[2], sys.argv[3], slip=True)
         return
