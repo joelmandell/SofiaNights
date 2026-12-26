@@ -21,6 +21,7 @@ const wait=(arm,next,kind,lane,d=g.entryStopLine(arm,next,VehicleGeometry.size(k
  Drivers.place({e:arm,next,kind,lane,s:arm.len-d,off:g.laneOffset(arm,lane,kind).off});
 const southbound=new Map(types.map(kind=>[kind,poses(north,a.twin,kind,0,0)]));
 const merging=new Map(types.map(kind=>[kind,poses(w,b,kind,0)]));
+const left=new Map(types.map(kind=>[kind,poses(w,a.twin,kind,0)]));
 assert.equal(a.lanes,2);
 assert.equal(north.b,a.b);
 const hit=(kind,ps,other,q)=>ps.some(p=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,other,q,.01));
@@ -29,6 +30,7 @@ for(let lane=0;lane<a.lanes;lane++)for(const kind of types){
  let hits=[0,0,0],turn=0;
  for(const other of types){
   assert(!hit(other,southbound.get(other),kind,p),kind+' clipped opposing '+other);
+  assert(!hit(other,left.get(other),kind,p),kind+' clipped left turn by '+other+' lane '+lane);
   if(hit(other,merging.get(other),kind,p))hits[0]++;
   if(hit(kind,ps,other,wait(w,a.twin,other,0)))hits[1]++;
   for(let i=0;i<=50;i++){

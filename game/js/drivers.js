@@ -957,7 +957,8 @@ const Drivers = (() => {
     // The opposing trolleybus sweeps across the north-east approach
     // before reaching the mapped junction centre.
     if(e.sourceWayId==='953080550'&&e.direction==='reverse')return body+.56;
-    if(dondukovTurn(e,next))return body+.15;
+    // The left turn from 672141058 sweeps .62 tiles into the inner queue.
+    if(dondukovTurn(e,next))return body+.63;
     if(e.sourceWayId==='672141058'&&next?.sourceWayId==='671934347')return body+.26;
     // A blocked exit can strand a car beyond the upstream route 94
     // hold. Leave room for the inner Evlogi lane's trailer sweep.
@@ -1636,7 +1637,7 @@ const Drivers = (() => {
     if(terminalSignalTurn(e,link)&&nearbyVehicles(e.b.x,e.b.y,1.3,false).some(q=>{
       const arm=q.actor.e;
       if(arm?.sourceWayId!=='1510873265'&&arm?.sourceWayId!=='1510873264'&&arm?.sourceWayId!=='1510873261')return false;
-      if(c.kind==='semi'||c.kind==='van'&&q.kind==='semi')return true;
+      if(c.kind==='semi'||q.kind==='semi')return true;
       if(arm.b!==e.b||q.kind!=='van'&&q.kind!=='semi')return false;
       // Use the reserved steering path for the compact vehicle rather
       // than blocking a green for a van still on an upstream link.
