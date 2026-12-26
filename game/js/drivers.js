@@ -1255,6 +1255,9 @@ const Drivers = (() => {
     // Tsar Simeon turns into both Botev strips. Leave the swept rear
     // corners of a turning semi clear of both southbound queues.
     if(e.sourceWayId==='672924370'&&e.direction==='forward')return body+.24;
+    // The .40-tile median cannot store an eastbound turn clear of the
+    // northbound queue. Stop both lanes before the median's swept exit.
+    if(e.sourceWayId==='672924367'&&e.direction==='forward')return body+.39;
     // At Serdika the eastbound queue sits diagonally across the
     // northbound inner lane. Trucks must stage on the preceding link.
     if(e.sourceWayId==='457343665')return Math.min(e.len-.035,body+.30);
