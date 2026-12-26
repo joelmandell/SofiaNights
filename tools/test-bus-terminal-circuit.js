@@ -372,7 +372,12 @@ const returning=find('2:shape:1b6pae2'),nine=find('9:shape:1ar9uic');
 Drivers.buses.length=Drivers.fleet.length=0;
 Drivers.__indexVehicles();
 const R={networkTrams:[],nearPeds:()=>[]};
-assert(Drivers.__dispatchBus(depart,R));
+const probe=Drivers.__dispatchBus(depart,R);
+assert(probe);
+// This probe is never placed in the fleet. Release its departure claim
+// so the next attempt tests trolleybus 2 as the only blocker.
+assert(!Drivers.__dispatchBus(depart,R),'280 dispatched twice into one junction');
+Drivers.__releaseJunction(probe);
 Object.assign(two,{s:33.81,bay:0});
 Drivers.__moveIndexedVehicle(two,'bus',Drivers.placeBus(two));
 assert(!Drivers.__dispatchBus(depart,R),'280 dispatched across trolleybus 2');

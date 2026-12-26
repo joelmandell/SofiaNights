@@ -37,6 +37,13 @@ for(const [way,segment,out,route,at] of [
         const arrival=(e.len-c.s+link.len)/c.v+.35;
         assert.equal(admit(times.find(t=>green(t)&&green(t+arrival))),Infinity);
         assert(Drivers.__junctionHeld(c,link.b));
+        if(way===672354312){
+          const toExit=e.len-c.s+link.len;
+          c.distance=toExit+.95;
+          assert(Drivers.__junctionHeld(c,link.b),'released inside the opposing trolleybus sweep');
+          c.distance=toExit+1.11;
+          assert(!Drivers.__junctionHeld(c,link.b),'kept the crossing after clearing the bend');
+        }
         Drivers.__releaseJunction(c);
       }else{
         c.s=e.len-g.entryStopLine(e,exit,body);

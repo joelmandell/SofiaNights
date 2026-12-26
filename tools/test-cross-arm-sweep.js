@@ -15,6 +15,7 @@ const movements=[
   [1093799009,953080942,953080942,661793090],
   [661793090,953080942,1093799009],
   [444904616,322427020,670306239],
+  [444904616,322427020,322427020,670306239],
   [670306239,322427020,444904616],
   [444904616,670306239,670306239,444904616],
   [670306239,444904616,444904616,670306239]
@@ -24,7 +25,7 @@ for(const [a,b,d,target=b] of movements){
  const out=e.b.out.find(f=>f.sourceWayId===String(b)),cross=e.b.incoming.find(f=>f.sourceWayId===String(d));
  const exit=e.b.out.find(f=>f.sourceWayId===String(target));
  const turns=[];
- for(const kind of ['hatch','van','police','semi'])for(let lane=0;lane<cross.lanes;lane++){
+ for(const kind of ['hatch','van','police','semi','taxi','sedan'])for(let lane=0;lane<cross.lanes;lane++){
    const prevOff=g.laneOffset(cross,lane,kind).off,off=g.laneOffset(exit,lane,kind).off;
    for(let i=-60;i<=60;i++)turns.push([kind,Drivers.place(i<0
       ?{kind,e:cross,next:exit,lane,off:prevOff,s:cross.len+i*.01}

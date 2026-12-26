@@ -834,6 +834,8 @@ const Drivers = (() => {
     ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // Leave the opposing Levski left turn clear while queued northbound.
+    if(e.sourceWayId==='287905046'&&next?.sourceWayId==='28107681')return body+.31;
     // Compact vehicles fit behind the diagonal sweep of trolleybus 6.
     // Trailers must reserve from the previous segment in shortLinkRoom.
     if(e.sourceWayId==='882277033'&&next?.sourceWayId==='157691258'&&body<.30)return body+.19;
@@ -910,8 +912,9 @@ const Drivers = (() => {
     // These movements share an exit, including the northbound turn
     // across the through queue. Other exits retain their own stop line.
     if(e.sourceWayId==='255060358'&&next?.sourceWayId==='454580589'||
-       e.sourceWayId==='1093799009'&&next?.sourceWayId==='661793090'||
-       e.sourceWayId==='444904616'&&next?.sourceWayId==='322427020')return body+.22;
+       e.sourceWayId==='1093799009'&&next?.sourceWayId==='661793090')return body+.22;
+    // The opposing turn also sweeps the through lane from the west.
+    if(e.sourceWayId==='444904616'&&next?.sourceWayId==='322427020')return body+.48;
     // Turning north from the side street crosses the southbound
     // trolleybus lane before reaching the centre of Rakovski.
     if(e.sourceWayId==='1093799009'&&next?.sourceWayId==='953080942')return body+.32;
@@ -922,6 +925,8 @@ const Drivers = (() => {
        e.sourceWayId==='670306239'&&next?.sourceWayId==='322427020')return body+.32;
     // Keep the Ivan Vazov queue clear of the trailer sweep across the short link.
     if(e.sourceWayId==='503016691'&&next?.sourceWayId==='953079241')return body+.30;
+    // The diagonally crossing line 9 cab reaches both through lanes.
+    if(e.sourceWayId==='503016691'&&next?.sourceWayId==='1315643034')return body+.46;
     // Leave room for a later diagonal arrival even before it reserves the median.
     if(e.sourceWayId==='56806552'&&next?.sourceWayId==='609935111')return body+.14;
     // Stage through traffic before the diagonal turn into the short signal link.
@@ -1667,11 +1672,14 @@ const Drivers = (() => {
         }
       }
     }
+    // An upstream reservation must protect the same exit distance as
+    // admission at the junction itself, including the Praga rail bend.
+    const clearance=remain+link.len+body+.22+(movement?.railExtension||0);
     if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c,projected)||
        !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
        junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R)||
        tramConflictsMovement(node,movement,R)||
-       !claimJunction(c,node,remain+link.len+body+.22,movement)){
+       !claimJunction(c,node,clearance,movement)){
       c.waitReason='junction';return Math.max(0,line);
     }
     if(terminal&&(!downstreamSpace(e.b,link.dx,link.dy,body+.22,c)||
@@ -3051,6 +3059,9 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // Keep the Skobelev fork queue on the right, outside the swept
+    // front corner of northbound trolleybus 9.
+    if(e.sourceWayId==='690320355')return {idx,off:.105};
     // Two separate outbound carriageways converge at the southern clip.
     // Carry the inner through lane past the line 72 terminus.
     if(e.sourceWayId==='280653321')return {idx,off:-.13};
@@ -6111,6 +6122,12 @@ const Drivers = (() => {
       if(!green(t)||!green(t+(first.s+size.l+.22)/bus.v)||
          !reserveBusApproach(bus,events,0,size.l,R,t))return null;
     }
+    // Line 280 starts inside the Levski junction. Protect the rear
+    // through the offset transition even on a scheduled replacement.
+    if(origin?.x===69.89&&origin.y===41.41&&
+       !claimJunction(bus,origin,size.l+.32)){
+      releaseJunction(bus);return null;
+    }
     if(ended.recoveryReason){
       const node=pedestrianJunction(p.x,p.y,!!p.underground);
       if(node&&!claimJunction(bus,node,size.l+.22)){releaseJunction(bus);return null;}
@@ -6479,6 +6496,10 @@ const Drivers = (() => {
       e.setback=Math.max(e.setback||0,STEFANO_SETBACK);
     for(const e of events)if(stefanoSignal(e.sig)&&e.dx<-.98)
       e.setback=Math.max(e.setback||0,.76);
+    // A trailer may commit after the northbound trolley has already
+    // stopped at red. Keep the queue outside its complete turning sweep.
+    for(const e of events)if(e.sig?.x===69.89&&e.sig.y===41.41&&e.dy<-.8)
+      e.setback=Math.max(e.setback||0,.32);
     // Keep the westbound coach nose outside the Panayot Volov crossing.
     for(const e of events)if(path.num==='78'&&e.node.x===75.31&&e.node.y===21.77&&e.dx<-.95)
       e.setback=Math.max(e.setback||0,.28);
@@ -6815,7 +6836,7 @@ const Drivers = (() => {
       const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
       // A returning coach can swing into the lane before the two
       // centre lines align. Follow its rear through the entry bend.
-      if(record&&q.kind==='bus'&&q.actor.r?.reverseOf&&q.actor.s<.45&&
+      if(record&&q.kind==='bus'&&(q.actor.r?.reverseOf||q.actor.r?.networkReturn)&&q.actor.s<.45&&
          along>0&&along<gapFor('bus','bus')+distance&&cross>=width&&cross<.55){
         const ahead=placeBus({...q.actor,s:Math.min(q.actor.r.len,q.actor.s+.35)});
         if(Math.abs((ahead.x-current.x)*uy-(ahead.y-current.y)*ux)<width){
@@ -6839,7 +6860,13 @@ const Drivers = (() => {
       const merging=car.kind==='semi'&&
         (car.e?.sourceWayId==='676214282'||car.next?.sourceWayId==='676214282'||car.e?.sourceWayId==='676214284')&&
         cross<width+.22;
-      if(along>0&&along<1.6&&(cross<width||turning||merging)){
+      // A vehicle braking for a tram at the Praga taper can straddle
+      // the coach lane. Include the projected front and rear corners of
+      // both bodies when their headings differ at this merge.
+      const taper=arc?.sourceWayId==='544840019'&&arc.len-car.s<.8&&
+        cross<width+(VehicleGeometry.size(q.kind).l+VehicleGeometry.size(b.kind).l)*
+          Math.abs(Math.sin((current.ang-q.p.ang)*.5));
+      if(along>0&&along<1.6&&(cross<width||turning||merging||taper)){
         const room=Math.max(0,along-gapFor('bus',q.kind));
         if(room<distance){
           if(entry)b.approachBlockerId=q.actor.id;

@@ -14,6 +14,19 @@ for(const kind of ['semi','van','hatch','taxi','police','sedan'])for(let lane=0;
  {kind,e:next,prev:e,prevOff:a.off,lane:b.idx,s:i*.01,off:b.off})]);
 }
 assert(moving.some(([kind])=>kind==='semi'));
+// A northbound trailer must stop before its nose enters that same sweep.
+const approach=e.b.incoming.find(q=>q.sourceWayId==='287905046');
+const exit=e.b.out.find(q=>q.sourceWayId==='28107681');
+for(const kind of ['semi','van','hatch','taxi','police','sedan']){
+ const s=approach.len-g.entryStopLine(approach,exit,VehicleGeometry.size(kind).l);
+ for(let lane=0;lane<approach.lanes;lane++){
+  const off=g.laneOffset(approach,lane,kind).off;
+  const p=Drivers.place({kind,e:approach,next:exit,s,lane,off});
+  assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+  assert(!moving.some(([k,q])=>VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.015)),
+    kind+' blocks opposing left turn in lane '+lane);
+ }
+}
 const routes=new Set();
 for(const r of Drivers.__busRoutes().flatMap(r=>[r,r.returnPath]).filter(Boolean)){
  const event=Drivers.__busJunctionEvents(r).find(t=>t.node.x===e.b.x&&t.node.y===e.b.y&&t.dy<-.8);
