@@ -1,0 +1,222 @@
+{
+  "revision": "c06ddbd",
+  "command": "python3 tools/profile-traffic.py",
+  "label": "Concurrent Linux Chromium SwiftShader browser under CPU load, 30 overview frames per city. No hardware FPS inference.",
+  "chromium": "153.0.8010.12",
+  "starter": {
+    "buildings": 12,
+    "draws": [
+      47,
+      64,
+      47,
+      64,
+      47,
+      64,
+      47,
+      64,
+      47,
+      64,
+      47,
+      65,
+      50,
+      68,
+      50,
+      68,
+      50,
+      68,
+      50,
+      68,
+      48,
+      65,
+      48,
+      65,
+      48,
+      65,
+      48,
+      65,
+      48,
+      65
+    ],
+    "heapBytes": 604274503,
+    "modes": {
+      "overview": {
+        "frames": 30,
+        "intervalMs": {
+          "samples": 29,
+          "mean": 605.7,
+          "p50": 571.8,
+          "p95": 915.4,
+          "max": 951.8
+        },
+        "cpuMs": {
+          "samples": 30,
+          "mean": 37.42,
+          "p50": 35.9,
+          "p95": 51.6,
+          "max": 58.3
+        },
+        "fps": 1.7,
+        "qualityWindow": null,
+        "resolutionCap": 1.5,
+        "drawCalls": 65,
+        "staticVertices": 227850,
+        "dynamicVertices": 110862,
+        "rebuildMs": 0.1,
+        "canvas": [
+          850,
+          520
+        ],
+        "pedestrians": {
+          "detailedActors": 0,
+          "detailedTriangles": 0,
+          "closePeople": 0,
+          "near": 1,
+          "mid": 5,
+          "far": 0,
+          "cacheBuilds": 8,
+          "meshVertices": 16308,
+          "gpuActors": 1,
+          "gpuVertices": 7170,
+          "gpuBytes": 2302440,
+          "gpuUploads": 0,
+          "importedActors": 1,
+          "importedTriangles": 2390,
+          "skinnedActors": 1,
+          "cpuSkinnedActors": 0,
+          "gpuSkinnedActors": 1,
+          "morphFallbackActors": 0
+        }
+      },
+      "simulation": {
+        "frames": 30,
+        "intervalMs": {
+          "samples": 28,
+          "mean": 591.05,
+          "p50": 583.3,
+          "p95": 800,
+          "max": 816.7
+        },
+        "cpuMs": {
+          "samples": 30,
+          "mean": 38.22,
+          "p50": 34.7,
+          "p95": 78.5,
+          "max": 80.7
+        },
+        "fps": 1.7,
+        "cars": 96,
+        "pedestrians": 26,
+        "buses": 39,
+        "trams": 32
+      }
+    }
+  },
+  "dense": {
+    "buildings": 80,
+    "draws": [
+      47,
+      64,
+      47,
+      64,
+      47,
+      64,
+      47,
+      64,
+      47,
+      64,
+      48,
+      68,
+      50,
+      68,
+      50,
+      68,
+      50,
+      68,
+      50,
+      65,
+      48,
+      65,
+      48,
+      65,
+      48,
+      65,
+      48,
+      65,
+      48,
+      65
+    ],
+    "heapBytes": 392573349,
+    "modes": {
+      "overview": {
+        "frames": 30,
+        "intervalMs": {
+          "samples": 17,
+          "mean": 723.59,
+          "p50": 727.8,
+          "p95": 850.6,
+          "max": 850.6
+        },
+        "cpuMs": {
+          "samples": 30,
+          "mean": 61.06,
+          "p50": 42.3,
+          "p95": 130.7,
+          "max": 210.3
+        },
+        "fps": 1.4,
+        "qualityWindow": null,
+        "resolutionCap": 1.5,
+        "drawCalls": 65,
+        "staticVertices": 356019,
+        "dynamicVertices": 114102,
+        "rebuildMs": 75.3,
+        "canvas": [
+          850,
+          520
+        ],
+        "pedestrians": {
+          "detailedActors": 0,
+          "detailedTriangles": 0,
+          "closePeople": 0,
+          "near": 1,
+          "mid": 6,
+          "far": 0,
+          "cacheBuilds": 8,
+          "meshVertices": 19608,
+          "gpuActors": 1,
+          "gpuVertices": 7170,
+          "gpuBytes": 2302440,
+          "gpuUploads": 0,
+          "importedActors": 1,
+          "importedTriangles": 2390,
+          "skinnedActors": 1,
+          "cpuSkinnedActors": 0,
+          "gpuSkinnedActors": 1,
+          "morphFallbackActors": 0
+        }
+      },
+      "simulation": {
+        "frames": 30,
+        "intervalMs": {
+          "samples": 17,
+          "mean": 722.53,
+          "p50": 733.3,
+          "p95": 833.2,
+          "max": 833.2
+        },
+        "cpuMs": {
+          "samples": 30,
+          "mean": 65.69,
+          "p50": 38.3,
+          "p95": 179.5,
+          "max": 303.2
+        },
+        "fps": 1.4,
+        "cars": 96,
+        "pedestrians": 26,
+        "buses": 39,
+        "trams": 32
+      }
+    }
+  }
+}
