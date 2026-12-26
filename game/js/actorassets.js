@@ -814,17 +814,50 @@ const SofiaActorAssets=(()=>{
   }
   return poses;
  }
- // One identity and weather selection shared by both renderers.
- function appearance(p,game){
-  const wet=!!game&&(game.weather==='rain'||game.weather==='storm'),lw=game?.liveWeather;
-  const t=lw&&game?.liveFresh?.()&&typeof lw.temp==='number'?lw.temp:(game?.weather==='snow'||game?.snow>.2)?1:17;
-  const sd=p.seed===undefined?(p.seed=(Math.abs(p.ph*977)|0)%97/97):p.seed;
-  const cold=t<=9,freezing=t<=2,hot=t>=24,coat=cold||(t<=15&&sd<.55);
-  const scarf=!hot&&(freezing||(cold&&sd<.85)),hat=freezing?'beanie':cold&&sd<.55?'cap':null;
-  const umbrella=wet&&sd<.5,skirt=!cold&&sd>.74,bag=sd>.34&&sd<.56;
-  return {t,coat,scarf,hat,umbrella,hot,skirt,bag,season:coat?'winter':'summer',
-   key:(coat?'C':'c')+(scarf?'S':'s')+(hat||'-')+(umbrella?'U':'u')+(hot?'H':'h')+(skirt?'K':'k')+(bag?'B':'b')};
+ // One identity and weather selection shared by both renderers. Only the
+ // bounded temperature bucket and discrete garment choices affect caching.
+ const looks=new WeakMap();
+ const woolPalette=['#a33b3b','#2f5d8a','#4a6b3a','#8a6a2f','#5a4a6a','#b0703c'];
+ const canopyPalette=['#29445f','#803a43','#265b55','#654566','#b68841'];
+ function clothingTemperature(game){
+  if(!game)return 17;
+  const env=game.environment;
+  const t=env?.temperatureC,snow=env?.atmosphere?.snowfall;
+  // Falling snow cools the clothing decision sooner than the thermometer.
+  // A thawing snowbank alone does not force coats on a warm afternoon.
+  if(Number.isFinite(t)&&t>=-100&&t<=70){
+    const flakes=Number.isFinite(snow)?Math.min(1,Math.max(0,snow)):game.weather==='snow'?1:0;
+    return t-Math.max(0,t-1)*flakes;
+  }
+  if(game.weather==='snow'||game.snow>.2)return 1;
+  const live=game.liveWeather;
+  return Number.isFinite(live?.temp)&&live.temp>=-100&&live.temp<=70&&game.liveFresh?.()?live.temp:17;
  }
+ function appearance(p,game){
+  const weather=game?.environment?.atmosphere;
+  const rain=Number.isFinite(weather?.rain)&&Number.isFinite(weather?.storm)?
+    Math.min(1,Math.max(0,weather.rain+weather.storm)):
+    (game?.weather==='rain'||game?.weather==='storm'?1:0);
+  const sd=Number.isFinite(p.seed)?p.seed-Math.floor(p.seed):0;
+  const t=Math.round(clothingTemperature(game)*2)/2;
+  // People raise umbrellas at different rain intensities and keep them
+  // up while the last visible shower passes. Do not trigger on wet ground.
+  const umbrella=sd<.5&&rain>.09+.86*sd;
+  const previous=looks.get(p);
+  if(previous&&previous.seed===sd&&previous.t===t&&previous.umbrella===umbrella)return previous;
+  const cold=t<=9,freezing=t<=2,hot=t>=24,coat=t<=9+6*(1-sd);
+  const scarf=!hot&&(freezing||(cold&&sd<.85)),hat=freezing?'beanie':cold&&sd<.55?'cap':null;
+  const skirt=!coat&&sd>.74,bag=sd>.34&&sd<.56;
+  const wool=woolPalette[Math.floor(sd*61)%woolPalette.length],canopy=canopyPalette[Math.floor(sd*17)%canopyPalette.length];
+  const look=Object.freeze({seed:sd,t,coat,scarf,hat,umbrella,hot,skirt,bag,wool,canopy,season:coat?'winter':'summer',
+   key:(coat?'C':'c')+(scarf?'S':'s')+(hat||'-')+(umbrella?'U':'u')+(hot?'H':'h')+(skirt?'K':'k')+(bag?'B':'b')});
+  looks.set(p,look);
+  return look;
+ }
+ // The shipped summer and winter catalogues have different ordering and
+ // sizes. Pair the nearest available outfit by the authored body profiles
+ // in tools/peds/catalogue.json. Other catalogues retain independent indexing.
+ const winterLooks=[7,9,5,12,11,9,3,1,4,7,5,8,12,2,10,8,6,8,7,3,5,2,1,10];
  function create(manifest,load,now=()=>Date.now(),options={}){
   const maxBytes=options.decodedBytes??limits.decodedBytes,maxLoads=options.concurrent??limits.concurrent;
   if(!Number.isSafeInteger(maxBytes)||maxBytes<1||!Number.isSafeInteger(maxLoads)||maxLoads<1)throw Error('invalid actor cache limits');
@@ -875,9 +908,12 @@ const SofiaActorAssets=(()=>{
    }).catch(()=>{if(version===generation){q.retry=now()+60000;failures++;}}).finally(()=>{q.pending=false;active--;});
    return null;
   }
+  const paired=byPed.summer.length===winterLooks.length&&byPed.winter.length===12&&
+   ['summer','winter'].every(s=>byPed[s].every((p,index)=>p.id==='ped-'+s+'-'+String(index+1).padStart(2,'0')));
   function pedestrianEntry(seed,season){
    const a=byPed[season];if(!Array.isArray(a)||!a.length)return null;
-   return a[Math.abs(Math.floor((Number.isFinite(seed)?seed:0)*997))%a.length];
+   const index=Math.abs(Math.floor((Number.isFinite(seed)?seed:0)*997));
+   return a[paired&&season==='winter'?winterLooks[index%winterLooks.length]-1:index%a.length];
   }
   function vehicleEntry(kind,profile){return byVehicle.get(kind+'|'+profile)||null;}
   return {
@@ -904,5 +940,5 @@ const SofiaActorAssets=(()=>{
   }
   return registry.pedestrian(seed,season);
  }
- return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,cabinSeatGeometry,cabinSeatFit,cabinPassenger,deskPose,actionPose,appearance,registry,limits});
+ return Object.freeze({person,closeRegistry,create,pedestrian,vehicle,wheelPose,skinFrame,skinPalette,skinWithPalette,faceFrame,lifePose,cabinSeatGeometry,cabinSeatFit,cabinPassenger,deskPose,actionPose,appearance,clothingTemperature,registry,limits});
 })();

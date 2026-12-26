@@ -3867,10 +3867,8 @@ const Sofia3D = (() => {
     }
   }
 
-  /* Sofia is cold for half the year: what the crowd is wearing comes from the
-     thermometer, not from a random number. The seed only decides who chose the
-     red scarf and who the blue one. */
-  const WOOL = ['#a33b3b', '#2f5d8a', '#4a6b3a', '#8a6a2f', '#5a4a6a', '#b0703c'];
+  /* The same clothing choices apply to skinned walkers, procedural fallbacks
+     and the baked atlas when the camera moves away. */
   const DRESS = ['#5a4a6a', '#7a3a4a', '#3f5a72', '#6a5a3a'];
   function dressFor(p) {return SofiaActorAssets.appearance(p,game);}
 
@@ -3885,7 +3883,7 @@ const Sofia3D = (() => {
     if(allowImport&&lod==='near'){
       const close=firstPerson()&&distance<1.6&&pedStats.closePeople<2;
       if(close)pedStats.closePeople++;
-      const model=SofiaActorAssets.person(p.seed,d.coat?'winter':'summer',close);
+      const model=SofiaActorAssets.person(p.seed,d.season,close);
       if(model&&pedStats.importedTriangles+model.triangles<=SofiaPedRig.importBudget.triangles){
         pedStats.importedActors++;pedStats.importedTriangles+=model.triangles;
         if(model.triangles>3000){
@@ -3899,15 +3897,15 @@ const Sofia3D = (() => {
           const cycle=short?(p.coatPhase??p.ph):p.ph;
           const span=(short?WorldScale.coatGaitCycleModelUnits:WorldScale.pedestrianGaitCycleModelUnits)/2;
           const basePose=SofiaActorAssets.skinPalette(model,short?SofiaPedRig.frames(cycle):phase,gait);
-          const palette=SofiaActorAssets.lifePose(model,basePose,game.vt+13*(p.seed||0),gait,false,cycle,p.seed,span,short);
+          const palette=SofiaActorAssets.lifePose(model,basePose,game.vt+13*d.seed,gait,false,cycle,d.seed,span,short);
           const photo=p.photoBlend??(p.photo>0?1:0),umbrella=p.umbrellaBlend??(d.umbrella?1:0);
           const action=p.reach>.03?'door':photo>.03?'photo':umbrella>.03?'umbrella':p.chatBlend>.03?'chat':null;
           const amount=action==='door'?p.reach:action==='photo'?photo:action==='chat'?p.chatBlend:umbrella;
           const pose=action?SofiaActorAssets.actionPose(model,palette,action,amount):{palette,grip:null};
           if(action&&pose.grip){pedStats.actionSkinnedActors=(pedStats.actionSkinnedActors||0)+1;
-            if((action==='photo'||action==='umbrella')&&amount>.55)importedAccessory(p,scale,action,pose.grip,opacity,distance);}
+            if((action==='photo'||action==='umbrella')&&amount>.55)importedAccessory(p,scale,action,pose.grip,d,opacity,distance);}
           if(distance<2&&pedStats.importedTriangles+(model.triangles>3000?204:68)<=SofiaPedRig.importBudget.triangles){
-            const face=SofiaActorAssets.faceFrame(model,pose.palette,game.vt+7*p.seed);
+            const face=SofiaActorAssets.faceFrame(model,pose.palette,game.vt+7*d.seed);
             pedStats.importedTriangles+=face.length/30;
             if(model.triangles>3000)pedStats.detailedTriangles+=face.length/30;
             const previous=out,start=fadeV.length;
@@ -3983,8 +3981,8 @@ const Sofia3D = (() => {
 
   // Keep the handle pinned to the animated grip. Rotate the shaft,
   // fabric and their normals together into the oncoming wind.
-  function umbrellaMesh(x,y,z,top,r,seed,dynamic){
-    const first=out.length,cloth=rgb(['#29445f','#803a43','#265b55','#654566','#b68841'][Math.floor((seed||0)*17)%5]);
+  function umbrellaMesh(x,y,z,top,r,dress,dynamic){
+    const first=out.length,cloth=rgb(dress.canopy);
     const metal=rgb('#595e64'),h=r*.33;
     cylinder(x,z,y-r*.11,top+h+r*.04,r*.026,6,metal);
     const at=(a,t)=>{
@@ -4012,7 +4010,7 @@ const Sofia3D = (() => {
     }
     const env=dynamic&&game?.environment;
     if(!env?.windMps)return;
-    const gust=SofiaWalk.pose.reducedMotion?1:1+.08*Math.sin(game.vt*2.7+seed*19);
+    const gust=SofiaWalk.pose.reducedMotion?1:1+.08*Math.sin(game.vt*2.7+dress.seed*19);
     const angle=Math.min(.205,env.windMps*.014)*gust,c=Math.cos(angle),s=Math.sin(angle);
     const dx=-(env.windEast??.951),dz=-(env.windSouth??-.309);
     for(let i=first;i<out.length;i+=10)for(const k of [i,i+3]){
@@ -4022,14 +4020,14 @@ const Sofia3D = (() => {
     }
   }
 
-  function importedAccessory(p,scale,action,grip,opacity=1,distance=0){
+  function importedAccessory(p,scale,action,grip,dress,opacity=1,distance=0){
     const previousOut=out;if(opacity<.999)out=fadeV;
     const target=out,fadeStart=target.length;
     const yaw=Math.atan2(p.fx||0,p.fy??1),co=Math.cos(yaw),si=Math.sin(yaw),x=p.x+scale*(grip[0]*co+grip[2]*si),z=p.y+scale*(-grip[0]*si+grip[2]*co);
     const y0=walkerBase(p),y=y0+scale*grip[1];
     if(action==='umbrella'){
       const top=Math.max(y+.20*scale,y0+1.12*scale);
-      umbrellaMesh(x,y,z,top,.23*scale,p.seed||0,true);
+      umbrellaMesh(x,y,z,top,.23*scale,dress,true);
     }else{
       const ux=Math.sin(yaw),uz=Math.cos(yaw);
       obox(x,z,ux,uz,.025*scale,.055*scale,y-.035*scale,y+.035*scale,rgb('#292e36'));
@@ -4126,8 +4124,8 @@ const Sofia3D = (() => {
     const shirt = rgb(p.sh), skin = rgb(p.sk), trouser = rgb(p.tr);
     const hair = rgb(p.hr || '#3a2f2b'), shoe = rgb('#2a2830');
     const d = dressFor(p);
-    const sd = p.seed;
-    const wool = rgb(WOOL[(sd * 61 | 0) % WOOL.length]);
+    const sd = d.seed;
+    const wool = rgb(d.wool);
     const body = d.coat ? shade(shirt, .84) : shirt;
     const sleeveCol = shade(body, .78);
     const fx=p.fx||0,fz=p.fy??1;
@@ -4245,7 +4243,7 @@ const Sofia3D = (() => {
     }
     if (d.umbrella && action==='umbrella' && umbrellaGrip) {
       const [hx3,gy,hz3]=umbrellaGrip;
-      umbrellaMesh(hx3,gy,hz3,hy+.28*k,.21*k,sd,false);
+      umbrellaMesh(hx3,gy,hz3,hy+.28*k,.21*k,d,false);
     }
   }
 
@@ -4795,15 +4793,11 @@ const Sofia3D = (() => {
     return ((row % PED_SHEET.rows) + PED_SHEET.rows) % PED_SHEET.rows;
   }
 
-  /* Sofia in February: the walkers wear coats. The temperature the weather
-     service last reported decides it, and snow decides it outright. */
+  /* Diagnostic for cold conditions. Report the start of snow immediately,
+     while the individual walkers respond to the growing flurry. */
   function coldOut() {
     const g = renderer && renderer.g;
-    if (!g) return false;
-    if (g.weather === 'snow') return true;
-    const lw = g.liveWeather;
-    const temperature=Number.isFinite(g.environment?.temperatureC)?g.environment.temperatureC:lw?.temp;
-    return !!(lw && g.liveFresh() && Number.isFinite(temperature) && temperature <= 8);
+    return !!g&&(g.weather==='snow'||SofiaActorAssets.clothingTemperature(g)<=9);
   }
 
   /* one walker's sheet, kept on the walker so it does not change its clothes
@@ -4811,7 +4805,7 @@ const Sofia3D = (() => {
   function pedSheet(p) {
     const seed=Number.isFinite(p.seed)?p.seed:0;
     const spr=Number.isFinite(p.spr)?p.spr:Math.floor((seed-Math.floor(seed))*PED_SHEET.n);
-    if (coldOut()) return PED_SHEET.winter[spr % PED_SHEET.winter.length];
+    if (dressFor(p).coat) return PED_SHEET.winter[spr % PED_SHEET.winter.length];
     return spr % PED_SHEET.summer;
   }
 
@@ -5806,6 +5800,7 @@ const Sofia3D = (() => {
       prev=next;
     }
   }
+  const cabinPassengers=[0,.31,.52,.73,.11,.44].map(seed=>Object.freeze({seed}));
   function rideCabin(r,shell){
     const tram=r.kind==='tram',vintage=tram&&['older-bogie','city-tram','multi-section-a'].includes(SofiaVehicles.transitProfile('tram',r.id).id);
     const length=tram?.97:.72,w=.204,ceiling=.353;
@@ -6021,10 +6016,10 @@ const Sofia3D = (() => {
     // the city simulation. Keep each person's seat and appearance stable.
     const seats=[[-.138,.14-length+.38],[-.138,.14-length+.19],[.138,.14-length],[-.138,.022],
       [.138,.14-length+.19],[-.138,.14-length]];
-    // Winter coats follow Sofia's season throughout the trip.
-    const season=rideShell?.season||(game.season()===3?'winter':'summer');
+    // Keep the clothes worn at boarding even if the weather changes outside.
     for(let i=0;i<seats.length;i++){
-      const seed=[0,.31,.52,.73,.11,.44][i];
+      const passenger=cabinPassengers[i],seed=passenger.seed;
+      const season=rideShell?.outfits[i]||dressFor(passenger).season;
       const model=SofiaActorAssets.person(seed,season,i===3||i===0);
       if(!model?.skinned)continue;
       let [x,z]=seats[i],yaw=i===3?0:Math.PI,stand=0,dist=0,aisle=0;
@@ -6156,7 +6151,7 @@ const Sofia3D = (() => {
         if(buffer){
           gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
           gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.STATIC_DRAW);
-          rideShell={buffer,id:r.id,count:out.length,season:game.season()===3?'winter':'summer'};
+          rideShell={buffer,id:r.id,count:out.length,outfits:cabinPassengers.map(p=>dressFor(p).season)};
           out.length=0;
         }
       }

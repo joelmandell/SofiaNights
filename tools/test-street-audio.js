@@ -87,3 +87,22 @@ for(const [input,expected] of [[-1,0],[32.6,33],[NaN,33],[101,100]]){
  audio.setVolume(input);
  if(audio.volume!==expected)throw Error('street mix volume '+input);
 }
+
+for(const kind of ['request','open','close']){
+ const samples=audio.waveform(kind,24000);
+ assert(samples.every(v=>Number.isFinite(v)&&Math.abs(v)<1));
+ assert(samples.some(v=>Math.abs(v)>.04));
+}
+const blocks=new Map([[1,{x:1.1,y:.1,r:1.9,b:.9}],[3,{x:3.1,y:.1,r:3.9,b:.9}]]);
+assert.equal(audio.obstruction(blocks,{x:0,y:.5},5,.5),2);
+assert.equal(audio.obstruction(blocks,{x:0,y:.5},3,.5),1);
+assert.equal(audio.obstruction(blocks,{x:1.5,y:.5},3,.5),0);
+assert.equal(audio.obstruction(blocks,{x:0,y:0},5,0),0);
+walk.ride={id:'fixture',bearing:0,stop:'A'};
+ctx.currentTime=5;audio.update();
+walk.ride.requested=true;ctx.currentTime=5.1;audio.update();
+ctx.currentTime=5.2;audio.update();assert.equal(audio.stats().shots,1);
+walk.ride.stop=null;ctx.currentTime=5.3;audio.update();
+walk.ride.stop='B';ctx.currentTime=5.4;audio.update();
+assert.equal(audio.stats().shots,3);
+audio.stop();

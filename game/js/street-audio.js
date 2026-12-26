@@ -12,6 +12,57 @@ const StreetAudio=(()=>{
    pan:clamp((dx*Math.cos(listener.heading)+dy*Math.sin(listener.heading))/range,-1,1),
    cutoff:Math.max(180,(inside?1700:15500)/(1+metres/108))};
  }
+ // Approximate solid facades with an inset rectangle on the real plot.
+ // Cache by the same revision as routes so moving a block opens the sightline.
+ // Trees, stops, parks and unfinished sites are acoustically open.
+ const openArt=new Set(['farm','quarry','rosegarden','vineyard','tramstop','mineralfountain','metro']);
+ let wallCache=null;
+ function walls(game){
+  if(!game?.buildings||typeof BUILDINGS==='undefined')return null;
+  const rival=game.rival?.buildings,revision=game.citizenRevision;
+  if(wallCache?.game===game&&wallCache.revision===revision&&wallCache.turn===game.turn&&
+     wallCache.rival===rival&&wallCache.count===rival?.length)return wallCache.cells;
+  const cells=new Map();
+  function add(b){
+   const d=BUILDINGS[b.type];
+   if(!d||b.state==='build'||d.cat==='park'||d.cat==='deco'||d.cat==='road'||openArt.has(d.art))return;
+   const box={x:b.x+.10,y:b.y+.10,r:b.x+(b.w||1)-.10,b:b.y+(b.h||1)-.10};
+   for(let j=b.y;j<box.b;j++)for(let i=b.x;i<box.r;i++)cells.set(j*GRID+i,box);
+  }
+  for(const b of game.buildings)add(b);
+  for(const b of rival||[])add(b);
+  wallCache={game,revision,turn:game.turn,rival,count:rival?.length,cells};
+  return cells;
+ }
+ function obstruction(cells,eye,x,y){
+  if(!cells?.size)return 0;
+  const dx=x-eye.x,dy=y-eye.y,dist=Math.hypot(dx,dy);
+  if(dist<.4)return 0;
+  // At most two distinct walls matter. Ignore the room already accounted
+  // for by path(), and don't raycast across an entire outer district.
+  const steps=Math.min(96,Math.ceil(dist/.32));
+  let first=null;
+  for(let i=1;i<steps;i++){
+   const a=eye.x+dx*i/steps,b=eye.y+dy*i/steps;
+   if(a<0||b<0||a>=GRID||b>=GRID)continue;
+   const wall=cells.get(Math.floor(b)*GRID+Math.floor(a));
+   if(!wall||wall===first||a<wall.x||a>wall.r||b<wall.y||b>wall.b)continue;
+   if(eye.x>=wall.x&&eye.x<=wall.r&&eye.y>=wall.y&&eye.y<=wall.b)continue;
+   if(first)return 2;
+   first=wall;
+  }
+  return first?1:0;
+ }
+ function streetPath(cells,eye,x,y,inside){
+  const p=path(eye,x,y,inside);
+  if(p.gain<.0004)return p;
+  const blocked=obstruction(cells,eye,x,y);
+  if(blocked){
+   p.cutoff=Math.min(p.cutoff,blocked===2?620:1380);
+   p.gain*=blocked===2?.18:.41;
+  }
+  return p;
+ }
  // Each contact has a heel strike and a quieter toe release. A separate
  // noise stream keeps material texture independent of the simulation.
  function footfall(surface,rate){
@@ -70,10 +121,33 @@ const StreetAudio=(()=>{
   }
   return a;
  }
+ // Pneumatic release, a moving roller, then the latch. A request
+ // sounds inside the cabin only and never reserves a phantom stop.
+ function cabinEffect(kind,rate){
+  const closing=kind==='close',button=kind==='request';
+  const n=Math.ceil((button?.55:.72)*rate),data=new Float32Array(n);
+  const random=rng(closing?4332:4379),tau=Math.PI*2;
+  let bass=0,air=0;
+  for(let i=0;i<n;i++){
+   const t=i/rate,v=2*random()-1;
+   bass+=Math.min(1,930/rate)*(v-bass);air+=Math.min(1,7200/rate)*(v-air);
+   if(button){
+    data[i]=(.21*Math.sin(tau*987*t)+.052*Math.sin(tau*1982*t))*Math.min(1,t*260)*Math.exp(-10*t);
+    continue;
+   }
+   const latch=t-(closing?.435:.032),u=Math.max(0,latch);
+   const roll=Math.sin(Math.PI*clamp((t-.05)/.39,0,1));
+   const click=latch>0?(bass*.7+.27*Math.sin(tau*108*u))*Math.exp(-32*u):0;
+   const valve=t>(closing?.29:0)?(v-air)*.21*Math.exp(-10*(t-(closing?.29:0))):0;
+   data[i]=clamp(click+valve+roll*(.17*bass+.023*Math.sin(tau*(closing?157:114)*t+4*roll)),-.95,.95)*Math.min(1,t*150,(n-i)/rate*80);
+  }
+  return data;
+ }
  // Seeded mono source recordings synthesized once per audio context.
  function waveform(kind,rate){
   if(kind==='rain'||kind==='wind')return weatherNoise(kind,rate);
   if(kind==='bird')return birdCall(rate);
+  if(kind==='request'||kind==='open'||kind==='close')return cabinEffect(kind,rate);
   if(kind.startsWith('foot:'))return footfall(kind.slice(5),rate);
   const bell=kind==='bell',hiss=kind==='brake',rail=kind==='tram',electric=rail||kind==='trolleybus';
   const samples=new Float32Array(Math.round(rate*(bell?2.2:hiss?1.15:3)));
@@ -104,7 +178,7 @@ const StreetAudio=(()=>{
   }
   return samples;
  }
- let context=null,output=null,next=0,last=0,lastFoot=null,footAt=-Infinity;
+ let cabin=null,context=null,output=null,next=0,last=0,lastFoot=null,footAt=-Infinity;
  // A source moves while its sound is in flight. Locate the emission
  // between two samples using the listener position at reception. Keep
  // only the short history within audible motor range. Bells use events.
@@ -151,7 +225,7 @@ const StreetAudio=(()=>{
   if(typeof RideAnnouncements!=='undefined')RideAnnouncements.stop();
   if(output){output.disconnect();output=null;}
   for(const v of [...voices.values(),...beds.values(),...shots])v.source.stop();
-  beds.clear();birdAt=0;voices.clear();history.clear();events.length=0;shots.clear();next=last=0;lastFoot=null;footAt=-Infinity;
+  wallCache=cabin=null;beds.clear();birdAt=0;voices.clear();history.clear();events.length=0;shots.clear();next=last=0;lastFoot=null;footAt=-Infinity;
  }
  function ambience(game,eye,room,ride,now){
   const env=game?.environment,air=env?.atmosphere;
@@ -175,7 +249,7 @@ const StreetAudio=(()=>{
   if(room||ride||rain>.15||wind>.6||air.snowfall>.1||game.nightFactor()>.3)return;
   let perch=null,range=7;
   for(const p of game.props||[]){
-   if(p.kind!=='tree'&&p.kind!=='chestnut'||game.occ?.[game.idx(p.x,p.y)])continue;
+   if(p.kind!=='tree'&&p.kind!=='chestnut'&&p.kind!=='pine'||game.occ?.[game.idx(p.x,p.y)])continue;
    const d=Math.hypot(p.x+.5-eye.x,p.y+.5-eye.y);
    if(d<range){perch=p;range=d;}
   }
@@ -207,6 +281,18 @@ const StreetAudio=(()=>{
   if(!output){output=ctx.createGain();output.gain.value=.42*volume/100;output.connect(SFX.master);}
   const eye=SofiaWalk.pose,ride=SofiaWalk.ride,room=SofiaWalk.room;
   ambience(game,eye,room,ride,now);
+  const cells=walls(game);
+  if(ride&&cabin?.id===ride.id){
+   function play(kind,level,pan){
+    if(shots.size>=10)return;
+    const v=create(kind,false);shots.add(v);
+    mix(v,{gain:1,cutoff:8600,pan},level,1,now,true);
+    v.source.start(now);
+   }
+   if(!cabin.requested&&ride.requested)play('request',.58,0);
+   if(!!ride.stop!==cabin.atStop)play(ride.stop?'open':'close',.51,.34*Math.cos(eye.heading-ride.bearing));
+  }
+  cabin=ride?{id:ride.id,requested:!!ride.requested,atStop:!!ride.stop}:null;
   if(typeof RideAnnouncements!=='undefined')RideAnnouncements.update(ride,typeof LANG==='undefined'?'bg':LANG,volume);
   if(!ride&&Number.isSafeInteger(eye.footfalls)&&lastFoot!==null&&eye.footfalls>lastFoot&&now-footAt>.175&&shots.size<10){
    const v=create('foot:'+SofiaWalk.footSurface(),false),side=eye.footfalls%2?1:-1;
@@ -239,7 +325,7 @@ const StreetAudio=(()=>{
    const heard=own?sample:emission(samples,eye,now);
    if(!heard)return;
    const {speed,velocity}=heard;
-   const p=path(eye,heard.x,heard.y,!own&&(room||ride));
+   const p=own?{gain:1,cutoff:2100,pan:0,metres:0,delay:0}:streetPath(cells,eye,heard.x,heard.y,room||ride);
    const level=(tr?.56:heavy?.38:.18)*(.14+.86*Math.min(1,speed/9));
    if(level*p.gain<.001)return;
    const pitch=(.68+Math.min(1.05,speed*.046))*propagation/(propagation-velocity);
@@ -268,7 +354,8 @@ const StreetAudio=(()=>{
    v.gain.gain.setTargetAtTime(0,now,.035);v.source.stop(now+.18);voices.delete(id);
   }
   for(let i=events.length-1;i>=0;i--){
-   const e=events[i],p=path(eye,e.x,e.y,room||ride),age=now-e.at;
+   const e=events[i],age=now-e.at;
+   const p=streetPath(cells,eye,e.x,e.y,room||ride);
    if(age<p.delay&&age<120)continue;
    events.splice(i,1);
    if(age<p.delay||age-p.delay>.5||p.gain<.0004||shots.size>=10)continue;
@@ -277,5 +364,5 @@ const StreetAudio=(()=>{
    v.source.start(now,age-p.delay);
   }
  }
- return Object.freeze({path,waveform,emission,update,stop,setVolume,get volume(){return volume;},stats:()=>({voices:voices.size,events:events.length,shots:shots.size})});
+ return Object.freeze({path,waveform,emission,obstruction,update,stop,setVolume,get volume(){return volume;},stats:()=>({voices:voices.size,events:events.length,shots:shots.size})});
 })();

@@ -3254,6 +3254,9 @@ class Renderer {
     const c = this.ctx, z = this.z;
     const s = this.worldToScreen(p.x, p.y, 0);
     if(z>=.9&&s.x>-32&&s.x<this.w+32&&s.y>-32&&s.y<this.h+32&&SofiaActorSprites.draw(c,SofiaActorSprites.pedestrian(p,this.g,this.pitch,this.nf>.4),s.x,s.y,z*(p.hgt||1)))return;
+    const dress=SofiaActorAssets.appearance(p,this.g);
+    const umbrella=dress.umbrella&&!(p.photo>0||p.state==='photo');
+    const shirt=dress.coat?shadeHex(p.sh,-.16):p.sh;
     const K = 1.32, u = z * K;
     const bob = Math.abs(Math.sin(p.ph)) * .7 * u * (p.idle ? .25 : 1);
     const sw = Math.sin(p.ph) * 1.6 * u * (p.idle ? .22 : 1);
@@ -3270,19 +3273,24 @@ class Renderer {
     c.beginPath(); c.moveTo(s.x + .45 * u, base - 2.6 * u); c.lineTo(s.x + .6 * u - sw, s.y - .15 * u); c.stroke();
     c.strokeStyle = shadeHex(p.tr, -.45); c.lineWidth = .9 * u;
     c.beginPath(); c.moveTo(s.x - .45 * u, base - 1.1 * u); c.lineTo(s.x - .6 * u + sw * .5, s.y - .15 * u); c.stroke();
-    c.strokeStyle = p.sh; c.lineWidth = 1.15 * u;
+    c.strokeStyle = shirt; c.lineWidth = (dress.coat?1.32:1.15) * u;
     c.beginPath(); c.moveTo(s.x - 1.5 * u, base - 5.4 * u); c.lineTo(s.x - 2.0 * u, base - 3.0 * u + sw * .35); c.stroke();
-    c.beginPath(); c.moveTo(s.x + 1.5 * u, base - 5.4 * u); c.lineTo(s.x + 2.0 * u, base - 3.0 * u - sw * .35); c.stroke();
-    c.strokeStyle = shadeHex(p.sh, -.35); c.lineWidth = .85 * u;
+    c.beginPath(); c.moveTo(s.x + 1.5 * u, base - 5.4 * u);
+    if(umbrella){
+      c.lineTo(s.x+2.25*u,base-3.85*u);c.lineTo(s.x+1.9*u,base-5.0*u);
+    }else c.lineTo(s.x + 2.0 * u, base - 3.0 * u - sw * .35);
+    c.stroke();
+    c.strokeStyle = shadeHex(shirt, -.35); c.lineWidth = .85 * u;
     c.beginPath(); c.moveTo(s.x - 1.9 * u, base - 3.2 * u + sw * .3); c.lineTo(s.x - 2.0 * u, base - 3.0 * u + sw * .35); c.stroke();
     const tg = c.createLinearGradient(0, base - 6.0 * u, 0, base - 2.2 * u);
-    tg.addColorStop(0, shadeHex(p.sh, .16)); tg.addColorStop(1, shadeHex(p.sh, -.28));
+    tg.addColorStop(0, shadeHex(shirt, .16)); tg.addColorStop(1, shadeHex(shirt, -.28));
     c.fillStyle = tg;
     c.beginPath();
     c.moveTo(s.x - 1.55 * u, base - 5.9 * u);
     c.lineTo(s.x + 1.55 * u, base - 5.9 * u);
-    c.lineTo(s.x + 1.2 * u, base - 2.2 * u);
-    c.lineTo(s.x - 1.2 * u, base - 2.2 * u);
+    const hem=(dress.coat?1.68:1.2)*u,bottom=base-(dress.coat?1.55:2.2)*u;
+    c.lineTo(s.x + hem,bottom);
+    c.lineTo(s.x - hem,bottom);
     c.closePath(); c.fill();
     c.fillStyle = p.sk;
     c.beginPath(); c.arc(s.x, base - 6.85 * u, 1.45 * u, 0, 7); c.fill();
@@ -3292,6 +3300,36 @@ class Renderer {
     c.beginPath(); c.arc(s.x, base - 7.0 * u, 1.45 * u, Math.PI * 1.02, Math.PI * 1.98); c.fill();
     c.fillStyle = shadeHex(p.hr, .3);
     c.beginPath(); c.arc(s.x - .45 * u, base - 7.5 * u, .55 * u, 0, 7); c.fill();
+    if(dress.scarf){
+      c.strokeStyle=dress.wool;c.lineWidth=.85*u;
+      c.beginPath();c.moveTo(s.x-1.28*u,base-5.9*u);c.lineTo(s.x+.55*u,base-5.54*u);
+      c.lineTo(s.x+1.22*u,base-5.96*u);c.moveTo(s.x+.55*u,base-5.54*u);
+      c.lineTo(s.x+.78*u,base-4.1*u);c.stroke();
+    }
+    if(dress.hat&&!umbrella){
+      const hat=dress.hat==='beanie'?dress.wool:'#2f2a26';
+      c.fillStyle=hat;c.beginPath();c.arc(s.x,base-7.12*u,1.52*u,Math.PI,2*Math.PI);c.fill();
+      c.fillStyle=shadeHex(hat,.18);c.fillRect(s.x-1.62*u,base-7.67*u,3.24*u,.62*u);
+    }
+    if(umbrella){
+      // The angled canopy pivots about the raised hand in the same wind
+      // as the street-level accessory. Its ribs are visible from above.
+      const env=this.g.environment;
+      const crosswind=((env?.windEast??.951)-(env?.windSouth??-.309))*Math.SQRT1_2;
+      c.save();c.translate(s.x+1.9*u,base-5*u);c.scale(u,u);
+      c.rotate(-Math.min(.205,(env?.windMps||0)*.014)*crosswind);
+      c.strokeStyle='#59606c';c.lineWidth=.3;c.beginPath();c.moveTo(0,.35);c.lineTo(0,-5.75);c.stroke();
+      c.fillStyle=p.sk;c.beginPath();c.arc(0,0,.47,0,7);c.fill();
+      c.translate(0,-4.5);
+      c.fillStyle=dress.canopy;c.beginPath();c.ellipse(0,0,3.95,2.1,0,0,2*Math.PI);c.fill();
+      c.fillStyle=shadeHex(dress.canopy,.2);
+      for(let i=0;i<8;i+=2){
+        const a=i*Math.PI/4;
+        c.beginPath();c.moveTo(0,-1.17);c.ellipse(0,0,3.95,2.1,0,a,a+Math.PI/4);c.closePath();c.fill();
+      }
+      c.fillStyle='#414853';c.beginPath();c.arc(0,-1.17,.23,0,7);c.fill();
+      c.restore();
+    }
     if (p.photo > 0) {
       /* camera held up to the face */
       c.fillStyle = '#2b2f38';
