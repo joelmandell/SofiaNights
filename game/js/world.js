@@ -1057,7 +1057,7 @@ class Game {
       atmosphere: { cloud: .55, rain: 0, snowfall: 0, fog: 0, storm: 0 }
     });
     const target=ENV_WEATHER_TARGETS[this.weather]||ENV_WEATHER_TARGETS.clear;
-    const wetTarget=target.wet;
+
     const liveWeather=this.liveFresh()?this.liveWeather:null;
     // A few centimetres cover exposed grass. Keep the visual fraction
     // separate from the depth in metres and the atmospheric flake intensity.
@@ -1072,6 +1072,12 @@ class Game {
     const snowRate=snowTarget>=env.snow ? 1.4 : hasDepth ? .55 :
       meltTemp === null ? .08 : meltTemp > 0 ? .025 + meltTemp * .03 : .01;
     const snow=env.snow+(snowTarget-env.snow)*(1-Math.exp(-snowRate*seconds));
+    // Meltwater outlasts the snow front. Only warm observations imply
+    // thaw, so a reduced depth in freezing weather does not create rain.
+    const thaw=meltTemp>0?Math.max(0,env.snow-snow):0;
+    const oldMelt=Number.isFinite(env.meltwater)?env.meltwater:0;
+    const meltwater=Math.min(1,oldMelt*Math.exp(-seconds/18)+thaw*.85);
+    const wetTarget=Math.max(target.wet,meltwater);
     const wet = env.wet + (wetTarget - env.wet) * (1 - Math.exp(-3.70805020110221 * seconds));
     const current=env.atmosphere||(env.atmosphere={cloud:.55,rain:0,snowfall:0,fog:0,storm:0});
     let atmosphereChanged=false;
@@ -1089,13 +1095,30 @@ class Game {
     const hasWind=Number.isFinite(env.windMps)&&env.windMps>=0&&env.windMps<=70;
     const oldWind=hasWind?env.windMps:2;
     const windMps=oldWind+(liveWind-oldWind)*(1-Math.exp(-seconds/4.5));
+    // Meteorological bearings point upwind, clockwise from north.
+    // Tile axes point east and south. Ease across north by the short arc.
+    const bearing=liveWeather?.windFromDeg;
+    const desired=Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing%360:252;
+    const previous=Number.isFinite(env.windFromDeg)?env.windFromDeg:desired;
+    const turn=(desired-previous+540)%360-180;
+    const windFromDeg=(previous+turn*(1-Math.exp(-seconds/3))+360)%360;
+    const radians=windFromDeg*Math.PI/180;
+    const windEast=-Math.sin(radians),windSouth=Math.cos(radians);
+    // Integrate in the shared bounded clock, including while indoors.
+    const drift=seconds*Math.min(24,windMps)*.037;
+    env.driftX=(env.driftX||0)+drift*windEast;
+    env.driftZ=(env.driftZ||0)+drift*windSouth;
+    env.windEast=windEast;env.windSouth=windSouth;
     const tempChanged=temperatureC!==oldTemp&&(temperatureC===null||oldTemp===null||Math.abs(temperatureC-oldTemp)>1e-8);
-    const changed=Math.abs(snow-env.snow)>1e-8||Math.abs(wet-env.wet)>1e-8||tempChanged||
+    const changed=!Number.isFinite(env.windFromDeg)||Math.abs(turn)>1e-6||Math.abs(oldMelt-meltwater)>1e-8||
+      Math.abs(snow-env.snow)>1e-8||Math.abs(wet-env.wet)>1e-8||tempChanged||
       !hasWind||Math.abs(windMps-oldWind)>1e-8||atmosphereChanged;
     if (changed) {
       env.snow = Math.max(0, Math.min(1, snow));
       env.wet = Math.max(0, Math.min(1, wet));
       env.windMps=windMps;
+      env.windFromDeg=windFromDeg;
+      env.meltwater=meltwater;
       env.temperatureC=temperatureC;
       env.revision = Number.isSafeInteger(env.revision) && env.revision < Number.MAX_SAFE_INTEGER ? env.revision + 1 : 1;
     }
@@ -1140,6 +1163,8 @@ class Game {
       kind: rec.kind, temp: rec.temp, isDay: !!rec.isDay,
       feels: rec.feels, wind: rec.wind, at: rec.at === 0 ? 0 : (rec.at || Date.now())
     };
+    if(Number.isFinite(rec.windFromDeg)&&rec.windFromDeg>=0&&rec.windFromDeg<=360)
+      this.liveWeather.windFromDeg=rec.windFromDeg%360;
     if(Number.isFinite(rec.snowDepthM)&&rec.snowDepthM>=0&&rec.snowDepthM<=10)
       this.liveWeather.snowDepthM=rec.snowDepthM;
     return true;
@@ -1157,6 +1182,7 @@ class Game {
         t: this.t, weather: this.weather, simWeather: this._simWeather, weatherSeed: this.weatherSeed,
         environment: {
           snow: this.environment.snow, wet: this.environment.wet, revision: this.environment.revision,
+          meltwater:this.environment.meltwater,windFromDeg:this.environment.windFromDeg,
           temperatureC:this.environment.temperatureC,windMps: this.environment.windMps,
           atmosphere: { ...(this.environment.atmosphere||{}) }
         },
@@ -1228,6 +1254,8 @@ class Game {
       const savedEnvironment = data.environment;
       this.environment = {
         snow: Number.isFinite(savedEnvironment?.snow) && savedEnvironment.snow >= 0 && savedEnvironment.snow <= 1 ? savedEnvironment.snow : 0,
+        windFromDeg:Number.isFinite(savedEnvironment?.windFromDeg)&&savedEnvironment.windFromDeg>=0&&savedEnvironment.windFromDeg<360?savedEnvironment.windFromDeg:null,
+        meltwater:Number.isFinite(savedEnvironment?.meltwater)&&savedEnvironment.meltwater>=0&&savedEnvironment.meltwater<=1?savedEnvironment.meltwater:0,
         wet: Number.isFinite(savedEnvironment?.wet) && savedEnvironment.wet >= 0 && savedEnvironment.wet <= 1 ? savedEnvironment.wet : 0,
         revision: Number.isSafeInteger(savedEnvironment?.revision) && savedEnvironment.revision >= 0 ? savedEnvironment.revision : 0,
         temperatureC:Number.isFinite(savedEnvironment?.temperatureC)&&savedEnvironment.temperatureC>=-100&&savedEnvironment.temperatureC<=70?savedEnvironment.temperatureC:null,

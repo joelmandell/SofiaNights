@@ -27,7 +27,7 @@ function validWeatherRecord(d, now=Date.now()) {
 const SofiaWeather = {
   KEY: 'sofianights.weather.v1',
   URL: 'https://api.open-meteo.com/v1/forecast?latitude=42.6977&longitude=23.3219' +
-       '&current=temperature_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,snow_depth' +
+       '&current=temperature_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,snow_depth,wind_direction_10m' +
        '&timezone=Europe%2FSofia&timeformat=unixtime',
   POLL: 3 * 3600 * 1000,
   TIMEOUT: 30000,
@@ -197,6 +197,9 @@ const SofiaWeather = {
       wind: Math.round(wind),
       at
     };
+    const bearing=cur.wind_direction_10m;
+    if(Number.isFinite(bearing)&&bearing>=0&&bearing<=360&&
+       (j.current_units?.wind_direction_10m??'°')==='°')this.data.windFromDeg=bearing%360;
     // Open-Meteo's modelled ground depth is in metres. Zero is a valid
     // estimate even during flurries. Treat unknown or malformed depth separately.
     const depth = cur.snow_depth;

@@ -105,3 +105,12 @@ for(const [depth,unit,expected] of [[.05,'m',.05],[0,'m',0],[-1,'m'],[Infinity,'
   weather.load();
   assert.equal(weather.data.snowDepthM,expected);
 }
+
+assert(new URL(weather.URL).searchParams.get('current').split(',').includes('wind_direction_10m'));
+for(const [bearing,unit,expected] of [[359,'°',359],[360,'°',0],[0,'°',0],[-1,'°'],[361,'°'],[1,'rad'],['1','°']]){
+  assert(weather.ingest({current:{...current,time:Math.floor(Date.now()/1000),wind_direction_10m:bearing},
+    current_units:{wind_direction_10m:unit}}));
+  assert.equal(applied.at(-1).windFromDeg,expected);
+  weather.load();
+  assert.equal(weather.data.windFromDeg,expected);
+}

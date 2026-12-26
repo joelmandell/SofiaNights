@@ -6667,15 +6667,18 @@ const Sofia3D = (() => {
     const origin=firstPerson()?SofiaWalk.pose:{x:cam.tx,y:cam.tz};
     const eye=camEye(),vx=cam.tx-eye[0],vz=cam.tz-eye[2],vl=Math.hypot(vx,vz)||1;
     const rightX=-vz/vl,rightZ=vx/vl;
-    const time=performance.now()/1000,height=6.2,fall=7.4;
+    const time=game.vt||0,height=6.2,fall=7.4;
     const windMps=Number.isFinite(game?.environment?.windMps)?Math.max(0,game.environment.windMps):2;
-    const windScale=Math.max(.15,Math.min(2,windMps/8));
-    const windX=-.055*windScale,windZ=.018*windScale,halfWidth=.008;
+    const strength=.058*Math.min(2,windMps/8);
+    const windX=-(game.environment?.windEast??.951)*strength;
+    const windZ=-(game.environment?.windSouth??-.309)*strength,halfWidth=.008;
     for(let i=0;i<n;i++){
       const j=i*18,seed=i*3;
       const x=origin.x+rainRibbonSeeds[seed],z=origin.y+rainRibbonSeeds[seed+1];
       const y=height-((time*fall+rainRibbonSeeds[seed+2])%height),bottom=Math.max(.035,y-.19);
-      const topX=x+windX,topZ=z+windZ,botX=x,botZ=z;
+      const travel=(height-y)/.19;
+      const topX=x-travel*windX,topZ=z-travel*windZ;
+      const botX=topX-windX,botZ=topZ-windZ;
       const lx=topX-rightX*halfWidth,lz=topZ-rightZ*halfWidth;
       const rx=topX+rightX*halfWidth,rz=topZ+rightZ*halfWidth;
       const blx=botX-rightX*halfWidth,blz=botZ-rightZ*halfWidth;
@@ -6710,14 +6713,15 @@ const Sofia3D = (() => {
   // A static seed buffer feeds one depth-tested point draw. The volume wraps
   // around the viewer but the flake positions stay in world space while walking.
   const SNOW_LIMIT=3200;
-  let snowPass=null,snowFailed=false,snowDrawn=0,snowDrift=0;
+  let snowPass=null,snowFailed=false,snowDrawn=0;
   const SNOW_VERT=`
     precision highp float;
     attribute vec4 seed;
     uniform mat4 viewProjection;
     uniform vec3 center;
     uniform vec4 volume; // half span, height, focal scale, walking
-    uniform vec4 weather; // animation seconds, drift, intensity, reduced motion
+    uniform vec4 weather; // animation seconds, drift scale, intensity, reduced motion
+    uniform vec2 snowDrift;
     varying mediump vec3 fleck;
     void main(){
       float t=weather.x;
@@ -6731,7 +6735,7 @@ const Sofia3D = (() => {
       float rise=fract(seed.z-t*(.19+.23*size+.045*seed.x)/height);
       float flutter=1.-.7*weather.w;
       vec2 sway=vec2(sin(spin*.76)+.32*sin(spin*1.3),cos(spin*.58));
-      vec2 offset=seed.xy*(2.*radius)+weather.y*vec2(.93,-.31)*(1.+.26*size);
+      vec2 offset=seed.xy*(2.*radius)+weather.y*snowDrift*(1.+.26*size);
       offset+=flutter*(.042+.071*size)*sway;
       vec2 local=mod(offset-center.xz+radius,2.*radius)-radius;
       vec3 pos=vec3(center.x+local.x,.025+rise*height,center.z+local.y);
@@ -6771,7 +6775,7 @@ const Sofia3D = (() => {
       const seed=gl.getAttribLocation(pr,'seed');
       if(seed<0)throw Error('snow shader missing seeds');
       snowPass={pr,buf,seed};
-      for(const name of ['viewProjection','center','volume','weather','snowLight'])
+      for(const name of ['viewProjection','center','volume','weather','snowDrift','snowLight'])
         snowPass[name]=gl.getUniformLocation(pr,name);
       return true;
     }catch(error){
@@ -6798,13 +6802,13 @@ const Sofia3D = (() => {
     const s=snowPass,span=walking?8:clamp(cam.dist*1.13,5,85);
     const center=walking?camEye():[cam.tx,cam.ty,cam.tz];
     const focal=canvas.height/(2*Math.tan(cameraFov()*.5)*(cam.persp?1:cam.dist));
-    const wind=clamp(game.environment?.windMps??2,0,24);
-    snowDrift+=dt*wind*(reduced ? .009 : .037);
+
     gl.useProgram(s.pr);
     gl.uniformMatrix4fv(s.viewProjection,false,mvp);
     gl.uniform3f(s.center,center[0],center[1],center[2]);
     gl.uniform4f(s.volume,span,walking?4.1:Math.min(7,span*.52),focal,walking?1:0);
-    gl.uniform4f(s.weather,game.vt||0,snowDrift,Math.min(1,intensity*3.4),reduced?1:0);
+    gl.uniform2f(s.snowDrift,game.environment?.driftX||0,game.environment?.driftZ||0);
+    gl.uniform4f(s.weather,game.vt||0,reduced ? .24 : 1,Math.min(1,intensity*3.4),reduced?1:0);
     gl.uniform3f(s.snowLight,.98-.38*night,.99-.32*night,1.-.21*night);
     gl.bindBuffer(gl.ARRAY_BUFFER,s.buf);
     gl.enableVertexAttribArray(s.seed);

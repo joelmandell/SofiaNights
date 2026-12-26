@@ -52,3 +52,25 @@ assert(r.malformedWind===2&&r.malformedTemp===null,'out-of-range persisted weath
 assert(r.temperatureTransition>0&&r.temperatureTransition<20,'live temperature changed without a smooth transition');
 assert(r.warmSnow<r.coldSnow&&r.warmSnow<.01&&r.coldSnow>.8,'snow melt did not respond gradually to live temperature');
 console.log('Game-owned surface, atmosphere, temperature, wind transitions and save/reload passed:', {onset:r.onset[1],clearing:r.clearing[1],fog:r.fog[1].after.atmosphere,storm:r.storm[1].after.atmosphere,temperatureC:r.temperatureTransition,liveWindMps:r.liveWind,coldSnow:r.coldSnow,warmSnow:r.warmSnow,restored:r.restored,legacy:r.legacy});
+
+const drift = new Function(h.prefix+h.code+`
+const sample=(temp,bearing)=>{
+  const g=new Game();
+  g.environment.snow=1;
+  g.setLiveWeather({kind:'clear',temp,feels:temp,isDay:true,wind:36,windFromDeg:bearing,snowDepthM:0,at:Date.now()});
+  for(let i=0;i<30;i++)g.advanceEnvironment(.1);
+  return g;
+};
+const warm=sample(4,359),cold=sample(-4,90);
+warm.liveWeather.windFromDeg=1;
+for(let i=0;i<20;i++)warm.advanceEnvironment(.1);
+warm.save();
+const restored=new Game();
+if(!restored.load())throw Error('failed to restore thaw');
+return {warm:warm.environment,cold:cold.environment,restored:restored.environment};
+`)();
+assert(drift.warm.windSouth>.99&&drift.warm.driftZ>0,'north wrap reversed the wind');
+assert(drift.cold.driftX<0&&Math.abs(drift.cold.driftZ)<1e-6,'easterly drifted in the wrong direction');
+assert(drift.warm.meltwater>0&&drift.warm.wet>0&&drift.cold.wet===0,'thaw must depend on temperature');
+assert.equal(drift.restored.windFromDeg,drift.warm.windFromDeg);
+assert.equal(drift.restored.meltwater,drift.warm.meltwater);

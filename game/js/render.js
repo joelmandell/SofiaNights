@@ -799,12 +799,14 @@ class Renderer {
     }
     if (this.weatherParts.length > target) this.weatherParts.length=Math.max(target,this.weatherParts.length-Math.ceil(dt*120));
     const windMps=Number.isFinite(g.environment?.windMps)?Math.max(0,g.environment.windMps):2;
-    const slant=6+windMps*2.5+stormLevel*28;
+    const across=((g.environment?.windEast??.951)-(g.environment?.windSouth??-.309))*Math.SQRT1_2;
+    const slant=across*windMps*3.5;
     for (const p of this.weatherParts) {
       p.y += p.v*(snowLevel*.22+rainLevel+stormLevel*1.35)*dt;
-      p.x += (Math.sin(p.a+p.y*.01)*14*snowLevel+slant*(rainLevel+stormLevel))*dt;
+      p.x += (Math.sin(p.a+p.y*.01)*14*snowLevel+slant*(rainLevel+stormLevel+.55*snowLevel))*dt;
       if (p.y > this.h + 8) { p.y = -10; p.x = particleRandom() * this.w; }
       else if (p.x > this.w + 10) p.x = -10;
+      else if (p.x < -10) p.x = this.w + 10;
     }
     // lightning
     if (stormLevel>.7) {
@@ -3314,6 +3316,7 @@ class Renderer {
     const rain=Number.isFinite(atmosphere.rain)?atmosphere.rain:(this.g.weather==='rain'?1:0);
     const storm=Number.isFinite(atmosphere.storm)?atmosphere.storm:(this.g.weather==='storm'?1:0);
     const windMps=Number.isFinite(this.g.environment?.windMps)?Math.max(0,this.g.environment.windMps):2;
+    const across=((this.g.environment?.windEast??.951)-(this.g.environment?.windSouth??-.309))*Math.SQRT1_2;
     c.save();
     for (const p of this.weatherParts) {
       if(snow>.005){
@@ -3323,7 +3326,7 @@ class Renderer {
       const rainAlpha=.55*rain+.62*storm;
       if(rainAlpha>.005){
         c.globalAlpha=rainAlpha;c.strokeStyle=storm>.5?'rgba(196,222,248,.62)':'rgba(180,215,240,.55)';
-        c.lineWidth=1.2+.3*storm;const dx=-(.6+windMps*.22+3.5*storm);
+        c.lineWidth=1.2+.3*storm;const dx=across*windMps*.29;
         c.beginPath();c.moveTo(p.x,p.y);c.lineTo(p.x+dx,p.y+(8+5*storm)*p.s);c.stroke();
       }
     }
