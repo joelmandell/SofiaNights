@@ -368,15 +368,27 @@ const Drivers = (() => {
         const x=b.a.x-a.a.x,y=b.a.y-a.a.y,det=a.dx*b.dy-a.dy*b.dx;
         if(Math.abs(det)<.95)continue;
         const sa=(x*b.dy-y*b.dx)/det,sb=(x*a.dy-y*a.dx)/det;
-        if(Math.min(sa,sb,a.len-sa,b.len-sb)<.9)continue;
-        const node={osmId,x:a.a.x+sa*a.dx,y:a.a.y+sa*a.dy,incoming:[],out:[],
-          throughApproaches:[a,a.twin,b,b.twin].filter(Boolean)};
+        // The generator checks storage on the original chords. Clipping
+        // at the board edge can shorten the unused tail (Dospat at Hristo
+        // Stanchev). Keep the verified intersection if the clipped arm can
+        // still hold the largest vehicle at the line. Spawn checks below
+        // reject an entry whose initial pose would already occupy the box.
         const skew=Math.abs(a.dx*b.dx+a.dy*b.dy);
+        const stopMargin=(road,across)=>Math.max(.30,
+          (StreetGeometry.width(across.road)+skew*StreetGeometry.width(road.road))/(2*Math.abs(det))+.025);
+        const fits=(road,at,across)=>{
+          const clear=stopMargin(road,across)+VehicleGeometry.size('semi').l;
+          return at>=(boardEdge(road.a)?clear:.9)&&road.len-at>=(boardEdge(road.b)?clear:.9);
+        };
+        if(!fits(a,sa,b)||!fits(b,sb,a))continue;
+        // Every edge has a geometric twin, including one-way streets.
+        // Only directed approaches in the graph can take a reservation.
+        const node={osmId,x:a.a.x+sa*a.dx,y:a.a.y+sa*a.dy,incoming:[],out:[],
+          throughApproaches:[a,a.twin,b,b.twin].filter(q=>q&&q.a.out.includes(q))};
         for(const [road,at,across] of [[a,sa,b],[b,sb,a]]){
-          const half=(StreetGeometry.width(across.road)+skew*StreetGeometry.width(road.road))/2;
-          const margin=Math.max(.30,half/Math.abs(det)+.025);
+          const margin=stopMargin(road,across);
           for(const e of [road,road.twin]){
-            if(!e)continue;
+            if(!node.throughApproaches.includes(e))continue;
             const s=e===road?at:e.len-at;
             addBox(e,{node,offset:s-e.len,margin});
             if(e.crossingStart==null)e.crossingStart=s;
@@ -406,7 +418,7 @@ const Drivers = (() => {
           (q.road.layer||0)!==(link.road.layer||0)))continue;
         const across=Math.max(...arms.map(q=>StreetGeometry.width(q.road)));
         node.throughId=id;
-        node.throughApproaches=[link,link.twin].filter(Boolean);
+        node.throughApproaches=[link,link.twin].filter(q=>q&&q.a.out.includes(q));
         node.throughMargin=line;
         for(const e of node.throughApproaches){
           const at=e===link?along:e.len-along;
