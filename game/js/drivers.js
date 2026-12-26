@@ -1025,8 +1025,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='940759213')return body+.24;
     if(e.sourceWayId==='1224868379'&&e.direction==='forward')return Math.min(e.len-.03,body+.24);
     // The TM55 loop crosses both lanes at the unsignalled bend.
-    // Include the tram body and the same .06 gap as tramClearance.
-    if(e.sourceWayId==='672354313')return body+.29;
+    // The northbound trailer entering the same exit sweeps .38
+    // tiles into both waiting lanes, beyond the tram's clearance.
+    if(e.sourceWayId==='672354313')return body+.40;
     // At the Levski merge the westbound coach cuts across the curved
     // feeder. Keep the queue on the final link, behind the coach tail.
     if(e.sourceWayId==='1510873265'&&e.sourceSegment===1)
@@ -2688,7 +2689,11 @@ const Drivers = (() => {
     // At Veslets the 0.23-tile link ends before the opposing trailer
     // straightens. Retain the crossing through the following lane join.
     const vesletsExit=actor.e?.sourceWayId==='1189693526'&&actor.next?.sourceWayId==='1228681005';
-    const clearAt=remain+body+(northTurn ? .55 : vesletsExit ? .22+actor.next.len : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
+    // The Gurko exit cuts across the outer diagonal lane after the
+    // normal .22 clearance expires. Retain the claim until the rear
+    // clears that lane and keep new arrivals behind its swept area.
+    const gurkoExit=actor.next?.sourceWayId==='1315643035'&&actor.next.direction==='reverse';
+    const clearAt=remain+body+(gurkoExit ? .44 : northTurn ? .55 : vesletsExit ? .22+actor.next.len : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
@@ -4843,6 +4848,8 @@ const Drivers = (() => {
         // A red queue can form before the crossing vehicle reaches
         // Gurko's short final link. Retain the outer line even then.
         const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&(
+          e.sourceWayId==='454967846'&&c.lane===1&&e.b.out.some(out=>out.sourceWayId==='1315643035'&&
+            byEdge.get(out)?.some(car=>car.s<VehicleGeometry.size(car.kind).l+.44))||
           e.sourceWayId==='672185579'&&c.lane===1&&c.next?.sourceWayId==='1315643035'&&
           e.b.signal&&phase(e.b.signal,e.dx,e.dy,t).red||
           e.b.incoming.some(q=>q.lanes===1&&byEdge.get(q)?.some(v=>q.len-v.s<1.5))) ? .35 : 0;

@@ -10436,3 +10436,8 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 
 ### 26 December 2026 — Resident activity verification
 - In 51985973764 the game suite reported 205 passes and one failure because the panel no longer included the lowercase word “simulated”. Restored the explicit scope sentence. Renderer RNG comparison also failed because each new Game uses its own clock-derived weather seed. Compared the same three seeds (0, 42 and 4294967295) with and without renderer activity, preserving all outcome and RNG assertions. test-ped-simulation-rng.js passed for clear, snow and cloud. Browser suite rerun in progress.
+
+### 26 December 2026 — Praga and Gurko clearances
+- At Praga a northbound trailer swept .38 tiles into the waiting approach. Changed the stop gap to .40. test-boulevard-clearance.js and test-tram-loop-clearance.js passed. Seed 1 dropped from 38 to 24 contact samples with zero long bus waits (dist/q534/praga).
+- At Gurko the crossing released at body + .22, before a turning sedan cleared the diagonal outer lane. Extended the claim and approach setback. test-diagonal-signal.js passed 91,476 checks. Seed 42 dropped from 5 to 4 samples with five long bus waits (dist/q534/gurko42). Both comparisons used 480 seconds, 20 Hz and the starter calendar. Neither had off-road samples. These are incremental results only.
+- Quality 51986381371 based on 3a25b51 reproduced the renderer RNG mismatch before b36cb59.

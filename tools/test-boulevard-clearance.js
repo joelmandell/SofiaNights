@@ -28,6 +28,7 @@ function sweep(a,b,check){
  assert(samples>0);
 }
 for(const [e,next,a,out] of [
+ [find(672354313),find(936872652),g.edges.find(e=>e.sourceWayId==='442347179'&&e.sourceSegment===1&&e.direction==='forward'),find(936872652)],
  [find(22896494),find(953080942),find(661793090),find(953080942)],
  [find(23201625,'reverse'),find(951266243),find(951266243,'reverse'),find(951266244,'reverse')],
  [find(546580468),find(1189693526),find(673196825),find(1189693526)],
