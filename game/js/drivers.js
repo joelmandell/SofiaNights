@@ -918,7 +918,10 @@ const Drivers = (() => {
     // The Levski westbound trailer crosses the inner waiting line even
     // after the southbound turn has passed its conditional staging point.
     // Keep the nose clear across all three approach lanes.
-    if(e.sourceWayId==='672349357'&&next?.sourceWayId==='546579783')return body+.49;
+    if(e.sourceWayId==='672349357'&&next?.sourceWayId==='546579783')return body+.56;
+    // The TM32 turnback leaves one southbound lane on the west side
+    // of the rails. Stop both feeder lanes outside its trailer sweep.
+    if(e.sourceWayId==='267650890'&&e.direction==='forward')return body+.39;
     // The northbound-to-westbound turn off the median also sweeps the
     // through queue, even when the feeder was empty at the outer line.
     if(e.sourceWayId==='672349357'&&next?.sourceWayId==='546579788')return body+.63;

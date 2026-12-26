@@ -49,6 +49,20 @@ for(const [a,b,opposing] of [
 const north=edge(1198095905);
 assert.equal(north.lanes,1);
 for(const kind of classes)assert.equal(g.laneOffset(north,0,kind).off,.26);
+// The double feeder to the TM32 turnback queues beside the southbound
+// lane. Check both queue lines while the trailer clears the median.
+const feeder=edge(267650890),turn=north.b.out.find(o=>o.sourceWayId==='936872679');
+assert(turn&&feeder.lanes===2&&feeder.b===north.b);
+for(let lane=0;lane<feeder.lanes;lane++)for(const dest of feeder.b.out)for(const kind of classes){
+ const line=g.entryStopLine(feeder,dest,VehicleGeometry.size(kind).l);
+ const q=Drivers.place({kind,e:feeder,next:dest,s:feeder.len-line,lane,off:g.laneOffset(feeder,lane,kind).off});
+ assert(VehicleGeometry.roadClear(kind,q.x,q.y,q.ang));
+ for(let sample=0;sample<=100;sample++){
+  const p=Drivers.place({kind:'semi',e:north,next:turn,lane:0,s:north.len*sample/100,off:g.laneOffset(north,0,'semi').off});
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,q,'semi',p,.025),'TM32 '+kind+' '+lane+' '+dest.id+' '+sample);
+  checked++;
+ }
+}
 const e=edge(672925846),next=edge(288281160),exit=edge(267646678);
 assert(e.b===next.a&&next.b===exit.a);
 const tram=trams.find(t=>t.id==='tram:sim:TM22:1:0');
