@@ -3012,3 +3012,7 @@ Starting revision `000e756` had 41 unchecked items on issue #11. The owner resum
 ### Fifth checkpoint · stress comparison and rail turnbacks
 
 [Peak comparison](qa/phase3-main/rush-hour.json) covers ten six-minute runs. Repeat the fourth checkpoint with seeds 1 and 42, then compare the same seed and fixture. `80dff95` had zero physical contacts at seed 42 with no discontinuity flags but a 329-second wait in both cities. [Chromium SwiftShader](qa/phase3-main/profile/overview.json) on `c06ddbd` measured 1.7/1.4 FPS under concurrent CPU load using `python3 tools/profile-traffic.py`. No handset results. The [handoff](../HANDOFF27.md#traffic) records the intervening versions and exact fixtures. The remaining queue near (46,34.91) failed the 75-second release check in `tools/test-junction-exit.js` on `80dff95`.
+
+### Sixth checkpoint · traffic continuity and vehicle review
+
+The [handoff](../HANDOFF27.md#traffic) lists commands through `049d18b`. Both [seed 1 rush runs](qa/phase3-main/rush-hour.json) on `64bedb5` had no physical contact or motion flags. The longest wait was 328 seconds. The Dyakon Ignatiy and Oborishte regressions have focused fixes. A mixed-step sweep covers 37,962 poses. [Transit images](qa/phase3-main/transit-displays) cover static signs for lines 8, 72 and 9 and all nine Blender electric profiles. The 36 wire paths in 12 chunks are simulated. No claim of surveyed wire locations, moving-video approval or device performance. Fourteen directed network mismatches remain under investigation.

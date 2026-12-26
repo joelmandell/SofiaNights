@@ -1096,6 +1096,220 @@
         },
         "railTravelTiles": 3464.058954795391
       }
+    ],
+    "64bedb5": [
+      {
+        "seed": 1,
+        "calendar": true,
+        "seconds": 360,
+        "city": {
+          "rushHour": true,
+          "fixture": "dense",
+          "buildings": 80,
+          "types": 15
+        },
+        "snapshots": 7200,
+        "sampleSteps": 1,
+        "cars": {
+          "unique": 146,
+          "peak": 114,
+          "travelTiles": 10610.611360537096,
+          "stoppedSeconds": 22496.149999812886,
+          "parkedSeconds": 27.70000000000026,
+          "peakStoppedInLane": 11,
+          "peakLane": {
+            "edge": "osm:375681829:segment:0:reverse",
+            "lane": 0,
+            "time": 200.95000000000002
+          }
+        },
+        "physicalTotals": {},
+        "timingMs": {
+          "startup": 8811.261327,
+          "p50": 33.36559500000294,
+          "p95": 125.12671599999885,
+          "p99": 191.89486900001066,
+          "max": 349.7687329999753
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 327.6500000000402,
+        "waitingSeconds": {
+          "junction": 4408.900000007274,
+          "signal": 4782.200000008632,
+          "tram": 409.4000000000588,
+          "queue": 12936.149999952,
+          "roundabout": 9.950000000000006
+        },
+        "recovery": {
+          "rerouted": 593,
+          "mapClosed": 0,
+          "disconnected": 0,
+          "stalled": 0,
+          "boundaryExit": 28,
+          "tramBlocked": 4
+        },
+        "motionPairsTranslationYawFlags": {
+          "sedan": [
+            160821,
+            0,
+            0
+          ],
+          "hatch": [
+            147776,
+            0,
+            0
+          ],
+          "van": [
+            153592,
+            0,
+            0
+          ],
+          "taxi": [
+            91332,
+            0,
+            0
+          ],
+          "police": [
+            86312,
+            0,
+            0
+          ],
+          "semi": [
+            178693,
+            0,
+            0
+          ],
+          "trolleybus": [
+            173522,
+            0,
+            0
+          ],
+          "bus": [
+            134583,
+            0,
+            0
+          ],
+          "tram": [
+            276248,
+            0,
+            0
+          ]
+        },
+        "buses": {
+          "travelTiles": 4023.499235344966,
+          "heldOnRoad60s": 31
+        },
+        "railTravelTiles": 2867.837120809115
+      },
+      {
+        "seed": 1,
+        "calendar": true,
+        "seconds": 360,
+        "city": {
+          "rushHour": true,
+          "fixture": "starter",
+          "buildings": 12,
+          "types": 9
+        },
+        "snapshots": 7200,
+        "sampleSteps": 1,
+        "cars": {
+          "unique": 148,
+          "peak": 114,
+          "travelTiles": 10912.207281858517,
+          "stoppedSeconds": 21950.89999982082,
+          "parkedSeconds": 27.70000000000026,
+          "peakStoppedInLane": 6,
+          "peakLane": {
+            "edge": "osm:451756746:segment:0:reverse",
+            "lane": 0,
+            "time": 119.85000000000001
+          }
+        },
+        "physicalTotals": {},
+        "timingMs": {
+          "startup": 7564.6233520000005,
+          "p50": 33.24054900000192,
+          "p95": 123.87920000001031,
+          "p99": 193.90419800000382,
+          "max": 366.43261199997505
+        },
+        "offRoad": {
+          "car": 0,
+          "bus": 0
+        },
+        "maxStuck": 288.5000000000313,
+        "waitingSeconds": {
+          "junction": 3519.0500000040365,
+          "signal": 6023.400000013147,
+          "tram": 689.4999999999206,
+          "queue": 11762.39999996908,
+          "roundabout": 10.100000000000009
+        },
+        "recovery": {
+          "rerouted": 743,
+          "mapClosed": 0,
+          "disconnected": 0,
+          "stalled": 0,
+          "boundaryExit": 29,
+          "tramBlocked": 5
+        },
+        "motionPairsTranslationYawFlags": {
+          "sedan": [
+            160821,
+            0,
+            0
+          ],
+          "hatch": [
+            147776,
+            0,
+            0
+          ],
+          "van": [
+            153592,
+            0,
+            0
+          ],
+          "taxi": [
+            91332,
+            0,
+            0
+          ],
+          "police": [
+            86312,
+            0,
+            0
+          ],
+          "semi": [
+            178691,
+            0,
+            0
+          ],
+          "trolleybus": [
+            172792,
+            0,
+            0
+          ],
+          "bus": [
+            135123,
+            0,
+            0
+          ],
+          "tram": [
+            276248,
+            0,
+            0
+          ]
+        },
+        "buses": {
+          "travelTiles": 4803.75236390337,
+          "heldOnRoad60s": 18
+        },
+        "railTravelTiles": 2809.458224452385
+      }
     ]
   }
 }

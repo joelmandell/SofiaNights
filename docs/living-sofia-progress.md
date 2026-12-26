@@ -10720,3 +10720,7 @@ Issue [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back with
 ### 27 December 2026 · Phase 3 stress comparison
 
 [Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) read back with 108 checked, 18 open through `92f8fa8`. [The handoff](../HANDOFF27.md#traffic) documents ten peak-hour runs, two browser profiles, the rail reservation and cab fixes, four road queues and map-edit recovery. The run with no physical contacts still has long waits. The new admission rules require fresh checks.
+
+### 27 December 2026 · Phase 3 junction and vehicle work
+
+[Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) read back with 111 checked and 15 open. The [handoff](../HANDOFF27.md#traffic) and [results](phase-3-results.md) cover `ad830dc` through `049d18b`, including two further long runs, electric profiles, destination signs, turn continuity, junction lifetime, two queues and the OSM source audit. Long waits, lane coverage and the final acceptance gates remain open.
