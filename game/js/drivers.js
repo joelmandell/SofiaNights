@@ -1839,9 +1839,11 @@ const Drivers = (() => {
         // beyond half the turn angle there, so reserve its diagonal.
         const span=offsetTurnSpan(a,b,actor.off,off,actor.kind);
         const bend=span&&offsetBend(a,actor.off,b,off,0,span,actor.kind);
+        const curve=shortTurn(a,b,actor.off,off,actor.kind);
+        if(curve)movement.radius=Math.max(movement.radius,body+curve.radius+.005);
         movement.strips=segments.map(([p,q],i)=>{
           const e=i?b:a,extent=i ? departure : approach;
-          let far=null,extraAngle=0;
+          let far=null,extraAngle=0,adjacent=null;
           if(e.len<extent+Math.max(.12,dim.l*1.25)){
             // On the Pirotska crossover the second blend starts
             // inside this claim. Bound every outgoing lane join and
@@ -1866,7 +1868,10 @@ const Drivers = (() => {
             const next=i?e.b.out[0]:actor.prev;
             if(!next||(!i&&!Number.isFinite(actor.prevOff)))return null;
             const lane=laneOffset(e,actor.lane,actor.kind);
-            far=i?laneJoin(e,off,next,laneOffset(next,lane.idx,actor.kind).off):
+            const target=i?laneOffset(next,lane.idx,actor.kind).off:actor.prevOff;
+            adjacent=i?shortTurn(e,next,off,target,actor.kind):shortTurn(next,e,target,actor.off,actor.kind);
+            if(adjacent)movement.radius=Math.max(movement.radius,body+adjacent.radius+.005);
+            far=i?laneJoin(e,off,next,target):
               laneJoin(next,actor.prevOff,e,actor.off);
             extraAngle=Math.abs(Math.atan2(e.dx*next.dy-e.dy*next.dx,e.dx*next.dx+e.dy*next.dy))/2;
           }
@@ -1876,9 +1881,16 @@ const Drivers = (() => {
           const lo=Math.min(0,lane,side,farSide,lateral),hi=Math.max(0,lane,side,farSide,lateral),mid=(lo+hi)/2;
           const along=j.x*e.dx+j.y*e.dy,farAlong=far?far.x*e.dx+far.y*e.dy:0;
           const min=Math.min(0,along,farAlong),max=Math.max(0,along,farAlong),centre=(min+max)/2;
-          return {x:(p.x+q.x)/2-e.dy*mid+e.dx*centre,y:(p.y+q.y)/2+e.dx*mid+e.dy*centre,
+          const strip={x:(p.x+q.x)/2-e.dy*mid+e.dx*centre,y:(p.y+q.y)/2+e.dx*mid+e.dy*centre,
             ang:Math.atan2(e.dy,e.dx),halfLength:Math.min(extent,e.len)/2+body+(max-min)/2,
             halfWidth:(hi-lo)/2+(bend?body:dim.w+dim.l*Math.sin(Math.max(delta,extraAngle))),pad:.005};
+          // A cubic can swing beyond the old miter or rotate further
+          // than half the turn. Include its measured corner extrema.
+          for(const bound of [curve?.bounds[i],adjacent?.bounds[1-i]])if(bound){
+            strip.halfWidth=Math.max(strip.halfWidth,mid-bound.left,bound.right-mid);
+            strip.halfLength=Math.max(strip.halfLength,Math.min(extent,e.len)/2+body+Math.abs(centre)+bound.along);
+          }
+          return strip;
         });
       }
       // Stamboliyski at the western boundary. TM24 turns back beside
@@ -3427,6 +3439,101 @@ const Drivers = (() => {
     }
     return {x,y,ang:Math.atan2(dy,dx)};
   }
+  // Short offset connectors with no space for an ordinary miter. On
+  // Stamboliyski the receiving edge is only .036 tiles long, yet the
+  // offset lines intersect .267 tiles beyond the junction. Blending
+  // back from there makes a trailer reverse through the crossing.
+  const shortTurns=new Map([
+    ['1198097538','1198097536'], // Stamboliyski westbound
+    ['157725692','953081791'],   // short northbound link
+    ['541620980','1041898722'],['1041898722','96644678'], // Volov
+    ['936872652','686398511'],['936872672','288275769'], // Botev
+    ['546579788','1289683093'],['258888366','258888784'], // Levski
+    ['1289683093','258888366'],['258888784','546579788']
+  ]);
+  const shortTurnFits=new WeakMap();
+  function shortTurn(a,b,ao,bo,kind){
+    if(!a||!b||!Number.isFinite(ao)||!Number.isFinite(bo)||
+       !(a.twin===b&&a.len<.30||shortTurns.get(a.sourceWayId)===b.sourceWayId&&b.sourceWayId))return null;
+    let cache=shortTurnFits.get(a);
+    if(!cache)shortTurnFits.set(a,cache=new Map());
+    const key=[b.uid,ao,bo,kind].join(':');
+    if(!cache.has(key))cache.set(key,fitShortTurn(a,b,ao,bo,kind));
+    return cache.get(key);
+  }
+  function fitShortTurn(a,b,ao,bo,kind){
+    // Use up to half of each link independently, so two consecutive
+    // curves can meet at the lane centre without requiring advance
+    // knowledge of the driver's second turn.
+    const entry=Math.min(.44,a.len*.5),exit=Math.min(.44,b.len*.5,
+      b.sourceWayId==='96644678'&&kind==='semi'?turnBlend(b,kind):Infinity);
+    const x0=-a.dx*entry-a.dy*ao,y0=-a.dy*entry+a.dx*ao;
+    const x3=b.dx*exit-b.dy*bo,y3=b.dy*exit+b.dx*bo;
+    const chord=Math.hypot(x3-x0,y3-y0);
+    if(chord<1e-6)return null;
+    // The van needs a longer approach tangent to clear the Botev
+    // kerb. At Volov the trailer must also straighten earlier.
+    const [ta,tb]=a.twin===b?[.7,.7]:
+      a.sourceWayId==='1198097538'&&kind==='semi'&&ao>.15?[.5,.2]:
+      a.sourceWayId==='936872652'&&kind==='van'?[1,.2]:
+      a.sourceWayId==='936872672'&&kind==='van'?[.75,.2]:
+      b.sourceWayId==='96644678'&&kind==='semi'?[1,1]:[.45,.45];
+    const x1=x0+a.dx*ta*chord,y1=y0+a.dy*ta*chord;
+    const x2=x3-b.dx*tb*chord,y2=y3-b.dy*tb*chord;
+    function pose(d){
+      const t=(d+entry)/(entry+exit),u=1-t;
+      const x=a.b.x+u*u*u*x0+3*t*u*u*x1+3*t*t*u*x2+t*t*t*x3;
+      const y=a.b.y+u*u*u*y0+3*t*u*u*y1+3*t*t*u*y2+t*t*t*y3;
+      const dx=u*u*(x1-x0)+2*t*u*(x2-x1)+t*t*(x3-x2);
+      const dy=u*u*(y1-y0)+2*t*u*(y2-y1)+t*t*(y3-y2);
+      return {x,y,ang:Math.atan2(dy,dx)};
+    }
+    let prior=null,limit=Infinity,radius=0;
+    const dim=VehicleGeometry.size(kind);
+    const bounds=Array.from({length:2},()=>({left:0,right:0,along:0}));
+    const step=(entry+exit)/128;
+    for(let i=0;i<=128;i++){
+      const d=i*step-entry,p=pose(d);
+      if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))return null;
+      if(prior){
+        const dx=p.x-prior.x,dy=p.y-prior.y,ang=p.ang-prior.ang;
+        if(dx*Math.cos(p.ang)+dy*Math.sin(p.ang)<=0)return null;
+        const yaw=Math.abs(Math.atan2(Math.sin(ang),Math.cos(ang)));
+        limit=Math.min(limit,step/Math.hypot(dx,dy),4*step/yaw);
+      }
+      // Include the junction on both arms even when d=0 is between samples.
+      for(let j=0;j<2;j++){
+        if(j?d<-step:d>step)continue;
+        const e=j?b:a,bound=bounds[j],x=p.x-a.b.x-d*e.dx,y=p.y-a.b.y-d*e.dy;
+        const side=y*e.dx-x*e.dy,angle=p.ang-Math.atan2(e.dy,e.dx);
+        const width=dim.w*Math.abs(Math.cos(angle))+dim.l*Math.abs(Math.sin(angle));
+        bound.left=Math.min(bound.left,side-width);
+        bound.right=Math.max(bound.right,side+width);
+        bound.along=Math.max(bound.along,Math.abs(x*e.dx+y*e.dy));
+        radius=Math.max(radius,Math.hypot(x,y));
+      }
+      prior=p;
+    }
+    return {entry,exit,pose,limit,radius,bounds};
+  }
+  function shortTurnLimit(c,remain){
+    let limit=Infinity;
+    if(c.prev&&c.s<.44){
+      const curve=shortTurn(c.prev,c.e,c.prevOff,c.off,c.kind);
+      if(curve&&c.s<curve.exit)limit=curve.limit;
+    }
+    if(c.next&&remain<.8){
+      // Stay on the rail-safe taper on Dondukov, but slow before
+      // merging across two offset lanes on the short signal link.
+      if(c.e.sourceWayId==='951273141'&&c.next.sourceWayId==='404864480'&&c.off<0)
+        return Math.min(limit,.33);
+      if(shortTurns.has(c.e.sourceWayId)||c.next===c.e.twin&&c.e.len<.30){
+        const curve=shortTurn(c.e,c.next,c.off,laneOffset(c.next,c.lane,c.kind).off,c.kind);
+        if(curve)limit=Math.min(limit,Math.sqrt(curve.limit**2+Math.max(0,remain-curve.entry-.04)*1.8));
+      }
+    }
+    return limit;
+  }
   function place(c){
     if(c.change?.e===c.e)return laneChangePose(c.e,c.s,c.change);
     if(c.parking)return parkingPose(c.e,c.off,c.parking.bay,c.s);
@@ -3472,6 +3579,14 @@ const Drivers = (() => {
     if(c.prev&&c.s<BOTEV_TRAILER_SPAN){
       const span=offsetTurnSpan(c.prev,e,c.prevOff,c.off,c.kind);
       if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span,c.kind);
+    }
+    if(c.prev&&c.s<.44){
+      const curve=shortTurn(c.prev,e,c.prevOff,c.off,c.kind);
+      if(curve&&c.s<curve.exit)p=curve.pose(c.s);
+    }
+    if(c.next&&e.len-c.s<.44){
+      const curve=shortTurn(e,c.next,c.off,laneOffset(c.next,c.lane,c.kind).off,c.kind);
+      if(curve&&e.len-c.s<curve.entry)p=curve.pose(c.s-e.len);
     }
     // At Pencho the left through lane narrows at the median. Ease
     // trailers away from the Vitosha queue without moving it onto rail.
@@ -5394,9 +5509,11 @@ const Drivers = (() => {
         // than one car length. Ease down before the first short arc.
         const miniLimit=e.round&&e.len<.30 ? .18 :
           c.next?.round&&c.next.len<.30 ? Math.sqrt(.18*.18+Math.max(0,remain-.22)*1.8) : Infinity;
-        const target=Math.min(c.parking?.phase==='entering'?.34:c.v,miniLimit,Math.sqrt(Math.max(0,room)*1.8));
+        const turnLimit=shortTurnLimit(c,remain);
+        const target=Math.min(c.parking?.phase==='entering'?.34:c.v,miniLimit,turnLimit,Math.sqrt(Math.max(0,room)*1.8));
         c.braking=target+1e-4<(c.speed||0);
         c.speed+=(target-(c.speed||0))*Math.min(1,step*(target<c.speed?8:3));
+        c.speed=Math.min(c.speed,turnLimit);
         let advance=Math.max(0,Math.min(room,c.speed*step));
         // The car stop line can sit inside a reserved coach taper.
         if(advance>0&&railTurns.size&&!pose.underground){
