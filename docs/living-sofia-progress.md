@@ -10526,3 +10526,9 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 - Phase 5 auto resolution now observes 45-frame p95 interval and submission windows. Two slow windows reduce the cap, eight fast windows allow a single recovery step. Manual overrides are preserved. Hardware performance unmeasured.
 - Phase 6 added deterministic representative roles and localized trip list, education, food and service preferences with existing locks and capacity. School sorting uses straight-line distance from preferred home. Actual path access remains with walking and transit planners. Added test-citizen-roles.js for the deferred combined pass.
 - Broad verification deferred by request. These post-beta changes are not part of 64295c1.
+
+### 26 December 2026 — Wayfinding, street lighting and city activity
+- Added advance turn cues on the verified walking path and cached suffix distances. Pose reads no longer rescan long outer routes.
+- Snapped directional shadow map translation in light space, softened the coverage boundary and added near-camera puddle ripples driven by rain and storm intensity. Reduced motion suppresses impacts.
+- Building sheets show representative indoor, queue and travelling counts plus observed entries since loading today. Ambient visitors receive a daily photo and food itinerary, skipping outdoor photography in bad weather. Return anchors use their original spawn. When visits end they continue ambient walking. Added test-visitor-itinerary.js to the deferred suite.
+- These local changes await combined browser and contract verification.

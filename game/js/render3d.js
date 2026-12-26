@@ -158,6 +158,7 @@ const Sofia3D = (() => {
        darkens and slicks the same faces. Both are fragment-only, so they do
        not join the shared-uniform precision rule. */
     uniform float uSnow; uniform float uSnowfall; uniform float uWet;
+    uniform vec2 uRainImpact;
     /* the normal maps — brick, limestone, roof tile — and a switch, because a
        phone that cannot afford the taps can turn the relief off without
        losing anything else */
@@ -197,7 +198,10 @@ const Sofia3D = (() => {
         }
       }
       /* nine taps give a stepped edge; the curve widens it into a penumbra */
-      return smoothstep(.30, .92, sum / 9.0);
+      // Fade to ambient visibility before the PCF taps reach the edge.
+      vec2 margin = min(p.xy, vec2(1.0)-p.xy);
+      float coverage = smoothstep(2.0*uShadowTexel.x, .06, min(margin.x,margin.y));
+      return mix(1.0, smoothstep(.30, .92, sum / 9.0), coverage);
     }
     /* the tangent frame of a box face. Walls take a vertical tangent so a
        course stays level on every facade; roofs and the ground take the x
@@ -422,6 +426,20 @@ const Sofia3D = (() => {
           float angle = 1.0-clamp(V.y,0.0,1.0);
           float sheen = angle*angle*angle*(.09+.37*pool)*uWet;
           c = mix(c,uFogCol,sheen*(1.0-smoothstep(12.0,30.0,rangeToEye)));
+          // Each depression has a fixed impact phase in street coordinates.
+          // Keep the entire ring within its cell to avoid clipped crests.
+          if(uRainImpact.y>.001 && rangeToEye<4.0 && pool>.01){
+            vec2 grid=vPos.xz*7.0;
+            vec2 id=floor(grid);
+            vec3 rnd=fract(vec3(id.xyx)*vec3(.1031,.1030,.0973));
+            rnd+=dot(rnd,rnd.yzx+33.33);
+            vec2 offset=fract((rnd.xx+rnd.yz)*rnd.zy);
+            float age=fract(uRainImpact.x+fract(rnd.x*rnd.z));
+            float radius=length(fract(grid)-.5-(offset-.5)*.32);
+            float crest=1.0-smoothstep(.008,.045,abs(radius-.29*age));
+            float fade=(1.0-smoothstep(1.0,4.0,rangeToEye))*smoothstep(.0,.08,age)*(1.0-age);
+            c+=vec3(.15,.19,.23)*crest*fade*pool*uRainImpact.y*uWet;
+          }
         }
       }
       if (uSnow>.002 && up>.2 && uActor<.5 && !pane && em<.01 && shed<.999) {
@@ -6640,7 +6658,12 @@ const Sofia3D = (() => {
   function lightMatrix() {
     const R = 32, c = [cam.tx, 1.6, cam.tz];
     const eye = [c[0] + sun.dir[0] * 90, c[1] + sun.dir[1] * 90, c[2] + sun.dir[2] * 90];
-    lightVP.set(mul(ortho(-R, R, -R, R, 1, 200), lookAt(eye, c, [0, 1, 0])));
+    // Quantize only translations in the light's image plane. The world
+    // camera and depth remain continuous when walking or panning.
+    const view=lookAt(eye,c,[0,1,0]),pitch=2*R/Math.max(1,shadowSize);
+    view[12]=Math.round(view[12]/pitch)*pitch;
+    view[13]=Math.round(view[13]/pitch)*pitch;
+    lightVP.set(mul(ortho(-R, R, -R, R, 1, 200),view));
   }
 
   function setCanopyWind(location) {
@@ -7470,6 +7493,10 @@ const Sofia3D = (() => {
     if (l.snow) gl.uniform1f(l.snow, snowAmt);
     if (l.snowfall) gl.uniform1f(l.snowfall, indoor()?0:snowfall);
     if (l.wet) gl.uniform1f(l.wet, wetAmt);
+    if(l.rainImpact){
+      const impacts=quality!=='low'&&firstPerson()&&!indoor()&&!SofiaWalk.pose.reducedMotion;
+      gl.uniform2f(l.rainImpact,((game.vt||0)*1.6)%1,impacts?Math.max(rain*.72,storm):0);
+    }
     gl.uniform1f(l.night, sk.night);
     if(l.alpha)gl.uniform1f(l.alpha,1);
     if(l.localNightLamps)gl.uniform4fv(l.localNightLamps,nightLampUniforms);
@@ -7753,7 +7780,7 @@ const Sofia3D = (() => {
         shadowOn: gl.getUniformLocation(prog, 'uShadowOn'),
         shadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
         fogK: gl.getUniformLocation(prog, 'uFogK'),
-        snow: gl.getUniformLocation(prog, 'uSnow'), snowfall: gl.getUniformLocation(prog,'uSnowfall'), wet: gl.getUniformLocation(prog, 'uWet'),
+        snow: gl.getUniformLocation(prog, 'uSnow'), snowfall: gl.getUniformLocation(prog,'uSnowfall'), wet: gl.getUniformLocation(prog, 'uWet'),rainImpact:gl.getUniformLocation(prog,'uRainImpact'),
         brick: gl.getUniformLocation(prog, 'uBrick'), stone: gl.getUniformLocation(prog, 'uStone'),
         tile: gl.getUniformLocation(prog, 'uTile'), bump: gl.getUniformLocation(prog, 'uBump'),
         actor: gl.getUniformLocation(prog, 'uActor'),

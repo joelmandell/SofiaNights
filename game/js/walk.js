@@ -42,6 +42,7 @@ const WalkCamera = (() => {
       if(strideProgress>=1-1e-8){footfalls++;strideProgress=Math.max(0,strideProgress-1);}
       phase=strideProgress*Math.PI*2;
     }
+    let routeTail=null,upcomingTurn=null;
     let search=null,destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
     // Interior coordinates stay local. Traffic, map navigation and recovery
     // retain the actual pavement position outside the selected entrance.
@@ -217,7 +218,7 @@ const WalkCamera = (() => {
     }
     function planWalkRoute(){
       search=null;
-      walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin={x,y};
+      walkRoute=[];routeTail=upcomingTurn=null;walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin={x,y};
       walkRouteRevision=world?.walkRouteRevision?.()??-1;
       walkRouteAttempt={x,y};
       if(!world?.walkRoute||!destination)return false;
@@ -229,7 +230,19 @@ const WalkCamera = (() => {
       if(!plan||!Array.isArray(plan.path)||!plan.path.length)return false;
       destination.anchor=plan.anchor||{x:destination.x,y:destination.y};
       walkRoute=plan.path.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));
-      walkRouteReachable=walkRoute.length>0;
+      // Precompute remaining path lengths and the next meaningful bend.
+      // Reading the camera pose must stay constant-time on outskirts trips.
+      const count=walkRoute.length;
+      routeTail=new Float64Array(count);
+      upcomingTurn=new Int32Array(count).fill(-1);
+      for(let i=count-2;i>=0;i--){
+        const a=i?walkRoute[i-1]:walkRouteOrigin,b=walkRoute[i],c=walkRoute[i+1];
+        const dx=c.x-b.x,dy=c.y-b.y,ax=b.x-a.x,ay=b.y-a.y;
+        routeTail[i]=routeTail[i+1]+Math.hypot(dx,dy);
+        const angle=Math.atan2(ax*dy-ay*dx,ax*dx+ay*dy);
+        upcomingTurn[i]=Math.abs(angle)>.52?i:upcomingTurn[i+1];
+      }
+      walkRouteReachable=count>0;
       walkRouteRevision=plan.revision??walkRouteRevision;
       return walkRouteReachable;
     }
@@ -278,11 +291,16 @@ const WalkCamera = (() => {
       const waypoint=arrived?destination.anchor||destination:walkRoute[walkRouteAt];
       if(!walkRouteReachable||!waypoint)return {id:destination.id,name:destination.name,reachable:false,planning:!!search,arrived:false,distance:Infinity,bearing:null,remaining:Infinity};
       const bearing=wrap(Math.atan2(waypoint.x-x,-(waypoint.y-y)));
-      let remaining=0,px=x,py=y;
-      for(let i=walkRouteAt;i<walkRoute.length;i++){
-        const q=walkRoute[i];remaining+=Math.hypot(q.x-px,q.y-py);px=q.x;py=q.y;
+      const distance=Math.hypot(waypoint.x-x,waypoint.y-y);
+      const remaining=arrived?0:distance+routeTail[walkRouteAt];
+      let maneuver=null;
+      const i=arrived?-1:upcomingTurn[walkRouteAt];
+      if(i>=0){
+        const a=i?walkRoute[i-1]:walkRouteOrigin,b=walkRoute[i],c=walkRoute[i+1];
+        const angle=wrap(Math.atan2(c.x-b.x,b.y-c.y)-Math.atan2(b.x-a.x,a.y-b.y));
+        maneuver={angle,distance:remaining-routeTail[i]};
       }
-      return {id:destination.id,name:destination.name,reachable:true,arrived,distance:Math.hypot(waypoint.x-x,waypoint.y-y),bearing,remaining,waypoint:{x:waypoint.x,y:waypoint.y}};
+      return {id:destination.id,name:destination.name,reachable:true,arrived,distance,bearing,remaining,maneuver,waypoint:{x:waypoint.x,y:waypoint.y}};
     }
     function spawn(a,b){
       let best=null,score=Infinity;
@@ -314,7 +332,7 @@ const WalkCamera = (() => {
         const safeHeading=door?Math.atan2(door.x-x,y-door.y):world.openHeading?.(x,y,wrap(initial));
         heading=target=Number.isFinite(safeHeading)?wrap(safeHeading):wrap(initial);pitch=.05;raw=null;offset=0;
         footfalls=0;strideProgress=.5;steer=pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=sensorCutoff=-Infinity;
-        search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
+        search=null;destination=null;walkRoute=[];routeTail=upcomingTurn=null;walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
       board,
@@ -340,13 +358,13 @@ const WalkCamera = (() => {
       },
       get room(){return room;},
       get entrance(){return active&&!ride&&!room&&!crossing&&terrainPass(x,y)?world.entranceAt?.(x,y):null;},
-      stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;steer=pending=move=bob=speed=0;raw=null;source='manual';search=null;destination=null;walkRoute=[];walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
+      stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;steer=pending=move=bob=speed=0;raw=null;source='manual';search=null;destination=null;walkRoute=[];routeTail=upcomingTurn=null;walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
       navigateTo(target){
         if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
         destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
         return planWalkRoute();
       },
-      clearNavigation(){search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;return true;},
+      clearNavigation(){search=null;destination=null;walkRoute=[];routeTail=upcomingTurn=null;walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;return true;},
       suspend(){steer=pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
       heading(deg,kind='compass',time=0){
         if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor||time<sensorCutoff)return false;

@@ -323,6 +323,7 @@ class Renderer {
         }
       }
     }
+    if(p.tourist&&typeof Citizens!=='undefined')p.visitor=Citizens.visitorTrip(slot,x,y);
     return p;
   }
 
@@ -2044,6 +2045,24 @@ class Renderer {
   pedNewWalk(p) {
     p.state = 'walk'; p.dest = null; p.qSlot = -1; p.timer = 0; p.photo = 0;
     p.prog=Infinity;p.stuck=0;p.qStuck=0;p.path=null;p.replan=0;p.wait=0;p.waitFor='';
+    if(p.visitor){
+      const visit=Citizens.nextVisit(this.g,p.visitor,this.photoSpots(),
+        this.serviceBuildings().filter(b=>!b.queue||b.queue.length<MAX_QUEUE));
+      p.photoSpot=false;
+      if(visit){
+        const b=visit.building;
+        const point=visit.point||(visit.leg==='photo'?this.photoPoint(b):
+          QUEUE_SHOPS.has(b.type)?this.queuePoint(b,this.queueTail(b)):this.doorOf(b));
+        if(point&&this.walkable(point.x,point.y)&&!this.onCarriageway(point.x,point.y)&&!this.onTrack(point.x,point.y)){
+          p.dest=b||null;p.photoSpot=visit.leg==='photo';p.tx=point.x;p.ty=point.y;
+          return;
+        }
+      }
+      // Between scheduled visits stay on the ordinary pedestrian network.
+      const point=this.walkPoint(this.randomWalkTile());
+      p.tx=point.x;p.ty=point.y;
+      return;
+    }
     if (p.tourist && this.pedRandom() < .6) {
       const spots = this.photoSpots();
       if (spots.length) {
@@ -2130,6 +2149,9 @@ class Renderer {
     const b = p.dest;
     if (!b) { this.pedNewWalk(p); return; }
     if (p.photoSpot) {
+      if(p.visitor&&(this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y)||p.crossingJunction)){
+        this.pedNewWalk(p);return;
+      }
       p.state = 'photo'; p.timer = 2.2 + this.pedRandom() * 2.4; p.photo = p.timer;
       this.flashes.push({ x: p.x, y: p.y, t: 0, delay: .6 + this.pedRandom() * 1.2 });
       return;

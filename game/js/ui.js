@@ -484,6 +484,7 @@ const UI = {
       btn.classList.toggle('show', n > 0);
     }
     this.lastHud = now();
+    if(this.sheetB)this.refreshBuildingActivity();
   },
 
   /* ---------------- dock ---------------- */
@@ -948,12 +949,25 @@ const UI = {
       </div>
       <div class="m-body" style="font-size:12px;color:#cbbfd8">${sub}</div>
       <div class="stat-grid">${stats}</div>
+      <div id="building-activity" class="m-sub" hidden></div>
       ${d.cat === 'landmark' && d.fact && pick(d.fact) !== sub ? `<div class="fact">${I.bulb}<span>${pick(d.fact)}</span></div>` : ''}
       <div class="row-actions">${actions}</div>
       <div class="row-actions">
         <button class="act" data-act="move">${I.move}${T('move')}</button>
         <button class="act danger" data-act="demolish">${I.trash}${T('demolish')}</button>
       </div>`;
+    this.refreshBuildingActivity();
+  },
+  refreshBuildingActivity(){
+    const node=$('#building-activity');
+    if(!node||!this.sheetB||typeof Citizens==='undefined')return;
+    const agents=Citizens.representatives(this.r?.peds||[],typeof Drivers==='undefined'?[]:Drivers.buses||[]);
+    const stats=Citizens.buildingActivity(this.g,this.sheetB,agents);
+    node.hidden=!stats;
+    if(stats){
+      const label=T('building_activity',stats);
+      if(node.textContent!==label)node.textContent=label;
+    }
   },
   sheetAction(act) {
     const b = this.sheetB;
@@ -1966,8 +1980,13 @@ const UI = {
       else if(nav.arrived)routeEl.textContent=navName+' · '+T('walk_route_arrived');
       else{
         const turn=Math.atan2(Math.sin(nav.bearing-p.heading),Math.cos(nav.bearing-p.heading));
-        const instruction=Math.abs(turn)<.38?T('walk_route_straight'):turn<0?T('walk_route_left'):T('walk_route_right');
-        routeEl.textContent=navName+' · '+instruction+' · '+Math.max(1,Math.round(WorldScale.toMetres(nav.remaining)))+' m';
+        const metres=d=>Math.max(1,Math.round(WorldScale.toMetres(d)));
+        const cue=angle=>T(Math.abs(angle)>2.7?'walk_route_back':angle<0?'walk_route_left':'walk_route_right');
+        const next=nav.maneuver;
+        const instruction=Math.abs(turn)>=.38?cue(turn):next&&metres(next.distance)<=100?
+          T('walk_route_in',{n:metres(next.distance),turn:cue(next.angle)}):T('walk_route_straight');
+        const message=navName+' · '+instruction+' · '+metres(nav.remaining)+' m';
+        if(routeEl.textContent!==message)routeEl.textContent=message;
       }
     }
     $('#walk-view-steps').textContent=T(Steps.on?'walk_steps_off':'walk_steps_on');

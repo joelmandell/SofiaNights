@@ -52,6 +52,37 @@ const Citizens = (()=>{
     if(cat==='prod')return 'work';
     return cat==='service'?'service':null;
   }
+  // Ambient visitors have a separate, bounded daily itinerary. Each
+  // invitation is consumed once, including a failed or cancelled visit.
+  function visitorTrip(serial,x,y){
+    return {id:'visitor:'+serial,serial,origin:{x,y},day:-1,index:0,legs:[],returning:false};
+  }
+  function nextVisit(g,trip,spots,shops){
+    const schedule=period(g.t,trip.serial);
+    const hour=24*((g.t/DAY_SECONDS+.665)%1);
+    if(schedule.day!==trip.day){
+      trip.day=schedule.day;trip.index=0;trip.returning=false;
+      trip.legs=seed(trip.serial+schedule.day)<.5?['photo','food']:['food','photo'];
+    }
+    const opens=8+seed(trip.serial+81)*3;
+    if(hour<opens)return null;
+    const wet=['rain','storm','snow'].includes(g.weather);
+    while(hour<20&&trip.index<trip.legs.length){
+      const leg=trip.legs[trip.index++];
+      if(leg==='photo'&&wet)continue;
+      const candidates=(leg==='photo'?spots:shops.filter(b=>activityProfile(b)==='food'))
+        .filter(b=>b.state!=='build'&&g.buildings.includes(b))
+        .sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0);
+      if(!candidates.length)continue;
+      const index=Math.floor(seed(trip.serial*37+trip.day*5+trip.index)*candidates.length);
+      return {leg,building:candidates[index]};
+    }
+    if(!trip.returning){
+      trip.returning=true;
+      return {leg:'return',point:trip.origin};
+    }
+    return null;
+  }
   function capacity(b){
     const def=BUILDINGS[b.type];if(!def||b.state==='build')return 0;
     if(def.cat==='home')return Math.min(LIMIT,Math.max(0,Math.floor((def.pop||0)*(1+.38*((b.level||1)-1)))));
@@ -64,10 +95,12 @@ const Citizens = (()=>{
     const day=period(g.t,0).day;
     let record=visits.get(g);
     if(!record||record.day!==day){
-      record={day,count:0};
+      record={day,count:0,byBuilding:new WeakMap()};
       visits.set(g,record);
     }
     record.count++;
+    const b=p.routineBuilding;
+    record.byBuilding.set(b,(record.byBuilding.get(b)||0)+1);
   }
   // While riding, ownership moves from the walking list to the vehicle.
   // Read both at the same instant and show each representative once.
@@ -106,6 +139,20 @@ const Citizens = (()=>{
     trip.line=line;
     trip.stops=new Set(bus.r.stops.filter(q=>(q.s-start)*dir>0&&(end-q.s)*dir>=0).map(q=>q.s)).size;
     return trip;
+  }
+  function buildingActivity(g,b,agents){
+    if(!b||!g.buildings.includes(b)||b.state==='build'||!activityProfile(b))return null;
+    const record=visits.get(g);
+    const entries=record?.day===period(g.t,0).day?record.byBuilding.get(b)||0:0;
+    const counts={inside:0,queue:0,travelling:0,entries};
+    for(const p of agents){
+      if(p.routineBuilding!==b||p.routineBuildingKey!==key(b))continue;
+      const {state}=journey(g,p);
+      if(state==='inside')counts.inside++;
+      else if(state==='queue')counts.queue++;
+      else if(state!=='paused')counts.travelling++;
+    }
+    return counts;
   }
   function attendance(g,agents){
     const record=visits.get(g),occupied=new Set();
@@ -339,5 +386,5 @@ const Citizens = (()=>{
       }
     }
   }
-  return {role,activityProfile,conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
+  return {visitorTrip,nextVisit,role,activityProfile,buildingActivity,conversations,LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
 })();
