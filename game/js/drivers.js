@@ -860,6 +860,11 @@ const Drivers = (() => {
     // The short Skobelev link can hold the full nose setback. The
     // usual half-link cap leaves a trailer in line 9's turning path.
     if(e.sourceWayId==='956532189'&&next?.sourceWayId==='34605333')return body+.045;
+    // The UASG cross street carries line 204 across both northbound
+    // lanes. Use the complete coach sweep, including the bay transition.
+    if(e.sourceWayId==='676835085'&&next?.sourceWayId==='676835087')return body+.30;
+    // The returning trolleybus 9 cuts across the slanted stop line.
+    if(e.sourceWayId==='15362903'&&next?.sourceWayId==='1429173844')return body+.36;
     // Keep the nose behind the inward sweep of the UASG terminal cab.
     if(e.sourceWayId==='676835085'&&e.direction==='reverse')return body+.24;
     // Keep all three lanes behind the trailer sweep through
