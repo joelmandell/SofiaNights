@@ -10724,3 +10724,7 @@ Issue [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back with
 ### 27 December 2026 · Phase 3 junction and vehicle work
 
 [Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) read back with 111 checked and 15 open. The [handoff](../HANDOFF27.md#traffic) and [results](phase-3-results.md) cover `ad830dc` through `049d18b`, including two further long runs, electric profiles, destination signs, turn continuity, junction lifetime, two queues and the OSM source audit. Long waits, lane coverage and the final acceptance gates remain open.
+
+### 27 December 2026 · Phase 3 index and lifecycle review
+
+[Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) read back with 112 checked and 14 open at `276ec1a`. [The handoff](../HANDOFF27.md#traffic) links to the Aksakov fix, measured index equivalence, ten Chromium cycles and the unresolved queue ahead of trolleybus 3.

@@ -3016,3 +3016,7 @@ Starting revision `000e756` had 41 unchecked items on issue #11. The owner resum
 ### Sixth checkpoint · traffic continuity and vehicle review
 
 The [handoff](../HANDOFF27.md#traffic) lists commands through `049d18b`. Both [seed 1 rush runs](qa/phase3-main/rush-hour.json) on `64bedb5` had no physical contact or motion flags. The longest wait was 328 seconds. The Dyakon Ignatiy and Oborishte regressions have focused fixes. A mixed-step sweep covers 37,962 poses. [Transit images](qa/phase3-main/transit-displays) cover static signs for lines 8, 72 and 9 and all nine Blender electric profiles. The 36 wire paths in 12 chunks are simulated. No claim of surveyed wire locations, moving-video approval or device performance. Fourteen directed network mismatches remain under investigation.
+
+### Seventh checkpoint · hot paths and retained memory
+
+The [replay comparison](qa/phase3-main/index-timing.json) on `bc0a435` with and without the `98aa10d` changes produced identical non-timing metrics. The [ten-cycle Chromium run](qa/phase3-main/lifecycle.json) measured simulated visibility and synthetic observations. Each offline sample had zero tracks, handoffs and coverage keys. Commands, memory and the remaining roundabout failure are in the [handoff](../HANDOFF27.md#traffic).
