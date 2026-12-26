@@ -28,7 +28,7 @@ for(let i=0;i<195;i++){
   assert(VehicleGeometry.roadClear(kind,car.x,car.y,car.ang));
   assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,car,'tram',pose,0),
     kind+' hit TM22 on step '+i);
-  if(i===80)assert.equal(c.e,west?e:link);
+  if(i===80)assert(c.e===(west?e:link),kind+" unexpectedly on "+c.e.id);
 }
 assert.equal(c.e.sourceWayId,west?'1210604386':'951274609');
 assert(tram.s>44,'tram did not clear the bend');
