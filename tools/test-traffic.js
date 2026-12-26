@@ -510,21 +510,28 @@ assert(edgesChecked>20,'insufficient real edges for dense sweep test');
 assert(uncovered===0,'sampled vehicle sweep misses actual pose corners: '+uncovered);
 console.log('Dense actual lane sweep:',{edgesChecked,densePoses,abrupt,uncovered});
 
-const jumpEdge=network.edges.find(e=>e.uid===251),jumpNext=network.edges.find(e=>e.uid===2225);
-assert(jumpEdge&&jumpNext,'real abrupt fallback fixture no longer exists');
+const jumpEdge=network.edges.find(e=>e.id==='osm:22893222:segment:0:reverse'),jumpNext=network.edges.find(e=>e.id==='osm:1128202025:segment:0:reverse');
+assert(jumpEdge&&jumpNext&&jumpEdge.b===jumpNext.a&&network.legalTurn(jumpEdge,jumpNext,'semi'),'missing legal Rakovski trailer turn');
 const jumpLane=network.laneOffset(jumpEdge,1,'semi'),jumpCar={id:'real-jump',kind:'semi',e:jumpEdge,next:jumpNext,lane:jumpLane.idx,off:jumpLane.off,s:0,distance:0};
 const jm=Drivers.__vehicleMovement(jumpCar,jumpEdge.b,null),js=VehicleGeometry.size('semi');let oldPose=null,realAbrupt=0,realMisses=0;
 for(let i=0;i<=550;i++){
  const p=Drivers.place({...jumpCar,s:jumpEdge.len-.55+.55*i/550}),c=Math.cos(p.ang),si=Math.sin(p.ang);
- if(oldPose&&Math.hypot(p.x-oldPose.x,p.y-oldPose.y)>.03)realAbrupt++;oldPose=p;
+ assert(Drivers.__roadClear('semi',p.x,p.y,p.ang),'Rakovski trailer left the road');
+ if(oldPose){
+  if(Math.hypot(p.x-oldPose.x,p.y-oldPose.y)>.03)realAbrupt++;
+  const yaw=p.ang-oldPose.ang;
+  assert(Math.abs(Math.atan2(Math.sin(yaw),Math.cos(yaw)))<.04,'Rakovski trailer snapped');
+  assert((p.x-oldPose.x)*Math.cos(oldPose.ang)+(p.y-oldPose.y)*Math.sin(oldPose.ang)>0,'Rakovski trailer reversed');
+ }
+ oldPose=p;
  for(const a of [-js.l,js.l])for(const b of [-js.w,js.w]){
   const x=p.x+a*c-b*si,y=p.y+a*si+b*c;
   if(!containsSweep(jm,x,y))realMisses++;
  }
 }
-assert(realAbrupt>0,'real lane fallback fixture no longer switches abruptly');
-assert(realMisses===0,'sweep does not contain actual abrupt fallback: '+realMisses);
-console.log('Real lane fallback:',{realAbrupt,realMisses});
+assert(realAbrupt===0,'Rakovski trailer jumped: '+realAbrupt);
+assert(realMisses===0,'sweep does not contain the trailer turn: '+realMisses);
+console.log('Rakovski trailer turn:',{realAbrupt,realMisses});
 const forced=laneFixture.e,fc={...laneFixture.car,off:laneFixture.car.off+.001};
 const originalClear=VehicleGeometry.roadClear,cut=forced.len-.55+.2473;
 VehicleGeometry.roadClear=(kind,x,y,ang,painted)=>{

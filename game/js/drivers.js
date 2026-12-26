@@ -3542,11 +3542,18 @@ const Drivers = (() => {
     '157690212','297760943','431859927','1232453510'
   ]);
   const shortTurnFits=new WeakMap();
+  let paintedTurnCurves=new WeakMap();
+  function rakovskiMedianTurn(a,b,kind){
+    return kind==='semi'&&a.sourceWayId==='22893222'&&b.sourceWayId==='1128202025';
+  }
   function shortTurn(a,b,ao,bo,kind){
-    if(!a||!b||a.custom||b.custom||!Number.isFinite(ao)||!Number.isFinite(bo)||
-       a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId)&&!compactApproaches.has(a.sourceWayId))return null;
-    let cache=shortTurnFits.get(a);
-    if(!cache)shortTurnFits.set(a,cache=new Map());
+    if(!a||!b||!Number.isFinite(ao)||!Number.isFinite(bo))return null;
+    const painted=a.custom||b.custom;
+    if(!painted&&a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId)&&
+       !compactApproaches.has(a.sourceWayId)&&!rakovskiMedianTurn(a,b,kind))return null;
+    const fits=painted?paintedTurnCurves:shortTurnFits;
+    let cache=fits.get(a);
+    if(!cache)fits.set(a,cache=new Map());
     const key=[b.uid,ao,bo,kind].join(':');
     if(!cache.has(key)){
       const needs=needsShortTurn(a,b,ao,bo,kind)&&!offsetTurnSpan(a,b,ao,bo,kind);
@@ -3564,6 +3571,26 @@ const Drivers = (() => {
     return cache.get(key);
   }
   function needsShortTurn(a,b,ao,bo,kind){
+    // On the 0.25 tile Rakovski link the trailer's outside corner
+    // hits the kerb twice during the ordinary miter blend.
+    if(rakovskiMedianTurn(a,b,kind))return true;
+    if(a.custom||b.custom){
+      if(a.twin===b)return true;
+      // Check the *unclamped* lane blend on the painted apron.
+      // The per-pose road fallback would otherwise mask the breach
+      // and pop a driver sideways between two successive samples.
+      const j=laneJoin(a,ao,b,bo),from=Math.atan2(a.dy,a.dx),to=Math.atan2(b.dy,b.dx);
+      for(const [e,off,sign] of [[a,ao,-1],[b,bo,1]]){
+        const span=turnBlend(e,kind);
+        for(let i=0;i<32;i++){
+          const f=i/32,w=f*f*(3-2*f),d=f*sign*span;
+          const ang=angleMix(from,to,.5+.5*sign*w);
+          const x=a.b.x+e.dx*d-e.dy*off*w+j.x*(1-w),y=a.b.y+e.dy*d+e.dx*off*w+j.y*(1-w);
+          if(!roadClear(kind,x,y,ang))return true;
+        }
+      }
+      return false;
+    }
     if(a.twin===b)return a.len<.30||Math.abs(ao-bo)>.04;
     const j=laneJoin(a,ao,b,bo),entry=turnBlend(a,kind),exit=turnBlend(b,kind);
     const dot=a.dx*b.dx+a.dy*b.dy;
@@ -3618,9 +3645,10 @@ const Drivers = (() => {
     const dim=VehicleGeometry.size(kind);
     const bounds=Array.from({length:2},()=>({left:0,right:0,along:0}));
     const step=(entry+exit)/128;
+    const clearsRoad=a.custom||b.custom?roadClear:VehicleGeometry.roadClear;
     for(let i=0;i<=128;i++){
       const d=i*step-entry,p=pose(d);
-      if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))return null;
+      if(!clearsRoad(kind,p.x,p.y,p.ang))return null;
       if(prior){
         const dx=p.x-prior.x,dy=p.y-prior.y,ang=p.ang-prior.ang;
         if(dx*Math.cos(p.ang)+dy*Math.sin(p.ang)<=0)return null;
@@ -5003,6 +5031,7 @@ const Drivers = (() => {
     }
     world=g;worldSignature=sig;worldRoadRevision=roadRev;
     customTurnChecks=new Map();
+    paintedTurnCurves=new WeakMap();
     exitAccess.clear();railFreeAccess.clear();continuations.clear();
     if(networkChanged)refreshCustomRoads(g);
     for(const e of edges){
