@@ -42,7 +42,26 @@ for(const gap of busRoutes.relationContinuity.gaps){
   assert.ok(laneFailures.has(gap.run+'/'+gap.sample),'unexplained source gap '+gap.run);
   assert(!gap.from.some(id=>id.startsWith('osm:157725694:')),'lost Skobelev tunnel relation');
 }
-console.log('Outstanding source gaps',busRoutes.relationContinuity.gaps.length);
+console.log('Outstanding unshifted relation-to-graph gaps',busRoutes.relationContinuity.gaps.length);
+// Source evidence must remain independent of admission to the car graph.
+// The reverse line 9 sample spans a short intermediate member on Rakovski.
+const review=busRoutes.sourceReview;
+assert.equal(review.timestamp,'2026-12-09T21:20:55Z');
+assert.deepEqual(review.unresolved,[]);
+assert.equal(review.verified.length,busRoutes.relationContinuity.gaps.length);
+assert.equal(review.gradeMismatches.length+review.verified.length,busRoutes.continuity.gaps.length);
+for(const row of review.verified){
+  const expected=row.relation===20733709?[1119346534,11453825143]:
+    row.relation===16364046?[11453825143,1119346534]:
+    row.relation===16868617?[11512178739]:[125290062];
+  assert.deepEqual(row.sharedNodes,expected,row.run+' OSM chain');
+  if(row.relation===20733709)assert.deepEqual(row.ways,[-670304475,-22893221,-1234144805]);
+}
+for(const row of review.gradeMismatches){
+  assert.deepEqual(row.ways,[544840020,544840019,544840016,946378367]);
+  assert.equal(row.portalNode,5266329262);
+}
+console.log('Ordered OSM fragments verified',review.verified.length,'surface/tunnel mismatches',review.gradeMismatches.length);
 assert.equal(repeatableIds.controllers,networkSources.controllers.length);
 assert(paintedAccess.paintedSources.length>0);
 for(const r of paintedAccess.paintedSources){

@@ -3,8 +3,11 @@
 /* Reproducible Phase 3 audit of the runtime road graph and bundled bus runs.
    This is diagnostic output: it never changes the generated network. */
 const { prefix, code } = require('./traffic-fixture-harness');
+const review=require('./transit-source-review.json');
+const roadMetadataUTC=require('node:fs').readFileSync(__dirname+'/../game/js/roads.js','utf8')
+  .match(/Lane and route metadata only .*?: ([0-9T:Z-]+)/)?.[1]||null;
 
-const audit = new Function(prefix + code + String.raw`
+const audit = new Function('review','roadMetadataUTC',prefix + code + String.raw`
 Drivers.update(.001, null);
 const graph = Drivers.__roundTest().edges;
 const routes = Drivers.__busRoutes();
@@ -300,6 +303,71 @@ function reviewedEndpoints(){
   });
 }
 
+// Inspect the original ordered OSM members independently of the two
+// projected graph walks above. This never approves a road turn, inserts
+// an edge or removes a gap from either continuity report.
+function sourceReview(){
+  const roads=new Map(SOFIA_ROADS.map(way=>[way.i,way]));
+  const verified=[],unresolved=[],gradeMismatches=[];
+  // The simplified runtime snapshot dropped these three endpoint
+  // fractions. Accept only the reviewed pair or an exact source point.
+  const simplified={276767618:[58.52,78.26],1234144805:[54.15,24.88],1248250644:[24.57,30.84]};
+  const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
+  for(const gap of gaps){
+    const r=routes.find(t=>t.id===gap.run);
+    const relationGap=relationGaps.some(q=>q.run===gap.run&&q.sample===gap.sample);
+    const row={run:gap.run,sample:gap.sample,relation:r.sourceRelationId};
+    let found=false;
+    for(const fragment of review.relations){
+      if(review.timestamp!==roadMetadataUTC||fragment.id!==r.sourceRelationId||
+         fragment.line!==r.num||fragment.mode!==r.kind)continue;
+      const edges=[],nodes=[];
+      let ok=true,last;
+      for(const id of fragment.ways){
+        const osm=review.ways[Math.abs(id)],road=roads.get(Math.abs(id));
+        if(!osm||!road||osm.one!==!!road.o||osm.layer!==(road.layer??0)||
+           osm.tunnel!==!!road.tunnel||road.bridge||id<0&&osm.one||
+           !same(road.p[0],review.points[osm.start])||
+           !(same(road.p.at(-1),review.points[osm.end])||same(road.p.at(-1),simplified[road.i]))){
+          ok=false;break;
+        }
+        const start=id<0?osm.end:osm.start;
+        if(last!==undefined){
+          if(start!==last){ok=false;break;}
+          nodes.push(start);
+        }
+        last=id<0?osm.start:osm.end;
+        edges.push('osm:'+Math.abs(id)+':segment:0:'+(id<0?'reverse':'forward'));
+      }
+      if(!ok||!edges.length)continue;
+      const at=edges.findIndex(id=>gap.from.includes(id));
+      // Include short intervening links even when both the link and
+      // its exit qualify as projected matches at the next sample.
+      const to=edges.findLastIndex(id=>gap.to.includes(id));
+      if(relationGap&&at>=0&&to>at){
+        verified.push({...row,member:fragment.member+at,ways:fragment.ways.slice(at,to+1),
+          sharedNodes:nodes.slice(at,to)});
+        found=true;
+        break;
+      }
+      // The shifted lane at Skobelev projects onto a parallel surface
+      // road. Only the original tunnel sequence is supported by OSM.
+      if(!relationGap&&r.relationPoints&&at<0&&to>0&&
+         gap.from.some(id=>id==='osm:157725694:segment:0:forward')&&
+         review.ways[Math.abs(fragment.ways[to])].tunnel&&
+         !review.ways[Math.abs(fragment.ways[to-1])].tunnel&&
+         StreetGeometry.busTunnels(r).length===1){
+        gradeMismatches.push({...row,member:fragment.member,ways:fragment.ways,
+          portalNode:nodes[to-1]});
+        found=true;
+        break;
+      }
+    }
+    if(!found)unresolved.push(row);
+  }
+  return {source:review.source,timestamp:review.timestamp,verified,gradeMismatches,unresolved};
+}
+
 // Enumerate projected intersections once per physical segment pair.
 // Projection alone cannot prove an at-grade crossing or a signal.
 function railIntersections(){
@@ -382,6 +450,7 @@ return {
     }, {})
   },
   busRoutes: {
+    sourceReview:sourceReview(),
     relationContinuity:{runsWithGaps:new Set(relationGaps.map(g=>g.run)).size,gaps:relationGaps},
     continuity:{runsWithGaps:new Set(gaps.map(g=>g.run)).size,gaps},
     runs: routes.length,
@@ -441,15 +510,14 @@ const paintedSources=Drivers.networkSources().roads.filter(r=>r.geometry==='play
 return {cell:[56,42],paintedSources,added:added.map(e=>e.id),removed:[...original].filter(id=>!ids.has(id)),transitions};
 `);
 
-const results=audit();
-require('node:assert/strict').deepEqual(results.identity,audit().identity);
+const results=audit(review,roadMetadataUTC);
+require('node:assert/strict').deepEqual(results.identity,audit(review,roadMetadataUTC).identity);
 results.repeatableIds=Object.fromEntries(Object.entries(results.identity).map(([k,v])=>[k,v.length]));
 delete results.identity;
 results.paintedAccess=paintedAccess();
 results.sources={
   mappedRoadGeometryDate:null,
-  roadMetadataUTC:require('node:fs').readFileSync(__dirname+'/../game/js/roads.js','utf8')
-    .match(/Lane and route metadata only .*?: ([0-9T:Z-]+)/)?.[1]||null,
+  roadMetadataUTC,
   tramGeometryDate:null,
   turnRestrictions:'Runtime legalTurn simulation rules. No OSM restriction relations in the bundled graph.',
   restrictionRelations:results.networkSources.restrictionRelations,
