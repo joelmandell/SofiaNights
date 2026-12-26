@@ -6489,16 +6489,16 @@ const Drivers = (() => {
   // Never reverse individual fragments or bridge a rejected road segment.
   function directedBusRuns(route){
     const runs=busRuns(route.p,true);
-    if(runs.length||!route.s?.length)return runs;
+    if(runs.length||!route.s?.length)return {runs};
     const clipped=StreetGeometry.runs(route.p,GRID);
-    if(clipped.length!==1)return runs;
+    if(clipped.length!==1)return {runs};
     const pts=clipped[0];
     const boundary=([x,y])=>Math.min(x,y,GRID-x,GRID-y)<1e-6;
-    if(!boundary(pts[0])||!boundary(pts.at(-1)))return runs;
+    if(!boundary(pts[0])||!boundary(pts.at(-1)))return {runs};
     const reverse=busRuns(route.p.slice().reverse(),true);
-    if(reverse.length!==1||Math.abs(polyLen(reverse[0])-polyLen(pts))>1e-6)return runs;
-    if(!route.s.every(st=>reverse[0].some(([x,y])=>Math.hypot(st.x-x,st.y-y)<.8)))return runs;
-    return reverse;
+    if(reverse.length!==1||Math.abs(polyLen(reverse[0])-polyLen(pts))>1e-6)return {runs};
+    if(!route.s.every(st=>reverse[0].some(([x,y])=>Math.hypot(st.x-x,st.y-y)<.8)))return {runs};
+    return {runs:reverse,reversed:true};
   }
 
   function buildBuses(R) {
@@ -6506,7 +6506,8 @@ const Drivers = (() => {
     busRoutes=[];buses=[];
     for(const r of SOFIA_BUS){
       if(!r.p||r.p.length<2)continue;
-      for(const source of directedBusRuns(r)){
+      const {runs,reversed}=directedBusRuns(r);
+      for(const source of runs){
         const pts=skobelevThroughLane(source);
         const len=polyLen(pts);if(len<1.5)continue;
         const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
@@ -6514,6 +6515,8 @@ const Drivers = (() => {
           /^[1-9]$/.test(String(r.n))?'trolleybus':'bus';
         const num=busLine(r.n);
         const path={id:busRunId(r,source),sourceRelationId:r.relationId??null,num,kind,pts,len,cum,stops:[],lights:[],returnPath:null};
+        // A recovered reverse crossing does not inherit the relation headsign.
+        if(!reversed&&r.t)path.destination=r.t;
         // Lane clearance shifts the coach away from the tram tracks.
         // Preserve the corresponding relation points for grade matching.
         if(pts!==source&&pts.length===source.length)path.relationPoints=source;
@@ -6614,6 +6617,9 @@ const Drivers = (() => {
     const returns=busRoutes.map(r=>r.returnPath).filter(r=>r?.networkReturn);
     for(const path of new Set(busRoutes.flatMap(r=>[r,r.returnPath]).filter(Boolean))){
       const [x,y]=path.pts[0];
+      // A paired service changes its sign when the active path changes.
+      // Without a relation headsign we can show only an actual served stop.
+      path.destination=path.destination||path.linkedRoute?.destination||path.stops.at(-1)?.n||null;
       if(Math.min(x,y,GRID-x,GRID-y)>=.02)continue;
       path.sharedEntry=returns.some(r=>{
         const [u,v]=r.pts.at(-1);

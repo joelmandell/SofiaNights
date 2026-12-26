@@ -2908,18 +2908,87 @@ const Sofia3D = (() => {
     }
   }
 
+  // Rendered world dimensions. The street exaggerates vertical scale.
+  // Wire sites are inferred from the same clipped service lanes as coaches.
+  const CONTACT_HEIGHT=.54,CONTACT_SPACING=.043;
+  let trolleyNetwork=null;
+  function trolleyLines(){
+    if(typeof Drivers==='undefined'||!Drivers.routes)return null;
+    const fleet=Drivers.buses;
+    if(trolleyNetwork?.fleet===fleet)return trolleyNetwork;
+    const chunks=new Map(),paths=new Map(),segments=new Set();
+    function index(r){
+      if(!r||paths.has(r)||r.kind!=='trolleybus')return;
+      const line=[];
+      paths.set(r,line);
+      const n=Math.ceil(r.len/.38);
+      for(let i=0;i<=n;i++){
+        const s=i*r.len/n,p=Drivers.placeBus({r,kind:r.kind,s,bay:0,dir:1});
+        const point={s,x:p.x,z:p.y,px:-p.uy,pz:p.ux,hidden:p.underground||p.portalDepth>0};
+        const a=line.at(-1);line.push(point);
+        if(!a||a.hidden||point.hidden||Math.hypot(a.x-point.x,a.z-point.z)>.65)continue;
+        const hash=[a.x,a.z,point.x,point.z].map(x=>Math.round(x*100)).join(',');
+        if(segments.has(hash))continue;
+        segments.add(hash);
+        const key=Math.floor((a.x+point.x)/(2*CHUNK))+','+Math.floor((a.z+point.z)/(2*CHUNK));
+        if(!chunks.has(key))chunks.set(key,[]);
+        chunks.get(key).push([a,point]);
+      }
+    }
+    for(const b of fleet){
+      const r=b.servicePath||b.r;
+      if(r.kind==='trolleybus'){index(r);index(r.returnPath);}
+    }
+    return trolleyNetwork={fleet,paths,chunks};
+  }
+  function trolleyContact(b,x,z,ux,uz,tail){
+    if(!b.r||b.turning||b.source==='live'||b.source==='stale')return null;
+    const line=trolleyLines()?.paths.get(b.r);
+    if(!line?.length)return null;
+    // The pair of poles can lean over the lane while the coach pulls in.
+    // Slide both shoes together along the closest wire behind the roof.
+    const index=Math.floor(b.s/b.r.len*(line.length-1)),tx=x-ux*tail,tz=z-uz*tail;
+    let best=null,dist=.24;
+    for(let i=Math.max(1,index-2);i<Math.min(line.length,index+3);i++){
+      const a=line[i-1],c=line[i];
+      if(a.hidden||c.hidden)continue;
+      const dx=c.x-a.x,dz=c.z-a.z,l=dx*dx+dz*dz;
+      if(l<1e-10||l>.65*.65)continue;
+      const t=Math.max(0,Math.min(1,((tx-a.x)*dx+(tz-a.z)*dz)/l));
+      const u=a.x+t*dx-tx,v=a.z+t*dz-tz,d=Math.hypot(u,v);
+      const forward=u*ux+v*uz;
+      if(d<dist&&forward<tail-.05){best={forward,lateral:u*uz-v*ux};dist=d;}
+    }
+    return best;
+  }
+  function trolleyWires(x0,z0){
+    const pairs=trolleyLines()?.chunks.get(Math.floor(x0/CHUNK)+','+Math.floor(z0/CHUNK));
+    if(!pairs)return;
+    for(const [a,b] of pairs)for(const d of [-CONTACT_SPACING,CONTACT_SPACING]){
+      const x=a.x+a.px*d,z=a.z+a.pz*d,u=b.x+b.px*d,v=b.z+b.pz*d;
+      // Crossed ribbons keep the wire visible from street level as well.
+      const y=CONTACT_HEIGHT,w=.0028;
+      quad([x+a.px*w,y,z+a.pz*w],[u+b.px*w,y,v+b.pz*w],[u-b.px*w,y,v-b.pz*w],[x-a.px*w,y,z-a.pz*w],
+        [0,1,0],TRAM_COL.wire,-.2);
+      quad([x,y-w,z],[u,y-w,v],[u,y+w,v],[x,y+w,z],[a.px,0,a.pz],TRAM_COL.wire,-.2);
+    }
+  }
+
   /* poles, catenary and the odd litter bin along the track: only worth
      drawing where the eye can see them */
   function tramFurniture(x0, z0, x1, z1) {
-    const wireY = .66;
+    const wireY=CONTACT_HEIGHT;
+    trolleyWires(x0,z0);
     // Contact wires follow the running rails, including turnouts.
     // Keep pole spacing on the original long source segments.
     for(const {a,b,nx:px,ny:py} of RailGeometry.edges()){
       const mx=(a[0]+b[0])*.5,mz=(a[1]+b[1])*.5;
       if(mx<x0||mx>=x1||mz<z0||mz>=z1)continue;
-      quad([a[0]+px*.009,wireY,a[1]+py*.009],[b[0]+px*.009,wireY,b[1]+py*.009],
-           [b[0]-px*.009,wireY,b[1]-py*.009],[a[0]-px*.009,wireY,a[1]-py*.009],
+      quad([a[0]+px*.004,wireY,a[1]+py*.004],[b[0]+px*.004,wireY,b[1]+py*.004],
+           [b[0]-px*.004,wireY,b[1]-py*.004],[a[0]-px*.004,wireY,a[1]-py*.004],
            [0,1,0],TRAM_COL.wire,-.2);
+      quad([a[0],wireY-.003,a[1]],[b[0],wireY-.003,b[1]],
+           [b[0],wireY+.003,b[1]],[a[0],wireY+.003,a[1]],[px,0,py],TRAM_COL.wire,-.2);
     }
     for (const edge of TRAM_RAILS) {
       const [a, b] = edge;
@@ -4481,13 +4550,19 @@ const Sofia3D = (() => {
     coachLeafCache.set(model,leaves);
     return leaves;
   }
-  function importedActor(kind, profile, x, z, ux, uz, base=.038, travelled=0, actorId='', opening=0) {
+  function importedActor(kind, profile, x, z, ux, uz, base=.038, travelled=0, actorId='', opening=0,coach=null) {
     const model=SofiaActorAssets.registry.vehicle(kind,profile);
     if(!canImport(model))return false;
     travelled=Number.isFinite(travelled)?travelled:0;
     const dim=VehicleGeometry.size(kind),W=dim.w,L=dim.l;
     const h=dim.h*WorldScale.vehicleHeightFactor(kind),lit=sun.night>.25,a=model.vertices,
       runs=wheelPoseFor(kind,profile,actorId,model,travelled,h,L);
+    // The exported upper bounds include the collector, not just the roof.
+    // Raise only its articulated arms above the last roof equipment.
+    // Blender checks all nine GLBs. Preserve wheels, cab and door geometry.
+    const knee=kind==='tram' ? .865 : kind==='trolleybus' ? .75 : Infinity;
+    const extension=Number.isFinite(knee)?CONTACT_HEIGHT-base-h:0;
+    const shift=coach&&kind==='trolleybus'?trolleyContact(coach,x,z,ux,uz,8.2*L/model.authoredSize[2]):null;
     const leaves=opening>0?coachLeaves(model):null;
     const slide=leaves?opening*.82*L/model.authoredSize[2]:0;
     const vertexCount=a.length/10;let v=0,ri=0,run=runs[0];
@@ -4509,7 +4584,16 @@ const Sofia3D = (() => {
         const stop=run?run.startVertex:vertexCount;
         for(;v<stop;v++){
           const i=v*10,leaf=leaves?leaves[v]:0;
-          const lx=a[i]*W-(leaf ? .003*opening : 0),ly=a[i+1]*h,lz=a[i+2]*L+leaf*slide,nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L,n=Math.hypot(nx,ny,nz)||1;
+          let lx=a[i]*W-(leaf ? .003*opening : 0),ly=a[i+1]*h,lz=a[i+2]*L+leaf*slide;
+          const nx=a[i+3]/W,nz=a[i+5]/L;
+          let ny=a[i+4]/h;
+          if(a[i+1]>knee){
+            const u=(a[i+1]-knee)/(1-knee);
+            ly+=extension*u;
+            if(shift){lx+=shift.lateral*u;lz+=shift.forward*u;}
+            ny=(a[i+4]-(shift?(shift.lateral*nx+shift.forward*nz)/(1-knee):0))/(h+extension/(1-knee));
+          }
+          const n=Math.hypot(nx,ny,nz)||1;
           out.push(x+lx*uz+lz*ux,base+ly,z-lx*ux+lz*uz,(nx*uz+nz*ux)/n,ny/n,(-nx*ux+nz*uz)/n,
             a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
         }
@@ -5273,12 +5357,57 @@ const Sofia3D = (() => {
       }
       lines.forEach((line,j)=>c.fillText(line,cx+S,cy+S/2+(j-(lines.length-1)/2)*21,2*S-13));
     });
+    // Use spare cells after the street names. Each sign remains within
+    // one texture row. No per-frame canvas, texture or destination lookup
+    // by line number (opposite directions can share a number).
+    const buses=typeof SOFIA_BUS==='undefined'?[]:SOFIA_BUS;
+    const terminals=[...new Set([...buses.map(r=>r.t),...TRAM_ROUTES.flatMap(r=>(r.stops||[]).map(st=>st.n)),
+      ...buses.flatMap(r=>(r.s||[]).map(st=>st.n))].filter(Boolean).map(s=>s.toUpperCase()))];
+    const start=Math.ceil((256+names.length*2)/4)*4,capacity=DECAL.cols*DECAL.rows-start;
+    const span=DECAL.destinationSpan=terminals.length*4<=capacity?4:2;
+    terminals.slice(0,Math.max(0,Math.floor(capacity/span))).forEach((name,i)=>{
+      const cell=start+i*span,x=cell%DECAL.cols*S,y=Math.floor(cell/DECAL.cols)*S,w=S*span;
+      DECAL.map.set('to:'+name,cell);
+      c.fillStyle='#11191b';c.fillRect(x+1,y+1,w-2,S-2);
+      c.textBaseline='middle';c.textAlign='center';c.fillStyle='#ffcb54';c.font='bold 34px sans-serif';
+      let lines=[name];
+      if(c.measureText(name).width>w*1.25){
+        let split=-1;
+        for(let j=1;j<name.length-1;j++)if(name[j]===' '&&(split<0||Math.abs(j-name.length/2)<Math.abs(split-name.length/2)))split=j;
+        if(split>0){lines=[name.slice(0,split),name.slice(split+1)];c.font='bold 25px sans-serif';}
+      }
+      lines.forEach((line,j)=>c.fillText(line,x+w/2,y+S/2+(j-(lines.length-1)/2)*27,w-10));
+    });
     return cv;
   }
 
   function decalCell(num) {
     const i = DECAL.map.get(String(num));
     return i === undefined ? -1 : i;
+  }
+
+  // A feed's colour identifies its line, not the physical paint job.
+  // Keep the authored profile and show the colour only on its fascia.
+  function lineFascia(actor,frame,width,height,half){
+    if(actor.source!=='live'&&actor.source!=='stale'||!/^#[0-9a-f]{6}$/i.test(actor.color))return;
+    const paint=rgb(actor.color);
+    for(const side of [-1,1]){
+      const v=side*width;
+      carBox(frame,-half,half,v-.001,v+.001,height-.004,height+.004,paint,.12);
+    }
+  }
+
+  // Keep the side number legible when no direction has been established.
+  // Never borrow a simulated destination for an incoming live observation.
+  function sideDisplay(x,z,rx,rz,y,plate,hw,hh,actor,tram=false){
+    const label=tram?(actor.source==='sim'&&actor.destination):
+      (!actor.source||actor.source==='sim')&&actor.dir===1&&actor.r?.destination;
+    const cell=label?decalCell('to:'+label.toUpperCase()):-1;
+    if(cell<0){decalQuad(x,z,rx,rz,hw,hh,y,plate);return;}
+    const half=tram ? .177 : .142, number=tram ? .033 : .029;
+    decalQuad(x-rx*half,z-rz*half,rx,rz,number,hh,y,plate);
+    decalQuad(x+rx*number,z+rz*number,rx,rz,half,hh,y,cell,DECAL.destinationSpan);
+    lastTraffic.destinationSides++;
   }
 
   /* one plate: centred at (x, z), `r` is its right-hand direction, `y` the
@@ -5449,11 +5578,12 @@ const Sofia3D = (() => {
         // The imported roof includes the pantograph. Mount signs below
         // the roofline, with a solid housing against the window band.
         const frame=carFrame(t.x,t.y,ux,uz),panel=rgb('#252a30');
+        lineFascia(t,frame,W+.006,.314,.10);
         carBox(frame,L-.035,L+.004,-.092,.092,.257,.330,panel,0);
         decalQuad(t.x+ux*(L+.007),t.y+uz*(L+.007),uz,-ux,.086,.031,.294,plate);
         for(const side of [-1,1]){
-          carBox(frame,-.10,.10,side*W-.004,side*W+.004,.257,.330,panel,0);
-          decalQuad(t.x-uz*side*(W+.007),t.y+ux*side*(W+.007),ux*side,uz*side,.094,.031,.294,plate);
+          carBox(frame,-.10,.10,side*W-.004,side*W+.004,.319,.365,panel,0);
+          sideDisplay(t.x-uz*side*(W+.007),t.y+ux*side*(W+.007),ux*side,uz*side,.343,plate,.094,.022,t,true);
         }
       }
       decalAlpha=priorAlpha;
@@ -5496,8 +5626,8 @@ const Sofia3D = (() => {
     obox(t.x, t.y, ux, uz, L, W, H, H + .028, TRAM_ROOF);
     /* the driver's end, the pantograph and the roof boxes */
     obox(t.x, t.y, ux, uz, L - .18, W - .03, H + .028, H + .05, TRAM_GEAR);
-    obox(t.x, t.y, ux, uz, .022, .012, H + .028, H + .20, TRAM_GEAR);
-    obox(t.x, t.y, ux, uz, .17, .012, H + .19, H + .215, TRAM_GEAR);
+    obox(t.x,t.y,ux,uz,.014,.012,H+.028,CONTACT_HEIGHT-.006,TRAM_GEAR);
+    obox(t.x,t.y,ux,uz,.012,.10,CONTACT_HEIGHT-.009,CONTACT_HEIGHT,TRAM_GEAR);
     /* headlights */
     for (const o of far ? [] : [-.09, .09]) {
       const hx = t.x + ux * (L + .014) + (-uz) * o, hz = t.y + uz * (L + .014) + ux * o;
@@ -5506,11 +5636,12 @@ const Sofia3D = (() => {
     /* the number, front and both sides, from the decal atlas */
     const plate = decalCell(t.num),priorAlpha=decalAlpha;decalAlpha=opacity;
     if (plate >= 0) {
+      lineFascia(t,carFrame(t.x,t.y,ux,uz),W+.029,.285,.10);
       const fx = t.x + ux * (L + .03), fz = t.y + uz * (L + .03);
       decalQuad(fx, fz, uz, -ux, .105, .048, .335, plate);
       for (const s of [-1, 1]) {
         const sx = t.x + (-uz) * s * (W + .03), sz = t.y + ux * s * (W + .03);
-        decalQuad(sx, sz, ux*s, uz*s, .10, .045, .335, plate);
+        sideDisplay(sx,sz,ux*s,uz*s,.335,plate,.10,.045,t,true);
       }
     }
     decalAlpha=priorAlpha;
@@ -5638,15 +5769,16 @@ const Sofia3D = (() => {
     const band=rgb(kind==='trolleybus'?'#2474ac':busProfile.id==='suburban-body'?'#deded6':'#ed821a'),body=band;
     const travelled=busWheelDistance(b);
     if(allowImport&&importedActor(kind,busProfile.id,x,z,ux,uz,.038,
-      travelled,b.id??String(b.num??b.route??''),b.doorOpen||0)){
+      travelled,b.id??String(b.num??b.route??''),b.doorOpen||0,b)){
       const signalStart=out.length,signalDecalStart=decalV.length,F=carFrame(x,z,ux,uz);
       busSignals(F,L,W,.075,b,lit);
       elevateVehicle(signalStart,signalDecalStart,WorldScale.vehicleHeightFactor('bus'),.038);
       const cell=opacity>=.98?decalCell(b.num):-1;
       if(cell>=0){
         const header=.038+dim.h*WorldScale.vehicleHeightFactor(kind)*(kind==='trolleybus'?.61:.86);
+        lineFascia(b,F,W+.004,header-.022,.049);
         decalQuad(x+ux*(L+.005),z+uz*(L+.005),uz,-ux,W*.52,.019,header,cell);
-        for(const side of [-1,1])decalQuad(x-uz*side*(W+.005),z+ux*side*(W+.005),ux*side,uz*side,.046,.017,header-.02,cell);
+        for(const side of [-1,1])sideDisplay(x-uz*side*(W+.005),z+ux*side*(W+.005),ux*side,uz*side,header,cell,.046,.017,b);
       }
       return;
     }
@@ -5700,11 +5832,19 @@ const Sofia3D = (() => {
     /* Public line number from static GTFS, not the internal route ID. */
     const cell=opacity>=.98?decalCell(b.num):-1;
     if(cell>=0){
+      lineFascia(b,F,W+.008,.142,.057);
       decalQuad(x+ux*(L+.009),z+uz*(L+.009),uz,-ux,W*.52,.032,.18,cell);
-      for(const side of [-1,1])decalQuad(x-uz*side*(W+.009),z+ux*side*(W+.009),ux*side,uz*side,.055,.028,.175,cell);
+      for(const side of [-1,1])sideDisplay(x-uz*side*(W+.009),z+ux*side*(W+.009),ux*side,uz*side,.175,cell,.055,.028,b);
     }
     busSignals(F,L,W,.075,b,lit);
     elevateVehicle(start,ds,WorldScale.vehicleHeightFactor('bus'),.038);
+    if(kind==='trolleybus'){
+      const shift=trolleyContact(b,x,z,ux,uz,.21);
+      for(const side of [-1,1]){
+        const v=side*CONTACT_SPACING,tip=F.at(-.21+(shift?.forward||0),v-(shift?.lateral||0)),root=F.at(-.08,v*.75);
+        limb([root[0],.226,root[1]],[tip[0],CONTACT_HEIGHT,tip[1]],.004,.003,TRAM_GEAR);
+      }
+    }
   }
 
   function busSignals(F,L,W,belt,b,lit){
@@ -5725,7 +5865,7 @@ const Sofia3D = (() => {
   function trafficVisible(x,z){return Math.hypot(x-cam.tx,z-cam.tz)<cam.dist*1.25+15;}
   const previousTrafficDetail=new Set();
   function graphTraffic() {
-    lastTraffic={sprites:0,sheets:0,coaches:0,meshes:0,buses:0,fadeVertices:0,imported:0,importedTriangles:0,importedByKind:{},importCandidates:0};
+    lastTraffic={sprites:0,sheets:0,destinationSides:0,coaches:0,meshes:0,buses:0,fadeVertices:0,imported:0,importedTriangles:0,importedByKind:{},importCandidates:0};
     const road=[],rail=visibleTrams();
     if(outerNetwork)for(const a of OuterTransit.cars){
       if(trafficVisible(a.x,a.y))road.push({actor:a,p:a,opacity:1,kind:a.kind,distance:Math.hypot(a.x-cam.tx,a.y-cam.tz)});

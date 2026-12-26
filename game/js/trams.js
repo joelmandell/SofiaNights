@@ -306,6 +306,11 @@ const Trams = (() => {
         if(c&&a[0]===c[0]&&a[1]===c[1]&&p.cum[1]<1&&
            b.every(v=>v>lo&&v<hi)&&p.stops.every(st=>st.s>=p.cum[1]))
           p.serviceStart=p.cum[1];
+        // The circular GTFS line name is ambiguous on clipped service.
+        // Store the last reachable platform for each driving cab.
+        const served=p.stops.filter(st=>st.s>=(p.serviceStart??p.startS)-1e-6&&st.s<=p.endS+1e-6);
+        p.forwardSign=served.at(-1)?.n||null;
+        p.reverseSign=served[0]?.n||null;
       }
     }
     spawn();
@@ -1266,6 +1271,7 @@ const Trams = (() => {
       const snapshot={
         id:tr.id,vehicleId:tr.id,routeId:tr.routeId,runId:tr.runId,
         num: tr.route.num, color: tr.route.color, name: tr.route.name,
+        destination:tr.dir>0?tr.path.forwardSign:tr.path.reverseSign,
         x: p.x, y: p.y, dx: p.dx * tr.dir, dy: p.dy * tr.dir,ang:Math.atan2(p.dy*tr.dir,p.dx*tr.dir),
         bodySign:tr.bodySign||1,wheelDistance:tr.wheelDistance||0,
         braking:tr.dwell>0||!!tr.clearanceBlocked,
