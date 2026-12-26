@@ -101,7 +101,7 @@ const Sofia3D = (() => {
     uniform mat4 uMVP; uniform mat4 uLightVP;
     uniform vec3 uSun; uniform vec3 uSunCol;
     uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uEye; uniform float uFlat;
-    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat; varying float vPane;
+    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat; varying float vPane; varying vec2 vWindow;
     varying vec4 vLight; varying vec3 vNrm;
     void main() {
       vec3 n = normalize(aNrm);
@@ -117,6 +117,14 @@ const Sofia3D = (() => {
       vEm = aEm; vPos = aPos; vFlat = uFlat; vNrm = n;
       vPos = canopyPosition(vPos,aEm);
       if (aEm == -8.0) vEm = 0.0;
+      vWindow=vec2(0.);
+      if(aEm<=-32. && aEm>-40.){
+        float packedPane=-aEm-32.;
+        float corner=floor(packedPane*.5);
+        vWindow=vec2(mod(corner,2.),floor(corner*.5));
+        vEm=packedPane-2.*corner;
+        vPane=2.;
+      }
       vLight = uLightVP * vec4(vPos, 1.0);
       gl_Position = uMVP * vec4(vPos, 1.0);
     }`;
@@ -164,7 +172,7 @@ const Sofia3D = (() => {
        losing anything else */
     uniform sampler2D uBrick; uniform sampler2D uStone; uniform sampler2D uTile;
     uniform float uBump;
-    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat; varying float vPane;
+    varying vec3 vCol; varying float vEm; varying vec3 vPos; varying float vFlat; varying float vPane; varying vec2 vWindow;
     varying vec4 vLight; varying vec3 vNrm;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float unpack(vec4 c) {
@@ -375,6 +383,28 @@ const Sofia3D = (() => {
         reflection *= 1.0-.82*uNight;
         reflection += vec3(.52,.32,.13)*light*silhouette*nearGlass*uNight
                     * (1.0-smoothstep(.22,.55,abs(ray.y)));
+        if(vPane>1.99 && pane && rangeToEye<10.){
+          // Intersect a view ray with a shallow room behind this opening.
+          // Curtains hang just behind the sash, furniture against the far wall.
+          vec2 dir=vec2(dot(V,cross(vec3(0.,1.,0.),n)),V.y)/max(.18,dot(V,n));
+          vec2 farUV=vWindow-dir*vec2(.65,.39);
+          vec2 fabric=vWindow-dir*vec2(.055,.033);
+          float lamp=smoothstep(.07,.27,emission);
+          vec3 warm=vec3(1.,.66,.32)*lamp*uNight;
+          float inset=min(min(farUV.x,1.-farUV.x),min(farUV.y,1.-farUV.y));
+          vec3 room=(vec3(.095,.076,.056)*(1.-.86*uNight)+warm*.74)
+                    *(.52+.48*smoothstep(-.02,.08,inset));
+          float cabinet=(1.-smoothstep(.24,.27,farUV.y))*smoothstep(.36,.39,farUV.x);
+          room*=1.-.68*cabinet;
+          float fold=.76+.24*cos(fabric.x*92.);
+          float edge=min(fabric.x,1.-fabric.x);
+          float curtain=1.-smoothstep(.12,.15,edge-.16*pow(abs(fabric.y-.38),2.));
+          vec3 cloth=mix(vec3(.59,.51,.405),vec3(.38,.47,.44),step(.03,emission));
+          room=mix(room,fold*(cloth*(.62-.57*uNight)+warm*.35),curtain);
+          float frame=min(min(vWindow.x,1.-vWindow.x),min(vWindow.y,1.-vWindow.y));
+          room*=.47+.53*smoothstep(.0,.08,frame);
+          c=mix(c,room,(1.-smoothstep(4.,10.,rangeToEye))*.92);
+        }
         c = mix(c,reflection,(.24+.52*rim+.17*nearGlass)*(1.0-.75*min(em,1.0)*uNight));
         c += uSunCol * pow(max(dot(ray,uSun),0.0),96.0)*sh*.65;
       }

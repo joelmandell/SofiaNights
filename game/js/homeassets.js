@@ -82,6 +82,16 @@ const SofiaHomes=(()=>{
   function quad(a,b,c,d,col,em=0){tri(a,b,c,col,em);tri(a,c,d,col,em);}
   function front(x0,x1,y0,y1,z,col,em=0){quad([x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z],col,em);}
   function back(x0,x1,y0,y1,z,col,em=0){quad([x1,y0,z],[x0,y0,z],[x0,y1,z],[x1,y1,z],col,em);}
+  // A corner index and the lamp brightness share the material channel.
+  // Decode before interpolation so the two triangles have continuous UVs.
+  function windowGlass(a,b,c,d,light){
+   const start=v.length;
+   quad(a,b,c,d,glass);
+   let i=start+9;
+   for(const corner of [0,1,3,0,3,2]){
+    v[i]=-32-2*corner-light;i+=10;
+   }
+  }
   function box(x0,z0,x1,z1,y0,y1,col,top=col){
    quad([x0,y1,z0],[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],top);
    front(x0,x1,y0,y1,z1,col);back(x0,x1,y0,y1,z0,col);
@@ -119,7 +129,8 @@ const SofiaHomes=(()=>{
     const cx=x0+(j+.5)*w/cols,ww=Math.min(w/cols*.55,.16);
     if(fl!==0||Math.abs(cx)-ww*.75>entrance.halfWidth+.015){
      if(detail)front(cx-ww*.58,cx+ww*.58,y0-.012,y0+wh+.012,z1+.003,trim);
-     front(cx-ww*.44,cx+ww*.44,y0,y0+wh,z1+.005,glass,((j+fl)%3===0)?.28:.03);
+     const left=cx-ww*.44,right=cx+ww*.44,z=z1+.005;
+     windowGlass([left,y0,z],[right,y0,z],[right,y0+wh,z],[left,y0+wh,z],(j+fl)%3===0?.28:.03);
      if(detail){
       const k=(j*31+fl*17+variantIndex(variant)*7)%11;
       if(floors<=4){
@@ -153,7 +164,8 @@ const SofiaHomes=(()=>{
      box(cx-ww*.61,z0-.023,cx+ww*.61,z0,y0-.017,y0-.004,dark,trim);
     }
     const lit=(j+fl*3+variantIndex(variant))%5===0;
-    back(cx-ww*.44,cx+ww*.44,y0,y0+wh,z0-.005,glass,lit?.31:.04);
+    const left=cx-ww*.44,right=cx+ww*.44,z=z0-.005;
+    windowGlass([right,y0,z],[left,y0,z],[left,y0+wh,z],[right,y0+wh,z],lit?.31:.04);
    }
    for(const side of [-1,1])for(let j=0;j<Math.max(1,Math.round(d/(detail?.30:.45)));j++){
     const n=Math.max(1,Math.round(d/(detail?.30:.45))),cz=z0+(j+.5)*d/n,ww=Math.min(d/n*.50,.13),x=side*(w/2+.005);
@@ -162,7 +174,34 @@ const SofiaHomes=(()=>{
      const x=side*(w/2+.002),u=cz+side*(ww/2+.01),v=cz-side*(ww/2+.01);
      quad([x,y0-.011,u],[x,y0-.011,v],[x,y0+wh+.01,v],[x,y0+wh+.01,u],trim);
     }
-    quad(aa,bb,cc,dd,glass,(fl+j+variantIndex(variant))%4===0?.34:.025);
+    windowGlass(aa,bb,cc,dd,(fl+j+variantIndex(variant))%4===0?.34:.025);
+    if(detail&&floors<=4){
+     // Wrap the projecting stone sill and painted timber sash around
+     // the gable wall as well. Keep both sides inside the plot.
+     const face=(a,b,lo,hi,depth,col)=>{
+      const x=side*(w/2+depth),u=cz-side*a,v=cz-side*b;
+      quad([x,lo,u],[x,lo,v],[x,hi,v],[x,hi,u],col);
+     };
+     const top=y0+wh,r=ww*.5,sash=shade(trim,.94);
+     const ledge=(inner,outer,extent,lo,hi,col,cap)=>box(
+       side>0?x1+inner:x0-outer,cz-extent,side>0?x1+outer:x0-inner,cz+extent,lo,hi,col,cap);
+     ledge(0,.026,r+.021,y0-.019,y0-.005,shade(stone,.8),trim);
+     ledge(0,.014,r+.016,top+.002,top+.014,dark,trim);
+     face(-.004,.004,y0,top,.010,sash);
+     face(-r,r,y0+wh*.65,y0+wh*.65+.007,.012,sash);
+     for(const sign of [-1,1]){
+      const mid=sign*(r+.005);
+      face(mid-.005,mid+.005,y0-.005,top+.002,.009,sash);
+     }
+     if((fl+2*j+variantIndex(variant)+(side>0?1:0))%4===1){
+      ledge(.006,.034,r*.85,y0-.004,y0+.018,rgb('#9d503a'),rgb('#513a29'));
+      for(let k=-2;k<=2;k++){
+       const a=k*r*.31,tip=y0+.031+.012*Math.cos(k*7.5+j);
+       face(a-.011,a+.011,y0+.018,tip,.023+.002*k,k%2?rgb('#52763a'):rgb('#76944c'));
+       face(a-.006,a+.006,tip-.003,tip+.007,.028+.001*k,k%2?rgb('#dc594c'):rgb('#f6c193'));
+      }
+     }
+    }
    }
   }
   if(detail&&p.roof!=='flat')box(x1-w*.28,z0+d*.15,x1-w*.15,z0+d*.29,h,h+rise+.09,dark);
@@ -247,7 +286,8 @@ const SofiaHomes=(()=>{
    });
    for(const q of pts){lx=Math.min(lx,q[0]);ly=Math.min(ly,q[1]);hx=Math.max(hx,q[0]);hy=Math.max(hy,q[1]);}
    const light=.64+.36*Math.max(0,nx*.35+ny*.8+nz*.48);
-   const em=night?Math.max(0,v[i+9]):0;
+   const raw=v[i+9],lightValue=raw<=-32&&raw>-40?(-raw-32)%2:raw;
+   const em=night?Math.max(0,lightValue):0;
    const col=[6,7,8].map((o,k)=>Math.round(Math.max(0,Math.min(1,v[i+o]*light*(night?.55:1)+em*[1.45,1.05,.48][k]))*255));
    faces.push({pts,depth:pts.reduce((n,q)=>n+q[2],0)/3,col,order:i});
   }

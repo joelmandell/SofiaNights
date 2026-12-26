@@ -67,3 +67,18 @@ for(const type of Object.keys(H.families))for(const detail of [false,true]){
  }
  assert.deepEqual(a,original);
 }
+
+// Both triangles of every window must decode to one light level and
+// shared corner coordinates, including when projected for the menu.
+for(const type of Object.keys(H.families)){
+ const mesh=H.mesh(type,0,1,true),v=mesh.vertices;
+ let windows=0;
+ for(let i=9;i<v.length;i+=30){
+  if(v[i]>-32)continue;
+  const level=-v[i]-32;
+  assert(level>=0&&level<=1);
+  [0,1,3,0,3,2].forEach((corner,j)=>assert(Math.abs(-v[i+j*10]-32-2*corner-level)<1e-5));
+  windows++;i+=30;
+ }
+ assert(windows>=4);
+}
