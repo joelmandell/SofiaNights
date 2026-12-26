@@ -50,6 +50,7 @@ const Drivers = (() => {
   const parkingStats={arrivals:0,departures:0};
   const networkStats={travelTiles:0,delaySeconds:0,junctionsCleared:0,laneChanges:0};
   const recoveryStats={rerouted:0,mapClosed:0,disconnected:0,stalled:0,boundaryExit:0,tramBlocked:0};
+  const recoveryEvents=[];
   const transitRecoveryStats={rerouted:0,tramBlocked:0};
   const RETIRE_SECONDS=.8, ADMIT_SECONDS=.55;
   const entryEdges=[];
@@ -3651,6 +3652,8 @@ const Drivers = (() => {
     return limit;
   }
   function place(c){
+    if(c.retiring?.pose)return c.retiring.pose;
+    if(c.mapHold)return c.mapHold.pose;
     const e=c.e,cached=poses.get(c),change=c.change?.e===e?c.change:null,bay=c.parking?.bay;
     if(cached&&cached.e===e&&cached.s===c.s&&cached.next===c.next&&cached.prev===c.prev&&
        cached.change===change&&cached.bay===bay&&cached.world===world&&cached.rev===worldRoadRevision&&
@@ -3978,10 +3981,11 @@ const Drivers = (() => {
       const routeClass=leg?.activity||goal?.purpose||(c.driverProfile==='delivery'?'delivery':
         c.driverProfile==='service'?'service':c.admittedAt!=null?'through':'local');
       const trip=leg?.trip??c.trip,laneId=c.e.stableId+':lane:'+c.lane;
-      const nextLane=c.next?laneOffset(c.next,c.lane,c.kind).idx:null;
-      const nextLaneId=c.next?c.next.stableId+':lane:'+nextLane:null;
+      const nextLane=c.next&&!c.mapHold?laneOffset(c.next,c.lane,c.kind).idx:null;
+      const nextLaneId=nextLane!==null?c.next.stableId+':lane:'+nextLane:null;
       return {vehicleId:c.id,trip,routeId:c.id+':trip:'+trip,routeClass,source:leg?'citizen':'sim',
         slot:leg?.slot??null,targetKey:leg?.targetKey??null,edgeId:c.e.stableId,
+        blockedEdgeId:c.mapHold?.blocked?.stableId??null,
         laneId,nextLaneId,connectorId:nextLaneId?laneId+'>'+nextLaneId:null,
         alongTiles:c.s,travelTiles:c.distance,kind:c.kind,variant:c.variant,paint:c.col,
         destination:goal?{x:goal.x,y:goal.y}:null};
@@ -4444,6 +4448,7 @@ const Drivers = (() => {
     resetPressure();
     Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0,laneChanges:0});
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
+    recoveryEvents.length=0;
     for(const reason of Object.keys(transitRecoveryStats))transitRecoveryStats[reason]=0;
     // Seeding replaces only cars. A coach mid-turn still owns its sweep.
     for(const bus of turningCoaches){
@@ -4817,7 +4822,8 @@ const Drivers = (() => {
     return {driverProfiles,busWaits,carWaits,cars:fleet.length,targetCars:desiredCars,buses:visible.length,liveBuses:live,staleBuses:stale,simBuses:sim,
       parking:{bays:parkingByEdge.size+deliveryByEdge.size,parked,...parkingStats},
       throughput:{...networkStats,queuedCars},
-      recovery:{...recoveryStats},transitRecovery:{...transitRecoveryStats},
+      recovery:{...recoveryStats},recentRecovery:recoveryEvents.map(q=>({...q})),
+      transitRecovery:{...transitRecoveryStats},
       pairedBusRuns:busRoutes?busRoutes.filter(r=>r.returnPath).length:0,
       linkedBusRuns:busRoutes?busRoutes.filter(r=>r.returnPath&&r.returnPath.linkedRoute).length:0,
       validatedReverseRuns:busRoutes?busRoutes.filter(r=>r.returnPath&&r.returnPath.reverseOf===r).length:0,
@@ -4978,6 +4984,10 @@ const Drivers = (() => {
     const roadRev=Number(g.roadRevision)||0;
     if(world===g&&sig===worldSignature&&roadRev===worldRoadRevision)return;
     const networkChanged=world!==g||roadRev!==worldRoadRevision;
+    // Keep the published axle and heading. Re-evaluating the old turn
+    // after a painted connector disappears can move it to the kerb.
+    const prior=new Map();
+    for(const c of fleet)if(!c.retiring)prior.set(c,place(c));
     if(world!==g){resetPressure();resetTrips();}
     if(networkChanged)tripNodes=null;
     for(const [c,leg] of itineraries){
@@ -5009,25 +5019,85 @@ const Drivers = (() => {
     refreshRailApproaches();
     refreshDemand(g);
     refreshParking(g);
-    for(const c of fleet){
-      if(c.e.closed&&!c.retiring&&!canClearClosedEdge(c,g))retireCar(c,'mapClosed');
-      else if(c.next&&c.next.closed){c.chosen=false;c.next=null;}
-    }
+    for(const [c,pose] of prior)reconcileEditedRoute(c,g,pose);
   }
 
-  function canClearClosedEdge(c,g){
-    const e=c.e;
-    if(c.parking)return false;
-    const next=e.b.out.find(q=>q!==e.twin&&legalTurn(e,q,c.kind));
-    if(!next)return false;
-    const n=Math.max(1,Math.ceil((e.len-c.s)/.055));
+  function recordRecovery(c,reason,outcome,blocked=null){
+    const leg=itineraries.get(c);
+    recoveryEvents.push({at:clock,vehicleId:c.id,trip:leg?.trip??c.trip,slot:leg?.slot??null,
+      edgeId:c.e.id,blockedEdgeId:blocked?.id??null,nextEdgeId:c.next?.id??null,reason,outcome});
+    if(recoveryEvents.length>48)recoveryEvents.shift();
+  }
+  function sameCarPose(a,b){
+    return Math.hypot(a.x-b.x,a.y-b.y)<1e-7&&Math.abs(Math.sin((a.ang-b.ang)/2))<1e-7;
+  }
+  function clearEditedTurn(c,next,g,prior){
+    const e=c.e,body=VehicleGeometry.size(c.kind);
+    if(c.parking&&e.closed)return false;
+    if(next){
+      // Closed approaches are unavailable to incoming traffic. A
+      // resident already past the cut can still leave on the intact
+      // portion of its connector after checking the whole remaining arc.
+      if(e.closed&&e.connector){
+        if(!allowed(next,c.kind)||next===e.twin||e.dx*next.dx+e.dy*next.dy<=-.5)return false;
+      }else if(!legalTurn(e,next,c.kind))return false;
+      if(c.kind==='semi'&&!truckRoute(next))return false;
+      // Changing turns on the far side of the stop line would let a
+      // newly chosen crossing inherit the previous turn's admission.
+      if(next!==c.next&&(e.b.junction||next===e.twin)&&
+         e.len-c.s<entryStopLine(e,next,body.l)-1e-6)return false;
+    }else if(!boardEdge(e.b))return false;
+    const probe={...c,next,mapHold:null};
+    if(!sameCarPose(prior,place(probe)))return false;
+    const end=e.len-c.s+(next?Math.min(next.len/2,Math.max(.44,body.l*2)):0);
+    const n=Math.max(1,Math.ceil(end/.03));
     for(let i=0;i<=n;i++){
-      const s=c.s+(e.len-c.s)*i/n,p=place({...c,s,next});
-      if(!roadClear(c.kind,p.x,p.y,p.ang)||!vehicleParcelClear(g,p,VehicleGeometry.size(c.kind)))return false;
+      const p=carStepPose(probe,end*i/n);
+      if(!roadClear(c.kind,p.x,p.y,p.ang)||!vehicleParcelClear(g,p,body,false,true))return false;
     }
-    c.next=next;c.chosen=true;c.routeEdges=null;
-    recoveryStats.rerouted++;
     return true;
+  }
+  function reconcileEditedRoute(c,g,prior){
+    const e=c.e,blocked=e.closed?e:c.next?.closed?c.next:c.routeEdges?.find(q=>q.closed);
+    if(!blocked&&!c.mapHold)return;
+    // A closure farther down a planned trip does not invalidate a
+    // committed turn. Discard its suffix and replan from the next node.
+    if(!e.closed&&!c.next?.closed&&!c.mapHold){
+      c.routeEdges=null;c.retryRouteAt=0;
+      if(c.roundExit?.closed)c.roundExit=null;
+      recordRecovery(c,'mapClosed','invalidated',blocked);
+      return;
+    }
+    const cut=blocked||c.mapHold.blocked;
+    const plan=c.goal&&!e.closed&&c.next?.closed?planCarRoute(c):[];
+    const options=new Set([c.next,plan[0],...e.b.out.filter(q=>q!==e.twin),e.twin]);
+    for(const next of options){
+      if(!next&&!boardEdge(e.b)||next?.closed)continue;
+      if(next!==c.next&&(c.junctions?.size||c.change||c.parking))continue;
+      if(next&&next!==c.next&&c.admittedAt!=null&&reachesExit(e,c.kind)&&!reachesExit(next,c.kind))continue;
+      if(!clearEditedTurn(c,next,g,prior))continue;
+      const outcome=c.mapHold?'resumed':next===c.next?'continued':'rerouted';
+      c.next=next;c.chosen=true;c.retryRouteAt=0;c.mapHold=null;
+      if(c.waitReason==='mapClosed')c.waitReason=null;
+      c.turn=next?Math.sign(e.dx*next.dy-e.dy*next.dx):0;
+      if(plan.length&&plan[0]===next)c.routeEdges=plan;
+      else if(c.routeEdges?.[0]!==next||c.routeEdges?.some(q=>q.closed))c.routeEdges=null;
+      if(c.roundExit?.closed)c.roundExit=null;
+      if(outcome==='rerouted')recoveryStats.rerouted++;
+      recordRecovery(c,'mapClosed',outcome,cut);
+      return;
+    }
+    // A turn already underway cannot snap to a different connector.
+    // Wait a cycle on intact pavement so that a restored route can
+    // resume with the same actor, itinerary and crossing reservation.
+    if(!e.closed&&roadClear(c.kind,prior.x,prior.y,prior.ang)&&
+       vehicleParcelClear(g,prior,VehicleGeometry.size(c.kind),false,true)){
+      if(!c.mapHold){
+        c.mapHold={pose:prior,blocked:cut,until:clock+SIGNAL_CYCLE};
+        recordRecovery(c,'mapClosed','waiting',cut);
+      }
+      c.speed=c.progressSpeed=0;c.braking=true;c.waitReason='mapClosed';
+    }else retireCar(c,'mapClosed',prior,cut);
   }
   // Reservations use progress along the road. Wheels follow the actual
   // lane curve, including its lateral movement, once per moving substep.
@@ -5043,11 +5113,12 @@ const Drivers = (() => {
     const previous=c.steer||0;
     c.steer=previous+(target-previous)*(1-Math.exp(-ds/.075));
   }
-  function retireCar(c,reason){
+  function retireCar(c,reason,pose=null,blocked=null){
     if(c.retiring)return;
     if(c.e?.id&&reason!=='boundaryExit')segmentCounter(c.e).blockedTrips++;
+    recordRecovery(c,reason,'retired',blocked);
     finishTrip(c,'blocked');
-    c.retiring={reason,at:clock};
+    c.retiring={reason,at:clock,pose};c.mapHold=null;
     c.speed=0;c.stuck=0;c.braking=false;c.blink=0;
     recoveryStats[reason]++;
   }
@@ -5073,7 +5144,7 @@ const Drivers = (() => {
     });
   }
   function tryDetour(c,byEdge){
-    if(!c.next||c.e.round||c.parking||c.e.len-c.s<.42||c.junctions?.size||
+    if(!c.next||c.e.round||c.parking||c.change||c.mapHold||c.e.closed||c.e.len-c.s<.42||c.junctions?.size||
        clock<(c.nextDetourAt||0))return false;
     c.nextDetourAt=clock+5;
     const e=c.e;
@@ -5082,7 +5153,12 @@ const Drivers = (() => {
       if(next===c.next||next===e.twin||next.round||!legalTurn(e,next,c.kind)||!paintedTurnFits(e,next,c.kind))continue;
       const lane=laneOffset(next,c.lane,c.kind);
       if((byEdge.get(next)||[]).some(q=>sharesStrip(c.kind,lane.idx,lane.off,q)&&q.s<gapFor(c.kind,q.kind)+.12))continue;
+      // Curved approaches can begin before the nominal decision point.
+      // Never snap to a neighbouring turn once steering has started.
+      if(!sameCarPose(place(c),place({...c,next})))continue;
+      const blocked=c.next;
       c.next=next;c.turn=Math.sign(e.dx*next.dy-e.dy*next.dx);c.routeEdges=null;
+      recordRecovery(c,c.waitReason||'queue','rerouted',blocked);
       recoveryStats.rerouted++;
       return true;
     }
@@ -5335,6 +5411,10 @@ const Drivers = (() => {
       const order=groups.flat();
       for(const c of order){
         if(c.retiring)continue;
+        if(c.mapHold){
+          if(clock>=c.mapHold.until)retireCar(c,'mapClosed',c.mapHold.pose,c.mapHold.blocked);
+          continue;
+        }
         const e=c.e,remain=e.len-c.s;
         const bay=(c.kind==='van'?deliveryByEdge:parkingByEdge).get(e);
         if(c.parking?.phase==='parked'){
