@@ -3,6 +3,9 @@ const assert=require('node:assert/strict');
 const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code+`
 Drivers.update(.001,null);
+// This controlled fixture retains only the test car and explicit crossing car.
+// Background demand can otherwise introduce an unrelated vehicle into the queue.
+Drivers.__pauseAdmission();
 const g=Drivers.__roundTest(),arm=g.edges.find(e=>e.sourceWayId==='672185579'&&e.direction==='forward');
 const types=['semi','van','sedan','police','hatch','taxi'];
 const n=arm.b;
@@ -26,6 +29,7 @@ for(const a of n.incoming.filter(a=>a.lanes===2)){
   Drivers.fleet.push(cross);
   Drivers.__indexVehicles();
   for(let i=0;i<60;i++)Drivers.update(.05,R);
+  assert.equal(Drivers.fleet.length,2);
   assert(car.e===a&&car.waitReason==='signal'&&car.s>.01,[a.sourceWayId,kind,lane,car.s,car.waitReason,car.e.sourceWayId].join(' '));
   Drivers.__releaseJunction(cross);
   Drivers.fleet.splice(Drivers.fleet.indexOf(cross),1);
@@ -34,6 +38,7 @@ for(const a of n.incoming.filter(a=>a.lanes===2)){
   for(let i=0;i<600&&car.e===a;i++){
    R.g.vt+=.05;Drivers.update(.05,R);
   }
+  assert.equal(Drivers.fleet.length,1);
   assert(car.e.a===n&&g.legalTurn(a,car.e,kind),[kind,lane,a.sourceWayId,car.s,car.waitReason,car.e.sourceWayId,Drivers.fleet.includes(car),car.next?.sourceWayId].join(' '));
  }
  for(const e of n.incoming.filter(q=>q.lanes===1))for(const next of n.out){
