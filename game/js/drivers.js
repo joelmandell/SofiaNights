@@ -7658,11 +7658,12 @@ const Drivers = (() => {
   }
 
   function terminalOverhang(actor){
+    // A wide vehicle's claim can outlive its approach edge.
+    if(actor?.kind==='semi'||actor?.kind==='van')return true;
     if(!actor?.e)return false;
     // The short curved connector swings even a hatchback's rear into
     // the trolleybus envelope. Keep protecting it after the edge change.
-    return actor.kind==='semi'||actor.kind==='van'||
-      terminalSignalTurn(actor.e,actor.next)||actor.e.sourceWayId==='1510873262'&&actor.e.sourceSegment===0;
+    return terminalSignalTurn(actor.e,actor.next)||actor.e.sourceWayId==='1510873262'&&actor.e.sourceSegment===0;
   }
   function updateBuses(dt,R) {
     for(const [b,r] of railGaps)if(clock>=r.until||b.retired||!vehicleIndex.has(b)||

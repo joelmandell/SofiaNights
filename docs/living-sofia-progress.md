@@ -10430,3 +10430,6 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 - Added a persistent EN/BG Follow Sofia weather checkbox. Existing saves default to following. Opting out cancels pending requests, stops polling and uses the independent simulation. The panel separates model time, receipt time and stale observations and labels Open-Meteo and units. Reject inconsistent units and invalid receipt metadata.
 - All local test-weather*.js and test-snow-weather.js passed, including disabled reload and late response tests. Inspected 390×844 simulated, current and stale screenshots from test-weather-panel.py. Added this browser check to quality.
 - CI 51985973764 on 9dc6a6a failed the line 6 terminal clearance assertion in test-evlogi-collision.js. Investigating separately. Seed 42 recorded five physical contact samples and five long road bus waits.
+
+### 26 December 2026 — Line 6 terminal reservation
+- Reproduced the 51985973764 contracts failure. An active trailer claim without an approach edge failed the terminal overhang guard. Measured .255 tiles required beyond the coach front. Checking wide claims before inspecting edge metadata restores the existing .27 setback. test-evlogi-collision.js passed unchanged, including queue release.
