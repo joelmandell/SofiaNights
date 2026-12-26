@@ -3025,6 +3025,9 @@ const Drivers = (() => {
   function laneOffset(e,index,kind='sedan') {
     const seed=Math.abs(Math.imul(Math.round(e.a.x*1000),31)^Math.imul(Math.round(e.a.y*1000),17)^Math.round(e.b.x*1000));
     const idx=index==null?Math.floor(hashUnit(seed)*e.lanes):Math.min(e.lanes-1,index);
+    // Two separate outbound carriageways converge at the southern clip.
+    // Carry the inner through lane past the line 72 terminus.
+    if(e.sourceWayId==='280653321')return {idx,off:-.13};
     // Keep the inner eastbound queue clear of the westbound trailer swing.
     if(e.sourceWayId==='609935109'&&idx===0)return {idx,off:.01};
     // Reserve the outer strip for westbound trolleybuses at Nansen.
