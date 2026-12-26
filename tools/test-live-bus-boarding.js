@@ -9,10 +9,13 @@ const assert=(x,m)=>{if(!x)throw Error(m);};
 const g=new Game(),R=Object.create(Renderer.prototype);Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null});
 Drivers.build();Drivers.seed(0);Drivers.update(0,R);Trams.fit(1,1);R.walkable=()=>true;R.onTrack=()=>false;R.vehicleNear=()=>false;R.vehicleAt=()=>false;R.nearPeds=()=>[];R.pedRoute=(p,x,y)=>[{x,y}];
 SofiaLive.HANDOFF_MS=0;const occupancy=SofiaLiveOccupancy.create({SofiaLive,Drivers,Renderer:R,Trams,VehicleGeometry});SofiaLive.setClearance((pose,prev)=>occupancy(pose,prev));
-const path={id:'boarding-handoff-fixture',num:'84',kind:'bus',pts:[[15,15],[16,15]],cum:[0,1],len:1,stops:[{s:.12,x:15.12,y:15}],lights:[],returnPath:null};
-const bus={id:'sim:bus:84:boarding-handoff-fixture',source:'sim',r:path,servicePath:path,s:.11,dir:1,v:1,wait:2,num:'84',kind:'bus',col:'#2f7a4f',bay:0,stop:-1,boarders:null,retired:false};
+const path={id:'boarding-handoff-fixture',num:'84',kind:'bus',pts:[[15,15],[16,15]],cum:[0,1],len:1,stops:[{s:.11,x:15.11,y:15},{s:.85,x:15.85,y:15}],lights:[],returnPath:null};
+const bus={id:'sim:bus:84:boarding-handoff-fixture',source:'sim',r:path,servicePath:path,s:.11,dir:1,v:1,wait:2,num:'84',kind:'bus',col:'#2f7a4f',bay:0,stop:0,stopProfileSpeed:0,doorOpen:1,boarders:null,retired:false};
 Drivers.buses.push(bus);Drivers.refreshVehicleIndex();const pose=Drivers.placeBus(bus);
 const ped=R.makePed(pose.x+.02,pose.y+.02);Object.assign(ped,{tx:17,ty:17,state:'walk',boarding:false,gone:false});R.peds.push(ped);R.buildPedGrid();
+ped.transitLeg='waiting';
+ped.transitPlan={vehicleId:bus.id,runId:path.id,routeNum:'84',kind:'bus',dir:1,
+  boardStop:path.stops[0],destinationStop:path.stops[1],errandTarget:{x:17,y:17}};
 assert(R.beginBoarding(ped,pose.x+.03,pose.y+.03,bus),'real Renderer did not establish the bus boarding claim');bus.boarders=[ped];
 const at=Date.now(),row={id:'bus:boarding-live',kind:'bus',num:'84',routeId:'A84',lineKnown:true,x:pose.x+.02,y:pose.y+.02,bearing:90,observedAt:at,speed:5,stopped:false,source:'live'};
 SofiaLive.stage({rows:[row],coverage:new Set(['bus']),feedAt:at},at);

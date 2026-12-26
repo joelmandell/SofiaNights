@@ -478,7 +478,8 @@ const Trams = (() => {
       Object.defineProperties(tr,{
         v:{get:()=>tr.speed},
         wait:{get:()=>tr.dwell},
-        doorOpen:{get:()=>tr.at?Math.min(1,tr.dwell/.35,(DWELL-tr.dwell)/.35):0},
+        doorOpen:{get:()=>tr.at&&Math.abs(tr.s-tr.at.s)<1e-6&&tr.dwell>0?
+          Math.max(0,Math.min(1,tr.dwell/.35,(DWELL-tr.dwell)/.35)):0},
         stop:{get:()=>tr.at?tr.path.stops.indexOf(tr.at):-1}
       });
     }
@@ -647,10 +648,13 @@ const Trams = (() => {
   // new boarding after the doors begin to close.
   function servePassengers(services,renderer){
     for(const tr of services){
-      if(!tr.at||tr.dwell<=0||tr.doorOpen<.95)continue;
-      if(tr.servedVisit!==tr.platformVisit){
+      if(!Drivers.passengerStop(tr))continue;
+      if(tr.servedVisit!==tr.platformVisit||tr.pendingAlight&&clock>=tr.exitRetryAt){
+        // A newly visible departure must leave the entire four-second
+        // approach budget plus door travel. Existing riders may still exit.
         tr.servedVisit=tr.platformVisit;
-        Drivers.busDoors(tr,passengerPose(tr),renderer);
+        if(tr.dwell>Drivers.boardingTimeout+.35)Drivers.busDoors(tr,passengerPose(tr),renderer);
+        else renderer.networkBusDoors(tr,tr.at);
         tr.exitRetryAt=clock+.5;
       }else if(tr.passengers.length&&clock>=tr.exitRetryAt){
         renderer.networkBusDoors(tr,tr.at);
@@ -1116,7 +1120,7 @@ const Trams = (() => {
         tr.s = st.s;
         tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
         tr.dwell = DWELL;
-        tr.at = st;tr.platformVisit=(tr.platformVisit||0)+1;
+        tr.at = st;tr.platformVisit=(tr.platformVisit||0)+1;tr.pendingAlight=false;
         if(!serviceRepresented(tr))for (const listener of listeners.slice()) { if(!listener.active)continue; try { listener.fn(tr, st); } catch (e) { /* a listener must not stop a tram */ } }
         return;
       }

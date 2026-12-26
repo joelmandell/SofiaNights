@@ -55,12 +55,14 @@ Object.assign(rider,{citizenLifecycle:'active',routineActivity:'work',routinePha
 Citizens.capture(g,rider,true);
 const lastSafeRecord=g.citizenRecords.find(row=>row[0]===rider.citizenSlot)?.slice();
 assert(lastSafeRecord&&lastSafeRecord[4]===0&&Math.hypot(lastSafeRecord[5]-rider.x,lastSafeRecord[6]-rider.y)<.0001,'resident had no safe pre-boarding save snapshot '+JSON.stringify({slot:rider.citizenSlot,records:g.citizenRecords}));
-rider.transitPlan={vehicleId:bus.id,runId:bus.r.id,routeNum:String(bus.num),boardStop:board,destinationStop:destination,boardAccess:{x:start.x,y:start.y},errandTarget:{x:door.x,y:door.y,destId:target.id},waitBudget:240,automatic:true};
+rider.transitLeg='waiting';
+rider.transitPlan={kind:bus.kind,dir:bus.dir,vehicleId:bus.id,runId:bus.r.id,routeNum:String(bus.num),boardStop:board,destinationStop:destination,boardAccess:{x:start.x,y:start.y},errandTarget:{x:door.x,y:door.y,destId:target.id},waitBudget:240,automatic:true};
 R.peds=[rider];
-const pose=Drivers.placeBus({...bus,s:board.s,bay:1});
+const pose=Drivers.placeBus(bus);
 SofiaLive.simOpacity=()=>.5;
 assert(Drivers.visibleBuses.some(v=>v.id===bus.id&&v!==bus),'handoff interpolation did not exercise a cloned render pose');
-assert(R.beginBoarding(rider,pose.x,pose.y,bus),'citizen could not reserve the real route from sidewalk to bus');
+Object.assign(bus,{stopProfileSpeed:0,doorOpen:1});
+assert(Drivers.busDoors(bus,pose,R)===1&&rider.boardingVehicle===bus,'citizen could not reserve the real route from sidewalk to bus');
 let boardSteps=0;while(Math.hypot(rider.tx-rider.x,rider.ty-rider.y)>=.1&&boardSteps<400){R.moveTo(rider,rider.tx,rider.ty,.05,.1);boardSteps++;}
 assert(boardSteps<400,'citizen did not reach the bus door');
 assert(R.completeBoarding(rider)&&rider.inTransit&&rider.gone&&bus.passengers.includes(rider),'boarding did not transfer one citizen identity into the vehicle');
@@ -121,7 +123,7 @@ Drivers.update(0,R);Drivers.__updateBuses(0,R);
 const bus=Drivers.buses.find(b=>String(b.num)==='5'&&b.r.stops.some(s=>StreetGeometry.platformPaths(s)));
 const stop=bus.r.stops.find(s=>StreetGeometry.platformPaths(s)),paths=StreetGeometry.platformPaths(stop);
 Drivers.fleet.splice(0);Drivers.buses.splice(0,Drivers.buses.length,bus);
-Object.assign(bus,{s:stop.s,bay:1,wait:8,passengers:[],stop:bus.r.stops.indexOf(stop)});
+Object.assign(bus,{s:stop.s,bay:1,wait:8,passengers:[],stop:bus.r.stops.indexOf(stop),doorOpen:1,stopProfileSpeed:0});
 Drivers.__indexVehicles();
 const pose=Drivers.placeBus(bus);
 assert(pose.underground&&paths.length===2,'NDK platform missing');
@@ -139,7 +141,7 @@ assert(automatic?.boardStop.s===stop.s&&automatic.boardAccess.x===start.x,'plann
 bus.s=stop.s-.1;
 assert(!R.planCitizenBusTransit(probe),'planner selected an unreachable departure');
 bus.s=stop.s;bus.wait=8;
-const plan={boardStop:stop,destinationStop:stop,boardAccess:start,errandTarget:door,vehicleId:bus.id,runId:bus.r.id,waitBudget:20};
+const plan={kind:bus.kind,dir:bus.dir,routeNum:String(bus.num),boardStop:stop,destinationStop:next,boardAccess:start,errandTarget:door,vehicleId:bus.id,runId:bus.r.id,waitBudget:20};
 Object.assign(p,{citizenSlot:0,citizenLifecycle:'active',routineActivity:'work',routinePhase:Citizens.period(g.t,0).key,routineBuilding:target,routineBuildingKey:Citizens.key(target),dest:target,tx:start.x,ty:start.y,state:'walk',transitLeg:'to-stop',transitPlan:plan,sp:.4});
 assert(paths.every(path=>R.stationEntranceClear(path[0])),'blocked stair entrance');
 for(const [a,b] of paths){
@@ -170,6 +172,8 @@ for(let i=0;i<40&&Math.hypot(p.x-p.tx,p.y-p.ty)>=.1;i++){
 }
 assert(Math.hypot(p.x-p.tx,p.y-p.ty)<.1&&R.completeBoarding(p),'missed door');
 R.peds.splice(0);
+assert(R.networkBusDoors(bus,stop)===0&&p.inTransit,'alighted before the intended stop');
+p.transitPlan.cancelled=true;
 assert(R.networkBusDoors(bus,stop)===1&&p.stationTrip?.phase==='out','no platform exit');
 const blocked=p.stationTrip.passage[0],k=g.idx(Math.floor(blocked.x),Math.floor(blocked.y));
 const prev=g.occ[k];g.occ[k]=1;
@@ -177,12 +181,12 @@ for(let i=0;i<750&&p.stationTrip;i++)tick();
 g.occ[k]=prev;
 assert(!p.stationTrip&&p.state==='walk'&&Math.hypot(p.x-blocked.x,p.y-blocked.y)>2,'did not reroute around blocked exit');
 assert(!p.transitPlan&&!bus.passengers.includes(p)&&R.peds.filter(q=>q===p).length===1,'duplicate passenger');
-p.transitPlan={...plan,waitBudget:.1};
+p.transitPlan={...plan,cancelled:false,waitBudget:.1};
 const access=R.stationAccess(stop,p);
 R.startPassage(p,access.passage,false);
 for(let i=0;i<500&&p.stationTrip;i++)tick();
 assert(!p.stationTrip&&!p.transitPlan&&p.state==='walk'&&p.tx===door.x,'missed service did not resume errand');
-p.transitPlan={...plan,waitBudget:200};
+p.transitPlan={...plan,cancelled:false,waitBudget:200};
 R.startPassage(p,access.passage,false);
 for(let i=0;i<6;i++)tick();
 assert(p.stationTrip.phase==='in','missed-service fixture did not reach the stairs');

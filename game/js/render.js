@@ -638,10 +638,10 @@ class Renderer {
   /* ---------- update ---------- */
   retireDepartedPeds() {
     if (this.peds.some(p => p.gone)) {
-      // Residents on board return under their original identity.
+      // All passengers, including visiting pedestrians, return under
+      // their original identity. Only actual departures get replacements.
       const gone = this.peds.filter(p => p.gone && !p.inTransit).length;
-      /* a walker that left on the tram is still standing in whatever queue it
-         had joined, and the line behind it never moves again: take it out */
+      // Clear any remaining queue slot before removing the street entry.
       for (const p of this.peds) {
         if(p.gone&&(p.queueBuilding||p.dest?.queue?.includes(p)))this.leaveShopLine(p);
       }
@@ -708,15 +708,14 @@ class Renderer {
         // A live same-service observation can suppress the simulated bus
         // between frames. Check it before completing the boarding event.
         const bus=p.boardingVehicle;
-        if(bus&&!this.boardingOpen(bus))this.cancelBoarding(p);
+        if(!bus||!this.boardingOpen(bus))this.cancelBoarding(p);
         // A rider already at the kerb must wait for the sliding leaves.
-        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.1&&
-           (!bus||bus.doorOpen===undefined||bus.doorOpen>=.95)){
+        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.1){
           this.completeBoarding(p);continue;
         }
         if(p.boarding){
           p.boardT=(p.boardT||0)+dt;
-          if(p.boardT>4)this.cancelBoarding(p);
+          if(p.boardT>Drivers.boardingTimeout)this.cancelBoarding(p);
         }
       }
       const x=p.x,y=p.y;
@@ -792,7 +791,6 @@ class Renderer {
       if (st > 0 && tr.stopped !== tr.pass &&
           (tr.dir > 0 ? (prev < st && tr.t >= st) : (prev > st && tr.t <= st))) {
         tr.t = st; tr.dwell = 3.4; tr.stopped = tr.pass;
-        this.tramDoors();
       }
     }
     }
@@ -2141,6 +2139,15 @@ class Renderer {
           QUEUE_SHOPS.has(b.type)?this.queuePoint(b,this.queueTail(b)):this.doorOf(b));
         if(point&&this.walkable(point.x,point.y)&&!this.onCarriageway(point.x,point.y)&&!this.onTrack(point.x,point.y)){
           p.dest=b||null;p.photoSpot=visit.leg==='photo';p.tx=point.x;p.ty=point.y;
+          // A visitor with a real destination can choose the same scheduled
+          // journey as a resident. A passing walker never acquires a seat.
+          if(b&&!p.crossingJunction&&!p.clearanceVehicle&&Math.hypot(p.x-point.x,p.y-point.y)>3){
+            const plan=this.planCitizenTransit(p);
+            if(plan){
+              p.transitPlan=plan;p.transitLeg='to-stop';
+              p.tx=plan.boardAccess.x;p.ty=plan.boardAccess.y;
+            }
+          }
           return;
         }
       }
@@ -2179,43 +2186,42 @@ class Renderer {
     p.tx = wp.x; p.ty = wp.y;
   }
 
-  beginBoarding(p,x,y,bus=null){
-    if(p.stationTrip||bus?.r?.pts&&Drivers.placeBus(bus).underground)return false;
-    if(p.citizenSlot!==undefined&&(!p.transitPlan||!bus||p.transitPlan.vehicleId!==bus.id||p.transitPlan.runId!==bus.r?.id))return false;
-    if(bus){
-      if(p.crossingJunction)return false;
-      if(bus.kind==='tram'){
-        if(!this.boardingOpen(bus)||p.transitPlan?.kind!=='tram'||!this.pedLineClear(p.x,p.y,x,y))return false;
-        const pose=Drivers.passengerPose(bus),dx=Math.cos(pose.ang),dy=Math.sin(pose.ang);
-        const across=(a,b)=>(b-pose.y)*dx-(a-pose.x)*dy;
-        if(across(p.x,p.y)*Math.sign(across(x,y))<VehicleGeometry.size('tram').w+.08)return false;
-      }
-      const path=this.pedRoute(p,x,y);if(!path.length)return false;
-      const points=[{x:p.x,y:p.y},...path],movement={radius:.14,points,segments:points.slice(1).map((q,i)=>[points[i],q])};
-      if(!Drivers.reservePassengerPath(p,movement,bus,this))return false;
-      p.boardingVehicle=bus;
-    }
+  beginBoarding(p,x,y,bus){
+    if(!bus||p.stationTrip||p.crossingJunction||p.boarding||p.transitLeg!=='waiting'||
+       !Drivers.boardingIntentMatches(bus,p,Drivers.passengerStop(bus)))return false;
+    if(bus.kind==='tram'){
+      if(!this.boardingOpen(bus)||!this.pedLineClear(p.x,p.y,x,y))return false;
+      const pose=Drivers.passengerPose(bus),dx=Math.cos(pose.ang),dy=Math.sin(pose.ang);
+      const across=(a,b)=>(b-pose.y)*dx-(a-pose.x)*dy;
+      if(across(p.x,p.y)*Math.sign(across(x,y))<VehicleGeometry.size('tram').w+.08)return false;
+    }else if(bus.r.pts&&Drivers.placeBus(bus).underground)return false;
+    const path=this.pedRoute(p,x,y);if(!path.length)return false;
+    const points=[{x:p.x,y:p.y},...path],movement={radius:.14,points,segments:points.slice(1).map((q,i)=>[points[i],q])};
+    if(!Drivers.reservePassengerPath(p,movement,bus,this))return false;
+    p.boardingVehicle=bus;
+    this.setBoardingTarget(p,x,y);
+    return true;
+  }
+
+  setBoardingTarget(p,x,y){
     p.boardingTarget=p.transitPlan?{tx:p.transitPlan.errandTarget.x,ty:p.transitPlan.errandTarget.y,destId:p.transitPlan.errandTarget.destId}:{tx:p.tx,ty:p.ty};p.accessGoal=null;p.crossingCache=null;
     p.boarding=true;p.boardT=0;p.tx=x;p.ty=y;
     if(p.transitPlan)p.transitLeg='boarding';
     p.path=null;p.replan=0;
-    return true;
   }
 
   completeBoarding(p){
     const bus=p?.boardingVehicle;
-    if(p?.citizenSlot!==undefined&&p.transitPlan&&bus){
-      if(bus.kind==='tram'&&(!this.boardingOpen(bus)||p.transitPlan.cancelled||
-          p.transitPlan.dir!==bus.dir||p.transitPlan.boardStop.s!==bus.at.s||
-          Math.hypot(p.tx-p.x,p.ty-p.y)>=.1)){this.cancelBoarding(p);return false;}
-      bus.passengers??=[];
-      if(!bus.passengers.includes(p))bus.passengers.push(p);
-      p.stationTrip=null;p.inTransit=true;p.state='transit';p.boarding=false;p.boardingVehicle=null;p.transitLeg='riding';p.gone=true;
-      Drivers.updatePedestrianCrossing(p,false);
-      return true;
+    if(!p?.boarding)return false;
+    if(!Drivers.boardingAuthorized(bus,p)||!this.boardingOpen(bus)){
+      this.cancelBoarding(p);return false;
     }
-    if(p)p.gone=true;
-    return false;
+    if(!(Math.hypot(p.tx-p.x,p.ty-p.y)<.1))return false;
+    bus.passengers??=[];
+    if(!bus.passengers.includes(p))bus.passengers.push(p);
+    p.stationTrip=null;p.inTransit=true;p.state='transit';p.boarding=false;p.boardingVehicle=null;p.transitLeg='riding';p.gone=true;
+    Drivers.updatePedestrianCrossing(p,false);
+    return true;
   }
 
   cancelBoarding(p){
@@ -2239,7 +2245,7 @@ class Renderer {
       p.tx=p.boardingTarget.tx;p.ty=p.boardingTarget.ty;
       p.boardingTarget=null;
     }
-    if(p.transitPlan){p.transitPlan=null;p.transitLeg=null;p.transitWaitElapsed=0;}
+    if(p.transitPlan){p.transitPlan=null;p.transitLeg=null;p.transitWaitElapsed=0;p.state='walk';}
     p.path=null;p.replan=0;
   }
 
@@ -2475,20 +2481,21 @@ class Renderer {
   // A station exit must use the actual stairs even after a destination
   // disappears. A surface walker can release the seat immediately.
   citizenDestinationValid(p){
+    if(p.citizenSlot===undefined)return !p.dest||p.dest.state!=='build'&&this.g.buildings.includes(p.dest);
     const b=p.routineBuilding;
     return !!b&&p.dest===b&&b.state!=='build'&&Citizens.key(b)===p.routineBuildingKey&&
       this.g.buildings.includes(b);
   }
 
   checkCitizenDestination(p){
-    if(!p.transitPlan||p.boarding||p.inTransit||p.citizenSlot===undefined)return;
+    if(!p.transitPlan||p.boarding||p.inTransit)return;
     if(this.citizenDestinationValid(p))return;
     p.transitPlan.cancelled=true;
     p.routineTime=null;
     if(p.stationTrip)return;
     this.releaseCitizenTrip(p);
     p.routineBuilding=null;p.routineBuildingKey=null;p.dest=null;
-    p.state='routineWait';p.tx=p.x;p.ty=p.y;
+    p.state=p.citizenSlot===undefined?'walk':'routineWait';p.tx=p.x;p.ty=p.y;
   }
 
   syncCitizenRoutine(p){
@@ -2573,6 +2580,7 @@ class Renderer {
 
   beginPlatformBoarding(p,bus,pose){
     if(p.stationTrip?.phase!=='platform'||!pose.underground||p.boarding||
+       p.transitLeg!=='waiting'||!Drivers.boardingIntentMatches(bus,p,Drivers.passengerStop(bus))||
        Math.hypot(pose.x-p.x,pose.y-p.y)>.6)return false;
     p.boarding=true;p.boardingVehicle=bus;p.boardT=0;p.transitLeg='boarding';
     p.tx=pose.x;p.ty=pose.y;p.stationTrip.phase='door';
@@ -2623,20 +2631,22 @@ class Renderer {
     if(this.citizenPoseVehicleBlocked(p.x,p.y)||this.citizenPoseCrowdBlocked(p,p.x,p.y))return;
     p.stationTrip=null;p.transitPlan=null;p.transitLeg=null;p.state='walk';
     if(!this.citizenDestinationValid(p)){
-      p.routineTime=null;p.tx=p.x;p.ty=p.y;p.path=null;p.state='routineWait';
+      p.routineTime=null;p.tx=p.x;p.ty=p.y;p.path=null;p.state=p.citizenSlot===undefined?'walk':'routineWait';p.dest=null;
       p.boardingTarget=null;p.transitWaitElapsed=0;return;
     }
     p.tx=target.x;p.ty=target.y;p.path=null;p.replan=0;p.prog=Infinity;
     p.stuck=0;p.routineTripElapsed=0;p.transitWaitElapsed=0;p.boardingTarget=null;
   }
 
-  busStopAccess(p,stop,origin=p){
+  busStopAccess(p,stop,origin=p,coach=null,exiting=false){
     if(StreetGeometry.platformPaths(stop))return this.stationAccess(stop,origin);
     let best=null;
     for(let radius=.12;radius<=.92+1e-8;radius+=.16)for(let i=0;i<16;i++){
       const a=i*Math.PI/8,x=stop.x+Math.cos(a)*radius,y=stop.y+Math.sin(a)*radius;
+      if(coach&&(y-coach.y)*coach.ux-(x-coach.x)*coach.uy<VehicleGeometry.size('bus').w+.105)continue;
       if(!this.walkableDisc(x,y,.10)||this.onCarriageway(x,y)||this.onTrack(x,y)||!this.walkPropDisc(x,y,.10))continue;
-      const route=this.pedRoute({...origin,x:origin.x,y:origin.y,path:null},x,y);if(!route.length)continue;
+      if(exiting&&(!this.pedLineClear(origin.x,origin.y,x,y)||this.citizenPoseCrowdBlocked(null,x,y)))continue;
+      const route=exiting?[{x,y}]:this.pedRoute({...origin,x:origin.x,y:origin.y,path:null},x,y);if(!route.length)continue;
       const length=this.transitPathLength(route,origin);if(!best||length<best.length)best={x,y,path:route,length};
     }
     return best;
@@ -2668,9 +2678,10 @@ class Renderer {
   }
 
   boardingOpen(bus){
-    if(bus.kind==='tram')return bus.dwell>0&&bus.at&&bus.doorOpen>=.95&&
+    if(!Drivers.passengerStop(bus))return false;
+    if(bus.kind==='tram')return !!bus.at&&
       this.networkTrams.some(v=>v.source==='sim'&&v.id===bus.id&&v.stopped);
-    return !bus.retired&&bus.wait>0&&Drivers.visibleBuses.some(v=>v.id===bus.id);
+    return bus.wait>0&&Drivers.visibleBuses.some(v=>v.id===bus.id&&v.source!=='live'&&v.source!=='stale');
   }
 
   updateTramPassengers(){
@@ -2694,7 +2705,7 @@ class Renderer {
   }
 
   planCitizenBusTransit(p,direct=null,railServices=null){
-    if(!p||p.citizenSlot===undefined||p.citizenLifecycle!=='active'||p.state!=='walk'||p.boarding||p.gone||!p.dest||!Number.isFinite(p.tx)||!Number.isFinite(p.ty))return null;
+    if(!p||(!p.visitor&&(p.citizenSlot===undefined||p.citizenLifecycle!=='active'))||p.state!=='walk'||p.boarding||p.gone||!p.dest||!Number.isFinite(p.tx)||!Number.isFinite(p.ty))return null;
     direct??=this.pedRoute(p,p.tx,p.ty);if(!direct.length)return null;
     const pedSpeed=Math.max(.1,p.sp||.4),walkSeconds=this.transitPathLength(direct,p)/pedSpeed;
     const visibleIds=railServices?null:new Set(Drivers.visibleBuses.map(b=>b.id));
@@ -2712,7 +2723,11 @@ class Renderer {
         const arrival=ahead/bus.v+(tram?bus.dwell+priorStops*Trams.dwellSeconds:0);
         if(arrival>180||arrival+2>walkSeconds*1.35)continue;
         const key=serviceKey+board.s;let access=accessCache.get(key);
-        if(access===undefined){access=tram?this.tramStopAccess(bus,board,p):this.busStopAccess(p,board);accessCache.set(key,access||null);}
+        if(access===undefined){
+          access=tram?this.tramStopAccess(bus,board,p):
+            this.busStopAccess(p,board,p,Drivers.placeBus({...bus,s:board.s,bay:1}));
+          accessCache.set(key,access||null);
+        }
         if(!access||access.length>2.8)continue;
         const passageTime=(access.passageLength||0)/pedSpeed;
         if(access.length/pedSpeed+passageTime+(access.passage?1:0)>arrival)continue;
@@ -2729,8 +2744,9 @@ class Renderer {
             }else if(StreetGeometry.platformPaths(destination)){
               end=this.stationAccess(destination,{x:p.tx,y:p.ty},true);
             }else{
-              const from={...p,x:destination.x,y:destination.y,path:null};
-              end=this.busStopAccess(from,destination,from);
+              const pose=Drivers.placeBus({...bus,s:destination.s,bay:1});
+              const door=Drivers.busDoorPoint(pose,destination,bus.kind,1,.145,bus);
+              end=this.busStopAccess(door,destination,door,pose,true);
             }
             destinationCache.set(endKey,end||null);
           }
@@ -2750,14 +2766,17 @@ class Renderer {
   }
 
   networkBusDoors(bus,stop){
-    if(!bus?.passengers?.length||!stop)return 0;
+    if(!stop||stop!==Drivers.passengerStop(bus))return 0;
+    bus.pendingAlight=false;
+    if(!bus.passengers?.length)return 0;
     const pose=Drivers.passengerPose(bus);
     const door=Drivers.busDoorPoint(pose,stop,bus.kind,1,.145,bus);
-    let count=0;
+    let count=0,due=0;
     for(let i=bus.passengers.length-1;i>=0;i--){
       const rider=bus.passengers[i],plan=rider.transitPlan;if(!plan||plan.vehicleId!==bus.id)continue;
       const valid=this.citizenDestinationValid(rider);
-      if(valid&&plan.runId===bus.r.id&&(plan.dir==null||plan.dir===bus.dir)&&(stop.s-plan.destinationStop.s)*(bus.dir||1)<-.15)continue;
+      if(valid&&!plan.cancelled&&plan.runId===bus.r.id&&(plan.dir==null||plan.dir===bus.dir)&&(stop.s-plan.destinationStop.s)*(bus.dir||1)<-1e-6)continue;
+      due++;
       if(pose.underground){
         const access=this.stationAccess(stop,valid?plan.errandTarget:null,true);
         if(!access||Math.hypot(access.passage.at(-1).x-pose.x,access.passage.at(-1).y-pose.y)>.6)continue;
@@ -2767,15 +2786,15 @@ class Renderer {
         if(!this.peds.includes(rider))this.peds.push(rider);
         count++;continue;
       }
+      if(this.citizenPoseCrowdBlocked(null,door.x,door.y))continue;
       const exit=bus.kind==='tram'?this.tramStopAccess(bus,stop,door,true):
-        this.busStopAccess({...rider,x:door.x,y:door.y,path:null},stop,{x:door.x,y:door.y});
+        this.busStopAccess(door,stop,door,pose,true);
       if(!exit)continue;
       let target=valid?plan.errandTarget:exit;
       const path=valid?this.pedRoute({...rider,x:exit.x,y:exit.y,path:null},target.x,target.y):[];
       if(valid&&!path.length){
         // A changed street can cut off the last walking leg. Leave by the
         // safe platform and replan there instead of riding around forever.
-        if(bus.kind!=='tram')continue;
         target=exit;
       }
       // Reserve only the verified route from the door to the sidewalk.
@@ -2792,6 +2811,9 @@ class Renderer {
       rider.tx=target.x;rider.ty=target.y;rider.path=[...exit.path,...path];rider.pathTX=target.x;rider.pathTY=target.y;rider.replan=0;rider.prog=Infinity;rider.stuck=0;
       if(!this.peds.includes(rider))this.peds.push(rider);count++;
     }
+    // The following rider can try the same portal once the previous
+    // person has walked clear. Never stack multiple bodies at one anchor.
+    bus.pendingAlight=count<due;
     return count;
   }
 
@@ -2807,7 +2829,7 @@ class Renderer {
       this.moveTo(p,x,y,dt,.1);
       if(p.clearanceVehicle||p.crossingEmergencyId||p.crossingJunction||
          this.onCarriageway(p.x,p.y)||this.onTrack(p.x,p.y)||!this.walkableDisc(p.x,p.y,.1))return;
-      p.citizenLanding=null;p.routineTime=null;p.state='routineWait';
+      p.citizenLanding=null;p.routineTime=null;p.state=p.citizenSlot===undefined?'walk':'routineWait';
       p.routineBuilding=null;p.routineBuildingKey=null;p.dest=null;p.path=null;
     }
     this.checkCitizenDestination(p);
@@ -2921,7 +2943,7 @@ class Renderer {
        the commit timer in moveTo will let it across shortly anyway */
     if (p.waitFor === 'traffic') p.stuck = 0;
     else if (d < p.prog - .02) { p.prog = d; p.stuck = 0; }
-    else if((p.stuck+=dt)>5){this.pedNewWalk(p);}
+    else if((p.stuck+=dt)>5){if(p.transitPlan)this.resumeCitizenWalk(p);else this.pedNewWalk(p);}
   }
 
   /* step out of the knot: a short push at right angles to where it was going,
@@ -2942,25 +2964,6 @@ class Renderer {
     if (b - a < 2) return 0;
     const t = (TRAM_STOP_X - a) / (b - a);
     return t > .05 && t < .95 ? t : 0;
-  }
-
-  /* riders step off, whoever is waiting walks over and gets on */
-  tramDoors() {
-    const x = this.tramX(), y = TRAM_V;
-    const off = 1 + ((this.pedRandom() * 3) | 0);
-    for (let i = 0; i < off; i++) {
-      const p = this.makePed(x + (this.pedRandom() - .5) * 1.4, y - .5);
-      p.off = 1.6;
-      this.peds.push(p);
-    }
-    let taken = 0;
-    for (const p of this.peds) {
-      if (taken >= 3) break;
-      if (p.citizenSlot!==undefined || p.boarding || p.off > 0) continue;
-      if (Math.hypot(p.x - TRAM_STOP_X, p.y - (TRAM_V + .6)) > 2.6) continue;
-      this.beginBoarding(p,x+(this.pedRandom()-.5)*1.6,y+.1);
-      taken++;
-    }
   }
 
   tramPedAhead() {

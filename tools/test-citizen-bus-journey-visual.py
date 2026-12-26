@@ -67,9 +67,13 @@ SETUP = r"""() => {
   const door=Drivers.busDoorPoint(pose,board,bus.kind,0,0,bus);
   Object.assign(bus,{s:board.s-.001,wait:0,stop:bus.r.stops.indexOf(board)-1,stopProfileSpeed:.1});
   Drivers.update(.05,R);
+  if(!bus.pendingDoors||rider.boarding)throw new Error('Coach admitted a rider before opening');
+  for(let i=0;i<10&&bus.pendingDoors;i++){
+    if(rider.boarding)throw new Error('Passenger crossed a closed door');
+    Drivers.update(.05,R);
+  }
   if(!rider.boarding||rider.boardingVehicle!==bus||Math.hypot(rider.tx-door.x,rider.ty-door.y)>1e-5)
     throw new Error('Safe boarding reservation failed '+JSON.stringify({bus:bus.id,start,pose}));
-  for(let i=0;i<8;i++)Drivers.update(.05,R);
   if(bus.doorOpen!==1)throw new Error('Coach door did not open');
   R.update=()=>{};
   R.centerOn((start.x+pose.x)/2,(start.y+pose.y)/2);R.zoomTo(2.1,R.w/2,R.h/2,0);
@@ -102,6 +106,10 @@ ALIGHT = r"""() => {
   const x=rider.x,y=rider.y,coach=Drivers.placeBus(bus);
   for(let i=0;i<60&&Math.hypot(rider.x-x,rider.y-y)<.35;i++)
     __sn.renderer.moveTo(rider,rider.tx,rider.ty,.05,.1);
+  const across=(rider.y-coach.y)*coach.ux-(rider.x-coach.x)*coach.uy;
+  if(across<=VehicleGeometry.size(bus.kind).w+.1||__sn.renderer.onCarriageway(rider.x,rider.y)||
+     __sn.renderer.onTrack(rider.x,rider.y)||rider.clearanceVehicle)
+    throw new Error('Rider failed to clear the road through the kerb-side door');
   __sn.renderer.centerOn(destination.x,destination.y);__sn.renderer.zoomTo(2.1,__sn.renderer.w/2,__sn.renderer.h/2,0);
   return {count,coach,x:rider.x,y:rider.y,visible:!rider.gone&&__sn.renderer.peds.includes(rider),state:rider.state,run:bus.r.id,stop:destination};
 }"""

@@ -23,6 +23,11 @@ assert(occupancy(row,null),'same-service live trolleybus was rejected by its act
 assert(!occupancy({...row,id:'cross-mode',kind:'bus'},null),'same-number different mode was exempted');
 const ped=R.makePed(p.x+.02,p.y+.02);Object.assign(ped,{tx:p.x+2,ty:p.y+2,state:'walk',boarding:false,gone:false});R.peds=[ped];R.buildPedGrid();
 const route=R.pedRoute;R.pedRoute=(q,x,y)=>[{x,y}];
+const stop={s:fallback.s,x:p.x,y:p.y},end={s:fallback.s+1};
+Object.assign(fallback,{r:{...fallback.r,stops:[stop,end]},stop:0,stopProfileSpeed:0,wait:2,doorOpen:1});
+ped.transitLeg='waiting';
+ped.transitPlan={vehicleId:fallback.id,runId:fallback.r.id,routeNum:String(fallback.num),kind:'trolleybus',dir:1,
+  boardStop:stop,destinationStop:end,errandTarget:{x:ped.tx,y:ped.ty}};
 assert(R.beginBoarding(ped,p.x+.03,p.y+.03,fallback),'real trolleybus boarding claim was not established');R.pedRoute=route;
 assert(ped.crossingJunction&&ped.boardingVehicle===fallback,'boarding claim lost owner');
 assert(!occupancy(row,null),'same-service exemption bypassed active boarding claim');

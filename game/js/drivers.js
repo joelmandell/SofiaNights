@@ -35,7 +35,7 @@ const Drivers = (() => {
   // both from the existing 0.7 s empty-stop allowance. Boarding still
   // owns its full door timeout.
   const BUS_RAMP_SECONDS=.4, EMPTY_STOP_SECONDS=.3;
-  const MAX_CITIZEN_BUS_PASSENGERS=12;
+  const MAX_CITIZEN_BUS_PASSENGERS=12,boardingTimeout=4;
   const VEHICLE_BUCKET=1;
   let vehicleBuckets=new Map();
   let vehicleIndex=new Map();
@@ -6516,7 +6516,10 @@ const Drivers = (() => {
   }
   function busDoorPoint(p,stop,kind,slot=0,clearance=0,bus=null){
     const angle=p.ang??0,dx=Math.cos(angle),dy=Math.sin(angle);
-    const side=stop&&(stop.y-p.y)*dx-(stop.x-p.x)*dy<0?-1:1;
+    // OSM stop markers can be projected to the road centre or behind
+    // the coach. Both road coach meshes have doors on their right only.
+    // Rail portals and generic geometry probes use the platform side.
+    const side=bus&&kind!=='tram'?1:stop&&(stop.y-p.y)*dx-(stop.x-p.x)*dy<0?-1:1;
     const body=VehicleGeometry.size(kind);
     const doors=busDoorLayout(bus);
     const along=(doors?.[slot]??(1-slot)*.65)*body.l,across=side*(body.w+clearance);
@@ -6539,7 +6542,7 @@ const Drivers = (() => {
     if(!(end>start))return false;
     const changes=[],seen=new Set();
     function consider(q,onboard){
-      if(!q||q===requester||seen.has(q)||!Number.isInteger(q.citizenSlot))return;
+      if(!q||q===requester||seen.has(q))return;
       const plan=q.transitPlan;
       if(!onboard&&(q.gone||plan?.cancelled||!plan||plan.vehicleId!==b.id||
          plan.runId!==b.r.id||plan.dir!=null&&plan.dir!==dir))return;
@@ -6557,39 +6560,63 @@ const Drivers = (() => {
     for(const [,delta] of changes)if((seats+=delta)>=MAX_CITIZEN_BUS_PASSENGERS)return false;
     return true;
   }
+  // The actual stopped simulation actor owns this exchange. Neither a
+  // matched live observation nor a red-light hold is a passenger platform.
+  function passengerStop(b){
+    const stop=Number.isInteger(b?.stop)?b.r?.stops?.[b.stop]:null;
+    if(!stop||b.retired||b.turning||b.layover>0||b.source==='live'||b.source==='stale'||
+       !(Math.abs(stop.s-b.s)<1e-6)||!(b.doorOpen>=.95))return null;
+    if(b.kind==='tram')return b.at===stop&&b.dwell>0?stop:null;
+    return b.stopProfileSpeed===0&&(b.wait>0||b.waitReason==='alighting')?stop:null;
+  }
+  // Stops repeat on loop routes. Match the along-run occurrence, never
+  // just the platform name, distance from a pedestrian or public number.
+  function boardingIntentMatches(b,q,stop){
+    const t=q?.transitPlan;
+    if(!stop||!t||t.cancelled||q.gone||q.inTransit||q.off>0||q.queueBuilding||
+       q.state==='queue'||q.state==='dormant'||q.citizenLifecycle==='retiring'||
+       b.id==null||b.r?.id==null||b.num==null||Math.abs(b.dir)!==1||
+       t.vehicleId!==b.id||t.runId!==b.r.id||
+       t.kind!==b.kind||t.dir!==b.dir||String(t.routeNum)!==String(b.num)||
+       !(Math.abs(t.boardStop?.s-stop.s)<1e-6)||!Number.isFinite(t.destinationStop?.s)||
+       !Number.isFinite(t.errandTarget?.x)||!Number.isFinite(t.errandTarget?.y))return false;
+    const end=t.destinationStop.s;
+    return (end-stop.s)*b.dir>1e-6&&b.r.stops.some(s=>Math.abs(s.s-end)<1e-6)&&
+      (b.kind!=='tram'||(Trams.turnback(b)-end)*b.dir>=0);
+  }
+  function boardingAuthorized(b,q){
+    return !!b&&q?.boarding&&q.boardingVehicle===b&&q.transitLeg==='boarding'&&
+      b.boarders?.includes(q)&&boardingIntentMatches(b,q,passengerStop(b))&&
+      (b.passengers?.length||0)<MAX_CITIZEN_BUS_PASSENGERS;
+  }
   function busDoors(b, p, R) {
-    if (!R || !R.peds) { b.boarders = null; return 0; }
-    const stop=Number.isInteger(b.stop)?b.r?.stops?.[b.stop]:null;
-    if(stop&&R.networkBusDoors)R.networkBusDoors(b,stop);
+    const stop=passengerStop(b);
+    if(!R?.peds||!stop)return 0;
+    if(b.boarders?.some(q=>q.boarding&&!q.gone&&q.boardingVehicle===b))return 0;
+    R.networkBusDoors?.(b,stop);
+    if(b.pendingAlight)return 0;
     if(b.finishing){closeBoardingWindow(b,stop,R);b.boarders=null;return 0;}
     const boarders=[],doorCount=busDoorLayout(b)?.length??3;
     // Alighting frees seats first. Reserve each remaining seat as its
     // passenger starts walking, before the next candidate is checked.
     let seats=MAX_CITIZEN_BUS_PASSENGERS-(b.passengers?.length||0);
     // Longest waiting first. Never reorder the simulation's pedestrian list.
-    const waiting=R.peds.filter(q=>q.transitLeg==='waiting'&&q.transitPlan?.vehicleId===b.id)
-      .sort((a,b)=>(b.transitWaitElapsed||0)-(a.transitWaitElapsed||0));
-    for(let pass=0;pass<(b.kind==='tram'?1:2)&&boarders.length<doorCount;pass++)for(const q of (pass===0?waiting:R.peds)){
-      if(boarders.length>=doorCount)break;
-      if(q.boarding||q.gone||q.state==='dormant'||q.off>0)continue;
-      const resident=q.citizenSlot!==undefined;
-      if(resident!==(pass===0))continue;
-      if(resident){
-        const plan=q.transitPlan;
-        if(seats<=0||!stop||q.transitLeg!=='waiting'||!plan||plan.cancelled||
-           plan.vehicleId!==b.id||plan.runId!==b.r.id||(plan.dir!=null&&plan.dir!==b.dir)||
-           !Number.isFinite(stop.s)||!Number.isFinite(plan.boardStop?.s)||
-           Math.abs(plan.boardStop.s-stop.s)>1e-6)continue;
-      }
+    const waiting=R.peds.filter(q=>q.transitLeg==='waiting'&&!q.boarding&&boardingIntentMatches(b,q,stop))
+      .sort((a,b)=>(b.transitWaitElapsed||0)-(a.transitWaitElapsed||0)||
+        (a.citizenSlot??Infinity)-(b.citizenSlot??Infinity)||(a.seed||0)-(b.seed||0));
+    for(const q of waiting){
+      if(boarders.length>=doorCount||seats<=0)break;
+      if(q.boarding)continue;
       if(p.underground){
-        if(!resident||q.stationTrip?.phase!=='platform'||!R.beginPlatformBoarding?.(q,b,p))continue;
+        if(q.stationTrip?.phase!=='platform'||!R.beginPlatformBoarding?.(q,b,p))continue;
       }else{
-        if(q.state==='inside'||q.stationTrip||Math.hypot(q.x-p.x,q.y-p.y)>2.4)continue;
+        if(q.state==='inside'||q.stationTrip||!(Math.hypot(q.x-p.x,q.y-p.y)<=2.4))continue;
+        if(b.kind!=='tram'&&(q.y-p.y)*Math.cos(p.ang??0)-(q.x-p.x)*Math.sin(p.ang??0)<
+           VehicleGeometry.size(b.kind).w+.05)continue;
         const {x,y}=busDoorPoint(p,stop,b.kind,boarders.length,0,b);
-        if(R.beginBoarding){if(R.beginBoarding(q,x,y,b)===false)continue;}
-        else {q.boarding=true;q.boardT=0;q.tx=x;q.ty=y;}
+        if(!R.beginBoarding?.(q,x,y,b))continue;
       }
-      if(resident)seats--;
+      seats--;
       boarders.push(q);
     }
     closeBoardingWindow(b,stop,R);
@@ -8427,7 +8454,9 @@ const Drivers = (() => {
       const approaching=!!nextStop&&nextStop.s-b.s<(nextStop.nodeId===387817267 ? .65 : 1.5);
       // Keep the doorway fixed against the platform until departure.
       // A late or obstructed approach may have reached only part of the bay.
-      const atPlatform=b.wait>0&&Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6;
+      const lastPlatform=b.r.stops.at(-1);
+      const unloadingLast=b.passengers?.length&&lastPlatform&&Math.abs(lastPlatform.s-b.s)<1e-6;
+      const atPlatform=unloadingLast||b.wait>0&&Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6;
       const want=atPlatform?b.bay:((b.wait>0||approaching)?1:0);
       // A passenger clearing a cancelled boarding owns the space at the
       // door. The lateral approach must honour that claim too.
@@ -8452,22 +8481,32 @@ const Drivers = (() => {
            for a fixed guess. The four-second walk timeout still releases a
            passenger who cannot reach the door. */
         const still=(b.boarders||[]).some(q=>q.boarding&&!q.gone&&(q.state!=='inside'||q.stationTrip?.phase==='door'));
-        // Occupied coaches wait for the leaves before transferring riders.
+        // All passenger exchanges wait for the leaves before transferring riders.
         // Alight first so the same stop can reuse the released seats.
         if(b.pendingDoors){
+          if(covered||!atPlatform||b.pendingDoors!==b.r.stops[b.stop]){
+            closeBoardingWindow(b,b.pendingDoors,R);b.pendingDoors=null;b.wait=0;continue;
+          }
           b.doorOpen=Math.min(1,priorOpen+dt/.35);
           if(b.doorOpen<1)continue;
-          const pending=b.pendingDoors;
+          if(b.exitRetry>0&&(b.exitRetry-=dt)>0)continue;
+          const n=busDoors(b,placeBus(b),R);
+          if(b.pendingAlight){
+            // Retry a busy portal. Give each passenger time to clear the
+            // anchor, but do not strand the fleet on a blocked intermediate
+            // platform. A missed exit remains on board for the next stop.
+            if(unloadingLast||b.exitBudget>0){
+              b.exitRetry=.5;b.exitBudget-=.5;continue;
+            }
+            closeBoardingWindow(b,b.pendingDoors,R);
+          }
           b.pendingDoors=null;
-          if(!covered&&pending===b.r.stops[b.stop]&&Math.abs(pending.s-b.s)<1e-6){
-            const n=busDoors(b,placeBus(b),R);
-            b.wait=n>0?Math.min(9,3.2+n*1.4):.7;
-          }else {b.wait=0;b.doorOpen=0;}
+          b.wait=n>0?Math.min(9,3.2+n*1.4):.7;
           continue;
         }
         if(b.boarders&&!still){b.wait=0;b.boarders=null;if(!covered)b.doorOpen=priorOpen;}
         else b.wait=Math.max(0,b.wait-dt);
-        if(!covered&&b.wait>0&&(still||Math.abs(b.r.stops[b.stop]?.s-b.s)<1e-6)){
+        if(!covered&&b.wait>0&&atPlatform){
           const stroke=b.boarders?.length||b.passengerStop ? .35 : EMPTY_STOP_SECONDS*.4;
           b.doorOpen=Math.min(1,priorOpen+dt/stroke,b.wait/stroke);
         }
@@ -8479,8 +8518,7 @@ const Drivers = (() => {
       }
       // A blocked landing must not carry a rider past the last platform
       // or into an off-board dispatch. Retry only alighting, never boarding.
-      const lastPlatform=b.r.stops.at(-1);
-      if(b.passengers?.length&&lastPlatform&&Math.abs(lastPlatform.s-b.s)<1e-6){
+      if(unloadingLast){
         b.waitReason='alighting';b.stopProfileSpeed=0;b.braking=true;
         if(!covered)b.doorOpen=Math.min(1,priorOpen+dt/.35);
         b.exitRetry=(b.exitRetry||0)-dt;
@@ -8678,14 +8716,13 @@ const Drivers = (() => {
       b.distance=(b.distance||0)+Math.abs(b.s-priorS);
       if(stop!==null){
         b.stop=stop;
-        const atDoor=placeBus(b);
-        if(covered)closeBoardingWindow(b,b.r.stops[stop],R);
-        b.passengerStop=!covered&&!!b.passengers?.length;
-        b.pendingDoors=b.passengerStop?b.r.stops[stop]:null;
-        const n=covered||b.pendingDoors?0:busDoors(b,atDoor,R);
-        /* Allow enough time for the walk to the door; the boarders themselves
-           release the bus earlier once they are aboard. */
-        b.wait=b.pendingDoors?1.05:n>0?Math.min(9,3.2+n*1.4):EMPTY_STOP_SECONDS;
+        const platform=b.r.stops[stop];
+        b.passengerStop=!covered&&(!!b.passengers?.length||!!R?.peds?.some(q=>
+          q.transitLeg==='waiting'&&!q.boarding&&boardingIntentMatches(b,q,platform)));
+        b.pendingDoors=b.passengerStop?platform:null;
+        b.pendingAlight=false;b.exitRetry=0;b.exitBudget=1+(b.passengers?.length||0);
+        if(!b.pendingDoors)closeBoardingWindow(b,platform,R);
+        b.wait=b.pendingDoors?1.05:EMPTY_STOP_SECONDS;
       }
       // When the platform coincides with the terminus, finish its door
       // event before deciding whether the vehicle can leave service.
@@ -8714,7 +8751,7 @@ const Drivers = (() => {
     }
   }
 
-  function hasPassengerActivity(b){return (b?.passengers?.length||0)>0||(b?.boarders||[]).some(p=>!p.gone&&p.citizenSlot!==undefined&&p.transitPlan);}
+  function hasPassengerActivity(b){return (b?.passengers?.length||0)>0||(b?.boarders||[]).some(p=>!p.gone&&p.boarding&&p.transitPlan);}
   // OSM runs have no GTFS trip IDs. Only replace a single coincident,
   // aligned simulated coach. An ambiguous match leaves clearance in charge.
   function busReplacement(row){
@@ -9428,6 +9465,8 @@ const Drivers = (() => {
     },
     get minGap() { return GAP; },
     canTurnCoach:path=>!!path?.returnPath&&!!coachTurn(path),
-    seamTurnBlocked:(kind,p)=>turningCoaches.size>0&&inCoachTurn(null,kind,p), measuredSpeed, place, placeBus, citizenSeatAvailable, busDoorPoint, busDoors, passengerPose, carOpacity, busOpacity
+    seamTurnBlocked:(kind,p)=>turningCoaches.size>0&&inCoachTurn(null,kind,p), measuredSpeed, place, placeBus,
+    citizenSeatAvailable, busDoorPoint, busDoors, passengerPose, passengerStop,
+    boardingIntentMatches, boardingAuthorized, boardingTimeout, carOpacity, busOpacity
   };
 })();
