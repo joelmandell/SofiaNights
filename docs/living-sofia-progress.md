@@ -10633,3 +10633,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 6 observing routines
 - Added an optional resident panel guide to the morning commute, café or bakery queue and return home. The guide distinguishes a live activity snapshot from a usual address. Entrance buttons focus the overview camera only.
 - Agent verified English and Bulgarian portrait screenshots in dist/resident-guide/ and the keyboard, camera and economy checks of tools/test-resident-guide-visual.py before shortening labels.
+
+### 26 December 2026 · Phase 3 boulevard turnbacks
+- Replaced instantaneous reversal with a 3.4 s left turn at seven clipped run ends on lines 5, 84, 94 and 183. Only paired lanes on a wide, two-way surface away from tracks, platforms and signals qualify. Inferred turn paths have 65 road clearance samples, a shared swept reservation, dynamic vehicle and pedestrian checks, turn lamps and continuous wheel distance. Inferred return stops retain their names without inheriting an unverified opposite platform ID.
+- tools/test-coach-boulevard-turn.js passed with an opposing hatchback then a pedestrian at the exit. In free movement the largest sampled heading step was 0.0693 radians over 50 ms. Narrow N4 and boundary endpoints remain separate. Citywide movement effects pending.

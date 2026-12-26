@@ -4078,7 +4078,7 @@ const Drivers = (() => {
       const x=q.a.x+q.dx*pos-q.dy*l.off,y=q.a.y+q.dy*pos+q.dx*l.off,ang=Math.atan2(q.dy,q.dx);
       // Clipping the road centreline does not clip the offset lane.
       if(x<0||y<0||x>GRID||y>GRID)continue;
-      if(!roadClear(kind,x,y,ang))continue;
+      if(!roadClear(kind,x,y,ang)||turningCoaches.size&&inCoachTurn(null,kind,{x,y,ang}))continue;
       // Initial placement and later admission both reserve the real tram
       // footprint. A missing heading is checked conservatively by radius;
       // malformed positions are ignored rather than poisoning SAT math.
@@ -4149,6 +4149,11 @@ const Drivers = (() => {
     Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0,laneChanges:0});
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
     for(const reason of Object.keys(transitRecoveryStats))transitRecoveryStats[reason]=0;
+    // Seeding replaces only cars. A coach mid-turn still owns its sweep.
+    for(const bus of turningCoaches){
+      const arc=bus.turning.arc;
+      claimJunction(bus,arc.center,2,arc.movement);
+    }
     const spawnSnapshot=R||{networkTrams:typeof Trams!=='undefined'&&Trams.list?Trams.list():[]};
     // Clear the old fleet and retain any buses already on the road.
     indexVehicles();
@@ -5408,6 +5413,9 @@ const Drivers = (() => {
         if(trainSafe<advance){advance=trainSafe;c.waitReason='tram';c.braking=true;}
         const liveSafe=liveRoadClearance(c.kind,pose,advance,d=>place({...c,s:Math.min(e.len,c.s+d)}),c);
         if(liveSafe<advance){advance=liveSafe;c.waitReason='live-traffic';c.braking=true;}
+        if(turningCoaches.size&&advance>0&&inCoachTurn(c,c.kind,place({...c,s:Math.min(e.len,c.s+advance)}))){
+          advance=0;c.waitReason='junction';c.braking=true;
+        }
         if(beforeTrain>1e-8&&trainSafe<1e-8)c.tramBlocked=(c.tramBlocked||0)+step;
         else if(trainSafe>1e-8||!R?.networkTrams?.length){c.tramBlocked=0;c.tramRecoveryTried=false;}
         // A lane offset at a clipped board edge can put the center just
@@ -5648,7 +5656,7 @@ const Drivers = (() => {
     if(runs.length!==1||runs[0].length<2)return null;
     const pts=runs[0],len=polyLen(pts);if(len<6||Math.hypot(pts[0][0]-path.pts.at(-1)[0],pts[0][1]-path.pts.at(-1)[1])>.03||Math.hypot(pts.at(-1)[0]-path.pts[0][0],pts.at(-1)[1]-path.pts[0][1])>.03)return null;
     const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
-    const stops=path.stops.map(st=>({s:Math.max(0,len-st.s),x:st.x,y:st.y})).reverse();
+    const stops=path.stops.map(st=>({s:Math.max(0,len-st.s),x:st.x,y:st.y,n:st.n??null,inferred:true})).reverse();
     const lights=[];
     for(const sig of signals){
       let at=0,best={d:Infinity,s:0,dx:1,dy:0};
@@ -5744,7 +5752,7 @@ const Drivers = (() => {
     }
     const cum=[0];for(let i=1;i<compact.length;i++)cum.push(cum[i-1]+Math.hypot(compact[i][0]-compact[i-1][0],compact[i][1]-compact[i-1][1]));
     const project=(x,y)=>{let at=0,best={d:Infinity,s:0};for(let i=1;i<compact.length;i++){const a=compact[i-1],b=compact[i],l=cum[i]-cum[i-1],dx=(b[0]-a[0])/l,dy=(b[1]-a[1])/l,t=Math.max(0,Math.min(l,(x-a[0])*dx+(y-a[1])*dy)),d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(d<best.d)best={d,s:at+t};at+=l;}return best;};
-    const stops=path.stops.map(st=>{const q=project(st.x,st.y);return q.d<.8?{s:q.s,x:st.x,y:st.y}:null;}).filter(Boolean).sort((a,b)=>a.s-b.s);
+    const stops=path.stops.map(st=>{const q=project(st.x,st.y);return q.d<.8?{s:q.s,x:st.x,y:st.y,n:st.n??null,inferred:true}:null;}).filter(Boolean).sort((a,b)=>a.s-b.s);
     const lights=[];for(const sig of signals){const q=project(sig.x,sig.y);if(q.d<.4&&q.s>.25&&q.s<cum.at(-1)-.25){const i=cum.findIndex(s=>s>=q.s),a=compact[Math.max(0,i-1)],b=compact[Math.min(compact.length-1,i)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;lights.push({...q,dx:(b[0]-a[0])/l,dy:(b[1]-a[1])/l,sig});}}
     // A clipped relation ending at a signal is not a layover bay. Only
     // continue through a matching legal turn with no passenger stop in it.
@@ -6652,7 +6660,7 @@ const Drivers = (() => {
   function returnPoseAvailable(bus,R){
     if(!bus.pendingReturn)return false;
     const candidate={...bus,r:bus.pendingReturn,s:0,bay:0},p=placeBus(candidate);
-    if(!roadClear('bus',p.x,p.y,p.ang))return false;
+    if(!roadClear('bus',p.x,p.y,p.ang)||inCoachTurn(bus,bus.kind,p))return false;
     if(pedestrianClaimBlocksVehicle(candidate,bus.kind,p,0))return false;
     const size=VehicleGeometry.size(bus.kind),radius=Math.hypot(size.l,size.w);
     for(const q of nearbyVehicles(p.x,p.y,radius+.6,!!p.underground)){
@@ -7869,6 +7877,7 @@ const Drivers = (() => {
     const lane=placeBus({...b,bay});
     const travel=Math.hypot(lane.x-current.x,lane.y-current.y);
     if(travel<1e-6)return false;
+    if(inCoachTurn(b,b.kind,lane))return true;
     for(const q of nearbyVehicles(current.x,current.y,Math.hypot(dim.l,dim.w)+travel+.02,!!current.underground)){
       // Wait until the rear of a passing vehicle has cleared too.
       if(q.actor===b||departure&&!followsSameDirection(q.p,current.ux,current.uy))continue;
@@ -7876,6 +7885,104 @@ const Drivers = (() => {
       if(vehicleFootprintsOverlap(b.kind,lane,q.kind,q.p,departure ? .01 : .006))return true;
     }
     return false;
+  }
+
+  // Several clipped services reverse on the same broad two-way carriageway.
+  // Infer a low-speed left turn only when the opposing lane runs alongside,
+  // both tangents agree and the entire body clears the road. This maneuver
+  // is simulation geometry, never a stop, GTFS shape or live observation.
+  const coachTurns=new WeakMap(),turningCoaches=new Set(),TURN_INSET=.55;
+  function coachTurn(path){
+    if(coachTurns.has(path))return coachTurns.get(path);
+    coachTurns.set(path,null);
+    const back=path.returnPath,kind=path.kind,inset=TURN_INSET;
+    if(!back||path.throughReturn||back.kind!==kind||back.num!==path.num||
+       path.len<2||back.len<2||path.stops.some(st=>path.len-st.s<inset+.8)||
+       back.stops.some(st=>st.s<inset+.8)||
+       busJunctionEvents(path).some(e=>path.len-e.s<inset+.35)||
+       busJunctionEvents(back).some(e=>e.s<inset+.35))return null;
+    const enter=path.len-inset;
+    const a=placeBus({kind,r:path,s:enter}),b=placeBus({kind,r:back,s:inset});
+    const dx=b.x-a.x,dy=b.y-a.y,width=Math.hypot(dx,dy);
+    if(a.underground||b.underground||a.ux*b.ux+a.uy*b.uy>-.995||
+       dx*a.uy-dy*a.ux<.26||width>.42||Math.abs(dx*a.ux+dy*a.uy)>.02)return null;
+    const center={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    const {x,y}=center;
+    if(Math.min(x,y,GRID-x,GRID-y)<1)return null;
+    const lanes=[...StreetGeometry.nearby(x,y,x,y)].filter(s=>StreetGeometry.motorRoad(s.r)&&
+      !s.r.o&&!s.r.r&&!StreetGeometry.underground(s.r)&&s.w>=.90&&
+      StreetGeometry.distance(s,x,y)<.10&&Math.abs(s.dx*a.ux+s.dy*a.uy)>.98);
+    if(!lanes.length||typeof RailGeometry!=='undefined'&&RailGeometry.nearest(x,y)?.d<1.2)return null;
+    // A circular arc for parallel lanes. Blend the tangent on a bend so
+    // both joins are exact. Derive heading from the very same curve.
+    function at(t){
+      if(t<=0)return a;
+      if(t>=1)return b;
+      const c=Math.cos(Math.PI*t),z=Math.sin(Math.PI*t),u=(1-c)*.5;
+      const hx=a.ux-u*(a.ux+b.ux),hy=a.uy-u*(a.uy+b.uy);
+      const vx=dx*z+width*(c*hx-z*z*.5*(a.ux+b.ux));
+      const vy=dy*z+width*(c*hy-z*z*.5*(a.uy+b.uy));
+      const speed=Math.hypot(vx,vy);
+      return {x:a.x+dx*u+width*z*hx*.5,y:a.y+dy*u+width*z*hy*.5,
+        ang:Math.atan2(vy,vx),ux:vx/speed,uy:vy/speed};
+    }
+    const dim=VehicleGeometry.size(kind),strips=[],segments=[];
+    // Between adjacent samples even the far corner travels <.03 tiles.
+    for(let i=0;i<=64;i++){
+      const p=at(i/64);
+      if(!VehicleGeometry.roadClear(kind,p.x,p.y,p.ang))return null;
+      strips.push({...p,halfLength:dim.l,halfWidth:dim.w,pad:.018});
+      segments.push([p,p]);
+    }
+    const movement={segments,strips,radius:Math.hypot(dim.l,dim.w)+.03};
+    const arc={center,enter,inset,at,movement,back};
+    coachTurns.set(path,arc);
+    return arc;
+  }
+
+  function turnConflict(arc,kind,p){
+    if(p.underground||Math.abs(arc.center.x-p.x)>1.4||Math.abs(arc.center.y-p.y)>1.4)return false;
+    return arc.movement.strips.some(s=>vehicleFootprintsOverlap('bus',s,kind,p,s.pad));
+  }
+  function inCoachTurn(actor,kind,p){
+    for(const bus of turningCoaches){
+      if(actor!==bus&&turnConflict(bus.turning.arc,kind,p))return true;
+    }
+    return false;
+  }
+  function beginCoachTurn(b,arc,R){
+    const {x,y}=arc.center;
+    for(const q of nearbyVehicles(x,y,1,false)){
+      if(q.actor!==b&&turnConflict(arc,q.kind,q.p))return false;
+    }
+    if(world?.occ&&world.blocked&&arc.movement.strips.some(p=>
+      !vehicleParcelClear(world,p,VehicleGeometry.size(b.kind))))return false;
+    if(R?.nearPeds?.(x,y,1).some(q=>!q.gone&&q.state!=='inside'&&
+      arc.movement.strips.some(p=>VehicleGeometry.intersectsDisc(b.kind,q.x,q.y,.14,p.x,p.y,p.ang))))return false;
+    if(!claimJunction(b,arc.center,2,arc.movement))return false;
+    b.turning={arc,t:0,pose:arc.at(0)};
+    turningCoaches.add(b);
+    return true;
+  }
+  function advanceCoachTurn(b,dt,R){
+    const turn=b.turning,{arc}=turn;
+    const t=Math.min(1,turn.t+dt/3.4),pose=arc.at(t*t*(3-2*t));
+    b.turn=-1;b.blink=clock*2%1;b.braking=t>.65;b.stopProfileSpeed=0;
+    // Recheck the next pose, including newcomers and live observations.
+    if(nearbyVehicles(pose.x,pose.y,.5,false).some(q=>q.actor!==b&&
+         vehicleFootprintsOverlap(b.kind,pose,q.kind,q.p,.012))||
+       R?.nearPeds?.(pose.x,pose.y,.55).some(q=>!q.gone&&q.state!=='inside'&&
+         VehicleGeometry.intersectsDisc(b.kind,q.x,q.y,.125,pose.x,pose.y,pose.ang))){
+      b.braking=true;b.waitReason='return';return;
+    }
+    b.distance=(b.distance||0)+Math.hypot(pose.x-turn.pose.x,pose.y-turn.pose.y);
+    turn.t=t;turn.pose=pose;
+    if(t===1){
+      releaseJunction(b,junctionId(arc.center));
+      turningCoaches.delete(b);b.turning=null;
+      b.r=arc.back;b.s=arc.inset;b.stop=-1;b.bay=0;b.turn=0;b.blink=0;
+    }
+    moveIndexedVehicle(b,'bus',pose);
   }
 
   function terminalOverhang(actor){
@@ -7907,6 +8014,11 @@ const Drivers = (() => {
       b.signalQueue=null;
       b.waitReason=null;
       b.turn=busTurnIntent(b);b.blink=b.turn?(clock*2%1):0;b.braking=false;
+      if(b.turning){
+        advanceCoachTurn(b,dt,R);
+        if(b.waitReason)b.blockedSeconds=priorBlocked+dt;
+        continue;
+      }
       const covered=represented.has(b.id)&&!hasPassengerActivity(b);
       if(covered)releaseJunction(b);
       if(b.retired){
@@ -7922,8 +8034,8 @@ const Drivers = (() => {
           b.fadeRemaining=Math.max(0,b.fadeRemaining-dt);
           if(b.fadeRemaining===0){
             if(b.pendingReturn){
-              // Keep the same bus identity, but switch route while fully
-              // invisible, only after the new pose and junction are clear.
+              // The terminal remains solid. Transfer ownership only when
+              // the new pose and its junction are available.
               if(returnPoseAvailable(b,R))startPendingReturn(b);
               else b.transitionBlocked=true;
             }else {releaseJunction(b);b.dispatchWait=8;}
@@ -8041,14 +8153,24 @@ const Drivers = (() => {
       const accelerated=Math.min(b.v,speed+brakeStep);
       // Leave enough distance to brake on subsequent fixed steps. With
       // deceleration a, the next speed u must fit u*dt + u²/(2a).
-      const remaining=nextStop&&b.dir===1?nextStop.s-b.s:Infinity;
+      const arc=!covered&&!b.finishing&&b.dir===1&&!nextStop&&!hasPassengerActivity(b)&&
+        b.r.len-b.s<=2&&b.r.len-b.s>=TURN_INSET-1e-7&&coachTurn(b.r);
+      if(arc){
+        b.turn=-1;b.blink=clock*2%1;
+        if(b.s>=arc.enter-1e-7){
+          b.stopProfileSpeed=0;b.braking=true;
+          if(!beginCoachTurn(b,arc,R)){b.waitReason='return';b.blockedSeconds=priorBlocked+dt;}
+          continue;
+        }
+      }
+      const remaining=arc?arc.enter-b.s:nextStop&&b.dir===1?nextStop.s-b.s:Infinity;
       const limit=Math.sqrt(brakeStep*brakeStep+2*decel*remaining)-brakeStep;
       // A newly positioned coach may already be inside its braking
       // distance. Brake at the service rate and let the existing swept
       // stop check clamp travel exactly at the platform.
       const planned=Math.min(accelerated,Math.max(speed-brakeStep,limit));
       const desiredDistance=remaining<=brakeStep*dt*.5?remaining:planned*dt;
-      let distance=desiredDistance,stop=null;
+      let distance=arc?Math.min(remaining,desiredDistance):desiredDistance,stop=null;
       const current=placeBus(b),ux=current.ux??Math.cos(current.ang),uy=current.uy??Math.sin(current.ang);
       if(distance>0&&!current.underground&&pedestrianClaimBlocksVehicle(b,b.kind,current,distance))distance=0;
       if(!current.underground&&R&&R.nearPeds)distance=pedestrianClearanceDistance(current.x,current.y,ux,uy,distance,R.nearPeds(current.x+ux*.35,current.y+uy*.35,.7));
@@ -8185,6 +8307,9 @@ const Drivers = (() => {
       if(liveDistance<distance){distance=liveDistance;stop=null;b.waitReason='live-traffic';}
       // A coach creeping behind a leader can advance by micrometres as
       // the kerb offset settles. Keep the queue visible below 0.02 tiles/s.
+      if(turningCoaches.size&&distance>0&&inCoachTurn(b,b.kind,placeBus({...b,s:b.s+distance*b.dir}))){
+        distance=0;stop=null;b.waitReason='junction';
+      }
       if(distance>dt*.02){b.waitReason=null;b.missedRail=null;b.windowEntry=null;b.terminalSince=null;}
       b.stopProfileSpeed=stop!==null?0:dt>0?desiredDistance/dt:speed;
       b.braking=b.stopProfileSpeed+1e-7<speed||distance+1e-7<desiredDistance;
@@ -8250,7 +8375,7 @@ const Drivers = (() => {
     const angle=(row.bearing-90)*Math.PI/180;
     let match=null;
     for(const b of buses){
-      if(b.kind!==row.kind||String(b.num)!==String(row.num)||b.retired||b.layover>0||hasPassengerActivity(b))continue;
+      if(b.turning||b.kind!==row.kind||String(b.num)!==String(row.num)||b.retired||b.layover>0||hasPassengerActivity(b))continue;
       const p=placeBus(b);
       if(!!p.underground!==!!row.underground||Math.cos(angle-p.ang)<.8||
          !vehicleFootprintsOverlap(b.kind,p,row.kind,{...row,ang:angle}))continue;
@@ -8264,7 +8389,7 @@ const Drivers = (() => {
     const live=observations?observations.filter(v=>v.kind==='bus'||v.kind==='trolleybus'):
       [...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
     if(!live.length)return live;
-    const protectedIds=new Set(buses.filter(hasPassengerActivity).map(b=>b.id));
+    const protectedIds=new Set(buses.filter(b=>b.turning||hasPassengerActivity(b)).map(b=>b.id));
     return live.filter(row=>!protectedIds.has(row.replacementId));
   };
   function representedBusServices(live){
@@ -8694,6 +8819,7 @@ const Drivers = (() => {
   }
   function placeBus(b){
     if(b.source==='live'||b.source==='stale')return b;
+    if(b.turning)return b.turning.pose;
     const {pts,cum}=b.r,s=Math.max(0,Math.min(b.r.len,b.s)),bay=b.bay||0,rev=world?.roadRevision;
     const cached=busPoseCache.get(b);
     if(cached&&cached.r===b.r&&cached.s===s&&cached.bay===bay&&cached.world===world&&cached.rev===rev)return cached.pose;
