@@ -980,8 +980,10 @@ const Drivers = (() => {
     // Do not wait between the Veslets tram tracks. Even the shortest
     // car projects over the opposite rail at the far reservation line.
     if(e.sourceWayId==='951274609'&&next?.sourceWayId==='673196825')return body+.30;
-    // Keep the nose behind the inward sweep of the UASG terminal cab.
-    if(e.sourceWayId==='676835085'&&e.direction==='reverse')return body+.24;
+    // At UASG keep the southbound nose behind both the terminal cab
+    // and the opposing trailer. Krum Popov joins the same exit.
+    if(e.sourceWayId==='676835085'&&e.direction==='reverse')return body+.30;
+    if(e.sourceWayId==='661793085')return body+.32;
     // Keep all three lanes behind the trailer sweep through
     // the two short links shared with trolleybus 7.
     if(e.sourceWayId==="1301038791")return body+.37;
@@ -7352,6 +7354,10 @@ const Drivers = (() => {
     // approaches. The westbound queue faces the longer trailer sweep.
     for(const e of events)if(e.node.x===46&&e.node.y===34.91)
       e.setback=Math.max(e.setback||0,e.dx<0 ? .69 : .42);
+    // The turn from Evlogi into Smirnenski starts before the light.
+    // Wait outside the full right-turn sweep, including the trailer.
+    for(const e of events)if(e.node.x===55.68&&e.node.y===79.97&&e.dx>.9)
+      e.setback=Math.max(e.setback||0,.72);
     // Ivan Vazov turns sweep across the diagonal trolleybus approach.
     for(const e of events)if(e.node.x===46.38&&e.node.y===47.29&&e.dy<-.6)
       e.setback=Math.max(e.setback||0,.48);
