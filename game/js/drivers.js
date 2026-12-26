@@ -1351,7 +1351,8 @@ const Drivers = (() => {
     // A trailer cannot stop clear of a van or coach turning across
     // the final bend. Wait at the preceding signal.
     const owner=activeJunction(junctionId(corner))?.actor;
-    if(c.kind==='semi'&&(owner?.kind==='van'||owner?.r))return true;
+    if(c.kind==='semi'&&(owner?.kind==='van'||owner?.r||
+       owner?.e&&terminalSignalTurn(owner.e,owner.next)))return true;
     for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
       const car=q.actor;
       // A trailer spans the coach lane. Even after two cycles a coach
@@ -6869,7 +6870,13 @@ const Drivers = (() => {
       const taper=arc?.sourceWayId==='544840019'&&arc.len-car.s<.8&&
         cross<width+(VehicleGeometry.size(q.kind).l+VehicleGeometry.size(b.kind).l)*
           Math.abs(Math.sin((current.ang-q.p.ang)*.5));
-      if(along>0&&along<1.6&&(cross<width||turning||merging||taper)){
+      // A leading vehicle on Skobelev shifts right at the tunnel.
+      // Compare its receiving lane with the coach before the blend starts.
+      const portal=arc?.sourceWayId===SKOBELEV_THROUGH&&car.next?.sourceWayId==='1327924318'&&
+        arc.len-car.s<1.1&&cross<width+.1&&
+        Math.abs((current.y-car.next.a.y)*car.next.dx-(current.x-car.next.a.x)*car.next.dy-
+          laneOffset(car.next,car.lane,car.kind).off)<width;
+      if(along>0&&along<1.6&&(cross<width||turning||merging||taper||portal)){
         const room=Math.max(0,along-gapFor('bus',q.kind));
         if(room<distance){
           if(entry)b.approachBlockerId=q.actor.id;

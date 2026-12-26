@@ -230,7 +230,7 @@ Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
 const g=Drivers.__roundTest(),find=id=>g.edges.find(e=>e.id===id);
 const e=find('osm:524238720:segment:0:reverse'),link=e.b.out.find(q=>q.sourceWayId==='1510873262');
 const exit=link.b.out[0];
-for(const kind of ['police','van','semi']){
+for(const kind of ['police','van','semi','sedan','taxi','hatch']){
 const body=VehicleGeometry.size(kind).l,d=g.entryStopLine(e,link,body);
 const turning={kind,e,next:link,routeEdges:[link,exit],lane:0,off:g.laneOffset(e,0,kind).off,
  s:e.len-d,v:.6,speed:0,distance:0,stuck:0,junctions:new Set()};
@@ -240,7 +240,7 @@ const t=Array.from({length:64},(_,i)=>i*.25).find(t=>green(t)&&green(t+(d+link.l
 const scene={networkTrams:[],nearPeds:()=>[],g:{vt:t}};
 const enter=()=>Drivers.__shortRoom(turning,d,body,t,scene,Infinity,.05);
 const arm=find('osm:1510873265:segment:1:forward');
-for(const waiting of kind==='police'?['van']:kind==='van'?['semi']:['semi','police','taxi','van','sedan','hatch']){
+for(const waiting of kind==='police'?['van']:kind!=='semi'?['semi']:['semi','police','taxi','van','sedan','hatch']){
 const approaching={kind:waiting,e:arm,next:e.twin,s:.03,prev:arm.a.incoming[0],lane:0,
  off:g.laneOffset(arm,0,waiting).off,prevOff:g.laneOffset(arm.a.incoming[0],0,waiting).off};
 Drivers.__moveIndexedVehicle(approaching,waiting,Drivers.place(approaching));
@@ -249,7 +249,7 @@ assert(!Drivers.__junctionHeld(turning,link.b));
 Drivers.__indexVehicles();
 }
 assert.equal(enter(),Infinity);
-if(kind==='van')assert(Drivers.__yield(truck,t));
+assert(Drivers.__yield(truck,t),'trailer entered across a reserved '+kind+' turn');
 Drivers.__releaseJunction(turning);
 assert(!Drivers.__yield(truck,t));
 }

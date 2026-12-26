@@ -79,3 +79,27 @@ for(const end of ['start','end'])for(const reverse of [false,true]){
  assert(waited&&tail.s>StreetGeometry.busTunnels(tail.r)[0][end],'queue must wait and resume at '+end);
 }
 `)(assert);
+
+// A van in the inner lane merges right as both lanes enter the portal.
+// Its leading bumper starts alongside the trolley before the lanes taper.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='58789674');
+const next=e.b.out.find(e=>e.sourceWayId==='1327924318');
+const b=Drivers.buses.find(b=>b.r.id==='5:shape:1b4r1dw'),c=Drivers.fleet[0];
+Drivers.buses.splice(0,Infinity,b);
+Drivers.fleet.splice(1);
+Object.assign(c,{kind:'van',e,next,lane:0,off:g.laneOffset(e,0,'van').off,
+  s:e.len-.67,chosen:true,prev:null,parking:null,routeEdges:[next],speed:.66957,v:.66957});
+Object.assign(b,{s:15.20197,dir:1,v:.5,bay:0,stop:0,wait:0,retired:false});
+Drivers.__indexVehicles();
+const R={g:{vt:393.1},networkTrams:[],nearPeds:()=>[]};
+for(let i=0;i<80;i++){
+ Drivers.update(.05,R);R.g.vt+=.05;
+ const p=Drivers.place(c),q=Drivers.placeBus(b);
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,{...p,underground:false},b.kind,{...q,underground:false},0),
+  'line 5 portal contact at '+i);
+}
+assert(c.e===next&&b.s>16,'portal traffic must resume');
+`)(assert);
