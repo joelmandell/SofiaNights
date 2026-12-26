@@ -10541,3 +10541,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 3 turning clearance
 - Measured the Dondukov opposing left turn using the production vehicle shapes. The inner lane needed another 0.47 tiles of setback. Moved the line by 0.48 tiles and added the opposing sweep to the regression fixture.
 - At Levski, compact cars now also wait for trailers committed to the terminal approach. Replay checks for overlap and starvation remain pending.
+
+### 26 December 2026 · Phase 6 visitor pairs
+- Two visitors in each three share destination choices and opening time. Each keeps an independent route, queue and return point. Photo targets spread laterally only on safe ground. No guarantee that companions arrive together.
+- Pair identity and shared first destination case queued for the combined run.

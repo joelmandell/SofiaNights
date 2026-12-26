@@ -323,7 +323,14 @@ class Renderer {
         }
       }
     }
-    if(p.tourist&&typeof Citizens!=='undefined')p.visitor=Citizens.visitorTrip(slot,x,y);
+    if(p.tourist&&typeof Citizens!=='undefined'){
+      // Two companions and one solo visitor per three tourist arrivals.
+      // Only their plans are shared. They still navigate and queue independently.
+      const member=(this._visitorCount||0)%3;
+      this._visitorCount=(this._visitorCount||0)+1;
+      if(member===0)this._visitorParty=slot;
+      p.visitor=Citizens.visitorTrip(slot,x,y,member===1?this._visitorParty:slot,[-1,1,0][member]);
+    }
     return p;
   }
 
@@ -1695,10 +1702,15 @@ class Renderer {
   }
 
   /* a spot in front of a landmark to stand and photograph from */
-  photoPoint(b) {
+  photoPoint(b,side=0) {
     const d = this.doorOf(b);
     const n = Math.hypot(d.ox, d.oy) || 1;
-    return { x: d.x + d.ox / n * 1.1, y: d.y + d.oy / n * 1.1 };
+    const x=d.x+d.ox/n*1.1,y=d.y+d.oy/n*1.1;
+    if(side){
+      const px=x-side*d.oy/n*.19,py=y+side*d.ox/n*.19;
+      if(this.walkable(px,py)&&!this.onCarriageway(px,py)&&!this.onTrack(px,py))return {x:px,y:py};
+    }
+    return {x,y};
   }
 
   /* Route around actual building footprints. Replan only when the target
@@ -2051,7 +2063,7 @@ class Renderer {
       p.photoSpot=false;
       if(visit){
         const b=visit.building;
-        const point=visit.point||(visit.leg==='photo'?this.photoPoint(b):
+        const point=visit.point||(visit.leg==='photo'?this.photoPoint(b,p.visitor.side):
           QUEUE_SHOPS.has(b.type)?this.queuePoint(b,this.queueTail(b)):this.doorOf(b));
         if(point&&this.walkable(point.x,point.y)&&!this.onCarriageway(point.x,point.y)&&!this.onTrack(point.x,point.y)){
           p.dest=b||null;p.photoSpot=visit.leg==='photo';p.tx=point.x;p.ty=point.y;

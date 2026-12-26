@@ -54,17 +54,17 @@ const Citizens = (()=>{
   }
   // Ambient visitors have a separate, bounded daily itinerary. Each
   // invitation is consumed once, including a failed or cancelled visit.
-  function visitorTrip(serial,x,y){
-    return {id:'visitor:'+serial,serial,origin:{x,y},day:-1,index:0,legs:[],returning:false};
+  function visitorTrip(serial,x,y,party=serial,side=0){
+    return {id:'visitor:'+serial,serial,party,side,origin:{x,y},day:-1,index:0,legs:[],returning:false};
   }
   function nextVisit(g,trip,spots,shops){
     const schedule=period(g.t,trip.serial);
     const hour=24*((g.t/DAY_SECONDS+.665)%1);
     if(schedule.day!==trip.day){
       trip.day=schedule.day;trip.index=0;trip.returning=false;
-      trip.legs=seed(trip.serial+schedule.day)<.5?['photo','food']:['food','photo'];
+      trip.legs=seed(trip.party+schedule.day)<.5?['photo','food']:['food','photo'];
     }
-    const opens=8+seed(trip.serial+81)*3;
+    const opens=8+seed(trip.party+81)*3;
     if(hour<opens)return null;
     const wet=['rain','storm','snow'].includes(g.weather);
     while(hour<20&&trip.index<trip.legs.length){
@@ -74,7 +74,7 @@ const Citizens = (()=>{
         .filter(b=>b.state!=='build'&&g.buildings.includes(b))
         .sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0);
       if(!candidates.length)continue;
-      const index=Math.floor(seed(trip.serial*37+trip.day*5+trip.index)*candidates.length);
+      const index=Math.floor(seed(trip.party*37+trip.day*5+trip.index)*candidates.length);
       return {leg,building:candidates[index]};
     }
     if(!trip.returning){
