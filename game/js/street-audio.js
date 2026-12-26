@@ -181,6 +181,18 @@ const StreetAudio=(()=>{
   }
   if(perch)events.push({x:perch.x+.5,y:perch.y+.5,kind:'bird',at:now});
  }
+ const volumeKey='sofianights.preference.streetVolume.v1';
+ let volume=100;
+ try{
+  const saved=window.localStorage.getItem(volumeKey);
+  if(saved!==null&&/^([0-9]{1,2}|100)$/.test(saved))volume=Number(saved);
+ }catch(e){}
+ function setVolume(value){
+  if(!Number.isFinite(value))return;
+  volume=Math.max(0,Math.min(100,Math.round(value)));
+  if(output)output.gain.setTargetAtTime(.42*volume/100,context.currentTime,.04);
+  try{window.localStorage.setItem(volumeKey,String(volume));}catch(e){}
+ }
  function update(game){
   const ctx=SFX.ctx;
   if(!SofiaWalk.active||!ctx||!SFX.enabled||ctx.state!=='running'||document.hidden){
@@ -191,7 +203,7 @@ const StreetAudio=(()=>{
   if(now<next)return;
   if(now-last>1&&output)stop();
   next=now+.08;
-  if(!output){output=ctx.createGain();output.gain.value=.42;output.connect(SFX.master);}
+  if(!output){output=ctx.createGain();output.gain.value=.42*volume/100;output.connect(SFX.master);}
   const eye=SofiaWalk.pose,ride=SofiaWalk.ride,room=SofiaWalk.room;
   ambience(game,eye,room,ride,now);
   if(typeof RideAnnouncements!=='undefined')RideAnnouncements.update(ride,typeof LANG==='undefined'?'bg':LANG);
@@ -264,5 +276,5 @@ const StreetAudio=(()=>{
    v.source.start(now,age-p.delay);
   }
  }
- return Object.freeze({path,waveform,emission,update,stop,stats:()=>({voices:voices.size,events:events.length,shots:shots.size})});
+ return Object.freeze({path,waveform,emission,update,stop,setVolume,get volume(){return volume;},stats:()=>({voices:voices.size,events:events.length,shots:shots.size})});
 })();

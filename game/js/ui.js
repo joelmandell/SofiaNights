@@ -57,6 +57,13 @@ function trafficSummary(snapshot){
     `<div>${T('traffic_wait',snapshot)}</div></section>`;
 }
 
+function trafficStreetSummary(rows){
+  if(!rows?.length)return '';
+  const escape=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return '<div class="traffic-summary"><b>'+T('traffic_streets')+'</b>'+
+    rows.map(row=>'<div>'+escape(row.street)+' · '+T('traffic_street_wait',row)+'</div>').join('')+'</div>';
+}
+
 function transitStopDetails(mode,stop,peds,buses){
   const traffic=Drivers.trafficSnapshot({x:stop.x,y:stop.y,radius:4});
   let waiting=null;
@@ -305,7 +312,7 @@ const UI = {
       const head=(empty?`<div class="wx-status">${T('transit_empty_note')}</div>`:live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:st.held?'':`<div class="wx-status">${T('trams_sim_note')}</div>`)+
         (st.held?`<div class="m-sub">${T('transit_held_note',{n:st.held})}</div>`:'')+
         (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
-      return {attrib:st.attrib,head:head+totals+trafficSummary(Drivers.trafficSnapshot()),arrivals};
+      return {attrib:st.attrib,head:head+totals+trafficSummary(Drivers.trafficSnapshot())+trafficStreetSummary(Drivers.streetQueues?.()),arrivals};
     };
     const initial=snapshot();
     const toggle=Sofia3D.firstPerson?'':`<button class="traffic-toggle" aria-pressed="${!!this.showTraffic}">${T(this.showTraffic?'traffic_hide':'traffic_show')}</button>`;
@@ -1545,6 +1552,10 @@ const UI = {
           <button class="act" data-save="1">${I.check}${T('save_now')}</button>
         </div>
         <div class="row-actions">
+          <label>${T('street_volume')} <input type="range" min="0" max="100" step="1" data-street-volume value="${StreetAudio.volume}"></label>
+          <output data-street-level>${StreetAudio.volume}%</output>
+        </div>
+        <div class="row-actions">
           <button class="act ${g.view3d ? 'on' : ''}" data-3d="1">${I.map}${T('view_3d')} · ${g.view3d ? T('on') : T('off')}</button>
           <button class="act ${g.geoOn ? 'on' : ''}" data-geo="1">${I.pin}${T('geo_setting')} · ${g.geoOn ? T('on') : T('off')}</button>
           <button class="act" data-music="1">${I.sound}${T('music_credits')}</button>
@@ -1575,6 +1586,10 @@ const UI = {
       };
       label();
     }
+    root.querySelector('[data-street-volume]').oninput=event=>{
+      StreetAudio.setVolume(event.target.valueAsNumber);
+      root.querySelector('[data-street-level]').textContent=StreetAudio.volume+'%';
+    };
     root.querySelector('[data-sound]').onclick = () => {
       g.soundOn = !g.soundOn; SFX.setEnabled(g.soundOn); Music.setEnabled(g.soundOn);
       $('#btn-sound').innerHTML = g.soundOn ? I.sound : I.mute;

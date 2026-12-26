@@ -143,3 +143,11 @@ for(const lang of ['en','bg']){
  assert(html.includes(ctx.t('transit_empty_note'))&&!html.includes('transit-platform')&&
    !html.includes(ctx.t('trams_sim_note')),'empty fleet advertised service');
 }
+new Function('check',prefix+code+`
+for(const [n,stuck,waitReason='queue'] of [['A',3],['B',9],['A',4],['C',2],['D',1],['D',11,'signal'],['',15]]){
+ Drivers.fleet.push({e:{road:{n}},waitReason,stuck});
+}
+check.deepEqual(Drivers.streetQueues(),[
+ {street:'A',cars:2,longest:4},{street:'B',cars:1,longest:9},{street:'C',cars:1,longest:2}
+]);
+`)(require('node:assert/strict'));

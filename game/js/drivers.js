@@ -4125,6 +4125,21 @@ const Drivers = (() => {
     }
     return points;
   }
+  // The transit panel requests this at most once per second. Group only
+  // stopped followers, never signal waits or inferred real-world traffic.
+  function streetQueues(){
+    const groups=new Map();
+    for(const c of fleet){
+      if(c.retiring||c.parking||c.waitReason!=='queue'||!(c.stuck>.5)||!c.e?.road?.n)continue;
+      const street=c.e.road.n;
+      const group=groups.get(street)||{street,cars:0,longest:0};
+      group.cars++;
+      group.longest=Math.max(group.longest,Math.floor(c.stuck));
+      groups.set(street,group);
+    }
+    return [...groups.values()].sort((a,b)=>b.cars-a.cars||b.longest-a.longest||
+      (a.street<b.street?-1:a.street>b.street?1:0)).slice(0,3);
+  }
   function trafficSnapshot(area=null){
     let active=0,queued=0,signals=0,yielding=0;
     for(const c of fleet){
@@ -8798,7 +8813,7 @@ const Drivers = (() => {
   }
 
   return {
-    build, update, seed, phase, queueLocations, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
+    build, update, seed, phase, queueLocations, streetQueues, trafficSnapshot, trafficDiagnostics, railWaitChain, trafficPressure, roadTrips, assignRoadTrip, roadArrivals, mustStopSignal, demandFor, pedestrianClearanceDistance,
     get signals() { build(); return signals; },
     get signalSource(){build();return {...signalSource,controllers:signals.length};},
     get fleet() { return fleet; },

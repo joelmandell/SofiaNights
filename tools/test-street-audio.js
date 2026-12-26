@@ -83,3 +83,7 @@ assert.equal(audio.stats().events,1,'daytime tree call missing');
 ctx.currentTime=4.1;audio.update(weather);
 assert.equal(audio.stats().shots,1);
 audio.stop();
+for(const [input,expected] of [[-1,0],[32.6,33],[NaN,33],[101,100]]){
+ audio.setVolume(input);
+ if(audio.volume!==expected)throw Error('street mix volume '+input);
+}

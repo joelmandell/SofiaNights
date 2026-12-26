@@ -10532,3 +10532,8 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 - Snapped directional shadow map translation in light space, softened the coverage boundary and added near-camera puddle ripples driven by rain and storm intensity. Reduced motion suppresses impacts.
 - Building sheets show representative indoor, queue and travelling counts plus observed entries since loading today. Ambient visitors receive a daily photo and food itinerary, skipping outdoor photography in bad weather. Return anchors use their original spawn. When visits end they continue ambient walking. Added test-visitor-itinerary.js to the deferred suite.
 - These local changes await combined browser and contract verification.
+
+### 26 December 2026 · Phase 3 and 4 follow-up after the beta 32 cut
+- Transit panel lists up to three named streets by simulated stopped followers and longest wait, excluding signal waits and parking.
+- Settings now remembers a separate 0–100% street mix under master sound, with English and Bulgarian labels.
+- Added queue ordering and volume bounds cases for the combined run. Browser review and contracts pending.
