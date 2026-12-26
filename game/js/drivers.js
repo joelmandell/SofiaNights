@@ -904,6 +904,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='454967846'&&next?.sourceWayId==='672185579')return body+.35;
     // The Pencho turn and the Vitosha queue merge onto the same exit.
     if(e.sourceWayId==='456124574'&&next?.sourceWayId==='23129609')return body+.19;
+    // At the diagonal merge into Evlogi the eastbound coach sweeps
+    // across the waiting side street before turning into its lane.
+    if(e.sourceWayId==='157691307'&&e.direction==='forward')return body+.31;
     // On Dondukov a turning trailer reaches the opposing lane during
     // the receiving blend, even after its centre crosses the stop line.
     if(e.sourceWayId==='542482296'&&e.direction==='reverse')return body+.58;
@@ -7200,6 +7203,10 @@ const Drivers = (() => {
     // The full coach must wait upstream until it can claim the turn.
     for(const e of events)if(e.sig?.x===6.69&&e.sig.y===27.21&&e.dx<-.95)
       e.setback=Math.max(e.setback||0,.60);
+    // At Milin Kamak a following coach can arrive on the opposite
+    // phase. Its nose must clear the full turn from the side street.
+    for(const e of events)if(e.node.x===42.82&&e.node.y===85.65&&e.dx>.9)
+      e.setback=Math.max(e.setback||0,.15);
     // The southbound return turns across the diagonal waiting lane.
     for(const e of events)if(e.sig?.x===37.88&&e.sig.y===75.7&&e.dx>.9)
       e.setback=Math.max(e.setback||0,.39);
