@@ -1,0 +1,92 @@
+'use strict';
+// Calendar traces, seeds 0, 1, 42. A 36-millitile exit used to pull a
+// trailer backwards .24 tiles in one frame. A short U-turn on Rakovski
+// and a Botev van crossing the kerb fallback both exceeded 45°/frame.
+const {prefix,code}=require('./traffic-fixture-harness');
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);
+Drivers.__pauseAdmission();
+Drivers.buses.length=0;
+const g=Drivers.__roundTest(),fleet=Drivers.fleet;
+const pair=(from,to)=>{
+ const a=g.edges.find(e=>e.sourceWayId===String(from)&&e.direction==='forward'&&e.b.out.some(b=>b.sourceWayId===String(to)));
+ assert(a,from+' to '+to);
+ return [a,a.b.out.find(b=>b.sourceWayId===String(to))];
+};
+const cases=[
+ [1198097538,1198097536],[157725692,953081791],[1234144805,1234144805],
+ [541620980,1041898722],[1041898722,96644678],[936872652,686398511],
+ [936872672,288275769],[546579788,1289683093],[258888366,258888784],
+ [1289683093,258888366],[258888784,546579788],[951273141,404864480]
+];
+const delta=(a,b)=>Math.atan2(Math.sin(b.ang-a.ang),Math.cos(b.ang-a.ang));
+const ahead=(p,q)=>(q.x-p.x)*Math.cos(p.ang)+(q.y-p.y)*Math.sin(p.ang);
+let checks=0,steps=0,maxTravel=0,maxYaw=0;
+for(const ids of cases){
+ const [a,b]=pair(...ids);
+ let count=0;
+ for(const kind of ['hatch','sedan','police','taxi','van','semi'])for(let lane=0;lane<a.lanes;lane++){
+  if(!g.legalTurn(a,b,kind))continue;
+  const off=g.laneOffset(a,lane,kind).off,target=g.laneOffset(b,lane,kind);
+  const approach={kind,e:a,next:b,lane,off},exit={kind,e:b,prev:a,prevOff:off,lane:target.idx,off:target.off};
+  const move=Drivers.__vehicleMovement(approach,a.b);
+  const label=ids+' '+kind+' '+lane;
+  const at=d=>Drivers.place(d<0?{...approach,s:a.len+d}:{...exit,s:d});
+  const span=Math.min(.48,a.len/2),end=Math.min(.48,b.len/2);
+  const dim=VehicleGeometry.size(kind);
+  let prev=null,turn=0;
+  for(let i=0;i<=512;i++){
+   const d=(span+end)*i/512-span,p=at(d);
+   assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),label+' off road');
+   if(prev){
+    assert(ahead(prev,p)>0,label+' reversed at '+d);
+    assert(Math.hypot(p.x-prev.x,p.y-prev.y)<.007,label+' jumped at '+d);
+    assert(Math.abs(delta(prev,p))<.04,label+' snapped at '+d);
+    turn+=delta(prev,p);
+   }
+   const strip=move.strips[+(d>=0)];
+   if(strip){
+    const c=Math.cos(strip.ang),s=Math.sin(strip.ang),x=p.x-strip.x,y=p.y-strip.y;
+    const h=Math.abs(Math.sin(p.ang-strip.ang)),w=Math.abs(Math.cos(p.ang-strip.ang));
+    assert(Math.abs(x*c+y*s)+dim.l*w+dim.w*h<=strip.halfLength+strip.pad,label+' outside length');
+    assert(Math.abs(y*c-x*s)+dim.l*h+dim.w*w<=strip.halfWidth+strip.pad,label+' outside width');
+   }else{
+    const arm=d<0?a:b;
+    assert(Math.hypot(p.x-a.b.x-d*arm.dx,p.y-a.b.y-d*arm.dy)+Math.hypot(dim.l,dim.w)<=move.radius,
+      label+' outside disc');
+   }
+   prev=p;checks++;
+  }
+  if(a.twin===b)assert(Math.abs(Math.abs(turn)-Math.PI)<1e-5,label+' U-turn lost its heading');
+  count++;
+ }
+ assert(count>=5,'missing test bodies '+ids);
+}
+// Use real driver admission and carStepPose across the junction. Start
+// with an unopposed green and a fast car about to enter each turn.
+for(const [from,to,kind] of [
+ [1198097538,1198097536,'semi'],[157725692,953081791,'police'],
+ [1234144805,1234144805,'hatch'],[936872652,686398511,'van'],
+ [936872672,288275769,'van'],[951273141,404864480,'semi']
+]){
+ const [e,next]=pair(from,to);
+ const c={id:'fixture:'+from,e,next,kind,lane:0,off:g.laneOffset(e,0,kind).off,s:e.len-Math.min(.6,e.len*.5),
+   speed:.74,v:.74,chosen:true,seed:42,choice:0,stuck:0,distance:0,junctions:new Set(),routeEdges:[next],goal:null};
+ fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
+ const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
+ if(e.b.signal)while(!Drivers.phase(e.b.signal,e.dx,e.dy,R.g.vt).green&&R.g.vt<16)R.g.vt+=.05;
+ let p=Drivers.place(c),passed=false;
+ for(let i=0;i<500;i++){
+  Drivers.update(.05,R);R.g.vt+=.05;
+  const q=Drivers.place(c),travel=Math.hypot(q.x-p.x,q.y-p.y),yaw=Math.abs(delta(p,q));
+  assert(travel<.07&&yaw<.28,from+' excessive step '+travel+' yaw '+yaw);
+  if(travel>1e-8)assert(ahead(p,q)>0,from+' reversed in controller');
+  maxTravel=Math.max(maxTravel,travel);maxYaw=Math.max(maxYaw,yaw);steps++;
+  if(c.e===next&&c.s>=Math.min(next.len*.45,.45)||c.prev===next){passed=true;break;}
+  p=q;
+ }
+ assert(passed,from+' failed to clear the turn '+c.waitReason);
+ Drivers.__releaseJunction(c);
+}
+console.log('Short connector motion',{checks,steps,maxTravel,maxYaw});
+`)(require('node:assert/strict'));
