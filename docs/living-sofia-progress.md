@@ -10479,3 +10479,7 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 ### 26 December 2026 — Phase 5 offline seasonal weather
 - Offline rolls now use separate spring, summer, autumn and winter weights for the existing six weather profiles. Snow rolls only in winter. Autumn favours fog and summer has the highest thunderstorm chance. These are gameplay choices, not a local forecast. Preserved the turn interval, weather seed, live priority and accumulation model.
 - Passed weather-season, weather-transition, weather-world, weather-rng, weather-shared-transition, snow-weather and provenance. The new fixture covers all four season boundaries, 4,000 deterministic rolls, reload and independent random calls.
+
+### 26 December 2026 — Phase 6 weekend outings
+- Pair representative slots with the same preferred home up to its capacity. Matching weekend leisure windows share a destination preference. Capacity, journey locks and routing remain individual. These are derived pairs, not persistent household records.
+- Passed citizen routine, capacity, weather, persistence, population reconciliation and bus journey tests. Weekend outing fixture passed after expanding the fixture from six to twelve parks so the two independent weekday preferences actually differ. It checks matching weekend preferences, separate capacity and active locks, construction and rain fallback.

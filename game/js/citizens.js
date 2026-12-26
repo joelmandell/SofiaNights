@@ -163,6 +163,24 @@ const Citizens = (()=>{
       if(!Number.isInteger(locked)||locked<0||locked>=LIMIT||!buildings.includes(b))continue;
       used.set(b,(used.get(b)||0)+1);assignments[locked]={...period(g.t,locked),target:b,targetKey:key(b),locked:true};
     }
+    // Pair representatives by a stable home preference. On weekends
+    // housemates try the same outing during overlapping leisure windows.
+    // A seat is never reserved on a companion's behalf.
+    const companions=new Map();
+    const homes=new Map();
+    for(let i=0;day%7>=5&&i<populationCount;i++){
+      const home=pools.home[Math.floor(seed(i)*pools.home.length)];
+      if(!home||capacity(home)<2)continue;
+      let members=homes.get(home);
+      if(!members)homes.set(home,members=[]);
+      if(members.length>=capacity(home))continue;
+      if(members.length%2){
+        const partner=members[members.length-1];
+        companions.set(i,partner);
+        companions.set(partner,i);
+      }
+      members.push(i);
+    }
     // Rotate priority once per simulated day so persistent scarcity does not
     // permanently favor the same representative slot.
     for(let i=0;i<LIMIT;i++){
@@ -173,7 +191,12 @@ const Citizens = (()=>{
         badOutdoorWeather?['home','leisure']:['leisure','home'];
       let target=null;
       for(const kind of order){
-        const list=pools[kind],start=list.length?Math.floor(seed(current)*list.length)%list.length:0;
+        const list=pools[kind];
+        let preference=current;
+        const companion=companions.get(current);
+        if(kind==='leisure'&&phase.weekend&&phase.activity==='leisure'&&companion!==undefined&&
+           period(g.t,companion).key===phase.key)preference=Math.min(current,companion);
+        const start=list.length?Math.floor(seed(preference)*list.length)%list.length:0;
         for(let j=0;j<list.length;j++){const b=list[(start+j)%list.length];if((used.get(b)||0)<capacity(b)){target=b;break;}}
         if(target)break;
       }

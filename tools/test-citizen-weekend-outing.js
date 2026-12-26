@@ -1,0 +1,28 @@
+'use strict';
+const {prefix,code}=require('./citizen-fixture-harness');
+new Function('assert',prefix+code+`
+const home={type:'oldhouse',x:10,y:10,w:1,h:1,level:1,state:'idle'};
+const parks=Array.from({length:12},(_,i)=>({type:'park',x:15+i*3,y:20,w:2,h:2,level:1,state:'idle'}));
+const g={t:(5+.37-.665)*Citizens.DAY_SECONDS,weather:'clear',pop:2,buildings:[home,...parks]};
+const plans=()=>[0,1].map(i=>Citizens.plan(g,i).target);
+const [a,b]=plans();
+assert(parks.includes(a)&&a===b);
+g.buildings.reverse();
+assert.deepEqual(plans(),[a,b]);
+a.w=a.h=1;
+const split=plans();
+assert(split.includes(a)&&split[0]!==split[1]);
+a.w=a.h=2;
+g.citizenLocks=new Map([[1,split.find(p=>p!==a)]]);
+g.citizenLockRevision=1;
+assert.equal(plans()[1],g.citizenLocks.get(1));
+g.citizenLocks.clear();g.citizenLockRevision++;
+a.state='build';
+const alternative=plans();
+assert(alternative[0]!==a&&alternative[0]===alternative[1]);
+g.weather='rain';
+assert.deepEqual(plans(),[home,home]);
+g.weather='clear';
+g.t=(4+.87-.665)*Citizens.DAY_SECONDS;
+assert.notEqual(plans()[0],plans()[1]);
+`)(require('node:assert/strict'));
