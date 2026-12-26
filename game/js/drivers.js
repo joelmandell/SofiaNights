@@ -4505,11 +4505,15 @@ const Drivers = (() => {
     }
     indexVehicles();
   }
+  // Keep the infrequent outer-world queries distinct from board cells.
+  function vehicleCell(x,y){
+    return x>=-256&&x<256&&y>=-256&&y<256?x*512+y:x+','+y;
+  }
   function indexVehicles(){
     const publish=rows=>{
       const next=new Map(),index=new Map();
       const add=(actor,kind,p)=>{
-        const bx=Math.floor(p.x/VEHICLE_BUCKET),by=Math.floor(p.y/VEHICLE_BUCKET),key=bx+','+by;
+        const bx=Math.floor(p.x/VEHICLE_BUCKET),by=Math.floor(p.y/VEHICLE_BUCKET),key=vehicleCell(bx,by);
         if(!next.has(key))next.set(key,[]);
         const item={actor,kind,p,r:Math.hypot(VehicleGeometry.size(kind).l,VehicleGeometry.size(kind).w),bucket:key};
         next.get(key).push(item);index.set(actor,item);
@@ -4533,15 +4537,22 @@ const Drivers = (() => {
   function moveIndexedVehicle(actor,kind,p){
     const old=vehicleIndex.get(actor);
     if(old){const list=vehicleBuckets.get(old.bucket);if(list){const i=list.indexOf(old);if(i>=0)list.splice(i,1);if(!list.length)vehicleBuckets.delete(old.bucket);}}
-    const bucket=Math.floor(p.x/VEHICLE_BUCKET)+','+Math.floor(p.y/VEHICLE_BUCKET);
+    const bucket=vehicleCell(Math.floor(p.x/VEHICLE_BUCKET),Math.floor(p.y/VEHICLE_BUCKET));
     const item={actor,kind,p,r:Math.hypot(VehicleGeometry.size(kind).l,VehicleGeometry.size(kind).w),bucket};
     if(!vehicleBuckets.has(bucket))vehicleBuckets.set(bucket,[]);
     vehicleBuckets.get(bucket).push(item);vehicleIndex.set(actor,item);
   }
   function nearbyVehicles(x,y,r=1,underground=false){
-    const reach=Math.max(0,r)+.75,cells=Math.ceil(reach/VEHICLE_BUCKET),bx=Math.floor(x/VEHICLE_BUCKET),by=Math.floor(y/VEHICLE_BUCKET),out=[];
-    for(let ix=bx-cells;ix<=bx+cells;ix++)for(let iy=by-cells;iy<=by+cells;iy++)
-      for(const q of vehicleBuckets.get(ix+','+iy)||[])if(!!q.p.underground===underground&&Math.hypot(q.p.x-x,q.p.y-y)<=r+q.r)out.push(q);
+    // Search only cells touching the actual radius plus the longest
+    // vehicle half diagonal. Preserve x-major ordering and exact ties.
+    const reach=Math.max(0,r)+.75,out=[];
+    const x1=Math.floor((x+reach)/VEHICLE_BUCKET),y1=Math.floor((y+reach)/VEHICLE_BUCKET);
+    const y0=Math.floor((y-reach)/VEHICLE_BUCKET);
+    for(let ix=Math.floor((x-reach)/VEHICLE_BUCKET);ix<=x1;ix++)for(let iy=y0;iy<=y1;iy++){
+      const rows=vehicleBuckets.get(vehicleCell(ix,iy));
+      if(!rows)continue;
+      for(const q of rows)if(!!q.p.underground===underground&&Math.hypot(q.p.x-x,q.p.y-y)<=r+q.r)out.push(q);
+    }
     return out;
   }
   function followsSameDirection(p,dx,dy){
@@ -8679,11 +8690,19 @@ const Drivers = (() => {
       const angle=Math.atan2(ax*by-ay*bx,ax*bx+ay*by);
       return Math.abs(angle)>.30?Math.sign(angle):0;
     };
+    // Lower bound on the ordered arc lengths. Skip every vertex
+    // already behind the cab, even on densely subdivided return paths.
+    let lo=1,hi=r.cum.length-1;
+    const at=s+dir*1e-5;
+    while(lo<hi){
+      const mid=(lo+hi)>>1;
+      if(dir>0?r.cum[mid]<=at:r.cum[mid]<at)lo=mid+1;else hi=mid;
+    }
     if(dir>0){
-      for(let i=1;i<r.cum.length-1;i++)if(r.cum[i]>s+1e-5){if(r.cum[i]-s>horizon)break;const turn=consider(i);if(turn)return turn;}
+      for(let i=lo;i<r.cum.length-1;i++){if(r.cum[i]-s>horizon)break;const turn=consider(i);if(turn)return turn;}
       if(r.throughReturn)return consider(r.pts.length-1);
     }else{
-      for(let i=r.cum.length-2;i>0;i--)if(r.cum[i]<s-1e-5){if(s-r.cum[i]>horizon)break;const turn=consider(i);if(turn)return turn;}
+      for(let i=lo-1;i>0;i--){if(s-r.cum[i]>horizon)break;const turn=consider(i);if(turn)return turn;}
     }
     return 0;
   }

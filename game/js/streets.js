@@ -4,6 +4,9 @@
 const StreetGeometry = (() => {
   const CELL = 4;
   let buckets;
+  // A one-tile lane index serves the nine footprint samples per pose.
+  // Both indices refer to the same immutable surface segments.
+  const motorCells=new Map();
   const motorRoad=r=>!!r&&r.c!=='service'&&r.c!=='pedestrian';
   const legacyGameplay=r=>!!r&&!!r.c&&r.c!=='service'&&!!r.n;
   const gameplay=r=>legacyGameplay(r)||motorRoad(r);
@@ -52,6 +55,16 @@ const StreetGeometry = (() => {
         const a=r.p[i-1],b=r.p[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
         if(len<.001)continue;
         const w=width(r),pad=w/2+sidewalk(r),s={a,b,r,w,len,dx:(b[0]-a[0])/len,dy:(b[1]-a[1])/len};
+        if(motorRoad(r)){
+          const x0=Math.max(0,Math.floor(Math.min(a[0],b[0])-pad)),x1=Math.min(GRID,Math.floor(Math.max(a[0],b[0])+pad));
+          const y0=Math.max(0,Math.floor(Math.min(a[1],b[1])-pad)),y1=Math.min(GRID,Math.floor(Math.max(a[1],b[1])+pad));
+          for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
+            const id=x*(GRID+1)+y;
+            let rows=motorCells.get(id);
+            if(!rows)motorCells.set(id,rows=[]);
+            rows.push(s);
+          }
+        }
         for(let x=Math.floor((Math.min(a[0],b[0])-pad)/CELL);x<=Math.floor((Math.max(a[0],b[0])+pad)/CELL);x++)
           for(let y=Math.floor((Math.min(a[1],b[1])-pad)/CELL);y<=Math.floor((Math.max(a[1],b[1])+pad)/CELL);y++){
             const k=x+','+y;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(s);
@@ -93,10 +106,21 @@ const StreetGeometry = (() => {
     return best?{segment:best,gap:score}:null;
   }
   function carriageway(x,y,tolerance=0){
-    // Query the same index cells as nearby() without allocating a Set or
-    // computing square roots for this boolean hot path. Duplicate segments
-    // in adjacent buckets are harmless because this only returns true/false.
     init();
+    // The .10 sidewalk pad contains this entire radius. Larger
+    // tolerances and off-board coordinates use the original wide query.
+    if(tolerance<=.10&&x>=0&&y>=0&&x<=GRID&&y<=GRID){
+      const rows=motorCells.get(Math.floor(x)*(GRID+1)+Math.floor(y));
+      if(!rows)return false;
+      for(const s of rows){
+        const radius=s.w/2+tolerance;if(radius<=0)continue;
+        const ax=x-s.a[0],ay=y-s.a[1];
+        const along=Math.max(0,Math.min(s.len,ax*s.dx+ay*s.dy));
+        const dx=ax-s.dx*along,dy=ay-s.dy*along;
+        if(dx*dx+dy*dy<radius*radius)return true;
+      }
+      return false;
+    }
     for(let ix=Math.floor((x-.05)/CELL);ix<=Math.floor((x+.05)/CELL);ix++){
       for(let iy=Math.floor((y-.05)/CELL);iy<=Math.floor((y+.05)/CELL);iy++){
         for(const s of buckets.get(ix+','+iy)||[]){
