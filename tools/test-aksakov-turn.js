@@ -62,3 +62,39 @@ for(const kind of kinds){
 }
 `)(assert);
 console.log('Aksakov left turns clear both Rakovski queues');
+
+// Seed 42, morning rush. The left-turn driver arrives on red with an
+// empty opposing approach. The through driver arrives six seconds later.
+// Check both fleet orders so either driver can take the first green.
+for(const first of [true,false]){
+  new Function('assert','first',prefix+code+`
+const g=new Game(),R={g,networkTrams:[],peds:[],nearPeds:()=>[]};
+Drivers.update(.001,R);Drivers.fleet.splice(0);Drivers.buses.splice(0);Drivers.__pauseAdmission();
+const graph=Drivers.__roundTest(),edge=(id,d='forward')=>graph.edges.find(e=>e.sourceWayId===String(id)&&e.direction===d);
+const arm=edge(451756746,'reverse'),through=edge(953078700,'reverse'),approach=edge(953078700),exit=edge(20316164);
+const actor=(id,e,next,kind,s,lane=0)=>({id,kind,e,next,s,off:graph.laneOffset(e,lane,kind).off,lane,
+  v:.6,speed:.6,seed:4,distance:0,stuck:0,junctions:new Set(),routeEdges:[next],chosen:true,goal:null});
+const van=actor('car:53',approach,exit,'van',approach.len-1.14);
+const sedan=actor('car:0',arm,through,'sedan',arm.len-1.12);
+Drivers.fleet.push(van);Drivers.__indexVehicles();
+let ready=false,passed=false;
+for(let i=0;i<320;i++){
+  g.vt=17.4+i*.05;
+  if(i===110){
+    if(first)Drivers.fleet.unshift(sedan);else Drivers.fleet.push(sedan);
+    Drivers.__indexVehicles();
+  }
+  Drivers.update(.05,R);
+  if(i===90){
+    ready=van.waitReason==='signal'&&van.stuck>0;
+    assert(approach.len-van.s>=VehicleGeometry.size(van.kind).l+graph.aksakovQueueGap(
+      approach,exit,new Map([[arm,[sedan]]]))-1e-6,'van entered turn before the oncoming driver was visible');
+  }
+  if(i<110)continue;
+  assert(!Drivers.__vehicleFootprintsOverlap(van.kind,Drivers.place(van),sedan.kind,Drivers.place(sedan),.01));
+  assert(!van.retiring&&!sedan.retiring&&Drivers.fleet.includes(van)&&Drivers.fleet.includes(sedan));
+  if(van.e===exit&&van.s>.6&&sedan.e===through&&sedan.s>.6){passed=true;break;}
+}
+assert(ready&&passed,'late approach at Aksakov prevented opposing traffic from clearing one signal cycle');
+`)(assert,first);
+}

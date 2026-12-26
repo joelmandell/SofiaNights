@@ -977,6 +977,10 @@ const Drivers = (() => {
     }
     // Turning from 69975255 into 1209298975 sweeps the opposing approach.
     if(e.sourceWayId==='953078700'&&next?.sourceWayId==='69975255')return body+.14;
+    // A vehicle can reach the Aksakov light on red before an opposing
+    // driver is visible. Keep its nose outside the through lane from
+    // the outset. The queue check still protects the end of green.
+    if(aksakovTurn(e,next))return body+.45;
     // The skewed three-lane turn sweeps .60 tiles into the opposing queue.
     if(e.sourceWayId==='258890155'&&next?.sourceWayId==='258890156')return body+.62;
     if(e.sourceWayId==='20210186'&&next?.sourceWayId==='603512964')return body+.46;
