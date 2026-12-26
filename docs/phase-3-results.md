@@ -2977,3 +2977,12 @@ from ten samples. Off-road counts stayed at zero. The same 60-second
 window of the starter seed 0 replay cleared its one overlap sample.
 Five 480-second starter runs still recorded 317 physical samples across
 79 groups, down from 318 across 80. The tram wait count remained 95.
+
+## 26 December 2026 · Phase 3 work on main after the handoff
+
+Starting revision `000e756` had 41 unchecked items on issue #11. The owner resumed traffic only. The updated handoff tracks remaining acceptance conditions.
+
+- Ran `node tools/replay-traffic.js 480 SEED --calendar --summary --sample-steps=1 --contacts=all` with SEED 0, 1, 42. Each run sampled 9,600 starter-world updates. Physical overlaps were 621, 181 and 311 samples. Cars traveled 20,088, 19,501 and 19,464 tiles respectively. Road coaches held for at least 60 seconds numbered 1, 1 and 3. Sustained overlaps count multiple times. A subsequent experimental broad separation buffer prevented contacts but reduced travel and increased waits. It is unsuitable for acceptance.
+- `feaa22c` passed the 25 `node tools/test-live*.js` fixtures run individually, including route revision and cache expiry, repeated shape passes, stale and disjoint fixes. The new match uncertainty score is a diagnostic heuristic.
+- Observed five GTFS-RT publications at 20 s intervals from 22:24:55 to 22:26:15 UTC. The in-memory audit used `SofiaLive.parse` and `tools/audit-live-transit.js`. Of 120 accepted rows, 16 were in board (6 bus, 5 trolleybus, 5 tram). No in-board direction IDs or measured headings were available. 12 eligible pairs matched. Nine continuous triples yielded 27.51 m mean absolute interpolation residual. Header age was 302–545 ms. No raw tracks retained. These nighttime fixes cannot establish station arrival accuracy. L356 remains open.
+- `9e74012` fixed a CI failure in `node tools/test-interior-crossings.js`. The crossing of Hristo Stanchev and Dospat is only 0.49 tile east of the western boundary. Both clipped arms have sufficient physical setback. The traffic index now includes all 29 verified interior nodes and only legal directions. `node tools/test-through-crossings.js` also passed for 49 through junctions.

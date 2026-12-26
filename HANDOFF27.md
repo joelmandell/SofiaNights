@@ -1,6 +1,6 @@
 # SofiaNights 4.0 · HANDOFF27
 
-**Paused by the owner on 26 December 2026.** This is a transfer checkpoint. Wait for the owner to resume work. The next development task is to check the latest Phase 3 traffic fixes against the saved encounters below, then finish the open player features across Phases 3–6. Save broad regression runs for the combined verification pass.
+**Active work on 26 December 2026 is limited to [Phase 3 · #11](https://github.com/joelmandell/SofiaNights/issues/11).** The owner resumed the 41 open traffic items on `main`. Leave Phases 4–6 paused. Keep the issue snapshot and the progress notes below in sync with verified results.
 
 [Checkout](#resume) · [Priorities](#priorities) · [Traffic](#traffic) · [Walking](#walking) · [Environment](#environment) · [Citizens](#citizens) · [Verification](#verification) · [Release](#release) · [Issue snapshot](#issues) · [Resume prompt](#prompt)
 
@@ -10,7 +10,7 @@ Offline task lists for [#11](#issue11), [#12](#issue12), [#13](#issue13) and [#1
 
 ## 1. Start here on the other machine
 
-**Work directly on `main`.** On 26 December 2026 the owner requested a single development branch. Use `main` for all future work, commits, pushes and release candidates. This supersedes earlier per-phase branch instructions. Development remains paused until the owner resumes it.
+**Work directly on `main`.** On 26 December 2026 the owner requested a single development branch. Use `main` for all future work, commits, pushes and release candidates. This supersedes earlier per-phase branch instructions. Only Phase 3 is active.
 
 [Merge 83e26c6](https://github.com/joelmandell/SofiaNights/commit/83e26c68c0a26a423b2a50836194541f53d9df3b) brought [f8d8353](https://github.com/joelmandell/SofiaNights/commit/f8d835327e76859ee22a1b1d5ef6857639c1ea69) into `main` with the complete history and identical file tree. It includes the [game checkpoint](https://github.com/joelmandell/SofiaNights/commit/edc135583c73f680605240525801770dacb4b541), [original handoff and evidence](https://github.com/joelmandell/SofiaNights/commit/2b8a1bbfe20d32bcab5494d6510f4e7c93880bf5) and reviewed GitHub checklists. The game checkpoint is 39 commits ahead of the Beta 32 source. Phase 3–6 acceptance and stable releases remain pending.
 
@@ -60,8 +60,8 @@ When work resumes, review `git diff` and stage only the intended paths. Commit o
 
 ### Current owner instructions
 
-- Development is paused. This handoff supersedes the earlier instruction to continue without stopping.
-- When resumed, implement the outstanding features first. During development use only essential diagnostics and narrow checks that decide a fix. Batch the complete suite once the implementation is ready and verify each immutable release candidate. A failing check remains a blocker for that candidate.
+- Focus on the open Phase 3 checklist only. Keep the other phases here for future reference.
+- Implement the outstanding features first. During development use only essential diagnostics and narrow checks that decide a fix. Batch the complete suite once the implementation is ready and verify each immutable release candidate. A failing check remains a blocker for that candidate.
 - The owner explicitly allowed **browser visual review instead of starting the Android emulator**. The emulator rows in the issue snapshot below remain historical requests. Mark them waived for the current work. Do not report emulator installation, device performance, native calibration or hardware QA without that evidence. Android packaging, signing and compatibility still matter.
 - Preserve the existing Canvas fallback. The owner allowed dropping 2D if it saved work. Current game, tests and fallback still rely on it. Both WebGL views and Canvas read one city. Avoid a second simulation loop.
 - `main` already contains slices of **all four phases**. Keep those changes together. For stable releases follow phase order, declare any later work already present and prepare distinct verified milestones. A beta does not close an epic. Do not re-publish Beta 32.
@@ -86,11 +86,11 @@ On Linux use Playwright’s `install --with-deps chromium` where system librarie
 
 ## 2. What is actually left
 
-GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **172 checked and 270 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
+GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **177 checked and 265 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
 
 | Epic | Checked | Unchecked | Next decision |
 |---|---:|---:|---|
-| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 85 | 41 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
+| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 90 | 36 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
 | [#12 Walk Sofia](https://github.com/joelmandell/SofiaNights/issues/12) | 30 | 62 | Finish the connected navigation and interaction audit, movement and sensor lifecycle, and a complete actual walk and ride. |
 | [#13 Sofia atmosphere](https://github.com/joelmandell/SofiaNights/issues/13) | 27 | 78 | Verify the existing weather and lighting system, complete resource accounting and fallback, and check season, snow, signage and accessibility across views. |
 | [#14 Citizens](https://github.com/joelmandell/SofiaNights/issues/14) | 30 | 89 | Complete ownership, group, crowd, routing and service lifecycles at scale. Prove a whole day, an end-to-end commute and a safe save upgrade. |
@@ -114,11 +114,11 @@ The four issue bodies were reread after editing. The new checks use the source c
 | #14 · 401, 403, 406–409, 411 | [Simulated bus journeys](tools/test-citizen-bus-journey.js) and [tram journeys](tools/test-citizen-tram-journey.js) cover stop access, seat availability, boarding, manifest identity and safe alighting. | Verify disrupted journeys, transfers and all modes in the full city. Ambient riders outside resident plans still need the broader #11 boarding audit. |
 | #14 · 523, 525, 527–530, 557, 562, 569, 572 | [Save upgrade](tools/test-citizen-save-upgrade.js), [resident guide](tools/test-resident-guide-visual.py), `render.js` actor seeds and `render3d.js` doorway motion. Restored riders return to a validated surface on foot. | Verify visitor persistence, older timer migration, seasonal face continuity, visible-actor selection and full-day observations. |
 
-### Highest priority when work resumes
+### Highest priority for Phase 3
 
 1. Inspect `git show 117e527` and `git show edc1355`. These are development checkpoints. Check the linked baseline encounters, especially seed 42, then implement the still-open Pirotska, Veslets and northern Botev fixes below. Keep experiments isolated from the published beta.
 2. Resolve remaining car and coach conflict families and stuck queues with real steering and reservations. Recheck the upstream queue when changing an exit. Preserve throughput and verify that the same vehicle actually leaves.
-3. Review the Phase 4 guidance/map, boarding, ride exits and accessibility, Phase 5 atmosphere and memory, then Phase 6 routines and ownership. Reuse shared walkers, doors and crossing state. Stop broad work from duplicating completed features.
+3. Finish the Phase 3 passenger, live observation, ETA, traffic diagnostics and performance checks. Keep implementation work on the other phases paused.
 4. Bring both workflows up to date at the proper version cut. Run the combined checks in section 7, record evidence, then publish only verified phase milestones. Keep the ledger current.
 
 <a id="traffic"></a>
@@ -143,6 +143,14 @@ A sustained overlap contributes many samples. Seed 42’s longest observed physi
 | `117e527` | `drivers.js`, `botevNorthTurn`, `offsetTurnSpan`, `tramMergeBusy` and `tramCrossingRoom`. A .48-tile curve carries all three lanes into the same northbound strip. Test actual departing tram sweeps and protect a committed turn. | `test-botev-north-turn.js` exercised six body classes and TM33. Recheck TM32 as well, red-to-green, following cab, blocked downstream and neighbouring lane. Confirm no excessive rail holds or added contacts. |
 | `117e527` | `drivers.js`, `busJunctionEvents`, coach following and approach reservations. Extended the tail clearance near (24.46,91.02), revised line 7/604 sweep protection, converging queue checks and Levski bend. | Agent reproduced 16 contacts in 24 isolated pairs before the change, zero after. `test-bus-return-sweep.js`, `test-bus-turn-clearance.js`, `test-levski-line7-turn.js` passed in isolation. Recheck the three seed 42 bus pairs in traffic. |
 | `390bfdb` and `edc1355` | `main.js` schedules bundled traffic after the first paint. `outer-transit.js` shares `prepare`/`attach` with `render3d.js`. `outer-streets.js` caches road tangents for up to 4,096 local cells. `outer-traffic.js` optimizes segment hints, scratch samples, signal cursor and nearby buckets. | The browser loaded 4,125 cars. The last car optimization was added after the visual pass. One 270-step Node differential against the prior car implementation matched all 4,125 IDs, poses, speeds, distances, braking and waits. Local warm means were 7.01 ms before, 4.45 ms after. No phone timing claim. See follow-up below. |
+
+### Phase 3 work since the single-branch merge
+
+- **Scope** — The owner resumed the 41 open traffic items on `main` at `000e756`. Phase 3 remains in development. [Interim Android source](https://github.com/joelmandell/SofiaNights/commit/d8e3082) uses 3.29.0 (87). Its workflow predates the crossing repair.
+- **New baseline** — Ran `node tools/replay-traffic.js 480 SEED --calendar --summary --sample-steps=1 --contacts=all` for seeds 0, 1 and 42 before new edits. Physical car/car, car/bus and car/tram sample counts were 97/12/512, 76/25/80 and 0/46/265 respectively. All other physical pair totals were zero. There were 9,600 snapshots per seed. The older evidence below still provides exact reproduction poses for related traffic configurations.
+- **Five live-feed items checked** — [feaa22c](https://github.com/joelmandell/SofiaNights/commit/feaa22c) resolved L341, L347–349 and L351. See `game/js/live.js` and `tools/test-live-track-boundaries.js`. All 25 live Node fixtures passed. In a separate five-poll overnight provider audit, 16 observations were in the board. No independently confirmed arrivals were available. Keep L356 open.
+- **CI regression** — [9e74012](https://github.com/joelmandell/SofiaNights/commit/9e74012) addresses the [missing interior crossing](https://github.com/joelmandell/SofiaNights/actions/runs/52015865954/job/160828647435). `drivers.js` checks the actual waiting space on clipped edges and excludes illegal reverse approaches. Both `node tools/test-interior-crossings.js` (29) and `node tools/test-through-crossings.js` (49) passed locally.
+- **Rejected trial** — Extra collision guards eliminated sampled overlaps in all three starter replays but caused some queues to stall for almost 480 s. Keep measuring distance and queue duration alongside contacts. The phase is still open.
 
 ### Exact remaining fault locations
 
@@ -376,7 +384,7 @@ grep -hE '^[[:space:]]*python3? tools/test-[a-zA-Z0-9-]+\.py' .github/workflows/
 **Published state checked at handoff.** Beta 32 [Android run 52005368400](https://github.com/joelmandell/SofiaNights/actions/runs/52005368400) and [desktop run 52005368226](https://github.com/joelmandell/SofiaNights/actions/runs/52005368226) succeeded at the same commit `93ffb32`. The 60,117,039-byte APK SHA-256 is `88cae6bfecd155e81b5f4da481d80e8cadffd29f8a5892cc3f628077d52ba37f`. Published tag, source, APK checksum, certificate and all eleven asset digests were verified. Desktop archives were extracted/checked and seven screenshots reviewed. Intel Mac only showed the fallback overview. Do not claim first-person verification on that target. No newer APK is included in this handoff. The merge advanced `main` and left the published releases unchanged.
 
 1. Fetch `origin/main`, compare tags, release assets, version codes and CI against the exact HEAD. Work directly on `main`. Keep QA changes separate from the final version bump and verify the candidate before pushing it. Confirm the remote SHA after pushing. Never bypass repository rules.
-2. Suggested unused stable names were `3.28.0`, `3.29.0`, `3.30.0` and `4.0.0` in order. **Use a versionCode higher than every published code**. At the pause 86 was already used, so 87 was the earliest possible next code. Re-check first. Later betas consume further codes. The old 55–58 examples in the master document are obsolete.
+2. The interim Android source at `d8e3082` uses `3.29.0` and versionCode 87. Check [its workflow](https://github.com/joelmandell/SofiaNights/actions/runs/52016996383) before any publication. Choose a new unused tag and a versionCode higher than every published code for the eventual milestone. The old 55–58 examples in the master document are obsolete.
 3. Update `VERSION` and `VERSION_CODE` in `tools/build-apk.sh`, `android:versionName` and `android:versionCode` in `android/AndroidManifest.xml`, `window.SofiaNights.version` in `game/js/main.js` and the version summary in `README.md`. Add `docs/releases/v<VERSION>.md` with this phase’s changes and known limits. Include the exact tested source and evidence in the ledger. Verify `python tools/verify-version.py` before pushing.
 4. Use the existing [Signed Android APK release workflow](.github/workflows/apk-release.yml). Confirm automatic launch once on the intended SHA. If absent, after checking unused tag and unchanged source, dispatch only once on the intended ref. Inspect `gh run view RUN_ID --log-failed` and fix any failures before retry. The workflow verifies a committed signing identity and `android/signing-certificate.sha256`. Do not rotate credentials, print secrets, reuse tags, replace assets or disable checks. If a failure left a tag or partial release, preserve it and resolve the immutable version conflict.
 5. The release must carry APK, APK checksum, `source.txt` and phase notes. Verify the actual downloads and certificate. Match `source.txt` and tag to the workflow **source SHA**, which may differ from a later ledger commit. Use a fresh directory, a known version and exact expected SHA. The example verifies the existing beta and can be adapted for the next version.
@@ -416,7 +424,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 3 · #11 · Living Traffic Simulation
 
-[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 22:08:00 UTC · 85 checked · 41 open · 10 newly checked.
+[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 22:23:53 UTC · 90 checked · 36 open · 5 checked since resuming Phase 3.
 
 #### Remaining work for #11
 
@@ -457,19 +465,8 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3E — Real GTFS-RT ingestion and partial coverage (P0) · 1 open</summary>
+<summary>3F — Route matching, interpolation and conservative ETA (P0) · 3 open</summary>
 
-- [ ] `11-L341` Bound track history and route match cache by IDs, age and map revision. Stable vehicle keys across polls; deterministic replacement and stale grace period. Handle reappearance, missing intermediate snapshots, overlapping route variants and data outside active board.
-
-</details>
-
-<details>
-<summary>3F — Route matching, interpolation and conservative ETA (P0) · 7 open</summary>
-
-- [ ] `11-L347` Match successive observations to route shapes using ordered stop/direction metadata, distance along route, heading, plausible speed and continuity; disambiguate loops, branches, crossing shapes and opposite direction. Keep uncertainty score and selected route revision.
-- [ ] `11-L348` Use a delayed/controlled playback buffer to interpolate along actual path rather than straight chords. Prevent forward extrapolation beyond validated horizon/newest observation unless an explicitly bounded estimated mode is introduced and labeled. No visual shortcuts through blocks, no rail-to-road motion.
-- [ ] `11-L349` On unmatched or implausible jump, retain last credible pose temporarily and mark uncertain; reacquire on safe connected path, or fade/retire and show new credible observation with clear source status. Never mask a discontinuity as normal motion.
-- [ ] `11-L351` When feed becomes stale, expire observations based on both header and sample age; transition to clear stale/estimated display or simulated service fallback, without duplicate identities or sudden camera-visible teleport. Keep uncovered simulated trips alive.
 - [ ] `11-L352` ETA service uses remaining along-route distance and ordered stops, not straight-line distance. Account for direction, dwell, confirmed stopped state, traffic delay, conservative speed, uncertainty of playback age, schedule availability and route connectivity.
 - [ ] `11-L353` Return an estimated range or conservative estimate plus status/age; show unknown when route, timestamp or stop ordering is inadequate. If scheduled timetable available, show separately from predicted time; never imply a guarantee. A delayed vehicle should not gain an optimistic estimate because of a noisy speed sample.
 - [ ] `11-L356` Follow up with in-board daytime samples and independently confirmed arrivals for quantitative accuracy.
@@ -609,12 +606,13 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3E — Real GTFS-RT ingestion and partial coverage (P0) · 7 checked</summary>
+<summary>3E — Real GTFS-RT ingestion and partial coverage (P0) · 8 checked</summary>
 
 - [x] `11-L337` Reuse existing SofiaLive endpoint and attribution, `https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions` as recorded in source. Verify actual public availability/terms and source data when connected; offline tests use captured/synthetic fixtures. No paid endpoint, credentials, proxy tracking or new location collection.
 - [x] `11-L338` Inspect PB.decode, SofiaLive.parse/mode/routePaths/project/point/match/sample/apply/fresh/covered/list/poll/deliver. Enforce bounded payload/entity/field lengths, timeouts, supported snapshot semantics, finite values, plausible coords/speed/bearing and validated IDs. Reject corrupt or incompatible feed without losing usable state.
 - [x] `11-L339` Keep header timestamp, observation timestamp and receive time separately; label absent source timestamp as missing/uncertain rather than an observed fix. Handle duplicate entity/vehicle IDs, out-of-order observations, stale/future stamps, cancellation, trip/route/direction change and transport mode ambiguity.
 - [x] `11-L340` Maintain per-mode, route, direction and trip coverage; distinguish complete authoritative coverage from partial observation. A single observed trolleybus cannot suppress every simulated bus; a single tram route cannot erase uncovered lines. Do not duplicate an observed trip with its simulated counterpart. If exact mapping unknown, prefer clearly separated or conservative fallback, document policy.
+- [x] `11-L341` Bound track history and route match cache by IDs, age and map revision. Stable vehicle keys across polls; deterministic replacement and stale grace period. Handle reappearance, missing intermediate snapshots, overlapping route variants and data outside active board.
 - [x] `11-L342` Preserve current poll cadence as baseline (20 s, 90 s freshness, 6–35 s playback limits observed). Tune only with evidence. Stop polling on background/disabled state, abort in-flight requests safely, exponential bounded retry/backoff, no busy loop. Native bridge and browser fallback share cancellation and generation rules.
 - [x] `11-L343` Keep read-only real-world observations separate from simulated service policy, clock, player edits and boarding capacity. Display source label and last-update time; do not claim all real vehicles visible or exact location between observations.
 - [x] `11-L344` Optional real-feed smoke (`node tools/test-live.js --live`) remains separate from deterministic required CI. Record actual service status/observed data date if run; don't invent a successful response or block offline release solely on a provider outage.
@@ -622,9 +620,13 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3F — Route matching, interpolation and conservative ETA (P0) · 3 checked</summary>
+<summary>3F — Route matching, interpolation and conservative ETA (P0) · 7 checked</summary>
 
+- [x] `11-L347` Match successive observations to route shapes using ordered stop/direction metadata, distance along route, heading, plausible speed and continuity; disambiguate loops, branches, crossing shapes and opposite direction. Keep uncertainty score and selected route revision.
+- [x] `11-L348` Use a delayed/controlled playback buffer to interpolate along actual path rather than straight chords. Prevent forward extrapolation beyond validated horizon/newest observation unless an explicitly bounded estimated mode is introduced and labeled. No visual shortcuts through blocks, no rail-to-road motion.
+- [x] `11-L349` On unmatched or implausible jump, retain last credible pose temporarily and mark uncertain; reacquire on safe connected path, or fade/retire and show new credible observation with clear source status. Never mask a discontinuity as normal motion.
 - [x] `11-L350` Smooth heading through route vertices using local tangents and shortest angular path; maintain stopped state and smooth braking into observed stop. Do not drift beyond latest fix or move a vehicle that is confirmed stopped.
+- [x] `11-L351` When feed becomes stale, expire observations based on both header and sample age; transition to clear stale/estimated display or simulated service fallback, without duplicate identities or sudden camera-visible teleport. Keep uncovered simulated trips alive.
 - [x] `11-L354` Test synthetic observations including 90-degree turn, loop wrap, branch ambiguity, missing bearing, same-position dwell, invalid jump, out-of-order update, route reassignment, stale and partial feeds, off-map, reacquisition, midnight and source-time vs game-time difference.
 - [x] `11-L355` Add calibration report against available lawful observations (no personal data). Measure along-route error, progress continuity, ETA early/late error where actual arrivals can be observed; report sample coverage and uncertainty. Without verified arrival ground truth, claim only fixture behavior, not real-world accuracy.
 
@@ -1408,4 +1410,4 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ## 10. Resume prompt
 
-> Resume SofiaNights from the latest `origin/main`. Work, commit and push directly on `main` for every phase. Keep the single-branch workflow. Read HANDOFF27.md, AGENTS.md, both living-sofia master documents and the tail of the progress ledger. Fetch origin and refresh issues 11–14. Keep all existing commits, saves, signing identity and releases. Reproduce the outstanding tram–car encounters in section 3 using docs/qa/handoff27/traffic-baseline.json. Review 117e527 and edc1355 before changing them. Implement the remaining work across Phases 3–6. Use essential targeted diagnostics only until the combined pass. Inspect the actual browser game and Blender assets. The owner waived emulator spin-up. Run the required suites before releases, fix failures, record precise evidence, confirm the pushed `main` SHA and publish each verified phase through the existing workflow. Never claim unmeasured performance or hardware validation.
+> Resume SofiaNights from the latest `origin/main`. Work, commit and push directly on `main` for every phase. Keep the single-branch workflow. Read HANDOFF27.md, AGENTS.md, both living-sofia master documents and the tail of the progress ledger. Fetch origin and refresh issue #11. Keep all existing commits, saves, signing identity and releases. Reproduce the outstanding tram–car encounters in section 3 using docs/qa/handoff27/traffic-baseline.json. Review 117e527 and edc1355 before changing them. Finish Phase 3 only. Update this file and #11 with each verified change. Use essential targeted diagnostics only until the combined pass. Inspect the actual browser game and Blender assets. The owner waived emulator spin-up. Run the required suites before releases, fix failures, record precise evidence, confirm the pushed `main` SHA and publish the verified phase through the existing workflow. Never claim unmeasured performance or hardware validation.
