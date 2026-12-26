@@ -5169,6 +5169,21 @@ const Drivers = (() => {
     return false;
   }
 
+  // Only consecutive samples against the same stationary rail body
+  // count as a blockage. Compare against an anchor, not the last frame,
+  // so even a tram creeping out of a stop makes measurable progress.
+  function noteRailObstruction(c,tram,step){
+    if(!tram||tram.stopped||tram.dwellRemaining>0){
+      c.tramObstruction=null;
+      return;
+    }
+    const held=c.tramObstruction,id=tram.id??tram;
+    if(!held||held.id!==id||Math.hypot(held.x-tram.x,held.y-tram.y)>.025||
+       Number.isFinite(tram.distance)&&Math.abs(held.distance-tram.distance)>.025){
+      c.tramObstruction={id,x:tram.x,y:tram.y,distance:tram.distance,seconds:step,tried:false};
+    }else held.seconds+=step;
+  }
+
   function releaseParking(c){
     if(!c.parking)return;
     if(c.parking.bay.driver===c)c.parking.bay.driver=null;
@@ -5879,15 +5894,14 @@ const Drivers = (() => {
         // The rear cab swings back towards the queue on these bends.
         // Leave lateral clearance before the tram starts to straighten.
         const cabMargin=e.sourceWayId==='856362907' ? .15 : e.sourceWayId==='658247782' ? .10 : .06;
-        const beforeTrain=advance,trainSafe=tramClearance(c.kind,pose,advance,R,d=>carStepPose(c,d),cabMargin,e.sourceWayId==='672182803');
+        const trainSafe=tramClearance(c.kind,pose,advance,R,d=>carStepPose(c,d),cabMargin,e.sourceWayId==='672182803',c,step);
         if(trainSafe<advance){advance=trainSafe;c.waitReason='tram';c.braking=true;}
+        else if(c.tramObstruction)c.tramObstruction=null;
         const roadSafe=occupiedRoadClearance(c.kind,pose,advance,d=>carStepPose(c,d),c);
         if(roadSafe<advance){advance=roadSafe;c.braking=true;}
         if(turningCoaches.size&&advance>0&&inCoachTurn(c,c.kind,place({...c,s:Math.min(e.len,c.s+advance)}))){
           advance=0;c.waitReason='junction';c.braking=true;
         }
-        if(beforeTrain>1e-8&&trainSafe<1e-8)c.tramBlocked=(c.tramBlocked||0)+step;
-        else if(trainSafe>1e-8||!R?.networkTrams?.length){c.tramBlocked=0;c.tramRecoveryTried=false;}
         // A lane offset at a clipped board edge can put the center just
         // outside the board. Retire from the last legal pose before that
         // happens; the existing fade keeps the transition continuous.
@@ -5973,9 +5987,15 @@ const Drivers = (() => {
           // Give the left turn a full cycle before abandoning its route.
           if(e.sourceWayId==='769446293'&&c.next?.sourceWayId==='20275109'&&c.stuck<SIGNAL_CYCLE)continue;
           tryDetour(c,byEdge);
-        }else if((c.tramBlocked||0)>=12&&c.waitReason==='tram'){
-          if(!c.tramRecoveryTried){c.tramRecoveryTried=true;if(tryDetour(c,byEdge))c.tramRetryAt=clock+3;else retireCar(c,'tramBlocked');}
-          else if(clock>=c.tramRetryAt)retireCar(c,'tramBlocked');
+        }else if(c.tramObstruction?.seconds>=12&&c.waitReason==='tram'){
+          const held=c.tramObstruction;
+          if(!held.tried){
+            held.tried=true;
+            if(!tryDetour(c,byEdge))recordRecovery(c,'tramBlocked','waiting',c.e);
+          }
+          // Allow a full opposing phase and clearance before the
+          // stationary fallback. An assigned trip keeps its own deadline.
+          if(held.seconds>=2*SIGNAL_CYCLE&&!itineraries.has(c))retireCar(c,'tramBlocked',pose,c.e);
         }else if(c.stuck>35&&!c.waitReason){
           retireCar(c,'stalled');
         }
@@ -8498,7 +8518,7 @@ const Drivers = (() => {
     return distance;
   }
 
-  function tramClearance(kind,current,distance,R,poseAt,margin=.06,mariaBend=false){
+  function tramClearance(kind,current,distance,R,poseAt,margin=.06,mariaBend=false,car=null,step=0){
     if(current.underground||!R?.networkTrams?.length||distance<=0)return distance;
     const B=VehicleGeometry.size(kind),T=VehicleGeometry.size('tram');
     const reach=Math.hypot(B.l,B.w)+Math.hypot(T.l,T.w)+distance+(mariaBend ? .16 : margin)+.02;
@@ -8513,7 +8533,11 @@ const Drivers = (() => {
         // The trailing cab of TM33 swings towards the truck after passing.
         // Preserve ordinary spacing on the perpendicular TM22 crossing.
         const pad=mariaBend&&tram.dy>.8 ? .16 : margin;
-        if(vehicleFootprintsOverlap(kind,pose,'tram',moving,pad))return Math.min(distance,Math.max(0,distance*(i-1)/n));
+        if(vehicleFootprintsOverlap(kind,pose,'tram',moving,pad)){
+          const safe=Math.min(distance,Math.max(0,distance*(i-1)/n));
+          if(car)noteRailObstruction(car,safe<1e-8?tram:null,step);
+          return safe;
+        }
       }
     }
     return distance;
