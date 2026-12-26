@@ -45,6 +45,46 @@ assert(diag.speed);
 assert.equal(live.match(a,{...b,observedAt:11000}).distance,2.5);
 console.log('Live speed follows route distance on a bend');
 
+// Timetable counts refer to the in-game service clock. The count cannot
+// convert a stopped or unavailable estimate into a scheduled arrival.
+const timetable=['transit-calendar-data','transit-calendar','live']
+ .map(n=>fs.readFileSync(require.resolve('../game/js/'+n+'.js'),'utf8')).join('\n');
+const {L,C}=vm.runInNewContext(timetable+'\n;({L:SofiaLive,C:TransitCalendar})',
+ {WorldScale:{toMetres:n=>n*25},GRID:96});
+L.routePaths=()=>[path];
+L.HANDOFF_MS=0;
+const t0=2e12;
+for(const kind of ['bus','trolleybus','tram']){
+ const id=kind+':no-progress';
+ const update=(s,x,speed)=>{
+   const observedAt=t0+s*1000;
+   const row={id,kind,routeId:kind+'1',num:'1',tripId:'run',x,y:10,bearing:90,observedAt,speed,stopped:false,source:'live'};
+   L.apply({rows:[row],coverage:new Set([kind]),feedAt:observedAt},observedAt);
+   return L.list(kind,observedAt)[0];
+ };
+ update(0,3,4);
+ const still=update(20,3.01,30);
+ assert(still.noProgress&&!still.stopped);
+ const seconds=L.conservativeEta(4,still,0,t0+20000);
+ assert.equal(seconds,null);
+ const e=L.arrivalDetails(kind,{num:'1',seconds,noProgress:true,live:true,observedAt:t0+20000},t0+33000);
+ assert.equal(e.status,'no-progress');
+ assert.equal(e.ageSeconds,13);
+ const departed=update(40,5,4);
+ assert(L.conservativeEta(4,departed,0,t0+40000)>0);
+ for(const change of [{matchUncertainty:.9},{validUntil:t0+39000},{routeRevision:-1}])
+   assert.equal(L.conservativeEta(4,{...departed,...change},0,t0+40000),null);
+}
+const forecast=()=>L.arrivalDetails('bus',{num:'N1',seconds:null,stale:true,observedAt:t0},t0+92000);
+C.sync({t:(1+2/24-.665)*420});
+assert.equal(forecast().scheduledVehicles,2);
+C.sync({t:(1+12/24-.665)*420});
+assert.equal(forecast().scheduledVehicles,0);
+assert.equal(forecast().seconds,null);
+assert.equal(forecast().status,'stale');
+assert.equal(L.arrivalDetails('bus',{num:'unknown'}).scheduledVehicles,null);
+console.log('No-progress, confidence and separate in-game service counts passed');
+
 // A stable but inflated speed field must not override slower route progress.
 live.routePaths=()=>[path];
 for(const kind of ['bus','tram','trolleybus']){

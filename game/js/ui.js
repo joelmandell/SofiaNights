@@ -7,7 +7,8 @@
    round calculations to five seconds to avoid false precision. */
 function transitEtaRow(e) {
   const stopped=e.live&&e.stopped&&!e.stale&&!e.uncertain;
-  const valid = !stopped && !e.uncertain && !e.stale && Number.isFinite(e.seconds) && e.seconds >= 0;
+  const delayed=e.live&&e.noProgress&&!stopped&&!e.stale&&!e.uncertain;
+  const valid = !stopped && !delayed && !e.uncertain && !e.stale && Number.isFinite(e.seconds) && e.seconds >= 0;
   const rounded = valid ? (e.seconds === 0 ? 0 : Math.ceil(e.seconds / 5) * 5) : null;
   const upper=valid&&e.live&&Number.isFinite(e.upperSeconds)&&e.upperSeconds>rounded?
     Math.ceil(e.upperSeconds/5)*5:rounded;
@@ -31,14 +32,16 @@ function transitEtaRow(e) {
       if(section!==key)wait+=' · '+section;
     }
   }
-  const source = T(stopped ? 'transit_stopped_live' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : wait ? 'transit_sim_wait' : 'transit_sim_estimate')+age+wait;
+  const source = T(stopped ? 'transit_stopped_live' : delayed ? 'transit_no_progress' : e.uncertain ? 'transit_held' : e.stale ? 'transit_stale_estimate' : e.live ? 'transit_live_estimate' : wait ? 'transit_sim_wait' : 'transit_sim_estimate')+age+wait;
+  const schedule=Number.isSafeInteger(e.scheduledVehicles)&&e.scheduledVehicles>=0?
+    T('transit_schedule_count',{n:e.scheduledVehicles}):'';
   const about = valid ? T('transit_about', { time }) : time;
   const escape = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const reported=e.live&&!e.stale&&!e.uncertain&&e.reportedStop?
     T('transit_reported_stop',{name:escape(e.reportedStop)}):null;
   const direction=!e.uncertain&&e.terminal?T('transit_terminal'):!e.uncertain&&e.nextStop?T('transit_onward',{name:escape(e.nextStop)}):reported||T('transit_unknown_direction');
   const line = `${T('trams_line')} ${escape(e.num)}`;
-  return `<div class="tram-stop" role="group" aria-label="${line}, ${direction}, ${source}, ${about}"><span><strong>${line}</strong> · ${direction}<small>${source}</small></span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
+  return `<div class="tram-stop" role="group" aria-label="${line}, ${direction}, ${source}, ${about}${schedule?', '+schedule:''}"><span><strong>${line}</strong> · ${direction}<small>${source}</small>${schedule?'<small>'+schedule+'</small>':''}</span><b class="${valid ? 'eta-time' : ''}">${about}</b></div>`;
 }
 
 // Count only rows the nearby platform panel can actually display.
@@ -46,7 +49,7 @@ function transitEtaRow(e) {
 function arrivalCoverage(result){
   if(!result)return null;
   const rows=result.eta;
-  const valid=rows.filter(e=>!(e.live&&e.stopped)&&!e.uncertain&&!e.stale&&Number.isFinite(e.seconds)&&e.seconds>=0);
+  const valid=rows.filter(e=>!(e.live&&(e.stopped||e.noProgress))&&!e.uncertain&&!e.stale&&Number.isFinite(e.seconds)&&e.seconds>=0);
   return {available:valid.length,live:valid.filter(e=>e.live).length,total:rows.length};
 }
 

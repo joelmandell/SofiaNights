@@ -61,6 +61,14 @@ for(const lang of ['en','bg']){
   const live=make({num:'18',seconds:20,live:true});
   assert(live.includes(T('transit_live_estimate'))&&live.includes(T('transit_about',{time:'20 s'})),`${lang} live-derived ETA is unlabeled: ${live}`);
   const spread={num:'12',seconds:80,upperSeconds:158,live:true};
+  const delayed=make({...spread,noProgress:true,scheduledVehicles:0});
+  assert(delayed.includes(T('transit_no_progress'))&&delayed.includes(T('transit_eta_unavailable'))&&
+    delayed.includes(T('transit_schedule_count',{n:0}))&&!delayed.includes('eta-time'),'stationary speed spike');
+  const scheduled=make({...spread,scheduledVehicles:2});
+  assert(scheduled.includes('<small>'+T('transit_schedule_count',{n:2})+'</small>')&&
+    scheduled.includes('2–3 min')&&!scheduled.includes('transit_schedule_count'),'timetable mixed with prediction');
+  for(const scheduledVehicles of [undefined,null,-1,NaN,'<img>'])
+    assert(make({...spread,scheduledVehicles})===make(spread),'invalid timetable count shown');
   assert(make(spread).includes('2–3 min'),'live estimate spread missing');
   assert(make({...spread,seconds:21,upperSeconds:44}).includes('25–45 s'),'short range rounding');
   for(const extra of [{stale:true},{uncertain:true},{stopped:true},{live:false},{upperSeconds:NaN}])
@@ -132,13 +140,15 @@ assert(Drivers.place(car).x===area.x&&JSON.stringify(before)===JSON.stringify(Dr
 // An empty fleet may still have mapped routes. Never advertise
 // simulated arrivals just because the station index is populated.
 const open=ui.match(/  openTrams\(\) \{([\s\S]*?)\n  \},/)[1];
+const streets=ui.match(/function trafficStreetSummary\(rows\)\s*\{[\s\S]*?\n\}/)[0];
 for(const lang of ['en','bg']){
  const ctx=vm.createContext({navigator:{language:lang}});
  vm.runInContext(i18n+`\nLANG='${lang}';globalThis.t=T;`,ctx);
  const panel=vm.runInNewContext(`(function(){${open}})`,{
   T:ctx.t,SofiaLive:{status:()=>({source:'sim',attrib:'fixture'})},
   Trams:{routes:[],list:()=>[]},Drivers:{visibleBuses:[],trafficSnapshot:()=>({})},
-  Sofia3D:{walkPose:{x:1,y:2}},trafficSummary:()=>'',document:{querySelector:()=>null}
+  Sofia3D:{walkPose:{x:1,y:2}},trafficSummary:()=>'',trafficStreetSummary:vm.runInNewContext('('+streets+')',{T:ctx.t}),
+  document:{querySelector:()=>null}
  });
  let html;
  panel.call({modal:m=>{html=m.body;}});

@@ -228,7 +228,15 @@ console.log('Live transport fixture passed:',new Function(prefix+fixtureMap+code
 if(process.argv.includes('--live')){
   (async()=>{
     const index=fs.readFileSync(path.join(root,'transit-routes-data.js'),'utf8');
-    const parse=new Function(prefix+index+code+'\nreturn (buf)=>{const s=SofiaLive.parse(buf);SofiaLive.apply(s);return {total:s.rows.length,known:s.rows.filter(v=>v.lineKnown).length,byMode:Object.fromEntries(["tram","bus","trolleybus"].map(k=>[k,s.rows.filter(v=>v.kind===k).length])),inBoard:SofiaLive.status()};};')();
+    const parse=new Function(prefix+index+code+`
+      return buf=>{
+        const s=SofiaLive.parse(buf);
+        const counts=rows=>Object.fromEntries(['tram','bus','trolleybus'].map(k=>[k,rows.filter(v=>v.kind===k).length]));
+        // Raw coverage is independent of the display handoff and clearance.
+        return {total:s.rows.length,known:s.rows.filter(v=>v.lineKnown).length,
+          receivedAt:s.receivedAt,feedAt:s.feedAt,byMode:counts(s.rows),
+          inBoard:counts(s.rows.filter(v=>v.x>=0&&v.x<GRID&&v.y>=0&&v.y<GRID))};
+      };`)();
     const res=await fetch('https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions',{signal:AbortSignal.timeout(18000)});
     if(!res.ok)throw Error('HTTP '+res.status);
     const report=parse(new Uint8Array(await res.arrayBuffer()));

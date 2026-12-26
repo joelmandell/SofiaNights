@@ -613,7 +613,9 @@ const SofiaLive = {
   conservativeEta(distance,vehicle,stops=0,now=Date.now()){
     // The feed header can advance while a vehicle has no new fix.
     // Keep an old observation from implying a fresh arrival prediction.
-    if(!vehicle||vehicle.source==='stale'||vehicle.transitionBlocked||vehicle.stopped||
+    if(!vehicle||vehicle.source==='stale'||vehicle.transitionBlocked||vehicle.stopped||vehicle.noProgress||
+       vehicle.matchUncertainty>=.75||now>vehicle.validUntil||
+       vehicle.routeRevision!=null&&vehicle.routeRevision!==this.routeRevision||
        !Number.isFinite(vehicle.speed)||vehicle.speed<=0||
        !Number.isFinite(vehicle.observedAt)||vehicle.observedAt<=0||!Number.isFinite(now)||
        !Number.isFinite(distance)||distance<0||!Number.isSafeInteger(stops)||stops<0)return null;
@@ -626,6 +628,29 @@ const SofiaLive = {
     const seconds=Math.ceil(WorldScale.toMetres(distance)/speed+Math.max(20,age/1000)+stops*20);
     // Missing provenance or impossible input is unknown, never a fresh ETA.
     return Number.isSafeInteger(seconds)?seconds:null;
+  },
+  // The GTFS calendar gives the target number of vehicles on each line
+  // at the simulation clock. It does not publish per-platform departure
+  // times. Keep those counts distinct from the estimated seconds below.
+  arrivalDetails(kind,row,now=Date.now()){
+    const source=row.stale?'stale':row.live?'live':'sim';
+    const measured=source!=='sim'&&Number.isSafeInteger(row.observedAt)&&row.observedAt>0;
+    const ageSeconds=measured?Math.max(0,Math.floor((now-row.observedAt)/1000)):null;
+    const count=typeof TransitCalendar!=='undefined'?TransitCalendar.count(kind,row.num):null;
+    const scheduledVehicles=Number.isSafeInteger(count)&&count>=0?count:null;
+    const status=row.stale?'stale':row.uncertain?'held':row.stopped?'stopped':
+      row.noProgress?'no-progress':Number.isFinite(row.seconds)?'estimated':'unknown';
+    return {...row,source,status,ageSeconds,scheduledVehicles};
+  },
+  orderedPlatforms(path,markers=false){
+    if(!Number.isFinite(path.len)||path.len<=0)return false;
+    let prior=-Infinity;
+    for(const st of path.stops){
+      const s=markers?(st.markerS??st.s):st.s;
+      if(!Number.isFinite(s)||s<0||s>path.len+1e-6||s<=prior)return false;
+      prior=s;
+    }
+    return true;
   },
   // Count the latest observations without advancing display handoffs via list().
   matchDiagnostics(now=Date.now()){
@@ -677,6 +702,22 @@ const SofiaLive = {
         const shown=old.pending?null:this.sample(old,this.validUntil(old));
         stagedReentry=!shown||!this.compatibleJourney(shown,row)||Math.hypot(row.x-shown.x,row.y-shown.y)>.08;
         old=null;this.framePrevious.delete(row.id);this.frameCurrent.delete(row.id);
+      }
+      // A tram changing trips at the same spot need not wait for a full
+      // expiry. Require repeated fixes on the new trip, a measured heading
+      // aligned with the same rail and a clear, separately staged entry.
+      // Never use this exception to join distinct lines or moving fixes.
+      if(old?.hold&&row.kind==='tram'&&row.tripId&&row.tripId===old.row.tripId&&
+         row.tripId!==old.trustedFix.tripId&&row.routeId===old.trustedFix.routeId&&
+         this.compatibleJourney(old.row,row)&&this.orderedStops(old.row,row)&&
+         Number.isFinite(row.bearing)&&Math.hypot(row.x-old.row.x,row.y-old.row.y)<.025&&
+         Math.hypot(row.x-old.trustedFix.x,row.y-old.trustedFix.y)<.025&&
+         this.routePaths(row).some(path=>{
+           const at=this.project(path,row.x,row.y,row.bearing);
+           return at&&at.d<.08&&Math.abs(at.dot)>.8;
+         })){
+        old=null;stagedReentry=true;
+        this.framePrevious.delete(row.id);this.frameCurrent.delete(row.id);
       }
       // A stream of fresh reports can outlive an expired display hold.
       // Require two fixes on the same journey and a connected route before
@@ -767,6 +808,13 @@ const SofiaLive = {
       // A rejected fix cannot validate another one or prevent recovery
       // near the last credible observation.
       const motion=prev&&sameRoute&&ordered&&!stationary?this.match(origin,v,matching,anchor):null;
+      // Positive reported speed alone is insufficient after a full poll
+      // without measurable progress. Keep the provider's stop flag intact.
+      if(sameJourney&&motion&&!v.stopped){
+        const still=Math.hypot(anchor.x-v.x,anchor.y-v.y)<=.025;
+        if(still)v.stillSince=anchor.stillSince??anchor.observedAt;
+        v.noProgress=still&&v.observedAt-v.stillSince>=this.POLL;
+      }
       // Keep reported speed for telemetry. A slower measured trip
       // segment bounds the estimate without assuming feed-specific units.
       if(sameJourney&&Number.isFinite(v.etaSpeed)&&Number.isFinite(motion?.progressSpeed))

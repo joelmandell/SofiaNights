@@ -8829,7 +8829,7 @@ const Drivers = (() => {
           if(matches.length===1&&!matches[0].ambiguous){
             const {r,s}=matches[0],targets=r.stops.filter(st=>key(st)===key(stop));
             if(!targets.length||targets[0].s<s)continue;
-            if(targets.length===1){
+            if(targets.length===1&&(!SofiaLive.orderedPlatforms||SofiaLive.orderedPlatforms(r))){
               const estimate=from=>{
                 const between=st=>st.s>from&&st.s<targets[0].s;
                 const base=SofiaLive.conservativeEta(targets[0].s-from,b,r.stops.filter(between).length);
@@ -8849,11 +8849,13 @@ const Drivers = (() => {
         const targets=b.r.stops.filter(st=>key(st)===key(stop));
         if(!targets.length)continue;
         const target=targets[0],remaining=target.s-b.s;
-        if(targets.length===1)nextStop=onward(b.r,target);
+        const ordered=targets.length===1&&(typeof SofiaLive==='undefined'||!SofiaLive.orderedPlatforms||
+          SofiaLive.orderedPlatforms(b.r));
+        if(ordered)nextStop=onward(b.r,target);
         const here=b.wait>0&&b.r.stops[b.stop]===target;
         if(remaining<=1e-6&&!here)continue;
         if(here)seconds=0;
-        else if(targets.length===1&&Number.isFinite(b.v)&&b.v>0&&(!b.waitReason||b.waitReason==='dwell')){
+        else if(ordered&&Number.isFinite(b.v)&&b.v>0&&Number.isFinite(b.wait)&&b.wait>=0&&(!b.waitReason||b.waitReason==='dwell')){
           const between=st=>st.s>b.s&&st.s<target.s;
           const signals=busJunctionEvents(b.r).filter(e=>e.sig&&between(e)).length;
           const stops=b.r.stops.filter(between).length;
@@ -8863,12 +8865,13 @@ const Drivers = (() => {
       }
       const old=rows.get(String(b.num));
       if(!old||seconds!==null&&(old.seconds===null||seconds<old.seconds))
-        rows.set(String(b.num),{num:b.num,seconds,upperSeconds,live,stale,stopped:live&&!!b.stopped,observedAt:b.observedAt,nextStop,terminal,
+        rows.set(String(b.num),{num:b.num,seconds,upperSeconds,live,stale,stopped:live&&!!b.stopped,noProgress:live&&!!b.noProgress,observedAt:b.observedAt,nextStop,terminal,
           waitReason:!live&&!stale&&seconds===null?b.waitReason:null,
           reportedStop:live&&typeof SofiaLive!=='undefined'?SofiaLive.reportedStop?.(b):null});
     }
     const eta=[...rows.values()].sort((a,b)=>(a.seconds??Infinity)-(b.seconds??Infinity)).slice(0,4);
-    return {stop,eta};
+    return {stop,eta:typeof SofiaLive!=='undefined'&&SofiaLive.arrivalDetails?
+      eta.map(row=>SofiaLive.arrivalDetails(kind,row)):eta};
   }
   const busPoseCache=new WeakMap();
   // Shift only on straight stretches with room on the mapped road.

@@ -1235,12 +1235,13 @@ const Trams = (() => {
           if(car.d>=.16||car.dot<=.8)continue;
         }
         if(!car)continue;
-        if(car.ambiguous)return null;
+        if(car.ambiguous||typeof SofiaLive!=='undefined'&&SofiaLive.orderedPlatforms&&!SofiaLive.orderedPlatforms(path,true))return null;
         const marker=project(path,stop.x,stop.y,true);
         if(marker.ambiguous||marker.d>=2.2)return null;
         // The public stop can group offset directional platforms.
         const platforms=path.stops.filter(s=>s.n===stop.n&&Math.hypot(s.x-stop.x,s.y-stop.y)<.36);
-        if(platforms.length>1)return null;
+        if(platforms.length>1||!platforms.length&&route.stops?.some(st=>st.n===stop.n&&
+           Math.hypot(st.x-stop.x,st.y-stop.y)<.36))return null;
         const here=platforms[0],target=here?.markerS??marker.s;
         const along=(target-car.s)*dir;
         // Simulation berths move away from crossings. Live observations
@@ -1320,7 +1321,7 @@ const Trams = (() => {
         eta.push({num:tr.num,upperSeconds,nextStop:tr.source==='live'&&Number.isFinite(seconds)?approach.nextStop:null,seconds,live:tr.source==='live',
           stale:tr.source==='stale',uncertain:!!tr.transitionBlocked,
           reportedStop:typeof SofiaLive!=='undefined'?SofiaLive.reportedStop?.(tr):null,
-          stopped:!!tr.stopped,observedAt:tr.observedAt});
+          stopped:!!tr.stopped,noProgress:!!tr.noProgress,observedAt:tr.observedAt});
         continue;
       }
       const carS=details.s,direction=details.dir;
@@ -1328,7 +1329,8 @@ const Trams = (() => {
       // The public stop marker can be a nearby platform on the same line.
       const namedStops=knownPath.stops.filter(s=>s.n===best.stop.n);
       const routeStops=namedStops.filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.y)&&Number.isFinite(s.s)&&Math.hypot(s.x-best.stop.x,s.y-best.stop.y)<.36);
-      if(routeStops.length>1||namedStops.some(s=>!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.s))){
+      if(routeStops.length>1||namedStops.some(s=>!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(s.s))||
+         typeof SofiaLive!=='undefined'&&SofiaLive.orderedPlatforms&&!SofiaLive.orderedPlatforms(knownPath)){
         eta.push({num:tr.num,seconds:null,live:false,stale:false});continue;
       }
       let stopS=atSelected?carS:routeStops[0]?.s;
@@ -1388,7 +1390,9 @@ const Trams = (() => {
       }
     }
     eta.sort((a, b) => (Number.isFinite(a.seconds)?a.seconds:Infinity) - (Number.isFinite(b.seconds)?b.seconds:Infinity));
-    return { stop: best.stop, eta: eta.slice(0, 4) };
+    const nearby=eta.slice(0,4);
+    return {stop:best.stop,eta:typeof SofiaLive!=='undefined'&&SofiaLive.arrivalDetails?
+      nearby.map(row=>SofiaLive.arrivalDetails('tram',row)):nearby};
   }
 
   return {
