@@ -10662,3 +10662,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 4 through rides
 - Preserve seating through linked coach departures and tram cab changes. Show the next call across the turn. Skip unusable trips at boarding, and alight at the last usable surface stop when a service finishes. Live journeys still depend on observed stops and feed continuity.
 - tools/test-ride.js and tools/test-ride-returns.js passed in the agent’s focused review including N4, lines 5, 7 and 9 and TM28. Browser review of these changes pending.
+
+### 26 December 2026 · Phase 3 queue diagnosis
+- f839844 traffic, 480 simulated seconds for seeds 0, 1 and 42, calendar on, every 50 ms, dist/retry32/after/. Public transport recorded no translation or yaw flags and no car or bus off-road samples. Car motion flags, contacts and long waits remain. Respectively 10, 8 and 8 buses waited over one minute.
+- Traced a 235.6-second return hold on 183 to the terrain water mask underneath the real road at (67,50). Also affected 5, 84 and 94. Changed clearance to require continuous motor road at each sampled point on those tiles, still rejecting occupied plots. The seven-turn check now uses actual starter terrain, adds a building obstruction and passed. Network replay pending.

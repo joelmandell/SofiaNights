@@ -4728,13 +4728,17 @@ const Drivers = (() => {
     c.parking=null;
     c.turn=c.next?Math.sign(c.e.dx*c.next.dy-c.e.dy*c.next.dx):0;
   }
-  function vehicleParcelClear(g,p,body,excludeTrack=false){
+  function vehicleParcelClear(g,p,body,excludeTrack=false,roadDeck=false){
     const dx=Math.cos(p.ang),dy=Math.sin(p.ang);
     for(const along of [-body.l,0,body.l])for(const across of [-body.w,0,body.w]){
       const x=Math.floor(p.x+dx*along-dy*across),y=Math.floor(p.y+dy*along+dx*across);
       if(x<0||y<0||x>=GRID||y>=GRID)return false;
       const i=g.idx(x,y);
-      if(g.occ[i]||g.blocked[i]||(excludeTrack&&g.track[i]))return false;
+      if(g.occ[i]||(excludeTrack&&g.track[i]))return false;
+      // The terrain mask includes water underneath mapped carriageways.
+      // An existing bus route can use a road deck. A parking bay cannot.
+      if(g.blocked[i]&&!(roadDeck&&g.realRoad?.[i]&&StreetGeometry.carriageway(
+        p.x+dx*along-dy*across,p.y+dy*along+dx*across,.008)))return false;
     }
     return true;
   }
@@ -8088,7 +8092,7 @@ const Drivers = (() => {
       if(!StreetGeometry.carriageway(x,y,.008))return false;
       if(parcels&&world?.occ&&world.blocked&&x>=0&&y>=0&&x<GRID&&y<GRID){
         const index=world.idx(Math.floor(x),Math.floor(y));
-        if(world.occ[index]||world.blocked[index])return false;
+        if(world.occ[index]||world.blocked[index]&&!world.realRoad?.[index])return false;
       }
     }
     return true;
@@ -8121,7 +8125,7 @@ const Drivers = (() => {
       if(q.actor!==b&&turnConflict(arc,q.kind,q.p))return false;
     }
     if(world?.occ&&world.blocked&&arc.movement.strips.some(p=>arc.edge?
-      !seamClear(p,VehicleGeometry.size(b.kind),true):!vehicleParcelClear(world,p,VehicleGeometry.size(b.kind))))return false;
+      !seamClear(p,VehicleGeometry.size(b.kind),true):!vehicleParcelClear(world,p,VehicleGeometry.size(b.kind),false,true)))return false;
     if(arc.edge&&typeof OuterTransit!=='undefined'&&OuterTransit.turnBlocked?.(arc.movement))return false;
     if(R?.nearPeds?.(x,y,1).some(q=>!q.gone&&q.state!=='inside'&&
       arc.movement.strips.some(p=>VehicleGeometry.intersectsDisc(b.kind,q.x,q.y,.14,p.x,p.y,p.ang))))return false;
