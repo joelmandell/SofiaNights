@@ -1779,13 +1779,10 @@ const UI = {
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
     $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
     $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
-    const options=$('#walk-view-options');
-    options.onclick=()=>{
-      const open=options.getAttribute('aria-expanded')!=='true';
-      options.setAttribute('aria-expanded',String(open));
-      $('#walk-view').classList.toggle('expanded',open);
-      this.refreshFirstPerson();
-    };
+    for(const id of ['options','settings']){
+      const toggle=$('#walk-view-'+id);
+      toggle.onclick=()=>this.setWalkOptions(toggle.getAttribute('aria-expanded')!=='true');
+    }
     $('#walk-view-compass').onclick=()=>{SofiaWalk.toggleCompass();this.refreshFirstPerson();};
     $('#walk-view-motion').setAttribute('aria-label',T('walk_motion_label'));
     $('#walk-view-sensitivity').onclick=()=>{
@@ -2209,6 +2206,19 @@ const UI = {
     this._walkMotionInitialized=true;
   },
 
+  // Landscape also folds navigation. Portrait always keeps routes visible.
+  // Share the expanded state so rotating the device preserves open controls.
+  setWalkOptions(open){
+    $('#walk-view').classList.toggle('expanded',open);
+    for(const id of ['options','settings']){
+      const button=$('#walk-view-'+id);
+      button.setAttribute('aria-expanded',String(open));
+      const label=T(open?'walk_less':'walk_options');
+      if(button.textContent!==label)button.textContent=label;
+    }
+    $('#walk-view-settings').setAttribute('aria-label',T(open?'walk_settings_close':'walk_settings_open'));
+  },
+
   enterFirstPerson(){
     if(Sofia3D.firstPerson)return;
     if(this.buildType)this.cancelBuild();
@@ -2218,8 +2228,7 @@ const UI = {
     if(!Sofia3D.enterFirstPerson()){this.toast(T('walk_no_space'),'bad');return;}
     delete $('#walk-view-destination').dataset.revision;
     document.body.classList.add('first-person');
-    $('#walk-view-options').setAttribute('aria-expanded','false');
-    $('#walk-view').classList.remove('expanded');
+    this.setWalkOptions(false);
     $('#walk-view').hidden=false;
     const spawn=SofiaWalk.pose;
     const session=this._walkSession={origin:{x:spawn.x,y:spawn.y}};
@@ -2247,9 +2256,10 @@ const UI = {
     this._walkManualInputs?.clear();
     SofiaWalk.suspend();
     const options=$('#walk-view-options');
-    if(options.getAttribute('aria-expanded')==='true'){
-      options.setAttribute('aria-expanded','false');
-      $('#walk-view').classList.remove('expanded');
+    const settings=$('#walk-view-settings');
+    if(options.getAttribute('aria-expanded')==='true'&&(options.offsetWidth||settings.offsetWidth)){
+      this.setWalkOptions(false);
+      (options.offsetWidth?options:settings).focus({preventScroll:true});
     }else if(SofiaWalk.waiting){
       SofiaWalk.board(SofiaWalk.waiting.id);
     }else if(SofiaWalk.room?.area){
@@ -2292,8 +2302,7 @@ const UI = {
     if(!Sofia3D.firstPerson)return;
     this.refreshWalkDestinations();
     $('#walk-view').setAttribute('aria-label',T('first_person'));
-    const options=$('#walk-view-options');
-    options.textContent=T(options.getAttribute('aria-expanded')==='true'?'walk_less':'walk_options');
+    this.setWalkOptions($('#walk-view').classList.contains('expanded'));
     $('#walk-view-forward').setAttribute('aria-label',T('walk_forward'));
     $('#walk-view-back').setAttribute('aria-label',T('walk_backward'));
     $('#walk-view-compass').setAttribute('aria-label',T('walk_compass'));
@@ -2328,6 +2337,7 @@ const UI = {
     const street=this.walkStreet.name;
     const streetEl=$('#walk-view-street');if(streetEl.textContent!==street)streetEl.textContent=street;streetEl.hidden=!street;
     const el=$('#walk-view-status');if(el.textContent!==status)el.textContent=status;
+    el.classList.toggle('obstructed',!!reason);
     const routeEl=$('#walk-view-route'),nav=room||ride?null:p.navigation;
     $('#walk-guide').disabled=!!(room||ride);
     let spoken=reason||source,token=reason||source;

@@ -590,7 +590,49 @@ body.clean #city-chip, body.clean #build-bar { display: none !important; }
 #walk-view-compass[aria-pressed="true"],#walk-view-motion[aria-pressed="true"]{border-color:#f4c96a}
 #walk-view-exit{margin-left:auto;background:#f4c96a;color:#302416;font-weight:700}
 #walk-view-hint{display:block;opacity:.8;margin-top:8px;font-size:11px;line-height:1.35}
-#walk-view-options{display:none}
+#walk-view-options,#walk-view-settings{display:none}
+/* On phones, keep the street and both navigation rows in reach while
+   the detailed instructions and sensor preferences are folded away. */
+@media (orientation:portrait) and (max-width:600px){
+  body:not(.in-shop) #walk-view:not(.at-home):not([hidden]){
+    display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
+    gap:6px 10px;padding:8px;left:8px;right:8px;bottom:calc(8px + var(--safe-b));
+    background:rgba(24,20,30,.89);font-size:14px;line-height:1.3;
+  }
+  #walk-view-status,#walk-view-street{margin:0!important;overflow-wrap:anywhere}
+  #walk-view-status{grid-column:1;font-size:12px;font-variant-numeric:tabular-nums}
+  #walk-view-street{grid-column:2;grid-row:1;text-align:right;font-weight:700}
+  #walk-view-status.obstructed{grid-column:1/-1;color:#ffe1a3}
+  #walk-view-status.obstructed~#walk-view-street{grid-row:auto;grid-column:1/-1;text-align:left}
+  #walk-view-navigation,.walk-view-controls,#walk-view-hint,#walk-view-route{grid-column:1/-1;margin:0}
+  #walk-view-route{font-size:13px;font-weight:700;overflow-wrap:anywhere;color:#f9d68b;padding:0 3px}
+  #walk-view-navigation{gap:6px}
+  #walk-view-destination{padding:6px 8px;font-size:14px}
+  #walk-view-clear-route{font-size:20px}
+  body:not(.in-shop) #walk-view:not(.at-home) .walk-view-controls{
+    display:grid;grid-template-columns:repeat(3,minmax(44px,1fr)) minmax(64px,1.4fr) minmax(52px,1fr);
+    gap:6px;
+  }
+  body:not(.in-shop) #walk-view:not(.at-home) #walk-view-settings{display:block}
+  .walk-view-controls button{min-height:46px;padding:6px;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+  #walk-view-back,#walk-view-forward{font-size:24px;line-height:1;color:#fff4d8;background:#3c3246}
+  #walk-view-compass{font-size:18px}
+  #walk-view-settings[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
+  #walk-view-settings,#walk-view-exit{padding-inline:3px}
+  #walk-view:not(.expanded) :is(#walk-view-sensitivity,#walk-view-motion,#walk-view-steps,#walk-view-hint){display:none}
+  body:not(.in-shop) #walk-view:not(.at-home) #walk-view-exit{grid-row:1;grid-column:5;width:100%}
+  body:not(.in-shop) #walk-view.move-right:not(.at-home) .walk-view-controls{
+    grid-template-columns:minmax(52px,1fr) minmax(64px,1.4fr) repeat(3,minmax(44px,1fr))
+  }
+  body:not(.in-shop) #walk-view.move-right:not(.at-home) #walk-view-exit{grid-column:1}
+  #walk-view.move-right #walk-view-settings{grid-row:1;grid-column:2}
+  #walk-view.move-right #walk-view-compass{grid-row:1;grid-column:3}
+  #walk-view-sensitivity{grid-column:1/4;grid-row:2}
+  #walk-view-steps{grid-column:4/6;grid-row:2}
+  #walk-view-motion{grid-column:1/-1;grid-row:3}
+  #walk-view-hint{padding:0 2px;font-size:12px}
+  #walk-view :focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+}
 @media (orientation:landscape) and (max-height:540px){
   #walk-view{
     left:calc(8px + env(safe-area-inset-left,0px));right:calc(8px + env(safe-area-inset-right,0px));

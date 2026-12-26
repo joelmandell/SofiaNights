@@ -10654,3 +10654,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 5 wet streets at night
 - Four local light pools now reach nearby actors, footways, road markings and shop entrances. Added local contact shadows, improved globe lamps and allocated more of the existing atlas to shop lettering.
 - Inspected dist/retry32/night-review/door-final.png showing ВЕСТНИЦИ in rain, warm ground light and a visible approach. Agent checked low quality too. The final small adjustment to paint reflection and test-night-illumination.js await the combined pass. No device performance claim.
+
+### 26 December 2026 · Phase 4 walking controls
+- Secondary walking preferences now open in Options. Navigation and primary movement remain visible. At 390×844 the active route panel shrank from about 340 px to 159 px.
+- Agent checked EN/BG at 390×844, BG at 320×568 and 568×320, right-hand mode, 44 px controls, and route continuity when using Options/Back. See dist/portrait-hud/. Combined regressions deferred by request.
