@@ -8,7 +8,7 @@ const OuterStreets=(()=>{
   // Search a local lattice across the board seam. Yield after each expansion
   // so a distant neighbourhood cannot monopolise a walking frame. Only dry
   // land can be a waypoint. Traverse road/rail strips as a single edge.
-  function* walkingPath(from,target,clear,hazard){
+  function* walkingPath(from,target,clear,hazard,edgeAllowed=null){
     const step=.5,open=[],best=new Map(),closed=new Set(),samples=new Map();
     const key=(x,y)=>Math.round(x/step)*8192+Math.round(y/step);
     const rank=(a,b)=>a.f-b.f||a.h-b.h||a.id-b.id;
@@ -46,6 +46,7 @@ const OuterStreets=(()=>{
     }
     // Shared midpoints are identical in either traversal direction.
     function segment(a,b){
+      if(edgeAllowed&&!edgeAllowed(a,b))return null;
       const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.ceil(d/.09);
       let road=false;
       for(let j=1;j<=n;j++){

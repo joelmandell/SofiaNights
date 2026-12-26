@@ -10557,3 +10557,11 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 - The 447.5 s seed 1 Лавеле / Stamboliyski contact exposed a lost crossing at OSM node 3232012717. Added a reproducible extraction mode to tools/make-roads.py, using --interior-crossings with Geofabrik Bulgaria 2026-12-09T21:20:55Z (SHA-256 7ae54385a9bba930b0fa068d245f326388edcef9f1410b5e57a9e401687f3dea).
 - 29 same-grade, near-perpendicular shared nodes inside long simplified chords, including the previous Shishman special case. Approach margins account for road width and skew. The car, coach and pedestrian reservation index shares the nodes without adding turns. Short approaches and ambiguous matches still need separate review.
 - Added generator and crossing fixtures for combined validation. No broad replay result yet.
+
+### 26 December 2026 · Phase 3 clearance follow-up
+- Sampled trailer and compact sweeps through Gurko, Dondukov, Vitosha, Rakovski and Levski approaches from the prior 20 Hz replay. Adjusted queue setbacks and replaced a collapsed inner lane miter with a through blend. Broad replay pending.
+
+### 26 December 2026 · Phase 4 exploration and Phase 5 atmosphere
+- Added bilingual street guide, direct building directions, nearby platform details, return point, optional crossing avoidance, right-side controls, screen-reader cues and opt-in standard gamepad controls. The inspector now includes home and school/work ties.
+- Cyclic sky, wet street lamp reflections, bounded mist, powder snow detail, world-anchored rain and more selective material response. Offline Chromium 390×844, SwiftShader, dist/retry32/look: entered on foot, guide to kiosk, route cue, snow and night rain captured and inspected. Fixed help text under the close button afterwards. Gamepad, control recheck and broader tests pending.
+- Reviewed seven desktop captures from 93ffb32 in dist/retry32/review.jpg. All four ZIP hashes and decompression checks passed. Intel Mac shows only the fallback overview.

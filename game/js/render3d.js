@@ -178,7 +178,16 @@ const Sofia3D = (() => {
       falloff *= falloff;
       float heightFalloff = 1.0 / (1.0 + max(worldPos.y, 0.0) * .42);
       float surface = .26 + .74 * max(normal.y, 0.0);
-      return vec3(1.0, .70, .42) * (lamp.w * falloff * heightFalloff * surface);
+      // The pole's warm reflection elongates towards the eye on wet paving.
+      // The light pool is diffuse on walls, grass, and the low quality tier.
+      float glint=0.;
+      if (uBump>.5 && uWet>.01 && d<lamp.z && normal.y>.98 &&
+          (abs(worldPos.y-.030)<.002 || abs(worldPos.y-.014)<.001)) {
+        vec3 lampRay=normalize(vec3(lamp.x-worldPos.x,.85,lamp.y-worldPos.z));
+        float facing=max(0.,dot(reflect(-lampRay,normal),normalize(uEye-worldPos)));
+        glint=uWet*(.68*pow(facing,14.)+2.25*pow(facing,96.));
+      }
+      return vec3(1.0, .70, .42) * (lamp.w * falloff * heightFalloff * (surface+glint));
     }
     /* LOCAL_NIGHT_LAMPS_FUNCTION_END */
     float lit(vec3 p, float slope) {
@@ -208,9 +217,11 @@ const Sofia3D = (() => {
        axis. Nothing here branches on a varying, so the sampler keeps the
        derivatives it needs to pick a mip. */
     void frame(vec3 n, vec3 pos, out vec3 t, out vec3 b, out vec2 uv) {
-      float up = clamp(n.y, 0.0, 1.0);
-      if (up > 0.42) {
-        t = vec3(1.0, 0.0, 0.0); b = vec3(0.0, 0.0, 1.0);
+      if (abs(n.y) > 0.42) {
+        // A horizontal soffit has no azimuth. Project east into its plane
+        // instead of normalizing a zero cross product on its underside.
+        t = normalize(vec3(1.,0.,0.)-n*n.x);
+        b = cross(t,n);
         uv = pos.xz * 2.0;
       } else {
         t = normalize(cross(vec3(0.0, 1.0, 0.0), n)); b = cross(n, t);
@@ -416,10 +427,19 @@ const Sofia3D = (() => {
          stop. uSnow follows the board's own snow depth, so the two views agree
          about how much has fallen. */
       float flat2 = up * up;
-      if (uWet > 0.002) {
-        c *= 1.0 - 0.26 * uWet * flat2;
-        c += vec3(.62, .72, .86) * spec * uWet * 2.2;
-        c += uFogCol * flat2 * uWet * .05;
+      if (uWet > 0.002 && vFlat < .5 && em < .01) {
+        bool roadPaint=uActor>.5 && abs(emission+.72)<.01;
+        bool glass=pane || (uActor>.5 && vPane<-.99);
+        bool hard=ploughed || roadPaint || glass ||
+                  (uActor<.5 && (abs(vPos.y-.030)<.002 || abs(vPos.y-.014)<.001));
+        // Cloth, foliage and masonry absorb rain. Only smooth surfaces
+        // acquire a distinct reflected lobe. Keep signs and lamps legible.
+        float absorb=glass ? 0. : (roadPaint ? .06 : (uActor>.5 ? .055 : .24));
+        c *= 1.0-absorb*uWet*(.24+.76*flat2);
+        if(hard){
+          c += uSunCol * spec * sh * uWet * 1.72;
+          c += uFogCol * flat2 * uWet * .05;
+        }
         // Fresnel sky sheen concentrates in shallow depressions on wet asphalt.
         if (uActor < .5 && vFlat < .5 && up>.98 && abs(vPos.y-.030)<.002 && uBump>.5) {
           float pool = smoothstep(.54,.71,texture2D(uStone,vPos.xz*.41).a);
@@ -475,6 +495,16 @@ const Sofia3D = (() => {
         float facing=max(0.,dot(nn,uSun));
         vec3 snowC=mix(vec3(.785,.825,.875),vec3(.21,.26,.38),uNight);
         snowC*=.57+.20*sh+.23*sh*facing+.26*drift+.14*grain;
+        if(uBump>.5 && rangeToEye<6. && cover>.01){
+          // Powder breaks into fine ridges around paving and compressed
+          // tracks. Retain the cool diffuse colour in shadow and make
+          // only a few sun-facing grains sparkle as the eye moves.
+          float crystals=texture2D(uStone,uv*5.7).a;
+          float detail=1.-smoothstep(1.1,6.,rangeToEye);
+          float sparkle=smoothstep(.78,.93,crystals)*pow(max(0.,dot(H,n)),8.);
+          snowC+=detail*(.19*(crystals-.625)*vec3(.84,.9,1.)
+                 +.42*sparkle*sh*uSunCol*(1.-slush));
+        }
         snowC+=vec3(.04,.023,.004)*slush;
         snowC+=uNight*min(vec3(.21),.55*c);
         c=mix(c,snowC,cover);
@@ -515,12 +545,16 @@ const Sofia3D = (() => {
         c+=skin*vec3(.106,.044,.024)*(wrap+.18)*(1.-uNight*.85);
         c+=vec3(.095,.106,.12)*rim*(1.-skin*.57);
       }
-      float fog = clamp((rangeToEye - 46.0) / 130.0, 0.0, 1.0) * uFogK * (1.0 - vFlat);
-      // Aerial perspective builds gradually beyond the street frontage.
-      fog += (1.0-fog)*.19*smoothstep(7.0,41.0,rangeToEye)*(1.0-smoothstep(1.0,5.0,uEye.y))*(1.0-vFlat);
-      // Near whiteout fades with the snowfall, even while the ground stays white.
-      float flurry=uSnowfall;
-      fog+=(1.-fog)*flurry*.72*smoothstep(2.4,26.,rangeToEye)*(1.-smoothstep(1.0,5.0,uEye.y));
+      float fog=clamp((rangeToEye-46.)*uFogK/130.,0.,1.);
+      // Keep the crossing in front of the player clear. The denser part
+      // of the mist settles below the roofline without tinting flat UI.
+      float street=(1.-smoothstep(1.,5.,uEye.y))*(1.-vFlat);
+      float mist=clamp((uFogK-1.-1.1*uSnowfall)/2.2,0.,1.);
+      float layer=1.-.56*smoothstep(.4,3.8,vPos.y);
+      fog+=(1.-fog)*street*(.19*smoothstep(7.,41.,rangeToEye)+
+            .72*mist*layer*smoothstep(2.8,23.,rangeToEye));
+      fog+=(1.-fog)*street*uSnowfall*.72*smoothstep(2.4,26.,rangeToEye);
+      fog=clamp(fog*(1.-vFlat),0.,1.);
       gl_FragColor = vec4(mix(c, uFogCol, fog), uActor > 0.5 ? uAlpha : 1.0);
     }`;
 
@@ -673,6 +707,7 @@ const Sofia3D = (() => {
     uniform vec3 uTop; uniform vec3 uLow; uniform vec3 uSunDir; uniform vec3 uSunCol;
     uniform vec3 uFwd; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uTan;
     uniform float uNight; uniform float uTime; uniform float uCloud; uniform vec2 uCloudDrift; uniform float uFlash; uniform float uStars;
+    uniform float uMist;
     varying vec2 vUV;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p) {
@@ -703,7 +738,7 @@ const Sofia3D = (() => {
         if (r > .972) {
           vec2 f = fract(g) - .5;
           float tw = .55 + .45 * sin(uTime * 1.6 + r * 61.0);
-          c += vec3(.88, .92, 1.0) * smoothstep(.17, .0, length(f)) * uNight * tw * 1.7 * uStars;
+          c += vec3(.88, .92, 1.0) * (1.-smoothstep(.0,.17,length(f))) * uNight * tw * 1.7 * uStars;
         }
       }
       /* the moon, opposite the sun, with the same soft halo */
@@ -749,6 +784,8 @@ const Sofia3D = (() => {
         float foot = 1.0-smoothstep(.015,.095,dir.y);
         c = mix(c,mix(vec3(.28,.39,.51),uLow,.38+.39*foot)*(1.0-.77*uNight),bank*south*.8);
       }
+      // Fade the distant ridgeline and the lower cloud deck into street fog.
+      c=mix(c,uLow,uMist*(1.-.68*smoothstep(.035,.65,dir.y)));
       c += vec3(uFlash);
       gl_FragColor = vec4(c, 1.0);
     }`;
@@ -1138,6 +1175,7 @@ const Sofia3D = (() => {
       pedestrianAt:(a,b,r)=>pedestrianCameraBlocked(renderer,a,b,r),
       walkRouteRevision:()=>`${game.roadRevision}:${game.citizenRevision||0}:${!!outerNetwork}`,
       walkRoute(from,target){
+        const avoid=target.avoidCrossings===true;
         const hazard=(x,y)=>(nearBoard(x,y)&&(renderer.onCarriageway(x,y)||renderer.onTrack(x,y)))||
           !!outerNetwork&&outerNetwork.onRoad(x,y,WorldScale.walkingRadius);
         let anchors=[],reach=4;
@@ -1175,6 +1213,14 @@ const Sofia3D = (() => {
           }
         }
         for(const anchor of anchors){
+          if(avoid){
+            // Use the time-sliced lattice even in the centre. Reject a swept
+            // edge before it enters the search, not just its end points.
+            const allowed=(a,b)=>!(nearBoard(a.x,a.y)||nearBoard(b.x,b.y))||
+              !renderer.walkCrossingIntersects(a.x,a.y,b.x,b.y,WorldScale.walkingRadius);
+            const clear=(x,y)=>routeClear(x,y)&&!hazard(x,y);
+            return {search:OuterStreets.walkingPath(from,anchor,clear,()=>false,allowed),anchor};
+          }
           if(outerNetwork&&(!OuterStreets.central(from.x,from.y)||!OuterStreets.central(anchor.x,anchor.y)))
             return {search:OuterStreets.walkingPath(from,anchor,routeClear,hazard),anchor};
           const path=renderer.pedRoute(from,anchor.x,anchor.y,routeClear);
@@ -1182,9 +1228,14 @@ const Sofia3D = (() => {
         }
         return null;
       },
-      walkRouteClear(a,b){
-        const distance=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(1,Math.ceil(distance/.12));
-        for(let i=1;i<=steps;i++){const t=i/steps;if(!routeClear(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;}
+      walkRouteClear(a,b,avoid=false){
+        if(avoid&&(nearBoard(a.x,a.y)||nearBoard(b.x,b.y))&&
+           renderer.walkCrossingIntersects(a.x,a.y,b.x,b.y,WorldScale.walkingRadius))return false;
+        const distance=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(1,Math.ceil(distance/(avoid?.09:.12)));
+        for(let i=1;i<=steps;i++){
+          const t=i/steps,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+          if(!routeClear(x,y)||avoid&&outerNetwork?.onRoad(x,y,WorldScale.walkingRadius))return false;
+        }
         return true;
       },
       walkCrossingIntersects:(a,b,c,d,r)=>(nearBoard(a,b)&&renderer.walkCrossingIntersects(a,b,c,d,r))||
@@ -6596,26 +6647,40 @@ const Sofia3D = (() => {
     if(loc.actor)gl.uniform1f(loc.actor,0);
   }
 
-  /* the sun goes round with the game clock */
+  // Stylized game calendar. Seasons span 1,200 seconds each. Keep dawn
+  // and dusk aligned with Game.nightFactor and vary noon height continuously.
   function sky() {
     const d = game && game.dayTime ? game.dayTime() : .45;
-    const a = (d - .5) * Math.PI * 1.6;
-    const up = Math.max(.34, .58 + Math.cos(a) * .22);
-    sun.dir = [-Math.sin(a) * .85, up, .5];
-    const l = Math.hypot(sun.dir[0], sun.dir[1], sun.dir[2]);
-    sun.dir = sun.dir.map(v => v / l);
+    const a = (d - .5) * Math.PI * 2;
+    const summer=Math.cos(((game?.t||0)/1200-1.5)*Math.PI*.5);
+    const east=-Math.sin(a),high=Math.cos(a);
+    const altitude=high*(.82+.19*summer);
+    const south=.08+(.54-.10*summer)*high;
+    const unit=(x,y,z)=>{const len=Math.hypot(x,y,z);return [x/len,y/len,z/len];};
+    const celestial=unit(east,altitude,south);
     const night = game && game.nightFactor ? game.nightFactor() : 0;
+    // The sky disc actually sets. Keep the shadow camera above the ground
+    // while the low sunlight gives way to the moon on the opposite side.
+    const up=Math.max(.34,Math.abs(altitude));
+    sun.dir=unit(east*(1-2*night),up,.22+Math.abs(south)*.72);
     sun.night = night;
-    const warm = Math.max(0, 1 - up * 1.6);
+    const warm = Math.max(0,1-Math.abs(high)*2);
     const dayCol = mix([1, .93, .78], [1, .99, .95], Math.min(1, up * 1.3));
     sun.col = mix(mix(dayCol, [1, .72, .45], warm * .8), [.34, .42, .62], night).map(v => v * .86 * (1 - night * .55));
     const skyTop = mix(mix([.36, .55, .82], [.5, .62, .82], warm * .5), [.05, .08, .16], night);
     const skyLow = mix(mix([.72, .82, .9], [.96, .78, .6], warm * .7), [.12, .16, .28], night);
-    const snow=clamp(game?.environment?.atmosphere?.snowfall||0,0,1);
+    const atmosphere=game?.environment?.atmosphere;
+    const snow=clamp(atmosphere?.snowfall||0,0,1);
+    const rain=clamp(atmosphere?.rain||0,0,1);
+    const storm=clamp(atmosphere?.storm||0,0,1);
+    const fog=clamp(atmosphere?.fog||0,0,1);
+    const haze=clamp(fog+.46*rain+.65*storm+.70*snow,0,1);
+    const overcast=clamp(snow+.76*rain+storm+.86*fog,0,1);
     const cloudTop=mix([.39,.46,.54],[.08,.105,.17],night);
     const cloudLow=mix([.65,.71,.77],[.17,.20,.29],night);
-    sun.col=sun.col.map(v=>v*(1-.38*snow));
-    return { top: mix(skyTop,cloudTop,snow), low: mix(skyLow,cloudLow,snow), night };
+    sun.col=sun.col.map(v=>v*(1-.38*overcast-.12*storm));
+    return {top:mix(skyTop,cloudTop,overcast),low:mix(skyLow,cloudLow,overcast),
+            celestial,night,haze,disc:(1-night)*(1-.91*overcast)};
   }
 
   /* how much cloud the sky pass paints for each kind of weather */
@@ -6805,16 +6870,36 @@ const Sofia3D = (() => {
   const rainRibbonData=new Float32Array(RAIN_RIBBON_LIMIT*18);
   const rainRibbonSeeds=new Float32Array(RAIN_RIBBON_LIMIT*3);
   for(let i=0;i<RAIN_RIBBON_LIMIT;i++){
-    const a=i*2.399963,rr=Math.sqrt((i+.5)/RAIN_RIBBON_LIMIT)*10,j=i*3;
-    rainRibbonSeeds[j]=Math.cos(a)*rr;rainRibbonSeeds[j+1]=Math.sin(a)*rr;rainRibbonSeeds[j+2]=i*1.713;
+    // Low discrepancy order keeps the entire volume occupied in light rain.
+    const j=i*3;
+    rainRibbonSeeds[j]=((i+.5)*.754877666)%1;
+    rainRibbonSeeds[j+1]=((i+.5)*.569840296)%1;
+    rainRibbonSeeds[j+2]=i*1.713;
+  }
+  function wrappedRainAxis(seed,origin,radius){
+    const span=2*radius;
+    return seed+span*Math.floor((origin+radius-seed)/span);
   }
   function ensureRainRibbons(){
     if(rainRibbonProg&&rainRibbonBuf)return true;
     if(rainRibbonFailed)return false;
     let pr=null,buf=null;
     try{
-      pr=shaderProgram('attribute vec3 p; uniform mat4 m; void main(){gl_Position=m*vec4(p,1.0);}',
-        'precision mediump float; uniform vec4 c; void main(){gl_FragColor=c;}');
+      pr=shaderProgram(`
+        attribute vec3 p;
+        uniform mat4 m;
+        varying mediump float fade;
+        void main(){
+          gl_Position=m*vec4(p,1.);
+          fade=smoothstep(.04,.18,p.y)*(1.-smoothstep(5.5,6.2,p.y));
+          // The orthographic projection has w=1. In perspective fade out
+          // the closest streaks before their width covers a window or face.
+          fade*=smoothstep(.12,.75,gl_Position.w);
+        }`,`
+        precision mediump float;
+        uniform vec4 c;
+        varying mediump float fade;
+        void main(){gl_FragColor=vec4(c.rgb,c.a*fade);}`);
       buf=gl.createBuffer();if(!buf)throw Error('rain ribbon buffer allocation failed');
       const pos=gl.getAttribLocation(pr,'p'),mvp=gl.getUniformLocation(pr,'m'),color=gl.getUniformLocation(pr,'c');
       if(pos<0||mvp===null||color===null)throw Error('rain ribbon shader interface unavailable');
@@ -6832,21 +6917,31 @@ const Sofia3D = (() => {
     const n=Math.min(RAIN_RIBBON_LIMIT,Math.round(620*rain+800*storm));
     if(!n)return;
     rainRibbonLastCount=n;
-    const origin=firstPerson()?SofiaWalk.pose:{x:cam.tx,y:cam.tz};
+    const walking=firstPerson();
+    const origin=walking?SofiaWalk.pose:{x:cam.tx,y:cam.tz};
     const eye=camEye(),vx=cam.tx-eye[0],vz=cam.tz-eye[2],vl=Math.hypot(vx,vz)||1;
     const rightX=-vz/vl,rightZ=vx/vl;
-    const time=game.vt||0,height=6.2,fall=7.4;
+    const reduced=typeof SofiaWalk!=='undefined'&&SofiaWalk.pose.reducedMotion;
+    const time=game.vt||0,height=6.2,fall=reduced ? 4.6 : 7.4;
     const windMps=Number.isFinite(game?.environment?.windMps)?Math.max(0,game.environment.windMps):2;
     const strength=.058*Math.min(2,windMps/8);
     const windX=-(game.environment?.windEast??.951)*strength;
-    const windZ=-(game.environment?.windSouth??-.309)*strength,halfWidth=.008;
+    const windZ=-(game.environment?.windSouth??-.309)*strength;
     for(let i=0;i<n;i++){
       const j=i*18,seed=i*3;
-      const x=origin.x+rainRibbonSeeds[seed],z=origin.y+rainRibbonSeeds[seed+1];
-      const y=height-((time*fall+rainRibbonSeeds[seed+2])%height),bottom=Math.max(.035,y-.19);
+      // Recycle individual streaks at the perimeter instead of dragging
+      // the entire storm with the camera. Narrower nearby drops give a
+      // second layer of parallax without growing the fixed vertex buffer.
+      const close=walking&&i%4===0,radius=close?3.5:10;
+      const scale=(reduced ? .65 : 1)*(.64+.36*rainRibbonSeeds[seed]);
+      const y=height-((time*fall*(.87+.23*rainRibbonSeeds[seed+1])+rainRibbonSeeds[seed+2])%height);
+      const bottom=Math.max(.035,y-.19*scale);
       const travel=(height-y)/.19;
-      const topX=x-travel*windX,topZ=z-travel*windZ;
-      const botX=topX-windX,botZ=topZ-windZ;
+      const topX=wrappedRainAxis(rainRibbonSeeds[seed]*2*radius-travel*windX,origin.x,radius);
+      const topZ=wrappedRainAxis(rainRibbonSeeds[seed+1]*2*radius-travel*windZ,origin.y,radius);
+      const boundary=Math.max(Math.abs(topX-origin.x),Math.abs(topZ-origin.y))/radius;
+      const halfWidth=(close ? .0034 : .008)*scale*clamp((1-boundary)*6,0,1);
+      const botX=topX-windX*scale,botZ=topZ-windZ*scale;
       const lx=topX-rightX*halfWidth,lz=topZ-rightZ*halfWidth;
       const rx=topX+rightX*halfWidth,rz=topZ+rightZ*halfWidth;
       const blx=botX-rightX*halfWidth,blz=botZ-rightZ*halfWidth;
@@ -7136,7 +7231,7 @@ const Sofia3D = (() => {
         sunDir: gl.getUniformLocation(skyProg, 'uSunDir'), sunCol: gl.getUniformLocation(skyProg, 'uSunCol'),
         fwd: gl.getUniformLocation(skyProg, 'uFwd'), right: gl.getUniformLocation(skyProg, 'uRight'),
         up: gl.getUniformLocation(skyProg, 'uUp'), tan: gl.getUniformLocation(skyProg, 'uTan'),
-        drift: gl.getUniformLocation(skyProg,'uCloudDrift'),
+        drift: gl.getUniformLocation(skyProg,'uCloudDrift'),mist:gl.getUniformLocation(skyProg,'uMist'),
         night: gl.getUniformLocation(skyProg, 'uNight'), time: gl.getUniformLocation(skyProg, 'uTime'),
         stars: gl.getUniformLocation(skyProg, 'uStars'), cloud: gl.getUniformLocation(skyProg, 'uCloud'), flash: gl.getUniformLocation(skyProg, 'uFlash'),
         pos: gl.getAttribLocation(skyProg, 'aPos')
@@ -7216,8 +7311,9 @@ const Sofia3D = (() => {
     gl.disable(gl.DEPTH_TEST);
     gl.uniform3f(skyLoc.top, sk.top[0], sk.top[1], sk.top[2]);
     gl.uniform3f(skyLoc.low, sk.low[0], sk.low[1], sk.low[2]);
-    gl.uniform3f(skyLoc.sunDir, sun.dir[0], sun.dir[1], sun.dir[2]);
-    gl.uniform3f(skyLoc.sunCol, sun.col[0] * 1.4, sun.col[1] * 1.4, sun.col[2] * 1.4);
+    gl.uniform3f(skyLoc.sunDir, sk.celestial[0], sk.celestial[1], sk.celestial[2]);
+    gl.uniform3f(skyLoc.sunCol, sun.col[0]*1.4*sk.disc,sun.col[1]*1.4*sk.disc,sun.col[2]*1.4*sk.disc);
+    gl.uniform1f(skyLoc.mist,sk.haze);
     gl.uniform3f(skyLoc.fwd, fwd[0], fwd[1], fwd[2]);
     gl.uniform3f(skyLoc.right, rx, ry, rz);
     gl.uniform3f(skyLoc.up, ux, uy, uz);
@@ -7460,7 +7556,7 @@ const Sofia3D = (() => {
     /* the sky: a shader that paints the gradient, the sun, the clouds and the
        stars from the same clock the city is lit by */
     const tsec = performance.now() * .001;
-    if (skyProg) drawSky(sk, eye, lift, cloudCover(kind), tsec);
+    if (skyProg) drawSky(sk, eye, lift, cloudCover(kind), game.vt||0);
 
     /* the city, then the people in it */
     gl.enable(gl.DEPTH_TEST);
@@ -7484,9 +7580,7 @@ const Sofia3D = (() => {
     const snowfall=Number.isFinite(atmosphere.snowfall)?atmosphere.snowfall:(kind==='snow'?1:0);
     const rain=Number.isFinite(atmosphere.rain)?atmosphere.rain:(kind==='rain'?1:0);
     const storm=Number.isFinite(atmosphere.storm)?atmosphere.storm:(kind==='storm'?1:0);
-    const fogWeight=Math.max(fog,snowfall*.5,rain*.32,storm*.42);
-    const fogTintTarget=snowfall>=Math.max(rain,storm)?mix([.72,.78,.85],[.17,.2,.29],sk.night):(rain+storm>0)?[.62,.66,.72]:[.72,.76,.82];
-    const fogTint=mix(sk.low,fogTintTarget,fogWeight);
+    const fogTint=sk.low;
     gl.uniform3f(l.fogCol,fogTint[0]+lift*.3,fogTint[1]+lift*.3,fogTint[2]+lift*.3);
     gl.uniform1f(l.fogK,1+2.2*fog+1.1*snowfall+.7*Math.max(rain,storm));
     const snowAmt = clamp((game && game.environment && game.environment.snow) || 0,0,1);

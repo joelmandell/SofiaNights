@@ -32,7 +32,11 @@ const WalkCamera = (() => {
   function create(){
     let world=null,steer=0,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,blockedReason='',crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,sensorCutoff=-Infinity,reducedMotion=false,sensitivity=1;
-    let worldRevision=null,recoveryFailed=false;
+    let worldRevision=null,recoveryFailed=false,controller=null,sideSpeed=0;
+    function resetController(){
+      sideSpeed=0;
+      controller?.reset();
+    }
     let footfalls=0,strideProgress=0;
     function travelFoot(distance,manual){
       // Held controls cover exaggerated city distances. Preserve a human
@@ -42,7 +46,7 @@ const WalkCamera = (() => {
       if(strideProgress>=1-1e-8){footfalls++;strideProgress=Math.max(0,strideProgress-1);}
       phase=strideProgress*Math.PI*2;
     }
-    let routeTail=null,upcomingTurn=null;
+    let routeTail=null,upcomingTurn=null,avoidCrossings=false;
     let search=null,destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
     // Interior coordinates stay local. Traffic, map navigation and recovery
     // retain the actual pavement position outside the selected entrance.
@@ -68,6 +72,7 @@ const WalkCamera = (() => {
       }
       ride={...car,base:car.bearing,age:0,stationAge:0,requested:false,skip:car.stop,
         visits:0,opening:1,warned:false,previousStop:car.stop};
+      resetController();
       strideProgress=phase=0;rideEnd='';move=pending=speed=bob=0;blocked=false;blockedReason='';
       heading=target=wrap(car.bearing-.37);pitch=.055;
       if(raw!==null)offset=wrap(target-raw);
@@ -79,7 +84,7 @@ const WalkCamera = (() => {
          (ride.outer&&world.ridePathClear&&!world.ridePathClear(ride,car))){
         // A retired trip or obstructed track cannot supply a safe next
         // pose. Recover from the last accepted position only.
-        x=ride.x;y=ride.y;ride=null;rideEnd=car?'blocked':'ended';
+        x=ride.x;y=ride.y;ride=null;rideEnd=car?'blocked':'ended';resetController();
         const q=recoveryPoint();
         if(!q)recoveryFailed=true;
         else{x=q.x;y=q.y;updateWalkRoute();}
@@ -105,13 +110,14 @@ const WalkCamera = (() => {
       const q=world.exitPoint(ride,(a,b)=>terrainPass(a,b)&&pass(a,b));
       if(!q){if(!ride.warned)rideEnd='unsafe';ride.warned=true;return;}
       x=q.x;y=q.y;ride=null;rideEnd='arrived';worldRevision=world.walkRouteRevision?.()??null;
-      move=pending=speed=bob=0;pitch=.05;
+      resetController();move=pending=speed=bob=0;pitch=.05;
       updateWalkRoute();
     }
 
     function leaveRoom(){
       if(!room)return false;
       const saved=room;
+      resetController();
       room=null;heading=target=saved.heading;pitch=saved.pitch;offset=saved.offset;
       move=pending=speed=bob=0;blocked=false;blockedReason='';
       const safe=recoveryPoint();
@@ -123,6 +129,7 @@ const WalkCamera = (() => {
       if(!active||ride||room||crossing||!terrainPass(x,y)||!pass(x,y))return false;
       const e=world.entranceAt?.(x,y);
       if(!e)return false;
+      resetController();
       room={entry:e,venue:typeof Venues!=='undefined'&&Venues.has(e.style),heading,pitch,offset,x:0,y:.75,age:0};
       move=pending=speed=bob=0;blocked=false;blockedReason='';
       return true;
@@ -184,7 +191,7 @@ const WalkCamera = (() => {
       if(revision===worldRevision)return;
       worldRevision=revision;
       if(terrainPass(x,y))return;
-      move=pending=speed=0;blocked=true;
+      resetController();move=pending=speed=0;blocked=true;
       const safe=recoveryPoint();
       if(!safe){clearCrossing();recoveryFailed=true;return;}
       if(safe.x!==x||safe.y!==y)clearCrossing();
@@ -194,7 +201,7 @@ const WalkCamera = (() => {
       if(crossingActor&&world?.releaseWalkCrossing)world.releaseWalkCrossing(crossingActor);
       crossing=null;crossingActor=null;
     }
-    function crossingStep(dx,dy,distance,backward){
+    function crossingStep(dx,dy,distance,forward,side){
       if(!world?.walkCrossingIntersects)return null;
       if(crossing){
         // Looking can change independently, but translation stays on the
@@ -203,7 +210,7 @@ const WalkCamera = (() => {
         const dot=dx*crossing.dx+dy*crossing.dy;
         // Backing up retraces the same protected line. Keep the claim
         // until either curb is reached, even if the player changes direction.
-        if(dot<=-.95&&backward!==crossing.backward)return {...crossing,x:crossing.target.x,y:crossing.target.y,
+        if(dot<=-.95&&forward*crossing.forward+side*crossing.side<-.95)return {...crossing,x:crossing.target.x,y:crossing.target.y,
           dx:-crossing.dx,dy:-crossing.dy,returning:true};
         if(dot<.95)return {blocked:true};
         return crossing;
@@ -213,7 +220,7 @@ const WalkCamera = (() => {
       if(!plan||!crossingActor)crossingActor=world.createWalkCrossingActor?.()||{};
       if(!plan)return {blocked:true,reason:'crossing-route'};
       if(!world.reserveWalkCrossing?.(crossingActor,x,y,plan.movement))return {blocked:true,reason:'crossing-traffic'};
-      crossing={...plan,backward};
+      crossing={...plan,forward,side};
       return crossing;
     }
     function planWalkRoute(){
@@ -222,7 +229,7 @@ const WalkCamera = (() => {
       walkRouteRevision=world?.walkRouteRevision?.()??-1;
       walkRouteAttempt={x,y};
       if(!world?.walkRoute||!destination)return false;
-      const plan=world.walkRoute({x,y},{x:destination.x,y:destination.y,id:destination.id});
+      const plan=world.walkRoute({x,y},{x:destination.x,y:destination.y,id:destination.id,avoidCrossings});
       if(plan?.search){search=plan;return true;}
       return acceptRoute(plan);
     }
@@ -283,7 +290,7 @@ const WalkCamera = (() => {
       const from=walkRouteAt?walkRoute[walkRouteAt-1]:walkRouteOrigin,to=walkRoute[walkRouteAt];
       let deviation=distanceToSegment(x,y,from,to);
       for(let i=walkRouteAt;i<walkRoute.length-1;i++)deviation=Math.min(deviation,distanceToSegment(x,y,walkRoute[i],walkRoute[i+1]));
-      if(deviation>.85||world?.walkRouteClear&&!world.walkRouteClear({x,y},to))planWalkRoute();
+      if(deviation>.85||world?.walkRouteClear&&!world.walkRouteClear({x,y},to,avoidCrossings))planWalkRoute();
     }
     function navigationPose(){
       if(!destination)return null;
@@ -325,6 +332,7 @@ const WalkCamera = (() => {
     return {
       start(w,a,b,initial=0){
         if(!w||!Number.isFinite(a)||!Number.isFinite(b))return false;
+        resetController();
         room=ride=waiting=null;rideEnd='';
         world=w;const q=spawn(a,b);if(!q){world=null;return false;}
         x=q.x;y=q.y;
@@ -349,6 +357,7 @@ const WalkCamera = (() => {
         if(!room||!room.home||room.age<.42)return false;
         const to=world.roomTransition(room,area);
         if(!to)return false;
+        resetController();
         Object.assign(room,to,{area,record:null,screen:false});
         room.levelHeight=world.roomHeight(room);
         heading=target=to.direction;pitch=area==='stairs'&&heading===0?-.2:.05;
@@ -358,14 +367,21 @@ const WalkCamera = (() => {
       },
       get room(){return room;},
       get entrance(){return active&&!ride&&!room&&!crossing&&terrainPass(x,y)?world.entranceAt?.(x,y):null;},
-      stop(){room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;steer=pending=move=bob=speed=0;raw=null;source='manual';search=null;destination=null;walkRoute=[];routeTail=upcomingTurn=null;walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
+      stop(){resetController();controller=null;room=ride=waiting=null;rideEnd='';clearCrossing();active=false;world=null;steer=pending=move=bob=speed=0;raw=null;source='manual';search=null;destination=null;walkRoute=[];routeTail=upcomingTurn=null;walkRouteReachable=false;worldRevision=null;recoveryFailed=false;},
       navigateTo(target){
         if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
         destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
         return planWalkRoute();
       },
+      get avoidCrossings(){return avoidCrossings;},
+      setAvoidCrossings(value){
+        if(avoidCrossings===(value===true))return;
+        avoidCrossings=value===true;
+        if(active&&destination)planWalkRoute();
+      },
       clearNavigation(){search=null;destination=null;walkRoute=[];routeTail=upcomingTurn=null;walkRouteAt=0;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;return true;},
-      suspend(){steer=pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
+      setController(adapter){resetController();controller=adapter;resetController();},
+      suspend(){resetController();steer=pending=move=speed=bob=0;if(crossing&&crossingActor)world?.updateWalkCrossing?.(crossingActor,true);},
       heading(deg,kind='compass',time=0){
         if(!active||!Number.isFinite(deg)||deg<0||deg>360||!Number.isFinite(time)||time<lastSensor||time<sensorCutoff)return false;
         if(kind==='browser'&&source==='native'&&time-lastSensor<2000)return false;
@@ -387,7 +403,7 @@ const WalkCamera = (() => {
       },
       setReducedMotion(on){reducedMotion=!!on;return reducedMotion;},
       steer(dir){steer=active?Math.sign(Number(dir)||0):0;},
-      manual(dir){move=active&&!ride?clamp(Number(dir)||0,-1,1):0;},
+      manual(dir){move=active&&!ride?clamp(Number(dir)||0,-1,1):0;if(move)pending=0;},
       manualStep(dir){
         if(!active||ride)return false;
         const sign=Math.sign(Number(dir)||0);if(!sign)return false;
@@ -397,7 +413,7 @@ const WalkCamera = (() => {
       steps(n){
         // Native counters can deliver batches after a pause. Never replay a
         // backlog as a camera teleport; the reward ledger is independent.
-        if(active&&!ride&&Number.isInteger(n)&&n>0&&n<=4){pending=Math.min(MAX_PENDING,pending+n*STRIDE);pendingSpeed=WorldScale.stepWalkMetresPerSecond;}
+        if(active&&!ride&&!move&&Number.isInteger(n)&&n>0&&n<=4){pending=Math.min(MAX_PENDING,pending+n*STRIDE);pendingSpeed=WorldScale.stepWalkMetresPerSecond;}
       },
       update(dt,now=performance.now()){
         if(!active||!Number.isFinite(dt)||dt<=0)return;
@@ -409,7 +425,7 @@ const WalkCamera = (() => {
         if(room&&!world.entranceValid?.(room.entry))leaveRoom();
         if(room){
           const before=room.age;room.age+=dt;
-          if(room.age<.42||room.screen){move=pending=speed=bob=0;return;}
+          if(room.age<.42||room.screen){resetController();move=pending=speed=bob=0;return;}
           if(before<.42){heading=target=0;pitch=room.venue&&!Venues.performance(room.entry.style) ? .23 : .07;if(raw!==null)offset=-raw;}
         }else if(!ride)recoverAfterWorldChange();
         if(recoveryFailed)return;
@@ -422,9 +438,10 @@ const WalkCamera = (() => {
         // Integrate held keys on the walking clock, independent of OS key repeat.
         // Filter a continuously moving target. Treating the end-of-frame
         // target as constant for the entire interval oversteers at low Hz.
+        const pad=controller?.sample(),turn=steer||pad?.turn||0,tilt=pad?.tilt||0;
         const initialError=delta(heading,target),response=-Math.expm1(-dt*12);
-        const turnRate=steer*1.8*sensitivity;
-        if(steer)this.look(steer*450*dt,0);
+        const turnRate=turn*1.8*sensitivity;
+        if(turn||tilt)this.look(turn*450*dt,tilt*300*dt);
         heading=wrap(heading+initialError*response+turnRate*(dt-response/12));
         if(waiting){
           waiting.age+=dt;
@@ -436,33 +453,45 @@ const WalkCamera = (() => {
           }
         }
         if(ride){rideStep(dt);return;}
-        const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(Math.abs(pending)>1e-5?Math.sign(pending)*WorldScale.toTiles(pendingSpeed):0);
+        // A held keyboard/touch direction owns translation while active.
+        // The right stick may still look independently. Both axes of the
+        // left stick share one speed limit and one swept collision path.
+        const forward=move||pad?.forward||0,side=move?0:pad?.side||0;
+        const manual=!!(forward||side),limit=WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond);
+        const desired=manual?forward*limit:(Math.abs(pending)>1e-5?Math.sign(pending)*WorldScale.toTiles(pendingSpeed):0);
         // Integrate the exponential velocity over this interval, including
         // reversals. End speed times dt biases travel toward slower frames.
-        const responseRate=move?16:14;
-        const gain=(desired-speed)*-Math.expm1(-dt*responseRate);
+        const responseRate=manual?16:14;
+        const responseFraction=-Math.expm1(-dt*responseRate);
+        const gain=(desired-speed)*responseFraction;
         speed+=gain;
         if(Math.abs(speed)<.001&&desired===0)speed=0;
         let s=desired*dt-gain/responseRate;
-        if(!move){if(!pending||Math.sign(s)!==Math.sign(pending))s=0;else s=Math.sign(pending)*Math.min(Math.abs(s),Math.abs(pending));}
-        if(!move)pending-=s;
+        if(!manual){if(!pending||Math.sign(s)!==Math.sign(pending))s=0;else s=Math.sign(pending)*Math.min(Math.abs(s),Math.abs(pending));}
+        if(!manual)pending-=s;
         else pending=0;
+        const lateralGain=(side*limit-sideSpeed)*responseFraction;
+        sideSpeed+=lateralGain;
+        if(!side)sideSpeed=0;
+        const strafe=side?side*limit*dt-lateralGain/responseRate:0;
+        const travel=Math.hypot(s,strafe);
         blocked=false;blockedReason='';
-        if(Math.abs(s)>1e-6){
-          const sampleLimit=WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond*.025);
-          const samples=Math.max(1,Math.ceil(Math.abs(s)/sampleLimit));
-          const step=s/samples;
+        if(travel>1e-6){
+          const sampleLimit=limit*.025;
+          const samples=Math.max(1,Math.ceil(travel/sampleLimit));
+          const step=travel/samples,along=s/travel,across=strafe/travel;
+          const ux=Math.sin(heading)*along+Math.cos(heading)*across,uy=-Math.cos(heading)*along+Math.sin(heading)*across;
           let crossingCompleted=false;
           for(let i=0;i<samples;i++){
             if(crossingCompleted)break;
-            let dx=Math.sin(heading)*step,dy=-Math.cos(heading)*step;
+            let dx=ux*step,dy=uy*step;
             if(room){
-              if(!roomStep(dx,dy)){blocked=true;blockedReason='obstacle';speed=pending=0;break;}
-              travelFoot(Math.abs(step),move||pendingSpeed===WorldScale.manualTapWalkMetresPerSecond);
+              if(!roomStep(dx,dy)){blocked=true;blockedReason='obstacle';sideSpeed=speed=pending=0;break;}
+              travelFoot(step,manual||pendingSpeed===WorldScale.manualTapWalkMetresPerSecond);
               continue;
             }
-            const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step),Math.abs(step),step<0);
-            if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';speed=0;pending=0;break;}
+            const route=crossingStep(ux,uy,step,along,across);
+            if(route?.blocked){blocked=true;blockedReason=route.reason||'crossing';sideSpeed=speed=pending=0;break;}
             if(route){
               const along=(x-route.x)*route.dx+(y-route.y)*route.dy;
               const remaining=route.distance-along;
@@ -471,7 +500,7 @@ const WalkCamera = (() => {
             }
             const nx=x+dx,ny=y+dy;
             if(pass(nx,ny)){
-              x=nx;y=ny;travelFoot(Math.hypot(dx,dy),move||pendingSpeed===WorldScale.manualTapWalkMetresPerSecond);
+              x=nx;y=ny;travelFoot(Math.hypot(dx,dy),manual||pendingSpeed===WorldScale.manualTapWalkMetresPerSecond);
               if(crossing){
                 const along=(x-crossing.x)*crossing.dx+(y-crossing.y)*crossing.dy;
                 if(route.returning?along<=1e-5:along>=crossing.distance-1e-5){world.updateWalkCrossing?.(crossingActor,false);crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};crossingCompleted=true;}
@@ -479,11 +508,11 @@ const WalkCamera = (() => {
               }
             }else{
               // No sliding through walls, no queued catch-up after a blockage.
-              blocked=true;blockedReason=reason(nx,ny)||'obstacle';speed=0;pending=0;break;
+              blocked=true;blockedReason=reason(nx,ny)||'obstacle';sideSpeed=speed=pending=0;break;
             }
           }
         }
-        const desiredBob=reducedMotion||blocked||Math.abs(s)<1e-6?0:Math.sin(phase)*.007;
+        const desiredBob=reducedMotion||blocked||travel<1e-6?0:Math.sin(phase)*.007;
         bob+=(desiredBob-bob)*(1-Math.exp(-dt*15));
         if(!room)updateWalkRoute();
       },
@@ -512,6 +541,39 @@ const WalkCamera = (() => {
       get size(){return held.size+turns.size;}
     };
   }
+  // Standard mapping only. A controller must pass through centre after a
+  // focus change or reconnect. No button or hardware identifiers are saved.
+  function createGamepad(readPads,enabled){
+    let slot=-1,ready=false;
+    const reset=()=>{slot=-1;ready=false;};
+    function stick(x,y){
+      const n=Math.hypot(x,y);
+      if(n<=.18)return {x:0,y:0};
+      const k=((Math.min(1,n)-.18)/.82)**1.5/n;
+      return {x:x*k,y:y*k};
+    }
+    function sample(){
+      if(!enabled()){reset();return null;}
+      let pads;
+      try{pads=readPads();}catch(e){reset();return null;}
+      const valid=p=>p&&p.connected!==false&&p.mapping==='standard'&&
+        Number.isFinite(p.axes?.[0])&&Number.isFinite(p.axes[1])&&Number.isFinite(p.axes[2])&&Number.isFinite(p.axes[3]);
+      if(!valid(pads?.[slot])){
+        reset();
+        for(let i=0;i<Math.min(pads?.length||0,8);i++)if(valid(pads[i])){slot=i;break;}
+      }
+      if(slot<0)return null;
+      const pad=pads[slot],pressed=i=>pad.buttons?.[i]?.pressed?1:0;
+      const left=stick(pad.axes[0],pad.axes[1]),right=stick(pad.axes[2],pad.axes[3]);
+      const forward=pressed(12)-pressed(13),turn=pressed(15)-pressed(14);
+      if(!ready){
+        ready=!(left.x||left.y||right.x||right.y||forward||turn);
+        return null;
+      }
+      return {forward:forward||-left.y,side:forward?0:left.x,turn:turn||right.x,tilt:right.y};
+    }
+    return {sample,reset,get connected(){return slot>=0;}};
+  }
   function loadReducedMotionPreference(storage,systemDefault=false){
     try{
       const value=storage&&storage.getItem(MOTION_PREFERENCE_KEY);
@@ -524,7 +586,7 @@ const WalkCamera = (() => {
     try{if(!storage)return false;storage.setItem(MOTION_PREFERENCE_KEY,value?'1':'0');return true;}
     catch(e){return false;}
   }
-  return {create,createManualInput,browserHeading,discHitsRect,loadReducedMotionPreference,saveReducedMotionPreference,EYE,STRIDE};
+  return {create,createManualInput,createGamepad,browserHeading,discHitsRect,loadReducedMotionPreference,saveReducedMotionPreference,EYE,STRIDE};
 })();
 const SofiaWalk = WalkCamera.create();
 if(typeof window!=='undefined'){
