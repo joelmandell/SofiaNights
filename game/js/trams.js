@@ -128,6 +128,10 @@ const Trams = (() => {
     const corner=pts.findIndex(([x,y])=>x===80.5&&y===31.5);
     const eastern=corner>0&&corner<pts.length-1&&pts.some(([x,y])=>x===96&&y>32.8&&y<33)?
       {origin:cum[corner],sign:pts[0][0]===96?-1:1,low:-3.5,high:4.7}:null;
+    // At the eastern clipping edge both tracks taper into a cab change.
+    // The reversing coach sweeps the inbound rail for just over 3 tiles.
+    // Keep this separate from San Stefano so the paired straight stays open.
+    const eastEnd=eastern?{origin:eastern.sign>0?cum.at(-1):0,sign:eastern.sign,low:-3.25,high:.1,short:true}:null;
     // The north bend converges again after a stretch of paired
     // tracks. Reserve it separately so opposing trams can pass
     // between this curve and San Stefano.
@@ -198,7 +202,8 @@ const Trams = (() => {
     }
     const tipNorth=pts.at(-1),approachNorth=pts.at(-2);
     if(tipNorth[0]===30.25&&tipNorth[1]===14.5&&approachNorth?.[0]===27.75&&approachNorth[1]===27.25)
-      northCrossing={origin:cum.at(-1),sign:1,low:-2.95,high:.1,short:true};
+      // Include the rear of a southbound coach dwelling at the platform.
+      northCrossing={origin:cum.at(-1),sign:1,low:-3.65,high:.1,short:true};
     // The TM25 curve crosses the westbound track, then rejoins
     // beside eastbound traffic on its return. Separate the two
     // opposing pairs so through trams can still pass each other.
@@ -206,10 +211,10 @@ const Trams = (() => {
     const straight=pts.findIndex(([x,y])=>(x===19||x===19.25)&&y===38.75);
     let loopCrossing=null;
     if(curve>0&&pts[curve+1]?.[0]===18.5)
-      loopCrossing={origin:cum[curve],sign:1,arm:'curve'};
+      loopCrossing={origin:cum[curve],sign:1,arm:'curve',offset:0};
     else if(straight>0&&pts[straight+1])
-      loopCrossing={origin:cum[straight],sign:Math.sign(pts[straight+1][0]-pts[straight][0]),arm:'straight'};
-    return { pts, cum, tracks, loopCrossing, westEnd, uasg, vazrazhdane, northStart, northEnd, merge, returnMerge, market, northBend, square, eastern, northEast, northCrossing, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
+      loopCrossing={origin:cum[straight],sign:Math.sign(pts[straight+1][0]-pts[straight][0]),arm:'straight',offset:pts[straight][0]-18.25};
+    return { pts, cum, tracks, loopCrossing, westEnd, eastEnd, uasg, vazrazhdane, northStart, northEnd, merge, returnMerge, market, northBend, square, eastern, northEast, northCrossing, terminal, northTurn, botev, western, block:vitoshaBlock(pts,cum), len: cum[cum.length - 1] };
   }
 
   let cityLo = null, cityHi = null;
@@ -415,6 +420,8 @@ const Trams = (() => {
          other.path.terminal&&terminalDistance(other)<TERMINAL_LIMIT))continue;
       if(corridorRequest(tr,tr.path.westEnd,s)&&fleet.some(other=>other!==tr&&!other.parked&&
          corridorRequest(other,other.path.westEnd)))continue;
+      if(corridorRequest(tr,tr.path.eastEnd,s)&&fleet.some(other=>other!==tr&&!other.parked&&
+         corridorRequest(other,other.path.eastEnd)))continue;
       if(singleLead(tr,s)&&fleet.some(other=>other!==tr&&!other.parked&&singleLead(other)))continue;
       const loop=loopRequest(tr,s);
       if(loop&&fleet.some(other=>{
@@ -487,6 +494,7 @@ const Trams = (() => {
     if(typeof VehicleGeometry!=='undefined'){
       const cells=new Map(),size=VehicleGeometry.size('tram');
       const loopArms=[];
+      let eastEndOccupied=false;
       let westEndOccupied=false,terminalOccupied=false,mergeArm=null,returnMergeArm=null,marketArm=null,bendArm=null,turnoutDirection=0,easternArm=null,northEastArm=null,northCrossingArm=null,vazArm=null,botevArm=null,westernArm=null,leadOccupied=false;
       // Preserve scheduled through departures before fitting short turns
       // or oncoming coaches into the remaining space outside the taper.
@@ -507,6 +515,8 @@ const Trams = (() => {
           if(southern&&southern.room<0&&uasgArm&&southern.arm!==uasgArm)continue;
           const end=corridorRequest(tr,tr.path.westEnd,s);
           if(end&&end.room<0&&westEndOccupied)continue;
+          const tip=corridorRequest(tr,tr.path.eastEnd,s);
+          if(tip&&tip.room<0&&eastEndOccupied)continue;
           const lead=singleLead(tr,s);
           if(lead&&lead.room<0&&leadOccupied)continue;
           const east=corridorRequest(tr,tr.path.eastern,s);
@@ -549,6 +559,7 @@ const Trams = (() => {
           if(loop&&loop.room<0)loopArms[loop.group]=loop.arm;
           if(southern&&southern.room<0)uasgArm=southern.arm;
           if(end&&end.room<0)westEndOccupied=true;
+          if(tip&&tip.room<0)eastEndOccupied=true;
           if(lead&&lead.room<0)leadOccupied=true;
           if(east&&east.room<0)easternArm=east.arm;
           if(bendEntry&&bendEntry.room<0)northEastArm=bendEntry.arm;
@@ -750,7 +761,7 @@ const Trams = (() => {
   // from the previous poses so update order cannot favour a particular line.
   function railTraffic(){
     const loops=[[],[]];
-    const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],markets=[],merges=[],returnMerges=[],vaz=[],botev=[],eastern=[],northEast=[],northCrossings=[],western=[],westEnds=[],lead=[];
+    const cells=new Map(),requests=[],uasg=[],terminal=[],turnout=[],bends=[],markets=[],merges=[],returnMerges=[],vaz=[],botev=[],eastern=[],northEast=[],northCrossings=[],western=[],westEnds=[],eastEnds=[],lead=[];
     const served=representedTrams(visibleObservations());
     const northboundQueue=[];
     for(const tr of fleet){
@@ -768,7 +779,7 @@ const Trams = (() => {
           }else tr.uasgQueue=null;
         }
       }
-      if(tr.parked||served(tr)){tr.loopArrival=null;tr.vazArrival=null;tr.uasgArrival=null;tr.uasgFollower=false;tr.uasgPartner=null;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.returnMergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northEastArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;tr.westEndArrival=null;continue;}
+      if(tr.parked||served(tr)){tr.loopArrival=null;tr.vazArrival=null;tr.uasgArrival=null;tr.uasgFollower=false;tr.uasgPartner=null;tr.blockArrival=null;tr.terminalArrival=null;tr.marketArrival=null;tr.mergeArrival=null;tr.returnMergeArrival=null;tr.bendArrival=null;tr.turnoutArrival=null;tr.botevArrival=null;tr.easternArrival=null;tr.northEastArrival=null;tr.northCrossingArrival=null;tr.westernArrival=null;tr.leadArrival=null;tr.westEndArrival=null;tr.eastEndArrival=null;continue;}
       const southern=corridorRequest(tr,u);
       if(southern){
         tr.uasgArrival??=clock;
@@ -819,6 +830,12 @@ const Trams = (() => {
         end.arrival=tr.westEndArrival;
         westEnds.push(end);
       }else tr.westEndArrival=null;
+      const tip=corridorRequest(tr,tr.path.eastEnd);
+      if(tip&&(tip.room< -1e-8||tr.dir===tr.path.eastEnd.sign&&!(tr.dwell>0))){
+        tr.eastEndArrival??=clock;
+        tip.arrival=tr.eastEndArrival;
+        eastEnds.push(tip);
+      }else tr.eastEndArrival=null;
       const single=singleLead(tr);
       if(single){
         tr.leadArrival??=clock;
@@ -883,7 +900,7 @@ const Trams = (() => {
       // A tailback from the southern reservation can reach Vasil Levski.
       if(tr.clearanceBlocked&&p.dy*tr.dir>0&&p.x>52&&p.x<57&&
          Math.abs(p.y-70.1-(p.x-50.97)*1.15)<.6)cells.southernQueue=true;
-      cells.get(key).push({tr,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
+      cells.get(key).push({tr,s:tr.s,dir:tr.dir,x:p.x,y:p.y,dx:p.dx*tr.dir,dy:p.dy*tr.dir});
     }
     // A tram held outside the single lead cannot own the junction
     // while the returning tram needs it to release the lead.
@@ -950,7 +967,7 @@ const Trams = (() => {
     const bendLimits=crossingLimits(bends,'northBend');
     const ready=turnout.filter(q=>!bendLimits.has(q.tr));
     const available=western.filter(q=>!leadLimits.has(q.tr));
-    for(const limits of [leadLimits,bendLimits,southernLimits,crossingLimits(westEnds,'westEnd'),
+    for(const limits of [leadLimits,bendLimits,southernLimits,crossingLimits(westEnds,'westEnd'),crossingLimits(eastEnds,'eastEnd'),
       crossingLimits(loops[0],'loop0'),crossingLimits(loops[1],'loop1'),
       crossingLimits(markets,'market'),crossingLimits(merges,'merge'),
       crossingLimits(returnMerges,'returnMerge'),crossingLimits(terminal,'terminal'),
@@ -972,6 +989,18 @@ const Trams = (() => {
     return Math.min(travel,room);
   }
 
+  // At sharp turns the lead coach can be broadside to the following
+  // cab. Order them along their common route instead of on either axis.
+  // Use the previous tick's s and dir for both, even if the leader has
+  // already moved. The clearances include both bodies' swept corners.
+  function curveRoom(tr,q,travel,a,b,low,high,spacing){
+    if(!a||!b||tr.dir*a.sign!==q.dir*b.sign)return travel;
+    const at=(tr.s-a.origin)*a.sign+(a.offset||0),other=(q.s-b.origin)*b.sign+(b.offset||0);
+    if(at<low||at>high||other<low||other>high)return travel;
+    const gap=(other-at)*tr.dir*a.sign;
+    return gap>0||gap===0&&tr.id>q.tr.id?limitFollowing(tr,q.tr,travel,gap-spacing):travel;
+  }
+
   function followingRoom(tr,p,cells,travel){
     const dx=p.dx*tr.dir,dy=p.dy*tr.dir,size=VehicleGeometry.size('tram');
     const bx=Math.floor(p.x/2),by=Math.floor(p.y/2);
@@ -987,6 +1016,16 @@ const Trams = (() => {
       if(!rows)continue;
       for(const q of rows){
         if(q.tr===tr)continue;
+        // The two alignments share the eastern bends but split around
+        // the market. At TM25 reference both arms to the curve's toe.
+        const path=tr.path,otherPath=q.tr.path;
+        if(path.eastern&&otherPath.eastern){
+          travel=curveRoom(tr,q,travel,path.eastern,otherPath.eastern,-16,6,1.85);
+          if(path.market&&path.market.high===otherPath.market?.high)
+            travel=curveRoom(tr,q,travel,path.market,otherPath.market,7,20,1.55);
+        }
+        if(path.loopCrossing&&otherPath.loopCrossing&&path.loopCrossing.arm!==otherPath.loopCrossing.arm)
+          travel=curveRoom(tr,q,travel,path.loopCrossing,otherPath.loopCrossing,-5,3,1.95);
         // Both approaches to Macedonia Square curve into the same
         // inbound track. Use distance from the switch while headings
         // differ enough that the tangent test misses a leading coach.

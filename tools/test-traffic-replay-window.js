@@ -43,9 +43,10 @@ assert.deepEqual(dense.throughput,base.throughput);
 assert.deepEqual(dense.waitingSeconds,base.waitingSeconds);
 assert.deepEqual(dense.recovery,base.recovery);
 console.log('Dense traffic sampling preserves the simulation and counts shared boundaries once');
-// TM56 changes direction at the map edge at 7.65 s. The physical
+// TM56 changes direction at the map edge at 8.70 s after allowing for the
+// opposing TM22 on the shared taper. The physical
 // carriage keeps its orientation even as the leading cab changes.
-const edge=spawnSync(process.execPath,[path.join(__dirname,'replay-traffic.js'),'15','42','--calendar','--summary','--dense-window=7,8','--watch-car=4'],{encoding:'utf8'});
+const edge=spawnSync(process.execPath,[path.join(__dirname,'replay-traffic.js'),'15','42','--calendar','--summary','--dense-window=7,9','--watch-car=4'],{encoding:'utf8'});
 assert.equal(edge.status,0,edge.stderr);
 const rail=JSON.parse(edge.stdout.split('\n').find(s=>s.startsWith('MOTION {"kind":"tram"')).slice(7));
 assert(rail.cabChanges>0);
