@@ -9,7 +9,17 @@ Drivers.seed(120);
 const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
 const initial=new Map(),progress=new Map(),crossed=new Set();
 let connectors=0,admitted=0;
-for(let step=0;step<320;step++){
+// Begin with the original 120-car, 16-second load. Off-peak demand
+// is only 96, so natural departures may never create an admission slot.
+// Then switch to weekday rush and exercise real paced border entry.
+for(let step=0;step<360;step++){
+  if(step===320){
+    const ids=Drivers.fleet.map(c=>c.id);
+    R.g.t=(1+8/24-.665)*420;
+    Drivers.update(0,R);
+    assert.equal(Drivers.diagnostics().targetCars,114);
+    assert.deepEqual(Drivers.fleet.map(c=>c.id),ids,'demand change replaced a trip');
+  }
   Drivers.update(.05,R);R.g.vt+=.05;
   const rows=Drivers.roadTrips(),byId=new Map(rows.map(r=>[r.vehicleId,r]));
   assert.equal(byId.size,rows.length);
@@ -25,7 +35,11 @@ for(let step=0;step<320;step++){
     const signature=[r.kind,SofiaVehicles.variant(r.kind,r.variant).id,r.paint].join('/');
     if(!initial.has(car.id)){
       initial.set(car.id,signature);
-      if(step>0)admitted++;
+      if(step>0){
+        const {boardEdge}=Drivers.__roundTest();
+        assert(boardEdge(car.e.a)&&!boardEdge(car.e.b),'new trip did not enter at the boundary');
+        admitted++;
+      }
     }
     assert.equal(signature,initial.get(car.id));
     const prior=progress.get(car.id);

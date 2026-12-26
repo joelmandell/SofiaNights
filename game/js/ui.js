@@ -1750,9 +1750,12 @@ const UI = {
     }
     // The WebGL camera survives stop/start. Only a new city needs its
     // initial framing. In particular a view toggle must not hide a stop.
-    if(this._framedCity!==this.g){
+    // A reset or save load can reuse the Game instance. The occupancy
+    // grid is replaced only for a new city, never for a view transition.
+    if(this._framedCity!==this.g||this._framedGrid!==this.g.occ){
       Sofia3D.focusCity();
       this._framedCity=this.g;
+      this._framedGrid=this.g.occ;
     }
     Sofia3D.onTap = (x, y) => { if (x >= 0 && y >= 0 && x < GRID && y < GRID) { SFX.tap(); this.tapTile(x, y); } };
     /* the renderer steps itself down when the graded path draws nothing; if
