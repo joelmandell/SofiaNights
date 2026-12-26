@@ -10650,3 +10650,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 3 N4 turnaround
 - a144481 covers 11 boundary turns. The remaining narrow N4 junction now uses an inferred return on the mapped Dunav, Moskovska and 11 August directed circuit. Only linked simulation paths gain 15.624475 tiles. Original IDs, lengths, arrival points and platforms remain intact. Missing directed access, incompatible geometry or insufficient road clearance rejects the fit.
 - Agent verified tools/test-n4-terminal-circuit.js including both joins, opposing separation and an isolated night bus through the full loop. Three diagnostic traffic replays underway. Full suite deferred to the combined review per owner request.
+
+### 26 December 2026 · Phase 5 wet streets at night
+- Four local light pools now reach nearby actors, footways, road markings and shop entrances. Added local contact shadows, improved globe lamps and allocated more of the existing atlas to shop lettering.
+- Inspected dist/retry32/night-review/door-final.png showing ВЕСТНИЦИ in rain, warm ground light and a visible approach. Agent checked low quality too. The final small adjustment to paint reflection and test-night-illumination.js await the combined pass. No device performance claim.

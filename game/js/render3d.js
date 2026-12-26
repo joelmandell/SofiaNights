@@ -180,22 +180,31 @@ const Sofia3D = (() => {
     }
     /* LOCAL_NIGHT_LAMPS_FUNCTION_BEGIN */
     vec3 localLamp(vec4 lamp, vec3 worldPos, vec3 normal) {
-      if (lamp.z <= 0.0) return vec3(0.0);
-      float d = length(worldPos.xz - lamp.xy);
-      float falloff = max(0.0, 1.0 - d / lamp.z);
-      falloff *= falloff;
-      float heightFalloff = 1.0 / (1.0 + max(worldPos.y, 0.0) * .42);
-      float surface = .26 + .74 * max(normal.y, 0.0);
+      if (lamp.w<=0.) return vec3(0.);
+      vec2 offset=lamp.xy-worldPos.xz;
+      float d2=dot(offset,offset);
+      // z carries the post radius, or a signed facade axis (1 = x, 2 = z)
+      // for a short-throw sconce. Block spill through the wall behind it.
+      bool porch=abs(lamp.z)<=2.;
+      float reach=porch?1.12:lamp.z;
+      if (d2>=reach*reach) return vec3(0.);
+      float height=porch?.25:.445;
+      float dy=height-worldPos.y;
+      vec3 lampRay=vec3(offset.x,dy,offset.y)*inversesqrt(max(.0001,d2+dy*dy));
+      float fade=1.-d2/(reach*reach);
+      float falloff=fade*fade/(1.+(porch?6.5:.85)*d2);
+      if(porch)falloff*=1.-smoothstep(.07,.14,sign(lamp.z)*(abs(lamp.z)<1.5?offset.x:offset.y));
+      falloff*=1.-smoothstep(height,1.75*height,worldPos.y);
+      float surface=.24+.76*max(dot(normal,lampRay),0.);
       // The pole's warm reflection elongates towards the eye on wet paving.
       // The light pool is diffuse on walls, grass, and the low quality tier.
       float glint=0.;
-      if (uBump>.5 && uWet>.01 && d<lamp.z && normal.y>.98 &&
+      if (uBump>.5 && uWet>.01 && normal.y>.98 &&
           (abs(worldPos.y-.030)<.002 || abs(worldPos.y-.014)<.001)) {
-        vec3 lampRay=normalize(vec3(lamp.x-worldPos.x,.85,lamp.y-worldPos.z));
         float facing=max(0.,dot(reflect(-lampRay,normal),normalize(uEye-worldPos)));
-        glint=uWet*(.68*pow(facing,14.)+2.25*pow(facing,96.));
+        glint=uWet*(.55*pow(facing,14.)+1.25*pow(facing,96.));
       }
-      return vec3(1.0, .70, .42) * (lamp.w * falloff * heightFalloff * (surface+glint));
+      return vec3(1.,.73,.46)*lamp.w*falloff*(surface+glint);
     }
     /* LOCAL_NIGHT_LAMPS_FUNCTION_END */
     float lit(vec3 p, float slope) {
@@ -267,14 +276,6 @@ const Sofia3D = (() => {
         vec3 signalColor = vCol / max(max(vCol.r, vCol.g), max(vCol.b, 0.001));
         c = vCol * sh + signalColor * (uNight * 0.65);
       }
-      /* LOCAL_NIGHT_LAMPS_APPLY_BEGIN */
-      if (uActor < 0.5 && uNight > .01) {
-        c += (localLamp(uNightLamps[0], vPos, vNrm) +
-              localLamp(uNightLamps[1], vPos, vNrm) +
-              localLamp(uNightLamps[2], vPos, vNrm) +
-              localLamp(uNightLamps[3], vPos, vNrm)) * uNight;
-      }
-      /* LOCAL_NIGHT_LAMPS_APPLY_END */
       /* a whisper of surface grain: triad noise on the ground, none on roofs
          and walls, so a lawn reads as grass and not as a painted plane */
       float g = hash(floor(vPos.xz * 3.0) + floor(vPos.y * 3.0));
@@ -295,7 +296,37 @@ const Sofia3D = (() => {
          stripes rather than as material. The ground is left alone too — it
          has its own grain, and it covers half the screen */
       float rangeToEye = length(vPos-uEye);
+      float street=(1.-smoothstep(1.,5.,uEye.y))*(1.-vFlat);
       bool pane = vPane > .99 && uActor < .5 && vFlat < .5;
+      // The authored RGB is already display-referred. Lift only near, dim
+      // diffuse surfaces before relief, wetness, snow and fog. Preserve the
+      // moonlit roofline, traffic lenses, black glass and emissive lettering.
+      if (uNight>.01 && em<.01 && vFlat<.5 && uActor<2.5 && !pane && vPane>-.99) {
+        float nearby=street*(1.-smoothstep(3.,11.,rangeToEye));
+        float dark=1.-smoothstep(.075,.32,dot(c,vec3(.21,.72,.07)));
+        float low=1.-smoothstep(.45,1.45,vPos.y);
+        float facing=clamp(dot(n,V),0.,1.);
+        vec3 bounce=min(vec3(.175),vCol*.91+vec3(.046))*vec3(.83,.91,1.);
+        if(uActor>1.5){
+          // Keep clothing, eyes and the unlit cheek distinct while facing
+          // away from the moon. Never relight a cabin or lobby occupant.
+          bounce=min(vec3(.19),vCol*1.55+vec3(.033))*vec3(1.,.975,.95)*(.74+.26*facing);
+        }
+        c+=bounce*(nearby*dark*low*uNight);
+        // The ungraded path has no contrast curve. Preserve a little of
+        // the reflective road paint above rain-darkened asphalt on both
+        // paths, including when a lane stripe lies in a building shadow.
+        if(up>.98 && abs(vPos.y-.038)<.002 && abs(emission+.2)<.01)
+          c+=nearby*uNight*vec3(.116,.115,.104);
+        /* LOCAL_NIGHT_LAMPS_APPLY_BEGIN */
+        if (vPos.y<.79 && (uActor<.5 || street>.01)) {
+          vec3 pool=localLamp(uNightLamps[0],vPos,n)+localLamp(uNightLamps[1],vPos,n)
+                   +localLamp(uNightLamps[2],vPos,n)+localLamp(uNightLamps[3],vPos,n);
+          vec3 surface=clamp(vec3(.22)+3.6*vCol,.24,1.);
+          c+=uNight*surface*pool/(1.+pool*.85);
+        }
+        /* LOCAL_NIGHT_LAMPS_APPLY_END */
+      }
       // Indirect skylight reaches vertical surfaces even inside the shadow map.
       if (uActor < .5 && vFlat < .5 && !pane) {
         float wall = 1.0-smoothstep(.02,.25,abs(n.y));
@@ -377,11 +408,14 @@ const Sofia3D = (() => {
         float veil = smoothstep(.015,.16,ray.y)*(1.0-smoothstep(.22,.6,ray.y));
         reflection += vec3(.14,.125,.095)*veil*nearGlass;
         // Break the reflected skyline into narrow, warm window bands.
-        float row = floor(ray.y*97.0);
-        float slit = smoothstep(.12,.25,fract(az*5.0))*(1.0-smoothstep(.64,.83,fract(az*5.0)));
-        float light = step(.68,hash(vec2(floor(az*5.0),row)))*slit;
+        // Soften the reflected panes in both axes. Backlit display glass
+        // shows much less of the opposite building than a dark window.
+        vec2 roomGrid=vec2(az*5.,ray.y*97.);
+        vec2 paneEdge=abs(fract(roomGrid)-.5);
+        float slit=1.-smoothstep(.10,.48,max(paneEdge.x,paneEdge.y));
+        float light=step(.68,hash(floor(roomGrid)))*slit*(1.-.85*smoothstep(.05,.46,em));
         reflection *= 1.0-.82*uNight;
-        reflection += vec3(.52,.32,.13)*light*silhouette*nearGlass*uNight
+        reflection += vec3(.40,.25,.12)*light*silhouette*nearGlass*uNight
                     * (1.0-smoothstep(.22,.55,abs(ray.y)));
         if(vPane>1.99 && pane && rangeToEye<10.){
           // Intersect a view ray with a shallow room behind this opening.
@@ -578,7 +612,6 @@ const Sofia3D = (() => {
       float fog=clamp((rangeToEye-46.)*uFogK/130.,0.,1.);
       // Keep the crossing in front of the player clear. The denser part
       // of the mist settles below the roofline without tinting flat UI.
-      float street=(1.-smoothstep(1.,5.,uEye.y))*(1.-vFlat);
       float mist=clamp((uFogK-1.-1.1*uSnowfall)/2.2,0.,1.);
       float layer=1.-.56*smoothstep(.4,3.8,vPos.y);
       fog+=(1.-fog)*street*(.19*smoothstep(7.,41.,rangeToEye)+
@@ -1354,6 +1387,9 @@ const Sofia3D = (() => {
   const sun = { dir: [0.52, 0.66, 0.54], col: [1, .96, .9], night: 0 };
   const nightLampUniforms = new Float32Array(LOCAL_NIGHT_LAMP_COUNT * 4);
   let nightLampRevision = '', nightLampSources = [], activeNightLampCount = 0;
+  const lampBuckets=new Map(),lampCandidates=[],lampSlots=[];
+  const lampCell=6;
+  let lampCity=null,activePorchCount=0;
   let localNightLightingSupported = false, fragmentUniformLimit = 0;
   function fragmentWithoutNightLamps(source){
     return source
@@ -1361,36 +1397,94 @@ const Sofia3D = (() => {
       .replace(/\/\* LOCAL_NIGHT_LAMPS_FUNCTION_BEGIN \*\/[\s\S]*?\/\* LOCAL_NIGHT_LAMPS_FUNCTION_END \*\//,'')
       .replace(/\/\* LOCAL_NIGHT_LAMPS_APPLY_BEGIN \*\/[\s\S]*?\/\* LOCAL_NIGHT_LAMPS_APPLY_END \*\//,'');
   }
-  function prepareNightLampUniforms(night) {
+  function indexNightLights() {
+    const revision=game.citizenRevision+'/'+game.roadRevision+'/'+game.buildings.length;
+    if(lampCity===game.buildings&&revision===nightLampRevision)return;
+    lampCity=game.buildings;
+    nightLampRevision=revision;
+    lampBuckets.clear();nightLampSources.length=0;
+    const source=(x,z,axis,power)=>{
+      if(!Number.isFinite(x)||!Number.isFinite(z))return;
+      const key=Math.floor(z/lampCell)*GRID+Math.floor(x/lampCell);
+      let bucket=lampBuckets.get(key);
+      if(!bucket){bucket=[];lampBuckets.set(key,bucket);}
+      const light={x,z,axis,power,score:0,active:false};
+      bucket.push(light);nightLampSources.push(light);
+    };
+    for(const b of game.buildings){
+      if(b.rival||b.state==='build')continue;
+      const kind=BUILDINGS[b.type]?.art||b.type,cx=b.x+b.w/2,cz=b.y+b.h/2;
+      if(kind==='lamp'){source(cx,cz,4.2,.43);continue;}
+      // Match the park and square furniture emitted by groundProps.
+      if(kind==='park'&&b.w-.14>1.3&&b.h-.14>1.3){
+        source(cx-.22,cz-.32,3.2,.34);continue;
+      }
+      if(kind==='square'){
+        for(const side of [-1,1])source(cx+side*(b.w-.14)*.36,cz-(b.h-.14)*.30,3.2,.34);
+        continue;
+      }
+      const home=SofiaHomes.has(b.type);
+      if(!home&&!SofiaAssets.shop(kind,b.variant))continue;
+      const e=renderer?.entranceOf?.(b);
+      if(!e)continue;
+      // Offset the source from the jamb into the porch so its light reaches
+      // both the door panels and the pavement. Share the actual door frame.
+      const side=home ? .117 : .139,axis=e.ux||e.uy*2;
+      source(e.x+side*e.uy+.056*e.ux,e.y-side*e.ux+.056*e.uy,axis,home ? .40 : .53);
+    }
+    // Keep an unrelated construction edit from blinking every lit porch.
+    for(let i=lampSlots.length-1;i>=0;i--){
+      const old=lampSlots[i].light;
+      const lamp=nightLampSources.find(q=>q.x===old.x&&q.z===old.z&&q.axis===old.axis);
+      if(!lamp)lampSlots.splice(i,1);
+      else {lampSlots[i].light=lamp;lamp.active=true;}
+    }
+  }
+  function prepareNightLampUniforms(night,dt) {
     nightLampUniforms.fill(0);
-    activeNightLampCount = 0;
-    if (!localNightLightingSupported || !game || night < .015 || !Array.isArray(game.buildings)) return nightLampUniforms;
-    const revision = String(game.citizenRevision || 0) + '/' + game.buildings.length;
-    if (revision !== nightLampRevision) {
-      nightLampRevision = revision;
-      nightLampSources = game.buildings
-        .filter(b => !b.rival && b.type === 'lamp' && b.state !== 'build' && Number.isFinite(b.x) && Number.isFinite(b.y))
-        .map(b => ({x:b.x + .5, z:b.y + .5}));
+    activeNightLampCount=activePorchCount=0;
+    if(!localNightLightingSupported||!game||night<.015||!Array.isArray(game.buildings)||indoor())return;
+    indexNightLights();
+    const walk=firstPerson(),cx=walk?SofiaWalk.pose.x:cam.tx,cz=walk?SofiaWalk.pose.y:cam.tz;
+    const reach=walk?10:Math.min(64,cam.dist*.72+6),reach2=reach*reach,best=lampCandidates;
+    best.length=0;
+    for(let z=Math.floor((cz-reach)/lampCell);z<=Math.floor((cz+reach)/lampCell);z++){
+      for(let x=Math.floor((cx-reach)/lampCell);x<=Math.floor((cx+reach)/lampCell);x++){
+        const bucket=lampBuckets.get(z*GRID+x);
+        if(!bucket)continue;
+        for(const p of bucket){
+          const dx=p.x-cx,dz=p.z-cz,d2=dx*dx+dz*dz,porch=p.axis<=2;
+          if(d2>reach2||porch&&d2>36)continue;
+          // Prefer the broader public pools in overview. Weight incumbents
+          // slightly higher to avoid swapping two fixtures on every step.
+          const priority=walk?(porch?1.7:1):1;
+          const penalty=walk?0:p.axis===4.2?0:porch?2*reach2:reach2;
+          p.score=d2*priority*(p.active ? .80 : 1)+penalty;
+          let at=best.length;
+          while(at>0&&best[at-1].score>p.score)at--;
+          if(at>=LOCAL_NIGHT_LAMP_COUNT)continue;
+          for(let j=Math.min(best.length,LOCAL_NIGHT_LAMP_COUNT-1);j>at;j--)best[j]=best[j-1];
+          best[at]=p;
+        }
+      }
     }
-    if (!nightLampSources.length) return nightLampUniforms;
-    const cx=firstPerson()?SofiaWalk.pose.x:cam.tx,cz=firstPerson()?SofiaWalk.pose.y:cam.tz;
-    const reach=firstPerson()?12:Math.min(64,cam.dist*.72+6),reach2=reach*reach,best=[];
-    for (const p of nightLampSources) {
-      const dx=p.x-cx,dz=p.z-cz,d2=dx*dx+dz*dz;
-      if (d2>reach2) continue;
-      let at=best.length;
-      while(at>0&&best[at-1].d2>d2)at--;
-      if(at>=LOCAL_NIGHT_LAMP_COUNT)continue;
-      best.splice(at,0,{p,d2});
-      if(best.length>LOCAL_NIGHT_LAMP_COUNT)best.pop();
+    const fade=Math.min(1,dt*4.5);
+    for(let i=lampSlots.length-1;i>=0;i--){
+      const slot=lampSlots[i];
+      slot.level=Math.min(1,slot.level+(best.includes(slot.light)?fade:-fade));
+      if(slot.level<=0){slot.light.active=false;lampSlots.splice(i,1);}
     }
-    for(let i=0;i<best.length;i++){
-      const o=i*4,p=best[i].p;
+    for(const p of best){
+      if(lampSlots.length>=LOCAL_NIGHT_LAMP_COUNT)break;
+      if(!p.active){lampSlots.push({light:p,level:fade});p.active=true;}
+    }
+    for(let i=0;i<lampSlots.length;i++){
+      const o=i*4,p=lampSlots[i].light;
       nightLampUniforms[o]=p.x;nightLampUniforms[o+1]=p.z;
-      nightLampUniforms[o+2]=4.2;nightLampUniforms[o+3]=.34;
+      nightLampUniforms[o+2]=p.axis;nightLampUniforms[o+3]=p.power*lampSlots[i].level;
+      if(p.axis<=2)activePorchCount++;
     }
-    activeNightLampCount=best.length;
-    return nightLampUniforms;
+    activeNightLampCount=lampSlots.length;
   }
 
   let shaderLogs = [];
@@ -2372,7 +2466,7 @@ const Sofia3D = (() => {
       const q=shopLayout(b);if(!q)continue;
       const co=Math.cos(q.angle),si=Math.sin(q.angle),z=q.d/2-.08+.047;
       const m=SofiaAssets.facadeMetrics(q.h);
-      decalQuad(q.cx+si*z,q.cz+co*z,co,-si,q.w*.46,m.signHalfHeight,m.signY,decalCell('shop:'+q.kind));
+      decalQuad(q.cx+si*z,q.cz+co*z,co,-si,q.w*.46,m.signHalfHeight,m.signY,decalCell('shop:'+q.kind),DECAL.shopSpan);
     }
   }
 
@@ -2429,9 +2523,6 @@ const Sofia3D = (() => {
       if (b.type === 'tree' || kind === 'tree' || kind==='chestnut') {const q=SofiaEnvironment.decoration(kind,b.variant,!!detail,renderSeason);environmentMesh(q.asset,cx,cz,q.scale);return;}
       if (kind === 'lamp' || kind === 'bench' || kind === 'tramstop') {
         parkAsset(kind==='tramstop'?'shelter':kind,b.variant,cx,cz);
-        if(kind==='lamp'){
-          const warm=[1,.84,.56];for(let i=0;i<4;i++){const rad=.07+i*.07,y=.009+i*.001;quad([cx-rad,y,cz-rad],[cx+rad,y,cz-rad],[cx+rad,y,cz+rad],[cx-rad,y,cz+rad],[0,1,0],warm,.25*Math.pow(.62,i));}
-        }
         return;
       }
       if (b.cat === 'park' || kind === 'park' || kind === 'rosegarden' || kind === 'vineyard' ||
@@ -4064,7 +4155,7 @@ const Sofia3D = (() => {
   function drawGpuPeds(setUniforms,only=null,alpha=1){
     if(!pedGpuProg||!gpuPeds.length)return;
     const l=pedGpuLoc;gl.useProgram(pedGpuProg);setUniforms(l);
-    gl.uniform1f(l.bump,0);gl.uniform1f(l.actor,1);if(l.alpha)gl.uniform1f(l.alpha,alpha);
+    gl.uniform1f(l.bump,0);gl.uniform1f(l.actor,2);if(l.alpha)gl.uniform1f(l.alpha,alpha);
     const attr=(buffer,loc,n,offset)=>{gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,40,offset);};
     for(const p of (only?[only]:gpuPeds)){
       if(!only&&p.opacity<.999)continue;
@@ -4685,7 +4776,7 @@ const Sofia3D = (() => {
     }
   }
 
-  const DECAL = { cols: 32, rows: 32, cell: 64, map: new Map(), tex: null };
+  const DECAL = { cols: 32, rows: 32, cell: 64, shopSpan:1, map: new Map(), tex: null };
   /* ---------- the crowd, as baked sprites ---------- */
   /* Each sheet is eight rows of directions by nine columns: eight frames of a
      walk and one standing pose. The figures were modelled, dressed and walked
@@ -4894,16 +4985,28 @@ const Sofia3D = (() => {
     pedSpriteV.push(D[0], D[1], D[2], 0, 0);
   }
 
-  // Reuse the soft, depth-tested shadow batch for nearby traffic in both cameras.
+  // Reuse the soft, depth-tested shadow batch for nearby traffic and feet.
   const trafficShade=[];
-  function contactShade(x,z,ux,uz,kind){
-    const {l,w}=VehicleGeometry.size(kind),h=kind==='tram'?.050:.032;
-    const a=1.36*l,b=1.69*w;
-    for(const i of [0,1,2,0,2,3]){
+  const shadeCorners=[0,1,2,0,2,3];
+  function contactPatch(x,z,ux,uz,h,a,b){
+    for(const i of shadeCorners){
       const u=i===1||i===2?1:0,v=i>1?1:0;
       const along=(u*2-1)*a,across=(v*2-1)*b;
       trafficShade.push(x+along*ux-across*uz,h,z+along*uz+across*ux,u,v);
     }
+  }
+  function contactShade(x,z,ux,uz,kind){
+    const {l,w}=VehicleGeometry.size(kind),h=kind==='tram'?.050:.032;
+    contactPatch(x,z,ux,uz,h,1.36*l,1.69*w);
+  }
+  function walkerContact(p){
+    const fx=p.fx||0,fz=p.fy??1,mag=Math.hypot(fx,fz)||1;
+    const ux=fx/mag,uz=fx||fz?fz/mag:1,k=PED_S*(p.hgt||1);
+    // Keep this halo just above the same support plane as the soles. Fade
+    // the stride's extra reach when a pedestrian stops walking.
+    const h=walkerBase(p)+.0007;
+    const stride=.11*Math.abs(Math.cos(p.ph))*(p.gait??(p.idle?0:1));
+    contactPatch(p.x,p.y,ux,uz,h,k*(.18+stride),k*.168);
   }
 
   // The reserved walk to a surface bus is still a street movement.
@@ -5108,6 +5211,9 @@ const Sofia3D = (() => {
     'void main() {',
     '  vec4 c = texture2D(uTex, vUv);',
     '  if (c.a < .4) discard;',
+    // Keep bright sign inks below clipping after the night gain. Leave dark
+    // lettering untouched so it stays legible on backlit route displays.
+    '  c.rgb *= 1.0 - .29 * uNight * smoothstep(.34, .94, max(c.r, max(c.g,c.b)));',
     '  gl_FragColor = vec4(c.rgb * (1.0 + uNight * .3), uAlpha);',
     '}'
   ].join('\n');
@@ -5117,15 +5223,25 @@ const Sofia3D = (() => {
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
-    const nums=[...new Set([...Object.keys(SHOP_STYLE).map(k=>'shop:'+k),...TRAM_ROUTES.map(r=>String(r.num)),...Object.values(typeof SOFIA_TRANSIT_ROUTES==='undefined'?{}:SOFIA_TRANSIT_ROUTES||{}).map(r=>String(r.num)),...(typeof SOFIA_BUS==='undefined'?[]:SOFIA_BUS.map(r=>String(r.n)))])].slice(0,256);
+    const shops=Object.keys(SHOP_STYLE);
+    const nums=[...new Set([...TRAM_ROUTES.map(r=>String(r.num)),...Object.values(typeof SOFIA_TRANSIT_ROUTES==='undefined'?{}:SOFIA_TRANSIT_ROUTES||{}).map(r=>String(r.num)),...(typeof SOFIA_BUS==='undefined'?[]:SOFIA_BUS.map(r=>String(r.n)))])].slice(0,256-shops.length);
+    // Reuse spare display cells for crisp Cyrillic on a long fascia. A
+    // future expanded route list retains its original atlas capacity.
+    DECAL.shopSpan=[4,2,1].find(span=>span*shops.length+nums.length<=256);
     DECAL.map.clear();
+    shops.forEach((kind,i)=>{
+      const cell=i*DECAL.shopSpan,w=DECAL.shopSpan*S;
+      const cx=cell%DECAL.cols*S,cy=Math.floor(cell/DECAL.cols)*S;
+      DECAL.map.set('shop:'+kind,cell);
+      const style=SHOP_STYLE[kind];c.fillStyle=style.trim;c.fillRect(cx+2,cy+2,w-4,S-4);
+      c.fillStyle='rgba(20,12,10,.37)';c.fillRect(cx+6,cy+6,w-12,S-12);
+      c.fillStyle='#fff4db';c.font='bold 39px sans-serif';c.textAlign='center';c.textBaseline='middle';
+      c.fillText(style.label,cx+w/2,cy+S/2+1,w-18);
+    });
     nums.forEach((n, i) => {
-      const cx = (i % DECAL.cols) * S, cy = ((i / DECAL.cols) | 0) * S;
-      DECAL.map.set(n, i);
-      if(n.startsWith('shop:')){
-        const style=SHOP_STYLE[n.slice(5)];c.fillStyle=style.trim;c.fillRect(cx+2,cy+2,S-4,S-4);
-        c.fillStyle='#fff4db';c.font='bold 14px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(style.label,cx+S/2,cy+S/2,S-7);return;
-      }
+      const cell=i+shops.length*DECAL.shopSpan;
+      const cx = (cell % DECAL.cols) * S, cy = ((cell / DECAL.cols) | 0) * S;
+      DECAL.map.set(n, cell);
       /* the plate: amber, rounded, with the number in near-black */
       c.fillStyle = '#f2b53c';
       const r=8,x=cx+4,y=cy+4,w=S-8,h=S-8;
@@ -5610,7 +5726,6 @@ const Sofia3D = (() => {
   function trafficVisible(x,z){return Math.hypot(x-cam.tx,z-cam.tz)<cam.dist*1.25+15;}
   const previousTrafficDetail=new Set();
   function graphTraffic() {
-    trafficShade.length=0;
     lastTraffic={sprites:0,sheets:0,coaches:0,meshes:0,buses:0,fadeVertices:0,imported:0,importedTriangles:0,importedByKind:{},importCandidates:0};
     const road=[],rail=visibleTrams();
     if(outerNetwork)for(const a of OuterTransit.cars){
@@ -6495,6 +6610,7 @@ const Sofia3D = (() => {
 
   function actors() {
     dynV.length = 0;
+    trafficShade.length=0;
     fadeV.length=0;fadeItems.length=0;
     pedN = 0;gpuPeds.length=0;gpuSkins.length=0;if(pedGpuCache)pedGpuCache.begin();SofiaActorAssets.registry.begin();SofiaActorAssets.closeRegistry.begin();
     pedStats={detailedActors:0,detailedTriangles:0,closePeople:0,near:0,mid:0,far:0,cacheBuilds:0,meshVertices:0,gpuActors:0,gpuVertices:0,gpuBytes:0,gpuUploads:0,importedActors:0,importedTriangles:0,skinnedActors:0,cpuSkinnedActors:0,gpuSkinnedActors:0,morphFallbackActors:0};
@@ -6502,7 +6618,7 @@ const Sofia3D = (() => {
     out = dynV;
     if(venueCache&&!(indoor()&&SofiaWalk.room.venue))releaseVenue();
     if(indoor()){
-      trafficShade.length=0;decalV.length=0;
+      decalV.length=0;
       hallway(SofiaWalk.room);
     }else{
       const entering=entranceMotion();
@@ -6534,6 +6650,9 @@ const Sofia3D = (() => {
       visible.sort((a,b)=>a.distance-b.distance);
       for(const q of visible){
         const {p,distance,lod,opacity}=q;
+        // The dynamic shadow map has no skinned geometry. A single contact
+        // patch per nearby opaque walker shares the traffic shadow upload.
+        if(firstPerson()&&distance<6&&opacity>=.999&&!p.stationTrip)walkerContact(p);
         if(ext&&distance>nearR)pushPerson(p,0,0);
         else {
           let mesh=walkerMesh(p,lod,selected.has(q),opacity,distance);
@@ -6646,6 +6765,7 @@ const Sofia3D = (() => {
         continue;
       }
       if(!fb)continue;
+      if(loc.actor)gl.uniform1f(loc.actor,item.kind==='cpuPed'?2:1);
       if(item.depthWrite===false){
         gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
         if(loc.alpha)gl.uniform1f(loc.alpha,item.opacity);
@@ -7551,7 +7671,7 @@ const Sofia3D = (() => {
     if (rebuildQueued) { rebuildQueued = false; if (gl) { try { build(); } catch (e) { report('build', e); } } }
     const aspect = resize();
     const sk = sky();
-    prepareNightLampUniforms(sk.night);
+    prepareNightLampUniforms(sk.night,dt);
     const kind = (game && game.weather) || 'clear';
 
     /* a storm now and then lights the whole sky for a moment */
@@ -8025,6 +8145,7 @@ const Sofia3D = (() => {
           pedGpuProg=link(PED_GPU_VERT,frameFragmentSource);pedGpuLoc={};
           const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',snowfall:'uSnowfall',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',blend:'uPoseBlend',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale'};
           for(const [k,n] of Object.entries(uniformKeys))pedGpuLoc[k]=gl.getUniformLocation(pedGpuProg,n);
+          pedGpuLoc.localNightLamps=gl.getUniformLocation(pedGpuProg,'uNightLamps[0]');
           const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',nextPos:'aNextPos',nextNrm:'aNextNrm',idlePos:'aIdlePos',idleNrm:'aIdleNrm'};
           for(const [k,n] of Object.entries(attrs)){pedGpuLoc[k]=gl.getAttribLocation(pedGpuProg,n);if(pedGpuLoc[k]<0)throw Error('missing pose attribute '+n);}
           pedGpuCache=SofiaPoseCache.create(a=>{const b=gl.createBuffer();if(!b)return null;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);return b;},b=>gl.deleteBuffer(b));
@@ -8036,6 +8157,7 @@ const Sofia3D = (() => {
           pedSkinProg=link(PED_SKIN_VERT,frameFragmentSource);pedSkinLoc={};
           const uniformKeys={mvp:'uMVP',sun:'uSun',sunCol:'uSunCol',sky:'uSky',ground:'uGround',eye:'uEye',flat:'uFlat',fogCol:'uFogCol',night:'uNight',lightVP:'uLightVP',shadow:'uShadow',shadowOn:'uShadowOn',shadowTexel:'uShadowTexel',fogK:'uFogK',snow:'uSnow',snowfall:'uSnowfall',wet:'uWet',brick:'uBrick',stone:'uStone',tile:'uTile',bump:'uBump',actor:'uActor',alpha:'uAlpha',origin:'uPoseOrigin',yaw:'uPoseYaw',scale:'uPoseScale',bones:'uBones[0]'};
           for(const [k,n] of Object.entries(uniformKeys))pedSkinLoc[k]=gl.getUniformLocation(pedSkinProg,n);
+          pedSkinLoc.localNightLamps=gl.getUniformLocation(pedSkinProg,'uNightLamps[0]');
           if(pedSkinLoc.bones===null)throw Error('missing skeletal palette');
           const attrs={pos:'aPos',nrm:'aNrm',col:'aCol',em:'aEm',joints:'aJoints',weights:'aWeights'};
           for(const [k,n] of Object.entries(attrs)){pedSkinLoc[k]=gl.getAttribLocation(pedSkinProg,n);if(pedSkinLoc[k]<0)throw Error('missing skin attribute '+n);}
@@ -8255,7 +8377,7 @@ const Sofia3D = (() => {
         performance:SofiaPerf.report(),importedAssets:SofiaActorAssets.registry.stats(),closePeople:SofiaActorAssets.closeRegistry.stats(),gpuPose:{ready:!!pedGpuCache,skinReady:!!pedSkinProg,...(pedGpuCache?pedGpuCache.stats():{})},
         traffic:{...lastTraffic},crowd:{...lastCrowd,rig:{...pedStats}},
         snow:{flakes:snowDrawn,limit:SNOW_LIMIT,ready:!!snowPass,failed:snowFailed},
-        localNightLighting:{available:localNightLightingSupported,fragmentUniforms:fragmentUniformLimit,sources:nightLampSources.length,active:activeNightLampCount,limit:LOCAL_NIGHT_LAMP_COUNT},
+        localNightLighting:{available:localNightLightingSupported,fragmentUniforms:fragmentUniformLimit,sources:nightLampSources.length,active:activeNightLampCount,porches:activePorchCount,limit:LOCAL_NIGHT_LAMP_COUNT},
         scale:{metresPerTile:WorldScale.metresPerTile,eyeHeight:WorldScale.eyeHeight,walkingRadius:WorldScale.walkingRadius,pedestrianMeshScale:WorldScale.pedestrianMeshScale,profile:'street-actor-v2'},
         ua: navigator.userAgent
       };

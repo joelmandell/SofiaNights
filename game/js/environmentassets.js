@@ -224,7 +224,7 @@ const SofiaEnvironment=(()=>{
    if(near&&style==='slats')for(const s of [-1,1])box(s*.132-.009,-.048,s*.132+.009,.047,.095,.107,c2);
   }else if(kind==='lamp'){
    cyl(0,0,0,.42,.012,c1);cyl(0,0,0,.042,.022,c1);
-   if(style==='globe')add('sphere',0,.447*h,0,.032*w,c2,near?10:5,near?6:3);
+   if(style==='globe')add('sphere',0,.447*h,0,.032*w,c2,near?10:5,near?6:3,.8);
    else {
     const offsets=style==='double'?[-.07,.07]:[0];
     for(const x of offsets){
@@ -307,7 +307,7 @@ const SofiaEnvironment=(()=>{
     quad([x,y,z],[x,y,Z],[x,Y,Z],[x,Y,z],[-1,0,0],col,em);
     quad([X,y,Z],[X,y,z],[X,Y,z],[X,Y,Z],[1,0,0],col,em);
    }else if(part.shape==='sphere'){
-    const [x,y,z,r,c,seg,rings]=a,col=rgb(c);
+    const [x,y,z,r,c,seg,rings,em]=a,col=rgb(c);
     const at=(i,j)=>{
      const u=i*Math.PI*2/seg,t=j*Math.PI/rings,n=[Math.sin(t)*Math.cos(u),Math.cos(t),Math.sin(t)*Math.sin(u)];
      const rad=part.foliage?r*(1+.11*Math.sin(13*x+7*z+4*j+u*3)*Math.sin(t)):r;
@@ -315,8 +315,8 @@ const SofiaEnvironment=(()=>{
     };
     for(let i=0;i<seg;i++)for(let j=0;j<rings;j++){
      const [a,na]=at(i,j),[b,nb]=at(i+1,j),[c,nc]=at(i+1,j+1),[d,nd]=at(i,j+1);
-     if(j!==0)tri(a,b,c,na,nb,nc,col);
-     if(j!==rings-1)tri(a,c,d,na,nc,nd,col);
+     if(j!==0)tri(a,b,c,na,nb,nc,col,em);
+     if(j!==rings-1)tri(a,c,d,na,nc,nd,col,em);
     }
     if(part.foliage)for(let i=0;i<seg;i++){
      const angle=i*2.39996+x*17+z*13,u=Math.cos(angle)*r,w=Math.sin(angle)*r;
