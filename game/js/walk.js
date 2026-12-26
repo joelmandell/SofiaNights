@@ -33,6 +33,15 @@ const WalkCamera = (() => {
     let world=null,move=0,raw=null,offset=0,pending=0,pendingSpeed=WorldScale.stepWalkMetresPerSecond,phase=0,blocked=false,blockedReason='',crossing=null,crossingActor=null;
     let x=0,y=0,heading=0,target=0,pitch=.05,bob=0,speed=0,active=false,follow=true,source='manual',lastSensor=-Infinity,reducedMotion=false,sensitivity=1;
     let worldRevision=null,recoveryFailed=false;
+    let footfalls=0,strideProgress=0;
+    function travelFoot(distance,manual){
+      // Held controls cover exaggerated city distances. Preserve a human
+      // cadence at that speed while sensor steps keep the geographic stride.
+      const stride=manual?WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond*.42):STRIDE;
+      strideProgress+=distance/stride;
+      if(strideProgress>=1-1e-8){footfalls++;strideProgress=Math.max(0,strideProgress-1);}
+      phase=strideProgress*Math.PI*2;
+    }
     let search=null,destination=null,walkRoute=[],walkRouteAt=0,walkRouteRevision=-1,walkRouteReachable=false,walkRouteOrigin=null,walkRouteAttempt=null;
     // Interior coordinates stay local. Traffic, map navigation and recovery
     // retain the actual pavement position outside the selected entrance.
@@ -58,7 +67,7 @@ const WalkCamera = (() => {
       }
       ride={...car,base:car.bearing,age:0,stationAge:0,requested:false,skip:car.stop,
         visits:0,opening:1,warned:false,previousStop:car.stop};
-      rideEnd='';move=pending=speed=bob=0;blocked=false;blockedReason='';
+      strideProgress=phase=0;rideEnd='';move=pending=speed=bob=0;blocked=false;blockedReason='';
       heading=target=wrap(car.bearing-.37);pitch=.055;
       if(raw!==null)offset=wrap(target-raw);
       return true;
@@ -304,7 +313,7 @@ const WalkCamera = (() => {
         const door=world.entranceAt?.(x,y);
         const safeHeading=door?Math.atan2(door.x-x,y-door.y):world.openHeading?.(x,y,wrap(initial));
         heading=target=Number.isFinite(safeHeading)?wrap(safeHeading):wrap(initial);pitch=.05;raw=null;offset=0;
-        pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
+        footfalls=0;strideProgress=.5;pending=move=phase=bob=speed=0;pendingSpeed=WorldScale.stepWalkMetresPerSecond;blocked=false;blockedReason='';recoveryFailed=false;worldRevision=world.walkRouteRevision?.()??null;crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};active=follow=true;source='manual';lastSensor=-Infinity;
         search=null;destination=null;walkRoute=[];walkRouteAt=0;walkRouteRevision=-1;walkRouteReachable=false;walkRouteOrigin=walkRouteAttempt=null;
         return true;
       },
@@ -420,7 +429,7 @@ const WalkCamera = (() => {
             let dx=Math.sin(heading)*step,dy=-Math.cos(heading)*step;
             if(room){
               if(!roomStep(dx,dy)){blocked=true;blockedReason='obstacle';speed=pending=0;break;}
-              phase+=Math.abs(step)*Math.PI*2/STRIDE;
+              travelFoot(Math.abs(step),move||pendingSpeed===WorldScale.manualTapWalkMetresPerSecond);
               continue;
             }
             const route=crossingStep(Math.sin(heading)*Math.sign(step),-Math.cos(heading)*Math.sign(step),Math.abs(step),step<0);
@@ -433,7 +442,7 @@ const WalkCamera = (() => {
             }
             const nx=x+dx,ny=y+dy;
             if(pass(nx,ny)){
-              x=nx;y=ny;phase+=Math.abs(step)*Math.PI*2/STRIDE;
+              x=nx;y=ny;travelFoot(Math.hypot(dx,dy),move||pendingSpeed===WorldScale.manualTapWalkMetresPerSecond);
               if(crossing){
                 const along=(x-crossing.x)*crossing.dx+(y-crossing.y)*crossing.dy;
                 if(route.returning?along<=1e-5:along>=crossing.distance-1e-5){world.updateWalkCrossing?.(crossingActor,false);crossing=null;crossingActor=world.createWalkCrossingActor?.()||{};crossingCompleted=true;}
@@ -450,7 +459,8 @@ const WalkCamera = (() => {
         if(!room)updateWalkRoute();
       },
       get active(){return active;},
-      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??((room?.venue||room?.area==="flat" ? .29 : EYE)+(room?.levelHeight||0)+bob),heading,pitch,speed,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,sensitivity,navigation:navigationPose()};}
+      footSurface(){return room?'floor':world?.footSurface?.(x,y)||'paving';},
+      get pose(){return {x:ride?.x??x,y:ride?.y??y,height:ride?.eye??((room?.venue||room?.area==="flat" ? .29 : EYE)+(room?.levelHeight||0)+bob),heading,pitch,speed,footfalls,blocked,blockedReason,recoveryFailed,source,follow,pending,sensorTime:lastSensor,reducedMotion,sensitivity,navigation:navigationPose()};}
     };
   }
   // Merge independently held keyboard and touch sources. Releasing one source

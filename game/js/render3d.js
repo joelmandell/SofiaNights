@@ -992,6 +992,17 @@ const Sofia3D = (() => {
         return !(game.rival&&game.rival.buildings.some(q=>a>=q.x&&a<q.x+(q.w||1)&&b>=q.y&&b<q.y+(q.h||1)));
       },
       boardable:(x,y,id)=>SofiaRide.near(x,y,id,routeClear),
+      footSurface(x,y){
+        const env=game.environment;
+        const outside=outerNetwork&&!OuterStreets.central(x,y);
+        const edge=outside?null:StreetGeometry.frontage(x,y);
+        const hard=outside?outerNetwork.onRoad(x,y,.065):
+          StreetGeometry.custom(game,Math.floor(x),Math.floor(y))||
+          (edge&&edge.gap<=StreetGeometry.sidewalk(edge.segment.r))||renderer.onTrack(x,y);
+        if(env?.snow>(hard ? .68 : .22))return 'snow';
+        if(hard&&env?.wet>.32)return 'wet';
+        return hard?'paving':'grass';
+      },
       rideVehicle:SofiaRide.vehicle,
       ridePathClear(from,to){
         // GTFS shapes can differ from the physical streets. Sweep the

@@ -30,3 +30,34 @@ assert.equal(audio.stats().shots,1);
 assert.equal(starts[0],1.1);
 sfx.enabled=false;audio.update();
 assert.deepEqual(audio.stats(),{voices:0,events:0,shots:0});
+
+// A receding motor at 25 m/s is heard where it emitted the sound.
+const trace=[0,1,2].map(at=>({at,x:13.72+at,y:0,speed:25,velocity:-25}));
+assert.equal(audio.emission(trace,eye,.9),null);
+const heard=audio.emission(trace,eye,2);
+assert(Math.abs(heard.x-(13.72+343/(343+25)))<1e-6);
+assert.equal(heard.velocity,-25);
+const surfaces=['paving','wet','grass','snow','floor'];
+const feet=surfaces.map(kind=>audio.waveform('foot:'+kind,24000));
+for(const [i,samples] of feet.entries()){
+ assert(samples.every(v=>Number.isFinite(v)&&Math.abs(v)<1));
+ assert(samples.some(v=>Math.abs(v)>.04));
+ for(const earlier of feet.slice(0,i))assert.notDeepEqual(samples,earlier);
+}
+const camera=Function('window',fs.readFileSync(__dirname+'/../game/js/util.js','utf8')+'\n'+
+ fs.readFileSync(__dirname+'/../game/js/walk.js','utf8')+';return WalkCamera.create()')({});
+let obstacle=false;
+const ground={walkable:()=>true,vehicleAt:()=>obstacle,footSurface:()=>'snow'};
+assert(camera.start(ground,10,10));
+assert.equal(camera.footSurface(),'snow');
+camera.manual(1);
+for(let i=0;i<60;i++)camera.update(1/60);
+assert.equal(camera.pose.footfalls,2);
+obstacle=true;
+for(let i=0;i<60;i++)camera.update(1/60);
+assert.equal(camera.pose.footfalls,2);
+obstacle=false;
+assert(camera.start(ground,10,10));
+camera.steps(2);
+for(let i=0;i<60;i++)camera.update(1/60);
+assert.equal(camera.pose.footfalls,2);

@@ -12,8 +12,34 @@ const StreetAudio=(()=>{
    pan:clamp((dx*Math.cos(listener.heading)+dy*Math.sin(listener.heading))/range,-1,1),
    cutoff:Math.max(180,(inside?1700:15500)/(1+metres/108))};
  }
+ // Each contact has a heel strike and a quieter toe release. A separate
+ // noise stream keeps material texture independent of the simulation.
+ function footfall(surface,rate){
+  const samples=new Float32Array(Math.ceil(.31*rate));
+  const random=rng(3117+surface.charCodeAt(0));
+  const soft=surface==='grass'||surface==='snow',wet=surface==='wet';
+  let low=0,mid=0,crackle=0;
+  for(let i=0;i<samples.length;i++){
+   const t=i/rate,n=random()*2-1;
+   low+=Math.min(1,1050/rate)*(n-low);
+   mid+=Math.min(1,8200/rate)*(n-mid);
+   crackle*=.89;
+   if(random()<(wet?.008:.017))crackle=n;
+   const hit=Math.min(1,t*500)*Math.exp(-t*(soft?24:41));
+   const u=Math.max(0,t-.074),toe=Math.min(1,u*190)*Math.exp(-u*21);
+   const body=Math.sin(6.283185*t*((surface==='floor'?142:92)+35*Math.exp(-t*67)));
+   let v=(body*.26+low*.75)*(hit+.42*toe);
+   if(soft)v+=(mid-low+crackle)*(hit*.29+toe*.52)*(surface==='snow'?1:.48);
+   else v+=(n-mid)*(.15*hit+.055*toe);
+   if(wet)v+=(crackle+.25*(n-mid))*toe*.64;
+   if(surface==='floor')v+=.085*Math.sin(6.283185*327*t)*Math.exp(-t*22);
+   samples[i]=clamp(v,-.95,.95)*Math.min(1,(samples.length-i)/rate*100);
+  }
+  return samples;
+ }
  // Seeded mono source recordings synthesized once per audio context.
  function waveform(kind,rate){
+  if(kind.startsWith('foot:'))return footfall(kind.slice(5),rate);
   const bell=kind==='bell',hiss=kind==='brake',rail=kind==='tram',electric=rail||kind==='trolleybus';
   const samples=new Float32Array(Math.round(rate*(bell?2.2:hiss?1.15:3)));
   const random=rng(71971+kind.charCodeAt(0)),tau=Math.PI*2;
@@ -43,7 +69,25 @@ const StreetAudio=(()=>{
   }
   return samples;
  }
- let context=null,output=null,next=0,last=0;
+ let context=null,output=null,next=0,last=0,lastFoot=null,footAt=-Infinity;
+ // A source moves while its sound is in flight. Locate the emission
+ // between two samples using the listener position at reception. Keep
+ // only the short history within audible motor range. Bells use events.
+ function emission(samples,eye,now){
+  let later=null,after=0;
+  for(let i=samples.length-1;i>=0;i--){
+   const q=samples[i];
+   const age=now-q.at-Math.hypot(q.x-eye.x,q.y-eye.y)*WorldScale.metresPerTile/propagation;
+   if(age>=0){
+    if(!later)return q;
+    const t=age/(age-after);
+    return {x:q.x+(later.x-q.x)*t,y:q.y+(later.y-q.y)*t,
+      speed:q.speed+(later.speed-q.speed)*t,velocity:q.velocity+(later.velocity-q.velocity)*t};
+   }
+   later=q;after=age;
+  }
+  return null;
+ }
  const buffers=new Map(),history=new Map(),voices=new Map(),events=[],shots=new Set();
  function buffer(kind){
   if(!buffers.has(kind)){
@@ -71,7 +115,7 @@ const StreetAudio=(()=>{
   if(typeof RideAnnouncements!=='undefined')RideAnnouncements.stop();
   if(output){output.disconnect();output=null;}
   for(const v of [...voices.values(),...shots])v.source.stop();
-  voices.clear();history.clear();events.length=0;shots.clear();next=last=0;
+  voices.clear();history.clear();events.length=0;shots.clear();next=last=0;lastFoot=null;footAt=-Infinity;
  }
  function update(){
   const ctx=SFX.ctx;
@@ -86,21 +130,40 @@ const StreetAudio=(()=>{
   if(!output){output=ctx.createGain();output.gain.value=.42;output.connect(SFX.master);}
   const eye=SofiaWalk.pose,ride=SofiaWalk.ride,room=SofiaWalk.room;
   if(typeof RideAnnouncements!=='undefined')RideAnnouncements.update(ride,typeof LANG==='undefined'?'bg':LANG);
+  if(!ride&&Number.isSafeInteger(eye.footfalls)&&lastFoot!==null&&eye.footfalls>lastFoot&&now-footAt>.175&&shots.size<10){
+   const v=create('foot:'+SofiaWalk.footSurface(),false),side=eye.footfalls%2?1:-1;
+   shots.add(v);footAt=now;
+   mix(v,{gain:1,cutoff:11500,pan:side*.105},.49,1+side*.035,now,true);
+   v.source.start(now);
+  }
+  lastFoot=eye.footfalls??null;
   const candidates=[],seen=new Set(),dt=now-last;last=now;
   function observe(a,q,kind,platform){
    if(a.retired||a.transitionBlocked||a.source==='stale'||!Number.isFinite(q.x+q.y))return;
    const id=a.id,prev=history.get(id),own=ride?.id===id;
    const tr=kind==='tram',coach=kind==='bus'||kind==='trolleybus',heavy=coach||kind==='semi';
-   const p=path(eye,q.x,q.y,!own&&(room||ride));
+   const distance=Math.hypot(q.x-eye.x,q.y-eye.y)*WorldScale.metresPerTile;
    const moved=prev?Math.hypot(q.x-prev.x,q.y-prev.y)*WorldScale.metresPerTile:0;
-   const speed=prev&&dt>0&&moved<dt*45?moved/dt:0;
-   const velocity=prev&&dt>0?clamp((prev.d-p.metres)/dt,-38,38):0;
-   seen.add(id);history.set(id,{x:q.x,y:q.y,d:p.metres,platform,born:prev?.born??now});
-   if(prev&&!own&&(tr&&prev.platform&&!platform||coach&&!prev.platform&&platform)){
+   const continuous=prev&&dt>0&&moved<dt*45;
+   const sample=distance<=800?{x:q.x,y:q.y,at:now,speed:continuous?moved/dt:0,
+     velocity:continuous?clamp((prev.d-distance)/dt,-38,38):0}:null;
+   const samples=sample?(continuous&&prev.samples||[]):null;
+   // Even the loudest motor is below the mix floor beyond 800 m.
+   if(sample){
+    samples.push(sample);
+    if(samples.length>36)samples.shift();
+   }
+   seen.add(id);history.set(id,{x:q.x,y:q.y,d:distance,platform,samples});
+   if(continuous&&!own&&(tr&&prev.platform&&!platform||coach&&!prev.platform&&platform)){
     events.push({x:q.x,y:q.y,at:now,kind:tr?'bell':'brake'});
    }
+   if(!prev||!samples)return;
+   const heard=own?sample:emission(samples,eye,now);
+   if(!heard)return;
+   const {speed,velocity}=heard;
+   const p=path(eye,heard.x,heard.y,!own&&(room||ride));
    const level=(tr?.56:heavy?.38:.18)*(.14+.86*Math.min(1,speed/9));
-   if(level*p.gain<.001||!prev||now-prev.born<p.delay)return;
+   if(level*p.gain<.001)return;
    const pitch=(.68+Math.min(1.05,speed*.046))*propagation/(propagation-velocity);
    candidates.push({id,kind:heavy||tr?kind:'car',p,level,pitch,score:level*p.gain*(voices.has(id)?1.25:1)});
   }
@@ -136,5 +199,5 @@ const StreetAudio=(()=>{
    v.source.start(now,age-p.delay);
   }
  }
- return Object.freeze({path,waveform,update,stop,stats:()=>({voices:voices.size,events:events.length,shots:shots.size})});
+ return Object.freeze({path,waveform,emission,update,stop,stats:()=>({voices:voices.size,events:events.length,shots:shots.size})});
 })();
