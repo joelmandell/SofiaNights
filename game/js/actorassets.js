@@ -873,6 +873,14 @@ const SofiaActorAssets=(()=>{
    }
   }
   let bytes=0,active=0,epoch=0,generation=0,evictions=0,failures=0;
+  // Street models and close-up people share both memory and loading slots.
+  // Evict the oldest unpinned entry across the two registries. A local
+  // ceiling (close-ups) can evict only its own entries to make room.
+  const pool=options.pool||{entries:new Map(),bytes:0,active:0};
+  function drop(k,q){
+   if(q.value){pool.bytes-=q.bytes;bytes-=q.bytes;pool.entries.delete(q);}
+   entries.delete(k);
+  }
   function size(value){
    if(value.vertices)return value.vertices.byteLength+(value.wheelGroups||[]).reduce((n,g)=>n+96+(g.ranges?.length||0)*80,0);
    if(!value.rest)return value.idle.byteLength+value.frames.reduce((n,a)=>n+a.byteLength,0);
@@ -882,30 +890,40 @@ const SofiaActorAssets=(()=>{
    buffers.add(value.palettes.idle.buffer);for(const p of value.palettes.walk)buffers.add(p.buffer);buffers.add(value.groundIndices.buffer);
    return [...buffers].reduce((n,b)=>n+b.byteLength,0);
   }
-  function touch(k,q){q.epoch=epoch;entries.delete(k);entries.set(k,q);}
+  function touch(k,q){
+   q.epoch=epoch;
+   pool.entries.delete(q);pool.entries.set(q,q.owner);
+  }
   function admit(k,q,value){
    const need=size(value);
-   if(need>maxBytes){q.retry=now()+60000;return;}
-   for(const [key,e] of entries){
+   if(need>Math.min(maxBytes,limits.decodedBytes)){q.retry=now()+60000;return;}
+   for(const [e,owner] of pool.entries){
     if(bytes+need<=maxBytes)break;
-    if(e.value&&e.epoch!==epoch){bytes-=e.bytes;entries.delete(key);evictions++;}
+    if(owner===entries&&e.epoch!==epoch)e.evict();
    }
    if(bytes+need>maxBytes){q.retry=now()+1000;return;}
-   q.value=value;q.bytes=need;bytes+=need;
-   q.epoch=epoch-1;
-   entries.delete(k);entries.set(k,q);
+   for(const e of pool.entries.keys()){
+    if(pool.bytes+need<=limits.decodedBytes)break;
+    if(!e.pinned())e.evict();
+   }
+   if(pool.bytes+need>limits.decodedBytes){q.retry=now()+1000;return;}
+   q.value=value;q.bytes=need;bytes+=need;pool.bytes+=need;
+   q.epoch=epoch-1;q.owner=entries;
+   q.pinned=()=>q.epoch===epoch;
+   q.evict=()=>{drop(k,q);evictions++;};
+   pool.entries.set(q,entries);
   }
   function get(entry,convert){
    if(!entry)return null;const k=entry.file;let q=entries.get(k);
    if(q?.value){touch(k,q);return q.value;}
-   if(q?.pending||q?.retry>now()||active>=maxLoads)return null;
-   q={pending:true,retry:0,value:null,bytes:0,epoch:-1};entries.set(k,q);active++;
+   if(q?.pending||q?.retry>now()||active>=maxLoads||pool.active>=limits.concurrent)return null;
+   q={pending:true,retry:0,value:null,bytes:0,epoch:-1};entries.set(k,q);active++;pool.active++;
    const version=generation;
    Promise.resolve().then(()=>load('assets/actors/'+k)).then(m=>{
     if(version!==generation)return;
     if(!m)throw Error('actor unavailable');
     admit(k,q,convert(m));
-   }).catch(()=>{if(version===generation){q.retry=now()+60000;failures++;}}).finally(()=>{q.pending=false;active--;});
+   }).catch(()=>{if(version===generation){q.retry=now()+60000;failures++;}}).finally(()=>{q.pending=false;active--;pool.active--;});
    return null;
   }
   const paired=byPed.summer.length===winterLooks.length&&byPed.winter.length===12&&
@@ -919,17 +937,18 @@ const SofiaActorAssets=(()=>{
   return {
    pedestrianEntry,vehicleEntry,
    begin(){epoch++;},
-   clear(){generation++;entries.clear();bytes=0;},
+   clear(){generation++;for(const [k,q] of entries)drop(k,q);},
    pedestrian(seed,season){return get(pedestrianEntry(seed,season),pedestrian);},
    vehicle(kind,profile){return get(vehicleEntry(kind,profile),vehicle);},
    stats(){return {configuredPedestrians:byPed.summer.length+byPed.winter.length,configuredVehicles:byVehicle.size,
-    ready:[...entries.values()].filter(q=>q.value).length,pending:active,bytes,budget:maxBytes,evictions,failures};}
+    ready:[...entries.values()].filter(q=>q.value).length,pending:active,bytes,budget:maxBytes,evictions,failures,sharedBytes:pool.bytes,sharedPending:pool.active,sharedBudget:limits.decodedBytes};}
   };
  }
- const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false));
- // Independent residency keeps a close-up load from evicting the street fleet.
+ const pool={entries:new Map(),bytes:0,active:0};
+ const registry=create(typeof SofiaActorManifest==='undefined'?{}:SofiaActorManifest,url=>SofiaGltf.load(url,false),undefined,{pool});
+ // Reserve at least six MiB for the base street fleet.
  const closeRegistry=create(typeof SofiaClosePeople==='undefined'?{}:SofiaClosePeople,
-   url=>SofiaGltf.load(url,false),undefined,{decodedBytes:18*1024*1024,concurrent:1});
+   url=>SofiaGltf.load(url,false),undefined,{pool,decodedBytes:18*1024*1024,concurrent:1});
  function person(seed,season,detailed){
   if(detailed){
    const entry=registry.pedestrianEntry(seed,season);
