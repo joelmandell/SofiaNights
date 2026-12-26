@@ -10458,3 +10458,6 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 ### 26 December 2026 — southern exit after 7d83e32
 - Continued the inner lane alongside the clipped line 72 terminus. test-south-exit-clearance.js passed across two incoming lanes and six body types. dist/q536/split 480 s seed 8099 recorded 56 car–car and 45 car–bus contact samples, down 28 and 3 respectively. No off-road samples. Long holds unchanged at two bus and 13 rail.
 - CI 51987127184 confirmed the pre-f3d0314 Patriarch failure. Current local Patriarch test passed. Seed 0 before southern exit adjustment had 47 car–car and 20 car–bus samples. A separate experimental stop line failed for the outermost trailer on the short four-lane approach to line 6. Discarded it.
+
+### 26 December 2026 — compact landscape walking controls
+- CI 51987127184 exposed 104 px horizontal overflow with the expanded Bulgarian route selector at 480×320. Allowed the narrow landscape grid column to shrink below the destination list’s intrinsic width. tools/test-walk-controls-visual.py passed locally without test changes. Inspected both dist/visual/walk-landscape-bg-480-{False,True}.png captures. The route and controls fit and the collapsed panel leaves the centre open.

@@ -586,7 +586,7 @@ body.clean #city-chip, body.clean #build-bar { display: none !important; }
   #walk-view-hint{grid-column:2;grid-row:4;max-width:300px;margin:0}
 }
 @media (orientation:landscape) and (max-width:520px){
-  #walk-view,#walk-view.expanded{grid-template-columns:1fr;gap:4px;padding:6px}
+  #walk-view,#walk-view.expanded{grid-template-columns:minmax(0,1fr);gap:4px;padding:6px}
   .walk-view-controls{grid-row:1;grid-column:1;justify-content:center}
   #walk-view-status{grid-row:2;justify-self:start;max-width:54%}
   #walk-view-street{grid-row:2;justify-self:end;max-width:44%}
