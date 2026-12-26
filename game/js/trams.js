@@ -586,17 +586,20 @@ const Trams = (() => {
   function pointAt(path,s,dir=0){
     const p=coachPose(path,s,dir);
     if(!dir)return p;
-    // Merge the residual lateral separation and bogie
-    // yaw smoothly so switching cabs cannot move a stopped vehicle.
-    const gap=Math.min(path.startS?s-path.startS:Infinity,
-      path.endS<path.len?path.endS-s:Infinity);
+    // At a shared rail tip the two cab centres coincide, but the
+    // trailing bogies still describe different chords through the
+    // turnout. Ease both headings into one axis before changing cabs.
+    const start=path.serviceStart??path.startS??0,end=path.endS??path.len;
+    const gap=Math.min(s-start,end-s);
     if(gap>=.3)return p;
     const q=coachPose(path,s,-dir),t=Math.max(0,gap/.3);
     const w=.5*(1-t*t*(3-2*t));
-    // Only blend positions on the common end of the turnout. Farther
-    // out the two bogie chords can differ despite a shared centre.
-    const u=Math.min(1,t*3),lateral=.5*(1-u*u*(3-2*u));
-    p.x+=(q.x-p.x)*lateral;p.y+=(q.y-p.y)*lateral;
+    // Only inset ends can have a residual lateral separation. At
+    // uncut tips stay on the actual directional rail through the taper.
+    if(start>0&&s-start<.1||end<path.len&&end-s<.1){
+      const u=Math.min(1,t*3),lateral=.5*(1-u*u*(3-2*u));
+      p.x+=(q.x-p.x)*lateral;p.y+=(q.y-p.y)*lateral;
+    }
     const dx=p.dx+(q.dx-p.dx)*w,dy=p.dy+(q.dy-p.dy)*w;
     const len=Math.hypot(dx,dy);
     if(len>1e-6){p.dx=dx/len;p.dy=dy/len;}
@@ -1167,8 +1170,11 @@ const Trams = (() => {
     const stops=tr.path.stops;
     for(let i=tr.dir>0?0:stops.length-1;i>=0&&i<stops.length;i+=tr.dir){
       const st=stops[i],d=(st.s-prev)*tr.dir;
-      if(d>travel)break;
-      if(d>1e-6){
+      // Repeated fixed steps can leave a fraction of a tile before a
+      // platform. A positive remainder still needs its dwell. Snap only
+      // roundoff at the end of actual travel, never through a hold.
+      if(d>travel+1e-10||d>remaining)break;
+      if(d>0&&travel>0){
         tr.s = st.s;
         tr.travelDistance=(tr.travelDistance||0)+Math.abs(tr.s-prev);
         tr.dwell = DWELL;
@@ -1511,7 +1517,7 @@ const Trams = (() => {
       for(let i=tr.dir>0?0:stops.length-1;i>=0&&i<stops.length;i+=tr.dir){
         const d=(stops[i].s-tr.s)*tr.dir;
         if(d>=reach)break;
-        if(d<=1e-6)continue;
+        if(d<=0)continue;
         if(!includeDepartures){reach=d;break;}
         available-=DWELL;
         reach=Math.min(reach,Math.max(d,tr.speed*available));
