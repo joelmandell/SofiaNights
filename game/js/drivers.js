@@ -899,6 +899,9 @@ const Drivers = (() => {
     // The side turn onto Tsar Osvoboditel enters the opposing queue
     // during the first part of the receiving lane blend.
     if(e.sourceWayId==='375681829'&&e.direction==='reverse')return body+.32;
+    // Wait short of the coach lanes on Dyakon Ignatiy. A turning
+    // vehicle cannot clear if it has already straddled the first lane.
+    if(e.sourceWayId==='950054987')return body+.30;
     // The short approach at Gurko can already have a queue when the
     // side-street passenger car arrives. Reserve outside its trailer sweep.
     if(e.sourceWayId==='454967846'&&next?.sourceWayId==='672185579')return body+.35;
@@ -7266,6 +7269,10 @@ const Drivers = (() => {
     // stopped at red. Keep the queue outside its complete turning sweep.
     for(const e of events)if(e.sig?.x===69.89&&e.sig.y===41.41&&e.dy<-.8)
       e.setback=Math.max(e.setback||0,.32);
+    // At Tsar Osvoboditel the short feeder swings across both coach
+    // approaches. The westbound queue faces the longer trailer sweep.
+    for(const e of events)if(e.node.x===46&&e.node.y===34.91)
+      e.setback=Math.max(e.setback||0,e.dx<0 ? .69 : .42);
     // Ivan Vazov turns sweep across the diagonal trolleybus approach.
     for(const e of events)if(e.node.x===46.38&&e.node.y===47.29&&e.dy<-.6)
       e.setback=Math.max(e.setback||0,.48);
