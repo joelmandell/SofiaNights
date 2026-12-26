@@ -10,12 +10,14 @@ Offline task lists for [#11](#issue11), [#12](#issue12), [#13](#issue13) and [#1
 
 ## 1. Start here on the other machine
 
-**Use `phase3/living-traffic`.** The working source is [edc1355](https://github.com/joelmandell/SofiaNights/commit/edc135583c73f680605240525801770dacb4b541). Keep the [original handoff and evidence](https://github.com/joelmandell/SofiaNights/commit/2b8a1bbfe20d32bcab5494d6510f4e7c93880bf5) and the subsequent issue synchronization commit. At this checkpoint `main` still has Phase 2. The game checkpoint is 39 commits ahead of the Beta 32 source, including the merge and documentation updates. No Phase 3–6 stable release has been approved.
+**Work directly on `main`.** On 26 December 2026 the owner requested a single development branch. Use `main` for all future work, commits, pushes and release candidates. This supersedes earlier per-phase branch instructions. Development remains paused until the owner resumes it.
+
+[Merge 83e26c6](https://github.com/joelmandell/SofiaNights/commit/83e26c68c0a26a423b2a50836194541f53d9df3b) brought [f8d8353](https://github.com/joelmandell/SofiaNights/commit/f8d835327e76859ee22a1b1d5ef6857639c1ea69) into `main` with the complete history and identical file tree. It includes the [game checkpoint](https://github.com/joelmandell/SofiaNights/commit/edc135583c73f680605240525801770dacb4b541), [original handoff and evidence](https://github.com/joelmandell/SofiaNights/commit/2b8a1bbfe20d32bcab5494d6510f4e7c93880bf5) and reviewed GitHub checklists. The game checkpoint is 39 commits ahead of the Beta 32 source. Phase 3–6 acceptance and stable releases remain pending.
 
 | Reference | What it contains |
 |---|---|
-| [Working branch](https://github.com/joelmandell/SofiaNights/tree/phase3/living-traffic) | `edc135583c73f680605240525801770dacb4b541` is the last game code before this document. Use the latest branch tip for documentation. |
-| [Stable main and v3.27.0](https://github.com/joelmandell/SofiaNights/releases/tag/v3.27.0) | `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3`, versionCode 54. Phase 2 released. [Evidence](docs/phase-2-results.md). |
+| [Main](https://github.com/joelmandell/SofiaNights/tree/main) | Fetch the current tip. The last game changes at consolidation were `edc1355`. [1a93d20](https://github.com/joelmandell/SofiaNights/commit/1a93d2038e81f3576d325a7a784287a6d5ddaaed) updated the release and recording workflows. |
+| [Last stable release · v3.27.0](https://github.com/joelmandell/SofiaNights/releases/tag/v3.27.0) | `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3`, versionCode 54. Phase 2 released. [Evidence](docs/phase-2-results.md). |
 | [Latest published beta](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.32) | `93ffb32f8d1715d54e5eee69597b333841fc51c9`, versionCode 86. Existing signed [APK](https://github.com/joelmandell/SofiaNights/releases/download/v3.28.0-beta.32/SofiaNights-3.28.0-beta.32.apk), checksum, source and four desktop ZIP/checksum pairs. |
 | [Traffic diagnosis](docs/qa/handoff27/traffic-baseline.json) | Starter city on `f8398446bbc1266c4c863a5a4d5cc646eb470649`. **Pre-fix evidence** for the three latest replays. The later deck, northbound turn, bus and exterior changes have only focused evidence. |
 | [Master handover](docs/living-sofia-master-handover.md) · [master prompt](docs/living-sofia-master-prompt.txt) | Read both in full along with [AGENTS.md](AGENTS.md). Follow later owner directions in this document where they supersede the original workflow. |
@@ -23,29 +25,36 @@ Offline task lists for [#11](#issue11), [#12](#issue12), [#13](#issue13) and [#1
 
 ### Get the right tree without disturbing existing work
 
-For a fresh checkout with GitHub access, use Bash or Git Bash. For an existing checkout, inspect `git status` first, keep edits, fetch and fast-forward only where safe. Never reset a colleague’s work or force push.
+For a **fresh clone**, use Bash or Git Bash. For an **existing checkout**, skip the first two commands, inspect `git status` first and preserve any local edits or commits. If `main` has diverged, compare both histories before reconciling. Never reset a colleague’s work or force push.
 
 ```bash
-git clone --branch phase3/living-traffic https://github.com/joelmandell/SofiaNights.git
+git clone --branch main https://github.com/joelmandell/SofiaNights.git
 cd SofiaNights
-git fetch origin --tags
 git status --short --branch
+git fetch --prune origin --tags
+git switch main
+git pull --ff-only origin main
 git log -8 --oneline
 git merge-base --is-ancestor edc135583c73f680605240525801770dacb4b541 HEAD
-git rev-parse HEAD origin/main origin/phase3/living-traffic
+git merge-base --is-ancestor 83e26c68c0a26a423b2a50836194541f53d9df3b HEAD
+git rev-parse HEAD origin/main
 git diff --stat v3.28.0-beta.32..HEAD
 tail -n 160 docs/living-sofia-progress.md
 gh auth status
-gh run list --limit 10
+gh run list --branch main --limit 10
 gh release list --limit 10
-gh pr list --head phase3/living-traffic
+gh pr list --base main
 for i in 11 12 13 14
 do
   gh issue view "$i" --repo joelmandell/SofiaNights --comments
 done
 ```
 
-If the branch has advanced, compare new changes and comments before using this snapshot. `git show edc1355:game/js/drivers.js` retrieves the paused version of a file without altering the checkout. `git log -1 -- HANDOFF27.md` identifies the handoff commit. No PR was listed for this head when checked. No test, build or monitoring process needs to be resumed.
+When work resumes, review `git diff` and stage only the intended paths. Commit on `main`, run `git fetch origin`, confirm `git merge-base --is-ancestor origin/main HEAD` succeeds, then `git push origin main`. Verify the pushed SHA with `git ls-remote origin refs/heads/main`. A divergent tip requires reconciliation and affected checks before pushing. If repository rules change, respect them.
+
+**Branch cleanup.** GitHub now has only `main`. Both the former `phase3/living-traffic` tip `f8d8353` and the snow fix `fbe2bc8` are in its history. The unrelated agent configuration had two unique commits. Its [archive tag](https://github.com/joelmandell/SofiaNights/tree/archive/feature/codex-auto-agents) keeps them available without applying them to `main`. Inspect with `git show archive/feature/codex-auto-agents`. Six unpublished local traffic trials and one obsolete Phase 2 tracking tip remain recoverable on the original machine with `git for-each-ref refs/archive/handoff27/`. They are outside the shipping tree. Older mentions of phase branches in the ledger, reports and issue text record historical work.
+
+**Integration checks.** Inspect the [quality run for 1a93d20](https://github.com/joelmandell/SofiaNights/actions/runs/52015865954) when resuming. The [APK workflow](https://github.com/joelmandell/SofiaNights/actions/runs/52015865937) found the existing Beta 32 version and skipped signing. The merge did not release a new version. `git show edc1355:game/js/drivers.js` retrieves the paused source without altering the checkout.
 
 **Portable inputs.** Code, generated maps, test fixtures and the evidence linked here travel with Git. The original workstation had ignored `dist/` output, Python environments, SDK installations, temporary OSM extracts, screenshots and browser profiles. Recreate these locally when required. An unrelated untracked `tools/patch-dondukov-merge.js` was left untouched on the original machine. It is an old one-shot edit script, already reflected in branch code. Do not run it or expect it in a fresh clone. Never copy a player save or private credentials into documentation, CI artifacts or a new checkout.
 
@@ -55,8 +64,8 @@ If the branch has advanced, compare new changes and comments before using this s
 - When resumed, implement the outstanding features first. During development use only essential diagnostics and narrow checks that decide a fix. Batch the complete suite once the implementation is ready and verify each immutable release candidate. A failing check remains a blocker for that candidate.
 - The owner explicitly allowed **browser visual review instead of starting the Android emulator**. The emulator rows in the issue snapshot below remain historical requests. Mark them waived for the current work. Do not report emulator installation, device performance, native calibration or hardware QA without that evidence. Android packaging, signing and compatibility still matter.
 - Preserve the existing Canvas fallback. The owner allowed dropping 2D if it saved work. Current game, tests and fallback still rely on it. Both WebGL views and Canvas read one city. Avoid a second simulation loop.
-- The branch already contains slices of **all four phases**. Keep those changes together. For stable releases follow phase order, declare any later work already present and prepare distinct verified milestones. A beta does not close an epic. Do not re-publish Beta 32.
-- One active editor per shared region. `drivers.js`, `render.js`, `render3d.js` and `ui.js` have many interdependent helpers. Use separate worktrees for parallel changes and inspect the combined diff. Do not start a parallel release against a moving SHA.
+- `main` already contains slices of **all four phases**. Keep those changes together. For stable releases follow phase order, declare any later work already present and prepare distinct verified milestones. A beta does not close an epic. Do not re-publish Beta 32.
+- One active editor per shared region. `drivers.js`, `render.js`, `render3d.js` and `ui.js` have many interdependent helpers. Coordinate parallel edits on `main` and inspect the combined diff. Do not start a parallel release against a moving SHA.
 
 ### Toolchain
 
@@ -90,7 +99,7 @@ Latest progress comments at handoff were [#11 through 31fbda3](https://github.co
 
 ### What changed in the issue review
 
-The four issue bodies were reread after editing. The new checks use the source checkpoint `edc1355` and prior verification notes. The older checks are retained as recorded, including test runs on older commits. No gameplay, new test run, build, release or change to `main` was part of this review. A checked test-writing task means the fixture exists. Consult the ledger for the revision on which it ran.
+The four issue bodies were reread after editing. The new checks use the source checkpoint `edc1355` and prior verification notes. The older checks are retained as recorded, including test runs on older commits. That review preceded the merge to `main`. It involved no gameplay changes, new test run, build or release. A checked test-writing task means the fixture exists. Consult the ledger for the revision on which it ran.
 
 | Issue and newly checked body lines | Evidence for the checks | Keep open on resume |
 |---|---|---|
@@ -214,7 +223,7 @@ Source paths in the following tables are relative to `game/js/` unless prefixed 
 
 ## 4. Phase 4 · Walk Sofia
 
-**Current starting point.** Desktop arrows/WASD and simultaneous turning, manual taps, sensor sessions, reduced motion, route guidance, local postcards, the optional north-up map, controller input, stops, rides, entrances and apartment are implemented in varying degrees. Newer branch work includes `baad06a`, `e7095d1`, `675531f`, `1828f0c` and `21095d8`. The signed beta predates these five commits. Check the feature before replacing any of it.
+**Current starting point.** Desktop arrows/WASD and simultaneous turning, manual taps, sensor sessions, reduced motion, route guidance, local postcards, the optional north-up map, controller input, stops, rides, entrances and apartment are implemented in varying degrees. Work now on `main` includes `baad06a`, `e7095d1`, `675531f`, `1828f0c` and `21095d8`. The signed beta predates these five commits. Check the feature before replacing any of it.
 
 | Issue area | Files and symbols | Remaining implementation or closure evidence |
 |---|---|---|
@@ -356,7 +365,7 @@ grep -hE '^[[:space:]]*python3? tools/test-[a-zA-Z0-9-]+\.py' .github/workflows/
 
 - Include `tools/test-game.py`, `test-visual.py`, `test-webgl-context-loss.py`, `test-desktop-arrows.py`, `test-walk-controls-visual.py`, `test-walk-crossing-visual.py`, `test-ride-visual.py` and `test-citizen-bus-journey-visual.py`. Check whether each scene is actually WebGL or the Canvas fallback.
 - Wire `tools/test-resident-guide-visual.py`, `tools/test-save-status-visual.py` and `tools/test-walk-postcard-visual.py` into both workflow matrices. Review coverage of weather bridge, weather panel, road generator, desktop arrows, close people, street cars, audio, shop, theatre and apartment checks in both. Add a visible same-ID tram-journey case if missing. Check which older selectors the compact walking panel changed. Keep real interaction assertions.
-- **Timing hazard** — editing `apk-release.yml` or `tools/build-apk.sh` on `phase3/living-traffic` or `main` triggers signing workflow automatically. Use a review branch for CI changes before the coordinated version bump. Keep all existing tests. The original beta attempt [51996237363](https://github.com/joelmandell/SofiaNights/actions/runs/51996237363) exceeded the 75-minute visual job limit. `93ffb32` split the same browser-stage commands into parallel jobs. Verify each group ran, including later additions.
+- **Timing hazard** — editing `apk-release.yml` or `tools/build-apk.sh` on `main` triggers the release workflow automatically. Keep the published version while validating workflow changes on `main`. An existing published tag stops the APK workflow before signing. An unused version starts release checks. Keep version bumps for authorized releases. Keep all existing tests. The original beta attempt [51996237363](https://github.com/joelmandell/SofiaNights/actions/runs/51996237363) exceeded the 75-minute visual job limit. `93ffb32` split the same browser-stage commands into parallel jobs. Verify each group ran, including later additions.
 - For actual visual review, capture portrait and landscape, EN/BG, low/auto/high where available, daytime and night, rain/snow and clear weather. Record short clips during motion and inspect them for body clipping, wheel/foot sliding, bus/tram transparency, continuity on camera change, shadow crawl and unreadable text. A nonblank PNG assertion cannot close these.
 - Record starter and dense worlds, at least 30 s warm-up and 60 s samples for representative scenes, 5–10 minute dense soak, repeated camera switches, offline start, save roundtrip and recovery. Use `SofiaPerf.report()`, `Sofia3D.diag` and `window.__sn` for local diagnostics. Log p50/p95/p99, actor counts, dropped work, path budgets, draw calls, rebuilds and memory. Distinguish wall frame intervals, CPU submission and GPU timing. Report browser, GPU backend and limitations. SwiftShader is not evidence of Galaxy S24 performance.
 
@@ -364,9 +373,9 @@ grep -hE '^[[:space:]]*python3? tools/test-[a-zA-Z0-9-]+\.py' .github/workflows/
 
 ## 8. Release and issue closure after resume
 
-**Published state checked at handoff.** Beta 32 [Android run 52005368400](https://github.com/joelmandell/SofiaNights/actions/runs/52005368400) and [desktop run 52005368226](https://github.com/joelmandell/SofiaNights/actions/runs/52005368226) succeeded at the same commit `93ffb32`. The 60,117,039-byte APK SHA-256 is `88cae6bfecd155e81b5f4da481d80e8cadffd29f8a5892cc3f628077d52ba37f`. Published tag, source, APK checksum, certificate and all eleven asset digests were verified. Desktop archives were extracted/checked and seven screenshots reviewed. Intel Mac only showed the fallback overview. Do not claim first-person verification on that target. No newer APK is included in this handoff. `main` and existing releases are unchanged.
+**Published state checked at handoff.** Beta 32 [Android run 52005368400](https://github.com/joelmandell/SofiaNights/actions/runs/52005368400) and [desktop run 52005368226](https://github.com/joelmandell/SofiaNights/actions/runs/52005368226) succeeded at the same commit `93ffb32`. The 60,117,039-byte APK SHA-256 is `88cae6bfecd155e81b5f4da481d80e8cadffd29f8a5892cc3f628077d52ba37f`. Published tag, source, APK checksum, certificate and all eleven asset digests were verified. Desktop archives were extracted/checked and seven screenshots reviewed. Intel Mac only showed the fallback overview. Do not claim first-person verification on that target. No newer APK is included in this handoff. The merge advanced `main` and left the published releases unchanged.
 
-1. Re-fetch main, compare tags, release assets, version codes and CI against the exact HEAD. Preserve branch protection. The QA changes and the stable version cut should go through a protected PR or normal authorized main integration. A non-main release uses a beta-only version guard. To avoid a premature stable workflow on the working branch, prepare the final stable version on a separate integration branch and merge it to main only when all checks pass. Confirm the new head SHA after merging.
+1. Fetch `origin/main`, compare tags, release assets, version codes and CI against the exact HEAD. Work directly on `main`. Keep QA changes separate from the final version bump and verify the candidate before pushing it. Confirm the remote SHA after pushing. Never bypass repository rules.
 2. Suggested unused stable names were `3.28.0`, `3.29.0`, `3.30.0` and `4.0.0` in order. **Use a versionCode higher than every published code**. At the pause 86 was already used, so 87 was the earliest possible next code. Re-check first. Later betas consume further codes. The old 55–58 examples in the master document are obsolete.
 3. Update `VERSION` and `VERSION_CODE` in `tools/build-apk.sh`, `android:versionName` and `android:versionCode` in `android/AndroidManifest.xml`, `window.SofiaNights.version` in `game/js/main.js` and the version summary in `README.md`. Add `docs/releases/v<VERSION>.md` with this phase’s changes and known limits. Include the exact tested source and evidence in the ledger. Verify `python tools/verify-version.py` before pushing.
 4. Use the existing [Signed Android APK release workflow](.github/workflows/apk-release.yml). Confirm automatic launch once on the intended SHA. If absent, after checking unused tag and unchanged source, dispatch only once on the intended ref. Inspect `gh run view RUN_ID --log-failed` and fix any failures before retry. The workflow verifies a committed signing identity and `android/signing-certificate.sha256`. Do not rotate credentials, print secrets, reuse tags, replace assets or disable checks. If a failure left a tag or partial release, preserve it and resolve the immutable version conflict.
@@ -407,7 +416,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 3 · #11 · Living Traffic Simulation
 
-[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 22:00:17 UTC · 85 checked · 41 open · 10 newly checked.
+[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 22:08:00 UTC · 85 checked · 41 open · 10 newly checked.
 
 #### Remaining work for #11
 
@@ -503,7 +512,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 #### Checked items for #11
 
 <details>
-<summary>Current implementation progress (phase3/living-traffic) · 54 checked</summary>
+<summary>Current implementation progress (main) · 54 checked</summary>
 
 - [x] `11-L196` Add deterministic car destination/demand behavior and curb-bay parking foundations, with traffic regression coverage.
 - [x] `11-L197` Add simulated-bus crossing/boarding clearance and safe cancellation when a same-service live observation suppresses its assigned fallback.
@@ -651,7 +660,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 4 · #12 · Walk Sofia
 
-[Live issue 12](https://github.com/joelmandell/SofiaNights/issues/12) · Last issue update 2026-12-26 22:00:23 UTC · 30 checked · 62 open · 22 newly checked.
+[Live issue 12](https://github.com/joelmandell/SofiaNights/issues/12) · Last issue update 2026-12-26 22:08:03 UTC · 30 checked · 62 open · 22 newly checked.
 
 #### Remaining work for #12
 
@@ -787,7 +796,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>Current implementation progress (phase3/living-traffic) · 7 checked</summary>
+<summary>Current implementation progress (main) · 7 checked</summary>
 
 - [x] `12-L252` Add an EN/BG reduced-motion walking control, defaulting to the system preference and persisting separately from the gameplay save.
 - [x] `12-L253` Detect stale compass input, return to manual heading, and reject nonfinite or regressing sensor timestamps.
@@ -867,7 +876,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 5 · #13 · Sofia Atmosphere Engine
 
-[Live issue 13](https://github.com/joelmandell/SofiaNights/issues/13) · Last issue update 2026-12-26 22:00:28 UTC · 27 checked · 78 open · 27 newly checked.
+[Live issue 13](https://github.com/joelmandell/SofiaNights/issues/13) · Last issue update 2026-12-26 22:08:05 UTC · 27 checked · 78 open · 27 newly checked.
 
 #### Remaining work for #13
 
@@ -1126,7 +1135,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 6 · #14 · The Citizens of Sofia
 
-[Live issue 14](https://github.com/joelmandell/SofiaNights/issues/14) · Last issue update 2026-12-26 22:00:32 UTC · 30 checked · 89 open · 30 newly checked.
+[Live issue 14](https://github.com/joelmandell/SofiaNights/issues/14) · Last issue update 2026-12-26 22:08:07 UTC · 30 checked · 89 open · 30 newly checked.
 
 #### Remaining work for #14
 
@@ -1399,4 +1408,4 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ## 10. Resume prompt
 
-> Resume SofiaNights from the latest phase3/living-traffic handoff. Read HANDOFF27.md, AGENTS.md, both living-sofia master documents and the tail of the progress ledger. Fetch origin and refresh issues 11–14. Keep all existing commits, saves, signing identity and releases. Reproduce the outstanding tram–car encounters in section 3 using docs/qa/handoff27/traffic-baseline.json. Review 117e527 and edc1355 before changing them. Implement the remaining work across Phases 3–6. Use essential targeted diagnostics only until the combined pass. Inspect the actual browser game and Blender assets. The owner waived emulator spin-up. Run the required suites before releases, fix failures, record precise evidence, integrate safely and publish each verified phase through the existing workflow. Never claim unmeasured performance or hardware validation.
+> Resume SofiaNights from the latest `origin/main`. Work, commit and push directly on `main` for every phase. Keep the single-branch workflow. Read HANDOFF27.md, AGENTS.md, both living-sofia master documents and the tail of the progress ledger. Fetch origin and refresh issues 11–14. Keep all existing commits, saves, signing identity and releases. Reproduce the outstanding tram–car encounters in section 3 using docs/qa/handoff27/traffic-baseline.json. Review 117e527 and edc1355 before changing them. Implement the remaining work across Phases 3–6. Use essential targeted diagnostics only until the combined pass. Inspect the actual browser game and Blender assets. The owner waived emulator spin-up. Run the required suites before releases, fix failures, record precise evidence, confirm the pushed `main` SHA and publish each verified phase through the existing workflow. Never claim unmeasured performance or hardware validation.

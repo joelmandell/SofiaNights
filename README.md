@@ -28,11 +28,13 @@ The game uses a geographically anchored central Sofia map, OpenStreetMap road ge
 
 ## Current development status
 
+Development continues directly on `main`. [HANDOFF27.md](HANDOFF27.md) lists the remaining Phase 3–6 work, evidence and checkout instructions. The current source includes changes made after Beta 32.
+
 | Milestone | Status |
 | --- | --- |
 | Phase 1 — shared engine and save safety | Foundation for subsequent phases |
 | Phase 2 — advanced 3D assets and animation | Released as [v3.27.0](../../releases/tag/v3.27.0) |
-| Phase 3 — living traffic | In progress on `phase3/living-traffic` |
+| Phase 3 — living traffic | In progress on `main` |
 | Current branch version | 3.28.0-beta.32 (Android versionCode 86) |
 
 Beta 32 is an interim development snapshot, not final Phase 3 acceptance. See the [beta notes](docs/releases/v3.28.0-beta.32.md), [engineering results](docs/phase-3-results.md) and [issue #11](../../issues/11) for evidence and outstanding work. The version in source does not by itself establish that a signed APK has been published.
@@ -102,7 +104,7 @@ The Android host uses a hardware-accelerated WebView. The manifest declares inte
 ```bash
 git clone https://github.com/joelmandell/SofiaNights.git
 cd SofiaNights
-git switch phase3/living-traffic
+git switch main
 python3 -m http.server 8000 --directory game
 ```
 

@@ -64,7 +64,7 @@ adb devices -l
 emulator -list-avds
 ```
 
-If dirty, preserve local work or use an isolated worktree; never discard it. If already on a completion branch, read the ledger and reconcile current main. Use one branch per phase (suggested phase2/final, phase3/living-traffic, phase4/exploration, phase5/environment, phase6/citizens), incremental local commits, then integrate only tested work. Subagents/worktrees may parallelize independent tasks, but coordinate shared game/js/render3d.js, world.js, manifests, native shell, tests and release files. Do not run conflicting editors or race release workflows.
+**Owner update, 26 December 2026.** Work directly on `main` across all phases. See [HANDOFF27.md](../HANDOFF27.md) before resuming. Preserve local changes and fetch `origin/main` before editing. Coordinate shared files across agents. Use incremental commits and normal pushes to `main`. Keep release checks and phase acceptance separate from routine development pushes.
 
 ## 2. Shared execution contract for every phase
 
@@ -283,13 +283,13 @@ The owner's explicit request is to push completed phases to main and release a n
 
 If a phase needs a corrective release, use next unused semantic version/code, then adjust subsequent codes. Never reuse an existing release or lower versionCode. Do not publish a second APK under an already published version.
 
-### 8.1 Before main integration
+### 8.1 Before a release from main
 
 1. Complete phase scope, focused and full contracts, browser visual tests, Blender art review (where relevant), **actual Android emulator APK install/upgrade and visual verification**. Record any physical handset/user art approval still pending separately. Fix failed gates; do not release known regression.
-2. Commit source/assets/tests/ledger together in working branch. Verify clean tracked working tree and that generated assets correspond to exact source. Push branch, inspect actual branch CI if available. Fetch main, reconcile intervening changes via normal merge/rebase as appropriate (no force push to main), rerun affected tests.
+2. Commit source, assets, tests and ledger on `main`. Verify a clean tracked working tree and that generated assets correspond to the exact source. Fetch `origin/main`, reconcile concurrent changes without force pushing, rerun affected tests, push directly to `main` and inspect CI.
 3. Create version/release notes commit at the end of phase: update VERSION and VERSION_CODE in tools/build-apk.sh, android:versionName and android:versionCode in android/AndroidManifest.xml, game version in game/js/main.js. Run python3 tools/verify-version.py. Ensure candidate tested on emulator is this source or re-test exact final version build. Use meaningful phase-specific release notes with new features, bug fixes, compatibility, known limitations and emulator vs physical-device evidence. Do not publish misleading generic Phase 1 notes.
 4. Existing apk-release.yml triggers on main changes to tools/build-apk.sh or manual workflow_dispatch. It has read-only build, tests, signing pin, immutable SHA, artifact verification, then publish. Before first release update stale hardcoded Phase 1 release notes to read tracked release notes (e.g. docs/releases/v3.27.0.md) from the exact triggering commit, or pass validated notes from build artifact. Ensure publish only after successful build, browser contracts and SHA/checksum verification. Keep permissions least privilege. Emulator evidence gate is recorded in ledger; consider adding emulator smoke CI job if host supports it, not fake CI evidence.
-5. Integrate completed phase to main using normal git push or protected PR merge. Owner authorized main integration; respect branch protection/required checks. If direct push blocked, use GitHub PR with required checks and merge when authorized; never disable rules. Verify origin/main points to intended integrated commit and contains phase work.
+5. Push the verified version commit directly to `main`. Respect repository protection and required checks. Verify `origin/main` points to the intended commit and contains the phase work.
 
 ### 8.2 Build/sign/publish
 
@@ -308,7 +308,7 @@ gh release view "v$VERSION" --json tagName,targetCommitish,url,assets
 
 If workflow did not trigger and version/tag is unused, dispatch once on main after verifying the intended SHA is still head. Do not create simultaneous duplicate release jobs. If CI fails, fix underlying issue, commit and re-trigger only as needed; check whether tag/release already exists before retry. Workflow must verify aapt badging, signature pin, zip alignment, package/version metadata, checksum and source.txt. Publish vVERSION with SofiaNights-VERSION.apk, matching .apk.sha256, source.txt and truthful phase-specific release notes. Do not upload secrets, raw source packs or private test data. Verify actual release assets/download URLs and checksum, tag resolves to correct commit; download published APK to test emulator and verify same checksum/install when practicable. Record URL, versionCode, SHA, CI run, checksum and APK size in ledger. A local APK is not a published release. A successful CI build artifact without GitHub release is not completion.
 
-If essential permissions, signing, emulator or release workflow unavailable, report precise blocker. Continue independent implementation of later phases on branches if safe, but do not pretend earlier release succeeded, skip required tests, or publish a broken phase. Preserve ordered release gates; resume release once blockers resolved. No need for repetitive routine confirmation; ask only for actual missing authorization/resources or destructive changes.
+If essential permissions, signing, emulator or release workflow unavailable, report precise blocker. Continue independent implementation of later phases on `main` if safe, but do not pretend earlier release succeeded, skip required tests, or publish a broken phase. Preserve ordered release gates; resume release once blockers resolved. No need for repetitive routine confirmation; ask only for actual missing authorization/resources or destructive changes.
 
 ## 9. Final completion checklist
 
