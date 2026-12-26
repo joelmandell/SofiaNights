@@ -3559,8 +3559,8 @@ const Drivers = (() => {
   // change can leave too little room for a miter. On Stamboliyski
   // the offset lines meet .267 tiles along a .036 tile link.
   // These shared-track approaches have clearance for a wider curve.
-  // Elsewhere keep the original steering distances to avoid swinging
-  // the nose across a neighbouring queue before the stop line.
+  // Elsewhere first try the original steering distances to avoid
+  // swinging across a neighbouring queue before the stop line.
   const sweptTurnApproaches=new Set([
     '1198097538','157725692','541620980','1041898722','936872652','936872672',
     '546579788','258888366','1289683093','258888784','1189693525','215631370',
@@ -3615,8 +3615,6 @@ const Drivers = (() => {
   function shortTurn(a,b,ao,bo,kind){
     if(!a||!b||!Number.isFinite(ao)||!Number.isFinite(bo))return null;
     const painted=a.custom||b.custom;
-    if(!painted&&a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId)&&
-       !compactApproaches.has(a.sourceWayId)&&!rakovskiMedianTurn(a,b,ao)&&!cherniLeft(a,b,ao,bo))return null;
     const fits=painted?paintedTurnCurves:shortTurnFits;
     let cache=fits.get(a);
     if(!cache)fits.set(a,cache=new Map());
@@ -3632,10 +3630,59 @@ const Drivers = (() => {
           curve=fitShortTurn(a,b,ao,bo,kind,ta,tb);
           if(curve)break;
         }
+        // Compact curves can still clip the outer kerb. Only expand
+        // mapped through turns. Never extend beyond half either edge.
+        if(!curve&&!painted&&a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId)){
+          for(const [ta,tb] of [[.45,.45],[.7,.1],[.25,.25],[.25,.45],[1,.7],[.7,1]]){
+            curve=fitShortTurn(a,b,ao,bo,kind,ta,tb,true);
+            if(curve)break;
+          }
+        }
       }
       cache.set(key,curve);
     }
     return cache.get(key);
+  }
+  function unstableLaneJoin(a,b,ao,bo,kind,j){
+    // Retain the roundabout and terminal joins. Wider turns at these
+    // crossings reach into the Botev median, TM20 or an opposed bus.
+    if(a.round||b.round||a.terminalLane||a.sourceWayId==='882277037'||
+       a.sourceWayId==='220886123'||b.sourceWayId==='220886123'||
+       a.sourceWayId==='1198097540'&&b.sourceWayId==='671908756'||
+       a.sourceWayId==='673181475'&&b.sourceWayId==='673170247'||
+       a.sourceWayId==='904431766'&&b.sourceWayId==='1198097537'||
+       a.sourceWayId==='672412404'&&b.sourceWayId==='459903185'||
+       a.sourceWayId==='280998224'&&b.sourceWayId==='280993921')return false;
+    const turn=Math.atan2(a.dx*b.dy-a.dy*b.dx,a.dx*b.dx+a.dy*b.dy);
+    // Differentiate the two smoothstep halves in each arm's local
+    // axes and project onto the interpolated heading. This catches
+    // sideways offset changes that reverse a car even when its
+    // centreline progress increases. Computed once per cached join.
+    for(const [e,off,sign] of [[a,ao,-1],[b,bo,1]]){
+      const blend=turnBlend(e,kind);
+      const along=-sign*(j.x*e.dx+j.y*e.dy)/blend;
+      const across=sign*(off+j.x*e.dy-j.y*e.dx)/blend;
+      // Large forward miters can leave the lane and jump to a
+      // fallback pose. A negative slope peaks at 1.5 times its mean.
+      if(along>=1.8)return true;
+      if(along>-.65&&turn*sign*across<=0)continue;
+      for(let i=1;i<16;i++){
+        const f=i/16,w=f*f*(3-2*f),r=6*f*(1-f),delta=-sign*turn*(1-w)*.5;
+        if((1+along*r)*Math.cos(delta)+across*r*Math.sin(delta)<=0)return true;
+      }
+    }
+    // Also check the unclamped body on skewed lane transitions.
+    if(Math.abs(ao-bo)<.04||Math.abs(turn)<.5)return false;
+    const from=Math.atan2(a.dy,a.dx);
+    for(const [e,off,sign] of [[a,ao,-1],[b,bo,1]]){
+      const blend=turnBlend(e,kind);
+      for(let i=0;i<16;i++){
+        const f=i/16,w=f*f*(3-2*f),d=f*sign*blend;
+        const x=a.b.x+e.dx*d-e.dy*off*w+j.x*(1-w),y=a.b.y+e.dy*d+e.dx*off*w+j.y*(1-w);
+        if(!VehicleGeometry.roadClear(kind,x,y,from+turn*(.5+.5*sign*w)))return true;
+      }
+    }
+    return false;
   }
   function needsShortTurn(a,b,ao,bo,kind){
     // On the 0.25 tile Rakovski link the outer lane accelerates
@@ -3667,17 +3714,19 @@ const Drivers = (() => {
     const reverse=-da>=.65||db>=.65;
     if(compactApproaches.has(a.sourceWayId))
       return !a.round&&!b.round&&(reverse||dot<.8&&Math.abs(ao-bo)>.04);
+    if(!sweptTurnApproaches.has(a.sourceWayId))return unstableLaneJoin(a,b,ao,bo,kind,j);
     if(reverse||da>1.3||-db>1.3||dot<-.45)return true;
     return dot<.45&&(ao*bo<=0||Math.max(Math.abs(ao),Math.abs(bo))>=.15)||
       kind==='van'&&(dot<.35||Math.abs(ao-bo)>.04&&dot<.95);
   }
-  function fitShortTurn(a,b,ao,bo,kind,ka,kb){
+  function fitShortTurn(a,b,ao,bo,kind,ka,kb,extended=false){
     // Use up to half of each link independently, so two consecutive
     // curves can meet at the lane centre without requiring advance
     // knowledge of the driver's second turn.
     const compact=a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId);
-    const entry=compact||a.twin===b?turnBlend(a,kind):Math.min(.44,a.len*.5);
-    const exit=compact||a.twin===b?turnBlend(b,kind):Math.min(.44,b.len*.5,
+    const narrow=!extended&&(compact||a.twin===b);
+    const entry=narrow?turnBlend(a,kind):Math.min(.44,a.len*.5);
+    const exit=narrow?turnBlend(b,kind):Math.min(.44,b.len*.5,
       b.sourceWayId==='96644678'&&kind==='semi'?turnBlend(b,kind):Infinity);
     const x0=-a.dx*entry-a.dy*ao,y0=-a.dy*entry+a.dx*ao;
     const x3=b.dx*exit-b.dy*bo,y3=b.dy*exit+b.dx*bo;
@@ -3719,6 +3768,14 @@ const Drivers = (() => {
     for(let i=0;i<=128;i++){
       const d=i*step-entry,p=pose(d);
       if(!clearsRoad(kind,p.x,p.y,p.ang))return null;
+      // Long or tightly turning van corners can graze an outside
+      // kerb between samples. Refine the fit, not the pose fallback.
+      if(i&&kind==='van'&&compact&&!a.custom&&!b.custom){
+        for(let k=1;k<4;k++){
+          const q=pose(d-step*k/4);
+          if(!clearsRoad(kind,q.x,q.y,q.ang))return null;
+        }
+      }
       if(prior){
         const dx=p.x-prior.x,dy=p.y-prior.y,ang=p.ang-prior.ang;
         if(dx*Math.cos(p.ang)+dy*Math.sin(p.ang)<=0)return null;

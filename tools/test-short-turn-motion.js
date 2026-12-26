@@ -25,7 +25,13 @@ const cases=[
  // Tight turns where a wider fit would reach behind the stop line.
  [936872660,936872661],[260618020,19848691],[671108374,362916615],
  [20210179,253348562,'reverse'],[157690212,1291695470],[297760943,157740286],
- [431859927,283133452],[1232453510,20310768,'reverse']
+ [431859927,283133452],[1232453510,20310768,'reverse'],
+ // Unclamped joins that reverse during the blend or pop sideways
+ // when the outside corner reaches the kerb.
+ [1054414078,22878513],[630209980,685760949],[157725694,669871283,'reverse'],
+ [33851629,694793403],[292556575,904431777],[467920005,538215080],
+ [1341771838,256185602],[280653328,19790670],[1343025303,281197482,'reverse'],
+ [1462612854,671108370],[1223449813,1223449811,'reverse']
 ];
 const delta=(a,b)=>Math.atan2(Math.sin(b.ang-a.ang),Math.cos(b.ang-a.ang));
 const ahead=(p,q)=>(q.x-p.x)*Math.cos(p.ang)+(q.y-p.y)*Math.sin(p.ang);
@@ -78,9 +84,16 @@ for(const [from,to,kind,direction] of [
  [1198097538,1198097536,'semi'],[157725692,953081791,'police'],
  [1234144805,1234144805,'hatch'],[936872652,686398511,'van'],
  [936872672,288275769,'van'],[951273141,404864480,'semi'],
- [215631370,1223449811,'van','reverse']
+ [215631370,1223449811,'van','reverse'],
+ [1054414078,22878513,'sedan'],
+ [157725694,669871283,'police','reverse'],[33851629,694793403,'taxi'],
+ [292556575,904431777,'van'],
+ [1341771838,256185602,'hatch'],[280653328,19790670,'sedan'],
+ [1343025303,281197482,'hatch','reverse'],[1462612854,671108370,'van'],
+ [1223449813,1223449811,'sedan','reverse']
 ]){
  const [e,next]=pair(from,to,direction);
+ assert(g.allowed(e,kind)&&g.legalTurn(e,next,kind),from+' illegal '+kind);
  const c={id:'fixture:'+from,e,next,kind,lane:0,off:g.laneOffset(e,0,kind).off,s:e.len-Math.min(.6,e.len*.5),
    speed:.74,v:.74,chosen:true,seed:42,choice:0,stuck:0,distance:0,junctions:new Set(),routeEdges:[next],goal:null};
  fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
