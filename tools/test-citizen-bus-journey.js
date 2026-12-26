@@ -211,6 +211,16 @@ for(const dir of [1,-1]){
   const agents=Citizens.representatives([...waiting,...bus.passengers],[bus]);
   assert(agents.length===13&&agents[0]===bus.passengers[0],'lost or duplicated rider');
   assert(Citizens.journey({buildings:[]},agents[0]).state==='riding','incorrect trip state');
+  bus.num='N2';bus.r.stops=[0,2,4,4,8,10,12].map(stop);
+  const inspect=p=>Citizens.journey({buildings:[]},p,new Map([[bus.id,bus]]));
+  bus.s=stop(4).s;
+  assert(inspect(agents[0]).line==='N2'&&inspect(agents[0]).stops===2,'remaining ride stops');
+  waiting[1].transitLeg='waiting';
+  assert(inspect(waiting[1]).stops===1,'counted boarding stop');
+  bus.s=stop(5).s;
+  assert(!inspect(waiting[1]).line,'missed service still listed');
+  bus.r.id=8;
+  assert(!inspect(agents[0]).line,'stale trip displayed after reversal');
 }
 `;
 new Function(prefix+code+'\n'+capacity)();

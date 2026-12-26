@@ -126,6 +126,12 @@ async def main():
         state=await page.evaluate("""() => {const j=window.__citizenBusJourney,b=j.bus,p=j.rider;return {onboard:b.passengers?.includes(p)||false,inTransit:!!p.inTransit,visibleBodies:__sn.renderer.peds.filter(q=>q.citizenSlot===0&&!q.gone).length,bus:b.id};}""")
         if not state["onboard"] or not state["inTransit"] or state["visibleBodies"]:
             raise AssertionError(f"Inconsistent onboard passenger state {state}")
+        await page.evaluate('__sn.UI.openCitizenActivity()')
+        await page.locator('.resident-trips summary').click()
+        line=await page.evaluate("""() => T('resident_line',{line:window.__citizenBusJourney.bus.num,stops:''})""")
+        assert line in await page.locator('.resident-trips li').first.inner_text()
+        await page.screenshot(path=str(OUT/"02-resident-service.png"))
+        await page.locator('.modal-back .m-close').last.click()
         alight=await page.evaluate(ALIGHT)
 
         if alight["count"]!=1 or not alight["visible"]:

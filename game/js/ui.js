@@ -213,12 +213,15 @@ const UI = {
   },
 
   openCitizenActivity() {
-    const agents = Citizens.representatives(this.r?.peds||[],typeof Drivers==='undefined'?[]:Drivers.buses||[]);
+    const buses=typeof Drivers==='undefined'?[]:Drivers.buses||[];
+    const services=new Map(buses.map(b=>[b.id,b]));
+    const agents=Citizens.representatives(this.r?.peds||[],buses);
     const rows=agents.map(p=>{
-      const {state,target}=Citizens.journey(this.g,p);
+      const {state,target,line,stops}=Citizens.journey(this.g,p,services);
+      const route=line?' · '+T('resident_line',{line,stops}):'';
       const destination=target&&BUILDINGS[target.type];
       const name=destination?pick(destination.name):'';
-      return `<li><b>#${p.citizenSlot+1}</b> · ${T('resident_'+state)}${name?' · '+name:''}</li>`;
+      return `<li><b>#${p.citizenSlot+1}</b> · ${T('resident_'+state)}${route}${name?' · '+name:''}</li>`;
     }).join('');
     const trips=rows?`<details class="resident-trips"><summary>${T('resident_trips')}</summary><ul>${rows}</ul></details>`:'';
     const activityLabels = { home: 'citizen_activity_home', work: 'citizen_activity_work', errand: 'citizen_activity_errand', leisure: 'citizen_activity_leisure' };

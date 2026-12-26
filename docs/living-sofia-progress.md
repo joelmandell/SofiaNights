@@ -10415,3 +10415,8 @@ Local dist/q530/base vs exit, node tools/replay-traffic.js 480 42 --calendar --s
 - Measured park furniture vertex bounds, shop frame clearance and vehicle side clearance in docs/street-dimensions.md. Increased shop frame opening from .134 to .174 tiles for the .150 walking diameter. Moved café furniture away from the door after inspecting the front projection.
 - test-assets.js and test-street-dimensions.js passed. Inspected local dist/q533/facades.png before and after the café fix (orthographic browser projection of production mesh triangles). Separate WebGL visits completed two bakery order and exit cycles. Actor and vehicle pose extremes remain open.
 - The UASG pairing and Levski sweep experiment passed its focused checks but seed 42 still had ten buses waiting a minute or more. Traffic changes remain under investigation.
+
+### 26 December 2026 — Transit details in Resident journeys
+- Open the population chip and expand Resident journeys. The snapshot now includes the assigned service and remaining stops in English and Bulgarian. Counts use directional stop distances, exclude boarding, and ignore duplicate positions, missed services, cancellations and stale runs.
+- test-citizen-bus-journey.js passed including both directions. Browser test test-citizen-bus-journey-visual.py passed, no page errors. Inspected dist/visual/phase6-bus-journey/02-resident-service.png showing N1 with four stops left. Alighting returned one walker and zero onboard passengers. Revised the English population caption after seeing a singular/plural mismatch.
+- test-shop-visits-visual.py completed both bakeries, café, grocery and kiosk. Reviewed the five order screens. This run began before the café exterior table edit.

@@ -68,7 +68,7 @@ const Citizens = (()=>{
     for(const v of vehicles)for(const p of v.passengers||[])include(p,true);
     return [...slots.values()].sort((a,b)=>a.citizenSlot-b.citizenSlot);
   }
-  function journey(g,p){
+  function journey(g,p,services){
     const b=p.routineBuilding;
     const target=b&&g.buildings.includes(b)&&b.state!=='build'&&key(b)===p.routineBuildingKey?b:null;
     const state=p.inTransit?'riding':p.boarding?'boarding':p.stationTrip?'passage':
@@ -76,7 +76,21 @@ const Citizens = (()=>{
       p.state==='inside'&&p.routineAtKey&&target&&p.dest===target?'inside':
       p.state==='queue'?'queue':p.crossingJunction?'crossing':
       p.state==='walk'&&!p.waitFor?'walking':'paused';
-    return {state,target};
+    const plan=p.transitPlan,bus=plan&&services?.get(plan.vehicleId);
+    const dir=bus?.dir||1,end=plan?.destinationStop?.s;
+    const trip={state,target};
+    if(!bus||bus.retired||plan.cancelled||bus.r?.id!==plan.runId||
+       (plan.dir||1)!==dir||!Number.isFinite(end)||!Number.isFinite(bus.s)||
+       !['approach','waiting','boarding','riding','passage'].includes(state)||
+       p.transitLeg==='leaving-station'||!Array.isArray(bus.r?.stops))return trip;
+    const start=p.inTransit?bus.s:plan.boardStop?.s;
+    if(!Number.isFinite(start)||(end-start)*dir<0||
+       !bus.r.stops.some(q=>q.s===end)||!p.inTransit&&(start-bus.s)*dir<-.15)return trip;
+    const line=String(bus.num??'');
+    if(!/^[A-Za-zА-Яа-я0-9-]{1,12}$/.test(line))return trip;
+    trip.line=line;
+    trip.stops=new Set(bus.r.stops.filter(q=>(q.s-start)*dir>0&&(end-q.s)*dir>=0).map(q=>q.s)).size;
+    return trip;
   }
   function attendance(g,agents){
     const record=visits.get(g),occupied=new Set();
