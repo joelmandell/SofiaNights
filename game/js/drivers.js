@@ -1205,6 +1205,9 @@ const Drivers = (() => {
     // below to release the upstream signal before joining the queue.
     if(e.sourceWayId==='23129609'&&body<.30)return body+.43;
     if(e.sourceWayId==='280653323'&&body<.30)return body+.30;
+    // Leave room for the diagonal coach as it pulls alongside the inner
+    // through trailer. The turning lane has a different swept envelope.
+    if(e.sourceWayId==='280653323'&&next?.sourceWayId==='280653325')return body+.55;
     // Keep a waiting van outside the turn blend so a late diversion
     // does not change the heading or lateral position at rest.
     if(next?.railApproach&&!e.railApproach)return Math.max(body+.045,body*1.25+.01);

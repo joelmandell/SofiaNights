@@ -12,6 +12,14 @@ const off=g.laneOffset(e,lane,kind).off;
 const s=arm.len-g.entryStopLine(arm,exit,body);
 const waiting=Drivers.place({kind,lane,e:arm,next:exit,s,off:g.laneOffset(arm,lane,kind).off});
 assert(s>body+.22,'rear crosses upstream junction');
+// Reverse the priority. A stationary trailer must leave room for the
+// complete bus, including the rear as it passes the median signal.
+const queued=Drivers.place({kind,lane,e,next,off,s:e.len-g.entryStopLine(e,next,body)});
+assert(VehicleGeometry.roadClear(kind,queued.x,queued.y,queued.ang));
+for(let i=0;i<450;i++){
+ const moving=Drivers.placeBus({r,kind:r.kind,s:6.5+i*.008,dir:1,bay:0});
+ assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,queued,r.kind,moving,.025),'waiting trailer blocked route 72 at '+i);
+}
 let last;
 for(let i=-97;i<=35;i++){
  const p=Drivers.place(i<0?{kind,lane,e,next,off,s:e.len+i*.01}:
