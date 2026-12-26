@@ -1528,6 +1528,7 @@ const UI = {
         [T('diag_transit_held'),transit.held],
         [T('diag_claims'),[sample.reservations.vehicles,sample.reservations.pedestrians].join(' / ')],
         [T('diag_boarders'),sample.boarders],
+        [T('diag_tram_dwell'),[sample.tramDwell,sample.tramBoarders].join(' / ')],
         [T('diag_oldest_fix'),transit.oldestSeconds==null?'—':Math.floor(transit.oldestSeconds)],
         [T('diag_playback_gap'),transit.maxPlaybackMetres==null?'—':Math.round(transit.maxPlaybackMetres)],
         [T('diag_road_clearance'),[road.checked,road.offRoad,road.invalid].join(' / ')],
@@ -1545,12 +1546,26 @@ const UI = {
       [LANG==='bg'?'Паркоместа / заети':'Curb bays / occupied',`${traffic.parking?.bays??'—'} / ${traffic.parking?.parked??'—'}`],
       [LANG==='bg'?'Чакащи / преминали кръстовище':'Waiting cars / junctions cleared',`${traffic.throughput?.queuedCars??'—'} / ${traffic.throughput?.junctionsCleared??'—'}`],
       [LANG==='bg'?'Общо забавяне на автомобилите (секунди)':'Total car delay (simulated seconds)',Math.round(traffic.throughput?.delaySeconds||0)],
-      [LANG==='bg'?'Отклонени / извадени автомобили':'Cars rerouted / removed',`${traffic.recovery?.rerouted??0} / ${(traffic.recovery?.mapClosed??0)+(traffic.recovery?.disconnected??0)+(traffic.recovery?.stalled??0)}`],
+      ...(traffic.recovery?[
+        [T('diag_car_routes'),[traffic.recovery.rerouted,traffic.recovery.boundaryExit].join(' / ')],
+        [T('diag_car_recovery'),[traffic.recovery.mapClosed,traffic.recovery.disconnected,
+          traffic.recovery.stalled,traffic.recovery.tramBlocked].join(' / ')],
+      ]:[]),
+      ...(traffic.transitRecovery?[
+        [T('diag_bus_recovery'),[traffic.transitRecovery.rerouted,traffic.transitRecovery.tramBlocked].join(' / ')],
+      ]:[]),
       [LANG==='bg'?'Симулирани автобуси на спирка':'Simulated buses dwelling at stops',traffic.busDwell??'—'],
       [LANG==='bg'?'Сигнали зелено / жълто / червено':'Signals green / amber / red',traffic.signals?[traffic.signals.green,traffic.signals.amber,traffic.signals.red].join(' / '):'—'],
       [LANG==='bg'?'Източник на сигналите':'Signal source',traffic.signalSource||'—']
     ];
     const escapeDiag=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const poseDetails=!sample?.poses?.length?'':
+      '<details class="diag-lines diag-pressure"><summary>'+T('diag_motion')+'</summary>'+
+      '<div>'+T('diag_motion_thresholds')+'</div>'+sample.poses.map(r=>
+        '<div><b>'+T(r.kind==='car'?'diag_motion_cars':'transit_'+r.kind)+'</b><br>'+
+        T('diag_motion_flags',{pairs:r.pairs,translation:r.translationFlags,yaw:r.yawFlags,skipped:r.skipped})+
+        (r.kind==='tram'?'<br>'+T('diag_cab_changes',{n:r.cabChanges}):'')+'</div>'
+      ).join('')+'</details>';
     const laneDetails=!sample?.laneQueues?.length?'':
       '<details class="diag-lines diag-pressure diag-lanes"><summary>'+T('diag_lane_queues')+
       ' ('+sample.laneQueues.length+')</summary>'+sample.laneQueues.map(q=>{
@@ -1629,7 +1644,7 @@ const UI = {
     const close = this.modal({
       title: (LANG === 'bg' ? '3D диагностика' : '3D diagnostics'),
       sub: 'v' + (d.version || '') + ' — ' + (LANG === 'bg' ? 'направете снимка на този екран' : 'screenshot this screen'),
-      body: lines+busDetails+railDetails+laneDetails+pressureDetails+rows
+      body: lines+poseDetails+busDetails+railDetails+laneDetails+pressureDetails+rows
     });
     return close;
   },

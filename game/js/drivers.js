@@ -4287,6 +4287,7 @@ const Drivers = (() => {
     for(const c of fleet)releaseParking(c);
     queueDelay.clear();railGaps.clear();fleet=[];spawnSerial=0;nextAdmission=clock;junctionOwners.clear();railTurns.clear();junctionClaimBuckets.clear();activePedestrianClaims=0;
     Object.assign(parkingStats,{arrivals:0,departures:0});
+    resetPoseDiagnostics();
     resetPressure();
     Object.assign(networkStats,{travelTiles:0,delaySeconds:0,junctionsCleared:0,laneChanges:0});
     for(const reason of Object.keys(recoveryStats))recoveryStats[reason]=0;
@@ -4501,6 +4502,60 @@ const Drivers = (() => {
     return [...groups.values()].sort((a,b)=>b.count-a.count||b.oldestSeconds-a.oldestSeconds||
       a.edge.localeCompare(b.edge)||a.lane-b.lane);
   }
+  // Match the replay's 50 ms screening thresholds. One previous pose per
+  // visible ID is enough. Never export IDs, positions or a movement trace.
+  const poseGroups=['car','bus','trolleybus','tram'];
+  const poseHistory=poseGroups.map(()=>new Map());
+  const poseLimit=512;
+  const motion=poseGroups.map(()=>({}));
+  let poseStep=0;
+  function resetPoseDiagnostics(){
+    poseStep=0;
+    for(let i=0;i<motion.length;i++){
+      poseHistory[i].clear();
+      Object.assign(motion[i],{pairs:0,translationFlags:0,yawFlags:0,cabChanges:0,skipped:0});
+    }
+  }
+  resetPoseDiagnostics();
+  function comparePose(i,actor,p,frameSeconds){
+    const id=actor.id;
+    if(id==null)return;
+    const history=poseHistory[i],stats=motion[i];
+    const observed=actor.source==='live'||actor.source==='stale';
+    // The tram and GTFS snapshots move once per frame. Do not compare
+    // a 100 ms displacement against a single 50 ms road substep.
+    if((i===3||observed)&&frameSeconds>.050001){stats.skipped++;return;}
+    const sign=i===3&&actor.bodySign===-1?-1:1;
+    const ang=(Number.isFinite(p.ang)?p.ang:Math.atan2(p.dy,p.dx))+(sign<0?Math.PI:0);
+    if(!Number.isFinite(ang)||!Number.isFinite(p.x)||!Number.isFinite(p.y)){stats.skipped++;return;}
+    let prev=history.get(id);
+    if(!prev){
+      if(history.size>=poseLimit){stats.skipped++;return;}
+      prev={};history.set(id,prev);
+    }else if(prev.step===poseStep-1&&prev.observed===observed){
+      const dx=p.x-prev.x,dy=p.y-prev.y;
+      stats.pairs++;
+      if(sign!==prev.sign)stats.cabChanges++;
+      if(dx*dx+dy*dy>.12*.12)stats.translationFlags++;
+      // cos is periodic, so wraparound at +/-PI is a short turn.
+      if(Math.cos(ang-prev.ang)<Math.SQRT1_2)stats.yawFlags++;
+    }
+    prev.x=p.x;prev.y=p.y;prev.ang=ang;prev.sign=sign;
+    prev.step=poseStep;prev.observed=observed;
+  }
+  function recordPoseDiagnostics(trams,frameSeconds){
+    poseStep++;
+    // The collision index already contains the post-move poses. Reading
+    // it avoids a second round of live clearance and shape projections.
+    for(const entry of vehicleIndex.values()){
+      const actor=entry.actor;
+      const i=entry.kind==='bus'?(actor.kind==='trolleybus'?2:1):0;
+      comparePose(i,actor,entry.p,frameSeconds);
+    }
+    if(trams)for(const tr of trams)comparePose(3,tr,tr,frameSeconds);
+    for(const history of poseHistory)
+      history.forEach((prev,id)=>{if(prev.step!==poseStep)history.delete(id);});
+  }
   function trafficDiagnostics(trams,now=Date.now()){
     const cars=trafficSnapshot(),road={checked:0,offRoad:0,invalid:0};
     const transit={live:0,stale:0,sim:0,held:0,oldestSeconds:null,maxPlaybackMetres:null};
@@ -4558,9 +4613,20 @@ const Drivers = (() => {
       }
     }
     const simulated=new Map(),railWaits=[];
+    let tramBoarders=0,tramDwell=0;
     for(const tram of trams){
       observe(tram,'tram');
-      if(tram.source==='sim'&&tram.id)simulated.set(tram.id,tram);
+      if(tram.source==='sim'&&tram.id){
+        simulated.set(tram.id,tram);
+        if(tram.stopped&&tram.dwellRemaining>0)tramDwell++;
+      }
+    }
+    if(simulated.size&&typeof Trams!=='undefined'&&Trams.passengerServices){
+      for(const tr of Trams.passengerServices()){
+        if(!simulated.get(tr.id)?.stopped)continue;
+        for(const p of tr.boarders||[])if(p.boardingVehicle===tr&&p.boarding&&!p.gone&&
+           (p.state!=='inside'||p.stationTrip?.phase==='door'))tramBoarders++;
+      }
     }
     for(const tram of simulated.values()){
       if(!tram.clearanceBlocked||tram.stopped||!(tram.blockedSeconds>0))continue;
@@ -4570,7 +4636,8 @@ const Drivers = (() => {
     }
     railWaits.sort((a,b)=>b.seconds-a.seconds||a.id.localeCompare(b.id));
     busHolds.sort((a,b)=>b.seconds-a.seconds||String(a.id).localeCompare(String(b.id)));
-    return {cars,road,transit,laneQueues:laneQueues(),busHolds,railWaits,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
+    const poses=poseGroups.map((kind,i)=>({kind,...motion[i]}));
+    return {cars,road,transit,poses,tramBoarders,tramDwell,laneQueues:laneQueues(),busHolds,railWaits,reservations,boarders,routes:[...routes.values()].sort((a,b)=>
       a.kind.localeCompare(b.kind)||a.num.localeCompare(b.num,'en',{numeric:true}))};
   }
   // A last-moment clearance check can clamp motion after the speed
@@ -5664,6 +5731,7 @@ const Drivers = (() => {
       indexVehicles();
       skewQueue.length=0;
       updateBuses(step,R);
+      recordPoseDiagnostics(R?.networkTrams,total);
       if(measure)SofiaPerf.recordTrafficStep(performance.now()-started);
       elapsed+=step;
     }
