@@ -402,8 +402,12 @@ const WalkCamera = (() => {
           sensorCutoff=now;raw=null;source='manual';follow=false;offset=0;
         }
         // Integrate held keys on the walking clock, independent of OS key repeat.
+        // Filter a continuously moving target. Treating the end-of-frame
+        // target as constant for the entire interval oversteers at low Hz.
+        const initialError=delta(heading,target),response=-Math.expm1(-dt*12);
+        const turnRate=steer*1.8*sensitivity;
         if(steer)this.look(steer*450*dt,0);
-        heading=wrap(heading+delta(heading,target)*(1-Math.exp(-dt*12)));
+        heading=wrap(heading+initialError*response+turnRate*(dt-response/12));
         if(waiting){
           waiting.age+=dt;
           if(room||crossing||waiting.age>60||!terrainPass(x,y))waiting=null;
@@ -415,9 +419,13 @@ const WalkCamera = (() => {
         }
         if(ride){rideStep(dt);return;}
         const desired=move?move*WorldScale.toTiles(WorldScale.manualWalkMetresPerSecond):(Math.abs(pending)>1e-5?Math.sign(pending)*WorldScale.toTiles(pendingSpeed):0);
-        speed+=(desired-speed)*(1-Math.exp(-dt*14));
+        // Integrate the exponential velocity over this interval, including
+        // reversals. End speed times dt biases travel toward slower frames.
+        const responseRate=move?16:14;
+        const gain=(desired-speed)*-Math.expm1(-dt*responseRate);
+        speed+=gain;
         if(Math.abs(speed)<.001&&desired===0)speed=0;
-        let s=speed*dt;
+        let s=desired*dt-gain/responseRate;
         if(!move){if(!pending||Math.sign(s)!==Math.sign(pending))s=0;else s=Math.sign(pending)*Math.min(Math.abs(s),Math.abs(pending));}
         if(!move)pending-=s;
         else pending=0;
