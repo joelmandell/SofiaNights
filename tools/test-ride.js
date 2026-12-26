@@ -80,3 +80,16 @@ assert(terminalWalk.start({...world,boardable:()=>initialOuter,rideVehicle:()=>l
 assert(terminalWalk.board(outside.id));
 terminalWalk.update(.05);
 assert(!terminalWalk.ride&&terminalWalk.takeRideMessage()==='arrived');
+
+const guarded=new Function('window',code+';return WalkCamera.create()')({});
+let open=false;
+assert(guarded.start({...world,boardable:()=>initialOuter,rideVehicle:()=>({...initialOuter,x:initialOuter.x+.05}),
+  ridePathClear:()=>open},initialOuter.x,initialOuter.y+.4));
+assert(!guarded.board(outside.id)&&!guarded.ride);
+assert.equal(guarded.takeRideMessage(),'blocked');
+open=true;
+assert(guarded.board(outside.id));
+open=false;
+guarded.update(.05);
+assert(!guarded.ride&&guarded.takeRideMessage()==='blocked');
+assert.equal(guarded.pose.x,initialOuter.x);

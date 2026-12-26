@@ -72,3 +72,33 @@ for(const type of ['0','3','11']){
   const named=OuterTransit.create(sample,timetable).update(0,0)[0];
   assert(named.nextPlatform.exact&&named.nextPlatform.n==='Middle');
 }
+
+// A passenger travels through the central board on the original timetable
+// trip without injecting a second vehicle into central street rendering.
+for(const type of ['0','3','11']){
+  const sample={roads:[],routes:[[type,'8',-1250,0,-1150,0,-1250,0]]};
+  const timetable={days:[[],[1]],trips:[[0,40,1,0]],patterns:[[0,0,0,0,20,20,100,40,40,200]]};
+  const run=OuterTransit.create(sample,timetable),first=run.update(0,0)[0];
+  const {ride,camera}=Function('OuterTransit','Drivers','Trams',
+    ['util','ride','walk'].map(n=>fs.readFileSync(__dirname+'/../game/js/'+n+'.js','utf8')).join('\n')+
+    ';return {ride:SofiaRide,camera:WalkCamera.create()}')(run,{visibleBuses:[]},{list:()=>[]});
+  const world={walkable:()=>true,vehicleAt:()=>false,boardable:ride.near,rideVehicle:ride.vehicle,exitPoint:ride.exitPoint};
+  assert(camera.start(world,-2,48.5)&&camera.board(first.id));
+  for(let i=1;i<=200;i++){
+    run.update(0,i/10);camera.update(.1);
+    assert.equal(camera.ride.id,first.id);
+    assert.equal(run.trip(first.id),first);
+    assert.equal(camera.pose.x,first.x);
+    assert.equal(run.fleet.length,OuterStreets.central(first.x,first.y)?0:1);
+  }
+  assert.equal(first.x,2);
+  assert(camera.requestStop());
+  for(let i=201;i<=400;i++){
+    run.update(0,i/10);camera.update(.1);
+    if(i<400)assert.equal(camera.ride.id,first.id);
+  }
+  assert(!camera.ride);
+  assert.equal(camera.takeRideMessage(),'arrived');
+  run.update(0,46);
+  assert.equal(run.trip(first.id),null);
+}

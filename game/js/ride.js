@@ -89,7 +89,12 @@ const SofiaRide=(()=>{
       terminal:outer&&!!a.terminal,underground:!!p.underground,eye:tram?.233:.182,outer};
   }
   function vehicle(ride){
-    const list=ride.outer?OuterTransit.fleet:ride.kind==='tram'?Trams.list():Drivers.visibleBuses;
+    if(ride.outer){
+      const actor=OuterTransit.trip(ride.id);
+      if(!actor||actor.kind!==ride.kind||String(actor.num)!==ride.num)return null;
+      return sample(actor,ride.kind,true);
+    }
+    const list=ride.kind==='tram'?Trams.list():Drivers.visibleBuses;
     return sample(list.find(a=>a.id===ride.id),ride.kind,ride.outer);
   }
   function accessible(q,x,y,clear){

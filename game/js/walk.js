@@ -53,6 +53,9 @@ const WalkCamera = (() => {
     }
     function startRide(car){
       waiting=null;
+      if(car.outer&&world.ridePathClear&&!world.ridePathClear({x,y},car)){
+        rideEnd='blocked';return false;
+      }
       ride={...car,base:car.bearing,age:0,stationAge:0,requested:false,skip:car.stop,
         visits:0,opening:1,warned:false,previousStop:car.stop};
       rideEnd='';move=pending=speed=bob=0;blocked=false;blockedReason='';
@@ -62,13 +65,14 @@ const WalkCamera = (() => {
     }
     function rideStep(dt){
       const car=world.rideVehicle(ride);
-      if(!car||Math.hypot(car.x-ride.x,car.y-ride.y)>2){
-        // A retired service has no authoritative next stop. Recover at the
-        // last observed position or close the camera if no safe access exists.
-        x=ride.x;y=ride.y;ride=null;rideEnd='ended';
+      if(!car||Math.hypot(car.x-ride.x,car.y-ride.y)>2||
+         (ride.outer&&world.ridePathClear&&!world.ridePathClear(ride,car))){
+        // A retired trip or obstructed track cannot supply a safe next
+        // pose. Recover from the last accepted position only.
+        x=ride.x;y=ride.y;ride=null;rideEnd=car?'blocked':'ended';
         const q=recoveryPoint();
         if(!q)recoveryFailed=true;
-        else{x=q.x;y=q.y;}
+        else{x=q.x;y=q.y;updateWalkRoute();}
         return;
       }
       const turn=delta(ride.base,car.bearing)*(1-Math.exp(-dt*9));

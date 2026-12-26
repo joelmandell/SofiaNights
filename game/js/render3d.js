@@ -993,6 +993,23 @@ const Sofia3D = (() => {
       },
       boardable:(x,y,id)=>SofiaRide.near(x,y,id,routeClear),
       rideVehicle:SofiaRide.vehicle,
+      ridePathClear(from,to){
+        // GTFS shapes can differ from the physical streets. Sweep the
+        // camera against both central placement and exterior footprints.
+        const count=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/.06));
+        for(let i=1;i<=count;i++){
+          const x=lerp(from.x,to.x,i/count),y=lerp(from.y,to.y,i/count);
+          const r=WorldScale.walkingRadius;
+          if(outerNetwork&&!nearBoard(x,y)){
+            // The rendered road/rail deck may cross a water polygon.
+            // This exception is for seated passengers only, never exits.
+            if(Math.min(x,y)<OuterStreets.min+r||Math.max(x,y)>OuterStreets.max-r||
+               outerNetwork.wallAt(x,y,r)||OuterTransit.poleAt(x,y,r)||
+               (outerNetwork.waterAt(x,y,r)&&!outerNetwork.onRoad(x,y,0)))return false;
+          }else if(!clearDisc(x,y,r)||world.blockedDisc(x,y,r))return false;
+        }
+        return true;
+      },
       exitPoint:(car,clear)=>SofiaRide.exitPoint(car,clear,routeClear),
       roomClear:typeof Apartment==='undefined'?null:Apartment.clear,
       roomHeight:room=>room.area==='stairs'?Apartment.elevation(room):0,

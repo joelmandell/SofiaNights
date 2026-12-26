@@ -5,6 +5,14 @@ const OuterTransit=(()=>{
   let stamp=-1,elapsed=0,simulation=null;
   function create(data,table,network){
     const paths=new Map(),active=[],fleet=[];
+    // The map seam changes who renders street traffic. It does not end an
+    // occupied timetable journey. Publish only poses accepted this tick.
+    const trips=new Map();
+    function publish(a){
+      trips.set(a.id,a);
+      if(!OuterStreets.central(a.x,a.y))fleet.push(a);
+    }
+    function trip(id){return trips.get(id)||null;}
     const traffic=data.carRoutes?OuterTraffic.create(data.carRoutes,network):null;
     let current=null,crossing=null;
     const crossingBlocked=(kind,x,y)=>crossing&&conflict(crossing.movement,kind,x,y);
@@ -122,7 +130,7 @@ const OuterTransit=(()=>{
       const continuous=lastTime!==null&&now>=lastTime&&now-lastTime<=.101;
       if(current!==minute)select(minute,continuous);
       lastTime=now;
-      fleet.length=0;
+      fleet.length=0;trips.clear();
       for(const row of active){
         const {pattern:p,segments,actor:a}=row;
         const scheduled=row.age+seconds;
@@ -168,7 +176,7 @@ const OuterTransit=(()=>{
             row.delay+=dt;
             a.stopped=a.braking=true;
             a.waitReason='crossing';
-            if(!OuterStreets.central(a.x,a.y))fleet.push(a);
+            publish(a);
           }
           continue;
         }
@@ -186,12 +194,12 @@ const OuterTransit=(()=>{
         a.at=a.stopped?row.current?.n||null:null;
         a.nextPlatform=row.next;
         a.approach=!a.stopped&&j+6<p.length&&row.next&&p[j+5]>distance&&p[j+5]-distance<75?row.next:null;
-        if(!OuterStreets.central(a.x,a.y))fleet.push(a);
+        publish(a);
       }
       return fleet;
     }
     function drive(dt,time){traffic?.update(dt,time,fleet,crossingBlocked);}
-    return {fleet,update,reserve,release,drive,traffic};
+    return {fleet,trip,update,reserve,release,drive,traffic};
   }
   function tick(minute,dt,time=elapsed,second=null){
     if(Number.isFinite(second)){stamp=minute;elapsed=second;}
@@ -204,6 +212,7 @@ const OuterTransit=(()=>{
     if(!simulation)simulation=create(data,table,network);
     if(stamp>=0)simulation.update(stamp,elapsed);
   }
+  function trip(id){return simulation?.trip(id)||null;}
   function vehicleAt(x,y,r){
     const hit=a=>Math.abs(x-a.x)<2&&Math.abs(y-a.y)<2&&
       VehicleGeometry.intersectsDisc(a.kind,x,y,r,a.x,a.y,a.ang);
@@ -213,5 +222,5 @@ const OuterTransit=(()=>{
   function release(owner){simulation?.release(owner);}
   function poleAt(x,y,r){return !!simulation?.traffic?.poleAt(x,y,r);}
   const empty=[];
-  return {create,tick,attach,vehicleAt,poleAt,reserve,release,get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
+  return {create,tick,attach,trip,vehicleAt,poleAt,reserve,release,get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
 })();

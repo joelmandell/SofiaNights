@@ -108,6 +108,12 @@ const StreetAudio=(()=>{
   for(const a of Drivers.visibleBuses)observe(a,Drivers.placeBus(a),a.kind||'bus',!!SofiaRide.sample(a,a.kind||'bus',false,false)?.stop);
   for(const a of Trams.list())observe(a,a,'tram',!!SofiaRide.sample(a,'tram',false,false)?.stop);
   for(const a of OuterTransit.fleet)observe(a,a,a.kind,a.platformIndex!=null&&!a.waitReason);
+  // Keep the cabin motor audible across the central rendering boundary.
+  // Never add a second voice for a trip already in the exterior fleet.
+  if(ride?.outer&&!seen.has(ride.id)){
+   const a=OuterTransit.trip(ride.id);
+   if(a)observe(a,a,a.kind,a.platformIndex!=null&&!a.waitReason);
+  }
   for(const a of OuterTransit.cars)observe(a,a,a.kind,false);
   for(const id of history.keys())if(!seen.has(id))history.delete(id);
   const active=new Set();
