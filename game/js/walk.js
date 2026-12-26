@@ -289,7 +289,7 @@ const WalkCamera = (() => {
       }
       const from=walkRouteAt?walkRoute[walkRouteAt-1]:walkRouteOrigin,to=walkRoute[walkRouteAt];
       let deviation=distanceToSegment(x,y,from,to);
-      for(let i=walkRouteAt;i<walkRoute.length-1;i++)deviation=Math.min(deviation,distanceToSegment(x,y,walkRoute[i],walkRoute[i+1]));
+      for(let i=walkRouteAt;deviation>.85&&i<walkRoute.length-1;i++)deviation=Math.min(deviation,distanceToSegment(x,y,walkRoute[i],walkRoute[i+1]));
       if(deviation>.85||world?.walkRouteClear&&!world.walkRouteClear({x,y},to,avoidCrossings))planWalkRoute();
     }
     function navigationPose(){
@@ -372,6 +372,18 @@ const WalkCamera = (() => {
         if(!active||!target||!Number.isFinite(target.x)||!Number.isFinite(target.y))return false;
         destination={id:String(target.id||''),name:String(target.name||''),x:target.x,y:target.y,anchor:null};
         return planWalkRoute();
+      },
+      // Never bridge an unknown or unreachable segment to the destination.
+      // Keep the real first segment leaving the map to clip at its edge.
+      mapPath(radius){
+        if(!active||room||ride||!destination||!walkRouteReachable||search||!(radius>0))return [];
+        const points=[];
+        for(let i=walkRouteAt;i<walkRoute.length&&points.length<96;i++){
+          const q=walkRoute[i];
+          points.push({x:q.x,y:q.y,end:i===walkRoute.length-1});
+          if(Math.hypot(q.x-x,q.y-y)>radius)break;
+        }
+        return points;
       },
       get avoidCrossings(){return avoidCrossings;},
       setAvoidCrossings(value){

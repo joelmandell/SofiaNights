@@ -2028,6 +2028,8 @@ const UI = {
     const photo=add(body,'button',T('walk_photo'));
     photo.type='button';photo.className='act primary';photo.id='walk-postcard';
     photo.onclick=()=>{close();this.openPostcard();};
+    toggle('walk_map','walkMap',!!this.walkMap,v=>{this.walkMap=v;this.walkMapAt=0;});
+    add(body,'small',T('walk_map_help'));
     toggle('walk_avoid','avoidCrossings',SofiaWalk.avoidCrossings,v=>SofiaWalk.setAvoidCrossings(v));
     add(body,'small',T('walk_avoid_help'));
     const panel=$('#walk-view');
@@ -2120,6 +2122,7 @@ const UI = {
     let storage=null;try{storage=window.localStorage;}catch(e){}
     try{
       SofiaWalk.setAvoidCrossings(storage?.getItem('sofianights.preference.avoidCrossings.v1')==='1');
+      this.walkMap=storage?.getItem('sofianights.preference.walkMap.v1')==='1';
       this.walkGamepad=storage?.getItem('sofianights.preference.gamepad.v1')==='1';
       $('#walk-view').classList.toggle('move-right',storage?.getItem('sofianights.preference.moveRight.v1')==='1');
     }catch(e){}
@@ -2188,6 +2191,8 @@ const UI = {
   exitFirstPerson(){
     this._walkSession?.closePostcard?.();
     this._walkSession=null;
+    const map=$('#walk-map');if(map)map.hidden=true;
+    this.walkMapAt=0;
     this.walkMenuTargets=null;this.walkMenuOrigin=null;this.walkAnnouncement=null;this.walkStreet=null;
     $('#walk-announcement').textContent='';
     if(this._walkManualInputs)this._walkManualInputs.clear();
@@ -2285,6 +2290,15 @@ const UI = {
       }
     }
     const last=this.walkAnnouncement,now=performance.now();
+    const map=$('#walk-map');
+    if(map){
+      const show=this.walkMap&&!room&&!ride&&!document.hidden;
+      if(show&&(map.hidden||now>=(this.walkMapAt||0))){
+        WalkMap.paint(map,p,SofiaWalk.mapPath(5),this.g,this.walkMenuTargets,Sofia3D.nearbyOuterStreets,LANG==='bg'?'С':'N');
+        this.walkMapAt=now+150;
+      }
+      map.hidden=!show;
+    }
     if(!this.modals&&!document.hidden&&(!last||token!==last.token&&now-last.at>=1600)){
       this.walkAnnouncement={token,at:now};
       $('#walk-announcement').textContent=spoken;

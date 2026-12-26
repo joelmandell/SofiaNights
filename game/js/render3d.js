@@ -8129,6 +8129,7 @@ const Sofia3D = (() => {
        actually built, not the lamps and trees around them, and never off
        screen. Called on open, from the centre button and after a jump. */
     get outerDestinations(){return outerDestinations;},
+    nearbyOuterStreets(x,y,r,visit){outerNetwork?.nearby(x,y,r,visit);},
     async loadWalkingMap(){
       if(!outerNetwork)connectOuter(await CityMap.loadWorld());
     },

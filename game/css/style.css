@@ -540,6 +540,10 @@ body.clean #city-chip, body.clean #build-bar { display: none !important; }
 @keyframes sp-pulse { 0% { transform: scale(.75); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
 
 /* Street-level view: same canvas, compact independent controls. */
+#walk-map{position:fixed;left:12px;top:calc(104px + var(--safe-t));width:clamp(94px,28vw,142px);
+  height:auto;border:2px solid #bca889;border-radius:50%;box-shadow:0 2px 10px #0006;z-index:32;pointer-events:none}
+#walk-map[hidden],body:not(.first-person) #walk-map{display:none}
+@media (max-height:520px){#walk-map{width:88px;top:calc(87px + var(--safe-t))}}
 #walk-view[hidden]{display:none}
 #walk-view{position:fixed;left:12px;right:12px;bottom:calc(12px + var(--safe-b));z-index:42;
   max-width:540px;margin:auto;padding:12px;border:1px solid var(--stroke);border-radius:18px;

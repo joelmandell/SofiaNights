@@ -5,6 +5,7 @@
 const STRINGS = {
   en: {
     walk_options:"Options", walk_less:"Less",
+    walk_map:"Show walking map",walk_map_help:"North is up. Gold follows your route, blue dots mark stops. Virtual position only.",
     walk_guide:"Street guide",walk_start_route:"Walk here",walk_current_route:"Your destination",
     walk_photo:"Take a postcard",postcard_title:"Sofia postcard",postcard_loading:"Capturing the street…",
     postcard_save:"Save PNG",postcard_retake:"Retake",postcard_caption:"Show street and Sofia date",
@@ -262,6 +263,7 @@ const STRINGS = {
   },
   bg: {
     walk_options:"Опции", walk_less:"Скрий",
+    walk_map:"Покажи карта за разходка",walk_map_help:"Север е нагоре. Златната линия показва маршрута, сините точки са спирки. Позицията е виртуална.",
     walk_guide:"Градски пътеводител",walk_start_route:"Пеша дотук",walk_current_route:"Твоята цел",
     walk_photo:"Направи картичка",postcard_title:"Картичка от София",postcard_loading:"Заснемане на улицата…",
     postcard_save:"Запази PNG",postcard_retake:"Повтори",postcard_caption:"Покажи улицата и датата в София",

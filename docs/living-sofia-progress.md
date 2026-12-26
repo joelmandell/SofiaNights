@@ -10599,3 +10599,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 - Reprocessed the same OSM snapshot. The generator now also identifies vertices retained on one street but omitted from another. Registered 49 additional junctions including Han Krum / Neofit Rilski, retaining the existing turn graph. The through carriageway now shares the existing junction reservation. Excludes short, ambiguous and grade-separated approaches.
 - Changed storage at Botev, Dondukov and Tsar Osvoboditel. Compared the turning sweep with 14 central coach paths at Parensov. The northeast approach required 0.18 tiles beyond the nose, now set at 0.20. The opposite one remains at 0.38.
 - Focused crossing checks test-through-crossings.js, test-boulevard-clearance.js and test-short-fork-clearance.js completed without errors. Combined traffic replay and long queue review pending.
+
+### 26 December 2026 · Phase 4 walking map
+- Optional north-up map in Street guide. It uses projected streets, player roads and buildings, stop and landmark markers and the active route. The route snapshot returns a bounded copy through the edge of the instrument. No straight-line fallback through obstacles, sensor access or second simulation loop. The street index covers outer chunks when loaded.
+- Added snapshot cases to test-walk-directions.js. Combined mobile layout review pending.
