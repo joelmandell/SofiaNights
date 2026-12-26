@@ -3573,19 +3573,55 @@ const Drivers = (() => {
   function rakovskiMedianTurn(a,b,ao){
     return ao>.15&&a.sourceWayId==='22893222'&&b.sourceWayId==='1128202025';
   }
+  // The receiving link on Bulgaria is .461 tiles. Other compact
+  // fits extend at most .44 tiles from the junction.
+  const MAX_TURN_EXIT=.47;
+  function cherniLeft(a,b,ao,bo){
+    return a.sourceWayId==='577845202'&&b.sourceWayId==='257782893'&&
+      ao<-.15&&bo<-.15&&a.a.incoming[0]?.sourceWayId==='882277037'&&b.b.out[0]?.sourceWayId==='882277035';
+  }
+  // The inside left turn from Cherni Vrah onto Bulgaria has less
+  // room than the offset tangents need. Use both short links, from
+  // the preceding lane join to the next through join, so the van's
+  // rear corner clears the trolleybus waiting alongside. A quintic
+  // preserves both endpoint headings and the two interior controls
+  // steer the rear out before settling in the receiving lane.
+  function cherniPath(a,b,ao,bo,kind){
+    const from=a.a.incoming[0],to=b.b.out[0];
+    // Leave the first .05 tile to the incoming blend. A step that
+    // reaches this link can publish a pose before the next turn is set.
+    const j=laneJoin(from,ao,a,ao),end=laneJoin(b,bo,to,bo);
+    const head=e=>Math.atan2(e.dy,e.dx);
+    const f=.05/turnBlend(a,kind),w=f*f*(3-2*f);
+    const start={x:a.a.x+.05*a.dx-a.dy*ao*w+j.x*(1-w),y:a.a.y+.05*a.dy+a.dx*ao*w+j.y*(1-w)};
+    const entry=angleMix(head(from),head(a),.5+.5*w),exit=angleMix(head(b),head(to),.5);
+    const axis=(key,unit,middle1,middle2)=>{
+      const p=start[key],q=b.b[key]+end[key];
+      return [p,p+.065*unit(entry),a.b[key]+middle1,a.b[key]+middle2,q-.054*unit(exit),q];
+    };
+    const x=axis('x',Math.cos,.273,.316),y=axis('y',Math.sin,-.115,-.274);
+    return d=>{
+      const t=(d+a.len-.05)/(a.len+b.len-.05),u=1-t,tt=t*t,uu=u*u;
+      const at=p=>uu*uu*u*p[0]+5*t*uu*uu*p[1]+10*tt*u*uu*p[2]+10*tt*t*uu*p[3]+5*tt*tt*u*p[4]+tt*tt*t*p[5];
+      const slope=p=>uu*uu*(p[1]-p[0])+4*t*u*uu*(p[2]-p[1])+6*tt*uu*(p[3]-p[2])+
+        4*t*tt*u*(p[4]-p[3])+tt*tt*(p[5]-p[4]);
+      return {x:at(x),y:at(y),ang:Math.atan2(slope(y),slope(x))};
+    };
+  }
   function shortTurn(a,b,ao,bo,kind){
     if(!a||!b||!Number.isFinite(ao)||!Number.isFinite(bo))return null;
     const painted=a.custom||b.custom;
     if(!painted&&a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId)&&
-       !compactApproaches.has(a.sourceWayId)&&!rakovskiMedianTurn(a,b,ao))return null;
+       !compactApproaches.has(a.sourceWayId)&&!rakovskiMedianTurn(a,b,ao)&&!cherniLeft(a,b,ao,bo))return null;
     const fits=painted?paintedTurnCurves:shortTurnFits;
     let cache=fits.get(a);
     if(!cache)fits.set(a,cache=new Map());
     const key=[b.uid,ao,bo,kind].join(':');
     if(!cache.has(key)){
-      const needs=needsShortTurn(a,b,ao,bo,kind)&&!offsetTurnSpan(a,b,ao,bo,kind);
       let curve=null;
-      if(needs){
+      if(cherniLeft(a,b,ao,bo)){
+        curve=measureShortTurn(a,b,kind,a.len-.05,b.len,cherniPath(a,b,ao,bo,kind),true);
+      }else if(needsShortTurn(a,b,ao,bo,kind)&&!offsetTurnSpan(a,b,ao,bo,kind)){
         // Try asymmetric tangents when the primary fit fails the
         // footprint test. Cache misses as well as successful fits.
         for(const [ta,tb] of [[0,0],[.7,.22],[.22,.7],[.25,.25],[.8,.8],[.2,1],[1,.2]]){
@@ -3665,6 +3701,9 @@ const Drivers = (() => {
       const dy=u*u*(y1-y0)+2*t*u*(y2-y1)+t*t*(y3-y2);
       return {x,y,ang:Math.atan2(dy,dx)};
     }
+    return measureShortTurn(a,b,kind,entry,exit,pose,compact);
+  }
+  function measureShortTurn(a,b,kind,entry,exit,pose,compact){
     // Convert physical speed and angular velocity into bounds on
     // distance per second along the source road. Long offset turns
     // cover more pavement per unit of centreline distance.
@@ -3704,7 +3743,7 @@ const Drivers = (() => {
   }
   function shortTurnLimit(c,remain){
     let limit=Infinity;
-    if(c.prev&&c.s<.44){
+    if(c.prev&&c.s<MAX_TURN_EXIT){
       const curve=shortTurn(c.prev,c.e,c.prevOff,c.off,c.kind);
       if(curve&&c.s<curve.exit)limit=curve.limit;
     }
@@ -3775,7 +3814,7 @@ const Drivers = (() => {
       const span=offsetTurnSpan(c.prev,e,c.prevOff,c.off,c.kind);
       if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span,c.kind);
     }
-    if(c.prev&&c.s<.44){
+    if(c.prev&&c.s<MAX_TURN_EXIT){
       const curve=shortTurn(c.prev,e,c.prevOff,c.off,c.kind);
       if(curve&&c.s<curve.exit)p=curve.pose(c.s);
     }
