@@ -6,7 +6,7 @@
 
 **Build, explore and experience a living 3D Sofia, Bulgaria.**
 
-**Development snapshot: 3.28.0-beta.32 · Phase 3 — Living Traffic**
+**Development snapshot: 3.29.0 · Phase 3 — Living Traffic**
 
 [Releases](../../releases) · [Play locally](#play-in-a-browser) · [Build](#build-and-test) · [Phase 3 tracker](../../issues/11)
 
@@ -35,9 +35,9 @@ Development continues directly on `main`. [HANDOFF27.md](HANDOFF27.md) lists the
 | Phase 1 — shared engine and save safety | Foundation for subsequent phases |
 | Phase 2 — advanced 3D assets and animation | Released as [v3.27.0](../../releases/tag/v3.27.0) |
 | Phase 3 — living traffic | In progress on `main` |
-| Current branch version | 3.28.0-beta.32 (Android versionCode 86) |
+| Current branch version | 3.29.0 (Android versionCode 87) |
 
-Beta 32 is an interim development snapshot, not final Phase 3 acceptance. See the [beta notes](docs/releases/v3.28.0-beta.32.md), [engineering results](docs/phase-3-results.md) and [issue #11](../../issues/11) for evidence and outstanding work. The version in source does not by itself establish that a signed APK has been published.
+3.29.0 is an owner-requested interim Android release target, not final Phase 3 acceptance. See the [release notes](docs/releases/v3.29.0.md), [engineering results](docs/phase-3-results.md) and [issue #11](../../issues/11) for evidence and outstanding work. The version in source does not by itself establish that a signed APK has been published.
 
 ## What you can experience
 
@@ -168,6 +168,7 @@ These are entry points, not the complete release gate. See the [quality workflow
 - [Boarding safety limitations](docs/boarding-safety-limitations.md)
 - [Crossing crowd limitations](docs/crossing-crowd-limitations.md)
 - [Desktop packaging](docs/desktop.md)
+- [Release notes for 3.29.0](docs/releases/v3.29.0.md)
 - [Release notes for beta 32](docs/releases/v3.28.0-beta.32.md)
 
 ## Data and license

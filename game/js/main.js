@@ -167,7 +167,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.28.0-beta.32'
+      version: '3.29.0'
     };
 
     window.addEventListener('pagehide', () => game.save());
