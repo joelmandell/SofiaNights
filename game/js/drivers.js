@@ -7111,6 +7111,11 @@ const Drivers = (() => {
     // at the Opera, including its rear axle on the split approach.
     for(const e of events)if(e.sig?.x===70.04&&e.sig.y===22.48&&e.dx<-.98)
       e.setback=Math.max(e.setback||0,.24);
+    // At Botev, the trailer turning north from the .48-tile median
+    // swings across the westbound bus nose before reaching its exit.
+    // The full coach must wait upstream until it can claim the turn.
+    for(const e of events)if(e.sig?.x===6.69&&e.sig.y===27.21&&e.dx<-.95)
+      e.setback=Math.max(e.setback||0,.60);
     // The southbound return turns across the diagonal waiting lane.
     for(const e of events)if(e.sig?.x===37.88&&e.sig.y===75.7&&e.dx>.9)
       e.setback=Math.max(e.setback||0,.39);
@@ -7486,6 +7491,13 @@ const Drivers = (() => {
       const ax=ux+(q.p.ux??Math.cos(q.p.ang)),ay=uy+(q.p.uy??Math.sin(q.p.ang));
       const norm=Math.hypot(ax,ay),along=(dx*ax+dy*ay)/norm,cross=Math.abs(dy*ax-dx*ay)/norm;
       const width=VehicleGeometry.size(q.kind).w+VehicleGeometry.size(b.kind).w+.01;
+      // Northbound at Botev, the bus and the outer car lane converge
+      // as they approach the median. Stay behind a leader on the taper
+      // before its rear corner starts to swing across the coach nose.
+      if(record&&uy<-.95&&arc?.sourceWayId==='658247780'&&along>0&&cross<.38){
+        const room=Math.max(0,along-gapFor(b.kind,q.kind)-.10);
+        if(room<distance){distance=room;b.queueBlockerId=q.actor.id;}
+      }
       // A returning coach can swing into the lane before the two
       // centre lines align. Follow its rear through the entry bend.
       if(record&&q.kind==='bus'&&(q.actor.r?.reverseOf||q.actor.r?.networkReturn)&&q.actor.s<.45&&
