@@ -3364,10 +3364,15 @@ const Drivers = (() => {
     // Use the same fork width for turn reservations and axle poses.
     if(a.sourceWayId==='255117119'&&a.direction==='reverse')ao=.14;
     if(b.sourceWayId==='255117119'&&b.direction==='forward')bo=.14;
-    // Start the fan into the outgoing lanes beyond the conflict point.
-    // The usual miter fallback would pull cars onto the centreline.
-    if(a.sourceWayId==='953078700'&&b.sourceWayId==='451756746')
-      return {x:-a.dy*ao,y:a.dx*ao};
+    // At Aksakov the southbound lanes merge on a shallow bend. The
+    // outer miter falls back to the centreline. Use the mean of the
+    // two normals on both approaches and carry the northbound offset
+    // until the rear of the trailer clears the opposing queue.
+    if(a.sourceWayId==='451756746'&&b.sourceWayId==='953078700'||
+       a.sourceWayId==='953078700'&&b.sourceWayId==='451756746'){
+      const offset=a.sourceWayId==='953078700' ? ao : .14;
+      return {x:-(a.dy+b.dy)*offset/2,y:(a.dx+b.dx)*offset/2};
+    }
     // Taper out from the single-lane feeder. Intersecting its nearly
     // parallel offsets would put the join behind the approaching car.
     // At Levski the inside lane narrows across a shallow bend. Its
