@@ -2,7 +2,7 @@
 // Timetable-derived simulated poses. The service day follows the central
 // calendar. Between turns only physical motion advances.
 const OuterTransit=(()=>{
-  let stamp=-1,elapsed=0,simulation=null;
+  let stamp=-1,elapsed=0,simulation=null,streets=null;
   function create(data,table,network){
     const paths=new Map(),active=[],fleet=[];
     // The map seam changes who renders street traffic. It does not end an
@@ -219,8 +219,16 @@ const OuterTransit=(()=>{
     simulation?.drive(Math.max(0,Math.min(.1,dt)),time);
   }
   function attach(data,table,network){
-    if(!simulation)simulation=create(data,table,network);
+    if(simulation)return streets;
+    simulation=create(data,table,network);
+    streets=network;
     if(stamp>=0)simulation.update(stamp,elapsed);
+    return streets;
+  }
+  // One simulation owner. Reopening the street guide, switching views
+  // or restoring WebGL never reseeds actors or advances the schedule.
+  function prepare(data){
+    return streets||attach(data,data.timetable,OuterStreets.create(data));
   }
   function trip(id){return simulation?.trip(id)||null;}
   function vehicleAt(x,y,r){
@@ -232,5 +240,5 @@ const OuterTransit=(()=>{
   function release(owner){simulation?.release(owner);}
   function poleAt(x,y,r){return !!simulation?.traffic?.poleAt(x,y,r);}
   const empty=[];
-  return {create,tick,attach,trip,vehicleAt,poleAt,reserve,release,turnBlocked:movement=>!!simulation?.turnBlocked(movement),get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
+  return {create,tick,attach,prepare,trip,vehicleAt,poleAt,reserve,release,turnBlocked:movement=>!!simulation?.turnBlocked(movement),get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
 })();

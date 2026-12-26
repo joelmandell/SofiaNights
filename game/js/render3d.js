@@ -3430,8 +3430,7 @@ const Sofia3D = (() => {
   let outerDestinations=null,outerNetwork=null,loadingOuter=false,retryOuterAt=0;
   function connectOuter(data){
     if(outerNetwork)return;
-    const network=OuterStreets.create(data);
-    OuterTransit.attach(data,data.timetable,network);
+    const network=OuterTransit.prepare(data);
     outerDestinations={places:data.places||[],stops:data.stops||[]};
     outerNetwork=network;
   }

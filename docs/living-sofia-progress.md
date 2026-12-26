@@ -10670,3 +10670,7 @@ The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tra
 ### 26 December 2026 · Phase 6 shopping trips
 - Scheduled customers join the same counter line as other visitors. Queue slots turn along the pavement to avoid obstructions and keep order through service. A loaded customer reacquires a current slot from the last safe position. Employment and home arrivals remain separate.
 - Agent verified mixed bakery queue, building visits, cancellation and reload. Routine cadence fixture reported 25 normal and 78 rapid arrivals, 15 of 16 representatives arriving in each run, no overbooking. Final safeguards and wider regression pass pending.
+
+### 26 December 2026 · Phase 3 outskirts simulation
+- Schedule the bundled city during startup after yielding to the first paint. The map and renderer reuse the original simulation. Opening a guide or switching projection can no longer reseed the fleet. If the optional data fails the central game remains usable and a later map request can retry.
+- Cache precomputed road tangents for map matching with at most 4,096 local cells. Local Node diagnostic dist/retry32/outer-cost.js measured 470 exterior transit vehicles and 4,125 cars at minute 957. This entails earlier parsing of the exterior snapshot. Browser memory and frame times on a phone remain unverified. Added repeat-attachment assertions to test-outer-transit.js.

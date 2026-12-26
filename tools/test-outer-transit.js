@@ -102,3 +102,10 @@ for(const type of ['0','3','11']){
   run.update(0,46);
   assert.equal(run.trip(first.id),null);
 }
+
+// A second view requesting this world cannot advance the service cursor or
+// reseed the simulation. The original actor must keep its exact pose.
+const saved=OuterTransit.fleet[0],position=[saved.x,saved.y,saved.ang];
+assert.equal(OuterTransit.prepare(data),roads);
+assert.equal(OuterTransit.fleet[0],saved);
+assert.deepEqual([saved.x,saved.y,saved.ang],position);

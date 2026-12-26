@@ -77,6 +77,21 @@
       setTimeout(() => loading.remove(), 700);
     }
 
+    // Load the bundled timetable and roads independently of the camera.
+    // Yield to the first paint. Hidden tabs wait, just like the city clock.
+    function prepareTraffic(){
+      if(document.hidden)return;
+      document.removeEventListener('visibilitychange',prepareTraffic);
+      CityMap.loadWorld().then(data=>OuterTransit.prepare(data)).catch(error=>{
+        console.warn('Exterior traffic unavailable',error);
+        // Keep the central city usable. The map can retry the same files.
+      });
+    }
+    requestAnimationFrame(()=>setTimeout(()=>{
+      if(document.hidden)document.addEventListener('visibilitychange',prepareTraffic);
+      else prepareTraffic();
+    },0));
+
     // audio needs a gesture
     const unlockAudio = () => {
       SFX.resume();
