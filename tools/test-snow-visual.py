@@ -16,6 +16,7 @@ HOOK = """() => {
     if(!light)return draw.call(this,type,first,count);
     window.snowState={depth:this.isEnabled(this.DEPTH_TEST),blend:this.isEnabled(this.BLEND),
       write:this.getParameter(this.DEPTH_WRITEMASK),count,
+      drift:[...this.getUniform(pr,this.getUniformLocation(pr,'snowDrift'))],
       weather:[...this.getUniform(pr,this.getUniformLocation(pr,'weather'))]};
     draw.call(this,type,first,count);
     snowState.error=this.getError();
@@ -97,12 +98,19 @@ with sync_playwright() as pw:
             p.wait_for_function('Sofia3D.firstPerson')
             p.evaluate("document.querySelector('#walk-view').style.visibility='hidden'")
             capture('walking')
-            later=p.evaluate('snowState.weather')
-            assert later[0]>state['weather'][0] and later[1]>state['weather'][1]
+            # The shared wind clock now publishes a signed displacement vector.
+            # weather.y is the motion scale, not elapsed horizontal travel.
+            later=p.evaluate('snowState')
+            assert later['weather'][0]>state['weather'][0]
+            assert state['weather'][1]==later['weather'][1]==1
+            dx,dz=(new-old for new,old in zip(later['drift'],state['drift']))
+            assert dx>0 and dz<0, (state,later)  # wind from 252 degrees
+            assert abs(dz/dx+0.32492)<.005, (dx,dz)
             p.evaluate("__sn.game.nightFactor=()=>1;SofiaWalk.setReducedMotion(true)")
             p.wait_for_function('window.snowState.weather[3]===1')
             capture('night')
             assert 0<p.evaluate('snowState.count')<1600
+            assert abs(p.evaluate('snowState.weather[1]')-.24)<.001
         p.evaluate("""()=>{
           const g=__sn.game;g.weather='clear';
           for(let i=0;i<200;i++)g.advanceEnvironment(.1);
