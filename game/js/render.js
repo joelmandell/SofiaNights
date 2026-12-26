@@ -430,7 +430,19 @@ class Renderer {
         // A person waiting at the opposite kerb must leave room for the
         // current owner to exit. If directly backing away would enter the
         // road, try a bounded step along the pavement in either direction.
-        const angles=q.crossingJunction&&clearBefore?[0,.65,-.65,1.2,-1.2,Math.PI/2,-Math.PI/2]:[0];
+        let angles=[0];
+        if(q.crossingJunction&&clearBefore){
+          // A direct push away from the approaching walker can leave the
+          // waiting body on the occupied exit corridor. Try a full turn of
+          // bounded pavement-only candidates, lateral clearance first.
+          const [a,b]=q.crossingMovement?.segments?.at(-1)||[q,p];
+          const heading=Math.atan2(b.y-a.y,b.x-a.x);
+          const outward=Math.atan2(dy,dx);
+          const side=(p.y-b.y)*Math.cos(heading)-(p.x-b.x)*Math.sin(heading);
+          const preferred=heading+(side>=0?1:-1)*Math.PI/2;
+          angles=Array.from({length:16},(_,i)=>i*Math.PI/8)
+            .sort((a,b)=>Math.cos(outward+b-preferred)-Math.cos(outward+a-preferred));
+        }
         for(const angle of angles){
           const c=Math.cos(angle),s=Math.sin(angle);
           const nx=p.x+(dx*c-dy*s)/d*push,ny=p.y+(dy*c+dx*s)/d*push;
