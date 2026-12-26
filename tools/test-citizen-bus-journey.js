@@ -192,3 +192,25 @@ assert(!p.stationTrip&&!p.transitPlan&&p.tx===door.x&&p.ty===door.y,'resident di
 return {stairs:paths.length,blockedExit:true,missedService:true,turnedBack:true};
 `;
 console.log('NDK underground journey:',new Function(prefix+code+'\n'+palace)());
+
+const capacity=`
+const assert=(ok,message)=>{if(!ok)throw Error(message);};
+for(const dir of [1,-1]){
+  const stop=s=>({s:dir===1?s:12-s});
+  const bus={id:'fixture',r:{id:7},dir,s:stop(0).s,passengers:[]};
+  const rider=(slot,from,to)=>({citizenSlot:slot,citizenLifecycle:'active',
+    transitPlan:{vehicleId:bus.id,runId:7,dir,boardStop:stop(from),destinationStop:stop(to)}});
+  bus.passengers=Array.from({length:11},(_,i)=>({...rider(i,0,10),gone:true,inTransit:true}));
+  const waiting=[rider(11,2,4),rider(12,4,8)];
+  const available=(a,b,q)=>Drivers.citizenSeatAvailable(bus,stop(a),stop(b),waiting,q);
+  assert(!available(1,9),'missed full intermediate leg');
+  assert(available(8,10),'failed to reuse seat after alighting');
+  assert(available(1,4,waiting[0]),'double counted replan');
+  waiting[0].transitPlan.cancelled=true;
+  assert(available(1,4),'cancelled reservation held a seat');
+  const agents=Citizens.representatives([...waiting,...bus.passengers],[bus]);
+  assert(agents.length===13&&agents[0]===bus.passengers[0],'lost or duplicated rider');
+  assert(Citizens.journey({buildings:[]},agents[0]).state==='riding','incorrect trip state');
+}
+`;
+new Function(prefix+code+'\n'+capacity)();

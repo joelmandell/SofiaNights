@@ -54,6 +54,30 @@ const Citizens = (()=>{
     }
     record.count++;
   }
+  // While riding, ownership moves from the walking list to the vehicle.
+  // Read both at the same instant and show each representative once.
+  function representatives(peds,vehicles){
+    const slots=new Map();
+    function include(p,riding){
+      if(!Number.isInteger(p?.citizenSlot)||p.citizenSlot<0||p.citizenSlot>=LIMIT||
+         p.citizenRestorePending||p.citizenLifecycle==='dormant'||p.citizenLifecycle==='retiring')return;
+      if(riding?!p.inTransit:p.gone||p.inTransit)return;
+      slots.set(p.citizenSlot,p);
+    }
+    for(const p of peds)include(p,false);
+    for(const v of vehicles)for(const p of v.passengers||[])include(p,true);
+    return [...slots.values()].sort((a,b)=>a.citizenSlot-b.citizenSlot);
+  }
+  function journey(g,p){
+    const b=p.routineBuilding;
+    const target=b&&g.buildings.includes(b)&&b.state!=='build'&&key(b)===p.routineBuildingKey?b:null;
+    const state=p.inTransit?'riding':p.boarding?'boarding':p.stationTrip?'passage':
+      p.transitLeg==='waiting'?'waiting':p.transitLeg==='to-stop'?'approach':
+      p.state==='inside'&&p.routineAtKey&&target&&p.dest===target?'inside':
+      p.state==='queue'?'queue':p.crossingJunction?'crossing':
+      p.state==='walk'&&!p.waitFor?'walking':'paused';
+    return {state,target};
+  }
   function attendance(g,agents){
     const record=visits.get(g),occupied=new Set();
     let inside=0;
@@ -180,5 +204,5 @@ const Citizens = (()=>{
     const existing=g.citizenRecords.findIndex(r=>r[0]===p.citizenSlot);
     if(existing<0)g.citizenRecords.push(row);else g.citizenRecords[existing]=row;
   }
-  return {LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,attendance,snapshotLocks,plan,decode,capture};
+  return {LIMIT,DAY_SECONDS,MAX_TRIP_SECONDS,ACTIVITY_SAMPLE_LIMIT,seed,key,period,populationActivity,capacity,desiredCount,reconcile,recordEntry,representatives,journey,attendance,snapshotLocks,plan,decode,capture};
 })();

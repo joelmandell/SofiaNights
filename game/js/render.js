@@ -2348,6 +2348,7 @@ class Renderer {
         if(access.length/pedSpeed+passageTime+(access.passage?1:0)>ahead/bus.v)continue;
         for(const destination of bus.r.stops){
           const ride=(destination.s-board.s)*dir;if(ride<1||Math.hypot(destination.x-p.tx,destination.y-p.ty)>6)continue;
+          if(!Drivers.citizenSeatAvailable(bus,board,destination,this.peds,p))continue;
           const endKey=bus.r.id+':'+destination.s;let end=destinationCache.get(endKey);
           if(end===undefined){end=StreetGeometry.platformPaths(destination)?this.stationAccess(destination,{x:p.tx,y:p.ty},true):this.busStopAccess({...p,x:destination.x,y:destination.y,path:null},destination,{...p,x:destination.x,y:destination.y});destinationCache.set(endKey,end||null);}
           if(!end)continue;

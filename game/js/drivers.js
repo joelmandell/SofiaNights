@@ -5980,6 +5980,32 @@ const Drivers = (() => {
         plan.cancelled=true;
     }
   }
+  // Forecast peak seat use along the requested leg. A platform where one
+  // rider exits and another boards consumes one seat, not two. The actual
+  // doorway still enforces capacity if an exit is obstructed.
+  function citizenSeatAvailable(b,board,destination,peds,requester){
+    const dir=b.dir||1,start=board.s*dir,end=destination.s*dir;
+    if(!(end>start))return false;
+    const changes=[],seen=new Set();
+    function consider(q,onboard){
+      if(!q||q===requester||seen.has(q)||!Number.isInteger(q.citizenSlot))return;
+      const plan=q.transitPlan;
+      if(!onboard&&(q.gone||plan?.cancelled||!plan||plan.vehicleId!==b.id||
+         plan.runId!==b.r.id||plan.dir!=null&&plan.dir!==dir))return;
+      seen.add(q);
+      const from=onboard||q.boarding?start:Math.max(start,plan.boardStop?.s*dir);
+      const exit=plan?.destinationStop?.s*dir;
+      const to=Number.isFinite(exit)&&plan.runId===b.r.id&&exit>b.s*dir?Math.min(end,exit):end;
+      if(from<to)changes.push([from,1],[to,-1]);
+    }
+    for(const rider of b.passengers||[])consider(rider,true);
+    for(const q of peds||[])consider(q,false);
+    if(changes.length<2*MAX_CITIZEN_BUS_PASSENGERS)return true;
+    changes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    let seats=0;
+    for(const [,delta] of changes)if((seats+=delta)>=MAX_CITIZEN_BUS_PASSENGERS)return false;
+    return true;
+  }
   function busDoors(b, p, R) {
     if (!R || !R.peds) { b.boarders = null; return 0; }
     const stop=Number.isInteger(b.stop)?b.r?.stops?.[b.stop]:null;
@@ -5989,8 +6015,10 @@ const Drivers = (() => {
     // Alighting frees seats first. Reserve each remaining seat as its
     // passenger starts walking, before the next candidate is checked.
     let seats=MAX_CITIZEN_BUS_PASSENGERS-(b.passengers?.length||0);
-    // Give planned journeys the first opportunity to reserve a door.
-    for(let pass=0;pass<2&&boarders.length<doorCount;pass++)for(const q of R.peds){
+    // Longest waiting first. Never reorder the simulation's pedestrian list.
+    const waiting=R.peds.filter(q=>q.transitLeg==='waiting'&&q.transitPlan?.vehicleId===b.id)
+      .sort((a,b)=>(b.transitWaitElapsed||0)-(a.transitWaitElapsed||0));
+    for(let pass=0;pass<2&&boarders.length<doorCount;pass++)for(const q of (pass===0?waiting:R.peds)){
       if(boarders.length>=doorCount)break;
       if(q.boarding||q.gone||q.state==='dormant'||q.off>0)continue;
       const resident=q.citizenSlot!==undefined;
@@ -8543,6 +8571,6 @@ const Drivers = (() => {
       return { edges: n, oneWay, deadEnd, onRing, withExit };
     },
     get minGap() { return GAP; },
-    measuredSpeed, place, placeBus, busDoorPoint, carOpacity, busOpacity
+    measuredSpeed, place, placeBus, citizenSeatAvailable, busDoorPoint, carOpacity, busOpacity
   };
 })();

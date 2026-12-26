@@ -213,7 +213,14 @@ const UI = {
   },
 
   openCitizenActivity() {
-    const agents = (this.r?.peds || []).filter(p => Number.isInteger(p.citizenSlot) && p.citizenLifecycle !== 'dormant' && p.citizenLifecycle !== 'retiring' && !p.gone);
+    const agents = Citizens.representatives(this.r?.peds||[],typeof Drivers==='undefined'?[]:Drivers.buses||[]);
+    const rows=agents.map(p=>{
+      const {state,target}=Citizens.journey(this.g,p);
+      const destination=target&&BUILDINGS[target.type];
+      const name=destination?pick(destination.name):'';
+      return `<li><b>#${p.citizenSlot+1}</b> · ${T('resident_'+state)}${name?' · '+name:''}</li>`;
+    }).join('');
+    const trips=rows?`<details class="resident-trips"><summary>${T('resident_trips')}</summary><ul>${rows}</ul></details>`:'';
     const activityLabels = { home: 'citizen_activity_home', work: 'citizen_activity_work', errand: 'citizen_activity_errand', leisure: 'citizen_activity_leisure' };
     const counts = { home: 0, work: 0, errand: 0, leisure: 0, other: 0 };
     for (const p of agents) {
@@ -230,7 +237,7 @@ const UI = {
     const body = `<div class="m-sub">${T('citizen_activity_representatives')}</div>` +
       `<div class="m-sub">${T('citizen_activity_scope', { n: agents.length, population: Math.floor(this.g.pop) })}</div>` +
       `<div class="stat-grid">${detail}<div class="stat"><div class="k">${T('citizen_activity_other')}</div><div class="v">${counts.other}</div></div></div>`+
-      (population?`<div class="m-sub">${T('citizen_attendance',Citizens.attendance(this.g,agents))}</div>
+      (population?`<div class="m-sub">${T('citizen_attendance',Citizens.attendance(this.g,agents))}</div>${trips}
         <div class="m-sub" style="margin-top:14px">${T('citizen_activity_population')}</div>`+
         `<div class="m-sub">${T('citizen_activity_population_scope',{sample:population.sampleSize,population:population.population,active:agents.length})}</div>`+
         `<div class="stat-grid">${aggregate}</div>`:'');

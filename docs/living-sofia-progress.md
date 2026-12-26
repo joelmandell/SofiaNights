@@ -10353,3 +10353,7 @@ Prior quality runs passed for 3e304dc (50429973146), 94c585f (50431900029), 20f3
 - P3 reproduced a passed platform still advertising a stopped coach and tram. Filter by matched observation even without usable speed. Keep time estimates withheld. All 33 focused scripts passed.
 - P4 added local look speed choices of 65%, 100% and 150%. P5 saved a separate weather seed indexed by turn. P6 added representative indoor counts and session-local daily entries in the city activity panel.
 - User requested deferring further tests until after implementation. P4–6 changes await verification. Traffic overlap and long waits remain open. No new phase signoff or release.
+
+### 26 December 2026 — representative journeys and bus capacity
+abbb266 pushed. The already-running controlled live handoff browser check exited 0. Reviewed 11 overview frames in dist/q527/detail.jpg showing buses, trams and mixed junctions. Still frames do not establish absence of transient flicker.
+Added a bilingual expandable journey list to the city chip, including onboard residents, with valid building destinations only. Bus choice considers peak planned occupancy across the requested leg, and longer waits have priority for boarding. Actual doors retain their seat checks. Added forward and reverse regression cases to tools/test-citizen-bus-journey.js for the deferred test pass. No release signoff.

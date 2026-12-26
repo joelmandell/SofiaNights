@@ -682,3 +682,7 @@ body.first-person #traffic-overlay,body.clean #traffic-overlay{display:none}
 body.in-shop :is(#hud,#city-chip,#tram-chip,#weather-chip,#steps-chip,#walk-chip){display:none!important}
 body.in-shop #walk-view :is(#walk-view-navigation,#walk-view-sensitivity,#walk-view-motion,#walk-view-options,#walk-view-steps,#walk-view-hint,#walk-view-route){display:none}
 .diag-pressure>div{padding:9px 10px;font-size:12px;line-height:1.55;border-top:1px solid #ffffff18;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+
+.resident-trips summary{cursor:pointer;padding:12px 0;font-weight:700}
+.resident-trips ul{list-style:none;padding:0;margin:0;max-height:30vh;overflow:auto}
+.resident-trips li{padding:7px 0;overflow-wrap:anywhere;border-bottom:1px solid #ffffff24}
