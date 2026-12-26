@@ -10511,3 +10511,7 @@ Reproduced the trailer contact at 391.5 s in a focused fixture. A blanket margin
 ### 26 December 2026 — Session ownership and TM33 replay
 First-person browser heading, step callbacks and motion permission results now belong to their initiating walk session. Chromium test-desktop-arrows.py passed with delayed and fresh permission responses, native packet replay and real keyboard events. Motion and native callbacks were simulated.
 The narrowed TM33 margin in af4a1cd passed a 420 s seed 1 replay with no car-tram or off-road samples. The trace showed the van had the Ivan Vazov reservation and the trolleybus stopped inside its turn.
+
+### 26 December 2026 — Ivan Vazov and source-local weather time
+- Traced both reservation orders. Trolleybus 9 was waiting inside the turning van sweep even with the van holding the crossing. Protected the opposite approach as well. The extended fixture checks both orders. Seed 1, 480 s at 20 Hz, now 60 car-car and four car-bus overlap samples, zero tram contacts, zero off-road samples, four minute-long bus holds and 13 rail episodes. The remaining van/trolley contact is at the Skobelev portal.
+- Weather records preserve the supplied Europe/Sofia offset alongside UTC source and receipt times. Eight JS weather tests passed. Browser test-weather-panel.py passed after matching visible uppercase styling. Reviewed three captures (live fixture, opt-out and stale source).

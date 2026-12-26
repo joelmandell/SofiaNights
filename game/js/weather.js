@@ -203,6 +203,12 @@ const SofiaWeather = {
       wind: Math.round(wind),
       at, receivedAt:now
     };
+    // Keep source-local metadata separate from absolute Unix timestamps.
+    // Use only the zone requested by this adapter and its two valid offsets.
+    if(j.timezone==='Europe/Sofia'&&[7200,10800].includes(j.utc_offset_seconds)){
+      this.data.timezone=j.timezone;
+      this.data.utcOffsetSeconds=j.utc_offset_seconds;
+    }
     const bearing=cur.wind_direction_10m;
     if(Number.isFinite(bearing)&&bearing>=0&&bearing<=360&&
        (j.current_units?.wind_direction_10m??'°')==='°')this.data.windFromDeg=bearing%360;

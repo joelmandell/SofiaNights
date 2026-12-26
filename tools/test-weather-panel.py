@@ -21,12 +21,14 @@ with sync_playwright() as pw:
     ready()
     page.evaluate("""() => {
       __sn.game.weather='rain';
-      SofiaWeather.ingest({current:{time:Math.floor(Date.now()/1000)-900,temperature_2m:4,
+      SofiaWeather.ingest({timezone:'Europe/Sofia',utc_offset_seconds:7200,current:{time:Math.floor(Date.now()/1000)-900,temperature_2m:4,
         is_day:0,wind_speed_10m:14,weather_code:71}});
       UI.openWeather()
     }""")
     panel=page.locator('.modal-back').last
     assert panel.inner_text().count('UTC')==2
+    local=page.evaluate("new Date(__sn.game.liveWeather.at+7200000).toISOString().slice(0,16).replace('T',' ')")
+    assert 'EUROPE/SOFIA '+local in panel.inner_text()
     assert '14 km/h' in panel.inner_text()
     page.screenshot(animations='disabled',path=out/'source.png')
     panel.locator('.wx-follow input').uncheck()

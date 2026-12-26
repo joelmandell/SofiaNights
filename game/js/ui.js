@@ -383,6 +383,8 @@ const UI = {
     const live = !!(w && this.g.liveFresh());
     const follow=this.g.followSofiaWeather!==false;
     const clock=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')+' UTC';
+    const local=w?.timezone==='Europe/Sofia'&&[7200,10800].includes(w.utcOffsetSeconds)
+      ? ' · Europe/Sofia '+new Date(w.at+w.utcOffsetSeconds*1000).toISOString().slice(0,16).replace('T',' '):'';
     const received=w&&Number.isSafeInteger(w.receivedAt)&&w.receivedAt>=w.at&&w.receivedAt<=Date.now();
     const rows=`
       <div class="wx-big">
@@ -398,7 +400,7 @@ const UI = {
         <div><span>${T('wx_wind')}</span><b>${w.wind} km/h</b></div>
         <div><span>${T('wx_observed')}</span><b>${SofiaWeather.ageText(w)}</b></div>
       </div>
-      <div class="wx-status">${T('wx_source')} · ${clock(w.at)}</div>
+      <div class="wx-status">${T('wx_source')} · ${clock(w.at)}${local}</div>
       ${received?`<div class="wx-status">${T('wx_received')} · ${clock(w.receivedAt)}</div>`:''}`:
       follow?`<div class="m-sub">${T('wx_offline_short')}</div>`:''}
       ${follow&&(SofiaWeather.error||SofiaWeather.busy)?`<div class="wx-status bad">${T(SofiaWeather.busy?'wx_loading':'wx_err')}</div>`:''}

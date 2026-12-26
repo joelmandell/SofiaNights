@@ -1182,6 +1182,10 @@ class Game {
     };
     if(Number.isSafeInteger(rec.receivedAt)&&rec.receivedAt>=rec.at&&rec.receivedAt<=Date.now())
       this.liveWeather.receivedAt=rec.receivedAt;
+    if(rec.timezone==='Europe/Sofia'&&[7200,10800].includes(rec.utcOffsetSeconds)){
+      this.liveWeather.timezone=rec.timezone;
+      this.liveWeather.utcOffsetSeconds=rec.utcOffsetSeconds;
+    }
     if(Number.isFinite(rec.windFromDeg)&&rec.windFromDeg>=0&&rec.windFromDeg<=360)
       this.liveWeather.windFromDeg=rec.windFromDeg%360;
     if(Number.isFinite(rec.snowDepthM)&&rec.snowDepthM>=0&&rec.snowDepthM<=10)

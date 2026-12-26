@@ -6500,6 +6500,9 @@ const Drivers = (() => {
     // stopped at red. Keep the queue outside its complete turning sweep.
     for(const e of events)if(e.sig?.x===69.89&&e.sig.y===41.41&&e.dy<-.8)
       e.setback=Math.max(e.setback||0,.32);
+    // Ivan Vazov turns sweep across the diagonal trolleybus approach.
+    for(const e of events)if(e.node.x===46.38&&e.node.y===47.29&&e.dy<-.6)
+      e.setback=Math.max(e.setback||0,.48);
     // Keep the westbound coach nose outside the Panayot Volov crossing.
     for(const e of events)if(path.num==='78'&&e.node.x===75.31&&e.node.y===21.77&&e.dx<-.95)
       e.setback=Math.max(e.setback||0,.28);
