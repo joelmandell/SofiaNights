@@ -1867,7 +1867,7 @@ const UI = {
     window.addEventListener('deviceorientationabsolute',this._walkHeading);
     window.addEventListener('deviceorientation',this._walkHeading);
     try{
-      if(window.AndroidHeading&&AndroidHeading.available())AndroidHeading.start();
+      if(window.AndroidHeading&&AndroidHeading.available())window.SofiaWalk.startNative(AndroidHeading);
       else if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')
         DeviceOrientationEvent.requestPermission().catch(()=>{});
     }catch(e){/* drag-to-look remains available */}
@@ -1882,6 +1882,7 @@ const UI = {
     }
     if(Steps.onStep===this._walkStep)Steps.onStep=null;
     this._walkStep=null;
+    window.SofiaWalk.stopNative();
     try{if(window.AndroidHeading)AndroidHeading.stop();}catch(e){}
     Sofia3D.exitFirstPerson();
     document.body.classList.remove('first-person');

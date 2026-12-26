@@ -37,6 +37,25 @@ async def main():
    await page.wait_for_function('__sn.UI._walkManualInputs.size===1')
    await page.keyboard.up(key)
    assert await page.evaluate('__sn.UI._walkManualInputs.size===0')
+  # Exercise the actual UI subscription and callback boundary with a
+  # deterministic native clock. A callback from the previous walk is stale.
+  result=await page.evaluate('''() => {
+    __sn.UI.exitFirstPerson();
+    const starts=[];
+    let stops=0;
+    window.AndroidHeading={available:()=>true,start:id=>{starts.push(id);return 7000},stop:()=>stops++};
+    __sn.UI.enterFirstPerson();
+    const packet={v:1,source:'rotation',session:starts[0],sample:7000,degrees:90,accuracy:3,rotation:90};
+    const first=window.SofiaWalk.heading(packet);
+    __sn.UI.exitFirstPerson();
+    __sn.UI.enterFirstPerson();
+    const stale=window.SofiaWalk.heading(packet);
+    const fresh=window.SofiaWalk.heading({...packet,session:starts[1]});
+    const source=SofiaWalk.pose.source;
+    __sn.UI.exitFirstPerson();
+    return {first,stale,fresh,source,stops};
+  }''')
+  assert result==dict(first=True,stale=False,fresh=True,source='native',stops=2),result
   assert not report['errors'],report
   print(start,await page.evaluate(pose))
   await browser.close()

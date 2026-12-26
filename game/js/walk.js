@@ -502,7 +502,31 @@ const WalkCamera = (() => {
 })();
 const SofiaWalk = WalkCamera.create();
 if(typeof window!=='undefined'){
+  // Android elapsedRealtime and performance.now have different origins.
+  // Map sample time once per walk so queued WebView callbacks cannot make
+  // an old sensor reading appear fresh. No orientation data is persisted.
+  let generation=0,subscription=null;
   window.SofiaWalk={
-    heading(deg){if(!document.hidden)SofiaWalk.heading(deg,'native',performance.now());}
+    startNative(bridge){
+      subscription=null;
+      generation=generation===2147483647?1:generation+1;
+      const start=performance.now(),base=bridge.start(generation);
+      if(!Number.isSafeInteger(base)||base<0)return false;
+      subscription={base,start,last:-1,session:generation};
+      return true;
+    },
+    stopNative(){subscription=null;},
+    heading(packet){
+      const sub=subscription;
+      if(!sub||!SofiaWalk.active||document.hidden||packet?.v!==1||packet.session!==sub.session||
+         !['rotation','geomagnetic'].includes(packet.source)||![0,90,180,270].includes(packet.rotation)||
+         ![1,2,3].includes(packet.accuracy)||!Number.isSafeInteger(packet.sample)||
+         packet.sample<sub.base||packet.sample<=sub.last)return false;
+      const now=performance.now(),time=sub.start+(packet.sample-sub.base);
+      if(time>now+1||now-time>500)return false;
+      if(!SofiaWalk.heading(packet.degrees,'native',Math.min(time,now)))return false;
+      sub.last=packet.sample;
+      return true;
+    }
   };
 }

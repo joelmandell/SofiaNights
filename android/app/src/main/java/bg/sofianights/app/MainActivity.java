@@ -53,6 +53,9 @@ public class MainActivity extends Activity {
     private SensorEventListener headingListener;
     private boolean headingWanted = false;
     private long headingSent = 0;
+    private int headingSession;
+    private boolean headingPaused;
+    private long headingSince;
 
     /**
      * Weather proxy for the web layer. The WebView keeps its default
@@ -330,13 +333,23 @@ public class MainActivity extends Activity {
                     m.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR) != null);
         }
         @JavascriptInterface
-        public void start() { runOnUiThread(new Runnable() { public void run() { startHeading(); } }); }
+        public long start(final int session) {
+            if (session <= 0) return -1;
+            long base = android.os.SystemClock.elapsedRealtime();
+            runOnUiThread(new Runnable() { public void run() {
+                headingSession = session;
+                startHeading();
+            } });
+            return base;
+        }
         @JavascriptInterface
         public void stop() { runOnUiThread(new Runnable() { public void run() { stopHeading(); } }); }
     }
 
     private void startHeading() {
         headingWanted = true;
+        if (headingPaused) return;
+        headingSince = android.os.SystemClock.elapsedRealtimeNanos();
         if (sensors == null) sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
         if (sensors == null) return;
         Sensor sensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
@@ -346,15 +359,17 @@ public class MainActivity extends Activity {
             headingListener = new SensorEventListener() {
                 private final float[] matrix = new float[9];
                 @Override public void onSensorChanged(SensorEvent event) {
-                    if (!headingWanted || web == null || event.accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) return;
+                    if (!headingWanted || headingPaused || web == null || event.timestamp < headingSince ||
+                            event.accuracy <= SensorManager.SENSOR_STATUS_UNRELIABLE) return;
                     long now = android.os.SystemClock.elapsedRealtime();
-                    if (now - headingSent < 50) return;
+                    long sample = event.timestamp / 1000000L;
+                    if (now - headingSent < 50 || sample > now || now - sample > 500) return;
+                    int rotation = getWindowManager().getDefaultDisplay().getRotation();
                     SensorManager.getRotationMatrixFromVector(matrix, event.values);
                     // Android world axes are east, north, up. Look along the
                     // rear camera axis when upright; use screen top when flat.
                     double east = -matrix[2], north = -matrix[5];
                     if (Math.hypot(east, north) < .25) {
-                        int rotation = getWindowManager().getDefaultDisplay().getRotation();
                         if (rotation == android.view.Surface.ROTATION_90) { east = -matrix[0]; north = -matrix[3]; }
                         else if (rotation == android.view.Surface.ROTATION_180) { east = -matrix[1]; north = -matrix[4]; }
                         else if (rotation == android.view.Surface.ROTATION_270) { east = matrix[0]; north = matrix[3]; }
@@ -364,7 +379,10 @@ public class MainActivity extends Activity {
                     double deg = (Math.toDegrees(Math.atan2(east,north)) + 360.0) % 360.0;
                     if (Double.isNaN(deg) || Double.isInfinite(deg)) return;
                     headingSent = now;
-                    web.evaluateJavascript("window.SofiaWalk&&window.SofiaWalk.heading(" + deg + ")", null);
+                    String source = event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR ? "rotation" : "geomagnetic";
+                    web.evaluateJavascript("window.SofiaWalk&&window.SofiaWalk.heading({v:1,session:" +
+                            headingSession + ",degrees:" + deg + ",source:'" + source + "',sample:" + sample +
+                            ",accuracy:" + event.accuracy + ",rotation:" + (rotation * 90) + "})", null);
                 }
                 @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
             };
@@ -604,11 +622,13 @@ public class MainActivity extends Activity {
         tramBridge.setPaused(false);
         if (web != null) web.evaluateJavascript("if(typeof SofiaLive!=='undefined')SofiaLive.resumeNative()", null);
         if (stepsWanted) startSteps();
+        headingPaused = false;
         if (headingWanted) startHeading();
     }
 
     @Override
     protected void onPause() {
+        headingPaused = true;
         tramBridge.setPaused(true);
         if (web != null) web.evaluateJavascript("if(typeof SofiaLive!=='undefined')SofiaLive.pauseNative()", null);
         if (sensors != null && headingListener != null) sensors.unregisterListener(headingListener);
