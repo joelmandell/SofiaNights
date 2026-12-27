@@ -1282,7 +1282,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='220886123'&&e.direction==='reverse')return body+.41;
     // At Botev the two queues flank the tram bend. The eastern
     // approach faces TM51 and the western one a wide trailer turn.
-    if(e.sourceWayId==='1198097539'&&e.direction==='reverse')return body+.66;
+    // The fitted Botev trailer reaches the inner van lane .70 tiles
+    // before the junction. Leave clearance on both signal approaches.
+    if(e.sourceWayId==='1198097539'&&e.direction==='reverse')return body+.72;
     if(e.sourceWayId==='1198097541'&&e.direction==='forward')return body+.48;
     // The returning trolleybus crosses the eastbound trailer nose.
     if(e.sourceWayId==='672412385'&&next?.sourceWayId==='33851628')return body+.46;
