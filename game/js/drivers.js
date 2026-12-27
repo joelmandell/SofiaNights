@@ -2265,6 +2265,28 @@ const Drivers = (() => {
         }
       }
       if(stefanoSignal(a.b))movement.railTurn=true;
+      // This short southbound turn can admit a car before TM22 arrives.
+      // Keep the existing reservation AND the actual fitted car sweep,
+      // including its .06 clearance, so a held cab cannot pin its owner.
+      if(a.sourceWayId==='671108369'&&b.sourceWayId==='1209298976'&&!actor.parking){
+        const start=Math.max(0,a.len-approach),span=a.len-start+b.len;
+        const staged={...actor,s:start},n=Math.max(1,Math.ceil(span/.02));
+        movement.railExtraPoses=[];
+        const append=p=>movement.railExtraPoses.push({...p,halfLength:dim.l,halfWidth:dim.w,pad:.08});
+        for(let i=0;i<=n;i++)append(carStepPose(staged,span*i/n));
+        // The non-junction link feeds one southbound lane. The rear can
+        // still occupy the westbound cab sweep after crossing that link.
+        const receive=b.b.out.find(e=>e.sourceWayId==='19790454');
+        if(receive){
+          const lane=laneOffset(b,actor.lane,actor.kind),out=laneOffset(receive,lane.idx,actor.kind);
+          const extension=Math.min(.55,receive.len);
+          for(let i=0,n=Math.ceil(b.len/.02);i<=n;i++)
+            append(place({kind:actor.kind,e:b,next:receive,prev:a,prevOff:actor.off,lane:lane.idx,off:lane.off,s:b.len*i/n}));
+          for(let i=0,n=Math.max(1,Math.ceil(extension/.02));i<=n;i++)
+            append(place({kind:actor.kind,e:receive,prev:b,prevOff:lane.off,lane:out.idx,off:out.off,s:extension*i/n}));
+          movement.railExtension=Math.max(movement.railExtension||0,b.len+extension-dim.l-.22);
+        }
+      }
       if(dunavEntry(a,b)||a.sourceWayId==='951270561'&&b.sourceWayId==='951270565'){
         const link=dunavEntry(a,b)?b:a;
         movement.railTurn=true;
@@ -2658,6 +2680,7 @@ const Drivers = (() => {
       // At simulated platforms prefer the same padded route samples
       // used after admission. The whole-turn rectangle can include
       // a stationary tram outside every pose of a curved lane.
+      if(movement?.railExtraPoses?.some(p=>boxesOverlap(p,p,pose,shape)))return true;
       const sampled=movement?.railPoses&&tram.source==='sim';
       if(!sampled&&coach&&tram.stopped&&Number.isFinite(tram.dwellRemaining)&&
          tram.dwellRemaining>=clearSeconds&&Math.abs(Math.cos(coach.ang-pose.ang))<.5){
@@ -2685,7 +2708,7 @@ const Drivers = (() => {
     if(m.bounds)return m.bounds;
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
     for(const segment of m.segments)for(const p of segment){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y);}
-    for(const p of m.railPoses||[]){
+    for(const p of m.railExtraPoses?[...(m.railPoses||[]),...m.railExtraPoses]:(m.railPoses||[])){
       const reach=Math.hypot(p.halfLength,p.halfWidth)+p.pad;
       x0=Math.min(x0,p.x-reach+m.radius);x1=Math.max(x1,p.x+reach-m.radius);
       y0=Math.min(y0,p.y-reach+m.radius);y1=Math.max(y1,p.y+reach-m.radius);
@@ -8788,10 +8811,11 @@ const Drivers = (() => {
       if(!claim||claim.clearAt==null)continue;
       const m=claim.movement,b=movementBounds(m),r=Math.hypot(dim.l,dim.w)+distance+(Math.SQRT2-1)*m.radius;
       if(current.x<b.x0-r||current.x>b.x1+r||current.y<b.y0-r||current.y>b.y1+r)continue;
-      const hits=p=>m.railPoses?m.railPoses.some(q=>boxesOverlap(q,q,p,shape)):
+      const hits=p=>m.railExtraPoses?.some(q=>boxesOverlap(q,q,p,shape))||
+        (m.railPoses?m.railPoses.some(q=>boxesOverlap(q,q,p,shape)):
         m.railSweep?boxesOverlap(m.railSweep,m.railSweep,p,shape):
         m.segments.some((seg,i)=>m.strips?.[i]?
-          boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius));
+          boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius)));
       if(hits(current)){
         // A following tram may already be inside the approach sweep
         // when the coach takes the green. Keep following the actual
