@@ -3229,7 +3229,11 @@ const Drivers = (() => {
     // normal .22 clearance expires. Retain the claim until the rear
     // clears that lane and keep new arrivals behind its swept area.
     const gurkoExit=actor.next?.sourceWayId==='1315643035'&&actor.next.direction==='reverse';
-    const clearAt=remain+body+Math.max(node.throughMargin||0,gurkoExit ? .44 : northTurn ? .55 : vesletsExit ? .22+actor.next.len : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
+    // The hatchback's rear just clears the merge at its red line.
+    // Keep ownership up to that line so an opposing tram leaves the
+    // signal exit clear, as for longer northbound vehicles.
+    const botevMerge=actor.e?.sourceWayId==='630209977'&&actor.next?.sourceWayId==='904431778';
+    const clearAt=remain+body+Math.max(node.throughMargin||0,botevMerge ? .25 : gurkoExit ? .44 : northTurn ? .55 : vesletsExit ? .22+actor.next.len : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;

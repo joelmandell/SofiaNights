@@ -88,7 +88,7 @@ const pose=s=>{
  const q=Trams.__pointAt(tr.path,s,-1);
  return {...q,ang:Math.atan2(-q.dy,-q.dx)};
 };
-for(const kind of ['police','van','semi']){
+for(const kind of ['police','van','semi','hatch','taxi','sedan']){
  const lane=0,body=VehicleGeometry.size(kind).l,remain=g.entryStopLine(prev,e,body);
  const car={kind,e:prev,next:e,s:prev.len-remain,off:g.laneOffset(prev,lane,kind).off,lane,distance:0};
  Drivers.fleet.push(car);Drivers.__indexVehicles();
