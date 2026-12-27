@@ -3024,3 +3024,7 @@ The [replay comparison](qa/phase3-main/index-timing.json) on `bc0a435` with and 
 ### Eighth checkpoint · restored joins and door review
 
 All 100 scheduled road runs pass the directed level and heading audit through `f062891`. Six raw planar mismatches are retained for diagnosis. The 63 s roundabout reproduction passed on the isolated fix. [Detailed measurements and commands](../HANDOFF27.md#traffic) include the 360 s seed 0 run on `cbf1c2b`, which had no physical overlaps but two rail holds above 160 s. The UASG departure sweep and remaining compact turn combinations are still open. `45d4083` corrects missing trolley wires and early boarding observed in stepped Chromium footage.
+
+### Ninth checkpoint · scheduled journeys and measured traffic
+
+The [calendar replays](qa/phase3-main/calendar-cbf1c2b.json) on `cbf1c2b` recorded 21,600 snapshots without physical overlaps, off-road poses or motion flags. Longest waits exceeded 300 s in all three runs. [The handoff](../HANDOFF27.md#traffic) lists affected vehicles, commands, later route and steering fixes and remaining motion defects. All 43 station fixtures, 60 directional tram trips and 116 coach paths passed the focused geometry and trip reviews through `27e0286`. The [six source transitions](qa/phase3-main/motion/sources.jpg) used local observations in browser automation.

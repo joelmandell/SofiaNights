@@ -1,0 +1,89 @@
+{
+  "errors": [],
+  "sim": {
+    "shown": 71,
+    "total": 71,
+    "source": "sim",
+    "observed": 0,
+    "text": "71\nSIM",
+    "aria": "sim 71, On the map \u00b7 Trams 32 \u00b7 Buses 20 \u00b7 Trolleybuses 19",
+    "after": {
+      "text": "71\nSIM",
+      "total": 71,
+      "source": "sim"
+    }
+  },
+  "fixture": {
+    "x": 5,
+    "y": 5
+  },
+  "mixed": {
+    "shown": 72,
+    "total": 72,
+    "source": "mixed",
+    "observed": 1,
+    "text": "72\nMIXED",
+    "aria": "mixed 72, On the map \u00b7 Trams 33 \u00b7 Buses 20 \u00b7 Trolleybuses 19, Feed updated 0s ago",
+    "after": {
+      "text": "72\nMIXED",
+      "total": 72,
+      "source": "mixed"
+    }
+  },
+  "stale": {
+    "shown": 72,
+    "total": 72,
+    "source": "stale",
+    "observed": 1,
+    "text": "72\nLAST KNOWN",
+    "aria": "last known 72, On the map \u00b7 Trams 33 \u00b7 Buses 20 \u00b7 Trolleybuses 19, Feed updated 90s ago",
+    "after": {
+      "text": "72\nLAST KNOWN",
+      "total": 72,
+      "source": "stale"
+    }
+  },
+  "fallback": {
+    "shown": 71,
+    "total": 71,
+    "source": "sim",
+    "observed": 0,
+    "text": "71\nSIM",
+    "aria": "sim 71, On the map \u00b7 Trams 32 \u00b7 Buses 20 \u00b7 Trolleybuses 19",
+    "after": {
+      "text": "71\nSIM",
+      "total": 71,
+      "source": "sim"
+    }
+  },
+  "restored": {
+    "shown": 72,
+    "total": 72,
+    "source": "mixed",
+    "observed": 1,
+    "text": "72\nMIXED",
+    "aria": "mixed 72, On the map \u00b7 Trams 33 \u00b7 Buses 20 \u00b7 Trolleybuses 19, Feed updated 0s ago",
+    "after": {
+      "text": "72\nMIXED",
+      "total": 72,
+      "source": "mixed"
+    }
+  },
+  "cancelled": {
+    "shown": 71,
+    "total": 71,
+    "source": "sim",
+    "observed": 0,
+    "text": "71\nSIM",
+    "aria": "sim 71, On the map \u00b7 Trams 32 \u00b7 Buses 20 \u00b7 Trolleybuses 19",
+    "after": {
+      "text": "70\nSIM",
+      "total": 70,
+      "source": "sim"
+    }
+  },
+  "diag": {
+    "fault": null,
+    "running": true
+  }
+}

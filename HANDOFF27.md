@@ -86,11 +86,11 @@ On Linux use Playwright’s `install --with-deps chromium` where system librarie
 
 ## 2. What is actually left
 
-GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **199 checked and 243 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
+GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **200 checked and 242 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
 
 | Epic | Checked | Unchecked | Next decision |
 |---|---:|---:|---|
-| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 112 | 14 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
+| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 113 | 13 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
 | [#12 Walk Sofia](https://github.com/joelmandell/SofiaNights/issues/12) | 30 | 62 | Finish the connected navigation and interaction audit, movement and sensor lifecycle, and a complete actual walk and ride. |
 | [#13 Sofia atmosphere](https://github.com/joelmandell/SofiaNights/issues/13) | 27 | 78 | Verify the existing weather and lighting system, complete resource accounting and fallback, and check season, snow, signage and accessibility across views. |
 | [#14 Citizens](https://github.com/joelmandell/SofiaNights/issues/14) | 30 | 89 | Complete ownership, group, crowd, routing and service lifecycles at scale. Prove a whole day, an end-to-end commute and a safe save upgrade. |
@@ -218,6 +218,15 @@ GitHub [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back wit
 - **Turns.** `83705df`, `f0101a9` and `af544c6` fit the Cherni Vrah left turn around trolley 7, limit yaw ahead of compact curves and redirect narrow nonterminal returns. Run `node tools/test-cherni-vrah-turn.js`, `node tools/test-short-turn-motion.js`, `node tools/test-asymmetric-returns.js` and `node tools/test-traffic-step-sweep.js`. The steep-turn run covered 186,732 checks, 444 steps and 154 angle wraps with maximum step .05688 tile and .199496 rad. At 1223449813 eight hatch returns still fit, 32 unsafe returns were rejected and 40 through alternatives remained. A separate 129-pose scan still found 90 reversing ordinary combinations, including seven of 2,123 lane-zero sedan turns. Keep the general motion gates open.
 - **Rendering.** `45d4083` includes overhead wires before a scheduled vehicle enters service, lit thresholds and a closer boarding handoff. Run `node tools/test-transit-displays.js`, `node tools/test-passenger-exchange.js`, `node tools/test-citizen-bus-journey.js`, `node tools/test-coach-leaves.js` and `node tools/test-bus-signals.js`. Chromium recordings showed both line 9 wires and the N1 passenger approaching the front step before boarding. Frame 9 of 50 showed the rider aboard and frame 13 showed closed doors. Additional scenes and Blender review are pending.
 - **CI and replay.** `c071b85` resets stale overview framing after replacing a city and tests 120 cars across off-peak and peak demand. `node tools/test-road-trip-identity.js` passed with 124 actors and four paced boundary entries. `4e6f05d` is the separately pushed fresh-city browser fixture. Rerun on the same release candidate. On `cbf1c2b`, `node tools/replay-traffic.js 360 0 --calendar --summary --sample-steps=1 --contacts=all` recorded 7,200 snapshots with no physical contacts. TM55 stalled for 214.65 s and TM34 for 164.2 s. Inspect car 20 at (27.09,28.50) and the northern turnout. Long queues still block acceptance.
+
+### Phase 3 checkpoint through `27e0286` · 27 December 2026
+
+**28 of 41 finished.** [Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) read back with **113 checked and 13 open**. The [previous update](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-8107067047) covers the first 27. The current [checklist](#issue11) includes the new route geometry and trip progression check at L307.
+
+- **Reproduce the three long holds first.** [Calendar replays](docs/qa/phase3-main/calendar-cbf1c2b.json) on `cbf1c2b` use `node tools/replay-traffic.js 360 SEED --calendar --summary --sample-steps=1 --contacts=all` for 0, 1 and 42. Add `--watch-car=79`, `--watch-car=73` and `--watch-car=57` respectively. All 21,600 snapshots were free of physical contacts and off-road poses. No translation or yaw flags across nine classes. Longest car holds were 311.15, 359.4 and 351.6 s on ways 609935109, 956532189 and 457343665. The three seeds had 3, 28 and 6 coaches held on the road for at least 60 s and 3, 2 and 7 car retirements for tram blockages. Keep the queue, recovery and general movement checks open. These measurements predate the changes below.
+- **Routes.** `e47fdb6` restores the .0094085-tile Garibaldi rail chord and checks sign faces, canopy overhangs and the platform against the actual corridor. `node tools/test-tram-platform-sweep.js` covers 10 full platforms and 33 compact markers over 277,780 poses. `966d8f0` anchors TM28 at the unrounded Pirotska stop. `node tools/test-tram-cab-sweep.js` rejects a second stop callback. `fd2c3b8` adds `node tools/test-tram-trip-progression.js` covering 60 isolated trips, 170,394 updates and 341 stops. `27e0286` adds `node tools/test-bus-trip-progression.js` for 116 scheduled and return paths, 294 stops, eight through joins, 18 swept turns and six full layovers. Of the remaining ends 52 reach the boundary and 32 stop at unsupported interior continuations. Do not invent a connecting road. Trip distances and odometers are monotone. Ten variants still have small negative centre displacements projected onto the nose on tight turns. Investigate `placeBus` and `busAxle` separately from route order.
+- **Steering.** `fa43e00` removed 40 of the 90 identified ordinary reverse projections without removing legal turns. `df75a63` adds longer turns only where the existing stop lines protect the sweep. `node tools/test-short-turn-motion.js` passed 263,136 geometry checks and 1,448 controller steps including 179 heading wraps. The maxima were .056884 tile and .199577 rad. `cb61da2` keeps the inner Botev semi clear of the opposing trailer. `node tools/test-botev-median-queue.js` passed 7,152 checks across 298 steps. Repeat the full combination scan before marking L270.
+- **Wheel fit and source labels.** `3b753bf` corrects tyre height and rail wheel centres without moving doors or collectors. `node tools/test-transit-wheel-fit.js` covers 80 wheels × 32 phases over 14 imported assets, including arch clearance. `python3 tools/test-transit-chip-visual.py` passed all six synthetic transitions in 430 × 900 Chromium after extending the screenshot operation timeout under CPU load. [Readings](docs/qa/phase3-main/motion/sources.json) and [review sheet](docs/qa/phase3-main/motion/sources.jpg) show SIM, MIXED, LAST KNOWN, offline return, restoration and cancellation. The test matched the displayed fleet before and after each screenshot. This synthetic feed supplies no independent daytime arrival observations.
 
 ### Exact remaining fault locations
 
@@ -491,7 +500,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 3 · #11 · Living Traffic Simulation
 
-[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-26 23:40:31 UTC · 112 checked · 14 open · 27 checked since resuming Phase 3.
+[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-27 00:21:06 UTC · 113 checked · 13 open · 28 checked since resuming Phase 3.
 
 #### Remaining work for #11
 
@@ -513,9 +522,8 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 2 open</summary>
+<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 1 open</summary>
 
-- [ ] `11-L307` Ensure real road and rail route geometry is respected; route progression monotonic within a trip direction, loops explicitly handled, terminal turnaround/layover legal. Keep tram rail gauge/track alignment and safe platform placement.
 - [ ] `11-L311` Coordinate simulated buses with road signals, queues, crossing reservations and other vehicles; integrate trams at shared crossing conflict zones. Live observations are presentation inputs, not authority to command actual road users.
 
 </details>
@@ -643,9 +651,10 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 7 checked</summary>
+<summary>3D — Simulated transport service, stop dwell and boarding (P0) · 8 checked</summary>
 
 - [x] `11-L306` Normalize stable service/run/vehicle/route IDs and directions, ordered stop sequences, shape distances, route variants and layover state. Distinguish public line number from internal GTFS ID; a shared line number does not prove same direction or trip.
+- [x] `11-L307` Ensure real road and rail route geometry is respected; route progression monotonic within a trip direction, loops explicitly handled, terminal turnaround/layover legal. Keep tram rail gauge/track alignment and safe platform placement.
 - [x] `11-L308` Model stop approach, deceleration, bay reservation, alignment and door anchor. A bus pulls safely toward kerb before stopping; never crosses sidewalk/track to reach a nominal bay. Support multiple buses competing for berth with bounded queue.
 - [x] `11-L309` Door/dwell state machine: approach, stop, open, unload, board, close, merge, continue. Doors only open at served stop and near-zero speed; no premature departure while authorized boarding, bounded timeout for blocked boarder, safe recovery when stop unavailable.
 - [x] `11-L310` Replace proximity-only boarding with explicit waiting intent (minimal interface now, full itinerary in Phase 6). Assign eligible passengers to actual stop/route/direction/capacity, safe walk to door, remove street representation only when boarding confirmed. Do not choose random passing pedestrians. Add safe alight anchor and conserve passenger state.

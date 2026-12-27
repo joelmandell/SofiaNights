@@ -10732,3 +10732,7 @@ Issue [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back with
 ### 27 December 2026 · Phase 3 only, source geometry and boarding
 
 Work on `main` through `45d4083` restored three simplified OSM joins, verified all 100 road runs, corrected the Levski roundabout blockage and narrowed the boarding handoff. [The handoff](../HANDOFF27.md#traffic) and [results](phase-3-results.md) record the new CI failure at UASG, long rail holds and unresolved turn checks. Issue #11 still has 14 open. No new release.
+
+### 27 December 2026 · Phase 3 route progression verified
+
+[Issue #11](https://github.com/joelmandell/SofiaNights/issues/11) now has 113 checked and 13 open through `27e0286`. L307 covers directional progression, rail geometry and platform clearance. The [handoff](../HANDOFF27.md#traffic) includes the three 360 s calendar runs, 116 coach paths, 60 tram trips and the remaining tight-turn and queue issues. Other phases remain paused.

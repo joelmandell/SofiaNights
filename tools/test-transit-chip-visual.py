@@ -21,7 +21,7 @@ async def main():
      assert report[label]['shown']==report[label]['total'],report[label]
      expected={'fallback':'sim','restored':'mixed','cancelled':'sim'}.get(label,label)
      assert report[label]['source']==expected,report[label]
-     await pg.screenshot(path=str(out/(label+'.png')))
+     await pg.screenshot(path=str(out/(label+'.png')),timeout=120000)
      # A departure can finish while SwiftShader captures the frame.
      # Require the same source and exact text for the current fleet size.
      after=await pg.evaluate("""()=>{const chip=document.querySelector('#tram-chip');
