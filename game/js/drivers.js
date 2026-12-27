@@ -904,6 +904,9 @@ const Drivers = (() => {
     ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    // Keep the approach queue clear of the right turn onto the
+    // short link at Vazrazhdane, including the van's front overhang.
+    if(e.sourceWayId==='1390469245')return Math.min(e.len-.035,body+.30);
     // At UASG, both cabs on the terminal bend sweep all three lanes.
     // Keep the nose behind the full swept envelope while queued.
     if(e.sourceWayId==='276767618'&&e.direction==='forward'&&e.b.x===58.52&&e.b.y===78.25)return body+.45;
@@ -3663,7 +3666,18 @@ const Drivers = (() => {
       const coachRight=a.sourceWayId==='220886123'&&b.sourceWayId==='769446292'&&ao>.15||
         a.sourceWayId==='283133452'&&b.sourceWayId==='220886123'&&bo>.15||
         a.sourceWayId==='672412404'&&b.sourceWayId==='459903185'&&bo>.15;
-      if(a.sourceWayId==='950163404'&&b.sourceWayId==='280998224'&&kind!=='semi'){
+      // A displaced outside lane needs the full exit to clear the
+      // TM25 merge and the short westbound link on Dondukov.
+      if(a.sourceWayId==='950288597'&&b.sourceWayId==='630209975'&&ao>0){
+        curve=fitShortTurn(a,b,ao,bo,kind,.45,.25,.9);
+      }else if(a.sourceWayId==='951273141'&&b.sourceWayId==='670304475'&&kind==='semi'&&ao>0){
+        curve=fitShortTurn(a,b,ao,bo,kind,.25,.7,.9);
+      }else if(a.sourceWayId==='904431766'&&b.sourceWayId==='1198097537'){
+        // At Vazrazhdane only .015 tiles are available for the
+        // exit. Complete the turn on the incoming lane.
+        curve=fitShortTurn(a,b,ao,bo,kind,.25,.45,.44)||
+          fitShortTurn(a,b,ao,bo,kind,.7,.1);
+      }else if(a.sourceWayId==='950163404'&&b.sourceWayId==='280998224'&&kind!=='semi'){
         // Keep the outside of route 2 clear. The long exit tangent
         // carries the rear corner past the cab before merging.
         const van=kind==='van';
@@ -3739,7 +3753,9 @@ const Drivers = (() => {
       if(along>-.65&&turn*sign*across<=0)continue;
       for(let i=1;i<16;i++){
         const f=i/16,w=f*f*(3-2*f),r=6*f*(1-f),delta=-sign*turn*(1-w)*.5;
-        if((1+along*r)*Math.cos(delta)+across*r*Math.sin(delta)<=0)return true;
+        // A near-zero projection can still reverse against the
+        // end heading of a bounded 50 ms step.
+        if((1+along*r)*Math.cos(delta)+across*r*Math.sin(delta)<=.025)return true;
       }
     }
     // A long van can catch the outer kerb even at equal offsets.
@@ -3763,6 +3779,9 @@ const Drivers = (() => {
     // On the 0.25 tile Rakovski link the outer lane accelerates
     // across the exit and a trailer clips the kerb twice.
     if(rakovskiMedianTurn(a,b,ao))return true;
+    // Tight hairpins at the split ends of divided roads.
+    if(a.sourceWayId==='667945916'&&b.sourceWayId==='1206698203'||
+       a.sourceWayId==='566099550'&&b.sourceWayId==='17364799')return true;
     if(a.custom||b.custom){
       if(a.twin===b)return true;
       // Check the *unclamped* lane blend on the painted apron.

@@ -44,7 +44,12 @@ const cases=[
  // Westbound merges alongside the diagonal trolleybus queue.
  [672412404,459903185],[220886123,769446292,'reverse'],[283133452,220886123],
  // The offset merges carry the rear corner past the cab and the rail.
- [950163404,280998224,'reverse'],[673181475,673170247]
+ [950163404,280998224,'reverse'],[673181475,673170247],
+ // Opposing carriageways at Serdika and on Tsarigradsko.
+ [566099550,17364799],[667945916,1206698203],
+ // Inside merges, including the .03 tile exit at Vazrazhdane.
+ [904431766,1198097537,'reverse'],[950288597,630209975],[951273141,670304475],
+ [28107587,503016672,'reverse'],[538086282,81104257,'reverse']
 ];
 const delta=(a,b)=>Math.atan2(Math.sin(b.ang-a.ang),Math.cos(b.ang-a.ang));
 const ahead=(p,q)=>(q.x-p.x)*Math.cos(p.ang)+(q.y-p.y)*Math.sin(p.ang);
@@ -60,7 +65,9 @@ for(const ids of cases){
   const label=ids+' '+kind+' '+lane;
   const at=d=>Drivers.place(d<0?{...approach,s:a.len+d}:{...exit,s:d});
   const wide=ids[0]===53562667&&lane===2||ids[0]===608968959&&lane<2;
-  const reach=wide ? .9 : ids[0]===673181475 ? .55 : .48;
+  const longExit=lane===1&&(ids[0]===950288597||ids[0]===951273141&&ids[1]===670304475&&kind==='semi');
+  const reach=wide||longExit ? .9 : ids[0]===673181475 ? .55 : .48;
+  if(longExit)assert(move.turnExit>=.9,label+' unprotected exit');
   const span=Math.min(reach,a.len/2),end=Math.min(reach,b.len/2);
   if(wide){
     assert(move.turnExit>=.9,label+' unprotected exit');
@@ -72,8 +79,10 @@ for(const ids of cases){
   // Preserve the same spatial resolution on the widest turns.
   // Sample the sharpest angular changes at twice that resolution.
   const sharpVan=kind==='van'&&(ids[0]===1128202025||ids[0]===1223449815);
-  const sharpMerge=ids[0]===608968959&&lane===3;
-  const samples=sharpMerge ? 2048 : wide||sharpVan||ids[0]===673181475 ? 1024 : 512;
+  const sharpMerge=ids[0]===608968959&&lane===3||
+    ids[0]===950288597||ids[0]===951273141&&ids[1]===670304475||
+    ids[0]===538086282||ids[0]===904431766;
+  const samples=sharpMerge ? 2048 : wide||sharpVan||longExit||ids[0]===673181475 ? 1024 : 512;
   for(let i=0;i<=samples;i++){
    const d=(span+end)*i/samples-span,p=at(d);
    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),label+' off road');
@@ -126,11 +135,16 @@ for(const [from,to,kind,direction,lane=0] of [
  [220886123,769446292,'taxi','reverse',1],[220886123,769446292,'hatch','reverse',2],
  [283133452,220886123,'sedan','forward',1],[283133452,220886123,'van','forward',2],
  [950163404,280998224,'van','reverse'],[950163404,280998224,'hatch','reverse'],
- [673181475,673170247,'taxi'],[673181475,673170247,'semi']
+ [673181475,673170247,'taxi'],[673181475,673170247,'semi'],
+ [566099550,17364799,'van'],[667945916,1206698203,'sedan'],
+ [904431766,1198097537,'van','reverse'],[950288597,630209975,'hatch','forward',1],
+ [951273141,670304475,'semi','forward',1],
+ [28107587,503016672,'van','reverse',1],[538086282,81104257,'van','reverse',2]
 ]){
  const [e,next]=pair(from,to,direction);
  assert(g.allowed(e,kind)&&g.legalTurn(e,next,kind),from+' illegal '+kind);
- const wide=from===53562667||from===608968959||from===673181475;
+ const wide=from===53562667||from===608968959||from===673181475||
+  from===950288597||from===951273141&&to===670304475;
  const c={id:'fixture:'+from,e,next,kind,lane,off:g.laneOffset(e,lane,kind).off,s:e.len-Math.min(wide ? 1.3 : .6,e.len*.5),
    speed:.74,v:.74,chosen:true,seed:42,choice:0,stuck:0,distance:0,junctions:new Set(),routeEdges:[next],goal:null};
  fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
@@ -148,6 +162,26 @@ for(const [from,to,kind,direction,lane=0] of [
  }
  assert(passed,from+' failed to clear the turn '+c.waitReason);
  Drivers.__releaseJunction(c);
+}
+// Seed 0, car 20 previously hit the taxi's queue on the .03 tile exit.
+// Keep the swept van clear of both queued lanes, including vehicles
+// that still straddle the upstream turn at the new stop line.
+const [a,b]=pair(904431766,1198097537,'reverse');
+const [e,next]=pair(1390469245,658247783),prev=e.a.incoming[0];
+const off=g.laneOffset(a,0,'van').off,target=g.laneOffset(b,0,'van');
+for(const kind of ['hatch','sedan','police','taxi','van'])for(let lane=0;lane<e.lanes;lane++){
+ const line=g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
+ assert(line>0&&line<e.len);
+ const q=Drivers.place({kind,e,next,prev,lane,s:e.len-line,
+   off:g.laneOffset(e,lane,kind).off,prevOff:g.laneOffset(prev,lane,kind).off});
+ assert(VehicleGeometry.roadClear(kind,q.x,q.y,q.ang));
+ for(let i=0;i<=512;i++){
+  const d=-a.len*.5+(a.len+b.len)*.5*i/512;
+  const p=Drivers.place(d<0?{e:a,s:a.len+d,lane:0,next:b,kind:'van',off}:
+    {e:b,s:d,lane:target.idx,prev:a,kind:'van',prevOff:off,off:target.off});
+  assert(!Drivers.__vehicleFootprintsOverlap('van',p,kind,q,.04),'Vazrazhdane van clips '+kind+' '+lane);
+  checks++;
+ }
 }
 console.log('Short connector motion',{checks,steps,maxTravel,maxYaw,wraps});
 `)(require('node:assert/strict'));

@@ -144,6 +144,11 @@ const StreetGeometry = (() => {
   const aleksandrovWays=new Set(['668557312','672974537','22804104','1259179086']);
   const pairedWays=new Set(['609935109','609935111','1259179085','566099549']);
   function carriagewayInset(id,lanes){
+    // Leave room between the inside lanes of the split east and west
+    // carriageways. On the centreline the lanes meet beyond the end
+    // of the signal link, leaving a reversing path into the return.
+    if(id==='17364799')return .125;
+    if(id==='667945916'||id==='1206698203')return .175;
     // The opposing western approaches share a narrow median. Keep
     // more of the separation on the eastbound side so westbound
     // trailers can turn past the southbound Botev queue.
