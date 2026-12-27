@@ -3626,6 +3626,10 @@ const Drivers = (() => {
     if(e.sourceWayId==='951274609')return {idx,off:.34};
     // Keep wide vans and trailers clear of the opposing tram overhang past Veslets.
     if(e.sourceWayId==='1189693525'&&(kind==='semi'||kind==='van'))return {idx,off:.34};
+    // At Moskovska a southbound trailer swings across the centre
+    // of the short Rakovski bend. Carry its inside lane to the right
+    // past the queue. sharesStrip protects its outer neighbour.
+    if(e.sourceWayId==='1429173844'&&e.direction==='reverse'&&idx===0)return {idx,off:.13};
     // Rakovski widens into two northbound lanes. The single approach
     // needs room for the opposing trolleybus tail at the stop line.
     if(e.sourceWayId==='953078700'&&e.direction==='forward')return {idx,off:.17};

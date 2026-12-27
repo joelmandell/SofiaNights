@@ -21,6 +21,7 @@ for(let i=0;i<620;i++){
 }
 const trolley=bus('1:shape:5rnulw'),waiting=at(trolley,68.66,47.38);
 for(const [a,b,opposing] of [
+ [edge(26641378,'reverse'),edge(1429173844,'reverse'),edge(1429173844)],
  [edge(15362903),edge(1429173844,'reverse'),edge(1429173844)],
  [edge(668557311),edge(658247782),edge(1167966916)],
  [edge(53562668,'reverse').a.incoming.find(a=>a.sourceWayId==='28107587'),edge(53562668,'reverse'),null]
@@ -84,5 +85,42 @@ for(let i=0;i<1280&&c.e!==exit;i++){
  waited||=c.waitReason==='tram'||c.waitReason==='junction'||c.waitReason==='signal';
 }
 assert(waited&&c.e===exit&&returned,'both vehicles must clear Pirotska '+c.e.id+' '+tram.s+' '+c.waitReason);
+Drivers.__releaseJunction(c);
+// Service day seed 1 at 150.35s. The southbound trailer held the
+// crossing while its cab reached the opposite sedan's stop line.
+// Exercise both orders, including the later turn toward Moskovska.
+{
+ const north=edge(1429173844),south=edge(26641378,'reverse'),node=north.b;
+ const R={g:{vt:149.2},networkTrams:[],nearPeds:()=>[]};
+ const stage=(id,kind,e,next,gap,lane,v)=>({
+  id:'car:'+id,seed:id,kind,e,next,s:e.len-gap,lane,off:g.laneOffset(e,lane,kind).off,
+  speed:v,v,chosen:true,routeEdges:[next],goal:next.b,distance:0,stuck:0,junctions:new Set()
+ });
+ for(const target of [south.twin,edge(674490680)])for(const kind of classes){
+  if(!g.legalTurn(north,target,kind))continue;
+  for(const other of ['van','semi'])for(const l of [0,1])for(const k of [0,1])for(const d of [.775,1.355]){
+   const a=stage(24,kind,north,target,.99,l,.68992321946);
+   const b=stage(103,other,south,north.twin,d,k,.52515093606);
+   Drivers.fleet.splice(0,Infinity,a,b);Drivers.__indexVehicles();
+   const owners=new Set(),past=new Set();
+   for(let i=0;i<180&&past.size<2;i++){
+    R.g.vt+=.05;Drivers.update(.05,R);
+    for(const q of [a,b]){
+     assert(!q.retiring&&!q.mapHold&&Drivers.fleet.includes(q));
+     if(Drivers.__junctionHeld(q,node))owners.add(q);
+     if(q.e===(q===a?target:north.twin)&&q.s>.62)past.add(q);
+     const p=Drivers.place(q);
+     assert(VehicleGeometry.roadClear(q.kind,p.x,p.y,p.ang),'left Rakovski');
+    }
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(a),other,Drivers.place(b),.015),
+      'Rakovski '+[kind,other,l,k,d,i]);
+    checked++;
+   }
+   assert.equal(owners.size,2,'missed Rakovski reservation');
+   assert.equal(past.size,2,'Rakovski blocked');
+   Drivers.__releaseJunction(a);Drivers.__releaseJunction(b);
+  }
+ }
+}
 console.log('N2/N3, Pirotska and opposing stop lines passed',checked);
 `)(require('node:assert/strict'));
