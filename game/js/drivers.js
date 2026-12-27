@@ -3122,9 +3122,10 @@ const Drivers = (() => {
       movement={...movement,railExit:{...movement.railExit,pad:.45}};
     }
     // Both signals can be green while a departing cab turns across
-    // the far end of the Pirotska connector. Check the curved path
+    // the far end of the Pirotska connector. Protect both approaches
     // through the time needed to accelerate and clear the second box.
-    if(actor.e?.sourceWayId==='288281160'&&actor.next?.sourceWayId==='672924362'&&
+    if((actor.e?.sourceWayId==='288281160'||actor.e?.sourceWayId==='672925846')&&
+       actor.next?.sourceWayId==='672924362'&&
        movement?.railExit&&actor.v>0&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
       const seconds=(remain+actor.next.len+body+.22)/actor.v+.4;
       if(tramSweepsStrip(R,movement.railExit,seconds,'crossing',actor.id,true))return false;

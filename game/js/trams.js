@@ -1514,10 +1514,15 @@ const Trams = (() => {
     // never extrapolate through the turnback or move the actual fleet.
     departureSweep(snapshot,seconds,includeDepartures=false){
       if(snapshot.source!=='sim'||(snapshot.stopped&&!includeDepartures))return [];
-      const tr=fleet.find(t=>t.id===snapshot.id);
+      let tr=fleet.find(t=>t.id===snapshot.id);
       if(!tr||tr.parked)return [];
       let available=seconds-(includeDepartures?tr.dwell:0);
       if(!(available>0))return [];
+      // At the repeated A-B-A spur the arriving cab still points at
+      // the turnback throughout dwell. A departure reservation needs
+      // the outbound cab after dwell, with no travel on the skipped spur.
+      if(includeDepartures&&tr.dir<0&&tr.s===tr.path.serviceStart)
+        tr={s:tr.s,speed:tr.speed,path:tr.path,dir:1};
       let reach=Math.min(tr.speed*available,(turnback(tr)-tr.s)*tr.dir);
       const stops=tr.path.stops;
       for(let i=tr.dir>0?0:stops.length-1;i>=0&&i<stops.length;i+=tr.dir){
