@@ -986,7 +986,24 @@ const Drivers = (() => {
       arm.sourceWayId==='1093799009'&&byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)
     ) ? body+.38 : 0;
   }
+  // The inside feeder lane on a two-to-three lane merge can cross
+  // both through queues. Stage both approaches outside the projected
+  // boulevard half-width until the shared exit is reserved.
+  function mergeSetback(n){
+    if(n.signal||n.incoming.length!==2||n.out.length!==1)return 0;
+    const out=n.out[0];
+    if(!out.one||out.lanes!==3||out.round||out.closed)return 0;
+    const main=n.incoming.find(q=>q.lanes===out.lanes);
+    const side=n.incoming.find(q=>q.lanes===2);
+    if(!main||!side||!main.one||!side.one||main.round||side.round||main.closed||side.closed||
+       main.dx*out.dx+main.dy*out.dy<.95)return 0;
+    const sine=Math.abs(side.dx*out.dy-side.dy*out.dx);
+    if(sine<.85)return 0;
+    const gap=Math.max(StreetGeometry.width(main.road),StreetGeometry.width(out.road))/(2*sine)+GAP;
+    return Math.min(main.len,side.len)>2*VehicleGeometry.size('semi').l+gap+GAP?gap:0;
+  }
   function entryStopLine(e,next,body,remain=Infinity){
+    if(e.b.mergeSetback&&next===e.b.out[0])return body+e.b.mergeSetback;
     if(dondukovNorth(e,next))return body+.39;
     // Keep the approach queue clear of the right turn onto the
     // short link at Vazrazhdane, including the van's front overhang.
@@ -2724,6 +2741,7 @@ const Drivers = (() => {
         n.incoming.every(e=>StreetGeometry.underground(e.road))&&n.out.every(e=>StreetGeometry.underground(e.road));
       if(n.signal)n.signal.underground=n.underground;
       n.junction=!!n.signal||approaches.size>=3||[...n.incoming,...n.out].some(e=>e.connector&&!e.closed);
+      n.mergeSetback=n.junction?mergeSetback(n):0;
       if(!n.junction&&!n.throughApproaches)continue;
       const cell=Math.floor(n.x)+','+Math.floor(n.y);
       if(!junctionBuckets.has(cell))junctionBuckets.set(cell,[]);
@@ -6120,7 +6138,7 @@ const Drivers = (() => {
            remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b)))stopLine=body+.045;
         // A car already inside the new clearance must still reserve
         // the shared lane before entering. Never move it backwards.
-        if(remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b))&&returnMergeGap(e,c.next))
+        if(remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b))&&(e.b.mergeSetback||returnMergeGap(e,c.next)))
           stopLine=remain;
         // A vehicle already inside the widened Patriarch approach
         // still needs to claim the trolleybus crossing before turning.
