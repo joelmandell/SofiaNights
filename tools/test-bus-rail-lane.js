@@ -1276,7 +1276,7 @@ for(let i=0;i<35;i++)Drivers.__tickOfflineBus(.05,R);
 assert(b.s>held&&b.bay<.01,'coach failed to merge after the queue cleared');
 `)(require('node:assert/strict'));
 
-// Replay the same thirteen arrivals against the UASG double-track bend.
+// Replay arrival offsets on both sides of the UASG double-track bend.
 // Each trial starts on the same simulated clock. The restored signal
 // must not inherit the previous trial's 11 seconds of phase progression.
 new Function('assert',prefix+code.replace('__busRoutes:', '__railSetback:railSetback,__busRoutes:')+`
@@ -1296,7 +1296,7 @@ const path=Array.from({length:64},(_,i)=>
 // Keep both original clocks. Phase 2 starts the green before the bus
 // reaches the stop line, so even the earliest tram must force a yield.
 for(const phase of [0,12,2])
-for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,18,18.3,18.6]){
+for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,18,18.3,18.35,18.4,18.45,18.5,18.55,18.6]){
   Drivers.__releaseJunction(b);
   Object.assign(b,{v:.53,stopProfileSpeed:.53,s:41.5,wait:0,bay:0,dir:1,stop:1,layover:0,retired:false});
   Object.assign(tram,{dir:1,dwell:0,parked:false,speed:.426,s:start});
@@ -1311,6 +1311,8 @@ for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,
     const overlaps=q=>Drivers.__vehicleFootprintsOverlap('bus',q,'tram',cab,.01);
     const stopped=before===b.s&&Math.abs(line-b.s)<1e-6;
     if(stopped&&signal.red&&b.waitReason==='signal')red=true;
+    if(phase===12||phase===0&&start>18.45)
+      assert.notEqual(b.waitReason,'tram','unnecessary rail hold at '+phase+' / '+start);
     if(!crossed&&path.some(overlaps)){
       assert(b.s<=line+1e-6,'72 entered while TM33 occupied the crossing at '+vt);
       if(stopped)waiting=true;
@@ -1325,8 +1327,8 @@ for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,
   const trial=' at phase '+phase+', TM33 start '+start;
   if(phase!==2)assert(red,'missed red stop'+trial);
   // At phase 12 every tram clears before green. At phase 0 only the
-  // 18.6 start clears that early. Check all remaining green conflicts.
-  if(phase===2||phase===0&&start<18.6)assert(held,'72 failed to yield on green'+trial);
+  // starts above 18.45 clear that early. Check every green conflict.
+  if(phase===2||phase===0&&start<=18.45)assert(held,'72 failed to yield on green'+trial);
   assert(crossed&&!b.retired,'72 did not leave the UASG light'+trial);
   assert(waiting&&b.s>44,'bus must wait then clear both rails'+trial);
 }
