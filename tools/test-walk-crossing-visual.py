@@ -50,13 +50,15 @@ async def main():
               if(!Drivers.reservePedestrianCrossing(probe,sx,sy,plan.movement,R))continue;
               Drivers.updatePedestrianCrossing(probe,false);
               const heading=Math.atan2(dx,-dy);Sofia3D.cam.tx=sx;Sofia3D.cam.tz=sy;Sofia3D.cam.yaw=-heading;
-              return {street:s.r.n||s.r.c,start:{x:sx,y:sy},direction:{x:dx,y:dy},heading,distance:plan.distance};
+              // Enter in this same evaluation so no game frame can move the camera between selection and entry.
+              __sn.UI.enterFirstPerson();
+              return {entered:Sofia3D.firstPerson,street:s.r.n||s.r.c,start:{x:sx,y:sy},direction:{x:dx,y:dy},heading,distance:plan.distance};
             }
           }
           return null;
         }""")
         assert fixture,'no bounded real street crossing found in production geometry'
-        await page.evaluate('__sn.UI.enterFirstPerson()')
+        assert fixture['entered'],f'first-person entry rejected at the selected crossing: {fixture}'
         await page.wait_for_function('Sofia3D.firstPerson',timeout=5000)
         actual=await page.evaluate("""() => {
           const q=SofiaWalk.pose,R=__sn.renderer;
