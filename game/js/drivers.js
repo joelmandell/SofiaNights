@@ -3627,7 +3627,12 @@ const Drivers = (() => {
     const key=[b.uid,ao,bo,kind].join(':');
     if(!cache.has(key)){
       let curve=null;
-      if(cherniLeft(a,b,ao,bo)){
+      if(a.sourceWayId==='1198097540'&&b.sourceWayId==='671908756'&&kind==='semi'&&ao<.15){
+        // The trailer crosses the kerb midway through the Botev
+        // median. Symmetric tangents keep its rear corner off the
+        // opposing northbound queue at the second signal.
+        curve=fitShortTurn(a,b,ao,bo,kind,.7,.7,.44);
+      }else if(cherniLeft(a,b,ao,bo)){
         curve=measureShortTurn(a,b,kind,a.len-.05,b.len,cherniPath(a,b,ao,bo,kind),true);
       }else if(needsShortTurn(a,b,ao,bo,kind)&&!offsetTurnSpan(a,b,ao,bo,kind)){
         // Try asymmetric tangents when the primary fit fails the

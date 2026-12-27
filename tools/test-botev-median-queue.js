@@ -24,10 +24,25 @@ let checked=0;
 for(const e of [link,arm])for(const kind of ['semi','van','sedan','police','hatch','taxi'])for(let lane=0;lane<e.lanes;lane++){
   if(!graph.legalTurn(e,exit,kind))continue;
   const n=graph.laneOffset(exit,lane,kind),off=graph.laneOffset(e,lane,kind).off;
+  let prior=null;
   for(let d=-Math.min(.8,e.len);d<1;d+=.004){
     const p=Drivers.place(d<0?{kind,e,next:exit,s:e.len+d,lane,off}:
       {kind,e:exit,s:d,prev:e,prevOff:off,off:n.off,lane:n.idx,next:null});
     assert(!Drivers.__vehicleFootprintsOverlap(kind,p,west.kind,waiting,.025),'bus nose blocks '+kind+' on '+e.id);
+    if(e===link&&lane===0&&kind==='semi'){
+      // The trailer's rear corner used to leave the kerb, jumping
+      // sideways across the lane during per-pose fallback. The turn
+      // must also fit beside the queue at the northbound red light.
+      assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
+      assert(!Drivers.__vehicleFootprintsOverlap(kind,p,c.kind,Drivers.place(c),.04),'opposed trailer queue');
+      if(prior){
+        const dx=p.x-prior.x,dy=p.y-prior.y,angle=p.ang-prior.ang;
+        assert(dx*Math.cos(prior.ang)+dy*Math.sin(prior.ang)>0,'trailer reversed');
+        assert(Math.hypot(dx,dy)<.01,'trailer jumped');
+        assert(Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<.04,'trailer yaw');
+      }
+      prior=p;
+    }
     checked++;
   }
 }
