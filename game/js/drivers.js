@@ -3688,6 +3688,11 @@ const Drivers = (() => {
     };
   }
   function shortTurn(a,b,ao,bo,kind){
+    // A speed bound on the ordinary blend has no replacement pose.
+    const turn=turnMotion(a,b,ao,bo,kind);
+    return turn?.pose ? turn : null;
+  }
+  function turnMotion(a,b,ao,bo,kind){
     if(!a||!b||!Number.isFinite(ao)||!Number.isFinite(bo))return null;
     const painted=a.custom||b.custom;
     const fits=painted?paintedTurnCurves:shortTurnFits;
@@ -3735,11 +3740,15 @@ const Drivers = (() => {
         curve=fitShortTurn(a,b,ao,bo,kind,semi ? .7 : .45,semi ? .1 : .25,.54);
       }else if(coachRight&&kind!=='semi'){
         curve=fitShortTurn(a,b,ao,bo,kind,.45,.45,.44);
-      }else if(a.sourceWayId==='1198097540'&&b.sourceWayId==='671908756'&&kind==='semi'&&ao<.15){
+      }else if(a.sourceWayId==='442347179'&&b.sourceWayId==='442347179'&&a.sourceSegment===0&&kind==='semi'&&ao>.25){
+        // The trailer grazes the kerb midway through the outer bend.
+        curve=fitShortTurn(a,b,ao,bo,kind,.25,.25,.44);
+      }else if(a.sourceWayId==='1198097540'&&b.sourceWayId==='671908756'&&kind==='semi'){
         // The trailer crosses the kerb midway through the Botev
-        // median. Symmetric tangents keep its rear corner off the
+        // median. A shorter outer-lane tangent keeps it off the
         // opposing northbound queue at the second signal.
-        curve=fitShortTurn(a,b,ao,bo,kind,.7,.7,.44);
+        const inner=ao<.15;
+        curve=fitShortTurn(a,b,ao,bo,kind,inner ? .7 : .55,inner ? .7 : .6,.44);
       }else if(cherniLeft(a,b,ao,bo)){
         curve=measureShortTurn(a,b,kind,a.len-.05,b.len,cherniPath(a,b,ao,bo,kind),true);
       }else if(needsShortTurn(a,b,ao,bo,kind)&&!offsetTurnSpan(a,b,ao,bo,kind)){
@@ -3770,9 +3779,30 @@ const Drivers = (() => {
           }
         }
       }
+      if(!curve&&!painted&&!offsetTurnSpan(a,b,ao,bo,kind)){
+        curve=laneBlendLimit(a,b,ao,bo,kind);
+      }
       cache.set(key,curve);
     }
     return cache.get(key);
+  }
+  // The rendered lane may cover much more distance than the centreline
+  // on a short merge. Bound both translation and rotation at the peak
+  // derivative of the smoothstep blend (1.5). Cache this with the fit.
+  function laneBlendLimit(a,b,ao,bo,kind){
+    const entry=turnBlend(a,kind),exit=turnBlend(b,kind);
+    const j=laneJoin(a,ao,b,bo);
+    const turn=a.twin===b ? Math.PI : Math.abs(Math.atan2(a.dx*b.dy-a.dy*b.dx,a.dx*b.dx+a.dy*b.dy));
+    // Leave room under .07 tiles and .28 radians per 50 ms update.
+    // The blend rotates halfway on each arm. Its endpoint derivative
+    // is zero and the peak at the midpoint applies to both components.
+    let limit=Infinity;
+    for(const [e,off,scale] of [[a,ao,1.5/entry],[b,bo,-1.5/exit]]){
+      const vx=e.dx+scale*(j.x+e.dy*off),vy=e.dy+scale*(j.y-e.dx*off);
+      limit=Math.min(limit,1.36/Math.hypot(vx,vy),5.35/(Math.abs(scale)*turn*.5));
+    }
+    // All six car classes cruise at .48 to .74 tiles per second.
+    return limit<.74 ? {entry,exit,limit} : null;
   }
   function unstableLaneJoin(a,b,ao,bo,kind,j){
     // Retain the roundabout and terminal joins. Wider turns at these
@@ -3801,7 +3831,7 @@ const Drivers = (() => {
         const f=i/16,w=f*f*(3-2*f),r=6*f*(1-f),delta=-sign*turn*(1-w)*.5;
         // A near-zero projection can still reverse against the
         // end heading of a bounded 50 ms step.
-        if((1+along*r)*Math.cos(delta)+across*r*Math.sin(delta)<=.025)return true;
+        if((1+along*r)*Math.cos(delta)+across*r*Math.sin(delta)<=.08)return true;
       }
     }
     // A long van can catch the outer kerb even at equal offsets.
@@ -3948,16 +3978,16 @@ const Drivers = (() => {
   function shortTurnLimit(c,remain){
     let limit=Infinity;
     if(c.prev&&c.s<MAX_TURN_SPAN){
-      const curve=shortTurn(c.prev,c.e,c.prevOff,c.off,c.kind);
-      if(curve&&c.s<curve.exit)limit=curve.limit;
+      const motion=turnMotion(c.prev,c.e,c.prevOff,c.off,c.kind);
+      if(motion&&c.s<motion.exit)limit=motion.limit;
     }
     if(c.next&&(remain<.8||remain<MAX_TURN_SPAN+.35&&c.e.dx*c.next.dx+c.e.dy*c.next.dy<-.5)){
       // Stay on the rail-safe taper on Dondukov, but slow before
       // merging across two offset lanes on the short signal link.
       if(c.e.sourceWayId==='951273141'&&c.next.sourceWayId==='404864480'&&c.off<0)
         return Math.min(limit,.33);
-      const curve=shortTurn(c.e,c.next,c.off,laneOffset(c.next,c.lane,c.kind).off,c.kind);
-      if(curve)limit=Math.min(limit,Math.sqrt(curve.limit**2+Math.max(0,remain-curve.entry-.04)*1.8));
+      const motion=turnMotion(c.e,c.next,c.off,laneOffset(c.next,c.lane,c.kind).off,c.kind);
+      if(motion)limit=Math.min(limit,Math.sqrt(motion.limit**2+Math.max(0,remain-motion.entry-.04)*1.8));
     }
     return limit;
   }

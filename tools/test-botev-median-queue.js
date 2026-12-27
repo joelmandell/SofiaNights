@@ -29,7 +29,7 @@ for(const e of [link,arm])for(const kind of ['semi','van','sedan','police','hatc
     const p=Drivers.place(d<0?{kind,e,next:exit,s:e.len+d,lane,off}:
       {kind,e:exit,s:d,prev:e,prevOff:off,off:n.off,lane:n.idx,next:null});
     assert(!Drivers.__vehicleFootprintsOverlap(kind,p,west.kind,waiting,.025),'bus nose blocks '+kind+' on '+e.id);
-    if(e===link&&lane===0&&kind==='semi'){
+    if(e===link&&kind==='semi'){
       // The trailer's rear corner used to leave the kerb, jumping
       // sideways across the lane during per-pose fallback. The turn
       // must also fit beside the queue at the northbound red light.
@@ -38,7 +38,7 @@ for(const e of [link,arm])for(const kind of ['semi','van','sedan','police','hatc
       if(prior){
         const dx=p.x-prior.x,dy=p.y-prior.y,angle=p.ang-prior.ang;
         assert(dx*Math.cos(prior.ang)+dy*Math.sin(prior.ang)>0,'trailer reversed');
-        assert(Math.hypot(dx,dy)<.01,'trailer jumped');
+        assert(Math.hypot(dx,dy)<.01,'trailer jumped '+[lane,d,dx,dy,p.x,p.y]);
         assert(Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))<.04,'trailer yaw');
       }
       prior=p;
