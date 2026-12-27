@@ -86,11 +86,11 @@ On Linux use Playwright’s `install --with-deps chromium` where system librarie
 
 ## 2. What is actually left
 
-GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **203 checked and 239 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
+GitHub issue bodies and comments were read on 26 December 2026. All four issues were open. The table counts the Markdown boxes in the issue bodies, including acceptance, QA and nested follow-ups. **Counts are not completion percentages.** After the handoff the owner asked for a checklist review. We checked 89 additional items against the pushed source and existing evidence. The appendix mirrors all **206 checked and 236 open** tasks. An implementation check does not imply the complete phase passed verification or shipped.
 
 | Epic | Checked | Unchecked | Next decision |
 |---|---:|---:|---|
-| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 116 | 10 | Remove remaining physical contacts, abrupt car motion and excessive waits. Verify regressions across seeds, imagery and service states. |
+| [#11 Living traffic](https://github.com/joelmandell/SofiaNights/issues/11) | 119 | 7 | Bound queue waits and recovery, obtain independent arrival records and run integrated regression and release checks. |
 | [#12 Walk Sofia](https://github.com/joelmandell/SofiaNights/issues/12) | 30 | 62 | Finish the connected navigation and interaction audit, movement and sensor lifecycle, and a complete actual walk and ride. |
 | [#13 Sofia atmosphere](https://github.com/joelmandell/SofiaNights/issues/13) | 27 | 78 | Verify the existing weather and lighting system, complete resource accounting and fallback, and check season, snow, signage and accessibility across views. |
 | [#14 Citizens](https://github.com/joelmandell/SofiaNights/issues/14) | 30 | 89 | Complete ownership, group, crowd, routing and service lifecycles at scale. Prove a whole day, an end-to-end commute and a safe save upgrade. |
@@ -252,6 +252,15 @@ GitHub [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back wit
 - **L281 continued.** `4fceca3` fixes the Gurko pair. `tools/test-gurko-curves.js` covers 624,480 held trolleybus clearances, 78,060 receiving-arm comparisons and the two-van claim/release. `66e282a` keeps parking within its lane at eight real bays. `7dc9a87` extends the permanent approach lines for converging queues, tested in `tools/test-swept-approach.js` with 1,591,788 checks, 18 releases and 180,720 coach comparisons. Investigate Dondukov–Krakra at (80.60,21.28), the northbound 9 feeder at (52.68,13.94) and seed 42 cars 13 and 112 on the new replays.
 - **L266, L267, L270.** `ba41ccf` rejects unsafe van returns, `c9a754e` bounds movement through lane blends and `3913705` prevents overshoot on 0.03-tile links, outer mini-roundabout reversals and the short Rakovski semi reversal. `5404b64` fits the Botev van. Focused checks cover 51,225 return, ring and skewed poses, 468,122 steering probes, 2,365 controller steps and 244 heading wraps. Re-run `node tools/audit-connector-motion.js --samples=512` across all classes and both sides of each allowed join before closing.
 - **L356.** A verified November weekday archive is now available from [Stanislav Suslov](https://zenodo.org/records/25096648). Investigate the [Sofia-specific speed units](https://github.com/StasSuslov/sofia-pt-data/blob/main/cities/sofia.json). Forecasts or a stop ID alone cannot confirm the time of an actual arrival.
+
+### Phase 3 checkpoint through `9f9a099` · 27 December 2026
+
+**34 of the 41 requested checks are done.** GitHub [#11](https://github.com/joelmandell/SofiaNights/issues/11) reads **119 checked and 7 open**. The first three remaining tasks involve recovery, starvation, and independent arrival timing. The other four cover movement regression, full contracts, final evidence and the signed release. Keep all other phases paused.
+
+- **L266, L267, L270 now checked.** [Six-class scan at 5404b64](docs/qa/phase3-main/connector-motion-5404b64.json) ran `node tools/audit-connector-motion.js --samples=512` on all 25,791 legal class/lane pairs including 432 roundabout transitions and 4,680 returns. 13,204,992 sampled advances, no reverse, pavement, starter-occupancy or travel/yaw failures. Peak hypothetical movement was 0.069154 tiles and 0.266351 radians per 50 ms, rounded up. This supplements the moving checks above and the 116 coach runs in `tools/test-bus-trip-progression.js`. It cannot rule out every dynamic queue.
+- **L281.** `012ce0e` stages cars at Dondukov–Krakra through the first portion of the receiving lane. `node tools/test-krakra-reservation.js` covers 60 cases and 15,216 steps. In the 264 s seed 1 replay car 40 cleared at 230.20 s and continued to 671108369. On `7dc9a87` recheck seed 0 cars 80/77 near (32,28), seed 1 cars 6/106 on 220886123 and seed 42 cars 13/112. Keep L271 open until every alternative turn is checked against the current pose.
+- **L356 daytime portion done.** [Daytime replay and speed evidence](docs/qa/phase3-main/daytime-2026-11-02.json) from `9f9a099`. Run `node tools/audit-archived-transit.js /path/to/2026-11-02.jsonl` with that file from the [November vehicle position archive](https://zenodo.org/records/25096648). No raw observations are bundled. CGM Sofia via [urbandata.sofia.bg](https://urbandata.sofia.bg), archived by Stanislav Suslov, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 07–19 local sample had 575,912 observations. Comparing 286,014 pairs against displacement supports [converting Sofia wire speeds from km/h](https://github.com/StasSuslov/sofia-pt-data/blob/main/cities/sofia.json) before the game uses m/s. Median absolute discrepancy fell from 17.61 to 1.81 m/s. The separate 07–08 replay accepted 5,827 in-board observations and matched 4,491 of 5,194 consecutive pairs. No bearings were supplied. The 53.99 m interpolation residual measures position along the route, not arrival time.
+- **Why L356 remains open.** All of the sampled position statuses were in transit. In the same archive, 80 trip-update snapshots from `tu_2026-11-02T05Z.tar.xz` put zero uncertainty on **all** 2,165,562 arrival rows, including future predictions. Only 2,267 timestamps were at or before publication. 579 repeated the last forecast exactly. The [GTFS realtime reference](https://gtfs.org/documentation/realtime/reference/#message-stoptimeevent) permits zero uncertainty on a prediction. These figures are derived from CGM Sofia trip updates via the same archive under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Obtain independent door-open or station records before reporting ETA accuracy. Compare route, trip, service date, platform and UTC arrival against a prediction made before that arrival.
 
 ### Exact remaining fault locations (historical baseline)
 
@@ -525,16 +534,13 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 3 · #11 · Living Traffic Simulation
 
-[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-27 00:34:32 UTC · 116 checked · 10 open · 31 checked since resuming Phase 3.
+[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-27 01:01:36 UTC · 119 checked · 7 open · 34 checked since resuming Phase 3.
 
 #### Remaining work for #11
 
 <details>
-<summary>3B — Lane-level navigation and smooth movement (P0) · 4 open</summary>
+<summary>3B — Lane-level navigation and smooth movement (P0) · 1 open</summary>
 
-- [ ] `11-L266` Model lane position and legal lane-to-lane transition; ensure right-hand traffic and one-way/roundabout semantics. Validate vehicle class fit (including vans, trucks and buses) with shared road clearance and turn radius.
-- [ ] `11-L267` Build bounded smooth connector curves or arc-length sampled trajectories at junctions; handle sharp, acute, skewed and near-parallel joins, small segments, U-turns and roundabout entries/exits. Sample pose from same path for board, WebGL and collision; avoid interpolation across a building or a lane change that violates swept envelope.
-- [ ] `11-L270` Maintain bounded speed and yaw progression through curves. Distinguish an actual safe U-turn from backward interpolation; tests check heading wrap, continuous pose and no unexplained reverse motion.
 - [ ] `11-L271` Replace visible teleport recovery with legal replan, wait, return/turn or safe retirement at appropriate offscreen depot/boundary. For map edits, finish/leave current edge if safe; preserve identity and explicitly record blocked route. Recovery must not create collision or erase passengers.
 
 </details>
@@ -638,11 +644,14 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>3B — Lane-level navigation and smooth movement (P0) · 5 checked</summary>
+<summary>3B — Lane-level navigation and smooth movement (P0) · 8 checked</summary>
 
 - [x] `11-L265` Introduce persistent agent ID, stable route/edge/lane/connector reference and travel distance. Avoid array-index identity and render-time randomness. Retain body profile and paint identity across LOD, source and camera transitions.
+- [x] `11-L266` Model lane position and legal lane-to-lane transition; ensure right-hand traffic and one-way/roundabout semantics. Validate vehicle class fit (including vans, trucks and buses) with shared road clearance and turn radius.
+- [x] `11-L267` Build bounded smooth connector curves or arc-length sampled trajectories at junctions; handle sharp, acute, skewed and near-parallel joins, small segments, U-turns and roundabout entries/exits. Sample pose from same path for board, WebGL and collision; avoid interpolation across a building or a lane change that violates swept envelope.
 - [x] `11-L268` Add acceleration, braking and following policies using remaining distance, safe gap, reaction margin, leader speed and legal target speed. Use per-lane sorted indexes and route reservations; do not depend on frame order or visible camera.
 - [x] `11-L269` Define lane change decision (only if useful and safe) with front/rear gap, desired lane, turn approach, transition duration and hysteresis. If lane data insufficient, retain safe lane rather than invent unsafe maneuvers.
+- [x] `11-L270` Maintain bounded speed and yaw progression through curves. Distinguish an actual safe U-turn from backward interpolation; tests check heading wrap, continuous pose and no unexplained reverse motion.
 - [x] `11-L272` Audit render-only wheel rotation/light states (actual traveled distance, steering/braking, turn signal and headlights); deterministic behavior and correct orientation for imported bodies.
 - [x] `11-L273` Test all classes on short and long edges, turns, dead ends, blocked road, custom connections, opposite traffic, repeated view switching and seeded dt variability. Verify roadClear and oriented swept bounds along connectors, not just endpoint.
 

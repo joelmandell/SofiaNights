@@ -1,0 +1,1 @@
+{"samples":512,"ordinary":false,"kinds":["hatch","sedan","van","semi","taxi","police"],"joins":25791,"categories":{"ordinary":20679,"roundabout":432,"return":4680},"offRoad":0,"building":0,"probes":13204992,"reversals":0,"unsafe":0,"peakTravel":0.06915344374121406,"peakYaw":0.2663507147460962,"issues":[]}
