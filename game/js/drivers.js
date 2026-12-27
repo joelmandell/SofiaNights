@@ -3156,7 +3156,12 @@ const Drivers = (() => {
     // TM55 follows a curved queue. TM30 and TM34 cross short medians.
     // Once the tram yields, reserve only the remaining drive from the
     // stopped pose against rail traffic. Keep the full road reservation.
-    if((sharedRailLink(actor)||levskiMedian(actor.e)||actor.e?.sourceWayId==='566099550'||actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325'||actor.e?.sourceWayId==='672925847')&&
+    // At Levski the terminal feeder bends away from TM24. Its
+    // approach strip extends back onto the track behind the queue.
+    const terminalThrough=actor.e?.sourceWayId==='1510873265'&&actor.e.sourceSegment===1&&
+      actor.next?.sourceWayId==='524238720';
+    if((sharedRailLink(actor)||levskiMedian(actor.e)||terminalThrough||actor.e?.sourceWayId==='566099550'||
+        actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325'||actor.e?.sourceWayId==='672925847')&&
        actor.next&&!actor.parking&&movement?.strips&&actor.id&&
        R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.yieldingTo===actor.id)){
       const dim=VehicleGeometry.size(actor.kind),railPoses=[];
@@ -3169,7 +3174,8 @@ const Drivers = (() => {
           railPoses.push({...p,halfLength:dim.l,halfWidth:dim.w,pad:.072});
         }
       }
-      movement={...movement,railTurn:true,railPoses,heldFor:actor.id,bounds:null};
+      movement={...movement,railTurn:true,railPoses,heldFor:actor.id,bounds:null,
+        terminalApproach:terminalThrough||movement.terminalApproach};
     }
     // At Pirotska a waiting westbound tram can sit behind the car
     // inside its cached approach. After two cycles protect only the

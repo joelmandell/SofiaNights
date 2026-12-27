@@ -81,4 +81,52 @@ for(const waiting of kinds)for(const kind of kinds)for(let lane=0;lane<arm.lanes
 }
 assert.equal(cases,108);
 console.log('Levski terminal queues passed',{cases,clearances,frames});
+// The last car waiting on trolleybus 2 still has its tail over the
+// track. After the coach passes, TM24 and the car both need to clear.
+const tram=Trams.__fleet().find(q=>q.id==='tram:sim:TM24:0:1');
+Trams.__fleet().splice(0,Infinity,tram);
+let pairs=0;
+const next=e.twin,after=next.b.out.find(q=>q.sourceWayId==='280465082');
+for(const kind of kinds)for(let lane=0;lane<arm.lanes;lane++){
+ const body=VehicleGeometry.size(kind).l,s=arm.len-g.entryStopLine(arm,next,body);
+ const lead=car(through,kind,arm,lane,[next,after],.587651,s);
+ lead.prev=d;lead.prevOff=g.laneOffset(d,lane,kind).off;
+ Drivers.fleet.push(lead);Drivers.__indexVehicles();
+ Object.assign(tram,{s:29.3,dir:1,bodySign:1,speed:.402,dwell:0,parked:false});
+ const clear=()=>{
+  const t=Trams.list()[0],q={x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)};
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,Drivers.place(lead),'tram',q,.015),kind+' against TM24 lane '+lane);
+ };
+ for(let j=0;j<52;j++){
+  Trams.update(.05);clear();
+  if(tram.yieldingTo===lead.id)break;
+ }
+ assert.equal(tram.yieldingTo,lead.id);
+ const start=tram.s;
+ scene.g.vt=219;scene.networkTrams=Trams.list();
+ // A separate tram occupying the exit must still block the car.
+ for(const source of ['live','sim']){
+  const obstacle={id:'obstacle',source,x:arm.b.x,y:arm.b.y,dx:1,dy:0};
+  const blocked={...scene,networkTrams:[...scene.networkTrams,obstacle]};
+  assert(!Drivers.__reserveVehicleCrossing(lead,arm.b,arm.len-s,body,blocked));
+  assert(!Drivers.__junctionHeld(lead,arm.b));
+ }
+ let moved=false,entered=false;
+ for(let j=0;j<85;j++){
+  scene.g.vt+=.05;scene.networkTrams=Trams.list();
+  Drivers.update(.05,scene);clear();
+  assert(Drivers.fleet.includes(lead)&&!lead.retiring);
+  entered ||= Drivers.__junctionHeld(lead,arm.b);
+  moved ||= lead.e===next;
+  Trams.update(.05);clear();
+  if(moved&&tram.s>start+.45)break;
+ }
+ assert(entered&&moved&&tram.s>start+.45,kind+' lane '+lane+' did not clear with TM24');
+ assert(!Drivers.__junctionHeld(lead,arm.b));
+ pairs++;
+ Drivers.__releaseJunction(lead);
+ Drivers.fleet.length=0;Drivers.__indexVehicles();
+}
+assert.equal(pairs,18);
+console.log('Levski TM24 pairs passed',pairs);
 `)(require('node:assert/strict'));
