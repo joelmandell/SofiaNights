@@ -9824,6 +9824,7 @@ const Drivers = (() => {
     }
     return shift;
   }
+  const insideTurns=new WeakMap();
   function busLaneOffsets(path){
     if(!path.cum||path.len<4)return null;
     let offsets=laneProfiles.get(path);
@@ -10051,6 +10052,28 @@ const Drivers = (() => {
       const stop=path.pts.findIndex(([x,y])=>Math.hypot(x-4.75,y-66.42)<.001);
       if(stop>0&&junctions.some(e=>e.node.x===2.1&&e.node.y===63.72&&e.s<path.cum[stop]))
         pragaApproaches.set(path,path.cum[stop]);
+      // At a sharp right turn the rotating lane offset can outrun
+      // the forward movement of the chassis. At the bisector the
+      // angular rate per tile is tan(halfAngle)/axle. Round the
+      // affected inside lanes without changing a boarding anchor.
+      const body=VehicleGeometry.size(path.kind),axle=body.l*.62;
+      for(let i=1;i+1<path.pts.length;i++){
+        const [x,y]=path.pts[i],a=path.pts[i-1],b=path.pts[i+1];
+        const dx=x-a[0],dy=y-a[1],ux=b[0]-x,uy=b[1]-y;
+        const dot=dx*ux+dy*uy,cross=dx*uy-dy*ux;
+        if(dot>=0||cross<=0||dot*dot*3>cross*cross)continue; // coachBend owns hairpins
+        const s=path.cum[i],kerb=path.stops?.some(st=>st.s>s&&st.s-s<1.5);
+        // Begin steering only after the bus leaves its stop line.
+        const entry=junctions.find(e=>e.sig&&Math.abs(e.s-s)<1e-6);
+        const span=entry?Math.min(.45,body.l+(entry.setback||0)):.45;
+        if(s<span||s>path.len-span||path.stops?.some(st=>Math.abs(st.s-s)<=span))continue;
+        const off=Math.max(body.w+.012,LANE*.5+offsets[i],kerb?LANE*.5+BAY:0);
+        const half=Math.atan2(cross,dot)*.5,factor=Math.tan(half);
+        if(off*factor<axle*Math.cos(half))continue;
+        const la=Math.hypot(dx,dy),lb=Math.hypot(ux,uy);
+        if(!insideTurns.has(path))insideTurns.set(path,[]);
+        insideTurns.get(path).push({x,y,s,span,factor,ax:dx/la,ay:dy/la,bx:ux/lb,by:uy/lb});
+      }
       laneProfiles.set(path,offsets);
     }
     return offsets;
@@ -10116,7 +10139,7 @@ const Drivers = (() => {
         ang=heading;ux=Math.cos(ang);uy=Math.sin(ang);
       }
     }
-    const x=a[0]+dx*t,y=a[1]+dy*t;
+    let x=a[0]+dx*t,y=a[1]+dy*t;
     // A long coach starts turning before its centre reaches a corner.
     // Use the chord between axle positions for both following and drawing.
     const axle=VehicleGeometry.size(b.kind).l*.62;
@@ -10134,16 +10157,43 @@ const Drivers = (() => {
       // Do not extrapolate a boundary stub shorter than half a metre.
       const clipped=shortEntry&&cum[1]<.02&&s<axle;
       const rear=busAxle(b.r,lo,shortExit?b.r.len-2*axle:clipped?0:s-axle);
+      // A tiny connector at the western seam points back against
+      // the route. Interpolate the centre along the axle chord while
+      // keeping the exact join and the preceding stop in place.
+      if(clipped&&rear[0]===0&&pts[1][0]===0){
+        const end=busAxle(b.r,lo,axle);
+        x=end[0]*s/axle;y=rear[1]+(end[1]-rear[1])*s/axle;
+      }
       const ax=front[0]-rear[0],ay=front[1]-rear[1],span=Math.hypot(ax,ay);
       if(span>(clipped?axle*.5:axle)&&Math.abs(ax*uy-ay*ux)>1e-6&&roadClear('bus',x,y,Math.atan2(ay,ax))){
         ux=ax/span;uy=ay/span;ang=Math.atan2(ay,ax);
       }
     }
+    // Finish steering into the western seam at a constant angular
+    // rate after the last stop. A two-segment stub can point back
+    // against the whole approach (N4 at Five Corners).
+    if(s>b.r.len-1.25*axle&&pts.at(-1)[0]===0&&pts.at(-2)[0]===0&&b.r.len>3*axle){
+      const end=pts.at(-1),rear=busAxle(b.r,lo,b.r.len-2*axle);
+      if((end[1]-rear[1])*(end[1]-pts.at(-2)[1])<0){
+        const u=(b.r.len-s)/axle;
+        if(u<=1){
+          const back=busAxle(b.r,lo,b.r.len-axle);
+          x=back[0]*u;y=end[1]+(back[1]-end[1])*u;
+        }else{
+          const a=busAxle(b.r,lo,b.r.len-2.25*axle),b0=busAxle(b.r,lo,b.r.len-.25*axle);
+          const from=Math.atan2(b0[1]-a[1],b0[0]-a[0]),to=Math.atan2(end[1]-rear[1],end[0]-rear[0]);
+          ang=to+(u-1)*4*Math.atan2(Math.sin(from-to),Math.cos(from-to));
+          ux=Math.cos(ang);uy=Math.sin(ang);
+        }
+      }
+    }
     // A clipped exit can turn inside the final half wheelbase.
     // Keep the approach chord, blending toward a continuous service
     // join or the final tangent when the stub can carry the coach.
+    // Once a hairpin straightens, stay on its outgoing tangent.
     if(!turns&&!shortExit&&!b.r.terminalBend&&s>b.r.len-axle&&
-       b.r.len>2*axle&&b.r.len-cum.at(-2)<axle){
+       b.r.len>2*axle&&b.r.len-cum.at(-2)<axle&&
+       coachBend(b.r,lo,b.r.len-axle,axle)==null){
       const rear=busAxle(b.r,lo,b.r.len-2*axle),end=pts.at(-1),prev=pts.at(-2);
       const start=Math.atan2(end[1]-rear[1],end[0]-rear[0]);
       const target=b.r.exitAngle??(b.r.len-cum.at(-2)<axle*.5?start:
@@ -10274,15 +10324,19 @@ const Drivers = (() => {
       const u=Math.max(0,Math.min(1,(.82-Math.abs(s-58.46))/.60));
       p.x+=(.14-.07*bay)*u*u*(3-2*u);
     }
-    const corner=coachCorners.get(b.r);
+    const corner=insideTurns.get(b.r)?.find(c=>Math.abs(s-c.s)<c.span)||coachCorners.get(b.r);
     if(corner&&Math.abs(s-corner.s)<corner.span){
       // Quadratic Bézier with the same endpoints and tangent directions
       // as the two straight lanes. Use the derivative for body heading.
-      const {ax,ay,bx,by,inset,span}=corner;
+      const {ax,ay,bx,by,span}=corner;
+      // The inside lane can change as the coach pulls into a bay.
+      const inset=corner.inset??off*corner.factor;
+      const cx=corner.factor?corner.x-ay*off-ax*inset:corner.x;
+      const cy=corner.factor?corner.y+ax*off-ay*inset:corner.y;
       const t=.5+(s-corner.s)/(2*span),u=1-t,w=span-inset;
       const vx=u*ax+t*bx,vy=u*ay+t*by,length=Math.hypot(vx,vy);
       ang=Math.atan2(vy,vx);
-      p={x:corner.x+w*(t*t*bx-u*u*ax),y:corner.y+w*(t*t*by-u*u*ay),
+      p={x:cx+w*(t*t*bx-u*u*ax),y:cy+w*(t*t*by-u*u*ay),
         ang,ux:vx/length,uy:vy/length};
     }
     const opera=operaTurns.get(b.r);
