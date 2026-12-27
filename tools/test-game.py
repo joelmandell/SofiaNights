@@ -799,6 +799,9 @@ async def main():
         await pg.evaluate("""() => {
           const R = __sn.renderer;
           for (let i = R.peds.length; i < 8; i++) R.peds.push(R.makePed(46 + i * .4, 45));
+          // Earlier fixtures reload a different city into the same Game instance.
+          // Exercise fresh-city framing here, not the deliberate same-city toggle.
+          __sn.UI._framedCity = null;
           __sn.UI.open3D();
         }""")
         await pg.wait_for_timeout(500)
@@ -811,6 +814,19 @@ async def main():
                    "3D street has people :: " + str(st["counts"]["street"]))
         res.append(("PASS " if st["counts"]["shadows"] > 0 or st["counts"]["shadowMap"] else "FAIL ") +
                    "3D buildings cast shadows :: " + str(st["counts"]["shadows"] or "map"))
+
+        # Measure the actual fresh opening before later placement changes the city.
+        boot = await pg.evaluate("""() => {
+          const cv = document.getElementById('gl3d').getBoundingClientRect();
+          const off = __sn.game.buildings.filter(b => {
+            const q = Sofia3D.project(b.x + .5, 1, b.y + .5);
+            return !q || q.x < 0 || q.x > cv.width || q.y < 0 || q.y > cv.height;
+          }).length;
+          return {off, total: __sn.game.buildings.length};
+        }""")
+        boot_slack = max(1, int(boot["total"] * .06))
+        res.append(("PASS " if boot["off"] <= boot_slack else "FAIL ") +
+                   "3D opens on the city :: " + str(boot["off"]) + " off screen of " + str(boot["total"]))
 
         # the sun renders a real shadow map, not painted blobs
         res.append(("PASS " if st["counts"]["shadowMap"] and st["counts"]["shadowSize"] >= 1024 else "FAIL ") +
@@ -1069,20 +1085,17 @@ async def main():
             const q = Sofia3D.project(b.x + .5, 1, b.y + .5);
             return !q || q.x < 0 || q.x > cv.width || q.y < 0 || q.y > cv.height;
           }).length;
-          const atBoot = offScreen();
           Sofia3D.setTarget(80, 20);
           Sofia3D.cam.dist = 70;
           const panned = offScreen();
           document.getElementById('btn-center').click();
           const after = offScreen();
-          return { atBoot, panned, after, total: __sn.game.buildings.length,
+          return { panned, after, total: __sn.game.buildings.length,
                    cam: { tx: +Sofia3D.cam.tx.toFixed(1), tz: +Sofia3D.cam.tz.toFixed(1) } };
         }""")
         # the camera frames the bulk of the city; a lone villa on the far edge
         # may sit outside the frame, which is the point of the quantile box
         slack = max(1, int(centre["total"] * .06))
-        res.append(("PASS " if centre["atBoot"] <= slack else "FAIL ") +
-                   "3D opens on the city :: " + str(centre["atBoot"]) + " off screen of " + str(centre["total"]))
         res.append(("PASS " if centre["panned"] > slack and centre["after"] <= slack else "FAIL ") +
                    "3D centre button finds the city again :: " + str(centre))
 
