@@ -10256,6 +10256,14 @@ const Drivers = (() => {
     tramCrossingRoom,liveRoadClearance,refreshVehicleIndex:indexVehicles,
     get parkingBays(){return [...parkingByEdge.values(),...deliveryByEdge.values()];},
     reservePedestrianCrossing, updatePedestrianCrossing, recoverPedestrianCrossing, pedestrianRecoveryStepClear, passengerMovingOutward, reservePassengerPath, pedestrianClaimBlocksVehicle, pedestrianClaimBlocksTram,
+    // Static infrastructure includes the routes without an active
+    // departure, including after the last scheduled run of the night.
+    forEachTrolleyPath(visit){
+      for(const path of busRoutes||[])if(path.kind==='trolleybus'){
+        visit(path);
+        if(path.returnPath)visit(path.returnPath);
+      }
+    },
     get routes() { return busRoutes ? busRoutes.length : 0; },
     /* the rings, and whether the twin of each is out of the graph */
     get rounds() {

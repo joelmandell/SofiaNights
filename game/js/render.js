@@ -747,7 +747,7 @@ class Renderer {
         const bus=p.boardingVehicle;
         if(!bus||!this.boardingOpen(bus))this.cancelBoarding(p);
         // A rider already at the kerb must wait for the sliding leaves.
-        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.1){
+        if(p.boarding&&Math.hypot(p.tx-p.x,p.ty-p.y)<.024){
           this.completeBoarding(p);continue;
         }
         if(p.boarding){
@@ -2877,7 +2877,7 @@ class Renderer {
     this.checkCitizenDestination(p);
     if(p.stationTrip){this.updatePassage(p,dt);return;}
     if(p.boarding){
-      p.idle=false;this.moveTo(p,p.tx,p.ty,dt,.1);return;
+      p.idle=false;this.moveTo(p,p.tx,p.ty,dt,.024);return;
     }
     if(p.citizenSlot!==undefined&&p.state==='walk'&&p.routineBuilding&&p.dest===p.routineBuilding)p.routineTripElapsed=(p.routineTripElapsed||0)+dt;
     if(p.transitPlan?.cancelled&&(p.transitLeg==='to-stop'||p.transitLeg==='waiting'))

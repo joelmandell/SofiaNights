@@ -2935,10 +2935,7 @@ const Sofia3D = (() => {
         chunks.get(key).push([a,point]);
       }
     }
-    for(const b of fleet){
-      const r=b.servicePath||b.r;
-      if(r.kind==='trolleybus'){index(r);index(r.returnPath);}
-    }
+    Drivers.forEachTrolleyPath(index);
     return trolleyNetwork={fleet,paths,chunks};
   }
   function trolleyContact(b,x,z,ux,uz,tail){
@@ -3435,6 +3432,7 @@ const Sofia3D = (() => {
 
     totalV = 0;
     let nearSquares = 0, farSquares = 0;
+    const wireChunks=trolleyLines()?.chunks;
     const t0 = performance.now();
     let built = 0, builtParts = null;
     for (let cz = 0; cz < N; cz += CHUNK) for (let cx = 0; cx < N; cx += CHUNK) {
@@ -3469,7 +3467,8 @@ const Sofia3D = (() => {
          when it is far: same city, fewer triangles where nobody can see them */
       c.k = k;
       const lod = lodWanted(c, cam.tx, cam.tz);
-      const sig = Math.imul(h ^ (extra.get(k) || 0) ^ (shadowOK ? 1 : 2) ^ (meshRev * 0x9e37) ^
+      const wired=lod&&wireChunks?.has(cx/CHUNK+','+cz/CHUNK);
+      const sig = Math.imul(h ^ (extra.get(k) || 0) ^ (shadowOK ? 1 : 2) ^ (meshRev * 0x9e37) ^ (wired?0x4821:0) ^
                              (lod ? 0x51 : 0x9d) ^ (propSig.get(k) || 0), 16777619);
       if (c.sig !== sig) {
         const mine = blockedAt.get(k);
@@ -5773,6 +5772,23 @@ const Sofia3D = (() => {
       const signalStart=out.length,signalDecalStart=decalV.length,F=carFrame(x,z,ux,uz);
       busSignals(F,L,W,.075,b,lit);
       elevateVehicle(signalStart,signalDecalStart,WorldScale.vehicleHeightFactor('bus'),.038);
+      if(b.doorOpen>0&&Math.hypot(x-cam.tx,z-cam.tz)<5){
+        // The GLB has a dark opaque door recess. Expose a lit threshold
+        // and warm stairwell as the two sliding leaves part.
+        const h=dim.h*WorldScale.vehicleHeightFactor(kind),open=b.doorOpen;
+        const amber=rgb('#ffd28a'),rubber=rgb('#29323b'),floor=rgb('#d5c7a6');
+        for(const portal of busProfile.doors){
+          const c=portal*L,half=.074*L*open,at=W+.002;
+          carGlass(F,c-half,c+half,at,.038+h*.10,.038+h*.70,rubber,.065);
+          carGlass(F,c-half,c+half,at+.0006,.038+h*.10,.038+h*.18,floor,.48*open);
+          carGlass(F,c-half,c+half,at+.0006,.038+h*.65,.038+h*.68,amber,.95*open);
+          for(const d of [-1,1]){
+            const u=c+d*half*.74;
+            carGlass(F,u-.0013,u+.0013,at+.0008,.038+h*.17,.038+h*.65,amber,.35*open);
+          }
+          carBox(F,c-half,c+half,at,at+.006*open,.038+h*.09,.038+h*.105,amber,.75*open);
+        }
+      }
       const cell=opacity>=.98?decalCell(b.num):-1;
       if(cell>=0){
         const header=.038+dim.h*WorldScale.vehicleHeightFactor(kind)*(kind==='trolleybus'?.61:.86);
@@ -7793,6 +7809,9 @@ const Sofia3D = (() => {
     if(delta>=1000)resetQualityWindow();
     else if(lastFrameT)noteFrame(delta);
     lastFrameT=now;drawCalls=0;rainRibbonLastCount=0;
+    // The first static build can precede timetable initialization.
+    // Once the paths arrive, refresh only the affected near chunks.
+    if(!trolleyNetwork&&typeof Drivers!=='undefined'&&Drivers.routes)rebuildQueued=true;
     prepareOuter(now);
     try{paintFrame(now,Math.min(.1,Math.max(0,delta/1000)));}
     catch(e){report('frame',e);stop();if(onFallback)onFallback('frame failed');}

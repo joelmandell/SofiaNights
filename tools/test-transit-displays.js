@@ -38,7 +38,10 @@ for(const dir of [1,-1]){
  const stops=tr.path.stops.filter(st=>st.s>=(tr.path.serviceStart??tr.path.startS)&&st.s<=tr.path.endS);
  assert.equal(row.destination,(dir>0?stops.at(-1):stops[0]).n);
 }
+// Even an empty dispatch window must build both wires for every run.
+const parked=Drivers.buses.splice(0);
 const network=trolleyLines();
+Drivers.buses.push(...parked);
 assert(network===trolleyLines());
 let samples=0;
 for(const r of routes.filter(r=>r.kind==='trolleybus')){
