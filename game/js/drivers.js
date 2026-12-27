@@ -5535,7 +5535,19 @@ const Drivers = (() => {
       if(q.actor===car)return false;
       const dx=q.p.x-x,dy=q.p.y-y;
       const along=dx*e.dx+dy*e.dy,cross=Math.abs(-dx*e.dy+dy*e.dx);
-      return cross<Math.abs(bay.offset-car.off)+.16&&along>-.85&&along<.95;
+      if(cross>=Math.abs(bay.offset-car.off)+.16||along<=-.85||along>=.95)return false;
+      // A coach unable to pass the parked car on Rakovski waits
+      // behind it. The car must be able to leave that queue. Its
+      // centre advances along the edge throughout the pull-out, so
+      // a circumscribed rear corner bounds the entire steering sweep.
+      const bus=q.actor;
+      if(car.parking?.phase==='parked'&&q.kind==='bus'&&bus.dir===1&&bus.blockedSeconds>0&&
+         car.id!=null&&bus.source!=='live'&&bus.source!=='stale'&&
+         bus.waitReason==='queue'&&bus.queueBlockerId===car.id&&followsSameDirection(q.p,e.dx,e.dy)){
+        const rear=VehicleGeometry.size(car.kind),front=VehicleGeometry.size(bus.kind);
+        if(-along>Math.hypot(rear.l,rear.w)+Math.hypot(front.l,front.w)+.025)return false;
+      }
+      return true;
     }))return false;
     return !(R&&R.nearPeds&&R.nearPeds(bay.x,bay.y,1).some(p=>!p.gone&&p.state!=='inside'));
   }
