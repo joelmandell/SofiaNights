@@ -10750,3 +10750,5 @@ Work on `main` through `45d4083` restored three simplified OSM joins, verified a
 - **27 December · Phase 3 through `dc14958`.** [Matched 360 s replays and follow-up fixes](../HANDOFF27.md#traffic). The Evlogi hold left the worst ten in all three seeds. New waits near TM32 and TM58 require work. A denser Botev sweep passed. #11 remains 120 checked and six open.
 
 - **27 December · Phase 3 through `aef5db3`.** [Calendar replay](qa/phase3-main/calendar-5cedb50.json) isolated the long TM32 waits. Repaired Akatsia topology and additional coach, tram and freight conflicts. See [focused results](phase-3-results.md#sixteenth-checkpoint--junction-recovery-through-aef5db3) for fixture scope. 35 of the 41 resumed checks complete. Six open gates on issue #11.
+
+- **27 December · Phase 3 through `97d3190`.** Added bounded route review on blocked approaches, protected the Botev merge, corrected the outbound TM51 prediction and fitted both freight lanes at Serdika. [Focused checks](phase-3-results.md#seventeenth-checkpoint--route-review-and-protected-gaps) cover retained claims and route continuity. Keep L281 open while the combined queue runs are under review.

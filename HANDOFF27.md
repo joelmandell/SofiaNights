@@ -294,6 +294,14 @@ The count stays at **35 of 41**. [Calendar evidence for 5cedb50](docs/qa/phase3-
 
 For the immediate reproduction use `node tools/test-tram-junction.js`. Check the two Maria Luiza freight lanes against the opposing cab, then both downstream N2 boxes. Preserve the ability to share the same-direction track. The next steps in `game/js/drivers.js` are safe reciprocal clearance and bounded, route-preserving replanning. Independent arrival evidence, both suite gates and the two release gates remain pending.
 
+### Phase 3 checkpoint through `97d3190` · 27 December
+
+**Still 35 of 41.** For L281, `fe371d4` adds a general review for a junction or tram wait after two missed cycles. It keeps the destination and checks the new route, lane occupancy, steering and stop line. A blocked review retries at most once per cycle. A successful review cannot swap the turn repeatedly. The driver still needs crossing permission. Reproduce with `node tools/test-junction-starvation.js`. The crossing owner stayed put for 70 s in one case and 86 s with the other exit closed in the second. Both drivers retained their trip and cleared after the owner moved. Inspect `Drivers.diagnostics().carWaits.longByReason` and `recentRecovery`.
+
+- `b727de8` reserves the Tsar Osvoboditel feeder from the approach. `a0f808f` fits the two Serdika freight lanes at the bend. The opposing TM55 is checked at 601 cab positions and the N2 test finds both downstream junctions by distance and verifies their locations.
+- `ea42cce` forecasts TM51's outbound cab after a dwell at a repeated spur. `799a5fb` shares a protected gap with northbound Botev traffic and `97d3190` keeps the protection through the red line for short vehicles. Run `node tools/test-pirotska-departure.js`, `node tools/test-botev-northbound.js` and `node tools/test-tram-loop-turnout.js`.
+- The isolated `97d3190` generator, bridge, inventory (112 entries), pedestrian target and tool compilation checks passed. The full 398-file JS run and three calendar replays started against an archive of that same commit. Check the summary below for their outcome before updating GitHub. `b99aec1` makes the quality contracts timeout match the existing 75-minute release allowance. All checks and individual budgets remain enabled.
+
 ### Exact remaining fault locations (historical baseline)
 
 Source paths in the following tables are relative to `game/js/` unless prefixed with `tools/`. Numeric road references mean `sourceWayId` strings. Match direction, segment, lane and turn intent. Avoid applying a local setback to every segment of a way. Suggested dimensions below are leads from diagnostics and must be validated against all affected bodies and queues.
