@@ -874,7 +874,10 @@ const Drivers = (() => {
     const cross=e.b.incoming.find(a=>a!==e);
     const side=e.one?cross:e,main=e.one?e:cross;
     if(side.one||side.lanes!==2||!main.one||main.lanes<4)return 0;
-    if(e.one&&!byEdge?.get(side)?.length)return 0;
+    // A red queue may already exist when a side vehicle arrives.
+    // Always reserve the space in the permanent line. Treat the turn
+    // as active for the advance signal check only with traffic present.
+    if(e.one&&byEdge&&!byEdge.get(side)?.length)return 0;
     const sine=Math.abs(e.dx*cross.dy-e.dy*cross.dx);
     return sine>.9?StreetGeometry.width(main.road)/(2*sine)+GAP:0;
   }
@@ -883,10 +886,10 @@ const Drivers = (() => {
   function insideTurn(a,b){
     return a?.one&&a.lanes===2&&!a.round&&a.len>=1&&!a.b.signal&&
       a.b.incoming?.length===3&&a.b.out?.length===3&&b?.twin&&!b.one&&
-      b.lanes===1&&b.len>=1&&a.dx*b.dy-a.dy*b.dx>.9;
+      (b.lanes===1||b.lanes===2)&&b.len>=1&&a.dx*b.dy-a.dy*b.dx>.9;
   }
   function facesInsideTurn(e){
-    return !e.one&&e.lanes===1&&e.twin&&e.b.incoming?.length===3&&
+    return !e.one&&(e.lanes===1||e.lanes===2)&&e.twin&&e.b.incoming?.length===3&&
       e.b.incoming.some(a=>insideTurn(a,e.twin));
   }
   // TM40's arc reaches .53 tiles back along this approach. Keep both
@@ -976,8 +979,9 @@ const Drivers = (() => {
     // The UASG cross street carries line 204 across both northbound
     // lanes. Use the complete coach sweep, including the bay transition.
     if(e.sourceWayId==='676835085'&&next?.sourceWayId==='676835087')return body+.30;
-    // The returning trolleybus 9 cuts across the slanted stop line.
-    if(e.sourceWayId==='15362903'&&next?.sourceWayId==='1429173844')return body+.36;
+    // The returning trolleybus 9 crosses both approach lanes before
+    // drivers turn or continue straight across Rakovski.
+    if(e.sourceWayId==='15362903')return body+.36;
     // The opposing van turns past the centre line before it lines up
     // with the short two-way link. A trailer waiting here needs .24.
     if(e.sourceWayId==='1429173844'&&e.direction==='forward')return body+.25;
@@ -1120,16 +1124,27 @@ const Drivers = (() => {
     // across the feeder before reaching the mapped junction.
     if(e.sourceWayId==='615374341'&&e.direction==='forward')return body+.60;
     if(e.sourceWayId==='672179287'&&e.direction==='forward')return body+.55;
-    // A two-lane one-way approach can swing across the opposing queue
-    // when it merges onto a short continuation of a divided boulevard.
-    if(!e.one&&e.lanes===2&&e.len>=1.5&&!e.b.signal&&
+    // A two-lane one-way approach can swing across an adjacent
+    // through queue. Allow for both a short median and a three-lane
+    // boulevard where a turning van cuts across the inside lane.
+    if(!e.one&&(e.lanes===2||e.lanes===3)&&e.len>=1.5&&!e.b.signal&&
        e.b.incoming?.length===3&&e.b.out?.length===2){
       const cross=e.b.incoming.find(a=>a.one&&a.lanes===2&&a.len>=1);
       const exit=e.b.out.find(q=>q!==e.twin);
-      if(cross&&exit?.lanes===2&&exit.len<=.6&&e.dx*exit.dx+e.dy*exit.dy>.95&&
+      if(cross&&exit?.lanes===e.lanes&&(e.lanes===3||exit.len<=.6)&&
+         e.dx*exit.dx+e.dy*exit.dy>.95&&
          e.dx*cross.dy-e.dy*cross.dx<-.9)return body+.32;
     }
     if(facesInsideTurn(e))return body+.46;
+    // At a two-way T the opposing turn into the single-lane branch
+    // sweeps across the inner through lane even for compact cars.
+    // A red queue can form before the turn is announced.
+    if(e.b.signal&&!e.one&&e.lanes===2&&e.len>=1.5&&
+       e.b.incoming?.length===3&&e.b.out?.length===3){
+      const oncoming=e.b.incoming.find(q=>q!==e&&!q.one&&q.lanes===2&&e.dx*q.dx+e.dy*q.dy<-.95);
+      if(oncoming&&e.b.out.some(q=>q.twin&&!q.one&&q.lanes===1&&
+         oncoming.dx*q.dy-oncoming.dy*q.dx<-.9))return body+.32;
+    }
     // At an oblique one-way feeder, the two queues overlap well
     // upstream of the junction. Claim the shared pavement before
     // either nose enters the projected half-width of the boulevard.
@@ -1144,7 +1159,7 @@ const Drivers = (() => {
         }
       }
     }
-    const turnGap=!e.one&&e.lanes===2&&boulevardTurnGap(e,body);
+    const turnGap=(e.one?e.lanes>=4:e.lanes===2)&&boulevardTurnGap(e,body);
     if(turnGap)return body+turnGap;
     // At a one-way T merge the outgoing boulevard carries the same
     // through queue as the opposite arm. Keep the side street clear
@@ -5874,11 +5889,6 @@ const Drivers = (() => {
         const turning=e.sourceWayId==='322427020'&&e.direction==='reverse'&&
           e.b.incoming.some(q=>q.sourceWayId==='670306239'&&byEdge.get(q)?.length);
         const sideGap=e.one&&e.lanes>=4&&boulevardTurnGap(e,body,byEdge);
-        // A northbound vehicle leaves the approach index before its
-        // rear clears the westbound trailer's path. Cover both edges.
-        const branchGap=c.kind==='semi'&&e.sourceWayId==='951268078'&&e.direction==='forward'&&(
-          e.b.incoming.some(arm=>byEdge.get(arm)?.some(q=>q.next?.sourceWayId==='1183712813'&&arm.len-q.s<1.5))||
-          e.b.out.some(out=>out.sourceWayId==='1183712813'&&byEdge.get(out)?.some(q=>q.s<.75))) ? .32 : 0;
         // A red queue can form before the crossing vehicle reaches
         // Gurko's short final link. Retain the outer line even then.
         const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&(
@@ -5896,7 +5906,7 @@ const Drivers = (() => {
         // Stage outside the diagonal if a tram is approaching Botev.
         const botevGap=e.sourceWayId==='904431776'&&c.next?.sourceWayId==='630209975'&&
           R?.networkTrams?.some(tr=>tr.dx>.55&&tr.dy<-.25&&tr.x<e.b.x&&Math.hypot(tr.x-e.b.x,tr.y-e.b.y)<3) ? .64 : 0;
-        const queueGap=botevGap||medianGap||diagonalGap||aksakovQueueGap(e,c.next,byEdge)||branchGap||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
+        const queueGap=botevGap||medianGap||diagonalGap||aksakovQueueGap(e,c.next,byEdge)||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
           c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge));
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
         const toQueue=remain-body-queueGap;
@@ -7584,6 +7594,10 @@ const Drivers = (() => {
         }
       }
     }
+    // The inside turn into Rakovski sweeps both line 9 directions.
+    // Wait outside the turning van's nose and rear corner.
+    for(const e of events)if(e.node.x===55.12&&e.node.y===31.68)
+      e.setback=Math.max(e.setback||0,e.dy<0 ? .25 : .37);
     for(const e of events)if(e.sig?.x===79.12&&e.sig.y===57.81&&e.dx<-.7&&e.dy<-.5)
       e.setback=Math.max(e.setback||0,.40);
     // On the northeast approach the opposing trailer swings across
@@ -7610,7 +7624,7 @@ const Drivers = (() => {
     // A turn out of the feeder also needs room past the waiting
     // coaches. The northeast queue faces the wider outside turn.
     for(const e of events)if(e.node.x===62.75&&e.node.y===56.67)
-      e.setback=Math.max(e.setback||0,e.dx<0 ? .28 : .45);
+      e.setback=Math.max(e.setback||0,e.dx<0 ? .32 : .45);
     for(const e of events)if(e.sig?.x===67.07&&e.sig.y===10.6&&e.dy>.95)
       e.setback=Math.max(e.setback||0,.27);
     // The short two-way fork is inside the returning trolleybus turn.
