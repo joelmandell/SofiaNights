@@ -13,6 +13,10 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -25,6 +29,7 @@ jobs:
           python3 tools/test-build-tram-eta-map.py
           python3 tools/test-build-tram-journey-map.py
           python tools/test-live-bridge.py
+          python tools/test-weather-bridge.py
           node tools/phase2-inventory.js
           python3 tools/test-pedestrian-target.py
           python3 -m py_compile tools/actor_export.py tools/build-pedestrians.py tools/normalize-skinned-glb.py tools/peds/human.py tools/cars/vehicle.py tools/regenerate-wheel-ranges.py
@@ -113,5 +118,33 @@ jobs:
         if: always()
         with:
           name: visual-regression-city
+          path: dist/visual/
+          if-no-files-found: warn
+  visual-interactions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.51.0 pillow==11.1.0
+          for feed in /etc/apt/sources.list.d/microsoft-prod.{list,sources}; do
+            if [[ -f "$feed" ]]; then sudo mv "$feed" "$RUNNER_TEMP/"; fi
+          done
+          python -m playwright install --with-deps chromium
+      - run: |
+          python tools/test-desktop-arrows.py
+          python tools/test-resident-guide-visual.py
+          python tools/test-save-status-visual.py
+          python tools/test-walk-postcard-visual.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-regression-interactions
           path: dist/visual/
           if-no-files-found: warn

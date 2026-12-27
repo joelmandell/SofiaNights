@@ -11,12 +11,13 @@ with sync_playwright() as pw:
     page.set_default_timeout(90000)
     errors, downloads = [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.on('download', downloads.append)
+    page.on('download', lambda download: downloads.append(download))
     page.route('https://**/*', lambda route: route.abort())
     page.goto((root / 'game/index.html').as_uri())
-    page.wait_for_function('!!window.__sn?.game')
+    page.wait_for_function('!!window.__sn?.game && !document.getElementById("loading")')
     page.evaluate("""() => {
-      document.querySelectorAll('.m-close').forEach(b=>b.click());
+      document.querySelectorAll('.modal-back').forEach(e=>e.remove());
+      UI.modals=0; UI.closeSheet(); UI.cancelBuild();
       if(!Sofia3D.running)UI.open3D(true);
       UI.enterFirstPerson();
     }""")
