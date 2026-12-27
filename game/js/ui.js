@@ -418,7 +418,7 @@ const UI = {
       sub: T('trams_sub'),
       body: `<button class="act primary city-open">${T("city_map")} ↗</button>` +
         `<div class="transit-status">${initial.head}</div>` +
-        `<button class="traffic-toggle transit-policy" aria-pressed="${SofiaLive.officialOnly()}">${T(SofiaLive.officialOnly()?'transit_choose_offline':'transit_choose_official')}</button>` + toggle +
+        `<button class="transit-policy" aria-pressed="${SofiaLive.officialOnly()}">${T(SofiaLive.officialOnly()?'transit_choose_offline':'transit_choose_official')}</button>` + toggle +
         `<div class="transit-arrivals">${initial.arrivals}</div>` +
         `<div style="margin-top:8px">${lines}</div>` +
         `<div class="tram-attr">${initial.attrib}</div>`,
@@ -481,7 +481,7 @@ const UI = {
       policy.textContent=T(SofiaLive.officialOnly()?'transit_choose_offline':'transit_choose_official');
       this.transitPanel?.refresh();
     };
-    const button=document.querySelector('#modal-root .modal-back:last-child .traffic-toggle:not(.transit-policy)');
+    const button=document.querySelector('#modal-root .modal-back:last-child .traffic-toggle');
     if(button)button.onclick=()=>{
       this.showTraffic=!this.showTraffic;
       this.refreshTrafficOverlay();
