@@ -20,9 +20,9 @@ function extractMethod(src,name){
 const streets=read('game/js/streets.js'),drivers=read('game/js/drivers.js'),render=read('game/js/render.js'),trams=read('game/js/trams.js');
 const vehicleStart=streets.indexOf('const VehicleGeometry = (() => {'),vehicleEnd=streets.indexOf('})();',vehicleStart)+5;
 assert(vehicleStart>=0&&vehicleEnd>vehicleStart,'missing actual VehicleGeometry');
-const nearby=extractFunction(drivers,'nearbyVehicles'),pedMethod=extractMethod(render,'nearPeds'),tramList=extractFunction(trams,'passengerActivity')+'\n'+extractFunction(trams,'protectPassengers')+'\n'+extractFunction(trams,'turnback')+'\n'+extractFunction(trams,'tramReplacement')+'\n'+extractFunction(trams,'representedTrams')+'\n'+extractFunction(trams,'visibleObservations')+'\n'+extractFunction(trams,'list'),visibleBuses=extractFunction(drivers,'visibleBuses');
+const nearby=extractFunction(drivers,'vehicleCell')+'\n'+extractFunction(drivers,'nearbyVehicles'),pedMethod=extractMethod(render,'nearPeds'),tramList=extractFunction(trams,'passengerActivity')+'\n'+extractFunction(trams,'protectPassengers')+'\n'+extractFunction(trams,'turnback')+'\n'+extractFunction(trams,'tramReplacement')+'\n'+extractFunction(trams,'representedTrams')+'\n'+extractFunction(trams,'visibleObservations')+'\n'+extractFunction(trams,'list'),visibleBuses=extractFunction(drivers,'visibleBuses');
 const context=vm.createContext({Math,Date,GRID:96,WorldScale:{toMetres:n=>n*25},
-  VEHICLE_BUCKET:.75,vehicleBuckets:new Map(),StreetGeometry:{},
+  VEHICLE_BUCKET:Number(drivers.match(/const VEHICLE_BUCKET=([.0-9]+);/)[1]),vehicleBuckets:new Map(),StreetGeometry:{},
   fleet:[],buses:[],tramFleet:[],live:null,routes:[],
   placeBus:b=>({...b,ang:0}),
   pointAt:(p,s)=>({x:p.x,y:p.y,dx:1,dy:0}),
@@ -41,12 +41,14 @@ const callbackBefore=L.clearance,cacheBefore={bucket:-999,all:[]};L.displayCache
 assert.throws(()=>L.withClearancePaused(()=>{assert.equal(L.clearance,null);throw Error('probe');}),/probe/);
 assert.strictEqual(L.clearance,callbackBefore,'clearance callback was not restored after nested query');
 assert.strictEqual(L.displayCache,cacheBefore,'nested query did not restore the prior cache');L.displayCache=null;
+const vehicleCell=vm.runInContext('vehicleCell',context);
 function addVehicle(actor,kind,x,y,ang=0){
-  const item={actor,kind,p:{x,y,ang},r:Math.hypot(VG.size(kind).l,VG.size(kind).w)/2};
-  const key=Math.floor(x/.75)+','+Math.floor(y/.75);const buckets=context.vehicleBuckets;
+  const key=vehicleCell(Math.floor(x/context.VEHICLE_BUCKET),Math.floor(y/context.VEHICLE_BUCKET));
+  const item={actor,kind,p:{x,y,ang},r:Math.hypot(VG.size(kind).l,VG.size(kind).w),bucket:key};
+  const buckets=context.vehicleBuckets;
   if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(item);return item;
 }
-function removeVehicle(item){const key=Math.floor(item.p.x/.75)+','+Math.floor(item.p.y/.75);const a=context.vehicleBuckets.get(key);a.splice(a.indexOf(item),1);}
+function removeVehicle(item){const a=context.vehicleBuckets.get(item.bucket);assert(a.includes(item));a.splice(a.indexOf(item),1);}
 function setPeds(rows){const map=new Map(),cell=1;for(const p of rows){const key=`${Math.floor(p.x/cell)},${Math.floor(p.y/cell)}`;if(!map.has(key))map.set(key,[]);map.get(key).push(p);}context.RendererProbe._pg=map;context.RendererProbe._pgc=cell;}
 const now=Date.now();
 const row=(id,kind,num,x,y,routeId)=>({id,kind,num,routeId:routeId||`${kind==='tram'?'TM':'A'}${num}`,lineKnown:true,x,y,bearing:90,observedAt:now,speed:5,stopped:false,source:'live'});
