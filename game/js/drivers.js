@@ -4421,7 +4421,7 @@ const Drivers = (() => {
   }
   // A revised plan is only intent. It cannot inherit a different
   // crossing's claim, snap the axle onto another curve, or skip a line.
-  function adoptRailDetour(c,next,plan=null){
+  function adoptRailDetour(c,next,plan=null,reason='tram'){
     const e=c.e,blocked=c.next;
     if(!next||next===blocked||c.parking||c.change||c.mapHold||e.round||
        c.junctions?.has(junctionId(e.b))||!legalTurn(e,next,c.kind)||
@@ -4429,7 +4429,7 @@ const Drivers = (() => {
     if((e.b.junction||next===e.twin)&&e.len-c.s<entryStopLine(e,next,VehicleGeometry.size(c.kind).l)-1e-6)return false;
     c.next=next;c.routeEdges=plan;
     c.turn=Math.sign(e.dx*next.dy-e.dy*next.dx);
-    recordRecovery(c,'tram','rerouted',blocked);
+    recordRecovery(c,reason,'rerouted',blocked);
     recoveryStats.rerouted++;
     return true;
   }
@@ -5442,7 +5442,12 @@ const Drivers = (() => {
     // for recovery. A stopped car can be waiting legally at a light.
     const stopped=fleet.filter(c=>!c.parking&&!c.retiring&&measuredSpeed(c)<.02);
     const longWaits=stopped.filter(c=>c.stuck>=2*SIGNAL_CYCLE);
-    const carWaits={stopped:stopped.length,long:longWaits.length,threshold:2*SIGNAL_CYCLE,
+    const longByReason={};
+    for(const c of longWaits){
+      const reason=c.waitReason||'stalled';
+      longByReason[reason]=(longByReason[reason]||0)+1;
+    }
+    const carWaits={stopped:stopped.length,long:longWaits.length,longByReason,threshold:2*SIGNAL_CYCLE,
       longest:stopped.reduce((max,c)=>Math.max(max,c.stuck||0),0)};
     const busWaits={};
     for(const b of visible)if(b.waitReason)busWaits[b.waitReason]=(busWaits[b.waitReason]||0)+1;
@@ -5775,6 +5780,31 @@ const Drivers = (() => {
       return x*dx+y*dy>0&&Math.abs(y*dx-x*dy)<.4;
     });
   }
+  // Two missed cycles trigger route review, never admission. Retain
+  // the trip and its destination. A failed search can retry once per
+  // cycle. Commit at most one replacement on this approach so two
+  // obstructed exits cannot cause alternating turn signals.
+  function reviewJunctionWait(c,byEdge){
+    const e=c.e,blocked=c.next;
+    if(!blocked||!e.b.junction||!c.goal||c.parking||c.change||c.mapHold||
+       e.closed||e.round||blocked.round||c.junctions?.size||c.reviewedExit||
+       clock<(c.nextDetourAt||0))return;
+    c.nextDetourAt=clock+SIGNAL_CYCLE;
+    if(e.b.out.some(q=>q!==blocked&&q!==e.twin&&!q.closed&&!q.round&&legalTurn(e,q,c.kind))){
+      const route=planCarRoute(c,blocked),next=route[0];
+      if(next&&!next.round&&!route.includes(e)&&paintedTurnFits(e,next,c.kind)){
+        const lane=laneOffset(next,c.lane,c.kind);
+        const occupied=(byEdge.get(next)||[]).some(q=>sharesStrip(c.kind,lane.idx,lane.off,q)&&
+          q.s<gapFor(c.kind,q.kind)+.12);
+        if(!occupied&&adoptRailDetour(c,next,route,c.waitReason)){
+          c.reviewedExit=true;
+          return;
+        }
+      }
+    }
+    recordRecovery(c,c.waitReason,'waiting',blocked);
+  }
+
   function tryDetour(c,byEdge){
     if(!c.next||c.e.round||c.parking||c.change||c.mapHold||c.e.closed||c.e.len-c.s<.42||c.junctions?.size||
        clock<(c.nextDetourAt||0))return false;
@@ -6633,7 +6663,7 @@ const Drivers = (() => {
           if(!c.e.round)c.roundExit=null;
           c.s=Math.max(0,Math.min(c.s-e.len,c.e.len));
           const lane=laneOffset(c.e,c.lane,c.kind);c.off=lane.off;c.lane=lane.idx;
-          c.chosen=false;c.next=null;c.turn=0;
+          c.chosen=false;c.next=null;c.turn=0;c.reviewedExit=false;
           // Count the remainder on the receiving edge with its new offset.
           if(advance>0)rollCar(c,pose,place(c));
           if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);
@@ -6668,6 +6698,8 @@ const Drivers = (() => {
           // Allow a full opposing phase and clearance before the
           // stationary fallback. An assigned trip keeps its own deadline.
           if(!held.managed&&held.seconds>=2*SIGNAL_CYCLE&&!itineraries.has(c))retireCar(c,'tramBlocked',pose,c.e);
+        }else if(c.stuck>=2*SIGNAL_CYCLE&&(c.waitReason==='junction'||c.waitReason==='tram')){
+          reviewJunctionWait(c,byEdge);
         }else if(c.stuck>35&&!c.waitReason){
           // An unexplained stop on an intact lane cannot create a
           // vacancy. Keep the same identity and retry legal exits.
