@@ -1,0 +1,1505 @@
+{
+  "frames": [
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0.4285714285714286,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.64,
+        22.73,
+        false,
+        false
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0.7142857142857144,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.64,
+        22.73,
+        false,
+        false
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 1,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.64463481805404,
+        22.727678677209393,
+        true,
+        false
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 1,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.664149478819034,
+        22.717904868128528,
+        true,
+        false
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 1,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.693900718415808,
+        22.703004125592454,
+        true,
+        false
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 1,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.729269911589258,
+        22.685289662318684,
+        true,
+        false
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 1,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.76772230305662,
+        22.666030996363347,
+        true,
+        false
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 1,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.80786678962407,
+        22.645924854007873,
+        true,
+        false
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 1,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0.8571428571428571,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0.5714285714285713,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0.2857142857142855,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.635540937417005,
+      "y": 22.467668559089553,
+      "ang": 0.24721057582539113,
+      "wheels": 0.0009999999999994458,
+      "brake": true,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": "dwell",
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.653907495802448,
+      "y": 22.431672720041558,
+      "ang": 0.24721057582539113,
+      "wheels": 0.009999999999999787,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.681587365608326,
+      "y": 22.407813461255596,
+      "ang": 0.24721057582539113,
+      "wheels": 0.031000000000000583,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.719166590348623,
+      "y": 22.39376864791897,
+      "ang": 0.24721057582539113,
+      "wheels": 0.06400000000000183,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.767077959321334,
+      "y": 22.387823398676563,
+      "ang": 0.24721057582539113,
+      "wheels": 0.10900000000000176,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.816162380000005,
+      "y": 22.389489952813697,
+      "ang": 0.24721057582541134,
+      "wheels": 0.15700000000000003,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.862703120763388,
+      "y": 22.4012355668545,
+      "ang": 0.24721057582541134,
+      "wheels": 0.2049999999999983,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.90924386152677,
+      "y": 22.4129811808953,
+      "ang": 0.24721057582541134,
+      "wheels": 0.25299999999999656,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 8.955784602290153,
+      "y": 22.424726794936106,
+      "ang": 0.24721057582539113,
+      "wheels": 0.3009999999999948,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.002325343053537,
+      "y": 22.436472408976904,
+      "ang": 0.24721057582539113,
+      "wheels": 0.3489999999999931,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.048866083816918,
+      "y": 22.44821802301771,
+      "ang": 0.24721057582539113,
+      "wheels": 0.39699999999999136,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.095406824580301,
+      "y": 22.45996363705851,
+      "ang": 0.24721057582538822,
+      "wheels": 0.4449999999999896,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.141947565343683,
+      "y": 22.471709251099313,
+      "ang": 0.24721057582538822,
+      "wheels": 0.4929999999999879,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.188488306107066,
+      "y": 22.483454865140114,
+      "ang": 0.24721057582538822,
+      "wheels": 0.5409999999999862,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.235029046870448,
+      "y": 22.495200479180916,
+      "ang": 0.24721057582538822,
+      "wheels": 0.5889999999999844,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.281569787633828,
+      "y": 22.506946093221714,
+      "ang": 0.24721057582541422,
+      "wheels": 0.6369999999999827,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.32811052839721,
+      "y": 22.518691707262516,
+      "ang": 0.24721057582541422,
+      "wheels": 0.684999999999981,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.37465126916059,
+      "y": 22.530437321303317,
+      "ang": 0.24721057582541422,
+      "wheels": 0.7329999999999792,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.421192009923972,
+      "y": 22.542182935344123,
+      "ang": 0.24721057582541422,
+      "wheels": 0.7809999999999775,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.467732750687356,
+      "y": 22.553928549384924,
+      "ang": 0.24721057582541422,
+      "wheels": 0.8289999999999758,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.514273491450737,
+      "y": 22.565674163425726,
+      "ang": 0.24721057582541422,
+      "wheels": 0.876999999999974,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.560814232214122,
+      "y": 22.57741977746653,
+      "ang": 0.24721057582538822,
+      "wheels": 0.9249999999999723,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.607354972977506,
+      "y": 22.589165391507333,
+      "ang": 0.24721057582538822,
+      "wheels": 0.9729999999999706,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.653895713740887,
+      "y": 22.600911005548134,
+      "ang": 0.24721057582538822,
+      "wheels": 1.0209999999999688,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.70043645450427,
+      "y": 22.612656619588936,
+      "ang": 0.24721057582538822,
+      "wheels": 1.068999999999967,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.746977195267652,
+      "y": 22.624402233629738,
+      "ang": 0.24721057582538822,
+      "wheels": 1.1169999999999654,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.793517936031035,
+      "y": 22.636147847670536,
+      "ang": 0.24721057582538822,
+      "wheels": 1.1649999999999636,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.840058676794413,
+      "y": 22.647893461711337,
+      "ang": 0.24721057582541714,
+      "wheels": 1.2129999999999619,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.886599417557797,
+      "y": 22.65963907575214,
+      "ang": 0.24721057582541714,
+      "wheels": 1.2609999999999602,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.933140158321178,
+      "y": 22.67138468979294,
+      "ang": 0.24721057582541714,
+      "wheels": 1.3089999999999584,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 9.979680899084563,
+      "y": 22.683130303833746,
+      "ang": 0.24721057582538822,
+      "wheels": 1.3569999999999567,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 10.026221639847945,
+      "y": 22.694875917874548,
+      "ang": 0.24721057582538822,
+      "wheels": 1.404999999999955,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 10.072762380611328,
+      "y": 22.70662153191535,
+      "ang": 0.24721057582538822,
+      "wheels": 1.4529999999999532,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 10.119303121374708,
+      "y": 22.718367145956147,
+      "ang": 0.24721057582541134,
+      "wheels": 1.5009999999999515,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 10.165843862138091,
+      "y": 22.73011275999695,
+      "ang": 0.24721057582541134,
+      "wheels": 1.5489999999999498,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 10.212384602901473,
+      "y": 22.74185837403775,
+      "ang": 0.24721057582541134,
+      "wheels": 1.596999999999948,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 10.258925343664856,
+      "y": 22.753603988078556,
+      "ang": 0.24721057582538822,
+      "wheels": 1.6449999999999463,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    },
+    {
+      "id": "sim:bus:N1:shape:ncw89d:0:1",
+      "kind": "bus",
+      "x": 10.30546608442824,
+      "y": 22.765349602119358,
+      "ang": 0.24721057582538822,
+      "wheels": 1.6929999999999445,
+      "brake": false,
+      "turn": 0,
+      "blink": 0,
+      "doors": 0,
+      "source": null,
+      "wait": null,
+      "crossing": null,
+      "round": null,
+      "road": null,
+      "night": 1,
+      "weather": "clear",
+      "rider": [
+        8.848939917671824,
+        22.625353606742692,
+        false,
+        true
+      ],
+      "imports": {
+        "bus": 1,
+        "tram": 1
+      },
+      "rain": 0
+    }
+  ],
+  "errors": []
+}

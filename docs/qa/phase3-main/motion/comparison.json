@@ -1,0 +1,8 @@
+{
+  "sameTransitPixelCount": 72,
+  "changedCarPixelCount": 24,
+  "sameCarPoses": 24,
+  "contacts": 72,
+  "trolleyRuns": 36,
+  "wirePairs": 5704
+}
