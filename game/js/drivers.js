@@ -1174,8 +1174,10 @@ const Drivers = (() => {
     // Both northbound feeder lanes meet TM22 before the turnback.
     // The usual stop line leaves the nose on the westbound track.
     if(e.sourceWayId==='672925846'&&next?.sourceWayId==='288281160')return body+.28;
-    // The opposing turn cuts diagonally across the single approach lane.
-    if(e.sourceWayId==='670306239'&&next?.sourceWayId==='444904616')return body+.65;
+    // A turn from the outer boulevard lane sweeps .62 tiles down
+    // 15 November. Both destinations share this single approach lane.
+    if(e.sourceWayId==='670306239'&&
+       (next?.sourceWayId==='444904616'||next?.sourceWayId==='322427020'))return body+.65;
     // Trolleybus 9 crosses the two outer lanes while joining the tunnel.
     if(e.sourceWayId==='157725744'&&next?.sourceWayId==='22729886')return body+.38;
     // Keep the waiting nose outside the sweep from the crossing arm.
@@ -1191,8 +1193,7 @@ const Drivers = (() => {
     if(e.sourceWayId==='157740286'&&next?.sourceWayId==='934550597'||
        e.sourceWayId==='404864480'&&next?.sourceWayId==='672141057'||
        e.sourceWayId==='953080942'&&next?.sourceWayId==='661793090'||
-       e.sourceWayId==='444904616'&&next?.sourceWayId==='670306239'||
-       e.sourceWayId==='670306239'&&next?.sourceWayId==='322427020')return body+.32;
+       e.sourceWayId==='444904616'&&next?.sourceWayId==='670306239')return body+.32;
     // Keep the Ivan Vazov queue clear of the trailer sweep across the short link.
     if(e.sourceWayId==='503016691'&&next?.sourceWayId==='953079241')return body+.30;
     // The diagonally crossing line 9 cab reaches both through lanes.
