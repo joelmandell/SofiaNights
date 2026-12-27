@@ -3712,6 +3712,17 @@ const Drivers = (() => {
         // exit. Complete the turn on the incoming lane.
         curve=fitShortTurn(a,b,ao,bo,kind,.25,.45,.44)||
           fitShortTurn(a,b,ao,bo,kind,.7,.1);
+      }else if(a.sourceWayId==='69975256'&&b.sourceWayId==='454967846'&&kind!=='semi'){
+        // At Gurko the diagonal van nose used to swing into the
+        // inside red queue. Straighten on the receiving lane before
+        // reaching the opposing stop line. Keep the trailer restriction.
+        const tangent=kind==='van'?1.1:1;
+        curve=fitShortTurn(a,b,ao,bo,kind,tangent,tangent,.54);
+      }else if(kind==='semi'&&(a.sourceWayId==='69975256'&&b.sourceWayId==='672185579'||
+                a.sourceWayId==='1315643035'&&b.sourceWayId==='454967846')){
+        // The trailer takes the two wider turns at this signal. The
+        // short symmetric tangents keep its tail outside both queues.
+        curve=fitShortTurn(a,b,ao,bo,kind,.6,.6,.35);
       }else if(a.sourceWayId==='950163404'&&b.sourceWayId==='280998224'&&kind!=='semi'){
         // Keep the outside of route 2 clear. The long exit tangent
         // carries the rear corner past the cab before merging.
@@ -7400,10 +7411,10 @@ const Drivers = (() => {
         events.push({...light,doubleTrack,setback:dondukov||krakra ? .98 : setback,dondukov,krakra,node:light.sig});
       }
     }
-    // At Gurko the diagonal through lane crosses the nose of a stopped
-    // northeast trolleybus before reaching the signal node.
-    for(const e of events)if(e.node.x===43.91&&e.node.y===49.62&&e.dx>0&&e.dy<0)
-      e.setback=Math.max(e.setback||0,.23);
+    // The Gurko turns sweep both diagonal trolleybus approaches.
+    // The tighter left turn needs more space on the northeast arm.
+    for(const e of events)if(e.node.x===43.91&&e.node.y===49.62)
+      e.setback=Math.max(e.setback||0,e.dx>0 ? .43 : .35);
     // A northeast queue must leave room for the returning line 7 cab.
     for(const e of events)if(path.num==='8'&&e.node.x===50.16&&e.node.y===70.78&&e.dx>.7&&e.dy<-.6)
       e.setback=Math.max(e.setback||0,.25);
