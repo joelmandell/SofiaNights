@@ -9160,7 +9160,11 @@ const Drivers = (() => {
     // Check both tracks from the first line. There is no waiting
     // space for a turning car on the short Budapest Street median.
     const budapest=e.sourceWayId==='1189693525'&&link?.sourceWayId==='546580469';
-    const approach=budapest ? .34 : eastVeslets ? .18 : platform ? .32 : veslets ? .92 : august ? .045 :
+    // The TM32 rear cab swings across the northbound Botev lane
+    // before the merge. Stage on the preceding segment and include
+    // platform restarts in the predicted sweep.
+    const botevMerge=e.sourceWayId==='442347182'&&link?.sourceWayId==='630209977';
+    const approach=botevMerge ? .12 : budapest ? .34 : eastVeslets ? .18 : platform ? .32 : veslets ? .92 : august ? .045 :
       link?.sourceWayId==='1209042746' ? .65 : northbound ? .58 : 0;
     if(!(dondukov||botev||bend||approach)||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
@@ -9170,7 +9174,7 @@ const Drivers = (() => {
     // Once aligned northbound, the tram follows the queue. Only
     // reserve the turn itself to avoid holding through repeated greens.
     const span=budapest||eastVeslets||platform ? link.len+.5 : Math.min(link.len,northbound ? .62 : 1.28);
-    const seconds=(gap+2*body+span+approach)/Math.max(.1,c.v)+(bend?SIGNAL_CYCLE:.6);
+    const seconds=(gap+2*body+span+approach)/Math.max(.1,c.v)+(bend||botevMerge?SIGNAL_CYCLE:.6);
     const offset=laneOffset(link,c.lane,c.kind).off;
     const center=(span-approach)/2;
     const strip={x:link.a.x+link.dx*center-link.dy*offset,y:link.a.y+link.dy*center+link.dx*offset,
@@ -9179,7 +9183,7 @@ const Drivers = (() => {
     // lane before its heading meets the crossing-angle threshold.
     if(budapest||platform||eastVeslets)strip.halfWidth+=.12;
     return tramSweepsStrip(R,strip,seconds,null,bend&&e.sharedTrack?c.id:null,
-      !!(budapest||platform||eastVeslets||bend))?Math.max(0,gap):room;
+      !!(budapest||platform||eastVeslets||bend||botevMerge))?Math.max(0,gap):room;
   }
   function tramSweepsStrip(R,strip,seconds,direction=null,leaderId=null,departures=false,skipHeld=false){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
