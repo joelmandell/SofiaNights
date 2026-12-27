@@ -118,15 +118,56 @@ function connected(prev, next, kind, budget) {
   }
   return false;
 }
-const gaps=[],relationGaps=[];
+const gaps=[],relationGaps=[],gradeGaps=[],gradeRuns=[];
 function advance(state,options,step,route,samples,x,y,failures){
-  const viable=state.previous?.length?options.filter(q=>state.previous.some(p=>
-    connected(p,q,route.kind,(step+state.step)/2+p.distance+q.distance+1e-6))):options;
+  const viable=state.previous?.length?options.filter(q=>{
+    const prev=state.previous.find(p=>
+      connected(p,q,route.kind,(step+state.step)/2+p.distance+q.distance+1e-6));
+    if(state.trace)q.prev=prev;
+    return !!prev;
+  }):options;
   if(!viable.length)failures.push({run:route.id,kind:route.kind,sample:samples,x,y,
     from:state.previous?.map(p=>p.edge.id)||[],to:options.map(p=>p.edge.id)});
   // Restart after a gap to expose independent failures downstream.
   state.previous=viable.length?viable:options;
   state.step=step;
+}
+// A lane taper can be closer in plan to another carriageway. Start with
+// the same directed relation candidates and additionally require the
+// simulated centre, heading and level to fit that road. We still report
+// the raw planar walk and every gap separately. Full-body clearance is
+// tested at the Skobelev entrance in test-skobelev-portal.js.
+function gradeOptions(route,i,t,candidates){
+  const s=route.cum[i-1]+t*(route.cum[i]-route.cum[i-1]);
+  const p=Drivers.placeBus({r:route,kind:route.kind,s,dir:1,bay:0});
+  const matches=[];
+  for(const q of candidates){
+    const e=q.edge,x=p.x-e.a.x,y=p.y-e.a.y;
+    const along=Math.max(0,Math.min(e.len,x*e.dx+y*e.dy));
+    const offset=Math.hypot(x-along*e.dx,y-along*e.dy);
+    if(StreetGeometry.underground(e.road)===!!p.underground&&
+       e.dx*p.ux+e.dy*p.uy>.35&&offset<StreetGeometry.width(e.road)/2)
+      matches.push({...q,offset});
+  }
+  return matches.sort((a,b)=>a.distance-b.distance);
+}
+// Report one complete directed walk on the shifted runs. Choosing the
+// nearest candidate at each sample could splice unrelated approaches.
+function gradeTrace(grade,samples){
+  const spans=[];
+  let sample=samples;
+  for(let q=grade.previous?.[0];q;q=q.prev){
+    let span=spans.at(-1);
+    if(!span||span.edge!==q.edge.id){
+      span={edge:q.edge.id,underground:StreetGeometry.underground(q.edge.road),
+        last:sample-1,maxRelationOffsetTiles:0,maxCentreOffsetTiles:0};
+      spans.push(span);
+    }
+    span.first=--sample;
+    span.maxRelationOffsetTiles=Math.max(span.maxRelationOffsetTiles,q.distance);
+    span.maxCentreOffsetTiles=Math.max(span.maxCentreOffsetTiles,q.offset);
+  }
+  return sample===0?spans.reverse():[];
 }
 function nearestRoad(x, y, dx, dy, kind, options) {
   const candidates = buckets.get(Math.floor(x) + ',' + Math.floor(y)) || [];
@@ -158,7 +199,7 @@ const wrongWayExamples = [];
 let samplesWithoutDirectionalMatch = 0;
 const missingDirectionalExamples = [];
 for (const route of routes) {
-  const lane={},relation={};
+  const lane={},relation={},grade={trace:!!route.relationPoints};
   let samples = 0, within = 0, routeMaxOffset = 0, routeOffsetSum = 0;
   const routeComponents = new Map();
   for (let i = 1; i < route.pts.length; i++) {
@@ -172,12 +213,16 @@ for (const route of routes) {
       const options=[],step=length/count;
       const match = nearestRoad(x,y,dx,dy,route.kind,options);
       advance(lane,options,step,route,samples,x,y,gaps);
+      let candidates=options,relationStep=step;
       if(route.relationPoints){
         const [ax,ay]=route.relationPoints[i-1],[bx,by]=route.relationPoints[i];
-        const d=Math.hypot(bx-ax,by-ay),rx=ax+t*(bx-ax),ry=ay+t*(by-ay),candidates=[];
+        const d=Math.hypot(bx-ax,by-ay),rx=ax+t*(bx-ax),ry=ay+t*(by-ay);
+        candidates=[];
+        relationStep=d/count;
         nearestRoad(rx,ry,(bx-ax)/d,(by-ay)/d,route.kind,candidates);
-        advance(relation,candidates,d/count,route,samples,rx,ry,relationGaps);
+        advance(relation,candidates,relationStep,route,samples,rx,ry,relationGaps);
       }else advance(relation,options,step,route,samples,x,y,relationGaps);
+      advance(grade,gradeOptions(route,i,t,candidates),relationStep,route,samples,x,y,gradeGaps);
       samples++;
       if (!match) continue;
       const root = find(match.edge.a.id);
@@ -206,6 +251,8 @@ for (const route of routes) {
       }
     }
   }
+  if(grade.trace)gradeRuns.push({run:route.id,relation:route.sourceRelationId,
+    samples,spans:gradeTrace(grade,samples)});
   routeSamples += samples;
   withinRoadTolerance += within;
   offsetSum += routeOffsetSum;
@@ -451,6 +498,8 @@ return {
   },
   busRoutes: {
     sourceReview:sourceReview(),
+    gradeContinuity:{runs:routes.length,samples:routeSamples,shiftedRuns:gradeRuns,
+      runsWithGaps:new Set(gradeGaps.map(g=>g.run)).size,gaps:gradeGaps},
     relationContinuity:{runsWithGaps:new Set(relationGaps.map(g=>g.run)).size,gaps:relationGaps},
     continuity:{runsWithGaps:new Set(gaps.map(g=>g.run)).size,gaps},
     runs: routes.length,

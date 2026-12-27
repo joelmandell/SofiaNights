@@ -65,6 +65,38 @@ for(const row of review.gradeMismatches){
   assert.equal(row.portalNode,5266329262);
 }
 console.log('Ordered OSM fragments verified',review.verified.length,'surface/tunnel mismatches',review.gradeMismatches.length);
+// The directed graph walk must also admit every simulated through pose
+// at the correct level, including the lateral shift beside the tram.
+const grade=busRoutes.gradeContinuity;
+assert.equal(grade.runs,busRoutes.runs);
+assert.equal(grade.samples,busRoutes.samples);
+assert.deepEqual(grade.gaps,[]);
+assert.deepEqual(grade.shiftedRuns.map(q=>q.relation).sort(),
+  [13973778,13974505,14156822,14597380,15066858,16364046]);
+for(const {run,spans,samples} of grade.shiftedRuns){
+  let next=0;
+  for(const span of spans){
+    assert.equal(span.first,next,run+' missing sample');
+    assert(span.last>=span.first&&span.maxRelationOffsetTiles<.22);
+    next=span.last+1;
+  }
+  assert.equal(next,samples);
+  const approach=spans.findIndex(s=>s.edge==='osm:544840020:segment:0:forward');
+  assert(approach>=0);
+  const portal=spans.slice(approach,approach+6);
+  assert.deepEqual(portal.map(q=>q.edge),[
+    'osm:544840020:segment:0:forward','osm:544840019:segment:0:forward',
+    'osm:544840016:segment:0:forward','osm:946378367:segment:0:forward',
+    'osm:946378367:segment:1:forward','osm:946378367:segment:2:forward'
+  ],run);
+  assert.deepEqual(portal.map(q=>q.underground),[false,false,true,true,true,true]);
+  assert(portal.every(q=>q.maxCentreOffsetTiles<.47));
+  for(const gap of busRoutes.continuity.gaps.filter(q=>q.run===run)){
+    const tunnel=portal[2];
+    assert(gap.sample>=tunnel.first&&gap.sample<=tunnel.last,run+' unexplained planar gap');
+  }
+}
+console.log('Directed walks with matching bus centre, heading and level',grade.runs,grade.samples);
 assert.equal(repeatableIds.controllers,networkSources.controllers.length);
 assert(paintedAccess.paintedSources.length>0);
 for(const r of paintedAccess.paintedSources){
