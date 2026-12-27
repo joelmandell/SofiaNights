@@ -33,19 +33,21 @@ def load_map(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def handler_factory(instrumented):
+def handler_factory(instrumented, instrumented_live=None):
     class Handler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *_):
             pass
 
         def do_GET(self):
-            if urlsplit(self.path).path == "/js/trams.js":
+            path = urlsplit(self.path).path
+            payload = instrumented if path == "/js/trams.js" else instrumented_live if path == "/js/live.js" else None
+            if payload is not None:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/javascript; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(instrumented)))
+                self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
-                self.wfile.write(instrumented)
+                self.wfile.write(payload)
                 return
             super().do_GET()
 
@@ -61,7 +63,17 @@ async def capture(mapping, duration, interval, chromium_executable=None):
         ["node", str(helper), "--instrument", str(source)],
         check=True, stdout=subprocess.PIPE, timeout=30
     ).stdout
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_factory(instrumented))
+    journey = mapping.get("schemaVersion") == 2
+    instrumented_live = None
+    live_sha = None
+    if journey:
+        live_source = ROOT / "game" / "js" / "live.js"
+        live_sha = hashlib.sha256(live_source.read_bytes()).hexdigest()
+        instrumented_live = subprocess.run(
+            ["node", str(ROOT / "tools" / "capture-tram-journey.js"), "--instrument-live", str(live_source)],
+            check=True, stdout=subprocess.PIPE, timeout=30
+        ).stdout
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_factory(instrumented, instrumented_live))
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     base = f"http://127.0.0.1:{httpd.server_port}"
@@ -83,6 +95,10 @@ async def capture(mapping, duration, interval, chromium_executable=None):
                     is_mobile=True, has_touch=True, service_workers="block"
                 )
                 await context.add_init_script(path=str(helper))
+                if journey:
+                    await context.add_init_script(path=str(ROOT / "tools" / "capture-tram-journey.js"))
+                elif mapping.get("schemaVersion") != 1:
+                    raise ValueError("Unsupported QA mapping schema")
 
                 async def restricted(route):
                     url = route.request.url
@@ -108,11 +124,11 @@ async def capture(mapping, duration, interval, chromium_executable=None):
                 # artificial Date.now is installed in this collection path.
                 await page.evaluate("""() => {if(!SofiaLive.timer)SofiaLive.start();}""")
                 # Validate the selected marker/map before starting the capture.
-                await page.evaluate("""m => {SofiaArrivalCapture.prepare(m,geoToTile);}""", mapping)
+                await page.evaluate("""m => {(m.schemaVersion===2?SofiaJourneyCapture:SofiaArrivalCapture).prepare(m,geoToTile);}""", mapping)
                 deadline = time.monotonic() + duration
                 next_poll = time.monotonic()
                 while time.monotonic() < deadline:
-                    result = await page.evaluate("""m => SofiaArrivalCapture.capture(m,geoToTile,Trams.nextAt)""", mapping)
+                    result = await page.evaluate("""m => m.schemaVersion===2?SofiaJourneyCapture.capture(m,geoToTile,Trams.nextAt,()=>Date.now(),[...SofiaLive.tracks.values()].map(t=>t.row)):SofiaArrivalCapture.capture(m,geoToTile,Trams.nextAt)""", mapping)
                     frames += 1
                     records.extend(result["predictions"])
                     omissions.update(result["omitted"])
@@ -131,10 +147,10 @@ async def capture(mapping, duration, interval, chromium_executable=None):
     # This file deliberately does not declare independent ground truth.
     # Combine with separately authorized manual/operator observations only
     # after checking actual collection provenance.
-    return {"schemaVersion": 1, "predictionSource": "sofia-game-live-eta",
+    return {"schemaVersion": mapping["schemaVersion"], "predictionSource": "sofia-game-live-eta",
             "captureProvenance": "actual game QA browser; no independent observations",
             "startedAtMs": started_ms, "finishedAtMs": int(time.time() * 1000),
-            "sourceTramsSha256": base_sha,
+            "sourceTramsSha256": base_sha, "sourceLiveSha256": live_sha,
             "staticSourceSha256": mapping["staticSource"]["sha256"],
             "frames": frames, "pageErrors": errors, "omitted": dict(omissions),
             "predictions": records}

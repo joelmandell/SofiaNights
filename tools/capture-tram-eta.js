@@ -26,7 +26,7 @@
     const match='matches.push({along,stops,d:car.d,dot:car.dot,nextStop,path,dir});';
     replaceOnce(match,'matches.push({along,stops,d:car.d,dot:car.dot,nextStop,path,dir,qaHere:here});');
     const end='if(matches.some(m=>m.nextStop!==first.nextStop))first.nextStop=null;\n    return first;';
-    replaceOnce(end,'if(matches.some(m=>m.nextStop!==first.nextStop))first.nextStop=null;\n    first.qaTargets=matches.map(m=>({here:m.qaHere,dir:m.dir,serviceStart:m.path.serviceStart??m.path.startS??0,serviceEnd:m.path.endS??m.path.len}));\n    return first;');
+    replaceOnce(end,'if(matches.some(m=>m.nextStop!==first.nextStop))first.nextStop=null;\n    first.qaTargets=matches.map(m=>({here:m.qaHere,dir:m.dir,serviceStart:m.path.serviceStart??m.path.startS??0,serviceEnd:m.path.endS??m.path.len,pathStops:m.path.stops.map(q=>({n:q.n,x:q.x,y:q.y,s:q.s}))}));\n    return first;');
     const push="eta.push({num:tr.num,upperSeconds,nextStop:tr.source==='live'&&Number.isFinite(seconds)?approach.nextStop:null,seconds,live:tr.source==='live',";
     replaceOnce(push,"if(typeof globalThis.__sofiaArrivalQa==='function')globalThis.__sofiaArrivalQa(tr,approach,best.stop,seconds);\n        "+push);
     return source;

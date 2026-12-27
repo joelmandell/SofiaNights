@@ -2,7 +2,7 @@ name: SofiaNights quality checks
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'android/app/src/main/java/**', 'tools/test-*.js', 'tools/run-js-contracts.sh', 'tools/traffic-fixture-harness.js', 'tools/test-*.py', 'tools/capture-tram-eta.js', 'tools/build-tram-eta-map.py', 'tools/collect-tram-eta.py', 'tools/make-tram-routes.py', 'tools/phase1-fixtures.js', 'tools/phase2-inventory.js', 'tools/actor_export.py', 'tools/build-pedestrians.py', 'tools/normalize-skinned-glb.py', 'tools/peds/**', 'tools/install-actor-assets.js', 'tools/build-vehicles.py', 'tools/cars/**', 'tools/regenerate-wheel-ranges.py', 'tools/render-actor-gallery.py', 'tools/build-actor-gallery-sheets.py', '.github/workflows/quality.yml']
+    paths: ['game/**', 'android/app/src/main/java/**', 'tools/test-*.js', 'tools/run-js-contracts.sh', 'tools/traffic-fixture-harness.js', 'tools/test-*.py', 'tools/capture-tram-eta.js', 'tools/capture-tram-journey.js', 'tools/audit-observed-arrivals.js', 'tools/build-tram-journey-map.py', 'tools/build-tram-eta-map.py', 'tools/collect-tram-eta.py', 'tools/make-tram-routes.py', 'tools/phase1-fixtures.js', 'tools/phase2-inventory.js', 'tools/actor_export.py', 'tools/build-pedestrians.py', 'tools/normalize-skinned-glb.py', 'tools/peds/**', 'tools/install-actor-assets.js', 'tools/build-vehicles.py', 'tools/cars/**', 'tools/regenerate-wheel-ranges.py', 'tools/render-actor-gallery.py', 'tools/build-actor-gallery-sheets.py', '.github/workflows/quality.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -22,6 +22,7 @@ jobs:
           python3 tools/test-tram-generator.py
           python3 tools/test-road-generator.py
           python3 tools/test-build-tram-eta-map.py
+          python3 tools/test-build-tram-journey-map.py
           python tools/test-live-bridge.py
           node tools/phase2-inventory.js
           python3 tools/test-pedestrian-target.py
@@ -93,6 +94,7 @@ jobs:
           python tools/test-transit-chip-layout.py
           python tools/test-transit-chip-visual.py
           python tools/test-collect-tram-eta.py
+          python tools/test-collect-tram-journey.py
           python tools/test-bus-stop-source-visual.py
           python tools/test-lightning-uniform.py
           node tools/test-ped-simulation-rng.js
