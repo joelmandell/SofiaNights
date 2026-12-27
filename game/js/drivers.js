@@ -3444,13 +3444,30 @@ const Drivers = (() => {
     return {idx,off};
   }
   function angleMix(a,b,t){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}
-  function parkingPose(e,laneOffset,bay,s){
+  // The delivery bay can begin or end inside the diagonal fork's
+  // taper. Use the same through offset and tangent during the merge.
+  function forkLane(e,s,off){
+    const forward=e.direction==='forward',d=forward?s:e.len-s;
+    const t=Math.max(0,Math.min(1,(1.9-d)/1.1)),delta=.14-off;
+    return {shift:delta*t*t*(3-2*t),slope:(forward?-1:1)*delta*6*t*(1-t)/1.1};
+  }
+  function parkingPose(e,laneOffset,bay,s,kind='sedan'){
     const entering=s<=bay.center;
     const start=entering?bay.entry:bay.center,end=entering?bay.center:bay.exit;
-    const t=Math.max(0,Math.min(1,(s-start)/(end-start)));
-    const blend=t*t*(3-2*t),shift=bay.offset-laneOffset;
-    const offset=laneOffset+(entering?blend:1-blend)*shift;
-    const slope=(entering?1:-1)*shift*6*t*(1-t)/(end-start);
+    // A tangent at the centre of a short bay path swings the nose or
+    // tail over the opposing lane. Steer along the chord between the
+    // two ends of the vehicle. Shorten the sample spacing near the
+    // endpoints so both ends straighten on the through lane and at
+    // the kerb. A lead of t*(1-t) keeps both samples monotone.
+    const half=VehicleGeometry.size(kind).l,span=end-start;
+    const t=Math.max(0,Math.min(1,(s-start)/span));
+    const lead=t*(1-t)*Math.min(1,4*half/span),front=t+lead,rear=t-lead;
+    const f=front*front*(3-2*front),r=rear*rear*(3-2*rear);
+    const fork=e.sourceWayId==='255117119'?forkLane(e,s,laneOffset):null;
+    const through=laneOffset+(fork?.shift||0),shift=(bay.offset-through)*(entering?1:-1);
+    const blend=(f+r)*.5;
+    const offset=(entering?through:bay.offset)+blend*shift;
+    const slope=(f-r)*shift/(2*half)+(fork?.slope||0)*(entering?1-blend:blend);
     return {x:e.a.x+e.dx*s-e.dy*offset,y:e.a.y+e.dy*s+e.dx*offset,
       ang:Math.atan2(e.dy,e.dx)+Math.atan(slope)};
   }
@@ -3999,7 +4016,7 @@ const Drivers = (() => {
        cached.change===change&&cached.bay===bay&&cached.world===world&&cached.rev===worldRoadRevision&&
        cached.off===c.off&&cached.prevOff===c.prevOff&&cached.lane===c.lane&&cached.kind===c.kind)return cached.p;
     if(change||bay){
-      const p=change?laneChangePose(e,c.s,change):parkingPose(e,c.off,bay,c.s);
+      const p=change?laneChangePose(e,c.s,change):parkingPose(e,c.off,bay,c.s,c.kind);
       if(StreetGeometry.underground(e.road))p.underground=true;
       return cacheCarPose(c,p,change,bay);
     }
@@ -4008,11 +4025,8 @@ const Drivers = (() => {
     // Widen the two lanes only at the diagonal fork. Keep the centre
     // section at its normal through offset alongside the parking bays.
     if(e.sourceWayId==='255117119'){
-      const forward=e.direction==='forward',d=forward?c.s:e.len-c.s;
-      const t=Math.max(0,Math.min(1,(1.9-d)/1.1));
-      const shift=(.14-c.off)*t*t*(3-2*t);
-      ox-=e.dy*shift;oy+=e.dx*shift;
-      ang+=Math.atan((forward?-1:1)*(.14-c.off)*6*t*(1-t)/1.1);
+      const {shift,slope}=forkLane(e,c.s,c.off);
+      ox-=e.dy*shift;oy+=e.dx*shift;ang+=Math.atan(slope);
     }
     const blend=easternFork(c.prev,e)?Math.min(e.len-EAST_FORK_SPAN,turnBlend(e,c.kind)):turnBlend(e,c.kind);
     const smooth=t=>t*t*(3-2*t);
@@ -5580,7 +5594,7 @@ const Drivers = (() => {
     // Check static bus corridors once per bay. A passing coach needs
     // more space than the remaining through strip alongside a van.
     if(bay.busNearby===undefined){
-      const p=parkingPose(e,off,bay,bay.center);
+      const p=parkingPose(e,off,bay,bay.center,'van');
       bay.busNearby=typeof SOFIA_BUS==='undefined'||SOFIA_BUS.some(r=>r.p?.some(([x,y],i)=>{
         if(!i)return false;
         const [u,v]=r.p[i-1];
@@ -5591,7 +5605,7 @@ const Drivers = (() => {
     if(bay.busNearby||bay.offset+body.w>StreetGeometry.width(e.road)/2+1e-6||
        bay.offset-laneOffset(e,0,'semi').off<VehicleGeometry.size('semi').w+body.w+.004)return false;
     for(let i=0;i<=48;i++){
-      const p=parkingPose(e,off,bay,bay.entry+(bay.exit-bay.entry)*i/48);
+      const p=parkingPose(e,off,bay,bay.entry+(bay.exit-bay.entry)*i/48,'van');
       if(!roadClear('van',p.x,p.y,p.ang)||!vehicleParcelClear(g,p,body,true))return false;
     }
     return true;
