@@ -3635,7 +3635,14 @@ const Drivers = (() => {
     const key=[b.uid,ao,bo,kind].join(':');
     if(!cache.has(key)){
       let curve=null;
-      if(a.sourceWayId==='1198097540'&&b.sourceWayId==='671908756'&&kind==='semi'&&ao<.15){
+      // A miter pulls the inside lanes backwards across the coach
+      // queue. Hold the arc within the two signal setbacks.
+      const coachRight=a.sourceWayId==='220886123'&&b.sourceWayId==='769446292'&&ao>.15||
+        a.sourceWayId==='283133452'&&b.sourceWayId==='220886123'&&bo>.15||
+        a.sourceWayId==='672412404'&&b.sourceWayId==='459903185'&&bo>.15;
+      if(coachRight&&kind!=='semi'){
+        curve=fitShortTurn(a,b,ao,bo,kind,.45,.45,.44);
+      }else if(a.sourceWayId==='1198097540'&&b.sourceWayId==='671908756'&&kind==='semi'&&ao<.15){
         // The trailer crosses the kerb midway through the Botev
         // median. Symmetric tangents keep its rear corner off the
         // opposing northbound queue at the second signal.
@@ -7472,7 +7479,7 @@ const Drivers = (() => {
     // Line 9 turns across the outer westbound queue. The inside lanes
     // must also clear the return of 7 as its tail swings out from the south.
     for(const e of events)if(e.sig?.x===32.06&&e.sig.y===67.51&&e.dx<-.95)
-      e.setback=Math.max(e.setback||0,e.d>LANE ? .28 : .38);
+      e.setback=Math.max(e.setback||0,.38);
     // Westbound coaches wait outside the northbound trolleybus sweep
     // at the Opera, including its rear axle on the split approach.
     for(const e of events)if(e.sig?.x===70.04&&e.sig.y===22.48&&e.dx<-.98)

@@ -40,7 +40,9 @@ const cases=[
  [451756746,1128202025],[1002077562,980089237,'reverse'],
  [1223449813,215631370,'reverse'],[1223449815,1223449814],
  // Offset centre lines meet more than .65 tiles behind the node.
- [53562667,53562668],[608968959,81104257]
+ [53562667,53562668],[608968959,81104257],
+ // Westbound merges alongside the diagonal trolleybus queue.
+ [672412404,459903185],[220886123,769446292,'reverse'],[283133452,220886123]
 ];
 const delta=(a,b)=>Math.atan2(Math.sin(b.ang-a.ang),Math.cos(b.ang-a.ang));
 const ahead=(p,q)=>(q.x-p.x)*Math.cos(p.ang)+(q.y-p.y)*Math.sin(p.ang);
@@ -116,7 +118,10 @@ for(const [from,to,kind,direction,lane=0] of [
  [1128202025,22893222,'van','forward',1],[1223449815,1223449814,'van'],
  [1510873265,1510873262,'hatch'],[1510873265,1510873262,'van'],
  [53562667,53562668,'van','forward',2],[608968959,81104257,'hatch'],
- [608968959,81104257,'taxi','forward',1],[608968959,81104257,'sedan','forward',3]
+ [608968959,81104257,'taxi','forward',1],[608968959,81104257,'sedan','forward',3],
+ [672412404,459903185,'van','forward',1],[672412404,459903185,'hatch','forward',2],
+ [220886123,769446292,'taxi','reverse',1],[220886123,769446292,'hatch','reverse',2],
+ [283133452,220886123,'sedan','forward',1],[283133452,220886123,'van','forward',2]
 ]){
  const [e,next]=pair(from,to,direction);
  assert(g.allowed(e,kind)&&g.legalTurn(e,next,kind),from+' illegal '+kind);
