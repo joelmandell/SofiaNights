@@ -1057,6 +1057,10 @@ const Drivers = (() => {
     if(e.sourceWayId==='672185579'&&next?.sourceWayId==='454967846')return body+.20;
     // The short Veslets feeder merges into the same outgoing lane.
     if(e.sourceWayId==='546580468'&&next?.sourceWayId==='1189693526')return body+.29;
+    // The Budapest Street turn into Dondukov sweeps the westbound
+    // queue as it clears the median. Keep the nose behind that arc
+    // so the turning car can also clear the tram crossing.
+    if(e.sourceWayId==='672141057'&&e.direction==='forward')return body+.34;
     // The short Skobelev link can hold the full nose setback. The
     // usual half-link cap leaves a trailer in line 9's turning path.
     if(e.sourceWayId==='956532189'&&next?.sourceWayId==='34605333')return body+.045;
@@ -9135,7 +9139,10 @@ const Drivers = (() => {
     // platform the bend reaches back onto the first segment.
     const eastVeslets=vesletsFreight(e,link,c.kind);
     const platform=e.sourceWayId==='230377101'&&e.sourceSegment===0&&e.direction==='forward'&&link;
-    const approach=eastVeslets ? .18 : platform ? .32 : veslets ? .92 : august ? .045 :
+    // Check both tracks from the first line. There is no waiting
+    // space for a turning car on the short Budapest Street median.
+    const budapest=e.sourceWayId==='1189693525'&&link?.sourceWayId==='546580469';
+    const approach=budapest ? .34 : eastVeslets ? .18 : platform ? .32 : veslets ? .92 : august ? .045 :
       link?.sourceWayId==='1209042746' ? .65 : northbound ? .58 : 0;
     if(!(dondukov||botev||bend||approach)||
        !R?.networkTrams?.length||typeof Trams==='undefined'||!Trams.departureSweep)return room;
@@ -9144,7 +9151,7 @@ const Drivers = (() => {
     if(gap<-.001||gap>.35||room<=gap)return room;
     // Once aligned northbound, the tram follows the queue. Only
     // reserve the turn itself to avoid holding through repeated greens.
-    const span=eastVeslets||platform ? link.len+.5 : Math.min(link.len,northbound ? .62 : 1.28);
+    const span=budapest||eastVeslets||platform ? link.len+.5 : Math.min(link.len,northbound ? .62 : 1.28);
     const seconds=(gap+2*body+span+approach)/Math.max(.1,c.v)+(bend?SIGNAL_CYCLE:.6);
     const offset=laneOffset(link,c.lane,c.kind).off;
     const center=(span-approach)/2;
@@ -9152,9 +9159,9 @@ const Drivers = (() => {
       ang:Math.atan2(link.dy,link.dx),halfLength:body+(span+approach)/2,halfWidth:dim.w,pad:.06};
     // TM51 starts nearly parallel to Botev. Its cab sweeps the
     // lane before its heading meets the crossing-angle threshold.
-    if(platform||eastVeslets)strip.halfWidth+=.12;
+    if(budapest||platform||eastVeslets)strip.halfWidth+=.12;
     return tramSweepsStrip(R,strip,seconds,null,bend&&e.sharedTrack?c.id:null,
-      !!(platform||eastVeslets||bend))?Math.max(0,gap):room;
+      !!(budapest||platform||eastVeslets||bend))?Math.max(0,gap):room;
   }
   function tramSweepsStrip(R,strip,seconds,direction=null,leaderId=null,departures=false,skipHeld=false){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
