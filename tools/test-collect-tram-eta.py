@@ -31,7 +31,7 @@ async def test(executable):
         temp=pathlib.Path(tmp)
         (temp/"game").mkdir()
         (temp/"game"/"js").symlink_to(root/"game"/"js", target_is_directory=True)
-        (temp/"game"/"index.html").write_text("<!doctype html>"+''.join(f'<script src="/js/{name}.js"></script>' for name in names),encoding="utf-8")
+        (temp/"game"/"index.html").write_text("<!doctype html><meta charset=utf-8>"+''.join(f'<script src="/js/{name}.js"></script>' for name in names),encoding="utf-8")
         collector.ROOT=temp
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),collector.handler_factory(source))
         worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
