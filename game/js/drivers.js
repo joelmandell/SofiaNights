@@ -972,7 +972,7 @@ const Drivers = (() => {
       arm.sourceWayId==='1093799009'&&byEdge.get(arm)?.some(q=>q.next===next&&arm.len-q.s<2)
     ) ? body+.38 : 0;
   }
-  function entryStopLine(e,next,body){
+  function entryStopLine(e,next,body,remain=Infinity){
     if(dondukovNorth(e,next))return body+.39;
     // Keep the approach queue clear of the right turn onto the
     // short link at Vazrazhdane, including the van's front overhang.
@@ -1404,7 +1404,11 @@ const Drivers = (() => {
     if(pirotskaApproach(e,next))return body+.55;
     // The trolleybus body swings beyond the terminal node before
     // turning back. Keep the waiting nose outside its swept path.
-    if(terminalSignalTurn(e,next))return body+.30;
+    // A trailer in the outer northbound lane sweeps .50 tiles
+    // into the opposing queue before it lines up with the exit.
+    // Vehicles already inside this setback still reserve from their
+    // current position down to the original .30-tile stop line.
+    if(terminalSignalTurn(e,next))return Math.max(body+.30,Math.min(body+.53,remain));
     // A roundabout node lies on the ring centreline. Keep the vehicle
     // nose outside the circulating lane, bounded by the approach length.
     if(next?.round&&!e.round)return Math.min(body+StreetGeometry.width(next.road)/2+GAP,e.len*.85);
@@ -1619,8 +1623,7 @@ const Drivers = (() => {
   // of the opposing turn. Yield at the upstream signal while a truck
   // or scheduled service has time to clear the far light.
   function yieldAtTerminal(c,t){
-    if((c.kind!=='semi'&&c.kind!=='van')||c.e.sourceWayId!=='43699756'||
-       c.next?.sourceWayId!=='1510873261'||!(c.v>0))return false;
+    if(c.e.sourceWayId!=='43699756'||c.next?.sourceWayId!=='1510873261'||!(c.v>0))return false;
     let link=c.next,distance=c.e.len-c.s+link.len;
     for(let i=0;i<3;i++){
       if(link.b.out.length!==1)return false;
@@ -1628,11 +1631,14 @@ const Drivers = (() => {
       distance+=link.len;
     }
     const corner=link.b;
-    // A trailer cannot stop clear of a van or coach turning across
-    // the final bend. Wait at the preceding signal.
+    // The inside of the terminal turn cuts across even the smallest
+    // car on the last bend. Hold behind the preceding signal until
+    // the opposing turn has released the corner.
     const owner=activeJunction(junctionId(corner))?.actor;
-    if(c.kind==='semi'&&(owner?.kind==='van'||owner?.r||
-       owner?.e&&terminalSignalTurn(owner.e,owner.next)))return true;
+    if(owner?.e&&(terminalSignalTurn(owner.e,owner.next)||
+       owner.e.sourceWayId==='1510873262'&&owner.prev?.sourceWayId==='524238720'))return true;
+    if(c.kind!=='semi'&&c.kind!=='van')return false;
+    if(c.kind==='semi'&&(owner?.kind==='van'||owner?.r))return true;
     for(const q of nearbyVehicles(corner.x,corner.y,1,false)){
       const car=q.actor;
       // A trailer spans the coach lane. Even after two cycles a coach
@@ -1656,7 +1662,7 @@ const Drivers = (() => {
       const through=c.kind==='van'&&c.lane===0&&c.routeEdges?.[4]===car.e.twin;
       if(!(car.stuck>=SIGNAL_CYCLE)&&!(through&&car.stuck>=c.stuck))continue;
       const out=car.next,d=car.e.len-car.s;
-      if(Math.abs(d-entryStopLine(car.e,out,VehicleGeometry.size(car.kind).l))>1e-6)continue;
+      if(Math.abs(d-entryStopLine(car.e,out,VehicleGeometry.size(car.kind).l,d))>1e-6)continue;
       const duration=(d+out.len)/car.v+.35;
       const reach=Math.min(SIGNAL_CYCLE,distance/c.v+.35);
       for(let dt=0;dt<=reach+1;dt+=.25)if(phase(out.b.signal,out.dx,out.dy,t+dt).green&&
@@ -1680,6 +1686,7 @@ const Drivers = (() => {
     const krakra=e.sourceWayId==='96644676'&&link?.sourceWayId==='19790452';
     const terminal=terminalSignalTurn(e,link)||splitRailEntry(e,link)||serdika||krakra;
     if(!link?.b||c.parking)return room;
+    if(terminalSignalTurn(e,link)&&c.junctions?.has(junctionId(link.b)))return room;
     // On both Parensov approaches the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
     const dondukovMerge=e.sourceWayId==='672180402'&&link.sourceWayId==='546580466'&&link.b.x===54.9&&link.b.y===24.52;
@@ -1809,7 +1816,7 @@ const Drivers = (() => {
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
     const setback=skobelev?body+.08:acrossVeslets?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
-      dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
+      dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body,remain):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
     // A queued car can start just inside the wider rail setback but
     // still before the ordinary stop line. Reserve both signals there
@@ -1953,20 +1960,13 @@ const Drivers = (() => {
        nearbyVehicles(node.x,node.y,1,false).some(q=>q.actor!==c&&q.actor.e===link)){
       c.waitReason='queue';return Math.max(0,line);
     }
-    // The turn sweeps across a waiting van or trailer even for compact cars.
-    // Yield to vehicles already committed beyond the upstream signal.
-    if(terminalSignalTurn(e,link)&&nearbyVehicles(e.b.x,e.b.y,1.3,false).some(q=>{
-      const arm=q.actor.e;
-      if(arm?.sourceWayId!=='1510873265'&&arm?.sourceWayId!=='1510873264'&&arm?.sourceWayId!=='1510873261')return false;
-      if(c.kind==='semi'||q.kind==='semi')return true;
-      if(arm.b!==e.b||q.kind!=='van'&&q.kind!=='semi')return false;
-      // Use the reserved steering path for the compact vehicle rather
-      // than blocking a green for a van still on an upstream link.
-      for(let i=0;i<=24;i++){
-        const p=place({...projected,s:link.len*i/24});
-        if(vehicleFootprintsOverlap(c.kind,p,q.kind,q.p,.015))return true;
-      }
-      return false;
+    // A car clears the first signal before reaching the terminal
+    // corner. It cannot stop safely anywhere on the three curved links.
+    // Yield to the whole committed approach, including a hatch still
+    // on the penultimate segment when the opposing green begins.
+    if(terminalSignalTurn(e,link)&&nearbyVehicles(e.b.x,e.b.y,1.4,false).some(q=>{
+      const way=q.actor.e?.sourceWayId;
+      return way==='1510873265'||way==='1510873264'||way==='1510873261';
     })){
       c.waitReason='junction';return Math.max(0,line);
     }
@@ -6078,7 +6078,7 @@ const Drivers = (() => {
             byEdge.get(arm)?.some(q=>q.next===c.next&&arm.len-q.s<1.5)||
             byEdge.get(c.next)?.some(q=>q.prev===arm&&q.s<.85)));
         let stopLine=skewMerge ? body+.41 : evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
-          westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
+          westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body,remain);
         // Seeded cars can start on the short segment itself. Hold
         // their noses clear of the line 6 trolleybus and keep the
         // junction gate active for cars already beyond the new line.
@@ -8339,7 +8339,7 @@ const Drivers = (() => {
           });
           if(!priorityDue)continue;
           const link=car.next,remain=car.e.len-car.s;
-          if(Math.abs(remain-entryStopLine(car.e,link,VehicleGeometry.size(car.kind).l))<1e-6){
+          if(Math.abs(remain-entryStopLine(car.e,link,VehicleGeometry.size(car.kind).l,remain))<1e-6){
             const duration=(remain+link.len)/car.v+.35;
             // The coach can occupy both boxes for five seconds.
             for(let dt=0;dt<=5;dt+=.25)if(phase(link.b.signal,link.dx,link.dy,t+dt).green&&
