@@ -2,6 +2,8 @@
 
 **Active work on 27 December 2026 is limited to [Phase 3 · #11](https://github.com/joelmandell/SofiaNights/issues/11).** The owner resumed the 41 open traffic items on `main`. Leave Phases 4–6 paused. Keep the issue snapshot and the progress notes below in sync with verified results.
 
+**Latest verified checkpoint (27 December, 07:10 UTC): 36 of the requested 41 checks complete, 121 checked / 5 open in issue #11.** The owner-priority interim signed Android **[3.29.0 APK](https://github.com/joelmandell/SofiaNights/releases/download/v3.29.0/SofiaNights-3.29.0.apk)** is already published; do not dispatch or overwrite this version. All ten release jobs succeeded at `bd7d7d29f8a0d8ae7dd29215843de67c091763ee` (versionCode 87), with matching pinned certificate, SHA-256, source and tag; [independent download verification](docs/qa/phase3-main/android-3.29.0-verification.md). This is an interim release, not final Phase 3 sign-off or physical handset confirmation. Current integrated game checkpoint `b708129`: [three paired 360 s calendar stress runs and focused queue/road/rail tests](docs/qa/phase3-main/integrated-late-arrival-clearance.md). L461 is checked on the actual signed source. Remaining L281, L356, L466, L467 and L468 are open; see [latest evidence](docs/phase-3-results.md#nineteenth-checkpoint--signed-interim-apk-and-integrated-intersection-clearance).
+
 [Checkout](#resume) · [Priorities](#priorities) · [Traffic](#traffic) · [Walking](#walking) · [Environment](#environment) · [Citizens](#citizens) · [Verification](#verification) · [Release](#release) · [Issue snapshot](#issues) · [Resume prompt](#prompt)
 
 Offline task lists for [#11](#issue11), [#12](#issue12), [#13](#issue13) and [#14](#issue14) follow the implementation guide.
@@ -18,6 +20,7 @@ Offline task lists for [#11](#issue11), [#12](#issue12), [#13](#issue13) and [#1
 |---|---|
 | [Main](https://github.com/joelmandell/SofiaNights/tree/main) | Fetch the current tip. The last game changes at consolidation were `edc1355`. [1a93d20](https://github.com/joelmandell/SofiaNights/commit/1a93d2038e81f3576d325a7a784287a6d5ddaaed) updated the release and recording workflows. |
 | [Last stable release · v3.27.0](https://github.com/joelmandell/SofiaNights/releases/tag/v3.27.0) | `7a05e0a0ef2d2d9bbe8824f92ffbfe9c1602eae3`, versionCode 54. Phase 2 released. [Evidence](docs/phase-2-results.md). |
+| [Interim signed Android · v3.29.0](https://github.com/joelmandell/SofiaNights/releases/tag/v3.29.0) | `bd7d7d29f8a0d8ae7dd29215843de67c091763ee`, versionCode 87. [Verified release evidence](docs/qa/phase3-main/android-3.29.0-verification.md); not final Phase 3. |
 | [Latest published beta](https://github.com/joelmandell/SofiaNights/releases/tag/v3.28.0-beta.32) | `93ffb32f8d1715d54e5eee69597b333841fc51c9`, versionCode 86. Existing signed [APK](https://github.com/joelmandell/SofiaNights/releases/download/v3.28.0-beta.32/SofiaNights-3.28.0-beta.32.apk), checksum, source and four desktop ZIP/checksum pairs. |
 | [Traffic diagnosis](docs/qa/handoff27/traffic-baseline.json) | Starter city on `f8398446bbc1266c4c863a5a4d5cc646eb470649`. **Pre-fix evidence** for the three latest replays. The later deck, northbound turn, bus and exterior changes have only focused evidence. |
 | [Master handover](docs/living-sofia-master-handover.md) · [master prompt](docs/living-sofia-master-prompt.txt) | Read both in full along with [AGENTS.md](AGENTS.md). Follow later owner directions in this document where they supersede the original workflow. |
@@ -548,10 +551,10 @@ grep -hE '^[[:space:]]*python3? tools/test-[a-zA-Z0-9-]+\.py' .github/workflows/
 
 ## 8. Release and issue closure after resume
 
-**Published state checked at handoff.** Beta 32 [Android run 52005368400](https://github.com/joelmandell/SofiaNights/actions/runs/52005368400) and [desktop run 52005368226](https://github.com/joelmandell/SofiaNights/actions/runs/52005368226) succeeded at the same commit `93ffb32`. The 60,117,039-byte APK SHA-256 is `88cae6bfecd155e81b5f4da481d80e8cadffd29f8a5892cc3f628077d52ba37f`. Published tag, source, APK checksum, certificate and all eleven asset digests were verified. Desktop archives were extracted/checked and seven screenshots reviewed. Intel Mac only showed the fallback overview. Do not claim first-person verification on that target. No newer APK is included in this handoff. The merge advanced `main` and left the published releases unchanged.
+**Published state checked at handoff.** Beta 32 [Android run 52005368400](https://github.com/joelmandell/SofiaNights/actions/runs/52005368400) and [desktop run 52005368226](https://github.com/joelmandell/SofiaNights/actions/runs/52005368226) succeeded at the same commit `93ffb32`. The 60,117,039-byte APK SHA-256 is `88cae6bfecd155e81b5f4da481d80e8cadffd29f8a5892cc3f628077d52ba37f`. Published tag, source, APK checksum, certificate and all eleven asset digests were verified. Desktop archives were extracted/checked and seven screenshots reviewed. Intel Mac only showed the fallback overview. Do not claim first-person verification on that target. At that historical handoff no newer APK was available. The requested interim signed 3.29.0 has since been published and independently verified; see the latest checkpoint above.
 
 1. Fetch `origin/main`, compare tags, release assets, version codes and CI against the exact HEAD. Work directly on `main`. Keep QA changes separate from the final version bump and verify the candidate before pushing it. Confirm the remote SHA after pushing. Never bypass repository rules.
-2. The interim Android source at `d8e3082` uses `3.29.0` and versionCode 87. Check [its workflow](https://github.com/joelmandell/SofiaNights/actions/runs/52016996383) before any publication. Choose a new unused tag and a versionCode higher than every published code for the eventual milestone. The old 55–58 examples in the master document are obsolete.
+2. Interim `3.29.0` / versionCode 87 was published by the successful [signed workflow 52052942390](https://github.com/joelmandell/SofiaNights/actions/runs/52052942390) at exact `bd7d7d29f8a0d8ae7dd29215843de67c091763ee`. Preserve it; do not rerun or overwrite this published tag. The eventual Phase 3 milestone requires a new unused version with code higher than every published code and its own full immutable verification. The old 55–58 examples are obsolete.
 3. Update `VERSION` and `VERSION_CODE` in `tools/build-apk.sh`, `android:versionName` and `android:versionCode` in `android/AndroidManifest.xml`, `window.SofiaNights.version` in `game/js/main.js` and the version summary in `README.md`. Add `docs/releases/v<VERSION>.md` with this phase’s changes and known limits. Include the exact tested source and evidence in the ledger. Verify `python tools/verify-version.py` before pushing.
 4. Use the existing [Signed Android APK release workflow](.github/workflows/apk-release.yml). Confirm automatic launch once on the intended SHA. If absent, after checking unused tag and unchanged source, dispatch only once on the intended ref. Inspect `gh run view RUN_ID --log-failed` and fix any failures before retry. The workflow verifies a committed signing identity and `android/signing-certificate.sha256`. Do not rotate credentials, print secrets, reuse tags, replace assets or disable checks. If a failure left a tag or partial release, preserve it and resolve the immutable version conflict.
 5. The release must carry APK, APK checksum, `source.txt` and phase notes. Verify the actual downloads and certificate. Match `source.txt` and tag to the workflow **source SHA**, which may differ from a later ledger commit. Use a fresh directory, a known version and exact expected SHA. The example verifies the existing beta and can be adapted for the next version.
@@ -591,7 +594,7 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 
 ### Phase 3 · #11 · Living Traffic Simulation
 
-[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Last issue update 2026-12-27 01:15:49 UTC · 120 checked · 6 open · 35 checked since resuming Phase 3.
+[Live issue 11](https://github.com/joelmandell/SofiaNights/issues/11) · Snapshot rechecked 2026-12-27 07:10 UTC · 121 checked · 5 open · 36 checked since resuming Phase 3.
 
 #### Remaining work for #11
 
@@ -610,9 +613,8 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>7. Definition of done — initial Phase 3 release · 4 open</summary>
+<summary>7. Definition of done — initial Phase 3 release · 3 open</summary>
 
-- [ ] `11-L461` All traffic and transit movement, safe turn/yield/crossing/roundabout/stop/boarding fixtures pass; visible recovery no abrupt teleport.
 - [ ] `11-L466` Existing JS/game/visual/inventory/save and new deterministic contracts pass; stress results and bounded resource diagnostics recorded. Physical handset and owner art approval distinct from emulator evidence.
 - [ ] `11-L467` Update master progress ledger and Phase 3 results with final SHA, exact test commands, scene evidence, remaining limitations, future interfaces and verified release URL.
 - [ ] `11-L468` Follow authorized phase release policy in master handover: normal tested main integration, version metadata in all three files, existing signed APK workflow, unique tag, matching certificate/checksum/source SHA, truthful release notes. Do not overwrite tags, rotate key, clear saves or bypass CI. Continue to Phase 4 after release.
@@ -791,9 +793,10 @@ All **442 checkboxes** from the four issue bodies are included below. Each issue
 </details>
 
 <details>
-<summary>7. Definition of done — initial Phase 3 release · 5 checked</summary>
+<summary>7. Definition of done — initial Phase 3 release · 6 checked</summary>
 
 - [x] `11-L460` Existing road/rail network and saved city intact; shared authoritative traffic simulation, stable agent/run identity, no competing render simulation.
+- [x] `11-L461` All traffic and transit movement, safe turn/yield/crossing/roundabout/stop/boarding fixtures pass; visible recovery no abrupt teleport.
 - [x] `11-L462` Read-only live GTFS optional, route/trip-aware partial fallback, robust interpolation and stale/uncertain labels; correct no-data behavior.
 - [x] `11-L463` Conservative, direction-aware ETA and real/sim/scheduled distinction; no invented arrival guarantee. Record actual observed-feed test when available and label any provider blocker.
 - [x] `11-L464` Meaningful simulated demand/traffic pressure and at least one safe stopping/parking or pickup vertical slice if geometry supports it; document deferred optional work.
