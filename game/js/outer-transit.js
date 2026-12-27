@@ -14,7 +14,7 @@ const OuterTransit=(()=>{
     }
     function trip(id){return trips.get(id)||null;}
     const traffic=data.carRoutes?OuterTraffic.create(data.carRoutes,network):null;
-    let current=null,crossing=null;
+    let current=null,crossing=null,officialDiagnostics=null;
     const officialFit=new Map(),officialTracks=new Map(),linePaths=new Map(),routeGroups=new Map();
     const kindFor=type=>type==='0'?'tram':type==='11'?'trolleybus':type==='3'?'bus':null;
     const lineKey=(kind,num)=>kind+':'+String(num).replace(/^Х/,'X');
@@ -61,6 +61,7 @@ const OuterTransit=(()=>{
         if(old.pose&&old.staticIndex===staticIndex&&staticIndex?.valid(now))return old;
       }
       let pose=Number.isFinite(row.bearing)?poseFromBearing(row,row.bearing,'reported'):null;
+      let headingReason='no-fresh-trip-index';
       const live=typeof SofiaLive!=='undefined'?SofiaLive:null;
       let matched=null;
       if(live&&old&&row.observedAt>old.raw.observedAt&&row.observedAt-old.raw.observedAt<=live.MAX_AGE&&
@@ -87,15 +88,20 @@ const OuterTransit=(()=>{
       }
       if(!pose&&staticIndex?.valid(now)&&typeof SofiaTripDirections!=='undefined'){
         const shape=staticIndex.routeFor(row,now);
+        headingReason='trip-not-indexed';
         if(shape!=null){
           const directed=shapes(row).find(p=>p.index===shape);
-          const bearing=SofiaTripDirections.tangent(directed,row);
-          if(Number.isFinite(bearing))pose=poseFromBearing(row,bearing,'static-trip-direction');
+          if(!directed)headingReason='shape-unavailable';
+          else{
+            const bearing=SofiaTripDirections.tangent(directed,row);
+            headingReason='nonunique-or-distant-tangent';
+            if(Number.isFinite(bearing))pose=poseFromBearing(row,bearing,'static-trip-direction');
+          }
         }
       }
       const travelled=old?.rendered?.wheelDistance??old?.pose?.wheelDistance??0;
       if(pose)pose={...pose,wheelDistance:travelled};
-      const state={raw:row,pose,rendered:null,motion:null,progress:0,staticIndex};
+      const state={raw:row,pose,headingReason,rendered:null,motion:null,progress:0,staticIndex};
       if(pose&&matched&&old.rendered&&!old.rendered.transitionBlocked&&
           Math.hypot(old.rendered.x-old.raw.x,old.rendered.y-old.raw.y)<=.06&&matched.distance<=6){
         const m=matched,a=live.point(m.path,m.a,m.dir),b=live.point(m.path,m.b,m.dir);
@@ -141,16 +147,18 @@ const OuterTransit=(()=>{
       const i=Math.floor(a.x/2),j=Math.floor(a.y/2);
       // Two longest tram radii plus the .06 pad fit within two tiles.
       for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++)
-        if(cells.get(cellKey(u,v))?.some(hit))return true;
-      return !!traffic?.nearTurn(a.x,a.y,hit);
+        if(cells.get(cellKey(u,v))?.some(hit))return 'official-overlap';
+      return traffic?.nearTurn(a.x,a.y,hit)?'road-traffic-overlap':null;
     }
     function staticOfficialFit(a){
       const old=officialFit.get(a.id);
-      if(old&&old.x===a.x&&old.y===a.y&&old.ang===a.ang&&old.kind===a.kind)return old.ok;
+      if(old&&old.x===a.x&&old.y===a.y&&old.ang===a.ang&&old.kind===a.kind)return old.reason;
       const dim=VehicleGeometry.size(a.kind),radius=Math.hypot(dim.l,dim.w);
-      const ok=!!network?.onRoad(a.x,a.y,.20)&&!network.wallAt?.(a.x,a.y,radius)&&!network.waterAt?.(a.x,a.y,radius);
-      officialFit.set(a.id,{x:a.x,y:a.y,ang:a.ang,kind:a.kind,ok});
-      return ok;
+      const reason=!network?.onRoad(a.x,a.y,.20)?'off-road':
+        network.wallAt?.(a.x,a.y,radius)?'building-overlap':
+        network.waterAt?.(a.x,a.y,radius)?'water-overlap':null;
+      officialFit.set(a.id,{x:a.x,y:a.y,ang:a.ang,kind:a.kind,reason});
+      return reason;
     }
     const crossingBlocked=(kind,x,y)=>crossing&&conflict(crossing.movement,kind,x,y);
     // The swept capsule includes the camera at both curbs. Use a bounding
@@ -346,23 +354,34 @@ const OuterTransit=(()=>{
         a.approach=!a.stopped&&j+6<p.length&&row.next&&p[j+5]>distance&&p[j+5]-distance<75?row.next:null;
         publish(a);
       }
-      if(officialRows===null){officialFit.clear();officialTracks.clear();return fleet;}
+      if(officialRows===null){officialFit.clear();officialTracks.clear();officialDiagnostics=null;return fleet;}
       cells.clear();for(const a of fleet)indexOfficial(a);
       const reportedIds=new Set(officialRows.map(a=>a.id));
       for(const id of officialFit.keys())if(!reportedIds.has(id))officialFit.delete(id);
       for(const id of officialTracks.keys())if(!reportedIds.has(id))officialTracks.delete(id);
-      function clearOfficial(a){
-        if(!a?.id||a.source!=='live'||OuterStreets.central(a.x,a.y)||
-           ![a.x,a.y,a.ang].every(Number.isFinite)||trips.has(a.id)||!staticOfficialFit(a))return false;
+      // One terminal outcome per supplied report on this tick. Counters
+      // retain neither vehicle identifiers nor historical coordinates.
+      const diagnostics={at:officialNow,reports:officialRows.length,admitted:0,held:0,reasons:{},heldReasons:{},headingReasons:{}};
+      const count=(table,key)=>table[key]=(table[key]||0)+1;
+      function accept(a,heldReason=null){
+        publish(a);indexOfficial(a);diagnostics.admitted++;
+        if(heldReason){diagnostics.held++;count(diagnostics.heldReasons,heldReason);}
+      }
+      function blockedOfficial(a){
+        if(!a?.id||a.source!=='live'||![a.x,a.y,a.ang].every(Number.isFinite))return 'invalid-pose';
+        if(OuterStreets.central(a.x,a.y))return 'central-owner';
+        if(trips.has(a.id))return 'duplicate-id';
+        const fit=staticOfficialFit(a);if(fit)return fit;
         if(typeof SofiaWalk!=='undefined'&&SofiaWalk.active&&!SofiaWalk.ride){
           const p=SofiaWalk.pose;
-          if(VehicleGeometry.intersectsDisc(a.kind,p.x,p.y,.075,a.x,a.y,a.ang))return false;
+          if(VehicleGeometry.intersectsDisc(a.kind,p.x,p.y,.075,a.x,a.y,a.ang))return 'player-overlap';
         }
-        if(crossing&&conflict(crossing.movement,a.kind,a.x,a.y))return false;
-        return !officialOccupied(a);
+        if(crossing&&conflict(crossing.movement,a.kind,a.x,a.y))return 'crossing-claim';
+        return officialOccupied(a);
       }
       function presentState(state){
-        if(!state?.pose)return;
+        if(!state?.pose){count(diagnostics.headingReasons,state?.headingReason||'unknown');return 'unresolved-heading';}
+        let blockedReason=null;
         let a=state.pose,m=state.motion;
         if(m){
           const f=Math.max(state.progress,Math.min(1,(officialNow-m.start)/m.duration));
@@ -375,7 +394,7 @@ const OuterTransit=(()=>{
             let clear=true,last=state.rendered,progress=state.progress;
             for(let i=1;i<=steps;i++){
               const fraction=state.progress+(f-state.progress)*i/steps,q=observedPose(state,fraction);
-              if(!clearOfficial(q)){clear=false;break;}
+              if((blockedReason=blockedOfficial(q))){clear=false;break;}
               // Probe the oriented body during sharp heading changes as
               // well as along the route, not only its centreline.
               if(last){
@@ -384,7 +403,7 @@ const OuterTransit=(()=>{
                 for(let j=1;j<count;j++){
                   const w=j/count,ang=last.ang+turn*w;
                   const swept={...q,x:last.x+(q.x-last.x)*w,y:last.y+(q.y-last.y)*w,ang};
-                  if(!clearOfficial(swept)){clear=false;break;}
+                  if((blockedReason=blockedOfficial(swept))){clear=false;break;}
                 }
                 if(!clear)break;
               }
@@ -395,13 +414,14 @@ const OuterTransit=(()=>{
               state.progress=progress;
               // Hold only a still-clear physical pose from this observed
               // leg, never a new boarding/ETA claim or imaginary destination.
-              if(!last||!clearOfficial(last)){state.rendered=null;return;}
+              if(!last||blockedOfficial(last)){state.rendered=null;return 'swept-'+blockedReason;}
               a={...last,transitionBlocked:true,estimatedPosition:true,reportedX:state.raw.x,reportedY:state.raw.y};
             }
           }
         }
-        if(!clearOfficial(a))return;
-        state.rendered=a;publish(a);indexOfficial(a);
+        const blocked=blockedOfficial(a);if(blocked)return blocked;
+        state.rendered=a;accept(a,blockedReason?'swept-'+blockedReason:null);
+        return null;
       }
       // A citywide publication may contain hundreds of changed reports.
       // Bound the expensive route-match admission work per simulation frame.
@@ -409,22 +429,23 @@ const OuterTransit=(()=>{
       // their last clear observed pose without moving or asserting new ETA.
       let matchesLeft=48;
       for(const report of officialRows){
-        if(!report?.id)continue;
+        if(!report?.id){count(diagnostics.reasons,'invalid-report');continue;}
         const old=officialTracks.get(report.id);
         if(requiresRouteMatch(old,report,officialNow)&&matchesLeft--<=0){
           const last=old?.rendered;
           if(last&&officialNow<=(old.raw.validUntil??old.raw.observedAt+SofiaLive.MAX_AGE)){
             const pending={...last,transitionBlocked:true,estimatedPosition:true,reportedX:report.x,reportedY:report.y};
-            if(clearOfficial(pending)){publish(pending);indexOfficial(pending);}
+            if(!blockedOfficial(pending)){accept(pending,'route-match-budget');continue;}
           }
-          continue;
+          count(diagnostics.reasons,'route-match-budget');continue;
         }
-        presentState(resolveOfficial(report,officialNow));
+        const reason=presentState(resolveOfficial(report,officialNow));if(reason)count(diagnostics.reasons,reason);
       }
+      officialDiagnostics=diagnostics;
       return fleet;
     }
     function drive(dt,time){traffic?.update(dt,time,fleet,crossingBlocked);}
-    return {fleet,trip,update,reserve,release,drive,traffic,turnBlocked};
+    return {fleet,trip,update,reserve,release,drive,traffic,turnBlocked,admissionDiagnostics:()=>officialDiagnostics?JSON.parse(JSON.stringify(officialDiagnostics)):null};
   }
   function tick(minute,dt,time=elapsed,second=null){
     if(Number.isFinite(second)){stamp=minute;elapsed=second;}
@@ -461,5 +482,5 @@ const OuterTransit=(()=>{
   function release(owner){simulation?.release(owner);}
   function poleAt(x,y,r){return !!simulation?.traffic?.poleAt(x,y,r);}
   const empty=[];
-  return {create,tick,attach,prepare,trip,vehicleAt,poleAt,reserve,release,turnBlocked:movement=>!!simulation?.turnBlocked(movement),get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
+  return {create,tick,attach,prepare,trip,vehicleAt,poleAt,reserve,release,admissionDiagnostics:()=>simulation?.admissionDiagnostics()??null,turnBlocked:movement=>!!simulation?.turnBlocked(movement),get fleet(){return simulation?.fleet||empty;},get cars(){return simulation?.traffic?.cars||empty;},get signals(){return simulation?.traffic?.signals||empty;}};
 })();

@@ -40,6 +40,9 @@ const sim=OuterTransit.create(data,table,world);
 const prior=sim.update(0,0)[0];check(prior?.source==='sim','outer offline actor absent');
 const active=sim.update(0,.1,ex);
 check(active.length===3&&active.every(a=>a.source==='live'),'outer mixed/invented actors');
+const partition=d=>d.reports===d.admitted+Object.values(d.reasons).reduce((a,b)=>a+b,0)&&d.held<=d.admitted;
+check(partition(sim.admissionDiagnostics())&&sim.admissionDiagnostics().admitted===3,'exterior admitted partition');
+check(!JSON.stringify(sim.admissionDiagnostics()).includes('tram:outer'),'vehicle identity leaked in aggregate');
 check(sim.trip(prior.id)===null,'hidden synthetic trip remains rideable');
 const current=sim.update(0,.2,[],prior.id);
 check(current.length===1&&current[0].id===prior.id,'protected outer journey disappeared');
@@ -51,6 +54,7 @@ const routes=headingless.map(([kind,type,num,y])=>[type,num,-1700,(y-48)*25,-140
 const directionSim=OuterTransit.create({roads:[],routes}, {days:[[],[]],trips:[],patterns:[]},world);
 const first=headingless.map(([kind,type,num,y],i)=>({...row(kind,'headingless:'+i,-18,y),num,bearing:null,ang:null,routeId:type+num,tripId:'shape:'+i,observedAt:now}));
 check(directionSim.update(0,.1,first).length===0,'headingless first observation guessed orientation');
+check(partition(directionSim.admissionDiagnostics())&&directionSim.admissionDiagnostics().reasons['unresolved-heading']===3,'unresolved heading not counted');
 // A verified static direction may orient even the first stationary report,
 // but only the exact existing line/shape; losing that evidence stops claiming it.
 let validStatic=true;
@@ -96,8 +100,22 @@ check(SofiaLive.reportedMapRows(now+1).length===3&&SofiaLive.exteriorReports(now
 // footprints even across an exterior spatial bucket boundary.
 const pair=[{...ex[0],x:-10.04,y:30},{...ex[1],x:-9.96,y:30}];
 check(sim.update(0,.4,pair).length===1,'overlapping reported exterior vehicles admitted');
+check(partition(sim.admissionDiagnostics())&&sim.admissionDiagnostics().reasons['official-overlap']===1,'exterior overlap reason');
 const fit=OuterTransit.create(data,table,{onRoad:(x)=>x < -5});
 check(fit.update(0,.1,[{...ex[0],x:-3},ex[1]]).length===1,'off-road exterior fix admitted');
+check(partition(fit.admissionDiagnostics())&&fit.admissionDiagnostics().reasons['off-road']===1,'off-road reason');
+const geometry=OuterTransit.create(data,table,{onRoad:()=>true,wallAt:x=>x<-12,waterAt:x=>x>-11});
+check(geometry.update(0,.1,ex).length===0,'building/water admitted');
+check(partition(geometry.admissionDiagnostics())&&geometry.admissionDiagnostics().reasons['building-overlap']===2&&geometry.admissionDiagnostics().reasons['water-overlap']===1,'geometry reason partition');
+const budget=OuterTransit.create(staticData,table,world);
+validStatic=true;
+const many=Array.from({length:60},(_,i)=>({...first[0],id:'budget:'+i,x:-18-i}));
+budget.update(0,.1,many,null,now);
+check(partition(budget.admissionDiagnostics())&&budget.admissionDiagnostics().reasons['route-match-budget']===12,'route budget partition');
+budget.update(0,.2,many,null,now+1);
+check(partition(budget.admissionDiagnostics())&&!budget.admissionDiagnostics().reasons['route-match-budget'],'budget did not make progress');
+budget.update(0,.3,null);
+check(budget.admissionDiagnostics()===null,'offline diagnostics not cleared');
 // transport lifecycle must not choose a different fleet policy.
 SofiaLive.stop();check(SofiaLive.officialOnly(),'stopping transport silently changed policy');
 const edge={...rows[3],x:GRID,y:48,observedAt:now+1000};
@@ -120,6 +138,7 @@ SofiaLive.routePaths=(report,...args)=>report.id===rawCentral.id?[{pts:[[39,40],
 publish(rawCentral,now+3000);
 check(SofiaLive.reportedMapRows(now+3000).some(r=>r.id===rawCentral.id&&r.bearing===null),'central raw headingless point disappeared');
 check(!SofiaLive.list('tram',now+3000).some(r=>r.id===rawCentral.id),'central first headingless report guessed orientation');
+check(partition(SofiaLive.admissionDiagnostics(now+3000))&&SofiaLive.admissionDiagnostics(now+3000).reasons['unresolved-heading']===1,'central unresolved partition');
 let currentIndex=true;
 const centralIndex={valid:()=>currentIndex,routeFor:(r)=>currentIndex&&r.tripId==='central-shape'?0:null};
 SofiaLive.setTripDirectionIndex(centralIndex,[['0','6',(39-48)*25,(40-48)*25,(44-48)*25,(40-48)*25]]);
@@ -127,8 +146,10 @@ publish(rawCentral,now+3001);
 const oriented=SofiaLive.tracks.get(rawCentral.id)?.row;
 check(oriented?.bearing===90&&oriented.bearingSource==='static-trip-direction'&&oriented.etaBearing===null,'central exact static heading must not become ETA');
 check(oriented.x===40&&oriented.y===40,'central static heading changed raw fix');
+check(partition(SofiaLive.admissionDiagnostics(now+3001))&&SofiaLive.admissionDiagnostics(now+3001).admitted===1,'central static admission partition');
 currentIndex=false;
 check(!SofiaLive.list('tram',now+3002).some(r=>r.id===rawCentral.id),'expired static direction remained visible');
+check(SofiaLive.admissionDiagnostics(now+3002).reasons['expired-static-direction']===1,'central expired orientation reason');
 const movedCentral={...rawCentral,x:41,observedAt:now+13000};
 publish(movedCentral,now+13000);
 const measured=SofiaLive.tracks.get(rawCentral.id)?.row;
@@ -137,6 +158,11 @@ check(SofiaLive.reportedMapRows(now+13000).some(r=>r.id===rawCentral.id&&r.x===4
 publish({...movedCentral,x:-.1,observedAt:now+14000},now+14000);
 check(!SofiaLive.tracks.has(rawCentral.id)&&SofiaLive.exteriorReports(now+14000).some(r=>r.id===rawCentral.id),'central retained exterior-owned track');
 SofiaLive.routePaths=realRoutePaths;
+SofiaLive.setClearance((pose,prev,d)=>{if(d)d.reason='pedestrian-overlap';return false;});
+const occupiedCentral={...rows[3],id:'central:occupied-debug',observedAt:now+15000};
+publish(occupiedCentral,now+15000);
+check(partition(SofiaLive.admissionDiagnostics(now+15000))&&SofiaLive.admissionDiagnostics(now+15000).reasons['pedestrian-overlap']===1,'central pending clearance reason');
+SofiaLive.setClearance(null);
 return {protectedRoad:bus.id,protectedRail:tram.id,exterior:ex.length};
 }
 `);

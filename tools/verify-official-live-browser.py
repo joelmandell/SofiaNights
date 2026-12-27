@@ -47,10 +47,19 @@ async def run():
             assert first['allCentral'] and first['staticNoEta'] and first['exterior']==first['outside'],first
             # This checks real actual public observations and actual loaded index; it cannot establish a physical census.
             await page.wait_for_timeout(1500)
-            first['visibleCentral']=await page.evaluate("SofiaLive.list().filter(r=>r.source==='live').length")
-            exterior_js="""()=>{const r=new Set(SofiaLive.exteriorReports().map(x=>x.id)),a=OuterTransit.fleet,s={};for(const x of a)s[x.bearingSource||'unknown']=(s[x.bearingSource||'unknown']||0)+1;return {admitted:a.length,allReported:a.every(x=>x.source==='live'&&r.has(x.id)),directions:s,estimated:a.filter(x=>x.estimatedPosition).length};}"""
+            first['centralAdmission']=await page.evaluate("SofiaLive.admissionDiagnostics()")
+            first['visibleCentral']=first['centralAdmission']['admitted']
+            exterior_js="""()=>{const r=new Set(SofiaLive.exteriorReports().map(x=>x.id)),a=OuterTransit.fleet,s={};for(const x of a)s[x.bearingSource||'unknown']=(s[x.bearingSource||'unknown']||0)+1;return {admitted:a.length,allReported:a.every(x=>x.source==='live'&&r.has(x.id)),directions:s,estimated:a.filter(x=>x.estimatedPosition).length,admission:OuterTransit.admissionDiagnostics()};}"""
             first['exteriorActors']=await page.evaluate(exterior_js)
             assert first['exteriorActors']['allReported'] and first['exteriorActors']['admitted']>0,first
+            def check_admission(sample):
+                for diagnostic,reported,admitted in [
+                    (sample['centralAdmission'],sample['inside'],sample['visibleCentral']),
+                    (sample['exteriorActors']['admission'],sample['outside'],sample['exteriorActors']['admitted'])]:
+                    assert diagnostic['reports']==reported and diagnostic['admitted']==admitted,diagnostic
+                    assert diagnostic['admitted']+sum(diagnostic['reasons'].values())==reported,diagnostic
+                    assert 0<=diagnostic['held']<=diagnostic['admitted'],diagnostic
+            check_admission(first)
             await page.evaluate("__sn.UI.openTrams()")
             await page.locator('.city-open').last.click()
             status=page.locator('.city-live-status')
@@ -68,9 +77,11 @@ async def run():
             second=await page.evaluate(snapshot_js,await asyncio.to_thread(fetch))
             assert second['total']>0 and second['total']==second['raw'] and second['allCentral'] and second['staticNoEta'] and second['exterior']==second['outside'],second
             await page.wait_for_timeout(1500)
-            second['visibleCentral']=await page.evaluate("SofiaLive.list().filter(r=>r.source==='live').length")
+            second['centralAdmission']=await page.evaluate("SofiaLive.admissionDiagnostics()")
+            second['visibleCentral']=second['centralAdmission']['admitted']
             second['exteriorActors']=await page.evaluate(exterior_js)
             assert second['exteriorActors']['allReported'] and second['exteriorActors']['admitted']>0,second
+            check_admission(second)
             await page.wait_for_function("(n)=>document.querySelector('.city-live-status')?.dataset.reportedCount===String(n)",arg=second['total'],timeout=30000)
             assert not errors,errors[:5]
             print('LIVE_BROWSER_SECOND '+json.dumps(second,sort_keys=True),flush=True)

@@ -236,9 +236,13 @@ const SofiaLive = {
     }
   },
   setClearance(fn){this.clearance=typeof fn==='function'?fn:null;this.displayCache=null;this.frameRows=null;},
-  canPresent(pose,previous=null){
+  canPresent(pose,previous=null,diagnostic=null){
     if(!this.clearance)return true;
-    try{return this.clearance(pose,previous)!==false;}catch(e){return false;}
+    try{
+      const clear=this.clearance(pose,previous,diagnostic)!==false;
+      if(!clear&&diagnostic&&!['pedestrian-claim','vehicle-overlap','live-road-overlap','tram-overlap','pedestrian-overlap'].includes(diagnostic.reason))diagnostic.reason='clearance';
+      return clear;
+    }catch(e){if(diagnostic)diagnostic.reason='clearance-error';return false;}
   },
   // Trams.list() consults SofiaLive.list(). An occupancy callback may need
   // that consumer's simulated fallback poses while SofiaLive.list() is itself
@@ -840,7 +844,7 @@ const SofiaLive = {
       if(official&&!direction){
         // Keep the reported position available in the map and retain only
         // the actual fix for a later direction match, not a guessed 3D pose.
-        next.set(rawFix.id,{row:rawFix,rawFix,pending:true});
+        next.set(rawFix.id,{row:rawFix,rawFix,pending:true,pendingReason:'unresolved-heading'});
         this.framePrevious.delete(rawFix.id);this.frameCurrent.delete(rawFix.id);
         continue;
       }
@@ -877,7 +881,7 @@ const SofiaLive = {
           row.observedAt-prior.observedAt<=this.MAX_AGE&&
           this.match(prior.etaBearing===null?{...prior,bearing:null}:prior,row);
         if(!coherent){
-          next.set(row.id,{row,rawFix,pending:true,reacquiring:true});
+          next.set(row.id,{row,rawFix,pending:true,reacquiring:true,pendingReason:'awaiting-reacquisition'});
           continue;
         }
         // The feed often omits headings. Use the matched direction at
@@ -908,11 +912,12 @@ const SofiaLive = {
       // integrator confirms that the spawn pose is clear; this leaves the
       // route's simulated fleet visible while occupancy is unresolved.
       const admitAt=old?.reacquiring||stagedReentry?now+this.HANDOFF_MS:old?.admitAt;
+      const diagnostic=official?{}:null;
       if(old&&old.pending){
-        if(!this.canPresent(row,null)){next.set(row.id,{...old,row,rawFix});continue;}
+        if(!this.canPresent(row,null,diagnostic)){next.set(row.id,{...old,row,rawFix,pendingReason:diagnostic?.reason});continue;}
         old=null;
-      }else if(!old&&!this.canPresent(row,null)){
-        next.set(row.id,{row,rawFix,from:null,start:now,duration:1,motion:null,hold:false,holdSince:null,pending:true});
+      }else if(!old&&!this.canPresent(row,null,diagnostic)){
+        next.set(row.id,{row,rawFix,from:null,start:now,duration:1,motion:null,hold:false,holdSince:null,pending:true,pendingReason:diagnostic?.reason});
         continue;
       }
       const prev=old?this.sample(old,now):null;
@@ -1120,7 +1125,7 @@ const SofiaLive = {
       else if(h&&h.phase==='toSim'&&(this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))this.handoffs.set(key,{phase:'sim',start:now,trackId:t.row.id});
     }
   },
-  list(kind,now=Date.now()){
+  list(kind,now=Date.now(),admission=null){
     if(this.clockRolledBack(now))return [];
     if(!this.fresh(now))this.beginReturnToSimulation(now);
     // Never use the presentation snapshot for a new clearance query.
@@ -1132,14 +1137,16 @@ const SofiaLive = {
       const blocked=new Map(),available=new Set(),retry=new Map(),expired=new Set();
       for(const t of this.tracks.values()){
         const row=this.displayRow(t),key=this.serviceKey(row.kind,row.num);let h=this.handoffs.get(key);const isStale=!this.fresh(now);
-        if(t.pending||now<t.admitAt)continue;
+        const reject=reason=>admission?.set(t.row.id,reason);
+        if(t.pending){reject(t.pendingReason||'pending');continue;}
+        if(now<t.admitAt){reject('handoff');continue;}
         if(this.officialOnly()&&row.bearingSource==='static-trip-direction'&&
-            this.tripDirectionIndex?.routeFor(t.rawFix??row,now)==null)continue;
-        if(isStale&&(!h||now>this.validUntil(t)+this.HANDOFF_MS||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
+            this.tripDirectionIndex?.routeFor(t.rawFix??row,now)==null){reject('expired-static-direction');continue;}
+        if(isStale&&(!h||now>this.validUntil(t)+this.HANDOFF_MS||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS)){reject('stale');continue;}
         if(!isStale&&(now>this.validUntil(t)||
-            (t.hold&&now-t.holdSince>=this.MAX_AGE))){expired.add(key);continue;}
-        if(!isStale&&h&&h.phase==='toLive'&&this.HANDOFF_MS>0&&now-h.start<this.HANDOFF_MS)continue;
-        if(t.hold&&now-t.holdSince>=this.MAX_AGE)continue;
+            (t.hold&&now-t.holdSince>=this.MAX_AGE))){expired.add(key);reject('expired-track');continue;}
+        if(!isStale&&h&&h.phase==='toLive'&&this.HANDOFF_MS>0&&now-h.start<this.HANDOFF_MS){reject('handoff');continue;}
+        if(t.hold&&now-t.holdSince>=this.MAX_AGE){reject('expired-track');continue;}
         const p=this.sample(t,Math.min(now,this.validUntil(t)));
         const inBoard=this.officialOnly()?this.insideBoard(p):p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID;
         const makeShown=()=>{
@@ -1147,7 +1154,9 @@ const SofiaLive = {
           return {...p,source:isStale?'stale':'live',live:!isStale,stale:isStale,
             sweepFrom:this.framePrevious.get(p.id)||null,handoffOpacity:alpha,handoffPhase:isStale?'to-sim':h&&h.phase==='toLive'?'to-live':'active'};
         };
-        if(!inBoard||!this.canPresent(makeShown(),t.from)){
+        const diagnostic=admission?{}:null;
+        if(!inBoard||!this.canPresent(makeShown(),t.from,diagnostic)){
+          reject(inBoard?(diagnostic?.reason||'clearance'):'exterior-owner');
           if(inBoard||!blocked.has(key))blocked.set(key,{
             phase:inBoard?'sim':'toLive',start:now,trackId:t.row.id,blocked:true
           });
@@ -1157,7 +1166,7 @@ const SofiaLive = {
         if(h?.phase==='sim'&&h.blocked){
           h={phase:'toLive',start:now,trackId:t.row.id};
           retry.set(key,h);
-          if(this.HANDOFF_MS>0)continue;
+          if(this.HANDOFF_MS>0){reject('handoff');continue;}
         }
         all.push(makeShown());
       }
@@ -1181,6 +1190,23 @@ const SofiaLive = {
       else poses=[];
     }
     return kind?poses.filter(p=>p.kind===kind):poses;
+  },
+  // Aggregate one current outcome per validated central report. This opt-in
+  // diagnostic observes the same list admission path; no identifiers or GPS
+  // coordinates leave the method and no history is retained.
+  admissionDiagnostics(now=Date.now()){
+    if(!this.officialOnly()||!this.reportedFleet(now))return null;
+    const outcomes=new Map(),poses=this.list(undefined,now,outcomes),shown=new Map(poses.filter(p=>p.source==='live').map(p=>[p.id,p]));
+    const result={at:now,reports:0,admitted:0,held:0,reasons:{}};
+    for(const row of this.reportedPublication.reports.values()){
+      if(now>row.validUntil||this.cancelled(row,this.notices)||!this.insideBoard(row))continue;
+      result.reports++;
+      const p=shown.get(row.id);
+      if(p){result.admitted++;if(p.transitionBlocked)result.held++;continue;}
+      const reason=outcomes.get(row.id)||'track-unavailable';
+      result.reasons[reason]=(result.reasons[reason]||0)+1;
+    }
+    return result;
   },
   // Request identity is presentation-owned; polling must not draw economy RNG.
   requestSerial:0,
