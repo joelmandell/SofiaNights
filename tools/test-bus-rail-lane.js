@@ -1267,7 +1267,9 @@ assert(light?.sig,'missing UASG signal');
 const line=light.s-VehicleGeometry.size(b.kind).l-Math.max(.045,light.setback||0,Drivers.__railSetback(light));
 Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
 Trams.__fleet().splice(0,Trams.__fleet().length,tram);
-for(const phase of [0,11])
+// With the setback a queued bus travels another .225 tiles.
+// Phase 12 still encounters red on all starts and allows the full exit.
+for(const phase of [0,12])
 for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,18,18.3,18.6]){
   Drivers.__releaseJunction(b);
   Object.assign(b,{v:.53,stopProfileSpeed:.53,s:41.5,wait:0,bay:0,dir:1,stop:1,layover:0,retired:false});

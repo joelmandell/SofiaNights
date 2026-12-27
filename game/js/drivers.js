@@ -2183,16 +2183,17 @@ const Drivers = (() => {
       // The UASG queue ends beside the approach. Reserve the actual
       // coach path so a tram outside it can wait without blocking green.
       const southwest=node.x===56.87&&node.y===76.4&&event.dx<-.7&&event.dy>.6;
-      if((southwest||krakra||parallelBotev||terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||
+      const northeast=node.x===58.52&&node.y===78.25&&event.dx>.7&&event.dy<-.4;
+      if((southwest||northeast||krakra||parallelBotev||terminalEntry||terminalApproach||terminalCorner||terminalExit||pragaTurn||
           node.x===51.57&&node.y===69.13&&!event.sig&&event.dy<0)&&
          !path.stops?.some(st=>st.s>=low-.75&&st.s<=high+.75)){
         movement.railTurn=true;
         movement.railPoses=[];
-        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):(southwest||krakra||pragaTurn||terminalApproach)?low:Math.max(low,event.s-dim.l-.045);
+        const start=terminalEntry?Math.max(0,event.s-dim.l-Math.max(.045,setback,railSetback(event))):(southwest||northeast||krakra||pragaTurn||terminalApproach)?low:Math.max(low,event.s-dim.l-.045);
         let end=path.terminalBend&&path.throughReturn?Math.max(high,event.s+dim.l+.22):high;
         // The rear of 604 still crosses the near rail at the normal
         // release point. Retain the sampled sweep until the tail clears.
-        if(southwest){
+        if(southwest||northeast){
           end=Math.max(end,Math.min(path.len,event.s+.95));
           movement.railExtension=end-release;
         }
@@ -7398,6 +7399,11 @@ const Drivers = (() => {
     // the waiting coach before aligning with the southeast exit.
     for(const e of events)if(e.sig?.x===58.87&&e.sig.y===60.99&&e.dx>.6&&e.dy<-.7)
       e.setback=Math.max(e.setback||0,.50);
+    // At UASG the departing cab sweeps the stop line even before
+    // reaching the paired tracks. Keep the queue behind the same
+    // bend as the adjacent road approach.
+    for(const e of events)if(e.node.x===58.52&&e.node.y===78.25&&e.dx>.7&&e.dy<-.4)
+      e.setback=Math.max(e.setback||0,.27);
     // At the paired diagonal signals, keep the coach nose behind
     // the same turn envelope as the adjacent road queue.
     for(const e of events)if(e.sig&&(e.node.x===68.86&&e.node.y===68.79&&e.dy<-.6||
@@ -7922,6 +7928,24 @@ const Drivers = (() => {
     bus.approachBlockerId=null;
     const first=events[index],held=activeJunction(junctionId(first.node));
     if(held?.actor===bus)return true;
+    // A red light can separate the first approach check from the
+    // actual departure. Recheck both rails on green before committing
+    // to the bend, including the cab leaving the UASG platform.
+    if(first.node.x===58.52&&first.node.y===78.25&&first.dx>.7&&first.dy<-.4&&
+       R?.networkTrams?.length&&bus.v>0&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      const movement=vehicleMovement(bus,first.node,first);
+      const reach=first.s-bus.s+body+.8,seconds=reach/bus.v+.25;
+      const shape=VehicleGeometry.size('tram');
+      for(const tram of R.networkTrams){
+        if(tram.source!=='sim'||tram.yieldingTo===bus.id||
+           Math.hypot(tram.x-first.node.x,tram.y-first.node.y)>2+seconds*tram.speed)continue;
+        const arc=Trams.departureSweep(tram,seconds,true);
+        const box={halfWidth:shape.w,halfLength:shape.l,pad:0};
+        if(arc.some(q=>movement.railPoses?.some(p=>boxesOverlap(p,p,q,box)))){
+          bus.approachBlock='tram';return false;
+        }
+      }
+    }
     // Give the second westbound coach a chance to follow the first
     // through this green. A fresh request expires after four seconds.
     // The usual signal, queue and exit checks still govern both legs.
