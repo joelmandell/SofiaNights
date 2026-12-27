@@ -1288,32 +1288,47 @@ assert(light?.sig,'missing UASG signal');
 const line=light.s-VehicleGeometry.size(b.kind).l-Math.max(.045,light.setback||0,Drivers.__railSetback(light));
 Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
 Trams.__fleet().splice(0,Trams.__fleet().length,tram);
-// With the setback a queued bus travels another .225 tiles.
-// Phase 12 still encounters red on all starts and allows the full exit.
-for(const phase of [0,12])
+// The TM23 setback now holds the bus behind the rail sweep during red.
+// Sample the coach's path through both tracks to check that it really
+// waits while TM33 occupies that path, regardless of the signal phase.
+const path=Array.from({length:64},(_,i)=>
+  Drivers.placeBus({...b,s:line+(44-line)*(i+1)/64,bay:0,dir:1}));
+// Keep both original clocks. Phase 2 starts the green before the bus
+// reaches the stop line, so even the earliest tram must force a yield.
+for(const phase of [0,12,2])
 for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,18,18.3,18.6]){
   Drivers.__releaseJunction(b);
   Object.assign(b,{v:.53,stopProfileSpeed:.53,s:41.5,wait:0,bay:0,dir:1,stop:1,layover:0,retired:false});
   Object.assign(tram,{dir:1,dwell:0,parked:false,speed:.426,s:start});
-  // Both phases keep the same 220-step deadline. In the second one
-  // every coach must wait on red after yielding to the tram.
-  let held=0,crossed=false,red=false;
+  let waiting=false,held=false,crossed=false,red=false;
   for(let i=0;i<220;i++){
     tram.s=start+i*.05*.426;
     const t=Trams.list()[0],vt=phase+i*.05,before=b.s;
     Drivers.__tickOfflineBus(.05,{g:{vt},nearPeds:()=>[],networkTrams:[t]});
     const p=Drivers.placeBus(b);
-    if(b.waitReason==='tram')held++;
-    if(b.waitReason==='signal'&&Math.abs(line-b.s)<1e-6)red=true;
+    const signal=Drivers.phase(light.sig,light.dx,light.dy,vt);
+    const cab={...t,ang:Math.atan2(t.dy,t.dx)};
+    const overlaps=q=>Drivers.__vehicleFootprintsOverlap('bus',q,'tram',cab,.01);
+    const stopped=before===b.s&&Math.abs(line-b.s)<1e-6;
+    if(stopped&&signal.red&&b.waitReason==='signal')red=true;
+    if(!crossed&&path.some(overlaps)){
+      assert(b.s<=line+1e-6,'72 entered while TM33 occupied the crossing at '+vt);
+      if(stopped)waiting=true;
+      if(stopped&&signal.green&&b.waitReason==='tram')held=true;
+    }
     if(before<=line+1e-6&&b.s>line+1e-6){
-      assert(Drivers.phase(light.sig,light.dx,light.dy,vt).green,'72 entered outside green at '+vt);
+      assert(signal.green,'72 entered outside green at '+vt);
       crossed=true;
     }
-    assert(!Drivers.__vehicleFootprintsOverlap('bus',p,'tram',{...t,ang:Math.atan2(t.dy,t.dx)},.01),'bus 72 struck by TM33 at step '+i);
+    assert(!overlaps(p),'bus 72 struck by TM33 at step '+i);
   }
-  if(phase)assert(red,'missed the red phase after yielding to TM33 at '+start);
-  assert(crossed&&!b.retired,'72 did not leave the UASG light at '+start);
-  assert(held>0&&b.s>44,'bus must wait then clear both rails');
+  const trial=' at phase '+phase+', TM33 start '+start;
+  if(phase!==2)assert(red,'missed red stop'+trial);
+  // At phase 12 every tram clears before green. At phase 0 only the
+  // 18.6 start clears that early. Check all remaining green conflicts.
+  if(phase===2||phase===0&&start<18.6)assert(held,'72 failed to yield on green'+trial);
+  assert(crossed&&!b.retired,'72 did not leave the UASG light'+trial);
+  assert(waiting&&b.s>44,'bus must wait then clear both rails'+trial);
 }
 `)(require('node:assert/strict'));
 console.log('Bus 72 yields to TM33 and clears UASG');
