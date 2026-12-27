@@ -1238,6 +1238,9 @@ const Drivers = (() => {
     // The southbound trailer swings into this queue before it is
     // straight on the two short links joining Dondukov and Rakovski.
     if(e.sourceWayId==='672141058')return body+.43;
+    // A westbound van turns across the inner Evlogi stop line.
+    // The trailer queue reserves from the preceding segment.
+    if(e.sourceWayId==='1224369993')return Math.min(e.len-.01,body+.08);
     // A blocked exit can strand a car beyond the upstream route 94
     // hold. Leave room for the inner Evlogi lane's trailer sweep.
     if(e.sourceWayId==='769446289'&&e.direction==='forward')
@@ -1826,6 +1829,17 @@ const Drivers = (() => {
       if(line>=-1e-6&&line<=c.v*step&&line<room){
         const arrival=phase(link.b.signal,link.dx,link.dy,t+(remain+link.len)/c.v+.35);
         if(arrival.red){c.waitReason='signal';return Math.max(0,line);}
+        // A green at arrival still leaves the van's front in the
+        // departing outer lane on Evlogi. Wait for the last vehicle's
+        // tail to clear the short link and the beginning of its exit.
+        const owner=activeJunction(junctionId(link.b))?.actor;
+        if(owner&&owner!==c||nearbyVehicles(link.b.x,link.b.y,1.3,false).some(q=>{
+          const arm=q.actor.e;
+          return q.actor!==c&&(arm?.sourceWayId==='769446288'||
+            arm?.sourceWayId==='34606902'&&q.actor.s<body+.35);
+        })){
+          c.waitReason='junction';return Math.max(0,line);
+        }
       }
     }
     // Tsar Osvoboditel is split just before the Rakovski signal.
@@ -1855,7 +1869,8 @@ const Drivers = (() => {
     const pragaApproach=e.sourceWayId==='672354312'&&link.sourceWayId===e.sourceWayId&&
       e.sourceSegment===0&&link.sourceSegment===1;
     const longApproach=body>=.30&&e.sourceWayId==='19790670'&&link.sourceWayId==='882277033';
-    const stub=(gurko||dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
+    const ivanAsen=link.sourceWayId==='1224369993'&&body+.08>link.len;
+    const stub=(ivanAsen||gurko||dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
     // The final Evlogi stop line leaves even a compact car in the sweep
     // of routes 76 and 204. Reserve the signal on the upstream approach.
@@ -1906,7 +1921,7 @@ const Drivers = (() => {
     // The outer trailer swings beyond the asphalt edge of the crossing
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
-    const setback=skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?mergeGap:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=ivanAsen?body+.08-link.len:skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?mergeGap:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body,remain):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
     // A queued car can start just inside the wider rail setback but
@@ -3583,6 +3598,10 @@ const Drivers = (() => {
     if(e.sourceWayId==='280653321')return {idx,off:-.13};
     // Keep the inner eastbound queue clear of the westbound trailer swing.
     if(e.sourceWayId==='609935109'&&idx===0)return {idx,off:.01};
+    // On Ivan Asen the eastbound lane must clear a westbound van
+    // stopped at the bend, including its rear corner on the straight.
+    if((e.sourceWayId==='907861156'||e.sourceWayId==='769446289')&&e.direction==='reverse')
+      return {idx,off:.115};
     // The opposite cab swings across the centre of Maria Luiza on
     // this bend. Carry both northbound queues outside its rear sweep.
     if(e.sourceWayId==='1198210004'||e.sourceWayId==='457343666')return {idx,off:.079+idx*.176};

@@ -60,5 +60,49 @@ for(const kind of ['hatch','taxi','police','van','sedan']){
  assert(!Drivers.__junctionHeld(c,link.b),'a green approach must still reserve at the junction');
  Drivers.__releaseJunction(c);
 }
+// Opposing turns in the 360 s calendar run. Exercise both lane
+// choices, four different light phases and both fleet orderings.
+const before=edge(256185603),after=exit.b.out.find(q=>q!==exit.twin);
+assert.equal(after.sourceWayId,'431859926');
+Drivers.fleet.length=Drivers.buses.length=0;Drivers.__indexVehicles();
+let trials=0,ticks=0;
+function make(id,kind,q,route,lane,s,v){
+ return {id,e:q,kind,routeEdges:route.slice(),next:route[0],lane,off:g.laneOffset(q,lane,kind).off,
+  s,chosen:true,v,speed:v,distance:0,seed:42,stuck:0,junctions:new Set(),goal:route.at(-1).b};
+}
+function run(kind,lane,side,turn,clock,reverse){
+ const a=make('north',kind,before,turn?[arm,link.twin,e.twin]:[arm,cross,out],lane,.045,.5103);
+ const b=make('west',side,e,[link,exit,after],0,.04,.539);
+ const R={g:{vt:clock},networkTrams:[],nearPeds:()=>[]};
+ const label=[kind,lane,side,turn,clock,reverse].join('/');
+ const arr=reverse?[b,a]:[a,b];
+ Drivers.fleet.push(...arr);Drivers.__indexVehicles();
+ const done=new Set();
+ for(let i=0;i<720&&done.size<2;i++){
+  R.g.vt+=.05;Drivers.update(.05,R);ticks++;
+  assert(!a.retiring&&!b.retiring,label);
+  const p=Drivers.place(a),q=Drivers.place(b);
+  for(const c of Drivers.fleet){
+   const pose=Drivers.place(c);
+   assert(VehicleGeometry.roadClear(c.kind,pose.x,pose.y,pose.ang),label+' off road');
+  }
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,side,q,.015),label+' contact '+[i,a.s,b.s,a.e.id,b.e.id]);
+  if(a.e===(turn?e.twin:out))done.add(a);
+  if(b.e===after)done.add(b);
+  for(const c of done)if(c.s>.55&&Drivers.fleet.includes(c)){
+   Drivers.__releaseJunction(c);Drivers.fleet.splice(Drivers.fleet.indexOf(c),1);Drivers.__indexVehicles();
+  }
+ }
+ assert.equal(done.size,2,label+' jam '+[a.e.id,a.s,a.waitReason,b.e.id,b.s,b.waitReason]);
+ for(const c of arr)Drivers.__releaseJunction(c);
+ Drivers.fleet.length=0;Drivers.__indexVehicles();trials++;
+}
+for(const kind of ['sedan','van','hatch','taxi','police','semi'])for(const lane of [0,1])
+ for(const turn of [true,false])if(!turn||g.legalTurn(arm,link.twin,kind))
+ for(const clock of [266.5,270.5,274.5,278.5])
+  for(const reverse of [false,true])run(kind,lane,'van',turn,clock,reverse);
+assert.equal(trials,176);
+console.log('Ivan Asen opposing queues',{trials,ticks});
 `)(assert);
+
 console.log('Ivan Asen queues clear route 94 and both boulevard lanes');
