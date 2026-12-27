@@ -7,15 +7,20 @@ for(const west of [false,true])
 new Function('assert','west',prefix+code+`
 Drivers.update(.001,null);
 const [way,approach,exit,kind,s,run,x,y,tx,ty]=west?
- ['951273141','1429173845','670304475','hatch',.24918549924213249,0,54.296503,24.665390,55.05,24.534]:
+ ['951273141','1429173845','670304475','hatch',.24918549924213249,0,54.207168,24.635286,55.05,24.534]:
  ['672127631','671934347','455891709','semi',1.443003426508669,1,55.593518,24.768457,54.9,24.94];
 const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId===way&&e.direction==='forward');
 const c=Drivers.fleet[0],tram=Trams.__fleet().find(t=>t.id==='tram:sim:TM22:'+run+':0');
 Drivers.fleet.splice(1);Drivers.buses.length=0;
 Object.assign(c,{kind,e,s,prev:e.a.incoming.find(a=>a.sourceWayId===approach),next:e.b.out.find(e=>e.sourceWayId===exit),
  lane:0,off:g.laneOffset(e,0,kind).off,parking:null,speed:0});
+c.prevOff=g.laneOffset(c.prev,0,kind).off;
 Drivers.__indexVehicles();
 const p=Drivers.place(c);
+// The fitted westbound turn is nearly perpendicular to TM22 by this
+// distance. Its rear still occupies the track behind the northbound nose.
+if(west)assert(Math.sin(p.ang)<-.99);
+assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
 assert(Math.hypot(p.x-x,p.y-y)<.00001);
 let start;
 for(let s=0;s<tram.path.len;s+=.005){
@@ -33,6 +38,7 @@ for(;d<1;d+=.01){
  assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',pose(d+.01),kind,p,0));
 }
 assert(d<0);
+if(west)assert(d<-.20,'cab did not leave the turning hatchback room');
 assert.equal(tram.yieldingTo,c.id);
 if(west){
  // The turning hatchback can enter the safety margin after the

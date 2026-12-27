@@ -904,6 +904,7 @@ const Drivers = (() => {
     ) ? body+.38 : 0;
   }
   function entryStopLine(e,next,body){
+    if(dondukovNorth(e,next))return body+.39;
     // Keep the approach queue clear of the right turn onto the
     // short link at Vazrazhdane, including the van's front overhang.
     if(e.sourceWayId==='1390469245')return Math.min(e.len-.035,body+.30);
@@ -1449,6 +1450,40 @@ const Drivers = (() => {
   }
   function trailerMerge(c){
     return c.kind==='semi'&&c.e.sourceWayId==='668557311'&&c.next?.sourceWayId==='672999662';
+  }
+  // The two Rakovski stubs span the two tram tracks. There is no
+  // waiting space between the first junction and the north signal.
+  function dondukovNorth(e,link){
+    return e.sourceWayId==='671934347'&&link?.sourceWayId==='1234144805';
+  }
+  function reserveDondukovNorth(c,remain,body,t,R){
+    const first=c.next,second=first.b.out.find(e=>e.sourceWayId==='22893221');
+    if(!second||!second.b.signal||!legalTurn(first,second,c.kind))return false;
+    const node=second.b,reach=remain+first.len+second.len;
+    const time=reach/Math.max(.1,c.v)+.55;
+    if(!phase(node.signal,second.dx,second.dy,t).green||
+       !phase(node.signal,second.dx,second.dy,t+time).green)return false;
+    const planned=c.routeEdges?.[0]===first&&c.routeEdges[1]===second&&c.routeEdges[2];
+    const preview=planned?null:{...c,e:second,next:null,chosen:false,routeEdges:null};
+    const exit=planned||nextEdge(preview);
+    if(!exit||!legalTurn(second,exit,c.kind))return false;
+    const lane=laneOffset(first,c.lane,c.kind),far=laneOffset(second,lane.idx,c.kind);
+    const projected={...c,e:second,next:exit,prev:first,prevOff:lane.off,lane:far.idx,off:far.off,s:0};
+    if(!downstreamSpace(node,exit.dx,exit.dy,body+.22,c,projected)||
+       !downstreamJunctionSpace(c,node,exit.dx,exit.dy,body+.22,R)||
+       junctionPedestrian(node,R?.nearPeds?.(node.x,node.y,.5),R))return false;
+    const strip={x:(c.e.b.x+node.x)/2,y:(c.e.b.y+node.y)/2,ang:Math.atan2(second.dy,second.dx),
+      halfLength:(first.len+second.len)/2+body+.28,halfWidth:.42,pad:.06};
+    if(R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep&&
+       tramSweepsStrip(R,strip,time+(body+.32)/c.v,null,c.id,true))return false;
+    const movement={...vehicleMovement(projected,node),railTurn:true,railSweep:strip,railPoses:[strip],bounds:null};
+    if(tramConflictsMovement(node,movement,R)||!claimJunction(c,node,reach+body+.28,movement))return false;
+    if(!planned){
+      c.routeEdges=[first,second,...(preview.routeEdges?.[0]===exit?preview.routeEdges:[exit])];
+      c.goal=preview.goal;c.trip=preview.trip;c.choice=preview.choice;
+      c.routeMisses=preview.routeMisses;c.retryRouteAt=preview.retryRouteAt;
+    }
+    return true;
   }
   // Stop before the tram starts turning across the outer lane. Both
   // signal admission and rail clearance must use the same waiting pose.
@@ -6134,9 +6169,14 @@ const Drivers = (() => {
            lineRoom<=c.v*step&&(unreserved||yieldAtTerminal(c,t)||blockedTrailerMerge(c,byEdge)||!downstreamSpace(e.b,c.next.dx,c.next.dy,body+.22,c)||
            !downstreamJunctionSpace(c,e.b,c.next.dx,c.next.dy,body+.22,R)||
            (trailerMerge(c)&&!reserveTrailerMerge(c,remain,body,R))||
+           (dondukovNorth(e,c.next)&&!reserveDondukovNorth(c,remain,body,t,R))||
            (pirotskaApproach(e,c.next)&&!reserveSpur(c,remain,body,t,R))||
            !reserveVehicleCrossing(c,e.b,remain,body,R))){
           if(trailerMerge(c))releaseJunction(c,junctionId(c.next.b));
+          if(dondukovNorth(e,c.next)){
+            const second=c.next.b.out.find(q=>q.sourceWayId==='22893221');
+            if(second)releaseJunction(c,junctionId(second.b));
+          }
           if(pirotskaApproach(e,c.next)){
             const link=c.next.sourceWayId==='1041804302'?c.next.b.out[0]:c.next;
             if(link?.b.out.length===1)releaseJunction(c,junctionId(link.b.out[0].b));
@@ -8371,8 +8411,13 @@ const Drivers = (() => {
         // leader may already occupy the shared lane before the join.
         const merging=e?.sourceWayId==='22893228'&&q.actor.next?.sourceWayId==='1429173845'&&
           q.actor.s>e.len-entryStopLine(e,q.actor.next,VehicleGeometry.size(q.kind).l);
-        const alignmentLimit=merging||e?.sourceWayId==='951273141' ? .65 : feeder ? .82 : .98;
-        if(!e||(!median&&(alignment<alignmentLimit||
+        // The nose can already face north while the rear is still on
+        // the westbound track. Follow the occupied approach through
+        // the whole turn, including the last part past 45 degrees.
+        const signalTurn=e?.sourceWayId==='951273141';
+        const approachAlignment=signalTurn?Math.max(alignment,e.dx*Math.cos(current.ang)+e.dy*Math.sin(current.ang)):alignment;
+        const alignmentLimit=merging||signalTurn ? .65 : feeder ? .82 : .98;
+        if(!e||(!median&&(approachAlignment<alignmentLimit||
            (q.p.x-current.x)*e.dx+(q.p.y-current.y)*e.dy<=0)))continue;
         // A trailer at the second Botev signal still occupies the track
         // on the short connector before the shared southbound lane.
