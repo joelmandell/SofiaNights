@@ -191,21 +191,53 @@ Drivers.seed(114);
 assert(Drivers.fleet.length===114,'weekday rush failed to seed its full fleet');
 const rushKinds=new Set(Drivers.fleet.map(c=>c.kind));
 assert(['sedan','hatch','taxi','police','van','semi'].every(kind=>rushKinds.has(kind)),'rush did not exercise every road vehicle category');
-let rushPoses=0;
+// Two boundary fades may finish one tick apart. Admissions are paced
+// at .10 s, so check the missing slot and the next legal replacement
+// without dropping a scheduled pose check or changing the demand.
+let previous=new Set(Drivers.fleet),lastAdmission=-Infinity;
+const seen=new Set(Drivers.fleet.map(c=>c.id));
+let rushPoses=0,scheduledPoses=0,scheduledGaps=0,boundaryExits=0,admissions=0,checkedPoses=0;
 for(let i=0;i<400;i++){
   g.vt=30+i*.05;
   Drivers.update(.05,{g});
-  if(i%20!==0)continue;
-  for(const c of Drivers.fleet){
-    const p=Drivers.place(c);rushPoses++;
+  const cars=Drivers.fleet,current=new Set(cars);
+  assert(new Set(cars.map(c=>c.id)).size===cars.length,'rush-hour car identity was duplicated');
+  for(const c of previous)if(!current.has(c)){
+    assert(c.retiring?.reason==='boundaryExit'&&graph.boardEdge(c.e.b)&&Drivers.carOpacity(c)===0,
+      'rush-hour car removed before a full boundary fade: '+c.id);
+    boundaryExits++;
+  }
+  for(const c of cars)if(!previous.has(c)){
+    assert(!seen.has(c.id)&&c.admittedAt!=null&&graph.boardEdge(c.e.a),'invalid rush-hour admission');
+    assert(i-lastAdmission>=2,'rush-hour admission exceeded the .10 s budget');
+    seen.add(c.id);lastAdmission=i;admissions++;
+  }
+  const recovering=previous.size<114;
+  previous=current;
+  assert(cars.length===114-boundaryExits+admissions,'unaccounted rush-hour vehicle');
+  assert(cars.length===114||cars.length===113&&!recovering&&i===lastAdmission+1,
+    'rush-hour departure not replaced at next admission');
+  const scheduled=i%20===0;
+  if(!scheduled&&!recovering&&cars.length===114)continue;
+  for(const c of cars){
+    const p=Drivers.place(c);
     assert(Drivers.__roadClear(c.kind,p.x,p.y,p.ang),'rush-hour vehicle left the road: '+c.kind);
   }
-  assert(new Set(Drivers.fleet.map(c=>c.id)).size===Drivers.fleet.length,'rush-hour car identity was duplicated');
+  checkedPoses+=cars.length;
+  if(scheduled){
+    scheduledPoses+=cars.length;
+    if(cars.length<114)scheduledGaps++;
+  }
+  // Keep the full-fleet comparison at twenty samples of 114. When a
+  // scheduled tick is short, also check the entire recovered next tick.
+  if(cars.length===114&&(scheduled||recovering&&i%20===1))rushPoses+=cars.length;
 }
+assert(boundaryExits>0&&admissions===boundaryExits&&scheduledPoses+scheduledGaps===2280,
+  'rush-hour boundary accounting or sample count changed');
 const rush=Drivers.diagnostics();
 assert(rush.targetCars===114&&rush.cars===114&&rushPoses===2280,'rush-hour demand or sample size changed unexpectedly');
 assert(rush.throughput.travelTiles>0&&rush.throughput.delaySeconds>0&&rush.throughput.junctionsCleared>0,'rush-hour telemetry did not record movement, delay and throughput');
-return {parking,parkedFrames,largestStep,rushCars:rush.cars,rushPoses,throughput:rush.throughput};
+return {parking,parkedFrames,largestStep,rushCars:rush.cars,rushPoses,scheduledPoses,scheduledGaps,checkedPoses,boundaryExits,admissions,throughput:rush.throughput};
 
 `;
 const boardingChecks = `
