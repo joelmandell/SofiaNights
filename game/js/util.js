@@ -8,7 +8,7 @@ const GRID = 96;
 // Geographic distance is independent of the deliberately stylised actor art.
 // Centralise existing dimensions without migrating saves or changing road masks.
 const WorldScale = Object.freeze({
-  metresPerTile:25, eyeHeight:.208, strideMetres:.75, walkingRadius:.075,
+  metresPerTile:25, eyeHeight:.148, strideMetres:.75, walkingRadius:.075,
   // Manual virtual movement should respond promptly on touch screens; this is
   // presentation locomotion and does not change the real step reward ledger.
   // First-person art is deliberately much larger than geographic scale. A
@@ -16,7 +16,9 @@ const WorldScale = Object.freeze({
   // neither value is used by the real step reward ledger.
   manualWalkMetresPerSecond:16, manualTapMetres:4,
   manualTapWalkMetresPerSecond:16, stepWalkMetresPerSecond:3.6,
-  pedestrianMeshScale:.245,
+  // Shipped pedestrian meshes are normalized to unit height. Match their
+  // street scale to the sedan/coach roof heights, not geographic metres.
+  pedestrianMeshScale:.17,
   // The foot-center travel across each planted half-cycle averages .5336
   // normalized model units for the regular stride. Six coats use a shorter 16° swing.
   // Advancing the root by twice that span per full animation cycle keeps the

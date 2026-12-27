@@ -3,9 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 
-const WorldScale={walkingRadius:.075,pedestrianMeshScale:.245,eyeHeight:.208,
-  strideMetres:.75,manualWalkMetresPerSecond:4.2,stepWalkMetresPerSecond:3.6,
-  toTiles:metres=>metres/25};
+const WorldScale=new Function(fs.readFileSync('game/js/util.js','utf8')+';return WorldScale;')();
 const source=fs.readFileSync('game/js/walk.js','utf8');
 const context=vm.createContext({WorldScale,Math,performance:{now:()=>0}});
 vm.runInContext(source+'\nglobalThis.WalkCamera=WalkCamera;',context);

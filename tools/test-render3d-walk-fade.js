@@ -15,7 +15,9 @@ function functionSource(name){
   throw Error(`unterminated ${name}`);
 }
 
-const context=vm.createContext({Math,WorldScale:{walkingRadius:.075,pedestrianMeshScale:.245},clamp:(v,a,b)=>Math.max(a,Math.min(b,v))});
+const WorldScale=new Function(fs.readFileSync('game/js/util.js','utf8')+';return WorldScale;')();
+const bodyRadius=.4228793029416457*WorldScale.pedestrianMeshScale*.96;
+const context=vm.createContext({Math,WorldScale,clamp:(v,a,b)=>Math.max(a,Math.min(b,v))});
 vm.runInContext(`const pedestrianBodyRadius=.4228793029416457*WorldScale.pedestrianMeshScale*.96;\n`+
   functionSource('pedestrianRenderCoverage')+'\n'+functionSource('pedestrianCameraBlocked')+'\n'+functionSource('packFadeEmission'),context);
 const opacity=vm.runInContext('pedestrianRenderCoverage',context);
@@ -23,7 +25,7 @@ const pack=vm.runInContext('packFadeEmission',context);
 const blocked=vm.runInContext('pedestrianCameraBlocked',context);
 const actor={x:0,y:0,hgt:1.07};
 assert.equal(opacity(actor,0,0),0,'actor overlapping the camera was not hidden');
-actor.y=.335;
+actor.y=(WorldScale.walkingRadius+bodyRadius*actor.hgt+.01+.48)/2;
 const mid=opacity(actor,0,0);
 assert(mid>.45&&mid<.55,`fade midpoint was not smooth: ${mid}`);
 actor.y=.8;assert.equal(opacity(actor,0,0),1,'distant actor was faded');
@@ -38,7 +40,7 @@ const collisionRenderer={nearPeds(x,y,r){queryRadius=r;return [
   {x:x+.01,y,hgt:1.07,boarding:true}
 ];}};
 assert.equal(blocked(collisionRenderer,0,0,.075),true,'active pedestrian did not block camera');
-assert(queryRadius>.18,'camera query did not include actor extent');
+assert(queryRadius>=WorldScale.walkingRadius+bodyRadius*1.1+.01-1e-9,'camera query did not include actor extent');
 assert.equal(blocked({nearPeds:()=>[]},0,0,.075),false,'empty local query blocked camera');
 
 const passContext=vm.createContext({gl:{LESS:'LESS',LEQUAL:'LEQUAL',calls:[],

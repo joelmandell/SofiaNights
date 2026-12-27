@@ -5,6 +5,14 @@ const {E,A,W,V}=new Function(['util','streets','assets','environmentassets'].map
  '\nreturn {E:SofiaEnvironment,A:SofiaAssets,W:WorldScale,V:VehicleGeometry}')();
 const r=W.walkingRadius;
 assert(W.eyeHeight<W.pedestrianMeshScale);
+// Imported pedestrian idle meshes are normalized to height 1 (stance test).
+// Scale the actual rendered adult relative to the body of ordinary vehicles.
+const adultHeight=W.pedestrianMeshScale*.96;
+const sedanRoof=V.size('sedan').h*W.vehicleHeightFactor('sedan');
+const coachRoof=V.size('bus').h*W.vehicleHeightFactor('bus');
+assert(adultHeight/sedanRoof>=1.15&&adultHeight/sedanRoof<=1.40,'adult/ordinary sedan roof proportions');
+assert(adultHeight*1.08<coachRoof,'tall pedestrian must not tower over a coach');
+console.log('Adult/ sedan and coach roof ratios:',adultHeight/sedanRoof,adultHeight/coachRoof);
 for(const [kind,style] of Object.entries(A.shopStyles)){
  const m=A.facadeMetrics(style.h);
  assert(m.doorHalfWidth-.008>=r+.01,kind+' door frame too narrow');
