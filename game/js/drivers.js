@@ -865,6 +865,13 @@ const Drivers = (() => {
   // Stop short of its side only while occupied. Moving the signal line
   // permanently would push the queue back onto the tram turnback.
   function crossoverRoom(c,remain,body,byEdge){
+    // An eastbound feeder already owns the box. Stage new opposing
+    // crossover arrivals outside its swept receiving lane, not at every red.
+    if(c.e.sourceWayId==='288281160'&&c.e.direction==='reverse'&&c.next?.sourceWayId==='672924362'){
+      const owner=activeJunction(junctionId(c.e.b))?.actor;
+      if(owner&&(owner.e?.sourceWayId==='672925846'&&owner.next===c.e.twin||
+         owner.e===c.e.twin&&owner.prev?.sourceWayId==='672925846'))return Math.max(0,remain-body-.50);
+    }
     // The skew side street ends over the southbound running lane.
     // Yield upstream while traffic on the main road crosses its nose.
     if(c.e.sourceWayId==='258407815'&&c.e.direction==='forward'&&remain<body+1&&
@@ -3021,6 +3028,18 @@ const Drivers = (() => {
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
+    // At Pirotska the opposite crossover waiting nose may already
+    // occupy the feeder turn. Do not acquire the box until its actual
+    // remaining sweep is clear; an existing owner still finishes first.
+    if(actor.e?.sourceWayId==='672925846'&&actor.next?.sourceWayId==='288281160'&&
+       actor.next.direction==='forward'&&!actor.parking){
+      const span=remain+Math.min(actor.next.len,1.15),n=Math.max(1,Math.ceil(span/.01));
+      for(const q of nearbyVehicles(node.x,node.y,2,false)){
+        if(q.actor===actor||q.actor.e!==actor.next.twin||q.actor.next?.sourceWayId!=='672924362')continue;
+        const p=place(q.actor);
+        for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/n),q.kind,p,.025))return false;
+      }
+    }
     // Both left turns cross the Dondukov tracks before a second
     // signal. Neither median can store a waiting vehicle.
     const west=actor.e?.sourceWayId==='96644678'&&actor.next?.sourceWayId==='258888784';
@@ -8822,7 +8841,11 @@ const Drivers = (() => {
         const turningNorth=botevNorthTurn(e,q.actor.next)&&
           e.len-q.actor.s<entryStopLine(e,q.actor.next,VehicleGeometry.size(q.kind).l)-1e-6||
           botevNorthTurn(q.actor.prev,e)&&q.actor.s<.55;
-        const median=turningNorth||terminalExit||transverseExit||(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
+        const pirotskaTurn=e?.sourceWayId==='672925846'&&q.actor.next?.sourceWayId==='288281160'&&
+          activeJunction(junctionId(e.b))?.actor===q.actor||
+          q.actor.prev?.sourceWayId==='672925846'&&e?.sourceWayId==='288281160'&&q.actor.s<.55&&
+          activeJunction(junctionId(e.a))?.actor===q.actor;
+        const median=turningNorth||pirotskaTurn||terminalExit||transverseExit||(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
           e?.sourceWayId==='300225753'||e?.sourceWayId==='280653325')&&q.actor.prev&&
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
@@ -8872,7 +8895,7 @@ const Drivers = (() => {
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap)){
           // A turning car may enter the Dondukov buffer between steps.
           // Hold before physical contact while the car clears the tracks.
-          if((turningNorth||merging||terminalExit||transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
+          if((turningNorth||pirotskaTurn||merging||terminalExit||transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
             if(tram)tram.yieldingTo=q.actor.id;
             return 0;
           }
