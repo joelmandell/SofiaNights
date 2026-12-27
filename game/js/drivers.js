@@ -1746,7 +1746,7 @@ const Drivers = (() => {
     // A compact feeder bends into the return sweep before its final
     // segment. Keep the queue upstream until the whole exit is free.
     const shortReturn=link.len<.70&&link.one&&link.b.out.some(out=>returnMerge(link,out));
-    const shortFork=shortReturn||skobelev||acrossTracks||vesletsFreight(e,link,c.kind)||
+    const shortFork=shortReturn||skobelev||acrossTracks||vesletsEntry(e,link,c.kind,R)||
       e.sourceWayId==='542482296'&&link.sourceWayId==='951266244'||
       // The turn from Shishman sweeps .37 tiles into the westbound
       // lane. Reserve from the preceding link before the .36 stub.
@@ -9078,8 +9078,13 @@ const Drivers = (() => {
     }
     return room;
   }
-  function vesletsFreight(e,link,kind){
-    return VehicleGeometry.size(kind).l>=.20&&e.sourceWayId==='1210604386'&&link?.sourceWayId==='1228681005';
+  function vesletsEntry(e,link,kind,R){
+    if(e.sourceWayId!=='1210604386'||link?.sourceWayId!=='1228681005')return false;
+    // The opposing tram turns north across the end of the short link.
+    // Even a small car cannot wait there without obstructing its cab.
+    // On the outbound bend compact cars can still queue on the link.
+    return VehicleGeometry.size(kind).l>=.20||R?.networkTrams?.some(t=>
+      t.source==='sim'&&t.dx<0&&t.x>link.a.x&&Math.hypot(t.x-link.b.x,t.y-link.b.y)<4);
   }
   // The Botev curve crosses the southbound strip between junctions.
   // Wait before the bend if a simulated tram will sweep the lane
@@ -9205,7 +9210,7 @@ const Drivers = (() => {
     // The eastbound trailer occupies both Veslets junctions while
     // turning TM20/22 cabs swing over the short link. At the TM58
     // platform the bend reaches back onto the first segment.
-    const eastVeslets=vesletsFreight(e,link,c.kind);
+    const eastVeslets=vesletsEntry(e,link,c.kind,R);
     const platform=e.sourceWayId==='230377101'&&e.sourceSegment===0&&e.direction==='forward'&&link;
     // Check both tracks from the first line. There is no waiting
     // space for a turning car on the short Budapest Street median.
