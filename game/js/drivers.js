@@ -1068,6 +1068,7 @@ const Drivers = (() => {
     // The short approach at Gurko can already have a queue when the
     // side-street passenger car arrives. Reserve outside its trailer sweep.
     if(e.sourceWayId==='454967846'&&next?.sourceWayId==='672185579')return body+.35;
+    if(gurkoLeftTurn(e,next))return body+.41;
     // The Pencho turn and the Vitosha queue merge onto the same exit.
     if(e.sourceWayId==='456124574'&&next?.sourceWayId==='23129609')return body+.19;
     // At the diagonal merge into Evlogi the eastbound coach sweeps
@@ -3764,6 +3765,11 @@ const Drivers = (() => {
       q.next===e.twin&&arm.len-q.s<2.2));
     return passing||approaching ? .45 : 0;
   }
+  // Gurko's left-turn queue must leave room for traffic on the
+  // side street, even if it arrives after the queue forms.
+  function gurkoLeftTurn(a,b){
+    return a?.sourceWayId==='454967846'&&b?.sourceWayId==='69975256';
+  }
   function aksakovTurn(a,b){
     return a?.sourceWayId==='953078700'&&b?.sourceWayId==='20316164';
   }
@@ -6155,7 +6161,8 @@ const Drivers = (() => {
         const sideGap=e.one&&e.lanes>=4&&boulevardTurnGap(e,body,byEdge);
         // A red queue can form before the crossing vehicle reaches
         // Gurko's short final link. Retain the outer line even then.
-        const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&(
+        const diagonalGap=e.b.x===43.91&&e.b.y===49.62&&e.lanes===2&&
+          !gurkoLeftTurn(e,c.next)&&(
           e.sourceWayId==='454967846'&&c.lane===1&&e.b.out.some(out=>out.sourceWayId==='1315643035'&&
             byEdge.get(out)?.some(car=>car.s<VehicleGeometry.size(car.kind).l+.44))||
           e.sourceWayId==='672185579'&&c.lane===1&&c.next?.sourceWayId==='1315643035'&&
@@ -6246,7 +6253,8 @@ const Drivers = (() => {
            remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b)))stopLine=body+.045;
         // A car already inside the new clearance must still reserve
         // the shared lane before entering. Never move it backwards.
-        if(remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b))&&(e.b.mergeSetback||returnMergeGap(e,c.next)))
+        if(remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b))&&
+           (e.b.mergeSetback||gurkoLeftTurn(e,c.next)||returnMergeGap(e,c.next)))
           stopLine=remain;
         // A vehicle already inside the widened Patriarch approach
         // still needs to claim the trolleybus crossing before turning.
