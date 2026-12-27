@@ -1891,8 +1891,9 @@ const Drivers = (() => {
       const shift=Math.max(.36,Math.abs(actor.off||0),Math.abs(actor.prevOff||0),Math.abs(off),Math.abs(actor.parking?.bay?.offset||0));
       const p=(e,s)=>({x:e.a.x+e.dx*s,y:e.a.y+e.dy*s});
       const extent=botevTrailerTurn(a,b,actor.kind)?BOTEV_TRAILER_SPAN:.55;
+      const curve=actor.parking?null:shortTurn(a,b,actor.off,off,actor.kind);
       const approach=advanced ? .55 : Math.max(extent,entryStopLine(a,b,dim.l)+.05);
-      const departure=pragaExit(b)?PRAGA_CLEAR:extent;
+      const departure=pragaExit(b)?PRAGA_CLEAR:Math.max(extent,curve?.exit||0);
       const segments=[[p(a,Math.max(0,a.len-approach)),p(a,a.len)],[p(b,0),p(b,Math.min(departure,b.len))]];
       const movement={radius:body+shift+.005,segments};
       // Each side of a turn has its own lane and blend. A short link
@@ -1906,7 +1907,12 @@ const Drivers = (() => {
         // beyond half the turn angle there, so reserve its diagonal.
         const span=offsetTurnSpan(a,b,actor.off,off,actor.kind);
         const bend=span&&offsetBend(a,actor.off,b,off,0,span,actor.kind);
-        const curve=shortTurn(a,b,actor.off,off,actor.kind);
+        // Wide inside turns still occupy the crossing until the
+        // vehicle has straightened along its receiving lane.
+        if(curve?.exit>.55){
+          movement.turnExit=curve.exit;
+          movement.railExtension=curve.exit-.22;
+        }
         if(curve)movement.radius=Math.max(movement.radius,body+curve.radius+.005);
         movement.strips=segments.map(([p,q],i)=>{
           const e=i?b:a,extent=i ? departure : approach;
@@ -2471,7 +2477,7 @@ const Drivers = (() => {
     const remaining=held.clearAt-c.distance;
     const dim=VehicleGeometry.size(c.kind);
     const blend=Math.min(Math.max(.12,dim.l*1.25),c.e.len*.5);
-    if(!(remaining>0&&c.s>=blend&&c.s+remaining<c.e.len))return held.movement;
+    if(!(remaining>0&&c.s>=blend&&c.s+remaining<c.e.len)||c.s<(held.movement.turnExit||0))return held.movement;
     const e=c.e,mid=c.s+remaining/2;
     const t=Math.max(0,1-(e.len-c.s-remaining)/blend),weight=t*t*(3-2*t);
     // Bound the offset change and corner rotation through the final
@@ -3577,9 +3583,9 @@ const Drivers = (() => {
   function rakovskiMedianTurn(a,b,ao){
     return ao>.15&&a.sourceWayId==='22893222'&&b.sourceWayId==='1128202025';
   }
-  // The receiving link on Bulgaria is .461 tiles. Other compact
-  // fits extend at most .44 tiles from the junction.
-  const MAX_TURN_EXIT=.47;
+  // A wide boulevard inside turn can intersect the offset lane
+  // more than .7 tiles before the junction centre.
+  const MAX_TURN_SPAN=.9;
   function cherniLeft(a,b,ao,bo){
     return a.sourceWayId==='577845202'&&b.sourceWayId==='257782893'&&
       ao<-.15&&bo<-.15&&a.a.incoming[0]?.sourceWayId==='882277037'&&b.b.out[0]?.sourceWayId==='882277035';
@@ -3638,8 +3644,16 @@ const Drivers = (() => {
             [.1,1],[.45,.1],[.1,.45],[.7,.25],[.7,.45],
             [1.4,.25],[1.4,.7],[1.4,.05],[.05,.45]
           ]){
-            curve=fitShortTurn(a,b,ao,bo,kind,ta,tb,true);
+            curve=fitShortTurn(a,b,ao,bo,kind,ta,tb,.44);
             if(curve)break;
+          }
+          // Beyond a right angle, hold both endpoint tangents on
+          // their own side of the miter. Use the extra space only
+          // when the signal setback and both edges can contain it.
+          if(!curve&&a.b.signal&&a.dx*b.dx+a.dy*b.dy<-.5&&
+             Math.min(a.len,b.len)>=MAX_TURN_SPAN*2&&
+             entryStopLine(a,b,VehicleGeometry.size(kind).l)>=MAX_TURN_SPAN){
+            curve=fitShortTurn(a,b,ao,bo,kind,.45,.45,MAX_TURN_SPAN);
           }
         }
       }
@@ -3727,14 +3741,14 @@ const Drivers = (() => {
     return dot<.45&&(ao*bo<=0||Math.max(Math.abs(ao),Math.abs(bo))>=.15)||
       kind==='van'&&(dot<.35||Math.abs(ao-bo)>.04&&dot<.95);
   }
-  function fitShortTurn(a,b,ao,bo,kind,ka,kb,extended=false){
+  function fitShortTurn(a,b,ao,bo,kind,ka,kb,span=0){
     // Use up to half of each link independently, so two consecutive
     // curves can meet at the lane centre without requiring advance
     // knowledge of the driver's second turn.
     const compact=a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId);
-    const narrow=!extended&&(compact||a.twin===b);
-    const entry=narrow?turnBlend(a,kind):Math.min(.44,a.len*.5);
-    const exit=narrow?turnBlend(b,kind):Math.min(.44,b.len*.5,
+    const narrow=!span&&(compact||a.twin===b);
+    const entry=narrow?turnBlend(a,kind):Math.min(span||.44,a.len*.5);
+    const exit=narrow?turnBlend(b,kind):Math.min(span||.44,b.len*.5,
       b.sourceWayId==='96644678'&&kind==='semi'?turnBlend(b,kind):Infinity);
     const x0=-a.dx*entry-a.dy*ao,y0=-a.dy*entry+a.dx*ao;
     const x3=b.dx*exit-b.dy*bo,y3=b.dy*exit+b.dx*bo;
@@ -3812,11 +3826,11 @@ const Drivers = (() => {
   }
   function shortTurnLimit(c,remain){
     let limit=Infinity;
-    if(c.prev&&c.s<MAX_TURN_EXIT){
+    if(c.prev&&c.s<MAX_TURN_SPAN){
       const curve=shortTurn(c.prev,c.e,c.prevOff,c.off,c.kind);
       if(curve&&c.s<curve.exit)limit=curve.limit;
     }
-    if(c.next&&remain<.8){
+    if(c.next&&(remain<.8||remain<MAX_TURN_SPAN+.35&&c.e.dx*c.next.dx+c.e.dy*c.next.dy<-.5)){
       // Stay on the rail-safe taper on Dondukov, but slow before
       // merging across two offset lanes on the short signal link.
       if(c.e.sourceWayId==='951273141'&&c.next.sourceWayId==='404864480'&&c.off<0)
@@ -3883,11 +3897,11 @@ const Drivers = (() => {
       const span=offsetTurnSpan(c.prev,e,c.prevOff,c.off,c.kind);
       if(span&&c.s<span)p=offsetBend(c.prev,c.prevOff,e,c.off,c.s,span,c.kind);
     }
-    if(c.prev&&c.s<MAX_TURN_EXIT){
+    if(c.prev&&c.s<MAX_TURN_SPAN){
       const curve=shortTurn(c.prev,e,c.prevOff,c.off,c.kind);
       if(curve&&c.s<curve.exit)p=curve.pose(c.s);
     }
-    if(c.next&&e.len-c.s<.44){
+    if(c.next&&e.len-c.s<MAX_TURN_SPAN){
       const curve=shortTurn(e,c.next,c.off,laneOffset(c.next,c.lane,c.kind).off,c.kind);
       if(curve&&e.len-c.s<curve.entry)p=curve.pose(c.s-e.len);
     }

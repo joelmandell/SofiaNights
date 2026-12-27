@@ -38,7 +38,9 @@ const cases=[
  [157740322,1315708659,'reverse'],[157690174,749217714],
  [603512964,673724111,'reverse'],[1128202025,22893222],
  [451756746,1128202025],[1002077562,980089237,'reverse'],
- [1223449813,215631370,'reverse'],[1223449815,1223449814]
+ [1223449813,215631370,'reverse'],[1223449815,1223449814],
+ // Offset centre lines meet more than .65 tiles behind the node.
+ [53562667,53562668],[608968959,81104257]
 ];
 const delta=(a,b)=>Math.atan2(Math.sin(b.ang-a.ang),Math.cos(b.ang-a.ang));
 const ahead=(p,q)=>(q.x-p.x)*Math.cos(p.ang)+(q.y-p.y)*Math.sin(p.ang);
@@ -53,12 +55,20 @@ for(const ids of cases){
   const move=Drivers.__vehicleMovement(approach,a.b);
   const label=ids+' '+kind+' '+lane;
   const at=d=>Drivers.place(d<0?{...approach,s:a.len+d}:{...exit,s:d});
-  const span=Math.min(.48,a.len/2),end=Math.min(.48,b.len/2);
+  const wide=ids[0]===53562667&&lane===2||ids[0]===608968959&&lane<2;
+  const span=wide ? .9 : Math.min(.48,a.len/2),end=wide ? .9 : Math.min(.48,b.len/2);
+  if(wide){
+    assert(move.turnExit>=.9,label+' unprotected exit');
+    for(const [p,q] of move.segments)
+      assert(Math.hypot(p.x-q.x,p.y-q.y)>=.9-1e-8,label+' too short');
+  }
   const dim=VehicleGeometry.size(kind);
   let prev=null,turn=0;
-  // Include extra samples on the sharpest van curves, where the
-  // controller caps travel near .1 tile/s to hold angular speed.
-  const samples=kind==='van'&&(ids[0]===1128202025||ids[0]===1223449815) ? 1024 : 512;
+  // Preserve the same spatial resolution on the widest turns.
+  // Sample the sharpest angular changes at twice that resolution.
+  const sharpVan=kind==='van'&&(ids[0]===1128202025||ids[0]===1223449815);
+  const sharpMerge=ids[0]===608968959&&lane===3;
+  const samples=sharpMerge ? 2048 : wide||sharpVan ? 1024 : 512;
   for(let i=0;i<=samples;i++){
    const d=(span+end)*i/samples-span,p=at(d);
    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),label+' off road');
@@ -104,11 +114,14 @@ for(const [from,to,kind,direction,lane=0] of [
  [255064828,693625369,'van','reverse'],[305211079,914369448,'van'],
  [157690174,749217714,'sedan'],[1002077562,980089237,'van','reverse'],
  [1128202025,22893222,'van','forward',1],[1223449815,1223449814,'van'],
- [1510873265,1510873262,'hatch'],[1510873265,1510873262,'van']
+ [1510873265,1510873262,'hatch'],[1510873265,1510873262,'van'],
+ [53562667,53562668,'van','forward',2],[608968959,81104257,'hatch'],
+ [608968959,81104257,'taxi','forward',1],[608968959,81104257,'sedan','forward',3]
 ]){
  const [e,next]=pair(from,to,direction);
  assert(g.allowed(e,kind)&&g.legalTurn(e,next,kind),from+' illegal '+kind);
- const c={id:'fixture:'+from,e,next,kind,lane,off:g.laneOffset(e,lane,kind).off,s:e.len-Math.min(.6,e.len*.5),
+ const wide=from===53562667||from===608968959;
+ const c={id:'fixture:'+from,e,next,kind,lane,off:g.laneOffset(e,lane,kind).off,s:e.len-Math.min(wide ? 1.3 : .6,e.len*.5),
    speed:.74,v:.74,chosen:true,seed:42,choice:0,stuck:0,distance:0,junctions:new Set(),routeEdges:[next],goal:null};
  fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
  const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
@@ -120,7 +133,7 @@ for(const [from,to,kind,direction,lane=0] of [
   assert(travel<.07&&yaw<.28,from+' excessive step '+travel+' yaw '+yaw);
   if(travel>1e-8)assert(ahead(p,q)>0,from+' reversed in controller');
   maxTravel=Math.max(maxTravel,travel);maxYaw=Math.max(maxYaw,yaw);steps++;
-  if(c.e===next&&c.s>=Math.min(next.len*.45,.45)||c.prev===next){passed=true;break;}
+  if(c.e===next&&c.s>=Math.min(next.len*.45,wide ? 1.05 : .45)||c.prev===next){passed=true;break;}
   p=q;
  }
  assert(passed,from+' failed to clear the turn '+c.waitReason);
