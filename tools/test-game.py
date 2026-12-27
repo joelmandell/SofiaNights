@@ -799,9 +799,8 @@ async def main():
         await pg.evaluate("""() => {
           const R = __sn.renderer;
           for (let i = R.peds.length; i < 8; i++) R.peds.push(R.makePed(46 + i * .4, 45));
-          // Earlier fixtures reload a different city into the same Game instance.
-          // Exercise fresh-city framing here, not the deliberate same-city toggle.
-          __sn.UI._framedCity = null;
+          // The earlier synthetic city reset reuses the Game instance; the
+          // real open path must recognize its changed occupancy grid.
           __sn.UI.open3D();
         }""")
         await pg.wait_for_timeout(500)
