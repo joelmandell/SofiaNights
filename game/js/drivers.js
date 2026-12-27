@@ -6504,19 +6504,17 @@ const Drivers = (() => {
           // Still behind the first line after two missed cycles. Only
           // change intent here. The next update checks the new crossing.
           tryDetour(c,byEdge);
-        }else if(c.stuck>=SIGNAL_CYCLE&&c.waitReason==='tram'&&c.goal&&c.railRetryEdge!==e&&
-                 e.sourceWayId==='280990334'&&c.next?.sourceWayId==='544150315'&&
-                 !c.parking&&!c.junctions?.size&&queuedServiceBehind(c)){
-          // After one missed cycle, try the through route once. Keep
-          // the destination and recheck all reservations next step.
-          c.railRetryEdge=e;
-          const alt=planCarRoute(c,c.next);
-          if(alt.length)adoptRailDetour(c,alt[0],alt);
-        }else if(c.stuck>=6*SIGNAL_CYCLE&&c.waitReason==='junction'&&
-                 e.sourceWayId==='280990334'&&c.next?.sourceWayId==='544150315'){
-          // Evlogi left turn blocked across successive greens. Stay
-          // behind the line and recheck the legal through exit next step.
-          tryDetour(c,byEdge);
+        }else if(c.stuck>=SIGNAL_CYCLE&&e.sourceWayId==='280990334'&&c.next?.sourceWayId==='544150315'&&
+                 !c.parking&&!c.change&&!c.junctions?.size&&clock>=(c.nextDetourAt||0)&&
+                 (c.waitReason==='tram'&&(c.stuck>=2*SIGNAL_CYCLE||c.goal&&queuedServiceBehind(c))||
+                  c.waitReason==='junction'&&c.stuck>=2*SIGNAL_CYCLE)){
+          // Trams can fill the short left-turn link through successive
+          // greens. Give queued transit priority after one cycle, then
+          // let any driver replan. Never carry a claim into the new path.
+          const alt=c.goal&&planCarRoute(c,c.next);
+          if(alt?.length)adoptRailDetour(c,alt[0],alt);
+          else if(c.stuck>=2*SIGNAL_CYCLE&&!itineraries.has(c))tryDetour(c,byEdge);
+          c.nextDetourAt=clock+SIGNAL_CYCLE;
         }else if(c.stuck>4&&c.waitReason==='queue'){
           // The short Evlogi exit backs up until the downstream green.
           // Give the left turn a full cycle before abandoning its route.

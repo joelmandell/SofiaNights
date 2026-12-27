@@ -250,6 +250,38 @@ assert.equal(c.routeEdges.at(-1).b.y,goal.y);
 assert(!c.junctions.size);
 `)(assert);
 
+// A tram queue can persist through several greens without a bus
+// behind the first car. Keep the route until two missed cycles,
+// then replan at the line without inheriting a crossing claim.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+Drivers.buses.splice(0);
+const g=Drivers.__roundTest(),e=g.edges.find(e=>e.sourceWayId==='280990334');
+const next=e.b.out.find(e=>e.sourceWayId==='544150315');
+const through=e.b.out.find(e=>e.sourceWayId==='280990332');
+const arm=next.b.out.find(q=>q.sourceWayId==='20210186');
+const t={x:arm.b.x,y:arm.b.y,dx:-arm.dx,dy:-arm.dy,speed:.42,source:'sim',clearanceBlocked:true};
+for(const kind of ['semi','hatch','taxi','police','van','sedan'])for(let lane=0;lane<e.lanes;lane++){
+ const goal={x:through.b.x,y:through.b.y},body=VehicleGeometry.size(kind).l;
+ const c={id:'car:125',kind,e,next,s:e.len-g.entryStopLine(e,next,body),goal,
+  lane,off:g.laneOffset(e,lane,kind).off,v:.6,speed:0,distance:0,stuck:31.92,chosen:true,junctions:new Set()};
+ Drivers.fleet.splice(0,Drivers.fleet.length,c);
+ const R={g:{vt:135.6},networkTrams:[t],nearPeds:()=>[]};
+ const p=Drivers.place(c);
+ Drivers.update(.05,R);
+ assert.equal(c.waitReason,'tram',kind);
+ assert(c.next===next);
+ Drivers.update(.05,R);
+ assert(c.next===through,kind+' did not replan on lane '+lane);
+ assert.equal(c.goal,goal);
+ assert(c.routeEdges[0]===through);
+ assert.equal(c.routeEdges.at(-1).b.x,goal.x);
+ assert.equal(c.routeEdges.at(-1).b.y,goal.y);
+ assert.deepEqual(Drivers.place(c),p);
+ assert(!c.junctions.size);
+}
+`)(assert);
+
 // Vary arrival time on both sides of the conflict. Include an Evlogi
 // driver already waiting a full cycle when a moving tram approaches.
 for(const test of [
