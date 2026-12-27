@@ -3000,7 +3000,12 @@ const Drivers = (() => {
          const b=q.actor,w=b.signalQueue;
          if(!w||b.retired||b.wait>0||b.dir!==1||b.r!==w.path||Math.abs(b.s-w.s)>1e-6)return false;
          const waited=clock-w.since;
-         return w.blockedExit&&waited>=SIGNAL_CYCLE&&waited<2*SIGNAL_CYCLE&&junctionId(w.events[w.index].node)===id;
+         // A trailer arriving after the coach can occupy both boxes
+         // through another green. Give the older coach first use of
+         // the next phase. Only a clear exit permits it to enter.
+         const olderCoach=actor.kind==='semi'&&waited>=SIGNAL_CYCLE/2&&waited>actor.stuck;
+         return w.blockedExit&&(olderCoach||waited>=SIGNAL_CYCLE)&&waited<2*SIGNAL_CYCLE&&
+           junctionId(w.events[w.index].node)===id;
        }))return false;
     // The previous owner may have cleared during this same car pass.
     // Retry queued services before a later car takes the released slot.
