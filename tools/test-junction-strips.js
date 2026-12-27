@@ -532,7 +532,7 @@ for(const [id,direction,from,to] of [
  for(const kind of ['semi','sedan','police'])for(let lane=0;lane<arm.lanes;lane++){
   assert(g.legalTurn(arm,exit,kind));
   const off=g.laneOffset(arm,lane,kind).off;
-  for(let s=-1;s<1;s+=.01){
+  for(let s=-1;s<1;s+=.002){
    poses.push([kind,Drivers.place(s<0?{kind,e:arm,next:exit,off,lane,s:arm.len+s}:
     {kind,e:exit,prev:arm,prevOff:off,lane,off:g.laneOffset(exit,lane,kind).off,s})]);
   }
@@ -554,7 +554,7 @@ for(const [id,direction,from,to] of [
   const s=e.len-g.entryStopLine(e,next,VehicleGeometry.size(kind).l);
   const p=Drivers.place({kind,e,next,s,off:g.laneOffset(e,lane,kind).off,lane});
   assert(s>0&&VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
-  for(const [k,q] of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.015),
+  for(const [k,q] of poses)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.025),
     kind+' lane '+lane+' blocks '+k+' near '+e.id);
  }
 }
