@@ -3891,6 +3891,9 @@ const Drivers = (() => {
     // between adjacent quarter turns. Fit the outer lane to both
     // tangents, ending by the midpoint of the following segment.
     if(a.round&&b.round&&kind==='van'&&ao>0&&bo>0&&Math.max(a.len,b.len)<.30)return true;
+    // A van's outside corner can graze the Botev kerb for less than
+    // .001 tile on the outside lane of this short median.
+    if(a.sourceWayId==='672925939'&&b.sourceWayId==='300226733'&&kind==='van'&&ao>0)return true;
     // On the 0.25 tile Rakovski link the outer lane accelerates
     // across the exit and a trailer clips the kerb twice.
     if(rakovskiMedianTurn(a,b,ao)||kind==='semi'&&ao>.15&&

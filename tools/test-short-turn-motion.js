@@ -127,7 +127,7 @@ for(const [from,to,kind,direction,lane=0] of [
  [1223449813,1223449811,'sedan','reverse'],
  [255064828,693625369,'van','reverse'],[305211079,914369448,'van'],
  [157690174,749217714,'sedan'],[1002077562,980089237,'van','reverse'],
- [451756746,1128202026,'semi','forward',1],
+ [451756746,1128202026,'semi','forward',1],[672925939,300226733,'van','forward',1],
  [1128202025,22893222,'van','forward',1],[1223449815,1223449814,'van'],
  [1510873265,1510873262,'hatch'],[1510873265,1510873262,'van'],
  [53562667,53562668,'van','forward',2],[608968959,81104257,'hatch'],
@@ -163,6 +163,32 @@ for(const [from,to,kind,direction,lane=0] of [
  }
  assert(passed,from+' failed to clear the turn '+c.waitReason);
  Drivers.__releaseJunction(c);
+}
+// The outer Botev van briefly fell back to the kerb clamp just
+// .131 tiles after the join. Scan both lanes and all admitted bodies
+// at finer spacing than this sub-millitile excursion.
+{
+ const [e,next]=pair(672925939,300226733);
+ assert.equal(e.lanes,2);
+ for(const kind of ['hatch','sedan','police','taxi','van','semi']){
+  if(!g.allowed(e,kind)||!g.legalTurn(e,next,kind))continue;
+  for(let lane=0;lane<e.lanes;lane++){
+   const off=g.laneOffset(e,lane,kind).off,target=g.laneOffset(next,lane,kind);
+   let p;
+   for(let i=0;i<=4096;i++){
+    const d=i*(e.len*.5+.48)/4096-e.len*.5;
+    const q=Drivers.place(d<0?{kind,e,next,s:e.len+d,lane,off}:
+      {kind,e:next,s:d,lane:target.idx,off:target.off,prev:e,prevOff:off});
+    assert(VehicleGeometry.roadClear(kind,q.x,q.y,q.ang),kind+' off Botev');
+    if(p){
+     assert(ahead(p,q)>0,kind+' reversed on Botev');
+     assert(Math.hypot(q.x-p.x,q.y-p.y)<.007&&Math.abs(delta(p,q))<.04,kind+' snapped on Botev');
+    }
+    p=q;
+    checks++;
+   }
+  }
+ }
 }
 // Seed 0, car 20 previously hit the taxi's queue on the .03 tile exit.
 // Keep the swept van clear of both queued lanes, including vehicles
