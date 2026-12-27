@@ -69,7 +69,8 @@ assert(Drivers.__claimJunction(held,inbound.b,1));
 const at=Drivers.place(held);
 assert.equal(close(held),'waiting');
 assert(Object.isFrozen(Drivers.place(held)));
-for(let i=0;i<10;i++){
+// Two complete signal cycles cannot make the adjacent lane a legal exit.
+for(let i=0;i<660;i++){
   step();
   assert.equal(Drivers.place(held),at);
   assert.equal(Drivers.measuredSpeed(held),0);

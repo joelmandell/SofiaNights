@@ -5336,12 +5336,13 @@ const Drivers = (() => {
       return;
     }
     // A turn already underway cannot snap to a different connector.
-    // Wait a cycle on intact pavement so that a restored route can
-    // resume with the same actor, itinerary and crossing reservation.
+    // On intact pavement keep the last legal pose and reservation.
+    // A topology change will re-evaluate all the exits, including the
+    // original one. Elapsed time cannot make a different pose legal.
     if(!e.closed&&roadClear(c.kind,prior.x,prior.y,prior.ang)&&
        vehicleParcelClear(g,prior,VehicleGeometry.size(c.kind),false,true)){
       if(!c.mapHold){
-        c.mapHold={pose:prior,blocked:cut,until:clock+SIGNAL_CYCLE};
+        c.mapHold={pose:prior,blocked:cut};
         recordRecovery(c,'mapClosed','waiting',cut);
       }
       c.speed=c.progressSpeed=0;c.braking=true;c.waitReason='mapClosed';
@@ -5417,7 +5418,8 @@ const Drivers = (() => {
   // count as a blockage. Compare against an anchor, not the last frame,
   // so even a tram creeping out of a stop makes measurable progress.
   function noteRailObstruction(c,tram,step){
-    if(!tram||tram.stopped||tram.dwellRemaining>0){
+    if(!tram||tram.stopped||tram.dwellRemaining>0||tram.clearanceBlocked||
+       tram.source==='live'||tram.source==='stale'){
       c.tramObstruction=null;
       return;
     }
@@ -5674,10 +5676,7 @@ const Drivers = (() => {
       const order=groups.flat();
       for(const c of order){
         if(c.retiring)continue;
-        if(c.mapHold){
-          if(clock>=c.mapHold.until)retireCar(c,'mapClosed',c.mapHold.pose,c.mapHold.blocked);
-          continue;
-        }
+        if(c.mapHold)continue;
         const e=c.e,remain=e.len-c.s;
         const bay=(c.kind==='van'?deliveryByEdge:parkingByEdge).get(e);
         if(c.parking?.phase==='parked'){
@@ -8864,7 +8863,7 @@ const Drivers = (() => {
     return distance;
   }
 
-  function tramClearance(kind,current,distance,R,poseAt,margin=.06,mariaBend=false,car=null,step=0){
+  function tramClearance(kind,current,distance,R,poseAt,margin=.06,mariaBend=false,actor=null,step=0){
     if(current.underground||!R?.networkTrams?.length||distance<=0)return distance;
     const B=VehicleGeometry.size(kind),T=VehicleGeometry.size('tram');
     const reach=Math.hypot(B.l,B.w)+Math.hypot(T.l,T.w)+distance+(mariaBend ? .16 : margin)+.02;
@@ -8881,7 +8880,7 @@ const Drivers = (() => {
         const pad=mariaBend&&tram.dy>.8 ? .16 : margin;
         if(vehicleFootprintsOverlap(kind,pose,'tram',moving,pad)){
           const safe=Math.min(distance,Math.max(0,distance*(i-1)/n));
-          if(car)noteRailObstruction(car,safe<1e-8?tram:null,step);
+          if(actor)noteRailObstruction(actor,safe<1e-8?tram:null,step);
           return safe;
         }
       }
@@ -8954,7 +8953,7 @@ const Drivers = (() => {
       const tp={x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)},n=Math.max(1,Math.ceil(candidate.len/.10));
       for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(bus.kind,placeBus({...bus,r:candidate,s:candidate.len*i/n,bay:0}),'tram',tp))return false;
     }
-    candidate.returnPath=bus.r.returnPath;bus.r=candidate;bus.s=0;bus.bay=0;bus.tramBlocked=0;
+    candidate.returnPath=bus.r.returnPath;bus.r=candidate;bus.s=0;bus.bay=0;bus.tramObstruction=null;
     bus.lastRecoveryReason='rerouted';transitRecoveryStats.rerouted++;return true;
   }
 
@@ -9234,6 +9233,10 @@ const Drivers = (() => {
     platformApproaches(represented);
     for(let i=0;i<buses.length;i++){
       const b=buses[i];
+      // Dwell, dispatch, a turn or a queue interrupts the evidence for
+      // a stationary obstruction even if the tram is still in view.
+      const priorRail=b.tramObstruction;
+      b.tramObstruction=null;
       // Door travel belongs to the served stop, never to the render clock.
       const priorOpen=b.doorOpen||0;
       b.doorOpen=0;
@@ -9550,7 +9553,10 @@ const Drivers = (() => {
           }
         }
       }
-      const beforeTram=distance,tramDistance=tramClearance(b.kind,current,coachBendRoom(b,current,distance,R),R,d=>placeBus({...b,s:b.s+d*b.dir}));
+      const beforeTram=distance,bendRoom=coachBendRoom(b,current,distance,R);
+      if(bendRoom>1e-8)b.tramObstruction=priorRail;
+      const tramDistance=tramClearance(b.kind,current,bendRoom,R,d=>placeBus({...b,s:b.s+d*b.dir}),.06,false,b,dt);
+      if(tramDistance>=bendRoom)b.tramObstruction=null;
       if(tramDistance<beforeTram){distance=tramDistance;stop=null;b.waitReason='tram';}
       const roadDistance=occupiedRoadClearance(b.kind,current,distance,d=>placeBus({...b,s:Math.max(0,Math.min(b.r.len,b.s+d*b.dir))}),b);
       if(roadDistance<distance){distance=roadDistance;stop=null;}
@@ -9562,14 +9568,10 @@ const Drivers = (() => {
       if(distance>dt*.02){b.waitReason=null;b.missedRail=null;b.windowEntry=null;b.terminalSince=null;}
       b.stopProfileSpeed=stop!==null?0:dt>0?desiredDistance/dt:speed;
       b.braking=b.stopProfileSpeed+1e-7<speed||distance+1e-7<desiredDistance;
-      // Count only time where a tram actually prevents motion. Red-signal
-      // time is legitimate waiting and does not trigger recovery.
-      if(beforeTram>1e-8&&tramDistance<1e-8)b.tramBlocked=(b.tramBlocked||0)+dt;
-      else if(tramDistance>1e-8||!R?.networkTrams?.length)b.tramBlocked=0;
-      if((b.tramBlocked||0)>=12&&!hasPassengerActivity(b)){
+      if(b.tramObstruction?.seconds>=12&&!hasPassengerActivity(b)){
         if(tryBusRecoveryReroute(b,current,R))continue;
         b.retired=true;b.fadeRemaining=BUS_EXIT_FADE_SECONDS;b.pendingReturn=null;b.dispatchWait=0;
-        b.recoveryReason='tramBlocked';transitRecoveryStats.tramBlocked++;b.tramBlocked=0;
+        b.recoveryReason='tramBlocked';transitRecoveryStats.tramBlocked++;b.tramObstruction=null;
         continue;
       }
       // A stop-line residual can round away at this route position but
