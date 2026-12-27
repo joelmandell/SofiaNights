@@ -3578,7 +3578,7 @@ const Drivers = (() => {
     if(e.sourceWayId==='609935109'&&idx===0)return {idx,off:.01};
     // The opposite cab swings across the centre of Maria Luiza on
     // this bend. Carry both northbound queues outside its rear sweep.
-    if(e.sourceWayId==='1198210004'||e.sourceWayId==='457343666')return {idx,off:.10+idx*.18};
+    if(e.sourceWayId==='1198210004'||e.sourceWayId==='457343666')return {idx,off:.079+idx*.176};
     // Reserve the outer strip for westbound trolleybuses at Nansen.
     if(e.sourceWayId==='672412400')return {idx,off:(idx-1.5)*LANE-.12};
     // Keep northbound bodies clear of southbound trolleybus 9 at the signal.

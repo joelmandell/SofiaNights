@@ -170,10 +170,19 @@ assert(b.s>44.05);
 new Function('assert',prefix+code+`
 Drivers.update(.001,null);
 const g=Drivers.__roundTest();
-let covered=false;
+// Maria Luiza carries TM55 in the traffic lane. Test the actual
+// oncoming cab through the bend instead of the co-directional rail.
+const path=Trams.__fleet().find(t=>t.id==='tram:sim:TM55:1:1').path;
+const opposing=Array.from({length:601},(_,i)=>{
+ const p=Trams.__pointAt(path,5.8+i*.01,1);
+ return {...p,ang:Math.atan2(p.dy,p.dx)};
+});
+let covered=false,sharedCount=0;
 for(const e of g.edges){
  if(!e.one||e.round||e.lanes!==2||g.laneOffset(e,0,'semi').off===-.065)continue;
  if(e.sourceWayId==='856362907')covered=true;
+ const shared=e.sourceWayId==='457343666'||e.sourceWayId==='1198210004';
+ if(shared)sharedCount++;
  const offsets=[0,1].map(idx=>{
    const lane=g.laneOffset(e,idx,'semi');
    assert.equal(lane.idx,idx);
@@ -185,12 +194,14 @@ for(const e of g.edges){
    const [a,b]=offsets.map((off,lane)=>Drivers.place({e,kind:'semi',s:e.len*i/100,lane,off}));
    for(const p of [a,b]){
      assert(VehicleGeometry.roadClear('semi',p.x,p.y,p.ang));
-     assert(RailGeometry.nearest(p.x,p.y).d>=.29);
+     if(shared)assert(!opposing.some(t=>Drivers.__vehicleFootprintsOverlap('semi',p,'tram',t,.06)));
+     else assert(RailGeometry.nearest(p.x,p.y).d>=.29);
    }
    assert(!Drivers.__vehicleFootprintsOverlap('semi',a,'semi',b,.005));
  }
 }
 assert(covered);
+assert.equal(sharedCount,2);
 `)(assert);
 
 // Vitosha crosses the Pencho Slaveykov underpass at a different level.
@@ -763,7 +774,9 @@ Trams.__fleet().splice(0,Trams.__fleet().length,tr);
 Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
 const line=43.00510830622824;
 Object.assign(b,{s:line,wait:0,bay:0,stopProfileSpeed:b.v});
-const boxes=Drivers.__busJunctionEvents(b.r).slice(10,12);
+const events=Drivers.__busJunctionEvents(b.r),first=events.findIndex(e=>e.s>line);
+const boxes=events.slice(first,first+2);
+assert.deepEqual(boxes.map(e=>[e.node.x,e.node.y]),[[50.97,70.1],[51.57,69.13]]);
 const R={g:{vt:148.05},nearPeds:()=>[],networkTrams:Trams.list()};
 for(let i=0;i<110;i++){
  R.g.vt=148.05+i*.05;
