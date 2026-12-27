@@ -188,6 +188,51 @@ const OuterStreets=(()=>{
         }
       return false;
     }
+    // Exact collision between a padded vehicle rectangle and source polygon.
+    // The broad radius is for index lookup only, never a collision verdict.
+    function vehicleBox(x,y,ang,dim,pad){
+      const l=(dim.l+pad)*scale,w=(dim.w+pad)*scale;
+      return {x:(x-48)*scale,y:(y-48)*scale,u:Math.cos(ang),v:Math.sin(ang),l,w,r:Math.hypot(l,w)/scale};
+    }
+    function boxHitsPolygon(b,p,start,end){
+      let inside=false;
+      let dx=p[end-2]-b.x,dy=p[end-1]-b.y;
+      let a=dx*b.u+dy*b.v,c=-dx*b.v+dy*b.u;
+      if(!Number.isFinite(a+c))return true;
+      for(let i=start;i<end;i+=2){
+        dx=p[i]-b.x;dy=p[i+1]-b.y;
+        const x=dx*b.u+dy*b.v,y=-dx*b.v+dy*b.u;
+        if(!Number.isFinite(x+y))return true;
+        if(Math.abs(x)<=b.l&&Math.abs(y)<=b.w)return true;
+        // Clip the polygon edge against the closed box. Contact is blocked.
+        let lo=0,hi=1;
+        const ux=x-a,uy=y-c;
+        if(ux===0){if(Math.abs(a)>b.l)lo=Infinity;}
+        else{const t=(-b.l-a)/ux,T=(b.l-a)/ux;lo=Math.max(lo,Math.min(t,T));hi=Math.min(hi,Math.max(t,T));}
+        if(uy===0){if(Math.abs(c)>b.w)lo=Infinity;}
+        else{const t=(-b.w-c)/uy,T=(b.w-c)/uy;lo=Math.max(lo,Math.min(t,T));hi=Math.min(hi,Math.max(t,T));}
+        if(lo<=hi)return true;
+        if((y>0)!==(c>0)&&0<a+(x-a)*(-c)/(y-c))inside=!inside;
+        a=x;c=y;
+      }
+      // A wholly enclosed box never crosses a polygon edge.
+      return inside;
+    }
+    function wallVehicleAt(x,y,ang,dim,pad=.06){
+      if(!Number.isFinite(x+y+ang+dim.l+dim.w+pad)||dim.l<=0||dim.w<=0||pad<0)return true;
+      const b=vehicleBox(x,y,ang,dim,pad),r=b.r;
+      for(let i=Math.floor((x-r)/side)-1;i<=Math.floor((x+r)/side)+1;i++)
+        for(let j=Math.floor((y-r)/side)-1;j<=Math.floor((y+r)/side)+1;j++)indexWalls(i,j);
+      const seen=new Set();
+      for(let i=Math.floor((x-r)/2);i<=Math.floor((x+r)/2);i++)
+        for(let j=Math.floor((y-r)/2);j<=Math.floor((y+r)/2);j++)
+          for(const p of wallCells.get(key(i,j))||[]){
+            if(seen.has(p))continue;
+            seen.add(p);
+            if(boxHitsPolygon(b,p,1,p.length))return true;
+          }
+      return false;
+    }
     function onRoad(x,y,margin=.08){
       let hit=false;
       nearby(x,y,.32+margin,(_k,_x,_y,list)=>{
@@ -260,10 +305,22 @@ const OuterStreets=(()=>{
         }
       return false;
     }
+    function waterVehicleAt(x,y,ang,dim,pad=.06){
+      if(!Number.isFinite(x+y+ang+dim.l+dim.w+pad)||dim.l<=0||dim.w<=0||pad<0)return true;
+      const b=vehicleBox(x,y,ang,dim,pad),r=b.r;
+      for(let i=Math.floor((x-r)/side);i<=Math.floor((x+r)/side);i++)
+        for(let j=Math.floor((y-r)/side);j<=Math.floor((y+r)/side);j++){
+          const cell=water[key(i,j)];
+          if(!cell)continue;
+          for(let n=0;n<cell.length;n+=6)
+            if(boxHitsPolygon(b,cell,n,n+6))return true;
+        }
+      return false;
+    }
     function clearDisc(x,y,r){
       return Math.min(x,y)>=min+r&&Math.max(x,y)<=max-r&&!waterAt(x,y,r)&&!wallAt(x,y,r);
     }
-    return {nearby,wallAt,onRoad,matchRoad,buildings,clearDisc,water,waterAt};
+    return {nearby,wallAt,onRoad,matchRoad,buildings,clearDisc,water,waterAt,wallVehicleAt,waterVehicleAt};
 
   }
   const width=kind=>[.12,.21,.29,.08][kind];

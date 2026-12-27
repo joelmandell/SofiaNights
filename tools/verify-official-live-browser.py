@@ -49,9 +49,9 @@ async def run():
             await page.wait_for_timeout(1500)
             first['centralAdmission']=await page.evaluate("SofiaLive.admissionDiagnostics()")
             first['visibleCentral']=first['centralAdmission']['admitted']
-            exterior_js="""()=>{const r=new Set(SofiaLive.exteriorReports().map(x=>x.id)),a=OuterTransit.fleet,s={};for(const x of a)s[x.bearingSource||'unknown']=(s[x.bearingSource||'unknown']||0)+1;return {admitted:a.length,allReported:a.every(x=>x.source==='live'&&r.has(x.id)),directions:s,estimated:a.filter(x=>x.estimatedPosition).length,admission:OuterTransit.admissionDiagnostics()};}"""
+            exterior_js="""async()=>{const network=OuterTransit.prepare(await CityMap.loadWorld());const r=new Set(SofiaLive.exteriorReports().map(x=>x.id)),a=OuterTransit.fleet,s={};for(const x of a)s[x.bearingSource||'unknown']=(s[x.bearingSource||'unknown']||0)+1;let recovered=0,unsafe=0;for(const x of a){const d=VehicleGeometry.size(x.kind),radius=Math.hypot(d.l,d.w);if(network.wallVehicleAt(x.x,x.y,x.ang,d)||network.waterVehicleAt(x.x,x.y,x.ang,d))unsafe++;else if(!x.estimatedPosition&&(network.wallAt(x.x,x.y,radius)||network.waterAt(x.x,x.y,radius)))recovered++;}return {recoveredExactRawFootprints:recovered,unsafeFootprints:unsafe,admitted:a.length,allReported:a.every(x=>x.source==='live'&&r.has(x.id)),directions:s,estimated:a.filter(x=>x.estimatedPosition).length,admission:OuterTransit.admissionDiagnostics()};}"""
             first['exteriorActors']=await page.evaluate(exterior_js)
-            assert first['exteriorActors']['allReported'] and first['exteriorActors']['admitted']>0,first
+            assert first['exteriorActors']['allReported'] and first['exteriorActors']['admitted']>0 and first['exteriorActors']['unsafeFootprints']==0,first
             def check_admission(sample):
                 for diagnostic,reported,admitted in [
                     (sample['centralAdmission'],sample['inside'],sample['visibleCentral']),
@@ -60,13 +60,25 @@ async def run():
                     assert diagnostic['admitted']+sum(diagnostic['reasons'].values())==reported,diagnostic
                     assert 0<=diagnostic['held']<=diagnostic['admitted'],diagnostic
             check_admission(first)
+            print('LIVE_ADMISSION_FIRST '+json.dumps(first,sort_keys=True),flush=True)
             await page.evaluate("__sn.UI.openTrams()")
             await page.locator('.city-open').last.click()
             status=page.locator('.city-live-status')
-            await page.wait_for_function("(n)=>document.querySelector('.city-live-status')?.dataset.reportedCount===String(n)",arg=first['total'],timeout=30000)
-            options=await page.locator('.city-line option').evaluate_all("(os)=>os.map(o=>o.value).filter(Boolean)")
-            expected=await page.evaluate("[...new Set(SofiaLive.reportedMapRows().map(r=>r.kind+':'+String(r.num)))].sort()")
-            assert sorted(options)==expected and len(options)==first['lineCount'],(len(options),first)
+            # A position may expire while the browser opens the modal. Compare
+            # the visible map to the fresh ledger in the same browser sample,
+            # not to a potentially stale count from the previous observation.
+            map_check="""()=>{const rows=SofiaLive.reportedMapRows(),status=document.querySelector('.city-live-status'),options=[...document.querySelectorAll('.city-line option')].map(o=>o.value).filter(Boolean).sort(),expected=[...new Set(rows.map(r=>r.kind+':'+String(r.num)))].sort();return rows.length>0&&status?.dataset.reportedCount===String(rows.length)&&JSON.stringify(options)===JSON.stringify(expected)?{count:rows.length,lines:options.length,options}:null;}"""
+            try:
+                await page.wait_for_function(map_check,timeout=30000)
+            except Exception:
+                print('MAP_DIAGNOSTIC '+json.dumps(await page.evaluate("()=>({count:document.querySelector('.city-live-status')?.dataset.reportedCount??null,raw:SofiaLive.reportedMapRows().length,options:document.querySelectorAll('.city-line option').length})")),flush=True)
+                print('PAGE_ERROR_COUNT '+str(len(errors)),flush=True)
+                raise
+            current_map=await page.evaluate(map_check)
+            if current_map is None:
+                current_map=await (await page.wait_for_function(map_check,timeout=30000)).json_value()
+            options=current_map.pop('options')
+            first['mapVerification']=current_map
             if options:
                 choice=options[-1]
                 await page.locator('.city-line').select_option(choice)
@@ -80,9 +92,12 @@ async def run():
             second['centralAdmission']=await page.evaluate("SofiaLive.admissionDiagnostics()")
             second['visibleCentral']=second['centralAdmission']['admitted']
             second['exteriorActors']=await page.evaluate(exterior_js)
-            assert second['exteriorActors']['allReported'] and second['exteriorActors']['admitted']>0,second
+            assert second['exteriorActors']['allReported'] and second['exteriorActors']['admitted']>0 and second['exteriorActors']['unsafeFootprints']==0,second
             check_admission(second)
-            await page.wait_for_function("(n)=>document.querySelector('.city-live-status')?.dataset.reportedCount===String(n)",arg=second['total'],timeout=30000)
+            print('LIVE_ADMISSION_SECOND '+json.dumps(second,sort_keys=True),flush=True)
+            current_map=await (await page.wait_for_function(map_check,timeout=30000)).json_value()
+            current_map.pop('options')
+            second['mapVerification']=current_map
             assert not errors,errors[:5]
             print('LIVE_BROWSER_SECOND '+json.dumps(second,sort_keys=True),flush=True)
             await browser.close()

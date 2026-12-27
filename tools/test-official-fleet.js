@@ -35,6 +35,25 @@ const ex=SofiaLive.exteriorReports(now);
 check(ex.length===3&&ex.every(a=>a.source==='live'),'exterior official reports missing');
 const data={roads:[],routes:[['0','8',-2500,-2000,-1900,-2000]]};
 const table={days:[[],[1]],trips:[[0,60,1,0]],patterns:[[0,0,0,0,30,30,300,60,60,600]]};
+
+ // A long tram on a narrow straight street must not be rejected by the
+ // corners of its enclosing disc; actual padded contact remains blocked.
+ const tile=WorldScale.metresPerTile,wx=-10,wy=30;
+ const coord=(x,y)=>[(wx-48+x)*tile,(wy-48+y)*tile];
+ const rect=(l,t,r,b)=>[8,...coord(l,t),...coord(r,t),...coord(r,b),...coord(l,b)];
+ const cell=Math.floor(wx/OuterStreets.side)+','+Math.floor(wy/OuterStreets.side);
+ const streets=(poly,water=[])=>OuterStreets.create({roads:[],routes:[],buildings:{[cell]:poly},water:{[cell]:water}});
+ const tramDim=VehicleGeometry.size('tram'),disc=Math.hypot(tramDim.l,tramDim.w);
+ const narrow=streets([rect(-.3,.28,.3,.45)]);
+ check(narrow.wallAt(wx,wy,disc)&&!narrow.wallVehicleAt(wx,wy,0,tramDim),'narrow street disc false positive');
+ check(narrow.wallVehicleAt(wx,wy,Math.PI/2,tramDim),'rotated tram truly intersects building');
+ check(streets([rect(-.03,-.03,.03,.03)]).wallVehicleAt(wx,wy,0,tramDim),'polygon wholly within box');
+ check(streets([rect(-1,-1,1,1)]).wallVehicleAt(wx,wy,0,tramDim),'box wholly within polygon');
+ check(streets([rect(-1,.18,1,.22)]).wallVehicleAt(wx,wy,0,tramDim),'padded edge crossing blocked');
+ check(streets([rect(.69,-.01,.71,.01)]).wallVehicleAt(wx,wy,0,tramDim),'padded longitudinal contact blocked');
+ const wet=streets([], [...coord(-.3,.28),...coord(.3,.28),...coord(0,.45)]);
+ check(wet.waterAt(wx,wy,disc)&&!wet.waterVehicleAt(wx,wy,0,tramDim)&&wet.waterVehicleAt(wx,wy,Math.PI/2,tramDim),'water narrow phase');
+
 const world={onRoad:()=>true};
 const sim=OuterTransit.create(data,table,world);
 const prior=sim.update(0,0)[0];check(prior?.source==='sim','outer offline actor absent');

@@ -64,4 +64,24 @@ Run against a fresh generated trip index and available Chromium/Playwright: `pyt
 
 The physical actor admission path now exposes bounded aggregate reasons via `SofiaLive.admissionDiagnostics(now)` (central) and `OuterTransit.admissionDiagnostics()` (latest exterior tick). These are opt-in diagnostics, not telemetry sent to an external service. Each partitions the current reports into admitted plus exclusive first-blocking reasons; held actors are a subset of admitted. Exterior additionally separates route-match budget holds from actual swept-obstruction holds and summarizes why unresolved headings lacked fresh static evidence. Geometry and occupancy reasons are evaluated in the existing safety-check order: an earlier rejection does not imply later checks would pass. The raw report ledger and collision tests are unchanged. No raw vehicle identifiers/positions or history are returned by these methods. The exterior counters reset in offline mode; the central method is unavailable without a fresh official publication.
 
-The opt-in browser verifier now checks diagnostic conservation against the exact sampled central and exterior report counts, while the focused Node fixtures exercise missing headings, expiry, road/water/building rejection, overlap, bounded route-match progress and central clearance. All four focused fixtures passed on the candidate: official fleet, live transport, live occupancy, and packed trip-direction runtime. Real public-feed admission diagnostics will be sampled separately; these counters alone do not certify physical ground truth or imply that all raw reports should be collision-admitted.
+The opt-in browser verifier now checks diagnostic conservation against the exact sampled central and exterior report counts, while the focused Node fixtures exercise missing headings, expiry, road/water/building rejection, overlap, bounded route-match progress and central clearance. All four focused fixtures passed on the candidate: official fleet, live transport, live occupancy, and packed trip-direction runtime. Actual public-feed admission diagnostics below quantify the remaining gaps; these counters alone do not certify physical ground truth or imply that all raw reports should be collision-admitted.
+
+### Live measurement and exact exterior footprint
+
+2026-12-27 UTC, immutable diagnostic source `c04e632`, temporary verifier-only freshness fix, Smålänning job `fbc2c5494104485783861fba0a9b1d36` (success):
+
+| Sample | Raw reports / reported lines | Central admitted / reports | Exterior admitted / reports | Exterior first blocking reasons |
+|---|---:|---:|---:|---|
+| 11:28:35 | 363 / 110 | 41 / 46 | 237 / 317 | building 39, heading 33, road traffic 5, water 2, official overlap 1 |
+| 11:28:59 | 365 / 110 | 38 / 44 | 243 / 321 | route budget 66, building 6, heading 3, road traffic 2, swept road traffic 1 |
+
+The first sample showed building-disc rejection as a substantial obstacle. Exterior official actors now test a closed, heading-aware rectangle against the actual building polygon/water triangle, using existing vehicle dimensions plus 0.06 tile clearance on each side. The radius is only the broad-phase index query. Physical intersection (including touching, polygon containment, corner and edge crossings) remains blocked. Pedestrian, road, vehicle-overlap and every existing swept check remain unchanged. No GPS fix is moved. Other walkers and simulated traffic keep their original collision APIs.
+
+Candidate source was tested against the public feed from an isolated archive of `c04e632` with exactly the geometry and verifier source in this change, Smålänning job `2e60dfddd0174a7485f5effebd8ac0c8` (success):
+
+| Sample | Raw reports / reported lines | Central admitted / reports | Exterior admitted / reports | Exact raw poses old disc would reject | Actual padded footprint overlaps among admitted |
+|---|---:|---:|---:|---:|---:|
+| 11:33:35 | 368 / 107 | 32 / 43 | 272 / 325 | 40 | 0 |
+| 11:33:59 | 367 / 107 | 41 / 43 | 279 / 324 | 7 | 0 |
+
+The verifier tests the old disc and the new footprint at the **same admitted raw position** to demonstrate the avoided false positives; changing fleet totals alone do not measure improvement. Both maps matched every fresh report and exact line option set. All admitted identities came from the feed. On the first sample, exterior first blockers were heading 31, road traffic 7, building 6, official overlap 4, off-road 3, water 2. On the second sample 35 route-budget pending, 8 heading, 1 road traffic and 1 official overlap were still withheld; 179 admitted actors were explicitly held for route-budget work, not new GPS claims. All five focused Node fixtures (official fleet, exterior crossing, live transport, live occupancy, trip-direction runtime) passed. This is report fidelity, not a physical fleet census; unresolved orientations, transient processing and unsafe geometry remain explicitly visible in the report ledger, not invented as physical vehicles.

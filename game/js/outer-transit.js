@@ -155,8 +155,8 @@ const OuterTransit=(()=>{
       if(old&&old.x===a.x&&old.y===a.y&&old.ang===a.ang&&old.kind===a.kind)return old.reason;
       const dim=VehicleGeometry.size(a.kind),radius=Math.hypot(dim.l,dim.w);
       const reason=!network?.onRoad(a.x,a.y,.20)?'off-road':
-        network.wallAt?.(a.x,a.y,radius)?'building-overlap':
-        network.waterAt?.(a.x,a.y,radius)?'water-overlap':null;
+        (network.wallVehicleAt?network.wallVehicleAt(a.x,a.y,a.ang,dim):network.wallAt?.(a.x,a.y,radius))?'building-overlap':
+        (network.waterVehicleAt?network.waterVehicleAt(a.x,a.y,a.ang,dim):network.waterAt?.(a.x,a.y,radius))?'water-overlap':null;
       officialFit.set(a.id,{x:a.x,y:a.y,ang:a.ang,kind:a.kind,reason});
       return reason;
     }
