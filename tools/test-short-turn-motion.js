@@ -37,7 +37,7 @@ const cases=[
  [255064828,693625369,'reverse'],[305211079,914369448],
  [157740322,1315708659,'reverse'],[157690174,749217714],
  [603512964,673724111,'reverse'],[1128202025,22893222],
- [451756746,1128202025],[1002077562,980089237,'reverse'],
+ [451756746,1128202025],[451756746,1128202026],[1002077562,980089237,'reverse'],
  [1223449813,215631370,'reverse'],[1223449815,1223449814],
  // Offset centre lines meet more than .65 tiles behind the node.
  [53562667,53562668],[608968959,81104257],
@@ -127,6 +127,7 @@ for(const [from,to,kind,direction,lane=0] of [
  [1223449813,1223449811,'sedan','reverse'],
  [255064828,693625369,'van','reverse'],[305211079,914369448,'van'],
  [157690174,749217714,'sedan'],[1002077562,980089237,'van','reverse'],
+ [451756746,1128202026,'semi','forward',1],
  [1128202025,22893222,'van','forward',1],[1223449815,1223449814,'van'],
  [1510873265,1510873262,'hatch'],[1510873265,1510873262,'van'],
  [53562667,53562668,'van','forward',2],[608968959,81104257,'hatch'],
@@ -182,6 +183,33 @@ for(const kind of ['hatch','sedan','police','taxi','van'])for(let lane=0;lane<e.
   assert(!Drivers.__vehicleFootprintsOverlap('van',p,kind,q,.04),'Vazrazhdane van clips '+kind+' '+lane);
   checks++;
  }
+}
+// A .030 tile and .036 tile link in succession. A full substep
+// used to overshoot the next blend, then yaw 1.27 radians at once.
+const [approach,link]=pair(672174345,1198097537);
+const [turn,exit]=pair(1198097536,658247783);
+assert(link.b===turn.a&&link.len<.031&&turn.len<.037);
+for(const kind of ['hatch','sedan','police','taxi','van']){
+ assert(g.allowed(approach,kind)&&g.legalTurn(approach,link,kind)&&
+   g.legalTurn(link,turn,kind)&&g.legalTurn(turn,exit,kind));
+ const c={id:'transfer:'+kind,e:approach,next:link,kind,lane:0,off:g.laneOffset(approach,0,kind).off,
+   s:approach.len-.0001,speed:.74,v:.74,chosen:true,seed:42,choice:0,stuck:0,distance:0,
+   junctions:new Set(),routeEdges:[link,turn,exit],goal:exit.b};
+ fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
+ const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
+ let p=Drivers.place(c),entered=false,turned=false;
+ for(let i=0;i<200&&c.e!==exit;i++){
+  Drivers.update(.05,R);R.g.vt+=.05;
+  const q=Drivers.place(c),travel=Math.hypot(q.x-p.x,q.y-p.y),yaw=Math.abs(delta(p,q));
+  assert(travel<.07&&yaw<.28,kind+' transfer step '+travel+' yaw '+yaw);
+  if(travel>1e-8)assert(ahead(p,q)>0,kind+' reversed on transfer');
+  assert(VehicleGeometry.roadClear(kind,q.x,q.y,q.ang),kind+' transfer off road');
+  maxTravel=Math.max(maxTravel,travel);maxYaw=Math.max(maxYaw,yaw);steps++;
+  entered||=c.e===link;turned||=c.e===turn;
+  p=q;
+ }
+ assert(entered&&turned&&c.e===exit,kind+' missed the two-link turn');
+ Drivers.__releaseJunction(c);
 }
 console.log('Short connector motion',{checks,steps,maxTravel,maxYaw,wraps});
 `)(require('node:assert/strict'));

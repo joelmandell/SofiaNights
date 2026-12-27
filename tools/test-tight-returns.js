@@ -36,5 +36,13 @@ const tsankov=find(603512964);
 for(const kind of ['sedan','police','taxi'])check(tsankov,tsankov.twin,kind,1);
 const skew=find(448856110);
 for(const kind of ['sedan','police','taxi','hatch','van'])check(skew,find(904431771),kind,0);
-console.log('Narrow return and skewed approach sweeps',{poses});
+// Short outer arcs on three mini roundabouts used to reverse briefly
+// between adjacent quarters even when both segment ends were legal.
+for(const [id,from,to] of [[584384490,3,0],[584384498,1,2],[584384498,2,3],[584430342,0,1],[584430342,3,0]]){
+  const segment=n=>g.edges.find(e=>e.id==='osm:'+id+':segment:'+n+':forward');
+  const a=segment(from),b=segment(to);
+  assert(a.round&&b.round&&a.b===b.a&&a.lanes>1);
+  check(a,b,'van',1);
+}
+console.log('Narrow return, miniature ring and skewed approach sweeps',{poses});
 `)(require('node:assert/strict'));

@@ -3872,9 +3872,14 @@ const Drivers = (() => {
     return false;
   }
   function needsShortTurn(a,b,ao,bo,kind){
+    // On the smallest rings a van's outside corner crosses the kerb
+    // between adjacent quarter turns. Fit the outer lane to both
+    // tangents, ending by the midpoint of the following segment.
+    if(a.round&&b.round&&kind==='van'&&ao>0&&bo>0&&Math.max(a.len,b.len)<.30)return true;
     // On the 0.25 tile Rakovski link the outer lane accelerates
     // across the exit and a trailer clips the kerb twice.
-    if(rakovskiMedianTurn(a,b,ao))return true;
+    if(rakovskiMedianTurn(a,b,ao)||kind==='semi'&&ao>.15&&
+       a.sourceWayId==='451756746'&&b.sourceWayId==='1128202026')return true;
     // Tight hairpins at the split ends of divided roads.
     if(a.sourceWayId==='667945916'&&b.sourceWayId==='1206698203'||
        a.sourceWayId==='566099550'&&b.sourceWayId==='17364799')return true;
@@ -6260,7 +6265,11 @@ const Drivers = (() => {
         c.braking=target+1e-4<(c.speed||0);
         c.speed+=(target-(c.speed||0))*Math.min(1,step*(target<c.speed?8:3));
         c.speed=Math.min(c.speed,turnLimit,cruise);
-        let advance=Math.max(0,Math.min(room,c.speed*step));
+        // On very short links the next turn can already be underway
+        // when nextEdge is called. Stop this step at the midpoint,
+        // where the pose is independent of the next steering choice.
+        const transfer=c.next ? remain+c.next.len*.5 : Infinity;
+        let advance=Math.max(0,Math.min(room,c.speed*step,transfer));
         // The car stop line can sit inside a reserved coach taper.
         if(advance>0&&railTurns.size&&!pose.underground){
           const dim=VehicleGeometry.size(c.kind);
