@@ -1596,7 +1596,10 @@ const Drivers = (() => {
     // tracks end. Even a hatchback waiting at the northbound stop
     // line blocks that lane. Reserve on the preceding segment.
     const serdika=e.sourceWayId==='1198210004'&&link?.sourceWayId==='457343665';
-    const terminal=terminalSignalTurn(e,link)||splitRailEntry(e,link)||serdika;
+    // The short southbound turn at Krakra sits across the northbound
+    // tram bend. Stay on Dondukov until both junctions are available.
+    const krakra=e.sourceWayId==='96644676'&&link?.sourceWayId==='19790452';
+    const terminal=terminalSignalTurn(e,link)||splitRailEntry(e,link)||serdika||krakra;
     if(!link?.b||c.parking)return room;
     // On both Parensov approaches the entire last segment
     // fits inside the six-lane crossing. Stage on its continuation.
@@ -1737,6 +1740,17 @@ const Drivers = (() => {
        c.junctions?.has(junctionId(link.b))))return room;
     const line=inside?0:remain-setback;
     if(line>=room||line>c.v*step)return room;
+    if(krakra&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+      // Check through departure and the first part of the receiving
+      // lane. The turning cab reaches that lane before the signal node.
+      const distance=link.len+.7;
+      const strip={x:link.a.x+link.dx*distance/2,y:link.a.y+link.dy*distance/2,
+        ang:Math.atan2(link.dy,link.dx),halfLength:distance/2+body,halfWidth:.35,pad:.06};
+      const seconds=(remain+distance+body)/Math.max(.1,c.v)+.55;
+      if(tramSweepsStrip(R,strip,seconds,null,null,true)){
+        c.waitReason='tram';return Math.max(0,line);
+      }
+    }
     if(acrossVeslets&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
       const seconds=(remain+link.len+body+.8)/Math.max(.1,c.v)+1;
       const strip={x:(link.a.x+link.b.x)/2,y:(link.a.y+link.b.y)/2,
