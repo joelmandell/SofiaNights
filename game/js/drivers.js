@@ -4288,16 +4288,27 @@ const Drivers = (() => {
     }
     return false;
   }
+  // A revised plan is only intent. It cannot inherit a different
+  // crossing's claim, snap the axle onto another curve, or skip a line.
+  function adoptRailDetour(c,next,plan=null){
+    const e=c.e,blocked=c.next;
+    if(!next||next===blocked||c.parking||c.change||c.mapHold||e.round||
+       c.junctions?.has(junctionId(e.b))||!legalTurn(e,next,c.kind)||
+       !canLeave(next,c.kind)||!sameCarPose(place(c),place({...c,next})))return false;
+    if((e.b.junction||next===e.twin)&&e.len-c.s<entryStopLine(e,next,VehicleGeometry.size(c.kind).l)-1e-6)return false;
+    c.next=next;c.routeEdges=plan;
+    c.turn=Math.sign(e.dx*next.dy-e.dy*next.dx);
+    recordRecovery(c,'tram','rerouted',blocked);
+    recoveryStats.rerouted++;
+    return true;
+  }
   function divertFromRail(c){
     const e=c.e;
     if(c.junctions?.has(junctionId(e.b))||c.parking||e.round)return;
     for(const turn of e.b.out){
       if(turn===c.next||!reachesExit(turn,c.kind,true)||turn.round||!legalTurn(e,turn,c.kind)||
          !canLeave(turn,c.kind)||reachesExit(e,c.kind)&&!reachesExit(turn,c.kind))continue;
-      c.next=turn;c.routeEdges=null;
-      c.turn=Math.sign(e.dx*turn.dy-e.dy*turn.dx);
-      recoveryStats.rerouted++;
-      return;
+      if(adoptRailDetour(c,turn))return;
     }
   }
   function allowed(e,kind){
@@ -5558,7 +5569,7 @@ const Drivers = (() => {
       if(!clearEditedTurn(c,next,g,prior))continue;
       const outcome=c.mapHold?'resumed':next===c.next?'continued':'rerouted';
       c.next=next;c.chosen=true;c.retryRouteAt=0;c.mapHold=null;
-      if(c.waitReason==='mapClosed')c.waitReason=null;
+      if(c.waitReason==='mapClosed'||c.waitReason==='disconnected')c.waitReason=null;
       c.turn=next?Math.sign(e.dx*next.dy-e.dy*next.dx):0;
       if(plan.length&&plan[0]===next)c.routeEdges=plan;
       else if(c.routeEdges?.[0]!==next||c.routeEdges?.some(q=>q.closed))c.routeEdges=null;
@@ -5656,9 +5667,12 @@ const Drivers = (() => {
       return;
     }
     const held=c.tramObstruction,id=tram.id??tram;
-    if(!held||held.id!==id||Math.hypot(held.x-tram.x,held.y-tram.y)>.025||
+    // A simulator-owned tram has a route controller. Let its queue
+    // clear or replan around it. A timeout cannot end a road trip.
+    const managed=tram.source==='sim';
+    if(!held||held.id!==id||held.managed!==managed||Math.hypot(held.x-tram.x,held.y-tram.y)>.025||
        Number.isFinite(tram.distance)&&Math.abs(held.distance-tram.distance)>.025){
-      c.tramObstruction={id,x:tram.x,y:tram.y,distance:tram.distance,seconds:step,tried:false};
+      c.tramObstruction={id,managed,x:tram.x,y:tram.y,distance:tram.distance,seconds:step,tried:false};
     }else held.seconds+=step;
   }
 
@@ -5939,8 +5953,7 @@ const Drivers = (() => {
           if(c.turnbackUntil>clock&&c.next?.sourceWayId==='288281160'&&c.next.dx<0&&
              R?.networkTrams?.length&&tramOnRun([c.next],R.networkTrams,remain,c.v)){
             const alt=c.goal&&planCarRoute(c,c.next);
-            if(alt?.length){c.routeEdges=alt;c.next=alt[0];}
-            else divertFromRail(c);
+            if(!alt?.length||!adoptRailDetour(c,alt[0],alt))divertFromRail(c);
           }
           if(railCorridorBusy(c,R))divertFromRail(c);
           if(c.next&&c.next.round&&!e.round)c.roundExit=c.roundExit||chooseRoundExit(c.next,c);
@@ -6259,10 +6272,7 @@ const Drivers = (() => {
              !c.junctions?.has(junctionId(e.b))&&c.railRetryEdge!==e){
             c.railRetryEdge=e;
             const alt=c.goal&&planCarRoute(c,c.next);
-            if(alt?.length){
-              c.routeEdges=alt;c.next=alt[0];
-              c.turn=Math.sign(e.dx*c.next.dy-e.dy*c.next.dx);
-            }else divertFromRail(c);
+            if(!alt?.length||!adoptRailDetour(c,alt[0],alt))divertFromRail(c);
           }
         }
         if(beforeLine&&room>lineRoom&&lineRoom<c.v*step&&railCorridorBusy(c,R)){
@@ -6334,7 +6344,9 @@ const Drivers = (() => {
           if(c.waitNode!==e.b){c.waitNode=e.b;c.waitSince=clock;}
         }else c.waitNode=null;
         if(room<Infinity&&!c.waitReason)c.waitReason='queue';
-        const terminalRoom=!c.next&&!boardEdge(e.b)?Math.max(0,remain-body-.025):Infinity;
+        // Stop on the straight portion, leaving enough room to choose
+        // a turn after a disconnected segment is restored.
+        const terminalRoom=!c.next&&!boardEdge(e.b)?Math.max(0,remain-Math.max(body+.025,MAX_TURN_SPAN)):Infinity;
         if(terminalRoom<room){room=terminalRoom;c.waitReason='disconnected';}
         if(c.parking?.phase==='entering')room=Math.min(room,Math.max(0,c.parking.bay.center-c.s));
         // A mini-roundabout can turn almost ninety degrees in less
@@ -6432,15 +6444,22 @@ const Drivers = (() => {
           parkingStats.departures++;
         }
         c.stuck=stoppedProgress(advance,step)?(c.stuck||0)+step:0;
-        if(terminalRoom<=advance+1e-7&&!stop){
-          retireCar(c,'disconnected');
+        if(!c.stuck)c.stallReported=false;
+        if(terminalRoom<=advance+1e-7){
+          // A road edit can seal an entire downstream chain. Keep
+          // the vehicle indexed on intact pavement until the network
+          // changes. Reconciliation then tries through and return turns.
+          c.mapHold={pose:place(c),blocked:e};
+          c.speed=c.progressSpeed=0;c.braking=true;c.waitReason='disconnected';
+          recordRecovery(c,'disconnected','waiting',e);
           continue;
         }
         if(c.s>=e.len-1e-7){
           if(itineraries.get(c)?.node===e.b)finishTrip(c,'arrived');
           if(!c.next){
             c.s=e.len;
-            retireCar(c,boardEdge(e.b)?'boundaryExit':'disconnected');
+            // Interior dead ends stop short at terminalRoom above.
+            if(boardEdge(e.b))retireCar(c,'boundaryExit');
             continue;
           }
           const q=byEdge.get(e);q.splice(q.indexOf(c),1);
@@ -6465,11 +6484,7 @@ const Drivers = (() => {
           // the destination and recheck all reservations next step.
           c.railRetryEdge=e;
           const alt=planCarRoute(c,c.next);
-          if(alt.length){
-            c.routeEdges=alt;c.next=alt[0];
-            c.turn=Math.sign(e.dx*c.next.dy-e.dy*c.next.dx);
-            recoveryStats.rerouted++;
-          }
+          if(alt.length)adoptRailDetour(c,alt[0],alt);
         }else if(c.stuck>=6*SIGNAL_CYCLE&&c.waitReason==='junction'&&
                  e.sourceWayId==='280990334'&&c.next?.sourceWayId==='544150315'){
           // Evlogi left turn blocked across successive greens. Stay
@@ -6488,9 +6503,14 @@ const Drivers = (() => {
           }
           // Allow a full opposing phase and clearance before the
           // stationary fallback. An assigned trip keeps its own deadline.
-          if(held.seconds>=2*SIGNAL_CYCLE&&!itineraries.has(c))retireCar(c,'tramBlocked',pose,c.e);
+          if(!held.managed&&held.seconds>=2*SIGNAL_CYCLE&&!itineraries.has(c))retireCar(c,'tramBlocked',pose,c.e);
         }else if(c.stuck>35&&!c.waitReason){
-          retireCar(c,'stalled');
+          // An unexplained stop on an intact lane cannot create a
+          // vacancy. Keep the same identity and retry legal exits.
+          c.waitReason='stalled';
+          if(!tryDetour(c,byEdge)&&!c.stallReported){
+            recordRecovery(c,'stalled','waiting',c.next);c.stallReported=true;
+          }
         }
       }
       /* Cars have now advanced together in front-to-back order. Refresh the
@@ -9830,11 +9850,14 @@ const Drivers = (() => {
       if(distance>dt*.02){b.waitReason=null;b.missedRail=null;b.windowEntry=null;b.terminalSince=null;}
       b.stopProfileSpeed=stop!==null?0:dt>0?desiredDistance/dt:speed;
       b.braking=b.stopProfileSpeed+1e-7<speed||distance+1e-7<desiredDistance;
-      if(b.tramObstruction?.seconds>=12&&!hasPassengerActivity(b)){
+      if(b.tramObstruction?.seconds>=12&&!b.tramObstruction.tried&&!hasPassengerActivity(b)){
+        b.tramObstruction.tried=true;
         if(tryBusRecoveryReroute(b,current,R))continue;
-        b.retired=true;b.fadeRemaining=BUS_EXIT_FADE_SECONDS;b.pendingReturn=null;b.dispatchWait=0;
-        b.recoveryReason='tramBlocked';transitRecoveryStats.tramBlocked++;b.tramObstruction=null;
-        continue;
+        if(!b.tramObstruction.managed){
+          b.retired=true;b.fadeRemaining=BUS_EXIT_FADE_SECONDS;b.pendingReturn=null;b.dispatchWait=0;
+          b.recoveryReason='tramBlocked';transitRecoveryStats.tramBlocked++;b.tramObstruction=null;
+          continue;
+        }
       }
       // A stop-line residual can round away at this route position but
       // still advance a smaller odometer, breaking continuous wait tracking.

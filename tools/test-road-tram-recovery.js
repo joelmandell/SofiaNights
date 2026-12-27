@@ -12,7 +12,7 @@ const edge=graph.edges.find(e=>!e.closed&&!e.round&&e.len>=4&&Math.min(e.a.x,e.a
 const next=edge.b.out.find(n=>n!==edge.twin&&!n.round&&graph.legalTurn(edge,n,'sedan'));
 const off=graph.laneOffset(edge,0,'sedan').off,gap=VehicleGeometry.size('sedan').l+VehicleGeometry.size('tram').l+.04;
 const step=()=>{g.vt+=.05;Drivers.update(.05,R);};
-for(const mode of ['moving','alternate','dwell','queue','live','stale','stationary']){
+for(const mode of ['moving','alternate','dwell','queue','live','stale','sim','stationary']){
  const c={id:mode,kind:'sedan',e:edge,next,chosen:true,s:edge.len*.25,off,lane:0,v:.4,speed:.4,seed:4,distance:0,stuck:0,junctions:new Set()};
  Drivers.fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
  const p=Drivers.place(c),dx=Math.cos(p.ang),dy=Math.sin(p.ang);
@@ -27,7 +27,7 @@ for(const mode of ['moving','alternate','dwell','queue','live','stale','stationa
    }else if(mode==='alternate')tram.id='fixture:'+Math.floor(i/160);
    else if(mode==='dwell'){tram.stopped=true;tram.dwellRemaining=37-i*.05;}
    else if(mode==='queue'){tram.clearanceBlocked=true;tram.clearanceReason='road-crossing';}
-   else if(mode==='live'||mode==='stale')tram.source=mode;
+   else if(mode==='live'||mode==='stale'||mode==='sim')tram.source=mode;
    R.networkTrams=[tram];step();
    const q=Drivers.place(c);
    assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,q,'tram',{...tram,ang:p.ang}),mode+' crossed tram');
@@ -52,7 +52,7 @@ for(const mode of ['moving','alternate','dwell','queue','live','stale','stationa
  }
  Drivers.__releaseJunction(c);
 }
-console.log('Physical tram clearance retained drivers through motion, alternating services and stop dwell, and recorded a blocked exit');
+console.log('Physical tram clearance retained drivers through motion, alternating services, managed route waits and stop dwell, and recorded a blocked exit');
 `)(require('node:assert/strict'));
 
 // A coach already inside two junctions cannot dissolve while different
@@ -77,14 +77,14 @@ const p=Drivers.placeBus(b),gap=half+VehicleGeometry.size('tram').l+.04;
 const dx=Math.cos(p.ang),dy=Math.sin(p.ang),s=b.s;
 const base={id:'rail',x:p.x+dx*gap,y:p.y+dy*gap,dx,dy};
 const rider={id:'traveller'};
-for(const mode of ['alternate','creep','dwell','queue','live','stale','rider','boarder']){
+for(const mode of ['alternate','creep','dwell','queue','live','stale','sim','rider','boarder']){
   for(let n=0;n<320;n++){
     const tram={...base};
     if(mode==='alternate')tram.id='service:'+Math.floor(n/80);
     if(mode==='creep'){const off=(n-160)*.0003;tram.x-=dy*off;tram.y+=dx*off;}
     if(mode==='dwell')tram.dwellRemaining=20-n*.05;
     if(mode==='queue'){tram.clearanceBlocked=true;tram.clearanceReason='rail-junction';}
-    if(mode==='live'||mode==='stale')tram.source=mode;
+    if(mode==='live'||mode==='stale'||mode==='sim')tram.source=mode;
     if(mode==='rider')b.passengers=[rider];
     if(mode==='boarder'){b.passengers=[];rider.boarding=true;rider.transitPlan={};b.boarders=[rider];}
     R.networkTrams=[tram];step();
@@ -100,5 +100,5 @@ assert.equal(Drivers.diagnostics().transitRecovery.tramBlocked,0);
 R.networkTrams=[];
 for(let n=0;n<800&&(b.s<s+.75||Drivers.__junctionHeld(b,first.node));n++)step();
 assert(!b.retired&&b.s>=s+.75&&!Drivers.__junctionHeld(b,first.node));
-console.log('Coach held both approaches safely during 128 seconds of interrupted or protected waits and resumed');
+console.log('Coach held both approaches safely during 144 seconds of interrupted or protected waits and resumed');
 `)(require('node:assert/strict'));
