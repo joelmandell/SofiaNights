@@ -392,7 +392,7 @@ const StreetGeometry = (() => {
 const RailGeometry = (() => {
   const HALF_BED=.205, GAUGE=.085, RAIL=.018;
   let cache=null;
-  function build(raw){
+  function build(raw,fitted=false){
     const joints=new Map(),edges=[],seen=new Set();
     const key=keyOf;
     for(const [a0,b0,pairedTrack,bedShift] of raw){
@@ -401,7 +401,10 @@ const RailGeometry = (() => {
       let [a,b]=clipped,ka=key(a),kb=key(b);
       if(ka>kb){[a,b]=[b,a];[ka,kb]=[kb,ka];}
       const id=ka+'|'+kb,len=Math.hypot(b[0]-a[0],b[1]-a[1]);
-      if(len<.01||seen.has(id))continue;
+      // The sampled Garibaldi curve has a .00941-tile chord between
+      // two distinct joints. Keep the source cutoff for raw geometry,
+      // but retain short fitted chords unless both joints coincide.
+      if(ka===kb||!Number.isFinite(len)||(!fitted&&len<.01)||seen.has(id))continue;
       seen.add(id);
       const e={a,b,len,dx:(b[0]-a[0])/len,dy:(b[1]-a[1])/len,ka,kb};
       if(pairedTrack===true)e.pairedTrack=true;
@@ -1472,7 +1475,7 @@ const RailGeometry = (() => {
         }
       }
     }
-    tracks=build(raw);
+    tracks=build(raw,true);
     return tracks;
   }
   function trackPoint(run,t,side,straight=false){

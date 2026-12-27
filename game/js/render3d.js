@@ -3020,34 +3020,63 @@ const Sofia3D = (() => {
   function stationSites(){
     if(stopSites&&stopSiteWorld===game)return stopSites;
     stopSiteWorld=game;stopSites=[];
-    for(const s of TRAM_STOPS){
+    const occupied=[],tile={l:.5,w:.5};
+    const platform={l:.48,w:STOP.w/2+.015},plate={l:.095,w:.027};
+    const centre=STOP.in+STOP.w/2;
+    stops:for(const s of TRAM_STOPS){
       if(!inCity(s.x,s.y))continue;
       const n=RailGeometry.nearest(s.x,s.y);
       if(!n||n.d>1.8)continue;
       const name=s.n.toLowerCase().replace(/\s+/g,'');
       const duplicate=stopSites.find(q=>q.name===name&&Math.hypot(q.x-n.x,q.y-n.y)<.85&&q.side===n.side);
       if(duplicate){duplicate.nums=[...new Set([...duplicate.nums,...(s.nums||[])])];continue;}
-      let placed=false;
-      for(const side of [n.side,-n.side]){
+      // Check the whole raised slab, canopy overhang and sign faces.
+      // Each disk covers its entire subrectangle, including corners.
+      const place=(side,t,o,marker)=>{
         const px=-n.uy*side,py=n.ux*side;
-        let clear=true;
-        for(const t of [-.48,0,.48])for(const o of [STOP.in,STOP.in+STOP.w]){
-          const x=n.x+n.ux*t+px*o,y=n.y+n.uy*t+py*o;
-          const rail=RailGeometry.nearest(x,y);
-          if(!inCity(x,y)||!rail||rail.d<.225||StreetGeometry.carriageway(x,y)){clear=false;break;}
+        const x=n.x+n.ux*t+px*o,y=n.y+n.uy*t+py*o;
+        const box={x,y,ang:Math.atan2(n.uy,n.ux)},size=marker?plate:platform;
+        // Stay wholly within reserved street or rail parcels, so a
+        // later construction or custom road cannot occupy this site.
+        const r=Math.hypot(size.l,size.w);
+        for(let i=Math.floor(x-r);i<=x+r;i++)for(let j=Math.floor(y-r);j<=y+r;j++){
+          const k=j*GRID+i;
+          if((!inCity(i,j)||!game.track[k]&&!game.realRoad[k]||game.occ[k])&&
+             VehicleGeometry.boxesOverlap(size,box,tile,{x:i+.5,y:j+.5,ang:0}))return false;
         }
-        if(clear){stopSites.push({...s,name,x:n.x,y:n.y,ux:n.ux,uy:n.uy,side,nums:[...(s.nums||[])]});placed=true;break;}
-      }
-      if(!placed){
-        // A small sign is safer than a platform spanning a traffic lane.
-        // Long cabs sweep beyond the rails in a bend. Prefer the
-        // outside verge before using a tight space between tracks.
-        outer: for(const clearance of [.28,.225])for(const o of [.29,.42,.56,.72,.90,1.10])for(const side of [n.side,-n.side]){
-          const x=n.x-n.uy*side*o,y=n.y+n.ux*side*o,q=RailGeometry.nearest(x,y);
-          if(!inCity(x,y)||!q||q.d<clearance||StreetGeometry.carriageway(x,y))continue;
-          stopSites.push({...s,name,x,y,ux:n.ux,uy:n.uy,side,marker:true,nums:[...(s.nums||[])]});break outer;
+        const a=marker?1:6,b=marker?1:2;
+        const radius=Math.hypot(size.l/a,size.w/b)/2;
+        for(let i=0;i<2*a;i++)for(let j=0;j<2*b;j++){
+          const along=size.l*((i+.5)/a-1),across=size.w*((j+.5)/b-1);
+          const u=x+n.ux*along+px*across,v=y+n.uy*along+py*across;
+          if(StreetGeometry.carriageway(u,v,radius))return false;
+          const rail=RailGeometry.nearest(u,v);
+          if(!rail||rail.d<(marker ? .38 : .23)+radius)return false;
+        }
+        if(occupied.some(q=>VehicleGeometry.boxesOverlap(size,box,q.size,q.box,.02)))return false;
+        occupied.push({size,box});
+        // The slab and its decals share an origin offset from the face.
+        const back=marker?0:centre;
+        stopSites.push({...s,name,x:x-px*back,y:y-py*back,ux:n.ux,uy:n.uy,side,marker,nums:[...(s.nums||[])]});
+        return true;
+      };
+      // A cab swings beyond the rail at a sharp bend. Check both
+      // approaches before fitting a platform alongside the straight.
+      const reach=platform.l+VehicleGeometry.size('tram').l+.2;
+      for(const t of [0,.16,-.16,.32,-.32,.48,-.48]){
+        if(![-reach,reach].every(d=>{
+          const q=RailGeometry.nearest(n.x+n.ux*(t+d),n.y+n.uy*(t+d));
+          return q&&q.d<=.11&&Math.abs(q.ux*n.ux+q.uy*n.uy)>=.96;
+        }))continue;
+        for(const side of [n.side,-n.side])for(const shift of [0,.06,.11]){
+          if(place(side,t,centre+shift,false))continue stops;
         }
       }
+      // Crossings and curved approaches need a compact sign set back
+      // from the moving carriages, sometimes further along the verge.
+      for(const t of [0,.12,-.12,.24,-.24,.36,-.36,.48,-.48,.60,-.60])
+        for(const o of [.44,.50,.56,.64,.72,.80,.90,1,1.10])for(const side of [n.side,-n.side])
+          if(place(side,t,o,true))continue stops;
     }
     return stopSites;
   }
