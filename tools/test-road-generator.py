@@ -120,6 +120,39 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         raise AssertionError('Gurko must share a source node with September 6th')
     assert dst.read_bytes() == once
+    # Verify both source identities and the southbound exit on Rozova
+    # Dolina. Rounded coordinates alone must not open the junction.
+    node = 3423797817
+    source_ways[20270542]['endNode'] = node
+    source = source_ways[253348562]
+    source['interiorNodes'] = [6426880816, node, 1699508839, 14041171409]
+    assert source['p'][1] == ways[20270542]['p'][-1]
+    previous = json.loads(rows)
+    for way in previous:
+        if way['i'] == 253348562:
+            way['p'] = way['p'][::3]
+            del way['exitNode']
+    dst.write_text(network.read_text(encoding='utf-8').replace(rows, json.dumps(previous)), encoding='utf-8')
+    write_source()
+    merge(src, dst, True, [node])
+    once = dst.read_bytes()
+    data, suffix = once.decode().split('const SOFIA_ROADS = ')[1].split(';\n', 1)
+    assert suffix == tail and json.loads(data) == json.loads(rows)
+    merge(src, dst, True, [node])
+    assert dst.read_bytes() == once
+    for way, field, invalid in [(source, 'interiorNodes', []), (source_ways[20270542], 'endNode', node+1),
+                                (source, 'o', 0), (source, 'p', list(reversed(source['p'])))]:
+        before = way[field]
+        way[field] = invalid
+        write_source()
+        try:
+            merge(src, dst, True, [node])
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Changed Akatsia exit accepted')
+        assert dst.read_bytes() == once
+        way[field] = before
 print('Shared road endpoints, grade validation and transit preservation passed')
 
 # A plan-view crossing alone says nothing about shared right of way.

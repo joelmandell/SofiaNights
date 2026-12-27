@@ -14,6 +14,9 @@ const pair=(from,to,direction='forward')=>{
  return [a,a.b.out.find(b=>b.sourceWayId===String(to))];
 };
 const cases=[
+ // The junction restored from OSM 3423797817 clips into a short
+ // one-way exit. Test both arms right through the shared road.
+ [20270542,253348562],[253348562,253348562],
  [1198097538,1198097536],[157725692,953081791],[1234144805,1234144805],
  [541620980,1041898722],[1041898722,96644678],[936872652,686398511],
  [936872672,288275769],[546579788,1289683093],[258888366,258888784],

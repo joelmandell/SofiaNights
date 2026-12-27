@@ -17,6 +17,7 @@ services into a copy for traffic replay. It is not in the production map.
 The junctions mode restores reviewed shared road endpoints, retaining bus geometry.
 Node 119081321 records a crossing on an existing through link without
 changing its route segments or introducing new turn permissions.
+Node 3423797817 restores Akatsia's exit onto Rozova Dolina at the south edge.
 
 The board is 96 tiles of 25 m, anchored on the City Garden (geo.js), so the
 extract only needs to cover the 2.4 km square plus a margin. Geofabrik's
@@ -279,7 +280,24 @@ def merge_junctions(src, dst, endpoints=False, nodes=None, slip=False):
             11453825143: (1234144805, 22893221),
             11512178739: (1248250644, 1239220395),
         }
-        if nodes == [119081321]:
+        if nodes == [3423797817]:
+            # Akatsia ends on the one-way Rozova Dolina, just before
+            # that road leaves the board. Retain its actual south exit.
+            node, arm, through = nodes[0], 20270542, 253348562
+            for wid in (arm, through):
+                old, new = current[wid], by_id[wid]
+                if (any(old.get(k) != new.get(k) for k in ('r', 'o', 'c', 'l', 'layer', 'tunnel', 'bridge'))
+                        or not new['o'] or new['r'] or new.get('tunnel') or new.get('bridge') or new.get('layer')):
+                    raise ValueError(f'road attributes changed for {wid}')
+            points = by_id[through]['p']
+            if (by_id[arm].get('endNode') != node or node not in by_id[through].get('interiorNodes', [])
+                    or len(points) != 4 or points[1] != by_id[arm]['p'][-1] or points[1] != current[arm]['p'][-1]
+                    or current[through]['p'] not in (points, points[::3])
+                    or not points[0][1] < points[1][1] < 96 < points[2][1] < points[3][1]):
+                raise ValueError(f'Akatsia shared vertex changed at {node}')
+            current[through].update(p=points, exitNode=node)
+            reviewed = {}
+        elif nodes == [119081321]:
             # Gurko crosses 6 September inside the short two-way link.
             # Require the shared source ID on all three ways.
             node = nodes[0]
@@ -316,7 +334,7 @@ def merge_junctions(src, dst, endpoints=False, nodes=None, slip=False):
                 raise ValueError(f'alignment changed at {node}')
             current[first]['p'] = points
         label = ('   Shared road endpoints (' + ', '.join(map(str, reviewed)) + '): '
-                 if reviewed else '   Shared interior node (119081321): ')
+                 if reviewed else f'   Shared interior node ({nodes[0]}): ')
     else:
         reviewed = {584384490: (157740235, 584384491), 584384498: (584384500,)}
         shared = {tuple(p) for way in fresh if not way['r'] for p in way['p']}
@@ -542,7 +560,7 @@ def main():
             ids.reverse()
         roads.append({
             'i': wid, 'startNode': ids[0], 'endNode': ids[-1],
-            **({'interiorNodes': ids[1:-1]} if wid == 1315532647 else {}),
+            **({'interiorNodes': ids[1:-1]} if wid in (1315532647, 253348562) else {}),
             **({'layer': int(tags['layer'])} if tags.get('layer', '').lstrip('-').isdigit() else {}),
             **({'tunnel': True} if tags.get('tunnel') == 'yes' else {}),
             'n': tags.get('name') or '',

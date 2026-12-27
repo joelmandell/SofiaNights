@@ -16,6 +16,7 @@ const Drivers = (() => {
   const COLS = ['#e8e4dc', '#b9bfc4', '#2f3a4a', '#c9483c', '#d9b23e', '#7d8288', '#dfe3e6', '#8f5a3c'];
 
   let nodes=null,edges=null,fleet=[],signals=[],clock=0,world=null,worldSignature='';
+  let tripEdges;
   let worldRoadRevision=-1;
   const customRoadEdges=new Map();
   let customTurnChecks=new Map();
@@ -194,6 +195,7 @@ const Drivers = (() => {
     if (edges) return;
     nodes = new Map();
     edges = [];
+    const exitTails=[];
     const add = (p) => {
       const k = key(p);
       let n = nodes.get(k);
@@ -294,19 +296,33 @@ const Drivers = (() => {
           e.pragaLane=-.30;
           e.lanes=1;
         }
-        e.uid=edgeSerial++;
         const reverseId=`osm:${r.i}:segment:${i}:reverse`;
         e.rev = { id:reverseId,stableId:reverseId,sourceWayId:String(r.i),sourceSegment:i,direction:'reverse',
                   a: b, b: a, dx: -e.dx, dy: -e.dy, len, lanes: e.lanes, round: e.round,
                   one: false, name: e.name, twin: e, road: r };
-        e.rev.uid=edgeSerial++;
         e.twin = e.rev;
         a.out.push(e); b.incoming.push(e);
+        // A restored one-way exit splits an existing approach. Keep
+        // its short clipped tail for routing, never as an independent
+        // origin or destination. Defer IDs to preserve seed order.
+        if(r.exitNode&&i===1&&r.o&&boardEdge(b)){exitTails.push(e);continue;}
+        e.uid=edgeSerial++;
+        e.rev.uid=edgeSerial++;
         /* a roundabout is a ring driven one way: the way is drawn in the
            direction of travel, so only its forward edge exists */
         if (!r.o && !r.r) { b.out.push(e.rev); a.incoming.push(e.rev); edges.push(e.rev); }
         edges.push(e);
       }
+    }
+    tripEdges=edges.slice();
+    for(const e of exitTails){
+      e.uid=edgeSerial++;
+      e.rev.uid=edgeSerial++;
+      edges.push(e);
+      // Rozova Dolina and Akatsia merge before the south boundary.
+      // The inner lane of a turning van sweeps across both queues.
+      // Stage the Akatsia queue on the segment before the last bend.
+      for(const arm of e.a.incoming)arm.exitMargin=arm.road===e.road ? .64 : .53;
     }
     // A verified OSM junction can fall inside a simplified through link.
     // Keep route IDs and turn permissions intact. Both streets reserve
@@ -1004,6 +1020,7 @@ const Drivers = (() => {
   }
   function entryStopLine(e,next,body,remain=Infinity){
     if(e.b.mergeSetback&&next===e.b.out[0])return body+e.b.mergeSetback;
+    if(e.exitMargin&&e.len>=body+e.exitMargin)return body+e.exitMargin;
     if(dondukovNorth(e,next))return body+.39;
     // Keep the approach queue clear of the right turn onto the
     // short link at Vazrazhdane, including the van's front overhang.
@@ -1746,7 +1763,8 @@ const Drivers = (() => {
     // A compact feeder bends into the return sweep before its final
     // segment. Keep the queue upstream until the whole exit is free.
     const shortReturn=link.len<.70&&link.one&&link.b.out.some(out=>returnMerge(link,out));
-    const shortFork=shortReturn||skobelev||acrossTracks||vesletsEntry(e,link,c.kind,R)||
+    const exitMerge=link.exitMargin&&link.len<body+link.exitMargin;
+    const shortFork=exitMerge||shortReturn||skobelev||acrossTracks||vesletsEntry(e,link,c.kind,R)||
       e.sourceWayId==='542482296'&&link.sourceWayId==='951266244'||
       // The turn from Shishman sweeps .37 tiles into the westbound
       // lane. Reserve from the preceding link before the .36 stub.
@@ -1865,7 +1883,7 @@ const Drivers = (() => {
     // The outer trailer swings beyond the asphalt edge of the crossing
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
-    const setback=skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?link.exitMargin:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body,remain):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
     // A queued car can start just inside the wider rail setback but
@@ -4618,7 +4636,7 @@ const Drivers = (() => {
     if(zone)return zone;
     let best=null,bestDistance=-1;
     for(let i=0;i<48;i++){
-      const e=edges[Math.floor(hashUnit(seed+i*104729)*edges.length)];
+      const e=tripEdges[Math.floor(hashUnit(seed+i*104729)*tripEdges.length)];
       if(!e||e.closed||origin&&enclosedStreetTree(e.b))continue;
       const n=e.b,d=Math.hypot(n.x-x,n.y-y);
       if(d>bestDistance){bestDistance=d;best={x:n.x,y:n.y};}
@@ -4875,7 +4893,7 @@ const Drivers = (() => {
   }
   function spawn(i,entering=false,R=null) {
     build();
-    const source=entering?entryEdges:edges;
+    const source=entering?entryEdges:tripEdges;
     if(!source?.length)return null;
     // Prefer long edges with room, distributed across the complete board.
     let e=null,s=0,lane=null,approach=null;
@@ -4914,7 +4932,12 @@ const Drivers = (() => {
         // yield to an adjacent vehicle already entering the same lane.
         if(q.b.out.some(out=>out.sourceWayId==='1387544994')&&
            q.len-pos<entryStopLine(q,q.b.out[0],body))continue;
-        const end=ring||boulevardGap(q)||tsankovApproach(q)?q.len-entryStopLine(q,ring,body):q.len;
+        let end=ring||boulevardGap(q)||tsankovApproach(q)?q.len-entryStopLine(q,ring,body):q.len;
+        // Never start downstream of a merge reservation, including
+        // the advance line on the feeder of a short one-way exit.
+        if(q.exitMargin)end=Math.min(end,q.len-body-q.exitMargin);
+        const link=q.b.out.length===1&&q.b.out[0];
+        if(link?.exitMargin)end=Math.min(end,q.len+link.len-body-link.exitMargin);
         if(pos>end)continue;
         // A neighbouring lane on this road preserves the intended route.
         const first=l.idx,radius=Math.hypot(body,VehicleGeometry.size(kind).w)+.02;
@@ -5532,6 +5555,7 @@ const Drivers = (() => {
       e.rev=e.twin=rev;rev.rev=e;
       a.out.push(e);b.incoming.push(e);b.out.push(rev);a.incoming.push(rev);
       edges.push(e,rev);
+      tripEdges.push(e,rev);
       customRoadEdges.set(id,pair={e,rev});
     }
     pair.e.painted=pair.rev.painted=true;

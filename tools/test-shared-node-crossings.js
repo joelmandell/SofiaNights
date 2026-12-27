@@ -53,5 +53,45 @@ for(const [arm,road,lane] of [[edge(157694459),edge(157694430,1)],
   assert.notEqual(b.waitReason,'junction','outbound car held by opposite lane');
  }
  assert(a.distance>.78&&b.distance>.78);
+ Drivers.__releaseJunction(a);Drivers.__releaseJunction(b);
+}
+// OSM 3423797817 joins Akatsia to the one-way Rozova Dolina exit.
+// A van from either road sweeps across the other lane before the
+// shared vertex. Verify both orders through actual boundary retirement.
+{
+ const start=edge(20270542),bend=edge(20270542,1),main=edge(253348562),exit=edge(253348562,1);
+ assert.equal(exit.road.exitNode,3423797817);
+ assert(bend.b===exit.a&&main.b===exit.a&&exit.a.out.length===1&&g.boardEdge(exit.b));
+ assert(!exit.b.out.includes(exit.twin));
+ const lead=(id,e,next,d,lane,kind)=>({
+  id:'car:'+id,e,kind,s:e.len-d,lane,off:g.laneOffset(e,lane,kind).off,
+  speed:.42,v:.49,seed:id,chosen:true,next,goal:exit.b,
+  routeEdges:next===exit?[exit]:[bend,exit],stuck:0,junctions:new Set()
+ });
+ for(const kind of ['sedan','police','hatch','taxi','van']){
+  assert(g.canLeave(start,kind)&&g.reachesExit(start,kind)&&g.legalTurn(bend,exit,kind));
+  for(const [side,straight] of [[kind,'van'],['van',kind]]){
+   for(const l of [0,1])for(const k of [0,1])for(const gap of [-.24,0,.11]){
+    const a=lead(1,start,bend,.86-Math.min(0,gap)-bend.len,l,side);
+    const b=lead(2,main,exit,.86+Math.max(0,gap),k,straight);
+    Drivers.fleet.splice(0,Infinity,a,b);Drivers.__indexVehicles();
+    for(let i=0;i<180&&Drivers.fleet.length;i++){
+     R.g.vt+=.05;Drivers.update(.05,R);
+     for(const c of Drivers.fleet){
+      const p=Drivers.place(c);
+      assert(VehicleGeometry.roadClear(c.kind,p.x,p.y,p.ang),'left Rozova Dolina');
+     }
+     if(Drivers.fleet.length===2)
+      assert(!VehicleGeometry.vehicleFootprintsOverlap(side,Drivers.place(a),straight,Drivers.place(b),.02),'exit conflict at '+i);
+    }
+    assert.equal(Drivers.fleet.length,0,'Akatsia merge blocked');
+    for(const c of [a,b]){
+     assert.equal(c.retiring?.reason,'boundaryExit');
+     assert.equal(c.e,exit);
+     assert.equal(c.junctions.size,0);
+    }
+   }
+  }
+ }
 }
 `)(require('node:assert/strict'));
