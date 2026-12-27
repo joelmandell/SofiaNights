@@ -117,13 +117,14 @@ const SofiaLive = {
     this.tripDirectionIndex=index;this.tripDirectionRoutes=routes;this.tripDirectionShapes.clear();
     this.displayCache=null;this.frameRows=null;
   },
-  officialStaticHeading(row,now){
+  officialStaticHeading(row,now,diagnostic=null){
     const index=this.tripDirectionIndex;
-    if(!index?.valid(now)||typeof SofiaTripDirections==='undefined')return null;
+    const fail=reason=>{if(diagnostic)diagnostic.headingReason=reason;return null;};
+    if(!index?.valid(now)||typeof SofiaTripDirections==='undefined')return fail('no-fresh-trip-index');
     const shape=index.routeFor(row,now);
-    if(shape==null)return null;
+    if(shape==null)return fail('trip-not-indexed');
     const route=this.tripDirectionRoutes?.[shape];
-    if(!Array.isArray(route))return null;
+    if(!Array.isArray(route))return fail('shape-unavailable');
     let path=this.tripDirectionShapes.get(shape);
     if(!path){
       const pts=[];
@@ -132,9 +133,11 @@ const SofiaLive = {
       if(this.tripDirectionShapes.size>=256)this.tripDirectionShapes.delete(this.tripDirectionShapes.keys().next().value);
       this.tripDirectionShapes.set(shape,path);
     }
-    return SofiaTripDirections.tangent(path,row);
+    const evidence=SofiaTripDirections.tangentEvidence(path,row);
+    if(diagnostic&&evidence.reason)diagnostic.headingReason=evidence.reason;
+    return evidence.bearing;
   },
-  officialDirection(row,old,now){
+  officialDirection(row,old,now,diagnostic=null){
     if(Number.isFinite(row.bearing))return {bearing:row.bearing,bearingSource:'reported'};
     const prior=old?.rawFix;
     if(prior&&prior.kind===row.kind&&prior.num===row.num&&prior.routeId===row.routeId&&
@@ -158,7 +161,7 @@ const SofiaLive = {
           return {bearing:old.row.etaBearing,bearingSource:'same-stopped-journey'};
       }
     }
-    const bearing=this.officialStaticHeading(row,now);
+    const bearing=this.officialStaticHeading(row,now,diagnostic);
     return Number.isFinite(bearing)?{bearing,bearingSource:'static-trip-direction'}:null;
   },
   insideBoard(row){return row.x>=0&&row.y>=0&&row.x<GRID&&row.y<GRID;},
@@ -840,11 +843,12 @@ const SofiaLive = {
         if(coverage.has(old.row.kind)&&now<=this.validUntil(old))next.set(rawFix.id,old);
         continue;
       }
-      const direction=official?this.officialDirection(rawFix,old,now):null;
+      const headingDiagnostic=official?{}:null;
+      const direction=official?this.officialDirection(rawFix,old,now,headingDiagnostic):null;
       if(official&&!direction){
         // Keep the reported position available in the map and retain only
         // the actual fix for a later direction match, not a guessed 3D pose.
-        next.set(rawFix.id,{row:rawFix,rawFix,pending:true,pendingReason:'unresolved-heading'});
+        next.set(rawFix.id,{row:rawFix,rawFix,pending:true,pendingReason:'unresolved-heading',headingReason:headingDiagnostic?.headingReason||'unknown'});
         this.framePrevious.delete(rawFix.id);this.frameCurrent.delete(rawFix.id);
         continue;
       }
@@ -1127,10 +1131,10 @@ const SofiaLive = {
   },
   list(kind,now=Date.now(),admission=null){
     if(this.clockRolledBack(now))return [];
-    if(!this.fresh(now))this.beginReturnToSimulation(now);
+    if(!admission&&!this.fresh(now))this.beginReturnToSimulation(now);
     // Never use the presentation snapshot for a new clearance query.
     const bucket=Math.floor(now/16);let all=null;
-    if(this.clearance||this.tracks.size||this.handoffs.size||!this.displayCache||this.displayCache.bucket!==bucket){
+    if(admission||this.clearance||this.tracks.size||this.handoffs.size||!this.displayCache||this.displayCache.bucket!==bucket){
       all=[];
       // A handoff belongs to a service. Resolve it once after checking
       // every coach so one obstructed row cannot hide a clear sibling.
@@ -1170,15 +1174,15 @@ const SofiaLive = {
         }
         all.push(makeShown());
       }
-      if(!this.checkingOccupancy){
+      if(!this.checkingOccupancy&&!admission){
         for(const key of expired)if(!available.has(key)&&!blocked.has(key)&&
             !this.transition(key,'toLive',now))this.handoffs.delete(key);
         for(const [key,h] of blocked)if(!available.has(key))this.handoffs.set(key,h);
         for(const [key,h] of retry)this.handoffs.set(key,h);
       }
-      this.displayCache=this.clearance?null:{bucket,all};
+      if(!admission)this.displayCache=this.clearance?null:{bucket,all};
     }
-    let poses=this.clearance?all:this.displayCache.all;
+    let poses=admission||this.clearance?all:this.displayCache.all;
     if(this.officialOnly()){
       // Do not present an old retained actor that is missing from the
       // latest validated position publication (e.g. on mode switch).
@@ -1197,7 +1201,7 @@ const SofiaLive = {
   admissionDiagnostics(now=Date.now()){
     if(!this.officialOnly()||!this.reportedFleet(now))return null;
     const outcomes=new Map(),poses=this.list(undefined,now,outcomes),shown=new Map(poses.filter(p=>p.source==='live').map(p=>[p.id,p]));
-    const result={at:now,reports:0,admitted:0,held:0,reasons:{}};
+    const result={at:now,reports:0,admitted:0,held:0,reasons:{},headingReasons:{}};
     for(const row of this.reportedPublication.reports.values()){
       if(now>row.validUntil||this.cancelled(row,this.notices)||!this.insideBoard(row))continue;
       result.reports++;
@@ -1205,6 +1209,10 @@ const SofiaLive = {
       if(p){result.admitted++;if(p.transitionBlocked)result.held++;continue;}
       const reason=outcomes.get(row.id)||'track-unavailable';
       result.reasons[reason]=(result.reasons[reason]||0)+1;
+      if(reason==='unresolved-heading'){
+        const heading=this.tracks.get(row.id)?.headingReason||'unknown';
+        result.headingReasons[heading]=(result.headingReasons[heading]||0)+1;
+      }
     }
     return result;
   },

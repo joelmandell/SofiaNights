@@ -40,25 +40,30 @@ async def run():
                 tracks:central.length,centralPending:central.filter(t=>t.pending).length,directions:sums,
                 allCentral:central.every(t=>SofiaLive.insideBoard(t.rawFix??t.row)),
                 staticNoEta:central.every(t=>t.row.bearingSource!=='static-trip-direction'||t.row.etaBearing==null),
-                rawHeadings:reports.filter(r=>Number.isFinite(r.bearing)).length,
+                rawHeadings:reports.filter(r=>Number.isFinite(r.bearing)).length,sourceFields:{stopSequence:reports.filter(r=>Number.isSafeInteger(r.stopSequence)).length,stopId:reports.filter(r=>!!r.at).length,directionId:reports.filter(r=>r.directionId===0||r.directionId===1).length,speed:reports.filter(r=>Number.isFinite(r.speed)).length},
                 exterior:SofiaLive.exteriorReports(now).length,sourceSha:SofiaLive.tripDirectionIndex.sourceSha256};}"""
             first=await page.evaluate(snapshot_js,await asyncio.to_thread(fetch))
             assert first['total']>0 and first['raw']==first['total'] and first['inside']+first['outside']==first['total'],first
             assert first['allCentral'] and first['staticNoEta'] and first['exterior']==first['outside'],first
             # This checks real actual public observations and actual loaded index; it cannot establish a physical census.
-            await page.wait_for_timeout(1500)
-            first['centralAdmission']=await page.evaluate("SofiaLive.admissionDiagnostics()")
-            first['visibleCentral']=first['centralAdmission']['admitted']
-            exterior_js="""async()=>{const network=OuterTransit.prepare(await CityMap.loadWorld());const r=new Set(SofiaLive.exteriorReports().map(x=>x.id)),a=OuterTransit.fleet,s={};for(const x of a)s[x.bearingSource||'unknown']=(s[x.bearingSource||'unknown']||0)+1;let recovered=0,unsafe=0;for(const x of a){const d=VehicleGeometry.size(x.kind),radius=Math.hypot(d.l,d.w);if(network.wallVehicleAt(x.x,x.y,x.ang,d)||network.waterVehicleAt(x.x,x.y,x.ang,d))unsafe++;else if(!x.estimatedPosition&&(network.wallAt(x.x,x.y,radius)||network.waterAt(x.x,x.y,radius)))recovered++;}return {recoveredExactRawFootprints:recovered,unsafeFootprints:unsafe,admitted:a.length,allReported:a.every(x=>x.source==='live'&&r.has(x.id)),directions:s,estimated:a.filter(x=>x.estimatedPosition).length,admission:OuterTransit.admissionDiagnostics()};}"""
-            first['exteriorActors']=await page.evaluate(exterior_js)
+            admission_js="""async()=>{const network=OuterTransit.prepare(await CityMap.loadWorld()),d=OuterTransit.admissionDiagnostics(),now=Date.now(),central=SofiaLive.admissionDiagnostics(now);const r=new Set(SofiaLive.exteriorReports(d.at).map(x=>x.id)),a=OuterTransit.fleet,s={};for(const x of a)s[x.bearingSource||'unknown']=(s[x.bearingSource||'unknown']||0)+1;let recovered=0,unsafe=0;for(const x of a){const d=VehicleGeometry.size(x.kind),radius=Math.hypot(d.l,d.w);if(network.wallVehicleAt(x.x,x.y,x.ang,d)||network.waterVehicleAt(x.x,x.y,x.ang,d))unsafe++;else if(!x.estimatedPosition&&(network.wallAt(x.x,x.y,radius)||network.waterAt(x.x,x.y,radius)))recovered++;}return {centralAdmission:central,centralLedgerCount:SofiaLive.reportedMapRows(now).filter(x=>SofiaLive.insideBoard(x)).length,visibleCentral:central.admitted,exteriorActors:{ledgerCount:r.size,recoveredExactRawFootprints:recovered,unsafeFootprints:unsafe,admitted:a.length,allReported:a.every(x=>x.source==='live'&&r.has(x.id)),directions:s,estimated:a.filter(x=>x.estimatedPosition).length,admission:d}};}"""
+            settle_js="""async(sampleAt)=>{const started=performance.now(),deadline=started+45000,frames=[],seen=new Set();while(performance.now()<deadline){const d=OuterTransit.admissionDiagnostics();if(d?.routeMatches&&d.at>=sampleAt&&!seen.has(d.at)){seen.add(d.at);frames.push({elapsedMs:Math.round(performance.now()-started),matchWorkMs:d.routeMatches.workMs,exteriorUpdateMs:d.updateMs,pending:d.routeMatches.pending,processed:d.routeMatches.processed,oldestWaitFrames:d.routeMatches.oldestWaitFrames,held:d.heldReasons['route-match-budget']||0,unadmitted:d.reasons['route-match-budget']||0});if(d.routeMatches.pending===0)return frames;}await new Promise(r=>requestAnimationFrame(r));}return frames;}"""
+            def check_settle(frames):
+                assert frames and frames[-1]['pending']==0 and frames[-1]['held']==0 and frames[-1]['unadmitted']==0,frames
+                assert all(0<=f['processed']<=48 and 0<=f['matchWorkMs']<=f['exteriorUpdateMs']+0.1 for f in frames),frames
+                assert all(b['pending']<=a['pending'] for a,b in zip(frames,frames[1:])),frames
+            first['routeDrain']=await page.evaluate(settle_js,first['at'])
+            check_settle(first['routeDrain'])
+            first.update(await page.evaluate(admission_js))
             assert first['exteriorActors']['allReported'] and first['exteriorActors']['admitted']>0 and first['exteriorActors']['unsafeFootprints']==0,first
             def check_admission(sample):
                 for diagnostic,reported,admitted in [
-                    (sample['centralAdmission'],sample['inside'],sample['visibleCentral']),
-                    (sample['exteriorActors']['admission'],sample['outside'],sample['exteriorActors']['admitted'])]:
+                    (sample['centralAdmission'],sample['centralLedgerCount'],sample['visibleCentral']),
+                    (sample['exteriorActors']['admission'],sample['exteriorActors']['ledgerCount'],sample['exteriorActors']['admitted'])]:
                     assert diagnostic['reports']==reported and diagnostic['admitted']==admitted,diagnostic
                     assert diagnostic['admitted']+sum(diagnostic['reasons'].values())==reported,diagnostic
                     assert 0<=diagnostic['held']<=diagnostic['admitted'],diagnostic
+                    assert sum(diagnostic['headingReasons'].values())==diagnostic['reasons'].get('unresolved-heading',0),diagnostic
             check_admission(first)
             print('LIVE_ADMISSION_FIRST '+json.dumps(first,sort_keys=True),flush=True)
             await page.evaluate("__sn.UI.openTrams()")
@@ -86,12 +91,15 @@ async def run():
                 await page.locator('.city-line').select_option('')
             print('LIVE_BROWSER_FIRST '+json.dumps(first,sort_keys=True),flush=True)
             await page.wait_for_timeout(21000)
-            second=await page.evaluate(snapshot_js,await asyncio.to_thread(fetch))
+            for attempt in range(4):
+                second=await page.evaluate(snapshot_js,await asyncio.to_thread(fetch))
+                if second['feedAt']>first['feedAt']: break
+                await page.wait_for_timeout(5000)
+            else: raise RuntimeError('No newer official publication during bounded follow-up')
             assert second['total']>0 and second['total']==second['raw'] and second['allCentral'] and second['staticNoEta'] and second['exterior']==second['outside'],second
-            await page.wait_for_timeout(1500)
-            second['centralAdmission']=await page.evaluate("SofiaLive.admissionDiagnostics()")
-            second['visibleCentral']=second['centralAdmission']['admitted']
-            second['exteriorActors']=await page.evaluate(exterior_js)
+            second['routeDrain']=await page.evaluate(settle_js,second['at'])
+            check_settle(second['routeDrain'])
+            second.update(await page.evaluate(admission_js))
             assert second['exteriorActors']['allReported'] and second['exteriorActors']['admitted']>0 and second['exteriorActors']['unsafeFootprints']==0,second
             check_admission(second)
             print('LIVE_ADMISSION_SECOND '+json.dumps(second,sort_keys=True),flush=True)

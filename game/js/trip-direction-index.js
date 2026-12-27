@@ -94,24 +94,26 @@ const SofiaTripDirections=(()=>{
   }
   // Estimate only a forward tangent on the verified directed shape. Multiple
   // near-equivalent projections with conflicting tangents are unresolved.
-  function tangent(path,row,tolerance=.28){
-    if(!path?.pts||!Number.isFinite(row?.x)||!Number.isFinite(row?.y))return null;
-    let best=Infinity, candidates=[];
+  function tangentEvidence(path,row,tolerance=.28){
+    if(!path?.pts||!Number.isFinite(row?.x)||!Number.isFinite(row?.y))return {bearing:null,reason:'invalid-directed-shape'};
+    let best=Infinity,nearest=Infinity,candidates=[];
     for(let i=1;i<path.pts.length;i++){
       const a=path.pts[i-1],b=path.pts[i],dx=b[0]-a[0],dy=b[1]-a[1],length2=dx*dx+dy*dy;
       if(length2<1e-10)continue;
       const t=Math.max(0,Math.min(1,((row.x-a[0])*dx+(row.y-a[1])*dy)/length2));
       const distance=Math.hypot(row.x-a[0]-dx*t,row.y-a[1]-dy*t);
+      nearest=Math.min(nearest,distance);
       if(distance>tolerance)continue;
       const angle=Math.atan2(dy,dx);
       if(distance<best)best=distance;
       candidates.push({distance,angle});
     }
-    if(!candidates.length)return null;
+    if(!candidates.length)return {bearing:null,reason:!Number.isFinite(nearest)?'invalid-directed-shape':nearest<=.42?'outside-static-within-observed-match-tolerance':'distant-directed-shape'};
     candidates=candidates.filter(c=>c.distance<=best+.035).sort((a,b)=>a.distance-b.distance);
     const angle=candidates[0].angle;
-    if(candidates.some(c=>Math.abs(Math.atan2(Math.sin(c.angle-angle),Math.cos(c.angle-angle)))>.35))return null;
-    return (angle*180/Math.PI+450)%360;
+    if(candidates.some(c=>Math.abs(Math.atan2(Math.sin(c.angle-angle),Math.cos(c.angle-angle)))>.35))return {bearing:null,reason:'ambiguous-directed-tangent'};
+    return {bearing:(angle*180/Math.PI+450)%360,reason:null};
   }
-  return {create,unpack,tangent};
+  function tangent(path,row,tolerance=.28){return tangentEvidence(path,row,tolerance).bearing;}
+  return {create,unpack,tangent,tangentEvidence};
 })();

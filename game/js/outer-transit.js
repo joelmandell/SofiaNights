@@ -16,6 +16,7 @@ const OuterTransit=(()=>{
     const traffic=data.carRoutes?OuterTraffic.create(data.carRoutes,network):null;
     let current=null,crossing=null,officialDiagnostics=null;
     const officialFit=new Map(),officialTracks=new Map(),linePaths=new Map(),routeGroups=new Map();
+    const pendingMatches=new Map(),MATCH_BUDGET=48;let officialFrame=0;
     const kindFor=type=>type==='0'?'tram':type==='11'?'trolleybus':type==='3'?'bus':null;
     const lineKey=(kind,num)=>kind+':'+String(num).replace(/^Х/,'X');
     for(let i=0;i<data.routes.length;i++){
@@ -43,27 +44,39 @@ const OuterTransit=(()=>{
       const ang=(bearing-90)*Math.PI/180,dx=Math.cos(ang),dy=Math.sin(ang);
       return {...row,bearing,ang,dx,dy,ux:dx,uy:dy,bearingSource:source};
     }
-    const sameOfficialReport=(old,row)=>old&&old.raw.observedAt===row.observedAt&&old.raw.x===row.x&&old.raw.y===row.y&&old.raw.bearing===row.bearing&&old.raw.tripId===row.tripId&&old.raw.routeId===row.routeId;
+    const sameOfficialReport=(old,row)=>old&&old.raw.observedAt===row.observedAt&&old.raw.x===row.x&&old.raw.y===row.y&&old.raw.bearing===row.bearing&&old.raw.tripId===row.tripId&&old.raw.routeId===row.routeId&&old.raw.kind===row.kind&&old.raw.num===row.num;
+    function freshReport(row,now){
+      const limit=typeof SofiaLive!=='undefined'?SofiaLive.MAX_AGE:90000;
+      return Number.isFinite(row?.observedAt)&&row.observedAt-now<=30000&&now<=(row.validUntil??row.observedAt+limit);
+    }
     function requiresRouteMatch(old,row,now){
       const index=data.tripDirectionIndex;
+      // A stopped report with measured heading of this same trip needs no
+      // static tangent or route projection. Match the retention guard below.
+      if(!Number.isFinite(row.bearing)&&old?.pose&&old.pose.bearingSource!=='static-trip-direction'&&
+          row.observedAt>old.raw.observedAt&&freshReport(old.raw,now)&&old.raw.kind===row.kind&&old.raw.num===row.num&&
+          old.raw.routeId===row.routeId&&old.raw.tripId&&old.raw.tripId===row.tripId&&
+          typeof SofiaLive!=='undefined'&&SofiaLive.compatibleJourney(old.raw,row)&&Math.hypot(row.x-old.raw.x,row.y-old.raw.y)<.025)return false;
       if(index?.valid(now)&&!Number.isFinite(row.bearing)&&
-          (!sameOfficialReport(old,row)||(!old?.pose&&old?.staticIndex!==index)))return true;
+          (!sameOfficialReport(old,row)||((!old?.pose||old.pose.bearingSource==='static-trip-direction')&&
+            (old?.staticIndex!==index||old?.staticValid!==true))))return true;
       return !sameOfficialReport(old,row)&&old&&row.observedAt>old.raw.observedAt&&
         typeof SofiaLive!=='undefined'&&row.observedAt-old.raw.observedAt<=SofiaLive.MAX_AGE&&
         old.raw.kind===row.kind&&old.raw.num===row.num&&old.raw.routeId===row.routeId&&SofiaLive.compatibleJourney(old.raw,row)&&
         Math.hypot(row.x-old.raw.x,row.y-old.raw.y)>=.025;
     }
     function resolveOfficial(row,now){
-      const old=officialTracks.get(row.id),staticIndex=data.tripDirectionIndex;
+      const old=officialTracks.get(row.id),staticIndex=data.tripDirectionIndex,staticValid=!!staticIndex?.valid(now);
       if(sameOfficialReport(old,row)){
         if(old.pose&&old.pose.bearingSource!=='static-trip-direction')return old;
-        if(!old.pose&&old.staticIndex===staticIndex)return old;
-        if(old.pose&&old.staticIndex===staticIndex&&staticIndex?.valid(now))return old;
+        if(!old.pose&&old.staticIndex===staticIndex&&old.staticValid===staticValid)return old;
+        if(old.pose&&old.staticIndex===staticIndex&&staticValid)return old;
       }
       let pose=Number.isFinite(row.bearing)?poseFromBearing(row,row.bearing,'reported'):null;
       let headingReason='no-fresh-trip-index';
       const live=typeof SofiaLive!=='undefined'?SofiaLive:null;
-      let matched=null;
+      let matched=null,shapeLookup;
+      const shapeFor=()=>shapeLookup!==undefined?shapeLookup:(shapeLookup=staticValid?staticIndex.routeFor(row,now):null);
       if(live&&old&&row.observedAt>old.raw.observedAt&&row.observedAt-old.raw.observedAt<=live.MAX_AGE&&
           old.raw.kind===row.kind&&old.raw.num===row.num&&old.raw.routeId===row.routeId&&live.compatibleJourney(old.raw,row)){
         const movement=Math.hypot(row.x-old.raw.x,row.y-old.raw.y);
@@ -72,9 +85,15 @@ const OuterTransit=(()=>{
         if(!pose&&movement<.025&&old.pose&&old.pose.bearingSource!=='static-trip-direction'&&old.raw.tripId&&old.raw.tripId===row.tripId)
           pose=poseFromBearing(row,old.pose.bearing,'same-stopped-journey');
         else if(movement>=.025){
-          const previous=old.pose&&(old.pose.bearingSource!=='static-trip-direction'||staticIndex?.routeFor(row,now)!=null)
+          const all=shapes(row),shape=shapeFor();
+          // When the exact same verified trip establishes the directed
+          // shape for both observations, other variants do not describe
+          // this journey. Keep all-variant evidence only when unavailable.
+          const exact=shape!=null&&old.raw.tripId&&old.raw.tripId===row.tripId&&staticIndex.routeFor(old.raw,now)===shape;
+          const candidates=exact?all.filter(p=>p.index===shape):all;
+          const previous=old.pose&&(old.pose.bearingSource!=='static-trip-direction'||exact&&old.staticIndex===staticIndex)
             ?{...old.raw,bearing:old.pose.bearing}:old.raw;
-          const candidate=live.match(previous,row,null,old.raw,shapes(row));
+          const candidate=live.match(previous,row,null,old.raw,candidates);
           if(candidate&&candidate.distance>=.025){
             const a=live.point(candidate.path,candidate.a,candidate.dir),b=live.point(candidate.path,candidate.b,candidate.dir);
             // Preserve observed position at both endpoints. The route is
@@ -87,21 +106,21 @@ const OuterTransit=(()=>{
         }
       }
       if(!pose&&staticIndex?.valid(now)&&typeof SofiaTripDirections!=='undefined'){
-        const shape=staticIndex.routeFor(row,now);
+        const shape=shapeFor();
         headingReason='trip-not-indexed';
         if(shape!=null){
           const directed=shapes(row).find(p=>p.index===shape);
           if(!directed)headingReason='shape-unavailable';
           else{
-            const bearing=SofiaTripDirections.tangent(directed,row);
-            headingReason='nonunique-or-distant-tangent';
-            if(Number.isFinite(bearing))pose=poseFromBearing(row,bearing,'static-trip-direction');
+            const evidence=SofiaTripDirections.tangentEvidence(directed,row);
+            headingReason=evidence.reason;
+            if(Number.isFinite(evidence.bearing))pose=poseFromBearing(row,evidence.bearing,'static-trip-direction');
           }
         }
       }
       const travelled=old?.rendered?.wheelDistance??old?.pose?.wheelDistance??0;
       if(pose)pose={...pose,wheelDistance:travelled};
-      const state={raw:row,pose,headingReason,rendered:null,motion:null,progress:0,staticIndex};
+      const state={raw:row,pose,headingReason,rendered:null,motion:null,progress:0,staticIndex,staticValid};
       if(pose&&matched&&old.rendered&&!old.rendered.transitionBlocked&&
           Math.hypot(old.rendered.x-old.raw.x,old.rendered.y-old.raw.y)<=.06&&matched.distance<=6){
         const m=matched,a=live.point(m.path,m.a,m.dir),b=live.point(m.path,m.b,m.dir);
@@ -354,13 +373,14 @@ const OuterTransit=(()=>{
         a.approach=!a.stopped&&j+6<p.length&&row.next&&p[j+5]>distance&&p[j+5]-distance<75?row.next:null;
         publish(a);
       }
-      if(officialRows===null){officialFit.clear();officialTracks.clear();officialDiagnostics=null;return fleet;}
+      if(officialRows===null){officialFit.clear();officialTracks.clear();pendingMatches.clear();officialFrame=0;officialDiagnostics=null;return fleet;}
       cells.clear();for(const a of fleet)indexOfficial(a);
-      const reportedIds=new Set(officialRows.map(a=>a.id));
+      const reportedIds=new Set(officialRows.filter(a=>a?.id&&freshReport(a,officialNow)).map(a=>a.id));
       for(const id of officialFit.keys())if(!reportedIds.has(id))officialFit.delete(id);
       for(const id of officialTracks.keys())if(!reportedIds.has(id))officialTracks.delete(id);
       // One terminal outcome per supplied report on this tick. Counters
       // retain neither vehicle identifiers nor historical coordinates.
+      const clock=()=>typeof performance!=='undefined'?performance.now():Date.now(),started=clock();
       const diagnostics={at:officialNow,reports:officialRows.length,admitted:0,held:0,reasons:{},heldReasons:{},headingReasons:{}};
       const count=(table,key)=>table[key]=(table[key]||0)+1;
       function accept(a,heldReason=null){
@@ -423,24 +443,53 @@ const OuterTransit=(()=>{
         state.rendered=a;accept(a,blockedReason?'swept-'+blockedReason:null);
         return null;
       }
-      // A citywide publication may contain hundreds of changed reports.
-      // Bound the expensive route-match admission work per simulation frame.
-      // Existing identities waiting their turn remain explicitly held at
-      // their last clear observed pose without moving or asserting new ETA.
-      let matchesLeft=48;
+      // Keep arrival order across frames, but coalesce each identity to its
+      // newest currently supplied observation. A frequently updated feed
+      // prefix cannot jump in front of identities already waiting. Choose
+      // work before physical admission, whose source order remains intact.
+      officialFrame++;
+      const matching=new Set(),scheduled=new Set();
+      for(const row of officialRows){
+        if(!row?.id||!freshReport(row,officialNow))continue;
+        if(!requiresRouteMatch(officialTracks.get(row.id),row,officialNow))continue;
+        matching.add(row.id);
+        if(!pendingMatches.has(row.id))pendingMatches.set(row.id,officialFrame);
+      }
+      for(const id of pendingMatches.keys())if(!matching.has(id))pendingMatches.delete(id);
+      for(const id of pendingMatches.keys()){
+        if(scheduled.size>=MATCH_BUDGET)break;
+        scheduled.add(id);pendingMatches.delete(id);
+      }
+      let oldest=0;
+      for(const frame of pendingMatches.values())oldest=Math.max(oldest,officialFrame-frame+1);
+      diagnostics.routeMatches={processed:scheduled.size,pending:pendingMatches.size,oldestWaitFrames:oldest,workMs:0};
+      const consumed=new Set();
       for(const report of officialRows){
         if(!report?.id){count(diagnostics.reasons,'invalid-report');continue;}
+        if(!freshReport(report,officialNow)){count(diagnostics.reasons,'expired-report');continue;}
+        if(consumed.has(report.id)){count(diagnostics.reasons,'duplicate-id');continue;}
+        consumed.add(report.id);
         const old=officialTracks.get(report.id);
-        if(requiresRouteMatch(old,report,officialNow)&&matchesLeft--<=0){
+        if(matching.has(report.id)&&!scheduled.has(report.id)){
           const last=old?.rendered;
-          if(last&&officialNow<=(old.raw.validUntil??old.raw.observedAt+SofiaLive.MAX_AGE)){
+          // Never display an old journey under a new service identity while
+          // waiting. The fresh raw ledger already contains the new report.
+          if(last&&freshReport(old.raw,officialNow)&&(last.bearingSource!=='static-trip-direction'||
+              old.staticIndex===data.tripDirectionIndex&&old.staticIndex?.valid(officialNow))&&
+              old.raw.kind===report.kind&&old.raw.num===report.num&&
+              old.raw.routeId===report.routeId&&typeof SofiaLive!=='undefined'&&SofiaLive.compatibleJourney(old.raw,report)){
             const pending={...last,transitionBlocked:true,estimatedPosition:true,reportedX:report.x,reportedY:report.y};
             if(!blockedOfficial(pending)){accept(pending,'route-match-budget');continue;}
           }
           count(diagnostics.reasons,'route-match-budget');continue;
         }
-        const reason=presentState(resolveOfficial(report,officialNow));if(reason)count(diagnostics.reasons,reason);
+        const measure=scheduled.has(report.id),before=measure?clock():0;
+        const state=resolveOfficial(report,officialNow);
+        if(measure)diagnostics.routeMatches.workMs+=Math.max(0,clock()-before);
+        const reason=presentState(state);if(reason)count(diagnostics.reasons,reason);
       }
+      diagnostics.routeMatches.workMs=Math.round(diagnostics.routeMatches.workMs*10)/10;
+      diagnostics.updateMs=Math.round(Math.max(0,clock()-started)*10)/10;
       officialDiagnostics=diagnostics;
       return fleet;
     }
@@ -452,9 +501,10 @@ const OuterTransit=(()=>{
     else if(stamp!==minute){stamp=minute;elapsed=0;}
     else elapsed+=Math.max(0,Math.min(.1,dt));
     const official=typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.();
-    const ride=typeof SofiaWalk!=='undefined'?SofiaWalk.ride:null;
-    simulation?.update(stamp,elapsed,official?SofiaLive.exteriorReports():null,
-      ride?.outer&&ride.id?.startsWith('sim:outer:')?ride.id:null);
+    const ride=typeof SofiaWalk!=='undefined'?SofiaWalk.ride:null,officialNow=Date.now();
+    // Ledger expiry and admission share the same simulation boundary.
+    simulation?.update(stamp,elapsed,official?SofiaLive.exteriorReports(officialNow):null,
+      ride?.outer&&ride.id?.startsWith('sim:outer:')?ride.id:null,officialNow);
     simulation?.drive(Math.max(0,Math.min(.1,dt)),time);
   }
   function attach(data,table,network){
@@ -463,7 +513,8 @@ const OuterTransit=(()=>{
     streets=network;
     if(stamp>=0){
       const official=typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.();
-      simulation.update(stamp,elapsed,official?SofiaLive.exteriorReports():null);
+      const officialNow=Date.now();
+      simulation.update(stamp,elapsed,official?SofiaLive.exteriorReports(officialNow):null,null,officialNow);
     }
     return streets;
   }

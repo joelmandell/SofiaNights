@@ -54,6 +54,12 @@ const table={days:[[],[1]],trips:[[0,60,1,0]],patterns:[[0,0,0,0,30,30,300,60,60
  const wet=streets([], [...coord(-.3,.28),...coord(.3,.28),...coord(0,.45)]);
  check(wet.waterAt(wx,wy,disc)&&!wet.waterVehicleAt(wx,wy,0,tramDim)&&wet.waterVehicleAt(wx,wy,Math.PI/2,tramDim),'water narrow phase');
 
+const straightPath={pts:[[-20,30],[-10,30]]};
+check(SofiaTripDirections.tangentEvidence(straightPath,{x:-15,y:30}).bearing===90,'exact static tangent changed');
+check(SofiaTripDirections.tangentEvidence(straightPath,{x:-15,y:30.35}).reason==='outside-static-within-observed-match-tolerance','near static threshold not distinguished');
+check(SofiaTripDirections.tangentEvidence(straightPath,{x:-15,y:31}).reason==='distant-directed-shape','distant static threshold not distinguished');
+check(SofiaTripDirections.tangentEvidence({pts:[[-20,30],[-10,30],[-20,30]]},{x:-15,y:30}).reason==='ambiguous-directed-tangent','conflicting shape tangent not distinguished');
+check(SofiaTripDirections.tangentEvidence({pts:[[-20,30]]},{x:-15,y:30}).reason==='invalid-directed-shape','degenerate directed shape not distinguished');
 const world={onRoad:()=>true};
 const sim=OuterTransit.create(data,table,world);
 const prior=sim.update(0,0)[0];check(prior?.source==='sim','outer offline actor absent');
@@ -86,6 +92,24 @@ check(staticSim.update(0,.3,[{...first[0],y:first[0].y+2,observedAt:now+1000,sto
 validStatic=false;
 const expiredStatic=staticSim.update(0,.4,[{...first[0],stopped:true,observedAt:now+2000}],null,now+2000);
 check(expiredStatic.length===0,'expired static trip claimed a new heading');
+
+// A measured pair on an exact verified trip only evaluates that trip's
+// directed shape; unrelated line variants cannot create ambiguity or motion.
+const preciseRoutes=[['0','6',(-20-48)*25,(-18-48)*25,(-10-48)*25,(-18-48)*25],
+ ['0','6',(-20-48)*25,(-18-48)*25,(-15-48)*25,(-17-48)*25,(-10-48)*25,(-18-48)*25]];
+const preciseData={roads:[],routes:preciseRoutes,tripDirectionIndex:{valid:()=>true,routeFor:r=>r.tripId==='shape:0'?0:null}};
+const precise=OuterTransit.create(preciseData,table,world);
+const priorMatch=SofiaLive.match;let observedVariants=[];
+try{
+ SofiaLive.match=function(...args){if(args[4])observedVariants=args[4].map(p=>p.index);return priorMatch.apply(this,args);};
+ precise.update(0,.1,[first[0]],null,now);
+ const actual={...first[0],x:-17,observedAt:now+10000};
+ precise.update(0,.2,[actual],null,now+10000);
+ check(observedVariants.length===1&&observedVariants[0]===0,'exact trip measured match scanned unrelated shapes');
+ const finish=precise.update(0,.3,[actual],null,now+12000);
+ check(finish.length===1&&finish[0].x===actual.x&&finish[0].bearingSource==='matched-observations','exact measured match lost raw endpoint or evidence');
+}finally{SofiaLive.match=priorMatch;}
+
 const second=first.map(a=>({...a,x:a.x+1,observedAt:now+10000}));
 const recovered=directionSim.update(0,.2,second);
 check(recovered.length===3&&recovered.every(a=>a.bearingSource==='matched-observations'&&Math.abs(a.ang)<.001),'headingless measured line movement not recovered');
@@ -133,6 +157,49 @@ budget.update(0,.1,many,null,now);
 check(partition(budget.admissionDiagnostics())&&budget.admissionDiagnostics().reasons['route-match-budget']===12,'route budget partition');
 budget.update(0,.2,many,null,now+1);
 check(partition(budget.admissionDiagnostics())&&!budget.admissionDiagnostics().reasons['route-match-budget'],'budget did not make progress');
+
+// Fair, bounded service across successive publications with a hot prefix.
+// All reports have a unique identity and share an exact long eastbound shape.
+const fairRows=Array.from({length:110},(_,i)=>({...first[0],id:'fair:'+i,x:-240+i*2,y:-18,observedAt:now,validUntil:now+90000}));
+const fairIndex={valid:()=>true,routeFor:r=>r.tripId==='shape:0'?0:null};
+const fair=OuterTransit.create({roads:[],routes:[['0','6',(-250-48)*25,(-18-48)*25,(-1-48)*25,(-18-48)*25]],tripDirectionIndex:fairIndex},table,world);
+let sample=fair.update(0,.1,fairRows,null,now);
+check(sample.length===48&&fair.admissionDiagnostics().routeMatches.processed===48&&fair.admissionDiagnostics().routeMatches.pending===62,'first bounded queue');
+let next=fairRows.map(a=>({...a,x:a.x+.08,observedAt:now+1000,validUntil:now+91000}));
+sample=fair.update(0,.2,next,null,now+1000);
+check(sample.some(a=>a.id==='fair:95'&&!a.estimatedPosition&&a.x===next[95].x),'new hot prefix starved waiting identity');
+check(fair.admissionDiagnostics().routeMatches.processed===48&&fair.admissionDiagnostics().routeMatches.pending===62,'second bounded queue');
+next=next.map(a=>({...a,x:a.x+.08,observedAt:now+2000,validUntil:now+92000}));
+sample=fair.update(0,.3,next,null,now+2000);
+check(sample.some(a=>a.id==='fair:109'&&!a.estimatedPosition&&a.x===next[109].x),'tail starved under repeated complete publication');
+check(fair.admissionDiagnostics().routeMatches.processed===48&&fair.admissionDiagnostics().routeMatches.oldestWaitFrames<=2,'fair waiting bound');
+// Cancel withdrawn and expired entries, and clear the queue in offline mode.
+const retained=next.filter((a,i)=>i!==80&&i!==81).map(a=>a.id==='fair:82'?{...a,validUntil:now+2000}:a);
+sample=fair.update(0,.4,retained,null,now+2001);
+check(!sample.some(a=>['fair:80','fair:81','fair:82'].includes(a.id))&&fair.admissionDiagnostics().reasons['expired-report']===1,'withdrawn/expired identity still admitted');
+check(partition(fair.admissionDiagnostics()),'fair queue partition');
+const changed=retained.map(a=>a.id==='fair:83'?{...a,routeId:'other',tripId:'different',num:'unknown',observedAt:now+3000}:a);
+sample=fair.update(0,.5,changed,null,now+3000);
+check(!sample.some(a=>a.id==='fair:83'),'old journey held under changed route');
+for(let i=0;i<4;i++)fair.update(0,.6+i*.01,changed,null,now+3100+i);
+check(fair.admissionDiagnostics().routeMatches.pending===0,'latest unchanged reports failed to drain');
+fair.update(0,.8,null,null,now+4000);
+check(fair.admissionDiagnostics()===null,'offline queue diagnostics retained');
+sample=fair.update(0,.9,fairRows,null,now+4001);
+check(sample.length===48&&fair.admissionDiagnostics().routeMatches.pending===62,'offline transition did not clear pending order/state');
+
+
+// A replacement exact index re-orients cached static poses under the same
+// frame cap, and stale index headings may not be retained while waiting.
+const refreshData={roads:[],routes:[['0','6',(-250-48)*25,(-18-48)*25,(-1-48)*25,(-18-48)*25]],tripDirectionIndex:fairIndex};
+const refresh=OuterTransit.create(refreshData,table,world);
+for(let f=0;f<3;f++)refresh.update(0,.1+f*.01,fairRows,null,now+f);
+check(refresh.admissionDiagnostics().admitted===110,'index fixture not fully admitted');
+let indexCalls=0;
+refreshData.tripDirectionIndex={valid:()=>true,routeFor:r=>{indexCalls++;return 0;}};
+sample=refresh.update(0,.2,fairRows,null,now+5);
+check(indexCalls===48&&sample.length===48&&refresh.admissionDiagnostics().routeMatches.pending===62,'replacement index exceeded quota or held obsolete direction');
+
 budget.update(0,.3,null);
 check(budget.admissionDiagnostics()===null,'offline diagnostics not cleared');
 // transport lifecycle must not choose a different fleet policy.
@@ -157,7 +224,7 @@ SofiaLive.routePaths=(report,...args)=>report.id===rawCentral.id?[{pts:[[39,40],
 publish(rawCentral,now+3000);
 check(SofiaLive.reportedMapRows(now+3000).some(r=>r.id===rawCentral.id&&r.bearing===null),'central raw headingless point disappeared');
 check(!SofiaLive.list('tram',now+3000).some(r=>r.id===rawCentral.id),'central first headingless report guessed orientation');
-check(partition(SofiaLive.admissionDiagnostics(now+3000))&&SofiaLive.admissionDiagnostics(now+3000).reasons['unresolved-heading']===1,'central unresolved partition');
+check(partition(SofiaLive.admissionDiagnostics(now+3000))&&SofiaLive.admissionDiagnostics(now+3000).reasons['unresolved-heading']===1&&SofiaLive.admissionDiagnostics(now+3000).headingReasons['no-fresh-trip-index']===1,'central unresolved partition and heading cause');
 let currentIndex=true;
 const centralIndex={valid:()=>currentIndex,routeFor:(r)=>currentIndex&&r.tripId==='central-shape'?0:null};
 SofiaLive.setTripDirectionIndex(centralIndex,[['0','6',(39-48)*25,(40-48)*25,(44-48)*25,(40-48)*25]]);
@@ -166,6 +233,12 @@ const oriented=SofiaLive.tracks.get(rawCentral.id)?.row;
 check(oriented?.bearing===90&&oriented.bearingSource==='static-trip-direction'&&oriented.etaBearing===null,'central exact static heading must not become ETA');
 check(oriented.x===40&&oriented.y===40,'central static heading changed raw fix');
 check(partition(SofiaLive.admissionDiagnostics(now+3001))&&SofiaLive.admissionDiagnostics(now+3001).admitted===1,'central static admission partition');
+const priorHandoffs=JSON.stringify([...SofiaLive.handoffs]);
+SofiaLive.setClearance(()=>false);
+const beforeCache=SofiaLive.displayCache;
+check(SofiaLive.admissionDiagnostics(now+3001).reasons.clearance===1,'central diagnostic did not report blocked pose');
+check(JSON.stringify([...SofiaLive.handoffs])===priorHandoffs&&SofiaLive.displayCache===beforeCache,'central diagnostic mutated presentation state');
+SofiaLive.setClearance(null);
 currentIndex=false;
 check(!SofiaLive.list('tram',now+3002).some(r=>r.id===rawCentral.id),'expired static direction remained visible');
 check(SofiaLive.admissionDiagnostics(now+3002).reasons['expired-static-direction']===1,'central expired orientation reason');
@@ -182,6 +255,16 @@ const occupiedCentral={...rows[3],id:'central:occupied-debug',observedAt:now+150
 publish(occupiedCentral,now+15000);
 check(partition(SofiaLive.admissionDiagnostics(now+15000))&&SofiaLive.admissionDiagnostics(now+15000).reasons['pedestrian-overlap']===1,'central pending clearance reason');
 SofiaLive.setClearance(null);
+// Browser tick obtains the ledger and admission timestamp from a single
+// clock sample, so an expiry exactly at the boundary cannot be mismatched.
+const realNow=Date.now,realExterior=SofiaLive.exteriorReports;
+let clockTick=now+16000,sampledAt;
+try{
+ Date.now=()=>clockTick++;
+ SofiaLive.exteriorReports=at=>{check(Number.isFinite(at),'exterior tick did not pass its time');sampledAt=at;return [{...ex[0],observedAt:at-1,validUntil:at}];};
+ OuterTransit.attach(data,table,world);OuterTransit.tick(0,.1);
+ check(OuterTransit.admissionDiagnostics().at===sampledAt&&OuterTransit.fleet.length===1,'ledger and admission expiry clocks diverged');
+}finally{Date.now=realNow;SofiaLive.exteriorReports=realExterior;}
 return {protectedRoad:bus.id,protectedRail:tram.id,exterior:ex.length};
 }
 `);
