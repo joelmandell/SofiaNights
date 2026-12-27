@@ -680,6 +680,7 @@ for(const id of ['8:shape:3m5mjx','7:shape:k57ogu']){
  assert.equal(b.waitReason,'signal');
  assert(b.s>e.s-1.25&&b.s<e.s-.72);
  const pose=Drivers.placeBus(b);
+ if(e.dx<-.9)assert(Math.abs(e.s-b.s-1.12)<1e-6,'westbound service missed inner rail stop');
  for(const route of Trams.routes)for(const path of route.paths){
   const stop=path.stops.find(s=>s.n==='БУЛ. ПРАГА');
   if(!stop)continue;
@@ -687,6 +688,26 @@ for(const id of ['8:shape:3m5mjx','7:shape:k57ogu']){
    const p=Trams.__pointAt(path,stop.s+i*.02,1);
    assert(!VehicleGeometry.vehicleFootprintsOverlap(b.kind,pose,'tram',{...p,ang:Math.atan2(p.dy,p.dx)}),'tram clipped '+id+' at red');
   }
+ }
+ if(e.dx<-.9){
+   // A through coach must stop before the longer van sweep. The
+   // previous case starts beyond this line and protects the rail bend.
+   Object.assign(b,{s:e.s-1.85,stopProfileSpeed:b.v});
+   for(let i=0;i<60;i++)Drivers.__tickOfflineBus(.05,scene);
+   assert.equal(b.waitReason,'signal');
+   assert(Math.abs(e.s-b.s-1.49)<1e-6,'westbound coach missed outer turn setback');
+   let crossed=false;
+   for(let i=0;i<640&&b.s<e.s+.55;i++){
+     scene.g.vt=vt+i*.05;
+     const before=b.s;
+     Drivers.__tickOfflineBus(.05,scene);
+     if(!crossed&&b.s>before+1e-6){
+       assert(!Drivers.phase(e.sig,e.dx,e.dy,scene.g.vt).red);
+       assert(Drivers.__junctionHeld(b,e.node));
+       crossed=true;
+     }
+   }
+   assert(crossed&&b.s>=e.s+.55,'westbound coach did not resume');
  }
 }
 `)(require('node:assert/strict'));

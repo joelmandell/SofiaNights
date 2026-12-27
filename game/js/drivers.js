@@ -9520,6 +9520,11 @@ const Drivers = (() => {
         // signal at the ordinary line unless it already owns the crossing.
         const committed=!event.splitEntry&&rail>.045&&remain<body+rail-1e-6&&activeJunction(junctionId(event.node))?.actor===b;
         let d=remain-body-(remain>=body+rail-1e-6||committed?Math.max(.045,rail):.045);
+        // A service can start between Praga's outer turn setback and
+        // its rail line. It still needs admission before the tram bend.
+        // Do not move an already-committed vehicle back to either line.
+        if(!committed&&event.sig?.x===2.1&&event.sig.y===63.72&&event.dx<-.9&&
+           remain<body+rail-1e-6&&remain>=body+.78-1e-6)d=remain-body-.78;
         if(b.dir===1&&remain-body>distance+event.lookahead)break;
         // A vehicle can approach Trakia after the coach has entered
         // the link. Claim from behind the turn before either advances.
