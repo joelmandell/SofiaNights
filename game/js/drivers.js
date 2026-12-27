@@ -1536,7 +1536,10 @@ const Drivers = (() => {
     const e=c.e,link=c.next;
     // The tight trolleybus return has a junction at the upstream
     // end too. Check the downstream signal before taking either box.
-    const serdika=e.sourceWayId==='1198210004'&&link?.sourceWayId==='457343665'&&body>=.20;
+    // On Serdika the eastbound outside lane swings south as the
+    // tracks end. Even a hatchback waiting at the northbound stop
+    // line blocks that lane. Reserve on the preceding segment.
+    const serdika=e.sourceWayId==='1198210004'&&link?.sourceWayId==='457343665';
     const terminal=terminalSignalTurn(e,link)||splitRailEntry(e,link)||serdika;
     if(!link?.b||c.parking)return room;
     // On both Parensov approaches the entire last segment
