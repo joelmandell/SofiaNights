@@ -405,6 +405,22 @@ const SofiaEnvironment=(()=>{
   const k=kind==='tramstop'?'shelter':kind;
   return own(furniture,k)?{asset:street(k,variant,near),scale:1}:null;
  }
+ // Bound the actual near/far furniture meshes for safe plaza clearance.
+ // The recipe IDs and variant catalog are finite; no per-position cache.
+ const streetBounds=new Map();
+ function furnitureBounds(kind,n){
+  const asset=street(kind,n,true);if(!asset)return null;
+  if(streetBounds.has(asset.id))return streetBounds.get(asset.id);
+  let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+  for(const near of [true,false]){
+   const v=mesh(street(kind,n,near)).vertices;
+   for(let i=0;i<v.length;i+=10){
+    minX=Math.min(minX,v[i]);maxX=Math.max(maxX,v[i]);
+    minZ=Math.min(minZ,v[i+2]);maxZ=Math.max(maxZ,v[i+2]);
+   }
+  }
+  const bounds=Object.freeze({minX,minZ,maxX,maxZ});streetBounds.set(asset.id,bounds);return bounds;
+ }
  // Horizontal component of the canopy shader in the isometric projection.
  // Used to sway cached sprites around the trunk without regenerating them.
  function canopySway(x,z,env,seconds){
@@ -415,5 +431,5 @@ const SofiaEnvironment=(()=>{
   const east=env.windEast??.951,south=env.windSouth??-.309;
   return Math.min(.045,env.windMps*.003)*((east-south)*along-(east+south)*cross);
  }
- return Object.freeze({plants,furniture,vegetation,street,seed,siteSeason,mesh,decoration,canopySway,plantBodyRadius});
+ return Object.freeze({plants,furniture,vegetation,street,seed,siteSeason,mesh,decoration,canopySway,plantBodyRadius,furnitureBounds});
 })();

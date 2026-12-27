@@ -5,8 +5,8 @@ const ROOT=process.env.SOFIA_TEST_ROOT||process.cwd();
 const {prefix,code}=require(path.join(ROOT,'tools/traffic-fixture-harness'));
 const read=p=>fs.readFileSync(path.join(ROOT,p),'utf8');
 const environment=read('game/js/environmentassets.js'),render=read('game/js/render.js'),walk=read('game/js/walk.js');
-function load(walkSource=walk){return new Function(prefix+environment+code+walkSource+`return {Game,Renderer,WalkCamera,WorldScale,SofiaEnvironment,GardenWalk};`)();}
-const {Game,Renderer,WalkCamera,WorldScale,SofiaEnvironment,GardenWalk}=load();
+function load(walkSource=walk){return new Function(prefix+environment+code+walkSource+`return {Game,Renderer,WalkCamera,WorldScale,SofiaEnvironment,GardenWalk,PlazaWalk};`)();}
+const {Game,Renderer,WalkCamera,WorldScale,SofiaEnvironment,GardenWalk,PlazaWalk}=load();
 assert.equal(typeof Renderer.prototype.walkPropDisc,'function','renderer prop-footprint query missing');
 const propsGame=new Game(),propsRenderer=Object.create(Renderer.prototype);propsRenderer.g=propsGame;
 const plants=propsGame.props.filter(p=>p.kind==='tree'||p.kind==='chestnut');let chosen=null;
@@ -129,3 +129,39 @@ for(const type of ['garden','rosealley','flowerbed']){
   g.blocked[g.idx(10,10)]=0;b.type='pond';assert(!r.walkableDisc(10.5,10.5,radius,null,true),'water became passable');
 }
 console.log('First-person ornamental paths: 3 real camera crossings and obstacle guards passed');
+
+ 
+// The 2x2 square has open paving around actual fountain and furniture.
+for(let variant=0;variant<6;variant++){
+  const g=new Game(),r=Object.create(Renderer.prototype);r.g=g;g.props=[];
+  const b={id:999999,type:'square',w:2,h:2,x:10,y:10,state:'active',cat:'park',variant};
+  g.buildings=[b];g.occ.fill(0);g.blocked.fill(0);
+  for(let x=10;x<12;x++)for(let y=10;y<12;y++)g.occ[g.idx(x,y)]=b.id;
+  const radius=WorldScale.walkingRadius;
+  for(const p of PlazaWalk.layout(b)){
+    const q=SofiaEnvironment.furnitureBounds(p.kind,p.n);
+    assert(q&&q===SofiaEnvironment.furnitureBounds(p.kind,p.n),'unstable furniture bounds');
+    for(const near of [true,false]){
+      const v=SofiaEnvironment.mesh(SofiaEnvironment.street(p.kind,p.n,near)).vertices;
+      for(let i=0;i<v.length;i+=10){
+        assert(v[i]>=q.minX&&v[i]<=q.maxX&&v[i+2]>=q.minZ&&v[i+2]<=q.maxZ);
+      }
+    }
+    assert(!r.walkableDisc(p.x,p.z,radius,null,true),'walked through '+p.kind);
+  }
+  assert(!r.walkableDisc(10.2,11,radius),'default crowd occupancy changed');
+  const w={walkableDisc:(x,y,radius)=>r.walkableDisc(x,y,radius,null,true),vehicleAt:()=>false,frontage:()=>null,onCarriageway:()=>false,onTrack:()=>false};
+  const walker=WalkCamera.create();assert(walker.start(w,9.8,10.2,Math.PI/2));
+  walker.manual(1);for(let n=0;n<85;n++)walker.update(.05,n*50);
+  assert(walker.pose.x>12.1,'open pavement crossing stopped at variant '+variant);
+  const approach=WalkCamera.create();assert(approach.start(w,9.8,11,Math.PI/2));
+  approach.manual(1);for(let n=0;n<85;n++)approach.update(.05,n*50);
+  const fountain=PlazaWalk.layout(b)[0],bound=SofiaEnvironment.furnitureBounds(fountain.kind,fountain.n);
+  const stop=fountain.x+bound.minX*fountain.scale-radius;
+  assert(approach.pose.blocked&&approach.pose.x<=stop+1e-6&&approach.pose.x>stop-.04,'camera missed actual fountain edge');
+  b.state='build';assert(!r.walkableDisc(10.2,11,radius,null,true),'construction became passable');
+  b.state='active';g.blocked[g.idx(10,11)]=1;assert(!r.walkableDisc(10.2,11.1,radius,null,true),'blocked terrain became passable');
+  g.blocked[g.idx(10,11)]=0;b.type='pond';assert(!r.walkableDisc(10.2,11.1,radius,null,true),'pond became passable');
+}
+assert.match(read('game/js/render3d.js'),/for\(const p of PlazaWalk\.layout\(b\)\)parkAsset/);
+console.log('First-person plaza: six variant crossings and real furniture bounds passed');

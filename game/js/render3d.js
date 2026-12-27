@@ -2162,9 +2162,8 @@ const Sofia3D = (() => {
       return;
     }
     if(kind==='square'){
-      lawnQuad(rgb('#c5ad70'));parkAsset('fountain',b.variant,cx,cz,1.4);
-      for(const side of [-1,1]){parkAsset('bench',(b.variant||0)+side,cx+side*w*.29,cz+d*.28);parkAsset('lamp',(b.variant||0)+side,cx+side*w*.36,cz-d*.30);parkAsset('planter',(b.variant||0)+side,cx+side*w*.36,cz+d*.30);}
-      for(const side of [-1,1])parkAsset('bollard',(b.variant||0)+side,cx+side*w*.12,z1-.10);
+      lawnQuad(rgb('#c5ad70'));
+      for(const p of PlazaWalk.layout(b))parkAsset(p.kind,p.n,p.x,p.z,p.scale);
       return;
     }
     if (kind === 'zoo' || kind === 'stadium' || kind === 'serdica') {
