@@ -168,6 +168,7 @@ const SofiaRide=(()=>{
     let best=null,score=Infinity;
     function consider(a,kind,outer){
       if(id&&a.id!==id)return;
+      if(typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.()&&a.source==='sim')return;
       if(outer&&(a.terminal||Math.hypot(a.x-x,a.y-y)>4.5))return;
       if(!outer&&a.source!=='live'&&(a.finishing||kind==='tram'&&!a.stopped))return;
       const car=sample(a,kind,outer,false);

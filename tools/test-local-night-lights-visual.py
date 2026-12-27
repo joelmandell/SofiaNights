@@ -25,11 +25,12 @@ async def main():
             page=await context.new_page()
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.on('console',lambda m:errors.append(m.text) if m.type=='error' and 'ERR_FAILED' not in m.text and 'Failed to fetch' not in m.text else None)
+            await page.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
             await page.goto(url,wait_until='domcontentloaded')
             await page.wait_for_function('!!window.__sn',timeout=60000)
             await page.wait_for_function("!document.getElementById('loading')",timeout=30000)
             setup=await page.evaluate("""() => {
-              SofiaWeather.refresh=()=>{};SofiaLive.stop();
+              SofiaWeather.refresh=()=>{};SofiaLive.fleetPolicy='offline';SofiaLive.stop();
               const g=__sn.game;localStorage.clear();g.reset();g._simWeather='clear';g.liveWeather=null;g.t=420*.435;
               __sn.UI.afterChange();if(!__sn.UI.open3D(true))throw Error('WebGL unavailable');
               document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();

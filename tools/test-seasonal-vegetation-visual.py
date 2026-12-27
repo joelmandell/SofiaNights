@@ -24,10 +24,11 @@ async def main():
                     else:await route.abort()
                 await context.route('**/*',offline)
                 page=await context.new_page();page.on('pageerror',lambda e:report['errors'].append(str(e)))
+                await page.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
                 await page.goto(base,wait_until='domcontentloaded');await page.wait_for_function('!!window.__sn',timeout=60000)
                 await page.wait_for_function("!document.getElementById('loading')",timeout=30000)
                 await page.click('button:has-text("Let\'s build")')
-                await page.evaluate("()=>{__sn.UI.cancelBuild();__sn.UI.closeSheet();SofiaLive.stop();SofiaWeather.refresh=()=>{};}")
+                await page.evaluate("()=>{__sn.UI.cancelBuild();__sn.UI.closeSheet();SofiaLive.fleetPolicy='offline';SofiaLive.stop();SofiaWeather.refresh=()=>{};}")
                 setup=await page.evaluate('''()=>{
                   const g=__sn.game,r=__sn.renderer;g.buildings=[];g.occ.fill(0);
                   g.props=[{x:34,y:30,kind:'tree',s:1},{x:35,y:30,kind:'chestnut',s:1},{x:36,y:32,kind:'pine',s:1},{x:33,y:32,kind:'bush',s:1}];

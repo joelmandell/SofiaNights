@@ -14,8 +14,9 @@ async def main():
      if route.request.url.startswith(base):await route.continue_()
      else:await route.abort()
     await ctx.route('**/*',offline);pg=await ctx.new_page();pg.on('pageerror',lambda e:report['errors'].append(str(e)))
+    await pg.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
     await pg.goto(base,wait_until='domcontentloaded');await pg.wait_for_function('!!window.__sn',timeout=60000);await pg.wait_for_function("!document.getElementById('loading')",timeout=30000)
-    report['race']=await pg.evaluate("""async()=>{SofiaLive.stop();const oldFetch=window.fetch,oldTimer=window.setTimeout,oldClear=window.clearTimeout;let requests=[],timers=new Map(),seq=100000;window.fetch=(url,opt)=>new Promise((resolve,reject)=>requests.push({resolve,reject,signal:opt.signal}));window.setTimeout=(fn,ms,...a)=>{if(ms===19000){let n=++seq;timers.set(n,fn);return n}return oldTimer(fn,ms,...a)};window.clearTimeout=id=>{if(timers.has(id))timers.delete(id);else oldClear(id)};try{SofiaLive.poll(true);const old=SofiaLive.pending,oldFn=timers.get(SofiaLive.timeout);oldFn();if(!requests[0].signal.aborted||SofiaLive.busy)throw Error('first timeout failed');SofiaLive.poll(true);const current=SofiaLive.pending,controller=SofiaLive.fetchController;requests[0].reject(Error('late abort'));await new Promise(r=>oldTimer(r,0));const retained=SofiaLive.fetchController===controller;oldFn();const staleTimerSafe=!requests[1].signal.aborted&&SofiaLive.pending===current;timers.get(SofiaLive.timeout)();const timeoutAborted=requests[1].signal.aborted&&!SofiaLive.busy&&!SofiaLive.pending;return {retained,staleTimerSafe,timeoutAborted,unique:old!==current};}finally{SofiaLive.stop();window.fetch=oldFetch;window.setTimeout=oldTimer;window.clearTimeout=oldClear}}""")
+    report['race']=await pg.evaluate("""async()=>{SofiaLive.fleetPolicy='hybrid';SofiaLive.stop();const oldFetch=window.fetch,oldTimer=window.setTimeout,oldClear=window.clearTimeout;let requests=[],timers=new Map(),seq=100000;window.fetch=(url,opt)=>new Promise((resolve,reject)=>requests.push({resolve,reject,signal:opt.signal}));window.setTimeout=(fn,ms,...a)=>{if(ms===19000){let n=++seq;timers.set(n,fn);return n}return oldTimer(fn,ms,...a)};window.clearTimeout=id=>{if(timers.has(id))timers.delete(id);else oldClear(id)};try{SofiaLive.poll(true);const old=SofiaLive.pending,oldFn=timers.get(SofiaLive.timeout);oldFn();if(!requests[0].signal.aborted||SofiaLive.busy)throw Error('first timeout failed');SofiaLive.poll(true);const current=SofiaLive.pending,controller=SofiaLive.fetchController;requests[0].reject(Error('late abort'));await new Promise(r=>oldTimer(r,0));const retained=SofiaLive.fetchController===controller;oldFn();const staleTimerSafe=!requests[1].signal.aborted&&SofiaLive.pending===current;timers.get(SofiaLive.timeout)();const timeoutAborted=requests[1].signal.aborted&&!SofiaLive.busy&&!SofiaLive.pending;return {retained,staleTimerSafe,timeoutAborted,unique:old!==current};}finally{SofiaLive.fleetPolicy='hybrid';SofiaLive.stop();window.fetch=oldFetch;window.setTimeout=oldTimer;window.clearTimeout=oldClear}}""")
     assert all(report['race'].values()),report['race']
     report['limits']=await pg.evaluate("""async()=>{
       let cancelled=false;
@@ -55,7 +56,7 @@ async def main():
         return {cancelled,resumed,paused,restarted:requests.length===3&&SofiaLive.busy};
       }finally{
         delete document.hidden;
-        SofiaLive.stop();
+        SofiaLive.fleetPolicy='hybrid';SofiaLive.stop();
         window.fetch=original;
       }
     }''')

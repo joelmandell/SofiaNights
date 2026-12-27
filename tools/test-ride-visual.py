@@ -28,6 +28,7 @@ with sync_playwright() as pw:
             assert old in source
             source=source.replace(old,new)
         page.route(f"**/{name}.js*",lambda route,request,body=source:route.fulfill(body=body,content_type='application/javascript'))
+    page.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
     page.goto((ROOT / 'game/index.html').as_uri(),timeout=90000)
     page.wait_for_function('!!window.__sn?.game', timeout=90000)
     page.evaluate("""()=>{

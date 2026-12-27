@@ -26,10 +26,11 @@ with sync_playwright() as pw:
             __atlasText.push([t,...a]);
           return fill.call(this,t,...a);
         };""")
+    page.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
     page.goto((ROOT/'game/index.html').as_uri())
     page.wait_for_function('!!window.__sn && !!Drivers.buses?.length')
     page.evaluate("""()=>{
-        SofiaLive.stop();
+        SofiaLive.fleetPolicy='offline';SofiaLive.stop();
         document.querySelectorAll('.modal-back').forEach(e=>e.remove());
         UI.modals=0;UI.closeSheet();UI.cancelBuild();
         if(!Sofia3D.running)UI.open3D(true);

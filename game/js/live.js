@@ -11,8 +11,8 @@
 
    In the APK the request goes through AndroidTrams (a native bridge pinned
    to one host) so the WebView stays in its file:// sandbox; on the web it
-   falls back to fetch(). Everything degrades to the simulated network when
-   the feed is gone.
+   falls back to fetch(). Official mode does not silently substitute synthetic services.
+   Offline timetable simulation is a separate explicit choice.
    ============================================================ */
 
 /* ---- a very small protobuf reader ---- */
@@ -99,6 +99,44 @@ const SofiaLive = {
   // This is the most recent validated position publication, not the
   // interpolated presentation fleet or the synthetic timetable.
   reportedPublication:null,
+  fleetPolicy:'hybrid',
+  loadFleetPreference(){
+    let policy='official';
+    try{if(localStorage.getItem('sofianights.transit.policy.v1')==='offline')policy='offline';}catch(_){}
+    this.fleetPolicy=policy;
+    return policy;
+  },
+  chooseFleetPolicy(policy){
+    if(policy!=='official'&&policy!=='offline')return false;
+    try{localStorage.setItem('sofianights.transit.policy.v1',policy);}catch(_){}
+    return this.setFleetPolicy(policy);
+  },
+  officialOnly(){return this.fleetPolicy==='official';},
+  insideBoard(row){return row.x>=0&&row.y>=0&&row.x<GRID&&row.y<GRID;},
+  setFleetPolicy(policy){
+    if(!['official','offline','hybrid'].includes(policy))return false;
+    if(this.fleetPolicy===policy)return true;
+    this.fleetPolicy=policy;
+    this.frameRows=null;this.displayCache=null;this.revision++;
+    if(policy==='offline')this.stop();
+    else if(!this.timer)this.start();
+    this.emit();
+    return true;
+  },
+  // Fresh exterior reports, including vehicles whose provider omitted
+  // bearing. The exterior owner may derive direction from two measured
+  // fixes on a uniquely matching line shape, never invent a movement.
+  exteriorReports(now=Date.now()){
+    const p=this.reportedPublication;
+    if(!this.officialOnly()||!this.reportedFleet(now)||!p)return [];
+    return [...p.reports.values()].filter(r=>now<=r.validUntil&&!this.cancelled(r,this.notices)&&
+      !this.insideBoard(r)).map(r=>{
+      const ang=Number.isFinite(r.bearing)?(r.bearing-90)*Math.PI/180:null;
+      const dx=ang===null?null:Math.cos(ang),dy=ang===null?null:Math.sin(ang);
+      return {...r,ang,dx,dy,ux:dx,uy:dy,
+        source:'live',live:true,stale:false,estimatedPosition:false,reportedOnly:true};
+    });
+  },
   handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameCurrent:new Map(),frameAt:0,frameDuration:0,frameRows:null,
   serviceKey(kind,num){return `${kind}:${String(num)}`;},
   // The validity of a retained fix belongs to its own publication. A
@@ -425,14 +463,14 @@ const SofiaLive = {
     if(a.stopSequence!==b.stopSequence)return a.stopSequence<b.stopSequence;
     return !a.at||!b.at||a.at===b.at;
   },
-  match(a,b,diagnostic=null,observed=a){
+  match(a,b,diagnostic=null,observed=a,pathsOverride=null){
     if(!this.compatibleJourney(observed,b)||!this.orderedStops(observed,b))return null;
     if(this.impossibleTravel(observed,b,Math.hypot(b.x-observed.x,b.y-observed.y))){
       if(diagnostic)diagnostic.speed=true;
       return null;
     }
     const preferred=[],reverse=[];const forward=b.kind!=='tram';
-    for(const path of this.routePaths(b)){
+    for(const path of pathsOverride??this.routePaths(b)){
       if(path.directionId!=null&&b.directionId!=null&&path.directionId!==b.directionId)continue;
       const starts=this.possiblePasses(path,a,forward),ends=this.possiblePasses(path,b,forward);
       if(!starts.length||!ends.length)continue;
@@ -685,6 +723,13 @@ const SofiaLive = {
     }
     this.reportedPublication={at:publication,feedAt:snapshot.feedAt||null,kind:snapshot.publicationKind,reports};
   },
+  // For the 2D city guide: raw measured positions, independent of geometry
+  // admission, without exposing vehicle identifiers in the user interface.
+  reportedMapRows(now=Date.now()){
+    const p=this.reportedPublication;
+    if(!this.officialOnly()||!p||!this.reportedFleet(now))return null;
+    return [...p.reports.values()].filter(r=>now<=r.validUntil&&!this.cancelled(r,this.notices));
+  },
   reportedFleet(now=Date.now()){
     const p=this.reportedPublication;
     if(!p||now-p.at>this.MAX_AGE||now<p.at-30000||this.clockRolledBack(now))return null;
@@ -694,7 +739,7 @@ const SofiaLive = {
       if(now>row.validUntil){expired++;continue;}
       if(this.cancelled(row,this.notices)){cancelled++;continue;}
       city[row.kind]++;
-      if(row.x>=0&&row.x<=GRID&&row.y>=0&&row.y<=GRID)board[row.kind]++;
+      if(this.insideBoard(row))board[row.kind]++;
     }
     const total=Object.values(city).reduce((a,b)=>a+b,0),inBoard=Object.values(board).reduce((a,b)=>a+b,0);
     return {at:p.at,feedAt:p.feedAt,kind:p.kind,city,board,total,inBoard,expired,cancelled,
@@ -893,7 +938,7 @@ const SofiaLive = {
     // A snapshot can cover only part of a vehicle class. Preserve still-fresh
     // identities for covered classes; uncovered classes fall back immediately.
     for(const [id,track] of this.tracks){
-      if(next.has(id)||!coverage.has(track.row.kind)||now>this.validUntil(track)||
+      if(this.officialOnly()||next.has(id)||!coverage.has(track.row.kind)||now>this.validUntil(track)||
           this.cancelled(track.row,snapshot.cancellations))continue;
       next.set(id,track);
     }
@@ -1030,7 +1075,7 @@ const SofiaLive = {
         if(!isStale&&h&&h.phase==='toLive'&&this.HANDOFF_MS>0&&now-h.start<this.HANDOFF_MS)continue;
         if(t.hold&&now-t.holdSince>=this.MAX_AGE)continue;
         const p=this.sample(t,Math.min(now,this.validUntil(t)));
-        const inBoard=p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID;
+        const inBoard=this.officialOnly()?this.insideBoard(p):p.x>=0&&p.x<=GRID&&p.y>=0&&p.y<=GRID;
         const makeShown=()=>{
           const alpha=1;
           return {...p,source:isStale?'stale':'live',live:!isStale,stale:isStale,
@@ -1058,7 +1103,17 @@ const SofiaLive = {
       }
       this.displayCache=this.clearance?null:{bucket,all};
     }
-    const poses=this.clearance?all:this.displayCache.all;
+    let poses=this.clearance?all:this.displayCache.all;
+    if(this.officialOnly()){
+      // Do not present an old retained actor that is missing from the
+      // latest validated position publication (e.g. on mode switch).
+      const report=this.reportedPublication;
+      if(report)poses=poses.filter(p=>{
+        const row=report.reports.get(p.id);
+        return row&&now<=row.validUntil&&this.insideBoard(row);
+      });
+      else poses=[];
+    }
     return kind?poses.filter(p=>p.kind===kind):poses;
   },
   // Request identity is presentation-owned; polling must not draw economy RNG.
@@ -1080,7 +1135,7 @@ const SofiaLive = {
   })(),
   failures:0,retryAt:0,requestedAt:0,
   pollClock(){return typeof performance!=='undefined'&&performance.now?performance.now():Date.now();},
-  start(){if(this.timer)return;this.poll();this.timer=setInterval(()=>this.poll(),this.POLL);},
+  start(){if(this.timer||this.fleetPolicy==='offline')return;this.poll();this.timer=setInterval(()=>this.poll(),this.POLL);},
   cancelTransport(id){
     if(this.fetchController)this.fetchController.abort();
     this.fetchController=null;
@@ -1111,7 +1166,7 @@ const SofiaLive = {
     this.busy=false;this.clearObservations();this.emit();
   },
   poll(force=false){
-    if(this.busy||this.nativePaused)return;
+    if(this.busy||this.nativePaused||this.fleetPolicy==='offline')return;
     if(typeof document!=='undefined'&&document.hidden)return;
     const now=this.pollClock();
     if(!force&&now<this.retryAt)return;
@@ -1198,7 +1253,15 @@ const SofiaLive = {
     const simTrams=rail?rail.simulated>0:typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='sim');
     const shown=rail&&road?{trams:rail.total,road:road.length,trolley:road.filter(v=>v.kind==='trolleybus').length}:null;
     const mixed=held.length||stale.length||!allLive||simBuses||simTrams;
-    return {shown,reported:this.reportedFleet(now),on:!!this.timer,source:anyLive?(mixed?'mixed':'live'):held.length?'held':stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,held:held.length,stale:stale.length,
+    const reported=this.reportedFleet(now),official=this.officialOnly();
+    const outer=official&&typeof OuterTransit!=='undefined'?OuterTransit.fleet:[];
+    const isCurrent=v=>{const r=this.reportedPublication?.reports.get(v.id);return !!reported&&!!r&&now<=r.validUntil&&!this.cancelled(r,this.notices);};
+    const admitted=official?new Set([...current,...outer.filter(v=>v.source==='live'&&!v.transitionBlocked)].filter(isCurrent).map(v=>v.id)).size:0;
+    const draining=official?busesShown.filter(v=>v.source!=='live'&&v.source!=='stale').length+
+      (rail?.simulated??0)+outer.filter(v=>v.source==='sim').length:0;
+    return {shown,reported,policy:this.fleetPolicy,official:official?{admitted,draining,
+      unadmitted:reported?Math.max(0,reported.total-admitted):null}:null,
+      on:!!this.timer,source:official?(reported?'live':'unavailable'):anyLive?(mixed?'mixed':'live'):held.length?'held':stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,held:held.length,stale:stale.length,
       tramLive,busLive,trolleybusLive,roadLive:busLive||trolleybusLive,at:this.at,feedAt:this.feedAt,missingTimes:this.missingTimes||0,via:this.via,error:this.error,attrib:this.ATTRIB};
   }
 };

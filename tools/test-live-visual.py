@@ -47,12 +47,13 @@ async def main():
         pg=await ctx.new_page()
         pg.on('pageerror',lambda e:report['errors'].append(str(e)))
         pg.on('console',lambda m:report['errors'].append(m.text) if m.type=='error' and 'ERR_FAILED' not in m.text and 'Failed to fetch' not in m.text else None)
+        await pg.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
         await pg.goto(url,wait_until='domcontentloaded')
         await pg.wait_for_function('!!window.__sn',timeout=60000)
         await pg.wait_for_function("!document.getElementById('loading')",timeout=30000)
         await pg.wait_for_timeout(300)
         setup=await pg.evaluate("""() => {
-          SofiaLive.stop();
+          SofiaLive.fleetPolicy='hybrid';SofiaLive.stop();
           if(Sofia3D.running)__sn.UI.close3D();
           if(!__sn.UI.open3D(true))throw Error('WebGL unavailable');
           document.querySelectorAll('.modal-back').forEach(e=>e.remove());

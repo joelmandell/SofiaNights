@@ -408,12 +408,13 @@ const Trams = (() => {
   function scheduleTrams(){
     if(typeof TransitCalendar==='undefined')return;
     const live=visibleObservations();
-    const key=TransitCalendar.stamp+'|'+live.map(v=>v.source+v.num+':'+v.replacementId).join('|');
+    const official=typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.();
+    const key=TransitCalendar.stamp+'|'+official+'|'+live.map(v=>v.source+v.num+':'+v.replacementId).join('|');
     if(key!==scheduleKey){
-      const wanted=TransitCalendar.allocate(fleet,live,()=> 'tram',tr=>tr.route.num,tr=>tr.slot);
+      const wanted=official?new Set():TransitCalendar.allocate(fleet,live,()=> 'tram',tr=>tr.route.num,tr=>tr.slot);
       for(const tr of fleet){
         tr.finishing=!wanted.has(tr);
-        if(scheduleKey===null&&tr.finishing&&!passengerActivity(tr))tr.parked=true;
+        if((official||scheduleKey===null)&&tr.finishing&&!passengerActivity(tr))tr.parked=true;
       }
       scheduleKey=key;
     }
@@ -645,7 +646,8 @@ const Trams = (() => {
   // The actual simulated car owns the manifest for both directions of
   // its journey. Live observations and render snapshots never own people.
   function passengerActivity(tr){
-    return !!tr.passengers?.length||tr.boarders?.some(p=>p.boarding&&p.boardingVehicle===tr);
+    return !!tr.passengers?.length||tr.boarders?.some(p=>p.boarding&&p.boardingVehicle===tr)||
+      !!(typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.()&&typeof SofiaWalk!=='undefined'&&SofiaWalk.ride?.id===tr.id);
   }
   function passengerServices(){
     const published=publishedFrame();
@@ -697,6 +699,7 @@ const Trams = (() => {
         if(trams.length)return protectPassengers(trams);
       }else if(SofiaLive.covered('tram'))return protectPassengers(SofiaLive.list('tram'));
     }
+    if(typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.())return [];
     return live?protectPassengers(live.list.filter(t=>t.x>=0&&t.x<=GRID&&t.y>=0&&t.y<=GRID)):[];
   }
   function tramReplacement(row){
@@ -721,7 +724,8 @@ const Trams = (() => {
       if(t.replacementId===undefined)lines.add(String(t.num));
       else if(t.replacementId!==null)ids.add(t.replacementId);
     }
-    return tr=>!passengerActivity(tr)&&(ids.has(tr.id)||lines.has(String(tr.route.num)));
+    const official=typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.();
+    return tr=>!passengerActivity(tr)&&(official||ids.has(tr.id)||lines.has(String(tr.route.num)));
   }
   function serviceRepresented(tr) {
     return representedTrams(visibleObservations())(tr);

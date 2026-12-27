@@ -14,8 +14,9 @@ async def main():
      if route.request.url.startswith(base):await route.continue_()
      else:await route.abort()
     await ctx.route('**/*',offline);pg=await ctx.new_page();pg.on('pageerror',lambda e:report['errors'].append(str(e)))
+    await pg.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
     await pg.goto(base,wait_until='domcontentloaded');await pg.wait_for_function('!!window.__sn',timeout=60000);await pg.wait_for_function("!document.getElementById('loading')",timeout=30000)
-    await pg.evaluate("""()=>{SofiaLive.stop();SofiaWeather.refresh=()=>{};if(Sofia3D.running)__sn.UI.close3D();if(!__sn.UI.open3D(true))throw Error('WebGL unavailable');document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();}""")
+    await pg.evaluate("""()=>{SofiaLive.fleetPolicy='hybrid';SofiaLive.stop();SofiaWeather.refresh=()=>{};if(Sofia3D.running)__sn.UI.close3D();if(!__sn.UI.open3D(true))throw Error('WebGL unavailable');document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();}""")
     # Substitute one real dwelling departure at its measured pose. Other
     # vehicles sharing the public line are independent departures.
     await pg.evaluate("""()=>{

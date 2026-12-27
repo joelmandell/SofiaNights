@@ -5217,15 +5217,20 @@ const Drivers = (() => {
       publish(visibleBuses());
       return;
     }
-    const sim=buses.filter(b=>(!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&(!(b.layover>0)||b.terminalHold));
+    const sim=buses.filter(b=>(!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&(!(b.layover>0)||b.terminalHold)&&
+      (!officialRoadFleet()||protectedRoadDeparture(b)));
     const readLive=()=>[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
     const oldLive=typeof SofiaLive==='undefined'?[]:(SofiaLive.withClearancePaused?SofiaLive.withClearancePaused(readLive):readLive())||[];
     publish([...sim,...oldLive]);
     publish(visibleBuses());
   }
-  function moveIndexedVehicle(actor,kind,p){
+  function removeIndexedVehicle(actor){
     const old=vehicleIndex.get(actor);
     if(old){const list=vehicleBuckets.get(old.bucket);if(list){const i=list.indexOf(old);if(i>=0)list.splice(i,1);if(!list.length)vehicleBuckets.delete(old.bucket);}}
+    vehicleIndex.delete(actor);
+  }
+  function moveIndexedVehicle(actor,kind,p){
+    removeIndexedVehicle(actor);
     const bucket=vehicleCell(Math.floor(p.x/VEHICLE_BUCKET),Math.floor(p.y/VEHICLE_BUCKET));
     const item={actor,kind,p,r:Math.hypot(VehicleGeometry.size(kind).l,VehicleGeometry.size(kind).w),bucket};
     if(!vehicleBuckets.has(bucket))vehicleBuckets.set(bucket,[]);
@@ -7289,14 +7294,15 @@ const Drivers = (() => {
   function scheduleBuses(R,initial=false){
     if(typeof TransitCalendar==='undefined')return;
     const live=liveRoadTransit();
-    const key=TransitCalendar.stamp+'|'+live.map(v=>v.source+v.kind+':'+v.num+':'+v.replacementId).join('|');
+    const official=officialRoadFleet();
+    const key=TransitCalendar.stamp+'|'+official+'|'+live.map(v=>v.source+v.kind+':'+v.num+':'+v.replacementId).join('|');
     if(!initial&&key===busScheduleKey)return;
     busScheduleKey=key;
     // Through coaches with neither a local stop nor a timetable have no
     // evidence for simulated departures. Keep their routes for live matches.
     const eligible=TransitCalendar.stamp<0?buses:buses.filter(b=>
       b.r.stops.length||TransitCalendar.count(b.kind,b.num)!==null);
-    const wanted=TransitCalendar.allocate(eligible,live,b=>b.kind,b=>b.num,b=>b.slot);
+    const wanted=official?new Set():TransitCalendar.allocate(eligible,live,b=>b.kind,b=>b.num,b=>b.slot);
     const withdrawn=new Set();
     for(const b of buses){
       if(!initial&&!b.finishing&&!wanted.has(b))withdrawn.add(b.id);
@@ -9905,6 +9911,14 @@ const Drivers = (() => {
       }
       const covered=represented.has(b.id)&&!hasPassengerActivity(b);
       if(covered)releaseJunction(b);
+      if(officialRoadFleet()&&covered){
+        // No invisible simulated coach may reserve, block, board or
+        // advance a departure during official-only operation.
+        b.finishing=true;b.retired=true;b.fadeRemaining=0;b.fadeInRemaining=0;
+        b.transitionBlocked=false;b.pendingReturn=null;b.dispatchWait=0;
+        removeIndexedVehicle(b);
+        continue;
+      }
       if(b.retired){
         b.turn=0;b.blink=0;b.braking=false;
         if(!b.servicePath)continue;
@@ -10275,7 +10289,8 @@ const Drivers = (() => {
     }
   }
 
-  function hasPassengerActivity(b){return (b?.passengers?.length||0)>0||(b?.boarders||[]).some(p=>!p.gone&&p.boarding&&p.transitPlan);}
+  function hasPassengerActivity(b){return (b?.passengers?.length||0)>0||(b?.boarders||[]).some(p=>!p.gone&&p.boarding&&p.transitPlan)||
+    !!(typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.()&&typeof SofiaWalk!=='undefined'&&SofiaWalk.ride?.id===b?.id);}
   // OSM runs have no GTFS trip IDs. Only replace a single coincident,
   // aligned simulated coach. An ambiguous match leaves clearance in charge.
   function busReplacement(row){
@@ -10301,8 +10316,12 @@ const Drivers = (() => {
     const protectedIds=new Set(buses.filter(b=>b.turning||hasPassengerActivity(b)).map(b=>b.id));
     return live.filter(row=>!protectedIds.has(row.replacementId));
   };
+  function officialRoadFleet(){return typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.();}
+  function protectedRoadDeparture(b){return b.turning||hasPassengerActivity(b);}
   function representedBusServices(live){
-    return new Set(live.filter(v=>v.lineKnown&&v.replacementId!=null).map(v=>v.replacementId));
+    const represented=new Set(live.filter(v=>v.lineKnown&&v.replacementId!=null).map(v=>v.replacementId));
+    if(officialRoadFleet())for(const b of buses)if(!protectedRoadDeparture(b))represented.add(b.id);
+    return represented;
   }
   function visibleBuses(observations){
     const live=liveRoadTransit(observations),represented=representedBusServices(live);

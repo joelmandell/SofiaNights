@@ -144,6 +144,7 @@ async def run(game_dir, output):
                     await context.add_init_script("(()=>{let s=4271;Math.random=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return(s>>>0)/4294967296}})()")
                     page=await context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
                     base=f'http://127.0.0.1:{server.server_port}/'
+                    await page.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
                     await page.goto(base,wait_until='domcontentloaded')
                     await page.wait_for_function('!!window.__sn',timeout=60000)
                     await page.wait_for_function("!document.getElementById('loading')",timeout=30000)

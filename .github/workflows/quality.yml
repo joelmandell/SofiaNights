@@ -93,6 +93,7 @@ jobs:
           python tools/test-live-fetch-owner-visual.py
           python tools/test-transit-chip-layout.py
           python tools/test-transit-chip-visual.py
+          python tools/test-official-fleet-visual.py
           python tools/test-collect-tram-eta.py
           python tools/test-collect-tram-journey.py
           python tools/test-bus-stop-source-visual.py

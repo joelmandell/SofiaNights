@@ -35,9 +35,10 @@ async def main():
   # when simulation updates are frozen. Use only bundled city data here.
   await ctx.route('**/*',lambda route: route.continue_() if route.request.url.startswith(f'http://127.0.0.1:{srv.server_port}/') else route.abort())
   page=await ctx.new_page();page.on('pageerror',lambda e:result['errors'].append(str(e)))
+  await page.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
   await page.goto(f'http://127.0.0.1:{srv.server_port}/',wait_until='domcontentloaded');await page.wait_for_function('!!window.__sn',timeout=60000);await page.wait_for_function("!document.getElementById('loading')",timeout=30000)
   assert await page.evaluate('Sofia3D.signalSelfDepthPrepass===true'), 'production signal housing self-depth must default on'
-  await page.evaluate("""()=>{document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();SofiaLive.stop();SofiaWeather.refresh=()=>{};__sn.game.tick=()=>{};TransitCalendar.sync=()=>{};OuterTransit.tick=()=>{};Trams.update=()=>{};__sn.renderer.update=()=>{};if(Drivers.update)Drivers.update=()=>{};}""")
+  await page.evaluate("""()=>{document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();SofiaLive.fleetPolicy='offline';SofiaLive.stop();SofiaWeather.refresh=()=>{};__sn.game.tick=()=>{};TransitCalendar.sync=()=>{};OuterTransit.tick=()=>{};Trams.update=()=>{};__sn.renderer.update=()=>{};if(Drivers.update)Drivers.update=()=>{};}""")
   site=await page.evaluate("""()=>{const r=__sn.renderer,rad=WorldScale.walkingRadius,h=Drivers.signals.flatMap(s=>s.heads||[]).find(q=>Math.abs(q.x-23.935318701466493)<1e-8&&Math.abs(q.y-31.30752506395269)<1e-8);if(!h)throw Error('fixed signal missing');const x=h.x-h.dx*.26,y=h.y-h.dy*.26;if(!r.walkableDisc(x,y,rad)||!r.walkPropDisc(x,y,rad)||r.onCarriageway(x,y)||r.onTrack(x,y)||r.vehicleAt(x,y,rad))throw Error('signal approach is unsafe');return{h,x,y,rad};}""")
   if not await page.evaluate("""q=>{if(!__sn.UI.open3D())return false;Sofia3D.setTarget(q.x,q.y);return true;}""",site):raise AssertionError('WebGL scene failed')
   await page.wait_for_timeout(350)

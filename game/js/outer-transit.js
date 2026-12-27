@@ -15,6 +15,84 @@ const OuterTransit=(()=>{
     function trip(id){return trips.get(id)||null;}
     const traffic=data.carRoutes?OuterTraffic.create(data.carRoutes,network):null;
     let current=null,crossing=null;
+    const officialFit=new Map(),officialTracks=new Map(),linePaths=new Map(),routeGroups=new Map();
+    const kindFor=type=>type==='0'?'tram':type==='11'?'trolleybus':type==='3'?'bus':null;
+    const lineKey=(kind,num)=>kind+':'+String(num).replace(/^Х/,'X');
+    for(let i=0;i<data.routes.length;i++){
+      const [type,num]=data.routes[i],kind=kindFor(type);if(!kind)continue;
+      const k=lineKey(kind,num);if(!routeGroups.has(k))routeGroups.set(k,[]);routeGroups.get(k).push(i);
+    }
+    function shapes(row){
+      if(!row.lineKnown)return [];
+      const k=lineKey(row.kind,row.num);
+      if(!linePaths.has(k)){
+        const list=(routeGroups.get(k)||[]).map(index=>{
+          const route=data.routes[index],pts=[],cum=[0];
+          for(let i=2;i<route.length;i+=2){
+            const q=[48+route[i]/25,48+route[i+1]/25];
+            if(pts.length){const a=pts.at(-1),d=Math.hypot(q[0]-a[0],q[1]-a[1]);if(d<.00001)continue;cum.push(cum.at(-1)+d);}
+            pts.push(q);
+          }
+          return {pts,cum,len:cum.at(-1),index};
+        }).filter(p=>p.pts.length>1);
+        if(list.length)linePaths.set(k,list);else return [];
+      }
+      return linePaths.get(k);
+    }
+    function poseFromBearing(row,bearing,source){
+      const ang=(bearing-90)*Math.PI/180,dx=Math.cos(ang),dy=Math.sin(ang);
+      return {...row,bearing,ang,dx,dy,ux:dx,uy:dy,bearingSource:source};
+    }
+    function resolveOfficial(row){
+      const old=officialTracks.get(row.id);
+      if(old&&old.raw.observedAt===row.observedAt&&old.raw.x===row.x&&old.raw.y===row.y&&old.raw.bearing===row.bearing&&old.raw.tripId===row.tripId&&old.raw.routeId===row.routeId)return old.pose;
+      let pose=Number.isFinite(row.bearing)?poseFromBearing(row,row.bearing,'reported'):null;
+      const live=typeof SofiaLive!=='undefined'?SofiaLive:null;
+      if(!pose&&live&&old&&row.observedAt>old.raw.observedAt&&row.observedAt-old.raw.observedAt<=live.MAX_AGE&&
+          old.raw.kind===row.kind&&old.raw.num===row.num&&old.raw.routeId===row.routeId&&live.compatibleJourney(old.raw,row)){
+        const movement=Math.hypot(row.x-old.raw.x,row.y-old.raw.y);
+        // A stopped vehicle may retain the previously established direction
+        // of this same journey; a new/changed journey needs fresh evidence.
+        if(movement<.025&&old.pose&&old.raw.tripId&&old.raw.tripId===row.tripId)
+          pose=poseFromBearing(row,old.pose.bearing,'same-stopped-journey');
+        else if(movement>=.025){
+          const previous=old.pose?{...old.raw,bearing:old.pose.bearing}:old.raw;
+          const matched=live.match(previous,row,null,old.raw,shapes(row));
+          if(matched&&matched.distance>=.025){
+            const a=live.point(matched.path,matched.a,matched.dir),b=live.point(matched.path,matched.b,matched.dir);
+            // Preserve the measured position, not a lane-centre substitute.
+            if(Math.hypot(a.x-old.raw.x,a.y-old.raw.y)<=.42&&Math.hypot(b.x-row.x,b.y-row.y)<=.42)
+              pose=poseFromBearing(row,live.motionHeading(matched,matched.b),'matched-observations');
+          }
+        }
+      }
+      officialTracks.set(row.id,{raw:row,pose});
+      return pose;
+    }
+    // Exterior transit and road traffic use the same local collision index,
+    // not a quadratic scan of the entire metropolitan vehicle population.
+    const cells=new Map(),cellKey=(i,j)=>i+','+j;
+    function indexOfficial(a){
+      const k=cellKey(Math.floor(a.x/2),Math.floor(a.y/2));
+      if(!cells.has(k))cells.set(k,[]);
+      cells.get(k).push(a);
+    }
+    function officialOccupied(a){
+      const hit=q=>VehicleGeometry.vehicleFootprintsOverlap(a.kind,a,q.kind,q,.06);
+      const i=Math.floor(a.x/2),j=Math.floor(a.y/2);
+      // Two longest tram radii plus the .06 pad fit within two tiles.
+      for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++)
+        if(cells.get(cellKey(u,v))?.some(hit))return true;
+      return !!traffic?.nearTurn(a.x,a.y,hit);
+    }
+    function staticOfficialFit(a){
+      const old=officialFit.get(a.id);
+      if(old&&old.x===a.x&&old.y===a.y&&old.ang===a.ang&&old.kind===a.kind)return old.ok;
+      const dim=VehicleGeometry.size(a.kind),radius=Math.hypot(dim.l,dim.w);
+      const ok=!!network?.onRoad(a.x,a.y,.20)&&!network.wallAt?.(a.x,a.y,radius)&&!network.waterAt?.(a.x,a.y,radius);
+      officialFit.set(a.id,{x:a.x,y:a.y,ang:a.ang,kind:a.kind,ok});
+      return ok;
+    }
     const crossingBlocked=(kind,x,y)=>crossing&&conflict(crossing.movement,kind,x,y);
     // The swept capsule includes the camera at both curbs. Use a bounding
     // circle for coaches so steering cannot swing a corner into the walker.
@@ -128,18 +206,21 @@ const OuterTransit=(()=>{
       current=minute;
     }
     let lastTime=null;
-    function update(minute,seconds){
+    function update(minute,seconds,officialRows=null,protectedRideId=null){
       // Admit departures throughout a long turn, including midnight.
       // An economy turn reanchors the schedule to Game.dayTime.
       const offset=Math.floor(seconds/60);
       minute+=offset;seconds-=offset*60;
       const now=minute*60+seconds;
       const continuous=lastTime!==null&&now>=lastTime&&now-lastTime<=.101;
-      if(current!==minute)select(minute,continuous);
+      if(officialRows===null||protectedRideId){
+        if(current!==minute)select(minute,continuous);
+      }else if(active.length||current!==null){active.length=0;current=null;}
       lastTime=now;
       fleet.length=0;trips.clear();
       for(const row of active){
         const {pattern:p,segments,actor:a}=row;
+        if(officialRows!==null&&a.id!==protectedRideId)continue;
         const scheduled=row.age+seconds;
         const dt=scheduled-row.last;
         row.last=scheduled;
@@ -206,6 +287,24 @@ const OuterTransit=(()=>{
         a.approach=!a.stopped&&j+6<p.length&&row.next&&p[j+5]>distance&&p[j+5]-distance<75?row.next:null;
         publish(a);
       }
+      if(officialRows===null){officialFit.clear();officialTracks.clear();return fleet;}
+      cells.clear();for(const a of fleet)indexOfficial(a);
+      const reportedIds=new Set(officialRows.map(a=>a.id));
+      for(const id of officialFit.keys())if(!reportedIds.has(id))officialFit.delete(id);
+      for(const id of officialTracks.keys())if(!reportedIds.has(id))officialTracks.delete(id);
+      for(const report of officialRows){
+        const a=report?.id?resolveOfficial(report):null;
+        if(!a?.id||a.source!=='live'||OuterStreets.central(a.x,a.y)||
+           ![a.x,a.y,a.ang].every(Number.isFinite)||trips.has(a.id))continue;
+        if(!staticOfficialFit(a))continue;
+        if(typeof SofiaWalk!=='undefined'&&SofiaWalk.active&&!SofiaWalk.ride){
+          const p=SofiaWalk.pose;
+          if(VehicleGeometry.intersectsDisc(a.kind,p.x,p.y,.075,a.x,a.y,a.ang))continue;
+        }
+        if(crossing&&conflict(crossing.movement,a.kind,a.x,a.y))continue;
+        if(officialOccupied(a))continue;
+        publish(a);indexOfficial(a);
+      }
       return fleet;
     }
     function drive(dt,time){traffic?.update(dt,time,fleet,crossingBlocked);}
@@ -215,14 +314,20 @@ const OuterTransit=(()=>{
     if(Number.isFinite(second)){stamp=minute;elapsed=second;}
     else if(stamp!==minute){stamp=minute;elapsed=0;}
     else elapsed+=Math.max(0,Math.min(.1,dt));
-    simulation?.update(stamp,elapsed);
+    const official=typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.();
+    const ride=typeof SofiaWalk!=='undefined'?SofiaWalk.ride:null;
+    simulation?.update(stamp,elapsed,official?SofiaLive.exteriorReports():null,
+      ride?.outer&&ride.id?.startsWith('sim:outer:')?ride.id:null);
     simulation?.drive(Math.max(0,Math.min(.1,dt)),time);
   }
   function attach(data,table,network){
     if(simulation)return streets;
     simulation=create(data,table,network);
     streets=network;
-    if(stamp>=0)simulation.update(stamp,elapsed);
+    if(stamp>=0){
+      const official=typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.();
+      simulation.update(stamp,elapsed,official?SofiaLive.exteriorReports():null);
+    }
     return streets;
   }
   // One simulation owner. Reopening the street guide, switching views
