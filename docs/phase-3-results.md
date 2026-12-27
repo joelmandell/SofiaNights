@@ -3020,3 +3020,7 @@ The [handoff](../HANDOFF27.md#traffic) lists commands through `049d18b`. Both [s
 ### Seventh checkpoint · hot paths and retained memory
 
 The [replay comparison](qa/phase3-main/index-timing.json) on `bc0a435` with and without the `98aa10d` changes produced identical non-timing metrics. The [ten-cycle Chromium run](qa/phase3-main/lifecycle.json) measured simulated visibility and synthetic observations. Each offline sample had zero tracks, handoffs and coverage keys. Commands, memory and the remaining roundabout failure are in the [handoff](../HANDOFF27.md#traffic).
+
+### Eighth checkpoint · restored joins and door review
+
+All 100 scheduled road runs pass the directed level and heading audit through `f062891`. Six raw planar mismatches are retained for diagnosis. The 63 s roundabout reproduction passed on the isolated fix. [Detailed measurements and commands](../HANDOFF27.md#traffic) include the 360 s seed 0 run on `cbf1c2b`, which had no physical overlaps but two rail holds above 160 s. The UASG departure sweep and remaining compact turn combinations are still open. `45d4083` corrects missing trolley wires and early boarding observed in stepped Chromium footage.
