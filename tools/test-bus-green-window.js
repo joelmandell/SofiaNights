@@ -527,10 +527,12 @@ new Function('assert',prefix+code.replace('__busRoutes:', '__rail:railSetback,__
 Drivers.update(.001,null);
 const g=Drivers.__roundTest(),exit=g.edges.find(e=>e.sourceWayId==='81104257');
 const poses=[];
-for(const e of exit.a.incoming)for(const kind of ['semi','van','sedan'])for(let lane=0;lane<e.lanes;lane++){
+for(const e of exit.a.incoming)for(const kind of ['semi','van','sedan','police','taxi','hatch'])for(let lane=0;lane<e.lanes;lane++){
  if(!g.legalTurn(e,exit,kind))continue;
  const off=g.laneOffset(e,lane,kind).off,n=g.laneOffset(exit,lane,kind);
- for(let i=-50;i<=110;i++)poses.push([kind,Drivers.place(i<0?{kind,e,lane,off,next:exit,s:e.len+i*.01}:{kind,e:exit,lane:n.idx,off:n.off,prev:e,prevOff:off,s:i*.01})]);
+ // The inner Praga lanes are already turning .9 tiles from the node.
+ const start=e.sourceWayId==='608968959' ? -90 : -50;
+ for(let i=start;i<=110;i++)poses.push([kind,Drivers.place(i<0?{kind,e,lane,off,next:exit,s:e.len+i*.01}:{kind,e:exit,lane:n.idx,off:n.off,prev:e,prevOff:off,s:i*.01})]);
 }
 let checked=0;
 for(const r of Drivers.__busRoutes().flatMap(b=>[b,b.returnPath].filter(Boolean))){

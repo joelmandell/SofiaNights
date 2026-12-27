@@ -7503,10 +7503,11 @@ const Drivers = (() => {
       if(e.node.x===30.86&&e.node.y===78.26&&e.dx>.9)e.setback=Math.max(e.setback||0,.42);
       if(e.node.x===32.06&&e.node.y===67.51&&e.dy<-.95)e.setback=Math.max(e.setback||0,.59);
     }
-    // Keep the westbound trolleybus nose outside the swept trailer
-    // corners across all three Praga through lanes.
+    // The inside Praga lane turns back across the westbound coach
+    // queue. Hold clear of both the van's rear and the trailer sweep
+    // over the entire .90 tile steering approach.
     for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx<-.9)
-      e.setback=Math.max(e.setback||0,.78);
+      e.setback=Math.max(e.setback||0,1.15);
     // The diagonal approach shares the Praga tracks even when the
     // projected signal has no transverse road width on this route.
     for(const e of events)if(e.sig?.x===2.1&&e.sig.y===63.72&&e.dx>.65&&e.dy>.6)
