@@ -80,7 +80,16 @@ for(const signal of Drivers.signals)for(const h of signal.heads||[])for(const s 
 // Check every central approach before any painted connectors are added.
 // A clear pole centre alone is insufficient at angled rail crossings.
 const feet=Drivers.signals.flatMap(s=>s.heads);
-assert.equal(feet.length,159);
+// The restored UASG junction has one controller with three incoming
+// approaches. The old graph split four observations across two pairs.
+const uasg=Drivers.signals.filter(s=>Math.hypot(s.x-58.52,s.y-78.25)<1);
+assert.equal(uasg.length,1);
+assert.deepEqual(uasg[0].observations.map(p=>p.id).sort(),[2813491319,5260129421,8805302273,9654141422]);
+assert.deepEqual(uasg[0].heads.map(h=>h.approachId).sort(),[
+  'osm:276767618:segment:0:forward','osm:603512959:segment:0:reverse','osm:603512964:segment:0:reverse'
+]);
+assert.equal(feet.filter(h=>!uasg[0].heads.includes(h)).length,155);
+assert.equal(feet.length,158);
 for(const [i,h] of feet.entries()){
   assert(!StreetGeometry.carriageway(h.x,h.y,.045),'signal housing over carriageway');
   const track=RailGeometry.nearest(h.x,h.y);

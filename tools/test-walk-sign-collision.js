@@ -15,7 +15,7 @@ for(const s of signs){
   chosen={s,start:[x,y]};break;
 }
 assert(chosen,'no sidewalk approach to a generated sign post');
-function cameraWorld(renderer){return {walkable:(x,y)=>renderer.walkable(x,y),walkableDisc:(x,y,q)=>renderer.walkableDisc(x,y,q),walkPropDisc:(x,y,q)=>renderer.walkPropDisc(x,y,q),vehicleAt:()=>false,frontage:(x,y)=>StreetGeometry.frontage(x,y),onCarriageway:(x,y)=>renderer.onCarriageway(x,y),onTrack:(x,y)=>renderer.onTrack(x,y)};}
+function cameraWorld(renderer){return {walkable:(x,y)=>renderer.walkable(x,y),walkableDisc:(x,y,q)=>renderer.walkableDisc(x,y,q),walkPropDisc:(x,y,q)=>renderer.walkPropDisc(x,y,q,true),vehicleAt:()=>false,frontage:(x,y)=>StreetGeometry.frontage(x,y),onCarriageway:(x,y)=>renderer.onCarriageway(x,y),onTrack:(x,y)=>renderer.onTrack(x,y)};}
 function run(renderSource){
   const {Game:G,Renderer:RC,WalkCamera:WC,WorldScale:WS}=load(renderSource),game=new G(),renderer=Object.create(RC.prototype);Object.assign(renderer,{g:game,peds:[],cars:[],networkTrams:[],tram:{}});
   const source=StreetGeometry.signSites(),s=source.find(q=>q.x===chosen.s.x&&q.y===chosen.s.y);assert(s,'deterministic sign disappeared');
@@ -66,5 +66,5 @@ StreetGeometry.signSites=()=>source;
 
 const render3d=fs.readFileSync(path.join(ROOT,'game/js/render3d.js'),'utf8');
 assert.match(render3d,/cylinder\(s\.x,s\.y,\.015,y\+\.015,\.013,8,pole\)/,'collision radius no longer matches rendered post');
-assert.match(render3d,/walkPropDisc:\(a,b,r\)=>renderer\.walkPropDisc\(a,b,r\)/,'first-person renderer adapter missing prop query');
+assert.match(render3d,/walkPropDisc:\(a,b,r\)=>renderer\.walkPropDisc\(a,b,r,true\)/,'first-person renderer adapter missing prop query');
 console.log('First-person street-sign collision passed:',{site:{name:chosen.s.name,x:chosen.s.x,y:chosen.s.y,poleRadius},baseline:{overlap:baseline.overlap},candidate:{overlap:candidate.overlap,blocked:candidate.pose.blocked,clearance:+Math.hypot(candidate.pose.x-chosen.s.x,candidate.pose.y-chosen.s.y).toFixed(4)},signCount:signs.length,walkableSignSpawns:walkable,maxSpawnOffset:+maxSpawnOffset.toFixed(3),customRoadRevisionPreservedStaticIndex:true,newSignSourceRebuilt:true,economyUnchanged:true});
