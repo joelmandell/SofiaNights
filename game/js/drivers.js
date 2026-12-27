@@ -4047,12 +4047,34 @@ const Drivers = (() => {
     if((a.connector||b.connector)&&a.twin!==b)return !a.closed&&dot>-.5&&paintedTurnFits(a,b,kind);
     return kind!=='semi'||dot>-.15;
   }
+  // A through street can have unequal lane offsets on its two sides.
+  // If a tangent fit failed, test the unmodified U-turn sweep before
+  // the per-pose fallback can disguise an excursion onto the kerb.
+  function returnSweepClear(a,b,ao,bo,kind){
+    if(Math.abs(ao-bo)<=.04||shortTurn(a,b,ao,bo,kind))return true;
+    const j=laneJoin(a,ao,b,bo),from=Math.atan2(a.dy,a.dx);
+    for(const [e,off,sign] of [[a,ao,-1],[b,bo,1]]){
+      const blend=turnBlend(e,kind);
+      for(let i=0;i<=32;i++){
+        const f=i/32,w=f*f*(3-2*f),d=f*sign*blend;
+        const angle=from-Math.sign(ao+bo)*Math.PI*(.5+.5*sign*w);
+        const x=a.b.x+e.dx*d-e.dy*off*w+j.x*(1-w),y=a.b.y+e.dy*d+e.dx*off*w+j.y*(1-w);
+        if(!roadClear(kind,x,y,angle))return false;
+      }
+    }
+    return true;
+  }
   function paintedTurnFits(a,b,kind){
     const id=`${a.uid}:${b.uid}:${kind}`;
     if(customTurnChecks.has(id))return customTurnChecks.get(id);
     let fits=true;
     for(let index=0;index<a.lanes&&fits;index++){
       const lane=laneOffset(a,index,kind),next=laneOffset(b,lane.idx,kind);
+      if(a.twin===b&&a.b.out.length>1&&!returnSweepClear(a,b,lane.off,next.off,kind)&&
+         a.b.out.some(out=>out!==b&&legalTurn(a,out,kind))){
+        fits=false;
+        break;
+      }
       const entry={e:a,kind,off:lane.off,lane:lane.idx,next:b};
       const exit={e:b,kind,off:next.off,lane:next.idx,prev:a,prevOff:lane.off};
       for(let i=0;i<=8&&fits;i++){
