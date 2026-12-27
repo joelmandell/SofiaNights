@@ -24,12 +24,17 @@ const make=(id,route,d,kind,lane,v)=>{
 let cases=0,steps=0,wait=0;
 function run(left,right,lane,offset,reverse=false,tail=false){
  const va=.5294096385827288,vb=.5786994413752109;
- // Start two seconds before the observed approach positions.
- const da=A[1].len-.03155392071023938+va*2+Math.max(0,offset);
- const db=B[2].len+.03698900948451661+vb*2+Math.max(0,-offset);
+ // Start two seconds before the observed approach positions or
+ // stage both noses half a step before the common yield line.
+ const reach=Math.max(A[1].len,B[2].len)+VehicleGeometry.size('semi').l+.065;
+ const da=offset===null?reach+VehicleGeometry.size(left).l+va*.025:
+   A[1].len-.03155392071023938+va*2+Math.max(0,offset);
+ const db=offset===null?reach+VehicleGeometry.size(right).l+vb*.025:
+   B[2].len+.03698900948451661+vb*2+Math.max(0,-offset);
  const a=make(13,A,da,left,lane,va),b=make(112,B,db,right,0,vb);
  const active=[a,b];
- if(tail)active.push(make(23,A,da+1,'van',lane,.58));
+ // The observed follower was a semi. Repeat with a shorter van.
+ if(tail)active.push(make(23,A,da+1,tail,lane,tail==='semi' ? .5564029080979526 : .58));
  Drivers.fleet.splice(0,Infinity,...(reverse?active.slice().reverse():active));
  Drivers.__indexVehicles();
  const R={g:{vt:198.25},nearPeds:()=>[],networkTrams:[]};
@@ -51,9 +56,10 @@ function run(left,right,lane,offset,reverse=false,tail=false){
  cases++;
  return [...done].map(c=>c.id);
 }
-for(const tail of [false,true]){
- const order=run('police','semi',0,0,false,tail);
- assert.deepEqual(run('police','semi',0,0,true,tail),order);
+for(const tail of [false,'van','semi'])for(const offset of [0,null]){
+ const order=run('police','semi',0,offset,false,tail);
+ assert.deepEqual(run('police','semi',0,offset,true,tail),order);
+ if(offset===null)assert.equal(order[0],'car:112','stable tie-break');
 }
 for(const kind of ['hatch','sedan','police','taxi','van','semi']){
  for(const lane of [0,1])for(const offset of [-.18,.18]){
