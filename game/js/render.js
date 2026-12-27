@@ -1635,7 +1635,7 @@ class Renderer {
   }
 
   // Check all intersecting occupied cells against the actual walking disc.
-  walkableDisc(x,y,r,exterior=null){
+  walkableDisc(x,y,r,exterior=null,firstPerson=false){
     if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(r)||r<0)return false;
     const edge=x-r<0||y-r<0||x+r>=GRID||y+r>=GRID;
     if(edge&&(!exterior||!exterior.clearDisc(x,y,r)))return false;
@@ -1647,7 +1647,13 @@ class Renderer {
       // Rival ownership limits construction, not physical access. Camera
       // collision is against occupied/blocked geometry; building footprints
       // are supplied by the first-person world adapter.
-      if(!this.walkable(ix+.5,iy+.5))return false;
+      if(!this.walkable(ix+.5,iy+.5)){
+        // The small garden's rendered gravel path is open at both ends.
+        // Permit only a whole body inside that strip, never blocked terrain,
+        // construction sites, flower beds or unrelated occupied plots.
+        const b=firstPerson&&!g.blocked[g.idx(ix,iy)]&&g.buildingAt(ix,iy);
+        if(!GardenWalk.matches(b)||Math.abs(y-(b.y+.5))+r>GardenWalk.halfWidth+1e-9)return false;
+      }
     }
     return true;
   }

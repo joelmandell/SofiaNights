@@ -5,8 +5,8 @@ const ROOT=process.env.SOFIA_TEST_ROOT||process.cwd();
 const {prefix,code}=require(path.join(ROOT,'tools/traffic-fixture-harness'));
 const read=p=>fs.readFileSync(path.join(ROOT,p),'utf8');
 const environment=read('game/js/environmentassets.js'),render=read('game/js/render.js'),walk=read('game/js/walk.js');
-function load(walkSource=walk){return new Function(prefix+environment+code+walkSource+`return {Game,Renderer,WalkCamera,WorldScale,SofiaEnvironment};`)();}
-const {Game,Renderer,WalkCamera,WorldScale,SofiaEnvironment}=load();
+function load(walkSource=walk){return new Function(prefix+environment+code+walkSource+`return {Game,Renderer,WalkCamera,WorldScale,SofiaEnvironment,GardenWalk};`)();}
+const {Game,Renderer,WalkCamera,WorldScale,SofiaEnvironment,GardenWalk}=load();
 assert.equal(typeof Renderer.prototype.walkPropDisc,'function','renderer prop-footprint query missing');
 const propsGame=new Game(),propsRenderer=Object.create(Renderer.prototype);propsRenderer.g=propsGame;
 const plants=propsGame.props.filter(p=>p.kind==='tree'||p.kind==='chestnut');let chosen=null;
@@ -92,3 +92,40 @@ const low=SofiaEnvironment.plantBodyRadius(tall.kind,seed,tall.s,head);
 assert(low>.045*tall.s+.03,'low crown was incorrectly treated as overhead');
 assert(!underRenderer.walkPropDisc(cx,cy+r+low-.005,r,true),'visible low canopy became passable');
 console.log('First-person body-height plant clearance passed:',{broad,trunk,low,gap,cached:true});
+
+ 
+// The camera may traverse the visible open gravel path, but must not walk
+// through the flower beds, hedge, tree, adjacent water or unbuilt sites.
+assert(GardenWalk.bedOffset-GardenWalk.bedHalfDepth>=GardenWalk.halfWidth);
+for(let n=0;n<SofiaEnvironment.plants.tree.length;n++){
+  const tree=SofiaEnvironment.plantBodyRadius('tree',n,.48,head);
+  assert(.5-.07-GardenWalk.treeBack-tree>=GardenWalk.halfWidth,
+    'tree body overlaps the shared path at variant '+n);
+}
+for(const kind of ['bench','bin'])for(let n=0;n<SofiaEnvironment.furniture[kind].length;n++)for(const near of [true,false]){
+  const v=SofiaEnvironment.mesh(SofiaEnvironment.street(kind,n,near)).vertices;
+  let depth=0;for(let i=2;i<v.length;i+=10)depth=Math.max(depth,Math.abs(v[i]));
+  const back=kind==='bench'?GardenWalk.benchBack:.13,scale=kind==='bench'?.9:1;
+  assert(.5-.07-back-depth*scale>=GardenWalk.halfWidth,'furniture overlaps gravel strip');
+}
+assert.match(read('game/js/render3d.js'),/renderer\.walkableDisc\(a,b,r,outerNetwork,true\)/,'camera did not opt into open paths');
+for(const type of ['garden','rosealley','flowerbed']){
+  const g=new Game(),r=Object.create(Renderer.prototype);r.g=g;g.props=[];
+  const b={id:999999,type,w:1,h:1,x:10,y:10,state:'active',cat:'park',variant:0};
+  g.buildings=[b];g.occ.fill(0);g.blocked.fill(0);g.occ[g.idx(10,10)]=b.id;
+  const radius=WorldScale.walkingRadius;
+  for(let i=0;i<=30;i++)assert(r.walkableDisc(9.8+i*.046,10.5,radius,null,true),'visible path blocked: '+type);
+  assert(!r.walkableDisc(10.5,10.5,radius),'default crowd occupancy changed');
+  assert(!r.walkableDisc(10.5,10.65,radius,null,true),'bed was passable');
+  assert(!r.walkableDisc(10.5,10.12,radius,null,true),'hedge was passable');
+  assert(!r.walkableDisc(10.29,10.79,radius,null,true),'tree was passable');
+  const w={walkableDisc:(x,y,radius)=>r.walkableDisc(x,y,radius,null,true),
+    vehicleAt:()=>false,frontage:()=>null,onCarriageway:()=>false,onTrack:()=>false};
+  const walker=WalkCamera.create();assert(walker.start(w,9.8,10.5,Math.PI/2));
+  walker.manual(1);for(let i=0;i<55;i++)walker.update(.05,i*50);
+  assert(walker.pose.x>11.1,'first-person movement could not cross '+type);
+  b.state='build';assert(!r.walkableDisc(10.5,10.5,radius,null,true),'construction became passable');
+  b.state='active';g.blocked[g.idx(10,10)]=1;assert(!r.walkableDisc(10.5,10.5,radius,null,true),'blocked terrain became passable');
+  g.blocked[g.idx(10,10)]=0;b.type='pond';assert(!r.walkableDisc(10.5,10.5,radius,null,true),'water became passable');
+}
+console.log('First-person ornamental paths: 3 real camera crossings and obstacle guards passed');
