@@ -1276,7 +1276,7 @@ for(let i=0;i<35;i++)Drivers.__tickOfflineBus(.05,R);
 assert(b.s>held&&b.bay<.01,'coach failed to merge after the queue cleared');
 `)(require('node:assert/strict'));
 
-// Replay the same thirteen arrivals against the UASG double-track bend.
+// Replay arrival offsets on both sides of the UASG double-track conflict.
 // Each trial starts on the same simulated clock. The restored signal
 // must not inherit the previous trial's 11 seconds of phase progression.
 new Function('assert',prefix+code.replace('__busRoutes:', '__railSetback:railSetback,__busRoutes:')+`
@@ -1289,14 +1289,15 @@ const line=light.s-VehicleGeometry.size(b.kind).l-Math.max(.045,light.setback||0
 Drivers.fleet.length=0;Drivers.buses.splice(0,Drivers.buses.length,b);
 Trams.__fleet().splice(0,Trams.__fleet().length,tram);
 // With the setback a queued bus travels another .225 tiles.
-// Phase 12 still encounters red on all starts and allows the full exit.
+// Phase 0 has tram-first and already-clear entries; phase 12 holds at red
+// before releasing the coach after the conflict. Both must clear safely.
 for(const phase of [0,12])
-for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,18,18.3,18.6]){
+for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,18,18.3,18.35,18.4,18.45,18.5,18.55,18.6]){
   Drivers.__releaseJunction(b);
   Object.assign(b,{v:.53,stopProfileSpeed:.53,s:41.5,wait:0,bay:0,dir:1,stop:1,layover:0,retired:false});
   Object.assign(tram,{dir:1,dwell:0,parked:false,speed:.426,s:start});
-  // Both phases keep the same 220-step deadline. In the second one
-  // every coach must wait on red after yielding to the tram.
+  // Both phases keep the same 220-step deadline. A red light can
+  // already fence the conflict, rather than producing a tram wait reason.
   let held=0,crossed=false,red=false;
   for(let i=0;i<220;i++){
     tram.s=start+i*.05*.426;
@@ -1311,9 +1312,11 @@ for(const start of [17.06,17.12,17.18,17.24,17.30,17.36,17.42,17.48,17.55,17.79,
     }
     assert(!Drivers.__vehicleFootprintsOverlap('bus',p,'tram',{...t,ang:Math.atan2(t.dy,t.dx)},.01),'bus 72 struck by TM33 at step '+i);
   }
-  if(phase)assert(red,'missed the red phase after yielding to TM33 at '+start);
+  assert(red,'missed the red phase at '+phase+' / '+start);
   assert(crossed&&!b.retired,'72 did not leave the UASG light at '+start);
-  assert(held>0&&b.s>44,'bus must wait then clear both rails');
+  if(phase===0&&start<=18.45)assert(held>0,'coach did not yield to conflicting TM33 at '+start);
+  else assert(held===0,'unnecessary rail hold at '+phase+' / '+start);
+  assert(b.s>44,'bus must clear both rails by the original deadline');
 }
 `)(require('node:assert/strict'));
 console.log('Bus 72 yields to TM33 and clears UASG');
