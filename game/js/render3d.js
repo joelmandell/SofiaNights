@@ -1140,7 +1140,7 @@ const Sofia3D = (() => {
     });
     const routeClear=(a,b)=>{
       if(outerNetwork&&!nearBoard(a,b))return clearDisc(a,b,WorldScale.walkingRadius);
-      if(!clearDisc(a,b,WorldScale.walkingRadius)||!renderer.walkPropDisc(a,b,WorldScale.walkingRadius))return false;
+      if(!clearDisc(a,b,WorldScale.walkingRadius)||!renderer.walkPropDisc(a,b,WorldScale.walkingRadius,true))return false;
       return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,WorldScale.walkingRadius,q)));
     };
     const world={
@@ -1212,7 +1212,7 @@ const Sofia3D = (() => {
       openHeading(a,b,preferred){
         if(!nearBoard(a,b))return preferred;
         const radius=WorldScale.walkingRadius;
-        const canOccupy=(x,y)=>clearDisc(x,y,radius)&&renderer.walkPropDisc(x,y,radius)&&
+        const canOccupy=(x,y)=>clearDisc(x,y,radius)&&renderer.walkPropDisc(x,y,radius,true)&&
           !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(x,y,radius,q)));
         const planAt=heading=>renderer.walkCrossingPlan(a,b,Math.sin(heading),-Math.cos(heading),radius,3.2,canOccupy,outerNetwork);
         let roadDistance=Infinity;
@@ -1229,7 +1229,7 @@ const Sofia3D = (() => {
         }
         return preferred;
       },
-      walkPropDisc:(a,b,r)=>renderer.walkPropDisc(a,b,r),
+      walkPropDisc:(a,b,r)=>renderer.walkPropDisc(a,b,r,true),
       blockedDisc:(a,b,r)=>!!(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(a,b,r,q))),
       vehicleAt:(a,b,r)=>(nearBoard(a,b)&&renderer.vehicleAt(a,b,r))||!!(outerNetwork&&OuterTransit.vehicleAt(a,b,r)),
       onCarriageway:(a,b)=>outerNetwork&&!OuterStreets.central(a,b)?outerNetwork.onRoad(a,b):renderer.onCarriageway(a,b),
@@ -1307,7 +1307,7 @@ const Sofia3D = (() => {
         // Moving pedestrians can briefly occupy the route, but the camera
         // checks its next physical step against them. Do not mistake a
         // temporary actor for the absence of a legal sidewalk crossing.
-        if(!clearDisc(px,py,r)||!renderer.walkPropDisc(px,py,r))return false;
+        if(!clearDisc(px,py,r)||!renderer.walkPropDisc(px,py,r,true))return false;
         return !(game.rival&&game.rival.buildings&&game.rival.buildings.some(q=>WalkCamera.discHitsRect(px,py,r,q)));
       },outerNetwork),
       createWalkCrossingActor:()=>({junctions:new Set(),walkCamera:true,state:'walk'}),

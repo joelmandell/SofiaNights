@@ -1566,10 +1566,9 @@ class Renderer {
     return !g.occ[k] && !g.blocked[k];
   }
 
-  // Keep the first-person capsule clear of the prop volume projected onto the
-  // walking plane. The whole tree crown is included because it intersects the
-  // camera's body height; checking only the trunk lets the view enter foliage.
-  walkPropDisc(x,y,r){
+  // Default crowd clearance keeps the whole projected prop. The first-person
+  // capsule instead uses the actual broadleaf geometry intersecting body height.
+  walkPropDisc(x,y,r,bodyOnly=false){
     if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(r)||r<0)return false;
     const props=this.g&&this.g.props;if(!Array.isArray(props))return false;
     let cache=this._walkPropIndex;
@@ -1600,8 +1599,12 @@ class Renderer {
         // include an offset leaf lobe reaching 1.08 recipe radii.
         const radius=p.kind==='tree'||p.kind==='chestnut'?row[3]*1.08*scale:p.kind==='bush'?row[3]*1.05*scale:p.kind==='pine'?row[3]*scale:0;
         if(!(radius>0))continue;
+        // Compute exact body projection only for broadleaf props actually
+        // approached by the camera. The complete mesh lies within radius,
+        // checked by the asset regression; keep the shared broadphase.
+        const bodyPlant=p.kind==='tree'||p.kind==='chestnut'?{kind:p.kind,n,scale}:null;
         maxRadius=Math.max(maxRadius,radius);
-        const key=p.x+','+p.y;if(!byTile.has(key))byTile.set(key,[]);byTile.get(key).push({x:p.x+.5,y:p.y+.5,radius});
+        const key=p.x+','+p.y;if(!byTile.has(key))byTile.set(key,[]);byTile.get(key).push({x:p.x+.5,y:p.y+.5,radius,bodyPlant});
       }
       for(const s of signs){
         const radius=.013,key=Math.floor(s.x)+','+Math.floor(s.y);
@@ -1620,8 +1623,14 @@ class Renderer {
     }
     const span=r+cache.maxRadius;
     const x0=Math.floor(x-span-.5),x1=Math.ceil(x+span-.5),y0=Math.floor(y-span-.5),y1=Math.ceil(y+span-.5);
-    for(let ix=x0;ix<=x1;ix++)for(let iy=y0;iy<=y1;iy++)for(const p of cache.byTile.get(ix+','+iy)||[])
-      if(Math.hypot(x-p.x,y-p.y)<r+p.radius-1e-9)return false;
+    for(let ix=x0;ix<=x1;ix++)for(let iy=y0;iy<=y1;iy++)for(const p of cache.byTile.get(ix+','+iy)||[]){
+      const distance=Math.hypot(x-p.x,y-p.y);
+      if(distance>=r+p.radius-1e-9)continue;
+      if(!bodyOnly||!p.bodyPlant)return false;
+      const {kind,n,scale}=p.bodyPlant;
+      const bodyRadius=p.bodyRadius??(p.bodyRadius=SofiaEnvironment.plantBodyRadius(kind,n,scale,WorldScale.pedestrianMeshScale+.012));
+      if(distance<r+bodyRadius-1e-9)return false;
+    }
     return true;
   }
 
