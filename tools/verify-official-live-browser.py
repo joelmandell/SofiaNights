@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Opt-in real public CGM browser diagnostic; no raw positions or IDs retained or printed."""
+import asyncio,base64,functools,http.server,json,pathlib,threading,time,urllib.request
+from playwright.async_api import async_playwright
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+FEED='https://gtfs.sofiatraffic.bg/api/v1/vehicle-positions'
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*args): pass
+def fetch():
+    with urllib.request.urlopen(urllib.request.Request(FEED,headers={'User-Agent':'SofiaNights verification (public GTFS)'}),timeout=20) as r:
+        data=r.read(4194305)
+    if not data or len(data)>4194304: raise RuntimeError('invalid official feed size')
+    return base64.b64encode(data).decode()
+async def run():
+    server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT/'game')))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    url=f'http://127.0.0.1:{server.server_port}/'
+    try:
+        async with async_playwright() as pw:
+            browser=await pw.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+            ctx=await browser.new_context(viewport={'width':390,'height':844},device_scale_factor=1,locale='en-US')
+            async def local_only(route):
+                if route.request.url.startswith(url): await route.continue_()
+                else: await route.abort()
+            await ctx.route('**/*',local_only)
+            page=await ctx.new_page()
+            errors=[]
+            page.on('pageerror',lambda error: errors.append(str(error)))
+            await page.goto(url,wait_until='domcontentloaded')
+            await page.wait_for_function('!!window.__sn',timeout=90000)
+            await page.wait_for_function("!document.getElementById('loading')",timeout=30000)
+            await page.evaluate("""async()=>{SofiaLive.stop();SofiaWeather.refresh=()=>{};document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();const w=await CityMap.loadWorld();OuterTransit.prepare(w);}""")
+            await page.wait_for_function("SofiaLive.tripDirectionIndex?.valid(Date.now())===true",timeout=90000)
+            assert await page.evaluate("SofiaLive.officialOnly()")
+            snapshot_js="""(b64)=>{const now=Date.now(),raw=Uint8Array.from(atob(b64),x=>x.charCodeAt(0)),snapshot=SofiaLive.parse(raw,now);SofiaLive.apply(snapshot,now);
+              const reports=SofiaLive.reportedMapRows(now),fleet=SofiaLive.reportedFleet(now),central=[...SofiaLive.tracks.values()];
+              const sums={};for(const t of central){const key=t.row.bearingSource||'unresolved';sums[key]=(sums[key]||0)+1;}
+              const lineCount=new Set(reports.map(r=>r.kind+':'+r.num)).size;
+              return {at:now,feedAt:fleet?.feedAt,total:fleet?.total,inside:fleet?.inBoard,outside:fleet?.outsideBoard,modes:fleet?.city,raw:reports.length,lineCount,
+                tracks:central.length,centralPending:central.filter(t=>t.pending).length,directions:sums,
+                allCentral:central.every(t=>SofiaLive.insideBoard(t.rawFix??t.row)),
+                staticNoEta:central.every(t=>t.row.bearingSource!=='static-trip-direction'||t.row.etaBearing==null),
+                rawHeadings:reports.filter(r=>Number.isFinite(r.bearing)).length,
+                exterior:SofiaLive.exteriorReports(now).length,sourceSha:SofiaLive.tripDirectionIndex.sourceSha256};}"""
+            first=await page.evaluate(snapshot_js,await asyncio.to_thread(fetch))
+            assert first['total']>0 and first['raw']==first['total'] and first['inside']+first['outside']==first['total'],first
+            assert first['allCentral'] and first['staticNoEta'] and first['exterior']==first['outside'],first
+            # This checks real actual public observations and actual loaded index; it cannot establish a physical census.
+            await page.wait_for_timeout(1500)
+            first['visibleCentral']=await page.evaluate("SofiaLive.list().filter(r=>r.source==='live').length")
+            exterior_js="""()=>{const r=new Set(SofiaLive.exteriorReports().map(x=>x.id)),a=OuterTransit.fleet,s={};for(const x of a)s[x.bearingSource||'unknown']=(s[x.bearingSource||'unknown']||0)+1;return {admitted:a.length,allReported:a.every(x=>x.source==='live'&&r.has(x.id)),directions:s,estimated:a.filter(x=>x.estimatedPosition).length};}"""
+            first['exteriorActors']=await page.evaluate(exterior_js)
+            assert first['exteriorActors']['allReported'] and first['exteriorActors']['admitted']>0,first
+            await page.evaluate("__sn.UI.openTrams()")
+            await page.locator('.city-open').last.click()
+            status=page.locator('.city-live-status')
+            await page.wait_for_function("(n)=>document.querySelector('.city-live-status')?.dataset.reportedCount===String(n)",arg=first['total'],timeout=30000)
+            options=await page.locator('.city-line option').evaluate_all("(os)=>os.map(o=>o.value).filter(Boolean)")
+            expected=await page.evaluate("[...new Set(SofiaLive.reportedMapRows().map(r=>r.kind+':'+String(r.num)))].sort()")
+            assert sorted(options)==expected and len(options)==first['lineCount'],(len(options),first)
+            if options:
+                choice=options[-1]
+                await page.locator('.city-line').select_option(choice)
+                await page.wait_for_function("Number(document.querySelector('.city-live-status')?.dataset.reportedCount)>0")
+                await page.locator('.city-line').select_option('')
+            print('LIVE_BROWSER_FIRST '+json.dumps(first,sort_keys=True),flush=True)
+            await page.wait_for_timeout(21000)
+            second=await page.evaluate(snapshot_js,await asyncio.to_thread(fetch))
+            assert second['total']>0 and second['total']==second['raw'] and second['allCentral'] and second['staticNoEta'] and second['exterior']==second['outside'],second
+            await page.wait_for_timeout(1500)
+            second['visibleCentral']=await page.evaluate("SofiaLive.list().filter(r=>r.source==='live').length")
+            second['exteriorActors']=await page.evaluate(exterior_js)
+            assert second['exteriorActors']['allReported'] and second['exteriorActors']['admitted']>0,second
+            await page.wait_for_function("(n)=>document.querySelector('.city-live-status')?.dataset.reportedCount===String(n)",arg=second['total'],timeout=30000)
+            assert not errors,errors[:5]
+            print('LIVE_BROWSER_SECOND '+json.dumps(second,sort_keys=True),flush=True)
+            await browser.close()
+    finally:
+        server.shutdown();server.server_close()
+asyncio.run(run())
