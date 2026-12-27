@@ -4549,13 +4549,47 @@ const Sofia3D = (() => {
     coachLeafCache.set(model,leaves);
     return leaves;
   }
+  // In the reviewed Blender coaches, arches are fixed dark cylinders at
+  // 1.05 tyre radii. Match only whole triangles in those four rings once
+  // per verified model. The slight range allows for simplified GLBs.
+  const coachWellCache=new WeakMap();
+  function coachWells(model){
+    if(coachWellCache.has(model))return coachWellCache.get(model);
+    const a=model.vertices,mask=new Uint8Array(a.length/10);
+    for(let i=0;i<a.length;i+=30){
+      if(Math.abs(a[i+6]-.055)>.001||Math.abs(a[i+7]-.06)>.001||Math.abs(a[i+8]-.07)>.001)continue;
+      for(let j=0;j<model.wheelGroups.length;j++){
+        const g=model.wheelGroups[j],c=g.center;
+        let k=i;
+        for(;k<i+30;k+=10){
+          if(Math.abs(a[k]-c[0])>.08)break;
+          const d=Math.hypot((a[k+1]-c[1])/g.radiusNormY,(a[k+2]-c[2])/g.radiusNormZ);
+          if(Math.abs(d-1.05)>.012)break;
+        }
+        if(k===i+30){mask.fill(j+1,i/10,i/10+3);break;}
+      }
+    }
+    coachWellCache.set(model,mask);
+    return mask;
+  }
   function importedActor(kind, profile, x, z, ux, uz, base=.038, travelled=0, actorId='', opening=0,coach=null) {
     const model=SofiaActorAssets.registry.vehicle(kind,profile);
     if(!canImport(model))return false;
     travelled=Number.isFinite(travelled)?travelled:0;
     const dim=VehicleGeometry.size(kind),W=dim.w,L=dim.l;
-    const h=dim.h*WorldScale.vehicleHeightFactor(kind),lit=sun.night>.25,a=model.vertices,
-      runs=wheelPoseFor(kind,profile,actorId,model,travelled,h,L);
+    const h=dim.h*WorldScale.vehicleHeightFactor(kind),lit=sun.night>.25,a=model.vertices;
+    // The coach height exaggeration stretches round tyres into ovals. Fit
+    // both wheel axes to the longitudinal scale. It also sets the rolling
+    // radius so the door gaps and distance per revolution stay consistent.
+    const wheelHeight=model.authoredSize[1]*(2*L/model.authoredSize[2]);
+    // The exported 18-sided tram tyre has a flat across Y and vertex
+    // extrema along Z. All axles share a profile. Use the actual radius
+    // for the rolling phase without stretching those flat faces.
+    const tyre=model.wheelGroups?.[0];
+    const spinHeight=tyre?tyre.radiusNormZ*L/tyre.radiusNormY:wheelHeight;
+    const runs=wheelPoseFor(kind,profile,actorId,model,travelled,spinHeight,L);
+    const rail=kind==='tram',surface=rail?TRAM.y+.013:.030;
+    const well=!rail&&runs.length?coachWells(model):null;
     // The exported upper bounds include the collector, not just the roof.
     // Raise only its articulated arms above the last roof equipment.
     // Blender checks all nine GLBs. Preserve wheels, cab and door geometry.
@@ -4569,12 +4603,17 @@ const Sofia3D = (() => {
       if(run&&v===run.startVertex){
         for(;v<run.endVertex;v++){
           const i=v*10;let lx=a[i],ly=a[i+1],lz=a[i+2],nx=a[i+3],ny=a[i+4],nz=a[i+5];
-          const c=run.center,dy=(ly-c[1])*h,dz=(lz-c[2])*L*run.zComp,ry=dy*run.co-dz*run.si,rz=dy*run.si+dz*run.co;
-          ly=c[1]*h+ry;lz=c[2]*L+rz/run.zComp;
-          const ddy=ny/h,ddz=nz/(L*run.zComp),inv=1/(Math.hypot(ddy,ddz)||1);
-          const nxw=nx/W,nyw=(ddy*run.co-ddz*run.si)*inv,
-            nzw=(ddy*run.si+ddz*run.co)*inv*run.zComp;
-          lx*=W;const n=Math.hypot(nxw,nyw,nzw)||1;
+          const c=run.center,dy=(ly-c[1])*wheelHeight,dz=(lz-c[2])*L;
+          const radius=model.wheelGroups[run.group].radiusNormZ*L;
+          // Some decimated tyres retain an outer vertex slightly beyond
+          // their authored radius. Keep it on the circle as the wheel rolls.
+          const rr=dy*dy+dz*dz,fit=rr>radius*radius?radius/Math.sqrt(rr):1;
+          ly=surface-base+radius+fit*(dy*run.co-dz*run.si);
+          lz=c[2]*L+fit*(dy*run.si+dz*run.co);
+          const ddy=ny/wheelHeight,ddz=nz/L;
+          const nxw=nx/W,nyw=ddy*run.co-ddz*run.si,nzw=ddy*run.si+ddz*run.co;
+          lx=rail?(lx-c[0])*W+Math.sign(c[0])*TRAM.gauge:lx*W;
+          const n=Math.hypot(nxw,nyw,nzw)||1;
           out.push(x+lx*uz+lz*ux,base+ly,z-lx*ux+lz*uz,(nxw*uz+nzw*ux)/n,nyw/n,(-nxw*ux+nzw*uz)/n,
             a[i+6],a[i+7],a[i+8],a[i+9]*(lit?1:0));
         }
@@ -4586,6 +4625,11 @@ const Sofia3D = (() => {
           let lx=a[i]*W-(leaf ? .003*opening : 0),ly=a[i+1]*h,lz=a[i+2]*L+leaf*slide;
           const nx=a[i+3]/W,nz=a[i+5]/L;
           let ny=a[i+4]/h;
+          if(well&&well[v]){
+            const g=model.wheelGroups[well[v]-1];
+            ly=surface-base+Math.max(0,(a[i+1]-g.center[1]+g.radiusNormY)*wheelHeight);
+            ny=a[i+4]/wheelHeight;
+          }
           if(a[i+1]>knee){
             const u=(a[i+1]-knee)/(1-knee);
             ly+=extension*u;
