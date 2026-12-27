@@ -1139,10 +1139,15 @@ const Drivers = (() => {
          e.dx*cross.dy-e.dy*cross.dx<-.9)return body+.32;
     }
     if(facesInsideTurn(e))return body+.46;
+    // At the Dondukov fork an opposing turn can take the junction
+    // after a through car has already crossed the advance line.
+    if(e.sourceWayId==='672974536'&&e.direction==='forward')return body+.12;
     // At a two-way T the opposing turn into the single-lane branch
     // sweeps across the inner through lane even for compact cars.
-    // A red queue can form before the turn is announced.
-    if(e.b.signal&&!e.one&&e.lanes===2&&e.len>=1.5&&
+    // On Dondukov the lane count also drops to one before the
+    // unsignalled junction with Serdika. Neither approach can
+    // move its queue back once the opposing car claims the turn.
+    if(!e.one&&(e.b.signal?e.lanes===2:e.lanes===1)&&e.len>=1.5&&
        e.b.incoming?.length===3&&e.b.out?.length===3){
       const oncoming=e.b.incoming.find(q=>q!==e&&!q.one&&q.lanes===2&&e.dx*q.dx+e.dy*q.dy<-.95);
       if(oncoming&&e.b.out.some(q=>q.twin&&!q.one&&q.lanes===1&&
@@ -5984,12 +5989,7 @@ const Drivers = (() => {
           e.b.incoming.some(arm=>arm.sourceWayId==='346640091'&&(
             byEdge.get(arm)?.some(q=>q.next===c.next&&arm.len-q.s<1.5)||
             byEdge.get(c.next)?.some(q=>q.prev===arm&&q.s<.85)));
-        // A vehicle turning from the opposite arm owns this fork.
-        // Leave the inner queue outside its arc until the claim clears.
-        const opposedFork=e.sourceWayId==='672974536'&&c.next?.sourceWayId==='554835481'&&
-          remain>=body+.11-1e-6&&remain<=body+.11+c.v*step&&
-          activeJunction(junctionId(e.b))?.actor.next?.sourceWayId==='157756008';
-        let stopLine=opposedFork ? body+.11 : skewMerge ? body+.41 : evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
+        let stopLine=skewMerge ? body+.41 : evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
           westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
         // Seeded cars can start on the short segment itself. Hold
         // their noses clear of the line 6 trolleybus and keep the

@@ -11,6 +11,9 @@ const [driver,waiting]=Drivers.fleet,templates=[{...driver},{...waiting}];
 Drivers.fleet.splice(2);
 let checks=0,steps=0,releases=0,coachChecks=0;
 for(const [arm,out,approach,route,turner,queued] of [
+  [554835482,951274852,1210604386,554835482,'police','semi'],
+  [554835481,157756008,672974536,554835481,'police','van'],
+  [554835481,157756008,672974536,157756008,'van','semi'],
   [15362903,26641378,26641378,1429173844,'police','hatch'],
   [951268898,1183712813,951268078,951268898,'hatch','hatch'],
   [615374341,280993924,280993921,280993924,'van','semi'],
@@ -24,6 +27,9 @@ for(const [arm,out,approach,route,turner,queued] of [
   assert(e&&next&&g.legalTurn(a,b,turner)&&g.legalTurn(e,next,queued));
   const queue=[];
   for(const kind of kinds)for(let lane=0;lane<e.lanes;lane++)for(const target of e.b.out){
+    // Both Dondukov queues use the same returning turn. Sweep each
+    // receiving lane once and simulate each route below.
+    if(arm===554835481&&target!==next)continue;
     if(target===e.twin||!g.allowed(e,kind)||!g.legalTurn(e,target,kind))continue;
     const body=VehicleGeometry.size(kind).l,line=g.entryStopLine(e,target,body);
     assert(line+body<e.len);
@@ -39,6 +45,7 @@ for(const [arm,out,approach,route,turner,queued] of [
     const off=g.laneOffset(a,lane,kind).off,after=g.laneOffset(b,lane,kind);
     for(let i=-170;i<=170;i++){
       const d=i*.005;
+      if(d>b.len)continue;
       const p=Drivers.place(d<0?{kind,e:a,next:b,s:a.len+d,lane,off}:
         {kind,e:b,prev:a,prevOff:off,s:d,lane:after.idx,off:after.off});
       assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang));
@@ -97,6 +104,7 @@ for(const [arm,out,approach,route,turner,queued] of [
         speed:.55,v:.55,routeEdges:[next],chosen:true,prev:null,parking:null,distance:0,stuck:0,junctions:new Set()};
     };
     const c=setup(templates[0],turner,a,b,0);
+    if(arm===554835481&&turner==='police'){c.lane=1;c.off=g.laneOffset(a,1,turner).off;}
     const oppositePhase=sig&&Math.abs(a.dx*e.dx+a.dy*e.dy)<.5;
     const q=setup(templates[1],queued,e,next,oppositePhase ? .1+delay : .12+delay);
     const start=sig?32-sig.offset-(Math.abs(a.dx*sig.dx+a.dy*sig.dy)>.707?0:8):0;
@@ -125,6 +133,6 @@ for(const [arm,out,approach,route,turner,queued] of [
     Drivers.__releaseJunction(c);Drivers.__releaseJunction(q);releases++;
   }
 }
-assert(checks>1500000&&coachChecks>180000&&releases===18);
+assert(checks>2200000&&coachChecks>180000&&releases===27);
 console.log('Turning queue clearance',{checks,steps,releases,coachChecks});
 `)(require('node:assert/strict'));
