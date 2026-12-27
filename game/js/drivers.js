@@ -3640,7 +3640,17 @@ const Drivers = (() => {
       const coachRight=a.sourceWayId==='220886123'&&b.sourceWayId==='769446292'&&ao>.15||
         a.sourceWayId==='283133452'&&b.sourceWayId==='220886123'&&bo>.15||
         a.sourceWayId==='672412404'&&b.sourceWayId==='459903185'&&bo>.15;
-      if(coachRight&&kind!=='semi'){
+      if(a.sourceWayId==='950163404'&&b.sourceWayId==='280998224'&&kind!=='semi'){
+        // Keep the outside of route 2 clear. The long exit tangent
+        // carries the rear corner past the cab before merging.
+        const van=kind==='van';
+        curve=fitShortTurn(a,b,ao,bo,kind,van ? .2 : .25,1,van ? .42 : .36);
+      }else if(a.sourceWayId==='673181475'&&b.sourceWayId==='673170247'){
+        // Hold the entire turn outside the TM20 approach. Start on
+        // the south side of the tracks and straighten by the exit.
+        const semi=kind==='semi';
+        curve=fitShortTurn(a,b,ao,bo,kind,semi ? .7 : .45,semi ? .1 : .25,.54);
+      }else if(coachRight&&kind!=='semi'){
         curve=fitShortTurn(a,b,ao,bo,kind,.45,.45,.44);
       }else if(a.sourceWayId==='1198097540'&&b.sourceWayId==='671908756'&&kind==='semi'&&ao<.15){
         // The trailer crosses the kerb midway through the Botev

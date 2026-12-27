@@ -42,7 +42,9 @@ const cases=[
  // Offset centre lines meet more than .65 tiles behind the node.
  [53562667,53562668],[608968959,81104257],
  // Westbound merges alongside the diagonal trolleybus queue.
- [672412404,459903185],[220886123,769446292,'reverse'],[283133452,220886123]
+ [672412404,459903185],[220886123,769446292,'reverse'],[283133452,220886123],
+ // The offset merges carry the rear corner past the cab and the rail.
+ [950163404,280998224,'reverse'],[673181475,673170247]
 ];
 const delta=(a,b)=>Math.atan2(Math.sin(b.ang-a.ang),Math.cos(b.ang-a.ang));
 const ahead=(p,q)=>(q.x-p.x)*Math.cos(p.ang)+(q.y-p.y)*Math.sin(p.ang);
@@ -58,7 +60,8 @@ for(const ids of cases){
   const label=ids+' '+kind+' '+lane;
   const at=d=>Drivers.place(d<0?{...approach,s:a.len+d}:{...exit,s:d});
   const wide=ids[0]===53562667&&lane===2||ids[0]===608968959&&lane<2;
-  const span=wide ? .9 : Math.min(.48,a.len/2),end=wide ? .9 : Math.min(.48,b.len/2);
+  const reach=wide ? .9 : ids[0]===673181475 ? .55 : .48;
+  const span=Math.min(reach,a.len/2),end=Math.min(reach,b.len/2);
   if(wide){
     assert(move.turnExit>=.9,label+' unprotected exit');
     for(const [p,q] of move.segments)
@@ -70,7 +73,7 @@ for(const ids of cases){
   // Sample the sharpest angular changes at twice that resolution.
   const sharpVan=kind==='van'&&(ids[0]===1128202025||ids[0]===1223449815);
   const sharpMerge=ids[0]===608968959&&lane===3;
-  const samples=sharpMerge ? 2048 : wide||sharpVan ? 1024 : 512;
+  const samples=sharpMerge ? 2048 : wide||sharpVan||ids[0]===673181475 ? 1024 : 512;
   for(let i=0;i<=samples;i++){
    const d=(span+end)*i/samples-span,p=at(d);
    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),label+' off road');
@@ -121,11 +124,13 @@ for(const [from,to,kind,direction,lane=0] of [
  [608968959,81104257,'taxi','forward',1],[608968959,81104257,'sedan','forward',3],
  [672412404,459903185,'van','forward',1],[672412404,459903185,'hatch','forward',2],
  [220886123,769446292,'taxi','reverse',1],[220886123,769446292,'hatch','reverse',2],
- [283133452,220886123,'sedan','forward',1],[283133452,220886123,'van','forward',2]
+ [283133452,220886123,'sedan','forward',1],[283133452,220886123,'van','forward',2],
+ [950163404,280998224,'van','reverse'],[950163404,280998224,'hatch','reverse'],
+ [673181475,673170247,'taxi'],[673181475,673170247,'semi']
 ]){
  const [e,next]=pair(from,to,direction);
  assert(g.allowed(e,kind)&&g.legalTurn(e,next,kind),from+' illegal '+kind);
- const wide=from===53562667||from===608968959;
+ const wide=from===53562667||from===608968959||from===673181475;
  const c={id:'fixture:'+from,e,next,kind,lane,off:g.laneOffset(e,lane,kind).off,s:e.len-Math.min(wide ? 1.3 : .6,e.len*.5),
    speed:.74,v:.74,chosen:true,seed:42,choice:0,stuck:0,distance:0,junctions:new Set(),routeEdges:[next],goal:null};
  fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
