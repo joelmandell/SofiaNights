@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     # Freeze traffic only during our replay. Use production poses and actual stops.
     for name, changes in [('main', [('Trams.update(dt);','if(!window.replay)Trams.update(dt);'),
                                   ('renderer.update(dt);','if(!window.replay)renderer.update(dt);')]),
-                          ('trams',[('    routes,','    testFleet:()=>fleet, routes,')]),
+                          ('trams',[('    routes,','    testFleet:()=>fleet,sync:()=>{frame=null;return Trams.publishPoses();}, routes,')]),
                           ('render3d',[
                               ('    const seats=[[-.138,.14-length+.38]', '    window.ridePassengerTest=[]; const seats=[[-.138,.14-length+.38]'),
                               ('      emitFace(SofiaActorAssets.faceFrame(model,pose,game.vt+i),x,y,z,scale,yaw);',
@@ -47,7 +47,7 @@ with sync_playwright() as pw:
             for(let i=0;i<stops.length-2;i++){
               window.station=j=>{
                 const st=stops[i+j];
-                Object.assign(a,rail?{s:st.s,dwell:5,at:st}:{s:st.s,stop:i+j,wait:5});
+                Object.assign(a,rail?{s:st.s,dwell:5,at:st}:{s:st.s,stop:i+j,wait:5});if(rail)r.networkTrams=Trams.sync();
               };
               station(0);
               const car=SofiaRide.vehicle({kind,id:a.id});
@@ -58,12 +58,12 @@ with sync_playwright() as pw:
               UI.enterFirstPerson();
               if(SofiaWalk.boardable?.id===a.id){
                 window.depart=()=>{
-                  if(rail){a.at=null;a.dwell=0;}else a.wait=0;
+                  if(rail){a.at=null;a.dwell=0;r.networkTrams=Trams.sync();}else a.wait=0;
                 };
                 window.arrive=j=>{
                   const start=a.s,end=stops[i+j].s;
                   for(let k=1,n=Math.ceil(Math.abs(end-start)/.2);k<=n;k++){
-                    a.s=start+(end-start)*k/n;SofiaWalk.update(.05);
+                    a.s=start+(end-start)*k/n;if(rail)r.networkTrams=Trams.sync();SofiaWalk.update(.05);
                     if(!SofiaWalk.ride)throw Error('interrupted');
                   }
                   station(j);
