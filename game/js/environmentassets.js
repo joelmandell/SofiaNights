@@ -206,6 +206,39 @@ const SofiaEnvironment=(()=>{
   plantRecipes.set(recipeKey,asset);
   return asset;
  }
+ // A walking body does not occupy a tree's entire vertical canopy. Clip
+ // the actual generated mesh triangles against a conservative head-height
+ // plane, and bound their horizontal projection. Keep the ordinary crowd
+ // clearance recipe unchanged. All detail levels/seasons are considered.
+ const bodyRadii=new Map();
+ function plantBodyRadius(kind,n,scale,bodyHeight){
+  if(!(scale>0)||!(bodyHeight>0))return 0;
+  const asset=vegetation(kind,n,true,1);
+  if(!asset)return 0;
+  // Round height up for a small, bounded cache across randomized scales.
+  const limit=Math.ceil(bodyHeight/scale*50)/50,key=asset.id+'|'+limit;
+  if(bodyRadii.has(key))return bodyRadii.get(key)*scale;
+  let radius2=0;
+  const include=(x,z)=>{radius2=Math.max(radius2,x*x+z*z);};
+  for(let season=0;season<4;season++)for(const near of [true,false]){
+   const v=mesh(vegetation(kind,n,near,season)).vertices;
+   for(let start=0;start<v.length;start+=30){
+    for(let edge=0;edge<3;edge++){
+     const a=start+edge*10,b=start+((edge+1)%3)*10;
+     const ay=v[a+1],by=v[b+1],inside=ay<=limit;
+     if(inside)include(v[a],v[a+2]);
+     if(inside!==(by<=limit)){
+      const t=(limit-ay)/(by-ay);
+      include(v[a]+(v[b]-v[a])*t,v[a+2]+(v[b+2]-v[a+2])*t);
+     }
+    }
+   }
+  }
+  const radius=Math.sqrt(radius2);
+  if(bodyRadii.size>=128)bodyRadii.clear();
+  bodyRadii.set(key,radius);
+  return radius*scale;
+ }
  function street(kind,n,near=true){
   const p=pick(furniture,kind,n);if(!p)return null;
   const [id,c1,c2,w,h,style]=p,shapes=[];
@@ -382,5 +415,5 @@ const SofiaEnvironment=(()=>{
   const east=env.windEast??.951,south=env.windSouth??-.309;
   return Math.min(.045,env.windMps*.003)*((east-south)*along-(east+south)*cross);
  }
- return Object.freeze({plants,furniture,vegetation,street,seed,siteSeason,mesh,decoration,canopySway});
+ return Object.freeze({plants,furniture,vegetation,street,seed,siteSeason,mesh,decoration,canopySway,plantBodyRadius});
 })();

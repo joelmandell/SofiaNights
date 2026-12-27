@@ -57,5 +57,38 @@ const render3d=read('game/js/render3d.js');
 assert.match(render,/worldToScreen\(p\.x\+\.5,p\.y\+\.5,0\)/,'2D prop center changed');
 assert.match(render3d,/x = p\.x \+ \.5, z = p\.y \+ \.5/,'3D prop center changed');
 assert.match(render3d,/vegetation\(p\.kind,SofiaEnvironment\.seed\(p\.x,p\.y\)/,'3D prop seed diverged from shared deterministic seed');
-assert.match(render3d,/walkPropDisc:\(a,b,r\)=>renderer\.walkPropDisc\(a,b,r\)/,'first-person adapter did not pass collision query');
+assert.match(render3d,/walkPropDisc:\(a,b,r\)=>renderer\.walkPropDisc\(a,b,r,true\)/,'first-person adapter did not pass collision query');
 console.log('First-person prop collision contract passed:',{prop:{kind:chosen.p.kind,x:chosen.p.x,y:chosen.p.y,radius:chosen.radius},baseline,candidate,spawnClear:true,saveLoadProps:restored.props.length,arrayReplacement:true,inPlaceChanges:true,nullSlotMutation:true,sharedRenderCenters:true});
+
+
+// The default conservative crowd footprint remains unchanged. First-person
+// movement may walk under a tall crown but must meet the real trunk and low leaves.
+const head=WorldScale.pedestrianMeshScale+.012;
+for(const kind of ['tree','chestnut'])for(let i=0;i<SofiaEnvironment.plants[kind].length;i++){
+  const whole=SofiaEnvironment.plantBodyRadius(kind,i,1,100);
+  assert(whole<=SofiaEnvironment.plants[kind][i][3]*1.08+1e-6,'plant mesh exceeds shared prop broadphase');
+}
+const tall={x:46,y:1,kind:'tree',s:.8129997850162909};
+const underGame=new Game(),underRenderer=Object.create(Renderer.prototype);
+underGame.props=[tall];underRenderer.g=underGame;
+const seed=SofiaEnvironment.seed(tall.x,tall.y),cx=tall.x+.5,cy=tall.y+.5,r=WorldScale.walkingRadius;
+const broad=SofiaEnvironment.plants.tree[seed%SofiaEnvironment.plants.tree.length][3]*1.08*tall.s;
+const trunk=SofiaEnvironment.plantBodyRadius(tall.kind,seed,tall.s,head);
+assert(Math.abs(trunk-.045*tall.s)<.001,'overhead crown is not a body-height obstacle');
+assert(!underRenderer.walkPropDisc(cx,cy+.22,r),'original crown collision changed');
+assert(underRenderer.walkPropDisc(cx,cy+.22,r,true),'invisible overhead canopy prevented first-person passage');
+assert(!underRenderer.walkPropDisc(cx,cy+.08,r,true),'real tree trunk was passable');
+const stable=underRenderer._walkPropIndex;
+assert(underRenderer.walkPropDisc(cx,cy+.22,r,true)&&underRenderer._walkPropIndex===stable,'body clearance rebuilt the shared cache');
+const underWorld={walkable:()=>true,walkableDisc:()=>true,frontage:()=>null,
+  walkPropDisc:(x,y,radius)=>underRenderer.walkPropDisc(x,y,radius,true),vehicleAt:()=>false};
+const walker=WalkCamera.create();
+assert(walker.start(underWorld,cx,cy+broad+r+.04,0),'overhead test spawn');
+walker.manual(1);for(let i=0;i<150;i++)walker.update(.05,i*50);
+const gap=Math.hypot(walker.pose.x-cx,walker.pose.y-cy);
+assert(walker.pose.blocked&&gap>=r+trunk-1e-8&&gap<broad+r-.04,'player did not reach actual trunk clearance');
+tall.s=.26;
+const low=SofiaEnvironment.plantBodyRadius(tall.kind,seed,tall.s,head);
+assert(low>.045*tall.s+.03,'low crown was incorrectly treated as overhead');
+assert(!underRenderer.walkPropDisc(cx,cy+r+low-.005,r,true),'visible low canopy became passable');
+console.log('First-person body-height plant clearance passed:',{broad,trunk,low,gap,cached:true});
