@@ -56,4 +56,41 @@ for(const [a,b,d,target=b] of movements){
    }
  }
 }
+// On 15 November the opposite van reaches the mouth while the first
+// van still owns the junction. The through trailer queues on the left.
+Drivers.__pauseAdmission();
+Drivers.buses.length=Drivers.fleet.length=0;Drivers.__indexVehicles();
+const edge=(id,reverse=false)=>g.edges.find(e=>e.sourceWayId===String(id)&&e.direction===(reverse?'reverse':'forward'));
+const left=edge(322427020,true),right=edge(444904616),side=edge(670306239,true);
+const car=(id,kind,e,route,d,lane,v)=>({
+  id:'car:'+id,kind,e,s:e.len-d,lane,off:g.laneOffset(e,lane,kind).off,
+  next:route[0],routeEdges:route,goal:route.at(-1).b,chosen:true,
+  v,speed:v,distance:0,stuck:0,junctions:new Set()
+});
+for(const shift of [0,.12,.24])for(const reverse of [false,true]){
+  const queue=[
+    car(32,'semi',left,[right.twin],1.24026628,1,.65749),
+    car(38,'van',edge(1223476496,true),[side,left.twin],.15188554+shift,0,.72068),
+    car(71,'van',right,[side.twin,edge(1223476496)],.68865545,1,.54343)
+  ];
+  Drivers.fleet.push(...(reverse?queue.slice().reverse():queue));Drivers.__indexVehicles();
+  const passed=new Set(),owners=new Set(),R={g:{vt:12.45},networkTrams:[],nearPeds:()=>[]};
+  for(let i=0;i<240&&passed.size<3;i++){
+    Drivers.update(.05,R);R.g.vt+=.05;
+    for(const [j,c] of queue.entries()){
+      if(Drivers.__junctionHeld(c,left.b))owners.add(c);
+      if(c.e.a===left.b&&c.s>.68)passed.add(c);
+      assert(!c.retiring&&!c.mapHold&&Drivers.fleet.includes(c));
+      const p=Drivers.place(c);
+      assert(VehicleGeometry.roadClear(c.kind,p.x,p.y,p.ang));
+      for(const q of queue.slice(0,j))
+        assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,q.kind,Drivers.place(q),.01),
+          '15 November overlap '+c.id+' and '+q.id+' at '+i);
+    }
+  }
+  assert.equal(owners.size,3,'15 November junction skipped');
+  assert.equal(passed.size,3,'15 November queue failed to clear');
+  for(const c of queue)Drivers.__releaseJunction(c);
+  Drivers.fleet.length=0;Drivers.__indexVehicles();
+}
 `)(require('node:assert/strict'));
