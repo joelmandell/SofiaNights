@@ -3810,7 +3810,10 @@ const Drivers = (() => {
     // continuous turn. This test runs once per cached connector.
     const van=kind==='van';
     if(Math.abs(turn)<(van ? .25 : .5))return false;
-    const from=Math.atan2(a.dy,a.dx),samples=van||kind==='semi' ? 64 : 32;
+    // On a short skewed link a displaced lane can graze the kerb
+    // for less than 1/64 of the arc, even on a compact saloon.
+    const shortSkew=Math.min(a.len,b.len)<.35&&Math.abs(ao-bo)>.15;
+    const from=Math.atan2(a.dy,a.dx),samples=shortSkew?256:van||kind==='semi'?64:32;
     for(const [e,off,sign] of [[a,ao,-1],[b,bo,1]]){
       const blend=turnBlend(e,kind);
       for(let i=0;i<samples;i++){
@@ -3910,7 +3913,7 @@ const Drivers = (() => {
       if(!clearsRoad(kind,p.x,p.y,p.ang))return null;
       // Long or tightly turning van corners can graze an outside
       // kerb between samples. Refine the fit, not the pose fallback.
-      if(i&&kind==='van'&&compact&&!a.custom&&!b.custom){
+      if(i&&(kind==='van'&&compact||a.twin===b)&&!a.custom&&!b.custom){
         for(let k=1;k<4;k++){
           const q=pose(d-step*k/4);
           if(!clearsRoad(kind,q.x,q.y,q.ang))return null;
@@ -4187,11 +4190,11 @@ const Drivers = (() => {
     if((a.connector||b.connector)&&a.twin!==b)return !a.closed&&dot>-.5&&paintedTurnFits(a,b,kind);
     return kind!=='semi'||dot>-.15;
   }
-  // A through street can have unequal lane offsets on its two sides.
-  // If a tangent fit failed, test the unmodified U-turn sweep before
-  // the per-pose fallback can disguise an excursion onto the kerb.
+  // A van's outer front corner can leave a narrow road even with
+  // symmetric lane offsets. Check the unmodified return before the
+  // per-pose fallback can disguise an excursion onto the kerb.
   function returnSweepClear(a,b,ao,bo,kind){
-    if(Math.abs(ao-bo)<=.04||shortTurn(a,b,ao,bo,kind))return true;
+    if(Math.abs(ao-bo)<=.04&&kind!=='van'||shortTurn(a,b,ao,bo,kind))return true;
     const j=laneJoin(a,ao,b,bo),from=Math.atan2(a.dy,a.dx);
     for(const [e,off,sign] of [[a,ao,-1],[b,bo,1]]){
       const blend=turnBlend(e,kind);
@@ -4210,8 +4213,8 @@ const Drivers = (() => {
     let fits=true;
     for(let index=0;index<a.lanes&&fits;index++){
       const lane=laneOffset(a,index,kind),next=laneOffset(b,lane.idx,kind);
-      if(a.twin===b&&a.b.out.length>1&&!returnSweepClear(a,b,lane.off,next.off,kind)&&
-         a.b.out.some(out=>out!==b&&legalTurn(a,out,kind))){
+      if(a.twin===b&&!returnSweepClear(a,b,lane.off,next.off,kind)&&
+         (boardEdge(a.b)||a.b.out.some(out=>out!==b&&legalTurn(a,out,kind)))){
         fits=false;
         break;
       }
