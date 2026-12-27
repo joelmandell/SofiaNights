@@ -1532,6 +1532,9 @@ const Drivers = (() => {
     }
     return false;
   }
+  function serdikaRailExit(exit){
+    return exit.b.signal&&exit.a.x===27.29&&exit.a.y===27.12&&exit.b.x===27.81&&exit.b.y===27.07;
+  }
   function shortLinkRoom(c,remain,body,t,R,room,step){
     const e=c.e,link=c.next;
     // The tight trolleybus return has a junction at the upstream
@@ -1672,8 +1675,14 @@ const Drivers = (() => {
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
     const setback=skobelev?body+.08:acrossVeslets?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
-    if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0||remain<setback-1e-6)return room;
-    const line=remain-setback;
+    if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
+    // A queued car can start just inside the wider rail setback but
+    // still before the ordinary stop line. Reserve both signals there
+    // too, without moving the driver backwards or reclaiming on entry.
+    const inside=remain<setback-1e-6;
+    if(inside&&(!link.b.out.some(serdikaRailExit)||remain<entryStopLine(e,link,body)-1e-6||
+       c.junctions?.has(junctionId(link.b))))return room;
+    const line=inside?0:remain-setback;
     if(line>=room||line>c.v*step)return room;
     if(acrossVeslets&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
       const seconds=(remain+link.len+body+.8)/Math.max(.1,c.v)+1;
@@ -1724,8 +1733,7 @@ const Drivers = (() => {
     // The eastern leg of this split crosses two directional rail
     // shapes. Its stop line is on the tracks, so reserve the far
     // movement before the first claim can commit.
-    const railLink=exit.b.signal&&exit.a.x===27.29&&exit.a.y===27.12&&
-      exit.b.x===27.81&&exit.b.y===27.07;
+    const railLink=serdikaRailExit(exit);
     let far;
     if(railLink){
       // Protect the early part of a staggered coach window while a
@@ -2745,6 +2753,18 @@ const Drivers = (() => {
   function levskiMedian(e){
     return e?.sourceWayId==='258888366'||e?.sourceWayId==='546579788';
   }
+  // A short signal link can carry the same queue as the shared
+  // approach behind it. The trailer is still on the track when its
+  // centre changes edges. Keep following clearance through that link.
+  function sharedRailLane(e){
+    return e.sourceWayId==='56806552'||e.sourceWayId==='672127631'||e.sourceWayId==='672925847'||
+      e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
+  }
+  function sharedRailLink(car){
+    const e=car.e,prev=car.prev;
+    return e?.one&&e.b?.signal&&e.len<.55&&prev?.one&&prev.b===e.a&&prev.lanes===e.lanes&&
+      prev.dx*e.dx+prev.dy*e.dy>.98&&sharedRailLane(prev);
+  }
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
@@ -2871,7 +2891,7 @@ const Drivers = (() => {
     // TM55 follows a curved queue. TM30 and TM34 cross short medians.
     // Once the tram yields, reserve only the remaining drive from the
     // stopped pose against rail traffic. Keep the full road reservation.
-    if((levskiMedian(actor.e)||actor.e?.sourceWayId==='566099550'||actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325'||actor.e?.sourceWayId==='672925847')&&
+    if((sharedRailLink(actor)||levskiMedian(actor.e)||actor.e?.sourceWayId==='566099550'||actor.e?.sourceWayId==='511717872'||actor.e?.sourceWayId==='280653325'||actor.e?.sourceWayId==='672925847')&&
        actor.next&&!actor.parking&&movement?.strips&&actor.id&&
        R?.networkTrams?.some(t=>t.source==='sim'&&t.clearanceBlocked&&t.yieldingTo===actor.id)){
       const dim=VehicleGeometry.size(actor.kind),railPoses=[];
@@ -3303,6 +3323,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='280653321')return {idx,off:-.13};
     // Keep the inner eastbound queue clear of the westbound trailer swing.
     if(e.sourceWayId==='609935109'&&idx===0)return {idx,off:.01};
+    // The opposite cab swings across the centre of Maria Luiza on
+    // this bend. Carry both northbound queues outside its rear sweep.
+    if(e.sourceWayId==='1198210004'||e.sourceWayId==='457343666')return {idx,off:.10+idx*.18};
     // Reserve the outer strip for westbound trolleybuses at Nansen.
     if(e.sourceWayId==='672412400')return {idx,off:(idx-1.5)*LANE-.12};
     // Keep northbound bodies clear of southbound trolleybus 9 at the signal.
@@ -8338,8 +8361,7 @@ const Drivers = (() => {
         // even after they release the junction behind them.
         // TM55 shares the inner southbound lane on Maria Luiza before
         // Todor Aleksandrov. Leave room for a queued trailer to restart.
-        const shared=e.sourceWayId==='56806552'||e.sourceWayId==='672127631'||e.sourceWayId==='672925847'||
-          e.lanes===1&&(e.sharedTrack||(!e.one&&e.len>=2));
+        const shared=sharedRailLane(e)||sharedRailLink(q.actor);
         // TM33 shares the inner Botev lane with through traffic.
         // On Dondukov, TM56 must also clear the turn reservation
         // behind the short signal approach so its leader can depart.
