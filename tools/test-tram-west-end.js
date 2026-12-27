@@ -2,20 +2,28 @@
 const {prefix,code}=require('./traffic-fixture-harness');
 new Function('assert',prefix+code+`
 const fleet=Trams.__fleet(),paths=Trams.routes.flatMap(r=>r.paths.filter(p=>p.westEnd));
-assert.equal(paths.length,5);
+// The original five end-at-tip variants and the three start-at-tip variants
+// share the measured western exclusive turnback envelope.
+assert.equal(paths.length,8);
+assert.equal(paths.filter(p=>p.westEnd.sign===1).length,5);
+assert.equal(paths.filter(p=>p.westEnd.sign===-1).length,3);
+assert.ok(paths.every(p=>p.westEnd.low===-4.65),'all western tip variants use the measured envelope');
 const pose=(path,s,dir)=>{
  const p=Trams.__pointAt(path,s,dir);
  return {...p,ang:Math.atan2(p.dy*dir,p.dx*dir)};
 };
 for(const path of paths){
- const line=path.len+path.westEnd.low;
- const held=pose(path,line,1);
+ const {origin,sign,low}=path.westEnd;
+ const line=origin+sign*low;
+ const held=pose(path,line,sign);
  for(const other of paths)for(let i=0;i<650;i++){
-  const out=pose(other,other.len-i*.01,-1);
+  const approach=other.westEnd;
+  const out=pose(other,approach.origin-approach.sign*i*.01,-approach.sign);
   assert(!VehicleGeometry.vehicleFootprintsOverlap('tram',held,'tram',out,.01),'turnback too close at '+i);
  }
 }
 const pair=['TM27','TM23'].map(id=>fleet.find(t=>t.id==='tram:sim:'+id+':0:0'));
+assert.ok(pair.every(t=>t?.path.westEnd.sign===1),'original end-at-tip controller pair');
 for(const reverse of [false,true]){
  const [first,second]=pair;
  fleet.splice(0,fleet.length,...(reverse?pair.slice().reverse():pair));
