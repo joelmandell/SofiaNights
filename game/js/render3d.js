@@ -1133,7 +1133,7 @@ const Sofia3D = (() => {
     if(!game||!renderer||firstPerson())return false;
     const x=outerNetwork?cam.tx:Math.max(.15,Math.min(GRID-.15,cam.tx));
     const y=outerNetwork?cam.tz:Math.max(.15,Math.min(GRID-.15,cam.tz));
-    const clearDisc=(a,b,r)=>renderer.walkableDisc(a,b,r,outerNetwork)&&!(outerNetwork&&OuterTransit.poleAt(a,b,r));
+    const clearDisc=(a,b,r)=>renderer.walkableDisc(a,b,r,outerNetwork,true)&&!(outerNetwork&&OuterTransit.poleAt(a,b,r));
     const nearBoard=(a,b)=>a>=-2&&b>=-2&&a<=GRID+2&&b<=GRID+2;
     const spawnStructures=[...(game.buildings||[]),...((game.rival&&game.rival.buildings)||[])].filter(q=>{
       const def=BUILDINGS[q.type]||{};return q.cat!=='park'&&q.cat!=='deco'&&def.art!=='tree';
@@ -2109,23 +2109,25 @@ const Sofia3D = (() => {
 
     if (kind === 'rosegarden' || kind === 'rosealley' || kind === 'borisovagarden' || kind === 'garden' || kind === 'flowerbed') {
       lawnQuad(shade(lawn, 1.04));
-      /* a gravel walk down the middle, beds either side of it */
-      quad([x0, .025, cz - .11], [x1, .025, cz - .11], [x1, .025, cz + .11], [x0, .025, cz + .11], [0, 1, 0], gravel);
+      /* Open small plots have a shared clear gravel strip for walking. */
+      const small=GardenWalk.matches(b),halfPath=small?GardenWalk.halfWidth:.11;
+      quad([x0, .025, cz - halfPath], [x1, .025, cz - halfPath], [x1, .025, cz + halfPath], [x0, .025, cz + halfPath], [0, 1, 0], gravel);
       const rows = w > 1.3 ? 3 : 2;
       for (let r = 0; r < rows; r++) {
-        const zz = z0 + .1 + (r + .5) * ((d - .2) / rows);
+        const zz = small?cz+(r===0?-1:1)*GardenWalk.bedOffset:z0 + .1 + (r + .5) * ((d - .2) / rows);
         if (Math.abs(zz - cz) < .16) continue;
         const hue = rgb([PROP.rose, PROP.rose2, '#e8c96a', '#e8e2d6'][r % 4]);
-        bed(x0 + .1, zz - .075, x1 - .1, zz + .075, hue);
+        const halfBed=small?GardenWalk.bedHalfDepth:.075;
+        bed(x0 + .1, zz - halfBed, x1 - .1, zz + halfBed, hue);
       }
       /* a hedge along the back, a pergola over the walk when there is room */
       box(x0, z0, x1, z0 + .07, .02, .34, rgb(PROP.leaf), false);
       if (near && w > 1.15 && d > 1.15) {
         pergola(cx, z0 + d * .22, Math.min(w * .5, 1.1), Math.min(d * .22, .5), rgb(PROP.rose2));
       }
-      environmentMesh(SofiaEnvironment.vegetation('tree',b.variant,!!detail,renderSeason),x0+.22,z1-.22,.48);
+      environmentMesh(SofiaEnvironment.vegetation('tree',b.variant,!!detail,renderSeason),x0+.22,z1-(small?GardenWalk.treeBack:.22),.48);
       if (w > 1.5) environmentMesh(SofiaEnvironment.vegetation('chestnut',(b.variant||0)+1,!!detail,renderSeason),x1-.22,z1-.22,.45);
-      if(kind==='garden'&&w>.7){parkAsset('bench',b.variant,cx,z1-.16,.9);parkAsset('bin',(b.variant||0)+2,x1-.13,z1-.13);}
+      if(kind==='garden'&&w>.7){parkAsset('bench',b.variant,cx,z1-(small?GardenWalk.benchBack:.16),.9);parkAsset('bin',(b.variant||0)+2,x1-.13,z1-.13);}
       return;
     }
     if (kind === 'vineyard') {

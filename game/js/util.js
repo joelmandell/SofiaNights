@@ -7,6 +7,11 @@ const GRID = 96;
 
 // Geographic distance is independent of the deliberately stylised actor art.
 // Centralise existing dimensions without migrating saves or changing road masks.
+// Shared visual/collision layout for the open paths of small ornamental plots.
+const GardenWalk = Object.freeze({
+  halfWidth:.13,bedOffset:.18,bedHalfDepth:.045,treeBack:.14,benchBack:.12,
+  matches:b=>!!b&&b.w===1&&b.h===1&&b.state!=='build'&&['garden','flowerbed','rosealley'].includes(b.type)
+});
 const WorldScale = Object.freeze({
   metresPerTile:25, eyeHeight:.148, strideMetres:.75, walkingRadius:.075,
   // Manual virtual movement should respond promptly on touch screens; this is
