@@ -867,10 +867,21 @@ const Drivers = (() => {
   function crossoverRoom(c,remain,body,byEdge){
     // An eastbound feeder already owns the box. Stage new opposing
     // crossover arrivals outside its swept receiving lane, not at every red.
-    if(c.e.sourceWayId==='288281160'&&c.e.direction==='reverse'&&c.next?.sourceWayId==='672924362'){
+    if(c.e.sourceWayId==='288281160'&&c.e.direction==='reverse'&&c.next){
       const owner=activeJunction(junctionId(c.e.b))?.actor;
       if(owner&&(owner.e?.sourceWayId==='672925846'&&owner.next===c.e.twin||
-         owner.e===c.e.twin&&owner.prev?.sourceWayId==='672925846'))return Math.max(0,remain-body-.50);
+         owner.e===c.e.twin&&owner.prev?.sourceWayId==='672925846')){
+        // Retain the original crossover staging. Other opposing
+        // turns need it only when their actual nominal waiting body
+        // intersects this owner's remaining receiving sweep.
+        if(c.next.sourceWayId==='672924362')return Math.max(0,remain-body-.50);
+        const waiting=place({...c,s:c.e.len-entryStopLine(c.e,c.next,body)});
+        const span=owner.e===c.e.twin?Math.min(owner.e.len-owner.s,1.15):
+          owner.e.len-owner.s+Math.min(owner.next.len,1.15);
+        const n=Math.max(1,Math.ceil(span/.01));
+        for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(owner.kind,carStepPose(owner,span*i/n),c.kind,waiting,.025))
+          return Math.max(0,remain-body-.50);
+      }
     }
     // The skew side street ends over the southbound running lane.
     // Yield upstream while traffic on the main road crosses its nose.
@@ -3070,7 +3081,9 @@ const Drivers = (() => {
        actor.next.direction==='forward'&&!actor.parking){
       const span=remain+Math.min(actor.next.len,1.15),n=Math.max(1,Math.ceil(span/.01));
       for(const q of nearbyVehicles(node.x,node.y,2,false)){
-        if(q.actor===actor||q.actor.e!==actor.next.twin||q.actor.next?.sourceWayId!=='672924362')continue;
+        // The waiting body's present pose can obstruct the feeder
+        // regardless of the turn selected for its later departure.
+        if(q.actor===actor||q.actor.e!==actor.next.twin)continue;
         const p=place(q.actor);
         for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/n),q.kind,p,.025))return false;
       }
