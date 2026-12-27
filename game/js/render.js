@@ -1640,6 +1640,7 @@ class Renderer {
     const edge=x-r<0||y-r<0||x+r>=GRID||y+r>=GRID;
     if(edge&&(!exterior||!exterior.clearDisc(x,y,r)))return false;
     const g=this.g;
+    let checkedPlaza=null;
     for(let iy=Math.floor(y-r);iy<=Math.floor(y+r);iy++)for(let ix=Math.floor(x-r);ix<=Math.floor(x+r);ix++){
       if(ix<0||iy<0||ix>=GRID||iy>=GRID)continue;
       const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(iy-y,0,y-iy-1);
@@ -1652,7 +1653,27 @@ class Renderer {
         // Permit only a whole body inside that strip, never blocked terrain,
         // construction sites, flower beds or unrelated occupied plots.
         const b=firstPerson&&!g.blocked[g.idx(ix,iy)]&&g.buildingAt(ix,iy);
-        if(!GardenWalk.matches(b)||Math.abs(y-(b.y+.5))+r>GardenWalk.halfWidth+1e-9)return false;
+        if(PlazaWalk.matches(b)){
+          // Check actual furniture rather than treating open pavement as a wall.
+          if(checkedPlaza!==b){
+            checkedPlaza=b;
+            const cache=this._plazaWalkBounds??(this._plazaWalkBounds=new WeakMap());
+            let layout=cache.get(b);
+            if(!layout||layout.x!==b.x||layout.y!==b.y||layout.variant!==b.variant){
+              const boxes=[];
+              for(const p of PlazaWalk.layout(b)){
+                const q=SofiaEnvironment.furnitureBounds(p.kind,p.n);
+                if(!q)return false;
+                boxes.push([p.x+q.minX*p.scale,p.z+q.minZ*p.scale,p.x+q.maxX*p.scale,p.z+q.maxZ*p.scale]);
+              }
+              layout={x:b.x,y:b.y,variant:b.variant,boxes};cache.set(b,layout);
+            }
+            for(const q of layout.boxes){
+              const dx=Math.max(q[0]-x,0,x-q[2]),dy=Math.max(q[1]-y,0,y-q[3]);
+              if(dx*dx+dy*dy<r*r-1e-9||r===0&&dx===0&&dy===0)return false;
+            }
+          }
+        }else if(!GardenWalk.matches(b)||Math.abs(y-(b.y+.5))+r>GardenWalk.halfWidth+1e-9)return false;
       }
     }
     return true;

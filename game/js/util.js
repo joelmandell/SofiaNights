@@ -12,6 +12,22 @@ const GardenWalk = Object.freeze({
   halfWidth:.13,bedOffset:.18,bedHalfDepth:.045,treeBack:.14,benchBack:.12,
   matches:b=>!!b&&b.w===1&&b.h===1&&b.state!=='build'&&['garden','flowerbed','rosealley'].includes(b.type)
 });
+// The pavement of a plaza is traversable; its furniture layout is shared
+// by rendering and first-person collision. Keep other plot types conservative.
+const PlazaWalk = Object.freeze({
+  matches:b=>!!b&&b.type==='square'&&b.w===2&&b.h===2&&b.state!=='build',
+  layout(b){
+    const w=b.w-.14,d=b.h-.14,cx=b.x+b.w/2,cz=b.y+b.h/2,n=b.variant||0;
+    const items=[{kind:'fountain',n,x:cx,z:cz,scale:1.4}];
+    for(const side of [-1,1]){
+      items.push({kind:'bench',n:n+side,x:cx+side*w*.29,z:cz+d*.28,scale:1},
+        {kind:'lamp',n:n+side,x:cx+side*w*.36,z:cz-d*.30,scale:1},
+        {kind:'planter',n:n+side,x:cx+side*w*.36,z:cz+d*.30,scale:1},
+        {kind:'bollard',n:n+side,x:cx+side*w*.12,z:b.y+b.h-.17,scale:1});
+    }
+    return items;
+  }
+});
 const WorldScale = Object.freeze({
   metresPerTile:25, eyeHeight:.148, strideMetres:.75, walkingRadius:.075,
   // Manual virtual movement should respond promptly on touch screens; this is
