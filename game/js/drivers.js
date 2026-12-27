@@ -1787,7 +1787,8 @@ const Drivers = (() => {
     // outside the turning path from the south. Claim the merge upstream.
     // The Vladayska median also leaves a turning car on the
     // tracks. Reserve the exit and check tram arrivals before entry.
-    const acrossTracks=vladayskaTurn(e,link)||e.sourceWayId==='951274609'&&link.sourceWayId==='673196825';
+    const botevTurn=e.sourceWayId==='904431776'&&link.sourceWayId==='460832882';
+    const acrossTracks=botevTurn||vladayskaTurn(e,link)||e.sourceWayId==='951274609'&&link.sourceWayId==='673196825';
     // The Skobelev outside lane crosses the trolleybus chord.
     // Trucks cannot wait on this short link without blocking both
     // approaches. Claim the exit before leaving the long straight.
@@ -1928,7 +1929,7 @@ const Drivers = (() => {
     // The outer trailer swings beyond the asphalt edge of the crossing
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
-    const setback=ivanAsen?body+.08-link.len:skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?mergeGap:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=ivanAsen?body+.08-link.len:skobelev?body+.08:botevTurn?body+.64:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?mergeGap:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body,remain):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
     // A queued car can start just inside the wider rail setback but
