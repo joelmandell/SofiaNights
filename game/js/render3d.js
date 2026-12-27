@@ -2032,7 +2032,9 @@ const Sofia3D = (() => {
   function emitModel(b, model) {
     const d = BUILDINGS[b.type] || {};
     const w = (d.size && d.size[0]) || b.w || 1, dep = (d.size && d.size[1]) || b.h || 1;
-    const s = Math.min((w - .12) / model.size[0], (dep - .12) / model.size[2]);
+    const angle=b.type==='theatre'||b.type==='ndk'?buildingFacing(b):0;
+    const co=Math.cos(angle),si=Math.sin(angle),swap=Math.abs(si)>.5;
+    const s = Math.min((w - .12) / model.size[swap?2:0], (dep - .12) / model.size[swap?0:2]);
     const cx = b.x + b.w / 2, cz = b.y + b.h / 2;
     const P = model.pos.data, N = model.nrm && model.nrm.data, C = model.col && model.col.data;
     const E = model.em && model.em.data, I = model.idx && model.idx.data;
@@ -2046,8 +2048,9 @@ const Sofia3D = (() => {
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
       let nx = N ? N[i * 3] * nrmScale : 0, ny = N ? N[i * 3 + 1] * nrmScale : 1, nz = N ? N[i * 3 + 2] * nrmScale : 0;
       const l = Math.hypot(nx, ny, nz) || 1;
-      v[o] = cx + (x - model.centre[0]) * s; v[o + 1] = y * s; v[o + 2] = cz + (z - model.centre[1]) * s;
-      v[o + 3] = nx / l; v[o + 4] = ny / l; v[o + 5] = nz / l;
+      const dx=(x-model.centre[0])*s,dz=(z-model.centre[1])*s;
+      v[o] = cx + dx*co+dz*si; v[o + 1] = y * s; v[o + 2] = cz-dx*si+dz*co;
+      v[o + 3] = (nx*co+nz*si)/l; v[o + 4] = ny/l; v[o + 5] = (-nx*si+nz*co)/l;
       v[o + 6] = C ? C[i * 3] * colScale : .9;
       v[o + 7] = C ? C[i * 3 + 1] * colScale : .88;
       v[o + 8] = C ? C[i * 3 + 2] * colScale : .82;
@@ -2445,6 +2448,9 @@ const Sofia3D = (() => {
   }
   const clampShop=(v,a,b)=>Math.max(a,Math.min(b,v));
   function buildingFacing(b){
+    // Both landmark meshes have their authored main entrance on local +Z.
+    // Use the same street-facing direction as Renderer.entranceOf.
+    if(b.type==='theatre'||b.type==='ndk')return shopFacing(b);
     if(SofiaHomes.has(b.type))return SofiaHomes.orientation(b.w,b.h,shopFacing(b));
     return SofiaAssets.shop((BUILDINGS[b.type]||{}).art||b.type,b.variant)?shopFacing(b):0;
   }
