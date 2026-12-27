@@ -22,6 +22,11 @@ const fixture={schema:1,source:'https://gtfs.sofiatraffic.bg/api/v1/static',sour
   const tomorrow=now+86400000;
   assert.equal(index.routeFor({...row,observedAt:tomorrow-1000},tomorrow),null,'No active service on next day');
   assert.equal(index.routeFor({...row,observedAt:tomorrow-1000,startDate:'20261227'},tomorrow),0,'Declared rollover from yesterday');
+  const newYear=Date.parse('2026-12-31T22:15:00Z'); // 1 January 00:15 in Sofia
+  const yearIndex=await make({...fixture,end:'2027-01-02',services:[[[4,4]]]});
+  assert.equal(yearIndex.routeFor({...row,observedAt:newYear-1000},newYear),null,'No inferred prior-year service date');
+  assert.equal(yearIndex.routeFor({...row,observedAt:newYear-1000,startDate:'20261231'},newYear),0,'Explicit previous-year service rollover');
+  assert.equal(yearIndex.routeFor({...row,observedAt:newYear-1000,startDate:'20270101'},newYear),null,'Inactive New Year service');
   await assert.rejects(make({...fixture,trips:[...fixture.trips,fixture.trips[0]]}),/Ambiguous/);
   await assert.rejects(make({...fixture,services:[[[0,2],[2,3]]]}),/Invalid trip service range/);
   await assert.rejects(make(fixture,[...routes].reverse()),/geometry/);

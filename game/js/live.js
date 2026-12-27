@@ -112,11 +112,61 @@ const SofiaLive = {
     return this.setFleetPolicy(policy);
   },
   officialOnly(){return this.fleetPolicy==='official';},
+  tripDirectionIndex:null,tripDirectionRoutes:null,tripDirectionShapes:new Map(),
+  setTripDirectionIndex(index,routes){
+    this.tripDirectionIndex=index;this.tripDirectionRoutes=routes;this.tripDirectionShapes.clear();
+    this.displayCache=null;this.frameRows=null;
+  },
+  officialStaticHeading(row,now){
+    const index=this.tripDirectionIndex;
+    if(!index?.valid(now)||typeof SofiaTripDirections==='undefined')return null;
+    const shape=index.routeFor(row,now);
+    if(shape==null)return null;
+    const route=this.tripDirectionRoutes?.[shape];
+    if(!Array.isArray(route))return null;
+    let path=this.tripDirectionShapes.get(shape);
+    if(!path){
+      const pts=[];
+      for(let i=2;i+1<route.length;i+=2)pts.push([48+route[i]/25,48+route[i+1]/25]);
+      path={pts};
+      if(this.tripDirectionShapes.size>=256)this.tripDirectionShapes.delete(this.tripDirectionShapes.keys().next().value);
+      this.tripDirectionShapes.set(shape,path);
+    }
+    return SofiaTripDirections.tangent(path,row);
+  },
+  officialDirection(row,old,now){
+    if(Number.isFinite(row.bearing))return {bearing:row.bearing,bearingSource:'reported'};
+    const prior=old?.rawFix;
+    if(prior&&prior.kind===row.kind&&prior.num===row.num&&prior.routeId===row.routeId&&
+        this.compatibleJourney(prior,row)){
+      const interval=row.observedAt-prior.observedAt,move=Math.hypot(row.x-prior.x,row.y-prior.y);
+      // A repeated raw fix may retry occupancy, but never upgrade a
+      // static tangent to actual measured navigation evidence.
+      if(interval===0&&move===0&&prior.tripId===row.tripId&&Number.isFinite(old.row.bearing)&&
+          ['reported','matched-observations','same-stopped-journey'].includes(old.row.bearingSource))
+        return {bearing:old.row.bearing,bearingSource:old.row.bearingSource};
+      if(interval>0&&interval<=this.MAX_AGE){
+        if(move>=.025){
+          const match=this.match(prior,row,null,prior);
+          if(match&&match.distance>=.025){
+            const a=this.point(match.path,match.a,match.dir),b=this.point(match.path,match.b,match.dir);
+            if(Math.hypot(a.x-prior.x,a.y-prior.y)<=.42&&Math.hypot(b.x-row.x,b.y-row.y)<=.42)
+              return {bearing:this.motionHeading(match,match.b),bearingSource:'matched-observations'};
+          }
+        }else if(prior.tripId&&prior.tripId===row.tripId&&Number.isFinite(old.row.etaBearing)&&
+            old.row.bearingSource!=='static-trip-direction')
+          return {bearing:old.row.etaBearing,bearingSource:'same-stopped-journey'};
+      }
+    }
+    const bearing=this.officialStaticHeading(row,now);
+    return Number.isFinite(bearing)?{bearing,bearingSource:'static-trip-direction'}:null;
+  },
   insideBoard(row){return row.x>=0&&row.y>=0&&row.x<GRID&&row.y<GRID;},
   setFleetPolicy(policy){
     if(!['official','offline','hybrid'].includes(policy))return false;
     if(this.fleetPolicy===policy)return true;
     this.fleetPolicy=policy;
+    if(policy==='official')this.clearObservations(); // never inherit a simulated display direction
     this.frameRows=null;this.displayCache=null;this.revision++;
     if(policy==='offline')this.stop();
     else if(!this.timer)this.start();
@@ -775,12 +825,26 @@ const SofiaLive = {
     for(const observation of snapshot.rows){
       const validUntil=Math.min(observation.observedAt,publication)+this.MAX_AGE;
       if(now>validUntil)continue;
-      let row=this.roadLevel({...observation,validUntil});
-      let old=this.tracks.get(row.id),stagedReentry=false;
-      if(old&&row.observedAt<=old.row.observedAt){
-        if(coverage.has(old.row.kind)&&now<=this.validUntil(old))next.set(row.id,old);
+      const rawFix={...observation,validUntil},official=this.officialOnly();
+      // The exact raw ledger was published above. Strict exterior reports
+      // are owned by OuterTransit, not central presentation tracks.
+      if(official&&!this.insideBoard(rawFix))continue;
+      let old=this.tracks.get(rawFix.id),stagedReentry=false;
+      const reconsider=official&&old&&rawFix.observedAt===old.row.observedAt&&
+        (old.pending||old.row.bearingSource==='static-trip-direction');
+      if(old&&rawFix.observedAt<=old.row.observedAt&&!reconsider){
+        if(coverage.has(old.row.kind)&&now<=this.validUntil(old))next.set(rawFix.id,old);
         continue;
       }
+      const direction=official?this.officialDirection(rawFix,old,now):null;
+      if(official&&!direction){
+        // Keep the reported position available in the map and retain only
+        // the actual fix for a later direction match, not a guessed 3D pose.
+        next.set(rawFix.id,{row:rawFix,rawFix,pending:true});
+        this.framePrevious.delete(rawFix.id);this.frameCurrent.delete(rawFix.id);
+        continue;
+      }
+      let row=this.roadLevel(direction?{...rawFix,...direction}:rawFix);
       // Reappearance after expiry is a new presentation, even under a
       // recycled vehicle key. No interpolation or sweep across the gap.
       if(old&&(now>this.validUntil(old)||row.observedAt-old.row.observedAt>this.MAX_AGE)){
@@ -813,7 +877,7 @@ const SofiaLive = {
           row.observedAt-prior.observedAt<=this.MAX_AGE&&
           this.match(prior.etaBearing===null?{...prior,bearing:null}:prior,row);
         if(!coherent){
-          next.set(row.id,{row,pending:true,reacquiring:true});
+          next.set(row.id,{row,rawFix,pending:true,reacquiring:true});
           continue;
         }
         // The feed often omits headings. Use the matched direction at
@@ -845,10 +909,10 @@ const SofiaLive = {
       // route's simulated fleet visible while occupancy is unresolved.
       const admitAt=old?.reacquiring||stagedReentry?now+this.HANDOFF_MS:old?.admitAt;
       if(old&&old.pending){
-        if(!this.canPresent(row,null)){next.set(row.id,{...old,row});continue;}
+        if(!this.canPresent(row,null)){next.set(row.id,{...old,row,rawFix});continue;}
         old=null;
       }else if(!old&&!this.canPresent(row,null)){
-        next.set(row.id,{row,from:null,start:now,duration:1,motion:null,hold:false,holdSince:null,pending:true});
+        next.set(row.id,{row,rawFix,from:null,start:now,duration:1,motion:null,hold:false,holdSince:null,pending:true});
         continue;
       }
       const prev=old?this.sample(old,now):null;
@@ -873,8 +937,8 @@ const SofiaLive = {
       const sameJourney=sameRoute&&!old.hold&&
         old.row.tripId===row.tripId&&row.observedAt-old.row.observedAt<=this.MAX_AGE;
       const moved=sameJourney&&Math.hypot(row.x-old.row.x,row.y-old.row.y)>.025;
-      const etaBearing=Number.isFinite(row.bearing)?row.bearing:
-        moved?bearing:sameJourney?old.row.etaBearing:null;
+      const etaBearing=official?(row.bearingSource==='static-trip-direction'?null:row.bearing):
+        Number.isFinite(row.bearing)?row.bearing:moved?bearing:sameJourney?old.row.etaBearing:null;
       // A slowdown applies immediately. Require a second moving fix to
       // confirm recovery from a stop or a higher speed on the same trip.
       // Compare raw observations so an old delay cannot latch indefinitely.
@@ -931,7 +995,7 @@ const SofiaLive = {
         {...v,stopSequence:anchor.stopSequence,at:anchor.at}:v;
       const arrivalBearing=motion&&motion.distance>=.025&&Number.isFinite(etaBearing)?
         row.bearing??this.motionHeading(motion,motion.b):etaBearing;
-      next.set(v.id,{row:v,trustedFix,arrivalBearing,admitAt,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState,
+      next.set(v.id,{row:v,rawFix,trustedFix,arrivalBearing,admitAt,from,start:now,duration,motion,correction,stationary,hold,holdSince,matchState,
         routeRevision:this.routeRevision,uncertainty:hold?1:motion?.uncertainty??null});
       staged.push(display);
     }
@@ -1069,6 +1133,8 @@ const SofiaLive = {
       for(const t of this.tracks.values()){
         const row=this.displayRow(t),key=this.serviceKey(row.kind,row.num);let h=this.handoffs.get(key);const isStale=!this.fresh(now);
         if(t.pending||now<t.admitAt)continue;
+        if(this.officialOnly()&&row.bearingSource==='static-trip-direction'&&
+            this.tripDirectionIndex?.routeFor(t.rawFix??row,now)==null)continue;
         if(isStale&&(!h||now>this.validUntil(t)+this.HANDOFF_MS||h.phase!=='toSim'||this.HANDOFF_MS<=0||now-h.start>=this.HANDOFF_MS))continue;
         if(!isStale&&(now>this.validUntil(t)||
             (t.hold&&now-t.holdSince>=this.MAX_AGE))){expired.add(key);continue;}

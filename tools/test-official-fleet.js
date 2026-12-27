@@ -110,6 +110,33 @@ SofiaLive.apply({rows:[crossing],coverage:new Set(['tram']),publicationKind:'pos
 check(!SofiaLive.list('tram',now+2000).some(t=>t.id===crossing.id),'same reported identity still visible inside central seam');
 check(SofiaLive.exteriorReports(now+2000).some(t=>t.id===crossing.id),'seam report not exposed to exterior owner');
 check(SofiaLive.exteriorReports(now+SofiaLive.MAX_AGE+2001).length===0,'stale exterior report');
+
+SofiaLive.stop();SofiaLive.setClearance(null);
+SofiaLive.HANDOFF_MS=0;
+const rawCentral={...rows[3],id:'central:headingless',tripId:'central-shape',x:40,y:40,bearing:null,observedAt:now+3000};
+const publish=(report,clock)=>SofiaLive.apply({rows:[report],coverage:new Set(['tram']),publicationKind:'positions',feedAt:clock},clock);
+const realRoutePaths=SofiaLive.routePaths;
+SofiaLive.routePaths=(report,...args)=>report.id===rawCentral.id?[{pts:[[39,40],[44,40]],cum:[0,5],len:5,index:0}]:realRoutePaths.call(SofiaLive,report,...args);
+publish(rawCentral,now+3000);
+check(SofiaLive.reportedMapRows(now+3000).some(r=>r.id===rawCentral.id&&r.bearing===null),'central raw headingless point disappeared');
+check(!SofiaLive.list('tram',now+3000).some(r=>r.id===rawCentral.id),'central first headingless report guessed orientation');
+let currentIndex=true;
+const centralIndex={valid:()=>currentIndex,routeFor:(r)=>currentIndex&&r.tripId==='central-shape'?0:null};
+SofiaLive.setTripDirectionIndex(centralIndex,[['0','6',(39-48)*25,(40-48)*25,(44-48)*25,(40-48)*25]]);
+publish(rawCentral,now+3001);
+const oriented=SofiaLive.tracks.get(rawCentral.id)?.row;
+check(oriented?.bearing===90&&oriented.bearingSource==='static-trip-direction'&&oriented.etaBearing===null,'central exact static heading must not become ETA');
+check(oriented.x===40&&oriented.y===40,'central static heading changed raw fix');
+currentIndex=false;
+check(!SofiaLive.list('tram',now+3002).some(r=>r.id===rawCentral.id),'expired static direction remained visible');
+const movedCentral={...rawCentral,x:41,observedAt:now+13000};
+publish(movedCentral,now+13000);
+const measured=SofiaLive.tracks.get(rawCentral.id)?.row;
+check(measured?.bearingSource==='matched-observations'&&Math.abs(measured.etaBearing-90)<.001,'actual central measured pair did not recover ETA evidence');
+check(SofiaLive.reportedMapRows(now+13000).some(r=>r.id===rawCentral.id&&r.x===41&&r.bearing===null),'derived heading altered raw publication');
+publish({...movedCentral,x:-.1,observedAt:now+14000},now+14000);
+check(!SofiaLive.tracks.has(rawCentral.id)&&SofiaLive.exteriorReports(now+14000).some(r=>r.id===rawCentral.id),'central retained exterior-owned track');
+SofiaLive.routePaths=realRoutePaths;
 return {protectedRoad:bus.id,protectedRail:tram.id,exterior:ex.length};
 }
 `);

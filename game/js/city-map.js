@@ -67,7 +67,11 @@ const CityMap=(()=>{
       script.onerror=()=>resolve(null);
       document.head.appendChild(script);
     });
-    tripDirections.then(index=>{if(index)data.tripDirectionIndex=index;});
+    tripDirections.then(index=>{
+      if(!index)return;
+      data.tripDirectionIndex=index;
+      if(typeof SofiaLive!=='undefined')SofiaLive.setTripDirectionIndex(index,data.routes);
+    });
   }
   async function loadWorld(){
     const [data,buildings,table,water,routes]=await Promise.all([load(),loadExteriors(),loadTimetable(),loadWater(),loadTraffic()]);
