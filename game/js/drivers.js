@@ -7628,10 +7628,11 @@ const Drivers = (() => {
     // turning coach sweeps before the signal node. Keep waiting noses
     // beyond the last measured overlap on each approach.
     for(const e of events)if(e.node.x===68.66&&e.node.y===47.38){
-      // Trolleybus 1 passes closer to the outer lane than the other
-      // northbound routes. The diagonal trailer clears at .78 and the
-      // opposite van at .92, including the waiting nose.
-      if(Math.abs(e.dy)>.95)e.setback=Math.max(e.setback||0,path.id==='1:shape:5rnulw'?.94:.55);
+      // On the northbound chord the trailer turning onto the diagonal
+      // sweeps across the queue up to .78 before the node. Line 1 also
+      // needs clearance for the opposing van at .92.
+      if(e.dy<-.95)e.setback=Math.max(e.setback||0,path.id==='1:shape:5rnulw' ? .94 : .80);
+      else if(e.dy>.95)e.setback=Math.max(e.setback||0,.55);
       else if(e.dx<-.6&&e.dy<-.7)e.setback=Math.max(e.setback||0,path.num==='3' ? .52 : .34);
       else if(e.dx>.6&&e.dy>.5)e.setback=Math.max(e.setback||0,.57);
     }

@@ -48,4 +48,72 @@ for(const kind of ['sedan','police','taxi','hatch','van','semi'])for(let j=0;j<e
 }
 assert(profiles>=10&&pairs>250000&&noses>3000);
 console.log('Tsar Osvoboditel two-way clearance',{profiles,poses,pairs,noses});
+// Seed 0, 218.55 s. A trailer owns the junction before the northbound
+// trolleybus reaches its queue. The original stop line trapped both.
+// Sweep every legal lane turning or crossing onto the same diagonal.
+const north=lanes.filter(q=>q.ev.dy<-.95);
+assert.deepEqual(north.map(q=>q.r.num).sort(),['1','2','6','8','9','N2']);
+for(const q of north){
+  const p=q.waiting;
+  assert(VehicleGeometry.roadClear(q.r.kind,p.x,p.y,p.ang),q.r.id+' waiting off road');
+}
+let turns=0;
+for(const a of next.a.incoming){
+  if(a.dy<-.95)continue;
+  for(const kind of ['semi','van','police','taxi','sedan','hatch']){
+    if(!graph.legalTurn(a,next,kind))continue;
+    for(let i=0;i<a.lanes;i++){
+      const prevOff=graph.laneOffset(a,i,kind).off,to=graph.laneOffset(next,i,kind);
+      for(let j=-150;j<=300;j++){
+        const d=j*.005;
+        const p=Drivers.place(d<0?{kind,e:a,next,lane:i,off:prevOff,s:a.len+d}:
+          {kind,e:next,prev:a,prevOff,lane:to.idx,off:to.off,s:d});
+        assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),a.id+' '+kind+' left road at '+d);
+        for(const q of north){
+          assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,q.r.kind,q.waiting,.025),
+            a.id+' '+kind+' lane '+i+' at '+d+' clipped waiting '+q.r.id);
+          turns++;
+        }
+      }
+    }
+  }
+}
+Drivers.__pauseAdmission();
+const templates=Drivers.buses.slice(),exit=next.b.out.find(q=>q.sourceWayId==='1207733482');
+assert(exit);
+let resumes=0,steps=0;
+for(const {r,ev} of north)for(const gap of [1.32,1.56,1.8]){
+  const body=VehicleGeometry.size('semi').l;
+  const c={kind:'semi',id:'car:130',e,next,lane:0,s:e.len-graph.entryStopLine(e,next,body),
+    off:graph.laneOffset(e,0,'semi').off,v:.52076,speed:0,distance:0,seed:0,choice:0,stuck:0,
+    routeEdges:[next,exit],chosen:true,goal:exit.b,junctions:new Set()};
+  const template=templates.find(b=>b.r===r);
+  assert(template);
+  const b={...template,s:ev.s-VehicleGeometry.size(r.kind).l-gap,
+    distance:0,bay:0,dir:1,wait:0,layover:0,retired:false,junctions:new Set()};
+  Drivers.fleet.splice(0,Infinity,c);
+  Drivers.buses.splice(0,Infinity,b);
+  Drivers.__indexVehicles();
+  const scene={g:{vt:216.25},nearPeds:()=>[],networkTrams:[]};
+  let held=false,admitted=false,released=false;
+  for(let i=0;i<320;i++){
+    Drivers.update(.05,scene);steps++;
+    assert(!c.retiring&&!b.retired&&Drivers.fleet.includes(c)&&Drivers.buses.includes(b));
+    const p=Drivers.place(c),q=Drivers.placeBus(b);
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,b.kind,q,.01),r.id+' contact at '+scene.g.vt);
+    held ||= Drivers.__junctionHeld(c,e.b)&&b.waitReason==='junction';
+    if(!admitted&&Drivers.__junctionHeld(b,e.b)){
+      assert(held&&Drivers.phase(ev.sig,ev.dx,ev.dy,scene.g.vt).green,'invalid admission '+r.id);
+      admitted=true;
+    }
+    if(b.s>ev.s+1&&c.distance>2&&!Drivers.__junctionHeld(c,e.b)&&!Drivers.__junctionHeld(b,e.b)){
+      released=true;break;
+    }
+    scene.g.vt+=.05;
+  }
+  assert(held&&admitted&&released,'stalled '+r.id+' at '+gap);
+  Drivers.__releaseJunction(c);Drivers.__releaseJunction(b);resumes++;
+}
+assert(turns>=121770&&resumes===18);
+console.log('Tsar Osvoboditel diagonal queue and release',{turns,resumes,steps});
 `)(require('node:assert/strict'));
