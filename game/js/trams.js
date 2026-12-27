@@ -90,7 +90,9 @@ const Trams = (() => {
     // The reversing cab sweeps the inbound track until both bogies
     // are on the straight. Keep the reservation through the cab change.
     const westEnd=pts.at(-1)[0]===0&&pts.at(-1)[1]===25.75&&pts.at(-2)?.[1]===27.5?
-      {origin:cum.at(-1),sign:1,low:-4.65,high:.1,short:true}:null;
+      {origin:cum.at(-1),sign:1,low:-4.65,high:.1,short:true}:
+      pts[0][0]===0&&pts[0][1]===26&&pts[1]?.[0]===.75&&pts[1]?.[1]===27.75?
+        {origin:0,sign:-1,low:-4.65,high:.1,short:true}:null;
     // The clipped southwestern lead has three nearby tips which share
     // a tapered pair of rails. The measured opposing-body envelope over
     // all seven fitted shape variants ends at 3.24 tiles from the tip.
@@ -852,7 +854,7 @@ const Trams = (() => {
         }else tr.terminalArrival=null;
       }
       const end=corridorRequest(tr,tr.path.westEnd);
-      if(end&&(end.room< -1e-8||tr.dir===1&&!(tr.dwell>0))){
+      if(end&&(end.room< -1e-8||tr.dir===tr.path.westEnd.sign&&!(tr.dwell>0))){
         tr.westEndArrival??=clock;
         end.arrival=tr.westEndArrival;
         westEnds.push(end);
@@ -1081,6 +1083,12 @@ const Trams = (() => {
         }
         // Southbound branches converge before sharing the median.
         const a=tr.path.western,b=q.tr.path.western;
+        // Both clipped western variants share the Macedonia approach
+        // curve. Their tangents can be almost perpendicular while the
+        // trailing cab closes on the leading body's swept rear. Use
+        // measured distance from the common median, only across variants.
+        if(a&&b&&path.westEnd&&otherPath.westEnd&&a.sign!==b.sign)
+          travel=curveRoom(tr,q,travel,a,b,7,13.25,tr.dir*a.sign<0?1.85:1.70);
         if(a&&b&&a.low!==b.low&&!a.exclusive&&!b.exclusive&&tr.dir===a.sign&&q.tr.dir===b.sign){
           const at=(tr.s-a.origin)*a.sign,other=(q.tr.s-b.origin)*b.sign;
           if(at> -3&&at<.5&&(other>at||other===at&&tr.id>q.tr.id))
