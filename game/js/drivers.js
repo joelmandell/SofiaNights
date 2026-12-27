@@ -3152,6 +3152,23 @@ const Drivers = (() => {
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
+    // The four-to-three Levski drop can put a trailer beside a coach
+    // queued for the next light. Its rear still swings across the coach
+    // lane while clearing this first box. Wait before owning the box
+    // only when the actual remaining swept body meets that stationary
+    // coach. Existing owners retain their ordinary clearance protection.
+    if(actor.kind==='semi'&&actor.e?.sourceWayId==='280990331'&&actor.next?.sourceWayId==='43699756'&&
+       actor.e.b===node&&!actor.parking){
+      const span=remain+body+Math.max(node.throughMargin||0,.22);
+      const count=Math.ceil(span/.01);
+      for(const q of nearbyVehicles(node.x,node.y,1.8,false)){
+        const bus=q.actor;
+        if(bus===actor||!bus.r?.pts||bus.retired||bus.dir!==1||bus.waitReason!=='queue'||
+           !(bus.blockedSeconds>0)||!bus.braking||!followsSameDirection(q.p,actor.e.dx,actor.e.dy))continue;
+        if(!(count>0&&count<=256&&span<=remain+actor.next.len))return false;
+        for(let i=0;i<=count;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/count),bus.kind,q.p,.025))return false;
+      }
+    }
     // At Pirotska the opposite crossover waiting nose may already
     // occupy the feeder turn. Do not acquire the box until its actual
     // remaining sweep is clear; an existing owner still finishes first.
@@ -8469,6 +8486,32 @@ const Drivers = (() => {
   // At shared boundary terminals the opposing lanes taper to the same
   // point. Keep arrivals outside the taper while a departing coach is
   // still queued there, including its layover before changing direction.
+  // A coach arriving after the Levski trailer has legally acquired
+  // the lane-drop box must not enter the still-occupied rear sweep.
+  // Wait outside the measured region, never trap a coach already in it.
+  function levskiClaimCoachRoom(b,current,distance){
+    if(!(distance>0)||b.dir!==1||current.underground||Math.hypot(current.x-50.16,current.y-70.78)>1.8)return distance;
+    const id=junctionId({x:50.16,y:70.78}),held=junctionOwners.get(id),car=held?.actor;
+    if(car?.kind!=='semi'||car.parking||!car.junctions?.has(id)||!car.e||
+       !(car.e.sourceWayId==='280990331'&&car.next?.sourceWayId==='43699756'||
+         car.e.sourceWayId==='43699756'&&car.prev?.sourceWayId==='280990331')||
+       !followsSameDirection(current,car.e.dx,car.e.dy))return distance;
+    const remaining=held.clearAt-car.distance,n=Math.ceil(remaining/.01);
+    if(!(remaining>0&&n<=256&&remaining<=car.e.len-car.s+(car.next?.len||0)))return distance;
+    const poses=[];
+    for(let i=0;i<=n;i++)poses.push(carStepPose(car,remaining*i/n));
+    const hits=p=>poses.some(q=>vehicleFootprintsOverlap(car.kind,q,b.kind,p,.025));
+    if(hits(current))return distance;
+    const steps=Math.ceil(distance/.005);
+    for(let i=1;i<=steps;i++){
+      const d=distance*i/steps;
+      if(hits(placeBus({...b,s:Math.min(b.r.len,b.s+d)}))){
+        b.queueBlockerId=car.id;
+        return distance*(i-1)/steps;
+      }
+    }
+    return distance;
+  }
   function terminalQueueRoom(b,distance){
     const path=b.r,remain=path.len-b.s;
     if(!path.networkReturn||!path.returnPath?.sharedEntry||remain>1.55+distance||remain<1.55-1e-6)return distance;
@@ -10184,6 +10227,8 @@ const Drivers = (() => {
       if(distance<desiredDistance)b.waitReason='crossing';
       const queueRoom=busQueueRoom(b,current,ux,uy,terminalQueueRoom(b,distance),null,true);
       if(queueRoom<distance){distance=queueRoom;b.waitReason='queue';}
+      const laneDropRoom=levskiClaimCoachRoom(b,current,distance);
+      if(laneDropRoom<distance){distance=laneDropRoom;b.waitReason='queue';}
       if(queued&&distance>=berthRoom){
         distance=berthRoom;b.waitReason='queue';b.queueBlockerId=b.berthOwnerId;
       }
