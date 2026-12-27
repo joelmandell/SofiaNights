@@ -144,8 +144,10 @@ const streets=ui.match(/function trafficStreetSummary\(rows\)\s*\{[\s\S]*?\n\}/)
 for(const lang of ['en','bg']){
  const ctx=vm.createContext({navigator:{language:lang}});
  vm.runInContext(i18n+`\nLANG='${lang}';globalThis.t=T;`,ctx);
+ let official=false;
  const panel=vm.runInNewContext(`(function(){${open}})`,{
-  T:ctx.t,SofiaLive:{status:()=>({source:'sim',attrib:'fixture'})},
+  T:ctx.t,SofiaLive:{officialOnly:()=>official,status:()=>({source:'sim',attrib:'fixture',
+    ...(official?{official:{admitted:0,unadmitted:0,draining:0}}:{})})},
   Trams:{routes:[],list:()=>[]},Drivers:{visibleBuses:[],trafficSnapshot:()=>({})},
   Sofia3D:{walkPose:{x:1,y:2}},trafficSummary:()=>'',trafficStreetSummary:vm.runInNewContext('('+streets+')',{T:ctx.t}),
   document:{querySelector:()=>null}
@@ -154,6 +156,11 @@ for(const lang of ['en','bg']){
  panel.call({modal:m=>{html=m.body;}});
  assert(html.includes(ctx.t('transit_empty_note'))&&!html.includes('transit-platform')&&
    !html.includes(ctx.t('trams_sim_note')),'empty fleet advertised service');
+ assert(html.includes('class="transit-policy" aria-pressed="false"')&&html.includes(ctx.t('transit_choose_official')),'offline policy control');
+ official=true;
+ panel.call({modal:m=>{html=m.body;}});
+ assert(html.includes('class="transit-policy" aria-pressed="true"')&&html.includes(ctx.t('transit_choose_offline'))&&
+   html.includes(ctx.t('transit_official_unavailable'))&&!html.includes(ctx.t('trams_sim_note')),'official unavailable advertised simulated service');
 }
 new Function('check',prefix+code+`
 for(const [n,stuck,waitReason='queue'] of [['A',3],['B',9],['A',4],['C',2],['D',1],['D',11,'signal'],['',15]]){
