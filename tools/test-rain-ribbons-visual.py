@@ -76,8 +76,39 @@ async def main():
                         wind=await page.evaluate('''async()=>{const g=__sn.game,advance=g.advanceEnvironment;g.advanceEnvironment=()=>{};g.environment.windMps=0;window.__rainWind=null;await new Promise(r=>setTimeout(r,120));const calm=window.__rainWind;g.environment.windMps=18;window.__rainWind=null;await new Promise(r=>setTimeout(r,120));const strong=window.__rainWind;g.advanceEnvironment=advance;return {calm,strong};}''')
                         assert wind['calm'] and wind['strong'] and abs(wind['strong']['dx'])>abs(wind['calm']['dx'])*5,wind
                         report['windEffect']=wind
+
+                        # Walking can open facing an empty street. Face a solid starter
+                        # home with enough distance for the near quad to clear its facade.
+                        target=await page.evaluate('''()=>{
+                          const eye=SofiaWalk.pose;
+                          const targets=__sn.game.buildings
+                            .filter(b=>b.type==='townhouse'||b.type==='oldhouse')
+                            .map(b=>{
+                              const x=b.x+b.w/2,z=b.y+b.h/2,dx=x-eye.x,dz=z-eye.y;
+                              return {type:b.type,x,z,distance:Math.hypot(dx,dz),heading:Math.atan2(dx,-dz)};
+                            }).filter(t=>t.distance>1.8).sort((a,b)=>a.distance-b.distance);
+                          if(!targets.length)throw Error('no solid depth-control building');
+                          const t=targets[0];
+                          SofiaWalk.look((t.heading-eye.heading)/(.004*eye.sensitivity),0);
+                          return t;
+                        }''')
+                        await page.wait_for_function('t=>Math.cos(SofiaWalk.pose.heading-t.heading)>.99999',arg=target,timeout=10000)
                         await page.screenshot(path=str(OUT/'instanced-first-person-storm.png'))
-                        fixture=await page.evaluate('''()=>{const b=__sn.game.buildings.find(b=>{const p=Sofia3D.project(b.x+b.w/2,.12,b.y+b.h/2);return p&&p.x>5&&p.x<425&&p.y>5&&p.y<895;});if(!b)throw Error('no visible depth-control building');const target=[b.x+b.w/2,.12,b.y+b.h/2],eye=[SofiaWalk.pose.x,SofiaWalk.pose.height,SofiaWalk.pose.y],d=eye.map((v,i)=>v-target[i]),m=Math.hypot(...d),unit=d.map(v=>v/m),front=target.map((v,i)=>v+unit[i]*Math.min(2,m*.5));const cam=Sofia3D.cam,vx=cam.tx-eye[0],vz=cam.tz-eye[2],vl=Math.hypot(vx,vz)||1,rx=-vz/vl,rz=vx/vl;const quad=p=>{const y=p[1]+.12,lo=p[1]-.14,h=.008,lx=p[0]-rx*h,lz=p[2]-rz*h,rrx=p[0]+rx*h,rrz=p[2]+rz*h;return [lx,y,lz,rrx,y,rrz,rrx,lo,rrz,lx,y,lz,rrx,lo,rrz,lx,lo,lz];};return {target:quad(target),front:quad(front)};}''')
+                        fixture=await page.evaluate('''t=>{
+                          const projected=Sofia3D.project(t.x,.12,t.z);
+                          if(!(projected&&projected.x>5&&projected.x<425&&projected.y>5&&projected.y<895))
+                            throw Error('no visible depth-control building');
+                          const target=[t.x,.12,t.z],eye=[SofiaWalk.pose.x,SofiaWalk.pose.height,SofiaWalk.pose.y];
+                          const d=eye.map((v,i)=>v-target[i]),m=Math.hypot(...d),unit=d.map(v=>v/m);
+                          const front=target.map((v,i)=>v+unit[i]*Math.min(2,m*.5));
+                          const cam=Sofia3D.cam,vx=cam.tx-eye[0],vz=cam.tz-eye[2],vl=Math.hypot(vx,vz)||1,rx=-vz/vl,rz=vx/vl;
+                          const quad=p=>{
+                            const y=p[1]+.12,lo=p[1]-.14,h=.008,lx=p[0]-rx*h,lz=p[2]-rz*h,rrx=p[0]+rx*h,rrz=p[2]+rz*h;
+                            return [lx,y,lz,rrx,y,rrz,rrx,lo,rrz,lx,y,lz,rrx,lo,rrz,lx,lo,lz];
+                          };
+                          return {target:quad(target),front:quad(front),projected};
+                        }''',target)
+                        report['depthTarget']={**target,'projected':fixture['projected']}
                         async def depth_probe(which):
                             await page.evaluate("q=>{window.__rainDepthQuad=q;window.__rainDepthDiff=null;window.__rainDepthProbeOnce=true}",fixture[which])
                             await page.wait_for_function('window.__rainDepthDiff!==null',timeout=10000)
