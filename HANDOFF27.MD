@@ -149,6 +149,10 @@ A sustained overlap contributes many samples. Seed 42’s longest observed physi
 | `117e527` | `drivers.js`, `busJunctionEvents`, coach following and approach reservations. Extended the tail clearance near (24.46,91.02), revised line 7/604 sweep protection, converging queue checks and Levski bend. | Agent reproduced 16 contacts in 24 isolated pairs before the change, zero after. `test-bus-return-sweep.js`, `test-bus-turn-clearance.js`, `test-levski-line7-turn.js` passed in isolation. Recheck the three seed 42 bus pairs in traffic. |
 | `390bfdb` and `edc1355` | `main.js` schedules bundled traffic after the first paint. `outer-transit.js` shares `prepare`/`attach` with `render3d.js`. `outer-streets.js` caches road tangents for up to 4,096 local cells. `outer-traffic.js` optimizes segment hints, scratch samples, signal cursor and nearby buckets. | The browser loaded 4,125 cars. The last car optimization was added after the visual pass. One 270-step Node differential against the prior car implementation matched all 4,125 IDs, poses, speeds, distances, braking and waits. Local warm means were 7.01 ms before, 4.45 ms after. No phone timing claim. See follow-up below. |
 
+### Latest isolated Nansen queue correction (27 December 2026)
+
+- L281: the Bulgaria/Nansen short-link staging gate now covers compact cars as well as trailers. [Paired replay and focused regression evidence](docs/qa/phase3-main/nansen-bulgaria-queue.md) shows a genuine 118.60-second hold in a 120-second baseline scenario reduced to 8.35 seconds, 72 passing focused combinations and zero physical overlaps in two paired 360-second calendar runs. Other worst road/rail holds remain open. No checklist row is closed.
+
 ### Phase 3 work since the single-branch merge
 
 - **Scope** — The owner resumed the 41 open traffic items on `main` at `000e756`. Phase 3 remains in development. [Interim Android source](https://github.com/joelmandell/SofiaNights/commit/d8e3082) uses 3.29.0 (87). Its [workflow failed](https://github.com/joelmandell/SofiaNights/actions/runs/52016996383) on the crossing regression before the repair.

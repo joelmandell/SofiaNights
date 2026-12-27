@@ -1885,7 +1885,9 @@ const Drivers = (() => {
     // of trolleybus 7. Hold behind the curve until the signal clears.
     const pragaApproach=e.sourceWayId==='672354312'&&link.sourceWayId===e.sourceWayId&&
       e.sourceSegment===0&&link.sourceSegment===1;
-    const longApproach=body>=.30&&e.sourceWayId==='19790670'&&link.sourceWayId==='882277033';
+    // The short Bulgaria/Nansen link leaves even a compact queued car in
+    // the southbound turning sweep. Admit all bodies via the downstream gate.
+    const longApproach=e.sourceWayId==='19790670'&&link.sourceWayId==='882277033';
     const ivanAsen=link.sourceWayId==='1224369993'&&body+.08>link.len;
     const stub=(ivanAsen||gurko||dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
