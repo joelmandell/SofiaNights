@@ -1703,6 +1703,9 @@ const Drivers = (() => {
     const skobelev=e.sourceWayId==='405939394'&&link.sourceWayId==='956532189'&&c.lane===2;
     const shortFork=skobelev||acrossVeslets||vesletsFreight(e,link,c.kind)||
       e.sourceWayId==='542482296'&&link.sourceWayId==='951266244'||
+      // The turn from Shishman sweeps .37 tiles into the westbound
+      // lane. Reserve from the preceding link before the .36 stub.
+      e.sourceWayId==='1314374153'&&link.sourceWayId==='1224868380'||
       e.sourceWayId==='953080942'&&link.sourceWayId==='260618020'||
       e.sourceWayId==='667945906'&&link.sourceWayId==='1104923027';
     const feeder=(shortFork||dunavEntry(e,link)||dondukovMerge||((e.sourceWayId==='503016700'&&link.sourceWayId==='1340857572')||
