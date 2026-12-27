@@ -3792,6 +3792,10 @@ const Drivers = (() => {
         // the south side of the tracks and straighten by the exit.
         const semi=kind==='semi';
         curve=fitShortTurn(a,b,ao,bo,kind,semi ? .7 : .45,semi ? .1 : .25,.54);
+      }else if(a.sourceWayId==='283133452'&&b.sourceWayId==='220886123'&&kind==='semi'&&bo<.15){
+        // Finish the inner trailer turn before the oncoming red queue.
+        // Its cab used to swing back across the centre line on exit.
+        curve=fitShortTurn(a,b,ao,bo,kind,.45,.45,.44);
       }else if(coachRight&&kind!=='semi'){
         curve=fitShortTurn(a,b,ao,bo,kind,.45,.45,.44);
       }else if(a.sourceWayId==='442347179'&&b.sourceWayId==='442347179'&&a.sourceSegment===0&&kind==='semi'&&ao>.25){

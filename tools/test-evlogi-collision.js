@@ -71,6 +71,23 @@ assert(checked11);
   return Drivers.place(d<0?{e:arm,next:exit,kind,lane,off,s:arm.len+d}:
    {e:exit,prev:arm,prevOff:off,lane,off:exitOff,s:d,kind});
  });
+ // In seed 1 the trailer held the box against sedan 6 and line 94
+ // for over three minutes. Keep both halves of the steering path
+ // clear of every permitted receiving-lane queue, including returns.
+ const oncoming=exit.twin;
+ let queues=0;
+ for(const next of oncoming.b.out)for(const kind of ['hatch','sedan','police','taxi','van','semi']){
+   if(!graph.legalTurn(oncoming,next,kind))continue;
+   for(let lane=0;lane<oncoming.lanes;lane++){
+     const off=graph.laneOffset(oncoming,lane,kind).off;
+     const s=oncoming.len-graph.entryStopLine(oncoming,next,VehicleGeometry.size(kind).l);
+     const waiting=Drivers.place({kind,e:oncoming,next,lane,off,s});
+     for(const p of trailer)assert(!VehicleGeometry.vehicleFootprintsOverlap('semi',p,kind,waiting,.02),
+       'trailer inside '+kind+' queue on '+next.id+' lane '+lane);
+     queues++;
+   }
+ }
+ assert(queues>=30);
  const seen=new Set();
  for(const r of routes){
   const ev=diagonalLight(r);
