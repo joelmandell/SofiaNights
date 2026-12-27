@@ -6,7 +6,12 @@ const fs=require('node:fs');
 const calendar=['transit-calendar-data','transit-calendar'].map(n=>
  fs.readFileSync(__dirname+'/../game/js/'+n+'.js','utf8')).join('\n');
 const marker='seed=(i||0)*65537+serial*8191';
-new Function('assert',prefix+calendar+'\n'+code.replace(marker,marker+'+1')+`
+// Akatsia now has a legal exit, so seed 1's first candidate for
+// car 73 is usable. Replay the historical second candidate explicitly.
+// All validity checks on this candidate and subsequent movement remain.
+const original=code.replace(marker,marker+'+1').replace(
+ 'if(q.round||!allowed(q,kind)', 'if(i===73&&k===0)continue; if(q.round||!allowed(q,kind)');
+new Function('assert',prefix+calendar+'\n'+original+`
 const g=new Game(),R=Object.create(Renderer.prototype);
 Object.assign(R,{g,peds:[],cars:[],networkTrams:[],tram:{},_pg:null,nearPeds:()=>[]});
 Trams.fit(0,GRID);TransitCalendar.sync(g);
@@ -16,6 +21,9 @@ for(let step=1;step<=360;step++){
  if(step===1){
   c=Drivers.fleet.find(c=>c.id==='car:73');
   b=Drivers.buses.find(b=>b.id==='sim:trolleybus:6:shape:qhsoos:0:0');
+  const first=Drivers.__roundTest().edges.find(q=>q.sourceWayId==='673657554'&&q.direction==='forward');
+  assert(Drivers.__roundTest().canLeave(first,'hatch'));
+  assert.equal(c.kind,'hatch');assert(Math.abs(c.s-.022991113393164835)<1e-8);
   assert.equal(c.e.sourceWayId,'956532189');assert.equal(c.lane,2);
   assert.equal(c.next.sourceWayId,'672412395');assert(b);
  }
