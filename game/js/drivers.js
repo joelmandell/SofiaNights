@@ -954,6 +954,20 @@ const Drivers = (() => {
       a.b.incoming?.length===3&&a.b.out?.length===3&&b?.twin&&!b.one&&
       (b.lanes===1||b.lanes===2)&&b.len>=1&&a.dx*b.dy-a.dy*b.dx>.9;
   }
+  // A one-way feeder can have no usable continuation except a right
+  // turn onto a two-way spur. Returning traffic then has to reverse
+  // into that same lane. Count only exits with a legal continuation.
+  function returnMerge(e,next){
+    return e?.one&&e.lanes===2&&!e.round&&e.b.junction&&!e.b.signal&&
+      next?.twin&&!next.one&&next.lanes===1&&next.len>=1&&
+      e.dx*next.dy-e.dy*next.dx>.9&&e.b.out.every(q=>q===next||!canLeave(q,'sedan'));
+  }
+  function returnMergeGap(e,next){
+    // The inside feeder lane sweeps .44 tiles beyond the returning
+    // vehicle's nose. Short feeders reserve from their previous link.
+    if(next&&next===e.twin&&e.b.incoming.some(a=>returnMerge(a,next)))return .46;
+    return e.len>=.70&&returnMerge(e,next) ? .30 : 0;
+  }
   function facesInsideTurn(e){
     return !e.one&&(e.lanes===1||e.lanes===2)&&e.twin&&e.b.incoming?.length===3&&
       e.b.incoming.some(a=>insideTurn(a,e.twin));
@@ -1150,6 +1164,8 @@ const Drivers = (() => {
     if(e.sourceWayId==='672353545'&&e.direction==='forward')return body+.55;
     // The inside lane of the crossing boulevard sweeps across all three waiting lanes.
     if(e.sourceWayId==='672338624')return body+.17;
+    const mergeGap=returnMergeGap(e,next);
+    if(mergeGap)return body+mergeGap;
     // Leave room for a car turning onto the return lane from the
     // other approach while waiting to reverse at a one-way merge.
     if(next&&next===e.twin&&e.b.incoming.length>1&&e.b.out.every(q=>q===next||sealedTreeIngress(q)))
@@ -1701,7 +1717,10 @@ const Drivers = (() => {
     // Trucks cannot wait on this short link without blocking both
     // approaches. Claim the exit before leaving the long straight.
     const skobelev=e.sourceWayId==='405939394'&&link.sourceWayId==='956532189'&&c.lane===2;
-    const shortFork=skobelev||acrossVeslets||vesletsFreight(e,link,c.kind)||
+    // A compact feeder bends into the return sweep before its final
+    // segment. Keep the queue upstream until the whole exit is free.
+    const shortReturn=link.len<.70&&link.one&&link.b.out.some(out=>returnMerge(link,out));
+    const shortFork=shortReturn||skobelev||acrossVeslets||vesletsFreight(e,link,c.kind)||
       e.sourceWayId==='542482296'&&link.sourceWayId==='951266244'||
       // The turn from Shishman sweeps .37 tiles into the westbound
       // lane. Reserve from the preceding link before the .36 stub.
@@ -1820,7 +1839,7 @@ const Drivers = (() => {
     // The outer trailer swings beyond the asphalt edge of the crossing
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
-    const setback=skobelev?body+.08:acrossVeslets?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=skobelev?body+.08:acrossVeslets?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body,remain):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
     // A queued car can start just inside the wider rail setback but
@@ -6095,6 +6114,10 @@ const Drivers = (() => {
         // It must still reserve the junction before entering the median.
         if(e.sourceWayId==='630209977'&&c.next?.sourceWayId==='904431778'&&
            remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b)))stopLine=body+.045;
+        // A car already inside the new clearance must still reserve
+        // the shared lane before entering. Never move it backwards.
+        if(remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b))&&returnMergeGap(e,c.next))
+          stopLine=remain;
         // A vehicle already inside the widened Patriarch approach
         // still needs to claim the trolleybus crossing before turning.
         if(e.sourceWayId==='672412404'&&c.next?.sourceWayId==='459903185'&&
@@ -6419,8 +6442,15 @@ const Drivers = (() => {
             }
           }
         }
+        // A short curved link can put the tail of a stopped car
+        // beside its follower two segments back. Check the same
+        // swept rear as on the immediate turn for this single exit.
+        const bend=c.next?.one&&c.next.lanes===2&&c.next.len<.40&&!c.next.b.junction&&!c.next.b.signal&&
+          c.next.b.out.length===1&&c.next.b.out[0];
         if(advance>0&&c.next&&(rearBlocksTurn(c,pose,advance,byEdge.get(e))||
-            remain<1.1&&rearBlocksTurn(c,pose,advance,byEdge.get(c.next)||[]))){
+            remain<1.1&&rearBlocksTurn(c,pose,advance,byEdge.get(c.next)||[])||
+            bend?.one&&bend.lanes===2&&remain+c.next.len<1.1&&c.next.dx*bend.dx+c.next.dy*bend.dy<.98&&
+              rearBlocksTurn(c,pose,advance,byEdge.get(bend)||[]))){
           advance=0;c.waitReason='queue';c.braking=true;
         }
         // The rear cab swings back towards the queue on these bends.
