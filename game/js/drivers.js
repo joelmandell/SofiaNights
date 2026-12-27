@@ -433,6 +433,7 @@ const Drivers = (() => {
     }
     buildSignals();
     refreshJunctions();
+    markParallelMerges();
     markSharedRailCorridors();
     refreshRailApproaches();
     // At the Levski bend the opposed coach terminal leaves room
@@ -442,6 +443,53 @@ const Drivers = (() => {
       e.lanes=1;
     }
     for(const e of edges)if(!e.round&&boardEdge(e.a)&&!boardEdge(e.b))entryEdges.push(e);
+  }
+
+  // Some one-way carriageways overlap well before their mapped
+  // junction. At Nansen the two through lanes become one about 1.5
+  // tiles upstream. Yield while still on the parallel approaches,
+  // then use the ordinary junction checks at the end of the taper.
+  function markParallelMerges(){
+    const margin=VehicleGeometry.size('semi').l+GAP;
+    for(const node of nodes.values()){
+      if(node.signal||node.incoming.length!==2||node.out.length!==1)continue;
+      const [a,b]=node.incoming,exit=node.out[0];
+      if(!exit.one||!exit.name||!a.one||!b.one||a.name!==exit.name||b.name!==exit.name||
+         a.round||b.round||exit.round||a.dx*b.dx+a.dy*b.dy<.95)continue;
+      // A trailer may already be turning at the start of the taper.
+      // Measure from the shared node so both sides stop before it.
+      const reach=Math.max(a.len,b.len)+margin;
+      const chain=arm=>{
+        let tail=arm,offset=arm.len-reach;
+        const path=[{e:tail,offset}];
+        while(offset<margin){
+          if(tail.a.junction||tail.a.incoming.length!==1)return null;
+          const e=tail.a.incoming[0];
+          if(!e.one||e.round||e.name!==exit.name||e.dx*tail.dx+e.dy*tail.dy<.95)return null;
+          offset+=e.len;
+          path.push({e,offset});
+          tail=e;
+        }
+        return path;
+      };
+      const left=chain(a),right=chain(b);
+      if(!left||!right)continue;
+      for(const path of [left,right])for(const {e,offset} of path)
+        e.parallelMerge={offset,other:path===left?right:left};
+    }
+  }
+  function parallelMergeRoom(c,body,byEdge,step){
+    const merge=c.e.parallelMerge;
+    const gap=merge.offset-c.s-body;
+    if(gap< -1e-6)return Infinity;
+    for(const {e,offset} of merge.other)for(const peer of byEdge.get(e)||[]){
+      if(peer.e!==e)continue;
+      const left=offset-peer.s-VehicleGeometry.size(peer.kind).l;
+      // The leading bumper owns the taper until it reaches the
+      // shared exit. Break simultaneous arrivals by stable identity.
+      if(left< -1e-6||gap<=c.v*step&&left<=peer.v*step&&peer.id<c.id)return Math.max(0,gap);
+    }
+    return Infinity;
   }
 
   // Fit the foot of the signal to an actual pavement. A constant
@@ -6020,6 +6068,7 @@ const Drivers = (() => {
           pragaExit(c.next)&&(stopLine+PRAGA_CLEAR)/c.v+.35>
             (.5-signalProgress(e.b.signal,e.dx,e.dy,t))*SIGNAL_CYCLE);
         let room=Math.min(crossoverRoom(c,remain,body,byEdge),coachTurnRoom(c,remain,body,t,step));
+        if(e.parallelMerge)room=Math.min(room,parallelMergeRoom(c,body,byEdge,step));
         let follow=Infinity;
         c.waitReason=null;
         for(const q of byEdge.get(e)||[]){
