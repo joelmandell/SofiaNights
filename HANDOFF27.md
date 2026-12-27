@@ -281,6 +281,19 @@ GitHub [#11](https://github.com/joelmandell/SofiaNights/issues/11) read back wit
 - **CI repair.** `85d12e0` incorporates `d9046f3` from the other machine. The two Botev proposals used 0.70 and 0.72 tile beyond the vehicle nose. With 0.002-tile steps and 0.025 padding the van in lane 0 still caught a semi at 0.70. Kept 0.72 and tightened `tools/test-junction-strips.js` in `dc14958`. The full local test passed with the stronger checks.
 - **Open reproductions.** On `45244bc`, inspect seed 0 car 33 / TM32 from 103 s, seed 42 cars 93 / 66 near (5,35) and cars 18 / 58 at (50.81,79.26). Seed 1 has a line 9 / semi queue in the Skobelev tunnel and 204 / TM23 at UASG. For L461 investigate the Akatsia stub in `tools/test-shared-node-crossings.js`. Keep L466 open until all integrated checks pass. L356 still needs independently observed arrivals. L467/L468 await evidence and a tested signed release.
 
+### Phase 3 checkpoint through `aef5db3` · 27 December
+
+The count stays at **35 of 41**. [Calendar evidence for 5cedb50](docs/qa/phase3-main/calendar-5cedb50.json) shows why the junction item stays open. Seeds 0, 1 and 42 ran for 360 s each. The 21,600 ticks had no contact, off-road or movement flags. TM32 still waited 149.50, 335.90 and 231.75 seconds respectively. There were 0, 8 and 4 buses with holds over a minute. Compare new runs against all three seeds. Inspect rear clearance on Botev before releasing a blocked tram.
+
+| Change | Scope and next verification |
+|---|---|
+| `09e1a68`, `d097658`, `5cedb50` | Multilane merge order, TM32 restart sweep and Vladayska median. Check for long waits even with clean contact counters. |
+| `12ed316`, `c0b2c41`, `7425a91`, `23ea9e4`, `5a89287` | UASG queue, Skobelev taper, Levski coach priority, downstream two-way clearance and Veslets bend. Exercise the full tram junction contract after the individual fixtures. |
+| `aef5db3` | Restored OSM node 3423797817 on Akatsia in the generator and generated roads. Recheck seed order when updating road data. |
+| `daa0347`, `55f542d`, `cd99601` | Verify real signal heads, sign body query, live occupancy buckets and a retained driver at Lavele. Re-run the movement suite after the junction fixes. |
+
+For the immediate reproduction use `node tools/test-tram-junction.js`. Check the two Maria Luiza freight lanes against the opposing cab, then both downstream N2 boxes. Preserve the ability to share the same-direction track. The next steps in `game/js/drivers.js` are safe reciprocal clearance and bounded, route-preserving replanning. Independent arrival evidence, both suite gates and the two release gates remain pending.
+
 ### Exact remaining fault locations (historical baseline)
 
 Source paths in the following tables are relative to `game/js/` unless prefixed with `tools/`. Numeric road references mean `sourceWayId` strings. Match direction, segment, lane and turn intent. Avoid applying a local setback to every segment of a way. Suggested dimensions below are leads from diagnostics and must be validated against all affected bodies and queues.
