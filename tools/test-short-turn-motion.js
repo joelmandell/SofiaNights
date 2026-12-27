@@ -210,6 +210,38 @@ for(const kind of ['hatch','sedan','police','taxi','van'])for(let lane=0;lane<e.
   checks++;
  }
 }
+// The approach from the east also feeds the short TM24 boundary
+// link. Both lanes must leave the entire incoming turn open, even
+// when the van already owns the first of the two junctions.
+{
+ const [arm,out]=pair(1198097538,1198097536);
+ const following=out.b.out.find(q=>q.sourceWayId==='658247783');
+ const kinds=['hatch','sedan','police','taxi','van','semi'];
+ const waiting=[];
+ for(const kind of kinds)for(let lane=0;lane<arm.lanes;lane++){
+   const off=g.laneOffset(arm,lane,kind).off;
+   const s=arm.len-g.entryStopLine(arm,out,VehicleGeometry.size(kind).l);
+   waiting.push({kind,p:Drivers.place({kind,e:arm,next:out,lane,off,s})});
+ }
+ for(const kind of kinds){
+   if(!g.allowed(a,kind)||!g.legalTurn(a,b,kind))continue;
+   // The next node also offers a return directly beside the
+   // opposite queue. Check the actual opposing-lane gap on that arm.
+   const ret=arm.twin,straight=ret.b.out.find(q=>q.sourceWayId==='1198097539');
+   for(const [prev,e,next,pad=.04] of [[null,a,b],[a,b,out],[b,out,following],[out,following,null],
+     [a,b,ret],[b,ret,straight,.006]]){
+     const c={kind,prev,e,next,lane:0,off:g.laneOffset(e,0,kind).off,prevOff:prev?g.laneOffset(prev,0,kind).off:0};
+     for(let i=0;i<=256;i++){
+       c.s=e.len*i/256;
+       const p=Drivers.place(c);
+       for(const q of waiting){
+         assert(!Drivers.__vehicleFootprintsOverlap(kind,p,q.kind,q.p,pad),'blocked TM24 boundary approach '+kind+' vs '+q.kind);
+         checks++;
+       }
+     }
+   }
+ }
+}
 // A .030 tile and .036 tile link in succession. A full substep
 // used to overshoot the next blend, then yaw 1.27 radians at once.
 const [approach,link]=pair(672174345,1198097537);

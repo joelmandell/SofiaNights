@@ -959,6 +959,10 @@ const Drivers = (() => {
     // Keep the approach queue clear of the right turn onto the
     // short link at Vazrazhdane, including the van's front overhang.
     if(e.sourceWayId==='1390469245')return Math.min(e.len-.035,body+.30);
+    // Westbound traffic shares the TM24 exit with an incoming van
+    // turning across two very short links. Its outside corner reaches
+    // both waiting lanes before the mapped junction.
+    if(e.sourceWayId==='1198097538'&&e.direction==='forward')return body+.41;
     // At UASG, both cabs on the terminal bend sweep all three lanes.
     // Keep the nose behind the full swept envelope while queued.
     if(e.sourceWayId==='276767618'&&e.direction==='forward'&&e.b.x===58.52&&e.b.y===78.25)return body+.45;
@@ -2115,7 +2119,7 @@ const Drivers = (() => {
         if(approachEdge){
           movement.railTurn=true;
           movement.railSweep={x:link.a.x,y:link.a.y,ang:Math.atan2(approachEdge.dy,approachEdge.dx),
-            halfLength:body+.55,halfWidth:dim.w+.28,pad:.085};
+            halfLength:body+Math.max(.55,entryStopLine(approachEdge,link,body)),halfWidth:dim.w+.28,pad:.085};
         }
       }
       if(stefanoSignal(a.b))movement.railTurn=true;
