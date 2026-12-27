@@ -1332,6 +1332,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='682251439')return body+.30;
     // Leave room to keep going north if the tram blocks the left turn.
     if(vladayskaTurn(e,next))return body+.32;
+    // At Vladayska a turning car sweeps the southbound Botev
+    // queue after its centre passes the merge onto the outer lane.
+    if(e.sourceWayId==='936872673')return body+.20;
     // The inside turn onto Nansen sweeps the following lane.
     if(e.sourceWayId==='672412400')return body+.32;
     // The diagonal through services sweep farther than the returning 94.
@@ -1733,7 +1736,9 @@ const Drivers = (() => {
     // upstream until the turning vehicle has released the whole stub.
     // The westbound 0.18-tile connector cannot hold even a hatchback
     // outside the turning path from the south. Claim the merge upstream.
-    const acrossVeslets=e.sourceWayId==='951274609'&&link.sourceWayId==='673196825';
+    // The Vladayska median also leaves a turning car on the
+    // tracks. Reserve the exit and check tram arrivals before entry.
+    const acrossTracks=vladayskaTurn(e,link)||e.sourceWayId==='951274609'&&link.sourceWayId==='673196825';
     // The Skobelev outside lane crosses the trolleybus chord.
     // Trucks cannot wait on this short link without blocking both
     // approaches. Claim the exit before leaving the long straight.
@@ -1741,7 +1746,7 @@ const Drivers = (() => {
     // A compact feeder bends into the return sweep before its final
     // segment. Keep the queue upstream until the whole exit is free.
     const shortReturn=link.len<.70&&link.one&&link.b.out.some(out=>returnMerge(link,out));
-    const shortFork=shortReturn||skobelev||acrossVeslets||vesletsFreight(e,link,c.kind)||
+    const shortFork=shortReturn||skobelev||acrossTracks||vesletsFreight(e,link,c.kind)||
       e.sourceWayId==='542482296'&&link.sourceWayId==='951266244'||
       // The turn from Shishman sweeps .37 tiles into the westbound
       // lane. Reserve from the preceding link before the .36 stub.
@@ -1860,7 +1865,7 @@ const Drivers = (() => {
     // The outer trailer swings beyond the asphalt edge of the crossing
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
-    const setback=skobelev?body+.08:acrossVeslets?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body,remain):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
     // A queued car can start just inside the wider rail setback but
@@ -1882,7 +1887,7 @@ const Drivers = (() => {
         c.waitReason='tram';return Math.max(0,line);
       }
     }
-    if(acrossVeslets&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
+    if(acrossTracks&&R?.networkTrams?.length&&typeof Trams!=='undefined'&&Trams.departureSweep){
       const seconds=(remain+link.len+body+.8)/Math.max(.1,c.v)+1;
       const strip={x:(link.a.x+link.b.x)/2,y:(link.a.y+link.b.y)/2,
         ang:Math.atan2(link.dy,link.dx),halfLength:link.len/2+body,halfWidth:.48,pad:.06};
@@ -2050,7 +2055,7 @@ const Drivers = (() => {
        !claimJunction(c,node,clearance,movement)){
       c.waitReason='junction';return Math.max(0,line);
     }
-    if((terminal||acrossVeslets)&&(!downstreamSpace(e.b,link.dx,link.dy,body+.22,c)||
+    if((terminal||acrossTracks)&&(!downstreamSpace(e.b,link.dx,link.dy,body+.22,c)||
        !downstreamJunctionSpace(c,e.b,link.dx,link.dy,body+.22,R)||
        !reserveVehicleCrossing(c,e.b,remain,body,R))){
       releaseJunction(c,junctionId(node));
@@ -6552,7 +6557,9 @@ const Drivers = (() => {
           // Count the remainder on the receiving edge with its new offset.
           if(advance>0)rollCar(c,pose,place(c));
           if(!byEdge.has(c.e))byEdge.set(c.e,[]);byEdge.get(c.e).push(c);
-        }else if(c.stuck>=2*SIGNAL_CYCLE&&c.waitReason==='junction'&&(trailerMerge(c)||vladayskaTurn(e,c.next))){
+        }else if(c.stuck>=2*SIGNAL_CYCLE&&(
+          c.waitReason==='junction'&&(trailerMerge(c)||vladayskaTurn(e,c.next))||
+          c.waitReason==='tram'&&vladayskaTurn(e,c.next))){
           // Still behind the first line after two missed cycles. Only
           // change intent here. The next update checks the new crossing.
           tryDetour(c,byEdge);
