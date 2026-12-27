@@ -43,31 +43,74 @@ const OuterTransit=(()=>{
       const ang=(bearing-90)*Math.PI/180,dx=Math.cos(ang),dy=Math.sin(ang);
       return {...row,bearing,ang,dx,dy,ux:dx,uy:dy,bearingSource:source};
     }
-    function resolveOfficial(row){
+    const sameOfficialReport=(old,row)=>old&&old.raw.observedAt===row.observedAt&&old.raw.x===row.x&&old.raw.y===row.y&&old.raw.bearing===row.bearing&&old.raw.tripId===row.tripId&&old.raw.routeId===row.routeId;
+    function requiresRouteMatch(old,row){
+      return !sameOfficialReport(old,row)&&old&&row.observedAt>old.raw.observedAt&&
+        typeof SofiaLive!=='undefined'&&row.observedAt-old.raw.observedAt<=SofiaLive.MAX_AGE&&
+        old.raw.kind===row.kind&&old.raw.num===row.num&&old.raw.routeId===row.routeId&&SofiaLive.compatibleJourney(old.raw,row)&&
+        Math.hypot(row.x-old.raw.x,row.y-old.raw.y)>=.025;
+    }
+    function resolveOfficial(row,now){
       const old=officialTracks.get(row.id);
-      if(old&&old.raw.observedAt===row.observedAt&&old.raw.x===row.x&&old.raw.y===row.y&&old.raw.bearing===row.bearing&&old.raw.tripId===row.tripId&&old.raw.routeId===row.routeId)return old.pose;
+      if(sameOfficialReport(old,row))return old;
       let pose=Number.isFinite(row.bearing)?poseFromBearing(row,row.bearing,'reported'):null;
       const live=typeof SofiaLive!=='undefined'?SofiaLive:null;
-      if(!pose&&live&&old&&row.observedAt>old.raw.observedAt&&row.observedAt-old.raw.observedAt<=live.MAX_AGE&&
+      let matched=null;
+      if(live&&old&&row.observedAt>old.raw.observedAt&&row.observedAt-old.raw.observedAt<=live.MAX_AGE&&
           old.raw.kind===row.kind&&old.raw.num===row.num&&old.raw.routeId===row.routeId&&live.compatibleJourney(old.raw,row)){
         const movement=Math.hypot(row.x-old.raw.x,row.y-old.raw.y);
         // A stopped vehicle may retain the previously established direction
         // of this same journey; a new/changed journey needs fresh evidence.
-        if(movement<.025&&old.pose&&old.raw.tripId&&old.raw.tripId===row.tripId)
+        if(!pose&&movement<.025&&old.pose&&old.raw.tripId&&old.raw.tripId===row.tripId)
           pose=poseFromBearing(row,old.pose.bearing,'same-stopped-journey');
         else if(movement>=.025){
           const previous=old.pose?{...old.raw,bearing:old.pose.bearing}:old.raw;
-          const matched=live.match(previous,row,null,old.raw,shapes(row));
-          if(matched&&matched.distance>=.025){
-            const a=live.point(matched.path,matched.a,matched.dir),b=live.point(matched.path,matched.b,matched.dir);
-            // Preserve the measured position, not a lane-centre substitute.
-            if(Math.hypot(a.x-old.raw.x,a.y-old.raw.y)<=.42&&Math.hypot(b.x-row.x,b.y-row.y)<=.42)
-              pose=poseFromBearing(row,live.motionHeading(matched,matched.b),'matched-observations');
+          const candidate=live.match(previous,row,null,old.raw,shapes(row));
+          if(candidate&&candidate.distance>=.025){
+            const a=live.point(candidate.path,candidate.a,candidate.dir),b=live.point(candidate.path,candidate.b,candidate.dir);
+            // Preserve observed position at both endpoints. The route is
+            // evidence for direction and motion, not a lane-centre substitute.
+            if(Math.hypot(a.x-old.raw.x,a.y-old.raw.y)<=.42&&Math.hypot(b.x-row.x,b.y-row.y)<=.42){
+              matched=candidate;
+              if(!pose)pose=poseFromBearing(row,live.motionHeading(candidate,candidate.b),'matched-observations');
+            }
           }
         }
       }
-      officialTracks.set(row.id,{raw:row,pose});
-      return pose;
+      const travelled=old?.rendered?.wheelDistance??old?.pose?.wheelDistance??0;
+      if(pose)pose={...pose,wheelDistance:travelled};
+      const state={raw:row,pose,rendered:null,motion:null,progress:0};
+      if(pose&&matched&&old.rendered&&!old.rendered.transitionBlocked&&
+          Math.hypot(old.rendered.x-old.raw.x,old.rendered.y-old.raw.y)<=.06&&matched.distance<=6){
+        const m=matched,a=live.point(m.path,m.a,m.dir),b=live.point(m.path,m.b,m.dir);
+        // Animate a finite, already observed leg at <=25 m/s over at most
+        // six seconds. Long updates or an unfinished prior leg reacquire
+        // the latest measured pose instead of speeding up or extrapolating.
+        const yaw=(h,k)=>Math.atan2(Math.sin(h-k),Math.cos(h-k));
+        const first=(live.motionHeading(m,m.a)-90)*Math.PI/180,last=(live.motionHeading(m,m.b)-90)*Math.PI/180;
+        const from={x:old.rendered.x-a.x,y:old.rendered.y-a.y,yaw:yaw(old.rendered.ang,first)};
+        const to={x:pose.x-b.x,y:pose.y-b.y,yaw:yaw(pose.ang,last)};
+        const travelBound=m.distance+Math.hypot(to.x-from.x,to.y-from.y);
+        if(travelBound<=6&&Math.abs(from.yaw)<=.65&&Math.abs(to.yaw)<=.65){
+          state.rendered=old.rendered;
+          state.motion={...m,start:now,duration:Math.max(350,travelBound*1000),travelBound,from,to};
+        }
+      }
+      if(pose&&old&&!state.motion&&old.rendered&&Math.hypot(old.rendered.x-pose.x,old.rendered.y-pose.y)>.06)
+        state.pose={...pose,positionDiscontinuity:true};
+      officialTracks.set(row.id,state);
+      return state;
+    }
+    function observedPose(state,f){
+      const m=state.motion,live=SofiaLive;
+      if(f>=1)return {...state.pose,wheelDistance:state.pose.wheelDistance+m.distance};
+      const s=m.a+(m.b-m.a)*f,p=live.point(m.path,s,m.dir);
+      const angle=(live.motionHeading(m,s)-90)*Math.PI/180+m.from.yaw*(1-f)+m.to.yaw*f;
+      const dx=Math.cos(angle),dy=Math.sin(angle);
+      return {...state.pose,x:p.x+m.from.x*(1-f)+m.to.x*f,y:p.y+m.from.y*(1-f)+m.to.y*f,
+        ang:angle,dx,dy,ux:dx,uy:dy,bearing:(angle*180/Math.PI+450)%360,
+        estimatedPosition:true,reportedX:state.raw.x,reportedY:state.raw.y,positionDiscontinuity:false,
+        stopped:false,wheelDistance:state.pose.wheelDistance+m.distance*f};
     }
     // Exterior transit and road traffic use the same local collision index,
     // not a quadratic scan of the entire metropolitan vehicle population.
@@ -206,7 +249,7 @@ const OuterTransit=(()=>{
       current=minute;
     }
     let lastTime=null;
-    function update(minute,seconds,officialRows=null,protectedRideId=null){
+    function update(minute,seconds,officialRows=null,protectedRideId=null,officialNow=Date.now()){
       // Admit departures throughout a long turn, including midnight.
       // An economy turn reanchors the schedule to Game.dayTime.
       const offset=Math.floor(seconds/60);
@@ -292,18 +335,75 @@ const OuterTransit=(()=>{
       const reportedIds=new Set(officialRows.map(a=>a.id));
       for(const id of officialFit.keys())if(!reportedIds.has(id))officialFit.delete(id);
       for(const id of officialTracks.keys())if(!reportedIds.has(id))officialTracks.delete(id);
-      for(const report of officialRows){
-        const a=report?.id?resolveOfficial(report):null;
+      function clearOfficial(a){
         if(!a?.id||a.source!=='live'||OuterStreets.central(a.x,a.y)||
-           ![a.x,a.y,a.ang].every(Number.isFinite)||trips.has(a.id))continue;
-        if(!staticOfficialFit(a))continue;
+           ![a.x,a.y,a.ang].every(Number.isFinite)||trips.has(a.id)||!staticOfficialFit(a))return false;
         if(typeof SofiaWalk!=='undefined'&&SofiaWalk.active&&!SofiaWalk.ride){
           const p=SofiaWalk.pose;
-          if(VehicleGeometry.intersectsDisc(a.kind,p.x,p.y,.075,a.x,a.y,a.ang))continue;
+          if(VehicleGeometry.intersectsDisc(a.kind,p.x,p.y,.075,a.x,a.y,a.ang))return false;
         }
-        if(crossing&&conflict(crossing.movement,a.kind,a.x,a.y))continue;
-        if(officialOccupied(a))continue;
-        publish(a);indexOfficial(a);
+        if(crossing&&conflict(crossing.movement,a.kind,a.x,a.y))return false;
+        return !officialOccupied(a);
+      }
+      function presentState(state){
+        if(!state?.pose)return;
+        let a=state.pose,m=state.motion;
+        if(m){
+          const f=Math.max(state.progress,Math.min(1,(officialNow-m.start)/m.duration));
+          // Every traversed intermediate footprint must be clear. A
+          // paused/hidden frame never causes a long unverified sweep.
+          const steps=Math.max(1,Math.ceil((f-state.progress)*m.travelBound/.035));
+          if(steps>32||officialNow>m.start+m.duration+2000){
+            state.motion=null;a=state.pose={...state.pose,wheelDistance:state.rendered?.wheelDistance??state.pose.wheelDistance,positionDiscontinuity:true};
+          }else{
+            let clear=true,last=state.rendered,progress=state.progress;
+            for(let i=1;i<=steps;i++){
+              const fraction=state.progress+(f-state.progress)*i/steps,q=observedPose(state,fraction);
+              if(!clearOfficial(q)){clear=false;break;}
+              // Probe the oriented body during sharp heading changes as
+              // well as along the route, not only its centreline.
+              if(last){
+                const turn=Math.atan2(Math.sin(q.ang-last.ang),Math.cos(q.ang-last.ang));
+                const count=Math.ceil(Math.abs(turn)/.10);
+                for(let j=1;j<count;j++){
+                  const w=j/count,ang=last.ang+turn*w;
+                  const swept={...q,x:last.x+(q.x-last.x)*w,y:last.y+(q.y-last.y)*w,ang};
+                  if(!clearOfficial(swept)){clear=false;break;}
+                }
+                if(!clear)break;
+              }
+              last=q;progress=fraction;
+            }
+            if(clear){state.progress=f;a=last;if(f>=1){state.motion=null;state.pose=a;}}
+            else{
+              state.progress=progress;
+              // Hold only a still-clear physical pose from this observed
+              // leg, never a new boarding/ETA claim or imaginary destination.
+              if(!last||!clearOfficial(last)){state.rendered=null;return;}
+              a={...last,transitionBlocked:true,estimatedPosition:true,reportedX:state.raw.x,reportedY:state.raw.y};
+            }
+          }
+        }
+        if(!clearOfficial(a))return;
+        state.rendered=a;publish(a);indexOfficial(a);
+      }
+      // A citywide publication may contain hundreds of changed reports.
+      // Bound the expensive route-match admission work per simulation frame.
+      // Existing identities waiting their turn remain explicitly held at
+      // their last clear observed pose without moving or asserting new ETA.
+      let matchesLeft=48;
+      for(const report of officialRows){
+        if(!report?.id)continue;
+        const old=officialTracks.get(report.id);
+        if(requiresRouteMatch(old,report)&&matchesLeft--<=0){
+          const last=old.rendered;
+          if(last&&officialNow<=(old.raw.validUntil??old.raw.observedAt+SofiaLive.MAX_AGE)){
+            const pending={...last,transitionBlocked:true,estimatedPosition:true,reportedX:report.x,reportedY:report.y};
+            if(clearOfficial(pending)){publish(pending);indexOfficial(pending);}
+          }
+          continue;
+        }
+        presentState(resolveOfficial(report,officialNow));
       }
       return fleet;
     }

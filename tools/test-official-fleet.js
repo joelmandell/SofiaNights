@@ -55,8 +55,29 @@ const second=first.map(a=>({...a,x:a.x+1,observedAt:now+10000}));
 const recovered=directionSim.update(0,.2,second);
 check(recovered.length===3&&recovered.every(a=>a.bearingSource==='matched-observations'&&Math.abs(a.ang)<.001),'headingless measured line movement not recovered');
 check(recovered.every(a=>a.x===-17),'matched heading changed reported location');
-const wrong=second.map(a=>({...a,x:a.x+1,num:'unknown',observedAt:now+20000}));
-check(directionSim.update(0,.3,wrong).length===0,'unknown line guessed orientation');
+const third=second.map(a=>({...a,x:a.x+1,observedAt:now+20000}));
+const heldStart=directionSim.update(0,.3,third,null,now+20000);
+check(heldStart.length===3&&heldStart.every(a=>Math.abs(a.x+17)<.001&&a.estimatedPosition),'matched motion jumped before playback');
+const middle=directionSim.update(0,.4,third,null,now+20500);
+check(middle.every(a=>Math.abs(a.x+16.5)<.001&&a.wheelDistance>.49&&a.wheelDistance<.51&&a.reportedX===-16),'measured movement did not follow observed half-leg');
+const end=directionSim.update(0,.5,third,null,now+21000);
+check(end.every(a=>a.x===-16&&Math.abs(a.wheelDistance-1)<.001&&!a.estimatedPosition),'measured leg did not finish at raw endpoint');
+const noFuture=directionSim.update(0,.6,third,null,now+23000);
+check(noFuture.every(a=>a.x===-16&&Math.abs(a.wheelDistance-1)<.001),'motion extrapolated or wheel traveled without an observation');
+const wrong=third.map(a=>({...a,x:a.x+1,num:'unknown',observedAt:now+30000}));
+check(directionSim.update(0,.7,wrong,null,now+30000).length===0,'unknown line guessed orientation');
+// A wall in the interior of a measured leg blocks the complete swept
+// footprint even when both endpoint positions are clear. A timed-out
+// leg reacquires the latest raw fix without assigning imaginary wheel travel.
+const blockedSim=OuterTransit.create({roads:[],routes},{days:[[],[]],trips:[],patterns:[]},
+ {onRoad:()=>true,wallAt:(x,y,r)=>x>-17.62&&x<-17.38});
+const a0={...first[1],bearing:90,ang:0};const a1={...a0,x:a0.x+1,observedAt:now+10000};
+check(blockedSim.update(0,0,[a0],null,now).length===1,'direct exterior report missing');
+blockedSim.update(0,.1,[a1],null,now+10000);
+const blocked=blockedSim.update(0,.2,[a1],null,now+10600)[0];
+check(blocked&&blocked.transitionBlocked&&blocked.x<=-17.62&&blocked.wheelDistance<.4,'swept obstruction was skipped');
+const recoveredAtRaw=blockedSim.update(0,.3,[a1],null,now+13001)[0];
+check(recoveredAtRaw&&recoveredAtRaw.x===-17&&recoveredAtRaw.positionDiscontinuity&&recoveredAtRaw.wheelDistance<.4,'failed leg invented movement instead of explicit reacquisition');
 SofiaLive.apply({rows:first,coverage:new Set(['tram','bus','trolleybus']),publicationKind:'positions',feedAt:now+1},now+1);
 check(SofiaLive.reportedMapRows(now+1).length===3&&SofiaLive.exteriorReports(now+1).length===3,'raw map discarded headingless reports');
 // Reports remain separate from admission; reject overlapping physical

@@ -135,7 +135,7 @@ const CityMap=(()=>{
         if(u<r||u>w-r||v<14||v>h-3||used.some(([i,j,t])=>Math.abs(i-u)<t+r+5&&Math.abs(j-v)<17))continue;
         used.push([u,v,r]);g.strokeText(label,u,v);g.fillText(label,u,v);
       }
-      const raw=SofiaLive.reportedMapRows(),official=SofiaLive.officialOnly();
+      const now=Date.now(),raw=SofiaLive.reportedMapRows(now),official=SofiaLive.officialOnly();
       const modeKind=['','bus','tram','trolleybus','metro',''];
       const modeIndex=+select.value;
       const modeRows=(raw??[]).filter(r=>!modeIndex||modeIndex===5||r.kind===modeKind[modeIndex]);
@@ -151,16 +151,25 @@ const CityMap=(()=>{
         line.value=selected;
       }
       const rows=modeRows.filter(r=>!line.value||key(r)===line.value);
+      const visible=rows.map(row=>({row,u:X((row.x-48)*WorldScale.metresPerTile),v:Y((row.y-48)*WorldScale.metresPerTile)}))
+        .filter(({u,v})=>u>=0&&u<=w&&v>=0&&v<=h);
+      const ages=rows.map(row=>Math.max(0,Math.floor((now-row.observedAt)/1000)));
+      const youngest=ages.length?Math.min(...ages):null,oldest=ages.length?Math.max(...ages):null;
+      const feedAge=raw===null?null:Math.max(0,Math.floor((now-SofiaLive.reportedPublication.at)/1000));
       status.dataset.reportedCount=String(rows.length);
+      status.dataset.visibleCount=String(visible.length);
+      status.dataset.feedAgeSeconds=feedAge===null?'':String(feedAge);
+      status.dataset.newestFixSeconds=youngest===null?'':String(youngest);
+      status.dataset.oldestFixSeconds=oldest===null?'':String(oldest);
       status.dataset.feedState=raw===null?'unavailable':'reported';
       const message=raw===null?T(official?'transit_official_unavailable':'city_live_offline'):
-        modeIndex===4?T('city_live_metro_unavailable'):T('city_live_count',{n:rows.length})+' · '+T('transit_age',{n:Math.max(0,Math.floor((Date.now()-SofiaLive.reportedPublication.at)/1000))});
+        modeIndex===4?T('city_live_metro_unavailable'):T('city_live_count',{n:rows.length})+' · '+
+          T('city_live_visible',{n:visible.length})+' · '+T('city_feed_age',{n:feedAge})+
+          (youngest===null?'':' · '+T('city_fix_age_range',{min:youngest,max:oldest}));
       if(status.textContent!==message)status.textContent=message;
       line.disabled=raw===null;
       g.textAlign='left';g.font='bold 11px sans-serif';g.lineWidth=2;
-      for(const row of rows){
-        const u=X((row.x-48)*WorldScale.metresPerTile),v=Y((row.y-48)*WorldScale.metresPerTile);
-        if(u<0||u>w||v<0||v>h)continue;
+      for(const {row,u,v} of visible){
         g.beginPath();g.arc(u,v,span<5000?4:2.6,0,Math.PI*2);
         g.fillStyle=colors[modeKind.indexOf(row.kind)]||'#fff';g.fill();g.strokeStyle='#142236';g.stroke();
         if(span<5000){g.strokeText(String(row.num),u+6,v+3);g.fillStyle='white';g.fillText(String(row.num),u+6,v+3);}

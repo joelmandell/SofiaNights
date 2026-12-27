@@ -57,6 +57,19 @@ async def run():
             await page.wait_for_function("document.querySelector('.city-live-status')?.dataset.reportedCount==='6'")
             # Static map display is independent of 3D geometry/bearing admission.
             assert await page.evaluate("SofiaLive.reportedMapRows().length===6 && !OuterTransit.fleet.some(a=>a.source==='sim')")
+            # Publication age and position age must remain distinct. The
+            # citywide selected-line count includes an offscreen report.
+            await page.evaluate("""()=>{const prior=SofiaLive.reportedMapRows()[0],stamp=Date.now()+10000;
+              window.__officialRealClock=Date.now;Date.now=()=>stamp;
+              const rows=[{...prior,id:'age-visible',x:88,y:48,observedAt:stamp-5000},
+                          {...prior,id:'age-offscreen',x:1008,y:48,observedAt:stamp-65000}];
+              SofiaLive.apply({rows,coverage:new Set([prior.kind]),publicationKind:'positions',feedAt:stamp-2000},stamp);}""")
+            await page.wait_for_function("document.querySelector('.city-live-status')?.dataset.reportedCount==='2'")
+            assert await status.get_attribute('data-visible-count')=='1'
+            assert await status.get_attribute('data-feed-age-seconds')=='2'
+            assert await status.get_attribute('data-newest-fix-seconds')=='5'
+            assert await status.get_attribute('data-oldest-fix-seconds')=='65'
+            await page.evaluate("Date.now=window.__officialRealClock;delete window.__officialRealClock")
             await page.evaluate("SofiaLive.chooseFleetPolicy('offline')")
             await page.wait_for_function("document.querySelector('.city-live-status')?.dataset.feedState==='unavailable'")
             assert await status.get_attribute('data-reported-count')=='0'
