@@ -302,6 +302,23 @@ For the immediate reproduction use `node tools/test-tram-junction.js`. Check the
 - `ea42cce` forecasts TM51's outbound cab after a dwell at a repeated spur. `799a5fb` shares a protected gap with northbound Botev traffic and `97d3190` keeps the protection through the red line for short vehicles. Run `node tools/test-pirotska-departure.js`, `node tools/test-botev-northbound.js` and `node tools/test-tram-loop-turnout.js`.
 - The isolated `97d3190` generator, bridge, inventory (112 entries), pedestrian target and tool compilation checks passed. The full 398-file JS run and three calendar replays started against an archive of that same commit. Check the summary below for their outcome before updating GitHub. `b99aec1` makes the quality contracts timeout match the existing 75-minute release allowance. All checks and individual budgets remain enabled.
 
+### Phase 3 checkpoint through `4a88e23` · 27 December
+
+**[Progress comment on #11](https://github.com/joelmandell/SofiaNights/issues/11#issuecomment-8109118006)** · 35 of the 41 requested checks complete. Still working on L281, L461 and L466. See the [archived 97d3190 replay](docs/qa/phase3-main/calendar-97d3190.json).
+
+| Seed | Worst car wait | Worst rail wait | Buses held over 60 s |
+|---|---:|---:|---:|
+| 0 | 88.75 s | 92.25 s | 0 |
+| 1 | 209.70 s | 144.80 s | 13 |
+| 42 | 106.65 s | 133.30 s | 5 |
+
+No physical overlaps, off-road flags or motion flags in 21,600 ticks. The long holds are real. Use the same command recorded in the JSON file for all three seeds. In `tools/replay-traffic.js`, a padded near-contact can locate a blocked movement before the bodies overlap.
+
+- `3ee5f07` protects the Botev turning queue from TM25. `859f685` clears the late-arriving Gurko hatch. `91e1950` moves the inner southbound Rakovski lane past the opposing trailer at Moskovska. The isolated 24/103 comparison went from 36 failures in 40 trials to zero. `4a88e23` protects the two Evlogi approaches and the Ivan Asen turn. Both fleet orders passed 176 cases and 26,106 ticks.
+- `node tools/test-tram-junction.js` **passed in full** on the isolated `97d3190` archive. The previously failing paired N2 and freight assertions ran with the Pirotska, Dondukov and Veslets checks. The independent bus 72 work from `1c25a1b` merged in `2c16dd5`. The expanded 54-trial UASG check includes all original clocks, the full conflict boundary and mandatory green-phase yielding.
+- `ce9af5b` replays the historical second candidate for the Skobelev crossing. The original seed now picks the newly connected Akatsia exit. The Skobelev test passed with the same starting position, trolley and 43,470 upstream samples. `3b28aa1` corrects a reciprocal van hold on 15 November. The 60 s recovery assertion passed in isolation, then the rush check saw 2,279 poses at the nominal ticks when two departures overlapped the admission budget. Verify all snapshots, demand and replenishment before closing the movement gate.
+- The complete 398-script run is pinned to `97d3190`. Keep its results separate from follow-up runs. Repeat combined traffic replays on `4a88e23` before judging the new queues. Keep the 75-minute CI budget and all individual assertions.
+
 ### Exact remaining fault locations (historical baseline)
 
 Source paths in the following tables are relative to `game/js/` unless prefixed with `tools/`. Numeric road references mean `sourceWayId` strings. Match direction, segment, lane and turn intent. Avoid applying a local setback to every segment of a way. Suggested dimensions below are leads from diagnostics and must be validated against all affected bodies and queues.

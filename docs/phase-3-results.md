@@ -3078,3 +3078,9 @@ Focused passes on their respective changes include `node tools/test-multilane-me
 Focused coverage includes 3,308 Serdika samples, 22 Pirotska dwell timings, 383 dynamic merge cases, 72 Botev release cases plus 48 delayed arrivals and 83,679 opposing turnout samples. A mixed working-tree tram junction run loaded the new Pirotska test after the previous simulator had already been cached. The standalone command passed with matched code. Repeat the entire run in an isolated checkout.
 
 At `97d3190`, the generator and bridge commands `python3 tools/test-tram-generator.py`, `python3 tools/test-road-generator.py`, `python3 tools/test-live-bridge.py`, `node tools/phase2-inventory.js`, `python3 tools/test-pedestrian-target.py` and the quality workflow Python compilation step passed. JS and visual results are tracked separately.
+
+### Eighteenth checkpoint · isolated regression and replay results
+
+[97d3190](qa/phase3-main/calendar-97d3190.json) passed `node tools/test-tram-junction.js` and the corrected sign, signal, Lavele and live occupancy tests. All three 360 s calendar runs had zero physical contacts and zero off-road and motion flags. Peak car waits were 88.75, 209.70 and 106.65 s. The long waits, Skobelev seed change, rush-hour population sampling and bus 72 timing still required follow-up.
+
+At their individual revisions `node tools/test-skobelev-trolley-merge.js`, `node tools/test-ivan-asen-queue.js`, `node tools/test-road-rail-clearance.js`, `node tools/test-cross-arm-sweep.js`, `node tools/test-botev-southbound.js` and `node tools/test-gurko-curves.js` passed. The two UASG changes were integrated as `2c16dd5` and all 54 combinations passed the focused bus 72 check. See the [handoff](../HANDOFF27.md#traffic) for seeds and reproduction instructions.
