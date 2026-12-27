@@ -3169,6 +3169,25 @@ const Drivers = (() => {
         for(let i=0;i<=count;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/count),bus.kind,q.p,.025))return false;
       }
     }
+    // At Gurko/Levski a coach can already be waiting on the opposite
+    // receiving lane before the turning trailer requests the box. The
+    // trailer sweeps its nose after its centre enters the next edge.
+    // Keep that new claim out until the actual waiting body clears.
+    if(actor.e?.sourceWayId==='608148980'&&actor.e.direction==='forward'&&
+       actor.next?.sourceWayId==='53562670'&&actor.next.direction==='forward'&&
+       actor.e.b===node&&!actor.parking){
+      const span=remain+body+Math.max(node.throughMargin||0,.22),count=Math.ceil(span/.01);
+      for(const q of nearbyVehicles(node.x,node.y,1.8,false)){
+        const bus=q.actor,w=bus.signalQueue;
+        if(!w||bus.retired||bus.dir!==1||bus.r!==w.path||!bus.waitReason||
+           Math.abs(bus.s-w.s)>1e-6)continue;
+        const ev=w.events[w.index];
+        if(!ev?.node||junctionId(ev.node)!==id||!ev.sig||ev.dx*actor.next.dx+ev.dy*actor.next.dy>-.95)continue;
+        if(!(count>0&&count<=256&&span<=remain+actor.next.len))return false;
+        const p=placeBus(bus);
+        for(let i=0;i<=count;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/count),bus.kind,p,.025))return false;
+      }
+    }
     // At Pirotska the opposite crossover waiting nose may already
     // occupy the feeder turn. Do not acquire the box until its actual
     // remaining sweep is clear; an existing owner still finishes first.
@@ -10316,6 +10335,41 @@ const Drivers = (() => {
           (b.r.num==='94'||event.dx>.95&&remain>=body+.30-1e-6&&remain<=body+.30+distance&&
             (activeJunction(junctionId(event.node))?.actor.r||
              b.r.networkReturn&&nearbyVehicles(current.x,current.y,1.4).some(q=>q.actor.r?.num==='94'&&q.p.ux>.65))) ? .30 : 0;
+        // If a Gurko turn already owns this crossing, hold an arriving
+        // southwest coach outside the actual remaining trailer sweep.
+        // The nominal line can trap the trailer after its centre enters
+        // Levski. Retain the ordinary line in every clear case.
+        if(event.node.x===58.87&&event.node.y===60.99&&event.dx<-.6&&event.dy>.7&&
+           b.dir===1&&Math.abs((event.setback||0)-.34)<1e-6&&
+           remain>=body+.54-1e-6&&remain<=body+.54+distance){
+          const claim=activeJunction(junctionId(event.node)),car=claim?.actor;
+          const receiving=car?.e?.sourceWayId==='53562670'&&car.e.direction==='forward'&&
+            car.prev?.sourceWayId==='608148980'&&car.prev.direction==='forward';
+          const approaching=car?.e?.sourceWayId==='608148980'&&car.e.direction==='forward'&&
+            car.next?.sourceWayId==='53562670'&&car.next.direction==='forward';
+          if((receiving||approaching)&&!car.parking){
+            const left=claim.clearAt===null?NaN:claim.clearAt-(car.distance||0),n=Math.ceil(left/.01);
+            const reach=car.e.len-car.s+(approaching?car.next.len:0);
+            if(!(left>0&&n<=256&&left<=reach+1e-8)){
+              distance=0;b.waitReason='junction';stop=null;break;
+            }
+            {
+              const nominal=placeBus({...b,s:event.s-body-.34});
+              const staged=placeBus({...b,s:event.s-body-.54});
+              let conflict=false,clear=true;
+              for(let i=0;i<=n;i++){
+                const p=carStepPose(car,left*i/n);
+                if(vehicleFootprintsOverlap(car.kind,p,b.kind,nominal,.025))conflict=true;
+                if(vehicleFootprintsOverlap(car.kind,p,b.kind,staged,.025))clear=false;
+              }
+              if(conflict){
+                distance=clear?Math.max(0,remain-body-.54):0;
+                b.waitReason='junction';stop=null;
+                break;
+              }
+            }
+          }
+        }
         const measuredNansenGap=nansenCoachStage(b,event,remain,distance,body);
         if(measuredNansenGap===Infinity){b.waitReason='junction';distance=0;break;}
         const rail=!event.sig?Math.max(measuredNansenGap,coachGap||event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0)):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
