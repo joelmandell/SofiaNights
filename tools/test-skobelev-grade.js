@@ -103,3 +103,47 @@ for(let i=0;i<80;i++){
 }
 assert(c.e===next&&b.s>16,'portal traffic must resume');
 `)(assert);
+// The right-hand trolleybus lane crosses the inside car lane near
+// the far bend. A faster vehicle must follow through the whole taper.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),edge=(id,n=0)=>g.edges.find(e=>e.id==='osm:'+id+':segment:'+n+':forward');
+const lead=edge(544840019),tunnel=edge(544840016),exit=edge(946378367),after=edge(946378367,1);
+const [car]=Drivers.fleet,coach=Drivers.buses.find(b=>b.r.id==='9:shape:e9pyb8');
+const carTemplate={...car},coachTemplate={...coach};
+const backing=Drivers.__busRoutes().find(r=>r.id==='9:shape:1ar9uic').returnPath;
+Drivers.fleet.splice(1);Drivers.buses.splice(0,Infinity,coach);
+let runs=0;
+const paths=Drivers.__busRoutes().filter(r=>['1:shape:5rnulw','2:shape:1b6pae2','5:shape:1b4r1dw','7:shape:1xxims1','8:shape:u4q8bw','9:shape:e9pyb8'].includes(r.id));
+for(const r of [backing,...paths])for(const kind of ['semi','van','hatch']){
+  for(const entry of [false,true])for(let lane=0;lane<(entry?1:2);lane++)for(const front of [false,true]){
+    const label=[r.id,kind,lane,entry,front].join(' ');
+    Drivers.__releaseJunction(car);Drivers.__releaseJunction(coach);
+    const e=entry?lead:tunnel;
+    const route=entry?[tunnel,exit,after]:[exit,after];
+    const l=g.laneOffset(e,lane,kind),v=front ? .47 : .7283985427673906;
+    Object.assign(car,carTemplate,{kind,e,next:route[0],prev:null,s:entry ? e.len-.79 : 2.5,lane:l.idx,off:l.off,
+      routeEdges:route,chosen:true,v,speed:v,parking:null,distance:0,stuck:0,junctions:new Set(),retiring:null});
+    const s=StreetGeometry.busTunnels(r)[0].start+(entry ? -.79 : 2.5)+(front ? -1 : 1);
+    const speed=front ? .66 : .55;
+    Object.assign(coach,coachTemplate,{r,s,dir:1,bay:0,v:speed,speed,stop:0,wait:0,
+      junctions:new Set(),retired:false,turning:null,terminalHold:false,layover:0});
+    Drivers.__indexVehicles();
+    let followed=false,clear=false;
+    for(let i=0;i<500;i++){
+      Drivers.update(.05,{g:{vt:261.65+i*.05},nearPeds:()=>[],networkTrams:[]});
+      // The coach straddles the portal before its centre changes level.
+      const p=Drivers.place(car),q=Drivers.placeBus(coach);
+      assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,{...p,underground:false},coach.kind,{...q,underground:false},.012),
+        label+' contact '+i);
+      assert(!car.retiring&&!coach.retired&&Drivers.fleet.includes(car)&&Drivers.buses.includes(coach));
+      followed||=front?coach.queueBlockerId===car.id:car.waitReason==='queue';
+      if(car.e===after&&coach.s>24.8){clear=true;break;}
+    }
+    assert(clear&&followed,label+' stalled '+[car.e.id,car.s,coach.s,car.waitReason,coach.waitReason]);
+    runs++;
+  }
+}
+assert.equal(runs,126);
+console.log('Skobelev tunnel following cases',runs);
+`)(assert);

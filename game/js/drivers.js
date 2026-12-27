@@ -3313,6 +3313,11 @@ const Drivers = (() => {
   // Keep the two queues distinct alongside parallel tracks. Test the
   // widest road vehicle on both lanes before shifting either one.
   const SKOBELEV_THROUGH='58789674';
+  // The six trolleybus alignments fan across both car lanes in the
+  // covered bend. Preserve the running order on the shared ramp.
+  function skobelevTunnel(e){
+    return e.sourceWayId==='544840016'||e.sourceWayId==='946378367'&&e.sourceSegment<=1;
+  }
   const PRAGA_CLEAR=1.10;
   const pragaExit=e=>e?.sourceWayId==='81104257'&&e.one;
   const railLaneCache=new WeakMap();
@@ -6241,6 +6246,18 @@ const Drivers = (() => {
         const pose=place(c);
         // The coach reaches the covered lane before the truck. Keep
         // following its rear across the portal while their levels differ.
+        if(e.sourceWayId==='544840019'&&remain<1.1){
+          // The trolleybus centre enters the tunnel before its tail.
+          // Only look across levels on this continuous ramp.
+          for(const q of nearbyVehicles(pose.x+e.dx*.5,pose.y+e.dy*.5,1,true)){
+            if(q.kind!=='bus'||!followsSameDirection(q.p,e.dx,e.dy)||!(q.p.portalDepth<1.4))continue;
+            const x=q.p.x-pose.x,y=q.p.y-pose.y,along=x*e.dx+y*e.dy;
+            if(along>0&&Math.abs(x*e.dy-y*e.dx)<.45){
+              room=Math.min(room,Math.max(0,along-gapFor(c.kind,'bus')));
+              c.waitReason='queue';
+            }
+          }
+        }
         if(e.sourceWayId===SKOBELEV_THROUGH&&remain<1.3){
           for(const q of nearbyVehicles(pose.x+e.dx*.5,pose.y+e.dy*.5,1,true)){
             if(q.kind!=='bus'||!q.actor.r?.relationPoints||!followsSameDirection(q.p,e.dx,e.dy))continue;
@@ -6305,7 +6322,8 @@ const Drivers = (() => {
               c.waitReason='queue';
             }
           }
-          if(along>0&&along<1.6&&(turnAcross||cross<width+.01)){
+          const coveredMerge=pose.underground&&skobelevTunnel(e)&&cross<.40;
+          if(along>0&&along<1.6&&(turnAcross||coveredMerge||cross<width+.01)){
             // At the eastern junction the left turn is already leaving
             // the incoming lane. Check the actual remaining turn before
             // treating a stopped bus on the straight exit as a leader.
@@ -8166,6 +8184,17 @@ const Drivers = (() => {
         const ahead=boundary-b.s;
         if(ahead<0||ahead>gapFor('bus','bus')+distance)continue;
         for(const q of nearbyVehicles(current.x+ux*.35,current.y+uy*.35,.8,!underground)){
+          // At the Skobelev entrance the car ahead can already
+          // be underground when the trolleybus reaches the grade.
+          if(!underground&&q.actor.e?.sourceWayId==='544840016'&&q.actor.s<1.1&&
+             followsSameDirection(q.p,ux,uy)){
+            const x=q.p.x-current.x,y=q.p.y-current.y,along=x*ux+y*uy;
+            if(along>0&&Math.abs(y*ux-x*uy)<.45){
+              const gap=Math.max(0,along-gapFor(b.kind,q.kind));
+              if(record&&gap<distance)b.queueBlockerId=q.actor.id;
+              distance=Math.min(distance,gap);
+            }
+          }
           if(q.kind!=='bus'||!q.actor.r?.pts||!followsSameDirection(q.p,ux,uy))continue;
           const dx=q.p.x-current.x,dy=q.p.y-current.y;
           if(dx*ux+dy*uy<=0)continue;
@@ -8301,7 +8330,8 @@ const Drivers = (() => {
         along>0&&along<gapFor(b.kind,q.kind)+distance&&
         vehicleFootprintsOverlap(b.kind,placeBus({...b,s:b.s+distance*b.dir}),q.kind,q.p,.012)&&
         !vehicleFootprintsOverlap(b.kind,current,q.kind,q.p,0);
-      if(along>0&&along<1.6&&(cross<width||turning||merging||taper||portal||mergingCoach)){
+      const coveredMerge=current.underground&&arc&&skobelevTunnel(arc)&&cross<.40;
+      if(along>0&&along<1.6&&(cross<width||coveredMerge||turning||merging||taper||portal||mergingCoach)){
         const room=Math.max(0,along-gapFor('bus',q.kind));
         if(room<distance){
           if(entry)b.approachBlockerId=q.actor.id;
