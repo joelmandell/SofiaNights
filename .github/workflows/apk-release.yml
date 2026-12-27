@@ -66,6 +66,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python tools/verify-version.py
           bash tools/run-js-contracts.sh
+          python3 tools/test-trip-direction-index.py
           node tools/phase2-inventory.js
           python3 tools/test-pedestrian-target.py
           python3 -m py_compile tools/actor_export.py tools/build-pedestrians.py tools/normalize-skinned-glb.py tools/peds/human.py tools/cars/vehicle.py

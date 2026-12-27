@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {prefix,code}=require('./traffic-fixture-harness');
 const read=n=>fs.readFileSync(__dirname+'/../game/js/'+n+'.js','utf8');
 const env=prefix.replace("let SofiaLive={covered:()=>false,list:()=>[]};",'');
-const run=new Function(env+read('live')+code+read('outer-streets')+read('outer-transit')+read('transit-calendar-data')+read('transit-calendar')+`
+const run=new Function(env+read('live')+code+read('outer-streets')+read('trip-direction-index')+read('outer-transit')+read('transit-calendar-data')+read('transit-calendar')+`
 {
 TransitCalendar.sync(new Game());
 Drivers.update(.001,null);Drivers.__pauseAdmission();Trams.fit(0,GRID);Trams.update(.05);
@@ -51,6 +51,18 @@ const routes=headingless.map(([kind,type,num,y])=>[type,num,-1700,(y-48)*25,-140
 const directionSim=OuterTransit.create({roads:[],routes}, {days:[[],[]],trips:[],patterns:[]},world);
 const first=headingless.map(([kind,type,num,y],i)=>({...row(kind,'headingless:'+i,-18,y),num,bearing:null,ang:null,routeId:type+num,tripId:'shape:'+i,observedAt:now}));
 check(directionSim.update(0,.1,first).length===0,'headingless first observation guessed orientation');
+// A verified static direction may orient even the first stationary report,
+// but only the exact existing line/shape; losing that evidence stops claiming it.
+let validStatic=true;
+const staticData={roads:[],routes,tripDirectionIndex:{valid:()=>validStatic,routeFor:r=>r.tripId==='shape:0'&&r.routeId===first[0].routeId?0:null}};
+const staticSim=OuterTransit.create(staticData,{days:[[],[]],trips:[],patterns:[]},world);
+const staticFirst=staticSim.update(0,.1,[{...first[0],stopped:true}],null,now);
+check(staticFirst.length===1&&staticFirst[0].bearingSource==='static-trip-direction'&&staticFirst[0].x===first[0].x&&staticFirst[0].y===first[0].y,'fresh exact stationary static direction was not used');
+check(staticSim.update(0,.2,[{...first[1],stopped:true}],null,now).length===0,'unmatched static trip guessed heading');
+check(staticSim.update(0,.3,[{...first[0],y:first[0].y+2,observedAt:now+1000,stopped:true}],null,now+1000).length===0,'static geometry admitted far-off measured position');
+validStatic=false;
+const expiredStatic=staticSim.update(0,.4,[{...first[0],stopped:true,observedAt:now+2000}],null,now+2000);
+check(expiredStatic.length===0,'expired static trip claimed a new heading');
 const second=first.map(a=>({...a,x:a.x+1,observedAt:now+10000}));
 const recovered=directionSim.update(0,.2,second);
 check(recovered.length===3&&recovered.every(a=>a.bearingSource==='matched-observations'&&Math.abs(a.ang)<.001),'headingless measured line movement not recovered');

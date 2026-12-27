@@ -19,6 +19,7 @@ jobs:
       - run: |
           set -e
           bash tools/run-js-contracts.sh
+          python3 tools/test-trip-direction-index.py
           python3 tools/test-tram-generator.py
           python3 tools/test-road-generator.py
           python3 tools/test-build-tram-eta-map.py

@@ -21,3 +21,20 @@ Exterior interpolation is bounded to a uniquely matched leg between two already 
 Actual isolated Node focused contracts passed (official fleet, exterior crossing, live parser and occupancy; synthetic fixture checks motion endpoints/midpoint, swept obstruction and nonfabricated wheel movement). Synthetic 300-actor/120-frame stress (36,000 snapshots) retained 300 actors; p50 2.14 ms, p95 5.25 ms, max 30.49 ms in the isolated Node workload, not a physical mobile/GPU/full-city result. JS and Python syntax checks passed for the map age regression; browser and full immutable quality remain pending.
 
 The 10:02 UTC official aggregate verified 371 recognized vehicles (220 buses, 80 trams, 71 trolleybuses). All had trip IDs; exact (route_id, trip_id) matched directed bundled geometry against the current official static archive (2026-12-27–2027-12-27), active today via calendar_dates. None supplied start_date. A validated, refreshable static trip-to-direction lookup is the next enhancement; it is not implemented here. No simulated fill, no new Android release, and no certified physical census or independent arrival ground-truth claim.
+
+## Official directed trip-index orientation
+
+The package includes a 151,537-byte gzip-packed data-only index generated from the same official CGM GTFS archive identified above. It covers 40,030 exact route/trip identities and 403 calendars, bound to the complete bundled directed geometry SHA-256. The optional lookup validates schema, unique identity, exact geometry hash, calendar dates and a maximum 14-day freshness from generation. A missing start_date may use only the vehicle fix's actual Sofia local date when that exact trip is active; a declared preceding service date may continue across midnight. An expired or mismatched index is ignored. A first or stationary exterior report can receive a heading only from a nearby, unique forward tangent on its exact directed route. The GPS position is unchanged; road, water, building and collision admission remain independent. Ambiguous tangent, missing geometry or unavailable runtime falls back to actual measured-pair orientation, not a fictional vehicle.
+
+Actual 2026-12-27 10:27 UTC feed: all 358 recognized reports (207 buses, 73 trolleybuses, 78 trams) mapped to the generated index; 311 yielded unique near-route direction tangents, including 272 of 316 exterior reports under the .28-tile tangent tolerance. All omitted reported bearings. These are aggregate raw-data/geometry measurements, not 3D admission or physical census results. The actual generated asset, schema/calendar/digest, expiry, duplicate and direction contracts, plus official-fleet/exterior-crossing/live/occupancy Node fixtures passed. Actual full browser/Android and fresh immutable quality remain separate.
+
+Refresh the versioned bundled data before subsequent releases when the official archive updates:
+
+```sh
+curl --fail --max-filesize 62914560 --output /tmp/sofia-static.zip https://gtfs.sofiatraffic.bg/api/v1/static
+python3 tools/build-trip-direction-index.py --gtfs /tmp/sofia-static.zip --out game/js/trip-direction-data.js --packed-js
+python3 tools/test-trip-direction-index.py
+node tools/test-trip-direction-runtime.js
+```
+
+The refresh is an explicit reviewed source change; APK gates never silently download a different index after the immutable commit. The live feed never downloads the 22-MB archive each poll; installed older builds after the freshness limit continue through measured fixes and raw map reports. No automatic synthetic fallback, new release, or independent arrival-truth claim.

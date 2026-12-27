@@ -2,7 +2,7 @@
 // Static network geometry and fresh official vehicle position overlay.
 // Coordinates are metres from City Garden; raw reports are not 3D admission.
 const CityMap=(()=>{
-  let loading,exteriors,timetable,shorelines,traffic;
+  let loading,exteriors,timetable,shorelines,traffic,tripDirections;
   function loadTraffic(){
     if(!traffic)traffic=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
@@ -54,12 +54,28 @@ const CityMap=(()=>{
     });
     return loading;
   }
+  // Package-local compact schedule, never a new live feed or per-poll ZIP
+  // request. Failure/staleness leaves the measured-pair orientation fallback.
+  function loadTripDirections(data){
+    if(!tripDirections)tripDirections=new Promise(resolve=>{
+      const script=document.createElement('script');
+      script.src='js/trip-direction-data.js';
+      script.onload=()=>{
+        if(typeof SofiaPackedTripDirections==='undefined'||typeof SofiaTripDirections==='undefined')resolve(null);
+        else SofiaTripDirections.unpack(SofiaPackedTripDirections,data.routes).then(resolve,()=>resolve(null));
+      };
+      script.onerror=()=>resolve(null);
+      document.head.appendChild(script);
+    });
+    tripDirections.then(index=>{if(index)data.tripDirectionIndex=index;});
+  }
   async function loadWorld(){
     const [data,buildings,table,water,routes]=await Promise.all([load(),loadExteriors(),loadTimetable(),loadWater(),loadTraffic()]);
     data.carRoutes=routes;
     data.water=water;
     data.buildings=buildings;
     data.timetable=table;
+    if(!tripDirections)loadTripDirections(data);
     return data;
   }
   async function open(ui,closeTransit){

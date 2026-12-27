@@ -44,15 +44,22 @@ const OuterTransit=(()=>{
       return {...row,bearing,ang,dx,dy,ux:dx,uy:dy,bearingSource:source};
     }
     const sameOfficialReport=(old,row)=>old&&old.raw.observedAt===row.observedAt&&old.raw.x===row.x&&old.raw.y===row.y&&old.raw.bearing===row.bearing&&old.raw.tripId===row.tripId&&old.raw.routeId===row.routeId;
-    function requiresRouteMatch(old,row){
+    function requiresRouteMatch(old,row,now){
+      const index=data.tripDirectionIndex;
+      if(index?.valid(now)&&!Number.isFinite(row.bearing)&&
+          (!sameOfficialReport(old,row)||(!old?.pose&&old?.staticIndex!==index)))return true;
       return !sameOfficialReport(old,row)&&old&&row.observedAt>old.raw.observedAt&&
         typeof SofiaLive!=='undefined'&&row.observedAt-old.raw.observedAt<=SofiaLive.MAX_AGE&&
         old.raw.kind===row.kind&&old.raw.num===row.num&&old.raw.routeId===row.routeId&&SofiaLive.compatibleJourney(old.raw,row)&&
         Math.hypot(row.x-old.raw.x,row.y-old.raw.y)>=.025;
     }
     function resolveOfficial(row,now){
-      const old=officialTracks.get(row.id);
-      if(sameOfficialReport(old,row))return old;
+      const old=officialTracks.get(row.id),staticIndex=data.tripDirectionIndex;
+      if(sameOfficialReport(old,row)){
+        if(old.pose&&old.pose.bearingSource!=='static-trip-direction')return old;
+        if(!old.pose&&old.staticIndex===staticIndex)return old;
+        if(old.pose&&old.staticIndex===staticIndex&&staticIndex?.valid(now))return old;
+      }
       let pose=Number.isFinite(row.bearing)?poseFromBearing(row,row.bearing,'reported'):null;
       const live=typeof SofiaLive!=='undefined'?SofiaLive:null;
       let matched=null;
@@ -61,10 +68,11 @@ const OuterTransit=(()=>{
         const movement=Math.hypot(row.x-old.raw.x,row.y-old.raw.y);
         // A stopped vehicle may retain the previously established direction
         // of this same journey; a new/changed journey needs fresh evidence.
-        if(!pose&&movement<.025&&old.pose&&old.raw.tripId&&old.raw.tripId===row.tripId)
+        if(!pose&&movement<.025&&old.pose&&old.pose.bearingSource!=='static-trip-direction'&&old.raw.tripId&&old.raw.tripId===row.tripId)
           pose=poseFromBearing(row,old.pose.bearing,'same-stopped-journey');
         else if(movement>=.025){
-          const previous=old.pose?{...old.raw,bearing:old.pose.bearing}:old.raw;
+          const previous=old.pose&&(old.pose.bearingSource!=='static-trip-direction'||staticIndex?.routeFor(row,now)!=null)
+            ?{...old.raw,bearing:old.pose.bearing}:old.raw;
           const candidate=live.match(previous,row,null,old.raw,shapes(row));
           if(candidate&&candidate.distance>=.025){
             const a=live.point(candidate.path,candidate.a,candidate.dir),b=live.point(candidate.path,candidate.b,candidate.dir);
@@ -77,9 +85,17 @@ const OuterTransit=(()=>{
           }
         }
       }
+      if(!pose&&staticIndex?.valid(now)&&typeof SofiaTripDirections!=='undefined'){
+        const shape=staticIndex.routeFor(row,now);
+        if(shape!=null){
+          const directed=shapes(row).find(p=>p.index===shape);
+          const bearing=SofiaTripDirections.tangent(directed,row);
+          if(Number.isFinite(bearing))pose=poseFromBearing(row,bearing,'static-trip-direction');
+        }
+      }
       const travelled=old?.rendered?.wheelDistance??old?.pose?.wheelDistance??0;
       if(pose)pose={...pose,wheelDistance:travelled};
-      const state={raw:row,pose,rendered:null,motion:null,progress:0};
+      const state={raw:row,pose,rendered:null,motion:null,progress:0,staticIndex};
       if(pose&&matched&&old.rendered&&!old.rendered.transitionBlocked&&
           Math.hypot(old.rendered.x-old.raw.x,old.rendered.y-old.raw.y)<=.06&&matched.distance<=6){
         const m=matched,a=live.point(m.path,m.a,m.dir),b=live.point(m.path,m.b,m.dir);
@@ -395,8 +411,8 @@ const OuterTransit=(()=>{
       for(const report of officialRows){
         if(!report?.id)continue;
         const old=officialTracks.get(report.id);
-        if(requiresRouteMatch(old,report)&&matchesLeft--<=0){
-          const last=old.rendered;
+        if(requiresRouteMatch(old,report,officialNow)&&matchesLeft--<=0){
+          const last=old?.rendered;
           if(last&&officialNow<=(old.raw.validUntil??old.raw.observedAt+SofiaLive.MAX_AGE)){
             const pending={...last,transitionBlocked:true,estimatedPosition:true,reportedX:report.x,reportedY:report.y};
             if(clearOfficial(pending)){publish(pending);indexOfficial(pending);}
