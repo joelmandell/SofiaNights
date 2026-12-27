@@ -42,4 +42,36 @@ for(const kind of ['semi','van','sedan','hatch','taxi','police'])for(let lane=0;
  for(const [k,q] of turning)assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,k,q,.015),
    kind+' through queue obstructs '+k+' from the median');
 }
+// Seed 0, car 116 had both claims but the nose of 79 prevented
+// release, backing up TM22. Cover the full turn into the westbound
+// lane and distinguish it from vehicles following the coach itself.
+const coaches=[];
+for(const r of Drivers.__busRoutes()){
+ const event=Drivers.__busJunctionEvents(r).find(q=>q.node.x===70.04&&q.node.y===22.48&&q.dx<-.98);
+ if(!event)continue;
+ const waiting=gap=>Drivers.placeBus({r,kind:r.kind,s:event.s-VehicleGeometry.size(r.kind).l-gap,dir:1,bay:0});
+ const p=waiting(event.setback);
+ assert(VehicleGeometry.roadClear(r.kind,p.x,p.y,p.ang));
+ coaches.push({r,p,old:waiting(.24),blocked:false});
+}
+assert.deepEqual(coaches.map(b=>b.r.num).sort(),['78','79']);
+let checks=0;
+for(const kind of ['semi','van','sedan','police','taxi','hatch'])for(let lane=0;lane<median.lanes;lane++){
+ if(!g.legalTurn(median,link,kind)||!g.legalTurn(link,next,kind))continue;
+ for(const [prev,e,out] of [[null,median,link],[median,link,next],[link,next,null]]){
+  const activeLane=e===next?g.laneOffset(link,lane,kind).idx:lane;
+  const off=g.laneOffset(e,activeLane,kind);
+  for(let i=0;i<=400;i++){
+   const s=e===median?e.len-Math.min(e.len,.6)*i/400:Math.min(e.len,.6)*i/400;
+   const q=Drivers.place({e,kind,s,lane:off.idx,off:off.off,prev,prevOff:prev?g.laneOffset(prev,lane,kind).off:0,next:out});
+   for(const b of coaches){
+    if(kind==='semi'&&lane===0&&VehicleGeometry.vehicleFootprintsOverlap(kind,q,b.r.kind,b.old,0))b.blocked=true;
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,q,b.r.kind,b.p,.025),'Opera queue conflict with '+b.r.id);
+    checks++;
+   }
+  }
+ }
+}
+assert(coaches.every(b=>b.blocked),'expected former physical overlap');
+console.log('Opera median turn and westbound coach clearance',{checks});
 `)(require('node:assert/strict'));

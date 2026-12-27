@@ -7785,10 +7785,11 @@ const Drivers = (() => {
     // must also clear the return of 7 as its tail swings out from the south.
     for(const e of events)if(e.sig?.x===32.06&&e.sig.y===67.51&&e.dx<-.95)
       e.setback=Math.max(e.setback||0,.38);
-    // Westbound coaches wait outside the northbound trolleybus sweep
-    // at the Opera, including its rear axle on the split approach.
+    // At the Opera an inner-lane trailer entering from the median
+    // sweeps across the coach nose before its cab straightens out.
+    // Keep the stop line outside all three lane approaches.
     for(const e of events)if(e.sig?.x===70.04&&e.sig.y===22.48&&e.dx<-.98)
-      e.setback=Math.max(e.setback||0,.24);
+      e.setback=Math.max(e.setback||0,.40);
     // At Botev, the trailer turning north from the .48-tile median
     // swings across the westbound bus nose before reaching its exit.
     // The full coach must wait upstream until it can claim the turn.
