@@ -1550,7 +1550,11 @@ const Drivers = (() => {
     // The westbound 0.18-tile connector cannot hold even a hatchback
     // outside the turning path from the south. Claim the merge upstream.
     const acrossVeslets=e.sourceWayId==='951274609'&&link.sourceWayId==='673196825';
-    const shortFork=acrossVeslets||vesletsFreight(e,link,c.kind)||
+    // The Skobelev outside lane crosses the trolleybus chord.
+    // Trucks cannot wait on this short link without blocking both
+    // approaches. Claim the exit before leaving the long straight.
+    const skobelev=e.sourceWayId==='405939394'&&link.sourceWayId==='956532189'&&c.lane===2;
+    const shortFork=skobelev||acrossVeslets||vesletsFreight(e,link,c.kind)||
       e.sourceWayId==='542482296'&&link.sourceWayId==='951266244'||
       e.sourceWayId==='953080942'&&link.sourceWayId==='260618020'||
       e.sourceWayId==='667945906'&&link.sourceWayId==='1104923027';
@@ -1666,7 +1670,7 @@ const Drivers = (() => {
     // The outer trailer swings beyond the asphalt edge of the crossing
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
-    const setback=acrossVeslets?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=skobelev?body+.08:acrossVeslets?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+.38-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0||remain<setback-1e-6)return room;
     const line=remain-setback;
@@ -4572,6 +4576,7 @@ const Drivers = (() => {
             if(pos+body>q.len||pos>end)break;
           }
           const lane=laneOffset(q,(first+attempt)%q.lanes,kind);
+          if(q.sourceWayId==='956532189'&&lane.idx===2&&q.len-pos<body+.28){l=null;continue;}
           const p={x:q.a.x+q.dx*pos-q.dy*lane.off,y:q.a.y+q.dy*pos+q.dx*lane.off,ang:Math.atan2(q.dy,q.dx)};
           if(StreetGeometry.underground(q.road))p.underground=true;
           if(!nearbyVehicles(p.x,p.y,radius,!!p.underground).some(other=>
@@ -5788,6 +5793,12 @@ const Drivers = (() => {
           activeJunction(junctionId(e.b))?.actor.next?.sourceWayId==='157756008';
         let stopLine=opposedFork ? body+.11 : skewMerge ? body+.41 : evlogiTurn ? body+.55 : rakovskiTurn||simeonTurn ? body+.32 : medianTurn ? body+.18 :
           westbound ? body+.65 : outerLine ? body+queueGap : entryStopLine(e,c.next,body);
+        // Seeded cars can start on the short segment itself. Hold
+        // their noses clear of the line 6 trolleybus and keep the
+        // junction gate active for cars already beyond the new line.
+        if(e.sourceWayId==='956532189'&&c.lane===2&&c.next?.sourceWayId==='672412395'&&
+           !c.junctions?.has(junctionId(e.b)))
+          stopLine=Math.min(remain,body+.28);
         stopLine=rakovskiMergeLine(e,c.next,remain,body,byEdge)||stopLine;
         if(e.b.throughMargin)stopLine=Math.max(stopLine,body+e.b.throughMargin);
         // A vehicle may join this short approach inside the outer line.
