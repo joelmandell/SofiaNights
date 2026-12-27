@@ -278,9 +278,10 @@ const SofiaLive = {
       if(prior&&prior.observedAt>at)continue;
       seen.set(key,index);
       const t=geoToTile(lat,lon),bearing=PB.num(pos,3),rawSpeed=PB.num(pos,5);
-      // A deliberately broad plausibility bound in metres per second.
-      // Discard a bad optional sensor value without inventing a stop.
-      const speed=Number.isFinite(rawSpeed)&&rawSpeed>=0&&rawSpeed<=55?rawSpeed:null;
+      // CGM Sofia sends km/h in Position.speed despite the GTFS-RT m/s
+      // convention. Convert once, here, leaving all downstream speeds in
+      // m/s. See tools/audit-archived-transit.js for the displacement check.
+      const speed=Number.isFinite(rawSpeed)&&rawSpeed>=0&&rawSpeed/3.6<=55?rawSpeed/3.6:null;
       const route=mode.kind==='tram'&&mode.lineKnown?Trams.routeOf(mode.num):null;
       const fix={...mode,id:key,...journey,x:t.x,y:t.y,lat,lon,observedAt:at,
         bearing:Number.isFinite(bearing)&&bearing>=0&&bearing<=360?bearing:null,

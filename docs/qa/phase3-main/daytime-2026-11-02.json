@@ -1,0 +1,86 @@
+{
+  "source": "CGM Sofia, urbandata.sofia.bg, CC BY 4.0. Archived by Stanislav Suslov, https://zenodo.org/records/25096648. Aggregated and replayed.",
+  "sha256": "025c7a0ed02e1d5902f421ab6274ebf6caae22ccead1ee5eca6bb45458a4f98f",
+  "day": "2026-11-02",
+  "zone": "Europe/Sofia",
+  "displacement": {
+    "startHour": 7,
+    "endHourExclusive": 19,
+    "daytime": 575912,
+    "movingPairs": 286014,
+    "rawMedianAbsoluteErrorMps": 17.60543187926445,
+    "convertedMedianAbsoluteErrorMps": 1.812933152251589
+  },
+  "playback": {
+    "startHour": 7,
+    "endHourExclusive": 8,
+    "lines": 124,
+    "frames": 80,
+    "ambiguous": 41,
+    "speedRejected": 0,
+    "repeated": 61,
+    "incompatible": 0,
+    "accepted": 48148,
+    "missingBearing": 48148,
+    "inBoard": 5827,
+    "pairs": 5194,
+    "matched": 4491,
+    "continuous": 3592,
+    "playback": {
+      "matchedStarts": 3966,
+      "maxJumpMetres": 1.0658141036401503e-12,
+      "maxTurnDegrees": 5.7980287238024175e-12
+    },
+    "progress": {
+      "changed": 491,
+      "previousOver": 207,
+      "boundedOver": 112,
+      "previousAbsoluteMetres": 38757.882283965584,
+      "boundedAbsoluteMetres": 52361.2355751925
+    },
+    "byMode": {
+      "trolleybus": {
+        "observations": 1623,
+        "known": 1623,
+        "withShape": 1623,
+        "withTrip": 1623,
+        "withReportedStop": 0,
+        "withSpeed": 1623,
+        "withBearing": 0,
+        "withDirection": 0,
+        "ambiguous": 7,
+        "pairs": 1453,
+        "matched": 1214
+      },
+      "bus": {
+        "observations": 1357,
+        "known": 1357,
+        "withShape": 1357,
+        "withTrip": 1357,
+        "withReportedStop": 0,
+        "withSpeed": 1357,
+        "withBearing": 0,
+        "withDirection": 0,
+        "ambiguous": 5,
+        "pairs": 1124,
+        "matched": 984
+      },
+      "tram": {
+        "observations": 2847,
+        "known": 2847,
+        "withShape": 2847,
+        "withTrip": 2847,
+        "withReportedStop": 0,
+        "withSpeed": 2847,
+        "withBearing": 0,
+        "withDirection": 0,
+        "ambiguous": 29,
+        "pairs": 2617,
+        "matched": 2293
+      }
+    },
+    "headerAgeMs": null,
+    "meanAbsoluteInterpolationResidualMetres": 53.98940988443912
+  },
+  "independentArrivalTimes": null
+}

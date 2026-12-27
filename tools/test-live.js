@@ -38,6 +38,15 @@ for(const stops of [-1,1.5,NaN,Infinity,null,'2',Number.MAX_SAFE_INTEGER])
 for(const clock of [NaN,Infinity,null])
   assert(estimate(4,etaFix,0,clock)===null,'invalid clock yielded ETA');
 assert(estimate(4,null)===null,'absent observation yielded ETA');
+// The Sofia wire value is km/h. Synthetic tracks in the rest of the
+// fixture, and all values consumed by playback and ETA, are m/s.
+for(const [raw,expected,stopped] of [[0,0,true],[2,2/3.6,true],[3,3/3.6,false],[18,5,false],[72,20,false]]){
+ const p=tileToGeo(48,48);
+ const fix=b(2,bytes(s(1,'speed'),b(4,bytes(b(1,s(5,'A123')),b(2,bytes(fl(1,p.lat),fl(2,p.lon),fl(5,raw))),v(5,ts)))));
+ const row=SofiaLive.parse(feed([fix]),now).rows[0];
+ assert(row.speed===expected&&row.stopped===stopped,'CGM speed conversion '+raw);
+ if(raw===18)assert(SofiaLive.conservativeEta(4,row,0,now)===40,'ETA needs metres/second');
+}
 for(const value of [-1,300,NaN]){
  const p=tileToGeo(48,48);
  const fix=b(2,bytes(s(1,'speed'),b(4,bytes(b(1,s(5,'A123')),b(2,bytes(fl(1,p.lat),fl(2,p.lon),fl(5,value))),v(5,ts)))));
