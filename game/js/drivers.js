@@ -3280,8 +3280,11 @@ const Drivers = (() => {
       // A queue can extend across a short, straight continuation.
       // Compare the actual exit strip, including its lateral offset.
       const exit=actor.next,leader=q.actor.e;
+      // An undivided road can have just one through route even
+      // when the graph also lists the reverse of the entry link.
       const continuation=exit&&leader&&exit.a===node&&(exit===leader||exit.b===leader.a&&
-        !exit.b.junction&&exit.b.out.length===1&&exit.dx*leader.dx+exit.dy*leader.dy>.99);
+        !exit.b.junction&&exit.b.out.every(q=>q===leader||q===exit.twin)&&
+        exit.dx*leader.dx+exit.dy*leader.dy>.99);
       if(actor.e&&exit&&(q.kind==='bus'||continuation)){
         const {off}=laneOffset(actor.next,actor.lane,actor.kind);
         const lateral=y*dx-x*dy-off;
@@ -3495,6 +3498,11 @@ const Drivers = (() => {
     if(b&&b===a.twin&&q.prev===a){
       if(q.s<turnBlend(b,q.kind))return returnGap(c,q,b)+q.s;
     }
+    // At Maria Luiza the inside follower can catch the outer
+    // vehicle's swinging rear on the short Stamboliyski exit.
+    // Carry the lateral separation until it leaves the bend.
+    if(a.sourceWayId==='511717872'&&b?.sourceWayId==='505244612'&&
+       q.prev===a&&q.lane>c.lane)return gap+(q.lane-c.lane)*LANE;
     if(!b||a.b.junction||a.b.signal||a.b.out.length!==1||a.lanes<2||
        a.sourceWayId!==b.sourceWayId||a.lanes!==b.lanes)return gap;
     const dot=a.dx*b.dx+a.dy*b.dy;
