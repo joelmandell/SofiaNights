@@ -7787,11 +7787,11 @@ const Drivers = (() => {
     // the waiting coach before aligning with the southeast exit.
     for(const e of events)if(e.sig?.x===58.87&&e.sig.y===60.99&&e.dx>.6&&e.dy<-.7)
       e.setback=Math.max(e.setback||0,.50);
-    // At UASG the departing cab sweeps the stop line even before
-    // reaching the paired tracks. Keep the queue behind the same
-    // bend as the adjacent road approach.
+    // TM23's rear cab swings .43 tiles beyond the UASG tracks.
+    // Stage both northeast coach shapes behind that arc, alongside
+    // the car queue, so the tram can clear while the signal is red.
     for(const e of events)if(e.node.x===58.52&&e.node.y===78.25&&e.dx>.7&&e.dy<-.4)
-      e.setback=Math.max(e.setback||0,.27);
+      e.setback=Math.max(e.setback||0,.45);
     // At the paired diagonal signals, keep the coach nose behind
     // the same turn envelope as the adjacent road queue.
     for(const e of events)if(e.sig&&(e.node.x===68.86&&e.node.y===68.79&&e.dy<-.6||
