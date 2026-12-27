@@ -945,6 +945,9 @@ const Drivers = (() => {
       if(!crossing&&!approaching&&exit&&owner?.e===exit&&owner.prev===e)return .24;
       if(crossing||approaching||owner&&exit&&opposite&&(
          owner.e===opposite&&owner.next===exit||owner.e===exit&&owner.prev===opposite))return .54;
+      // The short western approach can arrive after this queue forms.
+      // Its turn into the same southbound lane sweeps up to .175 tiles.
+      return .20;
     }
     return 0;
   }
@@ -1068,6 +1071,9 @@ const Drivers = (() => {
     // The short approach at Gurko can already have a queue when the
     // side-street passenger car arrives. Reserve outside its trailer sweep.
     if(e.sourceWayId==='454967846'&&next?.sourceWayId==='672185579')return body+.35;
+    // The Gurko left turn occupies .325 tiles past the near lane.
+    // Even an earlier red queue must leave its rear corner clear.
+    if(e.sourceWayId==='672185579'&&next?.sourceWayId==='454967846')return body+.35;
     if(gurkoLeftTurn(e,next))return body+.41;
     // The Pencho turn and the Vitosha queue merge onto the same exit.
     if(e.sourceWayId==='456124574'&&next?.sourceWayId==='23129609')return body+.19;
@@ -1107,9 +1113,6 @@ const Drivers = (() => {
     // The short eastern feeder meets the cross street at an angle.
     // A trailer's outside corner reaches .34 tiles into this approach.
     if(e.sourceWayId==='23201625'&&e.direction==='reverse'&&next?.sourceWayId==='951266243')return body+.36;
-    // The diagonal approach can arrive after this queue has stopped.
-    // Keep the turning nose clear through the whole red phase.
-    if(e.sourceWayId==='672185579'&&next?.sourceWayId==='454967846')return body+.20;
     // The short Veslets feeder merges into the same outgoing lane.
     if(e.sourceWayId==='546580468'&&next?.sourceWayId==='1189693526')return body+.29;
     // The Budapest Street turn into Dondukov sweeps the westbound
@@ -1153,6 +1156,9 @@ const Drivers = (() => {
       if(e.sourceWayId==='455401389')return body+.42;
       if(e.sourceWayId==='936872660')return body+.38;
     }
+    // The crossing arm swings into the through queue before reaching
+    // its exit. A late arrival must still be able to clear its claim.
+    if(e.sourceWayId==='69975255'&&next?.sourceWayId==='953078700')return body+.22;
     // Turning from 69975255 into 1209298975 sweeps the opposing approach.
     if(e.sourceWayId==='953078700'&&next?.sourceWayId==='69975255')return body+.14;
     // A vehicle can reach the Aksakov light on red before an opposing
@@ -6278,7 +6284,10 @@ const Drivers = (() => {
         // A car already inside the new clearance must still reserve
         // the shared lane before entering. Never move it backwards.
         if(remain<stopLine-1e-6&&!c.junctions?.has(junctionId(e.b))&&
-           (e.b.mergeSetback||gurkoLeftTurn(e,c.next)||returnMergeGap(e,c.next)))
+           (e.b.mergeSetback||gurkoLeftTurn(e,c.next)||returnMergeGap(e,c.next)||
+            e.sourceWayId==='672185579'&&c.next?.sourceWayId==='454967846'||
+            e.sourceWayId==='69975255'&&c.next?.sourceWayId==='953078700'||
+            e.sourceWayId==='1224369993'))
           stopLine=remain;
         // A vehicle already inside the widened Patriarch approach
         // still needs to claim the trolleybus crossing before turning.
