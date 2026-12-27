@@ -154,8 +154,26 @@ const Drivers = (() => {
   // Re-evaluate the last available diversion when a player edits
   // connections or a building closes a street.
   function refreshRailApproaches(){
-    for(const edge of edges)edge.railApproach=null;
+    for(const edge of edges){
+      edge.railApproach=null;
+      edge.railMergeMargin=0;
+    }
     for(const start of edges){
+      // At Maria Luiza two through lanes become one beside the rail.
+      // Keep both queue noses outside the intersecting carriageway
+      // while a car from the cross street turns into the shifted lane.
+      if(start.sharedTrack&&start.railOffset&&start.lanes===1){
+        for(const e of start.a.incoming){
+          if(!e.one||e.lanes<2||e.dx*start.dx+e.dy*start.dy<.95)continue;
+          for(const arm of start.a.incoming){
+            const sine=Math.abs(e.dx*arm.dy-e.dy*arm.dx);
+            if(!arm.one||sine<.7)continue;
+            const margin=StreetGeometry.width(arm.road)/2/sine+GAP;
+            if(e.len>margin+VehicleGeometry.size('semi').l*2+GAP)
+              e.railMergeMargin=Math.max(e.railMergeMargin,margin);
+          }
+        }
+      }
       const run=start.railPinch;
       if(!run||run[0]!==start)continue;
       const upstream=new Set([start]);
@@ -1380,6 +1398,7 @@ const Drivers = (() => {
     if(e.sourceWayId==='672354312'&&e.sourceSegment===1)return Math.min(e.len-.03,body+.45);
     // The displaced outer lane crosses the waiting coach before the rail.
     if(e.railOffset&&e.len>1&&e.b.junction)return body+.44;
+    if(e.railMergeMargin)return body+e.railMergeMargin;
     if(dunavEntry(e,next))return body+.32;
     if(splitRailEntry(e,next))return body+Math.max(railSetback(e),railSetback(next)-next.len);
     if(pirotskaApproach(e,next))return body+.55;
