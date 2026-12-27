@@ -1058,6 +1058,9 @@ const Drivers = (() => {
     if(e.sourceWayId==='56806552'&&next?.sourceWayId==='609935111')return body+.14;
     // Stage through traffic before the diagonal turn into the short signal link.
     if(e.sourceWayId==='56806552'&&e.direction==='forward'&&next?.sourceWayId==='609935113')return body+.45;
+    // The diagonal feeder meets the northbound trolleybus lane
+    // before the node. Leave the entire cab clear on either turn.
+    if(e.sourceWayId==='15067688'&&e.sourceSegment===1&&e.direction==='forward')return body+.41;
     if(e.sourceWayId==='672093824'&&e.direction==='forward')return body+.55;
     // Keep Byalo More clear of the diagonal coach approach.
     if(e.sourceWayId==='980089237'&&e.direction==='forward')return body+.24;
@@ -7546,6 +7549,11 @@ const Drivers = (() => {
     // turning out of the short cross street while line 9 waits at red.
     for(const e of events)if(e.node.x===52.36&&e.node.y===38.34)
       e.setback=Math.max(e.setback||0,Math.abs(e.dy)>.85 ? .78 : .42);
+    // At the diagonal feeder just north of Iskar, trailers swing
+    // across the northbound trolleybus nose. The opposite queue must
+    // also clear vans turning north before they straighten out.
+    for(const e of events)if(e.node.x===52.68&&e.node.y===13.94&&Math.abs(e.dy)>.95)
+      e.setback=Math.max(e.setback||0,e.dy<0 ? .33 : .45);
     // Six southwest services cross the outside rail before the light.
     for(const e of events)if(e.node.x===56.87&&e.node.y===76.4&&e.dx<-.7&&e.dy>.6)
       e.setback=Math.max(e.setback||0,.33);
