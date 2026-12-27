@@ -3028,3 +3028,9 @@ All 100 scheduled road runs pass the directed level and heading audit through `f
 ### Ninth checkpoint · scheduled journeys and measured traffic
 
 The [calendar replays](qa/phase3-main/calendar-cbf1c2b.json) on `cbf1c2b` recorded 21,600 snapshots without physical overlaps, off-road poses or motion flags. Longest waits exceeded 300 s in all three runs. [The handoff](../HANDOFF27.md#traffic) lists affected vehicles, commands, later route and steering fixes and remaining motion defects. All 43 station fixtures, 60 directional tram trips and 116 coach paths passed the focused geometry and trip reviews through `27e0286`. The [six source transitions](qa/phase3-main/motion/sources.jpg) used local observations in browser automation.
+
+### Tenth checkpoint · signals and motion review
+
+[WebGL and Blender evidence](qa/phase3-main/motion/README.md) at `8c4ffc7` covers boarding, the tram curve, paired collectors, the crossing, a roundabout, rain, lamps, source changes and the imported wheel correction. The owner selected browser review in place of emulator video. This checkpoint makes no device or real arrival claims.
+
+Passing focused runs included `node tools/test-bus-uasg-departure.js` (3,381 departures), `node tools/test-bus-green-window.js` (Praga corrected in `45afb5d`), and the following individual commands run as `node tools/test-NAME.js` at their respective fixes. Names are `bus-rail-lane`, `bus-signals`, `crossing-safety`, `crossing-crowd`, `shared-node-crossings`, `tram-admission`, `coach-leaves`, `transit-wheel-fit`, `serdika-crossing`, `skobelev-trolley-merge`, `short-turn-motion`, `car-wheel-fit`, `wheel-ranges` and `vehicleassets`. [The handoff](../HANDOFF27.md#traffic) records timing, dimensions and limitations. Rerun the integrated gates before release.
