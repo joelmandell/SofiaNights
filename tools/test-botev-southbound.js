@@ -5,7 +5,7 @@ Drivers.update(.001,null);
 Drivers.__pauseAdmission();
 Drivers.buses.length=0;
 const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.sourceWayId===String(id)&&e.direction==='forward');
-const prev=edge(292556575),e=edge(904431776),next=edge(630209975);
+const prev=edge(292556575),e=edge(904431776),through=edge(630209975),turn=edge(460832882);
 const path=Trams.__fleet().find(t=>t.id==='tram:sim:TM25:0:0').path;
 const poses=[];
 for(let s=0;s<path.len;s+=.005)for(const d of [1,-1]){
@@ -17,7 +17,10 @@ const scene={g:{vt:252},nearPeds:()=>[],networkTrams:[]};
 assert(Drivers.phase(e.b.signal,e.dx,e.dy,252).red);
 const car=Drivers.fleet[0];
 Drivers.fleet.splice(1);
-for(const kind of ['hatch','sedan','police','taxi','van','semi']){
+// The southbound left turn can wait through several greens while
+// a late TM25 reaches the diagonal. Its stop line must stay clear
+// even if no tram is visible when the car first reaches the signal.
+for(const next of [through,turn])for(const kind of ['hatch','sedan','police','taxi','van','semi']){
  const lane=g.laneOffset(e,0,kind);
  const dim=VehicleGeometry.size(kind);
  Object.assign(car,{kind,e,next,prev,prevOff:g.laneOffset(prev,0,kind).off,
@@ -26,7 +29,7 @@ for(const kind of ['hatch','sedan','police','taxi','van','semi']){
  Drivers.__indexVehicles();
  const old=Drivers.place({...car,s:e.len-dim.l-.045});
  assert(poses.some(p=>VehicleGeometry.vehicleFootprintsOverlap(kind,old,'tram',p,0)));
- scene.networkTrams=[{source:'sim',x:4.08,y:42.08,dx:.8,dy:-.6,speed:.378}];
+ scene.networkTrams=next===turn?[]:[{source:'sim',x:4.08,y:42.08,dx:.8,dy:-.6,speed:.378}];
  scene.g.vt=252;
  for(let i=0;i<60;i++){Drivers.update(.05,scene);scene.g.vt+=.05;}
  const waiting=Drivers.place(car);

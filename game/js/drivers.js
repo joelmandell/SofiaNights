@@ -6167,9 +6167,11 @@ const Drivers = (() => {
           e.b.incoming.some(link=>link.sourceWayId==='1341771838'&&
             (byEdge.get(link)?.length||link.a.incoming.some(arm=>arm!==link.twin&&
               byEdge.get(arm)?.some(v=>v.next===link&&arm.len-v.s<1.6)))) ? .50 : 0;
-        // Stage outside the diagonal if a tram is approaching Botev.
-        const botevGap=e.sourceWayId==='904431776'&&c.next?.sourceWayId==='630209975'&&
-          R?.networkTrams?.some(tr=>tr.dx>.55&&tr.dy<-.25&&tr.x<e.b.x&&Math.hypot(tr.x-e.b.x,tr.y-e.b.y)<3) ? .64 : 0;
+        // The turning lane can wait through several greens while the
+        // median is occupied. Keep it clear of later TM25 arrivals.
+        const botevGap=e.sourceWayId==='904431776'&&(c.next?.sourceWayId==='460832882'||
+          c.next?.sourceWayId==='630209975'&&R?.networkTrams?.some(tr=>tr.dx>.55&&tr.dy<-.25&&
+            tr.x<e.b.x&&Math.hypot(tr.x-e.b.x,tr.y-e.b.y)<3)) ? .64 : 0;
         const queueGap=botevGap||medianGap||diagonalGap||aksakovQueueGap(e,c.next,byEdge)||sideGap||(westFork ? .35 : fork ? .51 : turning ? .66 :
           c.queueEdge===e?c.queueGap:levskiQueueGap(e,byEdge));
         const committed=queueGap&&c.junctions?.has(junctionId(e.b));
