@@ -3040,6 +3040,24 @@ const Drivers = (() => {
         for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/n),q.kind,p,.025))return false;
       }
     }
+    // Han Krum: a westbound trolleybus can already be past its
+    // protective line after waiting for downstream space. Do not give
+    // a new northbound turn a reservation that its body cannot clear.
+    if(actor.e?.sourceWayId==='690327060'&&actor.next?.sourceWayId==='111639651'&&
+       actor.next.direction==='reverse'){
+      const span=remain+Math.min(actor.next.len,1.15);
+      const n=Math.max(1,Math.ceil(span/.01));
+      for(const q of nearbyVehicles(node.x,node.y,1.3,false)){
+        const bus=q.actor;
+        if(!bus.r||bus.dir!==1||bus.retired||bus.kind!=='trolleybus')continue;
+        const line=VehicleGeometry.size(bus.kind).l+.32;
+        const ev=busJunctionEvents(bus.r).find(ev=>ev.node===node&&ev.dx<-.95&&
+          ev.s-bus.s>=-line&&ev.s-bus.s<=line+1e-6);
+        if(!ev)continue;
+        const p=placeBus(bus);
+        for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/n),bus.kind,p,.015))return false;
+      }
+    }
     // Both left turns cross the Dondukov tracks before a second
     // signal. Neither median can store a waiting vehicle.
     const west=actor.e?.sourceWayId==='96644678'&&actor.next?.sourceWayId==='258888784';
