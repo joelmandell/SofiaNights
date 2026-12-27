@@ -1006,7 +1006,27 @@ const Drivers = (() => {
   // both through queues. Stage both approaches outside the projected
   // boulevard half-width until the shared exit is reserved.
   function mergeSetback(n){
-    if(n.signal||n.incoming.length!==2||n.out.length!==1)return 0;
+    if(n.signal)return 0;
+    // At a two-way boulevard the short one-way side road can turn
+    // across either queue. Calculate a common stop line for both
+    // directions and reserve from the feeder before the short link.
+    if(n.incoming.length===3&&n.out.length===2){
+      const side=n.incoming.find(e=>e.one);
+      if(!side||side.closed||side.round||side.lanes!==2||side.len>=.8||
+         side.a.signal||side.a.incoming.length!==1)return 0;
+      const [a,b]=n.out;
+      if(a.dx*b.dx+a.dy*b.dy>-.95)return 0;
+      let gap=0;
+      for(const q of n.out){
+        const sine=Math.abs(side.dx*q.dy-side.dy*q.dx);
+        if(q.one||q.lanes!==2||q.closed||q.round||!n.incoming.includes(q.twin)||
+           q.twin.closed||q.len<1.5||sine<.95)return 0;
+        gap=Math.max(gap,StreetGeometry.width(q.road)/(2*sine)+GAP);
+      }
+      const feeder=side.a.incoming[0];
+      return !feeder.closed&&feeder.len+side.len>gap+2*VehicleGeometry.size('van').l+GAP ? gap : 0;
+    }
+    if(n.incoming.length!==2||n.out.length!==1)return 0;
     const out=n.out[0];
     if(!out.one||out.lanes!==3||out.round||out.closed)return 0;
     const main=n.incoming.find(q=>q.lanes===out.lanes);
@@ -1019,7 +1039,7 @@ const Drivers = (() => {
     return Math.min(main.len,side.len)>2*VehicleGeometry.size('semi').l+gap+GAP?gap:0;
   }
   function entryStopLine(e,next,body,remain=Infinity){
-    if(e.b.mergeSetback&&next===e.b.out[0])return body+e.b.mergeSetback;
+    if(e.b.mergeSetback&&e.b.out.includes(next))return body+e.b.mergeSetback;
     if(e.exitMargin&&e.len>=body+e.exitMargin)return body+e.exitMargin;
     if(dondukovNorth(e,next))return body+.39;
     // Keep the approach queue clear of the right turn onto the
@@ -1763,7 +1783,8 @@ const Drivers = (() => {
     // A compact feeder bends into the return sweep before its final
     // segment. Keep the queue upstream until the whole exit is free.
     const shortReturn=link.len<.70&&link.one&&link.b.out.some(out=>returnMerge(link,out));
-    const exitMerge=link.exitMargin&&link.len<body+link.exitMargin;
+    const mergeGap=link.exitMargin||link.b.mergeSetback;
+    const exitMerge=mergeGap&&link.len<body+mergeGap;
     const shortFork=exitMerge||shortReturn||skobelev||acrossTracks||vesletsEntry(e,link,c.kind,R)||
       e.sourceWayId==='542482296'&&link.sourceWayId==='951266244'||
       // The turn from Shishman sweeps .37 tiles into the westbound
@@ -1883,7 +1904,7 @@ const Drivers = (() => {
     // The outer trailer swings beyond the asphalt edge of the crossing
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
-    const setback=skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?link.exitMargin:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?mergeGap:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body,remain):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
     // A queued car can start just inside the wider rail setback but
@@ -4935,9 +4956,12 @@ const Drivers = (() => {
         let end=ring||boulevardGap(q)||tsankovApproach(q)?q.len-entryStopLine(q,ring,body):q.len;
         // Never start downstream of a merge reservation, including
         // the advance line on the feeder of a short one-way exit.
-        if(q.exitMargin)end=Math.min(end,q.len-body-q.exitMargin);
+        const gap=q.exitMargin||(q.b.out.length===2&&q.b.mergeSetback);
+        if(gap)end=Math.min(end,q.len-body-gap);
         const link=q.b.out.length===1&&q.b.out[0];
         if(link?.exitMargin)end=Math.min(end,q.len+link.len-body-link.exitMargin);
+        for(const out of q.b.out)if(out.b.mergeSetback&&out.len<body+out.b.mergeSetback)
+          end=Math.min(end,q.len+out.len-body-out.b.mergeSetback);
         if(pos>end)continue;
         // A neighbouring lane on this road preserves the intended route.
         const first=l.idx,radius=Math.hypot(body,VehicleGeometry.size(kind).w)+.02;

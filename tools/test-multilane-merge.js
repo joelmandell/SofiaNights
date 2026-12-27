@@ -77,5 +77,62 @@ for(const id of [816785624,668557312,1259179086]){
  }
 }
 assert(checks>100000);
+// Seed 42 at 302.8s. The side approach on Tsar Osvoboditel cannot
+// hold a stopped car between the elbow and the outer through lane.
+// A hatch and a semi arrive in adjacent lanes while the police turn.
+{
+ const side=find(752051545),feeder=side.a.incoming[0],node=side.b;
+ const main=node.incoming.find(e=>e.sourceWayId==='444904616'),exit=node.out.find(e=>e!==main.twin);
+ assert(feeder.sourceWayId==='672975072'&&exit.sourceWayId==='322427019');
+ const make=(id,kind,e,next,goal,d,lane,v)=>({
+  ...car(id,kind,e,d,lane,v),next,seed:id,goal:goal.b,routeEdges:next===side?[side,goal]:[goal]
+ });
+ function clear(cars){
+  Drivers.fleet.push(...cars);Drivers.__indexVehicles();
+  const passed=new Set(),owners=new Set();
+  for(let i=0;i<230&&passed.size<cars.length;i++){
+   Drivers.update(.05,R);R.g.vt+=.05;
+   for(const [j,c] of cars.entries()){
+    if(Drivers.__junctionHeld(c,node))owners.add(c);
+    assert(!c.retiring&&!c.mapHold&&!c.e.closed);
+    if(c.e.a===node&&c.s>.62)passed.add(c);
+    const p=Drivers.place(c);
+    assert(VehicleGeometry.roadClear(c.kind,p.x,p.y,p.ang));
+    for(let k=0;k<j;k++){
+     const other=cars[k];
+     assert(!VehicleGeometry.vehicleFootprintsOverlap(c.kind,p,other.kind,Drivers.place(other),.015),
+       'Tsar Osvoboditel conflict '+c.id+' '+other.id+' at '+i);
+    }
+   }
+  }
+  assert.equal(owners.size,cars.length,'unreserved crossing');
+  assert.equal(passed.size,cars.length,'Tsar Osvoboditel merge blocked');
+  for(const c of cars)Drivers.__releaseJunction(c);
+  Drivers.fleet.length=0;Drivers.__indexVehicles();runs++;
+ }
+ for(const gap of [-.20,-.10,0,.10,.20])for(const offset of [-.10,0,.10]){
+  for(const order of [[0,1,2],[2,1,0],[1,2,0]]){
+   const queue=[make(19,'hatch',main,exit,exit,.60+offset,1,.502905908),
+    make(58,'police',feeder,side,exit,.98-side.len,0,.51732216),
+    make(108,'semi',main,exit,exit,1.665+gap,0,.72436319)];
+   clear(order.map(i=>queue[i]));
+  }
+ }
+ // Exercise both directions and both side-road turns with a range
+ // of legal body lengths. The new stop line must precede the bend.
+ for(const road of node.incoming.filter(e=>e!==side))for(const turn of node.out){
+  const straight=node.out.find(e=>e!==road.twin);
+  for(const kind of classes){
+   const len=VehicleGeometry.size(kind).l;
+   assert(g.entryStopLine(road,straight,len)>len+.42);
+   if(!g.allowed(side,kind))continue;
+   assert(g.entryStopLine(side,turn,len)>side.len);
+   for(const lane of [0,1])for(const gap of [-.20,0,.20]){
+    clear([make(58,kind,feeder,side,turn,.88-side.len,0,.51732216),
+     make(108,'semi',road,straight,straight,1.11+gap,lane,.72436319)]);
+   }
+  }
+ }
+}
 console.log('Multilane merge arrival order and clearance passed',{runs,checks});
 `)(require('node:assert/strict'));
