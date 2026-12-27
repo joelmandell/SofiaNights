@@ -1470,6 +1470,9 @@ const Drivers = (() => {
     // southbound approaches at Nansen and 6-ti Septemvri.
     if(e.sourceWayId==='422219428')return body+.55;
     if(e.sourceWayId==='157756032')return body+.35;
+    // The 6-ti Septemvri van turns across the three-lane Evlogi approach.
+    // A red queue formed first must leave the entire swept nose clear.
+    if(e.sourceWayId==='693090946'&&next?.sourceWayId==='693090945')return body+.35;
     // At Botev and Todor Aleksandrov the turning trailer overhangs
     // the short signal link while waiting at the downstream red.
     if(e.sourceWayId==='1167966916')return body+.30;
@@ -6331,6 +6334,7 @@ const Drivers = (() => {
            (e.b.mergeSetback||gurkoLeftTurn(e,c.next)||returnMergeGap(e,c.next)||
             e.sourceWayId==='672185579'&&c.next?.sourceWayId==='454967846'||
             e.sourceWayId==='69975255'&&c.next?.sourceWayId==='953078700'||
+            e.sourceWayId==='693090946'&&c.next?.sourceWayId==='693090945'||
             e.sourceWayId==='1224369993'))
           stopLine=remain;
         // A vehicle already inside the widened Patriarch approach
