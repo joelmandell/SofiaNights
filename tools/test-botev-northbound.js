@@ -79,3 +79,119 @@ for(const [tram,start,dir,speed] of [[vehicles[0],64.81,1,.378],[vehicles[1],42.
 assert.equal(count,72);
 console.log('Botev northbound TM32 releases',count);
 `)(assert);
+// Cars waiting upstream of the Botev merge cannot be reached by
+// transverse trams. Sweep every directional path past the complete
+// waiting approach, including a trailer whose cab has begun the blend.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const e=edge(630209977),next=edge(904431778),prev=edge(442347182),waiting=[];
+for(const kind of ['semi','sedan','police','van','taxi','hatch']){
+  const body=VehicleGeometry.size(kind).l,line=e.len-g.entryStopLine(e,next,body);
+  const a={kind,e,next,lane:0,off:g.laneOffset(e,0,kind).off,prev,prevOff:g.laneOffset(prev,0,kind).off};
+  for(let i=0;i<=80;i++){
+    const d=line*i/80-(body+.12)*(1-i/80);
+    const p=Drivers.place(d<0?{kind,e:prev,next:e,lane:0,off:a.prevOff,s:prev.len+d}:{...a,s:d});
+    waiting.push({kind,p});
+  }
+}
+let samples=0;
+for(const route of Trams.routes)for(const path of route.paths)for(const dir of [1,-1]){
+  // Check coarse proximity first and sweep only around this merge.
+  for(let j=0;j<path.len;j+=.25){
+    const q=Trams.__pointAt(path,j,dir);
+    if(Math.hypot(q.x-e.a.x,q.y-e.a.y)>2)continue;
+    for(let i=0;i<50&&j+i*.005<path.len;i++){
+      const p=Trams.__pointAt(path,j+i*.005,dir);
+      if(p.dy*dir<=-.28)continue;
+      const tram={...p,ang:Math.atan2(p.dy*dir,p.dx*dir)};
+      for(const row of waiting){
+        assert(!VehicleGeometry.vehicleFootprintsOverlap(row.kind,row.p,'tram',tram,.025),route.id+' clipped '+row.kind+' '+[dir,j,i]);
+        samples++;
+      }
+    }
+  }
+}
+assert(samples>100000);
+console.log('Botev transverse separation checks',samples);
+`)(assert);
+// A westbound TM24 is waiting upstream of the other crossing. It
+// cannot reach the first line. The truck may stage but must still
+// reserve the junction before entering the signal approach.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const e=edge(442347182),prev=edge(936872668),route=[630209977,904431778,287247457,630209981].map(edge);
+const fleet=Trams.__fleet(),tram=fleet.find(t=>t.id==='tram:sim:TM24:0:0');
+fleet.splice(0,fleet.length,tram);
+let at=0,best=Infinity;
+for(let s=0;s<tram.path.len;s+=.005){
+  const p=Trams.__pointAt(tram.path,s,1),d=Math.hypot(p.x-7.9405,p.y-39.8799);
+  if(d<best){at=s;best=d;}
+}
+assert(best<.005,'TM24 approach');
+Object.assign(tram,{s:at,dir:1,bodySign:1,dwell:0,at:null,speed:.378,parked:false,clearanceBlocked:true});
+const [car]=Drivers.fleet,kind='semi';
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+Object.assign(car,{kind,e,next:route[0],prev,prevOff:g.laneOffset(prev,0,kind).off,chosen:true,
+  routeEdges:route.slice(),s:e.len-.58,lane:0,off:g.laneOffset(e,0,kind).off,parking:null,
+  v:.5,speed:.50,stuck:0,distance:0,junctions:new Set()});
+Drivers.__indexVehicles();
+let staged=false,claimed=false,cleared=false;
+for(let i=0;i<460;i++){
+  if(i>=40)Trams.update(.05);
+  const networkTrams=Trams.list(),t=networkTrams[0];
+  Drivers.update(.05,{g:{vt:24+i*.05},nearPeds:()=>[],networkTrams});
+  const p=Drivers.place(car);
+  assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',{x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)},.006));
+  staged||=i<40&&car.e===route[0];
+  claimed||=car.e===route[0]&&Drivers.__junctionHeld(car,route[0].b);
+  if(car.e===route[3]){cleared=true;break;}
+}
+assert(staged&&claimed&&cleared,'TM24 approach blocked '+[staged,claimed,cleared,car.e.id,car.waitReason]);
+`)(assert);
+// A tram held upstream can repeatedly miss the forecast arrival.
+// After one missed cycle, reserve a gap. The simulated tram must
+// yield to the car and move again after its rear exits the merge.
+new Function('assert',prefix+code+`
+Drivers.update(.001,null);Drivers.__pauseAdmission();
+const g=Drivers.__roundTest(),edge=id=>g.edges.find(e=>e.id==='osm:'+id+':segment:0:forward');
+const e=edge(442347182),prev=edge(936872668),route=[630209977,904431778,287247457,630209981].map(edge);
+const fleet=Trams.__fleet(),tram=fleet.find(t=>t.id==='tram:sim:TM32:0:0');
+fleet.splice(0,fleet.length,tram);
+const [car]=Drivers.fleet,template={...car};
+let count=0;
+Drivers.fleet.splice(1);Drivers.buses.length=0;
+for(const kind of ['semi','sedan','police','van','hatch','taxi'])for(const at of [62.9,63.5,63.85,64.1])for(const vt of [24,31]){
+  Object.assign(tram,{s:at,dir:1,bodySign:1,dwell:0,at:null,sweepFrom:null,yieldingTo:null,speed:.378,parked:false,clearanceBlocked:true});
+  Drivers.__releaseJunction(car);Object.assign(car,template);
+  Object.assign(car,{kind,e,next:route[0],prev,prevOff:g.laneOffset(prev,0,kind).off,chosen:true,
+    routeEdges:route.slice(),s:e.len-.58,lane:0,off:g.laneOffset(e,0,kind).off,parking:null,
+    v:.5,speed:.50,stuck:0,distance:0,junctions:new Set()});
+  Drivers.__indexVehicles();
+  let claimed=false,cleared=false,yielded=false,stage=-1;
+  for(let i=0;i<870;i++){
+    if(i>=344)Trams.update(.05);
+    const networkTrams=Trams.list(),t=networkTrams[0];
+    Drivers.update(.05,{g:{vt:vt+i*.05},nearPeds:()=>[],networkTrams});
+    const p=Drivers.place(car);
+    assert(!car.retiring&&Drivers.fleet.includes(car));
+    assert(!VehicleGeometry.vehicleFootprintsOverlap(kind,p,'tram',{x:t.x,y:t.y,ang:Math.atan2(t.dy,t.dx)},.006));
+    if(i===300)assert(car.e===e&&car.waitReason==='tram');
+    if(stage<0&&car.e===route[0])stage=i;
+    claimed||=car.e===route[0]&&Drivers.__junctionHeld(car,route[0].b);
+    yielded||=t.clearanceBlocked&&t.yieldingTo===car.id;
+    cleared||=car.e===route[3];
+    if(cleared&&tram.s>66)break;
+  }
+  assert(stage>320&&stage<540&&claimed&&cleared&&tram.s>66,
+    'TM32 gap '+[kind,at,vt,stage,claimed,cleared,yielded,car.e.id,car.waitReason,tram.s]);
+  // New arrivals can be held, committed trams inside the enlarged
+  // junction guard must exit before the car can advance.
+  if(at===63.85)assert(yielded&&stage<390,kind+' no reciprocal gap');
+  if(at>=64.1)assert(!yielded&&stage>425,kind+' failed to yield');
+  count++;
+}
+assert.equal(count,48);
+console.log('Botev delayed TM32 releases',count);
+`)(assert);

@@ -8656,12 +8656,13 @@ const Drivers = (() => {
     railGaps.set(b,{m,until:clock+5,clearAt:(b.distance||0)+e.s-b.s+body+.22});
   }
   function holdsForCoach(current,distance,poseAt,tram){
-    for(const [b,{m,turns}] of railGaps){
+    for(const [b,{m,turns,botevMerge}] of railGaps){
       if(turns){
         const anchor=turns[0].railPoses[0];
         if(Math.hypot(current.x-anchor.x,current.y-anchor.y)>4)continue;
         const size=VehicleGeometry.size('tram'),shape={halfLength:size.l,halfWidth:size.w,pad:0};
-        const hits=p=>turns.some(turn=>turn.railPoses.some(q=>boxesOverlap(q,q,p,shape)));
+        const hits=p=>(!botevMerge||Math.sin(p.ang)<=-.28)&&
+          turns.some(turn=>turn.railPoses.some(q=>boxesOverlap(q,q,p,shape)));
         if(hits(current))continue;
         const steps=Math.ceil(distance/.01);
         for(let i=1;i<=steps;i++)if(hits(poseAt(distance*i/steps))){
@@ -9312,16 +9313,37 @@ const Drivers = (() => {
     const span=budapest||eastVeslets||platform ? link.len+.5 : Math.min(link.len,northbound ? .62 : 1.28);
     const seconds=(gap+2*body+span+approach)/Math.max(.1,c.v)+(bend||botevMerge?SIGNAL_CYCLE:.6);
     const offset=laneOffset(link,c.lane,c.kind).off;
-    const center=(span-approach)/2;
+    // Only the approach to the stop line needs advance protection.
+    // The junction owner checks the rest of the manoeuvre separately.
+    // Extending past the line would count every crossing tram even
+    // when it cannot touch this queue in any direction.
+    const end=botevMerge?span-entryStopLine(link,link.b.out[0],body):span;
+    const center=(end-approach)/2;
     const strip={x:link.a.x+link.dx*center-link.dy*offset,y:link.a.y+link.dy*center+link.dx*offset,
-      ang:Math.atan2(link.dy,link.dx),halfLength:body+(span+approach)/2,halfWidth:dim.w,pad:.06};
+      ang:Math.atan2(link.dy,link.dx),halfLength:body+(end+approach)/2,halfWidth:dim.w,pad:.06};
     // TM51 starts nearly parallel to Botev. Its cab sweeps the
     // lane before its heading meets the crossing-angle threshold.
     if(budapest||platform||eastVeslets)strip.halfWidth+=.12;
-    return tramSweepsStrip(R,strip,seconds,null,bend&&e.sharedTrack?c.id:null,
+    // During close headways a tram can always be predicted at the
+    // merge before the end of the next cycle. Reserve a bounded gap
+    // for the waiting leader. Trams already entering keep priority.
+    if(botevMerge&&gap<=1e-6&&c.stuck>=SIGNAL_CYCLE&&!c.junctions?.size&&
+       !nearbyVehicles(link.a.x,link.a.y,1.8,false).some(q=>q.actor!==c&&
+         (q.actor.e===link||q.actor.e===link.b.out[0]))){
+      // The near edge keeps following cabs beyond the full merge
+      // claim, leaving room for a service held at the switch to wait.
+      const rear=.085,front=span+.35,mid=(front-rear)/2;
+      const guard={x:link.a.x+link.dx*mid-link.dy*offset,y:link.a.y+link.dy*mid+link.dx*offset,
+        ang:strip.ang,pad:.12,halfWidth:dim.w+.22,halfLength:(front+rear)/2};
+      if(tramSweepsStrip(R,guard,1.7,'northbound',null,true,false,true))return Math.max(0,gap);
+      railGaps.set(c,{botevMerge:true,turns:[{railPoses:[guard]}],until:clock+SIGNAL_CYCLE,
+        clearAt:(c.distance||0)+e.len-c.s+link.len+link.b.out[0].len+body+.22});
+      return room;
+    }
+    return tramSweepsStrip(R,strip,seconds,botevMerge?'northbound':null,bend&&e.sharedTrack?c.id:null,
       !!(budapest||platform||eastVeslets||bend||botevMerge))?Math.max(0,gap):room;
   }
-  function tramSweepsStrip(R,strip,seconds,direction=null,leaderId=null,departures=false,skipHeld=false){
+  function tramSweepsStrip(R,strip,seconds,direction=null,leaderId=null,departures=false,skipHeld=false,holdArrivals=false){
     const t=VehicleGeometry.size('tram'),shape={halfLength:t.l,halfWidth:t.w,pad:0};
     for(const tram of R.networkTrams){
       // Evlogi still checks the held body in the crossing reservation.
@@ -9330,9 +9352,14 @@ const Drivers = (() => {
       // take its projected turn until the trailer clears the bend.
       if(leaderId!=null&&tram.yieldingTo===leaderId)continue;
       if(tram.source!=='sim'||Math.hypot(tram.x-strip.x,tram.y-strip.y)>strip.halfLength+t.l+.25+seconds*tram.speed)continue;
-      const poses=Trams.departureSweep(tram,seconds,departures);
+      // A gap can hold a stationary tram at its current position.
+      // Its body remains an obstacle, as does every moving approach.
+      const poses=holdArrivals&&tram.clearanceBlocked?[]:Trams.departureSweep(tram,seconds,departures);
       poses.push({x:tram.x,y:tram.y,ang:Math.atan2(tram.dy,tram.dx)});
       for(const q of poses){
+        // The Botev merge guard covers the northbound cab and its
+        // diagonal approach. Transverse service crosses beyond it.
+        if(direction==='northbound'&&Math.sin(q.ang)>-.28)continue;
         if(direction==='opposing'&&Math.cos(q.ang-strip.ang)>-.8)continue;
         if(direction==='crossing'&&Math.abs(Math.sin(q.ang-strip.ang))<=.35)continue;
         if(boxesOverlap(strip,strip,q,shape))return true;
