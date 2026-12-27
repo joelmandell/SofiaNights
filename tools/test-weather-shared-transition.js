@@ -18,7 +18,23 @@ assert.match(render3d, /game && game\.environment && game\.environment\.wet/);
 assert.match(render3d, /game && game\.environment && game\.environment\.snow/);
 assert.match(render3d, /environment\.atmosphere\?\.cloud/);
 assert.match(render3d, /atmosphere\.storm/);
-assert.match(main, /game\.tick\(dt\);[\s\S]*Trams\.update\(dt\);\s*renderer\.update\(dt\);/);
+// Exercise the real frame (not a regex requiring adjacent statements):
+// the environment advances once, both transport owners update once, then
+// the renderer reads that shared state. Official exterior ownership depends
+// on the publication committed by Trams.update; offline keeps timetable order.
+const frame = main.match(/game\.tick\(dt\);[\s\S]*?renderer\.update\(dt\);/)?.[0];
+assert(frame, 'shared simulation frame missing');
+for (const official of [false, true]) {
+  const calls = [];
+  const step = new Function('game','TransitCalendar','SofiaLive','OuterTransit','Trams','renderer','GRID','dt',frame);
+  step({tick:()=>calls.push('game')},{sync:()=>calls.push('calendar')},
+    {officialOnly:()=>official},{tick:()=>calls.push('outer')},
+    {fit:()=>calls.push('fit'),update:()=>calls.push('trams')},
+    {update:()=>calls.push('renderer')},96,1/60);
+  assert.deepEqual(calls, official
+    ? ['game','calendar','fit','trams','outer','renderer']
+    : ['game','calendar','outer','fit','trams','renderer']);
+}
 
 const fixture = `
 const run=(fps,weather,duration)=>{
