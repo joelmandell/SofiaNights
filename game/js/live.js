@@ -96,6 +96,9 @@ const SofiaLive = {
   MAX_TRACKS:10000,nextRetirement:Infinity,
   busy:false,pending:null,error:null,via:null,at:0,feedAt:0,lastPublication:0,count:0,timer:0,timeout:0,fetchController:null,onChange:null,
   tracks:new Map(),coverage:new Set(),revision:0,displayCache:null,clearance:null,stagedRows:null,
+  // This is the most recent validated position publication, not the
+  // interpolated presentation fleet or the synthetic timetable.
+  reportedPublication:null,
   handoffs:new Map(),HANDOFF_MS:650,pendingSnapshot:null,pendingAt:0,framePrevious:new Map(),frameCurrent:new Map(),frameAt:0,frameDuration:0,frameRows:null,
   serviceKey(kind,num){return `${kind}:${String(num)}`;},
   // The validity of a retained fix belongs to its own publication. A
@@ -296,8 +299,13 @@ const SofiaLive = {
       }else rows[index]=fix;
     }
     const active=rows.filter(row=>!row.conflict&&!ambiguous.has(row.id)&&!this.cancelled(row,cancellations));
+    // A truly empty time-stamped full publication differs from a
+    // notice-only or unrecognised/invalid payload. Neither proves
+    // that the physical city has zero vehicles.
+    const publicationKind=active.length?'positions':!feed[2]?.length&&feedAt?'empty':
+      cancellations.size?'notices':'unknown';
     return {rows:active,coverage:new Set(active.map(row=>row.kind)),cancellations,
-      feedAt:feedAt||null,receivedAt:now,missingTimes};
+      publicationKind,feedAt:feedAt||null,receivedAt:now,missingTimes};
   },
   // Generated arrays are immutable during play. A map reload can replace
   // them or increment a source's revision in place. Never carry playback,
@@ -663,6 +671,35 @@ const SofiaLive = {
     }
     return counts;
   },
+  // Number of unique current accepted reports in the last full
+  // position publication. Missing, stale, and zero reports are
+  // different states; a partial/notice update must never renew age.
+  recordReportedPublication(snapshot,publication){
+    if(snapshot.publicationKind!=='positions'&&snapshot.publicationKind!=='empty')return;
+    if(!Number.isFinite(publication)||this.reportedPublication&&publication<this.reportedPublication.at)return;
+    const reports=new Map();
+    for(const row of snapshot.rows){
+      if(!['tram','bus','trolleybus'].includes(row.kind)||!row.id||
+         !Number.isFinite(row.observedAt)||!Number.isFinite(row.x)||!Number.isFinite(row.y))continue;
+      reports.set(row.id,Object.freeze({...row,validUntil:Math.min(row.observedAt,publication)+this.MAX_AGE}));
+    }
+    this.reportedPublication={at:publication,feedAt:snapshot.feedAt||null,kind:snapshot.publicationKind,reports};
+  },
+  reportedFleet(now=Date.now()){
+    const p=this.reportedPublication;
+    if(!p||now-p.at>this.MAX_AGE||now<p.at-30000||this.clockRolledBack(now))return null;
+    const city={tram:0,bus:0,trolleybus:0},board={tram:0,bus:0,trolleybus:0};
+    let expired=0,cancelled=0;
+    for(const row of p.reports.values()){
+      if(now>row.validUntil){expired++;continue;}
+      if(this.cancelled(row,this.notices)){cancelled++;continue;}
+      city[row.kind]++;
+      if(row.x>=0&&row.x<=GRID&&row.y>=0&&row.y<=GRID)board[row.kind]++;
+    }
+    const total=Object.values(city).reduce((a,b)=>a+b,0),inBoard=Object.values(board).reduce((a,b)=>a+b,0);
+    return {at:p.at,feedAt:p.feedAt,kind:p.kind,city,board,total,inBoard,expired,cancelled,
+      outsideBoard:total-inBoard,reportedOnly:true};
+  },
   apply(snapshot,now=Date.now()){
     this.frameRows=null;
     this.syncRouteSources();
@@ -675,6 +712,7 @@ const SofiaLive = {
       if(snapshot.rows.length&&!rows.length&&!snapshot.cancellations?.size)return;
       snapshot={...snapshot,rows,coverage:rows.length===snapshot.rows.length?snapshot.coverage:new Set(rows.map(r=>r.kind)),cancellations:this.notices};
     }
+    this.recordReportedPublication(snapshot,publication);
     const next=new Map(),coverage=new Set(snapshot.coverage),staged=[];
     // A standalone trip update changes only the named journeys. It is
     // not a new vehicle snapshot and cannot renew unrelated tracks.
@@ -898,6 +936,7 @@ const SofiaLive = {
     this.framePrevious.clear();this.frameCurrent.clear();this.frameAt=0;this.frameDuration=0;
     this.at=0;this.feedAt=0;this.lastPublication=0;this.count=0;this.missingTimes=0;
     this.tracks.clear();this.notices.clear();this.coverage.clear();this.handoffs.clear();
+    this.reportedPublication=null;
     this.routeCache.clear();this.nextRetirement=Infinity;
     this.displayCache=null;this.revision++;
   },
@@ -916,7 +955,7 @@ const SofiaLive = {
       const cancellations=this.mergeNotices(pending.cancellations,snapshot.cancellations,now);
       // A notice arriving between simulation frames must not discard an
       // already staged position snapshot or replace its publication time.
-      const positions=snapshot.rows.length?snapshot:pending;
+      const positions=snapshot.rows.length||snapshot.publicationKind==='empty'?snapshot:pending;
       snapshot={...positions,cancellations};
     }
     this.pendingSnapshot=snapshot;this.pendingAt=now;return true;
@@ -1125,7 +1164,8 @@ const SofiaLive = {
       if(!body||!body.length)throw Error(err||'empty response');
       const snapshot=this.parse(body);
       if(!snapshot.rows.length&&snapshot.missingTimes)this.missingTimes=snapshot.missingTimes;
-      if(!snapshot.rows.length&&!snapshot.cancellations?.size)throw Error('no recognised fresh surface vehicles');
+      if(!snapshot.rows.length&&!snapshot.cancellations?.size&&snapshot.publicationKind!=='empty')
+        throw Error('no recognised fresh surface vehicles');
       if(!this.stage(snapshot))throw Error('older feed');
       this.error=null;this.failures=0;this.retryAt=this.requestedAt+this.POLL;
     }catch(e){
@@ -1158,7 +1198,7 @@ const SofiaLive = {
     const simTrams=rail?rail.simulated>0:typeof Trams!=='undefined'&&Trams.list().some(v=>v.source==='sim');
     const shown=rail&&road?{trams:rail.total,road:road.length,trolley:road.filter(v=>v.kind==='trolleybus').length}:null;
     const mixed=held.length||stale.length||!allLive||simBuses||simTrams;
-    return {shown,on:!!this.timer,source:anyLive?(mixed?'mixed':'live'):held.length?'held':stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,held:held.length,stale:stale.length,
+    return {shown,reported:this.reportedFleet(now),on:!!this.timer,source:anyLive?(mixed?'mixed':'live'):held.length?'held':stale.length?'stale':'sim',trams,buses,trolleybuses,count:a.length,held:held.length,stale:stale.length,
       tramLive,busLive,trolleybusLive,roadLive:busLive||trolleybusLive,at:this.at,feedAt:this.feedAt,missingTimes:this.missingTimes||0,via:this.via,error:this.error,attrib:this.ATTRIB};
   }
 };

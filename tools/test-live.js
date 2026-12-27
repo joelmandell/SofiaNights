@@ -7,6 +7,34 @@ const code=names.map(n=>fs.readFileSync(path.join(root,n+'.js'),'utf8')).join('\
 const prefix="const window={},document={};\n";
 const fixtureMap="const SOFIA_TRANSIT_ROUTES={A123:{kind:'bus',num:'84'},TB99:{kind:'trolleybus',num:'9'}};\n";
 const timeChecks=`
+// Current reported fleet is neither retained playback nor synthetic dispatch.
+{
+ const t=now+1000000,sec=Math.floor(t/1000);
+ SofiaLive.clearObservations();
+ const pub=feed([entity('ledger-t','TM27',48,48,sec),entity('ledger-b','A123',110,50,sec),
+             entity('ledger-b','A123',110,50,sec),entity('ledger-tb','TB99',49,49,sec)],sec);
+ const frame=SofiaLive.parse(pub,t);
+ assert(frame.publicationKind==='positions','position publication kind');
+ SofiaLive.apply(frame,t);
+ let report=SofiaLive.reportedFleet(t);
+ assert(report.total===3&&report.inBoard===2&&report.outsideBoard===1,'reported counts mixed with presentation');
+ assert(report.city.tram===1&&report.city.bus===1&&report.city.trolleybus===1,'mode counts');
+ const next=SofiaLive.parse(feed([entity('ledger-t','TM27',48,48,sec+1)],sec+1),t+1000);
+ SofiaLive.apply(next,t+1000);
+ report=SofiaLive.reportedFleet(t+1000);
+ assert(report.total===1&&report.city.bus===0&&report.city.trolleybus===0,'absent reports carried forward');
+ assert(SofiaLive.reportedFleet(t+SofiaLive.MAX_AGE+2000)===null,'stale counts still current');
+ const empty=SofiaLive.parse(feed([],sec+2),t+2000);
+ assert(empty.publicationKind==='empty','explicit empty publication was ambiguous');
+ SofiaLive.apply(empty,t+2000);
+ report=SofiaLive.reportedFleet(t+2000);
+ assert(report.kind==='empty'&&report.total===0&&report.inBoard===0&&report.reportedOnly,'empty count not explicit');
+ // Nonempty malformed/unsupported-only data is not a valid zero.
+ const unknown=SofiaLive.parse(feed([entity('ledger-metro','M1',48,48,sec+3)],sec+3),t+3000);
+ assert(unknown.publicationKind==='unknown','unsupported payload presented as empty');
+ SofiaLive.clearObservations();
+ assert(SofiaLive.reportedFleet(t+3000)===null,'clear retained publication');
+}
 // Arrival estimates require a trustworthy observation clock and finite route inputs.
 // A noisy speed spike must not shorten a delayed service's ETA.
 for(const [kind,routeId,num] of [['bus','A123','84'],['tram','TM27','1'],['trolleybus','TB99','9']]){
