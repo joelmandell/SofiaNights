@@ -16,12 +16,13 @@ const parse=bytes=>{ctx._wheelBytes=toRealmBuffer(bytes);return get('SofiaGltf.p
 // Exercise the production imported vertex transform with verified GLBs.
 // In a frame facing +X, a positive steering angle points toward +Z.
 const renderer=fs.readFileSync(path.join(root,'js/render3d.js'),'utf8');
-const functions=['carFrame','carWheelDistance','carBody'].map(name=>{
+const functions=['carFrame','carWheelFit','carWheelDistance','carBody'].map(name=>{
  const start=renderer.indexOf('  function '+name+'(');
  assert(start>=0);
  return renderer.slice(start,renderer.indexOf('\n  }',start)+4);
 }).join('\n');
 const draw=new Function('A','imported','steer','lit','braking',`
+ const carFitCache=new WeakMap();
  const out=[],sun={night:lit?1:0},rgb=()=>[.4,.5,.6],lerp=(a,b,t)=>a+(b-a)*t;
  const VehicleGeometry={size:()=>({l:.2,w:.08})},SofiaVehicles={variant:()=>({id:1})};
  const SofiaActorAssets={registry:{vehicle:()=>imported}},firstPerson=()=>false;

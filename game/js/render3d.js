@@ -4737,6 +4737,40 @@ const Sofia3D = (() => {
     }
     box(-1.001,-.991,-.009,.009,.331,.909,black);
   }
+  // Match complete triangles on the fixed dark caps from vehicle.py.
+  // Saloon and hatch exports have different radii but the same .105 m
+  // cap width, centred .032 m outboard of each hub. The caps reach the
+  // GLB origin before the tyres do. Measure the rotating tread once per
+  // verified model to put the actual wheels on the road.
+  const carFitCache=new WeakMap();
+  function carWheelFit(model){
+    if(carFitCache.has(model))return carFitCache.get(model);
+    const a=model.vertices,[width,height,length]=model.authoredSize;
+    const well=new Uint8Array(a.length/10);
+    const axle=model.wheelGroups.map(g=>{
+      const c=g.center;
+      let radius=0;
+      for(const r of g.ranges)for(let v=r.startVertex;v<r.startVertex+r.vertexCount;v++){
+        const i=v*10;
+        radius=Math.max(radius,Math.hypot(a[i+1]-c[1],(a[i+2]-c[2])*g.radiusNormY/g.radiusNormZ));
+      }
+      for(let i=0;i<a.length;i+=30){
+        if(Math.abs(a[i+6]-.055)>.001||Math.abs(a[i+7]-.06)>.001||Math.abs(a[i+8]-.07)>.001)continue;
+        let k=i;
+        for(;k<i+30;k+=10){
+          const dx=Math.sign(c[0])*(a[k]-c[0])*width*.5;
+          if(Math.abs(Math.abs(dx-.032)-.0525)>.002)break;
+          const r=Math.hypot((a[k+1]-c[1])*height,(a[k+2]-c[2])*length*.5);
+          if(r<.300||r>.353)break;
+        }
+        if(k===i+30)well.fill(1,i/10,i/10+3);
+      }
+      return radius;
+    });
+    const fit={well,axle};
+    carFitCache.set(model,fit);
+    return fit;
+  }
   function carWheelDistance(actor){
     return actor?.wheelDistance??actor?.distance??0;
   }
@@ -4800,6 +4834,7 @@ const Sofia3D = (() => {
       const scale=Math.min(dim.l*2/(length*1.026),dim.w*2/(width*1.022));
       const a=imported.vertices,h=height*scale,L=length*scale*.5,W=width*scale*.5,
         runs=wheelPoseFor(kind,profile.id,actorId,imported,travelled,h,L);
+      const fit=passenger&&runs.length?carWheelFit(imported):null;
       const tint=rgb(paint||'#b9bfc4');
       const steer=travel?.steer||0,cs=Math.cos(steer),sn=Math.sin(steer);
       // Some trucks have a non-steering middle axle slightly ahead of centre.
@@ -4811,7 +4846,7 @@ const Sofia3D = (() => {
           for(;v<run.endVertex;v++){
             const i=v*10;let lx=a[i],ly=a[i+1],lz=a[i+2],nx=a[i+3],ny=a[i+4],nz=a[i+5];
             const c=run.center,dy=(ly-c[1])*h,dz=(lz-c[2])*L*run.zComp,ry=dy*run.co-dz*run.si,rz=dy*run.si+dz*run.co;
-            ly=c[1]*h+ry;lz=c[2]*L+rz/run.zComp;
+            ly=(fit?fit.axle[run.group]:c[1])*h+ry;lz=c[2]*L+rz/run.zComp;
             const ddy=ny/h,ddz=nz/(L*run.zComp);
             const nxw=nx/W,nyw=ddy*run.co-ddz*run.si,
               nzw=(ddy*run.si+ddz*run.co)*run.zComp;
@@ -4831,7 +4866,9 @@ const Sofia3D = (() => {
         }else{
           const stop=run?run.startVertex:vertexCount;
           for(;v<stop;v++){
-            const i=v*10,x=a[i]*W,y=a[i+1]*h,z=a[i+2]*L,nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L,n=Math.hypot(nx,ny,nz)||1;
+            const i=v*10,y=a[i+1]*h,z=a[i+2]*L,nx=a[i+3]/W,ny=a[i+4]/h,nz=a[i+5]/L,n=Math.hypot(nx,ny,nz)||1;
+            // Keep the fixed cap behind the rim even at full steering lock.
+            const x=a[i]*W-(fit&&fit.well[v]?Math.sign(a[i])*.09*scale:0);
             let cr=a[i+6],cg=a[i+7],cb=a[i+8];
             // Preserve chrome, number plates, lamps and alloy wheels.
             const panel=Math.abs(cr-.80)<.001&&Math.abs(cg-.81)<.001&&Math.abs(cb-.83)<.001;
@@ -4852,7 +4889,7 @@ const Sofia3D = (() => {
       noteImported(kind,imported);
       if(commercial)freightTrim(F,kind,profile.id,L,W,h,base,lit);
       if(kind==='semi')tractorDeck(F,L,W,h,base,tint,.31,.64);
-      vehicleSignals(F,L,W,base+h*(commercial?.42:.61),travel,lit);
+      vehicleSignals(F,L,W,passenger?base:base+h*(commercial?.42:.61),travel,lit,passenger?scale:0);
       return;
     }
     if(passenger){
@@ -4910,8 +4947,21 @@ const Sofia3D = (() => {
     vehicleSignals(F,L,W,belt,travel,lit);
   }
 
-  function vehicleSignals(F,L,W,belt,travel,lit){
+  function vehicleSignals(F,L,W,belt,travel,lit,scale=0){
     if(!travel)return;
+    // Imported saloons and hatchbacks already light their tail meshes
+    // under braking. Place the amber inserts in the authored clusters
+    // and a short side repeater on the wing, scaled in model metres.
+    if(scale){
+      if(travel.blink>.5&&travel.turn){
+        const amber=rgb('#ffad32'),side=travel.turn>0?1:-1;
+        const v=side*(W-.19*scale),r=.053*scale;
+        carBox(F,L-.028*scale,L+.005*scale,v-r,v+r,belt+.735*scale,belt+.782*scale,amber,1.25);
+        carBox(F,-L+.012*scale,-L+.056*scale,v-r,v+r,belt+.749*scale,belt+.799*scale,amber,1.25);
+        carBox(F,L-.53*scale,L-.413*scale,side*(W-.112*scale),side*(W-.061*scale),belt+.745*scale,belt+.784*scale,amber,1.2);
+      }
+      return;
+    }
     if(travel.braking){
       const brake=rgb('#ff2820');
       for(const side of [-1,1]){
