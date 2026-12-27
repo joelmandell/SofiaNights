@@ -3626,14 +3626,18 @@ const Drivers = (() => {
       }else if(needsShortTurn(a,b,ao,bo,kind)&&!offsetTurnSpan(a,b,ao,bo,kind)){
         // Try asymmetric tangents when the primary fit fails the
         // footprint test. Cache misses as well as successful fits.
-        for(const [ta,tb] of [[0,0],[.7,.22],[.22,.7],[.25,.25],[.8,.8],[.2,1],[1,.2]]){
+        for(const [ta,tb] of [[0,0],[.7,.22],[.22,.7],[.25,.25],[.8,.8],[.2,1],[1,.2],[.7,1]]){
           curve=fitShortTurn(a,b,ao,bo,kind,ta,tb);
           if(curve)break;
         }
         // Compact curves can still clip the outer kerb. Only expand
         // mapped through turns. Never extend beyond half either edge.
         if(!curve&&!painted&&a.twin!==b&&!sweptTurnApproaches.has(a.sourceWayId)){
-          for(const [ta,tb] of [[.45,.45],[.7,.1],[.25,.25],[.25,.45],[1,.7],[.7,1]]){
+          for(const [ta,tb] of [
+            [.45,.45],[.7,.1],[.25,.25],[.25,.45],[1,.7],[.7,1],
+            [.1,1],[.45,.1],[.1,.45],[.7,.25],[.7,.45],
+            [1.4,.25],[1.4,.7],[1.4,.05],[.05,.45]
+          ]){
             curve=fitShortTurn(a,b,ao,bo,kind,ta,tb,true);
             if(curve)break;
           }
@@ -3671,13 +3675,17 @@ const Drivers = (() => {
         if((1+along*r)*Math.cos(delta)+across*r*Math.sin(delta)<=0)return true;
       }
     }
-    // Also check the unclamped body on skewed lane transitions.
-    if(Math.abs(ao-bo)<.04||Math.abs(turn)<.5)return false;
-    const from=Math.atan2(a.dy,a.dx);
+    // A long van can catch the outer kerb even at equal offsets.
+    // Probe the raw miter before per-pose fallback can make the
+    // vehicle shift sideways for just one step of an otherwise
+    // continuous turn. This test runs once per cached connector.
+    const van=kind==='van';
+    if(Math.abs(turn)<(van ? .25 : .5))return false;
+    const from=Math.atan2(a.dy,a.dx),samples=van||kind==='semi' ? 64 : 32;
     for(const [e,off,sign] of [[a,ao,-1],[b,bo,1]]){
       const blend=turnBlend(e,kind);
-      for(let i=0;i<16;i++){
-        const f=i/16,w=f*f*(3-2*f),d=f*sign*blend;
+      for(let i=0;i<samples;i++){
+        const f=i/samples,w=f*f*(3-2*f),d=f*sign*blend;
         const x=a.b.x+e.dx*d-e.dy*off*w+j.x*(1-w),y=a.b.y+e.dy*d+e.dx*off*w+j.y*(1-w);
         if(!VehicleGeometry.roadClear(kind,x,y,from+turn*(.5+.5*sign*w)))return true;
       }

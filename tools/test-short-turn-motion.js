@@ -31,7 +31,14 @@ const cases=[
  [1054414078,22878513],[630209980,685760949],[157725694,669871283,'reverse'],
  [33851629,694793403],[292556575,904431777],[467920005,538215080],
  [1341771838,256185602],[280653328,19790670],[1343025303,281197482,'reverse'],
- [1462612854,671108370],[1223449813,1223449811,'reverse']
+ [1462612854,671108370],[1223449813,1223449811,'reverse'],
+ // Equal-offset van corners, a shallow merge and sharp trailer
+ // turns where a single frame of kerb fallback caused a jump.
+ [255064828,693625369,'reverse'],[305211079,914369448],
+ [157740322,1315708659,'reverse'],[157690174,749217714],
+ [603512964,673724111,'reverse'],[1128202025,22893222],
+ [451756746,1128202025],[1002077562,980089237,'reverse'],
+ [1223449813,215631370,'reverse'],[1223449815,1223449814]
 ];
 const delta=(a,b)=>Math.atan2(Math.sin(b.ang-a.ang),Math.cos(b.ang-a.ang));
 const ahead=(p,q)=>(q.x-p.x)*Math.cos(p.ang)+(q.y-p.y)*Math.sin(p.ang);
@@ -49,8 +56,11 @@ for(const ids of cases){
   const span=Math.min(.48,a.len/2),end=Math.min(.48,b.len/2);
   const dim=VehicleGeometry.size(kind);
   let prev=null,turn=0;
-  for(let i=0;i<=512;i++){
-   const d=(span+end)*i/512-span,p=at(d);
+  // Include extra samples on the sharpest van curves, where the
+  // controller caps travel near .1 tile/s to hold angular speed.
+  const samples=kind==='van'&&(ids[0]===1128202025||ids[0]===1223449815) ? 1024 : 512;
+  for(let i=0;i<=samples;i++){
+   const d=(span+end)*i/samples-span,p=at(d);
    assert(VehicleGeometry.roadClear(kind,p.x,p.y,p.ang),label+' off road');
    if(prev){
     assert(ahead(prev,p)>0,label+' reversed at '+d);
@@ -80,7 +90,7 @@ for(const ids of cases){
 assert(wraps>0,'must sample heading wrap across +/- PI');
 // Use real driver admission and carStepPose across the junction. Start
 // with an unopposed green and a fast car about to enter each turn.
-for(const [from,to,kind,direction] of [
+for(const [from,to,kind,direction,lane=0] of [
  [1198097538,1198097536,'semi'],[157725692,953081791,'police'],
  [1234144805,1234144805,'hatch'],[936872652,686398511,'van'],
  [936872672,288275769,'van'],[951273141,404864480,'semi'],
@@ -90,11 +100,15 @@ for(const [from,to,kind,direction] of [
  [292556575,904431777,'van'],
  [1341771838,256185602,'hatch'],[280653328,19790670,'sedan'],
  [1343025303,281197482,'hatch','reverse'],[1462612854,671108370,'van'],
- [1223449813,1223449811,'sedan','reverse']
+ [1223449813,1223449811,'sedan','reverse'],
+ [255064828,693625369,'van','reverse'],[305211079,914369448,'van'],
+ [157690174,749217714,'sedan'],[1002077562,980089237,'van','reverse'],
+ [1128202025,22893222,'van','forward',1],[1223449815,1223449814,'van'],
+ [1510873265,1510873262,'hatch'],[1510873265,1510873262,'van']
 ]){
  const [e,next]=pair(from,to,direction);
  assert(g.allowed(e,kind)&&g.legalTurn(e,next,kind),from+' illegal '+kind);
- const c={id:'fixture:'+from,e,next,kind,lane:0,off:g.laneOffset(e,0,kind).off,s:e.len-Math.min(.6,e.len*.5),
+ const c={id:'fixture:'+from,e,next,kind,lane,off:g.laneOffset(e,lane,kind).off,s:e.len-Math.min(.6,e.len*.5),
    speed:.74,v:.74,chosen:true,seed:42,choice:0,stuck:0,distance:0,junctions:new Set(),routeEdges:[next],goal:null};
  fleet.splice(0,Infinity,c);Drivers.__indexVehicles();
  const R={g:{vt:0},nearPeds:()=>[],networkTrams:[]};
