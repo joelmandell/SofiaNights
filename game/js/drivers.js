@@ -2550,7 +2550,7 @@ const Drivers = (() => {
       // broad exclusion on the approach and clipped terminal turns.
       if(movement?.railPoses&&(!(movement.terminalApproach||movement.clippedTerminalEntry)||tram.source==='sim')){
         if(movement.railPoses.some(p=>boxesOverlap(p,p,pose,shape)))return true;
-      }else if(movement?.railSweep){
+      }else if(movement?.railSweep&&(!movement.simOnlySweep||tram.source==='sim')){
         if(boxesOverlap(movement.railSweep,movement.railSweep,pose,shape))return true;
       }else if(movement?.strips){
         if(movement.segments.some((seg,i)=>{
@@ -3075,17 +3075,16 @@ const Drivers = (() => {
         halfLength:span/2+body,halfWidth:VehicleGeometry.size(actor.kind).w,pad:.08};
       movement={...movement,railTurn:true,railSweep};
     }
-    // A long queue beside the Botev switch can see the centreline
-    // occupied throughout successive signal cycles. The through lane
-    // remains on the outer strip across the shallow bend. Reserve the
-    // fitted corridor in both directions of the car/tram conflict test.
+    // The shallow Botev bend stays in the outer lane alongside the
+    // switch. Check the fitted corridor from the first request with
+    // simulated trams. Keep the existing wider check for live fixes.
     if(actor.e?.sourceWayId==='936872668'&&actor.next?.sourceWayId==='442347182'&&
-       actor.stuck>=6*SIGNAL_CYCLE&&!actor.parking&&movement?.strips){
+       !actor.parking&&movement?.strips){
       const a=actor.e,x=node.x-a.dy*actor.off,y=node.y+a.dx*actor.off;
       const dim=VehicleGeometry.size(actor.kind);
       const railSweep={x,y,ang:Math.atan2(a.dy,a.dx),halfLength:Math.hypot(dim.l,dim.w)+.565,
         halfWidth:dim.w+.04,pad:.065};
-      movement={...movement,railTurn:true,railSweep};
+      movement={...movement,railTurn:true,railSweep,simOnlySweep:!(actor.stuck>=6*SIGNAL_CYCLE)};
     }
     // After a missed cycle, reserve the through movement against a
     // tram held at the switch. Check its current body and hold any
