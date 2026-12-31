@@ -20,6 +20,9 @@
     try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1800))]); } catch (e) { }
     setLoad(.08);
 
+    // Default to the official feed; offline timetable simulation is an
+    // explicit persisted choice and not an invisible data fallback.
+    SofiaLive.loadFleetPreference();
     const game = new Game();
     setLoad(.18);
 
@@ -65,8 +68,8 @@
     setInterval(() => { if (SofiaWeather.due()) SofiaWeather.refresh(); }, 10 * 60 * 1000);
     document.addEventListener('visibilitychange', () => SofiaWeather.visibilityChanged());
 
-    /* the real trams: positions from the Sofia GTFS Realtime feed. Offline,
-       or on a phone that cannot reach it, the simulated network runs instead */
+    /* Official surface transit runs from the CGM feed. If the feed is
+       unavailable, no synthetic vehicles silently replace its reports. */
     document.addEventListener('visibilitychange', () => SofiaLive.visibilityChanged());
     setTimeout(() => SofiaLive.start(), 1400);
     SofiaLive.onChange = () => { try { UI.refreshLiveTrams(); } catch (e) { } };
@@ -126,9 +129,13 @@
         game.tick(dt);
         // Public transport runs over the entire map, regardless of expansion.
         TransitCalendar.sync(game,dt);
-        OuterTransit.tick(TransitCalendar.stamp,dt,game.vt,TransitCalendar.second);
+        const officialFleet=SofiaLive.officialOnly();
+        if(!officialFleet)OuterTransit.tick(TransitCalendar.stamp,dt,game.vt,TransitCalendar.second);
         Trams.fit(0, GRID);
         Trams.update(dt);
+        // Official position publication is committed by Trams.update.
+        // Both central and exterior consumers use that same identity set.
+        if(officialFleet)OuterTransit.tick(TransitCalendar.stamp,dt,game.vt,TransitCalendar.second);
         renderer.update(dt);
         if(Sofia3D.firstPerson){
           // Keep economy/traffic on the bounded game tick, but let walking
@@ -167,7 +174,7 @@
         return false;
       },
       save() { game.save(); },
-      version: '3.29.0'
+      version: '3.30.0'
     };
 
     window.addEventListener('pagehide', () => game.save());

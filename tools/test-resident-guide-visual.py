@@ -4,12 +4,13 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
-out = root / 'dist' / 'resident-guide'
+out = root / 'dist' / 'visual' / 'resident-guide'
 out.mkdir(parents=True, exist_ok=True)
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(args=['--allow-file-access-from-files'])
     page = browser.new_page(viewport={'width': 390, 'height': 844}, locale='en-GB')
+    page.route('https://**/*', lambda route: route.abort())
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto((root / 'game' / 'index.html').as_uri())

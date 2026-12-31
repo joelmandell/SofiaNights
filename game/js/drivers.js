@@ -865,6 +865,24 @@ const Drivers = (() => {
   // Stop short of its side only while occupied. Moving the signal line
   // permanently would push the queue back onto the tram turnback.
   function crossoverRoom(c,remain,body,byEdge){
+    // An eastbound feeder already owns the box. Stage new opposing
+    // crossover arrivals outside its swept receiving lane, not at every red.
+    if(c.e.sourceWayId==='288281160'&&c.e.direction==='reverse'&&c.next){
+      const owner=activeJunction(junctionId(c.e.b))?.actor;
+      if(owner&&(owner.e?.sourceWayId==='672925846'&&owner.next===c.e.twin||
+         owner.e===c.e.twin&&owner.prev?.sourceWayId==='672925846')){
+        // Retain the original crossover staging. Other opposing
+        // turns need it only when their actual nominal waiting body
+        // intersects this owner's remaining receiving sweep.
+        if(c.next.sourceWayId==='672924362')return Math.max(0,remain-body-.50);
+        const waiting=place({...c,s:c.e.len-entryStopLine(c.e,c.next,body)});
+        const span=owner.e===c.e.twin?Math.min(owner.e.len-owner.s,1.15):
+          owner.e.len-owner.s+Math.min(owner.next.len,1.15);
+        const n=Math.max(1,Math.ceil(span/.01));
+        for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(owner.kind,carStepPose(owner,span*i/n),c.kind,waiting,.025))
+          return Math.max(0,remain-body-.50);
+      }
+    }
     // The skew side street ends over the southbound running lane.
     // Yield upstream while traffic on the main road crosses its nose.
     if(c.e.sourceWayId==='258407815'&&c.e.direction==='forward'&&remain<body+1&&
@@ -1463,6 +1481,9 @@ const Drivers = (() => {
     // southbound approaches at Nansen and 6-ti Septemvri.
     if(e.sourceWayId==='422219428')return body+.55;
     if(e.sourceWayId==='157756032')return body+.35;
+    // The 6-ti Septemvri van turns across the three-lane Evlogi approach.
+    // A red queue formed first must leave the entire swept nose clear.
+    if(e.sourceWayId==='693090946'&&next?.sourceWayId==='693090945')return body+.35;
     // At Botev and Todor Aleksandrov the turning trailer overhangs
     // the short signal link while waiting at the downstream red.
     if(e.sourceWayId==='1167966916')return body+.30;
@@ -1786,7 +1807,8 @@ const Drivers = (() => {
     // outside the turning path from the south. Claim the merge upstream.
     // The Vladayska median also leaves a turning car on the
     // tracks. Reserve the exit and check tram arrivals before entry.
-    const acrossTracks=vladayskaTurn(e,link)||e.sourceWayId==='951274609'&&link.sourceWayId==='673196825';
+    const botevTurn=e.sourceWayId==='904431776'&&link.sourceWayId==='460832882';
+    const acrossTracks=botevTurn||vladayskaTurn(e,link)||e.sourceWayId==='951274609'&&link.sourceWayId==='673196825';
     // The Skobelev outside lane crosses the trolleybus chord.
     // Trucks cannot wait on this short link without blocking both
     // approaches. Claim the exit before leaving the long straight.
@@ -1874,7 +1896,9 @@ const Drivers = (() => {
     // of trolleybus 7. Hold behind the curve until the signal clears.
     const pragaApproach=e.sourceWayId==='672354312'&&link.sourceWayId===e.sourceWayId&&
       e.sourceSegment===0&&link.sourceSegment===1;
-    const longApproach=body>=.30&&e.sourceWayId==='19790670'&&link.sourceWayId==='882277033';
+    // The short Bulgaria/Nansen link leaves even a compact queued car in
+    // the southbound turning sweep. Admit all bodies via the downstream gate.
+    const longApproach=e.sourceWayId==='19790670'&&link.sourceWayId==='882277033';
     const ivanAsen=link.sourceWayId==='1224369993'&&body+.08>link.len;
     const stub=(ivanAsen||gurko||dondukovSignal||link.len<storage+Math.max(.045,boulevardGap(link)))&&!e.b.junction&&!e.b.signal&&
       e.b.out.every(q=>q===link||q===e.twin)&&e.dx*link.dx+e.dy*link.dy>.99;
@@ -1927,7 +1951,7 @@ const Drivers = (() => {
     // The outer trailer swings beyond the asphalt edge of the crossing
     // before it straightens. Include the overhang on the western feeder.
     if(rakovski&&link.sourceWayId==='1128202026')width=Math.max(width,.42);
-    const setback=ivanAsen?body+.08-link.len:skobelev?body+.08:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?mergeGap:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
+    const setback=ivanAsen?body+.08-link.len:skobelev?body+.08:botevTurn?body+.64:acrossTracks?entryStopLine(e,link,body):pragaApproach?body+.28:longApproach?body+.06:shortFork?body+(exitMerge?mergeGap:shortReturn ? .46 : .38)-link.len:gurko||dondukovSignal?body+(gurko ? .55 : .25)-link.len:
       dondukovMerge?entryStopLine(e,link,body):e.sourceWayId==='672353546'&&link.sourceWayId==='451618682'&&link.b.x===79.12&&link.b.y===57.81?body+.46-link.len:evlogi?body+evlogiGap-link.len:curve?body+DONDUKOV_CURVE_GAP:terminal?entryStopLine(e,link,body,remain):body+width+GAP-link.len;
     if((!terminal&&!width&&!dondukovMerge&&!shortFork)||setback<=0)return room;
     // A queued car can start just inside the wider rail setback but
@@ -2254,6 +2278,28 @@ const Drivers = (() => {
         }
       }
       if(stefanoSignal(a.b))movement.railTurn=true;
+      // This short southbound turn can admit a car before TM22 arrives.
+      // Keep the existing reservation AND the actual fitted car sweep,
+      // including its .06 clearance, so a held cab cannot pin its owner.
+      if(a.sourceWayId==='671108369'&&b.sourceWayId==='1209298976'&&!actor.parking){
+        const start=Math.max(0,a.len-approach),span=a.len-start+b.len;
+        const staged={...actor,s:start},n=Math.max(1,Math.ceil(span/.02));
+        movement.railExtraPoses=[];
+        const append=p=>movement.railExtraPoses.push({...p,halfLength:dim.l,halfWidth:dim.w,pad:.08});
+        for(let i=0;i<=n;i++)append(carStepPose(staged,span*i/n));
+        // The non-junction link feeds one southbound lane. The rear can
+        // still occupy the westbound cab sweep after crossing that link.
+        const receive=b.b.out.find(e=>e.sourceWayId==='19790454');
+        if(receive){
+          const lane=laneOffset(b,actor.lane,actor.kind),out=laneOffset(receive,lane.idx,actor.kind);
+          const extension=Math.min(.55,receive.len);
+          for(let i=0,n=Math.ceil(b.len/.02);i<=n;i++)
+            append(place({kind:actor.kind,e:b,next:receive,prev:a,prevOff:actor.off,lane:lane.idx,off:lane.off,s:b.len*i/n}));
+          for(let i=0,n=Math.max(1,Math.ceil(extension/.02));i<=n;i++)
+            append(place({kind:actor.kind,e:receive,prev:b,prevOff:lane.off,lane:out.idx,off:out.off,s:extension*i/n}));
+          movement.railExtension=Math.max(movement.railExtension||0,b.len+extension-dim.l-.22);
+        }
+      }
       if(dunavEntry(a,b)||a.sourceWayId==='951270561'&&b.sourceWayId==='951270565'){
         const link=dunavEntry(a,b)?b:a;
         movement.railTurn=true;
@@ -2647,6 +2693,7 @@ const Drivers = (() => {
       // At simulated platforms prefer the same padded route samples
       // used after admission. The whole-turn rectangle can include
       // a stationary tram outside every pose of a curved lane.
+      if(movement?.railExtraPoses?.some(p=>boxesOverlap(p,p,pose,shape)))return true;
       const sampled=movement?.railPoses&&tram.source==='sim';
       if(!sampled&&coach&&tram.stopped&&Number.isFinite(tram.dwellRemaining)&&
          tram.dwellRemaining>=clearSeconds&&Math.abs(Math.cos(coach.ang-pose.ang))<.5){
@@ -2674,7 +2721,7 @@ const Drivers = (() => {
     if(m.bounds)return m.bounds;
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
     for(const segment of m.segments)for(const p of segment){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y);}
-    for(const p of m.railPoses||[]){
+    for(const p of m.railExtraPoses?[...(m.railPoses||[]),...m.railExtraPoses]:(m.railPoses||[])){
       const reach=Math.hypot(p.halfLength,p.halfWidth)+p.pad;
       x0=Math.min(x0,p.x-reach+m.radius);x1=Math.max(x1,p.x+reach-m.radius);
       y0=Math.min(y0,p.y-reach+m.radius);y1=Math.max(y1,p.y+reach-m.radius);
@@ -3024,9 +3071,155 @@ const Drivers = (() => {
     return e?.one&&e.b?.signal&&e.len<.55&&prev?.one&&prev.b===e.a&&prev.lanes===e.lanes&&
       prev.dx*e.dx+prev.dy*e.dy>.98&&sharedRailLane(prev);
   }
+  // The split Nansen/Levski junction cannot store a coach nose beside an
+  // already claimed semi sweep. Measure the actual remaining movement; a
+  // reservation continues to protect its owner until rear clearance.
+  function nansenLevskiSweep(car){
+    if(car.kind!=='semi'||!car.e)return null;
+    const corridor=['255069197','65699525','1301038792','157725692'];
+    const directions=['forward','reverse','forward','forward'];
+    const index=corridor.indexOf(car.e.sourceWayId);
+    if(index<0||car.e.direction!==directions[index])return null;
+    const next=car.next||car.e.b.out.find(e=>e.sourceWayId===corridor[index+1]&&e.direction===directions[index+1]);
+    if(index<3&&(next?.sourceWayId!==corridor[index+1]||next.direction!==directions[index+1]))return null;
+    let state={...car,next},poses=[],steps=0;
+    // Continue through the short shared throat to one body length beyond
+    // the downstream node, where the rear clears the crossing.
+    for(let j=index;j<4;j++){
+      const end=j===3?Math.min(state.e.len,VehicleGeometry.size(car.kind).l+.025):state.e.len;
+      const distance=end-state.s;
+      if(distance<0)return null;
+      const count=Math.max(1,Math.ceil(distance/.005));
+      if((steps+=count)>1000)return null;
+      for(let i=0;i<=count;i++)poses.push(carStepPose(state,distance*i/count));
+      if(j===3)break;
+      const e=state.next;
+      if(!e)return null;
+      const planned=state.routeEdges?.[0]===e?state.routeEdges.slice(1):null;
+      const following=planned?.[0]||e.b.out.find(q=>q.sourceWayId===corridor[j+2]&&q.direction===directions[j+2]);
+      if(j<2&&(following?.sourceWayId!==corridor[j+2]||following.direction!==directions[j+2]))return null;
+      const lane=laneOffset(e,state.lane,car.kind);
+      state={...state,e,next:following,routeEdges:planned,prev:state.e,prevOff:state.off,s:0,lane:lane.idx,off:lane.off};
+    }
+    return poses;
+  }
+  function firstSafeNansenStage(hits){
+    if(!hits(.045))return 0;
+    for(let i=1;i<=16;i++){const gap=.045+i*.025;if(!hits(gap))return gap;}
+    // No proven safe staged position: do not advance to the ordinary line.
+    return Infinity;
+  }
+  function nansenCoachStage(bus,event,remain,distance,body){
+    if(event.sig||event.node.x!==25.9||event.node.y!==79.85||event.dy>-.2||event.dy<-.4||bus.dir!==1||
+       remain<body+.045-1e-6||remain>body+.445+distance)return 0;
+    const held=junctionOwners.get('253100,797800');
+    const cars=new Set();
+    if(held?.actor&&!held.actor.gone&&held.clearAt>(held.actor.distance||0))cars.add(held.actor);
+    for(const q of nearbyVehicles(25.9,79.85,1.3,false)){
+      const car=q.actor;if(car.e?.sourceWayId==='65699525'&&car.e.direction==='reverse'||car.e?.sourceWayId==='1301038792'&&car.e.direction==='forward'||car.e?.sourceWayId==='157725692'&&car.e.direction==='forward'&&car.prev?.sourceWayId==='1301038792')cars.add(car);
+    }
+    const sweeps=[...cars].map(car=>({car,poses:nansenLevskiSweep(car)})).filter(q=>q.poses);
+    if(!sweeps.length)return 0;
+    const hits=gap=>{
+      const s=event.s-body-gap;
+      // Preserve ordinary lane/kerb blending; bound the two endpoints
+      // and the intermediate offset rather than assuming a parked coach.
+      for(const bay of new Set([0,(bus.bay||0)/2,bus.bay||0])){
+        const p=placeBus({...bus,s,bay});
+        if(sweeps.some(({car,poses})=>poses.some(q=>vehicleFootprintsOverlap(car.kind,q,bus.kind,p,.025))))return true;
+      }
+      return false;
+    };
+    return firstSafeNansenStage(hits);
+  }
+  function nansenIncomingCoachBlocked(car,node){
+    if(node.x!==25.31||node.y!==79.78||car.e?.sourceWayId!=='255069197'||
+       car.next?.sourceWayId!=='65699525'||car.next.direction!=='reverse')return false;
+    const poses=nansenLevskiSweep(car);
+    if(!poses)return false;
+    for(const q of nearbyVehicles(25.9,79.85,1.3,false)){
+      const bus=q.actor;
+      if(!bus.r?.pts||bus.retired||bus.dir!==1)continue;
+      const body=VehicleGeometry.size(bus.kind).l;
+      const event=busJunctionEvents(bus.r).find(e=>!e.sig&&e.node.x===25.9&&e.node.y===79.85&&e.dy<-.2&&e.dy>-.4&&
+        e.s>=bus.s-body&&e.s-bus.s<=body+.6);
+      if(!event)continue;
+      const p=placeBus(bus);
+      if(poses.some(c=>vehicleFootprintsOverlap(car.kind,c,bus.kind,p,.025)))return true;
+    }
+    return false;
+  }
   function reserveVehicleCrossing(actor,node,remain,body,R,event=null){
     const id=junctionId(node),owner=activeJunction(id);
     if(owner?.actor===actor)return true;
+    // The four-to-three Levski drop can put a trailer beside a coach
+    // queued for the next light. Its rear still swings across the coach
+    // lane while clearing this first box. Wait before owning the box
+    // only when the actual remaining swept body meets that stationary
+    // coach. Existing owners retain their ordinary clearance protection.
+    if(actor.kind==='semi'&&actor.e?.sourceWayId==='280990331'&&actor.next?.sourceWayId==='43699756'&&
+       actor.e.b===node&&!actor.parking){
+      const span=remain+body+Math.max(node.throughMargin||0,.22);
+      const count=Math.ceil(span/.01);
+      for(const q of nearbyVehicles(node.x,node.y,1.8,false)){
+        const bus=q.actor;
+        if(bus===actor||!bus.r?.pts||bus.retired||bus.dir!==1||bus.waitReason!=='queue'||
+           !(bus.blockedSeconds>0)||!bus.braking||!followsSameDirection(q.p,actor.e.dx,actor.e.dy))continue;
+        if(!(count>0&&count<=256&&span<=remain+actor.next.len))return false;
+        for(let i=0;i<=count;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/count),bus.kind,q.p,.025))return false;
+      }
+    }
+    // At Gurko/Levski a coach can already be waiting on the opposite
+    // receiving lane before the turning trailer requests the box. The
+    // trailer sweeps its nose after its centre enters the next edge.
+    // Keep that new claim out until the actual waiting body clears.
+    if(actor.e?.sourceWayId==='608148980'&&actor.e.direction==='forward'&&
+       actor.next?.sourceWayId==='53562670'&&actor.next.direction==='forward'&&
+       actor.e.b===node&&!actor.parking){
+      const span=remain+body+Math.max(node.throughMargin||0,.22),count=Math.ceil(span/.01);
+      for(const q of nearbyVehicles(node.x,node.y,1.8,false)){
+        const bus=q.actor,w=bus.signalQueue;
+        if(!w||bus.retired||bus.dir!==1||bus.r!==w.path||!bus.waitReason||
+           Math.abs(bus.s-w.s)>1e-6)continue;
+        const ev=w.events[w.index];
+        if(!ev?.node||junctionId(ev.node)!==id||!ev.sig||ev.dx*actor.next.dx+ev.dy*actor.next.dy>-.95)continue;
+        if(!(count>0&&count<=256&&span<=remain+actor.next.len))return false;
+        const p=placeBus(bus);
+        for(let i=0;i<=count;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/count),bus.kind,p,.025))return false;
+      }
+    }
+    // At Pirotska the opposite crossover waiting nose may already
+    // occupy the feeder turn. Do not acquire the box until its actual
+    // remaining sweep is clear; an existing owner still finishes first.
+    if(actor.e?.sourceWayId==='672925846'&&actor.next?.sourceWayId==='288281160'&&
+       actor.next.direction==='forward'&&!actor.parking){
+      const span=remain+Math.min(actor.next.len,1.15),n=Math.max(1,Math.ceil(span/.01));
+      for(const q of nearbyVehicles(node.x,node.y,2,false)){
+        // The waiting body's present pose can obstruct the feeder
+        // regardless of the turn selected for its later departure.
+        if(q.actor===actor||q.actor.e!==actor.next.twin)continue;
+        const p=place(q.actor);
+        for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/n),q.kind,p,.025))return false;
+      }
+    }
+    // Han Krum: a westbound trolleybus can already be past its
+    // protective line after waiting for downstream space. Do not give
+    // a new northbound turn a reservation that its body cannot clear.
+    if(actor.e?.sourceWayId==='690327060'&&actor.next?.sourceWayId==='111639651'&&
+       actor.next.direction==='reverse'){
+      const span=remain+Math.min(actor.next.len,1.15);
+      const n=Math.max(1,Math.ceil(span/.01));
+      for(const q of nearbyVehicles(node.x,node.y,1.3,false)){
+        const bus=q.actor;
+        if(!bus.r||bus.dir!==1||bus.retired||bus.kind!=='trolleybus')continue;
+        const line=VehicleGeometry.size(bus.kind).l+.32;
+        const ev=busJunctionEvents(bus.r).find(ev=>ev.node===node&&ev.dx<-.95&&
+          ev.s-bus.s>=-line&&ev.s-bus.s<=line+1e-6);
+        if(!ev)continue;
+        const p=placeBus(bus);
+        for(let i=0;i<=n;i++)if(vehicleFootprintsOverlap(actor.kind,carStepPose(actor,span*i/n),bus.kind,p,.015))return false;
+      }
+    }
     // Both left turns cross the Dondukov tracks before a second
     // signal. Neither median can store a waiting vehicle.
     const west=actor.e?.sourceWayId==='96644678'&&actor.next?.sourceWayId==='258888784';
@@ -3263,6 +3456,7 @@ const Drivers = (() => {
     // signal exit clear, as for longer northbound vehicles.
     const botevMerge=actor.e?.sourceWayId==='630209977'&&actor.next?.sourceWayId==='904431778';
     const clearAt=remain+body+Math.max(node.throughMargin||0,botevMerge ? .25 : gurkoExit ? .44 : northTurn ? .55 : vesletsExit ? .22+actor.next.len : .22)+(movement?.railExtension||0)+(skewTurn ? .40 : 0);
+    if(nansenIncomingCoachBlocked(actor,node))return false;
     const canClear=movement?.coach&&actor.v>0&&actor.dir===1&&actor.r.len>=actor.s+clearAt&&
       !actor.r.stops?.some(stop=>stop.s>actor.s&&stop.s<=actor.s+clearAt);
     const clearSeconds=canClear?clearAt/actor.v+.5:Infinity;
@@ -5153,15 +5347,20 @@ const Drivers = (() => {
       publish(visibleBuses());
       return;
     }
-    const sim=buses.filter(b=>(!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&(!(b.layover>0)||b.terminalHold));
+    const sim=buses.filter(b=>(!b.retired||b.fadeRemaining>0||b.fadeInRemaining>0||b.transitionBlocked)&&(!(b.layover>0)||b.terminalHold)&&
+      (!officialRoadFleet()||protectedRoadDeparture(b)));
     const readLive=()=>[...SofiaLive.list('bus'),...SofiaLive.list('trolleybus')];
     const oldLive=typeof SofiaLive==='undefined'?[]:(SofiaLive.withClearancePaused?SofiaLive.withClearancePaused(readLive):readLive())||[];
     publish([...sim,...oldLive]);
     publish(visibleBuses());
   }
-  function moveIndexedVehicle(actor,kind,p){
+  function removeIndexedVehicle(actor){
     const old=vehicleIndex.get(actor);
     if(old){const list=vehicleBuckets.get(old.bucket);if(list){const i=list.indexOf(old);if(i>=0)list.splice(i,1);if(!list.length)vehicleBuckets.delete(old.bucket);}}
+    vehicleIndex.delete(actor);
+  }
+  function moveIndexedVehicle(actor,kind,p){
+    removeIndexedVehicle(actor);
     const bucket=vehicleCell(Math.floor(p.x/VEHICLE_BUCKET),Math.floor(p.y/VEHICLE_BUCKET));
     const item={actor,kind,p,r:Math.hypot(VehicleGeometry.size(kind).l,VehicleGeometry.size(kind).w),bucket};
     if(!vehicleBuckets.has(bucket))vehicleBuckets.set(bucket,[]);
@@ -6293,6 +6492,7 @@ const Drivers = (() => {
            (e.b.mergeSetback||gurkoLeftTurn(e,c.next)||returnMergeGap(e,c.next)||
             e.sourceWayId==='672185579'&&c.next?.sourceWayId==='454967846'||
             e.sourceWayId==='69975255'&&c.next?.sourceWayId==='953078700'||
+            e.sourceWayId==='693090946'&&c.next?.sourceWayId==='693090945'||
             e.sourceWayId==='1224369993'))
           stopLine=remain;
         // A vehicle already inside the widened Patriarch approach
@@ -7224,14 +7424,15 @@ const Drivers = (() => {
   function scheduleBuses(R,initial=false){
     if(typeof TransitCalendar==='undefined')return;
     const live=liveRoadTransit();
-    const key=TransitCalendar.stamp+'|'+live.map(v=>v.source+v.kind+':'+v.num+':'+v.replacementId).join('|');
+    const official=officialRoadFleet();
+    const key=TransitCalendar.stamp+'|'+official+'|'+live.map(v=>v.source+v.kind+':'+v.num+':'+v.replacementId).join('|');
     if(!initial&&key===busScheduleKey)return;
     busScheduleKey=key;
     // Through coaches with neither a local stop nor a timetable have no
     // evidence for simulated departures. Keep their routes for live matches.
     const eligible=TransitCalendar.stamp<0?buses:buses.filter(b=>
       b.r.stops.length||TransitCalendar.count(b.kind,b.num)!==null);
-    const wanted=TransitCalendar.allocate(eligible,live,b=>b.kind,b=>b.num,b=>b.slot);
+    const wanted=official?new Set():TransitCalendar.allocate(eligible,live,b=>b.kind,b=>b.num,b=>b.slot);
     const withdrawn=new Set();
     for(const b of buses){
       if(!initial&&!b.finishing&&!wanted.has(b))withdrawn.add(b.id);
@@ -8304,6 +8505,32 @@ const Drivers = (() => {
   // At shared boundary terminals the opposing lanes taper to the same
   // point. Keep arrivals outside the taper while a departing coach is
   // still queued there, including its layover before changing direction.
+  // A coach arriving after the Levski trailer has legally acquired
+  // the lane-drop box must not enter the still-occupied rear sweep.
+  // Wait outside the measured region, never trap a coach already in it.
+  function levskiClaimCoachRoom(b,current,distance){
+    if(!(distance>0)||b.dir!==1||current.underground||Math.hypot(current.x-50.16,current.y-70.78)>1.8)return distance;
+    const id=junctionId({x:50.16,y:70.78}),held=junctionOwners.get(id),car=held?.actor;
+    if(car?.kind!=='semi'||car.parking||!car.junctions?.has(id)||!car.e||
+       !(car.e.sourceWayId==='280990331'&&car.next?.sourceWayId==='43699756'||
+         car.e.sourceWayId==='43699756'&&car.prev?.sourceWayId==='280990331')||
+       !followsSameDirection(current,car.e.dx,car.e.dy))return distance;
+    const remaining=held.clearAt-car.distance,n=Math.ceil(remaining/.01);
+    if(!(remaining>0&&n<=256&&remaining<=car.e.len-car.s+(car.next?.len||0)))return distance;
+    const poses=[];
+    for(let i=0;i<=n;i++)poses.push(carStepPose(car,remaining*i/n));
+    const hits=p=>poses.some(q=>vehicleFootprintsOverlap(car.kind,q,b.kind,p,.025));
+    if(hits(current))return distance;
+    const steps=Math.ceil(distance/.005);
+    for(let i=1;i<=steps;i++){
+      const d=distance*i/steps;
+      if(hits(placeBus({...b,s:Math.min(b.r.len,b.s+d)}))){
+        b.queueBlockerId=car.id;
+        return distance*(i-1)/steps;
+      }
+    }
+    return distance;
+  }
   function terminalQueueRoom(b,distance){
     const path=b.r,remain=path.len-b.s;
     if(!path.networkReturn||!path.returnPath?.sharedEntry||remain>1.55+distance||remain<1.55-1e-6)return distance;
@@ -8746,10 +8973,11 @@ const Drivers = (() => {
       if(!claim||claim.clearAt==null)continue;
       const m=claim.movement,b=movementBounds(m),r=Math.hypot(dim.l,dim.w)+distance+(Math.SQRT2-1)*m.radius;
       if(current.x<b.x0-r||current.x>b.x1+r||current.y<b.y0-r||current.y>b.y1+r)continue;
-      const hits=p=>m.railPoses?m.railPoses.some(q=>boxesOverlap(q,q,p,shape)):
+      const hits=p=>m.railExtraPoses?.some(q=>boxesOverlap(q,q,p,shape))||
+        (m.railPoses?m.railPoses.some(q=>boxesOverlap(q,q,p,shape)):
         m.railSweep?boxesOverlap(m.railSweep,m.railSweep,p,shape):
         m.segments.some((seg,i)=>m.strips?.[i]?
-          boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius));
+          boxesOverlap(m.strips[i],m.strips[i],p,shape):segmentHitsBox(seg,p,shape,m.radius)));
       if(hits(current)){
         // A following tram may already be inside the approach sweep
         // when the coach takes the green. Keep following the actual
@@ -8837,7 +9065,11 @@ const Drivers = (() => {
         const turningNorth=botevNorthTurn(e,q.actor.next)&&
           e.len-q.actor.s<entryStopLine(e,q.actor.next,VehicleGeometry.size(q.kind).l)-1e-6||
           botevNorthTurn(q.actor.prev,e)&&q.actor.s<.55;
-        const median=turningNorth||terminalExit||transverseExit||(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
+        const pirotskaTurn=e?.sourceWayId==='672925846'&&q.actor.next?.sourceWayId==='288281160'&&
+          activeJunction(junctionId(e.b))?.actor===q.actor||
+          q.actor.prev?.sourceWayId==='672925846'&&e?.sourceWayId==='288281160'&&q.actor.s<.55&&
+          activeJunction(junctionId(e.a))?.actor===q.actor;
+        const median=turningNorth||pirotskaTurn||terminalExit||transverseExit||(levskiMedian(e)||e?.sourceWayId==='566099550'||e?.sourceWayId==='672999662'||e?.sourceWayId==='671910669'||
           e?.sourceWayId==='300225753'||e?.sourceWayId==='280653325')&&q.actor.prev&&
           q.actor.junctions?.size&&activeJunction(junctionId(e.a))?.actor===q.actor;
         // The Pirotska turnback shares a lane even on the two-lane
@@ -8887,7 +9119,7 @@ const Drivers = (() => {
         if(vehicleFootprintsOverlap('tram',current,q.kind,q.p,gap)){
           // A turning car may enter the Dondukov buffer between steps.
           // Hold before physical contact while the car clears the tracks.
-          if((turningNorth||merging||terminalExit||transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
+          if((turningNorth||pirotskaTurn||merging||terminalExit||transverseExit||e.sourceWayId==='951273141')&&!vehicleFootprintsOverlap('tram',current,q.kind,q.p,0)){
             if(tram)tram.yieldingTo=q.actor.id;
             return 0;
           }
@@ -9835,6 +10067,14 @@ const Drivers = (() => {
       }
       const covered=represented.has(b.id)&&!hasPassengerActivity(b);
       if(covered)releaseJunction(b);
+      if(officialRoadFleet()&&covered){
+        // No invisible simulated coach may reserve, block, board or
+        // advance a departure during official-only operation.
+        b.finishing=true;b.retired=true;b.fadeRemaining=0;b.fadeInRemaining=0;
+        b.transitionBlocked=false;b.pendingReturn=null;b.dispatchWait=0;
+        removeIndexedVehicle(b);
+        continue;
+      }
       if(b.retired){
         b.turn=0;b.blink=0;b.braking=false;
         if(!b.servicePath)continue;
@@ -10006,6 +10246,8 @@ const Drivers = (() => {
       if(distance<desiredDistance)b.waitReason='crossing';
       const queueRoom=busQueueRoom(b,current,ux,uy,terminalQueueRoom(b,distance),null,true);
       if(queueRoom<distance){distance=queueRoom;b.waitReason='queue';}
+      const laneDropRoom=levskiClaimCoachRoom(b,current,distance);
+      if(laneDropRoom<distance){distance=laneDropRoom;b.waitReason='queue';}
       if(queued&&distance>=berthRoom){
         distance=berthRoom;b.waitReason='queue';b.queueBlockerId=b.berthOwnerId;
       }
@@ -10093,7 +10335,44 @@ const Drivers = (() => {
           (b.r.num==='94'||event.dx>.95&&remain>=body+.30-1e-6&&remain<=body+.30+distance&&
             (activeJunction(junctionId(event.node))?.actor.r||
              b.r.networkReturn&&nearbyVehicles(current.x,current.y,1.4).some(q=>q.actor.r?.num==='94'&&q.p.ux>.65))) ? .30 : 0;
-        const rail=!event.sig?coachGap||event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
+        // If a Gurko turn already owns this crossing, hold an arriving
+        // southwest coach outside the actual remaining trailer sweep.
+        // The nominal line can trap the trailer after its centre enters
+        // Levski. Retain the ordinary line in every clear case.
+        if(event.node.x===58.87&&event.node.y===60.99&&event.dx<-.6&&event.dy>.7&&
+           b.dir===1&&Math.abs((event.setback||0)-.34)<1e-6&&
+           remain>=body+.54-1e-6&&remain<=body+.54+distance){
+          const claim=activeJunction(junctionId(event.node)),car=claim?.actor;
+          const receiving=car?.e?.sourceWayId==='53562670'&&car.e.direction==='forward'&&
+            car.prev?.sourceWayId==='608148980'&&car.prev.direction==='forward';
+          const approaching=car?.e?.sourceWayId==='608148980'&&car.e.direction==='forward'&&
+            car.next?.sourceWayId==='53562670'&&car.next.direction==='forward';
+          if((receiving||approaching)&&!car.parking){
+            const left=claim.clearAt===null?NaN:claim.clearAt-(car.distance||0),n=Math.ceil(left/.01);
+            const reach=car.e.len-car.s+(approaching?car.next.len:0);
+            if(!(left>0&&n<=256&&left<=reach+1e-8)){
+              distance=0;b.waitReason='junction';stop=null;break;
+            }
+            {
+              const nominal=placeBus({...b,s:event.s-body-.34});
+              const staged=placeBus({...b,s:event.s-body-.54});
+              let conflict=false,clear=true;
+              for(let i=0;i<=n;i++){
+                const p=carStepPose(car,left*i/n);
+                if(vehicleFootprintsOverlap(car.kind,p,b.kind,nominal,.025))conflict=true;
+                if(vehicleFootprintsOverlap(car.kind,p,b.kind,staged,.025))clear=false;
+              }
+              if(conflict){
+                distance=clear?Math.max(0,remain-body-.54):0;
+                b.waitReason='junction';stop=null;
+                break;
+              }
+            }
+          }
+        }
+        const measuredNansenGap=nansenCoachStage(b,event,remain,distance,body);
+        if(measuredNansenGap===Infinity){b.waitReason='junction';distance=0;break;}
+        const rail=!event.sig?Math.max(measuredNansenGap,coachGap||event.setback||(remain<body+.30&&remain>=body+.20-1e-6?forkSetback(event):0)):event.sig&&b.dir===1&&remain>=body+.045-1e-6&&remain<=body+event.lookahead+distance?
           Math.max(event.setback||0,botevTurnSetback(b,event),typeof RailGeometry!=='undefined'?railSetback(event):0):0;
         // A bus starting inside the extended approach still obeys the
         // signal at the ordinary line unless it already owns the crossing.
@@ -10116,6 +10395,7 @@ const Drivers = (() => {
            turnGap>=-1e-6&&turnGap<distance&&turnGap<d&&
            (previousQueue?.events===junctionEvents&&previousQueue.index===eventIndex||
             mustStopSignal(event.sig,event.dx,event.dy,t,b.v,turnGap)))d=turnGap;
+        if(measuredNansenGap>.045&&d>=-1e-6&&d<distance){b.waitReason='junction';distance=Math.max(0,d);break;}
         if(d>=-1e-6&&d<distance){
           const red=event.sig&&mustStopSignal(event.sig,event.dx*b.dir,event.dy*b.dir,t,b.v,d);
           if(red||(!covered&&!reserveBusApproach(b,junctionEvents,eventIndex,body,R,t))){
@@ -10205,7 +10485,8 @@ const Drivers = (() => {
     }
   }
 
-  function hasPassengerActivity(b){return (b?.passengers?.length||0)>0||(b?.boarders||[]).some(p=>!p.gone&&p.boarding&&p.transitPlan);}
+  function hasPassengerActivity(b){return (b?.passengers?.length||0)>0||(b?.boarders||[]).some(p=>!p.gone&&p.boarding&&p.transitPlan)||
+    !!(typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.()&&typeof SofiaWalk!=='undefined'&&SofiaWalk.ride?.id===b?.id);}
   // OSM runs have no GTFS trip IDs. Only replace a single coincident,
   // aligned simulated coach. An ambiguous match leaves clearance in charge.
   function busReplacement(row){
@@ -10231,8 +10512,12 @@ const Drivers = (() => {
     const protectedIds=new Set(buses.filter(b=>b.turning||hasPassengerActivity(b)).map(b=>b.id));
     return live.filter(row=>!protectedIds.has(row.replacementId));
   };
+  function officialRoadFleet(){return typeof SofiaLive!=='undefined'&&SofiaLive.officialOnly?.();}
+  function protectedRoadDeparture(b){return b.turning||hasPassengerActivity(b);}
   function representedBusServices(live){
-    return new Set(live.filter(v=>v.lineKnown&&v.replacementId!=null).map(v=>v.replacementId));
+    const represented=new Set(live.filter(v=>v.lineKnown&&v.replacementId!=null).map(v=>v.replacementId));
+    if(officialRoadFleet())for(const b of buses)if(!protectedRoadDeparture(b))represented.add(b.id);
+    return represented;
   }
   function visibleBuses(observations){
     const live=liveRoadTransit(observations),represented=representedBusServices(live);

@@ -66,6 +66,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python tools/verify-version.py
           bash tools/run-js-contracts.sh
+          python3 tools/test-trip-direction-index.py
+          python tools/test-weather-bridge.py
           node tools/phase2-inventory.js
           python3 tools/test-pedestrian-target.py
           python3 -m py_compile tools/actor_export.py tools/build-pedestrians.py tools/normalize-skinned-glb.py tools/peds/human.py tools/cars/vehicle.py
@@ -75,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [game, street, weather, transit, lighting, interiors]
+        suite: [game, street, weather, transit, lighting, interiors, interactions]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
@@ -127,6 +129,7 @@ jobs:
           python tools/test-live-fetch-owner-visual.py
           python tools/test-transit-chip-layout.py
           python tools/test-transit-chip-visual.py
+          python tools/test-official-fleet-visual.py
           python tools/test-bus-stop-source-visual.py
           python tools/test-lightning-uniform.py
           node tools/test-ped-simulation-rng.js
@@ -150,6 +153,13 @@ jobs:
           python tools/test-venue-visual.py
           python tools/test-apartment-visual.py
           python tools/test-apartment-music.py
+      - name: Visual regression gate — interactions
+        if: matrix.suite == 'interactions'
+        run: |
+          python tools/test-desktop-arrows.py
+          python tools/test-resident-guide-visual.py
+          python tools/test-save-status-visual.py
+          python tools/test-walk-postcard-visual.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -68,7 +68,8 @@ const SofiaLiveOccupancy = (() => {
       }
       return false;
     };
-    function clear(pose){
+    function clear(pose,_previous,diagnostic){
+      const reject=reason=>{if(diagnostic)diagnostic.reason=reason;return false;};
       const kind=pose.kind==='trolleybus'?'trolleybus':pose.kind;
       const bearing=Number.isFinite(pose.bearing)?pose.bearing:0,rad=bearing*Math.PI/180;
       const angle=Math.atan2(-Math.cos(rad),Math.sin(rad));
@@ -77,7 +78,7 @@ const SofiaLiveOccupancy = (() => {
       const claimBlocked=pose.underground?false:Drivers.pedestrianClaimBlocksVehicle
         ? Drivers.pedestrianClaimBlocksVehicle(claimActor,kind,{x:pose.x,y:pose.y,ang:angle},0)
         : kind==='tram'&&Drivers.pedestrianClaimBlocksTram&&Drivers.pedestrianClaimBlocksTram({x:pose.x,y:pose.y,dx:Math.sin(rad),dy:-Math.cos(rad)},0);
-      if(claimBlocked)return false;
+      if(claimBlocked)return reject('pedestrian-claim');
       // Only the coach actually replaced by this observation may be
       // omitted. Other departures on the same line remain obstacles.
       const replacement=pose.replacementId!==undefined?pose.replacementId:
@@ -89,7 +90,7 @@ const SofiaLiveOccupancy = (() => {
       for(const q of Drivers.nearbyVehicles(pose.x,pose.y,reach,!!pose.underground)){
         if(q.actor?.id===pose.id||sameService(q.actor,q.kind))continue;
         if((q.actor?.source==='live'||q.actor?.source==='stale')
-          ?sweptOverlap(kind,pose,q.kind,q.actor):VehicleGeometry.vehicleFootprintsOverlap(kind,{...pose,ang:angle},q.kind,q.p))return false;
+          ?sweptOverlap(kind,pose,q.kind,q.actor):VehicleGeometry.vehicleFootprintsOverlap(kind,{...pose,ang:angle},q.kind,q.p))return reject('vehicle-overlap');
       }
       // The road index is refreshed by Drivers.update, so during a feed
       // snapshot it may not yet include another row accepted earlier in this
@@ -99,7 +100,7 @@ const SofiaLiveOccupancy = (() => {
         if(other.id===pose.id)continue;
         const otherKind=other.kind==='trolleybus'?'trolleybus':other.kind;
         const otherAngle=Math.atan2(other.dy??-Math.cos((other.bearing||0)*Math.PI/180),other.dx??Math.sin((other.bearing||0)*Math.PI/180));
-        if(sweptOverlap(kind,pose,otherKind,{...other,ang:otherAngle}))return false;
+        if(sweptOverlap(kind,pose,otherKind,{...other,ang:otherAngle}))return reject('live-road-overlap');
       }
       if(pose.underground&&(!pose.sweepFrom||pose.sweepFrom.underground))return true;
       // Rail actors are owned by Trams, not the road vehicle index. As above,
@@ -110,13 +111,13 @@ const SofiaLiveOccupancy = (() => {
           if(tram.id===pose.id||(kind==='tram'&&tram.source==='sim'&&replacement!=null&&tram.id===replacement))continue;
           if(Math.hypot(pose.x-tram.x,pose.y-tram.y)>reach+Math.hypot(VehicleGeometry.size('tram').l,VehicleGeometry.size('tram').w))continue;
           const ang=Math.atan2(tram.dy??0,tram.dx??1);
-          if(sweptOverlap(kind,pose,'tram',{...tram,ang}))return false;
+          if(sweptOverlap(kind,pose,'tram',{...tram,ang}))return reject('tram-overlap');
         }
       if(pose.underground)return true;
       // Reuse the Renderer spatial buckets and its inside/gone lifecycle.
       for(const p of Renderer.nearPeds(pose.x,pose.y,reach+.20)){
         if(p.gone||p.state==='inside')continue;
-        if(VehicleGeometry.intersectsDisc(kind,p.x,p.y,.19,pose.x,pose.y,angle))return false;
+        if(VehicleGeometry.intersectsDisc(kind,p.x,p.y,.19,pose.x,pose.y,angle))return reject('pedestrian-overlap');
       }
       return true;
     }

@@ -582,7 +582,7 @@ JS = r"""
   /* ---------------- the tramway ---------------- */
   /* the live feed replaces the simulated fleet when it answers, which makes
      these numbers depend on the network; the sim is what is under test */
-  try { SofiaLive.stop(); } catch (e) {}
+  try { SofiaLive.fleetPolicy='offline';SofiaLive.stop(); } catch (e) {}
   Trams.setLive(null);
   const tr = Trams;
   /* the lines are the real ones, but only the stretch of each that runs
@@ -761,6 +761,7 @@ async def main():
         pg = await ctx.new_page()
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
         await pg.goto(URL)
         await pg.wait_for_timeout(3800)
         res = await pg.evaluate(JS)
@@ -1481,6 +1482,7 @@ async def main():
             return gp.call(this, p, n);
           };
         """)
+        await pg3.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
         await pg3.goto(URL)
         await pg3.wait_for_timeout(1500)
         await pg3.click("button:has-text(\"Let's build\")")
@@ -1512,6 +1514,7 @@ async def main():
             for (let i = 0; i < buf.length; i += 4) { buf[i] = 120; buf[i+1] = 180; buf[i+2] = 230; buf[i+3] = 255; }
           };
         """)
+        await pg2.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
         await pg2.goto(URL)
         await pg2.wait_for_timeout(1500)
         await pg2.click("button:has-text(\"Let's build\")")

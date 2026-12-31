@@ -1,7 +1,8 @@
 'use strict';
-// Static, offline network overview. Coordinates are metres from City Garden.
+// Static network geometry and fresh official vehicle position overlay.
+// Coordinates are metres from City Garden; raw reports are not 3D admission.
 const CityMap=(()=>{
-  let loading,exteriors,timetable,shorelines,traffic;
+  let loading,exteriors,timetable,shorelines,traffic,tripDirections;
   function loadTraffic(){
     if(!traffic)traffic=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
@@ -53,12 +54,32 @@ const CityMap=(()=>{
     });
     return loading;
   }
+  // Package-local compact schedule, never a new live feed or per-poll ZIP
+  // request. Failure/staleness leaves the measured-pair orientation fallback.
+  function loadTripDirections(data){
+    if(!tripDirections)tripDirections=new Promise(resolve=>{
+      const script=document.createElement('script');
+      script.src='js/trip-direction-data.js';
+      script.onload=()=>{
+        if(typeof SofiaPackedTripDirections==='undefined'||typeof SofiaTripDirections==='undefined')resolve(null);
+        else SofiaTripDirections.unpack(SofiaPackedTripDirections,data.routes).then(resolve,()=>resolve(null));
+      };
+      script.onerror=()=>resolve(null);
+      document.head.appendChild(script);
+    });
+    tripDirections.then(index=>{
+      if(!index)return;
+      data.tripDirectionIndex=index;
+      if(typeof SofiaLive!=='undefined')SofiaLive.setTripDirectionIndex(index,data.routes);
+    });
+  }
   async function loadWorld(){
     const [data,buildings,table,water,routes]=await Promise.all([load(),loadExteriors(),loadTimetable(),loadWater(),loadTraffic()]);
     data.carRoutes=routes;
     data.water=water;
     data.buildings=buildings;
     data.timetable=table;
+    if(!tripDirections)loadTripDirections(data);
     return data;
   }
   async function open(ui,closeTransit){
@@ -67,10 +88,13 @@ const CityMap=(()=>{
        <button class="act">${T('city_center')}</button><button class="act">${T('city_obelya')}</button>
        <button class="act">−</button><button class="act">+</button>
        <select aria-label="${T('city_map')}">${T('city_modes').map((name,i)=>`<option value="${i}">${name}</option>`).join('')}<option value="5">${T('city_ring')}</option></select>
-       </div><canvas class="city-view" style="width:100%;height:43vh;touch-action:none;background:#142236"></canvas>
+       <select class="city-line" aria-label="${T('city_live_line')}"><option value="">${T('city_live_all')}</option></select>
+       </div><div class="m-sub city-live-status" role="status" aria-live="off"></div><canvas class="city-view" style="width:100%;height:43vh;touch-action:none;background:#142236"></canvas>
        <div class="tram-attr">© OpenStreetMap contributors · ODbL<br>Sofia Urban Mobility Centre · GTFS · CC BY 4.0<br>Vehicle dimensions adapted from <a href="https://github.com/gor3a/vehicle-makes-models">vehicle-makes-models</a> · autoevolution.com · ODbL 1.0</div>`});
     const canvas=document.querySelector('#modal-root .modal-back:last-child .city-view');
-    const bar=canvas.previousElementSibling,select=bar.querySelector('select');
+    const status=canvas.previousElementSibling,bar=status.previousElementSibling,select=bar.querySelector('select');
+    const line=bar.querySelector('.city-line');
+    let lineSignature='';
     let data;
     try{[data]=await Promise.all([load(),loadWater()]);}catch{bar.textContent=T('city_failed');return;}
     if(!canvas.isConnected)return;
@@ -131,6 +155,45 @@ const CityMap=(()=>{
         if(u<r||u>w-r||v<14||v>h-3||used.some(([i,j,t])=>Math.abs(i-u)<t+r+5&&Math.abs(j-v)<17))continue;
         used.push([u,v,r]);g.strokeText(label,u,v);g.fillText(label,u,v);
       }
+      const now=Date.now(),raw=SofiaLive.reportedMapRows(now),official=SofiaLive.officialOnly();
+      const modeKind=['','bus','tram','trolleybus','metro',''];
+      const modeIndex=+select.value;
+      const modeRows=(raw??[]).filter(r=>!modeIndex||modeIndex===5||r.kind===modeKind[modeIndex]);
+      const key=r=>r.kind+':'+String(r.num);
+      const options=new Map(modeRows.map(r=>[key(r),r]));
+      const selected=line.value,keys=[...options.keys()].sort((a,b)=>a.localeCompare(b,LANG==='bg'?'bg':'en',{numeric:true}));
+      const signature=JSON.stringify(keys);
+      if(signature!==lineSignature){
+        lineSignature=signature;
+        line.replaceChildren(new Option(T('city_live_all'),''));
+        for(const k of keys){const r=options.get(k);line.add(new Option(T('transit_'+r.kind)+' '+r.num,k));}
+        if(selected&&!options.has(selected))line.add(new Option(selected+' · '+T('transit_empty'),selected));
+        line.value=selected;
+      }
+      const rows=modeRows.filter(r=>!line.value||key(r)===line.value);
+      const visible=rows.map(row=>({row,u:X((row.x-48)*WorldScale.metresPerTile),v:Y((row.y-48)*WorldScale.metresPerTile)}))
+        .filter(({u,v})=>u>=0&&u<=w&&v>=0&&v<=h);
+      const ages=rows.map(row=>Math.max(0,Math.floor((now-row.observedAt)/1000)));
+      const youngest=ages.length?Math.min(...ages):null,oldest=ages.length?Math.max(...ages):null;
+      const feedAge=raw===null?null:Math.max(0,Math.floor((now-SofiaLive.reportedPublication.at)/1000));
+      status.dataset.reportedCount=String(rows.length);
+      status.dataset.visibleCount=String(visible.length);
+      status.dataset.feedAgeSeconds=feedAge===null?'':String(feedAge);
+      status.dataset.newestFixSeconds=youngest===null?'':String(youngest);
+      status.dataset.oldestFixSeconds=oldest===null?'':String(oldest);
+      status.dataset.feedState=raw===null?'unavailable':'reported';
+      const message=raw===null?T(official?'transit_official_unavailable':'city_live_offline'):
+        modeIndex===4?T('city_live_metro_unavailable'):T('city_live_count',{n:rows.length})+' · '+
+          T('city_live_visible',{n:visible.length})+' · '+T('city_feed_age',{n:feedAge})+
+          (youngest===null?'':' · '+T('city_fix_age_range',{min:youngest,max:oldest}));
+      if(status.textContent!==message)status.textContent=message;
+      line.disabled=raw===null;
+      g.textAlign='left';g.font='bold 11px sans-serif';g.lineWidth=2;
+      for(const {row,u,v} of visible){
+        g.beginPath();g.arc(u,v,span<5000?4:2.6,0,Math.PI*2);
+        g.fillStyle=colors[modeKind.indexOf(row.kind)]||'#fff';g.fill();g.strokeStyle='#142236';g.stroke();
+        if(span<5000){g.strokeText(String(row.num),u+6,v+3);g.fillStyle='white';g.fillText(String(row.num),u+6,v+3);}
+      }
     }
     function refresh(){
       if(!frame)frame=requestAnimationFrame(draw);
@@ -153,7 +216,9 @@ const CityMap=(()=>{
     buttons[1].onclick=()=>{[x,y]=data.places.find(p=>p[3]==='Obelya 1');span=2800;refresh();};
     buttons[2].onclick=()=>{span=Math.min(52000,span*1.6);refresh();};
     buttons[3].onclick=()=>{span=Math.max(500,span/1.6);refresh();};
+    line.onchange=refresh;
     select.onchange=()=>{
+      line.value='';lineSignature='';
       if(+select.value===5){x=y=0;span=30000;}
       refresh();
     };
@@ -169,7 +234,12 @@ const CityMap=(()=>{
       y=Math.max(-26000,Math.min(26000,drag.y+(drag.v-e.clientY)*k));
       refresh();
     };
-    if(typeof ResizeObserver!=='undefined')new ResizeObserver(refresh).observe(canvas);
+    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(refresh):null;
+    observer?.observe(canvas);
+    const updates=setInterval(()=>{
+      if(!canvas.isConnected){clearInterval(updates);observer?.disconnect();if(frame)cancelAnimationFrame(frame);return;}
+      if(!document.hidden)refresh();
+    },1000);
     refresh();
   }
   return {open,loadWorld};

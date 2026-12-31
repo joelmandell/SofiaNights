@@ -37,10 +37,11 @@ with sync_playwright() as pw:
               const p=WebGLRenderingContext.prototype, ext=p.getExtension;
               p.getExtension=function(n){return n==='ANGLE_instanced_arrays'?null:ext.call(this,n)};
             })()""")
+        p.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
         p.goto((ROOT/'game/index.html').as_uri())
         p.wait_for_function('!!window.__sn?.game')
         p.evaluate("""()=>{
-          SofiaLive.stop();SofiaWeather.refresh=()=>{};
+          SofiaLive.fleetPolicy='offline';SofiaLive.stop();SofiaWeather.refresh=()=>{};
           const g=__sn.game;g.liveWeather=null;g.t=3700;g.nightFactor=()=>0;g.weather='clear';
           for(let i=0;i<200;i++)g.advanceEnvironment(.1);
           if(!Sofia3D.running)UI.open3D(true);

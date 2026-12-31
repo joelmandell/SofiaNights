@@ -198,15 +198,19 @@ const UI = {
       trolley:Drivers.visibleBuses.filter(v=>v.kind==='trolleybus').length
     };
     const count=trams+road;
-    const label=!count?T('transit_empty'):live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):st.held?T('transit_held'):stale?T('trams_stale'):T('trams_sim');
+    const label=st.official?T(st.reported?'transit_official':'transit_official_unavailable'):
+      !count?T('transit_empty'):live?(st.source==='mixed'?T('transit_mixed'):T('trams_live')):st.held?T('transit_held'):stale?T('trams_stale'):T('trams_sim');
     const modes=T('transit_fleet',{trams,buses:road-trolley,trolley});
-    const age=(live||stale||st.held)&&st.feedAt?
-      ', '+T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):'';
-    const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${count}</b><span class="wx-kind">${label}</span>`;
+    const ageAt=st.official?st.reported?.at:st.feedAt;
+    const age=(live||stale||st.held)&&ageAt?
+      ', '+T('transit_age',{n:Math.max(0,Math.floor((Date.now()-ageAt)/1000))}):'';
+    const reportedCount=st.official?(st.reported?.total??'—'):count;
+    const html=`<span class="wx-ico">${I.tram}</span><b class="wx-temp">${reportedCount}</b><span class="wx-kind">${label}</span>`;
     if(chip.innerHTML!==html)chip.innerHTML=html;
     const nearby=this?.inspectTransit&&count?this.nearbyTransitHint(st.source):'';
-    chip.title=modes+age+(nearby?'\n'+nearby:'');
-    chip.setAttribute('aria-label',label+' '+count+', '+chip.title+(st.held?', '+T('transit_held_note',{n:st.held}):''));
+    const officialNote=st.official?T('transit_admitted',{n:st.official.admitted})+' · '+T('transit_central_display',{n:count}):modes;
+    chip.title=officialNote+age+(nearby?'\n'+nearby:'');
+    chip.setAttribute('aria-label',label+' '+reportedCount+', '+chip.title+(st.held?', '+T('transit_held_note',{n:st.held}):''));
   },
 
   nearbyTransitHint(source) {
@@ -394,11 +398,18 @@ const UI = {
         const result=Drivers.roadArrivals(focus.x,focus.y,kind);
         return platform(kind,result,result?.eta.map(transitEtaRow).join(''));
       }).join('');
-      const feedAge=st.feedAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-st.feedAt)/1000))}):T('transit_unknown_age');
+      const ageAt=st.official?st.reported?.at:st.feedAt;
+      const feedAge=ageAt?T('transit_age',{n:Math.max(0,Math.floor((Date.now()-ageAt)/1000))}):T('transit_unknown_age');
       const head=(empty?`<div class="wx-status">${T('transit_empty_note')}</div>`:live?`<div class="wx-status good">${T('transit_counts',{trams:st.trams,buses:st.buses,trolley:st.trolleybuses})}</div><div class="m-sub">${feedAge}</div>${st.source==='mixed'?'<div class="m-sub">'+T('transit_mixed_note')+'</div>':''}`:stale?`<div class="wx-status">${T('trams_stale_note')}</div><div class="m-sub">${feedAge}</div>`:st.held?'':`<div class="wx-status">${T('trams_sim_note')}</div>`)+
         (st.held?`<div class="m-sub">${T('transit_held_note',{n:st.held})}</div>`:'')+
         (st.missingTimes?`<div class="m-sub">${T('transit_missing_times',{n:st.missingTimes})}</div>`:'');
-      return {attrib:st.attrib,head:head+totals+trafficSummary(Drivers.trafficSnapshot())+trafficStreetSummary(Drivers.streetQueues?.()),arrivals};
+      const official=st.official?(
+        '<div class="wx-status">'+T(st.reported?'transit_official':'transit_official_unavailable')+'</div>'+
+        (st.reported?'<div class="m-sub">'+T('transit_reported_city',{trams:st.reported.city.tram,buses:st.reported.city.bus,trolley:st.reported.city.trolleybus})+
+          ' · '+feedAge+'</div><div class="m-sub">'+T('transit_admitted',{n:st.official.admitted})+' · '+T('transit_unadmitted',{n:st.official.unadmitted})+'</div>':'')+
+        (st.official.draining?'<div class="m-sub">'+T('transit_draining',{n:st.official.draining})+'</div>':'')+
+        '<div class="m-sub">'+T('transit_central_display',{n:trams+road})+'</div>'):'';
+      return {attrib:st.attrib,head:(st.official?official:head+totals)+trafficSummary(Drivers.trafficSnapshot())+trafficStreetSummary(Drivers.streetQueues?.()),arrivals};
     };
     const initial=snapshot();
     const toggle=Sofia3D.firstPerson?'':`<button class="traffic-toggle" aria-pressed="${!!this.showTraffic}">${T(this.showTraffic?'traffic_hide':'traffic_show')}</button>`;
@@ -406,7 +417,8 @@ const UI = {
       title: T('trams_title'),
       sub: T('trams_sub'),
       body: `<button class="act primary city-open">${T("city_map")} ↗</button>` +
-        `<div class="transit-status">${initial.head}</div>` + toggle +
+        `<div class="transit-status">${initial.head}</div>` +
+        `<button class="transit-policy" aria-pressed="${SofiaLive.officialOnly()}">${T(SofiaLive.officialOnly()?'transit_choose_offline':'transit_choose_official')}</button>` + toggle +
         `<div class="transit-arrivals">${initial.arrivals}</div>` +
         `<div style="margin-top:8px">${lines}</div>` +
         `<div class="tram-attr">${initial.attrib}</div>`,
@@ -462,6 +474,13 @@ const UI = {
     }
     const city=document.querySelector("#modal-root .modal-back:last-child .city-open");
     if(city)city.onclick=()=>CityMap.open(this,closeTransit);
+    const policy=document.querySelector('#modal-root .modal-back:last-child .transit-policy');
+    if(policy)policy.onclick=()=>{
+      SofiaLive.chooseFleetPolicy(SofiaLive.officialOnly()?'offline':'official');
+      policy.setAttribute('aria-pressed',String(SofiaLive.officialOnly()));
+      policy.textContent=T(SofiaLive.officialOnly()?'transit_choose_offline':'transit_choose_official');
+      this.transitPanel?.refresh();
+    };
     const button=document.querySelector('#modal-root .modal-back:last-child .traffic-toggle');
     if(button)button.onclick=()=>{
       this.showTraffic=!this.showTraffic;

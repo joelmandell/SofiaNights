@@ -144,12 +144,17 @@ async def run(game_dir, output):
                     await context.add_init_script("(()=>{let s=4271;Math.random=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return(s>>>0)/4294967296}})()")
                     page=await context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
                     base=f'http://127.0.0.1:{server.server_port}/'
+                    await page.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
                     await page.goto(base,wait_until='domcontentloaded')
                     await page.wait_for_function('!!window.__sn',timeout=60000)
                     await page.wait_for_function("!document.getElementById('loading')",timeout=30000)
                     await page.evaluate("""()=>{__sn.game.tick=()=>{};__sn.Trams.update=()=>{};__sn.renderer.update=()=>{};if(Drivers.update)Drivers.update=()=>{};document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;__sn.UI.closeSheet();__sn.UI.cancelBuild();if(Sofia3D.firstPerson)__sn.UI.exitFirstPerson();if(Sofia3D.running)__sn.UI.close3D();}""")
                     target=await page.evaluate("""()=>{const hs=Drivers.signals.flatMap(s=>(s.heads||[]).map(h=>({x:h.x,y:h.y,dx:h.dx,dy:h.dy})));hs.sort((a,b)=>Math.hypot(a.x-24,a.y-32)-Math.hypot(b.x-24,b.y-32));const h=hs[0];if(!h)throw Error('no mapped signal head');return {...h,sx:h.x-h.dx*.35,sy:h.y-h.dy*.35};}""")
-                    await page.evaluate("""q=>{if(!__sn.UI.open3D())throw Error('WebGL scene failed');Sofia3D.setTarget(q.sx,q.sy);}""",target)
+                    # This is a shader-only A/B test. The automatic graphics watchdog
+                    # may alter the post pass, bump detail or render scale between
+                    # captures on slow hosts. Fix the graphics tier for both variants;
+                    # the graded/direct modes and exact pixel comparison remain explicit.
+                    await page.evaluate("""q=>{Sofia3D.quality='high';if(!__sn.UI.open3D())throw Error('WebGL scene failed');Sofia3D.setTarget(q.sx,q.sy);}""",target)
                     await page.wait_for_timeout(350)
                     await page.evaluate("""()=>{__sn.UI.enterFirstPerson();if(!Sofia3D.firstPerson)throw Error('first-person camera unavailable');}""")
                     await page.wait_for_timeout(350)

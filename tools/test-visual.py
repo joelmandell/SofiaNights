@@ -38,6 +38,7 @@ async def run(out, baseline):
             pg=await ctx.new_page()
             pg.on('pageerror',lambda e: report['errors'].append(str(e)))
             pg.on('console',lambda msg: report['errors'].append(msg.text) if msg.type=='error' and ('SofiaNights error' in msg.text or '3D shader link failed' in msg.text or '3D frame' in msg.text) else None)
+            await pg.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
             await pg.goto(url,wait_until='domcontentloaded')
             await pg.wait_for_function('!!window.__sn',timeout=60000)
             await pg.wait_for_function("!document.getElementById('loading')",timeout=30000)

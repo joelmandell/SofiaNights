@@ -12,7 +12,7 @@ OUT = ROOT / "dist" / "visual" / "phase6-bus-journey"
 
 SETUP = r"""() => {
   const g=__sn.game,R=__sn.renderer;
-  SofiaLive.stop();
+  SofiaLive.fleetPolicy='offline';SofiaLive.stop();
   g.reset();g.tutorial=99;g.pop=500;__sn.UI.afterChange();
   document.querySelectorAll('.modal-back').forEach(e=>e.remove());__sn.UI.modals=0;
   // The starter neighbourhood's useful transfer is N1. Advance to
@@ -121,6 +121,7 @@ async def main():
         browser=await p.chromium.launch(args=["--allow-file-access-from-files","--autoplay-policy=no-user-gesture-required"])
         page=await browser.new_page(viewport={"width":900,"height":700},device_scale_factor=1)
         page.on("pageerror",lambda e: errors.append(str(e)))
+        await page.add_init_script("localStorage.setItem('sofianights.transit.policy.v1','offline')")
         await page.goto(URL);await page.wait_for_timeout(1200)
         try: await page.get_by_role("button",name="Let's build").click(timeout=1500)
         except Exception: pass

@@ -1,5 +1,7 @@
 # SofiaNights 4.0 — Living Sofia: remaining phases master implementation handover
 
+> **Current roadmap order (owner-approved 27 December 2026):** [docs/roadmap-current.md](roadmap-current.md) supersedes this historical handover's phase numbers, sequence, tooling and proposed release versions. Finish Phase 3 and official live transit #25 before starting Phase 4 Project Atlas (#5). Then complete Walk Sofia (Phase 5), Atmosphere (Phase 6) and Citizens (Phase 7) on the verified native Rust/wgpu/Vulkan foundation. Original feature scopes and checked evidence below remain historical behavior references; revalidate native parity and use Smålänning/GitHub, not Codex or Astra.
+
 **9 December 2026 • Phase 2 finish, Phases 3–6 • autonomous Codex CLI execution**
 
 Repository: https://github.com/joelmandell/SofiaNights  

@@ -708,9 +708,9 @@ body.first-person #rival-chip,body.first-person #start-pin,body.first-person #co
 body.first-person #traffic-overlay,body.clean #traffic-overlay{display:none}
 .queue-pin{position:absolute;top:0;left:0;width:18px;height:18px;border-radius:50%;text-align:center;
   font:900 12px/16px sans-serif;color:#211225;background:#ffca66;border:1px solid #211225;box-shadow:0 1px 3px #0009}
-.traffic-toggle,.stop-inspector summary{min-height:44px;cursor:pointer;font:700 13px Nunito,sans-serif;color:var(--gold)}
-.traffic-toggle{width:100%;border-radius:12px;border:1px solid #f4c96a70;background:#f4c96a12;padding:6px 12px}
-.traffic-toggle[aria-pressed=true]{color:#241635;background:var(--gold)}
+.traffic-toggle,.transit-policy,.stop-inspector summary{min-height:44px;cursor:pointer;font:700 13px Nunito,sans-serif;color:var(--gold)}
+.traffic-toggle,.transit-policy{width:100%;border-radius:12px;border:1px solid #f4c96a70;background:#f4c96a12;padding:6px 12px}
+.traffic-toggle[aria-pressed=true],.transit-policy[aria-pressed=true]{color:#241635;background:var(--gold)}
 .stop-inspector summary{padding:12px 0}
 .stop-inspector[open]{background:#ffffff0b;padding:0 10px 10px;border-radius:10px}
 .stop-inspector div+div{margin-top:5px}
