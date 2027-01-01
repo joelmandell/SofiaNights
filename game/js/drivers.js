@@ -5107,6 +5107,72 @@ const Drivers = (() => {
       sourceRoadRevision:worldRoadRevision,sourceJunctionRevision:junctionRevision,
       next:id(next),fields,stats:Object.freeze(stats),itineraryEffect});
   }
+  // Nominal route decisions at the current clock only: not motion, admission
+  // or a promise to retain these choices after the simulation advances.
+  function previewRouteContinuation(c,{maxEdges=6,maxDistance=8}={}){
+    if(!Number.isInteger(maxEdges)||maxEdges<1||maxEdges>12||
+       !Number.isFinite(maxDistance)||maxDistance<=0||maxDistance>12)
+      throw new RangeError('Invalid continuation bounds');
+    const id=e=>e?.stableId??null;
+    const context={clock,queue:new Map(queueDelay),band:demandBand(world)};
+    const draft={...c,routeEdges:c.routeEdges?.slice()??c.routeEdges};
+    const stats={plans:0,expanded:0,failed:0},steps=[];
+    let leg=itineraries.get(c),distance=0,reason='edge-limit',effect=null,attempted=null;
+    const fields=()=>Object.freeze({
+      edge:id(draft.e),prev:id(draft.prev),s:draft.s,lane:draft.lane,
+      off:draft.off,prevOff:draft.prevOff,trip:draft.trip,
+      goal:draft.goal?Object.freeze({...draft.goal}):null,
+      routeEdges:draft.routeEdges?Object.freeze(draft.routeEdges.map(id)):null,
+      roundExit:id(draft.roundExit),routeMisses:draft.routeMisses,
+      retryRouteAt:draft.retryRouteAt,reviewAt:draft.reviewAt,choice:draft.choice,
+      chosen:!!draft.chosen,next:id(draft.next),turn:draft.turn,reviewedExit:!!draft.reviewedExit
+    });
+    const finish=(actor,status)=>{
+      if(!leg)return;
+      effect=status;
+      if(status!=='arrived'&&actor.goal===leg.goal){actor.goal=null;actor.routeEdges=null;}
+      leg=null;
+    };
+    const source=fields();
+    const known=e=>e&&e.stableId!=null&&edges.includes(e)&&Number.isFinite(e.len)&&e.len>0;
+    if(!['sedan','taxi'].includes(draft.kind)||!known(draft.e)||
+       !Number.isFinite(draft.s)||draft.s<0||draft.s>draft.e.len||
+       !Number.isInteger(draft.lane)||!Number.isFinite(draft.off)||
+       !Number.isFinite(draft.v)||draft.v<=0||draft.e.closed||
+       draft.parked||draft.parking||draft.change||draft.retiring||draft.mapHold)
+      reason='unsupported-source';
+    else for(let i=0;i<maxEdges;i++){
+      const e=draft.e,span=e.len-draft.s;
+      if(e.round){reason='roundabout-unsupported';break;}
+      if(distance+span>maxDistance){reason='distance-limit';break;}
+      if((!draft.chosen&&draft.next!=null)||
+         (draft.chosen&&draft.next!=null&&!known(draft.next))){
+        reason='invalid-choice';break;
+      }
+      effect=null;
+      const before=fields();
+      if(!draft.chosen){draft.next=planNextEdge(draft,context,stats,finish);draft.chosen=true;}
+      const n=draft.next;
+      if(!n){reason='no-next-edge';attempted=Object.freeze({before,after:fields(),next:null,itineraryEffect:effect});break;}
+      if(!known(n)||n.round||n.a!==e.b||n.closed||
+         !legalTurn(e,n,draft.kind)||!canLeave(n,draft.kind)){
+        reason='unsupported-transition';attempted=Object.freeze({before,after:fields(),next:id(n),itineraryEffect:effect});break;
+      }
+      if(leg?.node===e.b)finish(draft,'arrived');
+      distance+=span;
+      draft.prev=e;draft.prevOff=draft.off;
+      if(draft.routeEdges&&draft.routeEdges[0]===n)draft.routeEdges.shift();else draft.routeEdges=null;
+      draft.e=n;draft.roundExit=null;draft.s=0;
+      const lane=laneOffset(n,draft.lane,draft.kind);draft.off=lane.off;draft.lane=lane.idx;
+      draft.chosen=false;draft.next=null;draft.turn=0;draft.reviewedExit=false;
+      steps.push(Object.freeze({before,after:fields(),next:id(n),nominalDistance:distance,
+        projectedTransition:true,itineraryEffect:effect}));
+    }
+    return Object.freeze({actorId:c.id,sourceClock:clock,sourceRoadRevision:worldRoadRevision,
+      sourceJunctionRevision:junctionRevision,source,steps:Object.freeze(steps),attempted,
+      nominalDistance:distance,stopReason:reason,stats:Object.freeze(stats),
+      clearanceProven:false,admissionSupported:false});
+  }
   // Follow outgoing edges only. One-way entrances into a small street
   // tree do not let local drivers escape repeated opposing turnarounds.
   // Limit this startup check to six nodes to bound work per candidate.
