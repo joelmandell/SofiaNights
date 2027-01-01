@@ -9794,6 +9794,75 @@ const Drivers = (() => {
 
   // An edge can end partway through this step. Test the same receiving
   // lane and remainder that will be published, including the rear swing.
+  // Sample an already-selected nominal one-transition trajectory only.
+  // Detached poses may warm the existing geometry caches; no actor, queue,
+  // itinerary, or junction ownership is changed. Not a swept-clearance proof.
+  function previewCarMovement(c,travel,{maxSamples=256}={}){
+    if(!Number.isInteger(maxSamples)||maxSamples<2||maxSamples>256)
+      throw new RangeError('Invalid movement sample bound');
+    const id=e=>e?.stableId??null;
+    const known=e=>e&&e.stableId!=null&&edges.includes(e)&&Number.isFinite(e.len)&&e.len>0;
+    const out=(reason,rows=[])=>Object.freeze({actorId:c.id,sourceClock:clock,
+      sourceRoadRevision:worldRoadRevision,sourceJunctionRevision:junctionRevision,
+      sourceEdge:id(c.e),sourceNext:id(c.next),sourceS:c.s,requestedTravel:travel,
+      stopReason:reason,rows:Object.freeze(rows),sampledOnly:true,clearanceProven:false,
+      admissionSupported:false,geometryCachesMayWarm:rows.length>0||reason==='invalid-pose'});
+    if(!Number.isFinite(travel)||travel<0)return out('invalid-travel');
+    if(!['sedan','taxi'].includes(c.kind)||!known(c.e)||c.e.closed||c.e.round||
+       !Number.isFinite(c.s)||c.s<0||c.s>c.e.len||
+       !Number.isInteger(c.lane)||c.lane<0||c.lane>=c.e.lanes||!Number.isFinite(c.off)||
+       (c.prev!=null&&(!known(c.prev)||c.prev.b!==c.e.a||!Number.isFinite(c.prevOff)))||
+       c.parked||c.parking||c.change||c.retiring||c.mapHold)
+      return out('unsupported-source');
+    const seam=c.e.len-c.s,threshold=seam-1e-7;
+    // carStepPose enters its selected successor slightly before the endpoint.
+    // Unknown successor means no crossing, even if requested travel is small.
+    if(c.next!=null&&(!c.chosen||!known(c.next)||c.next.closed||c.next.round||
+       c.next.a!==c.e.b||!legalTurn(c.e,c.next,c.kind)||!canLeave(c.next,c.kind)))
+      return out('unsupported-successor');
+    if(travel>=Math.max(0,threshold)&&!c.next)return out('no-selected-successor');
+    if(c.next&&travel>seam+c.next.len)return out('second-transition');
+    const count=Math.ceil(travel/.005);
+    if(count+1>maxSamples)return out('sample-limit');
+    const offsets=new Set([0,travel]);
+    for(let i=1;i<count;i++)offsets.add(travel*i/count);
+    // Include both actual branch sides rather than interpolating across them.
+    if(c.next)for(const d of [threshold-1e-8,threshold,threshold+1e-8,seam])
+      if(d>=0&&d<=travel)offsets.add(d);
+    if(offsets.size>maxSamples)return out('sample-limit');
+    const rows=[];
+    for(const d of [...offsets].sort((a,b)=>a-b)){
+      const p=carStepPose({...c,routeEdges:c.routeEdges?.slice()??c.routeEdges},d);
+      if(!p||![p.x,p.y,p.ang].every(Number.isFinite))return out('invalid-pose');
+      rows.push(Object.freeze({travel:d,edge:c.next&&c.s+d>=c.e.len-1e-7?id(c.next):id(c.e),
+        x:p.x,y:p.y,ang:p.ang,underground:!!p.underground}));
+    }
+    return out('sampled',rows);
+  }
+  // Inspect measured ownership progress without invoking activeJunction,
+  // whose expiry/release path mutates reservations and statistics.
+  function snapshotOwnedJunctionProgress(c){
+    const rows=[],keys=c.junctions;
+    const out=complete=>Object.freeze({actorId:c.id,sourceClock:clock,
+      complete,rows:Object.freeze(rows),rearClearProven:false});
+    if(keys==null)return out(true);
+    if(!(keys instanceof Set)||keys.size>32)return out(false);
+    for(const key of [...keys].sort()){
+      const held=junctionOwners.get(key);
+      if(!held||held.actor!==c){
+        rows.push(Object.freeze({junctionId:key,status:'missing-or-foreign',
+          distance:null,clearAt:null,remaining:null,reachedMeasuredThreshold:false}));
+        continue;
+      }
+      const distance=Number.isFinite(c.distance)?c.distance:null;
+      const clearAt=Number.isFinite(held.clearAt)?held.clearAt:null;
+      const measured=distance!==null&&clearAt!==null;
+      rows.push(Object.freeze({junctionId:key,status:held.clearAt===null?'timed':measured?'measured':'unknown',
+        distance,clearAt,remaining:measured?Math.max(0,clearAt-distance):null,
+        reachedMeasuredThreshold:measured&&distance>=clearAt}));
+    }
+    return out(true);
+  }
   function carStepPose(c,d){
     const s=c.s+d;
     if(!c.next||s<c.e.len-1e-7)return place({...c,s:Math.min(s,c.e.len)});
