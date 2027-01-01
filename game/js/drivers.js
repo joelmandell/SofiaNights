@@ -95,9 +95,9 @@ const Drivers = (() => {
     }
     for(const pool of Object.values(demandPools))pool.sort((a,b)=>a.y-b.y||a.x-b.x);
   }
-  function zoneDestination(x,y,seed,origin,kind){
+  function zoneDestination(x,y,seed,origin,kind,context=null){
     if(!world||!origin||kind==='police'||kind==='semi')return null;
-    const band=demandBand(world),salt=seed+band.calendarDay*65537;
+    const band=context?.band??demandBand(world),salt=seed+band.calendarDay*65537;
     // Most journeys still cross the wider road network. A small shop
     // should not attract the entire city when it is the only one built.
     const purpose=kind==='van'?'work':band.purpose,pool=demandPools[purpose];
@@ -112,7 +112,7 @@ const Drivers = (() => {
     for(let i=0;i<approaches.length;i++){
       const {node}=approaches[(offset+i)%approaches.length];
       if(Math.hypot(node.x-x,node.y-y)<4||enclosedStreetTree(node))continue;
-      if(!node.incoming.some(e=>allowed(e,kind)&&canLeave(e,kind)&&!queueDelay.has(e)&&
+      if(!node.incoming.some(e=>allowed(e,kind)&&canLeave(e,kind)&&!(context?.queue??queueDelay).has(e)&&
         !StreetGeometry.underground(e.road)))continue;
       return {x:node.x,y:node.y,purpose};
     }
@@ -4886,7 +4886,7 @@ const Drivers = (() => {
     }
     return null;
   }
-  function chooseDestination(x,y,seed,origin=null,kind='sedan'){
+  function chooseDestination(x,y,seed,origin=null,kind='sedan',context=null){
     if(!edges||!edges.length)return null;
     const local=origin?enclosedStreetTree(origin.b):null;
     if(local){
@@ -4894,7 +4894,7 @@ const Drivers = (() => {
       if(goals.length){const n=goals[Math.floor(hashUnit(seed)*goals.length)];return {x:n.x,y:n.y};}
       return {x:origin.b.x,y:origin.b.y};
     }
-    const zone=zoneDestination(x,y,seed,origin,kind);
+    const zone=zoneDestination(x,y,seed,origin,kind,context);
     if(zone)return zone;
     let best=null,bestDistance=-1;
     for(let i=0;i<48;i++){
@@ -4970,8 +4970,8 @@ const Drivers = (() => {
         queueDelay.set(edge,Math.min(32,longest*.6+waiting*2));
     }
   }
-  function planCarRoute(c,avoid=null){
-    routeStats.plans++;
+  function planCarRoute(c,avoid=null,stats=routeStats,queue=queueDelay){
+    stats.plans++;
     const goal=nodes.get(key([c.goal.x,c.goal.y])),start=c.e.b;
     if(!goal||goal===start)return [];
     // Through traffic entering at the boundary needs a route back out.
@@ -4991,31 +4991,35 @@ const Drivers = (() => {
         if(preserveExit&&!reachesExit(e,c.kind))continue;
         // A simulated delay must not consume the physical distance budget.
         const distance=state.distance+e.len;if(distance>GRID*2)continue;
-        const cost=state.g+e.len+railRouteDelay(e)+weight*(queueDelay.get(e)||0);
+        const cost=state.g+e.len+railRouteDelay(e)+weight*(queue.get(e)||0);
         const k=String(e.uid);if(cost>=(best.get(k)??Infinity))continue;
         best.set(k,cost);const h=Math.hypot(e.b.x-goal.x,e.b.y-goal.y);
         push({node:e.b,prev:e,via:e,parent:state,g:cost,distance,key:k,f:cost+h});
       }
     }
-    routeStats.expanded+=visited;
-    if(!finish){routeStats.failed++;return [];}
+    stats.expanded+=visited;
+    if(!finish){stats.failed++;return [];}
     const path=[];for(let state=finish;state&&state.parent;state=state.parent)path.push(state.via);
     return path.reverse();
   }
-  function queueAhead(c){
+  function queueAhead(c,queue=queueDelay){
     let reach=(c.v||.6)*SIGNAL_CYCLE;
     for(const edge of c.routeEdges){
-      if(queueDelay.has(edge))return true;
+      if(queue.has(edge))return true;
       if((reach-=edge.len)<0)break;
     }
     return false;
   }
   function nextEdge(c) {
+    return planNextEdge(c,null,routeStats,finishTrip);
+  }
+  function planNextEdge(c,context,stats,finishBlocked) {
+    const now=context?.clock??clock,queue=context?.queue??queueDelay;
     const back=c.e.twin,here=c.e.b;
-    if(c.routeMisses>=3)finishTrip(c,'blocked');
+    if(c.routeMisses>=3)finishBlocked(c,'blocked');
     if(!c.goal||c.routeMisses>=3||Math.hypot(here.x-c.goal.x,here.y-c.goal.y)<.001){
       c.trip=(c.trip||0)+1;
-      c.goal=chooseDestination(here.x,here.y,(c.seed||0)+c.trip*65537,c.e,c.kind);
+      c.goal=chooseDestination(here.x,here.y,(c.seed||0)+c.trip*65537,c.e,c.kind,context);
       c.routeEdges=null;c.roundExit=null;c.routeMisses=0;c.retryRouteAt=0;
     }
     const preserveExit=reachesExit(c.e,c.kind);
@@ -5023,23 +5027,23 @@ const Drivers = (() => {
       c.routeEdges=null;c.retryRouteAt=0;
     }
     const existing=c.routeEdges;
-    if(c.goal&&c.routeEdges?.[0]?.a!==here&&clock>=(c.retryRouteAt||0)){
-      c.routeEdges=planCarRoute(c);
+    if(c.goal&&c.routeEdges?.[0]?.a!==here&&now>=(c.retryRouteAt||0)){
+      c.routeEdges=planCarRoute(c,null,stats,queue);
       if(c.routeEdges.length){c.routeMisses=0;c.retryRouteAt=0;}
       else {
         c.routeMisses=(c.routeMisses||0)+1;
-        c.retryRouteAt=clock+4+hashUnit(c.seed||0)*2;
+        c.retryRouteAt=now+4+hashUnit(c.seed||0)*2;
       }
     }
     // Reconsider an approaching queue at a real choice point, before
     // signalling or reserving a turn. Keep a full cycle between attempts.
     const plannedNext=c.routeEdges?.[0];
-    if(existing===c.routeEdges&&queueDelay.size&&plannedNext&&c.goal&&!c.chosen&&!c.parking&&!c.junctions?.size&&
-       !c.e.round&&!plannedNext.round&&clock>=(c.reviewAt||0)&&
-       queueAhead(c)&&
+    if(existing===c.routeEdges&&queue.size&&plannedNext&&c.goal&&!c.chosen&&!c.parking&&!c.junctions?.size&&
+       !c.e.round&&!plannedNext.round&&now>=(c.reviewAt||0)&&
+       queueAhead(c,queue)&&
        here.out.some(q=>q!==plannedNext&&q!==c.e.twin&&legalTurn(c.e,q,c.kind))){
-      c.reviewAt=clock+SIGNAL_CYCLE*(c.driverProfile==='patient'?2:1);
-      const alternate=planCarRoute(c);
+      c.reviewAt=now+SIGNAL_CYCLE*(c.driverProfile==='patient'?2:1);
+      const alternate=planCarRoute(c,null,stats,queue);
       if(alternate.length&&alternate[0]!==plannedNext)c.routeEdges=alternate;
     }
     const route=c.routeEdges||[];
@@ -5079,6 +5083,29 @@ const Drivers = (() => {
       if(score>bestScore){bestScore=score;best=e;}
     }
     return best;
+  }
+  // Immediate, synchronous preview only. No reservation or future commit.
+  function previewNextEdge(c){
+    const leg=itineraries.get(c),context={clock,queue:new Map(queueDelay),band:demandBand(world)};
+    const draft={...c,routeEdges:c.routeEdges?.slice()??c.routeEdges};
+    const stats={plans:0,expanded:0,failed:0};
+    let itineraryEffect=null;
+    const finishBlocked=(actor,status)=>{
+      if(!leg)return;
+      itineraryEffect=status;
+      if(status!=='arrived'&&actor.goal===leg.goal){actor.goal=null;actor.routeEdges=null;}
+    };
+    const next=planNextEdge(draft,context,stats,finishBlocked);
+    const id=e=>e?.stableId??null;
+    const fields=Object.freeze({
+      trip:draft.trip,goal:draft.goal?Object.freeze({...draft.goal}):null,
+      routeEdges:draft.routeEdges?Object.freeze(draft.routeEdges.map(id)):null,
+      roundExit:id(draft.roundExit),routeMisses:draft.routeMisses,retryRouteAt:draft.retryRouteAt,
+      reviewAt:draft.reviewAt,choice:draft.choice
+    });
+    return Object.freeze({actorId:c.id,sourceEdge:id(c.e),sourceTrip:c.trip,sourceClock:clock,
+      sourceRoadRevision:worldRoadRevision,sourceJunctionRevision:junctionRevision,
+      next:id(next),fields,stats:Object.freeze(stats),itineraryEffect});
   }
   // Follow outgoing edges only. One-way entrances into a small street
   // tree do not let local drivers escape repeated opposing turnarounds.
