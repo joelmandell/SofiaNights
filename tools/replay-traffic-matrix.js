@@ -5,20 +5,28 @@
 const {spawnSync}=require('node:child_process');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const seconds=Number(process.argv[2]||480);
-if(!Number.isInteger(seconds)||seconds<1||seconds>3600)throw Error('Use 1..3600 seconds');
-const seeds=(process.argv[3]||'42,0,1,5170,8099').split(',').map(Number);
-if(!seeds.length||seeds.length>12||new Set(seeds).size!==seeds.length||
- seeds.some(x=>!Number.isSafeInteger(x)||x<0||x>0xffffffff))
- throw Error('Use 1..12 distinct unsigned 32-bit seeds');
-const flags=process.argv.slice(4);
-const denseCity=flags.includes('--dense-city');
-const requireClear=flags.includes('--require-clear');
-const sampleFlag=flags.find(v=>v.startsWith('--sample-steps='));
-const sampleSteps=sampleFlag?Number(sampleFlag.slice('--sample-steps='.length)):20;
-if(!Number.isInteger(sampleSteps)||sampleSteps<1||sampleSteps>20||
- new Set(flags).size!==flags.length||flags.some(v=>v!=='--require-clear'&&v!=='--dense-city'&&v!==sampleFlag))
- throw Error('Use --dense-city, --require-clear and/or --sample-steps=1..20');
+function parseMatrixArgs(argv){
+ const seconds=Number(argv[0]??480);
+ if(!Number.isInteger(seconds)||seconds<1||seconds>3600)throw Error('Use 1..3600 seconds');
+ const seedTokens=(argv[1]??'42,0,1,5170,8099').split(',');
+ // Empty or malformed entries must not silently become seed 0.
+ if(seedTokens.length>12||seedTokens.some(x=>!/^\d+$/.test(x)))
+  throw Error('Use 1..12 distinct unsigned 32-bit seeds');
+ const seeds=seedTokens.map(Number);
+ if(new Set(seeds).size!==seeds.length||seeds.some(x=>!Number.isSafeInteger(x)||x>0xffffffff))
+  throw Error('Use 1..12 distinct unsigned 32-bit seeds');
+ const flags=argv.slice(2);
+ const denseCity=flags.includes('--dense-city');
+ const requireClear=flags.includes('--require-clear');
+ const sampleFlag=flags.find(v=>v.startsWith('--sample-steps='));
+ const sampleSteps=sampleFlag?Number(sampleFlag.slice('--sample-steps='.length)):20;
+ if(!Number.isInteger(sampleSteps)||sampleSteps<1||sampleSteps>20||
+  new Set(flags).size!==flags.length||flags.some(v=>v!=='--require-clear'&&v!=='--dense-city'&&v!==sampleFlag))
+  throw Error('Use --dense-city, --require-clear and/or --sample-steps=1..20');
+ return {seconds,seeds,denseCity,requireClear,sampleSteps};
+}
+if(require.main!==module){module.exports={parseMatrixArgs};return;}
+const {seconds,seeds,denseCity,requireClear,sampleSteps}=parseMatrixArgs(process.argv.slice(2));
 const watched=['14,36','8,17','79,57','52,38','29,15','70,23','55,24'];
 const totals=[],railSectionSeconds={},railQueueCauseSeconds={};
 for(const seed of seeds){
